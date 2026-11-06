@@ -1,0 +1,267 @@
+---
+project: "AI Digest"
+version: 1
+status: draft
+created: 2026-11-06
+updated: 2026-11-06
+prd_version: 1
+main_goal: market-feedback
+top_blocker: external
+milestone_id: first-automatic-friday-digest
+milestone_seq: 1
+milestone_status: open
+---
+
+# Roadmap: AI Digest
+
+> Na podstawie `context/foundation/prd.md` (v1) i sprawdzonego stanu kodu.
+> Edytowana w miejscu; zastępowana po archiwizacji.
+> Elementy są ułożone w kolejności zależności. Tabela „At a glance” jest indeksem.
+> Foundation (`F-NN`) to minimalna praca przygotowawcza bez widocznego wyniku; slice (`S-NN`) to pionowy etap, który daje autorowi działającą funkcję.
+
+## Milestone
+
+**M-1: Pierwszy automatyczny piątkowy digest** — Status: open
+
+- **Intent:** Dowieść, że cała faza 1 działa bez nadzoru: digest z filmów i blogów powstaje na serwerze i dociera e-mailem w piątek rano, a błędy pojedynczych pozycji go nie zatrzymują.
+- **Source materials:** `context/foundation/prd.md` (v1)
+- **Done when:** każdy element F-NN i S-NN poniżej ma status `done`.
+- **Scope anchors:** FR-001–FR-005, FR-007–FR-014, US-01. FR-006 jest nice-to-have i pozostaje w `## Parked`.
+
+## Vision recap
+
+Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systematycznie, więc przegapia wartościowe materiały. Chce nie przegapiać istotnych filmów bez sprawdzania YouTube'a i raz w tygodniu, w piątek rano, decydować, co warto obejrzeć. Wartość daje połączenie werdyktu watch/skim/skip liczonego pod profil odbiorcy, jednej tygodniowej porcji z wybranej listy twórców, własnego archiwum i braku dodatkowych kosztów.
+
+## North star
+
+**S-07: Autor dostaje digest e-mailem w piątek do 9:00, bez ręcznego uruchamiania** — to dosłownie główne kryterium sukcesu z PRD; dopiero ten etap dowodzi, że produkt działa bez nadzoru.
+
+> „North star” oznacza tu najmniejszy kompletny etap, którego dostarczenie dowodzi głównej hipotezy produktu. Umieszczamy go tak wcześnie, jak pozwalają zależności, bo reszta ma znaczenie tylko wtedy, gdy on działa.
+
+## At a glance
+
+| ID   | Change ID                | Outcome (autor może …)                                                  | Prerequisites | PRD refs                       | Status   |
+| ---- | ------------------------ | ----------------------------------------------------------------------- | ------------- | ------------------------------ | -------- |
+| F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | ready    |
+| F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | proposed |
+| S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | ready    |
+| S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | proposed |
+| S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-01, S-01    | FR-004, FR-014                 | blocked  |
+| S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | proposed |
+| S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | proposed |
+| S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | proposed |
+| S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | proposed |
+| S-08 | failed-item-retries      | polegać na ponawianiu nieudanych pozycji z limitem prób                 | S-05          | FR-013                         | proposed |
+| S-09 | blog-post-summaries      | dostawać w digeście streszczenia wpisów z blogów                        | S-07          | FR-001, FR-008                 | proposed |
+
+## Streams
+
+Pomoc w czytaniu: grupuje elementy o wspólnym łańcuchu zależności. Kanoniczna kolejność jest w sekcjach poniżej.
+
+| Stream | Theme                 | Chain                                                      | Note                                                             |
+| ------ | --------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------- |
+| A      | Przepływ filmów       | `F-01` → `S-01` → `S-03` → `S-04` → `S-05` → `S-06` → `S-07` | Zaczyna od najbardziej ryzykownego założenia i kończy na dowodzie działania. |
+| B      | Wdrożenie             | `F-02`                                                     | Dołącza do strumienia A w `S-07`.                                |
+| C      | Wygoda źródeł         | `S-02`                                                     | Zależy od `S-01`; może iść równolegle z resztą.                  |
+| D      | Odporność             | `S-08`                                                     | Zależy od `S-05`; może iść równolegle z dostarczaniem.           |
+| E      | Blogi                 | `S-09`                                                     | Rusza po `S-07`, bo PRD wprowadza blogi po działającym przepływie filmów. |
+
+## Baseline
+
+Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie budują ponownie tego, co już istnieje.
+
+- **Frontend:** partial — nieużywany szablon Next.js w `src/app/`; faza 1 go nie potrzebuje.
+- **Backend / API:** absent — nie ma silnika; `package.json` zawiera tylko `next`, `react`, `react-dom`.
+- **Data:** absent — nie ma bazy ani schematu; powstają w pierwszym etapie, który ich używa.
+- **Auth:** absent — niepotrzebne: jeden użytkownik, dostęp wynika z dostępu do serwera (PRD, Access Control).
+- **Deploy / infra:** absent — nie ma `.github/` ani konfiguracji serwera; cel według `tech-stack.md`: własny serwer, automatyczne wdrożenie po scaleniu.
+- **Observability:** absent — logi pozycji powstają w etapach, które je zapisują.
+
+## Foundations
+
+### F-01: Sprawdzenie transkryptów na docelowym serwerze
+
+- **Outcome:** (foundation) wiadomo, czy mechanizm podstawowy i zapasowy pobierają transkrypty kilku prawdziwych filmów z docelowego serwera, a wynik jest zapisany.
+- **Change ID:** server-transcript-probe
+- **PRD refs:** FR-004, Open Question 2
+- **Unlocks:** S-03; rozstrzyga blokujące Open Question 2.
+- **Prerequisites:** —
+- **Parallel with:** S-01, S-02
+- **Blockers:** —
+- **Unknowns:**
+  - Co robimy, jeśli oba mechanizmy zawiodą na serwerze? — Owner: autor. Block: no.
+- **Risk:** Stoi na początku, bo blokada adresów serwerowych podważyłaby wartość produktu; wymaga dostępu autora do serwera.
+- **Status:** ready
+
+### F-02: Bramkowane wdrożenie na serwer
+
+- **Outcome:** (foundation) serwer jest przygotowany, a zmiana scalona do głównej gałęzi trafia na niego tylko po przejściu automatycznych sprawdzeń.
+- **Change ID:** gated-server-deploy
+- **PRD refs:** FR-012, NFR: piątek do 9:00
+- **Unlocks:** S-07
+- **Prerequisites:** F-01
+- **Parallel with:** S-01, S-02, S-03, S-04, S-05, S-06, S-08
+- **Blockers:** —
+- **Unknowns:** —
+- **Risk:** Zależy od F-01, bo negatywny wynik może zmienić serwer; bramka powstaje przed automatycznym wdrożeniem, żeby zła zmiana nie zepsuła piątkowego runu.
+- **Status:** proposed
+
+## Slices
+
+### S-01: Zbieranie nowych filmów
+
+- **Outcome:** Autor może zdefiniować kanały i filtry w pliku konfiguracyjnym oraz ręcznym poleceniem zebrać nowe filmy, bez duplikatów i bez budowania digestu.
+- **Change ID:** first-video-fetch
+- **PRD refs:** FR-001, FR-003
+- **Prerequisites:** —
+- **Parallel with:** F-01, F-02
+- **Blockers:** —
+- **Unknowns:**
+  - Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają? — Owner: autor. Block: no.
+- **Risk:** Wprowadza silnik działający bez serwera aplikacji i pierwszy zapis danych; filtr długości zależy od otwartego pytania o jej źródło.
+- **Status:** ready
+
+### S-02: Dodawanie źródła jedną komendą
+
+- **Outcome:** Autor może dodać źródło, podając jego URL; komenda je weryfikuje, więc błąd wychodzi od razu.
+- **Change ID:** add-source-command
+- **PRD refs:** FR-002
+- **Prerequisites:** S-01
+- **Parallel with:** F-01, F-02, S-03, S-04, S-05, S-06, S-07, S-08, S-09
+- **Blockers:** —
+- **Unknowns:** —
+- **Risk:** Nie blokuje żadnego etapu, więc może poczekać; zmiana formatu konfiguracji w S-01 wpłynęłaby na tę komendę.
+- **Status:** proposed
+
+### S-03: Transkrypty filmów
+
+- **Outcome:** Autor może pobrać transkrypt zebranego filmu z mechanizmem zapasowym, a transkrypt zostaje zachowany; film bez transkryptu jest oznaczony.
+- **Change ID:** video-transcripts
+- **PRD refs:** FR-004, FR-014
+- **Prerequisites:** F-01, S-01
+- **Parallel with:** F-02, S-02
+- **Blockers:** —
+- **Unknowns:**
+  - Czy pobieranie transkryptów działa z docelowego serwera? — Owner: autor. Block: yes.
+- **Risk:** Zależy od zewnętrznego serwisu, który może zmienić zachowanie; dlatego idzie zaraz po sprawdzeniu z F-01.
+- **Status:** blocked
+
+### S-04: Streszczenie filmu z werdyktem
+
+- **Outcome:** Autor może streścić pojedynczy film po polsku, z werdyktem watch/skim/skip i powodem, zachować wynik oraz stroić prompt na prawdziwych filmach.
+- **Change ID:** video-verdict-summary
+- **PRD refs:** FR-005, FR-007, FR-014
+- **Prerequisites:** S-03
+- **Parallel with:** F-02, S-02
+- **Blockers:** —
+- **Unknowns:**
+  - Jakie jest zużycie limitów subskrypcji na prawdziwym runie? — Owner: autor. Block: no.
+- **Risk:** Tu powstaje wartość digestu; słabe werdykty podważyłyby drugorzędne kryterium sukcesu, więc strojenie poprzedza budowę digestu.
+- **Status:** proposed
+
+### S-05: Tygodniowy digest w Markdownie
+
+- **Outcome:** Autor może zbudować na dysku digest wszystkiego od poprzedniego digestu, oznaczony tygodniem wysyłki i pogrupowany według werdyktu; błąd pozycji nie zatrzymuje budowy.
+- **Change ID:** markdown-weekly-digest
+- **PRD refs:** FR-009, US-01
+- **Prerequisites:** S-04
+- **Parallel with:** F-02, S-02
+- **Blockers:** —
+- **Unknowns:** —
+- **Risk:** Zakres „od poprzedniego digestu” zastępuje tydzień kalendarzowy, więc błąd granicy zgubiłby lub powtórzył pozycje.
+- **Status:** proposed
+
+### S-06: Dostarczenie digestu e-mailem
+
+- **Outcome:** Autor może dostać ten sam digest e-mailem jako HTML, a ponowna wysyłka wskazanego tygodnia wymaga jawnego polecenia.
+- **Change ID:** digest-email-delivery
+- **PRD refs:** FR-010, FR-011, US-01
+- **Prerequisites:** S-05
+- **Parallel with:** F-02, S-02, S-08
+- **Blockers:** —
+- **Unknowns:**
+  - Czy wiadomości z wybranej skrzynki nadawczej trafiają do skrzynki odbiorczej, a nie do spamu? — Owner: autor. Block: no.
+- **Risk:** Digest może powstać, ale nie dotrzeć; ten etap sprawdza dostarczenie, zanim wejdzie automat.
+- **Status:** proposed
+
+### S-07: Automatyczny piątkowy run
+
+- **Outcome:** Autor dostaje digest w piątek do 9:00 czasu Europe/Warsaw bez ręcznego uruchamiania; nowe pozycje są zbierane codziennie, powtórzenie runu nie streszcza ani nie wysyła drugi raz, a błąd runu wysyła e-mail.
+- **Change ID:** automatic-friday-run
+- **PRD refs:** FR-003, FR-012, US-01, NFR: piątek do 9:00
+- **Prerequisites:** S-06, F-02
+- **Parallel with:** S-02, S-08
+- **Blockers:** —
+- **Unknowns:** —
+- **Risk:** Niedziałający harmonogram nie wyśle żadnego błędu, więc brak digestu autor zauważy dopiero sam w piątek (decyzja z FR-012).
+- **Status:** proposed
+
+### S-08: Ponawianie nieudanych pozycji
+
+- **Outcome:** Autor może polegać na tym, że nieudane pozycje są ponawiane w kolejnym runie do limitu prób, a po jego wyczerpaniu pozycja trafia raz do sekcji „Bez transkryptu”.
+- **Change ID:** failed-item-retries
+- **PRD refs:** FR-013
+- **Prerequisites:** S-05
+- **Parallel with:** F-02, S-02, S-06, S-07, S-09
+- **Blockers:** —
+- **Unknowns:**
+  - Jaki jest limit prób dla nieudanych pozycji? — Owner: autor. Block: no.
+- **Risk:** Bez limitu film bez napisów wracałby do digestu bez końca; zależy od S-05, bo tam ma się pojawić wynik.
+- **Status:** proposed
+
+### S-09: Streszczenia wpisów z blogów
+
+- **Outcome:** Autor może zdefiniować blogi w konfiguracji i dostawać w digeście streszczenia ich wpisów, także gdy kanał bloga podaje tylko fragment tekstu.
+- **Change ID:** blog-post-summaries
+- **PRD refs:** FR-001, FR-008
+- **Prerequisites:** S-07
+- **Parallel with:** S-02, S-08
+- **Blockers:** —
+- **Unknowns:**
+  - Czy blogi dostają werdykt jak filmy? — Owner: autor. Block: no.
+- **Risk:** Idzie po działającym przepływie filmów zgodnie z FR-008; pełna treść ze strony może wymagać obsługi różnych układów blogów.
+- **Status:** proposed
+
+## Backlog Handoff
+
+| Roadmap ID | Change ID               | Suggested issue title                        | Ready for `/10x-plan` | Notes                                    |
+| ---------- | ----------------------- | -------------------------------------------- | --------------------- | ---------------------------------------- |
+| F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | yes                   | Run `/10x-plan server-transcript-probe`  |
+| F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | no                    | Czeka na F-01                            |
+| S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | yes                   | Run `/10x-plan first-video-fetch`        |
+| S-02       | add-source-command      | Dodawać źródło jedną komendą                 | no                    | Czeka na S-01                            |
+| S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | no                    | Zablokowane przez Open Question 2        |
+| S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | no                    | Czeka na S-03                            |
+| S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | no                    | Czeka na S-04                            |
+| S-06       | digest-email-delivery   | Wysyłać digest e-mailem i ponawiać wysyłkę   | no                    | Czeka na S-05                            |
+| S-07       | automatic-friday-run    | Uruchamiać digest automatycznie w piątek     | no                    | Czeka na S-06 i F-02                     |
+| S-08       | failed-item-retries     | Ponawiać nieudane pozycje z limitem prób     | no                    | Czeka na S-05                            |
+| S-09       | blog-post-summaries     | Streszczać wpisy z blogów                    | no                    | Czeka na S-07                            |
+
+## Open Roadmap Questions
+
+1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Rozstrzygnięte 2026-11-06: autor wybiera subskrypcję z długoterminowym tokenem. Zasady dostawcy nie dają wyraźnej zgody na ten przypadek; ryzyko przyjęte świadomie. Zużycie limitów do zmierzenia na pierwszym prawdziwym runie. Owner: autor. Block: no.
+2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Owner: autor. Block: S-03 (rozstrzyga F-01).
+3. **Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają?** — Owner: autor. Block: no; do rozstrzygnięcia w S-01.
+4. **Jaki jest limit prób dla nieudanych pozycji?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-08.
+5. **Czy blogi dostają werdykt jak filmy?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-09.
+6. **Jak autor dowie się, że długoterminowy token subskrypcji zbliża się do wygaśnięcia?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-07.
+
+## Parked
+
+- **Aplikacja web (UI)** — Why parked: PRD Non-Goals; osobny etap roadmapy (plan §8), kandydat na kolejny kamień milowy.
+- **Obsługa wielu użytkowników** — Why parked: PRD Non-Goals; produkt służy jednej osobie.
+- **Alerty w czasie rzeczywistym** — Why parked: PRD Non-Goals; rytmem produktu jest tygodniowy digest.
+- **Źródła wideo spoza YouTube'a** — Why parked: PRD Non-Goals.
+- **Synchronizacja digestów z Obsidianem** — Why parked: PRD Non-Goals.
+- **Zmiana modelu dla pojedynczego runu (FR-006)** — Why parked: PRD Non-Goals; nice-to-have, w MVP wystarcza jeden model domyślny.
+- **Własna transkrypcja audio** — Why parked: PRD Non-Goals; filmy bez napisów trafiają do sekcji „Bez transkryptu”.
+- **Przeszukiwanie archiwum** — Why parked: FR-014; faza 1 tylko przechowuje dane, przeszukiwanie dochodzi w fazie 2.
+
+## Milestone History
+
+(Tylko dopisywanie. Pusta przy pierwszym kamieniu milowym.)
+
+## Done
+
+(Pusta przy pierwszym wygenerowaniu; wpisy dodaje `/10x-archive`.)
