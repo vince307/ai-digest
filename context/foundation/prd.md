@@ -123,7 +123,7 @@ Jeden użytkownik, bez logowania i ról. Fazę 1 obsługuje się z wiersza polec
 
 ## Open Questions
 
-1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Owner: autor. By: przed wyborem stacku. Block: yes.
+1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Rozstrzygnięte 2026-11-06: autor wybiera subskrypcję z długoterminowym tokenem. Zasady dostawcy nie dają wyraźnej zgody na ten przypadek; ryzyko przyjęte świadomie. Zużycie limitów do zmierzenia na pierwszym prawdziwym runie. Owner: autor. Block: no.
 2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Owner: autor. By: początek implementacji. Block: yes.
 3. **Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają?** — Owner: autor. By: pierwszy etap implementacji.
 4. **Jaki jest limit prób dla nieudanych pozycji?** — Owner: autor. By: planowanie etapu.

@@ -138,7 +138,7 @@ Odbiorca spotyka tę regułę w digeście: pozycje są pogrupowane według werdy
 
 ## Open Questions
 
-1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Owner: autor. By: przed wyborem stacku. Block: yes.
+1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Rozstrzygnięte 2026-11-06: autor wybiera subskrypcję z długoterminowym tokenem. Zasady dostawcy nie dają wyraźnej zgody na ten przypadek; ryzyko przyjęte świadomie. Zużycie limitów do zmierzenia na pierwszym prawdziwym runie. Owner: autor. Block: no.
 2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Owner: autor. By: początek implementacji. Block: yes.
 3. **Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają?** — Owner: autor. By: pierwszy etap implementacji.
 4. **Jaki jest limit prób dla nieudanych pozycji?** — Owner: autor. By: planowanie etapu.
@@ -150,7 +150,7 @@ Informacyjne, poza schematem PRD. Propozycje stacku z planu (§2, §4, §6, §7)
 
 Konkrety za ogólnymi sformułowaniami z sekcji PRD:
 
-- Asystent AI i subskrypcja z Open Question 1 to Claude; do sprawdzenia jest nienadzorowane użycie z crona, limity i trwałość logowania na VPS.
+- Asystent AI i subskrypcja z Open Question 1 to Claude. Decyzja z 2026-11-06: uwierzytelnianie przez `claude setup-token` i `CLAUDE_CODE_OAUTH_TOKEN`, zamiast `claude login` z planu §4. Token działa rok, więc potrzebne jest przypomnienie o odnowieniu. Tryb `--bare` nie czyta tego tokena, a `ANTHROPIC_API_KEY` w środowisku miałby pierwszeństwo, więc nie może być ustawiony. Dokumentacja Anthropic (legal-and-compliance, consumer terms) nie daje wyraźnej zgody na osobisty cron na subskrypcji; ryzyko przyjęte świadomie. Sposób uwierzytelniania powinien dać się zmienić konfiguracją: alternatywą jest klucz API z kredytami planu Max/Ultra albo płatne API.
 - Docelowy serwer z Open Question 2 to VPS Hostinger.
 - Dane o nowych filmach to feed RSS YouTube'a, który według wiedzy z sesji shape nie podaje długości filmu (Open Question 3, do potwierdzenia).
 - Skrzynka nadawcza to SMTP (Hostinger lub hasło aplikacji Gmail).
