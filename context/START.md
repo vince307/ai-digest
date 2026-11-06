@@ -31,7 +31,7 @@ Odhaczaj tutaj, żeby kolejna sesja wiedziała, gdzie jesteśmy (albo podaj jej 
 - [x] 0. `.claude/settings.local.json` skopiowany z `docs/claude-settings.local.json` (uprawnienia; patrz niżej)
 - [x] 1. `git init` + pierwszy commit + remote `origin`, gałąź `main`
 - [x] 2. `/10x-shape` → `context/foundation/shape-notes.md`
-- [ ] ~~3a. `/10x-prd`~~ (gotowe) · ~~3b. `/10x-tech-stack-selector`~~ (gotowe) · 3c. `/10x-bootstrapper` · 3d. `/10x-agents-md` · 3e. `/10x-roadmap`
+- [ ] ~~3a. `/10x-prd`~~ (gotowe) · ~~3b. `/10x-tech-stack-selector`~~ (gotowe) · ~~3c. `/10x-bootstrapper`~~ (gotowe) · 3d. `/10x-agents-md` · 3e. `/10x-roadmap`
 - [ ] 4a. `/10x-test-plan` · 4b. `/10x-configure-hook` · (4c. `/10x-e2e-setup` — faza 2)
 - [ ] 5a. `/10x-autonomous-run --setup` (profil `status: confirmed`) · 5b. dry run jednego slice'a
 
