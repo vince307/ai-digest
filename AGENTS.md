@@ -1,3 +1,40 @@
+# Repository Guidelines
+
+AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: transcripts, summaries through the Claude Agent SDK, Markdown plus e-mail. Stack: TypeScript, Node, pnpm, Next.js 16. Phase 1 is a CLI engine run from cron on a VPS; phase 2 adds the web app on the same engine and database.
+
+## Hard Rules
+
+- Never commit `.claude/` or `.env`; keep `.env.example` tracked.
+- Never push to `main`. Work on `feat/*` or `docs/*` and open a PR.
+- Treat `designs/` as read-only when it exists.
+- Do not hand-write `context/foundation/` documents; their skills own them.
+- Phase 1 adds no UI and no E2E tests (`@context/foundation/prd.md`).
+- The engine must run from cron without a Next.js server.
+- Authenticate the unattended run with `CLAUDE_CODE_OAUTH_TOKEN`; never set `ANTHROPIC_API_KEY` or pass `--bare` there. Details: `## Forward: tech-stack` in `@context/foundation/shape-notes.md`.
+- User-facing content (digest, e-mail, prompts) is Polish, with tool names in English. Code and comments are English.
+
+## Project Structure
+
+- `@ai-digest-2-PLAN.md`: working plan; §1–7 cover phase 1, §8 covers phase 2.
+- `src/app/`: untouched Next.js template; phase 1 does not use it.
+- `src/core/`: planned engine location (plan §8.1); not created yet.
+- `context/foundation/`: PRD, stack choice, roadmap and other base documents.
+- `context/changes/<id>/`, `context/archive/`: active and archived changes.
+- `data/`, `digest/`, `logs/`: runtime output, ignored by git.
+
+## Commands
+
+- `pnpm lint`: run ESLint.
+- `pnpm exec tsc --noEmit`: type-check; there is no script for it.
+- `pnpm build`: build the Next.js app.
+- `pnpm dev`: start the dev server; it can rewrite the managed block below.
+
+No test runner or CI workflow exists yet. Local hooks in `.claude/hooks/` run ESLint, `tsc` and Vitest when those tools are in `node_modules/.bin`.
+
+## Commit & Pull Request Guidelines
+
+Write Conventional Commits in Polish, such as `docs: dodaj PRD fazy 1`. Workflow and skill order are in `@CLAUDE.md`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
