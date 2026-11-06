@@ -35,3 +35,28 @@ playwright/.cache/
 .DS_Store
 *.log
 .idea/
+
+# from next
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+/coverage
+/.next/
+/out/
+/build
+*.pem
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+
+# local pnpm store (created when the global store is not writable)
+.pnpm-store/
