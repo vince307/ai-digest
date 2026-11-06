@@ -1,0 +1,37 @@
+# zależności i build (uzupełni /10x-bootstrapper)
+node_modules/
+dist/
+build/
+.next/
+
+# środowisko i sekrety
+.env
+.env.*
+!.env.example
+
+# agent (skille, hooki, ustawienia Claude Code) — lokalnie, nie commitujemy (konwencja jak w CoiledSpring i Martynce)
+.claude/
+
+# dzienniki autonomicznych runów (/10x-autonomous-run) — lokalne
+context/runs/
+
+# dane runtime silnika (SQLite, transkrypty, wygenerowane digesty) — nie w repo
+data/
+digest/
+logs/
+
+# Playwright (gdy dojdzie /10x-e2e-setup)
+playwright/.auth/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+.playwright-cli/
+
+# logi lokalnego CI (scripts/ci-local.sh, jeśli zostanie przeniesione)
+.ci-local/
+
+# system
+.DS_Store
+*.log
+.idea/
