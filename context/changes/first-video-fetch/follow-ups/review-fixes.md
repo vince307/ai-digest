@@ -1,0 +1,39 @@
+# Follow-ups — `first-video-fetch` (S-01)
+
+Each entry carries a `Trigger:` line; later slices grep for them.
+
+## Replace doc-shaped samples with recorded responses
+
+`src/core/youtube/doc-shaped-samples.ts` is hand-written from Google's documentation, not recorded (test plan §2 Risk #4). Record real `channels.list`, `playlistItems.list` and `videos.list` responses (key removed) and rebuild the client and `collect` fixtures on them.
+
+Trigger: first live run
+
+## Data retention against FR-014
+
+YouTube Developer Policies III.E.4 (30 days, then delete or refresh) against PRD FR-014's lasting archive. `items.title` and `items.duration_sec` come from the API and S-01 stores them regardless.
+
+Trigger: S-04
+
+## Confirm the server's `better-sqlite3` prebuild
+
+`better-sqlite3` ships a native binding; confirm a prebuild exists for the VPS's OS, architecture and Node version, or that a build toolchain is present, before the first deploy.
+
+Trigger: F-02
+
+## Digest membership and `pending` rows
+
+Digest membership must not rely on `seen_at`: a `pending` row resolved later (premiere, live) keeps its first `seen_at`, `title` and `published_at` (`resolvePending` in `src/core/db/items.ts`), so a boundary on `seen_at` would skip a premiere accepted after the previous digest (test plan §2 Risk #2). S-05 may need an additive migration.
+
+Trigger: S-05
+
+## Test plan status
+
+Update `context/foundation/test-plan.md` §3 Phase 1 status and §6 cookbook through the owning skill; they were left untouched by this slice.
+
+Trigger: /10x-test-plan --refresh
+
+## YouTube terms for `yt-dlp` and page access
+
+Research could not read YouTube's Terms of Service. Assess them for `yt-dlp` and watch-page access before any transcript work.
+
+Trigger: S-03

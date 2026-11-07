@@ -421,15 +421,15 @@ No decision below goes against the PRD's literal text. FR-001 and FR-003 are del
 
 #### Automated
 
-- [ ] 4.1 Vitest Phase 3 count + at least 5 `runFetch` tests for exit codes and honest output
-- [ ] 4.2 Spawned CLI without the key: exit 2, names `YOUTUBE_API_KEY`, no database file, no network
-- [ ] 4.3 Spawned `tsx` `openDatabase` reaches `user_version` 1
-- [ ] 4.4 Deliberate break: `runFetch` returning 0 on a failed channel goes red, restored, meta-check recorded
-- [ ] 4.5 `src/app` diff empty and no Next.js import in `src/core`
-- [ ] 4.6 `.env.example` and `sources.yaml` tracked; `data/ai-digest.db` and `data/channels.json` ignored
-- [ ] 4.7 `validate-rule-files.sh` passes and profile `.md` and `.env` agree
-- [ ] 4.8 Seam sweep: no duplicated helpers, stale comments, unused dependencies or mismatched paths
-- [ ] 4.9 Local gate green in contract order
+- [x] 4.1 Vitest Phase 3 count + at least 5 `runFetch` tests for exit codes and honest output
+- [x] 4.2 Spawned CLI without the key: exit 2, names `YOUTUBE_API_KEY`, no database file, no network
+- [x] 4.3 Spawned `tsx` `openDatabase` reaches `user_version` 1
+- [x] 4.4 Deliberate break: `runFetch` returning 0 on a failed channel goes red, restored, meta-check recorded
+- [x] 4.5 `src/app` diff empty and no Next.js import in `src/core`
+- [x] 4.6 `.env.example` and `sources.yaml` tracked; `data/ai-digest.db` and `data/channels.json` ignored
+- [x] 4.7 `validate-rule-files.sh` passes and profile `.md` and `.env` agree
+- [x] 4.8 Seam sweep: no duplicated helpers, stale comments, unused dependencies or mismatched paths
+- [x] 4.9 Local gate green in contract order
 
 #### Manual
 

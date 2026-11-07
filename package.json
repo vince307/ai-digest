@@ -6,13 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "fetch": "tsx src/core/cli.ts fetch"
   },
   "dependencies": {
     "better-sqlite3": "13.0.3",
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "tsx": "4.23.15",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },

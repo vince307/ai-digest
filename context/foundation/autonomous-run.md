@@ -32,13 +32,13 @@ interview writes both; when you edit one by hand, edit the other.
 |---|---|---|---|
 | lint | `pnpm lint` | | pass/fail |
 | typecheck | `pnpm exec tsc --noEmit --pretty false` | | none |
-| unit / integration | `node_modules/.bin/vitest run --passWithNoTests`; until test-plan Phase 1 installs Vitest the gate prints `vitest not installed yet` and measures nothing | | `[0-9]+ passed` |
+| unit / integration | `node_modules/.bin/vitest run --passWithNoTests` | | `[0-9]+ passed` |
 | build | `pnpm build` | | pass/fail |
-| database tests | none | | none |
+| database tests | none: database tests live in Vitest (temporary files) | | none |
 | smoke (against the gate server) | none | | none |
 | e2e (only when § 11 says E2E=on, and only in a phase whose plan says `Full e2e in phase gate: yes`) | none | | none |
 
-After a migration: none.
+After a migration: none (migrations apply when the CLI opens the database).
 Migration on data (`POST_MIGRATION_ON_DATA_CMD`): none.
 Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agents always report `baseline + delta`, never absolute counts.
 
@@ -57,15 +57,15 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| Provider | `none` yet: the local database arrives with S-01; update this section and § 2 in that slice's "Profile change:" note |
-| Local instance — probe that it is up | none |
-| Local reset | none |
-| Migrations directory + naming rule | none |
-| Hosted instance — auth check | none |
+| Provider | `sqlite` (`better-sqlite3`), file `data/ai-digest.db` |
+| Local instance — probe that it is up | none: a file database has nothing to answer |
+| Local reset | `rm -f data/ai-digest.db data/ai-digest.db-wal data/ai-digest.db-shm` (deletes locally collected items; tests use temporary files and never touch this file) |
+| Migrations directory + naming rule | `src/core/db/migrations`, `NNNN_name.sql`, numbered from 0001 without gaps |
+| Hosted instance — auth check | none: no hosted instance |
 | Hosted push (dry-run form first) | none |
 | Local = remote check | none |
 | Hosted identifier (so nothing else is ever touched) | none |
-| Rules a migration must obey | none yet |
+| Rules a migration must obey | forward-only; one transaction per file; a migration altering an existing table needs a proof test on a populated table |
 | Live-DB experiments | only inside a transaction that is rolled back; any other mutation ends the step with the local reset |
 
 ## 5. CI, deploy and the standing ship authorisation
@@ -102,9 +102,9 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | | |
 |---|---|
 | Data that must never enter the repo | `data/`, `digest/`, `logs/`, `.env` (also `.claude/`) |
-| Fixtures agents use | none yet |
+| Fixtures agents use | `src/core/youtube/doc-shaped-samples.ts` (hand-written from Google's docs, not recorded) |
 | Local test account | none |
-| Secrets | names only, read from `.env`; never printed, never committed. Never set `ANTHROPIC_API_KEY` in the run environment (`AGENTS.md`) |
+| Secrets | names only (`YOUTUBE_API_KEY`), read from `.env`; never printed, never committed. Never set `ANTHROPIC_API_KEY` in the run environment (`AGENTS.md`) |
 
 ## 8. Environment traps (sandbox, OS, tooling)
 
@@ -128,7 +128,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 |---|---|
 | Files `scripts/validate-rule-files.sh` checks | § 1 rule files + every `context/runs/*/agent-contract.md` |
 | Path roots it recognises | `\.claude\|\.github\|src\|docs\|context\|tests\|scripts` |
-| Paths asserted on purpose although absent | `src/core`: planned engine location, created by S-01 (remove from the allow-list then) |
+| Paths asserted on purpose although absent | none |
 | Clean-tree allow-list (the maintainer's uncommitted entries) | none |
 | Human-checklist file (run close appends point 4 of the report; optional) | none |
 
