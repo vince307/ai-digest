@@ -101,7 +101,7 @@ describe("YouTube client requests", () => {
     expect(res.size).toBe(51);
   });
 
-  it("upcoming, live, PT0S and a missing id are unknown", async () => {
+  it("upcoming, live and an unparseable duration are unknown; PT0S is zero; a missing id is absent", async () => {
     const { api } = client(() =>
       json(
         videosBody([
@@ -113,7 +113,9 @@ describe("YouTube client requests", () => {
       ),
     );
     const res = await api.lookupLengths(["up", "lv", "zero", "bad", "gone"]);
-    for (const id of ["up", "lv", "bad", "gone"]) expect(res.get(id)).toBe("unknown");
+    for (const id of ["up", "lv", "bad"]) expect(res.get(id)).toBe("unknown");
+    expect(res.has("gone")).toBe(false);
+    expect(res.size).toBe(4);
     // A parsed zero of a "none" broadcast is an API fact; decideByLength owns the "unknown" rule.
     expect(res.get("zero")).toEqual({ seconds: 0 });
   });
@@ -166,10 +168,32 @@ describe("YouTube client failures", () => {
     expect((err as YouTubeError).reason).toBe("bad_response");
   });
 
-  it("a 2xx with empty items from listUploads is empty_uploads, not an empty list", async () => {
+  it("a 2xx with empty items and no pageInfo is empty_uploads, not an empty list", async () => {
     const { api } = client(() => json({ items: [] }));
     const err = await caught(api.listUploads("UU1"));
     expect((err as YouTubeError).reason).toBe("empty_uploads");
+  });
+
+  it("empty items with totalResults > 0 is empty_uploads", async () => {
+    const { api } = client(() => json({ items: [], pageInfo: { totalResults: 3, resultsPerPage: 50 } }));
+    const err = await caught(api.listUploads("UU1"));
+    expect((err as YouTubeError).reason).toBe("empty_uploads");
+  });
+
+  it("totalResults 0 is a legitimately empty channel, with items absent or []", async () => {
+    for (const body of [
+      { pageInfo: { totalResults: 0, resultsPerPage: 50 } },
+      { items: [], pageInfo: { totalResults: 0, resultsPerPage: 50 } },
+    ]) {
+      const { api } = client(() => json(body));
+      expect(await api.listUploads("UU1")).toEqual({ videos: [], hasMore: false });
+    }
+  });
+
+  it("lookupLengths leaves an id missing from the response out of the map", async () => {
+    const { api } = client(() => json(videosBody([{ id: "a", duration: "PT10M" }])));
+    const res = await api.lookupLengths(["a", "b"]);
+    expect([...res.keys()]).toEqual(["a"]);
   });
 
   describe("a malformed date is bad_response", () => {

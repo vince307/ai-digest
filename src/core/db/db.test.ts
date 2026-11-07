@@ -125,6 +125,17 @@ describe("item store", () => {
     });
   });
 
+  it("deletePending deletes a pending row and returns false for a decided or missing row", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ id: "p" }));
+    store.insertItem(item({ id: "d", filterStatus: "accepted", durationSec: 600 }));
+    expect(store.deletePending("p")).toBe(true);
+    expect(store.deletePending("p")).toBe(false);
+    expect(store.deletePending("d")).toBe(false);
+    expect(store.deletePending("nope")).toBe(false);
+    expect(db.prepare("SELECT id FROM items").all()).toEqual([{ id: "d" }]);
+  });
+
   it("resolvePending returns true only when a pending row changed", () => {
     const store = createItemStore(db);
     store.insertItem(item({ id: "p" }));

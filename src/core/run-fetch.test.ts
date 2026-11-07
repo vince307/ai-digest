@@ -23,6 +23,7 @@ let out: string[];
 let err: string[];
 let calls: number;
 let badChannelFails: boolean;
+let badChannelEmpty: boolean;
 
 const fetchFake = (async (input: string | URL | Request) => {
   calls++;
@@ -36,6 +37,7 @@ const fetchFake = (async (input: string | URL | Request) => {
     if (url.searchParams.get("playlistId") === "UU@bad" && badChannelFails) {
       return json({ error: { errors: [{ reason: "backendError" }] } }, 500);
     }
+    if (url.searchParams.get("playlistId") === "UU@bad" && badChannelEmpty) return json(playlistBody([], undefined, 0));
     return json(playlistBody([{ id: `vid-${url.searchParams.get("playlistId")!.slice(2)}`, publishedAt: "2026-11-06T12:00:00Z" }]));
   }
   return json(videosBody(url.searchParams.get("id")!.split(",").map((id) => ({ id, duration: lengthOf(600) }))));
@@ -61,6 +63,7 @@ beforeEach(() => {
   err = [];
   calls = 0;
   badChannelFails = false;
+  badChannelEmpty = false;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -76,6 +79,12 @@ describe("runFetch exit codes", () => {
     out = [];
     expect(await runFetch(deps())).toBe(0);
     expect(out.at(-1)).toBe("No new videos");
+  });
+
+  it("returns 0 when a channel legitimately has no uploads (totalResults 0)", async () => {
+    badChannelEmpty = true;
+    expect(await runFetch(deps())).toBe(0);
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 1 new (1 accepted)");
   });
 
   it("returns 1 when a channel failed, and never prints 'No new videos'", async () => {
