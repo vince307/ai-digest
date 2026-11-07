@@ -332,13 +332,13 @@ From plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 2.1 Vitest Phase 1 count + at least 12 classifier and `lookupChannel` tests
-- [x] 2.2 Named redaction test: key with space and `~` redacted in both encodings
-- [x] 2.3 Live re-recorded `channels.json` (scrubbed, no key) green in `client.recorded.test.ts`
-- [x] 2.4 Existing `resolveHandle`, `collect` and `run-fetch` tests unchanged and green
-- [x] 2.5 Deliberate break: missing `URLSearchParams` form and `/channel/` as handle go red, restored, meta-check recorded
-- [x] 2.6 Isolation: repo `sources.yaml`, `.env`, `data/` unchanged
-- [x] 2.7 Local gate green in contract order
+- [x] 2.1 Vitest Phase 1 count + at least 12 classifier and `lookupChannel` tests — 6b9a3ca
+- [x] 2.2 Named redaction test: key with space and `~` redacted in both encodings — 6b9a3ca
+- [x] 2.3 Live re-recorded `channels.json` (scrubbed, no key) green in `client.recorded.test.ts` — 6b9a3ca
+- [x] 2.4 Existing `resolveHandle`, `collect` and `run-fetch` tests unchanged and green — 6b9a3ca
+- [x] 2.5 Deliberate break: missing `URLSearchParams` form and `/channel/` as handle go red, restored, meta-check recorded — 6b9a3ca
+- [x] 2.6 Isolation: repo `sources.yaml`, `.env`, `data/` unchanged — 6b9a3ca
+- [x] 2.7 Local gate green in contract order — 6b9a3ca
 
 ### Phase 3: Blog feed check
 

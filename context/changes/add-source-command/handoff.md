@@ -7,7 +7,7 @@ Written by the `/10x-tdd` Phase 2 step. Phase 2 is committed (see `git log`, `te
 | | |
 |---|---|
 | Branch | `feat/add-source-command`, cut from `main` at `8f88e7f` |
-| Commits | change identity, research, plan, plan review, `7124636` Phase 1, handoff p1, Phase 2 commit (handoff included) |
+| Commits | change identity, research, plan, plan review, `7124636` Phase 1, handoff p1, Phase 2 commit `6b9a3ca` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` is NOT set (plan stays `plan_reviewed`; `change.md` not edited by this step) |
 | `## Progress` rows remaining | 13 (`grep -c '^- \[ \]' plan.md`): Phases 1-2 ticked (2.1-2.7) |
