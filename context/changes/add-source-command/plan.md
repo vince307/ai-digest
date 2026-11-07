@@ -363,5 +363,5 @@ From plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 4.9 [reviewer] Live `add-source` on a temporary root: handle, `/channel/`, alias duplicate, feed, HTML page
+- [x] 4.9 [reviewer] Live `add-source` on a temporary root: handle, `/channel/`, alias duplicate, feed, HTML page — 17883c6 (impl-review)
 - [ ] 4.10 [human] Confirm refused/rewritten URL forms (`/c/`, video URLs, non-Latin, `customUrl`), padding collapse and operator choices (English messages, re-add refresh, zero-upload warn, skipped broken handle)
