@@ -1,7 +1,7 @@
 ---
 change_id: add-source-command
 title: Add source command
-status: new
+status: preparing
 created: 2026-11-07
 updated: 2026-11-07
 archived_at: null
