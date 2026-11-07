@@ -1,10 +1,11 @@
 /**
- * Response bodies for tests of the YouTube Data API v3 client.
+ * Response builders for tests of the YouTube Data API v3 client.
  *
- * These are shaped from Google's published documentation (channels.list,
- * playlistItems.list, videos.list). They are NOT recorded from real responses:
- * no API key existed when they were written. Plan row 4.12 replaces them with
- * recordings; until then they are a hand-written approximation (test-plan §2 Risk #4).
+ * Hand-written first from Google's documentation. Real responses now live in
+ * `recordings/` (recorded 2026-11-07, third-party text scrubbed, key never stored).
+ * `client.recorded.test.ts` runs the client on those recordings and fails if a
+ * builder here invents a field the API does not send, so these stay only to
+ * build scenarios a recording cannot show: errors, gaps, `upcoming`, `live`.
  */
 
 export interface SampleVideo {

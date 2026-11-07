@@ -434,7 +434,7 @@ No decision below goes against the PRD's literal text. FR-001 and FR-003 are del
 
 #### Manual
 
-- [ ] 4.10 [human] Accept or refuse a Google Cloud project and `YOUTUBE_API_KEY` (departs from plan §2 and §3; without it no videos are collected, offline parts still work)
-- [ ] 4.11 [human] First live run twice: 7 channels ok, second adds 0, check key access, ordering and `upcoming`/`live` duration
-- [ ] 4.12 [human] Record real API responses to replace `doc-shaped-samples.ts`
+- [x] 4.10 [human] Accept or refuse a Google Cloud project and `YOUTUBE_API_KEY` (departs from plan §2 and §3; without it no videos are collected, offline parts still work) — maintainer supplied the key 2026-11-07
+- [ ] 4.11 [human] First live run twice: 7 channels ok, second adds 0, check key access, ordering and `upcoming`/`live` duration — partly done 2026-11-07: 7/7 channels ok, second run adds 0, key access and newest-first order confirmed; no `upcoming` or `live` video appeared, so that case stays open
+- [x] 4.12 [human] Record real API responses to replace `doc-shaped-samples.ts` — done 2026-11-07 in `recordings/` + `client.recorded.test.ts`; builders stay for scenarios and may not invent fields
 - [ ] 4.13 [human] Decide data retention (Developer Policies III.E.4) against FR-014 before S-04

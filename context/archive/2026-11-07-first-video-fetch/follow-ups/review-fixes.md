@@ -2,17 +2,11 @@
 
 Each entry carries a `Trigger:` line; later slices grep for them.
 
-## Replace doc-shaped samples with recorded responses
+## Check what the first live run did not show
 
-`src/core/youtube/doc-shaped-samples.ts` is hand-written from Google's documentation, not recorded (test plan §2 Risk #4). Record real `channels.list`, `playlistItems.list` and `videos.list` responses (key removed) and rebuild the client and `collect` fixtures on them.
+Live run 2026-11-07 (2 runs, 7 channels) settled API-key access for `playlistItems.list` and the newest-first order of the first page, and real responses are in `src/core/youtube/recordings/`. Still unobserved: `duration` for `upcoming` and `live` videos, because none appeared, and a `videos.list` call with the full 50 ids (`BATCH` in `src/core/youtube/client.ts`), because the run looked up fewer. Also revisit `playlistSchema` (`publishedAt` accepts any string, `snippet.resourceId.videoId` is required but unused) and whether `redact` needs the `searchParams` encoding of the key.
 
-Trigger: first live run
-
-## Check what the documentation leaves open
-
-Not stated on the Google pages read at impl-review: API-key access for `playlistItems.list`, newest-first order of the first page (`truncated` in `src/core/collect.ts` assumes it), a limit of 50 ids for `videos.list` (`BATCH` in `src/core/youtube/client.ts`), and `duration` for `upcoming` and `live` videos. With recorded samples, also revisit `playlistSchema` (`publishedAt` accepts any string, `snippet.resourceId.videoId` is required but unused) and whether `redact` needs the `searchParams` encoding of the key.
-
-Trigger: first live run
+Trigger: first `upcoming` or `live` video in a run, or S-02
 
 ## `baseline.sh` resets the database on every measurement
 

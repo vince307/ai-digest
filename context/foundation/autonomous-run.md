@@ -102,7 +102,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | | |
 |---|---|
 | Data that must never enter the repo | `data/`, `digest/`, `logs/`, `.env` (also `.claude/`) |
-| Fixtures agents use | `src/core/youtube/doc-shaped-samples.ts` (hand-written from Google's docs, not recorded) |
+| Fixtures agents use | `src/core/youtube/recordings/` (real responses, third-party text scrubbed) and the builders in `src/core/youtube/doc-shaped-samples.ts`, checked against them by `client.recorded.test.ts` |
 | Local test account | none |
 | Secrets | names only (`YOUTUBE_API_KEY`), read from `.env`; never printed, never committed. Never set `ANTHROPIC_API_KEY` in the run environment (`AGENTS.md`) |
 
