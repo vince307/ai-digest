@@ -1,65 +1,62 @@
 # Handoff — `first-video-fetch-review` (slice non-roadmap fix)
 
-Written by the `/10x-tdd` step for Phase 3, the last phase. Phase 3 is committed (`5208aa2`) and green; `change.md` is `implemented`. The one thing the next agent must not get wrong: the manual rows 3.10 `[reviewer]`, 3.11 and 3.12 `[human]` are still open, and no spawned test may ever read the repo `.env` or `data/`.
+Written by the `/10x-impl-review` step. All three phases reviewed against the plan: APPROVED, `MERGE: CLEAR`, 0 critical, 2 warnings deferred as follow-ups 4–5. The one thing the next agent must not get wrong: rows 3.11 and 3.12 are `[human]` and stay open through archive and ship — they are not blockers and must not be ticked by an agent.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/first-video-fetch-review`, cut from `main` at `e73e5a8` |
-| Commits | plan-review state, `c5a2796` (p1), `dd5bd06` (p2), `5208aa2` (p3) and docs commits |
+| Commits | `c5a2796` (p1), `dd5bd06` (p2), `5208aa2` (p3), docs commits, plus this step's `docs(first-video-fetch-review): przegląd implementacji` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 3 (`grep -c '^- \[ \]' plan.md`): 3.10 `[reviewer]`, 3.11 `[human]`, 3.12 `[human]`; rows 3.1–3.9 ticked with `5208aa2` |
-| Working tree | clean after the docs commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 2 (`grep -c '^- \[ \]' plan.md`): 3.11 `[human]`, 3.12 `[human]`; 3.10 `[reviewer]` ticked by this step |
+| Working tree | clean after this step's commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/paths.ts` | `resolveRoot(env, moduleUrl)`: `AI_DIGEST_ROOT` (trimmed, resolved) or the repo root |
-| `src/core/cli.ts` | unknown command checked first, then `resolveRoot(process.env)`, `loadEnvFile(join(root, ".env"))` ignoring only `ENOENT`, `defaultRunFetchDeps(root)` |
-| `src/core/run-fetch.ts` | `RunFetchDeps.cwd` renamed `root`; `defaultRunFetchDeps(root)` |
-| `src/core/paths.test.ts` | 4 `resolveRoot` tests |
-| `src/core/run-fetch.test.ts` | `childEnv(root)` (key removed, `AI_DIGEST_ROOT` set); describe "from a foreign working directory" with 2 spawned tests; in-process deps use `root` |
-| `.env.example`, `AGENTS.md` | name `AI_DIGEST_ROOT`; `paths.ts` in the `src/core/` list; fetch works from any directory |
-| `context/changes/first-video-fetch-review/follow-ups/review-fixes.md` | 3 follow-ups, each with `Trigger:` |
-| `plan.md`, `change.md`, `handoff.md` | rows 3.1–3.9 ticked; status implemented; this file |
+| `context/changes/first-video-fetch-review/reviews/impl-review.md` | full-plan review, phases 1, 2, 3; evidence table, data-safety walk, F1–F6; ends with the `MERGE:` line |
+| `context/changes/first-video-fetch-review/follow-ups/review-fixes.md` | follow-ups 4 (per-batch empty-lookup guard) and 5 (guard on absent fresh ids) added, each with `Trigger:` |
+| `context/changes/first-video-fetch-review/plan.md` | row 3.10 ticked with the live-run result |
+| `context/changes/first-video-fetch-review/change.md` | status `impl_reviewed` |
+| `context/changes/first-video-fetch-review/handoff.md` | this file |
+
+No source file changed in this step.
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/first-video-fetch-review` |
-| First RED (sandbox disabled) | 6 failures, all assertions: `AssertionError: expected '' to be '/srv/digest-root'` (stub `resolveRoot` returning `""`); foreign-cwd tests `AssertionError: expected 'ENOENT: no such file or directory, op…' to contain '/var/folders/…'` (the cwd `sources.yaml` was read, not the root's) |
-| GREEN / REFACTOR | `paths.ts`, `cli.ts`, `run-fetch.ts` edits; `cwd` to `root` rename; default root via `resolve(fileURLToPath(...))`; no further refactor |
-| `pnpm lint` / `tsc --noEmit` / `pnpm build` | OK / OK / OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 113 tests in 9 files (baseline 85, after p2 107, +6 in this phase) |
-| `validate-rule-files.sh` | PASS, missing: 0 |
-| E2E | Skipped: E2E=off, `Full e2e in phase gate: no` |
-| Deliberate break 1 | `cli.ts` `process.loadEnvFile()` with no path: 1 red (`expected 'YOUTUBE_API_KEY is missing or empty; …' to contain '<root>/data'`), restored |
-| Deliberate break 2 | `runFetch` joins `sources.yaml` onto `process.cwd()`: 6 red (4 in-process tests read the repo `sources.yaml`: `expected '7/7 channels ok…' to be '2/2…'`, plus both foreign-cwd tests), restored. The override was never broken. |
-| Meta-check | Under break 1 the child's cwd is a temporary directory with no `.env`, so the red proves the root `.env` supplied the key (the key check was passed only via the root file). Break 2 runs the in-process tests against the repo `sources.yaml` with the fake transport and a temporary `data/`, so nothing real was fetched or written; it also turns in-process tests red, not only the spawned one. |
-| Isolation | every `spawnSync` uses `childEnv(`; `data/ai-digest.db` mtime 1794016131 before and after. `pnpm run fetch` never run. |
-| Seam sweep | greps: no `process.cwd` outside `paths`/tests, no `lengthOf` in `collect.ts`, no cwd/"unknown id"/empty-uploads comments left; no duplicated helper or unused export found |
-| Hooks | No hook complaints |
+| `pnpm lint` | OK |
+| `pnpm exec tsc --noEmit --pretty false` | OK |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 113 tests in 9 files = baseline 85 + 28 (p1 +12, p2 +10, p3 +6) |
+| `pnpm build` | OK |
+| E2E | not run: E2E=off, phase 1 has no UI |
+| Deliberate break 1 | `lookupLengths` seeding `"unknown"` for every id: 7 red (dead-row, `removed`, ghost, guard, semantics table, 2 client tests), restored with `git checkout`; matches the p2 handoff's RED set |
+| Deliberate break 2 | `deletePending` SQL without `AND filter_status = 'pending'`: 1 red (`expected true to be false` in the store test), restored. Meta-check: `collectChannel` only passes `pendingIds`, so the store test alone guards decided rows, and it does |
+| Hook bypass check | `.claude/settings.json` mtime 2026-10-10, hook scripts predate the branch; none |
+| Live run, row 3.10 | cwd `/`, `AI_DIGEST_ROOT` = new temporary dir with a copy of `sources.yaml`, key exported from `.env` into the process only, sandbox allowing only `www.googleapis.com`, `node --import <repo>/node_modules/tsx/dist/loader.mjs <repo>/src/core/cli.ts fetch` (tsx CLI hits `listen EPERM` in the sandbox): exit 0, `7/7 channels ok, 0 failed; 350 new (15 accepted)`, 0 unavailable, 0 removed per channel; temp `data/ai-digest.db` created; temp dir deleted |
+| `data/` mtimes | `ai-digest.db` 1794016131, `-wal`/`-shm` 1794016149, `channels.json` 1794016130 — unchanged before/after the whole review |
 
 ## 4. Next command
 
-`/10x-impl-review first-video-fetch-review`
+`/10x-archive first-video-fetch-review` then ship
 
 ## 5. Open
 
-- `plan.md` `## Known risks` 1–3 stay open, confirmed by row 3.12.
-- Manual rows: 3.10 `[reviewer]` live fetch on a temporary root from `/` (recipe in the plan), 3.11 `[human]` drop `cd` from the cron line after merge, 3.12 `[human]` confirm deletion and malformed-date decisions.
-- Follow-ups in `follow-ups/review-fixes.md`: zero-upload channel answering 404 (`listUploads`), S-05 `seen_at` re-entry and stuck premiere (FR-013), cron `cd` (F-02).
+- [ ] 3.11 [human] After merge, drop `cd` from the cron line and confirm the next scheduled run writes the repo `data/` (follow-up 3).
+- [ ] 3.12 [human] Confirm: dead `pending` rows are deleted (FR-014), including the unguarded single-id case and the ≥ 2-dead-pending-rows failure, and a malformed date fails the channel (NFR); `plan.md` `## Known risks` 1–3.
+- Follow-ups in `follow-ups/review-fixes.md`: 1 `listUploads` 404 for a zero-upload channel; 2 S-05 `seen_at` re-entry and FR-013 attempt limit; 3 cron `cd` (F-02); 4 per-batch guard in `lookupLengths` (impl-review F1); 5 `collectChannel` guard with only absent fresh ids (impl-review F2).
 - Run Vitest and `git commit` with the Bash sandbox disabled.
 
 ## 6. Autonomous decisions
 
-- **Mixed phase.** TDD for `resolveRoot` and the spawned tests; `.env.example`, `AGENTS.md` and follow-ups written inline after GREEN; phase keeps `Driver: tdd`.
-- **RED staging.** A stub `resolveRoot` returning `""` and the `cwd` field kept until GREEN, so the quoted RED is an assertion, not a missing module or a TypeError; the `cwd` to `root` rename landed with GREEN.
-- **Safety first.** `childEnv(root)` was changed before any new test ran, so every spawn had the key removed and a temporary root.
-- **Commit.** `fix(first-video-fetch-review): zakotwicz ścieżki silnika w katalogu głównym repo (p3)`, staged by path; Progress shas in a follow-up docs commit.
-- **Status.** `implemented` despite 3 open manual rows, as the step prompt instructs.
+- **Review done inline, not by two subagents.** Chosen: read the ~400-line code diff and run the checks myself. Rejected: the skill's two parallel subagents. Why: the diff is small, and the step prompt demands observed evidence (breaks, live run) a subagent summary would not give me. Would change it: a diff spanning many modules.
+- **F1 deferred, not fixed.** Chosen: follow-up 4. Rejected: per-batch guard now. Why: it changes the client contract the plan and plan-review fixed, and needs > 50 ids in one channel run with pending rows — unreachable at 7 channels weekly. Would change it: a channel publishing ~50 videos a week, or any observed partial empty batch.
+- **F2 deferred, not fixed.** Chosen: follow-up 5. Rejected: narrowing the guard to `pendingIds.length > 0`. Why: the guard also protects against a broken empty answer silently skipping a week's fresh uploads (test-plan Risk #4); private placeholders were not observed. Would change it: one real red run from that case.
+- **Live run form.** Chosen: the tsx loader via `node --import` inside the sandbox restricted to `www.googleapis.com`, key exported into the process. Rejected: tsx CLI with the sandbox disabled, and the plan's `.env` symlink. Why: keeps network to the API host only and no key copy or link on disk. Would change it: nothing; same entry point and loader.
+- **Verdict.** APPROVED / `MERGE: CLEAR`: no critical, every automated criterion re-observed, 3.10 done; 3.11 and 3.12 are post-merge human rows by plan design.
 - **Lessons file.** Absent; nothing applied.

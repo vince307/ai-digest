@@ -346,6 +346,6 @@ Recorded by `/10x-plan-review` (`reviews/plan-review.md`); accepted, not fixed, 
 
 #### Manual
 
-- [ ] 3.10 [reviewer] Live fetch on a temporary root from a foreign cwd: 7/7 ok, repo `data/` untouched
+- [x] 3.10 [reviewer] Live fetch on a temporary root from a foreign cwd: 7/7 ok, repo `data/` untouched — impl-review (exit 0, 7/7, 350 new, 0 unavailable, 0 removed)
 - [ ] 3.11 [human] Drop `cd` from the cron line after merge and confirm the next run
 - [ ] 3.12 [human] Confirm: dead pending rows deleted (FR-014) and malformed date fails the channel (NFR)
