@@ -31,7 +31,7 @@ interview writes both; when you edit one by hand, edit the other.
 | Gate | Command | ~time | Counts parsed for the baseline |
 |---|---|---|---|
 | lint | `pnpm lint` | | pass/fail |
-| typecheck | `pnpm exec tsc --noEmit --pretty false` | | none |
+| typecheck | `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | | none |
 | unit / integration | `node_modules/.bin/vitest run --passWithNoTests` | | `[0-9]+ passed` |
 | build | `pnpm build` | | pass/fail |
 | database tests | none: database tests live in Vitest (temporary files) | | none |
@@ -40,6 +40,7 @@ interview writes both; when you edit one by hand, edit the other.
 
 After a migration: none (migrations apply when the CLI opens the database).
 Migration on data (`POST_MIGRATION_ON_DATA_CMD`): none.
+Typegen writes `next-env.d.ts` and `.next/types/` (both gitignored); without them a fresh checkout fails the typecheck with `TS2304 LayoutProps`.
 Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agents always report `baseline + delta`, never absolute counts.
 
 ## 3. Dev servers and ports
