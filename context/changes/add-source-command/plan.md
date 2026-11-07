@@ -322,11 +322,11 @@ From plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 1.1 Vitest baseline + at least 9 parser, duplicate, writer and atomic-write tests
-- [x] 1.2 Named: writer on the tracked file text keeps comments and order, result = original + entry
-- [x] 1.3 Deliberate break: always-`addIn` blogs and case-sensitive handles go red, restored, meta-check recorded
-- [x] 1.4 Isolation: repo `sources.yaml` unchanged by Vitest
-- [x] 1.5 Local gate green in contract order
+- [x] 1.1 Vitest baseline + at least 9 parser, duplicate, writer and atomic-write tests — 7124636
+- [x] 1.2 Named: writer on the tracked file text keeps comments and order, result = original + entry — 7124636
+- [x] 1.3 Deliberate break: always-`addIn` blogs and case-sensitive handles go red, restored, meta-check recorded — 7124636
+- [x] 1.4 Isolation: repo `sources.yaml` unchanged by Vitest — 7124636
+- [x] 1.5 Local gate green in contract order — 7124636
 
 ### Phase 2: YouTube URL classification and channel lookup
 

@@ -1,42 +1,47 @@
 # Handoff — `add-source-command` (slice S-02)
 
-Written by the `/10x-plan-review` step: verdict PROCEED, one CRITICAL and four WARNINGs fixed in `plan.md`; no product code changed. The next agent must not let `classifySource` treat any youtube.com / youtu.be URL as a blog: a blog target is fetched by `checkFeed`, and fetching youtube.com pages is forbidden (plan Phase 2 §1). Phase 1 is next.
+Written by the `/10x-tdd` Phase 1 step: Phase 1 is committed (`7124636`). The next agent must keep `classifySource` from treating any youtube.com / youtu.be URL as a blog (plan Phase 2 §1); `parseSources`, `normalizeBlogUrl`, `addSourceEntry` and `writeFileAtomic` now exist and are reused, not rewritten.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/add-source-command`, cut from `main` at `8f88e7f` |
-| Commits | 4 on the branch: change identity, research, plan, `docs(add-source-command): plan review` |
+| Commits | 5 on the branch: change identity, research, plan, plan review, `7124636` Phase 1 (handoff in a follow-up `docs` commit) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`): 23 automated, 1 `[reviewer]`, 1 `[human]` |
-| Working tree | clean after the commit (`git status --short`) |
+| `change.md` status | `implementing` is NOT set (plan stays `plan_reviewed`; `change.md` not edited by this step) |
+| `## Progress` rows remaining | 20 (`grep -c '^- \[ \]' plan.md`): Phase 1 rows 1.1-1.5 ticked with `7124636` |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/add-source-command/reviews/plan-review.md` | Plan review report: 7 findings (F1–F7), decisions, `VERDICT: PROCEED` |
-| `context/changes/add-source-command/plan.md` | Fixes applied: `classifySource` rejects every non-channel YouTube-host URL (F1); post-write `cache.set` failure → warn + exit 0, exit mapping for `addSourceEntry`/`writeFileAtomic` throws, `writeFileAtomic` cleans temp on rename failure (F2); live recording via `allowed_domains: ["www.googleapis.com"]`, in-memory scrub, key-value grep (F3); `normalizeBlogUrl` ignores scheme and `www.` (F4); row 4.10 names the operator choices (F5); new `## Known risks` (F6, F7) |
-| `context/changes/add-source-command/change.md` | `status` `planned` → `plan_reviewed` |
-| `context/changes/add-source-command/handoff.md` | This file |
+| `src/core/config/sources.ts` | `parseSources(text, label)`, `normalizeBlogUrl`, case-insensitive handle and blog duplicate rules; `loadSources` delegates |
+| `src/core/config/write-sources.ts` | `SourceEntry`, `addSourceEntry` (comment-preserving, self-validating) |
+| `src/core/fs-atomic.ts` | `writeFileAtomic` (temp cleanup on failure) |
+| `src/core/youtube/channel-cache.ts` | `set` now uses `writeFileAtomic` |
+| `src/core/config/write-sources.test.ts` | 14 tests: `addSourceEntry`, duplicates, `writeFileAtomic` |
+| `context/changes/add-source-command/plan.md` | Phase 1 Progress rows ticked |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/add-source-command` |
-| `grep -n '^Driver:\|^Full e2e' plan.md` | 4 phases, each `Driver: tdd` + `Full e2e in phase gate: no` — both checked right (no implementation of any new symbol exists; CLI, no UI, E2E=off) |
-| Progress↔Phase criteria | 5/5, 7/7, 3/3, 10/10; one `## Progress` at the end; 25 open rows |
-| Code claims (read in `src/core/`) | `resolveHandle` `part=contentDetails` pinned in `client.test.ts`; `secrets` lacks the `URLSearchParams` form; `superRefine` case-sensitive; `renameSync` only in `createChannelCache.set`; `childEnv` sets `AI_DIGEST_ROOT`, drops the key |
-| lint / typecheck / Vitest / build | not run: review-only step, no code changed; baseline per contract (113 tests in 9 files on `main`), inherited, unverified |
-
-No deliberate break: nothing testable was written.
+| RED (stub `parseSources` w/o new rules, `addSourceEntry` returning text) | 12 of 22 failed on assertions, e.g. `AssertionError: expected [ '@a' ] to deeply equal [ '@a', '@b' ]`, `expected [Function] to throw an error` (duplicates); `writeFileAtomic` stub `Error: not implemented` |
+| GREEN / REFACTOR | config suite 22/22 (`URL.canParse` guard added so an invalid blog url still reports `url`); `loadSources` and `channel-cache` collapsed onto the new helpers |
+| `pnpm lint` | OK (one `require` in the test fixed) |
+| typecheck (`next typegen` + `tsc --noEmit`) | OK |
+| `vitest run` (full) | 127 tests in 10 files = baseline 113 + 14; 5 failures all in `run-fetch.test.ts` "real entry point under tsx" (`listen EPERM`): the sandbox, because the permission layer denied running Vitest with the sandbox off; the orchestrator must run the full suite unsandboxed at the gate. The 5 are those the contract names as sandbox-only; they exercise `loadSources` through the CLI and are UNVERIFIED here |
+| `pnpm build` | OK |
+| Deliberate break | blog branch forced to `addIn` + case-sensitive handles: 3 red (`creates blogs as a one-item sequence`, `throws the schema message…`, `rejects case-only handle duplicates`); restored, suite green. Meta-check: the missing-key test asserts parsed `blogs` equals `[{ url }]` and the text matches `blogs:\n\s+- url:`, so the map form fails it independent of `parseSources` |
+| Isolation | repo `sources.yaml` `git status` empty, mtime unchanged (1794065108) before/after |
+| E2E | skipped: `Full e2e in phase gate: no` |
+| Local DB reset | not applicable |
 
 ## 4. Next command
 
-`/10x-tdd add-source-command phase 1`
+`/10x-tdd add-source-command phase 2`
 
 ## 5. Open
 
@@ -58,3 +63,7 @@ No deliberate break: nothing testable was written.
 - **F4: `www.`/scheme-insensitive blog duplicates.** Would change it: two genuinely different feeds differing only by `www.` (none known).
 - **Kept 4 phases.** Rejected: merging Phase 3 into 2 or 4. Why: see plan `## Known risks`. Would change it: Phase 4 overrunning one agent.
 - **No `lessons.md` applied.** The foundation folder has none.
+- **Phase 1 stayed `Driver: tdd`** (pure functions). Manual-confirmation gate, next-phase question and commit message decided in place: committed the planned set only, proposed message, stopped after this phase.
+- **Stub with real parser for RED**: to get assertion failures rather than a missing module, `parseSources` was added as a rule-less copy of the old loader and `addSourceEntry` returned its input; GREEN then added the rules. Would change it: nothing.
+- **Sandbox**: `git stash` and `git commit` need the sandbox off (commit run that way); the request to run Vitest unsandboxed was denied by the permission layer, so the full suite ran sandboxed (5 known EPERM failures above).
+- `normalizeBlogUrl` returns the raw string for an unparsable URL so the schema's own `url` error is still the one reported.
