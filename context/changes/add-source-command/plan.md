@@ -352,14 +352,14 @@ From plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 4.1 Vitest Phase 3 count + at least 14 in-process `runAddSource` tests
-- [ ] 4.2 Named invariant: refused/failed runs leave `sources.yaml` bytes equal and no `*.tmp`
-- [ ] 4.3 Spawned `tsx` tests: usage, both commands named, `/c/` refused without network
-- [ ] 4.4 Deliberate break: string-only duplicates and skipped cache overwrite go red, restored, meta-check recorded
-- [ ] 4.5 `add-source` script, `AGENTS.md` command line, rule files valid, 4 follow-ups with `Trigger:`
-- [ ] 4.6 Seam sweep: one atomic writer, one normalizer, no duplicated mapping, no stale usage, no unused export
-- [ ] 4.7 Isolation: no default deps or `loadEnvFile` in tests, repo files unchanged
-- [ ] 4.8 Local gate green in contract order
+- [x] 4.1 Vitest Phase 3 count + at least 14 in-process `runAddSource` tests — 4a360a7
+- [x] 4.2 Named invariant: refused/failed runs leave `sources.yaml` bytes equal and no `*.tmp` — 4a360a7
+- [x] 4.3 Spawned `tsx` tests: usage, both commands named, `/c/` refused without network — 4a360a7
+- [x] 4.4 Deliberate break: string-only duplicates and skipped cache overwrite go red, restored, meta-check recorded — 4a360a7
+- [x] 4.5 `add-source` script, `AGENTS.md` command line, rule files valid, 4 follow-ups with `Trigger:` — 4a360a7
+- [x] 4.6 Seam sweep: one atomic writer, one normalizer, no duplicated mapping, no stale usage, no unused export — 4a360a7
+- [x] 4.7 Isolation: no default deps or `loadEnvFile` in tests, repo files unchanged — 4a360a7
+- [x] 4.8 Local gate green in contract order — 4a360a7
 
 #### Manual
 
