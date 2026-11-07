@@ -144,7 +144,7 @@ Findings 1 and 2: absence from `videos.list` becomes a fact distinct from "prese
 
 **Contract**:
 - `lengthOf` is replaced by an explicit `lengths.has(id)` check; a fresh, not-too-old id that is absent is skipped and counted in `unavailable`; a pending id that is absent is passed to `deletePending` inside the existing transaction and counted in `removed` only on `true`. `seen_at` of every remaining row is untouched.
-- Guard: `lookupIds.length >= 2 && lengths.size === 0` throws before the transaction, failing the channel with a message naming `videos.list` (nothing written or deleted).
+- Guard: `lookupIds.length >= 2 && lengths.size === 0` throws before the transaction, failing the channel with a message naming `videos.list` and the number of ids asked (nothing written or deleted).
 - `ChannelReport` `ok` gains `unavailable: number` and `removed: number`. The per-channel info line becomes `<handle>: <added> new, <resolved> resolved, <unavailable> unavailable, <removed> removed`; a `warn` line names the channel when `unavailable + removed > 0`.
 
 #### 4. Empty uploads
@@ -199,7 +199,7 @@ Finding 3, plus the documentation for the new variable, the follow-ups this chan
 
 **Intent**: No spawned process may read the repo `.env`, `sources.yaml` or `data/`.
 
-**Contract**: `childEnv(root)` deletes `YOUTUBE_API_KEY` and sets `AI_DIGEST_ROOT` to the test's temporary directory; every spawn uses it. New spawned tests run with `cwd` set to a second temporary directory: (a) the root holds `.env` with a fake key and a regular **file** named `data`, so `openDatabase` fails at directory creation: exit 2, stderr does not name `YOUTUBE_API_KEY` (the key came from the root's `.env`, not the cwd), no network is reached (the database opens before `collect`); (b) the root holds an invalid `sources.yaml`: exit 2, stderr names the root's `sources.yaml` path. Pure tests of `resolveRoot`: override, whitespace-only override ignored, relative override resolved, default equals `resolve(__dirname, "../..")`.
+**Contract**: `childEnv(root)` deletes `YOUTUBE_API_KEY` and sets `AI_DIGEST_ROOT` to the test's temporary directory; every spawn uses it. New spawned tests run with `cwd` set to a second temporary directory: (a) the root holds a valid `sources.yaml`, `.env` with a fake key and a regular **file** named `data`, so `openDatabase` fails at directory creation: exit 2, stderr names the root's `data` path (the `ENOTDIR` from `mkdirSync`, a positive signal that the root's `.env` key passed the key check) and does not name `YOUTUBE_API_KEY`, no network is reached (the database opens before `collect`). Without the root `sources.yaml` and the positive `data` assertion the test is green before the anchor exists and under the deliberate break, proving nothing; (b) the root holds an invalid `sources.yaml`: exit 2, stderr names the root's `sources.yaml` path. Pure tests of `resolveRoot`: override, whitespace-only override ignored, relative override resolved, default equals `resolve(__dirname, "../..")`.
 
 #### 3. Documentation and follow-ups
 
@@ -226,12 +226,12 @@ Finding 3, plus the documentation for the new variable, the follow-ups this chan
 #### Automated Verification:
 
 - Vitest, Phase 2 count + at least 6 tests: 4 pure `resolveRoot` tests and the 2 foreign-cwd spawned tests; the existing spawned tests still pass with the override
-- Named spawned test from a foreign cwd: exit 2, stderr does not name `YOUTUBE_API_KEY`, no `data/ai-digest.db` anywhere under either temporary directory
+- Named spawned test from a foreign cwd: exit 2, stderr names the root's `data` path and does not name `YOUTUBE_API_KEY`, no `data/ai-digest.db` anywhere under either temporary directory; it is red before `resolveRoot` exists
 - Named spawned test from a foreign cwd: exit 2, stderr names the root's `sources.yaml`
 - Every `spawnSync` of `cli.ts` in `src/core/run-fetch.test.ts` passes an env with `AI_DIGEST_ROOT` set to a temporary directory (`grep -n "spawnSync" src/core/run-fetch.test.ts` matches only calls using `childEnv(`)
-- Deliberate break (safe form only, see Critical Implementation Details): make `cli.ts` load `.env` with no path again and watch test (a) go red (key missing, stderr names it), then make `runFetch` join `sources.yaml` onto `process.cwd()` and watch test (b) go red; restore both. Never break the override itself. Meta-check recorded in the handoff: under the first break the child's cwd is a temporary directory without `.env`, so the red proves the root `.env` was what supplied the key
+- Deliberate break (safe form only, see Critical Implementation Details): make `cli.ts` load `.env` with no path again and watch test (a) go red (key missing, stderr names it), then make `runFetch` join `sources.yaml` (only that join, never the `data/` joins: the in-process `runFetch` tests run with `process.cwd()` = the repo) onto `process.cwd()` and watch test (b) go red; restore both. Never break the override itself. Meta-check recorded in the handoff: under the first break the child's cwd is a temporary directory without `.env`, so the red proves the root `.env` was what supplied the key
 - `.env.example` and `AGENTS.md` name `AI_DIGEST_ROOT`; `bash .claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` passes; `follow-ups/review-fixes.md` has 3 entries, each with a `Trigger:` line
-- Seam sweep: no stale comment describing cwd-relative paths, a missing id as unknown or empty uploads as always failed; no duplicated root/date helper; no unused export (`grep -rn "process.cwd\|lengthOf" src/core --include=*.ts` finds no hit outside `src/core/paths.ts` and the tests' own temporary-directory setup)
+- Seam sweep: no stale comment describing cwd-relative paths, a missing id as unknown or empty uploads as always failed; no duplicated root/date helper; no unused export (`grep -n "process.cwd" src/core/*.ts src/core/*/*.ts` finds no hit outside `src/core/paths.ts` and tests; `grep -n "lengthOf" src/core/collect.ts` finds nothing — the `lengthOf` builder in `src/core/youtube/doc-shaped-samples.ts` is a test fixture and stays)
 - Isolation: the grep and `data/ai-digest.db` modification-time check from Phase 1 hold
 - Local gate green in contract order: `pnpm lint`, `pnpm exec tsc --noEmit --pretty false`, `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled), `pnpm build`
 
@@ -239,7 +239,7 @@ Finding 3, plus the documentation for the new variable, the follow-ups this chan
 
 - [reviewer] One live fetch on a temporary root from a foreign cwd: `T=$(mktemp -d)`, copy `sources.yaml` into `$T`, symlink the repo `.env` as `$T/.env`, then from `/` run `AI_DIGEST_ROOT=$T <repo>/node_modules/.bin/tsx <repo>/src/core/cli.ts fetch` (sandbox disabled, network): exit 0, 7/7 channels ok, `$T/data/ai-digest.db` created, the repo `data/ai-digest.db` modification time unchanged; record the `unavailable`/`removed` counts; delete `$T`
 - [human] After merge, drop any `cd` from the cron line and confirm the next scheduled run collects from the repo's `data/`
-- [human] Confirm two decisions near the PRD's line: a dead `pending` row is deleted rather than kept with a terminal status (FR-014 archive), and a malformed date fails the whole channel rather than one video (NFR "błąd pojedynczej pozycji"); see Autonomous decisions
+- [human] Confirm two decisions near the PRD's line: a dead `pending` row is deleted rather than kept with a terminal status (FR-014 archive), including the unguarded single-id case and the ≥ 2-dead-pending-rows channel failure (`## Known risks` 1–2), and a malformed date fails the whole channel rather than one video (NFR "błąd pojedynczej pozycji"; `## Known risks` 3); see Autonomous decisions
 
 ---
 
@@ -283,6 +283,14 @@ No decision below goes against the PRD's literal text. Two sit close to it and c
 - **Rename `cwd` to `root`.** Chosen: rename in `RunFetchDeps`. Why: the field no longer means the working directory, and a stale name is exactly the seam the sweep is for. Would change it: nothing.
 - **Phase shape.** Chosen: 3 phases, all `tdd`, as research proposed. Rejected: merging Phases 1 and 2 (Phase 2 needs Phase 1's schema and zero-length changes in place to keep its tests about absence only) and a separate `impl` docs phase (two doc lines ride with the code they describe). Would change it: Phase 2 proving too large for one agent.
 - **Lessons file.** Absent in the foundation folder; nothing applied.
+
+## Known risks
+
+Recorded by `/10x-plan-review` (`reviews/plan-review.md`); accepted, not fixed, each confirmed by the `[human]` row 3.12.
+
+1. **Single-id lookup is unguarded (F3).** The empty-lookup guard needs ≥ 2 ids. A run whose only lookup is one `pending` id (the common case: no new upload, one premiere waiting) and that gets a transient HTTP 200 with no `items` deletes that row. A still-upcoming premiere is present in `videos.list` (`liveBroadcastContent: upcoming`), so only a wrong answer deletes it. Recovery: the row re-enters as fresh while on the first uploads page and younger than `max_age_days`; otherwise it is stored `too_old` and lost to the digest. Exposure: the `warn` line naming the channel. Would change it: one observed transient empty answer → require absence on two runs (needs a column, i.e. a migration).
+2. **Two dead pending rows and nothing else fail the channel until its next upload (F4).** With ≥ 2 pending ids all genuinely gone and no fresh id, the guard fails the channel (exit 1) on every run, deleting nothing, until a new upload makes `lengths.size > 0`. No data is lost; the run is red meanwhile. The guard's error message must name `videos.list` and the number of ids asked, so the maintainer can tell it from an outage.
+3. **One malformed date blocks its channel while it stays on the first page (F5).** Up to 50 newer uploads later; the other channels still run. Accepted because YouTube dates are machine-generated (Risk #4). Would change it: a real page with one bad date among good ones.
 
 ## References
 
