@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-07
+updated: 2026-11-07       # § 5 merge grant widened after change ci-gate
 env: context/foundation/autonomous-run.env
 ---
 
@@ -31,7 +31,7 @@ interview writes both; when you edit one by hand, edit the other.
 | Gate | Command | ~time | Counts parsed for the baseline |
 |---|---|---|---|
 | lint | `pnpm lint` | | pass/fail |
-| typecheck | `pnpm exec tsc --noEmit --pretty false` | | none |
+| typecheck | `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | | none |
 | unit / integration | `node_modules/.bin/vitest run --passWithNoTests` | | `[0-9]+ passed` |
 | build | `pnpm build` | | pass/fail |
 | database tests | none: database tests live in Vitest (temporary files) | | none |
@@ -40,6 +40,7 @@ interview writes both; when you edit one by hand, edit the other.
 
 After a migration: none (migrations apply when the CLI opens the database).
 Migration on data (`POST_MIGRATION_ON_DATA_CMD`): none.
+Typegen writes `next-env.d.ts` and `.next/types/` (both gitignored); without them a fresh checkout fails the typecheck with `TS2304 LayoutProps`.
 Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agents always report `baseline + delta`, never absolute counts.
 
 ## 3. Dev servers and ports
@@ -72,8 +73,9 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| CI | none yet: roadmap F-02 adds it |
-| CI workflow that decides "red main" (`CI_WORKFLOW`) | `CI`: does not exist yet, so preflight prints a NOTE; roadmap F-02 must give its workflow this name |
+| CI | GitHub Actions, `.github/workflows/ci.yml`, one job `gate` (lint, typecheck, Vitest, build), on `pull_request` and push to `main` |
+| CI workflow that decides "red main" (`CI_WORKFLOW`) | `CI` (the workflow's `name:`) |
+| Jobs that must be green on the merge sha (`CI_JOBS`) | `gate` |
 | CI reported through commit statuses (`CI_STATUS_CONTEXT`) | none |
 | Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | none |
 | CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | none |
@@ -83,7 +85,8 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | none |
 | Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | none |
 | Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | none: no deployment exists yet |
-| Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*` and open PRs. **The run stops at an open PR**: no merge, no hosted db push, no deploy, because no CI exists to gate a merge. Revisit after F-02 |
+| Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*`, open PRs, and **merge a PR** with `gh pr merge --merge --delete-branch` when job `gate` of workflow `CI` is `success` on the PR's head sha and impl-review says `MERGE: CLEAR`. No hosted db push (none exists), no deploy (a human deploys; F-01/F-02 add it). Step 0 still asks "how far" at each run, because `DEPLOY_CMD` is empty |
+| Branch protection | none: GitHub refuses it for a private repo on the free plan (`gh api …/branches/main/protection` → 403), so nothing on the forge blocks a merge on red CI. The run's own check above is the only gate |
 | Limits that always hold | no force-push, no direct push to main, no `--no-verify`, no merge on red/pending, no production-only commands (none exist; every command against the maintainer's server is one), no hosted reset, no rollback except `PROD_ROLLBACK_CMD` after a verify exit 1 |
 
 ## 6. Design source of truth
@@ -152,3 +155,9 @@ nothing until Vitest is installed). Deliberate breaks: `tree-clean.sh` DIRTY, `v
 `preflight.sh` was proven on the branch only: its two main-branch checks ("on main", "main == origin") fail there by
 design, because the profile cannot reach main except through a PR. Every other line passes. Step 1 of the first run
 re-runs preflight on main.
+
+Refresh `2026-11-07`, on branch `feat/ci-gate` (PR #6), § 5 merge grant only: `validate-rule-files.sh` PASS (5 files,
+31 paths); `baseline.sh` line: `Baseline on feat/ci-gate at b4e066c: lint OK; typecheck OK; unit OK 8 passed; build OK`
+(`8 passed` counts test files; the suite has 85 tests). `preflight.sh` FAILs on the branch by design: "on main", "main
+differs", and "last CI (CI) on main", because no `CI` run exists on main until PR #6 merges and its push to main runs
+the workflow. Every other line passes. No env value changed, so the deliberate breaks were not repeated.
