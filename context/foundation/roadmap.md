@@ -45,7 +45,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | ready    |
 | F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | proposed |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
-| S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | planning |
+| S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
 | S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-01, S-01    | FR-004, FR-014                 | blocked  |
 | S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | proposed |
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | proposed |
@@ -131,7 +131,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Nie blokuje żadnego etapu, więc może poczekać; zmiana formatu konfiguracji w S-01 wpłynęłaby na tę komendę.
-- **Status:** planning
+- **Status:** done
 
 ### S-03: Transkrypty filmów
 
@@ -230,7 +230,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | yes                   | Run `/10x-plan server-transcript-probe`  |
 | F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | no                    | Czeka na F-01                            |
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
-| S-02       | add-source-command      | Dodawać źródło jedną komendą                 | yes                   | Run `/10x-plan add-source-command` po scaleniu S-01 i decyzji o kluczu (wiersz 4.10) |
+| S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
 | S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | no                    | Czeka na F-01; zablokowane przez Open Question 2 |
 | S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | no                    | Czeka na S-03                            |
 | S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | no                    | Czeka na S-04                            |
@@ -268,3 +268,4 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 (Pusta przy pierwszym wygenerowaniu; wpisy dodaje `/10x-archive`.)
 
 - **S-01: Autor może zdefiniować kanały i filtry w pliku konfiguracyjnym oraz ręcznym poleceniem zebrać nowe filmy, bez duplikatów i bez budowania digestu.** — Archived 2026-11-07 → `context/archive/2026-11-07-first-video-fetch/`. Lesson: —.
+- **S-02: Autor może dodać źródło, podając jego URL; komenda je weryfikuje, więc błąd wychodzi od razu.** — Archived 2026-11-07 → `context/archive/2026-11-07-add-source-command/`. Lesson: —.

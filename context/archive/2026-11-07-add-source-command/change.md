@@ -1,10 +1,10 @@
 ---
 change_id: add-source-command
 title: Add source command
-status: impl_reviewed
+status: archived
 created: 2026-11-07
 updated: 2026-11-07
-archived_at: null
+archived_at: 2026-11-07T21:46:40Z
 ---
 
 ## Notes
