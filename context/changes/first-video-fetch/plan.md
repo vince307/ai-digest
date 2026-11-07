@@ -391,11 +391,11 @@ No decision below goes against the PRD's literal text. FR-001 and FR-003 are del
 
 #### Automated
 
-- [ ] 1.1 Vitest baseline + at least 7 store tests on a real temporary file
-- [ ] 1.2 `resolvePending` leaves non-pending rows unchanged, named test
-- [ ] 1.3 Deliberate break: `ON CONFLICT` and `user_version` removals go red, restored, meta-check recorded
-- [ ] 1.4 `pnpm install --frozen-lockfile` exits 0 with no `ERR_PNPM_IGNORED_BUILDS`
-- [ ] 1.5 Local gate green in contract order
+- [x] 1.1 Vitest baseline + at least 7 store tests on a real temporary file
+- [x] 1.2 `resolvePending` leaves non-pending rows unchanged, named test
+- [x] 1.3 Deliberate break: `ON CONFLICT` and `user_version` removals go red, restored, meta-check recorded
+- [x] 1.4 `pnpm install --frozen-lockfile` exits 0 with no `ERR_PNPM_IGNORED_BUILDS`
+- [x] 1.5 Local gate green in contract order
 
 ### Phase 2: Config and filter decisions
 

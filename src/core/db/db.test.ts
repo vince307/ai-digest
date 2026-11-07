@@ -1,0 +1,127 @@
+import Database from "better-sqlite3";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createItemStore, type NewItem } from "./items";
+import { migrate, openDatabase, type Db } from "./open";
+
+let dir: string;
+let db: Db;
+
+const item = (over: Partial<NewItem> = {}): NewItem => ({
+  id: "vid1",
+  sourceId: "UC1",
+  title: "First title",
+  url: "https://www.youtube.com/watch?v=vid1",
+  publishedAt: "2026-11-01T00:00:00Z",
+  seenAt: "2026-11-07T06:00:00Z",
+  kind: "video",
+  durationSec: null,
+  filterStatus: "pending",
+  ...over,
+});
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "aidigest-"));
+  db = openDatabase(join(dir, "nested", "t.db"));
+});
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("migrations", () => {
+  it("fresh open reaches user_version 1", () => {
+    expect(db.pragma("user_version", { simple: true })).toBe(1);
+  });
+
+  it("a second migrate applies 0", () => {
+    expect(migrate(db)).toBe(0);
+  });
+
+  it("turns WAL on", () => {
+    expect(db.pragma("journal_mode", { simple: true })).toBe("wal");
+  });
+
+  it("throws on a gap in numbering", () => {
+    const m = join(dir, "gap");
+    mkdirSync(m);
+    writeFileSync(join(m, "0001_a.sql"), "CREATE TABLE a (x);");
+    writeFileSync(join(m, "0003_c.sql"), "CREATE TABLE c (x);");
+    const fresh = new Database(join(dir, "gap.db"));
+    expect(() => migrate(fresh, m)).toThrow(/gap/);
+    fresh.close();
+  });
+
+  it("throws on a bad file name", () => {
+    const m = join(dir, "bad");
+    mkdirSync(m);
+    writeFileSync(join(m, "init.sql"), "CREATE TABLE a (x);");
+    const fresh = new Database(join(dir, "bad.db"));
+    expect(() => migrate(fresh, m)).toThrow(/bad migration/);
+    fresh.close();
+  });
+
+  it("throws on a database newer than the code", () => {
+    db.pragma("user_version = 5");
+    expect(() => migrate(db)).toThrow(/newer/);
+  });
+});
+
+describe("item store", () => {
+  it("CHECK rejects a bad filter_status", () => {
+    const store = createItemStore(db);
+    expect(() => store.insertItem(item({ filterStatus: "bogus" as never }))).toThrow(/CHECK/);
+  });
+
+  it("a duplicate insertItem writes nothing and leaves the row unchanged", () => {
+    const store = createItemStore(db);
+    expect(store.insertItem(item())).toBe(true);
+    expect(store.insertItem(item({ title: "Changed", filterStatus: "accepted" }))).toBe(false);
+    const row = db.prepare("SELECT title, filter_status FROM items WHERE id = 'vid1'").get();
+    expect(row).toEqual({ title: "First title", filter_status: "pending" });
+    expect(db.prepare("SELECT count(*) AS n FROM items").get()).toEqual({ n: 1 });
+  });
+
+  it("a throw inside inTransaction rolls back every write", () => {
+    const store = createItemStore(db);
+    expect(() =>
+      store.inTransaction(() => {
+        store.insertItem(item({ id: "a" }));
+        store.insertItem(item({ id: "b" }));
+        throw new Error("boom");
+      }),
+    ).toThrow("boom");
+    expect(db.prepare("SELECT count(*) AS n FROM items").get()).toEqual({ n: 0 });
+  });
+
+  it("knownIds and pendingIds report what is stored", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ id: "a" }));
+    store.insertItem(item({ id: "b", filterStatus: "accepted", durationSec: 600 }));
+    store.insertItem(item({ id: "c", sourceId: "UC2" }));
+    expect(store.knownIds(["a", "b", "z"])).toEqual(new Set(["a", "b"]));
+    expect(store.pendingIds("UC1")).toEqual(["a"]);
+  });
+
+  it("resolvePending moves a pending row", () => {
+    const store = createItemStore(db);
+    store.insertItem(item());
+    store.resolvePending("vid1", 600, "accepted");
+    expect(db.prepare("SELECT duration_sec, filter_status FROM items").get()).toEqual({
+      duration_sec: 600,
+      filter_status: "accepted",
+    });
+  });
+
+  it("resolvePending leaves a non-pending row unchanged", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ filterStatus: "too_short", durationSec: 100 }));
+    store.resolvePending("vid1", 900, "accepted");
+    expect(db.prepare("SELECT duration_sec, filter_status FROM items").get()).toEqual({
+      duration_sec: 100,
+      filter_status: "too_short",
+    });
+  });
+});
