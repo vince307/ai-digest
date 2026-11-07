@@ -1,16 +1,20 @@
+import { join } from "node:path";
+import { resolveRoot } from "./paths";
 import { defaultRunFetchDeps, runFetch } from "./run-fetch";
 
 async function main(): Promise<number> {
-  try {
-    process.loadEnvFile();
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-  }
   if (process.argv[2] !== "fetch") {
     console.error(`Unknown command: ${process.argv[2] ?? "(none)"}. Usage: fetch`);
     return 2;
   }
-  return runFetch(defaultRunFetchDeps());
+  // AI_DIGEST_ROOT is read from the real process environment only: inside .env it has no effect.
+  const root = resolveRoot(process.env);
+  try {
+    process.loadEnvFile(join(root, ".env"));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  return runFetch(defaultRunFetchDeps(root));
 }
 
 main().then(

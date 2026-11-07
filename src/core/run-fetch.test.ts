@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -45,7 +45,7 @@ const fetchFake = (async (input: string | URL | Request) => {
 
 function deps(over: Partial<RunFetchDeps> = {}): RunFetchDeps {
   return {
-    cwd: dir,
+    root: dir,
     env: { YOUTUBE_API_KEY: KEY },
     fetch: fetchFake,
     now: () => NOW,
@@ -132,21 +132,23 @@ describe("runFetch exit codes", () => {
 
 describe("real entry point under tsx", () => {
   const tsx = join(REPO, "node_modules/.bin/tsx");
-  const childEnv = () => {
+  // Never the maintainer's key, never the repo root: every child is pointed at a temporary root.
+  const childEnv = (root: string) => {
     const env = { ...process.env };
     delete env.YOUTUBE_API_KEY;
+    env.AI_DIGEST_ROOT = root;
     return env;
   };
 
   it("exits 2 without the key, names it, and creates no database", () => {
-    const result = spawnSync(tsx, [join(REPO, "src/core/cli.ts"), "fetch"], { cwd: dir, env: childEnv(), encoding: "utf8" });
+    const result = spawnSync(tsx, [join(REPO, "src/core/cli.ts"), "fetch"], { cwd: dir, env: childEnv(dir), encoding: "utf8" });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("YOUTUBE_API_KEY");
     expect(existsSync(join(dir, "data", "ai-digest.db"))).toBe(false);
   }, 60_000);
 
   it("exits 2 on an unknown command", () => {
-    const result = spawnSync(tsx, [join(REPO, "src/core/cli.ts"), "bogus"], { cwd: dir, env: childEnv(), encoding: "utf8" });
+    const result = spawnSync(tsx, [join(REPO, "src/core/cli.ts"), "bogus"], { cwd: dir, env: childEnv(dir), encoding: "utf8" });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("Unknown command");
   }, 60_000);
@@ -160,8 +162,43 @@ const db = openDatabase(${JSON.stringify(join(dir, "x", "t.db"))});
 console.log("user_version=" + db.pragma("user_version", { simple: true }));
 db.close();`,
     );
-    const result = spawnSync(tsx, [script], { cwd: dir, env: childEnv(), encoding: "utf8" });
+    const result = spawnSync(tsx, [script], { cwd: dir, env: childEnv(dir), encoding: "utf8" });
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("user_version=1");
   }, 60_000);
+
+  describe("from a foreign working directory", () => {
+    let root: string;
+    let elsewhere: string;
+    const cli = join(REPO, "src/core/cli.ts");
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), "run-fetch-root-"));
+      elsewhere = mkdtempSync(join(tmpdir(), "run-fetch-cwd-"));
+    });
+    afterEach(() => {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(elsewhere, { recursive: true, force: true });
+    });
+
+    it("reads .env and sources.yaml from the root: key accepted, then data/ fails to open, no database", () => {
+      writeFileSync(join(root, "sources.yaml"), SOURCES);
+      writeFileSync(join(root, ".env"), `YOUTUBE_API_KEY=${KEY}\n`);
+      writeFileSync(join(root, "data"), "a file where the directory should be");
+      const result = spawnSync(tsx, [cli, "fetch"], { cwd: elsewhere, env: childEnv(root), encoding: "utf8" });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(join(root, "data"));
+      expect(result.stderr).not.toContain("YOUTUBE_API_KEY");
+      expect(existsSync(join(root, "data", "ai-digest.db"))).toBe(false);
+      expect(readdirSync(elsewhere)).toEqual([]);
+    }, 60_000);
+
+    it("reads sources.yaml from the root: an invalid one is named in the error", () => {
+      writeFileSync(join(root, "sources.yaml"), "youtube: []\nfilters:\n  min_duration_sec: 180\n  max_age_days: 10\n");
+      writeFileSync(join(root, ".env"), `YOUTUBE_API_KEY=${KEY}\n`);
+      const result = spawnSync(tsx, [cli, "fetch"], { cwd: elsewhere, env: childEnv(root), encoding: "utf8" });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(join(root, "sources.yaml"));
+    }, 60_000);
+  });
 });
