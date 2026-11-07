@@ -45,7 +45,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | ready    |
 | F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | proposed |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
-| S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | proposed |
+| S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | planning |
 | S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-01, S-01    | FR-004, FR-014                 | blocked  |
 | S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | proposed |
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | proposed |
@@ -131,7 +131,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Nie blokuje żadnego etapu, więc może poczekać; zmiana formatu konfiguracji w S-01 wpłynęłaby na tę komendę.
-- **Status:** proposed
+- **Status:** planning
 
 ### S-03: Transkrypty filmów
 
