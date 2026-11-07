@@ -337,3 +337,38 @@ describe("collect: handle cache", () => {
     });
   });
 });
+
+describe("collect: malformed dates and resolved count", () => {
+  it("a malformed publishedAt fails that channel with the schema (bad_response) message, writes nothing for it and spares the next channel", async () => {
+    world.channels["@a"] = { videos: [{ id: "good", publishedAt: RECENT }, { id: "bad", publishedAt: "garbage" }] };
+    world.channels["@b"] = { videos: [{ id: "fine", publishedAt: RECENT }] };
+    world.lengths = { good: len("good", 600), bad: len("bad", 600), fine: len("fine", 600) };
+    const report = await collect(deps(["@a", "@b"]));
+    const [a, b] = report.channels;
+    expect(a.status).toBe("failed");
+    expect(a.status === "failed" && a.reason).toContain("unexpected shape");
+    expect(a.status === "failed" && a.reason).not.toContain("unparseable");
+    expect(b.status).toBe("ok");
+    expect(rows("@a")).toEqual([]);
+    expect(statusOf("@b")).toEqual({ fine: "accepted" });
+  });
+
+  it("report.resolved stays 0 when the pending row was resolved between pendingIds and the transaction", async () => {
+    world.channels["@a"] = { videos: [{ id: "race", publishedAt: RECENT }] };
+    await collect(deps(["@a"]));
+    expect(statusOf("@a")).toEqual({ race: "pending" });
+    world.lengths = { race: len("race", 600) };
+    const racing = {
+      ...store,
+      pendingIds(sourceId: string) {
+        const ids = store.pendingIds(sourceId);
+        // Another writer decides the row after it was listed.
+        for (const id of ids) store.resolvePending(id, 600, "accepted");
+        return ids;
+      },
+    };
+    const report = await collect(deps(["@a"], { store: racing }));
+    expect(ok(report.channels[0]).resolved).toBe(0);
+    expect(statusOf("@a")).toEqual({ race: "accepted" });
+  });
+});

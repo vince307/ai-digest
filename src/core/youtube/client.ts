@@ -50,12 +50,12 @@ const playlistSchema = z.object({
       z.object({
         snippet: z.object({
           title: z.string(),
-          publishedAt: z.string(),
+          publishedAt: z.iso.datetime(),
           resourceId: z.object({ videoId: z.string() }),
         }),
         contentDetails: z.object({
           videoId: z.string(),
-          videoPublishedAt: z.string().optional(),
+          videoPublishedAt: z.iso.datetime().optional(),
         }),
       }),
     )
@@ -155,7 +155,7 @@ export function createYouTubeClient(opts: { apiKey: string; fetch: typeof fetch 
         for (const item of body.items ?? []) {
           if (item.snippet.liveBroadcastContent !== "none") continue;
           const seconds = parseIsoDuration(item.contentDetails.duration);
-          if (seconds === null || seconds === 0) continue;
+          if (seconds === null) continue;
           result.set(item.id, { seconds });
         }
       }

@@ -124,4 +124,22 @@ describe("item store", () => {
       filter_status: "too_short",
     });
   });
+
+  it("resolvePending returns true only when a pending row changed", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ id: "p" }));
+    store.insertItem(item({ id: "d", filterStatus: "too_short", durationSec: 100 }));
+    expect(store.resolvePending("p", 600, "accepted")).toBe(true);
+    expect(store.resolvePending("d", 900, "accepted")).toBe(false);
+    expect(store.resolvePending("missing", 900, "accepted")).toBe(false);
+  });
+
+  it("knownIds answers a mixed list in one call and an empty list with an empty set", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ id: "a" }));
+    store.insertItem(item({ id: "b" }));
+    const many = Array.from({ length: 120 }, (_, i) => `x${i}`);
+    expect(store.knownIds([...many, "a", "b"])).toEqual(new Set(["a", "b"]));
+    expect(store.knownIds([])).toEqual(new Set());
+  });
 });

@@ -94,8 +94,7 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
       const length = lengthOf(id);
       const status = decideByLength(length, minSec);
       if (status === "pending") continue;
-      store.resolvePending(id, (length as { seconds: number }).seconds, status);
-      report.resolved++;
+      if (store.resolvePending(id, (length as { seconds: number }).seconds, status)) report.resolved++;
     }
   });
 

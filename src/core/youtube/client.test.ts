@@ -113,7 +113,9 @@ describe("YouTube client requests", () => {
       ),
     );
     const res = await api.lookupLengths(["up", "lv", "zero", "bad", "gone"]);
-    for (const id of ["up", "lv", "zero", "bad", "gone"]) expect(res.get(id)).toBe("unknown");
+    for (const id of ["up", "lv", "bad", "gone"]) expect(res.get(id)).toBe("unknown");
+    // A parsed zero of a "none" broadcast is an API fact; decideByLength owns the "unknown" rule.
+    expect(res.get("zero")).toEqual({ seconds: 0 });
   });
 
   it("calls only the googleapis.com v3 host and sets no headers (no User-Agent)", async () => {
@@ -168,6 +170,40 @@ describe("YouTube client failures", () => {
     const { api } = client(() => json({ items: [] }));
     const err = await caught(api.listUploads("UU1"));
     expect((err as YouTubeError).reason).toBe("empty_uploads");
+  });
+
+  describe("a malformed date is bad_response", () => {
+    const cases = [
+      ["publishedAt", "garbage"],
+      ["publishedAt", ""],
+      ["publishedAt", "2026-11-06T12:00:00+01:00"],
+      ["videoPublishedAt", "garbage"],
+      ["videoPublishedAt", ""],
+      ["videoPublishedAt", "2026-11-06T12:00:00+01:00"],
+    ] as const;
+    it.each(cases)("%s = %j", async (field, value) => {
+      const video =
+        field === "publishedAt"
+          ? { id: "v", publishedAt: value, videoPublishedAt: null }
+          : { id: "v", publishedAt: "2026-11-06T12:00:00Z", videoPublishedAt: value };
+      const { api } = client(() => json(playlistBody([video])));
+      const err = await caught(api.listUploads("UU1"));
+      expect(err).toBeInstanceOf(YouTubeError);
+      expect((err as YouTubeError).reason).toBe("bad_response");
+    });
+
+    it("accepts the recorded Z form, with and without milliseconds", async () => {
+      const { api } = client(() =>
+        json(
+          playlistBody([
+            { id: "a", publishedAt: "2026-11-06T12:00:00Z" },
+            { id: "b", publishedAt: "2026-11-06T12:00:00.123Z" },
+          ]),
+        ),
+      );
+      const { videos } = await api.listUploads("UU1");
+      expect(videos.map((v) => v.id)).toEqual(["a", "b"]);
+    });
   });
 
   it("an empty forHandle result names the handle", async () => {
