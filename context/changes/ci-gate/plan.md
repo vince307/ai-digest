@@ -47,7 +47,7 @@ One job mirrors profile § 2 step for step, so a red CI step reproduces locally 
 
 - **Gate-command change (Phase 1).** `GATE_TYPECHECK` and profile § 2 typecheck become exactly `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`. From the Phase 1 commit on, the orchestrator pastes this line into the run contract's local gate (gates.md implement row); Phase 2 runs it.
 - **Job identity.** Job id `gate`, no `name:` key, no matrix; workflow `name: CI` exactly. Renaming either is a profile edit.
-- **Concurrency.** `cancel-in-progress` only for `pull_request` events, never for `main` pushes (preflight reads a cancelled run as red).
+- **Concurrency.** `cancel-in-progress` only for `pull_request` events, and push runs are grouped by sha, so no `main` run is ever cancelled, neither in progress nor pending (preflight reads a cancelled run as red; the ship gate needs `gate` = `success` on the merge sha). Plan-review F1.
 
 ## Phase 1: Workflow `CI` and the fresh-checkout typecheck
 
@@ -67,7 +67,7 @@ Create the workflow, pin Node, and make the typecheck gate command work on a fre
 
 **Intent**: Run the local gate on GitHub for every PR and every push to `main`, with no secrets.
 
-**Contract**: `name: CI`; `on: pull_request` (default types) and `push: branches: [main]`; `permissions: contents: read`; `concurrency: group: ${{ github.workflow }}-${{ github.ref }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`. One job id `gate` (no `name:`), `runs-on: ubuntu-latest`, `timeout-minutes: 15`. Steps in order: `actions/checkout@v7`; `pnpm/action-setup@v6` (no `version`, reads `packageManager`); `actions/setup-node@v7` with `node-version-file: .nvmrc` and `cache: pnpm`; `pnpm install --frozen-lockfile`; then named steps whose `run:` is byte-identical to the profile env: `lint` = `$GATE_LINT`, `typecheck` = `$GATE_TYPECHECK` (new value below), `test` = `$GATE_UNIT`, `build` = `$GATE_BUILD`. A comment at the top says the four gate commands mirror `context/foundation/autonomous-run.env` § 2 and that `name: CI` / job `gate` are read by the autonomous run. Research's draft (research.md "Workflow shape") is the template, except that typegen is folded into `typecheck`.
+**Contract**: `name: CI`; `on: pull_request` (default types) and `push: branches: [main]`; `permissions: contents: read`; `concurrency: group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` (a push run gets its own group per sha: GitHub keeps at most one pending run per group and cancels the older pending one even with `cancel-in-progress: false`, so a shared `main` group could still cancel a merge sha's run). One job id `gate` (no `name:`), `runs-on: ubuntu-latest`, `timeout-minutes: 15`. Steps in order: `actions/checkout@v7`; `pnpm/action-setup@v6` (no `version`, reads `packageManager`); `actions/setup-node@v7` with `node-version-file: .nvmrc` and `cache: pnpm`; `pnpm install --frozen-lockfile`; then named steps whose `run:` is byte-identical to the profile env: `lint` = `$GATE_LINT`, `typecheck` = `$GATE_TYPECHECK` (new value below), `test` = `$GATE_UNIT`, `build` = `$GATE_BUILD`. A comment at the top says the four gate commands mirror `context/foundation/autonomous-run.env` § 2 and that `name: CI` / job `gate` are read by the autonomous run. Research's draft (research.md "Workflow shape") is the template, except that typegen is folded into `typecheck`.
 
 #### 2. Node pin
 
@@ -100,7 +100,7 @@ Create the workflow, pin Node, and make the typecheck gate command work on a fre
 
 #### Manual Verification:
 
-- [reviewer] (CI at ship) On the PR the ship step opens, workflow `CI` job `gate` concludes `success` on the PR head (`gh run view <id> --json conclusion,jobs` lists a job named `gate` with conclusion `success`), and its log (`gh run view <id> --log --job <job id>`) contains a line matching `Tests\s+[0-9]+ passed` with the count equal to baseline + delta (85 + 0 unless PR #5 merged first)
+- [reviewer] (CI at ship) On the PR the ship step opens, workflow `CI` job `gate` concludes `success` on the PR head (`gh run view <id> --json conclusion,jobs` lists a job named `gate` with conclusion `success`), and its log (`gh run view <id> --log --job <job id>`, ANSI escapes stripped with `perl -pe 's/\e\[[0-9;]*m//g'` before the grep) contains a line matching `Tests\s+[0-9]+ passed` with the count equal to baseline + delta (85 + 0 unless PR #5 merged first)
 
 **Implementation Note**: Phase blocks use plain bullets; the checkboxes live in `## Progress`.
 
@@ -200,6 +200,7 @@ None: no schema or data change (profile § 4).
 
 - **Google Fonts at build.** A transient network failure turns `build` red after 3 retries; readable from the log. Follow-up carries it.
 - **Action input drift.** actionlint cannot check v7 inputs; the `action.yml` cross-check covers it once, at plan time of implementation.
+- **Linux-only install scripts.** The fresh-clone proof runs on macOS; a Linux-only optional dependency with a build script not listed in `pnpm-workspace.yaml` `allowBuilds` would surface only in CI's install step (plan-review F4). Fix there: add it to `allowBuilds`, mirroring `sharp`/`esbuild`.
 - **Stop hook on a fresh checkout.** `end-of-turn.sh` still runs plain `tsc`; harmless in this checkout (`.next/` present, and every gate run now regenerates it). Follow-up carries it.
 
 ## Autonomous decisions
@@ -208,7 +209,7 @@ None: no schema or data change (profile § 4).
 - **One job `gate`, no `name:`, no matrix.** Chosen over four parallel jobs. Why: private repo minutes, setup dominates, mirrors § 2 order, `CI_JOBS` stays one stable name (research). Would change it: the gate growing past a few minutes (phase 2 E2E) or the repo going public.
 - **Node pin via `.nvmrc` (`22`).** Rejected: inline `node-version: 22` (no shared source) and `engines.node` (edits `package.json`, which pnpm only warns on). Why: one file for CI, local managers and F-02's server. Would change it: F-02 choosing another pin mechanism.
 - **Actions.** `actions/checkout@v7`, `pnpm/action-setup@v6`, `actions/setup-node@v7` with `cache: pnpm`, major tags. Rejected: `pnpm/setup` (replaces setup-node) and SHA pinning (not required by repo settings). Would change it: the repo turning on `sha_pinning_required`.
-- **Concurrency cancels PR runs only.** Why: preflight treats a cancelled last `main` run as red. Would change it: preflight accepting cancelled runs.
+- **Concurrency cancels PR runs only; push runs grouped by sha.** Why: preflight treats a cancelled last `main` run as red, and a shared group would cancel a pending `main` run when a newer push queues (plan-review F1). Would change it: preflight accepting cancelled runs.
 - **Standing authorisation.** Chosen: unchanged grant; only the stale reason clause is reworded, and widening is a `[human]` row. Why: the source and the step prompt put widening out of scope. Would change it: the maintainer's decision after a green `CI` on `main`.
 - **Phase shape.** Chosen: 2 coarse `impl` phases, with the gate-command change in Phase 1 next to the workflow that must match it. Rejected: one phase (profile § 5 and rule files would hide behind workflow proof) and `tdd` (nothing a Vitest test can lead). Would change it: plan-review preferring a single phase.
 - **No roadmap edit.** No row has Change ID `ci-gate` (checked); F-02 keeps `proposed`.

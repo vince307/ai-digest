@@ -20,7 +20,7 @@ Every PR and every `main` push gets one job, `gate`, that runs the exact profile
 | --- | --- | --- | --- |
 | Fresh-checkout typecheck | Gate command becomes `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` in profile § 2, `GATE_TYPECHECK` and CI | One command everywhere; 0.6 s, no network, gitignored output | Plan (research recommended a CI-only step) |
 | Job layout | One job `gate`, no `name:`, no matrix | Private-repo minutes, mirrors § 2 order, stable `CI_JOBS` | Research |
-| Triggers / concurrency | `pull_request` + push to `main`; cancel only PR runs | Preflight reads a cancelled `main` run as red | Research |
+| Triggers / concurrency | `pull_request` + push to `main`; cancel only PR runs; push runs grouped by sha | Preflight reads a cancelled `main` run as red; a shared group would cancel a pending `main` run | Research + plan-review F1 |
 | Node pin | `.nvmrc` = `22`, read by `setup-node` | `better-sqlite3` needs 22; one source for F-02 too | Plan |
 | Actions | `checkout@v7`, `pnpm/action-setup@v6`, `setup-node@v7` + `cache: pnpm` | Current majors, documented pair, pnpm 12 support | Research |
 | Profile § 5 | `CI_JOBS="gate"`, `CI_WORKFLOW="CI"`; authorisation grant unchanged | Widening is the maintainer's separate decision | Step prompt |
