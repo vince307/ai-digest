@@ -372,6 +372,7 @@ No decision below goes against the PRD's literal text. FR-001 and FR-003 are del
 - **Phase shape.** Chosen: 4 phases, 2 `tdd` and 2 `impl`. Rejected: research's Phase 1 as `tdd`, because the step prompt classes scaffolding and migrations as `impl` and no test can lead before the runner exists; and 5 phases with `collect` split out, because the client and `collect` prove the same risk together. Would change it: Phase 3 proving too large for one agent.
 - **CLI language.** Chosen: English logs. Rejected: Polish. Why: `AGENTS.md` names digest, e-mail and prompts as Polish, and logs are operator output next to English code. Would change it: the maintainer asking otherwise.
 - **Live proof.** Chosen: `[human]` rows only; no step calls YouTube. Why: no key exists, tests stay offline, and the step prompt forbids probing around a block. Would change it: a key being present in a later run.
+- **Local reset (addendum from `/10x-impl-review`, bbbcf92).** Chosen: `DB_LOCAL_RESET` empty in both profile files, departing from Phase 4's contract, with the `rm -f` kept in § 4 as a by-hand command. Rejected: keeping the value. Why: `baseline.sh` runs `settle_db` on every measurement, not only with `GATE_DB_TEST`, so it would delete collected items; the plan review's contrary check was wrong. Would change it: `baseline.sh` running the reset only around a database gate, or the database moving off this machine for good.
 
 ## References
 

@@ -1,107 +1,83 @@
 # Handoff — `first-video-fetch` (slice S-01)
 
-Written by the `/10x-implement` Phase 4 step. All four phases are committed (8ba0bc1, 1598930, f63004e, b7a1a87) and `change.md` is `implemented`. The next agent must not read green as "videos are collected": nothing YouTube was probed, there is no key, and the live run (rows 4.10 to 4.13) is still open for the maintainer.
+Written by the `/10x-impl-review` step. The merge line is CLEAR after fix bbbcf92, and `change.md` is `impl_reviewed`. The next agent must not read green as "videos are collected": nothing YouTube was probed, no key exists, and the PR must say the outcome is unproven live.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/first-video-fetch`, cut from `main` at `96ce583` |
-| Commits | Phase 1 8ba0bc1; Phase 2 1598930; Phase 3 f63004e; Phase 4 b7a1a87; plus docs/handoff commits; range `96ce583..HEAD` |
+| Commits | Phases 8ba0bc1, 1598930, f63004e, b7a1a87; review fix bbbcf92; plus docs commits; range `96ce583..HEAD` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 4 (all `[human]`: 4.10 to 4.13); rows 4.1 to 4.9 ticked with b7a1a87 |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 4, all `[human]`: 4.10 to 4.13 |
+| Working tree | clean after this handoff's commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/run-fetch.ts` | `runFetch(deps): Promise<number>`, `defaultRunFetchDeps`; order: sources, key, database, collect, print; exit 0/1/2 |
-| `src/core/cli.ts` | thin entry: `process.loadEnvFile` (ENOENT ignored), command name, sets exit code, prints only error messages |
-| `src/core/run-fetch.test.ts` | 7 `runFetch` tests plus 3 spawned-`tsx` tests (timeout 60 s) |
-| `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | script `fetch`; `tsx` 4.23.15 in `dependencies`; `allowBuilds.esbuild: false` |
-| `.env.example` | `YOUTUBE_API_KEY=` with a comment |
-| `AGENTS.md` | project structure (`src/core/` exists, `sources.yaml`, `.env.example`), `pnpm run fetch`, Vitest command; "No test runner" dropped; Next.js managed block untouched |
-| `context/foundation/autonomous-run.md`, `autonomous-run.env` | profile: `GATE_UNIT`, SQLite in § 4 and `DB_*`, § 7 fixtures, `src/core` removed from § 10 and `RULE_PATH_ALLOW`; `updated:` is already 2026-11-07 (today), so unchanged |
-| `context/changes/first-video-fetch/follow-ups/review-fixes.md` | six entries, each with a `Trigger:` line |
-| `context/changes/first-video-fetch/plan.md`, `change.md`, `handoff.md` | Progress rows, status, this handoff |
+| `src/core/collect.ts` | `collectChannel` now uses `entry.channelId` for `sourceId` and `store.pendingIds` (F1) |
+| `src/core/collect.test.ts` | 2 new tests in "source_id is the channel id"; truncation warning asserted (F5); `rows` and `statusOf` query by channel id |
+| `src/core/youtube/doc-shaped-samples.ts` | unused `Length` re-export removed (F9) |
+| `context/foundation/autonomous-run.env`, `autonomous-run.md` | `DB_LOCAL_RESET` empty; § 4 Local reset and Live-DB experiments rows rewritten (F2) |
+| `context/changes/first-video-fetch/reviews/impl-review.md` | the review, ending in the merge line |
+| `context/changes/first-video-fetch/plan.md` | addendum "Local reset" under `## Autonomous decisions`; Progress rows unchanged |
+| `context/changes/first-video-fetch/follow-ups/review-fixes.md` | 2 new entries: documentation gaps, `baseline.sh` |
+| `context/changes/first-video-fetch/change.md`, `handoff.md` | status, this handoff |
 
 ## 3. Verification
+
+Observed in this step. Full detail is in `reviews/impl-review.md`.
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/first-video-fetch` |
-| `vitest run --passWithNoTests` | 77 passed in 7 files (baseline 67 after Phase 3, delta +10: 7 `runFetch`, 3 spawned) |
-| `pnpm lint`, `pnpm exec tsc --noEmit --pretty false`, `pnpm build` | PASS (first tsc run failed on `NODE_ENV` in `ProcessEnv`; `RunFetchDeps.env` retyped as `Record<string, string \| undefined>`) |
-| `pnpm install --frozen-lockfile` | exit 0 (after `pnpm add tsx` reported `ERR_PNPM_IGNORED_BUILDS` for esbuild, fixed by `allowBuilds.esbuild: false`) |
-| Spawned CLI without key | exit 2, stderr names `YOUTUBE_API_KEY`, no `data/ai-digest.db`; no network (key check precedes any client) |
-| Spawned `tsx` `openDatabase` | `user_version=1`, so the module-relative migrations path works outside Vitest |
-| Deliberate break 1 | `runFetch` returns 0 when a channel failed: 1 red ("returns 1 when a channel failed...", `expected +0 to be 1`), 9 green. Restored |
-| Deliberate break 2 | `cli.ts` discards the exit code (`return 0`): 1 red, the spawned "exits 2 without the key" test. Restored |
-| Meta-check | Break 1 leaves every spawned test green and break 2 leaves every `runFetch` test green, so the two layers are independent: `runFetch` tests prove the exit-code logic, the spawned test proves the real script path and wiring that they cannot see. The key-less spawn exits 2 only through `runFetch`'s own path, so it also proves nothing opened the database |
-| `git diff --stat main -- src/app` | empty; `grep -rEl "from ['\"](next\|react)" src/core` finds nothing |
-| `git check-ignore data/ai-digest.db data/channels.json` | both listed; `.env.example` and `sources.yaml` tracked after `git add` |
-| `bash .claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` | `rule files: 3 · paths checked: 16 · patterns skipped: 4 · missing: 0` / `PASS — every path asserted by the rule files exists.` |
-| Profile `.md` and `.env` agree | `GATE_UNIT` `node_modules/.bin/vitest run --passWithNoTests`; `DB_PROVIDER` sqlite; `DB_LOCAL_RESET` `rm -f data/ai-digest.db data/ai-digest.db-wal data/ai-digest.db-shm`; `DB_MIGRATIONS_DIR` `src/core/db/migrations` |
-| Seam sweep | no duplicated helpers (one `redact`, one atomic write in `channel-cache.ts`), no TODO or stale phase comments, every dependency imported (`better-sqlite3`, `yaml`, `zod`, `tsx` via the script), paths in `.env.example`, `AGENTS.md`, profile match the code |
-| E2E | Skipped: phase says `Full e2e in phase gate: no` |
-| Local DB reset | Not run (not needed; tests use temporary files, and the profile reset would delete only `data/ai-digest.db*`, which this step never created) |
-| Hooks | no complaints requiring a fix |
-
-YouTube was not probed: no YouTube or Data API request was made, in code or verification, and no key was created, requested or read. The "no key" exit path is proven offline.
+| `vitest run --passWithNoTests` | 79 passed in 7 files (77 at the start of this step, delta +2; 12 + 17 + 8 + 14 + 1 + 17 + 10) |
+| `pnpm lint`, `pnpm exec tsc --noEmit --pretty false`, `pnpm build` | PASS before and after bbbcf92 |
+| `pnpm install --frozen-lockfile` | exit 0, no `ERR_PNPM` (before the fix; the fix changed no dependency) |
+| `validate-rule-files.sh` | PASS |
+| RED for F1 | `expected [ '@a' ] to deeply equal [ 'UCstable' ]` and `expected +0 to be 1`, then green |
+| Deliberate breaks, all restored | `parseIsoDuration` -1 (`expected -1 to be 933`, the p2 RED), `decideByLength` boundary, `redact` identity, empty uploads, `runFetch` 0, `collect` outside the transaction, `source_id` value, truncation warning. Meta-checks in the review. Key finding: the `source_id` break went red only because tests had pinned the handle, so they enforced F1's drift |
+| Migration, temporary file | fresh `user_version` 1; second open applies 0; broken `0002` rolls back with `user_version` 1. `POST_MIGRATION_ON_DATA_CMD` is empty and this is the first migration, so there is no earlier data to apply onto |
+| Real `cli.ts` under `tsx`, faked `fetch` via `--import`, temporary directory | exit 0 then 0 with "No new videos", exit 1 on a failed channel; fake key in 0 places across output, database, `channels.json`; only `googleapis.com/youtube/v3/` called, no headers; after the fix `source_id` is the channel id |
+| `settle_db` from `baseline.sh`, temporary directory, `GATE_DB_TEST` empty | deleted the database file, which is F2; `channels.json` survived |
+| Hooks | `settings.json` matches the contract, nothing muted, no git hooks; `related-tests.sh` reported the intended F1 RED on 4 edits, green after the fix |
+| Hard rules | `src/app`, `designs/`, `.claude/`, `CLAUDE.md`, `.gitignore` unchanged against main; no Next.js import; no `ANTHROPIC_API_KEY`; `.env` ignored, absent and never read; `data/` absent before and after |
+| API paths | re-verified on Google's published documentation pages only |
+| E2E | none: E2E is off |
+| YouTube or Data API requests | none made; no key created, requested or read |
 
 ## 4. Next command
 
-`/10x-impl-review first-video-fetch`
+`/10x-archive first-video-fetch` then ship
 
 ## 5. Open
 
-Human checklist, all in `plan.md` `## Progress` under Phase 4:
+Human checklist, in `plan.md` `## Progress` under Phase 4:
 
-- 4.10 `[human]` Accept or refuse a Google Cloud project and `YOUTUBE_API_KEY`, before merging the PR. Departs from plan §2 (RSS) and §3 (page regex). Without the key, config validation, migrations and offline tests work and `pnpm run fetch` exits 2, but no videos are collected.
-- 4.11 `[human]` First live run, twice; check key access, ordering, and `duration` for `upcoming` and `live` videos.
+- 4.10 `[human]` Accept or refuse a Google Cloud project and `YOUTUBE_API_KEY`, before merging the PR. Departs from plan §2 (RSS) and §3 (page regex).
+- 4.11 `[human]` First live run, twice; check key access, ordering, `duration` for `upcoming` and `live`, and that all 7 handles in `sources.yaml` resolve.
 - 4.12 `[human]` Record real responses to replace `src/core/youtube/doc-shaped-samples.ts`.
 - 4.13 `[human]` Decide data retention (Developer Policies III.E.4) against FR-014 before S-04.
 
-- **PR text.** It must say that every automated row can be green while no video has ever been collected.
-- **Unverified channel handles.** The 7 handles in `sources.yaml` come from `ai-digest-2-PLAN.md` §3, not verified live; 4.11 is the check.
-- **Follow-ups** are in `context/changes/first-video-fetch/follow-ups/review-fixes.md` (`Trigger:` first live run, S-04, F-02, S-05, `/10x-test-plan --refresh`, S-03).
-- **Stale handle cache.** `data/channels.json` never expires; deleting it is the remedy.
-- **Roadmap and test plan.** `### S-01` `Unknowns` line, `## Streams` row A, test-plan §3 Phase 1 status and §6 are unchanged; their owning skills update them.
-- **Orchestrator.** `pnpm add tsx` needed the sandbox disabled; `tsx` spawned tests need the sandbox disabled too if `node_modules/.bin/tsx` cannot execute inside it.
+Carried:
+
+- **PR text.** Must say every automated row can be green while no video has ever been collected. It must also name the profile change: `DB_LOCAL_RESET` is now empty, departing from Phase 4's contract.
+- **Claims resting only on `doc-shaped-samples.ts`.** Listed in `reviews/impl-review.md` F3.
+- **Unverified handles.** 7 in `sources.yaml`, pointer to row 4.11 (F4).
+- **Follow-ups.** `follow-ups/review-fixes.md`, now eight entries, each with a `Trigger:` line.
+- **Roadmap.** `context/foundation/roadmap.md` `### S-01` still says `planning`, and test-plan §3 Phase 1 is unchanged; their owners update them.
+- **Stale handle cache.** `data/channels.json` never expires (`createChannelCache`); deleting it is the remedy.
 
 ## 6. Autonomous decisions
 
-- **Triage.** Chosen: decide every finding in place, following the step prompt's rule. Rejected: the skill's `AskUserQuestion` rounds. Why: the contract forbids them. Would change the answer: an attended run.
-- **Data API instead of RSS.** Chosen: keep it and leave the decision in row 4.10, now tied to the merge. Rejected: overturning it, or building both paths. Why: it is not clearly wrong, the PRD does not name RSS, and length needs the key anyway. Would change the answer: the maintainer refusing a key.
-- **`pending` boundary (F3).** Chosen: known risk plus a `Trigger: S-05` follow-up. Rejected: a new column or refreshing metadata now. Why: S-01 has no reader, and S-05's boundary is not designed. Would change the answer: S-05 being planned before this ships.
-- **Empty uploads (F2).** Chosen: channel failure. Rejected: treating it as no news. Why: test-plan Risk #4. Would change the answer: S-02 needing to accept new empty channels.
-- **Severity of F1 to F6.** Chosen: WARNING, with no CRITICAL. Why: none makes the plan fail to work as written, and the mechanical, driver and YouTube-access checks all passed. Would change the answer: a live run showing the API contract differs from the documentation.
-- **Phase shape (F8).** Chosen: keep 4 phases and all drivers. Rejected: reordering around a user-visible first phase, or splitting Phase 3. Why: each phase ends green with its own proof, and no risk gets cheaper. Would change the answer: Phase 3 returning `NEEDS_CONTINUATION`.
-- **No sub-agent.** Chosen: run the skill's codebase verification inline. Rejected: dispatching one. Why: the repo is the untouched template, so the checks were a few reads. Would change the answer: a larger codebase.
-- **Registry reads.** Chosen: `npm view` with a temporary cache, because the default npm cache was not writable in the sandbox. Why: read-only metadata, nothing installed, so it does not route around the earlier install denial. Would change the answer: a rule against registry reads.
-- **Language.** Chosen: English artifacts, following the earlier steps. Would change the answer: the maintainer asking for Polish.
-- **Phase 1 execution mode.** Chosen: implement in this context, not a subagent (the skill's exec-mode and commit-message questions decided in place; commit message approved as proposed, in Polish). Rejected: delegation. Why: small phase. Would change the answer: a much larger phase.
-- **Progress sha.** The code commit 8ba0bc1 also carried the ticked rows (without sha) and `change.md`; the sha was appended in the following docs commit, as the contract allows.
-- **Test count.** 12 store tests against the minimum of 7, covering migrations, WAL, CHECK, duplicate, rollback, and both `resolvePending` cases.
-- **Phase 2 driver.** `Driver: tdd` kept; the gate found no implementation. Scaffolding (installing `yaml`/`zod`, writing `sources.yaml`) was done inline, not as a redirect. Manual-confirmation, how-to-proceed, commit-message and dirty-paths prompts decided in place: commit the planned set only, message as proposed, stop after this phase.
-- **Tests beyond the minimum.** 25 new tests against 15 required; durations and boundaries are table-driven.
-- **Config strictness.** `youtube` requires at least one entry and nested objects are strict (unknown keys rejected); the plan only demanded this at top level. Rejected: lenient nested keys. Would change the answer: S-02 needing extra per-channel fields.
-- **`sources.yaml` comment.** Changed the Shorts comment to "a length filter, it does not detect Shorts", per the plan.
-- **Progress sha.** Rows ticked in the code commit without sha, sha appended in the handoff commit.
-- **Phase 3 driver.** `Driver: tdd` kept; the gate found no implementation, so no redirect. Inline scaffolding named: `doc-shaped-samples.ts` (test fixtures builders) and the stub files used to reach an assertion-level RED. Manual-confirmation, how-to-proceed, commit-message and dirty-paths prompts decided in place: commit the planned set only, message as proposed, stop after this phase.
-- **Tests beyond the minimum.** 30 new tests against 8 + 8 + cache required. Would change the answer: nothing.
-- **Reason text for empty uploads.** `ChannelReport.reason` is the error message ("playlist X returned no items"), not the machine code; `YouTubeError.reason` carries `empty_uploads`. Rejected: prefixing the code in the message. Would change the answer: Phase 4 output needing a code.
-- **Unknown handle.** `resolveHandle` empty result throws reason `handle_not_found` naming the handle; a failed channel is not cached.
-- **Duration storage.** Only `accepted` and `too_short` rows store `duration_sec`; `pending` and `too_old` store null. Would change the answer: S-05 wanting the zero/live value kept.
-- **Progress sha.** Rows ticked in the code commit without sha, sha appended in the handoff commit.
-- **Phase 4 driver.** `Driver: impl` kept. Manual-confirmation, how-to-proceed, commit-message and dirty-paths prompts decided in place: commit the planned set only, message as proposed (Polish), stop after this phase. Epilogue run: `change.md` status `implemented` with rows 4.10 to 4.13 `[human]` still open, as the step prompt says. Would change the answer: nothing.
-- **`runFetch` seam.** Chosen: inject `cwd`, `env`, `fetch`, `now`, `openDatabase`, `out`, `err` through `RunFetchDeps`. Rejected: reading `process.env` and `process.cwd()` inside. Why: the exit-code tests need no real network, key or file in the repository. Would change the answer: nothing.
-- **Key check after config load.** Followed the plan's order: sources, key, database. An invalid `sources.yaml` therefore reports before a missing key. Would change the answer: operators finding the order confusing.
-- **Summary line.** One line per channel comes from `collect`'s log (info on stdout, warnings on stderr), then `N/M channels ok, K failed; X new (Y accepted)`. "No new videos" only when every channel succeeded and added nothing. Would change the answer: cron mail needing a different format.
-- **Whitespace key.** A key of only whitespace counts as empty (exit 2). Would change the answer: never.
-- **Profile `updated:`.** Already today's date; left as is. Rejected: a fake bump. Would change the answer: a run on a later date.
-- **esbuild.** `allowBuilds.esbuild: false`, as the plan allowed; `tsx` works without esbuild's postinstall (proved by the spawned tests). Would change the answer: a platform where the binary is not resolved.
-- **Spawned test timeout.** 60 s, above the plan's 30 s minimum, because each spawn starts `tsx`.
-- **Progress sha.** Rows 4.1 to 4.9 ticked in the code commit without sha, sha appended in the handoff commit.
+- **F1 severity.** Chosen: CRITICAL and fix. Rejected: WARNING with a follow-up. Why: an undocumented departure from a stated persistent contract, with a proven silent loss, and free to fix only before the first live run. Would change the answer: a database already holding rows, which would add a migration.
+- **F2 fix in the profile.** Chosen: empty `DB_LOCAL_RESET` in both files, keeping `rm -f` as a by-hand line in § 4. Rejected: keeping it and warning, or editing `baseline.sh`. Why: the profile says it is edited in place, it is the only part this project owns, `CLAUDE.md` forbids editing the skill's scripts, and the change only removes a destructive step. Would change the answer: the maintainer or the orchestrator needing a non-empty reset, or `baseline.sh` changing.
+- **No sub-agents.** Chosen: run the skill's two review passes inline. Rejected: dispatching them as the skill says. Why: about 650 lines of production code, and the suites and breaks had to be run here anyway. Cost: the read is not independent of mine. Would change the answer: a larger diff.
+- **Triage.** Chosen: decide every finding in place per the step prompt. Rejected: the skill's `AskUserQuestion` rounds. Why: the contract forbids them. Would change the answer: an attended run.
+- **F3 and the merge line.** Chosen: WARNING, CLEAR. Why: the step prompt fixes it, and the PR carries the caveat. Would change the answer: a key becoming available before the merge.
+- **Offline CLI run.** Chosen: a `--import` preload replacing `fetch`, with a throwaway fake key. Rejected: any run reaching Google. Why: no YouTube request is allowed, and this still exercises the real entry point. It proves wiring, not the API. Would change the answer: a key existing.
+- **Documentation fetches.** Chosen: `developers.google.com` pages for API paths. Why: the step prompt allows documentation and they are not Data API requests. Would change the answer: nothing.
+- **Plan addendum.** Chosen: one bullet under `## Autonomous decisions`, so the plan no longer implies the old reset value. Would change the answer: nothing.
+- **Earlier phases' decisions.** Still in force, not repeated: `git show 73d7746:context/changes/first-video-fetch/handoff.md`.
