@@ -1,10 +1,10 @@
 ---
 change_id: first-video-fetch
 title: First video fetch
-status: impl_reviewed
+status: archived
 created: 2026-11-07
 updated: 2026-11-07
-archived_at: null
+archived_at: 2026-11-07T01:32:56Z
 ---
 
 ## Notes
