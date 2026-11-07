@@ -20,7 +20,7 @@ An untouched Next.js template: no `src/core/`, CLI, database, test runner or con
 | Decision | Choice | Why (1 sentence) | Source |
 | ---- | ---- | ---- | ---- |
 | Length source | Data API `videos.list` | Documented and free; scraping is undocumented and `yt-dlp` depends on F-01 | Research |
-| Listing source | `playlistItems.list`, not RSS (departs from plan §2) | The key is needed anyway, and RSS failed on all 14 requests to real channels | Research |
+| Listing source | `playlistItems.list`, not RSS (departs from plan §2) | The key is needed anyway, and RSS failed on all 14 requests in one probe (cause not established) | Research |
 | Handle resolution | `channels.list?forHandle=`, not the regex (departs from plan §3) | The regex followed the wrong channel on 2 of 7 pages | Research |
 | Unknown length | Stay `pending`, decide on a later fetch, never age into `too_old` | A permanent verdict on a premiere would lose the video (Risk #2) | Research |
 | Failed channel | Writes nothing, exits 1, others kept | One simple rule; the next fetch is the retry | Plan |
@@ -67,10 +67,12 @@ All four say `Full e2e in phase gate: no`.
 ## Open Risks & Assumptions
 
 - **The key is not accepted yet.** Without it, config validation, migrations and all offline tests work, and `pnpm run fetch` exits 2 naming `YOUTUBE_API_KEY`, but no videos are collected.
+- **The outcome is not proven live.** Automated rows can all be green with no video ever collected; the key decision belongs before the PR merges.
 - **Live behaviour is unverified:** API-key access for `playlistItems.list`, ordering, and `duration` for `upcoming` and `live` videos.
 - **Data retention:** Developer Policies III.E.4 against FR-014 needs a human decision before S-04.
 - **Long outage:** a channel failing for longer than `max_age_days` loses those videos by design, visibly.
 - **Shorts:** a Short of exactly 180 s passes the filter.
+- **S-05 boundary:** a `pending` row resolved later keeps its first `seen_at`, so digest membership must not rely on it.
 
 ## Success Criteria (Summary)
 

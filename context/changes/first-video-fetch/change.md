@@ -1,7 +1,7 @@
 ---
 change_id: first-video-fetch
 title: First video fetch
-status: planned
+status: plan_reviewed
 created: 2026-11-07
 updated: 2026-11-07
 archived_at: null

@@ -112,7 +112,7 @@ Install Vitest and the SQLite driver, create the migration runner and `items`, a
 
 **Intent**: The only module with SQL for `items`.
 
-**Contract**: `insertItem(item): boolean` uses `ON CONFLICT(id) DO NOTHING` and returns whether a row was written; `knownIds(ids): Set<string>`; `pendingIds(sourceId): string[]`; `resolvePending(id, durationSec, status): void` updates only rows still `pending`; `inTransaction(fn)` wraps `db.transaction`.
+**Contract**: `createItemStore(db)` returns the methods below, and this object is the `store` that `collect` receives. `insertItem(item): boolean` uses `ON CONFLICT(id) DO NOTHING` and returns whether a row was written; `knownIds(ids): Set<string>`; `pendingIds(sourceId): string[]`; `resolvePending(id, durationSec, status): void` updates only rows still `pending`; `inTransaction(fn)` wraps `db.transaction`.
 
 ### Success Criteria:
 
@@ -195,10 +195,10 @@ Call the three documented Data API endpoints behind an injected `fetch`, cache h
 **Contract**: `createYouTubeClient({ apiKey, fetch })`, with `fetch` required so no test can reach the network by accident.
 
 - `resolveHandle(handle)`: `channels.list?part=contentDetails&forHandle=`; returns `{ channelId, uploadsPlaylistId }`; an empty result throws naming the handle.
-- `listUploads(playlistId)`: `playlistItems.list?part=snippet,contentDetails&maxResults=50`, first page only; returns `{ videos: [{ id, title, publishedAt }], hasMore }`. `publishedAt` is `contentDetails.videoPublishedAt`, falling back to `snippet.publishedAt` when absent.
+- `listUploads(playlistId)`: `playlistItems.list?part=snippet,contentDetails&maxResults=50`, first page only; returns `{ videos: [{ id, title, publishedAt }], hasMore }`. `publishedAt` is `contentDetails.videoPublishedAt`, falling back to `snippet.publishedAt` when absent. A 2xx response with empty `items` throws `YouTubeError` with reason `empty_uploads`, so an empty answer is a channel failure and never "no new videos" (test-plan Risk #4).
 - `lookupLengths(ids)`: `videos.list?part=contentDetails,snippet` in batches of 50; returns `Map<id, Length>`. `liveBroadcastContent` other than `none`, a zero or unparseable duration, or an id missing from the response are all `"unknown"`.
 
-Responses are validated with `zod`. Non-2xx, network errors, timeouts (`AbortSignal.timeout(30000)`) and shape mismatches throw `YouTubeError` with an HTTP status and `reason`, and every message passes through redaction of the key value.
+Responses are validated with `zod`. Non-2xx, network errors, timeouts (`AbortSignal.timeout(30000)`) and shape mismatches throw `YouTubeError` with an HTTP status and `reason`, and every message passes through redaction of the key value. `YouTubeError` never carries the caught error as `cause` or in any other property, because printing the error object would print the raw URL.
 
 #### 2. Channel cache
 
@@ -231,15 +231,15 @@ type ChannelReport =
   | { handle: string; status: "failed"; reason: string };
 ```
 
-Lengths are looked up only for new videos that are not too old, plus that channel's existing `pending` rows, and `videos.list` is skipped when there are none. `truncated` is true when `hasMore` holds and every video on the page is new and not too old. Lookups run per channel, which keeps failures isolated.
+A new row has `kind: "video"` and `url: https://www.youtube.com/watch?v=<id>`. Lengths are looked up only for new videos that are not too old, plus that channel's existing `pending` rows, and `videos.list` is skipped when there are none. `truncated` is true when `hasMore` holds and every video on the page is new and not too old. Lookups run per channel, which keeps failures isolated.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- Vitest, client, Phase 2 count + at least 8 tests: each endpoint's URL and parameters; only the `googleapis.com/youtube/v3/` host is called and no `User-Agent` is set; non-2xx, network error and shape mismatch each throw; an empty `forHandle` result names the handle; `videoPublishedAt` is preferred over `snippet.publishedAt`; 51 ids make 2 `videos.list` calls; `upcoming`, `live`, `PT0S` and a missing id are `"unknown"`
-- Key redaction test: a fake transport throws an error containing the full URL and another returns an error body echoing the key; the key value appears in neither the thrown message nor anything logged
-- Vitest, integration on a real temporary database with a fake transport, + at least 8 tests: every database case in the semantics table; a second identical run adds zero rows and leaves `seen_at` unchanged with the clock advanced; channel B returning 500 keeps channel A's rows, and the next run adds B's with no duplicates of A; a `videos.list` failure writes nothing for that channel; a store failure mid-channel rolls back only that channel; a `pending` row past the age limit resolves to `accepted`, never `too_old`; all channels failing reports each failure; a full page of new videos with `hasMore` sets `truncated`
+- Vitest, client, Phase 2 count + at least 8 tests: each endpoint's URL and parameters; only the `googleapis.com/youtube/v3/` host is called and no `User-Agent` is set; non-2xx, network error, shape mismatch and empty `items` each throw; an empty `forHandle` result names the handle; `videoPublishedAt` is preferred over `snippet.publishedAt`; 51 ids make 2 `videos.list` calls; `upcoming`, `live`, `PT0S` and a missing id are `"unknown"`
+- Key redaction test: a fake transport throws an error containing the full URL and another returns an error body echoing the key; the key value appears in neither the thrown message, nor `util.inspect(error)`, nor anything logged
+- Vitest, integration on a real temporary database with a fake transport, + at least 8 tests: every database case in the semantics table; a second identical run adds zero rows and leaves `seen_at` unchanged with the clock advanced; channel B returning 500 keeps channel A's rows, and the next run adds B's with no duplicates of A; a `videos.list` failure writes nothing for that channel; a store failure mid-channel rolls back only that channel; a `pending` row past the age limit resolves to `accepted`, never `too_old`; all channels failing reports each failure; a channel whose uploads come back empty is reported as failed and keeps its existing rows; a full page of new videos with `hasMore` sets `truncated`
 - Cache test: a second run makes no `channels.list` call, and a corrupt cache file re-resolves with a warning
 - Deliberate break: make `listUploads` return an empty list on non-2xx and watch the failed-channel test go red, then remove redaction and watch the key test go red, then drop the transaction and watch the rollback test go red; restore all. Meta-check recorded in the handoff: the fake's error really contains the key, otherwise the redaction test proves nothing
 - Local gate green in contract order: `pnpm lint`, `pnpm exec tsc --noEmit --pretty false`, `node_modules/.bin/vitest run --passWithNoTests`, `pnpm build`
@@ -260,13 +260,13 @@ Wire the command, make exit codes usable from cron, document the variable, and b
 
 #### 1. CLI
 
-**File**: `src/core/cli.ts`, `package.json`
+**File**: `src/core/cli.ts`, `src/core/run-fetch.ts`, `package.json`
 
 **Intent**: A thin entry point with no Next.js dependency. Validate config and key before touching the database, so a keyless run has no side effects.
 
-**Contract**: Script `"fetch": "tsx src/core/cli.ts fetch"`, with `tsx` in `dependencies` because cron runs it on the server; add `allowBuilds.esbuild: false` if the install names it. `runFetch(deps): Promise<number>` is exported for tests. Order: load `.env` (`process.loadEnvFile`, ignoring only `ENOENT`), load `sources.yaml`, check `YOUTUBE_API_KEY`, open `data/ai-digest.db`, collect, print. Paths resolve from the working directory, which `pnpm run` sets to the package root.
+**Contract**: Script `"fetch": "tsx src/core/cli.ts fetch"`, with `tsx` in `dependencies` because cron runs it on the server; add `allowBuilds.esbuild: false` if the install names it. `runFetch(deps): Promise<number>` lives in `src/core/run-fetch.ts`, so tests can import it without running the command; `cli.ts` only reads the command name, calls it and sets the exit code. Order: load `.env` (`process.loadEnvFile`, ignoring only `ENOENT`), load `sources.yaml`, check `YOUTUBE_API_KEY`, open `data/ai-digest.db`, collect, print. Paths resolve from the working directory, which `pnpm run` sets to the package root.
 
-Exit codes: `0` all channels ok; `1` at least one channel failed; `2` nothing ran (bad config, missing key, unknown command). Output is English, one line per channel plus a summary. "No new videos" prints only when every channel succeeded. A truncated channel prints a warning.
+Exit codes: `0` all channels ok; `1` at least one channel failed; `2` nothing ran (bad config, missing or empty key, a database that cannot be opened or migrated, unknown command). Any error reaching `cli.ts` prints its message only, never the object or a stack trace, and exits 2. Output is English, one line per channel plus a summary. "No new videos" prints only when every channel succeeded. A truncated channel prints a warning.
 
 #### 2. Environment and rule files
 
@@ -296,25 +296,25 @@ Exit codes: `0` all channels ok; `1` at least one channel failed; `2` nothing ra
 
 **Intent**: Carry what this slice cannot finish to the moment it matters.
 
-**Contract**: One entry each, with a `Trigger:` line: replace doc-shaped samples with recorded ones (`Trigger: first live run`); data retention against FR-014 (`Trigger: S-04`); confirm the server's `better-sqlite3` prebuild (`Trigger: F-02`); update test-plan §3 Phase 1 status and §6 cookbook through the owning skill (`Trigger: /10x-test-plan --refresh`); assess YouTube's Terms of Service for `yt-dlp` and page access, which research could not read (`Trigger: S-03`).
+**Contract**: One entry each, with a `Trigger:` line: replace doc-shaped samples with recorded ones (`Trigger: first live run`); data retention against FR-014 (`Trigger: S-04`); confirm the server's `better-sqlite3` prebuild (`Trigger: F-02`); digest membership must not rely on `seen_at`, and a resolved `pending` row keeps the title and date of first sight (`Trigger: S-05`); update test-plan §3 Phase 1 status and §6 cookbook through the owning skill (`Trigger: /10x-test-plan --refresh`); assess YouTube's Terms of Service for `yt-dlp` and page access, which research could not read (`Trigger: S-03`).
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- Vitest, Phase 3 count + at least 5 tests in `src/core/cli.test.ts`: `runFetch` returns `0`, `1` and `2` for the three outcomes; "no new videos" is absent from the output when a channel failed
-- Vitest spawns the real entry point with `tsx` from a temporary working directory holding a valid `sources.yaml`, with `YOUTUBE_API_KEY` removed from the child's environment: exit code 2, stderr names `YOUTUBE_API_KEY`, and no `data/ai-digest.db` appears there. The spawn makes no network call
+- Vitest, Phase 3 count + at least 5 tests in `src/core/run-fetch.test.ts`: `runFetch` returns `0`, `1` and `2` for the three outcomes, with `2` covering an empty `YOUTUBE_API_KEY=` and a failing `openDatabase`; "no new videos" is absent from the output when a channel failed
+- Vitest spawns the real entry point with `tsx` from a temporary working directory holding a valid `sources.yaml`, with `YOUTUBE_API_KEY` removed from the child's environment: exit code 2, stderr names `YOUTUBE_API_KEY`, and no `data/ai-digest.db` appears there. The spawn makes no network call. Spawning tests set an explicit timeout of at least 30 s, because Vitest's default 5 s can flake under load
 - Vitest spawns `tsx` to call `openDatabase` on a temporary path: `user_version` is 1, proving the module-relative migrations path outside Vitest's module loader
 - Deliberate break: make `runFetch` return `0` when a channel failed and watch the exit-code test go red; restore. Meta-check recorded in the handoff: the spawned-process test proves the real script path, while `runFetch` tests alone would not
 - `git diff --stat main -- src/app` is empty, and `grep -rEl "from ['\"](next|react)" src/core` finds no Next.js or React import in the engine
-- `git ls-files .env.example sources.yaml` lists both, and `git check-ignore data/ai-digest.db data/channels.json` lists both
+- After `git add` of the phase's files, `git ls-files .env.example sources.yaml` lists both, and `git check-ignore data/ai-digest.db data/channels.json` lists both
 - `bash .claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` passes with `src/core` removed from `RULE_PATH_ALLOW`, and `autonomous-run.md` and `autonomous-run.env` agree on `GATE_UNIT`, `DB_PROVIDER`, `DB_LOCAL_RESET` and `DB_MIGRATIONS_DIR`
 - Seam sweep: no duplicated helpers across `src/core/` (date, redaction, file writing), no stale comments or TODOs from earlier phases, no unused dependency in `package.json`, and `.env.example`, `AGENTS.md` and the profile name the same paths as the code
 - Local gate green in contract order: `pnpm lint`, `pnpm exec tsc --noEmit --pretty false`, `node_modules/.bin/vitest run --passWithNoTests`, `pnpm build`
 
 #### Manual Verification:
 
-- [human] Decide whether to accept a Google Cloud project and `YOUTUBE_API_KEY` (free, default 10,000 units per day). This answers PRD Open Question 3 and departs from plan §2 (RSS) and plan §3 (page regex). Without the key: config validation, migrations and the whole offline test suite still work, and `pnpm run fetch` exits 2 naming the variable, but no videos are collected. If refused, see "Key refused" under Autonomous decisions
+- [human] Before merging this slice's PR, decide whether to accept a Google Cloud project and `YOUTUBE_API_KEY` (free, default 10,000 units per day). This answers PRD Open Question 3 and departs from plan §2 (RSS) and plan §3 (page regex). Without the key: config validation, migrations and the whole offline test suite still work, and `pnpm run fetch` exits 2 naming the variable, but no videos are collected. If refused, see "Key refused" under Autonomous decisions
 - [human] With the key in `.env`, run `pnpm run fetch` twice on the server or locally: the first run shows all 7 channels ok, the second adds 0 rows. Check that an API key is accepted for `playlistItems.list`, that the first page is newest first, and what `duration` returns for `upcoming` and `live` videos
 - [human] Record real API responses (with the key removed) to replace `src/core/youtube/doc-shaped-samples.ts`, so that test plan §2's Risk #4 anti-pattern no longer applies
 - [human] Decide before S-04 how YouTube Developer Policies III.E.4 (30 days, then delete or refresh) fits PRD FR-014's lasting archive, since `items.title` and `items.duration_sec` come from the API. S-01 stores them regardless
@@ -345,17 +345,27 @@ Quota is not a constraint: about 14 units per daily fetch for 7 channels (one `p
 
 `0001_items.sql` is the first schema and creates a new table, so no populated-table proof applies yet. There is no hosted instance and no existing data. Later slices add columns and tables with additive migrations.
 
+## Known risks
+
+Recorded by the plan review. Each is accepted for this slice, and the implementer does not need to solve it.
+
+- **The slice's outcome is not proven live.** Every automated row can be green while no video has ever been collected, because the maintainer has not accepted a key. The PR must say so, and rows 4.10 and 4.11 stay open. If the key is refused, `src/core/youtube/client.ts` is replaced and the rest stands.
+- **A `pending` row resolved later (S-05).** `seen_at` stays at first sight, so a digest boundary based on `seen_at` would skip a premiere that became `accepted` after the previous digest (test-plan Risk #2). `resolvePending` also leaves `title` and `published_at` as first seen, so a premiere's digest line may show stale values. S-01 has no reader of either; the follow-up carries both to S-05.
+- **Stale handle cache.** `data/channels.json` never expires. A handle moved to another channel keeps following the old one, and a removed channel fails on every run with a named reason. Deleting the file is the remedy. S-02 owns any better answer.
+- **Install may be denied.** The plan-time scratch install was denied by the permission layer. If the Phase 1 install is denied too, the phase returns `STATUS: BLOCKED` and does not route around it.
+
 ## Autonomous decisions
 
 No decision below goes against the PRD's literal text. FR-001 and FR-003 are delivered in part, as `change.md` records: blogs and the daily schedule belong to S-09 and S-07. The departures are from plan §2 and §3, and they are named in the first `[human]` row.
 
 - **Length source (PRD Open Question 3).** Chosen: Data API `videos.list`. Rejected: watch-page scraping (undocumented, needs the behaviour the permission layer denied) and `yt-dlp` first (depends on F-01). Why: documented, free, batched. Would change it: the maintainer refusing a key (see below).
-- **Listing source.** Chosen: `playlistItems.list`. Rejected: RSS from plan §2. Why: the key is needed anyway for length, RSS is undocumented and failed on all 14 requests to real channels, and it adds a dependency this slice would use for nothing else. Cost: without a key nothing is collected, whereas RSS would list videos without length, if the feed worked. Would change it: the maintainer refusing a key, or evidence that the feed is stable and `playlistItems` ordering is unusable.
-- **Key refused.** Chosen for the plan: build with the key, and keep the swap cheap, because `collect` depends only on the client's three methods. Rejected: building both paths now. If refused: RSS for listing, `yt-dlp` for length after F-01, or a human change to FR-001's filter; handles would then need another resolver, because plan §3's regex is wrong. Would change it: the first `[human]` row.
+- **Listing source.** Chosen: `playlistItems.list`. Rejected: RSS from plan §2. Why: the key is needed anyway for length, RSS is undocumented and failed on all 14 requests to real channels in one probe from one machine, cause not established, and it adds a dependency this slice would use for nothing else. That probe does not show RSS is gone; the stronger reason is that the key is needed for length. Cost: without a key nothing is collected, whereas RSS would list videos without length, if the feed worked. Would change it: the maintainer refusing a key, or evidence that the feed is stable and `playlistItems` ordering is unusable.
+- **Key refused.** Chosen for the plan: build with the key, and keep the swap cheap, because `collect` depends only on the client's three methods. Rejected: building both paths now. If refused, the maintainer chooses: RSS for listing with `yt-dlp` for length after F-01, or a change to FR-001's filter. This plan does not approve `yt-dlp` or page access; both wait for the terms check in the `Trigger: S-03` follow-up. Handles would also need another resolver, because plan §3's regex is wrong. Would change it: the first `[human]` row.
 - **Handle resolution.** Chosen: `channels.list?forHandle=`. Rejected: plan §3's regex, which followed the wrong channel on 2 of 7 pages. Why: silently following another channel is the worst outcome here. Would change it: nothing short of the key being refused.
 - **Failed channel.** Chosen: any failure, including `videos.list` after a successful listing, writes nothing for that channel and exits 1. Rejected: writing rows as `pending` on a lookup failure. Why: one simple rule, and the next fetch retries. Would change it: outages long enough to lose videos in practice.
 - **Age on first sight only; long outage.** Chosen: a `pending` row never becomes `too_old`, but a channel failing for longer than `max_age_days` loses those videos by design (plan §3's "safety net"), visibly, because each failed run exits 1. Rejected: dropping the age filter for recovering channels. Would change it: such a loss happening in practice; test-plan Risk #2 extends at S-05.
 - **Shorts.** Chosen: `duration >= min_duration_sec`, so a Short of exactly 180 s passes, and the documented 1-second variance blurs the boundary. Rejected: heuristics for detecting Shorts, because no documented field was found. Why: plan §3's filter is a length filter. Would change it: Shorts showing up in real digests.
+- **Empty uploads.** Chosen: a 2xx response with no items is a channel failure. Rejected: treating it as no news. Why: all 7 configured channels have uploads, and test-plan Risk #4 names "an empty list means no news" as the assumption to challenge. Cost: a genuinely empty channel exits 1 until it is removed from `sources.yaml`. Would change it: S-02 needing to accept new empty channels.
 - **Single page and overflow.** Chosen: the first 50 uploads, with a `truncated` warning. Rejected: following `nextPageToken` while items are young. Why: 50 uploads inside 10 days is unlikely for these channels, and ordering is not yet verified live. Would change it: a warning in real output, or the live ordering check failing.
 - **Store rejected videos.** Chosen: every video seen gets a row with `filter_status`. Rejected: storing accepted videos only. Why: rejected videos are not looked up again and the dedupe is visible. Would change it: nothing at this scale.
 - **Migrations at CLI start.** Chosen: `openDatabase` applies them, with no migrate command. Rejected: a separate command. Why: no step can run against a stale schema, and cron needs nothing extra. Would change it: a migration too slow to run at start.
