@@ -17,7 +17,7 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 
 - `@ai-digest-2-PLAN.md`: working plan; §1–7 cover phase 1, §8 covers phase 2.
 - `src/app/`: untouched Next.js template; phase 1 does not use it.
-- `src/core/`: the engine (plan §8.1): `cli.ts`, `paths.ts`, `run-fetch.ts`, `collect.ts`, `filter.ts`, `config/`, `db/` (SQLite, migrations), `youtube/` (Data API client).
+- `src/core/`: the engine (plan §8.1): `cli.ts`, `paths.ts`, `run-fetch.ts`, `run-add-source.ts`, `source-url.ts`, `collect.ts`, `filter.ts`, `config/`, `blogs/` (feed check), `db/` (SQLite, migrations), `youtube/` (Data API client).
 - `sources.yaml`: channels and filters read by the engine.
 - `.github/workflows/ci.yml`: workflow `CI`, job `gate`.
 - `.env.example`: tracked list of environment variables (`YOUTUBE_API_KEY`, `AI_DIGEST_ROOT`).
@@ -32,6 +32,7 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `pnpm build`: build the Next.js app.
 - `pnpm dev`: start the dev server; it can rewrite the managed block below.
 - `pnpm run fetch`: collect new videos (needs `YOUTUBE_API_KEY` in `.env`). Works from any directory: `.env`, `sources.yaml` and `data/` resolve from the repo root, or from `AI_DIGEST_ROOT` in the process environment (not in `.env`). Always `run`: `pnpm fetch` is pnpm's own command. Exit 0 all channels ok, 1 a channel failed, 2 nothing ran.
+- `pnpm run add-source <url>`: append a source to `sources.yaml` (a YouTube `@handle`, `/channel/` or `/user/` URL, or a blog feed URL; needs `YOUTUBE_API_KEY` for YouTube). Same root rules as `fetch`. Exit 0 added, 1 refused, 2 nothing ran.
 - `node_modules/.bin/vitest run --passWithNoTests`: run the tests (`src/core/**/*.test.ts`).
 
 Workflow `CI` (`.github/workflows/ci.yml`, job `gate`) runs lint, typecheck, Vitest and build on every pull request and on push to `main`. Local hooks in `.claude/hooks/` run ESLint, `tsc` and Vitest when those tools are in `node_modules/.bin`.
