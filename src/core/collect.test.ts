@@ -15,7 +15,7 @@ const NOW = new Date("2026-11-07T06:00:00Z");
 const RECENT = "2026-11-06T12:00:00Z";
 
 interface World {
-  channels: Record<string, { videos: SampleVideo[]; hasMore?: boolean; listStatus?: number; listThrows?: boolean; channelId?: string }>;
+  channels: Record<string, { videos: SampleVideo[]; hasMore?: boolean; listStatus?: number; listThrows?: boolean; channelId?: string; totalResults?: number }>;
   lengths: Record<string, SampleLength>;
   videosStatus?: number;
 }
@@ -49,7 +49,7 @@ const fetchFake = (async (input: string | URL | Request) => {
     const ch = world.channels[handle];
     if (ch.listThrows) throw new TypeError(`fetch failed: ${url.href}`);
     if (ch.listStatus) return json({ error: { errors: [{ reason: "backendError" }] } }, ch.listStatus);
-    return json(playlistBody(ch.videos, ch.hasMore ? "NEXT" : undefined));
+    return json(playlistBody(ch.videos, ch.hasMore ? "NEXT" : undefined, ch.totalResults));
   }
   if (world.videosStatus) return json({ error: { errors: [{ reason: "backendError" }] } }, world.videosStatus);
   const ids = url.searchParams.get("id")!.split(",");
@@ -137,10 +137,9 @@ describe("collect: semantics table on first sight", () => {
       zero: "pending",
       upcoming: "pending",
       live: "pending",
-      missing: "pending",
     });
     const r = ok(report.channels[0]);
-    expect(r).toMatchObject({ added: 8, accepted: 2, tooShort: 1, tooOld: 1, pending: 4, resolved: 0, truncated: false });
+    expect(r).toMatchObject({ added: 7, accepted: 2, tooShort: 1, tooOld: 1, pending: 3, resolved: 0, unavailable: 1, removed: 0, truncated: false });
     const looked = calls.filter((u) => u.pathname.endsWith("/videos")).flatMap((u) => u.searchParams.get("id")!.split(","));
     expect(looked).not.toContain("tooOld");
     expect(looked).toContain("atLimit");
@@ -177,13 +176,14 @@ describe("collect: pending rows", () => {
     world.channels["@a"] = {
       videos: ["p600", "p100", "pstill"].map((id) => ({ id, publishedAt: RECENT })),
     };
+    world.lengths = Object.fromEntries(["p600", "p100", "pstill"].map((id) => [id, len(id, 0)]));
     await collect(deps(["@a"]));
     expect(statusOf("@a")).toEqual({ p600: "pending", p100: "pending", pstill: "pending" });
   });
 
   it("resolves a pending row 30 days later to accepted, never too_old, and keeps the others as the table says", async () => {
     now = new Date("2026-12-07T06:00:00Z");
-    world.lengths = { p600: len("p600", 600), p100: len("p100", 100) };
+    world.lengths = { p600: len("p600", 600), p100: len("p100", 100), pstill: len("pstill", 0) };
     const before = Object.fromEntries(rows("@a").map((r) => [r.id, r.seenAt]));
     const report = await collect(deps(["@a"]));
     expect(statusOf("@a")).toEqual({ p600: "accepted", p100: "too_short", pstill: "pending" });
@@ -219,6 +219,7 @@ describe("collect: source_id is the channel id, stable across handle renames", (
 
   it("still resolves a pending row after the channel's handle is renamed", async () => {
     world.channels["@old"] = { videos: [{ id: "p1", publishedAt: RECENT }], channelId: "UCstable" };
+    world.lengths = { p1: len("p1", 0) };
     await collect(deps(["@old"]));
     world.channels["@new"] = { videos: [{ id: "n1", publishedAt: RECENT }], channelId: "UCstable" };
     world.lengths = { p1: len("p1", 600), n1: len("n1", 600) };
@@ -286,6 +287,7 @@ describe("collect: failure isolation (Risk #2)", () => {
     delete world.channels["@b"].listStatus;
     await collect(deps(["@b"]));
     world.channels["@b"].videos = [];
+    world.channels["@b"].totalResults = 3;
     const report = await collect(deps(["@b"]));
     const r = report.channels[0];
     expect(r.status).toBe("failed");
@@ -335,5 +337,111 @@ describe("collect: handle cache", () => {
       channelId: "UC@a",
       uploadsPlaylistId: "UU@a",
     });
+  });
+});
+
+describe("collect: malformed dates and resolved count", () => {
+  it("a malformed publishedAt fails that channel with the schema (bad_response) message, writes nothing for it and spares the next channel", async () => {
+    world.channels["@a"] = { videos: [{ id: "good", publishedAt: RECENT }, { id: "bad", publishedAt: "garbage" }] };
+    world.channels["@b"] = { videos: [{ id: "fine", publishedAt: RECENT }] };
+    world.lengths = { good: len("good", 600), bad: len("bad", 600), fine: len("fine", 600) };
+    const report = await collect(deps(["@a", "@b"]));
+    const [a, b] = report.channels;
+    expect(a.status).toBe("failed");
+    expect(a.status === "failed" && a.reason).toContain("unexpected shape");
+    expect(a.status === "failed" && a.reason).not.toContain("unparseable");
+    expect(b.status).toBe("ok");
+    expect(rows("@a")).toEqual([]);
+    expect(statusOf("@b")).toEqual({ fine: "accepted" });
+  });
+
+  it("report.resolved stays 0 when the pending row was resolved between pendingIds and the transaction", async () => {
+    world.channels["@a"] = { videos: [{ id: "race", publishedAt: RECENT }] };
+    world.lengths = { race: len("race", 0) };
+    await collect(deps(["@a"]));
+    expect(statusOf("@a")).toEqual({ race: "pending" });
+    world.lengths = { race: len("race", 600) };
+    const racing = {
+      ...store,
+      pendingIds(sourceId: string) {
+        const ids = store.pendingIds(sourceId);
+        // Another writer decides the row after it was listed.
+        for (const id of ids) store.resolvePending(id, 600, "accepted");
+        return ids;
+      },
+    };
+    const report = await collect(deps(["@a"], { store: racing }));
+    expect(ok(report.channels[0]).resolved).toBe(0);
+    expect(statusOf("@a")).toEqual({ race: "accepted" });
+  });
+});
+
+describe("collect: dead ids and empty channels", () => {
+  const seenAts = () => Object.fromEntries(rows("@a").map((r) => [r.id, r.seenAt]));
+
+  async function seedPending(ids: string[]) {
+    world.channels["@a"] = { videos: ids.map((id) => ({ id, publishedAt: RECENT })) };
+    world.lengths = Object.fromEntries(ids.map((id) => [id, len(id, 0)]));
+    await collect(deps(["@a"]));
+    expect(Object.values(statusOf("@a"))).toEqual(ids.map(() => "pending"));
+  }
+
+  it("a pending row whose id comes back absent is deleted, a pending premiere stays, other rows' seen_at is untouched", async () => {
+    await seedPending(["dead", "premiere"]);
+    const before = seenAts();
+    now = new Date(NOW.getTime() + 3_600_000);
+    world.channels["@a"].videos.push({ id: "decided", publishedAt: RECENT });
+    world.lengths = { premiere: len("premiere", 600, "upcoming"), decided: len("decided", 600) };
+    const report = await collect(deps(["@a"]));
+    // The database, not only the counter.
+    expect(statusOf("@a")).toEqual({ premiere: "pending", decided: "accepted" });
+    expect(seenAts().premiere).toBe(before.premiere);
+    expect(ok(report.channels[0]).removed).toBe(1);
+  });
+
+  it("reports removed: 1 when the dead pending row is deleted", async () => {
+    await seedPending(["dead", "premiere"]);
+    world.lengths = { premiere: len("premiere", 600, "upcoming") };
+    const report = await collect(deps(["@a"]));
+    expect(statusOf("@a")).toEqual({ premiere: "pending" });
+    expect(ok(report.channels[0])).toMatchObject({ removed: 1, resolved: 0, unavailable: 0 });
+    expect(warnings.join("\n")).toContain("@a");
+    expect(infos.join("\n")).toContain("@a: 0 new, 0 resolved, 0 unavailable, 1 removed");
+  });
+
+  it("a fresh absent id is not stored, is looked up again, and is stored too_old once aged", async () => {
+    world.channels["@a"] = { videos: [{ id: "ghost", publishedAt: RECENT }] };
+    const lookups = () => calls.filter((u) => u.pathname.endsWith("/videos")).flatMap((u) => u.searchParams.get("id")!.split(","));
+    const first = await collect(deps(["@a"]));
+    expect(rows("@a")).toEqual([]);
+    expect(ok(first.channels[0])).toMatchObject({ added: 0, unavailable: 1 });
+    expect(lookups()).toEqual(["ghost"]);
+    calls = [];
+    await collect(deps(["@a"]));
+    expect(lookups()).toEqual(["ghost"]);
+    expect(rows("@a")).toEqual([]);
+    calls = [];
+    now = new Date("2026-11-20T06:00:00Z");
+    await collect(deps(["@a"]));
+    expect(lookups()).toEqual([]);
+    expect(statusOf("@a")).toEqual({ ghost: "too_old" });
+  });
+
+  it("a lookup of 2+ ids that returns no item fails the channel and keeps the pending rows", async () => {
+    await seedPending(["p1", "p2"]);
+    world.lengths = {};
+    const report = await collect(deps(["@a"]));
+    const r = report.channels[0];
+    expect(r.status).toBe("failed");
+    expect(r.status === "failed" && r.reason).toContain("videos.list");
+    expect(r.status === "failed" && r.reason).toContain("2");
+    expect(statusOf("@a")).toEqual({ p1: "pending", p2: "pending" });
+  });
+
+  it("a channel with totalResults 0 is ok with 0 added", async () => {
+    world.channels["@a"] = { videos: [], totalResults: 0 };
+    const report = await collect(deps(["@a"]));
+    expect(ok(report.channels[0])).toMatchObject({ added: 0, removed: 0, unavailable: 0 });
+    expect(rows()).toEqual([]);
   });
 });

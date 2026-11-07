@@ -44,18 +44,19 @@ const channelsSchema = z.object({
 });
 
 const playlistSchema = z.object({
+  pageInfo: z.object({ totalResults: z.number() }).optional(),
   nextPageToken: z.string().optional(),
   items: z
     .array(
       z.object({
         snippet: z.object({
           title: z.string(),
-          publishedAt: z.string(),
+          publishedAt: z.iso.datetime(),
           resourceId: z.object({ videoId: z.string() }),
         }),
         contentDetails: z.object({
           videoId: z.string(),
-          videoPublishedAt: z.string().optional(),
+          videoPublishedAt: z.iso.datetime().optional(),
         }),
       }),
     )
@@ -134,6 +135,8 @@ export function createYouTubeClient(opts: { apiKey: string; fetch: typeof fetch 
         playlistSchema,
       );
       if (!body.items || body.items.length === 0) {
+        // Only positive evidence counts as "no uploads": an empty list alone is not read as "no news".
+        if (body.pageInfo?.totalResults === 0) return { videos: [], hasMore: false };
         throw fail(`playlist ${playlistId} returned no items`, 200, "empty_uploads");
       }
       return {
@@ -147,16 +150,15 @@ export function createYouTubeClient(opts: { apiKey: string; fetch: typeof fetch 
     },
 
     async lookupLengths(ids) {
+      // An id the API did not return (private, deleted) is a Map miss, distinct from "unknown".
       const result = new Map<string, Length>();
-      for (const id of ids) result.set(id, "unknown");
       for (let i = 0; i < ids.length; i += BATCH) {
         const batch = ids.slice(i, i + BATCH);
         const body = await get("videos", { part: "contentDetails,snippet", id: batch.join(",") }, videosSchema);
         for (const item of body.items ?? []) {
-          if (item.snippet.liveBroadcastContent !== "none") continue;
           const seconds = parseIsoDuration(item.contentDetails.duration);
-          if (seconds === null || seconds === 0) continue;
-          result.set(item.id, { seconds });
+          if (item.snippet.liveBroadcastContent !== "none" || seconds === null) result.set(item.id, "unknown");
+          else result.set(item.id, { seconds });
         }
       }
       return result;

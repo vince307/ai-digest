@@ -14,6 +14,8 @@ export type ChannelReport =
       tooOld: number;
       pending: number;
       resolved: number;
+      unavailable: number;
+      removed: number;
       truncated: boolean;
     }
   | { handle: string; status: "failed"; reason: string };
@@ -64,13 +66,23 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
   const pendingIds = store.pendingIds(entry.channelId);
   const lookupIds = [...new Set([...fresh.filter((v) => !old.has(v.id)).map((v) => v.id), ...pendingIds])];
   const lengths = lookupIds.length > 0 ? await client.lookupLengths(lookupIds) : new Map<string, Length>();
-  const lengthOf = (id: string): Length => lengths.get(id) ?? "unknown";
+  // Two or more ids asked and nothing back is a broken answer, not two dead videos.
+  if (lookupIds.length >= 2 && lengths.size === 0) {
+    throw new Error(`videos.list returned no items for ${lookupIds.length} ids asked`);
+  }
 
-  const report = { added: 0, accepted: 0, tooShort: 0, tooOld: 0, pending: 0, resolved: 0 };
+  const report = { added: 0, accepted: 0, tooShort: 0, tooOld: 0, pending: 0, resolved: 0, unavailable: 0, removed: 0 };
   store.inTransaction(() => {
     for (const v of fresh) {
-      const length = lengthOf(v.id);
-      const status = old.has(v.id) ? "too_old" : decideByLength(length, minSec);
+      const isOld = old.has(v.id);
+      const found = lengths.get(v.id);
+      if (!isOld && found === undefined) {
+        // Absent from videos.list: not stored, looked up again while on the first page and young.
+        report.unavailable++;
+        continue;
+      }
+      const length: Length = found ?? "unknown";
+      const status = isOld ? "too_old" : decideByLength(length, minSec);
       const durationSec = status === "accepted" || status === "too_short" ? (length as { seconds: number }).seconds : null;
       const inserted = store.insertItem({
         id: v.id,
@@ -91,16 +103,24 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
       else report.pending++;
     }
     for (const id of pendingIds) {
-      const length = lengthOf(id);
+      const length = lengths.get(id);
+      if (length === undefined) {
+        if (store.deletePending(id)) report.removed++;
+        continue;
+      }
       const status = decideByLength(length, minSec);
       if (status === "pending") continue;
-      store.resolvePending(id, (length as { seconds: number }).seconds, status);
-      report.resolved++;
+      if (store.resolvePending(id, (length as { seconds: number }).seconds, status)) report.resolved++;
     }
   });
 
   const truncated = hasMore && fresh.length === videos.length && old.size === 0;
   if (truncated) deps.log.warn(`${handle}: the first page of uploads is all new; older videos may be missed`);
-  deps.log.info(`${handle}: ${report.added} new, ${report.resolved} resolved`);
+  if (report.unavailable + report.removed > 0) {
+    deps.log.warn(`${handle}: ${report.unavailable} unavailable, ${report.removed} removed (absent from videos.list)`);
+  }
+  deps.log.info(
+    `${handle}: ${report.added} new, ${report.resolved} resolved, ${report.unavailable} unavailable, ${report.removed} removed`,
+  );
   return { handle, status: "ok", ...report, truncated };
 }

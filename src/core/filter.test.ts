@@ -31,6 +31,12 @@ describe("isTooOld", () => {
   });
 });
 
+describe("isTooOld with an unparseable date", () => {
+  it("throws an error naming the value instead of answering", () => {
+    expect(() => isTooOld("not-a-date", NOW, 10)).toThrow(/not-a-date/);
+  });
+});
+
 describe("decideByLength", () => {
   it("exactly the minimum is accepted", () => {
     expect(decideByLength({ seconds: 180 }, 180)).toBe("accepted");

@@ -14,7 +14,9 @@ export function parseIsoDuration(value: string): number | null {
 
 /** True when the video is strictly older than the limit. */
 export function isTooOld(publishedAt: string, now: Date, maxAgeDays: number): boolean {
-  return now.getTime() - Date.parse(publishedAt) > maxAgeDays * 86_400_000;
+  const published = Date.parse(publishedAt);
+  if (Number.isNaN(published)) throw new Error(`unparseable publish date: ${JSON.stringify(publishedAt)}`);
+  return now.getTime() - published > maxAgeDays * 86_400_000;
 }
 
 /** A zero length counts as unknown (premieres and live streams report 0). */

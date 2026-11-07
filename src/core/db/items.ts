@@ -18,7 +18,8 @@ export interface ItemStore {
   insertItem(item: NewItem): boolean;
   knownIds(ids: string[]): Set<string>;
   pendingIds(sourceId: string): string[];
-  resolvePending(id: string, durationSec: number | null, status: FilterStatus): void;
+  resolvePending(id: string, durationSec: number | null, status: FilterStatus): boolean;
+  deletePending(id: string): boolean;
   inTransaction<T>(fn: () => T): T;
 }
 
@@ -35,18 +36,21 @@ export function createItemStore(db: Db): ItemStore {
     "UPDATE items SET duration_sec = ?, filter_status = ? WHERE id = ? AND filter_status = 'pending'",
   );
 
+  const remove = db.prepare("DELETE FROM items WHERE id = ? AND filter_status = 'pending'");
+
+  const known = db.prepare("SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?))");
+
   return {
     insertItem: (item) => insert.run(item).changes > 0,
     knownIds(ids) {
-      const known = new Set<string>();
-      const lookup = db.prepare("SELECT id FROM items WHERE id = ?");
-      for (const id of ids) if (lookup.get(id)) known.add(id);
-      return known;
+      if (ids.length === 0) return new Set<string>();
+      return new Set((known.all(JSON.stringify(ids)) as { id: string }[]).map((r) => r.id));
     },
     pendingIds: (sourceId) => (pending.all(sourceId) as { id: string }[]).map((r) => r.id),
     resolvePending(id, durationSec, status) {
-      resolve.run(durationSec, status, id);
+      return resolve.run(durationSec, status, id).changes > 0;
     },
+    deletePending: (id) => remove.run(id).changes > 0,
     inTransaction: (fn) => db.transaction(fn)(),
   };
 }

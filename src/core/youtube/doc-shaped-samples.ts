@@ -29,10 +29,11 @@ export function channelsBody(channelId: string, uploadsPlaylistId: string) {
   };
 }
 
-export function playlistBody(videos: SampleVideo[], nextPageToken?: string) {
+export function playlistBody(videos: SampleVideo[], nextPageToken?: string, totalResults: number = videos.length) {
   return {
     kind: "youtube#playlistItemListResponse",
     ...(nextPageToken ? { nextPageToken } : {}),
+    pageInfo: { totalResults, resultsPerPage: 50 },
     items: videos.map((v) => ({
       kind: "youtube#playlistItem",
       snippet: {

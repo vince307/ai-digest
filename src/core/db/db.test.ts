@@ -124,4 +124,33 @@ describe("item store", () => {
       filter_status: "too_short",
     });
   });
+
+  it("deletePending deletes a pending row and returns false for a decided or missing row", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ id: "p" }));
+    store.insertItem(item({ id: "d", filterStatus: "accepted", durationSec: 600 }));
+    expect(store.deletePending("p")).toBe(true);
+    expect(store.deletePending("p")).toBe(false);
+    expect(store.deletePending("d")).toBe(false);
+    expect(store.deletePending("nope")).toBe(false);
+    expect(db.prepare("SELECT id FROM items").all()).toEqual([{ id: "d" }]);
+  });
+
+  it("resolvePending returns true only when a pending row changed", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ id: "p" }));
+    store.insertItem(item({ id: "d", filterStatus: "too_short", durationSec: 100 }));
+    expect(store.resolvePending("p", 600, "accepted")).toBe(true);
+    expect(store.resolvePending("d", 900, "accepted")).toBe(false);
+    expect(store.resolvePending("missing", 900, "accepted")).toBe(false);
+  });
+
+  it("knownIds answers a mixed list in one call and an empty list with an empty set", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ id: "a" }));
+    store.insertItem(item({ id: "b" }));
+    const many = Array.from({ length: 120 }, (_, i) => `x${i}`);
+    expect(store.knownIds([...many, "a", "b"])).toEqual(new Set(["a", "b"]));
+    expect(store.knownIds([])).toEqual(new Set());
+  });
 });
