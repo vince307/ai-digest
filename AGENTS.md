@@ -17,7 +17,9 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 
 - `@ai-digest-2-PLAN.md`: working plan; §1–7 cover phase 1, §8 covers phase 2.
 - `src/app/`: untouched Next.js template; phase 1 does not use it.
-- `src/core/`: planned engine location (plan §8.1); not created yet.
+- `src/core/`: the engine (plan §8.1): `cli.ts`, `run-fetch.ts`, `collect.ts`, `filter.ts`, `config/`, `db/` (SQLite, migrations), `youtube/` (Data API client).
+- `sources.yaml`: channels and filters read by the engine.
+- `.env.example`: tracked list of environment variables (`YOUTUBE_API_KEY`).
 - `context/foundation/`: PRD, stack choice, roadmap and other base documents.
 - `context/changes/<id>/`, `context/archive/`: active and archived changes.
 - `data/`, `digest/`, `logs/`: runtime output, ignored by git.
@@ -28,8 +30,10 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `pnpm exec tsc --noEmit`: type-check; there is no script for it.
 - `pnpm build`: build the Next.js app.
 - `pnpm dev`: start the dev server; it can rewrite the managed block below.
+- `pnpm run fetch`: collect new videos (needs `YOUTUBE_API_KEY` in `.env`). Always `run`: `pnpm fetch` is pnpm's own command. Exit 0 all channels ok, 1 a channel failed, 2 nothing ran.
+- `node_modules/.bin/vitest run --passWithNoTests`: run the tests (`src/core/**/*.test.ts`).
 
-No test runner or CI workflow exists yet. Local hooks in `.claude/hooks/` run ESLint, `tsc` and Vitest when those tools are in `node_modules/.bin`.
+No CI workflow exists yet. Local hooks in `.claude/hooks/` run ESLint, `tsc` and Vitest when those tools are in `node_modules/.bin`.
 
 ## Commit & Pull Request Guidelines
 

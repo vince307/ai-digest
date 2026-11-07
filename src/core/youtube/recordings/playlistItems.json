@@ -1,0 +1,164 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "etag": "YDbjNi12miZliYZBEFxY2ecTsUs",
+  "nextPageToken": "EAAaHlBUOkNESWlFRE00T1RKQ1F6STNORVpEUXpGRFF6SQ",
+  "items": [
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "yZ0XQtuVQmElGRQWHoCLA9luyg8",
+      "id": "VVViMlkzdk1lRDZONFdEdDVBY3c3QXJ3LkFOZU1UQXZEbHhz",
+      "snippet": {
+        "publishedAt": "2026-11-04T18:00:09Z",
+        "channelId": "UCb2Y3vMeD6N4WDt5Acw7Arw",
+        "title": "[scrubbed]",
+        "description": "[scrubbed]",
+        "thumbnails": {
+          "default": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 480,
+            "height": 360
+          },
+          "standard": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 640,
+            "height": 480
+          },
+          "maxres": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "channelTitle": "[scrubbed]",
+        "playlistId": "UUb2Y3vMeD6N4WDt5Acw7Arw",
+        "position": 0,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "ANeMTAvDlxs"
+        },
+        "videoOwnerChannelTitle": "[scrubbed]",
+        "videoOwnerChannelId": "UCb2Y3vMeD6N4WDt5Acw7Arw"
+      },
+      "contentDetails": {
+        "videoId": "ANeMTAvDlxs",
+        "videoPublishedAt": "2026-11-04T18:00:09Z"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "R6JTHQcK3TgC4MGoneyutL2T_48",
+      "id": "VVViMlkzdk1lRDZONFdEdDVBY3c3QXJ3LlRHVnRSR0hocnVN",
+      "snippet": {
+        "publishedAt": "2026-10-26T18:00:08Z",
+        "channelId": "UCb2Y3vMeD6N4WDt5Acw7Arw",
+        "title": "[scrubbed]",
+        "description": "[scrubbed]",
+        "thumbnails": {
+          "default": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 480,
+            "height": 360
+          },
+          "standard": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 640,
+            "height": 480
+          },
+          "maxres": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "channelTitle": "[scrubbed]",
+        "playlistId": "UUb2Y3vMeD6N4WDt5Acw7Arw",
+        "position": 1,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "TGVtRGHhruM"
+        },
+        "videoOwnerChannelTitle": "[scrubbed]",
+        "videoOwnerChannelId": "UCb2Y3vMeD6N4WDt5Acw7Arw"
+      },
+      "contentDetails": {
+        "videoId": "TGVtRGHhruM",
+        "videoPublishedAt": "2026-10-26T18:00:08Z"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "fbT-Fuc1ll2TQz0SoraBTiK1eoM",
+      "id": "VVViMlkzdk1lRDZONFdEdDVBY3c3QXJ3LlFjN2xBWmVOWHQ4",
+      "snippet": {
+        "publishedAt": "2026-10-12T19:35:16Z",
+        "channelId": "UCb2Y3vMeD6N4WDt5Acw7Arw",
+        "title": "[scrubbed]",
+        "description": "[scrubbed]",
+        "thumbnails": {
+          "default": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 480,
+            "height": 360
+          },
+          "standard": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 640,
+            "height": 480
+          },
+          "maxres": {
+            "url": "https://example.invalid/thumbnail.jpg",
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "channelTitle": "[scrubbed]",
+        "playlistId": "UUb2Y3vMeD6N4WDt5Acw7Arw",
+        "position": 2,
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "Qc7lAZeNXt8"
+        },
+        "videoOwnerChannelTitle": "[scrubbed]",
+        "videoOwnerChannelId": "UCb2Y3vMeD6N4WDt5Acw7Arw"
+      },
+      "contentDetails": {
+        "videoId": "Qc7lAZeNXt8",
+        "videoPublishedAt": "2026-10-12T19:35:16Z"
+      }
+    }
+  ],
+  "pageInfo": {
+    "totalResults": 414,
+    "resultsPerPage": 50
+  }
+}

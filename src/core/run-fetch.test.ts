@@ -1,0 +1,158 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { openDatabase } from "./db/open";
+import { runFetch, type RunFetchDeps } from "./run-fetch";
+import { channelsBody, lengthOf, playlistBody, videosBody } from "./youtube/doc-shaped-samples";
+
+const KEY = "AIzaSyFAKE-KEY-for-run-fetch_789";
+const NOW = new Date("2026-11-07T06:00:00Z");
+const REPO = resolve(__dirname, "../..");
+const SOURCES = `youtube:
+  - handle: "@good"
+  - handle: "@bad"
+filters:
+  min_duration_sec: 180
+  max_age_days: 10
+`;
+
+let dir: string;
+let out: string[];
+let err: string[];
+let calls: number;
+let badChannelFails: boolean;
+
+const fetchFake = (async (input: string | URL | Request) => {
+  calls++;
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+  const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s });
+  if (url.pathname.endsWith("/channels")) {
+    const handle = url.searchParams.get("forHandle")!;
+    return json(channelsBody(`UC${handle}`, `UU${handle}`));
+  }
+  if (url.pathname.endsWith("/playlistItems")) {
+    if (url.searchParams.get("playlistId") === "UU@bad" && badChannelFails) {
+      return json({ error: { errors: [{ reason: "backendError" }] } }, 500);
+    }
+    return json(playlistBody([{ id: `vid-${url.searchParams.get("playlistId")!.slice(2)}`, publishedAt: "2026-11-06T12:00:00Z" }]));
+  }
+  return json(videosBody(url.searchParams.get("id")!.split(",").map((id) => ({ id, duration: lengthOf(600) }))));
+}) as typeof fetch;
+
+function deps(over: Partial<RunFetchDeps> = {}): RunFetchDeps {
+  return {
+    cwd: dir,
+    env: { YOUTUBE_API_KEY: KEY },
+    fetch: fetchFake,
+    now: () => NOW,
+    openDatabase,
+    out: (l) => out.push(l),
+    err: (l) => err.push(l),
+    ...over,
+  };
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "run-fetch-"));
+  writeFileSync(join(dir, "sources.yaml"), SOURCES);
+  out = [];
+  err = [];
+  calls = 0;
+  badChannelFails = false;
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("runFetch exit codes", () => {
+  it("returns 0 when every channel is ok, and reports the new videos", async () => {
+    expect(await runFetch(deps())).toBe(0);
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted)");
+    expect(out.join("\n")).not.toContain("No new videos");
+  });
+
+  it("returns 0 and says so when a second run finds nothing new", async () => {
+    await runFetch(deps());
+    out = [];
+    expect(await runFetch(deps())).toBe(0);
+    expect(out.at(-1)).toBe("No new videos");
+  });
+
+  it("returns 1 when a channel failed, and never prints 'No new videos'", async () => {
+    await runFetch(deps());
+    out = [];
+    badChannelFails = true;
+    expect(await runFetch(deps())).toBe(1);
+    expect(out.join("\n")).not.toContain("No new videos");
+    expect(out.at(-1)).toBe("1/2 channels ok, 1 failed; 0 new (0 accepted)");
+    expect(err.join("\n")).toContain("@bad: failed");
+  });
+
+  it("returns 2 for an empty key, before any network call or database file", async () => {
+    expect(await runFetch(deps({ env: { YOUTUBE_API_KEY: "" } }))).toBe(2);
+    expect(err.join("\n")).toContain("YOUTUBE_API_KEY");
+    expect(calls).toBe(0);
+    expect(existsSync(join(dir, "data"))).toBe(false);
+  });
+
+  it("returns 2 for a missing key", async () => {
+    expect(await runFetch(deps({ env: {} }))).toBe(2);
+    expect(err.join("\n")).toContain("YOUTUBE_API_KEY");
+  });
+
+  it("returns 2 when the database cannot be opened", async () => {
+    const code = await runFetch(
+      deps({
+        openDatabase: () => {
+          throw new Error("unable to open database file");
+        },
+      }),
+    );
+    expect(code).toBe(2);
+    expect(err.join("\n")).toContain("unable to open database file");
+    expect(calls).toBe(0);
+  });
+
+  it("returns 2 for an invalid sources.yaml, naming the field", async () => {
+    writeFileSync(join(dir, "sources.yaml"), "youtube: []\nfilters:\n  min_duration_sec: 180\n  max_age_days: 10\n");
+    expect(await runFetch(deps())).toBe(2);
+    expect(err.join("\n")).toContain("youtube");
+    expect(existsSync(join(dir, "data"))).toBe(false);
+  });
+});
+
+describe("real entry point under tsx", () => {
+  const tsx = join(REPO, "node_modules/.bin/tsx");
+  const childEnv = () => {
+    const env = { ...process.env };
+    delete env.YOUTUBE_API_KEY;
+    return env;
+  };
+
+  it("exits 2 without the key, names it, and creates no database", () => {
+    const result = spawnSync(tsx, [join(REPO, "src/core/cli.ts"), "fetch"], { cwd: dir, env: childEnv(), encoding: "utf8" });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("YOUTUBE_API_KEY");
+    expect(existsSync(join(dir, "data", "ai-digest.db"))).toBe(false);
+  }, 60_000);
+
+  it("exits 2 on an unknown command", () => {
+    const result = spawnSync(tsx, [join(REPO, "src/core/cli.ts"), "bogus"], { cwd: dir, env: childEnv(), encoding: "utf8" });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Unknown command");
+  }, 60_000);
+
+  it("resolves the migrations directory outside Vitest: user_version is 1", () => {
+    const script = join(dir, "open.ts");
+    writeFileSync(
+      script,
+      `import { openDatabase } from ${JSON.stringify(join(REPO, "src/core/db/open.ts"))};
+const db = openDatabase(${JSON.stringify(join(dir, "x", "t.db"))});
+console.log("user_version=" + db.pragma("user_version", { simple: true }));
+db.close();`,
+    );
+    const result = spawnSync(tsx, [script], { cwd: dir, env: childEnv(), encoding: "utf8" });
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("user_version=1");
+  }, 60_000);
+});

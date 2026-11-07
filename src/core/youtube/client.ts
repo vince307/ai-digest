@@ -1,0 +1,165 @@
+import { z } from "zod";
+import { parseIsoDuration, type Length } from "../filter";
+
+const BASE = "https://www.googleapis.com/youtube/v3/";
+const BATCH = 50;
+const TIMEOUT_MS = 30_000;
+
+/**
+ * Carries no `cause` and no raw error text: the Data API takes `key=` in the URL,
+ * so printing a caught transport error would print the key (test-plan Risk #7).
+ */
+export class YouTubeError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    readonly reason: string,
+  ) {
+    super(message);
+    this.name = "YouTubeError";
+  }
+}
+
+export interface UploadedVideo {
+  id: string;
+  title: string;
+  publishedAt: string;
+}
+
+export interface YouTubeClient {
+  resolveHandle(handle: string): Promise<{ channelId: string; uploadsPlaylistId: string }>;
+  listUploads(playlistId: string): Promise<{ videos: UploadedVideo[]; hasMore: boolean }>;
+  lookupLengths(ids: string[]): Promise<Map<string, Length>>;
+}
+
+const channelsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string(),
+        contentDetails: z.object({ relatedPlaylists: z.object({ uploads: z.string() }) }),
+      }),
+    )
+    .optional(),
+});
+
+const playlistSchema = z.object({
+  nextPageToken: z.string().optional(),
+  items: z
+    .array(
+      z.object({
+        snippet: z.object({
+          title: z.string(),
+          publishedAt: z.string(),
+          resourceId: z.object({ videoId: z.string() }),
+        }),
+        contentDetails: z.object({
+          videoId: z.string(),
+          videoPublishedAt: z.string().optional(),
+        }),
+      }),
+    )
+    .optional(),
+});
+
+const videosSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string(),
+        snippet: z.object({ liveBroadcastContent: z.string() }),
+        contentDetails: z.object({ duration: z.string() }),
+      }),
+    )
+    .optional(),
+});
+
+export function createYouTubeClient(opts: { apiKey: string; fetch: typeof fetch }): YouTubeClient {
+  const { apiKey } = opts;
+  const secrets = [apiKey, encodeURIComponent(apiKey)].filter((s) => s.length > 0);
+  const redact = (text: string) => secrets.reduce((acc, s) => acc.split(s).join("[redacted]"), text);
+  const fail = (message: string, status: number | null, reason: string) =>
+    new YouTubeError(redact(message), status, redact(reason));
+
+  async function get<T>(endpoint: string, params: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
+    const url = new URL(endpoint, BASE);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+    url.searchParams.set("key", apiKey);
+
+    let res: Response;
+    try {
+      res = await opts.fetch(url.href, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw fail(`${endpoint} request failed: ${detail}`, null, "network");
+    }
+
+    if (!res.ok) {
+      let reason = "http_error";
+      try {
+        const body = (await res.json()) as { error?: { errors?: { reason?: unknown }[] } };
+        const first = body.error?.errors?.[0]?.reason;
+        if (typeof first === "string") reason = first;
+      } catch {
+        // body is not JSON; the status alone is reported
+      }
+      throw fail(`${endpoint} returned HTTP ${res.status} (${reason})`, res.status, reason);
+    }
+
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw fail(`${endpoint} returned a body that is not JSON`, res.status, "bad_response");
+    }
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) {
+      throw fail(`${endpoint} response has an unexpected shape`, res.status, "bad_response");
+    }
+    return parsed.data;
+  }
+
+  return {
+    async resolveHandle(handle) {
+      const body = await get("channels", { part: "contentDetails", forHandle: handle }, channelsSchema);
+      const item = body.items?.[0];
+      if (!item) throw fail(`no channel found for handle ${handle}`, 200, "handle_not_found");
+      return { channelId: item.id, uploadsPlaylistId: item.contentDetails.relatedPlaylists.uploads };
+    },
+
+    async listUploads(playlistId) {
+      const body = await get(
+        "playlistItems",
+        { part: "snippet,contentDetails", maxResults: String(BATCH), playlistId },
+        playlistSchema,
+      );
+      if (!body.items || body.items.length === 0) {
+        throw fail(`playlist ${playlistId} returned no items`, 200, "empty_uploads");
+      }
+      return {
+        videos: body.items.map((item) => ({
+          id: item.contentDetails.videoId,
+          title: item.snippet.title,
+          publishedAt: item.contentDetails.videoPublishedAt ?? item.snippet.publishedAt,
+        })),
+        hasMore: body.nextPageToken !== undefined,
+      };
+    },
+
+    async lookupLengths(ids) {
+      const result = new Map<string, Length>();
+      for (const id of ids) result.set(id, "unknown");
+      for (let i = 0; i < ids.length; i += BATCH) {
+        const batch = ids.slice(i, i + BATCH);
+        const body = await get("videos", { part: "contentDetails,snippet", id: batch.join(",") }, videosSchema);
+        for (const item of body.items ?? []) {
+          if (item.snippet.liveBroadcastContent !== "none") continue;
+          const seconds = parseIsoDuration(item.contentDetails.duration);
+          if (seconds === null || seconds === 0) continue;
+          result.set(item.id, { seconds });
+        }
+      }
+      return result;
+    },
+  };
+}
