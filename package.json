@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "fetch": "tsx src/core/cli.ts fetch"
+    "fetch": "tsx src/core/cli.ts fetch",
+    "add-source": "tsx src/core/cli.ts add-source"
   },
   "dependencies": {
     "better-sqlite3": "13.0.3",

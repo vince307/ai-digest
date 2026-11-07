@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { writeFileAtomic } from "../fs-atomic";
 
 export interface ChannelEntry {
   channelId: string;
@@ -35,10 +35,7 @@ export function createChannelCache(path: string, warn: (message: string) => void
     get: (handle) => load()[handle],
     set(handle, entry) {
       const next = { ...load(), [handle]: entry };
-      mkdirSync(dirname(path), { recursive: true });
-      const tmp = `${path}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify(next, null, 2));
-      renameSync(tmp, path);
+      writeFileAtomic(path, JSON.stringify(next, null, 2));
       entries = next;
     },
   };

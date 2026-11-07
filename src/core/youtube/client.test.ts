@@ -238,7 +238,67 @@ describe("YouTube client failures", () => {
   });
 });
 
+describe("YouTube client lookupChannel", () => {
+  const body = channelsBody("UC1", "UU1", { customUrl: "@one", videoCount: "42" });
+
+  it.each([
+    [{ handle: "@one" }, "forHandle", "@one"],
+    [{ id: "UC1" }, "id", "UC1"],
+    [{ username: "one" }, "forUsername", "one"],
+  ])("sends exactly one filter for %j", async (by, param, value) => {
+    const { api, calls } = client(() => json(body));
+    await api.lookupChannel(by);
+    const p = calls[0].url.searchParams;
+    expect(calls[0].url.pathname).toMatch(/\/channels$/);
+    expect(p.get("part")).toBe("snippet,contentDetails,statistics");
+    expect(p.get(param)).toBe(value);
+    expect([...p.keys()].filter((k) => ["forHandle", "id", "forUsername"].includes(k))).toEqual([param]);
+  });
+
+  it("returns ids, customUrl and a numeric videoCount", async () => {
+    const { api } = client(() => json(body));
+    expect(await api.lookupChannel({ id: "UC1" })).toEqual({
+      channelId: "UC1",
+      uploadsPlaylistId: "UU1",
+      customUrl: "@one",
+      videoCount: 42,
+    });
+  });
+
+  it("leaves customUrl and videoCount undefined when absent", async () => {
+    const { api } = client(() => json(channelsBody("UC1", "UU1")));
+    const info = await api.lookupChannel({ id: "UC1" });
+    expect(info.customUrl).toBeUndefined();
+    expect(info.videoCount).toBeUndefined();
+  });
+
+  it("throws channel_not_found naming the input on an empty answer", async () => {
+    const { api } = client(() => json({ kind: "youtube#channelListResponse", pageInfo: { totalResults: 0 } }));
+    const err = (await caught(api.lookupChannel({ handle: "@ghost" }))) as YouTubeError;
+    expect(err).toBeInstanceOf(YouTubeError);
+    expect(err.reason).toBe("channel_not_found");
+    expect(err.message).toContain("@ghost");
+  });
+});
+
 describe("YouTube client key redaction (Risk #7)", () => {
+  it("a key with a space and ~ is redacted in both encoded forms", async () => {
+    const odd = "AIza key~with space";
+    const urlForm = new URLSearchParams({ k: odd }).toString().slice(2);
+    expect(urlForm).not.toBe(encodeURIComponent(odd)); // the two encodings differ
+    const f = fakeFetch((url) => {
+      throw new TypeError(`fetch failed: ${url.href}`);
+    });
+    const api = createYouTubeClient({ apiKey: odd, fetch: f.fn });
+    expect(f.calls.length).toBe(0);
+    const err = (await caught(api.listUploads("UU1"))) as YouTubeError;
+    expect(f.calls[0].url.href).toContain(urlForm); // the fake really leaks it
+    for (const form of [odd, urlForm, encodeURIComponent(odd)]) {
+      expect(err.message).not.toContain(form);
+      expect(inspect(err, { depth: 10 })).not.toContain(form);
+    }
+  });
+
   function expectNoKey(err: unknown) {
     expect(err).toBeInstanceOf(YouTubeError);
     const e = err as YouTubeError;

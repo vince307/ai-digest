@@ -37,6 +37,13 @@ describe("client against recorded Data API responses", () => {
     expect(uploadsPlaylistId).toBe(channels.items[0].contentDetails.relatedPlaylists.uploads);
   });
 
+  it("lookupChannel reads the recorded handle and video count", async () => {
+    const info = await recordedClient().lookupChannel({ id: channels.items[0].id });
+    expect(info.customUrl).toBe("@przeprogramowani");
+    expect(info.videoCount).toEqual(expect.any(Number));
+    expect(info.videoCount).toBe(Number(channels.items[0].statistics.videoCount));
+  });
+
   it("listUploads reads the recorded items, newest first, and sees the next page", async () => {
     const { videos: listed, hasMore } = await recordedClient().listUploads("UUany");
     expect(listed.map((v) => v.id)).toEqual(playlistItems.items.map((i) => i.contentDetails.videoId));
@@ -58,6 +65,10 @@ describe("client against recorded Data API responses", () => {
 describe("test builders stay within the recorded shape", () => {
   it("channelsBody invents no field", () => {
     expect(inventedPaths(channelsBody("UC1", "UU1"), channels)).toEqual([]);
+  });
+
+  it("channelsBody with extra fields invents no field", () => {
+    expect(inventedPaths(channelsBody("UC1", "UU1", { customUrl: "@a", videoCount: "3" }), channels)).toEqual([]);
   });
 
   it("playlistBody invents no field", () => {
