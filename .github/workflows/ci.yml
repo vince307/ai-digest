@@ -1,0 +1,36 @@
+# The four gate commands below mirror context/foundation/autonomous-run.env (§ 2 local gate).
+# `name: CI` and the job id `gate` are read by the autonomous run (CI_WORKFLOW, CI_JOBS); renaming either is a profile edit.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: lint
+        run: pnpm lint
+      - name: typecheck
+        run: pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false
+      - name: test
+        run: node_modules/.bin/vitest run --passWithNoTests
+      - name: build
+        run: pnpm build
