@@ -321,14 +321,14 @@ Recorded by `/10x-plan-review` (`reviews/plan-review.md`); accepted, not fixed, 
 
 #### Automated
 
-- [ ] 2.1 Vitest Phase 1 count + at least 7 absence, `deletePending` and empty-uploads tests
-- [ ] 2.2 Named integration: dead pending row deleted, premiere kept, others' `seen_at` unchanged
-- [ ] 2.3 Named: fresh absent id not stored, looked up again, later stored `too_old`
-- [ ] 2.4 Named: empty lookup of 2+ ids fails the channel and keeps pending rows
-- [ ] 2.5 Named: `totalResults: 0` channel ok and exit 0; empty items with `totalResults > 0` still failed
-- [ ] 2.6 Deliberate break: seeded `"unknown"` and any-empty-accepted go red, restored, meta-check recorded
-- [ ] 2.7 Isolation: grep and `data/ai-digest.db` mtime check hold
-- [ ] 2.8 Local gate green in contract order
+- [x] 2.1 Vitest Phase 1 count + at least 7 absence, `deletePending` and empty-uploads tests — dd5bd06
+- [x] 2.2 Named integration: dead pending row deleted, premiere kept, others' `seen_at` unchanged — dd5bd06
+- [x] 2.3 Named: fresh absent id not stored, looked up again, later stored `too_old` — dd5bd06
+- [x] 2.4 Named: empty lookup of 2+ ids fails the channel and keeps pending rows — dd5bd06
+- [x] 2.5 Named: `totalResults: 0` channel ok and exit 0; empty items with `totalResults > 0` still failed — dd5bd06
+- [x] 2.6 Deliberate break: seeded `"unknown"` and any-empty-accepted go red, restored, meta-check recorded — dd5bd06
+- [x] 2.7 Isolation: grep and `data/ai-digest.db` mtime check hold — dd5bd06
+- [x] 2.8 Local gate green in contract order — dd5bd06
 
 ### Phase 3: Repo-root anchor, docs and seam sweep
 
