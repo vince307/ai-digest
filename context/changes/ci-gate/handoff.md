@@ -1,25 +1,26 @@
 # Handoff — `ci-gate` (slice non-roadmap, carved out of F-02)
 
-Written by the `/10x-impl-review ci-gate` step of run `2026-11-07-ci-gate`. Review is APPROVED with `MERGE: CLEAR`; `change.md` is `impl_reviewed`. The one thing the next agent must not miss: row 1.9 `[reviewer] (CI at ship)` is ticked only by the ship step from the `gate` job log, and the standing authorisation still stops the run at an open PR (no merge).
+Written by the ship step (archive + PR, no merge) of run `2026-11-07-ci-gate`, on top of the `/10x-impl-review` handoff. Final pre-merge state: the change is archived at `context/archive/2026-11-07-ci-gate/`, `feat/ci-gate` is pushed and a PR to `main` is open. The one thing the next agent must not miss: the standing authorisation (profile § 5) stops the run at an open PR; the maintainer merges.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/ci-gate`, cut from `main` at `e73e5a8` |
-| Commits | 9 on `main..HEAD`: identity, research, plan, plan review, p1 (`d3c87c7`), p1 docs, p2 (`09ffb57`), p2 docs (`76e7e51`), this review commit |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 2 manual: 1.9 `[reviewer] (CI at ship)`, 2.9 `[human]` |
-| Working tree | clean after this commit |
+| Commits | review commit `3bda9ed`, then this handoff, the archive commit `chore(archive): close ci-gate` and the CI-evidence commit `docs(ci-gate): dowody z CI` (row 1.9) |
+| Pushed / PR / merged | PR and CI recorded in context/runs/2026-11-07-ci-gate/run-log.md; merge by the maintainer |
+| `change.md` status | `archived` (folder `context/archive/2026-11-07-ci-gate/`) |
+| `## Progress` rows remaining | 1.9 `[reviewer] (CI at ship)` ticked by the ship step from the `gate` job log; 2.9 `[human]` stays open (post-run checklist, not a blocker) |
+| Working tree | clean after each ship commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/ci-gate/reviews/impl-review.md` | Full-plan review, phases 1, 2: APPROVED, 0 critical, 0 warnings, 4 observations; ends `MERGE: CLEAR — …` |
-| `context/changes/ci-gate/change.md` | `status: impl_reviewed` |
-| `context/changes/ci-gate/handoff.md` | this file |
+| `context/archive/2026-11-07-ci-gate/reviews/impl-review.md` | Full-plan review, phases 1, 2: APPROVED, 0 critical, 0 warnings, 4 observations; ends `MERGE: CLEAR — …` |
+| `context/archive/2026-11-07-ci-gate/change.md` | `status: archived` |
+| `context/archive/2026-11-07-ci-gate/plan.md` | Progress, row 1.9 ticked ` — CI run <id>` |
+| `context/archive/2026-11-07-ci-gate/handoff.md` | this file |
 
 ## 3. Verification
 
@@ -43,7 +44,7 @@ Observed in this step on `feat/ci-gate` at `76e7e51`. E2E skipped (profile E2E=o
 
 ## 4. Next command
 
-`/10x-archive ci-gate` then ship
+`none — PR open, merge by the maintainer`
 
 ## 5. Open
 
@@ -55,6 +56,10 @@ Observed in this step on `feat/ci-gate` at `76e7e51`. E2E skipped (profile E2E=o
 - Leftover temp files: the fresh clone `ci-gate-fresh.kckK`, `al-bin-67170`, `actionlint-dl-67170` in the OS temp dir (`/var/folders/.../T/`) and `albreak` in the sandbox temp; `rm -rf` was refused by the permission check. Outside the repo; the maintainer may delete them.
 
 ## 6. Autonomous decisions
+
+- **Ship step: archive despite 2 pending manual rows.** Chosen: `Continue archiving (Recommended)` (0 automated, 2 manual pending). 1.9 is ticked after archive from the CI log (step prompt); 2.9 `[human]` is the maintainer's post-run decision on widening the authorisation, not a blocker. Would change: an automated row pending.
+- **Ship step: no SHA repointing.** The Progress SHAs `d3c87c7`, `09ffb57` are on `feat/ci-gate`; no merged implementation PR exists, so no integration commit to map to. Chosen: archive without repointing. Would change: a squash merge before archiving.
+- **Ship step: no roadmap edit.** No roadmap row has Change ID `ci-gate`; F-02 stays `proposed` and keeps its deploy half.
 
 - **Inline review, no subagents.** Rejected: the skill's two parallel subagents. Why: 5 small changed files, no `src/` change. Would change: a diff with product code.
 - **Triage decided in place.** 0 CRITICAL, 0 WARNING; 4 observations ACCEPTED (existing plan decisions or follow-ups). Would change: a CRITICAL/WARNING finding.
