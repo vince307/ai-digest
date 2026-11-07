@@ -243,7 +243,7 @@ None: no schema or data change (profile § 4).
 
 #### Manual
 
-- [ ] 1.9 [reviewer] (CI at ship) Job `gate` of workflow `CI` is `success` on the PR head and its log matches `Tests\s+[0-9]+ passed` at baseline + delta
+- [x] 1.9 [reviewer] (CI at ship) Job `gate` of workflow `CI` is `success` on the PR head and its log matches `Tests\s+[0-9]+ passed` at baseline + delta — CI run 42391493094
 
 ### Phase 2: Profile § 5, rule files and seam sweep
 
