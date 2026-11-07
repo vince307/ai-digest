@@ -310,12 +310,12 @@ Recorded by `/10x-plan-review` (`reviews/plan-review.md`); accepted, not fixed, 
 
 #### Automated
 
-- [ ] 1.1 Vitest baseline + at least 6 date, zero-length, `resolvePending` and `knownIds` tests
-- [ ] 1.2 Named `collect` tests: malformed date fails one channel as `bad_response`; `resolved` counts only real changes
-- [ ] 1.3 `client.recorded.test.ts` green under the tightened schema
-- [ ] 1.4 Deliberate break: loosened `publishedAt` and always-true `resolvePending` go red, restored, meta-check recorded
-- [ ] 1.5 Isolation: no `loadEnvFile`/`defaultRunFetchDeps` in tests, `data/ai-digest.db` mtime unchanged
-- [ ] 1.6 Local gate green in contract order
+- [x] 1.1 Vitest baseline + at least 6 date, zero-length, `resolvePending` and `knownIds` tests — c5a2796
+- [x] 1.2 Named `collect` tests: malformed date fails one channel as `bad_response`; `resolved` counts only real changes — c5a2796
+- [x] 1.3 `client.recorded.test.ts` green under the tightened schema — c5a2796
+- [x] 1.4 Deliberate break: loosened `publishedAt` and always-true `resolvePending` go red, restored, meta-check recorded — c5a2796
+- [x] 1.5 Isolation: no `loadEnvFile`/`defaultRunFetchDeps` in tests, `data/ai-digest.db` mtime unchanged — c5a2796
+- [x] 1.6 Local gate green in contract order — c5a2796
 
 ### Phase 2: Dead ids and empty channels
 
