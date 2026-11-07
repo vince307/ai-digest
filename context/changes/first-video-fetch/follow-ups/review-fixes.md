@@ -49,3 +49,9 @@ Trigger: /10x-test-plan --refresh
 Research could not read YouTube's Terms of Service. Assess them for `yt-dlp` and watch-page access before any transcript work.
 
 Trigger: S-03
+
+## Stale handle cache
+
+`data/channels.json` never expires (`createChannelCache` in `src/core/youtube/channel-cache.ts`). A handle moved to another channel keeps following the old one, and a removed channel fails on every run with a named reason. Deleting the file is the remedy; S-02 owns any better answer, because it reuses this cache.
+
+Trigger: S-02
