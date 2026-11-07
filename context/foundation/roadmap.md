@@ -186,14 +186,15 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 
 ### S-07: Automatyczny piątkowy run
 
-- **Outcome:** Autor dostaje digest w piątek do 9:00 czasu Europe/Warsaw bez ręcznego uruchamiania; nowe pozycje są zbierane codziennie, powtórzenie runu nie streszcza ani nie wysyła drugi raz, a błąd runu wysyła e-mail.
+- **Outcome:** Autor dostaje digest w piątek do 9:00 czasu Europe/Warsaw bez ręcznego uruchamiania; nowe pozycje są zbierane codziennie, powtórzenie runu nie streszcza ani nie wysyła drugi raz, błąd runu wysyła e-mail, a niezależne sprawdzenie alarmuje, gdy do piątku 9:00 digest nie wyszedł.
 - **Change ID:** automatic-friday-run
 - **PRD refs:** FR-003, FR-012, US-01, NFR: piątek do 9:00
 - **Prerequisites:** S-06, F-02
 - **Parallel with:** S-02, S-08
 - **Blockers:** —
-- **Unknowns:** —
-- **Risk:** Niedziałający harmonogram nie wyśle żadnego błędu, więc brak digestu autor zauważy dopiero sam w piątek (decyzja z FR-012).
+- **Unknowns:**
+  - Jak działa niezależne sprawdzenie, żeby przeżyło awarię głównego runu i nie kosztowało ponad już opłacane usługi? — Owner: autor. Block: no.
+- **Risk:** Niedziałający harmonogram nie wyśle żadnego błędu, więc sygnał musi pochodzić z niezależnego sprawdzenia (FR-012); samo sprawdzenie też może przestać działać.
 - **Status:** proposed
 
 ### S-08: Ponawianie nieudanych pozycji

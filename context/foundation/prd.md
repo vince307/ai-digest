@@ -85,8 +85,8 @@ Główna persona: autor projektu i jedyny użytkownik fazy 1, senior full-stack 
   > Socrates: Counter-argument considered: to kłóci się z zasadą „bez drugiej wysyłki”. Resolution: kept; automatyczny run nigdy nie wysyła drugi raz, powtórka wymaga jawnego polecenia.
 
 ### Działanie automatyczne i archiwum
-- FR-012: Operator can polegać na automatycznym piątkowym runie, którego powtórzenie nie streszcza ani nie wysyła drugi raz, a błąd runu wysyła e-mail. Priority: must-have
-  > Socrates: Counter-argument considered: całkowita awaria runu mogłaby przejść niezauważona przez tygodnie. Resolution: błąd runu wysyła e-mail; brak digestu przy niedziałającym harmonogramie autor zauważa sam w piątek, bez zewnętrznej usługi.
+- FR-012: Operator can polegać na automatycznym piątkowym runie, którego powtórzenie nie streszcza ani nie wysyła drugi raz, a błąd runu wysyła e-mail; niezależne sprawdzenie alarmuje, gdy do piątku 9:00 digest nie wyszedł. Priority: must-have
+  > Socrates: Counter-argument considered: całkowita awaria runu mogłaby przejść niezauważona przez tygodnie. Resolution: błąd runu wysyła e-mail, a brak digestu przy niedziałającym harmonogramie wykrywa niezależne sprawdzenie, bez płatnej usługi. Decyzja z 2026-11-06 zastępuje wcześniejsze założenie, że autor zauważa to sam w piątek.
 - FR-013: Operator can polegać na ponawianiu nieudanych pozycji w kolejnym runie, przy czym digest wychodzi mimo błędów. Priority: must-have
   > Socrates: Counter-argument considered: film, który nigdy nie będzie mieć transkryptu, byłby ponawiany bez końca i wracałby do digestu. Resolution: kept z limitem prób; po jego wyczerpaniu pozycja trafia raz do sekcji „Bez transkryptu” i kończy obsługę.
 - FR-014: Operator can zachować wszystkie streszczenia i transkrypty jako archiwum; przeszukiwanie dochodzi w fazie 2. Priority: must-have
