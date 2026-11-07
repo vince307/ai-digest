@@ -73,8 +73,9 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| CI | none yet: roadmap F-02 adds it |
-| CI workflow that decides "red main" (`CI_WORKFLOW`) | `CI`: does not exist yet, so preflight prints a NOTE; roadmap F-02 must give its workflow this name |
+| CI | GitHub Actions, `.github/workflows/ci.yml`, one job `gate` (lint, typecheck, Vitest, build), on `pull_request` and push to `main` |
+| CI workflow that decides "red main" (`CI_WORKFLOW`) | `CI` (the workflow's `name:`) |
+| Jobs that must be green on the merge sha (`CI_JOBS`) | `gate` |
 | CI reported through commit statuses (`CI_STATUS_CONTEXT`) | none |
 | Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | none |
 | CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | none |
@@ -84,7 +85,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | none |
 | Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | none |
 | Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | none: no deployment exists yet |
-| Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*` and open PRs. **The run stops at an open PR**: no merge, no hosted db push, no deploy, because no CI exists to gate a merge. Revisit after F-02 |
+| Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*` and open PRs. **The run stops at an open PR**: no merge, no hosted db push, no deploy. CI exists since change `ci-gate`; widening this grant (e.g. merge on green `gate`) is the maintainer's separate decision |
 | Limits that always hold | no force-push, no direct push to main, no `--no-verify`, no merge on red/pending, no production-only commands (none exist; every command against the maintainer's server is one), no hosted reset, no rollback except `PROD_ROLLBACK_CMD` after a verify exit 1 |
 
 ## 6. Design source of truth

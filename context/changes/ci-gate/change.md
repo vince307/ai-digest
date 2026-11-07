@@ -1,7 +1,7 @@
 ---
 change_id: ci-gate
 title: CI gate running the local quality gate on GitHub Actions
-status: implementing
+status: implemented
 created: 2026-11-07
 updated: 2026-11-07
 archived_at: null

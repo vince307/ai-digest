@@ -249,14 +249,14 @@ None: no schema or data change (profile § 4).
 
 #### Automated
 
-- [ ] 2.1 Profile § 5 and `.env` agree: `CI_WORKFLOW|CI_JOBS` prints `CI|gate`
-- [ ] 2.2 Workflow `name: CI` and job `gate` each match once
-- [ ] 2.3 Standing authorisation and limits rows not widened
-- [ ] 2.4 `validate-rule-files.sh` passes
-- [ ] 2.5 Deliberate break: moved workflow fails the validator, mismatched `CI_JOBS` fails the agreement check, restored, meta-check recorded
-- [ ] 2.6 Seam sweep: no stale "no CI" text outside test-plan; 4 follow-ups with `Trigger:` lines
-- [ ] 2.7 `src` diff against `main` empty
-- [ ] 2.8 Local gate green in contract order
+- [x] 2.1 Profile § 5 and `.env` agree: `CI_WORKFLOW|CI_JOBS` prints `CI|gate`
+- [x] 2.2 Workflow `name: CI` and job `gate` each match once
+- [x] 2.3 Standing authorisation and limits rows not widened
+- [x] 2.4 `validate-rule-files.sh` passes
+- [x] 2.5 Deliberate break: moved workflow fails the validator, mismatched `CI_JOBS` fails the agreement check, restored, meta-check recorded
+- [x] 2.6 Seam sweep: no stale "no CI" text outside test-plan; 4 follow-ups with `Trigger:` lines
+- [x] 2.7 `src` diff against `main` empty
+- [x] 2.8 Local gate green in contract order
 
 #### Manual
 
