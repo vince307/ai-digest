@@ -1,0 +1,154 @@
+---
+title: Autonomous run profile — AI Digest
+status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
+skill_version: 6
+created: 2026-11-07
+updated: 2026-11-07
+env: context/foundation/autonomous-run.env
+---
+
+# Autonomous run profile — AI Digest
+
+Everything `/10x-autonomous-run` needs to know about THIS project. The skill itself is stack-agnostic; every
+agent of every run reads this file (via the run's `agent-contract.md`). Written by the setup interview
+(`.claude/skills/10x-autonomous-run/references/setup.md`), edited in place afterwards (foundation convention).
+The sibling `autonomous-run.env` holds the same commands as shell variables for the skill's scripts — the
+interview writes both; when you edit one by hand, edit the other.
+
+## 1. Repo
+
+| | |
+|---|---|
+| Absolute path | `/Users/kamilp/Dev/ai-digest` |
+| Main branch | `main` |
+| Branch naming | `feat/<change-id>` (fixed by the skill) |
+| Commit convention | Conventional Commits; messages in Polish; PR bodies in Polish |
+| Package manager / runner | `pnpm` |
+| Rule files every agent reads | `CLAUDE.md`, `AGENTS.md` |
+
+## 2. Local gate — in this order, every implement/tdd/e2e phase, before the phase commit
+
+| Gate | Command | ~time | Counts parsed for the baseline |
+|---|---|---|---|
+| lint | `pnpm lint` | | pass/fail |
+| typecheck | `pnpm exec tsc --noEmit --pretty false` | | none |
+| unit / integration | `node_modules/.bin/vitest run --passWithNoTests`; until test-plan Phase 1 installs Vitest the gate prints `vitest not installed yet` and measures nothing | | `[0-9]+ passed` |
+| build | `pnpm build` | | pass/fail |
+| database tests | none | | none |
+| smoke (against the gate server) | none | | none |
+| e2e (only when § 11 says E2E=on, and only in a phase whose plan says `Full e2e in phase gate: yes`) | none | | none |
+
+After a migration: none.
+Migration on data (`POST_MIGRATION_ON_DATA_CMD`): none.
+Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agents always report `baseline + delta`, never absolute counts.
+
+## 3. Dev servers and ports
+
+| | |
+|---|---|
+| Start a dev/preview server on a given port | none: phase 1 is a CLI engine with no UI |
+| Extra env/flags needed for a SECOND instance | none |
+| Gate/smoke port | none |
+| Visual-gate port | none |
+| Ports the run must NEVER use or kill (the maintainer's) | none: the run opens no ports |
+| Kill a run server | `lsof -ti :<port> \| xargs kill` (macOS `lsof` rejects `:A :B`; one `-ti` per port) |
+
+## 4. Database
+
+| | |
+|---|---|
+| Provider | `none` yet: the local database arrives with S-01; update this section and § 2 in that slice's "Profile change:" note |
+| Local instance — probe that it is up | none |
+| Local reset | none |
+| Migrations directory + naming rule | none |
+| Hosted instance — auth check | none |
+| Hosted push (dry-run form first) | none |
+| Local = remote check | none |
+| Hosted identifier (so nothing else is ever touched) | none |
+| Rules a migration must obey | none yet |
+| Live-DB experiments | only inside a transaction that is rolled back; any other mutation ends the step with the local reset |
+
+## 5. CI, deploy and the standing ship authorisation
+
+| | |
+|---|---|
+| CI | none yet: roadmap F-02 adds it |
+| CI workflow that decides "red main" (`CI_WORKFLOW`) | `CI`: does not exist yet, so preflight prints a NOTE; roadmap F-02 must give its workflow this name |
+| CI reported through commit statuses (`CI_STATUS_CONTEXT`) | none |
+| Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | none |
+| CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | none |
+| Deploy provider | none yet: roadmap F-02 adds deployment to the maintainer's own server |
+| Deploy a merged sha (`DEPLOY_CMD`, `{sha}`) | none |
+| How the run watches a production deploy | none |
+| Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | none |
+| Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | none |
+| Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | none: no deployment exists yet |
+| Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*` and open PRs. **The run stops at an open PR**: no merge, no hosted db push, no deploy, because no CI exists to gate a merge. Revisit after F-02 |
+| Limits that always hold | no force-push, no direct push to main, no `--no-verify`, no merge on red/pending, no production-only commands (none exist; every command against the maintainer's server is one), no hosted reset, no rollback except `PROD_ROLLBACK_CMD` after a verify exit 1 |
+
+## 6. Design source of truth
+
+| | |
+|---|---|
+| Kit / spec (read-only) | none: phase 1 has no UI; `designs/` is read-only when it appears |
+| Prototype / views to screenshot against | none |
+| Copy source | none: user-facing Polish text follows the PRD and the digest format in `ai-digest-2-PLAN.md` § 5 |
+| Tokens / colours rule | none |
+| Shared components dir(s) | none |
+| Missing UI/copy in the kit | none: no UI in phase 1 |
+
+## 7. Data, fixtures, accounts
+
+| | |
+|---|---|
+| Data that must never enter the repo | `data/`, `digest/`, `logs/`, `.env` (also `.claude/`) |
+| Fixtures agents use | none yet |
+| Local test account | none |
+| Secrets | names only, read from `.env`; never printed, never committed. Never set `ANTHROPIC_API_KEY` in the run environment (`AGENTS.md`) |
+
+## 8. Environment traps (sandbox, OS, tooling)
+
+- Commands that need the Bash sandbox DISABLED here: `gh` (keychain certificate error), `git` writes (`.git` is blocked), `pnpm` (corepack cache in the home directory), network installs.
+- `create-next-app` and `pnpm install` can create `.pnpm-store/` in the repo root; it is gitignored and must not be committed.
+- A Bash `cd` inside `.claude/skills/` moves the session's working directory; use absolute paths.
+- `next dev` can rewrite the managed block in `AGENTS.md`.
+
+## 9. Screenshots (visual gate)
+
+| | |
+|---|---|
+| Desktop / mobile widths | none: no UI in phase 1 |
+| Mobile trick if the browser cannot go that narrow | none |
+| Playwright fallback auth flow | none |
+| Reaching UI states | through the product, never by writing to the DB |
+
+## 10. Rule-file validation and clean tree
+
+| | |
+|---|---|
+| Files `scripts/validate-rule-files.sh` checks | § 1 rule files + every `context/runs/*/agent-contract.md` |
+| Path roots it recognises | `\.claude\|\.github\|src\|docs\|context\|tests\|scripts` |
+| Paths asserted on purpose although absent | `src/core`: planned engine location, created by S-01 (remove from the allow-list then) |
+| Clean-tree allow-list (the maintainer's uncommitted entries) | none |
+| Human-checklist file (run close appends point 4 of the report; optional) | none |
+
+## 11. Module 3 status
+
+| | |
+|---|---|
+| E2E | `off` — phase 1 is a CLI; `/10x-e2e-setup` comes with phase 2 |
+| Hooks | PostToolUse `Write\|Edit`: `lint-edited-file.sh`, `related-tests.sh`; Stop: `end-of-turn.sh` (`.claude/settings.json`) |
+| Test plan | `context/foundation/test-plan.md` present |
+| Closing audit default (`RUN_AUDIT`) | `static` |
+| On failure (`RUN_ON_FAILURE`) | `park` — park: WIP pushed, PR left open, independent slices continue |
+
+## 12. Proven on
+
+`2026-11-07`, on branch `docs/roadmap` — `validate-rule-files.sh` PASS; `tree-clean.sh` CLEAN after the profile commit;
+`baseline.sh` line: `Baseline on docs/roadmap at cc4417c: lint OK; typecheck OK; unit OK ?; build OK` (`unit` measures
+nothing until Vitest is installed). Deliberate breaks: `tree-clean.sh` DIRTY, `validate-rule-files.sh` FAIL,
+`baseline.sh` unit FAIL.
+
+`preflight.sh` was proven on the branch only: its two main-branch checks ("on main", "main == origin") fail there by
+design, because the profile cannot reach main except through a PR. Every other line passes. Step 1 of the first run
+re-runs preflight on main.
