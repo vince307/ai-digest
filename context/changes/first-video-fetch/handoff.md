@@ -1,54 +1,52 @@
 # Handoff — `first-video-fetch` (slice S-01)
 
-Written by the `/10x-tdd` Phase 2 step. Phases 1 (8ba0bc1) and 2 (1598930) are committed; Phases 3 and 4 are untouched. The next agent must not treat the `better-sqlite3` and Vitest setup as unproven any more, but must still verify live behaviour of the YouTube Data API (nothing YouTube was probed).
+Written by the `/10x-tdd` Phase 3 step. Phases 1 (8ba0bc1), 2 (1598930) and 3 (f63004e) are committed; Phase 4 is untouched. The next agent must remember that nothing YouTube was probed: all API shapes rest on Google's documentation and `doc-shaped-samples.ts`, so green tests do not prove a video was ever collected.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/first-video-fetch`, cut from `main` at `96ce583` |
-| Commits | Phase 1 8ba0bc1; Phase 2 1598930; plus handoff docs commits; range `96ce583..HEAD` |
+| Commits | Phase 1 8ba0bc1; Phase 2 1598930; Phase 3 f63004e; plus handoff docs commits; range `96ce583..HEAD` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 19 (15 automated, 4 `[human]`); rows 1.x ticked with 8ba0bc1, 2.1 to 2.4 with 1598930 |
+| `## Progress` rows remaining | 13 (9 automated in Phase 4, 4 `[human]`); rows 3.1 to 3.6 ticked with f63004e |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `package.json`, `pnpm-lock.yaml` | `better-sqlite3` 13.0.3 (dependency); `vitest` 5.1.0, `@types/better-sqlite3` 9.6.0 (dev) |
-| `vitest.config.ts` | node environment, `include: ["src/core/**/*.test.ts"]` |
-| `src/core/db/open.ts` | `openDatabase`, `migrate`, `Db` type |
-| `src/core/db/migrations/0001_items.sql` | `items` table and index |
-| `src/core/db/items.ts` | `createItemStore`, `ItemStore`, `NewItem`, `FilterStatus` |
-| `src/core/db/db.test.ts` | 12 tests on a real temporary file |
-| `package.json`, `pnpm-lock.yaml` | `yaml` 2.9.1, `zod` 4.6.7 added to dependencies (Phase 2) |
-| `src/core/filter.ts` (+ `filter.test.ts`) | `parseIsoDuration`, `isTooOld`, `decideByLength`, `Length`; 17 tests |
-| `src/core/config/sources.ts` (+ `sources.test.ts`) | `loadSources`, `Sources`; 8 tests incl. the tracked-file test |
-| `sources.yaml` | plan §3 channels, blogs, filters |
-| `context/changes/first-video-fetch/plan.md`, `change.md`, `handoff.md` | Progress rows, status, this handoff |
+| `src/core/youtube/client.ts` | `createYouTubeClient`, `YouTubeClient`, `YouTubeError` (no `cause`, key redacted), zod-validated three endpoints |
+| `src/core/youtube/client.test.ts` | 14 tests: requests, host, no headers, failures, redaction |
+| `src/core/youtube/channel-cache.ts` (+ `channel-cache.test.ts`) | `createChannelCache(path, warn)`, atomic write, corrupt file = empty + warning |
+| `src/core/youtube/doc-shaped-samples.ts` | `channelsBody`, `playlistBody`, `videosBody` builders; header says doc-shaped, not recorded |
+| `src/core/collect.ts` (+ `collect.test.ts`) | `collect`, `CollectDeps`, `CollectReport`, `ChannelReport`; 15 integration tests on a real temporary SQLite file |
+| `context/changes/first-video-fetch/plan.md`, `handoff.md` | Progress rows 3.1 to 3.6, this handoff |
+
+Earlier phases' artifacts (`src/core/db/*`, `src/core/filter.ts`, `src/core/config/sources.ts`, `sources.yaml`, `vitest.config.ts`) are unchanged.
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/first-video-fetch` |
-| `pnpm add yaml zod` (sandbox disabled) | exit 0 |
-| RED (stubs returning wrong values, not missing modules) | 20 failed; first assertion: `AssertionError: expected -1 to be 933 // Object.is equality` (parseIsoDuration PT15M33S); also `expected 'pending' to be 'accepted'` |
-| GREEN | `vitest run`: 37 passed (baseline 12 from Phase 1, delta +25: 17 filter, 8 config) |
-| Deliberate break 1 | `>=` to `>` in `decideByLength`: only "exactly the minimum is accepted" red (1 failed, 16 passed). Restored. |
-| Deliberate break 2 | `isTooOld` made inclusive (`>=`): only "exactly at the age limit is not too old" red. Restored. Meta-check: expectations come from the plan's semantics table (180 s and the 10-day boundary), written before the implementation, not copied from code; each break fails exactly the one boundary test. |
-| `pnpm lint`, `tsc --noEmit`, `vitest run --passWithNoTests`, `pnpm build` | all PASS (37 tests) |
+| RED (stubs returning wrong values, no missing modules) | client: 14 failed, first assertion `AssertionError: expected { Object (channelId, uploadsPlaylistId) } to deeply equal { channelId: 'UC123', …(1) }`; collect: 14 of 15 failed, first `AssertionError: expected {} to deeply equal { atLimit: 'accepted', …(7) }`; cache: 1 failed |
+| GREEN | `vitest run`: 67 passed (baseline 37 after Phase 2, delta +30: 14 client, 15 collect, 1 cache). Two collect tests failed first on my own test mistakes (a fixture leaving pending rows; asserting a reason code the message did not contain) and were fixed in the tests, not the code |
+| Deliberate break 1 | `listUploads` returns an empty list on any error: 5 red, including "channel B returning 500 keeps channel A's rows..." and "non-2xx throws". Restored |
+| Deliberate break 2 | `redact` made identity: 3 red (both redaction tests plus the all-channels-fail test that scans reasons and logs). Restored |
+| Deliberate break 3 | `inTransaction` made `fn => fn()` in `src/core/db/items.ts`: 2 red, "a store failure mid-channel rolls back only that channel" and the Phase 1 store rollback test. Restored |
+| Meta-check | Redaction: the test asserts the fake's thrown error and the request URL really contain the key, so the test is not vacuous. Rollback: break 3 also reddens the Phase 1 store test, so the rollback itself is proven in the store, and the collect test proves `collect` writes through `inTransaction`. Failed-channel: with break 1 only the isolation tests fail, so they prove the error path, not the happy path |
+| `pnpm lint`, `pnpm exec tsc --noEmit --pretty false`, `vitest run --passWithNoTests`, `pnpm build` | all PASS (67 tests), run with the sandbox disabled |
 | E2E | Skipped: phase says `Full e2e in phase gate: no` |
-| Local DB reset | Not applicable |
+| Local DB reset | Not applicable (tests use temporary files) |
 | Hooks | no complaints requiring a fix |
 
-Not probed: YouTube and the Data API. No external identifiers verified against a live source (see §5).
+YouTube was not probed: no YouTube or Data API request was made, in code or verification. The endpoints (`channels.list?forHandle=`, `playlistItems.list`, `videos.list`), field names (`contentDetails.relatedPlaylists.uploads`, `contentDetails.videoPublishedAt`, `snippet.liveBroadcastContent`, `contentDetails.duration`) and the `error.errors[].reason` shape rest on Google's published documentation, not on any live response. No other external identifiers were committed.
 
 ## 4. Next command
 
-`/10x-tdd first-video-fetch phase 3`
+`/10x-implement first-video-fetch phase 4`
 
 ## 5. Open
 
@@ -91,4 +89,10 @@ No `DESIGN-GAP`s. The follow-ups file is created by Phase 4.
 - **Tests beyond the minimum.** 25 new tests against 15 required; durations and boundaries are table-driven.
 - **Config strictness.** `youtube` requires at least one entry and nested objects are strict (unknown keys rejected); the plan only demanded this at top level. Rejected: lenient nested keys. Would change the answer: S-02 needing extra per-channel fields.
 - **`sources.yaml` comment.** Changed the Shorts comment to "a length filter, it does not detect Shorts", per the plan.
+- **Progress sha.** Rows ticked in the code commit without sha, sha appended in the handoff commit.
+- **Phase 3 driver.** `Driver: tdd` kept; the gate found no implementation, so no redirect. Inline scaffolding named: `doc-shaped-samples.ts` (test fixtures builders) and the stub files used to reach an assertion-level RED. Manual-confirmation, how-to-proceed, commit-message and dirty-paths prompts decided in place: commit the planned set only, message as proposed, stop after this phase.
+- **Tests beyond the minimum.** 30 new tests against 8 + 8 + cache required. Would change the answer: nothing.
+- **Reason text for empty uploads.** `ChannelReport.reason` is the error message ("playlist X returned no items"), not the machine code; `YouTubeError.reason` carries `empty_uploads`. Rejected: prefixing the code in the message. Would change the answer: Phase 4 output needing a code.
+- **Unknown handle.** `resolveHandle` empty result throws reason `handle_not_found` naming the handle; a failed channel is not cached.
+- **Duration storage.** Only `accepted` and `too_short` rows store `duration_sec`; `pending` and `too_old` store null. Would change the answer: S-05 wanting the zero/live value kept.
 - **Progress sha.** Rows ticked in the code commit without sha, sha appended in the handoff commit.

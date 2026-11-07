@@ -410,12 +410,12 @@ No decision below goes against the PRD's literal text. FR-001 and FR-003 are del
 
 #### Automated
 
-- [x] 3.1 Vitest Phase 2 count + at least 8 client tests, including host and no `User-Agent`
-- [x] 3.2 Key redaction test: key absent from thrown messages and logs
-- [x] 3.3 Vitest + at least 8 `collect` integration tests on a real temporary database
-- [x] 3.4 Cache test: second run skips `channels.list`, corrupt cache re-resolves
-- [x] 3.5 Deliberate break: empty list on non-2xx, no redaction and no transaction go red, restored, meta-check recorded
-- [x] 3.6 Local gate green in contract order
+- [x] 3.1 Vitest Phase 2 count + at least 8 client tests, including host and no `User-Agent` — f63004e
+- [x] 3.2 Key redaction test: key absent from thrown messages and logs — f63004e
+- [x] 3.3 Vitest + at least 8 `collect` integration tests on a real temporary database — f63004e
+- [x] 3.4 Cache test: second run skips `channels.list`, corrupt cache re-resolves — f63004e
+- [x] 3.5 Deliberate break: empty list on non-2xx, no redaction and no transaction go red, restored, meta-check recorded — f63004e
+- [x] 3.6 Local gate green in contract order — f63004e
 
 ### Phase 4: `pnpm run fetch`, docs and profile
 
