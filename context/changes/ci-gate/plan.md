@@ -232,14 +232,14 @@ None: no schema or data change (profile § 4).
 
 #### Automated
 
-- [x] 1.1 actionlint 1.7.12 on `ci.yml` exits 0
-- [x] 1.2 Every `with:` key exists in its action's `action.yml`
-- [x] 1.3 Workflow `run:` lines equal `GATE_LINT`, `GATE_TYPECHECK`, `GATE_UNIT`, `GATE_BUILD`; `name: CI`, job `gate`, no job `name:` or matrix
-- [x] 1.4 Profile § 2 typecheck row and `GATE_TYPECHECK` both `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`
-- [x] 1.5 Fresh-clone run of every workflow step green, Vitest baseline + 0, tree clean
-- [x] 1.6 Deliberate break: old typecheck red with `TS2304` on fresh clone, broken event makes actionlint exit 1, restored, meta-check recorded
-- [x] 1.7 `src` diff against `main` empty
-- [x] 1.8 Local gate green in contract order with the new typecheck command
+- [x] 1.1 actionlint 1.7.12 on `ci.yml` exits 0 — d3c87c7
+- [x] 1.2 Every `with:` key exists in its action's `action.yml` — d3c87c7
+- [x] 1.3 Workflow `run:` lines equal `GATE_LINT`, `GATE_TYPECHECK`, `GATE_UNIT`, `GATE_BUILD`; `name: CI`, job `gate`, no job `name:` or matrix — d3c87c7
+- [x] 1.4 Profile § 2 typecheck row and `GATE_TYPECHECK` both `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` — d3c87c7
+- [x] 1.5 Fresh-clone run of every workflow step green, Vitest baseline + 0, tree clean — d3c87c7
+- [x] 1.6 Deliberate break: old typecheck red with `TS2304` on fresh clone, broken event makes actionlint exit 1, restored, meta-check recorded — d3c87c7
+- [x] 1.7 `src` diff against `main` empty — d3c87c7
+- [x] 1.8 Local gate green in contract order with the new typecheck command — d3c87c7
 
 #### Manual
 
