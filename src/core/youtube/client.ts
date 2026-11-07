@@ -30,6 +30,16 @@ export interface YouTubeClient {
   resolveHandle(handle: string): Promise<{ channelId: string; uploadsPlaylistId: string }>;
   listUploads(playlistId: string): Promise<{ videos: UploadedVideo[]; hasMore: boolean }>;
   lookupLengths(ids: string[]): Promise<Map<string, Length>>;
+  lookupChannel(by: ChannelLookup): Promise<ChannelInfo>;
+}
+
+export type ChannelLookup = { handle: string } | { id: string } | { username: string };
+
+export interface ChannelInfo {
+  channelId: string;
+  uploadsPlaylistId: string;
+  customUrl?: string;
+  videoCount?: number;
 }
 
 const channelsSchema = z.object({
@@ -38,9 +48,18 @@ const channelsSchema = z.object({
       z.object({
         id: z.string(),
         contentDetails: z.object({ relatedPlaylists: z.object({ uploads: z.string() }) }),
+        snippet: z.object({ customUrl: z.string().optional() }).optional(),
+        statistics: z.object({ videoCount: z.coerce.number().optional() }).optional(),
       }),
     )
     .optional(),
+});
+
+type ChannelItem = NonNullable<z.infer<typeof channelsSchema>["items"]>[number];
+
+const toIds = (item: ChannelItem) => ({
+  channelId: item.id,
+  uploadsPlaylistId: item.contentDetails.relatedPlaylists.uploads,
 });
 
 const playlistSchema = z.object({
@@ -77,7 +96,11 @@ const videosSchema = z.object({
 
 export function createYouTubeClient(opts: { apiKey: string; fetch: typeof fetch }): YouTubeClient {
   const { apiKey } = opts;
-  const secrets = [apiKey, encodeURIComponent(apiKey)].filter((s) => s.length > 0);
+  const secrets = [
+    apiKey,
+    encodeURIComponent(apiKey),
+    new URLSearchParams({ k: apiKey }).toString().slice(2), // what `url.searchParams` serializes
+  ].filter((s, i, all) => s.length > 0 && all.indexOf(s) === i);
   const redact = (text: string) => secrets.reduce((acc, s) => acc.split(s).join("[redacted]"), text);
   const fail = (message: string, status: number | null, reason: string) =>
     new YouTubeError(redact(message), status, redact(reason));
@@ -121,11 +144,24 @@ export function createYouTubeClient(opts: { apiKey: string; fetch: typeof fetch 
   }
 
   return {
+    async lookupChannel(by) {
+      const filter: Record<string, string> =
+        "handle" in by ? { forHandle: by.handle } : "id" in by ? { id: by.id } : { forUsername: by.username };
+      const body = await get(
+        "channels",
+        { part: "snippet,contentDetails,statistics", ...filter },
+        channelsSchema,
+      );
+      const item = body.items?.[0];
+      if (!item) throw fail(`no channel found for ${Object.values(filter)[0]}`, 200, "channel_not_found");
+      return { ...toIds(item), customUrl: item.snippet?.customUrl, videoCount: item.statistics?.videoCount };
+    },
+
     async resolveHandle(handle) {
       const body = await get("channels", { part: "contentDetails", forHandle: handle }, channelsSchema);
       const item = body.items?.[0];
       if (!item) throw fail(`no channel found for handle ${handle}`, 200, "handle_not_found");
-      return { channelId: item.id, uploadsPlaylistId: item.contentDetails.relatedPlaylists.uploads };
+      return toIds(item);
     },
 
     async listUploads(playlistId) {

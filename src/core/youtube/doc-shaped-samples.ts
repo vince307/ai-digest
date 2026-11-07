@@ -16,13 +16,19 @@ export interface SampleVideo {
   videoPublishedAt?: string | null;
 }
 
-export function channelsBody(channelId: string, uploadsPlaylistId: string) {
+export function channelsBody(
+  channelId: string,
+  uploadsPlaylistId: string,
+  extra?: { customUrl?: string; videoCount?: string },
+) {
   return {
     kind: "youtube#channelListResponse",
     items: [
       {
         kind: "youtube#channel",
         id: channelId,
+        ...(extra?.customUrl ? { snippet: { customUrl: extra.customUrl } } : {}),
+        ...(extra?.videoCount ? { statistics: { videoCount: extra.videoCount } } : {}),
         contentDetails: { relatedPlaylists: { uploads: uploadsPlaylistId } },
       },
     ],

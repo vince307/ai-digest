@@ -1,6 +1,6 @@
 {
   "kind": "youtube#channelListResponse",
-  "etag": "6B7LwImK86wO0EiJd41P78aJeMU",
+  "etag": "diAoni9_XyDWaSl-l2_n1qSheAw",
   "pageInfo": {
     "totalResults": 1,
     "resultsPerPage": 5
@@ -8,13 +8,24 @@
   "items": [
     {
       "kind": "youtube#channel",
-      "etag": "J_IQ7elfJRM10-DHGAkPb4-XbS0",
+      "etag": "omJ-aFzlob3iZGVs1998vF2IjuM",
       "id": "UCb2Y3vMeD6N4WDt5Acw7Arw",
+      "snippet": {
+        "customUrl": "@przeprogramowani",
+        "publishedAt": "2019-06-08T17:16:38Z",
+        "country": "PL"
+      },
       "contentDetails": {
         "relatedPlaylists": {
           "likes": "",
           "uploads": "UUb2Y3vMeD6N4WDt5Acw7Arw"
         }
+      },
+      "statistics": {
+        "viewCount": "1696429",
+        "subscriberCount": "21200",
+        "hiddenSubscriberCount": false,
+        "videoCount": "414"
       }
     }
   ]
