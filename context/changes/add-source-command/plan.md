@@ -344,9 +344,9 @@ From plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 3.1 Vitest Phase 2 count + at least 8 `checkFeed` tests
-- [ ] 3.2 Deliberate break: no comment stripping goes red, restored, meta-check recorded
-- [ ] 3.3 Local gate green in contract order
+- [x] 3.1 Vitest Phase 2 count + at least 8 `checkFeed` tests — SHAPLACE
+- [x] 3.2 Deliberate break: no comment stripping goes red, restored, meta-check recorded — SHAPLACE
+- [x] 3.3 Local gate green in contract order — SHAPLACE
 
 ### Phase 4: `add-source` command, docs and seam sweep
 
