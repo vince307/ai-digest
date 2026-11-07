@@ -18,14 +18,27 @@ const schema = z
   .superRefine((value, ctx) => {
     const seen = new Set<string>();
     value.youtube.forEach((entry, index) => {
-      if (seen.has(entry.handle)) {
+      const key = entry.handle.toLowerCase();
+      if (seen.has(key)) {
         ctx.addIssue({
           code: "custom",
           path: ["youtube", index, "handle"],
           message: `duplicate handle ${entry.handle}`,
         });
       }
-      seen.add(entry.handle);
+      seen.add(key);
+    });
+    const seenBlogs = new Set<string>();
+    value.blogs.forEach((entry, index) => {
+      const key = normalizeBlogUrl(entry.url);
+      if (seenBlogs.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["blogs", index, "url"],
+          message: `duplicate blog ${entry.url}`,
+        });
+      }
+      seenBlogs.add(key);
     });
   });
 
@@ -33,12 +46,25 @@ export type Sources = z.infer<typeof schema>;
 
 /** Loads and validates sources.yaml; errors name the offending field path. */
 export function loadSources(path: string): Sources {
-  const parsed = schema.safeParse(parse(readFileSync(path, "utf8")));
+  return parseSources(readFileSync(path, "utf8"), path);
+}
+
+export function parseSources(text: string, label: string): Sources {
+  const parsed = schema.safeParse(parse(text));
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
       .join("; ");
-    throw new Error(`Invalid ${path}: ${details}`);
+    throw new Error(`Invalid ${label}: ${details}`);
   }
   return parsed.data;
+}
+
+/** Key for blog duplicate detection: ignores scheme, case of host, one leading `www.`, trailing slash and fragment. */
+export function normalizeBlogUrl(url: string): string {
+  if (!URL.canParse(url)) return url;
+  const u = new URL(url);
+  const host = u.host.toLowerCase().replace(/^www\./, "");
+  const path = u.pathname.replace(/\/+$/, "");
+  return `${host}${path}${u.search}`;
 }
