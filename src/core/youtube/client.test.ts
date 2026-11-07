@@ -1,0 +1,208 @@
+import { inspect } from "node:util";
+import { describe, expect, it } from "vitest";
+import { createYouTubeClient, YouTubeError } from "./client";
+import { channelsBody, playlistBody, videosBody } from "./doc-shaped-samples";
+
+const KEY = "AIzaSyFAKE-KEY-for-tests_123";
+
+interface Call {
+  url: URL;
+  init: RequestInit | undefined;
+}
+
+function fakeFetch(handler: (url: URL, n: number) => Response | Promise<Response>) {
+  const calls: Call[] = [];
+  const fn = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    calls.push({ url, init });
+    return handler(url, calls.length);
+  }) as typeof fetch;
+  return { fn, calls };
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+function client(handler: Parameters<typeof fakeFetch>[0]) {
+  const f = fakeFetch(handler);
+  return { api: createYouTubeClient({ apiKey: KEY, fetch: f.fn }), calls: f.calls };
+}
+
+async function caught(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (e) {
+    return e;
+  }
+  throw new Error("expected a rejection");
+}
+
+describe("YouTube client requests", () => {
+  it("resolveHandle calls channels.list with forHandle and returns ids", async () => {
+    const { api, calls } = client(() => json(channelsBody("UC123", "UU123")));
+    expect(await api.resolveHandle("@foo")).toEqual({ channelId: "UC123", uploadsPlaylistId: "UU123" });
+    const u = calls[0].url;
+    expect(u.origin + u.pathname).toBe("https://www.googleapis.com/youtube/v3/channels");
+    expect(u.searchParams.get("part")).toBe("contentDetails");
+    expect(u.searchParams.get("forHandle")).toBe("@foo");
+    expect(u.searchParams.get("key")).toBe(KEY);
+  });
+
+  it("listUploads calls playlistItems.list with maxResults=50 and reports hasMore", async () => {
+    const { api, calls } = client(() =>
+      json(playlistBody([{ id: "v1", title: "One", publishedAt: "2026-11-06T10:00:00Z" }], "NEXT")),
+    );
+    const res = await api.listUploads("UU123");
+    expect(res).toEqual({
+      videos: [{ id: "v1", title: "One", publishedAt: "2026-11-06T10:00:00Z" }],
+      hasMore: true,
+    });
+    const u = calls[0].url;
+    expect(u.pathname).toBe("/youtube/v3/playlistItems");
+    expect(u.searchParams.get("part")).toBe("snippet,contentDetails");
+    expect(u.searchParams.get("maxResults")).toBe("50");
+    expect(u.searchParams.get("playlistId")).toBe("UU123");
+  });
+
+  it("prefers contentDetails.videoPublishedAt over snippet.publishedAt", async () => {
+    const { api } = client(() =>
+      json(
+        playlistBody([
+          { id: "v1", publishedAt: "2026-11-06T10:00:00Z", videoPublishedAt: "2026-11-05T09:00:00Z" },
+          { id: "v2", publishedAt: "2026-11-04T10:00:00Z", videoPublishedAt: null },
+        ]),
+      ),
+    );
+    const { videos, hasMore } = await api.listUploads("UU1");
+    expect(videos.map((v) => v.publishedAt)).toEqual(["2026-11-05T09:00:00Z", "2026-11-04T10:00:00Z"]);
+    expect(hasMore).toBe(false);
+  });
+
+  it("lookupLengths calls videos.list and maps durations in seconds", async () => {
+    const { api, calls } = client(() =>
+      json(videosBody([{ id: "a", duration: "PT15M33S" }, { id: "b", duration: "PT3M" }])),
+    );
+    const res = await api.lookupLengths(["a", "b"]);
+    expect(res.get("a")).toEqual({ seconds: 933 });
+    expect(res.get("b")).toEqual({ seconds: 180 });
+    const u = calls[0].url;
+    expect(u.pathname).toBe("/youtube/v3/videos");
+    expect(u.searchParams.get("part")).toBe("contentDetails,snippet");
+    expect(u.searchParams.get("id")).toBe("a,b");
+  });
+
+  it("51 ids make 2 videos.list calls of 50 and 1", async () => {
+    const ids = Array.from({ length: 51 }, (_, i) => `id${i}`);
+    const { api, calls } = client((url) =>
+      json(videosBody(url.searchParams.get("id")!.split(",").map((id) => ({ id, duration: "PT10M" })))),
+    );
+    const res = await api.lookupLengths(ids);
+    expect(calls.map((c) => c.url.searchParams.get("id")!.split(",").length)).toEqual([50, 1]);
+    expect(res.size).toBe(51);
+  });
+
+  it("upcoming, live, PT0S and a missing id are unknown", async () => {
+    const { api } = client(() =>
+      json(
+        videosBody([
+          { id: "up", duration: "P0D", live: "upcoming" },
+          { id: "lv", duration: "PT5M", live: "live" },
+          { id: "zero", duration: "PT0S" },
+          { id: "bad", duration: "15:33" },
+        ]),
+      ),
+    );
+    const res = await api.lookupLengths(["up", "lv", "zero", "bad", "gone"]);
+    for (const id of ["up", "lv", "zero", "bad", "gone"]) expect(res.get(id)).toBe("unknown");
+  });
+
+  it("calls only the googleapis.com v3 host and sets no headers (no User-Agent)", async () => {
+    const { api, calls } = client((url) =>
+      url.pathname.endsWith("/channels")
+        ? json(channelsBody("UC1", "UU1"))
+        : url.pathname.endsWith("/playlistItems")
+          ? json(playlistBody([{ id: "v", publishedAt: "2026-11-06T10:00:00Z" }]))
+          : json(videosBody([{ id: "v", duration: "PT5M" }])),
+    );
+    await api.resolveHandle("@a");
+    await api.listUploads("UU1");
+    await api.lookupLengths(["v"]);
+    expect(calls).toHaveLength(3);
+    for (const c of calls) {
+      expect(c.url.origin).toBe("https://www.googleapis.com");
+      expect(c.url.pathname.startsWith("/youtube/v3/")).toBe(true);
+      expect(c.init?.headers).toBeUndefined();
+      expect(c.init?.signal).toBeDefined();
+    }
+  });
+});
+
+describe("YouTube client failures", () => {
+  it("non-2xx throws YouTubeError with status and the API reason", async () => {
+    const { api } = client(() =>
+      json({ error: { code: 403, message: "x", errors: [{ reason: "quotaExceeded" }] } }, 403),
+    );
+    const err = await caught(api.listUploads("UU1"));
+    expect(err).toBeInstanceOf(YouTubeError);
+    expect((err as YouTubeError).status).toBe(403);
+    expect((err as YouTubeError).reason).toBe("quotaExceeded");
+  });
+
+  it("a network error throws YouTubeError", async () => {
+    const { api } = client(() => {
+      throw new TypeError("fetch failed");
+    });
+    const err = await caught(api.resolveHandle("@a"));
+    expect(err).toBeInstanceOf(YouTubeError);
+    expect((err as YouTubeError).status).toBeNull();
+  });
+
+  it("a shape mismatch throws YouTubeError", async () => {
+    const { api } = client(() => json({ items: [{ nope: true }] }));
+    const err = await caught(api.listUploads("UU1"));
+    expect(err).toBeInstanceOf(YouTubeError);
+    expect((err as YouTubeError).reason).toBe("bad_response");
+  });
+
+  it("a 2xx with empty items from listUploads is empty_uploads, not an empty list", async () => {
+    const { api } = client(() => json({ items: [] }));
+    const err = await caught(api.listUploads("UU1"));
+    expect((err as YouTubeError).reason).toBe("empty_uploads");
+  });
+
+  it("an empty forHandle result names the handle", async () => {
+    const { api } = client(() => json({ kind: "youtube#channelListResponse" }));
+    const err = await caught(api.resolveHandle("@ghost"));
+    expect(err).toBeInstanceOf(YouTubeError);
+    expect((err as YouTubeError).message).toContain("@ghost");
+  });
+});
+
+describe("YouTube client key redaction (Risk #7)", () => {
+  function expectNoKey(err: unknown) {
+    expect(err).toBeInstanceOf(YouTubeError);
+    const e = err as YouTubeError;
+    expect(e.message).not.toContain(KEY);
+    expect(inspect(e, { depth: 10 })).not.toContain(KEY);
+    expect(inspect(e, { depth: 10 })).not.toContain(encodeURIComponent(KEY));
+    expect(JSON.stringify(e)).not.toContain(KEY);
+    expect("cause" in e).toBe(false);
+  }
+
+  it("a transport error containing the full URL is redacted", async () => {
+    const { api, calls } = client((url) => {
+      throw new TypeError(`fetch failed: ${url.href}`);
+    });
+    const err = await caught(api.listUploads("UU1"));
+    // Meta-check: the fake really leaks the key into the raw error.
+    expect(calls[0].url.href).toContain(KEY);
+    expectNoKey(err);
+  });
+
+  it("an error body echoing the key is redacted", async () => {
+    const { api } = client(() =>
+      json({ error: { code: 400, message: `bad key=${KEY}`, errors: [{ reason: `invalid ${KEY}` }] } }, 400),
+    );
+    expectNoKey(await caught(api.resolveHandle("@a")));
+  });
+});
