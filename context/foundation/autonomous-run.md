@@ -59,14 +59,14 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 |---|---|
 | Provider | `sqlite` (`better-sqlite3`), file `data/ai-digest.db` |
 | Local instance — probe that it is up | none: a file database has nothing to answer |
-| Local reset | `rm -f data/ai-digest.db data/ai-digest.db-wal data/ai-digest.db-shm` (deletes locally collected items; tests use temporary files and never touch this file) |
+| Local reset | none for the run: `DB_LOCAL_RESET` stays empty, because `baseline.sh` runs it on every measurement, not only with a database gate, and it would delete collected items. By hand only: `rm -f data/ai-digest.db data/ai-digest.db-wal data/ai-digest.db-shm`. Tests use temporary files and never touch this file |
 | Migrations directory + naming rule | `src/core/db/migrations`, `NNNN_name.sql`, numbered from 0001 without gaps |
 | Hosted instance — auth check | none: no hosted instance |
 | Hosted push (dry-run form first) | none |
 | Local = remote check | none |
 | Hosted identifier (so nothing else is ever touched) | none |
 | Rules a migration must obey | forward-only; one transaction per file; a migration altering an existing table needs a proof test on a populated table |
-| Live-DB experiments | only inside a transaction that is rolled back; any other mutation ends the step with the local reset |
+| Live-DB experiments | only on a temporary file; no step writes to `data/`, so no step ends with a reset |
 
 ## 5. CI, deploy and the standing ship authorisation
 

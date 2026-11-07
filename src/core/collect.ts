@@ -61,7 +61,7 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
   const fresh = videos.filter((v) => !known.has(v.id));
   const current = now();
   const old = new Set(fresh.filter((v) => isTooOld(v.publishedAt, current, maxAge)).map((v) => v.id));
-  const pendingIds = store.pendingIds(handle);
+  const pendingIds = store.pendingIds(entry.channelId);
   const lookupIds = [...new Set([...fresh.filter((v) => !old.has(v.id)).map((v) => v.id), ...pendingIds])];
   const lengths = lookupIds.length > 0 ? await client.lookupLengths(lookupIds) : new Map<string, Length>();
   const lengthOf = (id: string): Length => lengths.get(id) ?? "unknown";
@@ -74,7 +74,7 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
       const durationSec = status === "accepted" || status === "too_short" ? (length as { seconds: number }).seconds : null;
       const inserted = store.insertItem({
         id: v.id,
-        sourceId: handle,
+        sourceId: entry.channelId,
         title: v.title,
         url: `https://www.youtube.com/watch?v=${v.id}`,
         publishedAt: v.publishedAt,

@@ -15,7 +15,7 @@ const NOW = new Date("2026-11-07T06:00:00Z");
 const RECENT = "2026-11-06T12:00:00Z";
 
 interface World {
-  channels: Record<string, { videos: SampleVideo[]; hasMore?: boolean; listStatus?: number; listThrows?: boolean }>;
+  channels: Record<string, { videos: SampleVideo[]; hasMore?: boolean; listStatus?: number; listThrows?: boolean; channelId?: string }>;
   lengths: Record<string, SampleLength>;
   videosStatus?: number;
 }
@@ -41,7 +41,8 @@ const fetchFake = (async (input: string | URL | Request) => {
   const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s });
   if (url.pathname.endsWith("/channels")) {
     const handle = url.searchParams.get("forHandle")!;
-    return world.channels[handle] ? json(channelsBody(`UC${handle}`, `UU${handle}`)) : json({});
+    const ch = world.channels[handle];
+    return ch ? json(channelsBody(ch.channelId ?? `UC${handle}`, `UU${handle}`)) : json({});
   }
   if (url.pathname.endsWith("/playlistItems")) {
     const handle = url.searchParams.get("playlistId")!.slice(2);
@@ -68,18 +69,18 @@ function deps(handles: string[], over: Partial<CollectDeps> = {}): CollectDeps {
 }
 
 const raw = () => new Database(join(dir, "db.sqlite"), { readonly: true });
-function rows(source?: string) {
+function rows(handle?: string) {
   const r = raw();
   try {
     const sql = "SELECT id, filter_status AS status, duration_sec AS dur, seen_at AS seenAt, url, kind FROM items";
-    return (source ? r.prepare(`${sql} WHERE source_id = ? ORDER BY id`).all(source) : r.prepare(`${sql} ORDER BY id`).all()) as {
+    return (handle ? r.prepare(`${sql} WHERE source_id = ? ORDER BY id`).all(`UC${handle}`) : r.prepare(`${sql} ORDER BY id`).all()) as {
       id: string; status: string; dur: number | null; seenAt: string; url: string; kind: string;
     }[];
   } finally {
     r.close();
   }
 }
-const statusOf = (source: string) => Object.fromEntries(rows(source).map((r) => [r.id, r.status]));
+const statusOf = (handle: string) => Object.fromEntries(rows(handle).map((r) => [r.id, r.status]));
 const ok = (r: ChannelReport) => {
   if (r.status !== "ok") throw new Error(`channel ${r.handle} failed: ${r.reason}`);
   return r;
@@ -199,6 +200,34 @@ describe("collect: pending rows", () => {
   });
 });
 
+describe("collect: source_id is the channel id, stable across handle renames", () => {
+  const sourceIds = () => {
+    const r = raw();
+    try {
+      return r.prepare("SELECT DISTINCT source_id AS s FROM items").all().map((x) => (x as { s: string }).s);
+    } finally {
+      r.close();
+    }
+  };
+
+  it("stores the channel id from resolveHandle, not the handle", async () => {
+    world.channels["@a"] = { videos: [{ id: "a1", publishedAt: RECENT }], channelId: "UCstable" };
+    world.lengths = { a1: len("a1", 600) };
+    await collect(deps(["@a"]));
+    expect(sourceIds()).toEqual(["UCstable"]);
+  });
+
+  it("still resolves a pending row after the channel's handle is renamed", async () => {
+    world.channels["@old"] = { videos: [{ id: "p1", publishedAt: RECENT }], channelId: "UCstable" };
+    await collect(deps(["@old"]));
+    world.channels["@new"] = { videos: [{ id: "n1", publishedAt: RECENT }], channelId: "UCstable" };
+    world.lengths = { p1: len("p1", 600), n1: len("n1", 600) };
+    const report = await collect(deps(["@new"]));
+    expect(ok(report.channels[0]).resolved).toBe(1);
+    expect(sourceIds()).toEqual(["UCstable"]);
+  });
+});
+
 describe("collect: failure isolation (Risk #2)", () => {
   beforeEach(() => {
     world.channels["@a"] = { videos: [{ id: "a1", publishedAt: RECENT }] };
@@ -234,7 +263,7 @@ describe("collect: failure isolation (Risk #2)", () => {
     const flaky: ItemStore = {
       ...store,
       insertItem(item) {
-        if (item.sourceId === "@b" && ++n === 2) throw new Error("disk full");
+        if (item.sourceId === "UC@b" && ++n === 2) throw new Error("disk full");
         return store.insertItem(item);
       },
     };
@@ -270,6 +299,7 @@ describe("collect: truncation", () => {
     world.channels["@a"] = { videos: [{ id: "n1", publishedAt: RECENT }, { id: "n2", publishedAt: RECENT }], hasMore: true };
     world.lengths = { n1: len("n1", 300), n2: len("n2", 300) };
     expect(ok((await collect(deps(["@a"]))).channels[0]).truncated).toBe(true);
+    expect(warnings.join("\n")).toContain("@a: the first page of uploads is all new");
   });
 
   it("hasMore with an already known video on the page is not truncated", async () => {

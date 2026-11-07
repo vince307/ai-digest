@@ -6,7 +6,6 @@
  * no API key existed when they were written. Plan row 4.12 replaces them with
  * recordings; until then they are a hand-written approximation (test-plan §2 Risk #4).
  */
-import type { Length } from "../filter";
 
 export interface SampleVideo {
   id: string;
@@ -71,5 +70,3 @@ export function videosBody(entries: SampleLength[]) {
 export function lengthOf(seconds: number): string {
   return `PT${seconds}S`;
 }
-
-export type { Length };
