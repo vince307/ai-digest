@@ -1,65 +1,59 @@
 # Handoff — `ci-gate` (slice non-roadmap, carved out of F-02)
 
-Written by the `/10x-research ci-gate` step of run `2026-11-07-ci-gate`. Research is complete; no workflow or product file exists yet. The one thing the plan must not miss: on a fresh checkout `tsc --noEmit` fails (`TS2304 LayoutProps`) until `pnpm exec next typegen` runs, so the CI needs a typegen step before typecheck.
+Written by the `/10x-plan ci-gate` step of run `2026-11-07-ci-gate`. `plan.md` has 2 coarse `impl` phases and 18 Progress rows; no workflow or product file exists yet. The one thing the next agent must not miss: **Phase 1 changes a gate command** — typecheck becomes `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` in profile § 2, `GATE_TYPECHECK` and CI — so after the Phase 1 commit the orchestrator pastes that line into the run contract's local gate (gates.md implement row).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/ci-gate`, cut from `main` at `e73e5a8` |
-| Commits | 2 on top of `main`: `docs(ci-gate): tożsamość zmiany (autonomous run)`, `docs(ci-gate): research` |
+| Commits | 3 on top of `main`: `docs(ci-gate): tożsamość zmiany (autonomous run)`, `docs(ci-gate): research`, `docs(ci-gate): plan` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a: no `plan.md` yet |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 18 (`grep -c '^- \[ \]' plan.md`): 16 automated, 2 manual |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/ci-gate/research.md` | Workflow shape, action versions with sources, `CI_WORKFLOW`/`CI_JOBS` derivation, one-job weighing, runner needs, actionlint proof method, proposed phases |
-| `context/changes/ci-gate/change.md` | Frontmatter only: `status: new → preparing` |
+| `context/changes/ci-gate/plan.md` | Full plan: Phase 1 workflow `CI` + `.nvmrc` + typecheck gate command; Phase 2 profile § 5, `AGENTS.md`, follow-ups, seam sweep; `## Autonomous decisions`; `## Progress` |
+| `context/changes/ci-gate/plan-brief.md` | Two-page brief with the key-decisions table |
+| `context/changes/ci-gate/change.md` | Frontmatter `status: preparing → planned` only |
 | `context/changes/ci-gate/handoff.md` | This file |
-
-Scratch only (session scratchpad, not in the repo): a fresh clone `fresh-ci/`, `actionlint-dl/actionlint` 1.7.12 (checksum verified), draft workflows `wf/` (good) and `wf-broken/`.
 
 ## 3. Verification
 
-Observed in this step (Bash sandbox disabled for pnpm, gh, docker):
+Observed in this step (no code changed, so the local gate was not run):
 
 | Command | Result |
 |---|---|
-| Fresh clone of `feat/ci-gate` at `2ea46ae`, `pnpm install --frozen-lockfile` | OK, pnpm v12.18.0 |
-| fresh clone: `pnpm exec tsc --noEmit --pretty false` before any Next command | **exit 2**, `src/app/layout.tsx` `TS2304: Cannot find name 'LayoutProps'` |
-| fresh clone: `pnpm exec next typegen`, then tsc | typegen OK; tsc exit 0 |
-| fresh clone: `pnpm lint` | exit 0 |
-| fresh clone: `vitest run --passWithNoTests`, `YOUTUBE_API_KEY` unset | 85 tests in 8 files passed (baseline 85 / 8, +0) |
-| fresh clone: `pnpm build` | OK (~5 s); tree clean afterwards |
-| `docker run --platform linux/amd64 node:22` loading `better-sqlite3` | `v22.23.4 linux x64 {"v":"3.53.4"}` |
-| `actionlint` 1.7.12 on the recommended draft | exit 0 |
-| `actionlint` on a broken draft (bad event, bad expression, `fetch-dept` typo) | exit 1 on event + expression; typo caught under `checkout@v4`/`@v6`, **not** under `@v7` (meta-check: no input data for v7) |
-| Local gate in the main checkout | not run: no code changed in this step |
+| `pnpm exec next typegen` in the main checkout (sandbox disabled) | exit 0, 0.62 s wall clock; `git status --porcelain` empty afterwards |
+| `grep -c 'agent-files\|AGENTS' node_modules/next/dist/cli/next-typegen.js` | 0: typegen does not rewrite the `AGENTS.md` managed block |
+| gates.md plan check (awk) on `plan.md` | `phases=2 drivers=2 fulle2e=2`; `grep -c '^Driver: e2e'` = 0 |
+| Manual rows without owner tag | none: the 2 unchecked non-automated rows carry `[reviewer]` / `[human]` |
+| `validate-rule-files.sh` source read | confirms a missing path asserted in `AGENTS.md` fails it (basis for Phase 2's deliberate break) |
+| Roadmap lookup for Change ID `ci-gate` | no match; roadmap untouched |
+| Local gate | not run: no code or config changed in this step |
 
 ## 4. Next command
 
-`/10x-plan ci-gate`
+`/10x-plan-review ci-gate`
 
 ## 5. Open
 
-- Plan inputs (research.md "Proposed phases"): Phase 1 `Driver: impl` — `.github/workflows/ci.yml` (`name: CI`, job id `gate`, no `name:` key, steps lint/typegen/typecheck/test/build), optional `.nvmrc`; Phase 2 `Driver: impl` — `autonomous-run.env` `CI_JOBS="gate"` + `CI_WORKFLOW` comment, `autonomous-run.md` § 5 rows, `AGENTS.md` "No CI workflow exists yet". `[reviewer] (CI at ship)` row for the first green `gate` run.
-- `concurrency` must not cancel `main` runs: `preflight.sh` treats a cancelled last CI run on main as red.
-- actionlint does not check `with:` keys of `actions/checkout@v7` / `actions/setup-node@v7`; cross-check them against each `action.yml`.
-- Follow-up candidate: a `typecheck` script with `next typegen` for fresh local clones and the Stop hook (would change profile § 2; not this change).
-- `next build` fetches Google Fonts (`src/app/layout.tsx` `Geist`); a transient network failure turns `build` red after 3 retries.
-- Carried from `/10x-new`: `AGENTS.md` and test-plan § 4/§ 5 go stale (test plan via `/10x-test-plan --refresh` after merge); follow-up "Confirm the server's `better-sqlite3` prebuild" (Trigger: F-02) stays open; PR #5 unmerged, no dependency.
+- Gate-command change: after Phase 1's commit the run contract's typecheck line must read `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` (orchestrator, gates.md). Phase 2 and impl-review run that line.
+- Manual rows (human checklist): 1.9 `[reviewer] (CI at ship)` — workflow `CI` job `gate` `success` on the PR head, log matches `Tests\s+[0-9]+ passed` at baseline + delta; 2.9 `[human]` — widen the standing authorisation in profile § 5 or not, after the first green `CI` on `main`.
+- Phase 2 writes `context/changes/ci-gate/follow-ups/review-fixes.md` with 4 entries: test-plan refresh (`Trigger: /10x-test-plan --refresh`), Stop hook `end-of-turn.sh` runs `tsc` without typegen (`Trigger: /10x-configure-hook`), authorisation widening (`Trigger: first green CI run on main`), Google Fonts at `next build` (`Trigger: a red build step naming fonts.googleapis.com`).
+- actionlint 1.7.12 cannot check `actions/checkout@v7` / `actions/setup-node@v7` inputs; Phase 1 cross-checks `with:` keys against each `action.yml` via `gh api` (sandbox disabled).
+- Carried: follow-up "Confirm the server's `better-sqlite3` prebuild" (Trigger: F-02) stays open; PR #5 unmerged, no dependency (Vitest count at ship may be higher if it merges first).
 - ARTIFACT GAP (carried): only one archived change on `main`; the second is in PR #5.
 
 ## 6. Autonomous decisions
 
-- **Research inline, no sub-agents.** Chosen: local research. Rejected: 2–4 parallel workers (skill default for multi-area scope). Why: the areas were small and sequential (gh API, fresh clone, actionlint); delegating would duplicate the same reads. Would change: a wider scope (e.g. deploy half).
-- **One job `gate`.** Chosen over four parallel jobs. Why: private repo minutes, setup dominates a sub-minute gate, mirrors profile § 2 order. Would change: the gate growing past a few minutes (phase 2 E2E) or the repo going public.
-- **`CI_JOBS="gate"` via job id, no `name:`.** Why: `gates.md` matches `gh run view --json jobs` names; observed that a job without `name:` reports its id. Would change: a matrix or a display name, which would rename the job.
-- **Typegen step in CI, not a gate-command change.** Rejected: reordering build before typecheck; a new `typecheck` script. Why: keeps profile § 2 verbatim and the source's scope. Would change: the maintainer wanting fresh local clones fixed too.
-- **`setup-node` `cache: pnpm`** over `pnpm/action-setup` `cache: true`, and `pnpm/action-setup@v6` over `pnpm/setup`. Why: the documented pair in setup-node's advanced usage; `pnpm/setup` replaces setup-node. Would change: a reason to drop setup-node.
-- **`.nvmrc` recommended, inline `node-version: 22` acceptable.** Left to the plan. Would change: F-02 choosing another way to pin the server's Node.
-- **Proof by scratchpad actionlint, nothing in the repo.** Why: step prompt forbids installing into the repo. Would change: the maintainer wanting actionlint as a CI step or hook.
+- **No interview.** Chosen: every question the skill would ask (complexity, approach, phase structure) decided from research, change.md and the step prompt; recorded in `plan.md` `## Autonomous decisions`. Why: contract rule 1. Would change: an attended run.
+- **Typegen folded into the gate command** (step prompt asked to decide). Chosen: profile § 2 + `GATE_TYPECHECK` = `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`, CI runs the same string. Rejected: research's CI-only typegen step (local gate keeps depending on a stale `.next/`; CI no longer verbatim), build-before-typecheck, a `package.json` script. Why: one command for local, baseline and CI; observed fast, offline, gitignored output. Would change: typegen touching tracked files or the network, or the maintainer preferring a script.
+- **`.nvmrc` over inline `node-version`.** Why: one source for CI, local managers and F-02. Would change: F-02 choosing another pin.
+- **Standing authorisation not widened.** Only the stale reason clause ("no CI exists") is reworded in Phase 2; the grant and limits stay; widening is row 2.9 `[human]`. Why: step prompt and source. Would change: the maintainer's decision.
+- **Two `impl` phases, gate-command change in Phase 1.** Why: the workflow and the gate command must agree in the same commit; profile § 5 and docs are separate glue. Would change: plan-review asking for one phase.
+- **No clipboard copy, no `plan-brief` skip.** Brief written as the skill requires; `pbcopy` skipped because the clipboard belongs to the maintainer in an unattended run. Would change: an attended run.
