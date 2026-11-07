@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-07
+updated: 2026-11-07       # § 5 merge grant widened after change ci-gate
 env: context/foundation/autonomous-run.env
 ---
 
@@ -85,7 +85,8 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | none |
 | Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | none |
 | Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | none: no deployment exists yet |
-| Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*` and open PRs. **The run stops at an open PR**: no merge, no hosted db push, no deploy. CI exists since change `ci-gate`; widening this grant (e.g. merge on green `gate`) is the maintainer's separate decision |
+| Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*`, open PRs, and **merge a PR** with `gh pr merge --merge --delete-branch` when job `gate` of workflow `CI` is `success` on the PR's head sha and impl-review says `MERGE: CLEAR`. No hosted db push (none exists), no deploy (a human deploys; F-01/F-02 add it). Step 0 still asks "how far" at each run, because `DEPLOY_CMD` is empty |
+| Branch protection | none: GitHub refuses it for a private repo on the free plan (`gh api …/branches/main/protection` → 403), so nothing on the forge blocks a merge on red CI. The run's own check above is the only gate |
 | Limits that always hold | no force-push, no direct push to main, no `--no-verify`, no merge on red/pending, no production-only commands (none exist; every command against the maintainer's server is one), no hosted reset, no rollback except `PROD_ROLLBACK_CMD` after a verify exit 1 |
 
 ## 6. Design source of truth
@@ -154,3 +155,9 @@ nothing until Vitest is installed). Deliberate breaks: `tree-clean.sh` DIRTY, `v
 `preflight.sh` was proven on the branch only: its two main-branch checks ("on main", "main == origin") fail there by
 design, because the profile cannot reach main except through a PR. Every other line passes. Step 1 of the first run
 re-runs preflight on main.
+
+Refresh `2026-11-07`, on branch `feat/ci-gate` (PR #6), § 5 merge grant only: `validate-rule-files.sh` PASS (5 files,
+31 paths); `baseline.sh` line: `Baseline on feat/ci-gate at b4e066c: lint OK; typecheck OK; unit OK 8 passed; build OK`
+(`8 passed` counts test files; the suite has 85 tests). `preflight.sh` FAILs on the branch by design: "on main", "main
+differs", and "last CI (CI) on main", because no `CI` run exists on main until PR #6 merges and its push to main runs
+the workflow. Every other line passes. No env value changed, so the deliberate breaks were not repeated.
