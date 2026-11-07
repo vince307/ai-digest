@@ -1,49 +1,51 @@
 # Handoff — `first-video-fetch` (slice S-01)
 
-Written by the `/10x-plan-review` step. The verdict is PROCEED: the plan is reviewed and revised, and no product code exists yet. The next agent must not treat the `better-sqlite3` facts as proven: nothing has been installed or run, so Phase 1 is their first real test.
+Written by the `/10x-implement` Phase 1 step. Phase 1 is committed (8ba0bc1); Phases 2 to 4 are untouched. The next agent must not treat the `better-sqlite3` and Vitest setup as unproven any more, but must still verify live behaviour of the YouTube Data API (nothing YouTube was probed).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/first-video-fetch`, cut from `main` at `96ce583` |
-| Commits | 4 including this step's `docs(first-video-fetch): plan review`, range `96ce583..HEAD` |
+| Commits | Phase 1 code commit 8ba0bc1, plus this step's `docs(first-video-fetch)` handoff commit; range `96ce583..HEAD` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 28 (24 automated, 4 `[human]`); no row added, renamed or removed |
-| Working tree | clean after this step's commit |
+| `change.md` status | `implementing` |
+| `## Progress` rows remaining | 23 (19 automated, 4 `[human]`); Phase 1 rows 1.1 to 1.5 ticked with sha 8ba0bc1 |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/first-video-fetch/reviews/plan-review.md` | Review report: 0 CRITICAL, 6 WARNING, 3 OBSERVATION, ends in `VERDICT: PROCEED` |
-| `context/changes/first-video-fetch/plan.md` | Fixes applied, new `## Known risks`, new "Empty uploads" decision |
-| `context/changes/first-video-fetch/plan-brief.md` | RSS evidence reworded; two risks added |
-| `context/changes/first-video-fetch/change.md` | Status `plan_reviewed` |
-| `context/changes/first-video-fetch/handoff.md` | This handoff |
-
-Plan changes the next phases must honour: `createItemStore(db)` in `src/core/db/items.ts`; `listUploads` throws `empty_uploads` on an empty 2xx; `YouTubeError` carries no caught error; new rows get `kind` and `url` in `collect`; `runFetch` lives in `src/core/run-fetch.ts`, with tests in `src/core/run-fetch.test.ts`; exit 2 covers an empty key and a failing `openDatabase`.
+| `package.json`, `pnpm-lock.yaml` | `better-sqlite3` 13.0.3 (dependency); `vitest` 5.1.0, `@types/better-sqlite3` 9.6.0 (dev) |
+| `vitest.config.ts` | node environment, `include: ["src/core/**/*.test.ts"]` |
+| `src/core/db/open.ts` | `openDatabase`, `migrate`, `Db` type |
+| `src/core/db/migrations/0001_items.sql` | `items` table and index |
+| `src/core/db/items.ts` | `createItemStore`, `ItemStore`, `NewItem`, `FilterStatus` |
+| `src/core/db/db.test.ts` | 12 tests on a real temporary file |
+| `context/changes/first-video-fetch/plan.md`, `change.md`, `handoff.md` | Progress rows, status, this handoff |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/first-video-fetch` |
-| Driver check from `gates.md` (awk over `plan.md`), after the edits | `phases=4 drivers=4 fulle2e=4` |
-| `grep -c '^- \[ \]' plan.md`, after the edits | 28 |
-| Criteria against Progress rows, per phase | 5/5, 4/4, 6/6, 13/13 |
-| `bash .claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` | PASS, 3 rule files, 15 paths, 0 missing |
-| `git check-ignore -v .env.example sources.yaml data/ai-digest.db data/channels.json .env` | `data/*` and `.env` ignored; `.env.example` negated, so trackable; `sources.yaml` not ignored |
-| `npm view` on `better-sqlite3@13.0.3`, `@types/better-sqlite3`, `vitest@5.1.0` | Exist; `better-sqlite3` declares no `types`; `@types/better-sqlite3` latest 9.6.0; Vitest needs Node `^22.12.0` |
-| `grep` for `Trigger:` naming `S-01` or `first-video-fetch` under `context/` | No match |
-| `baseline.sh` `settle_db`, read | Runs only with `GATE_DB_TEST` set, so the planned `DB_LOCAL_RESET` does not wipe local data through it |
+| `pnpm add better-sqlite3@13.0.3`, then `pnpm add -D vitest@5.1.0 @types/better-sqlite3` (sandbox disabled) | Both succeeded, no denial; no `allowBuilds` change needed |
+| `pnpm install --frozen-lockfile` | exit 0, no `ERR_PNPM_IGNORED_BUILDS` |
+| `node_modules/.bin/vitest run --passWithNoTests` | 12 passed (baseline measured nothing, +12); `better-sqlite3` loads under Vitest, `ON CONFLICT`, WAL, rollback all work |
+| `pnpm lint` | PASS |
+| `pnpm exec tsc --noEmit --pretty false` | PASS (`@types/better-sqlite3` 9.6.0 compiles against runtime 13.0.3, no pin change) |
+| `pnpm build` | PASS |
+| Deliberate break 1 | Replaced `ON CONFLICT(id) DO NOTHING` with `INSERT OR REPLACE`: only the duplicate-insert test went red (1 failed, 11 passed), on its `false` return and unchanged-row assertions, i.e. the conflict path, not setup. Restored by `git checkout`. |
+| Deliberate break 2 | Removed the `user_version` bump: "fresh open reaches user_version 1" and "a second migrate applies 0" went red (2 failed). Restored. Meta-check: both breaks fail the intended tests only; the suite is green again after restoring (12 passed). |
+| E2E | Skipped: the phase says `Full e2e in phase gate: no` |
+| Local DB reset | Not applicable (profile § 4 says none) |
 
-Local gate (lint, typecheck, unit, build) not run: this step changes only Markdown. Baseline inherited, unverified: `main` at 96ce583, lint OK, typecheck OK, unit OK ?, build OK. No deliberate breaks: no code to protect. No YouTube request and no Data API call was made. Nothing was installed.
+Not probed: YouTube and the Data API (no request made); nothing external is committed in this phase, so no identifier verification applies. Vitest prints a warning that `vitest.config.ts` is loaded as CommonJS (no `"type": "module"`); harmless, left as the plan names the file.
 
 ## 4. Next command
 
-`/10x-implement first-video-fetch phase 1`
+`/10x-tdd first-video-fetch phase 2`
 
 ## 5. Open
 
@@ -57,8 +59,8 @@ Human checklist, all in `plan.md` `## Progress` under Phase 4:
 Carried risks, also in `plan.md` `## Known risks`:
 
 - **Outcome not proven live.** The PR must say that all automated rows can be green with no video ever collected.
-- **Installs in Phase 1.** The plan-time scratch command combined `pnpm add` with a disabled sandbox and was denied with no reason given. Profile § 8 says `pnpm` and network installs need the sandbox disabled. If the same denial hits the Phase 1 install, the phase returns `STATUS: BLOCKED` and must not route around it.
-- **Unproven until Phase 1 or 4.** `better-sqlite3` under Vitest, `@types/better-sqlite3` 9.6.0 against runtime 13.0.3, and `import.meta.url` migration paths under `tsx` (`openDatabase` in `src/core/db/open.ts`, row 4.3).
+- **Installs in Phase 1.** Resolved: installs ran with the sandbox disabled and were not denied.
+- **Unproven until Phase 4.** `import.meta.url` migration paths under `tsx` (`openDatabase` in `src/core/db/open.ts`, row 4.3). `better-sqlite3` under Vitest and the types package are now proven.
 - **S-05 boundary.** A `pending` row resolved later keeps its first `seen_at`, `title` and `published_at`. Phase 4 writes the `Trigger: S-05` follow-up to `follow-ups/review-fixes.md`.
 - **Stale handle cache.** `data/channels.json` never expires; deleting it is the remedy.
 - **Roadmap wording.** `## Streams` row A against `### S-01` is unchanged, as `change.md` records. The `Unknowns` line in `### S-01` still reads open; `/10x-roadmap` owns it.
@@ -77,3 +79,6 @@ No `DESIGN-GAP`s. The follow-ups file is created by Phase 4.
 - **No sub-agent.** Chosen: run the skill's codebase verification inline. Rejected: dispatching one. Why: the repo is the untouched template, so the checks were a few reads. Would change the answer: a larger codebase.
 - **Registry reads.** Chosen: `npm view` with a temporary cache, because the default npm cache was not writable in the sandbox. Why: read-only metadata, nothing installed, so it does not route around the earlier install denial. Would change the answer: a rule against registry reads.
 - **Language.** Chosen: English artifacts, following the earlier steps. Would change the answer: the maintainer asking for Polish.
+- **Phase 1 execution mode.** Chosen: implement in this context, not a subagent (the skill's exec-mode and commit-message questions decided in place; commit message approved as proposed, in Polish). Rejected: delegation. Why: small phase. Would change the answer: a much larger phase.
+- **Progress sha.** The code commit 8ba0bc1 also carried the ticked rows (without sha) and `change.md`; the sha was appended in the following docs commit, as the contract allows.
+- **Test count.** 12 store tests against the minimum of 7, covering migrations, WAL, CHECK, duplicate, rollback, and both `resolvePending` cases.
