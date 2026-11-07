@@ -1,61 +1,65 @@
 # Handoff — `first-video-fetch-review` (slice non-roadmap fix)
 
-Written by the `/10x-tdd` step for Phase 2 (dead ids and empty channels). Phase 2 is committed (`dd5bd06`) and green; Phase 3 is untouched. The one thing the next agent must not get wrong: Phase 3 tests must never read the repo's real `.env` or write the repo's `data/` (use `AI_DIGEST_ROOT` on a temporary directory).
+Written by the `/10x-tdd` step for Phase 3, the last phase. Phase 3 is committed (`5208aa2`) and green; `change.md` is `implemented`. The one thing the next agent must not get wrong: the manual rows 3.10 `[reviewer]`, 3.11 and 3.12 `[human]` are still open, and no spawned test may ever read the repo `.env` or `data/`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/first-video-fetch-review`, cut from `main` at `e73e5a8` |
-| Commits | plan-review state, `c5a2796` (p1), `dd5bd06` (p2) and this step's docs commit |
+| Commits | plan-review state, `c5a2796` (p1), `dd5bd06` (p2), `5208aa2` (p3) and docs commits |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 12 (`grep -c '^- \[ \]' plan.md`); rows 2.1–2.8 ticked with `dd5bd06` |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 3 (`grep -c '^- \[ \]' plan.md`): 3.10 `[reviewer]`, 3.11 `[human]`, 3.12 `[human]`; rows 3.1–3.9 ticked with `5208aa2` |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/youtube/client.ts` | `lookupLengths` returns only ids present in `items` (absent = Map miss; `"unknown"` = present, no usable length); `playlistSchema` has optional `pageInfo.totalResults`; `listUploads` returns an empty list on `totalResults === 0` only |
-| `src/core/db/items.ts` | `ItemStore.deletePending(id)` (prepared, pending rows only) |
-| `src/core/collect.ts` | explicit absence handling: fresh absent id skipped (`unavailable`), pending absent id deleted (`removed`), guard for 2+ ids with an empty lookup, new report fields and log/warn lines |
-| `src/core/youtube/doc-shaped-samples.ts` | `playlistBody(videos, nextPageToken?, totalResults?)` emits `pageInfo` |
-| `src/core/youtube/client.test.ts`, `db/db.test.ts`, `collect.test.ts`, `run-fetch.test.ts` | New tests (describe "collect: dead ids and empty channels", `deletePending`, `listUploads` empty cases, `lookupLengths` absence, runFetch `totalResults 0` exit 0) and changed old-behaviour tests |
-| `context/changes/first-video-fetch-review/plan.md` | rows 2.1–2.8 ticked |
-| `context/changes/first-video-fetch-review/handoff.md` | this file |
+| `src/core/paths.ts` | `resolveRoot(env, moduleUrl)`: `AI_DIGEST_ROOT` (trimmed, resolved) or the repo root |
+| `src/core/cli.ts` | unknown command checked first, then `resolveRoot(process.env)`, `loadEnvFile(join(root, ".env"))` ignoring only `ENOENT`, `defaultRunFetchDeps(root)` |
+| `src/core/run-fetch.ts` | `RunFetchDeps.cwd` renamed `root`; `defaultRunFetchDeps(root)` |
+| `src/core/paths.test.ts` | 4 `resolveRoot` tests |
+| `src/core/run-fetch.test.ts` | `childEnv(root)` (key removed, `AI_DIGEST_ROOT` set); describe "from a foreign working directory" with 2 spawned tests; in-process deps use `root` |
+| `.env.example`, `AGENTS.md` | name `AI_DIGEST_ROOT`; `paths.ts` in the `src/core/` list; fetch works from any directory |
+| `context/changes/first-video-fetch-review/follow-ups/review-fixes.md` | 3 follow-ups, each with `Trigger:` |
+| `plan.md`, `change.md`, `handoff.md` | rows 3.1–3.9 ticked; status implemented; this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/first-video-fetch-review` |
-| First RED (sandbox disabled), 11 failures | e.g. `AssertionError: expected false to be true` for `deletePending("p")` (a stub returning `false` was added to `items.ts` so the symbol existed); `expected 'ok' to be 'failed'` for the 2-pending-ids empty-lookup test; `expected [ 'a', 'b' ] to deeply equal [ 'a' ]` for `lookupLengths`; `YouTubeError: playlist UU1 returned no items` for `totalResults: 0`; `expected [ { id: 'ghost', …(5) } ] to deeply equal []` for the fresh absent id |
-| GREEN / REFACTOR | After the production edits 2 old-behaviour tests failed (pending rows seeded with no length entry are no longer stored); fixed by seeding `len(id, 0)`; no further refactor needed |
+| First RED (sandbox disabled) | 6 failures, all assertions: `AssertionError: expected '' to be '/srv/digest-root'` (stub `resolveRoot` returning `""`); foreign-cwd tests `AssertionError: expected 'ENOENT: no such file or directory, op…' to contain '/var/folders/…'` (the cwd `sources.yaml` was read, not the root's) |
+| GREEN / REFACTOR | `paths.ts`, `cli.ts`, `run-fetch.ts` edits; `cwd` to `root` rename; default root via `resolve(fileURLToPath(...))`; no further refactor |
 | `pnpm lint` / `tsc --noEmit` / `pnpm build` | OK / OK / OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 107 tests in 8 files (baseline 85, after p1 97, +10 in this phase) |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 113 tests in 9 files (baseline 85, after p2 107, +6 in this phase) |
+| `validate-rule-files.sh` | PASS, missing: 0 |
 | E2E | Skipped: E2E=off, `Full e2e in phase gate: no` |
-| Deliberate break 1 | `lookupLengths` seeded with `"unknown"` for every id: 7 red (dead-row, removed, ghost, guard, semantics table, 2 client tests), restored |
-| Deliberate break 2 | `listUploads` accepting any empty `items`: 3 red (`totalResults > 0`, no `pageInfo`, collect "uploads come back empty"), restored |
-| Meta-check | The dead-row test reads the `items` table through a separate read-only connection (`statusOf`), so it proves the row left the database, not only the `removed` counter; break 1 also turns the guard test red because the seeded ids make `lengths.size` non-zero, i.e. the guard depends on absence being a Map miss. |
-| Isolation | no `loadEnvFile`/`defaultRunFetchDeps` in tests; `data/ai-digest.db` mtime 1794016131 before and after |
+| Deliberate break 1 | `cli.ts` `process.loadEnvFile()` with no path: 1 red (`expected 'YOUTUBE_API_KEY is missing or empty; …' to contain '<root>/data'`), restored |
+| Deliberate break 2 | `runFetch` joins `sources.yaml` onto `process.cwd()`: 6 red (4 in-process tests read the repo `sources.yaml`: `expected '7/7 channels ok…' to be '2/2…'`, plus both foreign-cwd tests), restored. The override was never broken. |
+| Meta-check | Under break 1 the child's cwd is a temporary directory with no `.env`, so the red proves the root `.env` supplied the key (the key check was passed only via the root file). Break 2 runs the in-process tests against the repo `sources.yaml` with the fake transport and a temporary `data/`, so nothing real was fetched or written; it also turns in-process tests red, not only the spawned one. |
+| Isolation | every `spawnSync` uses `childEnv(`; `data/ai-digest.db` mtime 1794016131 before and after. `pnpm run fetch` never run. |
+| Seam sweep | greps: no `process.cwd` outside `paths`/tests, no `lengthOf` in `collect.ts`, no cwd/"unknown id"/empty-uploads comments left; no duplicated helper or unused export found |
 | Hooks | No hook complaints |
 
 ## 4. Next command
 
-`/10x-tdd first-video-fetch-review phase 3`
+`/10x-impl-review first-video-fetch-review`
 
 ## 5. Open
 
-- `plan.md` `## Known risks` 1–3 stay open; manual rows: 3.10 `[reviewer]` live fetch on a temporary root, 3.11 `[human]` drop `cd` from the cron line after merge, 3.12 `[human]` confirm deletion and malformed-date decisions.
-- Phase 3 follow-ups to write in `context/changes/first-video-fetch-review/follow-ups/review-fixes.md`: zero-upload channel answering 404 (`listUploads`), S-05 re-entry `seen_at` and stuck premiere (FR-013), cron `cd` (F-02).
+- `plan.md` `## Known risks` 1–3 stay open, confirmed by row 3.12.
+- Manual rows: 3.10 `[reviewer]` live fetch on a temporary root from `/` (recipe in the plan), 3.11 `[human]` drop `cd` from the cron line after merge, 3.12 `[human]` confirm deletion and malformed-date decisions.
+- Follow-ups in `follow-ups/review-fixes.md`: zero-upload channel answering 404 (`listUploads`), S-05 `seen_at` re-entry and stuck premiere (FR-013), cron `cd` (F-02).
 - Run Vitest and `git commit` with the Bash sandbox disabled.
 
 ## 6. Autonomous decisions
 
-- **Mixed phase.** No inline scaffolding beyond a temporary `deletePending` stub for RED; phase keeps `Driver: tdd`.
-- **Dead-row test split in two.** One test checks the premiere stays and its `seen_at` is untouched, another checks `removed: 1` and the log line; both read the `items` table.
-- **Old tests adapted.** Rows seeded as `pending` now need a present zero-length entry (`len(id, 0)`), since an absent fresh id is no longer stored; the semantics table dropped `missing` (added 7, pending 3, `unavailable` 1).
-- **Warn line.** `<handle>: N unavailable, M removed (absent from videos.list)`.
-- **Commit.** Chose `fix(...)` with the Polish title; staged by path; Progress shas in a follow-up docs commit.
+- **Mixed phase.** TDD for `resolveRoot` and the spawned tests; `.env.example`, `AGENTS.md` and follow-ups written inline after GREEN; phase keeps `Driver: tdd`.
+- **RED staging.** A stub `resolveRoot` returning `""` and the `cwd` field kept until GREEN, so the quoted RED is an assertion, not a missing module or a TypeError; the `cwd` to `root` rename landed with GREEN.
+- **Safety first.** `childEnv(root)` was changed before any new test ran, so every spawn had the key removed and a temporary root.
+- **Commit.** `fix(first-video-fetch-review): zakotwicz ścieżki silnika w katalogu głównym repo (p3)`, staged by path; Progress shas in a follow-up docs commit.
+- **Status.** `implemented` despite 3 open manual rows, as the step prompt instructs.
 - **Lessons file.** Absent; nothing applied.

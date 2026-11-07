@@ -334,15 +334,15 @@ Recorded by `/10x-plan-review` (`reviews/plan-review.md`); accepted, not fixed, 
 
 #### Automated
 
-- [ ] 3.1 Vitest Phase 2 count + at least 6 `resolveRoot` and foreign-cwd spawned tests
-- [ ] 3.2 Named spawned test: foreign cwd reads the root `.env`, exit 2, no database
-- [ ] 3.3 Named spawned test: foreign cwd reads the root `sources.yaml`, exit 2
-- [ ] 3.4 Every `cli.ts` spawn sets `AI_DIGEST_ROOT` to a temporary directory
-- [ ] 3.5 Deliberate break: cwd `.env` and cwd `sources.yaml` go red, override never broken, restored, meta-check recorded
-- [ ] 3.6 `AGENTS.md` and `.env.example` name `AI_DIGEST_ROOT`, rule files valid, 3 follow-ups with `Trigger:`
-- [ ] 3.7 Seam sweep: no stale comments, duplicated helpers or unused exports from earlier phases
-- [ ] 3.8 Isolation: grep and `data/ai-digest.db` mtime check hold
-- [ ] 3.9 Local gate green in contract order
+- [x] 3.1 Vitest Phase 2 count + at least 6 `resolveRoot` and foreign-cwd spawned tests — 5208aa2
+- [x] 3.2 Named spawned test: foreign cwd reads the root `.env`, exit 2, no database — 5208aa2
+- [x] 3.3 Named spawned test: foreign cwd reads the root `sources.yaml`, exit 2 — 5208aa2
+- [x] 3.4 Every `cli.ts` spawn sets `AI_DIGEST_ROOT` to a temporary directory — 5208aa2
+- [x] 3.5 Deliberate break: cwd `.env` and cwd `sources.yaml` go red, override never broken, restored, meta-check recorded — 5208aa2
+- [x] 3.6 `AGENTS.md` and `.env.example` name `AI_DIGEST_ROOT`, rule files valid, 3 follow-ups with `Trigger:` — 5208aa2
+- [x] 3.7 Seam sweep: no stale comments, duplicated helpers or unused exports from earlier phases — 5208aa2
+- [x] 3.8 Isolation: grep and `data/ai-digest.db` mtime check hold — 5208aa2
+- [x] 3.9 Local gate green in contract order — 5208aa2
 
 #### Manual
 

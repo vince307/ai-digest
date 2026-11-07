@@ -1,7 +1,7 @@
 ---
 change_id: first-video-fetch-review
 title: Fix the code-review findings on the first video fetch
-status: plan_reviewed
+status: implemented
 created: 2026-11-07
 updated: 2026-11-07
 archived_at: null
