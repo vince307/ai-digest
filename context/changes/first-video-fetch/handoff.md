@@ -1,75 +1,75 @@
 # Handoff — `first-video-fetch` (slice S-01)
 
-Written by the `/10x-tdd` Phase 3 step. Phases 1 (8ba0bc1), 2 (1598930) and 3 (f63004e) are committed; Phase 4 is untouched. The next agent must remember that nothing YouTube was probed: all API shapes rest on Google's documentation and `doc-shaped-samples.ts`, so green tests do not prove a video was ever collected.
+Written by the `/10x-implement` Phase 4 step. All four phases are committed (8ba0bc1, 1598930, f63004e, b7a1a87) and `change.md` is `implemented`. The next agent must not read green as "videos are collected": nothing YouTube was probed, there is no key, and the live run (rows 4.10 to 4.13) is still open for the maintainer.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/first-video-fetch`, cut from `main` at `96ce583` |
-| Commits | Phase 1 8ba0bc1; Phase 2 1598930; Phase 3 f63004e; plus handoff docs commits; range `96ce583..HEAD` |
+| Commits | Phase 1 8ba0bc1; Phase 2 1598930; Phase 3 f63004e; Phase 4 b7a1a87; plus docs/handoff commits; range `96ce583..HEAD` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implementing` |
-| `## Progress` rows remaining | 13 (9 automated in Phase 4, 4 `[human]`); rows 3.1 to 3.6 ticked with f63004e |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 4 (all `[human]`: 4.10 to 4.13); rows 4.1 to 4.9 ticked with b7a1a87 |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/youtube/client.ts` | `createYouTubeClient`, `YouTubeClient`, `YouTubeError` (no `cause`, key redacted), zod-validated three endpoints |
-| `src/core/youtube/client.test.ts` | 14 tests: requests, host, no headers, failures, redaction |
-| `src/core/youtube/channel-cache.ts` (+ `channel-cache.test.ts`) | `createChannelCache(path, warn)`, atomic write, corrupt file = empty + warning |
-| `src/core/youtube/doc-shaped-samples.ts` | `channelsBody`, `playlistBody`, `videosBody` builders; header says doc-shaped, not recorded |
-| `src/core/collect.ts` (+ `collect.test.ts`) | `collect`, `CollectDeps`, `CollectReport`, `ChannelReport`; 15 integration tests on a real temporary SQLite file |
-| `context/changes/first-video-fetch/plan.md`, `handoff.md` | Progress rows 3.1 to 3.6, this handoff |
-
-Earlier phases' artifacts (`src/core/db/*`, `src/core/filter.ts`, `src/core/config/sources.ts`, `sources.yaml`, `vitest.config.ts`) are unchanged.
+| `src/core/run-fetch.ts` | `runFetch(deps): Promise<number>`, `defaultRunFetchDeps`; order: sources, key, database, collect, print; exit 0/1/2 |
+| `src/core/cli.ts` | thin entry: `process.loadEnvFile` (ENOENT ignored), command name, sets exit code, prints only error messages |
+| `src/core/run-fetch.test.ts` | 7 `runFetch` tests plus 3 spawned-`tsx` tests (timeout 60 s) |
+| `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | script `fetch`; `tsx` 4.23.15 in `dependencies`; `allowBuilds.esbuild: false` |
+| `.env.example` | `YOUTUBE_API_KEY=` with a comment |
+| `AGENTS.md` | project structure (`src/core/` exists, `sources.yaml`, `.env.example`), `pnpm run fetch`, Vitest command; "No test runner" dropped; Next.js managed block untouched |
+| `context/foundation/autonomous-run.md`, `autonomous-run.env` | profile: `GATE_UNIT`, SQLite in § 4 and `DB_*`, § 7 fixtures, `src/core` removed from § 10 and `RULE_PATH_ALLOW`; `updated:` is already 2026-11-07 (today), so unchanged |
+| `context/changes/first-video-fetch/follow-ups/review-fixes.md` | six entries, each with a `Trigger:` line |
+| `context/changes/first-video-fetch/plan.md`, `change.md`, `handoff.md` | Progress rows, status, this handoff |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/first-video-fetch` |
-| RED (stubs returning wrong values, no missing modules) | client: 14 failed, first assertion `AssertionError: expected { Object (channelId, uploadsPlaylistId) } to deeply equal { channelId: 'UC123', …(1) }`; collect: 14 of 15 failed, first `AssertionError: expected {} to deeply equal { atLimit: 'accepted', …(7) }`; cache: 1 failed |
-| GREEN | `vitest run`: 67 passed (baseline 37 after Phase 2, delta +30: 14 client, 15 collect, 1 cache). Two collect tests failed first on my own test mistakes (a fixture leaving pending rows; asserting a reason code the message did not contain) and were fixed in the tests, not the code |
-| Deliberate break 1 | `listUploads` returns an empty list on any error: 5 red, including "channel B returning 500 keeps channel A's rows..." and "non-2xx throws". Restored |
-| Deliberate break 2 | `redact` made identity: 3 red (both redaction tests plus the all-channels-fail test that scans reasons and logs). Restored |
-| Deliberate break 3 | `inTransaction` made `fn => fn()` in `src/core/db/items.ts`: 2 red, "a store failure mid-channel rolls back only that channel" and the Phase 1 store rollback test. Restored |
-| Meta-check | Redaction: the test asserts the fake's thrown error and the request URL really contain the key, so the test is not vacuous. Rollback: break 3 also reddens the Phase 1 store test, so the rollback itself is proven in the store, and the collect test proves `collect` writes through `inTransaction`. Failed-channel: with break 1 only the isolation tests fail, so they prove the error path, not the happy path |
-| `pnpm lint`, `pnpm exec tsc --noEmit --pretty false`, `vitest run --passWithNoTests`, `pnpm build` | all PASS (67 tests), run with the sandbox disabled |
+| `vitest run --passWithNoTests` | 77 passed in 7 files (baseline 67 after Phase 3, delta +10: 7 `runFetch`, 3 spawned) |
+| `pnpm lint`, `pnpm exec tsc --noEmit --pretty false`, `pnpm build` | PASS (first tsc run failed on `NODE_ENV` in `ProcessEnv`; `RunFetchDeps.env` retyped as `Record<string, string \| undefined>`) |
+| `pnpm install --frozen-lockfile` | exit 0 (after `pnpm add tsx` reported `ERR_PNPM_IGNORED_BUILDS` for esbuild, fixed by `allowBuilds.esbuild: false`) |
+| Spawned CLI without key | exit 2, stderr names `YOUTUBE_API_KEY`, no `data/ai-digest.db`; no network (key check precedes any client) |
+| Spawned `tsx` `openDatabase` | `user_version=1`, so the module-relative migrations path works outside Vitest |
+| Deliberate break 1 | `runFetch` returns 0 when a channel failed: 1 red ("returns 1 when a channel failed...", `expected +0 to be 1`), 9 green. Restored |
+| Deliberate break 2 | `cli.ts` discards the exit code (`return 0`): 1 red, the spawned "exits 2 without the key" test. Restored |
+| Meta-check | Break 1 leaves every spawned test green and break 2 leaves every `runFetch` test green, so the two layers are independent: `runFetch` tests prove the exit-code logic, the spawned test proves the real script path and wiring that they cannot see. The key-less spawn exits 2 only through `runFetch`'s own path, so it also proves nothing opened the database |
+| `git diff --stat main -- src/app` | empty; `grep -rEl "from ['\"](next\|react)" src/core` finds nothing |
+| `git check-ignore data/ai-digest.db data/channels.json` | both listed; `.env.example` and `sources.yaml` tracked after `git add` |
+| `bash .claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` | `rule files: 3 · paths checked: 16 · patterns skipped: 4 · missing: 0` / `PASS — every path asserted by the rule files exists.` |
+| Profile `.md` and `.env` agree | `GATE_UNIT` `node_modules/.bin/vitest run --passWithNoTests`; `DB_PROVIDER` sqlite; `DB_LOCAL_RESET` `rm -f data/ai-digest.db data/ai-digest.db-wal data/ai-digest.db-shm`; `DB_MIGRATIONS_DIR` `src/core/db/migrations` |
+| Seam sweep | no duplicated helpers (one `redact`, one atomic write in `channel-cache.ts`), no TODO or stale phase comments, every dependency imported (`better-sqlite3`, `yaml`, `zod`, `tsx` via the script), paths in `.env.example`, `AGENTS.md`, profile match the code |
 | E2E | Skipped: phase says `Full e2e in phase gate: no` |
-| Local DB reset | Not applicable (tests use temporary files) |
+| Local DB reset | Not run (not needed; tests use temporary files, and the profile reset would delete only `data/ai-digest.db*`, which this step never created) |
 | Hooks | no complaints requiring a fix |
 
-YouTube was not probed: no YouTube or Data API request was made, in code or verification. The endpoints (`channels.list?forHandle=`, `playlistItems.list`, `videos.list`), field names (`contentDetails.relatedPlaylists.uploads`, `contentDetails.videoPublishedAt`, `snippet.liveBroadcastContent`, `contentDetails.duration`) and the `error.errors[].reason` shape rest on Google's published documentation, not on any live response. No other external identifiers were committed.
+YouTube was not probed: no YouTube or Data API request was made, in code or verification, and no key was created, requested or read. The "no key" exit path is proven offline.
 
 ## 4. Next command
 
-`/10x-implement first-video-fetch phase 4`
+`/10x-impl-review first-video-fetch`
 
 ## 5. Open
 
 Human checklist, all in `plan.md` `## Progress` under Phase 4:
 
-- 4.10 `[human]` Accept or refuse a Google Cloud project and `YOUTUBE_API_KEY`, before merging the PR. This departs from plan §2 (RSS) and plan §3 (page regex). Without the key, config validation, migrations and offline tests work and `pnpm run fetch` exits 2, but no videos are collected.
+- 4.10 `[human]` Accept or refuse a Google Cloud project and `YOUTUBE_API_KEY`, before merging the PR. Departs from plan §2 (RSS) and §3 (page regex). Without the key, config validation, migrations and offline tests work and `pnpm run fetch` exits 2, but no videos are collected.
 - 4.11 `[human]` First live run, twice; check key access, ordering, and `duration` for `upcoming` and `live` videos.
-- 4.12 `[human]` Record real responses to replace `src/core/youtube/doc-shaped-samples.ts` (test plan §2 Risk #4 anti-pattern).
+- 4.12 `[human]` Record real responses to replace `src/core/youtube/doc-shaped-samples.ts`.
 - 4.13 `[human]` Decide data retention (Developer Policies III.E.4) against FR-014 before S-04.
 
-- **Unverified channel handles.** The 7 handles in `sources.yaml` come from `ai-digest-2-PLAN.md` §3 and were NOT verified against a live source (YouTube is not probed in this slice). The 4.11 live run is the check (via `channels.list?forHandle=`).
-
-Carried risks, also in `plan.md` `## Known risks`:
-
-- **Outcome not proven live.** The PR must say that all automated rows can be green with no video ever collected.
-- **Installs in Phase 1.** Resolved: installs ran with the sandbox disabled and were not denied.
-- **Unproven until Phase 4.** `import.meta.url` migration paths under `tsx` (`openDatabase` in `src/core/db/open.ts`, row 4.3). `better-sqlite3` under Vitest and the types package are now proven.
-- **S-05 boundary.** A `pending` row resolved later keeps its first `seen_at`, `title` and `published_at`. Phase 4 writes the `Trigger: S-05` follow-up to `follow-ups/review-fixes.md`.
+- **PR text.** It must say that every automated row can be green while no video has ever been collected.
+- **Unverified channel handles.** The 7 handles in `sources.yaml` come from `ai-digest-2-PLAN.md` §3, not verified live; 4.11 is the check.
+- **Follow-ups** are in `context/changes/first-video-fetch/follow-ups/review-fixes.md` (`Trigger:` first live run, S-04, F-02, S-05, `/10x-test-plan --refresh`, S-03).
 - **Stale handle cache.** `data/channels.json` never expires; deleting it is the remedy.
-- **Roadmap wording.** `## Streams` row A against `### S-01` is unchanged, as `change.md` records. The `Unknowns` line in `### S-01` still reads open; `/10x-roadmap` owns it.
-- **Test plan.** §3 Phase 1 status and §6 stay unchanged until their skill runs; Phase 4 writes the follow-up.
-
-No `DESIGN-GAP`s. The follow-ups file is created by Phase 4.
+- **Roadmap and test plan.** `### S-01` `Unknowns` line, `## Streams` row A, test-plan §3 Phase 1 status and §6 are unchanged; their owning skills update them.
+- **Orchestrator.** `pnpm add tsx` needed the sandbox disabled; `tsx` spawned tests need the sandbox disabled too if `node_modules/.bin/tsx` cannot execute inside it.
 
 ## 6. Autonomous decisions
 
@@ -96,3 +96,12 @@ No `DESIGN-GAP`s. The follow-ups file is created by Phase 4.
 - **Unknown handle.** `resolveHandle` empty result throws reason `handle_not_found` naming the handle; a failed channel is not cached.
 - **Duration storage.** Only `accepted` and `too_short` rows store `duration_sec`; `pending` and `too_old` store null. Would change the answer: S-05 wanting the zero/live value kept.
 - **Progress sha.** Rows ticked in the code commit without sha, sha appended in the handoff commit.
+- **Phase 4 driver.** `Driver: impl` kept. Manual-confirmation, how-to-proceed, commit-message and dirty-paths prompts decided in place: commit the planned set only, message as proposed (Polish), stop after this phase. Epilogue run: `change.md` status `implemented` with rows 4.10 to 4.13 `[human]` still open, as the step prompt says. Would change the answer: nothing.
+- **`runFetch` seam.** Chosen: inject `cwd`, `env`, `fetch`, `now`, `openDatabase`, `out`, `err` through `RunFetchDeps`. Rejected: reading `process.env` and `process.cwd()` inside. Why: the exit-code tests need no real network, key or file in the repository. Would change the answer: nothing.
+- **Key check after config load.** Followed the plan's order: sources, key, database. An invalid `sources.yaml` therefore reports before a missing key. Would change the answer: operators finding the order confusing.
+- **Summary line.** One line per channel comes from `collect`'s log (info on stdout, warnings on stderr), then `N/M channels ok, K failed; X new (Y accepted)`. "No new videos" only when every channel succeeded and added nothing. Would change the answer: cron mail needing a different format.
+- **Whitespace key.** A key of only whitespace counts as empty (exit 2). Would change the answer: never.
+- **Profile `updated:`.** Already today's date; left as is. Rejected: a fake bump. Would change the answer: a run on a later date.
+- **esbuild.** `allowBuilds.esbuild: false`, as the plan allowed; `tsx` works without esbuild's postinstall (proved by the spawned tests). Would change the answer: a platform where the binary is not resolved.
+- **Spawned test timeout.** 60 s, above the plan's 30 s minimum, because each spawn starts `tsx`.
+- **Progress sha.** Rows 4.1 to 4.9 ticked in the code commit without sha, sha appended in the handoff commit.
