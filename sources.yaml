@@ -1,0 +1,17 @@
+# Sources for the weekly AI digest. Edit freely.
+youtube:
+  - handle: "@IndyDevDan"
+  - handle: "@mattpocockuk"
+  - handle: "@anthropic-ai"
+  - handle: "@ColeMedin"
+  - handle: "@daveebbelaar"
+  - handle: "@t3dotgg"
+  - handle: "@Przeprogramowani"       # Polish, keep for reference
+# Blogs are validated but not collected yet.
+blogs:
+  - url: "https://simonwillison.net/atom/everything/"
+  - url: "https://www.latent.space/feed"
+  - url: "https://newsletter.pragmaticengineer.com/feed"
+filters:
+  min_duration_sec: 180        # minimum length in seconds; a length filter, it does not detect Shorts
+  max_age_days: 10             # safety net if a run is missed

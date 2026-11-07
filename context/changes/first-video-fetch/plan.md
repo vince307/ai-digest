@@ -401,10 +401,10 @@ No decision below goes against the PRD's literal text. FR-001 and FR-003 are del
 
 #### Automated
 
-- [ ] 2.1 Vitest Phase 1 count + at least 15 filter, duration and config tests
-- [ ] 2.2 Named test loads the tracked `sources.yaml` with 7 handles and filters 180 and 10
-- [ ] 2.3 Deliberate break: `decideByLength` and `isTooOld` boundaries go red, restored, meta-check recorded
-- [ ] 2.4 Local gate green in contract order
+- [x] 2.1 Vitest Phase 1 count + at least 15 filter, duration and config tests
+- [x] 2.2 Named test loads the tracked `sources.yaml` with 7 handles and filters 180 and 10
+- [x] 2.3 Deliberate break: `decideByLength` and `isTooOld` boundaries go red, restored, meta-check recorded
+- [x] 2.4 Local gate green in contract order
 
 ### Phase 3: YouTube client and collection
 
