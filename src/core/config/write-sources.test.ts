@@ -34,6 +34,17 @@ describe("addSourceEntry", () => {
     expect(out).toMatch(/blogs:\n\s+- url:/);
   });
 
+  it("writes new values double-quoted, like the rest of the file", () => {
+    const text = `${base}blogs:\n  - url: "https://a.example/feed"\n`;
+    expect(addSourceEntry(text, { kind: "blog", url: "https://b.example/feed" }, "t")).toContain(
+      '  - url: "https://b.example/feed"',
+    );
+    expect(addSourceEntry(base, { kind: "blog", url: "https://b.example/feed" }, "t")).toContain(
+      'url: "https://b.example/feed"',
+    );
+    expect(addSourceEntry(base, { kind: "youtube", handle: "@b" }, "t")).toContain('  - handle: "@b"');
+  });
+
   it("handles `blogs: []`", () => {
     const out = addSourceEntry(`${base}blogs: []\n`, { kind: "blog", url: "https://b.example/f" }, "t");
     expect(parseSources(out, "t").blogs).toEqual([{ url: "https://b.example/f" }]);
