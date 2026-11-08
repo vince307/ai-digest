@@ -234,6 +234,6 @@ None. Rollback = revert the merge.
 
 #### Manual
 
-- [ ] 1.8 [reviewer] reuse_from and both wordings agree on the allow list
+- [x] 1.8 [reviewer] reuse_from and both wordings agree on the allow list — 0b93453
 - [ ] 1.9 [reviewer] (CI at ship) PR head ci-local success with a full-run description
 - [ ] 1.10 [human] Acknowledge the narrower reuse rule

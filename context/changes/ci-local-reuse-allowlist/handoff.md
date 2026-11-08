@@ -1,57 +1,58 @@
 # Handoff — `ci-local-reuse-allowlist` (slice fix, non-roadmap)
 
-Written by the `/10x-tdd` Phase 1 step of run `2026-11-08-reuse-allowlist`: the allow-list predicate is implemented and committed (`4dafad3`), change status `implemented`. The next agent reviews; do not push or post a real status before the ship step.
+Written by the `/10x-impl-review` step of run `2026-11-08-reuse-allowlist`: full-plan review APPROVED, `MERGE: CLEAR`, no code change in this step, change status `impl_reviewed`. The next agent archives; nobody posts a `ci-local` status on a branch commit before the ship step runs `CI_RUN_CMD` on the PR head (plan.md `## Known risks`).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/ci-local-reuse-allowlist`, cut from `main` at `676f1db` |
-| Commits | 4 docs commits + `4dafad3` (code) + a docs commit for the sha write-back and this handoff |
+| Commits | 6 up to `0b93453` (5 docs + code `4dafad3`) + this step's `docs(ci-local-reuse-allowlist): impl review` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 3 (all Manual: 1.8 [reviewer], 1.9 [reviewer] at ship, 1.10 [human]) |
-| Working tree | clean after the docs commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 2 (1.9 [reviewer] CI at ship, 1.10 [human]) |
+| Working tree | clean after the review commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `scripts/ci-local.sh` | `reuse_from` condition now `! "$f" =~ \.(md\|env)$` under `context/*`; header "Reuse" paragraph rewritten |
-| `scripts/ci-local.test.ts` | `describe("reuse of a green parent")`: 5 new `it.each` rows (`.mts`, `.cts`, `.json`, extensionless, `.md.mts`) + `it("reuses it when only a .env under context/ changed …")` |
-| `deploy/README.md` | § 11 bullet **Reuse** states the allow list |
-| `context/changes/ci-local-reuse-allowlist/plan.md` | rows 1.1–1.7 ticked with `4dafad3` |
-| `context/changes/ci-local-reuse-allowlist/change.md` | `status: implemented` |
+| `context/changes/ci-local-reuse-allowlist/reviews/impl-review.md` | review report: APPROVED, 0 critical / 0 warnings / 3 observations, ends `MERGE: CLEAR — …` |
+| `context/changes/ci-local-reuse-allowlist/plan.md` | Progress row 1.8 [reviewer] ticked (`0b93453`) |
+| `context/changes/ci-local-reuse-allowlist/change.md` | `status: impl_reviewed` |
 | `context/changes/ci-local-reuse-allowlist/handoff.md` | this handoff |
 
 ## 3. Verification
 
-| Command | Result |
+| Command | Result (observed in this step, at `0b93453`) |
 |---|---|
-| RED (tests only, vitest `scripts/ci-local.test.ts`) | 5 failed / 52 passed: the five new "runs the job when …" rows, `AssertionError: expected '' to contain 'run -d'`; `.env` reuse test green |
-| GREEN `vitest run scripts/ci-local.test.ts` | 57 passed |
-| `bash -n scripts/ci-local.sh`; shellcheck v0.11.0 on `ci-local.sh`, `ci-local/gate.sh` | clean |
-| Deliberate break (a) `json` added to the regex | red: `.json` row only; restored |
-| Deliberate break (b) `$` anchor dropped | red: `context/notes.md.mts` row only; restored |
-| Deliberate break (c) `context/*` test dropped | red: `src/a.md` row and the rename src/→context/ row; restored (`cmp` with saved copy identical) |
-| Meta-check | every row spawns the real script with the stub docker/gh, so none copies the regex; (b) proves the end anchor, not only the extension set; (c) is caught by the `src/` rows because `.md` alone would otherwise pass |
-| Seam sweep `rg "mjs \.cjs\|\.cjs\)\|niebędących kodem\|that are not code" scripts deploy` | no hits; reason strings `same tree` / `only context/ changed` unchanged |
-| Scope `git diff main -- src Dockerfile deploy/ops scripts/image-smoke.sh scripts/ci-local/` | empty |
-| Local gate: `pnpm lint`; typegen + `tsc --noEmit`; full `vitest run`; `pnpm build` | all OK; unit 282 tests in 16 files (baseline 276/16, +6 tests, +0 files) |
-| E2E | skipped: `Full e2e in phase gate: no` (impl-review and CI run the full suite) |
+| `pnpm lint` | exit 0 |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | exit 0 |
+| `node_modules/.bin/vitest run --passWithNoTests` | 282 tests / 16 files passed (baseline 276/16, +6 tests, +0 files) |
+| `pnpm build` | exit 0 |
+| `bash -n`; shellcheck v0.11.0 on `scripts/ci-local.sh`, `scripts/ci-local/gate.sh` | clean |
+| Break A: deny-list condition put back in `reuse_from` | red: the 5 new "runs the job when …" rows only (`expected '' to contain 'run -d'`), 5 failed / 52 passed; restored, `cmp` with HEAD identical. Meta-check: proves the tests fail without the production change (TDD RED reproduced) |
+| Break B: `env` dropped from the allow regex | red: the `.env` reuse test only; restored. Meta-check: the guard row pins the lower bound of the list |
+| Read-only class check of the `reuse_from` condition | `.ts .tsx .mts .cts .js .jsx .mjs .cjs .json .d.ts .d.mts`, extensionless, dotfile, `x.md.mts`, `.MD`, `a.md/b.ts`, `src/a.md`, quoted non-ASCII → RUN; only `context/**.md`, `context/**.env` → REUSE |
+| `scripts/ci-local.sh --no-status 0b934533fb6f…` (real full run) | exit 0, `all green: gate ops-check image` (gate 29 s, ops-check 25 s, image 10 s); no `ad-ci-*` leftovers; no status posted |
+| Hooks | `.claude/settings.json` unmodified (2026-10-10), all three hooks wired; no `.claude/` in the diff |
+| E2E | none in this project (E2E=off) |
 
 ## 4. Next command
 
-`/10x-impl-review ci-local-reuse-allowlist`
+`/10x-archive ci-local-reuse-allowlist`
 
 ## 5. Open
 
-- Manual rows for humans: 1.8 [reviewer] read `reuse_from` + both wordings; 1.9 [reviewer] (CI at ship) PR head `ci-local` description `^gate ops-check image passed \([0-9]+ min\)$`; 1.10 [human] acknowledge the narrower reuse rule.
-- Known risk (plan.md `## Known risks`): run `CI_RUN_CMD` only on the PR head, whose parents carry no `ci-local` status.
-- Out of scope: audit F2–F13 (incl. F11 in `reuse_from`).
+- [ ] 1.9 [reviewer] (CI at ship): `scripts/ci-local.sh <PR head sha>` → `ci-local` `success`, description `^gate ops-check image passed \([0-9]+ min\)$` (matches `finish success "$passed passed (… min)"` in `scripts/ci-local.sh`).
+- [ ] 1.10 [human]: acknowledge the narrower reuse rule (only `.md`/`.env` under `context/` reuse).
+- Known risk (plan.md `## Known risks`): run `CI_RUN_CMD` only on the PR head; its parents carry no `ci-local` status.
+- Observations F1–F3 in `reviews/impl-review.md` need no action; no follow-ups written.
+- Out of scope: audit F2–F13 (incl. F11 in `reuse_from`), PR #13.
 
 ## 6. Autonomous decisions
 
-- TDD gate: implementation did not exist (deny list present), so the driver stays `tdd`; no redirect to `/10x-implement`.
-- Skill prompts (manual gate, commit message, next phase, dirty paths, epilogue review): decided in place; committed the planned set only (plan said commit message proposed; used `fix(ci-local-reuse-allowlist): … (p1)` per step prompt). Epilogue (status `implemented`) written in the docs commit, not a separate `chore` commit, to keep one write-back commit. Would change if the orchestrator wants the skill's separate epilogue commit.
-- Wrapped the header comment to two lines (line length) — wording only.
+- Ran the review inline instead of the skill's two subagents: the code diff is 3 files / ~22 lines and every check was run directly. Would change: a diff touching more files or modules.
+- Triage menu ("Triage now / later / Done") → resolved in place: all findings are OBSERVATIONs, recorded with `Decision: RECORDED`, no fixes, no follow-ups. Would change: any WARNING or CRITICAL.
+- Ticked 1.8 [reviewer] after performing it (code and both wordings agree); left 1.9 for the ship step and 1.10 for the human, as the step prompt fixes.
+- No `fix(...)` commit: nothing to fix.
