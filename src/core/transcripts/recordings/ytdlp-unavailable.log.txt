@@ -1,0 +1,8 @@
+[youtube] Extracting URL: https://www.youtube.com/watch?v=xxxxxxxxxx0
+[youtube] xxxxxxxxxx0: Downloading webpage
+[youtube] xxxxxxxxxx0: Downloading tv samsung player API JSON
+[youtube] xxxxxxxxxx0: Downloading visionos player API JSON
+[info] There are no subtitles for the requested languages
+WARNING: [youtube] This video is unavailable
+WARNING: No video formats found!
+WARNING: Requested format is not available

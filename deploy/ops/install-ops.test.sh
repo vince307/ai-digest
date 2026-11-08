@@ -117,6 +117,13 @@ su ad-ops -s /bin/bash -c "/usr/local/sbin/ad-ops-root help" >/dev/null 2>&1 || 
 [[ "$code" == 1 ]] || fail "ad-ops-root ran without sudo (exit $code)"
 pass "forced command reaches ad-ops-root through sudo; rejections hold"
 
+probe_code=0
+probe_out="$(as_ops probe-transcripts 2>&1)" || probe_code=$?
+[[ "$probe_code" == 1 ]] || fail "ad-ops: probe-transcripts without APP_TAG exited $probe_code: $probe_out"
+grep -q 'no valid APP_TAG' <<<"$probe_out" || fail "ad-ops: probe-transcripts output: $probe_out"
+! grep -q 'DRY:' <<<"$probe_out" || fail "ad-ops: probe-transcripts ran in dry-run: $probe_out"
+pass "probe-transcripts without APP_TAG exits 1 before docker"
+
 second="$(bash "$INSTALL_SH" 2>&1)" || fail "second run failed: $second"
 grep -q "changed:" <<<"$second" && fail "second run changed something: $second"
 grep -qx "install-ops: done: no changes" <<<"$second" || fail "second run: $second"

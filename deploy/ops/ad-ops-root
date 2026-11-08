@@ -27,7 +27,7 @@ usage() {
 ad-ops commands:
   help                 this list
   status               app_tag (from deploy.env), image, image_present
-  probe-transcripts    transcript probe (available from F-01)
+  probe-transcripts    transcript probe: fixed videos, both mechanisms
 EOT
 }
 
@@ -88,9 +88,40 @@ cmd_status() {
   echo "image_present=$present"
 }
 
+# Fixed probe: no caller input reaches docker. The hardening flags match scripts/image-smoke.sh (`hard`), except
+# --network none, which is smoke-only. Container limits: 1g memory, 256 pids, 900 s wall clock.
 cmd_probe_transcripts() {
-  echo "probe-transcripts: not available until F-01 (server-transcript-probe)" >&2
-  exit 1
+  local tag prc=0
+  tag="$(read_tag APP_TAG)"
+  if [[ "$tag" == none || "$tag" == invalid ]]; then
+    echo "probe-transcripts: no valid APP_TAG in $APP_DIR/deploy.env (deploy/README.md § 6)" >&2
+    exit 1
+  fi
+  if ! run docker image inspect --format '{{.Id}}' "$IMAGE:$tag" >/dev/null 2>&1; then
+    echo "probe-transcripts: image $IMAGE:$tag not present; pull it (deploy/README.md § 6)" >&2
+    exit 1
+  fi
+  echo "app_tag=$tag"
+  run timeout --kill-after=10 900 docker run --rm --name ad-ops-probe --pull never \
+    --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges \
+    --memory 1g --pids-limit 256 "$IMAGE:$tag" probe-transcripts || prc=$?
+  case "$prc" in
+    0 | 1) exit "$prc" ;;
+    124)
+      run docker rm -f ad-ops-probe >/dev/null 2>&1 || true
+      echo "probe-transcripts: timed out after 900 s" >&2
+      exit 1
+      ;;
+    137)
+      run docker rm -f ad-ops-probe >/dev/null 2>&1 || true
+      echo "probe-transcripts: killed (exit 137: timeout kill after 900 s or the 1g memory limit)" >&2
+      exit 1
+      ;;
+    *)
+      echo "probe-transcripts: container exited $prc" >&2
+      exit 1
+      ;;
+  esac
 }
 
 if [[ "$DRY_RUN" != 1 && $EUID -ne 0 ]]; then
@@ -113,7 +144,7 @@ case "$command" in
     [[ $# -eq 0 ]] || fail_usage "$command takes no arguments"
     ;;
   probe-transcripts)
-    [[ $# -eq 0 ]] || fail_usage "probe-transcripts arguments are defined in F-01"
+    [[ $# -eq 0 ]] || fail_usage "probe-transcripts takes no arguments"
     ;;
 esac
 

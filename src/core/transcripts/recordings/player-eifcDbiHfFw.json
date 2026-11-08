@@ -1,0 +1,16 @@
+{
+  "playabilityStatus": {
+    "status": "OK"
+  },
+  "captions": {
+    "playerCaptionsTracklistRenderer": {
+      "captionTracks": [
+        {
+          "baseUrl": "https://www.youtube.com/api/timedtext?v=eifcDbiHfFw&kind=asr&lang=pl",
+          "languageCode": "pl",
+          "kind": "asr"
+        }
+      ]
+    }
+  }
+}

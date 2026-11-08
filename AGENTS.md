@@ -18,7 +18,7 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 
 - `@ai-digest-2-PLAN.md`: working plan; §1–7 cover phase 1, §8 covers phase 2.
 - `src/app/`: untouched Next.js template; phase 1 does not use it.
-- `src/core/`: the engine (plan §8.1): `cli.ts`, `paths.ts`, `run-fetch.ts`, `run-add-source.ts`, `source-url.ts`, `collect.ts`, `filter.ts`, `config/`, `blogs/` (feed check), `db/` (SQLite, migrations), `youtube/` (Data API client).
+- `src/core/`: the engine (plan §8.1): `cli.ts`, `paths.ts`, `run-fetch.ts`, `run-add-source.ts`, `source-url.ts`, `collect.ts`, `filter.ts`, `run-probe-transcripts.ts`, `transcripts/` (transcript probe), `config/`, `blogs/` (feed check), `db/` (SQLite, migrations), `youtube/` (Data API client).
 - `sources.yaml`: channels and filters read by the engine.
 - `.github/workflows/ci.yml`: workflow `CI`, job `gate`; manual dispatch only (the CI runs locally, see `scripts/ci-local.sh`).
 - `.github/workflows/image.yml`: workflow `Image` (lints, tests and publishes the engine image); manual dispatch only (`gh workflow run Image --ref main`); not part of the gate.
@@ -38,6 +38,7 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `pnpm dev`: start the dev server; it can rewrite the managed block below.
 - `pnpm run fetch`: collect new videos (needs `YOUTUBE_API_KEY` in `.env`). Works from any directory: `.env`, `sources.yaml` and `data/` resolve from the repo root, or from `AI_DIGEST_ROOT` in the process environment (not in `.env`). Always `run`: `pnpm fetch` is pnpm's own command. Exit 0 all channels ok, 1 a channel failed, 2 nothing ran.
 - `pnpm run add-source <url>`: append a source to `sources.yaml` (a YouTube `@handle`, `/channel/` or `/user/` URL, or a blog feed URL; needs `YOUTUBE_API_KEY` for YouTube). Same root rules as `fetch`. Exit 0 added, 1 refused, 2 nothing ran.
+- `pnpm run probe-transcripts`: probe both transcript mechanisms (`youtube-transcript`, `yt-dlp`) on the fixed videos in `src/core/transcripts/probe-videos.ts`. Exit 0 all pairs ok, 1 the probe ran and some pair is not ok, 2 usage (it takes no argument). Needs no secret and reads no `sources.yaml`; `yt-dlp` must be on PATH (it is in the image).
 - `node_modules/.bin/vitest run --passWithNoTests`: run the tests (`src/core/**`, `deploy/**`, `scripts/**` `*.test.ts`).
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh`: container test of the installer (needs Docker; also CI job `ops-check`).
 - `git ls-files -z 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0`: lint the shell scripts (CI job `ops-check`).

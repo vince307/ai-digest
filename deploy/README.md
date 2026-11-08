@@ -152,7 +152,7 @@ Z Maca (nowy terminal, alias z kroku 5):
 ```bash
 ssh ad-ops help                 # lista komend: help, status, probe-transcripts
 ssh ad-ops status               # app_tag=<sha>, image=ghcr.io/vince307/ai-digest, image_present=yes
-ssh ad-ops probe-transcripts    # kod wyjścia 1 i komunikat „not available until F-01”
+ssh ad-ops probe-transcripts    # sonda transkryptów, zob. § 12 (bez APP_TAG: kod 1)
 echo "exit=$?"
 ssh ad-ops bash                 # odmowa: unknown command
 ssh -tt ad-ops                  # odmowa: „PTY allocation request failed”, kod 255
@@ -206,3 +206,27 @@ scripts/ci-local.sh --log <sha> [zadanie]         # podsumowanie albo log jedneg
 - **Kody wyjścia**: 0 wszystkie zadania zielone; 1 zadanie nie przeszło; 2 użycie, nieznany commit, brak logu dla `--log` albo `CI_LOCAL_CONTEXT` spoza `[A-Za-z0-9._/-]`; 3 infrastruktura (Docker, obraz runnera, blokada, status).
 - **Sandbox**: cały przebieg wymaga Bash poza sandboxem; maintainer może dodać `scripts/ci-local.sh *` do `sandbox.excludedCommands` (agent tego nie edytuje).
 - **Pułapka `--platform`**: nigdy `--platform` przy `pull` ani `run` współdzielonego obrazu bazowego (`node`, `ubuntu`, linter) — przepina lokalny tag, z którego korzysta też CoiledSpring. Platforma jest ustawiona tylko przy budowie obrazu aplikacji.
+
+## 12. Sonda transkryptów (F-01)
+
+`ssh ad-ops probe-transcripts` uruchamia w obrazie silnika stałą sondę: 4 filmy (`eifcDbiHfFw`, `Vce4cD_5XW0` po polsku, `TFCDWrEBaFM`, `jNQXAC9IVRw` po angielsku, lista w `src/core/transcripts/probe-videos.ts`), każdy oboma mechanizmami: podstawowym `youtube-transcript` i zapasowym `yt-dlp`. Bez argumentów, bez montowań i sekretów; kontener `--read-only`, `--cap-drop ALL`, `no-new-privileges`, 1 GB pamięci, 256 procesów, limit 900 s (`ad-ops-root`, `cmd_probe_transcripts`). Obraz bierze z `APP_TAG` (§ 6), `--pull never`.
+
+Wynik to nagłówek `probe-transcripts: 4 videos x 2 mechanisms`, osiem wierszy `video=<id> lang=<pl|en> mechanism=<youtube-transcript|yt-dlp> result=<klasa> ms=<n>[ chars=<n>][ bytes=<n>][ detail="…"]` i dwa podsumowania `summary mechanism=<m> ok=<n> blocked=<n> no_captions=<n> unavailable=<n> error=<n> of=4`. Klasy: `ok` (niepusty transkrypt), `blocked` (429/403, captcha, „Sign in to confirm you're not a bot”), `no_captions` (brak napisów w danym języku; dla tych filmów podejrzane), `unavailable` (film niedostępny lub prywatny), `error` (reszta: sieć, timeout, brak programu). Kody wyjścia: 0 wszystkie pary `ok`, 1 któraś para nie `ok` albo kontener nie zadziałał (brak `APP_TAG`, brak obrazu, timeout, inny kod), 2 odrzucone (argumenty).
+
+Kroki (maintainer):
+
+1. Na scalonym `main`: `gh workflow run Image --ref main`; zanotuj sha obrazu.
+2. Serwer: pobierz obraz i ustaw `APP_TAG` w `/opt/ai-digest/deploy.env` (§ 6).
+3. Serwer: zainstaluj ponownie ops ze scalonego `main` (§ 3), żeby `ad-ops-root` miał ciało sondy.
+4. Mac: `ssh ad-ops probe-transcripts`, potem `echo "exit=$?"`.
+5. Wpisz wynik do tabeli poniżej, następnie zamknij Open Question 2 w PRD przez `/10x-prd` i F-01 w roadmapie przez `/10x-roadmap`.
+
+Wynik z Maca (domowy adres IP) nie jest wynikiem serwera: adres z centrum danych może dostać `blocked`. Wszystkie cztery filmy mają napisy, więc `no_captions` z dopiskiem `suspect` albo `error` z `empty transcript` oznacza raczej cichą blokadę niż brak napisów; porównaj z przebiegiem z Maca (2026-11-09, kontener z gałęzi `feat/server-transcript-probe`: 8× `ok`, kod 0 — wynik z Maca, nie z serwera).
+
+### Wyniki
+
+| Data | `app_tag` | Kod wyjścia | Podstawowy (`youtube-transcript`) | Zapasowy (`yt-dlp`) | Wniosek |
+|---|---|---|---|---|---|
+| — (czeka na pierwszy przebieg) | | | | | |
+
+Pełne wyjście wklej w bloku kodu pod tabelą.

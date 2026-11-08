@@ -29,8 +29,16 @@ beforeAll(() => {
   mkdirSync(stubBin);
   stub("sudo", 'echo "SUDO $*" >>"$STUB_LOG"\nexit "${STUB_EXIT:-0}"');
   stub("logger", 'echo "LOGGER $*" >>"$STUB_LOG"');
-  // docker stub: exit code from STUB_DOCKER_EXIT.
-  stub("docker", 'echo "DOCKER $*" >>"$STUB_LOG"\nexit "${STUB_DOCKER_EXIT:-0}"');
+  // docker stub: `run` exits STUB_DOCKER_RUN_EXIT (default 0), every other subcommand STUB_DOCKER_EXIT.
+  stub(
+    "docker",
+    'echo "DOCKER $*" >>"$STUB_LOG"\nif [[ "$1" == run ]]; then exit "${STUB_DOCKER_RUN_EXIT:-0}"; fi\nexit "${STUB_DOCKER_EXIT:-0}"',
+  );
+  // timeout stub: logs, exits STUB_TIMEOUT_EXIT when set, otherwise drops its two options and execs the rest.
+  stub(
+    "timeout",
+    'echo "TIMEOUT $*" >>"$STUB_LOG"\nif [[ -n "${STUB_TIMEOUT_EXIT:-}" ]]; then exit "$STUB_TIMEOUT_EXIT"; fi\nshift 2\nexec "$@"',
+  );
 });
 beforeEach(() => writeFileSync(log, ""));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -99,6 +107,7 @@ describe("ad-ops-root", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("status");
     expect(r.out).toContain("probe-transcripts");
+    expect(r.out).not.toContain("available from F-01");
     expect(root(["help", "x"]).code).toBe(2);
   });
 
@@ -126,12 +135,75 @@ describe("ad-ops-root", () => {
     if (expected === "none" || expected === "invalid") expect(r.out).toContain("image_present=unknown\n");
   });
 
-  it("probe-transcripts is unavailable (1) without args and rejects args (2)", () => {
-    const r = root(["probe-transcripts"]);
-    expect(r.code).toBe(1);
-    expect(r.err).toContain("not available until F-01");
-    expect(r.out).not.toContain("DRY:");
-    expect(root(["probe-transcripts", "abc"]).code).toBe(2);
+  describe("probe-transcripts", () => {
+    const unescape = (t: string) => t.replace(/\\/g, "");
+    const HARDENED =
+      "--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges";
+
+    it("runs the pinned hardened container for a valid tag with the image present", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"]);
+      const err = unescape(r.err);
+      expect(r.code).toBe(0);
+      expect(r.out.startsWith(`app_tag=${SHA}\n`)).toBe(true);
+      expect(err).toContain("DRY: docker image inspect");
+      expect(err).toContain(
+        `DRY: timeout --kill-after=10 900 docker run --rm --name ad-ops-probe --pull never ${HARDENED} --memory 1g --pids-limit 256 ghcr.io/vince307/ai-digest:${SHA} probe-transcripts\n`,
+      );
+      for (const bad of [" -v ", "--env-file", " -e ", "--privileged", "--network host"]) {
+        expect(err).not.toContain(bad);
+      }
+    });
+
+    it("passes the container exit code 1 through without a timeout message", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"], { STUB_DOCKER_RUN_EXIT: "1" });
+      expect(r.code).toBe(1);
+      expect(r.err).not.toContain("timed out");
+    });
+
+    it.each([
+      ["no deploy.env", null],
+      ["invalid tag", "APP_TAG=bad;tag\n"],
+    ])("exits 1 before docker with %s", (_n, content) => {
+      if (content === null) rmSync(join(appDir, "deploy.env"), { force: true });
+      else writeEnv(content);
+      const r = root(["probe-transcripts"]);
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("APP_TAG");
+      expect(r.err).toContain("deploy/README.md § 6");
+      expect(readFileSync(log, "utf8")).not.toContain("DOCKER");
+    });
+
+    it("exits 1 when the image is not present, without docker run", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"], { STUB_DOCKER_EXIT: "1" });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("not present");
+      expect(readFileSync(log, "utf8")).not.toContain("DOCKER run");
+    });
+
+    it("on timeout 124 removes its own container and exits 1", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"], { STUB_TIMEOUT_EXIT: "124" });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("timed out after 900 s");
+      expect(unescape(r.err)).toContain("DRY: docker rm -f ad-ops-probe");
+    });
+
+    it("names an unexpected container exit code and exits 1", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"], { STUB_DOCKER_RUN_EXIT: "125" });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("125");
+    });
+
+    it("rejects arguments with exit 2", () => {
+      const r = root(["probe-transcripts", "abc"]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain("takes no arguments");
+      expect(r.err).not.toContain("defined in F-01");
+    });
   });
 
   it("unknown command and extra args exit 2", () => {

@@ -2,13 +2,16 @@ import { join } from "node:path";
 import { resolveRoot } from "./paths";
 import { defaultRunAddSourceDeps, runAddSource } from "./run-add-source";
 import { defaultRunFetchDeps, runFetch } from "./run-fetch";
+import { defaultRunProbeTranscriptsDeps, runProbeTranscripts } from "./run-probe-transcripts";
 
 async function main(): Promise<number> {
   const command = process.argv[2];
-  if (command !== "fetch" && command !== "add-source") {
-    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url>`);
+  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts") {
+    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts`);
     return 2;
   }
+  // The probe reads no file and needs no secret: it runs before the root and .env are touched.
+  if (command === "probe-transcripts") return runProbeTranscripts(defaultRunProbeTranscriptsDeps(), process.argv.slice(3));
   // AI_DIGEST_ROOT is read from the real process environment only: inside .env it has no effect.
   const root = resolveRoot(process.env);
   try {
