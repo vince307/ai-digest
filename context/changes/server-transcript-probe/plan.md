@@ -556,14 +556,14 @@ Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no
 
 #### Automated
 
-- [ ] 1.1 Red first: new transcript and runner tests fail; every other test file passes
-- [ ] 1.2 Green: transcript and runner tests pass (28 tests in 3 files)
-- [ ] 1.3 Dependency pinned: youtube-transcript exactly 1.3.1, frozen offline install succeeds
-- [ ] 1.4 Local real run on the Mac host: 4 youtube-transcript rows ok, 4 yt-dlp rows error (not installed), exit 1, quoted as Mac evidence
-- [ ] 1.5 Deliberate break + meta-check: error-class-only classification, exit-0-as-ok, raw newline in detail each go red and are restored
-- [ ] 1.6 Rule files: validate-rule-files.sh PASS
-- [ ] 1.7 Scope: diff limited to package files, AGENTS.md, cli.ts, the probe modules and the change dir
-- [ ] 1.8 Local gate green in contract order (baseline 301/16 + delta)
+- [x] 1.1 Red first: new transcript and runner tests fail; every other test file passes
+- [x] 1.2 Green: transcript and runner tests pass (28 tests in 3 files)
+- [x] 1.3 Dependency pinned: youtube-transcript exactly 1.3.1, frozen offline install succeeds
+- [x] 1.4 Local real run on the Mac host: 4 youtube-transcript rows ok, 4 yt-dlp rows error (not installed), exit 1, quoted as Mac evidence
+- [x] 1.5 Deliberate break + meta-check: error-class-only classification, exit-0-as-ok, raw newline in detail each go red and are restored
+- [x] 1.6 Rule files: validate-rule-files.sh PASS
+- [x] 1.7 Scope: diff limited to package files, AGENTS.md, cli.ts, the probe modules and the change dir
+- [x] 1.8 Local gate green in contract order (baseline 301/16 + delta)
 
 #### Manual
 
