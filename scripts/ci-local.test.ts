@@ -56,7 +56,7 @@ while [ $# -gt 0 ]; do
 done
 if [ "$post" = 1 ]; then
   n="$(cat "$STUB_DIR/refuse-$state" 2>/dev/null || echo 0)"
-  if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$STUB_DIR/refuse-$state"; echo "refused" >>"$STUB_DIR/refusals"; exit 1; fi
+  if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$STUB_DIR/refuse-$state"; echo "refused" >>"$STUB_DIR/refusals"; echo "gh: HTTP 502 refused $state" >&2; exit 1; fi
   if [ "$state" = pending ] && [ -f "$STUB_DIR/hold-pending" ]; then
     touch "$STUB_DIR/pending-in-flight"; sleep 2; touch "$STUB_DIR/pending-done"
   fi
@@ -564,6 +564,36 @@ describe("status hardening", () => {
     expect(s[1]).toBe("error|ci-local|error: the run ended before the final status");
     expect(s).toHaveLength(2);
   }, 15000);
+
+  it("says LEFT PENDING on the terminal and in the summary when the fallback error is refused twice", () => {
+    writeFileSync(join(stub, "refuse-success"), "2");
+    writeFileSync(join(stub, "refuse-error"), "2");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("LEFT PENDING");
+    expect(r.err).toContain("HTTP 502 refused error");
+    expect(run(["--log", sha]).out).toMatch(/^left-pending ci-local /m);
+    expect(read("refusals").split("\n").filter(Boolean)).toHaveLength(4);
+    expect(statuses().at(-1)).toMatch(/^pending\|/);
+  });
+
+  it("retries the fallback error once and does not claim LEFT PENDING when the retry lands", () => {
+    writeFileSync(join(stub, "refuse-success"), "2");
+    writeFileSync(join(stub, "refuse-error"), "1");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(3);
+    expect(statuses().at(-1)).toMatch(/^error\|ci-local\|error: the final status/);
+    expect(read("refusals").split("\n").filter(Boolean)).toHaveLength(3);
+    expect(r.err).not.toContain("LEFT PENDING");
+  });
+
+  it("reports LEFT PENDING on the terminal also when the run died inside a job", () => {
+    writeFileSync(join(stub, "run-rc"), "1");
+    writeFileSync(join(stub, "refuse-error"), "2");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("LEFT PENDING");
+  });
 
   it("exits 2 without calling gh when CI_LOCAL_CONTEXT is not a plain name", () => {
     expect(run([sha], { env: { CI_LOCAL_CONTEXT: 'a" or true' } }).code).toBe(2);

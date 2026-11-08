@@ -21,13 +21,15 @@
 # a lock directory without a record is refused for a minute, then taken over); a dead holder's lock is taken over, and a
 # status-mode taker posts `error: interrupted (run <id>)` on the dead run's sha while its newest status is still that
 # run's pending (a --no-status taker only prints the sha).
-# Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>", or
-# "reused <parent> <reason>").
+# Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>",
+# "reused <parent> <reason>", or "left-pending <context> <message>").
 # Commit status (unless --no-status): context CI_LOCAL_CONTEXT (default ci-local) through gh — pending once the run
 # starts ("running: <jobs> (run <sha12>-<pid>, start <UTC>)"), then success ("<jobs> passed (<N> min)") or failure ("failed: <jobs> (ok: <jobs>)"). Only a run of every job sets a status: `--jobs` needs `--no-status`.
 # With a status the commit must be known to GitHub (else exit 2, "push it first"). A final status refused is retried once
 # (CI_LOCAL_RETRY_SLEEP seconds, default 2), then exit 3; a run that ends after `pending` without a final state posts
-# `error: <reason>`; a run killed outright is repaired by the next status-mode run (see the lock).
+# `error: <reason>` (retried once too); if GitHub refuses that as well the terminal says LEFT PENDING with gh's message
+# and the summary gets "left-pending <context> <message>"; a run killed outright is repaired by the next status-mode run
+# (see the lock).
 # Reuse (status mode only, never with --full or --no-status): when for some parent the diff is empty ("same tree") or
 # touches only .md and .env files under context/ (any other file there, whatever its extension or none, runs the jobs)
 # and that parent's newest status in CI_LOCAL_CONTEXT is success, the commit gets "green on <parent12>, reused
@@ -144,11 +146,17 @@ git -C "$repo_root" cat-file -e "$sha^{commit}" 2>/dev/null || die "$sha is not 
 
 # --- Status mode: the commit is known to GitHub; a green parent may stand in for the run -----------------------------------
 
-# post_final <state> <description>: one retry after a pause; false when GitHub refused twice.
+# post_final <state> <description>: one retry after a pause; false when GitHub refused twice. The second try's stderr is
+# kept in post_err and re-emitted on failure (cleanup reports it on the terminal).
+post_err=""
 post_final() {
   post_status "$1" "$2" 2>/dev/null && return 0
   sleep "${CI_LOCAL_RETRY_SLEEP:-2}"
-  post_status "$1" "$2"
+  if post_err="$(post_status "$1" "$2" 2>&1)"; then
+    return 0
+  fi
+  [[ -z "$post_err" ]] || echo "$post_err" >&2
+  return 1
 }
 
 # reuse_from <parent>: true (after posting and exiting) only when the diff to the parent cannot change the jobs' result
@@ -229,10 +237,14 @@ rm_ids() {
 }
 
 cleanup() {
-  # Never leave a posted pending behind: a run that ends without a final state says so.
+  # Never leave a posted pending behind: a run that ends without a final state says so (retried once); when GitHub
+  # refuses that too, the commit stays pending and the terminal (fd 4) and the summary say so.
   if [[ "$pending_posted" == 1 && "$final_done" == 0 ]]; then
     final_done=1
-    post_status error "error: ${err_reason:-the run ended before the final status}" 2>/dev/null || true
+    if ! post_final error "error: ${err_reason:-the run ended before the final status}" 2>/dev/null; then
+      echo "ad-ci: error: $sha LEFT PENDING on GitHub (status $CONTEXT): $post_err" >&4
+      echo "left-pending $CONTEXT $(tr '\n' ' ' <<<"$post_err")" >>"$logs/summary" || true
+    fi
   fi
   rm_ids "$(docker_ ps -aq --filter "label=ad-ci-local.run=$run" 2>/dev/null || true)"
   # The image smoke's own `docker run --rm` containers carry no label: find them by the image they run.
