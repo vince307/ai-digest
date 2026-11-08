@@ -673,10 +673,10 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 #### Automated
 
-- [ ] 2.1 `bash -n` and shellcheck clean on `install-ops.sh` and `install-ops.test.sh`
-- [ ] 2.2 Container test ends `ALL PASSED`: modes, visudo, `sshd -T` per user, one sudo rule, `env_reset`, forced command, CoiledSpring fixture identical, second run no changes
-- [ ] 2.3 Deliberate break: missing `ForceCommand` and `Match User ad-ops,ops` each fail the test (installer self-check and, with it bypassed, the test's own check), restored, meta-check recorded
-- [ ] 2.4 `src` diff empty; local gate green in contract order, Vitest baseline + Phase 1 delta
+- [x] 2.1 `bash -n` and shellcheck clean on `install-ops.sh` and `install-ops.test.sh` — SHA
+- [x] 2.2 Container test ends `ALL PASSED`: modes, visudo, `sshd -T` per user, one sudo rule, `env_reset`, forced command, CoiledSpring fixture identical, second run no changes — SHA
+- [x] 2.3 Deliberate break: missing `ForceCommand` and `Match User ad-ops,ops` each fail the test (installer self-check and, with it bypassed, the test's own check), restored, meta-check recorded — SHA
+- [x] 2.4 `src` diff empty; local gate green in contract order, Vitest baseline + Phase 1 delta — SHA
 
 ### Phase 3: Engine image and workflow `Image`
 

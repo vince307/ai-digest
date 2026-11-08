@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Integration test of deploy/ops/install-ops.sh in a throwaway Ubuntu 24.04 container, without Docker or systemd.
+# From the repo root:
+#   docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh
+# Env: INSTALL_SH (default /src/deploy/ops/install-ops.sh) lets a break experiment point at a scratch copy.
+# Checks: files and modes, visudo, sshd -t, the effective sshd config for ad-ops/ops/root, the sudo rule end to end
+# through the forced command (and that sudo's env_reset drops the caller's hooks), rejections, a CoiledSpring fixture
+# left byte-identical, and that a second run changes nothing.
+set -euo pipefail
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+pass() {
+  echo "PASS: $*"
+}
+
+INSTALL_SH="${INSTALL_SH:-/src/deploy/ops/install-ops.sh}"
+SRC="$(dirname "$INSTALL_SH")"
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q >/dev/null
+apt-get install -y -q sudo openssh-server >/dev/null
+ssh-keygen -A >/dev/null
+install -d -m 755 /run/sshd
+
+# The fake CoiledSpring setup that is already on the shared VPS.
+useradd --create-home --shell /bin/bash ops
+printf '#!/bin/sh\necho cs-ops stub\n' >/usr/local/sbin/cs-ops
+chmod 755 /usr/local/sbin/cs-ops
+printf 'ops ALL=(root) NOPASSWD: /usr/local/sbin/cs-ops-root\n' >/etc/sudoers.d/coiled-spring-ops
+chmod 440 /etc/sudoers.d/coiled-spring-ops
+printf 'Match User ops\n    ForceCommand /usr/local/sbin/cs-ops\n    PermitTTY no\n' \
+  >/etc/ssh/sshd_config.d/60-coiled-spring-ops.conf
+fixture="/usr/local/sbin/cs-ops /etc/sudoers.d/coiled-spring-ops /etc/ssh/sshd_config.d/60-coiled-spring-ops.conf"
+# shellcheck disable=SC2086 # intentional word splitting of the fixture list
+fixture_before="$(sha256sum $fixture)"
+
+match="host=vps,addr=100.64.0.1"
+ops_before="$(sshd -T -C "user=ops,$match")"
+root_before="$(sshd -T -C "user=root,$match")"
+grep -qx 'forcecommand /usr/local/sbin/cs-ops' <<<"$ops_before" || fail "fixture: ops has no forced command"
+
+first="$(bash "$INSTALL_SH" 2>&1)" || fail "first run failed (installer exit non-zero): $first"
+echo "$first"
+
+for f in ad-ops ad-ops-root; do
+  [[ "$(stat -c '%a %U:%G' "/usr/local/sbin/$f")" == "755 root:root" ]] || fail "/usr/local/sbin/$f mode/owner"
+  cmp -s "$SRC/$f" "/usr/local/sbin/$f" || fail "/usr/local/sbin/$f content"
+done
+[[ "$(stat -c '%a %U:%G' /etc/sudoers.d/ai-digest-ops)" == "440 root:root" ]] || fail "sudoers mode/owner"
+[[ "$(stat -c '%a %U:%G' /etc/ssh/sshd_config.d/61-ai-digest-ops.conf)" == "644 root:root" ]] || fail "sshd drop-in mode/owner"
+[[ "$(stat -c '%a %U:%G' /home/ad-ops/.ssh)" == "700 ad-ops:ad-ops" ]] || fail "~ad-ops/.ssh mode"
+[[ "$(stat -c '%a %U:%G' /home/ad-ops/.ssh/authorized_keys)" == "600 ad-ops:ad-ops" ]] || fail "authorized_keys mode"
+[[ "$(stat -c '%a %U:%G' /opt/ai-digest)" == "755 root:root" ]] || fail "/opt/ai-digest mode/owner"
+[[ " $(id -nG ad-ops) " != *" docker "* ]] || fail "ad-ops is in group docker"
+pass "files, modes and owners"
+
+visudo -cq || fail "visudo -c"
+sshd -t || fail "sshd -t"
+pass "visudo -c and sshd -t"
+
+ad_config="$(sshd -T -C "user=ad-ops,$match")"
+for line in "forcecommand /usr/local/sbin/ad-ops" "disableforwarding yes" "permittty no" "passwordauthentication no" \
+  "kbdinteractiveauthentication no" "allowtcpforwarding no" "allowstreamlocalforwarding no" "x11forwarding no" \
+  "allowagentforwarding no" "permittunnel no"; do
+  grep -qx "$line" <<<"$ad_config" || fail "sshd -T for ad-ops lacks: $line"
+done
+pass "sshd: forced command and no forwarding for ad-ops"
+
+[[ "$(sshd -T -C "user=ops,$match")" == "$ops_before" ]] || fail "effective sshd config of ops changed"
+grep -qx 'forcecommand /usr/local/sbin/cs-ops' <<<"$(sshd -T -C "user=ops,$match")" || fail "ops lost its forced command"
+[[ "$(sshd -T -C "user=root,$match")" == "$root_before" ]] || fail "effective sshd config of root changed"
+pass "sshd: ops and root effective config unchanged (drop-in Match scoped to ad-ops)"
+
+sudo_rules="$(sudo -l -U ad-ops)"
+grep -qF "(root) NOPASSWD: /usr/local/sbin/ad-ops-root" <<<"$sudo_rules" || fail "sudo rule missing: $sudo_rules"
+[[ "$(grep -c NOPASSWD <<<"$sudo_rules")" == 1 ]] || fail "ad-ops has more than one sudo rule"
+if su ad-ops -s /bin/bash -c 'sudo -n /bin/true' 2>/dev/null; then
+  fail "ad-ops can sudo /bin/true"
+fi
+pass "the only sudo rule is ad-ops-root"
+
+# The forced command as sshd runs it: ad-ops's shell with -c, the command in SSH_ORIGINAL_COMMAND.
+# $2 is an optional prefix of extra caller environment assignments.
+as_ops() {
+  su ad-ops -s /bin/bash -c "${2:-}SSH_ORIGINAL_COMMAND=$(printf '%q' "$1") /usr/local/sbin/ad-ops"
+}
+help_out="$(as_ops help)" || fail "ad-ops: help failed"
+grep -q "probe-transcripts" <<<"$help_out" || fail "ad-ops: help output: $help_out"
+
+status_out="$(as_ops status 2>&1)" || fail "ad-ops: status failed: $status_out"
+grep -qx 'app_tag=none' <<<"$status_out" || fail "ad-ops: status: $status_out"
+grep -qx 'image_present=unknown' <<<"$status_out" || fail "ad-ops: status: $status_out"
+
+# env_reset: a valid sha in a caller-chosen dir, with every hook of ad-ops-root set in the caller's environment.
+install -d /tmp/evil
+printf 'APP_TAG=%s\n' "$(printf 'a%.0s' $(seq 1 40))" >/tmp/evil/deploy.env
+evil_out="$(as_ops status "AD_OPS_APP_DIR=/tmp/evil AD_OPS_DRY_RUN=1 AD_OPS_TEST_PATH=/tmp/evil " 2>&1)" ||
+  fail "ad-ops: status with hostile env failed: $evil_out"
+grep -qx 'app_tag=none' <<<"$evil_out" || fail "env_reset: AD_OPS_APP_DIR leaked: $evil_out"
+grep -qx 'image_present=unknown' <<<"$evil_out" || fail "env_reset: status changed: $evil_out"
+grep -q 'DRY:\|AUDIT:' <<<"$evil_out" && fail "env_reset: AD_OPS_DRY_RUN leaked: $evil_out"
+# Positive control: ad-ops-root as root with the same env does honour the hooks, so the test above can fail.
+ctl="$(AD_OPS_APP_DIR=/tmp/evil AD_OPS_DRY_RUN=1 /usr/local/sbin/ad-ops-root status 2>&1)"
+grep -qx "app_tag=$(printf 'a%.0s' $(seq 1 40))" <<<"$ctl" || fail "control: hooks not honoured as root: $ctl"
+pass "status works; sudo env_reset drops AD_OPS_APP_DIR, AD_OPS_DRY_RUN and AD_OPS_TEST_PATH"
+
+for bad in "status; id" "bash" "scp -t /tmp"; do
+  code=0
+  as_ops "$bad" >/dev/null 2>&1 || code=$?
+  [[ "$code" == 2 ]] || fail "ad-ops: '$bad' not rejected (exit $code)"
+done
+code=0
+su ad-ops -s /bin/bash -c "/usr/local/sbin/ad-ops-root help" >/dev/null 2>&1 || code=$?
+[[ "$code" == 1 ]] || fail "ad-ops-root ran without sudo (exit $code)"
+pass "forced command reaches ad-ops-root through sudo; rejections hold"
+
+second="$(bash "$INSTALL_SH" 2>&1)" || fail "second run failed: $second"
+grep -q "changed:" <<<"$second" && fail "second run changed something: $second"
+grep -qx "install-ops: done: no changes" <<<"$second" || fail "second run: $second"
+pass "second run: no changes"
+
+# shellcheck disable=SC2086 # intentional word splitting of the fixture list
+[[ "$(sha256sum $fixture)" == "$fixture_before" ]] || fail "CoiledSpring fixture files changed"
+pass "CoiledSpring fixture byte-identical after both runs"
+
+echo "ALL PASSED"
