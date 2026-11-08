@@ -485,5 +485,5 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 - [x] 4.10 [reviewer] Runbook § 11 complete and consistent with the script header; no stale Actions claim — 1abfdba
 - [ ] 4.11 [reviewer] (CI at ship) PR head has `ci-local` `success`, description `gate ops-check image passed (N min)` or `green on <12-hex>, reused (…)` (`gh api repos/vince307/ai-digest/commits/<sha>/status`)
-- [ ] 4.12 [human] Optional: add `scripts/ci-local.sh *` to `sandbox.excludedCommands`
-- [ ] 4.13 [human] Acknowledge the narrowed reuse rule (code files under `context/` disable reuse)
+- [x] 4.12 [human] Optional: add `scripts/ci-local.sh *` to `sandbox.excludedCommands` — accepted — maintainer adds it after the run (run-log 2026-11-08)
+- [x] 4.13 [human] Acknowledge the narrowed reuse rule (code files under `context/` disable reuse) — acknowledged by the maintainer in chat (run-log 2026-11-08, "**2026-11-08** — Maintainer (in chat, mid-run)": accepts the narrowed reuse rule, then numbered 3.14)

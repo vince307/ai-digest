@@ -1,73 +1,50 @@
 # Handoff — `ci-local` (slice fix:ci-local)
 
-The `/10x-impl-review ci-local` step wrote this: full-plan review (phases 1–4) is done, 4 warnings were fixed in `1abfdba`, and the verdict is `MERGE: CLEAR`. Do not post a `ci-local` status before the push: the ship step posts it on the PR head and the merge sha. Row 4.11 is checked only then.
+The ARCHIVE + SHIP step wrote this final pre-merge state: the change is archived, the branch is pushed with a PR, and the PR head gets its `ci-local` status from `scripts/ci-local.sh`. PR URL, CI statuses, `prev_sha`, merge sha and the merge sha's `ci-local` are recorded in `context/runs/2026-11-08-ci-local/run-log.md`, not here: after the merge this file is on `main` and must not be committed again.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/ci-local` (cut from `main` at `53c7bb4`; `origin/main` 27e9a4f merged in at `b02419a`) |
-| Commits | plan-stage docs, phases 1–4 (`1b57c0a`, `b9f3c0c`, `a262de8`, `02ced84`), `fix(ci-local): poprawki z impl-review…` `1abfdba`, then `docs(ci-local): impl review` |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 3: 4.11 `[reviewer]` (CI at ship), 4.12 and 4.13 `[human]` |
-| Working tree | clean after the commit |
+| Commits | plan-stage docs, phases 1–4 (`1b57c0a`, `b9f3c0c`, `a262de8`, `02ced84`), impl-review fixes `1abfdba`, `docs(ci-local): impl review` `d3d299a`, ship docs (human rows, ci-gate follow-up closed, this handoff), `chore(archive): zamknij ci-local`, then `docs(ci-local): dowody z CI` (row 4.11) |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-08-ci-local/run-log.md` |
+| `change.md` status | `archived` (folder `context/archive/2026-11-08-ci-local/`) |
+| `## Progress` rows remaining | 1 at the archive commit: 4.11 `[reviewer]` (CI at ship), ticked by the `docs(ci-local): dowody z CI` commit from the PR head's `ci-local` status |
+| Working tree | clean at each commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `scripts/ci-local.sh` | fixes: lock takeover only of a lock dir (`rm -f pid` + `rmdir`), release only when `pid` is `$$` (`cleanup`); stale sweep `rmi -f` by `Repository:Tag` reference; `CONTEXT` checked against `^[A-Za-z0-9._/-]+$` (exit 2); header (usage, limits, descriptions, `reused` summary line); `run_job` comment |
-| `scripts/ci-local.test.ts` | +2 tests (`never wipes a non-lock directory…`, `exits 2 without calling gh when CI_LOCAL_CONTEXT…`), sweep tests now expect references; `git()` strips `GIT_*`; inner `commitFile` and a dead write removed |
-| `.github/workflows/ci.yml` | header comment about `CI_WORKFLOW`/`CI_JOBS` corrected |
-| `deploy/README.md` | § 11: limits, pending/failure texts, cleanup order and sweep filters, lock ownership and overrides, summary format, exit 2 reasons |
-| `context/changes/ci-local/reviews/impl-review.md` | review report, F1–F10, ends `MERGE: CLEAR` |
-| `context/changes/ci-local/follow-ups/review-fixes.md` | +2 entries with `Trigger:` (F4 reduced env for the smoke; F6/F7 signal and lock windows) |
-| `context/changes/ci-local/plan.md`, `change.md`, `handoff.md` | rows 1.9, 2.5, 3.7, 4.10 ticked (`1abfdba`), status, this file |
+| `context/changes/ci-local/plan.md` (archived) | rows 4.12 and 4.13 ticked from the maintainer's chat acceptance (run-log 2026-11-08); 4.11 ticked after CI |
+| `context/archive/2026-11-07-ci-gate/follow-ups/review-fixes.md` | "Widen the standing authorisation" closed with a pointer to this change (follow-up 3 of this change) |
+| `context/changes/ci-local/handoff.md` (archived) | this file |
+| `context/changes/ci-local/change.md` (archived) | `status: archived`, `archived_at` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `pnpm lint` | exit 0 |
-| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | exit 0 |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 16 files / 276 tests = baseline 15/225 + 1 file / +51 (+49 phases 1–3, +2 this review) |
-| `pnpm build` | exit 0 |
-| shellcheck `v0.11.0` + `bash -n` on `ci-local.sh`, `gate.sh` | clean (one SC2015 introduced by the fix was rewritten as `if`) |
-| `scripts/ci-local.sh --no-status 7eb50c0…` (whole call, sandbox off) | exit 0; gate 35 s, ops-check 30 s, image 11 s; installer and smoke `ALL PASSED` |
-| same on scratch commit `71104ac` (tree = `1abfdba`'s tree `3fd48b6`) | exit 0; gate 27 s (Vitest 276/16 in bash 5), ops-check 25 s, image 8 s. An earlier scratch run `3ad1fba` went red in `gate` on TS2769 in the review's own test edit, fixed before the commit |
-| Leftovers / tag invariant | no `label=ad-ci-local` container, no `ad-ci-app` image, no lock, no `ad-ci.*` temp dir; ids of `ubuntu:24.04`, `node:22.22.3-bookworm`, `node:22.22.3-bookworm-slim`, `node:22-bookworm` unchanged |
-| `gh api …/commits/27e9a4f…` `--jq .sha` (read-only) | the sha. An unpushed sha returns HTTP 422 with error JSON on stdout, which does not equal the sha, so the script exits 2 with "push it first" |
-| `gh api …/commits/27e9a4f…/status` (read-only) | `{"state":"pending","total_count":0,"statuses":[]}`; the script's reuse jq prints empty, so there is no reuse. No status posted |
-| Deliberate break: sweep filter changed to `label=ci-local` | 3 isolation tests red; restored; 49/49 green. Meta-check: the tests spawn the real script and assert on the docker argv |
-| TDD for the fixes | 4 tests went red first (lock wipe, two sweep-by-reference tests, context check), then green |
-| Hook bypass | none: `.claude/settings.json` and hooks are older than the branch; no `--no-verify` |
+| Local gate | not re-run in this step: only `context/` files changed since `d3d299a`, whose gate the impl-review step and the orchestrator observed (inherited: 276 tests / 16 files = baseline 225/15 + 51 / +1) |
+| `scripts/ci-local.sh <PR head>` | the real CI of this change; results in the run log and the PR |
 | E2E | none in phase 1 (profile § 11 E2E=off) |
 
 ## 4. Next command
 
-`/10x-archive ci-local`
+`none — shipped`
 
 ## 5. Open
 
-- [ ] 4.11 `[reviewer]` (CI at ship): after the push, run `scripts/ci-local.sh <PR head sha>` with the status on, then `gh api repos/vince307/ai-digest/commits/<sha>/status` must show `ci-local` `success` with the specified description.
-- [ ] 4.12 `[human]` optional: add `scripts/ci-local.sh *` to `sandbox.excludedCommands`.
-- [ ] 4.13 `[human]` acknowledge the narrowed reuse rule (code files under `context/` disable reuse in `reuse_from`).
-- Follow-ups in `follow-ups/review-fixes.md`:
-  - F-02 retires `Image`.
-  - test-plan refresh.
-  - Archive closes the ci-gate entry.
-  - `job_image` runs with a reduced env (F4).
-  - Signal and lock windows in `post_status`/`finish`/lock block (F6, F7).
-- Observations F8 (`reuse_from` on a root commit), F9 (`job_ops_check` uses `ls-tree` without `-z`) and F10 (order and description drifts) are recorded in the review only.
-- `$TMPDIR` holds `ad-ci-idx2`/`ad-ci-idx3` index files left by earlier phase agents. Not this step's; not removed.
-- Archived plan `2026-11-08-vps-agent-ops` expects an `Image` run via `workflow_run`; name it in the PR body (`gh workflow run Image --ref main`).
-- Bootstrap: `main` has no `ci-local` status until the ship step runs the script on the merge sha.
+- [human] 4.12 accepted: the maintainer adds `scripts/ci-local.sh *` to `sandbox.excludedCommands` after the run.
+- [human] remove the stale `Bash(ssh ad-ops *)` exclusion entry (the working form is the bare pattern, profile § 8).
+- A new server image now needs `gh workflow run Image --ref main`; the archived `2026-11-08-vps-agent-ops` plan's [human] row expecting an `Image` run via `workflow_run` no longer applies.
+- `.github/workflows/image.yml`: inert `pull_request`/`workflow_run` expressions remain in job `if` and `concurrency`.
+- Follow-ups in `follow-ups/review-fixes.md` (archived): F-02 retires `Image`; test-plan refresh; F4 reduced env for `job_image`; F6/F7 signal and lock windows in `post_status`/`finish`.
+- Bootstrap: `main` has a `ci-local` status only after the ship step runs the script on the merge sha.
 
 ## 6. Autonomous decisions
 
-- **Triage** (no human). F1–F3 and F5 were fixed now, because each fix is cheap and covered by a test or a doc. F4 was deferred: a reduced env for the smoke needs a new proof of how Docker Desktop resolves its context. It would be fixed now if a run of a third-party commit were planned. F6–F10 are recorded only: their windows are theoretical for one maintainer running by hand. A stuck `pending` would change that.
-- **`rmi -f` by reference rather than plain `rmi`.** `-f` on a tag only untags when other tags share the id. A plain `rmi` would leave a killed run's image in place while a stopped smoke container still uses it.
-- **Row 4.11 left open.** It needs a status posted on the PR head, and this step must never post one. **MERGE: CLEAR** is still correct because the row is an at-ship check, not a criterion unmet now. It would be BLOCKED if the ship run were red.
-- **Rows 1.9, 2.5, 3.7, 4.10 ticked** with the fix sha. 2.5 holds for every non-signal path; the signal windows are F7.
-- **Real runs.** HEAD was not pushed, so the full run used `--no-status` on HEAD and on a scratch commit object with the fixed tree (`commit-tree`, no ref moved). No push, no status posted, no dispatch, no GHCR.
+- **Archive with 1 pending manual row (4.11).** Chosen: `Continue archiving (Recommended)` (0 automated, 1 manual pending). Rejected: resume implementation. Why: 4.11 is an at-ship row that only a posted status can prove; the step prompt orders archive before push. Would change it: an automated row left pending.
+- **No SHA repointing.** The PR merges with `--merge` (no squash), so every phase sha stays in `main`'s history. Would change it: a squash merge.
+- **4.12 and 4.13 ticked without a sha** from the run-log line "Maintainer (in chat, mid-run)" (rows then numbered 3.13/3.14). Would change it: the maintainer retracting either acceptance.
