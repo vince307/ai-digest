@@ -682,13 +682,13 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 #### Automated
 
-- [x] 3.1 `docker build --platform linux/amd64 -t ai-digest:local .` exits 0
-- [x] 3.2 Image smokes pass: better-sqlite3, yt-dlp version, claude version, yt-dlp.conf, `fetch` exit 2, no `.env`/`data`/`context`/`.git`, uid 1000, env
-- [x] 3.3 Pins agree: pnpm vs `packageManager`, Node vs `.nvmrc`, yt-dlp checksum vs `SHA2-256SUMS`
-- [x] 3.4 actionlint clean on both workflows; `with:` keys exist at the pinned shas
-- [x] 3.5 Workflow invariants: name, triggers, guard, `packages: write` only in `publish` (never on PR), push only in `publish`, per-sha concurrency, sha check, no `latest`, sha-pinned `uses:`, `ci.yml` unchanged
-- [x] 3.6 Deliberate break: bad checksum fails the build, dropped `.env` ignore reds the smoke in a scratch context, restored, meta-check recorded
-- [x] 3.7 `src` diff empty; local gate green in contract order, Vitest baseline + Phase 1 delta
+- [x] 3.1 `docker build --platform linux/amd64 -t ai-digest:local .` exits 0 — 36fe25b
+- [x] 3.2 Image smokes pass: better-sqlite3, yt-dlp version, claude version, yt-dlp.conf, `fetch` exit 2, no `.env`/`data`/`context`/`.git`, uid 1000, env — 36fe25b
+- [x] 3.3 Pins agree: pnpm vs `packageManager`, Node vs `.nvmrc`, yt-dlp checksum vs `SHA2-256SUMS` — 36fe25b
+- [x] 3.4 actionlint clean on both workflows; `with:` keys exist at the pinned shas — 36fe25b
+- [x] 3.5 Workflow invariants: name, triggers, guard, `packages: write` only in `publish` (never on PR), push only in `publish`, per-sha concurrency, sha check, no `latest`, sha-pinned `uses:`, `ci.yml` unchanged — 36fe25b
+- [x] 3.6 Deliberate break: bad checksum fails the build, dropped `.env` ignore reds the smoke in a scratch context, restored, meta-check recorded — 36fe25b
+- [x] 3.7 `src` diff empty; local gate green in contract order, Vitest baseline + Phase 1 delta — 36fe25b
 
 #### Manual
 
