@@ -7,11 +7,11 @@ Written by the `/10x-impl-review` step of run `2026-11-08-reuse-allowlist`: full
 | | |
 |---|---|
 | Branch | `feat/ci-local-reuse-allowlist`, cut from `main` at `676f1db` |
-| Commits | 6 up to `0b93453` (5 docs + code `4dafad3`) + this step's `docs(ci-local-reuse-allowlist): impl review` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 2 (1.9 [reviewer] CI at ship, 1.10 [human]) |
-| Working tree | clean after the review commit |
+| Commits | review `393f51a`, 1.10 acceptance `9c43b13`, archive `a01d0c2` (`chore(archive): zamknij ci-local-reuse-allowlist`), this handoff |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-08-reuse-allowlist/run-log.md |
+| `change.md` status | `archived` (folder `context/archive/2026-11-08-ci-local-reuse-allowlist/`; roadmap: no item with this Change ID, untouched) |
+| `## Progress` rows remaining | 1 (1.9 [reviewer] CI at ship — ticked by the ship step from the PR head's `ci-local` status) |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
@@ -40,17 +40,19 @@ Written by the `/10x-impl-review` step of run `2026-11-08-reuse-allowlist`: full
 
 ## 4. Next command
 
-`/10x-archive ci-local-reuse-allowlist`
+none — shipped
 
 ## 5. Open
 
 - [ ] 1.9 [reviewer] (CI at ship): `scripts/ci-local.sh <PR head sha>` → `ci-local` `success`, description `^gate ops-check image passed \([0-9]+ min\)$` (matches `finish success "$passed passed (… min)"` in `scripts/ci-local.sh`).
-- [ ] 1.10 [human]: acknowledge the narrower reuse rule (only `.md`/`.env` under `context/` reuse).
+- [x] 1.10 [human]: ticked in `9c43b13`, citing the run-log line "21:57 impl-review GATE PASS" (maintainer chat request = acceptance).
 - Known risk (plan.md `## Known risks`): run `CI_RUN_CMD` only on the PR head; its parents carry no `ci-local` status.
 - Observations F1–F3 in `reviews/impl-review.md` need no action; no follow-ups written.
 - Out of scope: audit F2–F13 (incl. F11 in `reuse_from`), PR #13.
 
 ## 6. Autonomous decisions
+
+- Archive step: `/10x-archive` warnings (1 pending manual row 1.9; 1.10 without a SHA suffix, a human acceptance) → `Continue archiving` (Recommended: manual-only pending). Would change: any pending automated row.
 
 - Ran the review inline instead of the skill's two subagents: the code diff is 3 files / ~22 lines and every check was run directly. Would change: a diff touching more files or modules.
 - Triage menu ("Triage now / later / Done") → resolved in place: all findings are OBSERVATIONs, recorded with `Decision: RECORDED`, no fixes, no follow-ups. Would change: any WARNING or CRITICAL.
