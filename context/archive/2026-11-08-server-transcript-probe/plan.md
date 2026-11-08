@@ -582,7 +582,7 @@ Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no
 
 #### Manual
 
-- [ ] 2.7 [reviewer] (CI at ship) image job log shows the three new PASS lines before ALL PASSED
+- [x] 2.7 [reviewer] (CI at ship) image job log shows the three new PASS lines before ALL PASSED — CI ci-local@de628ec
 
 ### Phase 3: ad-ops-root probe body, runbook § 12 and seam sweep, test-first
 
@@ -600,7 +600,7 @@ Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no
 #### Manual
 
 - [x] 3.9 [reviewer] cmd_probe_transcripts, usage and runbook § 8/§ 12 agree; no caller input, mount or secret reaches docker — 7c5936a (impl-review)
-- [ ] 3.10 [reviewer] (CI at ship) ops-check log shows the probe-transcripts without APP_TAG PASS line
+- [x] 3.10 [reviewer] (CI at ship) ops-check log shows the probe-transcripts without APP_TAG PASS line — CI ci-local@de628ec
 - [ ] 3.11 [human] Dispatch Image on merged main and note the sha
 - [ ] 3.12 [human] Server: pull the new image and set APP_TAG
 - [ ] 3.13 [human] Server: re-install ops from merged main
