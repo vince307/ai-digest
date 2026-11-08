@@ -14,7 +14,8 @@ Zakres: dostęp tylko do odczytu (`status`, `probe-transcripts`) i obraz silnika
 | `deploy/ops/*.test.*`               | testy: Vitest (shim, skrypt roota) i test instalatora w kontenerze Ubuntu 24.04                              |
 | `scripts/prod-common.sh`, `scripts/prod-current-sha.sh` | po stronie Maca: `ssh ad-ops status` -> pełny sha produkcji (`PROD_CURRENT_SHA_CMD`, krok 9)   |
 | `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf` | obraz silnika (Node 22, yt-dlp, Claude CLI)                                                  |
-| `.github/workflows/image.yml`       | workflow `Image`: buduje i wypycha `ghcr.io/vince307/ai-digest:<sha>` po zielonym `CI` na `main`            |
+| `.github/workflows/image.yml`       | workflow `Image`, uruchamiany ręcznie (`gh workflow run Image --ref main`): wypycha `ghcr.io/vince307/ai-digest:<sha>` |
+| `scripts/ci-local.sh`, `scripts/ci-local/` | lokalne CI na Macu (status `ci-local`), patrz § 11 |
 
 Nazwy są celowo osobne: `ad-ops`, `/opt/ai-digest`, `/etc/sudoers.d/ai-digest-ops`, `/etc/ssh/sshd_config.d/61-ai-digest-ops.conf`. Ten sam VPS obsługuje konto `ops` CoiledSpring (alias `cs-ops` na Macu, wymuszona komenda `/usr/local/sbin/cs-ops`) i jego użytkownika `deploy`; nic tutaj ich nie dotyka, a instalator porównuje efektywną konfigurację `sshd` dla `ops` i `root` przed i po (przy różnicy cofa zmianę i przerywa).
 
@@ -87,7 +88,7 @@ Host ad-ops
 
 ## 6. Obraz z GHCR
 
-Pierwszy przebieg workflow `Image` po merge'u (wyzwalany przez zielony `CI` na `main`) wypycha `ghcr.io/vince307/ai-digest:<sha merge'a>`. Sprawdź to przed pobraniem: `gh run list --workflow Image --branch main --limit 3` oraz `gh api /user/packages/container/ai-digest/versions`.
+Obraz pojawia się w GHCR po ręcznym przebiegu workflow `Image` na `main` (`gh workflow run Image --ref main`), nie po merge'u: wypycha `ghcr.io/vince307/ai-digest:<sha>` commita, na którym go uruchomiono. Sprawdź to przed pobraniem: `gh run list --workflow Image --branch main --limit 3` oraz `gh api /user/packages/container/ai-digest/versions`.
 
 Pakiet jest prywatny. Wybierz jedno (decyzja maintainera, także ze względu na koszt przechowywania w GHCR, który dziś nie jest rozliczany, ale to polityka dostawcy):
 
@@ -181,4 +182,27 @@ Następnie ustaw `PROD_CURRENT_SHA_CMD="scripts/prod-current-sha.sh"` w `context
 - **Odwołanie dostępu**: usuń linię klucza z `/home/ad-ops/.ssh/authorized_keys` (działa natychmiast). Pełne usunięcie: `rm /etc/sudoers.d/ai-digest-ops /etc/ssh/sshd_config.d/61-ai-digest-ops.conf /usr/local/sbin/ad-ops /usr/local/sbin/ad-ops-root`, `systemctl reload ssh`, `userdel -r ad-ops`.
 - **Zmiana wrappera** (`deploy/ops/*`): CI jej nie wdraża — po merge'u powtórz krok 3.
 - **Aktualizacja yt-dlp lub Claude CLI**: PR podnoszący `YTDLP_VERSION` (razem z sumą kontrolną w `Dockerfile`) albo `CLAUDE_CODE_VERSION`; `scripts/image-smoke.sh` trzyma te same wersje jako literały.
-- **Koszty**: minuty Actions są limitowane dla tego prywatnego repo; `Image` na PR-ach uruchamia się tylko dla zmian w ścieżkach obrazu i ops. Każdy zielony push do `main` dodaje wersję obrazu w GHCR i nic ich nie usuwa (retencja to F-02).
+- **Koszty**: minuty Actions są wspólne z CoiledSpring i limitowane; `CI` i `Image` startują tylko z ręcznego dispatchu. Wersje obrazu w GHCR przybywają tylko z ręcznych przebiegów `Image` i nic ich nie usuwa (retencja to F-02).
+
+## 11. Lokalne CI
+
+CI tego repo działa na Macu, w Dockerze, a wynik trafia do GitHuba jako status commita `ci-local`. Workflow `CI` i `Image` są tylko do ręcznego uruchomienia, więc zwykły push ani PR nie zużywa minut Actions (pula jest wspólna z CoiledSpring). Autonomiczny przebieg czyta ten status (`CI_STATUS_CONTEXT`, `CI_RUN_CMD`, `CI_LOG_CMD` w profilu), nie workflow.
+
+```bash
+# Mac, poza sandboxem Claude Code (gh potrzebuje keychaina, Docker swojego gniazda)
+scripts/ci-local.sh <40-znakowy sha>              # pełny przebieg + status ci-local
+scripts/ci-local.sh --no-status [--jobs "gate"] <sha>   # bez statusu, opcjonalnie wybrane zadania
+scripts/ci-local.sh --full <sha>                  # bez reuse
+scripts/ci-local.sh --log <sha> [zadanie]         # podsumowanie albo log jednego zadania
+```
+
+- **Zadania** (szeregowo, każde do końca): `gate` (lint, `next typegen` + `tsc`, Vitest, `pnpm build` w `node:<.nvmrc>-bookworm`), `ops-check` (`shellcheck` v0.11.0 na plikach wyprowadzonych z commita przez `git ls-tree`, potem test instalatora w natywnym `ubuntu:24.04`), `image` (`docker buildx build --platform linux/amd64` do `ad-ci-app:<run>`, potem `scripts/image-smoke.sh`; bez pushu, bez `docker login`). Pierwszy build obrazu jest długi, kolejne korzystają z cache. Treść zadań: `scripts/ci-local/<zadanie>.sh` (dla `gate` ta sama co w `ci.yml` — zmieniaj oba razem).
+- **Drzewo**: skrypt pracuje na `git archive` podanego sha, nigdy na katalogu roboczym.
+- **Nazwy i izolacja od CoiledSpring**: kontenery `ad-ci-<run>-*` z etykietami `ad-ci-local` i `ad-ci-local.run=<run>`, obraz `ad-ci-app:<run>`, blokada `~/.cache/ad-ci-local.lock`. Lokalne CI CoiledSpring usuwa każdy kontener z etykietą `ci-local` i obrazy `ci-local-app:*` — nazwy tutaj są inne, więc czyszczenie jednego nie dotknie drugiego. Skrypt sprząta tylko własne obiekty (po etykiecie, potem po przodku obrazu); zabity przebieg zostawia je do sprzątania na starcie następnego.
+- **Jeden przebieg naraz**: blokada trzyma pid; blokada martwego procesu jest przejmowana.
+- **Reuse**: gdy dla któregoś rodzica różnica jest pusta albo dotyka tylko plików pod `context/` niebędących kodem (`.ts .tsx .js .jsx .mjs .cjs`), a status `ci-local` tego rodzica to `success`, commit dostaje `green on <12 znaków>, reused (…)` bez wywołania Dockera. Nie działa z `--full` ani `--no-status`.
+- **Status**: kontekst `ci-local` (nadpisanie: `CI_LOCAL_CONTEXT`): `pending` na starcie, potem `success` (`gate ops-check image passed (N min)`) albo `failure` z nazwami zadań; przebieg przerwany po `pending` ustawia `error: <powód>`. Commit musi być znany GitHubowi (najpierw push), inaczej kod 2. Odrzucony status końcowy jest ponawiany raz (`CI_LOCAL_RETRY_SLEEP`, domyślnie 2 s), potem kod 3.
+- **Logi**: `.ci-local/<sha>/<zadanie>.log` i `.ci-local/<sha>/summary` (katalog w `.gitignore`).
+- **Kody wyjścia**: 0 wszystkie zadania zielone; 1 zadanie nie przeszło; 2 użycie lub nieznany commit; 3 infrastruktura (Docker, obraz runnera, blokada, status).
+- **Sandbox**: cały przebieg wymaga Bash poza sandboxem; maintainer może dodać `scripts/ci-local.sh *` do `sandbox.excludedCommands` (agent tego nie edytuje).
+- **Pułapka `--platform`**: nigdy `--platform` przy `pull` ani `run` współdzielonego obrazu bazowego (`node`, `ubuntu`, linter) — przepina lokalny tag, z którego korzysta też CoiledSpring. Platforma jest ustawiona tylko przy budowie obrazu aplikacji.

@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-08       # § 5 PROD_CURRENT_SHA_CMD set after the live proof, § 8 exclusion trap (deploy/README.md § 9)
+updated: 2026-11-08       # § 5 local CI (ci-local status, CI_RUN_CMD/CI_LOG_CMD), § 8 ci-local trap, § 12 note
 env: context/foundation/autonomous-run.env
 ---
 
@@ -73,20 +73,20 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| CI | GitHub Actions, `.github/workflows/ci.yml`, one job `gate` (lint, typecheck, Vitest, build), on `pull_request` and push to `main` |
-| CI workflow that decides "red main" (`CI_WORKFLOW`) | `CI` (the workflow's `name:`) |
-| Jobs that must be green on the merge sha (`CI_JOBS`) | `gate` |
-| CI reported through commit statuses (`CI_STATUS_CONTEXT`) | none |
-| Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | none |
-| CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | none |
-| Image workflow (informational) | `Image` (`.github/workflows/image.yml`): builds and smokes the engine image on PRs touching the image or `deploy/`, pushes `ghcr.io/vince307/ai-digest:<sha>` after `CI` succeeds on `main`. Not `CI_WORKFLOW`, not in `CI_JOBS`; its failure is a NOTE in preflight, never red main |
+| CI | local, on the maintainer's Mac: `scripts/ci-local.sh <sha>` runs jobs `gate`, `ops-check`, `image` in Docker on that commit's tree and posts the commit status `ci-local`. Workflows `CI` and `Image` are `workflow_dispatch`-only (the Actions minutes pool is shared with CoiledSpring); runbook `deploy/README.md` § 11 |
+| CI workflow that decides "red main" (`CI_WORKFLOW`) | `CI` (the workflow's `name:`); inert while `CI_STATUS_CONTEXT` is set |
+| Jobs that must be green on the merge sha (`CI_JOBS`) | `gate ops-check image` |
+| CI reported through commit statuses (`CI_STATUS_CONTEXT`) | `ci-local` |
+| Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | `scripts/ci-local.sh {sha}` |
+| CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | `scripts/ci-local.sh --log {sha} {job}` |
+| Image workflow (informational) | `Image` (`.github/workflows/image.yml`): dispatch-only. A dispatch on `main` (`gh workflow run Image --ref main`) lints, tests and pushes `ghcr.io/vince307/ai-digest:<sha>`; the only GHCR path until F-02. Not `CI_WORKFLOW`, not in `CI_JOBS`; the run never dispatches it |
 | Deploy provider | none yet: roadmap F-02 adds deployment to the maintainer's own server |
 | Deploy a merged sha (`DEPLOY_CMD`, `{sha}`) | none |
 | How the run watches a production deploy | none |
 | Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | `scripts/prod-current-sha.sh`: prints `APP_TAG` from `ssh ad-ops status` (full sha; exit 4 when `ad-ops` is unreachable). Set 2026-11-08 after the live proof of `deploy/README.md` § 8 (server image `9379ef3`) |
 | Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | none |
 | Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | none: no deployment exists yet |
-| Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*`, open PRs, and **merge a PR** with `gh pr merge --merge --delete-branch` when job `gate` of workflow `CI` is `success` on the PR's head sha and impl-review says `MERGE: CLEAR`. No hosted db push (none exists), no deploy (a human deploys; F-01/F-02 add it). Step 0 still asks "how far" at each run, because `DEPLOY_CMD` is empty |
+| Standing authorisation | granted 2026-11-07 by the maintainer, widened 2026-11-08 (local CI): push `feat/*`, open PRs, and **merge a PR** with `gh pr merge --merge --delete-branch` when the newest `ci-local` status on the PR head is `success` (`ci-status.sh`) and impl-review says `MERGE: CLEAR`; the merge sha then gets its own green `ci-local` by running `CI_RUN_CMD` on it (reuse allowed). No hosted db push (none exists), no deploy (a human deploys; F-01/F-02 add it). Step 0 still asks "how far" at each run, because `DEPLOY_CMD` is empty |
 | Branch protection | none: GitHub refuses it for a private repo on the free plan (`gh api …/branches/main/protection` → 403), so nothing on the forge blocks a merge on red CI. The run's own check above is the only gate |
 | Limits that always hold | no force-push, no direct push to main, no `--no-verify`, no merge on red/pending, no production-only commands (every command against the maintainer's server is one, except `ssh ad-ops <allowlisted command>` and `scripts/prod-*.sh` once § 5 enables them), server access only through `ssh ad-ops <allowlisted command>` and `scripts/prod-*.sh` and never `ssh root@`, `scp`, another host alias, or `docker` against the server or GHCR from the run, no hosted reset, no rollback except `PROD_ROLLBACK_CMD` after a verify exit 1 |
 
@@ -117,6 +117,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 - A Bash `cd` inside `.claude/skills/` moves the session's working directory; use absolute paths.
 - `next dev` can rewrite the managed block in `AGENTS.md`.
 - `ssh ad-ops …` and `scripts/prod-current-sha.sh` run outside the Bash sandbox through the maintainer's local `sandbox.excludedCommands` (`ssh ad-ops *`, bare patterns, not `Bash(…)`); inside the sandbox MagicDNS does not resolve and ssh exits 255. The exclusion holds only when that command is the whole Bash call: `; echo $?`, `&&`, `cd`, `$(…)` or a redirect keep the call sandboxed — run it alone and read the exit code from the tool result. `preflight.sh` calls `PROD_CURRENT_SHA_CMD` itself, so it runs with the sandbox DISABLED (it needs `gh` anyway). Docker commands (image build, the container test, shellcheck, actionlint) need the sandbox disabled too.
+- `scripts/ci-local.sh` runs with the sandbox DISABLED as the whole Bash call (`gh` keychain, the Docker socket, `~/.docker/buildx`). Never `--platform` on a pull or run of a shared base image (it re-points the local tag of CoiledSpring's image). The script uses its own names (`ad-ci-*`, label `ad-ci-local`, lock `~/.cache/ad-ci-local.lock`); the maintainer may add `scripts/ci-local.sh *` to `sandbox.excludedCommands` (the run never edits settings).
 
 ## 9. Screenshots (visual gate)
 
@@ -163,3 +164,5 @@ Refresh `2026-11-07`, on branch `feat/ci-gate` (PR #6), § 5 merge grant only: `
 (`8 passed` counts test files; the suite has 85 tests). `preflight.sh` FAILs on the branch by design: "on main", "main
 differs", and "last CI (CI) on main", because no `CI` run exists on main until PR #6 merges and its push to main runs
 the workflow. Every other line passes. No env value changed, so the deliberate breaks were not repeated.
+
+`2026-11-08`, change `ci-local`: `main` has no `ci-local` status until the ship step runs `CI_RUN_CMD` on the merge sha; until then preflight's red-main read of a status finds none.

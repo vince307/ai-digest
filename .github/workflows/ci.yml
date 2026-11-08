@@ -1,11 +1,13 @@
+# Dispatch-only: this CI runs locally on the maintainer's Mac (scripts/ci-local.sh; the body of job `gate` is
+# scripts/ci-local/gate.sh — change both together), because the GitHub Actions minutes pool is shared with CoiledSpring.
+# The autonomous run reads the commit status `ci-local` that script posts, not this workflow; this one stays as a manual
+# fallback (`gh workflow run CI --ref <branch>`).
 # The four gate commands below mirror context/foundation/autonomous-run.env (§ 2 local gate).
 # `name: CI` and the job id `gate` are read by the autonomous run (CI_WORKFLOW, CI_JOBS); renaming either is a profile edit.
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read

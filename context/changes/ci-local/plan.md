@@ -471,15 +471,15 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 #### Automated
 
-- [ ] 4.1 Both workflows `on: workflow_dispatch` only; `image.yml` diff limited to header, triggers, shellcheck step; `ci.yml` jobs unchanged
-- [ ] 4.2 actionlint `1.7.7` clean
-- [ ] 4.3 Workflow pathspecs equal the script's derived list
-- [ ] 4.4 Profile md and env agree on the five CI values and the "green `ci-local`" authorisation
-- [ ] 4.5 `validate-rule-files.sh` passes
-- [ ] 4.6 Docs greps: `AGENTS.md`, `deploy/README.md` § 11 and § 1/§ 6/§ 10, `.gitignore` comment
-- [ ] 4.7 Follow-ups file has 3 `Trigger:` entries; seam-sweep greps clean
-- [ ] 4.8 Deliberate break: md-only `CI_RUN_CMD` fails the agreement check; missing `AGENTS.md` path fails the validator; restored, meta-check recorded
-- [ ] 4.9 Protected diffs empty, `.claude/` untouched; local gate green in contract order, Vitest baseline + delta
+- [x] 4.1 Both workflows `on: workflow_dispatch` only; `image.yml` diff limited to header, triggers, shellcheck step; `ci.yml` jobs unchanged
+- [x] 4.2 actionlint `1.7.7` clean
+- [x] 4.3 Workflow pathspecs equal the script's derived list
+- [x] 4.4 Profile md and env agree on the five CI values and the "green `ci-local`" authorisation
+- [x] 4.5 `validate-rule-files.sh` passes
+- [x] 4.6 Docs greps: `AGENTS.md`, `deploy/README.md` § 11 and § 1/§ 6/§ 10, `.gitignore` comment
+- [x] 4.7 Follow-ups file has 3 `Trigger:` entries; seam-sweep greps clean
+- [x] 4.8 Deliberate break: md-only `CI_RUN_CMD` fails the agreement check; missing `AGENTS.md` path fails the validator; restored, meta-check recorded
+- [x] 4.9 Protected diffs empty, `.claude/` untouched; local gate green in contract order, Vitest baseline + delta
 
 #### Manual
 

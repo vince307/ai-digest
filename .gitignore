@@ -28,7 +28,7 @@ blob-report/
 playwright/.cache/
 .playwright-cli/
 
-# logi lokalnego CI (scripts/ci-local.sh, jeśli zostanie przeniesione)
+# logi lokalnego CI (scripts/ci-local.sh)
 .ci-local/
 
 # system
