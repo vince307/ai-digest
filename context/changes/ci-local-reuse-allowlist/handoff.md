@@ -1,7 +1,7 @@
 # Handoff — `ci-local-reuse-allowlist` (slice fix, non-roadmap)
 
-Written by the `/10x-research` step of run `2026-11-08-reuse-allowlist`. Research is complete; no product code touched.
-The next agent must not widen scope beyond audit F1 (only `reuse_from`'s predicate, its tests and the two wordings) and
+Written by the `/10x-plan` step of run `2026-11-08-reuse-allowlist`. The plan has ONE `tdd` phase; no product code
+touched yet. The next agent must keep scope to audit F1 (the `reuse_from` predicate, its tests, the two wordings) and
 must keep the reason strings `same tree` / `only context/ changed` unchanged.
 
 ## 1. State
@@ -9,18 +9,19 @@ must keep the reason strings `same tree` / `only context/ changed` unchanged.
 | | |
 |---|---|
 | Branch | `feat/ci-local-reuse-allowlist`, cut from `main` at `676f1db` |
-| Commits | 2 on the branch: `docs(ci-local-reuse-allowlist): change identity (autonomous run)`, `docs(ci-local-reuse-allowlist): research` |
+| Commits | 3 on the branch: change identity, research, `docs(ci-local-reuse-allowlist): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 10 (7 Automated, 3 Manual) |
 | Working tree | clean after the commit (expected) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/ci-local-reuse-allowlist/research.md` | Research: path listing in `reuse_from`, probe of edge-case paths, exact allow-list match, reader set of `context/`, reason-text consumers, proposed single `tdd` phase |
-| `context/changes/ci-local-reuse-allowlist/change.md` | Frontmatter `status: new` → `preparing` only |
+| `context/changes/ci-local-reuse-allowlist/plan.md` | Plan: Phase 1 "Allow-list reuse predicate, test-first" (`Driver: tdd`), `## Autonomous decisions`, `## Progress` |
+| `context/changes/ci-local-reuse-allowlist/plan-brief.md` | One-page brief with the Key Decisions table |
+| `context/changes/ci-local-reuse-allowlist/change.md` | Frontmatter `status: preparing` → `planned` only |
 | `context/changes/ci-local-reuse-allowlist/handoff.md` | This handoff |
 
 ## 3. Verification
@@ -28,35 +29,35 @@ must keep the reason strings `same tree` / `only context/ changed` unchanged.
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/ci-local-reuse-allowlist` |
-| Scratch-repo probe of `git diff --no-renames --name-only` + proposed predicate `context/* && \.(md|env)$` | rename lists both sides; deletion listed; space verbatim (allow); no-extension, dotfile, `.mts`, `.d.ts` run; non-ASCII and newline names C-quoted → run |
-| `git ls-files context` extensions | 62 `.md`, 1 `.env`; 0 quoted paths, no dotfile, no extensionless file |
-| `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts`, `.dockerignore`, `job_ops_check`, `scripts/image-smoke.sh` | read; code readers of `context/` = tsc and ESLint only |
-| grep `reused` / `only context/ changed` / `same tree` | `scripts/ci-local.test.ts` reuse tests; archived ci-local `plan.md` ship-row regex; none in `context/foundation/` or the skill |
+| `metadata-guard.mjs inspect` / `mark-planned` | change.md found; `changed: true`, status `planned` |
+| `grep -c ci-local-reuse-allowlist context/foundation/roadmap.md` | 0 → no roadmap edit |
+| `grep -c '^- \[ \]' plan.md` | 10 |
+| Read `scripts/ci-local.sh` `reuse_from` + header, `scripts/ci-local.test.ts` reuse block, `deploy/README.md` § 11 **Reuse** | match research; predicate is the deny regex `\.(ts|tsx|js|jsx|mjs|cjs)$` |
 | Local gate | not run: docs-only step (baseline on `main` at `676f1db`: 276 tests in 16 files, inherited, unverified) |
 
 ## 4. Next command
 
-`/10x-plan ci-local-reuse-allowlist`
+`/10x-plan-review ci-local-reuse-allowlist`
 
 ## 5. Open
 
-- Plan as ONE phase `Driver: tdd`, `Full e2e in phase gate: no` (research.md "Proposed phase shape").
-- Edit points (symbols): `scripts/ci-local.sh` `reuse_from` predicate and header "Reuse" paragraph; `deploy/README.md`
-  § 11 bullet **Reuse**; `scripts/ci-local.test.ts` `describe("reuse of a green parent")` — extend `it.each` "runs the job
-  when %s" with `.mts`, `.cts`, `.json`, extensionless; add a `.env` reuse test; keep the `.md` reuse test.
-- `.cts` reaches the gate via ESLint, not tsc (change.md correction); its test still expects the job to run.
-- Non-ASCII `.md` names under `context/` never reuse (git quotes them); accepted cost, already true today.
-- Out of scope: audit F2–F13 (incl. F11 in `reuse_from`); follow-ups in `context/archive/2026-11-08-ci-local/follow-ups/review-fixes.md` not triggered.
-- Ship note (contract): PR head gets a FULL `ci-local` run (scripts/ changed); the merge sha may reuse.
+- Phase 1 delta expected: +6 tests (+5 "runs the job" rows: `.mts`, `.cts`, `.json`, `context/README`,
+  `context/notes.md.mts`; +1 `.env` reuse), +0 files.
+- Manual Progress rows (checklist): 1.8 `[reviewer]` `reuse_from` and both wordings agree; 1.9 `[reviewer] (CI at ship)`
+  PR head `ci-local` description `^gate ops-check image passed \([0-9]+ min\)$` (full run, scripts/ changed);
+  1.10 `[human]` acknowledge the narrower reuse rule.
+- Pitfall for the implementer: the RHS of `=~` in `reuse_from` must stay unquoted (quoted = literal match).
+- Out of scope: audit F2–F13 (incl. F11 in `reuse_from`); archived ci-local plan text is not edited.
 
 ## 6. Autonomous decisions
 
-- Research done locally, no sub-agents — rejected the skill's default parallel fan-out; why: one script function, three
-  config files and one test block, all read directly; changes if the reader set had spanned unknown modules.
-- Match form: regex `\.(md|env)$` on the whole path inside the existing loop (or equivalent `case`) — rejected `-z`
-  parsing and basename splitting; why: git's quoting already pushes odd names to "run the jobs", and the end-anchored regex
-  handles `x.md/y.ts`; changes if a slice needs non-ASCII `.md` names under `context/` to reuse.
-- Allow list stays `.md`, `.env` (change.md decision 1) — no new evidence of other non-code files under `context/`; changes if
-  a slice commits e.g. `.png` there.
-- One `tdd` phase — rejected a separate docs phase; why: two wording lines, same commit as the predicate; changes if the plan
-  review finds a second seam.
+- No complexity interview / no questions: `change.md` and `research.md` settle every design choice — rejected the
+  skill's AskUserQuestion rounds (contract rule 1); would change if plan review finds an unsettled product choice.
+- Allow list `.md`, `.env` with an end-anchored regex — rejected a wider list and a patched deny list; why: over-narrow
+  only costs a run; changes if a slice commits another non-code type under `context/`.
+- Added the `context/notes.md.mts` row beyond research's list — why: makes the "drop the `$` anchor" deliberate break
+  observable; changes if plan review deems it redundant.
+- One phase with docs + seam sweep inside — rejected a separate docs phase; why: two wording lines tied to the
+  predicate; changes if plan review finds a second seam.
+- Wrote `plan-brief.md` (the skill requires it), kept to one page.
+- No roadmap edit: no row with this Change ID (grep 0).
