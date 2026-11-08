@@ -224,13 +224,13 @@ None. Rollback = revert the merge.
 
 #### Automated
 
-- [ ] 1.1 Red first: the five new "runs the job" rows fail against the deny list; the .env reuse test passes
-- [ ] 1.2 Green: scripts/ci-local.test.ts passes after the predicate change
-- [ ] 1.3 Shell lint: bash -n and shellcheck v0.11.0 clean
-- [ ] 1.4 Deliberate break + meta-check: json in the allow list, no end anchor, no context/ prefix each go red and are restored
-- [ ] 1.5 Seam sweep: no deny-list wording left; reason strings unchanged
-- [ ] 1.6 Scope: diff limited to the Reuse paragraph and the reuse_from condition, plus tests and runbook
-- [ ] 1.7 Local gate green in contract order (baseline 276/16 + delta)
+- [x] 1.1 Red first: the five new "runs the job" rows fail against the deny list; the .env reuse test passes — 4dafad3
+- [x] 1.2 Green: scripts/ci-local.test.ts passes after the predicate change — 4dafad3
+- [x] 1.3 Shell lint: bash -n and shellcheck v0.11.0 clean — 4dafad3
+- [x] 1.4 Deliberate break + meta-check: json in the allow list, no end anchor, no context/ prefix each go red and are restored — 4dafad3
+- [x] 1.5 Seam sweep: no deny-list wording left; reason strings unchanged — 4dafad3
+- [x] 1.6 Scope: diff limited to the Reuse paragraph and the reuse_from condition, plus tests and runbook — 4dafad3
+- [x] 1.7 Local gate green in contract order (baseline 276/16 + delta) — 4dafad3
 
 #### Manual
 
