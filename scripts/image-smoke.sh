@@ -42,6 +42,7 @@ printf '%s\n' "$env_dump" | grep -qx 'AI_DIGEST_ROOT=/srv/ai-digest' || fail "AI
 if printf '%s\n' "$env_dump" | grep -q '^ANTHROPIC_API_KEY'; then fail "ANTHROPIC_API_KEY is set in the image"; fi
 ok "image env"
 
+# shellcheck disable=SC2054 # the commas belong to the --tmpfs option value
 hard=(--network none --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges)
 
 docker run --rm --entrypoint node -w /app "$img" -e "import('youtube-transcript').then(m=>{if(!m.YoutubeTranscript)process.exit(1)})" \

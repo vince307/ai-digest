@@ -9,7 +9,7 @@ set -euf -o pipefail
 export LC_ALL=C
 
 ROOT_CMD="/usr/local/sbin/ad-ops-root"
-# A command plus up to five video ids (F-01).
+# Upper bound on words (command plus arguments); ad-ops-root rejects arguments for every current command.
 MAX_WORDS=6
 
 reject() {

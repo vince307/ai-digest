@@ -588,14 +588,14 @@ Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no
 
 #### Automated
 
-- [ ] 3.1 Red first: new probe tests and the extended help test fail; shim and status tests pass
-- [ ] 3.2 Green: deploy/ops/ad-ops.test.ts passes 32 tests
-- [ ] 3.3 Shell lint: bash -n and shellcheck v0.11.0 clean
-- [ ] 3.4 Installer container test prints the new probe PASS line and ALL PASSED
-- [ ] 3.5 Deliberate break + meta-check: added mount, missing rm -f, missing tag check each go red and are restored
-- [ ] 3.6 Seam sweep: no stale F-01 wording, identical hardening flags, one video list, classes in runbook and code, follow-ups with three Trigger lines
-- [ ] 3.7 Scope: diff adds only the ops scripts, their tests, the runbook and the change dir
-- [ ] 3.8 Local gate green in contract order (baseline 301/16 + delta)
+- [x] 3.1 Red first: new probe tests and the extended help test fail; shim and status tests pass
+- [x] 3.2 Green: deploy/ops/ad-ops.test.ts passes 32 tests
+- [x] 3.3 Shell lint: bash -n and shellcheck v0.11.0 clean
+- [x] 3.4 Installer container test prints the new probe PASS line and ALL PASSED
+- [x] 3.5 Deliberate break + meta-check: added mount, missing rm -f, missing tag check each go red and are restored
+- [x] 3.6 Seam sweep: no stale F-01 wording, identical hardening flags, one video list, classes in runbook and code, follow-ups with three Trigger lines
+- [x] 3.7 Scope: diff adds only the ops scripts, their tests, the runbook and the change dir
+- [x] 3.8 Local gate green in contract order (baseline 301/16 + delta)
 
 #### Manual
 
