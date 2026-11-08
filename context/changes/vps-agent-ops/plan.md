@@ -667,7 +667,7 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 #### Manual
 
-- [ ] 1.9 [reviewer] Escalation review of `ad-ops-root`: fixed programs, validated args, nothing sourced, hooks not settable by `ad-ops`
+- [x] 1.9 [reviewer] Escalation review of `ad-ops-root`: fixed programs, validated args, nothing sourced, hooks not settable by `ad-ops` — impl-review (real sshd in container)
 
 ### Phase 2: Root-side install script and its Ubuntu container test
 
@@ -707,7 +707,7 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 #### Manual
 
-- [ ] 4.7 [reviewer] Runbook complete, in order, names match, no secret printed or committed
+- [x] 4.7 [reviewer] Runbook complete, in order, names match, no secret printed or committed — 772f3be
 - [ ] 4.8 [human] (post-merge) First `Image` run on `main` succeeds and `ghcr.io/vince307/ai-digest:<merge sha>` exists
 - [ ] 4.9 [human] Generate agent key `~/.ssh/ai_digest_ops` on the Mac
 - [ ] 4.10 [human] Copy `deploy/` of merged `main` and run `install-ops.sh` as root

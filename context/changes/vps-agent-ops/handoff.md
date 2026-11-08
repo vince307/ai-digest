@@ -1,63 +1,62 @@
 # Handoff — `vps-agent-ops` (slice fix:vps-agent-ops)
 
-The `/10x-implement` step wrote this for Phase 4 (runbook, profile, rule files, follow-ups, seam sweep), the last phase; all four phases are committed and `change.md` is `implemented`. The next agent must not set `PROD_CURRENT_SHA_CMD`: it stays empty until the maintainer finishes `deploy/README.md` § 9 after the live proof.
+The `/10x-impl-review` step wrote this: the whole plan is reviewed, verdict APPROVED, `MERGE: CLEAR`, `change.md` is `impl_reviewed`. Three runbook warnings were fixed in `772f3be`, together with the orchestrator's revert of `RULE_PATH_ALLOW`. The next agent must not set `PROD_CURRENT_SHA_CMD`; it stays empty until the maintainer finishes `deploy/README.md` § 9 after the live proof.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/vps-agent-ops` (cut from `main` at `d5532f8`) |
-| Commits | plan-review commits, Phase 1 (`0287db7`), Phase 2 (`3c6a2a0`), Phase 3 (`36fe25b`), Phase 4 (`ae7114b`), epilogue commit |
+| Commits | docs (change, research, plan, plan review), Phase 1 `0287db7`, Phase 2 `3c6a2a0`, Phase 3 `36fe25b`, Phase 4 `ae7114b`, epilogue `f3ff518`, review fixes `772f3be`, this docs commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 13 `- [ ]`, all `[reviewer]`/`[human]`: 1.9, 3.8, 4.7, 4.8-4.16 |
-| Working tree | clean after the epilogue commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 11 `- [ ]`: 3.8 `[reviewer] (CI at ship)`, 4.8–4.17 `[human]` |
+| Working tree | clean after this commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/README.md` | Polish runbook, sections 1-10 (files, agent key, install, `authorized_keys`, `known_hosts`/ssh config, GHCR pull via throwaway `DOCKER_CONFIG`, secrets and data dir, live proof, Claude Code + `PROD_CURRENT_SHA_CMD`, upkeep and revocation) |
-| `context/foundation/autonomous-run.md`, `autonomous-run.env` | `updated: 2026-11-08`; § 5 rows `Image workflow (informational)`, `PROD_CURRENT_SHA_CMD` "ready, not set", Limits; § 8 `ssh ad-ops` sandbox trap; § 10 root `deploy` and the allow-list for two CoiledSpring reference paths; env `RULE_PATH_ROOTS`, `RULE_PATH_ALLOW`, comment on the empty slot |
-| `AGENTS.md` | structure lines (Dockerfile, deploy, scripts, Image), commands (Vitest scope, container test, shellcheck, build + smoke), Hard Rule on `ssh ad-ops`; managed Next.js block untouched |
-| `context/changes/vps-agent-ops/follow-ups/review-fixes.md` | 5 entries, each with `Trigger:` (S-04, F-01, F-02, F-02, /10x-roadmap) |
-| `deploy/ops/ad-ops`, `ad-ops-root`, `install-ops.sh`, `scripts/prod-common.sh`, `prod-current-sha.sh` | comment-only edits: headers name `deploy/README.md § N` |
-| `plan.md`, `change.md` | rows 4.1-4.6 ticked with `ae7114b`; status implemented |
+| `context/changes/vps-agent-ops/reviews/impl-review.md` | review report: evidence table, security pass, F1–F9, `MERGE: CLEAR` |
+| `deploy/README.md` | `772f3be`: § 8 forwarding proof via `-R` + `ExitOnForwardFailure`, scp with a real file, journald wording; § 3 `rsync -rlpt`; § 6 `read -rs` for the PAT; § 1 `ops`/`cs-ops`/`deploy` wording; § 7 uid 1000 note |
+| `context/foundation/autonomous-run.env`, `autonomous-run.md` | `772f3be`: `RULE_PATH_ALLOW=()` and § 10 "Paths asserted on purpose although absent" = `none` (orchestrator intervention); `deploy` root kept |
+| `context/changes/vps-agent-ops/follow-ups/review-fixes.md` | `772f3be`: entry 6, engine uid (`Trigger: F-02`); 6 entries, 6 `Trigger:` lines |
+| `context/changes/vps-agent-ops/plan.md` | Progress 1.9 and 4.7 ticked |
+| `context/changes/vps-agent-ops/change.md` | `status: impl_reviewed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| Runbook greps (`restrict,command=…from=…` literal line, `Host ad-ops`, `read:packages`, `CLAUDE_CODE_OAUTH_TOKEN`, `DOCKER_CONFIG="$(mktemp -d)"`, `--password-stdin`, `docker logout ghcr.io`, `ssh cs-ops help`, `PROD_CURRENT_SHA_CMD`, `/opt/ai-digest/deploy.env`) | all found; `ANTHROPIC_API_KEY` once, in a "never" sentence; `## 1.` to `## 10.` in order |
-| `source autonomous-run.env && test -z "$PROD_CURRENT_SHA_CMD" && echo …` | `CI\|gate\|\.claude\|\.github\|src\|docs\|context\|tests\|scripts\|deploy` |
-| `validate-rule-files.sh` | `rule files: 7 · paths checked: 59 · patterns skipped: 11 · missing: 0`, PASS. First run FAILed on 3 pre-existing MISSING lines from the run contract (`.github/workflows/deploy.yml`, `context/archive/2026-10-09-vps-agent-ops` x2: CoiledSpring paths in another repo); fixed with `RULE_PATH_ALLOW` (the profile's own mechanism) |
-| `preflight.sh` (sandbox disabled, uncommitted tree) | PASS profile confirmed, skill_version, `gh authenticated`, `last CI (CI) on main: success/completed`, test-plan, rule files, no ask rule; FAIL `not on main`, `main differs from origin`, `tree dirty` (branch and uncommitted work, by design); SKIPs/NOTEs as at run start. Inside the sandbox `gh not authenticated` appears (sandbox, not the product) |
-| Break a | `deploy/README.md` moved aside: validator `MISSING: deploy/README.md`, FAIL; restored, PASS. Meta: `deploy` is a recognised root now, so the move is no longer vacuous (the contract also asserts the path, and AGENTS.md's `deploy/…` references are checked under the same root) |
-| Break b | scratch env with `PROD_CURRENT_SHA_CMD="x"`: agreement command exits 1 and prints nothing; real env prints `OK`. Meta: the check reads the value, not the key |
-| Seam sweep | one sha regex per side (`read_tag` in `ad-ops-root`, `is_sha` in `prod-common.sh`), none in tests beyond fixtures; `cs-ops/coiled/CoiledSpring` greps hit only the installer comments, the container-test fixture and the runbook; TODO/XXX/FIXME none; headers name sections; `bash -n` on the five edited scripts clean (shellcheck not re-run: comment-only edits) |
-| `git diff --stat main -- src`; `.claude/` | empty; untouched |
-| Local gate | lint OK; typegen + tsc OK; Vitest 225 passed in 15 files (baseline 192/13 + Phase 1 33/2 + 0); build OK |
-| E2E | skipped (`Full e2e in phase gate: no`) |
-| Outside the repo (only reported) | scratch build context under the scratchpad from Phase 3, and local Docker image `ai-digest:local` remain |
+| `pnpm lint`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | exit 0; exit 0 |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 225 passed in 15 files = baseline 192/13 + Phase 1 33/2 |
+| `pnpm build` | ok |
+| `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` | `ALL PASSED` (9 PASS lines) |
+| shellcheck (7 scripts, `koalaman/shellcheck:stable`); actionlint (`rhysd/actionlint:latest`) | clean; clean |
+| `docker build --platform linux/amd64 -t ai-digest:local .` + `scripts/image-smoke.sh ai-digest:local` | exit 0; `ALL PASSED` (7 PASS lines) |
+| Real sshd in an Ubuntu container (reviewer script, loopback only, no server) | runbook `from=` line refuses 127.0.0.1; help 0, status 0, probe 1, `bash`/`status; id` 2, `-tt` 255, `SetEnv AD_OPS_*` dropped, scp/sftp refused, `-R` refused 255, `-L … help` exits 0 (F1), CoiledSpring `ops` still reaches `cs-ops` |
+| External identifiers, live read-only | 4 action shas match `gh api …/commits/<tag>`; yt-dlp 2026.10.26 `SHA2-256SUMS` matches; npm `@anthropic-ai/claude-code@2.1.319`, `pnpm@12.18.0` exist; Docker Hub `node:22.22.3-bookworm-slim` exists (amd64) |
+| Break 1 | `;` added to the shim's `allowed` regex → `rejects semicolon …` red; restored green. Meta: proves the shim layer on the real file |
+| Break 2 (TDD RED) | `ad-ops-root` → `exit 99`: 10 root tests red, `expected 99 to be 2`; restored green, tree clean |
+| `validate-rule-files.sh` after the revert | PASS, missing 0 |
+| Hooks | `.claude/settings.json` untouched (mtime 2026-10-10), no `--no-verify` |
 
 ## 4. Next command
 
-`/10x-impl-review vps-agent-ops`
+`/10x-archive vps-agent-ops` then ship (stop at open PR)
 
 ## 5. Open
 
-- `[reviewer]` rows: 1.9 (`ad-ops-root` escalation review), 3.8 (`Image` on the PR head: `ops-check` and `image` success, CI at ship), 4.7 (runbook complete, in order, no secret).
-- `[human]` rows 4.8-4.16, post-merge, in runbook order: first `Image` run on `main` + GHCR image, key, install, `authorized_keys`, `known_hosts`/`Host ad-ops`, GHCR credential + `APP_TAG`, `secrets.env` + data dir, live proof, Claude Code permissions + restart. Then set `PROD_CURRENT_SHA_CMD` through a PR (runbook § 9).
-- Runbook assumes `<host>.<tailnet>.ts.net` and rsync to `/root/ai-digest-deploy/`; the `Image` workflow's `publish` has never run, and GHCR package visibility is the maintainer's call (§ 6).
-- Follow-ups in `context/changes/vps-agent-ops/follow-ups/review-fixes.md` (S-04, F-01, F-02 x2, /10x-roadmap).
-- `scripts/image-smoke.sh` pins yt-dlp and claude versions as literals; bump with the Dockerfile ARGs.
-- Contract-time `validate-rule-files.sh` now depends on `RULE_PATH_ALLOW` for two CoiledSpring paths; drop them from the profile when the run contract stops naming them.
+- `[reviewer] (CI at ship)` row 3.8: workflow `Image` on the PR head, jobs `ops-check` and `image` `success` (`gh run list --workflow Image --commit <head sha> --json conclusion,databaseId`, `gh run view <id> --json jobs`).
+- `[human]` checklist, post-merge, in `deploy/README.md` order: 4.8 first `Image` run on `main` + GHCR version; 4.9 key; 4.10 copy + `install-ops.sh`; 4.11 `authorized_keys`; 4.12 `known_hosts` + `Host ad-ops`; 4.13 GHCR pull + `APP_TAG`; 4.14 `secrets.env` + data dir; 4.15 live proof (row's "-L" = runbook § 8's `-R` line); 4.16 Claude Code permissions + restart; 4.17 `PROD_CURRENT_SHA_CMD` through a PR + `preflight.sh`.
+- Follow-ups in `context/changes/vps-agent-ops/follow-ups/review-fixes.md`: S-04, F-01, F-02 ×3 (incl. engine uid), /10x-roadmap.
+- Observations to carry: `ad-ops-root` shebang `#!/usr/bin/env bash` (could be `#!/bin/bash` when F-01 edits the file); version literals in `scripts/image-smoke.sh` duplicate the Dockerfile ARGs.
+- Outside the repo: local image `ai-digest:local` remains (no containers running).
 
 ## 6. Autonomous decisions
 
-- **Driver and execution mode.** Chosen: `impl`, written in this context (no subagent). Rejected: delegation (documentation glue, small). Would change it: a much larger phase.
-- **Validator failure on the contract's CoiledSpring paths.** Chosen: `RULE_PATH_ALLOW` with the two paths in `.env` and § 10 (kept consistent, `updated:` bumped). Rejected: editing the run contract (orchestrator's) or leaving the validator FAIL. Would change it: the contract naming only paths that exist here.
-- **Literal `authorized_keys` line in runbook § 4** besides the `printf` command (escaped quotes would not match the required grep and are harder to read). Chosen: both.
-- **Runbook additions beyond the contract:** `rsync` for the copy in § 3 (the contract said "copy"), `scp` of `sources.yaml` to seed the data dir, `install -d` for `/opt/ai-digest` before `deploy.env`. Would change it: the maintainer preferring other tooling.
-- **AGENTS.md** gained `scripts/` (`prod-common.sh`, `image-smoke.sh` too) and spelled the container-test and shellcheck commands in full, as in `image.yml`.
-- **Commit message and stop.** Chosen: Polish `docs(...)` subject (docs dominate) with the proposed body; epilogue commit `chore(vps-agent-ops): close out plan (epilogue)`; stop after the epilogue.
+- **Triage without asking.** Chosen: fix all three warnings now (runbook text only, cheap), record observations. Rejected: deferring F1 (the maintainer would run a proof that cannot fail). Would change it: a fix needing code changes in the ops scripts.
+- **F2 engine uid.** Chosen: runbook note + `Trigger: F-02` follow-up. Rejected: `--user`/new uid now (the slice never runs the engine on the server). Would change it: the server's `getent passwd 1000` showing a user outside group `docker`.
+- **Real-sshd proof.** Chosen: an ad-hoc reviewer script in the scratchpad, not added to `install-ops.test.sh`. Rejected: extending the committed test (longer CI, key handling in CI). Would change it: F-01 widening the allowlist, when an sshd-level test in `ops-check` becomes worth the minutes.
+- **Row 4.15 title** kept with "-L" (Progress rows are never renamed); the runbook carries the correct command.
+- **Orchestrator intervention** applied as instructed: `RULE_PATH_ALLOW=()`, § 10 row `none`, `deploy` root kept; validator PASS.
