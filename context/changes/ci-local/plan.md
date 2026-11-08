@@ -437,7 +437,7 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 #### Manual
 
-- [ ] 1.9 [reviewer] Isolation review of `ci-local.sh`: only `ad-ci-*` objects created/removed; header matches behaviour
+- [x] 1.9 [reviewer] Isolation review of `ci-local.sh`: only `ad-ci-*` objects created/removed; header matches behaviour — 1abfdba
 
 ### Phase 2: Status hardening and reuse, test-first
 
@@ -450,7 +450,7 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 #### Manual
 
-- [ ] 2.5 [reviewer] Status review: no `pending` left without a final state; reuse never with `--no-status`/`--full`; descriptions ≤ 140 chars and as specified
+- [x] 2.5 [reviewer] Status review: no `pending` left without a final state; reuse never with `--no-status`/`--full`; descriptions ≤ 140 chars and as specified — 1abfdba
 
 ### Phase 3: Jobs `ops-check` and `image`, test-first, and a full real run
 
@@ -465,7 +465,7 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 #### Manual
 
-- [ ] 3.7 [reviewer] Isolation review of `job_ops_check`/`job_image`: native bases, labels, no push, cleanup order
+- [x] 3.7 [reviewer] Isolation review of `job_ops_check`/`job_image`: native bases, labels, no push, cleanup order — 1abfdba
 
 ### Phase 4: Workflows dispatch-only, profile, docs, follow-ups and seam sweep
 
@@ -483,7 +483,7 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 #### Manual
 
-- [ ] 4.10 [reviewer] Runbook § 11 complete and consistent with the script header; no stale Actions claim
+- [x] 4.10 [reviewer] Runbook § 11 complete and consistent with the script header; no stale Actions claim — 1abfdba
 - [ ] 4.11 [reviewer] (CI at ship) PR head has `ci-local` `success`, description `gate ops-check image passed (N min)` or `green on <12-hex>, reused (…)` (`gh api repos/vince307/ai-digest/commits/<sha>/status`)
 - [ ] 4.12 [human] Optional: add `scripts/ci-local.sh *` to `sandbox.excludedCommands`
 - [ ] 4.13 [human] Acknowledge the narrowed reuse rule (code files under `context/` disable reuse)
