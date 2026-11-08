@@ -123,7 +123,7 @@ The code that will run on the server and on the Mac, with its tests, and the wid
 **Intent**: The only code `ad-ops` runs as root. It validates the command and its arguments against a fixed allowlist, audits every call, and runs only fixed programs.
 
 **Contract**:
-- Fixed `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin` and `LC_ALL=C`.
+- `set -euf -o pipefail` (noglob as in the shim: arguments are never glob-expanded as root), fixed `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin` and `LC_ALL=C`.
 - Without dry-run, `EUID != 0` means exit 1 (`ad-ops: error: must run as root through sudo`).
 - `APP_DIR="${AD_OPS_APP_DIR:-/opt/ai-digest}"`. `AD_OPS_DRY_RUN=1` prints `DRY: <%q argv>` to fd 3 instead of executing, and skips the EUID check.
 - `audit` writes `logger -t ad-ops -- "<command> <args>"` (in dry-run, an `AUDIT:` line to stderr). An EXIT trap logs `result exit=$rc`.
@@ -222,6 +222,7 @@ An idempotent, root-only installer for the `ad-ops` account. It leaves CoiledSpr
   - `/usr/local/sbin/ad-ops` and `/usr/local/sbin/ad-ops-root` 755 root:root through `install_file`;
   - `/etc/sudoers.d/ai-digest-ops` 440, containing exactly `ad-ops ALL=(root) NOPASSWD: /usr/local/sbin/ad-ops-root`. It is checked with `visudo -cqf` before install and with `visudo -cq` after;
   - `/etc/ssh/sshd_config.d/61-ai-digest-ops.conf` 644: `Match User ad-ops` with `ForceCommand /usr/local/sbin/ad-ops`, `DisableForwarding yes`, `AllowTcpForwarding no`, `AllowStreamLocalForwarding no`, `AllowAgentForwarding no`, `X11Forwarding no`, `PermitTunnel no`, `PermitTTY no`, `PasswordAuthentication no` and `KbdInteractiveAuthentication no`. It is checked with `sshd -t`, with restore on failure. sshd is reloaded only when `ssh.service` is active.
+  - Isolation self-check on the real server (plan-review F5: the container fixture's `sshd_config` is Ubuntu's default, not the VPS's). Before installing the drop-in, record `sshd -T -C user=ops,host=vps,addr=100.64.0.1` and `sshd -T -C user=root,host=vps,addr=100.64.0.1` into the temp dir. After installing it and after `sshd -t`, but before the reload, record both again. If either differs, restore the previous drop-in state exactly like the `sshd -t` failure path and die with `effective sshd config of ops/root changed; previous state restored`. Then confirm that `sshd -T -C user=ad-ops,…` shows `forcecommand /usr/local/sbin/ad-ops`, and die (with restore) otherwise.
 - It never creates `deploy.env`, `secrets.env` or `root/`; the runbook does.
 - It ends with a note when `authorized_keys` is empty. Bash 3.2 syntax.
 
@@ -262,7 +263,7 @@ Docker is absent in the container, so `image_present` cannot be `yes` here (Phas
 
 - `/bin/bash -n deploy/ops/install-ops.sh deploy/ops/install-ops.test.sh` exits 0, and shellcheck (the Phase 1 Docker command, with these two files appended to the list) prints nothing
 - Container test passes: `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` (sandbox disabled) ends with `ALL PASSED`. It covers modes, visudo, `sshd -T` for `ad-ops`/`ops`/`root`, one sudo rule, `env_reset`, forced-command help and rejections, a byte-identical CoiledSpring fixture, and a second run with no changes
-- Deliberate break: (a) delete the `ForceCommand` line from the generated drop-in, and the test FAILs on the `sshd -T` check for `ad-ops`; (b) change `Match User ad-ops` to `Match User ad-ops,ops`, and the test FAILs on the `ops` forcecommand or fixture check. Both restored, and the test is green again. Meta-check recorded in the handoff: (a) proves the test reads sshd's effective config, not the file text; (b) proves the CoiledSpring isolation check can fail
+- Deliberate break: (a) delete the `ForceCommand` line from the generated drop-in, and the test FAILs (the installer's own `ad-ops` forcecommand check dies, and the test reports the installer's non-zero exit as a FAIL); (b) change `Match User ad-ops` to `Match User ad-ops,ops`, and the installer dies on its `ops`/`root` isolation self-check with the drop-in restored, which the test reports as a FAIL. Then, for each break, also bypass the installer's self-check once (scratch copy only) and confirm the test's own `sshd -T` / fixture check goes red too. All restored, and the test is green again. Meta-check recorded in the handoff: (a) proves both layers read sshd's effective config, not the file text; (b) proves the CoiledSpring isolation check can fail on the real server (installer) and in the test
 - `git diff --stat main -- src` is empty, and the local gate is green in contract order (as Phase 1; Vitest baseline + Phase 1 delta + 0)
 
 **Implementation Note**: If Docker is denied, follow Critical Implementation Details "Docker in a phase agent"; do not commit without an observed `ALL PASSED`.
@@ -287,7 +288,7 @@ A `linux/amd64` image of the CLI engine with yt-dlp and the Claude CLI, and a se
 
 **Intent**: Keep secrets, runtime data, agent files and docs out of the build context.
 
-**Contract**: It mirrors CoiledSpring and adds this repo's entries: `node_modules`, `.git`, `.github`, `.claude`, `.env`, `.env.*`, `context`, `deploy`, `scripts`, `docs`, `designs`, `data`, `digest`, `logs`, `.next`, `.pnpm-store`, `Dockerfile`, `.dockerignore`, `*.log`, `.DS_Store`, `tsconfig.tsbuildinfo`, `next-env.d.ts`.
+**Contract**: It mirrors CoiledSpring and adds this repo's entries: `node_modules`, `.git`, `.github`, `.claude`, `.env`, `.env.*`, `**/.env`, `**/.env.*` (a stray `.env` inside a copied directory such as `src/core/` stays out too), `context`, `deploy`, `scripts`, `docs`, `designs`, `data`, `digest`, `logs`, `.next`, `.pnpm-store`, `Dockerfile`, `.dockerignore`, `*.log`, `.DS_Store`, `tsconfig.tsbuildinfo`, `next-env.d.ts`.
 
 #### 2. yt-dlp config
 
@@ -329,18 +330,21 @@ A `linux/amd64` image of the CLI engine with yt-dlp and the Claude CLI, and a se
   - `pull_request` with `paths: [Dockerfile, .dockerignore, docker/**, deploy/**, scripts/**, .github/workflows/image.yml, package.json, pnpm-lock.yaml, pnpm-workspace.yaml, src/core/**]`;
   - `workflow_run: {workflows: [CI], types: [completed], branches: [main]}`;
   - `workflow_dispatch` (no inputs).
-- Workflow-level `permissions: contents: read`, and `concurrency: {group: image-${{ github.event_name == 'pull_request' && github.ref || 'main' }}, cancel-in-progress: ${{ github.event_name == 'pull_request' }}}`.
-- Both jobs share one `if:`: `github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')`.
+- Workflow-level `permissions: contents: read`, and `concurrency: {group: image-${{ github.event_name == 'pull_request' && github.ref || github.event.workflow_run.head_sha || github.sha }}, cancel-in-progress: ${{ github.event_name == 'pull_request' }}}`. Non-PR runs are grouped per sha, not in one `main` group: GitHub keeps only one pending run per group and cancels the older pending one even with `cancel-in-progress: false`, so two quick pushes to `main` would leave a merge sha without an image (plan-review F6).
+- Every job carries the guard `github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')`.
 - Job `ops-check` (`timeout-minutes: 10`):
   - checkout of the resolved sha;
   - `shellcheck` (preinstalled on `ubuntu-latest`) on the explicit list `deploy/ops/ad-ops deploy/ops/ad-ops-root deploy/ops/install-ops.sh deploy/ops/install-ops.test.sh scripts/prod-common.sh scripts/prod-current-sha.sh`;
   - then the Phase 2 container command.
-- Job `image` (`needs: ops-check`, `timeout-minutes: 20`, job-level `permissions: {contents: read, packages: write}`):
+- Two build jobs with the same build-and-smoke steps, so that no job running PR code holds `packages: write` (plan-review F3; a PR's code and the third-party actions it runs never see a registry-write token):
+  - Job `image` (`needs: ops-check`, `if:` additionally `github.event_name == 'pull_request'`, `timeout-minutes: 20`, no job-level `permissions`, so it inherits `contents: read`): build and smoke only.
+  - Job `publish` (`needs: ops-check`, `if:` additionally `github.event_name != 'pull_request'`, `timeout-minutes: 20`, job-level `permissions: {contents: read, packages: write}`): the same build and smoke, then login and push.
+- Shared steps of both jobs (duplicated in YAML, or a YAML anchor if actionlint accepts it):
   - resolve the sha: `pull_request` uses `github.event.pull_request.head.sha`, `workflow_run` uses `github.event.workflow_run.head_sha`, and `workflow_dispatch` uses `github.sha` and refuses unless `github.ref == 'refs/heads/main'`. The step validates `^[0-9a-f]{40}$`;
   - checkout of that sha, then `docker/setup-buildx-action`;
   - `docker/build-push-action` with `platforms: linux/amd64`, `load: true`, `push: false`, tag `ghcr.io/vince307/ai-digest:<sha>`, `cache-from: type=gha` and `cache-to: type=gha,mode=max`;
-  - a smoke step running the Phase 3 smoke commands against that tag;
-  - only when `github.event_name != 'pull_request'`: `docker/login-action` (`registry: ghcr.io`, `username: ${{ github.actor }}`, `password: ${{ secrets.GITHUB_TOKEN }}`) and `docker push ghcr.io/vince307/ai-digest:<sha>`.
+  - a smoke step running the Phase 3 smoke commands against that tag.
+- Only in `publish`, after the smoke: `docker/login-action` (`registry: ghcr.io`, `username: ${{ github.actor }}`, `password: ${{ secrets.GITHUB_TOKEN }}`) and `docker push ghcr.io/vince307/ai-digest:<sha>`.
 - No `latest` or other moving tag.
 - All third-party actions are pinned by commit sha with a version comment.
 - `.github/workflows/ci.yml` is not edited.
@@ -355,24 +359,25 @@ A `linux/amd64` image of the CLI engine with yt-dlp and the Claude CLI, and a se
   - `docker run --rm --entrypoint yt-dlp ai-digest:local --version` prints `2026.10.26`;
   - `docker run --rm --entrypoint claude ai-digest:local --version` prints `2.1.319` first;
   - `docker run --rm --entrypoint cat ai-digest:local /etc/yt-dlp.conf` prints `--js-runtimes node`;
-  - `docker run --rm ai-digest:local fetch` exits 2 with the `YOUTUBE_API_KEY` message (empty `/srv/ai-digest`);
-  - `docker run --rm --entrypoint sh ai-digest:local -c 'test ! -e /app/.env && test ! -e /app/data && test ! -e /app/context && test ! -e /app/.git && test "$(id -u)" = 1000'`;
+  - `docker run --rm -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" ai-digest:local fetch` exits 2 with the `YOUTUBE_API_KEY` message. The mounted tracked `sources.yaml` is required: `runFetch` calls `loadSources` before the key check, so an empty `/srv/ai-digest` exits 2 with an `ENOENT … sources.yaml` message instead (plan-review F1). The key check runs before `openDatabase`, so nothing is written;
+  - `docker run --rm --entrypoint sh ai-digest:local -c 'test -z "$(find /app -path /app/node_modules -prune -o -name ".env*" -print)" && test ! -e /app/data && test ! -e /app/context && test ! -e /app/.git && test "$(id -u)" = 1000'` (no `.env*` file anywhere under `/app` outside `node_modules`);
   - `docker inspect ai-digest:local` env contains `DISABLE_UPDATES=1` and `AI_DIGEST_ROOT=/srv/ai-digest`, and no `ANTHROPIC_API_KEY`.
 - Pins agree: the Dockerfile `PNPM_VERSION` equals the version in `package.json` `packageManager`; the Node major of the base tag equals `.nvmrc`; the `yt-dlp_linux` checksum equals the `SHA2-256SUMS` line of release `2026.10.26` (fetched with sandbox disabled)
 - Workflow lint: `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest` (sandbox disabled) prints nothing for both workflows, and every `with:` key in `image.yml` exists in its action's `action.yml` at the pinned sha (`gh api repos/<o>/<r>/contents/action.yml?ref=<sha>`)
 - Workflow invariants (grep):
   - `^name: Image$`;
-  - the three triggers and the shared `if:` guard are present;
-  - `packages: write` appears only under job `image`;
-  - login and push carry the `!= 'pull_request'` condition;
+  - the three triggers and the `workflow_run` guard on every job are present;
+  - `packages: write` appears only under job `publish`, whose `if:` excludes `pull_request`; job `image` runs only on `pull_request` and has no `permissions:` key;
+  - login and push appear only in job `publish`;
+  - the concurrency group of non-PR runs is keyed by sha;
   - the sha regex check is present, and no `:latest` appears;
   - every `uses:` is pinned to a 40-hex sha;
   - `git diff main -- .github/workflows/ci.yml` is empty.
 - Deliberate break:
   - (a) change one hex digit of the yt-dlp checksum, and `docker build` fails at that `ADD`;
-  - (b) in a scratch build context (`git archive HEAD` of the branch plus this phase's files, extracted under the scratchpad, with a dummy `.env` holding `X=1`), drop `.env` from `.dockerignore`, build `ai-digest:break`, and the no-`.env` smoke goes red.
+  - (b) in a scratch build context (`git archive HEAD` of the branch plus this phase's files, extracted under the scratchpad, with a dummy `src/core/.env` holding `X=1`), drop `**/.env` from `.dockerignore`, build `ai-digest:break`, and the no-`.env*` smoke goes red. A root-level dummy `.env` would NOT prove anything: the Dockerfile copies only named paths (`package.json`, `tsconfig.json`, `src/core`), so a root `.env` never reaches `/app` whatever `.dockerignore` says (plan-review F2).
 
-  Both are restored, `ai-digest:break` is removed, and the scratch copy is deleted. Meta-check recorded in the handoff: (a) proves the checksum is enforced, not decorative; (b) proves the smoke detects a leaked file and that `.dockerignore` is what keeps it out, without ever putting the real `.env` in an image
+  Both are restored, `ai-digest:break` is removed, and the scratch copy is deleted. Meta-check recorded in the handoff: (a) proves the checksum is enforced, not decorative; (b) proves the smoke detects a leaked file inside a copied directory and that `.dockerignore` is what keeps it out, without ever putting the real `.env` in an image
 - `git diff --stat main -- src` is empty, and the local gate is green in contract order (Vitest baseline + Phase 1 delta + 0)
 
 #### Manual Verification:
@@ -409,7 +414,7 @@ Everything the maintainer needs to install the access by hand after the merge, t
 5. **`known_hosts` i `~/.ssh/config`.** Pin the host key (`ssh-keyscan` compared with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server). Add `Host ad-ops` with `HostName <tailnet name>`, `User ad-ops`, `IdentityFile ~/.ssh/ai_digest_ops`, `IdentitiesOnly yes`, `StrictHostKeyChecking yes`, and `UserKnownHostsFile` pointing at the pinned entry.
 6. **Obraz z GHCR.**
    - The first `Image` run after the merge pushes `ghcr.io/vince307/ai-digest:<merge sha>`.
-   - The package is private. Either create a **classic** PAT with only `read:packages` (fine-grained PATs do not work with GHCR) and run `docker login ghcr.io` as root, or make the package public: the maintainer's choice.
+   - The package is private. Either create a **classic** PAT with only `read:packages` (fine-grained PATs do not work with GHCR) and a short expiry, or make the package public: the maintainer's choice. The PAT reads every private package of the account, CoiledSpring's included, so it is never stored on the server: the pull uses a throwaway Docker config, `DOCKER_CONFIG="$(mktemp -d)"`, `docker login ghcr.io -u vince307 --password-stdin` (the token is typed or piped, never in argv or shell history), `docker pull`, `docker logout ghcr.io`, then `rm -rf "$DOCKER_CONFIG"`. Never `docker login` into root's default `~/.docker/config.json`: CoiledSpring keeps no persistent registry credential on the server (its `deploy/README.md`), and a shared `ghcr.io` entry there would couple the two products (plan-review F4).
    - Then `docker pull` the sha and record `APP_TAG=<sha>` in `/opt/ai-digest/deploy.env` (root:root 644). F-02's `deploy.sh` will take over this file.
 7. **Sekrety i katalog danych.**
    - `/opt/ai-digest/secrets.env` (root:root 600) holds `YOUTUBE_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`). Never `ANTHROPIC_API_KEY`, never `--bare`.
@@ -478,7 +483,7 @@ Everything the maintainer needs to install the access by hand after the merge, t
 **Contract**: one entry each, with a `Trigger:` line:
 - swap the global Claude CLI for the Agent SDK's bundled binary, or point `pathToClaudeCodeExecutable` at it (`Trigger: S-04`);
 - replace the `probe-transcripts` body in `deploy/ops/ad-ops-root` with a fixed `docker run --rm` of `APP_TAG`'s image and validated video ids as argv, and confirm whether subtitle-only yt-dlp needs ffmpeg and whether `--js-runtimes node` works against YouTube (`Trigger: F-01`);
-- `deploy.sh` takes ownership of `/opt/ai-digest/deploy.env` (`APP_TAG`, later `LAST_GOOD_TAG`), and the `Image` build may move into or under F-02's deploy workflow (`Trigger: F-02`);
+- `deploy.sh` takes ownership of `/opt/ai-digest/deploy.env` (`APP_TAG`, later `LAST_GOOD_TAG`), the `Image` build may move into or under F-02's deploy workflow, and image retention is decided (keep N versions in GHCR and on disk, as CoiledSpring's `KEEP_IMAGES`), together with how the server pulls without a persistent registry credential (`Trigger: F-02`);
 - close `2026-11-07-first-video-fetch` "Confirm the server's `better-sqlite3` prebuild" once F-02 runs the engine only in the image; the image smoke from Phase 3 is the evidence (`Trigger: F-02`);
 - roadmap `### F-01` lists no prerequisite although it needs this change (`Trigger: /10x-roadmap`).
 
@@ -500,6 +505,7 @@ Everything the maintainer needs to install the access by hand after the merge, t
 - Runbook content (grep on `deploy/README.md`):
   - `restrict,command="/usr/local/sbin/ad-ops",from="100.64.0.0/10,fd7a:115c:a1e0::/48"`;
   - `Host ad-ops`, `read:packages` and `CLAUDE_CODE_OAUTH_TOKEN`;
+  - `DOCKER_CONFIG="$(mktemp -d)"`, `--password-stdin` and `docker logout ghcr.io` in § 6 (no persistent registry credential);
   - `ANTHROPIC_API_KEY` appears only in a "never" sentence;
   - `ssh cs-ops help`, `PROD_CURRENT_SHA_CMD` and `/opt/ai-digest/deploy.env`;
   - sections 1–10 in order.
@@ -526,7 +532,7 @@ Everything the maintainer needs to install the access by hand after the merge, t
 - [human] Copy `deploy/` of merged `main` to `/root/ai-digest-deploy/` and run `install-ops.sh` as root; read its `changed:`/`ok:` lines (runbook § 3)
 - [human] Add the `restrict,command=…,from=<tailnet>` line to `~ad-ops/.ssh/authorized_keys` (runbook § 4)
 - [human] Pin the host key in `known_hosts` and add `Host ad-ops` to `~/.ssh/config` (runbook § 5)
-- [human] GHCR pull credential (classic `read:packages` PAT, or make the package public), pull the merge sha, and record `APP_TAG` in `/opt/ai-digest/deploy.env` (runbook § 6)
+- [human] GHCR pull credential (classic `read:packages` PAT used once through a throwaway `DOCKER_CONFIG`, or make the package public — the maintainer's call, also on GHCR storage cost), pull the merge sha, and record `APP_TAG` in `/opt/ai-digest/deploy.env` (runbook § 6)
 - [human] Create `/opt/ai-digest/secrets.env` (600, `YOUTUBE_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, never `ANTHROPIC_API_KEY`) and `/opt/ai-digest/root/` owned 1000:1000 (runbook § 7)
 - [human] Live proof: help, status `app_tag=<sha>`, refusals (bash, `-tt`, scp, `-L`), `probe-transcripts` exit 1, `ssh cs-ops help` still works, `journalctl -t ad-ops` (runbook § 8)
 - [human] Allow `ssh ad-ops` and `scripts/prod-current-sha.sh` in Claude Code permissions with a sandbox exclusion, then restart the session (runbook § 9)
@@ -544,7 +550,7 @@ Everything the maintainer needs to install the access by hand after the merge, t
 ### Integration Tests:
 
 - `deploy/ops/install-ops.test.sh` in Ubuntu 24.04: the real installer, sshd, sudo and the CoiledSpring fixture. It runs locally in Phase 2 and in job `ops-check` of workflow `Image` on PRs and on `main`.
-- Image build and run smokes: locally in Phase 3, and in job `image` of workflow `Image`.
+- Image build and run smokes: locally in Phase 3, and in jobs `image` (PRs) and `publish` (`main`, before the push) of workflow `Image`.
 
 ### Manual Testing Steps:
 
@@ -567,7 +573,9 @@ None: no schema or data change (profile § 4). On the server, the access is addi
 - **pnpm 12 through npm.** If `npm i -g pnpm@12.18.0` misbehaves in the slim image, the fallback is `ghcr.io/pnpm/pnpm:12` as the deps stage (research § 1). That is a plan deviation recorded in the handoff.
 - **Claude CLI postinstall** downloads the native binary for linux-x64 at build time. A network failure in `Image` is a NOTE, not red main.
 - **Match block isolation** is UNVERIFIED until the Phase 2 container test runs. If `ops`'s or `root`'s effective config changes, the drop-in name or placement changes before commit.
-- **The PR trigger of `Image`** runs the container test on every PR touching `deploy/` or `scripts/`. F-02 will touch both, which costs minutes, accepted.
+- **The PR trigger of `Image`** runs the container test on every PR touching `deploy/` or `scripts/`. F-02 will touch both, which costs minutes, accepted. Its `paths` also include `src/core/**`, so nearly every engine slice PR (S-02…S-05) pays one container test plus one image build (plan-review F8). Accepted for this change; if minutes run short, drop `src/core/**` from the PR `paths` first (the `main` push still builds every sha).
+- **GHCR storage and retention vs the PRD's "no recurring costs"** (plan-review F8). Every green push to `main` adds one private image version and nothing deletes old ones. GitHub currently does not bill Container registry storage, but that is a vendor policy, not a guarantee. The maintainer's choice in runbook § 6 (private + PAT, or public) is the `[human]` row 4.13; retention (keep N versions) is carried in the `Trigger: F-02` follow-up on `deploy.env`.
+- **Plan-review security pass, no bypass found** (recorded so the reviewer does not redo it): the shim's character class excludes every shell metacharacter, quote, glob, tab and newline, and `set -f` stops globbing during word splitting; bash ignores an inherited `IFS`; sshd forwards only `AcceptEnv` names (`LANG`, `LC_*`) and `LC_ALL=C` neutralises them; `PermitUserEnvironment` stays default `no`; sudo `env_reset` strips `AD_OPS_*` (proved in Phase 2); arguments starting with `-` reach `ad-ops-root` only after the command path, so sudo does not parse them; the sudoers file name has no `.` (sudo would skip it); `ad-ops` is outside group `docker`; the shim and root script are root:root 755 in `/usr/local/sbin` and the installer runs from a root-owned copy, never from a CI-synced path; `deploy.env` is read through `sed` and every printed value is validated, so a planted symlink can only yield `invalid`.
 
 ## Autonomous decisions
 
@@ -593,7 +601,7 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 - **Action pinning.**
   - Chosen: commit sha with a version comment in `image.yml`.
   - Rejected: major tags (as in `ci.yml`).
-  - Why: `image` holds a `packages: write` token (research Open Question 1).
+  - Why: `publish` holds a `packages: write` token (research Open Question 1).
   - Would change it: the maintainer standardising on tags.
 - **`probe-transcripts` before F-01.**
   - Chosen: exit 1 with a message naming F-01, and exit 2 for any argument.
@@ -667,7 +675,7 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 - [ ] 2.1 `bash -n` and shellcheck clean on `install-ops.sh` and `install-ops.test.sh`
 - [ ] 2.2 Container test ends `ALL PASSED`: modes, visudo, `sshd -T` per user, one sudo rule, `env_reset`, forced command, CoiledSpring fixture identical, second run no changes
-- [ ] 2.3 Deliberate break: missing `ForceCommand` and `Match User ad-ops,ops` each fail the test, restored, meta-check recorded
+- [ ] 2.3 Deliberate break: missing `ForceCommand` and `Match User ad-ops,ops` each fail the test (installer self-check and, with it bypassed, the test's own check), restored, meta-check recorded
 - [ ] 2.4 `src` diff empty; local gate green in contract order, Vitest baseline + Phase 1 delta
 
 ### Phase 3: Engine image and workflow `Image`
@@ -678,7 +686,7 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 - [ ] 3.2 Image smokes pass: better-sqlite3, yt-dlp version, claude version, yt-dlp.conf, `fetch` exit 2, no `.env`/`data`/`context`/`.git`, uid 1000, env
 - [ ] 3.3 Pins agree: pnpm vs `packageManager`, Node vs `.nvmrc`, yt-dlp checksum vs `SHA2-256SUMS`
 - [ ] 3.4 actionlint clean on both workflows; `with:` keys exist at the pinned shas
-- [ ] 3.5 Workflow invariants: name, triggers, guard, `packages: write` only in `image`, push not on PR, sha check, no `latest`, sha-pinned `uses:`, `ci.yml` unchanged
+- [ ] 3.5 Workflow invariants: name, triggers, guard, `packages: write` only in `publish` (never on PR), push only in `publish`, per-sha concurrency, sha check, no `latest`, sha-pinned `uses:`, `ci.yml` unchanged
 - [ ] 3.6 Deliberate break: bad checksum fails the build, dropped `.env` ignore reds the smoke in a scratch context, restored, meta-check recorded
 - [ ] 3.7 `src` diff empty; local gate green in contract order, Vitest baseline + Phase 1 delta
 
@@ -690,7 +698,7 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 #### Automated
 
-- [ ] 4.1 Runbook greps: `authorized_keys` line, `Host ad-ops`, `read:packages`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` only as "never", `ssh cs-ops help`, `PROD_CURRENT_SHA_CMD`, `deploy.env`, sections 1–10
+- [ ] 4.1 Runbook greps: `authorized_keys` line, `Host ad-ops`, `read:packages`, throwaway `DOCKER_CONFIG` + `--password-stdin` + logout, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` only as "never", `ssh cs-ops help`, `PROD_CURRENT_SHA_CMD`, `deploy.env`, sections 1–10
 - [ ] 4.2 Profile and env agree: slot empty, `CI|gate|…|deploy`, `Image` row, ready-not-set row, Limits, § 8 trap, § 10 root
 - [ ] 4.3 `validate-rule-files.sh` passes
 - [ ] 4.4 Deliberate break: moved runbook fails the validator, set slot fails the agreement check, restored, meta-check recorded

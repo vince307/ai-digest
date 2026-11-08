@@ -1,7 +1,7 @@
 ---
 change_id: vps-agent-ops
 title: Agent access to the VPS through a forced-command ops account, plus the engine image
-status: planned
+status: plan_reviewed
 created: 2026-11-08
 updated: 2026-11-08
 archived_at: null
