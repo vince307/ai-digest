@@ -456,12 +456,12 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 #### Automated
 
-- [ ] 3.1 Script tests pass: three-job order, failure description, derived shellcheck list, native `ubuntu:24.04`, single `--platform`, smoke via `PATH`, ancestor cleanup and `rmi`
-- [ ] 3.2 `bash -n` and shellcheck `v0.11.0` clean
-- [ ] 3.3 Full real `--no-status` run on a scratch commit exits 0; all three jobs `success`; installer and smoke `ALL PASSED`
-- [ ] 3.4 Deliberate break: `scripts/zz-break.sh` scratch commit reds `ops-check` with SC2086; `--platform` on the installer reds its test; restored, meta-check recorded
-- [ ] 3.5 No leftovers (containers, `ad-ci-app` images, lock, temp); tag invariant identical
-- [ ] 3.6 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff empty; local gate green in contract order, Vitest baseline + delta
+- [x] 3.1 Script tests pass: three-job order, failure description, derived shellcheck list, native `ubuntu:24.04`, single `--platform`, smoke via `PATH`, ancestor cleanup and `rmi`
+- [x] 3.2 `bash -n` and shellcheck `v0.11.0` clean
+- [x] 3.3 Full real `--no-status` run on a scratch commit exits 0; all three jobs `success`; installer and smoke `ALL PASSED`
+- [x] 3.4 Deliberate break: `scripts/zz-break.sh` scratch commit reds `ops-check` with SC2086; `--platform` on the installer reds its test; restored, meta-check recorded
+- [x] 3.5 No leftovers (containers, `ad-ci-app` images, lock, temp); tag invariant identical
+- [x] 3.6 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff empty; local gate green in contract order, Vitest baseline + delta
 
 #### Manual
 

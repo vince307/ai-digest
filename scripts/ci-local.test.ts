@@ -21,7 +21,11 @@ case "$1" in
     exit 0 ;;
   ps) if [[ "$*" == *label=ad-ci-local* && "$*" != *label=ad-ci-local.run* ]]; then list stale-ids; else list run-ids; fi ;;
   images) list stale-images ;;
-  run) if [ -f "$STUB_DIR/run-rc" ]; then exit "$(cat "$STUB_DIR/run-rc")"; fi; echo stubid ;;
+  run)
+    if [ -f "$STUB_DIR/run-rc" ]; then exit "$(cat "$STUB_DIR/run-rc")"; fi
+    if [[ " $STUB_FAIL_JOBS " == *" ops-check "* && "$*" == *"--name ad-ci-"*"-ops "* ]]; then exit 1; fi
+    echo stubid ;;
+  buildx) cat >/dev/null; [[ " $STUB_FAIL_JOBS " == *" image "* ]] && exit 1; exit 0 ;;
   exec)
     if [[ "$*" == *"cat > /tmp/ad-ci-job.sh"* ]]; then cat >"$STUB_DIR/job-copy.sh"; exit 0; fi
     if [[ "$*" == *"timeout --kill-after"* ]]; then
@@ -91,6 +95,10 @@ beforeEach(() => {
   cpSync(SRC_JOBS, join(root, "scripts/ci-local"), { recursive: true });
   cpSync(SRC_NVMRC, join(root, ".nvmrc"));
   writeFileSync(join(root, "README.md"), "x\n");
+  writeFileSync(
+    join(root, "scripts/image-smoke.sh"),
+    '#!/bin/bash\ndocker run --rm --entrypoint yt-dlp "$1" --version || exit 1\necho "ALL PASSED"\n',
+  );
   for (const [name, body] of [["docker", DOCKER_STUB], ["gh", GH_STUB]] as const) {
     writeFileSync(join(stub, name), body);
     chmodSync(join(stub, name), 0o755);
@@ -218,7 +226,85 @@ describe("job gate", () => {
     const r = run([sha], { env: { STUB_FAIL_JOBS: "gate" } });
     expect(r.code).toBe(1);
     expect(run(["--log", sha]).out).toMatch(/^gate failure \d+$/m);
-    expect(statuses()).toEqual(["pending|ci-local|running: gate", "failure|ci-local|failed: gate"]);
+    expect(statuses()).toEqual([
+      "pending|ci-local|running: gate ops-check image",
+      "failure|ci-local|failed: gate (ok: ops-check image)",
+    ]);
+  });
+});
+
+function commitFile(path: string, body: string) {
+  mkdirSync(join(root, path, ".."), { recursive: true });
+  writeFileSync(join(root, path), body);
+  git("add", "-A");
+  git("commit", "-q", "-m", `add ${path}`);
+  return git("rev-parse", "HEAD");
+}
+const platformLines = () => calls().filter((l) => l.includes("--platform"));
+
+describe("jobs ops-check and image", () => {
+  it("runs gate, ops-check, image in that order and summarises all three", () => {
+    expect(run(["--no-status", sha]).code).toBe(0);
+    const names = run(["--log", sha]).out.split("\n").filter(Boolean).map((l) => l.split(" ")[0]);
+    expect(names).toEqual(["gate", "ops-check", "image"]);
+  });
+
+  it("a failing ops-check still runs image: exit 1, failed: ops-check (ok: gate image)", () => {
+    const r = run([sha], { env: { STUB_FAIL_JOBS: "ops-check" } });
+    expect(r.code).toBe(1);
+    expect(run(["--log", sha]).out).toMatch(/^image success \d+$/m);
+    expect(statuses().at(-1)).toBe("failure|ci-local|failed: ops-check (ok: gate image)");
+  });
+
+  it("shellcheck gets exactly the files derived from the commit", () => {
+    const s2 = commitFile("scripts/x.sh", "#!/bin/bash\n");
+    const s3 = commitFile("src/x.sh", "#!/bin/bash\n");
+    run(["--no-status", s3]);
+    expect(s2).not.toBe(s3);
+    const line = calls().find((l) => l.includes("koalaman/shellcheck:v0.11.0 ")) ?? "";
+    const files = line.split("koalaman/shellcheck:v0.11.0 ")[1]?.split(" ");
+    expect(files).toEqual(["scripts/ci-local.sh", "scripts/ci-local/gate.sh", "scripts/image-smoke.sh", "scripts/x.sh"]);
+    expect(line).toMatch(/--rm --name ad-ci-[0-9a-f]{12}-\d+-shellcheck --label ad-ci-local --label ad-ci-local\.run=\S+ -v \S+\/tree:\/mnt:ro -w \/mnt /);
+  });
+
+  it("runs the installer test natively in ubuntu:24.04, read-only, under timeout 900", () => {
+    run(["--no-status", sha]);
+    const line = calls().find((l) => l.includes("-ops ")) ?? "";
+    expect(line).toMatch(/-v \S+\/tree:\/src:ro ubuntu:24\.04 timeout --kill-after=30 900 bash \/src\/deploy\/ops\/install-ops\.test\.sh$/);
+    expect(line).toContain("--label ad-ci-local ");
+    expect(line).not.toContain("--platform");
+  });
+
+  it("uses --platform exactly once: on the buildx build of its own image, tree on stdin", () => {
+    run(["--no-status", sha]);
+    const id = runId();
+    expect(platformLines()).toEqual([`buildx build --platform linux/amd64 -t ad-ci-app:${id} --load -`]);
+  });
+
+  it("runs the commit's image smoke against its image, reaching docker through PATH", () => {
+    run(["--no-status", sha]);
+    const id = runId();
+    expect(calls()).toContain(`run --rm --entrypoint yt-dlp ad-ci-app:${id} --version`);
+    expect(run(["--log", sha, "image"]).out).toContain("ALL PASSED");
+  });
+
+  it("the smoke's docker wrapper does not call itself when DOCKER is the bare default `docker`", () => {
+    // Real Docker is not needed: a `docker` on PATH (the stub) stands in for the default command.
+    const r = run(["--no-status", sha], { env: { DOCKER: "docker" } });
+    expect(r.code).toBe(0);
+    expect(calls().filter((l) => l.startsWith("run --rm --entrypoint yt-dlp"))).toHaveLength(1);
+  });
+
+  it("a failing image build fails the image job only", () => {
+    const r = run(["--no-status", sha], { env: { STUB_FAIL_JOBS: "image" } });
+    expect(r.code).toBe(1);
+    expect(run(["--log", sha]).out).toMatch(/^image failure \d+$/m);
+  });
+
+  it("--jobs ops-check runs only that job", () => {
+    expect(run(["--no-status", "--jobs", "ops-check", sha]).code).toBe(0);
+    expect(run(["--log", sha]).out.trim().split("\n")).toHaveLength(1);
+    expect(calls().some((l) => l.startsWith("buildx") || l.includes("-gate "))).toBe(false);
   });
 });
 
@@ -226,8 +312,8 @@ describe("commit status", () => {
   it("posts pending then success with the exact descriptions", () => {
     expect(run([sha]).code).toBe(0);
     const s = statuses();
-    expect(s[0]).toBe("pending|ci-local|running: gate");
-    expect(s[1]).toMatch(/^success\|ci-local\|gate passed \(\d+ min\)$/);
+    expect(s[0]).toBe("pending|ci-local|running: gate ops-check image");
+    expect(s[1]).toMatch(/^success\|ci-local\|gate ops-check image passed \(\d+ min\)$/);
     expect(s).toHaveLength(2);
     expect(read("gh-calls")).toContain(`repos/{owner}/{repo}/statuses/${sha}`);
   });
@@ -245,7 +331,8 @@ describe("isolation from CoiledSpring's local CI", () => {
   };
 
   it("names and labels every container ad-ci-<run>-* with both labels", () => {
-    const creates = all().filter((l) => l.startsWith("run "));
+    // The image smoke's own bare `docker run --rm` calls are unnamed and found by ancestor at cleanup.
+    const creates = all().filter((l) => l.startsWith("run ") && !l.includes(" ad-ci-app:"));
     expect(creates.length).toBeGreaterThan(0);
     for (const l of creates) {
       expect(l).toMatch(/--name ad-ci-[0-9a-f]{12}-\d+-/);
@@ -281,7 +368,8 @@ describe("isolation from CoiledSpring's local CI", () => {
 
   it("never touches a CoiledSpring name and never goes privileged, published, compose, push or login", () => {
     const c = all();
-    for (const l of c) {
+    for (const raw of c) {
+      const l = raw.replace(/-v \S+:/, "-v HOST:").replaceAll("scripts/ci-local", "scripts/X"); // temp dir is ci-local-test-*; shellcheck gets the script's own path
       expect(l).not.toMatch(/(?<![\w-])ci-local|--privileged|--publish/);
       expect(l).not.toMatch(/(^| )-p /);
       expect(l).not.toMatch(/^(compose|push|login)\b/);
@@ -317,7 +405,7 @@ describe("status hardening", () => {
     const r = run([sha]);
     expect(r.code).toBe(3);
     const s = statuses();
-    expect(s[0]).toBe("pending|ci-local|running: gate");
+    expect(s[0]).toBe("pending|ci-local|running: gate ops-check image");
     expect(s).toHaveLength(2);
     expect(s[1]).toMatch(/^error\|ci-local\|error: cannot start the runner container$/);
     expect(s[1]!.split("|")[2]!.length).toBeLessThanOrEqual(140);
@@ -405,7 +493,7 @@ describe("reuse of a green parent", () => {
     const child = make();
     expect(run([child]).code).toBe(0);
     expect(dockerCalls()).toContain("run -d");
-    expect(statuses()[0]).toBe("pending|ci-local|running: gate");
+    expect(statuses()[0]).toBe("pending|ci-local|running: gate ops-check image");
   });
 
   it("runs the job for a rename from src/ into context/", () => {

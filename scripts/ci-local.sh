@@ -5,8 +5,10 @@
 # CoiledSpring). Runbook: deploy/README.md § 11 "Lokalne CI" (written together with the workflow switch).
 #   scripts/ci-local.sh [--full] [--no-status [--jobs "gate"]] <40-hex sha>
 #   scripts/ci-local.sh --log <40-hex sha> [job]      (prints the run's summary, or one job's log)
-# Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen + tsc, Vitest, build) in node:<.nvmrc>-bookworm.
-# Later phases add ops-check and image.
+# Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen + tsc, Vitest, build) in node:<.nvmrc>-bookworm;
+# ops-check = image.yml job `ops-check` (shellcheck v0.11.0 on the shell files derived from the commit, then the installer
+# test in native ubuntu:24.04); image = image.yml job `image` (docker buildx build --platform linux/amd64 into
+# ad-ci-app:<run>, then the commit's scripts/image-smoke.sh) — never a push.
 # Job bodies live in scripts/ci-local/<job>.sh and are copied into the container, so they also run on older commits.
 # Isolation from CoiledSpring's local CI on the same Docker daemon: nothing publishes a port, nothing runs
 # `docker compose`, and every container is named ad-ci-<run>-* and labelled ad-ci-local + ad-ci-local.run=<run> (run =
@@ -31,7 +33,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 jobs_dir="$repo_root/scripts/ci-local"
-ALL_JOBS=(gate)
+ALL_JOBS=(gate ops-check image)
 LOG_ROOT="${CI_LOCAL_DIR:-$repo_root/.ci-local}"
 LOCK="${CI_LOCAL_LOCK:-$HOME/.cache/ad-ci-local.lock}"
 read -r -a DOCKER_CMD <<<"${DOCKER:-docker}"
@@ -238,6 +240,9 @@ started=$SECONDS
 # --- The commit: tree and Node version ---------------------------------------------------------------------------------
 
 git -C "$repo_root" archive --format=tar -o "$tmp/tree.tar" "$sha" || die "git archive $sha failed"
+# The same tree on the host: ops-check mounts it, image runs the commit's smoke script from it.
+mkdir "$tmp/tree"
+tar -x -C "$tmp/tree" -f "$tmp/tree.tar" || die "cannot extract the tree of $sha"
 node_version="$(git -C "$repo_root" show "$sha:.nvmrc" | tr -d '[:space:]')" || die "cannot read .nvmrc of $sha"
 [[ "$node_version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || die "cannot read a Node version from .nvmrc of $sha"
 
@@ -280,6 +285,51 @@ job_gate() {
   ensure_image "$image"
   start_runner gate "$image"
   run_in "$runner" gate 1350
+}
+
+# koalaman/shellcheck pin: keep equal to image.yml job ops-check.
+SHELLCHECK_IMAGE="koalaman/shellcheck:v0.11.0"
+
+# Both steps run even if the first fails; the job fails if either does. The installer test gets 15 minutes.
+job_ops_check() {
+  local files=() f rc=0
+  # The set is derived from the commit, so a new script is linted without touching this list.
+  while IFS= read -r f; do
+    case "$f" in
+      deploy/*.sh | scripts/*.sh | deploy/ops/ad-ops | deploy/ops/ad-ops-root) files+=("$f") ;;
+    esac
+  done < <(git -C "$repo_root" ls-tree -r --name-only "$sha")
+  [[ ${#files[@]} -gt 0 ]] || die "no shell files found in $sha"
+  echo "::: shellcheck (${#files[@]} files)"
+  printf '%s\n' "${files[@]}"
+  ensure_image "$SHELLCHECK_IMAGE"
+  docker_ run --rm --name "ad-ci-$run-shellcheck" --label ad-ci-local --label "ad-ci-local.run=$run" \
+    -v "$tmp/tree:/mnt:ro" -w /mnt "$SHELLCHECK_IMAGE" "${files[@]}" || rc=1
+  echo "::: installer test"
+  ensure_image ubuntu:24.04
+  docker_ run --rm --name "ad-ci-$run-ops" --label ad-ci-local --label "ad-ci-local.run=$run" \
+    -v "$tmp/tree:/src:ro" ubuntu:24.04 timeout --kill-after=30 900 bash /src/deploy/ops/install-ops.test.sh \
+    </dev/null || rc=1
+  return "$rc"
+}
+
+# Builds the engine image for linux/amd64 (the platform of the VPS) and smokes it; the image is removed at exit.
+job_image() {
+  local bin="$tmp/bin"
+  echo "::: build"
+  docker_ buildx build --platform linux/amd64 -t "ad-ci-app:$run" --load - <"$tmp/tree.tar" || return 1
+  echo "::: smoke"
+  # image-smoke.sh calls plain `docker`: give it a wrapper for whatever DOCKER is.
+  mkdir -p "$bin"
+  # The wrapper must name the real binary by absolute path: with the default `docker` it would find itself first on PATH.
+  local real
+  real="$(command -v "${DOCKER_CMD[0]}")" || return 1
+  printf '#!/bin/sh\nexec %q' "$real" >"$bin/docker"
+  local i
+  for ((i = 1; i < ${#DOCKER_CMD[@]}; i++)); do printf ' %q' "${DOCKER_CMD[$i]}" >>"$bin/docker"; done
+  printf ' "$@"\n' >>"$bin/docker"
+  chmod +x "$bin/docker"
+  (cd "$tmp/tree" && PATH="$bin:$PATH" bash scripts/image-smoke.sh "ad-ci-app:$run" </dev/null)
 }
 
 # --- Run --------------------------------------------------------------------------------------------------------------
