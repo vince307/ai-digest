@@ -1,7 +1,7 @@
 ---
 change_id: ci-local-reuse-allowlist
 title: Reuse in ci-local only for allow-listed non-code files under context/
-status: planned
+status: plan_reviewed
 created: 2026-11-08
 updated: 2026-11-08
 archived_at: null

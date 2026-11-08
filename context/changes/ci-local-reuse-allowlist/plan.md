@@ -146,7 +146,7 @@ the deny list); the comment above `reuse_from` still holds. Archived plans are n
 #### Manual Verification:
 
 - [reviewer] Read `reuse_from` and the two wordings together: the code reuses only `.md`/`.env` under `context/`, both docs say exactly that, and no path outside the allow list can reach `reason="only context/ changed"`
-- [reviewer] (CI at ship) PR head: `gh api repos/vince307/ai-digest/commits/<PR head sha>/status` has a `ci-local` status with `state` `success` and `description` matching `^gate ops-check image passed \([0-9]+ min\)$` (a full run: the PR changes `scripts/`, so no reuse), posted by `scripts/ci-local.sh <sha>` with status on
+- [reviewer] (CI at ship) PR head: `gh api repos/vince307/ai-digest/commits/<PR head sha>/status` has a `ci-local` status with `state` `success` and `description` matching `^gate ops-check image passed \([0-9]+ min\)$` (a full run: `reuse_from` compares the head commit with its own parents, not with `main`, and no commit on this branch before the head carries a `ci-local` status, because phase agents run `--no-status` and never push a status; plan review F1), posted by `scripts/ci-local.sh <sha>` with status on
 - [human] Acknowledge the narrower reuse: a docs commit under `context/` now reuses only when every changed file is `.md` or `.env`; any other file type there (e.g. future `.png` screenshots) costs a full run until the allow list is extended with a test
 
 **Implementation Note**: Phase blocks use plain bullets; the checkboxes live in `## Progress`. No real Docker job run is
@@ -188,6 +188,15 @@ None. Rollback = revert the merge.
   `origin/docs/observability-audit-2026-11-08-ci-local` (PR #13)
 - Code: `scripts/ci-local.sh` `reuse_from` and header; `scripts/ci-local.test.ts` `describe("reuse of a green parent")`;
   `deploy/README.md` § 11
+
+## Known risks
+
+- **Ship-row regex assumes the head's parent has no green `ci-local` status** (plan review F1). Reuse is decided per
+  parent of the commit being checked, so "the PR changes `scripts/`" does not by itself force a full run. If the ship
+  step ever posts a status on an earlier branch commit and the head commit (e.g. the archive commit) touches only
+  `context/**/*.md`, the head gets `green on <parent12>, reused (only context/ changed)` and row 1.9's regex fails.
+  Mitigation: run `CI_RUN_CMD` only on the PR head (as the contract says); a reused description there is a reason to
+  re-check, not a red.
 
 ## Autonomous decisions
 
