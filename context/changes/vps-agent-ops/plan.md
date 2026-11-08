@@ -656,14 +656,14 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 #### Automated
 
-- [x] 1.1 Vitest `include` widened to `src/core`, `deploy`, `scripts`; `vitest list` names both new test files
-- [x] 1.2 Shim tests pass: allowlist, every rejection, word cap, sudo argv
-- [x] 1.3 Root-script tests pass: `help`, `status` tag cases with `image_present`, `probe-transcripts` 1/2, unknown command, extra args, non-root 1
-- [x] 1.4 Current-sha tests pass: 0 + sha, 4 on rc 255, 1 on `none`/`invalid`/non-hex/rc 1
-- [x] 1.5 `bash -n` and shellcheck (Docker) clean on the four scripts
-- [x] 1.6 Deliberate break: widened regex reds the `;` test, exit-4-on-any-rc reds the rc 1 test, restored, meta-check recorded
-- [x] 1.7 `src` diff against `main` empty
-- [x] 1.8 Local gate green in contract order, Vitest baseline + delta
+- [x] 1.1 Vitest `include` widened to `src/core`, `deploy`, `scripts`; `vitest list` names both new test files — 0287db7
+- [x] 1.2 Shim tests pass: allowlist, every rejection, word cap, sudo argv — 0287db7
+- [x] 1.3 Root-script tests pass: `help`, `status` tag cases with `image_present`, `probe-transcripts` 1/2, unknown command, extra args, non-root 1 — 0287db7
+- [x] 1.4 Current-sha tests pass: 0 + sha, 4 on rc 255, 1 on `none`/`invalid`/non-hex/rc 1 — 0287db7
+- [x] 1.5 `bash -n` and shellcheck (Docker) clean on the four scripts — 0287db7
+- [x] 1.6 Deliberate break: widened regex reds the `;` test, exit-4-on-any-rc reds the rc 1 test, restored, meta-check recorded — 0287db7
+- [x] 1.7 `src` diff against `main` empty — 0287db7
+- [x] 1.8 Local gate green in contract order, Vitest baseline + delta — 0287db7
 
 #### Manual
 
