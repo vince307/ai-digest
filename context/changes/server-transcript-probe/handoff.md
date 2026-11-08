@@ -1,59 +1,65 @@
 # Handoff — `server-transcript-probe` (slice F-01)
 
-Written by the `/10x-implement` Phase 2 step of run `2026-11-08-pending-f01`: Phase 2 is committed (`e0286a5`), rows 2.1–2.6 ticked, 2.7 `[reviewer]` left. The container run below is a Mac (residential IP) result inside the image, NOT a server result; nobody may claim one.
+Written by the `/10x-tdd` Phase 3 step of run `2026-11-08-pending-f01`: Phase 3 is committed (`9bf5920`), rows 3.1-3.8 ticked, `change.md` status `implemented`. No server result exists; the container proof from Phase 2 and every local run are Mac results, and nobody may claim a server one.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/server-transcript-probe`, cut from `main` at `9b34a36` |
-| Commits | 4 docs + `6ae268a` (P1) + docs `78ef18a` + `e0286a5` (P2) + a docs commit for this handoff and sha suffixes |
+| Commits | 4 docs + `6ae268a` (P1) + `e0286a5` (P2) + `9bf5920` (P3) + docs commits for handoffs, sha suffixes and this close-out |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | unchanged (`plan_reviewed`); not edited by this step |
-| `## Progress` rows remaining | 17 (`grep -c '^- \[ \]' plan.md`): 1.9, 2.7 `[reviewer]`; Phase 3 rows |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): 1.9, 2.7, 3.9, 3.10 `[reviewer]`; 3.11-3.15 `[human]` |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `scripts/image-smoke.sh` | header line plus three checks (`hard` flag array): youtube-transcript loads, yt-dlp starts under the hardening flags, probe-transcripts offline (8 error rows, 2 summaries, exit 1) |
-| `context/changes/server-transcript-probe/plan.md`, `handoff.md` | Progress rows 2.1-2.6, this file |
-| `Dockerfile` | unchanged (no change needed) |
+| `deploy/ops/ad-ops-root` | `cmd_probe_transcripts` body (fixed hardened `docker run` under `timeout`), `usage` line, argument message |
+| `deploy/ops/ad-ops.test.ts` | docker/timeout stubs; `describe("probe-transcripts")` with 7 tests (it.each = 2), extended help test |
+| `deploy/ops/ad-ops` | `MAX_WORDS` comment no longer promises video ids |
+| `deploy/ops/install-ops.test.sh` | PASS line `probe-transcripts without APP_TAG exits 1 before docker` |
+| `deploy/README.md` | § 8 probe line, new § 12 (runbook, line contract, "Wyniki" table with placeholder row) |
+| `scripts/image-smoke.sh` | only a `# shellcheck disable=SC2054` line above `hard=` (shellcheck v0.11.0 flagged the commas of the `--tmpfs` value, from Phase 2) |
+| `context/changes/server-transcript-probe/follow-ups/review-fixes.md` | three entries with `Trigger:` lines |
+| `plan.md`, `change.md`, `handoff.md` | Progress rows 3.1-3.8, status, this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/server-transcript-probe` |
-| `docker build --platform linux/amd64 -t ai-digest:local .` | OK (the tag already existed locally; rebuilt) |
-| `scripts/image-smoke.sh ai-digest:local` | the three new PASS lines (`youtube-transcript loads`, `yt-dlp starts under the probe hardening flags`, `probe-transcripts offline: 8 error rows, exit 1`) then `ALL PASSED` |
-| Container run from the Mac (the plan's hardened `docker run`, `--pull never`, read-only, exec tmpfs, caps dropped, 1g, pids 256), exit 0 | 8 rows ok, 2 summaries `ok=4 of=4` each. youtube-transcript: `eifcDbiHfFw` chars=104668, `Vce4cD_5XW0` 12920, `TFCDWrEBaFM` 48420, `jNQXAC9IVRw` 212. yt-dlp: `eifcDbiHfFw` chars=322464 bytes=963805, `Vce4cD_5XW0` 39506/116569, `TFCDWrEBaFM` 149157/463596, `jNQXAC9IVRw` 217/440 (about 5-6 s each). Proves the code path in the image, NOT the server |
-| yt-dlp exit-code note (handoff of P1) | CONFIRMED in the image: `yt-dlp --ignore-no-formats-error --skip-download --write-auto-subs` on the nonexistent id `aaaaaaaaaaa` prints `WARNING: [youtube] This video is unavailable`, `No video formats found!`, `[info] There are no subtitles…` and exits 0. The flag does not stop subtitle download on real videos (8 ok) |
-| Break (a): drop `exec` from the smoke tmpfs | red: `yt-dlp: error while loading shared libraries: libz.so.1: failed to map segment` then `FAIL: yt-dlp does not start…`, rc 1. Restored. Meta-check: it proves the exec tmpfs flag matters to yt-dlp (PyInstaller unpacks into /tmp); equality of the smoke flags with `ad-ops-root` is proven only by the Phase 3 seam sweep |
-| Break (b): `cli.ts` rejects `probe-transcripts` (image rebuilt as `ad-probe-break:tmp`, then removed) | red: `FAIL: probe-transcripts offline exit code 2, expected 1`. Restored (git diff of `cli.ts` empty). Meta-check: the first two new checks stayed green, so the red is the dispatch check alone, as intended |
-| Full gate: `pnpm lint` / `next typegen && tsc --noEmit` / vitest / `pnpm build` | all OK; vitest 19 files, 329 tests (baseline 16 / 301, delta +3 files, +28 tests; unchanged from P1: this phase adds no unit tests) |
-| `validate-rule-files.sh` | PASS (missing: 0) |
-| Scope | only `scripts/image-smoke.sh` changed in the code commit; `Dockerfile` untouched |
-| Full e2e | skipped: phase says `Full e2e in phase gate: no`, no UI, no E2E in the repo |
-| Leftovers | no `ad-*` containers, `ad-probe-break:tmp` removed; `ai-digest:local` kept (pre-existing tag) |
+| RED: `vitest run deploy/ops/ad-ops.test.ts` with tests only | 8 failed, 24 passed; first assertion failure: `expected 'AUDIT: probe-transcripts abc\nad-ops:…' to contain 'takes no arguments'`; shim and status tests green. The stub still answered "not available until F-01" |
+| GREEN | 32 passed (25 → 32) |
+| `bash -n deploy/ops/ad-ops-root` | OK |
+| shellcheck v0.11.0 on the AGENTS.md file list | first run: SC2054 in `scripts/image-smoke.sh` (`hard=` array); fixed with a disable directive; second run prints nothing, rc 0 |
+| Installer container test (ubuntu:24.04) | `PASS: probe-transcripts without APP_TAG exits 1 before docker`, `ALL PASSED` |
+| Break (a): `-v /opt/ai-digest/root:/srv/ai-digest` added to the `docker run` | red: "runs the pinned hardened container" test fails (1 failed, 31 passed). Restored. Meta-check: the exact-argv assertion catches the mount, so an extra flag cannot slip in unseen; it proves the argv is pinned, not that the real docker honours the flags |
+| Break (b): drop `docker rm -f` in the 124 branch | red: "on timeout 124 removes its own container" (1 failed). Restored. Meta-check: that test alone covers it, as intended |
+| Break (c): tag check replaced by `if false` | red: both "exits 1 before docker" cases (2 failed) and the installer container test `FAIL: ad-ops: probe-transcripts output: … ai-digest:none not present`. Restored (32 passed again) |
+| Seam sweep | stale wording `rg` hits only the two negative assertions in `deploy/ops/ad-ops.test.ts` (intended, they pin the removal); hardening string counted once in `ad-ops-root` and once in `scripts/image-smoke.sh` (identical; `--network none` smoke-only); `eifcDbiHfFw` only in `probe-videos.ts` outside tests/recordings; all five classes and both mechanism names appear in README § 12 and in `src/core/transcripts/`; 3 `Trigger:` lines. `AGENTS.md` needs no entry (no new command, files or env) |
+| Scope | `git diff main --stat` adds only the ops scripts, their tests, README, the smoke directive line and the change dir |
+| Full gate: `pnpm lint` / `next typegen && tsc --noEmit` / vitest / `pnpm build` | all OK; vitest 19 files, 336 tests (baseline 16 / 301: +3 files, +35 tests, as the plan says) |
+| Full e2e | skipped: phase says `Full e2e in phase gate: no`, no UI |
+| Server contact | none (no `ssh ad-ops` call needed; no install-ops against the server) |
 
 ## 4. Next command
 
-`/10x-tdd server-transcript-probe phase 3`
+`/10x-impl-review server-transcript-probe`
 
 ## 5. Open
 
-- 1.9 and 2.7 `[reviewer]` open (2.7: the three PASS lines in the `image` job log at ship).
-- Human checklist (Phase 3, maintainer only): 3.11 dispatch `Image` on merged main; 3.12 server pull image + `APP_TAG`; 3.13 re-install ops; 3.14 `ssh ad-ops probe-transcripts` and record in `deploy/README.md` § 12; 3.15 resolve PRD Open Question 2 and roadmap through their skills.
-- Phase 3 must keep the `ad-ops-root` hardening flags identical to `hard` in `scripts/image-smoke.sh` (`--network none` is smoke-only; the real run needs network).
-- Mac results above come from a residential IP; the server (datacenter IP) may be `blocked`. No server result exists.
-- Follow-ups: Phase 3 writes `follow-ups/review-fixes.md`. Archive keeps F-01 `in-progress` (`plan.md` `## Archive handling (roadmap)`).
+- `[reviewer]` rows 1.9, 2.7, 3.9, 3.10 (3.10 and 2.7 read the `ops-check` / `image` log at ship; 3.9 reads `cmd_probe_transcripts`, `usage`, README § 8/§ 12 together).
+- Human checklist (maintainer only): 3.11 dispatch `Image` on merged main; 3.12 server pull + `APP_TAG`; 3.13 re-install ops; 3.14 `ssh ad-ops probe-transcripts`, record in README § 12 "Wyniki"; 3.15 resolve PRD Open Question 2 and roadmap through their skills.
+- Archive: F-01 stays `in-progress` (`plan.md` `## Archive handling (roadmap)`); S-03 stays `blocked`.
+- The server (datacenter IP) may answer `blocked`; follow-up 1 in `follow-ups/review-fixes.md` covers it.
+- Test note: the dry-run argv test compares with `\` removed (bash 3.2 vs 5 `printf %q`); not verified in the CI container's bash 5 until `ops-check` runs at ship.
 
 ## 6. Autonomous decisions
 
-- **Manual row 2.7**: `[reviewer]`, left unticked. Commit message proposed by me: Polish, `(p2)`. Stopped after Phase 2.
-- **Zero-exit check in the smoke**: `docker run` with `|| fail` on yt-dlp start rather than plan's literal "exit 127" wording; same effect. Would change: nothing.
-- **Smoke greps** use `grep -c … || true` then compare counts so `set -e` does not mask the failure message.
-- **Kept `ai-digest:local`** (pre-existing tag, allowed by the step) rather than removing it; removed only my `ad-probe-break:tmp`. Would change: a request to leave no local image.
-- **yt-dlp unavailable check** ran with the exact probe flags minus `--write-subs`/`-P`; it is a probe of the flag's exit-code effect, not part of the committed code.
+- **Manual confirmation gate, commit message, unrelated dirty paths, next-phase question**: no human; committed the planned set only (explicit paths), message in Polish with `(p3)`, stopped after this phase. Would change: a dirty path outside the set.
+- **Mixed phase**: TDD'd the ad-ops-root body; runbook, shim comment, installer test and follow-ups done inline; `Driver: tdd` kept.
+- **`scripts/image-smoke.sh` touched** (outside the plan's scope list) for a shellcheck directive instead of quoting the tmpfs value, because the seam sweep greps the exact unquoted flag string. Rejected: quoting (breaks the grep). Would change: a decision to drop the grep.
+- **Epilogue**: `change.md` set to `implemented` although `[reviewer]`/`[human]` rows are open (step prompt).
