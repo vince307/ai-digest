@@ -1,24 +1,27 @@
 # Handoff — `vps-agent-ops` (slice fix:vps-agent-ops)
 
-Written by the `/10x-research` step. `research.md` answers the image, GHCR/CI, ops-account, local-proof and `PROD_CURRENT_SHA_CMD` questions. It proposes four phases. Nothing is implemented yet. The next agent must not put the image build inside workflow `CI`, and must not fill `PROD_CURRENT_SHA_CMD` in `autonomous-run.env` in this PR. Doing either makes `preflight.sh` FAIL on `main` (`research.md` §§ 3, 5).
+The `/10x-plan` step wrote this. `plan.md` has 4 coarse phases (1 `tdd`, then 3 `impl`) and 38 Progress rows, and nothing is implemented yet. Two things the next agent must not get wrong:
+- Do not set `PROD_CURRENT_SHA_CMD` in `autonomous-run.env`, and do not put the image build into workflow `CI`. Both make `preflight.sh` FAIL on `main`.
+- Every namespaced server name comes from `plan.md` "Critical Implementation Details" and must be used verbatim.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/vps-agent-ops`, cut from `main` at `d5532f8` |
-| Commits | 2 on the branch: `3ae1e85` change identity, plus this step's `docs(vps-agent-ops): research` |
+| Commits | 3 on the branch: `3ae1e85` change identity, `69ec937` research, and this step's `docs(vps-agent-ops): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a: no `plan.md` yet |
-| Working tree | clean after the commit (only the three files below staged) |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 38 (`grep -c '^- \[ \]' plan.md`); 10 of them `[human]`, 3 `[reviewer]` (one is `(CI at ship)`) |
+| Working tree | clean after the commit (only the four files below staged) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/vps-agent-ops/research.md` | The research. It covers: image (base, pnpm 12, yt-dlp, Claude CLI, `.dockerignore`, `AI_DIGEST_ROOT`), `better-sqlite3` on linux/amd64, GHCR push and placement relative to `CI`/`gate`, the ops account mapping and proofs, `PROD_CURRENT_SHA_CMD` timing, PRD position, and the phase shape |
-| `context/changes/vps-agent-ops/change.md` | Frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/vps-agent-ops/plan.md` | The plan, in four phases: (1) ops scripts test-first, with Vitest `include` widened; (2) install script and its Ubuntu container test; (3) `Dockerfile` and workflow `Image`; (4) runbook, profile § 5/§ 8/§ 10, `AGENTS.md`, follow-ups and seam sweep. It also holds `## Autonomous decisions` and `## Progress` |
+| `context/changes/vps-agent-ops/plan-brief.md` | Two-page brief with the key-decisions table |
+| `context/changes/vps-agent-ops/change.md` | Frontmatter only: `status: preparing → planned` |
 | `context/changes/vps-agent-ops/handoff.md` | This file |
 
 ## 3. Verification
@@ -26,67 +29,76 @@ Written by the `/10x-research` step. `research.md` answers the image, GHCR/CI, o
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/vps-agent-ops` |
-| `grep -o 'GLIBC_[0-9.]*' …/better-sqlite3/prebuilds/linux-x64.node` | max `GLIBC_2.34` (bookworm has 2.36) |
-| `better-sqlite3@13.0.3` `package.json` `scripts`, `prebuilds/` listing | no install script; `linux-x64.node` present |
-| `node --version`, `corepack --version`, `claude --version` | v22.22.3, 0.34.6, 2.1.319 |
-| Reading `preflight.sh` | it FAILs when the last `CI` run on main is not `success`, and when a set `PROD_CURRENT_SHA_CMD` prints no 40-hex sha |
-| Web sources | cited per finding in `research.md` (yt-dlp releases/EJS wiki, code.claude.com setup/auth/agent-sdk, pnpm.io, docs.github.com Packages billing/Container registry/Actions) |
-| Local gate (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed. The contract baseline on `main` (192 tests in 13 files) is inherited and was not re-measured |
-| `docker build` | not run: research only. Planned as Phase 3 proof |
+| `metadata-guard.mjs inspect` / `mark-planned` | `change.md` hash matched, status → `planned` |
+| `grep -c '^- \[ \]' plan.md` | 38. Rows map one to one onto the phase Success Criteria bullets (checked after merging the "src diff" and "gate" bullets in Phases 2–4) |
+| Driver lines | every `## Phase N:` body starts with `Driver:`, `Driver why:`, `Full e2e in phase gate: no` |
+| Roadmap lookup for Change ID `vps-agent-ops` | no match, so the roadmap was left untouched |
+| `context/foundation/lessons.md` | absent, so no lesson applies |
+| Local gate | not run: this is a docs-only step and no code changed. The contract baseline on `main` (192 tests in 13 files) is inherited and was not re-measured |
+| Docker, shellcheck, actionlint | not run: planning only. They are the proofs of Phases 1–3 |
 
 ## 4. Next command
 
-`/10x-plan vps-agent-ops`
+`/10x-plan-review vps-agent-ops`
 
 ## 5. Open
 
-- **Plan decisions** (`research.md` "Open Questions"):
-  - action pinning in `image.yml` (sha recommended);
-  - `probe-transcripts` exit code before F-01 (1 recommended);
-  - whether the install script creates `/opt/ai-digest`, plus the path and key of the `APP_TAG` file;
-  - whether the ops container test and shellcheck run in `Image` or only locally;
-  - `USER node` and the ownership of the data mount.
-- **UNVERIFIED:** whether a `Match` block in a drop-in (CoiledSpring's `60-coiled-spring-ops.conf`) affects other users. The Phase 2 container test settles it with `sshd -T -C user=…` for `ad-ops`, `ops` and `root`.
-- **Provable only after merge, by the maintainer:**
-  - the first `Image` run (`workflow_run` fires only from the default branch);
-  - the GHCR pull with a classic `read:packages` PAT (fine-grained is not supported);
-  - real sshd and tailnet;
-  - yt-dlp's `--js-runtimes node` path against YouTube, and whether subtitle-only mode needs ffmpeg (F-01).
-- **Human-on-server checklist:** `change.md` § "What the maintainer does by hand, as root on the server". Research adds two points:
-  - the classic PAT;
-  - a session restart after the sandbox exclusion for `ssh ad-ops`, before filling `PROD_CURRENT_SHA_CMD` as the runbook's last step.
-- **Follow-ups to write in the plan's last phase** (`follow-ups/review-fixes.md`):
-  - `Trigger: S-04`: swap the global Claude CLI for the SDK's bundled binary;
-  - `Trigger: F-01`: replace the `probe-transcripts` body in `ad-ops-root`;
-  - `Trigger: F-02`: ownership of `APP_TAG` moves to `deploy.sh`, and close the `better-sqlite3` prebuild entry when the engine runs only in the image.
-- **Accepted cost:** `pnpm install --prod` brings `next`/`react` into the image (`package.json` `dependencies`). Not split in this change.
-- **Roadmap gap, not edited:** `### F-01` lists no prerequisite, although it needs this change.
+- **Gate-scope change in Phase 1:**
+  - `vitest.config.ts` `include` becomes `["src/core/**/*.test.ts", "deploy/**/*.test.ts", "scripts/**/*.test.ts"]`.
+  - The gate command text is unchanged, but its scope widens. The baseline after Phase 1 is 192 + delta in 15 files.
+- **Docker in phase agents (Phases 1–3):**
+  - If a phase agent is denied Docker, it returns `NEEDS_CONTINUATION — docker denied` without committing.
+  - The orchestrator then runs the named commands with the sandbox disabled, and re-dispatches the phase to commit (plan, "Critical Implementation Details").
+- **Values copied at implementation time (Phase 3):**
+  - the `yt-dlp_linux` sha256 from release `2026.10.26` `SHA2-256SUMS`;
+  - the commit shas of `actions/checkout@v7`, `docker/setup-buildx-action@v4`, `docker/login-action@v4` and `docker/build-push-action@v7`.
+  - If either cannot be fetched, report `ARTIFACT GAP`. Never guess them.
+- **UNVERIFIED until Phase 2:** whether the `Match User ad-ops` drop-in leaves `ops` and `root` unchanged. The container test settles it with `sshd -T -C`.
+- **Ship-time row:** 3.8 `[reviewer] (CI at ship)`, workflow `Image` on the PR head, `ops-check` and `image` both `success`. No log line is asserted, because `Image` has never run.
+- **Human checklist after the merge** (Phase 4 rows 4.8–4.17, runbook `deploy/README.md` §§ 2–9). In order:
+  1. first `Image` push;
+  2. agent key;
+  3. `install-ops.sh` as root;
+  4. `authorized_keys` line;
+  5. `known_hosts` + `Host ad-ops`;
+  6. GHCR classic PAT, pull, `APP_TAG` in `/opt/ai-digest/deploy.env`;
+  7. `secrets.env` + `root/` owned 1000:1000;
+  8. live proof (including `ssh cs-ops help`);
+  9. Claude Code allow + sandbox exclusion + session restart;
+  10. set `PROD_CURRENT_SHA_CMD` through a PR + `preflight.sh`.
+- **Follow-ups**, to be written in Phase 4 to `follow-ups/review-fixes.md`:
+  - `Trigger: S-04`: CLI swap to the SDK's binary;
+  - `Trigger: F-01`: the `probe-transcripts` body in `ad-ops-root`, plus ffmpeg and `--js-runtimes` checks;
+  - `Trigger: F-02`: ownership of `deploy.env`, and whether `Image` moves under deploy;
+  - `Trigger: F-02`: close the `better-sqlite3` prebuild entry;
+  - `Trigger: /10x-roadmap`: F-01's missing prerequisite.
+- **Accepted cost:** `next`/`react` ship in the image through `pnpm install --prod`.
 
 ## 6. Autonomous decisions
 
-- **Image build placement.**
-  - Chosen: a separate workflow `Image` (`workflow_run` after `CI` succeeds on a push to main, plus `workflow_dispatch`).
-  - Rejected: a job inside `CI` (the first choice in `change.md`).
-  - Why: `preflight.sh` reads only `CI`'s last conclusion on main. External failures (GHCR, Docker Hub rate limit, yt-dlp download) would turn main red and block the next run.
-  - Would change the answer: `preflight.sh` reading only `CI_JOBS`' jobs, or the maintainer wanting image failures to stop runs.
-- **`PROD_CURRENT_SHA_CMD` slot.**
-  - Chosen: empty in this PR. The runbook's last step fills it.
-  - Rejected: filling it now.
-  - Why: the install needs merged `main`, so filling it now would FAIL every preflight and BLOCK every ship until the install is done.
-  - Would change the answer: the maintainer finishing the install before merge.
-- **Claude CLI source.**
-  - Chosen: `npm i -g @anthropic-ai/claude-code@2.1.319` + `DISABLE_UPDATES=1`.
-  - Rejected: the Agent SDK now (no consumer until S-04, 340 MB) and the `curl | bash` installer (unpinned network script in a build).
-  - Would change the answer: S-04 landing first.
-- **yt-dlp.**
-  - Chosen: the standalone `yt-dlp_linux` 2026.10.26 via `ADD --checksum`, with `--js-runtimes node` in `/etc/yt-dlp.conf`.
-  - Rejected: pip/venv (PEP 668, needs Python) and the zipimport build.
-  - Would change the answer: F-01 showing the standalone build failing on the server.
-- **pnpm in the image.**
-  - Chosen: `npm i -g pnpm@12.18.0`.
-  - Rejected: corepack, because the pnpm 12 shim downloads the binary on first run and a corepack-side fix is open.
-  - Would change the answer: the Phase 3 build failing with npm, or corepack#887 shipping in Node 22.
-- **Phase count.**
-  - Chosen: 4 coarse phases (step prompt: 5–6 at most, fewer is fine).
-  - Would change the answer: the plan finding the runbook/profile work too large for one phase.
-- **No AskUserQuestion.** Scope came from `change.md` and the step prompt. No skill "ask" point was reached.
+- **No AskUserQuestion; complexity and budget.**
+  - Chosen: 0 questions. Research plus `change.md` settle every product choice, and the remaining design choices are decided below.
+  - Rejected: the skill's interview and the phase-approval prompts (the contract forbids asking).
+  - Would change it: a maintainer correction at plan-review.
+- **The plan's own decisions** are listed in full in `plan.md` "Autonomous decisions":
+  - `Image` as a separate workflow that also runs on paths-filtered PRs;
+  - shellcheck and the container test in `Image` job `ops-check`, not in `gate`;
+  - Vitest scope widened;
+  - sha-pinned actions;
+  - `probe-transcripts` exits 1 and an argument exits 2;
+  - the layout `/opt/ai-digest/{deploy.env,secrets.env,root/}`;
+  - `USER node`;
+  - `MAX_WORDS=6`;
+  - `PROD_CURRENT_SHA_CMD` left empty;
+  - `deploy` added to the rule-file roots;
+  - 4 phases;
+  - profile edits by hand;
+  - no roadmap edit.
+
+  Each entry there names what was chosen, what was rejected, why, and what would change it.
+- **PRD deviation.**
+  - Chosen: none recorded, and so no `[human]` PRD row.
+  - Why: the superseded text (yt-dlp via pip, `claude login`, `cd /opt/ai-digest && pnpm run digest`) is in `ai-digest-2-PLAN.md` § 6/§ 7, not the PRD. The change source and shape-notes `## Forward: tech-stack` supersede it.
+  - Would change it: plan-review reading a PRD sentence as contradicted.
+- **Research's "Image job inside CI" first choice in `change.md`** is formally superseded by the `Image` workflow (research § 3), and the plan follows research.
+- **Clipboard hand-off skipped.** Unattended run: no `pbcopy`.
