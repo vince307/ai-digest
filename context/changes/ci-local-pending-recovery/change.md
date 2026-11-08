@@ -1,7 +1,7 @@
 ---
 change_id: ci-local-pending-recovery
 title: ci-local never leaves a commit pending silently (dead-run recovery, loud failed fallback)
-status: new
+status: preparing
 created: 2026-11-08
 updated: 2026-11-08
 archived_at: null
