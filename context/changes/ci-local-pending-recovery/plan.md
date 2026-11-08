@@ -421,13 +421,13 @@ An old pid-only lock left by a pre-change run is taken over as today, without re
 
 #### Automated
 
-- [ ] 2.1 Red first: the three new fallback tests fail; Phase 1 tests pass
-- [ ] 2.2 Green: scripts/ci-local.test.ts passes (69 + 3 = 72 tests)
-- [ ] 2.3 Shell lint: bash -n and shellcheck v0.11.0 clean
-- [ ] 2.4 Deliberate break + meta-check: fd 2 instead of fd 4, single try, no summary line each go red and are restored
-- [ ] 2.5 Seam sweep: no stale wording, one retry helper, follow-up file with two Trigger lines
-- [ ] 2.6 Scope: diff limited to the script, its tests, runbook § 11 and the change dir
-- [ ] 2.7 Local gate green in contract order (baseline 282/16 + delta)
+- [x] 2.1 Red first: the three new fallback tests fail; Phase 1 tests pass — fc44f3d
+- [x] 2.2 Green: scripts/ci-local.test.ts passes (69 + 3 = 72 tests) — fc44f3d
+- [x] 2.3 Shell lint: bash -n and shellcheck v0.11.0 clean — fc44f3d
+- [x] 2.4 Deliberate break + meta-check: fd 2 instead of fd 4, single try, no summary line each go red and are restored — fc44f3d
+- [x] 2.5 Seam sweep: no stale wording, one retry helper, follow-up file with two Trigger lines — fc44f3d
+- [x] 2.6 Scope: diff limited to the script, its tests, runbook § 11 and the change dir — fc44f3d
+- [x] 2.7 Local gate green in contract order (baseline 282/16 + delta) — fc44f3d
 
 #### Manual
 
