@@ -475,6 +475,14 @@ describe("reuse of a green parent", () => {
     expect(run(["--log", child]).out).toContain(`reused ${parent} only context/ changed`);
   });
 
+  it("reuses it when only a .env under context/ changed, without any Docker call", () => {
+    const child = commitFile("context/foundation/x.env", "A=1\n");
+    const r = run([child]);
+    expect(r.code).toBe(0);
+    expect(dockerCalls()).toBe("");
+    expect(statuses()).toEqual([`success|ci-local|green on ${parent.slice(0, 12)}, reused (only context/ changed)`]);
+  });
+
   it("reuses it for an empty commit (same tree)", () => {
     git("commit", "-q", "--allow-empty", "-m", "empty");
     const child = git("rev-parse", "HEAD");
@@ -498,6 +506,11 @@ describe("reuse of a green parent", () => {
   it.each([
     ["a src/ file changed", () => commitFile("src/a.md", "x\n")],
     ["a .ts under context/ changed", () => commitFile("context/x.ts", "export {}\n")],
+    ["a .mts under context/ changed", () => commitFile("context/x/check.mts", "export {}\n")],
+    ["a .cts under context/ changed", () => commitFile("context/a.cts", "export {}\n")],
+    ["an unknown extension under context/ changed", () => commitFile("context/data.json", "{}\n")],
+    ["a file without an extension under context/ changed", () => commitFile("context/README", "x\n")],
+    ["a .md-looking .mts under context/ changed", () => commitFile("context/notes.md.mts", "export {}\n")],
   ])("runs the job when %s", (_n, make) => {
     const child = make();
     expect(run([child]).code).toBe(0);

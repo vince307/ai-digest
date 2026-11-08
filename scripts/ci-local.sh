@@ -26,8 +26,9 @@
 # (CI_LOCAL_RETRY_SLEEP seconds, default 2), then exit 3; a run that ends after `pending` without a final state posts
 # `error: <reason>`, so a commit is never left pending.
 # Reuse (status mode only, never with --full or --no-status): when for some parent the diff is empty ("same tree") or
-# touches only context/ paths that are not code (.ts .tsx .js .jsx .mjs .cjs) and that parent's newest status in
-# CI_LOCAL_CONTEXT is success, the commit gets "green on <parent12>, reused (<reason>)" without any Docker call.
+# touches only .md and .env files under context/ (any other file there, whatever its extension or none, runs the jobs)
+# and that parent's newest status in CI_LOCAL_CONTEXT is success, the commit gets "green on <parent12>, reused
+# (<reason>)" without any Docker call.
 # gh needs the keychain and Docker its socket: run this outside Claude Code's sandbox.
 # Tests replace DOCKER and GH (whole commands), CI_LOCAL_DIR (log root) and CI_LOCAL_LOCK.
 # Exit: 0 every job green; 1 a job failed; 2 usage; 3 infrastructure (Docker, runner image, lock, status).
@@ -152,7 +153,7 @@ reuse_from() {
     reason="same tree"
   else
     while IFS= read -r f; do
-      if [[ "$f" != context/* || "$f" =~ \.(ts|tsx|js|jsx|mjs|cjs)$ ]]; then
+      if [[ "$f" != context/* || ! "$f" =~ \.(md|env)$ ]]; then
         only=0
         break
       fi
