@@ -236,4 +236,4 @@ None. Rollback = revert the merge.
 
 - [x] 1.8 [reviewer] reuse_from and both wordings agree on the allow list — 0b93453
 - [ ] 1.9 [reviewer] (CI at ship) PR head ci-local success with a full-run description
-- [ ] 1.10 [human] Acknowledge the narrower reuse rule
+- [x] 1.10 [human] Acknowledge the narrower reuse rule — accepted: run-log `context/runs/2026-11-08-reuse-allowlist/run-log.md` line "21:57 impl-review GATE PASS" (maintainer chat 2026-11-08 "napraw krytyczny błąd z audytu osobnym runem" = acceptance of the narrower reuse rule)
