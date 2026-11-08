@@ -11,6 +11,7 @@ Trigger: /10x-configure-hook
 ## Widen the standing authorisation
 Profile § 5 still stops the run at an open PR. Allowing merge on a green `gate` is the maintainer's decision.
 Trigger: first green CI run on main
+Closed 2026-11-08 by change `ci-local` (`context/archive/2026-11-08-ci-local/`): the maintainer widened profile § 5 on 2026-11-07, and `ci-local` rewrote it to merge on a green `ci-local` commit status plus impl-review `MERGE: CLEAR`.
 
 ## Google Fonts fetched at build
 `next build` fetches Google Fonts; a transient network failure reads as a red `build` step.

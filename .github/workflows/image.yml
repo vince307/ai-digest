@@ -1,25 +1,11 @@
 # Not the `CI` workflow: preflight.sh reads only `CI`, so a failure here shows only as a NOTE in preflight.
-# PRs touching the ops scripts or the image build and smoke-test them (read-only token); after `CI` succeeds on
-# a push to main, job `publish` pushes ghcr.io/vince307/ai-digest:<full sha>. No moving tags.
+# Dispatch-only (no pull_request, no workflow_run): the CI of every commit runs locally in scripts/ci-local.sh, which
+# mirrors job `ops-check` and the `image` build + smoke. A dispatch on `main` (`gh workflow run Image --ref main`) runs
+# `ops-check`, then `publish`, which pushes ghcr.io/vince307/ai-digest:<full sha>; this is the only GHCR path until F-02.
+# Job `image` (PR build + smoke) is unreachable now and kept until F-02 reworks the delivery. No moving tags.
 name: Image
 
 on:
-  pull_request:
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - docker/**
-      - deploy/**
-      - scripts/**
-      - .github/workflows/image.yml
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - src/core/**
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -58,8 +44,9 @@ jobs:
         with:
           ref: ${{ steps.sha.outputs.sha }}
           persist-credentials: false
+      # Same pinned linter and the same file set as scripts/ci-local.sh (job ops-check).
       - name: shellcheck
-        run: shellcheck deploy/ops/ad-ops deploy/ops/ad-ops-root deploy/ops/install-ops.sh deploy/ops/install-ops.test.sh scripts/prod-common.sh scripts/prod-current-sha.sh scripts/image-smoke.sh
+        run: git ls-files -z 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0
       - name: Installer container test
         run: docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh
 

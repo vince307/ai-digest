@@ -20,11 +20,11 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `src/app/`: untouched Next.js template; phase 1 does not use it.
 - `src/core/`: the engine (plan §8.1): `cli.ts`, `paths.ts`, `run-fetch.ts`, `run-add-source.ts`, `source-url.ts`, `collect.ts`, `filter.ts`, `config/`, `blogs/` (feed check), `db/` (SQLite, migrations), `youtube/` (Data API client).
 - `sources.yaml`: channels and filters read by the engine.
-- `.github/workflows/ci.yml`: workflow `CI`, job `gate`.
-- `.github/workflows/image.yml`: workflow `Image` (engine image, container test of the installer); not part of the gate.
+- `.github/workflows/ci.yml`: workflow `CI`, job `gate`; manual dispatch only (the CI runs locally, see `scripts/ci-local.sh`).
+- `.github/workflows/image.yml`: workflow `Image` (lints, tests and publishes the engine image); manual dispatch only (`gh workflow run Image --ref main`); not part of the gate.
 - `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf`: the engine image.
 - `deploy/`: runbook `deploy/README.md`, agent ops account `deploy/ops/` (`ad-ops`, `ad-ops-root`, `install-ops.sh`).
-- `scripts/`: `prod-current-sha.sh`, `prod-common.sh`, `image-smoke.sh`.
+- `scripts/`: `ci-local.sh` (local CI) with its job bodies in `scripts/ci-local/`, `prod-current-sha.sh`, `prod-common.sh`, `image-smoke.sh`.
 - `.env.example`: tracked list of environment variables (`YOUTUBE_API_KEY`, `AI_DIGEST_ROOT`).
 - `context/foundation/`: PRD, stack choice, roadmap and other base documents.
 - `context/changes/<id>/`, `context/archive/`: active and archived changes.
@@ -40,10 +40,12 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `pnpm run add-source <url>`: append a source to `sources.yaml` (a YouTube `@handle`, `/channel/` or `/user/` URL, or a blog feed URL; needs `YOUTUBE_API_KEY` for YouTube). Same root rules as `fetch`. Exit 0 added, 1 refused, 2 nothing ran.
 - `node_modules/.bin/vitest run --passWithNoTests`: run the tests (`src/core/**`, `deploy/**`, `scripts/**` `*.test.ts`).
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh`: container test of the installer (needs Docker; also CI job `ops-check`).
-- `shellcheck deploy/ops/ad-ops deploy/ops/ad-ops-root deploy/ops/install-ops.sh deploy/ops/install-ops.test.sh scripts/prod-common.sh scripts/prod-current-sha.sh scripts/image-smoke.sh`: lint the shell scripts (CI job `ops-check`; locally through the `koalaman/shellcheck` image).
+- `git ls-files -z 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0`: lint the shell scripts (CI job `ops-check`).
 - `docker build --platform linux/amd64 -t ai-digest:local .` then `scripts/image-smoke.sh ai-digest:local`: build and smoke the engine image.
+- `scripts/ci-local.sh [--no-status] <40-hex sha>`: run the CI (jobs `gate`, `ops-check`, `image`) in Docker on that commit's tree and post the commit status `ci-local`; `--no-status` posts nothing. Run it with the sandbox disabled (`gh`, Docker). Exit 0 all jobs green, 1 a job failed, 2 usage or commit unknown to GitHub, 3 infrastructure.
+- `scripts/ci-local.sh --log <sha> [job]`: print the run's summary, or one job's log (`.ci-local/<sha>/`, ignored by git).
 
-Workflow `CI` (`.github/workflows/ci.yml`, job `gate`) runs lint, typecheck, Vitest and build on every pull request and on push to `main`. Local hooks in `.claude/hooks/` run ESLint, `tsc` and Vitest when those tools are in `node_modules/.bin`.
+The gate is the `ci-local` commit status produced by `scripts/ci-local.sh` (lint, typecheck, Vitest, build, the ops checks and the image smoke); workflows `CI` and `Image` run only on manual dispatch. Runbook: `deploy/README.md` § 11. Local hooks in `.claude/hooks/` run ESLint, `tsc` and Vitest when those tools are in `node_modules/.bin`.
 
 ## Commit & Pull Request Guidelines
 
