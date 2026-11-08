@@ -406,12 +406,12 @@ An old pid-only lock left by a pre-change run is taken over as today, without re
 
 #### Automated
 
-- [x] 1.1 Red first: new lock/recovery tests and the four regex pending assertions fail; guard tests pass
-- [x] 1.2 Green: scripts/ci-local.test.ts passes (57 + 12 = 69 tests)
-- [x] 1.3 Shell lint: bash -n and shellcheck v0.11.0 clean
-- [x] 1.4 Deliberate break + meta-check: run-id match, flag-before-POST, age rule each go red and are restored
-- [x] 1.5 Scope: diff limited to the script, its tests, runbook § 11 and the change dir
-- [x] 1.6 Local gate green in contract order (baseline 282/16 + delta)
+- [x] 1.1 Red first: new lock/recovery tests and the four regex pending assertions fail; guard tests pass — 5e7cd97
+- [x] 1.2 Green: scripts/ci-local.test.ts passes (57 + 12 = 69 tests) — 5e7cd97
+- [x] 1.3 Shell lint: bash -n and shellcheck v0.11.0 clean — 5e7cd97
+- [x] 1.4 Deliberate break + meta-check: run-id match, flag-before-POST, age rule each go red and are restored — 5e7cd97
+- [x] 1.5 Scope: diff limited to the script, its tests, runbook § 11 and the change dir — 5e7cd97
+- [x] 1.6 Local gate green in contract order (baseline 282/16 + delta) — 5e7cd97
 
 #### Manual
 
