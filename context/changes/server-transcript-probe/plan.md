@@ -95,11 +95,16 @@ is merged into Phase 3.
   records, per request, `status`, the request path, a captcha marker (`g-recaptcha`) on HTML, and for the
   `/youtubei/v1/player` response `playabilityStatus.status`/`reason` and the caption `languageCode`s (read from a
   `clone()`; the library still gets the original body). Precedence: `ok` (non-empty transcript) → `blocked` (any 429
-  or 403, captcha, `LOGIN_REQUIRED`, or a reason matching `/confirm you|not a bot|sign in/i`) → `unavailable` (player
-  `ERROR`/`UNPLAYABLE` with an "unavailable"/"private" reason, or `YoutubeTranscriptVideoUnavailableError`) →
+  or 403, captcha, `LOGIN_REQUIRED`, or a reason matching `/confirm you|not a bot|sign in/i`) → `unavailable` (only an
+  OBSERVED player status `ERROR`/`UNPLAYABLE` with an "unavailable"/"private" reason, from InnerTube or the watch
+  page's inline player response; `YoutubeTranscriptVideoUnavailableError` alone never yields `unavailable`, because
+  the library throws it for any watch page without `"playabilityStatus":` — a consent interstitial or a bot wall
+  without `g-recaptcha` — so such a page becomes `error` with detail `watch page without player response
+  (status=<n>, host=<final response.url host>)`; plan-review F1) →
   `no_captions` (player `OK` with no track in the requested language, `YoutubeTranscriptDisabledError`,
   `YoutubeTranscriptNotAvailableLanguageError`; detail names the languages seen and the word `suspect`, because every
-  listed video has captions from a residential IP) → `error` (anything else, incl. network failures and timeouts).
+  listed video has captions from a residential IP) → `error` (anything else, incl. network failures and timeouts; a
+  resolved but empty transcript with tracks listed gets detail `empty transcript`, plan-review F4).
 - **yt-dlp argv, no shell:** `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs <lang>,<lang>-orig
   --sub-format vtt --no-progress --no-playlist --ignore-no-formats-error --socket-timeout 15 -P <fresh temp dir> -o
   %(id)s.%(ext)s https://www.youtube.com/watch?v=<id>` through `spawn` with an argv array; `/etc/yt-dlp.conf` stays in
@@ -205,13 +210,16 @@ row and the run continues; 0/1 per the contract above. `defaultRunProbeTranscrip
 
 **Intent**: Pin each class and the trap before the code exists.
 
-**Contract** (+27 tests, +3 files):
-- primary (10): recorded pl auto → `ok` with `chars` = fixture text length; recorded en manual → `ok`; doc-shaped
+**Contract** (+28 tests, +3 files):
+- primary (11): recorded pl auto → `ok` with `chars` = fixture text length; recorded en manual → `ok`; doc-shaped
   player 200 `LOGIN_REQUIRED` then a watch page without tracks → `blocked` (not `no_captions`), detail names
   `LOGIN_REQUIRED`; 429 on player and watch page → `blocked`; `g-recaptcha` watch page → `blocked`; player `OK` with
   no tracks → `no_captions`, detail contains `suspect`; tracks only `de` for `lang` en → `no_captions`, detail lists
   `de`; player `ERROR` "This video is unavailable" → `unavailable`; fetch rejects → `error`, detail one line ≤ 200;
-  never-resolving fetch with `timeoutMs` 50 → `error` naming the timeout.
+  never-resolving fetch with `timeoutMs` 50 → `error` naming the timeout; InnerTube 200 `OK` without tracks, then a
+  doc-shaped consent page (final URL host `consent.youtube.com`, no `"playabilityStatus":`, library throws
+  `YoutubeTranscriptVideoUnavailableError`) → `error` (not `unavailable`), detail names the status and that host
+  (plan-review F1).
 - fallback (10): recorded VTT written by a fake runner, exit 0 → `ok` with `chars` > 0 and `bytes` = file size, and
   the exact argv; recorded no-subs stderr → `no_captions`; recorded unavailable stderr → `unavailable`; doc-shaped
   "Sign in to confirm you're not a bot" → `blocked`; "HTTP Error 429" → `blocked`; `timedOut` → `error` "timeout";
@@ -237,13 +245,13 @@ ok, 1 some pair not ok, 2 usage); no secret, no `sources.yaml`. Project Structur
 #### Automated Verification:
 
 - Red first: with only the fixtures and tests in place, `node_modules/.bin/vitest run src/core/transcripts src/core/run-probe-transcripts.test.ts` (sandbox disabled) fails on the missing modules/behaviour; every other test file passes
-- Green: the same command passes 27 tests in 3 files
+- Green: the same command passes 28 tests in 3 files
 - Dependency pinned: `node -e "const p=require('./package.json');process.exit(p.dependencies['youtube-transcript']==='1.3.1'?0:1)"` exits 0 and `pnpm install --frozen-lockfile --offline` (sandbox disabled) succeeds
 - Local real run on the Mac host (sandbox disabled or `allowed_domains` `www.youtube.com`, `NODE_USE_ENV_PROXY=1` inside the sandbox): `pnpm run probe-transcripts` prints the header, 8 rows and 2 summaries; the 4 `youtube-transcript` rows are `ok`; the 4 `yt-dlp` rows are `error` naming yt-dlp not found (not installed on the Mac); exit 1. Quoted in the handoff as Mac evidence, never as a server result
 - Deliberate break + meta-check: (a) classify the primary from the library's error class only (drop the observation precedence) → the `LOGIN_REQUIRED` test goes red while the 429 test may stay green; (b) treat yt-dlp exit 0 as `ok` without a `.vtt` → the no-subs test goes red; (c) let `detail` carry a raw newline → the sanitising test goes red. Each restored; handoff records that (a) proves the trap fix, not merely a `blocked` mapping
 - `rule files`: `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` prints PASS (AGENTS.md paths exist)
 - Scope: `git diff main --stat` lists only `package.json`, `pnpm-lock.yaml`, `AGENTS.md`, `src/core/cli.ts`, `src/core/run-probe-transcripts*.ts`, `src/core/transcripts/**` and `context/changes/server-transcript-probe/` (plus the roadmap status from planning)
-- Local gate green in contract order: `pnpm lint`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`; `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled; baseline 301 tests in 16 files + delta +27 tests, +3 files); `pnpm build`
+- Local gate green in contract order: `pnpm lint`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`; `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled; baseline 301 tests in 16 files + delta +28 tests, +3 files); `pnpm build`
 
 #### Manual Verification:
 
@@ -299,7 +307,7 @@ record why in the handoff.
 - Local container proof from the Mac (sandbox disabled, read-only, never a server claim): `docker run --rm --name ad-ops-probe-local --pull never --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 256 ai-digest:local probe-transcripts` prints 8 rows and 2 summaries; expected 8 `ok` and exit 0; any non-`ok` row is quoted and explained in the handoff (this also verifies `--ignore-no-formats-error` does not stop subtitle download)
 - Deliberate break + meta-check: (a) drop `exec` from the smoke's tmpfs options → the yt-dlp hardening check FAILs (exit 127, shared libraries), restore; (b) make `cli.ts` reject `probe-transcripts` → the offline probe check FAILs on exit 2, restore. Handoff records that (a) proves the flags matter to yt-dlp, while equality of the smoke's flags with `ad-ops-root`'s is proven only by the Phase 3 seam sweep
 - Scope: `git diff main --stat` adds only `scripts/image-smoke.sh` (and `Dockerfile` only if justified) to Phase 1's list
-- Local gate green in contract order: `pnpm lint`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`; `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled; baseline 301 tests in 16 files + delta +27 tests, +3 files); `pnpm build`
+- Local gate green in contract order: `pnpm lint`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`; `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled; baseline 301 tests in 16 files + delta +28 tests, +3 files); `pnpm build`
 
 #### Manual Verification:
 
@@ -355,7 +363,9 @@ $APP_DIR/deploy.env (deploy/README.md § 6)" >&2; exit 1`. `run docker image ins
 >/dev/null 2>&1` fails → "image $IMAGE:$tag not present; pull it (deploy/README.md § 6)", exit 1. `echo
 "app_tag=$tag"`, then `run timeout --kill-after=10 900 docker run --rm --name ad-ops-probe --pull never <hardening
 flags> --memory 1g --pids-limit 256 "$IMAGE:$tag" probe-transcripts || rc=$?`. rc 0/1 → `exit "$rc"`; rc 124 or 137 →
-`run docker rm -f ad-ops-probe >/dev/null 2>&1 || true`, "probe-transcripts: timed out after 900 s", exit 1; any other
+`run docker rm -f ad-ops-probe >/dev/null 2>&1 || true`, then for 124 "probe-transcripts: timed out after 900 s", for
+137 "probe-transcripts: killed (exit 137: timeout kill after 900 s or the 1g memory limit)" — 137 is ambiguous
+between `timeout`'s SIGKILL and an OOM kill of the container (plan-review F3) — exit 1; any other
 rc → "probe-transcripts: container exited $rc", exit 1. `usage` line: `probe-transcripts    transcript probe: fixed
 videos, both mechanisms`; argument rejection message: `probe-transcripts takes no arguments`.
 
@@ -414,7 +424,7 @@ answered (not needed), `--js-runtimes node` from the server answered only by the
 - Deliberate break + meta-check: (a) add `-v /opt/ai-digest/root:/srv/ai-digest` to the `docker run` → test (1) goes red (exact argv, not `toContain`); (b) drop the `docker rm -f` in the timeout branch → test (5) goes red; (c) remove the tag check → test (3) goes red and the installer test fails. Each restored; handoff records that (a) proves the argv is pinned in full, so a mount or env file cannot slip in unseen
 - Seam sweep: `rg -n "not available until F-01|available from F-01|defined in F-01|five video ids" deploy scripts src AGENTS.md` prints nothing; `rg -c -F -- "--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges" deploy/ops/ad-ops-root scripts/image-smoke.sh deploy/README.md` counts ≥ 1 in each of the first two; `rg -l "eifcDbiHfFw" src/core --glob '!**/*.test.ts' --glob '!**/recordings/**'` lists only `src/core/transcripts/probe-videos.ts`; every class name `ok|blocked|no_captions|unavailable|error` and both mechanism names appear in `deploy/README.md` § 12 and in `src/core/transcripts/`; `follow-ups/review-fixes.md` exists with three `Trigger:` lines
 - Scope: `git diff main --stat` adds only `deploy/ops/ad-ops-root`, `deploy/ops/ad-ops`, `deploy/ops/ad-ops.test.ts`, `deploy/ops/install-ops.test.sh`, `deploy/README.md` and the change dir to the Phase 1–2 list
-- Local gate green in contract order: `pnpm lint`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`; `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled; baseline 301 tests in 16 files + delta +34 tests, +3 files); `pnpm build`
+- Local gate green in contract order: `pnpm lint`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`; `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled; baseline 301 tests in 16 files + delta +35 tests, +3 files); `pnpm build`
 
 #### Manual Verification:
 
@@ -424,7 +434,7 @@ answered (not needed), `--js-runtimes node` from the server answered only by the
 - [human] Server, as root: pull `ghcr.io/vince307/ai-digest:<sha>` and set `APP_TAG` in `/opt/ai-digest/deploy.env` (`deploy/README.md` § 6)
 - [human] Server: re-install ops from merged `main` (`deploy/README.md` § 3) so `ad-ops-root` carries the probe body
 - [human] Mac: `ssh ad-ops probe-transcripts` and `echo "exit=$?"`; record date, `app_tag`, exit code, per-mechanism verdict and the full output in `deploy/README.md` § 12 "Wyniki" (docs PR)
-- [human] Resolve PRD Open Question 2 through `/10x-prd` and roadmap F-01 (→ `done`) and S-03's unblock through `/10x-roadmap`, both pointing at § 12; act on follow-up (1) if both mechanisms are `blocked`
+- [human] Resolve PRD Open Question 2 through `/10x-prd` and roadmap F-01 (→ `done`) and S-03's unblock through `/10x-roadmap`, both pointing at § 12; act on follow-up (1) if both mechanisms are `blocked`; confirm or change the run's own choices (the four probe videos in `probe-videos.ts`, § 12 as the record place)
 
 **Implementation Note**: Phase blocks use plain bullets; the checkboxes live in `## Progress`. The run never calls
 `ssh ad-ops probe-transcripts`; the `[human]` rows are the maintainer's checklist after the merge.
@@ -460,6 +470,17 @@ containers (offline probe fails fast on DNS).
 
 None: no schema, no data. Rollback = revert the merge and re-install ops (the stub returns).
 
+## Archive handling (roadmap)
+
+Contract § Change 2 overrides `/10x-archive`'s default (its SKILL.md sets the matching roadmap item to `done` and adds
+a `## Done` entry). After the archive skill runs, in the same `chore(archive): zamknij server-transcript-probe`
+commit, `context/foundation/roadmap.md` must show: F-01 `Status: in-progress` in both the `## At a glance` row and
+the `### F-01` body (never `done`); no F-01 entry under `## Done` (remove it if the skill added one); the
+`## Backlog Handoff` F-01 row's Notes = „kod sondy scalony; czeka na uruchomienie na serwerze i zapis wyniku
+([human])”; S-03 stays `blocked` in both places. Phase 3's `[human]` rows 3.11–3.15 stay unchecked at archive (the
+skill only warns); F-01 becomes `done` only through row 3.15 (`/10x-roadmap`) after § 12 holds a server result.
+Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no `done` for F-01.
+
 ## References
 
 - Change: `context/changes/server-transcript-probe/change.md`
@@ -483,6 +504,14 @@ None: no schema, no data. Rollback = revert the merge and re-install ops (the st
 - **Probe videos removed** later: `unavailable` keeps that apart from a block; the list is one file.
 - **`--ignore-no-formats-error`** is unverified against a server answer with no formats; it only lets yt-dlp continue
   to subtitles, and the block patterns are matched before any format step.
+
+- **InnerTube silently empty / timedtext empty** (PoToken-style answers): reported as `error` `empty transcript`
+  or `no_captions` `suspect`, not as a block; the § 12 note tells the maintainer to compare with the Mac rows.
+- **Orphaned probe container** if the ssh client disconnects mid-run (no tty, so no SIGHUP): `--rm` and the probe's
+  own bounds (15 s per request, 90 s per yt-dlp call) end it within ~10 minutes; a second call meanwhile fails on the
+  fixed name (docker exit 125 → "container exited 125").
+- **No `--cpus` limit**: the probe is sequential and short; `--memory 1g --pids-limit 256` bound it on the shared VPS
+  (plan-review F6).
 
 ## Autonomous decisions
 
@@ -528,7 +557,7 @@ None: no schema, no data. Rollback = revert the merge and re-install ops (the st
 #### Automated
 
 - [ ] 1.1 Red first: new transcript and runner tests fail; every other test file passes
-- [ ] 1.2 Green: transcript and runner tests pass (27 tests in 3 files)
+- [ ] 1.2 Green: transcript and runner tests pass (28 tests in 3 files)
 - [ ] 1.3 Dependency pinned: youtube-transcript exactly 1.3.1, frozen offline install succeeds
 - [ ] 1.4 Local real run on the Mac host: 4 youtube-transcript rows ok, 4 yt-dlp rows error (not installed), exit 1, quoted as Mac evidence
 - [ ] 1.5 Deliberate break + meta-check: error-class-only classification, exit-0-as-ok, raw newline in detail each go red and are restored
@@ -576,4 +605,4 @@ None: no schema, no data. Rollback = revert the merge and re-install ops (the st
 - [ ] 3.12 [human] Server: pull the new image and set APP_TAG
 - [ ] 3.13 [human] Server: re-install ops from merged main
 - [ ] 3.14 [human] Mac: run ssh ad-ops probe-transcripts and record the result in deploy/README.md § 12
-- [ ] 3.15 [human] Resolve PRD Open Question 2 and roadmap F-01 / S-03 through their skills, pointing at § 12
+- [ ] 3.15 [human] Resolve PRD Open Question 2 and roadmap F-01 / S-03 through their skills, pointing at § 12; confirm the probe videos and record place

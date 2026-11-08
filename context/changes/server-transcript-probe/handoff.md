@@ -1,27 +1,27 @@
 # Handoff — `server-transcript-probe` (slice F-01)
 
-Written by the `/10x-plan` step of run `2026-11-08-pending-f01`: `plan.md` (3 phases: tdd, impl, tdd) and `plan-brief.md` are committed, `change.md` is `planned`, roadmap F-01 is `planning`. The next agent must not claim a server result: only the maintainer's `ssh ad-ops probe-transcripts` (Phase 3 `[human]` rows) answers F-01, and F-01 must never become `done` at archive (contract § Change 2).
+Written by the `/10x-plan-review` step of run `2026-11-08-pending-f01`: verdict PROCEED, one CRITICAL and two WARNINGs fixed in `plan.md`, `change.md` is `plan_reviewed`. The next agent drives Phase 1 test-first and must classify `unavailable` only from an OBSERVED player status — never from `YoutubeTranscriptVideoUnavailableError` alone (plan-review F1) — and must never claim a server result.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/server-transcript-probe`, cut from `main` at `9b34a36` |
-| Commits | 3 on the branch after this step: `docs(server-transcript-probe): tożsamość zmiany (autonomous run)`, `docs(server-transcript-probe): research`, `docs(server-transcript-probe): plan` |
+| Commits | 4 on the branch after this step: identity, research, plan, `docs(server-transcript-probe): plan review` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`): 22 automated, 9 manual (2 `[reviewer]`, 2 `[reviewer] (CI at ship)`, 5 `[human]`) |
 | Working tree | clean after the commit |
-| Roadmap | F-01 `planning` (At a glance row + `### F-01` body, frontmatter `updated: 2026-11-08`), committed with the plan; archive sets `in-progress`, never `done`; S-03 stays `blocked` |
+| Roadmap | F-01 `planning` (unchanged by this step); archive sets `in-progress`, never `done` — now spelled out in `plan.md` `## Archive handling (roadmap)`; S-03 stays `blocked` |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/server-transcript-probe/plan.md` | full plan: 3 phases with Driver lines, criteria, `## Autonomous decisions`, `## Progress` |
-| `context/changes/server-transcript-probe/plan-brief.md` | two-page brief with the key-decision table |
-| `context/changes/server-transcript-probe/change.md` | frontmatter `status: planned`, `updated` |
-| `context/foundation/roadmap.md` | F-01 status `ready` → `planning` (two places), `updated` |
+| `context/changes/server-transcript-probe/reviews/plan-review.md` | review report: 1 critical, 2 warnings, 5 observations, ends `VERDICT: PROCEED — …` |
+| `context/changes/server-transcript-probe/plan.md` | fixes: primary precedence (`unavailable` only from observed player status; watch page without player response → `error`), +1 primary test (consent page) → Phase 1 +28 tests, Phase 3 gate delta +35; `ad-ops-root` exit 137 message; `## Archive handling (roadmap)`; empty-transcript detail; Known risks (empty transcript, orphaned container, no `--cpus`); row 3.15 asks the maintainer to confirm the probe videos and record place |
+| `context/changes/server-transcript-probe/plan-brief.md` | Phase 1 test count +27 → +28 |
+| `context/changes/server-transcript-probe/change.md` | `status: plan_reviewed` |
 | `context/changes/server-transcript-probe/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,41 +29,40 @@ Written by the `/10x-plan` step of run `2026-11-08-pending-f01`: `plan.md` (3 ph
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/server-transcript-probe` |
-| Success Criteria ↔ Progress mapping (python count per phase) | P1 8+1 = 8+1, P2 6+1 = 6+1, P3 8+7 = 8+7 |
-| `metadata-guard.mjs inspect` / `mark-planned --expected-sha256 038fc18…` | inspect OK; `{"changed":true}` |
-| `printf ' %q' /tmp:rw,exec,…` in `/bin/bash` (3.2) | commas escaped as `\,` — plan's exact-argv test compares unescaped |
-| `scripts/ci-local.sh` logs at `a866c47` (`.ci-local/a866c47…/`) | image: `PASS: fetch exits 2 with the YOUTUBE_API_KEY message`; ops-check: `PASS: forced command reaches ad-ops-root through sudo; rejections hold`; gate: `✓ deploy/ops/ad-ops.test.ts (25 tests)`, 16 files / 301 tests — anchors for the `(CI at ship)` rows |
-| Local gate (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed; baseline 301 tests / 16 files inherited from the contract, unverified |
+| `npm pack youtube-transcript@1.3.1` (scratch dir, scratch cache) + read `dist/esm/index.js` | `TranscriptConfig.fetch` used for player, watch page and timedtext; InnerTube `catch { return undefined }`; `fetchViaWebPage` throws `YoutubeTranscriptVideoUnavailableError` on any page without `"playabilityStatus":` (source of F1); ESM+CJS exports |
+| Read `deploy/ops/ad-ops-root`, `ad-ops`, `ad-ops.test.ts`, `install-ops.test.sh`, `Dockerfile`, `scripts/image-smoke.sh`, `src/core/cli.ts` | plan's current-state claims hold; `ad-ops.test.ts` one probe `it` → 25 − 1 + 8 = 32 ✓; installer test writes no `/opt/ai-digest/deploy.env` |
+| `which yt-dlp timeout gtimeout` (Mac) | all not found — `timeout` stub needed, criterion 1.4's "yt-dlp not found" holds |
+| `docker images ai-digest` (sandbox disabled) | `ai-digest:local` 15 h old — available for Phase 1's yt-dlp recordings |
+| `.ci-local/a866c4793708b4d16f2a70f22a885861cae74f52/*.log` | contains `PASS: fetch exits 2 with the YOUTUBE_API_KEY message`, `PASS: forced command reaches ad-ops-root through sudo; rejections hold`, `deploy/ops/ad-ops.test.ts (25 tests)`, `ALL PASSED` — `(CI at ship)` anchors real |
+| Progress↔criteria count after edits | P1 8+1, P2 6+1, P3 8+7; 31 unchecked rows |
+| Local gate (lint, typecheck, Vitest, build) | not run: docs-only step; baseline 301 tests / 16 files inherited from the contract, unverified |
 
 ## 4. Next command
 
-`/10x-plan-review server-transcript-probe`
+`/10x-tdd server-transcript-probe phase 1`
 
 ## 5. Open
 
-For plan review:
-- Phase 3 exact-argv test vs `printf %q` escaping in bash 3.2 and 5 (plan compares unescaped) — check it holds in the `gate` container.
-- `--ignore-no-formats-error` is unverified against a server answer; Phase 2's local run must show it does not change subtitle outcomes.
-- Doc-shaped block fixtures (`LOGIN_REQUIRED`, 429, captcha, yt-dlp "not a bot") are not recordings; `src/core/transcripts/doc-shaped-samples.ts` must say so.
-- Phase 1 needs network: registry for the pin, `www.youtube.com` for recordings and the Mac run (sandbox disabled or `allowed_domains`).
+For Phase 1 (`plan.md` Phase 1, `src/core/transcripts/primary.ts`):
+- F1: the consent-page test (InnerTube `OK` without tracks, watch page from `consent.youtube.com` without `"playabilityStatus":`) must end `error`, not `unavailable`; the observing `fetch` records `response.url` host.
+- Network needs: `registry.npmjs.org` for the pin (npm's home cache has root-owned files — use a scratch `npm_config_cache` or pnpm), `www.youtube.com` for recordings and the Mac run.
+- Doc-shaped block fixtures are not recordings; `src/core/transcripts/doc-shaped-samples.ts` must say so.
+- `--ignore-no-formats-error` still unverified against a server answer (Phase 2 local run).
 
 Human checklist (Phase 3 `[human]` rows, maintainer only, after merge):
-- [ ] 3.11 Dispatch `Image` on merged `main` (`gh workflow run Image --ref main`), note the sha.
+- [ ] 3.11 Dispatch `Image` on merged `main`, note the sha.
 - [ ] 3.12 Server: pull the image, set `APP_TAG` (`deploy/README.md` § 6).
 - [ ] 3.13 Server: re-install ops from merged `main` (`deploy/README.md` § 3).
 - [ ] 3.14 Mac: `ssh ad-ops probe-transcripts`; record in `deploy/README.md` § 12 "Wyniki".
-- [ ] 3.15 Resolve PRD Open Question 2 (`/10x-prd`) and roadmap F-01/S-03 (`/10x-roadmap`), pointing at § 12.
+- [ ] 3.15 Resolve PRD Open Question 2 and roadmap F-01/S-03 through their skills; confirm the four probe videos and § 12 as the record place.
 
-Follow-ups: Phase 3 writes `context/changes/server-transcript-probe/follow-ups/review-fixes.md` (both mechanisms blocked; S-03 items; `vps-agent-ops` #2 status). Carried unknown: what if both mechanisms fail on the server (author's call).
+Follow-ups: Phase 3 writes `context/changes/server-transcript-probe/follow-ups/review-fixes.md` (three `Trigger:` entries). Archive: follow `plan.md` `## Archive handling (roadmap)` — the archive skill's default `done` is overridden.
 
 ## 6. Autonomous decisions
 
-- **No interview** (unattended run): complexity MEDIUM, 0 questions — research and the contract settle every product choice; the remaining choices are recorded in `plan.md` `## Autonomous decisions`. Would change: an interactive session.
-- **Three phases** (research's P3 + P4 merged: the runbook phase was docs-only and § 8 changes truth only with the new body). Drivers: P1 tdd, P2 impl, P3 tdd; seam sweep in P3. Would change: plan review finding P3 too large.
-- **Result record place** `deploy/README.md` § 12 "Wyniki" table (research recommendation). Would change: the maintainer preferring another tracked location.
-- **Classification precedence** ok → blocked → unavailable → no_captions → error, blocks from observed responses. Would change: a library version surfacing `playabilityStatus` itself.
-- **`--ignore-no-formats-error`** added, verified locally in Phase 2. Would change: Phase 2 showing it alters subtitle outcomes.
-- **`ad-ops-root`**: 900 s `timeout`, fixed container name, `rm -f` only on timeout, exit 0/1 pass-through, other codes → 1; `MAX_WORDS` comment only. Would change: the server run timing out, or a review asking for distinct infra exit codes.
-- **No decision against the PRD's literal text** (FR-004's server check stays, routed to `[human]` rows), so no extra `[human]` decision row.
-- **Roadmap `planning` committed with the plan** (contract overrides the skill's "leave uncommitted"). Would change: nothing in this run.
-- **plan-brief.md written** (skill requires it); clipboard copy skipped (unattended). No subagents: research covered the codebase.
+- **Triage without a human** (contract: CRITICAL → fix, WARNING → fix if obvious). F1, F2, F3, F4, F7 fixed in `plan.md`; F5, F6, F8 accepted and recorded. Would change: the maintainer reviewing the report and dismissing F1.
+- **F1 classification: library `VideoUnavailableError` alone → `error`, not `blocked`.** Rejected: `blocked` (a consent wall is not proven a block). Why: honest class plus a detail naming status and host lets the maintainer judge. Would change: a server run showing consent pages are the datacenter block itself.
+- **Phase 1 not split** (+28 tests). Why: small independent modules with exact fixture specs; one fresh agent can finish. Would change: the Phase 1 agent returning `NEEDS_CONTINUATION`.
+- **No `--cpus` added** to the hardened argv. Why: sequential short probe; memory/pids already bound it; changing the pinned argv adds churn. Would change: a security review or the server owner asking for a CPU cap.
+- **No sub-agent** for Step 3 of the skill: the risky claims (library flow, ad-ops-root, tests, CI anchors) were checked directly in a few reads. Would change: a larger blast radius.
+- **Verdict PROCEED**, not RETHINK: the approach (observing fetch, fixed hardened container, `[human]` server rows) is right; the issues were local. Would change: evidence that `youtube-transcript` 1.3.1 cannot be observed through `fetch` (disproved by its source).

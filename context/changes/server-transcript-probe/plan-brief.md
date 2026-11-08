@@ -55,7 +55,7 @@ container proof from the Mac; `ad-ops-root` body, tests, installer test; runbook
 
 | Phase | What it delivers | Key risk |
 | --- | --- | --- |
-| 1. Engine probe (tdd) | Dependency, adapters, classifiers, runner, CLI, +27 tests | Fixture shapes for blocks are doc-shaped, not recorded |
+| 1. Engine probe (tdd) | Dependency, adapters, classifiers, runner, CLI, +28 tests | Fixture shapes for blocks are doc-shaped, not recorded |
 | 2. Image smoke (impl) | 3 smoke checks, local amd64 build and real container run | Emulated amd64 slowness; YouTube rate limits on the Mac |
 | 3. ad-ops + runbook (tdd) | Hardened probe body, +7 tests, installer test, § 12, seam sweep, `[human]` rows | Exact-argv test vs `%q` quoting differences |
 
