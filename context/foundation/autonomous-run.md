@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-07       # § 5 merge grant widened after change ci-gate
+updated: 2026-11-08       # § 5 server access and Image workflow, § 8 trap, § 10 root `deploy` (change vps-agent-ops)
 env: context/foundation/autonomous-run.env
 ---
 
@@ -79,15 +79,16 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | CI reported through commit statuses (`CI_STATUS_CONTEXT`) | none |
 | Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | none |
 | CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | none |
+| Image workflow (informational) | `Image` (`.github/workflows/image.yml`): builds and smokes the engine image on PRs touching the image or `deploy/`, pushes `ghcr.io/vince307/ai-digest:<sha>` after `CI` succeeds on `main`. Not `CI_WORKFLOW`, not in `CI_JOBS`; its failure is a NOTE in preflight, never red main |
 | Deploy provider | none yet: roadmap F-02 adds deployment to the maintainer's own server |
 | Deploy a merged sha (`DEPLOY_CMD`, `{sha}`) | none |
 | How the run watches a production deploy | none |
-| Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | none |
+| Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | ready, not set: `scripts/prod-current-sha.sh` (`APP_TAG` through `ssh ad-ops status`); the maintainer sets it as the last step of `deploy/README.md` § 9, after the live proof. Until then the slot is empty and nothing calls the server |
 | Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | none |
 | Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | none: no deployment exists yet |
 | Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*`, open PRs, and **merge a PR** with `gh pr merge --merge --delete-branch` when job `gate` of workflow `CI` is `success` on the PR's head sha and impl-review says `MERGE: CLEAR`. No hosted db push (none exists), no deploy (a human deploys; F-01/F-02 add it). Step 0 still asks "how far" at each run, because `DEPLOY_CMD` is empty |
 | Branch protection | none: GitHub refuses it for a private repo on the free plan (`gh api …/branches/main/protection` → 403), so nothing on the forge blocks a merge on red CI. The run's own check above is the only gate |
-| Limits that always hold | no force-push, no direct push to main, no `--no-verify`, no merge on red/pending, no production-only commands (none exist; every command against the maintainer's server is one), no hosted reset, no rollback except `PROD_ROLLBACK_CMD` after a verify exit 1 |
+| Limits that always hold | no force-push, no direct push to main, no `--no-verify`, no merge on red/pending, no production-only commands (every command against the maintainer's server is one, except `ssh ad-ops <allowlisted command>` and `scripts/prod-*.sh` once § 5 enables them), server access only through `ssh ad-ops <allowlisted command>` and `scripts/prod-*.sh` and never `ssh root@`, `scp`, another host alias, or `docker` against the server or GHCR from the run, no hosted reset, no rollback except `PROD_ROLLBACK_CMD` after a verify exit 1 |
 
 ## 6. Design source of truth
 
@@ -115,6 +116,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 - `create-next-app` and `pnpm install` can create `.pnpm-store/` in the repo root; it is gitignored and must not be committed.
 - A Bash `cd` inside `.claude/skills/` moves the session's working directory; use absolute paths.
 - `next dev` can rewrite the managed block in `AGENTS.md`.
+- `ssh ad-ops` and `scripts/prod-*.sh` need the Bash sandbox DISABLED (MagicDNS does not resolve inside it); a new sandbox exclusion takes effect only after a session restart. Docker commands (image build, the container test, shellcheck, actionlint) need it too.
 
 ## 9. Screenshots (visual gate)
 
@@ -130,7 +132,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | | |
 |---|---|
 | Files `scripts/validate-rule-files.sh` checks | § 1 rule files + every `context/runs/*/agent-contract.md` |
-| Path roots it recognises | `\.claude\|\.github\|src\|docs\|context\|tests\|scripts` |
+| Path roots it recognises | `\.claude\|\.github\|src\|docs\|context\|tests\|scripts\|deploy` |
 | Paths asserted on purpose although absent | none |
 | Clean-tree allow-list (the maintainer's uncommitted entries) | none |
 | Human-checklist file (run close appends point 4 of the report; optional) | none |
