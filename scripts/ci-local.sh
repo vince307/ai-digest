@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2317,SC2329 # job_* run through "job_$job", cleanup through the EXIT trap
+# Runs the jobs of the CI on this Mac in Docker, on exactly one commit's tree (git archive, never the working tree), and
+# reports them as the GitHub commit status "ci-local" — so no GitHub Actions minutes are spent (the pool is shared with
+# CoiledSpring). Runbook: deploy/README.md § 11 "Lokalne CI" (written together with the workflow switch).
+#   scripts/ci-local.sh [--no-status [--jobs "gate"]] <40-hex sha>
+#   scripts/ci-local.sh --log <40-hex sha> [job]      (prints the run's summary, or one job's log)
+# Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen + tsc, Vitest, build) in node:<.nvmrc>-bookworm.
+# Later phases add ops-check and image.
+# Job bodies live in scripts/ci-local/<job>.sh and are copied into the container, so they also run on older commits.
+# Isolation from CoiledSpring's local CI on the same Docker daemon: nothing publishes a port, nothing runs
+# `docker compose`, and every container is named ad-ci-<run>-* and labelled ad-ci-local + ad-ci-local.run=<run> (run =
+# <sha12>-<pid>); the image tag is ad-ci-app:<run>; the lock is CI_LOCAL_LOCK (default ~/.cache/ad-ci-local.lock). Stale
+# sweep at start (under the lock): containers label=ad-ci-local, images reference=ad-ci-app:*. Cleanup at exit: this
+# run's label, then containers of ancestor ad-ci-app:<run>, then that image. Shared base images (node, ubuntu,
+# the linter image) are never pulled with --platform and only pulled when absent: --platform on a run re-points the local tag.
+# One run at a time per machine (the lock holds the pid of the run; a dead holder's lock is taken over).
+# Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>").
+# Commit status (unless --no-status): context CI_LOCAL_CONTEXT (default ci-local) through gh — pending once the run
+# starts, then success / failure naming the jobs. Only a run of every job sets a status: `--jobs` needs `--no-status`.
+# gh needs the keychain and Docker its socket: run this outside Claude Code's sandbox.
+# Tests replace DOCKER and GH (whole commands), CI_LOCAL_DIR (log root) and CI_LOCAL_LOCK.
+# Exit: 0 every job green; 1 a job failed; 2 usage; 3 infrastructure (Docker, runner image, lock, status).
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+jobs_dir="$repo_root/scripts/ci-local"
+ALL_JOBS=(gate)
+LOG_ROOT="${CI_LOCAL_DIR:-$repo_root/.ci-local}"
+LOCK="${CI_LOCAL_LOCK:-$HOME/.cache/ad-ci-local.lock}"
+read -r -a DOCKER_CMD <<<"${DOCKER:-docker}"
+read -r -a GH_CMD <<<"${GH:-gh}"
+CONTEXT="${CI_LOCAL_CONTEXT:-ci-local}"
+
+usage() {
+  echo "usage: $0 [--no-status [--jobs \"${ALL_JOBS[*]}\"]] <40-hex sha>" >&2
+  echo "       $0 --log <40-hex sha> [job]" >&2
+  exit 2
+}
+
+log() {
+  echo "ad-ci: $*"
+}
+
+# Inside a job stderr goes to the job's log; fd 4 keeps the terminal so an infrastructure error is seen there too.
+exec 4>&2
+in_job=""
+start=0
+logs=""
+die() {
+  echo "ad-ci: error: $1" >&2
+  if [[ -n "$in_job" ]]; then
+    echo "ad-ci: error: $1" >&4
+    echo "$in_job error $((SECONDS - start))" >>"$logs/summary"
+  fi
+  exit "${2:-3}"
+}
+
+docker_() {
+  "${DOCKER_CMD[@]}" "$@"
+}
+
+# gh_ resolves {owner}/{repo} from this repository's remote, wherever the script was started.
+gh_() {
+  (cd "$repo_root" && "${GH_CMD[@]}" "$@")
+}
+
+# post_status <state> <description>: the commit status (a no-op with --no-status); descriptions are cut to 140 chars.
+status=1
+post_status() {
+  [[ "$status" == 1 ]] || return 0
+  gh_ api -X POST "repos/{owner}/{repo}/statuses/$sha" -f "state=$1" -f "context=$CONTEXT" \
+    -f "description=${2:0:140}" >/dev/null
+}
+
+# --- Arguments --------------------------------------------------------------------------------------------------------
+
+selected=""
+if [[ "${1:-}" == --log ]]; then
+  [[ $# -ge 2 && $# -le 3 && "$2" =~ ^[0-9a-f]{40}$ ]] || usage
+  [[ -z "${3:-}" || "$3" =~ ^[a-z-]+$ ]] || usage
+  file="$LOG_ROOT/$2/${3:-summary}"
+  [[ -z "${3:-}" ]] || file="$file.log"
+  [[ -f "$file" ]] || die "no ${3:-summary} log for $2 in $LOG_ROOT" 2
+  cat "$file"
+  exit 0
+fi
+while [[ $# -gt 1 ]]; do
+  case "$1" in
+    --no-status) status=0 ;;
+    --jobs)
+      [[ $# -gt 2 ]] || usage
+      selected="$2"
+      shift
+      ;;
+    *) usage ;;
+  esac
+  shift
+done
+[[ $# -eq 1 && "$1" =~ ^[0-9a-f]{40}$ ]] || usage
+sha="$1"
+
+jobs=()
+for job in "${ALL_JOBS[@]}"; do
+  if [[ -z "$selected" || " $selected " == *" $job "* ]]; then
+    jobs+=("$job")
+  fi
+done
+for job in $selected; do
+  [[ " ${ALL_JOBS[*]} " == *" $job "* ]] || die "unknown job: $job (jobs: ${ALL_JOBS[*]})" 2
+done
+[[ ${#jobs[@]} -gt 0 ]] || usage
+# A subset that passes must not turn the commit green while another job is red or was never run.
+[[ -z "$selected" || "$status" == 0 ]] ||
+  die "--jobs runs a subset: pass --no-status too (only a run of every job sets the commit status)" 2
+git -C "$repo_root" cat-file -e "$sha^{commit}" 2>/dev/null || die "$sha is not a commit in this repository" 2
+
+docker_ info >/dev/null 2>&1 || die "local Docker does not answer (start Docker Desktop)"
+
+# --- One run at a time: the lock, the log directory, leftovers of a killed run -----------------------------------------
+
+mkdir -p "$LOG_ROOT" "$(dirname "$LOCK")"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
+    die "another ad-ci run (pid $holder) holds $LOCK"
+  fi
+  rm -rf "$LOCK"
+  mkdir "$LOCK" || die "cannot take $LOCK"
+fi
+echo $$ >"$LOCK/pid"
+
+run="${sha:0:12}-$$"
+logs="$LOG_ROOT/$sha"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/ad-ci.XXXXXX")" || die "mktemp failed"
+
+# rm_ids <ids...>: remove containers by id (one id per word); never fails the cleanup.
+rm_ids() {
+  # shellcheck disable=SC2086 # one id per word
+  [[ -z "$1" ]] || docker_ rm -f -v $1 >/dev/null 2>&1 || true
+}
+
+cleanup() {
+  rm_ids "$(docker_ ps -aq --filter "label=ad-ci-local.run=$run" 2>/dev/null || true)"
+  # The image smoke's own `docker run --rm` containers carry no label: find them by the image they run.
+  rm_ids "$(docker_ ps -aq --filter "ancestor=ad-ci-app:$run" 2>/dev/null || true)"
+  docker_ rmi "ad-ci-app:$run" >/dev/null 2>&1 || true
+  rm -rf "$tmp" "$LOCK"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# Only this script creates ad-ci containers and ad-ci-app images, and the lock says no other run is alive: anything
+# left is a killed run's.
+stale="$(docker_ ps -aq --filter label=ad-ci-local 2>/dev/null || true)"
+if [[ -n "$stale" ]]; then
+  log "removing containers left by an earlier, interrupted run"
+  rm_ids "$stale"
+fi
+stale="$(docker_ images -q --filter 'reference=ad-ci-app:*' 2>/dev/null || true)"
+if [[ -n "$stale" ]]; then
+  # shellcheck disable=SC2086 # one id per word
+  docker_ rmi -f $stale >/dev/null 2>&1 || true
+fi
+rm -rf "$logs"
+mkdir -p "$logs"
+: >"$logs/summary"
+if [[ "$status" == 1 ]]; then
+  post_status pending "running: ${jobs[*]}" || die "cannot post the pending status of $sha to GitHub"
+fi
+started=$SECONDS
+
+# --- The commit: tree and Node version ---------------------------------------------------------------------------------
+
+git -C "$repo_root" archive --format=tar -o "$tmp/tree.tar" "$sha" || die "git archive $sha failed"
+node_version="$(git -C "$repo_root" show "$sha:.nvmrc" | tr -d '[:space:]')" || die "cannot read .nvmrc of $sha"
+[[ "$node_version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || die "cannot read a Node version from .nvmrc of $sha"
+
+# --- Building blocks --------------------------------------------------------------------------------------------------
+
+# ensure_image <ref>: a shared base image is looked up and, only when absent, pulled natively (never --platform: it
+# would re-point the maintainer's local tag).
+ensure_image() {
+  if docker_ image inspect "$1" >/dev/null 2>&1; then
+    return 0
+  fi
+  log "pulling $1 (once)"
+  docker_ pull "$1" || die "cannot pull $1"
+}
+
+# start_runner <job> <image>: an idle container with the commit's tree in /work, committed into a throwaway git
+# repository (as on the checkout of a runner). Sets $runner.
+start_runner() {
+  local name="ad-ci-$run-$1"
+  docker_ run -d --name "$name" --label ad-ci-local --label "ad-ci-local.run=$run" -w /work \
+    -e CI=true -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "$2" sleep infinity >/dev/null ||
+    die "cannot start the runner container"
+  docker_ exec -i "$name" tar -x -C /work <"$tmp/tree.tar" || die "cannot copy the tree of $sha into the runner"
+  docker_ exec "$name" sh -c 'cd /work && git init -q -b main && git add -A -f && git -c user.name=ad-ci \
+    -c user.email=ad-ci@localhost commit -q -m "ad-ci tree" && git update-ref refs/remotes/origin/main HEAD' ||
+    die "cannot commit the tree inside the runner"
+  runner="$name"
+}
+
+# run_in <container> <script> <seconds>: the job body is copied in as a file and run without stdin under a time limit
+# (`timeout` inside the container; 124 = timed out). Never `bash -s`: a command reading stdin would swallow the script.
+run_in() {
+  docker_ exec -i "$1" sh -c 'cat > /tmp/ad-ci-job.sh' <"$jobs_dir/$2.sh" || die "cannot copy $2.sh into $1"
+  docker_ exec "$1" timeout --kill-after=30 "$3" bash /tmp/ad-ci-job.sh </dev/null
+}
+
+# ci.yml timeout-minutes (15) x 1.5.
+job_gate() {
+  local image="node:$node_version-bookworm"
+  ensure_image "$image"
+  start_runner gate "$image"
+  run_in "$runner" gate 1350
+}
+
+# --- Run --------------------------------------------------------------------------------------------------------------
+
+passed=""
+failed=""
+# run_job <job>: the job into its log, its line into the summary.
+run_job() {
+  local job="$1" rc=0 seconds
+  log "$job: running"
+  echo "ad-ci: $job: running" >>"$logs/$job.log"
+  start=$SECONDS
+  in_job="$job"
+  # die() inside a job (infrastructure) exits the script: the job functions call no subshells.
+  "job_${job//-/_}" >>"$logs/$job.log" 2>&1 || rc=$?
+  in_job=""
+  seconds=$((SECONDS - start))
+  if [[ "$rc" == 0 ]]; then
+    echo "$job success $seconds" >>"$logs/summary"
+    passed+="${passed:+ }$job"
+    log "$job: success (${seconds}s)"
+  else
+    echo "$job failure $seconds" >>"$logs/summary"
+    failed+="${failed:+ }$job"
+    [[ "$rc" != 124 ]] || echo "ad-ci: $job timed out" >>"$logs/$job.log"
+    log "$job: FAILURE (${seconds}s, exit $rc) — last lines of $logs/$job.log:"
+    tail -n 30 "$logs/$job.log" | sed 's/^/  | /' >&2
+  fi
+}
+
+log "commit $sha, jobs: ${jobs[*]}, logs: $logs"
+for job in "${jobs[@]}"; do
+  run_job "$job"
+done
+
+# finish <state> <description> <exit>: the final status, then the exit code. A status GitHub refuses exits 3.
+finish() {
+  if [[ "$status" == 1 ]]; then
+    post_status "$1" "$2" || die "the final status ($1) could not be posted; the result is in $logs/summary"
+    log "status $CONTEXT = $1 on $sha"
+  fi
+  exit "$3"
+}
+
+if [[ -n "$failed" ]]; then
+  log "failed: $failed${passed:+ (ok: $passed)}"
+  finish failure "failed: $failed${passed:+ (ok: $passed)}" 1
+fi
+log "all green: $passed"
+finish success "$passed passed ($(((SECONDS - started + 59) / 60)) min)" 0

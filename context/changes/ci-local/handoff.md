@@ -1,54 +1,64 @@
 # Handoff — `ci-local` (slice fix:ci-local)
 
-The `/10x-plan-review` step wrote this: verdict PROCEED, and the plan now has **4 phases** (Phase 1 split: status hardening + reuse moved to a new stub-only Phase 2). The next agent (Phase 1, `tdd`) builds only the frame, lock, cleanup, basic status (pending → success/failure) and job `gate` — no reuse, no retry, no commit-known check, no `--full` (those are Phase 2) — and must never let a Docker object match CoiledSpring's names or put `--platform` on a shared base image.
+The `/10x-tdd ci-local phase 1` step wrote this: Phase 1 (script frame, lock, cleanup, basic status, job `gate`) is committed, rows 1.1-1.8 ticked. The next agent (Phase 2, `tdd`) adds status hardening and reuse, stub-only; it must keep `ALL_JOBS=(gate)` semantics and never let a Docker object match CoiledSpring's names.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/ci-local` (cut from `main` at `53c7bb4`) |
-| Commits | 4 on this branch: change identity, research, plan, `docs(ci-local): plan review` |
+| Commits | plan-stage commits + `test(ci-local): skrypt ci-local.sh, job gate i status (p1)` + a `docs(ci-local)` commit writing the sha into the Progress rows |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`; P1 9, P2 5, P3 7, P4 13) |
-| Working tree | clean after the commit |
+| `change.md` status | `implementing` |
+| `## Progress` rows remaining | 26 (P1 1 `[reviewer]`, P2 5, P3 7, P4 13) |
+| Working tree | clean after the commits (`.ci-local/` is gitignored) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/ci-local/reviews/plan-review.md` | review report: 2 CRITICAL, 1 WARNING, 3 OBSERVATION, all triaged; ends `VERDICT: PROCEED — …` |
-| `context/changes/ci-local/plan.md` | Phase 1 narrowed; new Phase 2 "Status hardening and reuse"; old 2/3 → 3/4; merge-sha `(CI at ship)` row removed (now prose in Testing Strategy); `Image` shellcheck step pinned to `koalaman/shellcheck:v0.11.0` via `git ls-files -z … \| xargs -0`; 3 Known risks added; Progress renumbered |
-| `context/changes/ci-local/plan-brief.md` | phase table and effort updated to 4 phases |
-| `context/changes/ci-local/change.md` | `status: plan_reviewed` |
+| `scripts/ci-local.sh` | the runner (mode 755): args, `--log`, lock, stale sweep, git archive, `ensure_image`, `start_runner`, `run_in`, `job_gate`, `post_status`/`finish`, EXIT cleanup |
+| `scripts/ci-local/gate.sh` | in-container mirror of `ci.yml` job `gate` |
+| `scripts/ci-local.test.ts` | 23 tests (stubbed `docker`/`gh`, throwaway git repos) |
+| `context/changes/ci-local/plan.md` | Progress rows 1.1-1.8 ticked with sha |
+| `context/changes/ci-local/change.md` | `status: implementing` |
 | `context/changes/ci-local/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/ci-local` |
-| `git ls-files 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root` | the 7 files of `image.yml`'s hard-coded list (derivation claim holds) |
-| grep of CoiledSpring's local CI script (read-only) for `filter`/`prune`/`lock`/`label` | filters `label=ci-local`, `label=ci-local.run=…`, `reference=ci-local-app:*`; lock `~/.cache/ci-local.lock`; temp `ci-local.XXXXXX`; `docker image prune` only inside its dind job → disjoint from `ad-ci-*` |
-| `image.yml` read | `publish` `needs: ops-check` only, `if:` true on dispatch → dispatch-on-`main` publish path coherent |
-| skill `step-prompts.md` ship sub-steps 3/5, `gates.md` ship row, `ci-status.sh` | PR head full run → reuse on `docs: dowody z CI` head → merge sha reuse `same tree`; `(CI at ship)` ticks happen pre-merge (basis for F2) |
-| Progress ↔ criteria count | P1 8+1, P2 4+1, P3 6+1, P4 9+4 — one-to-one; every phase has `Driver:` and `Full e2e in phase gate: no` |
-| actionlint on an unquoted `$(git ls-files …)` `run:` line | NOT run: the Docker call was denied in this step; F3's SC2046 concern is inferred, the fix avoids it either way |
-| lint / typecheck / Vitest / build | not run: docs-only step, no code changed (baseline in contract: 225 tests in 15 files) |
+| RED (first run, `scripts/ci-local.sh` stubbed `exit 99`) | 21 failed / 2 passed; e.g. `AssertionError: expected [] to include 'ps -aq --filter label=ad-ci-local'`, `expected 0 to be greater than 0` (no `run ` calls) |
+| GREEN | `vitest run scripts/ci-local.test.ts` 23/23 (one fixup: the CoiledSpring-name regex matched `ad-ci-local`; now `(?<![\w-])ci-local`) |
+| `/bin/bash -n` + shellcheck `koalaman/shellcheck:v0.11.0` on both scripts | clean (after `SC2317,SC2329` and `SC2086` directives, same as the reference) |
+| Real run `scripts/ci-local.sh --no-status --jobs gate <scratch 430e0ee>` (scratch commit object, no ref moved; sandbox disabled) | exit 0, 65 s; `--log` `gate success 65`; gate.log: Vitest 16 files / 248 tests (baseline 15/225, +1 file, +23), `next build` compiled (Google Fonts fetch worked in container) |
+| Deliberate break (a) sweep filter `label=ad-ci-local` -> `label=ci-local` | red: sweep test, "removes only the ids it listed", CoiledSpring-name test; restored (`cmp` identical) |
+| Deliberate break (b) as planned: `post_status` ignoring `--no-status` | stayed GREEN. Meta-check: the call sites (pending, `finish`) are already guarded by `status == 1`, so the guard inside `post_status` is redundant defence; the behaviour is protected by the parse. Re-broke where it matters: `--no-status) status=0` -> `status=1`: red `--no-status never invokes gh` (`expected true to be false`); restored |
+| Deliberate break (c) scratch commit `d7e2061` adding `src/core/zz-break.ts` (`: any`) | `--no-status --jobs gate` exit 1, summary `gate failure 15`, gate.log names `no-explicit-any` in `/work/src/core/zz-break.ts`. Meta-check: the working tree never held the file (`git status src` clean), so the job reads the commit's tree |
+| Leftovers | `docker ps -a --filter label=ad-ci-local -q` empty, `ad-ci-app` images none, `~/.cache/ad-ci-local.lock` absent, no `$TMPDIR/ad-ci.*`; `docker image inspect` ids of `ubuntu:24.04`, `node:22.22.3-bookworm`, `node:22.22.3-bookworm-slim` identical before/after (95d16d…, c8181c…, 9e23d6…) |
+| `git diff --stat main -- src deploy Dockerfile scripts/image-smoke.sh` | empty |
+| Local gate (contract order) | `pnpm lint` OK; typegen + `tsc` OK; Vitest 16 files / 248 tests (baseline 225/15, +23/+1); `pnpm build` OK. E2E skipped: phase says `Full e2e in phase gate: no` |
+| Local DB reset | not applicable (no DB in this slice) |
 
 ## 4. Next command
 
-`/10x-tdd ci-local phase 1`
+`/10x-tdd ci-local phase 2`
 
 ## 5. Open
 
-- Known risks (plan "Known risks"): `$TMPDIR` file sharing (Phase 3 proves); `buildx --platform` vs base tags (tag invariant check); bootstrap; **ship sub-step 5 runs `PROD_CURRENT_SHA_CMD` (`ssh ad-ops`, read-only) while the contract says "No server contact" — orchestrator decides at ship**; archived `context/archive/2026-11-08-vps-agent-ops/plan.md` `[human] (post-merge)` row assumes `workflow_run` → name it in the PR body's "for the product owner" section; Phase 2 cases first run under bash 5 in Phase 3's real run.
-- Manual rows (human checklist): 4.12 [human] optional `scripts/ci-local.sh *` in `sandbox.excludedCommands`; 4.13 [human] acknowledge the narrowed reuse rule. Reviewer rows 1.9, 2.5, 3.7, 4.10; ship row 4.11 `[reviewer] (CI at ship)` (PR head `ci-local` `success`, description regex in plan Phase 4). The merge sha's green status is checked by the ship gate (`ci-status.sh <merge sha>`), not by a row.
-- Follow-ups: Phase 4 writes `context/changes/ci-local/follow-ups/review-fixes.md` (F-02 image delivery; test-plan refresh; close ci-gate "Widen the standing authorisation" at archive). ci-gate "Google Fonts fetched at build" stays open, checkable via `scripts/ci-local.sh --log <sha> gate`.
+- Manual rows (human/reviewer checklist): 1.9 [reviewer], 2.5, 3.7, 4.10, 4.11 (CI at ship); 4.12 [human] optional `scripts/ci-local.sh *` in `sandbox.excludedCommands`; 4.13 [human] narrowed reuse rule.
+- Phase 2 must add the test for "description cut to 140 chars" (not reachable in Phase 1: no path yields a long description before the Phase 2 `error: <reason>` status; the cut is already in `post_status`).
+- Phase 1 `die` posts no `error` status after `pending` (Phase 2 scope). Real status runs must wait for Phase 2.
+- `finish`/`post_status` have no retry yet (Phase 2); the `post_status` guard on `status` is redundant with its call sites (kept deliberately).
+- Phase 2 tests first run under bash 5 in Phase 3's real run; the gate container already ran the Phase 1 file under bash 5 (248 tests green).
+- Known risks and follow-ups unchanged (plan "Known risks"; Phase 4 writes `follow-ups/review-fixes.md`).
 
 ## 6. Autonomous decisions
 
-- **Split Phase 1** (F1). Chosen: frame + basic status + `gate` in Phase 1; status hardening + reuse in a new stub-only Phase 2. Rejected: keeping 3 phases; splitting frame from `gate` (would leave Phase 1 with no runnable job). Why: original Phase 1 held ~all of a 480+462-line reference contract plus two real Docker runs and three breaks; the plan named this split as its own "would change it". Would change it: a Phase 1 agent finishing with large context headroom (then later slices may plan coarser).
-- **Remove the merge-sha `(CI at ship)` row** (F2). Chosen: prose + the orchestrator's ship gate. Rejected: `[human]` row (the gate already checks it automatically). Why: rows are ticked pre-merge; an open `[reviewer]` row fails the ship gate. Would change it: a ship prompt that ticks rows after the merge.
-- **Pin `Image`'s shellcheck to `v0.11.0` with `xargs -0`** (F3). Rejected: the runner's apt shellcheck with `$(…)`. Why: unproven version on new scripts would block `publish`; unquoted `$(…)` trips actionlint's SC2046. Would change it: the maintainer preferring no Docker in `ops-check`.
-- **No sub-agent** for the deep check: the risky claims were few and file-local; checked inline. No `AskUserQuestion`; triage decided per contract (CRITICAL fixed, WARNING fixed, OBSERVATIONs recorded).
+- **Mixed-phase / gate prompts**: no implementation existed (`scripts/ci-local.sh` absent), phase is `Driver: tdd`; decided without asking, no redirect. Manual-confirmation gate, next-phase and commit-message prompts decided: commit the planned set only, stop after Phase 1, message `test(ci-local): skrypt ci-local.sh, job gate i status (p1)`. Would change: a dirty unrelated path (none existed).
+- **RED made assertion-based** with a stub script (`exit 99`) instead of a missing file, per the step prompt.
+- **Two commits instead of one**: the phase commit, then a `docs(ci-local)` commit that writes its sha into the Progress rows (the contract forbids `--amend`, and a dirty tree would fail `tree-clean.sh`). Would change: the orchestrator accepting an uncommitted sha write-back.
+- **Description-cut test deferred to Phase 2** (see §5); **break (b) replaced** by the parse-level break (see §3). Rejected: removing the call-site guards just to make (b) bite (two layers are the safer code).
+- **Stub detects the failing job by container name** (`-<job> timeout`), not by job-body content, so the fixture's real `gate.sh` is copied unchanged.
+- **Job log gets an `ad-ci: <job>: running` first line** so `--log <sha> <job>` is non-empty even for stubbed runs.
+- No sub-agent, no `AskUserQuestion`.

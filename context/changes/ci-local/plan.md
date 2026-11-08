@@ -426,14 +426,14 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 #### Automated
 
-- [ ] 1.1 Script tests pass: arguments/exit codes, lock, `--log`, gate runner mechanics, pending → success/failure descriptions, `--no-status`
-- [ ] 1.2 Isolation tests pass: names/labels, sweep and cleanup filters, no CoiledSpring name, no privileged/publish/compose/push/login, no `--platform` on shared bases
-- [ ] 1.3 `bash -n` and shellcheck `v0.11.0` clean on `ci-local.sh` and `gate.sh`
-- [ ] 1.4 Real `--no-status --jobs gate` run on a scratch commit exits 0; `--log` shows `gate success`, Vitest baseline + delta, build ok
-- [ ] 1.5 Deliberate break: `label=ci-local` sweep and ignored `--no-status` red their tests; lint-error scratch commit exits 1 with `gate failure`; restored, meta-check recorded
-- [ ] 1.6 No leftovers (containers, lock, temp); tag invariant identical
-- [ ] 1.7 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff against `main` empty
-- [ ] 1.8 Local gate green in contract order, Vitest baseline + delta
+- [x] 1.1 Script tests pass: arguments/exit codes, lock, `--log`, gate runner mechanics, pending → success/failure descriptions, `--no-status`
+- [x] 1.2 Isolation tests pass: names/labels, sweep and cleanup filters, no CoiledSpring name, no privileged/publish/compose/push/login, no `--platform` on shared bases
+- [x] 1.3 `bash -n` and shellcheck `v0.11.0` clean on `ci-local.sh` and `gate.sh`
+- [x] 1.4 Real `--no-status --jobs gate` run on a scratch commit exits 0; `--log` shows `gate success`, Vitest baseline + delta, build ok
+- [x] 1.5 Deliberate break: `label=ci-local` sweep and ignored `--no-status` red their tests; lint-error scratch commit exits 1 with `gate failure`; restored, meta-check recorded
+- [x] 1.6 No leftovers (containers, lock, temp); tag invariant identical
+- [x] 1.7 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff against `main` empty
+- [x] 1.8 Local gate green in contract order, Vitest baseline + delta
 
 #### Manual
 
