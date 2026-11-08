@@ -1,59 +1,61 @@
 # Handoff — `ci-local` (slice fix:ci-local)
 
-The `/10x-tdd ci-local phase 3` step wrote this: Phase 3 (jobs `ops-check` and `image`, full real run) is committed (`a262de8`), rows 3.1-3.6 ticked. The next agent (Phase 4, `impl`) switches the workflows to dispatch-only, writes the profile rows, the runbook and the follow-ups.
+The `/10x-implement ci-local phase 4` step wrote this: Phase 4 (workflows dispatch-only, profile, docs, follow-ups) is committed (`02ced84`), rows 4.1-4.9 ticked, `change.md` status `implemented`. The next step is impl-review; reviewer/human rows 1.9, 2.5, 3.7, 4.10-4.13 stay open and are not the implementer's.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/ci-local` (cut from `main` at `53c7bb4`) |
-| Commits | plan-stage, phase 1, phase 2 (`b9f3c0c`), `test(ci-local): zadania ops-check i image oraz pełny przebieg (p3)` `a262de8`, a `docs(ci-local)` handoff/sha commit |
+| Commits | plan-stage, phases 1-3 (`b9f3c0c`, `a262de8`), `ci(ci-local): workflow dispatch-only, profil, runbook i follow-upy (p4)` `02ced84`, a closing `docs(ci-local)` commit (sha write-back, status, handoff) |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implementing` |
-| `## Progress` rows remaining | 15 (P1 1 `[reviewer]`, P2 1 `[reviewer]`, P3 1 `[reviewer]` 3.7, P4 12 incl. 4.12/4.13 `[human]`) |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 7 (1.9, 2.5, 3.7 `[reviewer]`; 4.10, 4.11 `[reviewer]`; 4.12, 4.13 `[human]`) |
 | Working tree | clean after the commits |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `scripts/ci-local.sh` | `ALL_JOBS=(gate ops-check image)`; host tree in `<tmp>/tree`; `job_ops_check` (shellcheck list derived from `git ls-tree`, installer in native `ubuntu:24.04` under `timeout 900`), `job_image` (single `--platform linux/amd64` on `buildx build … --load -`, smoke from the host tree through a `docker` wrapper on `PATH`) |
-| `scripts/ci-local.test.ts` | 49 tests (+9): describe `jobs ops-check and image`; stub gained `buildx`, `ops-check` failure, fixture `scripts/image-smoke.sh`; isolation tests exclude the smoke's unnamed runs and normalise mount paths |
-| `context/changes/ci-local/plan.md` | rows 3.1-3.6 ticked with sha |
-| `context/changes/ci-local/handoff.md` | this file |
+| `.github/workflows/ci.yml` | `on: workflow_dispatch` only; header comment on the local CI; jobs unchanged |
+| `.github/workflows/image.yml` | `on: workflow_dispatch` only; header rewritten; `shellcheck` step now `git ls-files -z … \| xargs -0 docker run … koalaman/shellcheck:v0.11.0` |
+| `context/foundation/autonomous-run.md` / `.env` | `CI_STATUS_CONTEXT=ci-local`, `CI_RUN_CMD`, `CI_LOG_CMD`, `CI_JOBS="gate ops-check image"`, `CI_WORKFLOW=CI` (inert); § 5 rows, § 8 trap, § 12 note |
+| `AGENTS.md` | structure, commands (`scripts/ci-local.sh`, `--log`, new shellcheck line), CI paragraph |
+| `deploy/README.md` | § 1, § 6, § 10 edits; new `## 11. Lokalne CI` |
+| `.gitignore` | comment line only |
+| `context/changes/ci-local/follow-ups/review-fixes.md` | 3 entries with `Trigger:` (F-02, `/10x-test-plan --refresh`, `/10x-archive ci-local`) |
+| `context/changes/ci-local/plan.md`, `change.md`, `handoff.md` | Progress ticks with sha, status, this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (first run, new tests vs Phase 2 script) | 11 failed / 37 passed; e.g. `AssertionError: expected [ 'gate' ] to deeply equal [ 'gate', 'ops-check', 'image' ]`, `expected [] to deeply equal [ Array(1) ]` (single `--platform`), `expected 'pending\|ci-local\|running: gate' to be 'pending\|ci-local\|running: gate ops-check image'`. Assertion failures (the script existed) |
-| GREEN | 48/48 after the jobs; fixture-only fixes (isolation tests) |
-| Found by the first real run | the smoke wrapper `exec docker` called itself when `DOCKER` is the bare default (infinite recursion, run killed by me, own leftovers removed by name). Fixed: wrapper names `command -v` of the real binary; extra loop instead of `${arr[@]:1}` (empty slice fails under `set -u` on bash 3.2). Test added: bare `DOCKER=docker` runs the smoke once. Meta-check: that test passes with the PATH stub standing in for `docker`, so it guards the wrapper path but cannot reproduce the recursion without real Docker; the real run is the proof |
-| `bash -n` + shellcheck `koalaman/shellcheck:v0.11.0` | clean |
-| Full real run, scratch commit `d33c77b`, `--no-status` | exit 0 in 1:19: `gate success 40`, `ops-check success 24`, `image success 11` (build cached); gate.log: Vitest 16 files / 274 tests passed; ops-check.log lists 9 derived files (`deploy/ops/*` 4, `scripts/ci-local.sh`, `scripts/ci-local/gate.sh`, `scripts/image-smoke.sh`, `prod-common.sh`, `prod-current-sha.sh`) and ends `ALL PASSED`; image.log ends `ALL PASSED` |
-| Break (a): scratch commit with `scripts/zz-break.sh` (`rm $1`) | `--no-status --jobs ops-check` exit 1, summary `ops-check failure 22`, log names `SC2086` for `scripts/zz-break.sh`. Meta-check: the file never existed in the working tree or `image.yml`'s list, so the list is derived from the commit; working tree untouched |
-| Break (b): `--platform linux/amd64` added to the installer `docker run` | red: `runs the installer test natively…`, `uses --platform exactly once…`, `puts no --platform on a run or pull of a shared base image`; restored (cmp identical). Real script spawned |
-| Leftovers | `docker ps -a --filter label=ad-ci-local` empty; `docker image ls ad-ci-app` empty; lock and `ad-ci.*` temp dirs absent; tag ids of `ubuntu:24.04`, `node:22.22.3-bookworm`, `node:22.22.3-bookworm-slim` identical before and after |
-| `git diff --stat main -- src deploy Dockerfile scripts/image-smoke.sh` | empty |
-| Local gate | `pnpm lint` OK; typegen + `tsc` OK; Vitest 16 files / 274 tests (baseline 225/15; Phase 3 delta +9 tests, 0 files; total +49 tests, +1 file); `pnpm build` OK. E2E skipped: phase says `Full e2e in phase gate: no` |
-| Real posting to GitHub | none (`--no-status`, stubbed `gh` in tests) |
+| actionlint `rhysd/actionlint:1.7.7` (sandbox off) | no output, exit 0. Public-source check of the image tag/action versions: no new external identifier was introduced (the actionlint tag and `koalaman/shellcheck:v0.11.0` come from the plan and Phase 3, where the script already pulls v0.11.0); no network lookup made in this step |
+| Pathspec agreement | `git ls-files 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root` = 9 files, equal to the file list of Phase 3's `ops-check.log` (handoff of p3) |
+| Profile/env agreement | sourced env prints `ci-local`, `scripts/ci-local.sh {sha}`, `scripts/ci-local.sh --log {sha} {job}`, `gate ops-check image`, `CI`; a throwaway checker (in `$TMPDIR`, not committed) finds all five and the "newest `ci-local` status on the PR head is `success`" phrase in § 5 |
+| `validate-rule-files.sh` | PASS (8 files, 63 paths) |
+| Docs greps | `on every pull request`, `po zielonym`, `workflow_run`, `Actions nadal` in AGENTS/README/profile: none; `ci-local-app`/`label=ci-local`/old lock in script and jobs: none; one `ensure_image`, one `post_status`, no `ALL_JOBS=(gate)` |
+| Break (a): `CI_RUN_CMD` changed in the md only | checker red (`MD MISSING: scripts/ci-local.sh {sha}`), restored, green again. Meta-check: env untouched and md changed, so the check compares the two files rather than one with itself |
+| Break (b): AGENTS.md reference to `scripts/ci-local/missing.sh` | validator `missing: 1`, FAIL; restored, PASS |
+| `git diff --stat main -- src deploy/ops Dockerfile scripts/image-smoke.sh .claude` | empty |
+| Local gate | `pnpm lint` OK; typegen + `tsc` OK; Vitest 16 files / 274 tests (baseline 225/15; Phase 4 delta 0, total +49 tests, +1 file); `pnpm build` OK. E2E skipped: phase says `Full e2e in phase gate: no` |
+| Real posting / push | none |
 
 ## 4. Next command
 
-`/10x-implement ci-local phase 4`
+`/10x-impl-review ci-local`
 
 ## 5. Open
 
-- Manual rows: 1.9, 2.5, 3.7 [reviewer]; 4.10, 4.11 (CI at ship); 4.12, 4.13 [human].
-- Cleanup after my killed first run needed `rm -r` of the stale lock `~/.cache/ad-ci-local.lock` and one temp dir by exact path (a broader `rm -rf`/`pkill -9` command was denied; not worked around). A killed run leaves a dead-holder lock which the script takes over on the next run.
-- Phase 4 runbook should document: `CI_LOCAL_RETRY_SLEEP`; that a killed script leaves `ad-ci-*` objects removed by the next run's stale sweep; the image job is cached after the first build.
-- `scripts/ci-local/gate.sh` runs `pnpm build` with Google Fonts (follow-up unchanged).
-- Real GitHub behaviour of status/reuse is first exercised at ship.
+- Manual rows: 1.9, 2.5, 3.7, 4.10 `[reviewer]`; 4.11 `[reviewer]` (CI at ship: `ci-local` success on the PR head); 4.12 optional `[human]` (`scripts/ci-local.sh *` in `sandbox.excludedCommands`); 4.13 `[human]` (narrowed reuse rule).
+- `image.yml` keeps `if`/`concurrency` expressions that mention `pull_request`/`workflow_run`; they are inert and left untouched on purpose ("nothing else changes").
+- Archived plan `2026-11-08-vps-agent-ops` expects an `Image` run via `workflow_run`; name it in the PR body (new image now: `gh workflow run Image --ref main`).
+- Follow-ups: `follow-ups/review-fixes.md`. `scripts/ci-local/gate.sh` builds with Google Fonts (follow-up stays in ci-gate's file).
+- Bootstrap: `main` has no `ci-local` status; the ship step produces it on the PR head and the merge sha.
 
 ## 6. Autonomous decisions
 
-- Gate prompts (mixed phase, manual gate, next phase, commit message, dirty paths) decided without asking: `Driver: tdd`, no implementation existed, no redirect; commit the planned set only, stop after Phase 3. Would change: an unrelated dirty path.
-- RED assertion-based (script existed). Test fixtures adjusted (isolation tests ignore the smoke's unnamed `run` and mount paths) rather than the invariant.
-- Smoke reaches `docker` through a generated wrapper in `<tmp>/bin` so `DOCKER` overrides work; rejected editing `image-smoke.sh` (out of scope).
-- Stopped my own hung real run with `kill -9` on that one pid and removed only `ad-ci-*` objects by name.
-- Two commits (phase, then handoff/sha write-back). No sub-agent, no `AskUserQuestion`.
+- Exec mode: implemented in this context (no delegation); commit message approved as proposed, type `ci` because configuration and docs dominate.
+- Stop after Phase 4 (last phase); epilogue folded into one `docs(ci-local)` commit (sha write-back + `implemented` + handoff) instead of a separate `chore` one, stragglers (reviewer/human rows) left open: "proceed". Would change: a maintainer rule that forbids open rows at `implemented`.
+- No live-source lookup for external identifiers: nothing new was introduced. Would change: any new action version or image tag.
+- Agreement check for break (a) was an ad hoc script outside the repo, since the plan names no committed checker.
