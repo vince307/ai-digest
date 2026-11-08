@@ -208,7 +208,8 @@ holder="" dsha="" dstart="" dmode=""
 if ! mkdir "$LOCK" 2>/dev/null; then
   # The record is "<pid> <sha> <start> <mode>" (an older lock holds the pid only).
   read -r holder dsha dstart dmode <"$LOCK/pid" 2>/dev/null || true
-  if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
+  # The record is untrusted: only a positive pid is probed (kill -0 0 / -1 would answer for other processes).
+  if [[ "$holder" =~ ^[1-9][0-9]*$ ]] && kill -0 "$holder" 2>/dev/null; then
     die "another ad-ci run (pid $holder) holds $LOCK"
   fi
   # A directory without a record may be a holder between mkdir and the record write: leave it for a minute.
@@ -260,7 +261,9 @@ trap 'exit 130' INT TERM
 # recover_dead: the lock was a dead run's. When that run left its pending as the newest ci-local status of its commit,
 # close it with error: interrupted; never touch a newer or foreign status.
 recover_dead() {
-  [[ "$holder" =~ ^[0-9]+$ && "$dsha" =~ ^[0-9a-f]{40}$ && "$dmode" == status ]] || return 0
+  [[ "$holder" =~ ^[1-9][0-9]*$ && "$dsha" =~ ^[0-9a-f]{40}$ && "$dmode" == status ]] || return 0
+  # The start goes into a status description and onto the terminal: a UTC timestamp or nothing of it.
+  [[ "$dstart" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || dstart=unknown
   local dead="${dsha:0:12}-$holder" newest
   if [[ "$status" != 1 ]]; then
     echo "ad-ci: an earlier run ($dead, started $dstart) died on $dsha; its $CONTEXT status may still be pending — run scripts/ci-local.sh $dsha with status to replace it" >&2

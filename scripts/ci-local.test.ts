@@ -275,6 +275,32 @@ describe("dead-run recovery", () => {
     expect(existsSync(join(stub, "gh-calls"))).toBe(false);
   });
 
+  it("never echoes a start field that is not a UTC timestamp into the status or the terminal", () => {
+    const hostile = "2026-01-01T00:00:00Z;$(touch${IFS}pwned)\u001b[2J";
+    writeFileSync(join(stub, "lock/pid"), `${deadPid} ${deadSha} ${hostile} status\n`);
+    newest(pendingOf(deadId));
+    expect(run([sha]).code).toBe(0);
+    expect(posts()[0]).toBe(`${deadSha}|error|ci-local|error: interrupted (run ${deadId}, started unknown)`);
+    mkdirSync(join(stub, "lock"));
+    writeFileSync(join(stub, "lock/pid"), `${deadPid} ${deadSha} ${hostile} status\n`);
+    const n = run(["--no-status", sha]);
+    expect(n.err).toContain("started unknown");
+    expect(n.err).not.toContain("\u001b");
+    expect(existsSync(join(root, "pwned"))).toBe(false);
+  });
+
+  it.each([
+    ["a negative pid", (s: string) => `-1 ${s} 2026-01-01T00:00:00Z status`],
+    ["pid 0", (s: string) => `0 ${s} 2026-01-01T00:00:00Z status`],
+    ["garbage", () => "not a record at all"],
+  ])("takes over a lock whose record holds %s, without any recovery post", (_n, rec) => {
+    writeFileSync(join(stub, "lock/pid"), `${rec(deadSha)}\n`);
+    newest(pendingOf(deadId));
+    expect(run([sha]).code).toBe(0);
+    expect(posts().some((l) => l.startsWith(`${deadSha}|`))).toBe(false);
+    expect(existsSync(join(stub, "lock"))).toBe(false);
+  });
+
   it("only warns when the recovery post is refused, and the run goes on", () => {
     newest(pendingOf(deadId));
     writeFileSync(join(stub, "refuse-error"), "1");
