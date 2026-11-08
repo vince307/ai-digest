@@ -69,3 +69,7 @@ none — shipped
   SIGKILL that only the maintainer may run (post-run checklist). Rejected: `Resume implementation` (nothing to
   implement). No SHA repointing: no merged implementation PR exists at archive time and the PR merges with
   `--merge`, so the Progress SHAs stay in main's history. Would change: a squash merge.
+- Ship evidence (PR #15 head `a866c47`, full `ci-local` run, no reuse): statuses `2026-11-08T22:24:19Z pending running:
+  gate ops-check image (run a866c4793708-66144, start 2026-11-08T22:24:18Z)` then newest `22:25:11Z success gate
+  ops-check image passed (1 min)` → 2.9 ticked; gate log `✓ scripts/ci-local.test.ts (76 tests)`, `Tests 301 passed`
+  → 2.10 ticked, its title corrected from 72 to 76 (the 4 impl-review tests of `83689e9`; the row says so).
