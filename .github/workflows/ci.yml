@@ -3,7 +3,7 @@
 # The autonomous run reads the commit status `ci-local` that script posts, not this workflow; this one stays as a manual
 # fallback (`gh workflow run CI --ref <branch>`).
 # The four gate commands below mirror context/foundation/autonomous-run.env (§ 2 local gate).
-# `name: CI` and the job id `gate` are read by the autonomous run (CI_WORKFLOW, CI_JOBS); renaming either is a profile edit.
+# `name: CI` stays in the profile as CI_WORKFLOW, inert while CI_STATUS_CONTEXT is set; CI_JOBS names the script's jobs.
 name: CI
 
 on:

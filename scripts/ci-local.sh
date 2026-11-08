@@ -2,13 +2,14 @@
 # shellcheck disable=SC2317,SC2329 # job_* run through "job_$job", cleanup through the EXIT trap
 # Runs the jobs of the CI on this Mac in Docker, on exactly one commit's tree (git archive, never the working tree), and
 # reports them as the GitHub commit status "ci-local" — so no GitHub Actions minutes are spent (the pool is shared with
-# CoiledSpring). Runbook: deploy/README.md § 11 "Lokalne CI" (written together with the workflow switch).
-#   scripts/ci-local.sh [--full] [--no-status [--jobs "gate"]] <40-hex sha>
+# CoiledSpring). Runbook: deploy/README.md § 11 "Lokalne CI".
+#   scripts/ci-local.sh [--full] [--no-status [--jobs "<subset of: gate ops-check image>"]] <40-hex sha>
 #   scripts/ci-local.sh --log <40-hex sha> [job]      (prints the run's summary, or one job's log)
 # Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen + tsc, Vitest, build) in node:<.nvmrc>-bookworm;
 # ops-check = image.yml job `ops-check` (shellcheck v0.11.0 on the shell files derived from the commit, then the installer
 # test in native ubuntu:24.04); image = image.yml job `image` (docker buildx build --platform linux/amd64 into
-# ad-ci-app:<run>, then the commit's scripts/image-smoke.sh) — never a push.
+# ad-ci-app:<run>, then the commit's scripts/image-smoke.sh) — never a push. Limits (in-container `timeout`, exit 124 = a
+# job failure): gate 1350 s, installer test 900 s; shellcheck and the host-side image steps have none.
 # Job bodies live in scripts/ci-local/<job>.sh and are copied into the container, so they also run on older commits.
 # Isolation from CoiledSpring's local CI on the same Docker daemon: nothing publishes a port, nothing runs
 # `docker compose`, and every container is named ad-ci-<run>-* and labelled ad-ci-local + ad-ci-local.run=<run> (run =
@@ -17,9 +18,10 @@
 # run's label, then containers of ancestor ad-ci-app:<run>, then that image. Shared base images (node, ubuntu,
 # the linter image) are never pulled with --platform and only pulled when absent: --platform on a run re-points the local tag.
 # One run at a time per machine (the lock holds the pid of the run; a dead holder's lock is taken over).
-# Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>").
+# Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>", or
+# "reused <parent> <reason>").
 # Commit status (unless --no-status): context CI_LOCAL_CONTEXT (default ci-local) through gh — pending once the run
-# starts, then success / failure naming the jobs. Only a run of every job sets a status: `--jobs` needs `--no-status`.
+# starts ("running: <jobs>"), then success ("<jobs> passed (<N> min)") or failure ("failed: <jobs> (ok: <jobs>)"). Only a run of every job sets a status: `--jobs` needs `--no-status`.
 # With a status the commit must be known to GitHub (else exit 2, "push it first"). A final status refused is retried once
 # (CI_LOCAL_RETRY_SLEEP seconds, default 2), then exit 3; a run that ends after `pending` without a final state posts
 # `error: <reason>`, so a commit is never left pending.
@@ -85,6 +87,9 @@ post_status() {
   gh_ api -X POST "repos/{owner}/{repo}/statuses/$sha" -f "state=$1" -f "context=$CONTEXT" \
     -f "description=${2:0:140}" >/dev/null
 }
+
+# The context goes into a jq filter: a plain name only.
+[[ "$CONTEXT" =~ ^[A-Za-z0-9._/-]+$ ]] || die "CI_LOCAL_CONTEXT must match [A-Za-z0-9._/-]+" 2
 
 # --- Arguments --------------------------------------------------------------------------------------------------------
 
@@ -186,8 +191,11 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
     die "another ad-ci run (pid $holder) holds $LOCK"
   fi
-  rm -rf "$LOCK"
-  mkdir "$LOCK" || die "cannot take $LOCK"
+  # Only a lock directory is taken over (its pid file, then the empty directory): never wipe what CI_LOCAL_LOCK names.
+  rm -f "$LOCK/pid"
+  if ! rmdir "$LOCK" 2>/dev/null || ! mkdir "$LOCK" 2>/dev/null; then
+    die "cannot take $LOCK (not an ad-ci lock, or taken meanwhile)"
+  fi
 fi
 echo $$ >"$LOCK/pid"
 
@@ -211,7 +219,9 @@ cleanup() {
   # The image smoke's own `docker run --rm` containers carry no label: find them by the image they run.
   rm_ids "$(docker_ ps -aq --filter "ancestor=ad-ci-app:$run" 2>/dev/null || true)"
   docker_ rmi "ad-ci-app:$run" >/dev/null 2>&1 || true
-  rm -rf "$tmp" "$LOCK"
+  rm -rf "$tmp"
+  # Release the lock only while it is still this run's.
+  [[ "$(cat "$LOCK/pid" 2>/dev/null || true)" != "$$" ]] || { rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true; }
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -223,9 +233,10 @@ if [[ -n "$stale" ]]; then
   log "removing containers left by an earlier, interrupted run"
   rm_ids "$stale"
 fi
-stale="$(docker_ images -q --filter 'reference=ad-ci-app:*' 2>/dev/null || true)"
+# By reference, never by id: an id shared with another tag (a manual ai-digest:local of the same tree) keeps that tag.
+stale="$(docker_ images --filter 'reference=ad-ci-app:*' --format '{{.Repository}}:{{.Tag}}' 2>/dev/null || true)"
 if [[ -n "$stale" ]]; then
-  # shellcheck disable=SC2086 # one id per word
+  # shellcheck disable=SC2086 # one reference per word
   docker_ rmi -f $stale >/dev/null 2>&1 || true
 fi
 rm -rf "$logs"
@@ -343,7 +354,7 @@ run_job() {
   echo "ad-ci: $job: running" >>"$logs/$job.log"
   start=$SECONDS
   in_job="$job"
-  # die() inside a job (infrastructure) exits the script: the job functions call no subshells.
+  # die() inside a job (infrastructure) exits the script: no job calls die() from a subshell.
   "job_${job//-/_}" >>"$logs/$job.log" 2>&1 || rc=$?
   in_job=""
   seconds=$((SECONDS - start))

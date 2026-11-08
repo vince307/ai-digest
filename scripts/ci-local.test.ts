@@ -80,7 +80,9 @@ let home: string;
 let sha: string;
 
 function git(...args: string[]) {
-  const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8" });
+  // GIT_* from a calling hook (GIT_DIR, GIT_INDEX_FILE) would point the fixture's git at the outer repository.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))) as NodeJS.ProcessEnv;
+  const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8", env });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
   return r.stdout.trim();
 }
@@ -177,6 +179,14 @@ describe("lock", () => {
     writeFileSync(join(stub, "lock/pid"), String(spawnSync("true").pid));
     expect(run(["--no-status", sha]).code).toBe(0);
     expect(existsSync(join(stub, "lock"))).toBe(false);
+  });
+
+  it("never wipes a non-lock directory named as the lock (no pid file, other content)", () => {
+    mkdirSync(join(stub, "lock"));
+    writeFileSync(join(stub, "lock/keep"), "x");
+    const r = run(["--no-status", sha]);
+    expect(r.code).toBe(3);
+    expect(readFileSync(join(stub, "lock/keep"), "utf8")).toBe("x");
   });
 
   it("defaults to $HOME/.cache/ad-ci-local.lock (not CoiledSpring's ci-local.lock)", () => {
@@ -344,7 +354,7 @@ describe("isolation from CoiledSpring's local CI", () => {
   it("sweeps stale objects by label=ad-ci-local and reference=ad-ci-app:* only", () => {
     const c = all();
     expect(c).toContain("ps -aq --filter label=ad-ci-local");
-    expect(c).toContain("images -q --filter reference=ad-ci-app:*");
+    expect(c).toContain("images --filter reference=ad-ci-app:* --format {{.Repository}}:{{.Tag}}");
   });
 
   it("cleans up by the run's label, then by ancestor, then rmi of its own image", () => {
@@ -360,10 +370,11 @@ describe("isolation from CoiledSpring's local CI", () => {
 
   it("removes only the ids it listed", () => {
     writeFileSync(join(stub, "stale-ids"), "aaa\nbbb\n");
-    writeFileSync(join(stub, "stale-images"), "img1\n");
+    writeFileSync(join(stub, "stale-images"), "ad-ci-app:old-1\n");
     const c = all();
     expect(c.filter((l) => l.startsWith("rm "))).toContain("rm -f -v aaa bbb");
-    expect(c).toContain("rmi -f img1");
+    // By reference, never by id: an id shared with another tag (e.g. ai-digest:local) would drop that tag too.
+    expect(c).toContain("rmi -f ad-ci-app:old-1");
   });
 
   it("never touches a CoiledSpring name and never goes privileged, published, compose, push or login", () => {
@@ -436,6 +447,11 @@ describe("status hardening", () => {
     expect(statuses().at(-1)).toMatch(/^error\|ci-local\|error: /);
   });
 
+  it("exits 2 without calling gh when CI_LOCAL_CONTEXT is not a plain name", () => {
+    expect(run([sha], { env: { CI_LOCAL_CONTEXT: 'a" or true' } }).code).toBe(2);
+    expect(read("gh-calls")).toBe("");
+  });
+
   it("uses CI_LOCAL_CONTEXT for every POST", () => {
     run([sha], { env: { CI_LOCAL_CONTEXT: "my-ctx" } });
     for (const l of statuses()) expect(l).toContain("|my-ctx|");
@@ -444,13 +460,6 @@ describe("status hardening", () => {
 
 describe("reuse of a green parent", () => {
   let parent: string;
-  const commitFile = (path: string, body: string, msg = "change") => {
-    mkdirSync(join(root, path, ".."), { recursive: true });
-    writeFileSync(join(root, path), body);
-    git("add", "-A");
-    git("commit", "-q", "-m", msg);
-    return git("rev-parse", "HEAD");
-  };
   beforeEach(() => {
     parent = sha;
     writeFileSync(join(stub, `green-${parent}`), "ci-local");
@@ -507,7 +516,6 @@ describe("reuse of a green parent", () => {
   });
 
   it("runs the job when the parent's status is red", () => {
-    writeFileSync(join(stub, `green-${parent}`), "");
     rmSync(join(stub, `green-${parent}`));
     writeFileSync(join(stub, `red-${parent}`), "ci-local");
     const child = commitFile("context/notes.md", "n\n");
