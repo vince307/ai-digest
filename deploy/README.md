@@ -221,7 +221,7 @@ Kroki (maintainer):
 4. Mac: `ssh ad-ops probe-transcripts`, potem `echo "exit=$?"`.
 5. Wpisz wynik do tabeli poniżej, następnie zamknij Open Question 2 w PRD przez `/10x-prd` i F-01 w roadmapie przez `/10x-roadmap`.
 
-Wynik z Maca (domowy adres IP) nie jest wynikiem serwera: adres z centrum danych może dostać `blocked`.
+Wynik z Maca (domowy adres IP) nie jest wynikiem serwera: adres z centrum danych może dostać `blocked`. Wszystkie cztery filmy mają napisy, więc `no_captions` z dopiskiem `suspect` albo `error` z `empty transcript` oznacza raczej cichą blokadę niż brak napisów; porównaj z przebiegiem z Maca (2026-11-09, kontener z gałęzi `feat/server-transcript-probe`: 8× `ok`, kod 0 — wynik z Maca, nie z serwera).
 
 ### Wyniki
 
