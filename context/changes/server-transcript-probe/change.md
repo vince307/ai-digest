@@ -1,7 +1,7 @@
 ---
 change_id: server-transcript-probe
 title: Server transcript probe
-status: preparing
+status: planned
 created: 2026-11-08
 updated: 2026-11-08
 archived_at: null
