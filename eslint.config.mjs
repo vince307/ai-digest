@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Designer deliverables, local only and read-only (git-excluded on the maintainer's Mac).
+    "designs/**",
   ]),
 ]);
 
