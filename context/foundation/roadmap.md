@@ -42,7 +42,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 
 | ID   | Change ID                | Outcome (autor może …)                                                  | Prerequisites | PRD refs                       | Status   |
 | ---- | ------------------------ | ----------------------------------------------------------------------- | ------------- | ------------------------------ | -------- |
-| F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | planning |
+| F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | in-progress |
 | F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | proposed |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
@@ -91,7 +91,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Co robimy, jeśli oba mechanizmy zawiodą na serwerze? — Owner: autor. Block: no.
 - **Risk:** Stoi na początku, bo blokada adresów serwerowych podważyłaby wartość produktu; wymaga dostępu autora do serwera.
-- **Status:** planning
+- **Status:** in-progress
 
 ### F-02: Bramkowane wdrożenie na serwer
 
@@ -227,7 +227,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 
 | Roadmap ID | Change ID               | Suggested issue title                        | Ready for `/10x-plan` | Notes                                    |
 | ---------- | ----------------------- | -------------------------------------------- | --------------------- | ---------------------------------------- |
-| F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | yes                   | Run `/10x-plan server-transcript-probe`  |
+| F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | no                    | kod sondy scalony; czeka na uruchomienie na serwerze i zapis wyniku ([human]) |
 | F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | no                    | Czeka na F-01                            |
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |

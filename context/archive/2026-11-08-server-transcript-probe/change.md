@@ -1,10 +1,10 @@
 ---
 change_id: server-transcript-probe
 title: Server transcript probe
-status: impl_reviewed
+status: archived
 created: 2026-11-08
-updated: 2026-11-09
-archived_at: null
+updated: 2026-11-08
+archived_at: 2026-11-08T23:17:13Z
 ---
 
 ## Notes
