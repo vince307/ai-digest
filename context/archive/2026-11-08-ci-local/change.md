@@ -1,10 +1,10 @@
 ---
 change_id: ci-local
 title: Local CI on the Mac (ci-local status) instead of GitHub Actions on every push
-status: impl_reviewed
+status: archived
 created: 2026-11-08
 updated: 2026-11-08
-archived_at: null
+archived_at: 2026-11-08T20:08:19Z
 ---
 
 ## Notes
