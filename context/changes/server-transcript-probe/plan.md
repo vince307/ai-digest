@@ -573,12 +573,12 @@ Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no
 
 #### Automated
 
-- [ ] 2.1 Image builds for linux/amd64
-- [ ] 2.2 Smoke: three new PASS lines and ALL PASSED
-- [ ] 2.3 Local container proof from the Mac: 8 rows, 2 summaries, non-ok rows explained, never a server claim
-- [ ] 2.4 Deliberate break + meta-check: non-exec tmpfs and a broken dispatch each FAIL the smoke and are restored
-- [ ] 2.5 Scope: only image-smoke.sh (and a justified Dockerfile change) added
-- [ ] 2.6 Local gate green in contract order (baseline 301/16 + delta)
+- [x] 2.1 Image builds for linux/amd64 — e0286a5
+- [x] 2.2 Smoke: three new PASS lines and ALL PASSED — e0286a5
+- [x] 2.3 Local container proof from the Mac: 8 rows, 2 summaries, non-ok rows explained, never a server claim — e0286a5
+- [x] 2.4 Deliberate break + meta-check: non-exec tmpfs and a broken dispatch each FAIL the smoke and are restored — e0286a5
+- [x] 2.5 Scope: only image-smoke.sh (and a justified Dockerfile change) added — e0286a5
+- [x] 2.6 Local gate green in contract order (baseline 301/16 + delta) — e0286a5
 
 #### Manual
 
