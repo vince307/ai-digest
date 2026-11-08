@@ -1,8 +1,8 @@
 # Handoff — `ci-local-pending-recovery` (slice fix, non-roadmap)
 
-Written by the `/10x-impl-review ci-local-pending-recovery` step of run `2026-11-08-pending-f01`: full-plan review,
-`MERGE: CLEAR`; one warning fixed in code (`83689e9`, untrusted lock record), one in docs; `change.md` is
-`impl_reviewed`. The next agent must know the gate log of the PR head now shows `scripts/ci-local.test.ts (76 tests)`,
+Written last by the ARCHIVE + SHIP step of run `2026-11-08-pending-f01` (final pre-merge state; before it, by the
+`/10x-impl-review` step: full-plan review, `MERGE: CLEAR`; one warning fixed in code (`83689e9`, untrusted lock
+record), one in docs). The change is archived; PR/CI/merge/deploy are recorded in the run log. The next agent must know the gate log of the PR head now shows `scripts/ci-local.test.ts (76 tests)`,
 not 72, and that the PR head needs a FULL `ci-local` run (the PR changes `scripts/ci-local.sh`; no reuse).
 
 ## 1. State
@@ -11,9 +11,9 @@ not 72, and that the PR head needs a FULL `ci-local` run (the PR changes `script
 |---|---|
 | Branch | `feat/ci-local-pending-recovery`, cut from `main` at `858f873` |
 | Commits | `cbfc493`, `0f7cc7e`, `153ea10`, `0955e53`, `5e7cd97` (Phase 1), `735d7c0`, `fc44f3d` (Phase 2), `03e778d`, `83689e9` (impl-review fix), plus the impl-review docs commit |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 3 unticked: 2.9, 2.10 `[reviewer] (CI at ship)`; 2.11 `[human]` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-08-pending-f01/run-log.md` |
+| `change.md` status | `archived` (archive commit `chore(archive): zamknij ci-local-pending-recovery`) |
+| `## Progress` rows remaining | 2.9, 2.10 `[reviewer] (CI at ship)` ticked by the ship step from the PR head's `ci-local` evidence (commit `docs(ci-local-pending-recovery): dowody z CI`); 2.11 `[human]` open — post-run checklist item, not a blocker |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -49,7 +49,7 @@ not 72, and that the PR head needs a FULL `ci-local` run (the PR changes `script
 
 ## 4. Next command
 
-`/10x-archive ci-local-pending-recovery` then ship
+none — shipped
 
 ## 5. Open
 
@@ -64,3 +64,8 @@ not 72, and that the PR head needs a FULL `ci-local` run (the PR changes `script
 - F1 (record validation) fixed as a WARNING because it was cheap and the step prompt names this angle; pid probe restricted to positive integers (a corrupt pid now means plain takeover, not a permanent refusal). Would change: a need to keep refusing on a corrupt record.
 - Real takeover with notice: the run cannot post statuses, so the dead record's mode field was edited to `status` after a real `kill -9`; the `--no-status` taker printed the notice without any gh call. Would change: permission to post statuses on a throwaway commit (row 2.11).
 - Second real ci-local run on the fix commit `83689e9` (the docs commit after it changes only `context/` and `deploy/README.md`). Row 2.10's title left as written (titles never renamed); the expected count (76) is in the plan's Phase 2 Manual bullet and here. Would change: nothing.
+- Archive with the `[human]` row 2.11 open: the archive warning listed 3 pending rows (0 automated, 3 manual); chose
+  `Continue archiving (Recommended)` — 2.9/2.10 are proven by the ship step's CI, 2.11 needs a real status-posting
+  SIGKILL that only the maintainer may run (post-run checklist). Rejected: `Resume implementation` (nothing to
+  implement). No SHA repointing: no merged implementation PR exists at archive time and the PR merges with
+  `--merge`, so the Progress SHAs stay in main's history. Would change: a squash merge.
