@@ -166,7 +166,7 @@ Na serwerze: `journalctl -t ad-ops --since -10min` pokazuje wszystkie wywołania
 
 ## 9. Claude Code i `PROD_CURRENT_SHA_CMD`
 
-W lokalnych ustawieniach Claude Code maintainera (`.claude/`, poza repozytorium) zezwól na `Bash(ssh ad-ops *)` oraz `Bash(scripts/prod-current-sha.sh)` i dodaj dla nich wykluczenie z sandboxa (MagicDNS nie rozwiązuje się w sandboxie). Wykluczenie nie działa w sesji, w której je dodano — uruchom sesję Claude Code od nowa.
+W lokalnych ustawieniach Claude Code maintainera (`.claude/`, poza repozytorium) zezwól na `Bash(ssh ad-ops *)` oraz `Bash(scripts/prod-current-sha.sh)` (`permissions.allow`) i dodaj dla nich wykluczenie z sandboxa, bo MagicDNS nie rozwiązuje się w sandboxie: `/sandbox exclude "ssh ad-ops *"` i `/sandbox exclude "scripts/prod-current-sha.sh"`. Wykluczenia (`sandbox.excludedCommands`) przyjmują goły wzorzec — wpis `Bash(ssh ad-ops *)` nie działa. Wykluczenie obejmuje tylko wywołanie złożone wyłącznie z tej komendy: `ssh ad-ops status; echo $?`, `cd … &&`, `$(…)` albo przekierowanie zostają w sandboxie i kończą się kodem 255 („Could not resolve hostname”). Sprawdź samym `ssh ad-ops status`.
 
 Dopiero po udanym dowodzie z kroku 8:
 

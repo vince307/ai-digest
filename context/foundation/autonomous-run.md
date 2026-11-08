@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-08       # § 5 server access and Image workflow, § 8 trap, § 10 root `deploy` (change vps-agent-ops)
+updated: 2026-11-08       # § 5 PROD_CURRENT_SHA_CMD set after the live proof, § 8 exclusion trap (deploy/README.md § 9)
 env: context/foundation/autonomous-run.env
 ---
 
@@ -83,7 +83,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Deploy provider | none yet: roadmap F-02 adds deployment to the maintainer's own server |
 | Deploy a merged sha (`DEPLOY_CMD`, `{sha}`) | none |
 | How the run watches a production deploy | none |
-| Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | ready, not set: `scripts/prod-current-sha.sh` (`APP_TAG` through `ssh ad-ops status`); the maintainer sets it as the last step of `deploy/README.md` § 9, after the live proof. Until then the slot is empty and nothing calls the server |
+| Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | `scripts/prod-current-sha.sh`: prints `APP_TAG` from `ssh ad-ops status` (full sha; exit 4 when `ad-ops` is unreachable). Set 2026-11-08 after the live proof of `deploy/README.md` § 8 (server image `9379ef3`) |
 | Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | none |
 | Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | none: no deployment exists yet |
 | Standing authorisation | granted 2026-11-07 by the maintainer: push `feat/*`, open PRs, and **merge a PR** with `gh pr merge --merge --delete-branch` when job `gate` of workflow `CI` is `success` on the PR's head sha and impl-review says `MERGE: CLEAR`. No hosted db push (none exists), no deploy (a human deploys; F-01/F-02 add it). Step 0 still asks "how far" at each run, because `DEPLOY_CMD` is empty |
@@ -116,7 +116,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 - `create-next-app` and `pnpm install` can create `.pnpm-store/` in the repo root; it is gitignored and must not be committed.
 - A Bash `cd` inside `.claude/skills/` moves the session's working directory; use absolute paths.
 - `next dev` can rewrite the managed block in `AGENTS.md`.
-- `ssh ad-ops` and `scripts/prod-*.sh` need the Bash sandbox DISABLED (MagicDNS does not resolve inside it); a new sandbox exclusion takes effect only after a session restart. Docker commands (image build, the container test, shellcheck, actionlint) need it too.
+- `ssh ad-ops …` and `scripts/prod-current-sha.sh` run outside the Bash sandbox through the maintainer's local `sandbox.excludedCommands` (`ssh ad-ops *`, bare patterns, not `Bash(…)`); inside the sandbox MagicDNS does not resolve and ssh exits 255. The exclusion holds only when that command is the whole Bash call: `; echo $?`, `&&`, `cd`, `$(…)` or a redirect keep the call sandboxed — run it alone and read the exit code from the tool result. `preflight.sh` calls `PROD_CURRENT_SHA_CMD` itself, so it runs with the sandbox DISABLED (it needs `gh` anyway). Docker commands (image build, the container test, shellcheck, actionlint) need the sandbox disabled too.
 
 ## 9. Screenshots (visual gate)
 
