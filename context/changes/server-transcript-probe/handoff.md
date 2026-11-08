@@ -1,15 +1,15 @@
 # Handoff — `server-transcript-probe` (slice F-01)
 
-Written by the `/10x-impl-review` step of run `2026-11-08-pending-f01`: full-plan review (phases 1–3) APPROVED, `MERGE: CLEAR`; one WARNING fixed in `7c5936a`, `change.md` status `impl_reviewed`. No server result exists — every probe run so far is a Mac result; the archive step must set F-01 to `in-progress`, never `done` (plan `## Archive handling (roadmap)`).
+Written by the `/10x-impl-review` step of run `2026-11-08-pending-f01` and finalised by the ship step before the push: full-plan review (phases 1–3) APPROVED, `MERGE: CLEAR`; one WARNING fixed in `7c5936a`. The ship step archives the change (`change.md` `status: archived`), sets roadmap F-01 to `in-progress` and opens the PR. No server result exists — every probe run so far is a Mac result; the archive step must set F-01 to `in-progress`, never `done` (plan `## Archive handling (roadmap)`).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/server-transcript-probe`, cut from `main` at `9b34a36` |
-| Commits | docs commits + `6ae268a` (P1) + `e0286a5` (P2) + `9bf5920` (P3) + `7c5936a` (impl-review fix) + this `docs(server-transcript-probe): impl review` commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Commits | docs commits + `6ae268a` (P1) + `e0286a5` (P2) + `9bf5920` (P3) + `7c5936a` (impl-review fix) + `58bfbcf` (impl review) + this final handoff + the archive commit |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-08-pending-f01/run-log.md |
+| `change.md` status | `archived` (archive commit `chore(archive): zamknij server-transcript-probe`) |
 | `## Progress` rows remaining | 7 (`grep -c '^- \[ \]' plan.md`): 2.7, 3.10 `[reviewer] (CI at ship)`; 3.11–3.15 `[human]` |
 | Working tree | clean after the docs commit |
 
@@ -44,7 +44,7 @@ Written by the `/10x-impl-review` step of run `2026-11-08-pending-f01`: full-pla
 
 ## 4. Next command
 
-`/10x-archive server-transcript-probe` then ship
+none — shipped
 
 ## 5. Open
 
@@ -60,3 +60,6 @@ Written by the `/10x-impl-review` step of run `2026-11-08-pending-f01`: full-pla
 - **`scripts/image-smoke.sh` scope deviation accepted**: comment-only shellcheck directive, behaviour unchanged, CI green. Would change: a behaviour change in that line.
 - **Reviewer rows 1.9 / 3.9 suffixed with the fix sha `7c5936a`**: the review read code unchanged since `9bf5920`. Would change: a convention requiring the review commit's own sha.
 - **Mac reference in § 12**: added as prose, explicitly labelled Mac, not as a row of the server "Wyniki" table. Would change: the maintainer wanting § 12 to hold server data only.
+- **Archive with open rows (ship step)**: chosen `Continue archiving (Recommended)`; the 7 open rows are all `#### Manual`: 2.7 / 3.10 `[reviewer] (CI at ship)` are ticked in the archived plan from the PR head's ci-local logs; 3.11–3.15 `[human]` are the maintainer's post-run checklist (server image pull, ops re-install, `ssh ad-ops probe-transcripts`, § 12 record, PRD/roadmap) that the run is forbidden to do (profile § 5). Would change: a row failing its CI evidence.
+- **SHA suffix warning (1.9, 3.9 end in `(impl-review)`)**: left as is; the sha is present. No repointing: the PR merges with `--merge`, so every Progress sha stays in `main` history. Would change: a squash merge.
+- **Roadmap at archive**: the skill's default (`done` + `## Done` entry) overridden by plan `## Archive handling (roadmap)` and contract § Change 2: F-01 `in-progress`, Backlog Handoff note set, "Ready for /10x-plan" for F-01 → `no` (code merged, waiting for the server result), S-03 stays `blocked` and not ready. Would change: a recorded server result in `deploy/README.md` § 12.
