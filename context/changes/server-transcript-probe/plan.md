@@ -567,7 +567,7 @@ Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no
 
 #### Manual
 
-- [ ] 1.9 [reviewer] Primary classification puts observed blocks above the library's disabled error; no transcript text in detail
+- [x] 1.9 [reviewer] Primary classification puts observed blocks above the library's disabled error; no transcript text in detail — 7c5936a (impl-review)
 
 ### Phase 2: Image smoke and local container proof
 
@@ -592,14 +592,14 @@ Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no
 - [x] 3.2 Green: deploy/ops/ad-ops.test.ts passes 32 tests — 9bf5920
 - [x] 3.3 Shell lint: bash -n and shellcheck v0.11.0 clean — 9bf5920
 - [x] 3.4 Installer container test prints the new probe PASS line and ALL PASSED — 9bf5920
-- [x] 3.5 Deliberate break + meta-check: added mount, missing rm -f, missing tag check each go red and are restored
+- [x] 3.5 Deliberate break + meta-check: added mount, missing rm -f, missing tag check each go red and are restored — 9bf5920
 - [x] 3.6 Seam sweep: no stale F-01 wording, identical hardening flags, one video list, classes in runbook and code, follow-ups with three Trigger lines — 9bf5920
 - [x] 3.7 Scope: diff adds only the ops scripts, their tests, the runbook and the change dir — 9bf5920
 - [x] 3.8 Local gate green in contract order (baseline 301/16 + delta) — 9bf5920
 
 #### Manual
 
-- [ ] 3.9 [reviewer] cmd_probe_transcripts, usage and runbook § 8/§ 12 agree; no caller input, mount or secret reaches docker
+- [x] 3.9 [reviewer] cmd_probe_transcripts, usage and runbook § 8/§ 12 agree; no caller input, mount or secret reaches docker — 7c5936a (impl-review)
 - [ ] 3.10 [reviewer] (CI at ship) ops-check log shows the probe-transcripts without APP_TAG PASS line
 - [ ] 3.11 [human] Dispatch Image on merged main and note the sha
 - [ ] 3.12 [human] Server: pull the new image and set APP_TAG
