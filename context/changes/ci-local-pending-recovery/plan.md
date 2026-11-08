@@ -71,7 +71,8 @@ fix; ships to a merge after a green full `ci-local` on the PR head and impl-revi
 - The stale-pending age threshold in `.claude/skills/10x-autonomous-run/scripts/ci-status.sh` (skill-owned, gitignored):
   recorded as a follow-up in Phase 2.
 - Part (c) of the ci-local follow-up "Harden the signal and lock windows" (signal between a posted success and
-  `final_done=1`) and `trap … TERM` → exit 143: exit-code contract, not "left pending".
+  `final_done=1`): setting `final_done` before the final POST would trade an overwritten success for a possibly silent
+  pending — the opposite of this change; and `trap … TERM` → exit 143: exit-code contract, not "left pending".
 - A host in the lock or description (one Mac; `change.md` decision 3).
 - Recovery from a run that ends by reuse or by an early `die` (they never take the lock; the next full run recovers).
 - Editing archived plans or follow-ups, `context/foundation/`, `.claude/`, the roadmap (no row has this Change ID).
@@ -95,6 +96,9 @@ bullets it changes the truth of, and is green on its own.
 - **Untrusted record**: fields read from `$LOCK/pid` go into a gh URL and `kill -0`: use them only when `holder` is
   digits and `dsha` is 40-hex; anything else → plain takeover without recovery.
 - **fd 4**: every message `cleanup` writes for the terminal goes to fd 4 (research [E7]).
+- **`set -e` and `post_err`**: a bare `post_err="$(post_status …)"` that fails exits under `set -e`; write it as a
+  condition (`if post_err="$(post_status … 2>&1)"; then return 0; fi`) and keep every `post_final` caller in `||` /
+  `if` context (plan review F7).
 
 ## Phase 1: Lock record and dead-run recovery (F2), test-first
 
@@ -119,14 +123,15 @@ recover a dead run's pending on takeover.
 - `GH_STUB`: every accepted POST also appends `<target sha>|state|ctx|desc` to `posts` (target = last path segment of
   `repos/{owner}/{repo}/statuses/<sha>`); a GET of `…/commits/<p>/status` whose `--jq` contains `.description` answers
   the content of `newest-<p>` when present (the existing `green-`/`red-` branch for `reuse_from` stays); a POST with
-  `state=pending` while `hold-pending` exists touches `pending-in-flight` and sleeps 2 s before recording.
+  `state=pending` while `hold-pending` exists touches `pending-in-flight`, sleeps 2 s, then touches `pending-done`
+  before recording.
   `statuses` keeps its format.
 - `DOCKER_STUB`: on `run`, copy `$CI_LOCAL_LOCK/pid` to `lock-seen` (once) so a test can read the record mid-run.
 - Update the four exact pending assertions to a regex
   `^pending\|ci-local\|running: gate ops-check image \(run [0-9a-f]{12}-\d+, start \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\)$`.
 - New tests (+12): in `describe("lock")`: (1) the record seen mid-run is `<pid> <sha> <ISO start> status` (and
   `no-status` with `--no-status`, same test); (2) a fresh lock dir without a record → exit 3, message contains
-  `being taken`, dir intact; (3) the same dir aged 10 min (`utimesSync`) → taken over, exit 0, lock released.
+  `no record yet`, dir intact; (3) the same dir aged 10 min (`utimesSync`) → taken over, exit 0, lock released.
   New `describe("dead-run recovery")`: (4) dead holder (`spawnSync("true").pid`) with record `<pid> <deadsha> <start>
   status`, `newest-<deadsha>` = `pending running: gate ops-check image (run <deadsha12>-<pid>, start …)` → exit 0,
   `posts` has `<deadsha>|error|ci-local|error: interrupted (run <deadsha12>-<pid>, started <start>)`, then this run's
@@ -136,7 +141,8 @@ recover a dead run's pending on takeover.
   (`refuse-error=1`) → exit 0, stderr warns, own statuses still pending then success. In `describe("status
   hardening")`: (10) pending description ≤ 140 chars and matches the regex above; (11) `refuse-pending=1` → exit 3,
   no status, one refusal, no `error` POST (regression guard, green before and after); (12) TERM during the pending POST:
-  async `spawn`, `hold-pending`, wait for `pending-in-flight`, `kill(child.pid, "SIGTERM")` → exit 130, `statuses` =
+  async `spawn`, `hold-pending`, poll (≤ 20 ms) for `pending-in-flight`, `kill(child.pid, "SIGTERM")`, then assert
+  `pending-done` does not exist yet (else fail with a timing message: the TERM did not land during the POST) → exit 130, `statuses` =
   pending then `error|ci-local|error: the run ended before the final status` (test timeout 15 s).
 - The existing lock tests stay unchanged and green (pid-only record = plain takeover; `keep` dir → exit 3 on both age
   branches).
@@ -176,10 +182,10 @@ stale sweep)
 `$sha`. `recover_dead` runs only when the takeover found a dead record with digit `holder`, 40-hex `dsha` and
 `dmode == status`. Status mode: read `"\(.state) \(.description)"` of the newest `$CONTEXT` status of `dsha` (same
 call shape as `reuse_from`); when it starts `pending ` and contains `(run ${dsha:0:12}-$holder,` →
-`post_status_to "$dsha" error "error: interrupted (run <dead id>, started $dstart)"`; a refused POST →
-`log`-style warning on stderr naming `dsha`, the run continues. `--no-status`: print
-`ad-ci: an earlier run (<dead id>, started <dstart>) died on <dsha>; its ci-local status may still be pending — a status-mode run repairs it`
-on stderr, no gh call.
+`post_status_to "$dsha" error "error: interrupted (run <dead id>, started $dstart)"`; a refused POST or a
+failed GET → `log`-style warning on stderr naming `dsha` and the dead run id, the run continues. `--no-status`: print
+`ad-ci: an earlier run (<dead id>, started <dstart>) died on <dsha>; its ci-local status may still be pending — run scripts/ci-local.sh <dsha> with status to replace it`
+on stderr, no gh call (this takeover consumes the dead record: no later run will recover it).
 
 #### 5. Wording
 
@@ -189,8 +195,9 @@ bullets **Jeden przebieg naraz** and **Status** (Polish, tool names in English)
 **Intent**: Docs state the record, the age rule, the run id in the pending description and the recovery.
 
 **Contract**: header and § 11 name the record `<pid> <sha> <start> <mode>`, the one-minute rule for a record-less dir,
-the description `running: <jobs> (run <sha12>-<pid>, start <UTC>)`, and that the next status-mode run posts
-`error: interrupted …` on a killed run's sha only while its newest status is still that run's pending. The sentence
+the description `running: <jobs> (run <sha12>-<pid>, start <UTC>)`, and that the next run to take the lock, when it is a status-mode run, posts
+`error: interrupted …` on a killed run's sha only while its newest status is still that run's pending (a `--no-status`
+taker only prints the sha and how to repair it). The sentence
 "so a commit is never left pending" is replaced by what is true after this phase (killed run → repaired by the next
 status-mode run); the fallback wording is left for Phase 2.
 
@@ -354,8 +361,15 @@ An old pid-only lock left by a pre-change run is taken over as today, without re
 
 ## Known risks
 
+- **Concurrent takeover** (plan review F5): two runs reading the same dead record at once can both take the lock (the
+  second's `rm -f "$LOCK/pid"` removes the first's fresh record) — pre-existing, needs two starts within milliseconds;
+  recovery then posts the same `error` at most twice, and the run-id match keeps it off any live run's pending.
+- **`--no-status` taker consumes the dead record** (plan review F2): phase agents always run `--no-status`, so a killed
+  status run followed by a phase-agent run is not recovered automatically; the notice names the sha and the repair.
+
 - **TERM test timing** in a loaded CI container: it waits on a marker file, not a fixed delay, and the stub holds the
-  POST for 2 s; if it still flakes, raise the hold, never drop the marker wait.
+  POST for 2 s; the `pending-done` check turns a late TERM into a visible timing failure instead of a false green (plan
+  review F4); if it still flakes, raise the hold, never drop the marker wait or the `pending-done` check.
 - **GitHub "newest status" ordering**: recovery relies on `statuses[]` newest-first per context, as `reuse_from` does;
   the run-id match keeps a wrong order from overwriting another run's status (worst case: no recovery).
 
