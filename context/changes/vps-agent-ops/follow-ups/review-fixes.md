@@ -29,3 +29,9 @@ Trigger: F-02
 `### F-01` in `context/foundation/roadmap.md` lists no prerequisite although it needs this change (`ssh ad-ops` and the image). Add it through the roadmap skill.
 
 Trigger: /10x-roadmap
+
+## 6. Engine uid on the shared VPS (impl-review F2)
+
+The image runs as `node` (uid 1000) and runbook § 7 chowns `/opt/ai-digest/root` to 1000:1000. On this VPS uid 1000 is most likely CoiledSpring's `deploy` user (created first by its `bootstrap.sh`), so it owns ai-digest's engine data. No new privilege today (`deploy` is in group `docker`), but the two products share an owner. When F-02 schedules the engine, pick a dedicated uid (a system user such as `ai-digest`, and `docker run --user <uid>:<gid>` or a build-arg uid) and re-chown the data dir.
+
+Trigger: F-02

@@ -16,7 +16,7 @@ Zakres: dostęp tylko do odczytu (`status`, `probe-transcripts`) i obraz silnika
 | `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf` | obraz silnika (Node 22, yt-dlp, Claude CLI)                                                  |
 | `.github/workflows/image.yml`       | workflow `Image`: buduje i wypycha `ghcr.io/vince307/ai-digest:<sha>` po zielonym `CI` na `main`            |
 
-Nazwy są celowo osobne: `ad-ops`, `/opt/ai-digest`, `/etc/sudoers.d/ai-digest-ops`, `/etc/ssh/sshd_config.d/61-ai-digest-ops.conf`. Ten sam VPS obsługuje konta `ops` i `cs-ops` CoiledSpring; nic tutaj ich nie dotyka, a instalator porównuje efektywną konfigurację `sshd` dla `ops` i `root` przed i po (przy różnicy cofa zmianę i przerywa).
+Nazwy są celowo osobne: `ad-ops`, `/opt/ai-digest`, `/etc/sudoers.d/ai-digest-ops`, `/etc/ssh/sshd_config.d/61-ai-digest-ops.conf`. Ten sam VPS obsługuje konto `ops` CoiledSpring (alias `cs-ops` na Macu, wymuszona komenda `/usr/local/sbin/cs-ops`) i jego użytkownika `deploy`; nic tutaj ich nie dotyka, a instalator porównuje efektywną konfigurację `sshd` dla `ops` i `root` przed i po (przy różnicy cofa zmianę i przerywa).
 
 ## 2. Klucz agenta na Macu
 
@@ -34,7 +34,8 @@ Po merge'u PR-a skopiuj `deploy/` z aktualnego `main` do katalogu należącego d
 ```bash
 # Mac, w świeżym checkoucie main
 git checkout main && git pull
-rsync -a --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/
+# -rlpt, nie -a: pliki dostają właściciela root na serwerze, a nie uid/gid z Maca
+rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/
 ssh root@<host>.<tailnet>.ts.net 'bash /root/ai-digest-deploy/ops/install-ops.sh'
 ```
 
@@ -97,7 +98,8 @@ Pakiet jest prywatny. Wybierz jedno (decyzja maintainera, także ze względu na 
 # serwer, jako root (dla pakietu publicznego pomiń login i logout)
 SHA=<pełny sha merge'a, 40 znaków>
 export DOCKER_CONFIG="$(mktemp -d)"
-docker login ghcr.io -u vince307 --password-stdin   # wpisz token i Ctrl-D; nie w argv, nie w historii
+read -rs -p 'GHCR token: ' T; echo   # bez echa na ekranie; nie w argv, nie w historii
+printf '%s' "$T" | docker login ghcr.io -u vince307 --password-stdin; unset T
 docker pull "ghcr.io/vince307/ai-digest:$SHA"
 docker logout ghcr.io
 rm -rf "$DOCKER_CONFIG"; unset DOCKER_CONFIG
@@ -124,7 +126,7 @@ install -m 600 -o root -g root /dev/null /opt/ai-digest/secrets.env
 ${EDITOR:-nano} /opt/ai-digest/secrets.env     # dwie linie: YOUTUBE_API_KEY=… i CLAUDE_CODE_OAUTH_TOKEN=…
 ```
 
-Dane silnika (`sources.yaml`, `data/`) leżą w `/opt/ai-digest/root/`, własność użytkownika `node` z obrazu (uid 1000), montowane jako `/srv/ai-digest`. Skopiuj tam `sources.yaml` z repozytorium:
+Dane silnika (`sources.yaml`, `data/`) leżą w `/opt/ai-digest/root/`, własność użytkownika `node` z obrazu (uid 1000), montowane jako `/srv/ai-digest`. Na tym VPS uid 1000 to najpewniej użytkownik `deploy` CoiledSpring (pierwszy utworzony; sprawdź `getent passwd 1000`): będzie właścicielem tych danych. To nie daje mu nic nowego, bo `deploy` jest w grupie `docker` (równoważne rootowi), ale `secrets.env` zostaje `root:root` 600 poza tym katalogiem. Osobny uid dla silnika to decyzja F-02 (follow-up). Skopiuj tam `sources.yaml` z repozytorium:
 
 ```bash
 # Mac
@@ -152,13 +154,15 @@ ssh ad-ops status               # app_tag=<sha>, image=ghcr.io/vince307/ai-diges
 ssh ad-ops probe-transcripts    # kod wyjścia 1 i komunikat „not available until F-01”
 echo "exit=$?"
 ssh ad-ops bash                 # odmowa: unknown command
-ssh -tt ad-ops                  # odmowa: brak komendy / brak TTY
-scp x ad-ops:/tmp               # odmowa
-ssh -L 1:localhost:1 ad-ops help   # przekierowanie odrzucone
+ssh -tt ad-ops                  # odmowa: „PTY allocation request failed”, kod 255
+touch /tmp/ad-ops-x && scp /tmp/ad-ops-x ad-ops:/tmp/   # odmowa: „Connection closed”, nic nie zapisane
+ssh -o ExitOnForwardFailure=yes -R 0:localhost:22 ad-ops help   # odmowa: „remote port forwarding failed”, kod 255
 ssh cs-ops help                 # konto CoiledSpring nadal działa
 ```
 
-Na serwerze: `journalctl -t ad-ops --since -10min` pokazuje wszystkie wywołania, także odrzucone (dwie linie na wywołanie: komenda i `result exit=<kod>`; `0` wykonane, `2` odrzucone, `1` błąd).
+`-R` jest dowodem, bo serwer odpowiada na żądanie przekierowania od razu; `-L` zostałby odrzucony dopiero przy pierwszym połączeniu przez tunel, więc `ssh -L … ad-ops help` kończy się sukcesem i niczego nie dowodzi.
+
+Na serwerze: `journalctl -t ad-ops --since -10min` pokazuje wszystkie wywołania, także odrzucone. Odrzucone przez filtr znaków (np. `;`, brak komendy) dają jedną linię `rejected user=ad-ops reason=…`; pozostałe dwie: komendę i `result exit=<kod>` (`0` wykonane, `2` odrzucone, `1` błąd).
 
 ## 9. Claude Code i `PROD_CURRENT_SHA_CMD`
 

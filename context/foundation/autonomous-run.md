@@ -133,7 +133,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 |---|---|
 | Files `scripts/validate-rule-files.sh` checks | § 1 rule files + every `context/runs/*/agent-contract.md` |
 | Path roots it recognises | `\.claude\|\.github\|src\|docs\|context\|tests\|scripts\|deploy` |
-| Paths asserted on purpose although absent | `.github/workflows/deploy.yml`, `context/archive/2026-10-09-vps-agent-ops`: CoiledSpring reference paths (read-only, in another repo) named in the run contract of change vps-agent-ops |
+| Paths asserted on purpose although absent | none |
 | Clean-tree allow-list (the maintainer's uncommitted entries) | none |
 | Human-checklist file (run close appends point 4 of the report; optional) | none |
 
