@@ -1,56 +1,66 @@
 # Handoff — `ci-local-pending-recovery` (slice fix, non-roadmap)
 
-Written by the `/10x-tdd … phase 2` step of run `2026-11-08-pending-f01`: Phase 2 (loud failed fallback, audit F3, plus seam sweep) is committed `fc44f3d`; both phases are done and `change.md` is `implemented`. The next step is impl-review; never post a real `ci-local` status or push from a phase step.
+Written by the `/10x-impl-review ci-local-pending-recovery` step of run `2026-11-08-pending-f01`: full-plan review,
+`MERGE: CLEAR`; one warning fixed in code (`83689e9`, untrusted lock record), one in docs; `change.md` is
+`impl_reviewed`. The next agent must know the gate log of the PR head now shows `scripts/ci-local.test.ts (76 tests)`,
+not 72, and that the PR head needs a FULL `ci-local` run (the PR changes `scripts/ci-local.sh`; no reuse).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/ci-local-pending-recovery`, cut from `main` at `858f873` |
-| Commits | `cbfc493`, `0f7cc7e`, `153ea10`, `0955e53`, `5e7cd97` (Phase 1), `fc44f3d` (Phase 2), plus the docs commit with the sha suffixes and this handoff |
+| Commits | `cbfc493`, `0f7cc7e`, `153ea10`, `0955e53`, `5e7cd97` (Phase 1), `735d7c0`, `fc44f3d` (Phase 2), `03e778d`, `83689e9` (impl-review fix), plus the impl-review docs commit |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 5 unticked (1.7 `[reviewer]`; 2.8 `[reviewer]`; 2.9, 2.10 `[reviewer]` CI at ship; 2.11 `[human]`) |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 3 unticked: 2.9, 2.10 `[reviewer] (CI at ship)`; 2.11 `[human]` |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `scripts/ci-local.sh` | `post_final` keeps the second try's stderr in global `post_err` and re-emits it; `cleanup` fallback goes through `post_final`, on failure writes `LEFT PENDING` to fd 4 and a `left-pending <context> <message>` line to `summary`; header wording (status paragraph, Logs line) |
-| `scripts/ci-local.test.ts` | `GH_STUB` refused POST prints `gh: HTTP 502 refused <state>`; 3 new tests in `describe("status hardening")` (LEFT PENDING twice refused, fallback retry lands, LEFT PENDING from inside a job) |
-| `deploy/README.md` | § 11 bullets **Status** and **Logi** |
-| `context/changes/ci-local-pending-recovery/follow-ups/review-fixes.md` | new: `ci-status.sh` stale-pending threshold; remaining part (c) / TERM 143; two `Trigger:` lines |
-| `context/changes/ci-local-pending-recovery/plan.md`, `change.md`, `handoff.md` | rows 2.1–2.7 ticked with sha; status `implemented`; this handoff |
+| `scripts/ci-local.sh` | `83689e9`: lock block probes `kill -0` only for a `^[1-9][0-9]*$` holder; `recover_dead` requires the same and replaces a non-UTC `dstart` with `unknown` |
+| `scripts/ci-local.test.ts` | `83689e9`: `describe("dead-run recovery")` + 4 tests (hostile start field; `it.each` negative pid / pid 0 / garbage record) |
+| `deploy/README.md` | § 11 **Logi**: comma between line kinds (finding F2) |
+| `context/changes/ci-local-pending-recovery/reviews/impl-review.md` | the review report, ends `MERGE: CLEAR — …` |
+| `context/changes/ci-local-pending-recovery/plan.md` | rows 1.7, 2.8 ticked `— 83689e9`; Phase 2 Manual bullet for the gate log now expects 76 tests (row title unchanged) |
+| `context/changes/ci-local-pending-recovery/change.md` | `status: impl_reviewed` |
+| `context/changes/ci-local-pending-recovery/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result (observed in this step) |
 |---|---|
-| RED (tests only, sandbox disabled) | 3 failed / 69 passed of 72. First: `says LEFT PENDING on the terminal and in the summary…` `AssertionError: expected 'gh: HTTP 502 refused success\nad-ci: …' to contain 'LEFT PENDING'`; also `retries the fallback error once…`: `expected 'pending|ci-local|running: gate ops-ch…' to match /^error\|ci-local\|error: the final st…/`; `reports LEFT PENDING … inside a job`: `expected 'ad-ci: error: cannot start the runner…' to contain 'LEFT PENDING'`. All Phase 1 tests green. |
-| GREEN | `vitest run scripts/ci-local.test.ts`: 72 passed (69 + 3) |
-| `/bin/bash -n`, shellcheck v0.11.0 on `scripts/ci-local.sh scripts/ci-local/gate.sh` | clean |
-| Break (a) LEFT PENDING to `>&2` instead of `>&4` | only the inside-a-job test red (test 1 stays green because stderr of the script is the terminal there); restored. Meta-check: proves the fd-4 routing only in the in-job path, which is exactly where it matters (research [E7]). |
-| Break (b) `post_status` once instead of `post_final` in `cleanup` | retry test and LEFT PENDING test red; restored. Meta-check: valid, the retry-lands test needs the second try. |
-| Break (c) drop the `left-pending` summary line | LEFT PENDING test red; restored. |
-| Seam sweep | stale-wording rg empty; no `post_status` with `2>/dev/null \|\| true`; `post_final` count 5 (definition, `reuse_from`, `finish`, `cleanup` + comment); follow-up file has 2 `Trigger:` lines; no duplicated helper found (`post_status` already delegates to `post_status_to`) |
-| Scope | `git diff --stat main -- src Dockerfile deploy/ops scripts/image-smoke.sh scripts/ci-local/` empty |
-| Local gate in contract order | `pnpm lint` OK; typegen + `tsc` OK; Vitest 16 files / 297 tests (baseline 282 + 15, +0 files); `pnpm build` OK |
-| E2E | skipped: `Full e2e in phase gate: no`, there is none |
+| `pnpm lint` | OK |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 16 files / 301 passed = baseline 282 + 19 (15 phases + 4 review), +0 files |
+| `pnpm build` | OK |
+| `bash -n`, shellcheck v0.11.0 (`scripts/ci-local.sh scripts/ci-local/gate.sh`) | clean |
+| RED of the review tests (before the fix) | 3 failed: hostile start `expected …started unknown)` received `…started 2026-01-01T00:00:00Z;$(touch${IFS}pwned)…`; negative pid and pid 0 `expected 3 to be +0`; garbage record green before and after (guard) |
+| Real `scripts/ci-local.sh --no-status 03e778d…` | exit 0; `gate success 28`, `ops-check success 19`, `image success 57`; gate log `✓ scripts/ci-local.test.ts (72 tests)` |
+| Real `scripts/ci-local.sh --no-status 83689e9…` | exit 0; `ad-ci: all green: gate ops-check image`; `gate success 27`, `ops-check success 21`, `image success 5`; gate log `✓ scripts/ci-local.test.ts (76 tests)`, `Tests 301 passed (301)` |
+| Real lock: live holder | `ad-ci: error: another ad-ci run (pid 60042) holds …/ad-ci-local.lock`, exit 3 |
+| Real takeover after `kill -9` of the holder's tree | taker: `ad-ci: removing containers left by an earlier, interrupted run`, success, exit 0, lock released |
+| Real takeover, dead record's mode edited to `status` | `ad-ci: an earlier run (83689e965616-61217, started 2026-11-08T22:21:01Z) died on 83689e9…; its ci-local status may still be pending — run scripts/ci-local.sh 83689e9… with status to replace it`; exit 0, no gh call, no status posted |
+| Deliberate breaks | run-id match dropped → 2 red (re-executes Phase 1 break (a)); `dstart` check muted → 1 red; liveness regex `^-?[0-9]+$` → 2 red; each restored. Meta-check: the run-id break proves the identity match, not only the `pending` state |
+| Leftovers | no `ad-ci` container / `ad-ci-app:*` image / lock / process |
+| E2E | none (E2E=off) |
 
 ## 4. Next command
 
-`/10x-impl-review ci-local-pending-recovery`
+`/10x-archive ci-local-pending-recovery` then ship
 
 ## 5. Open
 
-- `[reviewer]` rows 1.7, 2.8; 2.9, 2.10 `[reviewer] (CI at ship)` (PR head pending carries the run id, gate log shows `scripts/ci-local.test.ts (72 tests)`); 2.11 `[human]` real SIGKILL of a status-mode run on a throwaway pushed commit, then a second status-mode run posts `error: interrupted (run …)`.
-- Follow-ups in `follow-ups/review-fixes.md` (`ci-status.sh` threshold; part (c) / TERM 143).
-- Risks in `plan.md` § Known risks (TERM timing, concurrent takeover, `--no-status` taker consumes the dead record, newest-status ordering).
-- The PR changes `scripts/ci-local.sh`: its head needs a FULL ci-local run (no reuse).
+- `[reviewer] (CI at ship)` 2.9: `gh api repos/vince307/ai-digest/commits/<PR head>/statuses` shows a `ci-local` `pending` matching `running: gate ops-check image (run <sha12>-<pid>, start <UTC>)` and a newest `success` `gate ops-check image passed (N min)`. 2.10: `scripts/ci-local.sh --log <PR head> gate` (ANSI stripped) shows `✓ scripts/ci-local.test.ts (76 tests)`.
+- `[human]` 2.11: real SIGKILL of a status-mode run on a throwaway pushed commit, then a status-mode run posts `error: interrupted (run …)` on it.
+- Follow-ups in `follow-ups/review-fixes.md` (`ci-status.sh` stale-pending threshold; part (c) / TERM 143), unchanged.
+- Observations F3–F6 in `reviews/impl-review.md` (accepted): early TERM posts `error` without `pending`; empty `post_err`; `"$LOCK.$$.tmp"` left on a failed `mv`; plan Known risks.
 
 ## 6. Autonomous decisions
 
-- Manual-gate, commit-message and unrelated-dirty-path prompts decided in place: commit only the planned set, proposed message taken, stop after Phase 2. Would change: a dirty unrelated path appearing.
-- Driver stays `tdd` (no implementation existed; red run confirmed). Last phase: epilogue applied, `change.md` set to `implemented` with reviewer/human rows open, as the step prompt fixes. Would change: the orchestrator's instruction.
-- Final tick of rows carries sha `fc44f3d` (code commit); the docs commit holds the suffixes. Would change: nothing.
+- Review done inline instead of two subagents: diff is two code files + one runbook bullet. Would change: a larger diff.
+- F1 (record validation) fixed as a WARNING because it was cheap and the step prompt names this angle; pid probe restricted to positive integers (a corrupt pid now means plain takeover, not a permanent refusal). Would change: a need to keep refusing on a corrupt record.
+- Real takeover with notice: the run cannot post statuses, so the dead record's mode field was edited to `status` after a real `kill -9`; the `--no-status` taker printed the notice without any gh call. Would change: permission to post statuses on a throwaway commit (row 2.11).
+- Second real ci-local run on the fix commit `83689e9` (the docs commit after it changes only `context/` and `deploy/README.md`). Row 2.10's title left as written (titles never renamed); the expected count (76) is in the plan's Phase 2 Manual bullet and here. Would change: nothing.

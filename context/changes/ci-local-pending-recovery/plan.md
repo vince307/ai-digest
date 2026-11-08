@@ -312,7 +312,7 @@ the comment above `cleanup` matches its new behaviour; archived plans and follow
 
 - [reviewer] Read `cleanup`, `post_final` and § 11 **Status**/**Logi** together: one retry, LEFT PENDING on fd 4 with gh's message, a `left-pending` summary line, unchanged exit codes, and docs that say exactly that
 - [reviewer] (CI at ship) PR head: `gh api repos/vince307/ai-digest/commits/<PR head sha>/statuses` lists a `ci-local` `pending` whose `description` matches `^running: gate ops-check image \(run [0-9a-f]{12}-[0-9]+, start [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\)$`, and the newest `ci-local` status is `success` matching `^gate ops-check image passed \([0-9]+ min\)$` (full run: the PR changes `scripts/ci-local.sh`, and no earlier branch commit carries a status)
-- [reviewer] (CI at ship) `scripts/ci-local.sh --log <PR head sha> gate`, ANSI stripped (`sed 's/\x1b\[[0-9;]*m//g'`), has a line matching `✓ scripts/ci-local\.test\.ts \(72 tests\)` — the same line kind seen as `✓ scripts/ci-local.test.ts (57 tests) 3064ms` in `scripts/ci-local.sh --log ff230ba8464a3f63832cf8dc620c11213dae292c gate`
+- [reviewer] (CI at ship) `scripts/ci-local.sh --log <PR head sha> gate`, ANSI stripped (`sed 's/\x1b\[[0-9;]*m//g'`), has a line matching `✓ scripts/ci-local\.test\.ts \(76 tests\)` (72 after Phase 2, + 4 from impl-review `83689e9`) — the same line kind seen as `✓ scripts/ci-local.test.ts (57 tests) 3064ms` in `scripts/ci-local.sh --log ff230ba8464a3f63832cf8dc620c11213dae292c gate`
 - [human] Real kill: start `scripts/ci-local.sh <sha of a throwaway pushed commit>` with status, `kill -9` its pid once `pending` is posted, then run `scripts/ci-local.sh` with status again; the first sha gets `error: interrupted (run …)` and the second run proceeds (needs real GitHub statuses on a sha that does not matter, so the run cannot do it)
 
 **Implementation Note**: Phase blocks use plain bullets; the checkboxes live in `## Progress`. The real-kill row is a
@@ -415,7 +415,7 @@ An old pid-only lock left by a pre-change run is taken over as today, without re
 
 #### Manual
 
-- [ ] 1.7 [reviewer] Lock block, recover_dead and both doc passages agree
+- [x] 1.7 [reviewer] Lock block, recover_dead and both doc passages agree — 83689e9
 
 ### Phase 2: Loud failed fallback (F3) and seam sweep, test-first
 
@@ -431,7 +431,7 @@ An old pid-only lock left by a pre-change run is taken over as today, without re
 
 #### Manual
 
-- [ ] 2.8 [reviewer] cleanup, post_final and § 11 Status/Logi agree
+- [x] 2.8 [reviewer] cleanup, post_final and § 11 Status/Logi agree — 83689e9
 - [ ] 2.9 [reviewer] (CI at ship) PR head pending carries the run id; newest ci-local status is a full-run success
 - [ ] 2.10 [reviewer] (CI at ship) gate log shows scripts/ci-local.test.ts with 72 tests
 - [ ] 2.11 [human] Real SIGKILL of a status run, then a second run posts error: interrupted on the killed sha
