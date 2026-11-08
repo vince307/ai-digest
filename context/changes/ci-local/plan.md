@@ -43,7 +43,7 @@ Move this repo's CI off GitHub Actions (the minutes pool is shared with CoiledSp
 
 ## Implementation Approach
 
-Test-first for the script, because its whole contract (arguments, exit codes, status sequence, reuse predicate, lock, names, cleanup filters, docker argv) is behaviour a failing Vitest spawn test with stubs can lead; then a real `--no-status` run on a scratch commit proves the container mechanics the stubs cannot. Phase 1 delivers a complete, runnable local CI with one job (`gate`) — frame, status, reuse, lock, cleanup. Phase 2 adds `ops-check` and `image` and proves a full real run. Phase 3 switches the workflows off, writes the profile and the docs, and sweeps the seams. Each phase leaves the local gate green.
+Test-first for the script, because its whole contract (arguments, exit codes, status sequence, reuse predicate, lock, names, cleanup filters, docker argv) is behaviour a failing Vitest spawn test with stubs can lead; then a real `--no-status` run on a scratch commit proves the container mechanics the stubs cannot. Phase 1 delivers a runnable local CI with one job (`gate`) — frame, basic status, lock, cleanup. Phase 2 hardens the status (commit check, retry, `error`, context override) and adds reuse. Phase 3 adds `ops-check` and `image` and proves a full real run. Phase 4 switches the workflows off, writes the profile and the docs, and sweeps the seams. Each phase leaves the local gate green.
 
 ## Critical Implementation Details
 
@@ -72,15 +72,15 @@ Test-first for the script, because its whole contract (arguments, exit codes, st
 - **Real runs in phase agents**: the script is called with the Bash sandbox DISABLED and as the whole Bash call (contract; `gh`/Docker/`~/.docker/buildx`). Always `--no-status`. The commit under test is a **scratch commit object** that moves no ref: `GIT_INDEX_FILE=$TMPDIR/ad-ci-idx git read-tree HEAD && GIT_INDEX_FILE=… git add -A && tree=$(GIT_INDEX_FILE=… git write-tree) && git commit-tree "$tree" -p HEAD -m scratch` (sandbox disabled: git writes objects). Deliberate breaks use the same technique with the broken file in the scratch tree, so the branch and the working tree never hold the break. If Docker is denied, the agent does not commit: it writes the handoff with the exact commands and returns `STATUS: NEEDS_CONTINUATION — docker denied`.
 - **Tag invariant check** for every real run: `docker image inspect --format '{{.Id}}' ubuntu:24.04 node:22.22.3-bookworm node:22.22.3-bookworm-slim` before and after must print the same ids.
 
-## Phase 1: Script frame, status, reuse and job `gate`, test-first
+## Phase 1: Script frame, basic status and job `gate`, test-first
 
 Driver: tdd
-Driver why: `scripts/ci-local.sh` is absent and its contract (arguments, exit codes, status sequence, reuse, lock, names, docker argv) is pure behaviour a failing Vitest spawn test with stubs can lead.
+Driver why: `scripts/ci-local.sh` is absent and its contract (arguments, exit codes, status sequence, lock, names, docker argv) is pure behaviour a failing Vitest spawn test with stubs can lead.
 Full e2e in phase gate: no
 
 ### Overview
 
-A complete local CI with one job: everything except `ops-check` and `image`. `ALL_JOBS=(gate)` in this phase.
+A runnable local CI with one job: frame, lock, logs, cleanup, basic status (pending → success/failure) and `gate`. `ALL_JOBS=(gate)` in this phase. Status hardening (commit known to GitHub, retry, `error` after pending, `CI_LOCAL_CONTEXT`) and reuse are Phase 2 (split at plan review: the original Phase 1 carried nearly the whole script contract, too much for one fresh TDD agent).
 
 ### Changes Required:
 
@@ -91,11 +91,11 @@ A complete local CI with one job: everything except `ops-check` and `image`. `AL
 **Intent**: Run the CI jobs on one commit's tree in Docker on the Mac and report them as the commit status `ci-local`, without any object CoiledSpring's local CI can touch.
 
 **Contract**:
-- Header comment = the full contract (usage lines, isolation and names, reuse, lock, logs, status, overrides, exit codes), modelled on CoiledSpring's, naming `deploy/README.md` § 11 "Lokalne CI" (written in Phase 3) and `scripts/ci-local/<job>.sh`.
-- Usage: `scripts/ci-local.sh [--full] [--no-status [--jobs "<subset>"]] <40-hex sha>`; `scripts/ci-local.sh --log <40-hex sha> [job]`. Exit 2 on: no/extra args, a sha not `^[0-9a-f]{40}$`, `--jobs` without `--no-status`, an unknown job, `git cat-file -e <sha>^{commit}` failing, with a status: GitHub not knowing the commit (`gh api repos/{owner}/{repo}/commits/<sha> --jq .sha`; message "push it first"), `--log` with no such run/job.
+- Header comment = the contract (usage lines, isolation and names, lock, logs, status, overrides, exit codes; Phase 2 adds reuse, Phase 3 the other jobs), modelled on CoiledSpring's, naming `deploy/README.md` § 11 "Lokalne CI" (written in Phase 4) and `scripts/ci-local/<job>.sh`.
+- Usage: `scripts/ci-local.sh [--no-status [--jobs "<subset>"]] <40-hex sha>`; `scripts/ci-local.sh --log <40-hex sha> [job]` (Phase 2 adds `--full`). Exit 2 on: no/extra args, a sha not `^[0-9a-f]{40}$`, `--jobs` without `--no-status`, an unknown job, `git cat-file -e <sha>^{commit}` failing, `--log` with no such run/job.
 - `gh` always runs from the repo root (so `{owner}/{repo}` resolves); `post_status <state> <description>` POSTs `repos/{owner}/{repo}/statuses/<sha>` with `state`, `context`, `description` (≤ 140 chars); a no-op with `--no-status`, which never invokes `GH` at all.
-- Order: parse → reuse check (status mode, no `--full`) → `docker info` (else exit 3) → lock (live holder → exit 3 "another ad-ci run"; dead holder's lock removed) → EXIT/INT/TERM traps → stale sweep → `git archive --format=tar -o <tmp>/tree.tar <sha>` → pending status → jobs in order, each to the end → final status via `finish` (one retry after `sleep 2`; refused twice → exit 3, cleanup posts `error`).
-- `die <reason> [code]` (default 3): infrastructure error, written to the job log, the terminal (fd 4) and the summary as `<job> error <s>`; cleanup posts `error: <reason>` if `pending` was posted without a final state.
+- Order: parse → `docker info` (else exit 3) → lock (live holder → exit 3 "another ad-ci run"; dead holder's lock removed) → EXIT/INT/TERM traps → stale sweep → `git archive --format=tar -o <tmp>/tree.tar <sha>` → pending status → jobs in order, each to the end → final status via `finish` (one attempt in this phase; refused → exit 3). Phase 2 inserts the GitHub-knows-commit check and the reuse check after parse, and the retry/`error` path.
+- `die <reason> [code]` (default 3): infrastructure error, written to the job log, the terminal (fd 4) and the summary as `<job> error <s>`.
 - `run_job <job>`: output to `<sha>/<job>.log`, `<job> success|failure <seconds>` to the summary, last 30 log lines to stderr on failure.
 - Job `gate` (`job_gate`): `ensure_image node:<nvmrc>-bookworm`; `docker run -d --name ad-ci-<run>-gate --label ad-ci-local --label ad-ci-local.run=<run> -w /work -e CI=true -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 <image> sleep infinity`; tree in via `docker exec -i <c> tar -x -C /work < tree.tar`; throwaway repo inside (`git init -q -b main`, `git add -A -f`, commit with `-c user.name=ad-ci -c user.email=ad-ci@localhost`, `git update-ref refs/remotes/origin/main HEAD`); job body copied with `docker exec -i <c> sh -c 'cat > /tmp/ad-ci-job.sh' < scripts/ci-local/gate.sh` from the **working checkout's** job folder; run with stdin closed: `docker exec <c> timeout --kill-after=30 1350 bash /tmp/ad-ci-job.sh`.
 
@@ -115,15 +115,15 @@ A complete local CI with one job: everything except `ops-check` and `image`. `AL
 
 **Contract**:
 - Hermetic: each test builds a throwaway git repo in a temp dir holding a copy of `scripts/ci-local.sh`, `scripts/ci-local/` and `.nvmrc`, commits with `git -c user.name=… -c user.email=…`, and spawns the copy (no reliance on the outer repo's `.git`, so it also runs in the gate container's throwaway repo).
-- `docker` stub (bash): logs every argv line to `docker-calls`; `info` rc from a file; `image inspect` present/absent; `run`/`exec` emulate the job script copy and run, failing for jobs in `STUB_FAIL_JOBS`; `ps` ids from a file; `rm`/`rmi`/`pull`/`buildx` recorded. `gh` stub: records `state|context|description` per status POST; answers `commits/<sha>` known/unknown and `commits/<sha>/status` from `green-<sha>`/`red-<sha>` files; can refuse a given state. Env = only `PATH` (stub dir first), `HOME` (temp), `TMPDIR`, `DOCKER`, `GH`, `CI_LOCAL_DIR`, `CI_LOCAL_LOCK`.
-- Cases: usage/exit 2 (each listed reason); not a commit → 2; Docker down → 3; lock held by a live pid → 3, dead holder → runs; default lock path is `$HOME/.cache/ad-ci-local.lock`; `--log` summary / job / missing → 2; gate runner image `node:<nvmrc>-bookworm` pulled only when absent and never with `--platform`; job script copied then run without stdin under `timeout --kill-after=30 1350`; failing job → exit 1, summary `gate failure`, every job still runs; status pending → success with the exact descriptions above; failure description; error after pending ≤ 140 chars; final status refused once → retried, twice → exit 3 + `error`; unknown commit → 2; `CI_LOCAL_CONTEXT` override; `--no-status` never calls `gh`; `--jobs` without `--no-status` → 2; reuse: `.md` change under `context/` reuses a green parent without any Docker call; merge commit with the green PR head's tree reuses (`same tree`); a `src/` change, a `.ts` under `context/`, a rename from `src/` into `context/`, a red parent, and `--full` all run the job.
+- `docker` stub (bash): logs every argv line to `docker-calls`; `info` rc from a file; `image inspect` present/absent; `run`/`exec` emulate the job script copy and run, failing for jobs in `STUB_FAIL_JOBS`; `ps` ids from a file; `rm`/`rmi`/`pull`/`buildx` recorded. `gh` stub: records `state|context|description` per status POST (Phase 2 extends it: `commits/<sha>` known/unknown, `commits/<sha>/status` from `green-<sha>`/`red-<sha>` files, refusing a given state). Env = only `PATH` (stub dir first), `HOME` (temp), `TMPDIR`, `DOCKER`, `GH`, `CI_LOCAL_DIR`, `CI_LOCAL_LOCK`.
+- Cases: usage/exit 2 (each listed reason); not a commit → 2; Docker down → 3; lock held by a live pid → 3, dead holder → runs; default lock path is `$HOME/.cache/ad-ci-local.lock`; `--log` summary / job / missing → 2; gate runner image `node:<nvmrc>-bookworm` pulled only when absent and never with `--platform`; job script copied then run without stdin under `timeout --kill-after=30 1350`; failing job → exit 1, summary `gate failure`, every job still runs; status pending → success with the exact descriptions above; failure description; description cut to 140 chars; `--no-status` never calls `gh`; `--jobs` without `--no-status` → 2.
 - Isolation assertions over `docker-calls`: every created container is named `ad-ci-<run>-…` with both labels; stale sweep filters are exactly `label=ad-ci-local` and `reference=ad-ci-app:*`; EXIT cleanup filters on `label=ad-ci-local.run=<run>`; no line contains `ci-local-`, `label=ci-local`, `ci-local.run`, `ci-local-app`, `--privileged`, `-p `/`--publish`, `compose`, `push`, `login`; no `run`/`pull` line of `node:`/`ubuntu:` carries `--platform`.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- Script tests pass: `node_modules/.bin/vitest run scripts/ci-local.test.ts` (sandbox disabled) covering argument/exit-code cases, lock, `--log`, the `gate` runner mechanics, the status sequence with exact descriptions, retry/error, `--no-status`, and every reuse case
+- Script tests pass: `node_modules/.bin/vitest run scripts/ci-local.test.ts` (sandbox disabled) covering argument/exit-code cases, lock, `--log`, the `gate` runner mechanics, the pending → success/failure sequence with exact descriptions, and `--no-status`
 - Isolation tests pass in the same file: names and labels, sweep and cleanup filters, no CoiledSpring name, no `--privileged`/publish/compose/push/login, no `--platform` on shared base images
 - Shell lint: `/bin/bash -n scripts/ci-local.sh scripts/ci-local/gate.sh` exits 0, and `docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 scripts/ci-local.sh scripts/ci-local/gate.sh` (sandbox disabled) prints nothing
 - Real run on a scratch commit of the working tree (Critical Implementation Details): `scripts/ci-local.sh --no-status --jobs gate <scratch sha>` (sandbox disabled, whole call) exits 0; `scripts/ci-local.sh --log <scratch sha>` prints `gate success <s>`; `--log <scratch sha> gate` shows Vitest = branch baseline + this phase's delta (the new test file passes inside the container) and a successful `next build`
@@ -140,7 +140,57 @@ A complete local CI with one job: everything except `ops-check` and `image`. `AL
 
 ---
 
-## Phase 2: Jobs `ops-check` and `image`, test-first, and a full real run
+## Phase 2: Status hardening and reuse, test-first
+
+Driver: tdd
+Driver why: the GitHub-knows-commit check, `finish`'s retry, the `error` status after pending, `CI_LOCAL_CONTEXT` and the reuse predicate do not exist after Phase 1, and each is behaviour a failing stub test can lead; none needs Docker.
+Full e2e in phase gate: no
+
+### Overview
+
+Everything the status mode needs beyond pending → success/failure: refuse a commit GitHub does not know, retry the final status, never leave a commit `pending`, the context override, and reuse of a green parent (Critical Implementation Details "Reuse predicate"). Pure stub work: no real Docker run is needed (reuse makes no Docker call; the frame's Docker path is unchanged and still proven by Phase 1's tests).
+
+### Changes Required:
+
+#### 1. The script
+
+**File**: `scripts/ci-local.sh`
+
+**Intent**: The status `ci-local` is always final and trustworthy, and docs-only commits do not re-run the jobs.
+
+**Contract**:
+- Usage gains `[--full]`; with a status: exit 2 when GitHub does not know the commit (`gh api repos/{owner}/{repo}/commits/<sha> --jq .sha`; message "push it first").
+- Order becomes: parse → (status mode) commit-known check → reuse check (status mode, no `--full`) → `docker info` → … as Phase 1.
+- `finish`: one retry after `sleep 2`; refused twice → exit 3. `die` and the EXIT/INT/TERM cleanup post `error: <reason>` (≤ 140 chars) when `pending` was posted without a final state.
+- Context `${CI_LOCAL_CONTEXT:-ci-local}` on every POST and every status read.
+- `reuse_from <parent>` over every parent of `git rev-list --parents -n 1 <sha>`, exactly the predicate in Critical Implementation Details; on a hit: post `green on <parent12>, reused (<reason>)` (same retry), write `reused <parent> <reason>` to the summary, exit 0 without any Docker call. The header documents reuse and `--full`.
+
+#### 2. Tests
+
+**File**: `scripts/ci-local.test.ts`
+
+**Intent**: Extend Phase 1's suite; the `gh` stub gains `commits/<sha>` known/unknown, `commits/<sha>/status` from `green-<sha>`/`red-<sha>` files, and refusing a given state.
+
+**Contract**: unknown commit → 2 without any Docker call; error after pending ≤ 140 chars (e.g. Docker dying mid-job); final status refused once → retried, twice → exit 3 + `error`; `CI_LOCAL_CONTEXT` override used for POST and reuse read; reuse: `.md` change under `context/` reuses a green parent without any Docker call; merge commit with the green PR head's tree reuses (`same tree`); a `src/` change, a `.ts` under `context/`, a rename from `src/` into `context/`, a red parent, and `--full` all run the job; `--no-status` never reuses and never calls `gh`.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- Script tests pass: `node_modules/.bin/vitest run scripts/ci-local.test.ts` (sandbox disabled) covering unknown commit, retry/error, `CI_LOCAL_CONTEXT`, and every reuse case
+- Shell lint: `/bin/bash -n` and `docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 scripts/ci-local.sh scripts/ci-local/gate.sh` (sandbox disabled) clean
+- Deliberate break: (a) drop the code-extension exclusion from the reuse predicate → the "`.ts` under `context/` runs the job" test goes red; (b) remove the retry in `finish` → the "refused once → retried" test goes red. Both restored; meta-check recorded: both spawn the real script, and (a) proves the narrowing, not just the `context/` prefix
+- `git diff --stat main -- src deploy Dockerfile scripts/image-smoke.sh` is empty; local gate green in contract order (sandbox disabled for Vitest; baseline 225 tests in 15 files + Phase 1 and this phase's delta)
+
+#### Manual Verification:
+
+- [reviewer] Status review of `scripts/ci-local.sh`: no path leaves a posted `pending` without a final state; reuse never runs with `--no-status` or `--full`; every description ≤ 140 chars and matching Critical Implementation Details
+
+**Implementation Note**: No real Docker run in this phase; if a change touches the Docker path, re-run Phase 1's real `--no-status --jobs gate` run on a scratch commit.
+
+---
+
+## Phase 3: Jobs `ops-check` and `image`, test-first, and a full real run
 
 Driver: tdd
 Driver why: `job_ops_check` and `job_image` are absent, and their contract (derived shellcheck list, native `ubuntu:24.04`, labelled names, the single `--platform` on our own build, ancestor cleanup) is behaviour stub tests can lead before a real run proves the Docker side.
@@ -184,7 +234,7 @@ Full e2e in phase gate: no
 
 **File**: `scripts/ci-local.test.ts`
 
-**Intent**: Extend Phase 1's suite to three jobs.
+**Intent**: Extend Phases 1–2's suite to three jobs.
 
 **Contract**: new/updated cases: default run executes `gate ops-check image` in order and the success description is `gate ops-check image passed (<N> min)`; a failing `ops-check` still runs `image`, exit 1, description `failed: ops-check (ok: gate image)`; the shellcheck argv lists exactly the derived files of the fixture commit (a new `scripts/x.sh` appears, a `src/x.sh` does not); installer run is `ubuntu:24.04` without `--platform`, read-only mount, `timeout … 900`; the only `--platform` in `docker-calls` is on `buildx build … -t ad-ci-app:<run> --load -`; the smoke's bare `docker run` calls hit the stub through `PATH`; cleanup lines include `ancestor=ad-ci-app:<run>` and `rmi ad-ci-app:<run>`; `--jobs "ops-check"` with `--no-status` runs only that job; no `push`/`login` anywhere.
 
@@ -197,7 +247,7 @@ Full e2e in phase gate: no
 - Full real run on a scratch commit of the working tree: `scripts/ci-local.sh --no-status <scratch sha>` (sandbox disabled, whole call) exits 0; `--log <scratch sha>` prints `gate success`, `ops-check success`, `image success`; `ops-check.log` ends with the installer's `ALL PASSED` and lists the derived files; `image.log` ends with the smoke's `ALL PASSED`
 - Deliberate break: (a) a scratch commit adding `scripts/zz-break.sh` containing an unquoted `rm $1` → `--no-status --jobs ops-check <that sha>` exits 1 and `ops-check.log` names SC2086 for `scripts/zz-break.sh`; (b) in the script, add `--platform linux/amd64` to the installer's `docker run` → the "no `--platform` on shared base images" test goes red. Both restored; meta-check recorded: (a) proves the list is derived from the commit (the file never existed in the working tree's `image.yml` list), (b) proves the test guards the observed tag-repointing trap, not a string the test itself wrote
 - Leftovers: `docker ps -a --filter label=ad-ci-local -q` empty, `docker image ls 'ad-ci-app' -q` empty, the lock absent, no `$TMPDIR/ad-ci.*`; tag invariant check identical before and after
-- `git diff --stat main -- src deploy Dockerfile scripts/image-smoke.sh` is empty; local gate green in contract order (sandbox disabled for Vitest; baseline 225 tests in 15 files + Phase 1 and this phase's delta)
+- `git diff --stat main -- src deploy Dockerfile scripts/image-smoke.sh` is empty; local gate green in contract order (sandbox disabled for Vitest; baseline 225 tests in 15 files + Phases 1–2 and this phase's delta)
 
 #### Manual Verification:
 
@@ -207,7 +257,7 @@ Full e2e in phase gate: no
 
 ---
 
-## Phase 3: Workflows dispatch-only, profile, docs, follow-ups and seam sweep
+## Phase 4: Workflows dispatch-only, profile, docs, follow-ups and seam sweep
 
 Driver: impl
 Driver why: workflow triggers, profile rows, a Polish runbook section and rule-file lines are configuration and documentation with no unit a failing test can lead; proof is actionlint, md/env agreement greps and the rule-file validator.
@@ -233,7 +283,7 @@ Switch GitHub Actions off for pushes and PRs, point the autonomous run at the `c
 
 **Intent**: No run on PRs or after `CI`; a manual dispatch on `main` still lints, tests and publishes (the only GHCR path until F-02).
 
-**Contract**: `on: workflow_dispatch:` only (drop `pull_request` with its `paths`, and `workflow_run`); `ops-check`'s `shellcheck` step runs `shellcheck $(git ls-files 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root)` (same set as the script's derivation); header comment rewritten (dispatch-only, `publish` pushes `ghcr.io/vince307/ai-digest:<sha>` on a dispatch on `main`, the `image` job is unreachable and kept until F-02, the local mirror is `scripts/ci-local.sh`). Nothing else changes.
+**Contract**: `on: workflow_dispatch:` only (drop `pull_request` with its `paths`, and `workflow_run`); `ops-check`'s `shellcheck` step runs the same pinned linter as the script, on the same set: `git ls-files -z 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0` (no unquoted `$(…)`: actionlint runs shellcheck on `run:` blocks and would flag SC2046; plan review: the runner's apt shellcheck is an older version that was never run on the new `ci-local.sh` — nothing runs Actions before the merge — and a red `ops-check` blocks `publish`, the only GHCR path); header comment rewritten (dispatch-only, `publish` pushes `ghcr.io/vince307/ai-digest:<sha>` on a dispatch on `main`, the `image` job is unreachable and kept until F-02, the local mirror is `scripts/ci-local.sh`). Nothing else changes.
 
 #### 3. Profile and env
 
@@ -273,7 +323,7 @@ Switch GitHub Actions off for pushes and PRs, point the autonomous run at the `c
 
 #### 7. Seam sweep
 
-**Intent**: No duplicated helper, stale comment or wrong name left by Phases 1–2 or by the old trigger model.
+**Intent**: No duplicated helper, stale comment or wrong name left by Phases 1–3 or by the old trigger model.
 
 **Contract**: one `ensure_image` and one `post_status` in `scripts/ci-local.sh`; no `ALL_JOBS=(gate)` leftover or Phase 1 comment saying only `gate` runs; the script header lists all three jobs and § 11; stub helpers in the test file not duplicated between describe blocks; `rg -n "on every pull request|po zielonym \`CI\`|workflow_run" AGENTS.md deploy/README.md context/foundation/autonomous-run.md` returns no stale claim; `rg -n "ci-local-app|label=ci-local[^.]|\.cache/ci-local\.lock" scripts/ci-local.sh scripts/ci-local/` returns nothing (the test file names these strings on purpose, as negative assertions).
 
@@ -283,19 +333,18 @@ Switch GitHub Actions off for pushes and PRs, point the autonomous run at the `c
 
 - Workflows: `on:` of both files is exactly `workflow_dispatch`; `git diff main -- .github/workflows/image.yml` touches only the header, the triggers and the `shellcheck` step; `ci.yml` jobs unchanged
 - actionlint clean: `docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7` (sandbox disabled) prints nothing
-- The workflow's shellcheck pathspecs and the script's derivation agree: `git ls-files 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root` equals the file list in the Phase 2 real run's `ops-check.log`
+- The workflow's shellcheck pathspecs and the script's derivation agree: `git ls-files 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root` equals the file list in the Phase 3 real run's `ops-check.log`
 - Profile and env agree: `bash -c 'source context/foundation/autonomous-run.env; printf "%s\n" "$CI_STATUS_CONTEXT" "$CI_RUN_CMD" "$CI_LOG_CMD" "$CI_JOBS" "$CI_WORKFLOW"'` prints `ci-local`, `scripts/ci-local.sh {sha}`, `scripts/ci-local.sh --log {sha} {job}`, `gate ops-check image`, `CI`, and § 5 of the md names the same five values and the "green `ci-local`" standing authorisation
 - `bash .claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` passes
 - Docs greps: `AGENTS.md` names `scripts/ci-local.sh` and `--log`; `deploy/README.md` has `## 11. Lokalne CI`, `gh workflow run Image --ref main`, `ad-ci-local`, and no "Actions nadal startują"; `.gitignore` comment updated
 - Follow-ups file has 3 entries with `Trigger:` lines; seam-sweep greps return only intended hits
 - Deliberate break: (a) set `CI_RUN_CMD` in the md only (env left old) → the agreement check fails; (b) point an `AGENTS.md` reference at `scripts/ci-local/missing.sh` → `validate-rule-files.sh` FAILs. Both restored; meta-check recorded: (a) proves the check compares md and env, not one file with itself
-- `git diff --stat main -- src deploy/ops Dockerfile scripts/image-smoke.sh` is empty, `.claude/` untouched; local gate green in contract order (Vitest baseline 225/15 + Phase 1–2 delta)
+- `git diff --stat main -- src deploy/ops Dockerfile scripts/image-smoke.sh` is empty, `.claude/` untouched; local gate green in contract order (Vitest baseline 225/15 + Phase 1–3 delta)
 
 #### Manual Verification:
 
 - [reviewer] Runbook § 11 "Lokalne CI" is complete and matches the script's header (names, filters, limits, descriptions, exit codes); no stale claim that Actions runs on PRs or after `CI`
 - [reviewer] (CI at ship) PR head: `gh api repos/vince307/ai-digest/commits/<PR head sha>/status` has a `ci-local` status with `state` `success` and `description` matching `^gate ops-check image passed \([0-9]+ min\)$` or `^green on [0-9a-f]{12}, reused \((same tree|only context/ changed)\)$` (posted by `scripts/ci-local.sh <sha>` with status on)
-- [reviewer] (CI at ship) Merge sha: the same call on the merge commit shows `ci-local` `success` with either description pattern (reuse of the green PR head expected: `… reused (same tree)`), so the next preflight finds `main` green
 - [human] Optional: add `scripts/ci-local.sh *` to `sandbox.excludedCommands` in the maintainer's Claude Code settings (skill `references/permissions.md`); the run never edits `.claude/settings*`
 - [human] Acknowledge the narrowed reuse rule: a commit touching only `context/` does NOT reuse the parent's green status when any changed path under `context/` is a code file (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`) — stricter than the source's literal "reuse … when only context/ changed" (Autonomous decisions "Reuse predicate")
 
@@ -309,13 +358,13 @@ Switch GitHub Actions off for pushes and PRs, point the autonomous run at the `c
 
 ### Integration Tests:
 
-- Real `--no-status` runs on scratch commit objects (Phase 1: `gate`; Phase 2: all three), with leftovers and the tag invariant checked afterwards.
+- Real `--no-status` runs on scratch commit objects (Phase 1: `gate`; Phase 3: all three), with leftovers and the tag invariant checked afterwards.
 - The `gate` job runs `scripts/ci-local.test.ts` itself inside `node:22-bookworm` (bash 5), so the suite is proven on both shells.
 
 ### Manual Testing Steps:
 
-1. Ship step: run `scripts/ci-local.sh <PR head sha>` (status on) after the push, then on the merge sha; read both statuses with `gh api …/commits/<sha>/status` (Phase 3 `[reviewer] (CI at ship)` rows).
-2. The maintainer: the `[human]` rows of Phase 3.
+1. Ship step: run `scripts/ci-local.sh <PR head sha>` (status on) after the push, then on the merge sha; read the head's status with `gh api …/commits/<sha>/status` (Phase 4 `[reviewer] (CI at ship)` row 4.11). The merge sha's green `ci-local` is not a plan row (it exists only after the merge, when no commit can be added to the branch): the ship step's sub-step 5 produces it and the orchestrator's ship gate checks it (`ci-status.sh <merge sha>`).
+2. The maintainer: the `[human]` rows of Phase 4.
 
 ## Performance Considerations
 
@@ -329,15 +378,18 @@ None: no schema or data change (profile § 4). Rollback = revert the merge: the 
 
 ## Known risks
 
-- **Docker Desktop file sharing of `$TMPDIR`** (`/var/folders/…`) is inferred, not measured (research measured `/private/tmp`). The Phase 2 real run proves it; if the bind mount is empty, the fallback is `mktemp -d /private/tmp/ad-ci.XXXXXX`, recorded as a plan deviation in the handoff.
+- **Docker Desktop file sharing of `$TMPDIR`** (`/var/folders/…`) is inferred, not measured (research measured `/private/tmp`). The Phase 3 real run proves it; if the bind mount is empty, the fallback is `mktemp -d /private/tmp/ad-ci.XXXXXX`, recorded as a plan deviation in the handoff.
 - **`buildx --platform` and the base tag.** Research saw `node:22.22.3-bookworm-slim` unchanged by the amd64 build, but it was already amd64. The tag invariant check in every real run catches a re-point; if one occurs, the phase stops, restores the tag (as research did) and reports it.
 - **Floating `node:22-bookworm`.** Pulled once, never re-pulled by the script; it diverges from Actions' `setup-node` over time. Accepted: the maintainer refreshes it by hand.
 - **Smoke containers of a killed run** carry no label; Docker's daemon-side `--rm` removes them when their command ends, and the next run's cleanup only covers its own run's `ancestor`. A stale `ad-ci-app:*` image is removed by the next run's sweep, after its containers exit.
-- **Bootstrap**: once Phase 3 lands, this PR has no Actions gate and `main` (`53c7bb4`) has no `ci-local` status; the ship step's two runs produce both (contract "Bootstrap").
+- **Ship sub-step 5 and `PROD_CURRENT_SHA_CMD`** (plan review): the profile sets `PROD_CURRENT_SHA_CMD="scripts/prod-current-sha.sh"` (`ssh ad-ops`, read-only), and the ship prompt runs it before every merge, while this run's contract says "No server contact". Not a plan defect (this change does not touch that slot); the orchestrator decides at ship whether the allowlisted read counts as contact, and records it.
+- **Stale `[human]` row in an archived plan** (plan review): `context/archive/2026-11-08-vps-agent-ops/plan.md` keeps an open `[human] (post-merge)` row expecting the first `Image` run "triggered by `workflow_run` on `main`"; after Phase 4 that trigger is gone. The ship step names it in the PR body's "for the product owner" section (a new image now needs `gh workflow run Image --ref main`); archived plans are not edited.
+- **Phase 2 tests in bash 5**: Phase 2 has no real run, so its new cases first run inside the `gate` container in Phase 3's full real run (the gate job runs the whole Vitest suite there).
+- **Bootstrap**: once Phase 4 lands, this PR has no Actions gate and `main` (`53c7bb4`) has no `ci-local` status; the ship step's two runs produce both (contract "Bootstrap").
 
 ## Autonomous decisions
 
-The source is the maintainer decision quoted in `change.md` "Source of this change". One choice narrows its literal text (reuse predicate) and carries a `[human]` row (Phase 3, last row).
+The source is the maintainer decision quoted in `change.md` "Source of this change". One choice narrows its literal text (reuse predicate) and carries a `[human]` row (Phase 4, last row).
 
 - **Node image source (research Q1).** Chosen: `node:<.nvmrc of the commit>-bookworm` (today `node:22-bookworm`), pulled natively only when absent. Rejected: the `Dockerfile` pin `node:22.22.3-bookworm` (present locally). Why: parity with `CI`'s `setup-node` and CoiledSpring; research's recommendation. Would change it: the maintainer wanting the gate on the shipped image's exact Node, or the pull being refused.
 - **shellcheck (Q2).** Chosen: `koalaman/shellcheck:v0.11.0`. Rejected: Debian 0.9.0 in a runner Dockerfile. Why: no image to build or tag; `AGENTS.md` already uses the koalaman image. Would change it: a finding the version differs in a way that reds `Image`'s dispatch run.
@@ -348,7 +400,7 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 - **Unreachable `image` job in `image.yml` (Q7).** Chosen: leave it, with a header note. Rejected: delete it. Why: `change.md` correction 8 ("nothing deleted beyond triggers"); F-02 reworks image delivery. Would change it: actionlint flagging it.
 - **`CI_JOBS` (Q8).** Chosen: `"gate ops-check image"`. Rejected: `"gate"`. Why: documents the `{job}` names of `CI_LOG_CMD`; inert for the gate while a context is set. Would change it: the skill starting to read `CI_JOBS` alongside a status context.
 - **Sandbox exclusion (Q9).** Chosen: a `[human]` row; the run always calls the script with the sandbox disabled. Rejected: editing `.claude/settings*` (forbidden). Would change it: nothing in this run.
-- **Phase shape.** Chosen: 3 coarse phases (frame + `gate`; `ops-check` + `image`; workflows + profile + docs). Rejected: research's 5 (its frame phase with stub jobs is not a runnable vertical; its workflow and profile phases must land together, or `CI` stops running while the profile still waits for it). Would change it: Phase 1 proving too large for one fresh agent → split frame from `gate`.
+- **Phase shape.** Chosen: 3 coarse phases (frame + `gate`; `ops-check` + `image`; workflows + profile + docs). Rejected: research's 5 (its frame phase with stub jobs is not a runnable vertical; its workflow and profile phases must land together, or `CI` stops running while the profile still waits for it). Would change it: Phase 1 proving too large for one fresh agent → split. **Plan review (2026-11-08) applied that split**: status hardening + reuse moved into a new Phase 2 (stub-only, no Docker), so the plan now has 4 phases; `gate` stays in Phase 1 so Phase 1 is still a runnable vertical.
 - **Tests hermetic** (fixture repos with a copy of the script) instead of reading the outer repo's `HEAD`. Why: the gate container's throwaway repo, scratch commits and CI all differ in HEAD; a fixture repo is the same everywhere. The runner still builds a throwaway repo (parity with Actions' checkout). Would change it: nothing.
 - **Real runs on scratch commit objects** (`commit-tree`, no ref moved). Rejected: committing first and fixing after (breaks "commit only on green"), or running on `HEAD` (does not contain the phase's code). Would change it: nothing.
 - **Env var names** keep `CI_LOCAL_*` (process-local); only defaults are namespaced. Would change it: the maintainer wanting both repos' scripts sourced in one shell.
@@ -370,11 +422,11 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 > Convention: `- [ ]` pending, `- [x]` done. Append ` — <commit sha>` when a step lands. Do not rename step titles. See `references/progress-format.md`.
 
-### Phase 1: Script frame, status, reuse and job `gate`, test-first
+### Phase 1: Script frame, basic status and job `gate`, test-first
 
 #### Automated
 
-- [ ] 1.1 Script tests pass: arguments/exit codes, lock, `--log`, gate runner mechanics, status sequence and descriptions, retry/error, `--no-status`, reuse cases
+- [ ] 1.1 Script tests pass: arguments/exit codes, lock, `--log`, gate runner mechanics, pending → success/failure descriptions, `--no-status`
 - [ ] 1.2 Isolation tests pass: names/labels, sweep and cleanup filters, no CoiledSpring name, no privileged/publish/compose/push/login, no `--platform` on shared bases
 - [ ] 1.3 `bash -n` and shellcheck `v0.11.0` clean on `ci-local.sh` and `gate.sh`
 - [ ] 1.4 Real `--no-status --jobs gate` run on a scratch commit exits 0; `--log` shows `gate success`, Vitest baseline + delta, build ok
@@ -387,39 +439,51 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 - [ ] 1.9 [reviewer] Isolation review of `ci-local.sh`: only `ad-ci-*` objects created/removed; header matches behaviour
 
-### Phase 2: Jobs `ops-check` and `image`, test-first, and a full real run
+### Phase 2: Status hardening and reuse, test-first
 
 #### Automated
 
-- [ ] 2.1 Script tests pass: three-job order, failure description, derived shellcheck list, native `ubuntu:24.04`, single `--platform`, smoke via `PATH`, ancestor cleanup and `rmi`
+- [ ] 2.1 Script tests pass: unknown commit, retry/error, `CI_LOCAL_CONTEXT`, every reuse case
 - [ ] 2.2 `bash -n` and shellcheck `v0.11.0` clean
-- [ ] 2.3 Full real `--no-status` run on a scratch commit exits 0; all three jobs `success`; installer and smoke `ALL PASSED`
-- [ ] 2.4 Deliberate break: `scripts/zz-break.sh` scratch commit reds `ops-check` with SC2086; `--platform` on the installer reds its test; restored, meta-check recorded
-- [ ] 2.5 No leftovers (containers, `ad-ci-app` images, lock, temp); tag invariant identical
-- [ ] 2.6 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff empty; local gate green in contract order, Vitest baseline + delta
+- [ ] 2.3 Deliberate break: dropped code-extension exclusion and removed retry red their tests; restored, meta-check recorded
+- [ ] 2.4 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff empty; local gate green in contract order, Vitest baseline + delta
 
 #### Manual
 
-- [ ] 2.7 [reviewer] Isolation review of `job_ops_check`/`job_image`: native bases, labels, no push, cleanup order
+- [ ] 2.5 [reviewer] Status review: no `pending` left without a final state; reuse never with `--no-status`/`--full`; descriptions ≤ 140 chars and as specified
 
-### Phase 3: Workflows dispatch-only, profile, docs, follow-ups and seam sweep
+### Phase 3: Jobs `ops-check` and `image`, test-first, and a full real run
 
 #### Automated
 
-- [ ] 3.1 Both workflows `on: workflow_dispatch` only; `image.yml` diff limited to header, triggers, shellcheck step; `ci.yml` jobs unchanged
-- [ ] 3.2 actionlint `1.7.7` clean
-- [ ] 3.3 Workflow pathspecs equal the script's derived list
-- [ ] 3.4 Profile md and env agree on the five CI values and the "green `ci-local`" authorisation
-- [ ] 3.5 `validate-rule-files.sh` passes
-- [ ] 3.6 Docs greps: `AGENTS.md`, `deploy/README.md` § 11 and § 1/§ 6/§ 10, `.gitignore` comment
-- [ ] 3.7 Follow-ups file has 3 `Trigger:` entries; seam-sweep greps clean
-- [ ] 3.8 Deliberate break: md-only `CI_RUN_CMD` fails the agreement check; missing `AGENTS.md` path fails the validator; restored, meta-check recorded
-- [ ] 3.9 Protected diffs empty, `.claude/` untouched; local gate green in contract order, Vitest baseline + delta
+- [ ] 3.1 Script tests pass: three-job order, failure description, derived shellcheck list, native `ubuntu:24.04`, single `--platform`, smoke via `PATH`, ancestor cleanup and `rmi`
+- [ ] 3.2 `bash -n` and shellcheck `v0.11.0` clean
+- [ ] 3.3 Full real `--no-status` run on a scratch commit exits 0; all three jobs `success`; installer and smoke `ALL PASSED`
+- [ ] 3.4 Deliberate break: `scripts/zz-break.sh` scratch commit reds `ops-check` with SC2086; `--platform` on the installer reds its test; restored, meta-check recorded
+- [ ] 3.5 No leftovers (containers, `ad-ci-app` images, lock, temp); tag invariant identical
+- [ ] 3.6 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff empty; local gate green in contract order, Vitest baseline + delta
 
 #### Manual
 
-- [ ] 3.10 [reviewer] Runbook § 11 complete and consistent with the script header; no stale Actions claim
-- [ ] 3.11 [reviewer] (CI at ship) PR head has `ci-local` `success`, description `gate ops-check image passed (N min)` or `green on <12-hex>, reused (…)` (`gh api repos/vince307/ai-digest/commits/<sha>/status`)
-- [ ] 3.12 [reviewer] (CI at ship) Merge sha has `ci-local` `success` (reuse `same tree` expected), so preflight finds `main` green
-- [ ] 3.13 [human] Optional: add `scripts/ci-local.sh *` to `sandbox.excludedCommands`
-- [ ] 3.14 [human] Acknowledge the narrowed reuse rule (code files under `context/` disable reuse)
+- [ ] 3.7 [reviewer] Isolation review of `job_ops_check`/`job_image`: native bases, labels, no push, cleanup order
+
+### Phase 4: Workflows dispatch-only, profile, docs, follow-ups and seam sweep
+
+#### Automated
+
+- [ ] 4.1 Both workflows `on: workflow_dispatch` only; `image.yml` diff limited to header, triggers, shellcheck step; `ci.yml` jobs unchanged
+- [ ] 4.2 actionlint `1.7.7` clean
+- [ ] 4.3 Workflow pathspecs equal the script's derived list
+- [ ] 4.4 Profile md and env agree on the five CI values and the "green `ci-local`" authorisation
+- [ ] 4.5 `validate-rule-files.sh` passes
+- [ ] 4.6 Docs greps: `AGENTS.md`, `deploy/README.md` § 11 and § 1/§ 6/§ 10, `.gitignore` comment
+- [ ] 4.7 Follow-ups file has 3 `Trigger:` entries; seam-sweep greps clean
+- [ ] 4.8 Deliberate break: md-only `CI_RUN_CMD` fails the agreement check; missing `AGENTS.md` path fails the validator; restored, meta-check recorded
+- [ ] 4.9 Protected diffs empty, `.claude/` untouched; local gate green in contract order, Vitest baseline + delta
+
+#### Manual
+
+- [ ] 4.10 [reviewer] Runbook § 11 complete and consistent with the script header; no stale Actions claim
+- [ ] 4.11 [reviewer] (CI at ship) PR head has `ci-local` `success`, description `gate ops-check image passed (N min)` or `green on <12-hex>, reused (…)` (`gh api repos/vince307/ai-digest/commits/<sha>/status`)
+- [ ] 4.12 [human] Optional: add `scripts/ci-local.sh *` to `sandbox.excludedCommands`
+- [ ] 4.13 [human] Acknowledge the narrowed reuse rule (code files under `context/` disable reuse)

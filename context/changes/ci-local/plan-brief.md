@@ -29,11 +29,11 @@ ai-digest's GitHub Actions minutes come from the pool shared with CoiledSpring. 
 | Proof in phases | `--no-status` on scratch commit objects (`commit-tree`) | no push, no status, no ref moved, breaks never on the branch | Plan |
 | Workflows | `on: workflow_dispatch` only; `Image` keeps `publish` on dispatch | the only GHCR path until F-02 | Research / change.md |
 | Profile | context `ci-local`, run/log cmds, `CI_JOBS="gate ops-check image"` | `{job}` names; `CI_WORKFLOW`/`CI_JOBS` inert with a context | Research |
-| Phases | 3 coarse instead of research's 5 | each a runnable vertical; workflows and profile must land together | Plan |
+| Phases | 4 (plan review split status hardening + reuse out of Phase 1) instead of research's 5 | each sized for one fresh agent; workflows and profile must land together | Plan / plan review |
 
 ## Scope
 
-**In scope:** `scripts/ci-local.sh`, `scripts/ci-local/gate.sh`, `scripts/ci-local.test.ts`; `ci.yml`/`image.yml` triggers (+ header, shellcheck pathspecs); profile § 5/§ 8/§ 12 + env; `AGENTS.md`; `deploy/README.md` § 1/§ 6/§ 10 + new § 11; `.gitignore` comment; follow-ups.
+**In scope:** `scripts/ci-local.sh`, `scripts/ci-local/gate.sh`, `scripts/ci-local.test.ts`; `ci.yml`/`image.yml` triggers (+ header, pinned shellcheck image with pathspecs); profile § 5/§ 8/§ 12 + env; `AGENTS.md`; `deploy/README.md` § 1/§ 6/§ 10 + new § 11; `.gitignore` comment; follow-ups.
 
 **Out of scope:** deploy-local / `deploy.sh` / timer (F-02), any server or GHCR contact, edits to CoiledSpring, `.claude/`, `src/`, `deploy/ops/`, `Dockerfile`, `image-smoke.sh`, test-plan, roadmap; dind, DB, e2e, lanes.
 
@@ -45,12 +45,13 @@ The working checkout's script and job folder run against `git archive <sha>`: th
 
 | Phase | What it delivers | Key risk |
 | --- | --- | --- |
-| 1. Frame + status + reuse + `gate` (tdd) | runnable local CI with one job, full status/reuse/lock contract, tests | largest phase; bash 3.2 traps |
-| 2. `ops-check` + `image` (tdd) | all three jobs, full real `--no-status` run | `$TMPDIR` file sharing; base-tag re-point |
-| 3. Workflows, profile, docs, sweep (impl) | Actions off, run gates on `ci-local`, runbook § 11 | stale "Actions on every PR" claims |
+| 1. Frame + basic status + `gate` (tdd) | runnable local CI with one job, lock, cleanup, pending → success/failure, tests, real run | bash 3.2 traps |
+| 2. Status hardening + reuse (tdd) | commit-known check, retry, `error` after pending, `CI_LOCAL_CONTEXT`, reuse predicate; stubs only | reuse narrowing correctness |
+| 3. `ops-check` + `image` (tdd) | all three jobs, full real `--no-status` run | `$TMPDIR` file sharing; base-tag re-point |
+| 4. Workflows, profile, docs, sweep (impl) | Actions off, run gates on `ci-local`, runbook § 11; `Image` shellcheck pinned to `v0.11.0` | stale "Actions on every PR" claims |
 
 **Prerequisites:** Docker Desktop running; sandbox disabled for Vitest, git writes, Docker and the script.
-**Estimated effort:** 3 phase sessions plus plan-review, impl-review and ship.
+**Estimated effort:** 4 phase sessions plus plan-review, impl-review and ship.
 
 ## Open Risks & Assumptions
 
