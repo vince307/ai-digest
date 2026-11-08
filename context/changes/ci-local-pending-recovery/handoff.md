@@ -1,24 +1,25 @@
 # Handoff — `ci-local-pending-recovery` (slice fix, non-roadmap)
 
-Written by the `/10x-research` step of run `2026-11-08-pending-f01`: `research.md` answers every question from `change.md` with source anchors and scratch experiments; no product code changed. The next agent plans; it must write the LEFT PENDING line to fd 4 (research [E7] corrects `change.md`: inside a job the EXIT trap's stderr lands in the job log) and must never post a real `ci-local` status (`--no-status` and fakes only).
+Written by the `/10x-plan` step of run `2026-11-08-pending-f01`: `plan.md` (2 `tdd` phases, 18 Progress rows) and `plan-brief.md` are on disk; no product code changed. The next agent reviews the plan; whoever implements must write the LEFT PENDING line to fd 4 (research [E7]) and must never post a real `ci-local` status (`--no-status` and stubs only).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/ci-local-pending-recovery`, cut from `main` at `858f873` |
-| Commits | 2 on the branch after this step: `cbfc493` (identity) and this step's `docs(ci-local-pending-recovery): research` |
+| Commits | 3 on the branch after this step: `cbfc493` (identity), `0f7cc7e` (research), this step's `docs(ci-local-pending-recovery): plan` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a — no `plan.md` yet |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 18 (`grep -c '^- \[ \]' plan.md`) — Phase 1: 1.1–1.7, Phase 2: 2.1–2.11 |
 | Working tree | clean after this commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/ci-local-pending-recovery/research.md` | findings: lock record `<pid> <sha> <start> <mode>` in `$LOCK/pid` (temp + `mv`), record-less-dir age rule, flag-before-POST, recovery predicate (newest status `pending` + `run <dead id>` in description), F3 retry + fd 4 + summary line, `GH_STUB` extensions, test list, experiments E1–E7, proposed phases |
-| `context/changes/ci-local-pending-recovery/change.md` | frontmatter `status: new` → `preparing`, `updated` 2026-11-08 (body untouched) |
+| `context/changes/ci-local-pending-recovery/plan.md` | plan: Phase 1 lock record + age rule + run id in pending + flag-before-POST + takeover recovery (F2, follow-up (a)/(b)), Phase 2 `cleanup` retry via `post_final` + LEFT PENDING on fd 4 + `summary` line + seam sweep + follow-up file (F3); `## Autonomous decisions`; `## Progress` |
+| `context/changes/ci-local-pending-recovery/plan-brief.md` | one-page brief with the key-decision table |
+| `context/changes/ci-local-pending-recovery/change.md` | frontmatter `status: preparing` → `planned` (body untouched) |
 | `context/changes/ci-local-pending-recovery/handoff.md` | this handoff |
 
 ## 3. Verification
@@ -26,30 +27,29 @@ Written by the `/10x-research` step of run `2026-11-08-pending-f01`: `research.m
 | Command | Result (observed in this step) |
 |---|---|
 | `git branch --show-current` | `feat/ci-local-pending-recovery` |
-| Read of `scripts/ci-local.sh` (lock block, `post_status`, `post_final`, `reuse_from`, `cleanup`, `die`, `run_job`, `finish`), `scripts/ci-local.test.ts` (`GH_STUB`, `describe("lock")`, `describe("status hardening")`), `deploy/README.md` § 11, audit F2/F3/§ 6, follow-up "Harden the signal and lock windows" | every F2/F3 mechanism confirmed at `cbfc493` |
-| Scratch bash experiments in `$TMPDIR` (bash 3.2.57) | E1/E1b/E1c TERM deferred until the child exits, flag-before-POST closes window (b); E2 atomic record + `read` parses old/new/empty; E3 `find -maxdepth 0 -mmin +1` fresh vs old; E4 stderr capture; E5 description 84 chars; E6 current takeover steals an unwritten lock; E7 trap stderr goes to the job log after `exit` inside a redirected call |
-| E7 repeated in `docker run --pull never ubuntu:24.04` (bash 5.2.21) | same result as bash 3.2 |
-| GitHub docs (`docs.github.com/en/rest/commits/statuses`) | combined status from "the latest status for all contexts"; `statuses[]` has `state`, `description`, `created_at` |
-| `node …/metadata-guard.mjs mark-researched` | `{"changed":true}` |
-| lint / typecheck / Vitest / build | not run: docs-only step, no code changed |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 16 files / 282 tests passed — the branch baseline the plan cites (= contract baseline at `858f873`, delta 0) |
+| `scripts/ci-local.sh --log ff230ba8464a3f63832cf8dc620c11213dae292c gate` | contains `✓ scripts/ci-local.test.ts (57 tests) 3064ms` (ANSI-coloured) — the line kind row 2.10 checks at ship |
+| `metadata-guard.mjs inspect … --roadmap context/foundation/roadmap.md`; `grep -c ci-local-pending-recovery roadmap.md` | roadmap has no row with this Change ID → untouched |
+| `grep -c '^- \[ \]' plan.md`; phase headings | 18 rows; both `## Phase N:` bodies start with `Driver: tdd`, `Driver why:`, `Full e2e in phase gate: no`; Success Criteria map 1:1 to Progress rows |
+| `metadata-guard.mjs mark-planned` | `{"changed":true}` |
+| lint / typecheck / build | not run: docs-only step, no code changed |
 
 ## 4. Next command
 
-`/10x-plan ci-local-pending-recovery`
+`/10x-plan-review ci-local-pending-recovery`
 
 ## 5. Open
 
-- Plan choices listed in `research.md` § Open Questions: record-less-lock threshold (1 min proposed), `post_status_to` vs subshell, `cleanup` retry via `post_final` or inline, async signal test for window (b) or review-only, exact wording of `error: interrupted …`, the `--no-status` notice and the `summary` line.
-- Four tests assert the old exact pending description (`describe("job gate")`, `describe("commit status")`, `describe("status hardening")`, `describe("reuse of a green parent")`): they change with the new description.
-- Follow-up to write at archive: stale-pending age threshold in `.claude/skills/10x-autonomous-run/scripts/ci-status.sh` (`limit`, skill owner).
-- `context/archive/2026-11-08-ci-local/follow-ups/review-fixes.md` "Harden the signal and lock windows": parts (a)/(b) planned here; the success→error half of (b), part (c) and TERM 143 stay open there.
+- Human checklist (manual rows): 2.11 `[human]` real SIGKILL of a status-mode `scripts/ci-local.sh` run on a throwaway pushed commit, then a second status-mode run posts `error: interrupted (run …)` on the killed sha. Rows 1.7, 2.8 `[reviewer]` (impl-review); 2.9, 2.10 `[reviewer] (CI at ship)` (PR head statuses, gate log line).
+- Risk: the async SIGTERM test (Phase 1 test (12)) in the `gate` container — plan says raise the stub hold, never drop the marker wait; downgrade path recorded in plan § Autonomous decisions.
+- Follow-ups are written by Phase 2 into `context/changes/ci-local-pending-recovery/follow-ups/review-fixes.md`: `ci-status.sh` stale-pending threshold (`limit`, skill owner) and the remaining part (c) / TERM 143 of `context/archive/2026-11-08-ci-local/follow-ups/review-fixes.md` "Harden the signal and lock windows".
 - Out of scope: audit F4–F13 (PR #13).
 
 ## 6. Autonomous decisions
 
-- Research run locally, no sub-agents (one script, one test file, two doc passages; the skill's delegation default is for multi-area scope). Would change: scope widening to `ci-status.sh` or F4–F13.
-- `change.md`'s fd-4 row corrected in `research.md`, not in `change.md` body (research owns findings; change.md is identity). Would change: plan-review asking the identity table to be amended.
-- Recovery predicate = newest `ci-local` status is `pending` and its description carries the dead run id; no timestamps. Rejected: comparing `created_at` with the lock's start (clock-dependent). Would change: GitHub truncating or rewriting descriptions.
-- Lock record kept in the file `$LOCK/pid` (first word pid) for compatibility with the existing lock tests and the runbook. Rejected: a second file `run` (two writes, two names to remove). Would change: a reader outside this script parsing `pid`.
-- Proposed 2 phases, both `tdd` (F2+(a)/(b), then F3). Rejected: one phase (larger red→green loop). Would change: plan finding the shared retry helper couples them.
-- Docker used once (`--pull never`, existing `ubuntu:24.04`, read-only mount) to check E7 on bash 5. Would change: nothing.
+- No complexity interview, no AskUserQuestion: research + change.md settled every design question; remaining choices decided in `plan.md` § Autonomous decisions. Would change: plan review reopening one.
+- Two coarse `tdd` phases as research proposed. Rejected: one phase; a docs-only phase. Would change: plan review finding the `post_final` change couples the phases.
+- Record-less lock threshold one minute; `post_status_to <sha>` with `post_status` delegating; `cleanup` reuses `post_final` (stderr in `post_err`); async SIGTERM test for window (b); wording `error: interrupted (run <id>, started <start>)` and summary `left-pending <context> <message>`. Rejected and reversal conditions per item in `plan.md`.
+- Real-kill check tagged `[human]`, not `[reviewer] (CI at ship)`: it needs real statuses and the only sha the ship posts on (PR head) matters. Would change: the ship step being allowed to push a throwaway commit.
+- `[reviewer] (CI at ship)` gate-log row anchored on a line seen in `ff230ba`'s gate log (57 tests) with the expected count 72 (57 + 12 + 3). Would change: implementers recording a different delta — update the expected count, not the line kind.
+- Brief written; no roadmap edit (no row with this Change ID).
