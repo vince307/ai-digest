@@ -21,7 +21,7 @@ case "$1" in
     exit 0 ;;
   ps) if [[ "$*" == *label=ad-ci-local* && "$*" != *label=ad-ci-local.run* ]]; then list stale-ids; else list run-ids; fi ;;
   images) list stale-images ;;
-  run) echo stubid ;;
+  run) if [ -f "$STUB_DIR/run-rc" ]; then exit "$(cat "$STUB_DIR/run-rc")"; fi; echo stubid ;;
   exec)
     if [[ "$*" == *"cat > /tmp/ad-ci-job.sh"* ]]; then cat >"$STUB_DIR/job-copy.sh"; exit 0; fi
     if [[ "$*" == *"timeout --kill-after"* ]]; then
@@ -38,14 +38,35 @@ exit 0
 `;
 const GH_STUB = `#!/bin/bash
 echo "$*" >>"$STUB_DIR/gh-calls"
-state="" ctx="" desc=""
+state="" ctx="" desc="" jq="" post=0
+args=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
+    -X) [ "$2" = POST ] && post=1; shift ;;
+    --jq) jq="$2"; shift ;;
     -f) case "$2" in state=*) state="\${2#state=}" ;; context=*) ctx="\${2#context=}" ;; description=*) desc="\${2#description=}" ;; esac; shift ;;
   esac
   shift
 done
-echo "$state|$ctx|$desc" >>"$STUB_DIR/statuses"
+endpoint="\${args[1]}"
+if [ "$post" = 1 ]; then
+  n="$(cat "$STUB_DIR/refuse-$state" 2>/dev/null || echo 0)"
+  if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$STUB_DIR/refuse-$state"; echo "refused" >>"$STUB_DIR/refusals"; exit 1; fi
+  echo "$state|$ctx|$desc" >>"$STUB_DIR/statuses"
+  exit 0
+fi
+prefix="repos/{owner}/{repo}/commits/"
+c="\${endpoint#"$prefix"}"
+case "$c" in
+  */status)
+    p="\${c%/status}"
+    for kind in green:success red:failure; do
+      f="$STUB_DIR/\${kind%%:*}-$p"
+      if [ -f "$f" ] && [[ "$jq" == *"\\"$(cat "$f")\\""* ]]; then echo "\${kind##*:}"; fi
+    done
+    exit 0 ;;
+  *) if grep -qxF "$c" "$STUB_DIR/unknown-commits" 2>/dev/null; then exit 1; fi; echo "$c" ;;
+esac
 exit 0
 `;
 
@@ -271,5 +292,161 @@ describe("isolation from CoiledSpring's local CI", () => {
     for (const l of all()) {
       if (/^(run|pull)\b/.test(l)) expect(l).not.toContain("--platform");
     }
+  });
+});
+
+describe("status hardening", () => {
+  const noDocker = () => read("docker-calls");
+
+  it("exits 2 without any Docker call when GitHub does not know the commit", () => {
+    writeFileSync(join(stub, "unknown-commits"), `${sha}\n`);
+    const r = run([sha]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("push it first");
+    expect(noDocker()).toBe("");
+    expect(statuses()).toEqual([]);
+  });
+
+  it("does not ask GitHub about the commit with --no-status", () => {
+    writeFileSync(join(stub, "unknown-commits"), `${sha}\n`);
+    expect(run(["--no-status", sha]).code).toBe(0);
+  });
+
+  it("posts error: <reason> (at most 140 chars) when the run dies after pending", () => {
+    writeFileSync(join(stub, "run-rc"), "1");
+    const r = run([sha]);
+    expect(r.code).toBe(3);
+    const s = statuses();
+    expect(s[0]).toBe("pending|ci-local|running: gate");
+    expect(s).toHaveLength(2);
+    expect(s[1]).toMatch(/^error\|ci-local\|error: cannot start the runner container$/);
+    expect(s[1]!.split("|")[2]!.length).toBeLessThanOrEqual(140);
+  });
+
+  it("cuts a long error description to 140 chars", () => {
+    writeFileSync(join(stub, "refuse-success"), "2");
+    const longDir = join(stub, "l".repeat(120));
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0", CI_LOCAL_DIR: longDir } });
+    expect(r.code).toBe(3);
+    const last = statuses().at(-1)!;
+    expect(last).toMatch(/^error\|ci-local\|error: the final status/);
+    expect(last.split("|")[2]).toHaveLength(140);
+  });
+
+  it("retries a refused final status once", () => {
+    writeFileSync(join(stub, "refuse-success"), "1");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(0);
+    expect(read("refusals").split("\n").filter(Boolean)).toHaveLength(1);
+    expect(statuses().at(-1)).toMatch(/^success\|/);
+  });
+
+  it("exits 3 and posts error when the final status is refused twice", () => {
+    writeFileSync(join(stub, "refuse-success"), "2");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(3);
+    expect(statuses().at(-1)).toMatch(/^error\|ci-local\|error: /);
+  });
+
+  it("uses CI_LOCAL_CONTEXT for every POST", () => {
+    run([sha], { env: { CI_LOCAL_CONTEXT: "my-ctx" } });
+    for (const l of statuses()) expect(l).toContain("|my-ctx|");
+  });
+});
+
+describe("reuse of a green parent", () => {
+  let parent: string;
+  const commitFile = (path: string, body: string, msg = "change") => {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), body);
+    git("add", "-A");
+    git("commit", "-q", "-m", msg);
+    return git("rev-parse", "HEAD");
+  };
+  beforeEach(() => {
+    parent = sha;
+    writeFileSync(join(stub, `green-${parent}`), "ci-local");
+  });
+  const dockerCalls = () => read("docker-calls");
+
+  it("reuses it when only a .md under context/ changed, without any Docker call", () => {
+    const child = commitFile("context/notes.md", "n\n");
+    const r = run([child]);
+    expect(r.code).toBe(0);
+    expect(dockerCalls()).toBe("");
+    expect(statuses()).toEqual([`success|ci-local|green on ${parent.slice(0, 12)}, reused (only context/ changed)`]);
+    expect(run(["--log", child]).out).toContain(`reused ${parent} only context/ changed`);
+  });
+
+  it("reuses it for an empty commit (same tree)", () => {
+    git("commit", "-q", "--allow-empty", "-m", "empty");
+    const child = git("rev-parse", "HEAD");
+    expect(run([child]).code).toBe(0);
+    expect(dockerCalls()).toBe("");
+    expect(statuses()[0]).toContain("reused (same tree)");
+  });
+
+  it("reuses the green PR head for a merge commit with its tree", () => {
+    git("checkout", "-q", "-b", "pr");
+    const head = commitFile("src/a.ts", "export {}\n");
+    git("checkout", "-q", "main");
+    git("merge", "-q", "--no-ff", "-m", "merge", "pr");
+    const merge = git("rev-parse", "HEAD");
+    writeFileSync(join(stub, `green-${head}`), "ci-local");
+    expect(run([merge]).code).toBe(0);
+    expect(dockerCalls()).toBe("");
+    expect(statuses()[0]).toContain(`green on ${head.slice(0, 12)}, reused (same tree)`);
+  });
+
+  it.each([
+    ["a src/ file changed", () => commitFile("src/a.md", "x\n")],
+    ["a .ts under context/ changed", () => commitFile("context/x.ts", "export {}\n")],
+  ])("runs the job when %s", (_n, make) => {
+    const child = make();
+    expect(run([child]).code).toBe(0);
+    expect(dockerCalls()).toContain("run -d");
+    expect(statuses()[0]).toBe("pending|ci-local|running: gate");
+  });
+
+  it("runs the job for a rename from src/ into context/", () => {
+    const withSrc = commitFile("src/a.md", "x\n");
+    writeFileSync(join(stub, `green-${withSrc}`), "ci-local");
+    mkdirSync(join(root, "context"), { recursive: true });
+    git("mv", "src/a.md", "context/a.md");
+    git("commit", "-q", "-m", "mv");
+    expect(run([git("rev-parse", "HEAD")]).code).toBe(0);
+    expect(dockerCalls()).toContain("run -d");
+  });
+
+  it("runs the job when the parent's status is red", () => {
+    writeFileSync(join(stub, `green-${parent}`), "");
+    rmSync(join(stub, `green-${parent}`));
+    writeFileSync(join(stub, `red-${parent}`), "ci-local");
+    const child = commitFile("context/notes.md", "n\n");
+    expect(run([child]).code).toBe(0);
+    expect(dockerCalls()).toContain("run -d");
+  });
+
+  it("reads the parent's status in CI_LOCAL_CONTEXT", () => {
+    const child = commitFile("context/notes.md", "n\n");
+    run([child], { env: { CI_LOCAL_CONTEXT: "other" } });
+    expect(dockerCalls()).toContain("run -d");
+    rmSync(join(stub, "docker-calls"));
+    writeFileSync(join(stub, `green-${parent}`), "other");
+    expect(run([child], { env: { CI_LOCAL_CONTEXT: "other" } }).code).toBe(0);
+    expect(dockerCalls()).toBe("");
+  });
+
+  it("--full runs the job", () => {
+    const child = commitFile("context/notes.md", "n\n");
+    expect(run(["--full", child]).code).toBe(0);
+    expect(dockerCalls()).toContain("run -d");
+  });
+
+  it("--no-status never reuses and never calls gh", () => {
+    const child = commitFile("context/notes.md", "n\n");
+    expect(run(["--no-status", child]).code).toBe(0);
+    expect(dockerCalls()).toContain("run -d");
+    expect(existsSync(join(stub, "gh-calls"))).toBe(false);
   });
 });

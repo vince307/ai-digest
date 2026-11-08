@@ -443,10 +443,10 @@ The source is the maintainer decision quoted in `change.md` "Source of this chan
 
 #### Automated
 
-- [ ] 2.1 Script tests pass: unknown commit, retry/error, `CI_LOCAL_CONTEXT`, every reuse case
-- [ ] 2.2 `bash -n` and shellcheck `v0.11.0` clean
-- [ ] 2.3 Deliberate break: dropped code-extension exclusion and removed retry red their tests; restored, meta-check recorded
-- [ ] 2.4 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff empty; local gate green in contract order, Vitest baseline + delta
+- [x] 2.1 Script tests pass: unknown commit, retry/error, `CI_LOCAL_CONTEXT`, every reuse case
+- [x] 2.2 `bash -n` and shellcheck `v0.11.0` clean
+- [x] 2.3 Deliberate break: dropped code-extension exclusion and removed retry red their tests; restored, meta-check recorded
+- [x] 2.4 `src`/`deploy`/`Dockerfile`/`image-smoke.sh` diff empty; local gate green in contract order, Vitest baseline + delta
 
 #### Manual
 

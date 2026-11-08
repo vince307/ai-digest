@@ -3,7 +3,7 @@
 # Runs the jobs of the CI on this Mac in Docker, on exactly one commit's tree (git archive, never the working tree), and
 # reports them as the GitHub commit status "ci-local" — so no GitHub Actions minutes are spent (the pool is shared with
 # CoiledSpring). Runbook: deploy/README.md § 11 "Lokalne CI" (written together with the workflow switch).
-#   scripts/ci-local.sh [--no-status [--jobs "gate"]] <40-hex sha>
+#   scripts/ci-local.sh [--full] [--no-status [--jobs "gate"]] <40-hex sha>
 #   scripts/ci-local.sh --log <40-hex sha> [job]      (prints the run's summary, or one job's log)
 # Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen + tsc, Vitest, build) in node:<.nvmrc>-bookworm.
 # Later phases add ops-check and image.
@@ -18,6 +18,12 @@
 # Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>").
 # Commit status (unless --no-status): context CI_LOCAL_CONTEXT (default ci-local) through gh — pending once the run
 # starts, then success / failure naming the jobs. Only a run of every job sets a status: `--jobs` needs `--no-status`.
+# With a status the commit must be known to GitHub (else exit 2, "push it first"). A final status refused is retried once
+# (CI_LOCAL_RETRY_SLEEP seconds, default 2), then exit 3; a run that ends after `pending` without a final state posts
+# `error: <reason>`, so a commit is never left pending.
+# Reuse (status mode only, never with --full or --no-status): when for some parent the diff is empty ("same tree") or
+# touches only context/ paths that are not code (.ts .tsx .js .jsx .mjs .cjs) and that parent's newest status in
+# CI_LOCAL_CONTEXT is success, the commit gets "green on <parent12>, reused (<reason>)" without any Docker call.
 # gh needs the keychain and Docker its socket: run this outside Claude Code's sandbox.
 # Tests replace DOCKER and GH (whole commands), CI_LOCAL_DIR (log root) and CI_LOCAL_LOCK.
 # Exit: 0 every job green; 1 a job failed; 2 usage; 3 infrastructure (Docker, runner image, lock, status).
@@ -33,7 +39,7 @@ read -r -a GH_CMD <<<"${GH:-gh}"
 CONTEXT="${CI_LOCAL_CONTEXT:-ci-local}"
 
 usage() {
-  echo "usage: $0 [--no-status [--jobs \"${ALL_JOBS[*]}\"]] <40-hex sha>" >&2
+  echo "usage: $0 [--full] [--no-status [--jobs \"${ALL_JOBS[*]}\"]] <40-hex sha>" >&2
   echo "       $0 --log <40-hex sha> [job]" >&2
   exit 2
 }
@@ -47,7 +53,9 @@ exec 4>&2
 in_job=""
 start=0
 logs=""
+err_reason=""
 die() {
+  err_reason="$1"
   echo "ad-ci: error: $1" >&2
   if [[ -n "$in_job" ]]; then
     echo "ad-ci: error: $1" >&4
@@ -67,6 +75,9 @@ gh_() {
 
 # post_status <state> <description>: the commit status (a no-op with --no-status); descriptions are cut to 140 chars.
 status=1
+full=0
+pending_posted=0
+final_done=0
 post_status() {
   [[ "$status" == 1 ]] || return 0
   gh_ api -X POST "repos/{owner}/{repo}/statuses/$sha" -f "state=$1" -f "context=$CONTEXT" \
@@ -88,6 +99,7 @@ fi
 while [[ $# -gt 1 ]]; do
   case "$1" in
     --no-status) status=0 ;;
+    --full) full=1 ;;
     --jobs)
       [[ $# -gt 2 ]] || usage
       selected="$2"
@@ -115,6 +127,53 @@ done
   die "--jobs runs a subset: pass --no-status too (only a run of every job sets the commit status)" 2
 git -C "$repo_root" cat-file -e "$sha^{commit}" 2>/dev/null || die "$sha is not a commit in this repository" 2
 
+# --- Status mode: the commit is known to GitHub; a green parent may stand in for the run -----------------------------------
+
+# post_final <state> <description>: one retry after a pause; false when GitHub refused twice.
+post_final() {
+  post_status "$1" "$2" 2>/dev/null && return 0
+  sleep "${CI_LOCAL_RETRY_SLEEP:-2}"
+  post_status "$1" "$2"
+}
+
+# reuse_from <parent>: true (after posting and exiting) only when the diff to the parent cannot change the jobs' result
+# and the parent's newest status is success.
+reuse_from() {
+  local parent="$1" paths f reason="" only=1 state
+  paths="$(git -C "$repo_root" diff --no-renames --name-only "$parent" "$sha" 2>/dev/null)" || return 1
+  if [[ -z "$paths" ]]; then
+    reason="same tree"
+  else
+    while IFS= read -r f; do
+      if [[ "$f" != context/* || "$f" =~ \.(ts|tsx|js|jsx|mjs|cjs)$ ]]; then
+        only=0
+        break
+      fi
+    done <<<"$paths"
+    [[ "$only" == 1 ]] || return 1
+    reason="only context/ changed"
+  fi
+  state="$(gh_ api "repos/{owner}/{repo}/commits/$parent/status" \
+    --jq "[.statuses[] | select(.context == \"$CONTEXT\")][0].state" 2>/dev/null || true)"
+  [[ "$state" == success ]] || return 1
+  post_final success "green on ${parent:0:12}, reused ($reason)" ||
+    die "the reuse status could not be posted to GitHub for $sha"
+  mkdir -p "$LOG_ROOT/$sha"
+  echo "reused $parent $reason" >"$LOG_ROOT/$sha/summary"
+  echo "ad-ci: green on ${parent:0:12}, reused ($reason); no job ran"
+  exit 0
+}
+
+if [[ "$status" == 1 ]]; then
+  [[ "$(gh_ api "repos/{owner}/{repo}/commits/$sha" --jq .sha 2>/dev/null || true)" == "$sha" ]] ||
+    die "GitHub does not know $sha: push it first" 2
+  if [[ "$full" == 0 ]]; then
+    for parent in $(git -C "$repo_root" rev-list --parents -n 1 "$sha" | cut -d' ' -f2-); do
+      reuse_from "$parent" || true
+    done
+  fi
+fi
+
 docker_ info >/dev/null 2>&1 || die "local Docker does not answer (start Docker Desktop)"
 
 # --- One run at a time: the lock, the log directory, leftovers of a killed run -----------------------------------------
@@ -141,6 +200,11 @@ rm_ids() {
 }
 
 cleanup() {
+  # Never leave a posted pending behind: a run that ends without a final state says so.
+  if [[ "$pending_posted" == 1 && "$final_done" == 0 ]]; then
+    final_done=1
+    post_status error "error: ${err_reason:-the run ended before the final status}" 2>/dev/null || true
+  fi
   rm_ids "$(docker_ ps -aq --filter "label=ad-ci-local.run=$run" 2>/dev/null || true)"
   # The image smoke's own `docker run --rm` containers carry no label: find them by the image they run.
   rm_ids "$(docker_ ps -aq --filter "ancestor=ad-ci-app:$run" 2>/dev/null || true)"
@@ -167,6 +231,7 @@ mkdir -p "$logs"
 : >"$logs/summary"
 if [[ "$status" == 1 ]]; then
   post_status pending "running: ${jobs[*]}" || die "cannot post the pending status of $sha to GitHub"
+  pending_posted=1
 fi
 started=$SECONDS
 
@@ -253,7 +318,8 @@ done
 # finish <state> <description> <exit>: the final status, then the exit code. A status GitHub refuses exits 3.
 finish() {
   if [[ "$status" == 1 ]]; then
-    post_status "$1" "$2" || die "the final status ($1) could not be posted; the result is in $logs/summary"
+    post_final "$1" "$2" || die "the final status ($1) could not be posted; the result is in $logs/summary"
+    final_done=1
     log "status $CONTEXT = $1 on $sha"
   fi
   exit "$3"
