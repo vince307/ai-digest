@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the commit sha production runs (APP_TAG from `ad-ops status`), nothing else on stdout.
 # Exit 0 with the sha; 4 when ad-ops cannot be reached; 1 when status fails on the server or the tag is not a 40-hex sha.
-# Used by /10x-autonomous-run before a merge (PROD_CURRENT_SHA_CMD).
+# Used by /10x-autonomous-run before a merge (PROD_CURRENT_SHA_CMD, set by deploy/README.md § 9).
 set -euo pipefail
 
 # shellcheck source=scripts/prod-common.sh

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Shared by scripts/prod-*.sh (sourced, not run): the production access command and its failure contract.
-# AD_OPS_SSH (default: ssh to the `ad-ops` host alias, deploy/README.md) is replaced by a stub in tests.
+# AD_OPS_SSH (default: ssh to the `ad-ops` host alias, deploy/README.md § 5) is replaced by a stub in tests.
 
 # ServerAliveInterval: a dead tailnet path ends the call (exit 255) instead of hanging forever.
 read -r -a AD_OPS_CMD <<<"${AD_OPS_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 ad-ops}"

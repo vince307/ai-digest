@@ -2,7 +2,7 @@
 # The only code the `ad-ops` account runs as root (sudoers: `ad-ops ALL=(root) NOPASSWD: /usr/local/sbin/ad-ops-root`).
 # The sudo rule allows any arguments, so every command and argument is validated here against a fixed allowlist and
 # every path runs a fixed program. Nothing in $APP_DIR is sourced or evaluated; printed values are validated.
-# Installed to /usr/local/sbin by deploy/ops/install-ops.sh. Bash 3.2 compatible.
+# Installed to /usr/local/sbin by deploy/ops/install-ops.sh (deploy/README.md § 3). Bash 3.2 compatible.
 # Tests: AD_OPS_DRY_RUN=1 prints commands to fd 3 (stderr) instead of running them; AD_OPS_APP_DIR overrides the app
 # dir; AD_OPS_TEST_PATH (dry-run only) prepends stubs to PATH. sudo resets the environment, so `ad-ops` sets none.
 set -euf -o pipefail

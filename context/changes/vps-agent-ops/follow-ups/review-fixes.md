@@ -1,0 +1,31 @@
+# Follow-ups — vps-agent-ops
+
+## 1. Claude CLI in the image vs the Agent SDK's bundled binary
+
+Swap the globally installed Claude CLI (`CLAUDE_CODE_VERSION` in `Dockerfile`) for the Agent SDK's bundled binary, or point `pathToClaudeCodeExecutable` at the global one, so the engine and the image use one CLI version.
+
+Trigger: S-04
+
+## 2. Real body of `probe-transcripts`
+
+Replace the `probe-transcripts` stub in `deploy/ops/ad-ops-root` with a fixed `docker run --rm` of the `APP_TAG` image, with validated video ids as argv. Confirm whether subtitle-only yt-dlp needs ffmpeg, and whether `--js-runtimes node` (`docker/yt-dlp.conf`) works against YouTube from the server.
+
+Trigger: F-01
+
+## 3. `deploy.sh`, `deploy.env`, retention and registry pull
+
+`deploy.sh` takes ownership of `/opt/ai-digest/deploy.env` (`APP_TAG`, later `LAST_GOOD_TAG`). The `Image` build may move into or under F-02's deploy workflow. Decide image retention (keep N versions in GHCR and on disk, like CoiledSpring's `KEEP_IMAGES`) and how the server pulls without a persistent registry credential (runbook § 6 uses a throwaway `DOCKER_CONFIG`).
+
+Trigger: F-02
+
+## 4. Close the `better-sqlite3` prebuild follow-up
+
+Close `2026-11-07-first-video-fetch` "Confirm the server's `better-sqlite3` prebuild" once F-02 runs the engine only in the image; the image smoke from Phase 3 (`scripts/image-smoke.sh`, "better-sqlite3 loads") is the evidence.
+
+Trigger: F-02
+
+## 5. Roadmap F-01 prerequisite
+
+`### F-01` in `context/foundation/roadmap.md` lists no prerequisite although it needs this change (`ssh ad-ops` and the image). Add it through the roadmap skill.
+
+Trigger: /10x-roadmap

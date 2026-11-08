@@ -5,6 +5,7 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 ## Hard Rules
 
 - Never commit `.claude/` or `.env`; keep `.env.example` tracked.
+- The run reaches the server only through `ssh ad-ops` (allowlisted commands) and `scripts/prod-*.sh`; it never edits CoiledSpring's `ops`/`cs-ops`.
 - Never push to `main`. Work on `feat/*` or `docs/*` and open a PR.
 - Treat `designs/` as read-only when it exists.
 - Do not hand-write `context/foundation/` documents; their skills own them.
@@ -20,6 +21,10 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `src/core/`: the engine (plan §8.1): `cli.ts`, `paths.ts`, `run-fetch.ts`, `run-add-source.ts`, `source-url.ts`, `collect.ts`, `filter.ts`, `config/`, `blogs/` (feed check), `db/` (SQLite, migrations), `youtube/` (Data API client).
 - `sources.yaml`: channels and filters read by the engine.
 - `.github/workflows/ci.yml`: workflow `CI`, job `gate`.
+- `.github/workflows/image.yml`: workflow `Image` (engine image, container test of the installer); not part of the gate.
+- `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf`: the engine image.
+- `deploy/`: runbook `deploy/README.md`, agent ops account `deploy/ops/` (`ad-ops`, `ad-ops-root`, `install-ops.sh`).
+- `scripts/`: `prod-current-sha.sh`, `prod-common.sh`, `image-smoke.sh`.
 - `.env.example`: tracked list of environment variables (`YOUTUBE_API_KEY`, `AI_DIGEST_ROOT`).
 - `context/foundation/`: PRD, stack choice, roadmap and other base documents.
 - `context/changes/<id>/`, `context/archive/`: active and archived changes.
@@ -33,7 +38,10 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `pnpm dev`: start the dev server; it can rewrite the managed block below.
 - `pnpm run fetch`: collect new videos (needs `YOUTUBE_API_KEY` in `.env`). Works from any directory: `.env`, `sources.yaml` and `data/` resolve from the repo root, or from `AI_DIGEST_ROOT` in the process environment (not in `.env`). Always `run`: `pnpm fetch` is pnpm's own command. Exit 0 all channels ok, 1 a channel failed, 2 nothing ran.
 - `pnpm run add-source <url>`: append a source to `sources.yaml` (a YouTube `@handle`, `/channel/` or `/user/` URL, or a blog feed URL; needs `YOUTUBE_API_KEY` for YouTube). Same root rules as `fetch`. Exit 0 added, 1 refused, 2 nothing ran.
-- `node_modules/.bin/vitest run --passWithNoTests`: run the tests (`src/core/**/*.test.ts`).
+- `node_modules/.bin/vitest run --passWithNoTests`: run the tests (`src/core/**`, `deploy/**`, `scripts/**` `*.test.ts`).
+- `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh`: container test of the installer (needs Docker; also CI job `ops-check`).
+- `shellcheck deploy/ops/ad-ops deploy/ops/ad-ops-root deploy/ops/install-ops.sh deploy/ops/install-ops.test.sh scripts/prod-common.sh scripts/prod-current-sha.sh scripts/image-smoke.sh`: lint the shell scripts (CI job `ops-check`; locally through the `koalaman/shellcheck` image).
+- `docker build --platform linux/amd64 -t ai-digest:local .` then `scripts/image-smoke.sh ai-digest:local`: build and smoke the engine image.
 
 Workflow `CI` (`.github/workflows/ci.yml`, job `gate`) runs lint, typecheck, Vitest and build on every pull request and on push to `main`. Local hooks in `.claude/hooks/` run ESLint, `tsc` and Vitest when those tools are in `node_modules/.bin`.
 

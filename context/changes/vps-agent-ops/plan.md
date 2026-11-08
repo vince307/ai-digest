@@ -698,12 +698,12 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 #### Automated
 
-- [ ] 4.1 Runbook greps: `authorized_keys` line, `Host ad-ops`, `read:packages`, throwaway `DOCKER_CONFIG` + `--password-stdin` + logout, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` only as "never", `ssh cs-ops help`, `PROD_CURRENT_SHA_CMD`, `deploy.env`, sections 1–10
-- [ ] 4.2 Profile and env agree: slot empty, `CI|gate|…|deploy`, `Image` row, ready-not-set row, Limits, § 8 trap, § 10 root
-- [ ] 4.3 `validate-rule-files.sh` passes
-- [ ] 4.4 Deliberate break: moved runbook fails the validator, set slot fails the agreement check, restored, meta-check recorded
-- [ ] 4.5 Follow-ups file has 5 entries with `Trigger:` lines; seam-sweep greps return only intended hits
-- [ ] 4.6 `src` diff empty, `.claude/` untouched; local gate green in contract order
+- [x] 4.1 Runbook greps: `authorized_keys` line, `Host ad-ops`, `read:packages`, throwaway `DOCKER_CONFIG` + `--password-stdin` + logout, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` only as "never", `ssh cs-ops help`, `PROD_CURRENT_SHA_CMD`, `deploy.env`, sections 1–10
+- [x] 4.2 Profile and env agree: slot empty, `CI|gate|…|deploy`, `Image` row, ready-not-set row, Limits, § 8 trap, § 10 root
+- [x] 4.3 `validate-rule-files.sh` passes
+- [x] 4.4 Deliberate break: moved runbook fails the validator, set slot fails the agreement check, restored, meta-check recorded
+- [x] 4.5 Follow-ups file has 5 entries with `Trigger:` lines; seam-sweep greps return only intended hits
+- [x] 4.6 `src` diff empty, `.claude/` untouched; local gate green in contract order
 
 #### Manual
 

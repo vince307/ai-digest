@@ -1,0 +1,180 @@
+# Runbook serwera — dostęp agenta i obraz silnika
+
+Ten runbook prowadzi maintainera przez pierwszą instalację wąskiego dostępu agenta (konto `ad-ops`) na tym samym VPS, na którym działa CoiledSpring, oraz przez pobranie obrazu silnika z GHCR. Kroki 2–9 wykonuje człowiek, po zmergowaniu PR-a `vps-agent-ops`; żaden krok nie wymaga wklejania sekretu do repozytorium ani do czatu. Komendy oznaczone „Mac” działają na Macu maintainera, „serwer” — jako `root` na VPS (przez tailnet).
+
+Zakres: dostęp tylko do odczytu (`status`, `probe-transcripts`) i obraz silnika. Harmonogram (timer), `deploy.sh` i workflow wdrożenia należą do F-02.
+
+## 1. Co jest w katalogu
+
+| Plik                                | Rola                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `deploy/ops/ad-ops`                 | wymuszona komenda konta `ad-ops` (`/usr/local/sbin/ad-ops`): filtruje znaki i słowa, woła skrypt roota        |
+| `deploy/ops/ad-ops-root`            | jedyny kod, który `ad-ops` uruchamia jako root (`/usr/local/sbin/ad-ops-root`); allowlista: `help`, `status`, `probe-transcripts` |
+| `deploy/ops/install-ops.sh`         | instalator (jako root): użytkownik, oba skrypty, jedna reguła sudo, blok `Match User ad-ops` w `sshd`        |
+| `deploy/ops/*.test.*`               | testy: Vitest (shim, skrypt roota) i test instalatora w kontenerze Ubuntu 24.04                              |
+| `scripts/prod-common.sh`, `scripts/prod-current-sha.sh` | po stronie Maca: `ssh ad-ops status` -> pełny sha produkcji (`PROD_CURRENT_SHA_CMD`, krok 9)   |
+| `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf` | obraz silnika (Node 22, yt-dlp, Claude CLI)                                                  |
+| `.github/workflows/image.yml`       | workflow `Image`: buduje i wypycha `ghcr.io/vince307/ai-digest:<sha>` po zielonym `CI` na `main`            |
+
+Nazwy są celowo osobne: `ad-ops`, `/opt/ai-digest`, `/etc/sudoers.d/ai-digest-ops`, `/etc/ssh/sshd_config.d/61-ai-digest-ops.conf`. Ten sam VPS obsługuje konta `ops` i `cs-ops` CoiledSpring; nic tutaj ich nie dotyka, a instalator porównuje efektywną konfigurację `sshd` dla `ops` i `root` przed i po (przy różnicy cofa zmianę i przerywa).
+
+## 2. Klucz agenta na Macu
+
+Osobny klucz, tylko dla agenta, bez hasła (agent działa bez człowieka). Nigdy nie trafia do repozytorium ani do czatu.
+
+```bash
+# Mac
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/ai_digest_ops -C ai-digest-ops
+```
+
+## 3. Instalacja na serwerze
+
+Po merge'u PR-a skopiuj `deploy/` z aktualnego `main` do katalogu należącego do roota i uruchom instalator jako root. Instalator nigdy nie biegnie ze ścieżki synchronizowanej przez CI.
+
+```bash
+# Mac, w świeżym checkoucie main
+git checkout main && git pull
+rsync -a --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/
+ssh root@<host>.<tailnet>.ts.net 'bash /root/ai-digest-deploy/ops/install-ops.sh'
+```
+
+Przeczytaj linie `install-ops: changed: …` i `install-ops: ok: …`. Przy pierwszym uruchomieniu zobaczysz m.in. `created user ad-ops`, dwa skrypty w `/usr/local/sbin`, plik sudoers i `reloaded ssh.service`, a na końcu uwagę, że `authorized_keys` jest pusty (to następny krok). Drugie uruchomienie kończy się `done: no changes`. Powtórz ten krok po każdej późniejszej zmianie w `deploy/ops/` — CI niczego tu nie wdraża, granica uprawnień zmienia się tylko ręką człowieka.
+
+## 4. `authorized_keys`
+
+Jedna linia w `~ad-ops/.ssh/authorized_keys` (nie w koncie `ops`). `restrict` wyłącza przekierowania i TTY, `command=` wymusza skrypt, a `from=` wpuszcza tylko adresy tailnetu.
+
+Docelowa linia (`<pub>` to zawartość `~/.ssh/ai_digest_ops.pub`):
+
+```
+restrict,command="/usr/local/sbin/ad-ops",from="100.64.0.0/10,fd7a:115c:a1e0::/48" <pub>
+```
+
+```bash
+# Mac
+pub="$(cat ~/.ssh/ai_digest_ops.pub)"
+ssh root@<host>.<tailnet>.ts.net "printf '%s\n' 'restrict,command=\"/usr/local/sbin/ad-ops\",from=\"100.64.0.0/10,fd7a:115c:a1e0::/48\" $pub' >> /home/ad-ops/.ssh/authorized_keys"
+```
+
+Przy ponownej instalacji nie dopisuj klucza drugi raz: `ssh root@<host>.<tailnet>.ts.net 'grep -c ai-digest-ops /home/ad-ops/.ssh/authorized_keys'` ma dać `1`.
+
+## 5. `known_hosts` i `~/.ssh/config`
+
+Przypnij klucz hosta (porównaj odcisk z tym na serwerze) i dodaj alias `ad-ops`.
+
+```bash
+# Mac
+ssh-keyscan -t ed25519 <host>.<tailnet>.ts.net > ~/.ssh/known_hosts_ai_digest
+ssh-keygen -lf ~/.ssh/known_hosts_ai_digest
+# serwer, odcisk musi być taki sam:
+ssh root@<host>.<tailnet>.ts.net 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'
+```
+
+Dopisz do `~/.ssh/config` na Macu:
+
+```
+Host ad-ops
+  HostName <host>.<tailnet>.ts.net
+  User ad-ops
+  IdentityFile ~/.ssh/ai_digest_ops
+  IdentitiesOnly yes
+  StrictHostKeyChecking yes
+  UserKnownHostsFile ~/.ssh/known_hosts_ai_digest
+  RequestTTY no
+  ServerAliveInterval 15
+```
+
+## 6. Obraz z GHCR
+
+Pierwszy przebieg workflow `Image` po merge'u (wyzwalany przez zielony `CI` na `main`) wypycha `ghcr.io/vince307/ai-digest:<sha merge'a>`. Sprawdź to przed pobraniem: `gh run list --workflow Image --branch main --limit 3` oraz `gh api /user/packages/container/ai-digest/versions`.
+
+Pakiet jest prywatny. Wybierz jedno (decyzja maintainera, także ze względu na koszt przechowywania w GHCR, który dziś nie jest rozliczany, ale to polityka dostawcy):
+
+- **Pakiet publiczny** (GitHub -> Packages -> `ai-digest` -> Package settings -> Change visibility): pobranie bez logowania. Nie ma wtedy żadnego poświadczenia.
+- **Klasyczny PAT** tylko z `read:packages` i krótką ważnością (fine-grained PAT nie działają z GHCR). Ten token czyta wszystkie prywatne pakiety konta, także CoiledSpring, dlatego nie zapisujemy go na serwerze: pobranie używa jednorazowego katalogu konfiguracji Dockera. Nigdy nie rób `docker login` do domyślnego `~/.docker/config.json` roota — CoiledSpring nie trzyma na serwerze stałego poświadczenia do rejestru, a wspólny wpis `ghcr.io` splótłby oba produkty.
+
+```bash
+# serwer, jako root (dla pakietu publicznego pomiń login i logout)
+SHA=<pełny sha merge'a, 40 znaków>
+export DOCKER_CONFIG="$(mktemp -d)"
+docker login ghcr.io -u vince307 --password-stdin   # wpisz token i Ctrl-D; nie w argv, nie w historii
+docker pull "ghcr.io/vince307/ai-digest:$SHA"
+docker logout ghcr.io
+rm -rf "$DOCKER_CONFIG"; unset DOCKER_CONFIG
+```
+
+Zapisz pobrany tag (plik czyta wyłącznie `ad-ops-root`, nigdy go nie sourcuje; F-02 przejmie ten plik w `deploy.sh`):
+
+```bash
+# serwer
+install -d -m 755 /opt/ai-digest
+printf 'APP_TAG=%s\n' "$SHA" > /opt/ai-digest/deploy.env
+chown root:root /opt/ai-digest/deploy.env && chmod 644 /opt/ai-digest/deploy.env
+```
+
+Obraz waży ok. 1,15 GB po rozpakowaniu (Node, binarka Claude CLI, yt-dlp) — policz to przy planowaniu dysku.
+
+## 7. Sekrety i katalog danych
+
+`/opt/ai-digest/secrets.env` (`root:root`, 600) trzyma tylko dwa sekrety silnika: `YOUTUBE_API_KEY` oraz `CLAUDE_CODE_OAUTH_TOKEN` (z `claude setup-token`). Nigdy `ANTHROPIC_API_KEY` i nigdy `--bare` — to złamałoby logowanie z subskrypcji. Plik tworzysz ręcznie na serwerze (edytorem lub przez `read -rs`), wartości nie przechodzą przez argv ani przez czat:
+
+```bash
+# serwer
+install -m 600 -o root -g root /dev/null /opt/ai-digest/secrets.env
+${EDITOR:-nano} /opt/ai-digest/secrets.env     # dwie linie: YOUTUBE_API_KEY=… i CLAUDE_CODE_OAUTH_TOKEN=…
+```
+
+Dane silnika (`sources.yaml`, `data/`) leżą w `/opt/ai-digest/root/`, własność użytkownika `node` z obrazu (uid 1000), montowane jako `/srv/ai-digest`. Skopiuj tam `sources.yaml` z repozytorium:
+
+```bash
+# Mac
+scp sources.yaml root@<host>.<tailnet>.ts.net:/tmp/sources.yaml
+# serwer
+install -d -o 1000 -g 1000 -m 755 /opt/ai-digest/root
+install -o 1000 -g 1000 -m 644 /tmp/sources.yaml /opt/ai-digest/root/sources.yaml && rm /tmp/sources.yaml
+```
+
+Przykładowy jednorazowy przebieg (tylko informacyjnie; harmonogram to F-02):
+
+```bash
+# serwer
+docker run --rm --env-file /opt/ai-digest/secrets.env -v /opt/ai-digest/root:/srv/ai-digest \
+  "ghcr.io/vince307/ai-digest:$SHA" fetch
+```
+
+## 8. Dowód
+
+Z Maca (nowy terminal, alias z kroku 5):
+
+```bash
+ssh ad-ops help                 # lista komend: help, status, probe-transcripts
+ssh ad-ops status               # app_tag=<sha>, image=ghcr.io/vince307/ai-digest, image_present=yes
+ssh ad-ops probe-transcripts    # kod wyjścia 1 i komunikat „not available until F-01”
+echo "exit=$?"
+ssh ad-ops bash                 # odmowa: unknown command
+ssh -tt ad-ops                  # odmowa: brak komendy / brak TTY
+scp x ad-ops:/tmp               # odmowa
+ssh -L 1:localhost:1 ad-ops help   # przekierowanie odrzucone
+ssh cs-ops help                 # konto CoiledSpring nadal działa
+```
+
+Na serwerze: `journalctl -t ad-ops --since -10min` pokazuje wszystkie wywołania, także odrzucone (dwie linie na wywołanie: komenda i `result exit=<kod>`; `0` wykonane, `2` odrzucone, `1` błąd).
+
+## 9. Claude Code i `PROD_CURRENT_SHA_CMD`
+
+W lokalnych ustawieniach Claude Code maintainera (`.claude/`, poza repozytorium) zezwól na `Bash(ssh ad-ops *)` oraz `Bash(scripts/prod-current-sha.sh)` i dodaj dla nich wykluczenie z sandboxa (MagicDNS nie rozwiązuje się w sandboxie). Wykluczenie nie działa w sesji, w której je dodano — uruchom sesję Claude Code od nowa.
+
+Dopiero po udanym dowodzie z kroku 8:
+
+```bash
+scripts/prod-current-sha.sh     # wypisuje pełny sha z APP_TAG; kod 4, gdy ad-ops jest nieosiągalny
+```
+
+Następnie ustaw `PROD_CURRENT_SHA_CMD="scripts/prod-current-sha.sh"` w `context/foundation/autonomous-run.env` oraz w wierszu `PROD_CURRENT_SHA_CMD` w § 5 profilu `context/foundation/autonomous-run.md` (obie połowy razem, z podbitym `updated:`), przez PR jak każda zmiana profilu, i sprawdź `bash .claude/skills/10x-autonomous-run/scripts/preflight.sh` na `main`.
+
+## 10. Utrzymanie i odwołanie
+
+- **Odwołanie dostępu**: usuń linię klucza z `/home/ad-ops/.ssh/authorized_keys` (działa natychmiast). Pełne usunięcie: `rm /etc/sudoers.d/ai-digest-ops /etc/ssh/sshd_config.d/61-ai-digest-ops.conf /usr/local/sbin/ad-ops /usr/local/sbin/ad-ops-root`, `systemctl reload ssh`, `userdel -r ad-ops`.
+- **Zmiana wrappera** (`deploy/ops/*`): CI jej nie wdraża — po merge'u powtórz krok 3.
+- **Aktualizacja yt-dlp lub Claude CLI**: PR podnoszący `YTDLP_VERSION` (razem z sumą kontrolną w `Dockerfile`) albo `CLAUDE_CODE_VERSION`; `scripts/image-smoke.sh` trzyma te same wersje jako literały.
+- **Koszty**: minuty Actions są limitowane dla tego prywatnego repo; `Image` na PR-ach uruchamia się tylko dla zmian w ścieżkach obrazu i ops. Każdy zielony push do `main` dodaje wersję obrazu w GHCR i nic ich nie usuwa (retencja to F-02).

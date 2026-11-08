@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the agent's narrow server access (deploy/README.md): user `ad-ops` (no docker group, no password), the forced
+# Installs the agent's narrow server access (deploy/README.md § 3): user `ad-ops` (no docker group, no password), the forced
 # command /usr/local/sbin/ad-ops, the root script /usr/local/sbin/ad-ops-root with its one sudo rule, and an sshd
 # `Match User ad-ops` drop-in. Shares the VPS with CoiledSpring's `ops` account: nothing of it is touched, and the
 # effective sshd config of `ops` and `root` is compared before and after (previous state restored on any difference).
@@ -121,7 +121,7 @@ visudo -cq || die "sudoers configuration does not parse after installing $SUDOER
 # --- sshd: forced command and no forwarding for ad-ops only ----------------------------------------------------------
 
 cat >"$tmp_dir/sshd" <<EOT
-# Installed by deploy/ops/install-ops.sh (deploy/README.md).
+# Installed by deploy/ops/install-ops.sh (deploy/README.md § 3).
 Match User $OPS_USER
     ForceCommand $SBIN/ad-ops
     DisableForwarding yes
@@ -185,7 +185,7 @@ else
 fi
 
 if [[ ! -s "$ops_home/.ssh/authorized_keys" ]]; then
-  log "note: $ops_home/.ssh/authorized_keys is empty; add the agent key with restrict,command=\"$SBIN/ad-ops\" (deploy/README.md)"
+  log "note: $ops_home/.ssh/authorized_keys is empty; add the agent key with restrict,command=\"$SBIN/ad-ops\" (deploy/README.md § 4)"
 fi
 
 if ((changes == 0)); then

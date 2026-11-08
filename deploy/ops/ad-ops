@@ -2,7 +2,7 @@
 # Forced command of the `ad-ops` account (sshd `Match User ad-ops` ForceCommand and `command=` in authorized_keys).
 # Splits SSH_ORIGINAL_COMMAND into words, rejects anything outside a small character set, and hands the words to the
 # root script through the one sudo rule. No command logic here: ad-ops-root validates every command and argument.
-# Installed to /usr/local/sbin by deploy/ops/install-ops.sh; see deploy/README.md.
+# Installed to /usr/local/sbin by deploy/ops/install-ops.sh; see deploy/README.md § 3-4.
 # `sudo` and `logger` come from sshd's default PATH, which `ad-ops` cannot change (no shell, no user environment).
 set -euf -o pipefail
 # sshd passes the client's LANG/LC_* (AcceptEnv): validate in the C locale whatever the client sent.
