@@ -17,14 +17,19 @@
 # sweep at start (under the lock): containers label=ad-ci-local, images reference=ad-ci-app:*. Cleanup at exit: this
 # run's label, then containers of ancestor ad-ci-app:<run>, then that image. Shared base images (node, ubuntu,
 # the linter image) are never pulled with --platform and only pulled when absent: --platform on a run re-points the local tag.
-# One run at a time per machine (the lock holds the pid of the run; a dead holder's lock is taken over).
-# Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>", or
-# "reused <parent> <reason>").
+# One run at a time per machine. The lock holds one record "<pid> <sha> <start UTC> <status|no-status>" (written by rename;
+# a lock directory without a record is refused for a minute, then taken over); a dead holder's lock is taken over, and a
+# status-mode taker posts `error: interrupted (run <id>)` on the dead run's sha while its newest status is still that
+# run's pending (a --no-status taker only prints the sha).
+# Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>",
+# "reused <parent> <reason>", or "left-pending <context> <message>").
 # Commit status (unless --no-status): context CI_LOCAL_CONTEXT (default ci-local) through gh — pending once the run
-# starts ("running: <jobs>"), then success ("<jobs> passed (<N> min)") or failure ("failed: <jobs> (ok: <jobs>)"). Only a run of every job sets a status: `--jobs` needs `--no-status`.
+# starts ("running: <jobs> (run <sha12>-<pid>, start <UTC>)"), then success ("<jobs> passed (<N> min)") or failure ("failed: <jobs> (ok: <jobs>)"). Only a run of every job sets a status: `--jobs` needs `--no-status`.
 # With a status the commit must be known to GitHub (else exit 2, "push it first"). A final status refused is retried once
 # (CI_LOCAL_RETRY_SLEEP seconds, default 2), then exit 3; a run that ends after `pending` without a final state posts
-# `error: <reason>`, so a commit is never left pending.
+# `error: <reason>` (retried once too); if GitHub refuses that as well the terminal says LEFT PENDING with gh's message
+# and the summary gets "left-pending <context> <message>"; a run killed outright is repaired by the next status-mode run
+# (see the lock).
 # Reuse (status mode only, never with --full or --no-status): when for some parent the diff is empty ("same tree") or
 # touches only .md and .env files under context/ (any other file there, whatever its extension or none, runs the jobs)
 # and that parent's newest status in CI_LOCAL_CONTEXT is success, the commit gets "green on <parent12>, reused
@@ -83,10 +88,14 @@ status=1
 full=0
 pending_posted=0
 final_done=0
-post_status() {
+# post_status_to <sha> <state> <description>: the same for any commit; post_status posts on this run's commit.
+post_status_to() {
   [[ "$status" == 1 ]] || return 0
-  gh_ api -X POST "repos/{owner}/{repo}/statuses/$sha" -f "state=$1" -f "context=$CONTEXT" \
-    -f "description=${2:0:140}" >/dev/null
+  gh_ api -X POST "repos/{owner}/{repo}/statuses/$1" -f "state=$2" -f "context=$CONTEXT" \
+    -f "description=${3:0:140}" >/dev/null
+}
+post_status() {
+  post_status_to "$sha" "$1" "$2"
 }
 
 # The context goes into a jq filter: a plain name only.
@@ -137,11 +146,17 @@ git -C "$repo_root" cat-file -e "$sha^{commit}" 2>/dev/null || die "$sha is not 
 
 # --- Status mode: the commit is known to GitHub; a green parent may stand in for the run -----------------------------------
 
-# post_final <state> <description>: one retry after a pause; false when GitHub refused twice.
+# post_final <state> <description>: one retry after a pause; false when GitHub refused twice. The second try's stderr is
+# kept in post_err and re-emitted on failure (cleanup reports it on the terminal).
+post_err=""
 post_final() {
   post_status "$1" "$2" 2>/dev/null && return 0
   sleep "${CI_LOCAL_RETRY_SLEEP:-2}"
-  post_status "$1" "$2"
+  if post_err="$(post_status "$1" "$2" 2>&1)"; then
+    return 0
+  fi
+  [[ -z "$post_err" ]] || echo "$post_err" >&2
+  return 1
 }
 
 # reuse_from <parent>: true (after posting and exiting) only when the diff to the parent cannot change the jobs' result
@@ -187,10 +202,19 @@ docker_ info >/dev/null 2>&1 || die "local Docker does not answer (start Docker 
 # --- One run at a time: the lock, the log directory, leftovers of a killed run -----------------------------------------
 
 mkdir -p "$LOG_ROOT" "$(dirname "$LOCK")"
+run="${sha:0:12}-$$"
+run_start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+holder="" dsha="" dstart="" dmode=""
 if ! mkdir "$LOCK" 2>/dev/null; then
-  holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
-  if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
+  # The record is "<pid> <sha> <start> <mode>" (an older lock holds the pid only).
+  read -r holder dsha dstart dmode <"$LOCK/pid" 2>/dev/null || true
+  # The record is untrusted: only a positive pid is probed (kill -0 0 / -1 would answer for other processes).
+  if [[ "$holder" =~ ^[1-9][0-9]*$ ]] && kill -0 "$holder" 2>/dev/null; then
     die "another ad-ci run (pid $holder) holds $LOCK"
+  fi
+  # A directory without a record may be a holder between mkdir and the record write: leave it for a minute.
+  if [[ -z "$holder" ]] && [[ -n "$(find "$LOCK" -maxdepth 0 -mmin -1 2>/dev/null)" ]]; then
+    die "another ad-ci run is taking $LOCK (no record yet)"
   fi
   # Only a lock directory is taken over (its pid file, then the empty directory): never wipe what CI_LOCAL_LOCK names.
   rm -f "$LOCK/pid"
@@ -198,9 +222,12 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     die "cannot take $LOCK (not an ad-ci lock, or taken meanwhile)"
   fi
 fi
-echo $$ >"$LOCK/pid"
+# Written next to the lock and renamed in, so the record is never seen half written.
+mode=no-status
+[[ "$status" != 1 ]] || mode=status
+printf '%s %s %s %s\n' "$$" "$sha" "$run_start" "$mode" >"$LOCK.$$.tmp"
+mv "$LOCK.$$.tmp" "$LOCK/pid" || die "cannot write the lock record in $LOCK"
 
-run="${sha:0:12}-$$"
 logs="$LOG_ROOT/$sha"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/ad-ci.XXXXXX")" || die "mktemp failed"
 
@@ -211,10 +238,14 @@ rm_ids() {
 }
 
 cleanup() {
-  # Never leave a posted pending behind: a run that ends without a final state says so.
+  # Never leave a posted pending behind: a run that ends without a final state says so (retried once); when GitHub
+  # refuses that too, the commit stays pending and the terminal (fd 4) and the summary say so.
   if [[ "$pending_posted" == 1 && "$final_done" == 0 ]]; then
     final_done=1
-    post_status error "error: ${err_reason:-the run ended before the final status}" 2>/dev/null || true
+    if ! post_final error "error: ${err_reason:-the run ended before the final status}" 2>/dev/null; then
+      echo "ad-ci: error: $sha LEFT PENDING on GitHub (status $CONTEXT): $post_err" >&4
+      echo "left-pending $CONTEXT $(tr '\n' ' ' <<<"$post_err")" >>"$logs/summary" || true
+    fi
   fi
   rm_ids "$(docker_ ps -aq --filter "label=ad-ci-local.run=$run" 2>/dev/null || true)"
   # The image smoke's own `docker run --rm` containers carry no label: find them by the image they run.
@@ -222,10 +253,33 @@ cleanup() {
   docker_ rmi "ad-ci-app:$run" >/dev/null 2>&1 || true
   rm -rf "$tmp"
   # Release the lock only while it is still this run's.
-  [[ "$(cat "$LOCK/pid" 2>/dev/null || true)" != "$$" ]] || { rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true; }
+  [[ "$(cut -d' ' -f1 "$LOCK/pid" 2>/dev/null || true)" != "$$" ]] || { rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true; }
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+
+# recover_dead: the lock was a dead run's. When that run left its pending as the newest ci-local status of its commit,
+# close it with error: interrupted; never touch a newer or foreign status.
+recover_dead() {
+  [[ "$holder" =~ ^[1-9][0-9]*$ && "$dsha" =~ ^[0-9a-f]{40}$ && "$dmode" == status ]] || return 0
+  # The start goes into a status description and onto the terminal: a UTC timestamp or nothing of it.
+  [[ "$dstart" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || dstart=unknown
+  local dead="${dsha:0:12}-$holder" newest
+  if [[ "$status" != 1 ]]; then
+    echo "ad-ci: an earlier run ($dead, started $dstart) died on $dsha; its $CONTEXT status may still be pending — run scripts/ci-local.sh $dsha with status to replace it" >&2
+    return 0
+  fi
+  if ! newest="$(gh_ api "repos/{owner}/{repo}/commits/$dsha/status" \
+    --jq "[.statuses[] | select(.context == \"$CONTEXT\")][0] | \"\\(.state) \\(.description)\"" 2>/dev/null)"; then
+    echo "ad-ci: warning: cannot read the status of $dsha; an earlier run ($dead) may have left it pending" >&2
+    return 0
+  fi
+  if [[ "$newest" == "pending "* && "$newest" == *"(run $dead,"* ]]; then
+    post_status_to "$dsha" error "error: interrupted (run $dead, started $dstart)" 2>/dev/null ||
+      echo "ad-ci: warning: could not mark $dsha as interrupted; an earlier run ($dead) left it pending" >&2
+  fi
+}
+recover_dead
 
 # Only this script creates ad-ci containers and ad-ci-app images, and the lock says no other run is alive: anything
 # left is a killed run's.
@@ -244,8 +298,12 @@ rm -rf "$logs"
 mkdir -p "$logs"
 : >"$logs/summary"
 if [[ "$status" == 1 ]]; then
-  post_status pending "running: ${jobs[*]}" || die "cannot post the pending status of $sha to GitHub"
+  # Set before the POST: a TERM during it is handled after the POST, and must still end in error.
   pending_posted=1
+  post_status pending "running: ${jobs[*]} (run $run, start $run_start)" || {
+    pending_posted=0
+    die "cannot post the pending status of $sha to GitHub"
+  }
 fi
 started=$SECONDS
 

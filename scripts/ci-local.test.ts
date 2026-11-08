@@ -1,7 +1,7 @@
 // scripts/ci-local.sh spawned through /bin/bash against a throwaway git repo, with `docker` and `gh` replaced by stubs.
 // Offline and hermetic: nothing here talks to Docker, GitHub or the outer repository's .git.
-import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,6 +22,7 @@ case "$1" in
   ps) if [[ "$*" == *label=ad-ci-local* && "$*" != *label=ad-ci-local.run* ]]; then list stale-ids; else list run-ids; fi ;;
   images) list stale-images ;;
   run)
+    [ -f "$STUB_DIR/lock-seen" ] || cp "$CI_LOCAL_LOCK/pid" "$STUB_DIR/lock-seen" 2>/dev/null
     if [ -f "$STUB_DIR/run-rc" ]; then exit "$(cat "$STUB_DIR/run-rc")"; fi
     if [[ " $STUB_FAIL_JOBS " == *" ops-check "* && "$*" == *"--name ad-ci-"*"-ops "* ]]; then exit 1; fi
     echo stubid ;;
@@ -42,20 +43,24 @@ exit 0
 `;
 const GH_STUB = `#!/bin/bash
 echo "$*" >>"$STUB_DIR/gh-calls"
-state="" ctx="" desc="" jq="" post=0
+state="" ctx="" desc="" jq="" post=0 endpoint=""
 args=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     -X) [ "$2" = POST ] && post=1; shift ;;
     --jq) jq="$2"; shift ;;
+    repos/*) endpoint="$1" ;;
     -f) case "$2" in state=*) state="\${2#state=}" ;; context=*) ctx="\${2#context=}" ;; description=*) desc="\${2#description=}" ;; esac; shift ;;
   esac
   shift
 done
-endpoint="\${args[1]}"
 if [ "$post" = 1 ]; then
   n="$(cat "$STUB_DIR/refuse-$state" 2>/dev/null || echo 0)"
-  if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$STUB_DIR/refuse-$state"; echo "refused" >>"$STUB_DIR/refusals"; exit 1; fi
+  if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$STUB_DIR/refuse-$state"; echo "refused" >>"$STUB_DIR/refusals"; echo "gh: HTTP 502 refused $state" >&2; exit 1; fi
+  if [ "$state" = pending ] && [ -f "$STUB_DIR/hold-pending" ]; then
+    touch "$STUB_DIR/pending-in-flight"; sleep 2; touch "$STUB_DIR/pending-done"
+  fi
+  echo "\${endpoint##*/}|$state|$ctx|$desc" >>"$STUB_DIR/posts"
   echo "$state|$ctx|$desc" >>"$STUB_DIR/statuses"
   exit 0
 fi
@@ -64,6 +69,7 @@ c="\${endpoint#"$prefix"}"
 case "$c" in
   */status)
     p="\${c%/status}"
+    if [[ "$jq" == *.description* && -f "$STUB_DIR/newest-$p" ]]; then cat "$STUB_DIR/newest-$p"; exit 0; fi
     for kind in green:success red:failure; do
       f="$STUB_DIR/\${kind%%:*}-$p"
       if [ -f "$f" ] && [[ "$jq" == *"\\"$(cat "$f")\\""* ]]; then echo "\${kind##*:}"; fi
@@ -113,29 +119,35 @@ beforeEach(() => {
 afterEach(() => rmSync(join(root, ".."), { recursive: true, force: true }));
 
 type Opts = { env?: Record<string, string>; input?: string };
+function runEnv(opts: Opts = {}) {
+  return {
+    PATH: `${stub}:${process.env.PATH}`,
+    HOME: home,
+    TMPDIR: join(stub, ".."),
+    DOCKER: join(stub, "docker"),
+    GH: join(stub, "gh"),
+    CI_LOCAL_DIR: join(stub, "logs"),
+    CI_LOCAL_LOCK: join(stub, "lock"),
+    STUB_DIR: stub,
+    STUB_FAIL_JOBS: "",
+    ...opts.env,
+  } as unknown as NodeJS.ProcessEnv;
+}
 function run(args: string[], opts: Opts = {}) {
   const r = spawnSync("/bin/bash", [join(root, "scripts/ci-local.sh"), ...args], {
     cwd: root,
     encoding: "utf8",
     input: opts.input,
-    env: {
-      PATH: `${stub}:${process.env.PATH}`,
-      HOME: home,
-      TMPDIR: join(stub, ".."),
-      DOCKER: join(stub, "docker"),
-      GH: join(stub, "gh"),
-      CI_LOCAL_DIR: join(stub, "logs"),
-      CI_LOCAL_LOCK: join(stub, "lock"),
-      STUB_DIR: stub,
-      STUB_FAIL_JOBS: "",
-      ...opts.env,
-    } as unknown as NodeJS.ProcessEnv,
+    env: runEnv(opts),
   });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 const read = (f: string) => (existsSync(join(stub, f)) ? readFileSync(join(stub, f), "utf8") : "");
 const calls = () => read("docker-calls").split("\n").filter(Boolean);
 const statuses = () => read("statuses").split("\n").filter(Boolean);
+const posts = () => read("posts").split("\n").filter(Boolean);
+const PENDING_RE =
+  /^pending\|ci-local\|running: gate ops-check image \(run [0-9a-f]{12}-\d+, start \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\)$/;
 const runId = () => /ad-ci-([0-9a-f]{12}-\d+)-gate/.exec(read("docker-calls"))?.[1] ?? "";
 
 describe("usage and preconditions", () => {
@@ -181,6 +193,30 @@ describe("lock", () => {
     expect(existsSync(join(stub, "lock"))).toBe(false);
   });
 
+  it("writes <pid> <sha> <start> <mode> into the lock, atomically, and the mode follows --no-status", () => {
+    expect(run([sha]).code).toBe(0);
+    expect(read("lock-seen").trim()).toMatch(new RegExp(`^\\d+ ${sha} \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ status$`));
+    rmSync(join(stub, "lock-seen"));
+    expect(run(["--no-status", sha]).code).toBe(0);
+    expect(read("lock-seen").trim()).toMatch(/ no-status$/);
+  });
+
+  it("refuses a fresh lock directory that has no record yet (its holder may be writing it)", () => {
+    mkdirSync(join(stub, "lock"));
+    const r = run(["--no-status", sha]);
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("no record yet");
+    expect(existsSync(join(stub, "lock"))).toBe(true);
+  });
+
+  it("takes over a lock directory without a record once it is older than a minute", () => {
+    mkdirSync(join(stub, "lock"));
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    utimesSync(join(stub, "lock"), old, old);
+    expect(run(["--no-status", sha]).code).toBe(0);
+    expect(existsSync(join(stub, "lock"))).toBe(false);
+  });
+
   it("never wipes a non-lock directory named as the lock (no pid file, other content)", () => {
     mkdirSync(join(stub, "lock"));
     writeFileSync(join(stub, "lock/keep"), "x");
@@ -195,6 +231,85 @@ describe("lock", () => {
     const r = run(["--no-status", sha], { env: { CI_LOCAL_LOCK: "" } });
     expect(r.code).toBe(3);
     expect(r.err).toContain("another ad-ci run");
+  });
+});
+
+describe("dead-run recovery", () => {
+  const deadSha = "d".repeat(40);
+  const deadStart = "2026-01-01T00:00:00Z";
+  let deadPid: number;
+  let deadId: string;
+  beforeEach(() => {
+    deadPid = spawnSync("true").pid;
+    deadId = `${deadSha.slice(0, 12)}-${deadPid}`;
+    mkdirSync(join(stub, "lock"));
+    writeFileSync(join(stub, "lock/pid"), `${deadPid} ${deadSha} ${deadStart} status\n`);
+  });
+  const newest = (text: string) => writeFileSync(join(stub, `newest-${deadSha}`), text);
+  const pendingOf = (id: string) => `pending running: gate ops-check image (run ${id}, start ${deadStart})`;
+
+  it("posts error: interrupted on the dead run's sha while its pending is still the newest status", () => {
+    newest(pendingOf(deadId));
+    expect(run([sha]).code).toBe(0);
+    const p = posts();
+    expect(p[0]).toBe(`${deadSha}|error|ci-local|error: interrupted (run ${deadId}, started ${deadStart})`);
+    expect(p[1]).toMatch(new RegExp(`^${sha}\\|pending\\|`));
+    expect(p[2]).toMatch(new RegExp(`^${sha}\\|success\\|`));
+  });
+
+  it.each([
+    ["a success", () => "success gate ops-check image passed (2 min)"],
+    ["a pending naming another run", () => pendingOf(`${deadSha.slice(0, 12)}-1`)],
+    ["an old-format pending without a run id", () => "pending running: gate ops-check image"],
+  ])("leaves the dead sha alone when its newest status is %s", (_n, text) => {
+    newest(text());
+    expect(run([sha]).code).toBe(0);
+    expect(posts().some((l) => l.startsWith(`${deadSha}|`))).toBe(false);
+  });
+
+  it("with --no-status names the dead sha and never calls gh", () => {
+    newest(pendingOf(deadId));
+    const r = run(["--no-status", sha]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(deadSha);
+    expect(existsSync(join(stub, "gh-calls"))).toBe(false);
+  });
+
+  it("never echoes a start field that is not a UTC timestamp into the status or the terminal", () => {
+    const hostile = "2026-01-01T00:00:00Z;$(touch${IFS}pwned)\u001b[2J";
+    writeFileSync(join(stub, "lock/pid"), `${deadPid} ${deadSha} ${hostile} status\n`);
+    newest(pendingOf(deadId));
+    expect(run([sha]).code).toBe(0);
+    expect(posts()[0]).toBe(`${deadSha}|error|ci-local|error: interrupted (run ${deadId}, started unknown)`);
+    mkdirSync(join(stub, "lock"));
+    writeFileSync(join(stub, "lock/pid"), `${deadPid} ${deadSha} ${hostile} status\n`);
+    const n = run(["--no-status", sha]);
+    expect(n.err).toContain("started unknown");
+    expect(n.err).not.toContain("\u001b");
+    expect(existsSync(join(root, "pwned"))).toBe(false);
+  });
+
+  it.each([
+    ["a negative pid", (s: string) => `-1 ${s} 2026-01-01T00:00:00Z status`],
+    ["pid 0", (s: string) => `0 ${s} 2026-01-01T00:00:00Z status`],
+    ["garbage", () => "not a record at all"],
+  ])("takes over a lock whose record holds %s, without any recovery post", (_n, rec) => {
+    writeFileSync(join(stub, "lock/pid"), `${rec(deadSha)}\n`);
+    newest(pendingOf(deadId));
+    expect(run([sha]).code).toBe(0);
+    expect(posts().some((l) => l.startsWith(`${deadSha}|`))).toBe(false);
+    expect(existsSync(join(stub, "lock"))).toBe(false);
+  });
+
+  it("only warns when the recovery post is refused, and the run goes on", () => {
+    newest(pendingOf(deadId));
+    writeFileSync(join(stub, "refuse-error"), "1");
+    const r = run([sha]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(deadSha);
+    expect(posts().some((l) => l.startsWith(`${deadSha}|`))).toBe(false);
+    expect(statuses()[0]).toMatch(PENDING_RE);
+    expect(statuses().at(-1)).toMatch(/^success\|/);
   });
 });
 
@@ -236,10 +351,9 @@ describe("job gate", () => {
     const r = run([sha], { env: { STUB_FAIL_JOBS: "gate" } });
     expect(r.code).toBe(1);
     expect(run(["--log", sha]).out).toMatch(/^gate failure \d+$/m);
-    expect(statuses()).toEqual([
-      "pending|ci-local|running: gate ops-check image",
-      "failure|ci-local|failed: gate (ok: ops-check image)",
-    ]);
+    expect(statuses()).toHaveLength(2);
+    expect(statuses()[0]).toMatch(PENDING_RE);
+    expect(statuses()[1]).toBe("failure|ci-local|failed: gate (ok: ops-check image)");
   });
 });
 
@@ -322,7 +436,7 @@ describe("commit status", () => {
   it("posts pending then success with the exact descriptions", () => {
     expect(run([sha]).code).toBe(0);
     const s = statuses();
-    expect(s[0]).toBe("pending|ci-local|running: gate ops-check image");
+    expect(s[0]).toMatch(PENDING_RE);
     expect(s[1]).toMatch(/^success\|ci-local\|gate ops-check image passed \(\d+ min\)$/);
     expect(s).toHaveLength(2);
     expect(read("gh-calls")).toContain(`repos/{owner}/{repo}/statuses/${sha}`);
@@ -416,7 +530,7 @@ describe("status hardening", () => {
     const r = run([sha]);
     expect(r.code).toBe(3);
     const s = statuses();
-    expect(s[0]).toBe("pending|ci-local|running: gate ops-check image");
+    expect(s[0]).toMatch(PENDING_RE);
     expect(s).toHaveLength(2);
     expect(s[1]).toMatch(/^error\|ci-local\|error: cannot start the runner container$/);
     expect(s[1]!.split("|")[2]!.length).toBeLessThanOrEqual(140);
@@ -445,6 +559,66 @@ describe("status hardening", () => {
     const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
     expect(r.code).toBe(3);
     expect(statuses().at(-1)).toMatch(/^error\|ci-local\|error: /);
+  });
+
+  it("keeps the pending description within 140 chars and names the run", () => {
+    expect(run([sha]).code).toBe(0);
+    const first = statuses()[0]!;
+    expect(first).toMatch(PENDING_RE);
+    expect(first.split("|")[2]!.length).toBeLessThanOrEqual(140);
+  });
+
+  it("a refused pending exits 3 without posting any status, error included", () => {
+    writeFileSync(join(stub, "refuse-pending"), "1");
+    const r = run([sha]);
+    expect(r.code).toBe(3);
+    expect(statuses()).toEqual([]);
+    expect(read("refusals").split("\n").filter(Boolean)).toHaveLength(1);
+  });
+
+  it("a TERM during the pending POST still ends in error, not in a forgotten pending", async () => {
+    writeFileSync(join(stub, "hold-pending"), "");
+    const child = spawn("/bin/bash", [join(root, "scripts/ci-local.sh"), sha], { cwd: root, env: runEnv(), stdio: "ignore" });
+    const exited = new Promise<number | null>((done) => child.on("close", (c) => done(c)));
+    for (let i = 0; i < 250 && !existsSync(join(stub, "pending-in-flight")); i++) await new Promise((r) => setTimeout(r, 20));
+    expect(existsSync(join(stub, "pending-in-flight")), "pending POST never started").toBe(true);
+    child.kill("SIGTERM");
+    expect(existsSync(join(stub, "pending-done")), "timing: the TERM did not land during the pending POST").toBe(false);
+    expect(await exited).toBe(130);
+    const s = statuses();
+    expect(s[0]).toMatch(PENDING_RE);
+    expect(s[1]).toBe("error|ci-local|error: the run ended before the final status");
+    expect(s).toHaveLength(2);
+  }, 15000);
+
+  it("says LEFT PENDING on the terminal and in the summary when the fallback error is refused twice", () => {
+    writeFileSync(join(stub, "refuse-success"), "2");
+    writeFileSync(join(stub, "refuse-error"), "2");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("LEFT PENDING");
+    expect(r.err).toContain("HTTP 502 refused error");
+    expect(run(["--log", sha]).out).toMatch(/^left-pending ci-local /m);
+    expect(read("refusals").split("\n").filter(Boolean)).toHaveLength(4);
+    expect(statuses().at(-1)).toMatch(/^pending\|/);
+  });
+
+  it("retries the fallback error once and does not claim LEFT PENDING when the retry lands", () => {
+    writeFileSync(join(stub, "refuse-success"), "2");
+    writeFileSync(join(stub, "refuse-error"), "1");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(3);
+    expect(statuses().at(-1)).toMatch(/^error\|ci-local\|error: the final status/);
+    expect(read("refusals").split("\n").filter(Boolean)).toHaveLength(3);
+    expect(r.err).not.toContain("LEFT PENDING");
+  });
+
+  it("reports LEFT PENDING on the terminal also when the run died inside a job", () => {
+    writeFileSync(join(stub, "run-rc"), "1");
+    writeFileSync(join(stub, "refuse-error"), "2");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("LEFT PENDING");
   });
 
   it("exits 2 without calling gh when CI_LOCAL_CONTEXT is not a plain name", () => {
@@ -515,7 +689,7 @@ describe("reuse of a green parent", () => {
     const child = make();
     expect(run([child]).code).toBe(0);
     expect(dockerCalls()).toContain("run -d");
-    expect(statuses()[0]).toBe("pending|ci-local|running: gate ops-check image");
+    expect(statuses()[0]).toMatch(PENDING_RE);
   });
 
   it("runs the job for a rename from src/ into context/", () => {
