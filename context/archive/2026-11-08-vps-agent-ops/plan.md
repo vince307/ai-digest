@@ -692,7 +692,7 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 
 #### Manual
 
-- [ ] 3.8 [reviewer] (CI at ship) Workflow `Image` on the PR head: `ops-check` and `image` both `success`
+- [x] 3.8 [reviewer] (CI at ship) Workflow `Image` on the PR head: `ops-check` and `image` both `success` — CI run 42463700060
 
 ### Phase 4: Runbook, profile, rule files, follow-ups and seam sweep
 
