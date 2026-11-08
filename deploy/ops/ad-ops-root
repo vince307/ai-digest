@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# The only code the `ad-ops` account runs as root (sudoers: `ad-ops ALL=(root) NOPASSWD: /usr/local/sbin/ad-ops-root`).
+# The sudo rule allows any arguments, so every command and argument is validated here against a fixed allowlist and
+# every path runs a fixed program. Nothing in $APP_DIR is sourced or evaluated; printed values are validated.
+# Installed to /usr/local/sbin by deploy/ops/install-ops.sh. Bash 3.2 compatible.
+# Tests: AD_OPS_DRY_RUN=1 prints commands to fd 3 (stderr) instead of running them; AD_OPS_APP_DIR overrides the app
+# dir; AD_OPS_TEST_PATH (dry-run only) prepends stubs to PATH. sudo resets the environment, so `ad-ops` sets none.
+set -euf -o pipefail
+
+APP_DIR="${AD_OPS_APP_DIR:-/opt/ai-digest}"
+DRY_RUN="${AD_OPS_DRY_RUN:-0}"
+IMAGE="ghcr.io/vince307/ai-digest"
+SAFE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+if [[ "$DRY_RUN" == 1 && -n "${AD_OPS_TEST_PATH:-}" ]]; then
+  export PATH="$AD_OPS_TEST_PATH:$SAFE_PATH"
+else
+  export PATH="$SAFE_PATH"
+fi
+export LC_ALL=C
+# Dry-run lines go to fd 3 (the original stderr), untouched by redirections of the commands they replace.
+if [[ "$DRY_RUN" == 1 ]]; then
+  exec 3>&2
+fi
+
+usage() {
+  cat <<'EOT'
+ad-ops commands:
+  help                 this list
+  status               app_tag (from deploy.env), image, image_present
+  probe-transcripts    transcript probe (available from F-01)
+EOT
+}
+
+fail_usage() {
+  echo "ad-ops: $1" >&2
+  usage >&2
+  exit 2
+}
+
+# run <cmd>...: the one place a command is executed; in dry-run it is also printed to fd 3. Only read-only commands go through it.
+run() {
+  if [[ "$DRY_RUN" == 1 ]]; then
+    {
+      printf 'DRY:'
+      printf ' %q' "$@"
+      printf '\n'
+    } >&3
+  fi
+  "$@"
+}
+
+audit() {
+  if [[ "$DRY_RUN" == 1 ]]; then
+    echo "AUDIT: $*" >&2
+  else
+    logger -t ad-ops -- "user=${SUDO_USER:-root} $*" || true
+  fi
+}
+
+# deploy.env is root-owned data, never sourced: read one key, print it only when it is a full commit sha.
+read_tag() {
+  local value=""
+  if [[ -f "$APP_DIR/deploy.env" ]]; then
+    value="$(sed -n "s/^[[:space:]]*$1=//p" "$APP_DIR/deploy.env" | tail -n 1)"
+    value="${value%\"}"
+    value="${value#\"}"
+  fi
+  if [[ -z "$value" ]]; then
+    echo "none"
+  elif [[ "$value" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "$value"
+  else
+    echo "invalid"
+  fi
+}
+
+cmd_status() {
+  local tag present="unknown"
+  tag="$(read_tag APP_TAG)"
+  if [[ "$tag" != none && "$tag" != invalid ]]; then
+    present="no"
+    if run docker image inspect --format '{{.Id}}' "$IMAGE:$tag" >/dev/null 2>&1; then
+      present="yes"
+    fi
+  fi
+  echo "app_tag=$tag"
+  echo "image=$IMAGE"
+  echo "image_present=$present"
+}
+
+cmd_probe_transcripts() {
+  echo "probe-transcripts: not available until F-01 (server-transcript-probe)" >&2
+  exit 1
+}
+
+if [[ "$DRY_RUN" != 1 && $EUID -ne 0 ]]; then
+  echo "ad-ops: error: must run as root through sudo" >&2
+  exit 1
+fi
+if [[ $# -eq 0 ]]; then
+  fail_usage "no command"
+fi
+
+command="$1"
+shift
+args="$*"
+audit "$command${args:+ $args}"
+rc=0
+trap 'rc=$?; audit "result exit=$rc $command${args:+ $args}"' EXIT
+
+case "$command" in
+  help | status)
+    [[ $# -eq 0 ]] || fail_usage "$command takes no arguments"
+    ;;
+  probe-transcripts)
+    [[ $# -eq 0 ]] || fail_usage "probe-transcripts arguments are defined in F-01"
+    ;;
+esac
+
+case "$command" in
+  help) usage ;;
+  status) cmd_status ;;
+  probe-transcripts) cmd_probe_transcripts ;;
+  *) fail_usage "unknown command: $command" ;;
+esac
