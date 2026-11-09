@@ -580,12 +580,12 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 
 #### Automated
 
-- [ ] 2.1 Red first: the new ad-ops.test.ts cases fail, other files pass
-- [ ] 2.2 Green: ad-ops.test.ts passes every listed case
-- [ ] 2.3 Installer container test prints the three PASS lines and ALL PASSED
-- [ ] 2.4 bash -n and shellcheck clean
-- [ ] 2.5 Deliberate breaks (value via -e, owner check dropped, second EXIT trap, exit 1 without summaries) go red and are restored
-- [ ] 2.6 Local gate green (baseline + delta)
+- [x] 2.1 Red first: the new ad-ops.test.ts cases fail, other files pass (7ea69e6)
+- [x] 2.2 Green: ad-ops.test.ts passes every listed case (7ea69e6)
+- [x] 2.3 Installer container test prints the three PASS lines and ALL PASSED (7ea69e6)
+- [x] 2.4 bash -n and shellcheck clean (7ea69e6)
+- [x] 2.5 Deliberate breaks (value via -e, owner check dropped, second EXIT trap, exit 1 without summaries) go red and are restored (7ea69e6)
+- [x] 2.6 Local gate green (baseline + delta) (7ea69e6)
 
 #### Manual
 
