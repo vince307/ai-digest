@@ -392,10 +392,12 @@ describe("jobs ops-check and image", () => {
   });
 
   it("runs actionlint on the tree after shellcheck and before the installer test", () => {
-    run(["--no-status", sha]);
+    // The tree is a git archive without .git: actionlint gets the workflow files by name (found by the real run).
+    const withWf = commitFile(".github/workflows/x.yml", "name: X\n");
+    run(["--no-status", withWf]);
     const all = calls();
     const line = all.find((l) => l.startsWith("run ") && l.includes("rhysd/actionlint:1.7.7")) ?? "";
-    expect(line).toMatch(/run --rm --name ad-ci-[0-9a-f]{12}-\d+-actionlint --label ad-ci-local --label ad-ci-local\.run=\S+ -v \S+\/tree:\/repo:ro -w \/repo rhysd\/actionlint:1\.7\.7$/);
+    expect(line).toMatch(/run --rm --name ad-ci-[0-9a-f]{12}-\d+-actionlint --label ad-ci-local --label ad-ci-local\.run=\S+ -v \S+\/tree:\/repo:ro -w \/repo rhysd\/actionlint:1\.7\.7 \.github\/workflows\/x\.yml$/);
     const at = (needle: string) => all.findIndex((l) => l.includes(needle));
     expect(at("-shellcheck ")).toBeLessThan(at("-actionlint "));
     expect(at("-actionlint ")).toBeLessThan(at("-ops "));

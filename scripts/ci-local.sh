@@ -365,10 +365,11 @@ ACTIONLINT_IMAGE="rhysd/actionlint:1.7.7"
 
 # All steps run even if one fails; the job fails if any does. The installer test gets 15 minutes.
 job_ops_check() {
-  local files=() f rc=0
+  local files=() workflows=() f rc=0
   # The set is derived from the commit, so a new script is linted without touching this list.
   while IFS= read -r f; do
     case "$f" in
+      .github/workflows/*.yml | .github/workflows/*.yaml) workflows+=("$f") ;;
       deploy/*.sh | scripts/*.sh | deploy/ops/ad-ops | deploy/ops/ad-ops-root | deploy/ops/ad-deploy | deploy/ops/ad-deploy-root) files+=("$f") ;;
     esac
   done < <(git -C "$repo_root" ls-tree -r --name-only "$sha")
@@ -379,9 +380,15 @@ job_ops_check() {
   docker_ run --rm --name "ad-ci-$run-shellcheck" --label ad-ci-local --label "ad-ci-local.run=$run" \
     -v "$tmp/tree:/mnt:ro" -w /mnt "$SHELLCHECK_IMAGE" "${files[@]}" || rc=1
   echo "::: actionlint"
-  ensure_image "$ACTIONLINT_IMAGE"
-  docker_ run --rm --name "ad-ci-$run-actionlint" --label ad-ci-local --label "ad-ci-local.run=$run" \
-    -v "$tmp/tree:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" || rc=1
+  # The tree is a git archive (no .git), so actionlint cannot find the project itself: name the workflow files.
+  if [[ ${#workflows[@]} -gt 0 ]]; then
+    printf '%s\n' "${workflows[@]}"
+    ensure_image "$ACTIONLINT_IMAGE"
+    docker_ run --rm --name "ad-ci-$run-actionlint" --label ad-ci-local --label "ad-ci-local.run=$run" \
+      -v "$tmp/tree:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" "${workflows[@]}" || rc=1
+  else
+    echo "no workflow files in $sha"
+  fi
   echo "::: installer test"
   ensure_image ubuntu:24.04
   docker_ run --rm --name "ad-ci-$run-ops" --label ad-ci-local --label "ad-ci-local.run=$run" \
