@@ -1,6 +1,6 @@
 # Handoff — `gated-server-deploy` (slice F-02)
 
-Written by the `/10x-impl-review gated-server-deploy` step of run `2026-11-09-f02-f03`. Full-plan review done: 0 critical, 3 warnings fixed in `086a3a0`, verdict APPROVED, `MERGE: CLEAR`; `change.md` is `impl_reviewed`. The next agent must not dispatch any workflow, write secrets/variables or touch the server; at archive F-02 becomes `in-progress`, never `done` (plan "Archive handling (roadmap)").
+Written by the `/10x-impl-review gated-server-deploy` step of run `2026-11-09-f02-f03`, final pre-merge state written by the ship step (archive + ship). Full-plan review done: 0 critical, 3 warnings fixed in `086a3a0`, verdict APPROVED, `MERGE: CLEAR`; archived to `context/archive/2026-11-09-gated-server-deploy/` (`change.md` `archived`), roadmap F-02 `in-progress`. The next agent must not dispatch any workflow, write secrets/variables or touch the server; at archive F-02 becomes `in-progress`, never `done` (plan "Archive handling (roadmap)").
 
 ## 1. State
 
@@ -8,8 +8,9 @@ Written by the `/10x-impl-review gated-server-deploy` step of run `2026-11-09-f0
 |---|---|
 | Branch | `feat/gated-server-deploy`, cut from `main` at `8951b9a` |
 | Commits | phase 1 `ec24695`, phase 2 `c2caa11`, phase 3 `1ccb45a` + `0cdc41f`, phase 4 `ab68f8e`, review fix `086a3a0`, plus docs commits (this step's: `docs(gated-server-deploy): impl review`) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-09-f02-f03/run-log.md |
+| `change.md` status | `archived` (commit `chore(archive): zamknij gated-server-deploy`) |
+| Roadmap | F-02 `in-progress` (At a glance + `### F-02`), no `## Done` entry, Backlog F-02 Ready `no`; S-07 `proposed` |
 | `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md` = 11: `[reviewer] (CI at ship)` 2.7, 3.8 and `[human]` 4.9-4.17 |
 | Working tree | clean after the docs commit |
 
@@ -46,7 +47,7 @@ Written by the `/10x-impl-review gated-server-deploy` step of run `2026-11-09-f0
 
 ## 4. Next command
 
-`/10x-archive gated-server-deploy` then ship
+`none — shipped`
 
 ## 5. Open
 
@@ -64,3 +65,6 @@ Written by the `/10x-impl-review gated-server-deploy` step of run `2026-11-09-f0
 - **F4 as WARNING, not a blocker**: the live path cannot be proven before the `[human]` steps by contract; it is row 4.14 with an exact check. Would change: a dispatch being allowed to this run.
 - **Rows ticked**: 1.6, 3.7, 4.8 (4.8 only after F1/F2); 2.7, 3.8 left for ship. Would change: a ci-local log of the PR head being available now.
 - **Full Vitest not re-run after `086a3a0`**: the fix touches comments and Markdown only; the affected suites (shellcheck, actionlint, `ci-local.test.ts`, `deploy-workflow.test.ts`, lint) were re-run green. Would change: a code change in the fix.
+- **Archive despite 11 pending Progress rows** (ship step): chosen — `Continue archiving`. Rejected — `Resume implementation`, `Cancel`. Why: the step prompt fixes it; 2.7/3.8 are `(CI at ship)` rows ticked by the ship step from the ops-check log, 4.9-4.17 are `[human]` rows = the post-run checklist (`deploy/README.md` § 13), not a blocker. Would change: a pending automated row that is not a ship/CI row.
+- **Roadmap override** (ship step): F-02 `in-progress`, not `done`; no `## Done` entry; Backlog F-02 Ready `no` with the step prompt's note (it overrides the plan's longer wording). Why: plan "Archive handling (roadmap)", contract Change 1. Would change: the first real deploy + rollback drill (then `/10x-roadmap` sets `done`).
+- **Earlier follow-ups closed** (ship step): `2026-11-08-vps-agent-ops` #3, #4 and `2026-11-07-first-video-fetch` "better-sqlite3 prebuild" get a `Closed 2026-11-09 by change gated-server-deploy` line (precedent `2026-11-07-ci-gate`). Would change: nothing.

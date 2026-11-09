@@ -25,6 +25,7 @@ Trigger: S-04
 `better-sqlite3` ships a native binding; confirm a prebuild exists for the VPS's OS, architecture and Node version, or that a build toolchain is present, before the first deploy.
 
 Trigger: F-02
+Closed 2026-11-09 by change `gated-server-deploy` (`context/archive/2026-11-09-gated-server-deploy/`): the engine runs only in the image, whose `better-sqlite3` load is checked by `scripts/image-smoke.sh` and by the server smoke in `ad-deploy-root` before `deploy.env` changes.
 
 ## Digest membership and `pending` rows
 

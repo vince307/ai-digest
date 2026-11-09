@@ -29,3 +29,8 @@ Trigger: a deploy of a sha whose final `ci-local` is `error`
 Unproven by the run: `docker login ghcr.io` with the deploy job's `GITHUB_TOKEN` off-runner as `vince307` (`ad-deploy-root` `cmd_deploy`), `sudo` stdin under the server's `use_pty`, `on: status` firing from the user-token `ci-local` status, the Tailscale OAuth join. Check: after `deploy/README.md` § 13 steps 1-5, dispatch `Deploy` on `main` with main's sha; step `Verify` prints `app_tag=<sha>` and `image_present=yes`; `scripts/prod-verify.sh <sha>` exits 0; `prev_tag=` is the old `APP_TAG`. A GHCR refusal at login → pass a validated actor argument (plan Known risks).
 
 Trigger: deploy/README.md § 13 step 6 (Progress row 4.14)
+
+## Closed from earlier slices
+
+- `2026-11-08-vps-agent-ops` #3 "`deploy.sh`, `deploy.env`, retention and registry pull" and #4 "Close the `better-sqlite3` prebuild follow-up"; `2026-11-07-first-video-fetch` "Confirm the server's `better-sqlite3` prebuild": closed 2026-11-09 by this change (a `Closed` line in each).
+- `2026-11-08-vps-agent-ops` #6 (engine uid) and `2026-11-07-first-video-fetch-review` #3 (cron `cd`): carried forward above under Trigger S-07.

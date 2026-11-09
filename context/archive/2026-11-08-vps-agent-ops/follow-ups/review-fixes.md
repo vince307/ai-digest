@@ -17,12 +17,14 @@ Trigger: F-01
 `deploy.sh` takes ownership of `/opt/ai-digest/deploy.env` (`APP_TAG`, later `LAST_GOOD_TAG`). The `Image` build may move into or under F-02's deploy workflow. Decide image retention (keep N versions in GHCR and on disk, like CoiledSpring's `KEEP_IMAGES`) and how the server pulls without a persistent registry credential (runbook § 6 uses a throwaway `DOCKER_CONFIG`).
 
 Trigger: F-02
+Closed 2026-11-09 by change `gated-server-deploy` (`context/archive/2026-11-09-gated-server-deploy/`): `ad-deploy-root` `cmd_deploy` owns `deploy.env` (`APP_TAG`, `PREV_TAG`), pulls with the Deploy job's `GITHUB_TOKEN` on stdin into a throwaway `DOCKER_CONFIG`, and prunes to `KEEP_IMAGES=3`; GHCR-side retention is a runbook note (`deploy/README.md` § 10). The live path is proven only by the first real deploy (`[human]`, § 13).
 
 ## 4. Close the `better-sqlite3` prebuild follow-up
 
 Close `2026-11-07-first-video-fetch` "Confirm the server's `better-sqlite3` prebuild" once F-02 runs the engine only in the image; the image smoke from Phase 3 (`scripts/image-smoke.sh`, "better-sqlite3 loads") is the evidence.
 
 Trigger: F-02
+Closed 2026-11-09 by change `gated-server-deploy` (`context/archive/2026-11-09-gated-server-deploy/`): the engine runs only in the image; `scripts/image-smoke.sh` ("better-sqlite3 loads", CI job `image`) and the server smoke in `ad-deploy-root` check the binding on every deploy.
 
 ## 5. Roadmap F-01 prerequisite
 
