@@ -7,8 +7,9 @@
 #   scripts/ci-local.sh --log <40-hex sha> [job]      (prints the run's summary, or one job's log)
 # Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen + tsc, Vitest, build) in node:<.nvmrc>-bookworm;
 # ops-check = image.yml job `ops-check` (shellcheck v0.11.0 on the shell files derived from the commit, actionlint on the
-# workflows, then the installer test in native ubuntu:24.04); image = image.yml job `image` (docker buildx build --platform linux/amd64 into
-# ad-ci-app:<run>, then the commit's scripts/image-smoke.sh) — never a push. Limits (in-container `timeout`, exit 124 = a
+# workflows, then the installer test in native ubuntu:24.04); image = the build + smoke of image.yml job `publish` and
+# deploy.yml job `build` (docker buildx build --platform linux/amd64 into ad-ci-app:<run>, then the commit's
+# scripts/image-smoke.sh) — never a push. Limits (in-container `timeout`, exit 124 = a
 # job failure): gate 1350 s, installer test 900 s; shellcheck and the host-side image steps have none.
 # Job bodies live in scripts/ci-local/<job>.sh and are copied into the container, so they also run on older commits.
 # Isolation from CoiledSpring's local CI on the same Docker daemon: nothing publishes a port, nothing runs

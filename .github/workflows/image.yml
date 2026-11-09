@@ -1,6 +1,6 @@
 # Not the `CI` workflow: preflight.sh reads only `CI`, so a failure here shows only as a NOTE in preflight.
 # Dispatch-only (no pull_request, no workflow_run): the CI of every commit runs locally in scripts/ci-local.sh, which
-# mirrors job `ops-check` and the `image` build + smoke. A dispatch on `main` (`gh workflow run Image --ref main`) runs
+# mirrors job `ops-check` and the build + smoke of `publish`. A dispatch on `main` (`gh workflow run Image --ref main`) runs
 # `ops-check`, then `publish`, which pushes ghcr.io/vince307/ai-digest:<full sha>. Dispatch-only fallback until the first
 # real `Deploy` run (workflow Deploy is the delivery path; retiring this workflow is a follow-up). No moving tags.
 name: Image
