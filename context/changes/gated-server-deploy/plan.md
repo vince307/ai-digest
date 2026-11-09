@@ -595,7 +595,7 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 - [x] 2.2 Shellcheck over the extended file set prints nothing — c2caa11
 - [x] 2.3 The three shellcheck sets list ad-deploy-root — c2caa11
 - [x] 2.4 Deliberate breaks (unscoped drop-in, stdin dropped) fail the container test and are restored — c2caa11
-- [ ] 2.5 validate-rule-files.sh PASS
+- [x] 2.5 validate-rule-files.sh PASS — c2caa11 (validator re-run in p3 after the contract fix)
 - [x] 2.6 Local gate green (baseline + delta) — c2caa11
 
 #### Manual
@@ -606,12 +606,12 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 
 #### Automated
 
-- [ ] 3.1 Red first: deploy-workflow.test.ts fails, other files pass
-- [ ] 3.2 Green: deploy-workflow.test.ts and ci-local.test.ts pass
-- [ ] 3.3 actionlint exits 0 with no output
-- [ ] 3.4 Gate proof: DEPLOY_ENABLED first conjunct in both job ifs; no executed gh workflow run / secret / variable call
-- [ ] 3.5 Deliberate breaks (gate removed, secret in run, bad expression, fixed concurrency group) go red and are restored
-- [ ] 3.6 Local gate green (baseline + delta)
+- [x] 3.1 Red first: deploy-workflow.test.ts fails, other files pass — 1ccb45a, 0cdc41f
+- [x] 3.2 Green: deploy-workflow.test.ts and ci-local.test.ts pass — 1ccb45a, 0cdc41f
+- [x] 3.3 actionlint exits 0 with no output — 1ccb45a, 0cdc41f
+- [x] 3.4 Gate proof: DEPLOY_ENABLED first conjunct in both job ifs; no executed gh workflow run / secret / variable call — 1ccb45a, 0cdc41f
+- [x] 3.5 Deliberate breaks (gate removed, secret in run, bad expression, fixed concurrency group) go red and are restored — 1ccb45a, 0cdc41f
+- [x] 3.6 Local gate green (baseline + delta) — 1ccb45a, 0cdc41f
 
 #### Manual
 
