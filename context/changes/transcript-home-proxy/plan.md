@@ -106,7 +106,11 @@ The phases follow research § Proposed phases unchanged.
 - **Never the value:** the engine reads the proxy variables only to decide `none|set` (`HTTPS_PROXY`, `https_proxy`,
   `HTTP_PROXY`, `http_proxy` non-empty → `set`). `ad-ops-root` prints only `proxy_file=none|set|invalid`. No `DRY:`
   line, audit line, stdout or stderr line of either may contain the value; `sanitizeDetail` replaces
-  `<scheme>://<userinfo>@` with `<scheme>://***@` as defence in depth.
+  `<scheme>://<userinfo>@` with `<scheme>://***@` as defence in depth. Precisely: the credentials are never printed;
+  the proxy host and port CAN appear in a yt-dlp row detail when the proxy refuses the TCP connection (`Unable to
+  connect to proxy … HTTPSConnection(host='<h>', port=<p>) … Connection refused`, research (b)) — accepted, see Known
+  risks (plan-review F4). `ad-ops-root` writes the env-file with bash builtins only (`printf`/redirection), never
+  through an external process whose argv would carry the value (plan-review F6).
 - **Engine header:** `probe-transcripts: <n> videos x 2 mechanisms proxy=<none|set>`. When a proxy variable is set
   but `NODE_USE_ENV_PROXY` is not `1`, one stderr line `probe-transcripts: a proxy is set but NODE_USE_ENV_PROXY is not
   1: youtube-transcript goes direct` (header still `proxy=set`).
@@ -122,9 +126,13 @@ The phases follow research § Proposed phases unchanged.
   exactly two `^summary mechanism=` lines; everything else (124, 137, 2, other codes, exit 1 without summaries) → a
   named message and exit 3. Exit codes: 0 all ok, 1 the probe ran and some pair is not ok, 2 usage, 3 the probe did not
   run.
-- **Cleanup and the existing trap:** the script already owns one `trap … EXIT` (audit line). Temp files and the lock
-  are removed by a cleanup function called from THAT trap (one trap, extended), never by a second `trap … EXIT` that
-  would replace the audit trap.
+- **Cleanup and the existing trap:** the script already owns one `trap … EXIT` (audit line). Temp files are removed by
+  a cleanup function called from THAT trap (one trap, extended), never by a second `trap … EXIT` that would replace
+  the audit trap. The lock file `$APP_DIR/.probe.lock` is NEVER removed (mirror `ad-deploy-root` `cmd_deploy`:
+  `exec 9>"$APP_DIR/.deploy.lock"; flock -n 9`): unlinking a flock file lets a waiter holding the old inode and a new
+  caller on a fresh inode run two probes at once (plan-review F2). Under the lock, before writing a new env-file,
+  remove stale `$APP_DIR/.probe-env.*` / stdout copies left by a SIGKILL with `find "$APP_DIR" -maxdepth 1 -name
+  '.probe-env.*' -type f -delete` (the script runs `set -f`: no glob) (plan-review F6).
 - **File checks portable to Bash 3.2 (macOS tests) and Ubuntu:** no `stat -c`/`stat -f`; use `[[ -L ]]`, `[[ -f ]]`
   and `find "$f" -maxdepth 0 -user <uid> ! -perm -g=r ! -perm -g=w ! -perm -o=r ! -perm -o=w` (or equivalent). The
   required owner is uid 0, except in dry-run (`AD_OPS_DRY_RUN=1`), where it is the invoking uid (tests run unprivileged;
@@ -167,7 +175,8 @@ case)
   env = parent env minus every case of `*_proxy`/`*_PROXY`/`NODE_USE_ENV_PROXY`/`NODE_OPTIONS`, plus the five lines
   with `<v> = http://probe:s3cret-value@127.0.0.1:<port>`; guard child as in Critical Implementation Details; then
   `tsx src/core/cli.ts probe-transcripts` (async, `cwd` a temp dir, timeout ≈ 60 s). Asserts: exit 1; header ends
-  `proxy=set`; 4 `mechanism=youtube-transcript result=error` rows with `detail="fetch failed: …"`; no `result=blocked`;
+  `proxy=set`; 4 `mechanism=youtube-transcript result=error` rows with `detail="fetch failed: Request was cancelled."` (the CONNECT-403 cause, research (a); if
+  Node reports another cause, pin the observed one and use the same string in Phase 3); no `result=blocked`;
   the proxy recorded ≥ 4 `CONNECT www.youtube.com:443`, each with credentials; the stub saw `HTTPS_PROXY` equal to
   `<v>` and an argv without `--proxy` and `-v`; stdout+stderr contain neither `s3cret-value` nor `127.0.0.1:<port>`;
   stderr has no `UNDICI-EHPA`.
@@ -244,7 +253,8 @@ gains exactly `--env-file <path under APP_DIR>` before the image, the copied env
 (credential and IP forms); (4) refusals with exit 3, no docker call, reason printed, value not printed: symlink,
 directory, mode `0644`, mode `0640`, two lines, empty, `https://…`, `http://10.0.0.1:8888`, `http://100.128.0.1:8888`,
 `http://1.2.3.4:80`, port `0`/`65536`/`080`, `%` in userinfo, a path, trailing spaces; (5) no `APP_TAG` → 3; (6)
-`No such image` → 3 + `pull it`; daemon error → 3 + `docker error:`; (7) lock busy → 3, no `docker run`; (8)
+`No such image` → 3 + `pull it`; daemon error → 3 + `docker error:`; (7) lock busy → 3, no `docker run`; after a run `.probe.lock` still exists and no `.probe-env.*` remains (a
+pre-seeded stale `.probe-env.x` is removed); (8)
 `docker rm -f ad-ops-probe` precedes `docker run`; (9) container exit 1 with two `summary mechanism=` lines → 1;
 exit 1 without them → 3; 124, 137, 125 → 3 with their messages; 0 → 0; (10) `status` prints `proxy_file=none|set|invalid`
 and `image_present=unknown` on a docker error that is not `No such image`; (11) help lists the exit codes.
@@ -317,8 +327,11 @@ container from the same image (`--entrypoint node -e '<inline CONNECT logger ans
 `ad-smoke-px-$$-proxy`); write a temp env-file with the five lines and `<v> = http://smoke:smoke-secret@ad-smoke-px-$$-proxy:3128`;
 run `probe-transcripts` with the probe hardening flags minus `--network none`, plus `--network <net> --env-file
 <file>`; assert exit 1, header `proxy=set`, 8 `result=error` rows, no `blocked`, `yt-dlp` rows' detail mentions
-`Unable to connect to proxy`, `youtube-transcript` rows' detail starts `fetch failed:` and matches neither `ENOTFOUND`
-nor `EAI_AGAIN` (direct DNS would), the proxy log (`docker logs`) has ≥ 8 `CONNECT www.youtube.com:443`, the output
+`Unable to connect to proxy`, `youtube-transcript` rows' detail is POSITIVELY the CONNECT-403 cause (`fetch failed:
+Request was cancelled.`, research (a) in-image; the same string `proxy.test.ts` pins in Phase 1) and matches neither
+`ENOTFOUND` nor `EAI_AGAIN` — the positive match is the proof, because the CONNECT count below is shared with yt-dlp
+(which alone makes ≥ 8 through retries) and Docker's DNS on `--internal` networks differs by version (plan-review F3),
+the proxy log (`docker logs`) has ≥ 8 `CONNECT www.youtube.com:443`, the output
 contains neither `smoke-secret` nor `UNDICI-EHPA`. A `trap` removes containers, network and file on every exit. The
 `image env` check also fails when `Config.Env` has any `*_PROXY`/`*_proxy`, `NODE_USE_ENV_PROXY` or `NODE_OPTIONS`.
 
@@ -332,7 +345,7 @@ proxy=set, no credentials in output` before `ALL PASSED`. Gate command (job `ima
 
 - `docker build --platform linux/amd64 -t ai-digest:local .` then `scripts/image-smoke.sh ai-digest:local` (sandbox disabled) prints the new PASS line and `ALL PASSED`; afterwards `docker network ls --filter name=ad-smoke-px` and `docker ps -a --filter name=ad-smoke-px` list nothing
 - Shellcheck over the full set (as in Phase 2) prints nothing
-- Deliberate break + meta-check: (a) drop `NODE_USE_ENV_PROXY=1` from the smoke env-file → the `youtube-transcript` detail check goes red (ENOTFOUND/EAI_AGAIN: direct) while the yt-dlp check stays green (meta-check: the two mechanisms are proven separately); (b) build a scratch image `FROM ai-digest:local` with `ENV HTTPS_PROXY=x` → the `image env` check goes red. Each restored, scratch image removed
+- Deliberate break + meta-check: (a) drop `NODE_USE_ENV_PROXY=1` from the smoke env-file → the positive `youtube-transcript` detail check goes red (direct: no `Request was cancelled.`) while the yt-dlp check stays green (meta-check: the two mechanisms are proven separately); (b) build a scratch image `FROM ai-digest:local` with `ENV HTTPS_PROXY=x` → the `image env` check goes red. Each restored, scratch image removed
 - Local gate green in contract order (sandbox disabled for Vitest; baseline + Phase 1 delta)
 
 #### Manual Verification:
@@ -368,7 +381,8 @@ tinyproxy`, `/etc/tinyproxy/tinyproxy.conf` with `Port 8888`, `Listen <Pi tailne
 only, `ConnectPort 443`, small `MaxClients`, systemd drop-in `After=tailscaled.service` + `Wants=` +
 `Restart=on-failure`, Tailscale ACL server → Pi:8888 only, check from another tailnet host gets 403; (2) server as root:
 `install -m 600 -o root -g root /dev/null /opt/ai-digest/transcript-proxy`, write one line `http://<Pi tailnet
-IP>:8888` with an editor (not `echo` into shell history), `ssh ad-ops status` shows `proxy_file=set`; (3)
+IP>:8888` with an editor (not `echo` into shell history), `ssh ad-ops status` shows `proxy_file=set`, and
+`/root/.docker/config.json` (if present) has no `proxies` key (it would give every container a proxy); (3)
 reachability bridge → tailnet: the `docker run --rm --pull never --entrypoint node <image> -e "<net.connect>"` one-liner
 from research (c) prints `ok`; (4) ops re-install from merged `main` (§ 3); (5) the new image on the server through
 `Deploy` (§ 13, after F-02's steps) or § 6; (6) `ssh ad-ops probe-transcripts` → expect `proxy_file=set`, header
@@ -400,7 +414,7 @@ still identical in `ad-ops-root`, `ad-deploy-root`, `image-smoke.sh`.
 
 #### Automated Verification:
 
-- Seam sweep: `rg -n "albo kontener nie zadziałał|exits 1 before docker" deploy scripts AGENTS.md` prints nothing; `rg -c "NODE_USE_ENV_PROXY=1" deploy/ops/ad-ops-root scripts/image-smoke.sh src/core/transcripts/proxy.test.ts deploy/README.md` counts ≥ 1 in each; `rg -c "transcript-proxy" deploy/ops/ad-ops-root deploy/ops/install-ops.test.sh deploy/README.md` ≥ 1 in each; `rg -c -F -- "--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges" deploy/ops/ad-ops-root deploy/ops/ad-deploy-root scripts/image-smoke.sh` ≥ 1 in each; `rg -n "HTTPS_PROXY|NODE_USE_ENV_PROXY" Dockerfile docker/ deploy/ops/install-ops.sh` prints nothing; `follow-ups/review-fixes.md` has 5 `Trigger:` lines
+- Seam sweep: `rg -n "albo kontener nie zadziałał|exits 1 before docker" deploy scripts AGENTS.md` prints nothing; `rg -c "NODE_USE_ENV_PROXY=1" deploy/ops/ad-ops-root scripts/image-smoke.sh src/core/transcripts/proxy.test.ts deploy/README.md` counts ≥ 1 in each; `rg -c "transcript-proxy" deploy/ops/ad-ops-root deploy/ops/install-ops.test.sh deploy/README.md` ≥ 1 in each; `rg -c -F -- "--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges" deploy/ops/ad-ops-root scripts/image-smoke.sh` ≥ 1 in each, and `rg -c -F -- '--tmpfs "/tmp:rw,exec,nosuid,nodev,size=256m"' deploy/ops/ad-deploy-root` ≥ 1 (its `smoke` `hard=` array quotes the value and breaks the line before `--cap-drop`, so the one-line literal cannot match there; `ad-deploy-root` is out of scope — plan-review F1); `rg -n "HTTPS_PROXY|NODE_USE_ENV_PROXY" Dockerfile docker/ deploy/ops/install-ops.sh` prints nothing; `follow-ups/review-fixes.md` has 5 `Trigger:` lines
 - `rule files`: `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` prints PASS
 - Scope: `git diff main --stat` lists only `src/core/transcripts/*`, `src/core/run-probe-transcripts*`, `deploy/ops/ad-ops-root`, `deploy/ops/ad-ops.test.ts`, `deploy/ops/install-ops.test.sh`, `scripts/image-smoke.sh`, `deploy/README.md`, `AGENTS.md`, `context/foundation/roadmap.md` and the change dir
 - Deliberate break + meta-check: rename `proxy_file=` to `proxy-file=` in `deploy/README.md` § 14 only → the key check `rg -c "proxy_file=" deploy/ops/ad-ops-root deploy/README.md` shows the README count drop to the § 12 mention only; restore (meta-check: the grep catches a drifted key, not merely the file's existence)
@@ -489,6 +503,18 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 - **`docker inspect` shows `Config.Env` (the value) while the probe container exists** — root/docker group only,
   `--rm` removes it; accepted.
 - **Friday dependency on the Pi** (S-07) — out of scope here; S-07 inherits the rule.
+- **Proxy host:port in a yt-dlp row** (plan-review F4): when the proxy refuses the TCP connection, yt-dlp's error names
+  `host='<h>', port=<p>`, which lands in the row detail (credentials do not; `sanitizeDetail` scrubs `://user:pass@`).
+  Accepted: host:port of a tailnet IP or a paid proxy is not a credential, and `ssh ad-ops probe-transcripts` output
+  reaches only the maintainer. The § 14 runbook says to check a row before pasting it into § 12 „Wyniki”.
+- **Docker CLI proxy injection** (plan-review F5): a `proxies` block in root's `~/.docker/config.json` (or Docker
+  Desktop's proxy setting on the Mac) makes the docker CLI add `HTTP_PROXY`/`http_proxy`/`HTTPS_PROXY`/`https_proxy`
+  to EVERY container it starts; lowercase wins in Node and yt-dlp, so it would override the env-file and break "only
+  the probe container". The server has none today (nothing in the repo writes it); § 14 step 2 adds a check that
+  `/root/.docker/config.json` has no `proxies` key. On the Mac the smoke fails closed (internal network), never leaks.
+- **`NODE_OPTIONS=--disable-warning=UNDICI-EHPA`** — verified at plan review on Node v22.22.3 (plain `node`, offline,
+  `HTTPS_PROXY=http://127.0.0.1:9`): warning suppressed, `fetch failed ECONNREFUSED`; Phase 1 still confirms it under
+  `tsx` (sandbox blocked tsx IPC at review).
 
 ## Autonomous decisions
 
