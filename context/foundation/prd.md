@@ -124,7 +124,7 @@ Jeden użytkownik, bez logowania i ról. Fazę 1 obsługuje się z wiersza polec
 ## Open Questions
 
 1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Rozstrzygnięte 2026-11-06: autor wybiera subskrypcję z długoterminowym tokenem. Zasady dostawcy nie dają wyraźnej zgody na ten przypadek; ryzyko przyjęte świadomie. Zużycie limitów do zmierzenia na pierwszym prawdziwym runie. Owner: autor. Block: no.
-2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Owner: autor. By: początek implementacji. Block: yes.
+2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Rozstrzygnięte 2026-11-09: nie bezpośrednio. Sprawdzenie na docelowym serwerze: oba mechanizmy zablokowane dla wszystkich filmów; z domowego adresu autora działają. Autor wybiera kierowanie samego pobierania transkryptów przez pośrednika w swojej sieci domowej, na stale włączonym urządzeniu, dostępnego tylko w prywatnej sieci autora; reszta serwera nie korzysta z pośrednika. Zapas: płatny pośrednik z adresami domowymi, przez to samo ustawienie. Ryzyko przyjęte: urządzenie musi działać w czasie piątkowego runu, a domowy adres też może zostać zablokowany. Owner: autor. Block: no, gdy sprawdzenie przez pośrednika przejdzie na serwerze.
 3. **Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają?** — Owner: autor. By: pierwszy etap implementacji.
 4. **Jaki jest limit prób dla nieudanych pozycji?** — Owner: autor. By: planowanie etapu.
 5. **Czy blogi dostają werdykt jak filmy?** §5 pokazuje je w osobnej sekcji, bez grupowania według werdyktu. — Owner: autor. By: planowanie etapu blogów.
