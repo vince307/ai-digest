@@ -109,7 +109,8 @@ the runbook that uses it).
   redeploy of the same sha keeps the old `PREV_TAG`); write to `deploy.env.tmp` (root 644), `mv -f`.
   `ad-ops-root` `read_tag` keeps reading it unchanged.
 - **Retention `KEEP_IMAGES=3`:** among `$IMAGE` tags, never remove `APP_TAG` or `PREV_TAG`; keep the newest up to 3
-  in total; `docker image rm` without `-f`, failures ignored (an image used by a container stays).
+  in total ("newest" = `docker image ls --format '{{.CreatedAt}} {{.Tag}}'` sorted descending, ties broken by tag,
+  only 40-hex tags considered — other tags are never touched); `docker image rm` without `-f`, failures ignored (an image used by a container stays).
 - **Stdin through `sudo`:** Ubuntu 24.04 sudoers has `Defaults use_pty`; the installer container test must prove the
   token line arrives (rejected-token vs empty-stdin messages differ) — the run cannot test it on the server.
 - **Workflow job `if`s (exact strings, the YAML test pins them):** `build`: `vars.DEPLOY_ENABLED == 'true' &&
@@ -118,6 +119,22 @@ the runbook that uses it).
   needs.build.outputs.skip != 'true'`.
 - **Token to the server:** only the `deploy` job's token (`packages: read`), only as `printf '%s\n' "$GITHUB_TOKEN" |
   ssh … "deploy $SHA"`; `${{ secrets.* }}` appears only under `env:`/`with:`, never inside a `run:` string.
+- **No expression inside `run:` (plan review F2):** no `run:` string contains `${{` at all. `inputs.sha`,
+  `github.event.*` (the status `context`/`description`/`target_url` are free text set by whoever posts the status),
+  `github.actor`, secrets and step outputs reach shell code only through `env:` — as in `image.yml` today.
+- **Concurrency key (plan review F1):** workflow-level concurrency applies to every run, including the skipped
+  noise runs that every `ci-local` status (pending, failure, PR branches) creates, and a newly queued run in a group
+  CANCELS the pending one. A fixed `group: deploy` would let a noise status cancel a queued real deploy while another
+  deploy runs. Exact form (the YAML test pins it):
+  `group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.context == 'ci-local' && github.event.state
+  == 'success' && github.event.sha == github.sha)) && 'deploy' || format('deploy-noise-{0}', github.run_id) }}`,
+  `cancel-in-progress: false`. Candidate runs share `deploy`; noise runs each get their own group.
+- **Dispatch needs the checks too (plan review F3):** besides ref `main`, 40-hex and the compare check, step `Resolve
+  commit SHA` requires the sha's `ci-local` status to be `success` (`gh api repos/$GITHUB_REPOSITORY/commits/$SHA/status
+  --jq '[.statuses[] | select(.context == "ci-local") | .state][0]'`; `build` gets `statuses: read`). Otherwise
+  `::error::` and exit 1 before login. So both paths deploy only main commits whose checks passed (roadmap outcome).
+  Checked 2026-11-09: the server's current `2853e38…` and `main` both have `ci-local` `success`, so the rollback
+  drill target passes.
 
 ## Phase 1: `ad-deploy` forced command and `ad-deploy-root`, test-first
 
@@ -272,11 +289,13 @@ The gated workflow, proven without dispatching it, and actionlint added to the g
 **Intent**: Parse `.github/workflows/deploy.yml` with the `yaml` dependency and pin the safety properties.
 
 **Contract**: asserts — `name: Deploy`; `on` keys exactly `status` and `workflow_dispatch` (input `sha` required,
-type string); top-level `permissions` `contents: read`; `concurrency` group `deploy`, `cancel-in-progress: false`;
+type string); top-level `permissions` `contents: read`; `concurrency` group equals the exact expression in Critical
+Implementation Details (candidate → `deploy`, noise → per-run group), `cancel-in-progress: false`;
 jobs exactly `build`, `deploy`; each job's `if` starts with `vars.DEPLOY_ENABLED == 'true' &&` and equals the exact
-strings in Critical Implementation Details; `build` permissions `contents: read, packages: write`; `deploy`
-permissions `contents: read, packages: read` and `needs: build`; every `uses:` matches `@[0-9a-f]{40}`; no `run:`
-contains `${{ secrets.`; exactly one `run:` contains `| ssh` and it pipes `"$GITHUB_TOKEN"` into `ssh` with
+strings in Critical Implementation Details; `build` permissions `contents: read, packages: write, statuses: read`;
+`deploy` permissions `contents: read, packages: read` and `needs: build`; every `uses:` matches `@[0-9a-f]{40}`; no
+`run:` contains `${{` at all; step `Resolve commit SHA` checks the `ci-local` state on dispatch; exactly one `run:`
+contains `| ssh` and it pipes `"$GITHUB_TOKEN"` into `ssh` with
 `deploy "$SHA"` (no token in argv); the tailscale step uses `064b10558093f38325e838ddea35486bdc6b1d5c` with
 `tags: tag:ci`; the build step sets label `org.opencontainers.image.revision`; `build` runs `scripts/image-smoke.sh`
 before the push step.
@@ -287,7 +306,7 @@ before the push step.
 
 **Intent**: CoiledSpring's shape adapted. `build`: step `Resolve commit SHA` (dispatch: ref must be `main`, input sha
 40-hex, and `gh api repos/$GITHUB_REPOSITORY/compare/$SHA...main --jq .status` ∈ {`ahead`, `identical`} so only main
-commits deploy; status: sha = event sha, re-check `gh api …/commits/main --jq .sha`, differs → `skip=true`, exit 0);
+commits deploy, and the sha's `ci-local` status is `success` (Critical Implementation Details); status: sha = event sha, re-check `gh api …/commits/main --jq .sha`, differs → `skip=true`, exit 0);
 login; on dispatch `docker manifest inspect` → skip build when present; checkout `ref: sha`, buildx, build (load,
 amd64, revision label), `scripts/image-smoke.sh`, push. `deploy`: tailscale (OAuth, `tag:ci`), configure ssh (user
 `ad-deploy`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST`, `StrictHostKeyChecking yes`), step `Deploy`
@@ -310,7 +329,8 @@ actionlint step; header comment: dispatch-only fallback until the first real Dep
 
 **File**: `scripts/ci-local.sh` (`job_ops_check`), `scripts/ci-local.test.ts`
 
-**Intent**: New constant `ACTIONLINT_IMAGE="rhysd/actionlint:1.7.7"`; after shellcheck print `::: actionlint` and run
+**Intent**: New constant `ACTIONLINT_IMAGE="rhysd/actionlint:1.7.7"`; after shellcheck print `::: actionlint`,
+`ensure_image "$ACTIONLINT_IMAGE"` (as for `SHELLCHECK_IMAGE`), and run
 `docker_ run --rm --name "ad-ci-$run-actionlint" --label ad-ci-local --label "ad-ci-local.run=$run" -v
 "$tmp/tree:/repo:ro" -w /repo "$ACTIONLINT_IMAGE"` (failure → `rc=1`). Header comment of the script names it. One
 test: ops-check invokes the actionlint image on the tree.
@@ -325,12 +345,12 @@ test: ops-check invokes the actionlint image on the tree.
 - Green: `node_modules/.bin/vitest run scripts/deploy-workflow.test.ts scripts/ci-local.test.ts` passes
 - actionlint: `docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7` (sandbox disabled) exits 0 with no output
 - Gate proof (the skipped path): the test asserts `vars.DEPLOY_ENABLED == 'true'` as the first conjunct of both job `if`s; `rg -n "gh workflow run|gh secret|gh variable" scripts deploy .github` prints only documentation lines (no executed call)
-- Deliberate break + meta-check: (a) drop `vars.DEPLOY_ENABLED == 'true' &&` from `deploy`'s `if` → the YAML test goes red (actionlint stays green: the gate is a policy only the test holds); (b) put `${{ secrets.GITHUB_TOKEN }}` inside the deploy `run:` → the YAML test goes red; (c) an invalid expression (`github.event.sate`) → actionlint goes red. Each restored; handoff records (a)'s meta-check
+- Deliberate break + meta-check: (a) drop `vars.DEPLOY_ENABLED == 'true' &&` from `deploy`'s `if` → the YAML test goes red (actionlint stays green: the gate is a policy only the test holds); (b) put `${{ secrets.GITHUB_TOKEN }}` inside the deploy `run:` → the YAML test goes red; (c) an invalid expression (`github.event.sate`) → actionlint goes red; (d) a fixed `group: deploy` → the YAML test goes red. Each restored; handoff records (a)'s meta-check
 - Local gate green in contract order (sandbox disabled for Vitest; baseline + Phase 1 delta + 1 file + the new tests); `pnpm build`
 
 #### Manual Verification:
 
-- [reviewer] Read `deploy.yml` against research (a)/(b)/(f): a `pending`/`failure` status, a non-`ci-local` context, a non-tip sha and a dispatch from a non-main ref or with a non-main sha all end skipped or refused before any secret is used
+- [reviewer] Read `deploy.yml` against research (a)/(b)/(f): a `pending`/`failure` status, a non-`ci-local` context, a non-tip sha and a dispatch from a non-main ref, with a non-main sha or with a sha lacking `ci-local` `success` all end skipped or refused before any secret is used, and a noise run cannot cancel a queued real deploy (concurrency key)
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <PR head sha> ops-check` has a line matching `^::: actionlint$` after `^::: shellcheck \(12 files\)$` — the same line kinds seen as `::: installer test` and `::: shellcheck (9 files)` in `scripts/ci-local.sh --log 661c2aa5c5c1636e0b0e9acb2da06e0c84b712a1 ops-check`
 
 **Implementation Note**: Never `gh workflow run`; the first dispatch is a `[human]` row.
@@ -371,7 +391,8 @@ secrets `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`; (3) deploy key on the Mac (`ssh
 `/home/ad-deploy/.ssh/authorized_keys` with `restrict,command="/usr/local/sbin/ad-deploy"`, host key into
 `DEPLOY_KNOWN_HOSTS`, secrets `DEPLOY_SSH_KEY`, `DEPLOY_HOST`; (4) re-install ops (§ 3); (5) variable
 `DEPLOY_ENABLED=true`; (6) first deploy (dispatch with `main`'s sha) + `scripts/prod-verify.sh <sha>`; (7) rollback
-drill (dispatch with `PREV_TAG`) + verify; (8) revoke PAT `ai_digest_pull`; disabling = delete the variable. § 1 lists
+drill (dispatch with `PREV_TAG`) + verify; (8) revoke PAT `ai_digest_pull`; disabling = delete the variable. A short
+„Model zaufania” note: who can fire a deploy (push access, status posters) and what `ad-deploy` bounds (Known risks). § 1 lists
 the new files, § 6 becomes the manual fallback, § 9 names `prod-verify.sh`, § 10 notes GHCR-side retention by hand.
 
 **Contract**: § 13 exists; secret/variable names identical to `deploy.yml`.
@@ -416,7 +437,7 @@ beyond the deliberate shim copy.
 - [human] First real deploy: dispatch `Deploy` with `main`'s sha (or let the next merge's `ci-local` success fire it), then `scripts/prod-verify.sh <sha>` exits 0 (§ 13 step 6)
 - [human] Rollback drill: dispatch `Deploy` with the previous sha, `scripts/prod-verify.sh <prev sha>` exits 0, then redeploy `main` (§ 13 step 7)
 - [human] Revoke the old PAT `ai_digest_pull` (§ 13 step 8); apply the handoff's "Profile change:" (`DEPLOY_*`/`PROD_*`) through `/10x-autonomous-run --setup`; then F-02 → `done` through `/10x-roadmap`
-- [human] Confirm or reverse the run's deviations from the design: two jobs instead of one, the `ad-deploy` account, `Image` kept as a fallback (`## Autonomous decisions`)
+- [human] Confirm or reverse the run's deviations from the design: two jobs instead of one, the `ad-deploy` account, `Image` kept as a fallback, dispatch requiring `ci-local` `success` (`## Autonomous decisions`)
 
 **Implementation Note**: The `[human]` rows stay unchecked at archive; the run never touches the server, secrets,
 variables or GHCR.
@@ -500,6 +521,16 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 - **A `ci-local` `success` later overwritten by `error`** already fired the deploy (follow-up); the server smoke is
   the guard.
 - **Skipped-run noise** in the Actions list (every status creates a run).
+- **Trust boundary = push access (plan review F4).** The deploy secrets are repository secrets: any workflow on any
+  pushed branch (the maintainer's or the run's) can read them, and the main-only checks live in a workflow file that
+  a branch can replace. What such a workflow can do is bounded by `ad-deploy` (pull + verify + tag one
+  `ghcr.io/vince307/ai-digest` image; no shell, no docker group). Environment secrets with a `main`-only deployment
+  branch policy would close it but need a paid plan for a private repo; § 13 states the trust model and the option.
+- **Status sender not checked (plan review F5).** Anyone who may post a commit status (repo writers, an App with
+  `statuses: write`) can fire a deploy of `main`'s tip; today that is only the maintainer. A
+  `github.event.sender.login == github.repository_owner` conjunct is the upgrade if an App ever gets that scope.
+- **Rollback refuses a sha without `ci-local` `success`** (F3): an emergency rollback to such a sha needs the § 6
+  manual path.
 
 ## Autonomous decisions
 
@@ -531,6 +562,10 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 - **Roadmap F-02 → `planning` committed with this plan** (contract override of the skill's "do not commit"); archive
   sets `in-progress`, never `done`; S-07 stays `proposed`.
 - **No decision against the PRD's literal text** (PRD is silent on deploy mechanics, research Open Questions).
+- **Plan review (2026-11-09)**: concurrency key split candidate/noise runs (F1); no `${{` inside any `run:` (F2);
+  dispatch also requires the sha's `ci-local` `success` (F3, tightens the design's "any sha for deploy or rollback"
+  toward the roadmap's "only after the checks" → part of `[human]` row 4.17). Would change it: the maintainer wanting
+  rollback to unchecked shas through the workflow.
 - **No questions, no subagents**: research answered every codebase question; the interview is replaced by the
   decisions above (unattended run). Would change it: an interactive session.
 
@@ -575,7 +610,7 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 - [ ] 3.2 Green: deploy-workflow.test.ts and ci-local.test.ts pass
 - [ ] 3.3 actionlint exits 0 with no output
 - [ ] 3.4 Gate proof: DEPLOY_ENABLED first conjunct in both job ifs; no executed gh workflow run / secret / variable call
-- [ ] 3.5 Deliberate breaks (gate removed, secret in run, bad expression) go red and are restored
+- [ ] 3.5 Deliberate breaks (gate removed, secret in run, bad expression, fixed concurrency group) go red and are restored
 - [ ] 3.6 Local gate green (baseline + delta)
 
 #### Manual
@@ -606,4 +641,4 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 - [ ] 4.14 [human] First real deploy and prod-verify.sh exits 0
 - [ ] 4.15 [human] Rollback drill to the previous sha, verify, redeploy main
 - [ ] 4.16 [human] Revoke PAT ai_digest_pull, apply the Profile change, F-02 to done through /10x-roadmap
-- [ ] 4.17 [human] Confirm or reverse the deviations: two jobs, ad-deploy account, Image kept as fallback
+- [ ] 4.17 [human] Confirm or reverse the deviations: two jobs, ad-deploy account, Image kept as fallback, dispatch needs ci-local success
