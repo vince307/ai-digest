@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# The only code the `ad-deploy` account runs as root (sudoers: `ad-deploy ALL=(root) NOPASSWD: /usr/local/sbin/ad-deploy-root`).
+# The sudo rule allows any arguments, so every command and argument is validated here. `deploy <sha>` reads ONE token
+# line from stdin (never argv, never printed), pulls exactly $IMAGE:<sha> with a throwaway docker config, verifies the
+# image, and only then rewrites $APP_DIR/deploy.env (parsed, never sourced). Bash 3.2 compatible.
+# Tests: AD_DEPLOY_DRY_RUN=1 prints docker commands to fd 3 (stderr) instead of hiding them and skips the root check;
+# AD_DEPLOY_APP_DIR overrides the app dir; AD_DEPLOY_TEST_PATH (dry-run only) prepends stubs to PATH.
+set -euf -o pipefail
+
+APP_DIR="${AD_DEPLOY_APP_DIR:-/opt/ai-digest}"
+DRY_RUN="${AD_DEPLOY_DRY_RUN:-0}"
+IMAGE="ghcr.io/vince307/ai-digest"
+GHCR_USER="vince307"
+KEEP_IMAGES=3
+SAFE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+if [[ "$DRY_RUN" == 1 && -n "${AD_DEPLOY_TEST_PATH:-}" ]]; then
+  export PATH="$AD_DEPLOY_TEST_PATH:$SAFE_PATH"
+else
+  export PATH="$SAFE_PATH"
+fi
+export LC_ALL=C
+if [[ "$DRY_RUN" == 1 ]]; then
+  exec 3>&2
+fi
+
+usage() {
+  cat <<'EOT'
+ad-deploy commands:
+  help                 this list
+  status               app_tag, prev_tag (from deploy.env), image_present
+  deploy <sha>         pull $IMAGE:<sha> (registry token on stdin), verify, set APP_TAG
+EOT
+}
+
+fail_usage() {
+  echo "ad-deploy: $1" >&2
+  usage >&2
+  exit 2
+}
+
+# run <cmd>...: the one place a docker command is executed; in dry-run it is also printed to fd 3.
+run() {
+  if [[ "$DRY_RUN" == 1 ]]; then
+    {
+      printf 'DRY:'
+      printf ' %q' "$@"
+      printf '\n'
+    } >&3
+  fi
+  "$@"
+}
+
+audit() {
+  if [[ "$DRY_RUN" == 1 ]]; then
+    echo "AUDIT: $*" >&2
+  else
+    logger -t ad-deploy -- "user=${SUDO_USER:-root} $*" || true
+  fi
+}
+
+die() {
+  echo "ad-deploy: $1" >&2
+  exit 1
+}
+
+# deploy.env is root-owned data, never sourced: read one key, print it only when it is a full commit sha.
+read_tag() {
+  local value=""
+  if [[ -f "$APP_DIR/deploy.env" ]]; then
+    value="$(sed -n "s/^[[:space:]]*$1=//p" "$APP_DIR/deploy.env" | tail -n 1)"
+    value="${value%\"}"
+    value="${value#\"}"
+  fi
+  if [[ -z "$value" ]]; then
+    echo "none"
+  elif [[ "$value" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "$value"
+  else
+    echo "invalid"
+  fi
+}
+
+image_present() {
+  run docker image inspect --format '{{.Id}}' "$IMAGE:$1" >/dev/null 2>&1
+}
+
+cmd_status() {
+  local tag present="unknown"
+  tag="$(read_tag APP_TAG)"
+  if [[ "$tag" != none && "$tag" != invalid ]]; then
+    present="no"
+    if image_present "$tag"; then
+      present="yes"
+    fi
+  fi
+  echo "app_tag=$tag"
+  echo "prev_tag=$(read_tag PREV_TAG)"
+  echo "image=$IMAGE"
+  echo "image_present=$present"
+}
+
+CFG_DIR=""
+
+# Fixed argv, no caller input: same hardening as ad-ops-root and scripts/image-smoke.sh, plus --network none.
+smoke() {
+  local sha="$1" out rc=0
+  local -a hard=(--rm --pull never --network none --read-only --tmpfs "/tmp:rw,exec,nosuid,nodev,size=256m"
+    --cap-drop ALL --security-opt no-new-privileges --memory 512m)
+  run docker run "${hard[@]}" --entrypoint node -w /app "$IMAGE:$sha" \
+    -e "const D=require('better-sqlite3');const d=new D(':memory:');if(d.prepare('select 1 as x').get().x!==1)process.exit(1)" \
+    >/dev/null 2>&1 || die "smoke failed: better-sqlite3 does not load in $IMAGE:$sha"
+  out="$(run docker run "${hard[@]}" "$IMAGE:$sha" 2>&1)" || rc=$?
+  if [[ "$rc" != 2 || "$out" != *Usage:* ]]; then
+    die "smoke failed: $IMAGE:$sha without a command must exit 2 with Usage: (exit $rc)"
+  fi
+}
+
+write_env() {
+  local sha="$1" old prev tmp="$APP_DIR/deploy.env.tmp"
+  old="$(read_tag APP_TAG)"
+  prev=""
+  if [[ "$old" =~ ^[0-9a-f]{40}$ && "$old" != "$sha" ]]; then
+    prev="$old"
+  elif [[ "$old" == "$sha" ]]; then
+    prev="$(read_tag PREV_TAG)"
+    [[ "$prev" =~ ^[0-9a-f]{40}$ ]] || prev=""
+  fi
+  {
+    if [[ -f "$APP_DIR/deploy.env" ]]; then
+      grep -Ev '^[[:space:]]*(APP_TAG|PREV_TAG)=' "$APP_DIR/deploy.env" || true
+    fi
+    echo "APP_TAG=$sha"
+    if [[ -n "$prev" ]]; then
+      echo "PREV_TAG=$prev"
+    fi
+  } >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$APP_DIR/deploy.env"
+}
+
+# Keep APP_TAG, PREV_TAG and the newest others up to KEEP_IMAGES in total; only 40-hex tags are ever considered.
+prune() {
+  local app prev kept=0 tag line
+  app="$(read_tag APP_TAG)"
+  prev="$(read_tag PREV_TAG)"
+  [[ "$app" =~ ^[0-9a-f]{40}$ ]] && kept=$((kept + 1))
+  [[ "$prev" =~ ^[0-9a-f]{40}$ && "$prev" != "$app" ]] && kept=$((kept + 1))
+  while IFS= read -r line; do
+    tag="${line##* }"
+    [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || continue
+    [[ "$tag" == "$app" || "$tag" == "$prev" ]] && continue
+    if ((kept < KEEP_IMAGES)); then
+      kept=$((kept + 1))
+    else
+      run docker image rm "$IMAGE:$tag" >/dev/null 2>&1 || true
+    fi
+  done < <(run docker image ls --format '{{.CreatedAt}} {{.Tag}}' "$IMAGE" 2>/dev/null | sort -r)
+}
+
+cleanup() {
+  if [[ -n "$CFG_DIR" ]]; then
+    rm -rf "$CFG_DIR"
+  fi
+}
+
+cmd_deploy() {
+  local sha="$1" token="" label
+  # One line, at most 256 chars, 10 s; never echoed. EOF or timeout leaves it empty.
+  IFS= read -r -t 10 -n 256 token || true
+  exec 9>"$APP_DIR/.deploy.lock"
+  flock -n 9 || die "another deploy is running"
+
+  if ! image_present "$sha"; then
+    [[ "$token" =~ ^[A-Za-z0-9_]{20,255}$ ]] || die "image $IMAGE:$sha is absent and no valid registry token was given on stdin"
+    CFG_DIR="$(mktemp -d)"
+    printf '%s\n' "$token" | run docker --config "$CFG_DIR" login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null 2>&1 ||
+      die "registry login failed"
+    token=""
+    run docker --config "$CFG_DIR" pull "$IMAGE:$sha" >/dev/null 2>&1 || die "pull of $IMAGE:$sha failed"
+    run docker --config "$CFG_DIR" logout ghcr.io >/dev/null 2>&1 || true
+    cleanup
+    CFG_DIR=""
+    image_present "$sha" || die "image $IMAGE:$sha missing after pull"
+  fi
+
+  label="$(run docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE:$sha" 2>/dev/null || true)"
+  if [[ -z "$label" || "$label" == "<no value>" ]]; then
+    echo "note: revision label absent on $IMAGE:$sha"
+  elif [[ "$label" != "$sha" ]]; then
+    die "revision label $label does not match $sha"
+  fi
+
+  smoke "$sha"
+  write_env "$sha"
+  prune
+  echo "app_tag=$sha"
+  echo "prev_tag=$(read_tag PREV_TAG)"
+  echo "result=deployed"
+}
+
+if [[ "$DRY_RUN" != 1 && $EUID -ne 0 ]]; then
+  echo "ad-deploy: error: must run as root through sudo" >&2
+  exit 1
+fi
+if [[ $# -eq 0 ]]; then
+  fail_usage "no command"
+fi
+
+command="$1"
+shift
+args="$*"
+audit "$command${args:+ $args}"
+rc=0
+trap 'rc=$?; cleanup; audit "result exit=$rc $command${args:+ $args}"' EXIT
+
+case "$command" in
+  help | status)
+    [[ $# -eq 0 ]] || fail_usage "$command takes no arguments"
+    ;;
+  deploy)
+    [[ $# -eq 1 ]] || fail_usage "deploy takes exactly one argument: the full 40-hex commit sha"
+    [[ "$1" =~ ^[0-9a-f]{40}$ ]] || fail_usage "deploy: not a full lowercase 40-hex commit sha"
+    ;;
+esac
+
+case "$command" in
+  help) usage ;;
+  status) cmd_status ;;
+  deploy) cmd_deploy "$1" ;;
+  *) fail_usage "unknown command: $command" ;;
+esac

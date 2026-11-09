@@ -577,11 +577,11 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 
 #### Automated
 
-- [ ] 1.1 Red first: ad-deploy.test.ts fails on the missing scripts, other files pass
-- [ ] 1.2 Green: ad-deploy.test.ts passes every listed case
-- [ ] 1.3 Shell syntax and shellcheck clean on ad-deploy and ad-deploy-root
-- [ ] 1.4 Deliberate breaks (write before smoke, token in argv, key exclusion) go red and are restored
-- [ ] 1.5 Local gate green (baseline + delta)
+- [x] 1.1 Red first: ad-deploy.test.ts fails on the missing scripts, other files pass
+- [x] 1.2 Green: ad-deploy.test.ts passes every listed case
+- [x] 1.3 Shell syntax and shellcheck clean on ad-deploy and ad-deploy-root
+- [x] 1.4 Deliberate breaks (write before smoke, token in argv, key exclusion) go red and are restored
+- [x] 1.5 Local gate green (baseline + delta)
 
 #### Manual
 

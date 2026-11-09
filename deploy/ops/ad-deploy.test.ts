@@ -1,0 +1,303 @@
+// Forced command `ad-deploy` and root script `ad-deploy-root`, spawned through /bin/bash (Bash 3.2 on macOS) with stubs.
+// No network, Docker, flock or sudo: stubs record argv (and the stdin a `docker login` received); root-script tests
+// run in dry-run mode. Mirrors deploy/ops/ad-ops.test.ts.
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+const SHIM = resolve("deploy/ops/ad-deploy");
+const ROOT = resolve("deploy/ops/ad-deploy-root");
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const OLD = "a".repeat(40);
+const IMG = "ghcr.io/vince307/ai-digest";
+const TOKEN = "ghs_SecretTokenValue0123456789abcd";
+const HARDENED =
+  "--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges";
+
+let dir: string;
+let appDir: string;
+let stubBin: string;
+let log: string;
+let stdinLog: string;
+let pulled: string;
+
+function stub(name: string, body: string) {
+  writeFileSync(join(stubBin, name), `#!/bin/bash\n${body}\n`);
+  chmodSync(join(stubBin, name), 0o755);
+}
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "ad-deploy-test-"));
+  appDir = join(dir, "app");
+  stubBin = join(dir, "bin");
+  log = join(dir, "stub.log");
+  stdinLog = join(dir, "stdin.log");
+  pulled = join(dir, "pulled");
+  mkdirSync(appDir);
+  mkdirSync(stubBin);
+  stub("sudo", 'echo "SUDO $*" >>"$STUB_LOG"\ncat >>"$STUB_STDIN_LOG"\nexit "${STUB_EXIT:-0}"');
+  stub("logger", 'echo "LOGGER $*" >>"$STUB_LOG"');
+  stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
+  stub(
+    "docker",
+    `echo "DOCKER $*" >>"$STUB_LOG"
+CFG=""
+if [[ "$1" == --config ]]; then CFG="$2"; shift 2; fi
+case "$1" in
+  login) [[ -d "$CFG" ]] || exit 9; echo "CFGDIR $CFG" >>"$STUB_LOG"; cat >>"$STUB_STDIN_LOG"; exit "\${STUB_LOGIN_EXIT:-0}" ;;
+  logout) exit 0 ;;
+  pull) touch "$STUB_PULLED"; exit "\${STUB_PULL_EXIT:-0}" ;;
+  image)
+    case "$2" in
+      inspect)
+        case "$*" in *Labels*) echo "\${STUB_LABEL:-}"; exit 0 ;; esac
+        if [[ "\${STUB_PRESENT:-0}" == 1 || -f "$STUB_PULLED" ]]; then exit 0; else exit 1; fi ;;
+      ls) printf '%s' "\${STUB_LS:-}"; exit 0 ;;
+      rm) exit 0 ;;
+    esac ;;
+  run)
+    case "$*" in
+      *--entrypoint*) exit "\${STUB_SMOKE1_EXIT:-0}" ;;
+      *) echo "Usage: ai-digest <command>" >&2; exit "\${STUB_SMOKE2_EXIT:-2}" ;;
+    esac ;;
+esac
+exit 0`,
+  );
+});
+beforeEach(() => {
+  writeFileSync(log, "");
+  writeFileSync(stdinLog, "");
+  rmSync(pulled, { force: true });
+  rmSync(join(appDir, "deploy.env"), { force: true });
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+function shim(command: string, input = "", env: Record<string, string> = {}) {
+  const r = spawnSync("/bin/bash", [SHIM], {
+    encoding: "utf8",
+    input,
+    env: {
+      PATH: `${stubBin}:${process.env.PATH}`,
+      SSH_ORIGINAL_COMMAND: command,
+      STUB_LOG: log,
+      STUB_STDIN_LOG: stdinLog,
+      ...env,
+    } as unknown as NodeJS.ProcessEnv,
+  });
+  return { code: r.status, out: r.stdout, err: r.stderr, log: readFileSync(log, "utf8") };
+}
+
+function root(args: string[], env: Record<string, string> = {}, input = "") {
+  const r = spawnSync("/bin/bash", [ROOT, ...args], {
+    encoding: "utf8",
+    input,
+    env: {
+      PATH: process.env.PATH,
+      AD_DEPLOY_DRY_RUN: "1",
+      AD_DEPLOY_APP_DIR: appDir,
+      AD_DEPLOY_TEST_PATH: stubBin,
+      STUB_LOG: log,
+      STUB_STDIN_LOG: stdinLog,
+      STUB_PULLED: pulled,
+      ...env,
+    } as unknown as NodeJS.ProcessEnv,
+  });
+  return { code: r.status, out: r.stdout, err: r.stderr, log: readFileSync(log, "utf8") };
+}
+
+const unescape = (t: string) => t.replace(/\\/g, "");
+const envPath = () => join(appDir, "deploy.env");
+const writeEnv = (content: string) => writeFileSync(envPath(), content);
+const readEnv = () => readFileSync(envPath(), "utf8");
+
+describe("ad-deploy shim", () => {
+  it("hands `deploy <sha>` to sudo -n on the root script with stdin intact", () => {
+    const r = shim(`deploy ${SHA}`, `${TOKEN}\n`);
+    expect(r.code).toBe(0);
+    expect(r.log).toContain(`SUDO -n /usr/local/sbin/ad-deploy-root deploy ${SHA}`);
+    expect(readFileSync(stdinLog, "utf8")).toBe(`${TOKEN}\n`);
+  });
+
+  it("hands status to sudo and passes the exit code through", () => {
+    const r = shim("status", "", { STUB_EXIT: "7" });
+    expect(r.code).toBe(7);
+    expect(r.log).toContain("SUDO -n /usr/local/sbin/ad-deploy-root status");
+  });
+
+  it.each([
+    ["semicolon", "status;id"],
+    ["command substitution", "deploy $(id)"],
+    ["backtick", "status `id`"],
+    ["pipe", "status | cat"],
+    ["quote", "status 'x'"],
+    ["newline", "status\nid"],
+    ["empty command", ""],
+    ["three words", "deploy abc def"],
+  ])("rejects %s with exit 2, no sudo, and logs it", (_n, cmd) => {
+    const r = shim(cmd);
+    expect(r.code).toBe(2);
+    expect(r.log).not.toContain("SUDO");
+    expect(r.log).toContain("LOGGER -t ad-deploy");
+    expect(r.err).toContain("ad-deploy: ");
+  });
+});
+
+describe("ad-deploy-root deploy", () => {
+  it("pulls an absent image with the token on login stdin only and writes deploy.env", () => {
+    writeEnv(`FOO=bar\nAPP_TAG=${OLD}\nBAZ=1\n`);
+    const r = root(["deploy", SHA], {}, `${TOKEN}\n`);
+    const err = unescape(r.err);
+    expect(r.code).toBe(0);
+    expect(err).toMatch(/DRY: docker --config \S+ login ghcr\.io -u vince307 --password-stdin\n/);
+    expect(readFileSync(stdinLog, "utf8")).toBe(`${TOKEN}\n`);
+    expect(err).toMatch(new RegExp(`DRY: docker --config \\S+ pull ${IMG}:${SHA}\\n`));
+    expect(err).toMatch(/DRY: docker --config \S+ logout ghcr\.io\n/);
+    const cfg = /CFGDIR (\S+)/.exec(r.log)?.[1];
+    expect(cfg).toBeTruthy();
+    expect(existsSync(cfg as string)).toBe(false);
+    // smoke argv pinned in full
+    expect(err).toContain(
+      `DRY: docker run --rm --pull never --network none ${HARDENED} --memory 512m --entrypoint node -w /app ${IMG}:${SHA} -e `,
+    );
+    expect(err).toContain(
+      `DRY: docker run --rm --pull never --network none ${HARDENED} --memory 512m ${IMG}:${SHA}\n`,
+    );
+    expect(readEnv()).toBe(`FOO=bar\nBAZ=1\nAPP_TAG=${SHA}\nPREV_TAG=${OLD}\n`);
+    expect(r.out).toContain(`app_tag=${SHA}\n`);
+    expect(r.out).toContain(`prev_tag=${OLD}\n`);
+    expect(r.out).toContain("result=deployed\n");
+    expect(existsSync(join(appDir, "deploy.env.tmp"))).toBe(false);
+  });
+
+  it("never prints the token in stdout, stderr (DRY or AUDIT lines) or the stub log", () => {
+    const r = root(["deploy", SHA], {}, `${TOKEN}\n`);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain(TOKEN);
+    expect(r.err).not.toContain(TOKEN);
+    expect(r.err).toContain("AUDIT: deploy " + SHA);
+    expect(r.log).not.toContain(TOKEN);
+  });
+
+  it("with the image already present does no login or pull and accepts empty stdin", () => {
+    const r = root(["deploy", SHA], { STUB_PRESENT: "1" });
+    expect(r.code).toBe(0);
+    expect(r.log).not.toContain(" login ");
+    expect(r.log).not.toContain(" pull ");
+    expect(readEnv()).toContain(`APP_TAG=${SHA}\n`);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["malformed", "short token!\n"],
+  ])("image absent and %s token exits 1 before docker login, deploy.env unchanged", (_n, input) => {
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const r = root(["deploy", SHA], {}, input);
+    expect(r.code).toBe(1);
+    expect(r.log).not.toContain(" login ");
+    expect(r.log).not.toContain(" pull ");
+    expect(readEnv()).toBe(`APP_TAG=${OLD}\n`);
+  });
+
+  it("revision label mismatch exits 1 and leaves deploy.env unchanged", () => {
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const r = root(["deploy", SHA], { STUB_LABEL: "f".repeat(40) }, `${TOKEN}\n`);
+    expect(r.code).toBe(1);
+    expect(readEnv()).toBe(`APP_TAG=${OLD}\n`);
+  });
+
+  it("matching label deploys; absent label prints a note and deploys", () => {
+    expect(root(["deploy", SHA], { STUB_LABEL: SHA }, `${TOKEN}\n`).code).toBe(0);
+    rmSync(pulled, { force: true });
+    const r = root(["deploy", SHA], {}, `${TOKEN}\n`);
+    expect(r.code).toBe(0);
+    expect(r.out + r.err).toContain("note: revision label absent");
+  });
+
+  it.each([
+    ["node smoke", { STUB_SMOKE1_EXIT: "1" }],
+    ["usage smoke", { STUB_SMOKE2_EXIT: "0" }],
+  ])("%s failure exits 1 and leaves deploy.env unchanged", (_n, env) => {
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const r = root(["deploy", SHA], env, `${TOKEN}\n`);
+    expect(r.code).toBe(1);
+    expect(readEnv()).toBe(`APP_TAG=${OLD}\n`);
+  });
+
+  it("exits 1 when the deploy lock is busy, before any docker call", () => {
+    const r = root(["deploy", SHA], { STUB_FLOCK_EXIT: "1" }, `${TOKEN}\n`);
+    expect(r.code).toBe(1);
+    expect(r.log).not.toContain("DOCKER");
+  });
+
+  it("a redeploy of the same sha keeps the old PREV_TAG", () => {
+    writeEnv(`APP_TAG=${SHA}\nPREV_TAG=${OLD}\n`);
+    const r = root(["deploy", SHA], { STUB_PRESENT: "1" });
+    expect(r.code).toBe(0);
+    expect(readEnv()).toBe(`APP_TAG=${SHA}\nPREV_TAG=${OLD}\n`);
+  });
+
+  it("retention removes only tags beyond 3 and never APP_TAG, PREV_TAG or non-sha tags", () => {
+    const t = (c: string) => c.repeat(40);
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const ls = [
+      `2026-11-09 10:00:00 +0000 UTC ${SHA}`,
+      `2026-11-08 10:00:00 +0000 UTC ${t("b")}`,
+      `2026-11-07 10:00:00 +0000 UTC ${t("c")}`,
+      `2026-11-06 10:00:00 +0000 UTC ${t("d")}`,
+      `2026-11-05 10:00:00 +0000 UTC latest`,
+      `2026-01-01 10:00:00 +0000 UTC ${OLD}`,
+    ].join("\n");
+    const r = root(["deploy", SHA], { STUB_LS: ls + "\n" }, `${TOKEN}\n`);
+    expect(r.code).toBe(0);
+    const rm = r.log.split("\n").filter((l) => l.startsWith("DOCKER image rm"));
+    expect(rm).toEqual([`DOCKER image rm ${IMG}:${t("c")}`, `DOCKER image rm ${IMG}:${t("d")}`]);
+    expect(r.log).not.toContain(" -f ");
+  });
+
+  it.each([
+    ["bad sha", ["deploy", "xyz"]],
+    ["uppercase sha", ["deploy", SHA.toUpperCase()]],
+    ["missing sha", ["deploy"]],
+    ["extra args", ["deploy", SHA, "x"]],
+    ["unknown command", ["rm"]],
+    ["no command", []],
+    ["status with args", ["status", "x"]],
+  ])("%s exits 2", (_n, args) => {
+    expect(root(args).code).toBe(2);
+  });
+
+  it("without dry-run as non-root exits 1", () => {
+    const r = root(["help"], { AD_DEPLOY_DRY_RUN: "0" });
+    if (process.getuid?.() !== 0) {
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("must run as root");
+    }
+  });
+});
+
+describe("ad-deploy-root status and help", () => {
+  it("status prints app_tag, prev_tag and image_present", () => {
+    writeEnv(`APP_TAG=${SHA}\nPREV_TAG=${OLD}\n`);
+    const r = root(["status"], { STUB_PRESENT: "1" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`app_tag=${SHA}\n`);
+    expect(r.out).toContain(`prev_tag=${OLD}\n`);
+    expect(r.out).toContain("image_present=yes\n");
+    expect(root(["status"], { STUB_DOCKER_EXIT: "1" }).out).toContain("image_present=no\n");
+  });
+
+  it("status without deploy.env reports none", () => {
+    const r = root(["status"]);
+    expect(r.out).toContain("app_tag=none\n");
+    expect(r.out).toContain("image_present=unknown\n");
+  });
+
+  it("help lists the commands", () => {
+    const r = root(["help"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("deploy <sha>");
+    expect(r.out).toContain("status");
+  });
+});
