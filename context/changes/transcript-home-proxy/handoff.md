@@ -1,58 +1,65 @@
 # Handoff — `transcript-home-proxy` (slice F-03)
 
-Written by the `/10x-implement` Phase 4 step of run `2026-11-09-f02-f03`. All four phases are committed (P1 `f97dfd7`, P2 `7ea69e6`, P3 `34b6c43`, P4 `442107e`, docs only); `change.md` is `implemented`. The next agent must not get wrong: F-03 is archived as `in-progress` (never `done`), S-03 stays `proposed`, and no real proxy address or password is in the repo.
+Written by the `/10x-impl-review` step of run `2026-11-09-f02-f03`. Full-plan review of phases 1-4: APPROVED, `MERGE: CLEAR` (0 critical, 2 warnings fixed in the runbook by `9f52421`, 5 observations). The next agent must not get wrong: at archive F-03 becomes `in-progress` (never `done`), S-03 stays `proposed` (plan "Archive handling (roadmap)"), and no real proxy address or password is in the repo.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/transcript-home-proxy`, cut from `main` at `be799a5` |
-| Commits | docs commits + `f97dfd7` (P1) + `7ea69e6` (P2) + `34b6c43` (P3) + `442107e` (P4) + docs/epilogue commits |
+| Commits | `main..HEAD`: docs commits + `f97dfd7` (P1) + `7ea69e6` (P2) + `34b6c43` (P3) + `442107e` (P4) + `a342b44` (epilogue) + `9f52421` (impl-review fix) + this step's docs commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`: 14 (reviewer 1.5, 1.6, 2.7, 2.8, 3.5, 4.6; human 4.7-4.14) |
-| Working tree | clean after the closing docs commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`: 11 (reviewer CI-at-ship 1.6, 2.8, 3.5; human 4.7-4.14) |
+| Working tree | clean after this step's docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `deploy/README.md` | § 1 row for `/opt/ai-digest/transcript-proxy`; § 12 header `proxy=`, `proxy_file=`, exit codes 0/1/2/3, `Pośrednik` column (`brak` for 2026-11-09), pointer to § 14; new § 14 "Pośrednik domowy dla transkryptów (F-03)": how it works, line format, order after § 13, seven steps (Pi tinyproxy + Tailscale ACL, server file root:root 0600 + no docker `proxies`, bridge-to-tailnet one-liner, ops re-install, new image, re-probe + § 12 row, close OQ2/F-03), paid-proxy fallback through the same file; placeholders only |
-| `AGENTS.md` | `probe-transcripts` entry: proxy env, `proxy=`, `ssh ad-ops` exit 3 and the server file |
-| `scripts/image-smoke.sh` | header comment updated (fake proxy) |
-| `context/changes/transcript-home-proxy/follow-ups/review-fixes.md` | 5 follow-ups, each with `Trigger:` |
-| `context/changes/transcript-home-proxy/plan.md`, `change.md`, `handoff.md` | rows 4.1-4.5 ticked `442107e`; status; this file |
+| `context/changes/transcript-home-proxy/reviews/impl-review.md` | review report: suites, breaks, security checklist, findings F1-F7, ends `MERGE: CLEAR — …` |
+| `deploy/README.md` | § 14 step 3 (TCP `ok` does not prove tinyproxy `Allow` behind NAT; diagnosis), step 6 (replace host/port before pasting into § 12) — commit `9f52421` |
+| `context/changes/transcript-home-proxy/follow-ups/review-fixes.md` | + #6 (`src/core/cli.ts` top-level catch without userinfo scrub; Trigger: S-03, S-07) |
+| `context/changes/transcript-home-proxy/plan.md` | rows 1.5, 2.7, 4.6 ticked |
+| `context/changes/transcript-home-proxy/change.md` | `status: impl_reviewed` |
+| `context/changes/transcript-home-proxy/handoff.md` | this file |
 
 ## 3. Verification
+
+All observed in this step (sandbox disabled for pnpm, Vitest, Docker).
 
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/transcript-home-proxy` |
-| `pnpm lint`; `next typegen && tsc --noEmit`; `pnpm build` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` | 23 files, 441 tests (baseline 22 / 395; P1-P3 deltas, P4 +0: docs only) |
-| shellcheck (AGENTS.md command) | clean (exit 0) |
-| `validate-rule-files.sh` | PASS |
-| Seam sweep | `exits 1 before docker` only in `deploy/ops/ad-deploy.test.ts` (ad-deploy login case, unrelated, kept); `albo kontener nie zadziałał` gone; `transcript-proxy` in ad-ops-root (4), install-ops.test.sh (3), README (3); hardening one-liner in ad-ops-root and image-smoke.sh (ad-deploy-root's quoted variant: 1); no proxy var in Dockerfile, docker/, install-ops.sh; 5 `Trigger:` lines. The literal `NODE_USE_ENV_PROXY=1` appears in ad-ops-root, image-smoke.sh, README but NOT in `proxy.test.ts` (it sets `NODE_USE_ENV_PROXY = "1"` and the five-line equality is asserted in ad-ops.test.ts): plan check wording only, name consistent, no change. Stale comment fixed in image-smoke.sh header. Helpers duplicated across ad-ops-root/ad-deploy-root (`image inspect`, hardening flags) differ on purpose (ad-ops needs No-such-image classification); left |
-| Break: `proxy_file=` renamed to `proxy-file=` in § 14 only | `rg -c "proxy_file=" deploy/README.md` fell 5 to 1 (the § 12 mention). Restored (5). Meta-check: the grep catches a drifted key, not file existence |
-| Docs-only phase | no Vitest delta; E2E skipped: `Full e2e in phase gate: no` |
-| Server / Pi / real YouTube | none touched |
+| `pnpm lint` / `next typegen && tsc --noEmit --pretty false` / `pnpm build` | exit 0 / 0 / 0 |
+| `node_modules/.bin/vitest run --passWithNoTests` | 23 files / 441 tests passed (baseline 22 / 395, +1 file, +46 tests) |
+| shellcheck (AGENTS.md set + `ad-deploy*`) | exit 0, no output |
+| installer container test (`ubuntu:24.04`) | exit 0; the three plan PASS lines + `ALL PASSED` |
+| `docker build --platform linux/amd64 -t ai-digest:local .` + `scripts/image-smoke.sh ai-digest:local` | exit 0 / exit 0, fake-proxy PASS line + `ALL PASSED`; no `ad-smoke-px` network or container left |
+| Break A: userinfo scrub removed from `sanitizeDetail` | red (`sanitizeDetail scrubs userinfo…`), restored; confirms Phase 1 tdd RED evidence |
+| Break B: tailnet upper bound removed in `read_proxy_file` | red (`refuses an address just above the tailnet range…`), restored; proves the numeric range is tested |
+| Break C: `cleanup` dropped from the EXIT trap in `ad-ops-root` | 5 cases red (env-file removal, stale-file/lock), restored; proves removal on the real exit path |
+| bash EXIT trap under TERM/HUP/INT | runs (rc 143/129/130); SIGKILL handled by the stale `find … -delete` under the lock |
+| `9f52421` | README prose only; suites above stand |
+| E2E | off (profile § 11) |
+| Server / Pi / real YouTube | not touched (no `ssh ad-ops` call needed) |
 
 ## 4. Next command
 
-`/10x-impl-review transcript-home-proxy`
+`/10x-archive transcript-home-proxy` then ship
 
 ## 5. Open
 
-- Reviewer rows: 1.5, 1.6, 2.7, 2.8, 3.5, 4.6 (README § 12 and § 14 read as the maintainer).
-- Human checklist in order, after F-02's § 13 steps (`deploy/README.md` § 14): 4.7 Pi tinyproxy + ACL; 4.8 server file; 4.9 reachability one-liner prints `ok`; 4.10 ops re-install; 4.11 new image via `Deploy` or § 6; 4.12 `ssh ad-ops probe-transcripts` + § 12 row; 4.13 close OQ2 and F-03; 4.14 confirm decisions.
-- Follow-ups: `context/changes/transcript-home-proxy/follow-ups/review-fixes.md`.
-- Archive rule (plan "Archive handling (roadmap)"): F-03 `in-progress`, S-03 `proposed`, Backlog note text fixed there. Profile change: none. Migration: none.
-- Risks unchanged: bridge egress inferred; `NODE_USE_ENV_PROXY` experimental; DNS-name proxy accepted.
+- Ship rows (CI at ship): 1.6 `scripts/ci-local.sh --log <PR head sha> gate` → `Test Files .* passed`, none `failed`; 2.8 `… ops-check` → `^PASS: probe-transcripts without APP_TAG exits 3 before docker$` before `ALL PASSED`; 3.5 `… image` → `^PASS: probe-transcripts through a fake proxy: ` before `ALL PASSED`.
+- Human checklist (`deploy/README.md` § 14, after § 13): 4.7 Pi tinyproxy + ACL; 4.8 server file root:root 0600, `ssh ad-ops status` → `proxy_file=set`; 4.9 bridge→tailnet one-liner prints `ok`; 4.10 ops re-install; 4.11 new image (`Deploy` or § 6); 4.12 `ssh ad-ops probe-transcripts` → `proxy_file=set`, header `proxy=set`, no row with `Unable to connect to proxy` / `Request was cancelled.`, record § 12 row with host/port replaced; 4.13 close OQ2 and F-03; 4.14 confirm decisions.
+- Archive: plan "Archive handling (roadmap)" — F-03 `in-progress`, S-03 `proposed`, Backlog note text fixed there; close `2026-11-08-server-transcript-probe` #1 with a pointer.
+- Follow-ups: `follow-ups/review-fixes.md` #1-#6 (each with `Trigger:`).
+- Risks: bridge→tailnet egress and tinyproxy `Allow` after NAT inferred (impl-review F2); `NODE_USE_ENV_PROXY` experimental; DNS-name proxy accepted (`read_proxy_file`, 4.14).
 
 ## 6. Autonomous decisions
 
-- Skill prompts (exec mode, commit message, manual gate, epilogue): implemented in context, approved proposed messages, stopped after the last phase and ran the epilogue with `implemented` despite open reviewer/human rows. Would change: a maintainer preference.
-- Phase commit typed `docs(...)` (only docs and one comment changed). Would change: none.
-- § 14 allows a DNS name or tailnet IPv4 and says `%` in credentials is refused, mirroring `read_proxy_file`. Would change: validator edits.
-- Seam check on `proxy.test.ts` literal not forced to match; rewording a test only to satisfy a grep rejected.
-- Earlier phases' decisions: see git history of this file.
+- Skill continuation question ("Triage now / later / Done"): triaged in place (unattended). WARNINGs F1, F2 fixed (cheap runbook prose in `deploy/README.md` § 14); F3 to a follow-up; F4-F7 recorded. Would change: a maintainer preferring code-level fixes now.
+- F3 (`src/core/cli.ts` top-level catch) left as OBSERVATION + follow-up rather than fixed: no probe path reaches it, and reusing `sanitizeDetail` there would truncate/flatten `fetch` errors. Would change: a path observed where a proxy URL reaches that catch.
+- F4 (`hardpx` duplicate in `scripts/image-smoke.sh`) not refactored: cosmetic, would need another image smoke. Would change: a later edit of the hardening flags.
+- Suites not re-run after `9f52421`: it changes Markdown only. Would change: any non-doc edit.
+- No `ssh ad-ops status` call: nothing on the server changes the review (the new `ad-ops-root` is not installed there). Would change: a need to read server state.

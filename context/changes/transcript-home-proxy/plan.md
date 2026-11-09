@@ -573,7 +573,7 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 
 #### Manual
 
-- [ ] 1.5 [reviewer] proxy.test.ts: both env cases deleted, guard first, no real host reachable
+- [x] 1.5 [reviewer] proxy.test.ts: both env cases deleted, guard first, no real host reachable — impl-review
 - [ ] 1.6 [reviewer] (CI at ship) gate log Test Files passed, none failed
 
 ### Phase 2: ad-ops-root proxy file to the probe container only, exit codes, test-first
@@ -589,7 +589,7 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 
 #### Manual
 
-- [ ] 2.7 [reviewer] cmd_probe_transcripts: value only in the env-file, removed on every path, no proxy elsewhere, strict grammar
+- [x] 2.7 [reviewer] cmd_probe_transcripts: value only in the env-file, removed on every path, no proxy elsewhere, strict grammar — impl-review
 - [ ] 2.8 [reviewer] (CI at ship) ops-check log shows the exits 3 before docker PASS line before ALL PASSED
 
 ### Phase 3: Image smoke through a fake proxy
@@ -617,7 +617,7 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 
 #### Manual
 
-- [ ] 4.6 [reviewer] Runbook § 12 and § 14 read as the maintainer: places, order, no value printed
+- [x] 4.6 [reviewer] Runbook § 12 and § 14 read as the maintainer: places, order, no value printed — impl-review 9f52421
 - [ ] 4.7 [human] Raspberry Pi with tinyproxy, tailnet-only listen, Allow server only, ConnectPort 443, ACL; non-allowed host gets 403
 - [ ] 4.8 [human] Server proxy file root:root 0600; status shows proxy_file=set
 - [ ] 4.9 [human] Bridge container to Pi tailnet IP reachability check prints ok

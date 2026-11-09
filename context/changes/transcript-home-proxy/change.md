@@ -1,7 +1,7 @@
 ---
 change_id: transcript-home-proxy
 title: Transcript home proxy
-status: implemented
+status: impl_reviewed
 created: 2026-11-09
 updated: 2026-11-09
 archived_at: null
