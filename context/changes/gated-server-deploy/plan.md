@@ -622,13 +622,13 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 
 #### Automated
 
-- [ ] 4.1 Red first then green: prod-verify.test.ts
-- [ ] 4.2 Seam sweep: no stale F-02 words, hardening string in three scripts, secret names in § 13, four Trigger lines
-- [ ] 4.3 validate-rule-files.sh PASS
-- [ ] 4.4 Shell lint over 12 files clean; actionlint exits 0
-- [ ] 4.5 Scope: diff lists only the planned files
-- [ ] 4.6 Deliberate break (ignore image_present) goes red and is restored
-- [ ] 4.7 Local gate green (baseline + all deltas)
+- [x] 4.1 Red first then green: prod-verify.test.ts (ab68f8e)
+- [x] 4.2 Seam sweep: no stale F-02 words, hardening string in three scripts, secret names in § 13, four Trigger lines (ab68f8e)
+- [x] 4.3 validate-rule-files.sh PASS (ab68f8e)
+- [x] 4.4 Shell lint over 12 files clean; actionlint exits 0 (ab68f8e)
+- [x] 4.5 Scope: diff lists only the planned files (ab68f8e)
+- [x] 4.6 Deliberate break (ignore image_present) goes red and is restored (ab68f8e)
+- [x] 4.7 Local gate green (baseline + all deltas) (ab68f8e)
 
 #### Manual
 
