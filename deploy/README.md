@@ -2,7 +2,7 @@
 
 Ten runbook prowadzi maintainera przez pierwszą instalację wąskiego dostępu agenta (konto `ad-ops`) na tym samym VPS, na którym działa CoiledSpring, oraz przez pobranie obrazu silnika z GHCR. Kroki 2–9 wykonuje człowiek, po zmergowaniu PR-a `vps-agent-ops`; żaden krok nie wymaga wklejania sekretu do repozytorium ani do czatu. Komendy oznaczone „Mac” działają na Macu maintainera, „serwer” — jako `root` na VPS (przez tailnet).
 
-Zakres: dostęp tylko do odczytu (`status`, `probe-transcripts`) i obraz silnika. Harmonogram (timer), `deploy.sh` i workflow wdrożenia należą do F-02.
+Zakres: dostęp agenta tylko do odczytu (`status`, `probe-transcripts`), obraz silnika i wdrożenie przez workflow `Deploy` (konto `ad-deploy`, § 13). Harmonogram (timer) należy do S-07.
 
 ## 1. Co jest w katalogu
 
@@ -14,7 +14,10 @@ Zakres: dostęp tylko do odczytu (`status`, `probe-transcripts`) i obraz silnika
 | `deploy/ops/*.test.*`               | testy: Vitest (shim, skrypt roota) i test instalatora w kontenerze Ubuntu 24.04                              |
 | `scripts/prod-common.sh`, `scripts/prod-current-sha.sh` | po stronie Maca: `ssh ad-ops status` -> pełny sha produkcji (`PROD_CURRENT_SHA_CMD`, krok 9)   |
 | `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf` | obraz silnika (Node 22, yt-dlp, Claude CLI)                                                  |
-| `.github/workflows/image.yml`       | workflow `Image`, uruchamiany ręcznie (`gh workflow run Image --ref main`): wypycha `ghcr.io/vince307/ai-digest:<sha>` |
+| `deploy/ops/ad-deploy`, `deploy/ops/ad-deploy-root` | konto `ad-deploy` (§ 13): wymuszona komenda i jedyny kod roota, który wykonuje wdrożenie (`help`, `status`, `deploy <sha>`) |
+| `scripts/prod-verify.sh`            | po stronie Maca: `ssh ad-ops status` -> sprawdza, że produkcja działa na podanym sha (`PROD_VERIFY_CMD`, § 13)  |
+| `.github/workflows/deploy.yml`      | workflow `Deploy`: build, push do GHCR i wdrożenie przez `ad-deploy`; bramka `DEPLOY_ENABLED` (§ 13)             |
+| `.github/workflows/image.yml`       | workflow `Image`, uruchamiany ręcznie (`gh workflow run Image --ref main`): zapasowa ścieżka do GHCR (§ 6), wypycha `ghcr.io/vince307/ai-digest:<sha>` |
 | `scripts/ci-local.sh`, `scripts/ci-local/` | lokalne CI na Macu (status `ci-local`), patrz § 11 |
 
 Nazwy są celowo osobne: `ad-ops`, `/opt/ai-digest`, `/etc/sudoers.d/ai-digest-ops`, `/etc/ssh/sshd_config.d/61-ai-digest-ops.conf`. Ten sam VPS obsługuje konto `ops` CoiledSpring (alias `cs-ops` na Macu, wymuszona komenda `/usr/local/sbin/cs-ops`) i jego użytkownika `deploy`; nic tutaj ich nie dotyka, a instalator porównuje efektywną konfigurację `sshd` dla `ops` i `root` przed i po (przy różnicy cofa zmianę i przerywa).
@@ -86,7 +89,9 @@ Host ad-ops
   ServerAliveInterval 15
 ```
 
-## 6. Obraz z GHCR
+## 6. Obraz z GHCR (ręcznie, zapasowa ścieżka)
+
+Normalnie obraz wypycha i wdraża workflow `Deploy` (§ 13); ten krok to ręczna ścieżka awaryjna.
 
 Obraz pojawia się w GHCR po ręcznym przebiegu workflow `Image` na `main` (`gh workflow run Image --ref main`), nie po merge'u: wypycha `ghcr.io/vince307/ai-digest:<sha>` commita, na którym go uruchomiono. Sprawdź to przed pobraniem: `gh run list --workflow Image --branch main --limit 3` oraz `gh api /user/packages/container/ai-digest/versions`.
 
@@ -106,7 +111,7 @@ docker logout ghcr.io
 rm -rf "$DOCKER_CONFIG"; unset DOCKER_CONFIG
 ```
 
-Zapisz pobrany tag (plik czyta wyłącznie `ad-ops-root`, nigdy go nie sourcuje; F-02 przejmie ten plik w `deploy.sh`):
+Zapisz pobrany tag (plik czyta wyłącznie `ad-ops-root`, nigdy go nie sourcuje; po § 13 zapisuje go `ad-deploy-root`):
 
 ```bash
 # serwer
@@ -127,7 +132,7 @@ install -m 600 -o root -g root /dev/null /opt/ai-digest/secrets.env
 ${EDITOR:-nano} /opt/ai-digest/secrets.env     # dwie linie: YOUTUBE_API_KEY=… i CLAUDE_CODE_OAUTH_TOKEN=…
 ```
 
-Dane silnika (`sources.yaml`, `data/`) leżą w `/opt/ai-digest/root/`, własność użytkownika `node` z obrazu (uid 1000), montowane jako `/srv/ai-digest`. Na tym VPS uid 1000 to najpewniej użytkownik `deploy` CoiledSpring (pierwszy utworzony; sprawdź `getent passwd 1000`): będzie właścicielem tych danych. To nie daje mu nic nowego, bo `deploy` jest w grupie `docker` (równoważne rootowi), ale `secrets.env` zostaje `root:root` 600 poza tym katalogiem. Osobny uid dla silnika to decyzja F-02 (follow-up). Skopiuj tam `sources.yaml` z repozytorium:
+Dane silnika (`sources.yaml`, `data/`) leżą w `/opt/ai-digest/root/`, własność użytkownika `node` z obrazu (uid 1000), montowane jako `/srv/ai-digest`. Na tym VPS uid 1000 to najpewniej użytkownik `deploy` CoiledSpring (pierwszy utworzony; sprawdź `getent passwd 1000`): będzie właścicielem tych danych. To nie daje mu nic nowego, bo `deploy` jest w grupie `docker` (równoważne rootowi), ale `secrets.env` zostaje `root:root` 600 poza tym katalogiem. Osobny uid dla silnika zostaje follow-upem (trigger: S-07). Skopiuj tam `sources.yaml` z repozytorium:
 
 ```bash
 # Mac
@@ -137,7 +142,7 @@ install -d -o 1000 -g 1000 -m 755 /opt/ai-digest/root
 install -o 1000 -g 1000 -m 644 /tmp/sources.yaml /opt/ai-digest/root/sources.yaml && rm /tmp/sources.yaml
 ```
 
-Przykładowy jednorazowy przebieg (tylko informacyjnie; harmonogram to F-02):
+Przykładowy jednorazowy przebieg (tylko informacyjnie; harmonogram to S-07):
 
 ```bash
 # serwer
@@ -175,6 +180,8 @@ Dopiero po udanym dowodzie z kroku 8:
 scripts/prod-current-sha.sh     # wypisuje pełny sha z APP_TAG; kod 4, gdy ad-ops jest nieosiągalny
 ```
 
+Weryfikację po wdrożeniu daje `scripts/prod-verify.sh <sha>` (kod 0 = `app_tag` równy sha i `image_present=yes`; 1 niezgodność; 2 zły argument; 4 `ad-ops` nieosiągalny), proponowane `PROD_VERIFY_CMD` (§ 13).
+
 Następnie ustaw `PROD_CURRENT_SHA_CMD="scripts/prod-current-sha.sh"` w `context/foundation/autonomous-run.env` oraz w wierszu `PROD_CURRENT_SHA_CMD` w § 5 profilu `context/foundation/autonomous-run.md` (obie połowy razem, z podbitym `updated:`), przez PR jak każda zmiana profilu, i sprawdź `bash .claude/skills/10x-autonomous-run/scripts/preflight.sh` na `main`.
 
 ## 10. Utrzymanie i odwołanie
@@ -182,7 +189,7 @@ Następnie ustaw `PROD_CURRENT_SHA_CMD="scripts/prod-current-sha.sh"` w `context
 - **Odwołanie dostępu**: usuń linię klucza z `/home/ad-ops/.ssh/authorized_keys` (działa natychmiast). Pełne usunięcie: `rm /etc/sudoers.d/ai-digest-ops /etc/ssh/sshd_config.d/61-ai-digest-ops.conf /usr/local/sbin/ad-ops /usr/local/sbin/ad-ops-root`, `systemctl reload ssh`, `userdel -r ad-ops`.
 - **Zmiana wrappera** (`deploy/ops/*`): CI jej nie wdraża — po merge'u powtórz krok 3.
 - **Aktualizacja yt-dlp lub Claude CLI**: PR podnoszący `YTDLP_VERSION` (razem z sumą kontrolną w `Dockerfile`) albo `CLAUDE_CODE_VERSION`; `scripts/image-smoke.sh` trzyma te same wersje jako literały.
-- **Koszty**: minuty Actions są wspólne z CoiledSpring i limitowane; `CI` i `Image` startują tylko z ręcznego dispatchu. Wersje obrazu w GHCR przybywają tylko z ręcznych przebiegów `Image` i nic ich nie usuwa (retencja to F-02).
+- **Koszty**: minuty Actions są wspólne z CoiledSpring i limitowane; `CI` i `Image` startują tylko z ręcznego dispatchu, a `Deploy` robi pracę dopiero po włączeniu `DEPLOY_ENABLED` (każdy status `ci-local` tworzy przebieg `Deploy`, którego zadania są pominięte i nie zużywają minut runnera). Na serwerze `ad-deploy-root` trzyma 3 ostatnie obrazy (plus bieżący i poprzedni); wersje w GHCR przybywają z każdym wdrożeniem i nic ich tam nie usuwa — czyść je ręcznie (GitHub -> Packages -> `ai-digest` -> Versions).
 
 ## 11. Lokalne CI
 
@@ -248,3 +255,22 @@ summary mechanism=youtube-transcript ok=0 blocked=4 no_captions=0 unavailable=0 
 summary mechanism=yt-dlp ok=0 blocked=4 no_captions=0 unavailable=0 error=0 of=4
 exit=1
 ```
+
+## 13. Wdrożenie przez workflow `Deploy` (F-02)
+
+Jak to działa: lokalne CI (`scripts/ci-local.sh`, § 11) ustawia status commita `ci-local`. Workflow `Deploy` (`.github/workflows/deploy.yml`) startuje na takim statusie `success` dla głowy `main` albo z ręcznego dispatchu z pełnym 40-znakowym sha (wdrożenie lub cofnięcie). Zadanie `build` buduje i wypycha `ghcr.io/vince307/ai-digest:<sha>` własnym `GITHUB_TOKEN`; zadanie `deploy` wchodzi do tailnetu (`tailscale/github-action`, tag `tag:ci`), łączy się jako `ad-deploy` i przekazuje ten sam krótkotrwały token przez stdin do wymuszonej komendy, która pobiera dokładnie ten sha, ustawia `APP_TAG` w `/opt/ai-digest/deploy.env` (poprzedni trafia do `PREV_TAG`) i sprawdza obraz. Na końcu `ssh ad-deploy status` musi pokazać `app_tag=<sha>` i `image_present=yes`. Nigdzie nie ma PAT-a ani stałego poświadczenia do rejestru na serwerze.
+
+Bramka: oba zadania mają warunek `vars.DEPLOY_ENABLED == 'true'`. Dopóki zmienna nie istnieje, każdy status `ci-local` daje na liście Actions przebieg `Deploy` ze **pominiętymi** zadaniami (nie czerwony, bez minut runnera). Wyłączenie wdrożeń = usunięcie zmiennej. Nie uruchamiaj `Deploy` ręcznie przed zakończeniem kroków 1–5.
+
+Model zaufania: wdrożenie może wywołać każdy, kto ma prawo zapisu do repozytorium (dispatch) albo może ustawiać statusy commitów (`ci-local`); workflow wdraża tylko commity z `main` ze statusem `success`. Konto `ad-deploy` ogranicza skutki: jedna komenda, obraz o stałej nazwie, tylko 40-znakowy sha, token ze stdin, brak shella. Pełna lista ryzyk: sekcja „Known risks” w `context/changes/gated-server-deploy/plan.md`.
+
+Kroki maintainera, w tej kolejności (włączenie jest dopiero w kroku 5):
+
+1. **GitHub, pakiet**: Packages -> `ai-digest` -> Package settings -> „Manage Actions access” -> dodaj `vince307/ai-digest` z rolą Write (bez tego `GITHUB_TOKEN` nie wypchnie do prywatnego pakietu).
+2. **Tailscale**: Settings -> OAuth clients -> „ai-digest deploy”, zakres `auth_keys` (write), tag `tag:ci` (tag musi istnieć w ACL i mieć właściciela). W repozytorium (GitHub -> Settings -> Secrets and variables -> Actions) dodaj sekrety `TS_OAUTH_CLIENT_ID` i `TS_OAUTH_SECRET`.
+3. **Klucz wdrożeniowy** (Mac, potem serwer): na Macu `ssh-keygen -t ed25519 -N "" -f ~/.ssh/ai_digest_deploy -C ai-digest-deploy`. Na serwerze, jako root, dopisz do `/home/ad-deploy/.ssh/authorized_keys` (plik tworzy krok 4) linię `restrict,command="/usr/local/sbin/ad-deploy" <pub>` — bez `from=`, bo runner dostaje adres z puli efemerycznych węzłów tailnetu; dostęp do hosta zawęża ACL Tailscale dla `tag:ci`. Klucz hosta: `ssh-keyscan -t ed25519 <host>.<tailnet>.ts.net`. Sekrety repozytorium: `DEPLOY_SSH_KEY` (klucz prywatny), `DEPLOY_KNOWN_HOSTS` (wynik `ssh-keyscan`), `DEPLOY_HOST` (pełna nazwa MagicDNS hosta).
+4. **Serwer, jako root**: powtórz § 3 z `main` zawierającego `ad-deploy` (instalator tworzy konto `ad-deploy`, oba skrypty w `/usr/local/sbin`, regułę sudo, blok `Match User ad-deploy` i pusty `authorized_keys`). Potem dopisz linię z kroku 3.
+5. **Włączenie**: GitHub -> Settings -> Secrets and variables -> Actions -> Variables: `DEPLOY_ENABLED` = `true`. Dopiero po krokach 1–4.
+6. **Pierwsze wdrożenie**: Actions -> `Deploy` -> Run workflow z pełnym sha głowy `main` (albo następny merge z zielonym `ci-local`). Potem na Macu `scripts/prod-verify.sh <sha>` ma wyjść kodem 0. Odmowa GHCR przy logowaniu tokenem zadania to znane ryzyko planu (token użyty poza runnerem).
+7. **Próba cofnięcia**: `prev_tag=` z `ssh ad-ops status`, dispatch `Deploy` z tym sha, `scripts/prod-verify.sh <prev sha>` kodem 0, potem ponowne wdrożenie głowy `main` i weryfikacja.
+8. **Sprzątanie**: odwołaj klasyczny PAT `ai_digest_pull` (GitHub -> Settings -> Developer settings), jeśli powstał przy § 6. Po udanym kroku 7 zastosuj zmianę profilu autonomicznego przebiegu (`/10x-autonomous-run --setup`): `DEPLOY_WATCH_CMD` (`gh run list --workflow Deploy` i `gh run watch <id> --exit-status`), `PROD_VERIFY_CMD=scripts/prod-verify.sh {sha}`, `PROD_ROLLBACK_CMD=gh workflow run Deploy --ref main -f sha={prev_sha}`; wiersz F-02 w mapie drogowej zmienia na `done` dopiero `/10x-roadmap`.

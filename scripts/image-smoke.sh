@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Smoke checks of the engine image (plan: vps-agent-ops Phase 3). Used by workflow `Image` and by hand:
+# Smoke checks of the engine image (plan: vps-agent-ops Phase 3). Used by workflow `Image`, ci-local job `image` and by hand;
+# the server-side smoke of `ad-deploy-root` keeps the same hardening flags (gated-server-deploy):
 #   scripts/image-smoke.sh <image-ref>
 # Probe checks (F-01): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
