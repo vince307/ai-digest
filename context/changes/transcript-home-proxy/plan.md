@@ -596,10 +596,10 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 
 #### Automated
 
-- [ ] 3.1 Image smoke prints the fake-proxy PASS line and ALL PASSED; no ad-smoke-px network or container left
-- [ ] 3.2 Shellcheck over the full set clean
-- [ ] 3.3 Deliberate breaks (env switch dropped from the smoke env-file, proxy env baked into a scratch image) go red and are restored
-- [ ] 3.4 Local gate green (baseline + delta)
+- [x] 3.1 Image smoke prints the fake-proxy PASS line and ALL PASSED; no ad-smoke-px network or container left
+- [x] 3.2 Shellcheck over the full set clean
+- [x] 3.3 Deliberate breaks (env switch dropped from the smoke env-file, proxy env baked into a scratch image) go red and are restored
+- [x] 3.4 Local gate green (baseline + delta)
 
 #### Manual
 
