@@ -45,7 +45,7 @@ grep -qx 'forcecommand /usr/local/sbin/cs-ops' <<<"$ops_before" || fail "fixture
 first="$(bash "$INSTALL_SH" 2>&1)" || fail "first run failed (installer exit non-zero): $first"
 echo "$first"
 
-for f in ad-ops ad-ops-root; do
+for f in ad-ops ad-ops-root ad-deploy ad-deploy-root; do
   [[ "$(stat -c '%a %U:%G' "/usr/local/sbin/$f")" == "755 root:root" ]] || fail "/usr/local/sbin/$f mode/owner"
   cmp -s "$SRC/$f" "/usr/local/sbin/$f" || fail "/usr/local/sbin/$f content"
 done
@@ -123,6 +123,66 @@ probe_out="$(as_ops probe-transcripts 2>&1)" || probe_code=$?
 grep -q 'no valid APP_TAG' <<<"$probe_out" || fail "ad-ops: probe-transcripts output: $probe_out"
 ! grep -q 'DRY:' <<<"$probe_out" || fail "ad-ops: probe-transcripts ran in dry-run: $probe_out"
 pass "probe-transcripts without APP_TAG exits 1 before docker"
+
+# --- ad-deploy: second account ---------------------------------------------------------------------------------------
+[[ "$(stat -c '%a %U:%G' /etc/sudoers.d/ai-digest-deploy)" == "440 root:root" ]] || fail "deploy sudoers mode/owner"
+[[ "$(stat -c '%a %U:%G' /etc/ssh/sshd_config.d/62-ai-digest-deploy.conf)" == "644 root:root" ]] || fail "deploy drop-in mode/owner"
+[[ "$(stat -c '%a %U:%G' /home/ad-deploy/.ssh)" == "700 ad-deploy:ad-deploy" ]] || fail "~ad-deploy/.ssh mode"
+[[ "$(stat -c '%a %U:%G' /home/ad-deploy/.ssh/authorized_keys)" == "600 ad-deploy:ad-deploy" ]] || fail "deploy authorized_keys mode"
+[[ " $(id -nG ad-deploy) " != *" docker "* ]] || fail "ad-deploy is in group docker"
+deploy_config="$(sshd -T -C "user=ad-deploy,$match")"
+for line in "forcecommand /usr/local/sbin/ad-deploy" "disableforwarding yes" "permittty no" "passwordauthentication no" \
+  "kbdinteractiveauthentication no" "allowtcpforwarding no" "allowstreamlocalforwarding no" "x11forwarding no" \
+  "allowagentforwarding no" "permittunnel no"; do
+  grep -qx "$line" <<<"$deploy_config" || fail "sshd -T for ad-deploy lacks: $line"
+done
+[[ "$(sshd -T -C "user=ad-ops,$match")" == "$ad_config" ]] || fail "effective sshd config of ad-ops changed by the deploy drop-in"
+[[ "$(sshd -T -C "user=ops,$match")" == "$ops_before" ]] || fail "effective sshd config of ops changed by the deploy drop-in"
+deploy_rules="$(sudo -l -U ad-deploy)"
+grep -qF "(root) NOPASSWD: /usr/local/sbin/ad-deploy-root" <<<"$deploy_rules" || fail "deploy sudo rule missing: $deploy_rules"
+[[ "$(grep -c NOPASSWD <<<"$deploy_rules")" == 1 ]] || fail "ad-deploy has more than one sudo rule"
+pass "ad-deploy: files, sudo rule and sshd scoped to ad-deploy"
+
+# The forced command as sshd runs it; stdin is the caller's (the deploy job pipes the registry token through it).
+# $2 is an optional prefix of extra caller environment assignments.
+as_deploy() {
+  su ad-deploy -s /bin/bash -c "${2:-}SSH_ORIGINAL_COMMAND=$(printf '%q' "$1") /usr/local/sbin/ad-deploy"
+}
+sha40="$(printf 'b%.0s' $(seq 1 40))"
+# Docker is not installed here, so the image is absent. Three distinct outcomes tell where stdin went:
+#   no token / malformed token -> rejected before any docker call; well-formed token -> reaches `docker login`.
+code=0
+out="$(printf 'not a token!\n' | as_deploy "deploy $sha40" 2>&1)" || code=$?
+[[ "$code" == 1 ]] || fail "ad-deploy: malformed token exit $code: $out"
+grep -q 'no valid registry token' <<<"$out" || fail "ad-deploy: malformed token message: $out"
+code=0
+out="$(as_deploy "deploy $sha40" </dev/null 2>&1)" || code=$?
+[[ "$code" == 1 ]] || fail "ad-deploy: empty stdin exit $code: $out"
+grep -q 'no valid registry token' <<<"$out" || fail "ad-deploy: empty stdin message: $out"
+token_like="$(printf 'T%.0s' $(seq 1 30))"
+code=0
+out="$(printf '%s\n' "$token_like" | as_deploy "deploy $sha40" 2>&1)" || code=$?
+[[ "$code" == 1 ]] || fail "ad-deploy: well-formed token exit $code: $out"
+grep -q 'registry login failed' <<<"$out" || fail "ad-deploy: stdin did not reach the root script through sudo: $out"
+grep -qF "$token_like" <<<"$out" && fail "ad-deploy: the token was printed: $out"
+# env_reset: the root script's hooks set in the caller's environment must not reach it.
+out="$(printf '%s\n' "$token_like" | as_deploy "deploy $sha40" "AD_DEPLOY_DRY_RUN=1 AD_DEPLOY_APP_DIR=/tmp/evil AD_DEPLOY_TEST_PATH=/tmp/evil " 2>&1)" || true
+grep -q 'DRY:' <<<"$out" && fail "env_reset: AD_DEPLOY_DRY_RUN leaked: $out"
+grep -q 'registry login failed' <<<"$out" || fail "env_reset: unexpected output: $out"
+pass "ad-deploy deploy reads the token from stdin through sudo"
+
+for bad in "deploy; id" "bash" "deploy $sha40 extra"; do
+  code=0
+  as_deploy "$bad" >/dev/null 2>&1 </dev/null || code=$?
+  [[ "$code" == 2 ]] || fail "ad-deploy: '$bad' not rejected (exit $code)"
+done
+code=0
+su ad-deploy -s /bin/bash -c "sudo -n /usr/local/sbin/ad-ops-root help" >/dev/null 2>&1 || code=$?
+[[ "$code" != 0 ]] || fail "ad-deploy ran ad-ops-root"
+code=0
+su ad-ops -s /bin/bash -c "sudo -n /usr/local/sbin/ad-deploy-root help" >/dev/null 2>&1 || code=$?
+[[ "$code" != 0 ]] || fail "ad-ops ran ad-deploy-root"
+pass "ad-deploy and ad-ops cannot run each other's root script"
 
 second="$(bash "$INSTALL_SH" 2>&1)" || fail "second run failed: $second"
 grep -q "changed:" <<<"$second" && fail "second run changed something: $second"

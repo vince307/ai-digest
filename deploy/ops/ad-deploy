@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Forced command of the `ad-deploy` account (sshd `Match User ad-deploy` ForceCommand and `command=` in authorized_keys).
+# Splits SSH_ORIGINAL_COMMAND into words, rejects anything outside a small character set, and hands the words to the
+# root script through the one sudo rule. stdin is inherited (`exec sudo`): the deploy job pipes a short-lived registry
+# token through it. No command logic here: ad-deploy-root validates every command and argument.
+# Installed to /usr/local/sbin by deploy/ops/install-ops.sh; see deploy/README.md § 13.
+# `sudo` and `logger` come from sshd's default PATH, which `ad-deploy` cannot change (no shell, no user environment).
+set -euf -o pipefail
+# sshd passes the client's LANG/LC_* (AcceptEnv): validate in the C locale whatever the client sent.
+export LC_ALL=C
+
+ROOT_CMD="/usr/local/sbin/ad-deploy-root"
+# Command plus one argument (`deploy <sha>`).
+MAX_WORDS=2
+
+reject() {
+  # %q keeps the logged attempt on one line whatever it contains.
+  logger -t ad-deploy -- "rejected user=$(id -un) reason=$1 command=$(printf '%q' "${SSH_ORIGINAL_COMMAND:-}" | cut -c1-200)" ||
+    true
+  echo "ad-deploy: $1; run \`ssh ad-deploy help\` for the command list" >&2
+  exit 2
+}
+
+cmd="${SSH_ORIGINAL_COMMAND:-}"
+if [[ -z "${cmd//[[:space:]]/}" ]]; then
+  reject "no command"
+fi
+# Letters, digits, . _ : / - and plain spaces only: no shell metacharacters, quotes, globs, tabs or newlines.
+allowed='^[A-Za-z0-9._:/ -]+$'
+if [[ ! "$cmd" =~ $allowed ]]; then
+  reject "invalid characters"
+fi
+
+read -r -a words <<<"$cmd"
+if ((${#words[@]} > MAX_WORDS)); then
+  reject "too many arguments"
+fi
+
+exec sudo -n "$ROOT_CMD" "${words[@]}"

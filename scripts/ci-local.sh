@@ -6,9 +6,10 @@
 #   scripts/ci-local.sh [--full] [--no-status [--jobs "<subset of: gate ops-check image>"]] <40-hex sha>
 #   scripts/ci-local.sh --log <40-hex sha> [job]      (prints the run's summary, or one job's log)
 # Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen + tsc, Vitest, build) in node:<.nvmrc>-bookworm;
-# ops-check = image.yml job `ops-check` (shellcheck v0.11.0 on the shell files derived from the commit, then the installer
-# test in native ubuntu:24.04); image = image.yml job `image` (docker buildx build --platform linux/amd64 into
-# ad-ci-app:<run>, then the commit's scripts/image-smoke.sh) — never a push. Limits (in-container `timeout`, exit 124 = a
+# ops-check = image.yml job `ops-check` (shellcheck v0.11.0 on the shell files derived from the commit, actionlint on the
+# workflows, then the installer test in native ubuntu:24.04); image = the build + smoke of image.yml job `publish` and
+# deploy.yml job `build` (docker buildx build --platform linux/amd64 into ad-ci-app:<run>, then the commit's
+# scripts/image-smoke.sh) — never a push. Limits (in-container `timeout`, exit 124 = a
 # job failure): gate 1350 s, installer test 900 s; shellcheck and the host-side image steps have none.
 # Job bodies live in scripts/ci-local/<job>.sh and are copied into the container, so they also run on older commits.
 # Isolation from CoiledSpring's local CI on the same Docker daemon: nothing publishes a port, nothing runs
@@ -360,13 +361,17 @@ job_gate() {
 # koalaman/shellcheck pin: keep equal to image.yml job ops-check.
 SHELLCHECK_IMAGE="koalaman/shellcheck:v0.11.0"
 
-# Both steps run even if the first fails; the job fails if either does. The installer test gets 15 minutes.
+# rhysd/actionlint pin: keep equal to image.yml job ops-check.
+ACTIONLINT_IMAGE="rhysd/actionlint:1.7.7"
+
+# All steps run even if one fails; the job fails if any does. The installer test gets 15 minutes.
 job_ops_check() {
-  local files=() f rc=0
+  local files=() workflows=() f rc=0
   # The set is derived from the commit, so a new script is linted without touching this list.
   while IFS= read -r f; do
     case "$f" in
-      deploy/*.sh | scripts/*.sh | deploy/ops/ad-ops | deploy/ops/ad-ops-root) files+=("$f") ;;
+      .github/workflows/*.yml | .github/workflows/*.yaml) workflows+=("$f") ;;
+      deploy/*.sh | scripts/*.sh | deploy/ops/ad-ops | deploy/ops/ad-ops-root | deploy/ops/ad-deploy | deploy/ops/ad-deploy-root) files+=("$f") ;;
     esac
   done < <(git -C "$repo_root" ls-tree -r --name-only "$sha")
   [[ ${#files[@]} -gt 0 ]] || die "no shell files found in $sha"
@@ -375,6 +380,16 @@ job_ops_check() {
   ensure_image "$SHELLCHECK_IMAGE"
   docker_ run --rm --name "ad-ci-$run-shellcheck" --label ad-ci-local --label "ad-ci-local.run=$run" \
     -v "$tmp/tree:/mnt:ro" -w /mnt "$SHELLCHECK_IMAGE" "${files[@]}" || rc=1
+  echo "::: actionlint"
+  # The tree is a git archive (no .git), so actionlint cannot find the project itself: name the workflow files.
+  if [[ ${#workflows[@]} -gt 0 ]]; then
+    printf '%s\n' "${workflows[@]}"
+    ensure_image "$ACTIONLINT_IMAGE"
+    docker_ run --rm --name "ad-ci-$run-actionlint" --label ad-ci-local --label "ad-ci-local.run=$run" \
+      -v "$tmp/tree:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" "${workflows[@]}" || rc=1
+  else
+    echo "no workflow files in $sha"
+  fi
   echo "::: installer test"
   ensure_image ubuntu:24.04
   docker_ run --rm --name "ad-ci-$run-ops" --label ad-ci-local --label "ad-ci-local.run=$run" \

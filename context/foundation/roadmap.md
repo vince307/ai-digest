@@ -43,7 +43,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | ID   | Change ID                | Outcome (autor może …)                                                  | Prerequisites | PRD refs                       | Status   |
 | ---- | ------------------------ | ----------------------------------------------------------------------- | ------------- | ------------------------------ | -------- |
 | F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | done     |
-| F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | ready    |
+| F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | in-progress |
 | F-03 | transcript-home-proxy    | (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora | F-01          | FR-004, Open Question 2        | ready    |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
@@ -105,7 +105,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zależy od F-01, bo negatywny wynik może zmienić serwer; wynik F-01 serwera nie zmienił (obejście w F-03). Bramka powstaje przed automatycznym wdrożeniem, żeby zła zmiana nie zepsuła piątkowego runu.
-- **Status:** ready
+- **Status:** in-progress
 
 ### F-03: Transkrypty z serwera przez pośrednika domowego
 
@@ -243,7 +243,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | Roadmap ID | Change ID               | Suggested issue title                        | Ready for `/10x-plan` | Notes                                    |
 | ---------- | ----------------------- | -------------------------------------------- | --------------------- | ---------------------------------------- |
 | F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | no                    | Zrobione 2026-11-09: adres serwera blokowany (deploy/README.md § 12); dalej F-03 |
-| F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | yes                   | Run `/10x-plan gated-server-deploy`      |
+| F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | no                    | kod scalony; czeka na kroki właściciela z deploy/README.md § 13 i pierwsze wdrożenie ([human]) |
 | F-03       | transcript-home-proxy   | Pobierać transkrypty z serwera przez pośrednika domowego | yes          | Run `/10x-plan transcript-home-proxy`; końcowe sprawdzenie na serwerze wymaga urządzenia domowego ([human]) |
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
