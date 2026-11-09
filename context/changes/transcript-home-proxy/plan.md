@@ -566,10 +566,10 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 
 #### Automated
 
-- [ ] 1.1 Red first: the new engine cases fail, other files pass
-- [ ] 1.2 Green: engine tests pass; proxy.test.ts saw ≥ 4 CONNECT www.youtube.com:443
-- [ ] 1.3 Deliberate breaks (env switch dropped, timeout-first order, scrub removed) go red and are restored
-- [ ] 1.4 Local gate green (baseline + delta)
+- [x] 1.1 Red first: the new engine cases fail, other files pass — f97dfd7
+- [x] 1.2 Green: engine tests pass; proxy.test.ts saw ≥ 4 CONNECT www.youtube.com:443 — f97dfd7
+- [x] 1.3 Deliberate breaks (env switch dropped, timeout-first order, scrub removed) go red and are restored — f97dfd7
+- [x] 1.4 Local gate green (baseline + delta) — f97dfd7
 
 #### Manual
 
