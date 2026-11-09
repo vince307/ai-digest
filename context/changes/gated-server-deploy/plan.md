@@ -585,7 +585,7 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 
 #### Manual
 
-- [ ] 1.6 [reviewer] cmd_deploy: only the sha reaches docker, token only on login stdin, config removed, write after smoke
+- [x] 1.6 [reviewer] cmd_deploy: only the sha reaches docker, token only on login stdin, config removed, write after smoke — 086a3a0 (impl-review)
 
 ### Phase 2: Installer, container proof and shellcheck sets
 
@@ -615,7 +615,7 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 
 #### Manual
 
-- [ ] 3.7 [reviewer] Non-success, foreign context, non-tip sha and non-main dispatch end skipped or refused before any secret
+- [x] 3.7 [reviewer] Non-success, foreign context, non-tip sha and non-main dispatch end skipped or refused before any secret — 086a3a0 (impl-review)
 - [ ] 3.8 [reviewer] (CI at ship) ops-check log shows ::: actionlint after ::: shellcheck (12 files)
 
 ### Phase 4: prod-verify.sh, runbook § 13, docs and seam sweep
@@ -632,7 +632,7 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 
 #### Manual
 
-- [ ] 4.8 [reviewer] Runbook § 13 read as the maintainer: places, names and order are right
+- [x] 4.8 [reviewer] Runbook § 13 read as the maintainer: places, names and order are right — 086a3a0 (impl-review)
 - [ ] 4.9 [human] GitHub package Manage Actions access lists the repo with Write
 - [ ] 4.10 [human] Tailscale OAuth client and secrets TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET
 - [ ] 4.11 [human] Deploy ssh key in ad-deploy authorized_keys and secrets DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS, DEPLOY_HOST
