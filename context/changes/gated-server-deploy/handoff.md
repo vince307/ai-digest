@@ -1,25 +1,27 @@
 # Handoff — `gated-server-deploy` (slice F-02)
 
-Written by the `/10x-plan-review` step of run `2026-11-09-f02-f03`. Verdict PROCEED; plan.md was revised in place (concurrency key, no `${{` in `run:`, dispatch needs `ci-local` `success`, trust-model risk). The next agent must not let any phase dispatch the workflow, write secrets/variables or touch the server: the gate is proven statically only, and every server/secret step is a `[human]` row.
+Written by the `/10x-tdd gated-server-deploy phase 1` step of run `2026-11-09-f02-f03`. Phase 1 is committed (`ec24695`): `ad-deploy` and `ad-deploy-root` exist and are proven offline. The next agent must still not dispatch the workflow, write secrets/variables or touch the server; every server step is a `[human]` row.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/gated-server-deploy`, cut from `main` at `8951b9a` |
-| Commits | 4 on top of `main` (identity, research, plan, `docs(gated-server-deploy): plan review`) |
+| Commits | 5 on top of `main` (identity, research, plan, plan review, `ec24695` phase 1) plus this handoff/SHA docs commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 38 (`grep -c '^- \[ \]' plan.md`); 9 `[human]`, 6 `[reviewer]` — none ticked |
-| Working tree | clean after the commit |
+| `change.md` status | `implementing` |
+| `## Progress` rows remaining | 33 (`grep -c '^- \[ \]' plan.md`); 1.1–1.5 ticked with `ec24695`; 1.6 `[reviewer]` left |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/gated-server-deploy/reviews/plan-review.md` | review report: 1 critical, 3 warnings, 3 observations, decisions, `VERDICT: PROCEED` |
-| `context/changes/gated-server-deploy/plan.md` | edited: Critical Implementation Details (+ concurrency key, no-expression-in-`run:`, dispatch `ci-local` check, retention ordering); Phase 3 test contract, workflow intent, actionlint `ensure_image`, break (d); reviewer row 3.7; § 13 trust note; Known risks (+3); Autonomous decisions (+1); Progress 3.5 and 4.17 titles |
-| `context/changes/gated-server-deploy/change.md` | `status: plan_reviewed` |
+| `deploy/ops/ad-deploy.test.ts` | new: 33 tests (shim, `deploy`, token handling, label, smoke, lock, PREV_TAG, retention, usage, status, help) |
+| `deploy/ops/ad-deploy` | new: forced command shim (`MAX_WORDS=2`, stdin inherited by `exec sudo -n`) |
+| `deploy/ops/ad-deploy-root` | new: root script, `cmd_deploy`, `write_env`, `prune`, `smoke`, `cmd_status` |
+| `context/changes/gated-server-deploy/plan.md` | Progress rows 1.1–1.5 ticked with sha |
+| `context/changes/gated-server-deploy/change.md` | `status: implementing` |
 | `context/changes/gated-server-deploy/handoff.md` | this file |
 
 ## 3. Verification
@@ -27,33 +29,37 @@ Written by the `/10x-plan-review` step of run `2026-11-09-f02-f03`. Verdict PROC
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/gated-server-deploy` |
-| `ls` of 7 existing plan paths; 4 new paths absent | as the plan says |
-| grep of symbols (`job_ops_check`, `ensure_image`, `read_tag`, `cmd_status`, `ops_or_exit`, `app_tag_of`, cli `Usage:`) | all present |
-| `grep -rn "Trigger:" context/archive/*/follow-ups/*.md` naming F-02 | 7 entries, all accounted for in plan/change.md |
-| `gh api repos/vince307/ai-digest/commits/<2853e38…, main>/status` (sandbox disabled, read-only) | both `ci-local` `success` — rollback drill target passes the new dispatch check |
-| Progress↔Phase, `Driver:` and `Full e2e in phase gate: no` on all 4 phases | consistent; drivers right (tdd, impl, tdd, tdd) |
-| Local gate (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed |
+| RED (stubs `exit 1`) `vitest run deploy/ops/ad-deploy.test.ts` | 27 failed / 6 passed; first assertion: `AssertionError: expected 1 to be +0 // Object.is equality` (deploy happy path), also `expected '' to contain 'app_tag=none\n'` |
+| GREEN same command | 33 passed. Two test bugs fixed on the way (presence `docker image inspect` is allowed before login; status needs `STUB_PRESENT=1`), no production change for them |
+| `/bin/bash -n` both scripts; shellcheck v0.11.0 | ok; clean after quoting the `--tmpfs` array element (SC2054) |
+| Break (a): `write_env` before `smoke` | red: both smoke-failure tests; restored |
+| Break (b): `-p "$token"` instead of `--password-stdin` | red: the happy-path test (stdin assertion + DRY login argv) and the no-token-in-output test; restored. Meta-check: the argv goes through `%q` into the DRY line, so the "never prints the token" test inspects the full login argv for the token value, not merely the absence of a flag |
+| Break (c): rewrite `deploy.env` without the key exclusion | red: happy path and same-sha redeploy tests; restored |
+| `pnpm lint` | OK |
+| `next typegen && tsc --noEmit` | OK |
+| `vitest run --passWithNoTests` | 20 files / 369 tests passed (baseline 19 / 336, +1 file, +33 tests) |
+| `pnpm build` | OK |
+| E2E | skipped: phase says `Full e2e in phase gate: no` |
+| Hooks (lint/related tests/end-of-turn) | no complaints at commit |
 
 ## 4. Next command
 
-`/10x-tdd gated-server-deploy phase 1`
+`/10x-implement gated-server-deploy phase 2`
 
 ## 5. Open
 
-- **Profile change:** (proposed, not applied; maintainer via `/10x-autonomous-run --setup` after the first real deploy) — `DEPLOY_CMD`: none needed (the merge sha's own `ci-local` success fires `Deploy`); `DEPLOY_WATCH_CMD`: `gh run list --workflow Deploy --limit 10 --json databaseId,headSha,event,status,conclusion` → run with `headSha == {sha}` → `gh run watch <id> --exit-status`; `PROD_VERIFY_CMD`: `scripts/prod-verify.sh {sha}`; `PROD_ROLLBACK_CMD`: `gh workflow run Deploy --ref main -f sha={prev_sha}` (now refused for a sha without `ci-local` `success`); § 5 "Image workflow" row: fallback only.
-- **`[human]` checklist (plan Phase 4, rows 4.9–4.17):** package Actions access; Tailscale OAuth client + `TS_OAUTH_*` secrets; deploy ssh key + `DEPLOY_SSH_KEY`/`DEPLOY_KNOWN_HOSTS`/`DEPLOY_HOST`; re-install ops on the server; `DEPLOY_ENABLED=true`; first real deploy + `prod-verify.sh`; rollback drill; revoke PAT `ai_digest_pull` + apply Profile change + F-02 → done via `/10x-roadmap`; confirm the deviations (two jobs, `ad-deploy`, `Image` kept, dispatch needs `ci-local` success).
-- **Archive rule:** F-02 → `in-progress` (never `done`), Backlog note per plan § Archive handling (roadmap); S-07 stays `proposed`; close vps-agent-ops #3/#4 and the better-sqlite3 follow-up with pointers.
-- **Risks** (plan § Known risks): off-runner `GITHUB_TOKEN`; GHCR username constant; `sudo` `use_pty` + stdin; `ci-local` success overwritten by `error`; trust boundary = push access (repo secrets readable from any branch); status sender unchecked; rollback to unchecked shas refused.
-- **Phase 3 implementer:** the YAML test must pin the concurrency expression and "no `${{` in any `run:`" exactly as in Critical Implementation Details (`deploy.yml` concurrency, step `Resolve commit SHA`).
-- **Follow-ups** Phase 4 writes to `follow-ups/review-fixes.md`: retire `Image`, reduced-env smoke, uid #6 + cron `cd` (S-07), success-then-error deploy.
+- **Row 1.6 `[reviewer]`**: read `cmd_deploy` against Critical Implementation Details (only the validated sha reaches docker; token only on `docker login` stdin; config dir removed on every exit path via the EXIT trap `cleanup`; `deploy.env` written only after `smoke`). Not ticked by this step.
+- **Phase 2 must prove (not testable offline):** token through `sudo` with `use_pty` (installer container test); `ad-deploy-root` run really as root (`flock` on fd 9 on `$APP_DIR/.deploy.lock`, `mktemp -d` config dir, `docker image ls` ordering and `CreatedAt` format are only stubbed here).
+- **Implementation notes for later phases:** `deploy` prints `app_tag=`, `prev_tag=`, `result=deployed`; `status` prints `app_tag=`, `prev_tag=`, `image=`, `image_present=`; the revision-label-absent case prints `note: revision label absent on …` to stdout; smoke failure/lock/login failures exit 1 via `die`. Presence is checked with `docker image inspect` before login (a read, so a missing image is expected to appear in the stub log).
+- Earlier open items still hold: Profile change proposal, `[human]` checklist (plan Phase 4 rows 4.9–4.17), archive rule (F-02 → `in-progress`), Known risks, follow-ups for Phase 4 (see the previous handoff content in plan.md § Profile change, § Known risks).
 
 ## 6. Autonomous decisions
 
-- **Skill triage replaced.** No `AskUserQuestion`; contract triage rule applied (CRITICAL → fix; WARNING → fix if obvious else Known risks; OBSERVATION → record). Would change: an interactive session.
-- **F1 concurrency key (CRITICAL, fixed).** Chosen: candidate runs share `deploy`, noise runs get `deploy-noise-<run_id>`. Rejected: fixed `group: deploy` (noise cancels a queued real deploy); job-level concurrency (semantics vs skipped jobs less certain). Would change: GitHub adding a non-cancelling queue mode.
-- **F2 no `${{` in `run:` (fixed).** Chosen: blanket rule, simpler to test than a list of untrusted contexts. Would change: nothing.
-- **F3 dispatch requires `ci-local` `success` (fixed, product-adjacent).** Chosen: tighten toward the roadmap outcome "only after the checks"; added to `[human]` row 4.17 for confirmation. Rejected: dispatch of any main commit (bypasses checks; the run itself would become a dispatcher via `PROD_ROLLBACK_CMD`). Would change: the maintainer wanting rollback to unchecked shas through the workflow.
-- **F4 trust boundary (Known risk + § 13 note, not fixed in code).** Rejected: environment secrets (paid plan for a private repo; plan level unknown). Would change: the maintainer confirming Pro/Team — then environment `production` with a `main`-only branch policy.
-- **F5 sender check (accepted, not applied).** Why: an unverified payload assumption would silently skip every deploy. Would change: an App gaining `statuses: write`.
-- **Verdict PROCEED, not RETHINK.** Approach (narrow forced command, static gate proof, stdin token) is sound; all fixes are local edits.
-- **No subagent** for codebase verification (skill Step 3 suggests one): the risky claims touched ~8 small files, read inline. Would change: a larger blast radius.
+- **No `AskUserQuestion`.** Manual gate, commit message and "next phase" prompts decided in place: commit only the planned set (3 new files, `plan.md`, `change.md`), proposed message taken (Polish), stop after the phase. Would change: an interactive session.
+- **Driver stays `tdd`.** Implementation was absent (the three files did not exist). No mixed-phase split needed; no inline scaffolding.
+- **SHA ticking pattern.** Rows ticked in the phase commit without sha, sha appended in this follow-up docs commit (earlier-phase pattern of `server-transcript-probe`), no amend. Would change: the contract allowing amend.
+- **Commit type `feat`** (production scripts dominate the diff), not `test`.
+- **Tests exceed the 2–5 budget** (33): the plan lists ≥16 cases and the break matrix needs them; each is one behaviour from plan change 1.
+- **Token validation only when the image is absent.** An image already present ignores stdin (even malformed), matching "empty allowed only if the image is already present". Would change: wanting strict rejection of any malformed token.
+- **Retention counts APP_TAG and PREV_TAG toward the 3** and removes the rest beyond it; images are listed through `docker image ls … $IMAGE` (no `-f` on rm).
+- **Hardcoded sudo-less read path:** `read -r -t 10 -n 256` for the token; a 256+ char line fails the regex and is rejected.
