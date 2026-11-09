@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { runProbeTranscripts, type RunProbeDeps } from "./run-probe-transcripts";
+import { proxyReportFromEnv, runProbeTranscripts, type RunProbeDeps } from "./run-probe-transcripts";
 import { PROBE_VIDEOS } from "./transcripts/probe-videos";
-import type { ProbeResult, ProbeVideo } from "./transcripts/types";
+import { sanitizeDetail, type ProbeResult, type ProbeVideo } from "./transcripts/types";
 
 const ok = (extra: Partial<ProbeResult> = {}): ProbeResult => ({ result: "ok", ms: 7, chars: 100, ...extra });
 
@@ -12,6 +12,7 @@ function harness(over: Partial<RunProbeDeps> = {}) {
   const probed: string[] = [];
   const deps: RunProbeDeps = {
     videos: PROBE_VIDEOS,
+    proxy: { state: "none" },
     primary: async (v: ProbeVideo) => (probed.push(`p:${v.id}`), ok()),
     fallback: async (v: ProbeVideo) => (probed.push(`f:${v.id}`), ok({ bytes: 5 })),
     sleep: async (ms) => {
@@ -28,7 +29,7 @@ describe("runProbeTranscripts", () => {
   it("all ok -> exit 0, header, 8 rows in list order (primary first), 2 summaries", async () => {
     const h = harness();
     expect(await runProbeTranscripts(h.deps, [])).toBe(0);
-    expect(h.out[0]).toBe("probe-transcripts: 4 videos x 2 mechanisms");
+    expect(h.out[0]).toBe("probe-transcripts: 4 videos x 2 mechanisms proxy=none");
     const rows = h.out.filter((l) => l.startsWith("video="));
     expect(rows).toHaveLength(8);
     expect(rows[0]).toBe(`video=${PROBE_VIDEOS[0].id} lang=${PROBE_VIDEOS[0].lang} mechanism=youtube-transcript result=ok ms=7 chars=100`);
@@ -90,5 +91,39 @@ describe("runProbeTranscripts", () => {
     expect(h.err.length).toBeGreaterThan(0);
     expect(h.probed).toEqual([]);
     expect(h.out).toEqual([]);
+  });
+});
+
+describe("proxy reporting", () => {
+  it("proxyReportFromEnv: none for an empty env or empty values", () => {
+    expect(proxyReportFromEnv({}).state).toBe("none");
+    expect(proxyReportFromEnv({ HTTPS_PROXY: "", http_proxy: "" }).state).toBe("none");
+  });
+
+  it.each(["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"])("proxyReportFromEnv: %s set -> set", (name) => {
+    const r = proxyReportFromEnv({ [name]: "http://u:p@100.64.1.2:8888", NODE_USE_ENV_PROXY: "1" });
+    expect(r).toEqual({ state: "set" });
+  });
+
+  it("proxyReportFromEnv: set without NODE_USE_ENV_PROXY=1 carries a warning that never holds the value", () => {
+    const r = proxyReportFromEnv({ HTTPS_PROXY: "http://u:secret@100.64.1.2:8888" });
+    expect(r.state).toBe("set");
+    expect(r.warning).toBe(
+      "probe-transcripts: a proxy is set but NODE_USE_ENV_PROXY is not 1: youtube-transcript goes direct",
+    );
+    expect(r.warning).not.toContain("secret");
+  });
+
+  it("the header ends with proxy=set and the warning goes to err when the report has one", async () => {
+    const h = harness({ proxy: { state: "set", warning: "probe-transcripts: warn" } });
+    await runProbeTranscripts(h.deps, []);
+    expect(h.out[0]).toBe("probe-transcripts: 4 videos x 2 mechanisms proxy=set");
+    expect(h.err).toEqual(["probe-transcripts: warn"]);
+  });
+
+  it("sanitizeDetail scrubs userinfo of a URL and keeps host and port", () => {
+    const out = sanitizeDetail("Unable to connect via http://u:p@100.64.1.2:8888 now");
+    expect(out).toContain("http://***@100.64.1.2:8888");
+    expect(out).not.toContain("u:p");
   });
 });

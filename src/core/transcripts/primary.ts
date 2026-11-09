@@ -114,7 +114,30 @@ function classify(err: unknown, obs: Observation, video: ProbeVideo): Pick<Probe
     };
   }
   if (obs.timedOut) return { result: "error", detail: "timeout: request exceeded the per-request limit" };
-  return { result: "error", detail: sanitizeDetail(err instanceof Error ? err.message : String(err)) };
+  return { result: "error", detail: sanitizeDetail(errorDetail(err)) };
+}
+
+/** `fetch failed` hides the reason in `cause`; append its code or message so a proxy failure reads as one. */
+function errorDetail(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = (err as { cause?: unknown }).cause;
+  if (cause && typeof cause === "object") {
+    const c = cause as { code?: unknown; message?: unknown };
+    const why = typeof c.code === "string" && c.code ? c.code : typeof c.message === "string" ? c.message : "";
+    if (why) return `${err.message}: ${why}`;
+  }
+  return err.message;
+}
+
+/** What InnerTube did before the watch page answered, or undefined when InnerTube itself succeeded. */
+function innertubeFailure(obs: Observation): string | undefined {
+  if (!obs.lastWatch) return undefined;
+  const player = obs.playability.find((p) => p.source === "player");
+  if (player && player.status !== "OK") return player.status;
+  const http = obs.httpStatuses.find((h) => h.path === "/youtubei/v1/player" && (h.status < 200 || h.status > 299));
+  if (http) return String(http.status);
+  if (!obs.httpStatuses.some((h) => h.path === "/youtubei/v1/player")) return "no response";
+  return undefined;
 }
 
 export async function probePrimary(video: ProbeVideo, deps: PrimaryDeps): Promise<ProbeResult> {
@@ -125,7 +148,13 @@ export async function probePrimary(video: ProbeVideo, deps: PrimaryDeps): Promis
     const segments = await YoutubeTranscript.fetchTranscript(video.id, { lang: video.lang, fetch: observed });
     const chars = segments.reduce((sum, s) => sum + s.text.length, 0);
     if (chars === 0) return { result: "error", ms: deps.now() - started, detail: "empty transcript" };
-    return { result: "ok", ms: deps.now() - started, chars };
+    const failure = innertubeFailure(obs);
+    return {
+      result: "ok",
+      ms: deps.now() - started,
+      chars,
+      ...(failure ? { detail: `innertube ${failure}; path=watch` } : {}),
+    };
   } catch (err) {
     return { ...classify(err, obs, video), ms: deps.now() - started };
   }

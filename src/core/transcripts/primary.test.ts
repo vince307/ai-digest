@@ -149,3 +149,59 @@ describe("probePrimary failures of the transport", () => {
     expect(res.detail).toMatch(/timeout/i);
   });
 });
+
+describe("probePrimary transport causes and the path that answered", () => {
+  it("a fetch failing with a cause code -> error 'fetch failed: <code>'", async () => {
+    const boom = (async () => {
+      throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+    }) as typeof fetch;
+    const res = await probePrimary(EN, deps(boom));
+    expect(res.result).toBe("error");
+    expect(res.detail).toBe("fetch failed: ECONNREFUSED");
+  });
+
+  it("a cause without a code -> its message", async () => {
+    const boom = (async () => {
+      throw new TypeError("fetch failed", { cause: new Error("Request was cancelled.") });
+    }) as typeof fetch;
+    const res = await probePrimary(EN, deps(boom));
+    expect(res.result).toBe("error");
+    expect(res.detail).toBe("fetch failed: Request was cancelled.");
+  });
+
+  const okPlayer = playerBody({ status: "OK", tracks: [{ languageCode: "en" }] });
+  const viaWatch = (player: Handler) =>
+    probePrimary(
+      EN,
+      deps(router({ player, watch: () => htmlResponse(watchPage(okPlayer)), timedtext: () => xml(timedtext(EN.id)) })),
+    );
+
+  it("the watch page answers after an InnerTube LOGIN_REQUIRED -> ok annotated", async () => {
+    const res = await viaWatch(() => jsonResponse(loginRequiredPlayer()));
+    expect(res.result).toBe("ok");
+    expect(res.detail).toBe("innertube LOGIN_REQUIRED; path=watch");
+  });
+
+  it("the watch page answers after an InnerTube non-2xx -> ok annotated with the status", async () => {
+    const res = await viaWatch(() => jsonResponse({}, 500));
+    expect(res.result).toBe("ok");
+    expect(res.detail).toBe("innertube 500; path=watch");
+  });
+
+  it("the watch page answers after an InnerTube that gave no response -> ok annotated", async () => {
+    const res = await viaWatch(() => {
+      throw new TypeError("fetch failed");
+    });
+    expect(res.result).toBe("ok");
+    expect(res.detail).toBe("innertube no response; path=watch");
+  });
+
+  it("InnerTube success -> ok without detail", async () => {
+    const res = await probePrimary(
+      EN,
+      deps(router({ player: () => jsonResponse(playerEn), timedtext: () => xml(timedtext(EN.id)) })),
+    );
+    expect(res.result).toBe("ok");
+    expect(res.detail).toBeUndefined();
+  });
+});

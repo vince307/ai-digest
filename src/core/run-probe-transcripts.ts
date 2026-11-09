@@ -3,8 +3,28 @@ import { probePrimary } from "./transcripts/primary";
 import { PROBE_VIDEOS } from "./transcripts/probe-videos";
 import { sanitizeDetail, type ProbeClass, type ProbeResult, type ProbeVideo } from "./transcripts/types";
 
+export interface ProxyReport {
+  state: "none" | "set";
+  /** Set when a proxy variable is present but Node would not use it; never contains the value. */
+  warning?: string;
+}
+
+const PROXY_VARIABLES = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] as const;
+
+/** Reads only whether a proxy is configured, never the value, so nothing downstream can print it. */
+export function proxyReportFromEnv(env: Record<string, string | undefined>): ProxyReport {
+  if (!PROXY_VARIABLES.some((name) => (env[name] ?? "") !== "")) return { state: "none" };
+  if (env.NODE_USE_ENV_PROXY === "1") return { state: "set" };
+  return {
+    state: "set",
+    warning:
+      "probe-transcripts: a proxy is set but NODE_USE_ENV_PROXY is not 1: youtube-transcript goes direct",
+  };
+}
+
 export interface RunProbeDeps {
   videos: readonly ProbeVideo[];
+  proxy: ProxyReport;
   primary: (video: ProbeVideo) => Promise<ProbeResult>;
   fallback: (video: ProbeVideo) => Promise<ProbeResult>;
   sleep: (ms: number) => Promise<void>;
@@ -20,6 +40,7 @@ export function defaultRunProbeTranscriptsDeps(): RunProbeDeps {
   const fallbackDeps = defaultFallbackDeps();
   return {
     videos: PROBE_VIDEOS,
+    proxy: proxyReportFromEnv(process.env),
     primary: (video) => probePrimary(video, { fetch, now: () => Date.now() }),
     fallback: (video) => probeFallback(video, fallbackDeps),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -55,7 +76,8 @@ export async function runProbeTranscripts(deps: RunProbeDeps, args: string[]): P
     deps.err("probe-transcripts takes no arguments: the videos are fixed in the repo");
     return 2;
   }
-  deps.out(`probe-transcripts: ${deps.videos.length} videos x ${MECHANISMS.length} mechanisms`);
+  deps.out(`probe-transcripts: ${deps.videos.length} videos x ${MECHANISMS.length} mechanisms proxy=${deps.proxy.state}`);
+  if (deps.proxy.warning) deps.err(deps.proxy.warning);
   const counts = new Map<string, Record<ProbeClass, number>>(
     MECHANISMS.map((m) => [m, Object.fromEntries(CLASSES.map((c) => [c, 0])) as Record<ProbeClass, number>]),
   );
