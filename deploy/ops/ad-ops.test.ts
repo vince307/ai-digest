@@ -1,7 +1,17 @@
 // Forced command `ad-ops` and root script `ad-ops-root`, spawned through /bin/bash (Bash 3.2 on macOS) with stubs.
 // No network, Docker or sudo: a stub `sudo`/`logger` records argv, root-script tests run in dry-run mode.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -29,18 +39,42 @@ beforeAll(() => {
   mkdirSync(stubBin);
   stub("sudo", 'echo "SUDO $*" >>"$STUB_LOG"\nexit "${STUB_EXIT:-0}"');
   stub("logger", 'echo "LOGGER $*" >>"$STUB_LOG"');
-  // docker stub: `run` exits STUB_DOCKER_RUN_EXIT (default 0), every other subcommand STUB_DOCKER_EXIT.
+  // docker stub: `run` copies the file after --env-file to $STUB_ENVFILE_COPY (its mode to .mode), prints
+  // STUB_DOCKER_RUN_STDOUT and exits STUB_DOCKER_RUN_EXIT (default 0); every other subcommand prints
+  // STUB_DOCKER_STDERR on stderr and exits STUB_DOCKER_EXIT (default 0).
   stub(
     "docker",
-    'echo "DOCKER $*" >>"$STUB_LOG"\nif [[ "$1" == run ]]; then exit "${STUB_DOCKER_RUN_EXIT:-0}"; fi\nexit "${STUB_DOCKER_EXIT:-0}"',
+    [
+      'echo "DOCKER $*" >>"$STUB_LOG"',
+      'if [[ "$1" == run ]]; then',
+      '  prev=""',
+      '  for a in "$@"; do',
+      '    if [[ "$prev" == --env-file && -n "${STUB_ENVFILE_COPY:-}" ]]; then',
+      '      cp "$a" "$STUB_ENVFILE_COPY"; ls -l "$a" | cut -c1-10 >"$STUB_ENVFILE_COPY.mode"',
+      "    fi",
+      '    prev="$a"',
+      "  done",
+      '  if [[ -n "${STUB_DOCKER_RUN_STDOUT:-}" ]]; then printf \'%s\\n\' "$STUB_DOCKER_RUN_STDOUT"; fi',
+      '  exit "${STUB_DOCKER_RUN_EXIT:-0}"',
+      "fi",
+      'if [[ -n "${STUB_DOCKER_STDERR:-}" ]]; then printf \'%s\\n\' "$STUB_DOCKER_STDERR" >&2; fi',
+      'exit "${STUB_DOCKER_EXIT:-0}"',
+    ].join("\n"),
   );
+  stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
   // timeout stub: logs, exits STUB_TIMEOUT_EXIT when set, otherwise drops its two options and execs the rest.
   stub(
     "timeout",
     'echo "TIMEOUT $*" >>"$STUB_LOG"\nif [[ -n "${STUB_TIMEOUT_EXIT:-}" ]]; then exit "$STUB_TIMEOUT_EXIT"; fi\nshift 2\nexec "$@"',
   );
 });
-beforeEach(() => writeFileSync(log, ""));
+beforeEach(() => {
+  writeFileSync(log, "");
+  for (const name of readdirSync(appDir)) {
+    if (name === "deploy.env") continue;
+    rmSync(join(appDir, name), { recursive: true, force: true });
+  }
+});
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 function shim(command: string, env: Record<string, string> = {}) {
@@ -107,6 +141,8 @@ describe("ad-ops-root", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("status");
     expect(r.out).toContain("probe-transcripts");
+    expect(r.out).toContain("exit codes: 0 ");
+    expect(r.out).toContain("3 the probe did not run");
     expect(r.out).not.toContain("available from F-01");
     expect(root(["help", "x"]).code).toBe(2);
   });
@@ -115,9 +151,22 @@ describe("ad-ops-root", () => {
     writeEnv(`APP_TAG=${SHA}\n`);
     const yes = root(["status"]);
     expect(yes.code).toBe(0);
-    expect(yes.out).toBe(`app_tag=${SHA}\nimage=ghcr.io/vince307/ai-digest\nimage_present=yes\n`);
-    const no = root(["status"], { STUB_DOCKER_EXIT: "1" });
+    expect(yes.out).toBe(`app_tag=${SHA}\nimage=ghcr.io/vince307/ai-digest\nimage_present=yes\nproxy_file=none\n`);
+    const no = root(["status"], { STUB_DOCKER_EXIT: "1", STUB_DOCKER_STDERR: "Error response from daemon: No such image: x" });
     expect(no.out).toContain("image_present=no");
+    // A daemon error is not "absent": the state is unknown.
+    const unknown = root(["status"], { STUB_DOCKER_EXIT: "1", STUB_DOCKER_STDERR: "Cannot connect to the Docker daemon" });
+    expect(unknown.out).toContain("image_present=unknown\n");
+  });
+
+  it("status reports proxy_file none, set and invalid without the value", () => {
+    expect(root(["status"]).out).toContain("proxy_file=none\n");
+    writeFileSync(join(appDir, "transcript-proxy"), "http://user:pass@100.64.0.1:8888\n", { mode: 0o600 });
+    const set = root(["status"]);
+    expect(set.out).toContain("proxy_file=set\n");
+    expect(set.out + set.err).not.toMatch(/pass|100\.64/);
+    chmodSync(join(appDir, "transcript-proxy"), 0o644);
+    expect(root(["status"]).out).toContain("proxy_file=invalid\n");
   });
 
   it.each([
@@ -139,63 +188,266 @@ describe("ad-ops-root", () => {
     const unescape = (t: string) => t.replace(/\\/g, "");
     const HARDENED =
       "--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges";
+    const RUN_TAIL = `--memory 1g --pids-limit 256`;
+    const IMAGE_REF = `ghcr.io/vince307/ai-digest:${SHA}`;
+    const SUMMARIES = "summary mechanism=youtube-transcript ok=1 blocked=0 error=3\nsummary mechanism=yt-dlp ok=0 blocked=4 error=0";
+    const PROXY_FILE = () => join(appDir, "transcript-proxy");
+    const withProxy = (value: string, mode = 0o600) => {
+      writeFileSync(PROXY_FILE(), value, { mode });
+      chmodSync(PROXY_FILE(), mode);
+    };
+    const leftovers = () => readdirSync(appDir).filter((n) => n.startsWith(".probe-env.") || n.startsWith(".probe-out."));
 
-    it("runs the pinned hardened container for a valid tag with the image present", () => {
+    it("without a proxy file runs the pinned hardened container, nothing else added", () => {
       writeEnv(`APP_TAG=${SHA}\n`);
       const r = root(["probe-transcripts"]);
       const err = unescape(r.err);
       expect(r.code).toBe(0);
-      expect(r.out.startsWith(`app_tag=${SHA}\n`)).toBe(true);
+      expect(r.out).toBe(`app_tag=${SHA}\nproxy_file=none\n`);
       expect(err).toContain("DRY: docker image inspect");
       expect(err).toContain(
-        `DRY: timeout --kill-after=10 900 docker run --rm --name ad-ops-probe --pull never ${HARDENED} --memory 1g --pids-limit 256 ghcr.io/vince307/ai-digest:${SHA} probe-transcripts\n`,
+        `DRY: timeout --kill-after=10 900 docker run --rm --name ad-ops-probe --pull never ${HARDENED} ${RUN_TAIL} ${IMAGE_REF} probe-transcripts\n`,
       );
       for (const bad of [" -v ", "--env-file", " -e ", "--privileged", "--network host"]) {
         expect(err).not.toContain(bad);
       }
     });
 
-    it("passes the container exit code 1 through without a timeout message", () => {
+    it.each([
+      ["a tailnet address", "http://100.64.0.1:8888"],
+      ["the top of the tailnet range with a slash", "http://100.127.255.254:3128/"],
+      ["a DNS name with credentials", "http://user:pass@proxy.example.com:8080"],
+    ])("with a valid proxy file (%s) hands it to the container only through --env-file", (_n, value) => {
       writeEnv(`APP_TAG=${SHA}\n`);
-      const r = root(["probe-transcripts"], { STUB_DOCKER_RUN_EXIT: "1" });
-      expect(r.code).toBe(1);
-      expect(r.err).not.toContain("timed out");
+      withProxy(`${value}\n`);
+      const copy = join(dir, "envfile-copy");
+      const r = root(["probe-transcripts"], { STUB_ENVFILE_COPY: copy });
+      const err = unescape(r.err);
+      expect(r.code).toBe(0);
+      expect(r.out).toBe(`app_tag=${SHA}\nproxy_file=set\n`);
+      const m = /--env-file (\S+) /.exec(err);
+      expect(m).not.toBeNull();
+      expect(m![1].startsWith(`${appDir}/`)).toBe(true);
+      expect(err).toContain(
+        `--memory 1g --pids-limit 256 --env-file ${m![1]} ${IMAGE_REF} probe-transcripts\n`,
+      );
+      expect(readFileSync(copy, "utf8")).toBe(
+        `HTTPS_PROXY=${value}\nHTTP_PROXY=${value}\nNO_PROXY=localhost,127.0.0.1\nNODE_USE_ENV_PROXY=1\nNODE_OPTIONS=--disable-warning=UNDICI-EHPA\n`,
+      );
+      expect(readFileSync(`${copy}.mode`, "utf8").trim()).toBe("-rw-------");
+      expect(existsSync(m![1])).toBe(false);
+      expect(leftovers()).toEqual([]);
+      // The cleanup runs from the one EXIT trap, so the audit result line is still written.
+      expect(r.err).toContain("AUDIT: result exit=0 probe-transcripts");
+      // The value (credentials and address) appears nowhere the caller or the log can see.
+      const everything = r.out + r.err + readFileSync(log, "utf8");
+      expect(everything).not.toContain("pass");
+      expect(everything).not.toMatch(/100\.(64\.0\.1|127\.255)|proxy\.example\.com|:8888|:3128|:8080/);
+      expect(everything).not.toContain(" -e ");
+    });
+
+    it.each([
+      ["a symlink", "symlink"],
+      ["a directory", "not a regular file"],
+      ["mode 0644", "group/other access"],
+      ["mode 0640", "group/other access"],
+      ["two lines", "not one line"],
+      ["an empty file", "not one line"],
+      ["an https proxy", "bad value"],
+      ["a private address", "bad value"],
+      ["an address just above the tailnet range", "bad value"],
+      ["a public address", "bad value"],
+      ["port 0", "bad value"],
+      ["port 65536", "bad value"],
+      ["a port with a leading zero", "bad value"],
+      ["a percent sign in the credentials", "bad value"],
+      ["a path", "bad value"],
+      ["trailing spaces", "bad value"],
+      ["a single-label host", "bad value"],
+    ])("refuses %s with exit 3 before docker, without printing the value", (name, reason) => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const secret = "s3cretvalue";
+      const good = "http://100.64.0.1:8888\n";
+      const target = join(dir, "real-proxy-file");
+      switch (name) {
+        case "a symlink":
+          writeFileSync(target, good, { mode: 0o600 });
+          symlinkSync(target, PROXY_FILE());
+          break;
+        case "a directory":
+          mkdirSync(PROXY_FILE());
+          break;
+        case "mode 0644":
+          withProxy(good, 0o644);
+          break;
+        case "mode 0640":
+          withProxy(good, 0o640);
+          break;
+        case "two lines":
+          withProxy(`${good}${good}`);
+          break;
+        case "an empty file":
+          withProxy("");
+          break;
+        case "an https proxy":
+          withProxy(`https://u:${secret}@100.64.0.1:8888\n`);
+          break;
+        case "a private address":
+          withProxy("http://10.0.0.1:8888\n");
+          break;
+        case "an address just above the tailnet range":
+          withProxy("http://100.128.0.1:8888\n");
+          break;
+        case "a public address":
+          withProxy("http://1.2.3.4:80\n");
+          break;
+        case "port 0":
+          withProxy("http://100.64.0.1:0\n");
+          break;
+        case "port 65536":
+          withProxy("http://100.64.0.1:65536\n");
+          break;
+        case "a port with a leading zero":
+          withProxy("http://100.64.0.1:080\n");
+          break;
+        case "a percent sign in the credentials":
+          withProxy(`http://u:${secret}%41@proxy.example.com:8080\n`);
+          break;
+        case "a path":
+          withProxy("http://100.64.0.1:8888/x\n");
+          break;
+        case "trailing spaces":
+          withProxy("http://100.64.0.1:8888  \n");
+          break;
+        case "a single-label host":
+          withProxy("http://proxy:8888\n");
+          break;
+        default:
+          throw new Error(name);
+      }
+      const r = root(["probe-transcripts"]);
+      expect(r.code).toBe(3);
+      expect(r.err).toContain(`probe-transcripts: invalid ${appDir}/transcript-proxy (${reason}; deploy/README.md § 14)`);
+      expect(readFileSync(log, "utf8")).not.toContain("DOCKER");
+      expect(r.out + r.err).not.toContain(secret);
+      expect(r.out + r.err).not.toMatch(/100\.64\.0\.1|10\.0\.0\.1|1\.2\.3\.4/);
     });
 
     it.each([
       ["no deploy.env", null],
       ["invalid tag", "APP_TAG=bad;tag\n"],
-    ])("exits 1 before docker with %s", (_n, content) => {
+    ])("exits 3 before docker with %s", (_n, content) => {
       if (content === null) rmSync(join(appDir, "deploy.env"), { force: true });
       else writeEnv(content);
       const r = root(["probe-transcripts"]);
-      expect(r.code).toBe(1);
+      expect(r.code).toBe(3);
       expect(r.err).toContain("APP_TAG");
       expect(r.err).toContain("deploy/README.md § 6");
       expect(readFileSync(log, "utf8")).not.toContain("DOCKER");
     });
 
-    it("exits 1 when the image is not present, without docker run", () => {
+    it("exits 3 with 'pull it' when the image is not present, without docker run", () => {
       writeEnv(`APP_TAG=${SHA}\n`);
-      const r = root(["probe-transcripts"], { STUB_DOCKER_EXIT: "1" });
-      expect(r.code).toBe(1);
+      const r = root(["probe-transcripts"], {
+        STUB_DOCKER_EXIT: "1",
+        STUB_DOCKER_STDERR: "Error response from daemon: No such image: x",
+      });
+      expect(r.code).toBe(3);
       expect(r.err).toContain("not present");
+      expect(r.err).toContain("pull it");
       expect(readFileSync(log, "utf8")).not.toContain("DOCKER run");
     });
 
-    it("on timeout 124 removes its own container and exits 1", () => {
+    it("exits 3 with the docker error when the daemon fails, without docker run", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"], {
+        STUB_DOCKER_EXIT: "1",
+        STUB_DOCKER_STDERR: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock",
+      });
+      expect(r.code).toBe(3);
+      expect(r.err).toContain("docker error: Cannot connect to the Docker daemon");
+      expect(r.err).not.toContain("not present");
+      expect(readFileSync(log, "utf8")).not.toContain("DOCKER run");
+    });
+
+    it("exits 3 when another probe holds the lock, without docker run", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"], { STUB_FLOCK_EXIT: "1" });
+      expect(r.code).toBe(3);
+      expect(r.err).toContain("another probe is running");
+      expect(readFileSync(log, "utf8")).not.toContain("DOCKER run");
+    });
+
+    it("never removes the lock file and removes stale temp files under the lock", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      writeFileSync(join(appDir, ".probe-env.x"), "HTTPS_PROXY=stale\n");
+      writeFileSync(join(appDir, ".probe-out.y"), "stale\n");
+      const r = root(["probe-transcripts"]);
+      expect(r.code).toBe(0);
+      expect(existsSync(join(appDir, ".probe.lock"))).toBe(true);
+      expect(leftovers()).toEqual([]);
+      const lines = readFileSync(log, "utf8").split("\n");
+      expect(lines.some((l) => l.startsWith("FLOCK -n"))).toBe(true);
+    });
+
+    it("removes a leftover container before docker run", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      root(["probe-transcripts"]);
+      const lines = readFileSync(log, "utf8").split("\n");
+      const rm = lines.indexOf("DOCKER rm -f ad-ops-probe");
+      const run = lines.findIndex((l) => l.startsWith("DOCKER run"));
+      expect(rm).toBeGreaterThanOrEqual(0);
+      expect(run).toBeGreaterThan(rm);
+    });
+
+    it("container exit 1 with both summary lines is exit 1, output passed through", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"], { STUB_DOCKER_RUN_EXIT: "1", STUB_DOCKER_RUN_STDOUT: SUMMARIES });
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("summary mechanism=youtube-transcript");
+      expect(r.out).toContain("summary mechanism=yt-dlp");
+      expect(r.err).not.toContain("timed out");
+      expect(leftovers()).toEqual([]);
+    });
+
+    it("container exit 1 without both summary lines is exit 3", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const none = root(["probe-transcripts"], { STUB_DOCKER_RUN_EXIT: "1" });
+      expect(none.code).toBe(3);
+      expect(none.err).toContain("without a complete summary");
+      const one = root(["probe-transcripts"], {
+        STUB_DOCKER_RUN_EXIT: "1",
+        STUB_DOCKER_RUN_STDOUT: "summary mechanism=yt-dlp ok=0 blocked=0 error=4",
+      });
+      expect(one.code).toBe(3);
+    });
+
+    it("on timeout 124 removes its own container and exits 3", () => {
       writeEnv(`APP_TAG=${SHA}\n`);
       const r = root(["probe-transcripts"], { STUB_TIMEOUT_EXIT: "124" });
-      expect(r.code).toBe(1);
+      expect(r.code).toBe(3);
       expect(r.err).toContain("timed out after 900 s");
       expect(unescape(r.err)).toContain("DRY: docker rm -f ad-ops-probe");
     });
 
-    it("names an unexpected container exit code and exits 1", () => {
+    it("names exit 137 and exits 3", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["probe-transcripts"], { STUB_DOCKER_RUN_EXIT: "137" });
+      expect(r.code).toBe(3);
+      expect(r.err).toContain("137");
+      expect(r.err).toContain("killed");
+    });
+
+    it("names an unexpected container exit code and exits 3", () => {
       writeEnv(`APP_TAG=${SHA}\n`);
       const r = root(["probe-transcripts"], { STUB_DOCKER_RUN_EXIT: "125" });
-      expect(r.code).toBe(1);
+      expect(r.code).toBe(3);
       expect(r.err).toContain("125");
+    });
+
+    it("container exit 0 is exit 0", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      expect(root(["probe-transcripts"], { STUB_DOCKER_RUN_EXIT: "0" }).code).toBe(0);
     });
 
     it("rejects arguments with exit 2", () => {
