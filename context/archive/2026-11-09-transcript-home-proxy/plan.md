@@ -574,7 +574,7 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 #### Manual
 
 - [x] 1.5 [reviewer] proxy.test.ts: both env cases deleted, guard first, no real host reachable — impl-review
-- [ ] 1.6 [reviewer] (CI at ship) gate log Test Files passed, none failed
+- [x] 1.6 [reviewer] (CI at ship) gate log Test Files passed, none failed — CI ci-local@7c8c1ab
 
 ### Phase 2: ad-ops-root proxy file to the probe container only, exit codes, test-first
 
@@ -590,7 +590,7 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 #### Manual
 
 - [x] 2.7 [reviewer] cmd_probe_transcripts: value only in the env-file, removed on every path, no proxy elsewhere, strict grammar — impl-review
-- [ ] 2.8 [reviewer] (CI at ship) ops-check log shows the exits 3 before docker PASS line before ALL PASSED
+- [x] 2.8 [reviewer] (CI at ship) ops-check log shows the exits 3 before docker PASS line before ALL PASSED — CI ci-local@7c8c1ab
 
 ### Phase 3: Image smoke through a fake proxy
 
@@ -603,7 +603,7 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 
 #### Manual
 
-- [ ] 3.5 [reviewer] (CI at ship) image log shows the fake-proxy PASS line before ALL PASSED
+- [x] 3.5 [reviewer] (CI at ship) image log shows the fake-proxy PASS line before ALL PASSED — CI ci-local@7c8c1ab
 
 ### Phase 4: Runbook, docs, follow-ups and seam sweep
 
