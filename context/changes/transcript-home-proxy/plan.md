@@ -609,11 +609,11 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 
 #### Automated
 
-- [x] 4.1 Seam sweep: names, env set, hardening string, no proxy in the image or installer, five Trigger lines
-- [x] 4.2 validate-rule-files.sh PASS
-- [x] 4.3 Scope: diff lists only the planned files
-- [x] 4.4 Deliberate break (drifted proxy_file key in the runbook) is caught and restored
-- [x] 4.5 Local gate green (baseline + all deltas)
+- [x] 4.1 Seam sweep: names, env set, hardening string, no proxy in the image or installer, five Trigger lines — 442107e
+- [x] 4.2 validate-rule-files.sh PASS — 442107e
+- [x] 4.3 Scope: diff lists only the planned files — 442107e
+- [x] 4.4 Deliberate break (drifted proxy_file key in the runbook) is caught and restored — 442107e
+- [x] 4.5 Local gate green (baseline + all deltas) — 442107e
 
 #### Manual
 

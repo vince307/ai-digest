@@ -1,56 +1,58 @@
 # Handoff — `transcript-home-proxy` (slice F-03)
 
-Written by the `/10x-implement` Phase 3 step of run `2026-11-09-f02-f03`. Phases 1 (`f97dfd7`), 2 (`7ea69e6`) and 3 (`34b6c43`, image smoke through a fake proxy) are committed
-with their automated rows ticked; Phase 4 (runbook, docs, follow-ups, seam sweep, Driver `impl`) is next. The next agent must not get wrong: no real proxy address is written anywhere, and the smoke's positive proof is the string `fetch failed: Request was cancelled.`.
+Written by the `/10x-implement` Phase 4 step of run `2026-11-09-f02-f03`. All four phases are committed (P1 `f97dfd7`, P2 `7ea69e6`, P3 `34b6c43`, P4 `442107e`, docs only); `change.md` is `implemented`. The next agent must not get wrong: F-03 is archived as `in-progress` (never `done`), S-03 stays `proposed`, and no real proxy address or password is in the repo.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/transcript-home-proxy`, cut from `main` at `be799a5` |
-| Commits | docs commits + `f97dfd7` (P1) + `7ea69e6` (P2) + `34b6c43` (P3) + docs commits with handoffs and ticked rows |
+| Commits | docs commits + `f97dfd7` (P1) + `7ea69e6` (P2) + `34b6c43` (P3) + `442107e` (P4) + docs/epilogue commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | unchanged by this step (`plan_reviewed`) |
-| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md` after this step: 19 (reviewer rows 1.5, 1.6, 2.7, 2.8, 3.5; Phase 4) |
-| Working tree | clean after the docs commit |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`: 14 (reviewer 1.5, 1.6, 2.7, 2.8, 3.5, 4.6; human 4.7-4.14) |
+| Working tree | clean after the closing docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `scripts/image-smoke.sh` | `image env` check also fails on any `*_PROXY`, `NODE_USE_ENV_PROXY`, `NODE_OPTIONS`; new fake-proxy check: `docker network create --internal ad-smoke-px-$$`, proxy container of the same image (node CONNECT logger, 403), env-file with the five lines, `probe-transcripts` with hardening flags on that network; one EXIT trap `cleanup_px` removes container, network, env-file |
-| `context/changes/transcript-home-proxy/plan.md` | rows 3.1-3.4 ticked with `34b6c43` |
-| `context/changes/transcript-home-proxy/handoff.md` | this file |
+| `deploy/README.md` | § 1 row for `/opt/ai-digest/transcript-proxy`; § 12 header `proxy=`, `proxy_file=`, exit codes 0/1/2/3, `Pośrednik` column (`brak` for 2026-11-09), pointer to § 14; new § 14 "Pośrednik domowy dla transkryptów (F-03)": how it works, line format, order after § 13, seven steps (Pi tinyproxy + Tailscale ACL, server file root:root 0600 + no docker `proxies`, bridge-to-tailnet one-liner, ops re-install, new image, re-probe + § 12 row, close OQ2/F-03), paid-proxy fallback through the same file; placeholders only |
+| `AGENTS.md` | `probe-transcripts` entry: proxy env, `proxy=`, `ssh ad-ops` exit 3 and the server file |
+| `scripts/image-smoke.sh` | header comment updated (fake proxy) |
+| `context/changes/transcript-home-proxy/follow-ups/review-fixes.md` | 5 follow-ups, each with `Trigger:` |
+| `context/changes/transcript-home-proxy/plan.md`, `change.md`, `handoff.md` | rows 4.1-4.5 ticked `442107e`; status; this file |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/transcript-home-proxy` |
-| `docker build --platform linux/amd64 -t ai-digest:local .` then `scripts/image-smoke.sh ai-digest:local` | all PASS incl. `PASS: probe-transcripts through a fake proxy: both mechanisms CONNECT www.youtube.com:443, proxy=set, no credentials in output`, then `ALL PASSED`; afterwards no `ad-smoke-px` network or container |
-| shellcheck (AGENTS.md command) | clean |
 | `pnpm lint`; `next typegen && tsc --noEmit`; `pnpm build` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` | 23 files, 441 tests passed (baseline 22 / 395; P1 +1 file +18; P2 +28; P3 +0, shell-only) |
-| E2E | skipped: `Full e2e in phase gate: no` |
-| Break (a): drop `NODE_USE_ENV_PROXY=1` from the smoke env-file | red: `youtube-transcript rows do not all carry the CONNECT-403 cause`; the yt-dlp check (earlier in the script) had passed. Restored. Meta-check: the two mechanisms are proven separately; it was the positive string, not DNS, that failed |
-| Break (b): scratch image `FROM ai-digest:local` + `ENV HTTPS_PROXY=x` | red: `a proxy variable or NODE_OPTIONS is baked into the image`. Restored, scratch image removed |
-| Server contact / real YouTube | none; the proxy network is `--internal` |
+| `node_modules/.bin/vitest run --passWithNoTests` | 23 files, 441 tests (baseline 22 / 395; P1-P3 deltas, P4 +0: docs only) |
+| shellcheck (AGENTS.md command) | clean (exit 0) |
+| `validate-rule-files.sh` | PASS |
+| Seam sweep | `exits 1 before docker` only in `deploy/ops/ad-deploy.test.ts` (ad-deploy login case, unrelated, kept); `albo kontener nie zadziałał` gone; `transcript-proxy` in ad-ops-root (4), install-ops.test.sh (3), README (3); hardening one-liner in ad-ops-root and image-smoke.sh (ad-deploy-root's quoted variant: 1); no proxy var in Dockerfile, docker/, install-ops.sh; 5 `Trigger:` lines. The literal `NODE_USE_ENV_PROXY=1` appears in ad-ops-root, image-smoke.sh, README but NOT in `proxy.test.ts` (it sets `NODE_USE_ENV_PROXY = "1"` and the five-line equality is asserted in ad-ops.test.ts): plan check wording only, name consistent, no change. Stale comment fixed in image-smoke.sh header. Helpers duplicated across ad-ops-root/ad-deploy-root (`image inspect`, hardening flags) differ on purpose (ad-ops needs No-such-image classification); left |
+| Break: `proxy_file=` renamed to `proxy-file=` in § 14 only | `rg -c "proxy_file=" deploy/README.md` fell 5 to 1 (the § 12 mention). Restored (5). Meta-check: the grep catches a drifted key, not file existence |
+| Docs-only phase | no Vitest delta; E2E skipped: `Full e2e in phase gate: no` |
+| Server / Pi / real YouTube | none touched |
 
 ## 4. Next command
 
-`/10x-implement transcript-home-proxy phase 4`
+`/10x-impl-review transcript-home-proxy`
 
 ## 5. Open
 
-- Reviewer rows: 1.5, 1.6, 2.7, 2.8, 3.5 (CI at ship: image log has the fake-proxy PASS line before `ALL PASSED`).
-- Manual-only rows (human checklist, plan Phase 4): 4.7 Pi tinyproxy + ACL; 4.8 server file `/opt/ai-digest/transcript-proxy` root:root 0600 (+ no `proxies` in `/root/.docker/config.json`); 4.9 bridge to tailnet reachability; 4.10 ops re-install; 4.11 new image via `Deploy` or section 6; 4.12 re-probe + section 12 row; 4.13 close OQ2 and F-03; 4.14 confirm decisions.
-- Risks: bridge egress inferred; `NODE_USE_ENV_PROXY` experimental; proxy host:port may show in a yt-dlp row; Docker CLI `proxies` injection; DNS-name proxy accepted (decision 4.14). The smoke relies on Docker DNS resolving the proxy container name on an `--internal` network (worked locally on Docker Desktop; GitHub runner untested).
-- Archive rule: F-03 `in-progress`, S-03 stays `proposed`. Follow-ups written in Phase 4. Profile change: none. Migration: none.
+- Reviewer rows: 1.5, 1.6, 2.7, 2.8, 3.5, 4.6 (README § 12 and § 14 read as the maintainer).
+- Human checklist in order, after F-02's § 13 steps (`deploy/README.md` § 14): 4.7 Pi tinyproxy + ACL; 4.8 server file; 4.9 reachability one-liner prints `ok`; 4.10 ops re-install; 4.11 new image via `Deploy` or § 6; 4.12 `ssh ad-ops probe-transcripts` + § 12 row; 4.13 close OQ2 and F-03; 4.14 confirm decisions.
+- Follow-ups: `context/changes/transcript-home-proxy/follow-ups/review-fixes.md`.
+- Archive rule (plan "Archive handling (roadmap)"): F-03 `in-progress`, S-03 `proposed`, Backlog note text fixed there. Profile change: none. Migration: none.
+- Risks unchanged: bridge egress inferred; `NODE_USE_ENV_PROXY` experimental; DNS-name proxy accepted.
 
 ## 6. Autonomous decisions
 
-- Skill prompts (exec mode, commit message, next phase): implemented in context, approved the proposed message, stopped after Phase 3. Would change: a maintainer preference.
-- Proxy container: same image with `--entrypoint node -e`, started `-d` and polled for `listening` (30 s). Rejected: a fixed sleep.
-- Header assertion uses `grep '^probe-transcripts: .* proxy=set$'` because `docker run` of an amd64 image on arm64 prints a platform WARNING first (so `head -n 1` failed).
-- Row assertions count exactly 4 yt-dlp rows with `Unable to connect to proxy` and 4 youtube-transcript rows with the cause. Would change: yt-dlp wording in a future version.
-- Earlier phases' decisions: see git history of this file (Phase 2: hostname rule, `.probe-out.*` copy, AUDIT-line assertion).
+- Skill prompts (exec mode, commit message, manual gate, epilogue): implemented in context, approved proposed messages, stopped after the last phase and ran the epilogue with `implemented` despite open reviewer/human rows. Would change: a maintainer preference.
+- Phase commit typed `docs(...)` (only docs and one comment changed). Would change: none.
+- § 14 allows a DNS name or tailnet IPv4 and says `%` in credentials is refused, mirroring `read_proxy_file`. Would change: validator edits.
+- Seam check on `proxy.test.ts` literal not forced to match; rewording a test only to satisfy a grep rejected.
+- Earlier phases' decisions: see git history of this file.
