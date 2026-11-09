@@ -23,7 +23,7 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `.github/workflows/ci.yml`: workflow `CI`, job `gate`; manual dispatch only (the CI runs locally, see `scripts/ci-local.sh`).
 - `.github/workflows/image.yml`: workflow `Image` (lints, tests and publishes the engine image); manual dispatch only (`gh workflow run Image --ref main`); not part of the gate.
 - `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf`: the engine image.
-- `deploy/`: runbook `deploy/README.md`, agent ops account `deploy/ops/` (`ad-ops`, `ad-ops-root`, `install-ops.sh`).
+- `deploy/`: runbook `deploy/README.md`, agent ops account `deploy/ops/` (`ad-ops`, `ad-ops-root`, `install-ops.sh`) and the deploy account (`ad-deploy`, `ad-deploy-root`).
 - `scripts/`: `ci-local.sh` (local CI) with its job bodies in `scripts/ci-local/`, `prod-current-sha.sh`, `prod-common.sh`, `image-smoke.sh`.
 - `.env.example`: tracked list of environment variables (`YOUTUBE_API_KEY`, `AI_DIGEST_ROOT`).
 - `context/foundation/`: PRD, stack choice, roadmap and other base documents.
@@ -41,7 +41,7 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `pnpm run probe-transcripts`: probe both transcript mechanisms (`youtube-transcript`, `yt-dlp`) on the fixed videos in `src/core/transcripts/probe-videos.ts`. Exit 0 all pairs ok, 1 the probe ran and some pair is not ok, 2 usage (it takes no argument). Needs no secret and reads no `sources.yaml`; `yt-dlp` must be on PATH (it is in the image).
 - `node_modules/.bin/vitest run --passWithNoTests`: run the tests (`src/core/**`, `deploy/**`, `scripts/**` `*.test.ts`).
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh`: container test of the installer (needs Docker; also CI job `ops-check`).
-- `git ls-files -z 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0`: lint the shell scripts (CI job `ops-check`).
+- `git ls-files -z 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root deploy/ops/ad-deploy deploy/ops/ad-deploy-root | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0`: lint the shell scripts (CI job `ops-check`).
 - `docker build --platform linux/amd64 -t ai-digest:local .` then `scripts/image-smoke.sh ai-digest:local`: build and smoke the engine image.
 - `scripts/ci-local.sh [--no-status] <40-hex sha>`: run the CI (jobs `gate`, `ops-check`, `image`) in Docker on that commit's tree and post the commit status `ci-local`; `--no-status` posts nothing. Run it with the sandbox disabled (`gh`, Docker). Exit 0 all jobs green, 1 a job failed, 2 usage or commit unknown to GitHub, 3 infrastructure.
 - `scripts/ci-local.sh --log <sha> [job]`: print the run's summary, or one job's log (`.ci-local/<sha>/`, ignored by git).

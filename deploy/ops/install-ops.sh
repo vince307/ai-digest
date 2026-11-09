@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Installs the agent's narrow server access (deploy/README.md § 3): user `ad-ops` (no docker group, no password), the forced
 # command /usr/local/sbin/ad-ops, the root script /usr/local/sbin/ad-ops-root with its one sudo rule, and an sshd
-# `Match User ad-ops` drop-in. Shares the VPS with CoiledSpring's `ops` account: nothing of it is touched, and the
-# effective sshd config of `ops` and `root` is compared before and after (previous state restored on any difference).
+# `Match User ad-ops` drop-in. The same set again for the deploy job's account `ad-deploy` (forced command ad-deploy, root
+# script ad-deploy-root, sudoers ai-digest-deploy, drop-in 62-ai-digest-deploy.conf; deploy/README.md § 13).
+# Shares the VPS with CoiledSpring's `ops` account: nothing of it is touched, and the effective sshd config of `ops`,
+# `root` and `ad-ops` is compared before and after each drop-in (previous state restored on any difference).
 # Run as root by the maintainer from a copy of deploy/ on the server; every step is skipped when already satisfied.
 # Never touches authorized_keys contents, and never creates deploy.env, secrets.env or root/ (the runbook does).
 # Test: deploy/ops/install-ops.test.sh (Ubuntu 24.04 container, no Docker or systemd). Bash 3.2 compatible.
@@ -13,6 +15,9 @@ APP_DIR="/opt/ai-digest"
 SBIN="/usr/local/sbin"
 SUDOERS_FILE="/etc/sudoers.d/ai-digest-ops"
 SSHD_FILE="/etc/ssh/sshd_config.d/61-ai-digest-ops.conf"
+DEPLOY_USER="ad-deploy"
+DEPLOY_SUDOERS_FILE="/etc/sudoers.d/ai-digest-deploy"
+DEPLOY_SSHD_FILE="/etc/ssh/sshd_config.d/62-ai-digest-deploy.conf"
 # Fixed probe for `sshd -T -C`; the values only have to be well-formed.
 MATCH="host=vps,addr=100.64.0.1"
 
@@ -39,7 +44,7 @@ if [[ $EUID -ne 0 ]]; then
   die "must run as root"
 fi
 src_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for f in ad-ops ad-ops-root; do
+for f in ad-ops ad-ops-root ad-deploy ad-deploy-root; do
   [[ -f "$src_dir/$f" ]] || die "$src_dir/$f missing (run from a copy of deploy/)"
 done
 
@@ -184,8 +189,115 @@ else
   ok "$SSHD_FILE"
 fi
 
+# --- Account ad-deploy: same shape for the deploy job (pull + verify + tag one image, token on stdin) ------------------
+
+if id -u "$DEPLOY_USER" >/dev/null 2>&1; then
+  ok "user $DEPLOY_USER exists"
+else
+  useradd --create-home --shell /bin/bash "$DEPLOY_USER"
+  changed "created user $DEPLOY_USER"
+fi
+if [[ " $(id -nG "$DEPLOY_USER") " == *" docker "* ]]; then
+  gpasswd -d "$DEPLOY_USER" docker >/dev/null
+  changed "removed $DEPLOY_USER from group docker"
+else
+  ok "$DEPLOY_USER not in group docker"
+fi
+deploy_home="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)"
+ensure_dir "$deploy_home/.ssh" 700 "$DEPLOY_USER:$DEPLOY_USER"
+if [[ -f "$deploy_home/.ssh/authorized_keys" ]]; then
+  ok "$deploy_home/.ssh/authorized_keys exists"
+else
+  install -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 600 /dev/null "$deploy_home/.ssh/authorized_keys"
+  changed "created empty $deploy_home/.ssh/authorized_keys"
+fi
+
+for f in ad-deploy ad-deploy-root; do
+  if install_file "$src_dir/$f" "$SBIN/$f" 755 root:root; then
+    changed "$SBIN/$f"
+  else
+    ok "$SBIN/$f"
+  fi
+done
+
+printf '%s\n' "# Installed by deploy/ops/install-ops.sh: ad-deploy runs only the ad-deploy root script." \
+  "$DEPLOY_USER ALL=(root) NOPASSWD: $SBIN/ad-deploy-root" >"$tmp_dir/sudoers.deploy"
+visudo -cqf "$tmp_dir/sudoers.deploy" || die "generated deploy sudoers rule does not parse"
+if install_file "$tmp_dir/sudoers.deploy" "$DEPLOY_SUDOERS_FILE" 440 root:root; then
+  changed "$DEPLOY_SUDOERS_FILE"
+else
+  ok "$DEPLOY_SUDOERS_FILE"
+fi
+visudo -cq || die "sudoers configuration does not parse after installing $DEPLOY_SUDOERS_FILE"
+
+cat >"$tmp_dir/sshd.deploy.conf" <<EOT
+# Installed by deploy/ops/install-ops.sh (deploy/README.md § 13).
+Match User $DEPLOY_USER
+    ForceCommand $SBIN/ad-deploy
+    DisableForwarding yes
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTunnel no
+    PermitTTY no
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+EOT
+# Same comparison as above, now also over ad-ops (its effective config must not change by the second drop-in).
+snapshot_deploy() {
+  local tag="$1" u
+  for u in ops root "$OPS_USER"; do
+    sshd -T -C "user=$u,$MATCH" >"$tmp_dir/sshd.d.$tag.$u" 2>&1 || true
+  done
+}
+had_deploy_sshd_file=false
+if [[ -f "$DEPLOY_SSHD_FILE" ]]; then
+  had_deploy_sshd_file=true
+  cp -p "$DEPLOY_SSHD_FILE" "$tmp_dir/sshd.deploy.prev"
+fi
+restore_deploy_sshd() {
+  if [[ "$had_deploy_sshd_file" == true ]]; then
+    cp -p "$tmp_dir/sshd.deploy.prev" "$DEPLOY_SSHD_FILE"
+  else
+    rm -f "$DEPLOY_SSHD_FILE"
+  fi
+}
+snapshot_deploy before
+if install_file "$tmp_dir/sshd.deploy.conf" "$DEPLOY_SSHD_FILE" 644 root:root; then
+  if ! sshd -t; then
+    restore_deploy_sshd
+    die "sshd -t rejected $DEPLOY_SSHD_FILE; previous state restored"
+  fi
+  snapshot_deploy after
+  for u in ops root "$OPS_USER"; do
+    if ! cmp -s "$tmp_dir/sshd.d.before.$u" "$tmp_dir/sshd.d.after.$u"; then
+      restore_deploy_sshd
+      die "effective sshd config of ops/root/$OPS_USER changed; previous state restored"
+    fi
+  done
+  deploy_effective="$(sshd -T -C "user=$DEPLOY_USER,$MATCH")"
+  if ! grep -qx "forcecommand $SBIN/ad-deploy" <<<"$deploy_effective"; then
+    restore_deploy_sshd
+    die "sshd does not force $SBIN/ad-deploy for $DEPLOY_USER; previous state restored"
+  fi
+  changed "$DEPLOY_SSHD_FILE"
+  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ssh.service; then
+    systemctl reload ssh.service || die "systemctl reload ssh.service failed (the config passed sshd -t)"
+    changed "reloaded ssh.service"
+  else
+    log "note: sshd is not running as ssh.service; the new config applies on its next start"
+  fi
+else
+  ok "$DEPLOY_SSHD_FILE"
+fi
+
 if [[ ! -s "$ops_home/.ssh/authorized_keys" ]]; then
   log "note: $ops_home/.ssh/authorized_keys is empty; add the agent key with restrict,command=\"$SBIN/ad-ops\" (deploy/README.md § 4)"
+fi
+
+if [[ ! -s "$deploy_home/.ssh/authorized_keys" ]]; then
+  log "note: $deploy_home/.ssh/authorized_keys is empty; add the deploy key with restrict,command=\"$SBIN/ad-deploy\" (deploy/README.md § 13)"
 fi
 
 if ((changes == 0)); then

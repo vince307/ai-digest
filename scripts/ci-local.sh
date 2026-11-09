@@ -366,7 +366,7 @@ job_ops_check() {
   # The set is derived from the commit, so a new script is linted without touching this list.
   while IFS= read -r f; do
     case "$f" in
-      deploy/*.sh | scripts/*.sh | deploy/ops/ad-ops | deploy/ops/ad-ops-root) files+=("$f") ;;
+      deploy/*.sh | scripts/*.sh | deploy/ops/ad-ops | deploy/ops/ad-ops-root | deploy/ops/ad-deploy | deploy/ops/ad-deploy-root) files+=("$f") ;;
     esac
   done < <(git -C "$repo_root" ls-tree -r --name-only "$sha")
   [[ ${#files[@]} -gt 0 ]] || die "no shell files found in $sha"
