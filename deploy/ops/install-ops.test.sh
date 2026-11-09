@@ -119,10 +119,45 @@ pass "forced command reaches ad-ops-root through sudo; rejections hold"
 
 probe_code=0
 probe_out="$(as_ops probe-transcripts 2>&1)" || probe_code=$?
-[[ "$probe_code" == 1 ]] || fail "ad-ops: probe-transcripts without APP_TAG exited $probe_code: $probe_out"
+[[ "$probe_code" == 3 ]] || fail "ad-ops: probe-transcripts without APP_TAG exited $probe_code: $probe_out"
 grep -q 'no valid APP_TAG' <<<"$probe_out" || fail "ad-ops: probe-transcripts output: $probe_out"
 ! grep -q 'DRY:' <<<"$probe_out" || fail "ad-ops: probe-transcripts ran in dry-run: $probe_out"
-pass "probe-transcripts without APP_TAG exits 1 before docker"
+pass "probe-transcripts without APP_TAG exits 3 before docker"
+
+# The installer never creates the proxy file (the maintainer writes it, deploy/README.md § 14).
+[[ ! -e /opt/ai-digest/transcript-proxy ]] || fail "installer created /opt/ai-digest/transcript-proxy"
+pass "installer creates no transcript-proxy file"
+
+# Real root ownership: a valid root 0600 file passes validation (the run goes on to the APP_TAG refusal), the same file
+# owned by another user and a symlink to it are refused with exit 3, and the value is never printed.
+proxy_secret="s3cretproxypass"
+proxy_value="http://u:${proxy_secret}@100.64.0.9:8888"
+proxy_file=/opt/ai-digest/transcript-proxy
+install -m 600 -o root -g root /dev/null "$proxy_file"
+printf '%s\n' "$proxy_value" >"$proxy_file"
+code=0
+out="$(as_ops probe-transcripts 2>&1)" || code=$?
+[[ "$code" == 3 ]] || fail "proxy file: valid file exit $code: $out"
+grep -q 'no valid APP_TAG' <<<"$out" || fail "proxy file: valid file was not accepted: $out"
+status_out="$(as_ops status 2>&1)" || fail "proxy file: status failed: $status_out"
+grep -qx 'proxy_file=set' <<<"$status_out" || fail "proxy file: status: $status_out"
+chown nobody "$proxy_file"
+code=0
+out="$(as_ops probe-transcripts 2>&1)" || code=$?
+[[ "$code" == 3 ]] || fail "proxy file: foreign owner exit $code: $out"
+grep -q 'not owned by root' <<<"$out" || fail "proxy file: foreign owner message: $out"
+grep -qF "$proxy_secret" <<<"$out" && fail "proxy file: the value was printed: $out"
+rm -f "$proxy_file"
+install -m 600 -o root -g root /dev/null /root/real-proxy-file
+printf '%s\n' "$proxy_value" >/root/real-proxy-file
+ln -s /root/real-proxy-file "$proxy_file"
+code=0
+out="$(as_ops probe-transcripts 2>&1)" || code=$?
+[[ "$code" == 3 ]] || fail "proxy file: symlink exit $code: $out"
+grep -q 'symlink' <<<"$out" || fail "proxy file: symlink message: $out"
+grep -qF "$proxy_secret" <<<"$out" && fail "proxy file: the value was printed: $out"
+rm -f "$proxy_file" /root/real-proxy-file
+pass "probe-transcripts proxy file: root-owned accepted, foreign owner and symlink refused with exit 3, value never printed"
 
 # --- ad-deploy: second account ---------------------------------------------------------------------------------------
 [[ "$(stat -c '%a %U:%G' /etc/sudoers.d/ai-digest-deploy)" == "440 root:root" ]] || fail "deploy sudoers mode/owner"

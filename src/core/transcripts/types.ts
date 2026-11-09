@@ -15,6 +15,8 @@ export interface ProbeVideo {
 
 /** One line, no quotes or control characters, capped: safe inside `detail="..."`. */
 export function sanitizeDetail(text: string): string {
-  const flat = text.replace(/"/g, "'").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  const flat = text
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1***@")
+    .replace(/"/g, "'").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
   return flat.length > 200 ? `${flat.slice(0, 199)}\u2026` : flat;
 }

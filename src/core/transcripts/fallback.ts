@@ -43,6 +43,13 @@ function lastErrorLine(stderr: string): string | undefined {
     .find((l) => l.startsWith("ERROR:"));
 }
 
+function lastDiagnosticLine(stderr: string): string | undefined {
+  return stderr
+    .split("\n")
+    .reverse()
+    .find((l) => l.startsWith("ERROR:") || l.startsWith("WARNING:"));
+}
+
 export async function probeFallback(video: ProbeVideo, deps: FallbackDeps): Promise<ProbeResult> {
   const started = deps.now();
   const elapsed = () => deps.now() - started;
@@ -74,9 +81,7 @@ export async function probeFallback(video: ProbeVideo, deps: FallbackDeps): Prom
     if (outcome.spawnError) {
       return { result: "error", ms: elapsed(), detail: sanitizeDetail(`yt-dlp could not start: ${outcome.spawnError}`) };
     }
-    if (outcome.timedOut) {
-      return { result: "error", ms: elapsed(), detail: `timeout after ${KILL_AFTER_MS} ms` };
-    }
+    const timeoutNote = `timeout after ${KILL_AFTER_MS} ms`;
 
     const files = (await deps.readDir(dir)).filter((f) => f.endsWith(".vtt"));
     let best: { text: string; bytes: number } | undefined;
@@ -88,7 +93,16 @@ export async function probeFallback(video: ProbeVideo, deps: FallbackDeps): Prom
     if (best) return { result: "ok", ms: elapsed(), chars: best.text.length, bytes: best.bytes };
 
     if (BLOCKED.test(outcome.stderr)) {
-      return { result: "blocked", ms: elapsed(), detail: sanitizeDetail(lastErrorLine(outcome.stderr) ?? "blocked by YouTube") };
+      const base = lastErrorLine(outcome.stderr) ?? "blocked by YouTube";
+      return {
+        result: "blocked",
+        ms: elapsed(),
+        detail: sanitizeDetail(outcome.timedOut ? `${base}; ${timeoutNote}` : base),
+      };
+    }
+    if (outcome.timedOut) {
+      const last = lastDiagnosticLine(outcome.stderr);
+      return { result: "error", ms: elapsed(), detail: sanitizeDetail(last ? `${last}; ${timeoutNote}` : timeoutNote) };
     }
     if (UNAVAILABLE.test(outcome.stderr)) {
       return { result: "unavailable", ms: elapsed(), detail: "video unavailable" };

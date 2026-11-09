@@ -78,10 +78,29 @@ describe("probeFallback", () => {
     expect(res.result).toBe("blocked");
   });
 
-  it("a timed out run -> error 'timeout'", async () => {
-    const res = await probeFallback(EN, harness({ code: null, timedOut: true }).d);
+  it("a plain timeout -> error with the timeout and the last ERROR/WARNING line", async () => {
+    const bare = await probeFallback(EN, harness({ code: null, timedOut: true }).d);
+    expect(bare.result).toBe("error");
+    expect(bare.detail).toBe("timeout after 90000 ms");
+    const noisy = await probeFallback(
+      EN,
+      harness({ code: null, timedOut: true, stderr: "[youtube] x: Downloading webpage\nWARNING: slow network\n" }).d,
+    );
+    expect(noisy.result).toBe("error");
+    expect(noisy.detail).toBe("WARNING: slow network; timeout after 90000 ms");
+  });
+
+  it("a timed out run whose stderr says HTTP Error 429 -> blocked, detail ends with the timeout", async () => {
+    const res = await probeFallback(EN, harness({ code: null, timedOut: true, stderr: STDERR_HTTP_429 }).d);
+    expect(res.result).toBe("blocked");
+    expect(res.detail).toMatch(/; timeout after 90000 ms$/);
+  });
+
+  it("a proxy that refuses the tunnel (403) -> error, never blocked", async () => {
+    const stderr = "ERROR: Unable to connect to proxy: Tunnel connection failed: 403 Forbidden\n";
+    const res = await probeFallback(EN, harness({ code: 1, stderr }).d);
     expect(res.result).toBe("error");
-    expect(res.detail).toMatch(/timeout/i);
+    expect(res.detail).toContain("Tunnel connection failed: 403 Forbidden");
   });
 
   it("yt-dlp missing (ENOENT) -> error naming yt-dlp", async () => {

@@ -2,7 +2,7 @@
 # Smoke checks of the engine image (plan: vps-agent-ops Phase 3). Used by workflow `Image`, ci-local job `image` and by hand;
 # the server-side smoke of `ad-deploy-root` keeps the same hardening flags (gated-server-deploy):
 #   scripts/image-smoke.sh <image-ref>
-# Probe checks (F-01): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline.
+# Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
 img="${1:?usage: image-smoke.sh <image-ref>}"
@@ -41,6 +41,7 @@ env_dump="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' 
 printf '%s\n' "$env_dump" | grep -qx 'DISABLE_UPDATES=1' || fail "DISABLE_UPDATES=1 missing"
 printf '%s\n' "$env_dump" | grep -qx 'AI_DIGEST_ROOT=/srv/ai-digest' || fail "AI_DIGEST_ROOT missing"
 if printf '%s\n' "$env_dump" | grep -q '^ANTHROPIC_API_KEY'; then fail "ANTHROPIC_API_KEY is set in the image"; fi
+if printf '%s\n' "$env_dump" | grep -qiE '^(https?_proxy|all_proxy|no_proxy|NODE_USE_ENV_PROXY|NODE_OPTIONS)='; then fail "a proxy variable or NODE_OPTIONS is baked into the image"; fi
 ok "image env"
 
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option value
@@ -62,4 +63,53 @@ rows="$(printf '%s\n' "$out" | grep -cE '^video=[A-Za-z0-9_-]{11} lang=(pl|en) m
 sums="$(printf '%s\n' "$out" | grep -cE '^summary mechanism=(youtube-transcript|yt-dlp) ok=0 blocked=0 no_captions=0 unavailable=0 error=4 of=4' || true)"
 [ "$sums" = 2 ] || fail "probe-transcripts offline printed $sums summary lines, expected 2"
 ok "probe-transcripts offline: 8 error rows, exit 1"
+# F-03: both mechanisms must honour the proxy env-file. The proxy is a container of the same image on an --internal Docker
+# network (no egress at all), answering every CONNECT with 403 and logging it; no real YouTube request can happen.
+net="ad-smoke-px-$$"
+pxname="$net-proxy"
+envfile=""
+cleanup_px() {
+  docker rm -f "$pxname" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+  [ -z "$envfile" ] || rm -f "$envfile"
+}
+trap cleanup_px EXIT
+docker network create --internal "$net" >/dev/null || fail "cannot create the internal network"
+# shellcheck disable=SC2016 # JavaScript, not shell
+proxy_js='require("http").createServer().on("connect",(req,sock)=>{console.log("CONNECT "+req.url);sock.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")}).listen(3128,()=>console.log("listening"))'
+docker run -d --name "$pxname" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --entrypoint node "$img" -e "$proxy_js" >/dev/null || fail "cannot start the fake proxy"
+for _ in $(seq 1 30); do
+  docker logs "$pxname" 2>&1 | grep -qx listening && break
+  sleep 1
+done
+docker logs "$pxname" 2>&1 | grep -qx listening || fail "the fake proxy did not start"
+envfile="$(mktemp)"
+px="http://smoke:smoke-secret@$pxname:3128"
+{
+  echo "HTTPS_PROXY=$px"
+  echo "HTTP_PROXY=$px"
+  echo "NO_PROXY=localhost,127.0.0.1"
+  echo "NODE_USE_ENV_PROXY=1"
+  echo "NODE_OPTIONS=--disable-warning=UNDICI-EHPA"
+} >"$envfile"
+# shellcheck disable=SC2054 # the commas belong to the --tmpfs option value
+hardpx=(--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges)
+rc=0
+out="$(docker run --rm "${hardpx[@]}" --network "$net" --env-file "$envfile" "$img" probe-transcripts 2>&1)" || rc=$?
+[ "$rc" = 1 ] || fail "probe-transcripts through the fake proxy exit code $rc, expected 1"
+printf '%s\n' "$out" | grep -q '^probe-transcripts: .* proxy=set$' || fail "probe header lacks proxy=set"
+rows="$(printf '%s\n' "$out" | grep -E '^video=[A-Za-z0-9_-]{11} lang=(pl|en) mechanism=(youtube-transcript|yt-dlp) result=error ' || true)"
+[ "$(printf '%s\n' "$rows" | grep -c .)" = 8 ] || fail "probe through the fake proxy did not print 8 error rows"
+printf '%s\n' "$out" | grep -q 'result=blocked' && fail "probe through the fake proxy printed a blocked row"
+ytd="$(printf '%s\n' "$rows" | grep 'mechanism=yt-dlp' || true)"
+[ "$(printf '%s\n' "$ytd" | grep -c 'Unable to connect to proxy')" = 4 ] || fail "yt-dlp rows do not all mention 'Unable to connect to proxy'"
+ytt="$(printf '%s\n' "$rows" | grep 'mechanism=youtube-transcript' || true)"
+[ "$(printf '%s\n' "$ytt" | grep -c 'fetch failed: Request was cancelled\.')" = 4 ] \
+  || fail "youtube-transcript rows do not all carry the CONNECT-403 cause 'fetch failed: Request was cancelled.'"
+if printf '%s\n' "$ytt" | grep -qE 'ENOTFOUND|EAI_AGAIN'; then fail "youtube-transcript rows show a DNS error"; fi
+connects="$(docker logs "$pxname" 2>&1 | grep -c '^CONNECT www\.youtube\.com:443$' || true)"
+[ "$connects" -ge 8 ] || fail "the fake proxy saw $connects CONNECT www.youtube.com:443, expected at least 8"
+case "$out" in *smoke-secret*) fail "probe output contains the proxy credentials" ;; *UNDICI-EHPA*) fail "probe output contains UNDICI-EHPA" ;; esac
+ok "probe-transcripts through a fake proxy: both mechanisms CONNECT www.youtube.com:443, proxy=set, no credentials in output"
 echo "ALL PASSED"

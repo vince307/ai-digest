@@ -5,6 +5,9 @@
 # Installed to /usr/local/sbin by deploy/ops/install-ops.sh (deploy/README.md § 3). Bash 3.2 compatible.
 # Tests: AD_OPS_DRY_RUN=1 prints commands to fd 3 (stderr) instead of running them; AD_OPS_APP_DIR overrides the app
 # dir; AD_OPS_TEST_PATH (dry-run only) prepends stubs to PATH. sudo resets the environment, so `ad-ops` sets none.
+# SECRET: $APP_DIR/transcript-proxy (root-owned, mode 0600, one line `http://[user:pass@]host:port`) is the home proxy for
+# the transcript probe. Its value reaches only the probe container, through a root-only temporary --env-file written with
+# bash builtins; it is never an argument, never printed, never logged (status and the probe say only none|set|invalid).
 set -euf -o pipefail
 
 APP_DIR="${AD_OPS_APP_DIR:-/opt/ai-digest}"
@@ -26,8 +29,9 @@ usage() {
   cat <<'EOT'
 ad-ops commands:
   help                 this list
-  status               app_tag (from deploy.env), image, image_present
+  status               app_tag (from deploy.env), image, image_present, proxy_file (none|set|invalid)
   probe-transcripts    transcript probe: fixed videos, both mechanisms
+                       exit codes: 0 all ok, 1 the probe ran and some pair is not ok, 2 usage, 3 the probe did not run
 EOT
 }
 
@@ -74,53 +78,198 @@ read_tag() {
   fi
 }
 
-cmd_status() {
-  local tag present="unknown"
-  tag="$(read_tag APP_TAG)"
-  if [[ "$tag" != none && "$tag" != invalid ]]; then
-    present="no"
-    if run docker image inspect --format '{{.Id}}' "$IMAGE:$tag" >/dev/null 2>&1; then
-      present="yes"
-    fi
+# Set by the helpers below. PROXY_VALUE is the secret: it is used only to write the env-file.
+PROXY_STATE="none"
+PROXY_REASON=""
+PROXY_VALUE=""
+IMG_PRESENT="unknown"
+IMG_ERR=""
+ENV_FILE=""
+OUT_COPY=""
+
+# read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it. Sets PROXY_STATE none|set|invalid, a
+# fixed PROXY_REASON when invalid, and PROXY_VALUE when set. File checks use [[ ]] and find (no stat flags: they differ
+# between macOS and Linux). The owner must be root; in dry-run (tests, unprivileged) it is the invoking user.
+read_proxy_file() {
+  local f="$APP_DIR/transcript-proxy" owner=0 line="" size
+  local re='^http://(([A-Za-z0-9._~-]{1,64}):([A-Za-z0-9._~-]{1,128})@)?([^:@/]+):([0-9]+)/?$'
+  local host port dns='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
+  local ip='^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$'
+  PROXY_STATE="invalid"
+  PROXY_REASON=""
+  PROXY_VALUE=""
+  if [[ -L "$f" ]]; then
+    PROXY_REASON="symlink"
+    return 0
   fi
+  if [[ ! -e "$f" ]]; then
+    PROXY_STATE="none"
+    return 0
+  fi
+  if [[ ! -f "$f" ]]; then
+    PROXY_REASON="not a regular file"
+    return 0
+  fi
+  if [[ "$DRY_RUN" == 1 ]]; then
+    owner="$EUID"
+  fi
+  if [[ -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
+    PROXY_REASON="not owned by root"
+    return 0
+  fi
+  if [[ -n "$(find "$f" -maxdepth 0 \( -perm -g=r -o -perm -g=w -o -perm -g=x -o -perm -o=r -o -perm -o=w -o -perm -o=x \))" ]]; then
+    PROXY_REASON="group/other access"
+    return 0
+  fi
+  size="$(wc -c <"$f")"
+  if ((size > 512)); then
+    PROXY_REASON="bad value"
+    return 0
+  fi
+  # Exactly one line (a final newline is allowed); the second read must hit EOF.
+  {
+    IFS= read -r line || true
+    if IFS= read -r _; then
+      line=""
+    fi
+  } <"$f"
+  if [[ -z "$line" ]]; then
+    PROXY_REASON="not one line"
+    return 0
+  fi
+  PROXY_REASON="bad value"
+  [[ "$line" =~ $re ]] || return 0
+  host="${BASH_REMATCH[4]}"
+  port="${BASH_REMATCH[5]}"
+  if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || ((port > 65535)); then
+    return 0
+  fi
+  if [[ "$host" =~ $ip ]]; then
+    # Only the tailnet range 100.64.0.0/10; every octet at most 255.
+    if ((BASH_REMATCH[1] != 100 || BASH_REMATCH[2] < 64 || BASH_REMATCH[2] > 127 || BASH_REMATCH[3] > 255 || BASH_REMATCH[4] > 255)); then
+      return 0
+    fi
+  elif [[ ! "$host" =~ $dns ]]; then
+    return 0
+  fi
+  PROXY_STATE="set"
+  PROXY_REASON=""
+  PROXY_VALUE="$line"
+}
+
+# image_check <tag>: sets IMG_PRESENT yes|no|unknown ("No such image" is the only no; any other docker error is unknown)
+# and IMG_ERR (first stderr line, printable, 200 chars) for the unknown case.
+image_check() {
+  local err
+  IMG_ERR=""
+  if err="$(run docker image inspect --format '{{.Id}}' "$IMAGE:$1" 2>&1 >/dev/null)"; then
+    IMG_PRESENT="yes"
+  elif [[ "$err" == *"No such image"* ]]; then
+    IMG_PRESENT="no"
+  else
+    IMG_PRESENT="unknown"
+    err="${err%%$'\n'*}"
+    IMG_ERR="$(printf '%s' "$err" | tr -cd '[:print:]' | cut -c1-200)"
+  fi
+}
+
+# Called from the one EXIT trap (never a second trap: it would replace the audit trap). The lock file is never removed:
+# unlinking a flock file lets two probes run on different inodes.
+cleanup() {
+  if [[ -n "$ENV_FILE" ]]; then
+    rm -f "$ENV_FILE"
+    ENV_FILE=""
+  fi
+  if [[ -n "$OUT_COPY" ]]; then
+    rm -f "$OUT_COPY"
+    OUT_COPY=""
+  fi
+}
+
+die_probe() {
+  echo "probe-transcripts: $1" >&2
+  exit 3
+}
+
+cmd_status() {
+  local tag
+  tag="$(read_tag APP_TAG)"
+  IMG_PRESENT="unknown"
+  if [[ "$tag" != none && "$tag" != invalid ]]; then
+    image_check "$tag"
+  fi
+  read_proxy_file
+  PROXY_VALUE=""
   echo "app_tag=$tag"
   echo "image=$IMAGE"
-  echo "image_present=$present"
+  echo "image_present=$IMG_PRESENT"
+  echo "proxy_file=$PROXY_STATE"
 }
 
 # Fixed probe: no caller input reaches docker. The hardening flags match scripts/image-smoke.sh (`hard`), except
-# --network none, which is smoke-only. Container limits: 1g memory, 256 pids, 900 s wall clock.
+# --network none, which is smoke-only. Container limits: 1g memory, 256 pids, 900 s wall clock. Exit codes: 0 all ok,
+# 1 the probe ran and some pair is not ok (container exit 1 with both `summary mechanism=` lines), 3 it did not run.
 cmd_probe_transcripts() {
-  local tag prc=0
+  local tag prc=0 summaries
+  local -a envargs=()
+  read_proxy_file
+  if [[ "$PROXY_STATE" == invalid ]]; then
+    die_probe "invalid $APP_DIR/transcript-proxy ($PROXY_REASON; deploy/README.md § 14)"
+  fi
   tag="$(read_tag APP_TAG)"
   if [[ "$tag" == none || "$tag" == invalid ]]; then
-    echo "probe-transcripts: no valid APP_TAG in $APP_DIR/deploy.env (deploy/README.md § 6)" >&2
-    exit 1
+    die_probe "no valid APP_TAG in $APP_DIR/deploy.env (deploy/README.md § 6)"
   fi
-  if ! run docker image inspect --format '{{.Id}}' "$IMAGE:$tag" >/dev/null 2>&1; then
-    echo "probe-transcripts: image $IMAGE:$tag not present; pull it (deploy/README.md § 6)" >&2
-    exit 1
+  image_check "$tag"
+  if [[ "$IMG_PRESENT" == no ]]; then
+    die_probe "image $IMAGE:$tag not present; pull it (deploy/README.md § 6)"
+  elif [[ "$IMG_PRESENT" == unknown ]]; then
+    die_probe "docker error: $IMG_ERR"
   fi
+  # The lock file is never deleted (see cleanup); fd 9 is held until this process exits.
+  exec 9>"$APP_DIR/.probe.lock"
+  flock -n 9 || die_probe "another probe is running"
+  # Under the lock: leftovers of a SIGKILLed run (the script runs with set -f, so no glob).
+  find "$APP_DIR" -maxdepth 1 \( -name '.probe-env.*' -o -name '.probe-out.*' \) -type f -delete
+  run docker rm -f ad-ops-probe >/dev/null 2>&1 || true
   echo "app_tag=$tag"
+  echo "proxy_file=$PROXY_STATE"
+  umask 077
+  OUT_COPY="$(mktemp "$APP_DIR/.probe-out.XXXXXX")"
+  if [[ "$PROXY_STATE" == set ]]; then
+    ENV_FILE="$(mktemp "$APP_DIR/.probe-env.XXXXXX")"
+    # Bash builtins only: the value never becomes the argument of a process.
+    {
+      printf 'HTTPS_PROXY=%s\n' "$PROXY_VALUE"
+      printf 'HTTP_PROXY=%s\n' "$PROXY_VALUE"
+      printf 'NO_PROXY=localhost,127.0.0.1\n'
+      printf 'NODE_USE_ENV_PROXY=1\n'
+      printf 'NODE_OPTIONS=--disable-warning=UNDICI-EHPA\n'
+    } >"$ENV_FILE"
+    PROXY_VALUE=""
+    envargs=(--env-file "$ENV_FILE")
+  fi
   run timeout --kill-after=10 900 docker run --rm --name ad-ops-probe --pull never \
     --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges \
-    --memory 1g --pids-limit 256 "$IMAGE:$tag" probe-transcripts || prc=$?
+    --memory 1g --pids-limit 256 ${envargs[@]+"${envargs[@]}"} "$IMAGE:$tag" probe-transcripts | tee "$OUT_COPY" || prc=$?
   case "$prc" in
-    0 | 1) exit "$prc" ;;
+    0) exit 0 ;;
+    1)
+      summaries="$(grep -c '^summary mechanism=' "$OUT_COPY" || true)"
+      if [[ "$summaries" == 2 ]]; then
+        exit 1
+      fi
+      die_probe "container exited 1 without a complete summary (the probe did not finish)"
+      ;;
     124)
       run docker rm -f ad-ops-probe >/dev/null 2>&1 || true
-      echo "probe-transcripts: timed out after 900 s" >&2
-      exit 1
+      die_probe "timed out after 900 s"
       ;;
     137)
       run docker rm -f ad-ops-probe >/dev/null 2>&1 || true
-      echo "probe-transcripts: killed (exit 137: timeout kill after 900 s or the 1g memory limit)" >&2
-      exit 1
+      die_probe "killed (exit 137: timeout kill after 900 s or the 1g memory limit)"
       ;;
-    *)
-      echo "probe-transcripts: container exited $prc" >&2
-      exit 1
-      ;;
+    *) die_probe "container exited $prc" ;;
   esac
 }
 
@@ -137,7 +286,7 @@ shift
 args="$*"
 audit "$command${args:+ $args}"
 rc=0
-trap 'rc=$?; audit "result exit=$rc $command${args:+ $args}"' EXIT
+trap 'rc=$?; cleanup; audit "result exit=$rc $command${args:+ $args}"' EXIT
 
 case "$command" in
   help | status)
