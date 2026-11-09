@@ -600,7 +600,7 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 
 #### Manual
 
-- [ ] 2.7 [reviewer] (CI at ship) ops-check log shows the ad-deploy stdin PASS line before ALL PASSED
+- [x] 2.7 [reviewer] (CI at ship) ops-check log shows the ad-deploy stdin PASS line before ALL PASSED — CI ci-local@33e9cbc
 
 ### Phase 3: Workflow Deploy, its static proof and actionlint in the local CI
 
@@ -616,7 +616,7 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 #### Manual
 
 - [x] 3.7 [reviewer] Non-success, foreign context, non-tip sha and non-main dispatch end skipped or refused before any secret — 086a3a0 (impl-review)
-- [ ] 3.8 [reviewer] (CI at ship) ops-check log shows ::: actionlint after ::: shellcheck (12 files)
+- [x] 3.8 [reviewer] (CI at ship) ops-check log shows ::: actionlint after ::: shellcheck (12 files) — CI ci-local@33e9cbc
 
 ### Phase 4: prod-verify.sh, runbook § 13, docs and seam sweep
 
