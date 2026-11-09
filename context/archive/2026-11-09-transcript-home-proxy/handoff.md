@@ -1,6 +1,6 @@
 # Handoff — `transcript-home-proxy` (slice F-03)
 
-Written by the `/10x-impl-review` step of run `2026-11-09-f02-f03`. Full-plan review of phases 1-4: APPROVED, `MERGE: CLEAR` (0 critical, 2 warnings fixed in the runbook by `9f52421`, 5 observations). The next agent must not get wrong: at archive F-03 becomes `in-progress` (never `done`), S-03 stays `proposed` (plan "Archive handling (roadmap)"), and no real proxy address or password is in the repo.
+Written by the `/10x-impl-review` step of run `2026-11-09-f02-f03`, final pre-merge state written by the ship step (archive + ship). Full-plan review of phases 1-4: APPROVED, `MERGE: CLEAR` (0 critical, 2 warnings fixed in the runbook by `9f52421`, 5 observations). The next agent must not get wrong: at archive F-03 becomes `in-progress` (never `done`), S-03 stays `proposed` (plan "Archive handling (roadmap)"), and no real proxy address or password is in the repo. Archived to `context/archive/2026-11-09-transcript-home-proxy/` (`change.md` `archived`), roadmap F-03 `in-progress`.
 
 ## 1. State
 
@@ -8,10 +8,11 @@ Written by the `/10x-impl-review` step of run `2026-11-09-f02-f03`. Full-plan re
 |---|---|
 | Branch | `feat/transcript-home-proxy`, cut from `main` at `be799a5` |
 | Commits | `main..HEAD`: docs commits + `f97dfd7` (P1) + `7ea69e6` (P2) + `34b6c43` (P3) + `442107e` (P4) + `a342b44` (epilogue) + `9f52421` (impl-review fix) + this step's docs commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-09-f02-f03/run-log.md |
+| `change.md` status | `archived` (commit `chore(archive): zamknij transcript-home-proxy`) |
+| Roadmap | F-03 `in-progress` (At a glance + `### F-03`), no `## Done` entry, Backlog F-03 Ready `no`; S-03 `proposed` |
 | `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`: 11 (reviewer CI-at-ship 1.6, 2.8, 3.5; human 4.7-4.14) |
-| Working tree | clean after this step's docs commit |
+| Working tree | clean after the archive commit |
 
 ## 2. Artifacts
 
@@ -46,7 +47,7 @@ All observed in this step (sandbox disabled for pnpm, Vitest, Docker).
 
 ## 4. Next command
 
-`/10x-archive transcript-home-proxy` then ship
+none — shipped
 
 ## 5. Open
 
@@ -63,3 +64,7 @@ All observed in this step (sandbox disabled for pnpm, Vitest, Docker).
 - F4 (`hardpx` duplicate in `scripts/image-smoke.sh`) not refactored: cosmetic, would need another image smoke. Would change: a later edit of the hardening flags.
 - Suites not re-run after `9f52421`: it changes Markdown only. Would change: any non-doc edit.
 - No `ssh ad-ops status` call: nothing on the server changes the review (the new `ad-ops-root` is not installed there). Would change: a need to read server state.
+- **Archive despite 11 pending Progress rows** (ship step): chosen — `Continue archiving` (the skill's `(Recommended)` label: 0 automated, 11 manual). Rejected — `Resume implementation`, `Cancel`. Why: 1.6, 2.8, 3.5 are `(CI at ship)` rows ticked by the ship step from the ci-local logs; 4.7-4.14 are `[human]` rows = the post-run checklist (`deploy/README.md` § 14, after § 13), not a blocker. Would change: a pending automated row.
+- **No SHA repoint at archive** (ship step): every cited sha is an ancestor of the branch head and the PR merges with `--merge`, so the shas stay valid. Would change: a squash merge.
+- **Roadmap override** (ship step): F-03 `in-progress`, not `done`; no `## Done` entry; Backlog F-03 Ready `no` with the step prompt's note (it overrides the plan's longer wording); S-03 stays `proposed`. Why: plan "Archive handling (roadmap)", contract Change 2. Would change: a green re-probe through the proxy (then `/10x-roadmap` sets `done`).
+- **Earlier follow-ups** (ship step): `2026-11-08-server-transcript-probe` #1 gets a `Closed 2026-11-09 by change transcript-home-proxy` line; its #3 and `2026-11-08-vps-agent-ops` #2 get a "still open" pointer to row 4.12 (plan "Archive handling (roadmap)"). Would change: nothing.

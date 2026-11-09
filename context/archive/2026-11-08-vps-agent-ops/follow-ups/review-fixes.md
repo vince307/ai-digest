@@ -11,6 +11,7 @@ Trigger: S-04
 Replace the `probe-transcripts` stub in `deploy/ops/ad-ops-root` with a fixed `docker run --rm` of the `APP_TAG` image, with validated video ids as argv. Confirm whether subtitle-only yt-dlp needs ffmpeg, and whether `--js-runtimes node` (`docker/yt-dlp.conf`) works against YouTube from the server.
 
 Trigger: F-01
+Still open after `transcript-home-proxy` (2026-11-09): the ffmpeg part is answered (not needed); `--js-runtimes node` is answered by the re-probe through the proxy (`deploy/README.md` § 14 step 6, `context/archive/2026-11-09-transcript-home-proxy/plan.md` row 4.12, its follow-up #5).
 
 ## 3. `deploy.sh`, `deploy.env`, retention and registry pull
 

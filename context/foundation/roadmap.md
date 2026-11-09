@@ -44,7 +44,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | ---- | ------------------------ | ----------------------------------------------------------------------- | ------------- | ------------------------------ | -------- |
 | F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | done     |
 | F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | in-progress |
-| F-03 | transcript-home-proxy    | (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora | F-01          | FR-004, Open Question 2        | planning |
+| F-03 | transcript-home-proxy    | (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora | F-01          | FR-004, Open Question 2        | in-progress |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
 | S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | proposed |
@@ -119,7 +119,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Czy domowy adres utrzyma się bez blokady przy cotygodniowym ruchu? — Owner: autor. Block: no; zapas to płatny pośrednik z adresami domowymi przez to samo ustawienie.
 - **Risk:** Bez niego produkt na serwerze nie ma transkryptów; dodaje zależność od urządzenia w domu autora w czasie piątkowego runu.
-- **Status:** planning
+- **Status:** in-progress
 
 ## Slices
 
@@ -244,7 +244,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | ---------- | ----------------------- | -------------------------------------------- | --------------------- | ---------------------------------------- |
 | F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | no                    | Zrobione 2026-11-09: adres serwera blokowany (deploy/README.md § 12); dalej F-03 |
 | F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | no                    | kod scalony; czeka na kroki właściciela z deploy/README.md § 13 i pierwsze wdrożenie ([human]) |
-| F-03       | transcript-home-proxy   | Pobierać transkrypty z serwera przez pośrednika domowego | yes          | Run `/10x-plan transcript-home-proxy`; końcowe sprawdzenie na serwerze wymaga urządzenia domowego ([human]) |
+| F-03       | transcript-home-proxy   | Pobierać transkrypty z serwera przez pośrednika domowego | no           | kod scalony; czeka na kroki właściciela z deploy/README.md § 14 po § 13 i sondę przez pośrednika ([human]) |
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
 | S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | no                    | Czeka na F-03                            |
