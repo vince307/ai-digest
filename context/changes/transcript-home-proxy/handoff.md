@@ -1,23 +1,24 @@
 # Handoff — `transcript-home-proxy` (slice F-03)
 
-Written by the `/10x-new` step of run `2026-11-09-f02-f03`. The change identity exists (`change.md`, status `new`) with the contract's Change 2 requirements, the roadmap-claim corrections (10 rows) and the triggered follow-ups with a scope take. The next agent must not get wrong: Node's global `fetch` does not use `HTTPS_PROXY` by itself (the `youtube-transcript` path needs an explicit proxy-aware `fetch` or a verified `NODE_USE_ENV_PROXY`), and the proxy value (it may carry credentials for the paid fallback) is never printed, never in the image, never from caller arguments.
+Written by the `/10x-research` step of run `2026-11-09-f02-f03`. `research.md` answers (a)-(f) with in-image experiments (fake CONNECT proxy on an internal Docker network) and primary docs; `change.md` is `preparing`. The next agent must not get wrong: global `fetch` honours `HTTPS_PROXY` only with `NODE_USE_ENV_PROXY=1` (observed on Node 22.22.3, experimental), yt-dlp honours the env by itself, and the proxy value reaches the container only through a root-only temp `--env-file` written by `ad-ops-root` — never `-e VALUE`, never argv, never printed.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/transcript-home-proxy`, cut from `main` at `be799a5` |
-| Commits | 1 on top of `main` (`docs(transcript-home-proxy): change identity (autonomous run)`) |
+| Commits | 2 on top of `main` (identity; `docs(transcript-home-proxy): research`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (only the two files below staged) |
+| Working tree | clean after the commit (only the three files below staged) |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/transcript-home-proxy/change.md` | change identity: contract Change 2 requirements, maintainer's order (F-02 human steps first, re-probe post-deploy), roadmap claim / repo now / correction table (10 rows), migration verdict (none), triggered follow-ups incl. PR #17 audit P1-P9 with scope take, `## Autonomous decisions` |
+| `context/changes/transcript-home-proxy/research.md` | research (a)-(f), external sources, audit P1-P4/P8 changes, proposed 4 phases |
+| `context/changes/transcript-home-proxy/change.md` | frontmatter only: `status: new` → `preparing`, `updated` |
 | `context/changes/transcript-home-proxy/handoff.md` | this file |
 
 ## 3. Verification
@@ -25,30 +26,29 @@ Written by the `/10x-new` step of run `2026-11-09-f02-f03`. The change identity 
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/transcript-home-proxy` |
-| change-id kebab-case + uniqueness (`context/changes/`, `context/archive/*-transcript-home-proxy`) | ok, no collision |
-| `grep -n "Trigger:" context/archive/*/follow-ups/review-fixes.md` filtered for F-03 / proxy / S-03 / probe / § 12 | 5 entries (server-transcript-probe #1-#4, first-video-fetch ToS) + vps-agent-ops #2 (`--js-runtimes`, Trigger F-01, still unanswered); listed in `change.md` |
-| `git fetch` + `git show origin/docs/observability-audit-2026-11-08-pending-f01:context/audits/observability/2026-11-09_0022-probe-transcripts-ci-local-recovery.md` | read; probe findings P1-P4 MEDIUM, P5-P9 LOW |
-| `grep -rn -i proxy src deploy Dockerfile docker scripts .github` | no proxy handling anywhere (baseline for research) |
+| Node 22.22.3 + fake CONNECT proxy (scratchpad, sandbox disabled, `.invalid` hosts) | `NODE_USE_ENV_PROXY=1`: `CONNECT www.youtube.invalid:443 auth=yes`; without it: direct `ENOTFOUND`; `NO_PROXY` honoured; works under `tsx`; proxy down → `ECONNREFUSED`; `[UNDICI-EHPA]` warning on stderr |
+| `ai-digest:local` on `docker network create --internal adr-px` + fake proxy container | yt-dlp env (upper/lower case) → `CONNECT www.youtube.com:443`, error `Unable to connect to proxy … 403 Forbidden`; `--proxy ""` overrides env; `-v` shows `yt_dlp_ejs-0.8.0`, `Proxy map` (full URL — never use `-v`); in-image node fetch → `CONNECT www.youtube.com:443`. Network and containers removed |
+| `youtube-transcript` 1.3.1 source (`node_modules/…/dist/esm/index.js`) | `config?.fetch ?? fetch` in `fetchViaInnerTube`, `fetchViaWebPage`, `fetchTranscriptFromTracks` |
+| `metadata-guard.mjs mark-researched` | `changed: true` |
+| Server contact | none (not needed) |
 | Local gate (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed |
 
 ## 4. Next command
 
-`/10x-research transcript-home-proxy`
+`/10x-plan transcript-home-proxy`
 
 ## 5. Open
 
-- Research questions (`change.md` corrections 1, 2, 7, 8): does Node `22.22.3` (Dockerfile `node:22.22.3-bookworm-slim`) support `NODE_USE_ENV_PROXY=1` for global `fetch`, else `undici` `EnvHttpProxyAgent`/`ProxyAgent` as a dependency, injected where `defaultRunProbeTranscriptsDeps` builds `primary`; does yt-dlp `2026.10.26` honour `HTTPS_PROXY` env (vs `--proxy`), and does `--js-runtimes node` (`docker/yt-dlp.conf`) fetch remote components that the proxy must allow; can a bridge-network container reach a tailnet 100.x address / resolve MagicDNS; `-e` vs `--env-file` (value visible in `ps`/`docker inspect`); `NO_PROXY`; how a proxy-down failure classifies (`error`, not `blocked`); how to prove both mechanisms offline with a local fake proxy (CONNECT) in Vitest.
-- `ad-ops-root` `cmd_probe_transcripts`: root-owned proxy file (path, owner/mode check, strict validation), missing file = no proxy, probe prints `proxy=none|set` (never the value). Keep it out of `deploy.env` (owned by `ad-deploy-root` `cmd_deploy`).
-- Follow-ups in scope: server-transcript-probe #1 (closed by this slice at archive); audit P1 (`probeFallback` timeout before `BLOCKED`), P2 (`probePrimary` `ok` hides InnerTube block), P3 (`cmd_probe_transcripts` exit 1 for infrastructure); lean in P4, P8. Out (carry forward, Trigger S-03): P5-P7, P9; server-transcript-probe #2, #4; first-video-fetch ToS. `--js-runtimes` evidence = `[human]` re-probe.
-- `[human]` rows to come (owner: maintainer, after merge, after `deploy/README.md` § 13 steps 1-7): home device (Raspberry Pi in the tailnet, tinyproxy on the Tailscale address, allow only the server, Tailscale ACL), writing the proxy file on the server as root, ops re-install (§ 3) for the new `ad-ops-root`, new image via `Deploy` (or § 6 manual pull), `ssh ad-ops probe-transcripts` through the proxy and the § 12 result row, then `/10x-prd` / `/10x-roadmap` close-outs.
-- Archive rule: F-03 → `in-progress` (not `done`), S-03 stays `proposed`; plan needs an "Archive handling (roadmap)" section.
-- Migration: none expected (profile § 4).
+- Plan decisions left open by research: proxy file name (`$APP_DIR/transcript-proxy` proposed), whether the validator accepts the paid-fallback `user:pass@public-host` now (then `proxy=set` only) or tailnet IP only (then host:port may print); P8 `rm -f` vs refuse when `ad-ops-probe` exists; where `NODE_USE_ENV_PROXY=1` lives (research: in the temp env-file with `HTTPS_PROXY`, not the image).
+- Proposed phases (research § Proposed phases): 1 engine proxy reporting + legible failures + P1/P2 (tdd); 2 `ad-ops-root` proxy file → `--env-file`, exit 3 (P3), P4, P8 (tdd); 3 `scripts/image-smoke.sh` through a fake proxy on an internal network (impl); 4 runbook `deploy/README.md` §§ 12-13 + `[human]` rows + "Archive handling (roadmap)" (impl).
+- Unverifiable here (`[human]`): bridge container → tailnet 100.x on the server (`ad-ops-root` `cmd_probe_transcripts`), real JS-challenge success with `--js-runtimes node`, the home Pi (tinyproxy `Listen`/`Allow`/`ConnectPort 443`, systemd `After=tailscaled.service`, Tailscale ACL), the proxy file on the server, ops re-install, new image, re-probe + § 12 row.
+- Archive rule: F-03 → `in-progress`, S-03 stays `proposed`. Migration: none.
+- Out of scope, carry (Trigger S-03): audit P5-P7, P9; server-transcript-probe #2, #4; first-video-fetch ToS.
 
 ## 6. Autonomous decisions
 
-- Next step `/10x-research` over the skill's default `/10x-plan` (and the roadmap Backlog's "Run `/10x-plan`"): fixed by the step prompt; the proxy mechanics per mechanism need evidence. Would change: nothing in this run.
-- No roadmap edit at identity time: `/10x-new` does not touch the roadmap; archive sets `in-progress`. Would change: an orchestrator instruction.
-- Contract Change 2 recorded verbatim as binding; file path, env set and `fetch` mechanism left to research + plan. Would change: research proving a bridge container cannot reach the tailnet (then a recorded decision on the container's network).
-- Proxy value never printed (`proxy=none|set`): paid fallback carries credentials. Would change: plan limiting the validator to credential-less `http://<tailnet-ip>:<port>`.
-- Follow-up scoping as in `change.md` § Follow-ups: P1-P3 in because the re-probe that closes OQ2 is read through them and the code is edited anyway (one ops re-install). Would change: plan sizing them beyond a phase each.
-- Clipboard copy of the next command skipped (unattended run).
+- `NODE_USE_ENV_PROXY=1` recommended over npm `undici` `EnvHttpProxyAgent`. Why: observed working on Node 22.22.3 in-image, zero dependency, library already uses the global `fetch`; undici-npm/built-in mismatch reports. Would change: a Node upgrade removing/altering the flag, or the plan needing per-request routing.
+- `--env-file` from a root-only temp file over `-e K=V` and bare `-e K`. Why: `-e K=V` is in `ps` and in `ad-ops-root` `DRY:` lines; bare `-e K` puts the proxy in the docker CLI's own env (contract: Docker gets no proxy). Would change: none known.
+- IP-only (100.64.0.0/10) for the home proxy. Why: MagicDNS inside bridge containers unconfirmed; CONNECT needs no client DNS. Would change: a server check that MagicDNS resolves in the container.
+- Real-YouTube-free in-image experiment run with the sandbox disabled on an `--internal` network. Why: only way to observe yt-dlp's proxy behaviour without network egress. Would change: nothing.
+- Research written in English (change-artifact convention); runbook text in Polish is the plan's. Clipboard copy skipped (unattended).
