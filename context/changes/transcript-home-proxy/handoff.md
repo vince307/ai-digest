@@ -1,24 +1,30 @@
 # Handoff — `transcript-home-proxy` (slice F-03)
 
-Written by the `/10x-research` step of run `2026-11-09-f02-f03`. `research.md` answers (a)-(f) with in-image experiments (fake CONNECT proxy on an internal Docker network) and primary docs; `change.md` is `preparing`. The next agent must not get wrong: global `fetch` honours `HTTPS_PROXY` only with `NODE_USE_ENV_PROXY=1` (observed on Node 22.22.3, experimental), yt-dlp honours the env by itself, and the proxy value reaches the container only through a root-only temp `--env-file` written by `ad-ops-root` — never `-e VALUE`, never argv, never printed.
+Written by the `/10x-plan` step of run `2026-11-09-f02-f03`. `plan.md` (4 phases: tdd, tdd, impl, impl) and
+`plan-brief.md` exist; `change.md` is `planned`; roadmap F-03 is `planning`. The next agent must not get wrong: the
+proxy value reaches the probe container only through `ad-ops-root`'s root-only temp `--env-file` (five fixed lines,
+plan § Critical Implementation Details) and is never printed anywhere; any Vitest child must delete BOTH cases of every
+inherited `*_proxy` variable (the agent sandbox sets them, lowercase wins) and run the guard child before the probe.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/transcript-home-proxy`, cut from `main` at `be799a5` |
-| Commits | 2 on top of `main` (identity; `docs(transcript-home-proxy): research`) |
+| Commits | 3 on top of `main` (identity; research; `docs(transcript-home-proxy): plan`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (only the three files below staged) |
+| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`, `changed: true`) |
+| `## Progress` rows remaining | 33 (`grep -c '^- \[ \]' plan.md`), of which 8 `[human]` |
+| Working tree | clean after the commit (only the files below staged) |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/transcript-home-proxy/research.md` | research (a)-(f), external sources, audit P1-P4/P8 changes, proposed 4 phases |
-| `context/changes/transcript-home-proxy/change.md` | frontmatter only: `status: new` → `preparing`, `updated` |
+| `context/changes/transcript-home-proxy/plan.md` | full plan: 4 phases, Critical Implementation Details, Archive handling (roadmap), Autonomous decisions, `## Progress` |
+| `context/changes/transcript-home-proxy/plan-brief.md` | two-page brief |
+| `context/changes/transcript-home-proxy/change.md` | frontmatter `status: planned` |
+| `context/foundation/roadmap.md` | F-03 `ready` → `planning` (At a glance row + `### F-03` body) |
 | `context/changes/transcript-home-proxy/handoff.md` | this file |
 
 ## 3. Verification
@@ -26,29 +32,49 @@ Written by the `/10x-research` step of run `2026-11-09-f02-f03`. `research.md` a
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/transcript-home-proxy` |
-| Node 22.22.3 + fake CONNECT proxy (scratchpad, sandbox disabled, `.invalid` hosts) | `NODE_USE_ENV_PROXY=1`: `CONNECT www.youtube.invalid:443 auth=yes`; without it: direct `ENOTFOUND`; `NO_PROXY` honoured; works under `tsx`; proxy down → `ECONNREFUSED`; `[UNDICI-EHPA]` warning on stderr |
-| `ai-digest:local` on `docker network create --internal adr-px` + fake proxy container | yt-dlp env (upper/lower case) → `CONNECT www.youtube.com:443`, error `Unable to connect to proxy … 403 Forbidden`; `--proxy ""` overrides env; `-v` shows `yt_dlp_ejs-0.8.0`, `Proxy map` (full URL — never use `-v`); in-image node fetch → `CONNECT www.youtube.com:443`. Network and containers removed |
-| `youtube-transcript` 1.3.1 source (`node_modules/…/dist/esm/index.js`) | `config?.fetch ?? fetch` in `fetchViaInnerTube`, `fetchViaWebPage`, `fetchTranscriptFromTracks` |
-| `metadata-guard.mjs mark-researched` | `changed: true` |
-| Server contact | none (not needed) |
-| Local gate (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed |
+| Success Criteria ↔ Progress mapping (awk count per phase) | 6/6, 8/8, 5/5, 14/14 |
+| `Driver:` / `Driver why:` / `Full e2e in phase gate: no` under each `## Phase N:` | present ×4 |
+| `metadata-guard.mjs inspect` then `mark-planned` | `changed: true`, `status: planned` |
+| `scripts/ci-local.sh` logs read for `[reviewer] (CI at ship)` rows | `.ci-local/33e9cbc25885e273d2a5c94a8c6231bbdb74c51c/{gate,ops-check,image}.log`: `Test Files … 22 passed (22)`, `PASS: probe-transcripts without APP_TAG exits 1 before docker`, `PASS: probe-transcripts offline: 8 error rows, exit 1` seen |
+| Local gate (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed (baseline in contract: 22 files / 395 tests) |
+| E2E | not applicable (E2E=off; every phase `Full e2e in phase gate: no`) |
+| Server contact | none |
 
 ## 4. Next command
 
-`/10x-plan transcript-home-proxy`
+`/10x-plan-review transcript-home-proxy`
 
 ## 5. Open
 
-- Plan decisions left open by research: proxy file name (`$APP_DIR/transcript-proxy` proposed), whether the validator accepts the paid-fallback `user:pass@public-host` now (then `proxy=set` only) or tailnet IP only (then host:port may print); P8 `rm -f` vs refuse when `ad-ops-probe` exists; where `NODE_USE_ENV_PROXY=1` lives (research: in the temp env-file with `HTTPS_PROXY`, not the image).
-- Proposed phases (research § Proposed phases): 1 engine proxy reporting + legible failures + P1/P2 (tdd); 2 `ad-ops-root` proxy file → `--env-file`, exit 3 (P3), P4, P8 (tdd); 3 `scripts/image-smoke.sh` through a fake proxy on an internal network (impl); 4 runbook `deploy/README.md` §§ 12-13 + `[human]` rows + "Archive handling (roadmap)" (impl).
-- Unverifiable here (`[human]`): bridge container → tailnet 100.x on the server (`ad-ops-root` `cmd_probe_transcripts`), real JS-challenge success with `--js-runtimes node`, the home Pi (tinyproxy `Listen`/`Allow`/`ConnectPort 443`, systemd `After=tailscaled.service`, Tailscale ACL), the proxy file on the server, ops re-install, new image, re-probe + § 12 row.
-- Archive rule: F-03 → `in-progress`, S-03 stays `proposed`. Migration: none.
-- Out of scope, carry (Trigger S-03): audit P5-P7, P9; server-transcript-probe #2, #4; first-video-fetch ToS.
+- Manual-only Progress rows (human checklist, plan Phase 4): 4.7 Pi tinyproxy + ACL; 4.8 server file
+  `/opt/ai-digest/transcript-proxy` root:root 0600; 4.9 bridge → tailnet reachability; 4.10 ops re-install; 4.11 new
+  image via `Deploy` after F-02 § 13 steps (or § 6); 4.12 re-probe + § 12 row; 4.13 close OQ2 and F-03; 4.14 confirm
+  decisions (credentials in the proxy file not `secrets.env`, `user:pass@hostname` accepted, exit 3).
+- Risk: `NODE_OPTIONS=--disable-warning=UNDICI-EHPA` unverified in `NODE_OPTIONS`; Phase 1 verifies it, fallback
+  (drop the line, accept the stderr warning) is written into the plan.
+- Risk: bridge → tailnet egress on the server is inferred (research (c)); `[human]` row 4.9.
+- Archive rule: F-03 → `in-progress`, S-03 stays `proposed`, Backlog note per plan § Archive handling (roadmap).
+- Follow-ups to be written in Phase 4 (`follow-ups/review-fixes.md`, 5 `Trigger:` lines): audit P5-P7, P9 (S-03);
+  Node change; S-03/S-07 env-file rule; percent-encoded credentials; `--js-runtimes node` evidence.
+- Profile change: none. Migration: none.
 
 ## 6. Autonomous decisions
 
-- `NODE_USE_ENV_PROXY=1` recommended over npm `undici` `EnvHttpProxyAgent`. Why: observed working on Node 22.22.3 in-image, zero dependency, library already uses the global `fetch`; undici-npm/built-in mismatch reports. Would change: a Node upgrade removing/altering the flag, or the plan needing per-request routing.
-- `--env-file` from a root-only temp file over `-e K=V` and bare `-e K`. Why: `-e K=V` is in `ps` and in `ad-ops-root` `DRY:` lines; bare `-e K` puts the proxy in the docker CLI's own env (contract: Docker gets no proxy). Would change: none known.
-- IP-only (100.64.0.0/10) for the home proxy. Why: MagicDNS inside bridge containers unconfirmed; CONNECT needs no client DNS. Would change: a server check that MagicDNS resolves in the container.
-- Real-YouTube-free in-image experiment run with the sandbox disabled on an `--internal` network. Why: only way to observe yt-dlp's proxy behaviour without network egress. Would change: nothing.
-- Research written in English (change-artifact convention); runbook text in Polish is the plan's. Clipboard copy skipped (unattended).
+- Interview replaced (no `AskUserQuestion`, unattended). Complexity treated as MEDIUM with 0 questions: research and
+  the contract settled every solution decision. Would change: an interactive session.
+- `NODE_USE_ENV_PROXY=1` in the container env over npm `undici`. Why: observed in-image, no dependency. Would change: a
+  Node change removing the switch.
+- Experimental warning suppressed only for `UNDICI-EHPA` via `NODE_OPTIONS` (rejected `NODE_NO_WARNINGS=1`, rejected
+  accepting the noise). Would change: Node refusing the flag in `NODE_OPTIONS`.
+- Validator accepts tailnet IPv4 or hostname with optional `user:pass@` now (PRD: paid fallback „przez to samo
+  ustawienie”); value always treated as secret. Rejected IP-only. Would change: the maintainer wanting host:port
+  printed.
+- Credentials in the proxy file, not `secrets.env` (shape-notes) → `[human]` row 4.14. Not against the PRD's literal
+  text. Would change: S-07 designing a shared secrets file.
+- Exit 3 for "probe did not run" (P3), P4, P8 as `flock` + `docker rm -f`; P1, P2 in; P5-P7, P9 out. Why: one ops
+  re-install covers them; P1/P2 change how the closing re-probe reads. Would change: a consumer of the old exit 1.
+- Proxy file checked before `APP_TAG` (so the Ubuntu container test proves real root ownership); `proxy_file=` added to
+  `status`. Would change: none.
+- Four phases as research proposed (drivers tdd, tdd, impl, impl); seam sweep in Phase 4.
+- Roadmap F-03 → `planning` committed with the plan (contract overrides the skill's "do not commit"). Clipboard copy
+  skipped (unattended). No subagents: research covered the codebase.
