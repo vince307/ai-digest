@@ -10,7 +10,7 @@ Written by the `/10x-tdd gated-server-deploy phase 4` step of run `2026-11-09-f0
 | Commits | phase 1 `ec24695`, phase 2 `c2caa11`, phase 3 `1ccb45a` + fix `0cdc41f`, phase 4 `ab68f8e`, plus docs commits (handoff/SHA) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implemented` |
-| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md` = 18 after this step: `[reviewer]` 1.6, 2.7, 3.7, 3.8, 4.8 and `[human]` 4.9-4.17 |
+| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md` = 14 after this step: `[reviewer]` 1.6, 2.7, 3.7, 3.8, 4.8 and `[human]` 4.9-4.17 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
