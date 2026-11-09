@@ -2,7 +2,7 @@
 # Smoke checks of the engine image (plan: vps-agent-ops Phase 3). Used by workflow `Image`, ci-local job `image` and by hand;
 # the server-side smoke of `ad-deploy-root` keeps the same hardening flags (gated-server-deploy):
 #   scripts/image-smoke.sh <image-ref>
-# Probe checks (F-01): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline.
+# Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
 img="${1:?usage: image-smoke.sh <image-ref>}"
