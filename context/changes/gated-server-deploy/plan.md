@@ -591,12 +591,12 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 
 #### Automated
 
-- [x] 2.1 Installer container test prints the three new PASS lines and ALL PASSED
-- [x] 2.2 Shellcheck over the extended file set prints nothing
-- [x] 2.3 The three shellcheck sets list ad-deploy-root
-- [x] 2.4 Deliberate breaks (unscoped drop-in, stdin dropped) fail the container test and are restored
+- [x] 2.1 Installer container test prints the three new PASS lines and ALL PASSED — c2caa11
+- [x] 2.2 Shellcheck over the extended file set prints nothing — c2caa11
+- [x] 2.3 The three shellcheck sets list ad-deploy-root — c2caa11
+- [x] 2.4 Deliberate breaks (unscoped drop-in, stdin dropped) fail the container test and are restored — c2caa11
 - [ ] 2.5 validate-rule-files.sh PASS
-- [x] 2.6 Local gate green (baseline + delta)
+- [x] 2.6 Local gate green (baseline + delta) — c2caa11
 
 #### Manual
 
