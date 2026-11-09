@@ -227,6 +227,24 @@ Wynik z Maca (domowy adres IP) nie jest wynikiem serwera: adres z centrum danych
 
 | Data | `app_tag` | Kod wyjścia | Podstawowy (`youtube-transcript`) | Zapasowy (`yt-dlp`) | Wniosek |
 |---|---|---|---|---|---|
-| — (czeka na pierwszy przebieg) | | | | | |
+| 2026-11-09 | `2853e38af90ff007062d0984b379723a6a19000c` | 1 | 0/4 `ok`, 4× `blocked` (`LOGIN_REQUIRED: Sign in to confirm you’re not a bot`) | 0/4 `ok`, 4× `blocked` (`blocked by YouTube`) | Adres serwera zablokowany przez YouTube dla obu mechanizmów; transkryptów nie da się pobierać z tego serwera bez obejścia |
 
 Pełne wyjście wklej w bloku kodu pod tabelą.
+
+Przebieg 2026-11-09 (`ssh ad-ops probe-transcripts`, serwer `srv2033611`):
+
+```text
+app_tag=2853e38af90ff007062d0984b379723a6a19000c
+probe-transcripts: 4 videos x 2 mechanisms
+video=eifcDbiHfFw lang=pl mechanism=youtube-transcript result=blocked ms=929 detail="player LOGIN_REQUIRED: Sign in to confirm you’re not a bot"
+video=eifcDbiHfFw lang=pl mechanism=yt-dlp result=blocked ms=4378 detail="blocked by YouTube"
+video=Vce4cD_5XW0 lang=pl mechanism=youtube-transcript result=blocked ms=755 detail="player LOGIN_REQUIRED: Sign in to confirm you’re not a bot"
+video=Vce4cD_5XW0 lang=pl mechanism=yt-dlp result=blocked ms=2167 detail="blocked by YouTube"
+video=TFCDWrEBaFM lang=en mechanism=youtube-transcript result=blocked ms=797 detail="player LOGIN_REQUIRED: Sign in to confirm you’re not a bot"
+video=TFCDWrEBaFM lang=en mechanism=yt-dlp result=blocked ms=2088 detail="blocked by YouTube"
+video=jNQXAC9IVRw lang=en mechanism=youtube-transcript result=blocked ms=1367 detail="player LOGIN_REQUIRED: Sign in to confirm you’re not a bot"
+video=jNQXAC9IVRw lang=en mechanism=yt-dlp result=blocked ms=2103 detail="blocked by YouTube"
+summary mechanism=youtube-transcript ok=0 blocked=4 no_captions=0 unavailable=0 error=0 of=4
+summary mechanism=yt-dlp ok=0 blocked=4 no_captions=0 unavailable=0 error=0 of=4
+exit=1
+```

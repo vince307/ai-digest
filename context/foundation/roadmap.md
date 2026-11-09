@@ -3,7 +3,7 @@ project: "AI Digest"
 version: 1
 status: draft
 created: 2026-11-06
-updated: 2026-11-08
+updated: 2026-11-09
 prd_version: 1
 main_goal: market-feedback
 top_blocker: external
@@ -42,11 +42,12 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 
 | ID   | Change ID                | Outcome (autor może …)                                                  | Prerequisites | PRD refs                       | Status   |
 | ---- | ------------------------ | ----------------------------------------------------------------------- | ------------- | ------------------------------ | -------- |
-| F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | in-progress |
-| F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | proposed |
+| F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | done     |
+| F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | ready    |
+| F-03 | transcript-home-proxy    | (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora | F-01          | FR-004, Open Question 2        | ready    |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
-| S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-01, S-01    | FR-004, FR-014                 | blocked  |
+| S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | proposed |
 | S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | proposed |
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | proposed |
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | proposed |
@@ -60,7 +61,7 @@ Pomoc w czytaniu: grupuje elementy o wspólnym łańcuchu zależności. Kanonicz
 
 | Stream | Theme                 | Chain                                                      | Note                                                             |
 | ------ | --------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------- |
-| A      | Przepływ filmów       | `F-01` → `S-01` → `S-03` → `S-04` → `S-05` → `S-06` → `S-07` | Zaczyna od najbardziej ryzykownego założenia i kończy na dowodzie działania. |
+| A      | Przepływ filmów       | `F-01` → `F-03` → `S-01` → `S-03` → `S-04` → `S-05` → `S-06` → `S-07` | Zaczyna od najbardziej ryzykownego założenia i kończy na dowodzie działania. |
 | B      | Wdrożenie             | `F-02`                                                     | Dołącza do strumienia A w `S-07`.                                |
 | C      | Wygoda źródeł         | `S-02`                                                     | Zależy od `S-01`; może iść równolegle z resztą.                  |
 | D      | Odporność             | `S-08`                                                     | Zależy od `S-05`; może iść równolegle z dostarczaniem.           |
@@ -89,9 +90,9 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Parallel with:** S-01, S-02
 - **Blockers:** —
 - **Unknowns:**
-  - Co robimy, jeśli oba mechanizmy zawiodą na serwerze? — Owner: autor. Block: no.
+  - Co robimy, jeśli oba mechanizmy zawiodą na serwerze? — Rozstrzygnięte 2026-11-09: oba zawiodły (blokada adresu serwera); dalsza praca w F-03. Owner: autor. Block: no.
 - **Risk:** Stoi na początku, bo blokada adresów serwerowych podważyłaby wartość produktu; wymaga dostępu autora do serwera.
-- **Status:** in-progress
+- **Status:** done
 
 ### F-02: Bramkowane wdrożenie na serwer
 
@@ -100,11 +101,25 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **PRD refs:** FR-012, NFR: piątek do 9:00
 - **Unlocks:** S-07
 - **Prerequisites:** F-01
-- **Parallel with:** S-01, S-02, S-03, S-04, S-05, S-06, S-08
+- **Parallel with:** F-03, S-01, S-02, S-03, S-04, S-05, S-06, S-08
 - **Blockers:** —
 - **Unknowns:** —
-- **Risk:** Zależy od F-01, bo negatywny wynik może zmienić serwer; bramka powstaje przed automatycznym wdrożeniem, żeby zła zmiana nie zepsuła piątkowego runu.
-- **Status:** proposed
+- **Risk:** Zależy od F-01, bo negatywny wynik może zmienić serwer; wynik F-01 serwera nie zmienił (obejście w F-03). Bramka powstaje przed automatycznym wdrożeniem, żeby zła zmiana nie zepsuła piątkowego runu.
+- **Status:** ready
+
+### F-03: Transkrypty z serwera przez pośrednika domowego
+
+- **Outcome:** (foundation) oba mechanizmy pobierania transkryptów na docelowym serwerze łączą się z serwisem wideo przez pośrednika w sieci domowej autora, dostępnego tylko w prywatnej sieci autora; reszta serwera nie korzysta z pośrednika; sprawdzenie z F-01 powtórzone przez pośrednika daje wynik pozytywny, a wynik jest zapisany.
+- **Change ID:** transcript-home-proxy
+- **PRD refs:** FR-004, Open Question 2
+- **Unlocks:** S-03
+- **Prerequisites:** F-01
+- **Parallel with:** F-02, S-02
+- **Blockers:** stale włączone urządzenie domowe z pośrednikiem, przygotowane przez autora (potrzebne do końcowego sprawdzenia na serwerze, nie do planowania).
+- **Unknowns:**
+  - Czy domowy adres utrzyma się bez blokady przy cotygodniowym ruchu? — Owner: autor. Block: no; zapas to płatny pośrednik z adresami domowymi przez to samo ustawienie.
+- **Risk:** Bez niego produkt na serwerze nie ma transkryptów; dodaje zależność od urządzenia w domu autora w czasie piątkowego runu.
+- **Status:** ready
 
 ## Slices
 
@@ -138,13 +153,13 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Outcome:** Autor może pobrać transkrypt zebranego filmu z mechanizmem zapasowym, a transkrypt zostaje zachowany; film bez transkryptu jest oznaczony.
 - **Change ID:** video-transcripts
 - **PRD refs:** FR-004, FR-014
-- **Prerequisites:** F-01, S-01
+- **Prerequisites:** F-03, S-01
 - **Parallel with:** F-02, S-02
 - **Blockers:** —
 - **Unknowns:**
-  - Czy pobieranie transkryptów działa z docelowego serwera? — Owner: autor. Block: yes.
-- **Risk:** Zależy od zewnętrznego serwisu, który może zmienić zachowanie; dlatego idzie zaraz po sprawdzeniu z F-01.
-- **Status:** blocked
+  - Czy pobieranie transkryptów działa z docelowego serwera? — Rozstrzygnięte 2026-11-09: nie bezpośrednio; działa przez pośrednika z F-03. Owner: autor. Block: no.
+- **Risk:** Zależy od zewnętrznego serwisu, który może zmienić zachowanie; dlatego idzie zaraz po F-03.
+- **Status:** proposed
 
 ### S-04: Streszczenie filmu z werdyktem
 
@@ -227,11 +242,12 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 
 | Roadmap ID | Change ID               | Suggested issue title                        | Ready for `/10x-plan` | Notes                                    |
 | ---------- | ----------------------- | -------------------------------------------- | --------------------- | ---------------------------------------- |
-| F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | no                    | kod sondy scalony; czeka na uruchomienie na serwerze i zapis wyniku ([human]) |
-| F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | no                    | Czeka na F-01                            |
+| F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | no                    | Zrobione 2026-11-09: adres serwera blokowany (deploy/README.md § 12); dalej F-03 |
+| F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | yes                   | Run `/10x-plan gated-server-deploy`      |
+| F-03       | transcript-home-proxy   | Pobierać transkrypty z serwera przez pośrednika domowego | yes          | Run `/10x-plan transcript-home-proxy`; końcowe sprawdzenie na serwerze wymaga urządzenia domowego ([human]) |
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
-| S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | no                    | Czeka na F-01; zablokowane przez Open Question 2 |
+| S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | no                    | Czeka na F-03                            |
 | S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | no                    | Czeka na S-03                            |
 | S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | no                    | Czeka na S-04                            |
 | S-06       | digest-email-delivery   | Wysyłać digest e-mailem i ponawiać wysyłkę   | no                    | Czeka na S-05                            |
@@ -242,7 +258,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 ## Open Roadmap Questions
 
 1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Rozstrzygnięte 2026-11-06: autor wybiera subskrypcję z długoterminowym tokenem. Zasady dostawcy nie dają wyraźnej zgody na ten przypadek; ryzyko przyjęte świadomie. Zużycie limitów do zmierzenia na pierwszym prawdziwym runie. Owner: autor. Block: no.
-2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Owner: autor. Block: S-03 (rozstrzyga F-01).
+2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Rozstrzygnięte 2026-11-09 (F-01): nie bezpośrednio, adres serwera jest blokowany; pobieranie idzie przez pośrednika w sieci domowej autora (F-03). Owner: autor. Block: no.
 3. **Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają?** — Owner: autor. Block: no; do rozstrzygnięcia w S-01.
 4. **Jaki jest limit prób dla nieudanych pozycji?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-08.
 5. **Czy blogi dostają werdykt jak filmy?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-09.
@@ -267,5 +283,6 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 
 (Pusta przy pierwszym wygenerowaniu; wpisy dodaje `/10x-archive`.)
 
+- **F-01: (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera** — Archived 2026-11-08 → `context/archive/2026-11-08-server-transcript-probe/`; wynik z serwera 2026-11-09: zablokowane (deploy/README.md § 12). Lesson: —.
 - **S-01: Autor może zdefiniować kanały i filtry w pliku konfiguracyjnym oraz ręcznym poleceniem zebrać nowe filmy, bez duplikatów i bez budowania digestu.** — Archived 2026-11-07 → `context/archive/2026-11-07-first-video-fetch/`. Lesson: —.
 - **S-02: Autor może dodać źródło, podając jego URL; komenda je weryfikuje, więc błąd wychodzi od razu.** — Archived 2026-11-07 → `context/archive/2026-11-07-add-source-command/`. Lesson: —.
