@@ -44,10 +44,10 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | ---- | ------------------------ | ----------------------------------------------------------------------- | ------------- | ------------------------------ | -------- |
 | F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | done     |
 | F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | done     |
-| F-03 | transcript-home-proxy    | (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora | F-01          | FR-004, Open Question 2        | in-progress |
+| F-03 | transcript-home-proxy    | (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora | F-01          | FR-004, Open Question 2        | done     |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
-| S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | proposed |
+| S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | ready    |
 | S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | proposed |
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | proposed |
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | proposed |
@@ -119,7 +119,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Czy domowy adres utrzyma się bez blokady przy cotygodniowym ruchu? — Owner: autor. Block: no; zapas to płatny pośrednik z adresami domowymi przez to samo ustawienie.
 - **Risk:** Bez niego produkt na serwerze nie ma transkryptów; dodaje zależność od urządzenia w domu autora w czasie piątkowego runu.
-- **Status:** in-progress
+- **Status:** done
 
 ## Slices
 
@@ -157,9 +157,9 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Parallel with:** F-02, S-02
 - **Blockers:** —
 - **Unknowns:**
-  - Czy pobieranie transkryptów działa z docelowego serwera? — Rozstrzygnięte 2026-11-09: nie bezpośrednio; działa przez pośrednika z F-03. Owner: autor. Block: no.
+  - Czy pobieranie transkryptów działa z docelowego serwera? — Rozstrzygnięte 2026-11-10: nie bezpośrednio; przez pośrednika z F-03 oba mechanizmy działają (deploy/README.md § 12). Owner: autor. Block: no.
 - **Risk:** Zależy od zewnętrznego serwisu, który może zmienić zachowanie; dlatego idzie zaraz po F-03.
-- **Status:** proposed
+- **Status:** ready
 
 ### S-04: Streszczenie filmu z werdyktem
 
@@ -244,10 +244,10 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | ---------- | ----------------------- | -------------------------------------------- | --------------------- | ---------------------------------------- |
 | F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | no                    | Zrobione 2026-11-09: adres serwera blokowany (deploy/README.md § 12); dalej F-03 |
 | F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | done                  | Zrobione 2026-11-10: kroki właściciela z deploy/README.md § 13; wdrożenia po zielonym sprawdzeniu działają, cofnięcie przećwiczone |
-| F-03       | transcript-home-proxy   | Pobierać transkrypty z serwera przez pośrednika domowego | no           | kod scalony; czeka na kroki właściciela z deploy/README.md § 14 po § 13 i sondę przez pośrednika ([human]) |
+| F-03       | transcript-home-proxy   | Pobierać transkrypty z serwera przez pośrednika domowego | done         | Zrobione 2026-11-10: kroki właściciela z deploy/README.md § 14; sonda z serwera przez pośrednika 8/8 ok (§ 12) |
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
-| S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | no                    | Czeka na F-03                            |
+| S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | yes                   | F-03 i S-01 zrobione; następny krok: `/10x-plan video-transcripts` |
 | S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | no                    | Czeka na S-03                            |
 | S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | no                    | Czeka na S-04                            |
 | S-06       | digest-email-delivery   | Wysyłać digest e-mailem i ponawiać wysyłkę   | no                    | Czeka na S-05                            |
@@ -258,7 +258,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 ## Open Roadmap Questions
 
 1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Rozstrzygnięte 2026-11-06: autor wybiera subskrypcję z długoterminowym tokenem. Zasady dostawcy nie dają wyraźnej zgody na ten przypadek; ryzyko przyjęte świadomie. Zużycie limitów do zmierzenia na pierwszym prawdziwym runie. Owner: autor. Block: no.
-2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Rozstrzygnięte 2026-11-09 (F-01): nie bezpośrednio, adres serwera jest blokowany; pobieranie idzie przez pośrednika w sieci domowej autora (F-03). Owner: autor. Block: no.
+2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Rozstrzygnięte 2026-11-09 (F-01): nie bezpośrednio, adres serwera jest blokowany; pobieranie idzie przez pośrednika w sieci domowej autora (F-03), sprawdzone na serwerze 2026-11-10. Owner: autor. Block: no.
 3. **Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają?** — Owner: autor. Block: no; do rozstrzygnięcia w S-01.
 4. **Jaki jest limit prób dla nieudanych pozycji?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-08.
 5. **Czy blogi dostają werdykt jak filmy?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-09.
@@ -287,3 +287,4 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **S-01: Autor może zdefiniować kanały i filtry w pliku konfiguracyjnym oraz ręcznym poleceniem zebrać nowe filmy, bez duplikatów i bez budowania digestu.** — Archived 2026-11-07 → `context/archive/2026-11-07-first-video-fetch/`. Lesson: —.
 - **S-02: Autor może dodać źródło, podając jego URL; komenda je weryfikuje, więc błąd wychodzi od razu.** — Archived 2026-11-07 → `context/archive/2026-11-07-add-source-command/`. Lesson: —.
 - **F-02: (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń** — Archived 2026-11-09 → `context/archive/2026-11-09-gated-server-deploy/`; kroki właściciela zrobione 2026-11-10 (deploy/README.md § 13): pierwsze automatyczne wdrożenie, przećwiczone cofnięcie i powrót, wdrożenie, weryfikacja i cofnięcie w profilu autonomicznego runu. Lesson: —.
+- **F-03: (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora** — Archived 2026-11-09 → `context/archive/2026-11-09-transcript-home-proxy/`; kroki właściciela zrobione 2026-11-10 (deploy/README.md § 14): pośrednik na stale włączonym urządzeniu w prywatnej sieci autora, sonda z serwera przez pośrednika 8/8 ok (§ 12). Lesson: —.
