@@ -1,15 +1,15 @@
 # Handoff — `video-verdict-summary` (slice S-04)
 
-Written by the identity step (`/10x-new video-verdict-summary`, run `2026-11-10-s03-s04`). The change folder exists with `change.md` (status `new`): roadmap claims checked against the repo, migration expected (`0003`, new `summaries` table), triggered follow-ups scoped, and the live prompt-tuning check judged feasible on the local subscription. The next agent must not get this wrong: the summariser must authenticate without `ANTHROPIC_API_KEY` and without `--bare`, and must not load Claude Code's default system prompt or project settings.
+Written by the research step (`/10x-research video-verdict-summary`, run `2026-11-10-s03-s04`). `research.md` answers every unknown from `change.md` with source and live evidence; `change.md` is `preparing`. The next agent must not get this wrong: a minimal SDK call needs `settings: { disableClaudeAiConnectors: true }` and `title` besides `systemPrompt`/`tools: []`/`settingSources: []` (otherwise claude.ai MCP connectors load and an extra Haiku call re-reads the whole transcript), and `maxTurns` must be ≥ 3 with structured output.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/video-verdict-summary`, cut from `main` at `d7feb423fef743a22620754bf9dcdf756c1af5cd` |
-| Commits | 1: `docs(video-verdict-summary): change identity (autonomous run)` |
+| Commits | 2 after this step: `eed9e72` identity, then `docs(video-verdict-summary): research` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a (no `plan.md` yet) |
 | Working tree | clean after the commit |
 
@@ -17,7 +17,8 @@ Written by the identity step (`/10x-new video-verdict-summary`, run `2026-11-10-
 
 | Path | What it is |
 |---|---|
-| `context/changes/video-verdict-summary/change.md` | identity: roadmap claim/repo/correction table (11 rows), migration expectation, auth constraint and live-check feasibility, triggered follow-ups with scope, autonomous decisions |
+| `context/changes/video-verdict-summary/research.md` | research: SDK facts pinned (0.3.322 / CLI 2.1.322), 6 live calls, `0003_summaries` shape, channel label, trim rule, re-summarise/batch semantics, auth guard, image CLI decision, prompt location, model pin, retention, 5-phase grouping |
+| `context/changes/video-verdict-summary/change.md` | frontmatter only: `status: new` → `preparing`, `updated` |
 | `context/changes/video-verdict-summary/handoff.md` | this file |
 
 ## 3. Verification
@@ -25,31 +26,33 @@ Written by the identity step (`/10x-new video-verdict-summary`, run `2026-11-10-
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/video-verdict-summary` |
-| `git rev-parse main HEAD` | both `d7feb42` before the commit |
-| Env names (`printenv` presence only) | `ANTHROPIC_API_KEY` unset, `CLAUDE_CODE_OAUTH_TOKEN` unset, `CLAUDECODE` set; `.env` holds only `YOUTUBE_API_KEY` |
-| `claude --version` | `2.1.321 (Claude Code)`; `Dockerfile` pins `CLAUDE_CODE_VERSION=2.1.319` |
-| `claude -p "Odpowiedz jednym słowem: ok" --max-turns 1 --output-format json` (sandboxed) | exit 0, `stop_reason end_turn`; usage ~25k cache-creation input tokens (Claude Code preamble); sandbox denied only Datadog telemetry |
-| `sqlite3 -readonly data/ai-digest.db` | `user_version 1`, 350 items, no `transcripts` table (S-03 row 5.12 not run on `data/`); file not written |
-| Gate (lint/typecheck/vitest/build) | not run: docs-only step, no code changed. Baseline (inherited, unverified): `d7feb42` lint OK; typecheck OK; unit 28 files / 527 tests; build OK |
+| `npm view @anthropic-ai/claude-agent-sdk` (temp cache) | `0.3.322` latest; `claudeCodeVersion 2.1.322`; platform optional deps; peers `zod ^4`, `@anthropic-ai/sdk`, `@modelcontextprotocol/sdk` |
+| SDK installed in a temp dir (outside repo), 5 live calls on a synthetic transcript | all `success`, `apiKeySource none`, nested under `CLAUDECODE` OK; connectors loaded until `disableClaudeAiConnectors`; Haiku title call gone with `title` |
+| `AI_DIGEST_ROOT=<scratchpad copy> pnpm run transcripts TFCDWrEBaFM` | exit 0, `status=ok mechanism=primary chars=60191`; `data/` not written (copy via `sqlite3 .backup`) |
+| Live summary of that transcript (structured output, plan § 4 prompt) | `success`, `num_turns` 3, verdict `skim`, Sonnet ~24k input tokens, `total_cost_usd` 0.146 (estimate, incl. Haiku title call) |
+| `ANTHROPIC_API_KEY` presence | unset (count 0); no secret printed |
+| Gate (lint/typecheck/vitest/build) | not run: docs-only step, no code changed. Baseline inherited, unverified: `d7feb42` lint OK; typecheck OK; unit 28 files / 527 tests; build OK |
 | E2E | off (contract) |
 
 ## 4. Next command
 
-`/10x-research video-verdict-summary`
+`/10x-plan video-verdict-summary`
 
 ## 5. Open
 
-- Research questions (from `change.md` corrections 2, 4, 6, 7, 8): `@anthropic-ai/claude-agent-sdk` version and the options for a tool-less call with its own system prompt and empty `settingSources`; whether it starts nested under `CLAUDECODE`; structured output vs JSON in text; summary table shape (model, prompt identity, usage); channel label (`data/channels.json` reverse lookup vs channel id); trim rule (~60k, start + end); explicit re-summarise vs idempotent default (test plan risk #6); refusing to run when `ANTHROPIC_API_KEY` is set (`cli.ts` `process.loadEnvFile`).
-- Follow-ups in scope: `context/archive/2026-11-08-vps-agent-ops/follow-ups/review-fixes.md` #1 (Claude CLI in the image vs the SDK's bundled binary; `Dockerfile` `CLAUDE_CODE_VERSION`, `scripts/image-smoke.sh`); `context/archive/2026-11-07-first-video-fetch/follow-ups/review-fixes.md` "Data retention against FR-014" (research note plus a `[human]` row).
-- Out of scope, carried: `context/archive/2026-11-10-video-transcripts/follow-ups/review-fixes.md` #6 (→ S-05), #7–#12 (their own triggers).
-- Expected `[human]` rows for the plan: the verdict-quality judgement (FR-007), the `CLAUDE_CODE_OAUTH_TOKEN` path (`claude setup-token`) unless S-07 covers it, the retention decision.
-- No DESIGN-GAP (profile § 6: no UI).
+- Plan inputs: `research.md` "Proposed phase grouping" (5 phases: 1 migration+store+schema tdd; 2 prompt+input builder tdd; 3 SDK adapter+`summarise` command tdd; 4 image CLI impl; 5 docs/follow-ups/live tuning impl). None touch UI or routes.
+- Expected `[human]` rows: verdict quality on 3–4 videos (FR-007); `CLAUDE_CODE_OAUTH_TOKEN` path with the bundled binary (`claude setup-token`, one call with the token in env) unless S-07 covers it; retention decision (`research.md` § 10).
+- Follow-ups to write in the plan's last phase: S-07 server-run needs (network, writable `CLAUDE_CONFIG_DIR` under `--read-only`; telemetry opt-out) in `follow-ups/review-fixes.md` with `Trigger: S-07`; close `2026-11-08-vps-agent-ops` #1 when phase 4 lands.
+- Correction carried: re-summarise idempotence comes from plan § 1, not test plan risk #6 (`research.md` § 5).
+- Temp artefacts outside the repo (scratchpad DB copy, temp SDK install) are not referenced by anything; no DESIGN-GAP (no UI).
 
 ## 6. Autonomous decisions
 
-- **Next step `/10x-research`** over the skill's default `/10x-plan`. Why: the step prompt fixes it, and SDK options, the CLI binary and the storage shape need evidence. Would change: nothing in this run.
-- **Live tuning runs in the autonomous run** on a temporary copy of the database with the local subscription login; the token path and the quality verdict stay `[human]`. Why: a headless call worked here with no secret in env; S-03 did live runs on a copy. Would change: the maintainer forbidding subscription use by the run, a usage limit, or the SDK refusing to run nested.
-- **Migration expected** (`0003`, new `summaries` table). Why: S-05 needs verdicts in SQL; plan § 2 names the table. Would change: the plan altering an existing table (then a populated-table proof test is mandatory).
-- **Follow-up scope**: in vps-agent-ops #1 and the retention note; out S-03 #6–#12. Would change: the CLI decision growing beyond a phase (then carried with a new `Trigger:`).
-- **Feasibility probe** (one `claude -p` call) run to back the live-check claim with evidence. Would change: n/a.
-- Full list with rejected options: `change.md` `## Autonomous decisions`.
+- **Structured output over JSON-in-text.** Chosen: `outputFormat` json_schema + zod parse. Rejected: text JSON (1 turn, ~500 fewer cache tokens). Why: SDK enforces the schema and returns `structured_output`; plan § 2's retry-once stays for zod failures. Would change: the live tuning showing repeated `error_max_structured_output_retries` or turn costs that matter for limits.
+- **Model pinned to `claude-sonnet-5-5`** (observed resolution of `sonnet`). Rejected: the alias. Why: test plan risk #5 (silent verdict shift on an SDK bump). Would change: the maintainer preferring automatic model upgrades.
+- **Drop the global CLI from the image.** Rejected: `pathToClaudeCodeExecutable` → global 2.1.319. Why: version skew with the SDK's 2.1.322; two ~340 MB binaries. Would change: the bundled binary failing in the image smoke.
+- **Prompt in `src/core/prompts/summarise.md`**, not root `prompts/`. Why: the image copies only `src/core`; same pattern as migrations. Would change: phase 2 prompt editor.
+- **Batch form included in S-04.** Why: same code path; S-05/S-07 need it. Would change: the plan sizing it beyond phase 3.
+- **Refuse `ANTHROPIC_API_KEY` (exit 2)** rather than strip it. Why: a misconfiguration must be visible. Would change: the maintainer wanting API-key auth as a configured alternative (shape-notes mentions it as a future option).
+- **Live calls run in this step** (6 calls, temp dir, local subscription) — the step prompt allowed small, few experiments. Would change: n/a.
+- **No subagents.** Research was done inline: the scope was one package plus a handful of repo files already named by `change.md`. Would change: a wider codebase question.

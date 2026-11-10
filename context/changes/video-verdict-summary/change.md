@@ -1,7 +1,7 @@
 ---
 change_id: video-verdict-summary
 title: Video verdict summary
-status: new
+status: preparing
 created: 2026-11-10
 updated: 2026-11-10
 archived_at: null
