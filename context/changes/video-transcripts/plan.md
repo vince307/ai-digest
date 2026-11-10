@@ -79,15 +79,23 @@ persists them, then docs, follow-ups, live check and seam sweep. Phases 1–4 ar
   that gave `ok`, else NULL.
 - **`ok` is never overwritten** by the store (upsert guarded by `transcripts.status <> 'ok'`).
 - **Track choice (primary).** Preferred language = base of `items.audio_language` (`en-US` → `en`) if a track with
-  that base exists, else the language of the `kind: "asr"` track, else the first track. Known `audio_language` →
-  first call with that track's exact code; unknown → first call without `lang`, then a second call only if the
-  preferred track's code differs from `captionTracks[0]`. Manual vs ASR within one language is the library's
-  pick (first match); the stored `track_kind` is the kind of the observed track with that exact code.
+  that base exists, else the language of the `kind: "asr"` track, else the first track. The exact track codes are
+  unknown before the first request (`en-US` vs a track `en`; a `lang` miss makes 1.3.1 swallow the InnerTube
+  answer and refetch the watch page), so **every** video: first call without `lang` (the library takes
+  `captionTracks[0]`), observe the tracks, `pickTrack`, and a second call with the picked track's exact code only
+  if it differs from `captionTracks[0].languageCode` (plan review F1). Manual vs ASR within one language is the
+  library's pick (first match); the stored `track_kind` is the kind of the observed track with that exact code.
+- **Tracks on both library paths.** 1.3.1 falls back from InnerTube to the watch page (`innertubeFailure`,
+  `path=watch`); `observingFetch` reads `{ languageCode, kind }` from the player answer **and** from the
+  `captionTracks` of the inline `ytInitialPlayerResponse` in the watch body. Tracks still unobserved → no second
+  call, `language` = the segments' `lang`, `track_kind` NULL (plan review F2).
 - **Fallback language.** `<lang>,<lang>-orig` with the base of `audio_language`, else the language primary
   picked, else `.*-orig` (regex; unverified live — `[reviewer]` row). Never `all`.
 - **Text.** One line per caption: `[mm:ss] text`, `[h:mm:ss] text` from one hour. Primary: srv3 offsets are ms,
-  classic offsets are seconds — decided by the timedtext body `observingFetch` saw (`format="3"`), never guessed
-  from magnitudes. Fallback: cues walked with their start time, tags stripped, a line equal to the previous
+  classic offsets are seconds — decided by the **last** timedtext body `observingFetch` saw, with the library's own
+  branch test (srv3 iff the body matches `/<p\s+t="\d+"\s+d="\d+"/`, the regex `parseTranscriptXml` tries first),
+  never guessed from magnitudes and not from the `format="3"` header alone (plan review F3). `chars` = length of
+  the stored `text` (timestamps included). Fallback: cues walked with their start time, tags stripped, a line equal to the previous
   emitted line dropped, stamped with the first cue where it appeared.
 - **Age gate before the bot wall** in both mechanisms: primary playability reason
   `/confirm your age|age-restricted|inappropriate for some users/i`; fallback stderr
@@ -247,8 +255,10 @@ classification and the yt-dlp runner with the probe. The probe stays byte-for-by
   each line once, stamped with its first cue; on `ytdlp-ok-en.vtt` (manual) → same line count as cues with text;
 - `primary.test.ts` (new `describe("fetchPrimary")`): recorded `pl` asr → `ok`, lines start `[00:28]` (srv3 `t=28519`
   ms), `language` `pl`, `trackKind` `asr`; a doc-shaped classic `<text start="28.5">` body → `[00:28]` (seconds);
-  unknown audio language with `en` first and asr `pl` → two library calls, `pl` text; known audio language → one
-  call; age-gate playability (`LOGIN_REQUIRED`, "Sign in to confirm your age") → `age_restricted`, not `blocked`;
+  unknown audio language with `en` first and asr `pl` → two library calls, `pl` text; known `en-US` with `pl`
+  first and `en` second → two calls, the second with `lang: "en"`; preferred track listed first → one call, no
+  `lang`; InnerTube failing and the watch page carrying the tracks → tracks and `trackKind` read from the inline
+  player response; age-gate playability (`LOGIN_REQUIRED`, "Sign in to confirm your age") → `age_restricted`, not `blocked`;
   bot wall → `blocked`; the existing classification cases mapped to the six-value status;
 - `fallback.test.ts` (new `describe("fetchFallback")`): argv `--sub-langs pl,pl-orig` for `pl`, `.*-orig` with no
   language; `ytdlp-ok-pl.vtt` → `ok`, de-duplicated timestamped text, language from the file name without
@@ -264,7 +274,8 @@ classification and the yt-dlp runner with the probe. The probe stays byte-for-by
 **Files**: `src/core/transcripts/text.ts` (new), `src/core/transcripts/primary.ts`, `src/core/transcripts/fallback.ts`,
 `src/core/transcripts/types.ts`
 
-**Intent**: `Observation` records tracks as `{ languageCode, kind }` and the timedtext format; the classifier
+**Intent**: `Observation` records tracks as `{ languageCode, kind }` (player answer and inline watch-page player
+response) and the last timedtext body's format; the classifier
 returns `TranscriptStatus` with the age gate first; `probePrimary` / `probeFallback` map `age_restricted` →
 `blocked` and keep `vttText` and their output. `YtDlpOutcome` gains `signal`. `sanitizeDetail` keeps its cap; a new
 `scrubUserinfo` (no cap) is what it calls first (Phase 4 reuses it).
@@ -489,6 +500,10 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
   missed — follow-up and live row.
 - **The library picks manual vs ASR within one language** (first match); the stored `track_kind` says which.
 - **YouTube Terms** forbid automated access; accepted as personal risk pending the `[human]` row.
+- **Phase 3 is the largest phase** (text helpers, both fetchers, track observation on two paths, age gate, P6).
+  Plan review judged it finishable by one agent (pure logic on fixtures, one module family). If its agent nears
+  the context limit, the clean cut is `text.ts` + `fetchFallback` first, `fetchPrimary` second, each committed
+  green.
 - **Library format branch**: if 1.3.1 changes units in a patch release, the classic/srv3 cases catch it (pinned
   version).
 
