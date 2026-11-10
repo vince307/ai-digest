@@ -1,10 +1,10 @@
 ---
 change_id: video-verdict-summary
 title: Video verdict summary
-status: impl_reviewed
+status: archived
 created: 2026-11-10
 updated: 2026-11-11
-archived_at: null
+archived_at: 2026-11-10T23:17:06Z
 ---
 
 ## Notes
