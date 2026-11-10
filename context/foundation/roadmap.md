@@ -48,7 +48,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
 | S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | done |
-| S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | planning |
+| S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | in-progress |
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | proposed |
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | proposed |
 | S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | proposed |
@@ -172,7 +172,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Jakie jest zużycie limitów subskrypcji na prawdziwym runie? — Owner: autor. Block: no.
 - **Risk:** Tu powstaje wartość digestu; słabe werdykty podważyłyby drugorzędne kryterium sukcesu, więc strojenie poprzedza budowę digestu.
-- **Status:** planning
+- **Status:** in-progress
 
 ### S-05: Tygodniowy digest w Markdownie
 

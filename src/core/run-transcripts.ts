@@ -5,7 +5,7 @@ import { defaultFallbackDeps, fetchFallback } from "./transcripts/fallback";
 import { fetchPrimary } from "./transcripts/primary";
 import { runChain } from "./transcripts/chain";
 import { proxyReportFromEnv, type ProxyReport } from "./run-probe-transcripts";
-import { scrubUserinfo, type MechanismResult, type TranscriptStatus } from "./transcripts/types";
+import { scrubUserinfo, VIDEO_ID, type MechanismResult, type TranscriptStatus } from "./transcripts/types";
 
 export interface RunTranscriptsDeps {
   root: string;
@@ -37,7 +37,6 @@ export function defaultRunTranscriptsDeps(root: string): RunTranscriptsDeps {
 const PAUSE_MS = 2000;
 const BLOCKED_STREAK_LIMIT = 3;
 const STATUSES: TranscriptStatus[] = ["ok", "no_captions", "unavailable", "age_restricted", "blocked", "error"];
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
 function line(id: string, row: NonNullable<ReturnType<TranscriptStore["get"]>>): string {
   let s = `video=${id} status=${row.status} mechanism=${row.mechanism ?? "none"} lang=${row.language ?? "-"} chars=${row.chars ?? 0} attempts=${row.attempts}`;

@@ -1,0 +1,20 @@
+# Follow-ups — video-verdict-summary (S-04)
+
+Each item ends with its trigger line; later slices grep for them.
+
+1. Server `summarise` run: needs network to the Claude API, a writable `CLAUDE_CONFIG_DIR` under the container's `--read-only`, and a telemetry opt-out decision.
+   Trigger: S-07 (scheduled digest run on the VPS)
+2. `apiKeySource` value under `CLAUDE_CODE_OAUTH_TOKEN` is unobserved (statically `none`; the adapter denylists API-key sources). Observe it on the first token run.
+   Trigger: S-07 (first run with `CLAUDE_CODE_OAUTH_TOKEN`)
+3. Summary history for verdict-shift review (`--force` overwrites without history; test plan § 3 Phase 2).
+   Trigger: test-plan § 3 Phase 2 work, or the first request to compare verdicts across prompt versions
+4. Retry limit over summaries that keep failing (today a failed video is retried on every batch).
+   Trigger: S-08
+5. Reuse the channel label lookup (`channelLabels`/`labelFor` in `src/core/summarise/input.ts`) for digest lines.
+   Trigger: S-05
+6. SDK or model bump procedure: re-run the tuning set in `tuning.md` on a temporary root and compare verdicts before and after.
+   Trigger: next `@anthropic-ai/claude-agent-sdk` or `SUMMARY_MODEL` bump
+
+Closed here: follow-up `2026-11-08-vps-agent-ops` #1 (global Claude CLI version skew) is closed by Phase 4: the image now carries only the SDK-bundled binary (2.1.322).
+
+Found in Phase 5 (fixed there): the CLI rejects the `$schema` URI that zod emits; `cliJsonSchema()` in `src/core/summarise/agent.ts` drops it. Unit tests with a fake `query` could not see this; only a live call did.

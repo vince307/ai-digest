@@ -635,11 +635,11 @@ migration-on-data proof.
 
 #### Automated
 
-- [ ] 5.1 Seam sweep: AGENTS.md command, one definition per helper, no global CLI reference, six Trigger lines
-- [ ] 5.2 validate-rule-files.sh PASS
-- [ ] 5.3 Scope: diff lists only the planned files
-- [ ] 5.4 Deliberate break (renamed command in AGENTS.md) is caught and restored
-- [ ] 5.5 Local gate green (baseline + all deltas)
+- [x] 5.1 Seam sweep: AGENTS.md command, one definition per helper, no global CLI reference, six Trigger lines
+- [x] 5.2 validate-rule-files.sh PASS
+- [x] 5.3 Scope: diff lists only the planned files
+- [x] 5.4 Deliberate break (renamed command in AGENTS.md) is caught and restored
+- [x] 5.5 Local gate green (baseline + all deltas)
 
 #### Manual
 

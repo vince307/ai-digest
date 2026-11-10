@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { createSummaryStore } from "./db/summaries";
 import { openDatabase, type Db } from "./db/open";
-import { scrubUserinfo } from "./transcripts/types";
+import { scrubUserinfo, VIDEO_ID } from "./transcripts/types";
 import { createAgentSummariser, type Summariser } from "./summarise/agent";
 import { buildUserMessage, channelLabels, labelFor, loadPrompt, PROMPT_PATH } from "./summarise/input";
 import { query } from "@anthropic-ai/claude-agent-sdk";
@@ -33,7 +33,6 @@ export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
   };
 }
 
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const FAILURE_STREAK_LIMIT = 3;
 const USAGE = "usage: summarise [--force] [<video-id>]";
 

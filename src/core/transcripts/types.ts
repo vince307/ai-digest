@@ -39,3 +39,6 @@ export interface TranscriptAttempt {
 
 /** One mechanism's answer for the production chain; `language` is set whenever a track was picked. */
 export type MechanismResult = TranscriptAttempt & { ms: number };
+
+/** A YouTube video id; shared by the transcripts and summarise commands. */
+export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;

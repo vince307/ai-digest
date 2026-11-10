@@ -1,9 +1,9 @@
 ---
 change_id: video-verdict-summary
 title: Video verdict summary
-status: plan_reviewed
+status: implemented
 created: 2026-11-10
-updated: 2026-11-10
+updated: 2026-11-11
 archived_at: null
 ---
 

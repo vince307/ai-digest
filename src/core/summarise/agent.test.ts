@@ -67,6 +67,7 @@ describe("createAgentSummariser", () => {
     const fmt = o.outputFormat as { type: string; schema: unknown };
     expect(fmt.type).toBe("json_schema");
     expect(fmt.schema).toMatchObject({ type: "object", required: expect.arrayContaining(["verdict"]) });
+    expect(fmt.schema).not.toHaveProperty("$schema");
     expect(o).not.toHaveProperty("env");
     expect(o).not.toHaveProperty("pathToClaudeCodeExecutable");
   });

@@ -20,6 +20,16 @@ type Attempt =
   | { kind: "auth"; reason: string };
 
 /** The only module that talks to the Agent SDK; `query` is injected. */
+/**
+ * The bundled CLI validates `--json-schema` with a draft-07 validator and rejects the `$schema` URI that zod emits
+ * (draft 2020-12), so the keyword is dropped; the structure is unchanged.
+ */
+function cliJsonSchema(): Record<string, unknown> {
+  const schema = z.toJSONSchema(summarySchema) as Record<string, unknown>;
+  delete schema.$schema;
+  return schema;
+}
+
 export function createAgentSummariser(deps: { query: typeof query; prompt: { text: string; sha256: string } }): Summariser {
   const options = {
     systemPrompt: deps.prompt.text,
@@ -31,7 +41,7 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
     title: "ai-digest summarise",
     model: SUMMARY_MODEL,
     maxTurns: 5,
-    outputFormat: { type: "json_schema" as const, schema: z.toJSONSchema(summarySchema) as Record<string, unknown> },
+    outputFormat: { type: "json_schema" as const, schema: cliJsonSchema() },
   };
 
   async function attempt(message: string): Promise<Attempt> {
