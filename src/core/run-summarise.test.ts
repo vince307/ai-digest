@@ -1,0 +1,259 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createItemStore, type NewItem } from "./db/items";
+import { openDatabase } from "./db/open";
+import { createSummaryStore } from "./db/summaries";
+import { createTranscriptStore } from "./db/transcripts";
+import { runSummarise, type RunSummariseDeps } from "./run-summarise";
+import type { Summariser, SummariseOutcome } from "./summarise/agent";
+import type { Summary } from "./summarise/schema";
+
+const REPO = resolve(__dirname, "../..");
+const NOW = new Date("2026-11-10T12:00:00Z");
+const V = (n: number) => `vid${String(n).padStart(8, "0")}`;
+const SHA = "0123456789abcdef".repeat(4);
+const SUMMARY: Summary = {
+  tldr: "Krótko.",
+  whats_new: ["Nowość"],
+  for_whom: "Dla devów",
+  verdict: "watch",
+  verdict_reason: "Warto",
+  highlights: [],
+  tags: [],
+};
+const OK: SummariseOutcome = { ok: true, summary: SUMMARY, model: "claude-x-1", usage: { in: 1 }, costUsd: 0.5, attempts: 1 };
+const FAIL: SummariseOutcome = { ok: false, reason: "bad output", auth: false, attempts: 2 };
+const AUTH: SummariseOutcome = { ok: false, reason: "api key source", auth: true, attempts: 1 };
+
+let dir: string;
+let out: string[];
+let err: string[];
+let messages: string[];
+let answers: SummariseOutcome[];
+
+const dbPath = () => join(dir, "data", "ai-digest.db");
+const withDb = <T>(fn: (db: ReturnType<typeof openDatabase>) => T): T => {
+  const db = openDatabase(dbPath());
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+};
+const addVideo = (n: number, over: Partial<NewItem> = {}, transcript: "ok" | "error" | "none" = "ok") =>
+  withDb((db) => {
+    createItemStore(db).insertItem({
+      id: V(n),
+      sourceId: "UC1",
+      title: `T ${n}`,
+      url: `https://www.youtube.com/watch?v=${V(n)}`,
+      publishedAt: `2026-11-0${n}T00:00:00Z`,
+      seenAt: "2026-11-07T06:00:00Z",
+      kind: "video",
+      durationSec: 600,
+      audioLanguage: null,
+      filterStatus: "accepted",
+      ...over,
+    });
+    if (transcript !== "none") {
+      createTranscriptStore(db).recordAttempt(
+        V(n),
+        transcript === "ok" ? { status: "ok", mechanism: "primary", language: "pl", trackKind: "manual", text: `tekst ${n}`, chars: 7 } : { status: "error" },
+        "2026-11-10T00:00:00Z",
+      );
+    }
+  });
+const stored = (n: number) => withDb((db) => createSummaryStore(db).get(V(n)));
+
+function deps(over: Partial<RunSummariseDeps> = {}): RunSummariseDeps {
+  const summarise: Summariser = async (message) => {
+    messages.push(message);
+    return answers.shift() ?? OK;
+  };
+  return {
+    root: dir,
+    env: {} as NodeJS.ProcessEnv,
+    openDatabase,
+    now: () => NOW,
+    prompt: { text: "SYS", sha256: SHA },
+    channels: () => new Map([["UC1", "@kanal"]]),
+    summarise,
+    out: (l) => out.push(l),
+    err: (l) => err.push(l),
+    ...over,
+  };
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "run-summarise-"));
+  out = [];
+  err = [];
+  messages = [];
+  answers = [];
+  withDb(() => undefined);
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("single id", () => {
+  it("summarises, saves the row, prints JSON on out and the status line on err", async () => {
+    addVideo(1);
+    expect(await runSummarise(deps(), [V(1)])).toBe(0);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("Kanał: @kanal");
+    expect(stored(1)).toMatchObject({
+      summary: SUMMARY,
+      model: "claude-x-1",
+      promptSha256: SHA,
+      inputChars: 7,
+      trimmed: false,
+      usage: { in: 1 },
+      costUsd: 0.5,
+      createdAt: NOW.toISOString(),
+    });
+    expect(JSON.parse(out.join("\n"))).toEqual(SUMMARY);
+    expect(err).toContain(`video=${V(1)} verdict=watch model=claude-x-1 prompt=01234567 chars=7 trimmed=0 cost_usd=0.5`);
+  });
+
+  it("prints the stored JSON for an existing summary without calling the summariser", async () => {
+    addVideo(1);
+    await runSummarise(deps(), [V(1)]);
+    out.length = 0;
+    messages.length = 0;
+    expect(await runSummarise(deps(), [V(1)])).toBe(0);
+    expect(messages).toHaveLength(0);
+    expect(JSON.parse(out.join("\n"))).toEqual(SUMMARY);
+  });
+
+  it("--force re-summarises, replaces the row and logs the verdict shift", async () => {
+    addVideo(1);
+    await runSummarise(deps(), [V(1)]);
+    answers = [{ ...OK, summary: { ...SUMMARY, verdict: "skip" }, model: "claude-y" }];
+    err.length = 0;
+    expect(await runSummarise(deps(), ["--force", V(1)])).toBe(0);
+    expect(stored(1)).toMatchObject({ model: "claude-y", summary: { verdict: "skip" } });
+    expect(err.some((l) => l.includes("verdict watch → skip prompt=01234567"))).toBe(true);
+  });
+
+  it("a failure writes no row and exits 1", async () => {
+    addVideo(1);
+    answers = [FAIL];
+    expect(await runSummarise(deps(), [V(1)])).toBe(1);
+    expect(stored(1)).toBeUndefined();
+    expect(err.join("\n")).toContain("bad output");
+  });
+
+  it("an unknown id, a non-accepted item and a missing transcript exit 2 naming the reason", async () => {
+    addVideo(1, {}, "error");
+    addVideo(2, { filterStatus: "too_short" });
+    expect(await runSummarise(deps(), [V(9)])).toBe(2);
+    expect(await runSummarise(deps(), [V(2)])).toBe(2);
+    err.length = 0;
+    expect(await runSummarise(deps(), [V(1)])).toBe(2);
+    expect(err.join("\n")).toContain("error");
+    expect(messages).toHaveLength(0);
+  });
+
+  it("usage errors exit 2: malformed id, two ids, unknown flag", async () => {
+    for (const args of [["short"], [V(1), V(2)], ["--bogus", V(1)], ["--force"]]) {
+      err.length = 0;
+      expect(await runSummarise(deps(), args)).toBe(2);
+      expect(err.join("\n")).toContain("usage: summarise");
+    }
+  });
+});
+
+describe("batch", () => {
+  it("summarises only waiting videos in order and prints a summary line, never the JSON", async () => {
+    addVideo(1);
+    addVideo(2);
+    addVideo(3, {}, "none");
+    await runSummarise(deps(), [V(2)]);
+    out.length = 0;
+    messages.length = 0;
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(out[0]).toBe("summarise: 1 videos waiting");
+    expect(messages).toHaveLength(1);
+    expect(out).toContain("summarise: ok=1 failed=0");
+    expect(out.join("\n")).not.toContain("tldr");
+  });
+
+  it("one failure is logged and the next item still runs; exit 1", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [FAIL, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(stored(1)).toBeUndefined();
+    expect(stored(2)).toBeDefined();
+    expect(out).toContain("summarise: ok=1 failed=1");
+  });
+
+  it("stops after 3 failures in a row and leaves the 4th untouched", async () => {
+    for (const n of [1, 2, 3, 4]) addVideo(n);
+    answers = [FAIL, FAIL, FAIL, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(messages).toHaveLength(3);
+    expect(out).toContain("stopped: 3 summaries failed in a row");
+    expect(stored(4)).toBeUndefined();
+  });
+
+  it("an auth failure stops at once: exit 2 when nothing was saved, 1 after a saved row", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [AUTH];
+    expect(await runSummarise(deps(), [])).toBe(2);
+    expect(messages).toHaveLength(1);
+    messages.length = 0;
+    answers = [OK, AUTH];
+    addVideo(3);
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(messages).toHaveLength(2);
+  });
+
+  it("with nothing waiting prints the note and exits 0", async () => {
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(out).toEqual(["summarise: 0 videos waiting", "No videos waiting for a summary"]);
+  });
+});
+
+describe("ANTHROPIC_API_KEY guard", () => {
+  it("exits 2 for any value (also empty), names the variable, hides the value, opens no database", async () => {
+    rmSync(join(dir, "data"), { recursive: true, force: true });
+    for (const value of ["sk-secret-value", ""]) {
+      err.length = 0;
+      expect(await runSummarise(deps({ env: { ANTHROPIC_API_KEY: value } as unknown as NodeJS.ProcessEnv }), [])).toBe(2);
+      expect(err.join("\n")).toContain("ANTHROPIC_API_KEY");
+      expect(err.join("\n")).not.toContain("sk-secret-value");
+      expect(existsSync(dbPath())).toBe(false);
+    }
+  });
+});
+
+describe("real entry point under tsx", () => {
+  const tsx = join(REPO, "node_modules/.bin/tsx");
+  const cli = join(REPO, "src/core/cli.ts");
+  const childEnv = (extra: Record<string, string> = {}) => {
+    const env = { ...process.env };
+    delete env.ANTHROPIC_API_KEY;
+    delete env.YOUTUBE_API_KEY;
+    env.AI_DIGEST_ROOT = dir;
+    return { ...env, ...extra };
+  };
+
+  it("two ids: usage line, exit 2, no database", () => {
+    rmSync(join(dir, "data"), { recursive: true, force: true });
+    const r = spawnSync(tsx, [cli, "summarise", V(1), V(2)], { cwd: dir, env: childEnv(), encoding: "utf8" });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("usage: summarise");
+    expect(existsSync(dbPath())).toBe(false);
+  }, 60_000);
+
+  it("ANTHROPIC_API_KEY set: exit 2 and the value is not echoed", () => {
+    const r = spawnSync(tsx, [cli, "summarise"], { cwd: dir, env: childEnv({ ANTHROPIC_API_KEY: "smoke-value" }), encoding: "utf8" });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("ANTHROPIC_API_KEY");
+    expect(r.stdout + r.stderr).not.toContain("smoke-value");
+  }, 60_000);
+});
