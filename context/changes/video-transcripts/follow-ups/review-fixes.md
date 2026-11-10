@@ -10,9 +10,17 @@
    Trigger: first live `age_restricted` row, or an age-gated video added to `sources.yaml`.
 5. `.*-orig` for an unknown language: live (2026-11-10, image) with `lang=null`, `TFCDWrEBaFM` gave `ok`, `lang=en`, 60191 chars, equal to primary. Still unobserved for a `no_captions` outcome.
    Trigger: first `no_captions` from the fallback with `lang=-`.
-6. `items.audio_language` is NULL for items collected before S-03 (the whole copied database). Live proof of the effect: with NULL the primary stored `lang=ar` for 4 and `lang=bn` for 1 English-titled videos (`pickTrack` falls to the `asr` track, then `tracks[0]`); with `audio_language=en` set by hand the same video gave `lang=en`, English text. Backfill or re-collect before transcripts are summarised.
-   Trigger: S-05 / S-04 (digest uses `language`), and before the first real `transcripts` run on `data/`.
+6. `items.audio_language` is NULL for items collected before S-03 (all of the author's 350 rows). Phase 5 live check: with NULL the primary stored `ar`/`bn` for 5 English videos. Cause (impl review, live read-only InnerTube answer, 2026-11-10): those videos are auto-dubbed; the player lists one `asr` track per dub (19-21 tracks, sorted by name, `bn`/`ar` first), so "the asr track" was the first dub. **Fixed in the impl review** (`fix(video-transcripts)`): `captionTracks` in `primary.ts` flags the first caption of `audioTracks[defaultAudioTrackIndex]` (the original audio, `en-US.4`) as `defaultAudio`, and `pickTrack` prefers it after the audio language. Live rerun on a copy: 15/15 `ok`, 14 `en` + 1 `pl`, the five former `ar`/`bn` now `en`. Still open: no backfill of the column (the fallback needs it, see 9); `defaultAudioTrackIndex` observed from one Polish home IP only.
+   Trigger: S-05 / S-04 (digest uses `language`), or a stored `language` that differs from the video's spoken language.
 7. `youtube-transcript-plus` 1.3.1 breaks; the pinned library stays.
    Trigger: a library upgrade, or the first primary failure that is not a YouTube change.
 8. Probe `vttText` is still not de-duplicated, by design (the probe's `chars` comparison in § 12 stays comparable).
    Trigger: a change of the § 12 `chars` comparison.
+9. Fallback with an unknown language on an auto-dubbed video picks a dub: `.*-orig` makes yt-dlp write one `xx-orig.vtt` per dub (19 files for the live video, yt-dlp's own `language` said `bn`), and `fetchFallback` keeps the longest (live: `lang=ml`). Reached only when `audio_language` is NULL and primary failed before it saw the track list, i.e. legacy rows on the server, where primary is blocked. Fix options: backfill `audio_language` for NULL accepted items in `fetch` (`lookupVideos`, 1 quota unit per 50 ids), or pass primary's observed default-audio track to the fallback even when primary fails.
+   Trigger: S-07 (server run of the engine), before its first transcripts run on a database with NULL `audio_language`.
+10. `runTranscripts` batch: an exception inside the loop (e.g. `SQLITE_BUSY` from `recordAttempt` while `fetch` writes) escapes to `cli.ts` and exits 2 ("nothing ran") after rows were written, without the summary line; a run of `error` results (yt-dlp missing, network down) has no streak stop, and there is no per-run cap on videos.
+   Trigger: S-08 (scheduling and retries) or S-07 (cron on the server).
+11. `scrubUserinfo` hides `scheme://user:pass@` only; a proxy printed without a scheme (`user:pass@host:port`) would reach `detail`, the DB and stdout.
+   Trigger: S-07 (server proxy env for the engine), or the first proxy error text seen in a `detail`.
+12. `runChain` detail `primary: …; fallback: …` passes the 200-character `sanitizeDetail` cap as a whole, so a long primary detail can cut off the fallback half.
+   Trigger: S-08, or the first stored `detail` that ends in `…` before `fallback:`.

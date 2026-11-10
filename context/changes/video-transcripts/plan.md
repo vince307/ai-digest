@@ -561,7 +561,7 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Manual
 
-- [ ] 1.5 [reviewer] 0002 forward-only, no BEGIN/COMMIT, CHECKs match TranscriptStatus; no test opens data/
+- [x] 1.5 [reviewer] 0002 forward-only, no BEGIN/COMMIT, CHECKs match TranscriptStatus; no test opens data/ — impl-review
 
 ### Phase 2: Audio language captured at collect, test-first
 
@@ -574,7 +574,7 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Manual
 
-- [ ] 2.5 [reviewer] client.recorded.test.ts reads the scrubbed recording
+- [x] 2.5 [reviewer] client.recorded.test.ts reads the scrubbed recording — impl-review
 
 ### Phase 3: Production fetchers on the probe internals, test-first
 
@@ -587,7 +587,7 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Manual
 
-- [ ] 3.5 [reviewer] Age-gate sample labelled doc-shaped; no recording edited; probe summary format untouched
+- [x] 3.5 [reviewer] Age-gate sample labelled doc-shaped; no recording edited; probe summary format untouched — impl-review
 
 ### Phase 4: transcripts command, test-first
 
@@ -600,7 +600,7 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Manual
 
-- [ ] 4.5 [reviewer] runTranscripts opens only the root database, logs no text in batch mode, sets no proxy
+- [x] 4.5 [reviewer] runTranscripts opens only the root database, logs no text in batch mode, sets no proxy — impl-review
 
 #### Orchestrator
 
@@ -611,15 +611,15 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 #### Automated
 
 - [x] 5.1 Seam sweep: no lookupLengths, AGENTS.md command, one definition per helper, eight Trigger lines — 3b7bc87
-- [ ] 5.2 validate-rule-files.sh PASS
+- [x] 5.2 validate-rule-files.sh PASS — impl-review
 - [x] 5.3 Scope: diff lists only the planned files — 3b7bc87
 - [x] 5.4 Deliberate break (renamed command in AGENTS.md) is caught and restored — 3b7bc87
 - [x] 5.5 Local gate green (baseline + all deltas) — 3b7bc87
 
 #### Manual
 
-- [ ] 5.6 [reviewer] Live primary run on a temporary root: pl and en ok, timestamped, data/ untouched
-- [ ] 5.7 [reviewer] Live fallback via ai-digest:local: de-dup ratio and the .*-orig observation recorded
+- [x] 5.6 [reviewer] Live primary run on a temporary root: pl and en ok, timestamped, data/ untouched — af7ff72
+- [x] 5.7 [reviewer] Live fallback via ai-digest:local: de-dup ratio and the .*-orig observation recorded — impl-review
 - [ ] 5.8 [reviewer] (CI at ship) gate log Test Files passed, none failed
 - [ ] 5.9 [reviewer] (CI at ship) image log keeps the probe offline PASS line and ALL PASSED
 - [ ] 5.10 [human] Confirm or reverse: YouTube Terms conflict accepted as personal non-commercial risk; record in PRD
