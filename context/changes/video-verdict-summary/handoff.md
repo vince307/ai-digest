@@ -1,71 +1,59 @@
 # Handoff — `video-verdict-summary` (slice S-04)
 
-Written by the Phase 3 step (`/10x-tdd video-verdict-summary phase 3`, run `2026-11-10-s03-s04`). Phase 3 is committed (`feat(video-verdict-summary): … (p3)`); the slice is mid-implementation. The next agent must not get this wrong: `@anthropic-ai/claude-agent-sdk` is pinned `0.3.322` and the Dockerfile/smoke must use the SDK's bundled binary (Claude Code `2.1.322`, not a global install), and the image must ship `src/core/prompts/summarise.md`.
+Written by the Phase 4 step (`/10x-implement video-verdict-summary phase 4`, run `2026-11-10-s03-s04`). Phase 4 is committed (`76877af`); the slice is mid-implementation. The next agent must not get this wrong: Phase 5 is docs, follow-ups and live tuning, and its live calls must use a temporary root with a copied database, never `data/`, and never `ANTHROPIC_API_KEY`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/video-verdict-summary`, cut from `main` at `d7feb423fef743a22620754bf9dcdf756c1af5cd` |
-| Commits | `eed9e72` … `a6af5a8` (P1), `7dc4300` (P2), `90c51f6` Phase 3, then `docs(video-verdict-summary): handoff po p3` |
+| Commits | `eed9e72` … `a6af5a8` (P1), `7dc4300` (P2), `90c51f6` (P3), `76877af` (P4), then `docs(video-verdict-summary): handoff po p4` |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 21 (`grep -c '^- \[ \]' plan.md`); 3.1–3.5 ticked, 3.6 is `[reviewer]` |
+| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`); 4.1–4.5 ticked; 4.6, 4.7 are `[reviewer]` |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/summarise/agent.ts` | `SUMMARY_MODEL`, `Summariser`, `SummariseOutcome`, `createAgentSummariser` (only SDK adapter; `query` injected, `import type` only) |
-| `src/core/summarise/agent.test.ts` | 5 cases: pinned options, result mapping, retry on invalid output, retry on `error_max_turns`/throw, API-key denylist vs `oauth` |
-| `src/core/run-summarise.ts` | `runSummarise`, `defaultRunSummariseDeps` (real `query` import lives here), guard, single/`--force`/batch |
-| `src/core/run-summarise.test.ts` | 14 cases (single id x6, batch x5, guard x1, tsx entry point x2) |
-| `src/core/cli.ts` | `summarise` command, lazy `await import("./run-summarise")`, usage line |
-| `package.json`, `pnpm-lock.yaml` | SDK `0.3.322` exact; script `summarise` |
-| `pnpm-workspace.yaml` | pnpm itself added `minimumReleaseAgeExclude` for the SDK `0.3.322` and its 8 platform packages (see §6) |
-| `context/changes/video-verdict-summary/plan.md` | Progress 3.1–3.5 ticked |
+| `Dockerfile` | removed `ARG CLAUDE_CODE_VERSION` and the global `npm i -g @anthropic-ai/claude-code`; comment names the SDK-bundled binary |
+| `scripts/image-smoke.sh` | `claude --version` check replaced by: bundled binary (exactly one `*claude-agent-sdk-linux-x64*` file `claude`) version `2.1.322`, no `claude` on PATH, `summarise` offline exit 0 with `No videos waiting for a summary`, `summarise` with `ANTHROPIC_API_KEY=smoke-key` exit 2 naming the variable without the value |
+| `deploy/README.md` | § 10 bullet and the `Dockerfile` table row and size sentence reworded (Polish): Claude binary comes with the SDK, update = SDK bump |
+| `context/changes/video-verdict-summary/plan.md` | Progress 4.1–4.5 ticked with sha |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/video-verdict-summary` |
-| `pnpm add @anthropic-ai/claude-agent-sdk@0.3.322 --save-exact` (sandbox off) | installed `0.3.322`; release-age policy did not refuse it (pnpm recorded excludes in `pnpm-workspace.yaml`) |
-| RED (stubs returning `ok:false` / exit 0) | `vitest run src/core/summarise/agent.test.ts src/core/run-summarise.test.ts`: 19 failed. First: `AssertionError: expected [] to have a length of 1 but got +0` (summariser never called, `run-summarise.test.ts` single-id case); adapter cases failed on assertions too; other files untouched |
-| GREEN | same command: 19 passed |
-| Break (a) drop `settings.disableClaudeAiConnectors` | only the pinned-options case red; restored (meta-check: it is the option research saw load connector tools; `tools: []` alone would not catch it) |
-| Break (b) `MAX_ATTEMPTS = 1` | both retry cases red; restored |
-| Break (c) guard moved after `openDatabase` | only the guard/no-file-created case red (exit 2 still returned; the tsx exit-2 case stays green, as the plan predicted); restored |
-| Break (d) single id re-summarises an existing row without `--force` | only "prints the stored JSON … without calling the summariser" red; restored |
-| `rg -n "claude-agent-sdk" src` | real import only in `run-summarise.ts`; `agent.ts` and `agent.test.ts` use `import type` |
-| `pnpm lint` | OK |
-| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK (after casting `NodeJS.ProcessEnv` in the test) |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 33 files / 574 tests passed (baseline 28 / 527; P1 +2/+20, P2 +1/+8, P3 +2/+19) |
-| `pnpm install --frozen-lockfile` (sandbox off) | passes |
+| `rg -n "CLAUDE_CODE_VERSION\|@anthropic-ai/claude-code" Dockerfile scripts deploy` | nothing (exit 1) |
+| `docker build --platform linux/amd64 -t ai-digest:local .` (sandbox off) | OK; image has only `claude-agent-sdk-linux-x64` (glibc), `src/core/prompts/summarise.md` present, `command -v claude` empty |
+| `scripts/image-smoke.sh ai-digest:local` | all PASS incl. `PASS: claude-agent-sdk binary 2.1.322 (Claude Code)`, `PASS: no claude on PATH`, `PASS: summarise loads in the image: nothing waiting, exit 0`, `PASS: summarise refuses ANTHROPIC_API_KEY`; `ALL PASSED` |
+| Break: literal `2.1.321` in the smoke | `FAIL: bundled claude version is '2.1.322 (Claude Code)'`; restored (meta-check: the message shows the version comes from the binary's own `--version` output, not from `package.json`) |
+| shellcheck v0.11.0 (AGENTS.md command) | clean (exit 0) |
+| actionlint 1.7.7 | clean (exit 0) |
+| `pnpm lint` / `next typegen && tsc --noEmit` | OK / OK |
+| `node_modules/.bin/vitest run --passWithNoTests` | 33 files / 574 tests passed (baseline 28 / 527; P1–P3 delta +5/+47; P4 +0) |
 | `pnpm build` | OK |
+| Image size | `docker image ls`: before 1.16GB (old image, `e7b73c08efdf`), after 1.03GB: smaller, within the ~5 % bound only as a reduction (row 4.7 stays for the reviewer) |
 | E2E | skipped: `Full e2e in phase gate: no`, E2E off |
-| Hooks | no output left to fix |
 
 ## 4. Next command
 
-`/10x-implement video-verdict-summary phase 4`
+`/10x-implement video-verdict-summary phase 5`
 
 ## 5. Open
 
-- `[reviewer]` Progress 1.5, 2.5 and 3.6 (no test imports the real `query` or spawns Claude; `runSummarise` reads only `<root>/data/ai-digest.db`, `<root>/data/channels.json` and the prompt file; no env value printed).
-- Phase 4: the image needs the platform package `…-linux-x64` (glibc) for SDK `0.3.322`; `image-smoke.sh` should check the bundled binary's `--version` (`2.1.322`). Copy `src/core/prompts/summarise.md`. Remove the global CLI.
-- Carried (plan "Known risks"): `apiKeySource` live unobserved; SDK runtime binary proven by S-07's first call; JSON-schema keywords (`maxItems`, `pattern`) live; verdict quality is a human judgement (Phase 5 tuning).
+- `[reviewer]` Progress 1.5, 2.5, 3.6, 4.6 (CI at ship: `ci-local --log <sha> image` must show `^PASS: claude-agent-sdk binary 2\.1\.322` and `ALL PASSED`), 4.7 (size recorded above: 1.16GB to 1.03GB).
+- Carried (plan "Known risks"): `apiKeySource` live unobserved; the SDK runtime binary is proven spawnable only by S-07's first call (smoke runs `--version` and loads the module); JSON-schema keywords (`maxItems`, `pattern`) live; verdict quality is a human judgement (Phase 5 tuning).
+- Production image change for the PR owner section: global Claude CLI `2.1.319` replaced by the SDK-bundled `2.1.322`; closes follow-up `2026-11-08-vps-agent-ops` #1 (Phase 5 notes it in the follow-ups file).
 - Phase 5 follow-ups (`follow-ups/review-fixes.md`, 6 `Trigger:` lines) unchanged; `[human]` rows 5.8–5.11 remain.
 
 ## 6. Autonomous decisions
 
-- **Driver stays `tdd`, no redirect**: nothing of the phase existed. Inline scaffolding (not test-led): the pinned SDK dependency, the `summarise` script and the `cli.ts` dispatch.
-- **pnpm release-age**: not refused, no fallback to an older version. pnpm wrote `minimumReleaseAgeExclude` entries into `pnpm-workspace.yaml` automatically; kept and committed (needed for reproducible installs of the same-day release). Would change: the maintainer wanting the policy untouched, then pin an older SDK or drop the entries after 2026-11-17.
-- **Auth failure of a single id** exits 2 (plan: "auth failure" is an exit-2 case); in a batch, 2 when nothing was saved this run else 1.
-- **Stop-after-3** counts consecutive failed items including auth-free failures only; an ineligible item in batch (cannot happen via `waitingForSummary`) is counted as failed without feeding the streak.
-- **Batch prints a per-video status line on `out`** (the same text as the single-id `err` line) and failure lines `video=<id> failed attempts=<n> reason="…"`; plan only fixed the header, stop line and summary line. Would change: S-07 wanting machine output.
-- **Single-id missing `ok` transcript** message: `<id>: no usable transcript (status <s>)`.
-- **`--force` without an id** is a usage error (exit 2).
-- **Guard** triggers on `env.ANTHROPIC_API_KEY !== undefined` (empty counts), before usage parsing and before opening the database; message never contains the value.
-- **Commit message** `feat(video-verdict-summary): …`; no unrelated dirty paths; stopped after Phase 3.
+- **Driver `impl`** as the plan says; no redirect.
+- **Binary lookup in the smoke** by `find /app/node_modules -path '*claude-agent-sdk-linux-x64*' -type f -name claude` with exactly-one check, so the musl package (not installed in the image) could not satisfy it silently. Would change: pnpm starting to install the musl variant too.
+- **Extra PASS line** `no claude on PATH` (plan listed three new lines; this is a fourth, from the plan's "and no `claude` on PATH"). Would change: wanting the plan's exact count.
+- **README wording** also touched the size sentence (`binarka Claude z SDK`); size figure left at ~1.15 GB (measured 1.03 GB). Would change: the maintainer wanting the figure updated.
+- **Handoff commit** separate, `docs(video-verdict-summary): handoff po p4`; stopped after Phase 4.

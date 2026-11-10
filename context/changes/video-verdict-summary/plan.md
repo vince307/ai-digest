@@ -620,11 +620,11 @@ migration-on-data proof.
 
 #### Automated
 
-- [x] 4.1 No CLAUDE_CODE_VERSION or claude-code global install left in Dockerfile, scripts, deploy
-- [x] 4.2 Image built and smoked locally: three new PASS lines and ALL PASSED
-- [x] 4.3 Deliberate break (wrong version literal) fails the smoke and is restored
-- [x] 4.4 shellcheck and actionlint clean
-- [x] 4.5 Local gate green (baseline + delta)
+- [x] 4.1 No CLAUDE_CODE_VERSION or claude-code global install left in Dockerfile, scripts, deploy — 76877af
+- [x] 4.2 Image built and smoked locally: three new PASS lines and ALL PASSED — 76877af
+- [x] 4.3 Deliberate break (wrong version literal) fails the smoke and is restored — 76877af
+- [x] 4.4 shellcheck and actionlint clean — 76877af
+- [x] 4.5 Local gate green (baseline + delta) — 76877af
 
 #### Manual
 
