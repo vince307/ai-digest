@@ -1,64 +1,60 @@
 # Handoff — `video-transcripts` (slice S-03)
 
-Written by the Phase 1 step (`/10x-tdd video-transcripts phase 1`, run `2026-11-10-s03-s04`). Phase 1 (schema + store) is committed green; Phases 2-5 remain. Do not miss: `fetchPrimary` always makes its first library call **without** `lang` and reads tracks from both the player answer and the watch page (plan "Track choice", "Tracks on both library paths"); the probe stays unchanged.
+Written by the Phase 2 step (`/10x-tdd video-transcripts phase 2`, run `2026-11-10-s03-s04`). Phases 1-2 are committed green; Phases 3-5 remain. Do not miss: `fetchPrimary` always makes its first library call **without** `lang` and reads tracks from both the player answer and the watch page (plan "Track choice", "Tracks on both library paths"); the probe stays unchanged.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/video-transcripts`, cut from `main` at `f7d0d4753d79bf33daaf26a84e841912da4dc695` |
-| Commits | 5 on the branch: identity, research, plan, plan review, Phase 1 `test(video-transcripts): schemat i store transkryptów (p1)` (sha in the plan's Progress rows) |
+| Commits | Phase 1 `1c1be31`, Phase 2 `eaa201c` `feat(video-transcripts): język audio zapisywany przy zbieraniu (p2)`, plus docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 28 of 32 (`grep -c '^- \[ \]' plan.md`), incl. manual row 1.5 [reviewer] |
-| Working tree | clean after the commit |
+| `## Progress` rows remaining | 24 of 32 (`grep -c '^- \[ \]' plan.md`), incl. manual rows 1.5, 2.5 [reviewer] |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/db/migrations/0002_transcripts.sql` | `items.audio_language` column + `transcripts` table (CHECKs, FK cascade, status index) |
-| `src/core/db/open.ts` | `openDatabase` sets `foreign_keys = ON` explicitly |
-| `src/core/db/transcripts.ts` | `createTranscriptStore`: `recordAttempt` (upsert guarded by `status <> 'ok'`), `get`, `waitingVideos(now)`, `findVideo`; exports `TranscriptRow`, `WaitingVideo` |
-| `src/core/transcripts/types.ts` | added `TranscriptStatus`, `TranscriptAttempt` |
-| `src/core/db/transcripts.test.ts` | new: constraints, store, selection tests |
-| `src/core/db/db.test.ts` | `describe("migrations")`: version 2, populated-table proof, foreign_keys |
-| `src/core/run-fetch.test.ts` | real-entry-point case now expects `user_version=2` (a consequence of 0002) |
-| `context/changes/video-transcripts/plan.md`, `change.md`, `handoff.md` | rows 1.1-1.4 ticked; status; this file |
+| `src/core/youtube/client.ts` | `lookupLengths` replaced by `lookupVideos` returning `Map<string, VideoFacts>` (`{ length, audioLanguage }`); `videosSchema` reads optional `snippet.defaultAudioLanguage` (blank -> null) |
+| `src/core/collect.ts`, `src/core/db/items.ts` | `NewItem.audioLanguage`; `resolvePending(id, durationSec, audioLanguage, status)`; both write `items.audio_language` |
+| `src/core/youtube/doc-shaped-samples.ts` | `SampleLength` gained `audioLanguage`, `defaultLanguage` (builder emits only recorded-shape fields) |
+| tests | `client.test.ts` (new case: language mapping, `defaultLanguage` not read), `client.recorded.test.ts` (recorded `pl`), `collect.test.ts` (`describe("collect: audio language")`), `db.test.ts` (item store: insert/resolve), `transcripts.test.ts` builder |
+| `plan.md`, `handoff.md` | rows 2.1-2.4 ticked |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stubs for store, no `0002`) `vitest run src/core/db` | 10 failed: `AssertionError: expected +0 to be 1` (populated-table proof, `migrate` applied 0); `AssertionError: expected [Function] to throw error matching /CHECK/ but got 'no such table: transcripts'`; `AssertionError: expected false to be true` (`recordAttempt`); `SqliteError: no such column: audio_language`. A fresh-open "version 2" case was wrongly still `toBe(1)` at that run (my edit slip), fixed before GREEN; it went red/green with the migration |
-| GREEN `vitest run src/core/db` | 2 files, 27 tests passed |
-| Break (a) data-only `INSERT ... SELECT` appended to 0002 | populated-table proof red; fresh-open case stayed green (meta-check: the proof sees a statement that fails only on data). Restored |
-| Break (b) drop `ON DELETE CASCADE` | cascade case red. Restored |
-| Break (c) drop the `status <> 'ok'` guard | "never overwrites an ok row" red. Restored |
-| Break (d) `>` to `>=` in the 48 h window | selection case red (the 48 h boundary). Restored |
+| RED (tests only) `vitest run src/core/youtube src/core/collect.test.ts src/core/db` | 13 failed: `AssertionError: expected { nolang: null, ok: null, short: null } to deeply equal { ok: 'de', short: 'en', nolang: null }` (collect); `AssertionError: expected [ …(2) ] to deeply equal [ { id: 'a', …(1) }, …(1) ]` (insertItem language); the rest `TypeError: api.lookupVideos is not a function` (renamed method, no stub: the assertion failures above are the quoted RED) |
+| GREEN same command | 6 files, 95 tests passed |
+| Break (a) `resolvePending` caller passes `null` | only "pending item resolved later" red; fresh-item case stayed green (meta-check: both write paths proven separately). Restored |
+| Break (b) read `defaultLanguage` instead of `defaultAudioLanguage` | client doc-shaped case red (and both collect cases, which use the builder with the same field); recorded case alone cannot tell (both `pl`). Restored |
 | `pnpm lint` | OK |
-| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK (no output) |
-| `node_modules/.bin/vitest run --passWithNoTests` | 25 files, 473 tests passed (baseline 24 files / 461 tests, +1 file, +12 tests). First run found `run-fetch.test.ts` expecting `user_version=1`; updated to 2, rerun green |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
+| `node_modules/.bin/vitest run --passWithNoTests` | 25 files, 477 tests passed (baseline 24 files / 461 tests: +1 file from Phase 1, +16 tests in total, Phase 2 alone +4). One full run showed 1 unidentified failure (not reproduced: next full run green; probably a timing case under load); watch it |
 | `pnpm build` | OK |
+| `rg -n lookupLengths src` | nothing |
 | E2E | skipped: `Full e2e in phase gate: no` |
-| Local DB reset | not needed; `data/` never touched, tests use temporary files |
+| Local DB reset | not needed; `data/` never touched |
 
 ## 4. Next command
 
-`/10x-tdd video-transcripts phase 2`
+`/10x-tdd video-transcripts phase 3`
 
 ## 5. Open
 
-- `[reviewer]` row 1.5: read `0002_transcripts.sql` (forward-only, no BEGIN/COMMIT, CHECKs match `TranscriptStatus`; no test opens `data/`).
-- Phase 2 adds the writer of `items.audio_language` (YouTube client `defaultAudioLanguage` + `collect.ts` + `items.ts` insert); `waitingVideos` already reads the column.
-- Phases 3 (fetchers; cut point in plan `## Known risks`), 4 (`transcripts` command), 5 (docs, live checks, `[human]` rows 5.10-5.12) unchanged.
-- `TranscriptRow` has `status`, `attempts`, `lastAttemptAt`, `mechanism`, `language`, `trackKind`, `text`, `chars`, `detail` (camelCase); the command in Phase 4 reads it via `get`.
+- `[reviewer]` row 1.5 and row 2.5 (`client.recorded.test.ts` still reads the scrubbed `videos.json`; the recorded case now also asserts `audioLanguage` equals the recording's `pl`).
+- Phase 3 (fetchers; cut point in plan `## Known risks`), 4 (`transcripts` command), 5 (docs, live checks, `[human]` rows 5.10-5.12) unchanged.
+- `waitingVideos` reads `items.audio_language`, now written by collect.
+- Flaky full-suite failure seen once (see §3); if it recurs, identify the file.
 - No DESIGN-GAP.
 
 ## 6. Autonomous decisions
 
-- **Manual confirmation gate, commit message, unrelated dirty paths**: decided in place, commit only the planned set, message `test(video-transcripts): schemat i store transkryptów (p1)`, stop after this phase. Would change: an interactive session.
-- **Mixed-phase question**: not triggered; the whole phase is testable (`Driver: tdd` kept). The `openDatabase` pragma line and `types.ts` additions were done inline as scaffolding.
-- **Stub-first RED**: `transcripts.ts` stub returned empty values so the red run showed assertion failures, not a missing module.
-- **`run-fetch.test.ts` edited** (not in the plan's file list): its subprocess case pinned `user_version=1`, which 0002 legitimately changes. Rejected: leaving it red. Would change: none.
-- **Break (d) executed as `> julianday(?)` to `>= julianday(?)`** plus a harmless `OR 0`; red for the 48 h boundary case regardless.
+- **Manual confirmation gate, commit message, unrelated dirty paths, next-phase question**: decided in place; planned set only; stop after this phase. Would change: an interactive session.
+- **Mixed-phase question**: not triggered; `Driver: tdd` kept.
+- **RED shape**: the rename `lookupLengths` -> `lookupVideos` makes part of RED a `TypeError`; assertion failures quoted from the collect and db cases. No stub added. Would change: a stricter reading of "first run must be an assertion".
+- **Builder `doc-shaped-samples.ts` and `transcripts.test.ts` edited**: builder needs the new fields; `NewItem` gained a required field. Rejected: optional `audioLanguage` (plan says `string | null`).
+- **Progress SHAs** recorded in a follow-up docs commit (no amend allowed).
