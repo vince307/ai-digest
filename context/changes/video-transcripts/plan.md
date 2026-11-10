@@ -593,14 +593,18 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Automated
 
-- [ ] 4.1 Red first: run-transcripts and fatal tests fail
-- [ ] 4.2 Green: run-transcripts and fatal tests pass
-- [ ] 4.3 Deliberate breaks (merge order, blocked stop, ok refetch, cli wiring) go red and are restored
-- [ ] 4.4 Local gate green (baseline + delta)
+- [x] 4.1 Red first: run-transcripts and fatal tests fail
+- [x] 4.2 Green: run-transcripts and fatal tests pass
+- [x] 4.3 Deliberate breaks (merge order, blocked stop, ok refetch, cli wiring) go red and are restored
+- [x] 4.4 Local gate green (baseline + delta)
 
 #### Manual
 
 - [ ] 4.5 [reviewer] runTranscripts opens only the root database, logs no text in batch mode, sets no proxy
+
+#### Orchestrator
+
+- [x] 4.6 [orchestrator] prod-deploy test flake: generous default timeout in scripts/prod-deploy.test.ts, 2 s only for timeout cases, per-test vitest timeout; 3+ full suites green
 
 ### Phase 5: Docs, follow-ups, live check and seam sweep
 
