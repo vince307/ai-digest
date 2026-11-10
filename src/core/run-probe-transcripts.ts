@@ -12,13 +12,13 @@ export interface ProxyReport {
 const PROXY_VARIABLES = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] as const;
 
 /** Reads only whether a proxy is configured, never the value, so nothing downstream can print it. */
-export function proxyReportFromEnv(env: Record<string, string | undefined>): ProxyReport {
+export function proxyReportFromEnv(env: Record<string, string | undefined>, command = "probe-transcripts"): ProxyReport {
   if (!PROXY_VARIABLES.some((name) => (env[name] ?? "") !== "")) return { state: "none" };
   if (env.NODE_USE_ENV_PROXY === "1") return { state: "set" };
   return {
     state: "set",
     warning:
-      "probe-transcripts: a proxy is set but NODE_USE_ENV_PROXY is not 1: youtube-transcript goes direct",
+      `${command}: a proxy is set but NODE_USE_ENV_PROXY is not 1: youtube-transcript goes direct`,
   };
 }
 

@@ -72,9 +72,9 @@ const raw = () => new Database(join(dir, "db.sqlite"), { readonly: true });
 function rows(handle?: string) {
   const r = raw();
   try {
-    const sql = "SELECT id, filter_status AS status, duration_sec AS dur, seen_at AS seenAt, url, kind FROM items";
+    const sql = "SELECT id, filter_status AS status, duration_sec AS dur, audio_language AS lang, seen_at AS seenAt, url, kind FROM items";
     return (handle ? r.prepare(`${sql} WHERE source_id = ? ORDER BY id`).all(`UC${handle}`) : r.prepare(`${sql} ORDER BY id`).all()) as {
-      id: string; status: string; dur: number | null; seenAt: string; url: string; kind: string;
+      id: string; status: string; dur: number | null; lang: string | null; seenAt: string; url: string; kind: string;
     }[];
   } finally {
     r.close();
@@ -100,6 +100,30 @@ beforeEach(() => {
 afterEach(() => {
   db.close();
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe("collect: audio language", () => {
+  it("stores it for accepted and too_short fresh items, null when the API gives none", async () => {
+    world.channels["@a"] = { videos: ["ok", "short", "nolang"].map((id) => ({ id, publishedAt: RECENT })) };
+    world.lengths = {
+      ok: { ...len("ok", 600), audioLanguage: "de" },
+      short: { ...len("short", 60), audioLanguage: "en" },
+      nolang: len("nolang", 600),
+    };
+    await collect(deps(["@a"]));
+    expect(Object.fromEntries(rows("@a").map((r) => [r.id, r.lang]))).toEqual({ ok: "de", short: "en", nolang: null });
+  });
+
+  it("stores it when a pending item is resolved later", async () => {
+    world.channels["@a"] = { videos: [{ id: "p1", publishedAt: RECENT }] };
+    world.lengths = { p1: len("p1", 0) };
+    await collect(deps(["@a"]));
+    expect(rows("@a")[0]).toMatchObject({ status: "pending", lang: null });
+    now = new Date("2026-11-08T06:00:00Z");
+    world.lengths = { p1: { ...len("p1", 600), audioLanguage: "pl" } };
+    await collect(deps(["@a"]));
+    expect(rows("@a")[0]).toMatchObject({ status: "accepted", lang: "pl" });
+  });
 });
 
 describe("collect: semantics table on first sight", () => {
@@ -366,7 +390,7 @@ describe("collect: malformed dates and resolved count", () => {
       pendingIds(sourceId: string) {
         const ids = store.pendingIds(sourceId);
         // Another writer decides the row after it was listed.
-        for (const id of ids) store.resolvePending(id, 600, "accepted");
+        for (const id of ids) store.resolvePending(id, 600, null, "accepted");
         return ids;
       },
     };

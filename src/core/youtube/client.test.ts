@@ -78,17 +78,35 @@ describe("YouTube client requests", () => {
     expect(hasMore).toBe(false);
   });
 
-  it("lookupLengths calls videos.list and maps durations in seconds", async () => {
+  it("lookupVideos calls videos.list and maps durations in seconds", async () => {
     const { api, calls } = client(() =>
       json(videosBody([{ id: "a", duration: "PT15M33S" }, { id: "b", duration: "PT3M" }])),
     );
-    const res = await api.lookupLengths(["a", "b"]);
-    expect(res.get("a")).toEqual({ seconds: 933 });
-    expect(res.get("b")).toEqual({ seconds: 180 });
+    const res = await api.lookupVideos(["a", "b"]);
+    expect(res.get("a")?.length).toEqual({ seconds: 933 });
+    expect(res.get("b")?.length).toEqual({ seconds: 180 });
     const u = calls[0].url;
     expect(u.pathname).toBe("/youtube/v3/videos");
     expect(u.searchParams.get("part")).toBe("contentDetails,snippet");
     expect(u.searchParams.get("id")).toBe("a,b");
+  });
+
+  it("lookupVideos maps snippet.defaultAudioLanguage next to the length; absent or blank is null; defaultLanguage is not read", async () => {
+    const { api } = client(() =>
+      json(
+        videosBody([
+          { id: "de", duration: "PT10M", audioLanguage: "de", defaultLanguage: "pl" },
+          { id: "none", duration: "PT10M", defaultLanguage: "pl" },
+          { id: "blank", duration: "PT10M", audioLanguage: "  " },
+          { id: "live", duration: "PT10M", live: "live", audioLanguage: "en" },
+        ]),
+      ),
+    );
+    const res = await api.lookupVideos(["de", "none", "blank", "live"]);
+    expect(res.get("de")).toEqual({ length: { seconds: 600 }, audioLanguage: "de" });
+    expect(res.get("none")?.audioLanguage).toBeNull();
+    expect(res.get("blank")?.audioLanguage).toBeNull();
+    expect(res.get("live")).toEqual({ length: "unknown", audioLanguage: "en" });
   });
 
   it("51 ids make 2 videos.list calls of 50 and 1", async () => {
@@ -96,7 +114,7 @@ describe("YouTube client requests", () => {
     const { api, calls } = client((url) =>
       json(videosBody(url.searchParams.get("id")!.split(",").map((id) => ({ id, duration: "PT10M" })))),
     );
-    const res = await api.lookupLengths(ids);
+    const res = await api.lookupVideos(ids);
     expect(calls.map((c) => c.url.searchParams.get("id")!.split(",").length)).toEqual([50, 1]);
     expect(res.size).toBe(51);
   });
@@ -112,12 +130,12 @@ describe("YouTube client requests", () => {
         ]),
       ),
     );
-    const res = await api.lookupLengths(["up", "lv", "zero", "bad", "gone"]);
-    for (const id of ["up", "lv", "bad"]) expect(res.get(id)).toBe("unknown");
+    const res = await api.lookupVideos(["up", "lv", "zero", "bad", "gone"]);
+    for (const id of ["up", "lv", "bad"]) expect(res.get(id)?.length).toBe("unknown");
     expect(res.has("gone")).toBe(false);
     expect(res.size).toBe(4);
     // A parsed zero of a "none" broadcast is an API fact; decideByLength owns the "unknown" rule.
-    expect(res.get("zero")).toEqual({ seconds: 0 });
+    expect(res.get("zero")?.length).toEqual({ seconds: 0 });
   });
 
   it("calls only the googleapis.com v3 host and sets no headers (no User-Agent)", async () => {
@@ -130,7 +148,7 @@ describe("YouTube client requests", () => {
     );
     await api.resolveHandle("@a");
     await api.listUploads("UU1");
-    await api.lookupLengths(["v"]);
+    await api.lookupVideos(["v"]);
     expect(calls).toHaveLength(3);
     for (const c of calls) {
       expect(c.url.origin).toBe("https://www.googleapis.com");
@@ -190,9 +208,9 @@ describe("YouTube client failures", () => {
     }
   });
 
-  it("lookupLengths leaves an id missing from the response out of the map", async () => {
+  it("lookupVideos leaves an id missing from the response out of the map", async () => {
     const { api } = client(() => json(videosBody([{ id: "a", duration: "PT10M" }])));
-    const res = await api.lookupLengths(["a", "b"]);
+    const res = await api.lookupVideos(["a", "b"]);
     expect([...res.keys()]).toEqual(["a"]);
   });
 

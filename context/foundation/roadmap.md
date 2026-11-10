@@ -47,7 +47,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | F-03 | transcript-home-proxy    | (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora | F-01          | FR-004, Open Question 2        | done     |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
-| S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | ready    |
+| S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | done |
 | S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | proposed |
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | proposed |
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | proposed |
@@ -159,7 +159,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Czy pobieranie transkryptów działa z docelowego serwera? — Rozstrzygnięte 2026-11-10: nie bezpośrednio; przez pośrednika z F-03 oba mechanizmy działają (deploy/README.md § 12). Owner: autor. Block: no.
 - **Risk:** Zależy od zewnętrznego serwisu, który może zmienić zachowanie; dlatego idzie zaraz po F-03.
-- **Status:** ready
+- **Status:** done
 
 ### S-04: Streszczenie filmu z werdyktem
 
@@ -247,8 +247,8 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | F-03       | transcript-home-proxy   | Pobierać transkrypty z serwera przez pośrednika domowego | done         | Zrobione 2026-11-10: kroki właściciela z deploy/README.md § 14; sonda z serwera przez pośrednika 8/8 ok (§ 12) |
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
-| S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | yes                   | F-03 i S-01 zrobione; następny krok: `/10x-plan video-transcripts` |
-| S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | no                    | Czeka na S-03                            |
+| S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | done                  | Zarchiwizowane 2026-11-10; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Otwarte wiersze właściciela 5.10 (ryzyko warunków YouTube, wpis do PRD), 5.11 (SQLite zamiast plików, ponowienie `no_captions` po 48 h), 5.12 (pierwsze `pnpm run transcripts` na `data/`). Follow-upy 9–12 z wyzwalaczami S-07/S-08 |
+| S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | yes                   | S-03 zrobione (transkrypty w tabeli `transcripts`, komenda `pnpm run transcripts`); następny krok: `/10x-plan video-verdict-summary` |
 | S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | no                    | Czeka na S-04                            |
 | S-06       | digest-email-delivery   | Wysyłać digest e-mailem i ponawiać wysyłkę   | no                    | Czeka na S-05                            |
 | S-07       | automatic-friday-run    | Uruchamiać digest automatycznie w piątek     | no                    | Czeka na S-06 i F-02                     |
@@ -288,3 +288,4 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **S-02: Autor może dodać źródło, podając jego URL; komenda je weryfikuje, więc błąd wychodzi od razu.** — Archived 2026-11-07 → `context/archive/2026-11-07-add-source-command/`. Lesson: —.
 - **F-02: (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń** — Archived 2026-11-09 → `context/archive/2026-11-09-gated-server-deploy/`; kroki właściciela zrobione 2026-11-10 (deploy/README.md § 13): pierwsze automatyczne wdrożenie, przećwiczone cofnięcie i powrót, wdrożenie, weryfikacja i cofnięcie w profilu autonomicznego runu. Lesson: —.
 - **F-03: (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora** — Archived 2026-11-09 → `context/archive/2026-11-09-transcript-home-proxy/`; kroki właściciela zrobione 2026-11-10 (deploy/README.md § 14): pośrednik na stale włączonym urządzeniu w prywatnej sieci autora, sonda z serwera przez pośrednika 8/8 ok (§ 12). Lesson: —.
+- **S-03: Autor może pobrać transkrypt zebranego filmu z mechanizmem zapasowym, a transkrypt zostaje zachowany; film bez transkryptu jest oznaczony.** — Archived 2026-11-10 → `context/archive/2026-11-10-video-transcripts/`. Lesson: —.

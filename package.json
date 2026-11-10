@@ -9,6 +9,7 @@
     "lint": "eslint",
     "fetch": "tsx src/core/cli.ts fetch",
     "add-source": "tsx src/core/cli.ts add-source",
+    "transcripts": "tsx src/core/cli.ts transcripts",
     "probe-transcripts": "tsx src/core/cli.ts probe-transcripts"
   },
   "dependencies": {

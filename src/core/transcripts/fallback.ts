@@ -2,10 +2,19 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sanitizeDetail, type ProbeResult, type ProbeVideo } from "./types";
+import { parseVtt, renderLines } from "./text";
+import {
+  sanitizeDetail,
+  type MechanismResult,
+  type ProbeResult,
+  type ProbeVideo,
+  type TranscriptStatus,
+} from "./types";
 
 export interface YtDlpOutcome {
   code: number | null;
+  /** Signal that ended the process, when it did not exit by itself. */
+  signal?: string | null;
   /** stderr and stdout together: yt-dlp prints `[info] There are no subtitles…` on stdout. */
   stderr: string;
   timedOut: boolean;
@@ -22,6 +31,7 @@ export interface FallbackDeps {
 }
 
 const KILL_AFTER_MS = 90_000;
+const AGE_GATE = /Sign in to confirm your age|age-restricted|inappropriate for some users/i;
 const BLOCKED = /Sign in to confirm|not a bot|HTTP Error 429|HTTP Error 403/i;
 const UNAVAILABLE = /This video is unavailable|Video unavailable|Private video/;
 const NO_SUBS = /There are no subtitles for the requested languages/;
@@ -50,38 +60,67 @@ function lastDiagnosticLine(stderr: string): string | undefined {
     .find((l) => l.startsWith("ERROR:") || l.startsWith("WARNING:"));
 }
 
+function ytDlpArgs(id: string, langs: string, dir: string): string[] {
+  return [
+    "--skip-download",
+    "--write-subs",
+    "--write-auto-subs",
+    "--sub-langs",
+    langs,
+    "--sub-format",
+    "vtt",
+    "--no-progress",
+    "--no-playlist",
+    "--ignore-no-formats-error",
+    "--socket-timeout",
+    "15",
+    "-P",
+    dir,
+    "-o",
+    "%(id)s.%(ext)s",
+    `https://www.youtube.com/watch?v=${id}`,
+  ];
+}
+
+/** The status of a run that produced no usable subtitle text; the age gate is tested before the bot wall. */
+function classifyFailure(
+  outcome: YtDlpOutcome,
+  files: string[],
+): { status: Exclude<TranscriptStatus, "ok">; detail: string } {
+  const timeoutNote = `timeout after ${KILL_AFTER_MS} ms`;
+  const blockedDetail = () => {
+    const base = lastErrorLine(outcome.stderr) ?? "blocked by YouTube";
+    return sanitizeDetail(outcome.timedOut ? `${base}; ${timeoutNote}` : base);
+  };
+  if (AGE_GATE.test(outcome.stderr)) return { status: "age_restricted", detail: blockedDetail() };
+  if (BLOCKED.test(outcome.stderr)) return { status: "blocked", detail: blockedDetail() };
+  if (outcome.timedOut) {
+    const last = lastDiagnosticLine(outcome.stderr);
+    return { status: "error", detail: sanitizeDetail(last ? `${last}; ${timeoutNote}` : timeoutNote) };
+  }
+  if (UNAVAILABLE.test(outcome.stderr)) return { status: "unavailable", detail: "video unavailable" };
+  if (files.length > 0 || (outcome.code === 0 && NO_SUBS.test(outcome.stderr))) {
+    return {
+      status: "no_captions",
+      detail: files.length > 0 ? "subtitle file without cue text" : "no subtitles for the requested languages",
+    };
+  }
+  const how = outcome.signal ? `signal ${outcome.signal}` : `exit ${outcome.code}`;
+  return { status: "error", detail: sanitizeDetail(lastErrorLine(outcome.stderr) ?? how) };
+}
+
 export async function probeFallback(video: ProbeVideo, deps: FallbackDeps): Promise<ProbeResult> {
   const started = deps.now();
   const elapsed = () => deps.now() - started;
   let dir: string | undefined;
   try {
     dir = await deps.mkdtemp();
-    const outcome = await deps.runYtDlp(
-      [
-        "--skip-download",
-        "--write-subs",
-        "--write-auto-subs",
-        "--sub-langs",
-        `${video.lang},${video.lang}-orig`,
-        "--sub-format",
-        "vtt",
-        "--no-progress",
-        "--no-playlist",
-        "--ignore-no-formats-error",
-        "--socket-timeout",
-        "15",
-        "-P",
-        dir,
-        "-o",
-        "%(id)s.%(ext)s",
-        `https://www.youtube.com/watch?v=${video.id}`,
-      ],
-      { timeoutMs: KILL_AFTER_MS },
-    );
+    const outcome = await deps.runYtDlp(ytDlpArgs(video.id, `${video.lang},${video.lang}-orig`, dir), {
+      timeoutMs: KILL_AFTER_MS,
+    });
     if (outcome.spawnError) {
       return { result: "error", ms: elapsed(), detail: sanitizeDetail(`yt-dlp could not start: ${outcome.spawnError}`) };
     }
-    const timeoutNote = `timeout after ${KILL_AFTER_MS} ms`;
 
     const files = (await deps.readDir(dir)).filter((f) => f.endsWith(".vtt"));
     let best: { text: string; bytes: number } | undefined;
@@ -92,31 +131,61 @@ export async function probeFallback(video: ProbeVideo, deps: FallbackDeps): Prom
     }
     if (best) return { result: "ok", ms: elapsed(), chars: best.text.length, bytes: best.bytes };
 
-    if (BLOCKED.test(outcome.stderr)) {
-      const base = lastErrorLine(outcome.stderr) ?? "blocked by YouTube";
-      return {
-        result: "blocked",
-        ms: elapsed(),
-        detail: sanitizeDetail(outcome.timedOut ? `${base}; ${timeoutNote}` : base),
-      };
-    }
-    if (outcome.timedOut) {
-      const last = lastDiagnosticLine(outcome.stderr);
-      return { result: "error", ms: elapsed(), detail: sanitizeDetail(last ? `${last}; ${timeoutNote}` : timeoutNote) };
-    }
-    if (UNAVAILABLE.test(outcome.stderr)) {
-      return { result: "unavailable", ms: elapsed(), detail: "video unavailable" };
-    }
-    if (files.length > 0 || (outcome.code === 0 && NO_SUBS.test(outcome.stderr))) {
-      return { result: "no_captions", ms: elapsed(), detail: files.length > 0 ? "subtitle file without cue text" : "no subtitles for the requested languages" };
-    }
+    const failure = classifyFailure(outcome, files);
     return {
-      result: "error",
+      result: failure.status === "age_restricted" ? "blocked" : failure.status,
       ms: elapsed(),
-      detail: sanitizeDetail(lastErrorLine(outcome.stderr) ?? `exit ${outcome.code}`),
+      detail: failure.detail,
     };
   } catch (err) {
     return { result: "error", ms: elapsed(), detail: sanitizeDetail(err instanceof Error ? err.message : String(err)) };
+  } finally {
+    if (dir) await deps.rm(dir).catch(() => undefined);
+  }
+}
+
+/** Language of `<id>.<lang>[-orig].vtt`; yt-dlp names the file after the track it wrote. */
+function languageOfFile(file: string): string | undefined {
+  const m = /\.([^.]+)\.vtt$/.exec(file);
+  return m ? m[1].replace(/-orig$/, "") : undefined;
+}
+
+/** Production run: the same yt-dlp call as the probe, but the text is kept (de-duplicated, timestamped). */
+export async function fetchFallback(
+  req: { id: string; lang: string | null },
+  deps: FallbackDeps,
+): Promise<MechanismResult> {
+  const started = deps.now();
+  const elapsed = () => deps.now() - started;
+  const langs = req.lang ? `${req.lang},${req.lang}-orig` : ".*-orig";
+  const base = req.lang ? { language: req.lang } : {};
+  let dir: string | undefined;
+  try {
+    dir = await deps.mkdtemp();
+    const outcome = await deps.runYtDlp(ytDlpArgs(req.id, langs, dir), { timeoutMs: KILL_AFTER_MS });
+    if (outcome.spawnError) {
+      return { ...base, status: "error", ms: elapsed(), detail: sanitizeDetail(`yt-dlp could not start: ${outcome.spawnError}`) };
+    }
+    const files = (await deps.readDir(dir)).filter((f) => f.endsWith(".vtt"));
+    let best: { text: string; language?: string } | undefined;
+    for (const f of files) {
+      const text = renderLines(parseVtt(await deps.readFile(join(dir, f))));
+      if (text && (!best || text.length > best.text.length)) best = { text, language: languageOfFile(f) };
+    }
+    if (best) {
+      const language = best.language ?? req.lang ?? undefined;
+      return {
+        status: "ok",
+        mechanism: "fallback",
+        ms: elapsed(),
+        text: best.text,
+        chars: best.text.length,
+        ...(language ? { language } : {}),
+      };
+    }
+    return { ...base, ...classifyFailure(outcome, files), ms: elapsed() };
+  } catch (err) {
+    return { ...base, status: "error", ms: elapsed(), detail: sanitizeDetail(err instanceof Error ? err.message : String(err)) };
   } finally {
     if (dir) await deps.rm(dir).catch(() => undefined);
   }
@@ -141,9 +210,9 @@ export function defaultRunYtDlp(args: string[], opts: { timeoutMs: number }): Pr
       clearTimeout(timer);
       resolve({ code: null, stderr, timedOut, spawnError: err.message });
     });
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       clearTimeout(timer);
-      resolve({ code, stderr, timedOut });
+      resolve({ code, signal, stderr, timedOut });
     });
   });
 }

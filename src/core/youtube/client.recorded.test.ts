@@ -53,11 +53,15 @@ describe("client against recorded Data API responses", () => {
     expect(hasMore).toBe(true);
   });
 
-  it("lookupLengths turns every recorded duration into seconds", async () => {
+  it("lookupVideos turns every recorded duration into seconds and reads the recorded audio language", async () => {
     const ids = videos.items.map((v) => v.id);
-    const lengths = await recordedClient().lookupLengths(ids);
-    for (const id of ids) {
-      expect(lengths.get(id)).toEqual({ seconds: expect.any(Number) });
+    const facts = await recordedClient().lookupVideos(ids);
+    for (const item of videos.items) {
+      expect(facts.get(item.id)).toEqual({
+        length: { seconds: expect.any(Number) },
+        audioLanguage: item.snippet.defaultAudioLanguage,
+      });
+      expect(item.snippet.defaultAudioLanguage).toBe("pl");
     }
   });
 });
@@ -77,6 +81,6 @@ describe("test builders stay within the recorded shape", () => {
   });
 
   it("videosBody invents no field", () => {
-    expect(inventedPaths(videosBody([{ id: "v1", duration: "PT1S" }]), videos)).toEqual([]);
+    expect(inventedPaths(videosBody([{ id: "v1", duration: "PT1S", audioLanguage: "pl", defaultLanguage: "pl" }]), videos)).toEqual([]);
   });
 });

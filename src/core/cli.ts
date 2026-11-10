@@ -1,13 +1,15 @@
 import { join } from "node:path";
+import { fatalLine } from "./fatal";
 import { resolveRoot } from "./paths";
 import { defaultRunAddSourceDeps, runAddSource } from "./run-add-source";
 import { defaultRunFetchDeps, runFetch } from "./run-fetch";
 import { defaultRunProbeTranscriptsDeps, runProbeTranscripts } from "./run-probe-transcripts";
+import { defaultRunTranscriptsDeps, runTranscripts } from "./run-transcripts";
 
 async function main(): Promise<number> {
   const command = process.argv[2];
-  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts") {
-    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts`);
+  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts" && command !== "transcripts") {
+    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts | transcripts [<video-id>]`);
     return 2;
   }
   // The probe reads no file and needs no secret: it runs before the root and .env are touched.
@@ -20,6 +22,7 @@ async function main(): Promise<number> {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
   }
   if (command === "add-source") return runAddSource(defaultRunAddSourceDeps(root), process.argv[3]);
+  if (command === "transcripts") return runTranscripts(defaultRunTranscriptsDeps(root), process.argv.slice(3));
   return runFetch(defaultRunFetchDeps(root));
 }
 
@@ -28,8 +31,8 @@ main().then(
     process.exitCode = code;
   },
   (err) => {
-    // Message only: never the object or a stack trace.
-    console.error(err instanceof Error ? err.message : String(err));
+    // Message only (URL userinfo hidden): never the object or a stack trace.
+    console.error(fatalLine(err));
     process.exitCode = 2;
   },
 );

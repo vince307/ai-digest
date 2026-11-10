@@ -105,6 +105,11 @@ describe("proxy reporting", () => {
     expect(r).toEqual({ state: "set" });
   });
 
+  it("proxyReportFromEnv: the warning names the command that reads it", () => {
+    expect(proxyReportFromEnv({ HTTPS_PROXY: "x" }).warning).toMatch(/^probe-transcripts: /);
+    expect(proxyReportFromEnv({ HTTPS_PROXY: "x" }, "transcripts").warning).toMatch(/^transcripts: /);
+  });
+
   it("proxyReportFromEnv: set without NODE_USE_ENV_PROXY=1 carries a warning that never holds the value", () => {
     const r = proxyReportFromEnv({ HTTPS_PROXY: "http://u:secret@100.64.1.2:8888" });
     expect(r.state).toBe("set");

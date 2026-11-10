@@ -5,12 +5,18 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Each case spawns bash and a stub per poll; under a loaded full-suite run the default 5 s is too tight.
+vi.setConfig({ testTimeout: 60_000 });
 
 const SCRIPT = resolve("scripts/prod-deploy.sh");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const OTHER = "fedcba9876543210fedcba9876543210fedcba98";
 let dir: string;
+// Cases that must succeed get a generous script deadline (it counts whole `SECONDS`, so a short one can expire
+// before the stub reaches its later answer files on a busy machine); only timeout cases ask for 2 s.
+const TIMEOUT_2S = { PROD_DEPLOY_TIMEOUT: "2" };
 
 const GH_STUB = `#!/bin/bash
 [[ -n "\${STUB_GH_FAIL:-}" ]] && exit 1
@@ -46,14 +52,14 @@ function answers(kind: "status" | "dispatch", ...calls: string[][]) {
 function run(args: string[], env: Record<string, string> = {}) {
   const r = spawnSync("/bin/bash", [SCRIPT, ...args], {
     encoding: "utf8",
-    timeout: 20000,
+    timeout: 55_000,
     env: {
       PATH: process.env.PATH,
       STUB_DIR: dir,
       PROD_DEPLOY_GH: join(dir, "gh"),
       PROD_DEPLOY_VERIFY: join(dir, "verify"),
       PROD_DEPLOY_POLL: "0",
-      PROD_DEPLOY_TIMEOUT: "2",
+      PROD_DEPLOY_TIMEOUT: "60",
       ...env,
     } as unknown as NodeJS.ProcessEnv,
   });
@@ -87,7 +93,7 @@ describe("prod-deploy.sh wait", () => {
 
   it("ignores runs of other shas", () => {
     answers("status", [row(11, "completed", "success", OTHER)]);
-    const r = run(["wait", SHA]);
+    const r = run(["wait", SHA], TIMEOUT_2S);
     expect(r.code).toBe(1);
     expect(r.err).toContain("within 2s");
     expect(r.log).not.toContain("VERIFY");
@@ -96,7 +102,7 @@ describe("prod-deploy.sh wait", () => {
   it("does not count a success whose deploy job was skipped (DEPLOY_ENABLED off)", () => {
     answers("status", [row(12, "completed", "success")]);
     writeFileSync(join(dir, "jobs.12"), "skipped\n");
-    const r = run(["wait", SHA]);
+    const r = run(["wait", SHA], TIMEOUT_2S);
     expect(r.code).toBe(1);
     expect(r.log).not.toContain("VERIFY");
   });
@@ -156,7 +162,7 @@ describe("prod-deploy.sh rollback", () => {
 
   it("exits 1 when no new run appears in time", () => {
     answers("dispatch", [row(20, "completed", "success", OTHER)]);
-    const r = run(["rollback", SHA]);
+    const r = run(["rollback", SHA], TIMEOUT_2S);
     expect(r.code).toBe(1);
     expect(r.err).toContain("within 2s");
   });

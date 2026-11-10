@@ -1,0 +1,282 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createItemStore, type NewItem } from "./db/items";
+import { openDatabase } from "./db/open";
+import { createTranscriptStore } from "./db/transcripts";
+import { runTranscripts, type RunTranscriptsDeps } from "./run-transcripts";
+import type { MechanismResult } from "./transcripts/types";
+
+const REPO = resolve(__dirname, "../..");
+const NOW = new Date("2026-11-10T12:00:00Z");
+const V = (n: number) => `vid${String(n).padStart(8, "0")}`;
+
+let dir: string;
+let out: string[];
+let err: string[];
+let sleeps: number[];
+let calls: string[];
+let primaryAnswers: Map<string, MechanismResult>;
+let fallbackAnswers: Map<string, MechanismResult>;
+let fallbackReqs: { id: string; lang: string | null }[];
+
+const dbPath = () => join(dir, "data", "ai-digest.db");
+const withDb = <T>(fn: (db: ReturnType<typeof openDatabase>) => T): T => {
+  const db = openDatabase(dbPath());
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+};
+const addItem = (over: Partial<NewItem> & { id: string }) =>
+  withDb((db) =>
+    createItemStore(db).insertItem({
+      sourceId: "UC1",
+      title: `T ${over.id}`,
+      url: `https://www.youtube.com/watch?v=${over.id}`,
+      publishedAt: "2026-11-01T00:00:00Z",
+      seenAt: "2026-11-07T06:00:00Z",
+      kind: "video",
+      durationSec: 600,
+      audioLanguage: null,
+      filterStatus: "accepted",
+      ...over,
+    }),
+  );
+const stored = (id: string) => withDb((db) => createTranscriptStore(db).get(id));
+const res = (status: MechanismResult["status"], over: Partial<MechanismResult> = {}): MechanismResult => ({ status, ms: 1, ...over });
+const okText = (mechanism: "primary" | "fallback", language = "pl"): MechanismResult =>
+  res("ok", { mechanism, language, text: "[00:01] cześć", chars: 12 });
+
+function deps(over: Partial<RunTranscriptsDeps> = {}): RunTranscriptsDeps {
+  return {
+    root: dir,
+    proxy: { state: "none" },
+    openDatabase,
+    now: () => NOW,
+    sleep: async (ms) => void sleeps.push(ms),
+    primary: async (req) => {
+      calls.push(`primary:${req.id}`);
+      return primaryAnswers.get(req.id) ?? res("error", { detail: "no answer" });
+    },
+    fallback: async (req) => {
+      calls.push(`fallback:${req.id}`);
+      fallbackReqs.push(req);
+      return fallbackAnswers.get(req.id) ?? res("error", { detail: "no answer" });
+    },
+    out: (l) => out.push(l),
+    err: (l) => err.push(l),
+    ...over,
+  };
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "run-transcripts-"));
+  out = [];
+  err = [];
+  sleeps = [];
+  calls = [];
+  fallbackReqs = [];
+  primaryAnswers = new Map();
+  fallbackAnswers = new Map();
+  withDb(() => undefined);
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("chain", () => {
+  it("primary ok: fallback is not called and the mechanism is primary", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), okText("primary"));
+    expect(await runTranscripts(deps(), [])).toBe(0);
+    expect(calls).toEqual([`primary:${V(1)}`]);
+    expect(stored(V(1))).toMatchObject({ status: "ok", mechanism: "primary", language: "pl", chars: 12 });
+  });
+
+  it("primary no_captions + fallback ok: ok via fallback, which got primary's language", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), res("no_captions", { language: "de" }));
+    fallbackAnswers.set(V(1), okText("fallback", "de"));
+    await runTranscripts(deps(), []);
+    expect(fallbackReqs).toEqual([{ id: V(1), lang: "de" }]);
+    const row = stored(V(1))!;
+    expect(row).toMatchObject({ status: "ok", mechanism: "fallback" });
+    expect(row.detail).toContain("primary: no_captions");
+    expect(row.detail).toContain("fallback: ok");
+  });
+
+  it("the audio language base wins for the fallback", async () => {
+    addItem({ id: V(1), audioLanguage: "en-US" });
+    primaryAnswers.set(V(1), res("no_captions", { language: "de" }));
+    fallbackAnswers.set(V(1), res("no_captions"));
+    await runTranscripts(deps(), []);
+    expect(fallbackReqs).toEqual([{ id: V(1), lang: "en" }]);
+  });
+
+  it.each([
+    ["blocked", "no_captions", "blocked"],
+    ["error", "no_captions", "no_captions"],
+    ["unavailable", "blocked", "unavailable"],
+    ["blocked", "error", "blocked"],
+  ] as const)("merges %s + %s into %s with both mechanisms in the detail", async (p, f, expected) => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), res(p, { detail: "pd" }));
+    fallbackAnswers.set(V(1), res(f, { detail: "fd" }));
+    await runTranscripts(deps(), []);
+    const row = stored(V(1))!;
+    expect(row.status).toBe(expected);
+    expect(row.mechanism).toBeNull();
+    expect(row.detail).toBe(`primary: ${p} pd; fallback: ${f} fd`);
+  });
+});
+
+describe("batch", () => {
+  it("handles only waiting videos in order, sleeps 2000 ms between them and prints the lines", async () => {
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z" });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z" });
+    addItem({ id: V(3), kind: "post" });
+    addItem({ id: V(4), filterStatus: "too_short" });
+    primaryAnswers.set(V(1), okText("primary"));
+    primaryAnswers.set(V(2), okText("primary", "en"));
+    expect(await runTranscripts(deps({ proxy: { state: "set" } }), [])).toBe(0);
+    expect(calls).toEqual([`primary:${V(1)}`, `primary:${V(2)}`]);
+    expect(sleeps).toEqual([2000]);
+    expect(out[0]).toBe("transcripts: 2 videos waiting proxy=set");
+    expect(out[1]).toBe(`video=${V(1)} status=ok mechanism=primary lang=pl chars=12 attempts=1`);
+    expect(out[2]).toBe(`video=${V(2)} status=ok mechanism=primary lang=en chars=12 attempts=1`);
+    expect(out[3]).toBe("transcripts: ok=2 no_captions=0 unavailable=0 age_restricted=0 blocked=0 error=0");
+    expect(out.join("\n")).not.toContain("cześć");
+  });
+
+  it("a retried blocked video grows attempts; no language prints a dash and the detail is quoted", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), res("blocked", { detail: "bot wall" }));
+    fallbackAnswers.set(V(1), res("blocked"));
+    expect(await runTranscripts(deps(), [])).toBe(1);
+    expect(await runTranscripts(deps(), [])).toBe(1);
+    expect(stored(V(1))!.attempts).toBe(2);
+    expect(out.find((l) => l.startsWith("video=") && l.includes("attempts=2"))).toBe(
+      `video=${V(1)} status=blocked mechanism=none lang=- chars=0 attempts=2 detail="primary: blocked bot wall; fallback: blocked"`,
+    );
+  });
+
+  it("stops after 3 blocked videos in a row, leaves the 4th untouched and exits 1", async () => {
+    for (let i = 1; i <= 4; i++) {
+      addItem({ id: V(i), publishedAt: `2026-11-0${i}T00:00:00Z` });
+      primaryAnswers.set(V(i), res("blocked"));
+      fallbackAnswers.set(V(i), res("blocked"));
+    }
+    expect(await runTranscripts(deps(), [])).toBe(1);
+    expect(out).toContain("stopped: 3 videos blocked in a row");
+    expect(stored(V(4))).toBeUndefined();
+    expect(calls).not.toContain(`primary:${V(4)}`);
+  });
+
+  it("an ok video between blocked ones resets the streak", async () => {
+    for (let i = 1; i <= 4; i++) addItem({ id: V(i), publishedAt: `2026-11-0${i}T00:00:00Z` });
+    for (const i of [1, 2, 4]) {
+      primaryAnswers.set(V(i), res("blocked"));
+      fallbackAnswers.set(V(i), res("blocked"));
+    }
+    primaryAnswers.set(V(3), okText("primary"));
+    await runTranscripts(deps(), []);
+    expect(out).not.toContain("stopped: 3 videos blocked in a row");
+    expect(stored(V(4))).toBeDefined();
+  });
+
+  it("zero waiting videos: message and exit 0", async () => {
+    expect(await runTranscripts(deps(), [])).toBe(0);
+    expect(out).toContain("No videos waiting for a transcript");
+  });
+
+  it("final non-ok statuses exit 0, error exits 1", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), res("unavailable"));
+    fallbackAnswers.set(V(1), res("unavailable"));
+    expect(await runTranscripts(deps(), [])).toBe(0);
+    addItem({ id: V(2) });
+    expect(await runTranscripts(deps(), [])).toBe(1);
+  });
+
+  it("a mechanism that throws is recorded as error", async () => {
+    addItem({ id: V(1) });
+    const d = deps({ primary: async () => { throw new Error("kaboom http://u:pw@h:1/"); } });
+    fallbackAnswers.set(V(1), res("error"));
+    expect(await runTranscripts(d, [])).toBe(1);
+    expect(stored(V(1))!.detail).toContain("kaboom");
+    expect(stored(V(1))!.detail).not.toContain("pw");
+  });
+});
+
+describe("single id", () => {
+  it("fetches an accepted video: text to out, status line to err", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), okText("primary"));
+    expect(await runTranscripts(deps(), [V(1)])).toBe(0);
+    expect(out).toEqual(["[00:01] cześć"]);
+    expect(err).toEqual([`video=${V(1)} status=ok mechanism=primary lang=pl chars=12 attempts=1`]);
+  });
+
+  it("an ok row is served from the store without calling a mechanism", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), okText("primary"));
+    await runTranscripts(deps(), [V(1)]);
+    calls.length = 0;
+    out.length = 0;
+    expect(await runTranscripts(deps(), [V(1)])).toBe(0);
+    expect(calls).toEqual([]);
+    expect(out).toEqual(["[00:01] cześć"]);
+  });
+
+  it("a failing single video exits 1 and prints no text", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), res("blocked"));
+    fallbackAnswers.set(V(1), res("blocked"));
+    expect(await runTranscripts(deps(), [V(1)])).toBe(1);
+    expect(out).toEqual([]);
+  });
+
+  it.each([
+    ["unknown id", () => V(9)],
+    ["pending item", () => { addItem({ id: V(2), filterStatus: "pending" }); return V(2); }],
+    ["too_short item", () => { addItem({ id: V(3), filterStatus: "too_short" }); return V(3); }],
+    ["post", () => { addItem({ id: V(4), kind: "post" }); return V(4); }],
+  ])("%s: message and exit 2", async (_name, setup) => {
+    const id = setup();
+    expect(await runTranscripts(deps(), [id])).toBe(2);
+    expect(err.join("\n")).toContain(id);
+    expect(calls).toEqual([]);
+  });
+
+  it("two arguments or a malformed id: usage and exit 2", async () => {
+    expect(await runTranscripts(deps(), ["a", "b"])).toBe(2);
+    expect(await runTranscripts(deps(), ["short"])).toBe(2);
+    expect(err.every((l) => l.startsWith("usage:"))).toBe(true);
+    expect(err).toHaveLength(2);
+  });
+
+  it("a database that cannot open: scrubbed message and exit 2", async () => {
+    const d = deps({ openDatabase: () => { throw new Error("cannot open http://u:s3cret@h/x"); } });
+    expect(await runTranscripts(d, [])).toBe(2);
+    expect(err.join("\n")).toContain("http://***@h/x");
+    expect(err.join("\n")).not.toContain("s3cret");
+  });
+});
+
+describe("real entry point under tsx", () => {
+  it("transcripts a b: exit 2 with the usage line and no database", () => {
+    const empty = mkdtempSync(join(tmpdir(), "run-transcripts-entry-"));
+    const env: NodeJS.ProcessEnv = { ...process.env, AI_DIGEST_ROOT: empty };
+    for (const k of ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NODE_USE_ENV_PROXY"]) delete env[k];
+    const r = spawnSync(join(REPO, "node_modules/.bin/tsx"), [join(REPO, "src/core/cli.ts"), "transcripts", "a", "b"], {
+      cwd: empty, env, encoding: "utf8",
+    });
+    const created = existsSync(join(empty, "data", "ai-digest.db"));
+    rmSync(empty, { recursive: true, force: true });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("usage: transcripts");
+    expect(created).toBe(false);
+  }, 60_000);
+});

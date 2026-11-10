@@ -1,0 +1,88 @@
+import type { TranscriptAttempt, TranscriptStatus } from "../transcripts/types";
+import type { Db } from "./open";
+
+export interface WaitingVideo {
+  id: string;
+  title: string;
+  publishedAt: string;
+  audioLanguage: string | null;
+}
+
+export interface TranscriptRow {
+  itemId: string;
+  status: TranscriptStatus;
+  attempts: number;
+  lastAttemptAt: string;
+  mechanism: "primary" | "fallback" | null;
+  language: string | null;
+  trackKind: "manual" | "asr" | null;
+  text: string | null;
+  chars: number | null;
+  detail: string | null;
+}
+
+export interface TranscriptStore {
+  /** Records one attempt; returns false (and changes nothing) when the row is already `ok`. */
+  recordAttempt(itemId: string, attempt: TranscriptAttempt, at: string): boolean;
+  get(itemId: string): TranscriptRow | undefined;
+  /** Accepted videos still needing a transcript: no row, blocked, error, or no_captions younger than 48 h. */
+  waitingVideos(now: Date): WaitingVideo[];
+  findVideo(id: string): WaitingVideo | undefined;
+}
+
+const NO_CAPTIONS_WINDOW_MS = 48 * 3600_000;
+
+export function createTranscriptStore(db: Db): TranscriptStore {
+  const upsert = db.prepare(
+    `INSERT INTO transcripts (item_id, status, attempts, last_attempt_at, mechanism, language, track_kind, text, chars, detail)
+     VALUES (@itemId, @status, 1, @at, @mechanism, @language, @trackKind, @text, @chars, @detail)
+     ON CONFLICT(item_id) DO UPDATE SET
+       status = excluded.status,
+       attempts = transcripts.attempts + 1,
+       last_attempt_at = excluded.last_attempt_at,
+       mechanism = excluded.mechanism,
+       language = excluded.language,
+       track_kind = excluded.track_kind,
+       text = excluded.text,
+       chars = excluded.chars,
+       detail = excluded.detail
+     WHERE transcripts.status <> 'ok'`,
+  );
+  const get = db.prepare(
+    `SELECT item_id AS itemId, status, attempts, last_attempt_at AS lastAttemptAt, mechanism, language,
+            track_kind AS trackKind, text, chars, detail
+     FROM transcripts WHERE item_id = ?`,
+  );
+  const waiting = db.prepare(
+    `SELECT i.id, i.title, i.published_at AS publishedAt, i.audio_language AS audioLanguage
+     FROM items i LEFT JOIN transcripts t ON t.item_id = i.id
+     WHERE i.kind = 'video' AND i.filter_status = 'accepted'
+       AND (t.item_id IS NULL
+            OR t.status IN ('blocked', 'error')
+            OR (t.status = 'no_captions' AND julianday(i.published_at) > julianday(?)))
+     ORDER BY i.published_at, i.id`,
+  );
+  const find = db.prepare(
+    `SELECT id, title, published_at AS publishedAt, audio_language AS audioLanguage
+     FROM items WHERE id = ? AND kind = 'video' AND filter_status = 'accepted'`,
+  );
+
+  return {
+    recordAttempt: (itemId, a, at) =>
+      upsert.run({
+        itemId,
+        status: a.status,
+        at,
+        mechanism: a.mechanism ?? null,
+        language: a.language ?? null,
+        trackKind: a.trackKind ?? null,
+        text: a.text ?? null,
+        chars: a.chars ?? null,
+        detail: a.detail ?? null,
+      }).changes > 0,
+    get: (itemId) => get.get(itemId) as TranscriptRow | undefined,
+    waitingVideos: (now) =>
+      waiting.all(new Date(now.getTime() - NO_CAPTIONS_WINDOW_MS).toISOString()) as WaitingVideo[],
+    findVideo: (id) => find.get(id) as WaitingVideo | undefined,
+  };
+}
