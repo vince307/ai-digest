@@ -10,7 +10,7 @@ Written by the Phase 2 step (`/10x-tdd video-verdict-summary phase 2`, run `2026
 | Commits | `eed9e72` … `a6af5a8` (P1), `47bb1ee` handoff p1, `7dc4300` Phase 2, then `docs(video-verdict-summary): handoff po p2` |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`); 2.1–2.4 ticked, 2.5 is `[reviewer]` |
+| `## Progress` rows remaining | 26 (`grep -c '^- \[ \]' plan.md`); 2.1–2.4 ticked, 2.5 is `[reviewer]` |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
