@@ -3,7 +3,7 @@ project: "AI Digest"
 version: 1
 status: draft
 created: 2026-11-06
-updated: 2026-11-09
+updated: 2026-11-10
 prd_version: 1
 main_goal: market-feedback
 top_blocker: external
@@ -43,7 +43,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | ID   | Change ID                | Outcome (autor może …)                                                  | Prerequisites | PRD refs                       | Status   |
 | ---- | ------------------------ | ----------------------------------------------------------------------- | ------------- | ------------------------------ | -------- |
 | F-01 | server-transcript-probe  | (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera | —             | FR-004, Open Question 2        | done     |
-| F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | in-progress |
+| F-02 | gated-server-deploy      | (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń | F-01          | FR-012, NFR: piątek do 9:00    | done     |
 | F-03 | transcript-home-proxy    | (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora | F-01          | FR-004, Open Question 2        | in-progress |
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
@@ -105,7 +105,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zależy od F-01, bo negatywny wynik może zmienić serwer; wynik F-01 serwera nie zmienił (obejście w F-03). Bramka powstaje przed automatycznym wdrożeniem, żeby zła zmiana nie zepsuła piątkowego runu.
-- **Status:** in-progress
+- **Status:** done
 
 ### F-03: Transkrypty z serwera przez pośrednika domowego
 
@@ -243,7 +243,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | Roadmap ID | Change ID               | Suggested issue title                        | Ready for `/10x-plan` | Notes                                    |
 | ---------- | ----------------------- | -------------------------------------------- | --------------------- | ---------------------------------------- |
 | F-01       | server-transcript-probe | Sprawdzić transkrypty na docelowym serwerze  | no                    | Zrobione 2026-11-09: adres serwera blokowany (deploy/README.md § 12); dalej F-03 |
-| F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | no                    | kod scalony; czeka na kroki właściciela z deploy/README.md § 13 i pierwsze wdrożenie ([human]) |
+| F-02       | gated-server-deploy     | Wdrażać na serwer po przejściu sprawdzeń     | done                  | Zrobione 2026-11-10: kroki właściciela z deploy/README.md § 13; wdrożenia po zielonym sprawdzeniu działają, cofnięcie przećwiczone |
 | F-03       | transcript-home-proxy   | Pobierać transkrypty z serwera przez pośrednika domowego | no           | kod scalony; czeka na kroki właściciela z deploy/README.md § 14 po § 13 i sondę przez pośrednika ([human]) |
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
@@ -286,3 +286,4 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **F-01: (foundation) wiadomo, czy transkrypty da się pobrać z docelowego serwera** — Archived 2026-11-08 → `context/archive/2026-11-08-server-transcript-probe/`; wynik z serwera 2026-11-09: zablokowane (deploy/README.md § 12). Lesson: —.
 - **S-01: Autor może zdefiniować kanały i filtry w pliku konfiguracyjnym oraz ręcznym poleceniem zebrać nowe filmy, bez duplikatów i bez budowania digestu.** — Archived 2026-11-07 → `context/archive/2026-11-07-first-video-fetch/`. Lesson: —.
 - **S-02: Autor może dodać źródło, podając jego URL; komenda je weryfikuje, więc błąd wychodzi od razu.** — Archived 2026-11-07 → `context/archive/2026-11-07-add-source-command/`. Lesson: —.
+- **F-02: (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń** — Archived 2026-11-09 → `context/archive/2026-11-09-gated-server-deploy/`; kroki właściciela zrobione 2026-11-10 (deploy/README.md § 13): pierwsze automatyczne wdrożenie, przećwiczone cofnięcie i powrót, wdrożenie, weryfikacja i cofnięcie w profilu autonomicznego runu. Lesson: —.
