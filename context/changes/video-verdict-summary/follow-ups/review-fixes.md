@@ -14,6 +14,10 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: S-05
 6. SDK or model bump procedure: re-run the tuning set in `tuning.md` on a temporary root and compare verdicts before and after.
    Trigger: next `@anthropic-ai/claude-agent-sdk` or `SUMMARY_MODEL` bump
+7. Remove the nine `minimumReleaseAgeExclude` entries from `pnpm-workspace.yaml` once `0.3.322` is older than the release-age window (published 2026-11-10T01:57Z), so the supply-chain guard covers the SDK again; `pnpm install --frozen-lockfile` must still pass. (impl-review F3)
+   Trigger: the next `pnpm install` / dependency change after 2026-11-12, or the next SDK bump (whichever first)
+8. Prompt-input hardening left from impl-review F8: collapse whitespace in the header fields of `buildUserMessage` (`src/core/summarise/input.ts`; a creator-controlled title with a newline can forge header lines); validate the stored JSON in `createSummaryStore().get` with `summarySchema.safeParse`; switch `save` from `INSERT OR REPLACE` to `ON CONFLICT(item_id) DO UPDATE` like `createTranscriptStore`; consider `z.toJSONSchema(summarySchema, { target: "draft-7" })` in `cliJsonSchema` (needs a live call) and an explicit minimal `env` for the SDK subprocess.
+   Trigger: S-05 (first reader of `summaries`) or the next edit of `src/core/summarise/`
 
 Closed here: follow-up `2026-11-08-vps-agent-ops` #1 (global Claude CLI version skew) is closed by Phase 4: the image now carries only the SDK-bundled binary (2.1.322).
 

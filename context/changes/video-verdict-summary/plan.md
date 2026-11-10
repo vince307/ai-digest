@@ -587,7 +587,7 @@ migration-on-data proof.
 
 #### Manual
 
-- [ ] 1.5 [reviewer] 0003 forward-only, no BEGIN/COMMIT, verdict CHECK matches Verdict, no existing table altered; no test opens data/
+- [x] 1.5 [reviewer] 0003 forward-only, no BEGIN/COMMIT, verdict CHECK matches Verdict, no existing table altered; no test opens data/ — impl-review
 
 ### Phase 2: Prompt file and summary input, test-first
 
@@ -600,7 +600,7 @@ migration-on-data proof.
 
 #### Manual
 
-- [ ] 2.5 [reviewer] summarise.md keeps plan § 4 rules, states the data-only fence, names no secret or path
+- [x] 2.5 [reviewer] summarise.md keeps plan § 4 rules, states the data-only fence, names no secret or path — impl-review
 
 ### Phase 3: Agent SDK adapter and summarise command, test-first
 
@@ -614,7 +614,7 @@ migration-on-data proof.
 
 #### Manual
 
-- [ ] 3.6 [reviewer] No test imports the real query or spawns Claude; runSummarise reads only root db, channels.json and the prompt; no env value printed
+- [x] 3.6 [reviewer] No test imports the real query or spawns Claude; runSummarise reads only root db, channels.json and the prompt; no env value printed — impl-review
 
 ### Phase 4: Image with one Claude binary
 
@@ -629,7 +629,7 @@ migration-on-data proof.
 #### Manual
 
 - [ ] 4.6 [reviewer] (CI at ship) image log has the bundled-binary PASS line and ALL PASSED, no global claude-code install
-- [ ] 4.7 [reviewer] Image size within ~5 % of the previous image, recorded
+- [x] 4.7 [reviewer] Image size within ~5 % of the previous image, recorded — impl-review (1.16 → 1.03 GB, −11 %: smaller because the global claude-code package left; nothing needed dropped, smoke ALL PASSED; see reviews/impl-review.md F7)
 
 ### Phase 5: Docs, follow-ups, live tuning and seam sweep
 
@@ -649,3 +649,4 @@ migration-on-data proof.
 - [ ] 5.9 [human] CLAUDE_CODE_OAUTH_TOKEN path: setup-token, one call with only the token, apiKeySource none — or carry to S-07
 - [ ] 5.10 [human] Retention position for summaries, items API data and transcripts confirmed or reversed
 - [ ] 5.11 [human] Confirm or reverse working-plan deviations: prompt path, pinned model, --force without history
+- [ ] 5.12 [human] Accept or reverse `minimumReleaseAgeExclude` in pnpm-workspace.yaml (SDK 0.3.322 + 8 platform packages, published 2026-11-10, release-age guard bypassed); impl-review F3

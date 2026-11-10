@@ -1,65 +1,72 @@
 # Handoff — `video-verdict-summary` (slice S-04)
 
-Written by the Phase 5 step (`/10x-implement video-verdict-summary phase 5`, run `2026-11-10-s03-s04`). All five phases are committed (Phase 5 in `8871e48`); `change.md` is `implemented`. The next agent must know that Phase 5 live tuning accidentally wrote to `data/ai-digest.db` (see §5) and that the live call revealed a real bug fixed in this phase.
+Written by the impl-review step (`/10x-impl-review video-verdict-summary`, run `2026-11-10-s03-s04`). All five phases are reviewed. Four fixes landed in `cdd0114`, and `change.md` is `impl_reviewed` with `MERGE: CLEAR`. The PR body's owner section must carry four items from `reviews/impl-review.md` § "PR owner section": the image change, the release-age bypass, the `data/` incident and the leftover temp roots.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/video-verdict-summary`, cut from `main` at `d7feb423fef743a22620754bf9dcdf756c1af5cd` |
-| Commits | `eed9e72` … `a6af5a8` (P1), `7dc4300` (P2), `90c51f6` (P3), `76877af` (P4), `8871e48` (P5), then handoff commit |
+| Commits | `eed9e72` … `558cf3d` (phases 1–5 + docs), `cdd0114` (impl-review fixes), then the `docs(video-verdict-summary): impl review` commit |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 11 (`grep -c '^- \[ \]' plan.md`), all `[reviewer]` or `[human]` (1.5, 2.5, 3.6, 4.6, 4.7, 5.6–5.11) |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 8 (`grep -c '^- \[ \]' plan.md`): 4.6 and 5.7 (`[reviewer]` CI at ship), 5.6 (`[reviewer]`, data/ part unmet), 5.8–5.12 (`[human]`) |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `AGENTS.md` | Commands: `pnpm run summarise [<video-id>] [--force]`; Project Structure: `run-summarise.ts`, `summarise/`, `prompts/`, `summaries.ts`, image line (SDK-bundled binary) |
-| `context/changes/video-verdict-summary/follow-ups/review-fixes.md` | six follow-ups with `Trigger:` lines; closes `2026-11-08-vps-agent-ops` #1; notes the `$schema` fix |
-| `context/changes/video-verdict-summary/tuning.md` | live tuning results: 4 videos, verdicts, reasons (abridged), chars, trimmed, cost, prompt sha8 `e3fad1a8` |
-| `src/core/summarise/agent.ts`, `agent.test.ts` | `cliJsonSchema()` drops `$schema`: the bundled CLI rejected zod's draft 2020-12 URI (`--json-schema is not a valid JSON Schema`); test asserts the keyword is absent |
-| `src/core/transcripts/types.ts`, `run-summarise.ts`, `run-transcripts.ts` | one shared `VIDEO_ID` |
-| `context/foundation/roadmap.md` | S-04 status `in-progress` (the entry sync had not been done) |
-| `plan.md`, `change.md` | Progress 5.1–5.5 ticked with sha; status `implemented` |
+| `context/changes/video-verdict-summary/reviews/impl-review.md` | review report F1–F10, the PR owner section, `MERGE: CLEAR` |
+| `src/core/paths.ts`, `paths.test.ts` | `resolveRoot` refuses a set but blank `AI_DIGEST_ROOT` (F1) |
+| `src/core/summarise/input.ts`, `input.test.ts` | `neutralise` catches case, whitespace and attribute variants of the fence tag (F4) |
+| `src/core/summarise/agent.ts`, `agent.test.ts` | `attempt` scrubs and caps the SDK error text (F6); the docblock moved back onto `createAgentSummariser`; the test deep-equals the schema and pins the exact option keys (F5) |
+| `deploy/README.md` | image size line now 1,03 GB (F7) |
+| `AGENTS.md` | `fetch` bullet: a blank `AI_DIGEST_ROOT` is refused (exit 2) |
+| `context/changes/video-verdict-summary/plan.md` | Progress rows 1.5, 2.5, 3.6, 4.7 ticked; new `[human]` row 5.12 (release-age exclusion) |
+| `context/changes/video-verdict-summary/follow-ups/review-fixes.md` | new #7 (remove `minimumReleaseAgeExclude`) and #8 (input/store hardening), both with `Trigger:` lines; 8 in total |
+| `context/changes/video-verdict-summary/change.md` | `status: impl_reviewed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/video-verdict-summary` |
-| Seam sweep | `rg -c "pnpm run summarise" AGENTS.md` = 1; one `VIDEO_ID =`; one each of `trimTranscript`, `channelLabels`, `loadPrompt`; no `claude-code@`/`CLAUDE_CODE_VERSION` outside `context/`; 6 `Trigger:` lines |
+| `pnpm lint` / typegen + `tsc --noEmit` / `pnpm build` | OK / OK / OK, both before the fixes (`558cf3d`) and after them |
+| `vitest run --passWithNoTests` | 33 files / 577 tests (baseline 28 / 527: +5 / +50; before the fixes 33 / 574, the review added +3 tests) |
+| Break: keep `$schema` in `cliJsonSchema` | `agent.test.ts` red on `not.toHaveProperty("$schema")`, then restored. Re-runs the Phase 5 RED evidence; it proves the key is absent at the `query` boundary, not that the CLI accepts the schema (the live calls proved that) |
+| Breaks: old fence regex / no `scrubUserinfo` / blank root allowed | each new case red (1 failed), then restored |
+| Migration 0003 on data | backup of the v2 db (350 items, 15 transcripts) into `/tmp/claude-501/ir-s04-mig1`, then `AI_DIGEST_ROOT=<that> pnpm run summarise zzzzzzzzzzz`: exit 2, v2→3, items and transcripts hashes unchanged, `summaries` 0, `foreign_key_check` empty |
+| `data/ai-digest.db` mtime | 1794351681, the same at the start and at the end of this step |
+| `docker build --platform linux/amd64 -t ai-digest:ir-s04 .` + `scripts/image-smoke.sh ai-digest:ir-s04` | `ALL PASSED`, including `PASS: claude-agent-sdk binary 2.1.322`, `no claude on PATH`, `summarise loads…exit 0`, `summarise refuses ANTHROPIC_API_KEY`; 1.03 GB |
 | `validate-rule-files.sh` | PASS (12 files, missing 0) |
-| Scope `git diff main --stat` | only planned paths (plus `pnpm-workspace.yaml`, `run-fetch.test.ts`, `channel-cache.ts`, `cli.ts` from earlier phases) |
-| Break 1: `pnpm run summarize` in AGENTS.md | `rg -c` printed 0; restored (meta-check: the check reads the command text) |
-| Break 2: keep `$schema` in `cliJsonSchema` | `agent.test.ts` 1 failed; restored (meta-check: guards the key, not the CLI's validator; only a live call proves the latter, which passed) |
-| `pnpm lint` / typegen + `tsc --noEmit` | OK / OK (one unused-variable warning fixed before commit) |
-| `vitest run --passWithNoTests` | 33 files / 574 tests passed (baseline 28 / 527; delta +5 / +47; P5 +0 files, +0 tests: one assertion added) |
-| `pnpm build` | OK |
-| Live tuning | 4 successful model calls (cap 10) after 8 pre-model failures from the `$schema` bug; verdicts watch/skip/skim/skip; cost 0.3265 USD; one input trimmed (229530 to 60016 chars); no prompt edit |
-| E2E | skipped: `Full e2e in phase gate: no`, E2E off |
+| Live `summarise` | not run: Phase 5's `tuning.md` (4 calls) was enough |
+| E2E | off (contract) |
 
 ## 4. Next command
 
-`/10x-impl-review video-verdict-summary`
+`/10x-archive video-verdict-summary` then ship
 
 ## 5. Open
 
-- **Incident, `data/` touched:** a `pnpm run transcripts` loop ran with `AI_DIGEST_ROOT` empty (the unsandboxed `$TMPDIR` differs from the sandbox one, so `$(cat $TMPDIR/tuneroot)` was empty) and therefore wrote to `data/ai-digest.db`: migration 0002 applied and 4 `transcripts` rows (ANeMTAvDlxs, XzjSx7u9mGw, RYIV5E2Xq60, 1v7ldJiyH-Y) added; `items` untouched (350). Restoring the pre-run copy was denied by the permission gate, so it is NOT restored. Harmless for tests (they use temp files); to undo: `rm data/ai-digest.db*` and re-run `pnpm run fetch`, or copy back a backup. `data/` is gitignored. Everything after used the explicit temporary root.
-- Temporary root not removed (`rm` denied): `/tmp/claude-501/tune.Yxws` (copy of the db with transcripts and summaries, `channels.json`, `out-*.json`, `err-*.txt`); delete it by hand.
-- `[reviewer]` 1.5, 2.5, 3.6, 4.6, 4.7, 5.6 (data/ untouched criterion is NOT met, see first bullet), 5.7 (CI at ship).
-- `[human]` 5.8 verdict quality (`tuning.md`), 5.9 `CLAUDE_CODE_OAUTH_TOKEN` path (carried to S-07, follow-up 2), 5.10 retention, 5.11 plan deviations.
-- Carried risks: `apiKeySource` live unobserved; `maxItems`/`pattern` keywords worked live (4 of 4 schema-valid).
-- Follow-ups: `follow-ups/review-fixes.md`.
+- **PR owner section** (from `reviews/impl-review.md`):
+  - the production image change (SDK-bundled Claude 2.1.322 only);
+  - `pnpm-workspace.yaml` `minimumReleaseAgeExclude` (row 5.12, follow-up #7);
+  - the Phase 5 incident: `data/ai-digest.db` was written (migration 0002 plus 4 `transcripts` rows) and is not restored. The maintainer decides;
+  - temp roots to delete by hand: `/tmp/claude-501/tune.Yxws`, `/tmp/claude-501/ir-s04-mig1`, and the image tag `ai-digest:ir-s04`.
+- `[reviewer] (CI at ship)` rows. 4.6: `scripts/ci-local.sh --log <PR head sha> image` has `^PASS: claude-agent-sdk binary 2\.1\.322` and `ALL PASSED`, and no `npm i -g @anthropic-ai/claude-code`. 5.7: `… gate` has `Test Files .*passed` and no `failed`.
+- 5.6 stays unticked: its "data/ untouched" part is unmet (F2).
+- `[human]` 5.8 verdict quality (`tuning.md`), 5.9 the `CLAUDE_CODE_OAUTH_TOKEN` path (S-07), 5.10 retention, 5.11 the working-plan deviations, 5.12 the release-age exclusion.
+- Carried risks: `apiKeySource` under the token is unobserved; the platform binary chosen at call time is unproven until S-07 (F6 of the plan review).
+- Follow-ups: `follow-ups/review-fixes.md` #1–#8.
 
 ## 6. Autonomous decisions
 
-- **Driver `impl`**, executed in this context (no subagent), per the contract.
-- **Prompt left unchanged**: all four verdicts and reasons were concrete and Polish; no iteration used. Would change: the human review (5.8) judging a verdict wrong.
-- **`$schema` fix in the adapter** (not a CLI flag or the schema module): zod's output stays valid for tests; only the CLI call site strips it. Would change: the SDK/CLI accepting draft 2020-12.
-- **Shared `VIDEO_ID` lives in `transcripts/types.ts`** (already imported by both commands). Would change: a neutral shared module appearing.
-- **Roadmap S-04 flipped to `in-progress`** at this step because the entry sync was missing; the ship step or archive moves it on.
-- **Did not retry the denied restore or the `rm`** (permission gate); recorded here instead.
-- **Commit messages** proposed ones taken; handoff in a separate `docs(video-verdict-summary): handoff po p5` commit; stopped after Phase 5.
+- **Blank `AI_DIGEST_ROOT` refused (fixed), not just warned.** This reverses an S-01 test that pinned `"   "` → repo root. Why: fail-closed after a real incident, and the change is cheap. No caller sets it blank: the Dockerfile sets `/srv/ai-digest`, and in `.env` the variable has no effect. Would change: a deploy path that relies on a blank value.
+- **Release-age exclusion kept with `[human]` row 5.12.** Rejected: falling back to `0.3.321`, which would re-open the Phase 4 smoke literal and the Phase 5 tuning. Why: the entries are exact-version, the package is first-party, and the bypass ends when the release ages (follow-up #7). Would change: the maintainer rejecting it at 5.12.
+- **`MERGE: CLEAR` despite row 5.6.** The unmet part is a process breach: its cause is fixed (F1), and the data decision is the maintainer's (owner section). Would change: the orchestrator treating any unticked `[reviewer]` row as an unmet criterion, which gives BLOCKED.
+- **Fixed inline (cheap):** F4, F5, F6, F7. **Deferred:** F8 → follow-up #8. **Accepted:** F9.
+- **No live model call.** Why: `tuning.md` is enough evidence. Would change: a prompt edit in review.
+- **The migration was proven via the CLI on a guarded copy** (an unknown id, so no model call), using absolute literal paths only. No CLI ran without `AI_DIGEST_ROOT` set to such a path. The blank-root guard was proven by a unit test, not by running the CLI with a blank root.
+- **Two review subagents** were run, for plan drift and for safety and patterns, as the skill prescribes. Their findings were folded into F3–F9.
+- **Triage was decided in place** (no AskUserQuestion), per the contract.
