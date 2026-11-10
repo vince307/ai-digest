@@ -554,10 +554,10 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Automated
 
-- [ ] 1.1 Red first: the new db cases fail, other files pass
-- [ ] 1.2 Green: src/core/db passes
-- [ ] 1.3 Deliberate breaks (data-only statement in 0002, cascade, ok guard, 48 h boundary) go red and are restored
-- [ ] 1.4 Local gate green (baseline + delta)
+- [x] 1.1 Red first: the new db cases fail, other files pass
+- [x] 1.2 Green: src/core/db passes
+- [x] 1.3 Deliberate breaks (data-only statement in 0002, cascade, ok guard, 48 h boundary) go red and are restored
+- [x] 1.4 Local gate green (baseline + delta)
 
 #### Manual
 

@@ -1,7 +1,8 @@
 import Database from "better-sqlite3";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./items";
 import { migrate, openDatabase, type Db } from "./open";
@@ -32,8 +33,8 @@ afterEach(() => {
 });
 
 describe("migrations", () => {
-  it("fresh open reaches user_version 1", () => {
-    expect(db.pragma("user_version", { simple: true })).toBe(1);
+  it("fresh open reaches user_version 2", () => {
+    expect(db.pragma("user_version", { simple: true })).toBe(2);
   });
 
   it("a second migrate applies 0", () => {
@@ -61,6 +62,37 @@ describe("migrations", () => {
     const fresh = new Database(join(dir, "bad.db"));
     expect(() => migrate(fresh, m)).toThrow(/bad migration/);
     fresh.close();
+  });
+
+  it("applies 0002 to a populated 0001 database and keeps every row", () => {
+    const m = join(dir, "only1");
+    mkdirSync(m);
+    copyFileSync(
+      fileURLToPath(new URL("./migrations/0001_items.sql", import.meta.url)),
+      join(m, "0001_items.sql"),
+    );
+    const old = new Database(join(dir, "old.db"));
+    migrate(old, m);
+    const ins = old.prepare(
+      `INSERT INTO items (id, source_id, title, url, published_at, seen_at, kind, duration_sec, filter_status)
+       VALUES (?, 'UC1', ?, 'u', '2026-11-01T00:00:00Z', '2026-11-07T06:00:00Z', ?, ?, ?)`,
+    );
+    ins.run("v1", "Video", "video", 600, "accepted");
+    ins.run("v2", "Pending", "video", null, "pending");
+    ins.run("p1", "Post", "post", null, "accepted");
+    expect(migrate(old)).toBe(1);
+    expect(old.pragma("user_version", { simple: true })).toBe(2);
+    const rows = old.prepare("SELECT id, title, duration_sec, filter_status, audio_language FROM items ORDER BY id").all();
+    expect(rows).toEqual([
+      { id: "p1", title: "Post", duration_sec: null, filter_status: "accepted", audio_language: null },
+      { id: "v1", title: "Video", duration_sec: 600, filter_status: "accepted", audio_language: null },
+      { id: "v2", title: "Pending", duration_sec: null, filter_status: "pending", audio_language: null },
+    ]);
+    old.close();
+  });
+
+  it("opens with foreign_keys on", () => {
+    expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
   });
 
   it("throws on a database newer than the code", () => {
