@@ -194,7 +194,8 @@ code=0
 out="$(as_deploy "deploy $sha40" </dev/null 2>&1)" || code=$?
 [[ "$code" == 1 ]] || fail "ad-deploy: empty stdin exit $code: $out"
 grep -q 'no valid registry token' <<<"$out" || fail "ad-deploy: empty stdin message: $out"
-token_like="$(printf 'T%.0s' $(seq 1 30))"
+# Shaped like GitHub's stateless GITHUB_TOKEN (ghs_<app id>_<JWT>, ~520 chars, `.` and `-`).
+token_like="ghs_123456_eyJ$(printf 'T%.0s' $(seq 1 250))-_x.eyJ$(printf 'U%.0s' $(seq 1 250)).sig-_"
 code=0
 out="$(printf '%s\n' "$token_like" | as_deploy "deploy $sha40" 2>&1)" || code=$?
 [[ "$code" == 1 ]] || fail "ad-deploy: well-formed token exit $code: $out"

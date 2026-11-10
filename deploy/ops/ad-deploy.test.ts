@@ -13,6 +13,8 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 const OLD = "a".repeat(40);
 const IMG = "ghcr.io/vince307/ai-digest";
 const TOKEN = "ghs_SecretTokenValue0123456789abcd";
+// Stateless installation token (GitHub, rolled out 2026-10-02): ghs_<app id>_<JWT>, ~520 chars, dots and dashes.
+const JWT_TOKEN = `ghs_123456_eyJ${"a".repeat(80)}-_x.eyJ${"b".repeat(300)}-Q.${"c".repeat(120)}_-`;
 const HARDENED =
   "--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --cap-drop ALL --security-opt no-new-privileges";
 
@@ -171,6 +173,16 @@ describe("ad-deploy-root deploy", () => {
     expect(existsSync(join(appDir, "deploy.env.tmp"))).toBe(false);
   });
 
+  it("accepts a ~520-char stateless token (dots, dashes) and hands it to login whole", () => {
+    expect(JWT_TOKEN.length).toBeGreaterThan(500);
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const r = root(["deploy", SHA], {}, `${JWT_TOKEN}\n`);
+    expect(r.code).toBe(0);
+    expect(readFileSync(stdinLog, "utf8")).toBe(`${JWT_TOKEN}\n`);
+    expect(readEnv()).toContain(`APP_TAG=${SHA}\n`);
+    expect(r.out + r.err + r.log).not.toContain(JWT_TOKEN);
+  });
+
   it("never prints the token in stdout, stderr (DRY or AUDIT lines) or the stub log", () => {
     const r = root(["deploy", SHA], {}, `${TOKEN}\n`);
     expect(r.code).toBe(0);
@@ -191,6 +203,8 @@ describe("ad-deploy-root deploy", () => {
   it.each([
     ["empty", ""],
     ["malformed", "short token!\n"],
+    ["too short", "ghs_short\n"],
+    ["over 4096 chars", `${"a".repeat(4097)}\n`],
   ])("image absent and %s token exits 1 before docker login, deploy.env unchanged", (_n, input) => {
     writeEnv(`APP_TAG=${OLD}\n`);
     const r = root(["deploy", SHA], {}, input);
