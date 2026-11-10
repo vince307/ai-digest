@@ -643,10 +643,11 @@ migration-on-data proof.
 
 #### Manual
 
-- [ ] 5.6 [reviewer] Live tuning on a temporary root: 3–4 videos, schema-valid, one trimmed, tuning.md filled, ≤ 10 calls, data/ untouched
+- [x] 5.6 [reviewer] Live tuning on a temporary root: 4 videos, schema-valid, one trimmed, tuning.md filled, ≤ 10 calls — 58f9865 (split by the orchestrator: the "data/ untouched" clause was unmet, see 5.13)
 - [ ] 5.7 [reviewer] (CI at ship) gate log Test Files passed, none failed
 - [ ] 5.8 [human] Verdict quality on the tuning.md set; prompt kept or edited
 - [ ] 5.9 [human] CLAUDE_CODE_OAUTH_TOKEN path: setup-token, one call with only the token, apiKeySource none — or carry to S-07
 - [ ] 5.10 [human] Retention position for summaries, items API data and transcripts confirmed or reversed
 - [ ] 5.11 [human] Confirm or reverse working-plan deviations: prompt path, pinned model, --force without history
 - [ ] 5.12 [human] Accept or reverse `minimumReleaseAgeExclude` in pnpm-workspace.yaml (SDK 0.3.322 + 8 platform packages, published 2026-11-10, release-age guard bypassed); impl-review F3
+- [ ] 5.13 [human] Decide: keep or restore data/ai-digest.db written by mistake in phase 5 (migrations 0002+0003, 4 transcripts rows; items unchanged; clean v1 copy /tmp/claude-501/s04root/data/ai-digest.db); cause fixed in cdd0114

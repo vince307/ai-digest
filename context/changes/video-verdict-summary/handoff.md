@@ -1,16 +1,16 @@
 # Handoff — `video-verdict-summary` (slice S-04)
 
-Written by the impl-review step (`/10x-impl-review video-verdict-summary`, run `2026-11-10-s03-s04`). All five phases are reviewed. Four fixes landed in `cdd0114`, and `change.md` is `impl_reviewed` with `MERGE: CLEAR`. The PR body's owner section must carry four items from `reviews/impl-review.md` § "PR owner section": the image change, the release-age bypass, the `data/` incident and the leftover temp roots.
+Final state written by the ship step (`/10x-archive video-verdict-summary` + ship, run `2026-11-10-s03-s04`) before the push; the impl-review step wrote the rest. All five phases are reviewed. Four fixes landed in `cdd0114`, and `change.md` is `impl_reviewed` with `MERGE: CLEAR`. The PR body's owner section must carry four items from `reviews/impl-review.md` § "PR owner section": the image change, the release-age bypass, the `data/` incident and the leftover temp roots.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/video-verdict-summary`, cut from `main` at `d7feb423fef743a22620754bf9dcdf756c1af5cd` |
-| Commits | `eed9e72` … `558cf3d` (phases 1–5 + docs), `cdd0114` (impl-review fixes), then the `docs(video-verdict-summary): impl review` commit |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 8 (`grep -c '^- \[ \]' plan.md`): 4.6 and 5.7 (`[reviewer]` CI at ship), 5.6 (`[reviewer]`, data/ part unmet), 5.8–5.12 (`[human]`) |
+| Commits | `eed9e72` … `558cf3d` (phases 1–5 + docs), `cdd0114` (impl-review fixes), `58f9865` (impl review), then the ship step's row-5.6 split + this handoff, and `chore(archive): close video-verdict-summary` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-10-s03-s04/run-log.md |
+| `change.md` status | `archived` (set by `/10x-archive` in the ship step) |
+| `## Progress` rows remaining | at archive: 8 — 4.6 and 5.7 (`[reviewer]` CI at ship, ticked by the ship step from the `ci-local` logs), 5.8–5.13 (`[human]`, post-run checklist). Row 5.6 was split by the orchestrator's decision: verified part ticked (`58f9865`), the `data/` clause became `[human]` 5.13 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -45,7 +45,7 @@ Written by the impl-review step (`/10x-impl-review video-verdict-summary`, run `
 
 ## 4. Next command
 
-`/10x-archive video-verdict-summary` then ship
+none — shipped
 
 ## 5. Open
 
@@ -55,8 +55,8 @@ Written by the impl-review step (`/10x-impl-review video-verdict-summary`, run `
   - the Phase 5 incident: `data/ai-digest.db` was written (migration 0002 plus 4 `transcripts` rows) and is not restored. The maintainer decides;
   - temp roots to delete by hand: `/tmp/claude-501/tune.Yxws`, `/tmp/claude-501/ir-s04-mig1`, and the image tag `ai-digest:ir-s04`.
 - `[reviewer] (CI at ship)` rows. 4.6: `scripts/ci-local.sh --log <PR head sha> image` has `^PASS: claude-agent-sdk binary 2\.1\.322` and `ALL PASSED`, and no `npm i -g @anthropic-ai/claude-code`. 5.7: `… gate` has `Test Files .*passed` and no `failed`.
-- 5.6 stays unticked: its "data/ untouched" part is unmet (F2).
-- `[human]` 5.8 verdict quality (`tuning.md`), 5.9 the `CLAUDE_CODE_OAUTH_TOKEN` path (S-07), 5.10 retention, 5.11 the working-plan deviations, 5.12 the release-age exclusion.
+- 5.6 split: verified part ticked; the unmet "data/ untouched" part (F2) is `[human]` row 5.13.
+- `[human]` 5.8 verdict quality (`tuning.md`), 5.9 the `CLAUDE_CODE_OAUTH_TOKEN` path (S-07), 5.10 retention, 5.11 the working-plan deviations, 5.12 the release-age exclusion, 5.13 keep or restore `data/ai-digest.db`.
 - Carried risks: `apiKeySource` under the token is unobserved; the platform binary chosen at call time is unproven until S-07 (F6 of the plan review).
 - Follow-ups: `follow-ups/review-fixes.md` #1–#8.
 
@@ -70,3 +70,5 @@ Written by the impl-review step (`/10x-impl-review video-verdict-summary`, run `
 - **The migration was proven via the CLI on a guarded copy** (an unknown id, so no model call), using absolute literal paths only. No CLI ran without `AI_DIGEST_ROOT` set to such a path. The blank-root guard was proven by a unit test, not by running the CLI with a blank root.
 - **Two review subagents** were run, for plan drift and for safety and patterns, as the skill prescribes. Their findings were folded into F3–F9.
 - **Triage was decided in place** (no AskUserQuestion), per the contract.
+- **Ship step: archived with open `[human]` rows 5.8–5.13.** Chosen: `Continue archiving` (the archive prompt's recommended path for manual-only pending rows). Why: they are the maintainer's post-run checklist, listed in the PR's owner section, not a blocker; the `(CI at ship)` rows 4.6/5.7 are ticked from the CI logs after the push. Would change: the maintainer asking to hold the slice until a `[human]` row is decided.
+- **Ship step: row 5.6 split** per the orchestrator's decision in `run-log.md` (verified part ticked at `58f9865`, the `data/` clause → `[human]` 5.13). Would change: the maintainer treating the incident as blocking (then revert the merge / hold).
