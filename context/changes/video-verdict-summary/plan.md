@@ -580,10 +580,10 @@ migration-on-data proof.
 
 #### Automated
 
-- [ ] 1.1 Red first: the new schema, store and migration cases fail, other files pass
-- [ ] 1.2 Green: src/core/db and src/core/summarise pass
-- [ ] 1.3 Deliberate breaks (data-only statement in 0003, cascade, ok-transcript condition, h:mm:ss pattern) go red and are restored
-- [ ] 1.4 Local gate green (baseline + delta)
+- [x] 1.1 Red first: the new schema, store and migration cases fail, other files pass — a6af5a8
+- [x] 1.2 Green: src/core/db and src/core/summarise pass — a6af5a8
+- [x] 1.3 Deliberate breaks (data-only statement in 0003, cascade, ok-transcript condition, h:mm:ss pattern) go red and are restored — a6af5a8
+- [x] 1.4 Local gate green (baseline + delta) — a6af5a8
 
 #### Manual
 

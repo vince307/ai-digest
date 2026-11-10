@@ -1,26 +1,30 @@
 # Handoff — `video-verdict-summary` (slice S-04)
 
-Written by the plan-review step (`/10x-plan-review video-verdict-summary`, run `2026-11-10-s03-s04`). Verdict PROCEED; `change.md` is `plan_reviewed`; plan.md was edited for 5 findings. The next agent must not get this wrong: the adapter refuses `apiKeySource` values that name an **API-key source** (denylist), not "anything but `none`"; and `cli.ts` imports `run-summarise` **lazily**, so no other command loads the SDK.
+Written by the Phase 1 step (`/10x-tdd video-verdict-summary phase 1`, run `2026-11-10-s03-s04`). Phase 1 is committed (`a6af5a8`); the slice is mid-implementation. The next agent must not get this wrong: `SummaryRow.summary` is the parsed `Summary` object (the store serialises it to `json` and derives the `verdict` column from it), `trimmed` is a boolean in the row and 0/1 in SQL, and `user_version` is now 3 everywhere.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/video-verdict-summary`, cut from `main` at `d7feb423fef743a22620754bf9dcdf756c1af5cd` |
-| Commits | 4 after this step: `eed9e72` identity, `0ec6bf6` research, `81b9eed` plan, then `docs(video-verdict-summary): plan review` |
+| Commits | `eed9e72` identity, `0ec6bf6` research, `81b9eed` plan, `7f0e6a1` plan review, `a6af5a8` Phase 1, then `docs(video-verdict-summary): handoff po p1` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the commit |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| `## Progress` rows remaining | 30 (`grep -c '^- \[ \]' plan.md`); 1.1–1.4 ticked, 1.5 is `[reviewer]` |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/video-verdict-summary/reviews/plan-review.md` | plan review report: verdicts, grounding, the two orchestrator risk verdicts, findings F1–F6 with decisions, `VERDICT: PROCEED` |
-| `context/changes/video-verdict-summary/plan.md` | edited: Critical Implementation Details "Auth" (denylist), Phase 1 migrations case (`summaries` empty), Phase 3 adapter/batch cases and `cli.ts` lazy import, What We're NOT Doing (S-03 #6 reason), Known risks (token path, platform binary), Phase 5 follow-up wording, Autonomous decisions (review triage) |
-| `context/changes/video-verdict-summary/plan-brief.md` | Auth row and the `apiKeySource` risk line aligned with F1 |
-| `context/changes/video-verdict-summary/change.md` | `status: planned` → `plan_reviewed` |
+| `src/core/summarise/schema.ts` | `summarySchema` (zod), `Summary`, `Verdict`, `VERDICTS` |
+| `src/core/summarise/schema.test.ts` | 8 schema cases |
+| `src/core/db/migrations/0003_summaries.sql` | table `summaries` + index `summaries_verdict` |
+| `src/core/db/summaries.ts` | `createSummaryStore`: `save` (INSERT OR REPLACE), `get`, `waitingForSummary`, `findInput`; types `SummaryRow`, `SummaryCandidate`, `SummaryInputRow`, `FindInputResult`, `SummaryStore` |
+| `src/core/db/summaries.test.ts` | 11 cases: CHECKs, FK, cascade, store, selection, `findInput` |
+| `src/core/db/db.test.ts` | `describe("migrations")`: fresh open 3; new populated-v2 proof (summaries empty); the 0001→0002 case now expects `migrate` = 2 applied, `user_version` 3 |
+| `src/core/run-fetch.test.ts` | forced by the new migration: "user_version is 2" literal became 3 (child-process test, not in the plan's file list) |
+| `context/changes/video-verdict-summary/plan.md` | Progress 1.1–1.4 ticked with `a6af5a8` |
 | `context/changes/video-verdict-summary/handoff.md` | this file |
 
 ## 3. Verification
@@ -28,31 +32,35 @@ Written by the plan-review step (`/10x-plan-review video-verdict-summary`, run `
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/video-verdict-summary` |
-| `grep -c '^Driver: '` / `'^Full e2e in phase gate: no'` / `'^## Progress'` in plan.md | 5 / 5 / 1; drivers tdd, tdd, tdd, impl, impl |
-| Success Criteria ↔ Progress | one-to-one, 5/5/6/7/11 rows, no checkbox outside Progress |
-| `sdk.d.ts` 0.3.322 (`/private/tmp/claude-501/sdktry`) | `ApiKeySource` = `ANTHROPIC_API_KEY \| apiKeyHelper \| /login managed key \| none \| user \| project \| org \| temporary \| oauth`; every planned option name present; optional deps include `linux-x64` and `linux-x64-musl` |
-| Bundled CLI 2.1.322 strings (`EP`, `jln`, schema description) | token-only environment → `source: "none"`; current CLIs never emit the legacy members |
-| `git grep -i claude -- Dockerfile scripts deploy .github docker src/core` | global CLI referenced only by `Dockerfile`, `scripts/image-smoke.sh`, `deploy/README.md` — all in Phase 4 |
-| Gate (lint/typecheck/vitest/build) | not run: docs-only step. Baseline inherited, unverified: `d7feb42` lint OK; typecheck OK; unit 28 files / 527 tests; build OK |
-| E2E | off (contract) |
+| RED (stubs `schema.ts` with an empty schema and `summaries.ts` throwing, no `0003`) | `node_modules/.bin/vitest run src/core/db src/core/summarise`: 18 failed. First assertions: `AssertionError: expected 2 to be 3` (`db.test.ts` "fresh open reaches user_version 3"); `expected +0 to be 1` (populated-v2 case); all 11 `summaries.test.ts` cases threw "not implemented"; 5 schema cases failed on `safeParse` assertions. Other files passed |
+| GREEN | same command: 48 passed |
+| Break (a) append data-only `INSERT INTO summaries … SELECT … FROM items` to 0003 | populated-v2 case red, fresh-open stayed green (meta-check: only a populated db exposes it, so the proof works); restored |
+| Break (b) drop `ON DELETE CASCADE` | "cascades when the item is deleted" red; restored |
+| Break (c) drop `t.status = 'ok'` from `waitingForSummary` | "excludes summarised, non-ok, …" red; restored |
+| Break (d) `t` regex `^\d{2}:\d{2}$` | "accepts mm:ss and h:mm:ss timestamps" red; restored. Meta-check: (c) exercises the exclusion via the `err` item only; each break fails exactly one case |
+| `pnpm lint` | OK |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 30 files / 547 tests passed (baseline 28 / 527; +2 files, +20 tests); first full run had 1 failure (`run-fetch.test.ts` user_version literal), fixed |
+| `pnpm build` | OK |
+| E2E | skipped: `Full e2e in phase gate: no`, E2E off |
+| Hooks | no output to fix |
 
 ## 4. Next command
 
-`/10x-tdd video-verdict-summary phase 1`
+`/10x-tdd video-verdict-summary phase 2`
 
 ## 5. Open
 
-- Migration: `src/core/db/migrations/0003_summaries.sql` (new table `summaries`); populated-v2 proof in Phase 1 now also asserts `summaries` empty.
-- Image change (Phase 4): `Dockerfile` drops `CLAUDE_CODE_VERSION` and the global `@anthropic-ai/claude-code`; `scripts/image-smoke.sh` checks the bundled `2.1.322`, `summarise` loads and refuses `ANTHROPIC_API_KEY`; `deploy/README.md` table row and § 10 bullet. PR body owner section must name it.
-- Known risks (plan "Known risks"): pnpm release-age on a same-day SDK; linux-x64 platform package; structured-output schema keywords; `apiKeySource` live unobserved (statically `none`); SDK runtime binary choice proven only by S-07's first call (review F6).
-- `[human]` checklist (Progress 5.8–5.11): verdict quality on `tuning.md`; `CLAUDE_CODE_OAUTH_TOKEN` real call or carry to S-07; retention position; working-plan deviations (prompt path, pinned model, `--force` without history).
-- Follow-ups to be written in Phase 5: `context/changes/video-verdict-summary/follow-ups/review-fixes.md` (6 `Trigger:` lines); `2026-11-08-vps-agent-ops` #1 closed by Phase 4.
+- `[reviewer]` Progress 1.5: `0003` forward-only, no `BEGIN`/`COMMIT`, verdict CHECK matches `Verdict`, no existing table altered, no test opens `data/`.
+- Carried (plan "Known risks"): pnpm release-age on a same-day SDK; linux-x64 platform package; structured-output schema keywords; `apiKeySource` live unobserved; SDK runtime binary choice proven by S-07's first call.
+- Phase 4 image change and Phase 5 follow-ups (`follow-ups/review-fixes.md`, 6 `Trigger:` lines) unchanged; `[human]` rows 5.8–5.11 remain.
+- `SummaryInputRow`/`FindInputResult` in `src/core/db/summaries.ts` are what Phase 2 `buildUserMessage` consumes (plus `channel`).
 
 ## 6. Autonomous decisions
 
-- **Triage without the user.** Chosen: WARNINGs F1–F3 and OBSERVATIONs F4–F5 fixed in plan.md, F6 recorded in Known risks. Rejected: AskUserQuestion (contract rule 1). Would change: an interactive session.
-- **F1 denylist of API-key sources** (`ANTHROPIC_API_KEY`, `apiKeyHelper`, `/login managed key`, legacy `user|project|org|temporary`), `none`/`oauth` pass. Rejected: keeping "only `none`" (safe today per CLI 2.1.322, but blocks S-07 on a relabel). Why: orchestrator preference plus static evidence. Would change: a CLI emitting a new key-source label (add it to the denylist).
-- **F3 lazy import of `run-summarise` in `cli.ts`.** Rejected: the static-import pattern of other commands. Why: server `fetch`/`probe` must not depend on the SDK. Would change: the SDK proving side-effect-free and the maintainer preferring uniform imports.
-- **F5 batch auth exit code**: 2 only if no row was saved, else 1. Why: exit 2 means "nothing ran" (S-03 #10 lesson). Would change: S-08 redefining run-level exit codes.
-- **No subagent for codebase verification**; claims checked inline (paths, symbols, SDK types, CLI strings). Would change: a larger blast radius than the 7 files read.
-- **No CRITICAL**: drivers and E2E lines were already right. Would change: n/a.
+- **Driver stays `tdd`, no redirect**: nothing of the phase existed. Stubs (empty `summarySchema`, throwing `createSummaryStore`) were added so RED is an assertion failure, then replaced. Would change: n/a.
+- **Row shape**: `SummaryRow.summary` is a parsed object, `usage` is `unknown | null` JSON-serialised, `trimmed` boolean. Rejected: exposing raw `json`/`verdict` columns (callers would re-parse). Would change: S-05 needing raw JSON.
+- **`save` = `INSERT OR REPLACE`** (plan: second save replaces every column; no history). Would change: a `--force` history requirement.
+- **`findInput` reason carries `transcriptStatus`** only for `no_ok_transcript` (`none` when no row), as the plan says.
+- **Edited `src/core/run-fetch.test.ts`** (outside the plan's file list): the literal `user_version=2` could not stay with a third migration. Would change: n/a.
+- **Commit message** `feat(...)` (production code and tests together; stores dominate); no unrelated dirty paths; stopped after Phase 1; mixed-phase question not triggered (no scaffolding inline).
