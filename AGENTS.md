@@ -21,11 +21,11 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 - `src/core/`: the engine (plan §8.1): `cli.ts`, `paths.ts`, `run-fetch.ts`, `run-add-source.ts`, `source-url.ts`, `collect.ts`, `filter.ts`, `run-probe-transcripts.ts`, `transcripts/` (transcript probe), `config/`, `blogs/` (feed check), `db/` (SQLite, migrations), `youtube/` (Data API client).
 - `sources.yaml`: channels and filters read by the engine.
 - `.github/workflows/ci.yml`: workflow `CI`, job `gate`; manual dispatch only (the CI runs locally, see `scripts/ci-local.sh`).
-- `.github/workflows/deploy.yml`: workflow `Deploy` (build, push to GHCR, deploy through `ad-deploy`); triggered by the `ci-local` success status on `main` or a dispatch with a full sha; every job is gated by the repo variable `DEPLOY_ENABLED == 'true'` (unset = skipped). Never dispatch it; the maintainer steps are `deploy/README.md` § 13.
+- `.github/workflows/deploy.yml`: workflow `Deploy` (build, push to GHCR, deploy through `ad-deploy`); triggered by the `ci-local` success status on `main` or a dispatch with a full sha; every job is gated by the repo variable `DEPLOY_ENABLED == 'true'` (set since 2026-11-10, so a green `ci-local` on the `main` head deploys it). Never dispatch it by hand; the only dispatch outside the maintainer is `scripts/prod-deploy.sh rollback` after a verify exit 1 (`deploy/README.md` § 13).
 - `.github/workflows/image.yml`: workflow `Image` (lints, tests and publishes the engine image); manual dispatch only (`gh workflow run Image --ref main`); fallback GHCR path, not part of the gate.
 - `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf`: the engine image.
 - `deploy/`: runbook `deploy/README.md`, agent ops account `deploy/ops/` (`ad-ops`, `ad-ops-root`, `install-ops.sh`) and the deploy account (`ad-deploy`, `ad-deploy-root`), both installed by `install-ops.sh`.
-- `scripts/`: `ci-local.sh` (local CI) with its job bodies in `scripts/ci-local/`, `prod-current-sha.sh`, `prod-verify.sh <sha>` (exit 0 when production runs that sha with the image present), `prod-common.sh`, `image-smoke.sh`.
+- `scripts/`: `ci-local.sh` (local CI) with its job bodies in `scripts/ci-local/`, `prod-current-sha.sh`, `prod-verify.sh <sha>` (exit 0 when production runs that sha with the image present), `prod-deploy.sh wait|rollback <sha>` (wait for the status-triggered `Deploy` run, or dispatch one; then verify; exit 0/1/2/4), `prod-common.sh`, `image-smoke.sh`.
 - `.env.example`: tracked list of environment variables (`YOUTUBE_API_KEY`, `AI_DIGEST_ROOT`).
 - `context/foundation/`: PRD, stack choice, roadmap and other base documents.
 - `context/changes/<id>/`, `context/archive/`: active and archived changes.
