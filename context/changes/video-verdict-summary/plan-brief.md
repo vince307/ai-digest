@@ -33,7 +33,7 @@ model id, prompt hash, usage and cost. The image has one Claude binary (the SDK'
 | Prompt | `src/core/prompts/summarise.md`, SHA-256 stored | The image copies only `src/core`; hash makes prompt changes visible | Research / Plan |
 | Re-run | stored result printed; `--force` overwrites, no history | Plan § 1 idempotence + FR-007 loop with least storage | Research / Plan |
 | Batch | in S-04; failures isolated; stop after 3 in a row | Same path; S-05/S-07 need it | Research / Plan |
-| Auth | refuse when `ANTHROPIC_API_KEY` is present; `apiKeySource` must be `none` | Misconfiguration must be visible (`AGENTS.md`) | Research |
+| Auth | refuse when `ANTHROPIC_API_KEY` is present; `apiKeySource` naming an API-key source is refused (`none`, `oauth` pass) | Misconfiguration must be visible (`AGENTS.md`) | Research |
 | Trim | > 60k chars: 45k head + 15k tail at line boundaries | Plan § 4 "keep beginning + end" | Research / Plan |
 | Image | drop the global CLI, smoke the bundled binary and `summarise` | One CLI version (follow-up vps-agent-ops #1) | Research |
 | Phases | 5 coarse: tdd ×3, impl ×2 | Each a vertical, independently green chunk | Plan |
@@ -69,7 +69,7 @@ the command saves the row. Tests inject a fake `query` and a fake summariser.
 
 ## Open Risks & Assumptions
 
-- `apiKeySource` under `CLAUDE_CODE_OAUTH_TOKEN` is assumed `none` (unobserved) — `[human]` row before S-07.
+- `apiKeySource` under `CLAUDE_CODE_OAUTH_TOKEN` is `none` by the CLI 2.1.322 source (live unobserved); the adapter refuses only API-key sources, so S-07 is not blocked — `[human]` row before S-07.
 - Structured output may reject `maxItems`/`pattern`; then strip them from the SDK schema only.
 - Verdict quality is a human judgement (`[human]` row on `tuning.md`).
 

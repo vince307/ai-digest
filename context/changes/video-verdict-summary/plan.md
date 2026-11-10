@@ -70,7 +70,9 @@ SDK's bundled binary (one CLI version). S-05 (`markdown-weekly-digest`) reads wh
 - No summary history table (test plan § 3 Phase 2 "Bezpieczne strojenie promptu" can add one); `--force`
   overwrites.
 - No retry limit across runs (S-08, FR-013): a failure stores no row, so the next batch retries it.
-- No blog posts (S-09), no backfill of `items.audio_language` (S-03 follow-up #6), no S-03 follow-ups #7–#12.
+- No blog posts (S-09), no backfill of `items.audio_language` (S-03 follow-up #6, `Trigger: S-05 / S-04`): the
+  summariser reads the stored `transcripts.language`, which #6's fix already sets from the original audio track;
+  the NULL column matters only to the fallback on the server (#9, S-07). No S-03 follow-ups #7–#12.
 - No model call in Vitest or CI; no fixture recorded from a model answer.
 - No PRD edit; no edit of `ai-digest-2-PLAN.md` (working plan deviations are recorded below).
 
@@ -89,8 +91,13 @@ glue, image and live work. Every phase is green on its own.
   `maxTurns: 5`, `outputFormat: { type: "json_schema", schema: z.toJSONSchema(summarySchema) }`, no `env`
   (inherits), no `pathToClaudeCodeExecutable` (bundled binary). Phase 3 pins every option in a unit test.
 - **Auth.** `ANTHROPIC_API_KEY` present in the environment (after `.env` load) → exit 2 before opening the database.
-  The `system`/`init` message's `apiKeySource` other than `none` → the adapter aborts that call as an auth failure
-  (defence in depth). No secret value is ever printed.
+  The `system`/`init` message's `apiKeySource` naming an API-key source — exactly `ANTHROPIC_API_KEY`,
+  `apiKeyHelper`, `/login managed key`, or the legacy key scopes `user`, `project`, `org`, `temporary` — → the
+  adapter aborts that call as an auth failure (defence in depth); `none` and the legacy `oauth` pass. A denylist,
+  not "only `none`", so a future CLI that labels the subscription token differently cannot block the S-07 run
+  (plan review F1; bundled CLI 2.1.322 `EP()` returns `source: "none"` when only `CLAUDE_CODE_OAUTH_TOKEN` is set,
+  and its schema says current CLIs emit only `ANTHROPIC_API_KEY | apiKeyHelper | /login managed key | none`).
+  No secret value is ever printed.
 - **Retry.** One app-level retry per item on a non-`success` result, a missing `structured_output`, or a zod
   failure; a thrown error counts too. Then the item fails: no row written.
 - **Untrusted transcript.** The user message fences the text in `<transcript>…</transcript>`; any literal
@@ -126,7 +133,8 @@ The zod output schema (FR-005 fields), migration `0003_summaries.sql`, and the s
   `07:41` and `1:02:03`, rejects `7:41`, `07:4`, `abc`; `highlights` may be empty; unknown keys stripped;
   `z.toJSONSchema(summarySchema)` is an object with all seven properties required;
 - migrations: populated-db proof extended — a database at `user_version` 2 with an accepted video and its `ok`
-  transcript, then `migrate` with the real directory → applies 1, `user_version` 3, every row intact; "fresh open
+  transcript, then `migrate` with the real directory → applies 1, `user_version` 3, every row intact and
+  `summaries` empty (`count(*) = 0`, so the deliberate break (a) can go red); "fresh open
   reaches user_version 3" replaces the "2" case;
 - `summaries` CHECKs: bad verdict rejected; `trimmed` outside 0/1 rejected; orphan `item_id` → `FOREIGN KEY
   constraint failed`; deleting the item cascades to its summary;
@@ -264,7 +272,9 @@ gets a fake summariser and a temporary database.
 - adapter results: `init` (`apiKeySource: "none"`, `model`) + `result` `success` with valid `structured_output` →
   `{ ok: true, summary, model: <from init>, usage: <modelUsage>, costUsd }`; `structured_output` failing zod →
   one retry, then `ok: false` with a reason; `subtype` `error_max_turns` → one retry; `query` throwing → one retry;
-  second attempt valid → `ok: true` (attempts 2); `apiKeySource` `"user"` → `ok: false`, `auth: true`, no retry;
+  second attempt valid → `ok: true` (attempts 2); `apiKeySource` `"ANTHROPIC_API_KEY"`, `"apiKeyHelper"`,
+  `"/login managed key"` and `"user"` → `ok: false`, `auth: true`, no retry; `apiKeySource` `"oauth"` → `ok: true`
+  (the denylist, not an allowlist of `none`);
 - command, single id: no summary → summariser called once, row saved with verdict, model, `prompt_sha256`,
   `input_chars`, `trimmed`, usage, cost; JSON on `out`, status line `video=<id> verdict=<v> model=<m>
   prompt=<sha8> chars=<n> trimmed=<0|1> cost_usd=<x>` on `err`; exit 0; existing summary → stored JSON printed,
@@ -273,7 +283,8 @@ gets a fake summariser and a temporary database.
   (transcript status), exit 2; malformed id, two ids, unknown flag → usage, exit 2;
 - command, batch: header `summarise: <n> videos waiting`; only `waitingForSummary()` items, in order; one failure
   logged and the next item still runs, exit 1; 3 consecutive failures → `stopped: 3 summaries failed in a row`,
-  exit 1, the 4th untouched; an auth failure stops at once, exit 2; zero waiting → `No videos waiting for a summary`,
+  exit 1, the 4th untouched; an auth failure stops at once, exit 2 when no row was saved in this run, else exit 1
+  (exit 2 means "nothing ran"); zero waiting → `No videos waiting for a summary`,
   exit 0; all ok → exit 0; summary line `summarise: ok=<a> failed=<b>`; batch never prints summary JSON;
 - guard: `env.ANTHROPIC_API_KEY` present (any value, also empty) → exit 2, message names the variable, does not
   contain the value, database not opened (no file created);
@@ -290,6 +301,9 @@ gets a fake summariser and a temporary database.
 disabled). The adapter is the only module importing the SDK; it reads `init` and `result` messages and validates
 with `summarySchema`. `run-summarise.ts` mirrors `run-transcripts.ts`. `cli.ts` dispatches `summarise` after root
 and `.env` like `transcripts`; its usage line names it. Script `"summarise": "tsx src/core/cli.ts summarise"`.
+`cli.ts` loads the command lazily (`const { runSummarise, defaultRunSummariseDeps } = await import("./run-summarise")`
+inside the `summarise` branch), so `fetch`, `transcripts` and `probe-transcripts` never import the SDK (plan review
+F3: the server's probe and fetch must not depend on the SDK loading).
 
 **Contract**: `SUMMARY_MODEL = "claude-sonnet-5-5"`; `createAgentSummariser(deps: { query: typeof query; prompt:
 { text; sha256 } }): Summariser` where `Summariser = (message: string) => Promise<SummariseOutcome>`;
@@ -408,7 +422,7 @@ SDK's bundled Claude binary.
 
 **Intent**: Each with `Trigger:` — server summarise run needs network, a writable `CLAUDE_CONFIG_DIR` under
 `--read-only`, telemetry opt-out (S-07); `apiKeySource` value under `CLAUDE_CODE_OAUTH_TOKEN` unobserved (first token
-run, S-07); summary history for verdict-shift review (test plan § 3 Phase 2); retry limit over failed summaries
+run, S-07; statically `none`, adapter denylists API-key sources); summary history for verdict-shift review (test plan § 3 Phase 2); retry limit over failed summaries
 (S-08); channel label reuse for digest lines (S-05); SDK/model bump procedure (next SDK bump: re-run the tuning set,
 compare verdicts). Note in the same file that `2026-11-08-vps-agent-ops` #1 is closed by Phase 4.
 
@@ -511,8 +525,11 @@ migration-on-data proof.
   variant; the Phase 4 smoke proves the binary is there and runs.
 - **JSON-schema keywords**: if structured output rejects `maxItems` or `pattern` live, strip them from the SDK schema
   only; zod still enforces them after the call.
-- **`apiKeySource` under the OAuth token is unobserved**; if it is not `none`, the guard would block S-07 — the
-  `[human]` token row catches it before the server run.
+- **`apiKeySource` under the OAuth token is unobserved live**; statically (CLI 2.1.322 source) it is `none`, and the
+  adapter refuses only API-key sources (plan review F1), so another label cannot block S-07 — the `[human]` token row
+  still proves a real call with only the token.
+- **SDK runtime binary choice in the image** (glibc vs musl package): Phase 4 runs the found binary's `--version`
+  and loads the module, but no real `query` spawns it until S-07 (plan review F6) — S-07's first call proves it.
 - **Verdict quality** is a human judgement; the injection line in research made the model comment on it — the
   prompt forbids that, live tuning checks it.
 
@@ -534,6 +551,9 @@ migration-on-data proof.
   Phase 2 asking for verdict-shift history (additive table).
 - **Batch form in S-04**, failures isolated, stop after 3 consecutive failures, auth failure stops at once. Why: same
   code path; S-05/S-07 need it; S-03 follow-up #10 pattern avoided. Would change it: S-08 owning run-level limits.
+- **Plan review (2026-11-10) triage**: F1 (`apiKeySource` allowlist → denylist), F2 (populated proof asserts
+  `summaries` empty), F3 (lazy SDK import in `cli.ts`), F4 (S-03 #6 deferral reason), F5 (batch auth exit code)
+  applied here; F6 recorded in Known risks. See `reviews/plan-review.md`.
 - **`ANTHROPIC_API_KEY` refused when present (any value)**, not stripped. Why: a misconfiguration must be visible
   (`AGENTS.md`). Would change it: the maintainer adopting API-key auth as a configured alternative.
 - **Channel label from `data/channels.json`**, fallback to the id; no migration. Would change it: S-05 needing the
