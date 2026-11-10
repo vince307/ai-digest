@@ -628,7 +628,7 @@ migration-on-data proof.
 
 #### Manual
 
-- [ ] 4.6 [reviewer] (CI at ship) image log has the bundled-binary PASS line and ALL PASSED, no global claude-code install
+- [x] 4.6 [reviewer] (CI at ship) image log has the bundled-binary PASS line and ALL PASSED, no global claude-code install — CI ci-local@9be6146
 - [x] 4.7 [reviewer] Image size within ~5 % of the previous image, recorded — impl-review (1.16 → 1.03 GB, −11 %: smaller because the global claude-code package left; nothing needed dropped, smoke ALL PASSED; see reviews/impl-review.md F7)
 
 ### Phase 5: Docs, follow-ups, live tuning and seam sweep
@@ -644,7 +644,7 @@ migration-on-data proof.
 #### Manual
 
 - [x] 5.6 [reviewer] Live tuning on a temporary root: 4 videos, schema-valid, one trimmed, tuning.md filled, ≤ 10 calls — 58f9865 (split by the orchestrator: the "data/ untouched" clause was unmet, see 5.13)
-- [ ] 5.7 [reviewer] (CI at ship) gate log Test Files passed, none failed
+- [x] 5.7 [reviewer] (CI at ship) gate log Test Files passed, none failed — CI ci-local@9be6146
 - [ ] 5.8 [human] Verdict quality on the tuning.md set; prompt kept or edited
 - [ ] 5.9 [human] CLAUDE_CODE_OAUTH_TOKEN path: setup-token, one call with only the token, apiKeySource none — or carry to S-07
 - [ ] 5.10 [human] Retention position for summaries, items API data and transcripts confirmed or reversed
