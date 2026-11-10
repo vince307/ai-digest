@@ -14,7 +14,7 @@ Zakres: dostęp agenta tylko do odczytu (`status`, `probe-transcripts`), obraz s
 | `deploy/ops/install-ops.sh`         | instalator (jako root): użytkownik, oba skrypty, jedna reguła sudo, blok `Match User ad-ops` w `sshd`        |
 | `deploy/ops/*.test.*`               | testy: Vitest (shim, skrypt roota) i test instalatora w kontenerze Ubuntu 24.04                              |
 | `scripts/prod-common.sh`, `scripts/prod-current-sha.sh` | po stronie Maca: `ssh ad-ops status` -> pełny sha produkcji (`PROD_CURRENT_SHA_CMD`, krok 9)   |
-| `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf` | obraz silnika (Node 22, yt-dlp, Claude CLI)                                                  |
+| `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf` | obraz silnika (Node 22, yt-dlp, binarka Claude z SDK)                                       |
 | `deploy/ops/ad-deploy`, `deploy/ops/ad-deploy-root` | konto `ad-deploy` (§ 13): wymuszona komenda i jedyny kod roota, który wykonuje wdrożenie (`help`, `status`, `deploy <sha>`) |
 | `scripts/prod-verify.sh`            | po stronie Maca: `ssh ad-ops status` -> sprawdza, że produkcja działa na podanym sha (`PROD_VERIFY_CMD`, § 13)  |
 | `.github/workflows/deploy.yml`      | workflow `Deploy`: build, push do GHCR i wdrożenie przez `ad-deploy`; bramka `DEPLOY_ENABLED` (§ 13)             |
@@ -121,7 +121,7 @@ printf 'APP_TAG=%s\n' "$SHA" > /opt/ai-digest/deploy.env
 chown root:root /opt/ai-digest/deploy.env && chmod 644 /opt/ai-digest/deploy.env
 ```
 
-Obraz waży ok. 1,15 GB po rozpakowaniu (Node, binarka Claude CLI, yt-dlp) — policz to przy planowaniu dysku.
+Obraz waży ok. 1,15 GB po rozpakowaniu (Node, binarka Claude z SDK, yt-dlp) — policz to przy planowaniu dysku.
 
 ## 7. Sekrety i katalog danych
 
@@ -189,7 +189,7 @@ Następnie ustaw `PROD_CURRENT_SHA_CMD="scripts/prod-current-sha.sh"` w `context
 
 - **Odwołanie dostępu**: usuń linię klucza z `/home/ad-ops/.ssh/authorized_keys` (działa natychmiast). Pełne usunięcie: `rm /etc/sudoers.d/ai-digest-ops /etc/ssh/sshd_config.d/61-ai-digest-ops.conf /usr/local/sbin/ad-ops /usr/local/sbin/ad-ops-root`, `systemctl reload ssh`, `userdel -r ad-ops`. Konto wdrożeniowe tak samo: linia klucza w `/home/ad-deploy/.ssh/authorized_keys` (plus usunięcie zmiennej `DEPLOY_ENABLED`, § 13), a pełne usunięcie to `/etc/sudoers.d/ai-digest-deploy`, `/etc/ssh/sshd_config.d/62-ai-digest-deploy.conf`, `/usr/local/sbin/ad-deploy`, `/usr/local/sbin/ad-deploy-root` i `userdel -r ad-deploy`.
 - **Zmiana wrappera** (`deploy/ops/*`): CI jej nie wdraża — po merge'u powtórz krok 3.
-- **Aktualizacja yt-dlp lub Claude CLI**: PR podnoszący `YTDLP_VERSION` (razem z sumą kontrolną w `Dockerfile`) albo `CLAUDE_CODE_VERSION`; `scripts/image-smoke.sh` trzyma te same wersje jako literały.
+- **Aktualizacja yt-dlp lub binarki Claude**: PR podnoszący `YTDLP_VERSION` (razem z sumą kontrolną w `Dockerfile`); binarka Claude przychodzi z `@anthropic-ai/claude-agent-sdk` z `package.json`, więc jej aktualizacja to podbicie SDK (wersja binarki w `scripts/image-smoke.sh`). `scripts/image-smoke.sh` trzyma obie wersje jako literały.
 - **Koszty**: minuty Actions są wspólne z CoiledSpring i limitowane; `CI` i `Image` startują tylko z ręcznego dispatchu, a `Deploy` robi pracę dopiero po włączeniu `DEPLOY_ENABLED` (każdy status `ci-local` tworzy przebieg `Deploy`, którego zadania są pominięte i nie zużywają minut runnera). Na serwerze `ad-deploy-root` trzyma łącznie 3 obrazy `ghcr.io/vince307/ai-digest:<sha>` (zawsze bieżący `APP_TAG` i poprzedni `PREV_TAG`, resztę do limitu wybiera od najnowszych); wersje w GHCR przybywają z każdym wdrożeniem i nic ich tam nie usuwa — czyść je ręcznie (GitHub -> Packages -> `ai-digest` -> Versions).
 
 ## 11. Lokalne CI
