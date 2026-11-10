@@ -3,7 +3,7 @@ project: "AI Digest"
 version: 1
 status: draft
 created: 2026-11-06
-updated: 2026-11-10
+updated: 2026-11-11
 prd_version: 1
 main_goal: market-feedback
 top_blocker: external
@@ -48,7 +48,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | S-01 | first-video-fetch        | skonfigurować kanały i filtry oraz ręcznie zebrać nowe filmy            | —             | FR-001, FR-003                 | done     |
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
 | S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | done |
-| S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | proposed |
+| S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | done |
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | proposed |
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | proposed |
 | S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | proposed |
@@ -172,7 +172,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Jakie jest zużycie limitów subskrypcji na prawdziwym runie? — Owner: autor. Block: no.
 - **Risk:** Tu powstaje wartość digestu; słabe werdykty podważyłyby drugorzędne kryterium sukcesu, więc strojenie poprzedza budowę digestu.
-- **Status:** proposed
+- **Status:** done
 
 ### S-05: Tygodniowy digest w Markdownie
 
@@ -248,8 +248,8 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | S-01       | first-video-fetch       | Zbierać nowe filmy z konfigurowanych kanałów | done                  | Zarchiwizowane; PR otwarty, wynik niesprawdzony na prawdziwym YouTube, decyzja o kluczu przed scaleniem (wiersz 4.10) |
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
 | S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | done                  | Zarchiwizowane 2026-11-10; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Otwarte wiersze właściciela 5.10 (ryzyko warunków YouTube, wpis do PRD), 5.11 (SQLite zamiast plików, ponowienie `no_captions` po 48 h), 5.12 (pierwsze `pnpm run transcripts` na `data/`). Follow-upy 9–12 z wyzwalaczami S-07/S-08 |
-| S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | yes                   | S-03 zrobione (transkrypty w tabeli `transcripts`, komenda `pnpm run transcripts`); następny krok: `/10x-plan video-verdict-summary` |
-| S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | no                    | Czeka na S-04                            |
+| S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | done                  | Zarchiwizowane 2026-11-10; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Komenda `pnpm run summarise [<video-id>] [--force]`, tabela `summaries` (migracja 0003), obraz tylko z Claude z SDK 2.1.322. Otwarte wiersze właściciela 5.8 (jakość werdyktów, `tuning.md`), 5.9 (ścieżka `CLAUDE_CODE_OAUTH_TOKEN`, S-07), 5.10 (retencja), 5.11 (odstępstwa od planu roboczego), 5.12 (`minimumReleaseAgeExclude`), 5.13 (zachować lub przywrócić `data/ai-digest.db`). Follow-upy 1–8 |
+| S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | yes                   | S-04 zrobione (streszczenia z werdyktem w tabeli `summaries`, komenda `pnpm run summarise`); następny krok: `/10x-new markdown-weekly-digest`. Follow-upy z `Trigger: S-05` w `context/archive/2026-11-10-video-verdict-summary/follow-ups/review-fixes.md` i S-03 #6 |
 | S-06       | digest-email-delivery   | Wysyłać digest e-mailem i ponawiać wysyłkę   | no                    | Czeka na S-05                            |
 | S-07       | automatic-friday-run    | Uruchamiać digest automatycznie w piątek     | no                    | Czeka na S-06 i F-02                     |
 | S-08       | failed-item-retries     | Ponawiać nieudane pozycje z limitem prób     | no                    | Czeka na S-05                            |
@@ -289,3 +289,4 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **F-02: (foundation) scalona zmiana trafia na serwer tylko po przejściu sprawdzeń** — Archived 2026-11-09 → `context/archive/2026-11-09-gated-server-deploy/`; kroki właściciela zrobione 2026-11-10 (deploy/README.md § 13): pierwsze automatyczne wdrożenie, przećwiczone cofnięcie i powrót, wdrożenie, weryfikacja i cofnięcie w profilu autonomicznego runu. Lesson: —.
 - **F-03: (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora** — Archived 2026-11-09 → `context/archive/2026-11-09-transcript-home-proxy/`; kroki właściciela zrobione 2026-11-10 (deploy/README.md § 14): pośrednik na stale włączonym urządzeniu w prywatnej sieci autora, sonda z serwera przez pośrednika 8/8 ok (§ 12). Lesson: —.
 - **S-03: Autor może pobrać transkrypt zebranego filmu z mechanizmem zapasowym, a transkrypt zostaje zachowany; film bez transkryptu jest oznaczony.** — Archived 2026-11-10 → `context/archive/2026-11-10-video-transcripts/`. Lesson: —.
+- **S-04: Autor może streścić pojedynczy film po polsku, z werdyktem watch/skim/skip i powodem, zachować wynik oraz stroić prompt na prawdziwych filmach.** — Archived 2026-11-10 → `context/archive/2026-11-10-video-verdict-summary/`. Lesson: —.

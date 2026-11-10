@@ -2,6 +2,7 @@
 # Smoke checks of the engine image (plan: vps-agent-ops Phase 3). Used by workflow `Image`, ci-local job `image` and by hand;
 # the server-side smoke of `ad-deploy-root` keeps the same hardening flags (gated-server-deploy):
 #   scripts/image-smoke.sh <image-ref>
+# Claude checks (S-04): the SDK-bundled binary version, no global claude, summarise offline (no model call, no token).
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
@@ -19,9 +20,27 @@ v="$(docker run --rm --entrypoint yt-dlp "$img" --version)"
 [ "$v" = "2026.10.26" ] || fail "yt-dlp version is '$v'"
 ok "yt-dlp $v"
 
-v="$(docker run --rm --entrypoint claude "$img" --version)"
-case "$v" in 2.1.319*) ;; *) fail "claude version is '$v'" ;; esac
-ok "claude $v"
+# The only Claude binary is the one bundled with @anthropic-ai/claude-agent-sdk (glibc platform package); no global claude.
+bin="$(docker run --rm --entrypoint find "$img" /app/node_modules -path '*claude-agent-sdk-linux-x64*' -type f -name claude)"
+[ "$(printf '%s\n' "$bin" | grep -c .)" = 1 ] || fail "expected exactly one bundled claude binary, found: '$bin'"
+v="$(docker run --rm --entrypoint "$bin" "$img" --version)"
+case "$v" in 2.1.322*) ;; *) fail "bundled claude version is '$v'" ;; esac
+ok "claude-agent-sdk binary $v"
+docker run --rm --entrypoint sh "$img" -c 'command -v claude' >/dev/null 2>&1 && fail "a global claude is on PATH"
+ok "no claude on PATH"
+
+rc=0
+out="$(docker run --rm "$img" summarise 2>&1)" || rc=$?
+[ "$rc" = 0 ] || fail "summarise exit code $rc, expected 0"
+case "$out" in *"No videos waiting for a summary"*) ;; *) fail "summarise output lacks 'No videos waiting for a summary'" ;; esac
+ok "summarise loads in the image: nothing waiting, exit 0"
+
+rc=0
+out="$(docker run --rm -e ANTHROPIC_API_KEY=smoke-key "$img" summarise 2>&1)" || rc=$?
+[ "$rc" = 2 ] || fail "summarise with ANTHROPIC_API_KEY exit code $rc, expected 2"
+case "$out" in *ANTHROPIC_API_KEY*) ;; *) fail "summarise refusal does not name ANTHROPIC_API_KEY" ;; esac
+case "$out" in *smoke-key*) fail "summarise refusal leaks the key value" ;; esac
+ok "summarise refuses ANTHROPIC_API_KEY"
 
 c="$(docker run --rm --entrypoint cat "$img" /etc/yt-dlp.conf)"
 [ "$c" = "--js-runtimes node" ] || fail "/etc/yt-dlp.conf is '$c'"

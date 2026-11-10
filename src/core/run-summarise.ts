@@ -1,0 +1,155 @@
+import { join } from "node:path";
+import { createSummaryStore } from "./db/summaries";
+import { openDatabase, type Db } from "./db/open";
+import { scrubUserinfo, VIDEO_ID } from "./transcripts/types";
+import { createAgentSummariser, type Summariser } from "./summarise/agent";
+import { buildUserMessage, channelLabels, labelFor, loadPrompt, PROMPT_PATH } from "./summarise/input";
+import { query } from "@anthropic-ai/claude-agent-sdk";
+
+export interface RunSummariseDeps {
+  root: string;
+  env: NodeJS.ProcessEnv;
+  openDatabase: (path: string) => Db;
+  now: () => Date;
+  prompt: { text: string; sha256: string };
+  channels: () => Map<string, string>;
+  summarise: Summariser;
+  out: (line: string) => void;
+  err: (line: string) => void;
+}
+
+export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
+  const prompt = loadPrompt(PROMPT_PATH);
+  return {
+    root,
+    env: process.env,
+    openDatabase,
+    now: () => new Date(),
+    prompt,
+    channels: () => channelLabels(join(root, "data", "channels.json")),
+    summarise: createAgentSummariser({ query, prompt }),
+    out: (line) => console.log(line),
+    err: (line) => console.error(line),
+  };
+}
+
+const FAILURE_STREAK_LIMIT = 3;
+const USAGE = "usage: summarise [--force] [<video-id>]";
+
+/** Exit codes: 0 all ok, 1 an item failed or the batch stopped, 2 nothing ran (usage, API key, ineligible id, database, auth). */
+export async function runSummarise(deps: RunSummariseDeps, args: string[]): Promise<number> {
+  // Checked first and without echoing the value: an API key would silently bill the API instead of the subscription.
+  if (deps.env.ANTHROPIC_API_KEY !== undefined) {
+    deps.err("ANTHROPIC_API_KEY is set in the environment: unset it (the digest runs on the subscription token)");
+    return 2;
+  }
+  const force = args.includes("--force");
+  const ids = args.filter((a) => a !== "--force");
+  if (ids.length > 1 || args.length - ids.length > 1 || (ids.length === 1 && !VIDEO_ID.test(ids[0])) || (force && ids.length === 0)) {
+    deps.err(USAGE);
+    return 2;
+  }
+  let db: Db;
+  try {
+    db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
+  } catch (err) {
+    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    return 2;
+  }
+  try {
+    const store = createSummaryStore(db);
+    const channels = deps.channels();
+    const prompt8 = deps.prompt.sha256.slice(0, 8);
+
+    // Summarises one video and saves the row on success.
+    const summariseOne = async (id: string) => {
+      const found = store.findInput(id);
+      if ("reason" in found) return found;
+      const { message, inputChars, trimmed } = buildUserMessage({ ...found.input, channel: labelFor(channels, found.input.sourceId) });
+      const outcome = await deps.summarise(message);
+      if (!outcome.ok) return { outcome };
+      const previous = store.get(id);
+      store.save({
+        itemId: id,
+        summary: outcome.summary,
+        model: outcome.model,
+        promptSha256: deps.prompt.sha256,
+        inputChars,
+        trimmed,
+        usage: outcome.usage,
+        costUsd: outcome.costUsd,
+        createdAt: deps.now().toISOString(),
+      });
+      const line =
+        `video=${id} verdict=${outcome.summary.verdict} model=${outcome.model} prompt=${prompt8} chars=${inputChars} ` +
+        `trimmed=${trimmed ? 1 : 0} cost_usd=${outcome.costUsd ?? "-"}`;
+      return { outcome, line, previous };
+    };
+
+    if (ids.length === 1) {
+      const id = ids[0];
+      const existing = store.get(id);
+      if (existing && !force) {
+        deps.out(JSON.stringify(existing.summary, null, 2));
+        return 0;
+      }
+      const r = await summariseOne(id);
+      if ("reason" in r) {
+        const why =
+          r.reason === "no_ok_transcript" ? `no usable transcript (status ${r.transcriptStatus})` : r.reason === "unknown" ? "unknown id" : "not an accepted video";
+        deps.err(`${id}: ${why}`);
+        return 2;
+      }
+      if (!r.outcome.ok) {
+        deps.err(`video=${id} failed attempts=${r.outcome.attempts} reason="${r.outcome.reason}"`);
+        return r.outcome.auth ? 2 : 1;
+      }
+      deps.err(r.line!);
+      if (r.previous) deps.err(`video=${id} verdict ${r.previous.summary.verdict} → ${r.outcome.summary.verdict} prompt=${prompt8}`);
+      deps.out(JSON.stringify(r.outcome.summary, null, 2));
+      return 0;
+    }
+
+    const waiting = store.waitingForSummary();
+    deps.out(`summarise: ${waiting.length} videos waiting`);
+    if (waiting.length === 0) {
+      deps.out("No videos waiting for a summary");
+      return 0;
+    }
+    let ok = 0;
+    let failed = 0;
+    let streak = 0;
+    let stopped = false;
+    for (const video of waiting) {
+      const r = await summariseOne(video.id);
+      if ("reason" in r) {
+        deps.out(`video=${video.id} skipped reason=${r.reason}`);
+        failed += 1;
+        continue;
+      }
+      if (r.outcome.ok) {
+        deps.out(r.line!);
+        ok += 1;
+        streak = 0;
+        continue;
+      }
+      deps.out(`video=${video.id} failed attempts=${r.outcome.attempts} reason="${r.outcome.reason}"`);
+      failed += 1;
+      streak += 1;
+      if (r.outcome.auth) {
+        deps.out("stopped: authentication failure");
+        deps.out(`summarise: ok=${ok} failed=${failed}`);
+        return ok === 0 ? 2 : 1;
+      }
+      if (streak >= FAILURE_STREAK_LIMIT) {
+        deps.out(`stopped: ${FAILURE_STREAK_LIMIT} summaries failed in a row`);
+        stopped = true;
+        break;
+      }
+    }
+    deps.out(`summarise: ok=${ok} failed=${failed}`);
+    return failed > 0 || stopped ? 1 : 0;
+  } finally {
+    db.close();
+  }
+}

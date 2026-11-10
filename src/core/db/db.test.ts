@@ -34,8 +34,8 @@ afterEach(() => {
 });
 
 describe("migrations", () => {
-  it("fresh open reaches user_version 2", () => {
-    expect(db.pragma("user_version", { simple: true })).toBe(2);
+  it("fresh open reaches user_version 3", () => {
+    expect(db.pragma("user_version", { simple: true })).toBe(3);
   });
 
   it("a second migrate applies 0", () => {
@@ -81,14 +81,46 @@ describe("migrations", () => {
     ins.run("v1", "Video", "video", 600, "accepted");
     ins.run("v2", "Pending", "video", null, "pending");
     ins.run("p1", "Post", "post", null, "accepted");
-    expect(migrate(old)).toBe(1);
-    expect(old.pragma("user_version", { simple: true })).toBe(2);
+    expect(migrate(old)).toBe(2);
+    expect(old.pragma("user_version", { simple: true })).toBe(3);
     const rows = old.prepare("SELECT id, title, duration_sec, filter_status, audio_language FROM items ORDER BY id").all();
     expect(rows).toEqual([
       { id: "p1", title: "Post", duration_sec: null, filter_status: "accepted", audio_language: null },
       { id: "v1", title: "Video", duration_sec: 600, filter_status: "accepted", audio_language: null },
       { id: "v2", title: "Pending", duration_sec: null, filter_status: "pending", audio_language: null },
     ]);
+    old.close();
+  });
+
+  it("applies 0003 to a populated v2 database, keeps every row and leaves summaries empty", () => {
+    const m = join(dir, "upto2");
+    mkdirSync(m);
+    for (const f of ["0001_items.sql", "0002_transcripts.sql"]) {
+      copyFileSync(fileURLToPath(new URL(`./migrations/${f}`, import.meta.url)), join(m, f));
+    }
+    const old = new Database(join(dir, "v2.db"));
+    migrate(old, m);
+    expect(old.pragma("user_version", { simple: true })).toBe(2);
+    old
+      .prepare(
+        `INSERT INTO items (id, source_id, title, url, published_at, seen_at, kind, duration_sec, filter_status)
+         VALUES ('v1', 'UC1', 'Video', 'u', '2026-11-01T00:00:00Z', '2026-11-07T06:00:00Z', 'video', 600, 'accepted')`,
+      )
+      .run();
+    old
+      .prepare(
+        `INSERT INTO transcripts (item_id, status, last_attempt_at, text) VALUES ('v1', 'ok', '2026-11-10T00:00:00Z', 'hello')`,
+      )
+      .run();
+    expect(migrate(old)).toBe(1);
+    expect(old.pragma("user_version", { simple: true })).toBe(3);
+    expect(old.prepare("SELECT id, title, filter_status FROM items").all()).toEqual([
+      { id: "v1", title: "Video", filter_status: "accepted" },
+    ]);
+    expect(old.prepare("SELECT item_id, status, text FROM transcripts").all()).toEqual([
+      { item_id: "v1", status: "ok", text: "hello" },
+    ]);
+    expect(old.prepare("SELECT count(*) AS n FROM summaries").get()).toEqual({ n: 0 });
     old.close();
   });
 

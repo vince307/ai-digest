@@ -12,7 +12,7 @@ export interface ChannelCache {
   set(handle: string, entry: ChannelEntry): void;
 }
 
-const fileSchema = z.record(z.string(), z.object({ channelId: z.string(), uploadsPlaylistId: z.string() }));
+export const channelCacheFileSchema = z.record(z.string(), z.object({ channelId: z.string(), uploadsPlaylistId: z.string() }));
 
 /** Handle -> channel ids, persisted atomically; a missing or corrupt file is an empty cache. */
 export function createChannelCache(path: string, warn: (message: string) => void): ChannelCache {
@@ -21,7 +21,7 @@ export function createChannelCache(path: string, warn: (message: string) => void
   function load(): Record<string, ChannelEntry> {
     if (entries) return entries;
     try {
-      entries = fileSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+      entries = channelCacheFileSchema.parse(JSON.parse(readFileSync(path, "utf8")));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
         warn(`Ignoring unreadable handle cache ${path}; handles will be resolved again`);
