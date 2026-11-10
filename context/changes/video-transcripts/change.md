@@ -1,7 +1,7 @@
 ---
 change_id: video-transcripts
 title: Video transcripts
-status: implementing
+status: implemented
 created: 2026-11-10
 updated: 2026-11-10
 archived_at: null
