@@ -620,8 +620,8 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 - [x] 5.6 [reviewer] Live primary run on a temporary root: pl and en ok, timestamped, data/ untouched — af7ff72
 - [x] 5.7 [reviewer] Live fallback via ai-digest:local: de-dup ratio and the .*-orig observation recorded — impl-review
-- [ ] 5.8 [reviewer] (CI at ship) gate log Test Files passed, none failed
-- [ ] 5.9 [reviewer] (CI at ship) image log keeps the probe offline PASS line and ALL PASSED
+- [x] 5.8 [reviewer] (CI at ship) gate log Test Files passed, none failed — CI ci-local@59ea89e
+- [x] 5.9 [reviewer] (CI at ship) image log keeps the probe offline PASS line and ALL PASSED — CI ci-local@59ea89e
 - [ ] 5.10 [human] Confirm or reverse: YouTube Terms conflict accepted as personal non-commercial risk; record in PRD
 - [ ] 5.11 [human] Confirm or reverse: SQLite table instead of data/transcripts files; 48 h no_captions retry
 - [ ] 5.12 [human] First real pnpm run transcripts on data/ by the author
