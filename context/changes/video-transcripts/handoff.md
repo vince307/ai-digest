@@ -8,8 +8,8 @@ Written by the impl-review step (`/10x-impl-review video-transcripts`, run `2026
 |---|---|
 | Branch | `feat/video-transcripts`, cut from `main` at `f7d0d4753d79bf33daaf26a84e841912da4dc695` |
 | Commits | `6fd4d33`..HEAD: P1 `1c1be31`, P2 `eaa201c`, P3 `9515408`, P4 `bc91c10`, P5 `3b7bc87`, review fix `af7ff72`, plus docs commits (last: `docs(video-transcripts): impl review`) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-10-s03-s04/run-log.md (ship step pushes after this archive commit) |
+| `change.md` status | `archived` (ship step, `/10x-archive video-transcripts`) |
 | `## Progress` rows remaining | 5: 5.8, 5.9 (`[reviewer] (CI at ship)`), 5.10, 5.11, 5.12 (`[human]`) |
 | Working tree | clean after the review commit |
 
@@ -48,7 +48,7 @@ Written by the impl-review step (`/10x-impl-review video-transcripts`, run `2026
 
 ## 4. Next command
 
-`/10x-archive video-transcripts` then ship
+`none — shipped` (ship step: archive, push, PR, CI, merge, deploy; results in `context/runs/2026-11-10-s03-s04/run-log.md`). Rows 5.8/5.9 are ticked in the archived plan from the `ci-local` logs of the PR head.
 
 ## 5. Open
 
@@ -63,6 +63,8 @@ Written by the impl-review step (`/10x-impl-review video-transcripts`, run `2026
 - No DESIGN-GAP.
 
 ## 6. Autonomous decisions
+
+- **Ship step: archive despite 5 pending Progress rows (0 automated, 5 manual).** Chosen: `Continue archiving (Recommended)`. Why: 5.8/5.9 are `[reviewer] (CI at ship)` rows proven from the `ci-local` logs after the push; 5.10-5.12 are `[human]` rows, a post-run checklist for the product owner (listed in the PR body), not a blocker. SHA history: no repointing; the slice merges with a merge commit, so the phase SHAs reach `main` unchanged. Rows ticked `— impl-review` have no sha suffix by design (review evidence). Would change: a `[human]` row reversed by the owner (then a new change).
 
 - **F1 severity: CRITICAL, fixed in this slice.** Why: the first real run (5.12) would store Arabic/Bengali text for 5 of 15 videos. Rejected: carrying it as a follow-up. Would change: nothing, the evidence is direct.
 - **Fix via track choice, not an `audio_language` backfill.** Why: the player answer already marks the original audio, which needs no API key and no change to `fetch`, and the plan excluded a backfill. Rejected: a Data API lookup inside `transcripts`. Would change: YouTube defaulting to a viewer-language dub (other client or region), or the S-07 fallback needing the language (follow-up 9, Fix A).
