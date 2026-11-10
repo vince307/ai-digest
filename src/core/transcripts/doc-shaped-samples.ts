@@ -15,7 +15,13 @@ export interface SampleTrack {
   kind?: string;
 }
 
-export function playerBody(opts: { status: string; reason?: string; tracks?: SampleTrack[] }) {
+/**
+ * `defaultCaption` adds the `audioTracks` / `defaultAudioTrackIndex` pair of a video with auto-dubbed audio: one
+ * audio track per dub, each listing every caption track with the original's ASR track first, and the default
+ * (original) audio track at `defaultAudioTrackIndex`. Shape observed live on 2026-11-10 (ANDROID InnerTube answer
+ * of an English talk with 18 dubs: 19 `asr` tracks sorted by name, `bn` first, default audio `en-US.4`).
+ */
+export function playerBody(opts: { status: string; reason?: string; tracks?: SampleTrack[]; defaultCaption?: number }) {
   return {
     playabilityStatus: { status: opts.status, ...(opts.reason ? { reason: opts.reason } : {}) },
     ...(opts.tracks
@@ -27,6 +33,15 @@ export function playerBody(opts: { status: string; reason?: string; tracks?: Sam
                 languageCode: t.languageCode,
                 ...(t.kind ? { kind: t.kind } : {}),
               })),
+              ...(opts.defaultCaption !== undefined
+                ? {
+                    audioTracks: [0, 1].map((n) => ({
+                      audioTrackId: `dub${n}.10`,
+                      captionTrackIndices: [opts.defaultCaption!, ...opts.tracks!.map((_, i) => i).filter((i) => i !== opts.defaultCaption)],
+                    })),
+                    defaultAudioTrackIndex: 1,
+                  }
+                : {}),
             },
           },
         }

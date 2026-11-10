@@ -1,6 +1,8 @@
 export interface CaptionTrack {
   languageCode: string;
   kind?: string;
+  /** First caption of the default audio track (`audioTracks[defaultAudioTrackIndex]`): the original's own ASR track. */
+  defaultAudio?: boolean;
 }
 
 /** `[mm:ss]` body of a timestamp; `h:mm:ss` from one hour. Fractions are floored. */
@@ -16,14 +18,17 @@ export function formatTimestamp(seconds: number): string {
 const baseOf = (code: string) => code.split("-")[0].toLowerCase();
 
 /**
- * The track to read: the first one in the audio language's base (`en-US` -> `en`), else the auto-generated
- * track (its language is the spoken one), else the first listed.
+ * The track to read: the first one in the audio language's base (`en-US` -> `en`), else the default audio
+ * track's caption, else the auto-generated track (its language is the spoken one), else the first listed.
+ * An auto-dubbed video lists one `asr` track per dub, sorted by name, so the first `asr` track is not the
+ * spoken language; the default audio track (the original) says which one is.
  */
 export function pickTrack(tracks: CaptionTrack[], audioLanguage: string | null): CaptionTrack | undefined {
   if (tracks.length === 0) return undefined;
   const want = audioLanguage ? baseOf(audioLanguage) : undefined;
   return (
     (want ? tracks.find((t) => baseOf(t.languageCode) === want) : undefined) ??
+    tracks.find((t) => t.defaultAudio) ??
     tracks.find((t) => t.kind === "asr") ??
     tracks[0]
   );

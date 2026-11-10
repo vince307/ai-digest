@@ -23,7 +23,7 @@ export function defaultRunTranscriptsDeps(root: string): RunTranscriptsDeps {
   const fallbackDeps = defaultFallbackDeps();
   return {
     root,
-    proxy: proxyReportFromEnv(process.env),
+    proxy: proxyReportFromEnv(process.env, "transcripts"),
     openDatabase,
     now: () => new Date(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

@@ -211,8 +211,8 @@ describe("probePrimary transport causes and the path that answered", () => {
 describe("fetchPrimary", () => {
   type Track = { languageCode: string; kind?: string };
   /** A router that records every library call (player POSTs) and the timedtext URLs, answering by `lang=`. */
-  function session(opts: { tracks: Track[]; player?: Handler; body?: (lang: string) => string }) {
-    const ok = playerBody({ status: "OK", tracks: opts.tracks });
+  function session(opts: { tracks: Track[]; player?: Handler; body?: (lang: string) => string; defaultCaption?: number }) {
+    const ok = playerBody({ status: "OK", tracks: opts.tracks, defaultCaption: opts.defaultCaption });
     const urls: string[] = [];
     const fetchFn = router({
       player: opts.player ?? (() => jsonResponse(ok)),
@@ -288,6 +288,25 @@ describe("fetchPrimary", () => {
     expect(res.text).toContain("text-en");
     expect(res.trackKind).toBe("asr");
     expect(res.detail).toBe("innertube 500; path=watch");
+  });
+
+  it("auto-dubbed video, unknown audio language, every track asr -> the default audio track's caption (en), not the first (bn)", async () => {
+    const tracks = ["bn", "nl", "en", "fr"].map((languageCode) => ({ languageCode, kind: "asr" }));
+    const s = session({ tracks, defaultCaption: 2 });
+    const res = await fetchPrimary({ id: "sampleVid_1", audioLanguage: null }, deps(s.fetchFn));
+    expect(s.urls.length).toBe(2);
+    expect(s.urls[1]).toContain("lang=en");
+    expect(res.text).toContain("text-en");
+    expect(res.language).toBe("en");
+    expect(res.trackKind).toBe("asr");
+  });
+
+  it("auto-dubbed video with InnerTube failing -> the default audio track read from the inline watch-page player", async () => {
+    const tracks = ["bn", "nl", "en"].map((languageCode) => ({ languageCode, kind: "asr" }));
+    const s = session({ tracks, defaultCaption: 2, player: () => jsonResponse({}, 500) });
+    const res = await fetchPrimary({ id: "sampleVid_1", audioLanguage: null }, deps(s.fetchFn));
+    expect(res.text).toContain("text-en");
+    expect(res.language).toBe("en");
   });
 
   it("an age-gate playability reason -> age_restricted, not blocked", async () => {

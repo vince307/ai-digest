@@ -26,6 +26,12 @@ describe("pickTrack", () => {
     expect(pickTrack([{ languageCode: "en" }, { languageCode: "pl", kind: "asr" }], null)?.languageCode).toBe("pl");
   });
 
+  it("no audio language, every track asr (auto-dubbed video): the default audio track's caption, not the first asr", () => {
+    const tracks = [{ languageCode: "bn", kind: "asr" }, { languageCode: "nl", kind: "asr" }, { languageCode: "en", kind: "asr", defaultAudio: true }];
+    expect(pickTrack(tracks, null)?.languageCode).toBe("en");
+    expect(pickTrack(tracks, "nl-NL")?.languageCode).toBe("nl");
+  });
+
   it("no asr track and no match: the first track; no tracks: undefined", () => {
     expect(pickTrack([{ languageCode: "fr" }, { languageCode: "it" }], "pl")?.languageCode).toBe("fr");
     expect(pickTrack([], "pl")).toBeUndefined();

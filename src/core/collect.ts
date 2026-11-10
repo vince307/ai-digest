@@ -65,9 +65,9 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
   const old = new Set(fresh.filter((v) => isTooOld(v.publishedAt, current, maxAge)).map((v) => v.id));
   const pendingIds = store.pendingIds(entry.channelId);
   const lookupIds = [...new Set([...fresh.filter((v) => !old.has(v.id)).map((v) => v.id), ...pendingIds])];
-  const lengths = lookupIds.length > 0 ? await client.lookupVideos(lookupIds) : new Map<string, VideoFacts>();
+  const videoFacts = lookupIds.length > 0 ? await client.lookupVideos(lookupIds) : new Map<string, VideoFacts>();
   // Two or more ids asked and nothing back is a broken answer, not two dead videos.
-  if (lookupIds.length >= 2 && lengths.size === 0) {
+  if (lookupIds.length >= 2 && videoFacts.size === 0) {
     throw new Error(`videos.list returned no items for ${lookupIds.length} ids asked`);
   }
 
@@ -75,7 +75,7 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
   store.inTransaction(() => {
     for (const v of fresh) {
       const isOld = old.has(v.id);
-      const found = lengths.get(v.id);
+      const found = videoFacts.get(v.id);
       if (!isOld && found === undefined) {
         // Absent from videos.list: not stored, looked up again while on the first page and young.
         report.unavailable++;
@@ -104,7 +104,7 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
       else report.pending++;
     }
     for (const id of pendingIds) {
-      const facts = lengths.get(id);
+      const facts = videoFacts.get(id);
       if (facts === undefined) {
         if (store.deletePending(id)) report.removed++;
         continue;

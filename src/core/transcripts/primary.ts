@@ -58,7 +58,7 @@ function observingFetch(inner: typeof fetch, timeoutMs: number, obs: Observation
       if (url.pathname === "/youtubei/v1/player") {
         const body = (await res.clone().json()) as {
           playabilityStatus?: { status?: string; reason?: string };
-          captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: { languageCode?: string; kind?: string }[] } };
+          captions?: { playerCaptionsTracklistRenderer?: TracklistRenderer };
         };
         if (body.playabilityStatus?.status) {
           obs.playability.push({
@@ -69,7 +69,7 @@ function observingFetch(inner: typeof fetch, timeoutMs: number, obs: Observation
         }
         const tracks = body.captions?.playerCaptionsTracklistRenderer?.captionTracks;
         obs.trackLanguages = (tracks ?? []).map((t) => t.languageCode ?? "?");
-        obs.tracks = (tracks ?? []).map((t) => ({ languageCode: t.languageCode ?? "?", kind: t.kind }));
+        obs.tracks = captionTracks(body.captions?.playerCaptionsTracklistRenderer) ?? [];
       } else if (url.pathname === "/watch") {
         const html = await res.clone().text();
         obs.lastWatch = { status: res.status, host: requestHost(res, url) };
@@ -87,6 +87,25 @@ function observingFetch(inner: typeof fetch, timeoutMs: number, obs: Observation
   }) as typeof fetch;
 }
 
+interface TracklistRenderer {
+  captionTracks?: { languageCode?: string; kind?: string }[];
+  audioTracks?: { captionTrackIndices?: number[] }[];
+  defaultAudioTrackIndex?: number;
+}
+
+/** Caption tracks of a player answer; the default audio track's first caption is flagged `defaultAudio`. */
+function captionTracks(renderer: TracklistRenderer | undefined): CaptionTrack[] | undefined {
+  const tracks = renderer?.captionTracks;
+  if (!Array.isArray(tracks)) return undefined;
+  const audio = renderer?.audioTracks?.[renderer.defaultAudioTrackIndex ?? -1];
+  const original = audio?.captionTrackIndices?.[0];
+  return tracks.map((t, i) => ({
+    languageCode: t.languageCode ?? "?",
+    kind: t.kind,
+    ...(i === original ? { defaultAudio: true } : {}),
+  }));
+}
+
 /** `captionTracks` of the inline `ytInitialPlayerResponse` (same brace walk as the library), if any. */
 function inlineTracks(html: string): CaptionTrack[] | undefined {
   const token = "var ytInitialPlayerResponse = ";
@@ -99,10 +118,9 @@ function inlineTracks(html: string): CaptionTrack[] | undefined {
     else if (html[i] === "}" && --depth === 0) {
       try {
         const player = JSON.parse(html.slice(from, i + 1)) as {
-          captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: { languageCode?: string; kind?: string }[] } };
+          captions?: { playerCaptionsTracklistRenderer?: TracklistRenderer };
         };
-        const tracks = player.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-        return Array.isArray(tracks) ? tracks.map((t) => ({ languageCode: t.languageCode ?? "?", kind: t.kind })) : undefined;
+        return captionTracks(player.captions?.playerCaptionsTracklistRenderer);
       } catch {
         return undefined;
       }
