@@ -606,11 +606,11 @@ migration-on-data proof.
 
 #### Automated
 
-- [x] 3.1 Red first: agent and run-summarise tests fail — SHA
-- [x] 3.2 Green: agent and run-summarise tests pass; SDK imported only by the adapter and default deps — SHA
-- [x] 3.3 Pin: SDK 0.3.322 exact in package.json; frozen-lockfile install passes — SHA
-- [x] 3.4 Deliberate breaks (connectors option, retry, guard order, single-id re-summarise) go red and are restored — SHA
-- [x] 3.5 Local gate green (baseline + delta) — SHA
+- [x] 3.1 Red first: agent and run-summarise tests fail — 90c51f6
+- [x] 3.2 Green: agent and run-summarise tests pass; SDK imported only by the adapter and default deps — 90c51f6
+- [x] 3.3 Pin: SDK 0.3.322 exact in package.json; frozen-lockfile install passes — 90c51f6
+- [x] 3.4 Deliberate breaks (connectors option, retry, guard order, single-id re-summarise) go red and are restored — 90c51f6
+- [x] 3.5 Local gate green (baseline + delta) — 90c51f6
 
 #### Manual
 

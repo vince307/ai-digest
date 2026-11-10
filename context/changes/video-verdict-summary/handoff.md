@@ -7,7 +7,7 @@ Written by the Phase 3 step (`/10x-tdd video-verdict-summary phase 3`, run `2026
 | | |
 |---|---|
 | Branch | `feat/video-verdict-summary`, cut from `main` at `d7feb423fef743a22620754bf9dcdf756c1af5cd` |
-| Commits | `eed9e72` … `a6af5a8` (P1), `7dc4300` (P2), the Phase 3 commit (`git log --oneline -3`), then `docs(video-verdict-summary): handoff po p3` |
+| Commits | `eed9e72` … `a6af5a8` (P1), `7dc4300` (P2), `90c51f6` Phase 3, then `docs(video-verdict-summary): handoff po p3` |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
 | `## Progress` rows remaining | 21 (`grep -c '^- \[ \]' plan.md`); 3.1–3.5 ticked, 3.6 is `[reviewer]` |
