@@ -1,5 +1,6 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { scrubUserinfo } from "../transcripts/types";
 import { summarySchema, type Summary } from "./schema";
 
 export const SUMMARY_MODEL = "claude-sonnet-5-5";
@@ -19,7 +20,6 @@ type Attempt =
   | { kind: "retry"; reason: string }
   | { kind: "auth"; reason: string };
 
-/** The only module that talks to the Agent SDK; `query` is injected. */
 /**
  * The bundled CLI validates `--json-schema` with a draft-07 validator and rejects the `$schema` URI that zod emits
  * (draft 2020-12), so the keyword is dropped; the structure is unchanged.
@@ -30,6 +30,7 @@ function cliJsonSchema(): Record<string, unknown> {
   return schema;
 }
 
+/** The only module that talks to the Agent SDK; `query` is injected. */
 export function createAgentSummariser(deps: { query: typeof query; prompt: { text: string; sha256: string } }): Summariser {
   const options = {
     systemPrompt: deps.prompt.text,
@@ -62,7 +63,9 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
       }
       return { kind: "retry", reason: "no result message" };
     } catch (err) {
-      return { kind: "retry", reason: `query failed: ${err instanceof Error ? err.message : String(err)}` };
+      // The reason is printed: hide URL userinfo and keep it to one bounded line.
+      const msg = scrubUserinfo(err instanceof Error ? err.message : String(err)).replace(/\s+/g, " ").slice(0, 300);
+      return { kind: "retry", reason: `query failed: ${msg}` };
     }
   }
 

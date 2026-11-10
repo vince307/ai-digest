@@ -121,7 +121,7 @@ printf 'APP_TAG=%s\n' "$SHA" > /opt/ai-digest/deploy.env
 chown root:root /opt/ai-digest/deploy.env && chmod 644 /opt/ai-digest/deploy.env
 ```
 
-Obraz waży ok. 1,15 GB po rozpakowaniu (Node, binarka Claude z SDK, yt-dlp) — policz to przy planowaniu dysku.
+Obraz waży ok. 1,03 GB po rozpakowaniu (Node, binarka Claude z SDK, yt-dlp) — policz to przy planowaniu dysku.
 
 ## 7. Sekrety i katalog danych
 

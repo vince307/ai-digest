@@ -1,5 +1,6 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createAgentSummariser, SUMMARY_MODEL } from "./agent";
 import { summarySchema, type Summary } from "./schema";
 
@@ -66,10 +67,25 @@ describe("createAgentSummariser", () => {
     expect(o.maxTurns).toBe(5);
     const fmt = o.outputFormat as { type: string; schema: unknown };
     expect(fmt.type).toBe("json_schema");
-    expect(fmt.schema).toMatchObject({ type: "object", required: expect.arrayContaining(["verdict"]) });
+    // The CLI gets zod's schema unchanged except for the `$schema` URI its draft-07 validator rejects.
+    const { $schema, ...expected } = z.toJSONSchema(summarySchema) as Record<string, unknown>;
+    expect($schema).toBeDefined();
+    expect(fmt.schema).toEqual(expected);
     expect(fmt.schema).not.toHaveProperty("$schema");
-    expect(o).not.toHaveProperty("env");
-    expect(o).not.toHaveProperty("pathToClaudeCodeExecutable");
+    // Exactly these keys: no env (inherits), no pathToClaudeCodeExecutable (bundled binary), no extra tools/MCP.
+    expect(Object.keys(o).sort()).toEqual(
+      ["maxTurns", "model", "outputFormat", "persistSession", "settingSources", "settings", "strictMcpConfig", "systemPrompt", "title", "tools"],
+    );
+  });
+
+  it("scrubs URL userinfo from a thrown error and keeps the reason on one line", async () => {
+    const boom = new Error("spawn failed\nhttps://u:s3cret@proxy.example/x");
+    const out = await run([boom, boom]).summarise("m");
+    expect(out).toMatchObject({ ok: false, auth: false, attempts: 2 });
+    const reason = (out as { reason: string }).reason;
+    expect(reason).toContain("https://***@proxy.example/x");
+    expect(reason).not.toContain("s3cret");
+    expect(reason).not.toContain("\n");
   });
 
   it("returns the validated summary with the resolved model, usage and cost", async () => {

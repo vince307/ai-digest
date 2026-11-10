@@ -50,7 +50,8 @@ export function trimTranscript(
   return { text: `${head}\n[… pominięto ${dropped} znaków transkryptu …]\n${tail}`, trimmed: true };
 }
 
-const neutralise = (s: string) => s.replace(/<(\/?)transcript>/gi, "[$1transcript]");
+// Any spelling of the fence tag (case, inner whitespace, attributes) is neutralised, so the transcript cannot close the fence.
+const neutralise = (s: string) => s.replace(/<\s*(\/?)\s*transcript\b[^>]*>/gi, "[$1transcript]");
 
 export function buildUserMessage(input: SummaryInputRow & { channel: string }): {
   message: string;
