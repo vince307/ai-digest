@@ -610,11 +610,11 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Automated
 
-- [x] 5.1 Seam sweep: no lookupLengths, AGENTS.md command, one definition per helper, eight Trigger lines
+- [x] 5.1 Seam sweep: no lookupLengths, AGENTS.md command, one definition per helper, eight Trigger lines — 3b7bc87
 - [ ] 5.2 validate-rule-files.sh PASS
-- [x] 5.3 Scope: diff lists only the planned files
-- [x] 5.4 Deliberate break (renamed command in AGENTS.md) is caught and restored
-- [x] 5.5 Local gate green (baseline + all deltas)
+- [x] 5.3 Scope: diff lists only the planned files — 3b7bc87
+- [x] 5.4 Deliberate break (renamed command in AGENTS.md) is caught and restored — 3b7bc87
+- [x] 5.5 Local gate green (baseline + all deltas) — 3b7bc87
 
 #### Manual
 
