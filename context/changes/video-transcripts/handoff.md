@@ -1,67 +1,67 @@
 # Handoff — `video-transcripts` (slice S-03)
 
-Written by the Phase 3 step (`/10x-tdd video-transcripts phase 3`, run `2026-11-10-s03-s04`). Phases 1-3 are committed green; Phases 4-5 remain. Do not miss: `fetchPrimary` / `fetchFallback` return `MechanismResult` (`TranscriptAttempt & { ms }`) and never throw; Phase 4 merges them (plan "Chain merge") and calls `scrubUserinfo` (in `types.ts`, no cap) for the CLI error handler.
+Written by the Phase 4 step (`/10x-tdd video-transcripts phase 4`, run `2026-11-10-s03-s04`). Phases 1-4 are committed green; Phase 5 remains. Do not miss: `runTranscripts` is wired in `cli.ts` and `package.json` (`pnpm run transcripts [<video-id>]`); Phase 5 documents it, adds follow-ups, runs the live checks and the seam sweep.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/video-transcripts`, cut from `main` at `f7d0d4753d79bf33daaf26a84e841912da4dc695` |
-| Commits | Phase 1 `1c1be31`, Phase 2 `eaa201c`, Phase 3 `9515408` `feat(video-transcripts): fetchery transkryptów na wnętrzu probe (p3)`, plus docs commits |
+| Commits | Phase 1 `1c1be31`, Phase 2 `eaa201c`, Phase 3 `9515408`, Phase 4 `bc91c10` `feat(video-transcripts): komenda transcripts (p4)`, plus docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 20 of 32 (`grep -c '^- \[ \]' plan.md`), incl. manual rows 1.5, 2.5, 3.5 [reviewer] |
+| `## Progress` rows remaining | see `grep -c '^- \[ \]' plan.md` (Phase 5 rows plus manual rows 1.5, 2.5, 3.5, 4.5 [reviewer]) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/transcripts/text.ts` (new) | `formatTimestamp`, `pickTrack`, `parseVtt` (-> `{ start, text }[]`), `renderLines`, `CaptionTrack` |
-| `src/core/transcripts/primary.ts` | `Observation` gained `tracks` (InnerTube), `watchTracks` (inline player response), `lastTimedtext`; `classify` returns `TranscriptStatus` (age gate first); `fetchPrimary`; `probePrimary` maps `age_restricted` -> `blocked`, output unchanged |
-| `src/core/transcripts/fallback.ts` | shared `ytDlpArgs`, `classifyFailure` (age before bot wall, `signal`), `fetchFallback`; `YtDlpOutcome.signal`; probe unchanged in output |
-| `src/core/transcripts/types.ts` | `scrubUserinfo`, `MechanismResult` |
-| tests | `text.test.ts` (new), `describe("fetchPrimary")` in `primary.test.ts`, `describe("fetchFallback")` in `fallback.test.ts`; `doc-shaped-samples.ts` gained `ageGatePlayer`, `STDERR_AGE_GATE`, `classicTimedtext`, `rollingVtt` (labelled doc-shaped, unobserved) |
-| `plan.md`, `handoff.md` | rows 3.1-3.4 ticked with sha |
+| `src/core/transcripts/chain.ts` (new) | `runChain` (primary, then fallback when not ok), merge by rank `ok > unavailable = age_restricted > blocked > no_captions > error`, detail `primary: …; fallback: …` via `sanitizeDetail`; a throwing mechanism becomes `error` |
+| `src/core/run-transcripts.ts` (new) | `runTranscripts`, `RunTranscriptsDeps`, `defaultRunTranscriptsDeps`; batch and single-id modes, 3-blocked stop, exit 0/1/2 |
+| `src/core/fatal.ts` (new) | `fatalLine` (`scrubUserinfo`, no cap) |
+| `src/core/cli.ts`, `package.json` | `transcripts` command and script; rejection handler prints `fatalLine(err)` |
+| tests | `run-transcripts.test.ts` (chain, batch, single id, entry point under tsx), `fatal.test.ts` |
+| `scripts/prod-deploy.test.ts` | flake fix (test only), see §6 |
+| `plan.md`, `handoff.md` | rows 4.1-4.4 and 4.6 ticked with sha |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (tests + samples + export stubs returning wrong values) `vitest run src/core/transcripts src/core/run-probe-transcripts.test.ts` | 20 failed; first assertions: `AssertionError: expected 'error' to be 'ok'` (fetchFallback recorded VTT, fetchPrimary recorded pl), `AssertionError: expected 'error' to be 'age_restricted'` (fallback), `expected +0 to be 2` (two-call track choice), `expected undefined to be '[00:01] alfa beta\n…'`; proxy and probe-runner tests passed |
-| GREEN same command | 5 files, 66 tests passed; `git diff main` on primary/fallback tests shows only added lines (0 removed) |
-| Break (a) all offsets as ms | only the classic `<text start>` case red; srv3 recorded case green (the format decides, not magnitude). Restored |
-| Break (b) drop equal-to-previous in `parseVtt` | rolling-VTT cases red (text.test and fetchFallback). Restored |
-| Break (c) bot wall tested before the age gate (both mechanisms) | both `age_restricted` cases red; every probe case stayed green (meta-check: the probe mapping hides the new class). Restored |
-| Break (d) drop `signal` | the P6 case red. Restored |
+| RED (stubs: `runTranscripts` returns 99, `fatalLine` returns "") `vitest run src/core/run-transcripts.test.ts src/core/fatal.test.ts` | 26 failed; first assertions: `AssertionError: expected 99 to be +0`, `expected [] to deeply equal [ { id: 'vid00000001', lang: 'de' } ]`, `expected '' to contain 'http://***@100.64.1.2:8888'` |
+| GREEN same command (sandbox disabled, tsx child) | 2 files, 26 tests passed |
+| Break (a) `no_captions`/`error` ranks swapped | merge case `error + no_captions` red. Restored |
+| Break (b) streak stop disabled | the `stops after 3 blocked` case red. Restored |
+| Break (c) single-id refetches an `ok` row | `an ok row is served from the store without calling a mechanism` red (no mechanism call asserted, not just the store guard). Restored |
+| Break (d) `cli.ts` prints `err.message` | `fatal.test.ts` stays green; `rg -c fatalLine src/core/cli.ts` drops from 2 to 1 (import only), i.e. the wiring is proven by the grep. Restored (count 2) |
 | `pnpm lint` | OK |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` | 26 files, 497 tests passed (baseline 24 files / 461 tests: +2 files, +36 tests incl. Phases 1-2). First full run showed 1 failed test in 1 file (107 s run, not identified, not reproduced: the second full run was green; same flake as noted after Phase 2, probably a timing case under load) |
+| `node_modules/.bin/vitest run --passWithNoTests` | 28 files, 523 tests passed, 5 consecutive full runs green (baseline 24 files / 461 tests: +4 files, +62 tests incl. Phases 1-3 +36 and Phase 4 +26) |
 | `pnpm build` | OK |
 | E2E | skipped: `Full e2e in phase gate: no` |
-| External identifiers | none committed (samples use `sampleVid_1`/`sample`, recorded ids pre-existing) |
-| Local DB | `data/` never touched |
+| External identifiers | none committed (test ids `vid0000000N`) |
+| Local DB | `data/` never touched (temporary roots only) |
 
 ## 4. Next command
 
-`/10x-tdd video-transcripts phase 4`
+`/10x-implement video-transcripts phase 5`
 
 ## 5. Open
 
-- `[reviewer]` rows 1.5, 2.5, 3.5 (age-gate sample doc-shaped and unobserved; no recording edited; probe `summary mechanism=` format untouched).
-- Phase 4 (`transcripts` command, chain merge, 3-in-a-row `blocked` stop, `scrubUserinfo` in `cli.ts`), Phase 5 (docs, live checks, `[human]` rows) unchanged.
-- Recorded VTTs are scrubbed (all lines `[scrubbed]`), so the dedup is proven on the doc-shaped rolling VTT; the manual en recording only checks stamps/cleanliness (identical scrubbed lines collapse by the plan's rule). Real repeated identical captions in manual VTTs would also be dropped: accepted per plan.
-- `fetchPrimary` language on `ok` without observed tracks = segments' `lang`, `trackKind` absent.
-- Flaky full-suite failure seen twice (Phases 2, 3); identify the file if it recurs.
+- `[reviewer]` rows 1.5, 2.5, 3.5, 4.5.
+- Phase 5 (docs, follow-ups, live check, seam sweep, `[human]` rows) unchanged.
+- Single-id mode: status line to `err`, text to `out`; a video not accepted/unknown prints `<id>: not an accepted video in the database` and exits 2. Zero waiting prints the header then `No videos waiting for a transcript`.
+- The proxy `warning` (proxy set without `NODE_USE_ENV_PROXY`) is written to `err` by `transcripts`; its text still says `probe-transcripts:` (reused from `proxyReportFromEnv`).
 - No DESIGN-GAP.
 
 ## 6. Autonomous decisions
 
 - **Manual confirmation gate, commit message, unrelated dirty paths, next-phase question**: decided in place; planned set only; stop after this phase. Would change: an interactive session.
-- **Mixed-phase question**: not triggered; `Driver: tdd` kept. No driver redirect (no implementation existed).
-- **RED shape**: export stubs with wrong values added first so the quoted RED is assertion failures. Stubs were replaced by the real code.
-- **New imports in the two existing test files added as separate import lines** so `git diff main` shows only additions (plan criterion); duplicates of the module path are accepted by lint.
-- **`pickTrack` returns the track object**, `parseVtt` returns `{ start, text }[]` (rendered by `renderLines`), a slight widening of the plan's helper contract.
-- **Probe-side `watchTracks` kept separate from `trackLanguages`** so the probe's `languages seen:` detail is byte-identical.
-- **Library calls in tests counted by timedtext URLs** (one per call) rather than player POSTs.
+- **Mixed-phase question**: not triggered; `Driver: tdd` kept, no redirect (no implementation existed).
+- **RED shape**: stubs with wrong values first (`runTranscripts` returned 99, `fatalLine` ""; a first `throw` stub was replaced so the quote is an assertion).
+- **Fallback language**: base of `audio_language` (lowercased), else primary's `language`, else null (`.*-orig`).
+- **Merged non-ok language**: winner's, else the other's. Merged detail is stored for fallback-ok rows too.
+- **Batch stop**: prints `stopped: …` then the summary line, exit 1. Mechanism exceptions are caught in `chain.ts` (status `error`).
+- **[orchestrator] prod-deploy test flake (row 4.6)**: cause = `run()` gave every case `PROD_DEPLOY_TIMEOUT=2` with `PROD_DEPLOY_POLL=0`; the script deadline counts whole `SECONDS`, so a case that must succeed can time out on a loaded machine before the stub reaches its later answer files (plus vitest's 5 s default per test around a `spawnSync`). Not reproduced in the file alone under 16 busy loops (17/17), so confirmed by reading the script/test, not by a repro. Fix in the test only: default timeout 60, `TIMEOUT_2S` passed only by the three cases that end by timing out (`ignores runs of other shas`, `skipped deploy job`, `no new run appears in time`), `spawnSync` timeout 55 s, `vi.setConfig({ testTimeout: 60_000 })`. `scripts/prod-deploy.sh` untouched. Proof: 5 consecutive full suites green after the fix (28 files, 523 tests).
 - **Progress SHAs** recorded in a follow-up docs commit (no amend allowed).

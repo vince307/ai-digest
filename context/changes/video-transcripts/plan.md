@@ -593,10 +593,10 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Automated
 
-- [x] 4.1 Red first: run-transcripts and fatal tests fail
-- [x] 4.2 Green: run-transcripts and fatal tests pass
-- [x] 4.3 Deliberate breaks (merge order, blocked stop, ok refetch, cli wiring) go red and are restored
-- [x] 4.4 Local gate green (baseline + delta)
+- [x] 4.1 Red first: run-transcripts and fatal tests fail — bc91c10
+- [x] 4.2 Green: run-transcripts and fatal tests pass — bc91c10
+- [x] 4.3 Deliberate breaks (merge order, blocked stop, ok refetch, cli wiring) go red and are restored — bc91c10
+- [x] 4.4 Local gate green (baseline + delta) — bc91c10
 
 #### Manual
 
@@ -604,7 +604,7 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Orchestrator
 
-- [x] 4.6 [orchestrator] prod-deploy test flake: generous default timeout in scripts/prod-deploy.test.ts, 2 s only for timeout cases, per-test vitest timeout; 3+ full suites green
+- [x] 4.6 [orchestrator] prod-deploy test flake: generous default timeout in scripts/prod-deploy.test.ts, 2 s only for timeout cases, per-test vitest timeout; 3+ full suites green — bc91c10
 
 ### Phase 5: Docs, follow-ups, live check and seam sweep
 
