@@ -165,13 +165,16 @@ cleanup() {
 
 cmd_deploy() {
   local sha="$1" token="" label
-  # One line, at most 256 chars, 10 s; never echoed. EOF or timeout leaves it empty.
-  IFS= read -r -t 10 -n 256 token || true
+  # One line, 10 s; never echoed. EOF or timeout leaves it empty. GitHub's stateless installation tokens
+  # (`ghs_<app id>_<JWT>`, GITHUB_TOKEN since 2026-10) are ~520 chars and carry `.` and `-`: allow up to 4096 chars and
+  # read one more, so an over-long line is rejected instead of silently cut. Length is checked apart from the regex
+  # because bash 3.2 (macOS) caps ERE repeat counts at 255.
+  IFS= read -r -t 10 -n 4097 token || true
   exec 9>"$APP_DIR/.deploy.lock"
   flock -n 9 || die "another deploy is running"
 
   if ! image_present "$sha"; then
-    [[ "$token" =~ ^[A-Za-z0-9_]{20,255}$ ]] || die "image $IMAGE:$sha is absent and no valid registry token was given on stdin"
+    [[ "$token" =~ ^[A-Za-z0-9._-]+$ && ${#token} -ge 20 && ${#token} -le 4096 ]] || die "image $IMAGE:$sha is absent and no valid registry token was given on stdin"
     CFG_DIR="$(mktemp -d)"
     printf '%s\n' "$token" | run docker --config "$CFG_DIR" login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null 2>&1 ||
       die "registry login failed"
