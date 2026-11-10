@@ -238,6 +238,7 @@ Wynik z Maca (domowy adres IP) nie jest wynikiem serwera: adres z centrum danych
 | Data | `app_tag` | Pośrednik | Kod wyjścia | Podstawowy (`youtube-transcript`) | Zapasowy (`yt-dlp`) | Wniosek |
 |---|---|---|---|---|---|---|
 | 2026-11-09 | `2853e38af90ff007062d0984b379723a6a19000c` | brak | 1 | 0/4 `ok`, 4× `blocked` (`LOGIN_REQUIRED: Sign in to confirm you’re not a bot`) | 0/4 `ok`, 4× `blocked` (`blocked by YouTube`) | Adres serwera zablokowany przez YouTube dla obu mechanizmów; transkryptów nie da się pobierać z tego serwera bez obejścia |
+| 2026-11-10 | `02040b1130f543a80f0861db998c604f263d0cad` | dom (tinyproxy) | 0 | 4/4 `ok` | 4/4 `ok` (`--js-runtimes node` rozwiązał wyzwania) | Przez pośrednika domowego (Raspberry Pi w tailnecie, § 14) oba mechanizmy pobierają transkrypty z serwera; blokada dotyczy adresu serwera, nie ruchu przez dom |
 
 Pełne wyjście wklej w bloku kodu pod tabelą.
 
@@ -257,6 +258,25 @@ video=jNQXAC9IVRw lang=en mechanism=yt-dlp result=blocked ms=2103 detail="blocke
 summary mechanism=youtube-transcript ok=0 blocked=4 no_captions=0 unavailable=0 error=0 of=4
 summary mechanism=yt-dlp ok=0 blocked=4 no_captions=0 unavailable=0 error=0 of=4
 exit=1
+```
+
+Przebieg 2026-11-10 (`ssh ad-ops probe-transcripts`, serwer `srv2033611`, plik pośrednika ustawiony na tinyproxy na Raspberry Pi; ACL Tailscale: `tag:server` tylko do Pi na porcie pośrednika; wcześniej `docker run … node -e "require('net').connect(…)"` z obrazu `APP_TAG` dał `ok`):
+
+```text
+app_tag=02040b1130f543a80f0861db998c604f263d0cad
+proxy_file=set
+probe-transcripts: 4 videos x 2 mechanisms proxy=set
+video=eifcDbiHfFw lang=pl mechanism=youtube-transcript result=ok ms=887 chars=104668
+video=eifcDbiHfFw lang=pl mechanism=yt-dlp result=ok ms=9352 chars=322464 bytes=963805
+video=Vce4cD_5XW0 lang=pl mechanism=youtube-transcript result=ok ms=856 chars=12920
+video=Vce4cD_5XW0 lang=pl mechanism=yt-dlp result=ok ms=7310 chars=39506 bytes=116569
+video=TFCDWrEBaFM lang=en mechanism=youtube-transcript result=ok ms=868 chars=48420
+video=TFCDWrEBaFM lang=en mechanism=yt-dlp result=ok ms=7500 chars=149157 bytes=463596
+video=jNQXAC9IVRw lang=en mechanism=youtube-transcript result=ok ms=720 chars=212
+video=jNQXAC9IVRw lang=en mechanism=yt-dlp result=ok ms=5491 chars=217 bytes=440
+summary mechanism=youtube-transcript ok=4 blocked=0 no_captions=0 unavailable=0 error=0 of=4
+summary mechanism=yt-dlp ok=4 blocked=0 no_captions=0 unavailable=0 error=0 of=4
+exit=0
 ```
 
 ## 13. Wdrożenie przez workflow `Deploy` (F-02)
