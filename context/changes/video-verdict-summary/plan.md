@@ -593,10 +593,10 @@ migration-on-data proof.
 
 #### Automated
 
-- [ ] 2.1 Red first: input.test.ts fails, other files pass
-- [ ] 2.2 Green: input.test.ts passes
-- [ ] 2.3 Deliberate breaks (head cut not on a line boundary, no fence neutralisation, trimmed hash) go red and are restored
-- [ ] 2.4 Local gate green (baseline + delta)
+- [x] 2.1 Red first: input.test.ts fails, other files pass — SHA
+- [x] 2.2 Green: input.test.ts passes — SHA
+- [x] 2.3 Deliberate breaks (head cut not on a line boundary, no fence neutralisation, trimmed hash) go red and are restored — SHA
+- [x] 2.4 Local gate green (baseline + delta) — SHA
 
 #### Manual
 
