@@ -73,3 +73,59 @@ export const STDERR_HTTP_429 = [
   "[youtube] Extracting URL: https://www.youtube.com/watch?v=sample",
   "ERROR: Unable to download webpage: HTTP Error 429: Too Many Requests",
 ].join("\n");
+
+/**
+ * Age gate: wording NOT observed live (the residential recording IP is never age-gated); it follows yt-dlp and
+ * InnerTube reports. A different phrase would read as `blocked` and be retried, not lost.
+ */
+export function ageGatePlayer() {
+  return playerBody({
+    status: "LOGIN_REQUIRED",
+    reason: "Sign in to confirm your age. This video may be inappropriate for some users.",
+  });
+}
+
+export const STDERR_AGE_GATE = [
+  "[youtube] Extracting URL: https://www.youtube.com/watch?v=sample",
+  "ERROR: [youtube] sample: Sign in to confirm your age. This video may be inappropriate for some users.",
+].join("\n");
+
+/** Classic timedtext (`<text start="seconds">`): the format the recordings (srv3) do not cover. */
+export function classicTimedtext(): string {
+  return [
+    `<?xml version="1.0" encoding="utf-8" ?><transcript>`,
+    `<text start="28.5" dur="2.4">Pierwsza linia</text>`,
+    `<text start="3671.2" dur="1.1">Druga &amp; ostatnia</text>`,
+    `</transcript>`,
+  ].join("\n");
+}
+
+/** A rolling auto-caption VTT with distinct words: each caption line shows up in three cues. */
+export function rollingVtt(): string {
+  return [
+    "WEBVTT",
+    "Kind: captions",
+    "Language: pl",
+    "",
+    "00:00:01.000 --> 00:00:03.000 align:start position:0%",
+    " ",
+    "alfa<00:00:01.500><c> beta</c>",
+    "",
+    "00:00:03.000 --> 00:00:03.010 align:start position:0%",
+    "alfa beta",
+    " ",
+    "",
+    "00:00:03.010 --> 00:00:05.000 align:start position:0%",
+    "alfa beta",
+    "gamma<00:00:04.000><c> delta</c>",
+    "",
+    "00:00:05.000 --> 00:00:05.010 align:start position:0%",
+    "gamma delta",
+    " ",
+    "",
+    "00:00:05.010 --> 00:01:10.000 align:start position:0%",
+    "gamma delta",
+    "epsilon",
+    "",
+  ].join("\n");
+}

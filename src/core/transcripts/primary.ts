@@ -4,7 +4,8 @@ import {
   YoutubeTranscriptNotAvailableLanguageError,
   YoutubeTranscriptVideoUnavailableError,
 } from "youtube-transcript";
-import { sanitizeDetail, type ProbeResult, type ProbeVideo } from "./types";
+import { formatTimestamp, pickTrack, type CaptionTrack } from "./text";
+import { sanitizeDetail, type MechanismResult, type ProbeResult, type ProbeVideo, type TranscriptStatus } from "./types";
 
 export interface PrimaryDeps {
   fetch: typeof fetch;
@@ -13,6 +14,9 @@ export interface PrimaryDeps {
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+const AGE_REASON = /confirm your age|age-restricted|inappropriate for some users/i;
+/** The library's own srv3 test (`parseTranscriptXml` tries it first); anything else is read as classic seconds. */
+const SRV3_BODY = /<p\s+t="\d+"\s+d="\d+"/;
 const BLOCK_REASON = /confirm you|not a bot|sign in/i;
 const UNAVAILABLE_REASON = /unavailable|private/i;
 const INLINE_PLAYABILITY = /"playabilityStatus":\s*\{\s*"status":\s*"([A-Z_]+)"(?:\s*,\s*"reason":\s*"([^"]*)")?/;
@@ -23,6 +27,12 @@ interface Observation {
   httpStatuses: { status: number; path: string }[];
   captcha: boolean;
   trackLanguages: string[] | undefined;
+  /** Tracks of the InnerTube answer. */
+  tracks: CaptionTrack[] | undefined;
+  /** Tracks of the inline player response in a watch page (kept apart: the probe's detail reads `trackLanguages`). */
+  watchTracks: CaptionTrack[] | undefined;
+  /** Body of the last timedtext response. */
+  lastTimedtext?: string;
   timedOut: boolean;
   lastWatch?: { status: number; host: string };
 }
@@ -48,7 +58,7 @@ function observingFetch(inner: typeof fetch, timeoutMs: number, obs: Observation
       if (url.pathname === "/youtubei/v1/player") {
         const body = (await res.clone().json()) as {
           playabilityStatus?: { status?: string; reason?: string };
-          captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: { languageCode?: string }[] } };
+          captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: { languageCode?: string; kind?: string }[] } };
         };
         if (body.playabilityStatus?.status) {
           obs.playability.push({
@@ -59,18 +69,46 @@ function observingFetch(inner: typeof fetch, timeoutMs: number, obs: Observation
         }
         const tracks = body.captions?.playerCaptionsTracklistRenderer?.captionTracks;
         obs.trackLanguages = (tracks ?? []).map((t) => t.languageCode ?? "?");
+        obs.tracks = (tracks ?? []).map((t) => ({ languageCode: t.languageCode ?? "?", kind: t.kind }));
       } else if (url.pathname === "/watch") {
         const html = await res.clone().text();
         obs.lastWatch = { status: res.status, host: requestHost(res, url) };
         if (html.includes('class="g-recaptcha"')) obs.captcha = true;
         const m = INLINE_PLAYABILITY.exec(html);
         if (m) obs.playability.push({ status: m[1], reason: m[2], source: "watch page" });
+        obs.watchTracks = inlineTracks(html);
+      } else if (url.pathname === "/api/timedtext") {
+        obs.lastTimedtext = await res.clone().text();
       }
     } catch {
       // The body was not what we expected; the library gets the original response and classifies the rest.
     }
     return res;
   }) as typeof fetch;
+}
+
+/** `captionTracks` of the inline `ytInitialPlayerResponse` (same brace walk as the library), if any. */
+function inlineTracks(html: string): CaptionTrack[] | undefined {
+  const token = "var ytInitialPlayerResponse = ";
+  const at = html.indexOf(token);
+  if (at === -1) return undefined;
+  const from = at + token.length;
+  let depth = 0;
+  for (let i = from; i < html.length; i++) {
+    if (html[i] === "{") depth++;
+    else if (html[i] === "}" && --depth === 0) {
+      try {
+        const player = JSON.parse(html.slice(from, i + 1)) as {
+          captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: { languageCode?: string; kind?: string }[] } };
+        };
+        const tracks = player.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        return Array.isArray(tracks) ? tracks.map((t) => ({ languageCode: t.languageCode ?? "?", kind: t.kind })) : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
 }
 
 function requestHost(res: Response, fallback: URL): string {
@@ -81,40 +119,43 @@ function requestHost(res: Response, fallback: URL): string {
   }
 }
 
-function classify(err: unknown, obs: Observation, video: ProbeVideo): Pick<ProbeResult, "result" | "detail"> {
+function classify(err: unknown, obs: Observation, lang: string): { status: Exclude<TranscriptStatus, "ok">; detail: string } {
   const login = obs.playability.find((p) => p.status === "LOGIN_REQUIRED");
   const reasoned = obs.playability.find((p) => p.reason && BLOCK_REASON.test(p.reason));
   const http = obs.httpStatuses.find((h) => h.status === 429 || h.status === 403);
-  if (login || reasoned || http || obs.captcha) {
+  const aged = obs.playability.find((p) => p.reason && AGE_REASON.test(p.reason));
+  if (login || reasoned || http || obs.captcha || aged) {
     const parts: string[] = [];
     if (login) parts.push(`${login.source} LOGIN_REQUIRED: ${login.reason ?? "no reason"}`);
+    else if (aged) parts.push(`${aged.source} ${aged.status}: ${aged.reason}`);
     else if (reasoned) parts.push(`${reasoned.source} ${reasoned.status}: ${reasoned.reason}`);
     if (http) parts.push(`HTTP ${http.status} on ${http.path}`);
     if (obs.captcha) parts.push("captcha page");
-    return { result: "blocked", detail: sanitizeDetail(parts.join("; ")) };
+    // The age gate is tested before the bot wall: its reason also says "Sign in".
+    return { status: aged ? "age_restricted" : "blocked", detail: sanitizeDetail(parts.join("; ")) };
   }
   const gone = obs.playability.find(
     (p) => (p.status === "ERROR" || p.status === "UNPLAYABLE") && p.reason && UNAVAILABLE_REASON.test(p.reason),
   );
-  if (gone) return { result: "unavailable", detail: sanitizeDetail(`${gone.source} ${gone.status}: ${gone.reason}`) };
+  if (gone) return { status: "unavailable", detail: sanitizeDetail(`${gone.source} ${gone.status}: ${gone.reason}`) };
 
   if (err instanceof YoutubeTranscriptNotAvailableLanguageError) {
     const seen = obs.trackLanguages?.join(",") || "none";
-    return { result: "no_captions", detail: sanitizeDetail(`no ${video.lang} track, languages seen: ${seen}; suspect`) };
+    return { status: "no_captions", detail: sanitizeDetail(`no ${lang} track, languages seen: ${seen}; suspect`) };
   }
   if (err instanceof YoutubeTranscriptDisabledError) {
     const seen = obs.trackLanguages?.join(",") || "none";
-    return { result: "no_captions", detail: sanitizeDetail(`no caption tracks (languages seen: ${seen}); suspect`) };
+    return { status: "no_captions", detail: sanitizeDetail(`no caption tracks (languages seen: ${seen}); suspect`) };
   }
   if (err instanceof YoutubeTranscriptVideoUnavailableError) {
     const w = obs.lastWatch;
     return {
-      result: "error",
+      status: "error",
       detail: sanitizeDetail(`watch page without player response (status=${w?.status ?? "n/a"}, host=${w?.host ?? "n/a"})`),
     };
   }
-  if (obs.timedOut) return { result: "error", detail: "timeout: request exceeded the per-request limit" };
-  return { result: "error", detail: sanitizeDetail(errorDetail(err)) };
+  if (obs.timedOut) return { status: "error", detail: "timeout: request exceeded the per-request limit" };
+  return { status: "error", detail: sanitizeDetail(errorDetail(err)) };
 }
 
 /** `fetch failed` hides the reason in `cause`; append its code or message so a proxy failure reads as one. */
@@ -142,7 +183,7 @@ function innertubeFailure(obs: Observation): string | undefined {
 
 export async function probePrimary(video: ProbeVideo, deps: PrimaryDeps): Promise<ProbeResult> {
   const started = deps.now();
-  const obs: Observation = { playability: [], httpStatuses: [], captcha: false, trackLanguages: undefined, timedOut: false };
+  const obs: Observation = { playability: [], httpStatuses: [], captcha: false, trackLanguages: undefined, tracks: undefined, watchTracks: undefined, timedOut: false };
   const observed = observingFetch(deps.fetch, deps.timeoutMs ?? DEFAULT_TIMEOUT_MS, obs);
   try {
     const segments = await YoutubeTranscript.fetchTranscript(video.id, { lang: video.lang, fetch: observed });
@@ -156,6 +197,56 @@ export async function probePrimary(video: ProbeVideo, deps: PrimaryDeps): Promis
       ...(failure ? { detail: `innertube ${failure}; path=watch` } : {}),
     };
   } catch (err) {
-    return { ...classify(err, obs, video), ms: deps.now() - started };
+    const { status, detail } = classify(err, obs, video.lang);
+    return { result: status === "age_restricted" ? "blocked" : status, detail, ms: deps.now() - started };
+  }
+}
+
+function newObservation(): Observation {
+  return { playability: [], httpStatuses: [], captcha: false, trackLanguages: undefined, tracks: undefined, watchTracks: undefined, timedOut: false };
+}
+
+/**
+ * Production run: transcript text, with the track chosen by `pickTrack`. The first library call has no `lang`
+ * (the library takes `captionTracks[0]`); a second call with the picked track's exact code only when it differs.
+ */
+export async function fetchPrimary(
+  req: { id: string; audioLanguage: string | null },
+  deps: PrimaryDeps,
+): Promise<MechanismResult> {
+  const started = deps.now();
+  const obs = newObservation();
+  const observed = observingFetch(deps.fetch, deps.timeoutMs ?? DEFAULT_TIMEOUT_MS, obs);
+  const ms = () => deps.now() - started;
+  let language: string | undefined;
+  try {
+    let segments = await YoutubeTranscript.fetchTranscript(req.id, { fetch: observed });
+    const tracks = obs.tracks && obs.tracks.length > 0 ? obs.tracks : obs.watchTracks;
+    const picked = tracks ? pickTrack(tracks, req.audioLanguage) : undefined;
+    language = picked?.languageCode;
+    if (picked && picked.languageCode !== tracks![0].languageCode) {
+      segments = await YoutubeTranscript.fetchTranscript(req.id, { lang: picked.languageCode, fetch: observed });
+    }
+    const srv3 = SRV3_BODY.test(obs.lastTimedtext ?? "");
+    const lines = segments.map((s) => `[${formatTimestamp(srv3 ? s.offset / 1000 : s.offset)}] ${s.text}`);
+    const text = lines.join("\n");
+    if (segments.reduce((sum, s) => sum + s.text.length, 0) === 0) {
+      return { status: "error", ms: ms(), ...(language ? { language } : {}), detail: "empty transcript" };
+    }
+    language ??= segments[0]?.lang;
+    const kindOf = picked && tracks ? tracks.find((t) => t.languageCode === picked.languageCode)?.kind : undefined;
+    const failure = innertubeFailure(obs);
+    return {
+      status: "ok",
+      mechanism: "primary",
+      ms: ms(),
+      text,
+      chars: text.length,
+      ...(language ? { language } : {}),
+      ...(picked ? { trackKind: kindOf === "asr" ? ("asr" as const) : ("manual" as const) } : {}),
+      ...(failure ? { detail: `innertube ${failure}; path=watch` } : {}),
+    };
+  } catch (err) {
+    return { ...classify(err, obs, language ?? req.audioLanguage ?? "any"), ms: ms(), ...(language ? { language } : {}) };
   }
 }

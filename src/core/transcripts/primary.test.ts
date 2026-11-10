@@ -1,3 +1,5 @@
+import { ageGatePlayer, classicTimedtext } from "./doc-shaped-samples";
+import { fetchPrimary } from "./primary";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -203,5 +205,114 @@ describe("probePrimary transport causes and the path that answered", () => {
     );
     expect(res.result).toBe("ok");
     expect(res.detail).toBeUndefined();
+  });
+});
+
+describe("fetchPrimary", () => {
+  type Track = { languageCode: string; kind?: string };
+  /** A router that records every library call (player POSTs) and the timedtext URLs, answering by `lang=`. */
+  function session(opts: { tracks: Track[]; player?: Handler; body?: (lang: string) => string }) {
+    const ok = playerBody({ status: "OK", tracks: opts.tracks });
+    const urls: string[] = [];
+    const fetchFn = router({
+      player: opts.player ?? (() => jsonResponse(ok)),
+      watch: () => htmlResponse(watchPage(ok)),
+      timedtext: () => {
+        throw new Error("replaced below");
+      },
+    });
+    const wrapped = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/timedtext")) {
+        urls.push(url);
+        const lang = new URL(url).searchParams.get("lang") ?? "?";
+        return xml(opts.body ? opts.body(lang) : `<timedtext format="3"><body><p t="28519" d="1000">text-${lang}</p></body></timedtext>`);
+      }
+      return fetchFn(input, init);
+    }) as typeof fetch;
+    return { fetchFn: wrapped, urls };
+  }
+
+  it("recorded pl auto captions -> ok, srv3 offsets in ms, language and track kind from the track", async () => {
+    const res = await fetchPrimary(
+      { id: PL.id, audioLanguage: "pl" },
+      deps(router({ player: () => jsonResponse(playerPl), timedtext: () => xml(timedtext(PL.id)) })),
+    );
+    expect(res.status).toBe("ok");
+    expect(res.mechanism).toBe("primary");
+    expect(res.language).toBe("pl");
+    expect(res.trackKind).toBe("asr");
+    expect(res.text!.split("\n")[0]).toMatch(/^\[00:28\] /);
+    expect(res.chars).toBe(res.text!.length);
+  });
+
+  it("a classic <text start> body is read in seconds", async () => {
+    const s = session({ tracks: [{ languageCode: "pl" }], body: () => classicTimedtext() });
+    const res = await fetchPrimary({ id: "sampleVid_1", audioLanguage: null }, deps(s.fetchFn));
+    expect(res.text).toBe("[00:28] Pierwsza linia\n[1:01:11] Druga & ostatnia");
+  });
+
+  it("unknown audio language, en listed first and an asr pl track -> two calls, the pl text", async () => {
+    const s = session({ tracks: [{ languageCode: "en" }, { languageCode: "pl", kind: "asr" }] });
+    const res = await fetchPrimary({ id: "sampleVid_1", audioLanguage: null }, deps(s.fetchFn));
+    expect(s.urls.length).toBe(2);
+    expect(res.text).toContain("text-pl");
+    expect(res.language).toBe("pl");
+    expect(res.trackKind).toBe("asr");
+  });
+
+  it("known en-US with pl first and en second -> the second call asks for lang en", async () => {
+    const s = session({ tracks: [{ languageCode: "pl" }, { languageCode: "en" }] });
+    const res = await fetchPrimary({ id: "sampleVid_1", audioLanguage: "en-US" }, deps(s.fetchFn));
+    expect(s.urls.length).toBe(2);
+    expect(s.urls[0]).toContain("lang=pl");
+    expect(s.urls[1]).toContain("lang=en");
+    expect(res.language).toBe("en");
+    expect(res.trackKind).toBe("manual");
+  });
+
+  it("the preferred track listed first -> one call", async () => {
+    const s = session({ tracks: [{ languageCode: "pl" }, { languageCode: "en" }] });
+    const res = await fetchPrimary({ id: "sampleVid_1", audioLanguage: "pl" }, deps(s.fetchFn));
+    expect(s.urls.length).toBe(1);
+    expect(res.language).toBe("pl");
+  });
+
+  it("InnerTube failing, tracks only in the inline watch-page player response -> still picked, kind read", async () => {
+    const s = session({
+      tracks: [{ languageCode: "pl" }, { languageCode: "en", kind: "asr" }],
+      player: () => jsonResponse({}, 500),
+    });
+    const res = await fetchPrimary({ id: "sampleVid_1", audioLanguage: null }, deps(s.fetchFn));
+    expect(s.urls.length).toBe(2);
+    expect(res.text).toContain("text-en");
+    expect(res.trackKind).toBe("asr");
+    expect(res.detail).toBe("innertube 500; path=watch");
+  });
+
+  it("an age-gate playability reason -> age_restricted, not blocked", async () => {
+    const gate = ageGatePlayer();
+    const res = await fetchPrimary(
+      { id: "sampleVid_1", audioLanguage: null },
+      deps(router({ player: () => jsonResponse(gate), watch: () => htmlResponse(watchPage(gate)) })),
+    );
+    expect(res.status).toBe("age_restricted");
+  });
+
+  it("the bot wall -> blocked; no tracks -> no_captions; gone -> unavailable; transport -> error", async () => {
+    const run = (r: Parameters<typeof router>[0]) => fetchPrimary({ id: "sampleVid_1", audioLanguage: null }, deps(router(r)));
+    const gone = playerBody({ status: "ERROR", reason: "This video is unavailable" });
+    const none = playerBody({ status: "OK", tracks: [] });
+    expect(
+      (await run({ player: () => jsonResponse(loginRequiredPlayer()), watch: () => htmlResponse(watchPage(loginRequiredPlayer())) })).status,
+    ).toBe("blocked");
+    expect((await run({ player: () => jsonResponse(none), watch: () => htmlResponse(watchPage(none)) })).status).toBe("no_captions");
+    expect((await run({ player: () => jsonResponse(gone), watch: () => htmlResponse(watchPage(gone)) })).status).toBe("unavailable");
+    const boom = (async () => {
+      throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+    }) as typeof fetch;
+    const failed = await fetchPrimary({ id: "sampleVid_1", audioLanguage: null }, deps(boom));
+    expect(failed.status).toBe("error");
+    expect(failed.detail).toBe("fetch failed: ECONNREFUSED");
   });
 });

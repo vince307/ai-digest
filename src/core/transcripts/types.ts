@@ -13,10 +13,14 @@ export interface ProbeVideo {
   lang: "pl" | "en";
 }
 
+/** Hides the userinfo of any URL (`scheme://user:pass@host`); no other change, no cap. */
+export function scrubUserinfo(text: string): string {
+  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1***@");
+}
+
 /** One line, no quotes or control characters, capped: safe inside `detail="..."`. */
 export function sanitizeDetail(text: string): string {
-  const flat = text
-    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1***@")
+  const flat = scrubUserinfo(text)
     .replace(/"/g, "'").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
   return flat.length > 200 ? `${flat.slice(0, 199)}\u2026` : flat;
 }
@@ -32,3 +36,6 @@ export interface TranscriptAttempt {
   chars?: number;
   detail?: string;
 }
+
+/** One mechanism's answer for the production chain; `language` is set whenever a track was picked. */
+export type MechanismResult = TranscriptAttempt & { ms: number };

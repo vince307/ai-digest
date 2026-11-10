@@ -1,3 +1,5 @@
+import { fetchFallback } from "./fallback";
+import { STDERR_AGE_GATE, rollingVtt } from "./doc-shaped-samples";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { probeFallback, vttText, type FallbackDeps, type YtDlpOutcome } from "./fallback";
@@ -136,5 +138,44 @@ describe("vttText", () => {
       "",
     ].join("\n");
     expect(vttText(vtt).trim()).toBe("Cześć i czołem.");
+  });
+});
+
+describe("fetchFallback", () => {
+  const PLV = { id: "eifcDbiHfFw", lang: "pl" };
+
+  it("argv asks for <lang>,<lang>-orig, or .*-orig without a language", async () => {
+    const withLang = harness({});
+    await fetchFallback(PLV, withLang.d);
+    expect(withLang.calls[0].args[withLang.calls[0].args.indexOf("--sub-langs") + 1]).toBe("pl,pl-orig");
+    const without = harness({});
+    await fetchFallback({ id: "x", lang: null }, without.d);
+    expect(without.calls[0].args[without.calls[0].args.indexOf("--sub-langs") + 1]).toBe(".*-orig");
+  });
+
+  it("the recorded rolling VTT -> ok, de-duplicated timestamped text, language from the file name", async () => {
+    const vtt = rec("ytdlp-ok-pl.vtt");
+    const res = await fetchFallback(PLV, harness({}, { "eifcDbiHfFw.pl-orig.vtt": vtt }).d);
+    expect(res.status).toBe("ok");
+    expect(res.mechanism).toBe("fallback");
+    expect(res.language).toBe("pl");
+    expect(res.text).toMatch(/^\[00:28\] /);
+    expect(res.chars).toBe(res.text!.length);
+  });
+
+  it("a rolling VTT with distinct words keeps every line once", async () => {
+    const res = await fetchFallback(PLV, harness({}, { "x.pl.vtt": rollingVtt() }).d);
+    expect(res.text).toBe("[00:01] alfa beta\n[00:03] gamma delta\n[00:05] epsilon");
+  });
+
+  it("the age gate on stderr -> age_restricted; the bot wall -> blocked", async () => {
+    expect((await fetchFallback(PLV, harness({ code: 1, stderr: STDERR_AGE_GATE }).d)).status).toBe("age_restricted");
+    expect((await fetchFallback(PLV, harness({ code: 1, stderr: STDERR_SIGN_IN }).d)).status).toBe("blocked");
+  });
+
+  it("a run ended by a signal names it (P6)", async () => {
+    const res = await fetchFallback(PLV, harness({ code: null, signal: "SIGKILL" }).d);
+    expect(res.status).toBe("error");
+    expect(res.detail).toContain("signal SIGKILL");
   });
 });
