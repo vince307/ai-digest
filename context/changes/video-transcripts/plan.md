@@ -580,10 +580,10 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Automated
 
-- [x] 3.1 Red first: the new fetcher cases fail, proxy and probe-runner tests pass
-- [x] 3.2 Green: transcripts tests pass with the probe cases unedited
-- [x] 3.3 Deliberate breaks (offset units, VTT de-dup, age before block, signal) go red and are restored
-- [x] 3.4 Local gate green (baseline + delta)
+- [x] 3.1 Red first: the new fetcher cases fail, proxy and probe-runner tests pass — 9515408
+- [x] 3.2 Green: transcripts tests pass with the probe cases unedited — 9515408
+- [x] 3.3 Deliberate breaks (offset units, VTT de-dup, age before block, signal) go red and are restored — 9515408
+- [x] 3.4 Local gate green (baseline + delta) — 9515408
 
 #### Manual
 
