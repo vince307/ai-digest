@@ -567,10 +567,10 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 
 #### Automated
 
-- [ ] 2.1 Red first: the new client, collect and store cases fail
-- [ ] 2.2 Green: those tests pass; no lookupLengths left in src
-- [ ] 2.3 Deliberate breaks (resolvePending without language, defaultLanguage read) go red and are restored
-- [ ] 2.4 Local gate green (baseline + delta)
+- [x] 2.1 Red first: the new client, collect and store cases fail
+- [x] 2.2 Green: those tests pass; no lookupLengths left in src
+- [x] 2.3 Deliberate breaks (resolvePending without language, defaultLanguage read) go red and are restored
+- [x] 2.4 Local gate green (baseline + delta)
 
 #### Manual
 

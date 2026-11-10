@@ -20,6 +20,12 @@ export class YouTubeError extends Error {
   }
 }
 
+export interface VideoFacts {
+  length: Length;
+  /** `snippet.defaultAudioLanguage` as returned (not normalised); null when absent or blank. */
+  audioLanguage: string | null;
+}
+
 export interface UploadedVideo {
   id: string;
   title: string;
@@ -29,7 +35,7 @@ export interface UploadedVideo {
 export interface YouTubeClient {
   resolveHandle(handle: string): Promise<{ channelId: string; uploadsPlaylistId: string }>;
   listUploads(playlistId: string): Promise<{ videos: UploadedVideo[]; hasMore: boolean }>;
-  lookupLengths(ids: string[]): Promise<Map<string, Length>>;
+  lookupVideos(ids: string[]): Promise<Map<string, VideoFacts>>;
   lookupChannel(by: ChannelLookup): Promise<ChannelInfo>;
 }
 
@@ -87,7 +93,7 @@ const videosSchema = z.object({
     .array(
       z.object({
         id: z.string(),
-        snippet: z.object({ liveBroadcastContent: z.string() }),
+        snippet: z.object({ liveBroadcastContent: z.string(), defaultAudioLanguage: z.string().optional() }),
         contentDetails: z.object({ duration: z.string() }),
       }),
     )
@@ -185,16 +191,18 @@ export function createYouTubeClient(opts: { apiKey: string; fetch: typeof fetch 
       };
     },
 
-    async lookupLengths(ids) {
+    async lookupVideos(ids) {
       // An id the API did not return (private, deleted) is a Map miss, distinct from "unknown".
-      const result = new Map<string, Length>();
+      const result = new Map<string, VideoFacts>();
       for (let i = 0; i < ids.length; i += BATCH) {
         const batch = ids.slice(i, i + BATCH);
         const body = await get("videos", { part: "contentDetails,snippet", id: batch.join(",") }, videosSchema);
         for (const item of body.items ?? []) {
           const seconds = parseIsoDuration(item.contentDetails.duration);
-          if (item.snippet.liveBroadcastContent !== "none" || seconds === null) result.set(item.id, "unknown");
-          else result.set(item.id, { seconds });
+          const language = item.snippet.defaultAudioLanguage?.trim();
+          const audioLanguage = language ? item.snippet.defaultAudioLanguage! : null;
+          const unknown = item.snippet.liveBroadcastContent !== "none" || seconds === null;
+          result.set(item.id, { length: unknown ? "unknown" : { seconds }, audioLanguage });
         }
       }
       return result;

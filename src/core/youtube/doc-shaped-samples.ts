@@ -61,6 +61,8 @@ export interface SampleLength {
   id: string;
   duration: string;
   live?: "none" | "upcoming" | "live";
+  audioLanguage?: string;
+  defaultLanguage?: string;
 }
 
 export function videosBody(entries: SampleLength[]) {
@@ -69,7 +71,11 @@ export function videosBody(entries: SampleLength[]) {
     items: entries.map((e) => ({
       kind: "youtube#video",
       id: e.id,
-      snippet: { liveBroadcastContent: e.live ?? "none" },
+      snippet: {
+        liveBroadcastContent: e.live ?? "none",
+        ...(e.defaultLanguage === undefined ? {} : { defaultLanguage: e.defaultLanguage }),
+        ...(e.audioLanguage === undefined ? {} : { defaultAudioLanguage: e.audioLanguage }),
+      },
       contentDetails: { duration: e.duration },
     })),
   };

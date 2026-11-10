@@ -2,7 +2,7 @@ import { decideByLength, isTooOld, type Length } from "./filter";
 import type { Sources } from "./config/sources";
 import type { ItemStore } from "./db/items";
 import type { ChannelCache } from "./youtube/channel-cache";
-import type { YouTubeClient } from "./youtube/client";
+import type { VideoFacts, YouTubeClient } from "./youtube/client";
 
 export type ChannelReport =
   | {
@@ -65,7 +65,7 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
   const old = new Set(fresh.filter((v) => isTooOld(v.publishedAt, current, maxAge)).map((v) => v.id));
   const pendingIds = store.pendingIds(entry.channelId);
   const lookupIds = [...new Set([...fresh.filter((v) => !old.has(v.id)).map((v) => v.id), ...pendingIds])];
-  const lengths = lookupIds.length > 0 ? await client.lookupLengths(lookupIds) : new Map<string, Length>();
+  const lengths = lookupIds.length > 0 ? await client.lookupVideos(lookupIds) : new Map<string, VideoFacts>();
   // Two or more ids asked and nothing back is a broken answer, not two dead videos.
   if (lookupIds.length >= 2 && lengths.size === 0) {
     throw new Error(`videos.list returned no items for ${lookupIds.length} ids asked`);
@@ -81,7 +81,7 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
         report.unavailable++;
         continue;
       }
-      const length: Length = found ?? "unknown";
+      const length: Length = found?.length ?? "unknown";
       const status = isOld ? "too_old" : decideByLength(length, minSec);
       const durationSec = status === "accepted" || status === "too_short" ? (length as { seconds: number }).seconds : null;
       const inserted = store.insertItem({
@@ -93,6 +93,7 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
         seenAt: current.toISOString(),
         kind: "video",
         durationSec,
+        audioLanguage: found?.audioLanguage ?? null,
         filterStatus: status,
       });
       if (!inserted) continue;
@@ -103,14 +104,15 @@ async function collectChannel(deps: CollectDeps, handle: string): Promise<Channe
       else report.pending++;
     }
     for (const id of pendingIds) {
-      const length = lengths.get(id);
-      if (length === undefined) {
+      const facts = lengths.get(id);
+      if (facts === undefined) {
         if (store.deletePending(id)) report.removed++;
         continue;
       }
+      const length = facts.length;
       const status = decideByLength(length, minSec);
       if (status === "pending") continue;
-      if (store.resolvePending(id, (length as { seconds: number }).seconds, status)) report.resolved++;
+      if (store.resolvePending(id, (length as { seconds: number }).seconds, facts.audioLanguage, status)) report.resolved++;
     }
   });
 

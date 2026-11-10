@@ -19,6 +19,7 @@ const item = (over: Partial<NewItem> = {}): NewItem => ({
   seenAt: "2026-11-07T06:00:00Z",
   kind: "video",
   durationSec: null,
+  audioLanguage: null,
   filterStatus: "pending",
   ...over,
 });
@@ -137,20 +138,31 @@ describe("item store", () => {
     expect(store.pendingIds("UC1")).toEqual(["a"]);
   });
 
-  it("resolvePending moves a pending row", () => {
+  it("resolvePending moves a pending row and stores the audio language", () => {
     const store = createItemStore(db);
     store.insertItem(item());
-    store.resolvePending("vid1", 600, "accepted");
-    expect(db.prepare("SELECT duration_sec, filter_status FROM items").get()).toEqual({
+    store.resolvePending("vid1", 600, "de", "accepted");
+    expect(db.prepare("SELECT duration_sec, filter_status, audio_language FROM items").get()).toEqual({
       duration_sec: 600,
       filter_status: "accepted",
+      audio_language: "de",
     });
+  });
+
+  it("insertItem stores the audio language as given, and null when absent", () => {
+    const store = createItemStore(db);
+    store.insertItem(item({ id: "a", audioLanguage: "pl-PL" }));
+    store.insertItem(item({ id: "b" }));
+    expect(db.prepare("SELECT id, audio_language FROM items ORDER BY id").all()).toEqual([
+      { id: "a", audio_language: "pl-PL" },
+      { id: "b", audio_language: null },
+    ]);
   });
 
   it("resolvePending leaves a non-pending row unchanged", () => {
     const store = createItemStore(db);
     store.insertItem(item({ filterStatus: "too_short", durationSec: 100 }));
-    store.resolvePending("vid1", 900, "accepted");
+    store.resolvePending("vid1", 900, "en", "accepted");
     expect(db.prepare("SELECT duration_sec, filter_status FROM items").get()).toEqual({
       duration_sec: 100,
       filter_status: "too_short",
@@ -172,9 +184,9 @@ describe("item store", () => {
     const store = createItemStore(db);
     store.insertItem(item({ id: "p" }));
     store.insertItem(item({ id: "d", filterStatus: "too_short", durationSec: 100 }));
-    expect(store.resolvePending("p", 600, "accepted")).toBe(true);
-    expect(store.resolvePending("d", 900, "accepted")).toBe(false);
-    expect(store.resolvePending("missing", 900, "accepted")).toBe(false);
+    expect(store.resolvePending("p", 600, null, "accepted")).toBe(true);
+    expect(store.resolvePending("d", 900, null, "accepted")).toBe(false);
+    expect(store.resolvePending("missing", 900, null, "accepted")).toBe(false);
   });
 
   it("knownIds answers a mixed list in one call and an empty list with an empty set", () => {

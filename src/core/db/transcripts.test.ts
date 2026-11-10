@@ -22,6 +22,7 @@ const addItem = (over: Partial<NewItem> & { id: string }) =>
     seenAt: "2026-11-07T06:00:00Z",
     kind: "video",
     durationSec: 600,
+    audioLanguage: null,
     filterStatus: "accepted",
     ...over,
   });
