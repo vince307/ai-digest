@@ -1,10 +1,10 @@
 ---
 change_id: markdown-weekly-digest
 title: Tygodniowy digest w Markdownie od poprzedniego digestu
-status: impl_reviewed
+status: archived
 created: 2026-11-11
 updated: 2026-11-11
-archived_at: null
+archived_at: 2026-11-11T11:17:07Z
 ---
 
 ## Notes

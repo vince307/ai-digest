@@ -49,7 +49,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | S-02 | add-source-command       | dodać źródło jedną komendą, podając jego URL                            | S-01          | FR-002                         | done     |
 | S-03 | video-transcripts        | pobrać i zachować transkrypt zebranego filmu, także mechanizmem zapasowym | F-03, S-01    | FR-004, FR-014                 | done |
 | S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | done |
-| S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | planning |
+| S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | done |
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | proposed |
 | S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | proposed |
 | S-08 | failed-item-retries      | polegać na ponawianiu nieudanych pozycji z limitem prób                 | S-05          | FR-013                         | proposed |
@@ -184,7 +184,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zakres „od poprzedniego digestu” zastępuje tydzień kalendarzowy, więc błąd granicy zgubiłby lub powtórzył pozycje.
-- **Status:** planning
+- **Status:** done
 
 ### S-06: Dostarczenie digestu e-mailem
 
@@ -249,10 +249,10 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | S-02       | add-source-command      | Dodawać źródło jedną komendą                 | done                  | Zarchiwizowane 2026-11-07; scalane przez PR po zielonym CI; otwarte potwierdzenie autora (wiersz 4.10) |
 | S-03       | video-transcripts       | Pobierać i zachowywać transkrypty filmów     | done                  | Zarchiwizowane 2026-11-10; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Otwarte wiersze właściciela 5.10 (ryzyko warunków YouTube, wpis do PRD), 5.11 (SQLite zamiast plików, ponowienie `no_captions` po 48 h), 5.12 (pierwsze `pnpm run transcripts` na `data/`). Follow-upy 9–12 z wyzwalaczami S-07/S-08 |
 | S-04       | video-verdict-summary   | Streszczać film z werdyktem                  | done                  | Zarchiwizowane 2026-11-10; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Komenda `pnpm run summarise [<video-id>] [--force]`, tabela `summaries` (migracja 0003), obraz tylko z Claude z SDK 2.1.322. Otwarte wiersze właściciela 5.8 (jakość werdyktów, `tuning.md`), 5.9 (ścieżka `CLAUDE_CODE_OAUTH_TOKEN`, S-07), 5.10 (retencja), 5.11 (odstępstwa od planu roboczego), 5.12 (`minimumReleaseAgeExclude`), 5.13 (zachować lub przywrócić `data/ai-digest.db`). Follow-upy 1–8 |
-| S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | yes                   | S-04 zrobione (streszczenia z werdyktem w tabeli `summaries`, komenda `pnpm run summarise`); następny krok: `/10x-new markdown-weekly-digest`. Follow-upy z `Trigger: S-05` w `context/archive/2026-11-10-video-verdict-summary/follow-ups/review-fixes.md` i S-03 #6 |
-| S-06       | digest-email-delivery   | Wysyłać digest e-mailem i ponawiać wysyłkę   | no                    | Czeka na S-05                            |
+| S-05       | markdown-weekly-digest  | Budować tygodniowy digest w Markdownie       | done                  | Zarchiwizowane 2026-11-11; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Komenda `pnpm run build-digest`, tabele `digests`/`digest_items` (migracja 0004), plik `digest/<rok>-W<tydzień>.md`. Otwarte wiersze właściciela 4.13 (pierwszy prawdziwy digest, jednorazowy próg), 4.14 (odstępstwa od § 5 planu roboczego). Follow-upy 1, 2, 8 → S-06; 3, 4 → S-08 |
+| S-06       | digest-email-delivery   | Wysyłać digest e-mailem i ponawiać wysyłkę   | yes                   | S-05 zrobione (`pnpm run build-digest`, tabela `digests` z `sent_at`). Następny krok: `/10x-new digest-email-delivery`. Follow-upy z `Trigger: S-06` w `context/archive/2026-11-11-markdown-weekly-digest/follow-ups/review-fixes.md`: #1 wysłany digest nie rośnie, #2 HTML z tego samego Markdownu, #8 escapowanie HTML w tekście z zewnątrz przed `marked` |
 | S-07       | automatic-friday-run    | Uruchamiać digest automatycznie w piątek     | no                    | Czeka na S-06 i F-02                     |
-| S-08       | failed-item-retries     | Ponawiać nieudane pozycje z limitem prób     | no                    | Czeka na S-05                            |
+| S-08       | failed-item-retries     | Ponawiać nieudane pozycje z limitem prób     | yes                   | S-05 zrobione (sekcja „Bez transkryptu”, liczniki `held` dla `blocked`/`error`). Następny krok: `/10x-new failed-item-retries`. Follow-upy z `Trigger: S-08` w `context/archive/2026-11-11-markdown-weekly-digest/follow-ups/review-fixes.md` (#3 limit prób w predykacie `no_transcript`, #4 jednorazowy próg) oraz w `context/archive/2026-11-11-observability-fixes/follow-ups/review-fixes.md` |
 | S-09       | blog-post-summaries     | Streszczać wpisy z blogów                    | no                    | Czeka na S-07                            |
 
 ## Open Roadmap Questions
@@ -290,3 +290,4 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **F-03: (foundation) transkrypty pobierają się z docelowego serwera przez pośrednika w sieci domowej autora** — Archived 2026-11-09 → `context/archive/2026-11-09-transcript-home-proxy/`; kroki właściciela zrobione 2026-11-10 (deploy/README.md § 14): pośrednik na stale włączonym urządzeniu w prywatnej sieci autora, sonda z serwera przez pośrednika 8/8 ok (§ 12). Lesson: —.
 - **S-03: Autor może pobrać transkrypt zebranego filmu z mechanizmem zapasowym, a transkrypt zostaje zachowany; film bez transkryptu jest oznaczony.** — Archived 2026-11-10 → `context/archive/2026-11-10-video-transcripts/`. Lesson: —.
 - **S-04: Autor może streścić pojedynczy film po polsku, z werdyktem watch/skim/skip i powodem, zachować wynik oraz stroić prompt na prawdziwych filmach.** — Archived 2026-11-10 → `context/archive/2026-11-10-video-verdict-summary/`. Lesson: —.
+- **S-05: Autor może zbudować na dysku digest wszystkiego od poprzedniego digestu, oznaczony tygodniem wysyłki i pogrupowany według werdyktu; błąd pozycji nie zatrzymuje budowy.** — Archived 2026-11-11 → `context/archive/2026-11-11-markdown-weekly-digest/`. Lesson: —.
