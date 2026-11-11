@@ -711,12 +711,12 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 - [x] 1.1 Red first: the new engine error cases fail, other files pass — 4a335c1
 - [x] 1.2 Green: the phase's test files pass; client.test.ts key tests unchanged — 4a335c1
-- [x] 1.3 Deliberate breaks (numeric code, missing redact, no per-video catch) go red and are restored — 4a335c1
+- [x] 1.3 Deliberate breaks (numeric code, missing redact, no per-video catch) go red and are restored — 4a335c1 (correction at impl review: break (b) stayed green, because `client.ts` `fail()` redacts the whole message again; the layer is pinned by `fatal.test.ts` "applies redact to every part and scrubs userinfo", red when `describeError` skips `redact`, and the end result by `client.test.ts` "a key inside a cause message is redacted")
 - [x] 1.4 Local gate green (baseline + delta) — 4a335c1
 
 #### Manual
 
-- [ ] 1.5 [reviewer] No inspect, stack or URL in describeError; stored details sanitized; no test opens data/
+- [x] 1.5 [reviewer] No inspect, stack or URL in describeError; stored details sanitized; no test opens data/ — c3c44dd (impl review: `fatal.ts` `describeError` adds no stack/inspect/URL; stored details go through `sanitizeDetail` in `chain.ts`/`run-transcripts.ts`; tests open only `mkdtemp` databases)
 
 ### Phase 2: Transcript classification, test-first
 
@@ -731,7 +731,7 @@ stay terminal (no data fix; transcripts ran only by hand).
 #### Manual
 
 - [ ] 2.6 [reviewer] (CI at ship) image log has the fake-proxy PASS line and ALL PASSED
-- [ ] 2.7 [reviewer] No migration or CHECK change; deploy/README.md § 12 matches the probe detail
+- [x] 2.7 [reviewer] No migration or CHECK change; deploy/README.md § 12 matches the probe detail — c3c44dd (impl review: no file under `src/core/db/migrations` changed; § 12 text matches `primary.ts` `errorDetail`)
 
 ### Phase 3: Summarise SDK boundary, test-first
 
@@ -744,7 +744,7 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 #### Manual
 
-- [ ] 3.5 [reviewer] No real query in tests; no env value or token in reasons; API-key refusal unchanged
+- [x] 3.5 [reviewer] No real query in tests; no env value or token in reasons; API-key refusal unchanged — c3c44dd (impl review: `agent.test.ts` imports `query` as a type only; no reason is built from env; the CLI stderr tail is scrubbed of URL userinfo only, follow-up 24; `run-summarise.ts` refusal unchanged)
 
 ### Phase 4: Local CI signal, test-first
 

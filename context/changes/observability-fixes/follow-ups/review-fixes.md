@@ -56,3 +56,14 @@ Each item ends with its trigger line; later slices grep for them.
 - Closed: `2026-11-10-video-transcripts` #12 (the 200-character cap cut the `fallback:` half): Phase 2, per-half cap.
 - Closed in part: `2026-11-10-video-transcripts` #10, the exception-in-batch half (Phase 1); its streak-of-`error` and per-run cap half stays open under its own S-07/S-08 trigger.
 - Carried: `2026-11-10-video-verdict-summary` #8 (prompt-input hardening): its "next edit of `src/core/summarise/`" trigger fired in Phase 3, but it is prompt-input and store hardening in `input.ts` and `summaries.ts` `get`/`save`, not observability; its other trigger S-05 (first reader of `summaries`) stands.
+
+## From the implementation review (2026-11-11)
+
+24. `src/core/summarise/agent.ts` `oneLine`/`tailSuffix` and the `is_error` reason: the CLI stderr tail and `result` text are scrubbed of URL userinfo only (no token-shaped redaction, no `"`/control-character strip), and the `is_error` reason (detail + `errors`) has no cap on the total; `run-summarise.ts` prints it inside `reason="…"`, so a quote breaks the key=value line.
+   Trigger: S-05 (first reader of summarise output), or the next edit of `src/core/summarise/agent.ts`
+25. `scripts/image-smoke.sh` CONNECT-403 check counts `403` anywhere on the row (`ms=1403` would match); tighten to the `Proxy response (403)` text.
+   Trigger: next edit of `scripts/image-smoke.sh` (with item 14)
+26. `describeError` is not used everywhere an error becomes text: `transcripts/fallback.ts` internal catches in `probeFallback`/`fetchFallback`, the `openDatabase` catches of `run-transcripts.ts`/`run-summarise.ts`, `run-add-source.ts`, `collect.ts` channel reason still keep `err.message` only (a `SQLITE_*` or spawn `code` is lost).
+   Trigger: next edit of any of those files, or a bare `fetch failed`/`database is locked` line without a code seen in a log
+27. `scripts/ci-local.sh`: a root commit's `rev-list --parents` line has no parent, so `cut -f2-` yields the sha itself and `reuse_from` compares it with itself; the lock-holder check matches `*ci-local.sh*` anywhere in the command line (an editor on a reused pid keeps the lock "alive").
+   Trigger: next change to the lock or reuse code of `scripts/ci-local.sh` (with item 11)
