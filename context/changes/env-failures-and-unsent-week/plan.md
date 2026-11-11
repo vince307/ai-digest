@@ -83,7 +83,7 @@ From `research.md` (anchors are file + symbol):
 - No classification of transcripts `detail` strings; no edit of `primary.ts`, `fallback.ts`, `chain.ts`
   (observability-fixes #22 stays open).
 - No migration; no persisted `env|item` class on a row (audit suggestion "exhausted z powodem env|item").
-- No immediate batch stop on a single 529/5xx (stop stays the 3-in-a-row streak; `[human]` row 3.14).
+- No immediate batch stop on a single 529/5xx (stop stays the 3-in-a-row streak; `[human]` row 4.8).
 - No `agent.ts` reason redaction or cap change (observability-fixes #24, carried) and no digest-language work
   (markdown-weekly-digest #6, carried).
 - No change to `ATTEMPT_LIMIT`, the 48 h `no_captions` rule, `build-digest` membership, the explicit-send path,
@@ -94,9 +94,10 @@ From `research.md` (anchors are file + symbol):
 ## Implementation Approach
 
 Three test-first vertical phases, each with its `AGENTS.md` entry: transcripts (creates the shared pending-failure
-helper), summarise (failure class in `agent.ts` + the same helper), send (older-week catch-up), the last one closing
-with follow-ups bookkeeping, scope check and the seam sweep. Research proposed a fourth docs-only phase; it is folded
-into the three (each phase documents its own command; docs alone are too thin to pay a phase's fixed cost).
+helper), summarise (failure class in `agent.ts` + the same helper), send (older-week catch-up); then a short `impl`
+Phase 4 for follow-ups bookkeeping, scope check and the seam sweep (split out by the plan review so every phase's
+driver fits its work and Phase 3 stays sized for one agent). Research's docs-only phase stays folded: each phase
+documents its own command.
 
 ## Critical Implementation Details
 
@@ -261,17 +262,16 @@ video in the same batch succeeds; never in a stopped batch, never with an id; it
 
 ---
 
-## Phase 3: Send catches up certainly-unsent older weeks; docs, follow-ups and seam sweep, test-first
+## Phase 3: Send catches up certainly-unsent older weeks, test-first
 
 Driver: tdd
-Driver why: `unsentOlder` returns labels only and automatic `send` never sends an older week; store and `run-send` tests with the local `smtp-server` can fail first (docs, follow-ups and the seam sweep ride on the same phase).
+Driver why: `unsentOlder` returns labels only and automatic `send` never sends an older week; store and `run-send` tests with the local `smtp-server` can fail first.
 Full e2e in phase gate: no
 
 ### Overview
 
 SE-1: automatic `send` sends certain older weeks oldest first before the current week, alarms on uncertain ones,
-stops on the first older-week send failure. Then `AGENTS.md`, follow-ups bookkeeping and the seam sweep of all
-three phases.
+stops on the first older-week send failure; its `AGENTS.md` entry. (Bookkeeping and the seam sweep are Phase 4.)
 
 ### Changes Required:
 
@@ -316,7 +316,37 @@ week without a row, or a digest file that cannot be composed).
 certain older weeks sent oldest first before the current week; an uncertain one printed as `uncertain` (exit 1,
 `send <week>` by hand), never auto-sent; the first older-week failure stops the run; exit-code list updated.
 
-#### 4. Follow-ups bookkeeping
+### Success Criteria:
+
+#### Automated Verification:
+
+- Red first: with only the tests changed, `node_modules/.bin/vitest run src/core/db/digests.test.ts src/core/run-send.test.ts` fails on the new cases
+- Green: the same command passes
+- Deliberate break + meta-check: (a) send an uncertain older week (skip the `sendStartedAt` check) → the uncertain case red; (b) continue after an older-week send failure → the RCPT-550 case red (meta-check: it counts the server's received messages, not output lines); (c) `ORDER BY week DESC` → the order case red; (d) `verify()` per week → the verify-once case red. Each restored
+- `AGENTS.md` send entry: `rg -n "never sent automatically|unsent older week" AGENTS.md src/core` prints nothing; `rg -n "oldest first" AGENTS.md` prints the `send` line
+- Deliberate break (docs): put `unsent older week` back into `AGENTS.md` → the `rg` check prints it; restore
+- Local gate green in contract order (sandbox disabled for Vitest; baseline 41 files + 0, + Phase 1–3 tests); `pnpm build`
+
+#### Manual Verification:
+
+- [reviewer] Explicit `send <week>` path unchanged (diff of its branch reviewed); no test uses a real SMTP host; no test opens `data/ai-digest.db`
+
+---
+
+## Phase 4: Follow-ups bookkeeping and seam sweep
+
+Driver: impl
+Driver why: follow-up files, a read-only sweep of Phases 1–3 and the scope check change no behaviour a failing test could lead; any stale comment found is fixed in place.
+Full e2e in phase gate: no
+
+### Overview
+
+Close the follow-ups this change answers, carry the ones it fires but does not fix, and sweep the seams of all
+three code phases before impl-review.
+
+### Changes Required:
+
+#### 1. Follow-ups bookkeeping
 
 **Files**: `context/archive/2026-11-11-failed-item-retries/follow-ups/review-fixes.md`,
 `context/archive/2026-11-11-digest-email-delivery/follow-ups/review-fixes.md`,
@@ -333,9 +363,9 @@ src/core/summarise/agent.ts or summaries.ts`; (3) residual risk: a queue holding
 without bound (`runTranscripts`, `runSummarise`) — `Trigger: S-07 logs showing the same video failing uncounted in
 7 consecutive daily runs`; (4) S-07 must map the `send` exit 1 uncertain-older-week line to its failure mail —
 `Trigger: S-07`; (5) an environment failure stops a batch after 3 in a row, not at once like 429 —
-`Trigger: owner reversing [human] 3.14, or logs showing 529 bursts that waste calls`.
+`Trigger: owner reversing [human] 4.8, or logs showing 529 bursts that waste calls`.
 
-#### 5. Seam sweep (all phases)
+#### 2. Seam sweep (all phases)
 
 **Intent**: One rule-R implementation (`pending-failures.ts`) used by both runners, no second copy; no stale comment
 claiming every `blocked`/`error` or every non-auth/limit failure spends an attempt (`transcripts.ts`,
@@ -347,11 +377,6 @@ claiming every `blocked`/`error` or every non-auth/limit failure spends an attem
 
 #### Automated Verification:
 
-- Red first: with only the tests changed, `node_modules/.bin/vitest run src/core/db/digests.test.ts src/core/run-send.test.ts` fails on the new cases
-- Green: the same command passes
-- Deliberate break + meta-check: (a) send an uncertain older week (skip the `sendStartedAt` check) → the uncertain case red; (b) continue after an older-week send failure → the RCPT-550 case red (meta-check: it counts the server's received messages, not output lines); (c) `ORDER BY week DESC` → the order case red; (d) `verify()` per week → the verify-once case red. Each restored
-- `AGENTS.md` send entry: `rg -n "never sent automatically|unsent older week" AGENTS.md src/core` prints nothing; `rg -n "oldest first" AGENTS.md` prints the `send` line
-- Deliberate break (docs): put `unsent older week` back into `AGENTS.md` → the `rg` check prints it; restore
 - Seam sweep: `rg -ln "pending-failures" src/core` lists both runners; `rg -n "attempts \+ 1" src/core/db/transcripts.ts` shows only the counted paths; the stale-comment and unused-export checks above pass by reading the named symbols
 - Follow-ups: `rg -c "Closed by env-failures-and-unsent-week" context/archive` ≥ 5 lines across the two files; the new `follow-ups/review-fixes.md` has 5 `Trigger:` lines
 - `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` prints PASS
@@ -360,12 +385,12 @@ claiming every `blocked`/`error` or every non-auth/limit failure spends an attem
 
 #### Manual Verification:
 
-- [reviewer] Explicit `send <week>` path unchanged (diff of its branch reviewed); no test uses a real SMTP host; no test opens `data/ai-digest.db`
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> gate` has a line matching `Test Files .*passed` and none matching `Test Files .*failed` — seen as `Test Files  41 passed (41)` (with ANSI colour codes) in `scripts/ci-local.sh --log 444cb8b2848d3410c6117ffee6ee438b9f8e4341 gate`
 - [human] Accept the residual risk against PRD FR-013's literal text (a never-transcribable video is not retried without end): under rule R a queue holding only stuck videos, with no other video passing, is retried daily without spending attempts — accepted, bounded again as soon as any new video passes; or ask for a bound
 - [human] Confirm: an environment failure stops the batch after 3 in a row (the existing streak, no attempt spent), not at once like a 429 — the reading of failed-item-retries #9 „partia staje jak przy 429”; or ask for an immediate stop on 529/5xx
+- [human] Confirm the remaining product readings of the owner decisions, or reverse one: (a) rule R counts an environment-class failure (an IP block, an explicit 529/5xx) when another video in the same batch passes — so an intermittent block or overload spends attempts on the videos it hits, per #9 „film, który pada sam, gdy inne przechodzą, dalej liczy się normalnie” (alternative: never count an explicit 529/5xx/`overloaded` summarise failure, rule R only for status-less and thrown ones); (b) a single-id run never counts an environment failure (transcripts: no failure at all); (c) SE-1 order: an uncertain older week alarms (exit 1) and does not block later weeks, the first certain-send failure of an older week stops the run before the current week, an older week that cannot be composed is skipped with exit 2, worst exit code wins
 
-**Implementation Note**: The Phase 1 live check needs the sandbox disabled for `pnpm`; the root is an absolute
+**Implementation Note** (Phase 1): the live check needs the sandbox disabled for `pnpm`; the root is an absolute
 literal path (profile § 8: `$TMPDIR` differs between sandboxed and unsandboxed calls).
 
 ---
@@ -419,13 +444,19 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 - **Stuck-only queue** (rule R residual): videos that always fail, with no other video passing in any run, are
   retried daily without bound. Bounded again as soon as a new video passes (new videos arrive most days). `[human]`
-  row 3.13 and follow-up (3).
+  row 4.7 and follow-up (3).
 - **A video that fails alone among passing ones still counts**, so a mislabelled 403 on one video
   (failed-item-retries #3, observability-fixes #21) still spends attempts — intended (follow-up #9).
 - **Item failures behind an env streak**: an item-class summarise failure counts at once even inside an outage;
   an item-like transcripts `error` (`empty transcript`) is pending like any other `error`.
 - **Many old certain weeks** would all be mailed in one run; none exists today (orchestrator facts). An SMTP
   failure on the first stops the run, so an outage is hit once per run.
+- **Partial outage spends attempts** (plan review F2): rule R counts an environment-class failure whenever another
+  video in the same batch passes, so an intermittent YouTube block or an intermittent Claude 529 spends attempts on
+  the videos it hits (a full outage spends none). Literal reading of #9's last sentence; `[human]` row 4.9 (a)
+  names the alternative for explicit 529/5xx.
+- **An older week that cannot be composed** (file missing) is skipped with exit 2 on every automatic run until fixed
+  by hand; it never blocks later weeks. S-07's failure mail carries it.
 - **529 classification** relies on the `is_error` result or a throw; whether the CLI reports a 529 as either is
   unproven at runtime, and both are environment, so the class holds either way.
 
@@ -440,12 +471,12 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
   consume attempts and limit 3 stays; every bound available without a migration (counting at a pass-less natural
   end, a time cap from `last_attempt_at`) would spend attempts during a real outage that ends without a pass,
   contradicting that decision; the queue gets a pass as soon as any new video arrives. Against PRD FR-013's literal
-  text in that corner → `[human]` row 3.13, follow-up (3). Would change it: S-07 logs showing the same video
+  text in that corner → `[human]` row 4.7, follow-up (3). Would change it: S-07 logs showing the same video
   uncounted in 7 consecutive daily runs, or the owner asking for a bound (then a persisted outage-run counter,
   migration 0007).
 - **Stop on environment failures = the existing 3-in-a-row streak, not an immediate stop.** Rejected: 529/5xx as
   `limit` (one 529 after two in-call tries on one video would end the whole batch). Reading of #9 „partia staje
-  jak przy 429” → `[human]` row 3.14. Would change it: the owner asking for an immediate stop, or logs showing 529
+  jak przy 429” → `[human]` row 4.8. Would change it: the owner asking for an immediate stop, or logs showing 529
   bursts that waste calls before the streak trips.
 - **Single id = a batch of one** (failing transcripts never counted; summarise environment never counted, item
   counted). Rejected: research's "keep counting" (a manual try during an outage would spend an attempt, against the
@@ -466,9 +497,9 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
   Would change it: a built-but-unsent old week found on any database before S-07.
 - **No migration** (research D6). Would change it: the owner asking for a stored `env|item` class or an outage
   counter.
-- **Three phases** (research proposed four): the docs phase is folded into each command's phase; bookkeeping and the
-  seam sweep ride on Phase 3. Would change it: Phase 3's agent nearing its context limit (cut: send code first,
-  bookkeeping second).
+- **Four phases** (research proposed four with a docs-only one; the plan had three; the plan review split
+  bookkeeping and the seam sweep out of Phase 3 into an `impl` Phase 4): docs stay folded into each command's phase.
+  Would change it: none expected.
 - **No interview, no sub-agents**: research answered every codebase question; the skill's complexity/budget/structure
   questions are replaced by these decisions (unattended run; complexity MEDIUM). No live summarise check: a
   dead-proxy run could not guarantee zero real model calls if the CLI ignored the proxy; tests cover the class.
@@ -507,7 +538,7 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 - [ ] 2.6 [reviewer] limit/auth never recorded; reasons and scrubbing unchanged; one shared rule-R helper; API key handling unchanged
 
-### Phase 3: Send catches up certainly-unsent older weeks; docs, follow-ups and seam sweep, test-first
+### Phase 3: Send catches up certainly-unsent older weeks, test-first
 
 #### Automated
 
@@ -516,15 +547,25 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 - [ ] 3.3 Deliberate breaks (send uncertain, continue after failure, newest first, verify per week) go red and are restored
 - [ ] 3.4 AGENTS.md send entry: no "never sent automatically"/"unsent older week", catch-up rule present
 - [ ] 3.5 Deliberate break (docs) is caught and restored
-- [ ] 3.6 Seam sweep: one rule-R helper in both runners, no stale comments, no unused export
-- [ ] 3.7 Follow-ups: Closed lines in the two archived files, new review-fixes.md with 5 Trigger lines
-- [ ] 3.8 validate-rule-files.sh PASS
-- [ ] 3.9 Scope: diff lists only the planned files
-- [ ] 3.10 Local gate green (baseline + all deltas)
+- [ ] 3.6 Local gate green (baseline + Phase 1–3 deltas)
 
 #### Manual
 
-- [ ] 3.11 [reviewer] Explicit send path unchanged; no real SMTP host; no test opens data/
-- [ ] 3.12 [reviewer] (CI at ship) gate log Test Files passed, none failed
-- [ ] 3.13 [human] Accept the stuck-only-queue residual risk against PRD FR-013's literal text, or ask for a bound
-- [ ] 3.14 [human] Confirm environment failures stop the batch after 3 in a row (not at once like 429), or ask for an immediate stop
+- [ ] 3.7 [reviewer] Explicit send path unchanged; no real SMTP host; no test opens data/
+
+### Phase 4: Follow-ups bookkeeping and seam sweep
+
+#### Automated
+
+- [ ] 4.1 Seam sweep: one rule-R helper in both runners, no stale comments, no unused export
+- [ ] 4.2 Follow-ups: Closed lines in the two archived files, new review-fixes.md with 5 Trigger lines
+- [ ] 4.3 validate-rule-files.sh PASS
+- [ ] 4.4 Scope: diff lists only the planned files
+- [ ] 4.5 Local gate green (baseline + all deltas)
+
+#### Manual
+
+- [ ] 4.6 [reviewer] (CI at ship) gate log Test Files passed, none failed
+- [ ] 4.7 [human] Accept the stuck-only-queue residual risk against PRD FR-013's literal text, or ask for a bound
+- [ ] 4.8 [human] Confirm environment failures stop the batch after 3 in a row (not at once like 429), or ask for an immediate stop
+- [ ] 4.9 [human] Confirm rule R counting under partial outages, single id never counting env failures, and the SE-1 order, or reverse one

@@ -28,13 +28,13 @@ stops the run.
 | --- | --- | --- | --- |
 | Which failures are environment | Transcripts: decided by the batch, not by `detail`; summarise: class bit in `agent.ts` | Transcripts `detail` is merged free text; the SDK result gives summarise a clean signal | Research |
 | Counting rule (rule R) | Pending; counted on a later pass, dropped on `stopped:`, counted at natural end only with a pass | Keeps owner rule and #9's bound for a lone stuck video | Research |
-| Stuck-only queue residual | Accepted, `[human]` row 3.13 | Every migration-free bound would spend attempts in a real outage | Plan |
-| Stop on env failures | Existing 3-in-a-row streak, not immediate | One 529 on one video should not end the batch; `[human]` row 3.14 | Research / Plan |
+| Stuck-only queue residual | Accepted, `[human]` row 4.7 | Every migration-free bound would spend attempts in a real outage | Plan |
+| Stop on env failures | Existing 3-in-a-row streak, not immediate | One 529 on one video should not end the batch; `[human]` row 4.8 | Research / Plan |
 | Single id | Batch of one: env never counted, item counted | Owner rule holds for manual tries too | Plan (against research) |
 | SE-1 sequence | Oldest first; uncertain → alarm, continue; send failure → stop; compose failure → skip, exit 2 | Order never inverted, SMTP outage hit once | Research |
 | Pre-0006 weeks | Auto-sent literally; none exists (server W46 sent, local v3) | Orchestrator facts | Plan |
 | Migration | None | 0002 allows 0 attempts; uncounted summary failure leaves no row | Research |
-| Phases | 3 (research proposed 4) | Docs folded into each command's phase | Plan |
+| Phases | 4 (plan review split bookkeeping + sweep out of Phase 3) | Docs folded into each command's phase; Phase 4 is `impl` | Plan / plan review |
 
 ## Scope
 
@@ -58,14 +58,15 @@ week, with one lazy `verify()` and worst-code exit.
 | --- | --- | --- |
 | 1. Transcripts rule R (tdd) | Outage spends no transcript attempt; #6 fixed; dead-proxy live check | Ordering of record → line → settle → streak |
 | 2. Summarise class + rule R (tdd) | 529/5xx/throw uncounted unless others succeed; #1 closed | Misclassifying an SDK error branch |
-| 3. Send catch-up + docs + sweep (tdd) | Older certain weeks sent oldest first, uncertain alarmed; follow-ups, seam sweep | Exit-code precedence across weeks |
+| 3. Send catch-up + docs (tdd) | Older certain weeks sent oldest first, uncertain alarmed | Exit-code precedence across weeks |
+| 4. Follow-ups + seam sweep (impl) | Closed/carried follow-ups, one rule-R helper, scope check | A stale comment left behind |
 
 **Prerequisites:** branch `feat/env-failures-and-unsent-week` from `main` at `7acf013`; local `smtp-server` dev dependency (present).
-**Estimated effort:** 3 implement sessions plus review.
+**Estimated effort:** 4 implement sessions (the 4th short) plus review.
 
 ## Open Risks & Assumptions
 
-- A queue of only stuck videos retries daily without bound until a new video passes (`[human]` 3.13).
+- A queue of only stuck videos retries daily without bound until a new video passes (`[human]` 4.7).
 - Whether the CLI reports a 529 as an `is_error` result or a throw is unproven; both are environment.
 - Several old certain weeks would all be mailed in one run; none exists today.
 
