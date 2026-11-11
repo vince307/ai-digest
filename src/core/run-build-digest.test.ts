@@ -346,6 +346,54 @@ describe("containment and failures", () => {
   });
 });
 
+describe("sent-week rule", () => {
+  const markSent = (label: string) =>
+    withDb((db) => db.prepare("UPDATE digests SET sent_at = '2026-11-14T07:00:00Z', send_started_at = '2026-11-14T07:00:00Z' WHERE week = ?").run(label));
+  const markStartedOnly = (label: string) =>
+    withDb((db) => db.prepare("UPDATE digests SET send_started_at = '2026-11-14T07:00:00Z' WHERE week = ?").run(label));
+  const builtAt = (label: string) =>
+    withDb((db) => (db.prepare("SELECT built_at b FROM digests WHERE week = ?").get(label) as { b: string }).b);
+
+  const guarded = (mark: (label: string) => unknown) => {
+    ready(1);
+    build(W46);
+    mark("2026-W46");
+    const before = read("2026-W46");
+    const builtBefore = builtAt("2026-W46");
+    const old = new Date("2026-01-01T00:00:00Z");
+    utimesSync(digestFile("2026-W46"), old, old);
+    ready(2);
+    const r = build(new Date("2026-11-14T05:00:00Z"));
+    expect(r.code).toBe(0);
+    expect(r.out).toEqual(["build-digest: week=2026-W46 already sent; nothing added"]);
+    expect(read("2026-W46")).toBe(before);
+    expect(statSync(digestFile("2026-W46")).mtime.getTime()).toBe(old.getTime());
+    expect(builtAt("2026-W46")).toBe(builtBefore);
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(1);
+    // the item is not lost: next week lists it
+    expect(build(W47).code).toBe(0);
+    expect(read("2026-W47")).toContain("Film 2");
+    expect(read("2026-W46")).not.toContain("Film 2");
+  };
+
+  it("a sent week takes no claims, keeps its file and built_at, and the item lands in the next week", () => {
+    guarded(markSent);
+  });
+
+  it("a week with only send_started_at set is guarded the same way", () => {
+    guarded(markStartedOnly);
+  });
+
+  it("an unsent week still rebuilds as before", () => {
+    ready(1);
+    build(W46);
+    ready(2);
+    const r = build(new Date("2026-11-14T05:00:00Z"));
+    expect(r.out[0]).toContain("added=1 listed=2");
+    expect(read("2026-W46")).toContain("Film 2");
+  });
+});
+
 describe("real entry point under tsx", () => {
   const tsx = join(REPO, "node_modules/.bin/tsx");
   const cli = join(REPO, "src/core/cli.ts");

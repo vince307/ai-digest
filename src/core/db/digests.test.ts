@@ -385,3 +385,81 @@ describe("entries", () => {
     expect(store.entries("2030-W01")).toEqual([]);
   });
 });
+
+describe("send state", () => {
+  const T1 = new Date("2026-11-16T06:00:00Z");
+  const T2 = new Date("2026-11-17T06:00:00Z");
+  const week = (w: string) => store.saveDigest(w, `digest/${w}.md`, NOW);
+
+  it("digest() returns the row with both markers, or undefined", () => {
+    expect(store.digest("2026-W46")).toBeUndefined();
+    week("2026-W46");
+    expect(store.digest("2026-W46")).toEqual({
+      week: "2026-W46",
+      path: "digest/2026-W46.md",
+      sentAt: null,
+      sendStartedAt: null,
+    });
+  });
+
+  it("auto beginSend on a fresh week sets the marker and returns fresh", () => {
+    week("2026-W46");
+    expect(store.beginSend("2026-W46", T1, "auto")).toEqual({ state: "fresh", previous: null });
+    expect(store.digest("2026-W46")?.sendStartedAt).toBe(T1.toISOString());
+  });
+
+  it("auto beginSend on an uncertain week (marker, no sent_at) leaves the marker and returns uncertain", () => {
+    week("2026-W46");
+    store.beginSend("2026-W46", T1, "auto");
+    expect(store.beginSend("2026-W46", T2, "auto")).toEqual({ state: "uncertain", previous: T1.toISOString() });
+    expect(store.digest("2026-W46")?.sendStartedAt).toBe(T1.toISOString());
+  });
+
+  it("auto beginSend on a sent week returns sent and changes nothing", () => {
+    week("2026-W46");
+    store.beginSend("2026-W46", T1, "auto");
+    store.markSent("2026-W46", T1);
+    expect(store.beginSend("2026-W46", T2, "auto")).toEqual({ state: "sent", previous: T1.toISOString() });
+    expect(store.digest("2026-W46")).toMatchObject({ sentAt: T1.toISOString(), sendStartedAt: T1.toISOString() });
+  });
+
+  it("beginSend on a week without a row returns missing", () => {
+    expect(store.beginSend("2026-W46", T1, "auto")).toEqual({ state: "missing", previous: null });
+    expect(store.beginSend("2026-W46", T1, "explicit")).toEqual({ state: "missing", previous: null });
+    expect(store.digest("2026-W46")).toBeUndefined();
+  });
+
+  it("explicit beginSend always sets the marker and returns the previous one", () => {
+    week("2026-W46");
+    expect(store.beginSend("2026-W46", T1, "explicit").previous).toBeNull();
+    store.markSent("2026-W46", T1);
+    expect(store.beginSend("2026-W46", T2, "explicit").previous).toBe(T1.toISOString());
+    expect(store.digest("2026-W46")?.sendStartedAt).toBe(T2.toISOString());
+  });
+
+  it("markSent sets sent_at and restoreSendStarted writes the previous marker back", () => {
+    week("2026-W46");
+    store.beginSend("2026-W46", T1, "auto");
+    store.markSent("2026-W46", T2);
+    expect(store.digest("2026-W46")?.sentAt).toBe(T2.toISOString());
+    store.restoreSendStarted("2026-W46", null);
+    expect(store.digest("2026-W46")?.sendStartedAt).toBeNull();
+    store.restoreSendStarted("2026-W46", T1.toISOString());
+    expect(store.digest("2026-W46")?.sendStartedAt).toBe(T1.toISOString());
+  });
+
+  it("unsentOlder lists earlier weeks without sent_at, ascending", () => {
+    for (const w of ["2026-W47", "2026-W44", "2026-W45", "2026-W46", "2026-W43"]) week(w);
+    store.markSent("2026-W45", T1);
+    expect(store.unsentOlder("2026-W47")).toEqual(["2026-W43", "2026-W44", "2026-W46"]);
+    expect(store.unsentOlder("2026-W43")).toEqual([]);
+  });
+
+  it("saveDigest keeps the send markers when a week is rebuilt", () => {
+    week("2026-W46");
+    store.beginSend("2026-W46", T1, "auto");
+    store.markSent("2026-W46", T1);
+    store.saveDigest("2026-W46", "digest/2026-W46.md", LATER);
+    expect(store.digest("2026-W46")).toMatchObject({ sentAt: T1.toISOString(), sendStartedAt: T1.toISOString() });
+  });
+});

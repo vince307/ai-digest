@@ -32,6 +32,30 @@ export interface DigestStore {
   /** Claims items into a week; claiming an item that is already claimed throws. */
   claim(week: string, items: { id: string; section: Section }[], now: Date): void;
   entries(week: string): DigestEntry[];
+  /** The digest row of a week with both send markers, or undefined. */
+  digest(week: string): DigestRow | undefined;
+  /** Marks a send as started; see `BeginSendResult`. */
+  beginSend(week: string, at: Date, mode: "auto" | "explicit"): BeginSendResult;
+  /** Records a confirmed delivery. */
+  markSent(week: string, at: Date): void;
+  /** Writes a previous `send_started_at` back after a certain failure. */
+  restoreSendStarted(week: string, previous: string | null): void;
+  /** Labels earlier than `week` that were never sent, ascending. */
+  unsentOlder(week: string): string[];
+}
+
+export interface DigestRow {
+  week: string;
+  path: string;
+  sentAt: string | null;
+  sendStartedAt: string | null;
+}
+
+export type SendState = "fresh" | "sent" | "uncertain" | "missing";
+export interface BeginSendResult {
+  state: SendState;
+  /** The `send_started_at` the week had before this call. */
+  previous: string | null;
 }
 
 type Validated = { ok: true; summary: Summary } | { ok: false; reason: string };
@@ -92,6 +116,13 @@ export function createDigestStore(db: Db): DigestStore {
      ORDER BY i.published_at, i.id`,
   );
 
+  const selectDigest = db.prepare(
+    "SELECT week, path, sent_at AS sentAt, send_started_at AS sendStartedAt FROM digests WHERE week = ?",
+  );
+  const setStarted = db.prepare("UPDATE digests SET send_started_at = ? WHERE week = ?");
+  const setSent = db.prepare("UPDATE digests SET sent_at = ? WHERE week = ?");
+  const olderUnsent = db.prepare("SELECT week FROM digests WHERE week < ? AND sent_at IS NULL ORDER BY week");
+
   return {
     eligible(now) {
       const cutoff = new Date(now.getTime() - NO_CAPTIONS_WINDOW_MS).toISOString();
@@ -147,6 +178,32 @@ export function createDigestStore(db: Db): DigestStore {
         summary: json == null ? null : validate(json),
         summaryFailed: summaryFailed === 1,
       }));
+    },
+    digest(week) {
+      return selectDigest.get(week) as DigestRow | undefined;
+    },
+    beginSend(week, at, mode) {
+      const iso = at.toISOString();
+      return db.transaction((): BeginSendResult => {
+        const row = selectDigest.get(week) as DigestRow | undefined;
+        if (!row) return { state: "missing", previous: null };
+        const previous = row.sendStartedAt;
+        if (mode === "auto") {
+          if (row.sentAt != null) return { state: "sent", previous };
+          if (previous != null) return { state: "uncertain", previous };
+        }
+        setStarted.run(iso, week);
+        return { state: "fresh", previous };
+      }).immediate();
+    },
+    markSent(week, at) {
+      setSent.run(at.toISOString(), week);
+    },
+    restoreSendStarted(week, previous) {
+      setStarted.run(previous, week);
+    },
+    unsentOlder(week) {
+      return (olderUnsent.all(week) as { week: string }[]).map((r) => r.week);
     },
   };
 }

@@ -52,6 +52,9 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     const labels = deps.channels();
 
     const build = db.transaction(() => {
+      // A sent or sending week is closed: its claims, file and built_at stay as they are.
+      const existing = store.digest(week.label);
+      if (existing && (existing.sentAt != null || existing.sendStartedAt != null)) return null;
       const eligible = store.eligible(now);
       store.saveDigest(week.label, relPath, now);
       store.claim(week.label, eligible.ready, now);
@@ -60,7 +63,12 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       deps.writeFile(join(deps.root, relPath), text);
       return { eligible, entries, counts };
     });
-    const { eligible, entries, counts } = build.immediate();
+    const built = build.immediate();
+    if (built === null) {
+      deps.out(`build-digest: week=${week.label} already sent; nothing added`);
+      return 0;
+    }
+    const { eligible, entries, counts } = built;
 
     // Entries that turned unreadable after being claimed count as skipped too.
     const skipped = eligible.invalid.length + counts.unreadable;

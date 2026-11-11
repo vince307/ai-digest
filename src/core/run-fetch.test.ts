@@ -165,7 +165,7 @@ describe("real entry point under tsx", () => {
     expect(result.stderr).toContain("Unknown command");
   }, 60_000);
 
-  it("resolves the migrations directory outside Vitest: user_version is 5", () => {
+  it("resolves the migrations directory outside Vitest: user_version is 6", () => {
     const script = join(dir, "open.ts");
     writeFileSync(
       script,
@@ -176,7 +176,7 @@ db.close();`,
     );
     const result = spawnSync(tsx, [script], { cwd: dir, env: childEnv(dir), encoding: "utf8" });
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain("user_version=5");
+    expect(result.stdout).toContain("user_version=6");
   }, 60_000);
 
   describe("from a foreign working directory", () => {
