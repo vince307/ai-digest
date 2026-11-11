@@ -1,10 +1,10 @@
 ---
 change_id: digest-email-delivery
 title: Dostarczenie digestu e-mailem i jawna ponowna wysyłka tygodnia
-status: impl_reviewed
+status: archived
 created: 2026-11-11
 updated: 2026-11-11
-archived_at: null
+archived_at: 2026-11-11T13:30:04Z
 ---
 
 ## Notes
