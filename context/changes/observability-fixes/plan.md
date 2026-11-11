@@ -764,12 +764,12 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 #### Automated
 
-- [ ] 5.1 Red first: the new ad-deploy cases fail
-- [ ] 5.2 Green: deploy/ops/ad-deploy.test.ts passes
-- [ ] 5.3 Deliberate breaks (token not stripped, 125 as better-sqlite3, no reason=) go red and are restored
-- [ ] 5.4 install-ops container test ALL PASSED
-- [ ] 5.5 shellcheck clean
-- [ ] 5.6 Local gate green (baseline + delta)
+- [x] 5.1 Red first: the new ad-deploy cases fail — 58af5e0
+- [x] 5.2 Green: deploy/ops/ad-deploy.test.ts passes — 58af5e0
+- [x] 5.3 Deliberate breaks (token not stripped, 125 as better-sqlite3, no reason=) go red and are restored — 58af5e0
+- [x] 5.4 install-ops container test ALL PASSED — 58af5e0
+- [x] 5.5 shellcheck clean — 58af5e0
+- [x] 5.6 Local gate green (baseline + delta) — 58af5e0
 
 #### Manual
 
