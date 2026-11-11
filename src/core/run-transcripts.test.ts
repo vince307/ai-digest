@@ -280,3 +280,42 @@ describe("real entry point under tsx", () => {
     expect(created).toBe(false);
   }, 60_000);
 });
+
+describe("per-video failures", () => {
+  it("an exception inside one video is one status=error line and the summary still prints", async () => {
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z" });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z" });
+    primaryAnswers.set(V(1), okText("primary"));
+    primaryAnswers.set(V(2), okText("primary"));
+    let n = 0;
+    const code = await runTranscripts(
+      deps({
+        now: () => {
+          if (++n === 3) throw Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
+          return NOW;
+        },
+      }),
+      [],
+    );
+    expect(code).toBe(1);
+    const errLine = out.find((l) => l.includes("status=error"));
+    expect(errLine).toMatch(/^video=vid\d+ status=error/);
+    expect(errLine).toContain("SQLITE_BUSY");
+    expect(out.at(-1)).toContain("error=1");
+  });
+
+  it("a mechanism throwing with a cause code stores that code", async () => {
+    addItem({ id: V(1) });
+    const code = await runTranscripts(
+      deps({
+        primary: async () => {
+          throw new TypeError("fetch failed", { cause: { code: "EPIPE" } });
+        },
+        fallback: async () => res("error", { detail: "x" }),
+      }),
+      [],
+    );
+    expect(code).toBe(1);
+    expect(stored(V(1))!.detail).toContain("EPIPE");
+  });
+});

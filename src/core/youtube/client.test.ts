@@ -343,4 +343,21 @@ describe("YouTube client key redaction (Risk #7)", () => {
     );
     expectNoKey(await caught(api.resolveHandle("@a")));
   });
+  it("a transport failure names the transport code", async () => {
+    const { api } = client(() => {
+      throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND", syscall: "getaddrinfo" } });
+    });
+    const err = await caught(api.listUploads("UU1"));
+    expect((err as YouTubeError).message).toContain("ENOTFOUND");
+    expectNoKey(err);
+  });
+
+  it("a key inside a cause message is redacted", async () => {
+    const { api } = client((url) => {
+      throw new TypeError("fetch failed", { cause: new Error(`connect failed ${url.href}`) });
+    });
+    const err = await caught(api.listUploads("UU1"));
+    expectNoKey(err);
+    expect((err as YouTubeError).message).toContain("connect failed");
+  });
 });

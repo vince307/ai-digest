@@ -24,6 +24,7 @@ let err: string[];
 let calls: number;
 let badChannelFails: boolean;
 let badChannelEmpty: boolean;
+let badChannelTruncated: boolean;
 
 const fetchFake = (async (input: string | URL | Request) => {
   calls++;
@@ -36,6 +37,10 @@ const fetchFake = (async (input: string | URL | Request) => {
   if (url.pathname.endsWith("/playlistItems")) {
     if (url.searchParams.get("playlistId") === "UU@bad" && badChannelFails) {
       return json({ error: { errors: [{ reason: "backendError" }] } }, 500);
+    }
+    if (url.searchParams.get("playlistId") === "UU@bad" && badChannelTruncated) {
+      const many = Array.from({ length: 50 }, (_, i) => ({ id: `many-${i}`, publishedAt: "2026-11-06T12:00:00Z" }));
+      return json(playlistBody(many, "NEXT", 80));
     }
     if (url.searchParams.get("playlistId") === "UU@bad" && badChannelEmpty) return json(playlistBody([], undefined, 0));
     return json(playlistBody([{ id: `vid-${url.searchParams.get("playlistId")!.slice(2)}`, publishedAt: "2026-11-06T12:00:00Z" }]));
@@ -64,13 +69,20 @@ beforeEach(() => {
   calls = 0;
   badChannelFails = false;
   badChannelEmpty = false;
+  badChannelTruncated = false;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("runFetch exit codes", () => {
+  it("counts a channel whose first page is all new as truncated and still exits 0", async () => {
+    badChannelTruncated = true;
+    expect(await runFetch(deps())).toBe(0);
+    expect(out.at(-1)).toContain("truncated=1");
+  });
+
   it("returns 0 when every channel is ok, and reports the new videos", async () => {
     expect(await runFetch(deps())).toBe(0);
-    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted)");
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
     expect(out.join("\n")).not.toContain("No new videos");
   });
 
@@ -84,7 +96,7 @@ describe("runFetch exit codes", () => {
   it("returns 0 when a channel legitimately has no uploads (totalResults 0)", async () => {
     badChannelEmpty = true;
     expect(await runFetch(deps())).toBe(0);
-    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 1 new (1 accepted)");
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 1 new (1 accepted) truncated=0");
   });
 
   it("returns 1 when a channel failed, and never prints 'No new videos'", async () => {
@@ -93,7 +105,7 @@ describe("runFetch exit codes", () => {
     badChannelFails = true;
     expect(await runFetch(deps())).toBe(1);
     expect(out.join("\n")).not.toContain("No new videos");
-    expect(out.at(-1)).toBe("1/2 channels ok, 1 failed; 0 new (0 accepted)");
+    expect(out.at(-1)).toBe("1/2 channels ok, 1 failed; 0 new (0 accepted) truncated=0");
     expect(err.join("\n")).toContain("@bad: failed");
   });
 

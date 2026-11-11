@@ -1,3 +1,4 @@
+import { describeError } from "../fatal";
 import { sanitizeDetail, type MechanismResult, type TranscriptAttempt, type TranscriptStatus } from "./types";
 
 /** ok > unavailable = age_restricted > blocked > no_captions > error. */
@@ -23,7 +24,7 @@ async function guarded(call: () => Promise<MechanismResult>): Promise<MechanismR
   try {
     return await call();
   } catch (err) {
-    return { status: "error", ms: 0, detail: sanitizeDetail(err instanceof Error ? err.message : String(err)) };
+    return { status: "error", ms: 0, detail: sanitizeDetail(describeError(err)) };
   }
 }
 

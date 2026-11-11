@@ -709,10 +709,10 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 #### Automated
 
-- [ ] 1.1 Red first: the new engine error cases fail, other files pass
-- [ ] 1.2 Green: the phase's test files pass; client.test.ts key tests unchanged
-- [ ] 1.3 Deliberate breaks (numeric code, missing redact, no per-video catch) go red and are restored
-- [ ] 1.4 Local gate green (baseline + delta)
+- [x] 1.1 Red first: the new engine error cases fail, other files pass
+- [x] 1.2 Green: the phase's test files pass; client.test.ts key tests unchanged
+- [x] 1.3 Deliberate breaks (numeric code, missing redact, no per-video catch) go red and are restored
+- [x] 1.4 Local gate green (baseline + delta)
 
 #### Manual
 
