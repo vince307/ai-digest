@@ -50,3 +50,9 @@ Trigger: S-03
 `data/channels.json` never expires (`createChannelCache` in `src/core/youtube/channel-cache.ts`). A handle moved to another channel keeps following the old one, and a removed channel fails on every run with a named reason. Deleting the file is the remedy; S-02 owns any better answer, because it reuses this cache.
 
 Trigger: S-02
+
+## Odświeżanie metadanych API
+
+Decyzja właściciela 2026-11-11 (wiersze 4.13 tutaj i 5.10 w `video-verdict-summary`): metadane z YouTube Data API (`items.title`, `items.duration_sec`) odświeżane co < 30 dni przez `videos.list` w codziennym runie (Developer Policies III.E.4); transkrypty i streszczenia trzymane trwale (FR-014).
+
+Trigger: S-07 albo osobny slice przed pierwszymi 30 dniami danych na serwerze

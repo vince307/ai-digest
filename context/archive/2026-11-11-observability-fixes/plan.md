@@ -774,7 +774,7 @@ stay terminal (no data fix; transcripts ran only by hand).
 #### Manual
 
 - [x] 5.7 [reviewer] (CI at ship) ops-check log has the ad-deploy token PASS line and ALL PASSED — CI ci-local@0b0bc17
-- [ ] 5.8 [human] Re-install deploy/ops with install-ops.sh as root after the merge; read one journald reason= line
+- [x] 5.8 [human] Re-install deploy/ops with install-ops.sh as root after the merge; read one journald reason= line — zrobione 2026-11-11 (reinstalacja z 4c2a90b, reason= w ad-deploy-root)
 
 ### Phase 6: Deploy workflow decisions, drift script, docs and seam sweep
 
@@ -793,7 +793,7 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 - [x] 6.9 [reviewer] (CI at ship) gate log Test Files passed, none failed (Test Files 34 passed, Tests 652 passed) — CI ci-local@0b0bc17
 - [ ] 6.10 [reviewer] Own ship: Deploy run shows the decide notice and still deploys
-- [ ] 6.11 [human] First live run of scripts/prod-drift.sh; decide whether it joins profile § 5
-- [ ] 6.12 [human] C3 stale-pending age threshold in ci-status.sh (skill owner)
+- [x] 6.11 [human] First live run of scripts/prod-drift.sh; decide whether it joins profile § 5 — decyzja właściciela 2026-11-11: prod-drift.sh wchodzi do preflightu runu (`PROD_DRIFT_CMD`, PR #36)
+- [x] 6.12 [human] C3 stale-pending age threshold in ci-status.sh (skill owner) — decyzja właściciela 2026-11-11: próg 45 min (`CI_STALE_PENDING_MIN`), wdrożony w lokalnym skillu
 - [ ] 6.13 [human] T-3 egress proof through the Pi at S-07's first server run
-- [ ] 6.14 [human] Confirm or reverse: a usage/rate limit stops the summarise batch (PRD per-item rule)
+- [x] 6.14 [human] Confirm or reverse: a usage/rate limit stops the summarise batch (PRD per-item rule) — decyzja właściciela 2026-11-11: zatrzymanie partii na limicie użycia zgodne z PRD — awaria środowiska, nie pozycji; digest i tak wychodzi

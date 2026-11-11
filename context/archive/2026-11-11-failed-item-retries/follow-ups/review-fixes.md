@@ -27,3 +27,11 @@
 
 7. An exhausted summary failure already claimed into `no_transcript` and then summarised by id (`summarise <id>`) loses its `summaryFailed` suffix on a rebuild of that week (`createDigestStore` `weekEntries`), so it renders as a plain „Bez transkryptu” line although it has a transcript and a summary (impl-review F4).
    Trigger: S-06 (touches `src/core/digest/render.ts`), or a report of the mislabel
+
+## Z sesji decyzji właściciela (2026-11-11)
+
+8. Kadencja S-07: transcripts i summarise codziennie, digest i wysyłka w piątek; limit 3 = ok. 3 dni (decyzja do wiersza 4.11; doprecyzowuje #4).
+   Trigger: S-07
+
+9. Awaria środowiska (blokada IP przy transkryptach, 529/5xx Claude) nigdy nie zużywa prób; partia staje jak przy 429 (decyzja właściciela 2026-11-11, audyt RT-1 w raporcie obserwowalności 2026-11-11_1440 dla S-05/S-08/S-06). Miejsca z raportu: `src/core/db/transcripts.ts` (upsert `attempts + 1` dla `blocked`/`error`, `waitingVideos`), `src/core/run-summarise.ts` `summariseOne` (`recordFailure` poza auth/limit), `src/core/summarise/agent.ts` `attempt` (529/5xx i wyjątek `query` jako `retry`), `src/core/db/digests.ts` `eligible` (claim `no_transcript` po `ATTEMPT_LIMIT`). Film, który pada sam, gdy inne przechodzą, dalej liczy się normalnie. Zamyka też #1.
+   Trigger: fix:env-failures-and-unsent-week (przed S-07)

@@ -566,6 +566,6 @@ data proof (profile § 2: no migration-on-data command).
 
 - [x] 4.9 [reviewer] Live check on a temporary root with a copied database: exhausted counts quoted, no batch summarise call, ≤ 2 real calls, digest lines quoted, second build added=0, data/ untouched — impl-review
 - [x] 4.10 [reviewer] (CI at ship) gate log Test Files passed, none failed — CI ci-local@9f1624d
-- [ ] 4.11 [human] Confirm or change the retry limit 3 per item and per stage (429/auth never count)
-- [ ] 4.12 [human] Confirm or reverse 6.14: summarise keeps stopping on 429, never counted (vs PRD per-item guardrail)
-- [ ] 4.13 [human] Confirm or change the digest wording for exhausted summary failures (suffix under Bez transkryptu)
+- [x] 4.11 [human] Confirm or change the retry limit 3 per item and per stage (429/auth never count) — decyzja właściciela 2026-11-11: limit 3 zostaje przy codziennej kadencji (fetch → transcripts → summarise codziennie, build-digest i send w piątek), czyli ok. 3 dni na pozycję
+- [x] 4.12 [human] Confirm or reverse 6.14: summarise keeps stopping on 429, never counted (vs PRD per-item guardrail) — decyzja właściciela 2026-11-11: zatrzymanie partii na 429 zgodne z PRD — to awaria środowiska, nie pozycji, a digest i tak wychodzi; awarie środowiska (blokada IP, 529/5xx) też nie zużywają prób (audyt RT-1, follow-up #9)
+- [x] 4.13 [human] Confirm or change the digest wording for exhausted summary failures (suffix under Bez transkryptu) — decyzja właściciela 2026-11-11: dopisek „— nie udało się streścić” zostaje

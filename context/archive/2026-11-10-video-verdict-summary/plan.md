@@ -646,8 +646,8 @@ migration-on-data proof.
 - [x] 5.6 [reviewer] Live tuning on a temporary root: 4 videos, schema-valid, one trimmed, tuning.md filled, ≤ 10 calls — 58f9865 (split by the orchestrator: the "data/ untouched" clause was unmet, see 5.13)
 - [x] 5.7 [reviewer] (CI at ship) gate log Test Files passed, none failed — CI ci-local@9be6146
 - [ ] 5.8 [human] Verdict quality on the tuning.md set; prompt kept or edited
-- [ ] 5.9 [human] CLAUDE_CODE_OAUTH_TOKEN path: setup-token, one call with only the token, apiKeySource none — or carry to S-07
-- [ ] 5.10 [human] Retention position for summaries, items API data and transcripts confirmed or reversed
-- [ ] 5.11 [human] Confirm or reverse working-plan deviations: prompt path, pinned model, --force without history
-- [ ] 5.12 [human] Accept or reverse `minimumReleaseAgeExclude` in pnpm-workspace.yaml (SDK 0.3.322 + 8 platform packages, published 2026-11-10, release-age guard bypassed); impl-review F3
-- [ ] 5.13 [human] Decide: keep or restore data/ai-digest.db written by mistake in phase 5 (migrations 0002+0003, 4 transcripts rows; items unchanged; clean v1 copy /tmp/claude-501/s04root/data/ai-digest.db); cause fixed in cdd0114
+- [ ] 5.9 [human] CLAUDE_CODE_OAUTH_TOKEN path: setup-token, one call with only the token, apiKeySource none — or carry to S-07 — zadanie właściciela przed S-07; skrypt przekazany 2026-11-11
+- [x] 5.10 [human] Retention position for summaries, items API data and transcripts confirmed or reversed — decyzja właściciela 2026-11-11: metadane z API odświeżane co < 30 dni przez videos.list w codziennym runie; transkrypty i streszczenia trzymane trwale (FR-014); follow-up w first-video-fetch
+- [x] 5.11 [human] Confirm or reverse working-plan deviations: prompt path, pinned model, --force without history — decyzja właściciela 2026-11-11: potwierdzone
+- [x] 5.12 [human] Accept or reverse `minimumReleaseAgeExclude` in pnpm-workspace.yaml (SDK 0.3.322 + 8 platform packages, published 2026-11-10, release-age guard bypassed); impl-review F3 — decyzja właściciela 2026-11-11: wyjątek przyjęty do czasu, gdy paczki SDK 0.3.322 przekroczą próg wieku; potem do usunięcia (follow-up #9)
+- [x] 5.13 [human] Decide: keep or restore data/ai-digest.db written by mistake in phase 5 (migrations 0002+0003, 4 transcripts rows; items unchanged; clean v1 copy /tmp/claude-501/s04root/data/ai-digest.db); cause fixed in cdd0114 — decyzja właściciela 2026-11-11: zostaje — lokalne data/ nie jest przywracane

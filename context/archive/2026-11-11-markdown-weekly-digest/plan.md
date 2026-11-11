@@ -618,5 +618,5 @@ populated-v3 proof test is the data proof.
 - [x] 4.10 [reviewer] (CI at ship) image log has the build-digest PASS line and ALL PASSED — CI ci-local@9de4319
 - [x] 4.11 [reviewer] Live check on a temporary root with a copied database: header and counts quoted, second build added=0, data/ untouched — impl-review
 - [x] 4.12 [reviewer] (CI at ship) gate log Test Files passed, none failed — CI ci-local@9de4319
-- [ ] 4.13 [human] Read the first real digest; decide whether a one-time floor is needed
-- [ ] 4.14 [human] Confirm or reverse plan § 5 layout deviations and the header range, empty week and held blocked/error definitions
+- [x] 4.13 [human] Read the first real digest; decide whether a one-time floor is needed — decyzja właściciela 2026-11-11: bez jednorazowego progu: pierwszy digest obejmuje wszystko od początku zbierania, a przeczytanie go to część aktywacji wysyłki
+- [x] 4.14 [human] Confirm or reverse plan § 5 layout deviations and the header range, empty week and held blocked/error definitions — decyzja właściciela 2026-11-11: potwierdzone

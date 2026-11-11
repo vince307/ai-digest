@@ -347,5 +347,5 @@ Recorded by `/10x-plan-review` (`reviews/plan-review.md`); accepted, not fixed, 
 #### Manual
 
 - [x] 3.10 [reviewer] Live fetch on a temporary root from a foreign cwd: 7/7 ok, repo `data/` untouched — impl-review (exit 0, 7/7, 350 new, 0 unavailable, 0 removed)
-- [ ] 3.11 [human] Drop `cd` from the cron line after merge and confirm the next run
-- [ ] 3.12 [human] Confirm: dead pending rows deleted (FR-014) and malformed date fails the channel (NFR)
+- [x] 3.11 [human] Drop `cd` from the cron line after merge and confirm the next run — decyzja właściciela 2026-11-11: zastąpione — harmonogram (i linię crona) robi S-07; follow-up #6 z triggerem S-07
+- [x] 3.12 [human] Confirm: dead pending rows deleted (FR-014) and malformed date fails the channel (NFR) — decyzja właściciela 2026-11-11: potwierdzone
