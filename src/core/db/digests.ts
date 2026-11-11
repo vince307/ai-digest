@@ -1,5 +1,6 @@
 import { summarySchema, type Summary, type Verdict } from "../summarise/schema";
 import type { Db } from "./open";
+import { ATTEMPT_LIMIT } from "./attempts";
 import { NO_CAPTIONS_WINDOW_MS } from "./transcripts";
 
 export type Section = "summary" | "no_transcript" | "post";
@@ -15,6 +16,8 @@ export interface DigestEntry {
   section: Section;
   verdict: Verdict | null;
   summary: { ok: true; summary: Summary } | { ok: false; reason: string } | null;
+  /** True when the summary stage is exhausted (no summary, failure row at the attempt limit). */
+  summaryFailed: boolean;
 }
 
 export interface DigestStore {
@@ -50,16 +53,19 @@ interface CandidateRow {
   id: string;
   publishedAt: string;
   tStatus: string | null;
+  tAttempts: number | null;
+  sAttempts: number | null;
   json: string | null;
   filterStatus: string;
 }
 
 export function createDigestStore(db: Db): DigestStore {
   const candidates = db.prepare(
-    `SELECT i.id, i.published_at AS publishedAt, i.filter_status AS filterStatus, t.status AS tStatus, s.json
+    `SELECT i.id, i.published_at AS publishedAt, i.filter_status AS filterStatus, t.status AS tStatus, t.attempts AS tAttempts, f.attempts AS sAttempts, s.json
      FROM items i
      LEFT JOIN transcripts t ON t.item_id = i.id
      LEFT JOIN summaries s ON s.item_id = i.id
+     LEFT JOIN summary_failures f ON f.item_id = i.id
      WHERE i.kind = 'video' AND i.filter_status IN ('pending', 'accepted')
        AND NOT EXISTS (SELECT 1 FROM digest_items d WHERE d.item_id = i.id)
      ORDER BY i.published_at, i.id`,
@@ -76,10 +82,12 @@ export function createDigestStore(db: Db): DigestStore {
   );
   const weekEntries = db.prepare(
     `SELECT i.id, i.title, i.url, i.published_at AS publishedAt, i.duration_sec AS durationSec,
-            i.source_id AS sourceId, d.section, s.verdict, s.json
+            i.source_id AS sourceId, d.section, s.verdict, s.json,
+            (s.item_id IS NULL AND f.attempts >= ?) AS summaryFailed
      FROM digest_items d
      JOIN items i ON i.id = d.item_id
      LEFT JOIN summaries s ON s.item_id = i.id
+     LEFT JOIN summary_failures f ON f.item_id = i.id
      WHERE d.week = ?
      ORDER BY i.published_at, i.id`,
   );
@@ -111,9 +119,11 @@ export function createDigestStore(db: Db): DigestStore {
           if (young) held.no_captions_young++;
           else ready.push({ id: r.id, section: "no_transcript" });
         } else if (r.tStatus === "ok") {
-          held.no_summary++;
+          if ((r.sAttempts ?? 0) >= ATTEMPT_LIMIT) ready.push({ id: r.id, section: "no_transcript" });
+          else held.no_summary++;
         } else if (r.tStatus === "blocked" || r.tStatus === "error") {
-          held[r.tStatus]++;
+          if ((r.tAttempts ?? 0) >= ATTEMPT_LIMIT) ready.push({ id: r.id, section: "no_transcript" });
+          else held[r.tStatus]++;
         } else {
           held.no_row++;
         }
@@ -128,12 +138,14 @@ export function createDigestStore(db: Db): DigestStore {
       for (const it of items) insertClaim.run(it.id, week, it.section, at);
     },
     entries(week) {
-      return (weekEntries.all(week) as (Omit<DigestEntry, "summary" | "verdict"> & {
+      return (weekEntries.all(ATTEMPT_LIMIT, week) as (Omit<DigestEntry, "summary" | "verdict" | "summaryFailed"> & {
         verdict: Verdict | null;
         json: string | null;
-      })[]).map(({ json, ...rest }) => ({
+        summaryFailed: number;
+      })[]).map(({ json, summaryFailed, ...rest }) => ({
         ...rest,
         summary: json == null ? null : validate(json),
+        summaryFailed: summaryFailed === 1,
       }));
     },
   };

@@ -18,6 +18,7 @@ export interface RenderCounts {
 }
 
 const UNREADABLE = "streszczenie nieczytelne";
+const SUMMARY_FAILED = " — nie udało się streścić";
 
 /** Third-party text on one line; link text cannot break the Markdown link. */
 function oneLine(s: string): string {
@@ -108,7 +109,7 @@ export function renderDigest(model: RenderModel): { text: string; counts: Render
   section("🎯 Warto obejrzeć", groups.watch, body, sepFor(groups.watch));
   section("👀 Przejrzeć", groups.skim, body, sepFor(groups.skim));
   section("⏭ Pomiń", groups.skip, line, "\n");
-  section("⚠️ Bez transkryptu", noTranscript, (e) => `- ${link(e)}`, "\n");
+  section("⚠️ Bez transkryptu", noTranscript, (e) => `- ${link(e)}${e.summaryFailed ? SUMMARY_FAILED : ""}`, "\n");
 
   return { text: `${blocks.join("\n\n")}\n`, counts };
 }

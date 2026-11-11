@@ -198,6 +198,56 @@ describe("one digest per item", () => {
   });
 });
 
+describe("exhausted failures", () => {
+  const failTranscript = (n: number, times: number) =>
+    withDb((db) => {
+      for (let i = 0; i < times; i++) createTranscriptStore(db).recordAttempt(V(n), { status: "blocked" }, "2026-11-10T00:00:00Z");
+    });
+  const failSummary = (n: number, times: number) =>
+    withDb((db) => {
+      for (let i = 0; i < times; i++) createSummaryStore(db).recordFailure(V(n), "bad", "2026-11-10T00:00:00Z");
+    });
+  const noTranscriptItem = (n: number) =>
+    withDb((db) =>
+      createItemStore(db).insertItem({
+        id: V(n), sourceId: "UC1", title: `Film ${n}`, url: `https://www.youtube.com/watch?v=${V(n)}`,
+        publishedAt: "2026-11-05T10:00:00Z", seenAt: "2026-11-06T06:00:00Z", kind: "video",
+        durationSec: 600, audioLanguage: null, filterStatus: "accepted",
+      }),
+    );
+
+  it("lists an exhausted transcript failure in week A only", () => {
+    noTranscriptItem(1);
+    failTranscript(1, 3);
+    const a = build(W46);
+    expect(a.out[0]).toContain("no_transcript=1");
+    expect(read("2026-W46")).toContain(`- [Film 1](https://www.youtube.com/watch?v=${V(1)})\n`);
+    expect(read("2026-W46")).not.toContain("nie udało się streścić");
+    build(W47);
+    expect(read("2026-W47")).not.toContain("Film 1");
+  });
+
+  it("lists an exhausted summary failure with the suffix in week A only", () => {
+    addVideo(1);
+    failSummary(1, 3);
+    build(W46);
+    expect(read("2026-W46")).toContain(`- [Film 1](https://www.youtube.com/watch?v=${V(1)}) — nie udało się streścić`);
+    build(W47);
+    expect(read("2026-W47")).not.toContain("Film 1");
+  });
+
+  it("an under-limit failure built in week A and exhausted later is listed in week B", () => {
+    addVideo(1);
+    failSummary(1, 2);
+    const a = build(W46);
+    expect(a.out[0]).toContain("added=0");
+    expect(a.out[1]).toContain("no_summary=1");
+    failSummary(1, 1);
+    build(W47);
+    expect(read("2026-W47")).toContain(`- [Film 1](https://www.youtube.com/watch?v=${V(1)}) — nie udało się streścić`);
+  });
+});
+
 describe("concurrent builds", () => {
   it("a held write lock makes the build exit 2 with no file, digest row or claim", () => {
     ready(1);
