@@ -633,12 +633,12 @@ context/foundation/roadmap.md` shows `in-progress` and no `done` for F-02.
 #### Manual
 
 - [x] 4.8 [reviewer] Runbook § 13 read as the maintainer: places, names and order are right — 086a3a0 (impl-review)
-- [ ] 4.9 [human] GitHub package Manage Actions access lists the repo with Write
-- [ ] 4.10 [human] Tailscale OAuth client and secrets TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET
-- [ ] 4.11 [human] Deploy ssh key in ad-deploy authorized_keys and secrets DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS, DEPLOY_HOST
-- [ ] 4.12 [human] Server: re-install ops from merged main so ad-deploy exists
-- [ ] 4.13 [human] Set DEPLOY_ENABLED=true after the rows above
-- [ ] 4.14 [human] First real deploy and prod-verify.sh exits 0
-- [ ] 4.15 [human] Rollback drill to the previous sha, verify, redeploy main
-- [ ] 4.16 [human] Revoke PAT ai_digest_pull, apply the Profile change, F-02 to done through /10x-roadmap
-- [ ] 4.17 [human] Confirm or reverse the deviations: two jobs, ad-deploy account, Image kept as fallback, dispatch needs ci-local success
+- [x] 4.9 [human] GitHub package Manage Actions access lists the repo with Write — zrobione (deploy/README.md § 13 kroki 1–7 przeszły 2026-11-10: DEPLOY_ENABLED ustawione, pierwsze wdrożenie i próba cofnięcia do 2853e38 z prod-verify 0 — profil § 12 „Refresh 2026-11-10”; PR #22–#24), zamknięte 2026-11-11
+- [x] 4.10 [human] Tailscale OAuth client and secrets TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET — zrobione (deploy/README.md § 13 kroki 1–7 przeszły 2026-11-10: DEPLOY_ENABLED ustawione, pierwsze wdrożenie i próba cofnięcia do 2853e38 z prod-verify 0 — profil § 12 „Refresh 2026-11-10”; PR #22–#24), zamknięte 2026-11-11
+- [x] 4.11 [human] Deploy ssh key in ad-deploy authorized_keys and secrets DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS, DEPLOY_HOST — zrobione (deploy/README.md § 13 kroki 1–7 przeszły 2026-11-10: DEPLOY_ENABLED ustawione, pierwsze wdrożenie i próba cofnięcia do 2853e38 z prod-verify 0 — profil § 12 „Refresh 2026-11-10”; PR #22–#24), zamknięte 2026-11-11
+- [x] 4.12 [human] Server: re-install ops from merged main so ad-deploy exists — zrobione (deploy/README.md § 13 kroki 1–7 przeszły 2026-11-10: DEPLOY_ENABLED ustawione, pierwsze wdrożenie i próba cofnięcia do 2853e38 z prod-verify 0 — profil § 12 „Refresh 2026-11-10”; PR #22–#24), zamknięte 2026-11-11
+- [x] 4.13 [human] Set DEPLOY_ENABLED=true after the rows above — zrobione (deploy/README.md § 13 kroki 1–7 przeszły 2026-11-10: DEPLOY_ENABLED ustawione, pierwsze wdrożenie i próba cofnięcia do 2853e38 z prod-verify 0 — profil § 12 „Refresh 2026-11-10”; PR #22–#24), zamknięte 2026-11-11
+- [x] 4.14 [human] First real deploy and prod-verify.sh exits 0 — zrobione (deploy/README.md § 13 kroki 1–7 przeszły 2026-11-10: DEPLOY_ENABLED ustawione, pierwsze wdrożenie i próba cofnięcia do 2853e38 z prod-verify 0 — profil § 12 „Refresh 2026-11-10”; PR #22–#24), zamknięte 2026-11-11
+- [x] 4.15 [human] Rollback drill to the previous sha, verify, redeploy main — zrobione (deploy/README.md § 13 kroki 1–7 przeszły 2026-11-10: DEPLOY_ENABLED ustawione, pierwsze wdrożenie i próba cofnięcia do 2853e38 z prod-verify 0 — profil § 12 „Refresh 2026-11-10”; PR #22–#24), zamknięte 2026-11-11
+- [x] 4.16 [human] Revoke PAT ai_digest_pull, apply the Profile change, F-02 to done through /10x-roadmap — zrobione 2026-11-10 (właściciel odwołał PAT ai_digest_pull; Profile change w PR #24, F-02 done w PR #25), zamknięte 2026-11-11
+- [x] 4.17 [human] Confirm or reverse the deviations: two jobs, ad-deploy account, Image kept as fallback, dispatch needs ci-local success — decyzja właściciela 2026-11-11: potwierdzone

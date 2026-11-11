@@ -29,3 +29,9 @@ Trigger: a channel run looks up more than 50 ids while it has pending rows
 Absent fresh ids are never stored and are looked up every run; 2 or more of them with no pending row fail the channel (exit 1) until they age past `max_age_days`. If seen, apply the guard in `collectChannel` only when `pendingIds` is non-empty and rely on the `unavailable` warn line for fresh ids.
 
 Trigger: a run exits 1 with "videos.list returned no items" for a channel that has no pending rows
+
+## 6. Harmonogram zastępuje poprawkę linii crona
+
+Decyzja właściciela 2026-11-11 (wiersz 3.11): linia crona z `cd` nie istnieje na serwerze; harmonogram (timer, kadencja, katalog roboczy) robi S-07, więc #3 zamyka się tam.
+
+Trigger: S-07

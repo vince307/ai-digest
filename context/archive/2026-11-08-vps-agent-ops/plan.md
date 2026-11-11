@@ -708,13 +708,13 @@ No decision here goes against the PRD's literal text. Plan § 6 (`yt-dlp` via pi
 #### Manual
 
 - [x] 4.7 [reviewer] Runbook complete, in order, names match, no secret printed or committed — 772f3be
-- [ ] 4.8 [human] (post-merge) First `Image` run on `main` succeeds and `ghcr.io/vince307/ai-digest:<merge sha>` exists
-- [ ] 4.9 [human] Generate agent key `~/.ssh/ai_digest_ops` on the Mac
-- [ ] 4.10 [human] Copy `deploy/` of merged `main` and run `install-ops.sh` as root
-- [ ] 4.11 [human] Add the `restrict,command=…,from=<tailnet>` line to `~ad-ops/.ssh/authorized_keys`
-- [ ] 4.12 [human] Pin `known_hosts` and add `Host ad-ops` to `~/.ssh/config`
-- [ ] 4.13 [human] GHCR pull credential, pull the merge sha, record `APP_TAG` in `/opt/ai-digest/deploy.env`
+- [x] 4.8 [human] (post-merge) First `Image` run on `main` succeeds and `ghcr.io/vince307/ai-digest:<merge sha>` exists — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11
+- [x] 4.9 [human] Generate agent key `~/.ssh/ai_digest_ops` on the Mac — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11
+- [x] 4.10 [human] Copy `deploy/` of merged `main` and run `install-ops.sh` as root — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11
+- [x] 4.11 [human] Add the `restrict,command=…,from=<tailnet>` line to `~ad-ops/.ssh/authorized_keys` — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11
+- [x] 4.12 [human] Pin `known_hosts` and add `Host ad-ops` to `~/.ssh/config` — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11
+- [x] 4.13 [human] GHCR pull credential, pull the merge sha, record `APP_TAG` in `/opt/ai-digest/deploy.env` — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11
 - [ ] 4.14 [human] Create `secrets.env` (600) and `/opt/ai-digest/root/` owned 1000:1000
-- [ ] 4.15 [human] Live proof: help, status, refusals, `probe-transcripts` 1, `ssh cs-ops help`, `journalctl -t ad-ops`
-- [ ] 4.16 [human] Allow `ssh ad-ops` and `scripts/prod-current-sha.sh` with a sandbox exclusion, restart the session
-- [ ] 4.17 [human] Set `PROD_CURRENT_SHA_CMD` through a PR and prove it with `preflight.sh` on `main`
+- [x] 4.15 [human] Live proof: help, status, refusals, `probe-transcripts` 1, `ssh cs-ops help`, `journalctl -t ad-ops` — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11
+- [x] 4.16 [human] Allow `ssh ad-ops` and `scripts/prod-current-sha.sh` with a sandbox exclusion, restart the session — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11
+- [x] 4.17 [human] Set `PROD_CURRENT_SHA_CMD` through a PR and prove it with `preflight.sh` on `main` — zrobione (deploy/README.md § 8: dowód przeszedł 2026-11-08 na obrazie 9379ef3; profil § 5 PROD_CURRENT_SHA_CMD ustawione 2026-11-08 po tym dowodzie, PR #10; wykluczenie sandboxa w profilu § 8; ssh ad-ops status działa 2026-11-11), zamknięte 2026-11-11

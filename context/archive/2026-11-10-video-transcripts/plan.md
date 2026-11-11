@@ -622,6 +622,6 @@ upgrade (the code refuses a database newer than itself). The ALTER leaves existi
 - [x] 5.7 [reviewer] Live fallback via ai-digest:local: de-dup ratio and the .*-orig observation recorded — impl-review
 - [x] 5.8 [reviewer] (CI at ship) gate log Test Files passed, none failed — CI ci-local@59ea89e
 - [x] 5.9 [reviewer] (CI at ship) image log keeps the probe offline PASS line and ALL PASSED — CI ci-local@59ea89e
-- [ ] 5.10 [human] Confirm or reverse: YouTube Terms conflict accepted as personal non-commercial risk; record in PRD
-- [ ] 5.11 [human] Confirm or reverse: SQLite table instead of data/transcripts files; 48 h no_captions retry
+- [x] 5.10 [human] Confirm or reverse: YouTube Terms conflict accepted as personal non-commercial risk; record in PRD — decyzja właściciela 2026-11-11: ryzyko warunków YouTube przyjęte (użytek osobisty, niekomercyjny); zapis w PRD przez /10x-prd (follow-up #13)
+- [x] 5.11 [human] Confirm or reverse: SQLite table instead of data/transcripts files; 48 h no_captions retry — decyzja właściciela 2026-11-11: potwierdzone
 - [ ] 5.12 [human] First real pnpm run transcripts on data/ by the author

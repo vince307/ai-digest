@@ -601,8 +601,8 @@ Check: `grep -n "F-01" context/foundation/roadmap.md` shows `in-progress` and no
 
 - [x] 3.9 [reviewer] cmd_probe_transcripts, usage and runbook § 8/§ 12 agree; no caller input, mount or secret reaches docker — 7c5936a (impl-review)
 - [x] 3.10 [reviewer] (CI at ship) ops-check log shows the probe-transcripts without APP_TAG PASS line — CI ci-local@de628ec
-- [ ] 3.11 [human] Dispatch Image on merged main and note the sha
-- [ ] 3.12 [human] Server: pull the new image and set APP_TAG
-- [ ] 3.13 [human] Server: re-install ops from merged main
-- [ ] 3.14 [human] Mac: run ssh ad-ops probe-transcripts and record the result in deploy/README.md § 12
-- [ ] 3.15 [human] Resolve PRD Open Question 2 and roadmap F-01 / S-03 through their skills, pointing at § 12; confirm the probe videos and record place
+- [x] 3.11 [human] Dispatch Image on merged main and note the sha — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-09 z serwera, app_tag 2853e38 = merge PR #16; PRD Open Question 2 rozstrzygnięte; F-01 done w roadmapie; PR #18), zamknięte 2026-11-11
+- [x] 3.12 [human] Server: pull the new image and set APP_TAG — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-09 z serwera, app_tag 2853e38 = merge PR #16; PRD Open Question 2 rozstrzygnięte; F-01 done w roadmapie; PR #18), zamknięte 2026-11-11
+- [x] 3.13 [human] Server: re-install ops from merged main — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-09 z serwera, app_tag 2853e38 = merge PR #16; PRD Open Question 2 rozstrzygnięte; F-01 done w roadmapie; PR #18), zamknięte 2026-11-11
+- [x] 3.14 [human] Mac: run ssh ad-ops probe-transcripts and record the result in deploy/README.md § 12 — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-09 z serwera, app_tag 2853e38 = merge PR #16; PRD Open Question 2 rozstrzygnięte; F-01 done w roadmapie; PR #18), zamknięte 2026-11-11
+- [x] 3.15 [human] Resolve PRD Open Question 2 and roadmap F-01 / S-03 through their skills, pointing at § 12; confirm the probe videos and record place — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-09 z serwera, app_tag 2853e38 = merge PR #16; PRD Open Question 2 rozstrzygnięte; F-01 done w roadmapie; PR #18), zamknięte 2026-11-11

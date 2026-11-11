@@ -643,7 +643,7 @@ older week`.
 
 - [x] 4.10 [reviewer] Live check on a temporary root with a copied database against a local fake SMTP: one message after two sends, subject quoted, no script in HTML, rebuild adds nothing, explicit re-send, missing SMTP_PASS exits 2, data/ untouched — impl-review 2c02198
 - [x] 4.11 [reviewer] (CI at ship) gate log Test Files passed, none failed; image log has the send fail-closed PASS line — CI ci-local@444cb8b
-- [ ] 4.12 [human] Activate sending on the server: six variables in /opt/ai-digest/secrets.env (no quotes, root:root 600), build-digest then send <week> by hand
-- [ ] 4.13 [human] First real send reached the inbox, not spam
-- [ ] 4.14 [human] Confirm or reverse the product decisions (empty week, exit 1 without a row, one MAIL_TO, subject, sent-week rule, older week, marker-clear rule)
-- [ ] 4.15 [human] Confirm markdown-it instead of marked (plan § 5)
+- [ ] 4.12 [human] Activate sending on the server: six variables in /opt/ai-digest/secrets.env (no quotes, root:root 600), build-digest then send <week> by hand — zadanie właściciela; skrypt aktywacji przekazany 2026-11-11
+- [ ] 4.13 [human] First real send reached the inbox, not spam — zadanie właściciela; skrypt aktywacji przekazany 2026-11-11
+- [x] 4.14 [human] Confirm or reverse the product decisions (empty week, exit 1 without a row, one MAIL_TO, subject, sent-week rule, older week, marker-clear rule) — decyzja właściciela 2026-11-11: potwierdzone (pusty tydzień wysyłany jako sygnał życia, exit 1 bez wiersza, jeden MAIL_TO, temat, reguła wysłanego tygodnia, reguła czyszczenia znacznika); obsługa starszego tygodnia zmieniona decyzją SE-1 (follow-up #5)
+- [x] 4.15 [human] Confirm markdown-it instead of marked (plan § 5) — decyzja właściciela 2026-11-11: markdown-it potwierdzony

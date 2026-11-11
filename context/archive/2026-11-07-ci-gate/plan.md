@@ -260,4 +260,4 @@ None: no schema or data change (profile § 4).
 
 #### Manual
 
-- [ ] 2.9 [human] Decide whether to widen the standing authorisation after the first green `CI` on `main`
+- [x] 2.9 [human] Decide whether to widen the standing authorisation after the first green `CI` on `main` — zrobione (profil § 5: stałe upoważnienie poszerzone 2026-11-08 o merge przy zielonym ci-local i 2026-11-10 o wdrożenie, weryfikację i rollback), zamknięte 2026-11-11

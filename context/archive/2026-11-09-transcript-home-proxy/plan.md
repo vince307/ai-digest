@@ -618,11 +618,11 @@ unchecked; F-03 becomes `done` only through `/10x-roadmap` after a green re-prob
 #### Manual
 
 - [x] 4.6 [reviewer] Runbook § 12 and § 14 read as the maintainer: places, order, no value printed — impl-review 9f52421
-- [ ] 4.7 [human] Raspberry Pi with tinyproxy, tailnet-only listen, Allow server only, ConnectPort 443, ACL; non-allowed host gets 403
-- [ ] 4.8 [human] Server proxy file root:root 0600; status shows proxy_file=set
-- [ ] 4.9 [human] Bridge container to Pi tailnet IP reachability check prints ok
-- [ ] 4.10 [human] Re-install ops from merged main
-- [ ] 4.11 [human] New image on the server through Deploy (after F-02 steps) or § 6
-- [ ] 4.12 [human] Re-probe through the proxy and record the row in § 12 Wyniki
-- [ ] 4.13 [human] Close PRD Open Question 2 and F-03 to done after a green re-probe
-- [ ] 4.14 [human] Confirm or reverse: credentials in the proxy file not secrets.env, user:pass@hostname accepted, exit 3
+- [x] 4.7 [human] Raspberry Pi with tinyproxy, tailnet-only listen, Allow server only, ConnectPort 443, ACL; non-allowed host gets 403 — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-10: proxy_file=set, app_tag 02040b1, 8/8 ok, kod 0; PRD Open Question 2 rozstrzygnięte 2026-11-10; F-03 done w roadmapie, PR #20, #26), zamknięte 2026-11-11
+- [x] 4.8 [human] Server proxy file root:root 0600; status shows proxy_file=set — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-10: proxy_file=set, app_tag 02040b1, 8/8 ok, kod 0; PRD Open Question 2 rozstrzygnięte 2026-11-10; F-03 done w roadmapie, PR #20, #26), zamknięte 2026-11-11
+- [x] 4.9 [human] Bridge container to Pi tailnet IP reachability check prints ok — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-10: proxy_file=set, app_tag 02040b1, 8/8 ok, kod 0; PRD Open Question 2 rozstrzygnięte 2026-11-10; F-03 done w roadmapie, PR #20, #26), zamknięte 2026-11-11
+- [x] 4.10 [human] Re-install ops from merged main — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-10: proxy_file=set, app_tag 02040b1, 8/8 ok, kod 0; PRD Open Question 2 rozstrzygnięte 2026-11-10; F-03 done w roadmapie, PR #20, #26), zamknięte 2026-11-11
+- [x] 4.11 [human] New image on the server through Deploy (after F-02 steps) or § 6 — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-10: proxy_file=set, app_tag 02040b1, 8/8 ok, kod 0; PRD Open Question 2 rozstrzygnięte 2026-11-10; F-03 done w roadmapie, PR #20, #26), zamknięte 2026-11-11
+- [x] 4.12 [human] Re-probe through the proxy and record the row in § 12 Wyniki — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-10: proxy_file=set, app_tag 02040b1, 8/8 ok, kod 0; PRD Open Question 2 rozstrzygnięte 2026-11-10; F-03 done w roadmapie, PR #20, #26), zamknięte 2026-11-11
+- [x] 4.13 [human] Close PRD Open Question 2 and F-03 to done after a green re-probe — zrobione (deploy/README.md § 12 „Wyniki”, wiersz 2026-11-10: proxy_file=set, app_tag 02040b1, 8/8 ok, kod 0; PRD Open Question 2 rozstrzygnięte 2026-11-10; F-03 done w roadmapie, PR #20, #26), zamknięte 2026-11-11
+- [x] 4.14 [human] Confirm or reverse: credentials in the proxy file not secrets.env, user:pass@hostname accepted, exit 3 — decyzja właściciela 2026-11-11: potwierdzone

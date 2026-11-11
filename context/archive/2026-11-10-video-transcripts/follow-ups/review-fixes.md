@@ -28,3 +28,6 @@
    Trigger: S-08, or the first stored `detail` that ends in `…` before `fallback:`.
 
 Closed here (observability-fixes): #12 by Phase 2 (per-half cap in `runChain`); #10 closed in part by Phase 1 (the exception-in-batch half; the streak-of-`error` and per-run cap half stays open under its trigger).
+
+13. Decyzja właściciela 2026-11-11 (wiersz 5.10): ryzyko warunków YouTube przyjęte jako użytek osobisty, niekomercyjny. Zapis w PRD należy do `/10x-prd` (PRD nie jest edytowany ręcznie).
+   Trigger: następne uruchomienie /10x-prd

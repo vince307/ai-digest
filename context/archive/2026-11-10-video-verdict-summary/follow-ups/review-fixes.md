@@ -26,3 +26,6 @@ Closed here: follow-up `2026-11-08-vps-agent-ops` #1 (global Claude CLI version 
 Found in Phase 5 (fixed there): the CLI rejects the `$schema` URI that zod emits; `cliJsonSchema()` in `src/core/summarise/agent.ts` drops it. Unit tests with a fake `query` could not see this; only a live call did.
 
 Carried (observability-fixes): #8 — its trigger "next edit of `src/core/summarise/`" fired in Phase 3 but the item is prompt-input and store hardening, not observability, so it stays open under S-05 (first reader of `summaries`).
+
+9. Decyzja właściciela 2026-11-11 (wiersz 5.12): wyjątek `minimumReleaseAgeExclude` do usunięcia, gdy paczki SDK 0.3.322 przekroczą próg wieku. `pnpm-workspace.yaml` nie ustawia `minimumReleaseAge`, więc obowiązuje domyślne 1440 min (pnpm 11+; repo ma pnpm 12): publikacja 2026-11-10T01:57Z + 1 dzień = próg minął 2026-11-11T01:57Z. Doprecyzowuje datę z #7.
+   Trigger: najbliższy `pnpm install` / zmiana zależności po 2026-11-11T01:57Z albo następny bump SDK (co pierwsze)

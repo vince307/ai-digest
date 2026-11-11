@@ -8,3 +8,5 @@
    Trigger: S-07
 4. Weeks built on the server before this slice (if any) have no send marker and appear as `send: unsent older week=<label>` lines on the first automatic `send`.
    Trigger: S-07 first server run
+5. Decyzja właściciela 2026-11-11 (audyt SE-1, zmienia odpowiedź na #3): tydzień na pewno niewysłany (brak znacznika) automatyczny `send` dosyła przed bieżącym; tydzień niepewny (znacznik `kept`) nigdy automatycznie — exit 1 i mail o błędzie w S-07, ręczne `send <tydzień>`. Miejsca z audytu: `src/core/run-send.ts` `runSend` (pętla `unsentOlder` w trybie auto, kod wyjścia), `src/core/db/digests.ts` `unsentOlder`/`restoreSendStarted`.
+   Trigger: fix:env-failures-and-unsent-week (przed S-07)
