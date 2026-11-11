@@ -41,7 +41,7 @@ export interface DigestStore {
   /** Writes a previous `send_started_at` back after a certain failure. */
   restoreSendStarted(week: string, previous: string | null): void;
   /** Weeks earlier than `week` that were never sent, ascending, each with its send marker. */
-  unsentOlder(week: string): { week: string; sendStartedAt: string | null }[];
+  unsentOlder(week: string): { week: string }[];
 }
 
 export interface DigestRow {
@@ -121,7 +121,7 @@ export function createDigestStore(db: Db): DigestStore {
   );
   const setStarted = db.prepare("UPDATE digests SET send_started_at = ? WHERE week = ?");
   const setSent = db.prepare("UPDATE digests SET sent_at = ? WHERE week = ?");
-  const olderUnsent = db.prepare("SELECT week, send_started_at FROM digests WHERE week < ? AND sent_at IS NULL ORDER BY week");
+  const olderUnsent = db.prepare("SELECT week FROM digests WHERE week < ? AND sent_at IS NULL ORDER BY week");
 
   return {
     eligible(now) {
@@ -203,10 +203,7 @@ export function createDigestStore(db: Db): DigestStore {
       setStarted.run(previous, week);
     },
     unsentOlder(week) {
-      return (olderUnsent.all(week) as { week: string; send_started_at: string | null }[]).map((r) => ({
-        week: r.week,
-        sendStartedAt: r.send_started_at,
-      }));
+      return (olderUnsent.all(week) as { week: string }[]).map((r) => ({ week: r.week }));
     },
   };
 }
