@@ -12,12 +12,15 @@
     "transcripts": "tsx src/core/cli.ts transcripts",
     "summarise": "tsx src/core/cli.ts summarise",
     "build-digest": "tsx src/core/cli.ts build-digest",
+    "send": "tsx src/core/cli.ts send",
     "probe-transcripts": "tsx src/core/cli.ts probe-transcripts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.322",
     "better-sqlite3": "13.0.3",
+    "markdown-it": "15.0.3",
     "next": "16.4.5",
+    "nodemailer": "10.3.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "tsx": "4.23.15",
@@ -33,6 +36,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
+    "smtp-server": "3.21.3",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "5.1.0"

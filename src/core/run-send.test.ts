@@ -1,0 +1,600 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import Database from "better-sqlite3";
+import { SMTPServer } from "smtp-server";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createItemStore, type NewItem } from "./db/items";
+import { openDatabase, type Db } from "./db/open";
+import { createSummaryStore } from "./db/summaries";
+import { createTranscriptStore } from "./db/transcripts";
+import { composeDigestMail } from "./mail/compose";
+import { createTransport, type MailConfig } from "./mail/smtp";
+import { runBuildDigest } from "./run-build-digest";
+import { runSend, type RunSendDeps } from "./run-send";
+import { writeFileAtomic } from "./fs-atomic";
+
+const REPO = resolve(__dirname, "../..");
+const W45 = new Date("2026-11-06T05:00:00Z");
+const W46 = new Date("2026-11-13T05:00:00Z");
+const V = (n: number) => `vid${String(n).padStart(8, "0")}`;
+
+// Distinctive fake credentials: the leak test greps for each value.
+const USER = "zzuser-7731";
+const PASS = "zzpass-Q9x2k";
+const FROM = "zzfrom-5521@sender.invalid";
+const TO = "zzto-8842@reader.invalid";
+
+let dir: string;
+const dbPath = () => join(dir, "data", "ai-digest.db");
+
+function withDb<T>(fn: (db: Db) => T): T {
+  const db = openDatabase(dbPath());
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+const addReady = (n: number) =>
+  withDb((db) => {
+    createItemStore(db).insertItem({
+      id: V(n),
+      sourceId: "UC1",
+      title: `Film ${n}`,
+      url: `https://www.youtube.com/watch?v=${V(n)}`,
+      publishedAt: "2026-11-05T10:00:00Z",
+      seenAt: "2026-11-06T06:00:00Z",
+      kind: "video",
+      durationSec: 600,
+      audioLanguage: null,
+      filterStatus: "accepted",
+    } satisfies NewItem);
+    createTranscriptStore(db).recordAttempt(
+      V(n),
+      { status: "ok", mechanism: "primary", language: "en", trackKind: "manual", text: "hello", chars: 5 },
+      "2026-11-10T00:00:00Z",
+    );
+    createSummaryStore(db).save({
+      itemId: V(n),
+      summary: {
+        tldr: "Krótko.",
+        whats_new: ["Nowość"],
+        for_whom: "Dla devów",
+        verdict: "watch",
+        verdict_reason: "Powód",
+        highlights: [],
+        tags: [],
+      },
+      model: "m",
+      promptSha256: "h",
+      inputChars: 1,
+      trimmed: false,
+      usage: null,
+      costUsd: null,
+      createdAt: "2026-11-12T00:00:00Z",
+    });
+  });
+
+function build(now: Date): number {
+  return runBuildDigest(
+    {
+      root: dir,
+      openDatabase,
+      now: () => now,
+      channels: () => new Map([["UC1", "@Kanał"]]),
+      writeFile: writeFileAtomic,
+      out: () => {},
+      err: () => {},
+    },
+    [],
+  );
+}
+
+interface Row {
+  sent_at: string | null;
+  send_started_at: string | null;
+}
+const row = (week: string) =>
+  withDb((db) => db.prepare("SELECT sent_at, send_started_at FROM digests WHERE week = ?").get(week) as Row | undefined);
+
+// ---- fake SMTP server -------------------------------------------------------------------------
+
+interface Received {
+  from: string;
+  to: string[];
+  raw: string;
+  secureAtAuth: boolean;
+}
+interface Fake {
+  server: SMTPServer;
+  port: number;
+  messages: Received[];
+  connections: () => number;
+  mode: {
+    /** onAuth accepts this many logins, then rejects with the echo message. */
+    authAccepts: number;
+    rcptReject: boolean;
+    dataReject: boolean;
+    dataHang: boolean;
+  };
+  close: () => Promise<void>;
+}
+
+const servers: Fake[] = [];
+
+async function fakeServer(opts: { noStarttls?: boolean } = {}): Promise<Fake> {
+  let auths = 0;
+  const messages: Received[] = [];
+  let connections = 0;
+  const mode: Fake["mode"] = { authAccepts: Infinity, rcptReject: false, dataReject: false, dataHang: false };
+  const server = new SMTPServer({
+    logger: false,
+    authOptional: false,
+    ...(opts.noStarttls ? { disabledCommands: ["STARTTLS"], allowInsecureAuth: true } : {}),
+    onConnect(_s, cb) {
+      connections++;
+      cb();
+    },
+    onAuth(auth, session, cb) {
+      auths++;
+      (session as unknown as { zzSecure: boolean }).zzSecure = session.secure;
+      if (auths > mode.authAccepts) {
+        cb(new Error(`535 bad login for ${auth.username} with ${auth.password}`));
+        return;
+      }
+      cb(null, { user: auth.username });
+    },
+    onRcptTo(_a, _s, cb) {
+      if (mode.rcptReject) {
+        const e = Object.assign(new Error("550 no such user"), { responseCode: 550 });
+        cb(e);
+        return;
+      }
+      cb();
+    },
+    onData(stream, session, cb) {
+      const chunks: Buffer[] = [];
+      stream.on("data", (c: Buffer) => chunks.push(c));
+      stream.on("end", () => {
+        messages.push({
+          from: session.envelope.mailFrom ? session.envelope.mailFrom.address : "",
+          to: session.envelope.rcptTo.map((r) => r.address),
+          raw: Buffer.concat(chunks).toString("utf8"),
+          secureAtAuth: (session as unknown as { zzSecure: boolean }).zzSecure === true,
+        });
+        if (mode.dataHang) return; // drain, never reply: the real lost-reply shape
+        if (mode.dataReject) cb(Object.assign(new Error("554 rejected after data"), { responseCode: 554 }));
+        else cb();
+      });
+    },
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const addr = server.server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  const fake: Fake = {
+    server,
+    port,
+    messages,
+    connections: () => connections,
+    mode,
+    close: () => new Promise((ok) => server.close(() => ok())),
+  };
+  servers.push(fake);
+  return fake;
+}
+
+async function freePort(): Promise<number> {
+  const s = createServer();
+  await new Promise<void>((ok) => s.listen(0, "127.0.0.1", ok));
+  const a = s.address();
+  const port = typeof a === "object" && a ? a.port : 0;
+  await new Promise<void>((ok) => s.close(() => ok()));
+  return port;
+}
+
+// ---- message decoding (no mail parser dependency) --------------------------------------------
+
+function decodeWord(h: string): string {
+  // Adjacent encoded words are joined byte-wise: a multi-byte character may be split between two of them.
+  return h.replace(/(?:=\?UTF-8\?[BQ]\?[^?]*\?=\s*)+/gi, (run) => {
+    const bufs = [...run.matchAll(/=\?UTF-8\?([BQ])\?([^?]*)\?=/gi)].map((m) =>
+      m[1]!.toUpperCase() === "B"
+        ? Buffer.from(m[2]!, "base64")
+        : Buffer.from(decodeQp(m[2]!.replace(/_/g, " ")), "utf8"),
+    );
+    return Buffer.concat(bufs).toString("utf8");
+  });
+}
+function decodeQp(s: string): string {
+  const bytes: number[] = [];
+  const t = s.replace(/=\r?\n/g, "");
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(t.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(t.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else bytes.push(...Buffer.from(t[i]!, "utf8"));
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+function splitPart(raw: string): { headers: string; body: string } {
+  const i = raw.indexOf("\r\n\r\n");
+  return { headers: raw.slice(0, i).replace(/\r\n[ \t]+/g, " "), body: raw.slice(i + 4) };
+}
+function decodeBody(headers: string, body: string): string {
+  const enc = /content-transfer-encoding:\s*(\S+)/i.exec(headers)?.[1]?.toLowerCase();
+  if (enc === "base64") return Buffer.from(body.replace(/\s+/g, ""), "base64").toString("utf8");
+  if (enc === "quoted-printable") return decodeQp(body);
+  return body;
+}
+function parseMessage(raw: string) {
+  const top = splitPart(raw);
+  const subject = decodeWord(/^subject:\s*(.*)$/im.exec(top.headers)?.[1] ?? "");
+  const boundary = /boundary="?([^";\s]+)"?/i.exec(top.headers)?.[1];
+  const parts = boundary
+    ? top.body
+        .split(`--${boundary}`)
+        .slice(1, -1)
+        .map((p) => splitPart(p.replace(/^\r\n/, "")))
+    : [top];
+  const find = (type: string) => {
+    const p = parts.find((x) => new RegExp(`content-type:\\s*${type}`, "i").test(x.headers));
+    return p ? decodeBody(p.headers, p.body).replace(/\r\n/g, "\n") : undefined;
+  };
+  return { subject, text: find("text/plain"), html: find("text/html") };
+}
+
+// ---- runner harness ---------------------------------------------------------------------------
+
+interface Run {
+  code: number;
+  out: string[];
+  err: string[];
+}
+type Over = Partial<RunSendDeps>;
+
+function envFor(port: number): Record<string, string> {
+  return {
+    SMTP_HOST: "127.0.0.1",
+    SMTP_PORT: String(port),
+    SMTP_USER: USER,
+    SMTP_PASS: PASS,
+    MAIL_FROM: FROM,
+    MAIL_TO: TO,
+  };
+}
+
+function send(port: number, now: Date, args: string[] = [], over: Over = {}, socketTimeout?: number): Promise<Run> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const deps: RunSendDeps = {
+    root: dir,
+    env: envFor(port),
+    openDatabase,
+    now: () => now,
+    readFile: (p) => readFileSync(p, "utf8"),
+    transport: (c: MailConfig) =>
+      createTransport(c, { tls: { rejectUnauthorized: false }, ...(socketTimeout ? { socketTimeout } : {}) }),
+    out: (l) => out.push(l),
+    err: (l) => err.push(l),
+    ...over,
+  };
+  return runSend(deps, args).then((code) => ({ code, out, err }));
+}
+
+const all = (r: Run) => [...r.out, ...r.err].join("\n");
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "aidigest-send-"));
+});
+afterEach(async () => {
+  while (servers.length) await servers.pop()!.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("automatic path", () => {
+  it("sends the stored week once, with a text and an html part, and writes both markers", async () => {
+    addReady(1);
+    expect(build(W46)).toBe(0);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("send: week=2026-W46 sent");
+    expect(fake.messages).toHaveLength(1);
+    const m = fake.messages[0]!;
+    expect(m.from).toBe(FROM);
+    expect(m.to).toEqual([TO]);
+    expect(m.secureAtAuth).toBe(true);
+    const file = readFileSync(join(dir, "digest", "2026-W46.md"), "utf8");
+    const parsed = parseMessage(m.raw);
+    expect(parsed.subject).toBe(composeDigestMail({ week: "2026-W46", markdown: file }).subject);
+    expect(parsed.text?.trimEnd()).toBe(file.replace(/\r\n/g, "\n").trimEnd());
+    expect(parsed.html).toContain("<h1");
+    const after = row("2026-W46")!;
+    expect(after.sent_at).not.toBeNull();
+    expect(after.send_started_at).not.toBeNull();
+  });
+
+  it("a second run says already sent and opens no connection", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    await send(fake.port, W46);
+    const connections = fake.connections();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(r.out.join("\n")).toMatch(/^send: week=2026-W46 already sent at \S+; nothing sent$/m);
+    expect(fake.messages).toHaveLength(1);
+    expect(fake.connections()).toBe(connections);
+  });
+
+  it("explicit send of a sent week sends again and moves sent_at", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    await send(fake.port, W46);
+    const first = row("2026-W46")!.sent_at;
+    const r = await send(fake.port, new Date("2026-11-14T05:00:00Z"), ["2026-W46"]);
+    expect(r.code).toBe(0);
+    expect(fake.messages).toHaveLength(2);
+    expect(row("2026-W46")!.sent_at).not.toBe(first);
+  });
+
+  it("sends an empty week too", async () => {
+    expect(build(W46)).toBe(0);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(fake.messages).toHaveLength(1);
+    expect(parseMessage(fake.messages[0]!.raw).subject).toBe("AI Digest W46 — 0 warto obejrzeć");
+  });
+
+  it("reports an older unsent week and does not send it", async () => {
+    build(W45);
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("send: unsent older week=2026-W45");
+    expect(fake.messages).toHaveLength(1);
+    expect(row("2026-W45")!.sent_at).toBeNull();
+    expect(row("2026-W45")!.send_started_at).toBeNull();
+  });
+
+  it("no row for the current week: not built, exit 1, nothing sent", async () => {
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(r.out.concat(r.err).join("\n")).toContain("send: week=2026-W46 not built; run build-digest first");
+    expect(fake.connections()).toBe(0);
+  });
+});
+
+describe("interruption (test-plan #6)", () => {
+  it("markSent failing after the 250 keeps the marker; the next automatic run refuses; explicit re-sends", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    // Make the sent_at write fail after the server accepted the message.
+    const raw = new Database(dbPath());
+    raw.exec(
+      "CREATE TRIGGER zz_fail_sent BEFORE UPDATE OF sent_at ON digests BEGIN SELECT RAISE(ABORT, 'disk gone'); END",
+    );
+    raw.close();
+    const r1 = await send(fake.port, W46);
+    expect(r1.code).toBe(1);
+    expect(fake.messages).toHaveLength(1);
+    expect(row("2026-W46")).toMatchObject({ sent_at: null });
+    expect(row("2026-W46")!.send_started_at).not.toBeNull();
+    expect(all(r1)).toContain("marker=kept");
+
+    const r2 = await send(fake.port, W46);
+    expect(r2.code).toBe(1);
+    expect(all(r2)).toMatch(/send: week=2026-W46 uncertain: a send started at \S+ was not confirmed; check the inbox, then run send 2026-W46/);
+    expect(fake.messages).toHaveLength(1);
+
+    const raw2 = new Database(dbPath());
+    raw2.exec("DROP TRIGGER zz_fail_sent");
+    raw2.close();
+    const r3 = await send(fake.port, W46, ["2026-W46"]);
+    expect(r3.code).toBe(0);
+    expect(fake.messages).toHaveLength(2);
+    expect(row("2026-W46")!.sent_at).not.toBeNull();
+  });
+});
+
+describe("failure stages", () => {
+  it("AUTH rejected at verify(): exit 1, no marker, a later run sends", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.authAccepts = 0;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+    expect(fake.messages).toHaveLength(0);
+    fake.mode.authAccepts = Infinity;
+    const r2 = await send(fake.port, W46);
+    expect(r2.code).toBe(0);
+    expect(fake.messages).toHaveLength(1);
+  });
+
+  it("a server that offers no STARTTLS never sees AUTH on port 587-style config", async () => {
+    build(W46);
+    const fake = await fakeServer({ noStarttls: true });
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(fake.messages).toHaveLength(0);
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+  });
+
+  it("no listener: exit 1, nothing written", async () => {
+    build(W46);
+    const r = await send(await freePort(), W46);
+    expect(r.code).toBe(1);
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+  });
+
+  it("AUTH accepted at verify() but rejected in sendMail: marker cleared", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.authAccepts = 1;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("marker=cleared");
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+  });
+
+  it("RCPT rejected (550): marker cleared", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.rcptReject = true;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("marker=cleared");
+    expect(row("2026-W46")!.send_started_at).toBeNull();
+  });
+
+  it("end of DATA rejected (554): marker cleared", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.dataReject = true;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("marker=cleared");
+    expect(row("2026-W46")!.send_started_at).toBeNull();
+  });
+
+  it("lost reply after DATA (real nodemailer timeout): marker kept, next automatic run says uncertain", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.dataHang = true;
+    const r = await send(fake.port, W46, [], {}, 600);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("marker=kept");
+    expect(row("2026-W46")!.sent_at).toBeNull();
+    expect(row("2026-W46")!.send_started_at).not.toBeNull();
+    expect(fake.messages).toHaveLength(1);
+    fake.mode.dataHang = false;
+    const r2 = await send(fake.port, W46);
+    expect(r2.code).toBe(1);
+    expect(all(r2)).toContain("uncertain");
+    expect(fake.messages).toHaveLength(1);
+  }, 20_000);
+
+  it("explicit mode, certain failure of a sent week: the previous marker comes back, sent_at unchanged", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    await send(fake.port, W46);
+    const before = row("2026-W46")!;
+    fake.mode.rcptReject = true;
+    const r = await send(fake.port, new Date("2026-11-14T05:00:00Z"), ["2026-W46"]);
+    expect(r.code).toBe(1);
+    expect(row("2026-W46")).toEqual(before);
+  });
+});
+
+describe("concurrent build (plan-review F2)", () => {
+  it("the mail carries an item claimed after the first compose; a build after the marker claims nothing", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    const real = (c: MailConfig) => createTransport(c, { tls: { rejectUnauthorized: false } });
+    const r = await send(fake.port, W46, [], {
+      transport: (c) => {
+        const t = real(c);
+        return {
+          sendMail: (m) => t.sendMail(m),
+          verify: async () => {
+            const v = await t.verify();
+            addReady(7);
+            expect(build(W46)).toBe(0);
+            return v;
+          },
+        };
+      },
+    });
+    expect(r.code).toBe(0);
+    expect(parseMessage(fake.messages[0]!.raw).text).toContain("Film 7");
+    addReady(8);
+    build(W46);
+    const file = readFileSync(join(dir, "digest", "2026-W46.md"), "utf8");
+    expect(file).not.toContain("Film 8");
+  });
+});
+
+describe("secrets (risk #7)", () => {
+  it("no configured value reaches stdout or stderr, even when the server echoes the login", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.authAccepts = 0;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    const text = all(r);
+    for (const v of [USER, PASS, FROM, TO]) expect(text).not.toContain(v);
+    expect(text).not.toContain("127.0.0.1");
+    expect(text).toContain("***");
+  });
+
+  it("the sendMail-stage failure does not leak either", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.authAccepts = 1;
+    const r = await send(fake.port, W46);
+    const text = all(r);
+    for (const v of [USER, PASS, FROM, TO]) expect(text).not.toContain(v);
+  });
+});
+
+describe("fail closed", () => {
+  it("no configuration: exit 2, all six names on stderr, no database created", async () => {
+    const r = await send(1, W46, [], { env: {} });
+    expect(r.code).toBe(2);
+    for (const n of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "MAIL_TO"]) expect(r.err.join("\n")).toContain(n);
+    expect(existsSync(dbPath())).toBe(false);
+  });
+
+  it.each([[["--force"]], [["2026-W46", "2026-W45"]], [["2026-46"]], [["2026-W4"]]])("usage error for %j", async (args) => {
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, args);
+    expect(r.code).toBe(2);
+    expect(r.err.join("\n")).toContain("usage: send");
+    expect(fake.connections()).toBe(0);
+  });
+
+  it("explicit week with no row: exit 2", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, ["2026-W30"]);
+    expect(r.code).toBe(2);
+    expect(fake.connections()).toBe(0);
+  });
+
+  it("missing digest file or no summary line: exit 2, nothing sent, no marker", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    const file = join(dir, "digest", "2026-W46.md");
+    writeFileSync(file, "# no summary line here\n");
+    const r1 = await send(fake.port, W46);
+    expect(r1.code).toBe(2);
+    rmSync(file);
+    const r2 = await send(fake.port, W46);
+    expect(r2.code).toBe(2);
+    expect(fake.connections()).toBe(0);
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+  });
+});
+
+describe("real entry point under tsx", () => {
+  it("exits 2 naming SMTP_HOST when the six variables are absent", () => {
+    const env: NodeJS.ProcessEnv = { ...process.env, AI_DIGEST_ROOT: dir };
+    for (const n of ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "MAIL_TO", "ANTHROPIC_API_KEY"]) delete env[n];
+    const r = spawnSync(join(REPO, "node_modules/.bin/tsx"), [join(REPO, "src/core/cli.ts"), "send"], {
+      cwd: dir,
+      env,
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("SMTP_HOST");
+    expect(existsSync(dbPath())).toBe(false);
+  }, 60_000);
+});

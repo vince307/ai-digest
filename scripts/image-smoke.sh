@@ -3,6 +3,7 @@
 # the server-side smoke of `ad-deploy-root` keeps the same hardening flags (gated-server-deploy):
 #   scripts/image-smoke.sh <image-ref>
 # Claude checks (S-04): the SDK-bundled binary version, no global claude, summarise offline (no model call, no token).
+# Send check (S-06): send loads (nodemailer, markdown-it) and fails closed with exit 2 and no network; smtp-server (test only) is absent.
 # Digest check (S-05): build-digest on a fresh root prints a Polish month header (full ICU in the image).
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
@@ -17,14 +18,15 @@ docker run --rm --entrypoint node -w /app "$img" -e "new (require('better-sqlite
   || fail "better-sqlite3 does not load"
 ok "better-sqlite3 loads"
 
-v="$(docker run --rm --entrypoint yt-dlp "$img" --version)"
+v="$(docker run --rm --entrypoint yt-dlp "$img" --version)" || fail "yt-dlp does not run"
 [ "$v" = "2026.10.26" ] || fail "yt-dlp version is '$v'"
 ok "yt-dlp $v"
 
 # The only Claude binary is the one bundled with @anthropic-ai/claude-agent-sdk (glibc platform package); no global claude.
-bin="$(docker run --rm --entrypoint find "$img" /app/node_modules -path '*claude-agent-sdk-linux-x64*' -type f -name claude)"
+bin="$(docker run --rm --entrypoint find "$img" /app/node_modules -path '*claude-agent-sdk-linux-x64*' -type f -name claude)" \
+  || fail "cannot search for the bundled claude binary"
 [ "$(printf '%s\n' "$bin" | grep -c .)" = 1 ] || fail "expected exactly one bundled claude binary, found: '$bin'"
-v="$(docker run --rm --entrypoint "$bin" "$img" --version)"
+v="$(docker run --rm --entrypoint "$bin" "$img" --version)" || fail "the bundled claude binary does not run"
 case "$v" in 2.1.322*) ;; *) fail "bundled claude version is '$v'" ;; esac
 ok "claude-agent-sdk binary $v"
 docker run --rm --entrypoint sh "$img" -c 'command -v claude' >/dev/null 2>&1 && fail "a global claude is on PATH"
@@ -50,7 +52,16 @@ printf '%s\n' "$first" | grep -qE '^# AI Digest — tydzień [0-9]+ \([0-9]+ (st
   || fail "build-digest header is not Polish: '$first'"
 ok "build-digest in the image: Polish header"
 
-c="$(docker run --rm --entrypoint cat "$img" /etc/yt-dlp.conf)"
+rc=0
+out="$(docker run --rm --network none "$img" send 2>&1)" || rc=$?
+[ "$rc" = 2 ] || fail "send without SMTP configuration exit code $rc, expected 2"
+case "$out" in *SMTP_HOST*) ;; *) fail "send refusal does not name SMTP_HOST" ;; esac
+ok "send fails closed without SMTP configuration"
+docker run --rm --entrypoint sh "$img" -c 'test ! -d /app/node_modules/smtp-server' \
+  || fail "smtp-server (a test dependency) is in the image"
+ok "smtp-server not in the image"
+
+c="$(docker run --rm --entrypoint cat "$img" /etc/yt-dlp.conf)" || fail "/etc/yt-dlp.conf is unreadable"
 [ "$c" = "--js-runtimes node" ] || fail "/etc/yt-dlp.conf is '$c'"
 ok "yt-dlp.conf"
 
@@ -134,8 +145,8 @@ ytd="$(printf '%s\n' "$rows" | grep 'mechanism=yt-dlp' || true)"
 ytt="$(printf '%s\n' "$rows" | grep 'mechanism=youtube-transcript' || true)"
 [ "$(printf '%s\n' "$ytt" | grep -c 'fetch failed: Request was cancelled\.')" = 4 ] \
   || fail "youtube-transcript rows do not all carry the CONNECT-403 cause 'fetch failed: Request was cancelled.'"
-[ "$(printf '%s\n' "$ytt" | grep -c '403')" = 4 ] \
-  || fail "youtube-transcript rows do not all name the proxy status 403"
+[ "$(printf '%s\n' "$ytt" | grep -c 'Proxy response (403)')" = 4 ] \
+  || fail "youtube-transcript rows do not all carry the text 'Proxy response (403)'"
 if printf '%s\n' "$ytt" | grep -qE 'ENOTFOUND|EAI_AGAIN'; then fail "youtube-transcript rows show a DNS error"; fi
 connects="$(docker logs "$pxname" 2>&1 | grep -c '^CONNECT www\.youtube\.com:443$' || true)"
 [ "$connects" -ge 8 ] || fail "the fake proxy saw $connects CONNECT www.youtube.com:443, expected at least 8"

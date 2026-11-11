@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import type { DigestEntry } from "../db/digests";
+import { renderDigest } from "../digest/render";
+import type { Summary } from "../summarise/schema";
+import { composeDigestMail, ComposeError } from "./compose";
+
+const BUILD = new Date("2026-11-13T05:00:00Z");
+const labels = new Map([["UC1", "@IndyDevDan"]]);
+
+function summary(over: Partial<Summary> = {}): Summary {
+  return {
+    tldr: "Krótko o agentach.",
+    whats_new: ["a"],
+    for_whom: "Dla devów.",
+    verdict: "watch",
+    verdict_reason: "Warto.",
+    highlights: [{ t: "03:12", note: "x" }],
+    tags: [],
+    ...over,
+  };
+}
+
+function watchEntry(id: string, title = `Tytuł ${id}`, over: Partial<Summary> = {}): DigestEntry {
+  const s = summary(over);
+  return {
+    id,
+    title,
+    url: `https://www.youtube.com/watch?v=${id}`,
+    publishedAt: "2026-11-05T10:00:00Z",
+    durationSec: 1440,
+    sourceId: "UC1",
+    section: "summary",
+    verdict: s.verdict,
+    summary: { ok: true, summary: s },
+    summaryFailed: false,
+  };
+}
+
+function render(week: number, entries: DigestEntry[]) {
+  return renderDigest({ week, buildDate: BUILD, entries, labels });
+}
+
+function watchEntries(n: number): DigestEntry[] {
+  return Array.from({ length: n }, (_, i) => watchEntry(`w${i}`));
+}
+
+describe("composeDigestMail subject", () => {
+  it("names the week and the watch count", () => {
+    const { text } = render(45, watchEntries(3));
+    expect(composeDigestMail({ week: "2026-W45", markdown: text }).subject).toBe(
+      "AI Digest W45 — 3 warto obejrzeć",
+    );
+  });
+
+  it("keeps the two-digit week label and a zero count", () => {
+    const { text } = render(3, []);
+    expect(composeDigestMail({ week: "2027-W03", markdown: text }).subject).toBe(
+      "AI Digest W03 — 0 warto obejrzeć",
+    );
+  });
+
+  it.each([0, 1, 5])("round-trips the renderDigest watch count %i", (n) => {
+    const { text, counts } = render(45, watchEntries(n));
+    expect(counts.watch).toBe(n);
+    expect(composeDigestMail({ week: "2026-W45", markdown: text }).subject).toBe(
+      `AI Digest W45 — ${n} warto obejrzeć`,
+    );
+  });
+
+  it("refuses a file without the summary line, naming the week", () => {
+    expect(() => composeDigestMail({ week: "2026-W45", markdown: "# AI Digest\n\nbrak\n" })).toThrow(
+      ComposeError,
+    );
+    expect(() => composeDigestMail({ week: "2026-W45", markdown: "# AI Digest\n\nbrak\n" })).toThrow(
+      /2026-W45/,
+    );
+  });
+
+  it("refuses a non-numeric count", () => {
+    const md = "# AI Digest\n\nx nowych · x warto obejrzeć · 0 przejrzeć · 0 pomiń\n";
+    expect(() => composeDigestMail({ week: "2026-W45", markdown: md })).toThrow(ComposeError);
+  });
+});
+
+describe("composeDigestMail parts", () => {
+  it("sends the stored Markdown byte for byte as the text part", () => {
+    const { text } = render(45, watchEntries(2));
+    expect(composeDigestMail({ week: "2026-W45", markdown: text }).text).toBe(text);
+  });
+
+  it("wraps the HTML in a Polish document with a style block and rendered headings and links", () => {
+    const { text } = render(45, watchEntries(1));
+    const { html } = composeDigestMail({ week: "2026-W45", markdown: text });
+    expect(html.startsWith("<!doctype html>")).toBe(true);
+    expect(html).toContain('lang="pl"');
+    expect(html.toLowerCase()).toContain('charset="utf-8"');
+    expect(html).toContain("<style>");
+    expect(html).toContain("<h1>");
+    expect(html).toContain("<h2>");
+    expect(html).toContain('<a href="https://www.youtube.com/watch?v=w0"');
+  });
+
+  it("composes an empty week normally", () => {
+    const { text } = render(45, []);
+    expect(text).toContain("Brak nowych pozycji od poprzedniego digestu.");
+    const mail = composeDigestMail({ week: "2026-W45", markdown: text });
+    expect(mail.html).toContain("Brak nowych pozycji od poprzedniego digestu.");
+  });
+
+  it("escapes third-party HTML and refuses javascript: links end to end", () => {
+    const evil = watchEntry("e1", "Why <div> soup & <script>alert(1)</script>", {
+      verdict_reason: "<img src=x onerror=alert(1)> [t](javascript:alert(1))",
+      tldr: "<img src=x onerror=alert(1)> [t](javascript:alert(1))",
+    });
+    const { text } = render(45, [evil]);
+    const { html } = composeDigestMail({ week: "2026-W45", markdown: text });
+    expect(html).toContain("&lt;div&gt;");
+    expect(html).toContain("&amp;");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<div");
+    expect(html).not.toContain('href="javascript:');
+  });
+});

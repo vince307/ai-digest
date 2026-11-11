@@ -32,6 +32,7 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: a `ci-local` failure seen replaced by a reuse success
 14. F12: a missing binary in the image smoke exits without a `FAIL:` line.
    Trigger: next edit of `scripts/image-smoke.sh`
+   Closed by digest-email-delivery (S-06), phase 4: every bare `$(docker run ...)` capture in `scripts/image-smoke.sh` has `|| fail "<what>"`; a renamed binary (`yt-dlpx`) prints `FAIL: yt-dlp does not run`.
 15. C3: stale-pending age threshold in the skill's `ci-status.sh` (skill owner; earlier follow-up `2026-11-08-ci-local-pending-recovery` "Stale-pending age threshold"). `[human]` row 6.12.
    Trigger: skill owner picks it up (`.claude/skills/10x-autonomous-run/scripts/ci-status.sh`)
 16. P5, P7, P9, T-13: probe 137 ambiguity, no `suspect=` count, probe lines not in journald, `proxy_file=invalid` without a reason.
@@ -65,6 +66,7 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: S-05 (first reader of summarise output), or the next edit of `src/core/summarise/agent.ts`
 25. `scripts/image-smoke.sh` CONNECT-403 check counts `403` anywhere on the row (`ms=1403` would match); tighten to the `Proxy response (403)` text.
    Trigger: next edit of `scripts/image-smoke.sh` (with item 14)
+   Closed by digest-email-delivery (S-06), phase 4: the CONNECT-403 check counts the text `Proxy response (403)` per row (four rows matched in the smoke run); changed to `(407)` it prints `FAIL:`.
 26. `describeError` is not used everywhere an error becomes text: `transcripts/fallback.ts` internal catches in `probeFallback`/`fetchFallback`, the `openDatabase` catches of `run-transcripts.ts`/`run-summarise.ts`, `run-add-source.ts`, `collect.ts` channel reason still keep `err.message` only (a `SQLITE_*` or spawn `code` is lost).
    Trigger: next edit of any of those files, or a bare `fetch failed`/`database is locked` line without a code seen in a log
 27. `scripts/ci-local.sh`: a root commit's `rev-list --parents` line has no parent, so `cut -f2-` yields the sha itself and `reuse_from` compares it with itself; the lock-holder check matches `*ci-local.sh*` anywhere in the command line (an editor on a reused pid keeps the lock "alive").
