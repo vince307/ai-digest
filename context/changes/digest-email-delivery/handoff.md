@@ -1,79 +1,65 @@
 # Handoff — `digest-email-delivery` (slice S-06)
 
-Written by the `/10x-implement digest-email-delivery phase 4` step of autonomous run `2026-11-11-s05-s08-s06`, the LAST phase: ops, docs, image, live check, seam sweep. `change.md` is `implemented`. The next agent must not get wrong: rows 4.10 (live check, done by me but `[reviewer]`) and 4.11-4.15 are not mine and stay open; sending in production stays inactive until the owner does the `deploy/README.md` § 7 steps.
+Written by the `/10x-impl-review digest-email-delivery` step of autonomous run `2026-11-11-s05-s08-s06`. Verdict APPROVED, `MERGE: CLEAR`; `change.md` is `impl_reviewed`. The next agent must not get wrong: row 4.11 `[reviewer] (CI at ship)` stays open for the ship step, and sending in production stays inactive until the owner does the `[human]` rows 4.12–4.13 (`deploy/README.md` § 7).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/digest-email-delivery`, cut from `main` at `6efc7c5` |
-| Commits | Phase 1 `445b3b5`, Phase 2 `3c7ded5`, Phase 3 `fe49365`, Phase 4 `93f2143`, plus docs commits carrying handoffs |
+| Commits | Phase 1 `445b3b5`, Phase 2 `3c7ded5`, Phase 3 `fe49365`, Phase 4 `93f2143`, docs commits, review fix `2c02198`, this step's `docs(digest-email-delivery): impl-review` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implemented` (set by the skill epilogue) |
-| `## Progress` rows remaining | 4.10, 4.11 `[reviewer]`; 4.12-4.15 `[human]`; earlier `[reviewer]` 1.6, 2.5, 3.6 |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 5 (`grep -c '^- \[ \]' plan.md`): 4.11 `[reviewer] (CI at ship)`; 4.12–4.15 `[human]` |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `.env.example` | six mail variable names, empty values, one comment each |
-| `AGENTS.md` | `send` command entry, `mail/` + `run-send.ts` + migration 0006 in Project Structure, env names, sent-week rule in `build-digest` |
-| `deploy/README.md` § 7 | six mail variables, `--env-file` format rule, activation steps, one-off `build-digest` + `send <week>`, inbox-vs-spam check (Polish) |
-| `scripts/image-smoke.sh` | new `send` fail-closed check and `smtp-server not in the image`; every `$(docker run ...)` capture has `|| fail`; CONNECT-403 check reads `Proxy response (403)` |
-| `context/archive/2026-11-11-markdown-weekly-digest/follow-ups/review-fixes.md`, `context/archive/2026-11-11-observability-fixes/follow-ups/review-fixes.md` | `Closed by digest-email-delivery (S-06)` lines: mwd #1, #2, #7, #8; obs #14, #25 |
-| `context/changes/digest-email-delivery/follow-ups/review-fixes.md` | new: 4 items, each with `Trigger:` |
-| `plan.md`, `change.md`, `handoff.md` | Progress 4.1-4.9 ticked, status implemented |
+| `context/changes/digest-email-delivery/reviews/impl-review.md` | review report: 0 critical, 1 warning (fixed), 4 observations; evidence; ends `MERGE: CLEAR — …` |
+| `AGENTS.md` | `pnpm run send` entry: exit 2 now also lists "a digest file missing or without its summary line" (fix `2c02198`) |
+| `context/changes/digest-email-delivery/plan.md` | Progress 1.6, 2.5, 3.6, 4.10 ticked with `impl-review 2c02198` |
+| `context/changes/digest-email-delivery/change.md` | status `impl_reviewed` |
+| `context/changes/digest-email-delivery/handoff.md` | this file |
 
 ## 3. Verification
 
+All observed in this step; baseline on main 38 files / 749 tests (contract).
+
 | Command | Result |
 |---|---|
-| `docker build --platform linux/amd64 -t ai-digest:s06-p4 .`; `scripts/image-smoke.sh ai-digest:s06-p4` | ALL PASSED incl. `PASS: send fails closed without SMTP configuration`, `PASS: smtp-server not in the image`, probe rows with the new `Proxy response (403)` count (4 rows matched) |
-| Break: smoke expected exit code 0 instead of 2 (scratch copy) | `FAIL: send without SMTP configuration exit code 2, expected 2` (message text is static; the failure is the exit code read); restored (scratch copy only, script untouched) |
-| Break: `--entrypoint yt-dlpx` | `FAIL: yt-dlp does not run` (obs #14 proven), exit 1 |
-| Break: pattern `Proxy response (407)` | `FAIL: youtube-transcript rows do not all carry the text 'Proxy response (403)'` (reads the status text) |
-| Meta-check of the smoke breaks | my first sed for break 2 was a no-op on BSD sed (smoke ALL PASSED, so not a proof); redone with Python, then red |
-| shellcheck v0.11.0 on all repo shell scripts | exit 0 |
-| Seam sweep | `warto obejrzeć` only in `render.ts` and `compose.ts`; six names in all three files; `0006`/`send_started_at` 2 lines in AGENTS.md; no `tylko dwa sekrety`; `Closed by` 6 lines; 4 `Trigger:` lines |
-| Break: `SMTP_PASS=` renamed `SMTP_PASSWORD=` in `.env.example` | the per-name `^NAME=` check reports `SMTP_PASS=` missing (a bare `rg SMTP_PASS` would NOT, substring); restore via `git checkout` also dropped my uncommitted additions, which I re-appended and re-verified |
-| `validate-rule-files.sh` | PASS (13 files, 110 paths, missing 0) |
-| No secret: `rg "live-pass\|SMTP_PASS=."` on the diff | hits only in `plan.md` (the plan's own text and criteria) and `deploy/README.md` placeholder `SMTP_PASS=<hasło...>`; no real value; no `.env` in `git status` |
-| Scope `git diff main --stat` | planned files only (plus `change.md`/`plan-brief.md`/`reviews/` in the change dir) |
-| Live check (below) | passed |
-| `pnpm lint`; typegen + `tsc --noEmit`; `pnpm build` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 41 files / 849 tests passed (baseline 38 / 749: +3 files +100 over the slice; Phase 4 adds none) |
-| E2E | skipped (`Full e2e in phase gate: no`, E2E=off) |
-
-Live check (temp root `/private/tmp/claude-501/-Users-kamilp-Dev-ai-digest/b4c467a0-db15-4bbb-a9d7-521890d5d0cf/scratchpad/s06p4`, copy of the DB, local fake SMTP on 127.0.0.1 with a self-signed cert via `NODE_EXTRA_CA_CERTS`, cert checks on; the copy had no ready items so the week was empty):
-- `build-digest`: `week=2026-W46 ... added=0 listed=0 ... held=15`
-- `send`: `send: week=2026-W46 sent`, inbox 1
-- `send` again: `send: week=2026-W46 already sent at 2026-11-11T13:17:13.013Z; nothing sent`, inbox 1
-- `build-digest`: `build-digest: week=2026-W46 already sent; nothing added`
-- `send 2026-W46`: `sent`, inbox 2
-- `SMTP_PASS` unset: `send: mail configuration missing or invalid: SMTP_PASS`, exit 2
-- captured subject, decoded: `AI Digest W46 — 0 warto obejrzeć`; multipart/alternative, no `<script`; `live-pass` appears 0 times in the output
-- `data/ai-digest.db` mtime 1794351681 before and after; no repo `digest/` directory
+| `pnpm lint` | exit 0 |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | exit 0 |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 41 files / 849 tests passed = baseline 38 / 749 + 3 files / + 100 tests |
+| `pnpm build` | exit 0 |
+| `docker build --platform linux/amd64 -t ai-digest:s06-ir .`; `scripts/image-smoke.sh ai-digest:s06-ir` | exit 0, 17 PASS incl. `PASS: send fails closed without SMTP configuration`, `PASS: smtp-server not in the image`, `ALL PASSED`; image removed |
+| shellcheck v0.11.0 on repo shell scripts | exit 0 |
+| `validate-rule-files.sh` after the AGENTS.md fix | PASS (13 files, 110 paths, missing 0) |
+| Break: `failureLine` without `redact` | 2 red in `run-send.test.ts` `secrets (risk #7)`; restored. Meta: asserts values, not names |
+| Break: `ECONNECTION`/`ESOCKET`/`ETIMEDOUT` in `CERTAIN_CODES` | 5 red incl. the real nodemailer lost-reply case; restored. Meta: real `smtp-server` + nodemailer's own timeout, not a stub |
+| Migration 0006 on data (copy) | `data/ai-digest.db` is at user_version 3; copy → main's CLI `build-digest` → v5 (row W46) + fixture sent row W45 → branch CLI → `user_version 6`, both rows kept, `send_started_at` NULL on both, W45 `sent_at` preserved |
+| Live check, fake SMTP 127.0.0.1, cert checks on | `added=4 listed=4 watch=2 …`; `send: week=2026-W46 sent` (inbox 1); `already sent at …; nothing sent` (inbox 1); `build-digest: week=2026-W46 already sent; nothing added`; `send 2026-W46` sent (inbox 2); no `SMTP_PASS` → exit 2 naming it; wrong password → `failed stage=AUTH PLAIN code=EAUTH marker=none`, exit 1; no CA → `code=ESOCKET … self-signed certificate`, exit 1; subject `AI Digest W46 — 2 warto obejrzeć`; text part = file bytes; HTML without `<script`/`<img`/`href="javascript:`; passwords 0 times in output; `data/ai-digest.db` mtime unchanged; no repo `digest/` |
+| Real SMTP send | not run: not allowed in this run (the maintainer's mailbox secret) → `[human]` 4.12/4.13 |
+| E2E | none (E2E=off) |
 
 ## 4. Next command
 
-`/10x-impl-review digest-email-delivery`
+`/10x-archive digest-email-delivery`
 
 ## 5. Open
 
-- `[reviewer]` 1.6, 2.5, 3.6, 4.10, 4.11 (CI at ship) not ticked by me; 4.10's evidence is in §3.
-- `[human]` 4.12-4.15: activation, inbox-vs-spam, product decisions, markdown-it vs marked (`deploy/README.md` § 7).
-- Follow-ups: `context/changes/digest-email-delivery/follow-ups/review-fixes.md` (carried failed-item-retries #7 `createDigestStore` `weekEntries`; first real send; S-07 chain and exit-1 mapping; pre-existing server weeks).
-- Docker image `ai-digest:s06-p4` can be removed (`docker rmi ai-digest:s06-p4`).
-- Temp dirs for the maintainer to delete: `.../scratchpad/s06p4` (copied DB, key, cert, inbox), `.../scratchpad/fake-smtp6.cjs`, `fake6.log`, `fake6.pid`, `mtime.before`, `sm1.sh`, `sm2.sh`, `sm2.out`, `sm3.sh`, and the empty earlier attempt dirs if any. The fake SMTP process is stopped.
-- Roadmap status of S-06 left to the orchestrator.
-- No `DESIGN-GAP`; no `lessons.md`.
+- `[reviewer] (CI at ship)` 4.11: `scripts/ci-local.sh --log <PR head sha> gate` shows `Test Files  41 passed (41)`, no `failed`; `--log <sha> image` shows `PASS: build-digest in the image: Polish header` and `PASS: send fails closed without SMTP configuration`.
+- `[human]` checklist: 4.12 activate sending (six variables in `/opt/ai-digest/secrets.env`, then `build-digest` + `send <week>`); 4.13 first real mail in the inbox, not spam; 4.14 product decisions; 4.15 markdown-it instead of `marked`.
+- Observations recorded, not fixed (`reviews/impl-review.md` F2–F5): two week-label regexes (`run-send.ts` `WEEK`, `compose.ts` `WEEK_LABEL`); `redactor` relies on nodemailer 10.3.1 never echoing the AUTH payload; short values over-redact; the maintainer's `data/ai-digest.db` is at user_version 3 (0004–0006 apply together at the next command).
+- Follow-ups unchanged: `follow-ups/review-fixes.md` (4 items with `Trigger:`).
+- Temp dirs/files created by this step (for the maintainer to delete): `/private/tmp/claude-501/-Users-kamilp-Dev-ai-digest/b4c467a0-db15-4bbb-a9d7-521890d5d0cf/scratchpad/s06-ir` (copied DB, key, cert, inbox, live.out), `.../scratchpad/ir-main-tree` (main's tree, `node_modules` symlink), `.../scratchpad/ir-fake-smtp.cjs`, `ir-inspect.cjs`, `ir-seed.cjs`, `ir-lint.log`, `ir-tsc.log`, `ir-build.log`, `ir-image.log`, `ir-image.log.smoke`. Fake SMTP server stopped; image `ai-digest:s06-ir` removed. Phase 4's image `ai-digest:s06-p4` may still exist.
 
 ## 6. Autonomous decisions
 
-1. **Exec mode / commit message / manual-gate / next-phase prompts**: implemented in this context, proposed message accepted, manual gate skipped (only `[reviewer]`/`[human]` rows), stopped after the last phase, epilogue run. Would change: an unrelated dirty path.
-2. **Rows 4.10 left unticked** although I ran the live check: tagged `[reviewer]`; evidence in §3.
-3. **Image tag `ai-digest:s06-p4`** instead of `:local` (run instruction).
-4. **AGENTS.md exit codes** state what the code does: an explicit label without a row exits 2, an automatic send without a row exits 1 (the plan's one-line summary said 1 for "no row").
-5. **Docs break done unstaged**, which made `git checkout` revert my additions; redone. No impact on the commit.
-6. **No epilogue commit separate from the handoff**: Progress SHAs added in the docs commit.
+1. **No subagents for the review**: the production diff is ~400 lines in 6 files; read directly. Rejected: the skill's two parallel agents. Would change: a larger diff.
+2. **AGENTS.md exit-2 gap = WARNING, fixed** (`2c02198`), since S-07 maps exit codes from that text. Would change: nothing.
+3. **Week-regex duplication = OBSERVATION, not fixed**: no behaviour difference; a code change would need another full gate. Would change: a third copy appearing.
+4. **Migration-on-data proof via main → v5 first**: the maintainer's DB is at v3, so a direct copy would not test "0006 onto a populated v5". Main's own CLI produced the v5 state; fixture summaries and a sent W45 row were written to the copy only. Would change: a v5 database on disk.
+5. **Triage without asking**: report saved, findings decided in place (contract rule 1).
+6. **Row 3.6 wording** "marker committed before any SMTP traffic" read as "before any message traffic": `verify()` (login, no message) precedes the marker by plan design. Would change: the maintainer wanting no login before the marker.

@@ -596,7 +596,7 @@ older week`.
 
 #### Manual
 
-- [ ] 1.6 [reviewer] HTML only from markdown-it html false; no third-party text concatenated into HTML; render.ts unchanged
+- [x] 1.6 [reviewer] HTML only from markdown-it html false; no third-party text concatenated into HTML; render.ts unchanged — impl-review 2c02198
 
 ### Phase 2: Send state (migration 0006) and the sent-week rule, test-first
 
@@ -609,7 +609,7 @@ older week`.
 
 #### Manual
 
-- [ ] 2.5 [reviewer] 0006 forward-only, no BEGIN/COMMIT, no gap, one nullable column; proof on populated v5 with foreign_keys ON; no test opens data/
+- [x] 2.5 [reviewer] 0006 forward-only, no BEGIN/COMMIT, no gap, one nullable column; proof on populated v5 with foreign_keys ON; no test opens data/ — impl-review 2c02198
 
 ### Phase 3: The `send [<week>]` command over SMTP, test-first
 
@@ -623,7 +623,7 @@ older week`.
 
 #### Manual
 
-- [ ] 3.6 [reviewer] Automatic path at-most-once; no address or secret printed; no non-loopback host in tests
+- [x] 3.6 [reviewer] Automatic path at-most-once; no address or secret printed; no non-loopback host in tests — impl-review 2c02198
 
 ### Phase 4: Ops, docs, image, live check and seam sweep
 
@@ -641,7 +641,7 @@ older week`.
 
 #### Manual
 
-- [ ] 4.10 [reviewer] Live check on a temporary root with a copied database against a local fake SMTP: one message after two sends, subject quoted, no script in HTML, rebuild adds nothing, explicit re-send, missing SMTP_PASS exits 2, data/ untouched
+- [x] 4.10 [reviewer] Live check on a temporary root with a copied database against a local fake SMTP: one message after two sends, subject quoted, no script in HTML, rebuild adds nothing, explicit re-send, missing SMTP_PASS exits 2, data/ untouched — impl-review 2c02198
 - [ ] 4.11 [reviewer] (CI at ship) gate log Test Files passed, none failed; image log has the send fail-closed PASS line
 - [ ] 4.12 [human] Activate sending on the server: six variables in /opt/ai-digest/secrets.env (no quotes, root:root 600), build-digest then send <week> by hand
 - [ ] 4.13 [human] First real send reached the inbox, not spam
