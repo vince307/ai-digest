@@ -1,7 +1,7 @@
 ---
 change_id: automatic-friday-run
 title: Automatic Friday run with daily collection, failure mail and an independent sent check
-status: plan_reviewed
+status: implemented
 created: 2026-11-11
 updated: 2026-11-11
 archived_at: null

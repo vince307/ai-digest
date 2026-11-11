@@ -785,14 +785,14 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Automated
 
-- [x] 5.1 Seam sweep: unit names and times consistent; no stale older-week text
-- [x] 5.2 Follow-ups: Closed lines in archived files, new review-fixes.md with Trigger lines
-- [x] 5.3 Runbook § 15 with install and enable commands
-- [x] 5.4 Profile § 2 note present; autonomous-run.env unchanged
-- [x] 5.5 validate-rule-files.sh PASS
-- [x] 5.6 Deliberate break (docs) is caught and restored
-- [x] 5.7 Scope: diff lists only the planned files
-- [x] 5.8 Local gate green (baseline + 4 files + all deltas)
+- [x] 5.1 Seam sweep: unit names and times consistent; no stale older-week text — b435118
+- [x] 5.2 Follow-ups: Closed lines in archived files, new review-fixes.md with Trigger lines — b435118
+- [x] 5.3 Runbook § 15 with install and enable commands — b435118
+- [x] 5.4 Profile § 2 note present; autonomous-run.env unchanged — b435118
+- [x] 5.5 validate-rule-files.sh PASS — b435118
+- [x] 5.6 Deliberate break (docs) is caught and restored — b435118
+- [x] 5.7 Scope: diff lists only the planned files — b435118
+- [x] 5.8 Local gate green (baseline + 4 files + all deltas) — b435118
 
 #### Manual
 
