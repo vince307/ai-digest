@@ -1,27 +1,28 @@
 # Handoff — `env-failures-and-unsent-week` (slice fix:env-failures-and-unsent-week)
 
-Written by the `/10x-research` step of run 2026-11-11-fix-env-unsent. `research.md` answers the open unknowns with
-source anchors and proposes rule R (an environment-class failure is counted only once another video in the same
-batch passes; dropped when the batch ends in `stopped:`) plus the SE-1 send sequence. The next agent must not parse
-transcripts `detail` strings to classify `error` (research §2: unreliable) and must not widen RT-1 to "never count".
+Written by the `/10x-plan` step of run 2026-11-11-fix-env-unsent. `plan.md` has 3 `tdd` phases (transcripts rule R,
+summarise class + rule R, send catch-up + docs/follow-ups/seam sweep) and 27 Progress rows; no code changed yet.
+The next agent must not classify transcripts `detail` strings and must keep one rule-R implementation
+(`src/core/pending-failures.ts`, created in Phase 1, reused in Phase 2).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/env-failures-and-unsent-week`, cut from `main` at `7acf013` |
-| Commits | 2 on the branch: change identity, then `docs(env-failures-and-unsent-week): research` |
+| Commits | 3 on the branch: change identity, research, `docs(env-failures-and-unsent-week): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 27 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/env-failures-and-unsent-week/research.md` | Research: failure-string map (transcripts, summarise), rule R, SE-1 sequence, migration verdict, 4 proposed phases |
-| `context/changes/env-failures-and-unsent-week/change.md` | Frontmatter only: `status: preparing`, `updated: 2026-11-11` |
+| `context/changes/env-failures-and-unsent-week/plan.md` | Plan: 3 phases with `Driver: tdd`, success criteria (baseline + delta, deliberate breaks + meta-checks, local gate), Known risks, Autonomous decisions, `## Progress` |
+| `context/changes/env-failures-and-unsent-week/plan-brief.md` | Two-page brief with the key-decision table |
+| `context/changes/env-failures-and-unsent-week/change.md` | Frontmatter `status: planned`, `updated: 2026-11-11` |
 | `context/changes/env-failures-and-unsent-week/handoff.md` | This file |
 
 ## 3. Verification
@@ -29,30 +30,33 @@ transcripts `detail` strings to classify `error` (research §2: unreliable) and 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/env-failures-and-unsent-week` |
-| Source read in full: `run-transcripts.ts`, `db/transcripts.ts`, `transcripts/chain.ts`, `run-summarise.ts`, `summarise/agent.ts`, `run-send.ts`, `db/digests.ts` (store part), migrations 0002/0005/0006; classifiers `primary.ts` `classify`, `fallback.ts` `classifyFailure` | claims of change.md re-confirmed; claim 12 (`unsentOlder` ignores `send_started_at`) confirmed |
-| SDK types `sdk.d.ts` `SDKResultError.subtype`, `TerminalReason` | four error subtypes listed; used for the summarise class table |
-| `node .claude/skills/10x-research/scripts/metadata-guard.mjs mark-researched …` | `changed: true` |
+| Success Criteria ↔ Progress mapping (awk count per phase) | Phase 1: 5 auto + 2 manual; Phase 2: 5 + 1; Phase 3: 10 + 4 = 27 rows, all unchecked |
+| Each phase body starts with `Driver:`, `Driver why:`, `Full e2e in phase gate: no` | yes (3/3) |
+| `scripts/ci-local.sh --log 444cb8b2848d3410c6117ffee6ee438b9f8e4341 gate` | line `Test Files  41 passed (41)` (ANSI-coloured) seen — cited by row 3.12 |
+| `metadata-guard.mjs mark-planned` | `changed: true` |
 | lint / typecheck / Vitest / build | not run: docs-only step, no code changed (baseline on main at 7acf013 inherited, unverified here) |
-| Live experiment | none needed; `data/` not read or written |
+| Source read for the plan | `run-transcripts.ts`, `db/transcripts.ts`, `run-summarise.ts`, `summarise/agent.ts`, `run-send.ts`, `db/digests.ts` store signatures, test-case titles of the five touched test files |
 
 ## 4. Next command
 
-`/10x-plan env-failures-and-unsent-week`
+`/10x-plan-review env-failures-and-unsent-week`
 
 ## 5. Open
 
-- Plan choices with recommendations in `research.md` § Open Questions: output wording for uncounted failures; older-week compose failure (skip, exit 2 recommended); single-id mode keeps counting (recommended).
-- Residual risk: a queue of only stuck videos is retried daily without bound under rule R (`runTranscripts`, `runSummarise`) — candidate follow-up `Trigger: S-07`.
-- D4 risk for S-07: markerless weeks (pre-0006) are certain-unsent and will be auto-sent (`createDigestStore` `unsentOlder`); count on the server unobserved.
-- Follow-ups to record in this change's `follow-ups/review-fixes.md` when `agent.ts` is edited: observability-fixes #24, markdown-weekly-digest #6 (out of scope). Closed by this change: failed-item-retries #1, #6, #9; digest-email-delivery #5.
-- `AGENTS.md` `send` entry ("never sent automatically") must change with SE-1.
+- Human checklist (Progress, Phase 3): 3.13 `[human]` accept the stuck-only-queue residual risk (`runTranscripts`, `runSummarise` under rule R) against PRD FR-013's literal text; 3.14 `[human]` confirm environment failures stop a batch after 3 in a row, not at once like 429 (reading of failed-item-retries #9).
+- Reviewer rows: 1.6 dead-proxy live check on a copied database (absolute scratchpad root, never `data/`); 1.7, 2.6, 3.11 code checks; 3.12 `(CI at ship)` gate log.
+- Follow-ups to write in Phase 3 (`follow-ups/review-fixes.md`, 5 `Trigger:` lines): observability-fixes #24 and markdown-weekly-digest #6 carried (`agent.ts` edit fires them), stuck-only queue, S-07 mapping of the uncertain-older-week exit 1, immediate-stop alternative. Closed lines: failed-item-retries #1/#6/#9, digest-email-delivery #4/#5, note under #3.
+- Orchestrator facts recorded in `plan.md` Current State Analysis: no pre-0006 week exists (server W46 sent, local `data/` at v3).
 - No lessons file in the foundation folder (none applied).
 
 ## 6. Autonomous decisions
 
-- Research done locally, no sub-agent fan-out (skill default is 2–4 workers): ~1 700 lines in 11 files, all read in full in one context; workers would re-read the same files. Would change: a scope beyond `src/core` run/store/agent files.
-- Transcripts class: no detail-string classifier; rule R decides from the batch (chosen) vs a regex split of `error` details (rejected: free text merged from two mechanisms, ambiguous rows are the ones that matter). Would change: the owner requiring a network-`error` never to count even when the video fails alone.
-- Summarise class: split `kind: "retry"` into environment (5xx/529, no status, `error_during_execution`, `error_max_budget_usd`, no result, thrown) vs item (`invalid structured output`, `error_max_turns`, `error_max_structured_output_retries`), environment under rule R. Rejected: 529 as `limit` (immediate batch stop) — one 529 on one video would end the batch. Would change: runtime evidence that 529 arrives in bursts that the streak limit handles badly.
-- SE-1: stop the run on the first older-week send failure (keeps oldest-first, avoids hammering an SMTP outage); an uncertain older week alarms (the existing `refuse` line), exit 1, and does not block the others; catch-up runs also when the current week is not built. Would change: the owner preferring the current week to go out even when an older one fails.
-- No migration (D6 confirmed): defer `recordFailure` rather than store a 0-attempt row (0005 CHECK). Would change: the plan choosing to persist `env|item`.
-- 4 phases proposed (3 `tdd`, 1 `impl`), under the 5–6 cap.
+- No interview (skill's complexity/budget/phase-approval questions): decided from research and change.md; complexity MEDIUM. Would change: a human in the loop.
+- Rule R for both stages (research). Rejected: env never counts ever (lone stuck video retried forever); `detail` regex classifier. Would change: owner requiring network `error` never to count.
+- Stuck-only-queue residual risk accepted, not bounded: every migration-free bound spends attempts in a pass-less outage, against the owner rule. `[human]` 3.13. Would change: S-07 logs showing the same video uncounted in 7 consecutive daily runs, or the owner asking for a bound (outage counter, migration 0007).
+- Env failures stop via the existing 3-in-a-row streak, not at once. `[human]` 3.14. Would change: owner asking for an immediate stop, or logs of wasteful 529 bursts.
+- Single id = batch of one (env never counted), against research's "keep counting". Why: a manual try in an outage must not spend an attempt. Would change: owner wanting manual tries to count.
+- SE-1: oldest first; uncertain → existing `refuse` line, exit ≥ 1, continue; first send failure stops the run; older compose failure → skip, exit 2; catch-up also when current week not built; one `verify()`. Would change: owner preferring the current week to go out regardless.
+- 3 phases instead of research's 4 (docs folded into each command's phase). Would change: Phase 3 agent near its context limit (split send code from bookkeeping).
+- No summarise live check (a dead-proxy run cannot guarantee zero real model calls). Would change: a way to force the bundled CLI offline.
+- No migration; roadmap sync skipped (non-roadmap change).
