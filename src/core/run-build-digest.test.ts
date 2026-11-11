@@ -1,0 +1,321 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createItemStore, type NewItem } from "./db/items";
+import { openDatabase, type Db } from "./db/open";
+import { createSummaryStore } from "./db/summaries";
+import { createTranscriptStore } from "./db/transcripts";
+import { writeFileAtomic } from "./fs-atomic";
+import { runBuildDigest, type RunBuildDigestDeps } from "./run-build-digest";
+
+const REPO = resolve(__dirname, "../..");
+const W46 = new Date("2026-11-13T05:00:00Z"); // ISO week 46
+const W47 = new Date("2026-11-20T05:00:00Z"); // ISO week 47
+const V = (n: number) => `vid${String(n).padStart(8, "0")}`;
+
+let dir: string;
+const dbPath = () => join(dir, "data", "ai-digest.db");
+const digestFile = (label: string) => join(dir, "digest", `${label}.md`);
+
+const sum = (verdict: "watch" | "skim" | "skip" = "watch") => ({
+  tldr: "Krótko.",
+  whats_new: ["Nowość"],
+  for_whom: "Dla devów",
+  verdict,
+  verdict_reason: "Powód",
+  highlights: [],
+  tags: [],
+});
+
+function withDb<T>(fn: (db: Db) => T): T {
+  const db = openDatabase(dbPath());
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+const addVideo = (n: number, over: Partial<NewItem> = {}) =>
+  withDb((db) => {
+    createItemStore(db).insertItem({
+      id: V(n),
+      sourceId: "UC1",
+      title: `Film ${n}`,
+      url: `https://www.youtube.com/watch?v=${V(n)}`,
+      publishedAt: "2026-11-05T10:00:00Z",
+      seenAt: "2026-11-06T06:00:00Z",
+      kind: "video",
+      durationSec: 600,
+      audioLanguage: null,
+      filterStatus: "accepted",
+      ...over,
+    });
+    createTranscriptStore(db).recordAttempt(
+      V(n),
+      { status: "ok", mechanism: "primary", language: "en", trackKind: "manual", text: "hello", chars: 5 },
+      "2026-11-10T00:00:00Z",
+    );
+  });
+
+const saveSummary = (n: number, verdict: "watch" | "skim" | "skip" = "watch") =>
+  withDb((db) =>
+    createSummaryStore(db).save({
+      itemId: V(n),
+      summary: sum(verdict),
+      model: "m",
+      promptSha256: "h",
+      inputChars: 1,
+      trimmed: false,
+      usage: null,
+      costUsd: null,
+      createdAt: "2026-11-12T00:00:00Z",
+    }),
+  );
+
+const ready = (n: number, over: Partial<NewItem> = {}) => {
+  addVideo(n, over);
+  saveSummary(n);
+};
+
+const corrupt = (n: number) =>
+  withDb((db) =>
+    db
+      .prepare(
+        `INSERT OR REPLACE INTO summaries (item_id, verdict, json, model, prompt_sha256, input_chars, trimmed, created_at)
+         VALUES (?, 'watch', '{"nope":1}', 'm', 'h', 1, 0, '2026-11-12T00:00:00Z')`,
+      )
+      .run(V(n)),
+  );
+
+interface Run {
+  code: number;
+  out: string[];
+  err: string[];
+}
+
+function build(now: Date, over: Partial<RunBuildDigestDeps> = {}, args: string[] = []): Run {
+  const out: string[] = [];
+  const err: string[] = [];
+  const deps: RunBuildDigestDeps = {
+    root: dir,
+    openDatabase,
+    now: () => now,
+    channels: () => new Map([["UC1", "@Kanał"]]),
+    writeFile: writeFileAtomic,
+    out: (l) => out.push(l),
+    err: (l) => err.push(l),
+    ...over,
+  };
+  return { code: runBuildDigest(deps, args), out, err };
+}
+
+const read = (label: string) => readFileSync(digestFile(label), "utf8");
+const count = (sql: string) => withDb((db) => (db.prepare(sql).get() as { c: number }).c);
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "aidigest-build-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("first build", () => {
+  it("writes the week file, records digest and claims, prints the summary and held lines", () => {
+    ready(1);
+    ready(2);
+    saveSummary(2, "skip");
+    addVideo(3); // ok transcript, no summary: held
+    const r = build(W46);
+    expect(r.code).toBe(0);
+    const text = read("2026-W46");
+    expect(text).toContain("# AI Digest — tydzień 46");
+    expect(text).toContain("Film 1");
+    expect(text).toContain("## ⏭ Pomiń");
+    expect(text).not.toContain("Film 3");
+    expect(r.out[0]).toBe(
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0",
+    );
+    expect(r.out[1]).toContain("held:");
+    expect(r.out[1]).toContain("no_summary=1");
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(2);
+    expect(withDb((db) => db.prepare("SELECT path FROM digests WHERE week='2026-W46'").get())).toEqual({ path: "digest/2026-W46.md" });
+  });
+
+  it("an empty build in a new week still writes a file and exits 0", () => {
+    const r = build(W46);
+    expect(r.code).toBe(0);
+    expect(read("2026-W46")).toContain("Brak nowych pozycji");
+    expect(read("2026-W46")).toContain("0 nowych");
+  });
+});
+
+describe("one digest per item", () => {
+  it("lost: an item summarised after build W46 appears in W47, not W46", () => {
+    ready(1);
+    build(W46);
+    addVideo(2); // published before W46 build, summarised later
+    saveSummary(2);
+    addVideo(3, { seenAt: "2026-11-19T06:00:00Z", publishedAt: "2026-11-18T10:00:00Z" });
+    saveSummary(3);
+    expect(build(W47).code).toBe(0);
+    expect(read("2026-W47")).toContain("Film 2");
+    expect(read("2026-W47")).toContain("Film 3");
+    expect(read("2026-W46")).not.toContain("Film 2");
+  });
+
+  it("repeated: a re-summarised item stays in W46 and W46's file is not rewritten", () => {
+    ready(1);
+    build(W46);
+    const before = read("2026-W46");
+    const old = new Date("2026-01-01T00:00:00Z");
+    utimesSync(digestFile("2026-W46"), old, old);
+    saveSummary(1, "skip"); // the --force path
+    ready(2);
+    build(W47);
+    expect(read("2026-W47")).not.toContain("Film 1");
+    expect(read("2026-W47")).toContain("Film 2");
+    expect(read("2026-W46")).toBe(before);
+    expect(statSync(digestFile("2026-W46")).mtime.getTime()).toBe(old.getTime());
+  });
+
+  it("a same-week rebuild lists old and new items once and a third build adds nothing", () => {
+    ready(1);
+    build(W46);
+    ready(2);
+    const r2 = build(new Date("2026-11-14T05:00:00Z"));
+    expect(r2.out[0]).toContain("added=1 listed=2");
+    const text = read("2026-W46");
+    expect(text).toContain("Film 1");
+    expect(text).toContain("Film 2");
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(2);
+    const r3 = build(new Date("2026-11-15T05:00:00Z"));
+    expect(r3.out[0]).toContain("added=0 listed=2");
+    expect(read("2026-W46")).toBe(text);
+  });
+});
+
+describe("concurrent builds", () => {
+  it("a held write lock makes the build exit 2 with no file, digest row or claim", () => {
+    ready(1);
+    const other = new Database(dbPath());
+    other.exec("BEGIN IMMEDIATE");
+    try {
+      const r = build(W46, {
+        openDatabase: (p) => {
+          const db = openDatabase(p);
+          db.pragma("busy_timeout = 0");
+          return db;
+        },
+      });
+      expect(r.code).toBe(2);
+      expect(r.err.length).toBeGreaterThan(0);
+    } finally {
+      other.exec("ROLLBACK");
+      other.close();
+    }
+    expect(existsSync(digestFile("2026-W46"))).toBe(false);
+    expect(count("SELECT count(*) c FROM digests")).toBe(0);
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(0);
+  });
+
+  it("a build through a second connection after the first committed does not repeat items", () => {
+    ready(1);
+    const a = openDatabase(dbPath());
+    const b = openDatabase(dbPath());
+    try {
+      const ra = build(W46, { openDatabase: () => a });
+      const rb = build(W46, { openDatabase: () => b });
+      expect(ra.out[0]).toContain("added=1");
+      expect(rb.out[0]).toContain("added=0 listed=1");
+      expect(read("2026-W46").match(/Film 1/g)).toHaveLength(1);
+    } finally {
+      a.close();
+      b.close();
+    }
+  });
+});
+
+describe("containment and failures", () => {
+  it("a corrupt summary is skipped, logged, unclaimed; the file is written; exit 1; a fixed one lists next time", () => {
+    ready(1);
+    ready(2);
+    corrupt(2);
+    const r = build(W46);
+    expect(r.code).toBe(1);
+    expect(read("2026-W46")).toContain("Film 1");
+    expect(read("2026-W46")).not.toContain("Film 2");
+    expect(r.err.some((l) => l.startsWith(`item=${V(2)} skipped reason=`))).toBe(true);
+    expect(r.out[0]).toContain("skipped=1");
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(1);
+    saveSummary(2);
+    const r2 = build(W47);
+    expect(r2.code).toBe(0);
+    expect(read("2026-W47")).toContain("Film 2");
+  });
+
+  it("a missing channels.json gives raw-id labels and exit 0", () => {
+    ready(1);
+    const r = build(W46, { channels: () => new Map() });
+    expect(r.code).toBe(0);
+    expect(read("2026-W46")).toContain("UC1");
+  });
+
+  it("a failing writeFile exits 2 and rolls back the claims and the digest row", () => {
+    ready(1);
+    const r = build(W46, {
+      writeFile: () => {
+        throw new Error("disk full");
+      },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err.join("\n")).toContain("disk full");
+    expect(count("SELECT count(*) c FROM digests")).toBe(0);
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(0);
+  });
+
+  it("a database that cannot open exits 2", () => {
+    const r = build(W46, {
+      openDatabase: () => {
+        throw new Error("cannot open");
+      },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err.join("\n")).toContain("cannot open");
+  });
+
+  it("any argument prints the usage line, exits 2 and does not open the database", () => {
+    let opened = false;
+    const r = build(W46, { openDatabase: (p) => ((opened = true), openDatabase(p)) }, ["x"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("usage: build-digest");
+    expect(opened).toBe(false);
+  });
+});
+
+describe("real entry point under tsx", () => {
+  const tsx = join(REPO, "node_modules/.bin/tsx");
+  const cli = join(REPO, "src/core/cli.ts");
+  const env = () => {
+    const e: NodeJS.ProcessEnv = { ...process.env, AI_DIGEST_ROOT: dir };
+    delete e.ANTHROPIC_API_KEY;
+    return e;
+  };
+
+  it("builds on an empty root and writes the week file", () => {
+    const r = spawnSync(tsx, [cli, "build-digest"], { cwd: dir, env: env(), encoding: "utf8" });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("build-digest: week=");
+    const label = /week=(\S+)/.exec(r.stdout)![1]!;
+    expect(existsSync(digestFile(label))).toBe(true);
+  }, 60_000);
+
+  it("an argument exits 2 with the usage line", () => {
+    const r = spawnSync(tsx, [cli, "build-digest", "x"], { cwd: dir, env: env(), encoding: "utf8" });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("usage: build-digest");
+  }, 60_000);
+});

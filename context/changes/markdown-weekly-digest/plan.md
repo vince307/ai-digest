@@ -590,10 +590,10 @@ populated-v3 proof test is the data proof.
 
 #### Automated
 
-- [ ] 3.1 Red first: run-build-digest tests fail
-- [ ] 3.2 Green: run-build-digest tests pass, including the tsx entry point
-- [ ] 3.3 Deliberate breaks (write after commit, claim invalid, render from eligible, throw on invalid) go red and are restored
-- [ ] 3.4 Local gate green (baseline + delta)
+- [x] 3.1 Red first: run-build-digest tests fail
+- [x] 3.2 Green: run-build-digest tests pass, including the tsx entry point
+- [x] 3.3 Deliberate breaks (write after commit, claim invalid, render from eligible, throw on invalid) go red and are restored
+- [x] 3.4 Local gate green (baseline + delta)
 
 #### Manual
 

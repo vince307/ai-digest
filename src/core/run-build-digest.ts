@@ -1,0 +1,85 @@
+import { join } from "node:path";
+import { writeFileAtomic } from "./fs-atomic";
+import { openDatabase, type Db } from "./db/open";
+import { createDigestStore } from "./db/digests";
+import { isoWeek } from "./digest/week";
+import { renderDigest } from "./digest/render";
+import { scrubUserinfo } from "./transcripts/types";
+import { channelLabels } from "./summarise/input";
+
+export interface RunBuildDigestDeps {
+  root: string;
+  openDatabase: (path: string) => Db;
+  now: () => Date;
+  channels: () => Map<string, string>;
+  writeFile: (path: string, text: string) => void;
+  out: (line: string) => void;
+  err: (line: string) => void;
+}
+
+export function defaultRunBuildDigestDeps(root: string): RunBuildDigestDeps {
+  return {
+    root,
+    openDatabase,
+    now: () => new Date(),
+    channels: () => channelLabels(join(root, "data", "channels.json")),
+    writeFile: writeFileAtomic,
+    out: (line) => console.log(line),
+    err: (line) => console.error(line),
+  };
+}
+
+const USAGE = "usage: build-digest";
+
+/** Exit codes: 0 file written and nothing skipped, 1 file written but an item was skipped, 2 nothing written. */
+export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number {
+  if (args.length > 0) {
+    deps.err(USAGE);
+    return 2;
+  }
+  let db: Db;
+  try {
+    db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
+  } catch (err) {
+    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    return 2;
+  }
+  try {
+    const store = createDigestStore(db);
+    const now = deps.now();
+    const week = isoWeek(now);
+    const relPath = `digest/${week.label}.md`;
+    const labels = deps.channels();
+
+    const build = db.transaction(() => {
+      const eligible = store.eligible(now);
+      store.saveDigest(week.label, relPath, now);
+      store.claim(week.label, eligible.ready, now);
+      const entries = store.entries(week.label);
+      const { text, counts } = renderDigest({ week: week.week, buildDate: now, entries, labels });
+      deps.writeFile(join(deps.root, relPath), text);
+      return { eligible, entries, counts };
+    });
+    const { eligible, entries, counts } = build.immediate();
+
+    // Entries that turned unreadable after being claimed count as skipped too.
+    const skipped = eligible.invalid.length + counts.unreadable;
+    for (const item of eligible.invalid) deps.err(`item=${item.id} skipped reason=${scrubUserinfo(item.reason)}`);
+    const held = Object.values(eligible.held).reduce((a, b) => a + b, 0);
+    deps.out(
+      `build-digest: week=${week.label} file=${relPath} added=${eligible.ready.length} listed=${entries.length} ` +
+        `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped}`,
+    );
+    deps.out(
+      `held: ${Object.entries(eligible.held)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(" ")}`,
+    );
+    return skipped > 0 ? 1 : 0;
+  } catch (err) {
+    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    return 2;
+  } finally {
+    db.close();
+  }
+}
