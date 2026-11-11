@@ -125,13 +125,39 @@ Obraz waży ok. 1,03 GB po rozpakowaniu (Node, binarka Claude z SDK, yt-dlp) —
 
 ## 7. Sekrety i katalog danych
 
-`/opt/ai-digest/secrets.env` (`root:root`, 600) trzyma tylko dwa sekrety silnika: `YOUTUBE_API_KEY` oraz `CLAUDE_CODE_OAUTH_TOKEN` (z `claude setup-token`). Nigdy `ANTHROPIC_API_KEY` i nigdy `--bare` — to złamałoby logowanie z subskrypcji. Plik tworzysz ręcznie na serwerze (edytorem lub przez `read -rs`), wartości nie przechodzą przez argv ani przez czat:
+`/opt/ai-digest/secrets.env` (`root:root`, 600) trzyma sekrety silnika: `YOUTUBE_API_KEY` oraz `CLAUDE_CODE_OAUTH_TOKEN` (z `claude setup-token`), a dla wysyłki e-mail dodatkowo sześć zmiennych poczty: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `MAIL_TO`. Poczta jest opcjonalna: bez tych zmiennych `send` kończy się kodem 2, nazywa brakującą zmienną (nigdy jej wartość) i nic nie wysyła, a `build-digest` działa dalej. Nigdy `ANTHROPIC_API_KEY` i nigdy `--bare` — to złamałoby logowanie z subskrypcji. Plik tworzysz ręcznie na serwerze (edytorem lub przez `read -rs`), wartości nie przechodzą przez argv ani przez czat:
 
 ```bash
 # serwer
 install -m 600 -o root -g root /dev/null /opt/ai-digest/secrets.env
-${EDITOR:-nano} /opt/ai-digest/secrets.env     # dwie linie: YOUTUBE_API_KEY=… i CLAUDE_CODE_OAUTH_TOKEN=…
+${EDITOR:-nano} /opt/ai-digest/secrets.env     # YOUTUBE_API_KEY=…, CLAUDE_CODE_OAUTH_TOKEN=…, a dla poczty sześć zmiennych poniżej
 ```
+
+Format pliku dla `docker run --env-file` (dokumentacja Docker CLI): linie `ZMIENNA=wartość`, komentarz `#` tylko na początku linii (`#` w środku linii jest częścią wartości). Cudzysłowy nie są zdejmowane, więc wartości piszesz bez cudzysłowów, bez spacji wokół `=` i bez `export`. Lokalny `.env` czyta Node, który cudzysłowy zdejmuje; serwer nie.
+
+```
+SMTP_HOST=<host SMTP skrzynki nadawczej>
+SMTP_PORT=587
+SMTP_USER=<login>
+SMTP_PASS=<hasło lub hasło aplikacji, w Gmailu bez spacji>
+MAIL_FROM=<adres nadawcy>
+MAIL_TO=<twój adres, dokładnie jeden>
+```
+
+Port 465 to TLS od razu; każdy inny (587) wymaga STARTTLS i serwer bez niego jest odrzucany. Port 25 nie jest używany. Sprawdź `stat -c '%U:%G %a' /opt/ai-digest/secrets.env` (ma być `root:root 600`).
+
+Aktywacja wysyłki (do tego czasu produkcja nie wysyła nic). Ręczny pierwszy tydzień na serwerze: wziąć tag wdrożonego obrazu (musi zawierać `send` i równać się `app_tag` z `ssh ad-ops status`), zbudować digest, wysłać go podanym tygodniem:
+
+```bash
+# serwer
+SHA="$(sed -n 's/^APP_TAG=//p' /opt/ai-digest/deploy.env)"
+docker run --rm --env-file /opt/ai-digest/secrets.env -v /opt/ai-digest/root:/srv/ai-digest \
+  "ghcr.io/vince307/ai-digest:$SHA" build-digest      # drukuje etykietę tygodnia, np. 2026-W46
+docker run --rm --env-file /opt/ai-digest/secrets.env -v /opt/ai-digest/root:/srv/ai-digest \
+  "ghcr.io/vince307/ai-digest:$SHA" send 2026-W46     # oczekiwane: send: week=2026-W46 sent, kod 0
+```
+
+Gdy `send` kończy się kodem 2, komunikat wskazuje brakującą zmienną. Gdy kodem 1 z `code=ETIMEDOUT` albo `ESOCKET` i nic nie dotarło, dostawca VPS może blokować wychodzący SMTP na tym porcie: spróbuj drugiego z 587/465 albo zapytaj dostawcę. Linia błędu kończy się `marker=cleared|kept|none`: `kept` znaczy, że list mógł dojść, więc najpierw sprawdź skrzynkę, dopiero potem `send <tydzień>`. Po pierwszej wysyłce sprawdź w skrzynce `MAIL_TO`, czy list jest w odebranych, a nie w spamie; jeśli w spamie, oznacz „nie spam” i sprawdź SPF/DKIM domeny nadawcy u dostawcy poczty. Ponowna wysyłka tygodnia tylko jawnie: `send <tydzień>`; `send` bez argumentu wysyła tylko bieżący, jeszcze niewysłany tydzień.
 
 Dane silnika (`sources.yaml`, `data/`) leżą w `/opt/ai-digest/root/`, własność użytkownika `node` z obrazu (uid 1000), montowane jako `/srv/ai-digest`. Na tym VPS uid 1000 to najpewniej użytkownik `deploy` CoiledSpring (pierwszy utworzony; sprawdź `getent passwd 1000`): będzie właścicielem tych danych. To nie daje mu nic nowego, bo `deploy` jest w grupie `docker` (równoważne rootowi), ale `secrets.env` zostaje `root:root` 600 poza tym katalogiem. Osobny uid dla silnika zostaje follow-upem (trigger: S-07). Skopiuj tam `sources.yaml` z repozytorium:
 
