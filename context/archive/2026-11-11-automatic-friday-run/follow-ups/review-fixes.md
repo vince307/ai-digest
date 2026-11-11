@@ -53,3 +53,6 @@ Deferred from the slice; each carries a `Trigger:` line.
 
 16. Alert only on real outages (owner decision, audit 2026-11-11_2203 OB-3): a daily run whose worst step code is 1 because single items failed (a channel, a `blocked` video, one summary) stays in the journal and the digest without a failure mail; the mail goes out for code 2/3 or a stopped batch (3 in a row, usage limit, auth). Friday and check keep alerting on any non-zero code.
     Trigger: the batched audit-fix slice
+
+17. Misleading alert log line: a manual `systemctl start ai-digest-alert@….service.service` has no `MONITOR_INVOCATION_ID` because it was not started by `OnFailure=`, yet the wrapper prints `no MONITOR_INVOCATION_ID (systemd < 251)` on systemd 255 (seen in the 5.11 test). Say "not started by OnFailure= or systemd < 251" instead (`deploy/systemd/ai-digest-run.sh` `mode_alert`).
+    Trigger: the batched audit-fix slice
