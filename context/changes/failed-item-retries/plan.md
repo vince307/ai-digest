@@ -553,14 +553,14 @@ data proof (profile § 2: no migration-on-data command).
 
 #### Automated
 
-- [ ] 4.1 Red first: digest store, render and build-digest cases fail
-- [ ] 4.2 Green: the three digest test files pass
-- [ ] 4.3 Deliberate breaks (> limit in eligible, no membership guard, suffix on every no_transcript entry) go red and are restored
-- [ ] 4.4 Seam sweep: one ATTEMPT_LIMIT, AGENTS.md 0005/summary_failures, no stale comments, no user_version 4, Closed lines and Trigger lines
-- [ ] 4.5 Deliberate break (renamed table in AGENTS.md) is caught and restored
-- [ ] 4.6 validate-rule-files.sh PASS
-- [ ] 4.7 Scope: diff lists only the planned files
-- [ ] 4.8 Local gate green (baseline + all deltas)
+- [x] 4.1 Red first: digest store, render and build-digest cases fail — bd31a03
+- [x] 4.2 Green: the three digest test files pass — bd31a03
+- [x] 4.3 Deliberate breaks (> limit in eligible, no membership guard, suffix on every no_transcript entry) go red and are restored — bd31a03
+- [x] 4.4 Seam sweep: one ATTEMPT_LIMIT, AGENTS.md 0005/summary_failures, no stale comments, no user_version 4, Closed lines and Trigger lines — bd31a03
+- [x] 4.5 Deliberate break (renamed table in AGENTS.md) is caught and restored — bd31a03
+- [x] 4.6 validate-rule-files.sh PASS — bd31a03
+- [x] 4.7 Scope: diff lists only the planned files — bd31a03
+- [x] 4.8 Local gate green (baseline + all deltas) — bd31a03
 
 #### Manual
 
