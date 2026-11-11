@@ -6,6 +6,7 @@ import { defaultFallbackDeps, fetchFallback } from "./transcripts/fallback";
 import { fetchPrimary } from "./transcripts/primary";
 import { runChain } from "./transcripts/chain";
 import { proxyReportFromEnv, type ProxyReport } from "./run-probe-transcripts";
+import { createPendingFailures } from "./pending-failures";
 import { describeError } from "./fatal";
 import { sanitizeDetail, scrubUserinfo, VIDEO_ID, type MechanismResult, type TranscriptStatus } from "./transcripts/types";
 
@@ -46,7 +47,10 @@ function line(id: string, row: NonNullable<ReturnType<TranscriptStore["get"]>>):
   return s;
 }
 
-/** Exit codes: 0 done (no blocked/error), 1 some video ended blocked/error or the batch stopped, 2 nothing ran. */
+/**
+ * A blocked/error result is stored without spending an attempt (rule R, `pending-failures.ts`): it is counted
+ * when a later video in the same batch passes, never in a stopped batch, never with an id.
+ * Exit codes: 0 done (no blocked/error), 1 some video ended blocked/error or the batch stopped, 2 nothing ran. */
 export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): Promise<number> {
   if (args.length > 1 || (args.length === 1 && !VIDEO_ID.test(args[0]))) {
     deps.err("usage: transcripts [<video-id>]");
@@ -64,7 +68,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
     if (deps.proxy.warning) deps.err(deps.proxy.warning);
     const attempt = async (video: WaitingVideo, state: { recorded: boolean } = { recorded: false }) => {
       const result = await runChain(video, deps);
-      store.recordAttempt(video.id, result, deps.now().toISOString());
+      store.recordAttempt(video.id, result, deps.now().toISOString(), { count: !failing(result.status) });
       state.recorded = true;
       return store.get(video.id)!;
     };
@@ -96,17 +100,27 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
     const streakCounts = { blocked: 0, error: 0 };
     let degraded = 0; // ok rows the primary mechanism reached only through the watch page
     let exhausted = 0; // videos this batch brought to ATTEMPT_LIMIT
+    let uncounted = 0; // failures stored without spending an attempt
+    let hadPass = false;
+    const pending = createPendingFailures<string>();
+    const settle = (ids: string[]) => {
+      for (const id of ids) {
+        const n = store.countAttempt(id);
+        if (n === undefined) continue;
+        deps.out(`video=${id} counted attempts=${n}`);
+        if (n >= ATTEMPT_LIMIT) {
+          deps.out(`video=${id} exhausted attempts=${n} status=${store.get(id)!.status}`);
+          exhausted += 1;
+        }
+      }
+    };
     for (const [i, video] of waiting.entries()) {
       if (i > 0) await deps.sleep(PAUSE_MS);
       let status: TranscriptStatus;
       const state = { recorded: false };
       try {
         const row = await attempt(video, state);
-        deps.out(line(video.id, row));
-        if (failing(row.status) && row.attempts >= ATTEMPT_LIMIT) {
-          deps.out(`video=${video.id} exhausted attempts=${row.attempts} status=${row.status}`);
-          exhausted += 1;
-        }
+        deps.out(line(video.id, row) + (failing(row.status) ? " counted=pending" : ""));
         status = row.status;
         if (row.status === "ok" && row.detail?.startsWith("innertube ")) degraded += 1;
       } catch (e) {
@@ -116,7 +130,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         let note = "";
         if (!state.recorded) {
           try {
-            store.recordAttempt(video.id, { status: "error", detail }, deps.now().toISOString());
+            store.recordAttempt(video.id, { status: "error", detail }, deps.now().toISOString(), { count: false });
           } catch {
             note = " record=failed";
           }
@@ -125,6 +139,11 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         status = "error";
       }
       counts[status] += 1;
+      if (failing(status)) pending.add(video.id);
+      else {
+        hadPass = true;
+        settle(pending.pass());
+      }
       if (failing(status)) bad = true;
       if (status === "blocked" || status === "error") {
         streak += 1;
@@ -139,10 +158,16 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
           `stopped: ${FAILURE_STREAK_LIMIT} videos failed in a row (blocked=${streakCounts.blocked} error=${streakCounts.error})`,
         );
         bad = true;
+        uncounted += pending.drop();
         break;
       }
     }
-    deps.out(`transcripts: ${STATUSES.map((s) => `${s}=${counts[s]}`).join(" ")} degraded=${degraded} exhausted=${exhausted}`);
+    const ended = pending.end(hadPass);
+    settle(ended.toCount);
+    uncounted += ended.dropped;
+    deps.out(
+      `transcripts: ${STATUSES.map((s) => `${s}=${counts[s]}`).join(" ")} degraded=${degraded} exhausted=${exhausted} uncounted=${uncounted}`,
+    );
     return bad ? 1 : 0;
   } finally {
     db.close();
