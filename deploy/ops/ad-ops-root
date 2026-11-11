@@ -229,7 +229,7 @@ cmd_runs() {
     printf 'timer=%s enabled=%s active=%s next=%s last=%s\n' "$t" "$en" "$ac" "$nx" "$lt" |
       tr -cd '[:print:]\n' | cut -c1-300
   done
-  run journalctl -t ai-digest-run -o cat --no-pager 2>/dev/null |
+  run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null |
     grep -E '^run: mode=(daily|friday|check|alert) ' | tail -n 30 | tr -cd '[:print:]\n' | cut -c1-300 || true
 }
 

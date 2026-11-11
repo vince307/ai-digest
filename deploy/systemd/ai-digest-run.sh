@@ -10,7 +10,8 @@
 #           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
-#   check   timer lines, then check-sent (no lock, no secrets.env)
+#   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), then check-sent (Fri-Sun) or
+#           check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
 # Exit: the worst step exit (0/1/2; daily on an alert: at least 2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
 # missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
@@ -374,20 +375,81 @@ mode_friday() {
   finish "$WORST"
 }
 
+# timer_line <unit>: prints the state line (format unchanged); returns non-zero unless the timer is enabled and active.
 timer_line() {
   local en ac
   en="$(systemctl is-enabled "$1" 2>/dev/null || true)"
   ac="$(systemctl is-active "$1" 2>/dev/null || true)"
   echo "run: timer=$1 enabled=${en:-unknown} active=${ac:-unknown}"
+  [[ "$en" == enabled && "$ac" == active ]]
 }
 
+# stamp_line: prints `run: mode=check daily_ok=<N>h[ stale]|missing|invalid` for $APP_DIR/last-daily-ok (written only
+# by mode_daily); returns non-zero unless it is a regular, non-symlink, root-owned, one-line epoch at most 48 h old.
+stamp_line() {
+  local f="$APP_DIR/last-daily-ok" owner=0 line="" now age
+  if [[ -L "$f" ]]; then
+    echo "run: mode=check daily_ok=invalid"
+    return 1
+  fi
+  if [[ ! -e "$f" ]]; then
+    echo "run: mode=check daily_ok=missing"
+    return 1
+  fi
+  if [[ "$DRY_RUN" == 1 ]]; then
+    owner="$EUID"
+  fi
+  if [[ ! -f "$f" || -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
+    echo "run: mode=check daily_ok=invalid"
+    return 1
+  fi
+  {
+    IFS= read -r line || true
+    if IFS= read -r _; then
+      line=""
+    fi
+  } <"$f"
+  now="$(date +%s)"
+  if [[ ! "$line" =~ ^[0-9]{1,12}$ ]] || ((line > now + 300)); then
+    echo "run: mode=check daily_ok=invalid"
+    return 1
+  fi
+  age=$((now - line))
+  if ((age > 172800)); then
+    echo "run: mode=check daily_ok=$((age / 3600))h stale"
+    return 1
+  fi
+  echo "run: mode=check daily_ok=$((age / 3600))h"
+}
+
+# mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
+# about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
+# Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
+# daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + image inspect/rm and systemctl calls stay
+# under the unit's TimeoutStartSec=10min; keep that sum when changing either number.
 mode_check() {
-  weekday_gate
+  local wd live=0
   resolve_tag
+  lock 300
   echo "run: mode=check app_tag=$TAG start"
-  timer_line ai-digest-daily.timer
-  timer_line ai-digest-friday.timer
-  step check-sent no no 120 check-sent
+  timer_line ai-digest-daily.timer || live=1
+  timer_line ai-digest-friday.timer || live=1
+  stamp_line || live=1
+  wd="$(TZ=Europe/Warsaw date +%u)"
+  case "$wd" in
+    5 | 6 | 7) step check-sent no no 120 check-sent ;;
+    *)
+      step check-sent-previous no no 120 check-sent --previous
+      if ((LAST_RC == 0)); then
+        echo "run: mode=check late: previous week sent (started on weekday $wd after the Friday slot)"
+      elif ((LAST_RC == 1)); then
+        echo "run: mode=check missed: started on weekday $wd after the Friday slot; previous week not sent; run build-digest and send by hand"
+      fi
+      ;;
+  esac
+  if ((live == 1 && WORST < 1)); then
+    WORST=1
+  fi
   finish "$WORST"
 }
 

@@ -10,6 +10,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -88,7 +89,10 @@ beforeAll(() => {
   stub("timeout", 'echo "TIMEOUT $*" >>"$STUB_LOG"\nshift 2\nexec "$@"');
   stub("date", 'case "$*" in *%s*) echo "${STUB_EPOCH:-1700000000}" ;; *) echo "${STUB_WEEKDAY:-5}" ;; esac');
   stub("mktemp", 'if [[ -n "${STUB_MKTEMP_FAIL:-}" ]]; then exit 1; fi\nexec /usr/bin/mktemp "$@"');
-  stub("find", 'if [[ -n "${STUB_FIND_FAIL:-}" && "$*" == *-delete* ]]; then exit 1; fi\nexec /usr/bin/find "$@"');
+  stub(
+    "find",
+    'if [[ -n "${STUB_FIND_FAIL:-}" && "$*" == *-delete* ]]; then exit 1; fi\nif [[ -n "${STUB_FIND_NOT_OWNED:-}" && "$*" == *-user* ]]; then exit 0; fi\nexec /usr/bin/find "$@"',
+  );
     stub("tee", 'if [[ -n "${STUB_TEE_FAIL:-}" ]]; then cat >/dev/null; exit 1; fi\nexec /usr/bin/tee "$@"');
   stub(
     "journalctl",
@@ -304,22 +308,121 @@ describe("ai-digest-run friday", () => {
 });
 
 describe("ai-digest-run check", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  function writeStamp(ageHours: number | null, content?: string) {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, content ?? `${NOW - (ageHours as number) * HOUR}\n`);
+    chmodSync(f, 0o600);
+  }
+  const base = { STUB_EPOCH: String(NOW) };
+
   it("prints the two timer lines, runs check-sent without a secrets env-file, exit = its exit", () => {
-    const r = wrap(["check"], { STUB_EXIT_check_sent: "1", STUB_ENABLED: "disabled", STUB_ACTIVE: "inactive" });
+    writeStamp(1);
+    const r = wrap(["check"], { ...base, STUB_EXIT_check_sent: "1", STUB_ENABLED: "disabled", STUB_ACTIVE: "inactive" });
     expect(r.steps).toEqual(["check-sent"]);
     expect(r.code).toBe(1);
     expect(r.out).toContain("run: timer=ai-digest-daily.timer enabled=disabled active=inactive");
     expect(r.out).toContain("run: timer=ai-digest-friday.timer enabled=disabled active=inactive");
     expect(r.envfiles).toEqual([]);
-    expect(r.log).not.toContain("FLOCK");
-    expect(wrap(["check"]).code).toBe(0);
+    expect(wrap(["check"], base).code).toBe(0);
   });
 
-  it("started Monday to Thursday: missed line, no docker call, exit 1", () => {
-    const r = wrap(["check"], { STUB_WEEKDAY: "3" });
+  it("Friday, stamp 27 h old, timers enabled and active, check-sent ok: exit 0 and the daily_ok line", () => {
+    writeStamp(27);
+    const r = wrap(["check"], base);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=check daily_ok=27h\n");
+    expect(r.out).not.toContain("stale");
+    expect(r.steps).toEqual(["check-sent"]);
+  });
+
+  it("stamp 49 h old is stale: line says stale, exit 1, check-sent still runs", () => {
+    writeStamp(49);
+    const r = wrap(["check"], base);
     expect(r.code).toBe(1);
-    expect(r.out).toContain("run: mode=check missed:");
-    expect(r.log).not.toContain("DOCKER");
+    expect(r.out).toContain("run: mode=check daily_ok=49h stale\n");
+    expect(r.steps).toEqual(["check-sent"]);
+  });
+
+  it("stamp exactly 48 h old is not yet stale", () => {
+    writeStamp(48);
+    const r = wrap(["check"], base);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=check daily_ok=48h\n");
+  });
+
+  it("missing stamp: daily_ok=missing, exit 1", () => {
+    const r = wrap(["check"], base);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("run: mode=check daily_ok=missing\n");
+  });
+
+  it("symlink, foreign owner, junk and multi-line stamps are invalid, exit 1", () => {
+    writeFileSync(join(dir, "elsewhere"), `${NOW}\n`);
+    symlinkSync(join(dir, "elsewhere"), join(appDir, "last-daily-ok"));
+    const a = wrap(["check"], base);
+    expect([a.code, a.out.includes("daily_ok=invalid\n")]).toEqual([1, true]);
+    rmSync(join(appDir, "last-daily-ok"));
+    writeStamp(1);
+    const b = wrap(["check"], { ...base, STUB_FIND_NOT_OWNED: "1" });
+    expect([b.code, b.out.includes("daily_ok=invalid\n")]).toEqual([1, true]);
+    for (const junk of ["abc\n", `${NOW}\n${NOW}\n`, `${NOW + 100000}\n`, "\n"]) {
+      writeStamp(null, junk);
+      const c = wrap(["check"], base);
+      expect([junk, c.code, c.out.includes("daily_ok=invalid\n")]).toEqual([junk, 1, true]);
+    }
+  });
+
+  it.each([
+    ["disabled", "active"],
+    ["enabled", "inactive"],
+  ])("a timer %s/%s is a liveness failure: exit 1, the timer line is unchanged", (en, ac) => {
+    writeStamp(1);
+    const r = wrap(["check"], { ...base, STUB_ENABLED: en, STUB_ACTIVE: ac });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`run: timer=ai-digest-daily.timer enabled=${en} active=${ac}\n`);
+  });
+
+  it("takes the run lock with a 300 s wait; busy lock exits 3 and runs no step", () => {
+    writeStamp(1);
+    const r = wrap(["check"], base);
+    expect(r.log).toMatch(/FLOCK -w 300 9/);
+    const busy = wrap(["check"], { ...base, STUB_FLOCK_EXIT: "1" });
+    expect(busy.code).toBe(3);
+    expect(busy.out).toContain("lock busy");
+    expect(busy.steps).toEqual([]);
+  });
+
+  it("Monday to Thursday: check-sent --previous exit 0 is `late: previous week sent`, exit 0", () => {
+    writeStamp(1);
+    const r = wrap(["check"], { ...base, STUB_WEEKDAY: "1" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=check late: previous week sent");
+    expect(r.out).not.toContain("missed");
+    expect(r.runs.some((l) => l.includes("ai-digest-run-check-sent-previous") && / check-sent --previous$/.test(l))).toBe(true);
+    expect(r.runs.some((l) => l.includes("--env-file"))).toBe(false);
+  });
+
+  it("Monday to Thursday: check-sent --previous exit 1 prints `missed` and exits 1", () => {
+    writeStamp(1);
+    const r = wrap(["check"], { ...base, STUB_WEEKDAY: "3", STUB_EXIT_check_sent: "1" });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("run: mode=check missed: started on weekday 3");
+    expect(r.out).not.toContain("late:");
+  });
+
+  it("Friday to Sunday never uses --previous", () => {
+    writeStamp(1);
+    for (const wd of ["5", "6", "7"]) {
+      const r = wrap(["check"], { ...base, STUB_WEEKDAY: wd });
+      expect(r.runs.some((l) => l.includes("--previous")), wd).toBe(false);
+    }
+  });
+
+  it("a check-sent step error (exit 2) wins over liveness: exit 2", () => {
+    const r = wrap(["check"], { ...base, STUB_EXIT_check_sent: "2" });
+    expect(r.code).toBe(2);
   });
 });
 
