@@ -1,72 +1,73 @@
 # Handoff — `digest-email-delivery` (slice S-06)
 
-Written by the `/10x-tdd digest-email-delivery phase 1` step of autonomous run `2026-11-11-s05-s08-s06`. Phase 1 is
-committed (`445b3b5`): dependencies pinned and `composeDigestMail` built test-first. The next agent must not get
-wrong: Phase 3's send path calls `transport.verify()` before writing `send_started_at`, composes again inside the same
-immediate transaction, and `isCertainlyUndelivered` returns **false** for any `ECONNECTION`/`ESOCKET`/`ETIMEDOUT`
-without a 4xx/5xx `responseCode` (plan-review F1).
+Written by the `/10x-tdd digest-email-delivery phase 2` step of autonomous run `2026-11-11-s05-s08-s06`. Phase 2 is
+committed (`3c7ded5`): migration 0006, send-state store methods and the sent-week build guard, test-first. The next agent
+must not get wrong: `beginSend` returns `{ state, previous }` in both modes (`fresh | sent | uncertain | missing`);
+Phase 3 calls it with `auto` or `explicit`, restores `previous` on a certain failure, and `transport.verify()` comes
+before it (plan-review F1: `isCertainlyUndelivered` is false for `ECONNECTION`/`ESOCKET`/`ETIMEDOUT` without a 4xx/5xx
+`responseCode`).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/digest-email-delivery`, cut from `main` at `6efc7c5` |
-| Commits | 5 on top of `6efc7c5`: identity, research, plan, plan review, `feat(digest-email-delivery): Dependencies and mail composition, test-first (p1)` (`445b3b5`), plus this handoff/SHA-suffix docs commit |
+| Commits | Phase 1 `445b3b5`, Phase 2 `3c7ded5`, plus the docs commit carrying this handoff |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `plan_reviewed` (the skill's `implementing` flip was not made: change.md is not in this phase's commit set; the orchestrator owns status) |
-| `## Progress` rows remaining | 27 (`grep -c '^- \[ \]' plan.md`); Phase 1 rows 1.1–1.5 ticked with `445b3b5`, 1.6 `[reviewer]` left |
+| `change.md` status | `plan_reviewed` (orchestrator owns status) |
+| `## Progress` rows remaining | 23 (`grep -c '^- \[ \]' plan.md`); rows 2.1–2.4 ticked with `3c7ded5`, 2.5 and 1.6 `[reviewer]` left |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `package.json`, `pnpm-lock.yaml` | `nodemailer` 10.3.1, `markdown-it` 15.0.3 (dependencies), `smtp-server` 3.21.3 (devDependencies), exact pins |
-| `src/core/mail/compose.ts` | `composeDigestMail`, `ComposeError`; markdown-it `{ html: false, linkify: false, typographer: false }` |
-| `src/core/mail/compose.test.ts` | 11 tests (subject, round trip with `renderDigest`, text byte-identical, HTML document, escaping, empty week) |
-| `context/changes/digest-email-delivery/plan.md` | Progress rows 1.1–1.5 ticked |
-| `context/changes/digest-email-delivery/handoff.md` | this file |
+| `src/core/db/migrations/0006_send_started.sql` | `ALTER TABLE digests ADD COLUMN send_started_at TEXT;` |
+| `src/core/db/digests.ts` | `digest`, `beginSend`, `markSent`, `restoreSendStarted`, `unsentOlder`; types `DigestRow`, `SendState`, `BeginSendResult` |
+| `src/core/run-build-digest.ts` | guard inside the build transaction, before `eligible`/`saveDigest`/`claim`; prints `build-digest: week=<W> already sent; nothing added`, exit 0 |
+| `src/core/db/db.test.ts` | `applies 0006 to a populated v5 database...`; `user_version` pins 5 → 6, migrate counts +1, newer-than-code uses 8 |
+| `src/core/db/digests.test.ts` | `describe("send state")`, 9 tests |
+| `src/core/run-build-digest.test.ts` | `describe("sent-week rule")`, 3 tests |
+| `src/core/run-fetch.test.ts` | tsx `user_version` pin 5 → 6 |
+| `context/changes/digest-email-delivery/plan.md`, `handoff.md` | Progress rows, this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `pnpm add --save-exact nodemailer@10.3.1 markdown-it@15.0.3`, `pnpm add --save-exact -D smtp-server@3.21.3` (sandbox disabled) | installed; no release-age complaint |
-| `git diff --exit-code pnpm-workspace.yaml` | exit 0 (unchanged) |
-| `grep -oE "^  nodemailer@[0-9][0-9.]*" pnpm-lock.yaml \| sort -u` | one line: `nodemailer@10.3.1` |
-| RED (stub `composeDigestMail` returning empty strings) | 11 failed; first: `AssertionError: expected '' to be 'AI Digest W45 — 3 warto obejrzeć'` |
-| GREEN | `compose.test.ts` 11 passed |
-| Break (a) `html: true` | red: `escapes third-party HTML and refuses javascript: links end to end` (1 failed); restored |
-| Break (b) count from the `przejrzeć` number | red: 3 failed (`names the week and the watch count`, round-trip counts 1 and 5); restored. Count 0 stays green: skim count is 0 in those weeks, so the break is detected by the counts 1/5 and the 3-watch case |
-| Break (c) text through markdown-it | red: `sends the stored Markdown byte for byte as the text part` (1 failed); restored |
-| Meta-check | the escaping test feeds text through the real `renderDigest`, so (a) proves the real file path; the round-trip cases take counts from `renderDigest`'s own `counts.watch`, so a format change in `render.ts` also turns them red |
+| RED (stub store methods with wrong values, no 0006, no guard; sandbox disabled) | 17 failed; first store assertion: `AssertionError: expected { state: 'missing', previous: null } to deeply equal { state: 'fresh', previous: null }`; migration: `expected 5 to be 6`; with only 0006 added the guard cases fail: `AssertionError: expected [ …(2) ] to deeply equal [ Array(1) ]` |
+| GREEN | `src/core/db`, `run-build-digest.test.ts`, `run-fetch.test.ts` pass |
+| Break (a) `UPDATE digests SET sent_at = NULL;` appended to 0006 | red: the populated-v5 proof only (fresh-open case stays green, so the proof compares data); restored |
+| Break (b) `beginSend` auto ignoring the marker | red: `auto beginSend on an uncertain week...`; restored |
+| Break (c) guard on `sent_at` only | red: `a week with only send_started_at set is guarded the same way`; restored |
+| Break (d) guard after `claim` | red: both sent-week cases (the claim commits although the file is not rewritten); restored |
+| Meta-check | (a) proves the real 0006 data path, not just the schema; (d) shows the guard must sit before the claim |
 | `pnpm lint` | OK |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 39 files / 760 tests passed (baseline 38 / 749, +1 file, +11 tests) |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 39 files / 773 tests passed (baseline 38 / 749; Phase 1 +1 file +11; Phase 2 +13 tests, +0 files) |
 | `pnpm build` | OK |
 | E2E | skipped (`Full e2e in phase gate: no`, E2E=off) |
 
 ## 4. Next command
 
-`/10x-tdd digest-email-delivery phase 2`
+`/10x-tdd digest-email-delivery phase 3`
 
 ## 5. Open
 
-- Row 1.6 `[reviewer]`: HTML only from markdown-it with `html: false`; `render.ts` unchanged (it is: not edited).
-- Phase 4 `[human]` rows 4.12–4.15 as in the plan (activate sending, inbox vs spam, product decisions, markdown-it vs `marked`).
-- Follow-ups the plan closes in Phase 4: markdown-weekly-digest #1, #2, #7, #8; observability-fixes #14, #25.
-  Carried: failed-item-retries #7.
+- Rows 1.6 and 2.5 `[reviewer]`: not mine.
+- Phase 4 `[human]` rows 4.12–4.15 as in the plan; follow-ups the plan closes in Phase 4 as before.
 - Phase 3 is the largest; split after `smtp.ts` + `smtp.test.ts` if the agent nears its context limit.
+- AGENTS.md says nothing yet about 0006 / `send_started_at`: Phase 4 seam sweep (4.4) owns it.
+- Vitest must run with the sandbox disabled (tsx entry-point cases fail inside it).
 - No `DESIGN-GAP`; no `lessons.md`.
 
 ## 6. Autonomous decisions
 
-1. **Mixed-phase / manual-gate / commit-message / dirty-path prompts**: no mixed phase (dependency install done
-   inline, phase keeps `Driver: tdd`); manual gate skipped (only a `[reviewer]` row, not mine); proposed commit message
-   accepted; planned set only staged; stopped after this phase. Would change: an unrelated dirty path appearing.
-2. **`change.md` status not touched** (skill step would set `implementing`): contract says the orchestrator owns
-   branch/status bookkeeping and the commit set is the planned files only. Would change: the orchestrator expecting it.
-3. **Subject parse regex** `^\d+ nowych · (\d+) warto obejrzeć · ` (multiline) anchored on `renderDigest`'s summary
-   line; week label must end `-Wdd`, otherwise `ComposeError`. Would change: the summary-line format changing (the
-   round-trip tests fail first).
-4. **HTML wrapper** adds a viewport meta and a small inline style beyond the minimum; harmless, no external resources.
+1. **Manual-gate / commit-message / dirty-path prompts, mixed phase**: migration SQL written inline, phase keeps
+   `Driver: tdd`; manual gate skipped (only a `[reviewer]` row); proposed message accepted; planned set only staged;
+   stopped after this phase. Would change: an unrelated dirty path appearing.
+2. **`beginSend` result shape**: `{ state, previous }` in both modes (the plan said auto returns the state, explicit
+   the previous marker); a missing week returns `missing` and writes nothing in both modes; it runs in an immediate
+   transaction. `at` is a `Date`, like the other store methods. Would change: Phase 3 needing another shape.
+3. **`change.md` status not touched** (orchestrator owns it).
+4. **"Newer than the code" test** uses version 8 (was 7): margin above 6 and a future 0007.
