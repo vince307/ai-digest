@@ -588,11 +588,11 @@ older week`.
 
 #### Automated
 
-- [ ] 1.1 Pins added; pnpm-workspace.yaml unchanged; one nodemailer copy in the lockfile
-- [ ] 1.2 Red first: compose test fails, other files pass
-- [ ] 1.3 Green: compose test passes
-- [ ] 1.4 Deliberate breaks (html true, wrong count, text through markdown-it) go red and are restored
-- [ ] 1.5 Local gate green (baseline + delta)
+- [x] 1.1 Pins added; pnpm-workspace.yaml unchanged; one nodemailer copy in the lockfile
+- [x] 1.2 Red first: compose test fails, other files pass
+- [x] 1.3 Green: compose test passes
+- [x] 1.4 Deliberate breaks (html true, wrong count, text through markdown-it) go red and are restored
+- [x] 1.5 Local gate green (baseline + delta)
 
 #### Manual
 
