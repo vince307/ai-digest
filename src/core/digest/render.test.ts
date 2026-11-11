@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import type { DigestEntry } from "../db/digests";
+import type { Summary } from "../summarise/schema";
+import { renderDigest } from "./render";
+
+const BUILD = new Date("2026-11-13T05:00:00Z");
+const labels = new Map([["UC1", "@IndyDevDan"]]);
+
+function sum(over: Partial<Summary> = {}): Summary {
+  return {
+    tldr: "Krótko o agentach.",
+    whats_new: ["a", "b"],
+    for_whom: "Dla devów.",
+    verdict: "watch",
+    verdict_reason: "Warto.",
+    highlights: [
+      { t: "03:12", note: "x" },
+      { t: "14:40", note: "y" },
+    ],
+    tags: [],
+    ...over,
+  };
+}
+
+function entry(id: string, over: Partial<DigestEntry> = {}, s: Partial<Summary> = {}): DigestEntry {
+  const summary = sum(s);
+  return {
+    id,
+    title: `Tytuł ${id}`,
+    url: `https://www.youtube.com/watch?v=${id}`,
+    publishedAt: "2026-11-05T10:00:00Z",
+    durationSec: 1440,
+    sourceId: "UC1",
+    section: "summary",
+    verdict: summary.verdict,
+    summary: { ok: true, summary },
+    ...over,
+  };
+}
+
+const full = (id: string, v: "watch" | "skim" | "skip", over: Partial<DigestEntry> = {}) =>
+  entry(id, over, { verdict: v });
+
+describe("renderDigest golden", () => {
+  it("renders the whole file", () => {
+    const entries = [
+      full("w1", "watch", { publishedAt: "2026-11-03T10:00:00Z" }),
+      full("w2", "watch", { publishedAt: "2026-11-04T10:00:00Z", title: "Drugi" }),
+      full("k1", "skim", { publishedAt: "2026-11-05T10:00:00Z" }),
+      entry("s1", { publishedAt: "2026-11-06T10:00:00Z" }, { verdict: "skip", verdict_reason: "Nic nowego." }),
+      entry("s2", { publishedAt: "2026-11-07T10:00:00Z" }, { verdict: "skip", verdict_reason: "Reklama." }),
+      {
+        id: "n1",
+        title: "Bez napisów",
+        url: "https://www.youtube.com/watch?v=n1",
+        publishedAt: "2026-11-09T10:00:00Z",
+        durationSec: null,
+        sourceId: "UC1",
+        section: "no_transcript" as const,
+        verdict: null,
+        summary: null,
+      },
+    ];
+    const { text, counts } = renderDigest({ week: 46, buildDate: BUILD, entries, labels });
+    expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0 });
+    expect(text).toBe(
+      [
+        "# AI Digest — tydzień 46 (3–9 listopada 2026)",
+        "",
+        "5 nowych · 2 warto obejrzeć · 1 przejrzeć · 2 pomiń",
+        "",
+        "## 🎯 Warto obejrzeć",
+        "",
+        "### [Tytuł w1](https://www.youtube.com/watch?v=w1) — IndyDevDan · 24 min · 2026-11-03",
+        "",
+        "TL;DR Krótko o agentach.",
+        "",
+        "**Nowe:** a; b",
+        "",
+        "**Dla kogo:** Dla devów.",
+        "",
+        "**Fragmenty:** 03:12 — x, 14:40 — y",
+        "",
+        "### [Drugi](https://www.youtube.com/watch?v=w2) — IndyDevDan · 24 min · 2026-11-04",
+        "",
+        "TL;DR Krótko o agentach.",
+        "",
+        "**Nowe:** a; b",
+        "",
+        "**Dla kogo:** Dla devów.",
+        "",
+        "**Fragmenty:** 03:12 — x, 14:40 — y",
+        "",
+        "## 👀 Przejrzeć",
+        "",
+        "### [Tytuł k1](https://www.youtube.com/watch?v=k1) — IndyDevDan · 24 min · 2026-11-05",
+        "",
+        "TL;DR Krótko o agentach.",
+        "",
+        "**Nowe:** a; b",
+        "",
+        "**Dla kogo:** Dla devów.",
+        "",
+        "**Fragmenty:** 03:12 — x, 14:40 — y",
+        "",
+        "## ⏭ Pomiń",
+        "",
+        "- [Tytuł s1](https://www.youtube.com/watch?v=s1) — IndyDevDan · Nic nowego.",
+        "- [Tytuł s2](https://www.youtube.com/watch?v=s2) — IndyDevDan · Reklama.",
+        "",
+        "## ⚠️ Bez transkryptu",
+        "",
+        "- [Bez napisów](https://www.youtube.com/watch?v=n1)",
+        "",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("renderDigest edges", () => {
+  const one = (e: DigestEntry) => renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels }).text;
+
+  it("omits empty sections", () => {
+    expect(one(full("w1", "watch"))).not.toMatch(/Blogi|Przejrzeć|Pomiń|Bez transkryptu/);
+  });
+  it("omits Nowe and Fragmenty lines when empty", () => {
+    const t = one(entry("w1", {}, { whats_new: [], highlights: [] }));
+    expect(t).not.toContain("**Nowe:**");
+    expect(t).not.toContain("**Fragmenty:**");
+    expect(t).toContain("**Dla kogo:**");
+  });
+  it("omits the duration when null and rounds minutes", () => {
+    expect(one(entry("w1", { durationSec: null }))).toContain("— IndyDevDan · 2026-11-05");
+    expect(one(entry("w1", { durationSec: 29 }))).toContain("IndyDevDan · 1 min · ");
+    expect(one(entry("w1", { durationSec: 1499 }))).toContain("IndyDevDan · 25 min · ");
+  });
+  it("strips one leading @ and falls back to the raw id", () => {
+    expect(one(entry("w1"))).toContain("— IndyDevDan ·");
+    expect(one(entry("w1", { sourceId: "UCzzz" }))).toContain("— UCzzz ·");
+  });
+  it("escapes brackets and backslashes and keeps the title on one line", () => {
+    const t = one(entry("w1", { title: "A [b]\\c\nd" }));
+    expect(t).toContain("### [A \\[b\\]\\\\c d](https://www.youtube.com/watch?v=w1)");
+  });
+  it("renders an unreadable summary as a link line under its verdict section", () => {
+    const e = entry("w1", { summary: { ok: false, reason: "bad" }, verdict: "skim" });
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels });
+    expect(r.text).toContain("## 👀 Przejrzeć\n\n- [Tytuł w1](https://www.youtube.com/watch?v=w1) — IndyDevDan · streszczenie nieczytelne\n");
+    expect(r.counts).toMatchObject({ skim: 1, unreadable: 1 });
+  });
+  it("renders an empty week with the fallback date", () => {
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [], labels });
+    expect(r.text).toBe(
+      [
+        "# AI Digest — tydzień 46 (13 listopada 2026)",
+        "",
+        "0 nowych · 0 warto obejrzeć · 0 przejrzeć · 0 pomiń",
+        "",
+        "Brak nowych pozycji od poprzedniego digestu.",
+        "",
+      ].join("\n"),
+    );
+  });
+  it("does not pad the week and ends with exactly one newline", () => {
+    const t = renderDigest({ week: 5, buildDate: BUILD, entries: [full("w1", "watch")], labels }).text;
+    expect(t).toContain("tydzień 5 (");
+    expect(t.endsWith("\n")).toBe(true);
+    expect(t.endsWith("\n\n")).toBe(false);
+  });
+  it("takes the header range from listed entries including no-transcript ones", () => {
+    const e1 = full("w1", "watch", { publishedAt: "2026-11-05T23:30:00Z" }); // Warsaw 6th
+    const e2 = { ...e1, id: "n1", section: "no_transcript" as const, summary: null, verdict: null, publishedAt: "2026-11-09T10:00:00Z" };
+    expect(renderDigest({ week: 46, buildDate: BUILD, entries: [e1, e2], labels }).text).toContain("(6–9 listopada 2026)");
+  });
+});

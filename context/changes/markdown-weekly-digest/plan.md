@@ -577,10 +577,10 @@ populated-v3 proof test is the data proof.
 
 #### Automated
 
-- [ ] 2.1 Red first: week and render tests fail, other files pass
-- [ ] 2.2 Green: src/core/digest passes
-- [ ] 2.3 Deliberate breaks (UTC week, calendar year, single newline, no escape) go red and are restored
-- [ ] 2.4 Local gate green (baseline + delta)
+- [x] 2.1 Red first: week and render tests fail, other files pass
+- [x] 2.2 Green: src/core/digest passes
+- [x] 2.3 Deliberate breaks (UTC week, calendar year, single newline, no escape) go red and are restored
+- [x] 2.4 Local gate green (baseline + delta)
 
 #### Manual
 

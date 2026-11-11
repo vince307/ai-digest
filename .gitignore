@@ -17,7 +17,7 @@ context/runs/
 
 # dane runtime silnika (SQLite, transkrypty, wygenerowane digesty) — nie w repo
 data/
-digest/
+/digest/
 logs/
 
 # Playwright (gdy dojdzie /10x-e2e-setup)
