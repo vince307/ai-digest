@@ -14,3 +14,12 @@
 
 5. An environment failure stops a batch after 3 in a row (the existing streak), not at once like a 429 (`[human]` 4.8).
    Trigger: owner reversing `[human]` 4.8, or logs showing 529 bursts that waste calls
+
+6. impl-review F3 (OBSERVATION): `runSend` outer `catch` returns 2 and drops `worst`; an unexpected throw after older weeks were sent gives a `send: <error>` line naming no week. The `sent` lines are already printed, so nothing is lost.
+   Trigger: S-07 mapping `send` exit codes to its failure mail, or the next edit of `runSend`
+
+7. impl-review F4 (OBSERVATION): `DigestStore.unsentOlder(...).sendStartedAt` has no runtime reader; `runSend` re-reads the row (`store.digest`) and decides with `refuse`. Either use the field or narrow the return type.
+   Trigger: next edit of `src/core/db/digests.ts` `unsentOlder` or `src/core/run-send.ts` older-week loop
+
+8. impl-review F5 (OBSERVATION): `runTranscripts` batch `catch` after an `ok` row was already stored (`state.recorded`) adds the video to `pending` as `error`; `countAttempt` skips the `ok` row (no double count), but `uncounted=` can over-report by one.
+   Trigger: next edit of the `runTranscripts` batch `catch`, or S-07 logs where `uncounted=` disagrees with the stored rows

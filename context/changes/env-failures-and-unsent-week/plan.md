@@ -521,8 +521,8 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 #### Manual
 
-- [ ] 1.6 [reviewer] Dead-proxy live check on a copied database: stopped batch, uncounted=3, attempts unchanged over two runs, data/ untouched
-- [ ] 1.7 [reviewer] No detail classification; primary/fallback/chain untouched; ATTEMPT_LIMIT unchanged; no test opens data/
+- [x] 1.6 [reviewer] Dead-proxy live check on a copied database: stopped batch, uncounted=3, attempts unchanged over two runs, data/ untouched — impl-review
+- [x] 1.7 [reviewer] No detail classification; primary/fallback/chain untouched; ATTEMPT_LIMIT unchanged; no test opens data/ — impl-review
 
 ### Phase 2: Summarise — failure class in agent.ts and rule R in the batch, test-first
 
@@ -536,7 +536,7 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 #### Manual
 
-- [ ] 2.6 [reviewer] limit/auth never recorded; reasons and scrubbing unchanged; one shared rule-R helper; API key handling unchanged
+- [x] 2.6 [reviewer] limit/auth never recorded; reasons and scrubbing unchanged; one shared rule-R helper; API key handling unchanged — impl-review (5dee094)
 
 ### Phase 3: Send catches up certainly-unsent older weeks, test-first
 
@@ -551,7 +551,7 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 #### Manual
 
-- [ ] 3.7 [reviewer] Explicit send path unchanged; no real SMTP host; no test opens data/
+- [x] 3.7 [reviewer] Explicit send path unchanged; no real SMTP host; no test opens data/ — impl-review
 
 ### Phase 4: Follow-ups bookkeeping and seam sweep
 
