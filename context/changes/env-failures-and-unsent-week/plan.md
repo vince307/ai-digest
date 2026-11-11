@@ -542,12 +542,12 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 #### Automated
 
-- [ ] 3.1 Red first: unsentOlder state and run-send catch-up cases fail
-- [ ] 3.2 Green: digests and run-send tests pass
-- [ ] 3.3 Deliberate breaks (send uncertain, continue after failure, newest first, verify per week) go red and are restored
-- [ ] 3.4 AGENTS.md send entry: no "never sent automatically"/"unsent older week", catch-up rule present
-- [ ] 3.5 Deliberate break (docs) is caught and restored
-- [ ] 3.6 Local gate green (baseline + Phase 1–3 deltas)
+- [x] 3.1 Red first: unsentOlder state and run-send catch-up cases fail
+- [x] 3.2 Green: digests and run-send tests pass
+- [x] 3.3 Deliberate breaks (send uncertain, continue after failure, newest first, verify per week) go red and are restored (break (a) as literally planned stays green because beginSend also refuses an uncertain week in auto mode; it went red by sending older weeks in explicit mode; break (b) needed a once-only RCPT rejection to go red)
+- [x] 3.4 AGENTS.md send entry: no "never sent automatically"/"unsent older week", catch-up rule present
+- [x] 3.5 Deliberate break (docs) is caught and restored
+- [x] 3.6 Local gate green (baseline + Phase 1–3 deltas)
 
 #### Manual
 

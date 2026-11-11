@@ -44,8 +44,9 @@ const USAGE = "usage: send [<YYYY-Www>]";
 const WEEK = /^\d{4}-W\d{2}$/;
 
 /**
- * Exit codes: 0 sent or already sent; 1 send failed, uncertain week, or the current week is not built;
- * 2 usage, configuration, database, explicit week without a row, or an unreadable digest file.
+ * Exit codes: 0 every attempted week was sent or already sent; 1 a send failed, a week is uncertain, or the current
+ * week is not built; 2 usage, configuration, database, an explicit week without a row, or a digest file that cannot
+ * be composed. When several weeks are attempted the worst code wins (2 > 1 > 0).
  */
 export async function runSend(deps: RunSendDeps, args: string[]): Promise<number> {
   if (args.length > 1 || (args[0] !== undefined && !WEEK.test(args[0]))) {
@@ -74,97 +75,139 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
   }
   try {
     const store = createDigestStore(db);
-    if (mode === "auto") for (const older of store.unsentOlder(week)) deps.out(`send: unsent older week=${older}`);
-
-    const existing = store.digest(week);
-    if (!existing) {
-      if (mode === "explicit") {
-        deps.err(`send: week=${week} has no digest row; run build-digest first`);
-        return 2;
+    // One transport, verified once, lazily: a run that sends nothing opens no connection.
+    let transport: MailTransport | undefined;
+    let verified = false;
+    const ensureVerified = async (w: string): Promise<boolean> => {
+      transport ??= deps.transport(config);
+      if (verified) return true;
+      try {
+        await transport.verify();
+      } catch (err) {
+        deps.err(failureLine(w, err, "none", redact));
+        return false;
       }
-      deps.err(`send: week=${week} not built; run build-digest first`);
-      return 1;
-    }
+      verified = true;
+      return true;
+    };
+    const sendWeek = (w: string, m: "auto" | "explicit") =>
+      sendOneWeek({ deps, db, store, config, redact, now, ensureVerified, transport: () => transport! }, w, m);
+
+    let worst = 0;
     if (mode === "auto") {
-      const refusal = refuse(week, existing);
-      if (refusal) {
-        deps.out(refusal.line);
-        return refusal.code;
+      // Oldest first; an uncertain week alarms and is never sent, a certain one is sent before the current week.
+      for (const older of store.unsentOlder(week)) {
+        const r = await sendWeek(older.week, "auto");
+        worst = Math.max(worst, r.code);
+        if (r.stop) return worst;
       }
     }
-
-    const compose = () => composeDigestMail({ week, markdown: deps.readFile(join(deps.root, existing.path)) });
-    // Fail fast: a local problem writes nothing and touches no network.
-    try {
-      compose();
-    } catch (err) {
-      deps.err(`send: week=${week} cannot compose the mail: ${describeError(err, redact)}`);
-      return 2;
-    }
-
-    const transport = deps.transport(config);
-    try {
-      await transport.verify();
-    } catch (err) {
-      deps.err(failureLine(week, err, "none", redact));
-      return 1;
-    }
-
-    // Re-read the row and the file under the write lock, so a concurrent build cannot add an item between this
-    // composition and the marker that stops the week from growing.
-    let begun: { state: string; previous: string | null; mail: ReturnType<typeof compose> | null };
-    try {
-      begun = db
-        .transaction(() => {
-          const mail = compose();
-          const r = store.beginSend(week, now, mode);
-          return { ...r, mail: r.state === "fresh" ? mail : null };
-        })
-        .immediate();
-    } catch (err) {
-      deps.err(`send: week=${week} cannot start the send: ${describeError(err, redact)}`);
-      return 2;
-    }
-    if (begun.mail === null) {
-      const again = store.digest(week);
-      const refusal = again ? refuse(week, again) : undefined;
-      if (refusal) {
-        deps.out(refusal.line);
-        return refusal.code;
-      }
-      deps.err(`send: week=${week} not built; run build-digest first`);
-      return 1;
-    }
-
-    try {
-      await transport.sendMail({ from: config.from, to: config.to, ...begun.mail });
-    } catch (err) {
-      let cleared = false;
-      if (isCertainlyUndelivered(err)) {
-        try {
-          store.restoreSendStarted(week, begun.previous);
-          cleared = true;
-        } catch {
-          cleared = false;
-        }
-      }
-      deps.err(failureLine(week, err, cleared ? "cleared" : "kept", redact));
-      return 1;
-    }
-    try {
-      store.markSent(week, deps.now());
-    } catch (err) {
-      deps.err(failureLine(week, err, "kept", redact));
-      return 1;
-    }
-    deps.out(`send: week=${week} sent`);
-    return 0;
+    const r = await sendWeek(week, mode);
+    return Math.max(worst, r.code);
   } catch (err) {
     deps.err(`send: ${describeError(err, redact)}`);
     return 2;
   } finally {
     db.close();
   }
+}
+
+interface WeekCtx {
+  deps: RunSendDeps;
+  db: Db;
+  store: ReturnType<typeof createDigestStore>;
+  config: MailConfig;
+  redact: (s: string) => string;
+  now: Date;
+  ensureVerified: (week: string) => Promise<boolean>;
+  transport: () => MailTransport;
+}
+
+/** `stop` means a send failed or may have gone out: later weeks must not follow it. */
+async function sendOneWeek(
+  ctx: WeekCtx,
+  week: string,
+  mode: "auto" | "explicit",
+): Promise<{ code: number; stop: boolean }> {
+  const { deps, db, store, config, redact, now } = ctx;
+  const existing = store.digest(week);
+  if (!existing) {
+    if (mode === "explicit") {
+      deps.err(`send: week=${week} has no digest row; run build-digest first`);
+      return { code: 2, stop: false };
+    }
+    deps.err(`send: week=${week} not built; run build-digest first`);
+    return { code: 1, stop: false };
+  }
+  if (mode === "auto") {
+    const refusal = refuse(week, existing);
+    if (refusal) {
+      deps.out(refusal.line);
+      return { code: refusal.code, stop: false };
+    }
+  }
+
+  const compose = () => composeDigestMail({ week, markdown: deps.readFile(join(deps.root, existing.path)) });
+  // Fail fast: a local problem writes nothing and touches no network.
+  try {
+    compose();
+  } catch (err) {
+    deps.err(`send: week=${week} cannot compose the mail: ${describeError(err, redact)}`);
+    return { code: 2, stop: false };
+  }
+
+  if (!(await ctx.ensureVerified(week))) return { code: 1, stop: true };
+  const transport = ctx.transport();
+
+  // Re-read the row and the file under the write lock, so a concurrent build cannot add an item between this
+  // composition and the marker that stops the week from growing.
+  let begun: { state: string; previous: string | null; mail: ReturnType<typeof compose> | null };
+  try {
+    begun = db
+      .transaction(() => {
+        const mail = compose();
+        const r = store.beginSend(week, now, mode);
+        return { ...r, mail: r.state === "fresh" ? mail : null };
+      })
+      .immediate();
+  } catch (err) {
+    deps.err(`send: week=${week} cannot start the send: ${describeError(err, redact)}`);
+    return { code: 2, stop: false };
+  }
+  if (begun.mail === null) {
+    const again = store.digest(week);
+    const refusal = again ? refuse(week, again) : undefined;
+    if (refusal) {
+      deps.out(refusal.line);
+      return { code: refusal.code, stop: false };
+    }
+    deps.err(`send: week=${week} not built; run build-digest first`);
+    return { code: 1, stop: false };
+  }
+
+  try {
+    await transport.sendMail({ from: config.from, to: config.to, ...begun.mail });
+  } catch (err) {
+    let cleared = false;
+    if (isCertainlyUndelivered(err)) {
+      try {
+        store.restoreSendStarted(week, begun.previous);
+        cleared = true;
+      } catch {
+        cleared = false;
+      }
+    }
+    deps.err(failureLine(week, err, cleared ? "cleared" : "kept", redact));
+    return { code: 1, stop: true };
+  }
+  try {
+    store.markSent(week, deps.now());
+  } catch (err) {
+    deps.err(failureLine(week, err, "kept", redact));
+    return { code: 1, stop: true };
+  }
+  deps.out(`send: week=${week} sent`);
+  return { code: 0, stop: false };
 }
 
 function refuse(

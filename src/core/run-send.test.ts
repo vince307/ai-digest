@@ -17,6 +17,7 @@ import { runSend, type RunSendDeps } from "./run-send";
 import { writeFileAtomic } from "./fs-atomic";
 
 const REPO = resolve(__dirname, "../..");
+const W44 = new Date("2026-10-30T05:00:00Z");
 const W45 = new Date("2026-11-06T05:00:00Z");
 const W46 = new Date("2026-11-13T05:00:00Z");
 const V = (n: number) => `vid${String(n).padStart(8, "0")}`;
@@ -118,6 +119,8 @@ interface Fake {
     /** onAuth accepts this many logins, then rejects with the echo message. */
     authAccepts: number;
     rcptReject: boolean;
+    /** Rejects this many RCPT commands, then accepts again (a failure of one week only). */
+    rcptRejects: number;
     dataReject: boolean;
     dataHang: boolean;
   };
@@ -130,7 +133,7 @@ async function fakeServer(opts: { noStarttls?: boolean } = {}): Promise<Fake> {
   let auths = 0;
   const messages: Received[] = [];
   let connections = 0;
-  const mode: Fake["mode"] = { authAccepts: Infinity, rcptReject: false, dataReject: false, dataHang: false };
+  const mode: Fake["mode"] = { authAccepts: Infinity, rcptReject: false, rcptRejects: 0, dataReject: false, dataHang: false };
   const server = new SMTPServer({
     logger: false,
     authOptional: false,
@@ -149,7 +152,7 @@ async function fakeServer(opts: { noStarttls?: boolean } = {}): Promise<Fake> {
       cb(null, { user: auth.username });
     },
     onRcptTo(_a, _s, cb) {
-      if (mode.rcptReject) {
+      if (mode.rcptReject || mode.rcptRejects-- > 0) {
         const e = Object.assign(new Error("550 no such user"), { responseCode: 550 });
         cb(e);
         return;
@@ -350,16 +353,139 @@ describe("automatic path", () => {
     expect(parseMessage(fake.messages[0]!.raw).subject).toBe("AI Digest W46 — 0 warto obejrzeć");
   });
 
-  it("reports an older unsent week and does not send it", async () => {
+  it("sends certainly unsent older weeks oldest first, then the current week", async () => {
+    build(W44);
     build(W45);
     build(W46);
     const fake = await fakeServer();
     const r = await send(fake.port, W46);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("send: unsent older week=2026-W45");
+    expect(fake.messages.map((m) => parseMessage(m.raw).subject.slice(0, 14))).toEqual([
+      "AI Digest W44 ",
+      "AI Digest W45 ",
+      "AI Digest W46 ",
+    ]);
+    expect(r.out.filter((l) => l.endsWith(" sent"))).toEqual([
+      "send: week=2026-W44 sent",
+      "send: week=2026-W45 sent",
+      "send: week=2026-W46 sent",
+    ]);
+    for (const w of ["2026-W44", "2026-W45", "2026-W46"]) expect(row(w)!.sent_at).not.toBeNull();
+    expect(all(r)).not.toContain("unsent older week");
+  });
+
+  it("an uncertain older week raises an alarm and is never sent; the current week is", async () => {
+    build(W45);
+    build(W46);
+    withDb((db) => db.prepare("UPDATE digests SET send_started_at = ? WHERE week = ?").run("2026-11-07T05:00:00.000Z", "2026-W45"));
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("send: week=2026-W45 uncertain");
     expect(fake.messages).toHaveLength(1);
-    expect(row("2026-W45")!.sent_at).toBeNull();
-    expect(row("2026-W45")!.send_started_at).toBeNull();
+    expect(parseMessage(fake.messages[0]!.raw).subject).toContain("W46");
+    expect(row("2026-W45")).toEqual({ sent_at: null, send_started_at: "2026-11-07T05:00:00.000Z" });
+    expect(row("2026-W46")!.sent_at).not.toBeNull();
+  });
+
+  it("a certain failure of an older week stops the run: the current week is not sent", async () => {
+    build(W45);
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.rcptRejects = 1; // only W45's RCPT fails; a run that went on would send W46
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("week=2026-W45 failed");
+    expect(all(r)).toContain("marker=cleared");
+    expect(fake.messages).toHaveLength(0);
+    expect(row("2026-W45")).toEqual({ sent_at: null, send_started_at: null });
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+  });
+
+  it("a lost reply for an older week keeps its marker, stops the run, and the next run alarms then sends the current week", async () => {
+    build(W45);
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.dataHang = true;
+    const r = await send(fake.port, W46, [], {}, 600);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("marker=kept");
+    expect(fake.messages).toHaveLength(1);
+    expect(row("2026-W46")!.send_started_at).toBeNull();
+    fake.mode.dataHang = false;
+    const r2 = await send(fake.port, W46);
+    expect(r2.code).toBe(1);
+    expect(all(r2)).toContain("send: week=2026-W45 uncertain");
+    expect(fake.messages).toHaveLength(2);
+    expect(row("2026-W46")!.sent_at).not.toBeNull();
+  }, 20_000);
+
+  it("an older week that cannot be composed is skipped (exit 2) and the current week is sent", async () => {
+    build(W45);
+    build(W46);
+    rmSync(join(dir, "digest", "2026-W45.md"));
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(2);
+    expect(all(r)).toContain("week=2026-W45 cannot compose the mail");
+    expect(row("2026-W45")).toEqual({ sent_at: null, send_started_at: null });
+    expect(fake.messages).toHaveLength(1);
+    expect(row("2026-W46")!.sent_at).not.toBeNull();
+  });
+
+  it("an older certain week is sent even when the current week is not built (exit 1)", async () => {
+    build(W45);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(fake.messages).toHaveLength(1);
+    expect(row("2026-W45")!.sent_at).not.toBeNull();
+    expect(all(r)).toContain("send: week=2026-W46 not built");
+  });
+
+  it("an older certain week is sent when the current week is already sent (exit 0)", async () => {
+    build(W45);
+    build(W46);
+    const fake = await fakeServer();
+    await send(fake.port, W46, ["2026-W46"]);
+    expect(fake.messages).toHaveLength(1);
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(fake.messages).toHaveLength(2);
+    expect(row("2026-W45")!.sent_at).not.toBeNull();
+    expect(all(r)).toContain("send: week=2026-W46 already sent");
+  });
+
+  it("verifies the transport once for a run that sends two weeks", async () => {
+    build(W45);
+    build(W46);
+    const fake = await fakeServer();
+    let verifies = 0;
+    const r = await send(fake.port, W46, [], {
+      transport: (c: MailConfig) => {
+        const t = createTransport(c, { tls: { rejectUnauthorized: false } });
+        return {
+          verify: () => {
+            verifies++;
+            return t.verify();
+          },
+          sendMail: (m) => t.sendMail(m),
+        };
+      },
+    });
+    expect(r.code).toBe(0);
+    expect(fake.messages).toHaveLength(2);
+    expect(verifies).toBe(1);
+  });
+
+  it("an explicit send of the current week leaves a certainly unsent older week alone", async () => {
+    build(W45);
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, ["2026-W46"]);
+    expect(r.code).toBe(0);
+    expect(fake.messages).toHaveLength(1);
+    expect(row("2026-W45")).toEqual({ sent_at: null, send_started_at: null });
   });
 
   it("no row for the current week: not built, exit 1, nothing sent", async () => {
