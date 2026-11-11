@@ -1,10 +1,10 @@
 ---
 change_id: automatic-friday-run
 title: Automatic Friday run with daily collection, failure mail and an independent sent check
-status: impl_reviewed
+status: archived
 created: 2026-11-11
 updated: 2026-11-11
-archived_at: null
+archived_at: 2026-11-11T20:27:28Z
 ---
 
 ## Notes
