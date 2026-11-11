@@ -185,6 +185,27 @@ describe("notify-failure", () => {
     expect(m.text).toContain("***");
   });
 
+  it("a mail value inside a longer secret never leaves a fragment of that secret (one pass, longest first)", async () => {
+    const fake = await fakeServer();
+    const token = `zzhead-${USER}-zztail-91x`;
+    const r = await notify(envFor(fake.port, { CLAUDE_CODE_OAUTH_TOKEN: token }), DAILY, `oauth ${token}`);
+    expect(r.code).toBe(0);
+    const m = parse(fake.raws[0]!);
+    const seen = [m.subject, m.text, m.html, m.all, r.text].join("\n");
+    for (const v of ["zzhead-", "-zztail-91x", USER]) expect(seen).not.toContain(v);
+  });
+
+  it("a very long journal line is cut, so one line cannot blow the mail size", async () => {
+    const fake = await fakeServer();
+    const r = await notify(envFor(fake.port), DAILY, `short\n${"x".repeat(50_000)}`);
+    expect(r.code).toBe(0);
+    const t = parse(fake.raws[0]!).text;
+    expect(t).toContain("short\n");
+    expect(t).not.toContain("x".repeat(2_001));
+    expect(t).toContain("x".repeat(2_000));
+    expect(t).toMatch(/obcięto 48000 znaków/);
+  });
+
   it("empty stdin still sends, saying the journal is empty", async () => {
     const fake = await fakeServer();
     const r = await notify(envFor(fake.port), DAILY, "");

@@ -31,3 +31,14 @@ Deferred from the slice; each carries a `Trigger:` line.
 
 10. observability-fixes #3 remainder: egress proof through the Pi is intent (`proxy=set`), not route, until the first real daily run is read from the journal (`[human]` row 5.12).
     Trigger: the first real daily run showing `blocked` with the proxy set
+
+## From impl-review (2026-11-11)
+
+11. impl-review F6: `check` takes no lock and does not look at the sent fact before its weekday gate. A boot after Friday 09:15 (or on Saturday/Sunday) starts daily, friday and check together through `Persistent=true`: check runs at once, reports `not built`/`built, not sent` and mails an alarm, then the digest goes out. The reverse: a server down from Friday ~09:10 to Monday catches the check up on Monday and mails `missed` although the week was sent. Fix idea: `check` waits on the run lock (its `TimeoutStartSec` then needs the Friday wait added) and runs `check-sent` before the weekday gate, reporting `missed` only when the week is not sent (`deploy/systemd/ai-digest-run.sh` `mode_check`, `weekday_gate`).
+    Trigger: a false alarm or false `missed` mail after server downtime around a Friday, or the owner's answer to [human] 5.15
+
+12. impl-review F7: the 06:00 Friday run that acquires the lock late (about 07:19, after a long daily catch-up) can still be active at 07:30, so systemd merges the 07:30 elapse into it; if that late attempt fails, there is no retry before the 09:15 check (which alarms). Fix idea: a third Friday elapse or `flock -w` short enough that build plus send end before 07:30.
+    Trigger: a Friday whose 06:00 run started its steps after 07:15
+
+13. impl-review F8: hardening hygiene. (a) The hardened docker flag set is written three times (`step`, `alert_container` in the wrapper, `wrap=` in `scripts/image-smoke.sh`) with no test pinning the alert copy against `step`; (b) `ad-ops-root` `cmd_runs` reads the whole `ai-digest-run` journal before `tail -n 30` (bound with `--since -14d` or `-n`); (c) `notify-failure` could also run `scrubUserinfo` (`fatal.ts`) over the journal as a second layer against a proxy credential the engine failed to scrub; (d) `fetch`, `summarise` and `send` each get every secret of `secrets.env` (per-step env files would narrow it).
+    Trigger: the next change to `deploy/systemd/ai-digest-run.sh` or `deploy/ops/ad-ops-root`, or the batched audit-fix slice

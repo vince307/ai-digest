@@ -45,7 +45,7 @@ rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy
 ssh root@<host>.<tailnet>.ts.net 'bash /root/ai-digest-deploy/ops/install-ops.sh'
 ```
 
-Przeczytaj linie `install-ops: changed: …` i `install-ops: ok: …`. Przy pierwszym uruchomieniu zobaczysz m.in. `created user ad-ops`, dwa skrypty w `/usr/local/sbin`, plik sudoers i `reloaded ssh.service`, a na końcu uwagę, że `authorized_keys` jest pusty (to następny krok). Drugie uruchomienie kończy się `done: no changes`. Powtórz ten krok po każdej późniejszej zmianie w `deploy/ops/` — CI niczego tu nie wdraża, granica uprawnień zmienia się tylko ręką człowieka.
+Przeczytaj linie `install-ops: changed: …` i `install-ops: ok: …`. Przy pierwszym uruchomieniu zobaczysz m.in. `created user ad-ops`, dwa skrypty w `/usr/local/sbin`, plik sudoers i `reloaded ssh.service`, a na końcu uwagę, że `authorized_keys` jest pusty (to następny krok). Drugie uruchomienie kończy się `done: no changes`. Powtórz ten krok po każdej późniejszej zmianie w `deploy/ops/` albo `deploy/systemd/` (jednostki harmonogramu, § 15) — CI niczego tu nie wdraża, granica uprawnień zmienia się tylko ręką człowieka.
 
 ## 4. `authorized_keys`
 
@@ -364,7 +364,7 @@ Co biegnie i kiedy (czas `Europe/Warsaw`, `Persistent=true`: po wyłączonym ser
 
 Reguły:
 
-- Kod wyjścia jednostki to najgorszy kod kroku (0/1/2), 3 = wrapper nie mógł uruchomić kroku (brak `APP_TAG`, obrazu, `secrets.env`, zajęta blokada). Każdy kod różny od 0 uruchamia `ai-digest-alert@<jednostka>.service` (`OnFailure=`), który wysyła mail z końcówką dziennika jednostki przez `notify-failure` (te same zmienne SMTP co `send`, żaden sekret w treści).
+- Kod wyjścia jednostki to najgorszy kod kroku (0/1/2), 3 = wrapper nie mógł uruchomić kroku (brak `APP_TAG`, obrazu, `secrets.env`, zajęta blokada, nieprawidłowy plik pośrednika — wtedy pominięty jest tylko krok `transcripts`, pozostałe idą dalej). Piątek lub kontrola uruchomione od poniedziałku do czwartku (`missed`) kończą się kodem 1. Sam alert kończy się kodem 3 bez maila, gdy nie ma `secrets.env` ani żadnego lokalnego obrazu silnika; przy zepsutym `APP_TAG` bierze najnowszy lokalny obraz (`fallback image=`). Każdy kod różny od 0 uruchamia `ai-digest-alert@<jednostka>.service` (`OnFailure=`), który wysyła mail z końcówką dziennika jednostki przez `notify-failure` (te same zmienne SMTP co `send`, żaden sekret w treści).
 - Zaległy start w poniedziałek-czwartek nic nie wysyła: tryby `friday` i `check` w tych dniach drukują `missed` i kończą się kodem 1 (mail z alarmem). Tydzień wysyłasz wtedy ręcznie: `build-digest`, potem `send <tydzień>` (§ 7).
 - Niezależna kontrola (`check`) działa na tym samym VPS, więc nie zaalarmuje, gdy cały serwer albo jego wychodzący SMTP nie działa, a jej własny timer nie jest nikim monitorowany. To świadomie słabsze niż literalny FR-012; kontrola poza serwerem to follow-up w `context/changes/automatic-friday-run/follow-ups/review-fixes.md`.
 - Wdrożenie nowego obrazu nie wymaga reinstalacji: wrapper czyta `APP_TAG` z `/opt/ai-digest/deploy.env` przy każdym uruchomieniu. Zmiana w `deploy/systemd/` wymaga ponownego uruchomienia instalatora (jak w § 3). Pośrednik transkryptów jest czytany z `/opt/ai-digest/transcript-proxy` (§ 14), nigdy z repozytorium.

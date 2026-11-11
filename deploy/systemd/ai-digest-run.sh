@@ -6,7 +6,8 @@
 #   check   timer lines, then check-sent (no lock, no secrets.env)
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
 # Exit: the worst step exit (0/1/2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
-# missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert).
+# missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
+# check run started Monday to Thursday (`missed`) and for a call that is not root; 2 usage.
 # Nothing in $APP_DIR is sourced. SECRETS: secrets.env reaches only fetch, summarise, send and notify-failure, through
 # docker --env-file; the proxy value reaches only the transcripts container, through a root-only temporary --env-file
 # written with bash builtins; neither is ever an argument or printed. No step ever gets --force or a week label.
@@ -183,7 +184,7 @@ resolve_tag() {
 }
 
 need_secrets() {
-  [[ -f "$APP_DIR/secrets.env" ]] || die "missing $APP_DIR/secrets.env (deploy/README.md § 15)"
+  [[ -f "$APP_DIR/secrets.env" ]] || die "missing $APP_DIR/secrets.env (deploy/README.md § 7)"
 }
 
 # step <name> <secrets yes|no> <proxy yes|no> <timeout s> <engine args>...: one hardened engine container. Prints the
@@ -213,6 +214,10 @@ step() {
     --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 \
     ${envargs[@]+"${envargs[@]}"} -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
     -v "$APP_DIR/root:/srv/ai-digest" ${proxyargs[@]+"${proxyargs[@]}"} "$IMAGE:$TAG" "$@" || rc=$?
+  # timeout kills only the docker client; remove the container so the next step never shares the database with it.
+  if ((rc == 124 || rc == 137)); then
+    run docker rm -f "ai-digest-run-$name" >/dev/null 2>&1 || true
+  fi
   if [[ -n "$ENV_FILE" ]]; then
     rm -f "$ENV_FILE"
     ENV_FILE=""
@@ -315,7 +320,8 @@ mode_alert() {
   fi
   echo "run: mode=alert app_tag=$TAG start"
   local started=$SECONDS
-  run docker rm -f ai-digest-run-notify-failure >/dev/null 2>&1 || true
+  # One container name per failed unit: two alerts close together must not remove each other's container.
+  run docker rm -f "ai-digest-run-notify-failure-${unit%.service}" >/dev/null 2>&1 || true
   if [[ "$id" =~ ^[0-9a-f]{32}$ ]]; then
     { run journalctl "_SYSTEMD_INVOCATION_ID=$id" -o cat --no-pager || true; } | tail -n 500 |
       alert_container "$unit" "$status" || rc=$?
@@ -332,7 +338,7 @@ mode_alert() {
 }
 
 alert_container() {
-  run timeout --kill-after=30 120 docker run --rm -i --name ai-digest-run-notify-failure --pull never --read-only \
+  run timeout --kill-after=30 120 docker run --rm -i --name "ai-digest-run-notify-failure-${1%.service}" --pull never --read-only \
     --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 \
     --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 \
     --env-file "$APP_DIR/secrets.env" -e CLAUDE_CONFIG_DIR=/home/node/.claude \

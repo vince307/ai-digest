@@ -1,5 +1,5 @@
 import { describeError } from "./fatal";
-import { createTransport, readMailConfig, redactor, type MailConfig, type MailTransport } from "./mail/smtp";
+import { createTransport, readMailConfig, type MailConfig, type MailTransport } from "./mail/smtp";
 
 export interface RunNotifyFailureDeps {
   env: Record<string, string | undefined>;
@@ -28,6 +28,8 @@ const USAGE = "usage: notify-failure --unit <ai-digest-*.service> --status <text
 const UNIT = /^ai-digest-[a-z]+\.service$/;
 const STATUS = /^[\x20-\x7e]{1,32}$/;
 const MAX_LINES = 500;
+/** One journal line is cut to this many characters, so a single huge line cannot push the mail past an SMTP size limit. */
+const MAX_LINE_CHARS = 2000;
 const SECRET_ENV = ["YOUTUBE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] as const;
 
 const INTRO: Record<string, string> = {
@@ -65,19 +67,19 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
     return 2;
   }
   const config = cfg.config;
-  const mailRedact = redactor(config);
-  const extra = SECRET_ENV.map((n) => deps.env[n])
+  // One pass over every secret value, longest first: two separate passes could cut a token apart at a shorter mail
+  // value inside it and leave the rest of the token readable.
+  const values = [config.host, config.user, config.pass, config.from, config.to, ...SECRET_ENV.map((n) => deps.env[n])]
     .filter((v): v is string => v !== undefined && v !== "")
     .sort((a, b) => b.length - a.length);
-  const redact = (s: string): string => {
-    let r = mailRedact(s);
-    for (const v of extra) r = r.split(v).join("***");
-    return r;
-  };
+  const re = new RegExp(values.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
+  const redact = (s: string): string => s.replace(re, "***");
 
   try {
     const raw = redact(await deps.readStdin()).replace(/\r\n/g, "\n").replace(/\n+$/, "");
-    let lines = raw === "" ? [] : raw.split("\n");
+    let lines = (raw === "" ? [] : raw.split("\n")).map((l) =>
+      l.length > MAX_LINE_CHARS ? `${l.slice(0, MAX_LINE_CHARS)} … (obcięto ${l.length - MAX_LINE_CHARS} znaków)` : l,
+    );
     let cut = 0;
     if (lines.length > MAX_LINES) {
       cut = lines.length - MAX_LINES;

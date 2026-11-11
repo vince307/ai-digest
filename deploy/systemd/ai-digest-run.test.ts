@@ -189,6 +189,22 @@ describe("ai-digest-run daily", () => {
     expect(b.code).toBe(2);
   });
 
+  it("a timed-out step's container is removed before the next step starts", () => {
+    for (const code of ["124", "137"]) {
+      const r = wrap(["daily"], { STUB_EXIT_transcripts: code });
+      expect(r.steps).toEqual(["fetch", "transcripts", "summarise"]);
+      expect(r.code).toBe(2);
+      const lines = r.log.split("\n");
+      const after = lines.slice(lines.indexOf("STEP transcripts"));
+      const rm = after.indexOf("DOCKER rm -f ai-digest-run-transcripts");
+      expect(rm, `rm after a ${code}`).toBeGreaterThan(0);
+      expect(rm).toBeLessThan(after.indexOf("STEP summarise"));
+    }
+    const ok = wrap(["daily"], { STUB_EXIT_transcripts: "1" });
+    const okLines = ok.log.split("\n");
+    expect(okLines.slice(okLines.indexOf("STEP transcripts")).indexOf("DOCKER rm -f ai-digest-run-transcripts")).toBe(-1);
+  });
+
   it("passes the proxy env-file only to transcripts; the file holds the five lines and is gone afterwards", () => {
     writeProxy(PROXY);
     const r = wrap(["daily"]);
@@ -312,6 +328,14 @@ describe("ai-digest-run alert", () => {
     expect(stdin).toHaveLength(500);
     expect(stdin[499]).toBe("journal line 700");
     expect(r.log).not.toContain("FLOCK");
+  });
+
+  it("names the mail container after the failed unit, so two alerts never remove each other's container", () => {
+    const a = wrap(["alert", "ai-digest-daily.service"]);
+    expect(runFor(a, "notify-failure")).toContain("--name ai-digest-run-notify-failure-ai-digest-daily ");
+    expect(a.log).toContain("DOCKER rm -f ai-digest-run-notify-failure-ai-digest-daily");
+    const b = wrap(["alert", "ai-digest-check.service"]);
+    expect(runFor(b, "notify-failure")).toContain("--name ai-digest-run-notify-failure-ai-digest-check ");
   });
 
   it("without MONITOR_INVOCATION_ID it falls back to the unit's recent journal and says so", () => {

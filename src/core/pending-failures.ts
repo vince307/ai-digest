@@ -2,7 +2,8 @@
  * Rule R for environment-class failures: a failure is recorded without spending an attempt and held here.
  * It is counted when a later item in the same batch passes, dropped when the batch is stopped, and at the
  * natural end counted only if some item passed. Pending entries are always the trailing failure streak, so
- * no state outlives the run.
+ * no state outlives the run. Age bound: the batch runners never add here a failure of a video waiting at least
+ * `STUCK_AFTER_MS` (db/attempts.ts); they count it at once (` counted=age`), so an outage cannot hold it forever.
  */
 export interface PendingFailures<T> {
   add(entry: T): void;
