@@ -189,3 +189,61 @@ describe("findInput", () => {
     expect(store.findInput("v1")).toEqual({ reason: "no_ok_transcript", transcriptStatus: "none" });
   });
 });
+
+describe("summary failures", () => {
+  const T = "2026-11-10T02:00:00Z";
+  it("recordFailure inserts attempts 1, then increments and moves last_attempt_at and reason", () => {
+    expect(store.recordFailure("v1", "first", T)).toBe(1);
+    expect(store.failure("v1")).toEqual({ attempts: 1, lastAttemptAt: T, reason: "first" });
+    expect(store.recordFailure("v1", "second", "2026-11-11T00:00:00Z")).toBe(2);
+    expect(store.failure("v1")).toEqual({ attempts: 2, lastAttemptAt: "2026-11-11T00:00:00Z", reason: "second" });
+  });
+  it("failure is undefined without a row", () => {
+    expect(store.failure("v1")).toBeUndefined();
+  });
+  it("stores the reason on one line, scrubbed and at most 500 characters", () => {
+    store.recordFailure("v1", `boom\nat https://user:pass@host/x ${"y".repeat(600)}`, T);
+    const { reason } = store.failure("v1")!;
+    expect(reason).not.toMatch(/[\n\r]/);
+    expect(reason).not.toContain("user:pass");
+    expect(reason).toContain("https://***@host/x");
+    expect(reason.length).toBeLessThanOrEqual(500);
+  });
+  it("save deletes the failure row", () => {
+    store.recordFailure("v1", "r", T);
+    store.save(row("v1"));
+    expect(store.failure("v1")).toBeUndefined();
+    expect(store.get("v1")).toEqual(row("v1"));
+  });
+  it("save twice keeps one summary row", () => {
+    store.save(row("v1"));
+    store.save(row("v1", { model: "m2" }));
+    expect(db.prepare("SELECT count(*) AS n FROM summaries").get()).toEqual({ n: 1 });
+    expect(store.get("v1")?.model).toBe("m2");
+  });
+  it("a save whose upsert throws leaves the failure row", () => {
+    store.recordFailure("v1", "r", T);
+    expect(() => store.save(row("v1", { summary: summary({ verdict: "bogus" }) }))).toThrow(/CHECK/);
+    expect(store.failure("v1")).toEqual({ attempts: 1, lastAttemptAt: T, reason: "r" });
+  });
+  it("waitingForSummary keeps 2 failures, excludes 3, orders by failures then published_at and id", () => {
+    addItem({ id: "a", publishedAt: "2026-11-02T00:00:00Z" });
+    addItem({ id: "b", publishedAt: "2026-10-01T00:00:00Z" });
+    addItem({ id: "c", publishedAt: "2026-10-02T00:00:00Z" });
+    for (const id of ["v1", "a", "b", "c"]) addTranscript(id, "ok");
+    for (let i = 0; i < 2; i++) store.recordFailure("b", "r", T);
+    for (let i = 0; i < 3; i++) store.recordFailure("c", "r", T);
+    store.recordFailure("a", "r", T);
+    expect(store.waitingForSummary().map((c) => c.id)).toEqual(["v1", "a", "b"]);
+  });
+  it("countExhausted counts ok-without-summary items with 3 or more failures", () => {
+    addItem({ id: "a" });
+    addItem({ id: "b" });
+    addItem({ id: "c" });
+    for (const id of ["v1", "a", "b", "c"]) addTranscript(id, "ok");
+    for (let i = 0; i < 3; i++) store.recordFailure("v1", "r", T);
+    for (let i = 0; i < 4; i++) store.recordFailure("a", "r", T);
+    for (let i = 0; i < 2; i++) store.recordFailure("b", "r", T);
+    expect(store.countExhausted()).toBe(2);
+  });
+});

@@ -527,10 +527,10 @@ data proof (profile § 2: no migration-on-data command).
 
 #### Automated
 
-- [ ] 2.1 Red first: migration 0005 and summary failure store cases fail, other files pass
-- [ ] 2.2 Green: src/core/db passes
-- [ ] 2.3 Deliberate breaks (data statement in 0005, cascade, attempts CHECK, delete outside transaction, <= limit) go red and are restored
-- [ ] 2.4 Local gate green (baseline + delta)
+- [x] 2.1 Red first: migration 0005 and summary failure store cases fail, other files pass
+- [x] 2.2 Green: src/core/db passes
+- [x] 2.3 Deliberate breaks (data statement in 0005, cascade, attempts CHECK, delete outside transaction, <= limit) go red and are restored
+- [x] 2.4 Local gate green (baseline + delta)
 
 #### Manual
 

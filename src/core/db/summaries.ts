@@ -1,5 +1,7 @@
 import type { Db } from "./open";
 import type { Summary } from "../summarise/schema";
+import { sanitizeDetail } from "../transcripts/types";
+import { ATTEMPT_LIMIT } from "./attempts";
 
 export interface SummaryRow {
   itemId: string;
@@ -32,6 +34,9 @@ export type FindInputResult =
   | { reason: "unknown" | "not_accepted_video" | "no_ok_transcript"; transcriptStatus?: string };
 export interface SummaryStore {
   save(row: SummaryRow): void;
+  recordFailure(itemId: string, reason: string, at: string): number;
+  failure(itemId: string): { attempts: number; lastAttemptAt: string; reason: string } | undefined;
+  countExhausted(): number;
   get(itemId: string): SummaryRow | undefined;
   waitingForSummary(): SummaryCandidate[];
   countNoTranscript(): number;
@@ -51,9 +56,32 @@ interface RawSummary {
 
 export function createSummaryStore(db: Db): SummaryStore {
   const upsert = db.prepare(
-    `INSERT OR REPLACE INTO summaries
+    `INSERT INTO summaries
        (item_id, verdict, json, model, prompt_sha256, input_chars, trimmed, usage, cost_usd, created_at)
-     VALUES (@itemId, @verdict, @json, @model, @promptSha256, @inputChars, @trimmed, @usage, @costUsd, @createdAt)`,
+     VALUES (@itemId, @verdict, @json, @model, @promptSha256, @inputChars, @trimmed, @usage, @costUsd, @createdAt)
+     ON CONFLICT(item_id) DO UPDATE SET
+       verdict = excluded.verdict, json = excluded.json, model = excluded.model,
+       prompt_sha256 = excluded.prompt_sha256, input_chars = excluded.input_chars, trimmed = excluded.trimmed,
+       usage = excluded.usage, cost_usd = excluded.cost_usd, created_at = excluded.created_at`,
+  );
+  const clearFailure = db.prepare(`DELETE FROM summary_failures WHERE item_id = ?`);
+  const recordFailure = db.prepare(
+    `INSERT INTO summary_failures (item_id, attempts, last_attempt_at, reason)
+     VALUES (@itemId, 1, @at, @reason)
+     ON CONFLICT(item_id) DO UPDATE SET
+       attempts = attempts + 1, last_attempt_at = excluded.last_attempt_at, reason = excluded.reason
+     RETURNING attempts`,
+  );
+  const failure = db.prepare(
+    `SELECT attempts, last_attempt_at AS lastAttemptAt, reason FROM summary_failures WHERE item_id = ?`,
+  );
+  const exhausted = db.prepare(
+    `SELECT count(*) AS n
+     FROM items i
+     JOIN transcripts t ON t.item_id = i.id AND t.status = 'ok'
+     JOIN summary_failures f ON f.item_id = i.id
+     LEFT JOIN summaries s ON s.item_id = i.id
+     WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND s.item_id IS NULL AND f.attempts >= ?`,
   );
   const get = db.prepare(
     `SELECT item_id AS itemId, json, model, prompt_sha256 AS promptSha256, input_chars AS inputChars,
@@ -65,8 +93,10 @@ export function createSummaryStore(db: Db): SummaryStore {
      FROM items i
      JOIN transcripts t ON t.item_id = i.id AND t.status = 'ok'
      LEFT JOIN summaries s ON s.item_id = i.id
+     LEFT JOIN summary_failures f ON f.item_id = i.id
      WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND s.item_id IS NULL
-     ORDER BY i.published_at, i.id`,
+       AND COALESCE(f.attempts, 0) < ?
+     ORDER BY COALESCE(f.attempts, 0), i.published_at, i.id`,
   );
   const noTranscript = db.prepare(
     `SELECT count(*) AS n
@@ -84,8 +114,8 @@ export function createSummaryStore(db: Db): SummaryStore {
   const transcript = db.prepare(`SELECT status, text, language FROM transcripts WHERE item_id = ?`);
 
   return {
-    save: (r) =>
-      void upsert.run({
+    save: db.transaction((r: SummaryRow) => {
+      upsert.run({
         itemId: r.itemId,
         verdict: r.summary.verdict,
         json: JSON.stringify(r.summary),
@@ -96,7 +126,14 @@ export function createSummaryStore(db: Db): SummaryStore {
         usage: r.usage == null ? null : JSON.stringify(r.usage),
         costUsd: r.costUsd,
         createdAt: r.createdAt,
-      }),
+      });
+      clearFailure.run(r.itemId);
+    }),
+    recordFailure: (itemId, reason, at) =>
+      (recordFailure.get({ itemId, at, reason: sanitizeDetail(reason, 500) }) as { attempts: number }).attempts,
+    failure: (itemId) =>
+      failure.get(itemId) as { attempts: number; lastAttemptAt: string; reason: string } | undefined,
+    countExhausted: () => (exhausted.get(ATTEMPT_LIMIT) as { n: number }).n,
     get: (itemId) => {
       const r = get.get(itemId) as RawSummary | undefined;
       if (!r) return undefined;
@@ -112,7 +149,7 @@ export function createSummaryStore(db: Db): SummaryStore {
         createdAt: r.createdAt,
       };
     },
-    waitingForSummary: () => waiting.all() as SummaryCandidate[],
+    waitingForSummary: () => waiting.all(ATTEMPT_LIMIT) as SummaryCandidate[],
     countNoTranscript: () => (noTranscript.get() as { n: number }).n,
     findInput: (id) => {
       const i = item.get(id) as
