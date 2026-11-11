@@ -12,6 +12,7 @@
     "transcripts": "tsx src/core/cli.ts transcripts",
     "summarise": "tsx src/core/cli.ts summarise",
     "build-digest": "tsx src/core/cli.ts build-digest",
+    "send": "tsx src/core/cli.ts send",
     "probe-transcripts": "tsx src/core/cli.ts probe-transcripts"
   },
   "dependencies": {

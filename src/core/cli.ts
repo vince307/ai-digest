@@ -9,8 +9,8 @@ import { defaultRunTranscriptsDeps, runTranscripts } from "./run-transcripts";
 
 async function main(): Promise<number> {
   const command = process.argv[2];
-  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts" && command !== "transcripts" && command !== "summarise" && command !== "build-digest") {
-    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts | transcripts [<video-id>] | summarise [--force] [<video-id>] | build-digest`);
+  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts" && command !== "transcripts" && command !== "summarise" && command !== "build-digest" && command !== "send") {
+    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts | transcripts [<video-id>] | summarise [--force] [<video-id>] | build-digest | send [<YYYY-Www>]`);
     return 2;
   }
   // The probe reads no file and needs no secret: it runs before the root and .env are touched.
@@ -25,6 +25,11 @@ async function main(): Promise<number> {
   if (command === "add-source") return runAddSource(defaultRunAddSourceDeps(root), process.argv[3]);
   if (command === "transcripts") return runTranscripts(defaultRunTranscriptsDeps(root), process.argv.slice(3));
   if (command === "build-digest") return runBuildDigest(defaultRunBuildDigestDeps(root), process.argv.slice(3));
+  if (command === "send") {
+    // Loaded lazily: other commands never load nodemailer or markdown-it.
+    const { runSend, defaultRunSendDeps } = await import("./run-send");
+    return runSend(defaultRunSendDeps(root), process.argv.slice(3));
+  }
   if (command === "summarise") {
     // Loaded lazily: fetch, transcripts and probe-transcripts must not depend on the Agent SDK loading.
     const { runSummarise, defaultRunSummariseDeps } = await import("./run-summarise");

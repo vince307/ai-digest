@@ -1,73 +1,74 @@
 # Handoff — `digest-email-delivery` (slice S-06)
 
-Written by the `/10x-tdd digest-email-delivery phase 2` step of autonomous run `2026-11-11-s05-s08-s06`. Phase 2 is
-committed (`3c7ded5`): migration 0006, send-state store methods and the sent-week build guard, test-first. The next agent
-must not get wrong: `beginSend` returns `{ state, previous }` in both modes (`fresh | sent | uncertain | missing`);
-Phase 3 calls it with `auto` or `explicit`, restores `previous` on a certain failure, and `transport.verify()` comes
-before it (plan-review F1: `isCertainlyUndelivered` is false for `ECONNECTION`/`ESOCKET`/`ETIMEDOUT` without a 4xx/5xx
-`responseCode`).
+Written by the `/10x-tdd digest-email-delivery phase 3` step of autonomous run `2026-11-11-s05-s08-s06`. Phase 3 is
+committed (sha in `git log`, subject `feat(digest-email-delivery): ... (p3)`): the `send [<week>]` command, SMTP module and
+runner, test-first. The next agent must not get wrong: Phase 4 touches no engine code; the failure line prints
+`marker=none` for a `verify()` failure (no marker exists yet), `cleared|kept` for later stages; `send` reads the six
+variables from `process.env` (the CLI loads `.env` first), tests never set them in the real environment.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/digest-email-delivery`, cut from `main` at `6efc7c5` |
-| Commits | Phase 1 `445b3b5`, Phase 2 `3c7ded5`, plus the docs commit carrying this handoff |
+| Commits | Phase 1 `445b3b5`, Phase 2 `3c7ded5`, Phase 3 see `git log` (subject ends `(p3)`), plus docs commits carrying handoffs |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (orchestrator owns status) |
-| `## Progress` rows remaining | 23 (`grep -c '^- \[ \]' plan.md`); rows 2.1–2.4 ticked with `3c7ded5`, 2.5 and 1.6 `[reviewer]` left |
+| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`; rows 3.1-3.5 ticked, 3.6 `[reviewer]`, 2.5, 1.6 `[reviewer]` left |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/db/migrations/0006_send_started.sql` | `ALTER TABLE digests ADD COLUMN send_started_at TEXT;` |
-| `src/core/db/digests.ts` | `digest`, `beginSend`, `markSent`, `restoreSendStarted`, `unsentOlder`; types `DigestRow`, `SendState`, `BeginSendResult` |
-| `src/core/run-build-digest.ts` | guard inside the build transaction, before `eligible`/`saveDigest`/`claim`; prints `build-digest: week=<W> already sent; nothing added`, exit 0 |
-| `src/core/db/db.test.ts` | `applies 0006 to a populated v5 database...`; `user_version` pins 5 → 6, migrate counts +1, newer-than-code uses 8 |
-| `src/core/db/digests.test.ts` | `describe("send state")`, 9 tests |
-| `src/core/run-build-digest.test.ts` | `describe("sent-week rule")`, 3 tests |
-| `src/core/run-fetch.test.ts` | tsx `user_version` pin 5 → 6 |
-| `context/changes/digest-email-delivery/plan.md`, `handoff.md` | Progress rows, this file |
+| `src/core/mail/smtp.ts` | `readMailConfig`, `createTransport(config, {tls, socketTimeout})`, `isCertainlyUndelivered`, `redactor`, types `MailConfig`, `MailTransport` |
+| `src/core/run-send.ts` | `runSend(deps, args)`, `defaultRunSendDeps(root)`, `RunSendDeps` |
+| `src/core/cli.ts`, `package.json` | `send` command (lazy import), usage string, script `"send"` |
+| `src/core/mail/smtp.test.ts` | `readMailConfig`, `isCertainlyUndelivered`, `redactor` (50 tests) |
+| `src/core/run-send.test.ts` | in-process `smtp-server` on 127.0.0.1:0: `automatic path`, `interruption (test-plan #6)`, `failure stages`, `concurrent build (plan-review F2)`, `secrets (risk #7)`, `fail closed`, `real entry point under tsx` (26 tests) |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stub store methods with wrong values, no 0006, no guard; sandbox disabled) | 17 failed; first store assertion: `AssertionError: expected { state: 'missing', previous: null } to deeply equal { state: 'fresh', previous: null }`; migration: `expected 5 to be 6`; with only 0006 added the guard cases fail: `AssertionError: expected [ …(2) ] to deeply equal [ Array(1) ]` |
-| GREEN | `src/core/db`, `run-build-digest.test.ts`, `run-fetch.test.ts` pass |
-| Break (a) `UPDATE digests SET sent_at = NULL;` appended to 0006 | red: the populated-v5 proof only (fresh-open case stays green, so the proof compares data); restored |
-| Break (b) `beginSend` auto ignoring the marker | red: `auto beginSend on an uncertain week...`; restored |
-| Break (c) guard on `sent_at` only | red: `a week with only send_started_at set is guarded the same way`; restored |
-| Break (d) guard after `claim` | red: both sent-week cases (the claim commits although the file is not rewritten); restored |
-| Meta-check | (a) proves the real 0006 data path, not just the schema; (d) shows the guard must sit before the claim |
+| RED (stub `readMailConfig`/`runSend` with wrong values; sandbox disabled) | smtp: 36 failed, first `AssertionError: expected { ok: false, problems: [] } to deeply equal { ok: true, config: { ...(8) } }`; run-send: 24 failed, `AssertionError: expected 99 to be +0` |
+| GREEN | smtp + run-send: 76 passed |
+| Break (a) `markSent` before `sendMail` | red: 4 tests (interruption, sendMail-stage AUTH, lost reply, explicit certain failure); restored |
+| Break (b) failure line without `redact` | red: both `secrets (risk #7)` tests; restored |
+| Break (c) `ECONNECTION`/`ESOCKET`/`ETIMEDOUT` certain | red: lost-reply case (real nodemailer ETIMEDOUT/CONN) and 4 classifier rows; restored |
+| Break (d) `requireTLS: false` | first stayed GREEN: nodemailer upgrades opportunistically, so `session.secure` at AUTH is true anyway. Strengthened with a server that offers no STARTTLS (`a server that offers no STARTTLS never sees AUTH...`): now red, restored |
+| Break (e) compose only outside the transaction | red: `concurrent build (plan-review F2)`; restored |
+| Meta-check | (a) reads table + server message count; (b) asserts values (user, password, addresses, host); (c) the error is nodemailer's own; (d) the plan's `session.secure` assertion alone does not prove the break, the no-STARTTLS server does |
+| `rg "listen\("`; `rg "logger:\s*true|debug:\s*true"` | only `127.0.0.1` binds (test file); nothing for logger/debug |
 | `pnpm lint` | OK |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 39 files / 773 tests passed (baseline 38 / 749; Phase 1 +1 file +11; Phase 2 +13 tests, +0 files) |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 41 files / 849 tests passed (baseline 38 / 749; Phase 1-2 +1 file +24; Phase 3 +2 files +76) |
 | `pnpm build` | OK |
 | E2E | skipped (`Full e2e in phase gate: no`, E2E=off) |
 
 ## 4. Next command
 
-`/10x-tdd digest-email-delivery phase 3`
+`/10x-implement digest-email-delivery phase 4`
 
 ## 5. Open
 
-- Rows 1.6 and 2.5 `[reviewer]`: not mine.
-- Phase 4 `[human]` rows 4.12–4.15 as in the plan; follow-ups the plan closes in Phase 4 as before.
-- Phase 3 is the largest; split after `smtp.ts` + `smtp.test.ts` if the agent nears its context limit.
-- AGENTS.md says nothing yet about 0006 / `send_started_at`: Phase 4 seam sweep (4.4) owns it.
-- Vitest must run with the sandbox disabled (tsx entry-point cases fail inside it).
+- Rows 1.6, 2.5, 3.6 `[reviewer]`: not mine.
+- Phase 4 `[human]` rows 4.12-4.15 as in the plan; follow-ups the plan closes in Phase 4 as before.
+- Phase 4 docs: AGENTS.md needs `send`, `SMTP_*`/`MAIL_*` names, 0006, `send.ts` files; `.env.example` six names; `deploy/README.md` § 7 "tylko dwa sekrety".
+- `isCertainlyUndelivered` and the error-shape tests are pinned to nodemailer 10.3.1.
+- Vitest must run with the sandbox disabled (tsx and local sockets).
 - No `DESIGN-GAP`; no `lessons.md`.
 
 ## 6. Autonomous decisions
 
-1. **Manual-gate / commit-message / dirty-path prompts, mixed phase**: migration SQL written inline, phase keeps
+1. **Manual-gate / commit-message / dirty-path prompts, mixed phase**: cli wiring and package.json script inline, phase keeps
    `Driver: tdd`; manual gate skipped (only a `[reviewer]` row); proposed message accepted; planned set only staged;
-   stopped after this phase. Would change: an unrelated dirty path appearing.
-2. **`beginSend` result shape**: `{ state, previous }` in both modes (the plan said auto returns the state, explicit
-   the previous marker); a missing week returns `missing` and writes nothing in both modes; it runs in an immediate
-   transaction. `at` is a `Date`, like the other store methods. Would change: Phase 3 needing another shape.
-3. **`change.md` status not touched** (orchestrator owns it).
-4. **"Newer than the code" test** uses version 8 (was 7): margin above 6 and a future 0007.
+   stopped after this phase. Would change: an unrelated dirty path.
+2. **Failure line for a `verify()` failure prints `marker=none`** (plan said `cleared|kept`): no marker exists at that
+   stage, `cleared` would be misleading. Would change: a consumer (S-07) parsing only the two values.
+3. **Unsent-older lines are printed in the automatic mode only**, before the row checks (so they appear also on
+   `not built`/`already sent`). Would change: wanting them in explicit mode too.
+4. **Compose happens three times in the happy path** (fail-fast, inside the transaction; the third is none: the sent
+   message is the in-transaction one). Config values are not trimmed; blank means whitespace-only.
+5. **Break (d) strengthened** with a no-STARTTLS fake server (see §3).
+6. **`change.md` status not touched** (orchestrator owns it).
