@@ -1,3 +1,5 @@
+import { causeChain } from "../fatal";
+
 export type FeedCheck = { status: "feed" } | { status: "refused"; reason: string };
 
 const TIMEOUT_MS = 15_000;
@@ -15,8 +17,10 @@ export async function checkFeed(fetchImpl: typeof fetch, url: string): Promise<F
   try {
     res = await fetchImpl(url, { redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
-    const name = err instanceof Error ? err.name : "error";
-    throw new Error(`feed request failed (${name})`);
+    // Name, code and syscall only: never a message, which may carry the URL.
+    const levels = causeChain(err);
+    const tags = [levels[0]?.name ?? "error", ...levels.slice(1).flatMap((l) => [l.code, l.syscall])].filter(Boolean);
+    throw new Error(`feed request failed (${tags.join(" ")})`);
   }
   if (!res.ok) {
     await res.body?.cancel().catch(() => {});

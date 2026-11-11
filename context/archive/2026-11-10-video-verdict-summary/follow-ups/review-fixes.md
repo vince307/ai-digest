@@ -22,3 +22,5 @@ Each item ends with its trigger line; later slices grep for them.
 Closed here: follow-up `2026-11-08-vps-agent-ops` #1 (global Claude CLI version skew) is closed by Phase 4: the image now carries only the SDK-bundled binary (2.1.322).
 
 Found in Phase 5 (fixed there): the CLI rejects the `$schema` URI that zod emits; `cliJsonSchema()` in `src/core/summarise/agent.ts` drops it. Unit tests with a fake `query` could not see this; only a live call did.
+
+Carried (observability-fixes): #8 — its trigger "next edit of `src/core/summarise/`" fired in Phase 3 but the item is prompt-input and store hardening, not observability, so it stays open under S-05 (first reader of `summaries`).

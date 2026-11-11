@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { fatalLine } from "./fatal";
+import { fatalLine, installFatalHandlers } from "./fatal";
 import { resolveRoot } from "./paths";
 import { defaultRunAddSourceDeps, runAddSource } from "./run-add-source";
 import { defaultRunFetchDeps, runFetch } from "./run-fetch";
@@ -30,6 +30,8 @@ async function main(): Promise<number> {
   }
   return runFetch(defaultRunFetchDeps(root));
 }
+
+installFatalHandlers(process);
 
 main().then(
   (code) => {

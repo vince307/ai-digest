@@ -34,6 +34,7 @@ export interface SummaryStore {
   save(row: SummaryRow): void;
   get(itemId: string): SummaryRow | undefined;
   waitingForSummary(): SummaryCandidate[];
+  countNoTranscript(): number;
   findInput(id: string): FindInputResult;
 }
 interface RawSummary {
@@ -66,6 +67,14 @@ export function createSummaryStore(db: Db): SummaryStore {
      LEFT JOIN summaries s ON s.item_id = i.id
      WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND s.item_id IS NULL
      ORDER BY i.published_at, i.id`,
+  );
+  const noTranscript = db.prepare(
+    `SELECT count(*) AS n
+     FROM items i
+     LEFT JOIN transcripts t ON t.item_id = i.id
+     LEFT JOIN summaries s ON s.item_id = i.id
+     WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND s.item_id IS NULL
+       AND (t.item_id IS NULL OR t.status <> 'ok')`,
   );
   const item = db.prepare(
     `SELECT id, title, url, published_at AS publishedAt, duration_sec AS durationSec, source_id AS sourceId,
@@ -104,6 +113,7 @@ export function createSummaryStore(db: Db): SummaryStore {
       };
     },
     waitingForSummary: () => waiting.all() as SummaryCandidate[],
+    countNoTranscript: () => (noTranscript.get() as { n: number }).n,
     findInput: (id) => {
       const i = item.get(id) as
         | (Omit<SummaryInputRow, "text" | "language"> & { kind: string; filterStatus: string })

@@ -48,20 +48,22 @@ beforeAll(() => {
 CFG=""
 if [[ "$1" == --config ]]; then CFG="$2"; shift 2; fi
 case "$1" in
-  login) [[ -d "$CFG" ]] || exit 9; echo "CFGDIR $CFG" >>"$STUB_LOG"; cat >>"$STUB_STDIN_LOG"; exit "\${STUB_LOGIN_EXIT:-0}" ;;
+  login) [[ -d "$CFG" ]] || exit 9; echo "CFGDIR $CFG" >>"$STUB_LOG"; IN="$(cat)"; echo "$IN" >>"$STUB_STDIN_LOG"
+    if [[ -n "\${STUB_LOGIN_ERR:-}" ]]; then printf '%s\\n' "\${STUB_LOGIN_ERR//@TOKEN@/$IN}" >&2; fi
+    exit "\${STUB_LOGIN_EXIT:-0}" ;;
   logout) exit 0 ;;
-  pull) touch "$STUB_PULLED"; exit "\${STUB_PULL_EXIT:-0}" ;;
+  pull) if [[ -n "\${STUB_PULL_ERR:-}" ]]; then printf '%s\\n' "$STUB_PULL_ERR" >&2; fi; touch "$STUB_PULLED"; exit "\${STUB_PULL_EXIT:-0}" ;;
   image)
     case "$2" in
       inspect)
         case "$*" in *Labels*) echo "\${STUB_LABEL:-}"; exit 0 ;; esac
         if [[ "\${STUB_PRESENT:-0}" == 1 || -f "$STUB_PULLED" ]]; then exit 0; else exit 1; fi ;;
       ls) printf '%s' "\${STUB_LS:-}"; exit 0 ;;
-      rm) exit 0 ;;
+      rm) if [[ "\${STUB_RM_EXIT:-0}" != 0 ]]; then echo "Error response: conflict: image is in use" >&2; fi; exit "\${STUB_RM_EXIT:-0}" ;;
     esac ;;
   run)
     case "$*" in
-      *--entrypoint*) exit "\${STUB_SMOKE1_EXIT:-0}" ;;
+      *--entrypoint*) if [[ -n "\${STUB_SMOKE1_ERR:-}" ]]; then printf '%s\\n' "$STUB_SMOKE1_ERR" >&2; fi; exit "\${STUB_SMOKE1_EXIT:-0}" ;;
       *) echo "Usage: ai-digest <command>" >&2; exit "\${STUB_SMOKE2_EXIT:-2}" ;;
     esac ;;
 esac
@@ -288,6 +290,74 @@ describe("ad-deploy-root deploy", () => {
       expect(r.code).toBe(1);
       expect(r.err).toContain("must run as root");
     }
+  });
+});
+
+describe("ad-deploy-root diagnostics", () => {
+  it("a failed login says why, strips the token from the text, exits 1 with reason=login", () => {
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const r = root(
+      ["deploy", SHA],
+      { STUB_LOGIN_EXIT: "1", STUB_LOGIN_ERR: "unauthorized: authentication required for @TOKEN@" },
+      `${TOKEN}\n`,
+    );
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("registry login failed: unauthorized: authentication required");
+    expect(r.out + r.err + r.log).not.toContain(TOKEN);
+    expect(r.err).toContain("reason=login");
+    expect(readEnv()).toBe(`APP_TAG=${OLD}\n`);
+  });
+
+  it("a failed pull names the image and the cause, reason=pull", () => {
+    const r = root(["deploy", SHA], { STUB_PULL_EXIT: "1", STUB_PULL_ERR: "manifest unknown" }, `${TOKEN}\n`);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`pull of ${IMG}:${SHA} failed: manifest unknown`);
+    expect(r.err).toContain("reason=pull");
+  });
+
+  it("a docker-level smoke failure is not reported as better-sqlite3", () => {
+    const r = root(
+      ["deploy", SHA],
+      { STUB_SMOKE1_EXIT: "125", STUB_SMOKE1_ERR: "docker: Error response from daemon: cannot start" },
+      `${TOKEN}\n`,
+    );
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("smoke: docker run failed (exit 125)");
+    expect(r.err).toContain("Error response from daemon");
+    expect(r.err).not.toContain("better-sqlite3 does not load");
+    expect(r.err).toContain("reason=smoke-docker");
+  });
+
+  it("node's own exit 1 in the smoke keeps the better-sqlite3 message, reason=smoke-node", () => {
+    const r = root(["deploy", SHA], { STUB_SMOKE1_EXIT: "1" }, `${TOKEN}\n`);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("better-sqlite3 does not load");
+    expect(r.err).toContain("reason=smoke-node");
+  });
+
+  it.each([
+    ["lock", { STUB_FLOCK_EXIT: "1" }, `${TOKEN}\n`],
+    ["token", {}, "short token!\n"],
+    ["label", { STUB_LABEL: "f".repeat(40) }, `${TOKEN}\n`],
+  ])("the closing audit line carries reason=%s", (reason, env, input) => {
+    const r = root(["deploy", SHA], env, input);
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(new RegExp(`AUDIT: result exit=1 reason=${reason} deploy ${SHA}`));
+  });
+
+  it("a successful deploy audits reason=none", () => {
+    const r = root(["deploy", SHA], { STUB_PRESENT: "1" });
+    expect(r.err).toMatch(/AUDIT: result exit=0 reason=none /);
+  });
+
+  it("a failed prune rm warns with the tag and audits prune_failed, exit stays 0", () => {
+    const t = (c: string) => c.repeat(40);
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const ls = [SHA, t("b"), t("c"), t("d")].map((x, i) => `2026-11-0${9 - i} 10:00:00 +0000 UTC ${x}`).join("\n");
+    const r = root(["deploy", SHA], { STUB_LS: ls + "\n", STUB_RM_EXIT: "1" }, `${TOKEN}\n`);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(`warning: prune: rm ${IMG}:${t("d")} failed: Error response: conflict`);
+    expect(r.err).toContain(`AUDIT: prune_failed tag=${t("d")}`);
   });
 });
 

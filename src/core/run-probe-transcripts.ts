@@ -1,3 +1,4 @@
+import { describeError } from "./fatal";
 import { defaultFallbackDeps, probeFallback } from "./transcripts/fallback";
 import { probePrimary } from "./transcripts/primary";
 import { PROBE_VIDEOS } from "./transcripts/probe-videos";
@@ -65,7 +66,7 @@ async function guarded(call: () => Promise<ProbeResult>): Promise<ProbeResult> {
     return {
       result: "error",
       ms: Date.now() - started,
-      detail: err instanceof Error ? err.message : String(err),
+      detail: describeError(err),
     };
   }
 }

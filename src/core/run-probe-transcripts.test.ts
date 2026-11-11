@@ -76,6 +76,16 @@ describe("runProbeTranscripts", () => {
     expect(rows[1]).toContain("kaboom");
   });
 
+  it("an adapter throwing with a cause code puts the code in the row", async () => {
+    const h = harness({
+      fallback: async () => {
+        throw new TypeError("fetch failed", { cause: { code: "EPIPE" } });
+      },
+    });
+    await runProbeTranscripts(h.deps, []);
+    expect(h.out.filter((l) => l.startsWith("video="))[1]).toContain("EPIPE");
+  });
+
   it("PROBE_VIDEOS: 4 unique ids of 11 url-safe chars, languages pl/en", () => {
     expect(PROBE_VIDEOS).toHaveLength(4);
     expect(new Set(PROBE_VIDEOS.map((v) => v.id)).size).toBe(4);

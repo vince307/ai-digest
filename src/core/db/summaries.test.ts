@@ -142,6 +142,25 @@ describe("waitingForSummary", () => {
   });
 });
 
+describe("countNoTranscript", () => {
+  it("counts accepted videos without a summary whose transcript is missing or not ok", () => {
+    addItem({ id: "ok1" });
+    addItem({ id: "err" });
+    addItem({ id: "nocap" });
+    addItem({ id: "none" });
+    addItem({ id: "done" });
+    addItem({ id: "pend", filterStatus: "pending" });
+    addItem({ id: "post", kind: "post", durationSec: null });
+    addTranscript("ok1", "ok");
+    addTranscript("err", "error");
+    addTranscript("nocap", "no_captions");
+    addTranscript("done", "error");
+    store.save(row("done"));
+    // v1 (added in beforeEach) has no transcript row either.
+    expect(store.countNoTranscript()).toBe(3 + 1);
+  });
+});
+
 describe("findInput", () => {
   it("returns the input for an accepted video with an ok transcript", () => {
     addTranscript("v1", "ok", "some transcript");

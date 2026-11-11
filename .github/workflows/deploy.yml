@@ -48,6 +48,16 @@ jobs:
           REF: ${{ github.ref }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          # gh_get <label> <api path> <jq filter>: the answer lands in RESULT; an API failure ends the step with gh's
+          # first stderr line (an unknown sha answers HTTP 404, an API outage 5xx: the line tells them apart).
+          gh_get() {
+            local err
+            err="$(mktemp)"
+            if ! RESULT="$(gh api "$2" --jq "$3" 2>"$err")"; then
+              echo "::error::GitHub API $1 failed: $(head -n 1 "$err")"
+              exit 1
+            fi
+          }
           if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::sha must be a full 40-character lowercase commit SHA (git rev-parse <ref>)"
             exit 1
@@ -59,13 +69,15 @@ jobs:
             fi
             # Only commits of main deploy: the sha must be main's tip (identical) or an ancestor of it (ahead), which
             # also covers a rollback to an older main commit.
-            rel="$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)" || rel=""
+            gh_get compare "repos/$GITHUB_REPOSITORY/compare/$SHA...main" .status
+            rel="$RESULT"
             if [[ "$rel" != "ahead" && "$rel" != "identical" ]]; then
               echo "::error::$SHA is not a commit of main (compare status: ${rel:-unknown})"
               exit 1
             fi
             # The checks must have passed on this exact commit: the same rule as the status path.
-            state="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq '[.statuses[] | select(.context == "ci-local") | .state][0]')" || state=""
+            gh_get status "repos/$GITHUB_REPOSITORY/commits/$SHA/status" '[.statuses[] | select(.context == "ci-local") | .state][0]'
+            state="$RESULT"
             if [[ "$state" != "success" ]]; then
               echo "::error::ci-local is not success on $SHA (state: ${state:-none}); refusing to deploy"
               exit 1
@@ -74,7 +86,8 @@ jobs:
           echo "sha=$SHA" >>"$GITHUB_OUTPUT"
           # Status events can arrive out of order: deploy only the current tip of main.
           if [[ "$EVENT" == "status" ]]; then
-            tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+            gh_get tip "repos/$GITHUB_REPOSITORY/commits/main" .sha
+            tip="$RESULT"
             if [[ "$tip" != "$SHA" ]]; then
               echo "::notice::$SHA is no longer the tip of main ($tip); skipping deploy"
               echo "skip=true" >>"$GITHUB_OUTPUT"
@@ -181,8 +194,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rc=0
           # shellcheck disable=SC2029 # $SHA is expanded on the runner on purpose
-          printf '%s\n' "$GITHUB_TOKEN" | ssh "ad-deploy@$DEPLOY_HOST" deploy "$SHA"
+          printf '%s\n' "$GITHUB_TOKEN" | ssh "ad-deploy@$DEPLOY_HOST" deploy "$SHA" || rc=$?
+          if ((rc != 0)); then
+            echo "::error::ad-deploy deploy exited $rc"
+            exit "$rc"
+          fi
 
       - name: Verify
         run: |
@@ -191,4 +209,43 @@ jobs:
           if ! grep -qx "app_tag=$SHA" <<<"$out" || ! grep -qx 'image_present=yes' <<<"$out"; then
             echo "::error::server does not report app_tag=$SHA with the image present"
             exit 1
+          fi
+
+  # Explains every run that ends without a deploy (and confirms the ones that deploy). Always exits 0: it never changes
+  # the run's conclusion, which `scripts/prod-deploy.sh wait` reads together with the `deploy` job. It runs only for a
+  # dispatch or a ci-local success, so pending/failure/noise statuses still cost no runner minutes.
+  decide:
+    needs: [build, deploy]
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event.context == 'ci-local' && github.event.state == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Explain the outcome
+        env:
+          DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.sha }}
+          HEAD_SHA: ${{ github.sha }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          SKIP: ${{ needs.build.outputs.skip }}
+        run: |
+          say() { # say <notice|warning> <text>
+            echo "::$1::$2"
+            echo "$2" >>"$GITHUB_STEP_SUMMARY"
+          }
+          if [[ "$DEPLOY_ENABLED" != "true" ]]; then
+            say warning "deploy disabled: repository variable DEPLOY_ENABLED is not 'true' (deploy/README.md § 13); nothing was built or deployed"
+          elif [[ "$EVENT_NAME" == "status" && "$EVENT_SHA" != "$HEAD_SHA" ]]; then
+            say notice "ci-local success for $EVENT_SHA, which is not the head of main ($HEAD_SHA): not deployed"
+          elif [[ "$BUILD_RESULT" == "failure" || "$BUILD_RESULT" == "cancelled" || "$DEPLOY_RESULT" == "failure" || "$DEPLOY_RESULT" == "cancelled" ]]; then
+            say warning "deploy did not finish: build $BUILD_RESULT, deploy $DEPLOY_RESULT"
+          elif [[ "$SKIP" == "true" ]]; then
+            say notice "$EVENT_SHA is no longer the tip of main: deploy skipped"
+          elif [[ "$DEPLOY_RESULT" == "success" ]]; then
+            say notice "deployed $EVENT_SHA (build $BUILD_RESULT, deploy $DEPLOY_RESULT)"
+          else
+            say notice "no deploy: build $BUILD_RESULT, deploy $DEPLOY_RESULT"
           fi

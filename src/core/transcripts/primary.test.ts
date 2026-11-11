@@ -171,6 +171,28 @@ describe("probePrimary transport causes and the path that answered", () => {
     expect(res.detail).toBe("fetch failed: Request was cancelled.");
   });
 
+  it("the real 3-level proxy chain keeps 'fetch failed: Request was cancelled.' and names the proxy status (T-4)", async () => {
+    const abort = Object.assign(new Error("Proxy response (407) !== 200 when HTTP Tunneling"), { code: "UND_ERR_ABORTED" });
+    const boom = (async () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new DOMException("Request was cancelled.", "AbortError"), { cause: abort }) });
+    }) as typeof fetch;
+    const res = await probePrimary(EN, deps(boom));
+    expect(res.result).toBe("error");
+    expect(res.detail).toContain("fetch failed: Request was cancelled.");
+    expect(res.detail).toContain("proxy:");
+    expect(res.detail).toContain("407");
+  });
+
+  it("a timeout names the path that hung and the limit (T-7)", async () => {
+    const hang = ((_: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+      })) as typeof fetch;
+    const res = await probePrimary(EN, deps(hang, 50));
+    expect(res.detail).toContain("/youtubei/v1/player");
+    expect(res.detail).toContain("50 ms");
+  });
+
   const okPlayer = playerBody({ status: "OK", tracks: [{ languageCode: "en" }] });
   const viaWatch = (player: Handler) =>
     probePrimary(

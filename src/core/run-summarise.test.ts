@@ -25,8 +25,9 @@ const SUMMARY: Summary = {
   tags: [],
 };
 const OK: SummariseOutcome = { ok: true, summary: SUMMARY, model: "claude-x-1", usage: { in: 1 }, costUsd: 0.5, attempts: 1 };
-const FAIL: SummariseOutcome = { ok: false, reason: "bad output", auth: false, attempts: 2 };
-const AUTH: SummariseOutcome = { ok: false, reason: "api key source", auth: true, attempts: 1 };
+const FAIL: SummariseOutcome = { ok: false, reason: "bad output", auth: false, limit: false, attempts: 2 };
+const AUTH: SummariseOutcome = { ok: false, reason: "api key source", auth: true, limit: false, attempts: 1 };
+const LIMIT: SummariseOutcome = { ok: false, reason: "rate limit 429", auth: false, limit: true, attempts: 1 };
 
 let dir: string;
 let out: string[];
@@ -174,7 +175,7 @@ describe("batch", () => {
     out.length = 0;
     messages.length = 0;
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out[0]).toBe("summarise: 1 videos waiting");
+    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1");
     expect(messages).toHaveLength(1);
     expect(out).toContain("summarise: ok=1 failed=0");
     expect(out.join("\n")).not.toContain("tldr");
@@ -195,7 +196,7 @@ describe("batch", () => {
     answers = [FAIL, FAIL, FAIL, OK];
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(messages).toHaveLength(3);
-    expect(out).toContain("stopped: 3 summaries failed in a row");
+    expect(out).toContain("stopped: 3 summaries failed in a row not_tried=1");
     expect(stored(4)).toBeUndefined();
   });
 
@@ -212,9 +213,31 @@ describe("batch", () => {
     expect(messages).toHaveLength(2);
   });
 
+  it("a usage or rate limit stops the batch at once with exit 1 and names what was not tried", async () => {
+    for (const n of [1, 2, 3]) addVideo(n);
+    answers = [LIMIT, OK, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(messages).toHaveLength(1);
+    expect(out).toContain("stopped: usage or rate limit (rate limit 429) not_tried=2");
+    expect(stored(2)).toBeUndefined();
+  });
+
+  it("an auth stop prints not_tried", async () => {
+    for (const n of [1, 2, 3]) addVideo(n);
+    answers = [OK, AUTH];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(out).toContain("stopped: authentication failure not_tried=1");
+  });
+
+  it("counts a waiting video without a transcript on the empty path too", async () => {
+    addVideo(1, {}, "none");
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=1", "No videos waiting for a summary"]);
+  });
+
   it("with nothing waiting prints the note and exits 0", async () => {
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out).toEqual(["summarise: 0 videos waiting", "No videos waiting for a summary"]);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0", "No videos waiting for a summary"]);
   });
 });
 

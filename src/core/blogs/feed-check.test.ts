@@ -66,3 +66,12 @@ describe("checkFeed", () => {
     await expect(checkFeed(failing, URL_)).rejects.not.toThrow(/secret-body/);
   });
 });
+
+describe("checkFeed transport errors", () => {
+  it("names the transport code but no body text", async () => {
+    const failing = (async () => {
+      throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND", syscall: "getaddrinfo" } });
+    }) as unknown as typeof fetch;
+    await expect(checkFeed(failing, URL_)).rejects.toThrow(/ENOTFOUND/);
+  });
+});

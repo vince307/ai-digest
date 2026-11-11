@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { describeError } from "../fatal";
 import { parseIsoDuration, type Length } from "../filter";
 
 const BASE = "https://www.googleapis.com/youtube/v3/";
@@ -120,7 +121,7 @@ export function createYouTubeClient(opts: { apiKey: string; fetch: typeof fetch 
     try {
       res = await opts.fetch(url.href, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
+      const detail = describeError(err, redact);
       throw fail(`${endpoint} request failed: ${detail}`, null, "network");
     }
 

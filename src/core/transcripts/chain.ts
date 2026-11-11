@@ -1,11 +1,16 @@
+import { describeError } from "../fatal";
 import { sanitizeDetail, type MechanismResult, type TranscriptAttempt, type TranscriptStatus } from "./types";
 
-/** ok > unavailable = age_restricted > blocked > no_captions > error. */
+/**
+ * ok > blocked > unavailable = age_restricted > no_captions > error. A block on either mechanism wins over a
+ * terminal verdict of the other: yt-dlp words a session rate limit as "unavailable", and a video that is
+ * retried is cheaper than one hidden forever (TR-1).
+ */
 const RANK: Record<TranscriptStatus, number> = {
   ok: 5,
-  unavailable: 4,
-  age_restricted: 4,
-  blocked: 3,
+  blocked: 4,
+  unavailable: 3,
+  age_restricted: 3,
   no_captions: 2,
   error: 1,
 };
@@ -15,15 +20,18 @@ export interface ChainDeps {
   fallback: (req: { id: string; lang: string | null }) => Promise<MechanismResult>;
 }
 
+const HALF_MAX = 150;
+
+/** Each half is capped on its own, so a long primary detail never cuts the fallback out. */
 function describe(name: string, r: MechanismResult): string {
-  return `${name}: ${r.status}${r.detail ? ` ${r.detail}` : ""}`;
+  return sanitizeDetail(`${name}: ${r.status}${r.detail ? ` ${r.detail}` : ""}`, HALF_MAX);
 }
 
 async function guarded(call: () => Promise<MechanismResult>): Promise<MechanismResult> {
   try {
     return await call();
   } catch (err) {
-    return { status: "error", ms: 0, detail: sanitizeDetail(err instanceof Error ? err.message : String(err)) };
+    return { status: "error", ms: 0, detail: sanitizeDetail(describeError(err)) };
   }
 }
 
@@ -43,7 +51,7 @@ export async function runChain(
   return {
     ...merged,
     ...(language ? { language } : {}),
-    detail: sanitizeDetail(`${describe("primary", primary)}; ${describe("fallback", fallback)}`),
+    detail: `${describe("primary", primary)}; ${describe("fallback", fallback)}`,
   };
 }
 

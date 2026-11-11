@@ -5,7 +5,8 @@ import { defaultFallbackDeps, fetchFallback } from "./transcripts/fallback";
 import { fetchPrimary } from "./transcripts/primary";
 import { runChain } from "./transcripts/chain";
 import { proxyReportFromEnv, type ProxyReport } from "./run-probe-transcripts";
-import { scrubUserinfo, VIDEO_ID, type MechanismResult, type TranscriptStatus } from "./transcripts/types";
+import { describeError } from "./fatal";
+import { sanitizeDetail, scrubUserinfo, VIDEO_ID, type MechanismResult, type TranscriptStatus } from "./transcripts/types";
 
 export interface RunTranscriptsDeps {
   root: string;
@@ -90,20 +91,30 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
     const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<TranscriptStatus, number>;
     let bad = false;
     let streak = 0;
+    let degraded = 0; // ok rows the primary mechanism reached only through the watch page
     for (const [i, video] of waiting.entries()) {
       if (i > 0) await deps.sleep(PAUSE_MS);
-      const row = await attempt(video);
-      deps.out(line(video.id, row));
-      counts[row.status] += 1;
-      if (failing(row.status)) bad = true;
-      streak = row.status === "blocked" ? streak + 1 : 0;
+      let status: TranscriptStatus;
+      try {
+        const row = await attempt(video);
+        deps.out(line(video.id, row));
+        status = row.status;
+        if (row.status === "ok" && row.detail?.startsWith("innertube ")) degraded += 1;
+      } catch (e) {
+        // One bad video never ends the batch: report it and go on.
+        deps.out(`video=${video.id} status=error detail="${sanitizeDetail(describeError(e))}"`);
+        status = "error";
+      }
+      counts[status] += 1;
+      if (failing(status)) bad = true;
+      streak = status === "blocked" ? streak + 1 : 0;
       if (streak >= BLOCKED_STREAK_LIMIT) {
         deps.out(`stopped: ${BLOCKED_STREAK_LIMIT} videos blocked in a row`);
         bad = true;
         break;
       }
     }
-    deps.out(`transcripts: ${STATUSES.map((s) => `${s}=${counts[s]}`).join(" ")}`);
+    deps.out(`transcripts: ${STATUSES.map((s) => `${s}=${counts[s]}`).join(" ")} degraded=${degraded}`);
     return bad ? 1 : 0;
   } finally {
     db.close();

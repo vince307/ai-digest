@@ -19,10 +19,10 @@ export function scrubUserinfo(text: string): string {
 }
 
 /** One line, no quotes or control characters, capped: safe inside `detail="..."`. */
-export function sanitizeDetail(text: string): string {
+export function sanitizeDetail(text: string, max = 200): string {
   const flat = scrubUserinfo(text)
     .replace(/"/g, "'").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-  return flat.length > 200 ? `${flat.slice(0, 199)}\u2026` : flat;
+  return flat.length > max ? `${flat.slice(0, max - 1)}\u2026` : flat;
 }
 
 export type TranscriptStatus = "ok" | "no_captions" | "unavailable" | "age_restricted" | "blocked" | "error";

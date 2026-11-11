@@ -15,8 +15,10 @@ step pnpm install --frozen-lockfile
 pnpm install --frozen-lockfile
 step pnpm lint
 pnpm lint
-step typegen + tsc
-pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false
+step typegen
+pnpm exec next typegen
+step tsc
+pnpm exec tsc --noEmit --pretty false
 step vitest
 node_modules/.bin/vitest run --passWithNoTests
 step pnpm build

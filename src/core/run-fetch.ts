@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { fatalLine } from "./fatal";
 import { collect, type ChannelReport, type CollectReport } from "./collect";
 import { loadSources } from "./config/sources";
 import { createItemStore } from "./db/items";
@@ -55,7 +56,7 @@ export async function runFetch(deps: RunFetchDeps): Promise<number> {
       db.close();
     }
   } catch (err) {
-    deps.err(err instanceof Error ? err.message : String(err));
+    deps.err(fatalLine(err));
     return 2;
   }
 
@@ -63,8 +64,9 @@ export async function runFetch(deps: RunFetchDeps): Promise<number> {
   const added = report.channels.reduce((n, c) => n + (c.status === "ok" ? c.added : 0), 0);
   const accepted = report.channels.reduce((n, c) => n + (c.status === "ok" ? c.accepted : 0), 0);
   const total = report.channels.length;
+  const truncated = report.channels.filter((c) => c.status === "ok" && c.truncated).length;
   deps.out(
-    `${total - failed.length}/${total} channels ok, ${failed.length} failed; ${added} new (${accepted} accepted)`,
+    `${total - failed.length}/${total} channels ok, ${failed.length} failed; ${added} new (${accepted} accepted) truncated=${truncated}`,
   );
   if (failed.length > 0) return 1;
   if (added === 0) deps.out("No new videos");

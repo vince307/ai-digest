@@ -1,5 +1,5 @@
 import { fetchFallback } from "./fallback";
-import { STDERR_AGE_GATE, rollingVtt } from "./doc-shaped-samples";
+import { STDERR_AGE_GATE, STDERR_RATE_LIMITED, rollingVtt } from "./doc-shaped-samples";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { probeFallback, vttText, type FallbackDeps, type YtDlpOutcome } from "./fallback";
@@ -171,6 +171,20 @@ describe("fetchFallback", () => {
   it("the age gate on stderr -> age_restricted; the bot wall -> blocked", async () => {
     expect((await fetchFallback(PLV, harness({ code: 1, stderr: STDERR_AGE_GATE }).d)).status).toBe("age_restricted");
     expect((await fetchFallback(PLV, harness({ code: 1, stderr: STDERR_SIGN_IN }).d)).status).toBe("blocked");
+  });
+
+  it("the session rate limit ('try again later') -> blocked, not unavailable (TR-1)", async () => {
+    const res = await fetchFallback(PLV, harness({ code: 0, stderr: STDERR_RATE_LIMITED }).d);
+    expect(res.status).toBe("blocked");
+    expect(res.detail).toContain("try again later");
+    expect((await fetchFallback(PLV, harness({ code: 1, stderr: STDERR_SIGN_IN }).d)).status).toBe("blocked");
+  });
+
+  it("a block whose only matching line is a WARNING: names that line (T-5)", async () => {
+    const stderr = "WARNING: [youtube] HTTP Error 403: Forbidden. Retrying\nERROR: unable to download video data";
+    const res = await fetchFallback(PLV, harness({ code: 1, stderr }).d);
+    expect(res.status).toBe("blocked");
+    expect(res.detail).toContain("HTTP Error 403: Forbidden");
   });
 
   it("a run ended by a signal names it (P6)", async () => {
