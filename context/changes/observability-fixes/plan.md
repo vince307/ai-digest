@@ -750,11 +750,11 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 #### Automated
 
-- [x] 4.1 Red first: the new ci-local cases fail
-- [x] 4.2 Green: scripts/ci-local.test.ts passes
-- [x] 4.3 Deliberate breaks (rejoined gate line, all gh errors unknown, no orphan, kill -0 only) go red and are restored
-- [x] 4.4 shellcheck and actionlint clean
-- [x] 4.5 Local gate green (baseline + delta)
+- [x] 4.1 Red first: the new ci-local cases fail — b605fef
+- [x] 4.2 Green: scripts/ci-local.test.ts passes — b605fef
+- [x] 4.3 Deliberate breaks (rejoined gate line, all gh errors unknown, no orphan, kill -0 only) go red and are restored — b605fef
+- [x] 4.4 shellcheck and actionlint clean — b605fef
+- [x] 4.5 Local gate green (baseline + delta) — b605fef
 
 #### Manual
 
