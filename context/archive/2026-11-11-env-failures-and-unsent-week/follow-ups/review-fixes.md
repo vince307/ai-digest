@@ -23,3 +23,10 @@
 
 8. impl-review F5 (OBSERVATION): `runTranscripts` batch `catch` after an `ok` row was already stored (`state.recorded`) adds the video to `pending` as `error`; `countAttempt` skips the `ok` row (no double count), but `uncounted=` can over-report by one.
    Trigger: next edit of the `runTranscripts` batch `catch`, or S-07 logs where `uncounted=` disagrees with the stored rows
+
+9. Owner decision 2026-11-11 ([human] 4.7, audit 2026-11-11_1908 EF-2): bound the stuck-video case. A video whose failures stayed uncounted (rule R) for about 7 days has its next failure counted anyway, so after the limit it reaches „⚠️ Bez transkryptu” instead of a daily exit 1 forever. Applies to transcripts and summarise; the age comes from stored data (e.g. the first uncounted failure time), the exact threshold is the plan's choice.
+   Trigger: S-07 (before the daily timer runs), or the batched audit-fix slice if it comes first
+
+10. Owner decision 2026-11-11 ([human] 4.9, audit 2026-11-11_1908 SE-6): when an older week's send fails and stops the automatic run, `send` prints one line saying the current week was not tried (week label), so S-07's failure mail names both weeks. Order (a)(b)(c) stays unchanged.
+   Trigger: S-07, or the batched audit-fix slice if it comes first
+

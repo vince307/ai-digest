@@ -566,6 +566,6 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 #### Manual
 
 - [x] 4.6 [reviewer] (CI at ship) gate log Test Files passed, none failed (`Test Files  41 passed (41)`, `Tests  881 passed (881)`) — CI ci-local@03c4ba3
-- [ ] 4.7 [human] Accept the stuck-only-queue residual risk against PRD FR-013's literal text, or ask for a bound
-- [ ] 4.8 [human] Confirm environment failures stop the batch after 3 in a row (not at once like 429), or ask for an immediate stop
-- [ ] 4.9 [human] Confirm rule R counting under partial outages, single id never counting env failures, and the SE-1 order, or reverse one
+- [x] 4.7 [human] Accept the stuck-only-queue residual risk against PRD FR-013's literal text, or ask for a bound — decyzja właściciela 2026-11-11: limit wieku — film, którego porażki nie są liczone od ~7 dni, ma porażkę liczoną mimo to (follow-up #9, Trigger S-07)
+- [x] 4.8 [human] Confirm environment failures stop the batch after 3 in a row (not at once like 429), or ask for an immediate stop — decyzja właściciela 2026-11-11: zostaje stop po 3 z rzędu, nie od razu
+- [x] 4.9 [human] Confirm rule R counting under partial outages, single id never counting env failures, and the SE-1 order, or reverse one — decyzja właściciela 2026-11-11: reguła R przy częściowej awarii zostaje (EF-3 zaakceptowane), pojedyncze id nie liczy awarii środowiska, kolejność SE-1 zostaje; dodać linię, że bieżący tydzień nie był próbowany po porażce starszego (follow-up #10)
