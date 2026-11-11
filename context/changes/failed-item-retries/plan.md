@@ -514,10 +514,10 @@ data proof (profile § 2: no migration-on-data command).
 
 #### Automated
 
-- [x] 1.1 Red first: new transcript store and batch cases fail, other files pass
-- [x] 1.2 Green: transcripts store and run-transcripts tests pass
-- [x] 1.3 Deliberate breaks (<= limit, blocked-only streak, no record in catch, published_at order) go red and are restored
-- [x] 1.4 Local gate green (baseline + delta)
+- [x] 1.1 Red first: new transcript store and batch cases fail, other files pass — dd81c5a
+- [x] 1.2 Green: transcripts store and run-transcripts tests pass — dd81c5a
+- [x] 1.3 Deliberate breaks (<= limit, blocked-only streak, no record in catch, published_at order) go red and are restored — dd81c5a
+- [x] 1.4 Local gate green (baseline + delta) — dd81c5a
 
 #### Manual
 
