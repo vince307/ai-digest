@@ -48,7 +48,7 @@ new lines: ` record=failed | <cause>` (transcripts, summarise), `video=<id> coun
 
 ## 4. Next command
 
-`/10x-tdd audit-fixes-batch phase 2`
+`/10x-tdd audit-fixes-batch phase 3`
 
 ## 5. Open
 
