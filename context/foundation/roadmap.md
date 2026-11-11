@@ -52,7 +52,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | done |
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | proposed |
 | S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | proposed |
-| S-08 | failed-item-retries      | polegać na ponawianiu nieudanych pozycji z limitem prób                 | S-05          | FR-013                         | proposed |
+| S-08 | failed-item-retries      | polegać na ponawianiu nieudanych pozycji z limitem prób                 | S-05          | FR-013                         | planning |
 | S-09 | blog-post-summaries      | dostawać w digeście streszczenia wpisów z blogów                        | S-07          | FR-001, FR-008                 | proposed |
 
 ## Streams
@@ -223,7 +223,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Jaki jest limit prób dla nieudanych pozycji? — Owner: autor. Block: no.
 - **Risk:** Bez limitu film bez napisów wracałby do digestu bez końca; zależy od S-05, bo tam ma się pojawić wynik.
-- **Status:** proposed
+- **Status:** planning
 
 ### S-09: Streszczenia wpisów z blogów
 
