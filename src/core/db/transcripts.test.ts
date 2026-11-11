@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./items";
 import { openDatabase, type Db } from "./open";
+import { ATTEMPT_LIMIT } from "./attempts";
 import { createTranscriptStore, type TranscriptStore } from "./transcripts";
 
 const NOW = new Date("2026-11-10T12:00:00Z");
@@ -124,7 +125,7 @@ describe("waitingVideos and findVideo", () => {
     store.recordAttempt("h_unavail", { status: "unavailable" }, "x");
     store.recordAttempt("i_age", { status: "age_restricted" }, "x");
     const waiting = store.waitingVideos(NOW);
-    expect(waiting.map((v) => v.id)).toEqual(["a_none", "m_lang", "b_blocked", "c_error", "v1", "d_young"]);
+    expect(waiting.map((v) => v.id)).toEqual(["a_none", "m_lang", "v1", "b_blocked", "c_error", "d_young"]);
     expect(waiting.find((v) => v.id === "m_lang")).toEqual({
       id: "m_lang",
       title: "Title m_lang",
@@ -139,5 +140,48 @@ describe("waitingVideos and findVideo", () => {
     expect(store.findVideo("p")).toBeUndefined();
     expect(store.findVideo("q")).toBeUndefined();
     expect(store.findVideo("none")).toBeUndefined();
+  });
+});
+
+describe("attempt limit", () => {
+  const fail = (id: string, status: "blocked" | "error", times: number) => {
+    for (let i = 0; i < times; i++) store.recordAttempt(id, { status }, "2026-11-10T01:00:00Z");
+  };
+
+  it("the limit is 3", () => {
+    expect(ATTEMPT_LIMIT).toBe(3);
+  });
+
+  it.each(["blocked", "error"] as const)("a %s row is waiting at attempts 2 and not at 3", (status) => {
+    addItem({ id: "w" });
+    fail("w", status, 2);
+    expect(store.waitingVideos(NOW).map((v) => v.id)).toContain("w");
+    fail("w", status, 1);
+    expect(store.get("w")!.attempts).toBe(3);
+    expect(store.waitingVideos(NOW).map((v) => v.id)).not.toContain("w");
+  });
+
+  it("orders by attempts ascending (no row = 0), then published_at, then id", () => {
+    addItem({ id: "old_tried", publishedAt: "2026-10-01T00:00:00Z" });
+    addItem({ id: "new_fresh", publishedAt: "2026-10-09T00:00:00Z" });
+    addItem({ id: "mid_twice", publishedAt: "2026-10-02T00:00:00Z" });
+    fail("old_tried", "error", 1);
+    fail("mid_twice", "blocked", 2);
+    const ids = store.waitingVideos(NOW).map((v) => v.id);
+    expect(ids).toEqual(["new_fresh", "v1", "old_tried", "mid_twice"]);
+  });
+
+  it("countExhausted counts accepted blocked/error videos at the limit and nothing else", () => {
+    addItem({ id: "e1" });
+    addItem({ id: "e2" });
+    addItem({ id: "low" });
+    addItem({ id: "nc" });
+    addItem({ id: "pend", filterStatus: "pending" });
+    fail("e1", "blocked", 3);
+    fail("e2", "error", 4);
+    fail("low", "error", 2);
+    for (let i = 0; i < 3; i++) store.recordAttempt("nc", { status: "no_captions" }, "x");
+    fail("pend", "error", 3);
+    expect(store.countExhausted()).toBe(2);
   });
 });

@@ -1,7 +1,7 @@
 ---
 change_id: failed-item-retries
 title: Ponawianie nieudanych pozycji z limitem prób
-status: plan_reviewed
+status: implementing
 created: 2026-11-11
 updated: 2026-11-11
 archived_at: null
