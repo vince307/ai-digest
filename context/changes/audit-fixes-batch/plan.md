@@ -690,7 +690,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Manual
 
-- [ ] 1.6 [reviewer] No migration; ATTEMPT_LIMIT, rule R, STUCK_AFTER_MS, stopped: texts unchanged; open-db exit 2; no test opens data/
+- [x] 1.6 [reviewer] No migration; ATTEMPT_LIMIT, rule R, STUCK_AFTER_MS, stopped: texts unchanged; open-db exit 2; no test opens data/ — 258892f (impl-review)
 
 ### Phase 2: Send path (SE-7, SE-2, SE-3, SE-4, env #7)
 
@@ -704,7 +704,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Manual
 
-- [ ] 2.6 [reviewer] Explicit send path and marker semantics unchanged; response redacted; no real SMTP host; no migration
+- [x] 2.6 [reviewer] Explicit send path and marker semantics unchanged; response redacted; no real SMTP host; no migration — 258892f (impl-review)
 
 ### Phase 3: Engine — `check-mail`, `check-sent --previous`, alert mail and the output-line contract
 
@@ -720,7 +720,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 #### Manual
 
 - [ ] 3.7 [reviewer] (CI at ship) image log has ^PASS: check-mail fails closed and ALL PASSED
-- [ ] 3.8 [reviewer] check-mail never calls sendMail; lazy import; no secret value in any line; check-sent without argument unchanged
+- [x] 3.8 [reviewer] check-mail never calls sendMail; lazy import; no secret value in any line; check-sent without argument unchanged — 258892f (impl-review)
 
 ### Phase 4: Daily wrapper — SMTP step, alert policy, stamp, alert mail path (#14, #16, OB-5, #17, #13a)
 
@@ -736,7 +736,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 #### Manual
 
 - [ ] 4.7 [reviewer] (CI at ship) ops-check log has the shellcheck line, the systemd units verified PASS line and ALL PASSED
-- [ ] 4.8 [reviewer] Both install orders fail loud; captured output never evaluated or re-printed; no secret in argv or lines; friday/check alert on any non-zero
+- [x] 4.8 [reviewer] Both install orders fail loud; captured output never evaluated or re-printed; no secret in argv or lines; friday/check alert on any non-zero — 258892f (impl-review)
 
 ### Phase 5: Check liveness and lock (#15, OB-2, #11, #13b)
 
@@ -752,7 +752,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 #### Manual
 
 - [ ] 5.7 [reviewer] (CI at ship) ops-check log has the ad-ops runs PASS line and ALL PASSED
-- [ ] 5.8 [reviewer] mode_friday missed unchanged; check alerts on any non-zero; ad-ops runs only reads; stamp written only by mode_daily
+- [x] 5.8 [reviewer] mode_friday missed unchanged; check alerts on any non-zero; ad-ops runs only reads; stamp written only by mode_daily — 258892f (impl-review)
 
 ### Phase 6: Runbook, agent docs, follow-ups, seam sweep and owner rows
 
