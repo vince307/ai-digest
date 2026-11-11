@@ -42,3 +42,17 @@ Deferred from the slice; each carries a `Trigger:` line.
 
 13. impl-review F8: hardening hygiene. (a) The hardened docker flag set is written three times (`step`, `alert_container` in the wrapper, `wrap=` in `scripts/image-smoke.sh`) with no test pinning the alert copy against `step`; (b) `ad-ops-root` `cmd_runs` reads the whole `ai-digest-run` journal before `tail -n 30` (bound with `--since -14d` or `-n`); (c) `notify-failure` could also run `scrubUserinfo` (`fatal.ts`) over the journal as a second layer against a proxy credential the engine failed to scrub; (d) `fetch`, `summarise` and `send` each get every secret of `secrets.env` (per-step env files would narrow it).
     Trigger: the next change to `deploy/systemd/ai-digest-run.sh` or `deploy/ops/ad-ops-root`, or the batched audit-fix slice
+
+## From the owner's decisions (Step 6, 2026-11-11)
+
+14. SMTP readiness check (owner decision on [human] 5.14, audit 2026-11-11_2203 OB-1): the same-VPS check stays, but a broken SMTP configuration must surface before Friday. Each daily run verifies the mail transport (connect + auth, no mail sent) and fails loudly when it cannot; the failure is visible in the journal and `ad-ops runs` even when the alert mail itself cannot leave.
+    Trigger: the batched audit-fix slice
+
+15. Check also watches collection (owner decision, audit 2026-11-11_2203 OB-2): the Friday check alarms when the last successful daily run is older than about 2 days or the daily timer is not enabled/active, not only when the week was not sent.
+    Trigger: the batched audit-fix slice
+
+16. Alert only on real outages (owner decision, audit 2026-11-11_2203 OB-3): a daily run whose worst step code is 1 because single items failed (a channel, a `blocked` video, one summary) stays in the journal and the digest without a failure mail; the mail goes out for code 2/3 or a stopped batch (3 in a row, usage limit, auth). Friday and check keep alerting on any non-zero code.
+    Trigger: the batched audit-fix slice
+
+17. Misleading alert log line: a manual `systemctl start ai-digest-alert@….service.service` has no `MONITOR_INVOCATION_ID` because it was not started by `OnFailure=`, yet the wrapper prints `no MONITOR_INVOCATION_ID (systemd < 251)` on systemd 255 (seen in the 5.11 test). Say "not started by OnFailure= or systemd < 251" instead (`deploy/systemd/ai-digest-run.sh` `mode_alert`).
+    Trigger: the batched audit-fix slice

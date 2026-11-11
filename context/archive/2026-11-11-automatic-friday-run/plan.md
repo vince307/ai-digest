@@ -797,9 +797,9 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 #### Manual
 
 - [x] 5.9 [reviewer] (CI at ship) gate log Test Files 45 passed, none failed — CI ci-local@ce4e69e
-- [ ] 5.10 [human] Install units on the server, systemctl --version >= 251, enable the three timers, list-timers quoted
-- [ ] 5.11 [human] Test alert mail delivered once with no secret value
+- [x] 5.10 [human] Install units on the server, systemctl --version >= 251, enable the three timers, list-timers quoted — zrobione 2026-11-11: install-ops 10 zmian z e445f6a, systemd 255, timery włączone; list-timers: daily czw 04:00 UTC (05:00 Warsaw), friday pt 05:00 UTC, check pt 08:15 UTC
+- [x] 5.11 [human] Test alert mail delivered once with no secret value — zrobione 2026-11-11: ai-digest-alert@ai-digest-check.service.service exit 0, `notify-failure: sent`, mail w odebranych, brak sekretu w dzienniku
 - [ ] 5.12 [human] First real daily run observed with its journal (answers video-verdict-summary 5.9, observability-fixes 6.13, failed-item-retries #2)
 - [ ] 5.13 [human] First Friday send observed by 09:00, 07:30 no-op, check reports sent with no alarm
-- [ ] 5.14 [human] Accept the same-VPS independent check against PRD FR-012's literal text, or ask for an off-server check
-- [ ] 5.15 [human] Confirm schedule times, missed-Friday policy and the 7-day stuck-video bound, or change one
+- [x] 5.14 [human] Accept the same-VPS independent check against PRD FR-012's literal text, or ask for an off-server check — decyzja właściciela 2026-11-11: ten sam VPS zaakceptowany, pod warunkiem codziennego testu gotowości SMTP z alarmem (follow-up #14)
+- [x] 5.15 [human] Confirm schedule times, missed-Friday policy and the 7-day stuck-video bound, or change one — decyzja właściciela 2026-11-11: bez zmian (05:00, pt 06:00/07:30, pt 09:15, zaległy piątek pon–czw tylko alarm, limit 7 dni)
