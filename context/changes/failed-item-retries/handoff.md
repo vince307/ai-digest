@@ -1,18 +1,18 @@
 # Handoff — `failed-item-retries` (slice S-08)
 
-Written by the `/10x-new` step of autonomous run `2026-11-11-s05-s08-s06`. The change folder and `change.md` exist;
-no research, plan or code yet. The next agent must not treat the roadmap block as current: `change.md` § "Roadmap
-claims checked against the repo" corrects it (summary failures leave no row; nothing repeats in the digest, items
-are held forever instead).
+Written by the `/10x-research` step of autonomous run `2026-11-11-s05-s08-s06`. `research.md` answers the attempt
+model, migration shape, digest path, 429 handling and the floor count; no plan or code yet. The next agent must not
+count `auth`/`limit` summarise outcomes as item attempts, and must not change the `digest_items.section` CHECK
+without the populated-v4 rebuild proof (research recommends not changing it at all).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/failed-item-retries`, cut from `main` at `57c75ca` |
-| Commits | 1 on the branch: `docs(failed-item-retries): change identity (autonomous run)` |
+| Commits | 2 on the branch: change identity, `docs(failed-item-retries): research` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a (no `plan.md` yet) |
 | Working tree | clean after the commit |
 
@@ -20,7 +20,8 @@ are held forever instead).
 
 | Path | What it is |
 |---|---|
-| `context/changes/failed-item-retries/change.md` | Change identity: repo-now analysis of failures (transcripts, summaries, digest), roadmap-claim correction table, migration expectation (0005), triggered follow-ups with scope, autonomous decisions incl. the retry limit |
+| `context/changes/failed-item-retries/research.md` | Research: attempt model per stage, migration 0005 shape, digest predicate + render suffix, 429/auth path, floor count on a DB copy, rebuild prototype, proposed 5–6 phases, open questions |
+| `context/changes/failed-item-retries/change.md` | Frontmatter only: `status: new → preparing`, `updated` |
 | `context/changes/failed-item-retries/handoff.md` | This file |
 
 ## 3. Verification
@@ -28,42 +29,38 @@ are held forever instead).
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/failed-item-retries` |
-| `test ! -e context/changes/failed-item-retries` before `mkdir` | passed (change id unique; no archive folder of that id) |
+| `cp` of `data/ai-digest.db{,-wal,-shm}` to an absolute scratchpad root, then read-only `sqlite3` on the copy | copy at `user_version` 3; `transcripts`: 4 rows, all `ok`, `attempts = 1`; `blocked`/`error` with `attempts ≥ 3`: **0**; `data/` never opened |
+| `digest_items` CHECK rebuild prototype on a separate copy (0004 applied, 3 claims inserted, `foreign_keys = ON`, one transaction) | rows kept 2+1, `foreign_key_check` empty, new value accepted, FK still enforced; prototype file deleted |
 | Lint / typecheck / Vitest / build | not run: docs-only step, no code changed (baseline on main: see agent contract) |
 
 ## 4. Next command
 
-`/10x-research failed-item-retries`
+`/10x-plan failed-item-retries`
 
 ## 5. Open
 
-- Research questions (see `change.md` Notes and Autonomous decisions 1–3):
-  - where an exhausted summary failure is listed in the digest (`digest_items.section` `CHECK` in migration 0004;
-    `src/core/digest/render.ts` `renderDigest`), and the Polish wording;
-  - the shape of migration 0005 for summary failures (`src/core/db/summaries.ts` `createSummaryStore`
-    `waitingForSummary`, `countNoTranscript`);
-  - whether `blocked` attempts should count (`src/core/run-transcripts.ts` `BLOCKED_STREAK_LIMIT`,
-    `src/core/db/transcripts.ts` `waitingVideos`);
-  - flood on first deploy: how many rows already have `attempts ≥ 3` — count on a **copy** of the database under a
-    scratchpad `AI_DIGEST_ROOT`, never `data/` (follow-up `2026-11-11-markdown-weekly-digest` #4);
-  - an `error` streak stop in `runTranscripts` (follow-up `2026-11-10-video-transcripts` #10, open half).
-- `[human]` rows the plan must carry: the retry limit value (3); 6.14 rate-limit stop confirmed or reversed
-  (`src/core/summarise/agent.ts` `limit`, `run-summarise.ts` `runSummarise`); digest wording for exhausted summary
-  failures if it deviates from „Bez transkryptu”.
-- Follow-ups triggered by S-08: table in `change.md` (observability-fixes #5, #23, 6.14; markdown-weekly-digest #3,
-  #4; video-transcripts #1, #10; video-verdict-summary #4; first-video-fetch-review #2 out of scope).
-- No `DESIGN-GAP` (phase 1 has no UI).
+- `[human]` rows the plan must carry: limit value 3 (PRD Open Question 4); 6.14 keep the stop on 429, never
+  counted (`src/core/summarise/agent.ts` `attempt`, `src/core/run-summarise.ts` `runSummarise`); wording for
+  exhausted summary failures (`src/core/digest/render.ts` `renderDigest`, suffix under „⚠️ Bez transkryptu”).
+- Plan choices: record an `error` row when `attempt` throws in `runTranscripts` (otherwise never counted); one
+  `blocked|error` streak vs two; order `waitingVideos`/`waitingForSummary` by attempts first (spreads an outage).
+- Risk: a 429 surfacing as an exception is `kind: "retry"` in `agent.ts` `attempt` and would count.
+- Floor count holds for the local copy only; the production database was not observed.
+- Overlap with S-06 in `render.ts` / `db/digests.ts`: keep the render change to one line.
+- Out of scope: pending premieres (first-video-fetch-review #2), T-6 403 labelling (observability #21), per-run cap.
 
 ## 6. Autonomous decisions
 
-Recorded in full (chosen, rejected, why, what would change it) in `change.md` `## Autonomous decisions`:
-
-1. Retry limit **3** failed attempts per item and stage; account-wide failures (rate limit, auth) never count.
-   Would change: S-07 cadence other than weekly, logs showing late recoveries, or the maintainer's answer.
-2. `blocked` counts toward the limit (lean). Would change: research showing a blocked run spends more than the
-   streak's 3 attempts, or `blocked` being IP-wide.
-3. Migration 0005 expected (additive summary-failure table). Would change: an existing column that can carry it.
-4. 6.14: keep the stop on 429, do not count it as an item attempt. Would change: maintainer reversal or a 429 that
-   clears in seconds.
-5. Next step `/10x-research` (prompt-fixed; open codebase questions). Would change: research already on disk.
-6. Polish title; 7. roadmap not edited (the skill does not own it).
+1. **Scope fixed from `change.md` without asking.** Rejected: asking (contract). Would change: a maintainer note on
+   disk.
+2. **Recommend reusing section `no_transcript` + a Polish suffix for exhausted summary failures.** Rejected: new
+   section value (needs a `digest_items` rebuild and a heading absent from PRD/plan § 5; the rebuild itself was
+   proven feasible). Why: PRD FR-013 names only „Bez transkryptu”; minimal S-06 overlap. Would change: the
+   maintainer wanting a separate section.
+3. **Recommend `blocked` counts, mitigated by ordering waiting lists by attempts.** Rejected: excluding `blocked`.
+   Why: the counter already includes it and a blocked run stops after 3; reordering avoids exhausting the same
+   oldest videos in repeated outages. Would change: logs showing `blocked` that clears after the 3rd try.
+4. **Floor count by `cp` of the three files, not `sqlite3 .backup`.** Why: `.backup` opens `data/`. Would change:
+   nothing.
+5. **Phase drivers proposed as `tdd`** (store/runner seams with temp SQLite and injected deps). Would change: the
+   planner finding a phase without a test seam.
