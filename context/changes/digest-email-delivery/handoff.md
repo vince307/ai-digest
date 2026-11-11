@@ -1,28 +1,30 @@
 # Handoff — `digest-email-delivery` (slice S-06)
 
-Written by the `/10x-research digest-email-delivery` step of autonomous run `2026-11-11-s05-s08-s06`. Research is on
-disk (`research.md`, status complete); `change.md` moved `new` → `preparing`; no plan or code yet. The next agent
-must not get wrong: SMTP has no idempotency, so "send then write `sent_at`" alone violates test-plan risk #6 — the
-research recommends a `send_started_at` marker (migration `0006`) and an automatic path that never re-sends an
-uncertain week; and HTML must come from markdown-it with `html: false` (marked passes `<script>` through).
+Written by the `/10x-plan digest-email-delivery` step of autonomous run `2026-11-11-s05-s08-s06`. `plan.md` (4
+phases, 32 Progress rows) and `plan-brief.md` are on disk; `change.md` is `planned`; roadmap S-06 is `planning`; no
+code yet. The next agent must not get wrong: the automatic `send` path is at-most-once through the `send_started_at`
+marker (migration 0006) written before any SMTP traffic — only `send <week>` may send a sent or uncertain week — and
+the run never writes real credentials; production sending stays inactive until the owner's `[human]` row 4.12.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/digest-email-delivery`, cut from `main` at `6efc7c5` |
-| Commits | 2 on top of `6efc7c5`: `docs(digest-email-delivery): change identity (autonomous run)`, `docs(digest-email-delivery): research` |
+| Commits | 3 on top of `6efc7c5`: change identity, research, `docs(digest-email-delivery): plan` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/digest-email-delivery/research.md` | source-backed research: library pins + pnpm release-age window, markdown-it vs marked escaping experiment, smtp-server fake (127.0.0.1, STARTTLS), send/idempotency options A/B/C, sent-week + older-week rule, subject count, fail-closed config + redaction, server secrets path, image, proposed phases, open questions |
-| `context/changes/digest-email-delivery/change.md` | frontmatter only: `status: preparing`, `updated: 2026-11-11` |
+| `context/changes/digest-email-delivery/plan.md` | full plan: Phase 1 deps + composition (tdd), Phase 2 migration 0006 + send state + sent-week rule (tdd), Phase 3 `send [<week>]` over SMTP (tdd), Phase 4 ops/docs/image/live check/seam sweep (impl); `## Autonomous decisions`; `## Progress` |
+| `context/changes/digest-email-delivery/plan-brief.md` | two-page brief with the key-decisions table |
+| `context/changes/digest-email-delivery/change.md` | frontmatter `status: planned` |
+| `context/foundation/roadmap.md` | S-06 `proposed` → `planning` (At a glance row and item body) |
 | `context/changes/digest-email-delivery/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,52 +32,52 @@ uncertain week; and HTML must come from markdown-it with `html: false` (marked p
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/digest-email-delivery` |
-| `pnpm config get minimumReleaseAge` | `undefined` (no explicit setting); pnpm 12.18.0 `CHANGELOG.md`: built-in default 1440 min, non-strict |
-| `npm view <pkg> time` (nodemailer, smtp-server, markdown-it, marked, @types/*) | publish dates recorded in research § 1; chosen pins ≥ 13 days old |
-| Scratchpad experiment `s06exp/exp.mjs` (nodemailer 10.3.1, smtp-server 3.21.3, markdown-it 15.0.3, marked 18.1.3) | markdown-it `html:false` escaped `<div>`/`<script>`/`<img onerror>` and refused `javascript:`; marked passed them through; fake SMTP on 127.0.0.1 accepted a send (250), EAUTH 535 message carried the user but not the password, `requireTLS` vs no STARTTLS → ETLS |
-| Scratchpad `s06exp/tls.mjs` | STARTTLS with smtp-server built-in cert: sent with `tls.rejectUnauthorized:false`, `ESOCKET certificate has expired` without it |
-| lint / typecheck / Vitest / build | not run: docs-only step, no product code changed, nothing installed in the repo |
+| `metadata-guard.mjs inspect` / `mark-planned --expected-sha256 2bb46005…` | `{"changed":true}`; `change.md` status `planned` |
+| `grep -c '^- \[ \]' plan.md` | 32 = 6 + 5 + 6 + 15 Success Criteria bullets (one-to-one) |
+| `validate-rule-files.sh` | PASS (13 files, 110 paths) |
+| `scripts/ci-local.sh --log 9f1624dd7dab90ec379af155bc01448852b564ce gate` / `image` | `Test Files  38 passed (38)`; `PASS: build-digest in the image: Polish header` (cited in row 4.11) |
+| Docker CLI reference `docker run --env-file` (WebFetch) | documents `<variable>=value` and `#` comments only at line start; says nothing about quotes → `[human]` row says "no quotes" |
+| lint / typecheck / Vitest / build | not run: docs-only step, no product code changed |
 
-No deliberate break: research step, no test written.
+No deliberate break: planning step, no test written.
 
 ## 4. Next command
 
-`/10x-plan digest-email-delivery`
+`/10x-plan-review digest-email-delivery`
 
 ## 5. Open
 
-- Plan decisions listed in `research.md` `## Open Questions`: the "certainly not delivered" error whitelist that
-  clears `send_started_at`; automatic `send` with no `digests` row for the current week (exit 1 vs 2, S-07 contract);
-  send an empty week (recommended yes); one `MAIL_TO` vs a list; `send <week>` on an unbuilt week (recommended exit 2);
-  cite Docker docs for `--env-file` quoting in the `[human]` row.
-- Plan § 5 says `marked`; research recommends `markdown-it` (escaping). The plan records the substitution.
-- Pins: `nodemailer@10.3.1`, `markdown-it@15.0.3` (dependencies), `smtp-server@3.21.3` (devDependency); no `@types/*`;
-  after `pnpm add`, `git diff --exit-code pnpm-workspace.yaml` must pass (pnpm's default silently adds excludes).
-- Follow-ups in scope: markdown-weekly-digest #1, #2, #8 (`context/archive/2026-11-11-markdown-weekly-digest/follow-ups/review-fixes.md`);
-  conditional: failed-item-retries #7 (fires if `src/core/digest/render.ts` is edited, e.g. to export the summary-line
-  helper; fix in `createDigestStore` `weekEntries`); markdown-weekly-digest #7 + observability-fixes #14 fire if
-  `scripts/image-smoke.sh` gets the `send` fail-closed check.
-- `[human]` rows the plan must carry: (a) append `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`,
-  `MAIL_TO` to `/opt/ai-digest/secrets.env` on the server (`root:root` 600, no quotes), then one `docker run
-  --env-file … build-digest` + `send <week>`; (b) confirm inbox, not spam. Production stays inactive until (a).
-- `deploy/README.md` § 7 ("tylko dwa sekrety") must be updated by the slice.
-- No `DESIGN-GAP` (phase 1 has no UI).
+- `[human]` rows in `plan.md` Phase 4: 4.12 activate sending (six variables in `/opt/ai-digest/secrets.env`, no
+  quotes, `root:root` 600, `build-digest` then `send <week>` by hand); 4.13 inbox vs spam after the first real send;
+  4.14 confirm/reverse product decisions; 4.15 markdown-it instead of `marked` (against `ai-digest-2-PLAN.md` § 5).
+- Follow-ups the plan closes in Phase 4: markdown-weekly-digest #1, #2, #7, #8; observability-fixes #14 (image smoke
+  edited). Carried: failed-item-retries #7 (`createDigestStore` `weekEntries`; `render.ts` deliberately not edited).
+- Expected test delta: baseline 38 files / 749 tests → + 3 files (`src/core/mail/compose.test.ts`,
+  `src/core/mail/smtp.test.ts`, `src/core/run-send.test.ts`), + new tests in `db.test.ts`, `digests.test.ts`,
+  `run-build-digest.test.ts`.
+- Live check (Phase 4 § 5) relies on `NODE_EXTRA_CA_CERTS` + a self-signed `IP:127.0.0.1` cert so the real CLI keeps
+  certificate verification on; if that fails, fall back to a scratchpad script calling `runSend` with the injected
+  `tls` deps and record it.
+- No `DESIGN-GAP`; no `lessons.md`.
 
 ## 6. Autonomous decisions
 
-1. **markdown-it (`html: false`) over marked** for HTML. Why: observed escaping of raw HTML and `javascript:` links
-   with no extra dependency; marked needs a sanitiser. Rejected: marked + DOMPurify/custom renderer. Would change: a
-   requirement to render raw HTML from the Markdown (none exists).
-2. **nodemailer 10.3.1 / smtp-server 3.21.3**, not latest. Why: smtp-server 3.21.3 pins nodemailer 10.3.1 (one copy);
-   both 13 days old, clear of pnpm's 1-day default. Rejected: 10.5.0/3.21.4 (1 day old → silent exclude). Would
-   change: a security advisory on 10.3.1.
-3. **Recommend migration 0006 `send_started_at`** (option B). Why: test-plan risk #6 forbids relying on "write after
-   send". Rejected: A (at-least-once), C (document only). Would change: the owner accepting rare duplicates.
-4. **Sent week: build claims nothing; older unsent week: leave + report + explicit send.** Rejected: relabel to next
-   week, fold claims, auto-send stale weeks. Would change: S-07 needing catch-up sends.
-5. **Subject count parsed from the stored file's summary line.** Rejected: re-render (mail ≠ file), store counts
-   (extra migration). Would change: the summary line format changing.
-6. **Fake SMTP = `smtp-server` on 127.0.0.1:0.** Rejected: `node:net` sink, json/stream transports. Would change:
-   none foreseen.
-7. Delegation: the skill suggests parallel sub-agents; the scope was one subsystem plus three libraries already
-   narrowed by `change.md`, so research ran locally. No `AskUserQuestion` used; no `lessons.md` exists.
+1. **Marker-clear rule** widened from research: explicit 4xx/5xx reply to any command (incl. end of `DATA`), or
+   `ECONFIG`/`EDNS`/`ETLS`/`EAUTH`/`ENOAUTH`/`EENVELOPE`, or connect errors at `CONN` clear `send_started_at`; all
+   else keeps it. Rejected: research's list (a 554 at `DATA` would force a manual step), clear-on-any-error. Would
+   change: a provider seen delivering despite a refusal.
+2. **Automatic `send` without a current-week row → exit 1** (S-07 contract). Rejected: exit 2. Would change: S-07
+   wanting a distinct code.
+3. **Send an empty week; one `MAIL_TO`; subject `AI Digest W<ww> — <n> warto obejrzeć` (two-digit week, bare
+   count); `send <week>` on an unbuilt week → exit 2; explicit re-send overwrites `sent_at`, certain failure restores
+   the previous marker.** Would change: the owner's answer in row 4.14.
+4. **Sent/uncertain week takes no claims; older unsent week reported and sent only explicitly** (research). Would
+   change: S-07 needing catch-up.
+5. **`render.ts` not edited** (subject parser in `compose.ts`, round-trip tested) → failed-item-retries #7 carried.
+   Would change: a reviewer wanting the helper exported from `render.ts`.
+6. **All three deps added in Phase 1** (one install, one `pnpm-workspace.yaml` and lockfile proof). Would change:
+   a reviewer wanting nodemailer/smtp-server added in Phase 3 where they are first used.
+7. **Four phases, three `tdd` + one `impl`**. Would change: Phase 4 nearing the context limit.
+8. **No `AskUserQuestion`, no subagents**: the skill's complexity/budget/structure questions replaced by the plan's
+   `## Autonomous decisions` (complexity MEDIUM). Roadmap status edit committed with the plan (step prompt overrides
+   the skill's "leave uncommitted").
