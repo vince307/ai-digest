@@ -50,7 +50,7 @@ health check, off-server check, audit EF-1/EF-5/SE-7, any production engine run 
 
 systemd timer → `ai-digest-<mode>.service` (oneshot, root) → `/usr/local/sbin/ai-digest-run <mode>`: reads
 `APP_TAG` from `deploy.env`, takes `flock`, runs each engine step in a hardened read-only container (secrets
-env-file, data mount, tmpfs Claude home; proxy env-file for transcripts only), exit = worst step. Non-zero →
+env-file only for steps that read a secret, data mount, tmpfs Claude home; proxy env-file for transcripts only), exit = worst step. Non-zero →
 `OnFailure=ai-digest-alert@%n.service` → wrapper `alert` → `journalctl` of that invocation → container
 `notify-failure` → SMTP.
 

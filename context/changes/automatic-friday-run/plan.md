@@ -35,15 +35,20 @@ From `research.md` (anchors are file + symbol):
   in the `Dockerfile`. Never exercised read-only with a real call.
 - **Exit codes** (research § 4): every step returns 0 / 1 / 2; `send` auto loop `if (r.stop) return worst` returns
   before the current week with no line naming it (#10, audit SE-6); the outer `catch` prints `send: <error>`
-  naming no week (#6). `AGENTS.md`'s `send` entry is stale (claims older weeks are never auto-sent and a
-  `send: unsent older week=` line that no longer exists).
+  naming no week (#6). `AGENTS.md`'s `send` entry already describes the older-week catch-up (commit `433c1c6`; plan
+  review F3 corrected an earlier "stale" claim) — it only lacks the new `not tried` line.
 - **Rule R** (`src/core/pending-failures.ts` `createPendingFailures`, used by `runTranscripts` and `runSummarise`):
   environment failures are pending and counted only when another video passes, so a queue holding only stuck
   videos is retried daily without bound (#9). `waitingVideos` (`src/core/db/transcripts.ts`) and
   `waitingForSummary` (`src/core/db/summaries.ts`) return no age; `items.seen_at` is `NOT NULL` (migration 0001);
   the `ok` transcript row's `last_attempt_at` is the time the video started waiting for a summary.
-- **Mail**: `readMailConfig`, `createTransport`, `redactor` in `src/core/mail/smtp.ts`; `redactor` masks only the
-  SMTP fields, not `YOUTUBE_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`.
+- **Mail**: `readMailConfig`, `createTransport`, `redactor` in `src/core/mail/smtp.ts`; `redactor(config: MailConfig)`
+  takes the config (not a value list) and masks only the SMTP fields, not `YOUTUBE_API_KEY` or
+  `CLAUDE_CODE_OAUTH_TOKEN`.
+- **Failure lines today**: transcripts per-video lines end ` counted=pending` on `blocked`/`error`; there is no
+  batch-level `catch` in `runTranscripts` (try/finally), only the per-video `catch` (which may leave the failure
+  unrecorded, `record=failed`). Summarise failing lines end ` class=environment` / ` class=item` (nothing for
+  auth/limit) and carry no `counted=` suffix.
 - **Sent fact**: `createDigestStore(db).digest(week)` → `{week, path, sentAt, sendStartedAt}`; `isoWeek(now)` in
   `src/core/digest/week.ts` gives the Europe/Warsaw label.
 - **CI**: `scripts/ci-local.sh` `job_ops_check` shellchecks every `deploy/*.sh` (the `case` `*` matches `/`), runs
@@ -114,10 +119,12 @@ aggregates exit codes and never parses engine output.
 - **Age bound (#9)**: `WaitingVideo` gains `waitingSince` (`items.seen_at`); `SummaryCandidate` gains
   `waitingSince` (the `ok` transcript's `last_attempt_at`). `STUCK_AFTER_MS = 7 * 24 * 3600_000` lives next to
   `ATTEMPT_LIMIT` in `src/core/db/attempts.ts`. In a **batch**, a failure that rule R would hold (transcripts
-  `blocked`/`error` incl. the batch `catch`; summarise `environment`) of a video with
+  `blocked`/`error` incl. the per-video `catch` when its uncounted row was recorded — an unrecorded failure is never
+  counted; summarise `environment`) of a video with
   `now - waitingSince >= STUCK_AFTER_MS` is counted at once instead of pending (transcripts: record uncounted, then
-  `countAttempt`; summarise: `recordFailure`), so a later `stopped:` cannot drop it. The failing line ends
-  ` counted=age` instead of ` counted=pending`; the existing `counted`/`exhausted` lines follow. A single-id run is
+  `countAttempt`; summarise: `recordFailure`), so a later `stopped:` cannot drop it. The transcripts failing line ends
+  ` counted=age` instead of ` counted=pending`; the summarise failing line gains ` counted=age` after its
+  ` class=environment`; the existing `counted`/`exhausted` lines follow. A single-id run is
   unchanged (never counts an environment failure). Auth/limit summarise failures stay uncounted.
 - **Wrapper modes and exits**: `ai-digest-run daily|friday|check|alert <unit>`. Exit = worst step exit (0/1/2);
   3 = the wrapper could not run a step (no valid `APP_TAG`, image absent, `secrets.env` missing, lock timeout,
@@ -127,17 +134,24 @@ aggregates exit codes and never parses engine output.
 - **Engine container line** (every step; the probe's flags plus data, secrets and a Claude home):
   `timeout --kill-after=30 <step timeout> docker run --rm --name ai-digest-run-<step> --pull never --read-only
   --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000
-  --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 --env-file /opt/ai-digest/secrets.env
+  --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 [--env-file /opt/ai-digest/secrets.env]
   -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
   -v /opt/ai-digest/root:/srv/ai-digest [--env-file <proxy env, transcripts only>] ghcr.io/vince307/ai-digest:<tag>
-  <step>`. Step timeouts: fetch 900 s, transcripts 3600 s, summarise 3600 s, build-digest 300 s, send 300 s,
-  check-sent 120 s, notify-failure 120 s (`-i`, no data mount). `docker rm -f` of a leftover name before each step.
+  <step>`. `secrets.env` only for the steps that read a secret — `fetch` (YouTube key), `summarise` (Claude token),
+  `send` and `notify-failure` (SMTP); never for `transcripts` (third-party text, proxy), `build-digest`, `check-sent`
+  (plan review F6: least privilege). Step timeouts: fetch 900 s, transcripts 3600 s, summarise 3600 s, build-digest
+  300 s, send 300 s, check-sent 120 s, notify-failure 120 s (`-i`, no data mount). `docker rm -f` of a leftover name
+  before each step.
 - **Proxy env-file**: the five lines of `cmd_probe_transcripts`, written with bash builtins under `umask 077` to
   `/opt/ai-digest/.run-env.XXXXXX`, removed by the one EXIT trap. `read_tag` and `read_proxy_file` are copied
   verbatim from `deploy/ops/ad-ops-root` (no sourcing between root scripts); a Vitest case asserts the two function
-  bodies are byte-identical.
-- **Lock**: `daily` `flock -w 1800`, `friday` `flock -w 5400` on `/opt/ai-digest/.run.lock` (never deleted); `check`
-  and `alert` take no lock. Service `TimeoutStartSec`: daily 3 h, friday 2 h, check 10 min, alert 10 min.
+  bodies are byte-identical. Under the lock, before the first step, leftover `.run-env.*` files of a SIGKILLed run are
+  deleted (`find "$APP_DIR" -maxdepth 1 -name '.run-env.*' -type f -delete`, as `cmd_probe_transcripts` does).
+- **Lock**: `daily` `flock -w 1800`, `friday` `flock -w 4800` on `/opt/ai-digest/.run.lock` (never deleted); `check`
+  and `alert` take no lock. The Friday wait ends 80 min after the start, so the 06:00 attempt gives up by 07:20 —
+  before the 07:30 elapse, which systemd would otherwise merge into the still-activating service and lose (plan
+  review F2) — and the 07:30 attempt by 08:50. Service `TimeoutStartSec`: daily 3 h, friday 2 h, check 10 min, alert
+  10 min.
 - **Weekday gate**: `friday` and `check` proceed only when `TZ=Europe/Warsaw date +%u` is 5, 6 or 7 (same ISO week as
   that Friday); otherwise `run: mode=<m> missed: started on weekday <n> after the Friday slot; run build-digest and
   send by hand`, exit 1.
@@ -145,7 +159,11 @@ aggregates exit codes and never parses engine output.
   against the three service names, reads `journalctl _SYSTEMD_INVOCATION_ID=$MONITOR_INVOCATION_ID -o cat
   --no-pager` (fallback when the variable is absent: `journalctl -u <unit> --since -6h -n 300 -o cat`, with a line
   saying so), keeps the last 500 lines, and pipes them to `notify-failure --unit <unit> --status
-  <MONITOR_EXIT_STATUS|unknown>`.
+  <MONITOR_EXIT_STATUS|unknown>`. The alert must not share the failed run's cause (plan review F1): when `APP_TAG` is
+  none/invalid or its image is absent, `alert` falls back to the newest locally present `ghcr.io/vince307/ai-digest`
+  image (`docker image ls --format` on that repository only, tag validated as 40 hex) and prints
+  `run: mode=alert fallback image=<tag> (reason)`; only with no local image or no `secrets.env` does it exit 3
+  without mail (Known risks).
 - **`check` mode** also prints `run: timer=<name> enabled=<…> active=<…>` for the daily and Friday timers before
   `check-sent`, so a disabled schedule is named in the alarm.
 
@@ -176,7 +194,8 @@ week. The stale `AGENTS.md` `send` entry is corrected.
 - transcripts batch (`now` fixed): three `blocked` in a row where the first video was seen 7 days + 1 s ago and the
   others 1 day ago → `stopped:`, the old video's row at attempts +1 (read from the table), the others unchanged,
   its line ends ` counted=age`, `uncounted=2`; seen exactly 7 days ago → counted (`>=`); 7 days − 1 s → pending;
-  an old video at attempts 2 → `exhausted` line and `exhausted=1`; a batch `catch` throw on an old video → counted;
+  an old video at attempts 2 → `exhausted` line and `exhausted=1`; a throw caught by the per-video `catch` on an old
+  video → counted, unless its row write failed (`record=failed` → nothing counted);
 - summarise batch: same shape with `environment` failures and `summary_failures` rows; an old video's `limit` or
   `auth` failure stays uncounted; single id of an old video with an environment failure → no row (unchanged);
 - send (local `smtp-server`): W45 certain with RCPT 550 + W46 built → the existing `marker=cleared` line, then
@@ -202,10 +221,9 @@ suffix ` counted=age`; send lines `send: week=<label> not tried: an older week's
 **File**: `AGENTS.md` (`pnpm run transcripts`, `pnpm run summarise`, `pnpm run send` entries)
 
 **Intent**: Transcripts/summarise: a failure of a video waiting ≥ 7 days (transcripts: since it was collected;
-summarise: since its transcript) is counted even in an outage batch (` counted=age`). Send: replace the stale
-"prints `send: unsent older week=<label>` … never sent automatically" text with the real rule (certain older weeks
-sent oldest first before the current week; an uncertain one alarms; the first older-week failure stops the run and
-prints the current week's `not tried` line).
+summarise: since its transcript) is counted even in an outage batch (` counted=age`). Send: the entry already states
+the older-week rule; add that the first older-week failure prints the current week's `not tried` line and that the
+outer error line names the week.
 
 ### Success Criteria:
 
@@ -264,8 +282,9 @@ whether the current week was sent.
 **Files**: `src/core/run-notify-failure.ts` (new), `src/core/run-check-sent.ts` (new), `src/core/cli.ts`,
 `src/core/mail/smtp.ts` (only if a shared helper is needed)
 
-**Intent**: `notify-failure` reuses `readMailConfig`, `createTransport`, `redactor` and adds the values of
-`YOUTUBE_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` (when set, non-empty) to the redaction of the body,
+**Intent**: `notify-failure` reuses `readMailConfig`, `createTransport`, `redactor` (which takes the `MailConfig`) and
+composes it with a value-list masker for `YOUTUBE_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` (when set,
+non-empty; longest value first) applied to the body,
 subject and every output line; reads stdin to its end. `check-sent` opens the database (same root rules as the other
 commands) and reads `createDigestStore(db).digest(isoWeek(now).label)`. Both lazy-imported in `cli.ts` like `send`;
 the CLI allowlist gains both names.
@@ -326,14 +345,18 @@ the fixed `PATH`); the docker stub logs its argv and exits with a per-step code 
   1; summarise exit 2 → exit 2; proxy file `set` → `--env-file <tmp>` only on `transcripts`, the file holds the five
   lines and is gone after the run, the proxy value never appears in output or argv; proxy `none` → no proxy env-file;
   proxy `invalid` → transcripts skipped with a line naming the reason, the other two run, exit 3;
+  `--env-file <secrets.env>` on `fetch`, `summarise`, `send`, `notify-failure` only (never on `transcripts`,
+  `build-digest`, `check-sent`); a leftover `.run-env.x` file in the app dir is gone after a daily run;
 - friday: `build-digest` then `send` with no argument; build exit 1 → send runs; build exit 2 → send skipped, exit 2;
   `date +%u` stub 1 → `missed` line, no docker call, exit 1; stub 6 → runs;
-- check: prints the two `run: timer=` lines from the `systemctl` stub, runs `check-sent` with no secrets env-file
-  needed beyond `secrets.env`; exit = its exit; weekday gate as friday;
+- check: prints the two `run: timer=` lines from the `systemctl` stub, runs `check-sent` with no `secrets.env`
+  env-file; exit = its exit; weekday gate as friday;
 - alert: `alert ai-digest-daily.service` with `MONITOR_INVOCATION_ID`/`MONITOR_EXIT_STATUS` set → `journalctl` stub
   called with `_SYSTEMD_INVOCATION_ID=<id>`, docker `-i … notify-failure --unit ai-digest-daily.service --status 1`
   receives the journal on stdin (tail 500); without `MONITOR_INVOCATION_ID` → the fallback `journalctl -u` call and a
-  line saying so; `alert evil.service` or no unit → exit 2, no docker call;
+  line saying so; `alert evil.service` or no unit → exit 2, no docker call; `APP_TAG` invalid or its image absent
+  with another 40-hex image of the repository present (`docker image ls` stub) → `fallback image=` line and
+  `notify-failure` runs on that image; no local image → exit 3, no mail container;
 - refusals before docker: `deploy.env` missing or a non-40-hex `APP_TAG` → exit 3; `secrets.env` missing → exit 3;
   `flock` stub failing → `run: mode=daily lock busy` exit 3; image absent (`docker image inspect` stub) → exit 3;
 - repeat-safety: across all modes no docker argv contains `--force`, a week label, or `send` with an argument;
@@ -408,7 +431,9 @@ followed by an argument, or a week label.
 `/etc/systemd/system/` (644 root:root) with `install_file`; run `systemctl daemon-reload` only when a unit changed and
 `/run/systemd/system` exists (systemd is PID 1); never `enable`/`start` anything (note line pointing at
 `deploy/README.md` § 15). The test (header updated: systemd tools are installed, PID 1 is not systemd) installs
-`systemd` in the container, asserts files/modes, runs `systemd-analyze verify` on the seven units and fails on any
+`systemd` in the container, asserts files/modes, runs `systemd-analyze verify` on the seven units (the alert
+template through an instance name, e.g. `ai-digest-alert@ai-digest-daily.service.service`, if verify refuses the bare
+template file — plan review F5) and fails on any
 output line containing `Unknown key`/`Unknown section` or a non-zero exit, asserts `systemd-analyze calendar` of each
 `OnCalendar` value exits 0, asserts no unit is enabled (`/etc/systemd/system/timers.target.wants/` has no
 `ai-digest-*`), and keeps "second run: no changes".
@@ -424,12 +449,15 @@ installer`. Gate command unchanged in form: `docker run --rm -v "$PWD:/src:ro" u
 `deploy/ops/install-ops.test.sh`
 
 **Intent**: A no-argument command printing, for the three timers, `timer=<name> enabled=<…> active=<…>
-next=<…> last=<…>` from `systemctl show` and the last 30 lines of `journalctl -t ai-digest-run -o cat` that start
-with `run: ` (wrapper identity lines only — no engine output). Lets a later agent observe the first runs without
-widening write rights.
+next=<…> last=<…>` from `systemctl show` and the last 30 lines of `journalctl -t ai-digest-run -o cat --no-pager`
+that match `^run: mode=(daily|friday|check|alert) ` (wrapper identity lines only — engine output, including raw
+error text at line start, never matches), each passed through `tr -cd '[:print:]'` and cut to 300 chars. Lets a later
+agent observe the first runs without widening write rights. Fixed argv only: no caller input reaches `systemctl` or
+`journalctl` (the case arm rejects arguments, like `status`).
 
-**Contract**: `ad-ops runs`, exit 0 printed, 2 usage; in `usage()`; dry-run argv covered by `ad-ops.test.ts`; the
-installer test calls it through the forced command (no systemd → `enabled=unknown`, exit 0).
+**Contract**: `ad-ops runs`, exit 0 printed, 2 usage; in `usage()`; dry-run argv covered by `ad-ops.test.ts`
+(including `runs x` → exit 2 and an engine line starting `run:` without `mode=` filtered out); the installer test
+calls it through the forced command (no systemd → `enabled=unknown`, exit 0).
 
 #### 4. Image smoke
 
@@ -487,7 +515,8 @@ owner's `[human]` rows (installation, first runs, FR-012 acceptance).
 
 #### 1. Runbook
 
-**File**: `deploy/README.md` (§ 1 file list, § 3 installer note, § 7 schedule sentence, new § 15 „Harmonogram (S-07)”)
+**File**: `deploy/README.md` (§ 1 file list, § 3 installer note, § 7 schedule sentence, § 8 proof block: the `help`
+comment lists `runs` and one `ssh ad-ops runs` proof line, new § 15 „Harmonogram (S-07)”)
 
 **Intent**: § 15 in Polish: what runs when (table of the three timers, Europe/Warsaw), the exit rule and failure mail,
 the check and its limit (no alarm when the VPS or its SMTP is down), exact install commands — copy `deploy/`, `sudo
@@ -628,7 +657,18 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 - **SE-7**: an older week without its file makes `send` exit 2 every Friday → a weekly failure mail until the batched
   audit fix (loud, accepted).
 - **Mail volume**: ≤ 1 daily + ≤ 2 Friday + 1 alarm per week; a stuck video is bounded by the 7-day age rule.
-- **Lock wait**: a daily run longer than 90 min makes the 06:00 Friday run fail (mail) and the 07:30 retry send.
+- **Lock wait**: a daily run still holding the lock at 07:20 (only a late `Persistent` catch-up can: its step
+  timeouts sum to ~2 h 17 min) makes the 06:00 Friday run fail (mail) and the 07:30 retry send.
+- **The alert can stay silent** (plan review F1): with no local engine image at all, `secrets.env` missing, the
+  SMTP host down, or the alert unit itself failing (no `OnFailure=` on the template) nothing is mailed; the journal
+  and `ssh ad-ops runs` still show it. The `APP_TAG`/image-absent case falls back to the newest local image.
+- **Age bound counts from collection, not from the first failure** (plan review F8): videos collected before the
+  timers are installed (the 15 accepted on the server since 2026-11-11) count at their first outage failure once
+  they are 7 days old, so a 3-day Pi outage right after a late installation can exhaust them. Accepted with
+  `[human]` 5.15; `transcripts <id>` overrides the limit.
+- **Phase sizes** (plan review F9): Phase 4 (nine rows, three Docker-based checks) is the heaviest phase; kept whole
+  because its parts share the installer test. If its agent nears the context limit, `ad-ops runs` (4.9 + its
+  `ad-ops.test.ts` case) is the piece to hand to a continuation.
 
 ## Autonomous decisions
 
@@ -674,6 +714,9 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
   sub-agents**: research answered the codebase questions; complexity HIGH (systemd, root wrapper, two commands,
   ~20 follow-ups); the skill's complexity/budget/structure questions are replaced by these decisions (unattended run).
 - **Roadmap sync**: S-07 row and body → `planning`, committed with the plan (step prompt).
+- **Plan review (2026-11-11)** applied F1 (alert image fallback), F2 (Friday lock wait 4800 s), F3 (current-state
+  corrections), F4 (`ad-ops runs` filter + README § 8), F5 (template verify), F6 (secrets only where read), F7
+  (`.run-env.*` cleanup); F8, F9 under Known risks (`reviews/plan-review.md`).
 
 ## Progress
 
