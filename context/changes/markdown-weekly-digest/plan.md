@@ -82,7 +82,7 @@ repeated. One item's error never stops the build. Reader-facing text is Polish; 
 Data first (migration 0004 + digest store with the membership rules and their lost/repeated tests on a real
 temporary database), then the pure week/date/render layer (golden Markdown), then the command that ties them in one
 transaction, then the image proof (Polish ICU inside the image), then docs, follow-ups, live check on a copied
-database and the seam sweep. Phases 1–3 are test-first (logic absent, a failing test leads); 4–5 are image, docs
+database and the seam sweep. Phases 1–3 are test-first (logic absent, a failing test leads); Phase 4 is image, docs
 and live work. Every phase is green on its own.
 
 ## Critical Implementation Details
@@ -94,7 +94,10 @@ and live work. Every phase is green on its own.
   returned as `invalid` (never claimed). Everything else accepted-and-unclaimed is **held**, counted by reason:
   `pending` (filter_status pending), `no_row`, `blocked`, `error`, `no_captions_young`, `no_summary` (ok transcript,
   no summary). The 48 h window must be the same constant as `NO_CAPTIONS_WINDOW_MS` (export it, do not copy it).
-- **Order in one transaction** (`db.transaction`): read eligible → upsert `digests` row for the week (insert, or set
+- **Order in one transaction** (`db.transaction(fn).immediate()` — the write lock is taken before the eligible read,
+  so a concurrent build, e.g. a manual run during the cron run, waits `busy_timeout` and then reads the other build's
+  committed claims instead of failing on a stale WAL snapshot; the `item_id` PRIMARY KEY stays the last line of
+  defence): read eligible → upsert `digests` row for the week (insert, or set
   `built_at` keeping `created_at`) → insert claims → read the week's entries → render → `writeFileAtomic`. A throw
   anywhere rolls back claims and the digest row. The commit happens after the file is written (the reverse
   failure — file written, commit failed — leaves no claims; the next build re-renders the same items).
@@ -126,11 +129,15 @@ membership rules (test-plan risk #2: each item in exactly one digest).
 **Intent**: Pin the schema and every boundary case before writing them; all on temporary files.
 
 **Contract**: cases —
-- migrations: "fresh open reaches user_version 4" replaces the 3 case; the 0002 proof asserts `user_version` 4;
+- migrations: "fresh open reaches user_version 4" replaces the 3 case; the 0002 proof asserts `user_version` 4 and
+  `migrate(old)` → 3, the 0003 proof `user_version` 4 and `migrate(old)` → 2 (both call the real `migrate`, so both
+  move with 0004);
   new "applies 0004 to a populated v3 database, keeps every row and leaves digests empty": a v3 database (via
   `migrate` with a directory holding only 0001–0003) with an accepted video, its `ok` transcript and its summary, a
   `pending` item and a `too_short` item → real `migrate` applies 1, `user_version` 4, every row and column intact,
-  `digests` and `digest_items` `count(*) = 0`; then on that same database: claiming the video into week `2026-W46`
+  `digests` and `digest_items` `count(*) = 0`; then on that same database, **after `old.pragma("foreign_keys =
+  ON")`** (the proof opens it with a bare `new Database`, where foreign keys are off; `openDatabase` turns them on in
+  production): claiming the video into week `2026-W46`
   succeeds, a second claim into `2026-W47` → `UNIQUE`/`PRIMARYKEY` constraint error (one item in one digest),
   `DELETE FROM items` of the video removes its claim (CASCADE), week `2026-46` and section `x` → `CHECK constraint
   failed`, a claim for a week with no `digests` row → `FOREIGN KEY constraint failed`. "throws on a database newer
@@ -183,7 +190,7 @@ Summary } | { ok: false; reason: string } | null }`.
 
 - Red first: with only the tests changed, `node_modules/.bin/vitest run src/core/db` fails on the new cases (`digests.test.ts` fails as a whole on the missing module); every other test file passes
 - Green: `node_modules/.bin/vitest run src/core/db` passes
-- Deliberate break + meta-check: (a) append `INSERT INTO digests SELECT '2026-W01', 'x', seen_at, seen_at, NULL FROM items LIMIT 1;` to `0004` → the populated-v3 proof goes red while the fresh-open case stays green (meta-check: the proof sees a statement that only differs on data); (b) make `digest_items.item_id` a plain column with a composite key `(week, item_id)` → the two-weeks claim case and R4 go red (meta-check: the schema, not the store, enforces one digest per item); (c) drop `ON DELETE CASCADE` → the cascade case red; (d) replace the claim test in `eligible` (`NOT EXISTS digest_items`) with `i.seen_at > <last built_at>` → L2 (late premiere) and R1 go red (meta-check: the timestamp boundary research rejected is caught by the lost and repeated tests); (e) remove `no_captions` age condition → the 47 h case red. Each restored
+- Deliberate break + meta-check: (a) append `INSERT INTO digests SELECT '2026-W01', 'x', seen_at, seen_at, NULL FROM items LIMIT 1;` to `0004` → the populated-v3 proof goes red while the fresh-open case stays green (meta-check: the proof sees a statement that only differs on data); (b) make `digest_items.item_id` a plain column with a composite key `(week, item_id)` → the two-weeks claim case and R4 go red (meta-check: the schema, not the store, enforces one digest per item); (c) drop `ON DELETE CASCADE` → the cascade case red; (d) replace the claim test in `eligible` (`NOT EXISTS digest_items`) with `i.seen_at > <last built_at>` → L1 and L2 (late summary, late premiere) go red (lost); (d2) replace it with `s.created_at > <last built_at>` → R1 (the `--force` re-save) goes red (repeated) (meta-check: each timestamp boundary research rejected is caught — `seen_at` loses items and does not repeat them, `created_at` repeats them, so one break per failure mode); (e) remove `no_captions` age condition → the 47 h case red. Each restored
 - Local gate green in contract order: `pnpm lint`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false`; `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled; baseline + 1 file); `pnpm build`
 
 #### Manual Verification:
@@ -293,6 +300,10 @@ cases end-to-end through two real files.
   W46's file is not rewritten by the W47 build (mtime/content unchanged);
 - same-week rebuild: a second build in W46 with one newly ready item → W46 file lists old + new, `added=1`, no
   duplicate claim; a third build with nothing new → `added=0`, same file content;
+- **concurrent builds** (two connections on the same temporary file): (i) a second connection holds `BEGIN
+  IMMEDIATE` and the build's connection has `busy_timeout = 0` → exit 2, message on `err`, no file, no `digests` row,
+  no claims; (ii) a build through connection B after connection A's build committed in the same week → `added=0`
+  for A's items, B's file lists A's items once (no repeat across connections);
 - empty build (nothing eligible, new week) → file with `0 nowych …` and `Brak nowych pozycji…`, exit 0;
 - containment: one corrupt summary among valid ones → file written without it, `item=<id> skipped reason=<…>` on
   `err`, `skipped=1`, exit 1, item unclaimed; after a valid `save`, the next build lists it; missing
@@ -333,16 +344,18 @@ for symmetry); `RunBuildDigestDeps { root: string; openDatabase: (path: string) 
 
 ---
 
-## Phase 4: Polish digest inside the engine image
+## Phase 4: Image proof, docs, follow-ups, live check and seam sweep
 
 Driver: impl
-Driver why: an image smoke addition proven by building and running the image, with no logic a unit test can lead.
+Driver why: an image smoke addition proven by building and running the image, documentation, follow-up records, a live run on a copied database and cleanup — no logic a failing unit test could lead.
 Full e2e in phase gate: no
 
 ### Overview
 
 Prove that the image (full ICU expected in `node:22.22.3-bookworm-slim`) renders Polish month names and that
-`build-digest` runs there on a fresh root.
+`build-digest` runs there on a fresh root; then what agents read, what later slices inherit, the live proof on a copy
+of the author's database, and the cleanup of seams left by Phases 1–3. (Plan-review merged the former thin image
+phase into this one: a single script edit does not need its own agent session.)
 
 ### Changes Required:
 
@@ -359,36 +372,7 @@ build-digest >/dev/null && cat /srv/ai-digest/digest/*.md'`); the first line mus
 **Contract**: new line `PASS: build-digest in the image: Polish header` (via the script's `ok`); `fail` with the
 first line quoted otherwise; header comment lists the check.
 
-### Success Criteria:
-
-#### Automated Verification:
-
-- ICU in the image, observed directly (sandbox disabled): `docker build --platform linux/amd64 -t ai-digest:local .` then `docker run --rm --entrypoint node ai-digest:local -e 'console.log(new Intl.DateTimeFormat("pl-PL",{timeZone:"Europe/Warsaw",day:"numeric",month:"long",year:"numeric"}).formatRange(new Date("2026-10-28T10:00Z"),new Date("2026-11-03T10:00Z")))'` prints `28 października – 3 listopada 2026`; output quoted in the handoff
-- `scripts/image-smoke.sh ai-digest:local` prints `PASS: build-digest in the image: Polish header` and `ALL PASSED`
-- Deliberate break + meta-check: change `listopada` … the month list to English month names in the regex → the smoke fails with the header quoted; restore (meta-check: the check reads the rendered file, so a non-ICU build that printed `November` or `M11` would fail it)
-- shellcheck as in `AGENTS.md` Commands (sandbox disabled) reports nothing
-- Local gate green in contract order (baseline + Phases 1–3 delta, no new file); `pnpm build`
-
-#### Manual Verification:
-
-- [reviewer] (CI at ship) `scripts/ci-local.sh --log <PR head sha> image` has a line matching `^PASS: build-digest in the image: Polish header$` and the line `ALL PASSED` — `ALL PASSED` was seen in `scripts/ci-local.sh --log 6a6e1f7cf959f334fcfafbd2a6f87aceda2350b6 image`
-
----
-
-## Phase 5: Docs, follow-ups, live check and seam sweep
-
-Driver: impl
-Driver why: documentation, follow-up records, a live run on a copied database and cleanup, with no logic a failing test could lead.
-Full e2e in phase gate: no
-
-### Overview
-
-What agents read, what later slices inherit, the live proof on a copy of the author's database, and the cleanup of
-seams left by Phases 1–4.
-
-### Changes Required:
-
-#### 1. Agent docs
+#### 2. Agent docs
 
 **File**: `AGENTS.md`
 
@@ -398,7 +382,7 @@ claims in `digest_items`; same-week rebuild appends; `blocked`/`error` held unti
 as `fetch`. Project Structure: `run-build-digest.ts`, `digest/` (`week.ts`, `render.ts`), `db/` holds `digests.ts`
 (the `digests` and `digest_items` store, migration 0004).
 
-#### 2. Follow-ups
+#### 3. Follow-ups
 
 **File**: `context/changes/markdown-weekly-digest/follow-ups/review-fixes.md` (new)
 
@@ -410,9 +394,11 @@ real digest: if the first digest is unreadably long, a one-time floor (`--since`
 slice (recorded, not edited in their archives): `2026-11-07-first-video-fetch` "Digest membership and `pending`
 rows"; `2026-11-07-first-video-fetch-review` #2 `seen_at` half; `2026-11-10-video-verdict-summary` #5 (labels);
 digest halves of `#8` (`get` validation — done on the digest read path) and `2026-11-11-observability-fixes` #10 /
-#23 (raw-id fallback, held count).
+#23 (raw-id fallback, held count). Recorded as still open, with the reason (plan-review F8): `2026-11-10-video-transcripts` #6
+(the digest prints no language) and `2026-11-11-observability-fixes` #24 (the digest reads stored summaries, not
+`agent.ts` output); #8's writer-side parts.
 
-#### 3. Live check (temporary root, copied database)
+#### 4. Live check (temporary root, copied database)
 
 **Intent**: `ROOT=<absolute literal path under the scratchpad>/s05-live`; guard `[ -n "$ROOT" ]` and that it is not
 the repo; copy the database read-only (`new Database("data/ai-digest.db", { readonly: true }).backup("$ROOT/data/
@@ -422,7 +408,7 @@ the summary and `held:` lines of both runs, the produced file's header and count
 and their entry counts (`grep -c`), and the exit codes. Never print summary text beyond the header block. Confirm
 `data/ai-digest.db` mtime unchanged and no `digest/` under the repo. Remove `$ROOT` afterwards.
 
-#### 4. Seam sweep
+#### 5. Seam sweep
 
 **Intent**: One definition each of `isoWeek`, `warsawDate`, `NO_CAPTIONS_WINDOW_MS`, the label `@` strip and the
 Markdown escape; no copy of `channelLabels`; no stale comment saying the digest or `digests` table does not exist;
@@ -433,14 +419,19 @@ the project structure; usage line in `cli.ts` names `build-digest`.
 
 #### Automated Verification:
 
+- ICU in the image, observed directly (sandbox disabled): `docker build --platform linux/amd64 -t ai-digest:local .` then `docker run --rm --entrypoint node ai-digest:local -e 'console.log(new Intl.DateTimeFormat("pl-PL",{timeZone:"Europe/Warsaw",day:"numeric",month:"long",year:"numeric"}).formatRange(new Date("2026-10-28T10:00Z"),new Date("2026-11-03T10:00Z")))'` prints `28 października – 3 listopada 2026`; output quoted in the handoff
+- `scripts/image-smoke.sh ai-digest:local` prints `PASS: build-digest in the image: Polish header` and `ALL PASSED`
+- Deliberate break + meta-check (image): change the month list in the regex to English month names → the smoke fails with the header quoted; restore (meta-check: the check reads the rendered file, so a non-ICU build that printed `November` or `M11` would fail it)
+- shellcheck as in `AGENTS.md` Commands (sandbox disabled) reports nothing
 - Seam sweep: `rg -c "pnpm run build-digest" AGENTS.md` ≥ 1; `rg -n "0004|digest_items" AGENTS.md` ≥ 1 line; `rg -n "export function isoWeek|export function warsawDate|NO_CAPTIONS_WINDOW_MS =" src/core` one definition each; `rg -n "function channelLabels" src` one; `rg -n "toBe\(3\)" src/core/db/db.test.ts` shows no `user_version` assertion; `follow-ups/review-fixes.md` has ≥ 3 `Trigger:` lines
 - `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` prints PASS
 - Scope: `git diff main --stat` lists only `src/core/**`, `package.json`, `scripts/image-smoke.sh`, `AGENTS.md`, `context/foundation/roadmap.md` and the change dir
-- Deliberate break + meta-check: rename the command to `pnpm run digest-build` in `AGENTS.md` → the `rg -c` check prints 0; restore (meta-check: the check reads the command, not just the file)
+- Deliberate break + meta-check (docs): rename the command to `pnpm run digest-build` in `AGENTS.md` → the `rg -c` check prints 0; restore (meta-check: the check reads the command, not just the file)
 - Local gate green in contract order (sandbox disabled for Vitest; baseline + all deltas: +4 files, + the new tests); `pnpm build`
 
 #### Manual Verification:
 
+- [reviewer] (CI at ship) `scripts/ci-local.sh --log <PR head sha> image` has a line matching `^PASS: build-digest in the image: Polish header$` and the line `ALL PASSED` — `ALL PASSED` was seen in `scripts/ci-local.sh --log 6a6e1f7cf959f334fcfafbd2a6f87aceda2350b6 image`
 - [reviewer] Live check on a temporary absolute root with a copied database (never `data/`): first build exit 0 or 1 with the header and counts quoted, second build `added=0` with the same file; `data/ai-digest.db` mtime unchanged; no repo `digest/` created
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <PR head sha> gate` has a line matching `Test Files .*passed` and none matching `Test Files .*failed` — seen as `Test Files  34 passed (34)` in `scripts/ci-local.sh --log 6a6e1f7cf959f334fcfafbd2a6f87aceda2350b6 gate`
 - [human] Read the first real digest (built from your own database, e.g. `pnpm run build-digest` on a copy): is it readable as a Friday decision list? If the first one is too long (no floor, FR-009 literal), decide whether S-08/S-07 adds a one-time floor
@@ -462,12 +453,12 @@ is an absolute literal path (profile § 8 trap: `$TMPDIR` differs between sandbo
 
 - `db.test.ts`, `digests.test.ts`: migration 0004 on a populated v3 database, constraints (one digest per item,
   CASCADE, CHECKs, FK), eligibility, held reasons, lost and repeated cases on temporary files.
-- `run-build-digest.test.ts`: two-build lost/repeated cases through real files, same-week rebuild, containment,
-  rollback on write failure, the real entry point under `tsx`.
+- `run-build-digest.test.ts`: two-build lost/repeated cases through real files, same-week rebuild, concurrent builds
+  on two connections, containment, rollback on write failure, the real entry point under `tsx`.
 
 ### Manual Testing Steps:
 
-1. Reviewer: Phase 4 image smoke locally; Phase 5 live check; CI rows at ship.
+1. Reviewer: Phase 4 image smoke locally and the live check; CI rows at ship.
 2. Maintainer: the two `[human]` rows.
 
 ## Performance Considerations
@@ -505,14 +496,25 @@ populated-v3 proof test is the data proof.
   Recorded as a follow-up, not handled here.
 - **A `no_transcript` claim later summarised** (via `transcripts <id>` + `summarise`) stays listed only under its
   claimed week; the summary stays in the archive (FR-014). Accepted edge.
-- **ICU in the image** is expected, not yet observed; Phase 4 observes it before anything ships.
+- **ICU in the image** is expected, not yet observed; Phase 4 observes it before anything ships. The CI smoke only
+  exercises the single-date header (a fresh root has no items); the `formatRange` two-date form is observed once,
+  locally, by Phase 4's direct `docker run … node -e` line (plan-review F7).
+- **File written, commit failed** (plan-review F5): the file is written inside the transaction, so a commit failure
+  after a successful write leaves a file whose items are unclaimed. In the same week the next build re-renders them;
+  if the week rolls over first, the orphan `<week>.md` has no `digests` row and S-06 sends by `digests` row, so it is
+  never sent, but the items then also appear in the next week's file. Accepted: a SQLite commit failure after a
+  successful synchronous write is very unlikely; S-06 must send only weeks with a `digests` row.
+- **`ON DELETE CASCADE` on `digest_items.item_id`** (plan-review F6): only `deletePending` deletes items today, and
+  claims hold only accepted items, so nothing removes a claim. A future command deleting accepted items would drop
+  their claims and let a re-inserted id appear again; such a command must be reviewed against membership.
 
 ## Autonomous decisions
 
-- **Five phases as research proposed, week merged with renderer** (tdd ×3, impl ×2). Rejected: separate week and
-  renderer phases (both pure, one agent finishes them); a combined image+docs phase (the image proof needs its own
-  build and gate). Would change it: Phase 1's agent nearing its context limit (cut: migration + proof first, store
-  second).
+- **Four phases (plan-review merged the image phase into the docs/live phase)**, week merged with renderer (tdd ×3,
+  impl ×1). Rejected: separate week and renderer phases (both pure, one agent finishes them); a separate image phase
+  (one script edit plus one build; plan-review judged it too thin for its own agent session — the Docker build runs
+  inside the merged phase's gate). Would change it: Phase 1's agent nearing its context limit (cut: migration +
+  proof first, store second), or the image build failing in a way that needs its own debugging session.
 - **Membership by claim (`digest_items.item_id` PRIMARY KEY)**, from research. Rejected: any timestamp boundary.
   Would change it: S-06 requiring membership fixed at send time.
 - **Header range = min–max Warsaw publication date of listed items**; empty digest → the build date alone.
@@ -545,7 +547,10 @@ populated-v3 proof test is the data proof.
 - **Image proof as a new smoke check** plus a direct `docker run … node -e` line in Phase 4; the CI row cites
   `ALL PASSED` seen in ci-local@6a6e1f7 and a regex for the new line.
 - **Decisions against the PRD's literal text: none.** Deviations are from `ai-digest-2-PLAN.md` § 5 layout (blank
-  lines, `; `, omitted empty sections) and open definitions (header range, empty week) → `[human]` row 5.9.
+  lines, `; `, omitted empty sections) and open definitions (header range, empty week) → `[human]` row 4.14.
+- **Concurrent builds use `.immediate()`** (plan-review F2): a manual build during the cron build waits for the
+  write lock instead of failing on a stale snapshot; covered by Phase 3's two-connection cases. Would change it: S-07
+  adding a process lock around the whole run.
 - **Roadmap S-05 → `planning` committed with this plan** (step prompt overrides the skill's "leave it uncommitted").
 - **No interview, no subagents**: research answered every codebase question; the skill's complexity/budget/structure
   questions are replaced by these decisions (unattended run; complexity MEDIUM, 0 open product questions after the
@@ -561,7 +566,7 @@ populated-v3 proof test is the data proof.
 
 - [ ] 1.1 Red first: new migration and digest store cases fail, other files pass
 - [ ] 1.2 Green: src/core/db passes
-- [ ] 1.3 Deliberate breaks (data statement in 0004, composite key, cascade, timestamp boundary, no_captions age) go red and are restored
+- [ ] 1.3 Deliberate breaks (data statement in 0004, composite key, cascade, seen_at and created_at boundaries, no_captions age) go red and are restored
 - [ ] 1.4 Local gate green (baseline + delta)
 
 #### Manual
@@ -594,7 +599,7 @@ populated-v3 proof test is the data proof.
 
 - [ ] 3.5 [reviewer] runBuildDigest writes only root digest/ and root db; no test touches repo data/ or digest/; no stack trace or env value printed
 
-### Phase 4: Polish digest inside the engine image
+### Phase 4: Image proof, docs, follow-ups, live check and seam sweep
 
 #### Automated
 
@@ -602,25 +607,16 @@ populated-v3 proof test is the data proof.
 - [ ] 4.2 Image smoke prints the build-digest PASS line and ALL PASSED
 - [ ] 4.3 Deliberate break (English month regex) fails the smoke and is restored
 - [ ] 4.4 shellcheck clean
-- [ ] 4.5 Local gate green (baseline + delta)
+- [ ] 4.5 Seam sweep: AGENTS.md command and 0004, one definition per helper, no stale user_version 3, Trigger lines
+- [ ] 4.6 validate-rule-files.sh PASS
+- [ ] 4.7 Scope: diff lists only the planned files
+- [ ] 4.8 Deliberate break (renamed command in AGENTS.md) is caught and restored
+- [ ] 4.9 Local gate green (baseline + all deltas)
 
 #### Manual
 
-- [ ] 4.6 [reviewer] (CI at ship) image log has the build-digest PASS line and ALL PASSED
-
-### Phase 5: Docs, follow-ups, live check and seam sweep
-
-#### Automated
-
-- [ ] 5.1 Seam sweep: AGENTS.md command and 0004, one definition per helper, no stale user_version 3, Trigger lines
-- [ ] 5.2 validate-rule-files.sh PASS
-- [ ] 5.3 Scope: diff lists only the planned files
-- [ ] 5.4 Deliberate break (renamed command in AGENTS.md) is caught and restored
-- [ ] 5.5 Local gate green (baseline + all deltas)
-
-#### Manual
-
-- [ ] 5.6 [reviewer] Live check on a temporary root with a copied database: header and counts quoted, second build added=0, data/ untouched
-- [ ] 5.7 [reviewer] (CI at ship) gate log Test Files passed, none failed
-- [ ] 5.8 [human] Read the first real digest; decide whether a one-time floor is needed
-- [ ] 5.9 [human] Confirm or reverse plan § 5 layout deviations and the header range, empty week and held blocked/error definitions
+- [ ] 4.10 [reviewer] (CI at ship) image log has the build-digest PASS line and ALL PASSED
+- [ ] 4.11 [reviewer] Live check on a temporary root with a copied database: header and counts quoted, second build added=0, data/ untouched
+- [ ] 4.12 [reviewer] (CI at ship) gate log Test Files passed, none failed
+- [ ] 4.13 [human] Read the first real digest; decide whether a one-time floor is needed
+- [ ] 4.14 [human] Confirm or reverse plan § 5 layout deviations and the header range, empty week and held blocked/error definitions

@@ -58,12 +58,11 @@ The image renders Polish dates. A live run on a copy of the author's database sh
 | --- | --- | --- |
 | 1. Migration 0004 + digest store (tdd) | Membership schema, proof on populated v3, lost/repeated tests | Boundary bug hidden by weak tests |
 | 2. Week, dates, renderer (tdd) | Golden Markdown, ISO week at edges | Time zone / week-year mistakes |
-| 3. `build-digest` command (tdd) | Transaction, containment, exit codes, tsx entry | Write/commit ordering |
-| 4. Image check (impl) | Polish header observed inside the image | ICU missing in the image |
-| 5. Docs, follow-ups, live check, seam sweep (impl) | AGENTS.md, follow-ups for S-06/S-08, live counts | Writing to `data/` by mistake |
+| 3. `build-digest` command (tdd) | Transaction (`.immediate()`), containment, exit codes, concurrent builds, tsx entry | Write/commit ordering |
+| 4. Image proof, docs, follow-ups, live check, seam sweep (impl) | Polish header in the image, AGENTS.md, follow-ups for S-06/S-08, live counts | ICU missing in the image; writing to `data/` by mistake |
 
 **Prerequisites:** S-04 done (summaries stored); Docker for Phase 4; a readable `data/ai-digest.db` to copy.
-**Estimated effort:** ~5 agent sessions, one per phase.
+**Estimated effort:** ~4 agent sessions, one per phase (plan-review merged the image phase into the docs/live phase).
 
 ## Open Risks & Assumptions
 
