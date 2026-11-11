@@ -1,0 +1,324 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createDigestStore, type DigestStore, type HeldReason } from "./digests";
+import { createItemStore, type NewItem } from "./items";
+import { openDatabase, type Db } from "./open";
+import { createSummaryStore } from "./summaries";
+import { createTranscriptStore } from "./transcripts";
+import type { TranscriptStatus } from "../transcripts/types";
+
+let dir: string;
+let db: Db;
+let store: DigestStore;
+
+const NOW = new Date("2026-11-13T05:00:00Z");
+const LATER = new Date("2026-11-20T05:00:00Z");
+
+const noHeld = (over: Partial<Record<HeldReason, number>> = {}): Record<HeldReason, number> => ({
+  pending: 0,
+  no_row: 0,
+  blocked: 0,
+  error: 0,
+  no_captions_young: 0,
+  no_summary: 0,
+  ...over,
+});
+
+const addItem = (over: Partial<NewItem> & { id: string }) =>
+  createItemStore(db).insertItem({
+    sourceId: "UC1",
+    title: `Title ${over.id}`,
+    url: `https://www.youtube.com/watch?v=${over.id}`,
+    publishedAt: "2026-11-01T00:00:00Z",
+    seenAt: "2026-11-07T06:00:00Z",
+    kind: "video",
+    durationSec: 600,
+    audioLanguage: null,
+    filterStatus: "accepted",
+    ...over,
+  });
+
+const addTranscript = (id: string, status: TranscriptStatus) =>
+  createTranscriptStore(db).recordAttempt(
+    id,
+    status === "ok"
+      ? { status, mechanism: "primary", language: "en", trackKind: "manual", text: "hello", chars: 5 }
+      : { status },
+    "2026-11-10T00:00:00Z",
+  );
+
+const summary = (over: Record<string, unknown> = {}) => ({
+  tldr: "t",
+  whats_new: ["a"],
+  for_whom: "f",
+  verdict: "watch" as const,
+  verdict_reason: "r",
+  highlights: [],
+  tags: [],
+  ...over,
+});
+
+const save = (id: string, over: Record<string, unknown> = {}, createdAt = "2026-11-10T01:00:00Z") =>
+  createSummaryStore(db).save({
+    itemId: id,
+    summary: summary(over),
+    model: "m1",
+    promptSha256: "h1",
+    inputChars: 100,
+    trimmed: false,
+    usage: null,
+    costUsd: null,
+    createdAt,
+  });
+
+const rawSummary = (id: string, json: string) =>
+  db
+    .prepare(
+      `INSERT OR REPLACE INTO summaries (item_id, verdict, json, model, prompt_sha256, input_chars, trimmed, created_at)
+       VALUES (?, 'watch', ?, 'm', 'h', 1, 0, '2026-11-10T01:00:00Z')`,
+    )
+    .run(id, json);
+
+/** An accepted video with an ok transcript and a valid summary. */
+const ready = (id: string, over: Partial<NewItem> = {}, sum: Record<string, unknown> = {}) => {
+  addItem({ id, ...over });
+  addTranscript(id, "ok");
+  save(id, sum);
+};
+
+const readyIds = (now = NOW) => store.eligible(now).ready.map((r) => r.id);
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "aidigest-"));
+  db = openDatabase(join(dir, "t.db"));
+  store = createDigestStore(db);
+});
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("eligibility", () => {
+  it("lists a summarised video in the summary section", () => {
+    ready("v1");
+    expect(store.eligible(NOW)).toEqual({
+      ready: [{ id: "v1", section: "summary" }],
+      invalid: [],
+      held: noHeld(),
+    });
+  });
+
+  it("lists unavailable, age_restricted and an old no_captions video under no_transcript", () => {
+    addItem({ id: "u1" });
+    addTranscript("u1", "unavailable");
+    addItem({ id: "a1", publishedAt: "2026-11-02T00:00:00Z" });
+    addTranscript("a1", "age_restricted");
+    addItem({ id: "n1", publishedAt: "2026-11-11T04:00:00Z" }); // 49 h before NOW
+    addTranscript("n1", "no_captions");
+    expect(store.eligible(NOW).ready).toEqual([
+      { id: "u1", section: "no_transcript" },
+      { id: "a1", section: "no_transcript" },
+      { id: "n1", section: "no_transcript" },
+    ]);
+  });
+
+  it("holds a no_captions video younger than 48 h", () => {
+    addItem({ id: "n2", publishedAt: "2026-11-11T06:00:00Z" }); // 47 h before NOW
+    addTranscript("n2", "no_captions");
+    const r = store.eligible(NOW);
+    expect(r.ready).toEqual([]);
+    expect(r.held).toEqual(noHeld({ no_captions_young: 1 }));
+  });
+
+  it("holds the rest with the right reasons and ignores filtered items and posts", () => {
+    addItem({ id: "p1", filterStatus: "pending", durationSec: null });
+    addItem({ id: "r1" }); // accepted, no transcript row
+    addItem({ id: "b1" });
+    addTranscript("b1", "blocked");
+    addItem({ id: "e1" });
+    addTranscript("e1", "error");
+    addItem({ id: "s1" });
+    addTranscript("s1", "ok"); // ok transcript, no summary
+    addItem({ id: "x1", filterStatus: "too_short" });
+    addItem({ id: "x2", filterStatus: "too_old" });
+    addItem({ id: "post1", kind: "post" });
+    const r = store.eligible(NOW);
+    expect(r.ready).toEqual([]);
+    expect(r.invalid).toEqual([]);
+    expect(r.held).toEqual(noHeld({ pending: 1, no_row: 1, blocked: 1, error: 1, no_summary: 1 }));
+  });
+
+  it("orders by published_at, then id", () => {
+    ready("b", { publishedAt: "2026-11-02T00:00:00Z" });
+    ready("a", { publishedAt: "2026-11-02T00:00:00Z" });
+    ready("c", { publishedAt: "2026-11-01T00:00:00Z" });
+    expect(readyIds()).toEqual(["c", "a", "b"]);
+  });
+
+  it("reports corrupt and schema-invalid summaries as invalid, not eligible", () => {
+    addItem({ id: "c1" });
+    addTranscript("c1", "ok");
+    rawSummary("c1", "{not json");
+    addItem({ id: "c2" });
+    addTranscript("c2", "ok");
+    rawSummary("c2", JSON.stringify({ tldr: "only" }));
+    const r = store.eligible(NOW);
+    expect(r.ready).toEqual([]);
+    expect(r.invalid.map((i) => i.id)).toEqual(["c1", "c2"]);
+    expect(r.invalid.every((i) => i.reason.length > 0)).toBe(true);
+  });
+});
+
+describe("lost items (the boundary is the claim, not a timestamp)", () => {
+  const buildA = () => {
+    const first = store.eligible(NOW).ready;
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", first, NOW);
+    return first.map((r) => r.id);
+  };
+
+  it("L1: summarised after build A, published and seen before it, appears in build B", () => {
+    ready("v0");
+    addItem({ id: "late", seenAt: "2026-11-05T00:00:00Z" });
+    addTranscript("late", "ok");
+    expect(buildA()).toEqual(["v0"]);
+    save("late", {}, "2026-11-14T00:00:00Z");
+    expect(readyIds(LATER)).toEqual(["late"]);
+  });
+
+  it("L2: pending at build A, accepted later with its old seen_at, appears in build B", () => {
+    ready("v0");
+    addItem({ id: "prem", filterStatus: "pending", durationSec: null, seenAt: "2026-11-05T00:00:00Z" });
+    buildA();
+    createItemStore(db).resolvePending("prem", 900, null, "accepted");
+    addTranscript("prem", "ok");
+    save("prem");
+    expect(readyIds(LATER)).toEqual(["prem"]);
+  });
+
+  it("L3: blocked at build A, ok with a summary later, appears in build B", () => {
+    ready("v0");
+    addItem({ id: "blk" });
+    addTranscript("blk", "blocked");
+    expect(buildA()).toEqual(["v0"]);
+    addTranscript("blk", "ok");
+    save("blk");
+    expect(readyIds(LATER)).toEqual(["blk"]);
+  });
+
+  it("L4: corrupt summary at build A (unclaimed), fixed later, appears in build B", () => {
+    ready("v0");
+    addItem({ id: "bad" });
+    addTranscript("bad", "ok");
+    rawSummary("bad", "{broken");
+    expect(buildA()).toEqual(["v0"]);
+    save("bad");
+    expect(readyIds(LATER)).toEqual(["bad"]);
+  });
+});
+
+describe("repeated items", () => {
+  const claimAll = (week: string, now = NOW) => {
+    store.saveDigest(week, `digest/${week}.md`, now);
+    store.claim(week, store.eligible(now).ready, now);
+  };
+
+  it("R1: a claimed item re-saved with a new created_at and verdict is not eligible again", () => {
+    ready("v1");
+    claimAll("2026-W46");
+    save("v1", { verdict: "skip" }, "2026-11-18T00:00:00Z"); // the --force path
+    expect(readyIds(LATER)).toEqual([]);
+    expect(store.entries("2026-W46").map((e) => [e.id, e.verdict])).toEqual([["v1", "skip"]]);
+  });
+
+  it("R2: nothing new in the same week gives an empty eligible set and unchanged entries", () => {
+    ready("v1");
+    ready("v2");
+    claimAll("2026-W46");
+    expect(readyIds(new Date("2026-11-14T05:00:00Z"))).toEqual([]);
+    expect(store.entries("2026-W46")).toHaveLength(2);
+  });
+
+  it("R3: a pending row deleted and re-inserted with a new seen_at is claimed once, after acceptance", () => {
+    const items = createItemStore(db);
+    addItem({ id: "p1", filterStatus: "pending", durationSec: null });
+    expect(readyIds()).toEqual([]);
+    items.deletePending("p1");
+    addItem({ id: "p1", filterStatus: "pending", durationSec: null, seenAt: "2026-11-12T00:00:00Z" });
+    expect(readyIds()).toEqual([]);
+    items.resolvePending("p1", 600, null, "accepted");
+    addTranscript("p1", "ok");
+    save("p1");
+    claimAll("2026-W46");
+    expect(store.entries("2026-W46").map((e) => e.id)).toEqual(["p1"]);
+    expect(readyIds(LATER)).toEqual([]);
+  });
+
+  it("R4: claiming an already claimed id throws", () => {
+    ready("v1");
+    claimAll("2026-W46");
+    store.saveDigest("2026-W47", "digest/2026-W47.md", LATER);
+    expect(() => store.claim("2026-W47", [{ id: "v1", section: "summary" }], LATER)).toThrow(/UNIQUE|PRIMARYKEY/);
+  });
+});
+
+describe("saveDigest", () => {
+  it("inserts on the first call and moves built_at only on the second", () => {
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.saveDigest("2026-W46", "digest/2026-W46.md", LATER);
+    expect(db.prepare("SELECT week, path, created_at, built_at, sent_at FROM digests").all()).toEqual([
+      {
+        week: "2026-W46",
+        path: "digest/2026-W46.md",
+        created_at: NOW.toISOString(),
+        built_at: LATER.toISOString(),
+        sent_at: null,
+      },
+    ]);
+  });
+});
+
+describe("entries", () => {
+  it("returns claimed items of that week with their current verdict and validated summary", () => {
+    ready("v2", { publishedAt: "2026-11-03T00:00:00Z", durationSec: 1500 }, { verdict: "skim" });
+    ready("v1", { publishedAt: "2026-11-02T00:00:00Z" });
+    addItem({ id: "n1" });
+    addTranscript("n1", "unavailable");
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", store.eligible(NOW).ready, NOW);
+    ready("w2");
+    store.saveDigest("2026-W47", "digest/2026-W47.md", LATER);
+    store.claim("2026-W47", store.eligible(LATER).ready, LATER);
+
+    const e = store.entries("2026-W46");
+    expect(e.map((x) => x.id)).toEqual(["n1", "v1", "v2"]); // published_at order
+    const v2 = e.find((x) => x.id === "v2")!;
+    expect(v2).toMatchObject({
+      title: "Title v2",
+      url: "https://www.youtube.com/watch?v=v2",
+      publishedAt: "2026-11-03T00:00:00Z",
+      durationSec: 1500,
+      sourceId: "UC1",
+      section: "summary",
+      verdict: "skim",
+      summary: { ok: true, summary: { verdict: "skim", tldr: "t" } },
+    });
+    expect(e.find((x) => x.id === "n1")).toMatchObject({ section: "no_transcript", verdict: null, summary: null });
+  });
+
+  it("marks a claimed summary that later became corrupt as not ok, keeping its verdict", () => {
+    ready("v1");
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", store.eligible(NOW).ready, NOW);
+    rawSummary("v1", "{broken");
+    const [e] = store.entries("2026-W46");
+    expect(e.verdict).toBe("watch");
+    expect(e.summary).toMatchObject({ ok: false });
+  });
+
+  it("is empty for an unknown week", () => {
+    expect(store.entries("2030-W01")).toEqual([]);
+  });
+});

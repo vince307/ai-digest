@@ -11,6 +11,7 @@
     "add-source": "tsx src/core/cli.ts add-source",
     "transcripts": "tsx src/core/cli.ts transcripts",
     "summarise": "tsx src/core/cli.ts summarise",
+    "build-digest": "tsx src/core/cli.ts build-digest",
     "probe-transcripts": "tsx src/core/cli.ts probe-transcripts"
   },
   "dependencies": {

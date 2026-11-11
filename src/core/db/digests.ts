@@ -1,0 +1,140 @@
+import { summarySchema, type Summary, type Verdict } from "../summarise/schema";
+import type { Db } from "./open";
+import { NO_CAPTIONS_WINDOW_MS } from "./transcripts";
+
+export type Section = "summary" | "no_transcript" | "post";
+export type HeldReason = "pending" | "no_row" | "blocked" | "error" | "no_captions_young" | "no_summary";
+
+export interface DigestEntry {
+  id: string;
+  title: string;
+  url: string;
+  publishedAt: string;
+  durationSec: number | null;
+  sourceId: string;
+  section: Section;
+  verdict: Verdict | null;
+  summary: { ok: true; summary: Summary } | { ok: false; reason: string } | null;
+}
+
+export interface DigestStore {
+  /** Accepted videos that are ready and not yet claimed by any digest. Membership is the claim, never a timestamp. */
+  eligible(now: Date): {
+    ready: { id: string; section: Section }[];
+    invalid: { id: string; reason: string }[];
+    held: Record<HeldReason, number>;
+  };
+  /** Inserts the digest row for a week, or moves `built_at` only. */
+  saveDigest(week: string, path: string, now: Date): void;
+  /** Claims items into a week; claiming an item that is already claimed throws. */
+  claim(week: string, items: { id: string; section: Section }[], now: Date): void;
+  entries(week: string): DigestEntry[];
+}
+
+type Validated = { ok: true; summary: Summary } | { ok: false; reason: string };
+
+function validate(json: string): Validated {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return { ok: false, reason: "summary is not valid JSON" };
+  }
+  const r = summarySchema.safeParse(parsed);
+  if (r.success) return { ok: true, summary: r.data };
+  const issue = r.error.issues[0];
+  return { ok: false, reason: `summary fails schema at ${issue?.path.join(".") || "<root>"}: ${issue?.message ?? "invalid"}` };
+}
+
+interface CandidateRow {
+  id: string;
+  publishedAt: string;
+  tStatus: string | null;
+  json: string | null;
+  filterStatus: string;
+}
+
+export function createDigestStore(db: Db): DigestStore {
+  const candidates = db.prepare(
+    `SELECT i.id, i.published_at AS publishedAt, i.filter_status AS filterStatus, t.status AS tStatus, s.json
+     FROM items i
+     LEFT JOIN transcripts t ON t.item_id = i.id
+     LEFT JOIN summaries s ON s.item_id = i.id
+     WHERE i.kind = 'video' AND i.filter_status IN ('pending', 'accepted')
+       AND NOT EXISTS (SELECT 1 FROM digest_items d WHERE d.item_id = i.id)
+     ORDER BY i.published_at, i.id`,
+  );
+  const youngNoCaptions = db.prepare(
+    "SELECT julianday(?) > julianday(?) AS young",
+  );
+  const upsertDigest = db.prepare(
+    `INSERT INTO digests (week, path, created_at, built_at) VALUES (@week, @path, @at, @at)
+     ON CONFLICT(week) DO UPDATE SET built_at = excluded.built_at`,
+  );
+  const insertClaim = db.prepare(
+    "INSERT INTO digest_items (item_id, week, section, added_at) VALUES (?, ?, ?, ?)",
+  );
+  const weekEntries = db.prepare(
+    `SELECT i.id, i.title, i.url, i.published_at AS publishedAt, i.duration_sec AS durationSec,
+            i.source_id AS sourceId, d.section, s.verdict, s.json
+     FROM digest_items d
+     JOIN items i ON i.id = d.item_id
+     LEFT JOIN summaries s ON s.item_id = i.id
+     WHERE d.week = ?
+     ORDER BY i.published_at, i.id`,
+  );
+
+  return {
+    eligible(now) {
+      const cutoff = new Date(now.getTime() - NO_CAPTIONS_WINDOW_MS).toISOString();
+      const ready: { id: string; section: Section }[] = [];
+      const invalid: { id: string; reason: string }[] = [];
+      const held: Record<HeldReason, number> = {
+        pending: 0,
+        no_row: 0,
+        blocked: 0,
+        error: 0,
+        no_captions_young: 0,
+        no_summary: 0,
+      };
+      for (const r of candidates.all() as CandidateRow[]) {
+        if (r.filterStatus === "pending") {
+          held.pending++;
+        } else if (r.json != null) {
+          const v = validate(r.json);
+          if (v.ok) ready.push({ id: r.id, section: "summary" });
+          else invalid.push({ id: r.id, reason: v.reason });
+        } else if (r.tStatus === "unavailable" || r.tStatus === "age_restricted") {
+          ready.push({ id: r.id, section: "no_transcript" });
+        } else if (r.tStatus === "no_captions") {
+          const young = (youngNoCaptions.get(r.publishedAt, cutoff) as { young: number }).young === 1;
+          if (young) held.no_captions_young++;
+          else ready.push({ id: r.id, section: "no_transcript" });
+        } else if (r.tStatus === "ok") {
+          held.no_summary++;
+        } else if (r.tStatus === "blocked" || r.tStatus === "error") {
+          held[r.tStatus]++;
+        } else {
+          held.no_row++;
+        }
+      }
+      return { ready, invalid, held };
+    },
+    saveDigest(week, path, now) {
+      upsertDigest.run({ week, path, at: now.toISOString() });
+    },
+    claim(week, items, now) {
+      const at = now.toISOString();
+      for (const it of items) insertClaim.run(it.id, week, it.section, at);
+    },
+    entries(week) {
+      return (weekEntries.all(week) as (Omit<DigestEntry, "summary" | "verdict"> & {
+        verdict: Verdict | null;
+        json: string | null;
+      })[]).map(({ json, ...rest }) => ({
+        ...rest,
+        summary: json == null ? null : validate(json),
+      }));
+    },
+  };
+}
