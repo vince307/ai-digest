@@ -1,71 +1,69 @@
 # Handoff — `failed-item-retries` (slice S-08)
 
-Written by the `/10x-tdd failed-item-retries phase 1` step of autonomous run `2026-11-11-s05-s08-s06`. Phase 1
-(transcript attempt limit and batch policy) is done test-first and committed as `dd81c5a`; phases 2–4 are untouched.
-The next agent (Phase 2, `tdd`) adds migration 0005 and the summary failure store, importing `ATTEMPT_LIMIT` from
-`src/core/db/attempts.ts`.
+Written by the `/10x-tdd failed-item-retries phase 2` step of autonomous run `2026-11-11-s05-s08-s06`. Phases 1 and 2
+are done test-first and committed (`dd81c5a`, `a47abc2`); phases 3–4 are untouched. The next agent (Phase 3) records
+summary failures through `SummaryStore.recordFailure`, never for limit/auth outcomes.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/failed-item-retries`, cut from `main` at `57c75ca` |
-| Commits | 5 on the branch: identity, research, plan, plan review, `feat(failed-item-retries): limit prób transkryptu i polityka batcha (p1)` (`dd81c5a`) plus this handoff |
+| Commits | phase 1 `dd81c5a`, phase 2 `a47abc2` (plus docs commits for handoff and sha suffixes) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 24 (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the commit |
+| `## Progress` rows remaining | 20 (`grep -c '^- \[ \]' plan.md`) |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/db/attempts.ts` | new: `ATTEMPT_LIMIT = 3`, the one home of the limit |
-| `src/core/db/transcripts.ts` | `waiting` excludes `blocked`/`error` at `attempts >= ATTEMPT_LIMIT`, orders by `COALESCE(attempts,0), published_at, id`; `countExhausted()` |
-| `src/core/run-transcripts.ts` | `FAILURE_STREAK_LIMIT` over `blocked`+`error`; `exhausted` lines; error row in the batch `catch` unless `attempt` already recorded (flag, review F2); `record=failed` note |
-| `src/core/db/transcripts.test.ts`, `src/core/run-transcripts.test.ts` | new `attempt limit` and `attempt limit and failure policy` describes; existing order, header, summary and streak cases updated |
-| `context/changes/failed-item-retries/plan.md` | Progress 1.1–1.4 ticked with `dd81c5a`; 1.5 left for the reviewer |
+| `src/core/db/migrations/0005_summary_failures.sql` | new: table `summary_failures` (PK + FK `ON DELETE CASCADE` to items, `attempts >= 1` CHECK) |
+| `src/core/db/summaries.ts` | `recordFailure`, `failure`, `countExhausted`; `save` is an upsert plus failure delete in one transaction; `waiting` excludes `attempts >= ATTEMPT_LIMIT`, orders by failures then `published_at`, `id`; reason via `sanitizeDetail(…, 500)` |
+| `src/core/db/db.test.ts` | user_version 4 to 5; new populated-v4 proof (`applies 0005 to a populated v4 database…`) |
+| `src/core/db/summaries.test.ts` | new `describe("summary failures")` |
+| `src/core/run-fetch.test.ts` | tsx entry point user_version 5 |
+| `context/changes/failed-item-retries/plan.md` | Progress 2.1–2.4 ticked; 2.5 left for the reviewer |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stub `countExhausted: () => -1`, no logic) | 13 failed in the two files, e.g. `AssertionError: expected -1 to be 2` (countExhausted), `expected [ 'v1', 'w' ] to not include 'w'` (limit), `expected [ …(6) ] to include 'stopped: 3 videos failed in a row (bl…'` (streak); all other files green |
-| GREEN | the two files: 53 passed |
-| Break a: `< @limit` to `<= @limit` | red: both `attempts 2 and not at 3` cases and the exhausted-not-attempted case; restored |
-| Break b: streak counts `blocked` only | red: the mixed-streak case; restored |
-| Break c: no `recordAttempt` in the `catch` | red: the stored-row case and `record=failed` case; the existing "summary still prints" case stayed green (meta-check: the new tests read the stored row); restored |
-| Break d: `ORDER BY published_at` only | red: the new ordering case and the updated retryable-order case; restored |
+| RED (stub store: `recordFailure` 0, `failure` undefined, `countExhausted` -1; no 0005) | 11 failed: `expected 4 to be 5` (fresh open), `expected +0 to be 1` (populated v4: `migrate` applied 0 migrations; also recordFailure), `expected -1 to be 2` (countExhausted), `expected [ 'b', 'c', 'v1', 'a' ] to deeply equal [ 'v1', 'a', 'b' ]` (waiting); the other 35 files green |
+| GREEN | `vitest run src/core/db`: 74 passed |
+| Break a: data INSERT appended to 0005 | red only the populated-v4 proof; fresh open stayed green (meta-check: the proof sees data); restored |
+| Break b: drop `ON DELETE CASCADE` | red: populated-v4 proof (cascade assertion); restored |
+| Break c: `attempts >= 0` | red: populated-v4 proof (attempts 0 case); restored |
+| Break d: failure delete before and outside the transaction | red: `a save whose upsert throws leaves the failure row`; restored |
+| Break e: `<= ?` in `waiting` | red: the waitingForSummary failures case; restored |
 | `pnpm lint` | OK |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | baseline 38 files + 0 files; Tests 724 passed (baseline 711 + 13 new) |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 38 files (baseline 38, +0); 733 tests passed (phase 1 end 724, +9) |
 | `pnpm build` | OK |
 | E2E | skipped: `Full e2e in phase gate: no`, E2E=off |
 
-The case "throw after `attempt` stored the row" (F2: `blocked` stays `blocked`, attempts +1) was green from the start:
-the old code never recorded in the `catch`; it guards the new flag, and was not claimed as a RED.
+Note: a first run inside the sandbox failed the tsx entry-point tests (network); they pass with the sandbox off.
 
 ## 4. Next command
 
-`/10x-tdd failed-item-retries phase 2`
+`/10x-tdd failed-item-retries phase 3`
 
 ## 5. Open
 
-- `[human]` rows (plan Progress): 4.11 limit 3 per item per stage (`ATTEMPT_LIMIT`); 4.12 6.14 keep the 429 stop,
-  never counted (`src/core/run-summarise.ts` `runSummarise`); 4.13 suffix „— nie udało się streścić” under
-  „⚠️ Bez transkryptu” (`src/core/digest/render.ts`). Row 1.5 is `[reviewer]`, not ticked.
+- `[reviewer]` row 2.5 not ticked. `[human]` rows 4.11 (limit 3), 4.12 (429 stop, never counted), 4.13 (digest wording).
 - Risks O1, O2 and the Phase 4 bookkeeping as in `plan.md` `## Known risks`.
-- Hooks fired no complaints; the `exhausted=K` summary suffix and header field changed the log format of
-  `transcripts` (checked no other consumer in the tests; Phase 4 sweeps docs and `scripts/image-smoke.sh`).
+- `save` now throws on a bad verdict inside a transaction (CHECK), leaving the failure row; Phase 3 should treat a
+  `save` throw as a summary failure only if the plan says so.
 
 ## 6. Autonomous decisions
 
-1. **TDD gate**: no implementation existed (no `ATTEMPT_LIMIT`, `countExhausted`); driver stays `tdd`, no redirect.
-2. **Manual gate, commit message, unrelated dirty paths, next-phase prompts** decided in place (contract rule 1):
-   planned set only (5 code/test files, `plan.md`, `change.md`), proposed-style message, stop after Phase 1.
-3. **Stub for RED**: `countExhausted` stub returned -1 so failures are assertions, not missing symbols.
-4. **`exhausted=K` in the summary** = `countExhausted()` after the batch (all accepted exhausted videos), header
-   `exhausted=M` = the same count before. Would change: the plan wanting per-run counts.
-5. **Throw in the catch still counts as status `error` in the streak and counts** even when the stored row is
-   `blocked` (flag true). Would change: a reviewer wanting the stored status used.
-6. **Streak counters reset on an ok/non-failing status**, per-run `blocked=B error=E` over the current streak only.
+1. **TDD gate**: no `summary_failures` table or store methods existed; driver stays `tdd`, no redirect.
+2. **Manual gate, commit message, dirty paths, next-phase prompts** decided in place: planned set only, proposed
+   message, stop after Phase 2.
+3. **Stub for RED**: store methods stubbed with wrong values so failures are assertions.
+4. **Reason scrubbing** reuses `sanitizeDetail(reason, 500)` from `transcripts/types.ts` (one line, userinfo
+   hidden, quotes turned to apostrophes). Would change: a wish to keep double quotes in stored reasons.
+5. **Populated-v4 proof deletes the `digest_items` claim before the item** because `digest_items` is
+   `ON DELETE CASCADE` too but the proof asserts the three tables listed in the plan; the claim row is deleted first
+   only to keep assertions simple. Would change: a reviewer wanting the claim's cascade asserted as well.
