@@ -513,11 +513,11 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 #### Automated
 
-- [x] 1.1 Red first: new transcript store and batch cases fail, other files pass
-- [x] 1.2 Green: transcripts store and run-transcripts tests pass
-- [x] 1.3 Deliberate breaks (count at once, count on stop, count at pass-less end, no exhausted on settle) go red and are restored
-- [x] 1.4 AGENTS.md transcripts entry documents uncounted failures
-- [x] 1.5 Local gate green (baseline + delta)
+- [x] 1.1 Red first: new transcript store and batch cases fail, other files pass — eb699ab
+- [x] 1.2 Green: transcripts store and run-transcripts tests pass — eb699ab
+- [x] 1.3 Deliberate breaks (count at once, count on stop, count at pass-less end, no exhausted on settle) go red and are restored — eb699ab
+- [x] 1.4 AGENTS.md transcripts entry documents uncounted failures — eb699ab
+- [x] 1.5 Local gate green (baseline + delta) — eb699ab
 
 #### Manual
 
