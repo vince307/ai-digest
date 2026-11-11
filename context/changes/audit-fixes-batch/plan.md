@@ -696,11 +696,11 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Automated
 
-- [ ] 2.1 Red first: new send cases fail, other files pass
-- [ ] 2.2 Green: run-send and db tests pass
-- [ ] 2.3 Deliberate breaks (older compose exit 2, older compose stops the run, markSent as lost connection, response unredacted) go red and are restored
-- [ ] 2.4 AGENTS.md send entry: skipped line exit 1, no exit-2 text for an older week
-- [ ] 2.5 Local gate green (baseline + delta)
+- [x] 2.1 Red first: new send cases fail, other files pass — 7021ed4
+- [x] 2.2 Green: run-send and db tests pass — 7021ed4
+- [x] 2.3 Deliberate breaks (older compose exit 2, older compose stops the run, markSent as lost connection, response unredacted) go red and are restored — 7021ed4
+- [x] 2.4 AGENTS.md send entry: skipped line exit 1, no exit-2 text for an older week — 7021ed4
+- [x] 2.5 Local gate green (baseline + delta) — 7021ed4
 
 #### Manual
 
