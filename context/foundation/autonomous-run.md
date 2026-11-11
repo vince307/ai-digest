@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-11       # § 8: $TMPDIR / AI_DIGEST_ROOT trap, Vitest needs the sandbox off (run 2026-11-10-s03-s04)
+updated: 2026-11-11
 env: context/foundation/autonomous-run.env
 ---
 
@@ -78,7 +78,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Jobs that must be green on the merge sha (`CI_JOBS`) | `gate ops-check image` |
 | CI reported through commit statuses (`CI_STATUS_CONTEXT`) | `ci-local` |
 | Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | `scripts/ci-local.sh {sha}` |
-| CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | `scripts/ci-local.sh --log {sha} {job}` |
+| CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | `scripts/ci-local.sh --log {sha} {job}` — `{sha}` is always the full 40-hex sha: a short sha prints usage and exits 0, so a plan row citing it proves nothing (run 2026-11-11-s05-s08-s06) |
 | Image workflow (informational) | `Image` (`.github/workflows/image.yml`): dispatch-only. A dispatch on `main` (`gh workflow run Image --ref main`) lints, tests and pushes `ghcr.io/vince307/ai-digest:<sha>`; a fallback GHCR path since F-02 (Deploy builds and pushes its own image). Not `CI_WORKFLOW`, not in `CI_JOBS`; the run never dispatches it |
 | Deploy provider | the maintainer's own server: workflow `Deploy` (`.github/workflows/deploy.yml`) starts on a `ci-local` `success` status for the `main` head (gated by repo variable `DEPLOY_ENABLED=true`, set 2026-11-10), builds and pushes the image and deploys it through the narrow `ad-deploy` account; runbook `deploy/README.md` § 13 |
 | Deploy a merged sha (`DEPLOY_CMD`, `{sha}`) | `scripts/prod-deploy.sh wait {sha}`: deploys nothing itself; running `CI_RUN_CMD` on the merge sha already started `Deploy`. It waits (≤ 30 min) for that status-triggered run, requires its `deploy` job `success`, then runs `prod-verify.sh`. Exit 0 production runs the sha; 1 the run failed/never deployed/timed out or verify mismatch; 4 GitHub or `ad-ops` unreachable |
