@@ -797,7 +797,7 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 #### Manual
 
 - [x] 5.9 [reviewer] (CI at ship) gate log Test Files 45 passed, none failed — CI ci-local@ce4e69e
-- [ ] 5.10 [human] Install units on the server, systemctl --version >= 251, enable the three timers, list-timers quoted
+- [x] 5.10 [human] Install units on the server, systemctl --version >= 251, enable the three timers, list-timers quoted — zrobione 2026-11-11: install-ops 10 zmian z e445f6a, systemd 255, timery włączone; list-timers: daily czw 04:00 UTC (05:00 Warsaw), friday pt 05:00 UTC, check pt 08:15 UTC
 - [ ] 5.11 [human] Test alert mail delivered once with no secret value
 - [ ] 5.12 [human] First real daily run observed with its journal (answers video-verdict-summary 5.9, observability-fixes 6.13, failed-item-retries #2)
 - [ ] 5.13 [human] First Friday send observed by 09:00, 07:30 no-op, check reports sent with no alarm
