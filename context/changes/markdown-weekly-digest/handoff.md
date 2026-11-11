@@ -1,15 +1,14 @@
 # Handoff — `markdown-weekly-digest` (slice S-05)
 
-Written by the `/10x-tdd` Phase 2 step of run `2026-11-11-s05-s08-s06`. Phase 2 (week label, Polish dates, Markdown
-renderer) is committed `3005dd3`; Progress rows 2.1–2.4 ticked, 2.5 is `[reviewer]` and left. The next agent starts
-Phase 3 (`build-digest` command) test-first.
+Written by the `/10x-tdd` Phase 3 step of run `2026-11-11-s05-s08-s06`. Phase 3 (`build-digest` command) is committed `f1bb610`; Progress rows 3.1–3.4 ticked, 3.5 is `[reviewer]` and left. The next agent starts
+Phase 4 (image proof, docs, follow-ups, live check, seam sweep) with `/10x-implement`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/markdown-weekly-digest`, cut from `main` at `6a6e1f7` |
-| Commits | docs commits, `91a9531` (p1), `3005dd3` (p2), plus this handoff commit |
+| Commits | docs commits, `91a9531` (p1), `3005dd3` (p2), `f1bb610` (p3), plus this handoff commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
 | `## Progress` rows remaining | 21 (`grep -c '^- \[ \]' plan.md`) |
@@ -22,44 +21,48 @@ Phase 3 (`build-digest` command) test-first.
 | `src/core/digest/week.ts` | `DIGEST_TZ`, `warsawDate`, `isoWeek(now)` -> `{year, week, label}`, `polishRange(dates, fallback)` (plain spaces around the en dash) |
 | `src/core/digest/render.ts` | `renderDigest({week, buildDate, entries, labels})` -> `{text, counts}`; pure |
 | `src/core/digest/week.test.ts`, `render.test.ts` | edge cases for the label, dates, range; golden file and render edges |
-| `.gitignore` | `digest/` narrowed to `/digest/` (it ignored `src/core/digest/`) |
+| `src/core/run-build-digest.ts` | `runBuildDigest(deps, args)` sync; `defaultRunBuildDigestDeps`; one `db.transaction(...).immediate()`: eligible -> saveDigest -> claim -> entries -> render -> writeFile |
+| `src/core/run-build-digest.test.ts` | 14 cases on temporary roots incl. tsx entry point |
+| `src/core/cli.ts`, `package.json` | `build-digest` command and script |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stubs returning wrong values) | 25 failed; first assertion: `expected { watch: -1, skim: -1, skip: -1, …(2) } to deeply equal { watch: 2, skim: 1, skip: 2, …(2) }`; also `expected '' to contain '**Dla kogo:**'` |
-| GREEN `vitest run src/core/digest` | 2 files, 26 passed (one fix: ICU prints thin spaces around the en dash in cross-month ranges; normalised to plain spaces) |
-| Break (a) UTC date for the week | red: `2026-11-08T23:30Z` and `2026-07-05T22:30Z`; `2026-11-13` stayed green (time zone tested, not the arithmetic) |
-| Break (b) calendar year instead of ISO week-year | red: `2027-01-01` case |
-| Break (c) fields joined with single `\n` | red: golden case |
-| Break (d) no link-text escape | red: bracket-title case |
-| All breaks restored | files copied back from backups; suite green |
-| `pnpm lint` / `tsc --noEmit` / `pnpm build` | OK / OK / OK |
-| `vitest run --passWithNoTests` (sandbox off) | baseline 34 files + 1 (p1) + 2 = 37 files; 697 tests (baseline 652: +45 net, p1 +19, p2 +26) |
+| RED (stub `runBuildDigest` returning 99) | 14 failed; first assertion: `AssertionError: expected 99 to be +0 // Object.is equality` (first build, empty build, lost, containment) and `expected 99 to be 2` (write lock) |
+| GREEN `vitest run src/core/run-build-digest.test.ts` (sandbox off) | 14 passed |
+| Break (a) writeFile after commit | red: failing-writeFile rollback case |
+| Break (b) claim invalid items | red: corrupt-summary case |
+| Break (c) render from eligible.ready | red: same-week rebuild case |
+| Break (d) throw on first invalid | red: corrupt-summary case |
+| All breaks restored | file copied back, diff identical; suite green |
+| `pnpm lint` / `tsc --noEmit` / `pnpm build` | OK / OK / OK (one TS fix: `env` typed `NodeJS.ProcessEnv` in the test) |
+| `vitest run --passWithNoTests` (sandbox off) | baseline 34 files + 4 (p1-p3) = 38 files; 711 tests (baseline 652: +59 net, p1 +19, p2 +26, p3 +14) |
 | E2E | skipped: `Full e2e in phase gate: no`, E2E=off |
 | Hooks | no complaints |
 
 ## 4. Next command
 
-`/10x-tdd markdown-weekly-digest phase 3`
+`/10x-implement markdown-weekly-digest phase 4`
 
 ## 5. Open
 
-- Rows left: 2.5 `[reviewer]`, 1.5 `[reviewer]`, Phases 3-4, CI `[reviewer]` 4.10/4.12, `[human]` 4.13/4.14.
-- Phase 3 uses `isoWeek(now).label` for the file name and week key, `renderDigest` for the text; `labels` map is
-  `sourceId` -> channel label from `sources.yaml`/cache (renderer strips one leading `@`; unknown id printed raw).
-- Renderer decisions to mention in `[human]` 4.14: unreadable `summary` entries land in their `entry.verdict` section
-  (fallback `skim` when null); `post` entries are not rendered (S-09); count `nowych` = watch+skim+skip.
+- Rows left: 1.5, 2.5, 3.5 `[reviewer]`; Phase 4 (4.1-4.9 automated, 4.10-4.12 `[reviewer]`); `[human]` 4.13/4.14.
+- `build-digest` summary line: `added` = claimed this build, `listed` = entries in the week file, `skipped` = invalid
+  summaries + claimed entries now unreadable (exit 1). `held:` line prints all six reasons (`no_summary=…`).
+- Phase 4 needs for docs: AGENTS.md command text for `pnpm run build-digest` (exit 0/1/2, root rules, writes
+  `digest/<label>.md` and tables `digests`/`digest_items` migration 0004); smoke line for the image.
+- Renderer decisions for `[human]` 4.14 (from p2): unreadable summaries under their verdict section; `post` not rendered
+  (S-09); `nowych` = watch+skim+skip.
 - No `DESIGN-GAP`, no `ARTIFACT GAP`.
 
 ## 6. Autonomous decisions
 
-1. **Manual gate, commit message, next-phase, dirty-path prompts** decided in place: committed the planned set only,
-   stopped after the phase. Phase keeps `Driver: tdd` (pure logic, no scaffolding).
-2. **`.gitignore` `digest/` -> `/digest/`**: the unanchored pattern ignored the new `src/core/digest/`; runtime
-   `digest/` output at the root stays ignored. Would change: a preferred directory name for the code.
-3. **Plain spaces around the range dash**: ICU emits thin spaces; normalised so the header matches the plan text.
-4. **Unreadable summary section**: `entry.verdict` (from `summaries.verdict`), `skim` when absent; an unreadable
-   entry counts in its verdict count and in `unreadable`. Would change: a reviewer wanting them outside the counts.
-5. **Entry sort** by `published_at`, then `id`. Single-line link lists (skip, no-transcript, unreadable) joined by `\n`.
+1. **Manual gate, commit message, next-phase, dirty-path, mixed-phase prompts** decided in place: TDD'd the runner,
+   scaffolding (`cli.ts`, `package.json` script) inline; committed the planned set only; stopped after the phase.
+   Phase keeps `Driver: tdd`.
+2. **Sync runner** (`runBuildDigest` returns `number`), as the plan allows.
+3. **`skipped` counts** invalid summaries plus claimed entries that render as unreadable, so exit 1 also flags those.
+4. **Entry-point tsx test with a sandbox**: it fails inside the sandbox; run Vitest with the sandbox disabled (as the
+   contract says).
+5. Earlier decisions (p1/p2: `/digest/` gitignore, plain spaces around the dash, entry sort) stand.
