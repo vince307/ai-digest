@@ -30,7 +30,7 @@ export interface TranscriptStore {
   findVideo(id: string): WaitingVideo | undefined;
 }
 
-const NO_CAPTIONS_WINDOW_MS = 48 * 3600_000;
+export const NO_CAPTIONS_WINDOW_MS = 48 * 3600_000;
 
 export function createTranscriptStore(db: Db): TranscriptStore {
   const upsert = db.prepare(

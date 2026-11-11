@@ -34,8 +34,8 @@ afterEach(() => {
 });
 
 describe("migrations", () => {
-  it("fresh open reaches user_version 3", () => {
-    expect(db.pragma("user_version", { simple: true })).toBe(3);
+  it("fresh open reaches user_version 4", () => {
+    expect(db.pragma("user_version", { simple: true })).toBe(4);
   });
 
   it("a second migrate applies 0", () => {
@@ -81,8 +81,8 @@ describe("migrations", () => {
     ins.run("v1", "Video", "video", 600, "accepted");
     ins.run("v2", "Pending", "video", null, "pending");
     ins.run("p1", "Post", "post", null, "accepted");
-    expect(migrate(old)).toBe(2);
-    expect(old.pragma("user_version", { simple: true })).toBe(3);
+    expect(migrate(old)).toBe(3);
+    expect(old.pragma("user_version", { simple: true })).toBe(4);
     const rows = old.prepare("SELECT id, title, duration_sec, filter_status, audio_language FROM items ORDER BY id").all();
     expect(rows).toEqual([
       { id: "p1", title: "Post", duration_sec: null, filter_status: "accepted", audio_language: null },
@@ -112,8 +112,8 @@ describe("migrations", () => {
         `INSERT INTO transcripts (item_id, status, last_attempt_at, text) VALUES ('v1', 'ok', '2026-11-10T00:00:00Z', 'hello')`,
       )
       .run();
-    expect(migrate(old)).toBe(1);
-    expect(old.pragma("user_version", { simple: true })).toBe(3);
+    expect(migrate(old)).toBe(2);
+    expect(old.pragma("user_version", { simple: true })).toBe(4);
     expect(old.prepare("SELECT id, title, filter_status FROM items").all()).toEqual([
       { id: "v1", title: "Video", filter_status: "accepted" },
     ]);
@@ -124,12 +124,69 @@ describe("migrations", () => {
     old.close();
   });
 
+  it("applies 0004 to a populated v3 database, keeps every row and leaves digests empty", () => {
+    const m = join(dir, "upto3");
+    mkdirSync(m);
+    for (const f of ["0001_items.sql", "0002_transcripts.sql", "0003_summaries.sql"]) {
+      copyFileSync(fileURLToPath(new URL(`./migrations/${f}`, import.meta.url)), join(m, f));
+    }
+    const old = new Database(join(dir, "v3.db"));
+    migrate(old, m);
+    expect(old.pragma("user_version", { simple: true })).toBe(3);
+    const ins = old.prepare(
+      `INSERT INTO items (id, source_id, title, url, published_at, seen_at, kind, duration_sec, filter_status)
+       VALUES (?, 'UC1', ?, 'u', '2026-11-01T00:00:00Z', '2026-11-07T06:00:00Z', 'video', 600, ?)`,
+    );
+    ins.run("v1", "Video", "accepted");
+    ins.run("v2", "Pending", "pending");
+    ins.run("v3", "Short", "too_short");
+    old
+      .prepare(`INSERT INTO transcripts (item_id, status, last_attempt_at, text) VALUES ('v1', 'ok', '2026-11-10T00:00:00Z', 'hello')`)
+      .run();
+    old
+      .prepare(
+        `INSERT INTO summaries (item_id, verdict, json, model, prompt_sha256, input_chars, trimmed, created_at)
+         VALUES ('v1', 'watch', '{}', 'm', 'h', 5, 0, '2026-11-10T01:00:00Z')`,
+      )
+      .run();
+    expect(migrate(old)).toBe(1);
+    expect(old.pragma("user_version", { simple: true })).toBe(4);
+    expect(old.prepare("SELECT id, title, filter_status FROM items ORDER BY id").all()).toEqual([
+      { id: "v1", title: "Video", filter_status: "accepted" },
+      { id: "v2", title: "Pending", filter_status: "pending" },
+      { id: "v3", title: "Short", filter_status: "too_short" },
+    ]);
+    expect(old.prepare("SELECT item_id, status, text FROM transcripts").all()).toEqual([
+      { item_id: "v1", status: "ok", text: "hello" },
+    ]);
+    expect(old.prepare("SELECT item_id, verdict FROM summaries").all()).toEqual([{ item_id: "v1", verdict: "watch" }]);
+    expect(old.prepare("SELECT count(*) AS n FROM digests").get()).toEqual({ n: 0 });
+    expect(old.prepare("SELECT count(*) AS n FROM digest_items").get()).toEqual({ n: 0 });
+
+    // Foreign keys are off on a bare connection; production turns them on in openDatabase.
+    old.pragma("foreign_keys = ON");
+    const week = old.prepare(`INSERT INTO digests (week, path, created_at, built_at) VALUES (?, 'p', 't', 't')`);
+    week.run("2026-W46");
+    week.run("2026-W47");
+    const claim = old.prepare(
+      `INSERT INTO digest_items (item_id, week, section, added_at) VALUES (?, ?, ?, 't')`,
+    );
+    claim.run("v1", "2026-W46", "summary");
+    expect(() => claim.run("v1", "2026-W47", "summary")).toThrow(/UNIQUE|PRIMARYKEY/);
+    expect(() => week.run("2026-46")).toThrow(/CHECK constraint failed/);
+    expect(() => claim.run("v2", "2026-W46", "x")).toThrow(/CHECK constraint failed/);
+    expect(() => claim.run("v2", "2026-W48", "summary")).toThrow(/FOREIGN KEY constraint failed/);
+    old.prepare("DELETE FROM items WHERE id = 'v1'").run();
+    expect(old.prepare("SELECT count(*) AS n FROM digest_items").get()).toEqual({ n: 0 });
+    old.close();
+  });
+
   it("opens with foreign_keys on", () => {
     expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
   });
 
   it("throws on a database newer than the code", () => {
-    db.pragma("user_version = 5");
+    db.pragma("user_version = 6");
     expect(() => migrate(db)).toThrow(/newer/);
   });
 });
