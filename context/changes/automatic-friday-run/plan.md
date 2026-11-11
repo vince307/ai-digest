@@ -726,11 +726,11 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Automated
 
-- [x] 1.1 Red first: new age-bound and send-line cases fail, other files pass
-- [x] 1.2 Green: store, run-transcripts, run-summarise and run-send tests pass
-- [x] 1.3 Deliberate breaks (no age check, > instead of >=, bound on limit failures, no not-tried line) go red and are restored
-- [x] 1.4 AGENTS.md transcripts/summarise/send entries: counted=age, not tried, no stale older-week text
-- [x] 1.5 Local gate green (baseline + delta)
+- [x] 1.1 Red first: new age-bound and send-line cases fail, other files pass — 5585761
+- [x] 1.2 Green: store, run-transcripts, run-summarise and run-send tests pass — 5585761
+- [x] 1.3 Deliberate breaks (no age check, > instead of >=, bound on limit failures, no not-tried line) go red and are restored — 5585761
+- [x] 1.4 AGENTS.md transcripts/summarise/send entries: counted=age, not tried, no stale older-week text — 5585761
+- [x] 1.5 Local gate green (baseline + delta) — 5585761
 
 #### Manual
 
