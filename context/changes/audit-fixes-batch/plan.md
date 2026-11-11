@@ -134,10 +134,24 @@ owner rows. The wrapper stays the policy layer (alert decision, liveness, stamp)
   exit stays 0/1/2 with the same meaning to it (SE-7 goes 2 → 1, still alerting on Friday). New wrapper + old image:
   `check-mail` / `check-sent --previous` → `Unknown command` / usage exit 2 → alert, and no stamp is written →
   check alarms: loud, never silent. A Phase 4 test pins "step exits 2 with `Unknown command` → alert=yes".
-- **Output capture.** Each engine step runs as `run timeout … docker run … 2>&1 | tee "$OUT_FILE" || rc=$?` under
-  the existing `set -o pipefail` (rc = docker's). `OUT_FILE` is `mktemp "$APP_DIR/.run-out.XXXXXX"` with `umask 077`,
-  removed after classification and in `cleanup`, and swept under the lock like `.run-env.*`. The classifier reads
-  only that file with fixed `grep -qE` patterns; nothing from it is evaluated or printed again.
+- **Output capture.** Each engine step runs as `run timeout … docker run … 2>&1 | tee "$OUT_FILE"`; the step's rc is
+  docker's own status taken from `PIPESTATUS[0]` (captured in the same statement, e.g. `set +e; …; ps=("${PIPESTATUS[@]}");
+  set -e`), never the pipeline's `pipefail` status: with `pipefail` a failing `tee` (disk full) behind a docker exit 0
+  would read as rc 1 = "items only". A non-zero `tee` status is a wrapper failure: `die "capture failed"` (exit 3).
+  `OUT_FILE` is `mktemp "$APP_DIR/.run-out.XXXXXX"` with `umask 077`, removed after classification and in `cleanup`,
+  and swept under the lock like `.run-env.*`. The classifier reads only that file with fixed `grep -qE` patterns;
+  nothing from it is evaluated or printed again.
+- **No wrapper failure may exit 1 (review F1).** `SuccessExitStatus=1` makes exit 1 a systemd success, and `set -e`
+  exits with the failing command's status (a `mktemp`, `printf >`, `mv` or `exec 9>` failure usually exits 1). The
+  wrapper therefore sets `FINISHED=1` in `finish`/`die`/`usage` and the `EXIT` trap (`cleanup`) maps any other
+  non-zero exit to 3 (`run: mode=<m> wrapper error (exit <n>)`, then `exit 3`); every new file operation of the
+  daily path (`OUT_FILE`, stamp temp, `mv`) is followed by `|| die "<what> failed"`. Test: a stub `mktemp` exiting 1
+  in the daily run gives exit 3, not 1.
+- **Database write failures alert (review F2).** A ` record=failed` (transcripts, summarise) or ` count=failed` line
+  (Phase 1) means the database did not take a write: an environment fault, not an item. The classifier adds reason
+  `db-write` for a line matching `(record|count)=failed` from `transcripts` or `summarise`, so a 1–2-video batch on
+  a broken database still mails. The old image prints ` record=failed` with the same meaning (transcripts), so the
+  rule is correct in both install orders. Phase 3 pins the two line forms in the contract tests.
 - **Stamp.** Written only by `mode_daily`, under the lock, only on `alert=no`: `printf '%s\n' "$(date +%s)"` to a
   `mktemp` in `$APP_DIR`, then `mv -f` to `last-daily-ok` (root, 600). `mode_check` accepts it only as a regular,
   non-symlink, root-owned (invoking user in dry-run) file of one line `^[0-9]{1,12}$`; age = `date +%s` − value;
@@ -313,7 +327,9 @@ codzienny run bez sukcesu od ponad 2 dni, timer wyłączony"; with 600 input lin
 mail keeps those three, then the `pominięto` line, then the last 500; a `http://user:pass@host` in the journal is
 scrubbed even when not an env value (#13c); daily/friday subjects unchanged. (d) Contract tests: `runFetch` with every
 channel failing prints a line matching `^0/[1-9][0-9]* channels ok`; with one of two failing it does not; every stop
-path of `runTranscripts` and `runSummarise` prints a line matching `^stopped: ` on stdout and no non-stop path does.
+path of `runTranscripts` and `runSummarise` prints a line matching `^stopped: ` on stdout and no non-stop path does;
+a database write failure in `runTranscripts` / `runSummarise` (Phase 1 lines) prints a line matching
+`(record|count)=failed` and no item-only failure does (review F2).
 
 **Contract**: The contract tests name the wrapper as the reader (comment: `deploy/systemd/ai-digest-run.sh`
 classifier).
@@ -383,7 +399,9 @@ the first daily step, gets `secrets.env`, no proxy; extend the "secrets.env goes
 `alert=yes reasons=transcripts-stopped` (resp. `summarise-stopped`), exit 2, stamp untouched; fetch `0/3 channels ok`
 → `fetch-all-failed`; fetch `1/3 channels ok` exit 1 → no alert; `check-mail` exit 1 → `check-mail`, exit 2; any step
 exit 2 or a timeout 124 → alert; invalid proxy file (wrapper 3) → alert, exit 3; `check-mail` answering
-`Unknown command` exit 2 (old image) → alert. (c) Stamp file: root-only mode, one epoch line, replaced atomically, no
+`Unknown command` exit 2 (old image) → alert; transcripts or summarise exit 1 with a `record=failed` or `count=failed`
+line → `alert=yes reasons=db-write`, exit 2 (review F2); a stub `mktemp` failing → exit 3, never 1, and a failing
+`tee` behind a docker exit 0 → exit 3 (review F1). (c) Stamp file: root-only mode, one epoch line, replaced atomically, no
 `.run-out.*` or temp file left after the run; leftovers from a killed run are swept under the lock. (d) `mode_alert`
 reads `journalctl … | tail -n 5000`; the no-invocation-id line says `not started by OnFailure= or systemd < 251`.
 (e) #13a: the docker argv of `alert_container` and of `step` share the same hardened flag set (assert from the DRY
@@ -406,8 +424,8 @@ stamp only on `alert=no`, and finishes with the alert-adjusted exit. One `HARDEN
 **Contract**: Lines `run: mode=daily step=<s> exit=<n> seconds=<t>` unchanged; new
 `run: mode=daily alert=yes reasons=<comma list>` / `run: mode=daily alert=no`; final `run: mode=daily exit=<n>` with
 `n = max(worst, 2)` on alert (3 stays 3), else worst (0/1). Reason tokens: `check-mail`, `fetch-all-failed`,
-`transcripts-stopped`, `summarise-stopped`, `<step>-exit<rc>`, `transcripts-skipped`. Friday mode unchanged except
-the capture.
+`transcripts-stopped`, `summarise-stopped`, `db-write`, `<step>-exit<rc>`, `transcripts-skipped`. No wrapper failure
+exits 1 (`EXIT` trap → 3, review F1). Friday mode unchanged except the capture.
 
 #### 3. Daily unit
 
@@ -424,7 +442,7 @@ the capture.
 - Green: `node_modules/.bin/vitest run deploy/systemd` passes (sandbox disabled)
 - `git ls-files -z 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root deploy/ops/ad-deploy deploy/ops/ad-deploy-root | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0` exits 0 (sandbox disabled)
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED` with `PASS: systemd units installed and verified` (sandbox disabled)
-- Deliberate breaks, each red then restored, meta-check in handoff §3: (1) classifier ignores `stopped:`; (2) stamp written on `alert=yes`; (3) `SuccessExitStatus=1` removed (units test) and set to `1 2` (verify stays green — say so: only `units.test.ts` guards the value); (4) `check-mail` exit 1 not alerting; (5) drop one flag from `alert_container`
+- Deliberate breaks, each red then restored, meta-check in handoff §3: (1) classifier ignores `stopped:`; (2) stamp written on `alert=yes`; (3) `SuccessExitStatus=1` removed (units test) and set to `1 2` (verify stays green — say so: only `units.test.ts` guards the value); (4) `check-mail` exit 1 not alerting; (5) drop one flag from `alert_container`; (6) `EXIT` trap no longer maps a wrapper failure to 3 (the failing-`mktemp` case exits 1); (7) classifier ignores `record=failed`
 - Local gate green (baseline 45 files + 1, tests + delta)
 
 #### Manual Verification:
@@ -472,8 +490,10 @@ failure. `mode_friday` keeps its own `weekday_gate`. Unit: `After=ai-digest-dail
 added to the existing `After=` line. `cmd_runs`: `journalctl -t ai-digest-run --since -14d -o cat --no-pager`.
 
 **Contract**: Check exit 0 all fine; 1 not sent / missed / stale or missing stamp / timer not enabled+active; 2 a step
-error; 3 wrapper could not run. `TimeoutStartSec=10min` unchanged (a queued job's wait is not counted; the lock wait
-300 s fits).
+error; 3 wrapper could not run. `TimeoutStartSec=10min` unchanged (a queued job's wait behind `After=` is not
+counted): worst case lock 300 s + `check-sent` 120 s + `--kill-after=30` + `docker image inspect`/`rm` and two
+`systemctl` calls ≈ 460 s < 600 s (review F3). Any later raise of the lock wait or the step timeout must keep this sum
+under `TimeoutStartSec`.
 
 ### Success Criteria:
 
@@ -604,6 +624,14 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
   makes it wait for a short run or fail loud (`lock busy`, exit 3) — a false but loud alarm, never a silent one.
 - **Output coupling**: the classifier depends on two engine line shapes; pinned by Phase 3 contract tests and the S-09
   follow-up. A renamed line would make a stop look like items-only (silent) — the contract tests are the guard.
+- **Quiet-day outage (review F4, owner decision #16)**: one or two videos `blocked` (IP block) or summarise
+  environment failures (529) on a day with fewer than three waiting videos end exit 1 without `stopped:` → no daily
+  mail. Accepted by #16 ("mail only for code 2/3 or a stopped batch"); the videos stay waiting, a busier day stops the
+  batch (mail), the 7-day `STUCK_AFTER_MS` bound exhausts them into the digest's „Bez transkryptu”, and the stamp is
+  still written (the run itself worked). Would change: the owner wanting any `blocked` to mail.
+- **`check-mail` timeout (review F5)**: `createTransport` timeouts (connect 30 s + greeting 30 s + socket 60 s) can
+  approach the 120 s step timeout; a 124 still alerts (`check-mail`), so it is loud, only the cause line is less
+  precise. Phase 3 may pass `socketTimeout: 30_000` to `createTransport` for `check-mail`.
 - **SMTP down**: the alert mail fails too; "loud" is then the failed unit plus `run: mode=daily alert=yes
   reasons=check-mail` in `ssh ad-ops runs` (OB-1 caveat, owner accepted the same-VPS check).
 
@@ -702,7 +730,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 - [ ] 4.2 Green: deploy/systemd tests pass
 - [ ] 4.3 shellcheck on the CI file set exits 0
 - [ ] 4.4 Installer container test ALL PASSED with the systemd units verified line
-- [ ] 4.5 Deliberate breaks (stopped: ignored, stamp on alert, SuccessExitStatus removed, check-mail exit 1 silent, alert flag drift) go red and are restored
+- [ ] 4.5 Deliberate breaks (stopped: ignored, stamp on alert, SuccessExitStatus removed, check-mail exit 1 silent, alert flag drift, wrapper failure exits 1, record=failed ignored) go red and are restored
 - [ ] 4.6 Local gate green (baseline + 1 file + delta)
 
 #### Manual
