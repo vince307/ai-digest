@@ -185,3 +185,38 @@ describe("attempt limit", () => {
     expect(store.countExhausted()).toBe(2);
   });
 });
+
+describe("uncounted attempts (rule R)", () => {
+  it("count:false on a new video stores the result with attempts 0 and the video stays waiting", () => {
+    store.recordAttempt("v1", { status: "blocked", detail: "wall" }, "2026-11-10T01:00:00Z", { count: false });
+    expect(store.get("v1")).toMatchObject({ status: "blocked", attempts: 0, detail: "wall" });
+    expect(store.waitingVideos(NOW).map((v) => v.id)).toContain("v1");
+  });
+
+  it("count:false on an existing row updates status, detail and time but keeps attempts", () => {
+    store.recordAttempt("v1", { status: "error", detail: "a" }, "2026-11-10T01:00:00Z");
+    store.recordAttempt("v1", { status: "error", detail: "b" }, "2026-11-10T02:00:00Z");
+    store.recordAttempt("v1", { status: "blocked", detail: "c" }, "2026-11-10T03:00:00Z", { count: false });
+    expect(store.get("v1")).toMatchObject({
+      status: "blocked",
+      attempts: 2,
+      detail: "c",
+      lastAttemptAt: "2026-11-10T03:00:00Z",
+    });
+  });
+
+  it("countAttempt adds one to a blocked row and the video leaves waitingVideos at the limit", () => {
+    store.recordAttempt("v1", { status: "blocked" }, "x");
+    store.recordAttempt("v1", { status: "blocked" }, "x");
+    store.recordAttempt("v1", { status: "blocked" }, "x", { count: false });
+    expect(store.countAttempt("v1")).toBe(3);
+    expect(store.get("v1")!.attempts).toBe(3);
+    expect(store.waitingVideos(NOW).map((v) => v.id)).not.toContain("v1");
+  });
+
+  it("countAttempt leaves an ok row unchanged and returns undefined", () => {
+    store.recordAttempt("v1", { status: "ok", mechanism: "primary", text: "t", chars: 1 }, "x");
+    expect(store.countAttempt("v1")).toBeUndefined();
+    expect(store.get("v1")).toMatchObject({ status: "ok", attempts: 1 });
+  });
+});

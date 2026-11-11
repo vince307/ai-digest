@@ -5,10 +5,14 @@ import { summarySchema, type Summary } from "./schema";
 
 export const SUMMARY_MODEL = "claude-sonnet-5-5";
 
-/** `auth`: the subscription login failed; `limit`: a usage or rate limit (retrying is pointless, the batch stops). */
+/**
+ * `auth`: the subscription login failed; `limit`: a usage or rate limit (retrying is pointless, the batch stops);
+ * `environment`: the failure is not this video's fault (Claude overloaded, 5xx, network, CLI crash). Auth, limit and
+ * environment failures never spend an attempt at once: the first two never, the last under rule R (`pending-failures.ts`).
+ */
 export type SummariseOutcome =
   | { ok: true; summary: Summary; model: string; usage: unknown; costUsd: number | null; attempts: number }
-  | { ok: false; reason: string; auth: boolean; limit: boolean; attempts: number };
+  | { ok: false; reason: string; auth: boolean; limit: boolean; environment: boolean; attempts: number };
 export type Summariser = (message: string) => Promise<SummariseOutcome>;
 
 const MAX_ATTEMPTS = 2;
@@ -18,12 +22,15 @@ const API_KEY_SOURCES = new Set(["ANTHROPIC_API_KEY", "apiKeyHelper", "/login ma
 
 type Attempt =
   | { kind: "ok"; summary: Summary; model: string; usage: unknown; costUsd: number | null }
-  | { kind: "retry"; reason: string }
+  | { kind: "retry"; reason: string; environment: boolean }
   | { kind: "auth"; reason: string }
   | { kind: "limit"; reason: string };
 
 const AUTH_ERRORS = new Set(["authentication_failed", "oauth_org_not_allowed", "billing_error", "account_on_hold"]);
 const STDERR_TAIL = 500;
+const ITEM_TERMINAL_REASONS = new Set(["prompt_too_long", "structured_output_retry_exhausted"]);
+// Result subtypes caused by the infrastructure; every other non-success subtype (max turns, retries exhausted) is the item's.
+const ENVIRONMENT_SUBTYPES = new Set(["error_during_execution", "error_max_budget_usd"]);
 
 /** The reason is printed: hide URL userinfo and keep it to one bounded line. */
 function oneLine(text: string, max: number): string {
@@ -91,29 +98,36 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
               return { kind: "auth", reason };
             }
             if (assistantError === "rate_limit" || (!assistantError && status === 429)) return { kind: "limit", reason };
-            return { kind: "retry", reason };
+            // An error subtype decides first: the CLI sets `is_error` on those results too (no API status there).
+            const environment =
+              m.subtype !== "success"
+                ? ENVIRONMENT_SUBTYPES.has(m.subtype)
+                : !(terminal && ITEM_TERMINAL_REASONS.has(terminal)) && (status == null || status >= 500);
+            return { kind: "retry", reason, environment };
           }
           const parsed = summarySchema.safeParse(m.structured_output);
-          if (!parsed.success) return { kind: "retry", reason: `invalid structured output: ${parsed.error.issues[0]?.message ?? "unknown"}` };
+          if (!parsed.success) return { kind: "retry", reason: `invalid structured output: ${parsed.error.issues[0]?.message ?? "unknown"}`, environment: false };
           return { kind: "ok", summary: parsed.data, model, usage: m.modelUsage ?? null, costUsd: m.total_cost_usd ?? null };
         }
       }
-      return { kind: "retry", reason: `no result message${tailSuffix()}` };
+      return { kind: "retry", reason: `no result message${tailSuffix()}`, environment: true };
     } catch (err) {
       const msg = oneLine(err instanceof Error ? err.message : String(err), 300);
-      return { kind: "retry", reason: `query failed: ${msg}${tailSuffix()}` };
+      return { kind: "retry", reason: `query failed: ${msg}${tailSuffix()}`, environment: true };
     }
   }
 
   return async (message) => {
     let reason = "";
+    let environment = false;
     for (let attempts = 1; attempts <= MAX_ATTEMPTS; attempts += 1) {
       const r = await attempt(message);
       if (r.kind === "ok") return { ok: true, summary: r.summary, model: r.model, usage: r.usage, costUsd: r.costUsd, attempts };
-      if (r.kind === "auth") return { ok: false, reason: r.reason, auth: true, limit: false, attempts };
-      if (r.kind === "limit") return { ok: false, reason: r.reason, auth: false, limit: true, attempts };
+      if (r.kind === "auth") return { ok: false, reason: r.reason, auth: true, limit: false, environment: false, attempts };
+      if (r.kind === "limit") return { ok: false, reason: r.reason, auth: false, limit: true, environment: false, attempts };
       reason = r.reason;
+      environment = r.environment; // the last attempt decides
     }
-    return { ok: false, reason, auth: false, limit: false, attempts: MAX_ATTEMPTS };
+    return { ok: false, reason, auth: false, limit: false, environment, attempts: MAX_ATTEMPTS };
   };
 }

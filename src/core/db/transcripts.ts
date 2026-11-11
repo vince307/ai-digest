@@ -23,10 +23,12 @@ export interface TranscriptRow {
 }
 
 export interface TranscriptStore {
-  /** Records one attempt; returns false (and changes nothing) when the row is already `ok`. */
-  recordAttempt(itemId: string, attempt: TranscriptAttempt, at: string): boolean;
+  /** Records one attempt (spends it unless `count: false`, which stores the result only); returns false (and changes nothing) when the row is already `ok`. */
+  recordAttempt(itemId: string, attempt: TranscriptAttempt, at: string, opts?: { count?: boolean }): boolean;
+  /** Adds one attempt to a row that is still blocked/error; returns the new count, or undefined for any other row. */
+  countAttempt(itemId: string): number | undefined;
   get(itemId: string): TranscriptRow | undefined;
-  /** Accepted videos still needing a transcript: no row, blocked/error below ATTEMPT_LIMIT, or no_captions younger than 48 h; fewest attempts first. */
+  /** Accepted videos still needing a transcript: no row, blocked/error below ATTEMPT_LIMIT (an uncounted result leaves attempts unchanged), or no_captions younger than 48 h; fewest attempts first. */
   waitingVideos(now: Date): WaitingVideo[];
   findVideo(id: string): WaitingVideo | undefined;
   /** Accepted videos whose transcript failed (blocked/error) ATTEMPT_LIMIT times: no longer retried. */
@@ -38,10 +40,10 @@ export const NO_CAPTIONS_WINDOW_MS = 48 * 3600_000;
 export function createTranscriptStore(db: Db): TranscriptStore {
   const upsert = db.prepare(
     `INSERT INTO transcripts (item_id, status, attempts, last_attempt_at, mechanism, language, track_kind, text, chars, detail)
-     VALUES (@itemId, @status, 1, @at, @mechanism, @language, @trackKind, @text, @chars, @detail)
+     VALUES (@itemId, @status, @initial, @at, @mechanism, @language, @trackKind, @text, @chars, @detail)
      ON CONFLICT(item_id) DO UPDATE SET
        status = excluded.status,
-       attempts = transcripts.attempts + 1,
+       attempts = transcripts.attempts + @step,
        last_attempt_at = excluded.last_attempt_at,
        mechanism = excluded.mechanism,
        language = excluded.language,
@@ -50,6 +52,10 @@ export function createTranscriptStore(db: Db): TranscriptStore {
        chars = excluded.chars,
        detail = excluded.detail
      WHERE transcripts.status <> 'ok'`,
+  );
+  const countRow = db.prepare(
+    `UPDATE transcripts SET attempts = attempts + 1
+     WHERE item_id = ? AND status IN ('blocked', 'error') RETURNING attempts`,
   );
   const get = db.prepare(
     `SELECT item_id AS itemId, status, attempts, last_attempt_at AS lastAttemptAt, mechanism, language,
@@ -76,9 +82,13 @@ export function createTranscriptStore(db: Db): TranscriptStore {
   );
 
   return {
-    recordAttempt: (itemId, a, at) =>
+    countAttempt: (itemId) =>
+      (countRow.get(itemId) as { attempts: number } | undefined)?.attempts,
+    recordAttempt: (itemId, a, at, opts) =>
       upsert.run({
         itemId,
+        initial: opts?.count === false ? 0 : 1,
+        step: opts?.count === false ? 0 : 1,
         status: a.status,
         at,
         mechanism: a.mechanism ?? null,

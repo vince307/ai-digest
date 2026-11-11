@@ -158,7 +158,7 @@ describe("batch degraded count", () => {
     addItem({ id: V(1) });
     primaryAnswers.set(V(1), { ...okText("primary"), detail: "innertube LOGIN_REQUIRED; path=watch" });
     await runTranscripts(deps(), []);
-    expect(out.at(-1)).toBe("transcripts: ok=1 no_captions=0 unavailable=0 age_restricted=0 blocked=0 error=0 degraded=1 exhausted=0");
+    expect(out.at(-1)).toBe("transcripts: ok=1 no_captions=0 unavailable=0 age_restricted=0 blocked=0 error=0 degraded=1 exhausted=0 uncounted=0");
   });
 });
 
@@ -176,19 +176,19 @@ describe("batch", () => {
     expect(out[0]).toBe("transcripts: 2 videos waiting exhausted=0 proxy=set");
     expect(out[1]).toBe(`video=${V(1)} status=ok mechanism=primary lang=pl chars=12 attempts=1`);
     expect(out[2]).toBe(`video=${V(2)} status=ok mechanism=primary lang=en chars=12 attempts=1`);
-    expect(out[3]).toBe("transcripts: ok=2 no_captions=0 unavailable=0 age_restricted=0 blocked=0 error=0 degraded=0 exhausted=0");
+    expect(out[3]).toBe("transcripts: ok=2 no_captions=0 unavailable=0 age_restricted=0 blocked=0 error=0 degraded=0 exhausted=0 uncounted=0");
     expect(out.join("\n")).not.toContain("cześć");
   });
 
-  it("a retried blocked video grows attempts; no language prints a dash and the detail is quoted", async () => {
+  it("a lone blocked video is stored uncounted; no language prints a dash, the detail is quoted, counted=pending", async () => {
     addItem({ id: V(1) });
     primaryAnswers.set(V(1), res("blocked", { detail: "bot wall" }));
     fallbackAnswers.set(V(1), res("blocked"));
     expect(await runTranscripts(deps(), [])).toBe(1);
     expect(await runTranscripts(deps(), [])).toBe(1);
-    expect(stored(V(1))!.attempts).toBe(2);
-    expect(out.find((l) => l.startsWith("video=") && l.includes("attempts=2"))).toBe(
-      `video=${V(1)} status=blocked mechanism=none lang=- chars=0 attempts=2 detail="primary: blocked bot wall; fallback: blocked"`,
+    expect(stored(V(1))!.attempts).toBe(0);
+    expect(out.find((l) => l.startsWith("video=") && l.includes("status=blocked"))).toBe(
+      `video=${V(1)} status=blocked mechanism=none lang=- chars=0 attempts=0 detail="primary: blocked bot wall; fallback: blocked" counted=pending`,
     );
   });
 
@@ -392,7 +392,7 @@ describe("attempt limit and failure policy", () => {
     await runTranscripts(deps(), []);
     expect(out).toContain(`video=${V(1)} exhausted attempts=3 status=blocked`);
     expect(out[0]).toBe("transcripts: 2 videos waiting exhausted=0 proxy=none");
-    expect(out.at(-1)).toMatch(/ exhausted=1$/);
+    expect(out.at(-1)).toMatch(/ exhausted=1 uncounted=0$/);
   });
 
   it("an exhausted video is not attempted by the batch, and the header counts it", async () => {
@@ -404,20 +404,20 @@ describe("attempt limit and failure policy", () => {
     expect(calls).toEqual([`primary:${V(2)}`]);
     expect(out[0]).toBe("transcripts: 1 videos waiting exhausted=1 proxy=none");
     // The summary line counts videos exhausted by this batch only, like `summarise`.
-    expect(out.at(-1)).toMatch(/ exhausted=0$/);
+    expect(out.at(-1)).toMatch(/ exhausted=0 uncounted=0$/);
   });
 
-  it("the single-id command still attempts an exhausted video; attempts grow to 4", async () => {
+  it("the single-id command still attempts an exhausted video; its failure is never counted", async () => {
     addItem({ id: V(1) });
     failNTimes(V(1), "blocked", 3);
     primaryAnswers.set(V(1), res("blocked"));
     fallbackAnswers.set(V(1), res("blocked"));
     expect(await runTranscripts(deps(), [V(1)])).toBe(1);
     expect(calls).toContain(`primary:${V(1)}`);
-    expect(stored(V(1))!.attempts).toBe(4);
+    expect(stored(V(1))!.attempts).toBe(3);
   });
 
-  it("a throw before the attempt is stored writes an error row with the scrubbed detail, attempts +1", async () => {
+  it("a throw before the attempt is stored writes an error row with the scrubbed detail, uncounted", async () => {
     addItem({ id: V(1) });
     let n = 0;
     await runTranscripts(
@@ -430,7 +430,7 @@ describe("attempt limit and failure policy", () => {
       [],
     );
     const row = stored(V(1))!;
-    expect(row).toMatchObject({ status: "error", attempts: 1 });
+    expect(row).toMatchObject({ status: "error", attempts: 0 });
     expect(row.detail).toContain("database is locked");
     expect(row.detail).not.toContain("pw");
   });
@@ -456,7 +456,30 @@ describe("attempt limit and failure policy", () => {
     expect(stored(V(2))).toMatchObject({ status: "ok" });
   });
 
-  it("a throw after the attempt was stored records nothing more: blocked stays blocked, attempts +1", async () => {
+  it("record=failed over an older failing row: a later pass does not count the unstored failure", async () => {
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z" });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z" });
+    failNTimes(V(1), "error", 2);
+    failNTimes(V(2), "error", 2);
+    primaryAnswers.set(V(2), okText("primary"));
+    let n = 0;
+    await runTranscripts(
+      deps({
+        now: () => {
+          n += 1;
+          if (n === 2 || n === 3) throw new Error("database is locked");
+          return NOW;
+        },
+      }),
+      [],
+    );
+    expect(out.find((l) => l.startsWith(`video=${V(1)} status=error`))).toContain("record=failed");
+    expect(stored(V(2))).toMatchObject({ status: "ok" });
+    expect(stored(V(1))).toMatchObject({ status: "error", attempts: 2 });
+    expect(out).not.toContain(`video=${V(1)} counted attempts=3`);
+  });
+
+  it("a throw after the attempt was stored records nothing more: blocked stays blocked, uncounted", async () => {
     addItem({ id: V(1) });
     primaryAnswers.set(V(1), res("blocked"));
     fallbackAnswers.set(V(1), res("blocked"));
@@ -474,6 +497,89 @@ describe("attempt limit and failure policy", () => {
       [],
     );
     expect(thrown).toBe(true);
-    expect(stored(V(1))).toMatchObject({ status: "blocked", attempts: 1 });
+    expect(stored(V(1))).toMatchObject({ status: "blocked", attempts: 0 });
+  });
+});
+
+describe("environment failures do not spend attempts (rule R)", () => {
+  const failV = (i: number, status: "blocked" | "error" = "blocked") => {
+    primaryAnswers.set(V(i), res(status));
+    fallbackAnswers.set(V(i), res(status));
+  };
+  const addN = (n: number) => {
+    for (let i = 1; i <= n; i++) addItem({ id: V(i), publishedAt: `2026-11-0${i}T00:00:00Z` });
+  };
+
+  it("an outage (3 failures in a row, stopped) leaves every row at its previous attempts", async () => {
+    addN(3);
+    failNTimes(V(1), "blocked", 1);
+    failNTimes(V(2), "error", 2);
+    for (const i of [1, 2, 3]) failV(i);
+    expect(await runTranscripts(deps(), [])).toBe(1);
+    expect(out.some((l) => l.startsWith("stopped:"))).toBe(true);
+    expect(stored(V(1))!.attempts).toBe(1);
+    expect(stored(V(2))!.attempts).toBe(2);
+    expect(stored(V(3))!.attempts).toBe(0);
+    expect(out.at(-1)).toMatch(/ uncounted=3$/);
+  });
+
+  it("two failures followed by an ok are counted after the ok", async () => {
+    addN(3);
+    failV(1);
+    failV(2, "error");
+    primaryAnswers.set(V(3), okText("primary"));
+    await runTranscripts(deps(), []);
+    expect(stored(V(1))!.attempts).toBe(1);
+    expect(stored(V(2))!.attempts).toBe(1);
+    expect(out).toContain(`video=${V(1)} counted attempts=1`);
+    expect(out).toContain(`video=${V(2)} counted attempts=1`);
+    expect(out.at(-1)).toMatch(/ uncounted=0$/);
+  });
+
+  it("an ok then a failure at the natural end: the failure is counted", async () => {
+    addN(2);
+    primaryAnswers.set(V(1), okText("primary"));
+    failV(2);
+    await runTranscripts(deps(), []);
+    expect(stored(V(2))!.attempts).toBe(1);
+    expect(out.at(-1)).toMatch(/ uncounted=0$/);
+  });
+
+  it("a lone failure with no pass is not counted", async () => {
+    addN(1);
+    failV(1);
+    await runTranscripts(deps(), []);
+    expect(stored(V(1))).toMatchObject({ status: "blocked", attempts: 0 });
+    expect(out.at(-1)).toMatch(/ uncounted=1$/);
+  });
+
+  it("a pending failure reaching the limit prints an exhausted line when counted", async () => {
+    addN(2);
+    failNTimes(V(1), "blocked", 2);
+    failV(1);
+    primaryAnswers.set(V(2), okText("primary"));
+    await runTranscripts(deps(), []);
+    expect(stored(V(1))!.attempts).toBe(3);
+    expect(out).toContain(`video=${V(1)} exhausted attempts=3 status=blocked`);
+    expect(out.at(-1)).toMatch(/ exhausted=1 uncounted=0$/);
+  });
+
+  it("a throw caught by the batch is counted after an ok and prints exhausted (#6)", async () => {
+    addN(2);
+    failNTimes(V(1), "error", 2);
+    failNTimes(V(2), "error", 2); // same attempts as V(1), so the batch order is by publication
+    primaryAnswers.set(V(2), okText("primary"));
+    let n = 0;
+    await runTranscripts(
+      deps({
+        now: () => {
+          if (++n === 2) throw new Error("database is locked");
+          return NOW;
+        },
+      }),
+      [],
+    );
+    expect(stored(V(1))).toMatchObject({ status: "error", attempts: 3 });
+    expect(out).toContain(`video=${V(1)} exhausted attempts=3 status=error`);
   });
 });

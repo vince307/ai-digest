@@ -205,3 +205,52 @@ describe("createAgentSummariser", () => {
     });
   });
 });
+
+describe("failure class (environment vs item)", () => {
+  const assistant = (error: string): Msg => ({ type: "assistant", error, message: { content: [] } });
+  const failing = (over: Msg = {}): Msg => ({ ...result({ structured_output: undefined }), is_error: true, result: "x", ...over });
+  const classOf = async (script: Script) => {
+    const out = await run([script]).summarise("m");
+    return out.ok ? "ok" : out.environment;
+  };
+
+  it("environment: 529, 500, is_error without status, error_during_execution, error_max_budget_usd, no result, a throw", async () => {
+    expect(await classOf([init("none"), assistant("overloaded"), failing({ api_error_status: 529 })])).toBe(true);
+    expect(await classOf([init("none"), failing({ api_error_status: 500 })])).toBe(true);
+    expect(await classOf([init("none"), failing()])).toBe(true);
+    expect(await classOf([init("none"), result({ subtype: "error_during_execution", structured_output: undefined })])).toBe(true);
+    expect(await classOf([init("none"), result({ subtype: "error_max_budget_usd", structured_output: undefined })])).toBe(true);
+    expect(await classOf([init("none")])).toBe(true);
+    expect(await classOf(new Error("boom"))).toBe(true);
+  });
+
+  it("item: invalid output, error_max_turns, error_max_structured_output_retries, 400, item terminal reasons even with a 500", async () => {
+    expect(await classOf([init("none"), result({ structured_output: { tldr: "x" } })])).toBe(false);
+    expect(await classOf([init("none"), result({ subtype: "error_max_turns", structured_output: undefined })])).toBe(false);
+    expect(await classOf([init("none"), result({ subtype: "error_max_structured_output_retries", structured_output: undefined })])).toBe(false);
+    expect(await classOf([init("none"), failing({ api_error_status: 400 })])).toBe(false);
+    expect(await classOf([init("none"), failing({ api_error_status: 500, terminal_reason: "prompt_too_long" })])).toBe(false);
+    expect(await classOf([init("none"), failing({ api_error_status: 500, terminal_reason: "structured_output_retry_exhausted" })])).toBe(false);
+  });
+
+  it("the bundled CLI sets is_error on error subtypes: the subtype still decides the class", async () => {
+    const sub = (subtype: string) => failing({ subtype, result: undefined, errors: ["x"] });
+    expect(await classOf([init("none"), sub("error_max_turns")])).toBe(false);
+    expect(await classOf([init("none"), sub("error_max_structured_output_retries")])).toBe(false);
+    expect(await classOf([init("none"), sub("error_during_execution")])).toBe(true);
+    expect(await classOf([init("none"), sub("error_max_budget_usd")])).toBe(true);
+  });
+
+  it("the last in-call attempt decides the class", async () => {
+    const env = [init("none"), failing({ api_error_status: 529 })];
+    const item = [init("none"), result({ structured_output: { tldr: "x" } })];
+    expect(((await run([env, item]).summarise("m")) as { environment: boolean }).environment).toBe(false);
+    expect(((await run([item, env]).summarise("m")) as { environment: boolean }).environment).toBe(true);
+  });
+
+  it("auth and limit outcomes are not environment", async () => {
+    expect(await classOf([init("none"), assistant("authentication_failed"), failing({ api_error_status: 401 })])).toBe(false);
+    expect(await classOf([init("none"), assistant("rate_limit"), failing({ api_error_status: 429 })])).toBe(false);
+    expect(await classOf([init("ANTHROPIC_API_KEY"), result()])).toBe(false);
+  });
+});

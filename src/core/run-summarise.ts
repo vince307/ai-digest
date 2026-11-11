@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { ATTEMPT_LIMIT } from "./db/attempts";
+import { createPendingFailures } from "./pending-failures";
 import { createSummaryStore } from "./db/summaries";
 import { openDatabase, type Db } from "./db/open";
 import { scrubUserinfo, VIDEO_ID } from "./transcripts/types";
@@ -62,15 +63,18 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     const channels = deps.channels();
     const prompt8 = deps.prompt.sha256.slice(0, 8);
 
-    // Summarises one video and saves the row on success.
+    // Summarises one video and saves the row on success. Only an item failure is recorded here; an environment
+    // failure is held by the batch (rule R, `pending-failures.ts`) and an auth/limit failure is never recorded.
+    const klass = (o: { auth: boolean; limit: boolean; environment: boolean }) =>
+      o.auth || o.limit ? "" : o.environment ? " class=environment" : " class=item";
     const summariseOne = async (id: string) => {
       const found = store.findInput(id);
       if ("reason" in found) return found;
       const { message, inputChars, trimmed } = buildUserMessage({ ...found.input, channel: labelFor(channels, found.input.sourceId) });
       const outcome = await deps.summarise(message);
       if (!outcome.ok) {
-        // Usage/rate limits and authentication are account-wide, never one video's failure: they are not counted.
-        const attempts = outcome.auth || outcome.limit ? 0 : store.recordFailure(id, outcome.reason, deps.now().toISOString());
+        // Usage/rate limits and authentication are account-wide, environment failures are not the video's: not counted here.
+        const attempts = outcome.auth || outcome.limit || outcome.environment ? 0 : store.recordFailure(id, outcome.reason, deps.now().toISOString());
         return { outcome, attempts };
       }
       const previous = store.get(id);
@@ -106,7 +110,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         return 2;
       }
       if (!r.outcome.ok) {
-        deps.err(`video=${id} failed attempts=${r.outcome.attempts} reason="${r.outcome.reason}"`);
+        deps.err(`video=${id} failed attempts=${r.outcome.attempts}${klass(r.outcome)} reason="${r.outcome.reason}"`);
         if (r.attempts >= ATTEMPT_LIMIT) deps.err(`video=${id} exhausted failures=${r.attempts}`);
         return r.outcome.auth ? 2 : 1;
       }
@@ -125,8 +129,23 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     let ok = 0;
     let failed = 0;
     let exhausted = 0;
+    let uncounted = 0; // environment failures stored without spending an attempt
     let streak = 0;
     let stopped = false;
+    let hadPass = false;
+    const pending = createPendingFailures<{ id: string; reason: string }>();
+    const summaryLine = () => `summarise: ok=${ok} failed=${failed} exhausted=${exhausted} uncounted=${uncounted}`;
+    // Counts held environment failures: they are recorded now that the batch showed the environment works.
+    const settle = (entries: { id: string; reason: string }[]) => {
+      for (const e of entries) {
+        const attempts = store.recordFailure(e.id, e.reason, deps.now().toISOString());
+        deps.out(`video=${e.id} counted failures=${attempts}`);
+        if (attempts >= ATTEMPT_LIMIT) {
+          deps.out(`video=${e.id} exhausted failures=${attempts}`);
+          exhausted += 1;
+        }
+      }
+    };
     const notTried = () => waiting.length - ok - failed;
     for (const video of waiting) {
       const r = await summariseOne(video.id);
@@ -139,9 +158,12 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         deps.out(r.line!);
         ok += 1;
         streak = 0;
+        hadPass = true;
+        settle(pending.pass());
         continue;
       }
-      deps.out(`video=${video.id} failed attempts=${r.outcome.attempts} reason="${r.outcome.reason}"`);
+      deps.out(`video=${video.id} failed attempts=${r.outcome.attempts}${klass(r.outcome)} reason="${r.outcome.reason}"`);
+      if (r.outcome.environment) pending.add({ id: video.id, reason: r.outcome.reason });
       failed += 1;
       streak += 1;
       if (r.attempts >= ATTEMPT_LIMIT) {
@@ -150,21 +172,27 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       }
       if (r.outcome.auth) {
         deps.out(`stopped: authentication failure not_tried=${notTried()}`);
-        deps.out(`summarise: ok=${ok} failed=${failed} exhausted=${exhausted}`);
+        uncounted += pending.drop();
+        deps.out(summaryLine());
         return ok === 0 ? 2 : 1;
       }
       if (r.outcome.limit) {
         deps.out(`stopped: usage or rate limit (${r.outcome.reason}) not_tried=${notTried()}`);
-        deps.out(`summarise: ok=${ok} failed=${failed} exhausted=${exhausted}`);
+        uncounted += pending.drop();
+        deps.out(summaryLine());
         return 1;
       }
       if (streak >= FAILURE_STREAK_LIMIT) {
         deps.out(`stopped: ${FAILURE_STREAK_LIMIT} summaries failed in a row not_tried=${notTried()}`);
         stopped = true;
+        uncounted += pending.drop();
         break;
       }
     }
-    deps.out(`summarise: ok=${ok} failed=${failed} exhausted=${exhausted}`);
+    const ended = pending.end(hadPass);
+    settle(ended.toCount);
+    uncounted += ended.dropped;
+    deps.out(summaryLine());
     return failed > 0 || stopped ? 1 : 0;
   } finally {
     db.close();

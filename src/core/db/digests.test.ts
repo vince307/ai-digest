@@ -448,10 +448,15 @@ describe("send state", () => {
     expect(store.digest("2026-W46")?.sendStartedAt).toBe(T1.toISOString());
   });
 
-  it("unsentOlder lists earlier weeks without sent_at, ascending", () => {
+  it("unsentOlder lists earlier weeks without sent_at, ascending, with their send marker", () => {
     for (const w of ["2026-W47", "2026-W44", "2026-W45", "2026-W46", "2026-W43"]) week(w);
     store.markSent("2026-W45", T1);
-    expect(store.unsentOlder("2026-W47")).toEqual(["2026-W43", "2026-W44", "2026-W46"]);
+    store.beginSend("2026-W46", T1, "auto");
+    expect(store.unsentOlder("2026-W47")).toEqual([
+      { week: "2026-W43", sendStartedAt: null },
+      { week: "2026-W44", sendStartedAt: null },
+      { week: "2026-W46", sendStartedAt: T1.toISOString() },
+    ]);
     expect(store.unsentOlder("2026-W43")).toEqual([]);
   });
 

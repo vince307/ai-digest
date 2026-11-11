@@ -2,6 +2,7 @@
 
 1. A 429 raised as an exception (not as a result) lands in `attempt`'s `catch` as `kind: "retry"` and would count as an item failure; no evidence it happens in SDK 0.3.322. The same holds for any environment-wide thrown failure (network down, CLI crash). Bounded by `FAILURE_STREAK_LIMIT`.
    Trigger: the next edit of `src/core/summarise/agent.ts`
+   Closed by env-failures-and-unsent-week, phase 2: a thrown `query` failure is classed `environment` and held by rule R, not counted at once.
 
 2. The server database's exhausted count is unobserved: the first post-S-08 digest there may list several exhausted items at once.
    Trigger: S-07 (first server run)
@@ -24,6 +25,7 @@
 
 6. A throw in `runTranscripts`' batch `catch` that stores the video's 3rd failed attempt prints no `video=<id> exhausted …` line and is not counted in the summary `exhausted=`; the next header and the digest still see it (impl-review F2).
    Trigger: the next edit of the `runTranscripts` batch `catch` in `src/core/run-transcripts.ts`
+   Closed by env-failures-and-unsent-week, phase 1: every counted attempt now goes through `settle` in `runTranscripts`, which prints the `exhausted` line and counts it in `exhausted=` (the batch `catch` stores the failure uncounted and rule R settles it).
 
 7. An exhausted summary failure already claimed into `no_transcript` and then summarised by id (`summarise <id>`) loses its `summaryFailed` suffix on a rebuild of that week (`createDigestStore` `weekEntries`), so it renders as a plain „Bez transkryptu” line although it has a transcript and a summary (impl-review F4).
    Trigger: S-06 (touches `src/core/digest/render.ts`), or a report of the mislabel
@@ -35,3 +37,4 @@
 
 9. Awaria środowiska (blokada IP przy transkryptach, 529/5xx Claude) nigdy nie zużywa prób; partia staje jak przy 429 (decyzja właściciela 2026-11-11, audyt RT-1 w raporcie obserwowalności 2026-11-11_1440 dla S-05/S-08/S-06). Miejsca z raportu: `src/core/db/transcripts.ts` (upsert `attempts + 1` dla `blocked`/`error`, `waitingVideos`), `src/core/run-summarise.ts` `summariseOne` (`recordFailure` poza auth/limit), `src/core/summarise/agent.ts` `attempt` (529/5xx i wyjątek `query` jako `retry`), `src/core/db/digests.ts` `eligible` (claim `no_transcript` po `ATTEMPT_LIMIT`). Film, który pada sam, gdy inne przechodzą, dalej liczy się normalnie. Zamyka też #1.
    Trigger: fix:env-failures-and-unsent-week (przed S-07)
+   Closed by env-failures-and-unsent-week, phases 1-2: `blocked` (transcripts) and environment failures (summarise) are stored without spending an attempt; rule R (`src/core/pending-failures.ts`) counts them only when another video in the batch passes.
