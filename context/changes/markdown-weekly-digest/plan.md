@@ -435,7 +435,7 @@ the project structure; usage line in `cli.ts` names `build-digest`.
 - [reviewer] Live check on a temporary absolute root with a copied database (never `data/`): first build exit 0 or 1 with the header and counts quoted, second build `added=0` with the same file; `data/ai-digest.db` mtime unchanged; no repo `digest/` created
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <PR head sha> gate` has a line matching `Test Files .*passed` and none matching `Test Files .*failed` — seen as `Test Files  34 passed (34)` in `scripts/ci-local.sh --log 6a6e1f7cf959f334fcfafbd2a6f87aceda2350b6 gate`
 - [human] Read the first real digest (built from your own database, e.g. `pnpm run build-digest` on a copy): is it readable as a Friday decision list? If the first one is too long (no floor, FR-009 literal), decide whether S-08/S-07 adds a one-time floor
-- [human] Confirm or reverse the deviations from plan § 5 and the open definitions: blank lines between entry fields; `**Nowe:**` points joined by `; `; empty sections (incl. `📝 Blogi`) omitted; count line in the fixed form (`1 nowych`, no plural inflection); header range = min–max publication date of listed items (not the collection window); empty week still writes a file; `blocked`/`error` videos held (not under "Bez transkryptu") until S-08
+- [human] Confirm or reverse the deviations from plan § 5 and the open definitions: blank lines between entry fields; `**Nowe:**` points joined by `; `; empty sections (incl. `📝 Blogi`) omitted; count line in the fixed form (`1 nowych`, no plural inflection); header range = min–max publication date of listed items (not the collection window); empty week still writes a file; `blocked`/`error` videos held (not under "Bez transkryptu") until S-08; (added by impl-review) an invalid stored summary is left unclaimed (exit 1) and a claimed one that later turns invalid is shown as a link line `· streszczenie nieczytelne` in its verdict section; the empty-week line `Brak nowych pozycji od poprzedniego digestu.`; `**Fragmenty:**` notes ending with a full stop join as `., ` (seen in the review's live build)
 
 **Implementation Note**: The live check needs the sandbox disabled only if `pnpm`/`tsx` refuses inside it; the root
 is an absolute literal path (profile § 8 trap: `$TMPDIR` differs between sandboxed and unsandboxed calls).
@@ -571,7 +571,7 @@ populated-v3 proof test is the data proof.
 
 #### Manual
 
-- [ ] 1.5 [reviewer] 0004 forward-only, no BEGIN/COMMIT, alters no table, section CHECK has post; 48 h window exported not copied; no test opens data/
+- [x] 1.5 [reviewer] 0004 forward-only, no BEGIN/COMMIT, alters no table, section CHECK has post; 48 h window exported not copied; no test opens data/ — impl-review
 
 ### Phase 2: Week label, Polish dates and Markdown renderer, test-first
 
@@ -584,7 +584,7 @@ populated-v3 proof test is the data proof.
 
 #### Manual
 
-- [ ] 2.5 [reviewer] Golden output matches plan § 5 titles and shapes except recorded deviations; reader-facing strings Polish
+- [x] 2.5 [reviewer] Golden output matches plan § 5 titles and shapes except recorded deviations; reader-facing strings Polish — impl-review
 
 ### Phase 3: build-digest command, test-first
 
@@ -597,7 +597,7 @@ populated-v3 proof test is the data proof.
 
 #### Manual
 
-- [ ] 3.5 [reviewer] runBuildDigest writes only root digest/ and root db; no test touches repo data/ or digest/; no stack trace or env value printed
+- [x] 3.5 [reviewer] runBuildDigest writes only root digest/ and root db; no test touches repo data/ or digest/; no stack trace or env value printed — impl-review
 
 ### Phase 4: Image proof, docs, follow-ups, live check and seam sweep
 
@@ -616,7 +616,7 @@ populated-v3 proof test is the data proof.
 #### Manual
 
 - [ ] 4.10 [reviewer] (CI at ship) image log has the build-digest PASS line and ALL PASSED
-- [ ] 4.11 [reviewer] Live check on a temporary root with a copied database: header and counts quoted, second build added=0, data/ untouched
+- [x] 4.11 [reviewer] Live check on a temporary root with a copied database: header and counts quoted, second build added=0, data/ untouched — impl-review
 - [ ] 4.12 [reviewer] (CI at ship) gate log Test Files passed, none failed
 - [ ] 4.13 [human] Read the first real digest; decide whether a one-time floor is needed
 - [ ] 4.14 [human] Confirm or reverse plan § 5 layout deviations and the header range, empty week and held blocked/error definitions

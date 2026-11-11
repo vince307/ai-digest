@@ -14,3 +14,5 @@
    Trigger: next edit of `src/core/summarise/agent.ts` or `summaries.ts`
 7. `scripts/image-smoke.sh` was edited here (new build-digest check, wrapped with `|| fail`); `2026-11-11-observability-fixes` #14 (a missing binary exits without a `FAIL:` line) was not addressed.
    Trigger: next edit of `scripts/image-smoke.sh`
+8. Raw HTML in third-party text (impl-review F2). `render.ts` `linkText`/`oneLine` escape only `\`, `[`, `]` and collapse whitespace; a video title or a model-written summary field holding `<tag>` or `&` passes through into the Markdown, and `marked` passes inline HTML unchanged into the e-mail. Escape HTML (or render with HTML disabled) when the mail HTML is built, and test a title like `Why <div> soup & <script>` end to end.
+   Trigger: S-06
