@@ -737,10 +737,10 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 #### Automated
 
-- [ ] 3.1 Red first: the new SDK boundary and count cases fail
-- [ ] 3.2 Green: summarise, run-summarise and summaries tests pass; SDK imports unchanged
-- [ ] 3.3 Deliberate breaks (is_error ignored, no stderr tail, wrong not_tried) go red and are restored
-- [ ] 3.4 Local gate green (baseline + delta)
+- [x] 3.1 Red first: the new SDK boundary and count cases fail — c628915
+- [x] 3.2 Green: summarise, run-summarise and summaries tests pass; SDK imports unchanged — c628915
+- [x] 3.3 Deliberate breaks (is_error ignored, no stderr tail, wrong not_tried) go red and are restored — c628915
+- [x] 3.4 Local gate green (baseline + delta) — c628915
 
 #### Manual
 
