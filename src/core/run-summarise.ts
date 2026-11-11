@@ -111,7 +111,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     }
 
     const waiting = store.waitingForSummary();
-    deps.out(`summarise: ${waiting.length} videos waiting`);
+    deps.out(`summarise: ${waiting.length} videos waiting no_transcript=${store.countNoTranscript()}`);
     if (waiting.length === 0) {
       deps.out("No videos waiting for a summary");
       return 0;
@@ -120,6 +120,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     let failed = 0;
     let streak = 0;
     let stopped = false;
+    const notTried = () => waiting.length - ok - failed;
     for (const video of waiting) {
       const r = await summariseOne(video.id);
       if ("reason" in r) {
@@ -137,12 +138,17 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       failed += 1;
       streak += 1;
       if (r.outcome.auth) {
-        deps.out("stopped: authentication failure");
+        deps.out(`stopped: authentication failure not_tried=${notTried()}`);
         deps.out(`summarise: ok=${ok} failed=${failed}`);
         return ok === 0 ? 2 : 1;
       }
+      if (r.outcome.limit) {
+        deps.out(`stopped: usage or rate limit (${r.outcome.reason}) not_tried=${notTried()}`);
+        deps.out(`summarise: ok=${ok} failed=${failed}`);
+        return 1;
+      }
       if (streak >= FAILURE_STREAK_LIMIT) {
-        deps.out(`stopped: ${FAILURE_STREAK_LIMIT} summaries failed in a row`);
+        deps.out(`stopped: ${FAILURE_STREAK_LIMIT} summaries failed in a row not_tried=${notTried()}`);
         stopped = true;
         break;
       }

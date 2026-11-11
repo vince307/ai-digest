@@ -7,7 +7,7 @@ export const SUMMARY_MODEL = "claude-sonnet-5-5";
 
 export type SummariseOutcome =
   | { ok: true; summary: Summary; model: string; usage: unknown; costUsd: number | null; attempts: number }
-  | { ok: false; reason: string; auth: boolean; attempts: number };
+  | { ok: false; reason: string; auth: boolean; limit: boolean; attempts: number };
 export type Summariser = (message: string) => Promise<SummariseOutcome>;
 
 const MAX_ATTEMPTS = 2;
@@ -18,7 +18,16 @@ const API_KEY_SOURCES = new Set(["ANTHROPIC_API_KEY", "apiKeyHelper", "/login ma
 type Attempt =
   | { kind: "ok"; summary: Summary; model: string; usage: unknown; costUsd: number | null }
   | { kind: "retry"; reason: string }
-  | { kind: "auth"; reason: string };
+  | { kind: "auth"; reason: string }
+  | { kind: "limit"; reason: string };
+
+const AUTH_ERRORS = new Set(["authentication_failed", "oauth_org_not_allowed", "billing_error", "account_on_hold"]);
+const STDERR_TAIL = 500;
+
+/** The reason is printed: hide URL userinfo and keep it to one bounded line. */
+function oneLine(text: string, max: number): string {
+  return scrubUserinfo(text).replace(/\s+/g, " ").trim().slice(0, max);
+}
 
 /**
  * The bundled CLI validates `--json-schema` with a draft-07 validator and rejects the `$schema` URI that zod emits
@@ -45,27 +54,53 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
     outputFormat: { type: "json_schema" as const, schema: cliJsonSchema() },
   };
 
+  // Bounded tail of the CLI's stderr for the current attempt; the SDK only reports it through this callback.
+  let stderrTail = "";
+  const tailSuffix = () => {
+    const tail = oneLine(stderrTail.slice(-STDERR_TAIL), STDERR_TAIL);
+    return tail ? ` (stderr: ${tail})` : "";
+  };
+
   async function attempt(message: string): Promise<Attempt> {
     let model = SUMMARY_MODEL;
+    let assistantError: string | undefined;
+    stderrTail = "";
+    const stderr = (data: string) => {
+      stderrTail = (stderrTail + data).slice(-STDERR_TAIL * 2);
+    };
     try {
-      for await (const m of deps.query({ prompt: message, options })) {
+      for await (const m of deps.query({ prompt: message, options: { ...options, stderr } })) {
         if (m.type === "system" && m.subtype === "init") {
           if (API_KEY_SOURCES.has(m.apiKeySource)) {
             return { kind: "auth", reason: `the call would use an API key (apiKeySource=${m.apiKeySource})` };
           }
           model = m.model;
+        } else if (m.type === "assistant") {
+          if (m.error) assistantError = m.error;
         } else if (m.type === "result") {
-          if (m.subtype !== "success") return { kind: "retry", reason: `result ${m.subtype}` };
+          const status = "api_error_status" in m ? m.api_error_status : undefined;
+          if (m.is_error || m.subtype !== "success") {
+            const detail = "result" in m && typeof m.result === "string" ? oneLine(m.result, 300) : "";
+            const errors = "errors" in m && Array.isArray(m.errors) ? oneLine(m.errors.join("; "), 300) : "";
+            const terminal = m.terminal_reason;
+            const reason = m.is_error
+              ? `api error status=${status ?? "-"}${terminal ? ` ${terminal}` : ""}${detail ? `: ${detail}` : ""}${errors ? `: ${errors}` : ""}`
+              : `result ${m.subtype}${terminal ? ` terminal=${terminal}` : ""}${errors ? `: ${errors}` : ""}`;
+            if ((assistantError && AUTH_ERRORS.has(assistantError)) || (!assistantError && (status === 401 || status === 403))) {
+              return { kind: "auth", reason };
+            }
+            if (assistantError === "rate_limit" || (!assistantError && status === 429)) return { kind: "limit", reason };
+            return { kind: "retry", reason };
+          }
           const parsed = summarySchema.safeParse(m.structured_output);
           if (!parsed.success) return { kind: "retry", reason: `invalid structured output: ${parsed.error.issues[0]?.message ?? "unknown"}` };
           return { kind: "ok", summary: parsed.data, model, usage: m.modelUsage ?? null, costUsd: m.total_cost_usd ?? null };
         }
       }
-      return { kind: "retry", reason: "no result message" };
+      return { kind: "retry", reason: `no result message${tailSuffix()}` };
     } catch (err) {
-      // The reason is printed: hide URL userinfo and keep it to one bounded line.
-      const msg = scrubUserinfo(err instanceof Error ? err.message : String(err)).replace(/\s+/g, " ").slice(0, 300);
-      return { kind: "retry", reason: `query failed: ${msg}` };
+      const msg = oneLine(err instanceof Error ? err.message : String(err), 300);
+      return { kind: "retry", reason: `query failed: ${msg}${tailSuffix()}` };
     }
   }
 
@@ -74,9 +109,10 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
     for (let attempts = 1; attempts <= MAX_ATTEMPTS; attempts += 1) {
       const r = await attempt(message);
       if (r.kind === "ok") return { ok: true, summary: r.summary, model: r.model, usage: r.usage, costUsd: r.costUsd, attempts };
-      if (r.kind === "auth") return { ok: false, reason: r.reason, auth: true, attempts };
+      if (r.kind === "auth") return { ok: false, reason: r.reason, auth: true, limit: false, attempts };
+      if (r.kind === "limit") return { ok: false, reason: r.reason, auth: false, limit: true, attempts };
       reason = r.reason;
     }
-    return { ok: false, reason, auth: false, attempts: MAX_ATTEMPTS };
+    return { ok: false, reason, auth: false, limit: false, attempts: MAX_ATTEMPTS };
   };
 }

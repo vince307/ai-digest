@@ -30,20 +30,26 @@ interface Call {
   prompt: unknown;
   options: Record<string, unknown>;
 }
-/** A fake `query`: each call plays the next script; a script is a message list or an Error to throw. */
-function fakeQuery(scripts: (Msg[] | Error)[]) {
+/** A script is a message list, an Error to throw, or stderr text the CLI wrote before an Error was thrown. */
+type Script = Msg[] | Error | { stderr: string; error: Error };
+/** A fake `query`: each call plays the next script. */
+function fakeQuery(scripts: Script[]) {
   const calls: Call[] = [];
   const fake = ((params: Call) => {
     calls.push(params);
     const script = scripts[calls.length - 1] ?? scripts[scripts.length - 1];
     return (async function* () {
       if (script instanceof Error) throw script;
+      if (!Array.isArray(script)) {
+        (params.options.stderr as (d: string) => void)(script.stderr);
+        throw script.error;
+      }
       for (const m of script) yield m;
     })();
   }) as unknown as typeof query;
   return { fake, calls };
 }
-const run = (scripts: (Msg[] | Error)[]) => {
+const run = (scripts: Script[]) => {
   const q = fakeQuery(scripts);
   return { ...q, summarise: createAgentSummariser({ query: q.fake, prompt: PROMPT }) };
 };
@@ -73,8 +79,9 @@ describe("createAgentSummariser", () => {
     expect(fmt.schema).toEqual(expected);
     expect(fmt.schema).not.toHaveProperty("$schema");
     // Exactly these keys: no env (inherits), no pathToClaudeCodeExecutable (bundled binary), no extra tools/MCP.
+    expect(typeof o.stderr).toBe("function");
     expect(Object.keys(o).sort()).toEqual(
-      ["maxTurns", "model", "outputFormat", "persistSession", "settingSources", "settings", "strictMcpConfig", "systemPrompt", "title", "tools"],
+      ["maxTurns", "model", "outputFormat", "persistSession", "settingSources", "settings", "stderr", "strictMcpConfig", "systemPrompt", "title", "tools"],
     );
   });
 
@@ -129,5 +136,72 @@ describe("createAgentSummariser", () => {
     }
     const { summarise } = run([[init("oauth"), result()]]);
     expect(await summarise("m")).toMatchObject({ ok: true });
+  });
+
+  describe("is_error results and assistant errors", () => {
+    const assistant = (error: string): Msg => ({ type: "assistant", error, message: { content: [] } });
+    const failing = (over: Msg = {}): Msg => ({
+      ...result({ structured_output: undefined }),
+      is_error: true,
+      result: "Invalid authentication credentials",
+      ...over,
+    });
+
+    it("an authentication_failed assistant error with a 401 result is auth, no retry", async () => {
+      const { summarise, calls } = run([[init("none"), assistant("authentication_failed"), failing({ api_error_status: 401 })]]);
+      expect(await summarise("m")).toMatchObject({ ok: false, auth: true, limit: false, attempts: 1 });
+      expect(calls).toHaveLength(1);
+    });
+
+    it("a 403 result without an assistant error is auth", async () => {
+      const { summarise } = run([[init("none"), failing({ api_error_status: 403, result: "Forbidden" })]]);
+      expect(await summarise("m")).toMatchObject({ ok: false, auth: true, attempts: 1 });
+    });
+
+    it("rate_limit (429) is a limit, no retry", async () => {
+      const { summarise, calls } = run([[init("none"), assistant("rate_limit"), failing({ api_error_status: 429, result: "limit reached" })]]);
+      expect(await summarise("m")).toMatchObject({ ok: false, auth: false, limit: true, attempts: 1 });
+      expect(calls).toHaveLength(1);
+    });
+
+    it("overloaded (529) is retried once and the reason names 529", async () => {
+      const { summarise, calls } = run([[init("none"), assistant("overloaded"), failing({ api_error_status: 529, result: "Overloaded" })]]);
+      const out = await summarise("m");
+      expect(calls).toHaveLength(2);
+      expect(out).toMatchObject({ ok: false, auth: false, limit: false, attempts: 2 });
+      expect((out as { reason: string }).reason).toContain("529");
+    });
+
+    it("a 500 is_error reports the status, the terminal reason and the scrubbed result text", async () => {
+      const { summarise } = run([
+        [init("none"), failing({ api_error_status: 500, terminal_reason: "api_error", result: "upstream https://u:pw@x/y broke" })],
+      ]);
+      const reason = ((await summarise("m")) as { reason: string }).reason;
+      expect(reason).toContain("api error status=500 api_error");
+      expect(reason).toContain("upstream https://***@x/y broke");
+      expect(reason).not.toContain("pw@");
+      expect(reason).not.toContain("invalid structured output");
+    });
+
+    it("error_during_execution reports errors[] and the terminal reason", async () => {
+      const { summarise } = run([
+        [init("none"), result({ subtype: "error_during_execution", structured_output: undefined, errors: ["boom detail"], terminal_reason: "api_error" })],
+      ]);
+      const reason = ((await summarise("m")) as { reason: string }).reason;
+      expect(reason).toContain("boom detail");
+      expect(reason).toContain("terminal=api_error");
+    });
+
+    it("a throw after stderr output adds the scrubbed, bounded tail of stderr", async () => {
+      const stderr = `HEAD-MARKER ${"x".repeat(2000)} fatal: token at https://u:pw@x/home TAIL-MARKER`;
+      const boom = { stderr, error: new Error("Claude Code process exited with code 1") };
+      const out = await run([boom, boom]).summarise("m");
+      const reason = (out as { reason: string }).reason;
+      expect(reason).toContain("TAIL-MARKER");
+      expect(reason).not.toContain("HEAD-MARKER");
+      expect(reason).not.toContain("pw@");
+      expect(reason).not.toContain("\n");
+      expect(reason.length).toBeLessThanOrEqual(300 + 500 + 60);
+    });
   });
 });
