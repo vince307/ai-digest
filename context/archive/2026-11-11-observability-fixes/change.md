@@ -1,10 +1,10 @@
 ---
 change_id: observability-fixes
 title: Observability fixes from the five audits 2026-11-07 … 2026-11-11
-status: impl_reviewed
+status: archived
 created: 2026-11-11
 updated: 2026-11-11
-archived_at: null
+archived_at: 2026-11-11T00:58:08Z
 ---
 
 ## Notes
