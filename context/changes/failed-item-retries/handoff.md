@@ -1,6 +1,6 @@
 # Handoff — `failed-item-retries` (slice S-08)
 
-Written by the `/10x-impl-review failed-item-retries` step of autonomous run `2026-11-11-s05-s08-s06`. Review verdict
+Written by the `/10x-impl-review failed-item-retries` step of autonomous run `2026-11-11-s05-s08-s06`; final pre-merge state set by the ship step (archive + PR). Review verdict
 APPROVED, `MERGE: CLEAR`; one warning fixed in `5b98abc`; `change.md` status `impl_reviewed`. Next: archive. The
 `[human]` rows 4.11-4.13 and the `[reviewer] (CI at ship)` row 4.10 stay open on purpose.
 
@@ -10,8 +10,8 @@ APPROVED, `MERGE: CLEAR`; one warning fixed in `5b98abc`; `change.md` status `im
 |---|---|
 | Branch | `feat/failed-item-retries`, cut from `main` at `57c75ca` |
 | Commits | phases `dd81c5a`, `a47abc2`, `6252f96`, `bd31a03`; review fix `5b98abc`; plus docs commits (this one: `docs(failed-item-retries): impl review`) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-11-s05-s08-s06/run-log.md |
+| `change.md` status | `archived` (folder `context/archive/2026-11-11-failed-item-retries/`, commit `chore(archive): close failed-item-retries`) |
 | `## Progress` rows remaining | 4 (`grep -c '^- \[ \]' plan.md`): 4.10 `[reviewer] (CI at ship)`; 4.11, 4.12, 4.13 `[human]` |
 | Working tree | clean after the docs commit |
 
@@ -45,10 +45,12 @@ APPROVED, `MERGE: CLEAR`; one warning fixed in `5b98abc`; `change.md` status `im
 
 ## 4. Next command
 
-`/10x-archive failed-item-retries`
+`none — shipped`
 
 ## 5. Open
 
+- Restated triggers for later slices: follow-up 7 `Trigger: S-06` (`weekEntries` loses `summaryFailed` after a manual `summarise <id>`; S-06 touches `render.ts`); follow-ups 2 and 4 `Trigger: S-07` (server's exhausted count unobserved before the first server run; the limit counts runs, so the cron cadence decides how fast 3 attempts pass); follow-up 1 `Trigger: next edit of src/core/summarise/agent.ts`; 3 `Trigger: observability-fixes #21`; 6 `Trigger: next edit of the runTranscripts batch catch`. Archived at `context/archive/2026-11-11-failed-item-retries/follow-ups/review-fixes.md`.
+- Archive: open `[human]` rows 4.11-4.13 are a post-run owner checklist (listed in the PR), not an archive blocker; 4.10 is ticked by the ship step from the PR head's `ci-local` `gate` log.
 - `[reviewer] (CI at ship)` 4.10: `scripts/ci-local.sh --log <40-hex PR head sha> gate` has `Test Files .*passed` and no `Test Files .*failed`; expect 38 files / 749 tests.
 - `[human]` checklist for the maintainer:
   - [ ] 4.11 retry limit 3 per item and per stage (`ATTEMPT_LIMIT` in `src/core/db/attempts.ts`); 429/auth never count
@@ -67,3 +69,4 @@ APPROVED, `MERGE: CLEAR`; one warning fixed in `5b98abc`; `change.md` status `im
 5. **Summarise batch not run on the unseeded copy**: 15 videos waiting would mean 15 real calls (cap 2); the header values were read through `createSummaryStore` instead. Would change: a copy with ≤ 2 waiting videos.
 6. **Row 4.9 ticked** on the phase-4 quotes (seeded) plus this step's unseeded run and the unchanged mtime. Would change: a reviewer insisting the seeded run be repeated.
 7. **Triage loop (AskUserQuestion) skipped**: decided in place per contract; decisions written into the report's `Decision:` fields.
+8. **Archive despite warnings** (ship step): `/10x-archive` warns 4 pending rows (0 automated, 4 manual: 4.10 CI at ship; 4.11-4.13 `[human]`) and 4 rows with `— impl-review` instead of a sha; chosen `Continue archiving (Recommended)`. Rejected: `Resume implementation` (nothing left to implement). SHA re-point not offered: every cited sha is on this branch and survives a merge commit. Would change: an automated row pending or a sha missing from the branch.
