@@ -1,7 +1,7 @@
 ---
 change_id: audit-fixes-batch
 title: Batched observability audit fixes and the owner's alerting decisions
-status: plan_reviewed
+status: implemented
 created: 2026-11-11
 updated: 2026-11-12
 archived_at: null

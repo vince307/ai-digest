@@ -758,13 +758,13 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Automated
 
-- [ ] 6.1 Seam sweep: duplicated helpers and stale comments fixed, listed in handoff
-- [ ] 6.2 Follow-ups: new review-fixes.md with Trigger lines, Closed lines in archived files
-- [ ] 6.3 deploy/README.md § 15 has the reinstall block and the alert policy
-- [ ] 6.4 validate-rule-files.sh PASS
-- [ ] 6.5 Deliberate break (bogus AGENTS.md path) fails validate-rule-files and is restored
-- [ ] 6.6 Scope: diff lists only the planned files
-- [ ] 6.7 Local gate green (baseline + 1 file + all deltas)
+- [x] 6.1 Seam sweep: duplicated helpers and stale comments fixed, listed in handoff — 7678ad3
+- [x] 6.2 Follow-ups: new review-fixes.md with Trigger lines, Closed lines in archived files — 7678ad3
+- [x] 6.3 deploy/README.md § 15 has the reinstall block and the alert policy — 7678ad3
+- [x] 6.4 validate-rule-files.sh PASS — 7678ad3
+- [x] 6.5 Deliberate break (bogus AGENTS.md path) fails validate-rule-files and is restored — 7678ad3
+- [x] 6.6 Scope: diff lists only the planned files — 7678ad3
+- [x] 6.7 Local gate green (baseline + 1 file + all deltas) — 7678ad3
 
 #### Manual
 

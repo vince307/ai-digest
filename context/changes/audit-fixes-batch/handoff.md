@@ -1,65 +1,61 @@
 # Handoff — `audit-fixes-batch` (slice fix)
 
-Written by the `/10x-tdd audit-fixes-batch phase 5` step of run `2026-11-11-audit-fixes-s09`: Phase 5 is committed
-(`f7b70df`), rows 5.1–5.6 ticked, 5.7–5.8 are `[reviewer]`. Next is Phase 6 (runbook, agent docs, follow-ups, seam
-sweep, owner rows; driver `impl`). Do not break: the stamp `last-daily-ok` is read by `mode_check` (regular, non-symlink,
-root-owned, one line `^[0-9]{1,12}$`, stale > 172800 s) and written only by `mode_daily`; the check now needs the new
-wrapper AND the new unit (`After=`) and `ad-ops-root` (`--since -14d`), all reaching the server only on the reinstall.
+Written by the `/10x-implement audit-fixes-batch phase 6` step of run `2026-11-11-audit-fixes-s09`: Phase 6 (last) is
+committed (`7678ad3`), rows 6.1–6.7 ticked, `change.md` status `implemented`. Open rows are `[reviewer]` and `[human]`
+only. Do not break: the wrapper/units/`ad-ops-root` changes reach the server only on the maintainer's reinstall, after
+the deploy (runbook § 15), never Friday 05:00–09:15.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-fixes-batch`, cut from `main` at `0eca3c0` |
-| Commits | docs commits + p1 (`864da68`) + p2 (`7021ed4`) + p3 (`93eec53`) + p4 (`f35d9e9`) + p5 (`f7b70df`, `feat(audit-fixes-batch): żywotność checku, blokada i reguła poprzedniego tygodnia (p5)`) + this docs commit |
+| Commits | docs + p1 (`864da68`) … p5 (`f7b70df`) + p6 (`7678ad3`, `docs(audit-fixes-batch): runbook, follow-upy i przegląd spójności (p6)`) + this handoff commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the docs commit |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 13 (`grep -c '^- \[ \]' plan.md`): 9 `[reviewer]` (1.6, 2.6, 3.7, 3.8, 4.7, 4.8, 5.7, 5.8, 6.8), 4 `[human]` (6.9–6.12) |
+| Working tree | clean after the handoff commit |
 | Roadmap | not touched: non-roadmap change |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/systemd/ai-digest-run.sh` | `mode_check`: `resolve_tag`, `lock 300`, header, `timer_line` (returns non-zero unless enabled+active; line unchanged) x2, `stamp_line` (`run: mode=check daily_ok=<N>h[ stale]\|missing\|invalid`), then Fri–Sun `step check-sent`, Mon–Thu `step check-sent-previous … check-sent --previous` with `run: mode=check late: previous week sent …` / `missed: …`; exit = worst step, at least 1 on a liveness failure. `weekday_gate` stays for `mode_friday` only |
-| `deploy/systemd/ai-digest-check.service` | `After=` also names `ai-digest-daily.service ai-digest-friday.service` (no Wants/Requires); `TimeoutStartSec=10min` unchanged (arithmetic in the wrapper comment) |
-| `deploy/ops/ad-ops-root` | `cmd_runs` journal read is `--since -14d` |
-| tests | `deploy/systemd/ai-digest-run.test.ts` (describe "ai-digest-run check", 13 cases; `find` stub `STUB_FIND_NOT_OWNED`), `deploy/systemd/units.test.ts` (After= case; the old "no daily/friday in the check unit" case removed), `deploy/ops/ad-ops.test.ts` (runs argv) |
-| `context/changes/audit-fixes-batch/plan.md` | Progress 5.1–5.6 ticked with `f7b70df` |
+| `deploy/README.md` § 15 | daily row gains `check-mail`; check row gains liveness and the Mon–Thu rule; new rules: daily alert policy, stamp `last-daily-ok`, check subject; new block "Reinstall po zmianie w `deploy/`" with exact commands, order (deploy first), window; archive path of the off-server follow-up fixed |
+| `AGENTS.md` | `deploy/` entry: alert policy, stamp, check liveness, reinstall rule |
+| `context/changes/audit-fixes-batch/follow-ups/review-fixes.md` | new, 12 items, each with `Trigger:` (DG-1, DG-2, SE-5, PL-3, EF-3, EF-4, friday #12, #13d, abandon-week, #13a smoke copy, S-09 classifier, Mon–Thu rule) |
+| `context/archive/2026-11-11-automatic-friday-run/follow-ups/review-fixes.md`, `…-env-failures-and-unsent-week/…` | `Closed by audit-fixes-batch (<phase>)` lines under friday #8, #11, #13, #14–#17 and env #7, #8 |
+| `src/core/run-notify-failure.ts` (+ test) | stale `INTRO` for the daily unit now names `check-mail` |
+| `deploy/systemd/ai-digest-{daily,check}.service` | `Description=` brought in line (text only; reaches the server on reinstall) |
+| `plan.md`, `change.md` | rows 6.1–6.7 ticked `7678ad3`; status `implemented` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/audit-fixes-batch` |
-| RED (before edits) | 11 failures in 3 files, other files passed: `expected 'run: mode=check app_tag=0123456789abc…' to contain 'run: mode=check daily_ok=27h\n'`; `expected +0 to be 1` (stale, missing, timers disabled/inactive); `expected 'DOCKER image inspect …' to match /FLOCK -w 300 9/`; `expected 1 to be +0` (Monday late); units `expected 'network-online.target docker.service' to contain 'ai-digest-daily.service'`; ad-ops argv `to deeply equal` (no `--since -14d`) |
-| GREEN `vitest run deploy` | 226 passed (one old units case contradicted the new `After=` rule and was replaced) |
-| Break 1: threshold 172800 -> 176400 (49 h) | red: the 49 h stale case (plus one daily identity-lines case, not understood; passes restored); restored |
-| Break 2: `timer_line` back to print-only | red: both timer cases; restored |
-| Break 3: Monday `missed` despite exit 1 (`LAST_RC == 0 \|\| 1` prints `late`) | red: the Monday missed case; restored. Meta-check: Monday-with-sent-prints-missed was not a separate break, the late case already passes through that exit 0 branch |
-| Break 4: `lock 300` removed from `mode_check` | red: the lock case only; restored |
-| Break 5: `After=` daily/friday removed | red: the units After case; restored. Meta-check: `systemd-analyze verify` would stay green, only `units.test.ts` guards it |
+| Seam sweep (diff 0eca3c0..HEAD) | no duplicated helpers: one `describeError` (`fatal.ts`) used by send, check-sent, check-mail; one `scrubUserinfo` (`transcripts/types.ts`) used by `fatal.ts` and the notify redactor; stamp parsed in one place (`mode_check`). Stale text fixed: notify `INTRO` (daily), unit `Description=` x2, README § 15 sentences ("Każdy kod różny od 0 …", `missed` for check, old alarm subject, archive path of automatic-friday-run follow-ups). `grep 'systemd < 251)' deploy/systemd/ai-digest-run.sh`: one hit, the new wording. AGENTS.md exit-code text for `send`/`check-sent`/`check-mail`/`notify-failure` already current from phases 2–5 |
+| `grep -c '^ *Trigger:' follow-ups/review-fixes.md` | 12 (>= 10) |
+| `grep -n 'last-daily-ok\|SuccessExitStatus' deploy/README.md` | hits in the policy, stamp and reinstall block |
+| `validate-rule-files.sh` | PASS (138 paths, 0 missing) |
+| Break: bogus `src/core/run-nothing.ts` in `AGENTS.md` | FAIL (139 paths, missing 1); restored, PASS again. Meta-check: it proves the validator reads AGENTS.md path assertions, which is what the criterion asks |
+| Scope `git diff --name-only 0eca3c0..HEAD` | planned files plus `src/core/run-notify-failure.{ts,test.ts}` and the two unit `Description=` lines (stale-text fixes from the sweep) |
 | `pnpm lint` / `tsc --noEmit` / `pnpm build` | OK / OK / OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 46 files, 1028 tests (after p4 46 / 1017: +0 files, +11 tests; no new file, cases live in existing files) |
-| shellcheck v0.11.0 on the CI file set | exit 0 |
-| `docker run ... install-ops.test.sh` | `PASS: systemd units installed and verified`, `ALL PASSED` |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 46 files, 1028 tests (baseline after p5 46 / 1028: +0 / +0; main baseline 45 files) |
+| `docker run … install-ops.test.sh` | `ALL PASSED` |
 | e2e / smoke | skipped: `Full e2e in phase gate: no`, E2E=off |
 | Hooks | fired on edits; nothing outstanding |
 
 ## 4. Next command
 
-`/10x-implement audit-fixes-batch phase 6`
+`/10x-impl-review audit-fixes-batch`
 
 ## 5. Open
 
-- Manual rows `[reviewer]`: 1.6, 2.6, 4.7, 4.8 (both install orders: old image -> `check-mail` exit 2 -> `check-mail-exit2` alert, no stamp), 3.7 (image log `^PASS: check-mail fails closed` at ship), 3.8 (check-mail never sends; lazy import; no secret in lines; `check-sent` without argument unchanged).
-- Phase 5 (done) note: stamp is `$APP_DIR/last-daily-ok` (`mode_check` must accept only a regular, non-symlink, root-owned one-line `^[0-9]{1,12}$`; stale > 172800 s). `check-sent --previous` is for the Monday–Thursday rule. `mode_check` has no lock yet; `step` now needs `mktemp` in `$APP_DIR` for every mode (check too). Wrapper/units change only reaches the server on the maintainer's reinstall (Phase 6 row).
-- The old check alarm subject (`alarm: digest tygodnia nie wyszedł`) is gone; the check unit status text now lands in `(exit <status>)`.
-- Human checklist (plan Phase 6): 6.9 reinstall `deploy/` only after `scripts/prod-verify.sh <merge sha>` exit 0,
-  Saturday–Wednesday, never Friday 05:00–09:15, no unit running; 6.10 first daily run with the new wrapper; 6.11 first
-  Friday check; 6.12 the Mon–Thu check rule (`check-sent --previous`) against the owner's 5.15.
-- Known risks and deferred follow-ups: as in the plan; Phase 6 writes `follow-ups/review-fixes.md` with `Trigger:` lines.
+- Manual `[reviewer]` rows: 1.6, 2.6, 3.7, 3.8, 4.7, 4.8 (both install orders), 5.7, 5.8, 6.8 (CI at ship: `Test Files .*46 passed`).
+- Human checklist (reinstall commands are in `deploy/README.md` § 15 "Reinstall po zmianie w `deploy/`"): 6.9 reinstall only after `scripts/prod-verify.sh <merge sha>` exit 0, Saturday–Wednesday after 09:00, never Friday 05:00–09:15, no unit running; 6.10 first daily run (`step=check-mail exit=0`, `alert=` line, stamp, mail only on `alert=yes`); 6.11 first Friday check (both timers enabled/active, `daily_ok` under 48 h, week sent, no alarm); 6.12 confirm the Mon–Thu check rule against the owner's 5.15.
+- Follow-ups with Triggers: `follow-ups/review-fixes.md` (12 items). `#13d` and the S-09 classifier item (`Trigger: S-09 blog-post-summaries`) are the ones a later slice greps for.
+- The old check alarm subject is gone (`AI Digest — alarm kontroli (exit <status>)`); the PRD FR-012 literal is narrowed for the daily run by owner decision #16 (no PRD edit).
 - No `lessons.md` in the foundation folder.
 
 ## 6. Autonomous decisions
@@ -122,3 +118,11 @@ wrapper AND the new unit (`After=`) and `ad-ops-root` (`--since -14d`), all reac
 - **Foreign-owner case** simulated with a `find` stub that hides `-user` matches (dry-run owner = invoking user). Would change: none.
 - **Check step name `check-sent-previous`** gives container `ai-digest-run-check-sent-previous`. Would change: none.
 - **Commit type `feat`; docs (Progress shas, handoff) in a follow-up commit**; manual gate, how to proceed, commit message and dirty-path prompts decided in place; stopped after Phase 5. Both install orders stay loud: old wrapper + new image unchanged (Phase 4); new wrapper + old image: `check-sent --previous` on an old image answers an unknown-command exit 2 on Mon–Thu (exit 2, loud), Fri–Sun unaffected.
+
+### Phase 6 (this step)
+
+- **Driver `impl` as planned**; nothing to test-drive. Would change: none.
+- **Stale-text fixes made beyond the listed files**: `INTRO` for the daily unit and the two unit `Description=` lines (text only). Would change: a reviewer preferring them left for a later slice.
+- **Check alarm subject documented as actually implemented** (`AI Digest — alarm kontroli (exit <status>)`), not the plan's earlier "błąd: <unit>" form. Would change: none.
+- **Closed lines for friday #13**: (a) p4, (c) p3, (b) p5; (d) carried to the new follow-ups #8 and #10.
+- **Status `implemented` set despite open `[reviewer]`/`[human]` rows** (last phase, per the step prompt). Commit type `docs`; Progress shas and this handoff in a follow-up commit.
