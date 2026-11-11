@@ -1,7 +1,7 @@
 # Handoff — `env-failures-and-unsent-week` (slice fix:env-failures-and-unsent-week)
 
 Written by the `/10x-plan-review` step of run 2026-11-11-fix-env-unsent. Verdict PROCEED; `plan.md` now has 4
-phases (1–3 `Driver: tdd`, 4 `Driver: impl`) and 31 Progress rows; no code changed yet. The next agent must keep
+phases (1–3 `Driver: tdd`, 4 `Driver: impl`) and 29 Progress rows; no code changed yet. The next agent must keep
 one rule-R implementation (`src/core/pending-failures.ts`, created in Phase 1, reused in Phase 2) and must not
 classify transcripts `detail` strings.
 
@@ -10,10 +10,10 @@ classify transcripts `detail` strings.
 | | |
 |---|---|
 | Branch | `feat/env-failures-and-unsent-week`, cut from `main` at `7acf013` |
-| Commits | 4 on the branch: change identity, research, plan, `docs(env-failures-and-unsent-week): plan review` |
+| Commits | 5 on the branch: change identity, research, plan, `docs(env-failures-and-unsent-week): plan review` + handoff row-count fix |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 29 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
