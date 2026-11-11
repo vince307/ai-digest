@@ -4,6 +4,7 @@ import {
   YoutubeTranscriptNotAvailableLanguageError,
   YoutubeTranscriptVideoUnavailableError,
 } from "youtube-transcript";
+import { causeChain } from "../fatal";
 import { formatTimestamp, pickTrack, type CaptionTrack } from "./text";
 import { sanitizeDetail, type MechanismResult, type ProbeResult, type ProbeVideo, type TranscriptStatus } from "./types";
 
@@ -34,6 +35,8 @@ interface Observation {
   /** Body of the last timedtext response. */
   lastTimedtext?: string;
   timedOut: boolean;
+  /** Paths (in order) and limit of the requests that hit the per-request timeout. */
+  timeout?: { paths: string[]; ms: number };
   lastWatch?: { status: number; host: string };
 }
 
@@ -50,7 +53,10 @@ function observingFetch(inner: typeof fetch, timeoutMs: number, obs: Observation
     try {
       res = await inner(input, { ...init, signal });
     } catch (err) {
-      if (timeout.aborted) obs.timedOut = true;
+      if (timeout.aborted) {
+        obs.timedOut = true;
+        obs.timeout = { paths: [...(obs.timeout?.paths ?? []), url.pathname], ms: timeoutMs };
+      }
       throw err;
     }
     obs.httpStatuses.push({ status: res.status, path: url.pathname });
@@ -172,20 +178,28 @@ function classify(err: unknown, obs: Observation, lang: string): { status: Exclu
       detail: sanitizeDetail(`watch page without player response (status=${w?.status ?? "n/a"}, host=${w?.host ?? "n/a"})`),
     };
   }
-  if (obs.timedOut) return { status: "error", detail: "timeout: request exceeded the per-request limit" };
+  if (obs.timedOut) {
+    const t = obs.timeout;
+    return { status: "error", detail: t ? `timeout after ${t.ms} ms on ${t.paths.join(", ")}` : "timeout: request exceeded the per-request limit" };
+  }
   return { status: "error", detail: sanitizeDetail(errorDetail(err)) };
 }
 
-/** `fetch failed` hides the reason in `cause`; append its code or message so a proxy failure reads as one. */
+const PROXY_FAILURE = /^Proxy response|Unable to connect to proxy/;
+
+/**
+ * `fetch failed` hides the reason in `cause`: append the first cause's code or message, then the deepest message
+ * when the chain is longer (prefixed `proxy:` for a tunnel failure). The first part stays first so the cap never cuts it.
+ */
 function errorDetail(err: unknown): string {
   if (!(err instanceof Error)) return String(err);
-  const cause = (err as { cause?: unknown }).cause;
-  if (cause && typeof cause === "object") {
-    const c = cause as { code?: unknown; message?: unknown };
-    const why = typeof c.code === "string" && c.code ? c.code : typeof c.message === "string" ? c.message : "";
-    if (why) return `${err.message}: ${why}`;
-  }
-  return err.message;
+  const [, first, ...rest] = causeChain(err);
+  if (!first) return err.message;
+  const why = first.code ?? first.message;
+  const deepest = rest.at(-1);
+  const head = why ? `${err.message}: ${why}` : err.message;
+  if (deepest?.message) return `${head}; ${PROXY_FAILURE.test(deepest.message) ? "proxy: " : ""}${deepest.message}`;
+  return PROXY_FAILURE.test(first.message) ? `${err.message}: proxy: ${first.message}` : head;
 }
 
 /** What InnerTube did before the watch page answered, or undefined when InnerTube itself succeeded. */

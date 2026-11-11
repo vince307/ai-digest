@@ -722,11 +722,11 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 #### Automated
 
-- [ ] 2.1 Red first: the new classification cases fail
-- [ ] 2.2 Green: src/core/transcripts and run-transcripts pass
-- [ ] 2.3 Deliberate breaks (pattern order, old RANK, one cause level, joined cap) go red and are restored
-- [ ] 2.4 Image built and smoked locally: ALL PASSED
-- [ ] 2.5 Local gate green (baseline + delta)
+- [x] 2.1 Red first: the new classification cases fail
+- [x] 2.2 Green: src/core/transcripts and run-transcripts pass
+- [x] 2.3 Deliberate breaks (pattern order, old RANK, one cause level, joined cap) go red and are restored
+- [x] 2.4 Image built and smoked locally: ALL PASSED
+- [x] 2.5 Local gate green (baseline + delta)
 
 #### Manual
 

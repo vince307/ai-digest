@@ -126,6 +126,8 @@ ytd="$(printf '%s\n' "$rows" | grep 'mechanism=yt-dlp' || true)"
 ytt="$(printf '%s\n' "$rows" | grep 'mechanism=youtube-transcript' || true)"
 [ "$(printf '%s\n' "$ytt" | grep -c 'fetch failed: Request was cancelled\.')" = 4 ] \
   || fail "youtube-transcript rows do not all carry the CONNECT-403 cause 'fetch failed: Request was cancelled.'"
+[ "$(printf '%s\n' "$ytt" | grep -c '403')" = 4 ] \
+  || fail "youtube-transcript rows do not all name the proxy status 403"
 if printf '%s\n' "$ytt" | grep -qE 'ENOTFOUND|EAI_AGAIN'; then fail "youtube-transcript rows show a DNS error"; fi
 connects="$(docker logs "$pxname" 2>&1 | grep -c '^CONNECT www\.youtube\.com:443$' || true)"
 [ "$connects" -ge 8 ] || fail "the fake proxy saw $connects CONNECT www.youtube.com:443, expected at least 8"

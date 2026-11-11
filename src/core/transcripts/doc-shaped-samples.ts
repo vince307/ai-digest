@@ -84,6 +84,13 @@ export const STDERR_SIGN_IN = [
   "ERROR: [youtube] sample: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication.",
 ].join("\n");
 
+/** yt-dlp 2026.10.26 wording of a session rate limit; it also contains "not available", so it must not read as unavailable. */
+export const STDERR_RATE_LIMITED = [
+  "[youtube] Extracting URL: https://www.youtube.com/watch?v=sample",
+  "[youtube] sample: Downloading webpage",
+  "ERROR: [youtube] sample: Video unavailable. This content isn't available, try again later. The current session has been rate-limited by YouTube for up to an hour.",
+].join("\n");
+
 export const STDERR_HTTP_429 = [
   "[youtube] Extracting URL: https://www.youtube.com/watch?v=sample",
   "ERROR: Unable to download webpage: HTTP Error 429: Too Many Requests",

@@ -123,7 +123,8 @@ describe("the probe through a proxy given by the environment", () => {
     expect(rows).toHaveLength(4);
     for (const r of rows) {
       expect(r).toContain("result=error");
-      expect(r).toContain(`detail="${CAUSE}"`);
+      expect(r).toContain(CAUSE);
+      expect(r).toContain("403");
     }
     expect(res.out).not.toContain("result=blocked");
 

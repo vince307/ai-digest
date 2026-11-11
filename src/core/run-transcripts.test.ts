@@ -118,7 +118,8 @@ describe("chain", () => {
   it.each([
     ["blocked", "no_captions", "blocked"],
     ["error", "no_captions", "no_captions"],
-    ["unavailable", "blocked", "unavailable"],
+    ["unavailable", "blocked", "blocked"],
+    ["blocked", "unavailable", "blocked"],
     ["blocked", "error", "blocked"],
   ] as const)("merges %s + %s into %s with both mechanisms in the detail", async (p, f, expected) => {
     addItem({ id: V(1) });
@@ -129,6 +130,35 @@ describe("chain", () => {
     expect(row.status).toBe(expected);
     expect(row.mechanism).toBeNull();
     expect(row.detail).toBe(`primary: ${p} pd; fallback: ${f} fd`);
+  });
+
+  it("a merged blocked video is waiting again on the next run (TR-1)", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), res("unavailable", { detail: "pd" }));
+    fallbackAnswers.set(V(1), res("blocked", { detail: "fd" }));
+    await runTranscripts(deps(), []);
+    calls.length = 0;
+    await runTranscripts(deps(), []);
+    expect(calls).toContain(`primary:${V(1)}`);
+  });
+
+  it("a long primary detail does not cut the fallback half out of the stored detail (T-8)", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), res("blocked", { detail: "x".repeat(190) }));
+    fallbackAnswers.set(V(1), res("blocked", { detail: `fd${"z".repeat(190)}` }));
+    await runTranscripts(deps(), []);
+    const detail = stored(V(1))!.detail!;
+    expect(detail).toContain("fallback: blocked fd");
+    expect(detail.length).toBeGreaterThan(200); // each half is capped, the joined string is not
+  });
+});
+
+describe("batch degraded count", () => {
+  it("an ok row whose primary detail starts 'innertube ' is counted as degraded=1", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), { ...okText("primary"), detail: "innertube LOGIN_REQUIRED; path=watch" });
+    await runTranscripts(deps(), []);
+    expect(out.at(-1)).toBe("transcripts: ok=1 no_captions=0 unavailable=0 age_restricted=0 blocked=0 error=0 degraded=1");
   });
 });
 
@@ -146,7 +176,7 @@ describe("batch", () => {
     expect(out[0]).toBe("transcripts: 2 videos waiting proxy=set");
     expect(out[1]).toBe(`video=${V(1)} status=ok mechanism=primary lang=pl chars=12 attempts=1`);
     expect(out[2]).toBe(`video=${V(2)} status=ok mechanism=primary lang=en chars=12 attempts=1`);
-    expect(out[3]).toBe("transcripts: ok=2 no_captions=0 unavailable=0 age_restricted=0 blocked=0 error=0");
+    expect(out[3]).toBe("transcripts: ok=2 no_captions=0 unavailable=0 age_restricted=0 blocked=0 error=0 degraded=0");
     expect(out.join("\n")).not.toContain("cześć");
   });
 

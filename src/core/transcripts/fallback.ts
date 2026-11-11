@@ -33,6 +33,8 @@ export interface FallbackDeps {
 const KILL_AFTER_MS = 90_000;
 const AGE_GATE = /Sign in to confirm your age|age-restricted|inappropriate for some users/i;
 const BLOCKED = /Sign in to confirm|not a bot|HTTP Error 429|HTTP Error 403/i;
+/** A session-level rate limit; yt-dlp words it "Video unavailable … try again later", so it is tested before UNAVAILABLE. */
+const RATE_LIMITED = /try again later|rate-limited by YouTube/i;
 const UNAVAILABLE = /This video is unavailable|Video unavailable|Private video/;
 const NO_SUBS = /There are no subtitles for the requested languages/;
 
@@ -51,6 +53,11 @@ function lastErrorLine(stderr: string): string | undefined {
     .split("\n")
     .reverse()
     .find((l) => l.startsWith("ERROR:"));
+}
+
+/** First stderr line (ERROR or WARNING) matching `re`: the evidence for a blocked or age-gated verdict. */
+function firstMatchingLine(stderr: string, re: RegExp): string | undefined {
+  return stderr.split("\n").find((l) => re.test(l));
 }
 
 function lastDiagnosticLine(stderr: string): string | undefined {
@@ -89,11 +96,14 @@ function classifyFailure(
 ): { status: Exclude<TranscriptStatus, "ok">; detail: string } {
   const timeoutNote = `timeout after ${KILL_AFTER_MS} ms`;
   const blockedDetail = () => {
-    const base = lastErrorLine(outcome.stderr) ?? "blocked by YouTube";
+    const base =
+      firstMatchingLine(outcome.stderr, new RegExp(`${AGE_GATE.source}|${BLOCKED.source}|${RATE_LIMITED.source}`, "i")) ??
+      lastErrorLine(outcome.stderr) ??
+      "blocked by YouTube";
     return sanitizeDetail(outcome.timedOut ? `${base}; ${timeoutNote}` : base);
   };
   if (AGE_GATE.test(outcome.stderr)) return { status: "age_restricted", detail: blockedDetail() };
-  if (BLOCKED.test(outcome.stderr)) return { status: "blocked", detail: blockedDetail() };
+  if (BLOCKED.test(outcome.stderr) || RATE_LIMITED.test(outcome.stderr)) return { status: "blocked", detail: blockedDetail() };
   if (outcome.timedOut) {
     const last = lastDiagnosticLine(outcome.stderr);
     return { status: "error", detail: sanitizeDetail(last ? `${last}; ${timeoutNote}` : timeoutNote) };

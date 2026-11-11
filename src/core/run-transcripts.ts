@@ -91,6 +91,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
     const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<TranscriptStatus, number>;
     let bad = false;
     let streak = 0;
+    let degraded = 0; // ok rows the primary mechanism reached only through the watch page
     for (const [i, video] of waiting.entries()) {
       if (i > 0) await deps.sleep(PAUSE_MS);
       let status: TranscriptStatus;
@@ -98,6 +99,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         const row = await attempt(video);
         deps.out(line(video.id, row));
         status = row.status;
+        if (row.status === "ok" && row.detail?.startsWith("innertube ")) degraded += 1;
       } catch (e) {
         // One bad video never ends the batch: report it and go on.
         deps.out(`video=${video.id} status=error detail="${sanitizeDetail(describeError(e))}"`);
@@ -112,7 +114,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         break;
       }
     }
-    deps.out(`transcripts: ${STATUSES.map((s) => `${s}=${counts[s]}`).join(" ")}`);
+    deps.out(`transcripts: ${STATUSES.map((s) => `${s}=${counts[s]}`).join(" ")} degraded=${degraded}`);
     return bad ? 1 : 0;
   } finally {
     db.close();
