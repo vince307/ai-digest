@@ -742,12 +742,12 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Automated
 
-- [ ] 5.1 Red first: new check, unit and ad-ops cases fail, other files pass
-- [ ] 5.2 Green: deploy tests pass
-- [ ] 5.3 shellcheck on the CI file set exits 0
-- [ ] 5.4 Installer container test ALL PASSED with the systemd units verified line
-- [ ] 5.5 Deliberate breaks (49 h threshold, print-only timer_line, Monday missed despite sent, no lock, no After=) go red and are restored
-- [ ] 5.6 Local gate green (baseline + 1 file + delta)
+- [x] 5.1 Red first: new check, unit and ad-ops cases fail, other files pass — f7b70df
+- [x] 5.2 Green: deploy tests pass — f7b70df
+- [x] 5.3 shellcheck on the CI file set exits 0 — f7b70df
+- [x] 5.4 Installer container test ALL PASSED with the systemd units verified line — f7b70df
+- [x] 5.5 Deliberate breaks (49 h threshold, print-only timer_line, Monday missed despite sent, no lock, no After=) go red and are restored — f7b70df
+- [x] 5.6 Local gate green (baseline + 1 file + delta) — f7b70df
 
 #### Manual
 
