@@ -602,10 +602,10 @@ older week`.
 
 #### Automated
 
-- [ ] 2.1 Red first: migration 0006, send-state store and sent-week build cases fail, other files pass
-- [ ] 2.2 Green: src/core/db and run-build-digest tests pass
-- [ ] 2.3 Deliberate breaks (data statement in 0006, auto ignores marker, guard on sent_at only, guard after claim) go red and are restored
-- [ ] 2.4 Local gate green (baseline + delta)
+- [x] 2.1 Red first: migration 0006, send-state store and sent-week build cases fail, other files pass — 3c7ded5
+- [x] 2.2 Green: src/core/db and run-build-digest tests pass — 3c7ded5
+- [x] 2.3 Deliberate breaks (data statement in 0006, auto ignores marker, guard on sent_at only, guard after claim) go red and are restored — 3c7ded5
+- [x] 2.4 Local gate green (baseline + delta) — 3c7ded5
 
 #### Manual
 
