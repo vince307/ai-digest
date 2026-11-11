@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-11       # § 8: $TMPDIR / AI_DIGEST_ROOT trap, Vitest needs the sandbox off (run 2026-11-10-s03-s04)
+updated: 2026-11-11
 env: context/foundation/autonomous-run.env
 ---
 
@@ -78,7 +78,8 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Jobs that must be green on the merge sha (`CI_JOBS`) | `gate ops-check image` |
 | CI reported through commit statuses (`CI_STATUS_CONTEXT`) | `ci-local` |
 | Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | `scripts/ci-local.sh {sha}` |
-| CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | `scripts/ci-local.sh --log {sha} {job}` |
+| CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | `scripts/ci-local.sh --log {sha} {job}` — `{sha}` is always the full 40-hex sha: a short sha prints usage and exits 0, so a plan row citing it proves nothing (run 2026-11-11-s05-s08-s06) |
+| Dead pending status (`CI_STALE_PENDING_MIN`) | `45` minutes: `ci-status.sh` exits 5 when the newest `ci-local` status is `pending` and older than that — the run is presumed dead, so the run re-runs CI (`CI_RUN_CMD`) instead of waiting. Decision C3 2026-11-11 (observability-fixes row 6.12) |
 | Image workflow (informational) | `Image` (`.github/workflows/image.yml`): dispatch-only. A dispatch on `main` (`gh workflow run Image --ref main`) lints, tests and pushes `ghcr.io/vince307/ai-digest:<sha>`; a fallback GHCR path since F-02 (Deploy builds and pushes its own image). Not `CI_WORKFLOW`, not in `CI_JOBS`; the run never dispatches it |
 | Deploy provider | the maintainer's own server: workflow `Deploy` (`.github/workflows/deploy.yml`) starts on a `ci-local` `success` status for the `main` head (gated by repo variable `DEPLOY_ENABLED=true`, set 2026-11-10), builds and pushes the image and deploys it through the narrow `ad-deploy` account; runbook `deploy/README.md` § 13 |
 | Deploy a merged sha (`DEPLOY_CMD`, `{sha}`) | `scripts/prod-deploy.sh wait {sha}`: deploys nothing itself; running `CI_RUN_CMD` on the merge sha already started `Deploy`. It waits (≤ 30 min) for that status-triggered run, requires its `deploy` job `success`, then runs `prod-verify.sh`. Exit 0 production runs the sha; 1 the run failed/never deployed/timed out or verify mismatch; 4 GitHub or `ad-ops` unreachable |
@@ -86,6 +87,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | `scripts/prod-current-sha.sh`: prints `APP_TAG` from `ssh ad-ops status` (full sha; exit 4 when `ad-ops` is unreachable). Set 2026-11-08 after the live proof of `deploy/README.md` § 8 (server image `9379ef3`) |
 | Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | `scripts/prod-verify.sh {sha}`: `ssh ad-ops status` shows `app_tag=<sha>` and `image_present=yes`. Exit 0 ok; 1 mismatch or image absent (deployment defect); 4 `ad-ops` unreachable (not 3: the skill treats it as "any other exit" → BLOCKED, no rollback) |
 | Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | `scripts/prod-deploy.sh rollback {prev_sha}`: dispatches `Deploy` with that sha, follows only the new dispatch run, then `prod-verify.sh {prev_sha}`; same exit codes. Only after a verify exit 1 |
+| Production drift in preflight (`PROD_DRIFT_CMD`) | `scripts/prod-drift.sh` (no argument; read-only): compares production `app_tag` with the head of `main` and prints the head's `ci-local` state. Exit 0 in sync, 1 drift, 2 usage, 4 unreachable; preflight FAILs on anything but 0. Maintainer decision 2026-11-11 (audit D-1, observability-fixes row 6.11) |
 | Standing authorisation | granted 2026-11-07 by the maintainer, widened 2026-11-08 (local CI): push `feat/*`, open PRs, and **merge a PR** with `gh pr merge --merge --delete-branch` when the newest `ci-local` status on the PR head is `success` (`ci-status.sh`) and impl-review says `MERGE: CLEAR`; the merge sha then gets its own green `ci-local` by running `CI_RUN_CMD` on it (reuse allowed). Widened 2026-11-10 by the maintainer (F-02 live): that green status deploys, and the run **waits for and verifies the deploy** (`DEPLOY_CMD`, `PROD_VERIFY_CMD`), records `prev_sha` with `PROD_CURRENT_SHA_CMD` before the merge, and **rolls back** with `PROD_ROLLBACK_CMD` only after a verify exit 1, then stops after that slice. Full ship is the default (Step 0 does not ask "how far"). No hosted db push (none exists) |
 | Branch protection | none: GitHub refuses it for a private repo on the free plan (`gh api …/branches/main/protection` → 403), so nothing on the forge blocks a merge on red CI. The run's own check above is the only gate |
 | Limits that always hold | no force-push, no direct push to main, no `--no-verify`, no merge on red/pending, no production-only commands (every command against the maintainer's server is one, except `ssh ad-ops <allowlisted command>` and the `scripts/prod-*.sh` named in this table; no `gh workflow run Deploy` by hand), server access only through `ssh ad-ops <allowlisted command>` and `scripts/prod-*.sh` and never `ssh root@`, `scp`, another host alias, or `docker` against the server or GHCR from the run, no hosted reset, no rollback except `PROD_ROLLBACK_CMD` after a verify exit 1 |
