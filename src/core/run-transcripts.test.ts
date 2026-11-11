@@ -403,6 +403,8 @@ describe("attempt limit and failure policy", () => {
     expect(await runTranscripts(deps(), [])).toBe(0);
     expect(calls).toEqual([`primary:${V(2)}`]);
     expect(out[0]).toBe("transcripts: 1 videos waiting exhausted=1 proxy=none");
+    // The summary line counts videos exhausted by this batch only, like `summarise`.
+    expect(out.at(-1)).toMatch(/ exhausted=0$/);
   });
 
   it("the single-id command still attempts an exhausted video; attempts grow to 4", async () => {

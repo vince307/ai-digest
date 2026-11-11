@@ -95,6 +95,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
     let streak = 0;
     const streakCounts = { blocked: 0, error: 0 };
     let degraded = 0; // ok rows the primary mechanism reached only through the watch page
+    let exhausted = 0; // videos this batch brought to ATTEMPT_LIMIT
     for (const [i, video] of waiting.entries()) {
       if (i > 0) await deps.sleep(PAUSE_MS);
       let status: TranscriptStatus;
@@ -104,6 +105,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         deps.out(line(video.id, row));
         if (failing(row.status) && row.attempts >= ATTEMPT_LIMIT) {
           deps.out(`video=${video.id} exhausted attempts=${row.attempts} status=${row.status}`);
+          exhausted += 1;
         }
         status = row.status;
         if (row.status === "ok" && row.detail?.startsWith("innertube ")) degraded += 1;
@@ -140,7 +142,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         break;
       }
     }
-    deps.out(`transcripts: ${STATUSES.map((s) => `${s}=${counts[s]}`).join(" ")} degraded=${degraded} exhausted=${store.countExhausted()}`);
+    deps.out(`transcripts: ${STATUSES.map((s) => `${s}=${counts[s]}`).join(" ")} degraded=${degraded} exhausted=${exhausted}`);
     return bad ? 1 : 0;
   } finally {
     db.close();
