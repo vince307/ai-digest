@@ -1,18 +1,18 @@
 # Handoff — `failed-item-retries` (slice S-08)
 
-Written by the `/10x-plan` step of autonomous run `2026-11-11-s05-s08-s06`. `plan.md` (4 phases, all `tdd`) and
-`plan-brief.md` are on disk; no code yet. The next agent must not let a `limit`/`auth` summarise outcome reach
-`recordFailure` (6.14), and must read the limit only from `ATTEMPT_LIMIT` (`src/core/db/attempts.ts`, created in
-Phase 1).
+Written by the `/10x-plan-review` step of autonomous run `2026-11-11-s05-s08-s06`. Verdict PROCEED: 0 critical,
+4 warnings fixed in `plan.md`, 3 observations accepted; no code yet. The next agent (Phase 1, `tdd`) must record an
+`error` row in the `runTranscripts` batch `catch` only when `attempt`'s own `recordAttempt` did not already run
+(review F2), and read the limit only from `ATTEMPT_LIMIT` in the new `src/core/db/attempts.ts`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/failed-item-retries`, cut from `main` at `57c75ca` |
-| Commits | 3 on the branch: change identity, `docs(failed-item-retries): research`, `docs(failed-item-retries): plan` |
+| Commits | 4 on the branch: change identity, research, plan, `docs(failed-item-retries): plan review` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 28 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
@@ -20,10 +20,9 @@ Phase 1).
 
 | Path | What it is |
 |---|---|
-| `context/changes/failed-item-retries/plan.md` | Plan: 4 phases (transcript limit + batch policy; migration 0005 + summary failure store; summarise batch policy; digest + docs + live check + seam sweep), `## Autonomous decisions`, `## Progress` |
-| `context/changes/failed-item-retries/plan-brief.md` | Two-page brief with the key decisions table |
-| `context/changes/failed-item-retries/change.md` | Frontmatter `status: planned` |
-| `context/foundation/roadmap.md` | S-08 status `proposed → planning` (At a glance row + slice body) |
+| `context/changes/failed-item-retries/reviews/plan-review.md` | Plan review report (F1–F4 fixed, O1–O3 accepted), ends `VERDICT: PROCEED — …` |
+| `context/changes/failed-item-retries/plan.md` | Edited: Phase 1 throw-path contract (F2), Phase 2 FK-on-before-migrate proof (F4), Phase 4 follow-up bookkeeping (F3), Phase 4 CI row full sha (F1), Known risks (O1, O2) |
+| `context/changes/failed-item-retries/change.md` | Frontmatter `status: plan_reviewed` |
 | `context/changes/failed-item-retries/handoff.md` | This file |
 
 ## 3. Verification
@@ -31,48 +30,46 @@ Phase 1).
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/failed-item-retries` |
-| awk count of Success Criteria bullets per phase body vs `- [ ]` rows per Progress phase | 5/5, 5/5, 5/5, 13/13 — one-to-one |
-| `grep -n '^Driver\|^Full e2e' plan.md` | each `## Phase N:` body starts with `Driver: tdd`, `Driver why: …`, `Full e2e in phase gate: no` |
-| `metadata-guard.mjs inspect` then `mark-planned --expected-sha256 …` | `{"changed":true}` |
-| `.ci-local/9de431985b68f6e330552607dbc052288fd4fe3d/gate.log` | contains `Test Files  38 passed (38)` (ANSI-coloured) — cited by row 4.10 |
-| Lint / typecheck / Vitest / build | not run: docs-only step, no code changed (baseline on main in the agent contract) |
+| `rg ATTEMPT_LIMIT\|countExhausted\|summary_failures\|summaryFailed\|recordFailure src` ; `ls src/core/db/attempts.ts` | nothing / absent — no implementation exists, so `Driver: tdd` is right for phases 1–4 |
+| `scripts/ci-local.sh --log 9de4319 gate` | prints usage, exit 0 (short sha rejected) → F1 |
+| `scripts/ci-local.sh --log 9de431985b68f6e330552607dbc052288fd4fe3d gate` | contains `Test Files  38 passed (38)`, `Tests  711 passed (711)` — cited in row 4.10 |
+| Read of `src/core/summarise/agent.ts` `attempt`, `run-summarise.ts` `runSummarise`, `run-transcripts.ts`, `db/transcripts.ts`, `db/summaries.ts`, `db/digests.ts`, `db/open.ts`, `digest/render.ts`, `db/db.test.ts` 0004 proof | plan's current-state claims confirmed; `catch` in `attempt` returns `kind: "retry"` (O1) |
+| `grep` of header/stop lines across `src scripts deploy AGENTS.md` | only the two runner tests and `image-smoke.sh` (`No videos waiting for a summary`, unchanged) |
+| sqlite3 on a scratchpad copy of `data/ai-digest.db` (copy removed) | `user_version` 3; 4 transcript rows, all `ok`; 0 at `attempts ≥ 3` (no first-digest flood locally) |
+| Progress ↔ phase bullets | 5/5, 5/5, 5/5, 13/13; one `## Progress`; every phase `Full e2e in phase gate: no` |
+| Lint / typecheck / Vitest / build | not run: docs-only step, no code changed (baseline in the agent contract) |
 
 ## 4. Next command
 
-`/10x-plan-review failed-item-retries`
+`/10x-tdd failed-item-retries phase 1`
 
 ## 5. Open
 
 - `[human]` rows (plan Progress): 4.11 limit 3 per item per stage (`src/core/db/attempts.ts` `ATTEMPT_LIMIT`);
-  4.12 6.14 keep the 429 stop, never counted (`src/core/run-summarise.ts` `runSummarise`) — decided against the PRD
-  guardrail's literal text; 4.13 digest wording „— nie udało się streścić” under „⚠️ Bez transkryptu”
-  (`src/core/digest/render.ts` `renderDigest`).
-- Risks carried: a 429 thrown as an exception counts (`src/core/summarise/agent.ts` `attempt` catch, not edited);
-  the server database's exhausted count is unobserved; S-07 cadence decides how fast 3 attempts pass; a T-6
-  mislabelled 403 now spends attempts.
-- Changed log lines: `runTranscripts` `stopped:` text becomes `stopped: 3 videos failed in a row (blocked=B error=E)`;
-  headers gain `exhausted=`.
-- S-06 overlap: `render.ts` (one line) and `digests.ts` (`DigestEntry.summaryFailed`).
-- Phase 4 closes triggered follow-ups in their archived `follow-ups/review-fixes.md` files and opens
-  `context/changes/failed-item-retries/follow-ups/review-fixes.md`.
+  4.12 6.14 keep the 429 stop, never counted (`src/core/run-summarise.ts` `runSummarise`); 4.13 suffix „— nie udało
+  się streścić” under „⚠️ Bez transkryptu” (`src/core/digest/render.ts` `renderDigest`). Review upheld all three.
+- Risk O1: a 429 or an environment-wide failure thrown as an exception (`src/core/summarise/agent.ts` `attempt`
+  `catch`, `query failed: …`) spends item attempts; bounded by the streak and attempts-first order. Follow-up in the
+  new `follow-ups/review-fixes.md` (Phase 4).
+- Risk O2: `DigestEntry.summaryFailed` from a live `LEFT JOIN summary_failures` (`src/core/db/digests.ts`
+  `weekEntries`) drops the suffix on a rebuild after a manual success.
+- Phase 4 bookkeeping now also carries markdown-weekly-digest #6 and first-video-fetch-review #2, and closes only
+  the S-08 half of markdown #4.
+- S-06 overlap: `render.ts` (one line), `digests.ts` (`DigestEntry.summaryFailed`).
 
 ## 6. Autonomous decisions
 
-1. **Limit 3 per item and per stage, 429/auth never count.** Rejected: 1, 2, ≥ 5, a time window. Would change: S-07
-   daily cadence, logs showing failures clearing on the 4th+ try, the maintainer (`[human]` 4.11).
-2. **Record an `error` row when the transcript batch `catch` fires** (best effort, `record=failed` if that write
-   throws). Rejected: leave throws uncounted. Would change: throws turning out to be environment-wide
-   `SQLITE_BUSY` — then streak only.
-3. **One combined `blocked|error` streak of 3.** Rejected: two streaks (an alternating outage never stops). Would
-   change: a real run where the combined stop hides a recovering proxy.
-4. **Summary failures reuse „Bez transkryptu” with a suffix.** Rejected: new section (table rebuild, heading not in
-   PRD). Would change: the maintainer (`[human]` 4.13).
-5. **6.14 kept against the PRD guardrail's literal text** (account-wide, not per item). Would change: the maintainer
-   reversing it (`[human]` 4.12) or evidence a 429 clears in seconds.
-6. **Four coarse phases, all `tdd`**; docs, follow-ups, live check and seam sweep folded into Phase 4. Would change:
-   Phase 4 nearing the context limit.
-7. **`save` → `ON CONFLICT DO UPDATE`** (verdict-summary #8 `save` half); rest of #8 open. Would change: a reviewer
-   preferring no change.
-8. **No interview, no subagents** (contract: no human in the loop; research answered the codebase questions).
-   Skill steps "complexity/budget/structure confirmation" decided in place (complexity MEDIUM).
-9. **Roadmap edit committed with the plan** (step prompt overrides the skill's "leave uncommitted").
+1. **Triage in place, no AskUserQuestion** (contract rule 1): WARNINGs with an obvious fix fixed in `plan.md`,
+   OBSERVATIONs recorded. Would change: a maintainer present.
+2. **429-as-exception kept as a risk, not fixed** (step prompt asked). Rejected: a regex classifier in `agent.ts`'s
+   `catch` (guesses an unobserved message shape, edits a file the plan excludes). Would change: a logged
+   `query failed:` line showing a 429/rate-limit text.
+3. **Product decisions upheld** (limit 3; 429 stop never counted; suffix under „Bez transkryptu”): none clearly
+   wrong against PRD FR-013 / guardrail (`build-digest` is separate, so the digest still goes out). Would change:
+   the maintainer's `[human]` answers.
+4. **Deep mode without a subagent**: the risky claims sit in ~10 small files, read directly. Would change: a plan
+   touching many modules.
+5. **F2 fix = flag in the catch** rather than moving `store.get` out of `attempt`. Would change: the implementer
+   finding a simpler shape that keeps the "+1 only" test green.
+6. **Drivers all `tdd`, unchanged**: nothing of S-08 exists and each phase has store/runner tests that can fail
+   first. Would change: code found already present (then `tdd → impl`).

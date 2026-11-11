@@ -129,7 +129,9 @@ make thrown failures count, and say when a video is exhausted (TR-4, video-trans
   attempts=3 status=<s>`; header `transcripts: N videos waiting exhausted=M proxy=…`; summary line ends
   `exhausted=K`; a throw inside one video (the `SQLITE_BUSY` case in `describe("per-video failures")`) stores an
   `error` row with the scrubbed detail, attempts +1; when the store write in the catch throws too, the line carries
-  `record=failed` and the batch goes on;
+  `record=failed` and the batch goes on; a throw **after** `attempt`'s own `recordAttempt` succeeded (e.g. from
+  `store.get`) records nothing more — a `blocked` row stays `blocked` with attempts +1, not +2 (plan review F2:
+  the catch records only when a flag set right after `recordAttempt` is still false);
 - single id: an exhausted video is still attempted (manual override) and its attempts grow to 4.
 
 #### 2. Store and runner
@@ -181,10 +183,12 @@ clear, count and exclude summary failures (SU-3 persistence).
 **Contract**: cases —
 - migrations: "fresh open reaches user_version 5" replaces the 4 case; earlier proofs' final `user_version`
   assertions move to 5; new "applies 0005 to a populated v4 database, keeps every row and leaves summary_failures
-  empty": a v4 database (via `migrate` with a directory holding only 0001–0004) with an accepted video, its `ok`
+  empty": a v4 database (via `migrate` with a directory holding only 0001–0004; `old.pragma("foreign_keys = ON")`
+  set right after opening, before populating and before the real `migrate`, the order `openDatabase` uses — plan
+  review F4) with an accepted video, its `ok`
   transcript, its summary, a digest row and a claim, plus a `pending` item → real `migrate` applies 1,
   `user_version` 5, every row of `items`, `transcripts`, `summaries`, `digests`, `digest_items` intact,
-  `summary_failures` count 0; then, after `old.pragma("foreign_keys = ON")`: a failure row for the video inserts;
+  `summary_failures` count 0; then, with foreign keys still on: a failure row for the video inserts;
   `attempts = 0` → `CHECK constraint failed`; a second row for the same `item_id` → PRIMARY KEY error; a row for an
   unknown item → `FOREIGN KEY constraint failed`; `DELETE FROM items` of the video removes its failure row (and its
   summary, transcript, claim — CASCADE); `PRAGMA foreign_key_check` empty; "throws on a database newer than the
@@ -343,11 +347,16 @@ holds `attempts.ts` and the `summary_failures` store in `summaries.ts`.
 
 **Intent**: Close in their archived files (a `Closed by failed-item-retries (S-08), <phase>` line under the item):
 observability #5 (SU-3/SU-4), #23 (TR-4; TR-6 half: `no_captions` 48 h rule unchanged, already listed);
-video-transcripts #1, #10 (streak half; per-run cap stays with S-07); video-verdict-summary #4; markdown #3, #4
-(floor: 0 rows at the limit on the copy, `[human]` 4.13 stays); verdict-summary #8 `save` half. New file records,
-each with `Trigger:`: 429 raised as an exception would count (next edit of `agent.ts`); the server database's
-exhausted count is unobserved (S-07 first server run); `blocked` from a mislabelled 403 now spends attempts
-(observability #21); the cadence vs limit (S-07).
+video-transcripts #1, #10 (streak half; per-run cap stays with S-07); video-verdict-summary #4; markdown #3;
+markdown #4 **S-08 half only** (floor: 0 rows at the limit on the copy; its "first real digest read" trigger and
+that slice's `[human]` 4.13 stay open); verdict-summary #8 `save` half. New file records, each with `Trigger:`:
+429 raised as an exception would count (next edit of `agent.ts`); the server database's exhausted count is
+unobserved (S-07 first server run); `blocked` from a mislabelled 403 now spends attempts (observability #21); the
+cadence vs limit (S-07). It also lists, as carried with the reason (plan review F3): markdown-weekly-digest #6
+(its trigger "next edit of `summaries.ts`" fires here; observability #24 lives in `agent.ts`, not edited; #8's
+`get` validation, `buildUserMessage` whitespace, JSON-schema target and SDK `env` are not retry work;
+video-transcripts #6 is digest language) and first-video-fetch-review #2 (a `pending` premiere is held, not failed;
+reopen if `held.pending` grows in real logs).
 
 #### 5. Live check (temporary root, copied database)
 
@@ -385,7 +394,7 @@ and migration 0005; usage lines unchanged.
 #### Manual Verification:
 
 - [reviewer] Live check on a temporary absolute root with a copied database (never `data/`): transcripts header `exhausted=` quoted, summarise batch made no call, ≤ 2 real summarise calls in total, digest „Bez transkryptu” lines quoted, second build `added=0`; `data/ai-digest.db` mtime unchanged
-- [reviewer] (CI at ship) `scripts/ci-local.sh --log <PR head sha> gate` has a line matching `Test Files .*passed` and none matching `Test Files .*failed` — seen as `Test Files  38 passed (38)` in `scripts/ci-local.sh --log 9de4319 gate`
+- [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> gate` has a line matching `Test Files .*passed` and none matching `Test Files .*failed` — seen as `Test Files  38 passed (38)` in `scripts/ci-local.sh --log 9de431985b68f6e330552607dbc052288fd4fe3d gate` (the script rejects a short sha with its usage text and exit 0, so a short sha would read as "no line")
 - [human] Retry limit 3 failed attempts per item and per stage (transcript, summary); usage/rate limit and authentication never count (PRD Open Question 4): confirm or pick another value (one constant, `ATTEMPT_LIMIT`)
 - [human] Row 6.14 from observability-fixes: the summarise batch keeps stopping on a usage/rate limit (429), which is never counted as an item attempt — confirm or reverse against PRD „Błąd pojedynczej pozycji nie zatrzymuje runu” (decided against its literal text: a quota limit is account-wide, not one item's error)
 - [human] Digest wording for exhausted summary failures: listed under „⚠️ Bez transkryptu” with the suffix „— nie udało się streścić” (PRD FR-013 names only „Bez transkryptu”; a separate section would need a table rebuild) — confirm or ask for a separate section
@@ -441,7 +450,11 @@ data proof (profile § 2: no migration-on-data command).
 ## Known risks
 
 - **429 thrown as an exception** lands in `attempt`'s `catch` as `kind: "retry"` and would count as an item failure;
-  no evidence it happens in SDK 0.3.322. Bounded by `FAILURE_STREAK_LIMIT` (3 items per run). Follow-up.
+  no evidence it happens in SDK 0.3.322. Bounded by `FAILURE_STREAK_LIMIT` (3 items per run). Follow-up. The same
+  holds for any environment-wide thrown failure (network down, CLI crash: `query failed: …`): each outage run spends
+  one attempt on up to 3 items; ordering by failures spreads it, but with ≤ 3 items waiting, 3 outage runs exhaust
+  them all. Plan review O1 kept this (a message-pattern 429 classifier in `agent.ts` would be speculative without an
+  observed message; `auth` — e.g. an expired token — is already never counted).
 - **`blocked` counts**: an outage spends one attempt on up to 3 videos per run; ordering by attempts spreads it, so
   exhausting one video takes 3 outage runs that each reach it. A mislabelled 403 (T-6) now costs attempts.
 - **Cadence**: the limit counts runs, not time; S-07's cron cadence decides how fast 3 attempts pass (daily runs ⇒
@@ -449,7 +462,8 @@ data proof (profile § 2: no migration-on-data command).
 - **Earlier `no_captions` attempts** count toward the same `transcripts.attempts` when a row later turns
   `blocked`/`error` (inherent to the existing counter); bounded, accepted.
 - **Manual override after exhaustion**: an item claimed into `no_transcript` that later succeeds stays only in its
-  claimed week (membership); the summary stays in the archive.
+  claimed week (membership); the summary stays in the archive. Because `summaryFailed` comes from a live `LEFT JOIN
+  summary_failures`, a rebuild of that same week after such a success drops the suffix (plan review O2; accepted).
 - **Server database** counts unobserved; the first post-S-08 digest there may list several exhausted items at once.
 - **S-06 overlap** in `render.ts` / `digests.ts` kept to one render line and one entry field.
 
