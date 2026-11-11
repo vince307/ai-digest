@@ -780,14 +780,14 @@ stay terminal (no data fix; transcripts ran only by hand).
 
 #### Automated
 
-- [ ] 6.1 Red first: prod-drift and deploy-workflow cases fail
-- [ ] 6.2 Green: prod-drift.test.ts and deploy-workflow.test.ts pass
-- [ ] 6.3 Deliberate breaks (decide exits 1, BUILD_IF changed, drift exit on ssh 255) go red and are restored
-- [ ] 6.4 actionlint and shellcheck clean
-- [ ] 6.5 Seam sweep: one describeError, 23 Trigger lines, prod-drift.sh documented, no joined typegen line
-- [ ] 6.6 validate-rule-files.sh PASS
-- [ ] 6.7 Scope: diff lists only the planned paths
-- [ ] 6.8 Local gate green (baseline + all deltas)
+- [x] 6.1 Red first: prod-drift and deploy-workflow cases fail — 44cf683
+- [x] 6.2 Green: prod-drift.test.ts and deploy-workflow.test.ts pass — 44cf683
+- [x] 6.3 Deliberate breaks (decide exits 1, BUILD_IF changed, drift exit on ssh 255) go red and are restored — 44cf683
+- [x] 6.4 actionlint and shellcheck clean — 44cf683
+- [x] 6.5 Seam sweep: one describeError, 23 Trigger lines, prod-drift.sh documented, no joined typegen line — 44cf683
+- [x] 6.6 validate-rule-files.sh PASS — 44cf683
+- [x] 6.7 Scope: diff lists only the planned paths — 44cf683
+- [x] 6.8 Local gate green (baseline + all deltas) — 44cf683
 
 #### Manual
 
