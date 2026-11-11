@@ -13,7 +13,6 @@ import {
   type MailConfig,
   type MailTransport,
 } from "./mail/smtp";
-import { scrubUserinfo } from "./transcripts/types";
 
 export interface RunSendDeps {
   root: string;
@@ -70,7 +69,7 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
   try {
     db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
   } catch (err) {
-    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    deps.err(describeError(err));
     return 2;
   }
   try {

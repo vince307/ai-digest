@@ -337,6 +337,27 @@ describe("containment and failures", () => {
     expect(r.err.join("\n")).toContain("cannot open");
   });
 
+  it("a database that cannot open prints the error name and code, scrubbed (DG-3)", () => {
+    const r = build(W46, {
+      openDatabase: () => {
+        throw Object.assign(new TypeError("cannot open http://u:s3cret@h/x"), { code: "SQLITE_CANTOPEN" });
+      },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err).toEqual(["TypeError: cannot open http://***@h/x | SQLITE_CANTOPEN"]);
+  });
+
+  it("a build failure prints the error name and the cause chain (DG-3)", () => {
+    ready(1);
+    const r = build(W46, {
+      writeFile: () => {
+        throw new Error("write failed", { cause: Object.assign(new Error("no space left"), { code: "ENOSPC" }) });
+      },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err.join("\n")).toContain("Error: write failed | ENOSPC | no space left");
+  });
+
   it("any argument prints the usage line, exits 2 and does not open the database", () => {
     let opened = false;
     const r = build(W46, { openDatabase: (p) => ((opened = true), openDatabase(p)) }, ["x"]);
@@ -354,7 +375,7 @@ describe("sent-week rule", () => {
   const builtAt = (label: string) =>
     withDb((db) => (db.prepare("SELECT built_at b FROM digests WHERE week = ?").get(label) as { b: string }).b);
 
-  const guarded = (mark: (label: string) => unknown) => {
+  const guarded = (mark: (label: string) => unknown, expectedLine = "build-digest: week=2026-W46 already sent; nothing added") => {
     ready(1);
     build(W46);
     mark("2026-W46");
@@ -365,7 +386,7 @@ describe("sent-week rule", () => {
     ready(2);
     const r = build(new Date("2026-11-14T05:00:00Z"));
     expect(r.code).toBe(0);
-    expect(r.out).toEqual(["build-digest: week=2026-W46 already sent; nothing added"]);
+    expect(r.out).toEqual([expectedLine]);
     expect(read("2026-W46")).toBe(before);
     expect(statSync(digestFile("2026-W46")).mtime.getTime()).toBe(old.getTime());
     expect(builtAt("2026-W46")).toBe(builtBefore);
@@ -380,8 +401,8 @@ describe("sent-week rule", () => {
     guarded(markSent);
   });
 
-  it("a week with only send_started_at set is guarded the same way", () => {
-    guarded(markStartedOnly);
+  it("a week with only send_started_at set is guarded the same way, and says the send is not confirmed (DG-4)", () => {
+    guarded(markStartedOnly, "build-digest: week=2026-W46 send started at 2026-11-14T07:00:00Z not confirmed; nothing added (run send to check)");
   });
 
   it("an unsent week still rebuilds as before", () => {

@@ -7,6 +7,7 @@ import { createItemStore, type NewItem } from "./db/items";
 import { openDatabase } from "./db/open";
 import { createTranscriptStore } from "./db/transcripts";
 import { runTranscripts, type RunTranscriptsDeps } from "./run-transcripts";
+import { faultyDb } from "./test-fault-db";
 import type { MechanismResult } from "./transcripts/types";
 
 const REPO = resolve(__dirname, "../..");
@@ -662,5 +663,93 @@ describe("stuck-video age bound (#9)", () => {
     );
     expect(stored(V(1))).toBeUndefined();
     expect(out.find((l) => l.startsWith(`video=${V(1)} status=error`))).toContain("record=failed");
+  });
+});
+
+describe("database errors end one video, never the batch", () => {
+  const DAY = 24 * 3600_000;
+  const lockedOpen =
+    (fail: (sql: string, call: number) => Error | undefined): RunTranscriptsDeps["openDatabase"] =>
+    (path) =>
+      faultyDb(openDatabase(path), fail);
+  const busy = () => Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
+  const countFails = (sql: string) =>
+    sql.startsWith("UPDATE transcripts SET attempts") ? Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" }) : undefined;
+  // A rejection would hide the exit code, so it is turned into a value the assertion can show.
+  const run = (d: RunTranscriptsDeps) => runTranscripts(d, []).catch((e: unknown) => `threw: ${String(e)}`);
+  const blocked = (i: number) => {
+    primaryAnswers.set(V(i), res("blocked"));
+    fallbackAnswers.set(V(i), res("blocked"));
+  };
+
+  it("an unrecorded failure is not a pass: an earlier pending failure stays uncounted (EF-1)", async () => {
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z" });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z" });
+    blocked(1);
+    primaryAnswers.set(V(2), res("error", { detail: "x" }));
+    fallbackAnswers.set(V(2), res("error", { detail: "x" }));
+    // V(1)'s attempt write is insert call 1; every later insert (V(2)'s attempt and its catch-side write) fails.
+    const fail = (sql: string, n: number) => (sql.startsWith("INSERT INTO transcripts") && n >= 2 ? busy() : undefined);
+    expect(await run(deps({ openDatabase: lockedOpen(fail) }))).toBe(1);
+    expect(stored(V(1))).toMatchObject({ status: "blocked", attempts: 0 });
+    expect(out.at(-1)).toMatch(/ uncounted=1$/);
+    expect(out.some((l) => l.includes("counted attempts="))).toBe(false);
+  });
+
+  it("the record=failed line names the cause (RT-3)", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), okText("primary"));
+    const d = deps({ openDatabase: lockedOpen((sql) => (sql.startsWith("INSERT INTO transcripts") ? busy() : undefined)) });
+    expect(await run(d)).toBe(1);
+    const l = out.find((x) => x.startsWith(`video=${V(1)} status=error`))!;
+    expect(l).toContain(" record=failed | ");
+    expect(l).toContain("SQLITE_BUSY");
+  });
+
+  it("a write failing after attempt() stored an ok row does not raise uncounted (env #8)", async () => {
+    addItem({ id: V(1) });
+    primaryAnswers.set(V(1), okText("primary"));
+    let thrown = false;
+    const code = await run(
+      deps({
+        out: (l) => {
+          if (!thrown && l.startsWith(`video=${V(1)} status=ok`)) {
+            thrown = true;
+            throw new Error("stdout closed");
+          }
+          out.push(l);
+        },
+      }),
+    );
+    expect(thrown).toBe(true);
+    expect(code).toBe(1);
+    expect(stored(V(1))).toMatchObject({ status: "ok" });
+    expect(out.at(-1)).toMatch(/ uncounted=0$/);
+  });
+
+  it("a countAttempt that throws in settle prints count=failed and the batch reaches its summary (EF-5)", async () => {
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z" });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z" });
+    blocked(1);
+    primaryAnswers.set(V(2), okText("primary"));
+    const code = await run(deps({ openDatabase: lockedOpen(countFails) }));
+    expect(code).toBe(1);
+    const l = out.find((x) => x.startsWith(`video=${V(1)} count=failed`))!;
+    expect(l).toContain("SQLITE_IOERR");
+    expect(stored(V(2))).toMatchObject({ status: "ok" });
+    expect(out.at(-1)).toMatch(/^transcripts: .* uncounted=0$/);
+  });
+
+  it("the same on an aged video, settled at once, and the next video is still fetched", async () => {
+    const seen = new Date(NOW.getTime() - 8 * DAY).toISOString();
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z", seenAt: seen });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z" });
+    blocked(1);
+    primaryAnswers.set(V(2), okText("primary"));
+    const code = await run(deps({ openDatabase: lockedOpen(countFails) }));
+    expect(code).toBe(1);
+    expect(out.some((x) => x.startsWith(`video=${V(1)} count=failed`))).toBe(true);
+    expect(stored(V(2))).toMatchObject({ status: "ok" });
+    expect(out.at(-1)).toMatch(/^transcripts: /);
   });
 });

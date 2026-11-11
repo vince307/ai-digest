@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { createDigestStore } from "./db/digests";
 import { openDatabase, type Db } from "./db/open";
 import { isoWeek } from "./digest/week";
-import { scrubUserinfo } from "./transcripts/types";
+import { describeError } from "./fatal";
 
 export interface RunCheckSentDeps {
   root: string;
@@ -36,7 +36,7 @@ export async function runCheckSent(deps: RunCheckSentDeps, args: string[]): Prom
   try {
     db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
   } catch (err) {
-    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    deps.err(describeError(err));
     return 2;
   }
   try {

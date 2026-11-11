@@ -9,6 +9,7 @@ import { createSummaryStore } from "./db/summaries";
 import { createTranscriptStore } from "./db/transcripts";
 import { runSummarise, type RunSummariseDeps } from "./run-summarise";
 import type { Summariser, SummariseOutcome } from "./summarise/agent";
+import { faultyDb } from "./test-fault-db";
 import type { Summary } from "./summarise/schema";
 
 const REPO = resolve(__dirname, "../..");
@@ -502,5 +503,69 @@ describe("stuck-video age bound (#9)", () => {
     answers = [ENV];
     expect(await runSummarise(deps(), [V(1)])).toBe(1);
     expect(failure(1)).toBeUndefined();
+  });
+});
+
+describe("database errors end one video, never the batch", () => {
+  const io = () => Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
+  const failing =
+    (fail: (sql: string, call: number) => Error | undefined): RunSummariseDeps["openDatabase"] =>
+    (path) =>
+      faultyDb(openDatabase(path), fail);
+  const saveFails = (upTo: number) => (sql: string, n: number) => (sql.startsWith("INSERT INTO summaries") && n <= upTo ? io() : undefined);
+  const failureWriteFails = (sql: string) => (sql.startsWith("INSERT INTO summary_failures") ? io() : undefined);
+  const run = (d: RunSummariseDeps) => runSummarise(d, []).catch((e: unknown) => `threw: ${String(e)}`);
+
+  it("a throwing save is that video's environment failure; the next video is still summarised (RT-2)", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [OK, OK];
+    expect(await run(deps({ openDatabase: failing(saveFails(1)) }))).toBe(1);
+    const l = out.find((x) => x.startsWith(`video=${V(1)} failed`))!;
+    expect(l).toContain("class=environment record=failed | ");
+    expect(l).toContain("SQLITE_IOERR");
+    expect(stored(1)).toBeUndefined();
+    expect(stored(2)).toMatchObject({ summary: { verdict: "watch" } });
+    expect(out.at(-1)).toMatch(/^summarise: ok=1 failed=1 /);
+  });
+
+  it("a throwing recordFailure for an item failure ends that video only", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [FAIL, OK];
+    expect(await run(deps({ openDatabase: failing(failureWriteFails) }))).toBe(1);
+    expect(out.find((x) => x.startsWith(`video=${V(1)} failed`))).toContain("record=failed | ");
+    expect(stored(2)).toBeDefined();
+    expect(out.at(-1)).toMatch(/^summarise: ok=1 failed=1 /);
+  });
+
+  it("the same for an aged environment failure counted at once", async () => {
+    addVideo(1);
+    addVideo(2);
+    withDb((db) => db.prepare("UPDATE transcripts SET last_attempt_at = ? WHERE item_id = ?").run("2026-11-03T11:59:59Z", V(1)));
+    answers = [ENV, OK];
+    expect(await run(deps({ openDatabase: failing(failureWriteFails) }))).toBe(1);
+    expect(out.find((x) => x.startsWith(`video=${V(1)} count=failed`))).toContain("SQLITE_IOERR");
+    expect(stored(2)).toBeDefined();
+    expect(out.at(-1)).toMatch(/^summarise: ok=1 failed=1 /);
+  });
+
+  it("a throwing recordFailure inside settle prints count=failed and the batch reaches its summary (EF-5)", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [ENV, OK];
+    expect(await run(deps({ openDatabase: failing(failureWriteFails) }))).toBe(1);
+    expect(out.find((x) => x.startsWith(`video=${V(1)} count=failed`))).toContain("SQLITE_IOERR");
+    expect(stored(2)).toBeDefined();
+    expect(out.at(-1)).toMatch(/^summarise: ok=1 failed=1 /);
+  });
+
+  it("three throwing saves in a row stop the batch with the streak line", async () => {
+    for (const n of [1, 2, 3, 4]) addVideo(n);
+    answers = [OK, OK, OK, OK];
+    expect(await run(deps({ openDatabase: failing(saveFails(3)) }))).toBe(1);
+    expect(out).toContain("stopped: 3 summaries failed in a row not_tried=1");
+    expect(stored(4)).toBeUndefined();
+    expect(out.at(-1)).toMatch(/^summarise: ok=0 failed=3 /);
   });
 });

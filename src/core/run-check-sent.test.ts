@@ -87,6 +87,16 @@ describe("check-sent", () => {
     expect(r.code).toBe(2);
     expect(r.err.join("\n")).toContain("cannot open");
   });
+
+  it("the open failure line carries the error name and code, scrubbed (DG-3)", async () => {
+    const r = await check(FRIDAY, [], {
+      openDatabase: () => {
+        throw Object.assign(new TypeError("cannot open http://u:s3cret@h/x"), { code: "SQLITE_CANTOPEN" });
+      },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err).toEqual(["TypeError: cannot open http://***@h/x | SQLITE_CANTOPEN"]);
+  });
 });
 
 describe("real entry point under tsx", () => {

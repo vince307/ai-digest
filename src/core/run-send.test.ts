@@ -298,6 +298,18 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+describe("open failure (DG-3)", () => {
+  it("the line carries the error name and code, scrubbed, and nothing is sent", async () => {
+    const r = await send(1, W46, [], {
+      openDatabase: () => {
+        throw Object.assign(new TypeError("cannot open http://u:s3cret@h/x"), { code: "SQLITE_CANTOPEN" });
+      },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err).toEqual(["TypeError: cannot open http://***@h/x | SQLITE_CANTOPEN"]);
+  });
+});
+
 describe("automatic path", () => {
   it("sends the stored week once, with a text and an html part, and writes both markers", async () => {
     addReady(1);
