@@ -3,6 +3,7 @@
 # the server-side smoke of `ad-deploy-root` keeps the same hardening flags (gated-server-deploy):
 #   scripts/image-smoke.sh <image-ref>
 # Claude checks (S-04): the SDK-bundled binary version, no global claude, summarise offline (no model call, no token).
+# Digest check (S-05): build-digest on a fresh root prints a Polish month header (full ICU in the image).
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
@@ -41,6 +42,13 @@ out="$(docker run --rm -e ANTHROPIC_API_KEY=smoke-key "$img" summarise 2>&1)" ||
 case "$out" in *ANTHROPIC_API_KEY*) ;; *) fail "summarise refusal does not name ANTHROPIC_API_KEY" ;; esac
 case "$out" in *smoke-key*) fail "summarise refusal leaks the key value" ;; esac
 ok "summarise refuses ANTHROPIC_API_KEY"
+
+out="$(docker run --rm --entrypoint sh "$img" -c 'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && cat /srv/ai-digest/digest/*.md')" \
+  || fail "build-digest in the image failed"
+first="$(printf '%s\n' "$out" | head -n 1)"
+printf '%s\n' "$first" | grep -qE '^# AI Digest — tydzień [0-9]+ \([0-9]+ (stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia) [0-9]{4}\)$' \
+  || fail "build-digest header is not Polish: '$first'"
+ok "build-digest in the image: Polish header"
 
 c="$(docker run --rm --entrypoint cat "$img" /etc/yt-dlp.conf)"
 [ "$c" = "--js-runtimes node" ] || fail "/etc/yt-dlp.conf is '$c'"
