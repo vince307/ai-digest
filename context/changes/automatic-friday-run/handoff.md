@@ -1,9 +1,10 @@
 # Handoff — `automatic-friday-run` (slice S-07)
 
-Written by the `/10x-impl-review automatic-friday-run` step of autonomous run `2026-11-11-s07`: full-plan review done,
-one CRITICAL (two-pass secret redaction in `notify-failure`) and three cheap warnings fixed in `6afaf79`, verdict
-`MERGE: CLEAR`, `change.md` is `impl_reviewed`. Next: archive, then ship. Do not tick the `[reviewer] (CI at ship)` rows
-from local runs; they need the `ci-local` logs of the PR head sha.
+Written by the ARCHIVE + SHIP step of autonomous run `2026-11-11-s07` (final pre-merge state, before the push). Earlier:
+`/10x-impl-review` found one CRITICAL (two-pass secret redaction in `notify-failure`) and three cheap warnings, fixed in
+`6afaf79`, verdict `MERGE: CLEAR`. This step archives the change (`/10x-archive`), then pushes, opens the PR, runs
+`ci-local`, ticks the `[reviewer] (CI at ship)` rows from the PR head's `ci-local` logs, merges, waits for the deploy and
+verifies it. PR/CI/merge/deploy recorded in context/runs/2026-11-11-s07/run-log.md.
 
 ## 1. State
 
@@ -11,8 +12,8 @@ from local runs; they need the `ci-local` logs of the PR head sha.
 |---|---|
 | Branch | `feat/automatic-friday-run`, cut from `main` at `ab831c5` |
 | Commits | phases `5585761`, `3d9a353`, `f0da74d`, `72e29e1`, `b435118`; review fix `6afaf79`; plus docs commits and this one |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-11-s07/run-log.md |
+| `change.md` status | `archived` (folder moved to `context/archive/2026-11-11-automatic-friday-run/` in this step) |
 | `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): `[reviewer] (CI at ship)` 4.7, 4.8, 5.9; `[human]` 5.10–5.15 |
 | Working tree | clean after this commit |
 
@@ -48,7 +49,7 @@ from local runs; they need the `ci-local` logs of the PR head sha.
 
 ## 4. Next command
 
-`/10x-archive automatic-friday-run` then ship
+none — shipped
 
 ## 5. Open
 
@@ -58,6 +59,15 @@ from local runs; they need the `ci-local` logs of the PR head sha.
 - Deferred findings: `follow-ups/review-fixes.md` #11 (`mode_check` false alarm / false `missed` after downtime), #12 (`mode_friday` late lock swallows the 07:30 retry), #13 (flag-set copies, `cmd_runs` unbounded journal read, `scrubUserinfo` layer, per-step secrets); F9 pre-existing `runTranscripts` unrecorded-failure branch for the batched audit slice.
 
 ## 6. Autonomous decisions
+
+- **A1 — Archive despite 9 pending Progress rows** (0 automated, 9 manual): `/10x-archive` labels `Continue archiving`
+  Recommended for manual-only rows. 4.7, 4.8, 5.9 are ticked from the `ci-local` logs of the PR head in this step;
+  5.10–5.15 are a post-run checklist for the maintainer (server install needs root, which the run never has; first real
+  runs are observations). Would change it: an automated row pending.
+- **A2 — Archive without SHA repointing**: the PR is merged with `--merge` (a merge commit), so the phase SHAs stay in
+  `main` history; four `— impl-review` rows without a sha are reviewer ticks, not commits. Would change it: a squash merge.
+- **A3 — Roadmap**: S-07 `done`; S-09 (only dependent) `Ready for /10x-plan` → `yes`; the dated trigger
+  „before 2026-12-10” (30-day metadata refresh, follow-up #1) restated in the S-07 backlog row.
 
 - **R1 — F1 rated CRITICAL** although it needs a mail value to be a substring of a token: the step prompt says any secret hole is CRITICAL, and the test proved a real partial leak. Would change it: nothing; the fix is strictly safer.
 - **R2 — F2–F4 fixed instead of deferred**: each was a few lines with a red-first test and broke no contract (container names and line cap are internal). Would change it: a reviewer wanting the alert container name stable for ops scripts (none reads it).
