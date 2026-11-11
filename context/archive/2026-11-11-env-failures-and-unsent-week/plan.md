@@ -565,7 +565,7 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 #### Manual
 
-- [ ] 4.6 [reviewer] (CI at ship) gate log Test Files passed, none failed
+- [x] 4.6 [reviewer] (CI at ship) gate log Test Files passed, none failed (`Test Files  41 passed (41)`, `Tests  881 passed (881)`) — CI ci-local@03c4ba3
 - [ ] 4.7 [human] Accept the stuck-only-queue residual risk against PRD FR-013's literal text, or ask for a bound
 - [ ] 4.8 [human] Confirm environment failures stop the batch after 3 in a row (not at once like 429), or ask for an immediate stop
 - [ ] 4.9 [human] Confirm rule R counting under partial outages, single id never counting env failures, and the SE-1 order, or reverse one
