@@ -456,6 +456,29 @@ describe("attempt limit and failure policy", () => {
     expect(stored(V(2))).toMatchObject({ status: "ok" });
   });
 
+  it("record=failed over an older failing row: a later pass does not count the unstored failure", async () => {
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z" });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z" });
+    failNTimes(V(1), "error", 2);
+    failNTimes(V(2), "error", 2);
+    primaryAnswers.set(V(2), okText("primary"));
+    let n = 0;
+    await runTranscripts(
+      deps({
+        now: () => {
+          n += 1;
+          if (n === 2 || n === 3) throw new Error("database is locked");
+          return NOW;
+        },
+      }),
+      [],
+    );
+    expect(out.find((l) => l.startsWith(`video=${V(1)} status=error`))).toContain("record=failed");
+    expect(stored(V(2))).toMatchObject({ status: "ok" });
+    expect(stored(V(1))).toMatchObject({ status: "error", attempts: 2 });
+    expect(out).not.toContain(`video=${V(1)} counted attempts=3`);
+  });
+
   it("a throw after the attempt was stored records nothing more: blocked stays blocked, uncounted", async () => {
     addItem({ id: V(1) });
     primaryAnswers.set(V(1), res("blocked"));

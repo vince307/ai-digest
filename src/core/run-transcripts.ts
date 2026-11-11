@@ -118,6 +118,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
       if (i > 0) await deps.sleep(PAUSE_MS);
       let status: TranscriptStatus;
       const state = { recorded: false };
+      let unrecorded = false;
       try {
         const row = await attempt(video, state);
         deps.out(line(video.id, row) + (failing(row.status) ? " counted=pending" : ""));
@@ -133,13 +134,15 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
             store.recordAttempt(video.id, { status: "error", detail }, deps.now().toISOString(), { count: false });
           } catch {
             note = " record=failed";
+            unrecorded = true;
           }
         }
         deps.out(`video=${video.id} status=error detail="${detail}"${note}`);
         status = "error";
       }
       counts[status] += 1;
-      if (failing(status)) pending.add(video.id);
+      // A failure whose write failed was never stored: counting it later would spend an attempt on an older row.
+      if (failing(status) && !unrecorded) pending.add(video.id);
       else {
         hadPass = true;
         settle(pending.pass());

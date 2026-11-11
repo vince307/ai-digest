@@ -98,9 +98,11 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
               return { kind: "auth", reason };
             }
             if (assistantError === "rate_limit" || (!assistantError && status === 429)) return { kind: "limit", reason };
-            const environment = m.is_error
-              ? !(terminal && ITEM_TERMINAL_REASONS.has(terminal)) && (status == null || status >= 500)
-              : ENVIRONMENT_SUBTYPES.has(m.subtype);
+            // An error subtype decides first: the CLI sets `is_error` on those results too (no API status there).
+            const environment =
+              m.subtype !== "success"
+                ? ENVIRONMENT_SUBTYPES.has(m.subtype)
+                : !(terminal && ITEM_TERMINAL_REASONS.has(terminal)) && (status == null || status >= 500);
             return { kind: "retry", reason, environment };
           }
           const parsed = summarySchema.safeParse(m.structured_output);

@@ -233,6 +233,14 @@ describe("failure class (environment vs item)", () => {
     expect(await classOf([init("none"), failing({ api_error_status: 500, terminal_reason: "structured_output_retry_exhausted" })])).toBe(false);
   });
 
+  it("the bundled CLI sets is_error on error subtypes: the subtype still decides the class", async () => {
+    const sub = (subtype: string) => failing({ subtype, result: undefined, errors: ["x"] });
+    expect(await classOf([init("none"), sub("error_max_turns")])).toBe(false);
+    expect(await classOf([init("none"), sub("error_max_structured_output_retries")])).toBe(false);
+    expect(await classOf([init("none"), sub("error_during_execution")])).toBe(true);
+    expect(await classOf([init("none"), sub("error_max_budget_usd")])).toBe(true);
+  });
+
   it("the last in-call attempt decides the class", async () => {
     const env = [init("none"), failing({ api_error_status: 529 })];
     const item = [init("none"), result({ structured_output: { tldr: "x" } })];
