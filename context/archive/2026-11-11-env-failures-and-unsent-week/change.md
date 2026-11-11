@@ -1,10 +1,10 @@
 ---
 change_id: env-failures-and-unsent-week
 title: Environment failures never spend attempts; send catches up unsent older weeks
-status: impl_reviewed
+status: archived
 created: 2026-11-11
 updated: 2026-11-11
-archived_at: null
+archived_at: 2026-11-11T17:56:30Z
 ---
 
 ## Notes
