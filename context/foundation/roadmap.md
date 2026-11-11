@@ -51,7 +51,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | S-04 | video-verdict-summary    | streścić pojedynczy film z werdyktem i stroić prompt na wyniku          | S-03          | FR-005, FR-007, FR-014         | done |
 | S-05 | markdown-weekly-digest   | zbudować na dysku digest wszystkiego od poprzedniego digestu            | S-04          | FR-009, US-01                  | done |
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | done |
-| S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | proposed |
+| S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | planning |
 | S-08 | failed-item-retries      | polegać na ponawianiu nieudanych pozycji z limitem prób                 | S-05          | FR-013                         | done |
 | S-09 | blog-post-summaries      | dostawać w digeście streszczenia wpisów z blogów                        | S-07          | FR-001, FR-008                 | proposed |
 
@@ -210,7 +210,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Jak działa niezależne sprawdzenie, żeby przeżyło awarię głównego runu i nie kosztowało ponad już opłacane usługi? — Owner: autor. Block: no.
 - **Risk:** Niedziałający harmonogram nie wyśle żadnego błędu, więc sygnał musi pochodzić z niezależnego sprawdzenia (FR-012); samo sprawdzenie też może przestać działać.
-- **Status:** proposed
+- **Status:** planning
 
 ### S-08: Ponawianie nieudanych pozycji
 
