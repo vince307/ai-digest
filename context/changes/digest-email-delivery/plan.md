@@ -630,10 +630,10 @@ older week`.
 #### Automated
 
 - [x] 4.1 Image builds and image-smoke passes with the send and smtp-server checks — 93f2143
-- [x] 4.2 Deliberate breaks (smoke exit code, missing binary, proxy status text) print FAIL and are restored
+- [x] 4.2 Deliberate breaks (smoke exit code, missing binary, proxy status text) print FAIL and are restored — 93f2143
 - [x] 4.3 Shellcheck passes — 93f2143
 - [x] 4.4 Seam sweep: summary-line pattern, six names in three files, AGENTS.md 0006, no "tylko dwa sekrety", Closed lines and Trigger lines — 93f2143
-- [x] 4.5 Deliberate break (renamed variable in .env.example) is caught and restored
+- [x] 4.5 Deliberate break (renamed variable in .env.example) is caught and restored — 93f2143
 - [x] 4.6 validate-rule-files.sh PASS — 93f2143
 - [x] 4.7 No secret on disk and no .env — 93f2143
 - [x] 4.8 Scope: diff lists only the planned files — 93f2143
