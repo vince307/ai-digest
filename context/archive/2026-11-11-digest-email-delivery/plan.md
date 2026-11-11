@@ -642,7 +642,7 @@ older week`.
 #### Manual
 
 - [x] 4.10 [reviewer] Live check on a temporary root with a copied database against a local fake SMTP: one message after two sends, subject quoted, no script in HTML, rebuild adds nothing, explicit re-send, missing SMTP_PASS exits 2, data/ untouched — impl-review 2c02198
-- [ ] 4.11 [reviewer] (CI at ship) gate log Test Files passed, none failed; image log has the send fail-closed PASS line
+- [x] 4.11 [reviewer] (CI at ship) gate log Test Files passed, none failed; image log has the send fail-closed PASS line — CI ci-local@444cb8b
 - [ ] 4.12 [human] Activate sending on the server: six variables in /opt/ai-digest/secrets.env (no quotes, root:root 600), build-digest then send <week> by hand
 - [ ] 4.13 [human] First real send reached the inbox, not spam
 - [ ] 4.14 [human] Confirm or reverse the product decisions (empty week, exit 1 without a row, one MAIL_TO, subject, sent-week rule, older week, marker-clear rule)
