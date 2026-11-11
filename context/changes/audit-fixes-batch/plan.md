@@ -682,11 +682,11 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Automated
 
-- [ ] 1.1 Red first: new catch, line and DG-3/DG-4 cases fail, other files pass
-- [ ] 1.2 Green: the five runner test files pass
-- [ ] 1.3 Deliberate breaks (unrecorded as pass, no summarise per-video try, no settle guard, DG-4 as already sent) go red and are restored
-- [ ] 1.4 AGENTS.md transcripts/summarise/build-digest entries name the new lines
-- [ ] 1.5 Local gate green (baseline + delta)
+- [x] 1.1 Red first: new catch, line and DG-3/DG-4 cases fail, other files pass — 864da68
+- [x] 1.2 Green: the five runner test files pass — 864da68
+- [x] 1.3 Deliberate breaks (unrecorded as pass, no summarise per-video try, no settle guard, DG-4 as already sent) go red and are restored — 864da68
+- [x] 1.4 AGENTS.md transcripts/summarise/build-digest entries name the new lines — 864da68
+- [x] 1.5 Local gate green (baseline + delta) — 864da68
 
 #### Manual
 
