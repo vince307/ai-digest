@@ -51,8 +51,10 @@ From `research.md` (anchors are file + symbol):
   - `sent_at` set → `send: week=<label> already sent at <iso>; nothing sent`, exit 0, no SMTP connection;
   - `send_started_at` set and `sent_at` NULL → `send: week=<label> uncertain: a send started at <iso> was not
     confirmed; check the inbox, then run send <label>`, exit 1, no SMTP connection;
-  - otherwise: compose from the stored file, write `send_started_at` (committed), send, write `sent_at`, print
-    `send: week=<label> sent`, exit 0; an empty week is sent too;
+  - otherwise: compose from the stored file (fail fast), `verify()` the SMTP connection and login (a failure here
+    writes nothing, exit 1), then in one immediate transaction re-read the row and the file, compose again and write
+    `send_started_at` (committed), send that composition, write `sent_at`, print `send: week=<label> sent`, exit 0; an
+    empty week is sent too;
   - every older week with a row and no `sent_at` prints `send: unsent older week=<label>` (exit code unaffected).
 - `pnpm run send <YYYY-Www>` (explicit): sends that week whatever its state (sent, uncertain, older); no row → exit 2.
 - A send failure prints `send: week=<label> failed stage=<command|-> code=<code|-> marker=cleared|kept | <redacted
@@ -92,20 +94,33 @@ fake server, then ops/docs, image, live check and the seam sweep. Each phase is 
 
 ## Critical Implementation Details
 
-- **State sequencing (automatic path)**: compose (read file, parse subject, render HTML) *before* any write, so a
-  local failure writes nothing; then in one `.immediate()` transaction re-read the row and, only if `sent_at` and
-  `send_started_at` are both NULL, set `send_started_at` — this also makes two concurrent automatic sends safe (the
-  second sees the marker → "uncertain", exit 1); then `sendMail`; then `sent_at`. A throw from the `sent_at` write
-  leaves the marker → the next automatic run refuses (exit 1), only `send <week>` re-sends.
-- **Marker clear rule** (`isCertainlyUndelivered(err)`): clear when (a) the server sent an explicit refusal
-  (`responseCode` 400–599) to any command, including the end of `DATA`; or (b) `code` ∈ {`ECONFIG`, `EDNS`, `ETLS`,
-  `EAUTH`, `ENOAUTH`, `EENVELOPE`}; or (c) `code` ∈ {`ECONNECTION`, `ESOCKET`, `ETIMEDOUT`} with `command` = `CONN`.
-  Keep it for everything else (no reply during or after `DATA`, `EMESSAGE`, `ESTREAM`, unknown shapes, non-objects).
-  Explicit mode on a certain failure restores the row's previous `send_started_at` (the row reads exactly as before
-  the attempt).
+- **State sequencing (automatic path)**: compose (read file, parse subject, render HTML) *before* any write and
+  before any SMTP traffic, so a local failure writes nothing (exit 2); then `transport.verify()` (connect, STARTTLS,
+  login, quit — nodemailer `Transporter.verify`): any failure → exit 1, nothing written, no marker; then in one
+  `.immediate()` transaction re-read the row, re-read the file and compose again (synchronous `readFile`), and only if
+  `sent_at` and `send_started_at` are both NULL set `send_started_at` — the composition sent is this in-transaction
+  one, so a concurrent `build-digest` (same immediate lock, writes the file inside its transaction) can never add an
+  item to the week after the mail was composed and before the marker stops the week from growing (plan-review F2);
+  this also makes two concurrent automatic sends safe (the second sees the marker → "uncertain", exit 1); then
+  `sendMail`; then `sent_at`. A throw from the `sent_at` write leaves the marker → the next automatic run refuses
+  (exit 1), only `send <week>` re-sends.
+- **Marker clear rule** (`isCertainlyUndelivered(err)`, applied only to a `sendMail` failure): clear when (a) the
+  server sent an explicit refusal (`responseCode` 400–599) to any command, including the end of `DATA` (RFC 5321: a
+  non-2xx reply to the end of data means the server did not take responsibility for the message); or (b) `code` ∈
+  {`ECONFIG`, `EDNS`, `ETLS`, `EAUTH`, `ENOAUTH`, `EENVELOPE`} (nodemailer 10.3.1 raises these only before the
+  message payload: `EENVELOPE` at `MAIL FROM`/`RCPT TO`/the `DATA` command itself, `ETLS` only while upgrading).
+  Keep it for everything else — in particular **every `ECONNECTION`/`ESOCKET`/`ETIMEDOUT` without a 4xx/5xx
+  `responseCode`, whatever its `command`**: nodemailer 10.3.1 `smtp-connection/index.js` tags socket errors
+  (`_onSocketError`), the socket idle timeout (`_onTimeout`) and an unexpected close (`_onClose`) with `command:
+  'CONN'` at any stage, including while waiting for the reply to the end of `DATA` (plan-review F1), so `command`
+  cannot tell a connect failure from a lost final reply. Connection failures before any SMTP exchange are caught by
+  the `verify()` step above, before the marker exists. Also kept: `EMESSAGE`, `ESTREAM`, `EPROTOCOL`, unknown shapes,
+  non-objects. Explicit mode on a certain failure restores the row's previous `send_started_at` (the row reads
+  exactly as before the attempt).
 - **Secrets**: nodemailer `logger`/`debug` stay unset (they would log the AUTH exchange). Every printed error goes
   through `describeError(err, redact)` where `redact` replaces each non-empty value of `SMTP_HOST`, `SMTP_USER`,
-  `SMTP_PASS`, `MAIL_FROM`, `MAIL_TO` with `***`, longest first. No line ever prints an address.
+  `SMTP_PASS`, `MAIL_FROM`, `MAIL_TO` with `***`, longest first, case-insensitively (a server may echo the login
+  or an address in another case; plan-review F5), each value regex-escaped. No line ever prints an address.
 - **TLS**: `SMTP_PORT` 465 → `secure: true`; any other port → `requireTLS: true` (never plaintext AUTH). Certificate
   verification stays on; tests inject `tls: { rejectUnauthorized: false }` through deps only, never through env.
 
@@ -270,10 +285,13 @@ error classification and value-level secret redaction (FR-010, FR-011, test-plan
 - config (`smtp.test.ts`): all six present → config; each missing or blank → listed by name; `SMTP_PORT` `abc`,
   `0`, `70000` → named; `MAIL_TO` with `,`, `;`, whitespace or not exactly one `@` → named; the error text never
   contains any value; port 465 → `secure: true`, 587 → `requireTLS: true` and `secure: false`;
-- classifier (`smtp.test.ts`, table): each rule of `isCertainlyUndelivered` (a)/(b)/(c) → true; `command: "DATA"`
-  with no `responseCode` → false; `EMESSAGE`, `ESTREAM`, `{}`, a string, `undefined` → false;
+- classifier (`smtp.test.ts`, table): each rule of `isCertainlyUndelivered` (a)/(b) → true; `{ code: "ECONNECTION" |
+  "ESOCKET" | "ETIMEDOUT", command: "CONN" }` with no `responseCode` → **false** (the shape nodemailer gives a lost
+  reply after `DATA`); `ECONNECTION` with `responseCode: 421` → true; `command: "DATA"` with no `responseCode` →
+  false; `EMESSAGE`, `ESTREAM`, `EPROTOCOL`, `{}`, a string, `undefined` → false;
 - redactor: a message holding user, password, host, both addresses → none of the values survive; a value that is a
-  substring of another is still fully removed (longest first); empty values are ignored;
+  substring of another is still fully removed (longest first); the login echoed upper-cased is removed too; a value
+  holding regex metacharacters (`a+b.c`) is removed literally; empty values are ignored;
 - runner (`run-send.test.ts`, temporary root + database, fake server with STARTTLS and the injected
   `tls.rejectUnauthorized: false`):
   - automatic happy path: server receives one message; envelope from/to match; decoded `Subject` = the composed
@@ -283,10 +301,17 @@ error classification and value-level secret redaction (FR-010, FR-011, test-plan
   - explicit `send <week>` after that → count 2, `sent_at` moved; exit 0;
   - interruption (test-plan #6): `markSent` made to throw after the server's 250 → exit 1, marker kept, `sent_at`
     NULL; the next automatic run → `uncertain … run send <label>`, exit 1, count still 1; `send <label>` → count 2;
-  - failure stages against the fake server: AUTH rejected (535) → marker cleared, exit 1, a later automatic run
-    sends; RCPT rejected (550) → cleared; DATA end rejected (554) → cleared; a transport stub throwing `{ code:
-    "ETIMEDOUT", command: "DATA" }` → kept; port with no listener → cleared; explicit mode on a certain failure of a
+  - failure stages against the fake server: AUTH rejected (535) at `verify()` → exit 1, no marker ever written,
+    `sent_at` NULL, a later automatic run sends; port with no listener → the same (exit 1, nothing written); AUTH
+    accepted at `verify()` but rejected (535) in `sendMail` (the fake server's `onAuth` accepts the first login only)
+    → marker cleared; RCPT rejected (550) → cleared; DATA end rejected (554) → cleared; **real lost-reply shape**: the
+    fake server's `onData` drains the message and never calls back, with a short `socketTimeout` injected through
+    the test deps → nodemailer's own `ETIMEDOUT`/`CONN` error → marker kept, exit 1, the next automatic run says
+    `uncertain`, server message count unchanged (no synthetic error object); explicit mode on a certain failure of a
     sent week → `send_started_at` back to its previous value, `sent_at` unchanged;
+  - concurrent build (plan-review F2): a `build-digest` claim injected between the first compose and the send
+    transaction (through a deps hook or by running `runBuildDigest` from the `verify` stub) → the mail sent contains
+    the newly claimed item (the in-transaction composition), and a build after the marker claims nothing;
   - leak test (risk #7): the fake server's `onAuth` rejects with a message echoing the received username and
     password; config values are distinctive strings; captured stdout+stderr contain none of the five redacted values
     (asserted on each value), the line contains `***`;
@@ -295,7 +320,8 @@ error classification and value-level secret redaction (FR-010, FR-011, test-plan
     automatic with no row → `not built`, exit 1; row whose file is missing or lacks the summary line → exit 2,
     nothing sent, no marker;
   - empty week is sent; an older unsent week prints `send: unsent older week=<label>` and is not sent;
-  - real entry point under `tsx` with no SMTP env and an `AI_DIGEST_ROOT` temp dir → exit 2 naming `SMTP_HOST`.
+  - real entry point under `tsx` with an `AI_DIGEST_ROOT` temp dir and the six names deleted from the spawned
+    environment (the developer's shell may hold them) → exit 2 naming `SMTP_HOST`.
 
 #### 2. SMTP module and runner
 
@@ -308,8 +334,8 @@ the CLI loads it lazily (like `summarise`) so other commands never load nodemail
 (`problems` = variable names); `createTransport(config, extra?: { tls?: object })` → nodemailer transport with
 `secure`/`requireTLS` as above, timeouts (`connectionTimeout`, `greetingTimeout` 30 s, `socketTimeout` 60 s), no
 `logger`/`debug`; `isCertainlyUndelivered(err: unknown): boolean`; `redactor(config): (s: string) => string`.
-`RunSendDeps { root, env, openDatabase, now, readFile, transport: (c: MailConfig) => { sendMail(m): Promise<unknown> },
-out, err }`. Exit codes: 0 sent or already sent; 1 send failed, uncertain week, or current week not built; 2 usage,
+`RunSendDeps { root, env, openDatabase, now, readFile /* synchronous: called inside the immediate transaction */,
+transport: (c: MailConfig) => { verify(): Promise<unknown>; sendMail(m): Promise<unknown> }, out, err }`. Exit codes: 0 sent or already sent; 1 send failed, uncertain week, or current week not built; 2 usage,
 configuration, database cannot open, explicit week without a row, file missing or unparsable. CLI usage string gains
 `send [<YYYY-Www>]`; `package.json` script `"send": "tsx src/core/cli.ts send"`.
 
@@ -320,7 +346,7 @@ configuration, database cannot open, explicit week without a row, file missing o
 - Red first: with only the tests added, `node_modules/.bin/vitest run src/core/mail/smtp.test.ts src/core/run-send.test.ts` fails (modules missing); every other test file passes
 - Green: the same command passes (sandbox disabled: the entry-point case spawns `tsx`; the fake server listens on 127.0.0.1 only)
 - `rg -n "listen\(" src/core/mail src/core/run-send.test.ts` shows only `127.0.0.1` binds; `rg -n "logger:\s*true|debug:\s*true" src/core/mail src/core/run-send.ts` prints nothing
-- Deliberate break + meta-check: (a) write `sent_at` before `sendMail` and drop the marker → the interruption case red (meta-check: the test reads the table and the server's message count, not a log line — the "mock that does not check state" forbidden by test-plan #6); (b) print `err.message` without `redact` → the leak test red on the username value (meta-check: it asserts values, not variable names); (c) `isCertainlyUndelivered` returns true for `command: "DATA"` without a reply → the ETIMEDOUT-at-DATA case red; (d) `secure: false, requireTLS: false` for 587 → the STARTTLS assertion (`session.secure` at AUTH) red. Each restored
+- Deliberate break + meta-check: (a) write `sent_at` before `sendMail` and drop the marker → the interruption case red (meta-check: the test reads the table and the server's message count, not a log line — the "mock that does not check state" forbidden by test-plan #6); (b) print `err.message` without `redact` → the leak test red on the username value (meta-check: it asserts values, not variable names); (c) `isCertainlyUndelivered` returns true for `ECONNECTION`/`ESOCKET`/`ETIMEDOUT` with `command: "CONN"` (the plan's original rule (c)) → the real lost-reply case red (meta-check: the error comes from nodemailer itself, not a hand-made object); (e) compose only outside the transaction → the concurrent-build case red; (d) `secure: false, requireTLS: false` for 587 → the STARTTLS assertion (`session.secure` at AUTH) red. Each restored
 - Local gate green in contract order (sandbox disabled for Vitest; baseline + 3 files, + Phase 1–3 tests); `pnpm build`
 
 #### Manual Verification:
@@ -368,9 +394,13 @@ one-off build + send example (`build-digest`, then `send <week>`) with placehold
 **File**: `scripts/image-smoke.sh`
 
 **Intent**: Prove `send` loads in the image (nodemailer and markdown-it present, `smtp-server` absent) and fails
-closed without network: `docker run --rm "$img" send` → exit 2, output names `SMTP_HOST`. Because the script is
-edited, fix observability-fixes #14 / markdown-weekly-digest #7: every bare `$(docker run …)` capture gets `|| fail
-"<what>"` so a missing binary prints a `FAIL:` line.
+closed without network: `docker run --rm --network none "$img" send` → exit 2, output names `SMTP_HOST`. Because the
+script is edited, fix observability-fixes #14 / markdown-weekly-digest #7: every bare `$(docker run …)` capture gets
+`|| fail "<what>"` so a missing binary prints a `FAIL:` line; and observability-fixes #25 (same trigger, "with item
+14"; plan-review F3): the youtube-transcript CONNECT-403 check counts the text `Proxy response (403)` instead of a
+bare `403` anywhere on the row (`ms=1403` would match) — the row detail carries `Proxy response (<status>) !== 200
+when HTTP Tunneling` (`deploy/README.md` § 12, `primary.ts` `PROXY_FAILURE`); confirm the four rows match in the
+smoke run before relying on it.
 
 **Contract**: new line `PASS: send fails closed without SMTP configuration`; `docker run --rm --entrypoint sh "$img"
 -c 'test ! -d /app/node_modules/smtp-server'` → `PASS: smtp-server not in the image`.
@@ -383,7 +413,7 @@ edited, fix observability-fixes #14 / markdown-weekly-digest #7: every bare `$(d
 
 **Intent**: Under each closed item add `Closed by digest-email-delivery (S-06), phase <n>: <what>`:
 markdown-weekly-digest #1 (sent week does not grow; older unsent week kept and reported, sent by `send <week>`),
-#2, #7, #8; observability-fixes #14. New file, each with `Trigger:`: failed-item-retries #7 carried (render.ts not
+#2, #7, #8; observability-fixes #14, #25. New file, each with `Trigger:`: failed-item-retries #7 carried (render.ts not
 edited; trigger unchanged); first real send — inbox vs spam (`[human]` 4.12); S-07 must chain `build-digest` →
 `send` and map exit 1 (`not built`, `uncertain`, failed) to its failure e-mail and decide catch-up of an older
 unsent week; weeks built on the server before this slice (if any) appear as `unsent older week` lines on the first
@@ -418,9 +448,9 @@ unused or that the build always rewrites the week; `AGENTS.md` (send command, ex
 #### Automated Verification:
 
 - `docker build --platform linux/amd64 -t ai-digest:local .` succeeds and `scripts/image-smoke.sh ai-digest:local` exits 0 with `PASS: send fails closed without SMTP configuration` and `PASS: smtp-server not in the image` (sandbox disabled)
-- Deliberate break + meta-check (smoke): run the new check against `ai-digest:local` with the expected exit code changed to 0 in a scratch copy of the script → `FAIL:` line, non-zero exit (meta-check: the check reads the exit code, not only the output); and with `yt-dlp` renamed in the capture (`--entrypoint yt-dlpx`) → a `FAIL:` line appears (observability #14 proven)
+- Deliberate break + meta-check (smoke): run the new check against `ai-digest:local` with the expected exit code changed to 0 in a scratch copy of the script → `FAIL:` line, non-zero exit (meta-check: the check reads the exit code, not only the output); and with `yt-dlp` renamed in the capture (`--entrypoint yt-dlpx`) → a `FAIL:` line appears (observability #14 proven); and with the #25 pattern changed to `Proxy response (407)` → the CONNECT-403 check prints `FAIL:` (meta-check: it reads the status text, not a bare number)
 - Shell lint: `git ls-files -z 'deploy/*.sh' 'scripts/*.sh' deploy/ops/ad-ops deploy/ops/ad-ops-root deploy/ops/ad-deploy deploy/ops/ad-deploy-root | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0` exits 0
-- Seam sweep: `rg -n "warto obejrzeć" src/core --glob '!*.test.ts'` shows only `render.ts` and `compose.ts`; `rg -n "SMTP_HOST|SMTP_PORT|SMTP_USER|SMTP_PASS|MAIL_FROM|MAIL_TO" .env.example AGENTS.md deploy/README.md` lists all six in each file; `rg -n "0006|send_started_at" AGENTS.md` ≥ 1 line; `rg -n "tylko dwa sekrety" deploy/README.md` prints nothing; `rg -c "Closed by digest-email-delivery" context/archive` ≥ 5 lines across the two files; the new `follow-ups/review-fixes.md` has ≥ 4 `Trigger:` lines
+- Seam sweep: `rg -n "warto obejrzeć" src/core --glob '!*.test.ts'` shows only `render.ts` and `compose.ts`; `rg -n "SMTP_HOST|SMTP_PORT|SMTP_USER|SMTP_PASS|MAIL_FROM|MAIL_TO" .env.example AGENTS.md deploy/README.md` lists all six in each file; `rg -n "0006|send_started_at" AGENTS.md` ≥ 1 line; `rg -n "tylko dwa sekrety" deploy/README.md` prints nothing; `rg -c "Closed by digest-email-delivery" context/archive` ≥ 6 lines across the two files; the new `follow-ups/review-fixes.md` has ≥ 4 `Trigger:` lines
 - Deliberate break + meta-check (docs): rename `SMTP_PASS` to `SMTP_PASSWORD` in `.env.example` → the six-names check misses it; restore (meta-check: the check reads each name per file)
 - `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` prints PASS
 - No secret on disk: `git diff main -- . ':!pnpm-lock.yaml' | rg -n "live-pass|SMTP_PASS=."` prints nothing; `git status --porcelain` shows no `.env`
@@ -431,9 +461,9 @@ unused or that the build always rewrites the week; `AGENTS.md` (send command, ex
 
 - [reviewer] Live check on a temporary absolute root with a copied database against a local fake SMTP server (never `data/`, never a real SMTP host): one message after two automatic sends, decoded subject quoted, HTML without `<script`, `already sent; nothing added` on rebuild, explicit send makes a second message, missing `SMTP_PASS` exits 2, no `live-pass` in output; `data/ai-digest.db` mtime unchanged
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> gate` has a line matching `Test Files .*passed` and none matching `Test Files .*failed` — seen as `Test Files  38 passed (38)` in `scripts/ci-local.sh --log 9f1624dd7dab90ec379af155bc01448852b564ce gate`; and `scripts/ci-local.sh --log <sha> image` has the `PASS: build-digest in the image: Polish header` line seen in the same `image` log plus the new `PASS: send fails closed without SMTP configuration`
-- [human] Activate sending on the server (production stays inactive until this is done): on the server, `${EDITOR:-nano} /opt/ai-digest/secrets.env` and append six lines `SMTP_HOST=<smtp host of the mailbox>`, `SMTP_PORT=587` (or `465`), `SMTP_USER=<login>`, `SMTP_PASS=<password or app password>`, `MAIL_FROM=<sender address>`, `MAIL_TO=<your address>` — values without quotes, no spaces around `=`, no `export`, `#` only at line start (Docker `--env-file` takes the rest of the line literally; locally in `.env` Node strips quotes, the server does not); check `stat -c '%U:%G %a' /opt/ai-digest/secrets.env` prints `root:root 600`; then `docker run --rm --env-file /opt/ai-digest/secrets.env -v /opt/ai-digest/root:/srv/ai-digest "ghcr.io/vince307/ai-digest:$SHA" build-digest` and the same with `send <week label printed by build-digest>`; expect `send: week=<label> sent`, exit 0. If `send` exits 2 it names the missing variable (never its value)
+- [human] Activate sending on the server (production stays inactive until this is done): on the server, `${EDITOR:-nano} /opt/ai-digest/secrets.env` and append six lines `SMTP_HOST=<smtp host of the mailbox>`, `SMTP_PORT=587` (or `465`), `SMTP_USER=<login>`, `SMTP_PASS=<password or app password>`, `MAIL_FROM=<sender address>`, `MAIL_TO=<your address>` — values without quotes, no spaces around `=`, no `export`, `#` only at line start (Docker `--env-file` takes the rest of the line literally; locally in `.env` Node strips quotes, the server does not); a Gmail app password is written without its spaces; check `stat -c '%U:%G %a' /opt/ai-digest/secrets.env` prints `root:root 600`; take the deployed image tag with `SHA="$(sed -n 's/^APP_TAG=//p' /opt/ai-digest/deploy.env)"` (it must equal `app_tag` from `ssh ad-ops status`, and the image must contain this slice); then `docker run --rm --env-file /opt/ai-digest/secrets.env -v /opt/ai-digest/root:/srv/ai-digest "ghcr.io/vince307/ai-digest:$SHA" build-digest` and the same with `send <week label printed by build-digest>`; expect `send: week=<label> sent`, exit 0. If `send` exits 2 it names the missing variable (never its value); if it exits 1 with `code=ETIMEDOUT` or `ESOCKET` and nothing was written, the VPS provider may block outbound SMTP on that port — try the other of 587/465 or ask the provider (port 25 is not used)
 - [human] After that first send: find the mail in the inbox of `MAIL_TO`, not in spam (roadmap Unknown); if it landed in spam, mark it "not spam" and check the sender domain's SPF/DKIM with the mailbox provider; record the result in this row. Re-sending a week only by `send <week>`
-- [human] Confirm or reverse the product decisions: send an empty week (yes); automatic `send` with no row for the current week exits 1 (S-07 contract); one `MAIL_TO` address; subject `AI Digest W<ww> — <n> warto obejrzeć` with the two-digit week and the bare count; a sent week takes no new items (they go to the next week); an older unsent week is reported and sent only by `send <week>`; the marker-clear rule (explicit 4xx/5xx reply or a pre-`DATA` failure clears; anything else needs `send <week>`)
+- [human] Confirm or reverse the product decisions: send an empty week (yes); automatic `send` with no row for the current week exits 1 (S-07 contract); one `MAIL_TO` address; subject `AI Digest W<ww> — <n> warto obejrzeć` with the two-digit week and the bare count; a sent week takes no new items (they go to the next week); an older unsent week is reported and sent only by `send <week>`; the marker-clear rule (a connection or login failure is caught by a pre-send `verify()` and writes nothing; after that an explicit 4xx/5xx reply — including one at the end of `DATA` — or a pre-payload envelope/TLS/auth error clears the marker; any lost connection or timeout without a refusal reply keeps it and needs `send <week>`; a non-conforming server that refuses yet delivers would cause one duplicate)
 - [human] Confirm markdown-it instead of `marked` (plan § 5 / `ai-digest-2-PLAN.md` § 5 names `marked`; markdown-it with `html: false` escapes raw HTML and refuses `javascript:` links without a sanitiser)
 
 **Implementation Note**: Docker, `pnpm` and the live check need the sandbox disabled; the live root is an absolute
@@ -495,6 +525,14 @@ older week`.
 - **Inbox vs spam** cannot be proven by the run (no real send); `[human]` row.
 - **Older unsent weeks** (built on the maintainer's `data/` since S-05, possibly on the server) are never sent
   automatically; they show up as `unsent older week` lines.
+- **More manual steps after a lost connection** (plan-review F1): a connection that drops after `verify()` succeeded
+  keeps the marker even if the drop happened before `DATA`, because nodemailer tags every socket error `CONN`; the
+  week then needs `send <week>`. Accepted: at-most-once over convenience; `verify()` removes the common case.
+- **Two SMTP logins per send** (`verify()` then `sendMail`): a provider rate limit on logins is not a concern at one
+  send a week.
+- **nodemailer error shapes are pinned to 10.3.1**: the classifier relies on `code`/`responseCode` as read in
+  `dist/cjs/smtp-connection/index.js`; an upgrade must re-run the real-shape failure tests (they use nodemailer's own
+  errors, not stubs).
 - **Week boundary**: a build on Sunday 23:59 and a send on Monday 00:01 Warsaw time target different weeks; the
   automatic send then says `not built` (exit 1). S-07 runs both in one invocation.
 
@@ -504,7 +542,9 @@ older week`.
   `sent_at` only (at-least-once; test-plan #6's false assumption); document the window only. Would change it: the
   owner accepting rare duplicates over a manual step after a crash.
 - **Marker-clear rule**: an explicit 4xx/5xx reply to any command, or `ECONFIG`/`EDNS`/`ETLS`/`EAUTH`/`ENOAUTH`/
-  `EENVELOPE`, or a connection error at `CONN`. Rejected: research's narrower list (keeping the marker after a 554 at
+  `EENVELOPE`; connection failures are caught by `verify()` before the marker. Revised by plan-review F1: the original
+  third clause "connection error at `CONN`" is dropped because nodemailer 10.3.1 tags post-`DATA` socket errors,
+  idle timeouts and unexpected closes `CONN` too (it would have re-sent after a lost final reply). Rejected: research's narrower list (keeping the marker after a 554 at
   `DATA` would force a manual step for a mail that certainly was not accepted); clearing on any error (a lost reply
   after `DATA` would re-send). Would change it: a provider observed to deliver despite a refusal reply.
 - **Automatic `send` with no row for the current week → exit 1** (`not built`). Rejected: exit 2 (reserved for usage
@@ -578,7 +618,7 @@ older week`.
 - [ ] 3.1 Red first: smtp and run-send tests fail, other files pass
 - [ ] 3.2 Green: smtp and run-send tests pass, including the tsx entry point
 - [ ] 3.3 Loopback-only binds; no nodemailer logger or debug
-- [ ] 3.4 Deliberate breaks (sent_at before send, unredacted error, DATA without reply cleared, no TLS on 587) go red and are restored
+- [ ] 3.4 Deliberate breaks (sent_at before send, unredacted error, CONN without reply cleared, no TLS on 587, compose outside the transaction) go red and are restored
 - [ ] 3.5 Local gate green (baseline + delta)
 
 #### Manual
@@ -590,7 +630,7 @@ older week`.
 #### Automated
 
 - [ ] 4.1 Image builds and image-smoke passes with the send and smtp-server checks
-- [ ] 4.2 Deliberate breaks (smoke exit code, missing binary) print FAIL and are restored
+- [ ] 4.2 Deliberate breaks (smoke exit code, missing binary, proxy status text) print FAIL and are restored
 - [ ] 4.3 Shellcheck passes
 - [ ] 4.4 Seam sweep: summary-line pattern, six names in three files, AGENTS.md 0006, no "tylko dwa sekrety", Closed lines and Trigger lines
 - [ ] 4.5 Deliberate break (renamed variable in .env.example) is caught and restored

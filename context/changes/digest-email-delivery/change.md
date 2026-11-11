@@ -1,7 +1,7 @@
 ---
 change_id: digest-email-delivery
 title: Dostarczenie digestu e-mailem i jawna ponowna wysyłka tygodnia
-status: planned
+status: plan_reviewed
 created: 2026-11-11
 updated: 2026-11-11
 archived_at: null

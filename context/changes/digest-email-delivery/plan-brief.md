@@ -28,7 +28,7 @@ stays inactive until the owner adds them on the server.
 | HTML renderer | markdown-it `html: false` (not `marked`) | Escapes raw HTML and refuses `javascript:` links without a sanitiser | Research |
 | Libraries | nodemailer 10.3.1, markdown-it 15.0.3, dev smtp-server 3.21.3 | Old enough for pnpm's guard; one nodemailer copy | Research |
 | Idempotency | `send_started_at` marker (migration 0006) before SMTP, `sent_at` after | Automatic path at-most-once across crashes | Research |
-| Marker clear rule | Explicit 4xx/5xx reply, pre-`DATA` codes, or connect failure clear; else keep | Only certain non-delivery may be retried automatically | Plan |
+| Marker clear rule | `verify()` before the marker catches connect/login failures; after it only an explicit 4xx/5xx reply or a pre-payload code clears; every `CONN`-tagged socket error keeps it | Only certain non-delivery may be retried automatically; nodemailer tags post-`DATA` socket errors `CONN` (plan-review F1) | Plan + review |
 | Current week not built | Automatic `send` exits 1 | A run-state failure for S-07, not a configuration error | Plan |
 | Empty week | Sent | The author sees the run is alive | Plan |
 | Recipient | One validated `MAIL_TO` | Personal digest | Plan |
@@ -49,7 +49,7 @@ retries #7 carried), any real SMTP or credential.
 ## Architecture / Approach
 
 `send` reads config (fail closed) → opens the DB → picks the week → reads the stored Markdown → `composeDigestMail`
-(subject, text, HTML) → in one immediate transaction sets `send_started_at` → nodemailer over STARTTLS/465 → writes
+(subject, text, HTML) → `verify()` the SMTP login → in one immediate transaction re-reads the file, composes again and sets `send_started_at` → nodemailer over STARTTLS/465 → writes
 `sent_at`. Errors are classified to clear or keep the marker and printed through `describeError` with a value
 redactor. Tests talk to `smtp-server` on 127.0.0.1:0.
 
