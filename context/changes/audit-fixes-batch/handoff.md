@@ -14,8 +14,8 @@ maintainer's reinstall. That reinstall comes after the deploy (`deploy/README.md
 |---|---|
 | Branch | `feat/audit-fixes-batch`, cut from `main` at `0eca3c0` |
 | Commits | docs + p1 (`864da68`) … p6 (`7678ad3`), the phase handoffs, then `258892f` (`fix(audit-fixes-batch): mail alarmu zachowuje wszystkie linie run: z uciętej głowy (do 50)`), then this `docs(audit-fixes-batch): impl-review` commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-11-audit-fixes-s09/run-log.md |
+| `change.md` status | `archived` (ship step, `/10x-archive audit-fixes-batch`) |
 | `## Progress` rows remaining | 8 (`grep -c '^- \[ \]' plan.md`): 4 `[reviewer] (CI at ship)` (3.7, 4.7, 5.7, 6.8) and 4 `[human]` (6.9–6.12) |
 | Working tree | clean after this commit |
 | Roadmap | not touched: non-roadmap change |
@@ -52,7 +52,7 @@ maintainer's reinstall. That reinstall comes after the deploy (`deploy/README.md
 
 ## 4. Next command
 
-`/10x-archive audit-fixes-batch` then ship
+`none — shipped`
 
 ## 5. Open
 
@@ -71,6 +71,8 @@ maintainer's reinstall. That reinstall comes after the deploy (`deploy/README.md
 - Follow-ups: `follow-ups/review-fixes.md` (12 items with `Trigger:`). The review added none. The S-09 classifier item (`Trigger: S-09 blog-post-summaries`) binds the next slice: a blog-aware `runFetch` summary line must keep `0/N channels ok` meaning "every source failed", or the change must update `daily_alerts`.
 
 ## 6. Autonomous decisions
+
+- **Ship step: archived despite 8 open Progress rows.** Chosen: `Continue archiving` (step prompt). The 4 `[reviewer] (CI at ship)` rows are ticked by the ship step from the PR head's `ci-local` logs; the 4 `[human]` rows (6.9–6.12) are a post-run checklist for the maintainer, listed in the PR body, not a blocker. Roadmap: non-roadmap change, no row to set done. Restated trigger: the S-09 classifier follow-up (`Trigger: S-09 blog-post-summaries`) binds the next slice. Would change: a CI log disproving a reviewer row (then BLOCKED).
 
 - **F1 fixed in the review (WARNING, cheap), not deferred.** Chosen: up to 50 `run: ` lines from anywhere in the dropped head, as the plan's Critical Implementation Details say. Rejected: keeping Phase 3's 3-leading-lines version, because a real daily journal has engine lines between the step lines, so the mail lost `step=…` lines. Would change: the owner preferring a shorter mail head.
 - **Reviewer rows 1.6, 2.6, 3.8, 4.8, 5.8 ticked** on evidence read in this step (diffs vs main, greps, tests). The four `(CI at ship)` rows stay open. Would change: a ship log missing a cited line.
