@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { ATTEMPT_LIMIT } from "./db/attempts";
 import { createSummaryStore } from "./db/summaries";
 import { openDatabase, type Db } from "./db/open";
 import { scrubUserinfo, VIDEO_ID } from "./transcripts/types";
@@ -67,7 +68,11 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       if ("reason" in found) return found;
       const { message, inputChars, trimmed } = buildUserMessage({ ...found.input, channel: labelFor(channels, found.input.sourceId) });
       const outcome = await deps.summarise(message);
-      if (!outcome.ok) return { outcome };
+      if (!outcome.ok) {
+        // Usage/rate limits and authentication are account-wide, never one video's failure: they are not counted.
+        const attempts = outcome.auth || outcome.limit ? 0 : store.recordFailure(id, outcome.reason, deps.now().toISOString());
+        return { outcome, attempts };
+      }
       const previous = store.get(id);
       store.save({
         itemId: id,
@@ -83,7 +88,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       const line =
         `video=${id} verdict=${outcome.summary.verdict} model=${outcome.model} prompt=${prompt8} chars=${inputChars} ` +
         `trimmed=${trimmed ? 1 : 0} cost_usd=${outcome.costUsd ?? "-"}`;
-      return { outcome, line, previous };
+      return { outcome, line, previous, attempts: 0 };
     };
 
     if (ids.length === 1) {
@@ -102,6 +107,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       }
       if (!r.outcome.ok) {
         deps.err(`video=${id} failed attempts=${r.outcome.attempts} reason="${r.outcome.reason}"`);
+        if (r.attempts >= ATTEMPT_LIMIT) deps.err(`video=${id} exhausted failures=${r.attempts}`);
         return r.outcome.auth ? 2 : 1;
       }
       deps.err(r.line!);
@@ -111,13 +117,14 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     }
 
     const waiting = store.waitingForSummary();
-    deps.out(`summarise: ${waiting.length} videos waiting no_transcript=${store.countNoTranscript()}`);
+    deps.out(`summarise: ${waiting.length} videos waiting no_transcript=${store.countNoTranscript()} exhausted=${store.countExhausted()}`);
     if (waiting.length === 0) {
       deps.out("No videos waiting for a summary");
       return 0;
     }
     let ok = 0;
     let failed = 0;
+    let exhausted = 0;
     let streak = 0;
     let stopped = false;
     const notTried = () => waiting.length - ok - failed;
@@ -137,14 +144,18 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       deps.out(`video=${video.id} failed attempts=${r.outcome.attempts} reason="${r.outcome.reason}"`);
       failed += 1;
       streak += 1;
+      if (r.attempts >= ATTEMPT_LIMIT) {
+        deps.out(`video=${video.id} exhausted failures=${r.attempts}`);
+        exhausted += 1;
+      }
       if (r.outcome.auth) {
         deps.out(`stopped: authentication failure not_tried=${notTried()}`);
-        deps.out(`summarise: ok=${ok} failed=${failed}`);
+        deps.out(`summarise: ok=${ok} failed=${failed} exhausted=${exhausted}`);
         return ok === 0 ? 2 : 1;
       }
       if (r.outcome.limit) {
         deps.out(`stopped: usage or rate limit (${r.outcome.reason}) not_tried=${notTried()}`);
-        deps.out(`summarise: ok=${ok} failed=${failed}`);
+        deps.out(`summarise: ok=${ok} failed=${failed} exhausted=${exhausted}`);
         return 1;
       }
       if (streak >= FAILURE_STREAK_LIMIT) {
@@ -153,7 +164,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         break;
       }
     }
-    deps.out(`summarise: ok=${ok} failed=${failed}`);
+    deps.out(`summarise: ok=${ok} failed=${failed} exhausted=${exhausted}`);
     return failed > 0 || stopped ? 1 : 0;
   } finally {
     db.close();

@@ -13,6 +13,7 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: S-07 (first server run through the live proxy)
 5. SU-3 persistence + SU-4: failures leave no `summaries` row, so the same oldest failing videos can stop every batch and there is no record of why (Phase 3 only made the starvation visible with `not_tried=`).
    Trigger: S-08
+   Closed by failed-item-retries (S-08), phase 4: SU-3 storage and SU-4: failures are stored in `summary_failures` (migration 0005) and counted against `ATTEMPT_LIMIT`; a batch orders by attempts, so the same failing videos no longer stop every batch.
 6. P-5 zero-channel half: `0/0 channels ok` still exits 0 (only `truncated=` is counted on the `fetch` summary line, Phase 1), and a truncated channel does not change the exit code.
    Trigger: S-07 (cron `fetch`), or the first truncated channel seen in a log
 7. AS-4, AS-10: duplicate check skips unresolvable handles yet prints `Added`; a serialisation bug is reported as `Refused:`.
@@ -49,6 +50,7 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: next edit of `primary.ts` `observingFetch` / `fallback.ts`
 23. TR-4, TR-6: `blocked`/`error` retried forever (the TR-1 `RANK` change makes more videos retry); `no_captions` becomes permanent after 48 h with no line.
    Trigger: S-08 (attempt limit) and S-05 (the digest lists such videos)
+   Closed by failed-item-retries (S-08), phase 4: TR-4: `blocked`/`error` stop being retried at `ATTEMPT_LIMIT` and are listed once in the digest; TR-6 half: the `no_captions` 48 h rule is unchanged (already listed).
 
 ## Closed or carried from earlier slices
 

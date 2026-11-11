@@ -10,6 +10,7 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: test-plan § 3 Phase 2 work, or the first request to compare verdicts across prompt versions
 4. Retry limit over summaries that keep failing (today a failed video is retried on every batch).
    Trigger: S-08
+   Closed by failed-item-retries (S-08), phase 4: failed summaries are stored in `summary_failures` and exhausted at `ATTEMPT_LIMIT` (phase 3), listed once with a suffix (phase 4).
 5. Reuse the channel label lookup (`channelLabels`/`labelFor` in `src/core/summarise/input.ts`) for digest lines.
    Trigger: S-05
 6. SDK or model bump procedure: re-run the tuning set in `tuning.md` on a temporary root and compare verdicts before and after.
@@ -18,6 +19,7 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: the next `pnpm install` / dependency change after 2026-11-12, or the next SDK bump (whichever first)
 8. Prompt-input hardening left from impl-review F8: collapse whitespace in the header fields of `buildUserMessage` (`src/core/summarise/input.ts`; a creator-controlled title with a newline can forge header lines); validate the stored JSON in `createSummaryStore().get` with `summarySchema.safeParse`; switch `save` from `INSERT OR REPLACE` to `ON CONFLICT(item_id) DO UPDATE` like `createTranscriptStore`; consider `z.toJSONSchema(summarySchema, { target: "draft-7" })` in `cliJsonSchema` (needs a live call) and an explicit minimal `env` for the SDK subprocess.
    Trigger: S-05 (first reader of `summaries`) or the next edit of `src/core/summarise/`
+   Closed by failed-item-retries (S-08), phase 4: `save` half only (`ON CONFLICT DO UPDATE`, phase 2); the rest of #8 stays open.
 
 Closed here: follow-up `2026-11-08-vps-agent-ops` #1 (global Claude CLI version skew) is closed by Phase 4: the image now carries only the SDK-bundled binary (2.1.322).
 

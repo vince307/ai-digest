@@ -34,6 +34,7 @@ function entry(id: string, over: Partial<DigestEntry> = {}, s: Partial<Summary> 
     section: "summary",
     verdict: summary.verdict,
     summary: { ok: true, summary },
+    summaryFailed: false,
     ...over,
   };
 }
@@ -59,6 +60,7 @@ describe("renderDigest golden", () => {
         section: "no_transcript" as const,
         verdict: null,
         summary: null,
+        summaryFailed: false,
       },
     ];
     const { text, counts } = renderDigest({ week: 46, buildDate: BUILD, entries, labels });
@@ -147,6 +149,15 @@ describe("renderDigest edges", () => {
     const r = renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels });
     expect(r.text).toContain("## 👀 Przejrzeć\n\n- [Tytuł w1](https://www.youtube.com/watch?v=w1) — IndyDevDan · streszczenie nieczytelne\n");
     expect(r.counts).toMatchObject({ skim: 1, unreadable: 1 });
+  });
+  it("adds the Polish suffix only to an exhausted summary failure under Bez transkryptu", () => {
+    const nt = (id: string, summaryFailed: boolean) =>
+      entry(id, { section: "no_transcript", summary: null, verdict: null, summaryFailed });
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [nt("f1", true), nt("t1", false)], labels });
+    expect(r.text).toContain(
+      "## ⚠️ Bez transkryptu\n\n- [Tytuł f1](https://www.youtube.com/watch?v=f1) — nie udało się streścić\n- [Tytuł t1](https://www.youtube.com/watch?v=t1)\n",
+    );
+    expect(r.counts.noTranscript).toBe(2);
   });
   it("renders an empty week with the fallback date", () => {
     const r = renderDigest({ week: 46, buildDate: BUILD, entries: [], labels });

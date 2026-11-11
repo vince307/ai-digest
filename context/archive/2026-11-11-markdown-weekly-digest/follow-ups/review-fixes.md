@@ -6,8 +6,10 @@
    Trigger: S-06
 3. Extend the `no_transcript` predicate in `createDigestStore` `eligible` with the S-08 attempt limit; the `blocked`/`error` held counts are the signal.
    Trigger: S-08
+   Closed by failed-item-retries (S-08), phase 4: the `eligible` predicate lists exhausted failures under `no_transcript` (phase 4); `held:` counts now mean under-limit only.
 4. If the first real digest is unreadably long, a one-time floor (`--since`) is a product call.
    Trigger: S-08, or the first real digest read (`[human]` row 4.13)
+   Closed by failed-item-retries (S-08), phase 4: S-08 half only: the digest listing of exhausted items does not change the first digest's length floor (0 rows at the limit on the copy); the trigger 'first real digest read' and `[human]` row 4.13 stay open.
 5. Closed by this slice (recorded, archives not edited): `2026-11-07-first-video-fetch` "Digest membership and `pending` rows"; `2026-11-07-first-video-fetch-review` #2 `seen_at` half; `2026-11-10-video-verdict-summary` #5 (labels); the digest halves of `#8` (`get` validation, done on the digest read path) and `2026-11-11-observability-fixes` #10 / #23 (raw-id fallback, held count).
    Trigger: none (record)
 6. Still open, with the reason: `2026-11-10-video-transcripts` #6 (the digest prints no language); `2026-11-11-observability-fixes` #24 (the digest reads stored summaries, not `agent.ts` output); #8's writer-side parts.

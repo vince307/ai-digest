@@ -1,4 +1,5 @@
 import type { TranscriptAttempt, TranscriptStatus } from "../transcripts/types";
+import { ATTEMPT_LIMIT } from "./attempts";
 import type { Db } from "./open";
 
 export interface WaitingVideo {
@@ -25,9 +26,11 @@ export interface TranscriptStore {
   /** Records one attempt; returns false (and changes nothing) when the row is already `ok`. */
   recordAttempt(itemId: string, attempt: TranscriptAttempt, at: string): boolean;
   get(itemId: string): TranscriptRow | undefined;
-  /** Accepted videos still needing a transcript: no row, blocked, error, or no_captions younger than 48 h. */
+  /** Accepted videos still needing a transcript: no row, blocked/error below ATTEMPT_LIMIT, or no_captions younger than 48 h; fewest attempts first. */
   waitingVideos(now: Date): WaitingVideo[];
   findVideo(id: string): WaitingVideo | undefined;
+  /** Accepted videos whose transcript failed (blocked/error) ATTEMPT_LIMIT times: no longer retried. */
+  countExhausted(): number;
 }
 
 export const NO_CAPTIONS_WINDOW_MS = 48 * 3600_000;
@@ -58,9 +61,14 @@ export function createTranscriptStore(db: Db): TranscriptStore {
      FROM items i LEFT JOIN transcripts t ON t.item_id = i.id
      WHERE i.kind = 'video' AND i.filter_status = 'accepted'
        AND (t.item_id IS NULL
-            OR t.status IN ('blocked', 'error')
-            OR (t.status = 'no_captions' AND julianday(i.published_at) > julianday(?)))
-     ORDER BY i.published_at, i.id`,
+            OR (t.status IN ('blocked', 'error') AND t.attempts < @limit)
+            OR (t.status = 'no_captions' AND julianday(i.published_at) > julianday(@cutoff)))
+     ORDER BY COALESCE(t.attempts, 0), i.published_at, i.id`,
+  );
+  const exhausted = db.prepare(
+    `SELECT count(*) AS n FROM items i JOIN transcripts t ON t.item_id = i.id
+     WHERE i.kind = 'video' AND i.filter_status = 'accepted'
+       AND t.status IN ('blocked', 'error') AND t.attempts >= ?`,
   );
   const find = db.prepare(
     `SELECT id, title, published_at AS publishedAt, audio_language AS audioLanguage
@@ -82,7 +90,11 @@ export function createTranscriptStore(db: Db): TranscriptStore {
       }).changes > 0,
     get: (itemId) => get.get(itemId) as TranscriptRow | undefined,
     waitingVideos: (now) =>
-      waiting.all(new Date(now.getTime() - NO_CAPTIONS_WINDOW_MS).toISOString()) as WaitingVideo[],
+      waiting.all({
+        cutoff: new Date(now.getTime() - NO_CAPTIONS_WINDOW_MS).toISOString(),
+        limit: ATTEMPT_LIMIT,
+      }) as WaitingVideo[],
     findVideo: (id) => find.get(id) as WaitingVideo | undefined,
+    countExhausted: () => (exhausted.get(ATTEMPT_LIMIT) as { n: number }).n,
   };
 }

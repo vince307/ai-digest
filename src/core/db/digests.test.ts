@@ -171,6 +171,69 @@ describe("eligibility", () => {
   });
 });
 
+describe("exhausted failures", () => {
+  const failTranscript = (id: string, status: "blocked" | "error", times: number) => {
+    for (let i = 0; i < times; i++) addTranscript(id, status);
+  };
+  const failSummary = (id: string, times: number) => {
+    for (let i = 0; i < times; i++) createSummaryStore(db).recordFailure(id, "bad output", "2026-11-10T02:00:00Z");
+  };
+
+  it.each(["blocked", "error"] as const)("holds %s at 2 attempts and lists it under no_transcript at 3", (status) => {
+    addItem({ id: "t1" });
+    failTranscript("t1", status, 2);
+    let r = store.eligible(NOW);
+    expect(r.ready).toEqual([]);
+    expect(r.held).toEqual(noHeld({ [status]: 1 }));
+    addTranscript("t1", status);
+    r = store.eligible(NOW);
+    expect(r.ready).toEqual([{ id: "t1", section: "no_transcript" }]);
+    expect(r.held).toEqual(noHeld());
+  });
+
+  it("holds an ok transcript with 2 summary failures and lists it at 3", () => {
+    addItem({ id: "s1" });
+    addTranscript("s1", "ok");
+    failSummary("s1", 2);
+    expect(store.eligible(NOW)).toMatchObject({ ready: [], held: noHeld({ no_summary: 1 }) });
+    failSummary("s1", 1);
+    expect(store.eligible(NOW)).toMatchObject({
+      ready: [{ id: "s1", section: "no_transcript" }],
+      held: noHeld(),
+    });
+  });
+
+  it("keeps the summary section when a summary exists next to a stale failure row", () => {
+    ready("v1");
+    failSummary("v1", 3);
+    expect(store.eligible(NOW).ready).toEqual([{ id: "v1", section: "summary" }]);
+  });
+
+  it("entries flag only an exhausted summary failure, not transcript failures or a cleared one", () => {
+    addItem({ id: "tf", publishedAt: "2026-11-01T00:00:00Z" });
+    failTranscript("tf", "blocked", 3);
+    addItem({ id: "sf", publishedAt: "2026-11-02T00:00:00Z" });
+    addTranscript("sf", "ok");
+    failSummary("sf", 3);
+    addItem({ id: "cl", publishedAt: "2026-11-03T00:00:00Z" });
+    addTranscript("cl", "ok");
+    failSummary("cl", 3);
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", store.eligible(NOW).ready, NOW);
+    save("cl"); // a later save clears the failure row
+    const flags = Object.fromEntries(store.entries("2026-W46").map((e) => [e.id, e.summaryFailed]));
+    expect(flags).toEqual({ tf: false, sf: true, cl: false });
+  });
+
+  it("an exhausted item claimed in week A is never eligible again", () => {
+    addItem({ id: "t1" });
+    failTranscript("t1", "error", 3);
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", store.eligible(NOW).ready, NOW);
+    expect(readyIds(LATER)).toEqual([]);
+  });
+});
+
 describe("lost items (the boundary is the claim, not a timestamp)", () => {
   const buildA = () => {
     const first = store.eligible(NOW).ready;

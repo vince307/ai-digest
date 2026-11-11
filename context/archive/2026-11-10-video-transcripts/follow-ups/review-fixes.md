@@ -2,6 +2,7 @@
 
 1. Attempt limit over `transcripts.attempts`: nothing stops retrying a `blocked`/`error` row forever.
    Trigger: S-08 (scheduling and retries).
+   Closed by failed-item-retries (S-08), phase 4: attempt limit `ATTEMPT_LIMIT` = 3 over `transcripts.attempts` (phase 1) and the digest listing (phase 4).
 2. Engine container env-file and a server-side transcript run (`ad-ops-root`): S-03 never ran on the server.
    Trigger: S-07 (server run of the engine).
 3. Audit P5, P7, P9 (transcript-proxy and probe hardening, deliberately out of S-03).
@@ -20,6 +21,7 @@
    Trigger: S-07 (server run of the engine), before its first transcripts run on a database with NULL `audio_language`.
 10. `runTranscripts` batch: an exception inside the loop (e.g. `SQLITE_BUSY` from `recordAttempt` while `fetch` writes) escapes to `cli.ts` and exits 2 ("nothing ran") after rows were written, without the summary line; a run of `error` results (yt-dlp missing, network down) has no streak stop, and there is no per-run cap on videos.
    Trigger: S-08 (scheduling and retries) or S-07 (cron on the server).
+   Closed by failed-item-retries (S-08), phase 4: streak half: the batch `catch` records an `error` row and counts it in the `blocked`/`error` streak; the per-run cap stays with S-07.
 11. `scrubUserinfo` hides `scheme://user:pass@` only; a proxy printed without a scheme (`user:pass@host:port`) would reach `detail`, the DB and stdout.
    Trigger: S-07 (server proxy env for the engine), or the first proxy error text seen in a `detail`.
 12. `runChain` detail `primary: …; fallback: …` passes the 200-character `sanitizeDetail` cap as a whole, so a long primary detail can cut off the fallback half.

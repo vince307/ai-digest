@@ -67,6 +67,11 @@ const addVideo = (n: number, over: Partial<NewItem> = {}, transcript: "ok" | "er
       );
     }
   });
+const failure = (n: number) => withDb((db) => createSummaryStore(db).failure(V(n)));
+const seedFailures = (n: number, times: number, reason = "seed") =>
+  withDb((db) => {
+    for (let i = 0; i < times; i++) createSummaryStore(db).recordFailure(V(n), reason, "2026-11-09T00:00:00Z");
+  });
 const stored = (n: number) => withDb((db) => createSummaryStore(db).get(V(n)));
 
 function deps(over: Partial<RunSummariseDeps> = {}): RunSummariseDeps {
@@ -175,9 +180,9 @@ describe("batch", () => {
     out.length = 0;
     messages.length = 0;
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1");
+    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1 exhausted=0");
     expect(messages).toHaveLength(1);
-    expect(out).toContain("summarise: ok=1 failed=0");
+    expect(out).toContain("summarise: ok=1 failed=0 exhausted=0");
     expect(out.join("\n")).not.toContain("tldr");
   });
 
@@ -188,7 +193,7 @@ describe("batch", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(stored(1)).toBeUndefined();
     expect(stored(2)).toBeDefined();
-    expect(out).toContain("summarise: ok=1 failed=1");
+    expect(out).toContain("summarise: ok=1 failed=1 exhausted=0");
   });
 
   it("stops after 3 failures in a row and leaves the 4th untouched", async () => {
@@ -232,12 +237,88 @@ describe("batch", () => {
   it("counts a waiting video without a transcript on the empty path too", async () => {
     addVideo(1, {}, "none");
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=1", "No videos waiting for a summary"]);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=1 exhausted=0", "No videos waiting for a summary"]);
   });
 
   it("with nothing waiting prints the note and exits 0", async () => {
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0", "No videos waiting for a summary"]);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0 exhausted=0", "No videos waiting for a summary"]);
+  });
+});
+
+describe("stored failures", () => {
+  it("records each failed batch attempt, announces exhaustion on the third and skips the video on the fourth", async () => {
+    addVideo(1);
+    for (const attempt of [1, 2, 3]) {
+      out.length = 0;
+      answers = [FAIL];
+      expect(await runSummarise(deps(), [])).toBe(1);
+      expect(failure(1)).toMatchObject({ attempts: attempt, reason: "bad output" });
+      expect(out.includes(`video=${V(1)} exhausted failures=3`)).toBe(attempt === 3);
+    }
+    expect(out).toContain("summarise: ok=0 failed=1 exhausted=1");
+    out.length = 0;
+    messages.length = 0;
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(messages).toHaveLength(0);
+    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=1");
+  });
+
+  it("never records a usage or rate limit or an auth failure", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [LIMIT];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(1)).toBeUndefined();
+    expect(failure(2)).toBeUndefined();
+    answers = [AUTH];
+    expect(await runSummarise(deps(), [])).toBe(2);
+    expect(failure(1)).toBeUndefined();
+    expect(failure(2)).toBeUndefined();
+    answers = [LIMIT];
+    expect(await runSummarise(deps(), [V(1)])).toBe(1);
+    expect(failure(1)).toBeUndefined();
+  });
+
+  it("records every failure of a streak of three, and tries a never-tried newer video before an older failed one", async () => {
+    for (const n of [1, 2, 3, 4]) addVideo(n);
+    seedFailures(1, 1);
+    answers = [FAIL, FAIL, FAIL, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(out).toContain("stopped: 3 summaries failed in a row not_tried=1");
+    // The older video with a stored failure is the one left untried.
+    expect(failure(1)).toMatchObject({ attempts: 1, reason: "seed" });
+    for (const n of [2, 3, 4]) expect(failure(n)).toMatchObject({ attempts: 1, reason: "bad output" });
+  });
+
+  it("a success after two failures saves the summary and removes the failure row", async () => {
+    addVideo(1);
+    seedFailures(1, 2);
+    answers = [OK];
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(stored(1)).toBeDefined();
+    expect(failure(1)).toBeUndefined();
+  });
+
+  it("records nothing for a video the input lookup rejects", async () => {
+    addVideo(2, { filterStatus: "too_short" });
+    expect(await runSummarise(deps(), [V(2)])).toBe(2);
+    expect(failure(2)).toBeUndefined();
+  });
+
+  it("a single-id failure is recorded; an exhausted video is still summarised by id and its failure row goes", async () => {
+    addVideo(1);
+    answers = [FAIL];
+    expect(await runSummarise(deps(), [V(1)])).toBe(1);
+    expect(failure(1)).toMatchObject({ attempts: 1, reason: "bad output" });
+    seedFailures(1, 2);
+    expect(failure(1)).toMatchObject({ attempts: 3 });
+    messages.length = 0;
+    answers = [OK];
+    expect(await runSummarise(deps(), [V(1)])).toBe(0);
+    expect(messages).toHaveLength(1);
+    expect(stored(1)).toBeDefined();
+    expect(failure(1)).toBeUndefined();
   });
 });
 
