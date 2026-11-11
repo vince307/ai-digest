@@ -1,6 +1,6 @@
 # Handoff — `observability-fixes` (slice none — non-roadmap fix slice)
 
-Written by the `/10x-impl-review observability-fixes` step of run `2026-11-10-s03-s04`. The full plan (phases 1–6) is reviewed: three warnings fixed in `c3c44dd`, five observations recorded, `MERGE: CLEAR`. The next agent must not get wrong: `scripts/deploy-workflow.test.ts`, `scripts/ci-local.test.ts` and `deploy/ops/ad-deploy.test.ts` fail inside the Bash sandbox and pass with it disabled; only `[reviewer] (CI at ship)`, 6.10 and `[human]` rows remain open.
+Written by the `/10x-impl-review observability-fixes` step of run `2026-11-10-s03-s04`; §1 and §4 rewritten by the ship step before the push (final pre-merge state). The full plan (phases 1–6) is reviewed: three warnings fixed in `c3c44dd`, five observations recorded, `MERGE: CLEAR`. The next agent must not get wrong: `scripts/deploy-workflow.test.ts`, `scripts/ci-local.test.ts` and `deploy/ops/ad-deploy.test.ts` fail inside the Bash sandbox and pass with it disabled; only `[reviewer] (CI at ship)`, 6.10 and `[human]` rows remain open.
 
 ## 1. State
 
@@ -8,10 +8,10 @@ Written by the `/10x-impl-review observability-fixes` step of run `2026-11-10-s0
 |---|---|
 | Branch | `feat/observability-fixes`, cut from `main` at `8eea528449a981ed08d4e936dc34a380a557764b` |
 | Commits | `5aea41a..` phase work up to `7a7a018`, review fix `c3c44dd`, plus this docs commit (`docs(observability-fixes): impl review`) |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-10-s03-s04/run-log.md` |
+| `change.md` status | `archived` (`chore(archive): close observability-fixes`) |
 | `## Progress` rows remaining | 10 (`grep -c '^- \[ \]' plan.md`): 2.6, 4.6, 5.7, 6.9 (CI at ship), 6.10 (own ship), 5.8, 6.11, 6.12, 6.13, 6.14 (`[human]`) |
-| Working tree | clean after the docs commit |
+| Working tree | clean after the archive commit |
 
 ## 2. Artifacts
 
@@ -49,7 +49,7 @@ Written by the `/10x-impl-review observability-fixes` step of run `2026-11-10-s0
 
 ## 4. Next command
 
-`/10x-archive observability-fixes`
+`none — shipped`
 
 ## 5. Open
 
