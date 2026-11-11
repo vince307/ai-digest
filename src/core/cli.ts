@@ -9,8 +9,8 @@ import { defaultRunTranscriptsDeps, runTranscripts } from "./run-transcripts";
 
 async function main(): Promise<number> {
   const command = process.argv[2];
-  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts" && command !== "transcripts" && command !== "summarise" && command !== "build-digest" && command !== "send") {
-    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts | transcripts [<video-id>] | summarise [--force] [<video-id>] | build-digest | send [<YYYY-Www>]`);
+  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts" && command !== "transcripts" && command !== "summarise" && command !== "build-digest" && command !== "send" && command !== "notify-failure" && command !== "check-sent") {
+    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts | transcripts [<video-id>] | summarise [--force] [<video-id>] | build-digest | send [<YYYY-Www>] | notify-failure --unit <ai-digest-*.service> --status <text> | check-sent`);
     return 2;
   }
   // The probe reads no file and needs no secret: it runs before the root and .env are touched.
@@ -25,6 +25,15 @@ async function main(): Promise<number> {
   if (command === "add-source") return runAddSource(defaultRunAddSourceDeps(root), process.argv[3]);
   if (command === "transcripts") return runTranscripts(defaultRunTranscriptsDeps(root), process.argv.slice(3));
   if (command === "build-digest") return runBuildDigest(defaultRunBuildDigestDeps(root), process.argv.slice(3));
+  if (command === "notify-failure") {
+    // Lazy like send: nodemailer loads only here.
+    const { runNotifyFailure, defaultRunNotifyFailureDeps } = await import("./run-notify-failure");
+    return runNotifyFailure(defaultRunNotifyFailureDeps(), process.argv.slice(3));
+  }
+  if (command === "check-sent") {
+    const { runCheckSent, defaultRunCheckSentDeps } = await import("./run-check-sent");
+    return runCheckSent(defaultRunCheckSentDeps(root), process.argv.slice(3));
+  }
   if (command === "send") {
     // Loaded lazily: other commands never load nodemailer or markdown-it.
     const { runSend, defaultRunSendDeps } = await import("./run-send");

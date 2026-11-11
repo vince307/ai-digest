@@ -740,11 +740,11 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Automated
 
-- [ ] 2.1 Red first: notify-failure and check-sent tests fail (modules absent)
-- [ ] 2.2 Green: both test files pass; check-sent on a temporary empty root prints not built, exit 1
-- [ ] 2.3 Deliberate breaks (YOUTUBE_API_KEY unredacted, uncertain as sent, week in UTC, any unit accepted) go red and are restored
-- [ ] 2.4 AGENTS.md documents notify-failure and check-sent
-- [ ] 2.5 Local gate green (baseline + 2 files + delta)
+- [x] 2.1 Red first: notify-failure and check-sent tests fail (modules absent)
+- [x] 2.2 Green: both test files pass; check-sent on a temporary empty root prints not built, exit 1
+- [x] 2.3 Deliberate breaks (YOUTUBE_API_KEY unredacted, uncertain as sent, week in UTC, any unit accepted) go red and are restored
+- [x] 2.4 AGENTS.md documents notify-failure and check-sent
+- [x] 2.5 Local gate green (baseline + 2 files + delta)
 
 #### Manual
 
