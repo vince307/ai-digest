@@ -358,15 +358,18 @@ Co biegnie i kiedy (czas `Europe/Warsaw`, `Persistent=true`: po wyłączonym ser
 
 | Timer                   | Kiedy                | Co robi (`ai-digest-run <tryb>`)                                                        |
 | ----------------------- | -------------------- | --------------------------------------------------------------------------------------- |
-| `ai-digest-daily.timer`  | codziennie 05:00     | `fetch`, `transcripts`, `summarise` (każdy krok biegnie, nawet gdy poprzedni się nie udał) |
+| `ai-digest-daily.timer`  | codziennie 05:00     | `check-mail` (połączenie i logowanie SMTP, bez maila), `fetch`, `transcripts`, `summarise` (każdy krok biegnie, nawet gdy poprzedni się nie udał) |
 | `ai-digest-friday.timer` | piątek 06:00 i 07:30 | `build-digest`, potem automatyczny `send` (07:30 to ponowienie: gdy tydzień wysłany, nic nie robi) |
-| `ai-digest-check.timer`  | piątek 09:15         | `check-sent`: czy bieżący tydzień został wysłany; jeśli nie, kod 1 i mail z alarmem        |
+| `ai-digest-check.timer`  | piątek 09:15         | żywotność (oba timery `enabled`+`active`, stempel dziennego przebiegu młodszy niż 48 h), potem `check-sent`: czy bieżący tydzień został wysłany; jeśli nie, kod 1 i mail z alarmem. Od poniedziałku do czwartku `check-sent --previous` (poprzedni tydzień) |
 
 Reguły:
 
-- Kod wyjścia jednostki to najgorszy kod kroku (0/1/2), 3 = wrapper nie mógł uruchomić kroku (brak `APP_TAG`, obrazu, `secrets.env`, zajęta blokada, nieprawidłowy plik pośrednika — wtedy pominięty jest tylko krok `transcripts`, pozostałe idą dalej). Piątek lub kontrola uruchomione od poniedziałku do czwartku (`missed`) kończą się kodem 1. Sam alert kończy się kodem 3 bez maila, gdy nie ma `secrets.env` ani żadnego lokalnego obrazu silnika; przy zepsutym `APP_TAG` bierze najnowszy lokalny obraz (`fallback image=`). Każdy kod różny od 0 uruchamia `ai-digest-alert@<jednostka>.service` (`OnFailure=`), który wysyła mail z końcówką dziennika jednostki przez `notify-failure` (te same zmienne SMTP co `send`, żaden sekret w treści).
-- Zaległy start w poniedziałek-czwartek nic nie wysyła: tryby `friday` i `check` w tych dniach drukują `missed` i kończą się kodem 1 (mail z alarmem). Tydzień wysyłasz wtedy ręcznie: `build-digest`, potem `send <tydzień>` (§ 7).
-- Niezależna kontrola (`check`) działa na tym samym VPS, więc nie zaalarmuje, gdy cały serwer albo jego wychodzący SMTP nie działa, a jej własny timer nie jest nikim monitorowany. To świadomie słabsze niż literalny FR-012; kontrola poza serwerem to follow-up w `context/changes/automatic-friday-run/follow-ups/review-fixes.md`.
+- Kod wyjścia jednostki to najgorszy kod kroku (0/1/2), 3 = wrapper nie mógł uruchomić kroku (brak `APP_TAG`, obrazu, `secrets.env`, zajęta blokada, nieprawidłowy plik pośrednika — wtedy pominięty jest tylko krok `transcripts`, pozostałe idą dalej). Piątek uruchomiony od poniedziałku do czwartku (`missed`) kończy się kodem 1. Sam alert kończy się kodem 3 bez maila, gdy nie ma `secrets.env` ani żadnego lokalnego obrazu silnika; przy zepsutym `APP_TAG` bierze najnowszy lokalny obraz (`fallback image=`). Kod różny od 0 (dla jednostki dziennej: kod co najmniej 2, patrz niżej) uruchamia `ai-digest-alert@<jednostka>.service` (`OnFailure=`), który wysyła mail z końcówką dziennika jednostki przez `notify-failure` (te same zmienne SMTP co `send`, żaden sekret w treści).
+- Polityka alarmu dziennego przebiegu: wrapper sam decyduje, czy dzienny przebieg alarmuje (linia `run: mode=daily alert=yes reasons=<lista>` albo `alert=no`). Alarm (kod co najmniej 2, więc `OnFailure=` wysyła mail) wywołują: `check-mail` z kodem 1 lub 2, krok z kodem 2 lub 124, `fetch` z `0/N channels ok`, linia `stopped: ` z `transcripts` lub `summarise`, linia `record=failed`/`count=failed` (błąd zapisu do bazy), pominięty krok `transcripts`. Kod 1 z samych pojedynczych elementów jest sukcesem: `ai-digest-daily.service` ma `SuccessExitStatus=1`, więc nie ma maila. Piątek i kontrola alarmują przy każdym kodzie różnym od 0.
+- Stempel `/opt/ai-digest/last-daily-ok`: jedna linia z epoką, tryb 600, własność roota; zapisuje go wyłącznie dzienny przebieg z `alert=no`. Kontrola czyta go (zwykły plik, nie symlink, własność roota, format `^[0-9]{1,12}$`) i liczy za nieświeży, gdy starszy niż 172800 s (48 h): linia `run: mode=check daily_ok=<N>h[ stale]|missing|invalid`, kod co najmniej 1. Tak samo kod co najmniej 1 daje timer dzienny lub piątkowy, który nie jest `enabled` i `active` (linie `run: timer=`). Kontrola czeka na blokadę do 300 s i w kolejności startu idzie po jednostkach dziennej i piątkowej (`After=`).
+- Temat maila z alarmem kontroli: `AI Digest — alarm kontroli (exit <status>)` (dawny temat „alarm: digest tygodnia nie wyszedł” zniknął; status to tekst jednostki). Od poniedziałku do czwartku kontrola woła `check-sent --previous`: poprzedni tydzień wysłany daje linię `late: previous week sent` i brak alarmu, niewysłany `missed` i kod 1.
+- Zaległy start w poniedziałek-czwartek nic nie wysyła: tryb `friday` w tych dniach drukuje `missed` i kończy się kodem 1 (mail z alarmem), a `check` stosuje regułę poprzedniego tygodnia z następnego punktu. Tydzień wysyłasz wtedy ręcznie: `build-digest`, potem `send <tydzień>` (§ 7).
+- Niezależna kontrola (`check`) działa na tym samym VPS, więc nie zaalarmuje, gdy cały serwer albo jego wychodzący SMTP nie działa, a jej własny timer nie jest nikim monitorowany. To świadomie słabsze niż literalny FR-012; kontrola poza serwerem to follow-up w `context/archive/2026-11-11-automatic-friday-run/follow-ups/review-fixes.md`.
 - Wdrożenie nowego obrazu nie wymaga reinstalacji: wrapper czyta `APP_TAG` z `/opt/ai-digest/deploy.env` przy każdym uruchomieniu. Zmiana w `deploy/systemd/` wymaga ponownego uruchomienia instalatora (jak w § 3). Pośrednik transkryptów jest czytany z `/opt/ai-digest/transcript-proxy` (§ 14), nigdy z repozytorium.
 
 Instalacja (maintainer, root; agent tego nie robi). Skopiuj cały `deploy/` z `main` po merge'u (nie tylko `deploy/ops/`):
@@ -392,6 +395,24 @@ systemctl start ai-digest-alert@ai-digest-check.service.service
 # instancja to pełna nazwa jednostki (OnFailure= podaje %n), stąd podwójne .service
 journalctl -u ai-digest-alert@ai-digest-check.service.service -n 20 --no-pager
 ```
+
+Reinstalacja po zmianie w `deploy/` (wrapper, jednostki, `ad-ops-root`). Obraz silnika wdraża się sam po merge'u, ale zmiana w `deploy/systemd/` lub `deploy/ops/` dociera na serwer dopiero tym krokiem. Kolejność: najpierw wdrożenie (`scripts/prod-verify.sh <sha merge'a>` kończy się kodem 0), potem reinstalacja, bo nowy wrapper woła `check-mail` i `check-sent --previous`, których stary obraz nie zna (wtedy kod 2, głośny alarm). Okno: od soboty do środy, po 09:00, nigdy w piątek 05:00–09:15, gdy żadna jednostka nie biegnie. Kopiuj cały `deploy/`, nie tylko `deploy/ops/`:
+
+```bash
+# serwer, jako root: żadna jednostka nie biegnie (trzy razy `inactive`)
+systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service
+# Mac, w świeżym checkoucie main
+git checkout main && git pull
+rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/
+# serwer, jako root
+bash /root/ai-digest-deploy/ops/install-ops.sh     # `changed:` dla ai-digest-run, ai-digest-daily.service, ai-digest-check.service, daemon-reload, na końcu `done`
+systemctl show ai-digest-daily.service -p SuccessExitStatus   # zawiera 1
+systemctl list-timers 'ai-digest-*'                # timery nadal włączone; bez kroku enable
+# Mac
+ssh ad-ops status                                  # app_tag=<sha merge'a>
+```
+
+Po reinstalacji: pierwszy dzienny przebieg (`journalctl -u ai-digest-daily.service --since today --no-pager`) zaczyna od `step=check-mail exit=0`, ma linię `run: mode=daily alert=`, a po `alert=no` stempel `ls -l /opt/ai-digest/last-daily-ok` (root, 600, dzisiaj); mail z awarią przychodzi tylko przy `alert=yes`. Pierwsza kontrola piątkowa: obie linie `run: timer=` z `enabled=enabled active=active`, `daily_ok=<h>h` poniżej 48, `check: week=<etykieta> sent at …`, brak maila z alarmem.
 
 Obserwacja pierwszego dziennego przebiegu (05:00 następnego dnia albo ręcznie `systemctl start ai-digest-daily.service`):
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=AI Digest daily run (fetch, transcripts, summarise)
+Description=AI Digest daily run (check-mail, fetch, transcripts, summarise)
 Wants=network-online.target docker.service
 After=network-online.target docker.service
 OnFailure=ai-digest-alert@%n.service

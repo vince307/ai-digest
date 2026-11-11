@@ -1,5 +1,5 @@
 [Unit]
-Description=AI Digest check that the current week was sent
+Description=AI Digest check (timers, daily stamp, current week sent)
 Wants=network-online.target docker.service
 After=network-online.target docker.service ai-digest-daily.service ai-digest-friday.service
 OnFailure=ai-digest-alert@%n.service

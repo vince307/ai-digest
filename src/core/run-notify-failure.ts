@@ -36,7 +36,7 @@ const MAX_LINE_CHARS = 2000;
 const SECRET_ENV = ["YOUTUBE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] as const;
 
 const INTRO: Record<string, string> = {
-  "ai-digest-daily.service": "Codzienny run (fetch → transcripts → summarise) zakończył się błędem.",
+  "ai-digest-daily.service": "Codzienny run (check-mail → fetch → transcripts → summarise) zakończył się błędem.",
   "ai-digest-friday.service": "Piątkowy run (build-digest → send) zakończył się błędem.",
   "ai-digest-check.service": "Kontrola: digest nie wyszedł, codzienny run bez sukcesu od ponad 2 dni, timer wyłączony.",
 };

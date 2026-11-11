@@ -160,7 +160,7 @@ describe("notify-failure", () => {
     expect(fake.raws).toHaveLength(1);
     const m = parse(fake.raws[0]!);
     expect(m.subject).toBe("AI Digest — błąd: ai-digest-daily.service (exit 1)");
-    expect(m.text.startsWith("Codzienny run (fetch → transcripts → summarise) zakończył się błędem.")).toBe(true);
+    expect(m.text.startsWith("Codzienny run (check-mail → fetch → transcripts → summarise) zakończył się błędem.")).toBe(true);
     expect(m.text).toContain("line one\n<b>boom</b> & more");
     expect(m.html).toContain("<pre");
     expect(m.html).toContain("&lt;b&gt;boom&lt;/b&gt; &amp; more");
