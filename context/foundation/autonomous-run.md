@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-10       # § 5 deploy live (F-02): DEPLOY_CMD, PROD_VERIFY_CMD, PROD_ROLLBACK_CMD, authorisation widened; § 12 proof
+updated: 2026-11-11       # § 8: $TMPDIR / AI_DIGEST_ROOT trap, Vitest needs the sandbox off (run 2026-11-10-s03-s04)
 env: context/foundation/autonomous-run.env
 ---
 
@@ -118,6 +118,9 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 - `next dev` can rewrite the managed block in `AGENTS.md`.
 - `ssh ad-ops …` and `scripts/prod-current-sha.sh` run outside the Bash sandbox through the maintainer's local `sandbox.excludedCommands` (`ssh ad-ops *`, bare patterns, not `Bash(…)`); inside the sandbox MagicDNS does not resolve and ssh exits 255. The exclusion holds only when that command is the whole Bash call: `; echo $?`, `&&`, `cd`, `$(…)` or a redirect keep the call sandboxed — run it alone and read the exit code from the tool result. `preflight.sh` calls `PROD_CURRENT_SHA_CMD` itself, so it runs with the sandbox DISABLED (it needs `gh` anyway). Docker commands (image build, the container test, shellcheck, actionlint) need the sandbox disabled too.
 - `scripts/ci-local.sh` runs with the sandbox DISABLED as the whole Bash call (`gh` keychain, the Docker socket, `~/.docker/buildx`). Never `--platform` on a pull or run of a shared base image (it re-points the local tag of CoiledSpring's image). The script uses its own names (`ad-ci-*`, label `ad-ci-local`, lock `~/.cache/ad-ci-local.lock`); the maintainer may add `scripts/ci-local.sh *` to `sandbox.excludedCommands` (the run never edits settings).
+
+- `$TMPDIR` differs between the sandboxed and the unsandboxed Bash, so a variable built from it in one call can be empty in the next. An empty `AI_DIGEST_ROOT` once made a live check write to the maintainer's `data/` (run 2026-11-10-s03-s04, S-04 p5); since cdd0114 the CLI refuses a set but empty `AI_DIGEST_ROOT` (exit 2). Live checks still use an absolute literal path under the scratchpad and a copied database, never `data/`.
+- The full Vitest suite needs the sandbox DISABLED: tests that spawn `tsx`, use `mktemp`/`ps`, or exercise `deploy/ops` and `scripts/` fail only inside it.
 
 ## 9. Screenshots (visual gate)
 
