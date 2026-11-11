@@ -1,58 +1,53 @@
 # Handoff — `env-failures-and-unsent-week` (slice fix:env-failures-and-unsent-week)
 
-Written by the `/10x-tdd` Phase 3 step of run 2026-11-11-fix-env-unsent. Phases 1 (`eb699ab`), 2 (`5285b6e`) and 3 (`7c142c7`) are committed; Phase 4 (`impl`) is untouched. The next agent must not change the send behaviour, rule-R code or the explicit `send <week>` path; Phase 4 is bookkeeping and the seam sweep.
+Written by the `/10x-implement` Phase 4 step of run 2026-11-11-fix-env-unsent. All four phases are committed (P1 `eb699ab`, P2 `5285b6e`, P3 `7c142c7`, P4 below). Next: impl-review.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/env-failures-and-unsent-week`, cut from `main` at `7acf013` |
-| Commits | docs commits + `eb699ab` (P1) + `5285b6e` (P2) + `7c142c7` (P3) + handoff commits |
+| Commits | docs commits + P1 `eb699ab` + P2 `5285b6e` + P3 `7c142c7` + P4 (see `git log`) + handoff |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 13 (`grep -c '^- \[ \]' plan.md`); 1.1–1.5, 2.1–2.5, 3.1–3.6 ticked; 1.6, 1.7, 2.6, 3.7 are `[reviewer]` |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 9, all `[reviewer]`/`[human]`: 1.6, 1.7, 2.6, 3.7, 4.6-4.9 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/db/digests.ts` | `DigestStore.unsentOlder(week)` returns `{ week, sendStartedAt }[]` ascending |
-| `src/core/run-send.ts` | `runSend` loops older weeks (auto only) then the current week through `sendOneWeek`; lazy one-time `verify()` (`ensureVerified`); worst exit code wins; `stop` on verify/sendMail/markSent failure; no `unsent older week` line any more |
-| `src/core/db/digests.test.ts` | `unsentOlder` case returns markers |
-| `src/core/run-send.test.ts` | 9 new `automatic path` cases (order, uncertain alarm, stop on 550, lost reply, compose skip, not built, already sent, verify once, explicit untouched); fake server gained `mode.rcptRejects` (count); `W44` constant; old "reports an older unsent week" case replaced |
-| `AGENTS.md` | `send` entry: catch-up rule, `uncertain` alarm, stop, exit codes |
-| `context/changes/env-failures-and-unsent-week/plan.md`, `handoff.md` | Progress rows 3.1–3.6, this file |
+| `context/changes/env-failures-and-unsent-week/follow-ups/review-fixes.md` | 5 carried follow-ups, each with `Trigger:` |
+| `context/archive/2026-11-11-failed-item-retries/follow-ups/review-fixes.md` | `Closed by env-failures-and-unsent-week` under #1, #6, #9 |
+| `context/archive/2026-11-11-digest-email-delivery/follow-ups/review-fixes.md` | Closed under #4, #5; note under #3 |
+| `AGENTS.md` | typo `and and` fixed in the `send` entry |
+| `src/core/run-transcripts.ts` | one stale comment in the batch `catch` corrected |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (tests only; no stub needed, the store returns strings and `runSend` never sends older weeks) | 9 failed / 58 passed. `AssertionError: expected [ 'AI Digest W46 ' ] to deeply equal [ 'AI Digest W44 ', …(2) ]`; store: `expected [ '2026-W43', '2026-W44', '2026-W46' ] to deeply equal [ { week: '2026-W43', …(1) }, …(2) ]`; also `expected +0 to be 1`, `expected [] to have a length of 1 but got +0` |
-| GREEN: digests + run-send tests | 67 passed (sandbox disabled) |
-| Deliberate breaks (each restored) | (a) as planned (skip the `sendStartedAt` check, here: refuse only on `sentAt`) stayed GREEN: `beginSend` in auto mode also returns `uncertain`, a second guard. Strengthened by sending older weeks in explicit mode: uncertain case and lost-reply case red. (b) continue after an older failure: first run with `rcptReject` stayed green (the current week fails too, no mail either way); strengthened with `mode.rcptRejects = 1` (only W45 fails): 550 case and lost-reply case red; meta-check: the case counts the server's received messages and `sent_at`, not output lines. (c) `ORDER BY week DESC`: order case and store case red. (d) `verify()` per week: verify-once case red |
-| Docs break (3.5) | stale `never sent automatically` phrase put back: `grep -c "unsent older week=\|never sent automatically" AGENTS.md` = 1 (caught), restored = 0 |
-| `pnpm lint`; `next typegen && tsc --noEmit` | clean |
-| `vitest run --passWithNoTests` (sandbox disabled) | 41 files passed (baseline 41, +0), 879 tests (baseline 849; P1 +10, P2 +12, P3 +8: 9 new, 1 replaced) |
-| `pnpm build` | OK |
+| Seam sweep | `pending-failures` imported by `run-transcripts.ts`, `run-summarise.ts`, `summarise/agent.ts` (comment only); one helper, no copy. `attempts + 1` in `transcripts.ts` only in `countRow` (counted path) and the upsert `@step`. No `unsent older week` text in `src/core` non-test code or `AGENTS.md`; `unsentOlder` has no unused export. Stale comment found: `run-transcripts.ts` "Count it against the video's limit" (fixed). |
+| Follow-ups | 6 `Closed by env-failures-and-unsent-week` lines in the two archive files; new file has 5 `Trigger:` lines |
+| `validate-rule-files.sh` | PASS (14 files, 0 missing) |
+| Scope | diff vs main: `src/core/**`, `AGENTS.md`, the two archived follow-up files, the change dir |
+| Gate | `pnpm lint` clean; typegen + `tsc` clean; vitest 41 files (baseline 41, +0), 879 tests (849 + 30 over P1-P3, +0 in P4); `pnpm build` OK |
+| Deliberate break | none named for Phase 4 (bookkeeping only) |
 | E2E | skipped: `Full e2e in phase gate: no`, E2E=off |
 
 ## 4. Next command
 
-`/10x-implement env-failures-and-unsent-week phase 4`
+`/10x-impl-review env-failures-and-unsent-week`
 
 ## 5. Open
 
-- Reviewer rows: 1.6 dead-proxy live check (copied database, absolute scratchpad root, never `data/`); 1.7; 2.6; 3.7 (explicit `send <week>` branch unchanged: `sendOneWeek` with mode `explicit`; no real SMTP host; no test opens `data/`); 4.6.
-- Human checklist (Phase 4): 4.7 stuck-only-queue residual risk; 4.8 env failures stop after 3 in a row; 4.9 rule R under partial outages, single id, SE-1 order (uncertain older week alarms without blocking later weeks; first certain-send failure stops; uncomposable older week skipped with exit 2).
-- Phase 4 follow-ups (`follow-ups/review-fixes.md`, 5 `Trigger:` lines); Closed lines for failed-item-retries #1/#6/#9 and digest-email-delivery #4/#5.
-- `runSend` still has an outer `catch` that returns 2 for an unexpected throw inside a week, even after older weeks were sent; `worst` is then not merged (the sent weeks stay sent).
-- No lessons file in the foundation folder.
+- Reviewer rows 1.6, 1.7, 2.6, 3.7, 4.6 (CI at ship).
+- Human rows 4.7 (stuck-only-queue residual risk), 4.8 (3-in-a-row stop for env failures), 4.9 (rule R under partial outages, single id, SE-1 order).
+- `runSend` outer `catch` returns 2 on an unexpected throw even after older weeks were sent.
+- No lessons file.
 
 ## 6. Autonomous decisions
 
-- Manual confirmation gate, commit message, "next phase" and unrelated-dirty-path prompts decided in place: committed the planned set only, skill-proposed message, stopped after Phase 3. Driver stays `tdd` (no older-week sending or `sendStartedAt` in `unsentOlder` existed). No mixed-phase question: the whole phase is testable.
-- Break (a) and (b) were strengthened as described in §3 rather than left un-ticked; row 3.3 carries the annotation. Would change: a reviewer wanting the literal planned break kept.
-- The older-week uncertain alarm reuses `refuse()`, so the line is `send: week=<w> uncertain: a send started at … was not confirmed; check the inbox, then run send <w>` on stdout (same as the current-week one), for S-07's failure mail. Would change: S-07 wanting stderr or a distinct prefix.
-- A refusal on an older week (uncertain, or already sent by a race) never stops the run; only verify/sendMail/markSent failures do.
-- `change.md` status not touched.
+- Commit message, next-phase and dirty-path prompts decided in place; stopped after Phase 4. Status set to `implemented` (last phase) with reviewer/human rows open, per the step prompt.
+- failed-item-retries #6 marked closed by phase 1: counting now goes through `settle`, which prints the `exhausted` line. Would change: a reviewer finding the throw path still silent.
+- digest-email-delivery #3 got a note, not "Closed by": chaining and failure-mail mapping stay with S-07.

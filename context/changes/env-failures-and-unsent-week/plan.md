@@ -557,11 +557,11 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 #### Automated
 
-- [ ] 4.1 Seam sweep: one rule-R helper in both runners, no stale comments, no unused export
-- [ ] 4.2 Follow-ups: Closed lines in the two archived files, new review-fixes.md with 5 Trigger lines
-- [ ] 4.3 validate-rule-files.sh PASS
-- [ ] 4.4 Scope: diff lists only the planned files
-- [ ] 4.5 Local gate green (baseline + all deltas)
+- [x] 4.1 Seam sweep: one rule-R helper in both runners, no stale comments, no unused export
+- [x] 4.2 Follow-ups: Closed lines in the two archived files, new review-fixes.md with 5 Trigger lines
+- [x] 4.3 validate-rule-files.sh PASS
+- [x] 4.4 Scope: diff lists only the planned files
+- [x] 4.5 Local gate green (baseline + all deltas)
 
 #### Manual
 

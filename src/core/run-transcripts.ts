@@ -125,7 +125,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         if (row.status === "ok" && row.detail?.startsWith("innertube ")) degraded += 1;
       } catch (e) {
         // One bad video never ends the batch: report it and go on.
-        // Count it against the video's limit, unless attempt() already stored this attempt.
+        // Store the failure uncounted (rule R holds it in `pending` below), unless attempt() already stored it.
         const detail = sanitizeDetail(describeError(e));
         let note = "";
         if (!state.recorded) {
