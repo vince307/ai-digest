@@ -564,10 +564,10 @@ populated-v3 proof test is the data proof.
 
 #### Automated
 
-- [x] 1.1 Red first: new migration and digest store cases fail, other files pass
-- [x] 1.2 Green: src/core/db passes
-- [x] 1.3 Deliberate breaks (data statement in 0004, composite key, cascade, seen_at and created_at boundaries, no_captions age) go red and are restored
-- [x] 1.4 Local gate green (baseline + delta)
+- [x] 1.1 Red first: new migration and digest store cases fail, other files pass — 91a9531
+- [x] 1.2 Green: src/core/db passes — 91a9531
+- [x] 1.3 Deliberate breaks (data statement in 0004, composite key, cascade, seen_at and created_at boundaries, no_captions age) go red and are restored — 91a9531
+- [x] 1.4 Local gate green (baseline + delta) — 91a9531
 
 #### Manual
 

@@ -1,74 +1,71 @@
 # Handoff — `markdown-weekly-digest` (slice S-05)
 
-Written by the `/10x-plan-review` step of run `2026-11-11-s05-s08-s06`. Verdict PROCEED; `plan.md` now has 4 phases
-(the thin image phase was merged into the docs/live phase) and 29 Progress rows; `change.md` is `plan_reviewed`; no
-code yet. The next agent must not accept any timestamp as the "since the previous digest" boundary, and must run the
-populated-v3 constraint cases with `foreign_keys = ON` (a bare `new Database` has them off).
+Written by the `/10x-tdd` Phase 1 step of run `2026-11-11-s05-s08-s06`. Phase 1 (migration 0004 and digest store) is
+committed `91a9531`; Progress rows 1.1–1.4 ticked, 1.5 is `[reviewer]` and left. The next agent starts Phase 2
+(week label, Polish dates, Markdown renderer) test-first; `DigestEntry` and `Section` types are exported from
+`src/core/db/digests.ts`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/markdown-weekly-digest`, cut from `main` at `6a6e1f7` |
-| Commits | 4 on the branch: change identity, research, plan, `docs(markdown-weekly-digest): plan review` |
+| Commits | 5 docs commits + `91a9531` feat Phase 1, plus this handoff commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 29 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `implementing` |
+| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/markdown-weekly-digest/reviews/plan-review.md` | Review report: 0 critical, 4 warnings (fixed), 4 observations; ends `VERDICT: PROCEED` |
-| `context/changes/markdown-weekly-digest/plan.md` | Fixed: Phase 1 proof (`foreign_keys = ON`, 0002/0003 proof counts), break (d)/(d2) split, `.immediate()` transaction + Phase 3 concurrent-build cases, Phases 4+5 merged into Phase 4 (Progress 4.1–4.14), follow-ups intent records deferred #6/#24, Known risks F5–F7, Autonomous decisions |
-| `context/changes/markdown-weekly-digest/plan-brief.md` | Phases table and effort updated for 4 phases |
-| `context/changes/markdown-weekly-digest/change.md` | `status: plan_reviewed` |
-| `context/changes/markdown-weekly-digest/handoff.md` | This file |
+| `src/core/db/migrations/0004_digests.sql` | `digests`, `digest_items` (item_id PRIMARY KEY, CASCADE, section CHECK incl. `post`), index |
+| `src/core/db/digests.ts` | `createDigestStore`: `eligible`, `saveDigest`, `claim`, `entries`; types `Section`, `HeldReason`, `DigestEntry` |
+| `src/core/db/digests.test.ts` | eligibility, held reasons, lost L1–L4, repeated R1–R4, saveDigest, entries |
+| `src/core/db/db.test.ts` | user_version 4 cases, new populated-v3 proof with `foreign_keys = ON` constraint cases |
+| `src/core/db/transcripts.ts` | `NO_CAPTIONS_WINDOW_MS` now exported (only change) |
+| `src/core/run-fetch.test.ts` | tsx entry-point case `user_version` 3 → 4 (stale assertion found by the full suite) |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/markdown-weekly-digest` |
-| Read `src/core/db/open.ts` `openDatabase` / `migrate` | `foreign_keys = ON`, `busy_timeout = 5000` only in `openDatabase`; `migrate(db, dir)` accepts a directory (proof pattern works) |
-| Read `src/core/db/db.test.ts` `describe("migrations")` | 0002 and 0003 proofs both call real `migrate` and assert `user_version` 3 → both move with 0004 (F1) |
-| Read `src/core/db/transcripts.ts` `waitingVideos` | `NO_CAPTIONS_WINDOW_MS` unexported; planned held/`no_transcript` split is its exact complement |
-| Read `src/core/db/items.ts` `createItemStore` | `insertItem` `ON CONFLICT DO NOTHING`; only `deletePending` deletes (pending only) |
-| `ls src/core/digest` | absent → `tdd` drivers for P1–P3 correct |
-| `grep` `.ci-local/6a6e1f7…/image.log`, `gate.log` | `ALL PASSED`; `Test Files  34 passed (34)` (ANSI-coloured; regex still matches) |
-| `grep -c '^- \[ \]' plan.md`; phase headers | 29 rows; 4 `## Phase N` ↔ 4 `### Phase N`; each body has `Driver:`, `Driver why:`, `Full e2e in phase gate: no` |
-| lint / typecheck / Vitest / build | not run: docs-only step, no code changed (baseline on main `6a6e1f7`: 34 test files, inherited) |
+| RED (stub `digests.ts` with wrong values, no 0004) | 21 failed; first assertions: `expected 3 to be 4` (fresh open), `expected [] to deeply equal [ 'v0' ]` (L1), `expected { ready: [], invalid: [], …(1) } to deeply equal { ready: [ { id: 'v1', …(1) } ], …(2) }` |
+| GREEN `vitest run src/core/db` | 4 files, 60 passed (one test-side fix: the `2026-46` CHECK case moved to the `digests` insert, where the CHECK lives) |
+| Break (a) data statement in 0004 | red: populated-v3 proof only; fresh-open stayed green (it has no items) |
+| Break (b) composite key `(week, item_id)` | red: populated-v3 proof (second-week claim) and R4 |
+| Break (c) drop CASCADE | red: populated-v3 proof (delete of the item) |
+| Break (d) `seen_at > last built_at` | red: L1, L2 (also L3, L4, R1–R4: the replaced query lists nothing) |
+| Break (d2) `summaries.created_at > last built_at` | red: R1 (also L2–L4, R2–R4, entries cases; blunt replacement) |
+| Break (e) no_captions age condition off | red: "holds a no_captions video younger than 48 h" |
+| All breaks restored | `git status` showed only the intended files; `src/core/db` 60 passed |
+| `pnpm lint` / `tsc --noEmit` / `pnpm build` | OK / OK / OK |
+| `vitest run --passWithNoTests` (sandbox off) | baseline 34 files + 1 = 35 files passed; 671 tests passed (baseline 652 per ci-local: +19 net) |
+| E2E | skipped: `Full e2e in phase gate: no`, E2E=off |
+| Hooks | no complaints at edit or end of turn |
 
 ## 4. Next command
 
-`/10x-tdd markdown-weekly-digest phase 1`
+`/10x-tdd markdown-weekly-digest phase 2`
 
 ## 5. Open
 
-- Human checklist (Progress rows, `[human]`): 4.13 read the first real digest, decide a one-time floor; 4.14
-  confirm/reverse plan § 5 layout deviations, header range = min–max publication date, empty week still writes a
-  file, `blocked`/`error` held until S-08.
-- `[reviewer] (CI at ship)` rows: 4.10 (image log `^PASS: build-digest in the image: Polish header$` + `ALL PASSED`),
-  4.12 (gate `Test Files .*passed`, none failed).
-- Known risks added (plan.md `## Known risks`): file written/commit failed across a week rollover (S-06 must send
-  only weeks with a `digests` row); CASCADE on `digest_items.item_id`; CI smoke only proves the single-date header.
-- For S-06: `digests.sent_at` freeze, unsent-earlier-digest handling, send only weeks with a `digests` row.
-- For S-08: extend `createDigestStore` `eligible` `no_transcript` predicate with the attempt limit.
-- Writer-side follow-up #8 parts, `2026-11-10-video-transcripts` #6 and `2026-11-11-observability-fixes` #24 stay
-  open (recorded by Phase 4's follow-ups file).
-- No `DESIGN-GAP`, no `ARTIFACT GAP`.
+- Rows left: 1.5 `[reviewer]` (0004 forward-only etc.; impl-review), all of Phases 2–4, the CI `[reviewer]` rows
+  4.10/4.12 and `[human]` 4.13/4.14.
+- Phase 2 renderer takes `DigestEntry` from `src/core/db/digests.ts` (`summary: {ok,summary}|{ok:false,reason}|null`).
+- Phase 3 must call `saveDigest` before `claim` (FK on `digests.week`) inside `db.transaction(fn).immediate()`.
+- Known risks in plan.md unchanged; no `DESIGN-GAP`, no `ARTIFACT GAP`.
 
 ## 6. Autonomous decisions
 
-1. **Triage done in place** (skill asks how to proceed / per finding): fixed every WARNING with an obvious fix,
-   OBSERVATIONs to Known risks or plan text. Would change: a maintainer note rejecting a fix.
-2. **Merged Phase 4 (image) into Phase 5** → 4 phases, below the 5–6 shape. Why: one script edit is too thin for its
-   own session and cannot join tdd Phase 3. Rejected: keep 5. Would change: the image build needing its own
-   debugging session (split back).
-3. **`.immediate()` transaction + two-connection tests** (F2). Rejected: leave deferred (spurious exit 2 on a
-   concurrent build). Would change: S-07 adding a process-level lock.
-4. **Product decisions kept** (header range, empty week file, no floor, layout, held `blocked`/`error`): none clearly
-   contradicts the PRD; all sit in `[human]` 4.14 / 4.13. Would change: maintainer reading.
-5. **Deep mode without a subagent**: the risky claims were few and targeted; checked inline. Would change: a plan
-   touching many modules.
+1. **Mixed phase**: TDD the store; `0004_digests.sql` and the one-word `export` of `NO_CAPTIONS_WINDOW_MS` written inline
+   (scaffolding; the proof test leads it anyway). Phase keeps `Driver: tdd`. Would change: nothing.
+2. **Manual gate, commit message, next-phase and dirty-paths prompts** decided in place: committed the planned set
+   only (code, tests, plan.md, change.md), stopped after the phase.
+3. **Stale assertion fixed**: `src/core/run-fetch.test.ts` hard-coded `user_version=3` (the plan listed only
+   `db.test.ts`); updated to 4 as a direct consequence of 0004. Would change: none.
+4. **Test-side fix of the plan's contract**: week `2026-46` CHECK is a `digests` constraint (a `digest_items` insert
+   hits the FK first), so it is asserted on the `digests` insert.
+5. **`invalid` is checked before the transcript status**: a stored summary row wins over transcript state (a summary
+   with a later non-ok transcript is still `summary`/`invalid`). Would change: a reviewer preferring transcript-first.
