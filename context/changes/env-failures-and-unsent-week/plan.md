@@ -528,11 +528,11 @@ row (0005 `CHECK (attempts >= 1)` respected); SE-1 reads `sent_at` and `send_sta
 
 #### Automated
 
-- [ ] 2.1 Red first: agent class and run-summarise rule R cases fail
-- [ ] 2.2 Green: agent and run-summarise tests pass, including the tsx entry point
-- [ ] 2.3 Deliberate breaks (529 as item, invalid output as environment, record env at once, count on limit stop) go red and are restored
-- [ ] 2.4 AGENTS.md summarise entry documents class and uncounted failures
-- [ ] 2.5 Local gate green (baseline + delta)
+- [x] 2.1 Red first: agent class and run-summarise rule R cases fail
+- [x] 2.2 Green: agent and run-summarise tests pass, including the tsx entry point
+- [x] 2.3 Deliberate breaks (529 as item, invalid output as environment, record env at once, count on limit stop) go red and are restored (break (a) went red in the agent cases only: the batch tests use a fake summariser, so the batch outage case cannot see the classifier)
+- [x] 2.4 AGENTS.md summarise entry documents class and uncounted failures
+- [x] 2.5 Local gate green (baseline + delta)
 
 #### Manual
 

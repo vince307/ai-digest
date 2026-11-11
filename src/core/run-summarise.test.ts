@@ -25,9 +25,10 @@ const SUMMARY: Summary = {
   tags: [],
 };
 const OK: SummariseOutcome = { ok: true, summary: SUMMARY, model: "claude-x-1", usage: { in: 1 }, costUsd: 0.5, attempts: 1 };
-const FAIL: SummariseOutcome = { ok: false, reason: "bad output", auth: false, limit: false, attempts: 2 };
-const AUTH: SummariseOutcome = { ok: false, reason: "api key source", auth: true, limit: false, attempts: 1 };
-const LIMIT: SummariseOutcome = { ok: false, reason: "rate limit 429", auth: false, limit: true, attempts: 1 };
+const FAIL: SummariseOutcome = { ok: false, reason: "bad output", auth: false, limit: false, environment: false, attempts: 2 };
+const ENV: SummariseOutcome = { ok: false, reason: "api error status=529: Overloaded", auth: false, limit: false, environment: true, attempts: 2 };
+const AUTH: SummariseOutcome = { ok: false, reason: "api key source", auth: true, limit: false, environment: false, attempts: 1 };
+const LIMIT: SummariseOutcome = { ok: false, reason: "rate limit 429", auth: false, limit: true, environment: false, attempts: 1 };
 
 let dir: string;
 let out: string[];
@@ -182,7 +183,7 @@ describe("batch", () => {
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1 exhausted=0");
     expect(messages).toHaveLength(1);
-    expect(out).toContain("summarise: ok=1 failed=0 exhausted=0");
+    expect(out).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0");
     expect(out.join("\n")).not.toContain("tldr");
   });
 
@@ -193,7 +194,7 @@ describe("batch", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(stored(1)).toBeUndefined();
     expect(stored(2)).toBeDefined();
-    expect(out).toContain("summarise: ok=1 failed=1 exhausted=0");
+    expect(out).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0");
   });
 
   it("stops after 3 failures in a row and leaves the 4th untouched", async () => {
@@ -256,7 +257,7 @@ describe("stored failures", () => {
       expect(failure(1)).toMatchObject({ attempts: attempt, reason: "bad output" });
       expect(out.includes(`video=${V(1)} exhausted failures=3`)).toBe(attempt === 3);
     }
-    expect(out).toContain("summarise: ok=0 failed=1 exhausted=1");
+    expect(out).toContain("summarise: ok=0 failed=1 exhausted=1 uncounted=0");
     out.length = 0;
     messages.length = 0;
     expect(await runSummarise(deps(), [])).toBe(0);
@@ -319,6 +320,87 @@ describe("stored failures", () => {
     expect(messages).toHaveLength(1);
     expect(stored(1)).toBeDefined();
     expect(failure(1)).toBeUndefined();
+  });
+});
+
+describe("environment failures do not spend attempts (rule R)", () => {
+  const counted = (n: number, k: number) => `video=${V(n)} counted failures=${k}`;
+
+  it("three in a row stop the batch with nothing recorded and uncounted=3", async () => {
+    for (const n of [1, 2, 3, 4]) addVideo(n);
+    answers = [ENV, ENV, ENV, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(messages).toHaveLength(3);
+    expect(out).toContain("stopped: 3 summaries failed in a row not_tried=1");
+    expect(out).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=3");
+    for (const n of [1, 2, 3, 4]) expect(failure(n)).toBeUndefined();
+    expect(out.some((l) => l.includes("class=environment"))).toBe(true);
+  });
+
+  it("an environment failure is counted once a later video passes", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [ENV, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(1)).toMatchObject({ attempts: 1, reason: ENV.ok ? "" : ENV.reason });
+    expect(out.indexOf(counted(1, 1))).toBeGreaterThan(out.indexOf(out.find((l) => l.includes("verdict=watch"))!));
+    expect(out).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0");
+  });
+
+  it("a pass followed by an environment failure at the natural end counts it", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [OK, ENV];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(2)).toMatchObject({ attempts: 1 });
+    expect(out).toContain(counted(2, 1));
+  });
+
+  it("a lone environment failure is not counted", async () => {
+    addVideo(1);
+    answers = [ENV];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(1)).toBeUndefined();
+    expect(out).toContain("summarise: ok=0 failed=1 exhausted=0 uncounted=1");
+  });
+
+  it("a pending environment failure is dropped at a usage limit stop; the limit is unrecorded", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [ENV, LIMIT];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(1)).toBeUndefined();
+    expect(failure(2)).toBeUndefined();
+    expect(out).toContain("summarise: ok=0 failed=2 exhausted=0 uncounted=1");
+  });
+
+  it("an item failure is counted at once and labelled class=item", async () => {
+    addVideo(1);
+    answers = [FAIL];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(1)).toMatchObject({ attempts: 1 });
+    expect(out).toContain(`video=${V(1)} failed attempts=2 class=item reason="bad output"`);
+  });
+
+  it("a pending failure that reaches the limit when counted prints exhausted", async () => {
+    addVideo(1);
+    addVideo(2);
+    seedFailures(2, 2);
+    answers = [OK, ENV];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(2)).toMatchObject({ attempts: 3 });
+    expect(out).toContain(`video=${V(2)} exhausted failures=3`);
+    expect(out).toContain("summarise: ok=1 failed=1 exhausted=1 uncounted=0");
+  });
+
+  it("a single-id environment failure records nothing and exits 1; an item failure still records", async () => {
+    addVideo(1);
+    answers = [ENV];
+    expect(await runSummarise(deps(), [V(1)])).toBe(1);
+    expect(failure(1)).toBeUndefined();
+    answers = [FAIL];
+    expect(await runSummarise(deps(), [V(1)])).toBe(1);
+    expect(failure(1)).toMatchObject({ attempts: 1 });
   });
 });
 
