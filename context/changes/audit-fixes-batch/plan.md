@@ -726,12 +726,12 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Automated
 
-- [ ] 4.1 Red first: new wrapper and unit cases fail, other files pass
-- [ ] 4.2 Green: deploy/systemd tests pass
-- [ ] 4.3 shellcheck on the CI file set exits 0
-- [ ] 4.4 Installer container test ALL PASSED with the systemd units verified line
-- [ ] 4.5 Deliberate breaks (stopped: ignored, stamp on alert, SuccessExitStatus removed, check-mail exit 1 silent, alert flag drift, wrapper failure exits 1, record=failed ignored) go red and are restored
-- [ ] 4.6 Local gate green (baseline + 1 file + delta)
+- [x] 4.1 Red first: new wrapper and unit cases fail, other files pass — f35d9e9
+- [x] 4.2 Green: deploy/systemd tests pass — f35d9e9
+- [x] 4.3 shellcheck on the CI file set exits 0 — f35d9e9
+- [x] 4.4 Installer container test ALL PASSED with the systemd units verified line — f35d9e9
+- [x] 4.5 Deliberate breaks (stopped: ignored, stamp on alert, SuccessExitStatus removed, check-mail exit 1 silent, alert flag drift, wrapper failure exits 1, record=failed ignored) go red and are restored — f35d9e9
+- [x] 4.6 Local gate green (baseline + 1 file + delta) — f35d9e9
 
 #### Manual
 

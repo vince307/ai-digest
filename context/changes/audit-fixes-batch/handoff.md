@@ -1,7 +1,8 @@
 # Handoff — `audit-fixes-batch` (slice fix)
 
-Written by the `/10x-tdd audit-fixes-batch phase 3` step of run `2026-11-11-audit-fixes-s09`: Phase 3 is committed
-(`93eec53`), rows 3.1–3.6 ticked, 3.7–3.8 are `[reviewer]`. Next is Phase 4 (the daily wrapper). Its classifier reads
+Written by the `/10x-tdd audit-fixes-batch phase 5` step of run `2026-11-11-audit-fixes-s09`: Phase 4 is committed
+(`f35d9e9`), rows 4.1–4.6 ticked, 4.7–4.8 are `[reviewer]`. Next is Phase 5 (check liveness and lock). Do not break:
+the stamp `last-daily-ok` and the reason tokens are what Phase 5 reads; the old wrapper must stay safe against the new image. The Phase 4 classifier reads
 these engine lines and exit codes: `check-mail: ok host=***` (stdout, exit 0), `check-mail: failed | <cause>` (stderr,
 exit 1), `check-mail: mail configuration missing or invalid: <NAMES>` and `usage: check-mail` (stderr, exit 2);
 `^0/N channels ok` (fetch summary, stdout); `^stopped: ` (stdout, transcripts and summarise); `record=failed` /
@@ -13,7 +14,7 @@ not recorded marker=kept | …`, `marker restore failed | …`. Do not rename th
 | | |
 |---|---|
 | Branch | `feat/audit-fixes-batch`, cut from `main` at `0eca3c0` |
-| Commits | docs commits + p1 (`864da68`) + p2 (`7021ed4`) + p3 (`93eec53`, `feat(audit-fixes-batch): komenda check-mail, check-sent --previous i mail alarmowy (p3)`) + this docs commit |
+| Commits | docs commits + p1 (`864da68`) + p2 (`7021ed4`) + p3 (`93eec53`) + p4 (`f35d9e9`, `feat(audit-fixes-batch): wrapper dzienny z check-mail, polityką alarmu i stemplem (p4)`) + this docs commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
 | `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
@@ -24,42 +25,41 @@ not recorded marker=kept | …`, `marker restore failed | …`. Do not rename th
 
 | Path | What it is |
 |---|---|
-| `src/core/run-check-mail.ts` | `runCheckMail`: `readMailConfig` -> `createTransport().verify()` -> `close()`; never `sendMail`; redacted lines; `defaultRunCheckMailDeps` (socketTimeout 30 s) |
-| `src/core/cli.ts` | `check-mail` in the allow-list and usage, lazy import; usage text shows `check-sent [--previous]` |
-| `src/core/run-check-sent.ts`, `src/core/digest/week.ts` | `--previous` (only accepted argument); `previousIsoWeek` = Warsaw date minus 7 days at noon UTC (DST-safe) |
-| `src/core/run-notify-failure.ts` | check subject `AI Digest — alarm kontroli (exit <status>)` and new intro; first three `run: ` lines kept when over 500 lines (`HEAD_LINES`), omission count excludes them; `scrubUserinfo` inside `redact` (subject too) |
-| `src/core/run-check-mail.test.ts` (new, 7 cases), `run-check-sent.test.ts` (+4), `run-notify-failure.test.ts` (+3, one old subject case replaced), `run-fetch.test.ts` (+2), `run-transcripts.test.ts` (+2), `run-summarise.test.ts` (+4) | tests; `allChannelsFail` flag in the fetch fake |
-| `scripts/image-smoke.sh` | `PASS: check-mail fails closed without SMTP configuration (exit 2, names SMTP_HOST)` |
-| `AGENTS.md` | `check-mail`, `check-sent [--previous]`, notify-failure subject/head/userinfo, structure entry |
-| `context/changes/audit-fixes-batch/plan.md` | Progress 3.1–3.6 ticked with `93eec53` |
+| `deploy/systemd/ai-digest-run.sh` | `step` captures output to `$APP_DIR/.run-out.*` (rc from `PIPESTATUS[0]`, tee failure = exit 3); `daily_alerts` classifier; `mode_daily` runs `check-mail` first, prints `run: mode=daily alert=yes reasons=<list>` / `alert=no`, writes the stamp `$APP_DIR/last-daily-ok` (one epoch line, 600, via `.stamp.*` + `mv -f`) only on `alert=no`; `HARDEN` array shared by `step` and `alert_container`; `FINISHED` flag + `cleanup` maps any unplanned non-zero exit to 3; `lock` sweeps `.run-out.*` and `.stamp.*`; alert journal `tail -n 5000`, no-invocation line says `not started by OnFailure= or systemd < 251` |
+| `deploy/systemd/ai-digest-daily.service` | `SuccessExitStatus=1` |
+| `deploy/systemd/ai-digest-run.test.ts` | new describe "daily alert policy, stamp and capture" (15 cases) + updated daily/alert cases; stubs `mktemp`, `tee`, `find`, `date +%s` (`STUB_EPOCH`), `STUB_OUT_<step>` |
+| `deploy/systemd/units.test.ts` | `SuccessExitStatus` case (daily `1`, others none) |
+| `context/changes/audit-fixes-batch/plan.md` | Progress 4.1–4.6 ticked with `f35d9e9` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/audit-fixes-batch` |
-| RED (stub `runCheckMail` returning 99) | `AssertionError: expected 99 to be +0` (7 cases); check-sent: `expected [] to deeply equal [ 'check: week=2026-W13 not built' ]` and `expected 'usage: check-sent' to contain 'usage: check-sent [--previous]'`; notify-failure: 3 new cases red (subject/intro, head lines, userinfo). Contract cases in fetch/transcripts/summarise passed at once (they pin today's lines), as the plan allows |
-| GREEN: the six test files | 151 passed (after fixing my own W46 -> W47 expectation) |
-| Break 1: `check-mail` calls `sendMail` instead of `verify()` | red: the ok case (`commands` / out) and "never calls sendMail"; restored. Meta-check: the in-process server sees MAIL/DATA only when a message is sent, so it proves the no-send claim |
-| Break 2: failure line without `redact` | red: the refused-AUTH case (server error echoes user and password); restored |
-| Break 3: previous week as `now - 168 h` | red: the DST case only; restored. Meta-check: the other two `--previous` cases stay green, so the DST case is what distinguishes the two |
-| Break 4: `HEAD_LINES = 0` | red: the OB-5 case only; restored |
-| Break 5: summarise streak line `stopped:` -> `halted:` | red: 5 cases incl. the new contract case; restored. Meta-check: older tests already pinned it; the contract case adds the stdout-only and exactly-one property |
-| `pnpm lint` / typecheck | OK / OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 46 files, 998 tests (after p2 45 / 977: +1 file, +21 tests) |
-| `pnpm build` | OK |
-| `docker build --platform linux/amd64 -t ai-digest:local .` + `scripts/image-smoke.sh ai-digest:local` | `PASS: check-mail fails closed without SMTP configuration (exit 2, names SMTP_HOST)`, `ALL PASSED` |
+| RED (wrapper/unit before edits) | `AssertionError: expected [ 'fetch', 'transcripts', 'summarise' ] to deeply equal [ 'check-mail', 'fetch', …(2) ]`; `expected '' to be 'run: mode=daily alert=no'` (and `alert=yes reasons=…` cases); `expected +0 to be 3` (failing mktemp); journal `to have a length of 5000 but got 500`; units test `SuccessExitStatus` missing: 25 failures, other files passed |
+| GREEN `vitest run deploy/systemd` | 58 passed |
+| Break 1: classifier grep for `stopped:` broken | red: both stopped cases; restored |
+| Break 2: stamp written regardless of alert | red: 6 cases (stopped, check-mail, fetch-all-failed...); restored |
+| Break 3: `SuccessExitStatus=1` removed, then set to `1 2` | both red in `units.test.ts`; restored. Meta-check: `systemd-analyze verify` would stay green for `1 2`; only `units.test.ts` guards the value |
+| Break 4: check-mail rc 1 no longer a reason | red: check-mail and "joined by commas" cases (rc 1 then falls to no alert); restored |
+| Break 5: `alert_container` flags inlined without `--pids-limit 512` | red: shared-flag-set case; restored |
+| Break 6: `EXIT` trap mapping disabled | first attempt (failing `mktemp`) stayed GREEN: `die` already exits 3 (meta-check: that case proves `die "..."` guards, not the trap). Added a case with an unguarded failing `find -delete` (exit 1, no `die`), then break red: that case only; restored |
+| Break 7: `record=failed`/`count=failed` grep broken | red: both db-write cases; restored |
+| `pnpm lint` / `tsc --noEmit` / `pnpm build` | OK / OK / OK |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 46 files, 1017 tests (after p3 46 / 998: +0 files, +19 tests; the plan's "+1 file" did not happen, the cases live in existing files) |
+| shellcheck v0.11.0 on the CI file set | exit 0 (first run flagged SC2054 on the tmpfs commas in `HARDEN`, quoted the two values) |
+| `docker run ... install-ops.test.sh` | `PASS: systemd units installed and verified`, `ALL PASSED` |
 | e2e / smoke | skipped: `Full e2e in phase gate: no`, E2E=off |
 | Hooks | fired on edits; nothing outstanding |
 
 ## 4. Next command
 
-`/10x-tdd audit-fixes-batch phase 4`
+`/10x-tdd audit-fixes-batch phase 5`
 
 ## 5. Open
 
-- Manual rows `[reviewer]`: 1.6, 2.6, 3.7 (image log `^PASS: check-mail fails closed` at ship), 3.8 (check-mail never sends; lazy import; no secret in lines; `check-sent` without argument unchanged).
-- Phase 4 note: `check-mail` exit 1 must alarm (daily), exit 2 also; the wrapper reads codes, not the `check-mail:` text. `check-sent --previous` is for Phase 5's Monday–Thursday rule.
+- Manual rows `[reviewer]`: 1.6, 2.6, 4.7, 4.8 (both install orders: old image -> `check-mail` exit 2 -> `check-mail-exit2` alert, no stamp), 3.7 (image log `^PASS: check-mail fails closed` at ship), 3.8 (check-mail never sends; lazy import; no secret in lines; `check-sent` without argument unchanged).
+- Phase 5 note: stamp is `$APP_DIR/last-daily-ok` (`mode_check` must accept only a regular, non-symlink, root-owned one-line `^[0-9]{1,12}$`; stale > 172800 s). `check-sent --previous` is for the Monday–Thursday rule. `mode_check` has no lock yet; `step` now needs `mktemp` in `$APP_DIR` for every mode (check too). Wrapper/units change only reaches the server on the maintainer's reinstall (Phase 6 row).
 - The old check alarm subject (`alarm: digest tygodnia nie wyszedł`) is gone; the check unit status text now lands in `(exit <status>)`.
 - Human checklist (plan Phase 6): 6.9 reinstall `deploy/` only after `scripts/prod-verify.sh <merge sha>` exit 0,
   Saturday–Wednesday, never Friday 05:00–09:15, no unit running; 6.10 first daily run with the new wrapper; 6.11 first
@@ -108,3 +108,13 @@ not recorded marker=kept | …`, `marker restore failed | …`. Do not rename th
 - **Old check-subject test removed** (the plan replaces that subject); the new case asserts the new one.
 - **Commit type `feat`; docs (Progress shas, handoff) in a follow-up commit**; manual gate, how to proceed, commit
   message and dirty-path prompts decided in place; stopped after Phase 3.
+
+### Phase 4 (this step)
+
+- **TDD gate: implementation absent, driver stays `tdd`** (25 RED assertions). Would change: none.
+- **`check-mail` exit 2 gives reason `check-mail-exit2`** (not `check-mail`): token `check-mail` is exit 1 only; any rc >= 2 is `<step>-exit<rc>`. Would change: the owner wanting one token.
+- **Alert exit** is `max(worst, 2)`; the invalid-proxy path keeps 3 and adds `transcripts-skipped`. All steps still run after an earlier alert reason.
+- **`HARDEN` includes the two `-e` flags** (CLAUDE_CONFIG_DIR, DISABLE_NONESSENTIAL_TRAFFIC), so the docker argv order changed (env-file args now after them); the tests assert content, not order.
+- **Journal feed 5000 lines** (engine keeps its last 500 plus head, Phase 3); the fallback `-n 300` journal read is unchanged.
+- **`daily_alerts` also runs for `friday`?** No: only `MODE=daily`; friday/check capture the output but classify nothing and keep exit = worst.
+- **Commit type `feat`; docs (Progress shas, handoff) in a follow-up commit**; manual gate, how to proceed, commit message and dirty-path prompts decided in place; stopped after Phase 4. No `lessons.md`.
