@@ -777,8 +777,8 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Manual
 
-- [ ] 4.7 [reviewer] (CI at ship) ops-check log lists the wrapper under shellcheck, has the units PASS line and ALL PASSED
-- [ ] 4.8 [reviewer] (CI at ship) image log has the read-only summarise PASS line and ALL PASSED
+- [x] 4.7 [reviewer] (CI at ship) ops-check log lists the wrapper under shellcheck, has the units PASS line and ALL PASSED — CI ci-local@ce4e69e
+- [x] 4.8 [reviewer] (CI at ship) image log has the read-only summarise PASS line and ALL PASSED — CI ci-local@ce4e69e
 - [x] 4.9 [reviewer] ad-ops runs prints only systemd state and run: lines; no ad-ops command installs, starts or triggers a unit — impl-review
 
 ### Phase 5: Runbook, profile note, follow-ups bookkeeping, seam sweep and owner rows
@@ -796,7 +796,7 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Manual
 
-- [ ] 5.9 [reviewer] (CI at ship) gate log Test Files 45 passed, none failed
+- [x] 5.9 [reviewer] (CI at ship) gate log Test Files 45 passed, none failed — CI ci-local@ce4e69e
 - [ ] 5.10 [human] Install units on the server, systemctl --version >= 251, enable the three timers, list-timers quoted
 - [ ] 5.11 [human] Test alert mail delivered once with no secret value
 - [ ] 5.12 [human] First real daily run observed with its journal (answers video-verdict-summary 5.9, observability-fixes 6.13, failed-item-retries #2)
