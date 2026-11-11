@@ -540,10 +540,10 @@ data proof (profile § 2: no migration-on-data command).
 
 #### Automated
 
-- [x] 3.1 Red first: run-summarise failure cases fail
-- [x] 3.2 Green: run-summarise tests pass, including the tsx entry point
-- [x] 3.3 Deliberate breaks (record before limit check, no record in single-id, exhausted at > limit) go red and are restored
-- [x] 3.4 Local gate green (baseline + delta)
+- [x] 3.1 Red first: run-summarise failure cases fail — 6252f96
+- [x] 3.2 Green: run-summarise tests pass, including the tsx entry point — 6252f96
+- [x] 3.3 Deliberate breaks (record before limit check, no record in single-id, exhausted at > limit) go red and are restored — 6252f96
+- [x] 3.4 Local gate green (baseline + delta) — 6252f96
 
 #### Manual
 
