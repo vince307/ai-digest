@@ -38,6 +38,13 @@ describe("unit files", () => {
     expect(values(t, "After")[0]).toContain("network-online.target");
   });
 
+  it("only the daily service treats exit 1 (items only) as a success; friday, check and alert have none", () => {
+    expect(values(read("ai-digest-daily.service"), "SuccessExitStatus")).toEqual(["1"]);
+    for (const u of ["ai-digest-friday.service", "ai-digest-check.service", "ai-digest-alert@.service"]) {
+      expect(values(read(u), "SuccessExitStatus"), u).toEqual([]);
+    }
+  });
+
   it("service timeouts: daily 3 h, friday 2 h, check and alert 10 min", () => {
     expect(values(read("ai-digest-daily.service"), "TimeoutStartSec")).toEqual(["3h"]);
     expect(values(read("ai-digest-friday.service"), "TimeoutStartSec")).toEqual(["2h"]);
