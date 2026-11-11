@@ -45,6 +45,11 @@ describe("describeError", () => {
     expect(line.match(/\[redacted\]/g)!.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("describes a thrown undefined or null instead of throwing inside the caller's catch", () => {
+    expect(describeError(undefined)).toBe("Error: undefined");
+    expect(describeError(null)).toBe("Error: null");
+  });
+
   it("terminates on a cyclic cause", () => {
     const a: Error & { cause?: unknown } = new Error("a");
     const b = new Error("b", { cause: a });

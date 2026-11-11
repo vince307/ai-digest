@@ -42,7 +42,8 @@ export function causeChain(err: unknown): CauseLevel[] {
  */
 export function describeError(err: unknown, redact: (s: string) => string = (s) => s): string {
   const levels = causeChain(err);
-  const [top, ...causes] = levels;
+  // A thrown `undefined`/`null` gives no level; describe it rather than throw inside the caller's catch.
+  const [top = level(err), ...causes] = levels;
   const parts = [`${top.name}: ${top.message}`];
   const tags = causes.flatMap((c) => [c.code, c.syscall]).filter((t): t is string => !!t);
   if (top.code) tags.unshift(top.code);

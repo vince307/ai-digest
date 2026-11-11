@@ -630,6 +630,19 @@ describe("status hardening", () => {
     expect(posts()).toEqual([`${sha}|error|ci-local|error: local Docker does not answer (start Docker Desktop)`]);
   });
 
+  it("never turns a green commit red: no error post when the sha's newest status is already success", () => {
+    // A second commit: a root commit's parent list is itself, and the reuse path would answer first.
+    writeFileSync(join(root, "README.md"), "y\n");
+    git("commit", "-q", "-am", "second");
+    sha = git("rev-parse", "HEAD");
+    writeFileSync(join(stub, "info-rc"), "1");
+    writeFileSync(join(stub, `green-${sha}`), "ci-local");
+    const r = run([sha]);
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("local Docker does not answer");
+    expect(posts()).toEqual([]);
+  });
+
   it("a live ci-local.sh holder of another sha gets an error post; of the same sha none", () => {
     const pid = liveHolder();
     mkdirSync(join(stub, "lock"));

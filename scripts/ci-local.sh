@@ -23,7 +23,7 @@
 # status-mode taker posts `error: interrupted (run <id>)` on the dead run's sha while its newest status is still that
 # run's pending (a --no-status taker only prints the sha and leaves the record in $LOCK.orphan, which the next
 # status-mode run closes the same way). In status mode a `die` after the sha is confirmed and before the pending post
-# posts `error: <reason>` itself, so a refused run never reads as a missing status.
+# posts `error: <reason>` itself, so a refused run never reads as a missing status (never over a newest `success`).
 # Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>",
 # "reused <parent> <reason>", or "left-pending <context> <message>").
 # Commit status (unless --no-status): context CI_LOCAL_CONTEXT (default ci-local) through gh — pending once the run
@@ -76,9 +76,13 @@ die() {
   err_reason="$1"
   # Status mode, commit known to GitHub, no pending posted yet (cleanup closes a pending): say why the run ends, once.
   # error_guard is set first because post_final can itself reach die, and by the paths that must stay silent.
+  # A commit whose newest status is already success keeps it: a refused re-run must not turn a green commit red (the
+  # Deploy dispatch path reads that newest state).
   if [[ "$status" == 1 && "$sha_confirmed" == 1 && "$pending_posted" == 0 && "$error_guard" == 0 ]]; then
     error_guard=1
-    post_final error "error: $1" 2>/dev/null || true
+    if [[ "$(newest_state "$sha")" != success ]]; then
+      post_final error "error: $1" 2>/dev/null || true
+    fi
   fi
   echo "ad-ci: error: $1" >&2
   if [[ -n "$in_job" ]]; then
@@ -175,6 +179,12 @@ post_final_to() {
   return 1
 }
 
+# newest_state <sha>: the state of the commit's newest CI_LOCAL_CONTEXT status, empty when none or GitHub fails.
+newest_state() {
+  gh_ api "repos/{owner}/{repo}/commits/$1/status" \
+    --jq "[.statuses[] | select(.context == \"$CONTEXT\")][0].state" 2>/dev/null || true
+}
+
 # reuse_from <parent>: true (after posting and exiting) only when the diff to the parent cannot change the jobs' result
 # and the parent's newest status is success.
 reuse_from() {
@@ -192,8 +202,7 @@ reuse_from() {
     [[ "$only" == 1 ]] || return 1
     reason="only context/ changed"
   fi
-  state="$(gh_ api "repos/{owner}/{repo}/commits/$parent/status" \
-    --jq "[.statuses[] | select(.context == \"$CONTEXT\")][0].state" 2>/dev/null || true)"
+  state="$(newest_state "$parent")"
   [[ "$state" == success ]] || return 1
   post_final success "green on ${parent:0:12}, reused ($reason)" ||
     die "the reuse status could not be posted to GitHub for $sha"

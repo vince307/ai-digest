@@ -25,10 +25,13 @@ if ((rc != 0)); then
 fi
 prod="$(app_tag_of "$status")"
 
+# gh resolves {owner}/{repo} from the working directory's remote: ask from the repository, wherever the script started.
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
 # gh_get <api path> <jq filter>: prints the answer; a gh failure ends the script with EXIT_NO_ACCESS.
 gh_get() {
   local out
-  if ! out="$("${GH_CMD[@]}" api "$1" --jq "$2" 2>&1)"; then
+  if ! out="$(cd "$repo_root" && "${GH_CMD[@]}" api "$1" --jq "$2" 2>&1)"; then
     echo "error: GitHub API call failed: $(head -n 1 <<<"$out")" >&2
     exit "$EXIT_NO_ACCESS"
   fi
