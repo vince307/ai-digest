@@ -1,10 +1,10 @@
 ---
 change_id: audit-fixes-batch
 title: Batched observability audit fixes and the owner's alerting decisions
-status: impl_reviewed
+status: archived
 created: 2026-11-11
 updated: 2026-11-12
-archived_at: null
+archived_at: 2026-11-11T23:58:24Z
 ---
 
 ## Notes
