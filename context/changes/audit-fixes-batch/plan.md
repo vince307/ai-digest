@@ -710,12 +710,12 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Automated
 
-- [ ] 3.1 Red first: check-mail module absent, new check-sent/notify-failure cases fail; contract cases reported
-- [ ] 3.2 Green: the six test files pass
-- [ ] 3.3 Deliberate breaks (check-mail sends, SMTP_PASS unredacted, previous week as now-168h, head run: lines dropped, stopped: prefix renamed) go red and are restored
-- [ ] 3.4 Image build and image-smoke ALL PASSED with the check-mail fail-closed line
-- [ ] 3.5 AGENTS.md documents check-mail and check-sent --previous
-- [ ] 3.6 Local gate green (baseline + 1 file + delta)
+- [x] 3.1 Red first: check-mail module absent, new check-sent/notify-failure cases fail; contract cases reported — 93eec53
+- [x] 3.2 Green: the six test files pass — 93eec53
+- [x] 3.3 Deliberate breaks (check-mail sends, SMTP_PASS unredacted, previous week as now-168h, head run: lines dropped, stopped: prefix renamed) go red and are restored — 93eec53
+- [x] 3.4 Image build and image-smoke ALL PASSED with the check-mail fail-closed line — 93eec53
+- [x] 3.5 AGENTS.md documents check-mail and check-sent --previous — 93eec53
+- [x] 3.6 Local gate green (baseline + 1 file + delta) — 93eec53
 
 #### Manual
 

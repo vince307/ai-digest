@@ -1,20 +1,22 @@
 # Handoff — `audit-fixes-batch` (slice fix)
 
-Written by the `/10x-tdd audit-fixes-batch phase 3` step of run `2026-11-11-audit-fixes-s09`: Phase 2 is committed
-(`7021ed4`), rows 2.1–2.5 ticked, 2.6 is `[reviewer]`. Next is Phase 3 (`Driver: tdd`). Phase 4's classifier reads the
-new lines: ` record=failed | <cause>` (transcripts, summarise), `video=<id> count=failed | <cause>`, and from send
-`send: week=<w> skipped: cannot compose the mail: …` (exit 1), `sent but not recorded marker=kept | …`,
-`marker restore failed | …`, success `sent message_id=<id> response="…"` — keep these texts.
+Written by the `/10x-tdd audit-fixes-batch phase 3` step of run `2026-11-11-audit-fixes-s09`: Phase 3 is committed
+(`93eec53`), rows 3.1–3.6 ticked, 3.7–3.8 are `[reviewer]`. Next is Phase 4 (the daily wrapper). Its classifier reads
+these engine lines and exit codes: `check-mail: ok host=***` (stdout, exit 0), `check-mail: failed | <cause>` (stderr,
+exit 1), `check-mail: mail configuration missing or invalid: <NAMES>` and `usage: check-mail` (stderr, exit 2);
+`^0/N channels ok` (fetch summary, stdout); `^stopped: ` (stdout, transcripts and summarise); `record=failed` /
+`count=failed` (stdout lines of transcripts / summarise); from send `skipped: cannot compose the mail: …`, `sent but
+not recorded marker=kept | …`, `marker restore failed | …`. Do not rename them.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-fixes-batch`, cut from `main` at `0eca3c0` |
-| Commits | 4 docs commits + `864da68` (p1) + p1 docs + `7021ed4` (`fix(audit-fixes-batch): … (p2)`) + this docs commit |
+| Commits | docs commits + p1 (`864da68`) + p2 (`7021ed4`) + p3 (`93eec53`, `feat(audit-fixes-batch): komenda check-mail, check-sent --previous i mail alarmowy (p3)`) + this docs commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged; the implement skill's status move is the orchestrator's) |
-| `## Progress` rows remaining | 43 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the docs commit |
 | Roadmap | not touched: non-roadmap change |
 
@@ -22,38 +24,43 @@ new lines: ` record=failed | <cause>` (transcripts, summarise), `video=<id> coun
 
 | Path | What it is |
 |---|---|
-| `src/core/run-send.ts` | `sendOneWeek(…, older)`: an older week's compose failure is `skipped: cannot compose the mail: <cause>` (exit 1, `stop: false`); the `sendMail` result gives `message_id=` and `response="…"` (printable only, `"` to `'`, redacted, ≤200); `markSent` failure has its own line; a failed `restoreSendStarted` prints `marker restore failed \| <cause>` after the `marker=kept` failure line |
-| `src/core/db/digests.ts` | `unsentOlder` returns `{ week }[]` only (env #7) |
-| `src/core/run-send.test.ts`, `src/core/db/digests.test.ts` | 4 new cases + 1 reshaped SE-7 case + 1 new explicit-stays-2 case; success-line assertions loosened to the prefix; the fake server got `mode.dataReply`; `unsentOlder` test narrowed |
-| `AGENTS.md` | `send` entry: new success line, exit-1 `skipped:` line, no exit-2 text for an older week |
-| `context/changes/audit-fixes-batch/plan.md` | Progress 2.1–2.5 ticked with `7021ed4` |
+| `src/core/run-check-mail.ts` | `runCheckMail`: `readMailConfig` -> `createTransport().verify()` -> `close()`; never `sendMail`; redacted lines; `defaultRunCheckMailDeps` (socketTimeout 30 s) |
+| `src/core/cli.ts` | `check-mail` in the allow-list and usage, lazy import; usage text shows `check-sent [--previous]` |
+| `src/core/run-check-sent.ts`, `src/core/digest/week.ts` | `--previous` (only accepted argument); `previousIsoWeek` = Warsaw date minus 7 days at noon UTC (DST-safe) |
+| `src/core/run-notify-failure.ts` | check subject `AI Digest — alarm kontroli (exit <status>)` and new intro; first three `run: ` lines kept when over 500 lines (`HEAD_LINES`), omission count excludes them; `scrubUserinfo` inside `redact` (subject too) |
+| `src/core/run-check-mail.test.ts` (new, 7 cases), `run-check-sent.test.ts` (+4), `run-notify-failure.test.ts` (+3, one old subject case replaced), `run-fetch.test.ts` (+2), `run-transcripts.test.ts` (+2), `run-summarise.test.ts` (+4) | tests; `allChannelsFail` flag in the fetch fake |
+| `scripts/image-smoke.sh` | `PASS: check-mail fails closed without SMTP configuration (exit 2, names SMTP_HOST)` |
+| `AGENTS.md` | `check-mail`, `check-sent [--previous]`, notify-failure subject/head/userinfo, structure entry |
+| `context/changes/audit-fixes-batch/plan.md` | Progress 3.1–3.6 ticked with `93eec53` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/audit-fixes-batch` |
-| RED (before the runner edits), 5 failing cases, all assertions | `AssertionError: expected 2 to be 1` (SE-7); `expected 'send: week=2026-W46 sent' to match /^send: week=2026-W46 sent message_id=…/` (SE-2); `expected [ …(2) ] to include 'send: week=2026-W45 sent but not reco…'` (SE-3); `expected [ Array(1) ] to include 'send: week=2026-W46 marker restore fa…'` (SE-4); `expected [ { week: '2026-W43', …(1) }, …(2) ] to deeply equal [ { week: '2026-W43' }, …(2) ]` (env #7) |
-| GREEN: `vitest run src/core/run-send.test.ts src/core/db` | 137 passed (after loosening two existing assertions that matched the bare `sent` line) |
-| Break 1: older compose failure back to `code: 2` | red: the SE-7 case only; restored |
-| Break 2: older compose failure `stop: true` | red: the SE-7 case only (current week not sent); restored. Meta-check: the same case covers 1 and 2 through the exit code and the message count |
-| Break 3: `markSent` failure through the lost-connection `failureLine` | red: the SE-3 case; restored |
-| Break 4: `response=` without `redact` | red: the SE-2 case (the server reply echoes the recipient and password); restored. Meta-check: the id is redacted too but has no secret in it, so only the reply is proved |
-| `pnpm lint` | OK |
-| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 45 files, 977 tests (after p1 45 / 973: +4 tests, +0 files) |
+| RED (stub `runCheckMail` returning 99) | `AssertionError: expected 99 to be +0` (7 cases); check-sent: `expected [] to deeply equal [ 'check: week=2026-W13 not built' ]` and `expected 'usage: check-sent' to contain 'usage: check-sent [--previous]'`; notify-failure: 3 new cases red (subject/intro, head lines, userinfo). Contract cases in fetch/transcripts/summarise passed at once (they pin today's lines), as the plan allows |
+| GREEN: the six test files | 151 passed (after fixing my own W46 -> W47 expectation) |
+| Break 1: `check-mail` calls `sendMail` instead of `verify()` | red: the ok case (`commands` / out) and "never calls sendMail"; restored. Meta-check: the in-process server sees MAIL/DATA only when a message is sent, so it proves the no-send claim |
+| Break 2: failure line without `redact` | red: the refused-AUTH case (server error echoes user and password); restored |
+| Break 3: previous week as `now - 168 h` | red: the DST case only; restored. Meta-check: the other two `--previous` cases stay green, so the DST case is what distinguishes the two |
+| Break 4: `HEAD_LINES = 0` | red: the OB-5 case only; restored |
+| Break 5: summarise streak line `stopped:` -> `halted:` | red: 5 cases incl. the new contract case; restored. Meta-check: older tests already pinned it; the contract case adds the stdout-only and exactly-one property |
+| `pnpm lint` / typecheck | OK / OK |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 46 files, 998 tests (after p2 45 / 977: +1 file, +21 tests) |
 | `pnpm build` | OK |
+| `docker build --platform linux/amd64 -t ai-digest:local .` + `scripts/image-smoke.sh ai-digest:local` | `PASS: check-mail fails closed without SMTP configuration (exit 2, names SMTP_HOST)`, `ALL PASSED` |
 | e2e / smoke | skipped: `Full e2e in phase gate: no`, E2E=off |
 | Hooks | fired on edits; nothing outstanding |
 
 ## 4. Next command
 
-`/10x-tdd audit-fixes-batch phase 3`
+`/10x-tdd audit-fixes-batch phase 4`
 
 ## 5. Open
 
-- Manual rows `[reviewer]`: 1.6, 2.6 (explicit `send <week>` unchanged; marker semantics `cleared|kept|none` unchanged; no migration).
-- Phase 3 note: the SE-7 and SE-3/SE-4 lines above are what the alert mail carries; `check-sent`/`check-mail` work is next.
+- Manual rows `[reviewer]`: 1.6, 2.6, 3.7 (image log `^PASS: check-mail fails closed` at ship), 3.8 (check-mail never sends; lazy import; no secret in lines; `check-sent` without argument unchanged).
+- Phase 4 note: `check-mail` exit 1 must alarm (daily), exit 2 also; the wrapper reads codes, not the `check-mail:` text. `check-sent --previous` is for Phase 5's Monday–Thursday rule.
+- The old check alarm subject (`alarm: digest tygodnia nie wyszedł`) is gone; the check unit status text now lands in `(exit <status>)`.
 - Human checklist (plan Phase 6): 6.9 reinstall `deploy/` only after `scripts/prod-verify.sh <merge sha>` exit 0,
   Saturday–Wednesday, never Friday 05:00–09:15, no unit running; 6.10 first daily run with the new wrapper; 6.11 first
   Friday check; 6.12 the Mon–Thu check rule (`check-sent --previous`) against the owner's 5.15.
@@ -90,3 +97,14 @@ new lines: ` record=failed | <cause>` (transcripts, summarise), `video=<id> coun
 - **SE-4 second line goes to stderr** right after the `marker=kept` failure line. Would change: none.
 - **Commit type `fix`; docs (Progress shas, handoff) in a follow-up commit**; manual gate, how to proceed, commit
   message and dirty-path prompts decided in place; stopped after Phase 2.
+
+### Phase 3 (this step)
+
+- **TDD gate: implementation absent, driver stays `tdd`** (7 + 3 + 4 RED assertions). Would change: none.
+- **`check-mail` ok line** `check-mail: ok host=***` (host is a configured value, so `redact` masks it, matching the
+  plan's "style line without any secret"). Would change: the wrapper wanting the host visible.
+- **Journal head**: only leading lines starting with `run: ` (max 3) are kept, and only when the journal exceeds 500
+  lines; the `pominięto` count excludes them. Would change: keeping the head even for short journals (no need, nothing is cut).
+- **Old check-subject test removed** (the plan replaces that subject); the new case asserts the new one.
+- **Commit type `feat`; docs (Progress shas, handoff) in a follow-up commit**; manual gate, how to proceed, commit
+  message and dirty-path prompts decided in place; stopped after Phase 3.
