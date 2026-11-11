@@ -1,6 +1,6 @@
 # Handoff — `markdown-weekly-digest` (slice S-05)
 
-Written by the `/10x-impl-review` step of run `2026-11-11-s05-s08-s06`. The full-plan review is APPROVED with `MERGE: CLEAR` (0 critical, 2 warnings: one fixed in `6037886`, one deferred to S-06); `change.md` is `impl_reviewed`. The next agent must not lose follow-up #8 (HTML escaping) when S-06 renders this Markdown with `marked`.
+Written by the `/10x-impl-review` step of run `2026-11-11-s05-s08-s06`; final pre-merge state set by the ship step (archive + PR). The full-plan review is APPROVED with `MERGE: CLEAR` (0 critical, 2 warnings: one fixed in `6037886`, one deferred to S-06); `change.md` is `impl_reviewed`. The next agent must not lose follow-up #8 (HTML escaping) when S-06 renders this Markdown with `marked`.
 
 ## 1. State
 
@@ -8,8 +8,8 @@ Written by the `/10x-impl-review` step of run `2026-11-11-s05-s08-s06`. The full
 |---|---|
 | Branch | `feat/markdown-weekly-digest`, cut from `main` at `6a6e1f7` |
 | Commits | `71cd426`..HEAD: docs commits, `91a9531` (p1), `3005dd3` (p2), `f1bb610` (p3), `7929cff` (p4), `6037886` (review fix), plus this step's `docs(markdown-weekly-digest): impl review` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-11-s05-s08-s06/run-log.md |
+| `change.md` status | `archived` (folder `context/archive/2026-11-11-markdown-weekly-digest/`, commit `chore(archive): close markdown-weekly-digest`) |
 | `## Progress` rows remaining | 4 (`grep -c '^- \[ \]' plan.md`): 4.10, 4.12 `[reviewer] (CI at ship)`; 4.13, 4.14 `[human]` |
 | Working tree | clean after the commit |
 
@@ -43,11 +43,13 @@ Written by the `/10x-impl-review` step of run `2026-11-11-s05-s08-s06`. The full
 
 ## 4. Next command
 
-`/10x-archive markdown-weekly-digest`
+`none — shipped`
 
 ## 5. Open
 
 - Ship: rows 4.10 (job `image`, line `PASS: build-digest in the image: Polish header` and `ALL PASSED`) and 4.12 (job `gate`, `Test Files 38 passed`, none failed) on the PR head's `ci-local` logs.
+- Restated triggers for later slices: follow-ups #1, #2, #8 `Trigger: S-06` (sent digests must not grow; HTML mail from the same Markdown; escape HTML in third-party text before `marked`); #3, #4 `Trigger: S-08` (attempt limit in the `no_transcript` predicate; one-time floor). Archived at `context/archive/2026-11-11-markdown-weekly-digest/follow-ups/review-fixes.md`.
+- Archive: open [human] rows 4.13, 4.14 are a post-run owner checklist (listed in the PR), not an archive blocker; 4.10, 4.12 are ticked by the ship step from the PR head's `ci-local` logs.
 - Human checklist: 4.13 read the first real digest, decide on a one-time floor; 4.14 confirm or reverse the plan § 5 deviations listed in plan.md Phase 4 (now incl. unreadable-summary handling, the empty-week sentence, the `., ` join in `**Fragmenty:**`).
 - Follow-ups in `follow-ups/review-fixes.md`: #8 HTML escaping of third-party text in `render.ts` `linkText`/`oneLine` before `marked` (S-06); #1–#2 S-06; #3–#4 S-08; #7 `scripts/image-smoke.sh` vs observability #14.
 - Maintainer cleanup: temp roots `/private/tmp/claude-501/s05-review` (this step) and `/private/tmp/claude-501/s05-live` (phase 4) hold database copies only; Docker tags `ai-digest:s05-review` and `ai-digest:s05-p4` can be removed (`docker rmi`).
@@ -61,3 +63,4 @@ Written by the `/10x-impl-review` step of run `2026-11-11-s05-s08-s06`. The full
 4. **F3 fixed in the plan body, not in the Progress step title** (titles must not be renamed). Would change: the orchestrator reading [human] scope from Progress titles only.
 5. **Reviewer rows ticked with `— impl-review`** instead of a sha (they verify, not change code). Would change: a Progress convention requiring a sha.
 6. **Triage taken in place** (skill's "how to proceed" → saved report, decisions recorded in it).
+7. **Archive despite warnings** (ship step): `/10x-archive` warned 4 pending rows (0 automated, 4 manual: 4.10, 4.12 CI at ship; 4.13, 4.14 [human]) and 5 rows with `— impl-review` instead of a sha; chosen `Continue archiving (Recommended)`. Rejected: `Resume implementation` (nothing left to implement). SHA re-point not offered: every cited sha is on this branch and survives a merge commit. Would change: an automated row pending or a sha missing from the branch.
