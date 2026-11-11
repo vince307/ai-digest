@@ -603,14 +603,14 @@ populated-v3 proof test is the data proof.
 
 #### Automated
 
-- [x] 4.1 ICU in the image observed: docker run node -e prints the Polish range
+- [x] 4.1 ICU in the image observed: docker run node -e prints the Polish range — 7929cff
 - [x] 4.2 Image smoke prints the build-digest PASS line and ALL PASSED — 7929cff
-- [x] 4.3 Deliberate break (English month regex) fails the smoke and is restored
+- [x] 4.3 Deliberate break (English month regex) fails the smoke and is restored — 7929cff
 - [x] 4.4 shellcheck clean — 7929cff
 - [x] 4.5 Seam sweep: AGENTS.md command and 0004, one definition per helper, no stale user_version 3, Trigger lines — 7929cff
 - [x] 4.6 validate-rule-files.sh PASS — 7929cff
 - [x] 4.7 Scope: diff lists only the planned files — 7929cff
-- [x] 4.8 Deliberate break (renamed command in AGENTS.md) is caught and restored
+- [x] 4.8 Deliberate break (renamed command in AGENTS.md) is caught and restored — 7929cff
 - [x] 4.9 Local gate green (baseline + all deltas) — 7929cff
 
 #### Manual
