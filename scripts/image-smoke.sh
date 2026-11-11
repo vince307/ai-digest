@@ -6,7 +6,7 @@
 # Send check (S-06): send loads (nodemailer, markdown-it) and fails closed with exit 2 and no network; smtp-server (test only) is absent.
 # Digest check (S-05): build-digest on a fresh root prints a Polish month header (full ICU in the image).
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
-# Schedule checks (S-07): check-sent on an empty root, notify-failure failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
+# Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
 img="${1:?usage: image-smoke.sh <image-ref>}"
@@ -79,6 +79,12 @@ out="$(docker run --rm -i "${wrap[@]}" "$img" notify-failure --unit ai-digest-da
 [ "$rc" = 2 ] || fail "notify-failure without SMTP configuration exit code $rc, expected 2"
 case "$out" in *SMTP_HOST*) ;; *) fail "notify-failure refusal does not name SMTP_HOST: $out" ;; esac
 ok "notify-failure fails closed without SMTP configuration (exit 2, names SMTP_HOST)"
+
+rc=0
+out="$(docker run --rm "${wrap[@]}" "$img" check-mail 2>&1)" || rc=$?
+[ "$rc" = 2 ] || fail "check-mail without SMTP configuration exit code $rc, expected 2"
+case "$out" in *SMTP_HOST*) ;; *) fail "check-mail refusal does not name SMTP_HOST: $out" ;; esac
+ok "check-mail fails closed without SMTP configuration (exit 2, names SMTP_HOST)"
 
 rc=0
 out="$(docker run --rm "${wrap[@]}" "$img" summarise 2>&1)" || rc=$?

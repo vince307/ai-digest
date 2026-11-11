@@ -217,6 +217,28 @@ describe("batch", () => {
     expect(stored(V(4))).toBeDefined();
   });
 
+  // Contract: the daily wrapper (deploy/systemd/ai-digest-run.sh classifier) reads `^stopped: ` and `(record|count)=failed`.
+  it("contract: an item-only failure prints neither a stopped: line nor record/count=failed", async () => {
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z" });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z" });
+    primaryAnswers.set(V(1), res("blocked"));
+    fallbackAnswers.set(V(1), res("blocked"));
+    primaryAnswers.set(V(2), okText("primary"));
+    expect(await runTranscripts(deps(), [])).toBe(1);
+    expect(out.some((l) => /^stopped: /.test(l))).toBe(false);
+    expect([...out, ...err].some((l) => /(record|count)=failed/.test(l))).toBe(false);
+  });
+
+  it("contract: the streak stop prints exactly one stdout line starting with stopped: ", async () => {
+    for (let i = 1; i <= 4; i++) {
+      addItem({ id: V(i), publishedAt: `2026-11-0${i}T00:00:00Z` });
+      primaryAnswers.set(V(i), res("blocked"));
+      fallbackAnswers.set(V(i), res("blocked"));
+    }
+    await runTranscripts(deps(), []);
+    expect(out.filter((l) => /^stopped: /.test(l))).toHaveLength(1);
+  });
+
   it("zero waiting videos: message and exit 0", async () => {
     expect(await runTranscripts(deps(), [])).toBe(0);
     expect(out).toContain("No videos waiting for a transcript");

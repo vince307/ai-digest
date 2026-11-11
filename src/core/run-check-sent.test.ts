@@ -71,6 +71,35 @@ describe("check-sent", () => {
     expect(r.out).toEqual(["check: week=2026-W47 not built"]);
   });
 
+  it("--previous prints the previous ISO week in the same format and codes", async () => {
+    seed("2026-W45", { started: "2026-11-06T07:00:00Z", sent: "2026-11-06T07:00:05Z" });
+    const sent = await check(FRIDAY, ["--previous"]);
+    expect(sent.out).toEqual(["check: week=2026-W45 sent at 2026-11-06T07:00:05Z"]);
+    expect(sent.code).toBe(0);
+    const none = await check(new Date("2026-11-23T08:00:00Z"), ["--previous"]);
+    expect(none.out).toEqual(["check: week=2026-W47 not built"]);
+    expect(none.code).toBe(1);
+  });
+
+  it("--previous right after the March DST change names the previous week, not two back", async () => {
+    // Monday 2026-03-30 00:30 Warsaw (CEST) = 2026-03-29T22:30Z; 168 h earlier is still Sunday of W12.
+    const r = await check(new Date("2026-03-29T22:30:00Z"), ["--previous"]);
+    expect(r.out).toEqual(["check: week=2026-W13 not built"]);
+  });
+
+  it("--previous across the year boundary names the last week of the previous ISO year", async () => {
+    const r = await check(new Date("2027-01-04T08:00:00Z"), ["--previous"]);
+    expect(r.out).toEqual(["check: week=2026-W53 not built"]);
+  });
+
+  it("any other argument, or --previous with another, is usage and exits 2", async () => {
+    for (const args of [["--prev"], ["--previous", "x"], ["x", "--previous"]]) {
+      const r = await check(FRIDAY, args);
+      expect(r.code).toBe(2);
+      expect(r.err.join("\n")).toContain("usage: check-sent [--previous]");
+    }
+  });
+
   it("an argument is a usage error and exits 2", async () => {
     const r = await check(FRIDAY, ["2026-W46"]);
     expect(r.code).toBe(2);

@@ -1,4 +1,5 @@
 import { describeError } from "./fatal";
+import { scrubUserinfo } from "./transcripts/types";
 import { createTransport, readMailConfig, type MailConfig, type MailTransport } from "./mail/smtp";
 
 export interface RunNotifyFailureDeps {
@@ -28,6 +29,8 @@ const USAGE = "usage: notify-failure --unit <ai-digest-*.service> --status <text
 const UNIT = /^ai-digest-[a-z]+\.service$/;
 const STATUS = /^[\x20-\x7e]{1,32}$/;
 const MAX_LINES = 500;
+/** A long journal keeps this many leading `run: …` lines (the wrapper's own start lines) besides the last MAX_LINES. */
+const HEAD_LINES = 3;
 /** One journal line is cut to this many characters, so a single huge line cannot push the mail past an SMTP size limit. */
 const MAX_LINE_CHARS = 2000;
 const SECRET_ENV = ["YOUTUBE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] as const;
@@ -35,7 +38,7 @@ const SECRET_ENV = ["YOUTUBE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API
 const INTRO: Record<string, string> = {
   "ai-digest-daily.service": "Codzienny run (fetch → transcripts → summarise) zakończył się błędem.",
   "ai-digest-friday.service": "Piątkowy run (build-digest → send) zakończył się błędem.",
-  "ai-digest-check.service": "Kontrola wysyłki: digest bieżącego tygodnia nie został wysłany.",
+  "ai-digest-check.service": "Kontrola: digest nie wyszedł, codzienny run bez sukcesu od ponad 2 dni, timer wyłączony.",
 };
 
 function parseArgs(args: string[]): { unit: string; status: string } | undefined {
@@ -73,26 +76,29 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
     .filter((v): v is string => v !== undefined && v !== "")
     .sort((a, b) => b.length - a.length);
   const re = new RegExp(values.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
-  const redact = (s: string): string => s.replace(re, "***");
+  // Userinfo of any URL is hidden even when it is no configured value.
+  const redact = (s: string): string => scrubUserinfo(s.replace(re, "***"));
 
   try {
     const raw = redact(await deps.readStdin()).replace(/\r\n/g, "\n").replace(/\n+$/, "");
     let lines = (raw === "" ? [] : raw.split("\n")).map((l) =>
       l.length > MAX_LINE_CHARS ? `${l.slice(0, MAX_LINE_CHARS)} … (obcięto ${l.length - MAX_LINE_CHARS} znaków)` : l,
     );
+    const head: string[] = [];
     let cut = 0;
     if (lines.length > MAX_LINES) {
-      cut = lines.length - MAX_LINES;
+      while (head.length < HEAD_LINES && lines[head.length]!.startsWith("run: ")) head.push(lines[head.length]!);
+      cut = lines.length - head.length - MAX_LINES;
       lines = lines.slice(-MAX_LINES);
     }
     const journal =
       lines.length === 0
         ? "(brak wpisów w dzienniku)"
-        : (cut > 0 ? `(pominięto ${cut} wcześniejszych linii dziennika)\n` : "") + lines.join("\n");
+        : [...head, ...(cut > 0 ? [`(pominięto ${cut} wcześniejszych linii dziennika)`] : []), ...lines].join("\n");
     const intro = INTRO[parsed.unit] ?? `Jednostka ${parsed.unit} zakończyła się błędem.`;
     const subject = redact(
       parsed.unit === "ai-digest-check.service"
-        ? "AI Digest — alarm: digest tygodnia nie wyszedł"
+        ? `AI Digest — alarm kontroli (exit ${parsed.status})`
         : `AI Digest — błąd: ${parsed.unit} (exit ${parsed.status})`,
     );
     const text = `${intro}\n\n${journal}\n`;

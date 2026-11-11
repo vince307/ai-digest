@@ -25,6 +25,7 @@ let calls: number;
 let badChannelFails: boolean;
 let badChannelEmpty: boolean;
 let badChannelTruncated: boolean;
+let allChannelsFail: boolean;
 
 const fetchFake = (async (input: string | URL | Request) => {
   calls++;
@@ -35,7 +36,7 @@ const fetchFake = (async (input: string | URL | Request) => {
     return json(channelsBody(`UC${handle}`, `UU${handle}`));
   }
   if (url.pathname.endsWith("/playlistItems")) {
-    if (url.searchParams.get("playlistId") === "UU@bad" && badChannelFails) {
+    if (allChannelsFail || (url.searchParams.get("playlistId") === "UU@bad" && badChannelFails)) {
       return json({ error: { errors: [{ reason: "backendError" }] } }, 500);
     }
     if (url.searchParams.get("playlistId") === "UU@bad" && badChannelTruncated) {
@@ -70,8 +71,25 @@ beforeEach(() => {
   badChannelFails = false;
   badChannelEmpty = false;
   badChannelTruncated = false;
+  allChannelsFail = false;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+// The daily wrapper (deploy/systemd/ai-digest-run.sh classifier) reads this summary line to tell "every channel failed"
+// (an outage, mail) from "one channel failed" (an item failure, no mail).
+describe("runFetch summary line contract", () => {
+  it("every channel failing prints a line matching ^0/N channels ok", async () => {
+    allChannelsFail = true;
+    expect(await runFetch(deps())).toBe(1);
+    expect(out.at(-1)).toMatch(/^0\/[1-9][0-9]* channels ok/);
+  });
+
+  it("one of two failing does not match", async () => {
+    badChannelFails = true;
+    expect(await runFetch(deps())).toBe(1);
+    expect(out.at(-1)).not.toMatch(/^0\/[1-9][0-9]* channels ok/);
+  });
+});
 
 describe("runFetch exit codes", () => {
   it("counts a channel whose first page is all new as truncated and still exits 0", async () => {

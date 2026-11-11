@@ -207,6 +207,28 @@ describe("batch", () => {
     expect(stored(4)).toBeUndefined();
   });
 
+  // Contract: the daily wrapper (deploy/systemd/ai-digest-run.sh classifier) reads `^stopped: ` and `(record|count)=failed`.
+  it.each([
+    ["three failures in a row", [FAIL, FAIL, FAIL], 4],
+    ["an authentication failure", [AUTH], 3],
+    ["a usage or rate limit", [LIMIT], 3],
+  ])("contract: %s prints one stdout line starting with stopped: ", async (_name, outcomes, videos) => {
+    for (let k = 1; k <= videos; k++) addVideo(k);
+    answers = [...outcomes];
+    await runSummarise(deps(), []);
+    expect(out.filter((l) => /^stopped: /.test(l))).toHaveLength(1);
+    expect(err.some((l) => /^stopped: /.test(l))).toBe(false);
+  });
+
+  it("contract: an item-only failure prints neither a stopped: line nor record/count=failed", async () => {
+    addVideo(1);
+    addVideo(2);
+    answers = [FAIL, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(out.some((l) => /^stopped: /.test(l))).toBe(false);
+    expect([...out, ...err].some((l) => /(record|count)=failed/.test(l))).toBe(false);
+  });
+
   it("an auth failure stops at once: exit 2 when nothing was saved, 1 after a saved row", async () => {
     addVideo(1);
     addVideo(2);
