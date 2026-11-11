@@ -5,7 +5,7 @@
 # CoiledSpring). Runbook: deploy/README.md § 11 "Lokalne CI".
 #   scripts/ci-local.sh [--full] [--no-status [--jobs "<subset of: gate ops-check image>"]] <40-hex sha>
 #   scripts/ci-local.sh --log <40-hex sha> [job]      (prints the run's summary, or one job's log)
-# Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen + tsc, Vitest, build) in node:<.nvmrc>-bookworm;
+# Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen, tsc, Vitest, build: typegen and tsc are separate steps, so a failed typegen fails the job at once) in node:<.nvmrc>-bookworm;
 # ops-check = image.yml job `ops-check` (shellcheck v0.11.0 on the shell files derived from the commit, actionlint on the
 # workflows, then the installer test in native ubuntu:24.04); image = the build + smoke of image.yml job `publish` and
 # deploy.yml job `build` (docker buildx build --platform linux/amd64 into ad-ci-app:<run>, then the commit's
@@ -21,7 +21,9 @@
 # One run at a time per machine. The lock holds one record "<pid> <sha> <start UTC> <status|no-status>" (written by rename;
 # a lock directory without a record is refused for a minute, then taken over); a dead holder's lock is taken over, and a
 # status-mode taker posts `error: interrupted (run <id>)` on the dead run's sha while its newest status is still that
-# run's pending (a --no-status taker only prints the sha).
+# run's pending (a --no-status taker only prints the sha and leaves the record in $LOCK.orphan, which the next
+# status-mode run closes the same way). In status mode a `die` after the sha is confirmed and before the pending post
+# posts `error: <reason>` itself, so a refused run never reads as a missing status.
 # Logs: .ci-local/<sha>/<job>.log and .ci-local/<sha>/summary ("<job> success|failure|error <seconds>",
 # "reused <parent> <reason>", or "left-pending <context> <message>").
 # Commit status (unless --no-status): context CI_LOCAL_CONTEXT (default ci-local) through gh — pending once the run
@@ -37,7 +39,7 @@
 # (<reason>)" without any Docker call.
 # gh needs the keychain and Docker its socket: run this outside Claude Code's sandbox.
 # Tests replace DOCKER and GH (whole commands), CI_LOCAL_DIR (log root) and CI_LOCAL_LOCK.
-# Exit: 0 every job green; 1 a job failed; 2 usage; 3 infrastructure (Docker, runner image, lock, status).
+# Exit: 0 every job green; 1 a job failed; 2 usage; 3 infrastructure (Docker, runner image, lock, status, or GitHub could not be asked).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

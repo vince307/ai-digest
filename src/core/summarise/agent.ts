@@ -5,6 +5,7 @@ import { summarySchema, type Summary } from "./schema";
 
 export const SUMMARY_MODEL = "claude-sonnet-5-5";
 
+/** `auth`: the subscription login failed; `limit`: a usage or rate limit (retrying is pointless, the batch stops). */
 export type SummariseOutcome =
   | { ok: true; summary: Summary; model: string; usage: unknown; costUsd: number | null; attempts: number }
   | { ok: false; reason: string; auth: boolean; limit: boolean; attempts: number };

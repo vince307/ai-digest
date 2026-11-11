@@ -22,3 +22,5 @@
 
 - `2026-11-08-server-transcript-probe` #1 (both mechanisms blocked: cookies, proxy or another mechanism): closed 2026-11-09 by this change (proxy chosen; a `Closed` line there).
 - `2026-11-08-server-transcript-probe` #3 and `2026-11-08-vps-agent-ops` #2 (`--js-runtimes node` from the server): still open, pointed at the re-probe row 4.12 and #5 above.
+
+Closed here (observability-fixes, Phase 1): #6 — every fatal line now goes through `describeError` + `scrubUserinfo` in `src/core/fatal.ts`.
