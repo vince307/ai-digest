@@ -754,11 +754,11 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Automated
 
-- [ ] 3.1 Red first: ai-digest-run.test.ts fails (script absent)
-- [ ] 3.2 Green: wrapper tests pass with stub binaries
-- [ ] 3.3 Deliberate breaks (proxy to summarise, chain stops early, send after build exit 2, no weekday gate, proxy helper drift) go red and are restored
-- [ ] 3.4 shellcheck of deploy/systemd/ai-digest-run.sh exits 0
-- [ ] 3.5 Local gate green (baseline + 3 files + delta)
+- [x] 3.1 Red first: ai-digest-run.test.ts fails (script absent) — f0da74d
+- [x] 3.2 Green: wrapper tests pass with stub binaries — f0da74d
+- [x] 3.3 Deliberate breaks (proxy to summarise, chain stops early, send after build exit 2, no weekday gate, proxy helper drift) go red and are restored — f0da74d
+- [x] 3.4 shellcheck of deploy/systemd/ai-digest-run.sh exits 0 — f0da74d
+- [x] 3.5 Local gate green (baseline + 3 files + delta) — f0da74d
 
 #### Manual
 

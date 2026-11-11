@@ -1,63 +1,63 @@
 # Handoff — `automatic-friday-run` (slice S-07)
 
-Written by the `/10x-tdd automatic-friday-run phase 1` step of autonomous run `2026-11-11-s07`: Phase 1 (stuck-video
-age bound, send lines) is implemented test-first and committed. Carry on with Phase 2; keep the plan-review fixes
-F1 (alert image fallback), F2 (Friday `flock -w 4800`), F6 (`secrets.env` only on `fetch`/`summarise`/`send`/
-`notify-failure`), and never let a timer call `send <week>` or `--force`, or install/enable/start units.
+Written by the `/10x-tdd automatic-friday-run phase 3` step of autonomous run `2026-11-11-s07`: Phase 3 (root wrapper
+`ai-digest-run`) is implemented test-first and committed. Carry on with Phase 4 (units, installer, `ad-ops runs`, image
+smoke; `Driver: impl`); keep plan-review fixes F1, F2, F6, F7, and never let a timer call `send <week>` or `--force`,
+or install/enable/start units.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/automatic-friday-run`, cut from `main` at `ab831c5` |
-| Commits | phase 1 `5585761`, phase 2 (see `git log`) on top of identity, research, plan, plan review |
+| Commits | phase 1 `5585761`, phase 2 `3d9a353`, phase 3 `f0da74d` on top of identity, research, plan, plan review |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (status stamps left to the orchestrator) |
-| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`; Phase 1 rows 1.1–1.5 and Phase 2 rows 2.1–2.5 ticked; 1.6 and 2.6 are `[reviewer]` |
+| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`; rows 3.1–3.5 ticked; 3.6 is `[reviewer]` |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/run-notify-failure.ts` | `runNotifyFailure(deps, args)`: `--unit`/`--status`, mail config, value masker (six mail variables via `redactor` + `YOUTUBE_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`), last 500 lines, intro line per unit (daily, friday, check) |
-| `src/core/run-check-sent.ts` | `runCheckSent(deps, args)`: current Warsaw ISO week from the `digests` row; four states |
-| `src/core/cli.ts`, `package.json` | both commands lazy-imported and allowlisted; scripts `notify-failure`, `check-sent` added (not named in the plan, needed for the `pnpm run` entries in AGENTS.md) |
-| `AGENTS.md` | structure line and two command entries |
-| Tests | `run-notify-failure.test.ts` (8 cases + tsx entry point), `run-check-sent.test.ts` (7 cases + tsx entry point); in-process `smtp-server` only |
-| Friday unit name | the engine knows `ai-digest-friday.service` for its intro line; Phase 4 units must use exactly that name (any other `ai-digest-<x>.service` gets a generic intro) |
+| `deploy/systemd/ai-digest-run.sh` | the wrapper (mode 755; install to `/usr/local/sbin/ai-digest-run`): `daily`, `friday`, `check`, `alert <unit>`; `read_tag`/`read_proxy_file` copied byte for byte from `deploy/ops/ad-ops-root` |
+| `deploy/systemd/ai-digest-run.test.ts` | 24 cases, bash + stub `docker`/`flock`/`timeout`/`date`/`journalctl`/`systemctl`, temp dir as server root |
+| Units must call | `/usr/local/sbin/ai-digest-run daily|friday|check` and `ai-digest-run alert %i` (`%i` = full service name, e.g. `ai-digest-daily.service`; the wrapper accepts exactly those three) |
+| Locks | daily `flock -w 1800`, friday `flock -w 4800` on `<app>/.run.lock`; `check`/`alert` none. Service `TimeoutStartSec`: daily 3 h, friday 2 h, check 10 min, alert 10 min |
+| Exit codes | 0/1/2 worst step; 3 could not run (tag, image, secrets.env, lock busy, invalid proxy for transcripts); weekday gate (Mon–Thu) exits 1 with `missed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stubs returning 99) | 17 failed, first assertion `AssertionError: expected [] to deeply equal [ 'check: week=2026-W46 not built' ]`; notify: `expected 99 to be +0` |
-| GREEN | 17 passed (tsx cases need the sandbox disabled: tsx pipe EPERM inside it) |
-| Break yt-unredacted (masker loop removed) | `no secret value reaches the message or any output line` red; restored |
-| Break uncertain-as-sent | `a started but unconfirmed send is uncertain, never sent` red; restored |
-| Break week in UTC (crude UTC week number, since `isoWeek` itself is the Warsaw logic) | `uses the Warsaw week…` red; restored. Meta-check: proves the Monday-in-Warsaw case is asserted, not that `isoWeek` is tz-correct (that is `week.test.ts`) |
-| Break any unit accepted | `a bad unit or a missing flag exits 2 and sends nothing` red; restored |
+| RED (stub script `exit 99`) | 23 failed; first assertion `AssertionError: expected 99 to be +0 // Object.is equality` (daily case) |
+| GREEN | 24 passed (sandbox disabled) |
+| Break A summarise gets the proxy env-file | `passes the proxy env-file only to transcripts…` red; restored. Meta-check: it reads the docker stub's argv per container |
+| Break B chain stops after first non-zero step | `every step runs whatever an earlier step exited…` and identity case red; restored |
+| Break C send after build exit 2 | `build exit 1 still sends; build exit 2 skips send…` red; restored |
+| Break D no weekday gate | friday and check Monday cases red; restored |
+| Break E one character changed in `read_proxy_file` | drift case red; restored |
+| shellcheck v0.11.0 on the wrapper | exit 0 |
 | `pnpm lint` | clean |
 | typegen + `tsc --noEmit` | clean |
-| `vitest run --passWithNoTests` (sandbox off) | 43 files passed (41 baseline + 2), 912 tests (895 after phase 1, +17) |
+| `vitest run --passWithNoTests` (sandbox off) | 44 files passed (43 + 1), 936 tests (912 + 24) |
 | `pnpm build` | OK |
 | E2E | skipped (`Full e2e in phase gate: no`, E2E=off) |
-| row 2.2 check-sent on an empty temporary root | covered by the tsx entry-point case: `check: week=<label> not built`, exit 1 |
 
 ## 4. Next command
 
-`/10x-tdd automatic-friday-run phase 3`
+`/10x-implement automatic-friday-run phase 4`
 
 ## 5. Open
 
-- `[reviewer]` row 2.6: no real SMTP host in tests (local `smtp-server`, fake credentials), `send`/`build-digest` untouched, no real secret values.
-- Phase 3 wrapper must pipe the journal to `notify-failure` on stdin and pass `--unit ai-digest-daily|friday|check.service`; `check-sent` exit 1 covers not built, not sent and uncertain.
+- `[reviewer]` row 3.6: no proxy or `secrets.env` value printed or in an argument; nothing sourced; no `--force`/week label in docker argv (tests assert these on stub argv).
+- Phase 4: `install-ops.sh` must install `deploy/systemd/ai-digest-run.sh` to `/usr/local/sbin/ai-digest-run` and the units; the installer test needs `systemd-analyze verify`. The `check` mode needs the `check-sent` image path only (no secrets.env).
 - All `[human]` rows (5.10–5.15) and carried risks as in `plan.md` `## Known risks`.
 
 ## 6. Autonomous decisions
 
-- **P1 — Skill prompts decided in place** (manual gate, commit message, next phase: stop). Would change it: a human in the loop.
-- **P2 — Phase stays `Driver: tdd`**; neither module existed, no redirect. Inline part: `cli.ts` allowlist, `package.json` scripts and `AGENTS.md`.
-- **P3 — Message texts chosen here** (the plan fixed only the daily intro and two subjects): friday intro „Piątkowy run (build-digest → send) zakończył się błędem.”, check intro „Kontrola wysyłki: digest bieżącego tygodnia nie został wysłany.”, cut notice „(pominięto N wcześniejszych linii dziennika)”. Would change it: owner copy preferences.
-- **P4 — Config before stdin**: a missing mail variable exits 2 without reading stdin. Failure line `notify-failure: failed unit=<unit> | <redacted error>`.
-- **P5 — `package.json` scripts added** beyond the plan's file list; phase 5.7 scope check should expect them.
+- **P1 — Skill prompts decided in place** (manual gate, commit message, next phase: stop; unrelated dirty paths: none). Would change it: a human in the loop.
+- **P2 — Phase stays `Driver: tdd`**; the wrapper did not exist, no redirect, no inline scaffolding beyond the script itself.
+- **P3 — Order of refusals**: weekday gate first (friday/check), then tag + image, secrets.env (daily, friday, alert only), lock. `check` needs no secrets.env. Would change it: owner wants check to refuse without secrets.
+- **P4 — Alert details**: `MONITOR_EXIT_STATUS` must match `[A-Za-z0-9_.-]{1,32}` else `unknown`; `MONITOR_INVOCATION_ID` must be 32 hex else the fallback journal path; a step exit above 2 (e.g. timeout 124/137, docker 125) counts as 2 in the aggregate while its real code is printed on the `step=` line; proxy `invalid` sets the final exit to 3 even when other steps ended 0–2.
+- **P5 — Stdout of the engine containers** passes through to the journal unchanged; `timeout`/`flock` are stubbed in tests (macOS has neither).
