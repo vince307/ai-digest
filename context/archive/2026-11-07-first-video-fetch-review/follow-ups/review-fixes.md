@@ -35,3 +35,5 @@ Trigger: a run exits 1 with "videos.list returned no items" for a channel that h
 Decyzja właściciela 2026-11-11 (wiersz 3.11): linia crona z `cd` nie istnieje na serwerze; harmonogram (timer, kadencja, katalog roboczy) robi S-07, więc #3 zamyka się tam.
 
 Trigger: S-07
+
+Closed by automatic-friday-run, phase 3: the units mount the root by absolute path, no `cd` (§ 3 and § 6 of this file)

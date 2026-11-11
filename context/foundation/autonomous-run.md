@@ -41,6 +41,7 @@ interview writes both; when you edit one by hand, edit the other.
 After a migration: none (migrations apply when the CLI opens the database).
 Migration on data (`POST_MIGRATION_ON_DATA_CMD`): none.
 Typegen writes `next-env.d.ts` and `.next/types/` (both gitignored); without them a fresh checkout fails the typecheck with `TS2304 LayoutProps`.
+CI job `ops-check` (not a local gate row) also runs `systemd-analyze verify` of `deploy/systemd/` inside `deploy/ops/install-ops.test.sh` (apt installs `systemd`, so it is slower), and shellcheck covers `deploy/systemd/ai-digest-run.sh` through `deploy/*.sh`; the local equivalent is the `docker run … install-ops.test.sh` command in `AGENTS.md`.
 Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agents always report `baseline + delta`, never absolute counts.
 
 ## 3. Dev servers and ports

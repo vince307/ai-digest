@@ -9,6 +9,8 @@
 3. The S-03/S-07 engine container must get the same five-line env-file and only it (no Docker-wide proxy, no `proxies` in `/root/.docker/config.json`); reuse `read_proxy_file` in `deploy/ops/ad-ops-root`.
    Trigger: S-03, S-07
 
+Closed by automatic-friday-run, phase 3: the wrapper reuses `read_proxy_file` and gives only the transcripts container the env-file
+
 4. Percent-encoded credentials are refused by the validator in `read_proxy_file`; a paid proxy whose credentials need `%` needs a validator and test extension.
    Trigger: switching to a paid proxy whose credentials need `%`
 

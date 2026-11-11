@@ -27,6 +27,10 @@
 12. `runChain` detail `primary: …; fallback: …` passes the 200-character `sanitizeDetail` cap as a whole, so a long primary detail can cut off the fallback half.
    Trigger: S-08, or the first stored `detail` that ends in `…` before `fallback:`.
 
+Closed by automatic-friday-run, phase 3: the server validator of `transcript-proxy` forces `http://`
+
+Closed by automatic-friday-run, phase 3: the wrapper runs the engine container with the env-file, read-only root and tmpfs home
+
 Closed here (observability-fixes): #12 by Phase 2 (per-half cap in `runChain`); #10 closed in part by Phase 1 (the exception-in-batch half; the streak-of-`error` and per-run cap half stays open under its trigger).
 
 13. Decyzja właściciela 2026-11-11 (wiersz 5.10): ryzyko warunków YouTube przyjęte jako użytek osobisty, niekomercyjny. Zapis w PRD należy do `/10x-prd` (PRD nie jest edytowany ręcznie).
