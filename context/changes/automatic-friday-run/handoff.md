@@ -1,63 +1,70 @@
 # Handoff — `automatic-friday-run` (slice S-07)
 
-Written by the `/10x-tdd automatic-friday-run phase 3` step of autonomous run `2026-11-11-s07`: Phase 3 (root wrapper
-`ai-digest-run`) is implemented test-first and committed. Carry on with Phase 4 (units, installer, `ad-ops runs`, image
-smoke; `Driver: impl`); keep plan-review fixes F1, F2, F6, F7, and never let a timer call `send <week>` or `--force`,
-or install/enable/start units.
+Written by the `/10x-implement automatic-friday-run phase 4` step of autonomous run `2026-11-11-s07`: Phase 4 (units,
+installer, `ad-ops runs`, image smoke) is implemented and committed. Carry on with Phase 5 (runbook § 15, AGENTS.md,
+profile note, follow-ups bookkeeping, seam sweep, `[human]` rows; `Driver: impl`). Keep plan-review fixes F1, F2, F6, F7;
+no timer calls `send <week>` or `--force`; the run never installs, enables or starts units.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/automatic-friday-run`, cut from `main` at `ab831c5` |
-| Commits | phase 1 `5585761`, phase 2 `3d9a353`, phase 3 `f0da74d` on top of identity, research, plan, plan review |
+| Commits | phase 1 `5585761`, phase 2 `3d9a353`, phase 3 `f0da74d`, phase 4 `72e29e1` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (status stamps left to the orchestrator) |
-| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`; rows 3.1–3.5 ticked; 3.6 is `[reviewer]` |
+| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`; rows 4.1–4.6 ticked; 4.7–4.9 are `[reviewer]` |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/systemd/ai-digest-run.sh` | the wrapper (mode 755; install to `/usr/local/sbin/ai-digest-run`): `daily`, `friday`, `check`, `alert <unit>`; `read_tag`/`read_proxy_file` copied byte for byte from `deploy/ops/ad-ops-root` |
-| `deploy/systemd/ai-digest-run.test.ts` | 24 cases, bash + stub `docker`/`flock`/`timeout`/`date`/`journalctl`/`systemctl`, temp dir as server root |
-| Units must call | `/usr/local/sbin/ai-digest-run daily|friday|check` and `ai-digest-run alert %i` (`%i` = full service name, e.g. `ai-digest-daily.service`; the wrapper accepts exactly those three) |
-| Locks | daily `flock -w 1800`, friday `flock -w 4800` on `<app>/.run.lock`; `check`/`alert` none. Service `TimeoutStartSec`: daily 3 h, friday 2 h, check 10 min, alert 10 min |
-| Exit codes | 0/1/2 worst step; 3 could not run (tag, image, secrets.env, lock busy, invalid proxy for transcripts); weekday gate (Mon–Thu) exits 1 with `missed` |
+| `deploy/systemd/ai-digest-{daily,friday,check}.service` | oneshot, `ExecStart=/usr/local/sbin/ai-digest-run <mode>`, `OnFailure=ai-digest-alert@%n.service`, `SyslogIdentifier=ai-digest-run`, TimeoutStartSec 3h / 2h / 10min |
+| `deploy/systemd/ai-digest-alert@.service` | template, `ai-digest-run alert %i`, no `OnFailure`, 10min |
+| `deploy/systemd/ai-digest-{daily,friday,check}.timer` | `*-*-* 05:00`; `Fri 06:00` + `Fri 07:30`; `Fri 09:15`, all `Europe/Warsaw`, `Persistent=true`, `WantedBy=timers.target` |
+| `deploy/systemd/units.test.ts` | 13 static cases (units, calendars, no `--force`/week label/`send`, installer `UNITS=(…)` list, installer never enables) |
+| `deploy/ops/install-ops.sh` | installs wrapper (755) to `/usr/local/sbin/ai-digest-run` and units (644) to `/etc/systemd/system`; `daemon-reload` only when a unit changed and `/run/systemd/system` exists; never enables; sources read from `$src_dir/../systemd` |
+| `deploy/ops/install-ops.test.sh` | installs `systemd` in the container; two new PASS lines plus `ad-ops runs` line; verify output grep for `Unknown key/section`, `Failed to`, `not found` |
+| `deploy/ops/ad-ops-root` `cmd_runs` | `ad-ops runs`: `timer=<unit> enabled= active= next= last=` per timer (`systemctl show`, fixed argv) and the last 30 journal lines matching `^run: mode=(daily\|friday\|check\|alert) `, printable only, 300 chars; arguments exit 2. `ad-ops` itself needed no change (no command list) |
+| `scripts/image-smoke.sh` | three new `PASS:` lines (check-sent, notify-failure, summarise under wrapper flags) |
+
+Phase 5 notes: the `help` comment in README § 8 must list `runs`; the runbook install commands use `sudo bash deploy/ops/install-ops.sh` from a copy of the whole `deploy/` (installer needs `deploy/systemd/` next to `deploy/ops/`).
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stub script `exit 99`) | 23 failed; first assertion `AssertionError: expected 99 to be +0 // Object.is equality` (daily case) |
-| GREEN | 24 passed (sandbox disabled) |
-| Break A summarise gets the proxy env-file | `passes the proxy env-file only to transcripts…` red; restored. Meta-check: it reads the docker stub's argv per container |
-| Break B chain stops after first non-zero step | `every step runs whatever an earlier step exited…` and identity case red; restored |
-| Break C send after build exit 2 | `build exit 1 still sends; build exit 2 skips send…` red; restored |
-| Break D no weekday gate | friday and check Monday cases red; restored |
-| Break E one character changed in `read_proxy_file` | drift case red; restored |
-| shellcheck v0.11.0 on the wrapper | exit 0 |
-| `pnpm lint` | clean |
+| `vitest run deploy/systemd/units.test.ts deploy/ops/ad-ops.test.ts` | 2 files, 79 passed (sandbox disabled) |
+| Installer container test | ALL PASSED; `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer`, `PASS: ad-ops runs through the forced command…`, `PASS: second run: no changes` |
+| Image build + `scripts/image-smoke.sh ai-digest:local` | ALL PASSED with the three new PASS lines |
+| shellcheck v0.11.0 on the CI set (new files staged) | exit 0; list includes `deploy/systemd/ai-digest-run.sh` |
+| actionlint 1.7.7 | exit 0 |
+| Break A `25:00` in the Friday timer | installer test FAIL at verify: `Failed to parse calendar specification, ignoring` (meta-check: verify only warns on this, so it is the output grep, and the calendar assertion, that go red; restored) |
+| Break B no `OnFailure=` in daily service | `units.test.ts` red (1 failed); restored |
+| Break C `friday --force` in ExecStart | `units.test.ts` red (2 failed); restored |
+| Break D installer enables the daily timer (symlink in `timers.target.wants`) | installer FAIL `a unit is enabled`; restored. Meta-check: the assertion finds symlinks by `find`, so a real `systemctl enable` would also be caught (no PID 1 here, a symlink is what it makes) |
+| Break E `ad-ops runs` filter widened to `^run: ` | `ad-ops.test.ts` runs case red; restored |
+| `pnpm lint` | clean (one unused eslint-disable removed) |
 | typegen + `tsc --noEmit` | clean |
-| `vitest run --passWithNoTests` (sandbox off) | 44 files passed (43 + 1), 936 tests (912 + 24) |
+| `vitest run --passWithNoTests` (sandbox off) | 45 files passed (44 + 1 `units.test.ts`), 955 tests (936 + 19) |
 | `pnpm build` | OK |
 | E2E | skipped (`Full e2e in phase gate: no`, E2E=off) |
 
 ## 4. Next command
 
-`/10x-implement automatic-friday-run phase 4`
+`/10x-implement automatic-friday-run phase 5`
 
 ## 5. Open
 
-- `[reviewer]` row 3.6: no proxy or `secrets.env` value printed or in an argument; nothing sourced; no `--force`/week label in docker argv (tests assert these on stub argv).
-- Phase 4: `install-ops.sh` must install `deploy/systemd/ai-digest-run.sh` to `/usr/local/sbin/ai-digest-run` and the units; the installer test needs `systemd-analyze verify`. The `check` mode needs the `check-sent` image path only (no secrets.env).
-- All `[human]` rows (5.10–5.15) and carried risks as in `plan.md` `## Known risks`.
+- `[reviewer]` rows 4.7, 4.8 (CI at ship: ops-check log with the wrapper under shellcheck and the units PASS line; image log with the summarise PASS line) and 4.9 (`ad-ops runs` prints only systemd state and `run:` lines; no ad-ops command installs/starts/triggers a unit).
+- The installer's `daemon-reload` path (systemd as PID 1) is not exercised in the container; only the "not PID 1" note path is. Covered by the `[human]` install row.
+- Phase 5 and all `[human]` rows (5.10–5.15), carried risks as in `plan.md` `## Known risks`.
 
 ## 6. Autonomous decisions
 
-- **P1 — Skill prompts decided in place** (manual gate, commit message, next phase: stop; unrelated dirty paths: none). Would change it: a human in the loop.
-- **P2 — Phase stays `Driver: tdd`**; the wrapper did not exist, no redirect, no inline scaffolding beyond the script itself.
-- **P3 — Order of refusals**: weekday gate first (friday/check), then tag + image, secrets.env (daily, friday, alert only), lock. `check` needs no secrets.env. Would change it: owner wants check to refuse without secrets.
-- **P4 — Alert details**: `MONITOR_EXIT_STATUS` must match `[A-Za-z0-9_.-]{1,32}` else `unknown`; `MONITOR_INVOCATION_ID` must be 32 hex else the fallback journal path; a step exit above 2 (e.g. timeout 124/137, docker 125) counts as 2 in the aggregate while its real code is printed on the `step=` line; proxy `invalid` sets the final exit to 3 even when other steps ended 0–2.
-- **P5 — Stdout of the engine containers** passes through to the journal unchanged; `timeout`/`flock` are stubbed in tests (macOS has neither).
+- **P1 — Skill prompts decided in place** (exec mode: in this context; commit message approved as proposed, Polish; no dirty unrelated paths; next phase: stop). Would change it: a human in the loop.
+- **P2 — `ad-ops runs` uses the existing `run()` helper** so dry-run argv is testable; the 30-line cap applies to matching lines. `printf %q` escapes the commas in the `--property=` list in DRY output (test expects the escaped form).
+- **P3 — Verify invocation**: the six run/timer units plus the alert instance `ai-digest-alert@ai-digest-daily.service.service` are passed to one `systemd-analyze verify --man=no`; failure = non-zero exit or output matching `Unknown key|Unknown section|Failed to|not found|No such file`, since verify only warns on a bad calendar. Would change it: a newer systemd making verify strict.
+- **P4 — Units carry no `Requires=` between run services**; `OnFailure=` only on the three run services. Wrapper-side logic (weekday gate, locks) unchanged.
+- **P5 — The installer fails (`die`) if `deploy/systemd/` is missing next to `deploy/ops/`**; the runbook must say to copy all of `deploy/`.

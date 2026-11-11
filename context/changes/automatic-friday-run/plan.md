@@ -768,12 +768,12 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Automated
 
-- [x] 4.1 units.test.ts and ad-ops.test.ts pass
-- [x] 4.2 Installer container test ALL PASSED with systemd-analyze verify and not-enabled PASS lines
-- [x] 4.3 Image build and image-smoke ALL PASSED with the three new PASS lines
-- [x] 4.4 shellcheck on the CI file set exits 0 and lists deploy/systemd/ai-digest-run.sh
-- [x] 4.5 Deliberate breaks (bad OnCalendar, no OnFailure, --force in ExecStart, installer enables) go red and are restored
-- [x] 4.6 Local gate green (baseline + 4 files + delta)
+- [x] 4.1 units.test.ts and ad-ops.test.ts pass — 72e29e1
+- [x] 4.2 Installer container test ALL PASSED with systemd-analyze verify and not-enabled PASS lines — 72e29e1
+- [x] 4.3 Image build and image-smoke ALL PASSED with the three new PASS lines — 72e29e1
+- [x] 4.4 shellcheck on the CI file set exits 0 and lists deploy/systemd/ai-digest-run.sh — 72e29e1
+- [x] 4.5 Deliberate breaks (bad OnCalendar, no OnFailure, --force in ExecStart, installer enables) go red and are restored — 72e29e1
+- [x] 4.6 Local gate green (baseline + 4 files + delta) — 72e29e1
 
 #### Manual
 
