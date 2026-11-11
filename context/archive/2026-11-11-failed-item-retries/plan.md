@@ -565,7 +565,7 @@ data proof (profile § 2: no migration-on-data command).
 #### Manual
 
 - [x] 4.9 [reviewer] Live check on a temporary root with a copied database: exhausted counts quoted, no batch summarise call, ≤ 2 real calls, digest lines quoted, second build added=0, data/ untouched — impl-review
-- [ ] 4.10 [reviewer] (CI at ship) gate log Test Files passed, none failed
+- [x] 4.10 [reviewer] (CI at ship) gate log Test Files passed, none failed — CI ci-local@9f1624d
 - [ ] 4.11 [human] Confirm or change the retry limit 3 per item and per stage (429/auth never count)
 - [ ] 4.12 [human] Confirm or reverse 6.14: summarise keeps stopping on 429, never counted (vs PRD per-item guardrail)
 - [ ] 4.13 [human] Confirm or change the digest wording for exhausted summary failures (suffix under Bez transkryptu)
