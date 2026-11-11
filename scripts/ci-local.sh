@@ -65,8 +65,19 @@ in_job=""
 start=0
 logs=""
 err_reason=""
+status=1
+sha=""
+sha_confirmed=0
+pending_posted=0
+error_guard=0
 die() {
   err_reason="$1"
+  # Status mode, commit known to GitHub, no pending posted yet (cleanup closes a pending): say why the run ends, once.
+  # error_guard is set first because post_final can itself reach die, and by the paths that must stay silent.
+  if [[ "$status" == 1 && "$sha_confirmed" == 1 && "$pending_posted" == 0 && "$error_guard" == 0 ]]; then
+    error_guard=1
+    post_final error "error: $1" 2>/dev/null || true
+  fi
   echo "ad-ci: error: $1" >&2
   if [[ -n "$in_job" ]]; then
     echo "ad-ci: error: $1" >&4
@@ -85,9 +96,7 @@ gh_() {
 }
 
 # post_status <state> <description>: the commit status (a no-op with --no-status); descriptions are cut to 140 chars.
-status=1
 full=0
-pending_posted=0
 final_done=0
 # post_status_to <sha> <state> <description>: the same for any commit; post_status posts on this run's commit.
 post_status_to() {
@@ -151,9 +160,13 @@ git -C "$repo_root" cat-file -e "$sha^{commit}" 2>/dev/null || die "$sha is not 
 # kept in post_err and re-emitted on failure (cleanup reports it on the terminal).
 post_err=""
 post_final() {
-  post_status "$1" "$2" 2>/dev/null && return 0
+  post_final_to "$sha" "$1" "$2"
+}
+# post_final_to <sha> <state> <description>: post_final for any commit (the recovery of a dead run uses it too).
+post_final_to() {
+  post_status_to "$1" "$2" "$3" 2>/dev/null && return 0
   sleep "${CI_LOCAL_RETRY_SLEEP:-2}"
-  if post_err="$(post_status "$1" "$2" 2>&1)"; then
+  if post_err="$(post_status_to "$1" "$2" "$3" 2>&1)"; then
     return 0
   fi
   [[ -z "$post_err" ]] || echo "$post_err" >&2
@@ -189,8 +202,17 @@ reuse_from() {
 }
 
 if [[ "$status" == 1 ]]; then
-  [[ "$(gh_ api "repos/{owner}/{repo}/commits/$sha" --jq .sha 2>/dev/null || true)" == "$sha" ]] ||
-    die "GitHub does not know $sha: push it first" 2
+  sha_rc=0
+  sha_out="$(gh_ api "repos/{owner}/{repo}/commits/$sha" --jq .sha 2>&1)" || sha_rc=$?
+  if [[ "$sha_rc" != 0 ]]; then
+    # Only GitHub's answer "no such commit" (HTTP 422) means push it first; anything else (TLS, DNS, auth) is infrastructure.
+    if [[ "$sha_out" == *"No commit found for SHA"* || "$sha_out" == *"HTTP 422"* ]]; then
+      die "GitHub does not know $sha: push it first" 2
+    fi
+    die "cannot ask GitHub about $sha: $(head -n 1 <<<"$sha_out" | cut -c 1-200)"
+  fi
+  [[ "${sha_out##*$'\n'}" == "$sha" ]] || die "GitHub does not know $sha: push it first" 2
+  sha_confirmed=1
   if [[ "$full" == 0 ]]; then
     for parent in $(git -C "$repo_root" rev-list --parents -n 1 "$sha" | cut -d' ' -f2-); do
       reuse_from "$parent" || true
@@ -210,7 +232,11 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   # The record is "<pid> <sha> <start> <mode>" (an older lock holds the pid only).
   read -r holder dsha dstart dmode <"$LOCK/pid" 2>/dev/null || true
   # The record is untrusted: only a positive pid is probed (kill -0 0 / -1 would answer for other processes).
-  if [[ "$holder" =~ ^[1-9][0-9]*$ ]] && kill -0 "$holder" 2>/dev/null; then
+  # Alive is not enough: a reused pid must be an ad-ci run (its command line names ci-local.sh).
+  if [[ "$holder" =~ ^[1-9][0-9]*$ ]] && kill -0 "$holder" 2>/dev/null &&
+    [[ "$(ps -p "$holder" -o command= 2>/dev/null || true)" == *ci-local.sh* ]]; then
+    # A live run of this same commit is already reporting on it: no error post from this one.
+    [[ "$dsha" != "$sha" ]] || error_guard=1
     die "another ad-ci run (pid $holder) holds $LOCK"
   fi
   # A directory without a record may be a holder between mkdir and the record write: leave it for a minute.
@@ -262,25 +288,36 @@ trap 'exit 130' INT TERM
 # recover_dead: the lock was a dead run's. When that run left its pending as the newest ci-local status of its commit,
 # close it with error: interrupted; never touch a newer or foreign status.
 recover_dead() {
-  [[ "$holder" =~ ^[1-9][0-9]*$ && "$dsha" =~ ^[0-9a-f]{40}$ && "$dmode" == status ]] || return 0
+  local rpid="$1" rsha="$2" rstart="$3" rmode="$4"
+  [[ "$rpid" =~ ^[1-9][0-9]*$ && "$rsha" =~ ^[0-9a-f]{40}$ && "$rmode" == status ]] || return 0
   # The start goes into a status description and onto the terminal: a UTC timestamp or nothing of it.
-  [[ "$dstart" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || dstart=unknown
-  local dead="${dsha:0:12}-$holder" newest
+  [[ "$rstart" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || rstart=unknown
+  local dead="${rsha:0:12}-$rpid" newest
   if [[ "$status" != 1 ]]; then
-    echo "ad-ci: an earlier run ($dead, started $dstart) died on $dsha; its $CONTEXT status may still be pending — run scripts/ci-local.sh $dsha with status to replace it" >&2
+    echo "ad-ci: an earlier run ($dead, started $rstart) died on $rsha; its $CONTEXT status may still be pending — run scripts/ci-local.sh $rsha with status to replace it" >&2
+    # Leave the record for the next status-mode run (a sibling: the lock directory must stay empty for rmdir).
+    printf '%s %s %s %s\n' "$rpid" "$rsha" "$rstart" "$rmode" >"$LOCK.orphan.$$.tmp" &&
+      mv "$LOCK.orphan.$$.tmp" "$LOCK.orphan" || true
     return 0
   fi
-  if ! newest="$(gh_ api "repos/{owner}/{repo}/commits/$dsha/status" \
+  if ! newest="$(gh_ api "repos/{owner}/{repo}/commits/$rsha/status" \
     --jq "[.statuses[] | select(.context == \"$CONTEXT\")][0] | \"\\(.state) \\(.description)\"" 2>/dev/null)"; then
-    echo "ad-ci: warning: cannot read the status of $dsha; an earlier run ($dead) may have left it pending" >&2
+    echo "ad-ci: warning: cannot read the status of $rsha; an earlier run ($dead) may have left it pending" >&2
     return 0
   fi
   if [[ "$newest" == "pending "* && "$newest" == *"(run $dead,"* ]]; then
-    post_status_to "$dsha" error "error: interrupted (run $dead, started $dstart)" 2>/dev/null ||
-      echo "ad-ci: warning: could not mark $dsha as interrupted; an earlier run ($dead) left it pending" >&2
+    post_final_to "$rsha" error "error: interrupted (run $dead, started $rstart)" ||
+      echo "ad-ci: warning: could not mark $rsha as interrupted; an earlier run ($dead) left it pending: $post_err" >&2
   fi
 }
-recover_dead
+recover_dead "$holder" "$dsha" "$dstart" "$dmode"
+# An earlier no-status run found a dead status run and left its record: a status run closes it, validated like a lock record.
+if [[ "$status" == 1 && -f "$LOCK.orphan" ]]; then
+  orphan_pid="" orphan_sha="" orphan_start="" orphan_mode=""
+  read -r orphan_pid orphan_sha orphan_start orphan_mode <"$LOCK.orphan" 2>/dev/null || true
+  rm -f "$LOCK.orphan"
+  recover_dead "$orphan_pid" "$orphan_sha" "$orphan_start" "$orphan_mode"
+fi
 
 # Only this script creates ad-ci containers and ad-ci-app images, and the lock says no other run is alive: anything
 # left is a killed run's.
@@ -303,6 +340,7 @@ if [[ "$status" == 1 ]]; then
   pending_posted=1
   post_status pending "running: ${jobs[*]} (run $run, start $run_start)" || {
     pending_posted=0
+    error_guard=1
     die "cannot post the pending status of $sha to GitHub"
   }
 fi

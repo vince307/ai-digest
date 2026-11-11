@@ -1,6 +1,6 @@
 // scripts/ci-local.sh spawned through /bin/bash against a throwaway git repo, with `docker` and `gh` replaced by stubs.
 // Offline and hermetic: nothing here talks to Docker, GitHub or the outer repository's .git.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -75,7 +75,12 @@ case "$c" in
       if [ -f "$f" ] && [[ "$jq" == *"\\"$(cat "$f")\\""* ]]; then echo "\${kind##*:}"; fi
     done
     exit 0 ;;
-  *) if grep -qxF "$c" "$STUB_DIR/unknown-commits" 2>/dev/null; then exit 1; fi; echo "$c" ;;
+  *)
+    if grep -qxF "$c" "$STUB_DIR/unknown-commits" 2>/dev/null; then echo "gh: No commit found for SHA: $c (HTTP 422)" >&2; exit 1; fi
+    if grep -qxF "$c" "$STUB_DIR/broken-commits" 2>/dev/null; then
+      echo 'Get "https://api.github.com/repos/o/r/commits/x": tls: failed to verify certificate: x509: certificate signed by unknown authority' >&2; exit 1
+    fi
+    echo "$c" ;;
 esac
 exit 0
 `;
@@ -84,6 +89,14 @@ let root: string; // fixture repo (holds a copy of the script)
 let stub: string;
 let home: string;
 let sha: string;
+
+const holders: ChildProcess[] = [];
+// A live process whose command line names ci-local.sh (what the lock check looks for); `sleep` is the process.
+function liveHolder(name = "ci-local.sh") {
+  const child = spawn("/bin/bash", ["-c", 'exec -a "$0" sleep 60', name], { stdio: "ignore" });
+  holders.push(child);
+  return child.pid!;
+}
 
 function git(...args: string[]) {
   // GIT_* from a calling hook (GIT_DIR, GIT_INDEX_FILE) would point the fixture's git at the outer repository.
@@ -116,7 +129,10 @@ beforeEach(() => {
   git("commit", "-q", "-m", "init");
   sha = git("rev-parse", "HEAD");
 });
-afterEach(() => rmSync(join(root, ".."), { recursive: true, force: true }));
+afterEach(() => {
+  for (const h of holders.splice(0)) h.kill("SIGKILL");
+  rmSync(join(root, ".."), { recursive: true, force: true });
+});
 
 type Opts = { env?: Record<string, string>; input?: string };
 function runEnv(opts: Opts = {}) {
@@ -179,11 +195,18 @@ describe("usage and preconditions", () => {
 describe("lock", () => {
   it("exits 3 when a live process holds the lock", () => {
     mkdirSync(join(stub, "lock"));
-    writeFileSync(join(stub, "lock/pid"), String(process.pid));
+    writeFileSync(join(stub, "lock/pid"), String(liveHolder()));
     const r = run(["--no-status", sha]);
     expect(r.code).toBe(3);
     expect(r.err).toContain("another ad-ci run");
     expect(calls().some((c) => c.startsWith("exec"))).toBe(false);
+  });
+
+  it("takes over the lock of a live pid that is not an ad-ci run (a reused pid)", () => {
+    mkdirSync(join(stub, "lock"));
+    writeFileSync(join(stub, "lock/pid"), String(liveHolder("not-the-ci")));
+    expect(run(["--no-status", sha]).code).toBe(0);
+    expect(existsSync(join(stub, "lock"))).toBe(false);
   });
 
   it("takes over the lock of a dead holder and releases it afterwards", () => {
@@ -227,7 +250,7 @@ describe("lock", () => {
 
   it("defaults to $HOME/.cache/ad-ci-local.lock (not CoiledSpring's ci-local.lock)", () => {
     mkdirSync(join(home, ".cache/ad-ci-local.lock"), { recursive: true });
-    writeFileSync(join(home, ".cache/ad-ci-local.lock/pid"), String(process.pid));
+    writeFileSync(join(home, ".cache/ad-ci-local.lock/pid"), String(liveHolder()));
     const r = run(["--no-status", sha], { env: { CI_LOCAL_LOCK: "" } });
     expect(r.code).toBe(3);
     expect(r.err).toContain("another ad-ci run");
@@ -301,12 +324,41 @@ describe("dead-run recovery", () => {
     expect(existsSync(join(stub, "lock"))).toBe(false);
   });
 
-  it("only warns when the recovery post is refused, and the run goes on", () => {
+  it("retries the recovery post once when GitHub refuses it", () => {
     newest(pendingOf(deadId));
     writeFileSync(join(stub, "refuse-error"), "1");
-    const r = run([sha]);
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
+    expect(r.code).toBe(0);
+    expect(posts()[0]).toBe(`${deadSha}|error|ci-local|error: interrupted (run ${deadId}, started ${deadStart})`);
+  });
+
+  it("a --no-status run leaves the dead run in $LOCK.orphan; the next status run recovers it and removes the record", () => {
+    newest(pendingOf(deadId));
+    expect(run(["--no-status", sha]).code).toBe(0);
+    expect(read("lock.orphan").trim()).toBe(`${deadPid} ${deadSha} ${deadStart} status`);
+    expect(run([sha]).code).toBe(0);
+    expect(posts()[0]).toBe(`${deadSha}|error|ci-local|error: interrupted (run ${deadId}, started ${deadStart})`);
+    expect(existsSync(join(stub, "lock.orphan"))).toBe(false);
+  });
+
+  it.each([
+    ["a negative pid", `-1 ${deadSha} 2026-01-01T00:00:00Z status`],
+    ["garbage", "not a record at all"],
+  ])("refuses an orphan record holding %s like a hostile lock record", (_n, rec) => {
+    newest(pendingOf(deadId));
+    writeFileSync(join(stub, "lock.orphan"), `${rec}\n`);
+    rmSync(join(stub, "lock"), { recursive: true });
+    expect(run([sha]).code).toBe(0);
+    expect(posts().some((l) => l.startsWith(`${deadSha}|`))).toBe(false);
+  });
+
+  it("only warns (with gh's message) when the recovery post is refused twice, and the run goes on", () => {
+    newest(pendingOf(deadId));
+    writeFileSync(join(stub, "refuse-error"), "2");
+    const r = run([sha], { env: { CI_LOCAL_RETRY_SLEEP: "0" } });
     expect(r.code).toBe(0);
     expect(r.err).toContain(deadSha);
+    expect(r.err).toContain("HTTP 502");
     expect(posts().some((l) => l.startsWith(`${deadSha}|`))).toBe(false);
     expect(statuses()[0]).toMatch(PENDING_RE);
     expect(statuses().at(-1)).toMatch(/^success\|/);
@@ -520,6 +572,35 @@ describe("isolation from CoiledSpring's local CI", () => {
   });
 });
 
+describe("job gate body", () => {
+  it("fails when next typegen fails, and never runs tsc", () => {
+    const work = join(stub, "work");
+    const bin = join(stub, "gatebin");
+    mkdirSync(join(work, "node_modules/.bin"), { recursive: true });
+    mkdirSync(bin);
+    const body = readFileSync(join(root, "scripts/ci-local/gate.sh"), "utf8").replace("cd /work", `cd ${work}`);
+    expect(body).not.toContain("cd /work");
+    writeFileSync(join(stub, "gate-copy.sh"), body);
+    const fake = (path: string, script: string) => {
+      writeFileSync(path, `#!/bin/bash\n${script}\n`);
+      chmodSync(path, 0o755);
+    };
+    fake(join(bin, "corepack"), 'echo "corepack $*" >>"$STUB_DIR/tool-calls"');
+    fake(join(bin, "pnpm"), 'echo "pnpm $*" >>"$STUB_DIR/tool-calls"\n[[ "$*" == *"next typegen"* ]] && exit 1\nexit 0');
+    fake(join(work, "node_modules/.bin/vitest"), 'echo "vitest $*" >>"$STUB_DIR/tool-calls"');
+    const r = spawnSync("/bin/bash", [join(stub, "gate-copy.sh")], {
+      cwd: stub,
+      encoding: "utf8",
+      env: { ...runEnv(), PATH: `${bin}:${process.env.PATH}` } as NodeJS.ProcessEnv,
+    });
+    expect(r.status).not.toBe(0);
+    const recorded = read("tool-calls");
+    expect(recorded).toContain("next typegen");
+    expect(recorded).not.toContain("tsc");
+    expect(recorded).not.toContain("vitest");
+  });
+});
+
 describe("status hardening", () => {
   const noDocker = () => read("docker-calls");
 
@@ -530,6 +611,36 @@ describe("status hardening", () => {
     expect(r.err).toContain("push it first");
     expect(noDocker()).toBe("");
     expect(statuses()).toEqual([]);
+  });
+
+  it("exits 3 with gh's own message when GitHub cannot be asked (not 'push it first')", () => {
+    writeFileSync(join(stub, "broken-commits"), `${sha}\n`);
+    const r = run([sha]);
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("x509: certificate signed by unknown authority");
+    expect(r.err).not.toContain("push it first");
+    expect(read("docker-calls")).toBe("");
+    expect(statuses()).toEqual([]);
+  });
+
+  it("posts error: <reason> once when Docker does not answer in status mode, before any pending", () => {
+    writeFileSync(join(stub, "info-rc"), "1");
+    const r = run([sha]);
+    expect(r.code).toBe(3);
+    expect(posts()).toEqual([`${sha}|error|ci-local|error: local Docker does not answer (start Docker Desktop)`]);
+  });
+
+  it("a live ci-local.sh holder of another sha gets an error post; of the same sha none", () => {
+    const pid = liveHolder();
+    mkdirSync(join(stub, "lock"));
+    writeFileSync(join(stub, "lock/pid"), `${pid} ${"e".repeat(40)} 2026-01-01T00:00:00Z status\n`);
+    expect(run([sha]).code).toBe(3);
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]).toMatch(new RegExp(`^${sha}\\|error\\|ci-local\\|error: another ad-ci run`));
+    rmSync(join(stub, "posts"));
+    writeFileSync(join(stub, "lock/pid"), `${pid} ${sha} 2026-01-01T00:00:00Z status\n`);
+    expect(run([sha]).code).toBe(3);
+    expect(posts()).toEqual([]);
   });
 
   it("does not ask GitHub about the commit with --no-status", () => {
