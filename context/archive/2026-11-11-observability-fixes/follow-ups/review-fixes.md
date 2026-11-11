@@ -53,6 +53,12 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: S-08 (attempt limit) and S-05 (the digest lists such videos)
    Closed by failed-item-retries (S-08), phase 4: TR-4: `blocked`/`error` stop being retried at `ATTEMPT_LIMIT` and are listed once in the digest; TR-6 half: the `no_captions` 48 h rule is unchanged (already listed).
 
+Closed by automatic-friday-run, light: the wrapper prints `run: ... app_tag=` lines (no SDK version in `summaries`, carried)
+
+Closed by automatic-friday-run, phase 1, zero-channel half: `sources.yaml` `schema` rejects an empty list; truncation stays report-only
+
+Closed by automatic-friday-run, phase 3-4: the wrapper gives transcripts the proxy env-file and the journal keeps the step lines
+
 ## Closed or carried from earlier slices
 
 - Closed: `2026-11-09-transcript-home-proxy` #6 (top-level error without the userinfo scrub): Phase 1, every fatal line goes through `describeError` + `scrubUserinfo`.

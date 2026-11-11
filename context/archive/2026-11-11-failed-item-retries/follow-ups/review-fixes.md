@@ -13,6 +13,8 @@
 4. The limit counts runs, not time: the cron cadence decides how fast 3 attempts pass (daily runs: 3 days).
    Trigger: S-07 (cadence)
 
+Closed by automatic-friday-run, phase 4: the daily timer makes 3 attempts about 3 days
+
 5. `save` throwing inside `summariseOne` (bad verdict CHECK) is not counted as a summary failure; the `skipped reason` path (`findInput` rejects) records nothing.
    Trigger: real logs showing either
 
@@ -34,6 +36,8 @@
 
 8. Kadencja S-07: transcripts i summarise codziennie, digest i wysyłka w piątek; limit 3 = ok. 3 dni (decyzja do wiersza 4.11; doprecyzowuje #4).
    Trigger: S-07
+
+Closed by automatic-friday-run, phase 4: transcripts and summarise run daily, digest and send on Friday
 
 9. Awaria środowiska (blokada IP przy transkryptach, 529/5xx Claude) nigdy nie zużywa prób; partia staje jak przy 429 (decyzja właściciela 2026-11-11, audyt RT-1 w raporcie obserwowalności 2026-11-11_1440 dla S-05/S-08/S-06). Miejsca z raportu: `src/core/db/transcripts.ts` (upsert `attempts + 1` dla `blocked`/`error`, `waitingVideos`), `src/core/run-summarise.ts` `summariseOne` (`recordFailure` poza auth/limit), `src/core/summarise/agent.ts` `attempt` (529/5xx i wyjątek `query` jako `retry`), `src/core/db/digests.ts` `eligible` (claim `no_transcript` po `ATTEMPT_LIMIT`). Film, który pada sam, gdy inne przechodzą, dalej liczy się normalnie. Zamyka też #1.
    Trigger: fix:env-failures-and-unsent-week (przed S-07)

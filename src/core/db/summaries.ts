@@ -18,6 +18,8 @@ export interface SummaryCandidate {
   id: string;
   title: string;
   publishedAt: string;
+  /** When the transcript was stored (`transcripts.last_attempt_at`); the batch counts a failure of one waiting >= STUCK_AFTER_MS at once. */
+  waitingSince: string;
 }
 export interface SummaryInputRow {
   id: string;
@@ -89,7 +91,7 @@ export function createSummaryStore(db: Db): SummaryStore {
      FROM summaries WHERE item_id = ?`,
   );
   const waiting = db.prepare(
-    `SELECT i.id, i.title, i.published_at AS publishedAt
+    `SELECT i.id, i.title, i.published_at AS publishedAt, t.last_attempt_at AS waitingSince
      FROM items i
      JOIN transcripts t ON t.item_id = i.id AND t.status = 'ok'
      LEFT JOIN summaries s ON s.item_id = i.id

@@ -16,6 +16,8 @@ Trigger: a change to `job_image` in `scripts/ci-local.sh`
 
 The engine data under `/opt/ai-digest/root/` is owned by uid 1000 (probably CoiledSpring's `deploy`), and a cron/timer entry must `cd` to the repo root or set `AI_DIGEST_ROOT`.
 
+Closed by automatic-friday-run, phase 3: the units mount `/opt/ai-digest/root` by absolute path, no `cd` needed (the engine uid stays carried)
+
 Trigger: S-07
 
 ## A `ci-local` success overwritten by `error`

@@ -101,7 +101,7 @@ function root(args: string[], env: Record<string, string> = {}) {
 }
 
 describe("ad-ops shim", () => {
-  it.each(["help", "status"])("hands %s to sudo -n on the root script", (cmd) => {
+  it.each(["help", "status", "runs"])("hands %s to sudo -n on the root script", (cmd) => {
     const r = shim(cmd);
     expect(r.code).toBe(0);
     expect(r.log).toContain(`SUDO -n /usr/local/sbin/ad-ops-root ${cmd}`);
@@ -182,6 +182,85 @@ describe("ad-ops-root", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain(`app_tag=${expected}\n`);
     if (expected === "none" || expected === "invalid") expect(r.out).toContain("image_present=unknown\n");
+  });
+
+  describe("runs", () => {
+    const TIMERS = ["ai-digest-daily.timer", "ai-digest-friday.timer", "ai-digest-check.timer"];
+
+    it("is in the help list and rejects arguments with exit 2", () => {
+      expect(root(["help"]).out).toContain("  runs ");
+      expect(root(["runs", "x"]).code).toBe(2);
+      expect(root(["runs", "--all"]).code).toBe(2);
+    });
+
+    it("runs fixed argv only: systemctl show per timer and one journalctl on the wrapper tag", () => {
+      const r = root(["runs"]);
+      expect(r.code).toBe(0);
+      const dry = r.err.split("\n").filter((l) => l.startsWith("DRY:"));
+      expect(dry).toEqual([
+        ...TIMERS.map((t) => `DRY: systemctl show ${t} --property=UnitFileState\\,ActiveState\\,NextElapseUSecRealtime\\,LastTriggerUSec`), // printf %q escapes the commas
+        "DRY: journalctl -t ai-digest-run -o cat --no-pager",
+      ]);
+    });
+
+    it("prints timer state lines and only wrapper run: lines; engine output and control characters are dropped", () => {
+      stub(
+        "systemctl",
+        [
+          'echo "UnitFileState=enabled"',
+          'echo "ActiveState=active"',
+          'echo "NextElapseUSecRealtime=Fri 2026-11-13 06:00:00 CET"',
+          'echo "LastTriggerUSec=n/a"',
+        ].join("\n"),
+      );
+      stub(
+        "journalctl",
+        [
+          'echo "run: mode=daily app_tag=abc start"',
+          'echo "run: error=SECRET-LOOKING raw engine text"',
+          'echo "fetch: channels=3 ok=3"',
+          'printf \'run: mode=friday step=send exit=0 \\033[31mred\\001\\n\'',
+          'echo "  run: mode=check indented"',
+          'echo "run: mode=alert unit=ai-digest-daily.service"',
+          'echo "run: mode=bogus x"',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "systemctl"));
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.code).toBe(0);
+      const lines = r.out.split("\n").filter(Boolean);
+      expect(lines.slice(0, 3)).toEqual(
+        TIMERS.map((t) => `timer=${t} enabled=enabled active=active next=Fri 2026-11-13 06:00:00 CET last=n/a`),
+      );
+      expect(lines.slice(3)).toEqual([
+        "run: mode=daily app_tag=abc start",
+        "run: mode=friday step=send exit=0 [31mred",
+        "run: mode=alert unit=ai-digest-daily.service",
+      ]);
+      expect(r.out).not.toContain("SECRET-LOOKING");
+      expect(r.out).not.toContain("fetch:");
+      expect(r.out).not.toMatch(/[\x00-\x09\x0b-\x1f]/);
+    });
+
+    it("caps each line at 300 characters and keeps only the last 30 matching lines", () => {
+      stub(
+        "journalctl",
+        'for i in $(seq 1 40); do echo "run: mode=daily n=$i"; done\necho "run: mode=daily $(printf \'x%.0s\' $(seq 1 400))"',
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const runLines = r.out.split("\n").filter((l) => l.startsWith("run: "));
+      expect(runLines).toHaveLength(30);
+      expect(runLines.every((l) => l.length <= 300)).toBe(true);
+      expect(runLines[0]).toBe("run: mode=daily n=12");
+    });
+
+    it("without systemd tools every timer reads unknown and the exit is 0", () => {
+      const r = root(["runs"]);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("timer=ai-digest-daily.timer enabled=unknown active=unknown next=unknown last=unknown\n");
+    });
   });
 
   describe("probe-transcripts", () => {

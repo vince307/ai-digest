@@ -7,6 +7,8 @@ export interface WaitingVideo {
   title: string;
   publishedAt: string;
   audioLanguage: string | null;
+  /** When the video was collected (`items.seen_at`); the batch counts a failure of one waiting >= STUCK_AFTER_MS at once. */
+  waitingSince: string;
 }
 
 export interface TranscriptRow {
@@ -63,7 +65,7 @@ export function createTranscriptStore(db: Db): TranscriptStore {
      FROM transcripts WHERE item_id = ?`,
   );
   const waiting = db.prepare(
-    `SELECT i.id, i.title, i.published_at AS publishedAt, i.audio_language AS audioLanguage
+    `SELECT i.id, i.title, i.published_at AS publishedAt, i.audio_language AS audioLanguage, i.seen_at AS waitingSince
      FROM items i LEFT JOIN transcripts t ON t.item_id = i.id
      WHERE i.kind = 'video' AND i.filter_status = 'accepted'
        AND (t.item_id IS NULL
@@ -77,7 +79,7 @@ export function createTranscriptStore(db: Db): TranscriptStore {
        AND t.status IN ('blocked', 'error') AND t.attempts >= ?`,
   );
   const find = db.prepare(
-    `SELECT id, title, published_at AS publishedAt, audio_language AS audioLanguage
+    `SELECT id, title, published_at AS publishedAt, audio_language AS audioLanguage, seen_at AS waitingSince
      FROM items WHERE id = ? AND kind = 'video' AND filter_status = 'accepted'`,
   );
 

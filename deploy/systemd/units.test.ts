@@ -1,0 +1,97 @@
+// Static checks of the S-07 unit files and their listing in the installer. No systemd needed: the offline
+// `systemd-analyze verify` of the same files runs in deploy/ops/install-ops.test.sh.
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const DIR = resolve("deploy/systemd");
+const read = (name: string) => readFileSync(resolve(DIR, name), "utf8");
+
+const UNITS = [
+  "ai-digest-daily.service",
+  "ai-digest-daily.timer",
+  "ai-digest-friday.service",
+  "ai-digest-friday.timer",
+  "ai-digest-check.service",
+  "ai-digest-check.timer",
+  "ai-digest-alert@.service",
+];
+const RUN_SERVICES = ["daily", "friday", "check"];
+const values = (text: string, key: string) =>
+  text
+    .split("\n")
+    .filter((l) => l.startsWith(`${key}=`))
+    .map((l) => l.slice(key.length + 1));
+
+describe("unit files", () => {
+  it("the directory holds exactly the seven units, the wrapper and its tests", () => {
+    const units = readdirSync(DIR).filter((f) => /\.(service|timer)$/.test(f));
+    expect(units.sort()).toEqual([...UNITS].sort());
+  });
+
+  it.each(RUN_SERVICES)("%s service: oneshot wrapper call, OnFailure alert, journal identity", (mode) => {
+    const t = read(`ai-digest-${mode}.service`);
+    expect(values(t, "Type")).toEqual(["oneshot"]);
+    expect(values(t, "ExecStart")).toEqual([`/usr/local/sbin/ai-digest-run ${mode}`]);
+    expect(values(t, "OnFailure")).toEqual(["ai-digest-alert@%n.service"]);
+    expect(values(t, "SyslogIdentifier")).toEqual(["ai-digest-run"]);
+    expect(values(t, "After")[0]).toContain("network-online.target");
+  });
+
+  it("service timeouts: daily 3 h, friday 2 h, check and alert 10 min", () => {
+    expect(values(read("ai-digest-daily.service"), "TimeoutStartSec")).toEqual(["3h"]);
+    expect(values(read("ai-digest-friday.service"), "TimeoutStartSec")).toEqual(["2h"]);
+    expect(values(read("ai-digest-check.service"), "TimeoutStartSec")).toEqual(["10min"]);
+    expect(values(read("ai-digest-alert@.service"), "TimeoutStartSec")).toEqual(["10min"]);
+  });
+
+  it("the alert template has no OnFailure and passes the failed unit name", () => {
+    const t = read("ai-digest-alert@.service");
+    expect(values(t, "OnFailure")).toEqual([]);
+    expect(values(t, "ExecStart")).toEqual(["/usr/local/sbin/ai-digest-run alert %i"]);
+  });
+
+  it("the check service neither requires nor orders itself after the run services", () => {
+    const t = read("ai-digest-check.service");
+    expect(t).not.toMatch(/ai-digest-(daily|friday)/);
+    expect(t).not.toMatch(/^(Requires|BindsTo|Requisite)=/m);
+  });
+
+  it.each([
+    ["daily", ["*-*-* 05:00 Europe/Warsaw"]],
+    ["friday", ["Fri *-*-* 06:00 Europe/Warsaw", "Fri *-*-* 07:30 Europe/Warsaw"]],
+    ["check", ["Fri *-*-* 09:15 Europe/Warsaw"]],
+  ])("%s timer: calendars, Persistent, WantedBy", (name, calendars) => {
+    const t = read(`ai-digest-${name}.timer`);
+    expect(values(t, "OnCalendar")).toEqual(calendars);
+    expect(values(t, "Persistent")).toEqual(["true"]);
+    expect(values(t, "WantedBy")).toEqual(["timers.target"]);
+  });
+
+  it("no unit forces a run, names a week label or gives send an argument", () => {
+    for (const u of UNITS) {
+      const exec = values(read(u), "ExecStart").join("\n");
+      expect(exec, u).not.toContain("--force");
+      expect(exec, u).not.toMatch(/\bsend\b/);
+      expect(exec, u).not.toMatch(/\d{4}-W\d{2}/);
+      expect(read(u), u).not.toContain("--force");
+    }
+  });
+
+  it("install-ops.sh lists exactly these seven units", () => {
+    const sh = readFileSync(resolve("deploy/ops/install-ops.sh"), "utf8");
+    const block = /UNITS=\(([^)]*)\)/.exec(sh);
+    expect(block).not.toBeNull();
+    const listed = (block?.[1] ?? "").split(/\s+/).filter(Boolean);
+    expect(listed.sort()).toEqual([...UNITS].sort());
+  });
+
+  it("install-ops.sh never enables or starts anything", () => {
+    const sh = readFileSync(resolve("deploy/ops/install-ops.sh"), "utf8");
+    const code = sh
+      .split("\n")
+      .filter((l) => !l.trimStart().startsWith("#"))
+      .join("\n");
+    expect(code).not.toMatch(/systemctl\s+(enable|start|restart|reenable|link)\b/);
+  });
+});

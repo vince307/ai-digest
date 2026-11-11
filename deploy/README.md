@@ -2,16 +2,17 @@
 
 Ten runbook prowadzi maintainera przez pierwszą instalację wąskiego dostępu agenta (konto `ad-ops`) na tym samym VPS, na którym działa CoiledSpring, oraz przez pobranie obrazu silnika z GHCR. Kroki 2–9 wykonuje człowiek, po zmergowaniu PR-a `vps-agent-ops`; żaden krok nie wymaga wklejania sekretu do repozytorium ani do czatu. Komendy oznaczone „Mac” działają na Macu maintainera, „serwer” — jako `root` na VPS (przez tailnet).
 
-Zakres: dostęp agenta tylko do odczytu (`status`, `probe-transcripts`), obraz silnika i wdrożenie przez workflow `Deploy` (konto `ad-deploy`, § 13). Harmonogram (timer) należy do S-07.
+Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`), obraz silnika, wdrożenie przez workflow `Deploy` (konto `ad-deploy`, § 13) i harmonogram (timery systemd, § 15).
 
 ## 1. Co jest w katalogu
 
 | Plik                                | Rola                                                                                                         |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `deploy/ops/ad-ops`                 | wymuszona komenda konta `ad-ops` (`/usr/local/sbin/ad-ops`): filtruje znaki i słowa, woła skrypt roota        |
-| `deploy/ops/ad-ops-root`            | jedyny kod, który `ad-ops` uruchamia jako root (`/usr/local/sbin/ad-ops-root`); allowlista: `help`, `status`, `probe-transcripts` |
+| `deploy/ops/ad-ops-root`            | jedyny kod, który `ad-ops` uruchamia jako root (`/usr/local/sbin/ad-ops-root`); allowlista: `help`, `status`, `runs`, `probe-transcripts` |
 | `/opt/ai-digest/transcript-proxy`   | plik roota na serwerze (nie w repozytorium): adres pośrednika domowego dla sondy transkryptów, § 14; brak pliku = bez pośrednika |
-| `deploy/ops/install-ops.sh`         | instalator (jako root): użytkownik, oba skrypty, jedna reguła sudo, blok `Match User ad-ops` w `sshd`        |
+| `deploy/ops/install-ops.sh`         | instalator (jako root): użytkownik, oba skrypty, jedna reguła sudo, blok `Match User ad-ops` w `sshd`, wrapper `ai-digest-run` i jednostki systemd (nigdy ich nie włącza); czyta `deploy/systemd/` obok `deploy/ops/` |
+| `deploy/systemd/`                   | wrapper `ai-digest-run.sh` (`/usr/local/sbin/ai-digest-run`), jednostki `ai-digest-{daily,friday,check}.{service,timer}` i `ai-digest-alert@.service`, § 15 |
 | `deploy/ops/*.test.*`               | testy: Vitest (shim, skrypt roota) i test instalatora w kontenerze Ubuntu 24.04                              |
 | `scripts/prod-common.sh`, `scripts/prod-current-sha.sh` | po stronie Maca: `ssh ad-ops status` -> pełny sha produkcji (`PROD_CURRENT_SHA_CMD`, krok 9)   |
 | `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf` | obraz silnika (Node 22, yt-dlp, binarka Claude z SDK)                                       |
@@ -44,7 +45,7 @@ rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy
 ssh root@<host>.<tailnet>.ts.net 'bash /root/ai-digest-deploy/ops/install-ops.sh'
 ```
 
-Przeczytaj linie `install-ops: changed: …` i `install-ops: ok: …`. Przy pierwszym uruchomieniu zobaczysz m.in. `created user ad-ops`, dwa skrypty w `/usr/local/sbin`, plik sudoers i `reloaded ssh.service`, a na końcu uwagę, że `authorized_keys` jest pusty (to następny krok). Drugie uruchomienie kończy się `done: no changes`. Powtórz ten krok po każdej późniejszej zmianie w `deploy/ops/` — CI niczego tu nie wdraża, granica uprawnień zmienia się tylko ręką człowieka.
+Przeczytaj linie `install-ops: changed: …` i `install-ops: ok: …`. Przy pierwszym uruchomieniu zobaczysz m.in. `created user ad-ops`, dwa skrypty w `/usr/local/sbin`, plik sudoers i `reloaded ssh.service`, a na końcu uwagę, że `authorized_keys` jest pusty (to następny krok). Drugie uruchomienie kończy się `done: no changes`. Powtórz ten krok po każdej późniejszej zmianie w `deploy/ops/` albo `deploy/systemd/` (jednostki harmonogramu, § 15) — CI niczego tu nie wdraża, granica uprawnień zmienia się tylko ręką człowieka.
 
 ## 4. `authorized_keys`
 
@@ -169,7 +170,7 @@ install -d -o 1000 -g 1000 -m 755 /opt/ai-digest/root
 install -o 1000 -g 1000 -m 644 /tmp/sources.yaml /opt/ai-digest/root/sources.yaml && rm /tmp/sources.yaml
 ```
 
-Przykładowy jednorazowy przebieg (tylko informacyjnie; harmonogram to S-07):
+Przykładowy jednorazowy przebieg (ręczny; harmonogram to § 15):
 
 ```bash
 # serwer
@@ -182,7 +183,8 @@ docker run --rm --env-file /opt/ai-digest/secrets.env -v /opt/ai-digest/root:/sr
 Z Maca (nowy terminal, alias z kroku 5):
 
 ```bash
-ssh ad-ops help                 # lista komend: help, status, probe-transcripts
+ssh ad-ops help                 # lista komend: help, status, runs, probe-transcripts
+ssh ad-ops runs                 # timer=<jednostka> enabled= active= next= last= oraz ostatnie linie `run:` z dziennika
 ssh ad-ops status               # app_tag=<sha>, image=ghcr.io/vince307/ai-digest, image_present=yes
 ssh ad-ops probe-transcripts    # sonda transkryptów, zob. § 12 (bez APP_TAG: kod 1)
 echo "exit=$?"
@@ -214,7 +216,7 @@ Następnie ustaw `PROD_CURRENT_SHA_CMD="scripts/prod-current-sha.sh"` w `context
 ## 10. Utrzymanie i odwołanie
 
 - **Odwołanie dostępu**: usuń linię klucza z `/home/ad-ops/.ssh/authorized_keys` (działa natychmiast). Pełne usunięcie: `rm /etc/sudoers.d/ai-digest-ops /etc/ssh/sshd_config.d/61-ai-digest-ops.conf /usr/local/sbin/ad-ops /usr/local/sbin/ad-ops-root`, `systemctl reload ssh`, `userdel -r ad-ops`. Konto wdrożeniowe tak samo: linia klucza w `/home/ad-deploy/.ssh/authorized_keys` (plus usunięcie zmiennej `DEPLOY_ENABLED`, § 13), a pełne usunięcie to `/etc/sudoers.d/ai-digest-deploy`, `/etc/ssh/sshd_config.d/62-ai-digest-deploy.conf`, `/usr/local/sbin/ad-deploy`, `/usr/local/sbin/ad-deploy-root` i `userdel -r ad-deploy`.
-- **Zmiana wrappera** (`deploy/ops/*`): CI jej nie wdraża — po merge'u powtórz krok 3.
+- **Zmiana wrappera** (`deploy/ops/*`, `deploy/systemd/*`): CI jej nie wdraża — po merge'u powtórz krok 3 (kopiuj cały `deploy/`, instalator potrzebuje `deploy/systemd/` obok `deploy/ops/`).
 - **Aktualizacja yt-dlp lub binarki Claude**: PR podnoszący `YTDLP_VERSION` (razem z sumą kontrolną w `Dockerfile`); binarka Claude przychodzi z `@anthropic-ai/claude-agent-sdk` z `package.json`, więc jej aktualizacja to podbicie SDK (wersja binarki w `scripts/image-smoke.sh`). `scripts/image-smoke.sh` trzyma obie wersje jako literały.
 - **Koszty**: minuty Actions są wspólne z CoiledSpring i limitowane; `CI` i `Image` startują tylko z ręcznego dispatchu, a `Deploy` robi pracę dopiero po włączeniu `DEPLOY_ENABLED` (każdy status `ci-local` tworzy przebieg `Deploy`, którego zadania `build` i `deploy` są pominięte i nie zużywają minut runnera; krótkie zadanie `decide` startuje tylko na dispatchu i na statusie `ci-local` `success` i zużywa kilka sekund, żeby wyjaśnić wynik, patrz § 13). Na serwerze `ad-deploy-root` trzyma łącznie 3 obrazy `ghcr.io/vince307/ai-digest:<sha>` (zawsze bieżący `APP_TAG` i poprzedni `PREV_TAG`, resztę do limitu wybiera od najnowszych); wersje w GHCR przybywają z każdym wdrożeniem i nic ich tam nie usuwa — czyść je ręcznie (GitHub -> Packages -> `ai-digest` -> Versions).
 
@@ -349,3 +351,57 @@ Kolejność: najpierw kroki z § 13 (F-02, wdrożenie przez `Deploy`), potem pon
 7. **Zamknięcie**: po zielonej sondzie (kod 0) zamknij Open Question 2 w PRD przez `/10x-prd`, a F-03 w mapie drogowej przez `/10x-roadmap`.
 
 Zapasowo, płatny pośrednik: ten sam plik z linią `http://<user>:<pass>@<host>:<port>` (host jako nazwa DNS dostawcy; znaki dozwolone jak wyżej, hasło z `%` trzeba wygenerować od nowa). Poświadczenia żyją tylko w tym pliku (root, `0600`), nie w `secrets.env`; potem krok 6. Kroki 1 i 3 dla Pi pomijasz, a po zmianie pliku nie trzeba reinstalacji ani nowego obrazu.
+
+## 15. Harmonogram (S-07)
+
+Co biegnie i kiedy (czas `Europe/Warsaw`, `Persistent=true`: po wyłączonym serwerze zaległy start nadrabia się po włączeniu):
+
+| Timer                   | Kiedy                | Co robi (`ai-digest-run <tryb>`)                                                        |
+| ----------------------- | -------------------- | --------------------------------------------------------------------------------------- |
+| `ai-digest-daily.timer`  | codziennie 05:00     | `fetch`, `transcripts`, `summarise` (każdy krok biegnie, nawet gdy poprzedni się nie udał) |
+| `ai-digest-friday.timer` | piątek 06:00 i 07:30 | `build-digest`, potem automatyczny `send` (07:30 to ponowienie: gdy tydzień wysłany, nic nie robi) |
+| `ai-digest-check.timer`  | piątek 09:15         | `check-sent`: czy bieżący tydzień został wysłany; jeśli nie, kod 1 i mail z alarmem        |
+
+Reguły:
+
+- Kod wyjścia jednostki to najgorszy kod kroku (0/1/2), 3 = wrapper nie mógł uruchomić kroku (brak `APP_TAG`, obrazu, `secrets.env`, zajęta blokada, nieprawidłowy plik pośrednika — wtedy pominięty jest tylko krok `transcripts`, pozostałe idą dalej). Piątek lub kontrola uruchomione od poniedziałku do czwartku (`missed`) kończą się kodem 1. Sam alert kończy się kodem 3 bez maila, gdy nie ma `secrets.env` ani żadnego lokalnego obrazu silnika; przy zepsutym `APP_TAG` bierze najnowszy lokalny obraz (`fallback image=`). Każdy kod różny od 0 uruchamia `ai-digest-alert@<jednostka>.service` (`OnFailure=`), który wysyła mail z końcówką dziennika jednostki przez `notify-failure` (te same zmienne SMTP co `send`, żaden sekret w treści).
+- Zaległy start w poniedziałek-czwartek nic nie wysyła: tryby `friday` i `check` w tych dniach drukują `missed` i kończą się kodem 1 (mail z alarmem). Tydzień wysyłasz wtedy ręcznie: `build-digest`, potem `send <tydzień>` (§ 7).
+- Niezależna kontrola (`check`) działa na tym samym VPS, więc nie zaalarmuje, gdy cały serwer albo jego wychodzący SMTP nie działa, a jej własny timer nie jest nikim monitorowany. To świadomie słabsze niż literalny FR-012; kontrola poza serwerem to follow-up w `context/changes/automatic-friday-run/follow-ups/review-fixes.md`.
+- Wdrożenie nowego obrazu nie wymaga reinstalacji: wrapper czyta `APP_TAG` z `/opt/ai-digest/deploy.env` przy każdym uruchomieniu. Zmiana w `deploy/systemd/` wymaga ponownego uruchomienia instalatora (jak w § 3). Pośrednik transkryptów jest czytany z `/opt/ai-digest/transcript-proxy` (§ 14), nigdy z repozytorium.
+
+Instalacja (maintainer, root; agent tego nie robi). Skopiuj cały `deploy/` z `main` po merge'u (nie tylko `deploy/ops/`):
+
+```bash
+# Mac, w świeżym checkoucie main
+git checkout main && git pull
+rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/
+# serwer, jako root
+bash /root/ai-digest-deploy/ops/install-ops.sh     # linie `install-ops: changed: …`, na końcu `done`
+systemctl --version | head -n 1                    # wersja >= 251; niżej alarm bierze ostatnie 6 h dziennika jednostki
+systemctl enable --now ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer
+systemctl list-timers 'ai-digest-*'                # następne starty: 05:00, pt 06:00/07:30, pt 09:15 (Warsaw)
+```
+
+Instalator kopiuje wrapper i jednostki, robi `daemon-reload` tylko przy zmianie jednostki i niczego nie włącza; `enable` to osobny, jawny krok powyżej. Drugie uruchomienie kończy się `done: no changes`.
+
+Próba alarmu (przed pierwszym piątkiem): jeden mail „AI Digest — alarm” bez żadnej wartości sekretu:
+
+```bash
+# serwer, jako root
+systemctl start ai-digest-alert@ai-digest-check.service
+journalctl -u ai-digest-alert@ai-digest-check.service -n 20 --no-pager
+```
+
+Obserwacja pierwszego dziennego przebiegu (05:00 następnego dnia albo ręcznie `systemctl start ai-digest-daily.service`):
+
+```bash
+# serwer, jako root
+journalctl -u ai-digest-daily.service --since today --no-pager      # linie `run: mode=daily app_tag=… start`, `step=… exit=…`
+journalctl -t ai-digest-run --since today --no-pager                # to samo po identyfikatorze
+# Mac
+ssh ad-ops runs                                                     # stan timerów i ostatnie linie `run:`
+```
+
+W pierwszym przebiegu sprawdź: `summarise` bez błędu logowania (tylko `CLAUDE_CODE_OAUTH_TOKEN`), wiersze `transcripts` `ok` albo `blocked` z pośrednikiem, liczby `exhausted=`; mail z awarią, jeśli był, przyszedł raz. W pierwszy piątek: digest w skrzynce do 09:00, `journalctl -u ai-digest-friday.service` z `send: week=<etykieta> sent`, przebieg 07:30 bez skutku (`already sent`), `journalctl -u ai-digest-check.service` z `check: week=<etykieta> sent at …` i bez maila z alarmem.
+
+Wyłączenie: `systemctl disable --now ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer`. Ręczny przebieg dowolnego trybu: `systemctl start ai-digest-daily.service` (albo `-friday`, `-check`); `ssh ad-ops runs` niczego nie uruchamia, tylko pokazuje stan.

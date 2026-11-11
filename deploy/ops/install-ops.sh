@@ -7,7 +7,10 @@
 # `root` and `ad-ops` is compared before and after each drop-in (previous state restored on any difference).
 # Run as root by the maintainer from a copy of deploy/ on the server; every step is skipped when already satisfied.
 # Never touches authorized_keys contents, and never creates deploy.env, secrets.env or root/ (the runbook does).
-# Test: deploy/ops/install-ops.test.sh (Ubuntu 24.04 container, no Docker or systemd). Bash 3.2 compatible.
+# Also installs the schedule (S-07; deploy/README.md § 15): the root wrapper deploy/systemd/ai-digest-run.sh as
+# /usr/local/sbin/ai-digest-run and the seven units in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
+# enables or starts a timer: that is the maintainer's explicit command.
+# Test: deploy/ops/install-ops.test.sh (Ubuntu 24.04 container, systemd tools installed but not PID 1; no Docker). Bash 3.2 compatible.
 set -euo pipefail
 
 OPS_USER="ad-ops"
@@ -46,6 +49,12 @@ fi
 src_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 for f in ad-ops ad-ops-root ad-deploy ad-deploy-root; do
   [[ -f "$src_dir/$f" ]] || die "$src_dir/$f missing (run from a copy of deploy/)"
+done
+UNITS=(ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer
+  ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service)
+UNIT_DIR="/etc/systemd/system"
+for f in ai-digest-run.sh "${UNITS[@]}"; do
+  [[ -f "$src_dir/../systemd/$f" ]] || die "$src_dir/../systemd/$f missing (run from a copy of deploy/)"
 done
 
 tmp_dir="$(mktemp -d)"
@@ -291,6 +300,32 @@ if install_file "$tmp_dir/sshd.deploy.conf" "$DEPLOY_SSHD_FILE" 644 root:root; t
 else
   ok "$DEPLOY_SSHD_FILE"
 fi
+
+# --- Schedule (S-07): wrapper and units; files and daemon-reload only, nothing is enabled or started -------------------
+
+units_changed=0
+if install_file "$src_dir/../systemd/ai-digest-run.sh" "$SBIN/ai-digest-run" 755 root:root; then
+  changed "$SBIN/ai-digest-run"
+else
+  ok "$SBIN/ai-digest-run"
+fi
+for f in "${UNITS[@]}"; do
+  if install_file "$src_dir/../systemd/$f" "$UNIT_DIR/$f" 644 root:root; then
+    changed "$UNIT_DIR/$f"
+    units_changed=1
+  else
+    ok "$UNIT_DIR/$f"
+  fi
+done
+if ((units_changed == 1)); then
+  if [[ -d /run/systemd/system ]]; then
+    systemctl daemon-reload || die "systemctl daemon-reload failed"
+    changed "systemctl daemon-reload"
+  else
+    log "note: systemd is not PID 1 here; run systemctl daemon-reload on the server"
+  fi
+fi
+log "note: timers are not enabled; enable them with the commands in deploy/README.md § 15"
 
 if [[ ! -s "$ops_home/.ssh/authorized_keys" ]]; then
   log "note: $ops_home/.ssh/authorized_keys is empty; add the agent key with restrict,command=\"$SBIN/ad-ops\" (deploy/README.md § 4)"

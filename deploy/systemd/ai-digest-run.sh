@@ -1,0 +1,366 @@
+#!/usr/bin/env bash
+# ai-digest-run: the root wrapper the systemd units start (deploy/README.md § 15). Installed to
+# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | alert <unit>.
+#   daily   fetch, transcripts, summarise (each step runs whatever an earlier one exited); lock wait 1800 s
+#   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
+#   check   timer lines, then check-sent (no lock, no secrets.env)
+#   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
+# Exit: the worst step exit (0/1/2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
+# missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
+# check run started Monday to Thursday (`missed`) and for a call that is not root; 2 usage.
+# Nothing in $APP_DIR is sourced. SECRETS: secrets.env reaches only fetch, summarise, send and notify-failure, through
+# docker --env-file; the proxy value reaches only the transcripts container, through a root-only temporary --env-file
+# written with bash builtins; neither is ever an argument or printed. No step ever gets --force or a week label.
+# Tests: AI_DIGEST_RUN_DRY_RUN=1 (no root check, owner check = invoking user), AI_DIGEST_RUN_APP_DIR, and
+# AI_DIGEST_RUN_TEST_PATH (dry-run only, prepended to PATH). Bash 3.2 compatible.
+set -euf -o pipefail
+
+APP_DIR="${AI_DIGEST_RUN_APP_DIR:-/opt/ai-digest}"
+DRY_RUN="${AI_DIGEST_RUN_DRY_RUN:-0}"
+IMAGE="ghcr.io/vince307/ai-digest"
+SAFE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+if [[ "$DRY_RUN" == 1 && -n "${AI_DIGEST_RUN_TEST_PATH:-}" ]]; then
+  export PATH="$AI_DIGEST_RUN_TEST_PATH:$SAFE_PATH"
+else
+  export PATH="$SAFE_PATH"
+fi
+export LC_ALL=C
+if [[ "$DRY_RUN" == 1 ]]; then
+  exec 3>&2
+fi
+
+usage() {
+  echo "usage: ai-digest-run daily | friday | check | alert <ai-digest-daily|friday|check.service>" >&2
+  exit 2
+}
+
+# run <cmd>...: the one place a command is executed; in dry-run it is also printed to fd 3.
+run() {
+  if [[ "$DRY_RUN" == 1 ]]; then
+    {
+      printf 'DRY:'
+      printf ' %q' "$@"
+      printf '\n'
+    } >&3
+  fi
+  "$@"
+}
+
+# deploy.env is root-owned data, never sourced: read one key, print it only when it is a full commit sha.
+read_tag() {
+  local value=""
+  if [[ -f "$APP_DIR/deploy.env" ]]; then
+    value="$(sed -n "s/^[[:space:]]*$1=//p" "$APP_DIR/deploy.env" | tail -n 1)"
+    value="${value%\"}"
+    value="${value#\"}"
+  fi
+  if [[ -z "$value" ]]; then
+    echo "none"
+  elif [[ "$value" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "$value"
+  else
+    echo "invalid"
+  fi
+}
+
+# Set by read_proxy_file and the steps.
+PROXY_STATE="none"
+PROXY_REASON=""
+PROXY_VALUE=""
+ENV_FILE=""
+MODE=""
+TAG=""
+WORST=0
+
+# read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
+# deploy/ops/ad-ops-root; a test keeps the two identical).
+read_proxy_file() {
+  local f="$APP_DIR/transcript-proxy" owner=0 line="" size
+  local re='^http://(([A-Za-z0-9._~-]{1,64}):([A-Za-z0-9._~-]{1,128})@)?([^:@/]+):([0-9]+)/?$'
+  local host port dns='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
+  local ip='^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$'
+  PROXY_STATE="invalid"
+  PROXY_REASON=""
+  PROXY_VALUE=""
+  if [[ -L "$f" ]]; then
+    PROXY_REASON="symlink"
+    return 0
+  fi
+  if [[ ! -e "$f" ]]; then
+    PROXY_STATE="none"
+    return 0
+  fi
+  if [[ ! -f "$f" ]]; then
+    PROXY_REASON="not a regular file"
+    return 0
+  fi
+  if [[ "$DRY_RUN" == 1 ]]; then
+    owner="$EUID"
+  fi
+  if [[ -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
+    PROXY_REASON="not owned by root"
+    return 0
+  fi
+  if [[ -n "$(find "$f" -maxdepth 0 \( -perm -g=r -o -perm -g=w -o -perm -g=x -o -perm -o=r -o -perm -o=w -o -perm -o=x \))" ]]; then
+    PROXY_REASON="group/other access"
+    return 0
+  fi
+  size="$(wc -c <"$f")"
+  if ((size > 512)); then
+    PROXY_REASON="bad value"
+    return 0
+  fi
+  # Exactly one line (a final newline is allowed); the second read must hit EOF.
+  {
+    IFS= read -r line || true
+    if IFS= read -r _; then
+      line=""
+    fi
+  } <"$f"
+  if [[ -z "$line" ]]; then
+    PROXY_REASON="not one line"
+    return 0
+  fi
+  PROXY_REASON="bad value"
+  [[ "$line" =~ $re ]] || return 0
+  host="${BASH_REMATCH[4]}"
+  port="${BASH_REMATCH[5]}"
+  if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || ((port > 65535)); then
+    return 0
+  fi
+  if [[ "$host" =~ $ip ]]; then
+    # Only the tailnet range 100.64.0.0/10; every octet at most 255.
+    if ((BASH_REMATCH[1] != 100 || BASH_REMATCH[2] < 64 || BASH_REMATCH[2] > 127 || BASH_REMATCH[3] > 255 || BASH_REMATCH[4] > 255)); then
+      return 0
+    fi
+  elif [[ ! "$host" =~ $dns ]]; then
+    return 0
+  fi
+  PROXY_STATE="set"
+  PROXY_REASON=""
+  PROXY_VALUE="$line"
+}
+
+cleanup() {
+  if [[ -n "$ENV_FILE" ]]; then
+    rm -f "$ENV_FILE"
+    ENV_FILE=""
+  fi
+}
+
+die() {
+  echo "run: mode=$MODE $1"
+  exit 3
+}
+
+# finish: the final line; the exit code was already decided.
+finish() {
+  echo "run: mode=$MODE exit=$1"
+  exit "$1"
+}
+
+# Weekday gate: Friday and check proceed only Friday to Sunday (same ISO week as the Friday slot).
+weekday_gate() {
+  local wd
+  wd="$(TZ=Europe/Warsaw date +%u)"
+  case "$wd" in
+    5 | 6 | 7) return 0 ;;
+  esac
+  echo "run: mode=$MODE missed: started on weekday $wd after the Friday slot; run build-digest and send by hand"
+  exit 1
+}
+
+# resolve_tag: sets TAG from deploy.env and checks the image; dies (exit 3) otherwise.
+resolve_tag() {
+  local err
+  TAG="$(read_tag APP_TAG)"
+  if [[ "$TAG" == none || "$TAG" == invalid ]]; then
+    die "no valid APP_TAG in $APP_DIR/deploy.env (deploy/README.md § 6)"
+  fi
+  if ! err="$(run docker image inspect --format '{{.Id}}' "$IMAGE:$TAG" 2>&1 >/dev/null)"; then
+    err="${err%%$'\n'*}"
+    die "image $IMAGE:$TAG not present or not readable ($(printf '%s' "$err" | tr -cd '[:print:]' | cut -c1-120))"
+  fi
+}
+
+need_secrets() {
+  [[ -f "$APP_DIR/secrets.env" ]] || die "missing $APP_DIR/secrets.env (deploy/README.md § 7)"
+}
+
+# step <name> <secrets yes|no> <proxy yes|no> <timeout s> <engine args>...: one hardened engine container. Prints the
+# step line, folds the exit into WORST (anything above 2 counts as 2).
+step() {
+  local name="$1" secrets="$2" useproxy="$3" tmo="$4" rc=0 started=$SECONDS
+  shift 4
+  local -a envargs=() proxyargs=()
+  if [[ "$secrets" == yes ]]; then
+    envargs=(--env-file "$APP_DIR/secrets.env")
+  fi
+  if [[ "$useproxy" == yes && "$PROXY_STATE" == set ]]; then
+    umask 077
+    ENV_FILE="$(mktemp "$APP_DIR/.run-env.XXXXXX")"
+    {
+      printf 'HTTPS_PROXY=%s\n' "$PROXY_VALUE"
+      printf 'HTTP_PROXY=%s\n' "$PROXY_VALUE"
+      printf 'NO_PROXY=localhost,127.0.0.1\n'
+      printf 'NODE_USE_ENV_PROXY=1\n'
+      printf 'NODE_OPTIONS=--disable-warning=UNDICI-EHPA\n'
+    } >"$ENV_FILE"
+    proxyargs=(--env-file "$ENV_FILE")
+  fi
+  run docker rm -f "ai-digest-run-$name" >/dev/null 2>&1 || true
+  run timeout --kill-after=30 "$tmo" docker run --rm --name "ai-digest-run-$name" --pull never --read-only \
+    --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 \
+    --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 \
+    ${envargs[@]+"${envargs[@]}"} -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    -v "$APP_DIR/root:/srv/ai-digest" ${proxyargs[@]+"${proxyargs[@]}"} "$IMAGE:$TAG" "$@" || rc=$?
+  # timeout kills only the docker client; remove the container so the next step never shares the database with it.
+  if ((rc == 124 || rc == 137)); then
+    run docker rm -f "ai-digest-run-$name" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$ENV_FILE" ]]; then
+    rm -f "$ENV_FILE"
+    ENV_FILE=""
+  fi
+  echo "run: mode=$MODE step=$name exit=$rc seconds=$((SECONDS - started))"
+  LAST_RC="$rc"
+  if ((rc > 2)); then
+    rc=2
+  fi
+  if ((rc > WORST)); then
+    WORST="$rc"
+  fi
+}
+LAST_RC=0
+
+lock() {
+  local wait="$1"
+  exec 9>"$APP_DIR/.run.lock"
+  if ! flock -w "$wait" 9; then
+    die "lock busy"
+  fi
+  # Under the lock: leftovers of a SIGKILLed run (the script runs with set -f, so no glob).
+  find "$APP_DIR" -maxdepth 1 -name '.run-env.*' -type f -delete
+}
+
+mode_daily() {
+  resolve_tag
+  need_secrets
+  read_proxy_file
+  lock 1800
+  echo "run: mode=daily app_tag=$TAG start"
+  step fetch yes no 900 fetch
+  if [[ "$PROXY_STATE" == invalid ]]; then
+    echo "run: mode=daily step=transcripts skipped (invalid $APP_DIR/transcript-proxy: $PROXY_REASON; deploy/README.md § 14)"
+    WORST=3
+  else
+    step transcripts no yes 3600 transcripts
+  fi
+  step summarise yes no 3600 summarise
+  PROXY_VALUE=""
+  finish "$WORST"
+}
+
+mode_friday() {
+  weekday_gate
+  resolve_tag
+  need_secrets
+  lock 4800
+  echo "run: mode=friday app_tag=$TAG start"
+  step build-digest no no 300 build-digest
+  if ((LAST_RC >= 2)); then
+    echo "run: mode=friday step=send skipped (build-digest exit $LAST_RC)"
+  else
+    step send yes no 300 send
+  fi
+  finish "$WORST"
+}
+
+timer_line() {
+  local en ac
+  en="$(systemctl is-enabled "$1" 2>/dev/null || true)"
+  ac="$(systemctl is-active "$1" 2>/dev/null || true)"
+  echo "run: timer=$1 enabled=${en:-unknown} active=${ac:-unknown}"
+}
+
+mode_check() {
+  weekday_gate
+  resolve_tag
+  echo "run: mode=check app_tag=$TAG start"
+  timer_line ai-digest-daily.timer
+  timer_line ai-digest-friday.timer
+  step check-sent no no 120 check-sent
+  finish "$WORST"
+}
+
+# fallback_image: sets TAG to the newest local image of this repository whose tag is 40 hex (docker lists newest first).
+fallback_image() {
+  local t=""
+  t="$(run docker image ls --format '{{.Tag}}' "$IMAGE" 2>/dev/null | grep -E '^[0-9a-f]{40}$' | head -n 1 || true)"
+  [[ -n "$t" ]] || die "no local engine image; no failure mail can be sent"
+  TAG="$t"
+  echo "run: mode=alert fallback image=$TAG ($1)"
+}
+
+mode_alert() {
+  local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
+  case "$unit" in
+    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service) ;;
+    *) echo "run: mode=alert unknown unit" >&2; exit 2 ;;
+  esac
+  [[ "$status" =~ ^[A-Za-z0-9_.-]{1,32}$ ]] || status="unknown"
+  need_secrets
+  t="$(read_tag APP_TAG)"
+  if [[ "$t" == none || "$t" == invalid ]]; then
+    fallback_image "APP_TAG $t"
+  elif run docker image inspect --format '{{.Id}}' "$IMAGE:$t" >/dev/null 2>&1; then
+    TAG="$t"
+  else
+    fallback_image "image $t absent"
+  fi
+  echo "run: mode=alert app_tag=$TAG start"
+  local started=$SECONDS
+  # One container name per failed unit: two alerts close together must not remove each other's container.
+  run docker rm -f "ai-digest-run-notify-failure-${unit%.service}" >/dev/null 2>&1 || true
+  if [[ "$id" =~ ^[0-9a-f]{32}$ ]]; then
+    { run journalctl "_SYSTEMD_INVOCATION_ID=$id" -o cat --no-pager || true; } | tail -n 500 |
+      alert_container "$unit" "$status" || rc=$?
+  else
+    echo "run: mode=alert no MONITOR_INVOCATION_ID (systemd < 251); mailing the last 6 h of $unit"
+    { run journalctl -u "$unit" --since -6h -n 300 -o cat --no-pager || true; } | tail -n 500 |
+      alert_container "$unit" "$status" || rc=$?
+  fi
+  echo "run: mode=alert step=notify-failure exit=$rc seconds=$((SECONDS - started))"
+  if ((rc > 2)); then
+    rc=2
+  fi
+  finish "$rc"
+}
+
+alert_container() {
+  run timeout --kill-after=30 120 docker run --rm -i --name "ai-digest-run-notify-failure-${1%.service}" --pull never --read-only \
+    --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 \
+    --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 \
+    --env-file "$APP_DIR/secrets.env" -e CLAUDE_CONFIG_DIR=/home/node/.claude \
+    -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 "$IMAGE:$TAG" notify-failure --unit "$1" --status "$2"
+}
+
+if [[ "$DRY_RUN" != 1 && $EUID -ne 0 ]]; then
+  echo "ai-digest-run: error: must run as root" >&2
+  exit 1
+fi
+trap cleanup EXIT
+
+[[ $# -ge 1 ]] || usage
+MODE="$1"
+case "$MODE" in
+  daily | friday | check)
+    [[ $# -eq 1 ]] || usage
+    "mode_$MODE"
+    ;;
+  alert)
+    [[ $# -eq 2 ]] || usage
+    mode_alert "$2"
+    ;;
+  *) usage ;;
+esac

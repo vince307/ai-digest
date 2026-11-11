@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Digest failure mail for %i
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ai-digest-run alert %i
+SyslogIdentifier=ai-digest-run
+TimeoutStartSec=10min

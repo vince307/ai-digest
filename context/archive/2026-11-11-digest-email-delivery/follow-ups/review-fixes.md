@@ -13,3 +13,5 @@
 5. Decyzja właściciela 2026-11-11 (audyt SE-1, zmienia odpowiedź na #3): tydzień na pewno niewysłany (brak znacznika) automatyczny `send` dosyła przed bieżącym; tydzień niepewny (znacznik `kept`) nigdy automatycznie — exit 1 i mail o błędzie w S-07, ręczne `send <tydzień>`. Miejsca z audytu: `src/core/run-send.ts` `runSend` (pętla `unsentOlder` w trybie auto, kod wyjścia), `src/core/db/digests.ts` `unsentOlder`/`restoreSendStarted`.
    Trigger: fix:env-failures-and-unsent-week (przed S-07)
    Closed by env-failures-and-unsent-week, phase 3: auto `send` catches up certainly unsent older weeks oldest first; a kept marker alarms (exit 1) and is never auto-sent.
+
+Closed by automatic-friday-run, phase 3: `ai-digest-run friday` chains `build-digest` then `send` and the failure mail covers exit 1

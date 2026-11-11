@@ -402,6 +402,45 @@ describe("automatic path", () => {
     expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
   });
 
+  it("a certain failure of an older week names the current week as not tried (#10)", async () => {
+    build(W45);
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.rcptRejects = 1;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("send: week=2026-W46 not tried: an older week's send failed");
+    expect(r.err.findIndex((l) => l.includes("marker=cleared"))).toBeLessThan(
+      r.err.indexOf("send: week=2026-W46 not tried: an older week's send failed"),
+    );
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+  });
+
+  it("an unexpected throw names the current week in the error line (#6)", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, [], {
+      openDatabase: (path) => {
+        const real = openDatabase(path);
+        return new Proxy(real, {
+          get: (t, k) => {
+            if (k === "prepare") {
+              return () => {
+                throw new Error("boom");
+              };
+            }
+            const v = Reflect.get(t, k) as unknown;
+            return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+          },
+        });
+      },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err).toHaveLength(1);
+    expect(r.err[0]).toMatch(/^send: week=2026-W46 error: .*boom/);
+    expect(fake.messages).toHaveLength(0);
+  });
+
   it("a lost reply for an older week keeps its marker, stops the run, and the next run alarms then sends the current week", async () => {
     build(W45);
     build(W46);

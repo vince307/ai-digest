@@ -101,6 +101,11 @@ describe("transcript store", () => {
 });
 
 describe("waitingVideos and findVideo", () => {
+  it("returns waitingSince = items.seen_at", () => {
+    addItem({ id: "ws", seenAt: "2026-11-02T03:04:05Z" });
+    expect(store.waitingVideos(NOW).find((v) => v.id === "ws")?.waitingSince).toBe("2026-11-02T03:04:05Z");
+  });
+
   it("selects retryable videos, in published order, and excludes final ones", () => {
     addItem({ id: "a_none", publishedAt: "2026-10-01T00:00:00Z" });
     addItem({ id: "b_blocked", publishedAt: "2026-10-02T00:00:00Z" });
@@ -131,6 +136,7 @@ describe("waitingVideos and findVideo", () => {
       title: "Title m_lang",
       publishedAt: "2026-10-01T00:00:00Z",
       audioLanguage: "en-US",
+      waitingSince: "2026-11-07T06:00:00Z",
     });
   });
   it("findVideo returns only an accepted video", () => {

@@ -120,6 +120,11 @@ describe("summary store", () => {
 });
 
 describe("waitingForSummary", () => {
+  it("returns waitingSince = the ok transcript's last_attempt_at", () => {
+    addItem({ id: "w1" });
+    addTranscript("w1", "ok");
+    expect(store.waitingForSummary().find((c) => c.id === "w1")?.waitingSince).toBe("2026-11-10T00:00:00Z");
+  });
   it("lists accepted videos with an ok transcript and no summary, ordered by published_at then id", () => {
     addItem({ id: "b", publishedAt: "2026-11-02T00:00:00Z" });
     addItem({ id: "a", publishedAt: "2026-11-02T00:00:00Z" });

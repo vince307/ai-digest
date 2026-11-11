@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { createTranscriptStore, type TranscriptStore, type WaitingVideo } from "./db/transcripts";
-import { ATTEMPT_LIMIT } from "./db/attempts";
+import { ATTEMPT_LIMIT, STUCK_AFTER_MS } from "./db/attempts";
 import { openDatabase, type Db } from "./db/open";
 import { defaultFallbackDeps, fetchFallback } from "./transcripts/fallback";
 import { fetchPrimary } from "./transcripts/primary";
@@ -49,7 +49,8 @@ function line(id: string, row: NonNullable<ReturnType<TranscriptStore["get"]>>):
 
 /**
  * A blocked/error result is stored without spending an attempt (rule R, `pending-failures.ts`): it is counted
- * when a later video in the same batch passes, never in a stopped batch, never with an id.
+ * when a later video in the same batch passes, never in a stopped batch, never with an id; except a video waiting
+ * `STUCK_AFTER_MS` (since collection) or more, whose failure is counted at once (` counted=age`).
  * Exit codes: 0 done (no blocked/error), 1 some video ended blocked/error or the batch stopped, 2 nothing ran. */
 export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): Promise<number> {
   if (args.length > 1 || (args.length === 1 && !VIDEO_ID.test(args[0]))) {
@@ -88,7 +89,8 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
       return failing(row.status) ? 1 : 0;
     }
 
-    const waiting = store.waitingVideos(deps.now());
+    const batchStart = deps.now();
+    const waiting = store.waitingVideos(batchStart);
     deps.out(`transcripts: ${waiting.length} videos waiting exhausted=${store.countExhausted()} proxy=${deps.proxy.state}`);
     if (waiting.length === 0) {
       deps.out("No videos waiting for a transcript");
@@ -119,9 +121,11 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
       let status: TranscriptStatus;
       const state = { recorded: false };
       let unrecorded = false;
+      // A video waiting >= STUCK_AFTER_MS is counted at once instead of held (it would never leave an outage).
+      const aged = batchStart.getTime() - Date.parse(video.waitingSince) >= STUCK_AFTER_MS;
       try {
         const row = await attempt(video, state);
-        deps.out(line(video.id, row) + (failing(row.status) ? " counted=pending" : ""));
+        deps.out(line(video.id, row) + (failing(row.status) ? (aged ? " counted=age" : " counted=pending") : ""));
         status = row.status;
         if (row.status === "ok" && row.detail?.startsWith("innertube ")) degraded += 1;
       } catch (e) {
@@ -137,13 +141,15 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
             unrecorded = true;
           }
         }
-        deps.out(`video=${video.id} status=error detail="${detail}"${note}`);
+        deps.out(`video=${video.id} status=error detail="${detail}"${note}${aged && !unrecorded ? " counted=age" : ""}`);
         status = "error";
       }
       counts[status] += 1;
       // A failure whose write failed was never stored: counting it later would spend an attempt on an older row.
-      if (failing(status) && !unrecorded) pending.add(video.id);
-      else {
+      if (failing(status) && !unrecorded) {
+        if (aged) settle([video.id]);
+        else pending.add(video.id);
+      } else {
         hadPass = true;
         settle(pending.pass());
       }
