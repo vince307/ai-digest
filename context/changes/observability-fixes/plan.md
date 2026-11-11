@@ -124,6 +124,11 @@ regression.
   Never `util.inspect`, never a stack, never a URL. `checkFeed` uses only name + code/syscall (its test forbids the
   body text in messages); `client.ts` keeps `YouTubeError` cause-less (`client.test.ts` `expectNoKey` asserts
   `"cause" in e` is false).
+- **One cause walker, two formats** (plan-review F2): `fatal.ts` exports the walker (e.g. `causeChain(err)` →
+  levels of `{name, message, code?, syscall?}`) and `describeError` formats it; Phase 2's `primary.ts` `errorDetail`
+  formats the same walker without the `TypeError:` name prefix, so the detail still starts `fetch failed: <cause
+  message>` and `primary.test.ts`'s exact `toBe("fetch failed: Request was cancelled.")` (one cause level, no proxy)
+  stays green. No second walker anywhere (seam sweep).
 - **`ad-deploy-root` and `deploy.yml` are installed at different times** (server: `[human]` reinstall; workflow:
   merge). Every change is additive text with exit codes unchanged so old server + new workflow and the reverse work.
 - **The `decide` job always exits 0** and never changes the run's conclusion; `prod-deploy.sh wait` reads the job
@@ -327,8 +332,10 @@ number }`. Classification order: last assistant `error` first (`authentication_f
 `billing_error`, `account_on_hold` → auth; `rate_limit` → limit), then `api_error_status` (401/403 → auth, 429 →
 limit), else retry. `options.stderr` keeps a bounded tail (~500 chars); every reason passes the existing
 scrub-and-cap of `attempt`'s catch. `run-summarise.ts`: `not_tried = waiting.length − ok − failed` on every
-`stopped:` line; `no_transcript=<n>` on the `summarise:` line (also on the empty-batch path, after `No videos
-waiting for a summary`); a `limit` outcome stops the batch, exit 1.
+`stopped:` line; `no_transcript=<n>` appended to the opening `summarise: <n> videos waiting` line (plan-review F5:
+one place, printed on both the empty and the non-empty path, before `No videos waiting for a summary`, whose text and
+exit 0 stay unchanged); the closing `summarise: ok=N failed=N` line is not changed; a `limit` outcome stops the
+batch, exit 1.
 
 ### Success Criteria:
 
@@ -511,8 +518,15 @@ one command away.
 **Contract**: additive job `decide` (`needs: [build, deploy]`, the `if:` above, `runs-on: ubuntu-latest`, minimal
 `permissions`, values via `env:` — `DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}`, `EVENT_NAME`, `EVENT_SHA`,
 `HEAD_SHA: ${{ github.sha }}`, `BUILD_RESULT`, `DEPLOY_RESULT`, `SKIP: ${{ needs.build.outputs.skip }}`), one
-`::notice::`/`::warning::` + a `$GITHUB_STEP_SUMMARY` line, always exit 0. `Resolve commit SHA`: compare, status and
-tip calls `|| { echo "::error::GitHub API <call> failed"; exit 1; }`. `Deploy`: `… || rc=$?` on the piping line, then
+`::notice::`/`::warning::` + a `$GITHUB_STEP_SUMMARY` line, always exit 0. Levels (plan-review F3): `::warning::`
+only for `DEPLOY_ENABLED` not `true` and for a failed/cancelled `build`/`deploy`; "not the head of main" is a
+`::notice::` (every PR-branch `ci-local` success lands there and must not raise a warning annotation). `Resolve commit
+SHA`: compare, status and tip calls capture gh's stderr and fail with `::error::GitHub API <call> failed: <gh first
+stderr line>` and exit 1 (plan-review F4: an unknown sha answers compare with HTTP 404, so the gh line is what tells
+"not in the repo" from "API down"). Test harness (plan-review driver check): the YAML is already parsed in
+`deploy-workflow.test.ts` and no `run:` contains `${{`, so a step is run as `bash --noprofile --norc -e -c
+<step.run>` (Actions' default for an unspecified `shell:` is `bash -e {0}`) with its `env:` keys given literally, a
+temp `GITHUB_OUTPUT`/`GITHUB_STEP_SUMMARY`, `GITHUB_REPOSITORY`, and `gh`/`ssh` stubs first on PATH. `Deploy`: `… || rc=$?` on the piping line, then
 `::error::ad-deploy deploy exited $rc` and `exit $rc`. `prod-drift.sh` on `prod-common.sh` (`ops_or_exit status`,
 `app_tag_of`, `is_sha`), main head via `gh api repos/{owner}/{repo}/commits/main --jq .sha` behind `PROD_DRIFT_GH`,
 head state via the commit status API (`ci-local` context); exit 0/1/2/4.
@@ -538,7 +552,14 @@ unreachable); `deploy.yml` line names the `decide` job; `fetch` mentions `trunca
 **Intent**: Every deferral of `change.md` § Scope with its `Trigger:` — the 5 deferred CRITICAL/HIGH groups (T-1 +
 P-7 + P-8 + PL-1; T-2; D-7; T-3 egress `[human]`; SU-3 persistence + SU-4), the 17 MEDIUM/LOW rows of the deferral
 table, and the P-5 zero-channel half — 23 `Trigger:` lines. TR-4's entry notes that the TR-1 `RANK` change makes more
-videos retry.
+videos retry. Plus (plan-review F1) a `## Closed or carried from earlier slices` section with **no** `Trigger:` line of
+its own (the 23 count stays): closed — `2026-11-09-transcript-home-proxy` #6 (Phase 1: every fatal line goes through
+`describeError` + `scrubUserinfo`); `2026-11-10-video-transcripts` #12 (Phase 2 per-half cap) and #10's
+exception-in-batch half (Phase 1; its streak-of-`error` and per-run cap half stays open under its own S-07/S-08
+trigger); carried — `2026-11-10-video-verdict-summary` #8 (its trigger "next edit of `src/core/summarise/`" fires in
+Phase 3; deferred because it is prompt-input and store hardening in `input.ts`/`summaries.ts` `get`/`save`, not
+observability, and its other trigger S-05 is the first reader of `summaries`). Add a matching `Closed`/`Carried` line
+to each of those three archived follow-up files.
 
 #### 5. Seam sweep
 
@@ -558,7 +579,7 @@ stub harness pattern, and no stale `AGENTS.md` / `deploy/README.md` exit-code li
 - actionlint and shellcheck as in `AGENTS.md` Commands (sandbox disabled) report nothing
 - Seam sweep: `rg -n "function describeError" src` prints one line; `rg -c "Trigger:" context/changes/observability-fixes/follow-ups/review-fixes.md` prints 23; `rg -n "prod-drift.sh" AGENTS.md deploy/README.md` finds both; `rg -n "typegen && " scripts .github` prints nothing
 - `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` prints PASS
-- Scope: `git diff main --stat` lists only `src/core/**`, `scripts/**`, `deploy/**`, `.github/workflows/ci.yml`, `.github/workflows/deploy.yml`, `AGENTS.md` and the change dir
+- Scope: `git diff main --stat` lists only `src/core/**`, `scripts/**`, `deploy/**`, `.github/workflows/ci.yml`, `.github/workflows/deploy.yml`, `AGENTS.md`, the change dir and the three archived `follow-ups/review-fixes.md` files named in § 4 (one `Closed`/`Carried` line each)
 - Local gate green in contract order (sandbox disabled for Vitest; baseline + all deltas: +1 file `scripts/prod-drift.test.ts`, + the new cases); `pnpm build`
 
 #### Manual Verification:
@@ -626,6 +647,15 @@ stay terminal (no data fix; transcripts ran only by hand).
   back and feeds `BLOCKED_STREAK_LIMIT` (exit 1, loud) until S-08's attempt limit.
 - **`deploy.yml` on `main` is the rollback path**: a broken file breaks rollback. Mitigated by the pinned-shape test,
   actionlint and the additive-only rule; the dispatch path stays unproven live.
+- **Phase 6 is the largest phase** (plan-review O1): workflow + extract-and-run tests, a new script + test, two docs,
+  the follow-ups file and the seam sweep. Pre-decided cut if the agent nears the context limit: commit 6.1–6.4
+  (workflow + drift, green) and return `NEEDS_CONTINUATION` for docs, follow-ups and the sweep (6.5–6.8).
+- **`describeError` prefixes the class name** (plan-review O3): a plain config error now prints `Error: …` instead of
+  `…`. Every current CLI-spawn test and the image smoke match fatal text with `toContain`/`case *…*`, so they stay
+  green; the implementer may omit the prefix for a bare `Error` if a test pins the old line.
+- **Lock-takeover race** (plan-review O4): Phase 4's C2 edit touches the takeover next to the open
+  `2026-11-08-ci-local` follow-up "Harden the signal and lock windows" (empty pid between `mkdir` and the pid write
+  read as a dead holder); not in scope, its trigger has not fired; do not widen the race.
 - **Server text lags**: until the `[human]` reinstall, journald and Actions show the old `ad-deploy-root` text; the
   workflow does not depend on the new text.
 
@@ -642,7 +672,10 @@ stay terminal (no data fix; transcripts ran only by hand).
   overloaded (transient). Why: research Open Question 1 leaning. Would change it: live evidence that a 429 clears
   within seconds. **Reading of the PRD**: "Błąd pojedynczej pozycji nie zatrzymuje runu" is read as per-item
   errors; an account-wide limit is not one — a stricter literal reading would forbid the stop, so a `[human]` row
-  (6.14) asks the maintainer to confirm or reverse.
+  (6.14) asks the maintainer to confirm or reverse. Plan review upheld it against PRD § 4 ("Błąd pojedynczej pozycji
+  nie zatrzymuje runu; digest i tak wychodzi") and FR-013: the stop ends only the `summarise` batch (not the
+  digest, which S-05/S-07 run as their own step), the videos not tried keep no row and are retried on the next run,
+  and the S-04 streak stop (3 failures, exit 1) already ends the same batch one or two calls later.
 - **TR-1 `new_terminal=` count**: rejected (research Open Question 2): the summary line already lists `unavailable=`
   and `age_restricted=`. Would change it: a consumer needing "terminal this run" separately.
 - **F5 scope**: every status-mode `die` after the sha is confirmed and before pending posts `error:`, except a lock
@@ -660,6 +693,13 @@ stay terminal (no data fix; transcripts ran only by hand).
 - **No interview, no subagents**: research answered every codebase question and the open questions are decided
   above; complexity HIGH by surface (four toolchains) but 0 open product questions after research.
 - **Non-roadmap change**: no roadmap status edit (step prompt).
+- **Plan review (2026-11-11)**: drivers kept `tdd` ×6 — every target symbol is absent on the branch
+  (`describeError`, `installFatalHandlers`, `RATE_LIMITED`, `degraded=`, `no_transcript`, `not_tried`, `is_error`,
+  the orphan record, `scripts/prod-drift.sh`, the `decide` job), and Phase 6's extract-and-run harness is practical
+  (parsed YAML, env-only `run:` bodies, `bash -e` like Actions). Phases kept at six (Phase 6 cut pre-decided in Known
+  risks). Fixes F1–F5 applied in place; see `reviews/plan-review.md`. Would change: a fresh agent finding a step body
+  that needs an expression the harness cannot give through `env:` — then `tdd → impl` for that step only, with
+  actionlint and the pinned-shape tests as proof.
 
 ## Progress
 
