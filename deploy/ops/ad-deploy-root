@@ -33,6 +33,7 @@ EOT
 }
 
 fail_usage() {
+  REASON=usage
   echo "ad-deploy: $1" >&2
   usage >&2
   exit 2
@@ -58,9 +59,22 @@ audit() {
   fi
 }
 
+# REASON is the short cause of a failed run; the EXIT trap writes it into the closing audit line (journald).
+REASON=""
+
 die() {
+  REASON="${2:-}"
   echo "ad-deploy: $1" >&2
   exit 1
+}
+
+# first_line <text> [secret]: the first line of docker's output, the secret removed, at most 200 chars.
+first_line() {
+  local line="${1%%$'\n'*}"
+  if [[ -n "${2:-}" ]]; then
+    line="${line//"$2"/***}"
+  fi
+  printf '%s' "${line:0:200}"
 }
 
 # deploy.env is root-owned data, never sourced: read one key, print it only when it is a full commit sha.
@@ -103,15 +117,22 @@ CFG_DIR=""
 
 # Fixed argv, no caller input: same hardening as ad-ops-root and scripts/image-smoke.sh, plus --network none.
 smoke() {
-  local sha="$1" out rc=0
+  local sha="$1" out rc=0 rc1=0 out1
   local -a hard=(--rm --pull never --network none --read-only --tmpfs "/tmp:rw,exec,nosuid,nodev,size=256m"
     --cap-drop ALL --security-opt no-new-privileges --memory 512m)
-  run docker run "${hard[@]}" --entrypoint node -w /app "$IMAGE:$sha" \
+  out1="$(run docker run "${hard[@]}" --entrypoint node -w /app "$IMAGE:$sha" \
     -e "const D=require('better-sqlite3');const d=new D(':memory:');if(d.prepare('select 1 as x').get().x!==1)process.exit(1)" \
-    >/dev/null 2>&1 || die "smoke failed: better-sqlite3 does not load in $IMAGE:$sha"
+    2>&1)" || rc1=$?
+  if [[ "$rc1" != 0 ]]; then
+    # 125/126/127 and a `docker:` prefix come from the docker CLI itself, not from node inside the image.
+    if [[ "$rc1" == 125 || "$rc1" == 126 || "$rc1" == 127 || "$out1" == docker:* ]]; then
+      die "smoke: docker run failed (exit $rc1): $(first_line "$out1")" smoke-docker
+    fi
+    die "smoke failed: better-sqlite3 does not load in $IMAGE:$sha" smoke-node
+  fi
   out="$(run docker run "${hard[@]}" "$IMAGE:$sha" 2>&1)" || rc=$?
   if [[ "$rc" != 2 || "$out" != *Usage:* ]]; then
-    die "smoke failed: $IMAGE:$sha without a command must exit 2 with Usage: (exit $rc)"
+    die "smoke failed: $IMAGE:$sha without a command must exit 2 with Usage: (exit $rc)" smoke-node
   fi
 }
 
@@ -140,11 +161,17 @@ write_env() {
 
 # Keep APP_TAG, PREV_TAG and the newest others up to KEEP_IMAGES in total; only 40-hex tags are ever considered.
 prune() {
-  local app prev kept=0 tag line
+  local app prev kept=0 tag line rm_out ls_out
   app="$(read_tag APP_TAG)"
   prev="$(read_tag PREV_TAG)"
   [[ "$app" =~ ^[0-9a-f]{40}$ ]] && kept=$((kept + 1))
   [[ "$prev" =~ ^[0-9a-f]{40}$ && "$prev" != "$app" ]] && kept=$((kept + 1))
+  if ! ls_out="$(run docker image ls --format '{{.CreatedAt}} {{.Tag}}' "$IMAGE" 2>&1)"; then
+    echo "warning: prune: image ls failed: $(first_line "$ls_out")" >&2
+    audit "prune_failed tag=none"
+    return 0
+  fi
+  ls_out="$(printf '%s\n' "$ls_out" | sort -r)"
   while IFS= read -r line; do
     tag="${line##* }"
     [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || continue
@@ -152,9 +179,12 @@ prune() {
     if ((kept < KEEP_IMAGES)); then
       kept=$((kept + 1))
     else
-      run docker image rm "$IMAGE:$tag" >/dev/null 2>&1 || true
+      if ! rm_out="$(run docker image rm "$IMAGE:$tag" 2>&1)"; then
+        echo "warning: prune: rm $IMAGE:$tag failed: $(first_line "$rm_out")" >&2
+        audit "prune_failed tag=$tag"
+      fi
     fi
-  done < <(run docker image ls --format '{{.CreatedAt}} {{.Tag}}' "$IMAGE" 2>/dev/null | sort -r)
+  done <<<"$ls_out"
 }
 
 cleanup() {
@@ -164,33 +194,34 @@ cleanup() {
 }
 
 cmd_deploy() {
-  local sha="$1" token="" label
+  local sha="$1" token="" label out
   # One line, 10 s; never echoed. EOF or timeout leaves it empty. GitHub's stateless installation tokens
   # (`ghs_<app id>_<JWT>`, GITHUB_TOKEN since 2026-10) are ~520 chars and carry `.` and `-`: allow up to 4096 chars and
   # read one more, so an over-long line is rejected instead of silently cut. Length is checked apart from the regex
   # because bash 3.2 (macOS) caps ERE repeat counts at 255.
   IFS= read -r -t 10 -n 4097 token || true
   exec 9>"$APP_DIR/.deploy.lock"
-  flock -n 9 || die "another deploy is running"
+  flock -n 9 || die "another deploy is running" lock
 
   if ! image_present "$sha"; then
-    [[ "$token" =~ ^[A-Za-z0-9._-]+$ && ${#token} -ge 20 && ${#token} -le 4096 ]] || die "image $IMAGE:$sha is absent and no valid registry token was given on stdin"
+    [[ "$token" =~ ^[A-Za-z0-9._-]+$ && ${#token} -ge 20 && ${#token} -le 4096 ]] || die "image $IMAGE:$sha is absent and no valid registry token was given on stdin" token
     CFG_DIR="$(mktemp -d)"
-    printf '%s\n' "$token" | run docker --config "$CFG_DIR" login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null 2>&1 ||
-      die "registry login failed"
+    out="$(printf '%s\n' "$token" | run docker --config "$CFG_DIR" login ghcr.io -u "$GHCR_USER" --password-stdin 2>&1)" ||
+      die "registry login failed: $(first_line "$out" "$token")" login
+    out="$(run docker --config "$CFG_DIR" pull "$IMAGE:$sha" 2>&1)" ||
+      die "pull of $IMAGE:$sha failed: $(first_line "$out" "$token")" pull
     token=""
-    run docker --config "$CFG_DIR" pull "$IMAGE:$sha" >/dev/null 2>&1 || die "pull of $IMAGE:$sha failed"
     run docker --config "$CFG_DIR" logout ghcr.io >/dev/null 2>&1 || true
     cleanup
     CFG_DIR=""
-    image_present "$sha" || die "image $IMAGE:$sha missing after pull"
+    image_present "$sha" || die "image $IMAGE:$sha missing after pull" missing
   fi
 
   label="$(run docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE:$sha" 2>/dev/null || true)"
   if [[ -z "$label" || "$label" == "<no value>" ]]; then
     echo "note: revision label absent on $IMAGE:$sha"
   elif [[ "$label" != "$sha" ]]; then
-    die "revision label $label does not match $sha"
+    die "revision label $label does not match $sha" label
   fi
 
   smoke "$sha"
@@ -214,7 +245,7 @@ shift
 args="$*"
 audit "$command${args:+ $args}"
 rc=0
-trap 'rc=$?; cleanup; audit "result exit=$rc $command${args:+ $args}"' EXIT
+trap 'rc=$?; cleanup; audit "result exit=$rc reason=${REASON:-none} $command${args:+ $args}"' EXIT
 
 case "$command" in
   help | status)
