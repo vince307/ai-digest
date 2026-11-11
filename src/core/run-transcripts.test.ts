@@ -583,3 +583,84 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(out).toContain(`video=${V(1)} exhausted attempts=3 status=error`);
   });
 });
+
+describe("stuck-video age bound (#9)", () => {
+  const DAY = 24 * 3600_000;
+  const seen = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+  const failV = (i: number, status: "blocked" | "error" = "blocked") => {
+    primaryAnswers.set(V(i), res(status));
+    fallbackAnswers.set(V(i), res(status));
+  };
+  const outage = (firstAge: number) => {
+    addItem({ id: V(1), publishedAt: "2026-11-01T00:00:00Z", seenAt: seen(firstAge) });
+    addItem({ id: V(2), publishedAt: "2026-11-02T00:00:00Z", seenAt: seen(DAY) });
+    addItem({ id: V(3), publishedAt: "2026-11-03T00:00:00Z", seenAt: seen(DAY) });
+    for (const i of [1, 2, 3]) failV(i);
+  };
+
+  it("an outage batch counts the failure of a video waiting more than 7 days at once", async () => {
+    outage(7 * DAY + 1000);
+    expect(await runTranscripts(deps(), [])).toBe(1);
+    expect(out.some((l) => l.startsWith("stopped:"))).toBe(true);
+    expect(stored(V(1))!.attempts).toBe(1);
+    expect(stored(V(2))!.attempts).toBe(0);
+    expect(stored(V(3))!.attempts).toBe(0);
+    expect(out.find((l) => l.startsWith(`video=${V(1)} status=blocked`))).toMatch(/ counted=age$/);
+    expect(out.find((l) => l.startsWith(`video=${V(2)} status=blocked`))).toMatch(/ counted=pending$/);
+    expect(out.at(-1)).toMatch(/ uncounted=2$/);
+  });
+
+  it("exactly 7 days counts; 7 days minus one second stays pending", async () => {
+    outage(7 * DAY);
+    await runTranscripts(deps(), []);
+    expect(stored(V(1))!.attempts).toBe(1);
+    rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), "run-transcripts-"));
+    withDb(() => undefined);
+    outage(7 * DAY - 1000);
+    await runTranscripts(deps(), []);
+    expect(stored(V(1))!.attempts).toBe(0);
+  });
+
+  it("an aged video reaching the limit prints an exhausted line and counts in the summary", async () => {
+    addItem({ id: V(1), seenAt: seen(8 * DAY) });
+    failNTimes(V(1), "blocked", 2);
+    failV(1);
+    await runTranscripts(deps(), []);
+    expect(stored(V(1))!.attempts).toBe(3);
+    expect(out).toContain(`video=${V(1)} exhausted attempts=3 status=blocked`);
+    expect(out.at(-1)).toMatch(/ exhausted=1 uncounted=0$/);
+  });
+
+  it("a throw caught by the per-video catch on an aged video is counted", async () => {
+    addItem({ id: V(1), seenAt: seen(8 * DAY) });
+    let n = 0;
+    await runTranscripts(
+      deps({
+        now: () => {
+          if (++n === 2) throw new Error("database is locked");
+          return NOW;
+        },
+      }),
+      [],
+    );
+    expect(stored(V(1))).toMatchObject({ status: "error", attempts: 1 });
+  });
+
+  it("when the row write failed too, nothing is counted", async () => {
+    addItem({ id: V(1), seenAt: seen(8 * DAY) });
+    let n = 0;
+    await runTranscripts(
+      deps({
+        now: () => {
+          n += 1;
+          if (n === 2 || n === 3) throw new Error("database is locked");
+          return NOW;
+        },
+      }),
+      [],
+    );
+    expect(stored(V(1))).toBeUndefined();
+    expect(out.find((l) => l.startsWith(`video=${V(1)} status=error`))).toContain("record=failed");
+  });
+});

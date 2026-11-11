@@ -443,3 +443,64 @@ describe("real entry point under tsx", () => {
     expect(r.stdout + r.stderr).not.toContain("smoke-value");
   }, 60_000);
 });
+
+describe("stuck-video age bound (#9)", () => {
+  const ageTranscript = (n: number, iso: string) =>
+    withDb((db) => db.prepare("UPDATE transcripts SET last_attempt_at = ? WHERE item_id = ?").run(iso, V(n)));
+  const OLD = "2026-11-03T11:59:59Z"; // 7 days + 1 s before NOW
+  const EXACT = "2026-11-03T12:00:00Z";
+  const JUST_UNDER = "2026-11-03T12:00:01Z";
+
+  it("an environment failure of a video waiting 7 days or more is counted at once, in a stopped batch too", async () => {
+    for (const n of [1, 2, 3, 4]) addVideo(n);
+    ageTranscript(1, OLD);
+    answers = [ENV, ENV, ENV, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(1)).toMatchObject({ attempts: 1 });
+    expect(failure(2)).toBeUndefined();
+    expect(failure(3)).toBeUndefined();
+    expect(out.find((l) => l.startsWith(`video=${V(1)} failed`))).toMatch(/ class=environment counted=age /);
+    expect(out).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=2");
+  });
+
+  it("the edge is >= 7 days", async () => {
+    addVideo(1);
+    addVideo(2);
+    ageTranscript(1, EXACT);
+    ageTranscript(2, JUST_UNDER);
+    answers = [ENV, ENV];
+    await runSummarise(deps(), []);
+    expect(failure(1)).toMatchObject({ attempts: 1 });
+    expect(failure(2)).toBeUndefined();
+  });
+
+  it("an aged video reaching the limit prints exhausted", async () => {
+    addVideo(1);
+    ageTranscript(1, OLD);
+    seedFailures(1, 2);
+    answers = [ENV];
+    await runSummarise(deps(), []);
+    expect(failure(1)).toMatchObject({ attempts: 3 });
+    expect(out).toContain(`video=${V(1)} exhausted failures=3`);
+    expect(out.at(-1)).toBe("summarise: ok=0 failed=1 exhausted=1 uncounted=0");
+  });
+
+  it("an aged video's limit or auth failure stays uncounted", async () => {
+    addVideo(1);
+    ageTranscript(1, OLD);
+    answers = [LIMIT];
+    await runSummarise(deps(), []);
+    expect(failure(1)).toBeUndefined();
+    answers = [AUTH];
+    await runSummarise(deps(), []);
+    expect(failure(1)).toBeUndefined();
+  });
+
+  it("a single-id environment failure of an aged video records nothing", async () => {
+    addVideo(1);
+    ageTranscript(1, OLD);
+    answers = [ENV];
+    expect(await runSummarise(deps(), [V(1)])).toBe(1);
+    expect(failure(1)).toBeUndefined();
+  });
+});

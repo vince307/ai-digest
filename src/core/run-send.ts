@@ -99,13 +99,16 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
       for (const older of store.unsentOlder(week)) {
         const r = await sendWeek(older.week, "auto");
         worst = Math.max(worst, r.code);
-        if (r.stop) return worst;
+        if (r.stop) {
+          deps.err(`send: week=${week} not tried: an older week's send failed`);
+          return worst;
+        }
       }
     }
     const r = await sendWeek(week, mode);
     return Math.max(worst, r.code);
   } catch (err) {
-    deps.err(`send: ${describeError(err, redact)}`);
+    deps.err(`send: week=${week} error: ${describeError(err, redact)}`);
     return 2;
   } finally {
     db.close();

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { ATTEMPT_LIMIT } from "./db/attempts";
+import { ATTEMPT_LIMIT, STUCK_AFTER_MS } from "./db/attempts";
 import { createPendingFailures } from "./pending-failures";
 import { createSummaryStore } from "./db/summaries";
 import { openDatabase, type Db } from "./db/open";
@@ -38,7 +38,8 @@ export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
 const FAILURE_STREAK_LIMIT = 3;
 const USAGE = "usage: summarise [--force] [<video-id>]";
 
-/** Exit codes: 0 all ok, 1 an item failed or the batch stopped, 2 nothing ran (usage, API key, ineligible id, database, auth). */
+/** Environment failures are held (rule R, `pending-failures.ts`) except for a video waiting `STUCK_AFTER_MS` (since its transcript), counted at once (` counted=age`).
+ * Exit codes: 0 all ok, 1 an item failed or the batch stopped, 2 nothing ran (usage, API key, ineligible id, database, auth). */
 export async function runSummarise(deps: RunSummariseDeps, args: string[]): Promise<number> {
   // Checked first and without echoing the value: an API key would silently bill the API instead of the subscription.
   if (deps.env.ANTHROPIC_API_KEY !== undefined) {
@@ -120,6 +121,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       return 0;
     }
 
+    const batchStart = deps.now();
     const waiting = store.waitingForSummary();
     deps.out(`summarise: ${waiting.length} videos waiting no_transcript=${store.countNoTranscript()} exhausted=${store.countExhausted()}`);
     if (waiting.length === 0) {
@@ -162,12 +164,17 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         settle(pending.pass());
         continue;
       }
-      deps.out(`video=${video.id} failed attempts=${r.outcome.attempts}${klass(r.outcome)} reason="${r.outcome.reason}"`);
-      if (r.outcome.environment) pending.add({ id: video.id, reason: r.outcome.reason });
+      // An environment failure of a video waiting >= STUCK_AFTER_MS is counted at once, not held by rule R.
+      const aged = r.outcome.environment && batchStart.getTime() - Date.parse(video.waitingSince) >= STUCK_AFTER_MS;
+      deps.out(
+        `video=${video.id} failed attempts=${r.outcome.attempts}${klass(r.outcome)}${aged ? " counted=age" : ""} reason="${r.outcome.reason}"`,
+      );
+      const attempts = aged ? store.recordFailure(video.id, r.outcome.reason, deps.now().toISOString()) : r.attempts;
+      if (r.outcome.environment && !aged) pending.add({ id: video.id, reason: r.outcome.reason });
       failed += 1;
       streak += 1;
-      if (r.attempts >= ATTEMPT_LIMIT) {
-        deps.out(`video=${video.id} exhausted failures=${r.attempts}`);
+      if (attempts >= ATTEMPT_LIMIT) {
+        deps.out(`video=${video.id} exhausted failures=${attempts}`);
         exhausted += 1;
       }
       if (r.outcome.auth) {
