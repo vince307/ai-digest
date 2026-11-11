@@ -521,7 +521,7 @@ data proof (profile § 2: no migration-on-data command).
 
 #### Manual
 
-- [ ] 1.5 [reviewer] Limit read from ATTEMPT_LIMIT only; exit codes and single-id override unchanged; no test opens data/
+- [x] 1.5 [reviewer] Limit read from ATTEMPT_LIMIT only; exit codes and single-id override unchanged; no test opens data/ — impl-review
 
 ### Phase 2: Migration 0005 and summary failure store, test-first
 
@@ -534,7 +534,7 @@ data proof (profile § 2: no migration-on-data command).
 
 #### Manual
 
-- [ ] 2.5 [reviewer] 0005 forward-only, no BEGIN/COMMIT, no gap, alters no table; proof on populated v4 with foreign_keys ON; no test opens data/
+- [x] 2.5 [reviewer] 0005 forward-only, no BEGIN/COMMIT, no gap, alters no table; proof on populated v4 with foreign_keys ON; no test opens data/ — impl-review
 
 ### Phase 3: Summarise batch policy over stored failures, test-first
 
@@ -547,7 +547,7 @@ data proof (profile § 2: no migration-on-data command).
 
 #### Manual
 
-- [ ] 3.5 [reviewer] limit/auth never reach recordFailure; stored reason capped and scrubbed; API key handling unchanged
+- [x] 3.5 [reviewer] limit/auth never reach recordFailure; stored reason capped and scrubbed; API key handling unchanged — impl-review
 
 ### Phase 4: Exhausted items in the digest, docs, live check and seam sweep
 
@@ -564,7 +564,7 @@ data proof (profile § 2: no migration-on-data command).
 
 #### Manual
 
-- [ ] 4.9 [reviewer] Live check on a temporary root with a copied database: exhausted counts quoted, no batch summarise call, ≤ 2 real calls, digest lines quoted, second build added=0, data/ untouched
+- [x] 4.9 [reviewer] Live check on a temporary root with a copied database: exhausted counts quoted, no batch summarise call, ≤ 2 real calls, digest lines quoted, second build added=0, data/ untouched — impl-review
 - [ ] 4.10 [reviewer] (CI at ship) gate log Test Files passed, none failed
 - [ ] 4.11 [human] Confirm or change the retry limit 3 per item and per stage (429/auth never count)
 - [ ] 4.12 [human] Confirm or reverse 6.14: summarise keeps stopping on 429, never counted (vs PRD per-item guardrail)

@@ -19,3 +19,11 @@
 
 - markdown-weekly-digest #6: its trigger "next edit of `summaries.ts`" fired here, but nothing in it is retry work; stays open. observability-fixes #24 lives in `agent.ts`, which this slice does not edit. verdict-summary #8's `get` validation, the `buildUserMessage` whitespace, the JSON-schema target and the SDK `env` are not retry work. video-transcripts #6 is digest language.
 - first-video-fetch-review #2: a `pending` premiere is held, not failed; reopen if `held.pending` grows in real logs.
+
+## From the implementation review (2026-11-11)
+
+6. A throw in `runTranscripts`' batch `catch` that stores the video's 3rd failed attempt prints no `video=<id> exhausted …` line and is not counted in the summary `exhausted=`; the next header and the digest still see it (impl-review F2).
+   Trigger: the next edit of the `runTranscripts` batch `catch` in `src/core/run-transcripts.ts`
+
+7. An exhausted summary failure already claimed into `no_transcript` and then summarised by id (`summarise <id>`) loses its `summaryFailed` suffix on a rebuild of that week (`createDigestStore` `weekEntries`), so it renders as a plain „Bez transkryptu” line although it has a transcript and a summary (impl-review F4).
+   Trigger: S-06 (touches `src/core/digest/render.ts`), or a report of the mislabel

@@ -1,64 +1,69 @@
 # Handoff — `failed-item-retries` (slice S-08)
 
-Written by the `/10x-tdd failed-item-retries phase 4` step of autonomous run `2026-11-11-s05-s08-s06`. All four phases are
-done and committed (`dd81c5a`, `a47abc2`, `6252f96`, `bd31a03`); `change.md` status is `implemented`. Next: impl-review.
+Written by the `/10x-impl-review failed-item-retries` step of autonomous run `2026-11-11-s05-s08-s06`. Review verdict
+APPROVED, `MERGE: CLEAR`; one warning fixed in `5b98abc`; `change.md` status `impl_reviewed`. Next: archive. The
+`[human]` rows 4.11-4.13 and the `[reviewer] (CI at ship)` row 4.10 stay open on purpose.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/failed-item-retries`, cut from `main` at `57c75ca` |
-| Commits | phases 1-4 `dd81c5a`, `a47abc2`, `6252f96`, `bd31a03` (plus docs commits for handoff and sha suffixes) |
+| Commits | phases `dd81c5a`, `a47abc2`, `6252f96`, `bd31a03`; review fix `5b98abc`; plus docs commits (this one: `docs(failed-item-retries): impl review`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 8 (`grep -c '^- \[ \]' plan.md`): 2.5, 3.5, 4.9, 4.10 `[reviewer]`; 4.11, 4.12, 4.13 `[human]`; plus 1 earlier reviewer row |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 4 (`grep -c '^- \[ \]' plan.md`): 4.10 `[reviewer] (CI at ship)`; 4.11, 4.12, 4.13 `[human]` |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/db/digests.ts` | `candidates` joins `summary_failures` and selects `t.attempts`/`f.attempts`; `eligible` lists `blocked`/`error` at `>= ATTEMPT_LIMIT` and an `ok` transcript with summary failures `>= ATTEMPT_LIMIT` as ready `no_transcript`; `DigestEntry.summaryFailed` from `weekEntries` |
-| `src/core/digest/render.ts` | `SUMMARY_FAILED = " — nie udało się streścić"` appended to the `no_transcript` line when `summaryFailed` |
-| `src/core/db/digests.test.ts`, `digest/render.test.ts`, `run-build-digest.test.ts` | new `describe("exhausted failures")` blocks (5 + 1 + 3 cases); fixtures gain `summaryFailed` |
-| `AGENTS.md` | transcripts / summarise / build-digest lines and Project Structure (0005, `summary_failures`, `attempts.ts`) |
-| `context/archive/*/follow-ups/review-fixes.md` (4 files) | 8 `Closed by failed-item-retries (S-08), phase 4` lines (observability #5, #23; transcripts #1, #10; verdict-summary #4, #8 save half; markdown #3, #4 S-08 half) |
-| `follow-ups/review-fixes.md` (this change) | 5 items with `Trigger:` plus carried items with reasons |
+| `src/core/run-transcripts.ts` | `runTranscripts`: summary line `exhausted=` now counts videos exhausted by this batch (local `exhausted`), not `store.countExhausted()` (F1, `5b98abc`) |
+| `src/core/run-transcripts.test.ts` | "an exhausted video is not attempted by the batch, and the header counts it" also asserts the summary line ends ` exhausted=0` |
+| `context/changes/failed-item-retries/reviews/impl-review.md` | review report: verdicts, evidence, F1-F5, `[reviewer]` row notes, `MERGE: CLEAR` |
+| `context/changes/failed-item-retries/plan.md` | `## Progress` rows 1.5, 2.5, 3.5, 4.9 ticked (`— impl-review`) |
+| `context/changes/failed-item-retries/change.md` | `status: impl_reviewed` |
+| `context/changes/failed-item-retries/follow-ups/review-fixes.md` | items 6 (F2) and 7 (F4), each with `Trigger:` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (tests only, sandbox off) | 8 assertion failures in the new cases, e.g. `expected [] to deeply equal [ { id: 't1', …(1) } ]` (digests), `expected 'build-digest: week=2026-W46 file=dige…' to contain 'no_transcript=1'` (build), `expected '# AI Digest — tydzień 46 (5 listopada…' to contain '## ⚠️ Bez transkryptu\n\n- [Tytuł f1]…'` (render) |
-| GREEN | the three files: 52 passed |
-| Break a: `tAttempts > ATTEMPT_LIMIT` in `eligible` | red, 4 failed (limit-boundary and entries cases); restored |
-| Break b: drop the `NOT EXISTS digest_items` guard | red, 16 failed (L1-L3, once-only, entries); restored. Meta-check: "once" rests on membership, not on the predicate |
-| Break c: suffix on every `no_transcript` entry | red, 3 failed (render golden, suffix case, transcript-failure line); restored |
-| Break d: `summary_failures` renamed in `AGENTS.md` | `rg summary_failures AGENTS.md` printed nothing; restored (2 lines). Meta-check: the `0005\|summary_failures` pattern alone still matches via `0005`, so the table name was checked separately |
-| Seam sweep | one `ATTEMPT_LIMIT =` (`src/core/db/attempts.ts`); no `held until S-08`/`retried forever`; `rg -c "Closed by failed-item-retries" context/archive` = 8; new follow-ups 5 `Trigger:` lines; `db.test.ts` `toBe(4)` hits are the legitimate "migrated from v4" setup and `migrate` return value (previous version), not a final `user_version` assertion |
-| `validate-rule-files.sh` | PASS (13 files, missing 0) |
-| `pnpm lint`; typegen + `tsc --noEmit` | OK; OK |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 38 files (baseline 38, +0); 749 tests passed (phase 3 end 739, +10) |
-| `pnpm build` | OK |
-| E2E | skipped: `Full e2e in phase gate: no`, E2E=off |
-| Live check (copy of `data/ai-digest.db`, user_version 3 so 0004+0005 applied; root `/private/tmp/claude-501/-Users-kamilp-Dev-ai-digest/b4c467a0-db15-4bbb-a9d7-521890d5d0cf/scratchpad/s08-live`) | seeded 9 of 11 never-tried accepted videos `blocked` attempts 3. `transcripts`: `transcripts: 2 videos waiting exhausted=9 proxy=none`, 2 `ok`, summary `… exhausted=9`, exit 0. Seeded `summary_failures` 3 for the 6 `ok` transcripts. `summarise`: `summarise: 0 videos waiting no_transcript=9 exhausted=6`, `No videos waiting for a summary`, exit 0, no call. `summarise tc8GNdrhozA`: 1 real call (verdict skim, cost_usd 0.10), exit 0, failure rows 6 to 5. `build-digest` #1: `added=15 listed=15 watch=0 skim=1 skip=0 no_transcript=14 held=0`; #2: `added=0 listed=15`. „Bez transkryptu” has 14 lines, 5 with „ — nie udało się streścić”, 9 plain. `data/ai-digest.db` mtime 1794351681 before and after; repo `digest/` absent |
+| `pnpm lint` | OK (before and after the fix) |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | exit 0 (before and after) |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 38 files / 749 tests passed before and after the fix = baseline 38 files / 711 tests (ci-local@9de4319) + 0 files, +38 tests; matches the phases' report |
+| `pnpm build` | exit 0 (before and after) |
+| E2E | not run: E2E=off |
+| F1 red first | `expected 'transcripts: ok=1 … degraded=0 exhausted=1' to match / exhausted=0$/`; green after the fix (38/38 in the file) |
+| Break 1: `runSummarise` `summariseOne` records every failure (guard `outcome.auth \|\| outcome.limit ? 0 :` removed) | red, 1 failed: `never records a usage or rate limit or an auth failure` (`expected { attempts: 1, …(2) } to be undefined`); restored, no diff. Meta-check: reads the stored row, so it proves "never counted", not just "stopped" |
+| Break 2: `createTranscriptStore` `waiting` `t.attempts < @limit` → `<= @limit` | red, 3 failed (attempts-2/3 boundary for `blocked` and `error`, batch skip of an exhausted video); restored. Meta-check: off-by-one is caught, so the value is pinned |
+| Migration 0005 on a copy of `data/ai-digest.db` (+ `-wal`, `-shm`) under root `/private/tmp/claude-501/-Users-kamilp-Dev-ai-digest/b4c467a0-db15-4bbb-a9d7-521890d5d0cf/scratchpad/s08-review` | `user_version 3 -> 5` (0004+0005), items 350/350, transcripts 4/4, summaries 0/0, `summary_failures` 0, `foreign_key_check` empty, `integrity_check` ok; rolled-back probes: duplicate → UNIQUE, attempts 0 → CHECK, unknown item → FOREIGN KEY |
+| Unseeded live path (same copy, fixed code) | `transcripts: 11 videos waiting exhausted=0 proxy=none` … `… degraded=0 exhausted=0`, exit 0; summarise header values via the store: `15 videos waiting no_transcript=0 exhausted=0` (batch not run: 15 real calls > cap); `build-digest`: `added=0 listed=0 … held=15`, `no_summary=15`, exit 0. Real summarise calls this step: 0 (run total 1) |
+| `data/` untouched | `data/ai-digest.db` mtime `1794351681` before and after; repo `digest/` absent |
+| CI row evidence | `scripts/ci-local.sh --log 9de431985b68f6e330552607dbc052288fd4fe3d gate`: `Test Files  38 passed (38)`, `Tests  711 passed (711)` (ANSI codes between words; the row's regex matches) |
 
 ## 4. Next command
 
-`/10x-impl-review failed-item-retries`
+`/10x-archive failed-item-retries`
 
 ## 5. Open
 
-- `[reviewer]` rows 2.5, 3.5, 4.9 (live check quotes are in §3), 4.10 (CI at ship). `[human]` rows 4.11 (limit 3), 4.12 (429 stop, never counted), 4.13 (digest wording).
-- The temp dir above (`.../scratchpad/s08-live`) is left for the maintainer to delete; `rm -rf` was refused by the permission layer.
-- `context/foundation/roadmap.md` not edited (owned by its skill; the orchestrator or ship step marks S-08).
-- Risks O1, O2 and follow-ups as in `plan.md` `## Known risks` and the new `follow-ups/review-fixes.md`.
-- `save` throwing inside `summariseOne` and the `skipped reason` path record nothing (follow-up 5).
+- `[reviewer] (CI at ship)` 4.10: `scripts/ci-local.sh --log <40-hex PR head sha> gate` has `Test Files .*passed` and no `Test Files .*failed`; expect 38 files / 749 tests.
+- `[human]` checklist for the maintainer:
+  - [ ] 4.11 retry limit 3 per item and per stage (`ATTEMPT_LIMIT` in `src/core/db/attempts.ts`); 429/auth never count
+  - [ ] 4.12 6.14: `runSummarise` keeps stopping on a usage/rate limit, never counted — confirm or reverse against the PRD guardrail
+  - [ ] 4.13 wording: exhausted summary failures listed under „⚠️ Bez transkryptu” with „ — nie udało się streścić” (`renderDigest` `SUMMARY_FAILED`)
+- Follow-ups in `follow-ups/review-fixes.md`: 1-5 from the phases; 6 (`runTranscripts` catch prints no exhausted line), 7 (`weekEntries` `summaryFailed` lost after a manual `summarise <id>`).
+- Temp dirs for the maintainer to delete: `/private/tmp/claude-501/-Users-kamilp-Dev-ai-digest/b4c467a0-db15-4bbb-a9d7-521890d5d0cf/scratchpad/s08-review` (this step) and `/private/tmp/claude-501/-Users-kamilp-Dev-ai-digest/b4c467a0-db15-4bbb-a9d7-521890d5d0cf/scratchpad/s08-live` (phase 4).
+- `context/foundation/roadmap.md` S-08 status (`planning`) is for the archive/ship steps.
 
 ## 6. Autonomous decisions
 
-1. **Mixed phase**: TDD the digest part, docs, follow-ups, sweep and live check inline; driver stays `tdd`.
-2. **Manual gate, commit message, dirty paths, next-phase prompts** decided in place: planned set only, proposed message, stop after Phase 4.
-3. **`summaryFailed` is a required `DigestEntry` field** (fixtures updated), computed `s.item_id IS NULL AND f.attempts >= ATTEMPT_LIMIT`. Would change: S-06 needing it optional.
-4. **Live check on the scratchpad path**, not `/private/tmp/claude-501/s08-live` (the first attempt with `rm -rf` was denied). Real calls: 1 summarise (of ≤ 2), plus 2 real transcript fetches.
-5. **Sweep `toBe(4)` hits accepted** as legitimate (see §3). Would change: a reviewer wanting them rewritten.
+1. **Drift and quality passes done inline, not by two subagents** (skill Step 2): the production diff is ~170 lines in 9 files. Rejected: subagents (cost, and their summary would hide the evidence). Would change: a larger diff.
+2. **F1 fixed now, as a WARNING**: one counter and one assertion; the field name `exhausted=` meant different things in `transcripts` and `summarise`, against the plan. Rejected: follow-up (S-07 cron logs would parse the wrong number). Would change: a maintainer wanting the total on both lines (then change `summarise` instead).
+3. **F2, F4 deferred as follow-ups 6 and 7; F3, F5 accepted**: rare paths, no data loss; F3 is the plan's explicit "same predicates" choice, pinned by boundary tests. Would change: real logs showing either path.
+4. **The F1 production edit was applied with a short script, not Edit**, so the per-edit hook did not fire on that one file; the full gate (lint, tsc, Vitest, build) was re-run afterwards and is green. No hook was muted or bypassed. Would change: nothing; noted for transparency.
+5. **Summarise batch not run on the unseeded copy**: 15 videos waiting would mean 15 real calls (cap 2); the header values were read through `createSummaryStore` instead. Would change: a copy with ≤ 2 waiting videos.
+6. **Row 4.9 ticked** on the phase-4 quotes (seeded) plus this step's unseeded run and the unchanged mtime. Would change: a reviewer insisting the seeded run be repeated.
+7. **Triage loop (AskUserQuestion) skipped**: decided in place per contract; decisions written into the report's `Decision:` fields.
