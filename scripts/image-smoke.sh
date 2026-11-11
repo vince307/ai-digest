@@ -6,6 +6,7 @@
 # Send check (S-06): send loads (nodemailer, markdown-it) and fails closed with exit 2 and no network; smtp-server (test only) is absent.
 # Digest check (S-05): build-digest on a fresh root prints a Polish month header (full ICU in the image).
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
+# Schedule checks (S-07): check-sent on an empty root, notify-failure failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
 img="${1:?usage: image-smoke.sh <image-ref>}"
@@ -60,6 +61,30 @@ ok "send fails closed without SMTP configuration"
 docker run --rm --entrypoint sh "$img" -c 'test ! -d /app/node_modules/smtp-server' \
   || fail "smtp-server (a test dependency) is in the image"
 ok "smtp-server not in the image"
+
+# S-07: the engine commands the root wrapper (deploy/systemd/ai-digest-run.sh) calls. Same hardening flags as its steps.
+# shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
+wrap=(--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000
+  --tmpfs /srv/ai-digest:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 --network none)
+
+rc=0
+out="$(docker run --rm "${wrap[@]}" "$img" check-sent 2>&1)" || rc=$?
+[ "$rc" = 1 ] || fail "check-sent on an empty root exit code $rc, expected 1"
+case "$out" in *"not built"*) ;; *) fail "check-sent output lacks 'not built': $out" ;; esac
+ok "check-sent on an empty root: not built, exit 1"
+
+rc=0
+out="$(docker run --rm -i "${wrap[@]}" "$img" notify-failure --unit ai-digest-daily.service --status failed </dev/null 2>&1)" || rc=$?
+[ "$rc" = 2 ] || fail "notify-failure without SMTP configuration exit code $rc, expected 2"
+case "$out" in *SMTP_HOST*) ;; *) fail "notify-failure refusal does not name SMTP_HOST: $out" ;; esac
+ok "notify-failure fails closed without SMTP configuration (exit 2, names SMTP_HOST)"
+
+rc=0
+out="$(docker run --rm "${wrap[@]}" "$img" summarise 2>&1)" || rc=$?
+[ "$rc" = 0 ] || fail "summarise under the wrapper flags exit code $rc, expected 0: $out"
+case "$out" in *"No videos waiting for a summary"*) ;; *) fail "summarise under the wrapper flags lacks 'No videos waiting for a summary': $out" ;; esac
+ok "summarise starts read-only with a tmpfs Claude home"
 
 c="$(docker run --rm --entrypoint cat "$img" /etc/yt-dlp.conf)" || fail "/etc/yt-dlp.conf is unreadable"
 [ "$c" = "--js-runtimes node" ] || fail "/etc/yt-dlp.conf is '$c'"

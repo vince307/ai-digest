@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Integration test of deploy/ops/install-ops.sh in a throwaway Ubuntu 24.04 container, without Docker or systemd.
+# Integration test of deploy/ops/install-ops.sh in a throwaway Ubuntu 24.04 container, without Docker; the systemd tools are
+# installed (offline `systemd-analyze verify` of the units) but systemd is not PID 1.
 # From the repo root:
 #   docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh
 # Env: INSTALL_SH (default /src/deploy/ops/install-ops.sh) lets a break experiment point at a scratch copy.
@@ -21,7 +22,7 @@ SRC="$(dirname "$INSTALL_SH")"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q >/dev/null
-apt-get install -y -q sudo openssh-server >/dev/null
+apt-get install -y -q sudo openssh-server systemd >/dev/null
 ssh-keygen -A >/dev/null
 install -d -m 755 /run/sshd
 
@@ -219,6 +220,46 @@ code=0
 su ad-ops -s /bin/bash -c "sudo -n /usr/local/sbin/ad-deploy-root help" >/dev/null 2>&1 || code=$?
 [[ "$code" != 0 ]] || fail "ad-ops ran ad-deploy-root"
 pass "ad-deploy and ad-ops cannot run each other's root script"
+
+# --- Schedule (S-07): wrapper and units installed and verified offline; nothing enabled ---------------------------------
+UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service"
+[[ "$(stat -c '%a %U:%G' /usr/local/sbin/ai-digest-run)" == "755 root:root" ]] || fail "ai-digest-run mode/owner"
+cmp -s "$SRC/../systemd/ai-digest-run.sh" /usr/local/sbin/ai-digest-run || fail "ai-digest-run content"
+for u in $UNITS; do
+  [[ "$(stat -c '%a %U:%G' "/etc/systemd/system/$u")" == "644 root:root" ]] || fail "/etc/systemd/system/$u mode/owner"
+  cmp -s "$SRC/../systemd/$u" "/etc/systemd/system/$u" || fail "/etc/systemd/system/$u content"
+done
+# verify takes the services (and so the timers they trigger); the alert template through an instance name (plan review F5).
+verify_out="$(systemd-analyze verify --man=no \
+  /etc/systemd/system/ai-digest-daily.service /etc/systemd/system/ai-digest-friday.service \
+  /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-daily.timer \
+  /etc/systemd/system/ai-digest-friday.timer /etc/systemd/system/ai-digest-check.timer \
+  "ai-digest-alert@ai-digest-daily.service.service" 2>&1)" || fail "systemd-analyze verify exited non-zero: $verify_out"
+if grep -qE 'Unknown key|Unknown section|Failed to|not found|No such file' <<<"$verify_out"; then
+  fail "systemd-analyze verify reported a problem: $verify_out"
+fi
+for t in daily friday check; do
+  while IFS= read -r cal; do
+    systemd-analyze calendar "$cal" >/dev/null 2>&1 || fail "systemd-analyze calendar rejects: $cal"
+  done < <(sed -n 's/^OnCalendar=//p' "/etc/systemd/system/ai-digest-$t.timer")
+done
+pass "systemd units installed and verified"
+
+enabled="$(find /etc/systemd/system -path '*.wants/*' -name 'ai-digest-*' 2>/dev/null)"
+[[ -z "$enabled" ]] || fail "a unit is enabled: $enabled"
+[[ ! -e /etc/systemd/system/timers.target.wants/ai-digest-daily.timer ]] || fail "daily timer is enabled"
+grep -q 'timers are not enabled' <<<"$first" || fail "installer lacks the not-enabled note"
+pass "timers not enabled by the installer"
+
+runs_out="$(as_ops runs 2>&1)" || fail "ad-ops: runs failed: $runs_out"
+for t in daily friday check; do
+  grep -qx "timer=ai-digest-$t.timer enabled=unknown active=unknown next=unknown last=unknown" <<<"$runs_out" \
+    || fail "ad-ops: runs lacks the $t timer line: $runs_out"
+done
+code=0
+as_ops "runs x" >/dev/null 2>&1 || code=$?
+[[ "$code" == 2 ]] || fail "ad-ops: 'runs x' not rejected (exit $code)"
+pass "ad-ops runs through the forced command: timers unknown without systemd, arguments rejected"
 
 second="$(bash "$INSTALL_SH" 2>&1)" || fail "second run failed: $second"
 grep -q "changed:" <<<"$second" && fail "second run changed something: $second"

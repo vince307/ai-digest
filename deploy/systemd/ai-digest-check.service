@@ -1,0 +1,11 @@
+[Unit]
+Description=AI Digest check that the current week was sent
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+OnFailure=ai-digest-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ai-digest-run check
+SyslogIdentifier=ai-digest-run
+TimeoutStartSec=10min
