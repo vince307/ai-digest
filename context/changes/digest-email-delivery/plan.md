@@ -615,11 +615,11 @@ older week`.
 
 #### Automated
 
-- [x] 3.1 Red first: smtp and run-send tests fail, other files pass
-- [x] 3.2 Green: smtp and run-send tests pass, including the tsx entry point
-- [x] 3.3 Loopback-only binds; no nodemailer logger or debug
-- [x] 3.4 Deliberate breaks (sent_at before send, unredacted error, CONN without reply cleared, no TLS on 587, compose outside the transaction) go red and are restored
-- [x] 3.5 Local gate green (baseline + delta)
+- [x] 3.1 Red first: smtp and run-send tests fail, other files pass — fe49365
+- [x] 3.2 Green: smtp and run-send tests pass, including the tsx entry point — fe49365
+- [x] 3.3 Loopback-only binds; no nodemailer logger or debug — fe49365
+- [x] 3.4 Deliberate breaks (sent_at before send, unredacted error, CONN without reply cleared, no TLS on 587, compose outside the transaction) go red and are restored — fe49365
+- [x] 3.5 Local gate green (baseline + delta) — fe49365
 
 #### Manual
 

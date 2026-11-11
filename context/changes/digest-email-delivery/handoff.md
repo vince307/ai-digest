@@ -11,7 +11,7 @@ variables from `process.env` (the CLI loads `.env` first), tests never set them 
 | | |
 |---|---|
 | Branch | `feat/digest-email-delivery`, cut from `main` at `6efc7c5` |
-| Commits | Phase 1 `445b3b5`, Phase 2 `3c7ded5`, Phase 3 see `git log` (subject ends `(p3)`), plus docs commits carrying handoffs |
+| Commits | Phase 1 `445b3b5`, Phase 2 `3c7ded5`, Phase 3 `fe49365`, plus docs commits carrying handoffs |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (orchestrator owns status) |
 | `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`; rows 3.1-3.5 ticked, 3.6 `[reviewer]`, 2.5, 1.6 `[reviewer]` left |
