@@ -734,7 +734,7 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Manual
 
-- [ ] 1.6 [reviewer] No migration; ATTEMPT_LIMIT and rule R unchanged; single-id paths unchanged; no test opens data/
+- [x] 1.6 [reviewer] No migration; ATTEMPT_LIMIT and rule R unchanged; single-id paths unchanged; no test opens data/ — impl-review
 
 ### Phase 2: Engine — `notify-failure` and `check-sent` commands, test-first
 
@@ -748,7 +748,7 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Manual
 
-- [ ] 2.6 [reviewer] No real SMTP host in tests; send/build-digest untouched; no real secret values committed
+- [x] 2.6 [reviewer] No real SMTP host in tests; send/build-digest untouched; no real secret values committed — impl-review
 
 ### Phase 3: Root wrapper `ai-digest-run`, test-first
 
@@ -762,7 +762,7 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 #### Manual
 
-- [ ] 3.6 [reviewer] No proxy or secrets.env value printed or passed as an argument; nothing sourced; no --force or week label in docker argv
+- [x] 3.6 [reviewer] No proxy or secrets.env value printed or passed as an argument; nothing sourced; no --force or week label in docker argv — impl-review
 
 ### Phase 4: systemd units, installer, `ad-ops runs` and image smoke
 
@@ -779,7 +779,7 @@ and remove the seven unit files and `/usr/local/sbin/ai-digest-run` (README § 1
 
 - [ ] 4.7 [reviewer] (CI at ship) ops-check log lists the wrapper under shellcheck, has the units PASS line and ALL PASSED
 - [ ] 4.8 [reviewer] (CI at ship) image log has the read-only summarise PASS line and ALL PASSED
-- [ ] 4.9 [reviewer] ad-ops runs prints only systemd state and run: lines; no ad-ops command installs, starts or triggers a unit
+- [x] 4.9 [reviewer] ad-ops runs prints only systemd state and run: lines; no ad-ops command installs, starts or triggers a unit — impl-review
 
 ### Phase 5: Runbook, profile note, follow-ups bookkeeping, seam sweep and owner rows
 
