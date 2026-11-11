@@ -198,6 +198,26 @@ describe("notify-failure", () => {
     expect(got).toHaveLength(3 + 1 + 500);
   });
 
+  it("a long journal keeps every run: line of the dropped head, also between engine lines (plan: up to 50)", async () => {
+    const fake = await fakeServer();
+    const lines = [
+      "run: mode=daily app_tag=x start",
+      "check-mail: ok host=***",
+      "run: mode=daily step=check-mail exit=0 seconds=1",
+      ...Array.from({ length: 10 }, (_, i) => `fetch-${i + 1}`),
+      "run: mode=daily step=fetch exit=0 seconds=9",
+      ...Array.from({ length: 586 }, (_, i) => `entry-${i + 1}`),
+    ];
+    const r = await notify(envFor(fake.port), DAILY, lines.join("\n"));
+    expect(r.code).toBe(0);
+    const body = parse(fake.raws[0]!).text.split("\n\n").slice(1).join("\n\n");
+    const got = body.split("\n").filter((l) => l !== "");
+    expect(got.slice(0, 3)).toEqual([lines[0], lines[2], lines[13]]);
+    expect(got[3]).toMatch(/^\(pominięto 97 wcześniejszych linii dziennika\)$/);
+    expect(got.at(-1)).toBe("entry-586");
+    expect(got).toHaveLength(3 + 1 + 500);
+  });
+
   it("URL userinfo in the journal is scrubbed although it is no env value (#13c)", async () => {
     const fake = await fakeServer();
     const r = await notify(envFor(fake.port), DAILY, "fetch https://zzuser9:zzsecret9@example.invalid/x failed");

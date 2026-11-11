@@ -29,8 +29,8 @@ const USAGE = "usage: notify-failure --unit <ai-digest-*.service> --status <text
 const UNIT = /^ai-digest-[a-z]+\.service$/;
 const STATUS = /^[\x20-\x7e]{1,32}$/;
 const MAX_LINES = 500;
-/** A long journal keeps this many leading `run: …` lines (the wrapper's own start lines) besides the last MAX_LINES. */
-const HEAD_LINES = 3;
+/** A long journal keeps up to this many `run: …` lines (the wrapper's own lines) of its dropped head besides the last MAX_LINES. */
+const HEAD_LINES = 50;
 /** One journal line is cut to this many characters, so a single huge line cannot push the mail past an SMTP size limit. */
 const MAX_LINE_CHARS = 2000;
 const SECRET_ENV = ["YOUTUBE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] as const;
@@ -87,8 +87,9 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
     const head: string[] = [];
     let cut = 0;
     if (lines.length > MAX_LINES) {
-      while (head.length < HEAD_LINES && lines[head.length]!.startsWith("run: ")) head.push(lines[head.length]!);
-      cut = lines.length - head.length - MAX_LINES;
+      const dropped = lines.slice(0, lines.length - MAX_LINES);
+      head.push(...dropped.filter((l) => l.startsWith("run: ")).slice(0, HEAD_LINES));
+      cut = dropped.length - head.length;
       lines = lines.slice(-MAX_LINES);
     }
     const journal =
