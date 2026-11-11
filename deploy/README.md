@@ -388,8 +388,9 @@ Próba alarmu (przed pierwszym piątkiem): jeden mail „AI Digest — alarm” 
 
 ```bash
 # serwer, jako root
-systemctl start ai-digest-alert@ai-digest-check.service
-journalctl -u ai-digest-alert@ai-digest-check.service -n 20 --no-pager
+systemctl start ai-digest-alert@ai-digest-check.service.service
+# instancja to pełna nazwa jednostki (OnFailure= podaje %n), stąd podwójne .service
+journalctl -u ai-digest-alert@ai-digest-check.service.service -n 20 --no-pager
 ```
 
 Obserwacja pierwszego dziennego przebiegu (05:00 następnego dnia albo ręcznie `systemctl start ai-digest-daily.service`):
