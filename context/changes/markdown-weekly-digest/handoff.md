@@ -1,28 +1,29 @@
 # Handoff — `markdown-weekly-digest` (slice S-05)
 
-Written by the `/10x-research` step of run `2026-11-11-s05-s08-s06`. Research is on disk (`research.md`,
-`status: complete`); `change.md` is `preparing`; no plan or code yet. The next agent must not use any timestamp as the
-"since the previous digest" boundary: research recommends **claim-on-build membership** (`digest_items.item_id`
-PRIMARY KEY) and proves on a temporary database that `seen_at`, `published_at` and `summaries.created_at` each lose or
-repeat items.
+Written by the `/10x-plan` step of run `2026-11-11-s05-s08-s06`. `plan.md` (5 phases, 30 Progress rows) and
+`plan-brief.md` are on disk; `change.md` is `planned`; roadmap S-05 is `planning`; no code yet. The next agent must
+not accept any timestamp as the "since the previous digest" boundary: membership is a claim per item
+(`digest_items.item_id` PRIMARY KEY), and Phase 1's lost/repeated-item tests plus deliberate break (d) guard it.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/markdown-weekly-digest`, cut from `main` at `6a6e1f7` |
-| Commits | 2 on the branch: `docs(markdown-weekly-digest): change identity (autonomous run)`, `docs(markdown-weekly-digest): research` |
+| Commits | 3 on the branch: change identity, research, `docs(markdown-weekly-digest): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
+| `change.md` status | `planned` (by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 30 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/markdown-weekly-digest/research.md` | Research: why no timestamp works, claim-on-build membership with case table, experiment on a temporary DB, week label/date range (ISO, Europe/Warsaw, `Intl.formatRange` pl-PL), same-week rebuild rule, "Bez transkryptu" predicate, error containment, format pins (plan § 5), draft migration 0004, 5 proposed phases, open questions |
-| `context/changes/markdown-weekly-digest/change.md` | Frontmatter only: `status: new → preparing`, `updated` (by the skill's metadata guard) |
+| `context/changes/markdown-weekly-digest/plan.md` | Plan: 5 phases (1 migration 0004 + digest store tdd; 2 week/dates/renderer tdd; 3 `build-digest` command tdd; 4 Polish header in the image impl; 5 docs, follow-ups, live check, seam sweep impl), Autonomous decisions, Known risks, `## Progress` |
+| `context/changes/markdown-weekly-digest/plan-brief.md` | Two-page brief with the Key Decisions table |
+| `context/changes/markdown-weekly-digest/change.md` | Frontmatter `status: planned`, `updated` |
+| `context/foundation/roadmap.md` | S-05 status `proposed → planning` (At a glance row + item body) |
 | `context/changes/markdown-weekly-digest/handoff.md` | This file |
 
 ## 3. Verification
@@ -30,53 +31,45 @@ repeat items.
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/markdown-weekly-digest` |
-| Draft `0004_digests.sql` + eligibility query on a fresh temporary DB (scratchpad, `better-sqlite3` from the repo; `data/` untouched) | build 1 claims `D (no_transcript), A (summary)`; after late summary B, late premiere C and `INSERT OR REPLACE` of A, claims stay `A,D` and build 2 eligible = `C,B`; second claim of A → `SQLITE_CONSTRAINT_PRIMARYKEY`; week `2026-45` → `SQLITE_CONSTRAINT_CHECK` |
-| ISO-week function, Europe/Warsaw (node 22.22.3) | `2027-01-01T05:00Z` → `2026-W53`; `2026-11-08T23:30Z` → `2026-W46`; `2026-11-08T22:30Z` → `2026-W45`; `2027-01-04T05:00Z` → `2027-W01` |
-| `Intl.DateTimeFormat("pl-PL", …).formatRange` (ICU 78.2) | `3–9 listopada 2026`, `28 października – 3 listopada 2026`, `29 grudnia 2026 – 2 stycznia 2027` (not run inside the image: inferred from full-ICU official Node builds) |
-| `metadata-guard.mjs mark-researched` | `changed: true` |
-| lint / typecheck / Vitest / build | not run: docs-only step, no code changed (baseline on main `6a6e1f7` per contract, not re-measured) |
+| `Intl.DateTimeFormat("pl-PL", …Europe/Warsaw…).formatRange(d, d)` and same Warsaw day (node local, ICU 78.2) | `5 listopada 2026` both (single-date header form confirmed) |
+| `.ci-local/6a6e1f7…/gate.log`, `image.log` read for the CI rows | gate: `Test Files  34 passed (34)`; image: `ALL PASSED`, `PASS: claude-agent-sdk binary 2.1.322 (Claude Code)` |
+| `metadata-guard.mjs inspect` / `mark-planned` | inspect ok; `changed: true` |
+| Plan structure | 5 `## Phase N:` bodies each start with `Driver:`, `Driver why:`, `Full e2e in phase gate: no`; Success Criteria map 1:1 to 30 Progress rows |
+| lint / typecheck / Vitest / build | not run: docs-only step, no code changed (baseline on main `6a6e1f7` per contract: 34 test files) |
 
 ## 4. Next command
 
-`/10x-plan markdown-weekly-digest`
+`/10x-plan-review markdown-weekly-digest`
 
 ## 5. Open
 
-- Plan decisions listed in `research.md` "Open Questions": header date range definition and empty-digest behaviour;
-  no floor for the first digest (author's DB had 350 items at S-03); `**Nowe:**` layout and empty lines/sections;
-  command name (`build-digest` recommended, no `--week`); strip `@` from handles.
-- For S-06/S-07 (not this slice): once `digests.sent_at` is set a rebuild must not append; an unsent earlier digest
-  keeps its claims when a new week is built — S-06/S-07 decide whether it is sent or folded (test-plan risk #2).
-- For S-08: `blocked`/`error` (and summaries that keep failing) are **held**, not listed; S-08 extends the
-  `no_transcript` predicate in the digest store's eligible query with the attempt limit.
-- Accepted edge: a video claimed under "Bez transkryptu" and later summarised via `transcripts <id>` + `summarise`
-  stays listed only as claimed (summary kept in the archive).
-- `ON CONFLICT DO UPDATE` in `createSummaryStore` `upsert` stays with follow-up #8 (claims reference `items`, so
-  `INSERT OR REPLACE` is harmless for membership).
-- Follow-ups out of scope stay open in their archived files (`2026-11-10-video-transcripts` #6,
-  `2026-11-10-video-verdict-summary` #8 prompt-side parts, `2026-11-11-observability-fixes` #24, attempt-limit halves
-  → S-08).
-- Image check for pl-PL `Intl` output (full ICU in `node:22.22.3-bookworm-slim`) belongs to the plan's verification.
-- No `DESIGN-GAP` (phase 1 has no UI). No `[human]` rows.
+- Human checklist (Progress rows, `[human]`): 5.8 read the first real digest, decide a one-time floor;
+  5.9 confirm/reverse plan § 5 layout deviations (blank lines between fields, `; ` in `Nowe`, empty sections
+  omitted, fixed count form), header range = min–max publication date, empty week still writes a file,
+  `blocked`/`error` held until S-08.
+- `[reviewer] (CI at ship)` rows: 4.6 (image log regex `^PASS: build-digest in the image: Polish header$` + `ALL
+  PASSED`), 5.7 (gate `Test Files .*passed`).
+- For S-06: `digests.sent_at` freeze and unsent-earlier-digest handling (Phase 5 follow-ups file will carry them).
+- For S-08: extend `createDigestStore` `eligible` `no_transcript` predicate with the attempt limit.
+- Writer-side follow-up #8 parts (`ON CONFLICT DO UPDATE`, `buildUserMessage`, JSON-schema target, SDK `env`) stay
+  open; the plan deliberately does not edit `src/core/summarise/**` or `src/core/db/summaries.ts`.
+- No `DESIGN-GAP`, no `ARTIFACT GAP`.
 
 ## 6. Autonomous decisions
 
-1. **Research question derived from `change.md` + step prompt, no clarification asked** (skill would ask on
-   ambiguity). Would change: a maintainer note narrowing scope.
-2. **Membership = claim-on-build (`digest_items.item_id` PK)**. Rejected: timestamp boundary on `seen_at` /
-   `published_at` / `summaries.created_at` (each loses or repeats, shown in the experiment); a `digest_week` column on
-   `items` (alters an existing table, needs populated-table proof, same semantics). Would change: a requirement that
-   membership be fixed at *send* time rather than build time (S-06 may revisit for unsent digests).
-3. **Same-week rebuild appends newly ready items and re-renders; never removes a claim.** Rejected: frozen at first
-   build (a Wednesday manual build would leave Friday's digest stale with no send yet); full recompute (repeats/loses
-   on `--force`). Would change: S-06 setting `sent_at` (then a sent week freezes).
-4. **`blocked`/`error` held, not listed under "Bez transkryptu".** Rejected: listing now (claims them and hides a
-   later summary; FR-013 says "once, after the limit"). Would change: S-08's attempt limit landing first.
-5. **Corrupt summary row → not claimed, logged, counted, exit 1; file still written.** Rejected: render a degraded
-   entry (would claim it and never show the fixed summary). Would change: a maintainer preference to show broken
-   items.
-6. **Include `sent_at` and `'post'` in 0004 now** to avoid a later `ALTER`/table rebuild. Would change: S-06/S-09 owning
-   their own migrations by convention.
-7. **5 coarse phases** (schema+store, week+dates, renderer, command, docs+live check). Would change: plan-review
-   asking to merge week+renderer.
-8. Clipboard copy of the next command skipped (unattended run).
+1. **No interview, no subagents** (skill asks for complexity/budget/structure approval): research answered every
+   codebase question; decisions recorded in `plan.md` `## Autonomous decisions`. Would change: a maintainer note.
+2. **Five phases, week merged with renderer** (tdd ×3, impl ×2). Rejected: six thin phases. Would change: an
+   implementing agent nearing its context limit in Phase 1.
+3. **Header range = min–max Warsaw publication date of listed items; empty week → build date and a file is still
+   written.** Rejected: collection window; no file. Would change: maintainer reading (`[human]` 5.9).
+4. **First digest has no floor** (FR-009 literal). Would change: the live check or `[human]` 5.8 finding it too long.
+5. **Layout deviations from plan § 5** (blank lines, `; `, omitted empty sections, fixed count form). Why: consecutive
+   Markdown lines merge into one paragraph. Would change: `[human]` 5.9.
+6. **Command `build-digest`, no arguments; strip leading `@`.** Rejected: `digest` (S-07), `--week` (S-06). Would
+   change: S-07 naming.
+7. **Validation of stored summaries in the digest store, not in `summaries.ts`.** Why: keeps follow-up #8 triggers
+   from firing. Would change: plan-review asking for one shared validated reader.
+8. **Image ICU proof** as a new smoke check plus a direct `docker run --entrypoint node` line in Phase 4.
+9. **Decisions against the PRD's literal text: none**; working-plan deviations go to `[human]` 5.9.
+10. **Roadmap `planning` committed with the plan** (step prompt overrides the skill). Clipboard copy skipped.
