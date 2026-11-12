@@ -79,7 +79,7 @@ docs and bookkeeping (impl). `Full e2e: no` is right for all five (CLI only, E2E
 - **Location**: Phase 5 — Automated (row 5.6)
 - **Detail**: „host name back in README” invites writing the real name into the working tree; the grep
   `srv[0-9]{5,}` is proved just as well by a synthetic value.
-- **Fix**: use a synthetic `srv00000`.
+- **Fix**: use a synthetic value (`srv` plus five zeros, written only in the working tree); never spell it out in a tracked doc, or row 5.2's grep would hit the doc itself.
 - **Decision**: FIXED
 
 ### F4 — Phase 4 is thin

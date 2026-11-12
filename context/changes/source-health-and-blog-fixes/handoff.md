@@ -10,7 +10,7 @@ and a `source_health` write failure prints both summary lines first, then `sourc
 | | |
 |---|---|
 | Branch | `feat/source-health-and-blog-fixes`, cut from `main` at `ab76610` |
-| Commits | 4 on the branch: change identity, research, plan, then `docs(source-health-and-blog-fixes): plan review` |
+| Commits | 5 on the branch: change identity, research, plan, then two `docs(source-health-and-blog-fixes): plan review` commits (the second removes a synthetic host-like value the first wrote, which row 5.2's grep would have hit) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`) |
@@ -21,7 +21,7 @@ and a `source_health` write failure prints both summary lines first, then `sourc
 | Path | What it is |
 |---|---|
 | `context/changes/source-health-and-blog-fixes/reviews/plan-review.md` | review report: 0 critical, 2 warnings (fixed), 3 observations; answers (a)–(d); `VERDICT: PROCEED` |
-| `context/changes/source-health-and-blog-fixes/plan.md` | F1: Phase 1 Tests (d) lists every migration-count/user_version bump; F2: Critical Implementation Details, Phase 1 Tests (c), D6 and the Phase 5 AGENTS.md item — record failure caught locally, summary lines first, stderr line, exit 2; F3: synthetic `srv00000` for the Phase 5 break; F5: row 5.12 and its body bullet ask the owner to accept D9 |
+| `context/changes/source-health-and-blog-fixes/plan.md` | F1: Phase 1 Tests (d) lists every migration-count/user_version bump; F2: Critical Implementation Details, Phase 1 Tests (c), D6 and the Phase 5 AGENTS.md item — record failure caught locally, summary lines first, stderr line, exit 2; F3: synthetic value (`srv` plus five zeros, written only in the working tree) for the Phase 5 break; F5: row 5.12 and its body bullet ask the owner to accept D9 |
 | `context/changes/source-health-and-blog-fixes/plan-brief.md` | „Health write failure” row: „after both summary lines” |
 | `context/changes/source-health-and-blog-fixes/change.md` | status `plan_reviewed` |
 | `context/changes/source-health-and-blog-fixes/handoff.md` | this file |

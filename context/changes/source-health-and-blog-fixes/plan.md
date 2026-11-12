@@ -461,7 +461,7 @@ rows left by Phases 1–4; each fix listed in handoff §3.
 - AGENTS.md names ` empty=`, ` twins=`, `post=… incomplete detail=`, `sources_failing=`, `source-health.ts` and migration 0008
 - Follow-ups: new `review-fixes.md` with a `Trigger:` line per item; Closed lines for blog #3, #9, #10, #12, #14
 - Seam sweep: duplicated helpers and stale comments/docs fixed, listed in handoff
-- `validate-rule-files.sh` PASS; deliberate break (bogus path in AGENTS.md) fails it and is restored; deliberate break (a synthetic `srv00000` in README, never the real name) makes the grep non-empty, restored
+- `validate-rule-files.sh` PASS; deliberate break (bogus path in AGENTS.md) fails it and is restored; deliberate break (a synthetic value (`srv` plus five zeros, written only in the working tree) in README, never the real name) makes the grep non-empty, restored
 - Scope: `git diff --stat main...HEAD` lists only files named in this plan; under `deploy/` only `systemd/ai-digest-run.sh`, its test and `README.md`
 - Local gate green: lint, typecheck, Vitest (baseline 50 + 1 = 51 files, all deltas), build
 
