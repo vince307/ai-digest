@@ -1,6 +1,6 @@
 # Handoff — `blog-post-summaries` (slice S-09)
 
-Written by the `/10x-impl-review blog-post-summaries` step of run `2026-11-11-audit-fixes-s09`. Review done, five warnings fixed in `80d5281`, verdict `MERGE: CLEAR`; status `impl_reviewed`.
+Written by the `/10x-impl-review blog-post-summaries` step of run `2026-11-11-audit-fixes-s09`, final pre-merge state written by the ship step (archive + ship). Review done, five warnings fixed in `80d5281`, verdict `MERGE: CLEAR`; archived by the ship step.
 The one thing not to get wrong: the ship's CI rows 2.7 and 5.7 need the full 40-hex PR head sha in `scripts/ci-local.sh --log`, and the gate count is now 50 files / 1130 tests (baseline 46 / 1029 + 4 / +101).
 
 ## 1. State
@@ -9,9 +9,9 @@ The one thing not to get wrong: the ship's CI rows 2.7 and 5.7 need the full 40-
 |---|---|
 | Branch | `feat/blog-post-summaries`, cut from `main` at `c104115` |
 | Commits | 16 before this step (identity … p5 `0d907dd`, docs `2f122cb`) + `80d5281` (review fixes) + the impl-review docs commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 6: `[reviewer] (CI at ship)` 2.7, 5.7; `[human]` 5.8–5.11 |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-11-audit-fixes-s09/run-log.md |
+| `change.md` status | `archived` (ship step, `/10x-archive`) |
+| `## Progress` rows remaining | `[reviewer] (CI at ship)` 2.7, 5.7 ticked by the ship step from the `ci-local` logs; `[human]` 5.8–5.11 open (post-run owner checklist, listed in the PR body) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -45,7 +45,7 @@ The one thing not to get wrong: the ship's CI rows 2.7 and 5.7 need the full 40-
 
 ## 4. Next command
 
-`/10x-archive blog-post-summaries` then ship
+none — shipped
 
 ## 5. Open
 
@@ -61,4 +61,5 @@ The one thing not to get wrong: the ship's CI rows 2.7 and 5.7 need the full 40-
 - R2 — F1 skips a non-http(s) link (counted `skipped`) instead of storing it without a link. Rejected: rendering `<url>` autolinks in `render.ts` `link` (touches the video path). Would change: a real feed with non-http links.
 - R3 — F4 decodes numeric references in title/link only, not `htmlEntities: true` (would also re-decode body markup before linkedom). Would change: named HTML entities appearing raw in titles.
 - R4 — Real-feed run through a tsx script on `collectBlogs` (no `YOUTUBE_API_KEY` use, no network beyond the three feeds) instead of `pnpm run fetch`. Would change: none.
+- R6 — (ship) Archived with `[human]` 5.8–5.11 open: they are post-deploy owner observations and a product confirmation, a post-run checklist, not a blocker (archive prompt: Continue archiving, Recommended for 0 automated / manual-only rows). SHAs kept as they are (merge with `--merge` keeps them in `main`'s history; nothing to repoint). Would change: a squash merge (then repoint), or the owner answering 5.8 "no verdict" (follow-up #7).
 - R5 — Reviewer rows ticked with the sha `80d5281` they were checked on; CI rows left for the ship step. Skill continuation prompt decided as "Done" (report saved, triage done in place).
