@@ -18,6 +18,8 @@ export interface DigestEntry {
   summary: { ok: true; summary: Summary } | { ok: false; reason: string } | null;
   /** True when the summary stage is exhausted (no summary, failure row at the attempt limit). */
   summaryFailed: boolean;
+  /** For posts: whether the stored text is the whole post; `null` for videos. */
+  textComplete: boolean | null;
 }
 
 export interface DigestStore {
@@ -26,6 +28,8 @@ export interface DigestStore {
     ready: { id: string; section: Section }[];
     invalid: { id: string; reason: string }[];
     held: Record<HeldReason, number>;
+    /** Publication date of the oldest held item (either kind), or null when nothing is held. */
+    oldestHeld: string | null;
   };
   /** Inserts the digest row for a week, or moves `built_at` only. */
   saveDigest(week: string, path: string, now: Date): void;
@@ -83,6 +87,14 @@ interface CandidateRow {
   filterStatus: string;
 }
 
+interface PostCandidateRow {
+  id: string;
+  publishedAt: string;
+  hasText: string | null;
+  sAttempts: number | null;
+  json: string | null;
+}
+
 export function createDigestStore(db: Db): DigestStore {
   const candidates = db.prepare(
     `SELECT i.id, i.published_at AS publishedAt, i.filter_status AS filterStatus, t.status AS tStatus, t.attempts AS tAttempts, f.attempts AS sAttempts, s.json
@@ -91,6 +103,16 @@ export function createDigestStore(db: Db): DigestStore {
      LEFT JOIN summaries s ON s.item_id = i.id
      LEFT JOIN summary_failures f ON f.item_id = i.id
      WHERE i.kind = 'video' AND i.filter_status IN ('pending', 'accepted')
+       AND NOT EXISTS (SELECT 1 FROM digest_items d WHERE d.item_id = i.id)
+     ORDER BY i.published_at, i.id`,
+  );
+  const postCandidates = db.prepare(
+    `SELECT i.id, i.published_at AS publishedAt, p.item_id AS hasText, f.attempts AS sAttempts, s.json
+     FROM items i
+     LEFT JOIN post_texts p ON p.item_id = i.id
+     LEFT JOIN summaries s ON s.item_id = i.id
+     LEFT JOIN summary_failures f ON f.item_id = i.id
+     WHERE i.kind = 'post' AND i.filter_status = 'accepted'
        AND NOT EXISTS (SELECT 1 FROM digest_items d WHERE d.item_id = i.id)
      ORDER BY i.published_at, i.id`,
   );
@@ -106,10 +128,11 @@ export function createDigestStore(db: Db): DigestStore {
   );
   const weekEntries = db.prepare(
     `SELECT i.id, i.title, i.url, i.published_at AS publishedAt, i.duration_sec AS durationSec,
-            i.source_id AS sourceId, d.section, s.verdict, s.json,
+            i.source_id AS sourceId, d.section, s.verdict, s.json, p.complete AS textComplete,
             (s.item_id IS NULL AND f.attempts >= ?) AS summaryFailed
      FROM digest_items d
      JOIN items i ON i.id = d.item_id
+     LEFT JOIN post_texts p ON p.item_id = i.id
      LEFT JOIN summaries s ON s.item_id = i.id
      LEFT JOIN summary_failures f ON f.item_id = i.id
      WHERE d.week = ?
@@ -136,9 +159,27 @@ export function createDigestStore(db: Db): DigestStore {
         no_captions_young: 0,
         no_summary: 0,
       };
+      let oldestHeld: string | null = null;
+      const hold = (reason: HeldReason, publishedAt: string) => {
+        held[reason]++;
+        if (oldestHeld === null || publishedAt < oldestHeld) oldestHeld = publishedAt;
+      };
+      for (const r of postCandidates.all() as PostCandidateRow[]) {
+        if (r.json != null) {
+          const v = validate(r.json);
+          if (v.ok) ready.push({ id: r.id, section: "post" });
+          else invalid.push({ id: r.id, reason: v.reason });
+        } else if (r.hasText == null) {
+          hold("no_row", r.publishedAt);
+        } else if ((r.sAttempts ?? 0) >= ATTEMPT_LIMIT) {
+          ready.push({ id: r.id, section: "post" });
+        } else {
+          hold("no_summary", r.publishedAt);
+        }
+      }
       for (const r of candidates.all() as CandidateRow[]) {
         if (r.filterStatus === "pending") {
-          held.pending++;
+          hold("pending", r.publishedAt);
         } else if (r.json != null) {
           const v = validate(r.json);
           if (v.ok) ready.push({ id: r.id, section: "summary" });
@@ -147,19 +188,19 @@ export function createDigestStore(db: Db): DigestStore {
           ready.push({ id: r.id, section: "no_transcript" });
         } else if (r.tStatus === "no_captions") {
           const young = (youngNoCaptions.get(r.publishedAt, cutoff) as { young: number }).young === 1;
-          if (young) held.no_captions_young++;
+          if (young) hold("no_captions_young", r.publishedAt);
           else ready.push({ id: r.id, section: "no_transcript" });
         } else if (r.tStatus === "ok") {
           if ((r.sAttempts ?? 0) >= ATTEMPT_LIMIT) ready.push({ id: r.id, section: "no_transcript" });
-          else held.no_summary++;
+          else hold("no_summary", r.publishedAt);
         } else if (r.tStatus === "blocked" || r.tStatus === "error") {
           if ((r.tAttempts ?? 0) >= ATTEMPT_LIMIT) ready.push({ id: r.id, section: "no_transcript" });
-          else held[r.tStatus]++;
+          else hold(r.tStatus, r.publishedAt);
         } else {
-          held.no_row++;
+          hold("no_row", r.publishedAt);
         }
       }
-      return { ready, invalid, held };
+      return { ready, invalid, held, oldestHeld };
     },
     saveDigest(week, path, now) {
       upsertDigest.run({ week, path, at: now.toISOString() });
@@ -173,10 +214,12 @@ export function createDigestStore(db: Db): DigestStore {
         verdict: Verdict | null;
         json: string | null;
         summaryFailed: number;
-      })[]).map(({ json, summaryFailed, ...rest }) => ({
+        textComplete: number | null;
+      })[]).map(({ json, summaryFailed, textComplete, ...rest }) => ({
         ...rest,
         summary: json == null ? null : validate(json),
         summaryFailed: summaryFailed === 1,
+        textComplete: textComplete == null ? null : textComplete === 1,
       }));
     },
     digest(week) {

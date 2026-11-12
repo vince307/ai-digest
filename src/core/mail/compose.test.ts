@@ -33,6 +33,7 @@ function watchEntry(id: string, title = `Tytuł ${id}`, over: Partial<Summary> =
     verdict: s.verdict,
     summary: { ok: true, summary: s },
     summaryFailed: false,
+    textComplete: null,
   };
 }
 
@@ -121,5 +122,19 @@ describe("composeDigestMail parts", () => {
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<div");
     expect(html).not.toContain('href="javascript:');
+  });
+
+  it("counts only video watch verdicts in the subject when posts are listed", () => {
+    const post: DigestEntry = {
+      ...watchEntry("p1"),
+      section: "post",
+      sourceId: "https://simonwillison.net/atom/everything/",
+      url: "https://simonwillison.net/p1",
+      durationSec: null,
+      textComplete: true,
+    };
+    const { text } = render(45, [...watchEntries(2), post]);
+    expect(text).toContain("blogi: 1");
+    expect(composeDigestMail({ week: "2026-W45", markdown: text }).subject).toBe("AI Digest W45 — 2 warto obejrzeć");
   });
 });

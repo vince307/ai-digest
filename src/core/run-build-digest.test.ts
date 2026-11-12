@@ -137,9 +137,9 @@ describe("first build", () => {
     expect(text).toContain("## ⏭ Pomiń");
     expect(text).not.toContain("Film 3");
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0",
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0",
     );
-    expect(r.out[1]).toContain("held:");
+    expect(r.out[1]).toMatch(/^held: .* oldest=\d{4}-\d{2}-\d{2}$/);
     expect(r.out[1]).toContain("no_summary=1");
     expect(count("SELECT count(*) c FROM digest_items")).toBe(2);
     expect(withDb((db) => db.prepare("SELECT path FROM digests WHERE week='2026-W46'").get())).toEqual({ path: "digest/2026-W46.md" });
@@ -150,6 +150,47 @@ describe("first build", () => {
     expect(r.code).toBe(0);
     expect(read("2026-W46")).toContain("Brak nowych pozycji");
     expect(read("2026-W46")).toContain("0 nowych");
+  });
+});
+
+describe("posts", () => {
+  const POST = "post-0123456789abcdef";
+  const addPostWithSummary = () => {
+    withDb((db) => {
+      createItemStore(db).insertItem({
+        id: POST,
+        sourceId: "https://simonwillison.net/atom/everything/",
+        title: "Wpis 1",
+        url: "https://simonwillison.net/p1",
+        publishedAt: "2026-11-10T00:00:00Z",
+        seenAt: "2026-11-11T06:00:00Z",
+        kind: "post",
+        durationSec: null,
+        audioLanguage: null,
+        filterStatus: "accepted",
+      });
+      db.prepare(
+        "INSERT INTO post_texts (item_id, origin, complete, text, chars, fetched_at) VALUES (?, 'feed', 1, 't', 1, '2026-11-11T06:00:00Z')",
+      ).run(POST);
+      db.prepare(
+        `INSERT INTO summaries (item_id, verdict, json, model, prompt_sha256, input_chars, trimmed, created_at)
+         VALUES (?, 'watch', ?, 'm', 'h', 1, 0, '2026-11-11T07:00:00Z')`,
+      ).run(POST, JSON.stringify(sum("watch")));
+    });
+  };
+
+  it("claims a post once, renders Blogi, prints posts=1 and oldest=-", () => {
+    addPostWithSummary();
+    const r = build(W46);
+    expect(r.out[0]).toBe(
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1",
+    );
+    expect(r.out[1]).toMatch(/ oldest=-$/);
+    expect(read("2026-W46")).toContain("## 📝 Blogi");
+    expect(count("SELECT count(*) c FROM digest_items WHERE section='post'")).toBe(1);
+    const again = build(W47);
+    expect(again.out[0]).toContain("added=0 listed=0");
+    expect(read("2026-W47")).not.toContain("📝");
   });
 });
 

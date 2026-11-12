@@ -729,10 +729,10 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Automated
 
-- [ ] 4.1 Red first: new post and DG-1 cases fail, other files pass
-- [ ] 4.2 Green: db, digest, run-build-digest and mail tests pass
-- [ ] 4.3 Deliberate breaks (post verdicts counted into watch, Blogi after Bez transkryptu, blogi: 0 always appended, no oldest=) go red and are restored
-- [ ] 4.4 Local gate green (baseline + 4 files + delta)
+- [x] 4.1 Red first: new post and DG-1 cases fail, other files pass
+- [x] 4.2 Green: db, digest, run-build-digest and mail tests pass
+- [x] 4.3 Deliberate breaks (post verdicts counted into watch, Blogi after Bez transkryptu, blogi: 0 always appended, no oldest=) go red and are restored
+- [x] 4.4 Local gate green (baseline + 4 files + delta)
 
 #### Manual
 

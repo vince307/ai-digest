@@ -35,6 +35,7 @@ function entry(id: string, over: Partial<DigestEntry> = {}, s: Partial<Summary> 
     verdict: summary.verdict,
     summary: { ok: true, summary },
     summaryFailed: false,
+    textComplete: null,
     ...over,
   };
 }
@@ -61,10 +62,11 @@ describe("renderDigest golden", () => {
         verdict: null,
         summary: null,
         summaryFailed: false,
+        textComplete: null,
       },
     ];
     const { text, counts } = renderDigest({ week: 46, buildDate: BUILD, entries, labels });
-    expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0 });
+    expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0, posts: 0 });
     expect(text).toBe(
       [
         "# AI Digest — tydzień 46 (3–9 listopada 2026)",
@@ -182,5 +184,98 @@ describe("renderDigest edges", () => {
     const e1 = full("w1", "watch", { publishedAt: "2026-11-05T23:30:00Z" }); // Warsaw 6th
     const e2 = { ...e1, id: "n1", section: "no_transcript" as const, summary: null, verdict: null, publishedAt: "2026-11-09T10:00:00Z" };
     expect(renderDigest({ week: 46, buildDate: BUILD, entries: [e1, e2], labels }).text).toContain("(6–9 listopada 2026)");
+  });
+});
+
+describe("renderDigest posts", () => {
+  const FEED = "https://simonwillison.net/atom/everything/";
+  const post = (id: string, v: "watch" | "skim" | "skip", over: Partial<DigestEntry> = {}) =>
+    entry(
+      id,
+      {
+        section: "post",
+        url: `https://simonwillison.net/${id}`,
+        durationSec: null,
+        sourceId: FEED,
+        textComplete: true,
+        ...over,
+      },
+      { verdict: v },
+    );
+  const withPosts = (posts: DigestEntry[], videos: DigestEntry[] = []) =>
+    renderDigest({ week: 46, buildDate: BUILD, entries: [...videos, ...posts], labels });
+
+  it("renders Blogi after Pomiń and before Bez transkryptu, without highlights", () => {
+    const nt = entry("n1", { section: "no_transcript", summary: null, verdict: null });
+    const r = withPosts(
+      [
+        post("p1", "watch", { publishedAt: "2026-11-04T10:00:00Z" }),
+        post("p2", "skim", { publishedAt: "2026-11-05T10:00:00Z" }),
+        post("p3", "skip", { publishedAt: "2026-11-06T10:00:00Z" }),
+      ],
+      [full("v1", "skip"), nt],
+    );
+    const i = (h: string) => r.text.indexOf(h);
+    expect(i("## ⏭ Pomiń")).toBeGreaterThan(-1);
+    expect(i("## 📝 Blogi")).toBeGreaterThan(i("## ⏭ Pomiń"));
+    expect(i("## ⚠️ Bez transkryptu")).toBeGreaterThan(i("## 📝 Blogi"));
+    const blogi = r.text.slice(i("## 📝 Blogi"), i("## ⚠️ Bez transkryptu"));
+    expect(blogi).toBe(
+      [
+        "## 📝 Blogi",
+        "",
+        "### [Tytuł p1](https://simonwillison.net/p1) — simonwillison.net · 2026-11-04",
+        "",
+        "TL;DR Krótko o agentach.",
+        "",
+        "**Nowe:** a; b",
+        "",
+        "**Dla kogo:** Dla devów.",
+        "",
+        "### [Tytuł p2](https://simonwillison.net/p2) — simonwillison.net · 2026-11-05",
+        "",
+        "TL;DR Krótko o agentach.",
+        "",
+        "**Nowe:** a; b",
+        "",
+        "**Dla kogo:** Dla devów.",
+        "",
+        "- [Tytuł p3](https://simonwillison.net/p3) — simonwillison.net · Warto.",
+        "",
+        "",
+      ].join("\n"),
+    );
+    expect(blogi).not.toContain("Fragmenty");
+  });
+
+  it("adds the blog count to the header only when posts are listed, and keeps video counts video-only", () => {
+    const r = withPosts([post("p1", "watch"), post("p2", "skip")], [full("v1", "watch")]);
+    expect(r.text).toContain("1 nowych · 1 warto obejrzeć · 0 przejrzeć · 0 pomiń · blogi: 2\n");
+    expect(r.counts).toMatchObject({ watch: 1, skim: 0, skip: 0, posts: 2 });
+    const v = renderDigest({ week: 46, buildDate: BUILD, entries: [full("v1", "watch")], labels });
+    expect(v.text).not.toContain("blogi");
+    expect(v.text).not.toContain("📝");
+  });
+
+  it("marks a partial post, lists a failed one and counts an unreadable one", () => {
+    const r = withPosts([
+      post("p1", "watch", { textComplete: false }),
+      post("p2", "skip", { textComplete: false }),
+      post("p3", "skim", { summary: null, verdict: null, summaryFailed: true }),
+      post("p4", "skim", { summary: { ok: false, reason: "bad" } }),
+    ]);
+    expect(r.text).toContain("— simonwillison.net · 2026-11-05 · tylko fragment wpisu");
+    expect(r.text).toContain("— simonwillison.net · Warto. · tylko fragment wpisu");
+    expect(r.text).toContain("- [Tytuł p3](https://simonwillison.net/p3) — simonwillison.net — nie udało się streścić\n");
+    expect(r.text).toContain("— simonwillison.net · streszczenie nieczytelne\n");
+    expect(r.counts.unreadable).toBe(1);
+    expect(r.counts.posts).toBe(4);
+  });
+
+  it("a posts-only week is not empty and its date range includes the posts", () => {
+    const r = withPosts([post("p1", "watch", { publishedAt: "2026-11-03T10:00:00Z" })]);
+    expect(r.text).not.toContain("Brak nowych pozycji");
+    expect(r.text).toContain("# AI Digest — tydzień 46 (3 listopada 2026)");
+    expect(r.text).toContain("0 nowych · 0 warto obejrzeć · 0 przejrzeć · 0 pomiń · blogi: 1");
   });
 });
