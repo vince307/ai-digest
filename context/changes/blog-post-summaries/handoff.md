@@ -1,18 +1,17 @@
 # Handoff — `blog-post-summaries` (slice S-09)
 
-Written by the `/10x-tdd blog-post-summaries phase 4` step of run `2026-11-11-audit-fixes-s09`. Phases 1 (`d9b4604`), 2 (`2219349`), 3 and 4 (`335f7ac`) are committed;
-phase 5 is open. The one thing not to get wrong: the `fetch` channel line stays the LAST line and byte-identical;
-Phase 4 (done) claims posts; the three summarise line shapes the wrapper reads (`^stopped: `, `record=failed`, `count=failed`) are unchanged.
+Written by the `/10x-impl-review blog-post-summaries` step of run `2026-11-11-audit-fixes-s09`. All five phases are committed (p5 `0d907dd`); status `implemented`.
+The one thing not to get wrong: the `fetch` channel line stays the LAST line and byte-identical, and the three summarise line shapes the wrapper reads (`^stopped: `, `record=failed`, `count=failed`) are unchanged.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/blog-post-summaries`, cut from `main` at `c104115` |
-| Commits | identity, research, plan, plan review, `d9b4604` phase 1, handoff, phase 2 (p2), phase 3 (p3), phase 4 `335f7ac` |
+| Commits | identity, research, plan, plan review, `d9b4604` phase 1, handoff, phase 2 (p2), phase 3 (p3), phase 4 `335f7ac`, phase 5 `0d907dd` (+ docs commit with SHAs) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implementing` is not set by this step (left at `plan_reviewed`; skill step 5 is a no-op for the run) |
-| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`): 1.1–1.6, 2.1–2.6, 3.1–3.5, 4.1–4.4 ticked; 1.7, 2.7, 2.8, 3.6, 4.5 `[reviewer]` left |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 15: 5.1-5.6 ticked; open are `[reviewer]` 1.7, 2.7, 2.8, 3.6, 4.5, 5.7 and `[human]` 5.8-5.11 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -40,7 +39,30 @@ Phase 4 (done) claims posts; the three summarise line shapes the wrapper reads (
 | tests | `run-summarise.test.ts` (`posts in the batch`, `single post id`), `db/summaries.test.ts` (`waitingPosts`, `countPostsExhausted`, `findInput for a post`), `summarise/input.test.ts` (`post prompt and message`) |
 | `plan.md` | rows 1.1–1.6, 2.1–2.6, 3.1–3.5 ticked |
 
+Phase 5 additions:
+
+| Path | What it is |
+|---|---|
+| `AGENTS.md`, `sources.yaml`, `deploy/README.md` § 15 | docs: fetch/add-source/summarise/build-digest entries, blogs modules, migration 0007, fetch-blogs-failed reinstall paragraph |
+| `context/changes/blog-post-summaries/follow-ups/review-fixes.md` | 7 follow-ups, each with `Trigger:` |
+| three archived `follow-ups/review-fixes.md` | Closed / Re-deferred lines |
+| `src/core/run-summarise.ts`, `src/core/config/write-sources.test.ts` | stale comment fixes (video wording; the test pinned the old sources.yaml comment) |
+
 ## 3. Verification
+
+Phase 5 (observed in this step):
+
+| Command | Result |
+|---|---|
+| `validate-rule-files.sh` | PASS; break: bogus `src/core/blogs/nothing.ts` in AGENTS.md gave FAIL (missing: 1), restored, PASS. Meta: proves the path check only |
+| `grep -c '^ *Trigger:'` on the new follow-ups | 7 (>= 5); `grep 'not collected yet' sources.yaml AGENTS.md` empty; `blogs: ` and `posts_deferred` present in AGENTS.md |
+| Scope `git diff --name-only c104115..HEAD` | only planned files; deploy/ only `ai-digest-run.sh` and its test (README.md § 15 is docs text added in this phase) |
+| lint / typegen + tsc / build | clean / clean / clean |
+| `vitest run` (sandbox off) | 50 files / 1126 tests (baseline 46 files / 1029 per ci-local; after p4 50 / 1126, delta this phase 0) |
+| E2E | skipped (`Full e2e in phase gate: no`, E2E=off) |
+| Seam sweep findings | (1) `sources.yaml` comment and the `write-sources.test.ts` pin of it were stale: fixed; (2) `run-summarise.ts` doc/comment said "video": fixed; (3) `run-fetch.ts` exit doc, `collect.ts`, `render.ts`, `summaries.ts` already right (`not_accepted_video` reason kept on purpose, T8); (4) helpers: one bounded reader (`blogs/http.ts`), one HTML to text (`blogs/text.ts`), one host label (`blogLabel`); the two `oneLine` in `render.ts` and `summarise/agent.ts` differ in purpose (whitespace join vs truncation), left |
+
+Earlier phases:
 
 | Command | Result |
 |---|---|
@@ -57,12 +79,12 @@ Phase 4 (done) claims posts; the three summarise line shapes the wrapper reads (
 
 ## 4. Next command
 
-`/10x-implement blog-post-summaries phase 5`
+`/10x-impl-review blog-post-summaries`
 
 ## 5. Open
 
-- Phase 5 next (docs, follow-ups, seam sweep, owner rows; Driver impl). AGENTS.md must mention the `posts=` / `oldest=` suffixes of `build-digest`.
-- Reviewer rows 1.7, 2.7 (needs `ci-local` image log), 2.8, 3.6, 4.5; human rows 5.8-5.11 unchanged (5.11 = wrapper reinstall).
+- Reviewer rows 1.7, 2.7 (needs `ci-local` image log), 2.8, 3.6, 4.5, 5.7; human rows 5.8-5.11 (5.11 = wrapper reinstall, deploy/README.md § 15, after deploy verify).
+- Follow-ups: `follow-ups/review-fixes.md` (7 items, Triggers).
 - Risks: server egress to blog hosts untested; a short post with no marker still costs one page GET (cap 10 per run);
   a capped post is stored `complete = 0` even if its feed text looked complete (plan wording), with `detail 'page not tried (cap)'`.
 
@@ -86,3 +108,4 @@ Phase 4 (done) claims posts; the three summarise line shapes the wrapper reads (
 - T9 — `buildPostMessage` takes `SummaryInputRow & { complete }` and derives `Blog:` from `sourceId` via `blogLabel`; the trim notice reuses the transcript wording. Would change: a post-specific trim notice.
 - T10 — Phase 4 manual gate, commit message and next-phase prompts decided in place; committed the planned paths only. `DigestEntry.textComplete` is required (not optional); fixtures updated.
 - T11 — Posts render in one „📝 Blogi” section: watch and skim as full entries, skip as lines, failed („nie udało się streścić”) last; an unreadable post is a line in its verdict group (like videos) and counts into `unreadable`. The partial-text suffix is not added to failed or unreadable lines. `blogi: <n>` counts every listed post. Posts-only date range shows the single build/post date as the video path does. Would change: owner wanting the suffix on failed lines.
+- T12 — Phase 5 prompts decided in place; last phase: status set to `implemented` with [reviewer]/[human] rows open (run instruction). Docs commit staged by path. Seam sweep left the two differing `oneLine` helpers. Would change: reviewer wanting them unified.
