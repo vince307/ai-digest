@@ -7,6 +7,9 @@
 # `root` and `ad-ops` is compared before and after each drop-in (previous state restored on any difference).
 # Run as root by the maintainer from a copy of deploy/ on the server; every step is skipped when already satisfied.
 # Never touches authorized_keys contents, and never creates deploy.env, secrets.env or root/ (the runbook does).
+# Third account `ad-backup` (F-02; deploy/README.md § 17): the home device's pull access to the database snapshots. No sudo
+# rule: the forced command /usr/local/sbin/ad-backup reads /opt/ai-digest/backups (root:ad-backup 750) through the group and
+# writes only its pull stamp in /var/lib/ad-backup; sshd drop-in 63-ai-digest-backup.conf.
 # Also installs the schedule (S-07; deploy/README.md § 15): the root wrapper deploy/systemd/ai-digest-run.sh as
 # /usr/local/sbin/ai-digest-run and the eight units (the portal service included, never enabled) in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
 # enables or starts a timer: that is the maintainer's explicit command.
@@ -21,6 +24,10 @@ SSHD_FILE="/etc/ssh/sshd_config.d/61-ai-digest-ops.conf"
 DEPLOY_USER="ad-deploy"
 DEPLOY_SUDOERS_FILE="/etc/sudoers.d/ai-digest-deploy"
 DEPLOY_SSHD_FILE="/etc/ssh/sshd_config.d/62-ai-digest-deploy.conf"
+BACKUP_USER="ad-backup"
+BACKUP_SSHD_FILE="/etc/ssh/sshd_config.d/63-ai-digest-backup.conf"
+BACKUP_STORE="$APP_DIR/backups"
+BACKUP_STATE="/var/lib/ad-backup"
 # Fixed probe for `sshd -T -C`; the values only have to be well-formed.
 MATCH="host=vps,addr=100.64.0.1"
 
@@ -47,7 +54,7 @@ if [[ $EUID -ne 0 ]]; then
   die "must run as root"
 fi
 src_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for f in ad-ops ad-ops-root ad-deploy ad-deploy-root; do
+for f in ad-ops ad-ops-root ad-deploy ad-deploy-root ad-backup; do
   [[ -f "$src_dir/$f" ]] || die "$src_dir/$f missing (run from a copy of deploy/)"
 done
 UNITS=(ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer
@@ -302,6 +309,106 @@ else
   ok "$DEPLOY_SSHD_FILE"
 fi
 
+# --- Account ad-backup: the home device pulls snapshots (list, get, ack); no sudo rule, no docker, no secret ---------------
+
+if getent group "$BACKUP_USER" >/dev/null 2>&1; then
+  ok "group $BACKUP_USER exists"
+else
+  groupadd "$BACKUP_USER"
+  changed "created group $BACKUP_USER"
+fi
+if id -u "$BACKUP_USER" >/dev/null 2>&1; then
+  ok "user $BACKUP_USER exists"
+else
+  useradd --create-home --shell /bin/bash --gid "$BACKUP_USER" "$BACKUP_USER"
+  changed "created user $BACKUP_USER"
+fi
+if [[ " $(id -nG "$BACKUP_USER") " == *" docker "* ]]; then
+  gpasswd -d "$BACKUP_USER" docker >/dev/null
+  changed "removed $BACKUP_USER from group docker"
+else
+  ok "$BACKUP_USER not in group docker"
+fi
+backup_home="$(getent passwd "$BACKUP_USER" | cut -d: -f6)"
+ensure_dir "$backup_home/.ssh" 700 "$BACKUP_USER:$BACKUP_USER"
+if [[ -f "$backup_home/.ssh/authorized_keys" ]]; then
+  ok "$backup_home/.ssh/authorized_keys exists"
+else
+  install -o "$BACKUP_USER" -g "$BACKUP_USER" -m 600 /dev/null "$backup_home/.ssh/authorized_keys"
+  changed "created empty $backup_home/.ssh/authorized_keys"
+fi
+# The snapshot store (the wrapper's backup mode publishes into it as root) and the pull stamp's directory.
+ensure_dir "$BACKUP_STORE" 750 "root:$BACKUP_USER"
+ensure_dir "$BACKUP_STATE" 755 "$BACKUP_USER:$BACKUP_USER"
+
+if install_file "$src_dir/ad-backup" "$SBIN/ad-backup" 755 root:root; then
+  changed "$SBIN/ad-backup"
+else
+  ok "$SBIN/ad-backup"
+fi
+
+cat >"$tmp_dir/sshd.backup.conf" <<EOT
+# Installed by deploy/ops/install-ops.sh (deploy/README.md § 17).
+Match User $BACKUP_USER
+    ForceCommand $SBIN/ad-backup
+    DisableForwarding yes
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTunnel no
+    PermitTTY no
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+EOT
+# Same comparison again, now over ops, root, ad-ops and ad-deploy: none of them may change by the third drop-in.
+snapshot_backup() {
+  local tag="$1" u
+  for u in ops root "$OPS_USER" "$DEPLOY_USER"; do
+    sshd -T -C "user=$u,$MATCH" >"$tmp_dir/sshd.b.$tag.$u" 2>&1 || true
+  done
+}
+had_backup_sshd_file=false
+if [[ -f "$BACKUP_SSHD_FILE" ]]; then
+  had_backup_sshd_file=true
+  cp -p "$BACKUP_SSHD_FILE" "$tmp_dir/sshd.backup.prev"
+fi
+restore_backup_sshd() {
+  if [[ "$had_backup_sshd_file" == true ]]; then
+    cp -p "$tmp_dir/sshd.backup.prev" "$BACKUP_SSHD_FILE"
+  else
+    rm -f "$BACKUP_SSHD_FILE"
+  fi
+}
+snapshot_backup before
+if install_file "$tmp_dir/sshd.backup.conf" "$BACKUP_SSHD_FILE" 644 root:root; then
+  if ! sshd -t; then
+    restore_backup_sshd
+    die "sshd -t rejected $BACKUP_SSHD_FILE; previous state restored"
+  fi
+  snapshot_backup after
+  for u in ops root "$OPS_USER" "$DEPLOY_USER"; do
+    if ! cmp -s "$tmp_dir/sshd.b.before.$u" "$tmp_dir/sshd.b.after.$u"; then
+      restore_backup_sshd
+      die "effective sshd config of ops/root/$OPS_USER/$DEPLOY_USER changed; previous state restored"
+    fi
+  done
+  backup_effective="$(sshd -T -C "user=$BACKUP_USER,$MATCH")"
+  if ! grep -qx "forcecommand $SBIN/ad-backup" <<<"$backup_effective"; then
+    restore_backup_sshd
+    die "sshd does not force $SBIN/ad-backup for $BACKUP_USER; previous state restored"
+  fi
+  changed "$BACKUP_SSHD_FILE"
+  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet ssh.service; then
+    systemctl reload ssh.service || die "systemctl reload ssh.service failed (the config passed sshd -t)"
+    changed "reloaded ssh.service"
+  else
+    log "note: sshd is not running as ssh.service; the new config applies on its next start"
+  fi
+else
+  ok "$BACKUP_SSHD_FILE"
+fi
+
 # --- Schedule (S-07): wrapper and units; files and daemon-reload only, nothing is enabled or started -------------------
 
 units_changed=0
@@ -334,6 +441,10 @@ fi
 
 if [[ ! -s "$deploy_home/.ssh/authorized_keys" ]]; then
   log "note: $deploy_home/.ssh/authorized_keys is empty; add the deploy key with restrict,command=\"$SBIN/ad-deploy\" (deploy/README.md § 13)"
+fi
+
+if [[ ! -s "$backup_home/.ssh/authorized_keys" ]]; then
+  log "note: $backup_home/.ssh/authorized_keys is empty; add the home device's key with restrict,command=\"$SBIN/ad-backup\",from=\"<its tailnet address>\" (deploy/README.md § 17)"
 fi
 
 if ((changes == 0)); then

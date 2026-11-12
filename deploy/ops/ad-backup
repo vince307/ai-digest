@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Forced command of the `ad-backup` account (sshd `Match User ad-backup` ForceCommand and `command=` in authorized_keys):
+# the home device's pull access to the database snapshots (F-02, deploy/README.md § 17). Three verbs and no sudo:
+#   list          snapshot names, oldest first
+#   get <name>    a tar stream of /opt/ai-digest/backups/<name> on stdout
+#   ack <name>    writes the pull stamp /var/lib/ad-backup/last-pull (epoch seconds, replaced atomically)
+# The account can read the root-owned store through its group (root:ad-backup, 0750/0640) and cannot write or delete it.
+# Splits SSH_ORIGINAL_COMMAND into words, rejects anything outside a small character set and every name that is not an
+# exact snapshot name; no word ever reaches a shell. Installed to /usr/local/sbin by deploy/ops/install-ops.sh.
+# Tests: AD_BACKUP_DRY_RUN=1 lets AD_BACKUP_STORE and AD_BACKUP_STATE point at temp dirs; sshd's ForceCommand cannot set it.
+set -euf -o pipefail
+# sshd passes the client's LANG/LC_* (AcceptEnv): validate in the C locale whatever the client sent.
+export LC_ALL=C
+
+STORE="/opt/ai-digest/backups"
+STATE="/var/lib/ad-backup"
+if [[ "${AD_BACKUP_DRY_RUN:-0}" == 1 ]]; then
+  STORE="${AD_BACKUP_STORE:-$STORE}"
+  STATE="${AD_BACKUP_STATE:-$STATE}"
+fi
+NAME_RE='^ai-digest-[0-9]{8}T[0-9]{6}Z$'
+
+usage() {
+  cat <<'EOT'
+ad-backup commands:
+  list         snapshot names, oldest first
+  get <name>   tar stream of one snapshot (name: ai-digest-YYYYMMDDTHHMMSSZ)
+  ack <name>   record that the snapshot is held and verified (pull stamp)
+  help         this list
+EOT
+}
+
+reject() {
+  # %q keeps the logged attempt on one line whatever it contains.
+  logger -t ad-backup -- "rejected user=$(id -un) reason=$1 command=$(printf '%q' "${SSH_ORIGINAL_COMMAND:-}" | cut -c1-200)" ||
+    true
+  echo "ad-backup: $1; run \`ssh ad-backup help\` for the command list" >&2
+  exit 2
+}
+
+cmd="${SSH_ORIGINAL_COMMAND:-}"
+if [[ -z "${cmd//[[:space:]]/}" ]]; then
+  reject "no command"
+fi
+# Letters, digits, . _ : / - and plain spaces only: no shell metacharacters, quotes, globs, tabs or newlines.
+allowed='^[A-Za-z0-9._:/ -]+$'
+if [[ ! "$cmd" =~ $allowed ]]; then
+  reject "invalid characters"
+fi
+read -r -a words <<<"$cmd"
+verb="${words[0]}"
+
+# snapshot_name: validates words[1] as an exact snapshot name of an existing, non-symlink directory in the store.
+snapshot_name() {
+  ((${#words[@]} == 2)) || reject "$verb needs exactly one snapshot name"
+  [[ "${words[1]}" =~ $NAME_RE ]] || reject "invalid snapshot name"
+  [[ -d "$STORE/${words[1]}" && ! -L "$STORE/${words[1]}" ]] || reject "no such snapshot"
+}
+
+need_store() {
+  [[ -d "$STORE" ]] || {
+    echo "ad-backup: store missing" >&2
+    exit 3
+  }
+}
+
+case "$verb" in
+  help)
+    ((${#words[@]} == 1)) || reject "help takes no arguments"
+    usage
+    ;;
+  list)
+    ((${#words[@]} == 1)) || reject "list takes no arguments"
+    need_store
+    find "$STORE" -mindepth 1 -maxdepth 1 -type d -name 'ai-digest-????????T??????Z' -exec basename {} \; | sort |
+      while IFS= read -r n; do
+        if [[ "$n" =~ $NAME_RE ]]; then echo "$n"; fi
+      done
+    ;;
+  get)
+    need_store
+    snapshot_name
+    exec tar -C "$STORE" -cf - "${words[1]}"
+    ;;
+  ack)
+    need_store
+    snapshot_name
+    tmp="$(mktemp "$STATE/.last-pull.XXXXXX")"
+    chmod 644 "$tmp"
+    date +%s >"$tmp"
+    mv -f "$tmp" "$STATE/last-pull"
+    echo "acked=${words[1]}"
+    ;;
+  *)
+    reject "unknown command"
+    ;;
+esac
