@@ -69,43 +69,59 @@ describe("renderDigest golden", () => {
     expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0, posts: 0 });
     expect(text).toBe(
       [
-        "# AI Digest — tydzień 46 (3–9 listopada 2026)",
+        "# AI Digest — tydzień 46 (9–15 listopada 2026)",
         "",
         "5 nowych · 2 warto obejrzeć · 1 przejrzeć · 2 pomiń",
         "",
         "## 🎯 Warto obejrzeć",
         "",
-        "### [Tytuł w1](https://www.youtube.com/watch?v=w1) — IndyDevDan · 24 min · 2026-11-03",
+        "### [Tytuł w1](https://www.youtube.com/watch?v=w1)",
         "",
-        "TL;DR Krótko o agentach.",
+        "IndyDevDan · 24 min · 2026-11-03",
         "",
-        "**Nowe:** a; b",
+        "**TL;DR** Krótko o agentach.",
         "",
-        "**Dla kogo:** Dla devów.",
+        "**Nowe:**",
         "",
-        "**Fragmenty:** 03:12 — x, 14:40 — y",
-        "",
-        "### [Drugi](https://www.youtube.com/watch?v=w2) — IndyDevDan · 24 min · 2026-11-04",
-        "",
-        "TL;DR Krótko o agentach.",
-        "",
-        "**Nowe:** a; b",
+        "- a",
+        "- b",
         "",
         "**Dla kogo:** Dla devów.",
         "",
-        "**Fragmenty:** 03:12 — x, 14:40 — y",
+        "**Fragmenty:**",
+        "",
+        "- 03:12 — x",
+        "- 14:40 — y",
+        "",
+        "---",
+        "",
+        "### [Drugi](https://www.youtube.com/watch?v=w2)",
+        "",
+        "IndyDevDan · 24 min · 2026-11-04",
+        "",
+        "**TL;DR** Krótko o agentach.",
+        "",
+        "**Nowe:**",
+        "",
+        "- a",
+        "- b",
+        "",
+        "**Dla kogo:** Dla devów.",
+        "",
+        "**Fragmenty:**",
+        "",
+        "- 03:12 — x",
+        "- 14:40 — y",
         "",
         "## 👀 Przejrzeć",
         "",
-        "### [Tytuł k1](https://www.youtube.com/watch?v=k1) — IndyDevDan · 24 min · 2026-11-05",
+        "### [Tytuł k1](https://www.youtube.com/watch?v=k1)",
         "",
-        "TL;DR Krótko o agentach.",
+        "IndyDevDan · 24 min · 2026-11-05",
         "",
-        "**Nowe:** a; b",
+        "**TL;DR** Krótko o agentach.",
         "",
         "**Dla kogo:** Dla devów.",
-        "",
-        "**Fragmenty:** 03:12 — x, 14:40 — y",
         "",
         "## ⏭ Pomiń",
         "",
@@ -131,20 +147,21 @@ describe("renderDigest edges", () => {
     const t = one(entry("w1", {}, { whats_new: [], highlights: [] }));
     expect(t).not.toContain("**Nowe:**");
     expect(t).not.toContain("**Fragmenty:**");
+    expect(t).toContain("**TL;DR** Krótko");
     expect(t).toContain("**Dla kogo:**");
   });
   it("omits the duration when null and rounds minutes", () => {
-    expect(one(entry("w1", { durationSec: null }))).toContain("— IndyDevDan · 2026-11-05");
+    expect(one(entry("w1", { durationSec: null }))).toContain("\n\nIndyDevDan · 2026-11-05\n\n");
     expect(one(entry("w1", { durationSec: 29 }))).toContain("IndyDevDan · 1 min · ");
     expect(one(entry("w1", { durationSec: 1499 }))).toContain("IndyDevDan · 25 min · ");
   });
   it("strips one leading @ and falls back to the raw id", () => {
-    expect(one(entry("w1"))).toContain("— IndyDevDan ·");
-    expect(one(entry("w1", { sourceId: "UCzzz" }))).toContain("— UCzzz ·");
+    expect(one(entry("w1"))).toContain("\n\nIndyDevDan · ");
+    expect(one(entry("w1", { sourceId: "UCzzz" }))).toContain("\n\nUCzzz · ");
   });
   it("escapes brackets and backslashes and keeps the title on one line", () => {
     const t = one(entry("w1", { title: "A [b]\\c\nd" }));
-    expect(t).toContain("### [A \\[b\\]\\\\c d](https://www.youtube.com/watch?v=w1)");
+    expect(t).toContain("### [A \\[b\\]\\\\c d](https://www.youtube.com/watch?v=w1)\n");
   });
   it("renders an unreadable summary as a link line under its verdict section", () => {
     const e = entry("w1", { summary: { ok: false, reason: "bad" }, verdict: "skim" });
@@ -165,7 +182,7 @@ describe("renderDigest edges", () => {
     const r = renderDigest({ week: 46, buildDate: BUILD, entries: [], labels });
     expect(r.text).toBe(
       [
-        "# AI Digest — tydzień 46 (13 listopada 2026)",
+        "# AI Digest — tydzień 46 (9–15 listopada 2026)",
         "",
         "0 nowych · 0 warto obejrzeć · 0 przejrzeć · 0 pomiń",
         "",
@@ -180,10 +197,29 @@ describe("renderDigest edges", () => {
     expect(t.endsWith("\n")).toBe(true);
     expect(t.endsWith("\n\n")).toBe(false);
   });
-  it("takes the header range from listed entries including no-transcript ones", () => {
-    const e1 = full("w1", "watch", { publishedAt: "2026-11-05T23:30:00Z" }); // Warsaw 6th
-    const e2 = { ...e1, id: "n1", section: "no_transcript" as const, summary: null, verdict: null, publishedAt: "2026-11-09T10:00:00Z" };
-    expect(renderDigest({ week: 46, buildDate: BUILD, entries: [e1, e2], labels }).text).toContain("(6–9 listopada 2026)");
+  it("takes the header range from the ISO week of the build date, not from item dates", () => {
+    const old = full("w1", "watch", { publishedAt: "2026-10-20T10:00:00Z" });
+    expect(renderDigest({ week: 46, buildDate: BUILD, entries: [old], labels }).text).toContain(
+      "# AI Digest — tydzień 46 (9–15 listopada 2026)\n",
+    );
+    const dec = new Date("2026-12-02T05:00:00Z");
+    expect(renderDigest({ week: 49, buildDate: dec, entries: [], labels }).text).toContain("(30 listopada – 6 grudnia 2026)");
+  });
+  it("puts a rule between a full entry and a line item, so the line never joins the Fragmenty list", () => {
+    const bad = (id: string) =>
+      entry(id, { summary: { ok: false, reason: "bad" }, verdict: "watch", publishedAt: "2026-11-06T10:00:00Z" });
+    const t = renderDigest({ week: 46, buildDate: BUILD, entries: [full("w1", "watch"), bad("u1"), bad("u2")], labels })
+      .text;
+    expect(t).toContain("- 14:40 — y\n\n---\n\n- [Tytuł u1](https://www.youtube.com/watch?v=u1) — IndyDevDan · streszczenie nieczytelne\n- [Tytuł u2]");
+  });
+  it("escapes a meta line that would start a list or a heading", () => {
+    const t = renderDigest({
+      week: 46,
+      buildDate: BUILD,
+      entries: [entry("w1", { sourceId: "UC2" })],
+      labels: new Map([["UC2", "- dash"]]),
+    }).text;
+    expect(t).toContain("\n\n\\- dash · 24 min");
   });
 });
 
@@ -205,7 +241,7 @@ describe("renderDigest posts", () => {
   const withPosts = (posts: DigestEntry[], videos: DigestEntry[] = []) =>
     renderDigest({ week: 46, buildDate: BUILD, entries: [...videos, ...posts], labels });
 
-  it("renders Blogi after Pomiń and before Bez transkryptu, without highlights", () => {
+  it("renders Blogi after Pomiń and before Bez transkryptu; a skipped post goes to Pomiń", () => {
     const nt = entry("n1", { section: "no_transcript", summary: null, verdict: null });
     const r = withPosts(
       [
@@ -216,36 +252,49 @@ describe("renderDigest posts", () => {
       [full("v1", "skip"), nt],
     );
     const i = (h: string) => r.text.indexOf(h);
-    expect(i("## ⏭ Pomiń")).toBeGreaterThan(-1);
     expect(i("## 📝 Blogi")).toBeGreaterThan(i("## ⏭ Pomiń"));
     expect(i("## ⚠️ Bez transkryptu")).toBeGreaterThan(i("## 📝 Blogi"));
-    const blogi = r.text.slice(i("## 📝 Blogi"), i("## ⚠️ Bez transkryptu"));
-    expect(blogi).toBe(
+    expect(r.text.slice(i("## ⏭ Pomiń"), i("## 📝 Blogi"))).toBe(
       [
-        "## 📝 Blogi",
+        "## ⏭ Pomiń",
         "",
-        "### [Tytuł p1](https://simonwillison.net/p1) — simonwillison.net · 2026-11-04",
-        "",
-        "TL;DR Krótko o agentach.",
-        "",
-        "**Nowe:** a; b",
-        "",
-        "**Dla kogo:** Dla devów.",
-        "",
-        "### [Tytuł p2](https://simonwillison.net/p2) — simonwillison.net · 2026-11-05",
-        "",
-        "TL;DR Krótko o agentach.",
-        "",
-        "**Nowe:** a; b",
-        "",
-        "**Dla kogo:** Dla devów.",
-        "",
+        "- [Tytuł v1](https://www.youtube.com/watch?v=v1) — IndyDevDan · Warto.",
         "- [Tytuł p3](https://simonwillison.net/p3) — simonwillison.net · Warto.",
         "",
         "",
       ].join("\n"),
     );
-    expect(blogi).not.toContain("Fragmenty");
+    expect(r.text.slice(i("## 📝 Blogi"), i("## ⚠️ Bez transkryptu"))).toBe(
+      [
+        "## 📝 Blogi",
+        "",
+        "### [Tytuł p1](https://simonwillison.net/p1)",
+        "",
+        "simonwillison.net · 2026-11-04 · warto przeczytać",
+        "",
+        "**TL;DR** Krótko o agentach.",
+        "",
+        "**Nowe:**",
+        "",
+        "- a",
+        "- b",
+        "",
+        "**Dla kogo:** Dla devów.",
+        "",
+        "---",
+        "",
+        "### [Tytuł p2](https://simonwillison.net/p2)",
+        "",
+        "simonwillison.net · 2026-11-05 · przejrzeć",
+        "",
+        "**TL;DR** Krótko o agentach.",
+        "",
+        "**Dla kogo:** Dla devów.",
+        "",
+        "",
+      ].join("\n"),
+    );
+    expect(r.text).not.toContain("Fragmenty:**\n\n- 03:12 — x\n- 14:40 — y\n\n## ⚠️");
   });
 
   it("adds the blog count to the header only when posts are listed, and keeps video counts video-only", () => {
@@ -264,10 +313,12 @@ describe("renderDigest posts", () => {
       post("p3", "skim", { summary: null, verdict: null, summaryFailed: true }),
       post("p4", "skim", { summary: { ok: false, reason: "bad" } }),
     ]);
-    expect(r.text).toContain("— simonwillison.net · 2026-11-05 · tylko fragment wpisu");
-    expect(r.text).toContain("— simonwillison.net · Warto. · tylko fragment wpisu");
-    expect(r.text).toContain("- [Tytuł p3](https://simonwillison.net/p3) — simonwillison.net — nie udało się streścić\n");
-    expect(r.text).toContain("— simonwillison.net · streszczenie nieczytelne\n");
+    expect(r.text).toContain("\n\nsimonwillison.net · 2026-11-05 · warto przeczytać · tylko fragment wpisu\n\n");
+    expect(r.text).toContain("## ⏭ Pomiń\n\n- [Tytuł p2](https://simonwillison.net/p2) — simonwillison.net · Warto. · tylko fragment wpisu\n");
+    expect(r.text).toContain(
+      "**Dla kogo:** Dla devów.\n\n---\n\n- [Tytuł p4](https://simonwillison.net/p4) — simonwillison.net · streszczenie nieczytelne\n" +
+        "- [Tytuł p3](https://simonwillison.net/p3) — simonwillison.net — nie udało się streścić\n",
+    );
     expect(r.counts.unreadable).toBe(1);
     expect(r.counts.posts).toBe(4);
   });
@@ -275,7 +326,8 @@ describe("renderDigest posts", () => {
   it("a posts-only week is not empty and its date range includes the posts", () => {
     const r = withPosts([post("p1", "watch", { publishedAt: "2026-11-03T10:00:00Z" })]);
     expect(r.text).not.toContain("Brak nowych pozycji");
-    expect(r.text).toContain("# AI Digest — tydzień 46 (3 listopada 2026)");
+    expect(r.text).toContain("# AI Digest — tydzień 46 (9–15 listopada 2026)");
+    expect(r.text).toContain("## 📝 Blogi\n\n### [Tytuł p1]");
     expect(r.text).toContain("0 nowych · 0 warto obejrzeć · 0 przejrzeć · 0 pomiń · blogi: 1");
   });
 });

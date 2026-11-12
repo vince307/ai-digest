@@ -1,7 +1,7 @@
 import type { DigestEntry } from "../db/digests";
 import type { Verdict } from "../summarise/schema";
 import { blogLabel } from "../summarise/input";
-import { polishRange, warsawDate } from "./week";
+import { isoWeekRange, warsawDate } from "./week";
 
 export interface RenderModel {
   week: number;
@@ -44,22 +44,39 @@ function minutes(sec: number): string {
   return `${Math.max(1, Math.round(sec / 60))} min`;
 }
 
-const PARTIAL = " · tylko fragment wpisu";
+const PARTIAL = "tylko fragment wpisu";
 
-function fullEntry(e: DigestEntry, who: string): string {
+const POST_VERDICT: Record<Verdict, string> = { watch: "warto przeczytać", skim: "przejrzeć", skip: "pomiń" };
+
+/**
+ * One summarised item: the linked title as the heading, a meta line under it, then the body. `short` (the skim
+ * verdict) keeps only TL;DR and Dla kogo, so the long Przejrzeć section stays scannable.
+ */
+function fullEntry(e: DigestEntry, who: string, short: boolean): string {
   if (e.summary?.ok !== true) throw new Error("fullEntry needs a valid summary");
   const s = e.summary.summary;
-  const head = [who, e.durationSec == null ? null : minutes(e.durationSec), warsawDate(e.publishedAt)]
+  const isPost = e.section === "post";
+  const meta = [
+    who,
+    e.durationSec == null ? null : minutes(e.durationSec),
+    warsawDate(e.publishedAt),
+    isPost ? POST_VERDICT[s.verdict] : null,
+    isPost && e.textComplete === false ? PARTIAL : null,
+  ]
     .filter((p) => p !== null)
     .join(" · ");
-  const isPost = e.section === "post";
-  const lines = [`### ${link(e)} — ${head}${isPost && e.textComplete === false ? PARTIAL : ""}`, `TL;DR ${oneLine(s.tldr)}`];
-  if (s.whats_new.length > 0) lines.push(`**Nowe:** ${s.whats_new.map(oneLine).join("; ")}`);
+  const lines = [`### ${link(e)}`, metaLine(meta), `**TL;DR** ${oneLine(s.tldr)}`];
+  if (!short && s.whats_new.length > 0) lines.push("**Nowe:**", s.whats_new.map((w) => `- ${oneLine(w)}`).join("\n"));
   lines.push(`**Dla kogo:** ${oneLine(s.for_whom)}`);
-  if (!isPost && s.highlights.length > 0) {
-    lines.push(`**Fragmenty:** ${s.highlights.map((h) => `${h.t} — ${oneLine(h.note)}`).join(", ")}`);
+  if (!short && !isPost && s.highlights.length > 0) {
+    lines.push("**Fragmenty:**", s.highlights.map((h) => `- ${h.t} — ${oneLine(h.note)}`).join("\n"));
   }
   return lines.join("\n\n");
+}
+
+/** The meta line is plain text; a leading list or heading marker would change its block type, so escape it. */
+function metaLine(s: string): string {
+  return s.replace(/^([#>+*-]|\d+[.)])/, "\\$1");
 }
 
 function verdictOf(e: DigestEntry): Verdict {
@@ -99,51 +116,60 @@ export function renderDigest(model: RenderModel): { text: string; counts: Render
   }
 
   const total = counts.watch + counts.skim + counts.skip;
-  const range = polishRange(listed.map((e) => warsawDate(e.publishedAt)), model.buildDate);
   const blocks: string[] = [
-    `# AI Digest — tydzień ${model.week} (${range})`,
+    `# AI Digest — tydzień ${model.week} (${isoWeekRange(model.buildDate)})`,
     `${total} nowych · ${counts.watch} warto obejrzeć · ${counts.skim} przejrzeć · ${counts.skip} pomiń` +
       (counts.posts > 0 ? ` · blogi: ${counts.posts}` : ""),
   ];
   if (listed.length === 0) blocks.push("Brak nowych pozycji od poprzedniego digestu.");
 
-  const section = (title: string, es: DigestEntry[], body: (e: DigestEntry) => string, sep: string) => {
-    if (es.length === 0) return;
-    blocks.push(`## ${title}`, es.map(body).join(sep));
+  // A rendered item is a full entry (heading + paragraphs) or a one-line list item. A rule goes on every boundary that
+  // touches a full entry: a line item right after a full entry's Nowe/Fragmenty list would otherwise join that list.
+  type Item = { full: boolean; text: string };
+  const join = (items: Item[]) => {
+    let acc = items[0]!.text;
+    for (let i = 1; i < items.length; i++) {
+      const a = items[i - 1]!.full;
+      const b = items[i]!.full;
+      acc += (a || b ? "\n\n---\n\n" : "\n") + items[i]!.text;
+    }
+    return acc;
   };
-  const line = (e: DigestEntry) => {
+  const section = (title: string, items: Item[]) => {
+    if (items.length > 0) blocks.push(`## ${title}`, join(items));
+  };
+  const line = (e: DigestEntry): Item => {
     const who = channel(e, model.labels);
     const tail = e.summary?.ok === true ? oneLine(e.summary.summary.verdict_reason) : UNREADABLE;
-    return `- ${link(e)} — ${who} · ${tail}`;
+    return { full: false, text: `- ${link(e)} — ${who} · ${tail}` };
   };
-  const body = (e: DigestEntry) =>
-    e.summary?.ok === true ? fullEntry(e, channel(e, model.labels)) : line(e);
-  const sepFor = (es: DigestEntry[]) => (es.every((e) => e.summary?.ok !== true) ? "\n" : "\n\n");
+  const video = (short: boolean) => (e: DigestEntry): Item =>
+    e.summary?.ok === true ? { full: true, text: fullEntry(e, channel(e, model.labels), short) } : line(e);
 
-  section("🎯 Warto obejrzeć", groups.watch, body, sepFor(groups.watch));
-  section("👀 Przejrzeć", groups.skim, body, sepFor(groups.skim));
-  section("⏭ Pomiń", groups.skip, line, "\n");
   const postWho = (e: DigestEntry) => blogLabel(e.sourceId);
-  const partial = (e: DigestEntry) => (e.textComplete === false ? PARTIAL : "");
-  const postLine = (e: DigestEntry) => {
-    if (e.summary === null) return `- ${link(e)} — ${postWho(e)}${SUMMARY_FAILED}`;
-    const tail = e.summary.ok ? oneLine(e.summary.summary.verdict_reason) : UNREADABLE;
-    return `- ${link(e)} — ${postWho(e)} · ${tail}${e.summary.ok ? partial(e) : ""}`;
+  const postLine = (e: DigestEntry): Item => {
+    if (e.summary === null) return { full: false, text: `- ${link(e)} — ${postWho(e)}${SUMMARY_FAILED}` };
+    if (!e.summary.ok) return { full: false, text: `- ${link(e)} — ${postWho(e)} · ${UNREADABLE}` };
+    const partial = e.textComplete === false ? ` · ${PARTIAL}` : "";
+    return { full: false, text: `- ${link(e)} — ${postWho(e)} · ${oneLine(e.summary.summary.verdict_reason)}${partial}` };
   };
-  const postItems = [...posts.watch, ...posts.skim, ...posts.skip, ...postsFailed];
-  if (postItems.length > 0) {
-    const rendered = postItems.map((e) => ({
-      full: e.summary?.ok === true && e.summary.summary.verdict !== "skip",
-      text: e.summary?.ok === true && e.summary.summary.verdict !== "skip" ? fullEntry(e, postWho(e)) : postLine(e),
-    }));
-    let acc = rendered[0]!.text;
-    for (let i = 1; i < rendered.length; i++) {
-      const sep = rendered[i - 1]!.full || rendered[i]!.full ? "\n\n" : "\n";
-      acc += sep + rendered[i]!.text;
-    }
-    blocks.push("## 📝 Blogi", acc);
-  }
-  section("⚠️ Bez transkryptu", noTranscript, (e) => `- ${link(e)}${e.summaryFailed ? SUMMARY_FAILED : ""}`, "\n");
+  const readable = (e: DigestEntry) => e.summary?.ok === true;
+  const postFull = (short: boolean) => (e: DigestEntry): Item => ({ full: true, text: fullEntry(e, postWho(e), short) });
+
+  section("🎯 Warto obejrzeć", groups.watch.map(video(false)));
+  section("👀 Przejrzeć", groups.skim.map(video(true)));
+  // Skipped posts join the skipped videos: one place for everything not worth the time.
+  section("⏭ Pomiń", [...groups.skip.map(line), ...posts.skip.filter(readable).map(postLine)]);
+  section("📝 Blogi", [
+    ...posts.watch.filter(readable).map(postFull(false)),
+    ...posts.skim.filter(readable).map(postFull(true)),
+    ...[...posts.watch, ...posts.skim, ...posts.skip].filter((e) => !readable(e)).map(postLine),
+    ...postsFailed.map(postLine),
+  ]);
+  section(
+    "⚠️ Bez transkryptu",
+    noTranscript.map((e) => ({ full: false, text: `- ${link(e)}${e.summaryFailed ? SUMMARY_FAILED : ""}` })),
+  );
 
   return { text: `${blocks.join("\n\n")}\n`, counts };
 }

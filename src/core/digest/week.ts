@@ -41,6 +41,14 @@ export function polishRange(isoDates: string[], fallback: Date): string {
   return rangeFmt.formatRange(at(sorted[0]!), at(sorted[sorted.length - 1]!)).replace(/\s+–\s+/, " – ");
 }
 
+/** Polish date range (Monday to Sunday) of the ISO week holding the Warsaw date of `now`. */
+export function isoWeekRange(now: Date): string {
+  const [y, m, d] = warsawDate(now.toISOString()).split("-").map(Number) as [number, number, number];
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
+  const day = (offset: number) => new Date(Date.UTC(y, m - 1, d - dow + offset, 12)).toISOString().slice(0, 10);
+  return polishRange([day(1), day(7)], now);
+}
+
 /** The ISO week before the one containing `now` (Warsaw calendar date minus 7 days, never a 168 h shift across DST). */
 export function previousIsoWeek(now: Date): { year: number; week: number; label: string } {
   const [y, m, d] = warsawDate(now.toISOString()).split("-").map(Number) as [number, number, number];
