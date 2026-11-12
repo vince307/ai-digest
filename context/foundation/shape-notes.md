@@ -1,15 +1,15 @@
 ---
-project: "AI Digest"
-context_type: greenfield
-created: 2026-11-06
-updated: 2026-11-06
-product_type: cli
+project: "AI Digest — faza 2 (aplikacja web)"
+context_type: brownfield
+created: 2026-11-12
+updated: 2026-11-12
+product_type: [cli, web-app]   # CLI stays; web app added alongside
 target_scale:
-  users: small
+  users: small   # one user (owner); no change from phase 1
   qps: low
   data_volume: small
 timeline_budget:
-  mvp_weeks: 6
+  delivery_weeks: 6
   hard_deadline: null
   after_hours_only: true
 checkpoint:
@@ -17,152 +17,179 @@ checkpoint:
   phases_completed: [1, 2, 3, 4, 5, 6, 7]
   gray_areas_resolved:
     - topic: "context type"
-      decision: "greenfield; the only git history is one docs-only initial commit, no code or manifest exists"
-    - topic: "scope"
-      decision: "this shape covers phase 1 (ai-digest-2-PLAN.md sections 1-7); the section 8 web app is a separate roadmap stage"
+      decision: "brownfield; phase 1 engine (CLI, SQLite, cron/systemd on the VPS) is live; phase 2 adds a web app over the same engine and database"
+    - topic: "prior shape"
+      decision: "phase 1 shape notes archived to context/foundation/archive/shape-notes-2026-11-12-faza-1.md"
   frs_drafted: 14
   quality_check_status: accepted
 ---
 
-# Shape notes: AI Digest
+# Shape notes: AI Digest — faza 2
 
-Seed: `ai-digest-2-PLAN.md`.
+Seed: `ai-digest-2-PLAN.md` § 8 (plan roboczy, nie decyzje).
+
+## Current System
+
+- Silnik CLI (TypeScript/Node, pnpm) uruchamiany w kontenerze na VPS z timerów systemd: dzienny przebieg (fetch → transcripts → summarise), piątkowy digest (build-digest → send), piątkowa kontrola i alert mailowy przy awarii.
+- Źródła: kanały YouTube i blogi z `sources.yaml`; streszczenia po polsku z werdyktem watch/skim/skip przez Claude Agent SDK na subskrypcji właściciela.
+- Dane: jedna baza SQLite (migracje 0001–0008: materiały, transkrypty, streszczenia, digesty, teksty wpisów, stan źródeł).
+- Wynik: tygodniowy digest Markdown wysyłany mailem do jednego adresu.
+- Użytkownik: jeden — właściciel. Cała obsługa (źródła, ustawienia, podgląd stanu, ręczne przebiegi) odbywa się z terminala: edycja pliku + PR + deploy, `ssh ad-ops`, journalctl, skrypty.
+- Szkielet Next.js istnieje w `src/app/`, nieużywany.
 
 ## Vision & Problem Statement
 
-Ból: autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systematycznie, więc przegapia wartościowe materiały i o przydatnych narzędziach dowiaduje się z opóźnieniem albo wcale. Chce nie przegapiać istotnych filmów bez sprawdzania YouTube'a i raz w tygodniu, w piątek rano, decydować, co warto obejrzeć.
+Faza 1 udowodniła, że digest ma wartość; teraz opłaca się wygodna obsługa. Portal web nad tym samym silnikiem i tą samą bazą jest dużo przyjemniejszy w obsłudze niż terminal i daje drogę do otwarcia go później dla innych użytkowników.
 
-Wgląd: wartość daje połączenie czterech rzeczy, których nie dają razem subskrypcje, czytniki kanałów ani gotowe narzędzia do streszczania: werdykt watch/skim/skip liczony pod profil odbiorcy (czy można tego użyć w tym tygodniu), jedna tygodniowa porcja z wybranej listy twórców, własne archiwum streszczeń oraz brak kosztów ponad już opłacany serwer i subskrypcję asystenta AI.
+Co dziś uwiera (słowa właściciela, 2026-11-12):
+- zmiana źródeł i ustawień wymaga edycji pliku, PR i deployu albo ssh;
+- nie widać, co się dzieje (stan przebiegów, błędy, co czeka) bez `ssh ad-ops runs` / journalctl;
+- nie da się pójść głębiej w materiał — trzeba ręcznie wklejać transkrypt do Claude;
+- dobry materiał trzeba ręcznie opisać i wysłać zespołowi.
+
+Najważniejsze w fazie 2 (właściciel wybrał cztery): czat „idź głębiej” na materiale, podsumowanie wysłane do zespołu, zarządzanie źródłami i ustawieniami, widok stanu przebiegów.
+
+Dlaczego teraz: najpierw musiał działać silnik.
 
 ## User & Persona
 
-Główna persona: autor projektu i jedyny użytkownik fazy 1, senior full-stack engineer (TypeScript / Node / React), który chce być na bieżąco z narzędziami AI do codziennej pracy. Sięga po produkt w piątek rano, gdy dostaje digest i decyduje, co obejrzeć. Źródła, profil werdyktu i odbiorca e-maila są jego.
+- Główna persona: właściciel — jedyny użytkownik, który dziś czyta digest i obsługuje silnik z terminala.
+- Inni użytkownicy: nie w fazie 2. Faza 2 jest dla jednej osoby, ale bez decyzji zamykających drogę do kolejnych użytkowników; otwarcie dla innych to osobny etap.
 
 ## Access Control
 
-Jeden użytkownik, bez logowania i ról. Fazę 1 obsługuje się z wiersza poleceń na własnym serwerze; dostęp wynika z dostępu do tego serwera. Digest trafia na skonfigurowany adres e-mail autora.
+- Dziś: brak dostępu web; silnik obsługiwany przez ssh w sieci prywatnej.
+- Faza 2: portal pod publicznym adresem, wszystko za logowaniem (bez stron publicznych).
+- Jedno konto: logowanie linkiem z jednorazowym kodem wysłanym na adres właściciela (bez hasła do zgadnięcia); bez rejestracji. Zmienione z hasła w rundzie kontrargumentów (FR-001).
+- Bez ról: jeden użytkownik. Rozróżnienie ról dojdzie razem z otwarciem dla innych użytkowników (osobny etap).
 
 ## Success Criteria
 
 ### Primary
-- Pierwszy piątkowy digest powstaje i dociera e-mailem automatycznie, bez ręcznego uruchamiania.
+
+Pierwszy przyrost (najmniejszy dowód, że portal działa i jest przyjemniejszy niż terminal):
+1. Właściciel loguje się do portalu.
+2. Widzi stan ostatnich przebiegów i źródeł.
+3. Przegląda materiały i otwiera ich streszczenia.
+
+Tylko odczyt; zastępuje `ssh ad-ops runs`. Kolejne przyrosty fazy 2: czat „idź głębiej”, podsumowanie dla zespołu, źródła i ustawienia.
 
 ### Secondary
-- Autor wybiera, co obejrzeć, na podstawie digestu i nie żałuje tych wyborów.
+
+- Przez tydzień normalnego użycia właściciel nie loguje się na serwer ani nie edytuje `sources.yaml` do codziennej obsługi.
 
 ### Guardrails
-- Błąd pojedynczej pozycji nie zatrzymuje runu; digest i tak wychodzi (plan §6).
-- Ponowne uruchomienie dla tego samego tygodnia nie streszcza ani nie wysyła drugi raz (plan §2).
-- Brak kosztów cyklicznych ponad już opłacany serwer i subskrypcję asystenta AI (plan §1).
+
+- Piątkowy digest nadal przychodzi sam; silnik biega z timerów bez serwera web.
+- Portal nie zjada limitu subskrypcji, od którego zależy nocne streszczanie.
+- Nikt obcy nie dostaje się do portalu (a przez niego do maila i subskrypcji).
+- Baza i jej dane przetrwają bez strat.
 
 ## Timeline acknowledgment
 
-Acknowledged on 2026-11-06: 6-week MVP requires sustained dedication; user accepted.
+Acknowledged on 2026-11-12: 6-week delivery requires sustained dedication; user accepted.
 
 ## User Stories
 
-### US-01: Piątkowa decyzja, co obejrzeć
+### US-01: Stan i materiały bez terminala
 
-- **Given** skonfigurowane źródła i pozycje zebrane od ostatniego digestu
-- **When** nadchodzi piątkowy run o 6:00 czasu Europe/Warsaw
-- **Then** na dysku powstaje plik digestu oznaczony tygodniem wysyłki, a autor dostaje e-mail z tą samą treścią i decyduje na tej podstawie, co obejrzeć
+- **Given** właściciel jest zalogowany do portalu, a silnik wykonał przebiegi z timerów
+- **When** otwiera portal, a potem listę materiałów i jeden materiał
+- **Then** widzi wynik ostatnich przebiegów i stan źródeł, a dla materiału jego streszczenie z werdyktem, link do źródła i transkrypt — bez logowania na serwer
 
-#### Acceptance Criteria
-- Temat ma postać `AI Digest W45 — 3 warto obejrzeć` (plan §5).
-- Pozycje są pogrupowane: warto obejrzeć, przejrzeć, pomiń, blogi, bez transkryptu (plan §5).
-- Film bez transkryptu pojawia się w sekcji „Bez transkryptu” jako link (plan §3).
-- Ponowne uruchomienie dla tego samego tygodnia nie wysyła drugiego e-maila (plan §2).
+Wcześniej: ten sam obraz wymagał `ssh ad-ops runs`, journalctl i czytania maila z digestem.
 
 ## Functional Requirements
 
-### Źródła i zbieranie
-- FR-001: Operator can zdefiniować kanały YouTube, blogi i filtry (minimalna długość, maksymalny wiek) w pliku konfiguracyjnym. Priority: must-have
-  > Socrates: Counter-argument considered: dane o nowych filmach z YouTube'a nie podają długości filmu, a Shorts mogą trwać do 3 minut. Resolution: kept; długość jest dobierana dodatkowym krokiem dla każdego filmu, do sprawdzenia w pierwszym etapie.
-- FR-002: Operator can dodać źródło jedną komendą, podając jego URL. Priority: must-have
-  > Socrates: Counter-argument considered: lista zmienia się rzadko, a edycja pliku jest prosta. Resolution: kept as must-have; komenda weryfikuje źródło i rozwiązuje handle przy dodawaniu, więc błąd wychodzi od razu.
-- FR-003: Operator can zbierać nowe pozycje bez budowania digestu, ręcznie i automatycznie codziennie. Priority: must-have
-  > Socrates: Counter-argument considered: YouTube udostępnia tylko 15 ostatnich filmów kanału, więc codzienne zbieranie może być zbędne. Resolution: kept; mały koszt, a daje zapas przy pracowitych kanałach i nieudanym piątkowym runie.
+### Dostęp
 
-### Transkrypty i streszczenia
-- FR-004: Operator can pobrać transkrypt filmu z mechanizmem zapasowym, gdy podstawowy zawiedzie. Priority: must-have
-  > Socrates: Counter-argument considered: YouTube może blokować pobieranie napisów z adresów IP centrów danych, więc mechanizmy działające lokalnie mogą zawieść na docelowym serwerze, a bez transkryptów produkt traci wartość. Resolution: kept; pobieranie jest sprawdzane na docelowym serwerze na samym początku, zanim powstanie reszta.
-- FR-005: Operator can otrzymać dla każdej pozycji streszczenie po polsku: TL;DR, nowości, dla kogo, werdykt watch/skim/skip z powodem, fragmenty z czasami i tagi. Priority: must-have
-  > Socrates: Counter-argument considered: nienadzorowane użycie zależy od limitów subskrypcji, trwałości logowania na serwerze i warunków użycia, których nie zweryfikowano. Resolution: kept; dozwoloność i limity są sprawdzane przed wyborem stacku.
-- FR-006: Operator can zmienić model streszczania dla pojedynczego runu. Priority: nice-to-have
-  > Socrates: Counter-argument considered: to optymalizacja, która nie jest potrzebna, żeby digest dotarł. Resolution: obniżone do nice-to-have; w MVP jeden model domyślny.
-- FR-007: Operator can edytować prompt i streścić pojedynczą pozycję, żeby ocenić wynik. Priority: must-have
-  > Socrates: Counter-argument considered: to wygląda jak narzędzie deweloperskie, a nie funkcja produktu. Resolution: kept; jakość werdyktów zależy od strojenia promptu na prawdziwych filmach.
-- FR-008: Operator can otrzymywać streszczenia wpisów z blogów, dostarczane po działającym przepływie filmów. Priority: must-have
-  > Socrates: Counter-argument considered: blogi często udostępniają w kanale tylko fragment wpisu, więc streszczenie może powstać z niepełnego tekstu. Resolution: kept; używana jest treść z kanału bloga, a gdy jest niepełna, pełny wpis pobierany ze strony.
+- FR-001: Właściciel może zalogować się linkiem z jednorazowym kodem wysłanym na jego adres; cały portal jest za logowaniem. Priority: must-have. Change: new
+  > Socrates: Kontrargument: „hasło pod publicznym adresem to cel ataków” (zgadnięte hasło = dostęp do SMTP i subskrypcji). Rozstrzygnięcie: model zmieniony z hasła na link z jednorazowym kodem na mail właściciela.
 
-### Digest
-- FR-009: Operator can otrzymać tygodniowy digest w Markdownie na dysku, obejmujący wszystko zebrane od poprzedniego digestu, pogrupowany według werdyktu. Priority: must-have
-  > Socrates: Counter-argument considered: tydzień kalendarzowy wysłany w piątek zawierałby przyszłe dni, a przykład z planu (W45 = 3–9 listopada) nie zgadza się z ISO (2–8 listopada). Resolution: digest obejmuje wszystko od poprzedniego digestu, jest oznaczony tygodniem wysyłki, a nagłówek podaje faktyczny zakres dat.
-- FR-010: Operator can otrzymać ten sam digest e-mailem jako HTML. Priority: must-have
-  > Socrates: Counter-argument considered: własna skrzynka nadawcza może trafiać do spamu, więc digest powstanie, ale nie dotrze. Resolution: kept; pierwszy etap wysyłki sprawdza dostarczenie do skrzynki odbiorczej.
-- FR-011: Operator can ponownie wysłać digest wskazanego tygodnia jawnym poleceniem. Priority: must-have
-  > Socrates: Counter-argument considered: to kłóci się z zasadą „bez drugiej wysyłki”. Resolution: kept; automatyczny run nigdy nie wysyła drugi raz, powtórka wymaga jawnego polecenia.
+### Stan i archiwum
 
-### Działanie automatyczne i archiwum
-- FR-012: Operator can polegać na automatycznym piątkowym runie, którego powtórzenie nie streszcza ani nie wysyła drugi raz, a błąd runu wysyła e-mail; niezależne sprawdzenie alarmuje, gdy do piątku 9:00 digest nie wyszedł. Priority: must-have
-  > Socrates: Counter-argument considered: całkowita awaria runu mogłaby przejść niezauważona przez tygodnie. Resolution: błąd runu wysyła e-mail, a brak digestu przy niedziałającym harmonogramie wykrywa niezależne sprawdzenie, bez płatnej usługi. Decyzja z 2026-11-06 zastępuje wcześniejsze założenie, że autor zauważa to sam w piątek.
-- FR-013: Operator can polegać na ponawianiu nieudanych pozycji w kolejnym runie, przy czym digest wychodzi mimo błędów. Priority: must-have
-  > Socrates: Counter-argument considered: film, który nigdy nie będzie mieć transkryptu, byłby ponawiany bez końca i wracałby do digestu. Resolution: kept z limitem prób; po jego wyczerpaniu pozycja trafia raz do sekcji „Bez transkryptu” i kończy obsługę.
-- FR-014: Operator can zachować wszystkie streszczenia i transkrypty jako archiwum; przeszukiwanie dochodzi w fazie 2. Priority: must-have
-  > Socrates: Counter-argument considered: bez wyszukiwarki archiwum nie daje wartości w fazie 1, a faza 2 może nie powstać. Resolution: kept; dane są i tak potrzebne, a utraconych nie da się odzyskać później.
+- FR-002: Właściciel może zobaczyć stan ostatnich przebiegów (dzienny, piątkowy, kontrola) z wynikiem i błędami oraz stan każdego źródła i to, co czeka na transkrypt lub streszczenie. Priority: must-have. Change: new
+  > Socrates: Kontrargument: „alert mailem już to mówi”. Rozstrzygnięcie: zostaje — alert mówi tylko o awarii, portal pokazuje, co się dzieje (ból „nie wiem, co się dzieje”).
+- FR-003: Właściciel może przeglądać i filtrować materiały (źródło, werdykt, tydzień, tekst) i otworzyć materiał: streszczenie, link do źródła, transkrypt. Priority: must-have. Change: new
+  > Socrates: Kontrargument: „digest w mailu wystarcza”. Rozstrzygnięcie: zostaje — strona materiału jest wejściem do czatu (FR-006) i podsumowania (FR-008).
+- FR-004: Właściciel może przeglądać archiwum digestów (tydzień, data wysyłki) i otworzyć podgląd digestu. Priority: nice-to-have. Change: new
+  > Socrates: Kontrargument: „archiwum jest w skrzynce”. Rozstrzygnięcie: obniżone do nice-to-have.
+- ~~FR-005~~ (usunięte z fazy 2): ponowna wysyłka / przekazanie digestu.
+  > Socrates: Kontrargument: „forward robię w Gmailu”. Rozstrzygnięcie: usunięte; forward w skrzynce, ponowna wysyłka tygodnia przez CLI `send <tydzień>` → Non-Goals.
+
+### Idź głębiej i podziel się
+
+- FR-006: Właściciel może rozmawiać z Claude o materiale (streszczenie i transkrypt w kontekście); wątki są zapisane i można do nich wrócić. Priority: must-have. Change: new
+  > Socrates: Kontrargument: „zjada limit subskrypcji” (od którego zależy nocne streszczanie). Rozstrzygnięcie: zostaje; dochodzi guardrail — czat nie może zablokować nocnego streszczania (mechanizm po PRD).
+- ~~FR-007~~ (usunięte z fazy 2): przywoływanie powiązanych materiałów z archiwum w rozmowie.
+  > Socrates: Kontrargument: „bez dobrego wyszukiwania przywoła śmieci”. Rozstrzygnięcie: usunięte; czat skupia się na jednym materiale → Non-Goals.
+- FR-008: Właściciel może jednym przyciskiem zamienić wątek w podsumowanie dla zespołu, przejrzeć i poprawić je, a potem wysłać mailem na wybrane adresy albo skopiować (Markdown / Slack). Priority: must-have. Change: new
+  > Socrates: Kontrargument: „maile z mojego SMTP do innych” (spam, niemile widziane). Rozstrzygnięcie: wysyłka mailem zostaje, a podsumowanie da się też skopiować, żeby nie zależeć od SMTP.
+- FR-009: Właściciel może przeglądać wysłane podsumowania, wysłać je ponownie i skopiować jako Markdown lub do Slacka. Priority: nice-to-have. Change: new
+  > Socrates: Kontrargument: „wysłane i tak są w skrzynce”. Rozstrzygnięcie: obniżone do nice-to-have; kopiowanie zostaje w FR-008.
+
+### Obsługa
+
+- FR-010: Właściciel może dodać i usunąć źródło (kanał lub blog) formularzem, ze sprawdzeniem źródła przy dodaniu; następny przebieg silnika go używa. Priority: must-have. Change: modified
+  > Socrates: Kontrargument: „dwa źródła prawdy” (portal vs plik w repo). Rozstrzygnięcie: po przejściu portal jest jedynym źródłem prawdy o źródłach (obok CLI na serwerze); plik w repo przestaje być konfiguracją produkcji, a deploy nigdy nie nadpisuje źródeł.
+- FR-011: Właściciel może zmienić filtry (długość, wiek), prompty streszczania i model; nowy prompt można przed zapisem podejrzeć na wybranym materiale, a poprzednią wersję przywrócić. Priority: must-have. Change: modified
+  > Socrates: Kontrargument: „zły prompt psuje cały tydzień”. Rozstrzygnięcie: zostaje, z podglądem na materiale i cofnięciem do poprzedniej wersji.
+- FR-012: Właściciel może uruchomić pobranie lub budowę digestu z portalu i zobaczyć log; ręczny przebieg nigdy nie biegnie równolegle z przebiegiem z timera (czeka albo odmawia, a portal mówi dlaczego). Priority: must-have. Change: new
+  > Socrates: Kontrargument: „kolizja z przebiegiem z timera”. Rozstrzygnięcie: zostaje; nigdy równolegle.
+- FR-013: Właściciel może ustawić adres(y) docelowe digestu i wysłać mail testowy; adres, na który idzie link logowania, ustawia się wyłącznie na serwerze, nie w portalu. Priority: must-have. Change: modified
+  > Socrates: Kontrargument: „logowanie zależy od tego adresu” (błędna zmiana wycina z portalu). Rozstrzygnięcie: adres logowania poza portalem.
+
+### Zachowane
+
+- FR-014: Piątkowy digest jest budowany i wysyłany sam z timerów, bez serwera web; ustawienia zmienione w portalu silnik czyta przy każdym przebiegu, także gdy portal nie działa. Priority: must-have. Change: preserved
+  > Socrates: Kontrargument: „ustawienia z portalu muszą dotrzeć do silnika”. Rozstrzygnięcie: silnik czyta ustawienia bez udziału portalu.
+- FR-015: Wszystkie komendy CLI i `ssh ad-ops` działają równolegle z portalem; portal wywołuje te same operacje silnika co CLI (jedna ścieżka, dwa wejścia), a CLI zostaje wejściem awaryjnym. Priority: must-have. Change: preserved
+  > Socrates: Kontrargument: „dwa wejścia = utrzymanie dwóch ścieżek”. Rozstrzygnięcie: portal używa tych samych operacji, nie ich kopii.
+- FR-016: Istniejące materiały, streszczenia i digesty przetrwają każdą zmianę bazy. Priority: must-have. Change: preserved
+  > Socrates: Kontrargument: „bez kopii zapasowej to tylko obietnica”. Rozstrzygnięcie: zostaje; dochodzi wymaganie regularnej kopii poza serwerem ze sprawdzonym odtworzeniem, zanim portal zacznie zapisywać wątki i podsumowania (NFR).
 
 ## Business Logic
 
-Pozycja dostaje werdykt „watch” tylko wtedy, gdy pokazuje workflow lub narzędzie, którego odbiorca mógłby użyć w tym tygodniu; „skim”, gdy przydatna jest jedna sekcja; „skip” w pozostałych przypadkach (plan §4).
+Przebiegi silnika mają pierwszeństwo przed portalem: rozmowa i ręczne przebiegi ustępują przebiegom z harmonogramu i nigdy nie wyczerpują limitu modelu potrzebnego nocnemu streszczaniu.
 
-Dane wejściowe to tytuł, twórca, data publikacji, URL i treść pozycji oraz profil odbiorcy: senior full-stack TypeScript/Node/React, który chce być na bieżąco z narzędziami AI do codziennej pracy. Wynikiem jest werdykt z jednozdaniowym powodem i konkretne streszczenie: nazwy narzędzi, funkcji i komend, bez hype'u i wstępów.
-
-Odbiorca spotyka tę regułę w digeście: pozycje są pogrupowane według werdyktu, więc decyzja, co obejrzeć, zapada bez otwierania YouTube'a.
+Istniejąca reguła zostaje bez zmian: każdy materiał dostaje ocenę watch/skim/skip i trafia do dokładnie jednego tygodniowego digestu. Faza 2 dokłada regułę pierwszeństwa: gdy przebieg z harmonogramu biegnie, ręczny przebieg czeka albo odmawia z widocznym powodem (FR-012); gdy limit modelu jest bliski wyczerpania, rozmowa jest wstrzymywana przed nocnym streszczaniem, nie odwrotnie (FR-006). Właściciel widzi w portalu, dlaczego akcja nie ruszyła.
 
 ## Non-Functional Requirements
 
-- Digest dociera do skrzynki w piątek do 9:00 czasu Europe/Warsaw.
-- Treści dla odbiorcy są po polsku, a nazwy narzędzi po angielsku.
-- Produkt nie generuje kosztów cyklicznych ponad już opłacany serwer i subskrypcję asystenta AI.
-- Jeden run z błędem pojedynczej pozycji nadal kończy się dostarczonym digestem.
+- Bez zalogowania portal nie ujawnia żadnej treści ani stanu; link logowania jest jednorazowy i krótko ważny; próby zgadywania nie dają dostępu.
+- Strony stanu i materiałów otwierają się w odczuwalnie natychmiast (cel: poniżej 1 s dla właściciela); odpowiedź w rozmowie pojawia się na bieżąco, nie dopiero po całości.
+- Odczyt (stan, materiały, rozmowa) jest wygodny na telefonie.
+- Baza ma regularną kopię poza serwerem, a odtworzenie z kopii jest sprawdzone, zanim portal zacznie zapisywać wątki i podsumowania.
+
+## Constraints & Preserved Behavior
+
+- Piątkowy digest i dzienne przebiegi działają z harmonogramu bez portalu (FR-014); komendy CLI i wejście operacyjne działają równolegle (FR-015); istniejące dane przetrwają (FR-016).
+- Serwer jest współdzielony z innym projektem właściciela: portal nie zabiera mu pamięci, CPU, portów ani nie dotyka jego konfiguracji.
+- Rozmowa działa na tej samej subskrypcji modelu co silnik, nigdy na płatnym kluczu API.
+- Portal wdraża się tą samą automatyczną drogą i za tą samą bramką jakości co silnik, bez ręcznych kroków przy każdym wdrożeniu.
+- Zmiany bazy tylko do przodu: nie psują działającego silnika ani starszej wersji przy wycofaniu wdrożenia.
+- Alerty o awariach nie zostały wskazane jako zachowanie chronione (właściciel pominął je w „czego nie wolno zepsuć”) — do potwierdzenia w PRD.
 
 ## Non-Goals
 
-- Brak UI w fazie 1: aplikacja web to osobny etap roadmapy (plan §1, §8).
-- Brak obsługi wielu użytkowników: produkt służy jednej osobie (plan §1).
-- Brak alertów w czasie rzeczywistym: rytmem produktu jest tygodniowy digest (plan §1).
-- Brak źródeł wideo spoza YouTube'a (plan §1).
-- Brak synchronizacji digestów z Obsidianem w tej wersji (plan §1).
-- Brak zmiany modelu streszczania dla pojedynczego runu w MVP (FR-006 jest nice-to-have): wystarcza jeden model domyślny.
-- Brak własnej transkrypcji audio: filmy bez napisów trafiają do sekcji „Bez transkryptu”, co chroni przed drogim elementem i dodatkowymi kosztami.
+- Inni użytkownicy i role: brak kont dla zespołu, publicznych stron podsumowań i subskrypcji digestu przez innych — osobny etap po fazie 2.
+- Aplikacja mobilna i analityka: tylko przeglądarka (także na telefonie); bez statystyk użycia.
 
 ## Open Questions
 
-1. **Czy nienadzorowane użycie subskrypcji asystenta AI jest dozwolone i mieści się w limitach, a logowanie na serwerze jest trwałe?** — Rozstrzygnięte 2026-11-06: autor wybiera subskrypcję z długoterminowym tokenem. Zasady dostawcy nie dają wyraźnej zgody na ten przypadek; ryzyko przyjęte świadomie. Zużycie limitów do zmierzenia na pierwszym prawdziwym runie. Owner: autor. Block: no.
-2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Owner: autor. By: początek implementacji. Block: yes.
-3. **Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają?** — Owner: autor. By: pierwszy etap implementacji.
-4. **Jaki jest limit prób dla nieudanych pozycji?** — Owner: autor. By: planowanie etapu.
-5. **Czy blogi dostają werdykt jak filmy?** §5 pokazuje je w osobnej sekcji, bez grupowania według werdyktu. — Owner: autor. By: planowanie etapu blogów.
+1. Alerty mailowe o awariach nie zostały wskazane jako zachowanie chronione (FR-014–FR-016 ich nie obejmują). Czy faza 2 może je zmienić, czy mają zostać bez zmian? — TBD by owner. Block: no.
+2. FR-005 i FR-007 zostały usunięte w rundzie kontrargumentów, ale właściciel nie wpisał ich do Non-Goals. Czy mogą wrócić w fazie 2 jako nice-to-have? — TBD by owner. Block: no.
 
 ## Forward: tech-stack
 
-Informacyjne, poza schematem PRD. Propozycje stacku z planu (§2, §4, §6, §7), do oceny przez selektor stacku: TypeScript/Node, pnpm, tsx, ESLint, SQLite (`better-sqlite3`), `rss-parser`, `youtube-transcript` z zapasowym `yt-dlp`, `@anthropic-ai/claude-agent-sdk` z logowaniem subskrypcją i bez klucza API, `zod`, `yaml`, `nodemailer`, `marked`, `pino`, VPS Hostinger z cronem. Faza 2 planuje Next.js nad tym samym silnikiem i bazą (§8).
-
-Konkrety za ogólnymi sformułowaniami z sekcji PRD:
-
-- Asystent AI i subskrypcja z Open Question 1 to Claude. Decyzja z 2026-11-06: uwierzytelnianie przez `claude setup-token` i `CLAUDE_CODE_OAUTH_TOKEN`, zamiast `claude login` z planu §4. Token działa rok, więc potrzebne jest przypomnienie o odnowieniu. Tryb `--bare` nie czyta tego tokena, a `ANTHROPIC_API_KEY` w środowisku miałby pierwszeństwo, więc nie może być ustawiony. Dokumentacja Anthropic (legal-and-compliance, consumer terms) nie daje wyraźnej zgody na osobisty cron na subskrypcji; ryzyko przyjęte świadomie. Sposób uwierzytelniania powinien dać się zmienić konfiguracją: alternatywą jest klucz API z kredytami planu Max/Ultra albo płatne API.
-- Docelowy serwer z Open Question 2 to VPS Hostinger.
-- Open Question 2, wynik 2026-11-09 (`ssh ad-ops probe-transcripts`, obraz `2853e38`, `deploy/README.md` § 12): z VPS-a `youtube-transcript` 4/4 `blocked` (`LOGIN_REQUIRED: Sign in to confirm you're not a bot`), `yt-dlp` 4/4 `blocked`; z Maca 8/8 `ok`. Decyzja: proxy HTTP (np. tinyproxy) na domowym Raspberry Pi / mini-PC z Linuxem, nasłuchujące tylko na adresie Tailscale i wpuszczające tylko adres serwera; tylko kontener transkryptów dostaje `HTTPS_PROXY` (adres proxy w pliku roota czytanym przez `ad-ops-root`, nie z argumentów), Docker i CoiledSpring bez proxy. Oba mechanizmy muszą honorować proxy (`yt-dlp --proxy`/env; `youtube-transcript` przez `fetch` z obsługą proxy). Zapas: płatne proxy rezydencjalne (np. Webshare) przez to samo ustawienie, dane logowania w `secrets.env`. Sonda F-01 ponownie przez proxy zamyka F-01.
-- Dane o nowych filmach to feed RSS YouTube'a, który według wiedzy z sesji shape nie podaje długości filmu (Open Question 3, do potwierdzenia).
-- Skrzynka nadawcza to SMTP (Hostinger lub hasło aplikacji Gmail).
-- Plik digestu to `digest/YYYY-WW.md`, a harmonogram to cron.
+- Plan § 8.1 (wybory robocze właściciela, do potwierdzenia w kroku wyboru stosu): Next.js App Router + TypeScript w tym samym repo (`src/app/`), Tailwind + shadcn/ui, streaming rozmowy przez SSE, ta sama baza SQLite i ten sam Claude Agent SDK na subskrypcji (`CLAUDE_CODE_OAUTH_TOKEN`, nigdy `ANTHROPIC_API_KEY`).
+- Plan § 8.1 zakładał hasło + iron-session — zastąpione decyzją FR-001 (link z jednorazowym kodem na mail właściciela).
+- Plan § 8.1 zakładał pm2 + Nginx + certbot; dziś silnik biegnie w kontenerze z obrazu GHCR i timerów systemd — sposób uruchomienia portalu do ustalenia.
+- `designs/` (read-only) zawiera projekt UI od designera dla fazy 2.
 
 ## Forward: technical-roadmap
 
-Informacyjne, poza schematem PRD.
-
-- Pobieranie transkryptów trzeba sprawdzić na docelowym VPS na samym początku, wcześniej niż wynika to z kolejności w §7.
-- Dozwoloność i limity subskrypcji trzeba zweryfikować przed wyborem stacku.
-- Pierwszy etap wysyłki sprawdza dostarczenie do skrzynki odbiorczej.
-- Blogi wchodzą po działającym przepływie filmów.
-- Aplikacja web z §8 to osobny etap roadmapy.
+- Pierwszy przyrost: logowanie + stan przebiegów i źródeł + lista i strona materiału (tylko odczyt). Stan przebiegów wymaga, by silnik zapisywał przebiegi tam, gdzie portal je czyta (dziś są tylko w journalu).
+- Kolejność z planu § 8.6 jako punkt wyjścia: szkielet + logowanie + dashboard → materiały → czat → podsumowanie dla zespołu → ustawienia i „uruchom teraz” → wdrożenie (TLS, kopia bazy).
+- Przejście źródeł z `sources.yaml` w repo do portalu (FR-010) wymaga jednorazowej migracji i zmiany, skąd silnik czyta konfigurację; deploy nie może nadpisać źródeł.
+- Kopia bazy (NFR) przed pierwszym zapisem portalu.
