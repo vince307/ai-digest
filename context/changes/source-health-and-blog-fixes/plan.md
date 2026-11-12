@@ -604,10 +604,10 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 
 #### Automated
 
-- [ ] 3.1 Red first: new feed/collect-blogs/run-fetch/input cases fail, other files pass
-- [ ] 3.2 Green: blogs, collect-blogs, run-fetch and summarise tests pass
-- [ ] 3.3 Deliberate breaks (every guid feed-scoped, every enclosure dropped, detail line for complete posts, raw title) go red and are restored
-- [ ] 3.4 Local gate green (baseline + 1 file + delta)
+- [x] 3.1 Red first: new feed/collect-blogs/run-fetch/input cases fail, other files pass — 3d983bc
+- [x] 3.2 Green: blogs, collect-blogs, run-fetch and summarise tests pass — 3d983bc
+- [x] 3.3 Deliberate breaks (every guid feed-scoped, every enclosure dropped, detail line for complete posts, raw title) go red and are restored — 3d983bc
+- [x] 3.4 Local gate green (baseline + 1 file + delta) — 3d983bc
 
 #### Manual
 
