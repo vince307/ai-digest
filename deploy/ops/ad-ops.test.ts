@@ -267,7 +267,7 @@ describe("ad-ops-root", () => {
   });
 
   describe("runs", () => {
-    const TIMERS = ["ai-digest-daily.timer", "ai-digest-friday.timer", "ai-digest-check.timer"];
+    const TIMERS = ["ai-digest-daily.timer", "ai-digest-friday.timer", "ai-digest-check.timer", "ai-digest-backup.timer"];
 
     it("is in the help list and rejects arguments with exit 2", () => {
       expect(root(["help"]).out).toContain("  runs ");
@@ -304,6 +304,7 @@ describe("ad-ops-root", () => {
           'printf \'run: mode=friday step=send exit=0 \\033[31mred\\001\\n\'',
           'echo "  run: mode=check indented"',
           'echo "run: mode=alert unit=ai-digest-daily.service"',
+          'echo "run: mode=backup published=ai-digest-20261112T023000Z kept=1"',
           'echo "run: mode=bogus x"',
         ].join("\n"),
       );
@@ -312,13 +313,14 @@ describe("ad-ops-root", () => {
       rmSync(join(stubBin, "journalctl"));
       expect(r.code).toBe(0);
       const lines = r.out.split("\n").filter(Boolean);
-      expect(lines.slice(0, 3)).toEqual(
+      expect(lines.slice(0, 4)).toEqual(
         TIMERS.map((t) => `timer=${t} enabled=enabled active=active next=Fri 2026-11-13 06:00:00 CET last=n/a`),
       );
-      expect(lines.slice(3)).toEqual([
+      expect(lines.slice(4)).toEqual([
         "run: mode=daily app_tag=abc start",
         "run: mode=friday step=send exit=0 [31mred",
         "run: mode=alert unit=ai-digest-daily.service",
+        "run: mode=backup published=ai-digest-20261112T023000Z kept=1",
       ]);
       expect(r.out).not.toContain("SECRET-LOOKING");
       expect(r.out).not.toContain("fetch:");

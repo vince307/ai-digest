@@ -31,7 +31,7 @@ ad-ops commands:
   help                 this list
   status               app_tag (from deploy.env), image, image_present, proxy_file (none|set|invalid),
                        portal, portal_active, portal_tag, portal_health
-  runs                 the three schedule timers (enabled, active, next, last) and the last wrapper run: lines of the journal
+  runs                 the four schedule timers (enabled, active, next, last) and the last wrapper run: lines of the journal
   probe-transcripts    transcript probe: fixed videos, both mechanisms
                        exit codes: 0 all ok, 1 the probe ran and some pair is not ok, 2 usage, 3 the probe did not run
 EOT
@@ -249,11 +249,11 @@ cmd_status() {
 }
 
 # Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only the wrapper's own identity lines
-# (`run: mode=<daily|friday|check|alert> `) are printed, printable characters only, 300 characters each; engine output,
+# (`run: mode=<daily|friday|check|backup|alert> `) are printed, printable characters only, 300 characters each; engine output,
 # including raw error text at a line start, never matches.
 cmd_runs() {
   local t props line en ac nx lt
-  for t in ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer; do
+  for t in ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer ai-digest-backup.timer; do
     props="$(run systemctl show "$t" --property=UnitFileState,ActiveState,NextElapseUSecRealtime,LastTriggerUSec 2>/dev/null || true)"
     en="unknown"
     ac="unknown"
@@ -271,7 +271,7 @@ cmd_runs() {
       tr -cd '[:print:]\n' | cut -c1-300
   done
   run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null |
-    grep -E '^run: mode=(daily|friday|check|alert) ' | tail -n 30 | tr -cd '[:print:]\n' | cut -c1-300 || true
+    grep -E '^run: mode=(daily|friday|check|backup|alert) ' | tail -n 30 | tr -cd '[:print:]\n' | cut -c1-300 || true
 }
 
 # Fixed probe: no caller input reaches docker. The hardening flags match scripts/image-smoke.sh (`hard`), except

@@ -16,6 +16,7 @@
     "send": "tsx src/core/cli.ts send",
     "notify-failure": "tsx src/core/cli.ts notify-failure",
     "check-sent": "tsx src/core/cli.ts check-sent",
+    "backup": "tsx src/core/cli.ts backup",
     "probe-transcripts": "tsx src/core/cli.ts probe-transcripts"
   },
   "dependencies": {

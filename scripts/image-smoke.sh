@@ -9,6 +9,7 @@
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
 # Portal checks (F-01): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) on an --internal network; a second container fetches /api/health, / and a static asset, then Docker reports it healthy.
+# Backup check (F-02): build-digest then backup under the server container flags; the staged snapshot holds SHA256SUMS and the database.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
 img="${1:?usage: image-smoke.sh <image-ref>}"
@@ -79,6 +80,14 @@ out="$(docker run --rm "${wrap[@]}" "$img" check-sent 2>&1)" || rc=$?
 [ "$rc" = 1 ] || fail "check-sent on an empty root exit code $rc, expected 1"
 case "$out" in *"not built"*) ;; *) fail "check-sent output lacks 'not built': $out" ;; esac
 ok "check-sent on an empty root: not built, exit 1"
+
+# F-02: backup under the same flags: build-digest creates the database and a digest file, backup snapshots them into backup-staging.
+out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
+  'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx src/core/cli.ts backup && ls /srv/ai-digest/backup-staging/ai-digest-*/ && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && test -s data/ai-digest.db')" \
+  || fail "backup in the image failed: $out"
+printf '%s\n' "$out" | grep -qE '^backup: name=ai-digest-[0-9]{8}T[0-9]{6}Z user_version=[0-9]+ integrity=ok db_bytes=[0-9]+ files=[0-9]+$' || fail "backup line missing: $out"
+printf '%s\n' "$out" | grep -qx 'SHA256SUMS' || fail "staging lacks SHA256SUMS: $out"
+ok "backup in the image: snapshot verified"
 
 rc=0
 out="$(docker run --rm -i "${wrap[@]}" "$img" notify-failure --unit ai-digest-daily.service --status failed </dev/null 2>&1)" || rc=$?

@@ -420,7 +420,7 @@ job_ops_check() {
   while IFS= read -r f; do
     case "$f" in
       .github/workflows/*.yml | .github/workflows/*.yaml) workflows+=("$f") ;;
-      deploy/*.sh | scripts/*.sh | deploy/ops/ad-ops | deploy/ops/ad-ops-root | deploy/ops/ad-deploy | deploy/ops/ad-deploy-root) files+=("$f") ;;
+      deploy/*.sh | scripts/*.sh | deploy/ops/ad-ops | deploy/ops/ad-ops-root | deploy/ops/ad-deploy | deploy/ops/ad-deploy-root | deploy/ops/ad-backup) files+=("$f") ;;
     esac
   done < <(git -C "$repo_root" ls-tree -r --name-only "$sha")
   [[ ${#files[@]} -gt 0 ]] || die "no shell files found in $sha"

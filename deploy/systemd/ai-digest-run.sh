@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ai-digest-run: the root wrapper the systemd units start (deploy/README.md § 15). Installed to
-# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | portal | alert <unit>.
+# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | portal | backup | alert <unit>.
 #   daily   check-mail (SMTP connect + auth, no mail), fetch, transcripts, summarise (each step runs whatever an
 #           earlier one exited); lock wait 1800 s. Alert rule: the run alerts (a line `alert=yes reasons=<list>`, exit
 #           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
@@ -16,6 +16,12 @@
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
 #           SIGTERM reaches it; published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke), no
 #           secrets.env, no volume, no lock; exit 3 on no valid APP_TAG or an absent image
+#   backup  F-02: the engine `backup` command (no secrets, no proxy; lock wait 600 s, step timeout 300 s), then the root-side
+#           publish of its snapshot from $APP_DIR/root/backup-staging (written by uid 1000, so untrusted) into the root-owned
+#           $APP_DIR/backups/<name> (root:ad-backup, 0750/0640): fixed names only, regular files only, SHA256SUMS validated
+#           against the copied file set before sha256sum sees it; keeps the newest 7; stamp $APP_DIR/last-backup-ok. Any
+#           publish refusal is exit 3 with no stamp. The check reports backup and pull freshness only when
+#           ai-digest-backup.timer is enabled (`backup=not-enabled` otherwise, never an alarm)
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
 # Exit: the worst step exit (0/1/2; daily on an alert: at least 2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
 # missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
@@ -24,12 +30,16 @@
 # Nothing in $APP_DIR is sourced. SECRETS: secrets.env reaches only check-mail, fetch, summarise, send and notify-failure, through
 # docker --env-file; the proxy value reaches only the transcripts container, through a root-only temporary --env-file
 # written with bash builtins; neither is ever an argument or printed. No step ever gets --force or a week label.
-# Tests: AI_DIGEST_RUN_DRY_RUN=1 (no root check, owner check = invoking user), AI_DIGEST_RUN_APP_DIR, and
-# AI_DIGEST_RUN_TEST_PATH (dry-run only, prepended to PATH). Bash 3.2 compatible.
+# Tests: AI_DIGEST_RUN_DRY_RUN=1 (no root check, owner check = invoking user, no chown), AI_DIGEST_RUN_APP_DIR,
+# AI_DIGEST_RUN_PULL_STAMP (dry-run only, the pull stamp path) and AI_DIGEST_RUN_TEST_PATH (dry-run only, prepended to PATH). Bash 3.2 compatible.
 set -euf -o pipefail
 
 APP_DIR="${AI_DIGEST_RUN_APP_DIR:-/opt/ai-digest}"
 DRY_RUN="${AI_DIGEST_RUN_DRY_RUN:-0}"
+PULL_STAMP="/var/lib/ad-backup/last-pull"
+if [[ "$DRY_RUN" == 1 && -n "${AI_DIGEST_RUN_PULL_STAMP:-}" ]]; then
+  PULL_STAMP="$AI_DIGEST_RUN_PULL_STAMP"
+fi
 IMAGE="ghcr.io/vince307/ai-digest"
 SAFE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 if [[ "$DRY_RUN" == 1 && -n "${AI_DIGEST_RUN_TEST_PATH:-}" ]]; then
@@ -46,7 +56,7 @@ FINISHED=0
 
 usage() {
   FINISHED=1
-  echo "usage: ai-digest-run daily | friday | check | portal | alert <ai-digest-daily|friday|check|portal.service>" >&2
+  echo "usage: ai-digest-run daily | friday | check | portal | backup | alert <ai-digest-daily|friday|check|portal|backup.service>" >&2
   exit 2
 }
 
@@ -390,6 +400,110 @@ mode_friday() {
   finish "$WORST"
 }
 
+# publish_fail <reason>: removes the partial copy, then exit 3 (nothing published, no stamp).
+PARTIAL=""
+publish_fail() {
+  if [[ -n "$PARTIAL" ]]; then
+    rm -rf "$PARTIAL"
+    PARTIAL=""
+  fi
+  die "publish refused: $1"
+}
+
+# publish_backup: the snapshot in staging was written by the uid-1000 engine container, so root treats it as untrusted
+# (plan "Critical Implementation Details"): one real directory with a fixed name, only regular files and the two known
+# directories, copied with cp -P into a root-owned partial directory, re-checked there, SHA256SUMS validated against the
+# copied file set before sha256sum reads it, then renamed into backups/. Sets PUBLISHED to the name.
+PUBLISHED=""
+SNAP_FILE_RE='^(data/ai-digest\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SUMS_LINE_RE='^[0-9a-f]{64}  (data/ai-digest\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+publish_backup() {
+  local stage="$APP_DIR/root/backup-staging" store="$APP_DIR/backups" entries src name rel l files listed
+  [[ -d "$stage" && ! -L "$stage" ]] || publish_fail "no staging directory"
+  entries="$(find "$stage" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
+  [[ "$entries" == 1 ]] || publish_fail "staging holds $entries entries, expected one snapshot"
+  src="$(find "$stage" -mindepth 1 -maxdepth 1 | head -n 1)"
+  name="${src##*/}"
+  [[ "$name" =~ ^ai-digest-[0-9]{8}T[0-9]{6}Z$ ]] || publish_fail "staging entry name"
+  [[ -d "$src" && ! -L "$src" ]] || publish_fail "staging entry is not a real directory"
+  [[ ! -e "$store/$name" && ! -L "$store/$name" ]] || publish_fail "backups/$name exists"
+  # Before the copy: only regular files and directories (a FIFO or device would block cp), then only the fixed names.
+  [[ -z "$(find "$src" -mindepth 1 ! -type f ! -type d | head -n 1)" ]] || publish_fail "a staged entry is not a regular file"
+  while IFS= read -r rel; do
+    [[ "$rel" == data || "$rel" == digest ]] || publish_fail "unexpected staged directory"
+  done < <(cd "$src" && find . -mindepth 1 -type d | sed 's|^\./||')
+  while IFS= read -r rel; do
+    [[ "$rel" =~ $SNAP_FILE_RE ]] || publish_fail "unexpected staged file"
+  done < <(cd "$src" && find . -mindepth 1 -type f | sed 's|^\./||')
+  umask 077
+  PARTIAL="$(mktemp -d "$store/.partial.XXXXXX")" || publish_fail "partial directory"
+  cp -PR "$src/." "$PARTIAL/" || publish_fail "copy failed"
+  # After the copy: the destination again holds only regular files and directories (a swapped-in link would show here).
+  [[ -z "$(find "$PARTIAL" -mindepth 1 ! -type f ! -type d | head -n 1)" ]] || publish_fail "a copied entry is not a regular file"
+  # Names are read line by line below, so a newline (or any byte outside the fixed set's alphabet) would split one name
+  # into several allowed ones; checked on the root-owned copy, which uid 1000 can no longer rename.
+  [[ -z "$(LC_ALL=C find "$PARTIAL" -mindepth 1 -name '*[!A-Za-z0-9._-]*' | head -n 1)" ]] ||
+    publish_fail "a copied name has a character outside the fixed set"
+  while IFS= read -r rel; do
+    [[ "$rel" == data || "$rel" == digest ]] || publish_fail "unexpected copied directory"
+  done < <(cd "$PARTIAL" && find . -mindepth 1 -type d | sed 's|^\./||')
+  files="$(cd "$PARTIAL" && find . -mindepth 1 -type f | sed 's|^\./||' | grep -vx SHA256SUMS | sort || true)"
+  [[ -f "$PARTIAL/SHA256SUMS" && -f "$PARTIAL/data/ai-digest.db" && -f "$PARTIAL/sources.yaml" && -f "$PARTIAL/meta" ]] ||
+    publish_fail "a required file is missing"
+  # SHA256SUMS is data the uid-1000 tree chose: every line is a fixed shape and the names are exactly the copied files.
+  listed=""
+  while IFS= read -r l || [[ -n "$l" ]]; do
+    [[ "$l" =~ $SUMS_LINE_RE ]] || publish_fail "SHA256SUMS line is not in the fixed shape"
+    listed="${listed}${l:66}"$'\n'
+  done <"$PARTIAL/SHA256SUMS"
+  listed="$(printf '%s' "$listed" | sort)"
+  [[ "$listed" == "$files" ]] || publish_fail "SHA256SUMS does not list exactly the copied files"
+  (cd "$PARTIAL" && sha256sum -c --strict SHA256SUMS >/dev/null 2>&1) || publish_fail "checksum mismatch"
+  find "$PARTIAL" -type d -exec chmod 750 {} +
+  find "$PARTIAL" -type f -exec chmod 640 {} +
+  if [[ "$DRY_RUN" != 1 ]]; then
+    chown -R root:ad-backup "$PARTIAL" || publish_fail "chown failed"
+  fi
+  mv "$PARTIAL" "$store/$name" || publish_fail "rename failed"
+  PARTIAL=""
+  rm -rf "$src"
+  PUBLISHED="$name"
+}
+
+# prune_backups: keeps the newest 7 snapshot directories (the stamp in the name sorts by time); other names are left alone.
+prune_backups() {
+  local n=0 d
+  while IFS= read -r d; do
+    n=$((n + 1))
+    if ((n > 7)); then
+      rm -rf "${APP_DIR:?}/backups/$d"
+    fi
+  done < <(find "$APP_DIR/backups" -mindepth 1 -maxdepth 1 -type d -name 'ai-digest-????????T??????Z' -exec basename {} \; | sort -r)
+  KEPT="$(find "$APP_DIR/backups" -mindepth 1 -maxdepth 1 -type d -name 'ai-digest-????????T??????Z' | wc -l | tr -d ' ')"
+}
+KEPT=0
+
+mode_backup() {
+  resolve_tag
+  lock 600
+  [[ -d "$APP_DIR/backups" && ! -L "$APP_DIR/backups" ]] || die "missing $APP_DIR/backups (deploy/README.md § 17)"
+  # Leftovers of a killed publish; only this mode sweeps them (the shared lock() stays as it was).
+  find "$APP_DIR/backups" -mindepth 1 -maxdepth 1 -name '.partial.*' -exec rm -rf {} +
+  echo "run: mode=backup app_tag=$TAG start"
+  step backup no no 300 backup
+  if ((LAST_RC != 0)); then
+    finish "$WORST"
+  fi
+  publish_backup
+  prune_backups
+  echo "run: mode=backup published=$PUBLISHED kept=$KEPT"
+  STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
+  printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
+  mv -f "$STAMP_TMP" "$APP_DIR/last-backup-ok" || die "stamp move failed"
+  STAMP_TMP=""
+  finish "$WORST"
+}
+
 # mode_portal: one long-running container, no lock and no secrets (it never touches the database).
 mode_portal() {
   local health_js='fetch("http://127.0.0.1:3000/api/health").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))'
@@ -416,23 +530,24 @@ timer_line() {
   [[ "$en" == enabled && "$ac" == active ]]
 }
 
-# stamp_line: prints `run: mode=check daily_ok=<N>h[ stale]|missing|invalid` for $APP_DIR/last-daily-ok (written only
-# by mode_daily); returns non-zero unless it is a regular, non-symlink, root-owned, one-line epoch at most 48 h old.
+# stamp_line <file> <label> <max hours> <owner>: prints `run: mode=check <label>=<N>h[ stale]|missing|invalid`; returns
+# non-zero unless the file is a regular, non-symlink, one-line epoch owned by <owner> and at most <max hours> old.
+# The daily stamp (written only by mode_daily) is `last-daily-ok`, label daily_ok, 48 h, root.
 stamp_line() {
-  local f="$APP_DIR/last-daily-ok" owner=0 line="" now age
+  local f="$1" label="$2" maxh="$3" owner="$4" line="" now age
   if [[ -L "$f" ]]; then
-    echo "run: mode=check daily_ok=invalid"
+    echo "run: mode=check $label=invalid"
     return 1
   fi
   if [[ ! -e "$f" ]]; then
-    echo "run: mode=check daily_ok=missing"
+    echo "run: mode=check $label=missing"
     return 1
   fi
   if [[ "$DRY_RUN" == 1 ]]; then
     owner="$EUID"
   fi
   if [[ ! -f "$f" || -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
-    echo "run: mode=check daily_ok=invalid"
+    echo "run: mode=check $label=invalid"
     return 1
   fi
   {
@@ -443,15 +558,15 @@ stamp_line() {
   } <"$f"
   now="$(date +%s)"
   if [[ ! "$line" =~ ^[0-9]{1,12}$ ]] || ((line > now + 300)); then
-    echo "run: mode=check daily_ok=invalid"
+    echo "run: mode=check $label=invalid"
     return 1
   fi
   age=$((now - line))
-  if ((age > 172800)); then
-    echo "run: mode=check daily_ok=$((age / 3600))h stale"
+  if ((age > maxh * 3600)); then
+    echo "run: mode=check $label=$((age / 3600))h stale"
     return 1
   fi
-  echo "run: mode=check daily_ok=$((age / 3600))h"
+  echo "run: mode=check $label=$((age / 3600))h"
 }
 
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
@@ -466,7 +581,15 @@ mode_check() {
   echo "run: mode=check app_tag=$TAG start"
   timer_line ai-digest-daily.timer || live=1
   timer_line ai-digest-friday.timer || live=1
-  stamp_line || live=1
+  stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || live=1
+  # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
+  if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
+    timer_line ai-digest-backup.timer || live=1
+    stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || live=1
+    stamp_line "$PULL_STAMP" pull_ok 72 ad-backup || live=1
+  else
+    echo "run: mode=check backup=not-enabled"
+  fi
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7) step check-sent no no 120 check-sent ;;
@@ -497,7 +620,7 @@ fallback_image() {
 mode_alert() {
   local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
   case "$unit" in
-    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service | ai-digest-portal.service) ;;
+    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service | ai-digest-portal.service | ai-digest-backup.service) ;;
     *) FINISHED=1; echo "run: mode=alert unknown unit" >&2; exit 2 ;;
   esac
   [[ "$status" =~ ^[A-Za-z0-9_.-]{1,32}$ ]] || status="unknown"
@@ -550,6 +673,10 @@ case "$MODE" in
   portal)
     [[ $# -eq 1 ]] || usage
     mode_portal
+    ;;
+  backup)
+    [[ $# -eq 1 ]] || usage
+    mode_backup
     ;;
   alert)
     [[ $# -eq 2 ]] || usage

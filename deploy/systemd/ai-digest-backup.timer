@@ -1,0 +1,9 @@
+[Unit]
+Description=AI Digest nightly backup timer
+
+[Timer]
+OnCalendar=*-*-* 03:30 Europe/Warsaw
+Persistent=true
+
+[Install]
+WantedBy=timers.target

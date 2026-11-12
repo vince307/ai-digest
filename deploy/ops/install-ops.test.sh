@@ -46,7 +46,7 @@ grep -qx 'forcecommand /usr/local/sbin/cs-ops' <<<"$ops_before" || fail "fixture
 first="$(bash "$INSTALL_SH" 2>&1)" || fail "first run failed (installer exit non-zero): $first"
 echo "$first"
 
-for f in ad-ops ad-ops-root ad-deploy ad-deploy-root; do
+for f in ad-ops ad-ops-root ad-deploy ad-deploy-root ad-backup; do
   [[ "$(stat -c '%a %U:%G' "/usr/local/sbin/$f")" == "755 root:root" ]] || fail "/usr/local/sbin/$f mode/owner"
   cmp -s "$SRC/$f" "/usr/local/sbin/$f" || fail "/usr/local/sbin/$f content"
 done
@@ -224,8 +224,79 @@ su ad-ops -s /bin/bash -c "sudo -n /usr/local/sbin/ad-deploy-root help" >/dev/nu
 [[ "$code" != 0 ]] || fail "ad-ops ran ad-deploy-root"
 pass "ad-deploy and ad-ops cannot run each other's root script"
 
+# --- ad-backup: third account, pull access to the snapshots; no sudo rule at all ------------------------------------------
+[[ "$(stat -c '%a %U:%G' /etc/ssh/sshd_config.d/63-ai-digest-backup.conf)" == "644 root:root" ]] || fail "backup drop-in mode/owner"
+[[ "$(stat -c '%a %U:%G' /home/ad-backup/.ssh)" == "700 ad-backup:ad-backup" ]] || fail "~ad-backup/.ssh mode"
+[[ "$(stat -c '%a %U:%G' /home/ad-backup/.ssh/authorized_keys)" == "600 ad-backup:ad-backup" ]] || fail "backup authorized_keys mode"
+[[ ! -s /home/ad-backup/.ssh/authorized_keys ]] || fail "installer wrote authorized_keys content"
+[[ "$(stat -c '%a %U:%G' /opt/ai-digest/backups)" == "750 root:ad-backup" ]] || fail "/opt/ai-digest/backups mode/owner"
+[[ "$(stat -c '%a %U:%G' /var/lib/ad-backup)" == "755 ad-backup:ad-backup" ]] || fail "/var/lib/ad-backup mode/owner"
+[[ " $(id -nG ad-backup) " != *" docker "* ]] || fail "ad-backup is in group docker"
+[[ "$(passwd -S ad-backup | cut -d' ' -f2)" == L ]] || fail "ad-backup has a usable password"
+backup_config="$(sshd -T -C "user=ad-backup,$match")"
+for line in "forcecommand /usr/local/sbin/ad-backup" "disableforwarding yes" "permittty no" "passwordauthentication no" \
+  "kbdinteractiveauthentication no" "allowtcpforwarding no" "allowstreamlocalforwarding no" "x11forwarding no" \
+  "allowagentforwarding no" "permittunnel no" "permituserrc no"; do
+  grep -qx "$line" <<<"$backup_config" || fail "sshd -T for ad-backup lacks: $line"
+done
+[[ "$(sshd -T -C "user=ad-ops,$match")" == "$ad_config" ]] || fail "effective sshd config of ad-ops changed by the backup drop-in"
+[[ "$(sshd -T -C "user=ad-deploy,$match")" == "$deploy_config" ]] || fail "effective sshd config of ad-deploy changed by the backup drop-in"
+[[ "$(sshd -T -C "user=ops,$match")" == "$ops_before" ]] || fail "effective sshd config of ops changed by the backup drop-in"
+[[ "$(sshd -T -C "user=root,$match")" == "$root_before" ]] || fail "effective sshd config of root changed by the backup drop-in"
+# No sudo rule of any kind for ad-backup: no sudoers file names it and sudo -l grants nothing.
+grep -rlw ad-backup /etc/sudoers /etc/sudoers.d 2>/dev/null && fail "a sudoers file mentions ad-backup"
+backup_rules="$(sudo -l -U ad-backup 2>&1)"
+grep -qiE 'not allowed to run sudo' <<<"$backup_rules" || fail "ad-backup has a sudo rule: $backup_rules"
+if su ad-backup -s /bin/bash -c 'sudo -n /bin/true' 2>/dev/null; then
+  fail "ad-backup can sudo /bin/true"
+fi
+pass "ad-backup: files, modes, forced command and no sudo; other accounts' sshd config unchanged"
+
+# A fixture snapshot as the wrapper publishes it (root:ad-backup, dirs 0750, files 0640).
+snap=ai-digest-20261112T023000Z
+install -d -o root -g ad-backup -m 750 "/opt/ai-digest/backups/$snap" "/opt/ai-digest/backups/$snap/data"
+printf 'fixture-db' >"/opt/ai-digest/backups/$snap/data/ai-digest.db"
+(cd "/opt/ai-digest/backups/$snap" && sha256sum data/ai-digest.db >SHA256SUMS)
+chown -R root:ad-backup "/opt/ai-digest/backups/$snap"
+chmod 640 "/opt/ai-digest/backups/$snap/SHA256SUMS" "/opt/ai-digest/backups/$snap/data/ai-digest.db"
+as_backup() {
+  su ad-backup -s /bin/bash -c "SSH_ORIGINAL_COMMAND=$(printf '%q' "$1") /usr/local/sbin/ad-backup"
+}
+[[ "$(as_backup list)" == "$snap" ]] || fail "ad-backup list: $(as_backup list)"
+tar_list="$(as_backup "get $snap" | tar -t)" || fail "ad-backup get piped to tar -t failed"
+grep -qx "$snap/data/ai-digest.db" <<<"$tar_list" || fail "ad-backup get: tar lists: $tar_list"
+grep -qx "$snap/SHA256SUMS" <<<"$tar_list" || fail "ad-backup get: tar lists: $tar_list"
+for bad in "scp -t /tmp" "get ../x" "get $snap/data" "bash" "status" "get $snap; id"; do
+  code=0
+  as_backup "$bad" >/dev/null 2>&1 || code=$?
+  [[ "$code" == 2 ]] || fail "ad-backup: '$bad' not rejected (exit $code)"
+done
+code=0
+as_backup "ack ai-digest-20200101T000000Z" >/dev/null 2>&1 || code=$?
+[[ "$code" == 2 ]] || fail "ad-backup: ack of an absent snapshot exit $code"
+[[ ! -e /var/lib/ad-backup/last-pull ]] || fail "ad-backup: a refused ack wrote the stamp"
+as_backup "ack $snap" >/dev/null || fail "ad-backup: ack of the fixture failed"
+grep -qE '^[0-9]{10}$' /var/lib/ad-backup/last-pull || fail "ad-backup: stamp is not one epoch line"
+[[ "$(stat -c '%U' /var/lib/ad-backup/last-pull)" == ad-backup ]] || fail "ad-backup: stamp owner"
+# Read-only on the store: the account can neither add nor change nor delete anything in it.
+if su ad-backup -s /bin/bash -c "touch /opt/ai-digest/backups/x" 2>/dev/null; then fail "ad-backup can create in the store"; fi
+if su ad-backup -s /bin/bash -c "rm -rf /opt/ai-digest/backups/$snap" 2>/dev/null; then fail "ad-backup can delete a snapshot"; fi
+if su ad-backup -s /bin/bash -c "printf x >>/opt/ai-digest/backups/$snap/SHA256SUMS" 2>/dev/null; then fail "ad-backup can write a snapshot file"; fi
+[[ -d "/opt/ai-digest/backups/$snap" ]] || fail "the fixture snapshot is gone"
+# The account cannot read the server's secrets either.
+install -m 600 -o root -g root /dev/null /opt/ai-digest/secrets.env
+if su ad-backup -s /bin/bash -c "cat /opt/ai-digest/secrets.env" 2>/dev/null; then fail "ad-backup can read secrets.env"; fi
+rm -f /opt/ai-digest/secrets.env
+pass "ad-backup: list, get piped to tar -t, ack and rejections through the forced command; read-only store, no secrets"
+# The forced command is the only shell: scp/sftp style commands never reach a file transfer.
+code=0
+su ad-backup -s /bin/bash -c "SSH_ORIGINAL_COMMAND='scp -t /opt/ai-digest/backups' /usr/local/sbin/ad-backup" >/dev/null 2>&1 || code=$?
+[[ "$code" == 2 ]] || fail "ad-backup: scp -t exit $code"
+pass "ad-backup: scp -t refused"
+rm -rf "/opt/ai-digest/backups/$snap" /var/lib/ad-backup/last-pull
+
 # --- Schedule (S-07): wrapper and units installed and verified offline; nothing enabled ---------------------------------
-UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service"
+UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service ai-digest-backup.service ai-digest-backup.timer"
 [[ "$(stat -c '%a %U:%G' /usr/local/sbin/ai-digest-run)" == "755 root:root" ]] || fail "ai-digest-run mode/owner"
 cmp -s "$SRC/../systemd/ai-digest-run.sh" /usr/local/sbin/ai-digest-run || fail "ai-digest-run content"
 for u in $UNITS; do
@@ -235,13 +306,13 @@ done
 # verify takes the services (and so the timers they trigger); the alert template through an instance name (plan review F5).
 verify_out="$(systemd-analyze verify --man=no \
   /etc/systemd/system/ai-digest-daily.service /etc/systemd/system/ai-digest-friday.service \
-  /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-portal.service /etc/systemd/system/ai-digest-daily.timer \
-  /etc/systemd/system/ai-digest-friday.timer /etc/systemd/system/ai-digest-check.timer \
+  /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-portal.service /etc/systemd/system/ai-digest-backup.service /etc/systemd/system/ai-digest-daily.timer \
+  /etc/systemd/system/ai-digest-friday.timer /etc/systemd/system/ai-digest-check.timer /etc/systemd/system/ai-digest-backup.timer \
   "ai-digest-alert@ai-digest-daily.service.service" 2>&1)" || fail "systemd-analyze verify exited non-zero: $verify_out"
 if grep -qE 'Unknown key|Unknown section|Failed to|not found|No such file' <<<"$verify_out"; then
   fail "systemd-analyze verify reported a problem: $verify_out"
 fi
-for t in daily friday check; do
+for t in daily friday check backup; do
   while IFS= read -r cal; do
     systemd-analyze calendar "$cal" >/dev/null 2>&1 || fail "systemd-analyze calendar rejects: $cal"
   done < <(sed -n 's/^OnCalendar=//p' "/etc/systemd/system/ai-digest-$t.timer")
@@ -256,7 +327,7 @@ grep -q 'timers are not enabled' <<<"$first" || fail "installer lacks the not-en
 pass "timers not enabled by the installer"
 
 runs_out="$(as_ops runs 2>&1)" || fail "ad-ops: runs failed: $runs_out"
-for t in daily friday check; do
+for t in daily friday check backup; do
   grep -qx "timer=ai-digest-$t.timer enabled=unknown active=unknown next=unknown last=unknown" <<<"$runs_out" \
     || fail "ad-ops: runs lacks the $t timer line: $runs_out"
 done
