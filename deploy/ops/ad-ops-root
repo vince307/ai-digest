@@ -192,6 +192,45 @@ die_probe() {
   exit 3
 }
 
+PORTAL_UNIT="ai-digest-portal.service"
+PORTAL_CONTAINER="ai-digest-portal"
+
+# portal_state: read-only; prints the four portal lines. Every value is picked from a fixed set, never raw output.
+portal_state() {
+  local out first enabled active tag="none" health="none" img
+  out="$(run systemctl is-enabled "$PORTAL_UNIT" 2>&1 || true)"
+  first="${out%%$'\n'*}"
+  case "$first" in
+    enabled | disabled) enabled="$first" ;;
+    not-found | *"No such file"* | *"not-found"*) enabled="not-found" ;;
+    *) enabled="other" ;;
+  esac
+  out="$(run systemctl is-active "$PORTAL_UNIT" 2>/dev/null || true)"
+  first="${out%%$'\n'*}"
+  case "$first" in
+    active | inactive | failed | activating) active="$first" ;;
+    *) active="other" ;;
+  esac
+  img="$(run docker inspect -f '{{.Config.Image}}' "$PORTAL_CONTAINER" 2>/dev/null || true)"
+  img="${img%%$'\n'*}"
+  if [[ -n "$img" ]]; then
+    if [[ "$img" == "$IMAGE:"* && "${img#"$IMAGE":}" =~ ^[0-9a-f]{40}$ ]]; then
+      tag="${img#"$IMAGE":}"
+    else
+      tag="invalid"
+    fi
+  fi
+  out="$(run docker inspect -f '{{.State.Health.Status}}' "$PORTAL_CONTAINER" 2>/dev/null || true)"
+  first="${out%%$'\n'*}"
+  case "$first" in
+    healthy | starting | unhealthy) health="$first" ;;
+  esac
+  echo "portal=$enabled"
+  echo "portal_active=$active"
+  echo "portal_tag=$tag"
+  echo "portal_health=$health"
+}
+
 cmd_status() {
   local tag
   tag="$(read_tag APP_TAG)"
@@ -205,6 +244,7 @@ cmd_status() {
   echo "image=$IMAGE"
   echo "image_present=$IMG_PRESENT"
   echo "proxy_file=$PROXY_STATE"
+  portal_state
 }
 
 # Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only the wrapper's own identity lines

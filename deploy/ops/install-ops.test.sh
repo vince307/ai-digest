@@ -94,6 +94,9 @@ grep -q "probe-transcripts" <<<"$help_out" || fail "ad-ops: help output: $help_o
 status_out="$(as_ops status 2>&1)" || fail "ad-ops: status failed: $status_out"
 grep -qx 'app_tag=none' <<<"$status_out" || fail "ad-ops: status: $status_out"
 grep -qx 'image_present=unknown' <<<"$status_out" || fail "ad-ops: status: $status_out"
+for key in portal portal_active portal_tag portal_health; do
+  grep -qE "^${key}=[a-z0-9-]+$" <<<"$status_out" || fail "ad-ops: status has no ${key} line: $status_out"
+done
 
 # env_reset: a valid sha in a caller-chosen dir, with every hook of ad-ops-root set in the caller's environment.
 install -d /tmp/evil

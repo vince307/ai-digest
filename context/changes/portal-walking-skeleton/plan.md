@@ -760,11 +760,11 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Automated
 
-- [ ] 5.1 Red first: new deploy, status and verify cases fail, other files pass
-- [ ] 5.2 Green: deploy/ops and scripts tests pass; install-ops.test.sh ends ALL PASSED
-- [ ] 5.3 Deliberate breaks (tag or health ignored, missing lines fail, restart after prune, deploy dying on the portal, raw inspect output) go red and are restored
-- [ ] 5.4 shellcheck exits 0
-- [ ] 5.5 Local gate green (baseline, +0 files, tests + delta)
+- [x] 5.1 Red first: new deploy, status and verify cases fail, other files pass
+- [x] 5.2 Green: deploy/ops and scripts tests pass; install-ops.test.sh ends ALL PASSED
+- [x] 5.3 Deliberate breaks (tag or health ignored, missing lines fail, restart after prune, deploy dying on the portal, raw inspect output) go red and are restored
+- [x] 5.4 shellcheck exits 0
+- [x] 5.5 Local gate green (baseline, +0 files, tests + delta)
 
 #### Manual
 

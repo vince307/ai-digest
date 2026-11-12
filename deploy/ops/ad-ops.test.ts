@@ -57,8 +57,27 @@ beforeAll(() => {
       '  if [[ -n "${STUB_DOCKER_RUN_STDOUT:-}" ]]; then printf \'%s\\n\' "$STUB_DOCKER_RUN_STDOUT"; fi',
       '  exit "${STUB_DOCKER_RUN_EXIT:-0}"',
       "fi",
+      'if [[ "$1" == inspect ]]; then',
+      '  case "$*" in',
+      '    *Config.Image*) printf "%s" "${STUB_PORTAL_IMAGE-}" ;;',
+      '    *Health*) printf "%s" "${STUB_PORTAL_HEALTH-}" ;;',
+      "  esac",
+      '  exit "${STUB_INSPECT_EXIT:-0}"',
+      "fi",
       'if [[ -n "${STUB_DOCKER_STDERR:-}" ]]; then printf \'%s\\n\' "$STUB_DOCKER_STDERR" >&2; fi',
       'exit "${STUB_DOCKER_EXIT:-0}"',
+    ].join("\n"),
+  );
+  // systemctl stub for the portal lines of status: STUB_PORTAL_ENABLED (is-enabled) and STUB_PORTAL_ACTIVE (is-active).
+  stub(
+    "systemctl",
+    [
+      'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
+      'case "$1" in',
+      '  is-enabled) if [[ "${STUB_PORTAL_ENABLED:-not-found}" == not-found ]]; then echo "Failed to get unit file state for ai-digest-portal.service: No such file or directory" >&2; exit 1; fi; echo "$STUB_PORTAL_ENABLED"; exit 0 ;;',
+      '  is-active) echo "${STUB_PORTAL_ACTIVE:-inactive}"; exit 3 ;;',
+      "esac",
+      "exit 0",
     ].join("\n"),
   );
   stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
@@ -99,6 +118,9 @@ function root(args: string[], env: Record<string, string> = {}) {
   });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
+
+const IMG = "ghcr.io/vince307/ai-digest";
+const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\n";
 
 describe("ad-ops shim", () => {
   it.each(["help", "status", "runs"])("hands %s to sudo -n on the root script", (cmd) => {
@@ -151,12 +173,72 @@ describe("ad-ops-root", () => {
     writeEnv(`APP_TAG=${SHA}\n`);
     const yes = root(["status"]);
     expect(yes.code).toBe(0);
-    expect(yes.out).toBe(`app_tag=${SHA}\nimage=ghcr.io/vince307/ai-digest\nimage_present=yes\nproxy_file=none\n`);
+    expect(yes.out).toBe(`app_tag=${SHA}\nimage=ghcr.io/vince307/ai-digest\nimage_present=yes\nproxy_file=none\n${PORTAL_NONE}`);
     const no = root(["status"], { STUB_DOCKER_EXIT: "1", STUB_DOCKER_STDERR: "Error response from daemon: No such image: x" });
     expect(no.out).toContain("image_present=no");
     // A daemon error is not "absent": the state is unknown.
     const unknown = root(["status"], { STUB_DOCKER_EXIT: "1", STUB_DOCKER_STDERR: "Cannot connect to the Docker daemon" });
     expect(unknown.out).toContain("image_present=unknown\n");
+  });
+
+  describe("status portal lines", () => {
+    const portalLines = (out: string) => out.split("\n").filter((l) => l.startsWith("portal"));
+
+    it("enabled, active, on the right tag and healthy", () => {
+      writeEnv(`APP_TAG=${SHA}\n`);
+      const r = root(["status"], {
+        STUB_PORTAL_ENABLED: "enabled",
+        STUB_PORTAL_ACTIVE: "active",
+        STUB_PORTAL_IMAGE: `${IMG}:${SHA}`,
+        STUB_PORTAL_HEALTH: "healthy",
+      });
+      expect(r.code).toBe(0);
+      expect(r.out).toBe(
+        `app_tag=${SHA}\nimage=${IMG}\nimage_present=yes\nproxy_file=none\n` +
+          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\n`,
+      );
+    });
+
+    it("installed but disabled, no container", () => {
+      const r = root(["status"], { STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_ACTIVE: "inactive", STUB_INSPECT_EXIT: "1" });
+      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none"]);
+    });
+
+    it("unit not installed: not-found, and a missing container is none", () => {
+      const r = root(["status"], { STUB_INSPECT_EXIT: "1" });
+      expect(r.code).toBe(0);
+      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none"]);
+    });
+
+    it("a container on a different tag reports that tag", () => {
+      const other = "b".repeat(40);
+      const r = root(["status"], {
+        STUB_PORTAL_ENABLED: "enabled",
+        STUB_PORTAL_ACTIVE: "active",
+        STUB_PORTAL_IMAGE: `${IMG}:${other}`,
+        STUB_PORTAL_HEALTH: "unhealthy",
+      });
+      expect(portalLines(r.out)).toContain(`portal_tag=${other}`);
+      expect(portalLines(r.out)).toContain("portal_health=unhealthy");
+    });
+
+    it("never prints raw inspect or systemctl output: unknown values collapse to fixed words", () => {
+      const r = root(["status"], {
+        STUB_PORTAL_ENABLED: "masked; id",
+        STUB_PORTAL_ACTIVE: "weird $(id)",
+        STUB_PORTAL_IMAGE: "evil.example/x:tag;rm",
+        STUB_PORTAL_HEALTH: "secret-garbage",
+      });
+      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none"]);
+      expect(r.out).not.toMatch(/evil|garbage|masked|weird/);
+    });
+
+    it("reads only: fixed systemctl and docker inspect argv", () => {
+      const r = root(["status"], { STUB_PORTAL_ENABLED: "enabled" });
+      expect(r.err).toContain("DRY: systemctl is-enabled ai-digest-portal.service");
+      expect(r.err).toContain("DRY: systemctl is-active ai-digest-portal.service");
+      expect(r.err).not.toMatch(/systemctl (start|stop|restart|enable|disable)/);
+    });
   });
 
   it("status reports proxy_file none, set and invalid without the value", () => {
