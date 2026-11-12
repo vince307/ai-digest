@@ -1,6 +1,6 @@
 # Handoff — `source-health-and-blog-fixes` (slice fix:source-health-and-blog-fixes)
 
-Written by the `/10x-impl-review source-health-and-blog-fixes` step of run `2026-11-12-source-health-fixes`: full-plan review APPROVED, `MERGE: CLEAR`; `change.md` is `impl_reviewed`.
+Written by the `/10x-impl-review source-health-and-blog-fixes` step of run `2026-11-12-source-health-fixes` (full-plan review APPROVED, `MERGE: CLEAR`) and updated by the ship step before the push: the change is archived (`/10x-archive`), then pushed, PR, CI, merge and deploy.
 The next agent must not get wrong: the 6 open Progress rows are 3 `[reviewer] (CI at ship)` rows for the ship step and 3 `[human]` rows (reinstall, first daily run, first digest) — none blocks archive.
 
 ## 1. State
@@ -9,9 +9,9 @@ The next agent must not get wrong: the 6 open Progress rows are 3 `[reviewer] (C
 |---|---|
 | Branch | `feat/source-health-and-blog-fixes`, cut from `main` at `ab76610` |
 | Commits | `83f6555`..this review commit; phases `63cc6a6` (P1), `3409d8b` (P2), `3d983bc` (P3), `4e8f1be` (P4), `5d10218` (P5) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 6 (4.6, 5.9, 5.10 reviewer at ship; 4.7, 5.11, 5.12 human) |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-12-source-health-fixes/run-log.md |
+| `change.md` status | `archived` (archive commit `chore(archive): close source-health-and-blog-fixes`) |
+| `## Progress` rows remaining | 3 `[reviewer] (CI at ship)` rows ticked by the ship step from the CI logs (`docs(source-health-and-blog-fixes): dowody z CI`); 3 `[human]` rows open (4.7, 5.11, 5.12) |
 | Working tree | clean after the review commit |
 
 ## 2. Artifacts
@@ -41,7 +41,7 @@ The next agent must not get wrong: the 6 open Progress rows are 3 `[reviewer] (C
 
 ## 4. Next command
 
-`/10x-archive source-health-and-blog-fixes`
+`none — shipped`
 
 ## 5. Open
 
@@ -56,4 +56,5 @@ The next agent must not get wrong: the 6 open Progress rows are 3 `[reviewer] (C
 - **Migration proof on a fill script, not on a copy of `data/`**: copying the maintainer's database was refused by the permission system; the fill uses main's own migration files and the real stores. Would change: the maintainer providing a copied database.
 - **Real-feed check on an in-memory DB with all non-feed URLs refused** (no page GETs, nothing on disk). Would change: none.
 - **F1/F4 fixes in the docs review commit**, not a `fix(...)` commit: no CRITICAL; both are documentation. Would change: a code fix.
+- **Archive with open rows** (ship step): `Continue archiving (Recommended)` — the pending rows are 0 automated / 6 manual; the 3 `[reviewer] (CI at ship)` rows are ticked after archive from the CI logs, the 3 `[human]` rows are a post-run checklist (reinstall after the Friday 2026-11-13 09:15 check, first daily run, first digest W47 2026-11-20). Rows 1.5/2.5/3.5 end `impl-review 2026-11-12`, not a sha (soft warning, accepted). Not in the roadmap: no roadmap edit, no Backlog Handoff. Would change: an automated row open.
 - **Triage**: no AskUserQuestion; WARNING fixed (cheap), observations recorded as ACCEPTED/FIXED in the report.
