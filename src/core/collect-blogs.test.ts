@@ -74,7 +74,7 @@ afterEach(() => {
 describe("collectBlogs: first fetch of a feed", () => {
   it("with no digest accepts what is within 7 days and stores the rest too_old without text", async () => {
     const [r] = await run([ATOM]);
-    expect(ok(r)).toMatchObject({ added: 4, accepted: 3, tooOld: 1, skipped: 0, page: 0 });
+    expect(ok(r)).toMatchObject({ added: 4, accepted: 3, tooOld: 1, skipped: 0, page: 1 });
     expect(rows("SELECT title, filter_status, kind, source_id FROM items ORDER BY published_at DESC")).toEqual([
       { title: "Long entry", filter_status: "accepted", kind: "post", source_id: ATOM },
       { title: "Link item", filter_status: "accepted", kind: "post", source_id: ATOM },
@@ -185,5 +185,89 @@ describe("collectBlogs: requests", () => {
     const init = calls[0].init as RequestInit;
     expect(new Headers(init.headers).get("user-agent")).toMatch(/ai-digest/i);
     expect(init.redirect).toBe("follow");
+  });
+});
+
+describe("collectBlogs: page fallback", () => {
+  const ARTICLE = fixture("page-article.html");
+  const PAYWALL = fixture("page-paywall.html");
+  const feedOf = (items: string) =>
+    `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>T</title>${items}</channel></rss>`;
+  const item = (n: number, body: string) =>
+    `<item><title>Post ${n}</title><link>https://rss.example/p/${n}</link><guid>g-${n}</guid><pubDate>Wed, 11 Nov 2026 0${n % 10}:00:00 GMT</pubDate>${body}</item>`;
+  const excerpt = (n: number) => item(n, "<description>A short excerpt.</description>");
+  const pageCalls = () => calls.filter((c) => c.url.startsWith("https://rss.example/p/") || c.url.startsWith("https://rss2.example/p/"));
+  const postRow = (title: string) =>
+    rows(
+      `SELECT p.origin, p.complete, p.detail, p.chars FROM post_texts p JOIN items i ON i.id = p.item_id WHERE i.title = '${title}'`,
+    )[0];
+
+  it("replaces an excerpt with the article from the post page", async () => {
+    responses[RSS] = () => new Response(feedOf(excerpt(1)), { status: 200 });
+    responses["https://rss.example/p/1"] = () => new Response(ARTICLE, { status: 200 });
+    const [r] = await run([RSS]);
+    expect(ok(r)).toMatchObject({ accepted: 1, incomplete: 0, page: 1 });
+    expect(postRow("Post 1")).toMatchObject({ origin: "page", complete: 1, detail: null });
+  });
+
+  it("keeps the feed text and complete = 0 when the page is a paywall", async () => {
+    responses[PAID] = () =>
+      new Response(
+        feedOf(
+          item(
+            2,
+            `<description><![CDATA[<p>${"Neutral article sentence p0 about a tool, its settings and a small example. ".repeat(3)}<a href="x">Read more</a></p>]]></description>`,
+          ),
+        ),
+        { status: 200 },
+      );
+    responses["https://rss.example/p/2"] = () => new Response(PAYWALL, { status: 200 });
+    const [r] = await run([PAID]);
+    expect(ok(r)).toMatchObject({ incomplete: 1, page: 1 });
+    expect(postRow("Post 2")).toMatchObject({ origin: "feed", complete: 0 });
+  });
+
+  it("keeps the feed text and the feed ok when the page fails", async () => {
+    responses[RSS] = () => new Response(feedOf(excerpt(1) + excerpt(2) + excerpt(3)), { status: 200 });
+    responses["https://rss.example/p/1"] = () => new Response("", { status: 503 });
+    responses["https://rss.example/p/2"] = () => {
+      throw new TypeError("fetch failed");
+    };
+    responses["https://rss.example/p/3"] = () => new Response("x".repeat(2 * 1024 * 1024 + 10), { status: 200 });
+    const [r] = await run([RSS]);
+    expect(ok(r)).toMatchObject({ added: 3, accepted: 3, page: 3 });
+    expect(postRow("Post 1")).toMatchObject({ origin: "feed", detail: "page answered HTTP 503" });
+    expect((postRow("Post 2") as { detail: string }).detail).toMatch(/^page request failed/);
+    expect(postRow("Post 3")).toMatchObject({ detail: "page larger than 2 MiB" });
+  });
+
+  it("makes no page GET for a complete feed text or a too_old entry", async () => {
+    responses[ATOM] = () => new Response(BODIES[ATOM], { status: 200 });
+    responses[PAID] = () => new Response(BODIES[PAID], { status: 200 });
+    await run([PAID]);
+    const free = pageCalls().length + calls.filter((c) => c.url === "https://paid.example/p/free").length;
+    expect(calls.some((c) => c.url === "https://paid.example/p/free")).toBe(false);
+    expect(free).toBe(0);
+    calls.length = 0;
+    const old = `<item><title>Old</title><link>https://rss.example/p/9</link><guid>g-9</guid><pubDate>Mon, 01 Jun 2026 00:00:00 GMT</pubDate><description>x</description></item>`;
+    responses[RSS] = () => new Response(feedOf(old), { status: 200 });
+    await run([RSS]);
+    expect(pageCalls()).toEqual([]);
+  });
+
+  it("makes at most PAGE_FETCH_CAP page GETs per run across feeds", async () => {
+    const RSS2 = "https://rss2.example/feed";
+    const mk = (base: string, from: number, to: number) =>
+      feedOf(
+        Array.from({ length: to - from + 1 }, (_, k) => excerpt(from + k).replaceAll("https://rss.example", base)).join(""),
+      );
+    responses[RSS] = () => new Response(mk("https://rss.example", 1, 6), { status: 200 });
+    responses[RSS2] = () => new Response(mk("https://rss2.example", 11, 16), { status: 200 });
+    for (const n of [1, 2, 3, 4, 5, 6]) responses[`https://rss.example/p/${n}`] = () => new Response(ARTICLE);
+    for (const n of [11, 12, 13, 14, 15, 16]) responses[`https://rss2.example/p/${n}`] = () => new Response(ARTICLE);
+    const reports = await run([RSS, RSS2]);
+    expect(pageCalls()).toHaveLength(10);
+    expect(reports.map((r) => ok(r).page)).toEqual([6, 4]);
+    expect(rows("SELECT count(*) AS n FROM post_texts WHERE detail = 'page not tried (cap)' AND complete = 0 AND origin = 'feed'")).toEqual([{ n: 2 }]);
   });
 });

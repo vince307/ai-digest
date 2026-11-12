@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { parseFeed, type FeedEntry } from "./blogs/feed";
 import { BodyTooLargeError, classifyFeedStatus, getBounded } from "./blogs/http";
-import { hasTruncationMarker, htmlToText } from "./blogs/text";
+import { fetchPostText } from "./blogs/page";
+import { hasTruncationMarker, htmlToText, isIncompleteFeedText } from "./blogs/text";
 import type { Sources } from "./config/sources";
 import type { ItemStore } from "./db/items";
 import type { PostTextStore } from "./db/post-texts";
@@ -17,7 +18,7 @@ export type BlogReport =
       skipped: number;
       /** Accepted posts stored with a truncated or missing feed text (`complete = 0`). */
       incomplete: number;
-      /** Page GETs made for them (the page fallback arrives with a later phase). */
+      /** Page GETs made for them . */
       page: number;
     }
   | { url: string; status: "failed"; reason: string };
@@ -35,17 +36,32 @@ const FEED_TIMEOUT_MS = 15_000;
 const FEED_MAX_BYTES = 5 * 1024 * 1024;
 const FIRST_FETCH_DAYS = 7;
 const DAY_MS = 86_400_000;
+/** Page GETs per `fetch` run, across all feeds. */
+export const PAGE_FETCH_CAP = 10;
+const PAGE_MIN_GAIN_CHARS = 200;
+
+interface PageBudget {
+  left: number;
+}
 
 /** `post-` and the first 16 hex of sha256(guid || link); never matches a YouTube id. */
 export function postId(entry: Pick<FeedEntry, "guid" | "link">): string {
   return `post-${createHash("sha256").update(entry.guid || entry.link).digest("hex").slice(0, 16)}`;
 }
 
+interface PostText {
+  origin: "feed" | "page";
+  complete: boolean;
+  text: string;
+  detail: string | null;
+}
+
 export async function collectBlogs(deps: CollectBlogsDeps): Promise<BlogReport[]> {
   const reports: BlogReport[] = [];
+  const budget: PageBudget = { left: PAGE_FETCH_CAP };
   for (const { url } of deps.sources.blogs) {
     try {
-      reports.push(await collectFeed(deps, url));
+      reports.push(await collectFeed(deps, url, budget));
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       deps.log.warn(`${url}: failed: ${reason}`);
@@ -55,7 +71,7 @@ export async function collectBlogs(deps: CollectBlogsDeps): Promise<BlogReport[]
   return reports;
 }
 
-async function collectFeed(deps: CollectBlogsDeps, url: string): Promise<BlogReport> {
+async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudget): Promise<BlogReport> {
   const { store, postTexts, now } = deps;
   const maxAge = deps.sources.filters.max_age_days;
 
@@ -95,6 +111,33 @@ async function collectFeed(deps: CollectBlogsDeps, url: string): Promise<BlogRep
   }
   const known = store.knownIds(rows.map((r) => r.id));
 
+  // Page GETs happen before the transaction: sequential, one attempt per post, never failing the feed.
+  const texts = new Map<string, PostText>();
+  for (const { entry, id, old } of rows) {
+    if (known.has(id) || old) continue;
+    const feedText = entry.html === null ? null : htmlToText(entry.html);
+    const feedComplete = entry.html !== null && !hasTruncationMarker(feedText ?? "");
+    const base = {
+      origin: "feed" as const,
+      complete: feedComplete,
+      text: feedText ?? "",
+      detail: feedComplete ? null : entry.html === null ? "no body in feed" : "feed text truncated",
+    };
+    if (!isIncompleteFeedText(feedText)) {
+      texts.set(id, base);
+    } else if (budget.left <= 0) {
+      texts.set(id, { ...base, complete: false, detail: "page not tried (cap)" });
+    } else {
+      budget.left--;
+      report.page++;
+      const got = await fetchPostText(deps.fetch, entry.link);
+      if ("failure" in got) texts.set(id, { ...base, detail: got.failure });
+      else if (got.text.length >= base.text.length + PAGE_MIN_GAIN_CHARS) {
+        texts.set(id, { origin: "page", complete: true, text: got.text, detail: null });
+      } else texts.set(id, { ...base, detail: base.detail ?? "page not longer than feed text" });
+    }
+  }
+
   store.inTransaction(() => {
     for (const { entry, id, old } of rows) {
       if (known.has(id)) continue;
@@ -117,17 +160,9 @@ async function collectFeed(deps: CollectBlogsDeps, url: string): Promise<BlogRep
         continue;
       }
       report.accepted++;
-      const text = entry.html === null ? "" : htmlToText(entry.html);
-      const complete = entry.html !== null && !hasTruncationMarker(text);
-      if (!complete) report.incomplete++;
-      postTexts.insert({
-        itemId: id,
-        origin: "feed",
-        complete,
-        text,
-        fetchedAt: current.toISOString(),
-        detail: complete ? null : entry.html === null ? "no body in feed" : "feed text truncated",
-      });
+      const t = texts.get(id)!;
+      if (!t.complete) report.incomplete++;
+      postTexts.insert({ itemId: id, ...t, fetchedAt: current.toISOString() });
     }
   });
 

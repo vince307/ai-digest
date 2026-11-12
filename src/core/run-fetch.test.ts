@@ -122,7 +122,7 @@ describe("runFetch with blogs", () => {
     expect(await runFetch(withBlogs())).toBe(0);
     expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
     const blogsLine = out.findIndex((l) => l.startsWith("blogs: "));
-    expect(out[blogsLine]).toBe("blogs: 1/1 feeds ok, 0 failed; 4 new (3 accepted) incomplete=0 page=0");
+    expect(out[blogsLine]).toBe("blogs: 1/1 feeds ok, 0 failed; 4 new (3 accepted) incomplete=0 page=1");
     expect(blogsLine).toBeLessThan(out.length - 1);
     expect(out.filter((l) => l.includes(" channels ok"))).toHaveLength(1);
   });

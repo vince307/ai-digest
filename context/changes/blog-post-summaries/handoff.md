@@ -1,19 +1,18 @@
 # Handoff — `blog-post-summaries` (slice S-09)
 
-Written by the `/10x-tdd blog-post-summaries phase 1` step of run `2026-11-11-audit-fixes-s09`. Phase 1 is committed
-(`d9b4604`); phases 2–5 are open. The one thing not to get wrong: the `fetch` channel line stays the LAST line and
-byte-identical (the `blogs:` line goes before it); Phase 2 extends `BlogReport.page` and the collector's `complete`
-logic in `src/core/collect-blogs.ts`.
+Written by the `/10x-tdd blog-post-summaries phase 2` step of run `2026-11-11-audit-fixes-s09`. Phases 1 (`d9b4604`) and 2 are committed;
+phases 3–5 are open. The one thing not to get wrong: the `fetch` channel line stays the LAST line and byte-identical;
+Phase 3 reads `post_texts` and uses `POST_ID` in `runSummarise`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/blog-post-summaries`, cut from `main` at `c104115` |
-| Commits | 5 on the branch: identity, research, plan, plan review, `d9b4604` phase 1 (+ this handoff docs commit) |
+| Commits | identity, research, plan, plan review, `d9b4604` phase 1, handoff, phase 2 (p2) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` is not set by this step (left at `plan_reviewed`; skill step 5 is a no-op for the run) |
-| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`): rows 1.1–1.6 ticked with `d9b4604`, 1.7 `[reviewer]` left |
+| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`): 1.1–1.6 and 2.1–2.6 ticked; 1.7, 2.7, 2.8 `[reviewer]` left |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -30,39 +29,37 @@ logic in `src/core/collect-blogs.ts`.
 | `deploy/systemd/ai-digest-run.sh` | `daily_alerts` grep `^blogs: 0/[1-9][0-9]* feeds ok` -> `fetch-blogs-failed`; header comment |
 | tests | new `blogs/feed.test.ts`, `blogs/text.test.ts`, `collect-blogs.test.ts`, fixtures `blogs/recordings/*.xml` (neutral text); extended `feed-check.test.ts`, `run-fetch.test.ts`, `db/db.test.ts`, `deploy/systemd/ai-digest-run.test.ts` |
 | `package.json`, `pnpm-lock.yaml` | `fast-xml-parser` 5.11.2, `linkedom` 0.18.14 (exact) |
-| `plan.md` | rows 1.1–1.6 ticked |
+| `src/core/blogs/page.ts` | `extractPageText` (linkedom + Readability 0.6.0, `htmlToText` on content, null under 80 chars), `fetchPostText` (15 s, 2 MiB, failure strings) |
+| `src/core/collect-blogs.ts` | `PAGE_FETCH_CAP` 10 shared budget; page GET before the transaction for accepted incomplete posts; page wins at +200 chars (`origin='page'`, `complete=1`) |
+| `scripts/image-smoke.sh` | `blog libraries load` line |
+| tests | new `blogs/page.test.ts`, 5 cases in `collect-blogs.test.ts` (`collectBlogs: page fallback`), fixtures `page-article.html`, `page-paywall.html`, `page-empty.html`; expectations `page=1/2` updated in `collect-blogs.test.ts` and `run-fetch.test.ts` |
+| `plan.md` | rows 1.1–1.6, 2.1–2.6 ticked |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stubs returning empty values, migration `SELECT 1;`) | wrapper: `AssertionError: expected 'run: mode=daily alert=no' to be 'run: mode=daily alert=yes reasons=fet…'`; collector: `expected undefined to deeply equal { …(3) }` and `expected [] to deeply equal [ 'failed', 'ok' ]`; `db`: `SqliteError: no such table: post_texts`; 50 tests red, rest green |
-| GREEN `vitest run --passWithNoTests` (sandbox off) | 49 files / 1079 tests passed (baseline 46 / 1029: +3 files, +50 tests) |
-| `pnpm lint`, `next typegen` + `tsc --noEmit`, `pnpm build` | all clean |
-| `pnpm install --frozen-lockfile` | exit 0 ("Lockfile is up to date") |
-| shellcheck (`deploy/*.sh`, docker) | exit 0 |
-| Break 1: `blogs:` line printed after the channel line | red (`run-fetch.test.ts`: 3 new cases plus the `out.at(-1)` contract cases); restored. Meta: proves the order, not the exact bytes (the byte-identical case is in the same file) |
-| Break 2: first-fetch bound off (`first = false`) | red: only "with a previous digest accepts only posts after its built_at" (1 test); restored. Meta: the 7-day and max-age tests stay green by design (max_age_days is also a bound) |
-| Break 3: 503 permanent in `classifyFeedStatus` | red: `feed-check` 503 case and collector "a 503 answer…"; restored |
-| Break 4: `0007_post_texts.sql` removed | red: `db.test.ts` user_version/proof cases (and the CLI case); restored. Meta: proves the version bump, the files are renumbered by the gap check |
-| Break 6 (row 1.6): feeds-ok grep replaced | red: the new wrapper case; restored |
+| RED (page.ts stubs) | `AssertionError: expected '' to contain 'Neutral article sentence a0'` (page.test); collector: `expected [] to have a length of 10 but got +0`; 9 red, `collect-blogs` "no page GET" case green by design (guard) |
+| GREEN `vitest run --passWithNoTests` (sandbox off) | 50 files / 1089 tests (after p1 49 / 1079: +1 file, +10 tests) |
+| `pnpm lint`, `tsc --noEmit`, `pnpm build`, `pnpm install --frozen-lockfile` | clean / clean / clean / exit 0 |
+| Image | `docker build` then `image-smoke.sh ai-digest:local`: `PASS: blog libraries load (fast-xml-parser, linkedom, @mozilla/readability)`, `ALL PASSED`; shellcheck on `scripts/*.sh` exit 0 |
+| Break 1: page wins whenever longer (`>`) | red: paywall case only |
+| Break 2: page failure throws | red: page-failure case plus 10 existing cases (short posts hit unfaked page URLs). Meta: the feed-still-ok contract is proved; the breadth is incidental |
+| Break 3: GET page for every entry | red: "no page GET" case and the Atom first-fetch `page: 1` case |
+| Break 4: cap ignored | red: cap case only |
 | E2E | skipped (`Full e2e in phase gate: no`, E2E=off) |
-| Existing assertions rewritten on purpose | `db.test.ts` applied-count and `user_version` expectations 6 -> 7 (and 5/4/3/2/1 -> 6/5/4/3/2 for `migrate(old)`), `run-fetch.test.ts` `user_version is 7` |
+| Existing assertions changed on purpose | `page: 0` -> `page: 1` (Atom "Updated only"/short post now gets a page GET) in `collect-blogs.test.ts` and `run-fetch.test.ts` |
 
 ## 4. Next command
 
-`/10x-tdd blog-post-summaries phase 2`
+`/10x-tdd blog-post-summaries phase 3`
 
 ## 5. Open
 
-- Phase 2 (page fallback, `PAGE_FETCH_CAP` 10, readability 0.6.0, image smoke line) next; `BlogReport.page` is always 0
-  now and `incomplete` counts accepted posts stored `complete = 0`; Phase 2 must make the page GET replace text and
-  reduce that count.
-- Phase 1 reviewer row 1.7 (`[reviewer]`): 0007 forward-only, channel line byte-identical, `run-add-source.ts`
-  unchanged, fixtures scrubbed, no network in tests.
-- Human rows 5.8-5.11 unchanged (5.11 = wrapper reinstall).
-- Risks carried: server egress to blog hosts untested; `isIncompleteFeedText` treats any text under 500 chars as
-  worth a page GET (Phase 2 caps it at 10 per run).
+- Phase 3 next (post summaries in `runSummarise`, `POST_ID`, `POST_BATCH_CAP` 15).
+- Reviewer rows 1.7, 2.7 (needs `ci-local` image log), 2.8; human rows 5.8-5.11 unchanged (5.11 = wrapper reinstall).
+- Risks: server egress to blog hosts untested; a short post with no marker still costs one page GET (cap 10 per run);
+  a capped post is stored `complete = 0` even if its feed text looked complete (plan wording), with `detail 'page not tried (cap)'`.
 
 ## 6. Autonomous decisions
 
@@ -76,3 +73,6 @@ logic in `src/core/collect-blogs.ts`.
 - T4 — The `incomplete=` figure counts accepted posts stored `complete = 0`. Would change: the owner wanting the
   count of posts needing a page GET.
 - T5 — `checkFeed` now sends the project `User-Agent` too (shared constant). Would change: a feed host refusing it.
+- T6 — Phase 2 mixed (dependency pin, image-smoke line inline) kept `Driver: tdd`. Capped posts get `complete = 0`
+  per plan; page failures keep the feed-text completeness. Page text under 80 chars counts as "no article" (Readability
+  returns page chrome otherwise). Would change: owner wanting capped short posts complete.

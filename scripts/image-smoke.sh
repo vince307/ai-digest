@@ -7,6 +7,7 @@
 # Digest check (S-05): build-digest on a fresh root prints a Polish month header (full ICU in the image).
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
+# Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
 img="${1:?usage: image-smoke.sh <image-ref>}"
@@ -18,6 +19,10 @@ ok() { echo "PASS: $*"; }
 docker run --rm --entrypoint node -w /app "$img" -e "new (require('better-sqlite3'))(':memory:').prepare('select 1 as x').get()" >/dev/null \
   || fail "better-sqlite3 does not load"
 ok "better-sqlite3 loads"
+docker run --rm --entrypoint node -w /app "$img" --input-type=module \
+  -e "await import('fast-xml-parser'); await import('linkedom'); await import('@mozilla/readability')" >/dev/null \
+  || fail "blog libraries do not load"
+ok "blog libraries load (fast-xml-parser, linkedom, @mozilla/readability)"
 
 v="$(docker run --rm --entrypoint yt-dlp "$img" --version)" || fail "yt-dlp does not run"
 [ "$v" = "2026.10.26" ] || fail "yt-dlp version is '$v'"
