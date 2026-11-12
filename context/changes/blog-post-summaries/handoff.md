@@ -1,6 +1,6 @@
 # Handoff — `blog-post-summaries` (slice S-09)
 
-Written by the `/10x-implement blog-post-summaries phase 5` step of run `2026-11-11-audit-fixes-s09`. Phases 1 (`d9b4604`), 2 (`2219349`), 3 and 4 (`335f7ac`) are committed;
+Written by the `/10x-tdd blog-post-summaries phase 4` step of run `2026-11-11-audit-fixes-s09`. Phases 1 (`d9b4604`), 2 (`2219349`), 3 and 4 (`335f7ac`) are committed;
 phase 5 is open. The one thing not to get wrong: the `fetch` channel line stays the LAST line and byte-identical;
 Phase 4 (done) claims posts; the three summarise line shapes the wrapper reads (`^stopped: `, `record=failed`, `count=failed`) are unchanged.
 
