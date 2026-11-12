@@ -36,6 +36,8 @@ export interface DigestStore {
   /** Claims items into a week; claiming an item that is already claimed throws. */
   claim(week: string, items: { id: string; section: Section }[], now: Date): void;
   entries(week: string): DigestEntry[];
+  /** Latest `built_at` among digests of weeks before `week`, or null. */
+  previousBuiltAt(week: string): string | null;
   /** The digest row of a week with both send markers, or undefined. */
   digest(week: string): DigestRow | undefined;
   /** Marks a send as started; see `BeginSendResult`. */
@@ -142,6 +144,7 @@ export function createDigestStore(db: Db): DigestStore {
   const selectDigest = db.prepare(
     "SELECT week, path, sent_at AS sentAt, send_started_at AS sendStartedAt FROM digests WHERE week = ?",
   );
+  const previousBuilt = db.prepare("SELECT max(built_at) AS built_at FROM digests WHERE week < ?");
   const setStarted = db.prepare("UPDATE digests SET send_started_at = ? WHERE week = ?");
   const setSent = db.prepare("UPDATE digests SET sent_at = ? WHERE week = ?");
   const olderUnsent = db.prepare("SELECT week FROM digests WHERE week < ? AND sent_at IS NULL ORDER BY week");
@@ -222,6 +225,7 @@ export function createDigestStore(db: Db): DigestStore {
         textComplete: textComplete == null ? null : textComplete === 1,
       }));
     },
+    previousBuiltAt: (week) => (previousBuilt.get(week) as { built_at: string | null }).built_at,
     digest(week) {
       return selectDigest.get(week) as DigestRow | undefined;
     },

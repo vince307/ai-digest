@@ -84,3 +84,17 @@ describe("parseFeed: character references (impl review)", () => {
   });
 });
 
+describe("parseFeed: enclosure flag", () => {
+  it("is true for an RSS item with an <enclosure> and false otherwise", () => {
+    const entries = parseFeed(fixture("rss-twins.xml")).entries;
+    expect(entries.map((e) => e.enclosure)).toEqual([false, true, false, true, true, false, true]);
+    expect(parseFeed(fixture("rss-blog.xml")).entries.every((e) => e.enclosure === false)).toBe(true);
+  });
+
+  it("is true for an Atom link rel=\"enclosure\" and false for an alternate link", () => {
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><title>t</title>
+      <entry><id>a</id><title>x</title><link href="https://a.example/x"/><link rel="enclosure" href="https://a.example/x.mp3"/><published>2026-11-09T08:00:00Z</published></entry>
+      <entry><id>b</id><title>y</title><link rel="alternate" href="https://a.example/y"/><published>2026-11-09T08:00:00Z</published></entry></feed>`;
+    expect(parseFeed(xml).entries.map((e) => e.enclosure)).toEqual([true, false]);
+  });
+});

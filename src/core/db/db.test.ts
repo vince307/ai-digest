@@ -34,8 +34,8 @@ afterEach(() => {
 });
 
 describe("migrations", () => {
-  it("fresh open reaches user_version 7", () => {
-    expect(db.pragma("user_version", { simple: true })).toBe(7);
+  it("fresh open reaches user_version 8", () => {
+    expect(db.pragma("user_version", { simple: true })).toBe(8);
   });
 
   it("a second migrate applies 0", () => {
@@ -81,8 +81,8 @@ describe("migrations", () => {
     ins.run("v1", "Video", "video", 600, "accepted");
     ins.run("v2", "Pending", "video", null, "pending");
     ins.run("p1", "Post", "post", null, "accepted");
-    expect(migrate(old)).toBe(6);
-    expect(old.pragma("user_version", { simple: true })).toBe(7);
+    expect(migrate(old)).toBe(7);
+    expect(old.pragma("user_version", { simple: true })).toBe(8);
     const rows = old.prepare("SELECT id, title, duration_sec, filter_status, audio_language FROM items ORDER BY id").all();
     expect(rows).toEqual([
       { id: "p1", title: "Post", duration_sec: null, filter_status: "accepted", audio_language: null },
@@ -112,8 +112,8 @@ describe("migrations", () => {
         `INSERT INTO transcripts (item_id, status, last_attempt_at, text) VALUES ('v1', 'ok', '2026-11-10T00:00:00Z', 'hello')`,
       )
       .run();
-    expect(migrate(old)).toBe(5);
-    expect(old.pragma("user_version", { simple: true })).toBe(7);
+    expect(migrate(old)).toBe(6);
+    expect(old.pragma("user_version", { simple: true })).toBe(8);
     expect(old.prepare("SELECT id, title, filter_status FROM items").all()).toEqual([
       { id: "v1", title: "Video", filter_status: "accepted" },
     ]);
@@ -149,8 +149,8 @@ describe("migrations", () => {
          VALUES ('v1', 'watch', '{}', 'm', 'h', 5, 0, '2026-11-10T01:00:00Z')`,
       )
       .run();
-    expect(migrate(old)).toBe(4);
-    expect(old.pragma("user_version", { simple: true })).toBe(7);
+    expect(migrate(old)).toBe(5);
+    expect(old.pragma("user_version", { simple: true })).toBe(8);
     expect(old.prepare("SELECT id, title, filter_status FROM items ORDER BY id").all()).toEqual([
       { id: "v1", title: "Video", filter_status: "accepted" },
       { id: "v2", title: "Pending", filter_status: "pending" },
@@ -210,8 +210,8 @@ describe("migrations", () => {
     old.prepare(`INSERT INTO digests (week, path, created_at, built_at) VALUES ('2026-W46', 'p', 't', 't')`).run();
     old.prepare(`INSERT INTO digest_items (item_id, week, section, added_at) VALUES ('v1', '2026-W46', 'summary', 't')`).run();
 
-    expect(migrate(old)).toBe(3);
-    expect(old.pragma("user_version", { simple: true })).toBe(7);
+    expect(migrate(old)).toBe(4);
+    expect(old.pragma("user_version", { simple: true })).toBe(8);
     expect(old.prepare("SELECT id, title, filter_status FROM items ORDER BY id").all()).toEqual([
       { id: "v1", title: "Video", filter_status: "accepted" },
       { id: "v2", title: "Pending", filter_status: "pending" },
@@ -287,8 +287,8 @@ describe("migrations", () => {
     old.prepare(`INSERT INTO digest_items (item_id, week, section, added_at) VALUES ('v1', '2026-W45', 'summary', 'a1')`).run();
     old.prepare(`INSERT INTO digest_items (item_id, week, section, added_at) VALUES ('v2', '2026-W46', 'no_transcript', 'a2')`).run();
 
-    expect(migrate(old)).toBe(2);
-    expect(old.pragma("user_version", { simple: true })).toBe(7);
+    expect(migrate(old)).toBe(3);
+    expect(old.pragma("user_version", { simple: true })).toBe(8);
     expect(old.prepare("SELECT id, title, filter_status FROM items ORDER BY id").all()).toEqual([
       { id: "v1", title: "Video", filter_status: "accepted" },
       { id: "v2", title: "Failing", filter_status: "accepted" },
@@ -341,8 +341,8 @@ describe("migrations", () => {
       .run();
     old.prepare(`INSERT INTO digests (week, path, created_at, built_at) VALUES ('2026-W45', 'digest/2026-W45.md', 'c', 'b')`).run();
 
-    expect(migrate(old)).toBe(1);
-    expect(old.pragma("user_version", { simple: true })).toBe(7);
+    expect(migrate(old)).toBe(2);
+    expect(old.pragma("user_version", { simple: true })).toBe(8);
     expect(old.prepare("SELECT id, kind FROM items ORDER BY id").all()).toEqual([
       { id: "post-0123456789abcdef", kind: "post" },
       { id: "v1", kind: "video" },
@@ -364,12 +364,49 @@ describe("migrations", () => {
     old.close();
   });
 
+  it("applies 0008 to a populated v7 database, keeps every row and leaves source_health empty", () => {
+    const m = join(dir, "upto7");
+    mkdirSync(m);
+    for (const f of [
+      "0001_items.sql",
+      "0002_transcripts.sql",
+      "0003_summaries.sql",
+      "0004_digests.sql",
+      "0005_summary_failures.sql",
+      "0006_send_started.sql",
+      "0007_post_texts.sql",
+    ]) {
+      copyFileSync(fileURLToPath(new URL(`./migrations/${f}`, import.meta.url)), join(m, f));
+    }
+    const old = new Database(join(dir, "v7.db"));
+    old.pragma("foreign_keys = ON");
+    migrate(old, m);
+    expect(old.pragma("user_version", { simple: true })).toBe(7);
+    old
+      .prepare(
+        `INSERT INTO items (id, source_id, title, url, published_at, seen_at, kind, filter_status) VALUES
+         ('v1', 'UC1', 'Video', 'https://www.youtube.com/watch?v=v1', '2026-11-01T00:00:00Z', 's', 'video', 'accepted')`,
+      )
+      .run();
+    old.prepare(`INSERT INTO digests (week, path, created_at, built_at) VALUES ('2026-W45', 'digest/2026-W45.md', 'c', 'b')`).run();
+
+    expect(migrate(old)).toBe(1);
+    expect(old.pragma("user_version", { simple: true })).toBe(8);
+    expect(old.prepare("SELECT id FROM items").all()).toEqual([{ id: "v1" }]);
+    expect(old.prepare("SELECT count(*) AS n FROM digests").get()).toEqual({ n: 1 });
+    expect(old.prepare("SELECT count(*) AS n FROM source_health").get()).toEqual({ n: 0 });
+    expect(() =>
+      old.prepare(`INSERT INTO source_health (source, kind, last_checked_at, problem) VALUES ('@a', 'youtube', 't', 'failed')`).run(),
+    ).toThrow(/CHECK/);
+    old.close();
+  });
+
   it("opens with foreign_keys on", () => {
     expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
   });
 
   it("throws on a database newer than the code", () => {
-    db.pragma("user_version = 8");
+    db.pragma("user_version = 9");
     expect(() => migrate(db)).toThrow(/newer/);
   });
 });

@@ -539,6 +539,16 @@ describe("ai-digest-run daily alert policy, stamp and capture", () => {
     expect(b.code).toBe(1);
   });
 
+  it("fetch with 0/0 channels ok does not alert; 0/7 unprefixed alerts; 10/10 does not", () => {
+    const z = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: "fetch: 0/0 channels ok, 0 failed; 0 new (0 accepted) truncated=0\n" });
+    expect(alertLine(z)).toBe("run: mode=daily alert=no");
+    expect(z.code).toBe(1);
+    const a = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: "0/7 channels ok, 7 failed; 0 new (0 accepted) truncated=0\n" });
+    expect(alertLine(a)).toBe("run: mode=daily alert=yes reasons=fetch-all-failed");
+    const t = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: "fetch: 10/10 channels ok, 0 failed; 0 new (0 accepted) truncated=0\n" });
+    expect(alertLine(t)).toBe("run: mode=daily alert=no");
+  });
+
   it("fetch with 0/N feeds ok alerts fetch-blogs-failed; 1/3 and 0/0 feeds ok do not", () => {
     const channelsOk = "fetch: 2/3 channels ok, 1 failed; 4 new (3 accepted) truncated=0\n";
     const a = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: `blogs: 0/3 feeds ok, 3 failed; 0 new (0 accepted) incomplete=0 page=0\n${channelsOk}` });

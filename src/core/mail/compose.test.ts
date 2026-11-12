@@ -38,7 +38,7 @@ function watchEntry(id: string, title = `Tytuł ${id}`, over: Partial<Summary> =
 }
 
 function render(week: number, entries: DigestEntry[]) {
-  return renderDigest({ week, buildDate: BUILD, entries, labels });
+  return renderDigest({ week, buildDate: BUILD, entries, labels, sources: [] });
 }
 
 function watchEntries(n: number): DigestEntry[] {

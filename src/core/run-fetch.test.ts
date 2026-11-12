@@ -98,6 +98,7 @@ describe("runFetch with blogs", () => {
   const LATER = new Date("2026-11-12T06:00:00Z");
   let blogStatus: number;
   let blogCalls: number;
+  let blogBody: string | null;
 
   const withBlogs = (): RunFetchDeps =>
     deps({
@@ -106,7 +107,7 @@ describe("runFetch with blogs", () => {
         const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (href === BLOG) {
           blogCalls++;
-          return new Response(blogStatus === 200 ? FIXTURE : "down", { status: blogStatus });
+          return new Response(blogStatus === 200 ? (blogBody ?? FIXTURE) : "down", { status: blogStatus });
         }
         return fetchFake(input, init);
       }) as typeof fetch,
@@ -114,6 +115,7 @@ describe("runFetch with blogs", () => {
 
   beforeEach(() => {
     blogStatus = 200;
+    blogBody = null;
     blogCalls = 0;
     writeFileSync(join(dir, "sources.yaml"), `${SOURCES.replace("filters:", `blogs:\n  - url: ${BLOG}\nfilters:`)}`);
   });
@@ -122,7 +124,7 @@ describe("runFetch with blogs", () => {
     expect(await runFetch(withBlogs())).toBe(0);
     expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
     const blogsLine = out.findIndex((l) => l.startsWith("blogs: "));
-    expect(out[blogsLine]).toBe("blogs: 1/1 feeds ok, 0 failed; 4 new (3 accepted) incomplete=0 page=1");
+    expect(out[blogsLine]).toBe("blogs: 1/1 feeds ok, 0 failed; 4 new (3 accepted) incomplete=0 page=1 empty=0");
     expect(blogsLine).toBeLessThan(out.length - 1);
     expect(out.filter((l) => l.includes(" channels ok"))).toHaveLength(1);
   });
@@ -130,15 +132,64 @@ describe("runFetch with blogs", () => {
   it("prints a zero blogs line when none is configured", async () => {
     writeFileSync(join(dir, "sources.yaml"), SOURCES);
     expect(await runFetch(withBlogs())).toBe(0);
-    expect(out).toContain("blogs: 0/0 feeds ok, 0 failed; 0 new (0 accepted) incomplete=0 page=0");
+    expect(out).toContain("blogs: 0/0 feeds ok, 0 failed; 0 new (0 accepted) incomplete=0 page=0 empty=0");
     expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
   });
 
   it("a failed feed alone exits 1 and the channel line is still last", async () => {
     blogStatus = 503;
     expect(await runFetch(withBlogs())).toBe(1);
-    expect(out).toContain("blogs: 0/1 feeds ok, 1 failed; 0 new (0 accepted) incomplete=0 page=0");
+    expect(out).toContain("blogs: 0/1 feeds ok, 1 failed; 0 new (0 accepted) incomplete=0 page=0 empty=0");
     expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
+  });
+
+  it("counts an empty feed as ok, appends empty=<n> and exits 1 for it alone", async () => {
+    blogBody = `<?xml version="1.0"?><rss version="2.0"></rss>`;
+    expect(await runFetch(withBlogs())).toBe(1);
+    expect(out).toContain("blogs: 1/1 feeds ok, 0 failed; 0 new (0 accepted) incomplete=0 page=0 empty=1");
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
+    expect(err).toContain(`${BLOG}: empty: no entries`);
+    expect(out.filter((l) => l.includes(" channels ok"))).toHaveLength(1);
+  });
+
+  it("stores one source_health row per handle and feed, failed ones with problem = failed", async () => {
+    blogStatus = 503;
+    badChannelFails = true;
+    await runFetch(withBlogs());
+    const db = openDatabase(join(dir, "data", "ai-digest.db"));
+    const rows = db.prepare("SELECT source, kind, problem FROM source_health ORDER BY source").all();
+    db.close();
+    expect(rows).toEqual([
+      { source: "@bad", kind: "youtube", problem: "failed" },
+      { source: "@good", kind: "youtube", problem: null },
+      { source: BLOG, kind: "blog", problem: "failed" },
+    ]);
+  });
+
+  it("drops the row of a source removed from sources.yaml on the next run", async () => {
+    await runFetch(withBlogs());
+    writeFileSync(join(dir, "sources.yaml"), SOURCES);
+    await runFetch(withBlogs());
+    const db = openDatabase(join(dir, "data", "ai-digest.db"));
+    const rows = db.prepare("SELECT source FROM source_health ORDER BY source").all();
+    db.close();
+    expect(rows).toEqual([{ source: "@bad" }, { source: "@good" }]);
+  });
+
+  it("a failing source_health write still prints both summary lines, then the stderr line, exit 2", async () => {
+    const real = openDatabase;
+    const code = await runFetch({
+      ...withBlogs(),
+      openDatabase: (path) => {
+        const db = real(path);
+        db.exec("DROP TABLE source_health");
+        return db;
+      },
+    });
+    expect(code).toBe(2);
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
+    expect(out.some((l) => l.startsWith("blogs: "))).toBe(true);
+    expect(err.some((l) => l.startsWith("source_health: record=failed | "))).toBe(true);
   });
 
   it("without the API key exits 2 before any feed GET", async () => {
@@ -240,7 +291,7 @@ describe("real entry point under tsx", () => {
     expect(result.stderr).toContain("Unknown command");
   }, 60_000);
 
-  it("resolves the migrations directory outside Vitest: user_version is 7", () => {
+  it("resolves the migrations directory outside Vitest: user_version is 8", () => {
     const script = join(dir, "open.ts");
     writeFileSync(
       script,
@@ -251,7 +302,7 @@ db.close();`,
     );
     const result = spawnSync(tsx, [script], { cwd: dir, env: childEnv(dir), encoding: "utf8" });
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain("user_version=7");
+    expect(result.stdout).toContain("user_version=8");
   }, 60_000);
 
   describe("from a foreign working directory", () => {

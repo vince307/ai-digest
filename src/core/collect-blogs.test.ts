@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readability } from "@mozilla/readability";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { collectBlogs, type BlogReport, type CollectBlogsDeps } from "./collect-blogs";
+import { collectBlogs, postId, type BlogReport, type CollectBlogsDeps } from "./collect-blogs";
 import type { Sources } from "./config/sources";
 import { createItemStore } from "./db/items";
 import { openDatabase, type Db } from "./db/open";
@@ -15,11 +15,13 @@ const NOW = new Date("2026-11-12T06:00:00Z");
 const ATOM = "https://atom.example/feed";
 const RSS = "https://rss.example/feed";
 const PAID = "https://paid.example/feed";
+const TWINS = "https://twins.example/feed";
 const fixture = (name: string) => readFileSync(new URL(`./blogs/recordings/${name}`, import.meta.url), "utf8");
 const BODIES: Record<string, string> = {
   [ATOM]: fixture("atom-blog.xml"),
   [RSS]: fixture("rss-blog.xml"),
   [PAID]: fixture("rss-paid.xml"),
+  [TWINS]: fixture("rss-twins.xml"),
 };
 
 let dir: string;
@@ -180,6 +182,30 @@ describe("collectBlogs: failures", () => {
   });
 });
 
+describe("collectBlogs: empty feeds", () => {
+  const RSS_NO_CHANNEL = `<?xml version="1.0"?><rss version="2.0"></rss>`;
+  const ALL_SKIPPED = `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
+    <item><title>No link</title><pubDate>Wed, 11 Nov 2026 10:00:00 GMT</pubDate></item>
+    <item><title>No date</title><link>https://skip.example/a</link></item></channel></rss>`;
+
+  it("reports an rss without a channel as ok with empty: no entries, and warns", async () => {
+    responses[ATOM] = () => new Response(RSS_NO_CHANNEL, { status: 200 });
+    const r = ok((await run([ATOM]))[0]);
+    expect(r.empty).toBe("no entries");
+    expect(warnings).toContain(`${ATOM}: empty: no entries`);
+  });
+
+  it("reports a feed whose entries are all skipped as empty with the count", async () => {
+    responses[ATOM] = () => new Response(ALL_SKIPPED, { status: 200 });
+    const r = ok((await run([ATOM]))[0]);
+    expect(r.empty).toBe("all 2 entries skipped");
+  });
+
+  it("reports a normal feed with empty: null", async () => {
+    expect(ok((await run([ATOM]))[0]).empty).toBeNull();
+  });
+});
+
 describe("collectBlogs: requests", () => {
   it("sends a User-Agent naming the project and follows redirects", async () => {
     await run([ATOM]);
@@ -317,5 +343,73 @@ describe("collectBlogs: untrusted entries (impl review)", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("collectBlogs: podcast twins (#3)", () => {
+  const infos = (): { lines: string[]; log: CollectBlogsDeps["log"] } => {
+    const lines: string[] = [];
+    return { lines, log: { info: (m) => lines.push(m), warn: (m) => warnings.push(m) } };
+  };
+
+  it("drops an enclosure item that has a matching article, keeps the others, counts twins", async () => {
+    const { lines, log } = infos();
+    const r = ok((await run([TWINS], { log }))[0]);
+    expect(r).toMatchObject({ added: 5, accepted: 5, skipped: 0, empty: null });
+    expect(r).toHaveProperty("twins", 2);
+    expect(rows("SELECT title FROM items ORDER BY title")).toEqual([
+      { title: "Building Things - Bob Guest, CTO of Org" },
+      { title: "Distant Talk - Cy Guest" },
+      { title: "Distant Talk - Cy Guest" },
+      { title: "Standalone episode" },
+      { title: "Stanford Way — Ada Guest, Org" },
+    ]);
+    expect(lines.at(-1)).toMatch(/ twins=2$/);
+  });
+
+  it("drops a twin even when the article is already known from an earlier run", async () => {
+    await run([TWINS]);
+    const r = ok((await run([TWINS]))[0]);
+    expect(r).toMatchObject({ added: 0 });
+    expect(r).toHaveProperty("twins", 2);
+  });
+});
+
+describe("postId (#10)", () => {
+  it("keeps the id of an http(s) guid and of a urn guid exactly as stored today", () => {
+    expect(postId({ guid: "https://x.example/p/1", link: "https://x.example/p/1" }, TWINS)).toBe("post-8e2c99e82868c910");
+    expect(postId({ guid: "urn:twins:a1", link: "https://twins.example/p/stanford-way" }, TWINS)).toBe("post-0bca645045724764");
+    expect(postId({ guid: "", link: "https://x.example/p/1" }, "https://other.example/f")).toBe("post-8e2c99e82868c910");
+  });
+
+  it("scopes a guid that is not a URL by the feed URL", () => {
+    const a = postId({ guid: "1", link: "https://a.example/p/1" }, "https://feed-a.example/f");
+    const b = postId({ guid: "1", link: "https://b.example/p/1" }, "https://feed-b.example/f");
+    expect(a).toBe("post-2c5556e27804920e");
+    expect(b).toBe("post-23cc5b51f0ff5ebe");
+  });
+});
+
+describe("collectBlogs: incomplete detail line (OB-7)", () => {
+  it("prints post=<id> incomplete detail once per newly stored incomplete post, before the feed line", async () => {
+    const lines: string[] = [];
+    const log = { info: (m: string) => lines.push(m), warn: (m: string) => warnings.push(m) };
+    await run([PAID], { log });
+    const bad = rows("SELECT i.id, p.detail FROM post_texts p JOIN items i ON i.id = p.item_id WHERE p.complete = 0") as { id: string; detail: string }[];
+    expect(bad).toHaveLength(1);
+    const detailLines = lines.filter((l) => l.startsWith("post="));
+    expect(detailLines).toEqual([`post=${bad[0].id} incomplete detail="${bad[0].detail}"`]);
+    expect(lines.findIndex((l) => l.startsWith("post="))).toBeLessThan(lines.findIndex((l) => l.startsWith(`${PAID}:`)));
+    lines.length = 0;
+    await run([PAID], { log });
+    expect(lines.filter((l) => l.startsWith("post="))).toEqual([]);
+  });
+
+  it("prints nothing for complete or too_old posts", async () => {
+    const lines: string[] = [];
+    await run([ATOM], { log: { info: (m) => lines.push(m), warn() {} } });
+    const bad = rows("SELECT count(*) AS n FROM post_texts WHERE complete = 0") as { n: number }[];
+    expect(lines.filter((l) => l.startsWith("post=")).length).toBe(bad[0].n);
+    expect(rows("SELECT count(*) AS n FROM items WHERE filter_status = 'too_old'")).toEqual([{ n: 1 }]);
   });
 });

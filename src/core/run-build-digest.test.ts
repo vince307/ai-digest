@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./db/items";
 import { openDatabase, type Db } from "./db/open";
+import { createSourceHealthStore, type SourceCheck } from "./db/source-health";
 import { createSummaryStore } from "./db/summaries";
 import { createTranscriptStore } from "./db/transcripts";
 import { writeFileAtomic } from "./fs-atomic";
@@ -137,7 +138,7 @@ describe("first build", () => {
     expect(text).toContain("## ⏭ Pomiń");
     expect(text).not.toContain("Film 3");
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0",
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0 sources_failing=0",
     );
     expect(r.out[1]).toMatch(/^held: .* oldest=\d{4}-\d{2}-\d{2}$/);
     expect(r.out[1]).toContain("no_summary=1");
@@ -183,7 +184,7 @@ describe("posts", () => {
     addPostWithSummary();
     const r = build(W46);
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1",
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1 sources_failing=0",
     );
     expect(r.out[1]).toMatch(/ oldest=-$/);
     expect(read("2026-W46")).toContain("## 📝 Blogi");
@@ -478,4 +479,36 @@ describe("real entry point under tsx", () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("usage: build-digest");
   }, 60_000);
+});
+
+describe("sources with errors", () => {
+  const record = (checks: SourceCheck[], now: string) => withDb((db) => createSourceHealthStore(db).record(checks, now));
+  const bad: SourceCheck = { source: "https://latent.space/feed", kind: "blog", problem: "failed", reason: "HTTP 500" };
+
+  it("lists a source failing since the previous digest and counts it in the build line", () => {
+    ready(1);
+    build(W46);
+    record([bad], "2026-11-17T04:00:00.000Z");
+    const r = build(W47);
+    expect(r.out[0]).toMatch(/ posts=0 sources_failing=1$/);
+    expect(read("2026-W47")).toContain("## ⚠️ Źródła z błędami\n\n- latent.space (blog) — błąd pobierania od 2026-11-17\n");
+  });
+
+  it("a rebuild in the same week still lists it (the current week is not the previous digest)", () => {
+    build(W46);
+    record([bad], "2026-11-17T04:00:00.000Z");
+    build(W47);
+    const again = build(new Date("2026-11-21T05:00:00Z"));
+    expect(again.out[0]).toMatch(/ sources_failing=1$/);
+    expect(read("2026-W47")).toContain("Źródła z błędami");
+  });
+
+  it("leaves a closed week untouched", () => {
+    build(W46);
+    withDb((db) => db.prepare("UPDATE digests SET sent_at = ? WHERE week = '2026-W46'").run("2026-11-13T06:00:00Z"));
+    record([bad], "2026-11-13T04:00:00.000Z");
+    const r = build(new Date("2026-11-14T05:00:00Z"));
+    expect(r.out[0]).toBe("build-digest: week=2026-W46 already sent; nothing added");
+    expect(read("2026-W46")).not.toContain("Źródła z błędami");
+  });
 });

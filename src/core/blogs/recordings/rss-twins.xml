@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Example Twins Blog</title>
+    <link>https://twins.example/</link>
+    <item>
+      <title>Stanford Way — Ada Guest, Org</title>
+      <link>https://twins.example/p/stanford-way</link>
+      <guid isPermaLink="false">urn:twins:a1</guid>
+      <pubDate>Wed, 11 Nov 2026 10:00:00 GMT</pubDate>
+      <content:encoded><![CDATA[<p>Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. </p>]]></content:encoded>
+    </item>
+    <item>
+      <title>[Special] Stanford Way — Ada Guest, Org</title>
+      <link>https://twins.example/p/special-stanford</link>
+      <guid isPermaLink="false">urn:twins:a2</guid>
+      <pubDate>Wed, 11 Nov 2026 09:42:00 GMT</pubDate>
+      <enclosure url="https://twins.example/a/special-stanford.mp3" length="1000" type="audio/mpeg"/>
+      <content:encoded><![CDATA[<p>Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. </p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Building Things - Bob Guest, CTO of Org</title>
+      <link>https://twins.example/p/building-things</link>
+      <guid isPermaLink="false">urn:twins:b1</guid>
+      <pubDate>Wed, 11 Nov 2026 11:00:00 GMT</pubDate>
+      <content:encoded><![CDATA[<p>Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. </p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Building Agents When Hidden - Bob Guest, CTO of Org</title>
+      <link>https://twins.example/p/building-agents</link>
+      <guid isPermaLink="false">urn:twins:b2</guid>
+      <pubDate>Wed, 11 Nov 2026 11:07:00 GMT</pubDate>
+      <enclosure url="https://twins.example/a/building-agents.mp3" length="1000" type="audio/mpeg"/>
+      <content:encoded><![CDATA[<p>Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. </p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Standalone episode</title>
+      <link>https://twins.example/p/standalone</link>
+      <guid isPermaLink="false">urn:twins:c1</guid>
+      <pubDate>Tue, 10 Nov 2026 09:00:00 GMT</pubDate>
+      <enclosure url="https://twins.example/a/standalone.mp3" length="1000" type="audio/mpeg"/>
+      <content:encoded><![CDATA[<p>Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. </p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Distant Talk - Cy Guest</title>
+      <link>https://twins.example/p/distant-article</link>
+      <guid isPermaLink="false">urn:twins:d1</guid>
+      <pubDate>Mon, 09 Nov 2026 07:00:00 GMT</pubDate>
+      <content:encoded><![CDATA[<p>Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. </p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Distant Talk - Cy Guest</title>
+      <link>https://twins.example/p/distant-episode</link>
+      <guid isPermaLink="false">urn:twins:d2</guid>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 GMT</pubDate>
+      <enclosure url="https://twins.example/a/distant-episode.mp3" length="1000" type="audio/mpeg"/>
+      <content:encoded><![CDATA[<p>Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. Neutral filler sentence about a tool, its settings and a small example. </p>]]></content:encoded>
+    </item>
+  </channel>
+</rss>
