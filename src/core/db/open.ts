@@ -9,6 +9,11 @@ const MIGRATION_NAME = /^(\d{4})_[a-z0-9_]+\.sql$/;
 
 const defaultMigrationsDir = fileURLToPath(new URL("./migrations/", import.meta.url));
 
+/** Number of migration files the code ships (the highest `user_version` this code accepts). */
+export function migrationCount(migrationsDir: string = defaultMigrationsDir): number {
+  return readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).length;
+}
+
 /** Applies pending `NNNN_name.sql` files; returns how many were applied. */
 export function migrate(db: Db, migrationsDir: string = defaultMigrationsDir): number {
   const files = readdirSync(migrationsDir)

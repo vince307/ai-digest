@@ -80,6 +80,14 @@ out="$(docker run --rm "${wrap[@]}" "$img" check-sent 2>&1)" || rc=$?
 case "$out" in *"not built"*) ;; *) fail "check-sent output lacks 'not built': $out" ;; esac
 ok "check-sent on an empty root: not built, exit 1"
 
+# F-02: backup under the same flags: build-digest creates the database and a digest file, backup snapshots them into backup-staging.
+out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
+  'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx src/core/cli.ts backup && ls /srv/ai-digest/backup-staging/ai-digest-*/ && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && test -s data/ai-digest.db')" \
+  || fail "backup in the image failed: $out"
+printf '%s\n' "$out" | grep -qE '^backup: name=ai-digest-[0-9]{8}T[0-9]{6}Z user_version=[0-9]+ integrity=ok db_bytes=[0-9]+ files=[0-9]+$' || fail "backup line missing: $out"
+printf '%s\n' "$out" | grep -qx 'SHA256SUMS' || fail "staging lacks SHA256SUMS: $out"
+ok "backup in the image: snapshot verified"
+
 rc=0
 out="$(docker run --rm -i "${wrap[@]}" "$img" notify-failure --unit ai-digest-daily.service --status failed </dev/null 2>&1)" || rc=$?
 [ "$rc" = 2 ] || fail "notify-failure without SMTP configuration exit code $rc, expected 2"

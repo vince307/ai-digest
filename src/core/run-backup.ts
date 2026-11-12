@@ -1,0 +1,81 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, copyFileSync, writeFileSync, lstatSync } from "node:fs";
+import { join } from "node:path";
+import { snapshotDatabase, SnapshotVerifyError, type SnapshotInfo } from "./db/backup";
+import { describeError } from "./fatal";
+
+export interface RunBackupDeps {
+  root: string;
+  now: () => Date;
+  out: (line: string) => void;
+  err: (line: string) => void;
+  /** Seam for tests; defaults to the read-only `VACUUM INTO` store. */
+  snapshot?: (source: string, target: string) => SnapshotInfo;
+}
+
+export function defaultRunBackupDeps(root: string): RunBackupDeps {
+  return { root, now: () => new Date(), out: (l) => console.log(l), err: (l) => console.error(l) };
+}
+
+const WEEK_FILE = /^\d{4}-W\d{2}\.md$/;
+
+function stamp(now: Date): string {
+  return now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+/**
+ * Writes a verified snapshot of the engine's state under `<root>/backup-staging/ai-digest-<UTC stamp>/`, laid out as an
+ * `AI_DIGEST_ROOT`: `data/ai-digest.db`, `sources.yaml`, `digest/<week>.md`, `meta`, `SHA256SUMS`. Needs no secret, no network.
+ * Exit 0 created and verified; 1 the copy failed verification (nothing under the final name); 2 usage, missing input or write error.
+ */
+export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<number> {
+  if (args.length > 0) {
+    deps.err("usage: backup");
+    return 2;
+  }
+  const { root } = deps;
+  const dbPath = join(root, "data", "ai-digest.db");
+  const sourcesPath = join(root, "sources.yaml");
+  const staging = join(root, "backup-staging");
+  const name = `ai-digest-${stamp(deps.now())}`;
+  const partial = join(staging, `${name}.partial`);
+  try {
+    if (!existsSync(dbPath)) throw new InputError(`no database at ${dbPath}`);
+    if (!existsSync(sourcesPath)) throw new InputError(`no sources.yaml at ${sourcesPath}`);
+    rmSync(staging, { recursive: true, force: true });
+    mkdirSync(join(partial, "data"), { recursive: true });
+
+    const info = (deps.snapshot ?? snapshotDatabase)(dbPath, join(partial, "data", "ai-digest.db"));
+    copyFileSync(sourcesPath, join(partial, "sources.yaml"));
+    const files = ["data/ai-digest.db", "sources.yaml"];
+    const digestDir = join(root, "digest");
+    if (existsSync(digestDir)) {
+      mkdirSync(join(partial, "digest"));
+      for (const f of readdirSync(digestDir).filter((n) => WEEK_FILE.test(n)).sort()) {
+        if (!lstatSync(join(digestDir, f)).isFile()) continue;
+        copyFileSync(join(digestDir, f), join(partial, "digest", f));
+        files.push(`digest/${f}`);
+      }
+    }
+    const meta = [
+      `name=${name}`,
+      `created=${deps.now().toISOString()}`,
+      `user_version=${info.userVersion}`,
+      ...Object.entries(info.counts).map(([k, v]) => `${k}=${v}`),
+      "",
+    ].join("\n");
+    writeFileSync(join(partial, "meta"), meta);
+    files.push("meta");
+    const sums = files.map((f) => `${createHash("sha256").update(readFileSync(join(partial, f))).digest("hex")}  ${f}\n`);
+    writeFileSync(join(partial, "SHA256SUMS"), sums.join(""));
+    renameSync(partial, join(staging, name));
+    deps.out(`backup: name=${name} user_version=${info.userVersion} integrity=ok db_bytes=${info.bytes} files=${files.length + 1}`);
+    return 0;
+  } catch (err) {
+    rmSync(partial, { recursive: true, force: true });
+    deps.err(`backup: failed | ${describeError(err)}`);
+    return err instanceof SnapshotVerifyError ? 1 : 2;
+  }
+}
+
+class InputError extends Error {}
