@@ -1,26 +1,28 @@
 # Handoff — `source-health-and-blog-fixes` (slice fix:source-health-and-blog-fixes)
 
-Written by the `/10x-new` step of run `2026-11-12-source-health-fixes`: the change folder and its identity
-(`change.md`: source verbatim, scope table, claim corrections, migration and deploy notes) exist; nothing else does.
-The next agent must not get wrong: source memory is a **digest section only** (owner decision #14, no alert mail,
-no wrapper or `ad-ops` change for OB-6), and `postId` (#10) must keep every already stored post id.
+Written by the `/10x-research` step of run `2026-11-12-source-health-fixes`: `research.md` answers every scope item
+with file + symbol evidence and proposes a 5-phase shape; no product code exists yet. The next agent must not get
+wrong: "the previous digest" for source memory is `max(built_at)` of weeks **before** the current label (not
+`latestDigestBuiltAt`, which includes the current week on a rebuild), and empty feeds stay in the `ok` numerator of
+the `blogs:` line (OLD wrapper safety).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/source-health-and-blog-fixes`, cut from `main` at `ab76610` |
-| Commits | 1 on the branch: `docs(source-health-and-blog-fixes): change identity (autonomous run)` |
+| Commits | 2 on the branch: change identity, then `docs(source-health-and-blog-fixes): research` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (only the two files below staged) |
+| Working tree | clean after the commit (three files staged by path) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/source-health-and-blog-fixes/change.md` | identity: verbatim source, 9 scope items, claim / repo now / correction table, migration 0008 expectation, deploy/ notes (old wrapper + new image), triggered follow-ups, deferred list, autonomous decisions |
+| `context/changes/source-health-and-blog-fixes/research.md` | findings 1–13 (source memory design + migration 0008 sketch, digest section copy, OB-7 detail set, OB-11 regex/test + line-by-line wrapper safety, #3 live twin shape, #10 back-compat id, #9, #12 version/age, host name), proposed phases |
+| `context/changes/source-health-and-blog-fixes/change.md` | frontmatter `status: preparing` only |
 | `context/changes/source-health-and-blog-fixes/handoff.md` | this file |
 
 ## 3. Verification
@@ -28,47 +30,49 @@ no wrapper or `ad-ops` change for OB-6), and `postId` (#10) must keep every alre
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/source-health-and-blog-fixes` |
-| `grep` of `ai-digest-run.sh` / `ai-digest-run.test.ts` for `channels ok`/`feeds ok` | regex `(^\|[^0-9])0/[0-9]+ channels ok` confirmed (OB-11 open); `0/0` test exists for feeds only |
-| `git grep -c srv2033611` | `deploy/README.md:2`, no other tracked file |
-| registry `fast-xml-parser` times (curl `registry.npmjs.org`) | 5.12.0 published 2026-11-03T12:15:08Z; repo pins 5.11.2 |
-| `git grep` for a two-week release-age rule | none in the repo |
+| read-only GET of the three configured feeds (scratch, parsed with the repo's `parseFeed`) | Simon Willison 30 entries, Pragmatic Engineer 20, Latent Space 20; all 70 guids `URL.canParse`; Latent Space: 2 twin pairs, 6 enclosure items |
+| registry `fast-xml-parser` + GHSA-474x-hrwr-fgx4 + 5.12.0 tarball CHANGELOG | 5.12.0 latest (2026-11-03T12:15Z), same dep ranges as the lock; advisory needs `stopNodes` (unused in `feed.ts` `parser`) |
+| `pnpm config get minimumReleaseAge`; `pnpm --version` | `undefined`; `12.18.0` |
+| read-only scratch copy of local `data/ai-digest.db` (`sqlite3` on the copy) | `user_version` 3, no `digests` table: no local post evidence (production DB not inspected) |
 | Gates (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed (baseline on `main` `ab76610` per contract, inherited, unverified) |
 
 ## 4. Next command
 
-`/10x-research source-health-and-blog-fixes`
+`/10x-plan source-health-and-blog-fixes`
 
 ## 5. Open
 
-- Research questions (from `change.md` corrections): source key for a YouTube channel that fails before its id
-  resolves (`src/core/collect.ts` `collect`, `createChannelCache`); the "failed on every daily run since the previous
-  digest" rule against `latestDigestBuiltAt` (`src/core/db/items.ts`) and the first-ever digest; placement and copy of
-  „⚠️ Źródła z błędami” in `renderDigest` (PR #49 layout) and whether `compose.ts` `INLINE` needs anything; guid
-  shape of the three configured feeds for a back-compatible `postId`; Latent Space twin shape (#3); whether
-  `getBounded` messages can carry a URL (OB-7 print, `src/core/blogs/http.ts`, `page.ts` `fetchPostText`).
-- Migration 0008 expected (one new table, see `change.md`).
-- `[human]` row needed in the plan: reinstall `deploy/` after the merge for OB-11
-  (`deploy/systemd/ai-digest-run.sh` `daily_alerts`), runbook `deploy/README.md` § 15 commands listed in `change.md`.
-- Follow-ups to carry into `follow-ups/review-fixes.md` of this change (triggers fired, deferred by scope):
+- Plan must carry a `[human]` row: reinstall `deploy/` after the merge for OB-11 (`deploy/systemd/ai-digest-run.sh`
+  `daily_alerts`), exact commands in `research.md` § 8 (runbook `deploy/README.md` § 15 „Reinstalacja”).
+- Migration 0008 bumps two version assertions: `src/core/db/db.test.ts` "fresh open reaches user_version 7" and
+  `src/core/run-fetch.test.ts` "resolves the migrations directory outside Vitest: user_version is 7".
+- Carried risk (existing pattern): a rollback to a pre-0008 image after 0008 applied makes every DB step exit 2
+  (`src/core/db/open.ts` `migrate` "newer than the code").
+- #3 residual: an enclosure twin collected in a run before its article appears is stored (`collectFeed`); rare.
+- Scratch leftovers: `$TMPDIR/feeds/*.xml`, `$TMPDIR/fxp/` (public data) and a copy of the maintainer's local DB under
+  the scratchpad `dbcopy/` (deletion was refused by the permission system; it is outside the repo).
+- Follow-ups to write into this change's `follow-ups/review-fixes.md` (fired, deferred by contract):
   video-verdict-summary #7/#9 (`pnpm-workspace.yaml` `minimumReleaseAgeExclude`), video-verdict-summary #8 rest
   (`src/core/summarise/input.ts` `buildUserMessage`), digest-email-delivery #1 (`createDigestStore` `weekEntries`),
   audit OB-9 (`buildPostMessage` empty text).
-- `fast-xml-parser` deadline 2026-11-26 (bump to 5.12.0 decided; see §6).
 
 ## 6. Autonomous decisions
 
-- **Next step `/10x-research`** (not the skill's default `/10x-plan`, not `/10x-frame`): the source-memory design,
-  `postId` back-compat, the twin shape and the URL-in-message check need reading first; framing was fixed by the
-  owner (PR #51). Would change: a scope with none of those items.
-- **"Empty" = feeds only** (0 entries or all `skipped`); a channel with no upload is not a fault. Would change:
-  the owner asking for a per-channel "no upload in N weeks" signal.
-- **Empty feed not added to the `blogs:` `failed` count** (own appended counter + stderr warning + source memory),
-  so the OLD wrapper with the NEW image raises no new `fetch-blogs-failed` alarm. Would change: the owner wanting
-  empty feeds to alert.
-- **Bump `fast-xml-parser` to 5.12.0 now**: the repo's only age guard is pnpm's default 1-day
-  `minimumReleaseAge`; the "two-week rule" in follow-up #12 has no source in the repo. Rejected: waiting to
-  2026-11-17. Would change: research finding such a rule → bump on/after 2026-11-17, still before 2026-11-26.
-- **Fired-but-unlisted triggers deferred** (listed in §5) because the run contract limits scope to the
-  owner-approved list. Would change: the owner widening scope.
-- **Host name → neutral word** („serwer produkcyjny”), not `<host>`, since the lines are historical results.
-  Would change: the owner preferring a placeholder.
+- **Every `fetch` is a check** (no daily/manual distinction). Why: the engine gets no signal, and adding one needs a
+  wrapper reinstall the OLD wrapper would not honour. Rejected: an env flag from `mode_daily`. Would change: the owner
+  wanting manual Mac runs excluded (they use another `data/`, so only server manual runs would matter).
+- **Listing rule** = checked after the previous week's `built_at` and no `ok` since (first digest: never `ok`).
+  Rejected: a fixed "≥ 3 days" (superseded by #14). Would change: the owner wanting a minimum streak length.
+- **Prune removed sources in `fetch`**. Rejected: build-time filtering against `sources.yaml` (build-digest reads
+  stored data only). Would change: a need to keep history of removed sources.
+- **Section last, after „⚠️ Bez transkryptu”; copy „<label> (YouTube|blog) — błąd pobierania|pusty feed od
+  YYYY-MM-DD”; raw reason not rendered.** Why: owner asked for source + since when; reasons are free text. Would
+  change: the owner asking for the cause in the mail.
+- **#3 at the collect layer with a conservative twin rule** (enclosure + ≤ 24 h + title containment or shared
+  guest tail). Rejected: dropping enclosure items (loses 4 of 6 genuine episodes), title equality (misses both pairs),
+  render-time dedup (pays two summarise calls). Would change: the feed exposing a shared episode id.
+- **#10 feed-scope only non-parsable guids**: keeps all 70 live ids. Would change: a stored post whose guid was not
+  parsable (none in the live documents).
+- **#12: 5.12.0 now, exact pin, no `feed.ts` change.** Would change: an owner two-week rule (then on/after 2026-11-17).
+- **5 coarse phases** (store+fetch, digest section, blog fixes, wrapper, deps+docs) instead of one per item: each is
+  a vertical, testable chunk with one driver. Would change: the plan finding a dependency that forces a split.
