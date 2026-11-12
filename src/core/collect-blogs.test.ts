@@ -180,6 +180,30 @@ describe("collectBlogs: failures", () => {
   });
 });
 
+describe("collectBlogs: empty feeds", () => {
+  const RSS_NO_CHANNEL = `<?xml version="1.0"?><rss version="2.0"></rss>`;
+  const ALL_SKIPPED = `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
+    <item><title>No link</title><pubDate>Wed, 11 Nov 2026 10:00:00 GMT</pubDate></item>
+    <item><title>No date</title><link>https://skip.example/a</link></item></channel></rss>`;
+
+  it("reports an rss without a channel as ok with empty: no entries, and warns", async () => {
+    responses[ATOM] = () => new Response(RSS_NO_CHANNEL, { status: 200 });
+    const r = ok((await run([ATOM]))[0]);
+    expect(r.empty).toBe("no entries");
+    expect(warnings).toContain(`${ATOM}: empty: no entries`);
+  });
+
+  it("reports a feed whose entries are all skipped as empty with the count", async () => {
+    responses[ATOM] = () => new Response(ALL_SKIPPED, { status: 200 });
+    const r = ok((await run([ATOM]))[0]);
+    expect(r.empty).toBe("all 2 entries skipped");
+  });
+
+  it("reports a normal feed with empty: null", async () => {
+    expect(ok((await run([ATOM]))[0]).empty).toBeNull();
+  });
+});
+
 describe("collectBlogs: requests", () => {
   it("sends a User-Agent naming the project and follows redirects", async () => {
     await run([ATOM]);

@@ -20,6 +20,8 @@ export type BlogReport =
       incomplete: number;
       /** Page GETs made for them . */
       page: number;
+      /** Why an answering feed carries nothing usable (no entries, or all skipped); null for a normal feed. */
+      empty: string | null;
     }
   | { url: string; status: "failed"; reason: string };
 
@@ -101,6 +103,8 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
   if (cls !== "ok") throw new Error(`HTTP ${got.status}${cls === "transient" ? ", transient" : ""}`);
   const { entries } = parseFeed(got.body);
 
+  const empty =
+    entries.length === 0 ? "no entries" : null; // all-skipped is decided after the entry loop
   const current = now();
   // First fetch of a feed: nothing before the previous digest (or 7 days), never older than max_age_days.
   const first = !store.hasSource(url);
@@ -126,6 +130,8 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
       : isTooOld(entry.publishedAt, current, maxAge);
     rows.push({ entry, id, old });
   }
+  const emptyReason = empty ?? (entries.length > 0 && report.skipped === entries.length ? `all ${entries.length} entries skipped` : null);
+  if (emptyReason) deps.log.warn(`${url}: empty: ${emptyReason}`);
   const known = store.knownIds(rows.map((r) => r.id));
 
   // Page GETs happen before the transaction: sequential, one attempt per post, never failing the feed.
@@ -193,5 +199,5 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
   deps.log.info(
     `${url}: ${report.added} new (${report.accepted} accepted) too_old=${report.tooOld} skipped=${report.skipped} incomplete=${report.incomplete} page=${report.page}`,
   );
-  return { url, status: "ok", ...report };
+  return { url, status: "ok", ...report, empty: emptyReason };
 }
