@@ -729,11 +729,11 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Automated
 
-- [x] 3.1 Image build and image-smoke print the four portal PASS lines and ALL PASSED — SHA
-- [x] 3.2 Existing image checks still pass incl. no .env under /app and bare-image Usage exit 2 — SHA
-- [x] 3.3 Deliberate break (no static copy in runtime) fails the asset check and is restored — SHA
-- [x] 3.4 shellcheck on image-smoke.sh exits 0 — SHA
-- [x] 3.5 Local gate green (baseline, +0 files) — SHA
+- [x] 3.1 Image build and image-smoke print the four portal PASS lines and ALL PASSED — 6cb49cf
+- [x] 3.2 Existing image checks still pass incl. no .env under /app and bare-image Usage exit 2 — 6cb49cf
+- [x] 3.3 Deliberate break (no static copy in runtime) fails the asset check and is restored — 6cb49cf
+- [x] 3.4 shellcheck on image-smoke.sh exits 0 — 6cb49cf
+- [x] 3.5 Local gate green (baseline, +0 files) — 6cb49cf
 
 #### Manual
 
