@@ -684,12 +684,12 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Automated
 
-- [x] 1.1 Red first: new test files and new feed-check/run-fetch/db cases fail, other files pass
-- [x] 1.2 Green: blogs, collect-blogs, run-fetch and db tests pass
-- [x] 1.3 Dependencies fast-xml-parser 5.11.2 and linkedom 0.18.14 pinned exact; frozen-lockfile install exits 0
-- [x] 1.4 Deliberate breaks (blogs line after channel line, no first-fetch bound, 503 permanent, no 0007) go red and are restored
-- [x] 1.5 Local gate green (baseline + 3 files + delta)
-- [x] 1.6 Wrapper fetch-blogs-failed cases pass; removing the feeds-ok grep turns them red, restored; shellcheck exits 0
+- [x] 1.1 Red first: new test files and new feed-check/run-fetch/db cases fail, other files pass — d9b4604
+- [x] 1.2 Green: blogs, collect-blogs, run-fetch and db tests pass — d9b4604
+- [x] 1.3 Dependencies fast-xml-parser 5.11.2 and linkedom 0.18.14 pinned exact; frozen-lockfile install exits 0 — d9b4604
+- [x] 1.4 Deliberate breaks (blogs line after channel line, no first-fetch bound, 503 permanent, no 0007) go red and are restored — d9b4604
+- [x] 1.5 Local gate green (baseline + 3 files + delta) — d9b4604
+- [x] 1.6 Wrapper fetch-blogs-failed cases pass; removing the feeds-ok grep turns them red, restored; shellcheck exits 0 — d9b4604
 
 #### Manual
 
