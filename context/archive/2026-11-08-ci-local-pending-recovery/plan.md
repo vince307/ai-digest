@@ -434,4 +434,4 @@ An old pid-only lock left by a pre-change run is taken over as today, without re
 - [x] 2.8 [reviewer] cleanup, post_final and § 11 Status/Logi agree — 83689e9
 - [x] 2.9 [reviewer] (CI at ship) PR head pending carries the run id; newest ci-local status is a full-run success — CI ci-local@a866c47
 - [x] 2.10 [reviewer] (CI at ship) gate log shows scripts/ci-local.test.ts with 76 tests (title corrected from 72 at ship: +4 impl-review tests in 83689e9) — CI ci-local@a866c47
-- [ ] 2.11 [human] Real SIGKILL of a status run, then a second run posts error: interrupted on the killed sha
+- [x] 2.11 [human] Real SIGKILL of a status run, then a second run posts error: interrupted on the killed sha — decyzja właściciela 2026-11-12: zamknięte z dowodem 2026-11-12: kill -9 runu `db4b31fc07ff-15748` w stanie pending, drugi run opublikował `error: interrupted (run db4b31fc07ff-15748, started 2026-11-12T10:49:07Z)` i usunął pozostawione kontenery

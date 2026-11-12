@@ -795,5 +795,5 @@ stay terminal (no data fix; transcripts ran only by hand).
 - [ ] 6.10 [reviewer] Own ship: Deploy run shows the decide notice and still deploys
 - [x] 6.11 [human] First live run of scripts/prod-drift.sh; decide whether it joins profile § 5 — decyzja właściciela 2026-11-11: prod-drift.sh wchodzi do preflightu runu (`PROD_DRIFT_CMD`, PR #36)
 - [x] 6.12 [human] C3 stale-pending age threshold in ci-status.sh (skill owner) — decyzja właściciela 2026-11-11: próg 45 min (`CI_STALE_PENDING_MIN`), wdrożony w lokalnym skillu
-- [ ] 6.13 [human] T-3 egress proof through the Pi at S-07's first server run
+- [x] 6.13 [human] T-3 egress proof through the Pi at S-07's first server run — decyzja właściciela 2026-11-12: zamknięte z dowodem: transcripts na serwerze 2026-11-12 `proxy=set`, 2/2 `ok` mechanism=primary (wyjście przez Pi)
 - [x] 6.14 [human] Confirm or reverse: a usage/rate limit stops the summarise batch (PRD per-item rule) — decyzja właściciela 2026-11-11: zatrzymanie partii na limicie użycia zgodne z PRD — awaria środowiska, nie pozycji; digest i tak wychodzi

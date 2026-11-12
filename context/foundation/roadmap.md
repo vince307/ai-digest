@@ -9,7 +9,7 @@ main_goal: market-feedback
 top_blocker: external
 milestone_id: first-automatic-friday-digest
 milestone_seq: 1
-milestone_status: open
+milestone_status: done
 ---
 
 # Roadmap: AI Digest
@@ -21,7 +21,7 @@ milestone_status: open
 
 ## Milestone
 
-**M-1: Pierwszy automatyczny piątkowy digest** — Status: open
+**M-1: Pierwszy automatyczny piątkowy digest** — Status: done
 
 - **Intent:** Dowieść, że cała faza 1 działa bez nadzoru: digest z filmów i blogów powstaje na serwerze i dociera e-mailem w piątek rano, a błędy pojedynczych pozycji go nie zatrzymują.
 - **Source materials:** `context/foundation/prd.md` (v1)
@@ -278,6 +278,8 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 ## Milestone History
 
 (Tylko dopisywanie. Pusta przy pierwszym kamieniu milowym.)
+
+- **M-1: Pierwszy automatyczny piątkowy digest** (`first-automatic-friday-digest`) — zamknięty 2026-11-12. Silnik fazy 1 działa na serwerze bez nadzoru: filmy i blogi, transkrypty przez pośrednika domowego, streszczenia z werdyktem, tygodniowy digest i e-mail, harmonogram dzienny i piątkowy z kontrolą; wszystkie F-01–F-03 i S-01–S-09 zrobione. Obserwacje pierwszego prawdziwego piątkowego wysłania (wiersze S-07 5.13, S-09 5.10) przypadają na 2026-11-20. Następny kamień milowy: faza 2 (aplikacja web) — otwierany po PRD fazy 2.
 
 ## Done
 
