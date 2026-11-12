@@ -598,12 +598,12 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 #### Automated
 
-- [ ] 2.1 Red first: new wrapper and unit cases fail, other files pass
-- [ ] 2.2 Green: deploy/systemd and deploy/ops tests pass
-- [ ] 2.3 install-ops.test.sh in Docker ends ALL PASSED with systemd units verified
-- [ ] 2.4 Deliberate breaks (ungated check, secrets to backup, symlink followed, absolute path in SHA256SUMS, prune keeps 8, stamp after failure) go red and are restored
-- [ ] 2.5 shellcheck exits 0
-- [ ] 2.6 Local gate green (baseline + 2 files, tests + delta)
+- [x] 2.1 Red first: new wrapper and unit cases fail, other files pass — 9607bbb
+- [x] 2.2 Green: deploy/systemd and deploy/ops tests pass — 9607bbb
+- [x] 2.3 install-ops.test.sh in Docker ends ALL PASSED with systemd units verified — 9607bbb
+- [x] 2.4 Deliberate breaks (ungated check, secrets to backup, symlink followed, absolute path in SHA256SUMS, prune keeps 8, stamp after failure) go red and are restored — 9607bbb (the pre-copy non-regular-file check alone stays green: independent layers catch it; see handoff §3)
+- [x] 2.5 shellcheck exits 0 — 9607bbb
+- [x] 2.6 Local gate green (baseline + 2 files, tests + delta) — 9607bbb
 
 #### Manual
 
