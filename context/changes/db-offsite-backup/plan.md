@@ -614,11 +614,11 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 #### Automated
 
-- [ ] 3.1 Red first: ad-backup shim test fails, other files pass
-- [ ] 3.2 Green: deploy/ops tests pass; install-ops.test.sh ends ALL PASSED with the ad-backup lines
-- [ ] 3.3 Deliberate breaks (path traversal, sudo rule, unchecked ack, forwarding allowed) go red and are restored
-- [ ] 3.4 shellcheck with the shim exits 0; both CI shellcheck lists name the shim
-- [ ] 3.5 Local gate green (baseline + 3 files, tests + delta)
+- [x] 3.1 Red first: ad-backup shim test fails, other files pass — c7bf340
+- [x] 3.2 Green: deploy/ops tests pass; install-ops.test.sh ends ALL PASSED with the ad-backup lines — c7bf340
+- [x] 3.3 Deliberate breaks (path traversal, sudo rule, unchecked ack, forwarding allowed) go red and are restored — c7bf340
+- [x] 3.4 shellcheck with the shim exits 0; both CI shellcheck lists name the shim — c7bf340
+- [x] 3.5 Local gate green (baseline + 3 files, tests + delta) — c7bf340
 
 #### Manual
 
