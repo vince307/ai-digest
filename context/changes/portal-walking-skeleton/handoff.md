@@ -1,61 +1,69 @@
 # Handoff — `portal-walking-skeleton` (slice F-01)
 
-Written by the `/10x-tdd` phase 5 step: `cmd_deploy` restarts an active portal and only reports its health, `ad-ops status` prints four `portal_*` lines, `prod-verify.sh` requires the portal only when `portal=enabled`; phase 6 is pending. The one thing the next agent must not get wrong: production runs the OLD ad-ops until the maintainer reinstalls `deploy/`, so `prod-verify.sh` must stay exit 0 without portal lines (a test pins it).
+Written by the `/10x-implement` phase 6 step (last phase): the Caddy template, runbook § 16, agent docs, profile, follow-ups and seam sweep are done and committed; `change.md` is `implemented`. The thing the next agent must not get wrong: the public domain value is not in the repo (placeholder `AI_DIGEST_PORTAL_DOMAIN`), and rows 6.9-6.17 are the maintainer's.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-walking-skeleton`, cut from `main` at `89a02d1` |
-| Commits | planning, phases 1-4 (+handoffs), `test(portal-walking-skeleton): Deploy restartuje portal, status i prod-verify potwierdzają jego sha (p5)` (7614712) |
+| Commits | planning, phases 1-5 (+handoffs), `feat(portal-walking-skeleton): Szablon Caddy, runbook, dokumenty, profil i follow-upy (p6)` (sha in the Progress rows), this handoff |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implementing` |
-| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`; phase 5 left 5.6, 5.7 `[reviewer]` (not mine); earlier: 1.8, 1.9, 2.6 `[visual]`, 2.7, 3.6, 3.7, 4.7, 4.8 |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md`: only `[reviewer]`/`[visual]`/`[human]` rows (1.8, 1.9, 2.6, 2.7, 3.6, 3.7, 4.7, 4.8, 5.6, 5.7, 6.9-6.17) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/ops/ad-deploy-root` | `portal_restart` (after `write_env`, before `prune`; reports, never dies; `AD_DEPLOY_PORTAL_TRIES`/`_SLEEP` honoured in dry-run only) |
-| `deploy/ops/ad-ops-root` | `portal_state` + four lines after `proxy_file=` in `cmd_status` (values from fixed sets) |
-| `scripts/prod-verify.sh` | portal rule + header doc; notice `prod-verify: portal not enabled (portal=<v\|missing>)` |
-| `deploy/ops/ad-deploy.test.ts`, `ad-ops.test.ts`, `scripts/prod-verify.test.ts` | new `describe` blocks (deploy: portal; status portal lines; prod-verify portal rule); systemctl and `docker inspect` stubs |
-| `deploy/ops/install-ops.test.sh` | status must carry the four portal keys |
-| `plan.md`, `handoff.md` | rows 5.1-5.5 ticked; this handoff |
+| `deploy/caddy/Caddyfile`, `deploy/caddy/sites/ai-digest-portal.caddy` | domain-free ingress: `default_bind {$AI_DIGEST_PORTAL_BIND}`, site `{$AI_DIGEST_PORTAL_DOMAIN}`, `/api/health*` 404, headers, `reverse_proxy 127.0.0.1:3100` |
+| `deploy/caddy/caddy.test.ts` | 5 static tests (placeholders, upstream, 404 before proxy, headers, no hostname/IP literal) |
+| `deploy/README.md` | § 1 rows, new § 16 (Polish): checks, DNS, Caddy + drop-in, UFW 80/443, reinstall and enable, proofs, rollback |
+| `AGENTS.md` | `src/app` portal shell, `deploy/caddy/`, portal unit, scripts, commands, status lines |
+| `Dockerfile` | line-1 comment only |
+| `scripts/portal-local.sh` | smoke reuses a healthy portal already on the port (decision 18) |
+| `context/foundation/autonomous-run.md` / `.env` | § 2 lint `pnpm lint && pnpm format:check`, smoke `scripts/portal-local.sh smoke 3100`; § 3 serve, ports 3100/3101, protected 3000/4321; § 6 `designs/`, tokens; § 9 1280/400; `updated: 2026-11-12`; § 12 note |
+| `context/changes/portal-walking-skeleton/follow-ups/review-fixes.md` | 5 new follow-ups with `Trigger:` |
+| four archived `follow-ups/review-fixes.md` | Closed (#1 source-health), Partly closed (#11 observability), Re-deferred (#6 vps-agent-ops, PL-3 audit-fixes-batch) |
+| `plan.md`, `change.md`, `handoff.md` | rows 6.1-6.8 ticked; status implemented |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (first run, tests before code) | 25 failed, other files passed. First assertions: `AssertionError: expected '' to contain 'prod-verify: portal not enabled (port…'`; `expected +0 to be 1` (enabled + other tag / unhealthy); `expected 'FLOCK -n 9\nDOCKER image inspect --fo…' to contain 'SYSTEMCTL try-restart ai-digest-porta…'`; the pinned status test failed on the new lines. Assertion failures, not missing modules |
-| GREEN | `vitest run deploy/ops scripts/prod-verify` 147 passed |
-| Old-server compatibility | tests: status without portal lines -> exit 0, stdout `prod-verify: ok <sha>`, stderr notice `portal=missing`; `portal=disabled\|not-found\|other` -> exit 0 with notice; deploy with no systemctl on PATH -> `portal=not-active`, exit 0. No server touched |
-| `install-ops.test.sh` in Docker | `ALL PASSED` |
-| shellcheck v0.11.0 (AGENTS.md command) | exit 0 |
-| Break: verify ignores `portal_tag` | red (other-tag test) ; restored |
-| Break: verify ignores `portal_health` | red (3 health cases); restored. Meta: verify is the only place an unhealthy enabled portal fails |
-| Break: verify treats missing `portal=` as enabled | red (old-server case and the plain `exits 0` case); restored. Meta: this is the case that keeps production green before the reinstall |
-| Break: restart after `prune` | red (order test); restored |
-| Break: `cmd_deploy` exits 1 on an unhealthy portal | red (never-healthy test); restored |
-| Break: status prints raw `docker inspect` image | red (raw-output test); restored |
+| `vitest run deploy/caddy` | 5 passed |
+| `caddy validate` (Docker, `caddy:2.10.2`, placeholder domain) | `Valid configuration` |
+| Break: site file upstream replaced by a hostname literal | red (2 tests: upstream, no-literal); restored |
+| Break: `/api/health*` matcher and `respond` removed | red (404-before-proxy test); restored. Meta: the test pins the order (matcher before `reverse_proxy`), not just presence |
+| `git grep -i -F` of the public subdomain (read from the run log at check time) | exit 1, no tracked or untracked match |
+| `validate-rule-files.sh` | PASS (18 files, 169 paths, missing 0) |
+| Break: bogus `deploy/caddy/nothing.caddy` in `AGENTS.md` | FAIL (missing 1); removed, PASS again |
+| Profile/env agree | both carry `portal-local.sh smoke 3100`; `untouched Next.js template` absent from `AGENTS.md` |
+| Follow-ups | 5 `Trigger:` lines; four archived files carry the lines |
+| `grep 'seven units\|One-shot CLI image'` | nothing |
+| Scope `git diff --name-only 89a02d1` | only planned files of Phases 1-6, `public/fonts/**`, roadmap, change dir |
 | Gate: `pnpm lint`, `format:check`, typegen + `tsc`, `pnpm build` | all OK |
-| `vitest run` | 53 files (baseline 53, +0), 1215 tests (p4 left 1189, +26; main baseline 1167) |
+| `vitest run` | 54 files (baseline 51 on main; p5 left 53, +1 = caddy), 1220 tests (p5 1215, +5; main 1167) |
+| `scripts/portal-local.sh smoke 3100` | PASS x3, `portal-local: ok`; with a portal already serving: reuses it |
+| `baseline.sh` | `Baseline on feat/portal-walking-skeleton at 59d67b7: lint OK; typecheck OK; unit OK 54 passed; build OK; smoke OK` (first run printed `smoke FAIL`: port in use, fixed by decision 18) |
+| `validate-rule-files.sh` after the profile edit | PASS (above); the env still parses (baseline ran from it) |
+| shellcheck v0.11.0 on `scripts/portal-local.sh` | exit 0 |
+| Seam sweep | see decision 20 |
 | E2E | skipped: phase says `Full e2e in phase gate: no`, E2E=off |
-| Servers / containers | none left by me; no sleep/watcher started |
+| Servers / containers | none left (port 3100 free); no sleep/watcher |
 
 ## 4. Next command
 
-`/10x-implement portal-walking-skeleton phase 6`
+`/10x-impl-review portal-walking-skeleton`
 
 ## 5. Open
 
-- **ARTIFACT GAP (carried):** profile §§ 2, 3, 6, 9 say "none" until Phase 6 edits them; phase agents use the plan's commands.
-- **DESIGN-GAP:** no kit view for an empty root page (`designs/docs/SCREENS.md`), recorded in `change.md` and `src/app/page.tsx`.
-- Manual rows: 1.8, 1.9, 3.6, 3.7, 4.7, 4.8, 5.6 `[reviewer]` (ci-local ops-check log has `PASS: status works; sudo env_reset drops AD_OPS_APP_DIR, AD_OPS_DRY_RUN and AD_OPS_TEST_PATH` and `ALL PASSED`), 5.7 `[reviewer]` (exit codes of `prod-verify.sh`/`prod-deploy.sh` unchanged; not-enabled notice is the accepted risk), 2.6 `[visual]`, 2.7 `[reviewer]`.
-- `pnpm format:check` covers `src/app` only; Phase 6: fold it into the profile's lint row.
-- `deploy/ops` changes reach the server only on the maintainer's reinstall (runbook § 15); until then status prints no portal lines.
-- Human checklist rows 6.9-6.17 unchanged. Follow-ups booked in Phase 6.
+- **ARTIFACT GAP closed:** profile §§ 2, 3, 6, 9 are filled; `--setup` has not re-proven them (row 6.16).
+- **DESIGN-GAP:** no kit view for an empty root page (`designs/docs/SCREENS.md`), in `change.md` and `src/app/page.tsx`.
+- Manual rows: 1.8, 1.9, 3.6, 3.7, 4.7, 4.8, 5.6 `[reviewer]`, 5.7 `[reviewer]`, 2.6 `[visual]`, 2.7 `[reviewer]`; human 6.9-6.17 (deviations D6/D7/D1/D4, server pre-checks, DNS, Caddy + UFW, reinstall and enable in the § 15 window, proofs, next deploy restarts the portal, `--setup` refresh, roadmap close-out). Exact steps: `deploy/README.md` § 16.
+- Follow-ups: `follow-ups/review-fixes.md` (5 items).
+- `deploy/` changes reach the server only on the maintainer's reinstall; until then status prints no portal lines and `prod-verify.sh` stays green.
 
 ## 6. Autonomous decisions
 
@@ -77,3 +85,9 @@ Written by the `/10x-tdd` phase 5 step: `cmd_deploy` restarts an active portal a
 13. **Phase 5 exec mode: in this context**, `Driver: tdd` kept, commit message as proposed, planned set staged by path. Would change: n/a.
 14. **Dry-run knobs for the health wait:** `AD_DEPLOY_PORTAL_TRIES` / `AD_DEPLOY_PORTAL_SLEEP`, read only when `AD_DEPLOY_DRY_RUN=1`, so production always waits 30 x 2 s. Would change: a need to tune the wait on the server.
 15. **Status classification:** `is-enabled` text containing "No such file" or `not-found` -> `not-found`; anything outside enabled/disabled -> `other`; `portal_tag` from a non-`$IMAGE:` or non-40-hex image -> `invalid`. Would change: real systemd output differing on the server.
+16. **Phase 6 exec mode: in this context**, `Driver: impl`, commit message as proposed, planned set staged by path. Would change: n/a.
+17. **Caddy tag `caddy:2.10.2`** for `caddy validate` (recorded in runbook § 16). Would change: a newer pinned tag the maintainer prefers.
+18. **`portal-local.sh smoke` reuses a healthy portal already on the port** (checks it, never stops it) because `baseline.sh` starts `DEV_CMD` on the gate port and then runs the smoke row; without this the baseline printed `smoke FAIL` (port in use). A non-portal listener is still refused (exit 1). Would change: a baseline that stops starting a dev server for a self-starting smoke.
+19. **Archived follow-up #1 (source-health-and-blog-fixes)** marked `Closed by portal-walking-skeleton (p1)`: the nine `minimumReleaseAgeExclude` entries are gone from `pnpm-workspace.yaml` (verified in the diff since 89a02d1).
+20. **Seam sweep fixes:** `Dockerfile` line 1 comment (no longer "One-shot CLI image"); `deploy/README.md` § 1 file list, scope line and the unit count in § 15 now name the portal; `AGENTS.md` "untouched Next.js template" replaced. Found and left: `read_tag` exists in three root scripts (`ad-ops-root`, `ad-deploy-root`, `ai-digest-run.sh`) by the existing design (separately installed root scripts, no shared lib) and the health poll exists in `ad-deploy-root` and `image-smoke.sh` in different contexts; not a new duplicate from F-01. `install-ops.sh` already says "eight units"; `PORTAL_FLAGS` is the only flag set in the wrapper, pinned equal to the smoke by a test.
+
