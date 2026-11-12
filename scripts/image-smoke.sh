@@ -8,6 +8,7 @@
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
+# Portal checks (F-01): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) on an --internal network; a second container fetches /api/health, / and a static asset, then Docker reports it healthy.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
 img="${1:?usage: image-smoke.sh <image-ref>}"
@@ -141,10 +142,12 @@ ok "probe-transcripts offline: 8 error rows, exit 1"
 # network (no egress at all), answering every CONNECT with 403 and logging it; no real YouTube request can happen.
 net="ad-smoke-px-$$"
 pxname="$net-proxy"
+pnet="ad-smoke-portal-$$"
+pname="$pnet-portal"
 envfile=""
 cleanup_px() {
-  docker rm -f "$pxname" >/dev/null 2>&1 || true
-  docker network rm "$net" >/dev/null 2>&1 || true
+  docker rm -f "$pxname" "$pname" >/dev/null 2>&1 || true
+  docker network rm "$net" "$pnet" >/dev/null 2>&1 || true
   [ -z "$envfile" ] || rm -f "$envfile"
 }
 trap cleanup_px EXIT
@@ -188,4 +191,55 @@ connects="$(docker logs "$pxname" 2>&1 | grep -c '^CONNECT www\.youtube\.com:443
 [ "$connects" -ge 8 ] || fail "the fake proxy saw $connects CONNECT www.youtube.com:443, expected at least 8"
 case "$out" in *smoke-secret*) fail "probe output contains the proxy credentials" ;; *UNDICI-EHPA*) fail "probe output contains UNDICI-EHPA" ;; esac
 ok "probe-transcripts through a fake proxy: both mechanisms CONNECT www.youtube.com:443, proxy=set, no credentials in output"
+
+# F-01: the portal under the flags the server will use (the same set as PORTAL_FLAGS in deploy/systemd/ai-digest-run.sh).
+# shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
+portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
+  --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
+  --memory 512m --cpus 1 --pids-limit 256 --entrypoint node -w /app/portal
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
+# shellcheck disable=SC2016 # JavaScript, not shell
+health_js='fetch("http://127.0.0.1:3000/api/health").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))'
+docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
+docker run -d --name "$pname" --network "$pnet" "${portal_flags[@]}" \
+  --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s \
+  --health-timeout 5s --health-retries 3 \
+  "$img" server.js >/dev/null || fail "cannot start the portal"
+# shellcheck disable=SC2016 # JavaScript, not shell
+client_js='
+const base = "http://" + process.argv[1] + ":3000";
+const get = async (path) => {
+  for (let i = 0; i < 30; i++) {
+    try { return await fetch(base + path); } catch { await new Promise((r) => setTimeout(r, 1000)); }
+  }
+  throw new Error("no answer for " + path);
+};
+(async () => {
+  const h = await get("/api/health");
+  console.log("health " + h.status + " " + (await h.text()).trim());
+  const p = await get("/");
+  const html = await p.text();
+  console.log("root " + p.status + " " + (html.includes(">AI Digest<") ? "wordmark" : "no-wordmark"));
+  const m = html.match(/\/_next\/static\/[^"\x27 ]+\.(?:css|js)/);
+  if (!m) { console.log("asset none"); return; }
+  const a = await get(m[0]);
+  console.log("asset " + a.status);
+})().catch((e) => { console.log("error " + e.message); process.exit(1); });
+'
+out="$(docker run --rm --network "$pnet" --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$img" -e "$client_js" "$pname" 2>&1)" \
+  || fail "portal client failed: $out"
+printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did not answer ok: $out"
+ok "portal /api/health ok"
+printf '%s\n' "$out" | grep -qx 'root 200 wordmark' || fail "portal / does not render >AI Digest<: $out"
+ok "portal / renders AI Digest"
+printf '%s\n' "$out" | grep -qx 'asset 200' || fail "portal static asset is not 200: $out"
+ok "portal static asset 200"
+state=""
+for _ in $(seq 1 30); do
+  state="$(docker inspect --format '{{.State.Health.Status}}' "$pname" 2>/dev/null)" || state="gone"
+  [ "$state" = healthy ] && break
+  sleep 2
+done
+[ "$state" = healthy ] || fail "portal health is '$state', expected healthy: $(docker logs "$pname" 2>&1 | tail -n 5)"
+ok "portal healthy under the server flags"
 echo "ALL PASSED"
