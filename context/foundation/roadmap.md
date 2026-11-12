@@ -3,7 +3,7 @@ project: "AI Digest"
 version: 1
 status: draft
 created: 2026-11-06
-updated: 2026-11-11
+updated: 2026-11-12
 prd_version: 1
 main_goal: market-feedback
 top_blocker: external
@@ -53,7 +53,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | done |
 | S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | done |
 | S-08 | failed-item-retries      | polegać na ponawianiu nieudanych pozycji z limitem prób                 | S-05          | FR-013                         | done |
-| S-09 | blog-post-summaries      | dostawać w digeście streszczenia wpisów z blogów                        | S-07          | FR-001, FR-008                 | proposed |
+| S-09 | blog-post-summaries      | dostawać w digeście streszczenia wpisów z blogów                        | S-07          | FR-001, FR-008                 | planning |
 
 ## Streams
 
@@ -236,7 +236,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Czy blogi dostają werdykt jak filmy? — Owner: autor. Block: no.
 - **Risk:** Idzie po działającym przepływie filmów zgodnie z FR-008; pełna treść ze strony może wymagać obsługi różnych układów blogów.
-- **Status:** proposed
+- **Status:** planning
 
 ## Backlog Handoff
 
