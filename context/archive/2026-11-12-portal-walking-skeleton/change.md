@@ -1,10 +1,10 @@
 ---
 change_id: portal-walking-skeleton
 title: Pusty portal na serwerze pod publicznym adresem z HTTPS, wdrażany bramką silnika
-status: impl_reviewed
+status: archived
 created: 2026-11-12
 updated: 2026-11-12
-archived_at: null
+archived_at: 2026-11-12T20:58:24Z
 ---
 
 ## Notes
@@ -109,3 +109,9 @@ will (or may) hit:
 6. **Old `Trigger: F-01/F-02` lines treated as M-1 IDs.** Chosen: those archives predate M-2 (2026-11-07…09) and
    describe M-1's server probe and deploy slices. Rejected: treating them as triggered by this slice. Would change:
    a follow-up whose text names the portal.
+7. **Archived with 14 open Progress rows (ship step, 2026-11-12).** Chosen: `Continue archiving`, as the step prompt
+   fixes. The four `[reviewer] (CI at ship)` rows (1.8, 3.6, 4.7, 5.6) are ticked after archiving from the PR head's
+   `ci-local` logs; `[visual]` 2.6 is covered by `[human]` 6.14; `[human]` 6.9-6.17 are the maintainer's post-run
+   checklist (runbook `deploy/README.md` § 16), not a blocker: they need root on the server and a DNS record the run
+   cannot create. Rejected: `Resume implementation` (nothing left an agent can do). Would change: a `ci-local` log
+   disproving a reviewer row (then BLOCKED, not archived-as-done).

@@ -42,7 +42,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 
 | ID   | Change ID                   | Outcome (właściciel może …)                                                         | Prerequisites | PRD refs                         | Status   |
 | ---- | --------------------------- | ----------------------------------------------------------------------------------- | ------------- | -------------------------------- | -------- |
-| F-01 | portal-walking-skeleton     | (foundation) pusty portal działa na serwerze pod publicznym adresem z HTTPS, wdrażany tą samą bramką co silnik | —             | Constraints: środowisko, NFR: dostęp | planning |
+| F-01 | portal-walking-skeleton     | (foundation) pusty portal działa na serwerze pod publicznym adresem z HTTPS, wdrażany tą samą bramką co silnik | —             | Constraints: środowisko, NFR: dostęp | done |
 | F-02 | db-offsite-backup           | (foundation) baza ma regularną kopię poza serwerem ze sprawdzonym odtworzeniem      | —             | FR-016, NFR: kopia bazy          | ready    |
 | S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | proposed |
 | S-02 | run-and-source-status       | zobaczyć stan ostatnich przebiegów, źródeł i tego, co czeka                         | S-01          | FR-002, US-01, FR-014, FR-015    | proposed |
@@ -89,7 +89,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Unknowns:**
   - Pod jakim adresem i jak portal wystawia się na współdzielonym serwerze, nie dotykając drugiego projektu (port, certyfikat, pamięć)? — Owner: właściciel. Block: no (decyzja w planie, z wywiadem).
 - **Risk:** Pierwszy, bo przy celu „jakość” publiczny adres i wdrożenie nie mogą przyjść na końcu; ryzyko: portal zabiera zasoby drugiemu projektowi na serwerze — stąd limity od początku.
-- **Status:** planning
+- **Status:** done
 
 ### F-02: Kopia bazy poza serwerem
 
@@ -220,9 +220,9 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 
 | Roadmap ID | Change ID                   | Suggested issue title                                  | Ready for `/10x-plan` | Notes |
 | ---------- | --------------------------- | ------------------------------------------------------ | --------------------- | ----- |
-| F-01       | portal-walking-skeleton     | Uruchomić pusty portal na serwerze pod publicznym adresem | yes                   | Run `/10x-plan portal-walking-skeleton`; w zakresie poprawki 2–5 z `health-check.md` i `/10x-e2e-setup` |
+| F-01       | portal-walking-skeleton     | Uruchomić pusty portal na serwerze pod publicznym adresem | done                  | Zarchiwizowany 2026-11-12 (`context/archive/2026-11-12-portal-walking-skeleton/`); poprawki 2–6 z `health-check.md` w zakresie; test przeglądarkowy (`/10x-e2e-setup`) przeniesiony przed S-01. Portal działa publicznie dopiero po krokach właściciela z `deploy/README.md` § 16 (DNS, Caddy, UFW, reinstalacja `deploy/`, włączenie unitu) |
 | F-02       | db-offsite-backup           | Kopia bazy poza serwerem ze sprawdzonym odtworzeniem   | yes                   | Run `/10x-plan db-offsite-backup`; musi być przed S-04 i S-06 |
-| S-01       | owner-login-link            | Logowanie linkiem z jednorazowym kodem                 | no                    | Czeka na F-01 |
+| S-01       | owner-login-link            | Logowanie linkiem z jednorazowym kodem                 | yes                   | Run `/10x-plan owner-login-link` (F-01 done w kodzie). Przed autonomicznym przebiegiem: odświeżenie profilu (`/10x-autonomous-run --setup`, §§ 2, 3, 6, 9) i `/10x-e2e-setup` (pierwszy test przeglądarkowy, przeniesiony z F-01). Portal na żywo dopiero po krokach właściciela z `deploy/README.md` § 16. Follow-upy F-01 z `Trigger: S-01`: `context/archive/2026-11-12-portal-walking-skeleton/follow-ups/review-fixes.md` (m.in. konflikt logowania hasłem w kicie vs link z kodem w PRD) |
 | S-02       | run-and-source-status       | Stan przebiegów i źródeł w portalu                     | no                    | Gwiazda przewodnia; czeka na S-01 |
 | S-03       | item-browse-and-page        | Lista i strona materiału                               | no                    | Czeka na S-01 |
 | S-04       | item-chat                   | Rozmowa o materiale                                    | no                    | Czeka na S-03 i F-02 |
@@ -255,3 +255,5 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 ## Done
 
 (Pusta przy otwarciu kamienia milowego; wpisy dodaje `/10x-archive`.)
+
+- **F-01: (foundation) pusty portal (bez żadnych danych) działa na serwerze obok silnika pod publicznym adresem z HTTPS i jest wdrażany tą samą automatyczną drogą i bramką co silnik; bramka sprawdza też formatowanie, podatności zależności produkcyjnych i ma pierwszy test przeglądarkowy.** — Archived 2026-11-12 → `context/archive/2026-11-12-portal-walking-skeleton/`. Lesson: —. Uwaga: test przeglądarkowy z Outcome nie wszedł do F-01 (E2E=off), przeniesiony przed S-01.
