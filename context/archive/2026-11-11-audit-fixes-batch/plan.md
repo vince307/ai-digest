@@ -719,7 +719,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Manual
 
-- [ ] 3.7 [reviewer] (CI at ship) image log has ^PASS: check-mail fails closed and ALL PASSED
+- [x] 3.7 [reviewer] (CI at ship) image log has ^PASS: check-mail fails closed and ALL PASSED — CI ci-local@277659f
 - [x] 3.8 [reviewer] check-mail never calls sendMail; lazy import; no secret value in any line; check-sent without argument unchanged — 258892f (impl-review)
 
 ### Phase 4: Daily wrapper — SMTP step, alert policy, stamp, alert mail path (#14, #16, OB-5, #17, #13a)
@@ -735,7 +735,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Manual
 
-- [ ] 4.7 [reviewer] (CI at ship) ops-check log has the shellcheck line, the systemd units verified PASS line and ALL PASSED
+- [x] 4.7 [reviewer] (CI at ship) ops-check log has the shellcheck line, the systemd units verified PASS line and ALL PASSED — CI ci-local@277659f
 - [x] 4.8 [reviewer] Both install orders fail loud; captured output never evaluated or re-printed; no secret in argv or lines; friday/check alert on any non-zero — 258892f (impl-review)
 
 ### Phase 5: Check liveness and lock (#15, OB-2, #11, #13b)
@@ -751,7 +751,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Manual
 
-- [ ] 5.7 [reviewer] (CI at ship) ops-check log has the ad-ops runs PASS line and ALL PASSED
+- [x] 5.7 [reviewer] (CI at ship) ops-check log has the ad-ops runs PASS line and ALL PASSED — CI ci-local@277659f
 - [x] 5.8 [reviewer] mode_friday missed unchanged; check alerts on any non-zero; ad-ops runs only reads; stamp written only by mode_daily — 258892f (impl-review)
 
 ### Phase 6: Runbook, agent docs, follow-ups, seam sweep and owner rows
@@ -768,7 +768,7 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 
 #### Manual
 
-- [ ] 6.8 [reviewer] (CI at ship) gate log Test Files 46 passed, none failed
+- [x] 6.8 [reviewer] (CI at ship) gate log Test Files 46 passed, none failed — CI ci-local@277659f
 - [ ] 6.9 [human] Reinstall deploy/ after prod-verify exit 0, Saturday–Wednesday outside Friday 05:00–09:15 with no unit running; installer changed lines, SuccessExitStatus shown, timers still enabled
 - [ ] 6.10 [human] First daily run with the new wrapper observed: check-mail first, alert= line, stamp written, mail only on alert=yes
 - [ ] 6.11 [human] First Friday check with the new wrapper: timers enabled/active, daily_ok under 48 h, week sent, no alarm
