@@ -786,7 +786,7 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Manual
 
-- [ ] 6.9 [human] Confirm deviations: no browser test in F-01, public empty page without login until S-01, public 80/443 for a neutral Caddy, engine rollback on an unhealthy portal
+- [ ] 6.9 [human] Confirm deviations: no browser test in F-01, public empty page without login until S-01, public 80/443 for a neutral Caddy, engine rollback on an unhealthy portal — decyzja właściciela 2026-11-13: publiczna pusta strona bez logowania do S-01 i porty 80/443 zaakceptowane, § 16 teraz; pozostałe odstępstwa (brak testu przeglądarkowego w F-01, rollback silnika przy chorym portalu) do potwierdzenia
 - [ ] 6.10 [human] Server pre-checks: hPanel firewall, listeners on 80/443, free memory
 - [ ] 6.11 [human] DNS A record for the domena portalu points at the server
 - [ ] 6.12 [human] Caddy installed with the repo config and drop-in; UFW 80/443 added

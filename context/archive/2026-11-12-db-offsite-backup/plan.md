@@ -653,7 +653,7 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 #### Manual
 
 - [x] 5.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@2468b94
-- [ ] 5.8 [human] Confirm the Pi target and 7/30 retention, and the deviations: backups inert until rows 5.9-5.14, S-04/S-06 wait for them, not-enabled never alarms, weekly-only stop detection
+- [ ] 5.8 [human] Confirm the Pi target and 7/30 retention, and the deviations: backups inert until rows 5.9-5.14, S-04/S-06 wait for them, not-enabled never alarms, weekly-only stop detection — decyzja właściciela 2026-11-13: retencja 7 (serwer) / 30 (urządzenie domowe) potwierdzona; cel Pi i pozostałe odstępstwa do potwierdzenia przy § 17
 - [ ] 5.9 [human] Reinstall deploy/ after the verified deploy; check prints backup=not-enabled without alarm
 - [ ] 5.10 [human] Tailscale ACL allows only Pi to server port 22
 - [ ] 5.11 [human] Pi user, key, ssh alias, known_hosts, script and units installed; Pi key in ad-backup authorized_keys
