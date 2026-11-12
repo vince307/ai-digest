@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -88,6 +88,63 @@ describe("runFetch summary line contract", () => {
     badChannelFails = true;
     expect(await runFetch(deps())).toBe(1);
     expect(out.at(-1)).not.toMatch(/^0\/[1-9][0-9]* channels ok/);
+  });
+});
+
+// Blogs (S-09): the `blogs:` line and per-feed lines come before the channel line, which stays last and byte-identical.
+describe("runFetch with blogs", () => {
+  const BLOG = "https://blog.example/feed";
+  const FIXTURE = readFileSync(join(__dirname, "blogs/recordings/atom-blog.xml"), "utf8");
+  const LATER = new Date("2026-11-12T06:00:00Z");
+  let blogStatus: number;
+  let blogCalls: number;
+
+  const withBlogs = (): RunFetchDeps =>
+    deps({
+      now: () => LATER,
+      fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+        const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (href === BLOG) {
+          blogCalls++;
+          return new Response(blogStatus === 200 ? FIXTURE : "down", { status: blogStatus });
+        }
+        return fetchFake(input, init);
+      }) as typeof fetch,
+    });
+
+  beforeEach(() => {
+    blogStatus = 200;
+    blogCalls = 0;
+    writeFileSync(join(dir, "sources.yaml"), `${SOURCES.replace("filters:", `blogs:\n  - url: ${BLOG}\nfilters:`)}`);
+  });
+
+  it("prints the blogs line before the channel line, which stays last and byte-identical", async () => {
+    expect(await runFetch(withBlogs())).toBe(0);
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
+    const blogsLine = out.findIndex((l) => l.startsWith("blogs: "));
+    expect(out[blogsLine]).toBe("blogs: 1/1 feeds ok, 0 failed; 4 new (3 accepted) incomplete=0 page=0");
+    expect(blogsLine).toBeLessThan(out.length - 1);
+    expect(out.filter((l) => l.includes(" channels ok"))).toHaveLength(1);
+  });
+
+  it("prints a zero blogs line when none is configured", async () => {
+    writeFileSync(join(dir, "sources.yaml"), SOURCES);
+    expect(await runFetch(withBlogs())).toBe(0);
+    expect(out).toContain("blogs: 0/0 feeds ok, 0 failed; 0 new (0 accepted) incomplete=0 page=0");
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
+  });
+
+  it("a failed feed alone exits 1 and the channel line is still last", async () => {
+    blogStatus = 503;
+    expect(await runFetch(withBlogs())).toBe(1);
+    expect(out).toContain("blogs: 0/1 feeds ok, 1 failed; 0 new (0 accepted) incomplete=0 page=0");
+    expect(out.at(-1)).toBe("2/2 channels ok, 0 failed; 2 new (2 accepted) truncated=0");
+  });
+
+  it("without the API key exits 2 before any feed GET", async () => {
+    expect(await runFetch({ ...withBlogs(), env: {} })).toBe(2);
+    expect(blogCalls).toBe(0);
+    expect(calls).toBe(0);
   });
 });
 
@@ -183,7 +240,7 @@ describe("real entry point under tsx", () => {
     expect(result.stderr).toContain("Unknown command");
   }, 60_000);
 
-  it("resolves the migrations directory outside Vitest: user_version is 6", () => {
+  it("resolves the migrations directory outside Vitest: user_version is 7", () => {
     const script = join(dir, "open.ts");
     writeFileSync(
       script,
@@ -194,7 +251,7 @@ db.close();`,
     );
     const result = spawnSync(tsx, [script], { cwd: dir, env: childEnv(dir), encoding: "utf8" });
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain("user_version=6");
+    expect(result.stdout).toContain("user_version=7");
   }, 60_000);
 
   describe("from a foreign working directory", () => {

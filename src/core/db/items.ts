@@ -18,6 +18,10 @@ export interface NewItem {
 export interface ItemStore {
   insertItem(item: NewItem): boolean;
   knownIds(ids: string[]): Set<string>;
+  /** True when any item (any status) carries this source id. */
+  hasSource(sourceId: string): boolean;
+  /** `built_at` of the most recently built digest, or null when none was built. */
+  latestDigestBuiltAt(): string | null;
   pendingIds(sourceId: string): string[];
   resolvePending(id: string, durationSec: number | null, audioLanguage: string | null, status: FilterStatus): boolean;
   deletePending(id: string): boolean;
@@ -39,6 +43,9 @@ export function createItemStore(db: Db): ItemStore {
 
   const remove = db.prepare("DELETE FROM items WHERE id = ? AND filter_status = 'pending'");
 
+  const source = db.prepare("SELECT 1 FROM items WHERE source_id = ? LIMIT 1");
+  const latestBuilt = db.prepare("SELECT max(built_at) AS built_at FROM digests");
+
   const known = db.prepare("SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?))");
 
   return {
@@ -47,6 +54,8 @@ export function createItemStore(db: Db): ItemStore {
       if (ids.length === 0) return new Set<string>();
       return new Set((known.all(JSON.stringify(ids)) as { id: string }[]).map((r) => r.id));
     },
+    hasSource: (sourceId) => source.get(sourceId) !== undefined,
+    latestDigestBuiltAt: () => (latestBuilt.get() as { built_at: string | null }).built_at,
     pendingIds: (sourceId) => (pending.all(sourceId) as { id: string }[]).map((r) => r.id),
     resolvePending(id, durationSec, audioLanguage, status) {
       return resolve.run(durationSec, audioLanguage, status, id).changes > 0;

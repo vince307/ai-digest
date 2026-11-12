@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Atom Blog</title>
+  <id>https://atom.example/</id>
+  <updated>2026-11-11T10:00:00+00:00</updated>
+  <entry>
+    <id>https://atom.example/2026/Nov/11/long-entry/</id>
+    <title>Long entry</title>
+    <link href="https://atom.example/2026/Nov/11/long-entry/" rel="alternate"/>
+    <published>2026-11-11T09:00:00+00:00</published>
+    <updated>2026-11-11T09:30:00+00:00</updated>
+    <summary type="html">&lt;p&gt;Neutral filler sentence a0 about a tool, its settings and a small example. Neutral filler sentence a1 about a tool, its settings and a small example. Neutral filler sentence a2 about a tool, its settings and a small example. Neutral filler sentence a3 about a tool, its settings and a small example. Neutral filler sentence a4 about a tool, its settings and a small example. Neutral filler sentence a5 about a tool, its settings and a small example.&lt;/p&gt;
+&lt;p&gt;Neutral filler sentence ab0 about a tool, its settings and a small example. Neutral filler sentence ab1 about a tool, its settings and a small example. Neutral filler sentence ab2 about a tool, its settings and a small example. Neutral filler sentence ab3 about a tool, its settings and a small example. Neutral filler sentence ab4 about a tool, its settings and a small example. Neutral filler sentence ab5 about a tool, its settings and a small example.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Point one&lt;/li&gt;&lt;li&gt;Point two&lt;/li&gt;&lt;/ul&gt;</summary>
+  </entry>
+  <entry>
+    <id>https://atom.example/2026/Nov/10/link-item/</id>
+    <title>Link item</title>
+    <link href="https://other.example/page" rel="related"/>
+    <link href="https://atom.example/2026/Nov/10/link-item/" rel="alternate"/>
+    <published>2026-11-10T09:00:00+00:00</published>
+    <updated>2026-11-10T09:00:00+00:00</updated>
+    <summary type="html">&lt;p&gt;A short note linking to something, with no truncation marker.&lt;/p&gt;</summary>
+  </entry>
+  <entry>
+    <id>https://atom.example/2026/Nov/08/updated-only/</id>
+    <title>Updated only</title>
+    <link href="https://atom.example/2026/Nov/08/updated-only/"/>
+    <updated>2026-11-08T09:00:00+00:00</updated>
+    <content type="html">&lt;p&gt;Neutral filler sentence c0 about a tool, its settings and a small example. Neutral filler sentence c1 about a tool, its settings and a small example. Neutral filler sentence c2 about a tool, its settings and a small example. Neutral filler sentence c3 about a tool, its settings and a small example. Neutral filler sentence c4 about a tool, its settings and a small example. Neutral filler sentence c5 about a tool, its settings and a small example.&lt;/p&gt;
+&lt;p&gt;Neutral filler sentence cb0 about a tool, its settings and a small example. Neutral filler sentence cb1 about a tool, its settings and a small example. Neutral filler sentence cb2 about a tool, its settings and a small example. Neutral filler sentence cb3 about a tool, its settings and a small example. Neutral filler sentence cb4 about a tool, its settings and a small example. Neutral filler sentence cb5 about a tool, its settings and a small example.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Point one&lt;/li&gt;&lt;li&gt;Point two&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <id>https://atom.example/2026/Sep/01/old-entry/</id>
+    <title>Old entry</title>
+    <link href="https://atom.example/2026/Sep/01/old-entry/" rel="alternate"/>
+    <published>2026-09-01T09:00:00+00:00</published>
+    <summary type="html">&lt;p&gt;Neutral filler sentence o0 about a tool, its settings and a small example. Neutral filler sentence o1 about a tool, its settings and a small example. Neutral filler sentence o2 about a tool, its settings and a small example. Neutral filler sentence o3 about a tool, its settings and a small example. Neutral filler sentence o4 about a tool, its settings and a small example. Neutral filler sentence o5 about a tool, its settings and a small example.&lt;/p&gt;
+&lt;p&gt;Neutral filler sentence ob0 about a tool, its settings and a small example. Neutral filler sentence ob1 about a tool, its settings and a small example. Neutral filler sentence ob2 about a tool, its settings and a small example. Neutral filler sentence ob3 about a tool, its settings and a small example. Neutral filler sentence ob4 about a tool, its settings and a small example. Neutral filler sentence ob5 about a tool, its settings and a small example.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Point one&lt;/li&gt;&lt;li&gt;Point two&lt;/li&gt;&lt;/ul&gt;</summary>
+  </entry>
+</feed>
