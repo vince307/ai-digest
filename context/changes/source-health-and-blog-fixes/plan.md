@@ -127,9 +127,14 @@ a fake `fetch` and the neutral fixtures in `src/core/blogs/recordings/`.
   prefix stay byte-identical; new counters are appended at line ends (` empty=`, ` twins=`, ` sources_failing=`);
   new lines start with a URL or `post=` and never contain ` channels ok` nor start with `blogs:`. The `blogs:` line
   stays before the channel line, which stays last except for `No new videos`.
-- **Source-memory write is one transaction after both collectors**, inside the existing `try` before `db.close()`.
-  A throw there takes the existing `fatalLine` path (exit 2 → `fetch-exit2` under both wrappers): a DB write failure
-  is an environment fault, not a source fault. A run that exits 2 before the DB opens records nothing.
+- **Source-memory write is one transaction after both collectors**, inside the existing `try` before `db.close()`,
+  wrapped in its own `try`/`catch` (plan-review F2): a throw there is remembered, not rethrown, so the collection
+  that already committed still prints the `blogs:` line and the channel line unchanged; then `runFetch` writes
+  `source_health: record=failed | <fatalLine-style cause, scrubbed>` to stderr and returns 2 (`fetch-exit2` under
+  both wrappers: alert mail, no stamp; transcripts and summarise still run). A DB write failure is an environment
+  fault, not a source fault, and a silently stale table would empty the digest section. Exit 2 here means "the
+  source record could not be written"; stdout `out.at(-1)` stays the channel line (`No new videos` is not printed on
+  exit 2). A run that exits 2 before the DB opens records nothing.
 - **Upsert rule.** ok → `problem = NULL, problem_since = NULL, last_ok_at = now`; failed/empty → `problem = <kind>`,
   `problem_since = COALESCE(problem_since, now)`, `last_reason = <reason>` (through `scrubUserinfo`,
   `src/core/transcripts/types.ts`); always `last_checked_at = now`. A switch failed ↔ empty keeps `problem_since`.
@@ -167,9 +172,14 @@ with `empty: "no entries"`; all entries skipped → `empty: "all <n> entries ski
 (c) `runFetch`: stderr `<url>: empty: <cause>`; `blogs:` line counts an empty feed as ok and ends ` empty=<n>`; exit 1
 for an empty feed alone; the channel line and `out.at(-1)` contracts unchanged; one `source_health` row per handle
 and feed after a run (failed channel and failed feed carry `problem = 'failed'`); a source removed from
-`sources.yaml` loses its row on the next run; a failing `source_health` write → exit 2 with the fatal line. (d)
+`sources.yaml` loses its row on the next run; a failing `source_health` write → both summary lines still printed
+(channel line is `out.at(-1)`), then the stderr line `source_health: record=failed | …`, exit 2. (d)
 Migrations: „fresh open reaches user_version 8”; „applies 0008 to a populated v7 database, keeps every row and leaves
-source_health empty” (template: the 0007 proof test); `run-fetch.test.ts` „…user_version is 8”.
+source_health empty” (template: the 0007 proof test); `run-fetch.test.ts` „…user_version is 8”. Every existing
+version-bound assertion in `src/core/db/db.test.ts` `describe("migrations")` moves by one (plan-review F1): the six
+older proof tests' `expect(migrate(old)).toBe(n)` (6, 5, 4, 3, 2, 1 → 7, 6, 5, 4, 3, 2) and their
+`user_version` `toBe(7)` → 8, and „throws on a database newer than the code” sets `user_version = 9` (with 8 it
+would no longer be newer and the test would fail).
 
 **Contract**: No test touches the network or `data/`.
 
@@ -429,7 +439,8 @@ installer copies README but does not read it. Git history keeps the old text (no
 **File**: `AGENTS.md`, `context/changes/source-health-and-blog-fixes/follow-ups/review-fixes.md` (new), `context/archive/2026-11-12-blog-post-summaries/follow-ups/review-fixes.md`
 
 **Intent**: `AGENTS.md`: `fetch` (empty line and ` empty=`, exit 1 for an empty feed, ` twins=`, the `post=… incomplete
-detail=` line, `source_health` record and prune, exit 2 on its write failure), `build-digest` (the section and
+detail=` line, `source_health` record and prune, exit 2 on its write failure after both summary lines with the
+`source_health: record=failed` stderr line), `build-digest` (the section and
 ` sources_failing=`), Project Structure (`db/source-health.ts`, migration 0008). Follow-ups file: video-verdict-summary
 #7/#9 and #8 rest, digest-email-delivery #1, audit OB-9, the #3 residual (enclosure item stored a run before its
 article) — each with `Trigger:`. Archived blog follow-ups #3, #9, #10, #12, #14: one `Closed by
@@ -450,7 +461,7 @@ rows left by Phases 1–4; each fix listed in handoff §3.
 - AGENTS.md names ` empty=`, ` twins=`, `post=… incomplete detail=`, `sources_failing=`, `source-health.ts` and migration 0008
 - Follow-ups: new `review-fixes.md` with a `Trigger:` line per item; Closed lines for blog #3, #9, #10, #12, #14
 - Seam sweep: duplicated helpers and stale comments/docs fixed, listed in handoff
-- `validate-rule-files.sh` PASS; deliberate break (bogus path in AGENTS.md) fails it and is restored; deliberate break (host name back in README) makes the grep non-empty, restored
+- `validate-rule-files.sh` PASS; deliberate break (bogus path in AGENTS.md) fails it and is restored; deliberate break (a synthetic `srv00000` in README, never the real name) makes the grep non-empty, restored
 - Scope: `git diff --stat main...HEAD` lists only files named in this plan; under `deploy/` only `systemd/ai-digest-run.sh`, its test and `README.md`
 - Local gate green: lint, typecheck, Vitest (baseline 50 + 1 = 51 files, all deltas), build
 
@@ -459,7 +470,7 @@ rows left by Phases 1–4; each fix listed in handoff §3.
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> gate` has a line matching `Test Files .*51 passed` and none matching `Test Files .*failed` — format seen as `Test Files  50 passed (50)` in `scripts/ci-local.sh --log db4b31fc07ffebb46c9a04a0c90bb5fa54f85d8a gate`
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> image` has `PASS: summarise loads in the image: nothing waiting, exit 0` (fresh root, migrations through 0008 in the image) and `ALL PASSED` — both seen in `scripts/ci-local.sh --log db4b31fc07ffebb46c9a04a0c90bb5fa54f85d8a image`
 - [human] First daily run after the deploy observed (`ssh ad-ops runs`): `blogs:` line ends ` empty=0` (or names an empty feed on stderr), per-feed lines end ` twins=`, any `post=… incomplete detail=` line reads sensibly, no `fetch-exit2`
-- [human] First real digest with the „⚠️ Źródła z błędami” section observed: last section, „<label> (YouTube|blog) — błąd pobierania|pusty feed od <date>”, styled like the other sections in the mail, subject unchanged; confirm the rule „every `fetch` since the previous week's digest had a problem” (decision D1/D2) matches #14
+- [human] First real digest with the „⚠️ Źródła z błędami” section observed: last section, „<label> (YouTube|blog) — błąd pobierania|pusty feed od <date>”, styled like the other sections in the mail, subject unchanged; confirm the rule „every `fetch` since the previous week's digest had a problem” (decision D1/D2) matches #14; accept D9 (`fast-xml-parser` 5.12.0 shipped 9 days after release, before the two-week age #12 named) or ask for 5.11.2 back until 2026-11-17
 
 ---
 
@@ -534,8 +545,13 @@ command) — loud, the same property as 0002–0007; a rollback before the first
   it as failed (new `fetch-blogs-failed` alarm path under the OLD wrapper); exit 0 (hides a source problem from the
   exit code). Exit 1 is harmless for the daily unit (`SuccessExitStatus=1`). Channels have no "empty". Would change:
   the owner wanting empty feeds to alert.
-- **D6 — `source_health` write failure is fatal (exit 2).** Why: a DB write failure is an environment fault, and
-  `fetch-exit2` alerts under both wrappers. Would change: the owner preferring a silent best-effort record.
+- **D6 — `source_health` write failure exits 2, after both summary lines** (amended by plan-review F2: the throw is
+  caught locally, the `blogs:` and channel lines print first, then `source_health: record=failed | <cause>` on
+  stderr). Why: a DB write failure is an environment fault (the same class the wrapper's `db-write` reason alerts on
+  for transcripts and summarise), `fetch-exit2` alerts under both wrapper generations with no wrapper change, and a
+  non-fatal exit-1 line would alert under neither, leaving the digest section silently empty. Rejected: the plain
+  `fatalLine` path (drops the collection summary from the alert journal); exit 1 + a new wrapper grep (OLD wrapper
+  silent until the reinstall). Would change: the owner preferring a silent best-effort record.
 - **D7 — #3 at the collect layer, conservative twin rule (enclosure + ≤ 24 h + title containment or shared tail).**
   Rejected: dropping enclosure items (loses 4 of 6 genuine episodes), title equality (misses both live pairs),
   render-time dedup (two summarise calls already paid). Would change: the feed exposing a shared episode id.
@@ -630,4 +646,4 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 - [ ] 5.9 [reviewer] (CI at ship) gate log Test Files 51 passed, none failed
 - [ ] 5.10 [reviewer] (CI at ship) image log has the summarise fresh-root PASS line and ALL PASSED
 - [ ] 5.11 [human] First daily run after the deploy observed: blogs: line ends empty=, per-feed lines end twins=, detail lines sensible, no fetch-exit2
-- [ ] 5.12 [human] First real digest with the „⚠️ Źródła z błędami” section observed; source rule (D1/D2) confirmed against #14
+- [ ] 5.12 [human] First real digest with the „⚠️ Źródła z błędami” section observed; source rule (D1/D2) confirmed against #14; D9 (fast-xml-parser 5.12.0 before two weeks) accepted

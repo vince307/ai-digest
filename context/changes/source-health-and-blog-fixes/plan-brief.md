@@ -32,7 +32,7 @@ channels ok` as a total failure; no host name remains in the repo's current file
 | Removed sources | pruned by `fetch` | keeps `build-digest` free of `sources.yaml` | Research |
 | Section | last, `- <label> (YouTube\|blog) — błąd pobierania\|pusty feed od <date>`, no raw reason | owner asked for source + since when | Research / Plan |
 | Empty feed | `ok` in the `blogs:` numerator, ` empty=` appended, exit 1 | no new alert path under the old wrapper | Research |
-| Health write failure | exit 2 (`fetch-exit2`) | an environment fault, alerts under both wrappers | Plan |
+| Health write failure | exit 2 (`fetch-exit2`) after both summary lines | an environment fault, alerts under both wrappers | Plan |
 | Podcast twins | collect-layer rule: enclosure + ≤ 24 h + title containment/shared tail | measured on the live feed; keeps the 4 untwinned episodes | Research |
 | Post id | feed-scope only non-URL guids | every stored id unchanged | Research |
 | `fast-xml-parser` | 5.12.0 now, exact | owner put #12 in scope; no repo age rule (departs from S-09's two-week practice) | Plan |
