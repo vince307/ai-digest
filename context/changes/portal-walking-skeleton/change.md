@@ -1,7 +1,7 @@
 ---
 change_id: portal-walking-skeleton
 title: Pusty portal na serwerze pod publicznym adresem z HTTPS, wdrażany bramką silnika
-status: new
+status: preparing
 created: 2026-11-12
 updated: 2026-11-12
 archived_at: null
