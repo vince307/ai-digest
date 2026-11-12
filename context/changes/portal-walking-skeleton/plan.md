@@ -708,7 +708,7 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 #### Manual
 
 - [ ] 1.8 [reviewer] (CI at ship) gate log has format, audit and audit ok lines and Test Files passed with none failed
-- [ ] 1.9 [reviewer] Versions within major; no ignore-registry-errors; gate.sh and ci.yml list the same steps
+- [x] 1.9 [reviewer] Versions within major; no ignore-registry-errors; gate.sh and ci.yml list the same steps — impl-review
 
 ### Phase 2: Portal shell — kit tokens, empty root page, `/api/health`, standalone output, local smoke
 
@@ -723,7 +723,7 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 #### Manual
 
 - [ ] 2.6 [visual] Root page, 404 and tab icon at 1280 px and ~400 px match the kit
-- [ ] 2.7 [reviewer] No copy beyond mark, wordmark and title; DESIGN-GAP comment; kit tokens only
+- [x] 2.7 [reviewer] No copy beyond mark, wordmark and title; DESIGN-GAP comment; kit tokens only — impl-review
 
 ### Phase 3: Portal in the engine image (second entrypoint) and its image smoke
 
@@ -738,7 +738,7 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 #### Manual
 
 - [ ] 3.6 [reviewer] (CI at ship) image log has four ^PASS: portal lines and ALL PASSED
-- [ ] 3.7 [reviewer] runtime is the last stage; engine entrypoint and USER unchanged; size growth noted
+- [x] 3.7 [reviewer] runtime is the last stage; engine entrypoint and USER unchanged; size growth noted — impl-review
 
 ### Phase 4: Portal service on the server — `ai-digest-run portal`, unit, installer (inert until enabled)
 
@@ -754,7 +754,7 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 #### Manual
 
 - [ ] 4.7 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
-- [ ] 4.8 [reviewer] Portal container has no secrets, volume or DB, loopback publish, limits set; HARDEN untouched
+- [x] 4.8 [reviewer] Portal container has no secrets, volume or DB, loopback publish, limits set; HARDEN untouched — impl-review
 
 ### Phase 5: Deploy restarts the portal; `ad-ops status` and `prod-verify` prove its sha
 
@@ -769,7 +769,7 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 #### Manual
 
 - [ ] 5.6 [reviewer] (CI at ship) ops-check log has the status-works line and ALL PASSED
-- [ ] 5.7 [reviewer] prod-verify and prod-deploy exit codes unchanged; not-enabled notice is the recorded accepted risk
+- [x] 5.7 [reviewer] prod-verify and prod-deploy exit codes unchanged; not-enabled notice is the recorded accepted risk — impl-review
 
 ### Phase 6: Ingress template, runbook, docs, profile, follow-ups, seam sweep and owner rows
 
