@@ -645,10 +645,10 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 - [x] 5.1 validate-rule-files PASS; bogus path break FAILs and is restored
 - [x] 5.2 No tailnet address in deploy/ or AGENTS.md
-- [x] 5.3 Seam sweep findings listed in handoff; no stale unit-count text
-- [x] 5.4 Follow-ups file has at least 4 Trigger lines
-- [x] 5.5 Scope: diff since 544f14e lists only planned files
-- [x] 5.6 Local gate green (baseline + 4 files + delta)
+- [x] 5.3 Seam sweep findings listed in handoff; no stale unit-count text — 3528be0
+- [x] 5.4 Follow-ups file has at least 4 Trigger lines — 3528be0
+- [x] 5.5 Scope: diff since 544f14e lists only planned files — 3528be0
+- [x] 5.6 Local gate green (baseline + 4 files + delta) — 3528be0
 
 #### Manual
 

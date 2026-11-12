@@ -1,59 +1,64 @@
 # Handoff — `db-offsite-backup` (slice F-02)
 
-Written by the `/10x-tdd db-offsite-backup phase 4` step of run 2026-11-12-f01-f02: Phases 1–4 are committed (35d08bb, 9607bbb, c7bf340, 93fdf98); Phase 5 is untouched. The next agent must not get this wrong: Phase 4 added `deploy/home/` (script, service, timer, test) and it is already covered by the `deploy/*.sh` shellcheck globs in `scripts/ci-local.sh` and `image.yml` (git pathspec and bash `case` let `*` cross `/`); the AGENTS.md shellcheck command and Structure text are Phase 5's job.
+Written by the `/10x-implement db-offsite-backup phase 5` step of run 2026-11-12-f01-f02: all five phases are committed and `change.md` is `implemented`. The next agent must not get this wrong: backups are INERT after merge until the [human] rows 5.9–5.14 are done (runbook `deploy/README.md` § 17), and S-04/S-06 must not start before row 5.14.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/db-offsite-backup`, cut from `main` at `544f14e` |
-| Commits | identity, research, plan, plan review, `35d08bb` (p1), `9607bbb` (p2), `c7bf340` (p3), `93fdf98` (feat, p4), then a docs commit with this handoff and the Progress shas |
+| Commits | identity, research, plan, plan review, `35d08bb` (p1), `9607bbb` (p2), `c7bf340` (p3), `93fdf98` (p4), `3528be0` (docs, p5), then a close-out docs commit with this handoff |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 22 (`grep -c '^- \[ \]' plan.md`); 4.1–4.5 ticked, 4.6 is [reviewer] |
-| Working tree | clean after the docs commit |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): 5.7 [reviewer] and 5.8–5.15 [human], plus 4.6 [reviewer] and earlier [reviewer]/[human] rows if any |
+| Working tree | clean after the close-out commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/home/ai-digest-pull.sh` | bash 3.2 pull script: `ssh ai-digest-backup list/get/ack` only; names filtered by `^ai-digest-[0-9]{8}T[0-9]{6}Z$`; tar listing checked (every path `<name>` or `<name>/…` in a safe charset, no `..`, entry types only `-`/`d`), extract into `<name>.partial`, then SHA256SUMS line shape, file set equals listed set, `sha256sum`/`shasum -a 256 -c`, rename; prune to 30 (only `ai-digest-*Z` dirs); ack newest held; exit 0/1/2/3; `AI_DIGEST_PULL_DIR` default `$HOME/ai-digest-backups` |
-| `deploy/home/ai-digest-pull.service`, `.timer` | oneshot (`ExecStart=%h/ai-digest-pull.sh`, no `User=`, After/Wants `network-online.target tailscaled.service`); timer 04:15 daily `Persistent=true` |
-| `deploy/home/ai-digest-pull.test.ts` | new, 13 tests: 10 behaviour (fetch+ack, no refetch, checksum mismatch, extra file, symlink, path outside, ssh down exit 3, retention 30, bad list name, usage) and 3 static unit/script checks |
-| `context/changes/db-offsite-backup/plan.md` | Progress 4.1–4.5 ticked with 93fdf98 |
+| `deploy/README.md` | new § 17 (steps 1–10: deploy, reinstall, Tailscale ACL, home device, key with `restrict,command,from`, first backup, first pull, enable timers, check proof, restore drill; server restore; rollback); § 1 table rows, § 15 timer row, "osiem" -> "dziesięć" |
+| `AGENTS.md` | `pnpm run backup` entry, structure entries (`run-backup.ts`, `db/backup.ts`, `ad-backup`, backup units, `deploy/home/`), shellcheck command now names `deploy/ops/ad-backup` |
+| `package.json` | script `backup` (the plan and AGENTS.md promised `pnpm run backup`; the script was missing) |
+| `deploy/ops/install-ops.sh`, `deploy/ops/ad-ops-root` | stale comments fixed (ten units; `cmd_runs` mode list gains `backup`) |
+| `context/changes/db-offsite-backup/follow-ups/review-fixes.md` | 5 follow-ups with `Trigger:` lines |
+| `context/changes/db-offsite-backup/plan.md`, `change.md` | rows 5.1–5.6 ticked, status implemented |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stub script `exit 0`, empty unit files) | `vitest run deploy/home`: 12 red, 1 passed. First assertions: `AssertionError: expected '' to contain 'pull: name=ai-digest-20261110T023000Z…'`, `expected +0 to be 1`, `expected +0 to be 3`, `expected [ 'ai-digest-20261001T023000Z', …(30) ] to have a length of 30 but got 31` |
-| GREEN | 13 pass; full Vitest 58 files / 1327 tests (baseline 57 / 1314: +1 file, +13 tests; the plan's "+4 files" was an estimate) |
-| Break: sha `-c` line replaced by `true` | red, 1 test (checksum mismatch). Meta-check: the extra-file and set-comparison layers stay green, so only the mismatch test proves the checksum |
-| Break: symlink type check removed | red, 1 test (symlink). Meta-check: the fixture tar lists an `l` entry (asserted in the test) and the SHA256SUMS file-set check ignores symlinks (`find -type f`), so the type check is the only guard |
-| Break: `ack` inserted before verification | red, 5 tests (acked lists differ; the unreachable and reject tests catch the stray ack) |
-| Restored after each break | yes, `cmp` against a saved copy |
-| shellcheck v0.11.0 on `deploy/*.sh` + `deploy/ops/ad-backup` | exit 0 (after fixing SC2318, SC2329) |
-| Gate: lint, format:check, typegen+tsc, vitest, build, portal smoke 3100 | all OK |
-| Gate container run of the pull test | not run here: it happens in `ci-local` at ship (row 4.2 says so) |
-| E2E | skipped: `Full e2e in phase gate: no` |
+| `validate-rule-files.sh` | PASS (174 paths) |
+| Break: appended a bogus `deploy/home/nothing.sh` to `AGENTS.md` | FAIL (missing: 1); restored from a copy, PASS again. Meta-check: the validator counts exactly the added path, so it proves path checking on AGENTS.md |
+| Tailnet-address grep on `deploy` + `AGENTS.md` | only pre-existing documented ranges/fixtures (`100.64.0.0/10`, `100.64.0.1` in tests and `install-ops.sh` MATCH); none added by F-02 |
+| `grep 'eight units\|osiem'` | nothing stale (README § 15 and the `install-ops.sh` header fixed) |
+| Seam sweep | stale: `install-ops.sh` header "eight units", README § 15 "osiem", `ad-ops-root` mode list; fixed. `units.test.ts` already says ten; `image-smoke.sh` header has no backup line but the check is commented inline (left). Snapshot name regex exists in `ad-backup`, `ai-digest-pull.sh` and the wrapper glob: separate hosts and shells, cannot share; recorded as follow-up 5. No second stamp reader or migration-count listing found |
+| Follow-ups file | 5 `Trigger:` lines |
+| Scope `git diff --name-only 544f14e..HEAD` | only plan files plus `package.json` (`backup` script, a minor adaptation), `context/changes/db-offsite-backup/` and `context/foundation/roadmap.md` |
+| Gate: lint, format:check, `next typegen` + `tsc`, `vitest run`, `pnpm build` | all OK. Vitest 58 files / 1327 tests (baseline 58 / 1327, +0: docs phase) |
+| shellcheck v0.11.0 (AGENTS.md command incl. `ad-backup`) | exit 0 |
+| `install-ops.test.sh` in the Ubuntu container | ALL PASSED |
+| E2E | skipped: `Full e2e in phase gate: no` (E2E off in this run) |
+| Portal smoke | not run in this step (no `src/app` change) |
 
 ## 4. Next command
 
-`/10x-implement db-offsite-backup phase 5`
+`/10x-impl-review db-offsite-backup`
 
 ## 5. Open
 
-- [reviewer] 4.6 script needs no root (no sudo, unprivileged unit, grep test), holds no address, acks only after a verified copy was renamed into place.
-- AGENTS.md shellcheck command (git ls-files patterns) is updated in Phase 5; no new CI list entry was needed for `deploy/home/*.sh`.
-- Fixture caveat: the fake ssh in the test serves tars from files; the real forced command (`ad-backup get`) is tested in Phase 3.
-- Pull script not run anywhere real; the unit file uses `%h/ai-digest-pull.sh` (install location is a Phase 5 runbook choice: Pi user home).
-- `[human]` rows 5.8–5.15 unchanged. Known risks F7/F8 unchanged. Follow-ups to be written in Phase 5.
+- [reviewer] 4.6 and 5.7 (CI at ship, `ci-local --log <sha> gate`, expected 58 files).
+- [human] 5.8 confirm Pi target, 7/30 retention and deviations (inert until 5.9–5.14; S-04/S-06 wait; not-enabled never alarms; weekly-only stop detection).
+- [human] 5.9 reinstall `deploy/` after the verified deploy (§ 17 steps 1–2); 5.10 Tailscale ACL (step 3); 5.11 home device and key (steps 4–5); 5.12 first backup and pull (steps 6–7); 5.13 enable timers and check proof (steps 8–9); 5.14 live restore drill, record date and output in § 17 step 10; 5.15 roadmap: `/10x-roadmap` records S-04/S-06 waiting and checks whether S-01 writes to the DB.
+- § 17 step 10 has an empty placeholder for the drill record (maintainer fills it).
+- Home units are systemd USER units (`%h`); `After=`/`Wants=` on system units do not order in user mode (documented in § 17 step 4).
+- Follow-ups: `follow-ups/review-fixes.md`. Pull script and runbook not run on real hardware.
 
 ## 6. Autonomous decisions
 
-1. Manual gate / how to proceed / commit message prompts: committed the planned set only, stopped after Phase 4, took the proposed message. Would change: none.
-2. Phase kept `Driver: tdd`, no redirect; units written inline beside the tests. Would change: none.
-3. RED via a stub script (`exit 0`) and empty unit files so failures are assertions. Would change: none.
-4. Rejected snapshots do not block acking an older verified newest-held snapshot (exit 1 still reports the rejection). Would change: the server wanting `pull_ok` only when the newest server snapshot is held.
-5. `ack` failure exits 3 after printing the summary line; `get` exit 255 aborts with exit 3, other `get` failures reject that snapshot. Would change: none.
-6. Row 4.2 ticked with the Mac run only; the container run is ci-local at ship. Would change: reviewer wanting it earlier.
+1. Manual gate, commit message and between-phase prompts: took the proposed message, committed once, stopped after Phase 5. Would change: none.
+2. Home units documented as user units with `loginctl enable-linger`, because `%h` in a system unit resolves to root's home. Rejected: system units with a `User=` drop-in (`%h` still root). Would change: moving to system units with absolute paths.
+3. Added the missing `backup` script to `package.json` so `pnpm run backup` is real (plan and AGENTS.md name it). Rejected: documenting `tsx src/core/cli.ts backup` only. Would change: reviewer wanting no `package.json` change.
+4. Restore drill record left as a placeholder in § 17 (needs the maintainer's real run). Would change: none.
+5. Snapshot name regex duplication across `ad-backup`, pull script and wrapper left as is (separate hosts, bash); logged as follow-up 5. Would change: a shared library.
+6. Rows 5.1–5.6 ticked after observing each; 5.7–5.15 untouched.
