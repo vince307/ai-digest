@@ -592,7 +592,7 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 #### Manual
 
 - [x] 1.7 [reviewer] backup.ts never opens the live database for writing; data/ untouched — e3ba5ee (impl-review: no openDatabase/migrate call; data/ mtimes unchanged since 2026-11-11)
-- [ ] 1.8 [reviewer] (CI at ship) image log ends ALL PASSED and includes the backup PASS line
+- [x] 1.8 [reviewer] (CI at ship) image log ends ALL PASSED and includes the backup PASS line — CI ci-local@2468b94
 
 ### Phase 2: Wrapper mode `backup`, its timer, and the gated staleness check
 
@@ -608,7 +608,7 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 #### Manual
 
 - [x] 2.7 [reviewer] HARDEN, step, lock, daily and friday modes and the daily_ok line unchanged — e3ba5ee (impl-review: function bodies byte-identical to main; daily_ok tests green)
-- [ ] 2.8 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
+- [x] 2.8 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED — CI ci-local@2468b94
 
 ### Phase 3: Pull account `ad-backup` (forced command, no sudo)
 
@@ -623,7 +623,7 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 #### Manual
 
 - [x] 3.6 [reviewer] ad-backup reads but cannot write or delete snapshots; no sudoers file; no new secret — e3ba5ee (impl-review: install-ops.test.sh ALL PASSED incl. read-only store and no sudo; drop-in gains PermitUserRC no)
-- [ ] 3.7 [reviewer] (CI at ship) ops-check log has second run no changes and ALL PASSED
+- [x] 3.7 [reviewer] (CI at ship) ops-check log has second run no changes and ALL PASSED — CI ci-local@2468b94
 
 ### Phase 4: Home-device pull script and its units
 
@@ -652,7 +652,7 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 #### Manual
 
-- [ ] 5.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
+- [x] 5.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@2468b94
 - [ ] 5.8 [human] Confirm the Pi target and 7/30 retention, and the deviations: backups inert until rows 5.9-5.14, S-04/S-06 wait for them, not-enabled never alarms, weekly-only stop detection
 - [ ] 5.9 [human] Reinstall deploy/ after the verified deploy; check prints backup=not-enabled without alarm
 - [ ] 5.10 [human] Tailscale ACL allows only Pi to server port 22
