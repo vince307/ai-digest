@@ -693,7 +693,7 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Manual
 
-- [ ] 1.7 [reviewer] 0007 forward-only and alters no table; channel line byte-identical; run-add-source.ts unchanged; fixtures scrubbed; no network or data/ in tests
+- [x] 1.7 [reviewer] 0007 forward-only and alters no table; channel line byte-identical; run-add-source.ts unchanged; fixtures scrubbed; no network or data/ in tests — impl-review 80d5281
 
 ### Phase 2: Page fallback for incomplete feed text, libraries proven in the image
 
@@ -709,7 +709,7 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 #### Manual
 
 - [ ] 2.7 [reviewer] (CI at ship) image log has ALL PASSED, the summarise fresh-root PASS line and a line matching ^PASS: .*readability
-- [ ] 2.8 [reviewer] Page GETs bounded (incl. PAGE_FETCH_CAP), sequential, only for accepted incomplete posts, one attempt; no secret in User-Agent or URL
+- [x] 2.8 [reviewer] Page GETs bounded (incl. PAGE_FETCH_CAP), sequential, only for accepted incomplete posts, one attempt; no secret in User-Agent or URL — impl-review 80d5281
 
 ### Phase 3: Post summaries in the daily `summarise` batch
 
@@ -723,7 +723,7 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Manual
 
-- [ ] 3.6 [reviewer] Rule R, ATTEMPT_LIMIT, STUCK_AFTER_MS, stops unchanged; video lines byte-identical; agent.ts and summarySchema untouched; Polish post prompt; API-key refusal first
+- [x] 3.6 [reviewer] Rule R, ATTEMPT_LIMIT, STUCK_AFTER_MS, stops unchanged; video lines byte-identical; agent.ts and summarySchema untouched; Polish post prompt; API-key refusal first — impl-review 80d5281
 
 ### Phase 4: Posts in the digest („📝 Blogi”) and DG-1
 
@@ -736,7 +736,7 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Manual
 
-- [ ] 4.5 [reviewer] Posts claimed once; digests table untouched; video-only digest and subject unchanged; Polish copy and placement per plan § 5
+- [x] 4.5 [reviewer] Posts claimed once; digests table untouched; video-only digest and subject unchanged; Polish copy and placement per plan § 5 — impl-review 80d5281
 
 ### Phase 5: Docs, follow-ups, seam sweep and owner rows
 
