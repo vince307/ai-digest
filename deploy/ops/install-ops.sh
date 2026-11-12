@@ -51,7 +51,8 @@ for f in ad-ops ad-ops-root ad-deploy ad-deploy-root; do
   [[ -f "$src_dir/$f" ]] || die "$src_dir/$f missing (run from a copy of deploy/)"
 done
 UNITS=(ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer
-  ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service)
+  ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service
+  ai-digest-backup.service ai-digest-backup.timer)
 UNIT_DIR="/etc/systemd/system"
 for f in ai-digest-run.sh "${UNITS[@]}"; do
   [[ -f "$src_dir/../systemd/$f" ]] || die "$src_dir/../systemd/$f missing (run from a copy of deploy/)"

@@ -1,6 +1,7 @@
 // Root wrapper `ai-digest-run`, spawned through /bin/bash (Bash 3.2 on macOS) in dry-run mode with stub binaries
 // (docker, flock, timeout, journalctl, systemctl, date) on PATH and a temp dir as the server root. Never the real /opt.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -102,13 +103,18 @@ beforeAll(() => {
     "systemctl",
     [
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
-      'case "$1" in is-enabled) echo "${STUB_ENABLED:-enabled}" ;; is-active) echo "${STUB_ACTIVE:-active}" ;; esac',
+      // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
+      'case "$1" in',
+      '  is-enabled) if [[ "$2" == ai-digest-backup.timer ]]; then echo "${STUB_BACKUP_ENABLED:-disabled}"; else echo "${STUB_ENABLED:-enabled}"; fi ;;',
+      '  is-active) if [[ "$2" == ai-digest-backup.timer ]]; then echo "${STUB_BACKUP_ACTIVE:-active}"; else echo "${STUB_ACTIVE:-active}"; fi ;;',
+      "esac",
       "exit 0",
     ].join("\n"),
   );
 });
 beforeEach(() => {
   rmSync(appDir, { recursive: true, force: true });
+  rmSync(join(dir, "pull"), { recursive: true, force: true });
   mkdirSync(join(appDir, "root"), { recursive: true });
   writeFileSync(join(appDir, "deploy.env"), `APP_TAG=${SHA}\n`);
   writeFileSync(join(appDir, "secrets.env"), `${SECRETS_MARK}\n`);
@@ -124,11 +130,13 @@ function wrap(args: string[], env: Record<string, string> = {}) {
   rmSync(join(dir, "envfiles.tmp"), { force: true });
   const r = spawnSync("/bin/bash", [WRAPPER, ...args], {
     encoding: "utf8",
+    timeout: 30000,
     env: {
       PATH: process.env.PATH,
       AI_DIGEST_RUN_DRY_RUN: "1",
       AI_DIGEST_RUN_APP_DIR: appDir,
       AI_DIGEST_RUN_TEST_PATH: stubBin,
+      AI_DIGEST_RUN_PULL_STAMP: join(dir, "pull", "last-pull"),
       STUB_LOG: log,
       STUB_DIR: dir,
       ...env,
@@ -427,6 +435,102 @@ describe("ai-digest-run check", () => {
   });
 });
 
+describe("ai-digest-run check: backup and pull freshness (gated on the backup timer)", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const base = { STUB_EPOCH: String(NOW) };
+  const on = { ...base, STUB_BACKUP_ENABLED: "enabled" };
+  function stamp(path: string, ageHours: number | null, content?: string) {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, content ?? `${NOW - (ageHours as number) * HOUR}\n`);
+    chmodSync(path, 0o600);
+  }
+  const daily = () => stamp(join(appDir, "last-daily-ok"), 1);
+  const backup = (age: number | null, content?: string) => stamp(join(appDir, "last-backup-ok"), age, content);
+  const pull = (age: number | null, content?: string) => stamp(join(dir, "pull", "last-pull"), age, content);
+
+  it("timer not enabled: one `backup=not-enabled` line, no backup lines, exit as today even with no stamps", () => {
+    daily();
+    const r = wrap(["check"], base);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=check backup=not-enabled\n");
+    expect(r.out).not.toContain("backup_ok");
+    expect(r.out).not.toContain("pull_ok");
+    expect(r.out).not.toContain("timer=ai-digest-backup.timer");
+    expect(r.log).toContain("SYSTEMCTL is-enabled ai-digest-backup.timer");
+    expect(r.steps).toEqual(["check-sent"]);
+  });
+
+  it("timer enabled, both stamps fresh: its timer line, backup_ok and pull_ok lines, exit 0", () => {
+    daily();
+    backup(1);
+    pull(2);
+    const r = wrap(["check"], on);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: timer=ai-digest-backup.timer enabled=enabled active=active\n");
+    expect(r.out).toContain("run: mode=check backup_ok=1h\n");
+    expect(r.out).toContain("run: mode=check pull_ok=2h\n");
+    expect(r.out).not.toContain("not-enabled");
+  });
+
+  it.each([
+    ["backup", 48, 49],
+    ["pull", 72, 73],
+  ])("%s stamp: exactly %i h is fresh, %i h is stale and exits 1", (which, fresh, stale) => {
+    daily();
+    const setup = (age: number) => (which === "backup" ? (backup(age), pull(1)) : (backup(1), pull(age)));
+    setup(fresh);
+    const a = wrap(["check"], on);
+    expect(a.code).toBe(0);
+    expect(a.out).toContain(`run: mode=check ${which}_ok=${fresh}h\n`);
+    setup(stale);
+    const b = wrap(["check"], on);
+    expect(b.code).toBe(1);
+    expect(b.out).toContain(`run: mode=check ${which}_ok=${stale}h stale\n`);
+    expect(b.steps).toEqual(["check-sent"]);
+  });
+
+  it("a missing stamp is `missing`, exit 1 (each of the two)", () => {
+    daily();
+    backup(1);
+    const a = wrap(["check"], on);
+    expect([a.code, a.out.includes("run: mode=check pull_ok=missing\n")]).toEqual([1, true]);
+    rmSync(join(appDir, "last-backup-ok"));
+    pull(1);
+    const b = wrap(["check"], on);
+    expect([b.code, b.out.includes("run: mode=check backup_ok=missing\n")]).toEqual([1, true]);
+  });
+
+  it("a symlink, junk, a multi-line, a future-dated or a foreign-owner stamp is `invalid`, exit 1", () => {
+    daily();
+    pull(1);
+    writeFileSync(join(dir, "elsewhere"), `${NOW}\n`);
+    symlinkSync(join(dir, "elsewhere"), join(appDir, "last-backup-ok"));
+    const a = wrap(["check"], on);
+    expect([a.code, a.out.includes("run: mode=check backup_ok=invalid\n")]).toEqual([1, true]);
+    rmSync(join(appDir, "last-backup-ok"));
+    for (const junk of ["abc\n", `${NOW}\n${NOW}\n`, `${NOW + 100000}\n`, "\n"]) {
+      backup(null, junk);
+      const c = wrap(["check"], on);
+      expect([junk, c.code, c.out.includes("run: mode=check backup_ok=invalid\n")]).toEqual([junk, 1, true]);
+    }
+    backup(1);
+    const d = wrap(["check"], { ...on, STUB_FIND_NOT_OWNED: "1" });
+    expect(d.code).toBe(1);
+    expect(d.out).toContain("run: mode=check backup_ok=invalid\n");
+    expect(d.out).toContain("run: mode=check pull_ok=invalid\n");
+  });
+
+  it("an enabled but inactive backup timer is a liveness failure: exit 1, the timer line says so", () => {
+    daily();
+    backup(1);
+    pull(1);
+    const r = wrap(["check"], { ...on, STUB_BACKUP_ACTIVE: "inactive" });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("run: timer=ai-digest-backup.timer enabled=enabled active=inactive\n");
+  });
+});
+
 describe("ai-digest-run alert", () => {
   it("reads the failed invocation's journal and pipes its last 5000 lines to notify-failure on stdin", () => {
     const r = wrap(["alert", "ai-digest-daily.service"], {
@@ -459,6 +563,12 @@ describe("ai-digest-run alert", () => {
     expect(r.code).toBe(0);
     expect(runFor(r, "notify-failure")).toContain("notify-failure --unit ai-digest-portal.service --status 1");
     expect(runFor(r, "notify-failure")).toContain("--name ai-digest-run-notify-failure-ai-digest-portal ");
+  });
+
+  it("mails a failure of the backup unit", () => {
+    const r = wrap(["alert", "ai-digest-backup.service"], { MONITOR_INVOCATION_ID: INVOCATION, MONITOR_EXIT_STATUS: "3" });
+    expect(r.code).toBe(0);
+    expect(runFor(r, "notify-failure")).toContain("notify-failure --unit ai-digest-backup.service --status 3");
   });
 
   it("without MONITOR_INVOCATION_ID it falls back to the unit's recent journal and says so", () => {
@@ -661,6 +771,220 @@ describe("ai-digest-run daily alert policy, stamp and capture", () => {
       "--pull never --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1";
     for (const line of [runFor(d, "fetch"), runFor(a, "notify-failure")]) expect(line).toContain(set);
     expect(d.err).toContain("--pids-limit 512");
+  });
+});
+
+describe("ai-digest-run backup", () => {
+  const NAME = "ai-digest-20261112T023000Z";
+  const stagingDir = () => join(appDir, "root", "backup-staging");
+  const snap = () => join(stagingDir(), NAME);
+  const store = () => join(appDir, "backups");
+  const stampFile = () => join(appDir, "last-backup-ok");
+  const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+  const FILES: Record<string, string> = {
+    "data/ai-digest.db": "SQLite format 3 snapshot bytes",
+    "sources.yaml": "channels: []\n",
+    "digest/2026-W45.md": "# digest\n",
+    meta: `name=${NAME}\nuser_version=8\n`,
+  };
+  const sumsOf = (files: Record<string, string>) =>
+    Object.entries(files)
+      .map(([f, c]) => `${sha(c)}  ${f}\n`)
+      .join("");
+
+  /** Writes what the engine step leaves behind in staging (the docker stub itself writes nothing). */
+  function stageSnapshot(opts: { name?: string; files?: Record<string, string>; sums?: string } = {}) {
+    const name = opts.name ?? NAME;
+    const files = opts.files ?? FILES;
+    const root = join(stagingDir(), name);
+    for (const [f, c] of Object.entries(files)) {
+      mkdirSync(join(root, f, ".."), { recursive: true });
+      writeFileSync(join(root, f), c);
+    }
+    writeFileSync(join(root, "SHA256SUMS"), opts.sums ?? sumsOf(files));
+    return root;
+  }
+  const tree = (root: string): string[] => {
+    const out: string[] = [];
+    const walk = (d: string) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        const p = join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else out.push(p.slice(root.length + 1));
+      }
+    };
+    walk(root);
+    return out.sort();
+  };
+  const storeNames = () => readdirSync(store()).sort();
+  const line = (r: ReturnType<typeof wrap>, prefix: string) => r.out.split("\n").find((l) => l.startsWith(prefix)) ?? "";
+
+  beforeEach(() => {
+    mkdirSync(store(), { recursive: true });
+  });
+
+  it("runs one hardened container with the root mount, no env-file, no proxy and argv backup, under a 600 s lock", () => {
+    writeProxy(PROXY);
+    rmSync(join(appDir, "secrets.env"));
+    stageSnapshot();
+    const r = wrap(["backup"]);
+    expect(r.code).toBe(0);
+    expect(r.steps).toEqual(["backup"]);
+    const l = runFor(r, "backup");
+    for (const flag of [
+      "--rm --name ai-digest-run-backup --pull never --read-only",
+      "--tmpfs /tmp:rw,exec,nosuid,nodev,size=256m",
+      "--cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512",
+      `-v ${appDir}/root:/srv/ai-digest`,
+    ]) {
+      expect(l, flag).toContain(flag);
+    }
+    expect(l).toMatch(new RegExp(`${IMAGE}:${SHA} backup$`));
+    expect(l).not.toContain("--env-file");
+    expect(r.envfiles).toEqual([]);
+    expect(r.log).toContain("FLOCK -w 600");
+    expect(r.log).toContain("TIMEOUT --kill-after=30 300 docker run");
+    expect(r.log + r.out).not.toContain("pxsecret99");
+  });
+
+  it("publishes the staged snapshot under backups/<name>, removes staging, stamps one epoch line, prints the published line", () => {
+    stageSnapshot();
+    const r = wrap(["backup"], { STUB_EPOCH: "1700000456" });
+    expect(r.code).toBe(0);
+    expect(tree(join(store(), NAME))).toEqual(
+      ["SHA256SUMS", "data/ai-digest.db", "digest/2026-W45.md", "meta", "sources.yaml"],
+    );
+    for (const [f, c] of Object.entries(FILES)) expect(readFileSync(join(store(), NAME, f), "utf8"), f).toBe(c);
+    expect(existsSync(snap())).toBe(false);
+    expect(readFileSync(stampFile(), "utf8")).toBe("1700000456\n");
+    expect(statSync(stampFile()).mode & 0o777).toBe(0o600);
+    expect(line(r, "run: mode=backup published=")).toBe(`run: mode=backup published=${NAME} kept=1`);
+    expect(r.out.split("\n").filter(Boolean).pop()).toBe("run: mode=backup exit=0");
+    expect(statSync(join(store(), NAME)).mode & 0o777).toBe(0o750);
+    expect(statSync(join(store(), NAME, "data", "ai-digest.db")).mode & 0o777).toBe(0o640);
+    expect(storeNames()).toEqual([NAME]);
+  });
+
+  it("keeps the newest seven: eight existing snapshots plus the new one leave seven; other names stay untouched", () => {
+    const old = Array.from({ length: 8 }, (_, i) => `ai-digest-2026110${i + 1}T023000Z`);
+    for (const n of old) mkdirSync(join(store(), n));
+    mkdirSync(join(store(), "notes"));
+    writeFileSync(join(store(), "ai-digest-latest"), "x");
+    stageSnapshot();
+    const r = wrap(["backup"]);
+    expect(r.code).toBe(0);
+    expect(line(r, "run: mode=backup published=")).toBe(`run: mode=backup published=${NAME} kept=7`);
+    expect(storeNames()).toEqual(["ai-digest-latest", ...old.slice(2), NAME, "notes"].sort());
+    expect(existsSync(join(store(), old[0]))).toBe(false);
+    expect(existsSync(join(store(), old[1]))).toBe(false);
+  });
+
+  it.each(["1", "2", "124"])("a step exit %s publishes nothing, writes no stamp and exits with the step's code", (code) => {
+    stageSnapshot();
+    writeFileSync(stampFile(), "42\n");
+    const r = wrap(["backup"], { STUB_EXIT_backup: code });
+    expect(r.code).toBe(code === "1" ? 1 : 2);
+    expect(storeNames()).toEqual([]);
+    expect(readFileSync(stampFile(), "utf8")).toBe("42\n");
+    expect(r.out).not.toContain("published=");
+  });
+
+  const outside = () => {
+    const f = join(appDir, "outside-file");
+    writeFileSync(f, "outside\n");
+    return f;
+  };
+  const refusals: [string, () => void][] = [
+    ["a symlinked file in the snapshot", () => {
+      const root = stageSnapshot();
+      rmSync(join(root, "sources.yaml"));
+      writeFileSync(join(appDir, "elsewhere"), "channels: []\n");
+      symlinkSync(join(appDir, "elsewhere"), join(root, "sources.yaml"));
+    }],
+    ["a symlinked digest directory", () => {
+      const root = stageSnapshot();
+      rmSync(join(root, "digest"), { recursive: true });
+      mkdirSync(join(appDir, "elsewhere-dir"));
+      symlinkSync(join(appDir, "elsewhere-dir"), join(root, "digest"));
+    }],
+    ["a symlinked snapshot directory", () => {
+      mkdirSync(join(appDir, "real-snap"), { recursive: true });
+      mkdirSync(stagingDir(), { recursive: true });
+      symlinkSync(join(appDir, "real-snap"), snap());
+    }],
+    ["two staged snapshots", () => {
+      stageSnapshot();
+      stageSnapshot({ name: "ai-digest-20261111T023000Z" });
+    }],
+    ["a snapshot name that does not match the pattern", () => {
+      stageSnapshot({ name: "ai-digest-latest" });
+    }],
+    ["a checksum mismatch", () => {
+      const root = stageSnapshot();
+      writeFileSync(join(root, "data", "ai-digest.db"), "tampered after hashing");
+    }],
+    ["a FIFO in place of a file", () => {
+      const root = stageSnapshot();
+      rmSync(join(root, "digest", "2026-W45.md"));
+      expect(spawnSync("mkfifo", [join(root, "digest", "2026-W45.md")]).status).toBe(0);
+    }],
+    ["a SHA256SUMS line naming an absolute path", () => {
+      const f = outside();
+      stageSnapshot({ sums: sumsOf(FILES) + `${sha("outside\n")}  ${f}\n` });
+    }],
+    ["a SHA256SUMS line with a .. path", () => {
+      outside();
+      stageSnapshot({ sums: sumsOf(FILES) + `${sha("outside\n")}  ../../outside-file\n` });
+    }],
+    ["a SHA256SUMS line naming a file outside the fixed set", () => {
+      const files = { ...FILES, "extra.txt": "extra\n" };
+      const root = stageSnapshot({ files });
+      expect(readFileSync(join(root, "extra.txt"), "utf8")).toBe("extra\n");
+    }],
+    ["a staged file missing from SHA256SUMS", () => {
+      stageSnapshot({ sums: sumsOf({ "data/ai-digest.db": FILES["data/ai-digest.db"], "sources.yaml": FILES["sources.yaml"], meta: FILES.meta }) });
+    }],
+    ["a SHA256SUMS line listing a file the snapshot lacks", () => {
+      stageSnapshot({ sums: sumsOf(FILES) + `${sha("x")}  digest/2026-W46.md\n` });
+    }],
+    ["a malformed SHA256SUMS line", () => {
+      stageSnapshot({ sums: sumsOf(FILES) + "not a checksum line\n" });
+    }],
+    ["no staged snapshot at all", () => {
+      mkdirSync(stagingDir(), { recursive: true });
+    }],
+    ["a missing backups directory", () => {
+      stageSnapshot();
+      rmSync(store(), { recursive: true });
+    }],
+  ];
+  it.each(refusals)("refuses %s: exit 3, nothing published, no stamp, no partial directory", (_label, arrange) => {
+    arrange();
+    const r = wrap(["backup"]);
+    expect(r.code).toBe(3);
+    expect(existsSync(stampFile())).toBe(false);
+    expect(r.out).not.toContain("published=");
+    if (existsSync(store())) expect(storeNames()).toEqual([]);
+  });
+
+  it("sweeps leftover backups/.partial.* directories in backup mode only", () => {
+    mkdirSync(join(store(), ".partial.old"));
+    writeFileSync(join(store(), ".partial.old", "f"), "x");
+    mkdirSync(join(store(), ".partial.keep-for-daily"));
+    wrap(["daily"]);
+    wrap(["check"]);
+    expect(storeNames()).toEqual([".partial.keep-for-daily", ".partial.old"]);
+    stageSnapshot();
+    expect(wrap(["backup"]).code).toBe(0);
+    expect(storeNames()).toEqual([NAME]);
+  });
+
+  it("takes no argument; a busy lock exits 3 and runs no container", () => {
+    expect(wrap(["backup", "x"]).code).toBe(2);
+    stageSnapshot();
+    const busy = wrap(["backup"], { STUB_FLOCK_EXIT: "1" });
+    expect([busy.code, busy.steps]).toEqual([3, []]);
+    expect(busy.out).toContain("run: mode=backup lock busy");
   });
 });
 

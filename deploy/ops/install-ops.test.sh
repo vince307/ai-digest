@@ -225,7 +225,7 @@ su ad-ops -s /bin/bash -c "sudo -n /usr/local/sbin/ad-deploy-root help" >/dev/nu
 pass "ad-deploy and ad-ops cannot run each other's root script"
 
 # --- Schedule (S-07): wrapper and units installed and verified offline; nothing enabled ---------------------------------
-UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service"
+UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service ai-digest-backup.service ai-digest-backup.timer"
 [[ "$(stat -c '%a %U:%G' /usr/local/sbin/ai-digest-run)" == "755 root:root" ]] || fail "ai-digest-run mode/owner"
 cmp -s "$SRC/../systemd/ai-digest-run.sh" /usr/local/sbin/ai-digest-run || fail "ai-digest-run content"
 for u in $UNITS; do
@@ -235,13 +235,13 @@ done
 # verify takes the services (and so the timers they trigger); the alert template through an instance name (plan review F5).
 verify_out="$(systemd-analyze verify --man=no \
   /etc/systemd/system/ai-digest-daily.service /etc/systemd/system/ai-digest-friday.service \
-  /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-portal.service /etc/systemd/system/ai-digest-daily.timer \
-  /etc/systemd/system/ai-digest-friday.timer /etc/systemd/system/ai-digest-check.timer \
+  /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-portal.service /etc/systemd/system/ai-digest-backup.service /etc/systemd/system/ai-digest-daily.timer \
+  /etc/systemd/system/ai-digest-friday.timer /etc/systemd/system/ai-digest-check.timer /etc/systemd/system/ai-digest-backup.timer \
   "ai-digest-alert@ai-digest-daily.service.service" 2>&1)" || fail "systemd-analyze verify exited non-zero: $verify_out"
 if grep -qE 'Unknown key|Unknown section|Failed to|not found|No such file' <<<"$verify_out"; then
   fail "systemd-analyze verify reported a problem: $verify_out"
 fi
-for t in daily friday check; do
+for t in daily friday check backup; do
   while IFS= read -r cal; do
     systemd-analyze calendar "$cal" >/dev/null 2>&1 || fail "systemd-analyze calendar rejects: $cal"
   done < <(sed -n 's/^OnCalendar=//p' "/etc/systemd/system/ai-digest-$t.timer")
