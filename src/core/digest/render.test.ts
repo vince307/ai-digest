@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DigestEntry } from "../db/digests";
 import type { Summary } from "../summarise/schema";
+import type { FailingSource } from "../db/source-health";
 import { renderDigest } from "./render";
 
 const BUILD = new Date("2026-11-13T05:00:00Z");
@@ -65,7 +66,7 @@ describe("renderDigest golden", () => {
         textComplete: null,
       },
     ];
-    const { text, counts } = renderDigest({ week: 46, buildDate: BUILD, entries, labels });
+    const { text, counts } = renderDigest({ week: 46, buildDate: BUILD, entries, labels, sources: [] });
     expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0, posts: 0 });
     expect(text).toBe(
       [
@@ -138,7 +139,7 @@ describe("renderDigest golden", () => {
 });
 
 describe("renderDigest edges", () => {
-  const one = (e: DigestEntry) => renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels }).text;
+  const one = (e: DigestEntry) => renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels, sources: [] }).text;
 
   it("omits empty sections", () => {
     expect(one(full("w1", "watch"))).not.toMatch(/Blogi|Przejrzeć|Pomiń|Bez transkryptu/);
@@ -165,21 +166,21 @@ describe("renderDigest edges", () => {
   });
   it("renders an unreadable summary as a link line under its verdict section", () => {
     const e = entry("w1", { summary: { ok: false, reason: "bad" }, verdict: "skim" });
-    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels });
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels, sources: [] });
     expect(r.text).toContain("## 👀 Przejrzeć\n\n- [Tytuł w1](https://www.youtube.com/watch?v=w1) — IndyDevDan · streszczenie nieczytelne\n");
     expect(r.counts).toMatchObject({ skim: 1, unreadable: 1 });
   });
   it("adds the Polish suffix only to an exhausted summary failure under Bez transkryptu", () => {
     const nt = (id: string, summaryFailed: boolean) =>
       entry(id, { section: "no_transcript", summary: null, verdict: null, summaryFailed });
-    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [nt("f1", true), nt("t1", false)], labels });
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [nt("f1", true), nt("t1", false)], labels, sources: [] });
     expect(r.text).toContain(
       "## ⚠️ Bez transkryptu\n\n- [Tytuł f1](https://www.youtube.com/watch?v=f1) — nie udało się streścić\n- [Tytuł t1](https://www.youtube.com/watch?v=t1)\n",
     );
     expect(r.counts.noTranscript).toBe(2);
   });
   it("renders an empty week with the fallback date", () => {
-    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [], labels });
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [], labels, sources: [] });
     expect(r.text).toBe(
       [
         "# AI Digest — tydzień 46 (9–15 listopada 2026)",
@@ -192,23 +193,23 @@ describe("renderDigest edges", () => {
     );
   });
   it("does not pad the week and ends with exactly one newline", () => {
-    const t = renderDigest({ week: 5, buildDate: BUILD, entries: [full("w1", "watch")], labels }).text;
+    const t = renderDigest({ week: 5, buildDate: BUILD, entries: [full("w1", "watch")], labels, sources: [] }).text;
     expect(t).toContain("tydzień 5 (");
     expect(t.endsWith("\n")).toBe(true);
     expect(t.endsWith("\n\n")).toBe(false);
   });
   it("takes the header range from the ISO week of the build date, not from item dates", () => {
     const old = full("w1", "watch", { publishedAt: "2026-10-20T10:00:00Z" });
-    expect(renderDigest({ week: 46, buildDate: BUILD, entries: [old], labels }).text).toContain(
+    expect(renderDigest({ week: 46, buildDate: BUILD, entries: [old], labels, sources: [] }).text).toContain(
       "# AI Digest — tydzień 46 (9–15 listopada 2026)\n",
     );
     const dec = new Date("2026-12-02T05:00:00Z");
-    expect(renderDigest({ week: 49, buildDate: dec, entries: [], labels }).text).toContain("(30 listopada – 6 grudnia 2026)");
+    expect(renderDigest({ week: 49, buildDate: dec, entries: [], labels, sources: [] }).text).toContain("(30 listopada – 6 grudnia 2026)");
   });
   it("puts a rule between a full entry and a line item, so the line never joins the Fragmenty list", () => {
     const bad = (id: string) =>
       entry(id, { summary: { ok: false, reason: "bad" }, verdict: "watch", publishedAt: "2026-11-06T10:00:00Z" });
-    const t = renderDigest({ week: 46, buildDate: BUILD, entries: [full("w1", "watch"), bad("u1"), bad("u2")], labels })
+    const t = renderDigest({ week: 46, buildDate: BUILD, entries: [full("w1", "watch"), bad("u1"), bad("u2")], labels, sources: [] })
       .text;
     expect(t).toContain("- 14:40 — y\n\n---\n\n- [Tytuł u1](https://www.youtube.com/watch?v=u1) — IndyDevDan · streszczenie nieczytelne\n- [Tytuł u2]");
   });
@@ -218,6 +219,7 @@ describe("renderDigest edges", () => {
       buildDate: BUILD,
       entries: [entry("w1", { sourceId: "UC2" })],
       labels: new Map([["UC2", "- dash"]]),
+      sources: [],
     }).text;
     expect(t).toContain("\n\n\\- dash · 24 min");
   });
@@ -239,7 +241,7 @@ describe("renderDigest posts", () => {
       { verdict: v },
     );
   const withPosts = (posts: DigestEntry[], videos: DigestEntry[] = []) =>
-    renderDigest({ week: 46, buildDate: BUILD, entries: [...videos, ...posts], labels });
+    renderDigest({ week: 46, buildDate: BUILD, entries: [...videos, ...posts], labels, sources: [] });
 
   it("renders Blogi after Pomiń and before Bez transkryptu; a skipped post goes to Pomiń", () => {
     const nt = entry("n1", { section: "no_transcript", summary: null, verdict: null });
@@ -301,7 +303,7 @@ describe("renderDigest posts", () => {
     const r = withPosts([post("p1", "watch"), post("p2", "skip")], [full("v1", "watch")]);
     expect(r.text).toContain("1 nowych · 1 warto obejrzeć · 0 przejrzeć · 0 pomiń · blogi: 2\n");
     expect(r.counts).toMatchObject({ watch: 1, skim: 0, skip: 0, posts: 2 });
-    const v = renderDigest({ week: 46, buildDate: BUILD, entries: [full("v1", "watch")], labels });
+    const v = renderDigest({ week: 46, buildDate: BUILD, entries: [full("v1", "watch")], labels, sources: [] });
     expect(v.text).not.toContain("blogi");
     expect(v.text).not.toContain("📝");
   });
@@ -329,5 +331,55 @@ describe("renderDigest posts", () => {
     expect(r.text).toContain("# AI Digest — tydzień 46 (9–15 listopada 2026)");
     expect(r.text).toContain("## 📝 Blogi\n\n### [Tytuł p1]");
     expect(r.text).toContain("0 nowych · 0 warto obejrzeć · 0 przejrzeć · 0 pomiń · blogi: 1");
+  });
+});
+
+describe("renderDigest: sources with errors", () => {
+  const src = (over: Partial<FailingSource> = {}): FailingSource => ({
+    source: "@IndyDevDan",
+    kind: "youtube",
+    problem: "failed",
+    since: "2026-11-07T04:00:00.000Z",
+    ...over,
+  });
+  const blog = src({ source: "https://www.latent.space/feed", kind: "blog", problem: "empty" });
+  const nt: DigestEntry = {
+    id: "n1",
+    title: "Bez napisów",
+    url: "https://www.youtube.com/watch?v=n1",
+    publishedAt: "2026-11-09T10:00:00Z",
+    durationSec: null,
+    sourceId: "UC1",
+    section: "no_transcript",
+    verdict: null,
+    summary: null,
+    summaryFailed: false,
+    textComplete: null,
+  };
+  const render = (entries: DigestEntry[], sources: FailingSource[]) =>
+    renderDigest({ week: 46, buildDate: BUILD, entries, labels, sources }).text;
+
+  it("lists failed and empty sources in the last section, after Bez transkryptu", () => {
+    const t = render([nt], [src(), blog]);
+    expect(t.endsWith(
+      "## ⚠️ Bez transkryptu\n\n- [Bez napisów](https://www.youtube.com/watch?v=n1)\n\n" +
+        "## ⚠️ Źródła z błędami\n\n" +
+        "- IndyDevDan (YouTube) — błąd pobierania od 2026-11-07\n" +
+        "- latent.space (blog) — pusty feed od 2026-11-07\n",
+    )).toBe(true);
+  });
+
+  it("renders the section in a week with no items, and none for an empty list", () => {
+    const t = render([], [src()]);
+    expect(t).toContain("Brak nowych pozycji");
+    expect(t).toContain("## ⚠️ Źródła z błędami\n\n- IndyDevDan (YouTube) — błąd pobierania od 2026-11-07\n");
+    expect(render([], [])).not.toContain("Źródła z błędami");
+  });
+
+  it("leaves every other line untouched, summary line included", () => {
+    const base = render([full("w1", "watch")], []);
+    const withSources = render([full("w1", "watch")], [src()]);
+    expect(withSources.startsWith(base.trimEnd())).toBe(true);
+    expect(withSources.split("\n")[2]).toBe("1 nowych · 1 warto obejrzeć · 0 przejrzeć · 0 pomiń");
   });
 });

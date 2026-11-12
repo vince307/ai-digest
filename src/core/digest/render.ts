@@ -1,4 +1,5 @@
 import type { DigestEntry } from "../db/digests";
+import type { FailingSource } from "../db/source-health";
 import type { Verdict } from "../summarise/schema";
 import { blogLabel } from "../summarise/input";
 import { isoWeekRange, warsawDate } from "./week";
@@ -8,6 +9,7 @@ export interface RenderModel {
   buildDate: Date;
   entries: DigestEntry[];
   labels: Map<string, string>;
+  sources: FailingSource[];
 }
 
 export interface RenderCounts {
@@ -169,6 +171,16 @@ export function renderDigest(model: RenderModel): { text: string; counts: Render
   section(
     "⚠️ Bez transkryptu",
     noTranscript.map((e) => ({ full: false, text: `- ${link(e)}${e.summaryFailed ? SUMMARY_FAILED : ""}` })),
+  );
+
+  section(
+    "⚠️ Źródła z błędami",
+    model.sources.map((f) => ({
+      full: false,
+      text:
+        `- ${f.kind === "youtube" ? f.source.replace(/^@/, "") : blogLabel(f.source)} (${f.kind === "youtube" ? "YouTube" : "blog"})` +
+        ` — ${f.problem === "empty" ? "pusty feed" : "błąd pobierania"} od ${warsawDate(f.since)}`,
+    })),
   );
 
   return { text: `${blocks.join("\n\n")}\n`, counts };

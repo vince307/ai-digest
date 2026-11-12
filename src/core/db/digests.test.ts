@@ -553,3 +553,15 @@ describe("posts", () => {
     expect(store.eligible(NOW).oldestHeld).toBe("2026-11-02T00:00:00Z");
   });
 });
+
+describe("previousBuiltAt", () => {
+  it("is the latest built_at of weeks before the given one, null when none", () => {
+    expect(store.previousBuiltAt("2026-W46")).toBeNull();
+    store.saveDigest("2026-W45", "digest/2026-W45.md", new Date("2026-11-06T05:00:00Z"));
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.saveDigest("2026-W47", "digest/2026-W47.md", LATER);
+    expect(store.previousBuiltAt("2026-W46")).toBe("2026-11-06T05:00:00.000Z");
+    expect(store.previousBuiltAt("2026-W47")).toBe(NOW.toISOString());
+    expect(store.previousBuiltAt("2026-W45")).toBeNull();
+  });
+});

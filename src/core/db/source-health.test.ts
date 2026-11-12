@@ -67,3 +67,44 @@ describe("source health store: record", () => {
     expect(db.prepare("SELECT source FROM source_health").all()).toEqual([{ source: "https://a.example/feed" }]);
   });
 });
+
+describe("source health store: failing", () => {
+  const PREV = "2026-11-08T05:00:00.000Z";
+  const A = "https://a.example/feed";
+  const B = "https://b.example/feed";
+
+  it("lists a source with a problem checked after prev and no ok since", () => {
+    const store = createSourceHealthStore(db);
+    store.record([okCheck(A), failed(B)], T1); // T1 < PREV
+    store.record([failed(A), failed(B)], T2); // T2 > PREV
+    expect(store.failing(PREV)).toEqual([
+      { source: B, kind: "blog", problem: "failed", since: T1 },
+      { source: A, kind: "blog", problem: "failed", since: T2 },
+    ]);
+  });
+
+  it("does not list a source that was ok after prev, even when it failed later", () => {
+    const store = createSourceHealthStore(db);
+    store.record([failed(A)], T1);
+    store.record([okCheck(A)], T2);
+    expect(store.failing(PREV)).toEqual([]);
+    store.record([failed(A)], T3);
+    expect(store.failing(PREV)).toEqual([]);
+  });
+
+  it("does not list a source last checked before prev", () => {
+    const store = createSourceHealthStore(db);
+    store.record([failed(A)], T1);
+    expect(store.failing(PREV)).toEqual([]);
+  });
+
+  it("with no previous digest lists only sources never ok, shows empty, orders by since then source", () => {
+    const store = createSourceHealthStore(db);
+    store.record([okCheck(A), failed(B)], T1);
+    store.record([failed(A), failed(B), empty("https://c.example/feed"), failed("https://0.example/feed")], T2);
+    store.record([failed(A), failed(B), empty("https://c.example/feed"), failed("https://0.example/feed")], T3);
+    const got = store.failing(null);
+    expect(got.map((f) => f.source)).toEqual([B, "https://0.example/feed", "https://c.example/feed"]);
+    expect(got[2]).toMatchObject({ problem: "empty", since: T2 });
+  });
+});

@@ -8,7 +8,16 @@ export interface SourceCheck {
   reason: string | null;
 }
 
+export interface FailingSource {
+  source: string;
+  kind: "youtube" | "blog";
+  problem: "failed" | "empty";
+  since: string;
+}
+
 export interface SourceHealthStore {
+  /** Sources that failed or answered empty on every check since `prev` (the previous digest's `built_at`). */
+  failing(prev: string | null): FailingSource[];
   /** Upserts every check and drops the rows of sources not in `checks`, in one transaction. */
   record(checks: SourceCheck[], now: string): void;
 }
@@ -44,5 +53,17 @@ export function createSourceHealthStore(db: Db): SourceHealthStore {
     const keep = new Set(checks.map((c) => c.source));
     for (const source of sources.all() as string[]) if (!keep.has(source)) remove.run(source);
   });
-  return { record: (checks, now) => run(checks, now) };
+  const failingSince = db.prepare(
+    `SELECT source, kind, problem, problem_since AS since FROM source_health
+     WHERE problem IS NOT NULL AND last_checked_at > @prev AND (last_ok_at IS NULL OR last_ok_at <= @prev)
+     ORDER BY problem_since, source`,
+  );
+  const neverOk = db.prepare(
+    `SELECT source, kind, problem, problem_since AS since FROM source_health
+     WHERE problem IS NOT NULL AND last_ok_at IS NULL ORDER BY problem_since, source`,
+  );
+  return {
+    failing: (prev) => (prev === null ? neverOk.all() : failingSince.all({ prev })) as FailingSource[],
+    record: (checks, now) => run(checks, now),
+  };
 }

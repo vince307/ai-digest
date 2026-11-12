@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { writeFileAtomic } from "./fs-atomic";
 import { openDatabase, type Db } from "./db/open";
 import { createDigestStore } from "./db/digests";
+import { createSourceHealthStore } from "./db/source-health";
 import { isoWeek } from "./digest/week";
 import { renderDigest } from "./digest/render";
 import { scrubUserinfo } from "./transcripts/types";
@@ -60,9 +61,10 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       store.saveDigest(week.label, relPath, now);
       store.claim(week.label, eligible.ready, now);
       const entries = store.entries(week.label);
-      const { text, counts } = renderDigest({ week: week.week, buildDate: now, entries, labels });
+      const sources = createSourceHealthStore(db).failing(store.previousBuiltAt(week.label));
+      const { text, counts } = renderDigest({ week: week.week, buildDate: now, entries, labels, sources });
       deps.writeFile(join(deps.root, relPath), text);
-      return { eligible, entries, counts };
+      return { eligible, entries, counts, sources };
     });
     const built = build.immediate();
     if ("sendStartedAt" in built) {
@@ -74,7 +76,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       );
       return 0;
     }
-    const { eligible, entries, counts } = built;
+    const { eligible, entries, counts, sources } = built;
 
     // Entries that turned unreadable after being claimed count as skipped too.
     const skipped = eligible.invalid.length + counts.unreadable;
@@ -82,7 +84,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     const held = Object.values(eligible.held).reduce((a, b) => a + b, 0);
     deps.out(
       `build-digest: week=${week.label} file=${relPath} added=${eligible.ready.length} listed=${entries.length} ` +
-        `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped} posts=${counts.posts}`,
+        `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped} posts=${counts.posts} sources_failing=${sources.length}`,
     );
     deps.out(
       `held: ${Object.entries(eligible.held)
