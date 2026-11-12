@@ -43,7 +43,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | ID   | Change ID                   | Outcome (właściciel może …)                                                         | Prerequisites | PRD refs                         | Status   |
 | ---- | --------------------------- | ----------------------------------------------------------------------------------- | ------------- | -------------------------------- | -------- |
 | F-01 | portal-walking-skeleton     | (foundation) pusty portal działa na serwerze pod publicznym adresem z HTTPS, wdrażany tą samą bramką co silnik | —             | Constraints: środowisko, NFR: dostęp | done |
-| F-02 | db-offsite-backup           | (foundation) baza ma regularną kopię poza serwerem ze sprawdzonym odtworzeniem      | —             | FR-016, NFR: kopia bazy          | ready    |
+| F-02 | db-offsite-backup           | (foundation) baza ma regularną kopię poza serwerem ze sprawdzonym odtworzeniem      | —             | FR-016, NFR: kopia bazy          | planning |
 | S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | proposed |
 | S-02 | run-and-source-status       | zobaczyć stan ostatnich przebiegów, źródeł i tego, co czeka                         | S-01          | FR-002, US-01, FR-014, FR-015    | proposed |
 | S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | proposed |
@@ -103,7 +103,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Unknowns:**
   - Gdzie leży kopia poza serwerem i jak często powstaje? — Owner: właściciel. Block: no (decyzja w planie).
 - **Risk:** Wcześnie, bo PRD stawia kopię jako warunek pierwszego zapisu; ryzyko: kopia, której odtworzenia nikt nie sprawdził — stąd próba odtworzenia w zakresie.
-- **Status:** ready
+- **Status:** planning
 
 ## Slices
 
