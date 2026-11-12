@@ -617,11 +617,11 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 
 #### Automated
 
-- [ ] 4.1 Red first: the 0/0 channels ok case fails against today's regex, other wrapper cases pass
-- [ ] 4.2 Green: deploy/systemd tests pass
-- [ ] 4.3 Deliberate breaks ([0-9]+ restored, left guard dropped) go red and are restored
-- [ ] 4.4 Shellcheck on ai-digest-run.sh exits 0
-- [ ] 4.5 Local gate green (baseline + 1 file + delta)
+- [x] 4.1 Red first: the 0/0 channels ok case fails against today's regex, other wrapper cases pass — 4e8f1be
+- [x] 4.2 Green: deploy/systemd tests pass — 4e8f1be
+- [x] 4.3 Deliberate breaks ([0-9]+ restored, left guard dropped) go red and are restored — 4e8f1be
+- [x] 4.4 Shellcheck on ai-digest-run.sh exits 0 — 4e8f1be
+- [x] 4.5 Local gate green (baseline + 1 file + delta) — 4e8f1be
 
 #### Manual
 
