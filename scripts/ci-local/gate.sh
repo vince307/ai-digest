@@ -15,6 +15,10 @@ step pnpm install --frozen-lockfile
 pnpm install --frozen-lockfile
 step pnpm lint
 pnpm lint
+step pnpm format:check
+pnpm format:check
+step audit
+scripts/audit-prod.sh
 step typegen
 pnpm exec next typegen
 step tsc

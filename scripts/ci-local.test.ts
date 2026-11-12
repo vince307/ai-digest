@@ -587,6 +587,8 @@ describe("job gate body", () => {
     };
     fake(join(bin, "corepack"), 'echo "corepack $*" >>"$STUB_DIR/tool-calls"');
     fake(join(bin, "pnpm"), 'echo "pnpm $*" >>"$STUB_DIR/tool-calls"\n[[ "$*" == *"next typegen"* ]] && exit 1\nexit 0');
+    mkdirSync(join(work, "scripts"), { recursive: true });
+    fake(join(work, "scripts/audit-prod.sh"), "exit 0");
     fake(join(work, "node_modules/.bin/vitest"), 'echo "vitest $*" >>"$STUB_DIR/tool-calls"');
     const r = spawnSync("/bin/bash", [join(stub, "gate-copy.sh")], {
       cwd: stub,
@@ -598,6 +600,56 @@ describe("job gate body", () => {
     expect(recorded).toContain("next typegen");
     expect(recorded).not.toContain("tsc");
     expect(recorded).not.toContain("vitest");
+  });
+
+  // Runs the gate body with a fake pnpm and a fake scripts/audit-prod.sh; `failing` names the call that exits 1.
+  const runGate = (failing: "none" | "format:check" | "audit") => {
+    const work = join(stub, "work");
+    const bin = join(stub, "gatebin");
+    mkdirSync(join(work, "node_modules/.bin"), { recursive: true });
+    mkdirSync(join(work, "scripts"), { recursive: true });
+    mkdirSync(bin);
+    const body = readFileSync(join(root, "scripts/ci-local/gate.sh"), "utf8").replace("cd /work", `cd ${work}`);
+    writeFileSync(join(stub, "gate-copy.sh"), body);
+    const fake = (path: string, script: string) => {
+      writeFileSync(path, `#!/bin/bash\n${script}\n`);
+      chmodSync(path, 0o755);
+    };
+    fake(join(bin, "corepack"), 'echo "corepack $*" >>"$STUB_DIR/tool-calls"');
+    fake(join(bin, "pnpm"), `echo "pnpm $*" >>"$STUB_DIR/tool-calls"\n[[ "$*" == *"format:check"* && "${failing}" == format:check ]] && exit 1\nexit 0`);
+    fake(join(work, "scripts/audit-prod.sh"), `echo "audit-prod" >>"$STUB_DIR/tool-calls"\n[[ "${failing}" == audit ]] && exit 1\nexit 0`);
+    fake(join(work, "node_modules/.bin/vitest"), 'echo "vitest $*" >>"$STUB_DIR/tool-calls"');
+    return spawnSync("/bin/bash", [join(stub, "gate-copy.sh")], {
+      cwd: stub,
+      encoding: "utf8",
+      env: { ...runEnv(), PATH: `${bin}:${process.env.PATH}` } as NodeJS.ProcessEnv,
+    });
+  };
+
+  it("runs the format check and the production audit between lint and typegen, in that order", () => {
+    const r = runGate("none");
+    expect(r.status).toBe(0);
+    const markers = r.stdout.split("\n").filter((l) => l.startsWith("::: "));
+    const at = (m: string) => markers.indexOf(m);
+    expect(at("::: pnpm lint")).toBeGreaterThanOrEqual(0);
+    expect(at("::: pnpm format:check")).toBe(at("::: pnpm lint") + 1);
+    expect(at("::: audit")).toBe(at("::: pnpm format:check") + 1);
+    expect(at("::: typegen")).toBe(at("::: audit") + 1);
+    expect(read("tool-calls")).toContain("audit-prod");
+  });
+
+  it("fails the job on a failing format check and never reaches the audit or typegen", () => {
+    const r = runGate("format:check");
+    expect(r.status).not.toBe(0);
+    const recorded = read("tool-calls");
+    expect(recorded).not.toContain("audit-prod");
+    expect(recorded).not.toContain("next typegen");
+  });
+
+  it("fails the job on a failing audit and never reaches typegen", () => {
+    const r = runGate("audit");
+    expect(r.status).not.toBe(0);
+    expect(read("tool-calls")).not.toContain("next typegen");
   });
 });
 
