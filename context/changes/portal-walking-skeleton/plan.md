@@ -744,12 +744,12 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Automated
 
-- [x] 4.1 Red first: new wrapper and unit cases fail, other files pass
-- [x] 4.2 Green: deploy/systemd and deploy/ops tests pass
-- [x] 4.3 install-ops.test.sh in Docker ends ALL PASSED with systemd units verified
-- [x] 4.4 shellcheck exits 0
-- [x] 4.5 Deliberate breaks (bare publish, volume, oneshot unit, installer enabling) go red and are restored
-- [x] 4.6 Local gate green (baseline, +0 files, tests + delta)
+- [x] 4.1 Red first: new wrapper and unit cases fail, other files pass — 2a50648
+- [x] 4.2 Green: deploy/systemd and deploy/ops tests pass — 2a50648
+- [x] 4.3 install-ops.test.sh in Docker ends ALL PASSED with systemd units verified — 2a50648
+- [x] 4.4 shellcheck exits 0 — 2a50648
+- [x] 4.5 Deliberate breaks (bare publish, volume, oneshot unit, installer enabling) go red and are restored — 2a50648
+- [x] 4.6 Local gate green (baseline, +0 files, tests + delta) — 2a50648
 
 #### Manual
 
