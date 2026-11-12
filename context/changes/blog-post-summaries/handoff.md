@@ -1,18 +1,18 @@
 # Handoff — `blog-post-summaries` (slice S-09)
 
-Written by the `/10x-tdd blog-post-summaries phase 3` step of run `2026-11-11-audit-fixes-s09`. Phases 1 (`d9b4604`), 2 (`2219349`) and 3 are committed;
-phases 4–5 are open. The one thing not to get wrong: the `fetch` channel line stays the LAST line and byte-identical;
-Phase 4 claims posts; the three summarise line shapes the wrapper reads (`^stopped: `, `record=failed`, `count=failed`) are unchanged.
+Written by the `/10x-implement blog-post-summaries phase 5` step of run `2026-11-11-audit-fixes-s09`. Phases 1 (`d9b4604`), 2 (`2219349`), 3 and 4 (`335f7ac`) are committed;
+phase 5 is open. The one thing not to get wrong: the `fetch` channel line stays the LAST line and byte-identical;
+Phase 4 (done) claims posts; the three summarise line shapes the wrapper reads (`^stopped: `, `record=failed`, `count=failed`) are unchanged.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/blog-post-summaries`, cut from `main` at `c104115` |
-| Commits | identity, research, plan, plan review, `d9b4604` phase 1, handoff, phase 2 (p2), phase 3 (p3) |
+| Commits | identity, research, plan, plan review, `d9b4604` phase 1, handoff, phase 2 (p2), phase 3 (p3), phase 4 `335f7ac` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` is not set by this step (left at `plan_reviewed`; skill step 5 is a no-op for the run) |
-| `## Progress` rows remaining | 20 (`grep -c '^- \[ \]' plan.md`): 1.1–1.6, 2.1–2.6, 3.1–3.5 ticked; 1.7, 2.7, 2.8, 3.6 `[reviewer]` left |
+| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`): 1.1–1.6, 2.1–2.6, 3.1–3.5, 4.1–4.4 ticked; 1.7, 2.7, 2.8, 3.6, 4.5 `[reviewer]` left |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -44,26 +44,25 @@ Phase 4 claims posts; the three summarise line shapes the wrapper reads (`^stopp
 
 | Command | Result |
 |---|---|
-| RED (stubs for `waitingPosts`, `buildPostMessage`, `blogLabel`) | assertion failures, e.g. `AssertionError: expected [ 'video' ] to deeply equal [ 'video', 'post', 'post' ]`, `expected [] to have a length of 15 but got +0`; 36 red, other files green |
-| GREEN `vitest run --passWithNoTests` (sandbox off) | 50 files / 1113 tests (after p2 50 / 1089: +0 files, +24 tests) |
-| `pnpm lint`, `tsc --noEmit`, `pnpm build` | clean / clean / clean |
-| Break 1: posts before videos | red: 3 cases (order, rule R across kinds, streak) |
-| Break 2: cap removed | red: the 16-post case only |
-| Break 3: post failure printed as `video=` | red: item-failure and aged-failure post cases. Meta: the prefix is proved for the batch failed line only; counted/exhausted prefixes are covered by their own cases |
-| Break 4: empty note when no videos | red: 6 posts-only cases |
-| Image build | not run (phase does not name it; `summarise-post.md` is under `src/core`, which the Dockerfile copies whole; `defaultRunSummariseDeps` loads it eagerly) |
+| RED (types and stubs: `oldestHeld: null`, `textComplete: null`, `counts.posts` 0) | 14 red, assertion failures, e.g. `AssertionError: expected [] to deeply equal [ { …(2) } ]` (post ready), `expected null to be '2026-11-02T00:00:00Z'` (oldestHeld), `expected -1 to be greater than 98` (Blogi heading missing); one case first red by my own wrong column name in a fixture, fixed |
+| GREEN `vitest run --passWithNoTests` (sandbox off) | 50 files / 1126 tests (after p3 50 / 1113: +0 files, +13 tests) |
+| `pnpm lint`, `next typegen` + `tsc --noEmit`, `pnpm build` | clean / clean / clean |
+| Break 1: post `watch` counted into `counts.watch` | red: 4 cases (subject case in compose.test, header cases, build line) |
+| Break 2: Blogi rendered after Bez transkryptu | red: the order case only |
+| Break 3: ` · blogi: N` always appended | red: golden, empty week, video-only byte-identity case |
+| Break 4: ` oldest=` dropped from `held:` | red: 2 `run-build-digest` cases. Meta: the db-level `oldestHeld` is proved by its own `digests.test.ts` case, not by this break |
+| Image build | not run (no Dockerfile or deploy change) |
 | E2E | skipped (`Full e2e in phase gate: no`, E2E=off) |
-| Existing assertions changed on purpose | header `toBe`/`toEqual` gain ` posts_waiting=0 posts_exhausted=0`, summary lines gain ` posts_deferred=0`; `findInput` video result gains `kind`; the `post` item in "explains why not" is now `too_old` |
-| Wrapper-read lines | unchanged: `^stopped: `, `record=failed`, `count=failed`; usage string now `[<video-id>\|<post-id>]` |
+| Existing assertions changed on purpose | build line gains ` posts=0`; `held:` line asserted with `oldest=`; `eligible` result gains `oldestHeld`; the "ignores posts" case now uses a `too_old` post (an accepted post without a row is held `no_row`); fixtures gain `textComplete: null`; golden counts gain `posts: 0` |
 
 ## 4. Next command
 
-`/10x-tdd blog-post-summaries phase 4`
+`/10x-implement blog-post-summaries phase 5`
 
 ## 5. Open
 
-- Phase 4 next (claim posts in the digest, „📝 Blogi”, DG-1).
-- Reviewer rows 1.7, 2.7 (needs `ci-local` image log), 2.8, 3.6; human rows 5.8-5.11 unchanged (5.11 = wrapper reinstall).
+- Phase 5 next (docs, follow-ups, seam sweep, owner rows; Driver impl). AGENTS.md must mention the `posts=` / `oldest=` suffixes of `build-digest`.
+- Reviewer rows 1.7, 2.7 (needs `ci-local` image log), 2.8, 3.6, 4.5; human rows 5.8-5.11 unchanged (5.11 = wrapper reinstall).
 - Risks: server egress to blog hosts untested; a short post with no marker still costs one page GET (cap 10 per run);
   a capped post is stored `complete = 0` even if its feed text looked complete (plan wording), with `detail 'page not tried (cap)'`.
 
@@ -85,3 +84,5 @@ Phase 4 claims posts; the three summarise line shapes the wrapper reads (`^stopp
 - T7 — Phase 3 manual gate, commit message and next-phase prompts decided in place; committed the planned paths only.
 - T8 — `FindInputResult` keeps the reason `not_accepted_video` (now also for a non-accepted post) and adds `kind`; a post with no `post_texts` row is `no_ok_transcript` with status `none`, printed `no stored text`. Would change: a reviewer wanting a renamed reason.
 - T9 — `buildPostMessage` takes `SummaryInputRow & { complete }` and derives `Blog:` from `sourceId` via `blogLabel`; the trim notice reuses the transcript wording. Would change: a post-specific trim notice.
+- T10 — Phase 4 manual gate, commit message and next-phase prompts decided in place; committed the planned paths only. `DigestEntry.textComplete` is required (not optional); fixtures updated.
+- T11 — Posts render in one „📝 Blogi” section: watch and skim as full entries, skip as lines, failed („nie udało się streścić”) last; an unreadable post is a line in its verdict group (like videos) and counts into `unreadable`. The partial-text suffix is not added to failed or unreadable lines. `blogi: <n>` counts every listed post. Posts-only date range shows the single build/post date as the video path does. Would change: owner wanting the suffix on failed lines.
