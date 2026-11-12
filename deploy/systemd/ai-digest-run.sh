@@ -3,7 +3,7 @@
 # /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | alert <unit>.
 #   daily   check-mail (SMTP connect + auth, no mail), fetch, transcripts, summarise (each step runs whatever an
 #           earlier one exited); lock wait 1800 s. Alert rule: the run alerts (a line `alert=yes reasons=<list>`, exit
-#           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N channels
+#           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
 #           ok` or a `blogs: 0/N feeds ok` line, a transcripts or summarise `stopped: ` line, a `record=failed`/`count=failed` line (database write),
 #           or a skipped transcripts step; exit 1 from single items is a success (the daily unit has
 #           SuccessExitStatus=1). On `alert=no` it writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600),
@@ -303,7 +303,7 @@ daily_alerts() {
   ((rc == 1)) || return 0
   case "$name" in
     fetch)
-      if grep -qE '(^|[^0-9])0/[0-9]+ channels ok' "$OUT_FILE"; then
+      if grep -qE '(^|[^0-9])0/[1-9][0-9]* channels ok' "$OUT_FILE"; then
         add_reason fetch-all-failed
       fi
       if grep -qE '^blogs: 0/[1-9][0-9]* feeds ok' "$OUT_FILE"; then
