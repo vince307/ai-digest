@@ -10,7 +10,7 @@ Written by the `/10x-implement db-offsite-backup phase 5` step of run 2026-11-12
 | Commits | identity, research, plan, plan review, `35d08bb` (p1), `9607bbb` (p2), `c7bf340` (p3), `93fdf98` (p4), `3528be0` (docs, p5), then a close-out docs commit with this handoff |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implemented` |
-| `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): 5.7 [reviewer] and 5.8–5.15 [human], plus 4.6 [reviewer] and earlier [reviewer]/[human] rows if any |
+| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`): [reviewer] 1.7, 1.8, 2.7, 2.8, 3.6, 3.7, 4.6, 5.7 and [human] 5.8–5.15 |
 | Working tree | clean after the close-out commit |
 
 ## 2. Artifacts
