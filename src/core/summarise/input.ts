@@ -90,6 +90,8 @@ export function blogLabel(feedUrl: string): string {
 // Same neutralisation as for transcripts, for the `<post>` fence.
 const neutralisePost = (s: string) => s.replace(/<\s*(\/?)\s*post\b[^>]*>/gi, "[$1post]");
 
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
 export function buildPostMessage(input: SummaryInputRow & { complete: boolean }): {
   message: string;
   inputChars: number;
@@ -97,10 +99,10 @@ export function buildPostMessage(input: SummaryInputRow & { complete: boolean })
 } {
   const { text, trimmed } = trimTranscript(neutralisePost(input.text));
   const message = [
-    `Tytuł: ${input.title}`,
+    `Tytuł: ${neutralisePost(oneLine(input.title))}`,
     `Blog: ${blogLabel(input.sourceId)}`,
     `Data publikacji: ${input.publishedAt.slice(0, 10)}`,
-    `URL: ${input.url}`,
+    `URL: ${neutralisePost(oneLine(input.url))}`,
     `Tekst: ${input.complete ? "pełny" : "tylko fragment"}`,
     "",
     `<post>\n${text}\n</post>`,

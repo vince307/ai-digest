@@ -8,6 +8,8 @@ export interface FeedEntry {
   publishedAt: string;
   /** The body markup as the feed carries it; null when the entry has no body field. */
   html: string | null;
+  /** The entry carries an audio/media enclosure (RSS `<enclosure>`, Atom `link rel="enclosure"`). */
+  enclosure: boolean;
 }
 
 export const NOT_A_FEED = "not an RSS/Atom feed";
@@ -71,6 +73,7 @@ function atomEntry(e: Node): FeedEntry {
     link,
     publishedAt: iso(e.published, e.updated),
     html: body(e.content, e.summary),
+    enclosure: ((Array.isArray(e.link) ? e.link : []) as Node[]).some((l) => l["@_rel"] === "enclosure"),
   };
 }
 
@@ -82,6 +85,7 @@ function rssItem(e: Node): FeedEntry {
     link,
     publishedAt: iso(e.pubDate, e["dc:date"]),
     html: body(e["content:encoded"], e.description),
+    enclosure: e.enclosure !== undefined,
   };
 }
 

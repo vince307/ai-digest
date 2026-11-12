@@ -22,6 +22,8 @@ export type BlogReport =
       page: number;
       /** Why an answering feed carries nothing usable (no entries, or all skipped); null for a normal feed. */
       empty: string | null;
+      /** Enclosure (podcast) items dropped because the same feed carries the article they repeat. */
+      twins: number;
     }
   | { url: string; status: "failed"; reason: string };
 
@@ -46,9 +48,40 @@ interface PageBudget {
   left: number;
 }
 
-/** `post-` and the first 16 hex of sha256(guid || link); never matches a YouTube id. */
-export function postId(entry: Pick<FeedEntry, "guid" | "link">): string {
-  return `post-${createHash("sha256").update(entry.guid || entry.link).digest("hex").slice(0, 16)}`;
+/**
+ * `post-` and the first 16 hex of sha256 over the key (guid || link); never matches a YouTube id. A key that is
+ * not an absolute URL/URI is scoped by the feed URL, so two feeds reusing guid `1` cannot collide; every id built
+ * from a URL or URI guid is unchanged.
+ */
+export function postId(entry: Pick<FeedEntry, "guid" | "link">, feedUrl: string): string {
+  const key = entry.guid || entry.link;
+  const material = URL.canParse(key) ? key : `${feedUrl}\n${key}`;
+  return `post-${createHash("sha256").update(material).digest("hex").slice(0, 16)}`;
+}
+
+const TWIN_WINDOW_MS = DAY_MS;
+
+const normTitle = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/^\s*\[[^\]]*\]\s*/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+const titleTail = (title: string) => {
+  const parts = title.replace(/^\s*\[[^\]]*\]\s*/, "").split(/ [—-] /);
+  return parts.length > 1 ? normTitle(parts[parts.length - 1]) : "";
+};
+
+function isTwin(enclosed: FeedEntry, article: FeedEntry): boolean {
+  const a = Date.parse(enclosed.publishedAt);
+  const b = Date.parse(article.publishedAt);
+  if (Number.isNaN(a) || Number.isNaN(b) || Math.abs(a - b) > TWIN_WINDOW_MS) return false;
+  const x = normTitle(enclosed.title);
+  const y = normTitle(article.title);
+  if (x !== "" && y !== "" && (x.includes(y) || y.includes(x))) return true;
+  const tail = titleTail(enclosed.title);
+  return tail !== "" && tail === titleTail(article.title);
 }
 
 /**
@@ -101,10 +134,14 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
   }
   const cls = classifyFeedStatus(got.status);
   if (cls !== "ok") throw new Error(`HTTP ${got.status}${cls === "transient" ? ", transient" : ""}`);
-  const { entries } = parseFeed(got.body);
+  const { entries: parsedEntries } = parseFeed(got.body);
+  // Twin rule: an enclosure item repeating an article of the same feed is dropped, known entries included.
+  const articles = parsedEntries.filter((e) => !e.enclosure);
+  const entries = parsedEntries.filter((e) => !(e.enclosure && articles.some((a) => isTwin(e, a))));
+  const twins = parsedEntries.length - entries.length;
 
   const empty =
-    entries.length === 0 ? "no entries" : null; // all-skipped is decided after the entry loop
+    parsedEntries.length === 0 ? "no entries" : null; // all-skipped is decided after the entry loop
   const current = now();
   // First fetch of a feed: nothing before the previous digest (or 7 days), never older than max_age_days.
   const first = !store.hasSource(url);
@@ -113,6 +150,7 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
   const cutoff = Math.max(Number.isNaN(sinceDigest) ? 0 : sinceDigest, current.getTime() - maxAge * DAY_MS);
 
   const report = { added: 0, accepted: 0, tooOld: 0, skipped: 0, incomplete: 0, page: 0 };
+  const incompleteLines: string[] = [];
   const rows: { entry: FeedEntry; id: string; old: boolean }[] = [];
   const seen = new Set<string>();
   for (const parsed of entries) {
@@ -122,7 +160,7 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
       continue;
     }
     const entry = { ...parsed, link };
-    const id = postId(entry);
+    const id = postId(entry, url);
     if (seen.has(id)) continue;
     seen.add(id);
     const old = first
@@ -191,13 +229,17 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
       }
       report.accepted++;
       const t = texts.get(id)!;
-      if (!t.complete) report.incomplete++;
+      if (!t.complete) {
+        report.incomplete++;
+        incompleteLines.push(`post=${id} incomplete detail="${t.detail ?? ""}"`);
+      }
       postTexts.insert({ itemId: id, ...t, fetchedAt: current.toISOString() });
     }
   });
 
+  for (const line of incompleteLines) deps.log.info(line);
   deps.log.info(
-    `${url}: ${report.added} new (${report.accepted} accepted) too_old=${report.tooOld} skipped=${report.skipped} incomplete=${report.incomplete} page=${report.page}`,
+    `${url}: ${report.added} new (${report.accepted} accepted) too_old=${report.tooOld} skipped=${report.skipped} incomplete=${report.incomplete} page=${report.page} twins=${twins}`,
   );
-  return { url, status: "ok", ...report, empty: emptyReason };
+  return { url, status: "ok", ...report, empty: emptyReason, twins };
 }
