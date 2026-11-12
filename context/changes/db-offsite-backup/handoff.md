@@ -1,27 +1,29 @@
 # Handoff — `db-offsite-backup` (slice F-02)
 
-Written by the `/10x-new` step of run 2026-11-12-f01-f02: the change folder exists with `change.md` (status `new`),
-a roadmap-claim correction table, the follow-ups this slice meets and the owner inputs. Nothing is researched or
-planned yet. The next agent must not get this wrong: the database is live SQLite in WAL mode written on a schedule —
-a copy is consistent only through SQLite's online backup / `VACUUM INTO` under the wrapper's `flock`, never a raw
-`cp`; and every root step on the server or on the home device is a maintainer runbook step.
+Written by the `/10x-research` step of run 2026-11-12-f01-f02: `research.md` answers snapshot, transfer, restore
+proof, staleness and maintainer steps, and proposes five phases; nothing is planned or implemented yet. The next agent
+must not get this wrong: the snapshot is `VACUUM INTO` from a **read-only** connection (never `openDatabase`, which
+migrates the live file), taken under the wrapper's `.run.lock` by a new `backup` mode at 03:30; the server never holds
+a credential for the Pi (the Pi pulls through a no-sudo forced-command account), and every root step on the server or
+the Pi is a maintainer runbook step.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/db-offsite-backup`, cut from `main` at `544f14e` |
-| Commits | 1 on the branch: `docs(db-offsite-backup): change identity (autonomous run)` |
+| Commits | 2 on the branch after this step: `docs(db-offsite-backup): change identity (autonomous run)`, `docs(db-offsite-backup): research` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (only the two files below were staged) |
+| Working tree | clean after the commit (only the three files below staged) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/db-offsite-backup/change.md` | Identity, roadmap claim vs repo table, "Migration expected? No", triggered follow-ups, owner inputs, `## Autonomous decisions` |
+| `context/changes/db-offsite-backup/research.md` | Research: snapshot method (experiment table), lock/schedule, server layout, `ad-backup` pull account, Pi side, restore proof, staleness, maintainer steps, proposed phases |
+| `context/changes/db-offsite-backup/change.md` | Frontmatter only: `status: preparing`, `updated` (body unchanged) |
 | `context/changes/db-offsite-backup/handoff.md` | This file |
 
 ## 3. Verification
@@ -29,42 +31,41 @@ a copy is consistent only through SQLite's online backup / `VACUUM INTO` under t
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/db-offsite-backup` |
-| change-id kebab-case + uniqueness (`context/changes/`, `context/archive/`) | ok, no collision |
-| `grep -ri backup src deploy scripts Dockerfile` | no hit (no backup code exists) |
-| `src/core/db/open.ts` `openDatabase` | `journal_mode = WAL` confirmed |
-| `ls src/core/db/migrations` | `0001`…`0008`, matches the roadmap baseline |
+| Scratch experiment `node …/scratchpad/exp.mjs …/scratchpad/exp1` (session scratchpad, never `data/`) | `backup()` and `VACUUM INTO` both copied 5 000 committed rows, skipped the uncommitted one, `integrity_check` ok; copy `journal_mode` `wal` vs `delete`; `VACUUM INTO` refuses an existing target; read-only source works |
+| `select sqlite_version()` via repo `better-sqlite3` 13.0.3 | `3.53.4` |
+| `metadata-guard.mjs inspect` / `mark-researched` | ok, `changed: true` |
 | Local gate (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed (baseline on main at 544f14e inherited, unverified) |
 
 ## 4. Next command
 
-`/10x-research db-offsite-backup`
+`/10x-plan db-offsite-backup`
 
 ## 5. Open
 
-- **Destination undecided** (owner input): candidate = the always-on home device on the tailnet (`deploy/README.md`
-  § 14). Research should check what that device can host (an account with a forced command for pull, disk space,
-  its own timer) and how the server reaches it (Tailscale ACL today allows the server only to the proxy port).
-- **Consistency**: research the wrapper lock in `deploy/systemd/ai-digest-run.sh` (`flock`), a backup mode/timer
-  slot outside the Friday 05:00–09:15 window, and better-sqlite3 `Database#backup` vs `VACUUM INTO` inside the image
-  (no `sqlite3` CLI in the `Dockerfile`).
-- **Scope**: DB snapshot + `sources.yaml` + `digest/` recommended (change.md decision 3); confirm whether `digest/`
-  is reproducible from the DB.
-- **Alarm on a stale copy**: the check unit (`ai-digest-check`) already alarms on a stale `last-daily-ok`; a backup
-  stamp could follow the same rule (avoid the gap of portal-walking-skeleton follow-up #4).
-- **Restore proof**: automated in Vitest on temporary files + one `[human]` live drill from the off-server copy.
-- **Roadmap note for `/10x-roadmap`** (not this slice): S-01 may be the portal's first DB write (one-time codes,
-  sessions); if so F-02 should precede S-01. Stale "Parallel with: F-01".
-- **Follow-ups** touched (details in change.md table): `2026-11-11-audit-fixes-batch` #8 (backup step must not get
-  `secrets.env`; destination credential in its own root-only file) and #10 (only if `HARDEN` changes);
-  `2026-11-08-vps-agent-ops` #6 (engine uid 1000 owns the data — record, not fix). All literal `Trigger: F-02` lines
-  are M-1 (`gated-server-deploy`) IDs.
+- Pi free disk space and key-only account: unknown, maintainer check (`research.md` › Open Questions).
+- Retention numbers (server 7, Pi 14 daily + 8 weekly) and `pull_ok` threshold (72 h): plan decides.
+- Whether `deploy/ops/install-ops.sh` creates `/opt/ai-digest/backups` (it creates no data dirs today): plan decides.
+- `[human]` rows the plan must carry: server reinstall + `ai-digest-backup.timer` enable, Tailscale ACL Pi → server:22,
+  Pi account/key/script/timer install, first pull, **live restore drill** from the Pi copy on the Mac.
+- Follow-ups: `2026-11-11-audit-fixes-batch` #8 met by design (backup step `secrets=no`, no destination credential on
+  the server); #10 not triggered if `HARDEN` and `step` stay unchanged (staging inside the mounted root);
+  `2026-11-08-vps-agent-ops` #6 recorded (staging uid 1000, published snapshots `root:ad-backup`).
+- Roadmap note for `/10x-roadmap` (not this slice): S-01 may be the portal's first DB write → F-02 before S-01.
 
 ## 6. Autonomous decisions
 
-See `context/changes/db-offsite-backup/change.md` `## Autonomous decisions` (6 entries, each with a reversal
-condition). In short: next step `/10x-research` (step prompt fixes it; would change only if the orchestrator does);
-title from the roadmap outcome (would change with an owner intent); scope DB + `sources.yaml` + `digest/` as a
-recommendation (would change if `digest/` is reproducible from the DB); destination left to the plan, leaning pull
-from the home device (would change if the maintainer names another target or the device cannot host a restricted
-account); old `Trigger: F-02` lines read as M-1 IDs (would change if one names the backup); restore proof = Vitest +
-`[human]` live drill (only a maintainer drill can tick the live row).
+1. **`VACUUM INTO` over `Database#backup`.** Why: self-contained file, refuses to overwrite, synchronous; both are
+   consistent (experiment). Would change: a need for incremental/progress copies of a large DB (then `backup()` with
+   a temp name and rename).
+2. **New CLI command `backup` + wrapper mode `backup` with its own timer at 03:30**, not a step at the end of
+   `mode_daily`. Why: own failure semantics, captures Friday's `sent_at` the same night, outside all slots. Would
+   change: the maintainer preferring one unit, or a schedule change that puts a run at 03:30.
+3. **Pull from the Pi through a no-sudo forced-command account `ad-backup` (`list|get|ack`, tar stream)**; rejected
+   push, cloud bucket, `rrsync`. Why: no credential on the shared server, server cannot delete history, testable in
+   the existing container test. Would change: the maintainer naming another target or the Pi unable to host it.
+4. **Scope DB + `sources.yaml` + `digest/` confirmed** (`runBuildDigest` cannot re-render closed weeks; `sendOneWeek`
+   needs the `.md`). Would change: a re-render command for past weeks.
+5. **Staleness through the weekly check (`backup_ok`, `pull_ok`, timer line) + `OnFailure=` of the backup unit**; no
+   new mail type, no DB table. Would change: the maintainer wanting faster than weekly detection of a silent stop.
+6. **Research only, no `AskUserQuestion`**: scope taken from change.md and the step prompt. Would change: nothing in
+   this run.
