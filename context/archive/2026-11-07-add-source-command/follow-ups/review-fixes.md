@@ -11,6 +11,7 @@ Trigger: a cached handle seen resolving to a different channel, or a remove requ
 `add-source` accepts only a feed URL; a home page such as `https://simonwillison.net/` is refused as not a feed. Reading `<link rel="alternate">` from the page would let the author paste the site URL.
 
 Trigger: S-09
+Re-deferred by blog-post-summaries (feed autodiscovery not built; see its follow-ups/review-fixes.md).
 
 ## Non-Latin handles
 

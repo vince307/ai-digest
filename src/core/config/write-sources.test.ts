@@ -58,10 +58,10 @@ describe("addSourceEntry", () => {
   it("keeps comments and key order on the tracked sources.yaml", () => {
     const original = readFileSync(resolve(__dirname, "../../../sources.yaml"), "utf8");
     const out = addSourceEntry(original, { kind: "youtube", handle: "@NewOne" }, "t");
-    for (const c of ["# Sources for the weekly AI digest. Edit freely.", "# Polish, keep for reference", "# Blogs are validated but not collected yet.", "# minimum length in seconds", "# safety net if a run is missed"]) {
+    for (const c of ["# Sources for the weekly AI digest. Edit freely.", "# Polish, keep for reference", "# Blogs (feed URLs) are collected by `fetch` and summarised like videos.", "# minimum length in seconds", "# safety net if a run is missed"]) {
       expect(out).toContain(c);
     }
-    const keys = ["\nyoutube:", "# Blogs are validated", "\nblogs:", "\nfilters:"].map((k) => out.indexOf(k));
+    const keys = ["\nyoutube:", "# Blogs (feed URLs)", "\nblogs:", "\nfilters:"].map((k) => out.indexOf(k));
     expect(keys).toEqual([...keys].sort((x, y) => x - y));
     expect(keys.every((k) => k >= 0)).toBe(true);
     const before = parseSources(original, "t");

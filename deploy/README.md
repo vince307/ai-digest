@@ -414,6 +414,8 @@ ssh ad-ops status                                  # app_tag=<sha merge'a>
 
 Po reinstalacji: pierwszy dzienny przebieg (`journalctl -u ai-digest-daily.service --since today --no-pager`) zaczyna od `step=check-mail exit=0`, ma linię `run: mode=daily alert=`, a po `alert=no` stempel `ls -l /opt/ai-digest/last-daily-ok` (root, 600, dzisiaj); mail z awarią przychodzi tylko przy `alert=yes`. Pierwsza kontrola piątkowa: obie linie `run: timer=` z `enabled=enabled active=active`, `daily_ok=<h>h` poniżej 48, `check: week=<etykieta> sent at …`, brak maila z alarmem.
 
+Dzienny `fetch` czyta teraz także blogi, a `summarise` streszcza wpisy (do 15 na przebieg). Linia `blogs: 0/N feeds ok` (N co najmniej 1) daje po reinstalacji wrappera alarm z powodem `fetch-blogs-failed`; jeden zepsuty feed alarmu nie daje. Reinstalacja dotyczy więc także tej zmiany: wśród linii `changed:` ma być `ai-digest-run`. Do czasu reinstalacji dzień, w którym zawiodą wszystkie feedy, jest cichy (bezpieczne w obu kolejnościach).
+
 Obserwacja pierwszego dziennego przebiegu (05:00 następnego dnia albo ręcznie `systemctl start ai-digest-daily.service`):
 
 ```bash

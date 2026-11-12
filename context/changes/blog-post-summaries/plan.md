@@ -742,12 +742,12 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Automated
 
-- [ ] 5.1 Seam sweep: duplicated helpers and stale comments/docs fixed, listed in handoff
-- [ ] 5.2 AGENTS.md names the blogs: line and posts_deferred; sources.yaml comment updated
-- [ ] 5.3 Follow-ups: new review-fixes.md with Trigger lines, Closed/Re-deferred lines in archived files
-- [ ] 5.4 validate-rule-files.sh PASS; deliberate break (bogus AGENTS.md path) fails it and is restored
-- [ ] 5.5 Scope: diff lists only planned files; under deploy/ only ai-digest-run.sh and its test
-- [ ] 5.6 Local gate green (baseline + 4 = 50 files, all deltas)
+- [x] 5.1 Seam sweep: duplicated helpers and stale comments/docs fixed, listed in handoff
+- [x] 5.2 AGENTS.md names the blogs: line and posts_deferred; sources.yaml comment updated
+- [x] 5.3 Follow-ups: new review-fixes.md with Trigger lines, Closed/Re-deferred lines in archived files
+- [x] 5.4 validate-rule-files.sh PASS; deliberate break (bogus AGENTS.md path) fails it and is restored
+- [x] 5.5 Scope: diff lists only planned files; under deploy/ only ai-digest-run.sh and its test
+- [x] 5.6 Local gate green (baseline + 4 = 50 files, all deltas)
 
 #### Manual
 

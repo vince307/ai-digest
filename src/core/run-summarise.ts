@@ -47,7 +47,7 @@ const POST_BATCH_CAP = 15;
 const kindOf = (id: string): "video" | "post" => (POST_ID.test(id) ? "post" : "video");
 const USAGE = "usage: summarise [--force] [<video-id>|<post-id>]";
 
-/** Environment failures are held (rule R, `pending-failures.ts`) except for a video waiting `STUCK_AFTER_MS` (since its transcript), counted at once (` counted=age`).
+/** Environment failures are held (rule R, `pending-failures.ts`) except for an item (video or post) waiting `STUCK_AFTER_MS` (since its transcript or text), counted at once (` counted=age`).
  * Exit codes: 0 all ok, 1 an item failed or the batch stopped, 2 nothing ran (usage, API key, ineligible id, database, auth). */
 export async function runSummarise(deps: RunSummariseDeps, args: string[]): Promise<number> {
   // Checked first and without echoing the value: an API key would silently bill the API instead of the subscription.
@@ -73,7 +73,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     const channels = deps.channels();
     const prompt8 = (id: string) => (kindOf(id) === "post" ? deps.postPrompt : deps.prompt).sha256.slice(0, 8);
 
-    // Summarises one video and saves the row on success. Only an item failure is recorded here; an environment
+    // Summarises one video or post and saves the row on success. Only an item failure is recorded here; an environment
     // failure is held by the batch (rule R, `pending-failures.ts`) and an auth/limit failure is never recorded.
     const klass = (o: { auth: boolean; limit: boolean; environment: boolean }) =>
       o.auth || o.limit ? "" : o.environment ? " class=environment" : " class=item";
