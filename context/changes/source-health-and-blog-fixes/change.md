@@ -1,7 +1,7 @@
 ---
 change_id: source-health-and-blog-fixes
 title: Source health in the digest, blog-post fixes and runbook host-name cleanup
-status: preparing
+status: planned
 created: 2026-11-12
 updated: 2026-11-12
 archived_at: null
@@ -64,7 +64,7 @@ and `src/core/mail/compose.ts`.
 | #10: `postId` hashes `guid \|\| link` only | true (`post-` + 16 hex of sha256) | constraint: changing the id of an already stored post re-collects it as new (duplicate item, repeated in the next digest within `max_age_days` 10). The new scheme must keep every existing id (e.g. include the feed only for a guid that is not an absolute URL/URI) — research checks the guid shape of the three configured feeds |
 | #3: the same Latent Space episode can come as a post and a podcast entry | not verifiable statically (fixtures under `src/core/blogs/recordings/` are neutral) | research reads the live `https://www.latent.space/feed` shape (read-only GET) or the copied DB on a temporary root |
 | #12: `fast-xml-parser` 5.11.2; 5.12.0 "under the two-week age rule today", trigger 2026-11-26 | `package.json` pins `5.11.2` (exact); registry: 5.12.0 published **2026-11-03T12:15Z**, the newest 5.x. `pnpm-workspace.yaml` sets no `minimumReleaseAge` (pnpm default 1 day, per video-verdict-summary #9); no two-week rule exists in the repo (`git grep`) | 5.12.0 is two weeks old on **2026-11-17**, not 2026-11-26; pnpm's guard admits it today. See Autonomous decisions |
-| Host name in `deploy/README.md` | `srv2033611` twice in § 12 „Wyniki” (`Przebieg 2026-11-09`, `Przebieg 2026-11-10`); every other host mention is the placeholder `<host>.<tailnet>.ts.net`; no other tracked file has it | replace with a neutral word (e.g. „serwer produkcyjny”); git history keeps the old text (no rewrite — repo rule) |
+| Host name in `deploy/README.md` | the server host name twice in § 12 „Wyniki” (`Przebieg 2026-11-09`, `Przebieg 2026-11-10`); every other host mention is the placeholder `<host>.<tailnet>.ts.net`; no other tracked file has it | replace with a neutral word (e.g. „serwer produkcyjny”); git history keeps the old text (no rewrite — repo rule) |
 
 ### UI kit
 
