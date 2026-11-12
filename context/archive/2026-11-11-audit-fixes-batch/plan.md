@@ -772,4 +772,4 @@ the wrapper: re-run `install-ops.sh` from the previous `main` `deploy/` (the sta
 - [ ] 6.9 [human] Reinstall deploy/ after prod-verify exit 0, Saturday–Wednesday outside Friday 05:00–09:15 with no unit running; installer changed lines, SuccessExitStatus shown, timers still enabled
 - [ ] 6.10 [human] First daily run with the new wrapper observed: check-mail first, alert= line, stamp written, mail only on alert=yes
 - [ ] 6.11 [human] First Friday check with the new wrapper: timers enabled/active, daily_ok under 48 h, week sent, no alarm
-- [ ] 6.12 [human] Confirm the Monday–Thursday check rule (previous week sent → no alarm) against the 5.15 policy, or keep alarming
+- [x] 6.12 [human] Confirm the Monday–Thursday check rule (previous week sent → no alarm) against the 5.15 policy, or keep alarming — decyzja właściciela 2026-11-12: zaległa kontrola pon–czw alarmuje tylko, gdy poprzedni tydzień nie wyszedł (zastępuje 5.15 w tej części)
