@@ -28,3 +28,8 @@ Deferred from the slice (S-09); each carries a `Trigger:` line.
    Trigger: 2026-11-26 (5.12.x two weeks old) or the next dependency change, whichever is first: bump to the patched version
 13. (impl-review F11) Feed and page bodies are always decoded as UTF-8 (`src/core/blogs/http.ts` `readBody`); a feed in another charset would come out garbled. Future-dated entries are accepted unclamped.
    Trigger: a blog added whose feed or page declares a non-UTF-8 charset, or a post dated after its build in a digest
+
+## From the owner's decisions (Step 6, 2026-11-12)
+
+14. Persistently failing single source shown in the digest (owner decision on audit 2026-11-12_0239 OB-6): a channel or feed that failed on every daily run since the previous digest gets a short „⚠️ Źródła z błędami” section in the weekly digest (source + since when), with no extra mail; the daily alert policy (#16 of automatic-friday-run) stays as it is.
+    Trigger: the next batched audit-fix slice (after the first daily run with posts and the first Friday of 2026-11-13 are observed)
