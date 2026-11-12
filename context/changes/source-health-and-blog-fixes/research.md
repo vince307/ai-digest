@@ -317,8 +317,8 @@ No `lessons.md` exists in `context/foundation/` (checked with `ls`), so no lesso
 
 ### 13. Host name
 
-- `deploy/README.md` § 12: „Przebieg 2026-11-09 (`ssh ad-ops probe-transcripts`, serwer the server host name)” and the
-  2026-11-10 line. Replace „serwer the server host name” with „serwer produkcyjny”. The installer copies `deploy/` but does
+- `deploy/README.md` § 12: the „Przebieg 2026-11-09 (`ssh ad-ops probe-transcripts`, serwer <name>)” line, where
+  `<name>` is the server's real host name, and the 2026-11-10 line. Replace „serwer <name>” with „serwer produkcyjny”. The installer copies `deploy/` but does
   not read README → no reinstall for this edit.
 
 ## Code References

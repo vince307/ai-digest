@@ -1,7 +1,7 @@
 ---
 change_id: source-health-and-blog-fixes
 title: Source health in the digest, blog-post fixes and runbook host-name cleanup
-status: implemented
+status: impl_reviewed
 created: 2026-11-12
 updated: 2026-11-12
 archived_at: null

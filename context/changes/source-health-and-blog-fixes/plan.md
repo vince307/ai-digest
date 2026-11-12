@@ -585,7 +585,7 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 
 #### Manual
 
-- [ ] 1.5 [reviewer] 0008 creates one table, alters none; channel line and blogs: prefix byte-identical; no new line with channels ok or blogs: prefix; last_reason scrubbed; no network or data/ in tests
+- [x] 1.5 [reviewer] 0008 creates one table, alters none; channel line and blogs: prefix byte-identical; no new line with channels ok or blogs: prefix; last_reason scrubbed; no network or data/ in tests — impl-review 2026-11-12
 
 ### Phase 2: „⚠️ Źródła z błędami” in the digest
 
@@ -598,7 +598,7 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 
 #### Manual
 
-- [ ] 2.5 [reviewer] Summary line, SUMMARY_LINE and compose.ts untouched; renderDigest pure; Polish copy and placement per plan; no raw reason; digests table untouched
+- [x] 2.5 [reviewer] Summary line, SUMMARY_LINE and compose.ts untouched; renderDigest pure; Polish copy and placement per plan; no raw reason; digests table untouched — impl-review 2026-11-12
 
 ### Phase 3: Blog collection and post input fixes (OB-7, #3, #10, #9)
 
@@ -611,7 +611,7 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 
 #### Manual
 
-- [ ] 3.5 [reviewer] Stored ids of URL/URI guids unchanged; detail line has no URL or secret; twin rule drops only a matched enclosure entry; prompt files untouched
+- [x] 3.5 [reviewer] Stored ids of URL/URI guids unchanged; detail line has no URL or secret; twin rule drops only a matched enclosure entry; prompt files untouched — impl-review 2026-11-12
 
 ### Phase 4: Wrapper: `0/0 channels ok` no longer alerts (OB-11)
 
