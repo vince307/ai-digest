@@ -454,6 +454,13 @@ describe("ai-digest-run alert", () => {
     expect(runFor(b, "notify-failure")).toContain("--name ai-digest-run-notify-failure-ai-digest-check ");
   });
 
+  it("mails a failure of the portal unit (its OnFailure= starts this alert)", () => {
+    const r = wrap(["alert", "ai-digest-portal.service"], { MONITOR_INVOCATION_ID: INVOCATION, MONITOR_EXIT_STATUS: "1" });
+    expect(r.code).toBe(0);
+    expect(runFor(r, "notify-failure")).toContain("notify-failure --unit ai-digest-portal.service --status 1");
+    expect(runFor(r, "notify-failure")).toContain("--name ai-digest-run-notify-failure-ai-digest-portal ");
+  });
+
   it("without MONITOR_INVOCATION_ID it falls back to the unit's recent journal and says so", () => {
     const r = wrap(["alert", "ai-digest-friday.service"]);
     expect(r.log).toContain("JOURNALCTL -u ai-digest-friday.service --since -6h -n 300 -o cat --no-pager");
@@ -681,6 +688,24 @@ describe("ai-digest-run portal", () => {
     expect(line).toMatch(new RegExp(`${IMAGE}:${SHA} server\\.js$`));
     // the flag set the image smoke proves is the set production runs (the comma values are single words)
     expect(line).toContain(smokeFlags().join(" "));
+  });
+
+  it("PORTAL_FLAGS, the health command and the health flags equal the image smoke's exactly (impl-review)", () => {
+    const wrapper = readFileSync(resolve("deploy/systemd/ai-digest-run.sh"), "utf8");
+    const smoke = readFileSync(resolve("scripts/image-smoke.sh"), "utf8");
+    const m = /^PORTAL_FLAGS=\(([\s\S]*?)\)$/m.exec(wrapper);
+    expect(m, "PORTAL_FLAGS in ai-digest-run.sh").not.toBeNull();
+    expect((m as RegExpExecArray)[1].split(/\s+/).filter(Boolean)).toEqual(smokeFlags());
+    const js = (src: string) => /health_js='([^']*)'/.exec(src)?.[1];
+    expect(js(wrapper)).toBeDefined();
+    expect(js(wrapper)).toBe(js(smoke));
+    const healthFlags = (src: string) =>
+      /(--health-interval \S+ --health-start-period \S+ --health-start-interval \S+)\s*\\?\s*(--health-timeout \S+ --health-retries \S+)/
+        .exec(src)
+        ?.slice(1)
+        .join(" ");
+    expect(healthFlags(wrapper)).toBeDefined();
+    expect(healthFlags(wrapper)).toBe(healthFlags(smoke));
   });
 
   it("carries no secrets, volume, host network, Claude env or lock", () => {

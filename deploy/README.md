@@ -452,13 +452,25 @@ W panelu hPanel sprawdź zaporę VPS: porty 80 i 443 muszą być przepuszczone.
 
 W panelu rejestratora lub hostingu dodaj rekord A dla domeny portalu na publiczny adres IPv4 serwera. Sprawdź: `dig +short <domena portalu>` zwraca ten adres.
 
-### 3. Caddy
+### 3. Zapora (UFW)
+
+```bash
+# serwer, jako root
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw status                                 # żadnej innej nowej reguły
+```
+
+Zaporę otwierasz przed startem Caddy z prawdziwą domeną: wystawienie certyfikatu (ACME HTTP-01/TLS-ALPN) potrzebuje 80 i 443, a Let's Encrypt dopuszcza tylko 5 nieudanych walidacji na godzinę. Docker omija UFW: dlatego portal (i CoiledSpring) publikuje wyłącznie na `127.0.0.1`, nigdy na gołym porcie.
+
+### 4. Caddy
 
 ```bash
 # serwer, jako root: Caddy z oficjalnego repozytorium apt (https://caddyserver.com/docs/install#debian-ubuntu-raspbian)
 apt install caddy
+systemctl stop caddy                       # domyślna konfiguracja (:80) nie startuje przed naszą
 # Mac, w świeżym checkoucie main
-rsync -rlpt --delete deploy/caddy/ root@<host>.<tailnet>.ts.net:/etc/caddy/
+rsync -rlpt --delete --exclude '*.test.ts' deploy/caddy/ root@<host>.<tailnet>.ts.net:/etc/caddy/
 # serwer, jako root
 install -d -m 755 /etc/systemd/system/caddy.service.d
 install -m 600 /dev/null /etc/systemd/system/caddy.service.d/ai-digest-portal.conf
@@ -477,15 +489,6 @@ systemctl restart caddy
 
 ```bash
 docker run --rm -e AI_DIGEST_PORTAL_DOMAIN=portal.example.test -e AI_DIGEST_PORTAL_BIND=127.0.0.1 -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2.10.2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-```
-
-### 4. Zapora (UFW)
-
-```bash
-# serwer, jako root
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw status                                 # żadnej innej nowej reguły
 ```
 
 ### 5. Reinstalacja `deploy/` i włączenie portalu
@@ -512,5 +515,6 @@ systemctl enable --now ai-digest-portal.service
 ### Uwagi i odwołanie
 
 - Wyłączony portal przechodzi `scripts/prod-verify.sh` z notą na stderr; włączony, ale niezdrowy po deployu, kończy verify kodem 1 i ship wycofuje także silnik do `prev_sha` (silnik biegnie z harmonogramu niezależnie; `systemctl disable --now ai-digest-portal.service` rozdziela te dwie rzeczy).
+- Deploy restartuje portal tylko w stanie `active`. Portal włączony, ale `failed` (np. po wyczerpaniu `StartLimitBurst`), deploy pomija, a verify go odrzuca: przed kolejnym deployem `systemctl reset-failed ai-digest-portal.service && systemctl restart ai-digest-portal.service` albo `systemctl disable --now ai-digest-portal.service`.
 - Do czasu S-01 `/` i `/api/health` na loopbacku nie wymagają logowania; publicznie `/api/health` jest zamknięty w Caddy.
 - Odwołanie: `systemctl disable --now ai-digest-portal.service`, `ufw delete allow 80/tcp`, `ufw delete allow 443/tcp`, `systemctl disable --now caddy`.

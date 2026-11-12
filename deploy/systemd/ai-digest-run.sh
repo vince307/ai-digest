@@ -46,7 +46,7 @@ FINISHED=0
 
 usage() {
   FINISHED=1
-  echo "usage: ai-digest-run daily | friday | check | portal | alert <ai-digest-daily|friday|check.service>" >&2
+  echo "usage: ai-digest-run daily | friday | check | portal | alert <ai-digest-daily|friday|check|portal.service>" >&2
   exit 2
 }
 
@@ -497,7 +497,7 @@ fallback_image() {
 mode_alert() {
   local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
   case "$unit" in
-    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service) ;;
+    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service | ai-digest-portal.service) ;;
     *) FINISHED=1; echo "run: mode=alert unknown unit" >&2; exit 2 ;;
   esac
   [[ "$status" =~ ^[A-Za-z0-9_.-]{1,32}$ ]] || status="unknown"

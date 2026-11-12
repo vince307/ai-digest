@@ -36,7 +36,7 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 
 - `pnpm lint`: run ESLint.
 - `pnpm format:check`: Prettier check of `src/app` (part of the local gate and the `gate` job).
-- `scripts/portal-local.sh serve|smoke <port>`: serve the standalone build (after `pnpm build`) or start it, check `/`, `/api/health` and a static asset, and stop it; ports 3000 and 4321 are refused (gate port 3100, visual port 3101). `scripts/audit-prod.sh`: `pnpm audit --prod` at high severity (exit 0 ok, 1 finding, 3 registry or pnpm failure).
+- `scripts/portal-local.sh serve|smoke <port>`: serve the standalone build (after `pnpm build`) or start it, check `/`, `/api/health` and a static asset, and stop it (a portal already answering `ok` on that port is checked and left running, never stopped; anything else there is exit 1); ports 3000 and 4321 are refused (gate port 3100, visual port 3101). `scripts/audit-prod.sh`: `pnpm audit --prod` at high severity (exit 0 ok, 1 finding, 3 registry or pnpm failure).
 - `ssh ad-ops status` also prints `portal=`, `portal_active=`, `portal_tag=`, `portal_health=`; `scripts/prod-verify.sh <sha>` requires the portal on that sha and healthy only when `portal=enabled` (a missing or other value is a notice, exit 0).
 - `pnpm exec next typegen && pnpm exec tsc --noEmit`: type-check; there is no script for it, and typegen is needed on a fresh checkout.
 - `pnpm build`: build the Next.js app.

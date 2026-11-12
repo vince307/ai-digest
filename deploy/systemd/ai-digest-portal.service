@@ -13,6 +13,8 @@ ExecStopPost=-/usr/bin/docker rm -f ai-digest-portal
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
+# Next exits 143 on SIGTERM (130 on SIGINT) and docker run passes the code on: a stop is not a failure.
+SuccessExitStatus=130 143
 SyslogIdentifier=ai-digest-portal
 
 [Install]
