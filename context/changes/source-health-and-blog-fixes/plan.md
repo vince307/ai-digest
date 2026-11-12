@@ -578,10 +578,10 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 
 #### Automated
 
-- [ ] 1.1 Red first: source-health.test.ts and new db/collect-blogs/run-fetch cases fail, other files pass
-- [ ] 1.2 Green: db, collect-blogs and run-fetch tests pass
-- [ ] 1.3 Deliberate breaks (empty counted as failed, no prune, problem_since reset on switch, no 0008) go red and are restored
-- [ ] 1.4 Local gate green (baseline + 1 file + delta)
+- [x] 1.1 Red first: source-health.test.ts and new db/collect-blogs/run-fetch cases fail, other files pass — 63cc6a6
+- [x] 1.2 Green: db, collect-blogs and run-fetch tests pass — 63cc6a6
+- [x] 1.3 Deliberate breaks (empty counted as failed, no prune, problem_since reset on switch, no 0008) go red and are restored — 63cc6a6
+- [x] 1.4 Local gate green (baseline + 1 file + delta) — 63cc6a6
 
 #### Manual
 
