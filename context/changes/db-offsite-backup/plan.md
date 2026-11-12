@@ -629,11 +629,11 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 #### Automated
 
-- [ ] 4.1 Red first: pull script test fails, other files pass
-- [ ] 4.2 Green: pull test passes on the Mac and in the gate container
-- [ ] 4.3 Deliberate breaks (no checksum check, ack before verify, symlink accepted) go red and are restored
-- [ ] 4.4 shellcheck covering deploy/home exits 0
-- [ ] 4.5 Local gate green (baseline + 4 files, tests + delta)
+- [x] 4.1 Red first: pull script test fails, other files pass — 93fdf98
+- [x] 4.2 Green: pull test passes on the Mac and in the gate container (Mac, bash 3.2 + shasum; the gate container run is ci-local at ship) — 93fdf98
+- [x] 4.3 Deliberate breaks (no checksum check, ack before verify, symlink accepted) go red and are restored — 93fdf98
+- [x] 4.4 shellcheck covering deploy/home exits 0 — 93fdf98
+- [x] 4.5 Local gate green (baseline + 4 files, tests + delta) — 93fdf98
 
 #### Manual
 
