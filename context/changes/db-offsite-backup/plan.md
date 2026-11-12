@@ -101,9 +101,15 @@ the maintainer's reinstall; until then the merged image merely carries an extra 
   symlink) named `^ai-digest-[0-9]{8}T[0-9]{6}Z$`, and it is the only such entry; it copies only the fixed file set
   (`data/ai-digest.db`, `sources.yaml`, `meta`, `SHA256SUMS`, `digest/` entries matching `^[0-9]{4}-W[0-9]{2}\.md$`)
   with `cp -P` (a symlink source is copied as a link, never followed) into a root-owned `mktemp -d` under
-  `/opt/ai-digest/backups/`, refuses the publish if any destination entry is a symlink or not a regular file, then
-  re-runs `sha256sum -c --strict SHA256SUMS` on the copy, sets owner/mode, and only then renames it to the final name.
-  Removing the staging tree uses `rm -rf` on the fixed path (does not follow links).
+  `/opt/ai-digest/backups/`, refuses the publish if any source entry is not a regular non-symlink file before the copy
+  (a FIFO or device would block `cp`) or any destination entry is a symlink or not a regular file, then validates
+  `SHA256SUMS` itself before handing it to `sha256sum`: every line must match
+  `^[0-9a-f]{64}  (data/ai-digest\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$` and the listed names must be
+  exactly the copied file set (no absolute path, no `..`, nothing missing or extra — root never hashes a path the
+  uid-1000 tree chose), then re-runs `sha256sum -c --strict SHA256SUMS` on the copy, sets owner/mode, and only then
+  renames it to the final name. Removing the staging tree uses `rm -rf` on the fixed path (does not follow links).
+  The sweep of leftover `backups/.partial.*` directories runs in `mode_backup` after the lock, not in the shared
+  `lock` function (daily/Friday/check code paths stay byte-identical).
 - **Check gating keeps production quiet.** In `mode_check`, the backup lines run only when `systemctl is-enabled
   ai-digest-backup.timer` prints `enabled`; anything else prints `run: mode=check backup=not-enabled` and leaves
   `live` unchanged. The maintainer enables the timer as the **last** setup step, after the first pull was acked, so
@@ -138,7 +144,13 @@ leaves no file under the final name. Command level: `backup` on a temp root writ
 exit 2; an argument → usage exit 2; stale `backup-staging/` content is cleared first. Restore: copy the snapshot dir
 to a second temp dir, run `check-sent` (expects `check: week=<label> sent at …`, exit 0) and `build-digest` (expects
 `already sent; nothing added`) through `node_modules/.bin/tsx src/core/cli.ts` with `AI_DIGEST_ROOT` set (pattern
-`run-check-sent.test.ts` › `describe("real entry point under tsx")`).
+`run-check-sent.test.ts` › `describe("real entry point under tsx")`). The restore must fail without each copied
+part: the restored root's `sources.yaml` and every `digest/*.md` are byte-equal to the originals and `sources.yaml`
+loads through the engine's config reader (`src/core/config/`), so a snapshot missing the database (`not built`), the
+digest files or the source list goes red. The tsx child uses the real clock: seed the `digests` row for the week
+label computed at test time with `src/core/digest/week.ts` and recompute it after the spawn (a Sunday-midnight
+crossing retries once instead of flaking). The lower-`user_version` source is built genuinely with
+`migrate(db, <temp dir holding the first N-1 migration files>)`, so its schema matches its version.
 
 #### 2. Snapshot store
 
@@ -179,7 +191,7 @@ network, no `.env` value needed.
 
 - Red first: the new `backup.test.ts` and `run-backup.test.ts` cases fail before the implementation, other files pass
 - Green: `node_modules/.bin/vitest run src/core` passes (sandbox disabled: spawns `tsx`)
-- Deliberate breaks, each red then restored: open the source with `openDatabase` (meta-check: the source is at a lower `user_version`, so the test sees a migration — it proves read-only, not just "no error"); replace `VACUUM INTO` by a file copy of the main file (meta-check: red only because committed rows sit in the WAL — the test must keep them uncheckpointed); skip the integrity check (the corruption seam test goes red)
+- Deliberate breaks, each red then restored: open the source with `openDatabase` (meta-check: the source is at a lower `user_version`, so the test sees a migration — it proves read-only, not just "no error"); replace `VACUUM INTO` by a file copy of the main file (meta-check: red only because committed rows sit in the WAL — the test must keep them uncheckpointed); skip the integrity check (the corruption seam test goes red); leave `digest/` out of the snapshot (meta-check: the restore test, not only the file-set test, goes red — it proves the restore needs the copied files)
 - `docker build --platform linux/amd64 -t ai-digest:local .` then `scripts/image-smoke.sh ai-digest:local` prints `PASS: backup in the image: snapshot verified` and `ALL PASSED` (sandbox disabled)
 - shellcheck command from AGENTS.md exits 0
 - Local gate green (contract § Verification + `scripts/portal-local.sh smoke 3100`; Vitest baseline 54 files + 2)
@@ -213,7 +225,9 @@ mount, **no** `--env-file`, no proxy, argv `backup`; on exit 0 the staging snaps
 with the fixed file set, the staging dir is gone, `last-backup-ok` is one epoch line (mode 600), line `run:
 mode=backup published=<name> kept=<n>`; eight existing snapshots → seven kept (oldest removed, non-matching names
 untouched); step exit ≠ 0 → nothing published, no stamp, exit = step exit; a symlink anywhere in the staging snapshot,
-two staging snapshots, a bad name, a checksum mismatch or a missing `backups` dir → no publish, no stamp, exit 3.
+two staging snapshots, a bad name, a checksum mismatch, a FIFO in place of a file, a `SHA256SUMS` line naming an
+absolute path, a `..` path or a file outside the fixed set, a file missing from `SHA256SUMS`, or a missing `backups`
+dir → no publish, no stamp, exit 3; leftover `backups/.partial.*` dirs are swept only by the backup mode.
 Check: timer not enabled → `backup=not-enabled`, exit and other lines as today; enabled → backup timer line,
 `backup_ok` and `pull_ok` lines with the 48 h / 72 h thresholds, missing/stale/invalid/foreign-owner stamps → exit 1.
 Alert accepts `ai-digest-backup.service`. Daily and Friday argv and lines unchanged (existing tests stay green
@@ -226,8 +240,8 @@ untouched). Units: ten units; `ai-digest-backup.service` oneshot, `ExecStart=/us
 **File**: `deploy/systemd/ai-digest-run.sh`, `deploy/systemd/ai-digest-backup.service` (new),
 `deploy/systemd/ai-digest-backup.timer` (new), `deploy/ops/install-ops.sh`
 
-**Intent**: `mode_backup` per Critical Implementation Details; `lock` also sweeps leftover `backups/.partial.*`
-directories; `stamp_line` generalised to file, label, threshold and expected owner (`last-daily-ok` behaviour and
+**Intent**: `mode_backup` per Critical Implementation Details (it sweeps leftover `backups/.partial.*` directories
+after taking the lock; `lock` itself is unchanged); `stamp_line` generalised to file, label, threshold and expected owner (`last-daily-ok` behaviour and
 line text unchanged); `mode_check` gains the gated block; header and usage document the mode. `install-ops.sh` adds
 both units to `UNITS` (still never enables).
 
@@ -243,13 +257,13 @@ Exit codes as the other modes (0/1/2 step, 3 wrapper). The pull stamp path is `/
 - Red first: the new wrapper and unit cases fail before the implementation, other files pass
 - Green: `deploy/systemd` and `deploy/ops` tests pass (sandbox disabled)
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED` incl. `PASS: systemd units installed and verified` (sandbox disabled)
-- Deliberate breaks, each red then restored: check printing backup lines with the timer disabled (meta-check: this is the case that keeps the un-reinstalled-then-reinstalled server quiet); backup step given `secrets.env`; publish following a symlink in staging; prune keeping 8; stamp written after a failed step
+- Deliberate breaks, each red then restored: check printing backup lines with the timer disabled (meta-check: this is the case that keeps the un-reinstalled-then-reinstalled server quiet); backup step given `secrets.env`; publish following a symlink in staging; `SHA256SUMS` line with an absolute path accepted; prune keeping 8; stamp written after a failed step
 - shellcheck command from AGENTS.md exits 0
 - Local gate green (Vitest baseline 54 files + 2 from Phase 1, +0 here; tests + delta)
 
 #### Manual Verification:
 
-- [reviewer] `HARDEN`, `step`, `mode_daily`, `mode_friday` unchanged in the diff; `daily_ok` line text unchanged
+- [reviewer] `HARDEN`, `step`, `lock`, `mode_daily`, `mode_friday` unchanged in the diff; `daily_ok` line text unchanged
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> ops-check` has `PASS: systemd units installed and verified` and `ALL PASSED` — both seen in `scripts/ci-local.sh --log cf2af52e34dddf1e11ca913e465d73575ca4c53c ops-check`
 
 ---
@@ -280,12 +294,18 @@ rule for it, `sudo -l -U ad-backup` grants nothing, drop-in forces `/usr/local/s
 off, effective sshd config of `ops`, `root`, `ad-ops`, `ad-deploy` unchanged, `/opt/ai-digest/backups` is
 `root:ad-backup 750`, `/var/lib/ad-backup` is owned by `ad-backup`, `get` of a fixture snapshot piped to `tar -t`
 works through the forced command, `scp -t` is refused, second run `no changes`, CoiledSpring fixture identical.
+`deploy/ops/ad-ops.test.ts` › `runs`: `cmd_runs` lists `ai-digest-backup.timer` as a fourth timer line and its journal
+grep keeps `run: mode=backup ` lines (`status` output unchanged).
 
 #### 2. Shim and installer
 
-**File**: `deploy/ops/ad-backup` (new), `deploy/ops/install-ops.sh`
+**File**: `deploy/ops/ad-backup` (new), `deploy/ops/install-ops.sh`, `deploy/ops/ad-ops-root` (`cmd_runs` only),
+`scripts/ci-local.sh` (`ops-check` shellcheck `case` list), `.github/workflows/image.yml` (job `ops-check` shellcheck
+file list)
 
-**Intent**: Shim with the `ad-ops` validation (character allowlist, word limit, C locale, `logger` on rejection) but
+**Intent**: `cmd_runs` gains the backup timer and `backup` in its mode grep (`cmd_status` untouched). Both CI
+shellcheck file lists gain `deploy/ops/ad-backup` (otherwise the shim is never linted in CI; `deploy/home/*.sh` is
+already matched by the `deploy/*.sh` pattern in both). Shim with the `ad-ops` validation (character allowlist, word limit, C locale, `logger` on rejection) but
 no sudo: it serves the three verbs itself from `/opt/ai-digest/backups` (`tar -C … -cf - <name>`) and writes the
 stamp in `/var/lib/ad-backup/` (`mktemp` + `mv`). Installer: user and group `ad-backup`, `~/.ssh` with empty
 `authorized_keys`, the shim, drop-in `/etc/ssh/sshd_config.d/63-ai-digest-backup.conf` with the same snapshot/restore
@@ -303,7 +323,7 @@ rejected/usage, 3 store missing. Test hooks only under an explicit dry-run varia
 - Red first: `ad-backup.test.ts` fails before the shim exists; other files pass
 - Green: `deploy/ops` tests pass; `install-ops.test.sh` in Docker ends `ALL PASSED` with the new ad-backup PASS lines (sandbox disabled)
 - Deliberate breaks, each red then restored: `get ../x` accepted; a sudo rule installed for `ad-backup` (meta-check: the container test, not the Vitest shim test, is what catches it); `ack` without the name check; drop-in without `DisableForwarding yes`
-- shellcheck (with `deploy/ops/ad-backup` added to the AGENTS.md file list) exits 0
+- shellcheck (with `deploy/ops/ad-backup` added to the file list, as in `scripts/ci-local.sh` and `image.yml`) exits 0; `git grep -c 'deploy/ops/ad-backup' scripts/ci-local.sh .github/workflows/image.yml` finds both
 - Local gate green (Vitest baseline 54 files + 3; tests + delta)
 
 #### Manual Verification:
@@ -423,7 +443,7 @@ than 30 days`); (d) `ad-ops status` backup keys for preflight (`Trigger: the nex
 between wrapper and shim, a second migration-count listing), stale comments (headers of `ai-digest-run.sh`,
 `install-ops.sh` unit count and account list, `units.test.ts` "eight units", `image-smoke.sh` header, `cmd_runs`
 mode list) and stale docs (`deploy/README.md` § 1, § 15 "osiem"), fix them in place; list findings in handoff §3.
-`cmd_runs` in `ad-ops-root` gains the backup timer and the `backup` mode in its grep (status untouched).
+(`cmd_runs` itself changes in Phase 3, under test.)
 
 ### Success Criteria:
 
@@ -439,7 +459,7 @@ mode list) and stale docs (`deploy/README.md` § 1, § 15 "osiem"), fix them in 
 #### Manual Verification:
 
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> gate` shows `Test Files` passed with none failed (seen as `Test Files  54 passed (54)` in `scripts/ci-local.sh --log cf2af52e34dddf1e11ca913e465d73575ca4c53c gate`); expected 58 files
-- [human] Confirm decisions against the PRD/roadmap literal text: F-02 merges with backups **inert** until rows 5.9–5.14 are done, so "the database has a regular off-server copy with a proven restore" is true only after them — S-04 and S-06 (first portal writes) must not start before row 5.14; the check reports a never-enabled backup as `backup=not-enabled` without alarm (D5); a silent stop is mailed only by the weekly check (D6)
+- [human] Confirm decisions against the PRD/roadmap literal text: the off-server target is the home Raspberry Pi pulling over the tailnet (D1) with daily 03:30, 7 kept on the server and 30 on the Pi (D4); F-02 merges with backups **inert** until rows 5.9–5.14 are done, so "the database has a regular off-server copy with a proven restore" is true only after them — S-04 and S-06 (first portal writes) must not start before row 5.14; the check reports a never-enabled backup as `backup=not-enabled` without alarm (D5); a silent stop is mailed only by the weekly check (D6)
 - [human] After the deploy of the merge sha (`scripts/prod-verify.sh <merge sha>` exit 0 first), in the § 15 window: reinstall `deploy/` (§ 17 steps 1–2): `install-ops.sh` ends `done` with `changed:` for `ai-digest-run`, the backup units and `ad-backup`; `systemctl list-timers 'ai-digest-*'` shows the old timers still enabled and the backup timer not enabled; the next Friday check prints `backup=not-enabled` and no alarm
 - [human] Tailscale ACL: Pi → server tailnet IP, port 22 only (§ 17 step 3); from another tailnet host `ssh ad-backup@<server>` is refused
 - [human] Pi setup (§ 17 step 4): free space checked, user, key, ssh alias, `known_hosts`, script and units installed; server: Pi key in `~ad-backup/.ssh/authorized_keys` with `restrict,command=…,from=…` (step 5)
@@ -507,6 +527,17 @@ below this slice makes a manual `ai-digest-run backup` fail with the engine's us
   `sha256sum` shim on the test `PATH` (Phase 2).
 - A server off for more than 7 days loses the oldest snapshots before the Pi sees them; the newest is always pulled.
 
+## Known risks
+
+From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
+
+- **Disk on the shared server is bounded by count, not size** (F7): 7 snapshots + one staging copy ≈ 8× the database
+  (~4 MB today). No free-space guard before `VACUUM INTO`; a database near the follow-up (c) threshold of 50 MB means
+  ~400 MB on a disk CoiledSpring shares. Revisit with follow-up (c) or the "Data retention against FR-014" follow-up.
+- **Read-only open leaves `-wal`/`-shm` behind** (F8): a read-only connection on a WAL database may create an empty
+  `-wal` and a `-shm` (owned by uid 1000, the same as the engine) when none exist at 03:30; it cannot checkpoint. The
+  next engine open handles both; the Phase 1 test asserts the main file's bytes, size and mtime, not the side files.
+
 ## Autonomous decisions
 
 - **D1 — Target: the home Raspberry Pi, pulling over the tailnet** (owner input left it open). Rejected: push from
@@ -553,7 +584,7 @@ below this slice makes a manual `ai-digest-run backup` fail with the engine's us
 
 - [ ] 1.1 Red first: new backup store and command tests fail, other files pass
 - [ ] 1.2 Green: src/core tests pass including the restore through the real entry point
-- [ ] 1.3 Deliberate breaks (openDatabase on the source, plain file copy, integrity check skipped) go red and are restored
+- [ ] 1.3 Deliberate breaks (openDatabase on the source, plain file copy, integrity check skipped, digest/ left out) go red and are restored
 - [ ] 1.4 Image build and image-smoke print the backup PASS line and ALL PASSED
 - [ ] 1.5 shellcheck exits 0
 - [ ] 1.6 Local gate green (baseline + 2 files + delta)
@@ -570,13 +601,13 @@ below this slice makes a manual `ai-digest-run backup` fail with the engine's us
 - [ ] 2.1 Red first: new wrapper and unit cases fail, other files pass
 - [ ] 2.2 Green: deploy/systemd and deploy/ops tests pass
 - [ ] 2.3 install-ops.test.sh in Docker ends ALL PASSED with systemd units verified
-- [ ] 2.4 Deliberate breaks (ungated check, secrets to backup, symlink followed, prune keeps 8, stamp after failure) go red and are restored
+- [ ] 2.4 Deliberate breaks (ungated check, secrets to backup, symlink followed, absolute path in SHA256SUMS, prune keeps 8, stamp after failure) go red and are restored
 - [ ] 2.5 shellcheck exits 0
 - [ ] 2.6 Local gate green (baseline + 2 files, tests + delta)
 
 #### Manual
 
-- [ ] 2.7 [reviewer] HARDEN, step, daily and friday modes and the daily_ok line unchanged
+- [ ] 2.7 [reviewer] HARDEN, step, lock, daily and friday modes and the daily_ok line unchanged
 - [ ] 2.8 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
 
 ### Phase 3: Pull account `ad-backup` (forced command, no sudo)
@@ -586,7 +617,7 @@ below this slice makes a manual `ai-digest-run backup` fail with the engine's us
 - [ ] 3.1 Red first: ad-backup shim test fails, other files pass
 - [ ] 3.2 Green: deploy/ops tests pass; install-ops.test.sh ends ALL PASSED with the ad-backup lines
 - [ ] 3.3 Deliberate breaks (path traversal, sudo rule, unchecked ack, forwarding allowed) go red and are restored
-- [ ] 3.4 shellcheck with the shim exits 0
+- [ ] 3.4 shellcheck with the shim exits 0; both CI shellcheck lists name the shim
 - [ ] 3.5 Local gate green (baseline + 3 files, tests + delta)
 
 #### Manual
@@ -622,7 +653,7 @@ below this slice makes a manual `ai-digest-run backup` fail with the engine's us
 #### Manual
 
 - [ ] 5.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
-- [ ] 5.8 [human] Confirm deviations: backups inert until rows 5.9-5.14, S-04/S-06 wait for them, not-enabled never alarms, weekly-only stop detection
+- [ ] 5.8 [human] Confirm the Pi target and 7/30 retention, and the deviations: backups inert until rows 5.9-5.14, S-04/S-06 wait for them, not-enabled never alarms, weekly-only stop detection
 - [ ] 5.9 [human] Reinstall deploy/ after the verified deploy; check prints backup=not-enabled without alarm
 - [ ] 5.10 [human] Tailscale ACL allows only Pi to server port 22
 - [ ] 5.11 [human] Pi user, key, ssh alias, known_hosts, script and units installed; Pi key in ad-backup authorized_keys
