@@ -714,11 +714,11 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Automated
 
-- [x] 2.1 Build writes standalone server; portal-local smoke 3100 exits 0 and leaves no listener
-- [x] 2.2 Template font, Geist and Vercel files gone; copied kit files equal their sources
-- [x] 2.3 portal-local usage tests pass
+- [x] 2.1 Build writes standalone server; portal-local smoke 3100 exits 0 and leaves no listener — 3fa189c
+- [x] 2.2 Template font, Geist and Vercel files gone; copied kit files equal their sources — 3fa189c
+- [x] 2.3 portal-local usage tests pass — 3fa189c
 - [x] 2.4 Deliberate breaks (health 500, wordmark removed, static copy skipped) go red and are restored
-- [x] 2.5 format:check exits 0; local gate green (baseline + 1 file + delta)
+- [x] 2.5 format:check exits 0; local gate green (baseline + 1 file + delta) — 3fa189c
 
 #### Manual
 
