@@ -708,7 +708,7 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Manual
 
-- [ ] 2.7 [reviewer] (CI at ship) image log has ALL PASSED, the summarise fresh-root PASS line and a line matching ^PASS: .*readability
+- [x] 2.7 [reviewer] (CI at ship) image log has ALL PASSED, the summarise fresh-root PASS line and a line matching ^PASS: .*readability — CI ci-local@3c00b48
 - [x] 2.8 [reviewer] Page GETs bounded (incl. PAGE_FETCH_CAP), sequential, only for accepted incomplete posts, one attempt; no secret in User-Agent or URL — impl-review 80d5281
 
 ### Phase 3: Post summaries in the daily `summarise` batch
@@ -751,7 +751,7 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Manual
 
-- [ ] 5.7 [reviewer] (CI at ship) gate log Test Files 50 passed, none failed
+- [x] 5.7 [reviewer] (CI at ship) gate log Test Files 50 passed, none failed — CI ci-local@3c00b48
 - [ ] 5.8 [human] Confirm PRD Open Question 5: posts keep a verdict inside „📝 Blogi” (decision A1), or ask for no verdict
 - [ ] 5.9 [human] First daily run after the deploy with posts observed: blogs: line before the channel line, posts_waiting= header, at most 15 post= lines, steps inside their timeouts
 - [ ] 5.10 [human] First Friday digest with „📝 Blogi” observed: placement, subject counts videos only, no duplicate post, fragment marker
