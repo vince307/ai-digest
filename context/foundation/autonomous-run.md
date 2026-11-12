@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-12
+updated: 2026-11-13
 env: context/foundation/autonomous-run.env
 ---
 
@@ -97,11 +97,11 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| Kit / spec (read-only) | `designs/` (read-only, local-only: excluded via `.git/info/exclude`, never committed) |
-| Prototype / views to screenshot against | none |
-| Copy source | none: user-facing Polish text follows the PRD and the digest format in `ai-digest-2-PLAN.md` § 5 |
+| Kit / spec (read-only) | `designs/` (read-only, local-only: excluded via `.git/info/exclude`, never committed): contract `designs/DESIGN.md`, components `designs/src/components/` (`ui/` themed shadcn primitives, `reading-desk/` patterns), brand `designs/docs/BRAND-AND-FONTS.md` |
+| Prototype / views to screenshot against | the kit's executable sketches at `/styleguide/screens` (and `/styleguide`) in the `designs/` Next app (`npm ci && npm run dev -- -p 3102` inside `designs/`, never on 3000/4321); screen list and states in `designs/docs/SCREENS.md` |
+| Copy source | `designs/docs/SCREENS.md` for portal screens; the digest format in `ai-digest-2-PLAN.md` § 5 and the PRD for the rest |
 | Tokens / colours rule | `src/app/globals.css` (`@theme` tokens from the kit); no raw hex in components |
-| Shared components dir(s) | none |
+| Shared components dir(s) | none yet in `src/`; the first UI slice copies the kit's into `src/components/ui/` and `src/components/reading-desk/` (`components.json`) |
 | Missing UI/copy in the kit | a `DESIGN-GAP` comment in code plus a note in the change's `change.md` |
 
 ## 7. Data, fixtures, accounts
@@ -183,3 +183,12 @@ Refresh `2026-11-10`, on branch `feat/prod-deploy-script`, § 5 production slots
 - Deliberate breaks were not repeated: the changed env values (`DEPLOY_CMD`, `PROD_*`) are not read by the four scripts.
 
 Note `2026-11-12`, change `portal-walking-skeleton` (Phase 6): §§ 2, 3, 6 and 9 were filled from the plan; `--setup` has not re-proven these rows (owner row 6.16 before S-01).
+
+Refresh `2026-11-13`, on branch `feat/phase2-run-setup`, phase-2 rows (owner row 6.16; the owner accepted the recommended values, no questions asked):
+- DETECT diff against the profile: § 6 gained the kit's contract, components, prototype `/styleguide/screens` and copy source `designs/docs/SCREENS.md` (the kit is a Next app; its docs list the portal screens). §§ 2, 3, 9 unchanged on disk.
+- `validate-rule-files.sh`: PASS (18 files, 173 paths).
+- `baseline.sh`: `Baseline on feat/phase2-run-setup at 60b80e3: lint OK; typecheck OK; unit OK 58 passed; build OK; smoke OK` (58 test files, 1328 tests; smoke = `portal-local.sh smoke 3100`).
+- § 3 `DEV_CMD` on the visual port: `scripts/portal-local.sh serve 3101` answered `/` with 200, stopped with `lsof -ti :3101 | xargs kill`, port freed.
+- `preflight.sh` on the branch: FAIL only "not on main", "tree dirty" (by design) and "production drift" while the docs-only merges #59/#60 (main 60b80e3) were deploying; every other line PASS.
+- Deliberate breaks not repeated: no env value changed.
+- E2E stays `off` until `/10x-e2e-setup` writes `context/foundation/test-stack.md`; the same branch then sets § 11 and `GATE_E2E`.
