@@ -699,12 +699,12 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Automated
 
-- [x] 2.1 Red first: page.test.ts and new collector cases fail, other files pass
-- [x] 2.2 Green: blogs, collect-blogs and run-fetch tests pass
-- [x] 2.3 @mozilla/readability 0.6.0 pinned exact; frozen-lockfile install exits 0
-- [x] 2.4 Deliberate breaks (page wins when longer by any margin, page failure fails the feed, page GET for every entry, cap ignored) go red and are restored
-- [x] 2.5 Image build and image-smoke ALL PASSED with the blog-libraries line; shellcheck on image-smoke.sh exits 0
-- [x] 2.6 Local gate green (baseline + 4 files + delta)
+- [x] 2.1 Red first: page.test.ts and new collector cases fail, other files pass — 2219349
+- [x] 2.2 Green: blogs, collect-blogs and run-fetch tests pass — 2219349
+- [x] 2.3 @mozilla/readability 0.6.0 pinned exact; frozen-lockfile install exits 0 — 2219349
+- [x] 2.4 Deliberate breaks (page wins when longer by any margin, page failure fails the feed, page GET for every entry, cap ignored) go red and are restored — 2219349
+- [x] 2.5 Image build and image-smoke ALL PASSED with the blog-libraries line; shellcheck on image-smoke.sh exits 0 — 2219349
+- [x] 2.6 Local gate green (baseline + 4 files + delta) — 2219349
 
 #### Manual
 
