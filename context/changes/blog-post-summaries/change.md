@@ -1,7 +1,7 @@
 ---
 change_id: blog-post-summaries
 title: Blog post summaries in the weekly digest, with full text when the feed gives only an excerpt
-status: planned
+status: plan_reviewed
 created: 2026-11-12
 updated: 2026-11-12
 archived_at: null

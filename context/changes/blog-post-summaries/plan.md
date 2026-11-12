@@ -10,7 +10,8 @@ text is incomplete), the daily `summarise` summarises posts in Polish with a ver
 
 The schedule is LIVE on the server: whatever this plan adds to `fetch` and `summarise` runs on the first daily timer
 after the deploy. The plan therefore bounds the first-run volume, rides the existing daily steps (no new step, no
-`deploy/systemd/` or `deploy/ops/` change, no reinstall), and keeps every output line the wrapper reads byte-compatible.
+`deploy/ops/` change; one grep added to the wrapper's `daily_alerts` for an all-feeds-failed `fetch`, safe in both
+install orders, reinstall by the maintainer), and keeps every output line the wrapper reads byte-compatible.
 Code and comments English; digest text and the post prompt Polish.
 
 ## Current State Analysis
@@ -67,7 +68,8 @@ From `research.md` and `change.md` (anchors are file + symbol, re-checked on `fe
   (stdout, or `<feed url>: failed: …` on stderr), then
   `blogs: <ok>/<total> feeds ok, <f> failed; <n> new (<a> accepted) incomplete=<i> page=<p>`, then the unchanged channel
   line (still the last line, still `No new videos` after it on exit 0 with no new video). A failed feed is exit 1
-  (like a channel); exit 2 still means nothing ran. New posts become `items` rows (`kind='post'`,
+  (like a channel); exit 2 still means nothing ran. Every configured feed failing (`blogs: 0/N feeds ok`, N ≥ 1) makes
+  the daily wrapper alert (`fetch-blogs-failed`), like `0/N channels ok` (audit-fixes-batch #11). New posts become `items` rows (`kind='post'`,
   `id = post-<16 hex>`, `source_id` = the feed URL as configured) with a `post_texts` row (migration 0007) holding the
   text, its origin (`feed`|`page`) and `complete` (0 = only a fragment could be had).
 - The first fetch of a feed accepts only posts published after the latest digest build (no digest yet: 7 days), never
@@ -103,9 +105,11 @@ From `research.md` and `change.md` (anchors are file + symbol, re-checked on `fe
 
 ## What We're NOT Doing
 
-- No `deploy/systemd/` or `deploy/ops/` change, no new daily step, no reinstall. An all-feeds-failed run (`blogs: 0/N
-  feeds ok`) exits 1 and sends no mail under the current wrapper (owner decision #16): deferred with a follow-up.
-- No feed autodiscovery from a home page (`add-source-command` follow-up, stays deferred with its trigger).
+- No `deploy/ops/` change, no new daily step, no unit change. The only `deploy/systemd/` change is one fixed grep in
+  `ai-digest-run.sh` `daily_alerts` (`fetch` branch) plus its test (Phase 1); it reaches the server only by the
+  maintainer's reinstall (`[human]` row 5.11). A single failing feed stays exit 1 without mail (owner decision #16).
+- No feed autodiscovery from a home page (`add-source-command` follow-up, Trigger S-09): re-deferred because the three
+  configured blogs already have feed URLs and the fix lives in `add-source`, which this slice does not touch (AS-4/AS-10).
 - No length filter for posts (FR-001 `min_duration_sec` is video-only); no title-based dedup of Latent Space's
   `post_…`/`pod_ep_…` twins (both kept); no retry counter or rule R in `fetch` for page GETs (one attempt per post).
 - No change to `summarySchema`, `summaries`/`summary_failures`/`digests` tables, `ATTEMPT_LIMIT`, rule R,
@@ -142,7 +146,11 @@ weeks old.
 - **Bounds.** Feed GET: 15 s timeout, 5 MiB body cap (Latent Space's feed is 1.1 MB); page GET: 15 s, 2 MiB; both
   `redirect: "follow"` and a `User-Agent` naming the project. Body read by a shared bounded reader extracted from
   `readHead` (cap exceeded on a feed = failed feed „feed larger than 5 MiB”; on a page = page failure).
-  Pages are fetched sequentially; worst case on the first run ≈ 15 posts × 15 s, inside the 900 s `fetch` step.
+  Pages are fetched sequentially and at most `PAGE_FETCH_CAP = 10` page GETs per `fetch` run (a named constant in
+  `collect-blogs.ts`, counted across all feeds); an incomplete post past the cap keeps its feed text, `complete = 0`,
+  `detail = 'page not tried (cap)'`. Worst case for the blog part: 3 × 15 s feeds + 10 × 15 s pages = 195 s, so the
+  900 s `fetch` step cannot time out on blogs whatever the feeds hold (a timeout would lose the feed's posts — the
+  transaction runs after the GETs — and repeat every day).
 - **Incomplete test** (feed text, after HTML → text): no body field (RSS without `content:encoded` and
   `description`, Atom without `content` and `summary`), **or** under 500 characters, **or** the text ends with a
   truncation marker (`Read more`, `Continue reading`, `…`, `[…]`, `[...]`, case-insensitive, trailing whitespace and
@@ -244,15 +252,30 @@ and prints the lines in the order above; exit = 1 if any channel or feed failed.
 **Contract**: The channel line and the `No new videos` rule are untouched. `BlogReport` is what Phase 2 extends
 (`page` count).
 
+#### 6. Wrapper alert for an all-feeds-failed `fetch` (audit-fixes-batch #11)
+
+**File**: `deploy/systemd/ai-digest-run.sh` (`daily_alerts`, `fetch` branch, and the header comment's alert rule),
+`deploy/systemd/ai-digest-run.test.ts`
+
+**Intent**: Next to the `channels ok` grep, `grep -qE '^blogs: 0/[1-9][0-9]* feeds ok' "$OUT_FILE"` →
+`add_reason fetch-blogs-failed`. Tests (red first, beside „fetch with 0/3 channels ok alerts”): `blogs: 0/3 feeds ok …`
+with exit 1 → `reasons=fetch-blogs-failed`; `blogs: 1/3 feeds ok` and `blogs: 0/0 feeds ok` → `alert=no`; both
+`0/3 channels ok` and `0/3 feeds ok` → `reasons=fetch-all-failed,fetch-blogs-failed`.
+
+**Contract**: Fixed grep on the captured file only (no eval, bash 3.2). Install-order safety: old wrapper + new image
+= no alert for all feeds failed (today's state, until the reinstall); new wrapper + old image = no `blogs:` line, no
+match. No unit file changes. The run never installs it; `[human]` row 5.11 does.
+
 ### Success Criteria:
 
 #### Automated Verification:
 
-- Red first: the new test files and the new cases in `feed-check`, `run-fetch` and `db` tests fail before the code, all other files pass
+- Red first: the new test files and the new cases in `feed-check`, `run-fetch`, `db` and `deploy/systemd/ai-digest-run.test.ts` fail before the code, all other files pass
 - Green: `node_modules/.bin/vitest run src/core/blogs src/core/collect-blogs.test.ts src/core/run-fetch.test.ts src/core/db` passes (sandbox disabled)
 - Dependencies pinned exact and at least two weeks old: `grep -nE '"(fast-xml-parser|linkedom)": "[0-9]' package.json` shows `5.11.2` and `0.18.14`, and `pnpm install --frozen-lockfile` exits 0
 - Deliberate breaks, each red then restored, meta-check in handoff §3: (1) print the `blogs:` line after the channel line (`out.at(-1)` tests red); (2) drop the first-fetch bound (backlog test red); (3) `classifyFeedStatus(503)` → permanent (`checkFeed` transient test red); (4) delete `0007_post_texts.sql` (proof and user_version tests red)
 - Local gate green: lint, typecheck, Vitest (baseline 46 files + 3, tests + delta), build
+- Wrapper: `node_modules/.bin/vitest run deploy/systemd` passes (sandbox disabled) with the new `fetch-blogs-failed` cases; deliberate break: remove the `feeds ok` grep → those cases red, restored; shellcheck on `deploy/systemd/ai-digest-run.sh` (AGENTS.md command, sandbox disabled) exits 0
 
 #### Manual Verification:
 
@@ -288,7 +311,9 @@ the truncated text for the paywall fixture; a page with no article → `null`. (
 entry (RSS `description` only) whose page is the article fixture → `origin='page'`, `complete=1`, `page=1`; a
 „Read more” entry whose page is the paywall fixture (≤ 200 characters longer) → feed text kept, `complete=0`; a page
 503 / timeout / oversized body → feed text kept, `complete` per the feed text, `detail` names the cause, the feed
-still `ok`; a complete feed entry triggers no page GET (fake fetch call count); a `too_old` entry triggers none.
+still `ok`; a complete feed entry triggers no page GET (fake fetch call count); a `too_old` entry triggers none;
+12 accepted incomplete entries across two feeds → exactly `PAGE_FETCH_CAP` (10) page GETs, the other 2 stored with
+feed text, `complete=0`, `detail='page not tried (cap)'`.
 
 #### 3. Page path
 
@@ -299,7 +324,8 @@ still `ok`; a complete feed entry triggers no page GET (fake fetch call count); 
 `content`. The collector applies the rule from Critical Implementation Details and records `origin`, `complete`,
 `detail`.
 
-**Contract**: One attempt per post per fetch; nothing about page failures is stored outside `post_texts.detail`.
+**Contract**: One attempt per post per fetch, at most `PAGE_FETCH_CAP = 10` page GETs per run; nothing about page
+failures is stored outside `post_texts.detail`.
 
 #### 4. Image smoke
 
@@ -316,14 +342,14 @@ an `ok "blog libraries load (fast-xml-parser, linkedom, @mozilla/readability)"` 
 - Red first: `page.test.ts` and the new collector cases fail, other files pass
 - Green: `node_modules/.bin/vitest run src/core/blogs src/core/collect-blogs.test.ts src/core/run-fetch.test.ts` passes (sandbox disabled)
 - `grep -n '"@mozilla/readability": "0.6.0"' package.json` matches and `pnpm install --frozen-lockfile` exits 0
-- Deliberate breaks, each red then restored, meta-check in handoff §3: (1) take the page text whenever it is longer (paywall case red); (2) let a page failure fail the feed (feed-still-ok case red); (3) GET the page for every entry (call-count case red)
+- Deliberate breaks, each red then restored, meta-check in handoff §3: (1) take the page text whenever it is longer (paywall case red); (2) let a page failure fail the feed (feed-still-ok case red); (3) GET the page for every entry (call-count case red); (4) ignore `PAGE_FETCH_CAP` (cap case red)
 - Image: `docker build --platform linux/amd64 -t ai-digest:local .` then `scripts/image-smoke.sh ai-digest:local` prints `ALL PASSED` including the blog-libraries line (sandbox disabled); shellcheck on `scripts/image-smoke.sh` (AGENTS.md command) exits 0
 - Local gate green (baseline 46 files + 4, tests + delta)
 
 #### Manual Verification:
 
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> image` has `ALL PASSED`, `PASS: summarise loads in the image: nothing waiting, exit 0` (fresh root, so migrations through 0007 applied in the image) — both seen in `scripts/ci-local.sh --log 277659f95dd54fa9ba223142e5d46bc756dc851f image` — and a line matching `^PASS: .*readability`
-- [reviewer] Page GETs are bounded (timeout, byte cap), sequential, only for accepted incomplete posts, one attempt; no retry counter in `fetch`; no `User-Agent` or URL carries a secret
+- [reviewer] Page GETs are bounded (timeout, byte cap, `PAGE_FETCH_CAP` per run), sequential, only for accepted incomplete posts, one attempt; no retry counter in `fetch`; no `User-Agent` or URL carries a secret
 
 ---
 
@@ -359,6 +385,11 @@ summariser receives the post prompt and the video summariser the video prompt; n
 and summary line suffixes. (d) `buildPostMessage` fences the text in `<post>…</post>`, neutralises any spelling of the
 tag inside the text, names `Blog:` (hostname), `Tytuł`, `Data publikacji`, `URL`, `Tekst: pełny | tylko fragment`,
 and trims with `trimTranscript`'s limits.
+(e) Existing assertions this phase rewrites on purpose (not regressions): `run-summarise.test.ts` header `toBe`, the
+`toEqual` whole-output cases and the `toContain(<summary line>)` cases gain the always-present suffixes (header
+` posts_waiting=<p> posts_exhausted=<e>`, summary line ` posts_deferred=<d>`, printed even when 0 so a log grep never
+needs a fallback); `summaries.test.ts` cases asserting a post is never waiting and `findInput(<post>)` →
+`not_accepted_video` change to the post rules; the video-line assertions stay byte-identical.
 
 #### 2. Post prompt and input
 
@@ -380,7 +411,9 @@ summarise what is there and say so in `tldr` only if it changes the verdict. `PO
 accepted). `RunSummariseDeps` gains `postPrompt` and `summarisePost` (a second `createAgentSummariser({ query, prompt:
 postPrompt })` in `defaultRunSummariseDeps`). The batch list is `waiting videos ++ first POST_BATCH_CAP waiting posts`;
 `summariseOne` picks message builder, summariser, prompt sha and the line prefix (`video=`/`post=`) by kind. The
-explicit-id check accepts `VIDEO_ID` or `POST_ID`.
+explicit-id check accepts `VIDEO_ID` or `POST_ID`. `defaultRunSummariseDeps` loads the post prompt eagerly next to
+`PROMPT_PATH`, so the image smoke's fresh-root `summarise` fails loudly if `summarise-post.md` is missing from the image
+(`Dockerfile` copies `src/core` whole).
 
 **Contract**: `summarySchema`, `agent.ts`, `ATTEMPT_LIMIT`, `STUCK_AFTER_MS`, `FAILURE_STREAK_LIMIT`, the `stopped:`
 texts and the exit codes are unchanged. `POST_BATCH_CAP = 15` is a named constant in `run-summarise.ts`.
@@ -429,7 +462,8 @@ stored post summary has highlights); skip as `- [Tytuł](url) — <blog> · <ver
 ` · tylko fragment wpisu` to the head/line; header `… · <s> pomiń · blogi: <n>` only when posts are listed; a
 video-only model renders byte-identically to today (existing tests unchanged); posts-only week is not „Brak nowych
 pozycji”; the date range includes posts. (d) `composeDigestMail` on a digest with posts: subject counts video
-`watch` only. (e) `build-digest` line gains ` posts=<n>`; `held:` ends ` oldest=<YYYY-MM-DD>` or ` oldest=-`.
+`watch` only. (e) `build-digest` line gains ` posts=<n>`; `held:` ends ` oldest=<YYYY-MM-DD>` or ` oldest=-` (the exact build-line
+assertion in `run-build-digest.test.ts` is updated on purpose; nothing in `deploy/` or `scripts/` parses either line).
 
 #### 2. Store
 
@@ -490,19 +524,20 @@ later”), `summarise` (posts after videos, `POST_BATCH_CAP` 15, `post=` lines, 
 `posts_deferred=`, `summarise <post-id>`, `summarise-post.md`), `build-digest` („📝 Blogi”, ` posts=`, `oldest=`),
 Project Structure (`blogs/` files, `collect-blogs.ts`, `post-texts.ts`, migration 0007, `prompts/summarise-post.md`,
 `blogs/recordings/`). `sources.yaml`: the comment says blogs are collected by `fetch`. `deploy/README.md` § 15: the
-daily `fetch` also reads blogs; `blogs: 0/N feeds ok` does not alert (follow-up). No file under `deploy/systemd/` or
-`deploy/ops/` changes, so no reinstall.
+daily `fetch` also reads blogs; `blogs: 0/N feeds ok` (N ≥ 1) alerts as `fetch-blogs-failed` once the wrapper is
+reinstalled, one failing feed does not; the reinstall paragraph names `ai-digest-run` among the `changed:` lines.
+Nothing under `deploy/ops/` and no unit file changes.
 
 #### 2. Follow-ups bookkeeping
 
 **File**: `context/changes/blog-post-summaries/follow-ups/review-fixes.md` (new), `context/archive/2026-11-11-observability-fixes/follow-ups/review-fixes.md`, `context/archive/2026-11-11-audit-fixes-batch/follow-ups/review-fixes.md`, `context/archive/2026-11-07-add-source-command/follow-ups/review-fixes.md`
 
-**Intent**: New file, each with `Trigger:`: all-feeds-failed alert in `daily_alerts` (Trigger: first server week with
-`blogs: 0/N feeds ok`, or the next `deploy/systemd/` change); DG-2 carried (unchanged trigger); feed autodiscovery
+**Intent**: New file, each with `Trigger:`: DG-2 carried (unchanged trigger); feed autodiscovery
 carried; Latent Space post/podcast twins (Trigger: a digest listing the same episode twice judged noisy by the owner);
 page-fetch retry (Trigger: `detail` page failures on the same feed in 2 consecutive weeks); post length floor
 (Trigger: owner asks for fewer short-post calls). Archived files get `Closed by blog-post-summaries (<phase>)` under
-observability-fixes #9 (AS-6, AS-7), audit-fixes-batch #1 (DG-1) and #11 (line contract kept, no new step), and a
+observability-fixes #9 (AS-6, AS-7), audit-fixes-batch #1 (DG-1) and #11 (channel line kept, `fetch-blogs-failed`
+grep added, no new step), and a
 `Re-deferred by blog-post-summaries` note under the add-source autodiscovery item.
 
 #### 3. Seam sweep (all phases)
@@ -518,9 +553,9 @@ hostname labels, a second `oneLine`), stale comments (`run-fetch.ts` exit-code d
 
 - Seam sweep done: findings and fixes listed in handoff §3; `grep -n 'not collected yet' sources.yaml AGENTS.md` finds nothing
 - `AGENTS.md` names the new lines (`grep -n 'blogs: ' AGENTS.md` and `grep -n 'posts_deferred' AGENTS.md` match)
-- Follow-ups: the new file has a `Trigger:` line per item (`grep -c '^ *Trigger:' context/changes/blog-post-summaries/follow-ups/review-fixes.md` ≥ 6); archived files carry the Closed/Re-deferred lines
+- Follow-ups: the new file has a `Trigger:` line per item (`grep -c '^ *Trigger:' context/changes/blog-post-summaries/follow-ups/review-fixes.md` ≥ 5); archived files carry the Closed/Re-deferred lines
 - `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` PASS; deliberate break: a bogus path `src/core/blogs/nothing.ts` in `AGENTS.md` makes it FAIL, restored
-- Scope: `git diff --name-only c104115..HEAD` lists only files named in this plan (plus `context/changes/blog-post-summaries/`, `context/foundation/roadmap.md`), and `git diff --name-only c104115..HEAD -- deploy/systemd deploy/ops` prints nothing
+- Scope: `git diff --name-only c104115..HEAD` lists only files named in this plan (plus `context/changes/blog-post-summaries/`, `context/foundation/roadmap.md`), and `git diff --name-only c104115..HEAD -- deploy/systemd deploy/ops` prints only `deploy/systemd/ai-digest-run.sh` and `deploy/systemd/ai-digest-run.test.ts`
 - Local gate green (baseline 46 files + 4 = 50, all deltas)
 
 #### Manual Verification:
@@ -529,6 +564,7 @@ hostname labels, a second `oneLine`), stale comments (`run-fetch.ts` exit-code d
 - [human] Confirm PRD Open Question 5 („Czy blogi dostają werdykt jak filmy?”): posts keep a verdict, shown inside „📝 Blogi” (watch/skim full, skip one line) — decision A1 decides a PRD open question in the owner's place; answer „no verdict” → follow-up slice (nullable verdict = `summaries` rebuild)
 - [human] First daily run after the deploy with posts (next 05:00): `ssh ad-ops runs` shows a `blogs: <n>/3 feeds ok` line before the channel line, `summarise:` header with `posts_waiting=` and at most 15 `post=` lines, both steps inside their timeouts (`fetch` 900 s, `summarise` 3600 s); a `<feed>: failed: … HTTP 403` means the server's direct egress to that host is blocked (follow-up, no alert by design)
 - [human] First Friday digest with posts: the e-mail has „📝 Blogi” between „Pomiń” and „Bez transkryptu”, the subject still counts videos only, no post appears twice, fragment posts carry „tylko fragment wpisu”
+- [human] Reinstall the wrapper after the deploy (`scripts/prod-verify.sh <merge sha>` exit 0 first), in the window `deploy/README.md` § 15 names (Saturday–Wednesday after 09:00, no unit active): on the Mac `git checkout main && git pull` and `rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/`; on the server as root `systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service` (three `inactive`), `bash /root/ai-digest-deploy/ops/install-ops.sh` (`changed:` for `ai-digest-run`, `done`), `systemctl list-timers 'ai-digest-*'` (timers still enabled); then `grep -c 'feeds ok' /usr/local/sbin/ai-digest-run` ≥ 1. Until then an all-feeds-failed day is silent (safe in both orders)
 
 ---
 
@@ -552,10 +588,11 @@ hostname labels, a second `oneLine`), stale comments (`run-fetch.ts` exit-code d
 1. Owner answers OQ 5 (row 5.8).
 2. First daily run with posts on the server (row 5.9).
 3. First Friday digest with „📝 Blogi” (row 5.10).
+4. Wrapper reinstall after the deploy (row 5.11).
 
 ## Performance Considerations
 
-First daily run after the deploy: 3 feed GETs (≤ 1.1 MB each), ≤ ~15 page GETs (15 s cap each, measured: only
+First daily run after the deploy: 3 feed GETs (≤ 1.1 MB each), ≤ 10 page GETs (`PAGE_FETCH_CAP`, 15 s each, measured: only
 Simon's short items and Pragmatic paid posts trigger one), ≤ 15 post model calls on top of the videos (first-fetch
 bound ≈ posts since last Friday's build; the remainder waits a day). Steady state ≈ 5 posts/day, under the cap.
 Latent Space posts up to 142 k characters are trimmed by `trimTranscript`'s limits.
@@ -585,8 +622,13 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 - **Server egress**: the `fetch` container has no proxy; Substack may answer the VPS with 403. That is a failed feed
   (exit 1, no mail under #16), visible only in `ssh ad-ops runs` (row 5.9). Would change: a proxy for `fetch`
   (`deploy/` change + reinstall).
-- **Silent all-feeds failure**: by design no alert in S-09 (follow-up). A week of `0/3 feeds ok` would ship digests
-  without „📝 Blogi” and no mail.
+- **All-feeds failure before the reinstall**: the `fetch-blogs-failed` grep reaches the server only with row 5.11;
+  until then a `0/3 feeds ok` day is silent (exit 1, no mail). Two of three feeds failing (e.g. Substack refusing the
+  VPS) never alerts by design (single items, owner decision #16); row 5.9 observes the first run.
+- **Alert repetition**: if the VPS cannot reach any feed, every daily run mails `fetch-blogs-failed` until fixed — the
+  same behaviour as `fetch-all-failed` for channels; the remedy is a proxy for `fetch` or removing the blogs.
+- **Test blast radius**: Phases 3–4 rewrite existing exact-match assertions (summarise header/summary line,
+  `summaries.test.ts` post exclusion, build line); listed in each phase so a reviewer can tell intent from regression.
 - **Feed format drift**: the own mapper covers RSS 2.0 and Atom as measured; RSS 1.0 (`rdf:RDF`, accepted by
   `checkFeed`) is mapped only if trivial — otherwise such a feed fails with „unsupported feed format” (loud, exit 1).
 - **Older image after rollback** refuses a v7 database (`migrate` „newer than the code”, exit 2 on every command) —
@@ -620,8 +662,11 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 - **A7 — AS-6 via `checkFeed` throwing on 403/408/429/5xx (exit 2 „try again later”), `run-add-source.ts` untouched.**
   Rejected: a third `FeedCheck` outcome mapped in `run-add-source.ts` (fires observability #7, AS-4/AS-10). Would
   change: the owner wanting exit 1 for a transient add-time failure.
-- **A8 — No `deploy/` change; all-feeds-failed alert deferred.** Rejected: a `daily_alerts` grep for `blogs: 0/`
-  (reinstall row, two-order safety work for a low-volume source). Would change: the owner wanting that alert now.
+- **A8 — (revised by plan review F1) One `daily_alerts` grep `^blogs: 0/[1-9][0-9]* feeds ok` → `fetch-blogs-failed`,
+  in Phase 1 with its wrapper test; reinstall `[human]` row 5.11.** Originally deferred; overturned because
+  audit-fixes-batch #11 requires the wrapper to keep „every source failed” loud and the run forbids a new silent path;
+  both install orders are safe. Rejected: `fetch` exit 2 on all feeds failed (breaks the documented „exit 2 = nothing
+  ran”). Would change: the owner preferring no blog alert.
 - **A9 — DG-1 included (`held: … oldest=`), DG-2 not fired (its trigger is a `summarySchema` change), SE-5 not fired
   (no migration on `digests`).** Would change: a plan change touching `summarySchema`.
 - **A10 — No post length floor, Latent twins kept, no title dedup.** Why: 3 of 30 Simon entries under 300 characters
@@ -644,10 +689,11 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 - [ ] 1.3 Dependencies fast-xml-parser 5.11.2 and linkedom 0.18.14 pinned exact; frozen-lockfile install exits 0
 - [ ] 1.4 Deliberate breaks (blogs line after channel line, no first-fetch bound, 503 permanent, no 0007) go red and are restored
 - [ ] 1.5 Local gate green (baseline + 3 files + delta)
+- [ ] 1.6 Wrapper fetch-blogs-failed cases pass; removing the feeds-ok grep turns them red, restored; shellcheck exits 0
 
 #### Manual
 
-- [ ] 1.6 [reviewer] 0007 forward-only and alters no table; channel line byte-identical; run-add-source.ts unchanged; fixtures scrubbed; no network or data/ in tests
+- [ ] 1.7 [reviewer] 0007 forward-only and alters no table; channel line byte-identical; run-add-source.ts unchanged; fixtures scrubbed; no network or data/ in tests
 
 ### Phase 2: Page fallback for incomplete feed text, libraries proven in the image
 
@@ -656,14 +702,14 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 - [ ] 2.1 Red first: page.test.ts and new collector cases fail, other files pass
 - [ ] 2.2 Green: blogs, collect-blogs and run-fetch tests pass
 - [ ] 2.3 @mozilla/readability 0.6.0 pinned exact; frozen-lockfile install exits 0
-- [ ] 2.4 Deliberate breaks (page wins when longer by any margin, page failure fails the feed, page GET for every entry) go red and are restored
+- [ ] 2.4 Deliberate breaks (page wins when longer by any margin, page failure fails the feed, page GET for every entry, cap ignored) go red and are restored
 - [ ] 2.5 Image build and image-smoke ALL PASSED with the blog-libraries line; shellcheck on image-smoke.sh exits 0
 - [ ] 2.6 Local gate green (baseline + 4 files + delta)
 
 #### Manual
 
 - [ ] 2.7 [reviewer] (CI at ship) image log has ALL PASSED, the summarise fresh-root PASS line and a line matching ^PASS: .*readability
-- [ ] 2.8 [reviewer] Page GETs bounded, sequential, only for accepted incomplete posts, one attempt; no secret in User-Agent or URL
+- [ ] 2.8 [reviewer] Page GETs bounded (incl. PAGE_FETCH_CAP), sequential, only for accepted incomplete posts, one attempt; no secret in User-Agent or URL
 
 ### Phase 3: Post summaries in the daily `summarise` batch
 
@@ -700,7 +746,7 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 - [ ] 5.2 AGENTS.md names the blogs: line and posts_deferred; sources.yaml comment updated
 - [ ] 5.3 Follow-ups: new review-fixes.md with Trigger lines, Closed/Re-deferred lines in archived files
 - [ ] 5.4 validate-rule-files.sh PASS; deliberate break (bogus AGENTS.md path) fails it and is restored
-- [ ] 5.5 Scope: diff lists only planned files; nothing under deploy/systemd or deploy/ops
+- [ ] 5.5 Scope: diff lists only planned files; under deploy/ only ai-digest-run.sh and its test
 - [ ] 5.6 Local gate green (baseline + 4 = 50 files, all deltas)
 
 #### Manual
@@ -709,3 +755,4 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 - [ ] 5.8 [human] Confirm PRD Open Question 5: posts keep a verdict inside „📝 Blogi” (decision A1), or ask for no verdict
 - [ ] 5.9 [human] First daily run after the deploy with posts observed: blogs: line before the channel line, posts_waiting= header, at most 15 post= lines, steps inside their timeouts
 - [ ] 5.10 [human] First Friday digest with „📝 Blogi” observed: placement, subject counts videos only, no duplicate post, fragment marker
+- [ ] 5.11 [human] Wrapper reinstalled after the deploy (deploy/README.md § 15); installed ai-digest-run contains the feeds-ok grep
