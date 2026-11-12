@@ -57,6 +57,28 @@ AI Digest builds a personal weekly digest of AI-tooling videos and blog posts: t
 
 The gate is the `ci-local` commit status produced by `scripts/ci-local.sh` (lint, typecheck, Vitest, build, the ops checks and the image smoke); workflows `CI` and `Image` run only on manual dispatch, and `Deploy` only after `DEPLOY_ENABLED` is set. Runbook: `deploy/README.md` § 11. Local hooks in `.claude/hooks/` run ESLint, `tsc` and Vitest when those tools are in `node_modules/.bin`.
 
+## Phase 2 web app (src/app/)
+
+- Next.js 16 App Router only. Before using any Next.js API, read the matching page under `node_modules/next/dist/docs/01-app/` (routing, data fetching, route handlers, caching). Do not use the Pages Router or APIs marked deprecated there.
+- Pages are server components by default; add `"use client"` only to leaf components that need state or browser APIs. Never import `src/core/**` into a client component: the engine (SQLite, Agent SDK, mail) runs only on the server.
+- Every portal action calls the same engine operation as the CLI (a function exported from `src/core/`), never a copy of its logic (PRD FR-015).
+- Every route except the login flow checks the session first; an unauthenticated request gets the login page or 401, never data (PRD Access Control).
+- Tailwind CSS 4 is configured CSS-first in `src/app/globals.css` (`@import "tailwindcss"`, `@theme`); do not add `tailwind.config.js`.
+- The UI follows `designs/` (read-only); a missing screen or copy is a DESIGN-GAP, never invented.
+
+## Claude Agent SDK (engine and chat)
+
+- The SDK (`@anthropic-ai/claude-agent-sdk`, pinned exact) is used through one adapter per use; `src/core/summarise/agent.ts` is the pattern (injected `query`, `for await` over messages, errors classified as item vs environment). New uses (chat) get their own adapter beside it with the same shape and tests with a fake `query`.
+- Authenticate only with the subscription (`CLAUDE_CODE_OAUTH_TOKEN` or the local login). Never set or read `ANTHROPIC_API_KEY`, never pass `--bare`.
+- Chat never runs while a scheduled engine run is active, and stops before the subscription limit the nightly summarise needs (PRD Business Logic Changes); a usage/rate-limit reply ends the chat turn with a visible reason, it is never retried in a loop.
+- Do not guess SDK options: read the installed package types (`node_modules/@anthropic-ai/claude-agent-sdk/*.d.ts`) for the pinned version.
+
+## Database access (engine + portal)
+
+- All SQLite access goes through `src/core/db/` stores; the portal never opens its own connection with different pragmas or writes raw SQL in `src/app/`.
+- The portal reads while the engine may be writing: keep portal transactions short, never hold a write transaction across an await, and treat `SQLITE_BUSY` as a visible "engine is running" state, not a crash.
+- Schema changes are forward-only migrations in `src/core/db/` that the current and the previous image both tolerate (rollback safety, PRD Constraints).
+
 ## Commit & Pull Request Guidelines
 
 Write Conventional Commits in Polish, such as `docs: dodaj PRD fazy 1`. Workflow and skill order are in `@CLAUDE.md`.
