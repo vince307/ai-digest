@@ -657,6 +657,61 @@ describe("ai-digest-run daily alert policy, stamp and capture", () => {
   });
 });
 
+describe("ai-digest-run portal", () => {
+  const smokeFlags = () => {
+    const sh = readFileSync(resolve("scripts/image-smoke.sh"), "utf8");
+    const m = /^portal_flags=\(([\s\S]*?)\)$/m.exec(sh);
+    expect(m, "portal_flags in image-smoke.sh").not.toBeNull();
+    return (m as RegExpExecArray)[1].split(/\s+/).filter(Boolean);
+  };
+  const portalRun = (r: ReturnType<typeof wrap>) => {
+    const line = r.runs.find((l) => l.includes("--name ai-digest-portal"));
+    expect(line, "docker run for the portal").toBeDefined();
+    return line as string;
+  };
+
+  it("removes a stale container, then runs the portal image under PORTAL_FLAGS, loopback publish and health flags", () => {
+    const r = wrap(["portal"]);
+    expect(r.code).toBe(0);
+    expect(r.log).toContain("DOCKER rm -f ai-digest-portal");
+    const line = portalRun(r);
+    expect(line).toContain("-p 127.0.0.1:3100:3000");
+    expect(line).toContain("--health-cmd");
+    expect(line).toContain("--health-start-interval 2s");
+    expect(line).toMatch(new RegExp(`${IMAGE}:${SHA} server\\.js$`));
+    // the flag set the image smoke proves is the set production runs (the comma values are single words)
+    expect(line).toContain(smokeFlags().join(" "));
+  });
+
+  it("carries no secrets, volume, host network, Claude env or lock", () => {
+    const r = wrap(["portal"]);
+    const line = portalRun(r);
+    expect(line).not.toContain("--env-file");
+    expect(line).not.toMatch(/ -v /);
+    expect(line).not.toContain("--network host");
+    expect(line).not.toContain("CLAUDE");
+    expect(r.log).not.toContain("FLOCK");
+    expect(r.envfiles).toEqual([]);
+  });
+
+  it("an invalid or missing APP_TAG or an absent image: exit 3, no portal container", () => {
+    writeFileSync(join(appDir, "deploy.env"), "APP_TAG=abc\n");
+    const a = wrap(["portal"]);
+    expect([a.code, a.runs]).toEqual([3, []]);
+    rmSync(join(appDir, "deploy.env"));
+    expect(wrap(["portal"]).code).toBe(3);
+    writeFileSync(join(appDir, "deploy.env"), `APP_TAG=${SHA}\n`);
+    const i = wrap(["portal"], { STUB_IMAGE_MISSING: "1" });
+    expect([i.code, i.runs]).toEqual([3, []]);
+  });
+
+  it("takes no argument", () => {
+    const r = wrap(["portal", "x"]);
+    expect(r.code).toBe(2);
+    expect(r.log).not.toContain("DOCKER");
+  });
+});
+
 describe("ai-digest-run refusals and invariants", () => {
   it("deploy.env missing or APP_TAG not 40 hex: exit 3, no engine container", () => {
     writeFileSync(join(appDir, "deploy.env"), "APP_TAG=abc\n");

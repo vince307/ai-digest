@@ -222,7 +222,7 @@ su ad-ops -s /bin/bash -c "sudo -n /usr/local/sbin/ad-deploy-root help" >/dev/nu
 pass "ad-deploy and ad-ops cannot run each other's root script"
 
 # --- Schedule (S-07): wrapper and units installed and verified offline; nothing enabled ---------------------------------
-UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service"
+UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service"
 [[ "$(stat -c '%a %U:%G' /usr/local/sbin/ai-digest-run)" == "755 root:root" ]] || fail "ai-digest-run mode/owner"
 cmp -s "$SRC/../systemd/ai-digest-run.sh" /usr/local/sbin/ai-digest-run || fail "ai-digest-run content"
 for u in $UNITS; do
@@ -232,7 +232,7 @@ done
 # verify takes the services (and so the timers they trigger); the alert template through an instance name (plan review F5).
 verify_out="$(systemd-analyze verify --man=no \
   /etc/systemd/system/ai-digest-daily.service /etc/systemd/system/ai-digest-friday.service \
-  /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-daily.timer \
+  /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-portal.service /etc/systemd/system/ai-digest-daily.timer \
   /etc/systemd/system/ai-digest-friday.timer /etc/systemd/system/ai-digest-check.timer \
   "ai-digest-alert@ai-digest-daily.service.service" 2>&1)" || fail "systemd-analyze verify exited non-zero: $verify_out"
 if grep -qE 'Unknown key|Unknown section|Failed to|not found|No such file' <<<"$verify_out"; then
@@ -248,6 +248,7 @@ pass "systemd units installed and verified"
 enabled="$(find /etc/systemd/system -path '*.wants/*' -name 'ai-digest-*' 2>/dev/null)"
 [[ -z "$enabled" ]] || fail "a unit is enabled: $enabled"
 [[ ! -e /etc/systemd/system/timers.target.wants/ai-digest-daily.timer ]] || fail "daily timer is enabled"
+[[ ! -e /etc/systemd/system/multi-user.target.wants/ai-digest-portal.service ]] || fail "portal service is enabled"
 grep -q 'timers are not enabled' <<<"$first" || fail "installer lacks the not-enabled note"
 pass "timers not enabled by the installer"
 

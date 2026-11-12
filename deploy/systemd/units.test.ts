@@ -15,6 +15,7 @@ const UNITS = [
   "ai-digest-check.service",
   "ai-digest-check.timer",
   "ai-digest-alert@.service",
+  "ai-digest-portal.service",
 ];
 const RUN_SERVICES = ["daily", "friday", "check"];
 const values = (text: string, key: string) =>
@@ -24,7 +25,7 @@ const values = (text: string, key: string) =>
     .map((l) => l.slice(key.length + 1));
 
 describe("unit files", () => {
-  it("the directory holds exactly the seven units, the wrapper and its tests", () => {
+  it("the directory holds exactly the eight units, the wrapper and its tests", () => {
     const units = readdirSync(DIR).filter((f) => /\.(service|timer)$/.test(f));
     expect(units.sort()).toEqual([...UNITS].sort());
   });
@@ -36,6 +37,25 @@ describe("unit files", () => {
     expect(values(t, "OnFailure")).toEqual(["ai-digest-alert@%n.service"]);
     expect(values(t, "SyslogIdentifier")).toEqual(["ai-digest-run"]);
     expect(values(t, "After")[0]).toContain("network-online.target");
+  });
+
+  it("portal service: long-running, restarts on failure, alert on failure, no timer", () => {
+    const t = read("ai-digest-portal.service");
+    expect(values(t, "Type")).toEqual(["simple"]);
+    expect(values(t, "ExecStart")).toEqual(["/usr/local/sbin/ai-digest-run portal"]);
+    expect(values(t, "Restart")).toEqual(["on-failure"]);
+    expect(values(t, "RestartSec")).toEqual(["5"]);
+    expect(values(t, "StartLimitIntervalSec")).toHaveLength(1);
+    expect(values(t, "StartLimitBurst")).toHaveLength(1);
+    expect(values(t, "OnFailure")).toEqual(["ai-digest-alert@%n.service"]);
+    expect(values(t, "After")[0]).toContain("docker.service");
+    expect(values(t, "After")[0]).toContain("network-online.target");
+    expect(values(t, "Wants")[0]).toContain("docker.service");
+    expect(values(t, "SyslogIdentifier")).toEqual(["ai-digest-portal"]);
+    expect(values(t, "TimeoutStopSec")).toEqual(["20"]);
+    expect(values(t, "ExecStopPost")).toEqual(["-/usr/bin/docker rm -f ai-digest-portal"]);
+    expect(values(t, "WantedBy")).toEqual(["multi-user.target"]);
+    expect(readdirSync(DIR).filter((f) => f.startsWith("ai-digest-portal") && f.endsWith(".timer"))).toEqual([]);
   });
 
   it("only the daily service treats exit 1 (items only) as a success; friday, check and alert have none", () => {
@@ -89,7 +109,7 @@ describe("unit files", () => {
     }
   });
 
-  it("install-ops.sh lists exactly these seven units", () => {
+  it("install-ops.sh lists exactly these eight units", () => {
     const sh = readFileSync(resolve("deploy/ops/install-ops.sh"), "utf8");
     const block = /UNITS=\(([^)]*)\)/.exec(sh);
     expect(block).not.toBeNull();

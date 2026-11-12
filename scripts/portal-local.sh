@@ -4,7 +4,7 @@
 #   scripts/portal-local.sh smoke <port>   start it in the background, check it, always stop it
 # Ports 3000 and 4321 are the maintainer's and are refused.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 2
 
 usage() { echo "usage: portal-local.sh serve|smoke <port 1024-65535, not 3000 or 4321>" >&2; exit 2; }
 
@@ -12,7 +12,8 @@ mode="${1:-}"
 port="${2:-}"
 [[ $# -eq 2 ]] || usage
 [[ "$mode" == serve || "$mode" == smoke ]] || usage
-[[ "$port" =~ ^[0-9]+$ ]] && ((port >= 1024 && port <= 65535)) || usage
+[[ "$port" =~ ^[0-9]+$ ]] || usage
+((port >= 1024 && port <= 65535)) || usage
 [[ "$port" != 3000 && "$port" != 4321 ]] || { echo "portal-local: port $port is protected" >&2; exit 2; }
 [[ -f .next/standalone/server.js ]] || { echo "portal-local: no build output; run pnpm build" >&2; exit 2; }
 

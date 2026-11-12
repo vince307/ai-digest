@@ -1,0 +1,19 @@
+[Unit]
+Description=AI Digest portal (long-running container of the engine image)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+OnFailure=ai-digest-alert@%n.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/ai-digest-run portal
+ExecStopPost=-/usr/bin/docker rm -f ai-digest-portal
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+SyslogIdentifier=ai-digest-portal
+
+[Install]
+WantedBy=multi-user.target
