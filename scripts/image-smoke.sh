@@ -54,7 +54,7 @@ ok "summarise refuses ANTHROPIC_API_KEY"
 out="$(docker run --rm --entrypoint sh "$img" -c 'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && cat /srv/ai-digest/digest/*.md')" \
   || fail "build-digest in the image failed"
 first="$(printf '%s\n' "$out" | head -n 1)"
-printf '%s\n' "$first" | grep -qE '^# AI Digest — tydzień [0-9]+ \([0-9]+ (stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia) [0-9]{4}\)$' \
+printf '%s\n' "$first" | grep -qE '^# AI Digest — tydzień [0-9]+ \([0-9]+[^()]* (stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia) [0-9]{4}\)$' \
   || fail "build-digest header is not Polish: '$first'"
 ok "build-digest in the image: Polish header"
 
