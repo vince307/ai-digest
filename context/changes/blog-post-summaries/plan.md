@@ -715,11 +715,11 @@ wrapper needs nothing: the new lines are additive and the channel line is unchan
 
 #### Automated
 
-- [ ] 3.1 Red first: new post cases fail, other files pass
-- [ ] 3.2 Green: run-summarise, db and summarise tests pass
-- [ ] 3.3 summarise-post.md exists with the empty-highlights and data-only clauses
-- [ ] 3.4 Deliberate breaks (posts before videos, no cap, post line as video=, empty message with posts waiting) go red and are restored
-- [ ] 3.5 Local gate green (baseline + 4 files + delta)
+- [x] 3.1 Red first: new post cases fail, other files pass
+- [x] 3.2 Green: run-summarise, db and summarise tests pass
+- [x] 3.3 summarise-post.md exists with the empty-highlights and data-only clauses
+- [x] 3.4 Deliberate breaks (posts before videos, no cap, post line as video=, empty message with posts waiting) go red and are restored
+- [x] 3.5 Local gate green (baseline + 4 files + delta)
 
 #### Manual
 

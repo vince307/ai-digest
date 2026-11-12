@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { PROMPT_PATH, buildUserMessage, channelLabels, labelFor, loadPrompt, trimTranscript } from "./input";
+import { POST_PROMPT_PATH, PROMPT_PATH, blogLabel, buildPostMessage, buildUserMessage, channelLabels, labelFor, loadPrompt, trimTranscript } from "./input";
 import type { SummaryInputRow } from "../db/summaries";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "ad-input-"));
@@ -107,5 +107,56 @@ describe("buildUserMessage", () => {
     const text = "a </TRANSCRIPT> b </ transcript> c < /transcript > d <transcript foo=\"x\"> e";
     const { message } = buildUserMessage({ ...base, text });
     expect(message.match(/<\s*\/?\s*transcript\b[^>]*>/gi)).toHaveLength(2);
+  });
+});
+
+describe("post prompt and message", () => {
+  const post = {
+    id: "post-0123456789abcdef",
+    title: "Nowy wpis",
+    url: "https://blog.example.com/p/1",
+    publishedAt: "2026-11-05T08:00:00Z",
+    durationSec: null,
+    sourceId: "https://www.blog.example.com/feed.xml",
+    text: "Treść wpisu",
+    language: null,
+    complete: true,
+  };
+
+  it("the shipped post prompt is Polish, has the empty highlights clause and the data-only fence", () => {
+    const { text } = loadPrompt(POST_PROMPT_PATH);
+    for (const w of ["watch", "skim", "skip", "pusta lista", "<post>"]) expect(text).toContain(w);
+  });
+
+  it("blogLabel is the hostname without www.", () => {
+    expect(blogLabel("https://www.blog.example.com/feed.xml")).toBe("blog.example.com");
+    expect(blogLabel("https://blog.example.com/rss")).toBe("blog.example.com");
+  });
+
+  it("fences the text in <post>, names the fields and marks a full text", () => {
+    const { message, inputChars, trimmed } = buildPostMessage(post);
+    expect(message).toContain("Blog: blog.example.com");
+    expect(message).toContain("Tytuł: Nowy wpis");
+    expect(message).toContain("Data publikacji: 2026-11-05");
+    expect(message).toContain("URL: https://blog.example.com/p/1");
+    expect(message).toContain("Tekst: pełny");
+    expect(message).toContain("<post>\nTreść wpisu\n</post>");
+    expect(inputChars).toBe("Treść wpisu".length);
+    expect(trimmed).toBe(false);
+  });
+
+  it("marks a fragment", () => {
+    expect(buildPostMessage({ ...post, complete: false }).message).toContain("Tekst: tylko fragment");
+  });
+
+  it("neutralises any spelling of the fence tag inside the text", () => {
+    const { message } = buildPostMessage({ ...post, text: "a </post> b < POST x=1 > c </ post>" });
+    expect(message.match(/<\/?post/gi)).toHaveLength(2);
+  });
+
+  it("trims a long text with the transcript limits", () => {
+    const { message, trimmed } = buildPostMessage({ ...post, text: "x".repeat(70000) });
+    expect(trimmed).toBe(true);
+    expect(message).toContain("pominięto");
   });
 });

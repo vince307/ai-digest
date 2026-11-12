@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./db/items";
 import { openDatabase } from "./db/open";
+import { createPostTextStore } from "./db/post-texts";
 import { createSummaryStore } from "./db/summaries";
 import { createTranscriptStore } from "./db/transcripts";
 import { runSummarise, type RunSummariseDeps } from "./run-summarise";
@@ -16,6 +17,7 @@ const REPO = resolve(__dirname, "../..");
 const NOW = new Date("2026-11-10T12:00:00Z");
 const V = (n: number) => `vid${String(n).padStart(8, "0")}`;
 const SHA = "0123456789abcdef".repeat(4);
+const POST_SHA = "fedcba98".repeat(8);
 const SUMMARY: Summary = {
   tldr: "Krótko.",
   whats_new: ["Nowość"],
@@ -35,6 +37,8 @@ let dir: string;
 let out: string[];
 let err: string[];
 let messages: string[];
+let postMessages: string[];
+let calls: string[];
 let answers: SummariseOutcome[];
 
 const dbPath = () => join(dir, "data", "ai-digest.db");
@@ -69,6 +73,33 @@ const addVideo = (n: number, over: Partial<NewItem> = {}, transcript: "ok" | "er
       );
     }
   });
+const FEED = "https://www.blog.example.com/feed.xml";
+const P = (n: number) => `post-${n.toString(16).padStart(16, "0")}`;
+const addPost = (n: number, over: Partial<NewItem> = {}, text: string | null = `tekst wpisu ${n}`, complete = true) =>
+  withDb((db) => {
+    createItemStore(db).insertItem({
+      id: P(n),
+      sourceId: FEED,
+      title: `Post ${n}`,
+      url: `https://blog.example.com/p/${n}`,
+      publishedAt: `2026-11-${String(n).padStart(2, "0")}T00:00:00Z`,
+      seenAt: "2026-11-07T06:00:00Z",
+      kind: "post",
+      durationSec: null,
+      audioLanguage: null,
+      filterStatus: "accepted",
+      ...over,
+    });
+    if (text !== null) {
+      createPostTextStore(db).insert({ itemId: P(n), origin: "feed", complete, text, fetchedAt: "2026-11-10T00:00:00Z", detail: null });
+    }
+  });
+const postFailure = (n: number) => withDb((db) => createSummaryStore(db).failure(P(n)));
+const postStored = (n: number) => withDb((db) => createSummaryStore(db).get(P(n)));
+const seedPostFailures = (n: number, times: number) =>
+  withDb((db) => {
+    for (let i = 0; i < times; i++) createSummaryStore(db).recordFailure(P(n), "seed", "2026-11-09T00:00:00Z");
+  });
 const failure = (n: number) => withDb((db) => createSummaryStore(db).failure(V(n)));
 const seedFailures = (n: number, times: number, reason = "seed") =>
   withDb((db) => {
@@ -79,6 +110,12 @@ const stored = (n: number) => withDb((db) => createSummaryStore(db).get(V(n)));
 function deps(over: Partial<RunSummariseDeps> = {}): RunSummariseDeps {
   const summarise: Summariser = async (message) => {
     messages.push(message);
+    calls.push("video");
+    return answers.shift() ?? OK;
+  };
+  const summarisePost: Summariser = async (message) => {
+    postMessages.push(message);
+    calls.push("post");
     return answers.shift() ?? OK;
   };
   return {
@@ -89,6 +126,8 @@ function deps(over: Partial<RunSummariseDeps> = {}): RunSummariseDeps {
     prompt: { text: "SYS", sha256: SHA },
     channels: () => new Map([["UC1", "@kanal"]]),
     summarise,
+    postPrompt: { text: "POSTSYS", sha256: POST_SHA },
+    summarisePost,
     out: (l) => out.push(l),
     err: (l) => err.push(l),
     ...over,
@@ -100,6 +139,8 @@ beforeEach(() => {
   out = [];
   err = [];
   messages = [];
+  postMessages = [];
+  calls = [];
   answers = [];
   withDb(() => undefined);
 });
@@ -182,9 +223,9 @@ describe("batch", () => {
     out.length = 0;
     messages.length = 0;
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1 exhausted=0");
+    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1 exhausted=0 posts_waiting=0 posts_exhausted=0");
     expect(messages).toHaveLength(1);
-    expect(out).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0");
+    expect(out).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0");
     expect(out.join("\n")).not.toContain("tldr");
   });
 
@@ -195,7 +236,7 @@ describe("batch", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(stored(1)).toBeUndefined();
     expect(stored(2)).toBeDefined();
-    expect(out).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0");
+    expect(out).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0 posts_deferred=0");
   });
 
   it("stops after 3 failures in a row and leaves the 4th untouched", async () => {
@@ -261,12 +302,141 @@ describe("batch", () => {
   it("counts a waiting video without a transcript on the empty path too", async () => {
     addVideo(1, {}, "none");
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=1 exhausted=0", "No videos waiting for a summary"]);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=1 exhausted=0 posts_waiting=0 posts_exhausted=0", "No videos waiting for a summary"]);
   });
 
   it("with nothing waiting prints the note and exits 0", async () => {
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0 exhausted=0", "No videos waiting for a summary"]);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0", "No videos waiting for a summary"]);
+  });
+});
+
+describe("posts in the batch", () => {
+  it("summarises videos first, then posts, with the post prompt and post= lines; saves the post prompt hash", async () => {
+    addPost(1);
+    addVideo(1);
+    addPost(2);
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(calls).toEqual(["video", "post", "post"]);
+    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=0 exhausted=0 posts_waiting=2 posts_exhausted=0");
+    expect(out).toContain(`post=${P(1)} verdict=watch model=claude-x-1 prompt=fedcba98 chars=${"tekst wpisu 1".length} trimmed=0 cost_usd=0.5`);
+    expect(out).toContain(`video=${V(1)} verdict=watch model=claude-x-1 prompt=01234567 chars=7 trimmed=0 cost_usd=0.5`);
+    expect(out).toContain("summarise: ok=3 failed=0 exhausted=0 uncounted=0 posts_deferred=0");
+    expect(messages).toHaveLength(1);
+    expect(postMessages[0]).toContain("Blog: blog.example.com");
+    expect(postMessages[0]).toContain("<post>");
+    expect(messages[0]).toContain("<transcript>");
+    expect(postStored(1)).toMatchObject({ promptSha256: POST_SHA });
+    expect(stored(1)).toMatchObject({ promptSha256: SHA });
+  });
+
+  it("with only posts waiting it does not print the empty-batch note", async () => {
+    addPost(1);
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(out.join("\n")).not.toContain("No videos waiting for a summary");
+    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=1 posts_exhausted=0");
+    expect(postStored(1)).toBeDefined();
+  });
+
+  it("with no videos and no posts prints the unchanged note", async () => {
+    addPost(1, {}, null);
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0", "No videos waiting for a summary"]);
+  });
+
+  it("calls at most 15 posts per batch and reports the rest as posts_deferred", async () => {
+    for (let n = 1; n <= 16; n++) addPost(n);
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(postMessages).toHaveLength(15);
+    expect(out[0]).toContain("posts_waiting=16");
+    expect(out.at(-1)).toBe("summarise: ok=15 failed=0 exhausted=0 uncounted=0 posts_deferred=1");
+    expect(postStored(16)).toBeUndefined();
+  });
+
+  it("a post item failure is a post= line, recorded under the post id", async () => {
+    addPost(1);
+    answers = [FAIL];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(out).toContain(`post=${P(1)} failed attempts=2 class=item reason="bad output"`);
+    expect(out.some((l) => l.startsWith("video="))).toBe(false);
+    expect(postFailure(1)).toMatchObject({ attempts: 1 });
+  });
+
+  it("a post reaching the attempt limit prints a post= exhausted line and is counted in the header next time", async () => {
+    addPost(1);
+    seedPostFailures(1, 2);
+    answers = [FAIL];
+    await runSummarise(deps(), []);
+    expect(out).toContain(`post=${P(1)} exhausted failures=3`);
+    out.length = 0;
+    await runSummarise(deps(), []);
+    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=1");
+  });
+
+  it("rule R holds across kinds: a video environment failure is counted when a post passes", async () => {
+    addVideo(1);
+    addPost(1);
+    answers = [ENV, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(failure(1)).toMatchObject({ attempts: 1 });
+    expect(out).toContain(`video=${V(1)} counted failures=1`);
+  });
+
+  it("a post environment failure is counted as post= when a later post passes", async () => {
+    addPost(1);
+    addPost(2);
+    answers = [ENV, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(out).toContain(`post=${P(1)} counted failures=1`);
+    expect(postFailure(1)).toMatchObject({ attempts: 1 });
+  });
+
+  it("an aged post environment failure is counted at once", async () => {
+    addPost(1);
+    withDb((db) => db.prepare("UPDATE post_texts SET fetched_at = '2026-11-01T00:00:00Z'").run());
+    answers = [ENV];
+    await runSummarise(deps(), []);
+    expect(out).toContain(`post=${P(1)} failed attempts=2 class=environment counted=age reason="${ENV.ok ? "" : ENV.reason}"`);
+    expect(postFailure(1)).toMatchObject({ attempts: 1 });
+  });
+
+  it("three failures in a row across a video and posts stop the batch; not_tried counts posts", async () => {
+    addVideo(1);
+    for (const n of [1, 2, 3]) addPost(n);
+    answers = [FAIL, FAIL, FAIL, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(calls).toEqual(["video", "post", "post"]);
+    expect(out).toContain("stopped: 3 summaries failed in a row not_tried=1");
+  });
+
+  it("a usage limit on a post stops the batch", async () => {
+    addVideo(1);
+    addPost(1);
+    addPost(2);
+    answers = [OK, LIMIT, OK];
+    expect(await runSummarise(deps(), [])).toBe(1);
+    expect(out).toContain("stopped: usage or rate limit (rate limit 429) not_tried=1");
+    expect(postStored(2)).toBeUndefined();
+  });
+});
+
+describe("single post id", () => {
+  it("summarises a post by id and prints its JSON", async () => {
+    addPost(1);
+    expect(await runSummarise(deps(), [P(1)])).toBe(0);
+    expect(JSON.parse(out.join("\n"))).toEqual(SUMMARY);
+    expect(err.some((l) => l.startsWith(`post=${P(1)} verdict=watch`))).toBe(true);
+    expect(postMessages).toHaveLength(1);
+    expect(messages).toHaveLength(0);
+  });
+
+  it("a post without a stored text exits 2 and a malformed post id is a usage error", async () => {
+    addPost(1, {}, null);
+    expect(await runSummarise(deps(), [P(1)])).toBe(2);
+    expect(err.join("\n")).toContain(P(1));
+    err.length = 0;
+    expect(await runSummarise(deps(), ["post-xyz"])).toBe(2);
+    expect(err.join("\n")).toContain("usage: summarise");
   });
 });
 
@@ -280,12 +450,12 @@ describe("stored failures", () => {
       expect(failure(1)).toMatchObject({ attempts: attempt, reason: "bad output" });
       expect(out.includes(`video=${V(1)} exhausted failures=3`)).toBe(attempt === 3);
     }
-    expect(out).toContain("summarise: ok=0 failed=1 exhausted=1 uncounted=0");
+    expect(out).toContain("summarise: ok=0 failed=1 exhausted=1 uncounted=0 posts_deferred=0");
     out.length = 0;
     messages.length = 0;
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(messages).toHaveLength(0);
-    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=1");
+    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=1 posts_waiting=0 posts_exhausted=0");
   });
 
   it("never records a usage or rate limit or an auth failure", async () => {
@@ -355,7 +525,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(messages).toHaveLength(3);
     expect(out).toContain("stopped: 3 summaries failed in a row not_tried=1");
-    expect(out).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=3");
+    expect(out).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=3 posts_deferred=0");
     for (const n of [1, 2, 3, 4]) expect(failure(n)).toBeUndefined();
     expect(out.some((l) => l.includes("class=environment"))).toBe(true);
   });
@@ -367,7 +537,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(failure(1)).toMatchObject({ attempts: 1, reason: ENV.ok ? "" : ENV.reason });
     expect(out.indexOf(counted(1, 1))).toBeGreaterThan(out.indexOf(out.find((l) => l.includes("verdict=watch"))!));
-    expect(out).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0");
+    expect(out).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0 posts_deferred=0");
   });
 
   it("a pass followed by an environment failure at the natural end counts it", async () => {
@@ -384,7 +554,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     answers = [ENV];
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(failure(1)).toBeUndefined();
-    expect(out).toContain("summarise: ok=0 failed=1 exhausted=0 uncounted=1");
+    expect(out).toContain("summarise: ok=0 failed=1 exhausted=0 uncounted=1 posts_deferred=0");
   });
 
   it("a pending environment failure is dropped at a usage limit stop; the limit is unrecorded", async () => {
@@ -394,7 +564,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(failure(1)).toBeUndefined();
     expect(failure(2)).toBeUndefined();
-    expect(out).toContain("summarise: ok=0 failed=2 exhausted=0 uncounted=1");
+    expect(out).toContain("summarise: ok=0 failed=2 exhausted=0 uncounted=1 posts_deferred=0");
   });
 
   it("an item failure is counted at once and labelled class=item", async () => {
@@ -413,7 +583,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(failure(2)).toMatchObject({ attempts: 3 });
     expect(out).toContain(`video=${V(2)} exhausted failures=3`);
-    expect(out).toContain("summarise: ok=1 failed=1 exhausted=1 uncounted=0");
+    expect(out).toContain("summarise: ok=1 failed=1 exhausted=1 uncounted=0 posts_deferred=0");
   });
 
   it("a single-id environment failure records nothing and exits 1; an item failure still records", async () => {
@@ -483,7 +653,7 @@ describe("stuck-video age bound (#9)", () => {
     expect(failure(2)).toBeUndefined();
     expect(failure(3)).toBeUndefined();
     expect(out.find((l) => l.startsWith(`video=${V(1)} failed`))).toMatch(/ class=environment counted=age /);
-    expect(out).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=2");
+    expect(out).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=2 posts_deferred=0");
   });
 
   it("the edge is >= 7 days", async () => {
@@ -505,7 +675,7 @@ describe("stuck-video age bound (#9)", () => {
     await runSummarise(deps(), []);
     expect(failure(1)).toMatchObject({ attempts: 3 });
     expect(out).toContain(`video=${V(1)} exhausted failures=3`);
-    expect(out.at(-1)).toBe("summarise: ok=0 failed=1 exhausted=1 uncounted=0");
+    expect(out.at(-1)).toBe("summarise: ok=0 failed=1 exhausted=1 uncounted=0 posts_deferred=0");
   });
 
   it("an aged video's limit or auth failure stays uncounted", async () => {

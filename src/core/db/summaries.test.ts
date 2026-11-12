@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./items";
 import { openDatabase, type Db } from "./open";
 import { createSummaryStore, type SummaryRow, type SummaryStore } from "./summaries";
+import { createPostTextStore } from "./post-texts";
 import { createTranscriptStore } from "./transcripts";
 
 let dir: string;
@@ -170,6 +171,7 @@ describe("findInput", () => {
   it("returns the input for an accepted video with an ok transcript", () => {
     addTranscript("v1", "ok", "some transcript");
     expect(store.findInput("v1")).toEqual({
+      kind: "video",
       input: {
         id: "v1",
         title: "Title v1",
@@ -184,7 +186,7 @@ describe("findInput", () => {
   });
   it("explains why not", () => {
     addItem({ id: "p", filterStatus: "pending" });
-    addItem({ id: "post", kind: "post", durationSec: null });
+    addItem({ id: "post", kind: "post", durationSec: null, filterStatus: "too_old" });
     addItem({ id: "e" });
     addTranscript("e", "error");
     expect(store.findInput("zzz")).toEqual({ reason: "unknown" });
@@ -250,5 +252,72 @@ describe("summary failures", () => {
     for (let i = 0; i < 4; i++) store.recordFailure("a", "r", T);
     for (let i = 0; i < 2; i++) store.recordFailure("b", "r", T);
     expect(store.countExhausted()).toBe(2);
+  });
+});
+
+const addPost = (id: string, over: Partial<NewItem> = {}, text: string | null = "post text", complete = true, fetchedAt = "2026-11-10T00:00:00Z") => {
+  addItem({ id, kind: "post", durationSec: null, sourceId: "https://blog.example.com/feed.xml", url: `https://blog.example.com/${id}`, ...over });
+  if (text !== null) createPostTextStore(db).insert({ itemId: id, origin: "feed", complete, text, fetchedAt, detail: null });
+};
+
+describe("waitingPosts", () => {
+  it("lists accepted posts with a text and no summary: attempts, then published_at, then id; waitingSince = fetched_at", () => {
+    addPost("post-b", { publishedAt: "2026-11-02T00:00:00Z" });
+    addPost("post-a", { publishedAt: "2026-11-02T00:00:00Z" }, "x", true, "2026-11-09T00:00:00Z");
+    addPost("post-c", { publishedAt: "2026-11-01T00:00:00Z" });
+    addPost("post-d", { publishedAt: "2026-10-01T00:00:00Z" });
+    store.recordFailure("post-d", "r", "2026-11-10T00:00:00Z");
+    expect(store.waitingPosts().map((c) => c.id)).toEqual(["post-c", "post-a", "post-b", "post-d"]);
+    expect(store.waitingPosts().find((c) => c.id === "post-a")?.waitingSince).toBe("2026-11-09T00:00:00Z");
+  });
+  it("excludes summarised, textless, non-accepted, exhausted posts and videos", () => {
+    addPost("post-done");
+    addPost("post-none", {}, null);
+    addPost("post-old", { filterStatus: "too_old" });
+    addPost("post-ex");
+    store.save(row("post-done"));
+    for (let i = 0; i < 3; i++) store.recordFailure("post-ex", "r", "2026-11-10T00:00:00Z");
+    addTranscript("v1", "ok");
+    expect(store.waitingPosts()).toEqual([]);
+    expect(store.waitingForSummary().map((c) => c.id)).toEqual(["v1"]);
+  });
+});
+
+describe("countPostsExhausted", () => {
+  it("counts unsummarised accepted posts with a text at the attempt limit, not videos", () => {
+    addPost("post-ex");
+    addPost("post-low");
+    for (let i = 0; i < 3; i++) store.recordFailure("post-ex", "r", "2026-11-10T00:00:00Z");
+    store.recordFailure("post-low", "r", "2026-11-10T00:00:00Z");
+    addTranscript("v1", "ok");
+    for (let i = 0; i < 3; i++) store.recordFailure("v1", "r", "2026-11-10T00:00:00Z");
+    expect(store.countPostsExhausted()).toBe(1);
+    expect(store.countExhausted()).toBe(1);
+  });
+});
+
+describe("findInput for a post", () => {
+  it("returns the post text and its completeness", () => {
+    addPost("post-1", {}, "body", false);
+    expect(store.findInput("post-1")).toEqual({
+      kind: "post",
+      input: {
+        id: "post-1",
+        title: "Title post-1",
+        url: "https://blog.example.com/post-1",
+        publishedAt: "2026-11-01T00:00:00Z",
+        durationSec: null,
+        sourceId: "https://blog.example.com/feed.xml",
+        text: "body",
+        language: null,
+        complete: false,
+      },
+    });
+  });
+  it("a too_old post and a post without a text are not summarisable", () => {
+    addPost("post-old", { filterStatus: "too_old" });
+    addPost("post-none", {}, null);
+    expect(store.findInput("post-old")).toEqual({ reason: "not_accepted_video" });
+    expect(store.findInput("post-none")).toEqual({ reason: "no_ok_transcript", transcriptStatus: "none" });
   });
 });
