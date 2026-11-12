@@ -42,7 +42,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 
 | ID   | Change ID                   | Outcome (właściciel może …)                                                         | Prerequisites | PRD refs                         | Status   |
 | ---- | --------------------------- | ----------------------------------------------------------------------------------- | ------------- | -------------------------------- | -------- |
-| F-01 | portal-walking-skeleton     | (foundation) pusty portal działa na serwerze pod publicznym adresem z HTTPS, wdrażany tą samą bramką co silnik | —             | Constraints: środowisko, NFR: dostęp | ready    |
+| F-01 | portal-walking-skeleton     | (foundation) pusty portal działa na serwerze pod publicznym adresem z HTTPS, wdrażany tą samą bramką co silnik | —             | Constraints: środowisko, NFR: dostęp | planning |
 | F-02 | db-offsite-backup           | (foundation) baza ma regularną kopię poza serwerem ze sprawdzonym odtworzeniem      | —             | FR-016, NFR: kopia bazy          | ready    |
 | S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | proposed |
 | S-02 | run-and-source-status       | zobaczyć stan ostatnich przebiegów, źródeł i tego, co czeka                         | S-01          | FR-002, US-01, FR-014, FR-015    | proposed |
@@ -89,7 +89,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Unknowns:**
   - Pod jakim adresem i jak portal wystawia się na współdzielonym serwerze, nie dotykając drugiego projektu (port, certyfikat, pamięć)? — Owner: właściciel. Block: no (decyzja w planie, z wywiadem).
 - **Risk:** Pierwszy, bo przy celu „jakość” publiczny adres i wdrożenie nie mogą przyjść na końcu; ryzyko: portal zabiera zasoby drugiemu projektowi na serwerze — stąd limity od początku.
-- **Status:** ready
+- **Status:** planning
 
 ### F-02: Kopia bazy poza serwerem
 
