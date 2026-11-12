@@ -632,14 +632,14 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 
 #### Automated
 
-- [ ] 5.1 fast-xml-parser 5.12.0 pinned exact; frozen-lockfile install exits 0; blogs and collect-blogs tests pass
-- [ ] 5.2 Host-name grep srv[0-9]{5,} prints nothing
-- [ ] 5.3 AGENTS.md names empty=, twins=, post= incomplete detail=, sources_failing=, source-health.ts and migration 0008
-- [ ] 5.4 Follow-ups: new review-fixes.md with Trigger lines; Closed lines for blog #3, #9, #10, #12, #14
-- [ ] 5.5 Seam sweep: duplicated helpers and stale comments/docs fixed, listed in handoff
-- [ ] 5.6 validate-rule-files.sh PASS; deliberate breaks (bogus AGENTS.md path, host name back) fail and are restored
-- [ ] 5.7 Scope: diff lists only planned files; under deploy/ only ai-digest-run.sh, its test and README.md
-- [ ] 5.8 Local gate green (baseline + 1 = 51 files, all deltas)
+- [x] 5.1 fast-xml-parser 5.12.0 pinned exact; frozen-lockfile install exits 0; blogs and collect-blogs tests pass
+- [x] 5.2 Host-name grep srv[0-9]{5,} prints nothing
+- [x] 5.3 AGENTS.md names empty=, twins=, post= incomplete detail=, sources_failing=, source-health.ts and migration 0008
+- [x] 5.4 Follow-ups: new review-fixes.md with Trigger lines; Closed lines for blog #3, #9, #10, #12, #14
+- [x] 5.5 Seam sweep: duplicated helpers and stale comments/docs fixed, listed in handoff
+- [x] 5.6 validate-rule-files.sh PASS; deliberate breaks (bogus AGENTS.md path, host name back) fail and are restored
+- [x] 5.7 Scope: diff lists only planned files; under deploy/ only ai-digest-run.sh, its test and README.md
+- [x] 5.8 Local gate green (baseline + 1 = 51 files, all deltas)
 
 #### Manual
 

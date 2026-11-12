@@ -66,7 +66,7 @@ No `lessons.md` exists in `context/foundation/` (checked with `ls`), so no lesso
   feed URL keeps every stored id.
 - **#9**: `buildPostMessage` puts `Tytuł:`/`URL:` outside the fence raw; collapse whitespace and neutralise the
   fence tag in both header values.
-- **Host name**: `srv2033611` occurs twice in `deploy/README.md` § 12 (`Przebieg 2026-11-09`, `Przebieg 2026-11-10`),
+- **Host name**: the server host name occurs twice in `deploy/README.md` § 12 (`Przebieg 2026-11-09`, `Przebieg 2026-11-10`),
   in no other tracked file (`git grep`, inherited from the `/10x-new` step and consistent with the § 12 read today).
 
 ## Detailed Findings
@@ -317,8 +317,8 @@ No `lessons.md` exists in `context/foundation/` (checked with `ls`), so no lesso
 
 ### 13. Host name
 
-- `deploy/README.md` § 12: „Przebieg 2026-11-09 (`ssh ad-ops probe-transcripts`, serwer `srv2033611`)” and the
-  2026-11-10 line. Replace „serwer `srv2033611`” with „serwer produkcyjny”. The installer copies `deploy/` but does
+- `deploy/README.md` § 12: „Przebieg 2026-11-09 (`ssh ad-ops probe-transcripts`, serwer the server host name)” and the
+  2026-11-10 line. Replace „serwer the server host name” with „serwer produkcyjny”. The installer copies `deploy/` but does
   not read README → no reinstall for this edit.
 
 ## Code References

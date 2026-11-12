@@ -90,7 +90,8 @@ export function blogLabel(feedUrl: string): string {
 // Same neutralisation as for transcripts, for the `<post>` fence.
 const neutralisePost = (s: string) => s.replace(/<\s*(\/?)\s*post\b[^>]*>/gi, "[$1post]");
 
-const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Third-party text on one line; link text cannot break the Markdown link. */
+export const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 export function buildPostMessage(input: SummaryInputRow & { complete: boolean }): {
   message: string;

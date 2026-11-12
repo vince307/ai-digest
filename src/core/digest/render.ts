@@ -1,7 +1,7 @@
 import type { DigestEntry } from "../db/digests";
 import type { FailingSource } from "../db/source-health";
 import type { Verdict } from "../summarise/schema";
-import { blogLabel } from "../summarise/input";
+import { blogLabel, oneLine } from "../summarise/input";
 import { isoWeekRange, warsawDate } from "./week";
 
 export interface RenderModel {
@@ -23,11 +23,6 @@ export interface RenderCounts {
 
 const UNREADABLE = "streszczenie nieczytelne";
 const SUMMARY_FAILED = " — nie udało się streścić";
-
-/** Third-party text on one line; link text cannot break the Markdown link. */
-function oneLine(s: string): string {
-  return s.replace(/\s+/g, " ").trim();
-}
 
 function linkText(s: string): string {
   return oneLine(s).replace(/[\\[\]]/g, "\\$&");

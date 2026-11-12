@@ -270,7 +270,7 @@ Wynik z Maca (domowy adres IP) nie jest wynikiem serwera: adres z centrum danych
 
 Pełne wyjście wklej w bloku kodu pod tabelą.
 
-Przebieg 2026-11-09 (`ssh ad-ops probe-transcripts`, serwer `srv2033611`):
+Przebieg 2026-11-09 (`ssh ad-ops probe-transcripts`, serwer produkcyjny):
 
 ```text
 app_tag=2853e38af90ff007062d0984b379723a6a19000c
@@ -288,7 +288,7 @@ summary mechanism=yt-dlp ok=0 blocked=4 no_captions=0 unavailable=0 error=0 of=4
 exit=1
 ```
 
-Przebieg 2026-11-10 (`ssh ad-ops probe-transcripts`, serwer `srv2033611`, plik pośrednika ustawiony na tinyproxy na Raspberry Pi; ACL Tailscale: `tag:server` tylko do Pi na porcie pośrednika; wcześniej `docker run … node -e "require('net').connect(…)"` z obrazu `APP_TAG` dał `ok`):
+Przebieg 2026-11-10 (`ssh ad-ops probe-transcripts`, serwer produkcyjny, plik pośrednika ustawiony na tinyproxy na Raspberry Pi; ACL Tailscale: `tag:server` tylko do Pi na porcie pośrednika; wcześniej `docker run … node -e "require('net').connect(…)"` z obrazu `APP_TAG` dał `ok`):
 
 ```text
 app_tag=02040b1130f543a80f0861db998c604f263d0cad
