@@ -24,3 +24,13 @@ Trigger: the next change to `cmd_status` in `deploy/ops/ad-ops-root`
 
 The snapshot name pattern lives in `deploy/ops/ad-backup`, `deploy/home/ai-digest-pull.sh` (separate hosts, bash scripts without a shared library) and the wrapper's prune glob. A change must touch all three; tests cover each.
 Trigger: any change to the snapshot name format
+
+## 6. Root resolves the uid-1000 staging tree by path (impl-review F2)
+
+`publish_backup` in `deploy/systemd/ai-digest-run.sh` checks, copies (`cp -PR "$src/."`) and finally removes (`rm -rf "$src"`) the staging snapshot by path. uid 1000 owns `root/backup-staging` and could swap a path component for a symlink between the checks and the copy (root then copies another tree into a root-only `.partial.*`, which the exact-set `SHA256SUMS` check discards: lock and disk held until `TimeoutStartSec`), or before the final `rm -rf` (pointing `backup-staging` at `/opt/ai-digest/backups` deletes the snapshot just published, while the stamp is still written). Nothing leaks; today uid 1000 is in group `docker` (root-equivalent, `deploy/README.md` § 7), so this adds no privilege. Fix: read and remove staging with uid-1000 rights (`setpriv --reuid=1000 --regid=1000 --clear-groups tar -cf - | tar -xf - --no-same-owner` into the partial; removal the same way or left to the next engine run's `rmSync`), keeping the post-copy checks.
+Trigger: a separate uid for the engine (S-07 follow-up of `deploy/README.md` § 7) or uid 1000 leaving group `docker`
+
+## 7. No byte bound on a staged snapshot (impl-review F6)
+
+`publish_backup` copies and hashes the staged files without a size cap; a huge or sparse `data/ai-digest.db` holds the run lock until `TimeoutStartSec=20min` and doubles on the shared disk (plan Known risks F7). Add a cap (e.g. 10× the previous snapshot or a fixed MB limit) before and after the copy.
+Trigger: database > 50 MB (same as § 3) or a backup unit timeout

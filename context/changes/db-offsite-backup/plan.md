@@ -591,7 +591,7 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 #### Manual
 
-- [ ] 1.7 [reviewer] backup.ts never opens the live database for writing; data/ untouched
+- [x] 1.7 [reviewer] backup.ts never opens the live database for writing; data/ untouched — e3ba5ee (impl-review: no openDatabase/migrate call; data/ mtimes unchanged since 2026-11-11)
 - [ ] 1.8 [reviewer] (CI at ship) image log ends ALL PASSED and includes the backup PASS line
 
 ### Phase 2: Wrapper mode `backup`, its timer, and the gated staleness check
@@ -607,7 +607,7 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 #### Manual
 
-- [ ] 2.7 [reviewer] HARDEN, step, lock, daily and friday modes and the daily_ok line unchanged
+- [x] 2.7 [reviewer] HARDEN, step, lock, daily and friday modes and the daily_ok line unchanged — e3ba5ee (impl-review: function bodies byte-identical to main; daily_ok tests green)
 - [ ] 2.8 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
 
 ### Phase 3: Pull account `ad-backup` (forced command, no sudo)
@@ -622,7 +622,7 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 #### Manual
 
-- [ ] 3.6 [reviewer] ad-backup reads but cannot write or delete snapshots; no sudoers file; no new secret
+- [x] 3.6 [reviewer] ad-backup reads but cannot write or delete snapshots; no sudoers file; no new secret — e3ba5ee (impl-review: install-ops.test.sh ALL PASSED incl. read-only store and no sudo; drop-in gains PermitUserRC no)
 - [ ] 3.7 [reviewer] (CI at ship) ops-check log has second run no changes and ALL PASSED
 
 ### Phase 4: Home-device pull script and its units
@@ -630,14 +630,14 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 #### Automated
 
 - [x] 4.1 Red first: pull script test fails, other files pass — 93fdf98
-- [x] 4.2 Green: pull test passes on the Mac and in the gate container (Mac, bash 3.2 + shasum; the gate container run is ci-local at ship) — 93fdf98
+- [x] 4.2 Green: pull test passes on the Mac and in the gate container (Mac, bash 3.2 + shasum; gate container node:22-bookworm, bash 5.2 + GNU sha256sum: 13/13 in impl-review) — 93fdf98
 - [x] 4.3 Deliberate breaks (no checksum check, ack before verify, symlink accepted) go red and are restored — 93fdf98
 - [x] 4.4 shellcheck covering deploy/home exits 0 — 93fdf98
 - [x] 4.5 Local gate green (baseline + 4 files, tests + delta) — 93fdf98
 
 #### Manual
 
-- [ ] 4.6 [reviewer] Pull script needs no root, holds no server address, acks only verified copies
+- [x] 4.6 [reviewer] Pull script needs no root, holds no server address, acks only verified copies — e3ba5ee (impl-review: ack now only the server's newest when held)
 
 ### Phase 5: Runbook, docs, follow-ups, seam sweep and owner rows
 
