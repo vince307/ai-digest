@@ -1,0 +1,8 @@
+[Unit]
+Description=AI Digest pull of the database snapshots from the server
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/ai-digest-pull.sh
