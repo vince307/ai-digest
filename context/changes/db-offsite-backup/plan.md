@@ -582,12 +582,12 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 #### Automated
 
-- [ ] 1.1 Red first: new backup store and command tests fail, other files pass
-- [ ] 1.2 Green: src/core tests pass including the restore through the real entry point
-- [ ] 1.3 Deliberate breaks (openDatabase on the source, plain file copy, integrity check skipped, digest/ left out) go red and are restored
-- [ ] 1.4 Image build and image-smoke print the backup PASS line and ALL PASSED
-- [ ] 1.5 shellcheck exits 0
-- [ ] 1.6 Local gate green (baseline + 2 files + delta)
+- [x] 1.1 Red first: new backup store and command tests fail, other files pass — 35d08bb
+- [x] 1.2 Green: src/core tests pass including the restore through the real entry point — 35d08bb
+- [x] 1.3 Deliberate breaks (openDatabase on the source, plain file copy, integrity check skipped, digest/ left out) go red and are restored — 35d08bb
+- [x] 1.4 Image build and image-smoke print the backup PASS line and ALL PASSED — 35d08bb
+- [x] 1.5 shellcheck exits 0 — 35d08bb
+- [x] 1.6 Local gate green (baseline + 2 files + delta) — 35d08bb
 
 #### Manual
 
