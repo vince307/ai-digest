@@ -47,10 +47,12 @@ is **inert until the maintainer enables it**: production verify stays green whil
   `install-ops.sh`, never enabled by it; the wrapper runs the `APP_TAG` image with `/app/portal` on
   `127.0.0.1:3100` only, hardened, `--memory 512m --cpus 1 --pids-limit 256`, a Docker health check, no volume, no
   secrets.
-- `cmd_deploy` restarts an active portal on the new tag and waits for `healthy`; `ad-ops status` prints `portal=`,
+- `cmd_deploy` restarts an active portal on the new tag and waits for `healthy` (reporting, never failing the deploy on
+  the portal); `ad-ops status` prints `portal=`,
   `portal_active=`, `portal_tag=`, `portal_health=`; `prod-verify.sh` requires the portal to run the sha **only when it
   is enabled**, and passes with a notice when the lines are missing or the unit is not enabled (old server scripts).
-- `deploy/caddy/` holds a domain-free Caddy config (domain and bind address from server-side environment); runbook
+- `deploy/caddy/` holds a domain-free Caddy config (domain and bind address from server-side environment; `/api/health`
+  is not reachable through it, answering 404 publicly); runbook
   `deploy/README.md` § 16 lists the maintainer's root steps; the public subdomain appears in no tracked file.
 - The gate runs `pnpm format:check` and `scripts/audit-prod.sh`; fixes 2–6 are in; profile §§ 2, 3, 6, 9 describe the
   portal port, smoke and design source.
@@ -102,9 +104,14 @@ the unit not yet enabled (`try-restart` is a no-op).
 ## Critical Implementation Details
 
 - **Ordering in `cmd_deploy`:** `smoke` → `write_env` → portal restart + health wait → `prune`. A portal that does not
-  reach `healthy` within 60 s ends the deploy with `die … portal` after `APP_TAG` was written; the deploy job fails,
-  `prod-deploy.sh wait` exits 1 and the run's rollback (`PROD_ROLLBACK_CMD`) redeploys `prev_sha`, which restarts the
-  portal on it.
+  reach `healthy` within 60 s does **not** fail the deploy: `cmd_deploy` prints `portal=restarted health=<v>` plus
+  `warning: portal not healthy after 60 s`, writes an audit line and still ends `result=deployed` (exit 0). The failure
+  surfaces in `prod-verify.sh` (portal enabled → requires `portal_health=healthy`) → verify exit 1 → the run's
+  rollback (`PROD_ROLLBACK_CMD`) redeploys `prev_sha`, which restarts the portal on it. Why not `die`: the ship step
+  treats any non-zero `DEPLOY_CMD` as BLOCKED **without** rollback (rollback only after a verify exit 1,
+  `references/step-prompts.md` ship 6/6b), so a dying deploy would leave the portal down and never roll back
+  (plan-review F1). The engine is never at risk either way: `APP_TAG` is only ever a smoke-passed image, and the
+  timers run from it whether or not the portal is healthy (PRD guardrail „silnik biega z harmonogramu bez portalu”).
 - **Verify must stay green before the reinstall:** `prod-verify.sh` treats a missing `portal=` line (old
   `ad-ops-root`) or any value other than `enabled` as "not enabled" → existing checks only, plus
   `prod-verify: portal not enabled (portal=<value|missing>)` on stderr, exit 0. Exit codes 0/1/2/4 unchanged.
@@ -312,8 +319,9 @@ Phase 4 copies into the wrapper): `--pull never --read-only --tmpfs /tmp:rw,nosu
 /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
 --memory 512m --cpus 1 --pids-limit 256 --entrypoint node -w /app/portal -e HOSTNAME=0.0.0.0 -e PORT=3000 -e
 NEXT_TELEMETRY_DISABLED=1` plus the health check (`node -e` fetch of `http://127.0.0.1:3000/api/health`,
-`--health-interval 30s --health-start-period 20s --health-timeout 5s --health-retries 3`; a shorter interval is
-allowed in the smoke only). A second container of the same image on that network fetches `/api/health`, `/` and a
+`--health-interval 30s --health-start-period 20s --health-start-interval 2s --health-timeout 5s --health-retries 3`;
+`--health-start-interval` (Docker Engine ≥ 25) makes the first probe run within ~2 s instead of after 30 s, so the
+deploy's 60 s wait is not a race (plan-review F3); a shorter interval is allowed in the smoke only). A second container of the same image on that network fetches `/api/health`, `/` and a
 static asset; then `docker inspect` health becomes `healthy`. `trap` cleanup removes both containers and the network
 (the fake-proxy block is the pattern); every check ends `|| fail` so a missing binary prints `FAIL:` (closed
 follow-up `observability-fixes` #14 pattern kept). Header comment names the F-01 checks.
@@ -416,8 +424,8 @@ it only when it is enabled, so production verify stays green until the maintaine
 
 **Intent**: Deploy: portal active → `systemctl try-restart ai-digest-portal.service` after `write_env` and before
 `prune`, then health polled until `healthy` (prints `portal=restarted health=healthy`); inactive/not-found → no wait,
-`portal=not-active`; never healthy within the bound → non-zero `die` with reason `portal`, `APP_TAG` already the new
-sha. Status: full output pinned with the four new lines for enabled+healthy, disabled, not-found, and a container on a
+`portal=not-active`; never healthy within the bound → `portal=restarted health=<v>`, a `warning:` line and an audit
+line, exit 0 `result=deployed`, `APP_TAG` the new sha and `prune` still run (plan-review F1). Status: full output pinned with the four new lines for enabled+healthy, disabled, not-found, and a container on a
 different tag. Verify: old status without portal lines → exit 0 with the notice; enabled + matching tag + healthy → 0;
 enabled + other tag → 1; enabled + `unhealthy`/`starting`/`none` → 1; enabled + `portal_active` not `active` → 1;
 `disabled` → 0 with notice.
@@ -426,7 +434,8 @@ enabled + other tag → 1; enabled + `unhealthy`/`starting`/`none` → 1; enable
 
 **File**: `deploy/ops/ad-deploy-root`, `deploy/ops/ad-ops-root`, `scripts/prod-verify.sh`
 
-**Intent**: `cmd_deploy` restart + bounded wait (60 s, poll 2 s) only when `systemctl is-active` says `active`.
+**Intent**: `cmd_deploy` restart + bounded wait (60 s, poll 2 s) only when `systemctl is-active` says `active`; the
+wait reports, it never `die`s (§ Critical Implementation Details).
 `cmd_status` appends, after `proxy_file=`: `portal=<enabled|disabled|not-found|other>` (`systemctl is-enabled`),
 `portal_active=<active|inactive|failed|activating|other>`, `portal_tag=<40-hex|none|invalid>` (from `docker inspect
 -f '{{.Config.Image}}' ai-digest-portal`, tag part validated like `read_tag`), `portal_health=<healthy|starting|
@@ -443,7 +452,7 @@ healthy)` on stderr. `deploy.yml` untouched; `prod-deploy.sh` needs no change (i
 
 - Red first: the new cases fail before the implementation, other files pass
 - Green: `deploy/ops` and `scripts` tests pass; `install-ops.test.sh` in Docker ends `ALL PASSED`
-- Deliberate breaks, each red then restored: verify ignoring `portal_tag`; verify failing on missing portal lines (meta-check: this is the case that keeps production verify green before the reinstall); restart placed after `prune`; status printing raw `docker inspect` output
+- Deliberate breaks, each red then restored: verify ignoring `portal_tag`; verify ignoring `portal_health` (meta-check: verify is now the only place an unhealthy portal fails the release); verify failing on missing portal lines (meta-check: this is the case that keeps production verify green before the reinstall); restart placed after `prune`; `cmd_deploy` dying on an unhealthy portal; status printing raw `docker inspect` output
 - shellcheck command from AGENTS.md exits 0
 - Local gate green (baseline 53 files, +0; tests +delta)
 
@@ -474,10 +483,13 @@ portal; follow-ups are booked; the whole diff is swept; the owner's root steps a
 **Intent**: `Caddyfile`: global `default_bind {$AI_DIGEST_PORTAL_BIND}` (the public IPv4, so Caddy never touches
 `tailscale serve` on the tailnet address) and `import sites/*.caddy`. Site file: `{$AI_DIGEST_PORTAL_DOMAIN}` →
 `reverse_proxy 127.0.0.1:3100`, headers `Strict-Transport-Security`, `X-Content-Type-Options nosniff`,
-`Referrer-Policy no-referrer`, `X-Frame-Options DENY`, `-Server`; no domain or IP literal. Both values live in a
+`Referrer-Policy no-referrer`, `X-Frame-Options DENY`, `X-Robots-Tag "noindex, nofollow"`, `-Server`; a matcher on
+`/api/health*` answers `404` before the proxy (the liveness route serves only the container's health check and the
+deploy, both on loopback; PRD „Bez zalogowania portal nie ujawnia … stanu” holds after S-01 too — plan-review F2); no
+domain or IP literal. Both values live in a
 root-owned systemd drop-in for `caddy.service` on the server.
 
-**Contract**: The test asserts the placeholders, the loopback upstream, the headers, and that no hostname literal
+**Contract**: The test asserts the placeholders, the loopback upstream, the headers, the `/api/health*` 404, and that no hostname literal
 (anything matching a dotted name other than `127.0.0.1`) appears. Validation:
 `docker run --rm -e AI_DIGEST_PORTAL_DOMAIN=portal.example.test -e AI_DIGEST_PORTAL_BIND=127.0.0.1 -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:<pinned 2.x tag ≥ 2 weeks old> caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`
 exits 0 (tag recorded in the runbook).
@@ -487,7 +499,8 @@ exits 0 (tag recorded in the runbook).
 **File**: `deploy/README.md` (§ 1 file list, new § 16 „Portal (M-2 F-01)”, § 15 install list)
 
 **Intent**: § 16 in Polish, the address written as „domena portalu”: (1) checks: hPanel VPS firewall, `ss -tlnp` for
-`:80`/`:443`, `free -h`; (2) DNS A record of the domena portalu → the server's public IPv4 at the registrar panel;
+`:80`/`:443`/`:2019` (Caddy's admin port), `free -h`, `docker version --format '{{.Server.Version}}'` ≥ 25
+(`--health-start-interval`); (2) DNS A record of the domena portalu → the server's public IPv4 at the registrar panel;
 (3) Caddy from its official apt repo, copy `deploy/caddy/` to `/etc/caddy/`, drop-in
 `/etc/systemd/system/caddy.service.d/ai-digest-portal.conf` (mode 600, root) with `Environment=AI_DIGEST_PORTAL_DOMAIN=…`
 and `Environment=AI_DIGEST_PORTAL_BIND=…`, `systemctl daemon-reload`, `caddy validate`, `systemctl restart caddy`;
@@ -515,14 +528,17 @@ no auth flow yet; § 12 a dated note that `--setup` has not re-proven these rows
 
 #### 4. Follow-ups bookkeeping
 
-**File**: `context/changes/portal-walking-skeleton/follow-ups/review-fixes.md` (new), `context/archive/2026-11-12-source-health-and-blog-fixes/follow-ups/review-fixes.md`, `context/archive/2026-11-11-observability-fixes/follow-ups/review-fixes.md`, `context/archive/2026-11-08-vps-agent-ops/follow-ups/review-fixes.md`
+**File**: `context/changes/portal-walking-skeleton/follow-ups/review-fixes.md` (new), `context/archive/2026-11-12-source-health-and-blog-fixes/follow-ups/review-fixes.md`, `context/archive/2026-11-11-observability-fixes/follow-ups/review-fixes.md`, `context/archive/2026-11-08-vps-agent-ops/follow-ups/review-fixes.md`, `context/archive/2026-11-11-audit-fixes-batch/follow-ups/review-fixes.md`
 
 **Intent**: New items, each with `Trigger:`: Playwright via `/10x-e2e-setup` (Trigger: S-01 planning); Prettier scope
 widening (Trigger: the first portal code outside `src/app`); `deploy.yml` Verify portal line (Trigger: a deploy whose
 portal failure reached verify only); Friday check alarm on a disabled portal (Trigger: the portal enabled for 2 weeks);
 kit `/login` password form vs PRD one-time link (Trigger: S-01). Archived: #1 `Closed by portal-walking-skeleton (p1)`
 (or the recorded exception); observability #11 `Partly closed … (p1): tests for the format and audit steps`; vps-agent-ops
-#6 `Re-deferred by portal-walking-skeleton: no volume in F-01; decide with the first DB use (S-01/S-02)`.
+#6 `Re-deferred by portal-walking-skeleton: no volume in F-01; decide with the first DB use (S-01/S-02)`;
+audit-fixes-batch #4 PL-3 (`APP_SHA`, Trigger: next `Dockerfile` edit — fired by Phase 3) `Re-deferred by
+portal-walking-skeleton: the portal stage does not change engine identity and the scheduled path prints app_tag; new
+Trigger: S-02 (the first portal view showing engine runs) or a digest incident needing the engine build` (plan-review F4).
 
 #### 5. Seam sweep (all phases)
 
@@ -535,23 +551,23 @@ flag set written outside `PORTAL_FLAGS` and the smoke), stale comments (`Dockerf
 
 #### Automated Verification:
 
-- `deploy/caddy/caddy.test.ts` passes; `caddy validate` in Docker exits 0 (sandbox disabled); deliberate break: a literal hostname in the site file turns the test red, restored
+- `deploy/caddy/caddy.test.ts` passes; `caddy validate` in Docker exits 0 (sandbox disabled); deliberate breaks: a literal hostname in the site file, and the `/api/health*` 404 matcher removed, each turn the test red, restored
 - The public subdomain named in `context/runs/2026-11-12-f01-f02/run-log.md` appears in no tracked file: `git grep -n -i -F -e <value>` exits 1 (value read at check time, never written into an artifact)
 - `validate-rule-files.sh` PASS; deliberate break: a bogus path `deploy/caddy/nothing.caddy` in `AGENTS.md` makes it FAIL, restored
 - Profile and env agree: `grep -n 'portal-local.sh smoke 3100' context/foundation/autonomous-run.md context/foundation/autonomous-run.env` matches in both; `grep -n 'untouched Next.js template' AGENTS.md` finds nothing
-- Follow-ups: `grep -c '^ *Trigger:' context/changes/portal-walking-skeleton/follow-ups/review-fixes.md` ≥ 5; archived files carry the Closed / Partly closed / Re-deferred lines
+- Follow-ups: `grep -c '^ *Trigger:' context/changes/portal-walking-skeleton/follow-ups/review-fixes.md` ≥ 5; the four archived files carry the Closed / Partly closed / Re-deferred lines
 - Seam sweep done: findings and fixes listed in handoff §3; `grep -n 'seven units\|One-shot CLI image' deploy/ops/install-ops.sh Dockerfile` finds nothing stale
 - Scope: `git diff --name-only 89a02d1..HEAD` lists only files named in this plan (plus `context/changes/portal-walking-skeleton/`, `context/foundation/roadmap.md`, `public/fonts/**`)
 - Local gate green with the new rows: `pnpm lint && pnpm format:check`, typecheck, Vitest (baseline 53 files + 1 = 54), `pnpm build`, `scripts/portal-local.sh smoke 3100`
 
 #### Manual Verification:
 
-- [human] Confirm deviations from the roadmap/PRD literal text: (a) no browser test in F-01 — Playwright via `/10x-e2e-setup` before S-01 (D6); (b) until S-01 the public address serves an empty page and `/api/health` without login (PRD Access Control „wszystko za logowaniem”; nothing to protect yet — if not accepted, add a Caddy `basic_auth` block before step 6.4) (D7); (c) opening the host's public 80/443 for a neutral Caddy is read as not taking CoiledSpring's ports (PRD Constraints „nie zabiera portów”) (D1)
+- [human] Confirm deviations from the roadmap/PRD literal text: (a) no browser test in F-01 — Playwright via `/10x-e2e-setup` before S-01 (D6); (b) until S-01 the public address serves an empty page and `/api/health` without login (PRD Access Control „wszystko za logowaniem”; nothing to protect yet — if not accepted, add a Caddy `basic_auth` block before step 6.4) (D7); (c) opening the host's public 80/443 for a neutral Caddy is read as not taking CoiledSpring's ports (PRD Constraints „nie zabiera portów”) (D1); (d) one image, one sha: an enabled portal that is unhealthy after a deploy fails `prod-verify.sh` and the run rolls back the **engine** to `prev_sha` too (the engine keeps running from the schedule throughout; `systemctl disable --now ai-digest-portal.service` decouples it) (D4)
 - [human] Pre-checks on the server (`deploy/README.md` § 16 step 1): hPanel VPS firewall state, `ss -tlnp | grep -E ':(80|443) '` empty or only tailscaled on the tailnet IP, `free -h` leaves ≥ 1 GB beside CoiledSpring for the portal's 512 MB limit
 - [human] DNS: create the A record of the domena portalu → the server's public IPv4 at the registrar panel; `dig +short <domena portalu>` returns that IP
 - [human] Caddy + firewall (§ 16 steps 3–4): Caddy installed from its apt repo, `/etc/caddy/` from `deploy/caddy/`, drop-in with the domain and bind address, `caddy validate` ok, `ufw allow 80/tcp` and `443/tcp`, `ufw status` shows no other new rule
 - [human] After the deploy of the merge sha (`scripts/prod-verify.sh <merge sha>` exit 0 first), in the § 15 window (Saturday–Wednesday after 09:00, no unit active): on the Mac `git checkout main && git pull` and `rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/`; on the server as root `systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service` (three `inactive`), `bash /root/ai-digest-deploy/ops/install-ops.sh` (`changed:` for `ai-digest-portal.service`, `ad-ops-root`, `ad-deploy-root`, `ai-digest-run`; `done`), `systemctl list-timers 'ai-digest-*'` (timers still enabled), then `systemctl enable --now ai-digest-portal.service`
-- [human] Proof (§ 16 step 6): `https://<domena portalu>/` shows the mark and „AI Digest” with a valid certificate; `/api/health` answers `ok`; `http://` redirects to `https://`; the CoiledSpring `.ts.net` URL still answers on the tailnet; `ssh ad-ops status` shows `portal=enabled`, `portal_active=active`, `portal_tag=<merge sha>`, `portal_health=healthy`; `scripts/prod-verify.sh <merge sha>` exit 0 without the not-enabled notice
+- [human] Proof (§ 16 step 6): `https://<domena portalu>/` shows the mark and „AI Digest” with a valid certificate; `https://<domena portalu>/api/health` answers 404 (liveness not public); `http://` redirects to `https://`; the CoiledSpring `.ts.net` URL still answers on the tailnet; `ssh ad-ops status` shows `portal=enabled`, `portal_active=active`, `portal_tag=<merge sha>`, `portal_health=healthy`; `scripts/prod-verify.sh <merge sha>` exit 0 without the not-enabled notice
 - [human] Next deploy after enabling: the following merge's `scripts/prod-deploy.sh wait <sha>` exits 0 and `ssh ad-ops status` shows `portal_tag=<that sha>` (the deploy restarted the portal)
 - [human] `/10x-autonomous-run --setup` refresh before S-01 confirms profile §§ 2, 3, 6, 9 (port 3100/3101, protected 3000/4321, design source `designs/`)
 - [human] Roadmap close-out: when F-01 is archived, `/10x-roadmap` records that the browser test moved to S-01's prerequisites (decision D6)
@@ -616,6 +632,16 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 - pnpm 12's `minimumReleaseAge` default is unknown: a refused version is stepped down and recorded (Phase 1).
 - `tailscale serve` may hold 443 on the tailnet IP; binding Caddy to the public IPv4 avoids the clash (runbook check).
 - The standalone server under `--read-only` may need another tmpfs; Phase 3 proves it in the image smoke.
+- `--health-start-interval` needs Docker Engine ≥ 25 on the server (runbook § 16 step 1 checks); the image smoke on the
+  Mac's Docker proves the flag set, not the server's engine version (plan-review F3).
+- Phase 4 `portal` mode: `exec` cannot take the wrapper's `run` shell function, and the `EXIT` trap does not fire after
+  `exec`; the dry-run test must still see the argv (e.g. print it, then `exec docker …` only when not dry-run)
+  (plan-review F6).
+- `systemctl is-enabled` on a missing unit exits non-zero with `not-found` or only stderr depending on the systemd
+  version; `cmd_status` maps both to `portal=not-found` (plan-review F7).
+- `ufw allow 80/tcp`/`443/tcp` open the ports on every interface; only Caddy (bound to the public IPv4) listens there
+  and Docker publishes on loopback only, so nothing else becomes reachable; narrowing to the public interface is a
+  maintainer option in § 16 (plan-review F5).
 
 ## Autonomous decisions
 
@@ -630,16 +656,20 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
   `read_tag`/`resolve_tag`, `die`, the dry-run test harness and the installer path already exist there; tag parsing
   stays in one place. Rejected: a new `/usr/local/sbin/ai-digest-portal` (a third copy of `read_tag`). Would change:
   the wrapper's lock/exit semantics getting in the way of a long-running mode during implementation.
-- **D4 — Deploy waits for health and fails on an unhealthy enabled portal (`die … portal`) after `write_env`.** Why:
-  the run's rollback path then applies automatically. Rejected: print-only (would deploy a broken portal silently
-  until verify). `deploy.yml` Verify unchanged (follow-up). Would change: a flaky health check causing false rollbacks.
+- **D4 — Deploy waits for health and reports; verify fails an unhealthy enabled portal** (revised by plan-review F1).
+  Why: the run rolls back only after a verify exit 1; a non-zero `DEPLOY_CMD` is BLOCKED without rollback, so the
+  original `die … portal` would have left the portal down. Rejected: `die` in `cmd_deploy` (no automatic recovery).
+  Accepted coupling: the rollback also returns the engine to `prev_sha` (one image), `[human]` row 6.9 (d).
+  `deploy.yml` Verify unchanged (follow-up). Would change: a flaky health check causing false rollbacks, or the owner
+  rejecting 6.9 (d) (then verify reports the portal on a separate exit the run treats as a NOTE).
 - **D5 — Verify: portal checked only when `portal=enabled`; missing lines pass with a notice.** Why: the server keeps
   the old `ad-ops-root` until the maintainer reinstalls. Would change: the reinstall done and the portal enabled for
   a while (then a follow-up can make a missing line a failure).
 - **D6 — No browser test in F-01, deferred to before S-01**, against the roadmap outcome. Why: E2E=off and
   `/10x-e2e-setup` is interactive. `[human]` rows 6.9 (a), 6.17. Would change: the maintainer running the setup first.
 - **D7 — Public empty page and `/api/health` without login until S-01**, against PRD Access Control's literal
-  „wszystko za logowaniem”. Why: no data or state exists to protect; the liveness word carries no sha. Rejected: Caddy
+  „wszystko za logowaniem”. Why: no data or state exists to protect; `/api/health` is closed at Caddy (404) so it never
+  becomes a public state probe, also after S-01 (plan-review F2). Rejected: Caddy
   `basic_auth` now (a server secret to manage for an empty page). `[human]` row 6.9 (b). Would change: the owner
   wanting the address closed until S-01.
 - **D8 — Prettier scope `src/app`, `printWidth` 120, through the `format:check` script.** Rejected: `--check .`
@@ -732,7 +762,7 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 - [ ] 5.1 Red first: new deploy, status and verify cases fail, other files pass
 - [ ] 5.2 Green: deploy/ops and scripts tests pass; install-ops.test.sh ends ALL PASSED
-- [ ] 5.3 Deliberate breaks (tag ignored, missing lines fail, restart after prune, raw inspect output) go red and are restored
+- [ ] 5.3 Deliberate breaks (tag or health ignored, missing lines fail, restart after prune, deploy dying on the portal, raw inspect output) go red and are restored
 - [ ] 5.4 shellcheck exits 0
 - [ ] 5.5 Local gate green (baseline, +0 files, tests + delta)
 
@@ -756,12 +786,12 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Manual
 
-- [ ] 6.9 [human] Confirm deviations: no browser test in F-01, public empty page without login until S-01, public 80/443 for a neutral Caddy
+- [ ] 6.9 [human] Confirm deviations: no browser test in F-01, public empty page without login until S-01, public 80/443 for a neutral Caddy, engine rollback on an unhealthy portal
 - [ ] 6.10 [human] Server pre-checks: hPanel firewall, listeners on 80/443, free memory
 - [ ] 6.11 [human] DNS A record for the domena portalu points at the server
 - [ ] 6.12 [human] Caddy installed with the repo config and drop-in; UFW 80/443 added
 - [ ] 6.13 [human] Reinstall deploy/ in the window after the deploy, then enable the portal unit
-- [ ] 6.14 [human] Proof: HTTPS page and health, CoiledSpring still answers, ad-ops status portal lines, prod-verify exit 0
+- [ ] 6.14 [human] Proof: HTTPS page, health not public, CoiledSpring still answers, ad-ops status portal lines, prod-verify exit 0
 - [ ] 6.15 [human] Next deploy after enabling restarts the portal on the new sha
 - [ ] 6.16 [human] --setup refresh confirms profile sections 2, 3, 6, 9 before S-01
 - [ ] 6.17 [human] Roadmap close-out records the browser test moved to S-01 prerequisites
