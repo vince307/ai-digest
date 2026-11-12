@@ -2,7 +2,7 @@
 
 Deferred from the slice (non-roadmap fix); each carries a `Trigger:` line.
 
-1. (video-verdict-summary #7) Remove the nine `minimumReleaseAgeExclude` entries from `pnpm-workspace.yaml` once the SDK `0.3.322` packages are past the release-age window; `pnpm install --frozen-lockfile` must still pass.
+1. **Closed by portal-walking-skeleton (p1)** — the nine entries are gone and `pnpm install --frozen-lockfile` passes. (video-verdict-summary #7) Remove the nine `minimumReleaseAgeExclude` entries from `pnpm-workspace.yaml` once the SDK `0.3.322` packages are past the release-age window; `pnpm install --frozen-lockfile` must still pass.
    Trigger: the next dependency change, or 2026-11-13 (window passed), whichever is first
 2. (video-verdict-summary #8, rest) Validate the stored JSON in `createSummaryStore().get` with `summarySchema.safeParse`; switch `save` from `INSERT OR REPLACE` to `ON CONFLICT(item_id) DO UPDATE`; consider `z.toJSONSchema(summarySchema, { target: "draft-7" })` in `cliJsonSchema` and a minimal `env` for the SDK subprocess. (The header-field whitespace part is done here.)
    Trigger: the next edit of `src/core/db/summaries.ts` or `src/core/summarise/agent.ts`

@@ -775,14 +775,14 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Automated
 
-- [ ] 6.1 caddy.test.ts passes; caddy validate exits 0; literal hostname break goes red and is restored
-- [ ] 6.2 The public subdomain appears in no tracked file
-- [ ] 6.3 validate-rule-files PASS; bogus path break FAILs and is restored
-- [ ] 6.4 Profile and env agree on the portal smoke; AGENTS.md no longer calls src/app an untouched template
-- [ ] 6.5 Follow-ups file has at least 5 Trigger lines; archived files carry their lines
-- [ ] 6.6 Seam sweep findings listed in handoff; no stale unit-count or one-shot-image comments
-- [ ] 6.7 Scope: diff since 89a02d1 lists only planned files
-- [ ] 6.8 Local gate green with the new lint and smoke rows (baseline + 1 file + delta)
+- [x] 6.1 caddy.test.ts passes; caddy validate exits 0; literal hostname break goes red and is restored
+- [x] 6.2 The public subdomain appears in no tracked file
+- [x] 6.3 validate-rule-files PASS; bogus path break FAILs and is restored
+- [x] 6.4 Profile and env agree on the portal smoke; AGENTS.md no longer calls src/app an untouched template
+- [x] 6.5 Follow-ups file has at least 5 Trigger lines; archived files carry their lines
+- [x] 6.6 Seam sweep findings listed in handoff; no stale unit-count or one-shot-image comments
+- [x] 6.7 Scope: diff since 89a02d1 lists only planned files
+- [x] 6.8 Local gate green with the new lint and smoke rows (baseline + 1 file + delta)
 
 #### Manual
 

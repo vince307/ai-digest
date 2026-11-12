@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-11
+updated: 2026-11-12
 env: context/foundation/autonomous-run.env
 ---
 
@@ -30,12 +30,12 @@ interview writes both; when you edit one by hand, edit the other.
 
 | Gate | Command | ~time | Counts parsed for the baseline |
 |---|---|---|---|
-| lint | `pnpm lint` | | pass/fail |
+| lint | `pnpm lint && pnpm format:check` | | pass/fail |
 | typecheck | `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | | none |
 | unit / integration | `node_modules/.bin/vitest run --passWithNoTests` | | `[0-9]+ passed` |
 | build | `pnpm build` | | pass/fail |
 | database tests | none: database tests live in Vitest (temporary files) | | none |
-| smoke (against the gate server) | none | | none |
+| smoke (against the gate server) | `scripts/portal-local.sh smoke 3100` (after `pnpm build`; starts the standalone build, checks `/`, `/api/health` and a static asset, always stops it; the dependency audit stays CI-only) | | none |
 | e2e (only when § 11 says E2E=on, and only in a phase whose plan says `Full e2e in phase gate: yes`) | none | | none |
 
 After a migration: none (migrations apply when the CLI opens the database).
@@ -48,11 +48,11 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| Start a dev/preview server on a given port | none: phase 1 is a CLI engine with no UI |
+| Start a dev/preview server on a given port | `scripts/portal-local.sh serve <port>` (after `pnpm build`; the standalone build, 127.0.0.1) |
 | Extra env/flags needed for a SECOND instance | none |
-| Gate/smoke port | none |
-| Visual-gate port | none |
-| Ports the run must NEVER use or kill (the maintainer's) | none: the run opens no ports |
+| Gate/smoke port | `3100` |
+| Visual-gate port | `3101` |
+| Ports the run must NEVER use or kill (the maintainer's) | `3000` and `4321` (`portal-local.sh` refuses them) |
 | Kill a run server | `lsof -ti :<port> \| xargs kill` (macOS `lsof` rejects `:A :B`; one `-ti` per port) |
 
 ## 4. Database
@@ -97,12 +97,12 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| Kit / spec (read-only) | none: phase 1 has no UI; `designs/` is read-only when it appears |
+| Kit / spec (read-only) | `designs/` (read-only, local-only: excluded via `.git/info/exclude`, never committed) |
 | Prototype / views to screenshot against | none |
 | Copy source | none: user-facing Polish text follows the PRD and the digest format in `ai-digest-2-PLAN.md` § 5 |
-| Tokens / colours rule | none |
+| Tokens / colours rule | `src/app/globals.css` (`@theme` tokens from the kit); no raw hex in components |
 | Shared components dir(s) | none |
-| Missing UI/copy in the kit | none: no UI in phase 1 |
+| Missing UI/copy in the kit | a `DESIGN-GAP` comment in code plus a note in the change's `change.md` |
 
 ## 7. Data, fixtures, accounts
 
@@ -129,9 +129,9 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| Desktop / mobile widths | none: no UI in phase 1 |
+| Desktop / mobile widths | 1280 / 400 |
 | Mobile trick if the browser cannot go that narrow | none |
-| Playwright fallback auth flow | none |
+| Playwright fallback auth flow | none yet (no login before S-01) |
 | Reaching UI states | through the product, never by writing to the DB |
 
 ## 10. Rule-file validation and clean tree
@@ -181,3 +181,5 @@ Refresh `2026-11-10`, on branch `feat/prod-deploy-script`, § 5 production slots
 - `DEPLOY_CMD` on the same sha: found the status-triggered run 42841847184, verify ok, exit 0, 4.5 s. On `2853e38`, which no status run deployed, with a 3 s timeout: exit 1.
 - `PROD_ROLLBACK_CMD`: never run to prove it (the project has no dry form). Its dispatch path was proven by hand on 2026-11-10 in step 7: rollback to `2853e38`, verify 0, redeploy `13b06ed`, verify 0. The script itself is covered by Vitest only (`scripts/prod-deploy.test.ts`), so it is **unproven on the live system**.
 - Deliberate breaks were not repeated: the changed env values (`DEPLOY_CMD`, `PROD_*`) are not read by the four scripts.
+
+Note `2026-11-12`, change `portal-walking-skeleton` (Phase 6): §§ 2, 3, 6 and 9 were filled from the plan; `--setup` has not re-proven these rows (owner row 6.16 before S-01).

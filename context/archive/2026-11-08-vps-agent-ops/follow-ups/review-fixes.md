@@ -18,6 +18,8 @@ Still open after `transcript-home-proxy` (2026-11-09): the ffmpeg part is answer
 `deploy.sh` takes ownership of `/opt/ai-digest/deploy.env` (`APP_TAG`, later `LAST_GOOD_TAG`). The `Image` build may move into or under F-02's deploy workflow. Decide image retention (keep N versions in GHCR and on disk, like CoiledSpring's `KEEP_IMAGES`) and how the server pulls without a persistent registry credential (runbook § 6 uses a throwaway `DOCKER_CONFIG`).
 
 Trigger: F-02
+
+**Re-deferred by portal-walking-skeleton: no volume in F-01; decide with the first DB use (S-01/S-02).**
 Closed 2026-11-09 by change `gated-server-deploy` (`context/archive/2026-11-09-gated-server-deploy/`): `ad-deploy-root` `cmd_deploy` owns `deploy.env` (`APP_TAG`, `PREV_TAG`), pulls with the Deploy job's `GITHUB_TOKEN` on stdin into a throwaway `DOCKER_CONFIG`, and prunes to `KEEP_IMAGES=3`; GHCR-side retention is a runbook note (`deploy/README.md` § 10). The live path is proven only by the first real deploy (`[human]`, § 13).
 
 ## 4. Close the `better-sqlite3` prebuild follow-up

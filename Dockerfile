@@ -1,4 +1,4 @@
-# One-shot CLI image of the engine: each `docker run` executes one engine command against a mounted root.
+# Image of the engine and the portal: by default each `docker run` executes one engine command against a mounted root; the portal is the second entrypoint (`node server.js` in /app/portal, F-01).
 # Node version must match .nvmrc; change both together.
 FROM node:22.22.3-bookworm-slim AS deps
 # Must equal package.json "packageManager".

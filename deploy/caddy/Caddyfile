@@ -1,0 +1,8 @@
+# Portal ingress (F-01). Both values come from the environment of caddy.service (a root-owned systemd drop-in,
+# deploy/README.md § 16); nothing host-specific is kept in the repo.
+{
+	# Bind only the public IPv4, so Caddy never touches the tailnet address (CoiledSpring's `tailscale serve`).
+	default_bind {$AI_DIGEST_PORTAL_BIND}
+}
+
+import sites/*.caddy

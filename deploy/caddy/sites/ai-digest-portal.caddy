@@ -1,0 +1,16 @@
+{$AI_DIGEST_PORTAL_DOMAIN} {
+	# The liveness route serves the container health check and the deploy, both on loopback. Not public.
+	@health path /api/health*
+	respond @health 404
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:3100
+}

@@ -2,7 +2,7 @@
 
 Ten runbook prowadzi maintainera przez pierwszą instalację wąskiego dostępu agenta (konto `ad-ops`) na tym samym VPS, na którym działa CoiledSpring, oraz przez pobranie obrazu silnika z GHCR. Kroki 2–9 wykonuje człowiek, po zmergowaniu PR-a `vps-agent-ops`; żaden krok nie wymaga wklejania sekretu do repozytorium ani do czatu. Komendy oznaczone „Mac” działają na Macu maintainera, „serwer” — jako `root` na VPS (przez tailnet).
 
-Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`), obraz silnika, wdrożenie przez workflow `Deploy` (konto `ad-deploy`, § 13) i harmonogram (timery systemd, § 15).
+Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`), obraz silnika, wdrożenie przez workflow `Deploy` (konto `ad-deploy`, § 13) harmonogram (timery systemd, § 15) i portal webowy (jednostka systemd i Caddy, § 16).
 
 ## 1. Co jest w katalogu
 
@@ -21,6 +21,9 @@ Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`),
 | `.github/workflows/deploy.yml`      | workflow `Deploy`: build, push do GHCR i wdrożenie przez `ad-deploy`; bramka `DEPLOY_ENABLED` (§ 13)             |
 | `.github/workflows/image.yml`       | workflow `Image`, uruchamiany ręcznie (`gh workflow run Image --ref main`): zapasowa ścieżka do GHCR (§ 6), wypycha `ghcr.io/vince307/ai-digest:<sha>` |
 | `scripts/ci-local.sh`, `scripts/ci-local/` | lokalne CI na Macu (status `ci-local`), patrz § 11 |
+| `deploy/caddy/`                     | Caddyfile i `sites/ai-digest-portal.caddy` bez domeny i adresu (wartości z środowiska `caddy.service`), § 16 |
+| `deploy/systemd/ai-digest-portal.service` | jednostka portalu (bez timera): `ai-digest-run portal`, kontener na `127.0.0.1:3100`, § 16 |
+| `scripts/portal-local.sh`, `scripts/audit-prod.sh` | lokalny serwer i smoke portalu (port 3100/3101); audyt zależności produkcyjnych dla bramki CI |
 
 Nazwy są celowo osobne: `ad-ops`, `/opt/ai-digest`, `/etc/sudoers.d/ai-digest-ops`, `/etc/ssh/sshd_config.d/61-ai-digest-ops.conf`. Ten sam VPS obsługuje konto `ops` CoiledSpring (alias `cs-ops` na Macu, wymuszona komenda `/usr/local/sbin/cs-ops`) i jego użytkownika `deploy`; nic tutaj ich nie dotyka, a instalator porównuje efektywną konfigurację `sshd` dla `ops` i `root` przed i po (przy różnicy cofa zmianę i przerywa).
 
@@ -385,7 +388,7 @@ systemctl enable --now ai-digest-daily.timer ai-digest-friday.timer ai-digest-ch
 systemctl list-timers 'ai-digest-*'                # następne starty: 05:00, pt 06:00/07:30, pt 09:15 (Warsaw)
 ```
 
-Instalator kopiuje wrapper i jednostki, robi `daemon-reload` tylko przy zmianie jednostki i niczego nie włącza; `enable` to osobny, jawny krok powyżej. Drugie uruchomienie kończy się `done: no changes`.
+Instalator kopiuje wrapper i jednostki (osiem, z jednostką portalu, § 16), robi `daemon-reload` tylko przy zmianie jednostki i niczego nie włącza; `enable` to osobny, jawny krok powyżej. Drugie uruchomienie kończy się `done: no changes`.
 
 Próba alarmu (przed pierwszym piątkiem): jeden mail „AI Digest — alarm” bez żadnej wartości sekretu:
 
@@ -429,3 +432,85 @@ ssh ad-ops runs                                                     # stan timer
 W pierwszym przebiegu sprawdź: `summarise` bez błędu logowania (tylko `CLAUDE_CODE_OAUTH_TOKEN`), wiersze `transcripts` `ok` albo `blocked` z pośrednikiem, liczby `exhausted=`; mail z awarią, jeśli był, przyszedł raz. W pierwszy piątek: digest w skrzynce do 09:00, `journalctl -u ai-digest-friday.service` z `send: week=<etykieta> sent`, przebieg 07:30 bez skutku (`already sent`), `journalctl -u ai-digest-check.service` z `check: week=<etykieta> sent at …` i bez maila z alarmem.
 
 Wyłączenie: `systemctl disable --now ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer`. Ręczny przebieg dowolnego trybu: `systemctl start ai-digest-daily.service` (albo `-friday`, `-check`); `ssh ad-ops runs` niczego nie uruchamia, tylko pokazuje stan.
+
+## 16. Portal (M-2 F-01)
+
+Portal to ta sama aplikacja Next.js w tym samym obrazie (drugi punkt wejścia: `node server.js` w `/app/portal`). Biegnie jako jednostka `ai-digest-portal.service` (wrapper `ai-digest-run portal`), nasłuchuje tylko na `127.0.0.1:3100`, a publiczny ruch przyjmuje neutralny Caddy z `deploy/caddy/`. Do czasu S-01 portal pokazuje pustą stronę (znak i „AI Digest”) i trasę `/api/health`; żadnych danych. Adres publiczny to „domena portalu”: jej wartość ustawia maintainer na serwerze, nie ma jej w repozytorium. Wszystkie kroki jako root robi maintainer; agent niczego tu nie instaluje ani nie włącza.
+
+### 1. Kontrole wstępne
+
+```bash
+# serwer, jako root
+ss -tlnp | grep -E ':(80|443|2019) '       # puste albo tylko tailscaled na adresie tailnetu
+free -h                                    # po CoiledSpring zostaje co najmniej 1 GB (limit portalu to 512 MB)
+docker version --format '{{.Server.Version}}'   # co najmniej 25 (--health-start-interval)
+```
+
+W panelu hPanel sprawdź zaporę VPS: porty 80 i 443 muszą być przepuszczone.
+
+### 2. DNS
+
+W panelu rejestratora lub hostingu dodaj rekord A dla domeny portalu na publiczny adres IPv4 serwera. Sprawdź: `dig +short <domena portalu>` zwraca ten adres.
+
+### 3. Caddy
+
+```bash
+# serwer, jako root: Caddy z oficjalnego repozytorium apt (https://caddyserver.com/docs/install#debian-ubuntu-raspbian)
+apt install caddy
+# Mac, w świeżym checkoucie main
+rsync -rlpt --delete deploy/caddy/ root@<host>.<tailnet>.ts.net:/etc/caddy/
+# serwer, jako root
+install -d -m 755 /etc/systemd/system/caddy.service.d
+install -m 600 /dev/null /etc/systemd/system/caddy.service.d/ai-digest-portal.conf
+cat > /etc/systemd/system/caddy.service.d/ai-digest-portal.conf <<'EOF2'
+[Service]
+Environment=AI_DIGEST_PORTAL_DOMAIN=<domena portalu>
+Environment=AI_DIGEST_PORTAL_BIND=<publiczny IPv4 serwera>
+EOF2
+systemctl daemon-reload
+set -a; . <(sed -n 's/^Environment=//p' /etc/systemd/system/caddy.service.d/ai-digest-portal.conf); set +a
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+systemctl restart caddy
+```
+
+`AI_DIGEST_PORTAL_BIND` to publiczny IPv4: Caddy nie dotyka adresu tailnetu, na którym `tailscale serve` obsługuje CoiledSpring. Szablon `/api/health*` odpowiada 404 przed proxy: liveness służy tylko kontenerowi i wdrożeniu, na loopbacku. Walidacja szablonu w repozytorium (Mac, Docker; tag `caddy:2.10.2`):
+
+```bash
+docker run --rm -e AI_DIGEST_PORTAL_DOMAIN=portal.example.test -e AI_DIGEST_PORTAL_BIND=127.0.0.1 -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2.10.2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+```
+
+### 4. Zapora (UFW)
+
+```bash
+# serwer, jako root
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw status                                 # żadnej innej nowej reguły
+```
+
+### 5. Reinstalacja `deploy/` i włączenie portalu
+
+Po wdrożeniu sha merge'a (`scripts/prod-verify.sh <sha merge'a>` kończy się kodem 0), w oknie z § 15 (od soboty do środy, po 09:00, nigdy w piątek 05:00–09:15, gdy żadna jednostka nie biegnie), skopiuj `deploy/` i uruchom instalator dokładnie jak w § 15. Wśród linii `changed:` mają być `ai-digest-portal.service`, `ad-ops-root`, `ad-deploy-root` i `ai-digest-run`. Instalator niczego nie włącza; portal włączasz jawnie:
+
+```bash
+# serwer, jako root
+systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service   # trzy razy inactive
+bash /root/ai-digest-deploy/ops/install-ops.sh
+systemctl list-timers 'ai-digest-*'        # timery nadal włączone
+systemctl enable --now ai-digest-portal.service
+```
+
+### 6. Dowody
+
+- `https://<domena portalu>/` pokazuje znak i „AI Digest”, certyfikat jest ważny; `http://` przekierowuje na `https://`.
+- `https://<domena portalu>/api/health` odpowiada 404 (liveness nie jest publiczny).
+- Adres `.ts.net` CoiledSpring nadal odpowiada w tailnecie.
+- `ssh ad-ops status` pokazuje `portal=enabled`, `portal_active=active`, `portal_tag=<sha merge'a>`, `portal_health=healthy`.
+- `scripts/prod-verify.sh <sha merge'a>` kończy się kodem 0 bez noty „portal not enabled”.
+- Następny deploy po włączeniu: `scripts/prod-deploy.sh wait <sha>` kończy się kodem 0, a `ssh ad-ops status` pokazuje `portal_tag=<ten sha>` (deploy restartuje portal).
+
+### Uwagi i odwołanie
+
+- Wyłączony portal przechodzi `scripts/prod-verify.sh` z notą na stderr; włączony, ale niezdrowy po deployu, kończy verify kodem 1 i ship wycofuje także silnik do `prev_sha` (silnik biegnie z harmonogramu niezależnie; `systemctl disable --now ai-digest-portal.service` rozdziela te dwie rzeczy).
+- Do czasu S-01 `/` i `/api/health` na loopbacku nie wymagają logowania; publicznie `/api/health` jest zamknięty w Caddy.
+- Odwołanie: `systemctl disable --now ai-digest-portal.service`, `ufw delete allow 80/tcp`, `ufw delete allow 443/tcp`, `systemctl disable --now caddy`.
