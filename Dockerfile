@@ -1,4 +1,4 @@
-# One-shot CLI image of the engine: each `docker run` executes one engine command against a mounted root.
+# Image of the engine and the portal: by default each `docker run` executes one engine command against a mounted root; the portal is the second entrypoint (`node server.js` in /app/portal, F-01).
 # Node version must match .nvmrc; change both together.
 FROM node:22.22.3-bookworm-slim AS deps
 # Must equal package.json "packageManager".
@@ -7,6 +7,21 @@ RUN npm i -g pnpm@${PNPM_VERSION}
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --prod --frozen-lockfile
+
+# Portal build (F-01): a full install plus `next build`; only its standalone output reaches the runtime stage.
+# Node version must match .nvmrc; change both together.
+FROM node:22.22.3-bookworm-slim AS portal-build
+# Must equal package.json "packageManager".
+ARG PNPM_VERSION=12.18.0
+RUN npm i -g pnpm@${PNPM_VERSION}
+ENV NEXT_TELEMETRY_DISABLED=1
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY tsconfig.json next.config.ts ./
+COPY public ./public
+COPY src/app ./src/app
+RUN pnpm exec next build
 
 # Node version must match .nvmrc; change both together.
 FROM node:22.22.3-bookworm-slim AS runtime
@@ -25,6 +40,11 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src/core ./src/core
+# The portal (second entrypoint, F-01): Next standalone output, run with `--entrypoint node -w /app/portal ... server.js`.
+# Owned by root and world-readable; the cache directory is a tmpfs at run time.
+COPY --from=portal-build /app/.next/standalone /app/portal
+COPY --from=portal-build /app/.next/static /app/portal/.next/static
+COPY --from=portal-build /app/public /app/portal/public
 RUN install -d -o node -g node /srv/ai-digest
 USER node
 ENTRYPOINT ["/app/node_modules/.bin/tsx", "src/core/cli.ts"]

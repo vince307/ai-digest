@@ -30,6 +30,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: lint
         run: pnpm lint
+      - name: format
+        run: pnpm format:check
+      - name: audit
+        run: scripts/audit-prod.sh
       - name: typegen
         run: pnpm exec next typegen
       - name: typecheck

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ai-digest-run: the root wrapper the systemd units start (deploy/README.md § 15). Installed to
-# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | alert <unit>.
+# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | portal | alert <unit>.
 #   daily   check-mail (SMTP connect + auth, no mail), fetch, transcripts, summarise (each step runs whatever an
 #           earlier one exited); lock wait 1800 s. Alert rule: the run alerts (a line `alert=yes reasons=<list>`, exit
 #           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
@@ -12,6 +12,10 @@
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), then check-sent (Fri-Sun) or
 #           check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
+#   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
+#           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
+#           SIGTERM reaches it; published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke), no
+#           secrets.env, no volume, no lock; exit 3 on no valid APP_TAG or an absent image
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
 # Exit: the worst step exit (0/1/2; daily on an alert: at least 2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
 # missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
@@ -42,7 +46,7 @@ FINISHED=0
 
 usage() {
   FINISHED=1
-  echo "usage: ai-digest-run daily | friday | check | alert <ai-digest-daily|friday|check.service>" >&2
+  echo "usage: ai-digest-run daily | friday | check | portal | alert <ai-digest-daily|friday|check|portal.service>" >&2
   exit 2
 }
 
@@ -285,6 +289,14 @@ HARDEN=(--pull never --read-only
   --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512
   -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
 
+# PORTAL_FLAGS: the flags the portal container gets. scripts/image-smoke.sh (`portal_flags`) must be the same set: a
+# test compares them, so the smoke proves what production runs. The comma values are single words.
+# shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
+PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
+  --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
+  --memory 512m --cpus 1 --pids-limit 256 --entrypoint node -w /app/portal
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
+
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
 }
@@ -378,6 +390,23 @@ mode_friday() {
   finish "$WORST"
 }
 
+# mode_portal: one long-running container, no lock and no secrets (it never touches the database).
+mode_portal() {
+  local health_js='fetch("http://127.0.0.1:3000/api/health").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))'
+  resolve_tag
+  run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
+  local -a args=(docker run --rm --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
+    --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s
+    --health-timeout 5s --health-retries 3 "$IMAGE:$TAG" server.js)
+  if [[ "$DRY_RUN" == 1 ]]; then
+    run "${args[@]}"
+    finish 0
+  fi
+  # exec replaces the shell: docker run proxies SIGTERM, and the exit code is the container's.
+  FINISHED=1
+  exec "${args[@]}"
+}
+
 # timer_line <unit>: prints the state line (format unchanged); returns non-zero unless the timer is enabled and active.
 timer_line() {
   local en ac
@@ -468,7 +497,7 @@ fallback_image() {
 mode_alert() {
   local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
   case "$unit" in
-    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service) ;;
+    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service | ai-digest-portal.service) ;;
     *) FINISHED=1; echo "run: mode=alert unknown unit" >&2; exit 2 ;;
   esac
   [[ "$status" =~ ^[A-Za-z0-9_.-]{1,32}$ ]] || status="unknown"
@@ -517,6 +546,10 @@ case "$MODE" in
   daily | friday | check)
     [[ $# -eq 1 ]] || usage
     "mode_$MODE"
+    ;;
+  portal)
+    [[ $# -eq 1 ]] || usage
+    mode_portal
     ;;
   alert)
     [[ $# -eq 2 ]] || usage

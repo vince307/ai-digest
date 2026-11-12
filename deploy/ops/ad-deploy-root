@@ -187,6 +187,44 @@ prune() {
   done <<<"$ls_out"
 }
 
+# portal_restart: after write_env. Restarts the portal only when it is active, then polls its health (60 s, every 2 s;
+# the tries and the sleep are overridable in dry-run for tests). It REPORTS and never dies: a portal that is not healthy
+# must not fail the deploy (the ship step would not roll back); prod-verify.sh fails an unhealthy enabled portal.
+portal_restart() {
+  local state health="none" i out tries=30 nap=2
+  if [[ "$DRY_RUN" == 1 ]]; then
+    tries="${AD_DEPLOY_PORTAL_TRIES:-$tries}"
+    nap="${AD_DEPLOY_PORTAL_SLEEP:-$nap}"
+  fi
+  state="$(run systemctl is-active ai-digest-portal.service 2>/dev/null || true)"
+  state="${state%%$'\n'*}"
+  if [[ "$state" != active ]]; then
+    echo "portal=not-active"
+    return 0
+  fi
+  if ! run systemctl try-restart ai-digest-portal.service >/dev/null 2>&1; then
+    echo "warning: portal restart failed" >&2
+    audit "portal_restart_failed"
+    echo "portal=restarted health=none"
+    return 0
+  fi
+  for ((i = 0; i < tries; i++)); do
+    out="$(run docker inspect -f '{{.State.Health.Status}}' ai-digest-portal 2>/dev/null || true)"
+    out="${out%%$'\n'*}"
+    case "$out" in
+      healthy | starting | unhealthy) health="$out" ;;
+      *) health="none" ;;
+    esac
+    [[ "$health" == healthy ]] && break
+    sleep "$nap"
+  done
+  echo "portal=restarted health=$health"
+  if [[ "$health" != healthy ]]; then
+    echo "warning: portal not healthy after $((tries * nap)) s (health=$health)" >&2
+    audit "portal_unhealthy health=$health"
+  fi
+}
+
 cleanup() {
   if [[ -n "$CFG_DIR" ]]; then
     rm -rf "$CFG_DIR"
@@ -226,6 +264,7 @@ cmd_deploy() {
 
   smoke "$sha"
   write_env "$sha"
+  portal_restart
   prune
   echo "app_tag=$sha"
   echo "prev_tag=$(read_tag PREV_TAG)"

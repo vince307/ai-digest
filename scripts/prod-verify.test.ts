@@ -29,6 +29,45 @@ function run(args: string[], out = "", rc = 0) {
 
 const status = (tag: string, present = "yes") => `app_tag=${tag}\nimage=ghcr.io/vince307/ai-digest\nimage_present=${present}\n`;
 
+const portal = (enabled: string, active: string, tag: string, health: string) =>
+  `portal=${enabled}\nportal_active=${active}\nportal_tag=${tag}\nportal_health=${health}\n`;
+
+describe("prod-verify.sh portal rule", () => {
+  it("old ad-ops without portal lines: exit 0 with the not-enabled notice (production before the reinstall)", () => {
+    const r = run([SHA], status(SHA));
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(`prod-verify: ok ${SHA}\n`);
+    expect(r.err).toContain("prod-verify: portal not enabled (portal=missing)");
+  });
+  it.each(["disabled", "not-found", "other"])("portal=%s: exit 0 with the notice", (v) => {
+    const r = run([SHA], status(SHA) + portal(v, "inactive", "none", "none"));
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(`prod-verify: portal not enabled (portal=${v})`);
+  });
+  it("enabled, matching tag, active and healthy: exit 0 without a notice", () => {
+    const r = run([SHA], status(SHA) + portal("enabled", "active", SHA, "healthy"));
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(`prod-verify: ok ${SHA}\n`);
+    expect(r.err).not.toContain("portal");
+  });
+  it("enabled with another tag: exit 1 naming all four values", () => {
+    const r = run([SHA], status(SHA) + portal("enabled", "active", OTHER, "healthy"));
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      `prod-verify: portal=enabled portal_active=active portal_tag=${OTHER} portal_health=healthy (wanted ${SHA}, active, healthy)`,
+    );
+  });
+  it.each(["unhealthy", "starting", "none"])("enabled with portal_health=%s: exit 1", (h) => {
+    expect(run([SHA], status(SHA) + portal("enabled", "active", SHA, h)).code).toBe(1);
+  });
+  it.each(["inactive", "failed", "activating"])("enabled with portal_active=%s: exit 1", (a) => {
+    expect(run([SHA], status(SHA) + portal("enabled", a, SHA, "healthy")).code).toBe(1);
+  });
+  it("a bad engine tag still fails first, whatever the portal says", () => {
+    expect(run([SHA], status(OTHER) + portal("enabled", "active", SHA, "healthy")).code).toBe(1);
+  });
+});
+
 describe("prod-verify.sh", () => {
   it("exits 0 when app_tag matches and the image is present", () => {
     expect(run([SHA], status(SHA)).code).toBe(0);

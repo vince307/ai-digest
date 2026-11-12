@@ -25,7 +25,7 @@ Each item ends with its trigger line; later slices grep for them.
    Closed by blog-post-summaries (phase 1: `checkFeed` and the collector classify 403/408/429/5xx as temporary; phase 2: blogs are collected by `fetch`) (AS-6, AS-7).
 10. AS-8 + P-10, SU-6: a corrupt `channels.json` warns without a cause and the next `set` overwrites it; the prompt then carries raw channel ids.
    Trigger: S-05 (reuses `channelLabels`), or the next edit of `channel-cache.ts`
-11. F7, F10, F13 rest: job bodies come from the working checkout, one overwritten log dir per sha, remaining `ci-local` test gaps.
+11. **Partly closed by portal-walking-skeleton (p1): tests for the format and audit steps** (the rest stays open). F7, F10, F13 rest: job bodies come from the working checkout, one overwritten log dir per sha, remaining `ci-local` test gaps.
    Trigger: next change to `scripts/ci-local/*.sh`, or a `--log` that contradicts the GitHub status
 12. F8, F9: Docker death / OOM 137 / 125 classed as a plain job `failure`; `set -e` is off inside `job_*`.
    Trigger: first gate failure with exit 125/137, or a new line in a `job_*` body

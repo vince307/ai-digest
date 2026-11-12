@@ -1,26 +1,223 @@
+@import "./fonts.css";
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Explicit .light islands allow simultaneous theme previews inside a dark app. */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)));
+
+:root,
+.light {
+  color-scheme: light;
+  --background: #f5f1e9;
+  --surface: #fffcf6;
+  --surface-raised: #eee7dc;
+  --border: #d5cbbd;
+  --border-strong: #8a7b69;
+  --text: #28231d;
+  --text-muted: #70675c;
+  --text-faint: #70675c;
+  --accent: #805522;
+  --accent-foreground: #fffcf6;
+  --watch-background: #f1e4cc;
+  --watch-foreground: #805522;
+  --skim-background: #eee7dc;
+  --skim-foreground: #514a41;
+  --skip-background: #f5f1e9;
+  --skip-foreground: #70675c;
+  --destructive: #a3392c;
+  --destructive-foreground: #ffffff;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #1c1a17;
+  --surface: #26231f;
+  --surface-raised: #302b25;
+  --border: #474036;
+  --border-strong: #837564;
+  --text: #e9e3d8;
+  --text-muted: #a9a195;
+  --text-faint: #9b9183;
+  --accent: #d5ac73;
+  --accent-foreground: #1c1a17;
+  --watch-background: #352b1e;
+  --watch-foreground: #d5ac73;
+  --skim-background: #302b25;
+  --skim-foreground: #d0c7ba;
+  --skip-background: #1c1a17;
+  --skip-foreground: #a9a195;
+  --destructive: #e79b8e;
+  --destructive-foreground: #291714;
+}
+
+:root,
+.light,
+.dark {
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--text);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-foreground);
+  --secondary: var(--surface-raised);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface);
+  --muted-foreground: var(--text-muted);
+  --input: var(--border-strong);
+  --ring: var(--accent);
+  --radius: 0.25rem;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-faint: var(--text-faint);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-watch-background: var(--watch-background);
+  --color-watch-foreground: var(--watch-foreground);
+  --color-skim-background: var(--skim-background);
+  --color-skim-foreground: var(--skim-foreground);
+  --color-skip-background: var(--skip-background);
+  --color-skip-foreground: var(--skip-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: "Source Sans 3", "Segoe UI", sans-serif;
+  --font-display: "Source Serif 4", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) * 2);
+  --radius-xl: calc(var(--radius) * 2);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  --spacing: 0.25rem;
+  --text-display: 2.5rem;
+  --text-display--line-height: 1.2;
+  --text-display--letter-spacing: -0.02em;
+  --text-h1: 2.25rem;
+  --text-h1--line-height: 1.22;
+  --text-h1--letter-spacing: -0.015em;
+  --text-h2: 1.5rem;
+  --text-h2--line-height: 1.33;
+  --text-h2--letter-spacing: -0.01em;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.6;
+  --text-body--letter-spacing: 0em;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.43;
+  --text-small--letter-spacing: 0em;
+  --text-mono: 0.8125rem;
+  --text-mono--line-height: 1.54;
+  --text-mono--letter-spacing: 0em;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background font-sans text-body text-foreground antialiased;
+  }
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+  :where(button, a, input, textarea, select, summary):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  :where(code, pre, kbd) {
+    @apply font-mono text-mono;
+  }
+  :where(pre) {
+    overflow-x: auto;
+    white-space: pre;
+    tab-size: 2;
+  }
+  :where(button:not(:disabled), summary) {
+    cursor: pointer;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .reading-copy {
+    max-inline-size: 68ch;
+    overflow-wrap: anywhere;
+  }
+  .reading-copy p + p {
+    margin-block-start: 1rem;
+  }
+  .reading-copy :where(ul, ol) {
+    padding-inline-start: 1.5rem;
+  }
+  .reading-copy ul {
+    list-style: disc;
+  }
+  .reading-copy ol {
+    list-style: decimal;
+  }
+  .timestamp-link {
+    @apply font-mono text-mono text-accent underline underline-offset-4;
+    font-variant-numeric: tabular-nums;
+  }
+  .quiet-thumbnail {
+    width: 80px;
+    height: 45px;
+    object-fit: cover;
+    filter: saturate(0.3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  :where(a, button):is(:hover, :focus-visible) .quiet-thumbnail {
+    filter: saturate(1);
+  }
+  .panel-reveal {
+    animation: panel-reveal 160ms cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+@keyframes panel-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

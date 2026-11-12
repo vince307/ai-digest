@@ -42,6 +42,17 @@ beforeAll(() => {
   stub("sudo", 'echo "SUDO $*" >>"$STUB_LOG"\ncat >>"$STUB_STDIN_LOG"\nexit "${STUB_EXIT:-0}"');
   stub("logger", 'echo "LOGGER $*" >>"$STUB_LOG"');
   stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
+  // systemctl stub: is-active prints STUB_PORTAL_ACTIVE (default inactive); try-restart records the deploy.env it saw
+  // and exits STUB_RESTART_EXIT.
+  stub(
+    "systemctl",
+    `echo "SYSTEMCTL $*" >>"$STUB_LOG"
+case "$1" in
+  is-active) echo "\${STUB_PORTAL_ACTIVE:-inactive}"; [[ "\${STUB_PORTAL_ACTIVE:-inactive}" == active ]]; exit $? ;;
+  try-restart) echo "ENV_AT_RESTART $(tr '\n' ' ' <"$STUB_APP_ENV")" >>"$STUB_LOG"; exit "\${STUB_RESTART_EXIT:-0}" ;;
+esac
+exit 0`,
+  );
   stub(
     "docker",
     `echo "DOCKER $*" >>"$STUB_LOG"
@@ -61,6 +72,14 @@ case "$1" in
       ls) printf '%s' "\${STUB_LS:-}"; exit 0 ;;
       rm) if [[ "\${STUB_RM_EXIT:-0}" != 0 ]]; then echo "Error response: conflict: image is in use" >&2; fi; exit "\${STUB_RM_EXIT:-0}" ;;
     esac ;;
+  inspect)
+    # health of the portal container: STUB_HEALTH_SEQ is a comma list, one value per call, the last one repeats
+    N=0; [[ -f "$STUB_APP_ENV.n" ]] && N="$(cat "$STUB_APP_ENV.n")"
+    echo $((N + 1)) >"$STUB_APP_ENV.n"
+    IFS=, read -r -a SEQ <<<"\${STUB_HEALTH_SEQ:-healthy}"
+    I=$N; ((I >= \${#SEQ[@]})) && I=$((\${#SEQ[@]} - 1))
+    echo "DOCKERINSPECT $*" >>"$STUB_LOG"
+    printf '%s' "\${SEQ[$I]}"; exit 0 ;;
   run)
     case "$*" in
       *--entrypoint*) if [[ -n "\${STUB_SMOKE1_ERR:-}" ]]; then printf '%s\\n' "$STUB_SMOKE1_ERR" >&2; fi; exit "\${STUB_SMOKE1_EXIT:-0}" ;;
@@ -75,6 +94,7 @@ beforeEach(() => {
   writeFileSync(stdinLog, "");
   rmSync(pulled, { force: true });
   rmSync(join(appDir, "deploy.env"), { force: true });
+  rmSync(join(appDir, "deploy.env.n"), { force: true });
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -105,6 +125,9 @@ function root(args: string[], env: Record<string, string> = {}, input = "") {
       STUB_LOG: log,
       STUB_STDIN_LOG: stdinLog,
       STUB_PULLED: pulled,
+      STUB_APP_ENV: join(appDir, "deploy.env"),
+      AD_DEPLOY_PORTAL_SLEEP: "0",
+      AD_DEPLOY_PORTAL_TRIES: "3",
       ...env,
     } as unknown as NodeJS.ProcessEnv,
   });
@@ -290,6 +313,64 @@ describe("ad-deploy-root deploy", () => {
       expect(r.code).toBe(1);
       expect(r.err).toContain("must run as root");
     }
+  });
+});
+
+describe("ad-deploy-root deploy: portal", () => {
+  const active = { STUB_PORTAL_ACTIVE: "active", STUB_PRESENT: "1" };
+  const idx = (log: string, needle: string) => log.split("\n").findIndex((l) => l.includes(needle));
+
+  it("restarts an active portal after write_env and before prune, then reports healthy", () => {
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const r = root(["deploy", SHA], active);
+    expect(r.code).toBe(0);
+    expect(r.log).toContain("SYSTEMCTL try-restart ai-digest-portal.service");
+    expect(r.log).toContain(`ENV_AT_RESTART APP_TAG=${SHA} PREV_TAG=${OLD}`);
+    expect(idx(r.log, "SYSTEMCTL try-restart")).toBeLessThan(idx(r.log, "DOCKER image ls"));
+    expect(r.out).toContain("portal=restarted health=healthy\n");
+    expect(r.out).toContain("result=deployed\n");
+  });
+
+  it("polls until the health turns healthy (starting, starting, healthy)", () => {
+    const r = root(["deploy", SHA], { ...active, STUB_HEALTH_SEQ: "starting,starting,healthy" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("portal=restarted health=healthy\n");
+    expect(r.log.match(/DOCKERINSPECT/g)?.length).toBe(3);
+  });
+
+  it.each(["inactive", "failed"])("a portal that is %s is not restarted and not waited for", (st) => {
+    const r = root(["deploy", SHA], { STUB_PORTAL_ACTIVE: st, STUB_PRESENT: "1" });
+    expect(r.code).toBe(0);
+    expect(r.log).not.toContain("try-restart");
+    expect(r.log).not.toContain("DOCKERINSPECT");
+    expect(r.out).toContain("portal=not-active\n");
+  });
+
+  it("a portal that never gets healthy still ends result=deployed (exit 0), with a warning and an audit line", () => {
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const r = root(["deploy", SHA], { ...active, STUB_HEALTH_SEQ: "unhealthy", STUB_LS: `x ${SHA}\nx ${"c".repeat(40)}\nx ${"d".repeat(40)}\nx ${"e".repeat(40)}\n` });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("portal=restarted health=unhealthy\n");
+    expect(r.err).toContain("warning: portal not healthy after");
+    expect(r.err).toMatch(/AUDIT: portal_unhealthy/);
+    expect(r.out).toContain(`app_tag=${SHA}\n`);
+    expect(r.out).toContain("result=deployed\n");
+    expect(readEnv()).toContain(`APP_TAG=${SHA}\n`);
+    expect(r.log).toContain("DOCKER image ls");
+    expect(r.log).toContain("DOCKER image rm");
+  });
+
+  it("a failing try-restart is reported, not fatal", () => {
+    const r = root(["deploy", SHA], { ...active, STUB_RESTART_EXIT: "1" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("result=deployed\n");
+    expect(r.err).toContain("warning: portal restart failed");
+  });
+
+  it("an unreachable systemctl (old host, not installed) is the not-active path", () => {
+    const r = root(["deploy", SHA], { STUB_PRESENT: "1" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("portal=not-active\n");
   });
 });
 

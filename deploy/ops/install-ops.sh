@@ -8,7 +8,7 @@
 # Run as root by the maintainer from a copy of deploy/ on the server; every step is skipped when already satisfied.
 # Never touches authorized_keys contents, and never creates deploy.env, secrets.env or root/ (the runbook does).
 # Also installs the schedule (S-07; deploy/README.md § 15): the root wrapper deploy/systemd/ai-digest-run.sh as
-# /usr/local/sbin/ai-digest-run and the seven units in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
+# /usr/local/sbin/ai-digest-run and the eight units (the portal service included, never enabled) in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
 # enables or starts a timer: that is the maintainer's explicit command.
 # Test: deploy/ops/install-ops.test.sh (Ubuntu 24.04 container, systemd tools installed but not PID 1; no Docker). Bash 3.2 compatible.
 set -euo pipefail
@@ -51,7 +51,7 @@ for f in ad-ops ad-ops-root ad-deploy ad-deploy-root; do
   [[ -f "$src_dir/$f" ]] || die "$src_dir/$f missing (run from a copy of deploy/)"
 done
 UNITS=(ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer
-  ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service)
+  ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service)
 UNIT_DIR="/etc/systemd/system"
 for f in ai-digest-run.sh "${UNITS[@]}"; do
   [[ -f "$src_dir/../systemd/$f" ]] || die "$src_dir/../systemd/$f missing (run from a copy of deploy/)"
