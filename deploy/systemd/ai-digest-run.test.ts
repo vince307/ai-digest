@@ -539,6 +539,22 @@ describe("ai-digest-run daily alert policy, stamp and capture", () => {
     expect(b.code).toBe(1);
   });
 
+  it("fetch with 0/N feeds ok alerts fetch-blogs-failed; 1/3 and 0/0 feeds ok do not", () => {
+    const channelsOk = "fetch: 2/3 channels ok, 1 failed; 4 new (3 accepted) truncated=0\n";
+    const a = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: `blogs: 0/3 feeds ok, 3 failed; 0 new (0 accepted) incomplete=0 page=0\n${channelsOk}` });
+    expect(alertLine(a)).toBe("run: mode=daily alert=yes reasons=fetch-blogs-failed");
+    expect(a.code).toBe(2);
+    const b = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: `blogs: 1/3 feeds ok, 2 failed; 0 new (0 accepted) incomplete=0 page=0\n${channelsOk}` });
+    expect(alertLine(b)).toBe("run: mode=daily alert=no");
+    const c = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: `blogs: 0/0 feeds ok, 0 failed; 0 new (0 accepted) incomplete=0 page=0\n${channelsOk}` });
+    expect(alertLine(c)).toBe("run: mode=daily alert=no");
+    const d = wrap(["daily"], {
+      STUB_EXIT_fetch: "1",
+      STUB_OUT_fetch: "blogs: 0/3 feeds ok, 3 failed; 0 new (0 accepted) incomplete=0 page=0\nfetch: 0/3 channels ok, 3 failed; 0 new (0 accepted) truncated=0\n",
+    });
+    expect(alertLine(d)).toBe("run: mode=daily alert=yes reasons=fetch-all-failed,fetch-blogs-failed");
+  });
+
   it("check-mail exit 1 alerts with reason check-mail, exit 2; later steps still run", () => {
     const r = wrap(["daily"], { STUB_EXIT_check_mail: "1", STUB_OUT_check_mail: "check-mail: failed | connect ECONNREFUSED\n" });
     expect(r.steps).toEqual(STEPS);

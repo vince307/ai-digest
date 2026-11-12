@@ -42,3 +42,6 @@ export type MechanismResult = TranscriptAttempt & { ms: number };
 
 /** A YouTube video id; shared by the transcripts and summarise commands. */
 export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** A blog post id: `post-` and 16 hex digits; can never match `VIDEO_ID`. */
+export const POST_ID = /^post-[0-9a-f]{16}$/;

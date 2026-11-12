@@ -3,7 +3,7 @@ project: "AI Digest"
 version: 1
 status: draft
 created: 2026-11-06
-updated: 2026-11-11
+updated: 2026-11-12
 prd_version: 1
 main_goal: market-feedback
 top_blocker: external
@@ -53,7 +53,7 @@ Autor śledzi twórców AI / dev-tooling, ale nie przegląda ich treści systema
 | S-06 | digest-email-delivery    | dostać digest e-mailem i ponownie go wysłać jawnym poleceniem           | S-05          | FR-010, FR-011, US-01          | done |
 | S-07 | automatic-friday-run     | dostawać digest w piątek do 9:00 bez ręcznego uruchamiania              | S-06, F-02    | FR-003, FR-012, US-01, NFR: piątek do 9:00 | done |
 | S-08 | failed-item-retries      | polegać na ponawianiu nieudanych pozycji z limitem prób                 | S-05          | FR-013                         | done |
-| S-09 | blog-post-summaries      | dostawać w digeście streszczenia wpisów z blogów                        | S-07          | FR-001, FR-008                 | proposed |
+| S-09 | blog-post-summaries      | dostawać w digeście streszczenia wpisów z blogów                        | S-07          | FR-001, FR-008                 | done |
 
 ## Streams
 
@@ -236,7 +236,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **Unknowns:**
   - Czy blogi dostają werdykt jak filmy? — Owner: autor. Block: no.
 - **Risk:** Idzie po działającym przepływie filmów zgodnie z FR-008; pełna treść ze strony może wymagać obsługi różnych układów blogów.
-- **Status:** proposed
+- **Status:** done
 
 ## Backlog Handoff
 
@@ -253,7 +253,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 | S-06       | digest-email-delivery   | Wysyłać digest e-mailem i ponawiać wysyłkę   | done                  | Zarchiwizowane 2026-11-11; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Komenda `pnpm run send [<YYYY-Www>]` (nodemailer, markdown-it z `html: false`), kolumna `digests.send_started_at` (migracja 0006); wysyłka automatyczna najwyżej raz, ponowna tylko z jawnym tygodniem. Wysyłka na serwerze NIEAKTYWNA, dopóki właściciel nie doda sześciu zmiennych SMTP (deploy/README.md § 7). Otwarte wiersze właściciela 4.12 (aktywacja), 4.13 (skrzynka, nie spam), 4.14 (decyzje produktowe), 4.15 (markdown-it zamiast `marked`). Follow-upy 3, 4 → S-07; 1 przy edycji `render.ts`/`weekEntries`; 2 przy pierwszej prawdziwej wysyłce |
 | S-07       | automatic-friday-run    | Uruchamiać digest automatycznie w piątek     | done                  | Zarchiwizowane 2026-11-11; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Jednostki systemd w repo (`deploy/systemd/`: codziennie `fetch` → `transcripts` → `summarise`, w piątek `build-digest` → `send`, osobne sprawdzenie wysyłki), komendy `notify-failure` i `check-sent`, `ad-ops runs`; bez migracji. Timery NIC nie robią, dopóki właściciel ich nie zainstaluje i nie włączy (deploy/README.md § 15). Otwarte wiersze właściciela 5.10 (instalacja, `systemctl --version` ≥ 251, włączenie trzech timerów), 5.11 (próbny e-mail alarmu), 5.12 (pierwszy codzienny run), 5.13 (pierwszy piątek do 9:00), 5.14 (sprawdzenie na tym samym VPS a FR-012), 5.15 (godziny, polityka pominiętego piątku, 7-dniowa granica). Follow-upy w `context/archive/2026-11-11-automatic-friday-run/follow-ups/review-fixes.md`; #1 odświeżanie metadanych filmów z wyzwalaczem „before 2026-12-10” (30 dni po pierwszym pobraniu na serwerze) |
 | S-08       | failed-item-retries     | Ponawiać nieudane pozycje z limitem prób     | done                  | Zarchiwizowane 2026-11-11; scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. Limit 3 nieudanych prób na pozycję i etap (`ATTEMPT_LIMIT`), 429/autoryzacja się nie liczą; tabela `summary_failures` (migracja 0005); wyczerpane pozycje raz w „Bez transkryptu” (porażka streszczenia z dopiskiem „— nie udało się streścić”). Otwarte wiersze właściciela 4.11 (limit 3), 4.12 (zatrzymanie na 429 a zasada PRD), 4.13 (brzmienie dopisku). Żaden slice nie zależy od S-08. Follow-upy 2, 4 → S-07; 7 → S-06 |
-| S-09       | blog-post-summaries     | Streszczać wpisy z blogów                    | yes                   | S-07 zrobione (2026-11-11). Następny krok: `/10x-new blog-post-summaries` |
+| S-09       | blog-post-summaries     | Streszczać wpisy z blogów                    | done                  | Zarchiwizowane 2026-11-12; ostatni slice roadmapy (M-1). Scalane przez PR po zielonym `ci-local`, wdrażane automatycznie. `fetch` zbiera wpisy z feedów (linia `blogs:`, tekst z feedu, strona wpisu gdy feed daje fragment), `summarise` streszcza do 15 wpisów na run po filmach, digest ma sekcję „📝 Blogi”; tabela `post_texts` (migracja 0007, tylko do przodu; obraz sprzed niej odmawia bazy v7). Zmieniony wrapper (`fetch-blogs-failed`): działa dopiero po ponownej instalacji przez właściciela (deploy/README.md § 15). Otwarte wiersze właściciela 5.8 (werdykt dla wpisów, pytanie 5), 5.9 (pierwszy codzienny run z wpisami), 5.10 (pierwszy digest z „📝 Blogi”), 5.11 (ponowna instalacja wrappera). Follow-upy w `context/archive/2026-11-12-blog-post-summaries/follow-ups/review-fixes.md`; #12 podbicie fast-xml-parser z wyzwalaczem „2026-11-26 albo następna zmiana zależności” |
 
 ## Open Roadmap Questions
 
@@ -261,7 +261,7 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 2. **Czy pobieranie transkryptów działa z docelowego serwera?** — Rozstrzygnięte 2026-11-09 (F-01): nie bezpośrednio, adres serwera jest blokowany; pobieranie idzie przez pośrednika w sieci domowej autora (F-03), sprawdzone na serwerze 2026-11-10. Owner: autor. Block: no.
 3. **Skąd pochodzi długość filmu, skoro dane o nowych filmach jej nie podają?** — Owner: autor. Block: no; do rozstrzygnięcia w S-01.
 4. **Jaki jest limit prób dla nieudanych pozycji?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-08.
-5. **Czy blogi dostają werdykt jak filmy?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-09.
+5. **Czy blogi dostają werdykt jak filmy?** — Owner: autor. Block: no; rozstrzygnięte tymczasowo w S-09 (2026-11-12): wpisy mają werdykt w sekcji „📝 Blogi”; do potwierdzenia przez autora (wiersz 5.8 S-09).
 6. **Jak autor dowie się, że długoterminowy token subskrypcji zbliża się do wygaśnięcia?** — Owner: autor. Block: no; do rozstrzygnięcia przy planowaniu S-07.
 
 ## Parked
@@ -294,3 +294,4 @@ Stan kodu na 2026-11-06, sprawdzony i potwierdzony przez autora. Foundations nie
 - **S-08: Autor może polegać na tym, że nieudane pozycje są ponawiane w kolejnym runie do limitu prób, a po jego wyczerpaniu pozycja trafia raz do sekcji „Bez transkryptu”.** — Archived 2026-11-11 → `context/archive/2026-11-11-failed-item-retries/`. Lesson: —.
 - **S-06: Autor może dostać ten sam digest e-mailem jako HTML, a ponowna wysyłka wskazanego tygodnia wymaga jawnego polecenia.** — Archived 2026-11-11 → `context/archive/2026-11-11-digest-email-delivery/`; wysyłka na serwerze nieaktywna do dodania zmiennych SMTP przez właściciela (deploy/README.md § 7). Lesson: —.
 - **S-07: Autor dostaje digest w piątek do 9:00 czasu Europe/Warsaw bez ręcznego uruchamiania; nowe pozycje są zbierane codziennie, powtórzenie runu nie streszcza ani nie wysyła drugi raz, błąd runu wysyła e-mail, a niezależne sprawdzenie alarmuje, gdy do piątku 9:00 digest nie wyszedł.** — Archived 2026-11-11 → `context/archive/2026-11-11-automatic-friday-run/`; timery nieaktywne do instalacji przez właściciela (deploy/README.md § 15). Lesson: —.
+- **S-09: Autor może zdefiniować blogi w konfiguracji i dostawać w digeście streszczenia ich wpisów, także gdy kanał bloga podaje tylko fragment tekstu.** — Archived 2026-11-12 → `context/archive/2026-11-12-blog-post-summaries/`; wrapper działa po ponownej instalacji przez właściciela (deploy/README.md § 15). Lesson: —.

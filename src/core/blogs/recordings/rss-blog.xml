@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example RSS Blog</title>
+    <link>https://rss.example/</link>
+
+    <item>
+      <title>Post with a guid attribute</title>
+      <link>https://rss.example/p/guid-attr</link>
+      <guid isPermaLink="false">post_guid_attr_1</guid>
+      <pubDate>Wed, 11 Nov 2026 08:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Teaser only.</p>]]></description>
+      <content:encoded><![CDATA[<p>Neutral filler sentence r0 about a tool, its settings and a small example. Neutral filler sentence r1 about a tool, its settings and a small example. Neutral filler sentence r2 about a tool, its settings and a small example. Neutral filler sentence r3 about a tool, its settings and a small example. Neutral filler sentence r4 about a tool, its settings and a small example. Neutral filler sentence r5 about a tool, its settings and a small example.</p>
+<p>Neutral filler sentence rb0 about a tool, its settings and a small example. Neutral filler sentence rb1 about a tool, its settings and a small example. Neutral filler sentence rb2 about a tool, its settings and a small example. Neutral filler sentence rb3 about a tool, its settings and a small example. Neutral filler sentence rb4 about a tool, its settings and a small example. Neutral filler sentence rb5 about a tool, its settings and a small example.</p>
+<ul><li>Point one</li><li>Point two</li></ul>]]></content:encoded>
+    </item>
+    <item>
+      <title>Podcast twin</title>
+      <link>https://rss.example/p/twin</link>
+      <guid isPermaLink="false">pod_ep_twin_1</guid>
+      <pubDate>Wed, 11 Nov 2026 08:00:00 GMT</pubDate>
+      <content:encoded><![CDATA[<p>Neutral filler sentence t0 about a tool, its settings and a small example. Neutral filler sentence t1 about a tool, its settings and a small example. Neutral filler sentence t2 about a tool, its settings and a small example. Neutral filler sentence t3 about a tool, its settings and a small example. Neutral filler sentence t4 about a tool, its settings and a small example. Neutral filler sentence t5 about a tool, its settings and a small example.</p>
+<p>Neutral filler sentence tb0 about a tool, its settings and a small example. Neutral filler sentence tb1 about a tool, its settings and a small example. Neutral filler sentence tb2 about a tool, its settings and a small example. Neutral filler sentence tb3 about a tool, its settings and a small example. Neutral filler sentence tb4 about a tool, its settings and a small example. Neutral filler sentence tb5 about a tool, its settings and a small example.</p>
+<ul><li>Point one</li><li>Point two</li></ul>]]></content:encoded>
+    </item>
+    <item>
+      <title>Plain guid and entities</title>
+      <link>https://rss.example/p/entities</link>
+      <guid>https://rss.example/p/entities</guid>
+      <pubDate>Mon, 09 Nov 2026 08:00:00 GMT</pubDate>
+      <description>&lt;p&gt;Fish &amp;amp; chips &amp;lt;tag&amp;gt; Neutral filler sentence e0 about a tool, its settings and a small example. Neutral filler sentence e1 about a tool, its settings and a small example. Neutral filler sentence e2 about a tool, its settings and a small example. Neutral filler sentence e3 about a tool, its settings and a small example. Neutral filler sentence e4 about a tool, its settings and a small example. Neutral filler sentence e5 about a tool, its settings and a small example. Neutral filler sentence e6 about a tool, its settings and a small example. Neutral filler sentence e7 about a tool, its settings and a small example. Neutral filler sentence e8 about a tool, its settings and a small example. Neutral filler sentence e9 about a tool, its settings and a small example.&lt;/p&gt;</description>
+    </item>
+  </channel>
+</rss>

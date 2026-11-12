@@ -88,6 +88,25 @@ const ready = (id: string, over: Partial<NewItem> = {}, sum: Record<string, unkn
   save(id, sum);
 };
 
+const FEED = "https://simonwillison.net/atom/everything/";
+
+/** An accepted post with a stored text; `complete` defaults to true. */
+const addPost = (id: string, over: Partial<NewItem> = {}, complete = 1, withText = true) => {
+  addItem({
+    id,
+    kind: "post",
+    sourceId: FEED,
+    url: `https://simonwillison.net/${id}`,
+    durationSec: null,
+    ...over,
+  });
+  if (withText) {
+    db.prepare(
+      "INSERT INTO post_texts (item_id, origin, complete, text, chars, fetched_at) VALUES (?, 'feed', ?, 'tekst', 5, '2026-11-10T00:00:00Z')",
+    ).run(id, complete);
+  }
+};
+
 const readyIds = (now = NOW) => store.eligible(now).ready.map((r) => r.id);
 
 beforeEach(() => {
@@ -107,6 +126,7 @@ describe("eligibility", () => {
       ready: [{ id: "v1", section: "summary" }],
       invalid: [],
       held: noHeld(),
+      oldestHeld: null,
     });
   });
 
@@ -132,7 +152,7 @@ describe("eligibility", () => {
     expect(r.held).toEqual(noHeld({ no_captions_young: 1 }));
   });
 
-  it("holds the rest with the right reasons and ignores filtered items and posts", () => {
+  it("holds the rest with the right reasons and ignores filtered items", () => {
     addItem({ id: "p1", filterStatus: "pending", durationSec: null });
     addItem({ id: "r1" }); // accepted, no transcript row
     addItem({ id: "b1" });
@@ -143,7 +163,7 @@ describe("eligibility", () => {
     addTranscript("s1", "ok"); // ok transcript, no summary
     addItem({ id: "x1", filterStatus: "too_short" });
     addItem({ id: "x2", filterStatus: "too_old" });
-    addItem({ id: "post1", kind: "post" });
+    addPost("post-1111111111111111", { filterStatus: "too_old" });
     const r = store.eligible(NOW);
     expect(r.ready).toEqual([]);
     expect(r.invalid).toEqual([]);
@@ -466,5 +486,70 @@ describe("send state", () => {
     store.markSent("2026-W46", T1);
     store.saveDigest("2026-W46", "digest/2026-W46.md", LATER);
     expect(store.digest("2026-W46")).toMatchObject({ sentAt: T1.toISOString(), sendStartedAt: T1.toISOString() });
+  });
+});
+
+describe("posts", () => {
+  const P = (n: number) => `post-${String(n).padStart(16, "0")}`;
+
+  it("lists a post with a valid summary as ready post, never a too_old one", () => {
+    addPost(P(1));
+    save(P(1));
+    addPost(P(2), { filterStatus: "too_old" });
+    expect(store.eligible(NOW).ready).toEqual([{ id: P(1), section: "post" }]);
+  });
+
+  it("reports an invalid stored post summary as invalid", () => {
+    addPost(P(1));
+    rawSummary(P(1), "{}");
+    const r = store.eligible(NOW);
+    expect(r.ready).toEqual([]);
+    expect(r.invalid.map((i) => i.id)).toEqual([P(1)]);
+  });
+
+  it("lists a post with an exhausted summary failure and holds one still waiting", () => {
+    addPost(P(1));
+    addPost(P(2));
+    const f = db.prepare(
+      "INSERT INTO summary_failures (item_id, attempts, last_attempt_at, reason) VALUES (?, ?, '2026-11-10T00:00:00Z', 'x')",
+    );
+    f.run(P(1), 3);
+    f.run(P(2), 1);
+    const r = store.eligible(NOW);
+    expect(r.ready).toEqual([{ id: P(1), section: "post" }]);
+    expect(r.held).toEqual(noHeld({ no_summary: 1 }));
+  });
+
+  it("holds a post without a post_texts row as no_row", () => {
+    addPost(P(1), {}, 1, false);
+    expect(store.eligible(NOW).held).toEqual(noHeld({ no_row: 1 }));
+  });
+
+  it("does not claim a claimed post again", () => {
+    addPost(P(1));
+    save(P(1));
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", store.eligible(NOW).ready, NOW);
+    expect(readyIds(LATER)).toEqual([]);
+  });
+
+  it("entries carries textComplete for posts and null for videos", () => {
+    addPost(P(1), {}, 0);
+    save(P(1));
+    ready("vid00000001");
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", store.eligible(NOW).ready, NOW);
+    const e = Object.fromEntries(store.entries("2026-W46").map((x) => [x.id, x]));
+    expect(e[P(1)]?.textComplete).toBe(false);
+    expect(e[P(1)]?.section).toBe("post");
+    expect(e["vid00000001"]?.textComplete).toBeNull();
+  });
+
+  it("oldestHeld is the oldest held publication date across both kinds, null when nothing is held", () => {
+    expect(store.eligible(NOW).oldestHeld).toBeNull();
+    addItem({ id: "vid00000002", publishedAt: "2026-11-03T00:00:00Z" });
+    addTranscript("vid00000002", "ok"); // waiting for a summary
+    addPost(P(1), { publishedAt: "2026-11-02T00:00:00Z" }); // waiting for a summary
+    expect(store.eligible(NOW).oldestHeld).toBe("2026-11-02T00:00:00Z");
   });
 });

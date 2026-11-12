@@ -7,7 +7,7 @@ youtube:
   - handle: "@daveebbelaar"
   - handle: "@t3dotgg"
   - handle: "@Przeprogramowani"       # Polish, keep for reference
-# Blogs are validated but not collected yet.
+# Blogs (feed URLs) are collected by `fetch` and summarised like videos.
 blogs:
   - url: "https://simonwillison.net/atom/everything/"
   - url: "https://www.latent.space/feed"

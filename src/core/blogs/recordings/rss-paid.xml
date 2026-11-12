@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example Paid Blog</title>
+    <link>https://rss.example/</link>
+
+    <item>
+      <title>Free post</title>
+      <link>https://paid.example/p/free</link>
+      <guid isPermaLink="false">free-1</guid>
+      <pubDate>Tue, 10 Nov 2026 08:00:00 GMT</pubDate>
+      <content:encoded><![CDATA[<p>Neutral filler sentence f0 about a tool, its settings and a small example. Neutral filler sentence f1 about a tool, its settings and a small example. Neutral filler sentence f2 about a tool, its settings and a small example. Neutral filler sentence f3 about a tool, its settings and a small example. Neutral filler sentence f4 about a tool, its settings and a small example. Neutral filler sentence f5 about a tool, its settings and a small example.</p>
+<p>Neutral filler sentence fb0 about a tool, its settings and a small example. Neutral filler sentence fb1 about a tool, its settings and a small example. Neutral filler sentence fb2 about a tool, its settings and a small example. Neutral filler sentence fb3 about a tool, its settings and a small example. Neutral filler sentence fb4 about a tool, its settings and a small example. Neutral filler sentence fb5 about a tool, its settings and a small example.</p>
+<ul><li>Point one</li><li>Point two</li></ul>]]></content:encoded>
+    </item>
+    <item>
+      <title>Paid post</title>
+      <link>https://paid.example/p/paid</link>
+      <guid isPermaLink="false">paid-1</guid>
+      <pubDate>Mon, 09 Nov 2026 08:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Neutral filler sentence p0 about a tool, its settings and a small example. Neutral filler sentence p1 about a tool, its settings and a small example. Neutral filler sentence p2 about a tool, its settings and a small example. <a href="https://paid.example/p/paid">Read more</a></p>]]></description>
+    </item>
+    <item>
+      <title>Entry without a link</title>
+      <guid isPermaLink="false">nolink-1</guid>
+      <pubDate>Mon, 09 Nov 2026 08:00:00 GMT</pubDate>
+      <description>text</description>
+    </item>
+    <item>
+      <title>Entry without a date</title>
+      <link>https://paid.example/p/nodate</link>
+      <guid isPermaLink="false">nodate-1</guid>
+      <description>text</description>
+    </item>
+  </channel>
+</rss>

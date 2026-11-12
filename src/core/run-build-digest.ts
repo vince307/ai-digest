@@ -82,12 +82,12 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     const held = Object.values(eligible.held).reduce((a, b) => a + b, 0);
     deps.out(
       `build-digest: week=${week.label} file=${relPath} added=${eligible.ready.length} listed=${entries.length} ` +
-        `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped}`,
+        `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped} posts=${counts.posts}`,
     );
     deps.out(
       `held: ${Object.entries(eligible.held)
         .map(([k, v]) => `${k}=${v}`)
-        .join(" ")}`,
+        .join(" ")} oldest=${eligible.oldestHeld === null ? "-" : eligible.oldestHeld.slice(0, 10)}`,
     );
     return skipped > 0 ? 1 : 0;
   } catch (err) {

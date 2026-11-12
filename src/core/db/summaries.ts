@@ -30,9 +30,11 @@ export interface SummaryInputRow {
   sourceId: string;
   text: string;
   language: string | null;
+  /** Posts only: the stored text is the whole post (`post_texts.complete`). */
+  complete?: boolean;
 }
 export type FindInputResult =
-  | { input: SummaryInputRow }
+  | { kind: "video" | "post"; input: SummaryInputRow }
   | { reason: "unknown" | "not_accepted_video" | "no_ok_transcript"; transcriptStatus?: string };
 export interface SummaryStore {
   save(row: SummaryRow): void;
@@ -42,6 +44,8 @@ export interface SummaryStore {
   get(itemId: string): SummaryRow | undefined;
   waitingForSummary(): SummaryCandidate[];
   countNoTranscript(): number;
+  waitingPosts(): SummaryCandidate[];
+  countPostsExhausted(): number;
   findInput(id: string): FindInputResult;
 }
 interface RawSummary {
@@ -100,6 +104,25 @@ export function createSummaryStore(db: Db): SummaryStore {
        AND COALESCE(f.attempts, 0) < ?
      ORDER BY COALESCE(f.attempts, 0), i.published_at, i.id`,
   );
+  const waitingPosts = db.prepare(
+    `SELECT i.id, i.title, i.published_at AS publishedAt, p.fetched_at AS waitingSince
+     FROM items i
+     JOIN post_texts p ON p.item_id = i.id
+     LEFT JOIN summaries s ON s.item_id = i.id
+     LEFT JOIN summary_failures f ON f.item_id = i.id
+     WHERE i.kind = 'post' AND i.filter_status = 'accepted' AND s.item_id IS NULL
+       AND COALESCE(f.attempts, 0) < ?
+     ORDER BY COALESCE(f.attempts, 0), i.published_at, i.id`,
+  );
+  const postsExhausted = db.prepare(
+    `SELECT count(*) AS n
+     FROM items i
+     JOIN post_texts p ON p.item_id = i.id
+     JOIN summary_failures f ON f.item_id = i.id
+     LEFT JOIN summaries s ON s.item_id = i.id
+     WHERE i.kind = 'post' AND i.filter_status = 'accepted' AND s.item_id IS NULL AND f.attempts >= ?`,
+  );
+  const postText = db.prepare(`SELECT text, complete FROM post_texts WHERE item_id = ?`);
   const noTranscript = db.prepare(
     `SELECT count(*) AS n
      FROM items i
@@ -152,18 +175,39 @@ export function createSummaryStore(db: Db): SummaryStore {
       };
     },
     waitingForSummary: () => waiting.all(ATTEMPT_LIMIT) as SummaryCandidate[],
+    waitingPosts: () => waitingPosts.all(ATTEMPT_LIMIT) as SummaryCandidate[],
+    countPostsExhausted: () => (postsExhausted.get(ATTEMPT_LIMIT) as { n: number }).n,
     countNoTranscript: () => (noTranscript.get() as { n: number }).n,
     findInput: (id) => {
       const i = item.get(id) as
         | (Omit<SummaryInputRow, "text" | "language"> & { kind: string; filterStatus: string })
         | undefined;
       if (!i) return { reason: "unknown" };
-      if (i.kind !== "video" || i.filterStatus !== "accepted") return { reason: "not_accepted_video" };
+      if (i.filterStatus !== "accepted") return { reason: "not_accepted_video" };
+      if (i.kind === "post") {
+        const p = postText.get(id) as { text: string; complete: number } | undefined;
+        if (!p) return { reason: "no_ok_transcript", transcriptStatus: "none" };
+        return {
+          kind: "post",
+          input: {
+            id: i.id,
+            title: i.title,
+            url: i.url,
+            publishedAt: i.publishedAt,
+            durationSec: null,
+            sourceId: i.sourceId,
+            text: p.text,
+            language: null,
+            complete: p.complete === 1,
+          },
+        };
+      }
       const t = transcript.get(id) as { status: string; text: string | null; language: string | null } | undefined;
       if (!t || t.status !== "ok" || t.text == null) {
         return { reason: "no_ok_transcript", transcriptStatus: t?.status ?? "none" };
       }
       return {
+        kind: "video",
         input: {
           id: i.id,
           title: i.title,

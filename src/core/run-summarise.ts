@@ -4,9 +4,9 @@ import { createPendingFailures } from "./pending-failures";
 import { createSummaryStore } from "./db/summaries";
 import { openDatabase, type Db } from "./db/open";
 import { describeError } from "./fatal";
-import { sanitizeDetail, VIDEO_ID } from "./transcripts/types";
+import { POST_ID, sanitizeDetail, VIDEO_ID } from "./transcripts/types";
 import { createAgentSummariser, type Summariser } from "./summarise/agent";
-import { buildUserMessage, channelLabels, labelFor, loadPrompt, PROMPT_PATH } from "./summarise/input";
+import { buildPostMessage, buildUserMessage, channelLabels, labelFor, loadPrompt, POST_PROMPT_PATH, PROMPT_PATH } from "./summarise/input";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
 export interface RunSummariseDeps {
@@ -17,12 +17,15 @@ export interface RunSummariseDeps {
   prompt: { text: string; sha256: string };
   channels: () => Map<string, string>;
   summarise: Summariser;
+  postPrompt: { text: string; sha256: string };
+  summarisePost: Summariser;
   out: (line: string) => void;
   err: (line: string) => void;
 }
 
 export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
   const prompt = loadPrompt(PROMPT_PATH);
+  const postPrompt = loadPrompt(POST_PROMPT_PATH);
   return {
     root,
     env: process.env,
@@ -31,15 +34,20 @@ export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
     prompt,
     channels: () => channelLabels(join(root, "data", "channels.json")),
     summarise: createAgentSummariser({ query, prompt }),
+    postPrompt,
+    summarisePost: createAgentSummariser({ query, prompt: postPrompt }),
     out: (line) => console.log(line),
     err: (line) => console.error(line),
   };
 }
 
 const FAILURE_STREAK_LIMIT = 3;
-const USAGE = "usage: summarise [--force] [<video-id>]";
+/** Posts summarised per batch; the rest wait for the next daily run (`posts_deferred=`). */
+const POST_BATCH_CAP = 15;
+const kindOf = (id: string): "video" | "post" => (POST_ID.test(id) ? "post" : "video");
+const USAGE = "usage: summarise [--force] [<video-id>|<post-id>]";
 
-/** Environment failures are held (rule R, `pending-failures.ts`) except for a video waiting `STUCK_AFTER_MS` (since its transcript), counted at once (` counted=age`).
+/** Environment failures are held (rule R, `pending-failures.ts`) except for an item (video or post) waiting `STUCK_AFTER_MS` (since its transcript or text), counted at once (` counted=age`).
  * Exit codes: 0 all ok, 1 an item failed or the batch stopped, 2 nothing ran (usage, API key, ineligible id, database, auth). */
 export async function runSummarise(deps: RunSummariseDeps, args: string[]): Promise<number> {
   // Checked first and without echoing the value: an API key would silently bill the API instead of the subscription.
@@ -49,7 +57,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
   }
   const force = args.includes("--force");
   const ids = args.filter((a) => a !== "--force");
-  if (ids.length > 1 || args.length - ids.length > 1 || (ids.length === 1 && !VIDEO_ID.test(ids[0])) || (force && ids.length === 0)) {
+  if (ids.length > 1 || args.length - ids.length > 1 || (ids.length === 1 && !VIDEO_ID.test(ids[0]) && !POST_ID.test(ids[0])) || (force && ids.length === 0)) {
     deps.err(USAGE);
     return 2;
   }
@@ -63,17 +71,20 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
   try {
     const store = createSummaryStore(db);
     const channels = deps.channels();
-    const prompt8 = deps.prompt.sha256.slice(0, 8);
+    const prompt8 = (id: string) => (kindOf(id) === "post" ? deps.postPrompt : deps.prompt).sha256.slice(0, 8);
 
-    // Summarises one video and saves the row on success. Only an item failure is recorded here; an environment
+    // Summarises one video or post and saves the row on success. Only an item failure is recorded here; an environment
     // failure is held by the batch (rule R, `pending-failures.ts`) and an auth/limit failure is never recorded.
     const klass = (o: { auth: boolean; limit: boolean; environment: boolean }) =>
       o.auth || o.limit ? "" : o.environment ? " class=environment" : " class=item";
     const summariseOne = async (id: string) => {
       const found = store.findInput(id);
       if ("reason" in found) return found;
-      const { message, inputChars, trimmed } = buildUserMessage({ ...found.input, channel: labelFor(channels, found.input.sourceId) });
-      const outcome = await deps.summarise(message);
+      const isPost = found.kind === "post";
+      const { message, inputChars, trimmed } = isPost
+        ? buildPostMessage({ ...found.input, complete: found.input.complete === true })
+        : buildUserMessage({ ...found.input, channel: labelFor(channels, found.input.sourceId) });
+      const outcome = await (isPost ? deps.summarisePost : deps.summarise)(message);
       if (!outcome.ok) {
         // Usage/rate limits and authentication are account-wide, environment failures are not the video's: not counted here.
         const attempts = outcome.auth || outcome.limit || outcome.environment ? 0 : store.recordFailure(id, outcome.reason, deps.now().toISOString());
@@ -84,7 +95,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         itemId: id,
         summary: outcome.summary,
         model: outcome.model,
-        promptSha256: deps.prompt.sha256,
+        promptSha256: (isPost ? deps.postPrompt : deps.prompt).sha256,
         inputChars,
         trimmed,
         usage: outcome.usage,
@@ -92,7 +103,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         createdAt: deps.now().toISOString(),
       });
       const line =
-        `video=${id} verdict=${outcome.summary.verdict} model=${outcome.model} prompt=${prompt8} chars=${inputChars} ` +
+        `${kindOf(id)}=${id} verdict=${outcome.summary.verdict} model=${outcome.model} prompt=${prompt8(id)} chars=${inputChars} ` +
         `trimmed=${trimmed ? 1 : 0} cost_usd=${outcome.costUsd ?? "-"}`;
       return { outcome, line, previous, attempts: 0 };
     };
@@ -107,24 +118,31 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       const r = await summariseOne(id);
       if ("reason" in r) {
         const why =
-          r.reason === "no_ok_transcript" ? `no usable transcript (status ${r.transcriptStatus})` : r.reason === "unknown" ? "unknown id" : "not an accepted video";
+          r.reason === "no_ok_transcript" ? (kindOf(id) === "post" ? "no stored text" : `no usable transcript (status ${r.transcriptStatus})`) : r.reason === "unknown" ? "unknown id" : `not an accepted ${kindOf(id)}`;
         deps.err(`${id}: ${why}`);
         return 2;
       }
       if (!r.outcome.ok) {
-        deps.err(`video=${id} failed attempts=${r.outcome.attempts}${klass(r.outcome)} reason="${r.outcome.reason}"`);
-        if (r.attempts >= ATTEMPT_LIMIT) deps.err(`video=${id} exhausted failures=${r.attempts}`);
+        deps.err(`${kindOf(id)}=${id} failed attempts=${r.outcome.attempts}${klass(r.outcome)} reason="${r.outcome.reason}"`);
+        if (r.attempts >= ATTEMPT_LIMIT) deps.err(`${kindOf(id)}=${id} exhausted failures=${r.attempts}`);
         return r.outcome.auth ? 2 : 1;
       }
       deps.err(r.line!);
-      if (r.previous) deps.err(`video=${id} verdict ${r.previous.summary.verdict} → ${r.outcome.summary.verdict} prompt=${prompt8}`);
+      if (r.previous) deps.err(`${kindOf(id)}=${id} verdict ${r.previous.summary.verdict} → ${r.outcome.summary.verdict} prompt=${prompt8(id)}`);
       deps.out(JSON.stringify(r.outcome.summary, null, 2));
       return 0;
     }
 
     const batchStart = deps.now();
-    const waiting = store.waitingForSummary();
-    deps.out(`summarise: ${waiting.length} videos waiting no_transcript=${store.countNoTranscript()} exhausted=${store.countExhausted()}`);
+    const waitingVideos = store.waitingForSummary();
+    const waitingPosts = store.waitingPosts();
+    // Videos first, then at most POST_BATCH_CAP posts; the rest of the posts wait for the next run.
+    const waiting = [...waitingVideos, ...waitingPosts.slice(0, POST_BATCH_CAP)];
+    const postsDeferred = waitingPosts.length - Math.min(waitingPosts.length, POST_BATCH_CAP);
+    deps.out(
+      `summarise: ${waitingVideos.length} videos waiting no_transcript=${store.countNoTranscript()} exhausted=${store.countExhausted()} ` +
+        `posts_waiting=${waitingPosts.length} posts_exhausted=${store.countPostsExhausted()}`,
+    );
     if (waiting.length === 0) {
       deps.out("No videos waiting for a summary");
       return 0;
@@ -137,27 +155,27 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     let stopped = false;
     let hadPass = false;
     const pending = createPendingFailures<{ id: string; reason: string }>();
-    const summaryLine = () => `summarise: ok=${ok} failed=${failed} exhausted=${exhausted} uncounted=${uncounted}`;
+    const summaryLine = () => `summarise: ok=${ok} failed=${failed} exhausted=${exhausted} uncounted=${uncounted} posts_deferred=${postsDeferred}`;
     // Counts held environment failures: they are recorded now that the batch showed the environment works.
     const settle = (entries: { id: string; reason: string }[]) => {
       for (const e of entries) {
         try {
           const attempts = store.recordFailure(e.id, e.reason, deps.now().toISOString());
-          deps.out(`video=${e.id} counted failures=${attempts}`);
+          deps.out(`${kindOf(e.id)}=${e.id} counted failures=${attempts}`);
           if (attempts >= ATTEMPT_LIMIT) {
-            deps.out(`video=${e.id} exhausted failures=${attempts}`);
+            deps.out(`${kindOf(e.id)}=${e.id} exhausted failures=${attempts}`);
             exhausted += 1;
           }
         } catch (err) {
-          deps.out(`video=${e.id} count=failed | ${sanitizeDetail(describeError(err))}`);
+          deps.out(`${kindOf(e.id)}=${e.id} count=failed | ${sanitizeDetail(describeError(err))}`);
         }
       }
     };
     const notTried = () => waiting.length - ok - failed;
-    // One video's database error (the save, a failure write) ends that video, never the batch.
+    // One item's database error (the save, a failure write) ends that item, never the batch.
     const databaseFailure = (id: string, err: unknown): boolean => {
       const cause = sanitizeDetail(describeError(err));
-      deps.out(`video=${id} failed class=environment record=failed | ${cause}`);
+      deps.out(`${kindOf(id)}=${id} failed class=environment record=failed | ${cause}`);
       pending.add({ id, reason: `database write failed: ${cause}` });
       failed += 1;
       streak += 1;
@@ -178,7 +196,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         continue;
       }
       if ("reason" in r) {
-        deps.out(`video=${video.id} skipped reason=${r.reason}`);
+        deps.out(`${kindOf(video.id)}=${video.id} skipped reason=${r.reason}`);
         failed += 1;
         continue;
       }
@@ -193,21 +211,21 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       // An environment failure of a video waiting >= STUCK_AFTER_MS is counted at once, not held by rule R.
       const aged = r.outcome.environment && batchStart.getTime() - Date.parse(video.waitingSince) >= STUCK_AFTER_MS;
       deps.out(
-        `video=${video.id} failed attempts=${r.outcome.attempts}${klass(r.outcome)}${aged ? " counted=age" : ""} reason="${r.outcome.reason}"`,
+        `${kindOf(video.id)}=${video.id} failed attempts=${r.outcome.attempts}${klass(r.outcome)}${aged ? " counted=age" : ""} reason="${r.outcome.reason}"`,
       );
       let attempts = r.attempts;
       if (aged) {
         try {
           attempts = store.recordFailure(video.id, r.outcome.reason, deps.now().toISOString());
         } catch (err) {
-          deps.out(`video=${video.id} count=failed | ${sanitizeDetail(describeError(err))}`);
+          deps.out(`${kindOf(video.id)}=${video.id} count=failed | ${sanitizeDetail(describeError(err))}`);
         }
       }
       if (r.outcome.environment && !aged) pending.add({ id: video.id, reason: r.outcome.reason });
       failed += 1;
       streak += 1;
       if (attempts >= ATTEMPT_LIMIT) {
-        deps.out(`video=${video.id} exhausted failures=${attempts}`);
+        deps.out(`${kindOf(video.id)}=${video.id} exhausted failures=${attempts}`);
         exhausted += 1;
       }
       if (r.outcome.auth) {

@@ -6,6 +6,8 @@ import { channelCacheFileSchema } from "../youtube/channel-cache";
 
 export const PROMPT_PATH = fileURLToPath(new URL("../prompts/summarise.md", import.meta.url));
 
+export const POST_PROMPT_PATH = fileURLToPath(new URL("../prompts/summarise-post.md", import.meta.url));
+
 export interface TrimLimits {
   max: number;
   head: number;
@@ -72,6 +74,36 @@ export function buildUserMessage(input: SummaryInputRow & { channel: string }): 
     `Język transkryptu: ${input.language ?? "nieznany"}`,
     "",
     `<transcript>\n${text}\n</transcript>`,
+  ].join("\n");
+  return { message, inputChars: text.length, trimmed };
+}
+
+/** Hostname of a blog feed URL without a leading `www.`; the URL itself when it does not parse. */
+export function blogLabel(feedUrl: string): string {
+  try {
+    return new URL(feedUrl).hostname.replace(/^www\./, "");
+  } catch {
+    return feedUrl;
+  }
+}
+
+// Same neutralisation as for transcripts, for the `<post>` fence.
+const neutralisePost = (s: string) => s.replace(/<\s*(\/?)\s*post\b[^>]*>/gi, "[$1post]");
+
+export function buildPostMessage(input: SummaryInputRow & { complete: boolean }): {
+  message: string;
+  inputChars: number;
+  trimmed: boolean;
+} {
+  const { text, trimmed } = trimTranscript(neutralisePost(input.text));
+  const message = [
+    `Tytuł: ${input.title}`,
+    `Blog: ${blogLabel(input.sourceId)}`,
+    `Data publikacji: ${input.publishedAt.slice(0, 10)}`,
+    `URL: ${input.url}`,
+    `Tekst: ${input.complete ? "pełny" : "tylko fragment"}`,
+    "",
+    `<post>\n${text}\n</post>`,
   ].join("\n");
   return { message, inputChars: text.length, trimmed };
 }

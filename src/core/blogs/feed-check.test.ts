@@ -75,3 +75,17 @@ describe("checkFeed transport errors", () => {
     await expect(checkFeed(failing, URL_)).rejects.toThrow(/ENOTFOUND/);
   });
 });
+
+describe("checkFeed: temporary answers (AS-6)", () => {
+  it.each([503, 429, 403, 408, 502])("throws on HTTP %i so a retry is possible", async (status) => {
+    await expect(checkFeed(fakeFetch("later", status), URL_)).rejects.toThrow(
+      `feed request answered HTTP ${status} (temporary; try again later)`,
+    );
+  });
+
+  it.each([404, 410, 401])("still refuses HTTP %i", async (status) => {
+    const result = await checkFeed(fakeFetch("gone", status), URL_);
+    expect(result).toEqual({ status: "refused", reason: `feed request answered HTTP ${status}` });
+  });
+});
+

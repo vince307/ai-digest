@@ -22,6 +22,7 @@ Each item ends with its trigger line; later slices grep for them.
    Trigger: phase 2 web UI runs add-source unattended, or a lost `sources.yaml` entry
 9. AS-6, AS-7: a feed 5xx/429/403 is a refusal; a blog is accepted but never collected until blog feeds are real.
    Trigger: S-09
+   Closed by blog-post-summaries (phase 1: `checkFeed` and the collector classify 403/408/429/5xx as temporary; phase 2: blogs are collected by `fetch`) (AS-6, AS-7).
 10. AS-8 + P-10, SU-6: a corrupt `channels.json` warns without a cause and the next `set` overwrites it; the prompt then carries raw channel ids.
    Trigger: S-05 (reuses `channelLabels`), or the next edit of `channel-cache.ts`
 11. F7, F10, F13 rest: job bodies come from the working checkout, one overwritten log dir per sha, remaining `ci-local` test gaps.

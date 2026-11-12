@@ -1,4 +1,4 @@
-import { causeChain } from "../fatal";
+import { classifyFeedStatus, readBody, transportTags, USER_AGENT } from "./http";
 
 export type FeedCheck = { status: "feed" } | { status: "refused"; reason: string };
 
@@ -15,45 +15,29 @@ const ROOTS = new Set(["rss", "feed", "rdf:RDF"]);
 export async function checkFeed(fetchImpl: typeof fetch, url: string): Promise<FeedCheck> {
   let res: Response;
   try {
-    res = await fetchImpl(url, { redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await fetchImpl(url, {
+      redirect: "follow",
+      headers: { "User-Agent": USER_AGENT },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
   } catch (err) {
-    // Name, code and syscall only: never a message, which may carry the URL.
-    const levels = causeChain(err);
-    const tags = [levels[0]?.name ?? "error", ...levels.slice(1).flatMap((l) => [l.code, l.syscall])].filter(Boolean);
-    throw new Error(`feed request failed (${tags.join(" ")})`);
+    throw new Error(`feed request failed (${transportTags(err)})`);
   }
   if (!res.ok) {
     await res.body?.cancel().catch(() => {});
+    // A temporary answer must not read as a permanent refusal: the caller may try again later.
+    if (classifyFeedStatus(res.status) === "transient") {
+      throw new Error(`feed request answered HTTP ${res.status} (temporary; try again later)`);
+    }
     return { status: "refused", reason: `feed request answered HTTP ${res.status}` };
   }
-  const head = await readHead(res);
-  return ROOTS.has(rootElement(head)) ? { status: "feed" } : { status: "refused", reason: NOT_FEED };
-}
-
-async function readHead(res: Response): Promise<string> {
-  if (!res.body) return "";
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
+  let head: string;
   try {
-    while (size < MAX_BYTES) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      size += value.byteLength;
-    }
+    head = await readBody(res, MAX_BYTES, "truncate");
   } catch {
     throw new Error("feed request failed (body read)");
-  } finally {
-    await reader.cancel().catch(() => {});
   }
-  const all = new Uint8Array(size);
-  let offset = 0;
-  for (const c of chunks) {
-    all.set(c, offset);
-    offset += c.byteLength;
-  }
-  return new TextDecoder().decode(all.subarray(0, MAX_BYTES));
+  return ROOTS.has(rootElement(head)) ? { status: "feed" } : { status: "refused", reason: NOT_FEED };
 }
 
 function rootElement(text: string): string {
