@@ -1,6 +1,6 @@
 # Handoff — `db-offsite-backup` (slice F-02)
 
-Written by the `/10x-impl-review db-offsite-backup` step of run 2026-11-12-f01-f02: full review of Phases 1–5, three warnings fixed in `e3ba5ee`, `change.md` is `impl_reviewed`, report ends `MERGE: CLEAR`. The next agent must not get this wrong: backups stay INERT after merge until the [human] rows 5.9–5.14 are done (runbook `deploy/README.md` § 17), and the ship step must still observe the four `(CI at ship)` rows on the PR head sha.
+Written by the archive + ship step of run 2026-11-12-f01-f02 (before the push; the impl-review step wrote the earlier version: full review of Phases 1–5, warnings fixed in `e3ba5ee`, `MERGE: CLEAR`). The change is archived to `context/archive/2026-11-12-db-offsite-backup/`. The next agent must not get this wrong: backups stay INERT after merge until the [human] rows 5.9–5.14 are done (runbook `deploy/README.md` § 17), and the ship step must still observe the four `(CI at ship)` rows on the PR head sha.
 
 ## 1. State
 
@@ -8,8 +8,8 @@ Written by the `/10x-impl-review db-offsite-backup` step of run 2026-11-12-f01-f
 |---|---|
 | Branch | `feat/db-offsite-backup`, cut from `main` at `544f14e` |
 | Commits | phases `35d08bb` (p1), `9607bbb` (p2), `c7bf340` (p3), `93fdf98` (p4), `3528be0` (p5); review fix `e3ba5ee`; then the `docs(db-offsite-backup): impl review` commit holding this handoff |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-12-f01-f02/run-log.md |
+| `change.md` status | `archived` (archive commit `chore(archive): close db-offsite-backup`) |
 | `## Progress` rows remaining | 12 (`grep -c '^- \[ \]' plan.md`): (CI at ship) 1.8, 2.8, 3.7, 5.7; [human] 5.8–5.15 |
 | Working tree | clean after the docs commit |
 
@@ -52,7 +52,7 @@ Written by the `/10x-impl-review db-offsite-backup` step of run 2026-11-12-f01-f
 
 ## 4. Next command
 
-`/10x-archive db-offsite-backup` then ship
+none — shipped
 
 ## 5. Open
 
@@ -69,3 +69,5 @@ Written by the `/10x-impl-review db-offsite-backup` step of run 2026-11-12-f01-f
 3. F7 `backup=not-enabled` accepted as the only output difference on a reinstalled server without the timer. Would change: a consumer parsing the check output strictly.
 4. Row 4.2's gate-container claim was run now (node:22-bookworm, native arch, like ci-local) rather than left for CI. Would change: none.
 5. Verdict APPROVED / `MERGE: CLEAR`: no CRITICAL, all suites green, the open WARNING is a follow-up with a trigger.
+6. Archive with 12 open Progress rows (4 `(CI at ship)` ticked by this step from the ci-local logs, 8 [human] 5.8–5.15): the [human] rows are the maintainer's post-run checklist (runbook `deploy/README.md` § 17), nothing on the server changes until they reinstall `deploy/` and enable the backup timer, so they do not block the archive. Would change: a [human] row that needs code in this slice.
+7. Restated trigger (follow-ups § 1, § 6): S-04/S-06 planning waits for row 5.14 (live restore drill); a separate engine uid or uid 1000 leaving `docker` makes F2 (§ 6) critical.
