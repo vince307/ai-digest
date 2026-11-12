@@ -11,7 +11,7 @@ The one thing not to get wrong: the `fetch` channel line stays the LAST line and
 | Commits | identity, research, plan, plan review, `d9b4604` phase 1, handoff, phase 2 (p2), phase 3 (p3), phase 4 `335f7ac`, phase 5 `0d907dd` (+ docs commit with SHAs) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implemented` |
-| `## Progress` rows remaining | 15: 5.1-5.6 ticked; open are `[reviewer]` 1.7, 2.7, 2.8, 3.6, 4.5, 5.7 and `[human]` 5.8-5.11 |
+| `## Progress` rows remaining | 10: 5.1-5.6 ticked; open are `[reviewer]` 1.7, 2.7, 2.8, 3.6, 4.5, 5.7 and `[human]` 5.8-5.11 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
