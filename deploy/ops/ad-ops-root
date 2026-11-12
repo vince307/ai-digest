@@ -249,7 +249,7 @@ cmd_status() {
 }
 
 # Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only the wrapper's own identity lines
-# (`run: mode=<daily|friday|check|alert> `) are printed, printable characters only, 300 characters each; engine output,
+# (`run: mode=<daily|friday|check|backup|alert> `) are printed, printable characters only, 300 characters each; engine output,
 # including raw error text at a line start, never matches.
 cmd_runs() {
   local t props line en ac nx lt

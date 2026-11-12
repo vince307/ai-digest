@@ -2,7 +2,7 @@
 
 Ten runbook prowadzi maintainera przez pierwszą instalację wąskiego dostępu agenta (konto `ad-ops`) na tym samym VPS, na którym działa CoiledSpring, oraz przez pobranie obrazu silnika z GHCR. Kroki 2–9 wykonuje człowiek, po zmergowaniu PR-a `vps-agent-ops`; żaden krok nie wymaga wklejania sekretu do repozytorium ani do czatu. Komendy oznaczone „Mac” działają na Macu maintainera, „serwer” — jako `root` na VPS (przez tailnet).
 
-Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`), obraz silnika, wdrożenie przez workflow `Deploy` (konto `ad-deploy`, § 13) harmonogram (timery systemd, § 15) i portal webowy (jednostka systemd i Caddy, § 16).
+Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`), obraz silnika, wdrożenie przez workflow `Deploy` (konto `ad-deploy`, § 13) harmonogram (timery systemd, § 15), portal webowy (jednostka systemd i Caddy, § 16) i kopię bazy poza serwerem (konto `ad-backup`, timer kopii, urządzenie domowe, § 17).
 
 ## 1. Co jest w katalogu
 
@@ -12,7 +12,7 @@ Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`),
 | `deploy/ops/ad-ops-root`            | jedyny kod, który `ad-ops` uruchamia jako root (`/usr/local/sbin/ad-ops-root`); allowlista: `help`, `status`, `runs`, `probe-transcripts` |
 | `/opt/ai-digest/transcript-proxy`   | plik roota na serwerze (nie w repozytorium): adres pośrednika domowego dla sondy transkryptów, § 14; brak pliku = bez pośrednika |
 | `deploy/ops/install-ops.sh`         | instalator (jako root): użytkownik, oba skrypty, jedna reguła sudo, blok `Match User ad-ops` w `sshd`, wrapper `ai-digest-run` i jednostki systemd (nigdy ich nie włącza); czyta `deploy/systemd/` obok `deploy/ops/` |
-| `deploy/systemd/`                   | wrapper `ai-digest-run.sh` (`/usr/local/sbin/ai-digest-run`), jednostki `ai-digest-{daily,friday,check}.{service,timer}` i `ai-digest-alert@.service`, § 15 |
+| `deploy/systemd/`                   | wrapper `ai-digest-run.sh` (`/usr/local/sbin/ai-digest-run`), jednostki `ai-digest-{daily,friday,check,backup}.{service,timer}` i `ai-digest-alert@.service`, § 15, kopia § 17 |
 | `deploy/ops/*.test.*`               | testy: Vitest (shim, skrypt roota) i test instalatora w kontenerze Ubuntu 24.04                              |
 | `scripts/prod-common.sh`, `scripts/prod-current-sha.sh` | po stronie Maca: `ssh ad-ops status` -> pełny sha produkcji (`PROD_CURRENT_SHA_CMD`, krok 9)   |
 | `Dockerfile`, `.dockerignore`, `docker/yt-dlp.conf` | obraz silnika (Node 22, yt-dlp, binarka Claude z SDK)                                       |
@@ -23,6 +23,9 @@ Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`),
 | `scripts/ci-local.sh`, `scripts/ci-local/` | lokalne CI na Macu (status `ci-local`), patrz § 11 |
 | `deploy/caddy/`                     | Caddyfile i `sites/ai-digest-portal.caddy` bez domeny i adresu (wartości z środowiska `caddy.service`), § 16 |
 | `deploy/systemd/ai-digest-portal.service` | jednostka portalu (bez timera): `ai-digest-run portal`, kontener na `127.0.0.1:3100`, § 16 |
+| `deploy/ops/ad-backup`              | wymuszona komenda konta `ad-backup` (`/usr/local/sbin/ad-backup`, bez sudo): `list`, `get <nazwa>`, `ack <nazwa>`; czyta migawki bazy, zapisuje tylko stempel pobrania, § 17 |
+| `deploy/systemd/ai-digest-backup.{service,timer}` | nocna kopia bazy: `ai-digest-run backup`, codziennie 03:30 (Warsaw); timer instalowany, nigdy włączany przez agenta, § 17 |
+| `deploy/home/`                      | urządzenie domowe: `ai-digest-pull.sh`, `ai-digest-pull.{service,timer}` (jednostki użytkownika, codziennie 04:15) i testy; nic o serwerze, adres w `~/.ssh/config`, § 17 |
 | `scripts/portal-local.sh`, `scripts/audit-prod.sh` | lokalny serwer i smoke portalu (port 3100/3101); audyt zależności produkcyjnych dla bramki CI |
 
 Nazwy są celowo osobne: `ad-ops`, `/opt/ai-digest`, `/etc/sudoers.d/ai-digest-ops`, `/etc/ssh/sshd_config.d/61-ai-digest-ops.conf`. Ten sam VPS obsługuje konto `ops` CoiledSpring (alias `cs-ops` na Macu, wymuszona komenda `/usr/local/sbin/cs-ops`) i jego użytkownika `deploy`; nic tutaj ich nie dotyka, a instalator porównuje efektywną konfigurację `sshd` dla `ops` i `root` przed i po (przy różnicy cofa zmianę i przerywa).
@@ -363,6 +366,7 @@ Co biegnie i kiedy (czas `Europe/Warsaw`, `Persistent=true`: po wyłączonym ser
 | ----------------------- | -------------------- | --------------------------------------------------------------------------------------- |
 | `ai-digest-daily.timer`  | codziennie 05:00     | `check-mail` (połączenie i logowanie SMTP, bez maila), `fetch`, `transcripts`, `summarise` (każdy krok biegnie, nawet gdy poprzedni się nie udał) |
 | `ai-digest-friday.timer` | piątek 06:00 i 07:30 | `build-digest`, potem automatyczny `send` (07:30 to ponowienie: gdy tydzień wysłany, nic nie robi) |
+| `ai-digest-backup.timer` | codziennie 03:30     | `backup`: migawka bazy silnikiem (`VACUUM INTO`), publikacja do `/opt/ai-digest/backups/<nazwa>` (7 ostatnich), stempel `last-backup-ok`; timer nieskonfigurowany do czasu kroku 8 z § 17 |
 | `ai-digest-check.timer`  | piątek 09:15         | żywotność (oba timery `enabled`+`active`, stempel dziennego przebiegu młodszy niż 48 h), potem `check-sent`: czy bieżący tydzień został wysłany; jeśli nie, kod 1 i mail z alarmem. Od poniedziałku do czwartku `check-sent --previous` (poprzedni tydzień) |
 
 Reguły:
@@ -388,7 +392,7 @@ systemctl enable --now ai-digest-daily.timer ai-digest-friday.timer ai-digest-ch
 systemctl list-timers 'ai-digest-*'                # następne starty: 05:00, pt 06:00/07:30, pt 09:15 (Warsaw)
 ```
 
-Instalator kopiuje wrapper i jednostki (osiem, z jednostką portalu, § 16), robi `daemon-reload` tylko przy zmianie jednostki i niczego nie włącza; `enable` to osobny, jawny krok powyżej. Drugie uruchomienie kończy się `done: no changes`.
+Instalator kopiuje wrapper i jednostki (dziesięć, z jednostką portalu, § 16, i jednostkami kopii, § 17), robi `daemon-reload` tylko przy zmianie jednostki i niczego nie włącza; `enable` to osobny, jawny krok powyżej. Drugie uruchomienie kończy się `done: no changes`.
 
 Próba alarmu (przed pierwszym piątkiem): jeden mail „AI Digest — alarm” bez żadnej wartości sekretu:
 
@@ -518,3 +522,138 @@ systemctl enable --now ai-digest-portal.service
 - Deploy restartuje portal tylko w stanie `active`. Portal włączony, ale `failed` (np. po wyczerpaniu `StartLimitBurst`), deploy pomija, a verify go odrzuca: przed kolejnym deployem `systemctl reset-failed ai-digest-portal.service && systemctl restart ai-digest-portal.service` albo `systemctl disable --now ai-digest-portal.service`.
 - Do czasu S-01 `/` i `/api/health` na loopbacku nie wymagają logowania; publicznie `/api/health` jest zamknięty w Caddy.
 - Odwołanie: `systemctl disable --now ai-digest-portal.service`, `ufw delete allow 80/tcp`, `ufw delete allow 443/tcp`, `systemctl disable --now caddy`.
+
+## 17. Kopia bazy poza serwerem (M-2 F-02)
+
+Cel: baza (`data/ai-digest.db`), `sources.yaml` i `digest/` mają regularną kopię poza serwerem z udowodnionym odtworzeniem. Kopię robi nocny timer na serwerze (03:30 Warsaw, 7 ostatnich migawek w `/opt/ai-digest/backups`), a pobiera ją całodobowe urządzenie domowe (to samo, które jest pośrednikiem z § 14) przez tailnet o 04:15, trzyma 30 ostatnich i potwierdza odbiór. Odwrócenie decyzji: gdy urządzenie domowe przestanie być dostępne lub baza przekroczy 50 MB, cel kopii zmienia się w osobnej zmianie.
+
+Migawka `ai-digest-<YYYYMMDDTHHMMSSZ>/` ma układ `AI_DIGEST_ROOT`: `data/ai-digest.db` (jeden plik, bez `-wal`/`-shm`), `sources.yaml`, `digest/<tydzień>.md`, `meta` (nazwa, czas, `user_version`, liczniki tabel) i `SHA256SUMS`. Silnik (`pnpm run backup`, na serwerze `ai-digest-run backup`) czyta bazę tylko do odczytu, nie potrzebuje sekretu ani sieci; wrapper publikuje migawkę jako root (`root:ad-backup`, 0750/0640), sprawdza sumy i przycina do 7.
+
+Zasady: kopie na serwerze i na urządzeniu domowym są tylko do odczytu dla konta pobierającego; konto `ad-backup` nie ma sudo, dockera ani sekretu, a jego klucz działa tylko z urządzenia domowego (`from=`). Żaden adres, nazwa hosta ani domena nie trafia do repozytorium: poniżej są symbole `<IP urządzenia domowego w tailnecie>`, `<host>.<tailnet>.ts.net`, `<użytkownik>`. Kroki z rootem wykonuje maintainer; agent ich nie uruchamia.
+
+Do kroku 8 kopia jest nieaktywna: zmergowana zmiana niczego nie włącza, a kontrola piątkowa drukuje `run: mode=check backup=not-enabled` bez alarmu. Dlatego kolejne etapy portalu zapisujące do bazy (S-04, S-06) nie startują przed zakończeniem kroków 1–10.
+
+### 1. Wdrożenie
+
+`scripts/prod-verify.sh <sha merge'a>` kończy się kodem 0 (obraz musi znać polecenie `backup`).
+
+### 2. Reinstalacja `deploy/`
+
+W oknie z § 15 (od soboty do środy, po 09:00, nigdy w piątek 05:00–09:15) skopiuj `deploy/` i uruchom instalator jak w § 15:
+
+```bash
+# serwer, jako root: żadna jednostka nie biegnie
+systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service
+# Mac, w świeżym checkoucie main
+git checkout main && git pull
+rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/
+# serwer, jako root
+bash /root/ai-digest-deploy/ops/install-ops.sh   # `changed:` dla ai-digest-run, obu jednostek kopii, ad-backup, 63-ai-digest-backup.conf; na końcu `done`
+systemctl list-timers 'ai-digest-*'              # stare timery nadal włączone, ai-digest-backup.timer nie
+```
+
+Instalator tworzy konto `ad-backup` (bez sudo, bez grupy `docker`), `/opt/ai-digest/backups` (`root:ad-backup`, 0750), `/var/lib/ad-backup` i pusty `authorized_keys`; niczego nie włącza.
+
+### 3. Tailscale ACL
+
+W panelu Tailscale: urządzenie domowe może łączyć się z serwerem tylko na jego adres w tailnecie, port 22. Dowód: z innego urządzenia w tailnecie `ssh ad-backup@<host>.<tailnet>.ts.net` jest odrzucone (brak klucza w `authorized_keys`, a ACL nie przepuszcza).
+
+### 4. Urządzenie domowe
+
+```bash
+# urządzenie domowe, jako zwykły użytkownik <użytkownik> (nie root)
+df -h ~                                          # miejsce na 30 migawek (baza x 30)
+ssh-keygen -t ed25519 -f ~/.ssh/ai-digest-backup -C ai-digest-backup   # klucz tylko do tej usługi
+cat >> ~/.ssh/config <<'EOT'
+Host ai-digest-backup
+    HostName <host>.<tailnet>.ts.net
+    User ad-backup
+    IdentityFile ~/.ssh/ai-digest-backup
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+EOT
+# klucz hosta serwera: odcisk porównaj z serwerem (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), potem wpisz
+ssh-keyscan -t ed25519 <host>.<tailnet>.ts.net >> ~/.ssh/known_hosts
+# skrypt i jednostki z deploy/home/ (rsync z Maca albo scp)
+install -m 755 ai-digest-pull.sh ~/ai-digest-pull.sh
+mkdir -p ~/.config/systemd/user
+cp ai-digest-pull.service ai-digest-pull.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+loginctl enable-linger <użytkownik>              # jednostki użytkownika biegną bez zalogowanej sesji (jednorazowo, sudo)
+```
+
+Jednostki to jednostki użytkownika (`%h` w `ExecStart` to katalog domowy tego użytkownika). Wiersze `After=`/`Wants=` na `network-online.target` i `tailscaled.service` w trybie użytkownika nie porządkują startu; przy braku sieci skrypt kończy się kodem 3, a `Persistent=true` i następna noc ponawiają próbę. Kopie lądują w `~/ai-digest-backups` (inny katalog: `AI_DIGEST_PULL_DIR` w drop-inie jednostki).
+
+### 5. Klucz urządzenia na serwerze
+
+Klucz publiczny z kroku 4 (`cat ~/.ssh/ai-digest-backup.pub` na urządzeniu domowym) wklej na serwerze, jako root, jedną linią z ograniczeniami:
+
+```bash
+# serwer, jako root; wartości w <> uzupełnij
+printf '%s\n' 'restrict,command="/usr/local/sbin/ad-backup",from="<IP urządzenia domowego w tailnecie>" <klucz publiczny>' \
+  >> ~ad-backup/.ssh/authorized_keys
+```
+
+### 6. Pierwsza kopia ręcznie
+
+```bash
+# serwer, jako root
+systemctl start ai-digest-backup.service
+journalctl -u ai-digest-backup.service --since today --no-pager   # `backup: name=… integrity=ok`, `run: mode=backup published=<nazwa> kept=1`
+ls -l /opt/ai-digest/last-backup-ok                               # root, 600, dzisiaj
+```
+
+### 7. Pierwsze pobranie ręcznie
+
+```bash
+# urządzenie domowe
+~/ai-digest-pull.sh        # `pull: name=<nazwa> verified`, `pull: held=1 new=1 pruned=0 acked=<nazwa>`
+# serwer
+ls -l /var/lib/ad-backup/last-pull                                # świeży stempel
+```
+
+### 8. Włączenie timerów
+
+```bash
+# serwer, jako root
+systemctl enable --now ai-digest-backup.timer
+# urządzenie domowe
+systemctl --user enable --now ai-digest-pull.timer
+```
+
+Od tej chwili piątkowa kontrola (`ai-digest-check.service`) liczy kopię: linie `run: timer=ai-digest-backup.timer enabled=enabled active=active`, `backup_ok=<h>h` (alarm powyżej 48 h) i `pull_ok=<h>h` (alarm powyżej 72 h).
+
+### 9. Dowód kontroli
+
+```bash
+# serwer, jako root, poza oknem piątek 05:00–09:15
+systemctl start ai-digest-check.service
+journalctl -u ai-digest-check.service --since '5 min ago' --no-pager   # backup_ok=, pull_ok=, bez maila z alarmem
+```
+
+Po następnej nocy: druga migawka w `/opt/ai-digest/backups` i w katalogu kopii na urządzeniu domowym.
+
+### 10. Próba odtworzenia (na Macu, na żywych danych z urządzenia domowego)
+
+```bash
+# Mac: skopiuj najnowszą migawkę z urządzenia domowego do bezwzględnej, tymczasowej ścieżki
+D="$(mktemp -d)"; scp -r <użytkownik>@<urządzenie domowe>:ai-digest-backups/<najnowsza nazwa> "$D/snap"
+cd "$D/snap" && shasum -a 256 -c SHA256SUMS                         # wszystkie `OK`
+cd <repozytorium> && AI_DIGEST_ROOT="$D/snap" pnpm run check-sent   # `check: week=<etykieta> sent at …` albo `built, not sent` (zależnie od dnia)
+AI_DIGEST_ROOT="$D/snap" pnpm run build-digest                      # `already sent; nothing added` albo buduje bieżący tydzień tylko z kopii
+```
+
+Zapisz tutaj datę i linie wyjścia po pierwszej próbie: `<data>`, `<linie>` (puste do czasu próby; maintainer uzupełnia).
+
+### Odtworzenie na serwerze
+
+1. Zatrzymaj timery (`systemctl disable --now ai-digest-{daily,friday,check,backup}.timer`) i portal (`systemctl stop ai-digest-portal.service`); sprawdź, że żadna jednostka nie biegnie.
+2. Zachowaj uszkodzone pliki obok (`mv /opt/ai-digest/data /opt/ai-digest/data.broken-<data>`); usuń `ai-digest.db-wal` i `ai-digest.db-shm` zanim położysz odtworzoną bazę.
+3. Skopiuj z migawki `data/ai-digest.db`, `sources.yaml` i `digest/` do katalogu danych silnika, potem `chown -R 1000:1000` na skopiowanych plikach.
+4. Obraz (`APP_TAG`) musi mieć co najmniej tyle migracji, ile wynosi `user_version` z pliku `meta` migawki; nowszy obraz migruje bazę przy pierwszym otwarciu.
+5. Sprawdź: `ai-digest-run check` (lub `check-sent`) drukuje ostatni wysłany tydzień.
+6. Włącz z powrotem timery (i portal, jeśli był włączony).
+
+### Odwołanie
+
+`systemctl disable --now ai-digest-backup.timer` (serwer), `systemctl --user disable --now ai-digest-pull.timer` (urządzenie domowe); usunięcie linii klucza z `~ad-backup/.ssh/authorized_keys` odcina pobieranie natychmiast.

@@ -11,7 +11,7 @@
 # rule: the forced command /usr/local/sbin/ad-backup reads /opt/ai-digest/backups (root:ad-backup 750) through the group and
 # writes only its pull stamp in /var/lib/ad-backup; sshd drop-in 63-ai-digest-backup.conf.
 # Also installs the schedule (S-07; deploy/README.md § 15): the root wrapper deploy/systemd/ai-digest-run.sh as
-# /usr/local/sbin/ai-digest-run and the eight units (the portal service included, never enabled) in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
+# /usr/local/sbin/ai-digest-run and the ten units (the portal and backup services included, never enabled) in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
 # enables or starts a timer: that is the maintainer's explicit command.
 # Test: deploy/ops/install-ops.test.sh (Ubuntu 24.04 container, systemd tools installed but not PID 1; no Docker). Bash 3.2 compatible.
 set -euo pipefail
