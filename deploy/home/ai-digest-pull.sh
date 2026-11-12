@@ -3,7 +3,8 @@
 # Talks to the server only through the ssh alias `ai-digest-backup` (the user's ~/.ssh/config names the host, the
 # `ad-backup` account and the key; nothing about the server lives here). The forced command offers `list`, `get <name>`
 # and `ack <name>`. Every snapshot is extracted into <name>.partial, verified, and only then renamed into place;
-# a snapshot that does not verify is discarded and never acknowledged. Keeps the newest 30, acknowledges the newest held.
+# a snapshot that does not verify is discarded and never acknowledged. Keeps the newest 30, acknowledges the server's newest
+# snapshot only when it is held (verified) here.
 # Lines: `pull: name=<n> verified`, `pull: name=<n> rejected | <cause>`, `pull: held=<n> new=<n> pruned=<n> acked=<name|none>`.
 # Exit 0 all ok (also nothing new), 1 some snapshot rejected, 2 usage, 3 server unreachable.
 # Bash 3.2 compatible (the Mac runs the tests).
@@ -77,15 +78,17 @@ fetch_one() {
   mkdir "$PARTIAL"
   tar -xf "$tarfile" -C "$PARTIAL" 2>/dev/null || { echo "extract failed"; return 1; }
   verify_snapshot "$PARTIAL" "$name" || return 1
-  mv "$PARTIAL/$name" "$DEST/$name"
+  mv "$PARTIAL/$name" "$DEST/$name" || { echo "rename failed"; return 1; }
   rm -rf "$PARTIAL"
   return 0
 }
 
 new=0
 rejected=0
+latest=""
 while IFS= read -r name; do
   [[ "$name" =~ $NAME_RE ]] || continue
+  latest="$name"
   [[ -d "$DEST/$name" ]] && continue
   rc=0
   cause="$(fetch_one "$name")" || rc=$?
@@ -120,11 +123,14 @@ while IFS= read -r d; do
   newest="$d"
 done <<<"$heldnames"
 
+# The ack names the server's newest snapshot, and only once it is held here: an older copy acked in its place would
+# keep the server's pull_ok fresh while every new snapshot is rejected (no alarm reaches this device).
+target="${latest:-${newest:-}}"
 acked=none
-if ((held > 0)); then
-  # Only snapshots that passed verification are ever renamed into DEST, so the newest held one is a verified copy.
-  if remote ack "$newest" >/dev/null; then
-    acked="$newest"
+if ((held > 0)) && [[ -n "$target" && -d "$DEST/$target" ]]; then
+  # Only snapshots that passed verification are ever renamed into DEST, so a held one is a verified copy.
+  if remote ack "$target" >/dev/null; then
+    acked="$target"
   else
     echo "pull: ack failed" >&2
     echo "pull: held=$held new=$new pruned=$pruned acked=none"

@@ -236,7 +236,7 @@ pass "ad-deploy and ad-ops cannot run each other's root script"
 backup_config="$(sshd -T -C "user=ad-backup,$match")"
 for line in "forcecommand /usr/local/sbin/ad-backup" "disableforwarding yes" "permittty no" "passwordauthentication no" \
   "kbdinteractiveauthentication no" "allowtcpforwarding no" "allowstreamlocalforwarding no" "x11forwarding no" \
-  "allowagentforwarding no" "permittunnel no"; do
+  "allowagentforwarding no" "permittunnel no" "permituserrc no"; do
   grep -qx "$line" <<<"$backup_config" || fail "sshd -T for ad-backup lacks: $line"
 done
 [[ "$(sshd -T -C "user=ad-ops,$match")" == "$ad_config" ]] || fail "effective sshd config of ad-ops changed by the backup drop-in"

@@ -358,6 +358,7 @@ Match User $BACKUP_USER
     X11Forwarding no
     PermitTunnel no
     PermitTTY no
+    PermitUserRC no
     PasswordAuthentication no
     KbdInteractiveAuthentication no
 EOT

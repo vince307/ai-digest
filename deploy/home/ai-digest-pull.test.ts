@@ -124,15 +124,16 @@ describe("ai-digest-pull", () => {
     expect(acked()).toEqual([N1, N1]);
   });
 
-  it("rejects a snapshot whose checksum does not match: discarded, not acked, exit 1", () => {
+  it("rejects a snapshot whose checksum does not match: discarded, and no older copy is acked in its place, exit 1", () => {
     snapshot(N1);
     snapshot(N2, (root) => writeFileSync(join(root, "data/ai-digest.db"), "tampered"));
     const r = pull();
     expect(r.code).toBe(1);
     expect(r.out).toContain(`pull: name=${N2} rejected |`);
     expect(held()).toEqual([N1]);
-    expect(acked()).toEqual([N1]);
-    expect(r.out).toContain(`acked=${N1}`);
+    // The server's newest is not held: acking N1 would keep pull_ok fresh while off-server copies have stopped.
+    expect(acked()).toEqual([]);
+    expect(r.out).toContain("pull: held=1 new=1 pruned=0 acked=none");
   });
 
   it("rejects a snapshot with a file that SHA256SUMS does not list", () => {

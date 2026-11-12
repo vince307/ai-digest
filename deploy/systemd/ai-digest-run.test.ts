@@ -947,6 +947,12 @@ describe("ai-digest-run backup", () => {
     ["a SHA256SUMS line listing a file the snapshot lacks", () => {
       stageSnapshot({ sums: sumsOf(FILES) + `${sha("x")}  digest/2026-W46.md\n` });
     }],
+    ["a file name with a newline that reads as two fixed names (impl-review)", () => {
+      // `meta<LF>meta` lists as two `meta` lines; a SHA256SUMS naming `meta` twice would match the copied set.
+      const files = { ...FILES, "meta\nmeta": "smuggled\n" };
+      const root = stageSnapshot({ files, sums: sumsOf(FILES) + `${sha(FILES.meta)}  meta\n` + `${sha(FILES.meta)}  meta\n` });
+      expect(readFileSync(join(root, "meta\nmeta"), "utf8")).toBe("smuggled\n");
+    }],
     ["a malformed SHA256SUMS line", () => {
       stageSnapshot({ sums: sumsOf(FILES) + "not a checksum line\n" });
     }],

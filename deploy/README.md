@@ -648,8 +648,8 @@ Zapisz tutaj datę i linie wyjścia po pierwszej próbie: `<data>`, `<linie>` (p
 ### Odtworzenie na serwerze
 
 1. Zatrzymaj timery (`systemctl disable --now ai-digest-{daily,friday,check,backup}.timer`) i portal (`systemctl stop ai-digest-portal.service`); sprawdź, że żadna jednostka nie biegnie.
-2. Zachowaj uszkodzone pliki obok (`mv /opt/ai-digest/data /opt/ai-digest/data.broken-<data>`); usuń `ai-digest.db-wal` i `ai-digest.db-shm` zanim położysz odtworzoną bazę.
-3. Skopiuj z migawki `data/ai-digest.db`, `sources.yaml` i `digest/` do katalogu danych silnika, potem `chown -R 1000:1000` na skopiowanych plikach.
+2. Zachowaj uszkodzone pliki obok (`mv /opt/ai-digest/root/data /opt/ai-digest/root/data.broken-<data>`, tak samo `sources.yaml` i `digest/` w `/opt/ai-digest/root/`); usuń `ai-digest.db-wal` i `ai-digest.db-shm` zanim położysz odtworzoną bazę.
+3. Skopiuj z migawki `data/ai-digest.db`, `sources.yaml` i `digest/` do katalogu danych silnika `/opt/ai-digest/root/`, potem `chown -R 1000:1000` na skopiowanych plikach.
 4. Obraz (`APP_TAG`) musi mieć co najmniej tyle migracji, ile wynosi `user_version` z pliku `meta` migawki; nowszy obraz migruje bazę przy pierwszym otwarciu.
 5. Sprawdź: `ai-digest-run check` (lub `check-sent`) drukuje ostatni wysłany tydzień.
 6. Włącz z powrotem timery (i portal, jeśli był włączony).

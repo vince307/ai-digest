@@ -440,6 +440,13 @@ publish_backup() {
   cp -PR "$src/." "$PARTIAL/" || publish_fail "copy failed"
   # After the copy: the destination again holds only regular files and directories (a swapped-in link would show here).
   [[ -z "$(find "$PARTIAL" -mindepth 1 ! -type f ! -type d | head -n 1)" ]] || publish_fail "a copied entry is not a regular file"
+  # Names are read line by line below, so a newline (or any byte outside the fixed set's alphabet) would split one name
+  # into several allowed ones; checked on the root-owned copy, which uid 1000 can no longer rename.
+  [[ -z "$(LC_ALL=C find "$PARTIAL" -mindepth 1 -name '*[!A-Za-z0-9._-]*' | head -n 1)" ]] ||
+    publish_fail "a copied name has a character outside the fixed set"
+  while IFS= read -r rel; do
+    [[ "$rel" == data || "$rel" == digest ]] || publish_fail "unexpected copied directory"
+  done < <(cd "$PARTIAL" && find . -mindepth 1 -type d | sed 's|^\./||')
   files="$(cd "$PARTIAL" && find . -mindepth 1 -type f | sed 's|^\./||' | grep -vx SHA256SUMS | sort || true)"
   [[ -f "$PARTIAL/SHA256SUMS" && -f "$PARTIAL/data/ai-digest.db" && -f "$PARTIAL/sources.yaml" && -f "$PARTIAL/meta" ]] ||
     publish_fail "a required file is missing"
