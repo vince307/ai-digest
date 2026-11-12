@@ -26,9 +26,11 @@ Closed by automatic-friday-run, phase 1: the wrapper maps every step exit and an
 
 7. impl-review F4 (OBSERVATION): `DigestStore.unsentOlder(...).sendStartedAt` has no runtime reader; `runSend` re-reads the row (`store.digest`) and decides with `refuse`. Either use the field or narrow the return type.
    Trigger: next edit of `src/core/db/digests.ts` `unsentOlder` or `src/core/run-send.ts` older-week loop
+    Closed by audit-fixes-batch (p2: unsentOlder narrowed to weeks).
 
 8. impl-review F5 (OBSERVATION): `runTranscripts` batch `catch` after an `ok` row was already stored (`state.recorded`) adds the video to `pending` as `error`; `countAttempt` skips the `ok` row (no double count), but `uncounted=` can over-report by one.
    Trigger: next edit of the `runTranscripts` batch `catch`, or S-07 logs where `uncounted=` disagrees with the stored rows
+    Closed by audit-fixes-batch (p1: runTranscripts catch no longer adds a stored row to pending).
 
 9. Owner decision 2026-11-11 ([human] 4.7, audit 2026-11-11_1908 EF-2): bound the stuck-video case. A video whose failures stayed uncounted (rule R) for about 7 days has its next failure counted anyway, so after the limit it reaches „⚠️ Bez transkryptu” instead of a daily exit 1 forever. Applies to transcripts and summarise; the age comes from stored data (e.g. the first uncounted failure time), the exact threshold is the plan's choice.
    Trigger: S-07 (before the daily timer runs), or the batched audit-fix slice if it comes first

@@ -40,3 +40,10 @@ export function polishRange(isoDates: string[], fallback: Date): string {
   // ICU pads the en dash with thin or no-break spaces; the digest header uses plain ones.
   return rangeFmt.formatRange(at(sorted[0]!), at(sorted[sorted.length - 1]!)).replace(/\s+–\s+/, " – ");
 }
+
+/** The ISO week before the one containing `now` (Warsaw calendar date minus 7 days, never a 168 h shift across DST). */
+export function previousIsoWeek(now: Date): { year: number; week: number; label: string } {
+  const [y, m, d] = warsawDate(now.toISOString()).split("-").map(Number) as [number, number, number];
+  // Noon UTC of the date a week earlier stays on that calendar day in Warsaw in every season.
+  return isoWeek(new Date(Date.UTC(y, m - 1, d - 7, 12)));
+}

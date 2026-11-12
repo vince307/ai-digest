@@ -9,6 +9,8 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -76,6 +78,8 @@ beforeAll(() => {
       '    if [[ -n "$interactive" ]]; then cat >"$STUB_DIR/stdin-$step"; fi',
       '    name="STUB_EXIT_${step//-/_}"',
       '    echo "container $step output"',
+      '    outname="STUB_OUT_${step//-/_}"',
+      '    if [[ -n "${!outname:-}" ]]; then printf \'%b\' "${!outname}"; fi',
       '    exit "${!name:-0}" ;;',
       "esac",
       "exit 0",
@@ -83,7 +87,13 @@ beforeAll(() => {
   );
   stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
   stub("timeout", 'echo "TIMEOUT $*" >>"$STUB_LOG"\nshift 2\nexec "$@"');
-  stub("date", 'echo "${STUB_WEEKDAY:-5}"');
+  stub("date", 'case "$*" in *%s*) echo "${STUB_EPOCH:-1700000000}" ;; *) echo "${STUB_WEEKDAY:-5}" ;; esac');
+  stub("mktemp", 'if [[ -n "${STUB_MKTEMP_FAIL:-}" ]]; then exit 1; fi\nexec /usr/bin/mktemp "$@"');
+  stub(
+    "find",
+    'if [[ -n "${STUB_FIND_FAIL:-}" && "$*" == *-delete* ]]; then exit 1; fi\nif [[ -n "${STUB_FIND_NOT_OWNED:-}" && "$*" == *-user* ]]; then exit 0; fi\nexec /usr/bin/find "$@"',
+  );
+    stub("tee", 'if [[ -n "${STUB_TEE_FAIL:-}" ]]; then cat >/dev/null; exit 1; fi\nexec /usr/bin/tee "$@"');
   stub(
     "journalctl",
     'echo "JOURNALCTL $*" >>"$STUB_LOG"\nfor i in $(seq 1 ${STUB_JOURNAL_LINES:-3}); do echo "journal line $i"; done',
@@ -159,8 +169,8 @@ describe("ai-digest-run daily", () => {
   it("runs fetch, transcripts, summarise in order, each with the full hardened flag set and the tag from deploy.env", () => {
     const r = wrap(["daily"]);
     expect(r.code).toBe(0);
-    expect(r.steps).toEqual(["fetch", "transcripts", "summarise"]);
-    const timeouts: Record<string, string> = { fetch: "900", transcripts: "3600", summarise: "3600" };
+    expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise"]);
+    const timeouts: Record<string, string> = { "check-mail": "120", fetch: "900", transcripts: "3600", summarise: "3600" };
     for (const step of r.steps) {
       const line = runFor(r, step);
       for (const flag of [
@@ -182,17 +192,17 @@ describe("ai-digest-run daily", () => {
 
   it("every step runs whatever an earlier step exited; the final exit is the worst", () => {
     const a = wrap(["daily"], { STUB_EXIT_fetch: "1" });
-    expect(a.steps).toEqual(["fetch", "transcripts", "summarise"]);
+    expect(a.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise"]);
     expect(a.code).toBe(1);
     const b = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_EXIT_summarise: "2" });
-    expect(b.steps).toEqual(["fetch", "transcripts", "summarise"]);
+    expect(b.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise"]);
     expect(b.code).toBe(2);
   });
 
   it("a timed-out step's container is removed before the next step starts", () => {
     for (const code of ["124", "137"]) {
       const r = wrap(["daily"], { STUB_EXIT_transcripts: code });
-      expect(r.steps).toEqual(["fetch", "transcripts", "summarise"]);
+      expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise"]);
       expect(r.code).toBe(2);
       const lines = r.log.split("\n");
       const after = lines.slice(lines.indexOf("STEP transcripts"));
@@ -226,15 +236,20 @@ describe("ai-digest-run daily", () => {
     expect(none.envfiles.some((e) => e.includes(".run-env."))).toBe(false);
     writeProxy("http://8.8.8.8:3128");
     const bad = wrap(["daily"]);
-    expect(bad.steps).toEqual(["fetch", "summarise"]);
+    expect(bad.steps).toEqual(["check-mail", "fetch", "summarise"]);
     expect(bad.code).toBe(3);
     expect(bad.out + bad.err).toMatch(/step=transcripts skipped.*transcript-proxy/);
     expect(bad.log + bad.out + bad.err).not.toContain("8.8.8.8");
   });
 
-  it("secrets.env goes only to fetch, summarise, send and notify-failure", () => {
+  it("secrets.env goes only to check-mail, fetch, summarise, send and notify-failure", () => {
     const d = wrap(["daily"]);
-    expect(d.envfiles.filter((e) => e.endsWith("secrets.env")).map((e) => e.split(" ")[0])).toEqual(["fetch", "summarise"]);
+    expect(d.envfiles.filter((e) => e.endsWith("secrets.env")).map((e) => e.split(" ")[0])).toEqual([
+      "check-mail",
+      "fetch",
+      "summarise",
+    ]);
+    expect(runFor(d, "check-mail")).not.toContain(".run-env.");
     const f = wrap(["friday"]);
     expect(f.envfiles.filter((e) => e.endsWith("secrets.env")).map((e) => e.split(" ")[0])).toEqual(["send"]);
     const c = wrap(["check"]);
@@ -254,7 +269,8 @@ describe("ai-digest-run daily", () => {
     const r = wrap(["daily"], { STUB_EXIT_fetch: "1" });
     const lines = r.out.split("\n");
     expect(lines).toContain(`run: mode=daily app_tag=${SHA} start`);
-    expect(lines.filter((l) => /^run: mode=daily step=\w+ exit=\d+ seconds=\d+$/.test(l)).map((l) => l.split(" ")[2])).toEqual([
+    expect(lines.filter((l) => /^run: mode=daily step=[\w-]+ exit=\d+ seconds=\d+$/.test(l)).map((l) => l.split(" ")[2])).toEqual([
+      "step=check-mail",
       "step=fetch",
       "step=transcripts",
       "step=summarise",
@@ -292,31 +308,130 @@ describe("ai-digest-run friday", () => {
 });
 
 describe("ai-digest-run check", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  function writeStamp(ageHours: number | null, content?: string) {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, content ?? `${NOW - (ageHours as number) * HOUR}\n`);
+    chmodSync(f, 0o600);
+  }
+  const base = { STUB_EPOCH: String(NOW) };
+
   it("prints the two timer lines, runs check-sent without a secrets env-file, exit = its exit", () => {
-    const r = wrap(["check"], { STUB_EXIT_check_sent: "1", STUB_ENABLED: "disabled", STUB_ACTIVE: "inactive" });
+    writeStamp(1);
+    const r = wrap(["check"], { ...base, STUB_EXIT_check_sent: "1", STUB_ENABLED: "disabled", STUB_ACTIVE: "inactive" });
     expect(r.steps).toEqual(["check-sent"]);
     expect(r.code).toBe(1);
     expect(r.out).toContain("run: timer=ai-digest-daily.timer enabled=disabled active=inactive");
     expect(r.out).toContain("run: timer=ai-digest-friday.timer enabled=disabled active=inactive");
     expect(r.envfiles).toEqual([]);
-    expect(r.log).not.toContain("FLOCK");
-    expect(wrap(["check"]).code).toBe(0);
+    expect(wrap(["check"], base).code).toBe(0);
   });
 
-  it("started Monday to Thursday: missed line, no docker call, exit 1", () => {
-    const r = wrap(["check"], { STUB_WEEKDAY: "3" });
+  it("Friday, stamp 27 h old, timers enabled and active, check-sent ok: exit 0 and the daily_ok line", () => {
+    writeStamp(27);
+    const r = wrap(["check"], base);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=check daily_ok=27h\n");
+    expect(r.out).not.toContain("stale");
+    expect(r.steps).toEqual(["check-sent"]);
+  });
+
+  it("stamp 49 h old is stale: line says stale, exit 1, check-sent still runs", () => {
+    writeStamp(49);
+    const r = wrap(["check"], base);
     expect(r.code).toBe(1);
-    expect(r.out).toContain("run: mode=check missed:");
-    expect(r.log).not.toContain("DOCKER");
+    expect(r.out).toContain("run: mode=check daily_ok=49h stale\n");
+    expect(r.steps).toEqual(["check-sent"]);
+  });
+
+  it("stamp exactly 48 h old is not yet stale", () => {
+    writeStamp(48);
+    const r = wrap(["check"], base);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=check daily_ok=48h\n");
+  });
+
+  it("missing stamp: daily_ok=missing, exit 1", () => {
+    const r = wrap(["check"], base);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("run: mode=check daily_ok=missing\n");
+  });
+
+  it("symlink, foreign owner, junk and multi-line stamps are invalid, exit 1", () => {
+    writeFileSync(join(dir, "elsewhere"), `${NOW}\n`);
+    symlinkSync(join(dir, "elsewhere"), join(appDir, "last-daily-ok"));
+    const a = wrap(["check"], base);
+    expect([a.code, a.out.includes("daily_ok=invalid\n")]).toEqual([1, true]);
+    rmSync(join(appDir, "last-daily-ok"));
+    writeStamp(1);
+    const b = wrap(["check"], { ...base, STUB_FIND_NOT_OWNED: "1" });
+    expect([b.code, b.out.includes("daily_ok=invalid\n")]).toEqual([1, true]);
+    for (const junk of ["abc\n", `${NOW}\n${NOW}\n`, `${NOW + 100000}\n`, "\n"]) {
+      writeStamp(null, junk);
+      const c = wrap(["check"], base);
+      expect([junk, c.code, c.out.includes("daily_ok=invalid\n")]).toEqual([junk, 1, true]);
+    }
+  });
+
+  it.each([
+    ["disabled", "active"],
+    ["enabled", "inactive"],
+  ])("a timer %s/%s is a liveness failure: exit 1, the timer line is unchanged", (en, ac) => {
+    writeStamp(1);
+    const r = wrap(["check"], { ...base, STUB_ENABLED: en, STUB_ACTIVE: ac });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`run: timer=ai-digest-daily.timer enabled=${en} active=${ac}\n`);
+  });
+
+  it("takes the run lock with a 300 s wait; busy lock exits 3 and runs no step", () => {
+    writeStamp(1);
+    const r = wrap(["check"], base);
+    expect(r.log).toMatch(/FLOCK -w 300 9/);
+    const busy = wrap(["check"], { ...base, STUB_FLOCK_EXIT: "1" });
+    expect(busy.code).toBe(3);
+    expect(busy.out).toContain("lock busy");
+    expect(busy.steps).toEqual([]);
+  });
+
+  it("Monday to Thursday: check-sent --previous exit 0 is `late: previous week sent`, exit 0", () => {
+    writeStamp(1);
+    const r = wrap(["check"], { ...base, STUB_WEEKDAY: "1" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=check late: previous week sent");
+    expect(r.out).not.toContain("missed");
+    expect(r.runs.some((l) => l.includes("ai-digest-run-check-sent-previous") && / check-sent --previous$/.test(l))).toBe(true);
+    expect(r.runs.some((l) => l.includes("--env-file"))).toBe(false);
+  });
+
+  it("Monday to Thursday: check-sent --previous exit 1 prints `missed` and exits 1", () => {
+    writeStamp(1);
+    const r = wrap(["check"], { ...base, STUB_WEEKDAY: "3", STUB_EXIT_check_sent: "1" });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("run: mode=check missed: started on weekday 3");
+    expect(r.out).not.toContain("late:");
+  });
+
+  it("Friday to Sunday never uses --previous", () => {
+    writeStamp(1);
+    for (const wd of ["5", "6", "7"]) {
+      const r = wrap(["check"], { ...base, STUB_WEEKDAY: wd });
+      expect(r.runs.some((l) => l.includes("--previous")), wd).toBe(false);
+    }
+  });
+
+  it("a check-sent step error (exit 2) wins over liveness: exit 2", () => {
+    const r = wrap(["check"], { ...base, STUB_EXIT_check_sent: "2" });
+    expect(r.code).toBe(2);
   });
 });
 
 describe("ai-digest-run alert", () => {
-  it("reads the failed invocation's journal and pipes its last 500 lines to notify-failure on stdin", () => {
+  it("reads the failed invocation's journal and pipes its last 5000 lines to notify-failure on stdin", () => {
     const r = wrap(["alert", "ai-digest-daily.service"], {
       MONITOR_INVOCATION_ID: INVOCATION,
       MONITOR_EXIT_STATUS: "1",
-      STUB_JOURNAL_LINES: "700",
+      STUB_JOURNAL_LINES: "6000",
     });
     expect(r.code).toBe(0);
     expect(r.log).toContain(`JOURNALCTL _SYSTEMD_INVOCATION_ID=${INVOCATION} -o cat --no-pager`);
@@ -325,8 +440,8 @@ describe("ai-digest-run alert", () => {
     expect(line).toContain("notify-failure --unit ai-digest-daily.service --status 1");
     expect(line).not.toContain("/srv/ai-digest");
     const stdin = readFileSync(join(dir, "stdin-notify-failure"), "utf8").trimEnd().split("\n");
-    expect(stdin).toHaveLength(500);
-    expect(stdin[499]).toBe("journal line 700");
+    expect(stdin).toHaveLength(5000);
+    expect(stdin[4999]).toBe("journal line 6000");
     expect(r.log).not.toContain("FLOCK");
   });
 
@@ -341,7 +456,7 @@ describe("ai-digest-run alert", () => {
   it("without MONITOR_INVOCATION_ID it falls back to the unit's recent journal and says so", () => {
     const r = wrap(["alert", "ai-digest-friday.service"]);
     expect(r.log).toContain("JOURNALCTL -u ai-digest-friday.service --since -6h -n 300 -o cat --no-pager");
-    expect(r.out).toMatch(/run: mode=alert .*MONITOR_INVOCATION_ID/);
+    expect(r.out).toMatch(/run: mode=alert .*MONITOR_INVOCATION_ID.*not started by OnFailure= or systemd < 251/);
     expect(runFor(r, "notify-failure")).toContain("--status unknown");
   });
 
@@ -366,6 +481,152 @@ describe("ai-digest-run alert", () => {
     const c = wrap(["alert", "ai-digest-daily.service"], { STUB_IMAGE_MISSING: "1", STUB_IMAGE_LS: "" });
     expect(c.code).toBe(3);
     expect(c.steps).toEqual([]);
+  });
+});
+
+describe("ai-digest-run daily alert policy, stamp and capture", () => {
+  const STEPS = ["check-mail", "fetch", "transcripts", "summarise"];
+  const stampFile = () => join(appDir, "last-daily-ok");
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+
+  it("all exits 0: alert=no, exit 0, one epoch line stamp (mode 600), no temp or capture file left", () => {
+    const r = wrap(["daily"], { STUB_EPOCH: "1700000123" });
+    expect(r.code).toBe(0);
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(readFileSync(stampFile(), "utf8")).toBe("1700000123\n");
+    expect(statSync(stampFile()).mode & 0o777).toBe(0o600);
+    expect(readdirSync(appDir).filter((f) => f.startsWith(".run-out.") || f.startsWith(".stamp."))).toEqual([]);
+    expect(r.out.split("\n").filter(Boolean).pop()).toBe("run: mode=daily exit=0");
+  });
+
+  it("transcripts or fetch exit 1 from single items: no alert, exit 1, stamp written", () => {
+    const cases: Record<string, string>[] = [
+      { STUB_EXIT_transcripts: "1", STUB_OUT_transcripts: "transcripts: 2 videos, 1 blocked\n" },
+      { STUB_EXIT_fetch: "1", STUB_OUT_fetch: "fetch: 2/3 channels ok, 1 failed; 4 new (3 accepted) truncated=0\n" },
+      { STUB_EXIT_summarise: "1", STUB_OUT_summarise: "failed video=x class=item\n" },
+    ];
+    for (const env of cases) {
+      const r = wrap(["daily"], env);
+      expect(alertLine(r), JSON.stringify(env)).toBe("run: mode=daily alert=no");
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("run: mode=daily exit=1");
+      expect(existsSync(stampFile())).toBe(true);
+      rmSync(stampFile());
+    }
+  });
+
+  it.each([
+    ["transcripts", "transcripts-stopped"],
+    ["summarise", "summarise-stopped"],
+  ])("%s exit 1 with a stopped: line alerts (%s), exit 2, stamp untouched", (step, reason) => {
+    writeFileSync(stampFile(), "42\n");
+    const r = wrap(["daily"], {
+      [`STUB_EXIT_${step}`]: "1",
+      [`STUB_OUT_${step}`]: "ok line\nstopped: 3 failures in a row not_tried=4\n",
+    });
+    expect(alertLine(r)).toBe(`run: mode=daily alert=yes reasons=${reason}`);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain("run: mode=daily exit=2");
+    expect(readFileSync(stampFile(), "utf8")).toBe("42\n");
+  });
+
+  it("fetch with 0/3 channels ok alerts; 1/3 channels ok does not", () => {
+    const a = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: "fetch: 0/3 channels ok, 3 failed; 0 new (0 accepted) truncated=0\n" });
+    expect(alertLine(a)).toBe("run: mode=daily alert=yes reasons=fetch-all-failed");
+    expect(a.code).toBe(2);
+    const b = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_OUT_fetch: "fetch: 1/3 channels ok, 2 failed; 0 new (0 accepted) truncated=0\n" });
+    expect(alertLine(b)).toBe("run: mode=daily alert=no");
+    expect(b.code).toBe(1);
+  });
+
+  it("check-mail exit 1 alerts with reason check-mail, exit 2; later steps still run", () => {
+    const r = wrap(["daily"], { STUB_EXIT_check_mail: "1", STUB_OUT_check_mail: "check-mail: failed | connect ECONNREFUSED\n" });
+    expect(r.steps).toEqual(STEPS);
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=check-mail");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("old image: check-mail answers Unknown command with exit 2: loud alert, no stamp", () => {
+    const r = wrap(["daily"], { STUB_EXIT_check_mail: "2", STUB_OUT_check_mail: "Unknown command: check-mail. Usage: fetch\n" });
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=check-mail-exit2");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("any step exit 2 or a timeout 124 alerts with <step>-exit<rc>", () => {
+    const a = wrap(["daily"], { STUB_EXIT_fetch: "2" });
+    expect(alertLine(a)).toBe("run: mode=daily alert=yes reasons=fetch-exit2");
+    const b = wrap(["daily"], { STUB_EXIT_summarise: "124" });
+    expect(alertLine(b)).toBe("run: mode=daily alert=yes reasons=summarise-exit124");
+    expect(b.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("an invalid proxy file alerts (transcripts-skipped) and keeps exit 3", () => {
+    writeProxy("http://8.8.8.8:3128");
+    const r = wrap(["daily"]);
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=transcripts-skipped");
+    expect(r.code).toBe(3);
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it.each(["transcripts", "summarise"])("%s exit 1 with record=failed or count=failed alerts as db-write (review F2)", (step) => {
+    for (const line of ["video=abc record=failed | SQLITE_BUSY", "video=abc count=failed | disk I/O error"]) {
+      const r = wrap(["daily"], { [`STUB_EXIT_${step}`]: "1", [`STUB_OUT_${step}`]: `${line}\n` });
+      expect(alertLine(r), line).toBe("run: mode=daily alert=yes reasons=db-write");
+      expect(r.code).toBe(2);
+      expect(existsSync(stampFile())).toBe(false);
+    }
+  });
+
+  it("several reasons are joined by commas", () => {
+    const r = wrap(["daily"], { STUB_EXIT_check_mail: "1", STUB_EXIT_fetch: "2" });
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=check-mail,fetch-exit2");
+  });
+
+  it("a failing mktemp is a wrapper failure: exit 3, never 1 (review F1)", () => {
+    const r = wrap(["daily"], { STUB_MKTEMP_FAIL: "1" });
+    expect(r.code).toBe(3);
+    expect(r.out).toMatch(/run: mode=daily (wrapper error|.*failed)/);
+  });
+
+  it("an unguarded command failing under set -e (exit 1) is mapped by the EXIT trap to 3, never 1 (review F1)", () => {
+    const r = wrap(["daily"], { STUB_FIND_FAIL: "1" });
+    expect(r.code).toBe(3);
+    expect(r.out).toContain("run: mode=daily wrapper error (exit 1)");
+    expect(r.steps).toEqual([]);
+  });
+
+  it("a failing tee behind a docker exit 0 is a wrapper failure: exit 3 (review F1)", () => {
+    const r = wrap(["daily"], { STUB_TEE_FAIL: "1" });
+    expect(r.code).toBe(3);
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("a killed run's .run-out and stamp temp files are swept under the lock", () => {
+    writeFileSync(join(appDir, ".run-out.x"), "old\n");
+    writeFileSync(join(appDir, ".stamp.x"), "old\n");
+    wrap(["daily"]);
+    expect(existsSync(join(appDir, ".run-out.x"))).toBe(false);
+    expect(existsSync(join(appDir, ".stamp.x"))).toBe(false);
+  });
+
+  it("friday and check keep exit = worst step and never write the stamp", () => {
+    const f = wrap(["friday"], { STUB_EXIT_build_digest: "1" });
+    expect(f.code).toBe(1);
+    const c = wrap(["check"], { STUB_EXIT_check_sent: "1" });
+    expect(c.code).toBe(1);
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("alert_container and step share the same hardened flag set", () => {
+    const d = wrap(["daily"]);
+    const a = wrap(["alert", "ai-digest-daily.service"], { MONITOR_INVOCATION_ID: INVOCATION });
+    const set =
+      "--pull never --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1";
+    for (const line of [runFor(d, "fetch"), runFor(a, "notify-failure")]) expect(line).toContain(set);
+    expect(d.err).toContain("--pids-limit 512");
   });
 });
 

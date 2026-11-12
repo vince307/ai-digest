@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
 # ai-digest-run: the root wrapper the systemd units start (deploy/README.md § 15). Installed to
 # /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | alert <unit>.
-#   daily   fetch, transcripts, summarise (each step runs whatever an earlier one exited); lock wait 1800 s
+#   daily   check-mail (SMTP connect + auth, no mail), fetch, transcripts, summarise (each step runs whatever an
+#           earlier one exited); lock wait 1800 s. Alert rule: the run alerts (a line `alert=yes reasons=<list>`, exit
+#           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N channels
+#           ok`, a transcripts or summarise `stopped: ` line, a `record=failed`/`count=failed` line (database write),
+#           or a skipped transcripts step; exit 1 from single items is a success (the daily unit has
+#           SuccessExitStatus=1). On `alert=no` it writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600),
+#           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
+#           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
-#   check   timer lines, then check-sent (no lock, no secrets.env)
+#   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), then check-sent (Fri-Sun) or
+#           check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
-# Exit: the worst step exit (0/1/2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
+# Exit: the worst step exit (0/1/2; daily on an alert: at least 2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
 # missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
-# check run started Monday to Thursday (`missed`) and for a call that is not root; 2 usage.
-# Nothing in $APP_DIR is sourced. SECRETS: secrets.env reaches only fetch, summarise, send and notify-failure, through
+# check run started Monday to Thursday (`missed`) and for a call that is not root; 2 usage. No wrapper failure exits 1
+# (the daily unit treats 1 as success): the EXIT trap maps any other unplanned non-zero exit to 3.
+# Nothing in $APP_DIR is sourced. SECRETS: secrets.env reaches only check-mail, fetch, summarise, send and notify-failure, through
 # docker --env-file; the proxy value reaches only the transcripts container, through a root-only temporary --env-file
 # written with bash builtins; neither is ever an argument or printed. No step ever gets --force or a week label.
 # Tests: AI_DIGEST_RUN_DRY_RUN=1 (no root check, owner check = invoking user), AI_DIGEST_RUN_APP_DIR, and
@@ -29,7 +38,10 @@ if [[ "$DRY_RUN" == 1 ]]; then
   exec 3>&2
 fi
 
+FINISHED=0
+
 usage() {
+  FINISHED=1
   echo "usage: ai-digest-run daily | friday | check | alert <ai-digest-daily|friday|check.service>" >&2
   exit 2
 }
@@ -68,6 +80,9 @@ PROXY_STATE="none"
 PROXY_REASON=""
 PROXY_VALUE=""
 ENV_FILE=""
+OUT_FILE=""
+STAMP_TMP=""
+ALERT_REASONS=""
 MODE=""
 TAG=""
 WORST=0
@@ -142,19 +157,35 @@ read_proxy_file() {
 }
 
 cleanup() {
+  local rc=$?
   if [[ -n "$ENV_FILE" ]]; then
     rm -f "$ENV_FILE"
     ENV_FILE=""
   fi
+  if [[ -n "$OUT_FILE" ]]; then
+    rm -f "$OUT_FILE"
+    OUT_FILE=""
+  fi
+  if [[ -n "$STAMP_TMP" ]]; then
+    rm -f "$STAMP_TMP"
+    STAMP_TMP=""
+  fi
+  # An unplanned non-zero exit (set -e after a failed mktemp, printf or mv) would be 1 = a systemd success.
+  if ((FINISHED == 0 && rc != 0)); then
+    echo "run: mode=$MODE wrapper error (exit $rc)"
+    exit 3
+  fi
 }
 
 die() {
+  FINISHED=1
   echo "run: mode=$MODE $1"
   exit 3
 }
 
 # finish: the final line; the exit code was already decided.
 finish() {
+  FINISHED=1
   echo "run: mode=$MODE exit=$1"
   exit "$1"
 }
@@ -166,6 +197,7 @@ weekday_gate() {
   case "$wd" in
     5 | 6 | 7) return 0 ;;
   esac
+  FINISHED=1
   echo "run: mode=$MODE missed: started on weekday $wd after the Friday slot; run build-digest and send by hand"
   exit 1
 }
@@ -209,11 +241,20 @@ step() {
     proxyargs=(--env-file "$ENV_FILE")
   fi
   run docker rm -f "ai-digest-run-$name" >/dev/null 2>&1 || true
-  run timeout --kill-after=30 "$tmo" docker run --rm --name "ai-digest-run-$name" --pull never --read-only \
-    --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 \
-    --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 \
-    ${envargs[@]+"${envargs[@]}"} -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
-    -v "$APP_DIR/root:/srv/ai-digest" ${proxyargs[@]+"${proxyargs[@]}"} "$IMAGE:$TAG" "$@" || rc=$?
+  umask 077
+  OUT_FILE="$(mktemp "$APP_DIR/.run-out.XXXXXX")" || die "capture file failed"
+  # rc is docker's own status (PIPESTATUS[0]), never the pipeline's: a failing tee behind exit 0 must not read as 1.
+  local -a ps=()
+  set +e
+  run timeout --kill-after=30 "$tmo" docker run --rm --name "ai-digest-run-$name" "${HARDEN[@]}" \
+    ${envargs[@]+"${envargs[@]}"} -v "$APP_DIR/root:/srv/ai-digest" ${proxyargs[@]+"${proxyargs[@]}"} "$IMAGE:$TAG" "$@" 2>&1 |
+    tee "$OUT_FILE"
+  ps=("${PIPESTATUS[@]}")
+  set -e
+  rc="${ps[0]}"
+  if ((ps[1] != 0)); then
+    die "capture failed"
+  fi
   # timeout kills only the docker client; remove the container so the next step never shares the database with it.
   if ((rc == 124 || rc == 137)); then
     run docker rm -f "ai-digest-run-$name" >/dev/null 2>&1 || true
@@ -224,6 +265,11 @@ step() {
   fi
   echo "run: mode=$MODE step=$name exit=$rc seconds=$((SECONDS - started))"
   LAST_RC="$rc"
+  if [[ "$MODE" == daily ]]; then
+    daily_alerts "$name" "$rc"
+  fi
+  rm -f "$OUT_FILE"
+  OUT_FILE=""
   if ((rc > 2)); then
     rc=2
   fi
@@ -233,6 +279,45 @@ step() {
 }
 LAST_RC=0
 
+# HARDEN: the flags every engine container gets (step and alert_container share them).
+HARDEN=(--pull never --read-only
+  --tmpfs '/tmp:rw,exec,nosuid,nodev,size=256m' --tmpfs '/home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000'
+  --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
+
+add_reason() {
+  ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
+}
+
+# daily_alerts <step> <rc>: appends alert reasons from the exit code and the captured output (fixed greps only).
+daily_alerts() {
+  local name="$1" rc="$2"
+  if [[ "$name" == check-mail ]] && ((rc == 1)); then
+    add_reason check-mail
+    return 0
+  fi
+  if ((rc >= 2)); then
+    add_reason "$name-exit$rc"
+    return 0
+  fi
+  ((rc == 1)) || return 0
+  case "$name" in
+    fetch)
+      if grep -qE '(^|[^0-9])0/[0-9]+ channels ok' "$OUT_FILE"; then
+        add_reason fetch-all-failed
+      fi
+      ;;
+    transcripts | summarise)
+      if grep -qE '^stopped: ' "$OUT_FILE"; then
+        add_reason "$name-stopped"
+      fi
+      if grep -qE '(record|count)=failed' "$OUT_FILE"; then
+        add_reason db-write
+      fi
+      ;;
+  esac
+}
+
 lock() {
   local wait="$1"
   exec 9>"$APP_DIR/.run.lock"
@@ -240,7 +325,7 @@ lock() {
     die "lock busy"
   fi
   # Under the lock: leftovers of a SIGKILLed run (the script runs with set -f, so no glob).
-  find "$APP_DIR" -maxdepth 1 -name '.run-env.*' -type f -delete
+  find "$APP_DIR" -maxdepth 1 \( -name '.run-env.*' -o -name '.run-out.*' -o -name '.stamp.*' \) -type f -delete
 }
 
 mode_daily() {
@@ -249,15 +334,29 @@ mode_daily() {
   read_proxy_file
   lock 1800
   echo "run: mode=daily app_tag=$TAG start"
+  step check-mail yes no 120 check-mail
   step fetch yes no 900 fetch
   if [[ "$PROXY_STATE" == invalid ]]; then
     echo "run: mode=daily step=transcripts skipped (invalid $APP_DIR/transcript-proxy: $PROXY_REASON; deploy/README.md § 14)"
     WORST=3
+    add_reason transcripts-skipped
   else
     step transcripts no yes 3600 transcripts
   fi
   step summarise yes no 3600 summarise
   PROXY_VALUE=""
+  if [[ -n "$ALERT_REASONS" ]]; then
+    echo "run: mode=daily alert=yes reasons=$ALERT_REASONS"
+    if ((WORST < 2)); then
+      WORST=2
+    fi
+  else
+    echo "run: mode=daily alert=no"
+    STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
+    printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
+    mv -f "$STAMP_TMP" "$APP_DIR/last-daily-ok" || die "stamp move failed"
+    STAMP_TMP=""
+  fi
   finish "$WORST"
 }
 
@@ -276,20 +375,81 @@ mode_friday() {
   finish "$WORST"
 }
 
+# timer_line <unit>: prints the state line (format unchanged); returns non-zero unless the timer is enabled and active.
 timer_line() {
   local en ac
   en="$(systemctl is-enabled "$1" 2>/dev/null || true)"
   ac="$(systemctl is-active "$1" 2>/dev/null || true)"
   echo "run: timer=$1 enabled=${en:-unknown} active=${ac:-unknown}"
+  [[ "$en" == enabled && "$ac" == active ]]
 }
 
+# stamp_line: prints `run: mode=check daily_ok=<N>h[ stale]|missing|invalid` for $APP_DIR/last-daily-ok (written only
+# by mode_daily); returns non-zero unless it is a regular, non-symlink, root-owned, one-line epoch at most 48 h old.
+stamp_line() {
+  local f="$APP_DIR/last-daily-ok" owner=0 line="" now age
+  if [[ -L "$f" ]]; then
+    echo "run: mode=check daily_ok=invalid"
+    return 1
+  fi
+  if [[ ! -e "$f" ]]; then
+    echo "run: mode=check daily_ok=missing"
+    return 1
+  fi
+  if [[ "$DRY_RUN" == 1 ]]; then
+    owner="$EUID"
+  fi
+  if [[ ! -f "$f" || -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
+    echo "run: mode=check daily_ok=invalid"
+    return 1
+  fi
+  {
+    IFS= read -r line || true
+    if IFS= read -r _; then
+      line=""
+    fi
+  } <"$f"
+  now="$(date +%s)"
+  if [[ ! "$line" =~ ^[0-9]{1,12}$ ]] || ((line > now + 300)); then
+    echo "run: mode=check daily_ok=invalid"
+    return 1
+  fi
+  age=$((now - line))
+  if ((age > 172800)); then
+    echo "run: mode=check daily_ok=$((age / 3600))h stale"
+    return 1
+  fi
+  echo "run: mode=check daily_ok=$((age / 3600))h"
+}
+
+# mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
+# about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
+# Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
+# daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + image inspect/rm and systemctl calls stay
+# under the unit's TimeoutStartSec=10min; keep that sum when changing either number.
 mode_check() {
-  weekday_gate
+  local wd live=0
   resolve_tag
+  lock 300
   echo "run: mode=check app_tag=$TAG start"
-  timer_line ai-digest-daily.timer
-  timer_line ai-digest-friday.timer
-  step check-sent no no 120 check-sent
+  timer_line ai-digest-daily.timer || live=1
+  timer_line ai-digest-friday.timer || live=1
+  stamp_line || live=1
+  wd="$(TZ=Europe/Warsaw date +%u)"
+  case "$wd" in
+    5 | 6 | 7) step check-sent no no 120 check-sent ;;
+    *)
+      step check-sent-previous no no 120 check-sent --previous
+      if ((LAST_RC == 0)); then
+        echo "run: mode=check late: previous week sent (started on weekday $wd after the Friday slot)"
+      elif ((LAST_RC == 1)); then
+        echo "run: mode=check missed: started on weekday $wd after the Friday slot; previous week not sent; run build-digest and send by hand"
+      fi
+      ;;
+  esac
+  if ((live == 1 && WORST < 1)); then
+    WORST=1
+  fi
   finish "$WORST"
 }
 
@@ -306,7 +466,7 @@ mode_alert() {
   local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
   case "$unit" in
     ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service) ;;
-    *) echo "run: mode=alert unknown unit" >&2; exit 2 ;;
+    *) FINISHED=1; echo "run: mode=alert unknown unit" >&2; exit 2 ;;
   esac
   [[ "$status" =~ ^[A-Za-z0-9_.-]{1,32}$ ]] || status="unknown"
   need_secrets
@@ -323,11 +483,11 @@ mode_alert() {
   # One container name per failed unit: two alerts close together must not remove each other's container.
   run docker rm -f "ai-digest-run-notify-failure-${unit%.service}" >/dev/null 2>&1 || true
   if [[ "$id" =~ ^[0-9a-f]{32}$ ]]; then
-    { run journalctl "_SYSTEMD_INVOCATION_ID=$id" -o cat --no-pager || true; } | tail -n 500 |
+    { run journalctl "_SYSTEMD_INVOCATION_ID=$id" -o cat --no-pager || true; } | tail -n 5000 |
       alert_container "$unit" "$status" || rc=$?
   else
-    echo "run: mode=alert no MONITOR_INVOCATION_ID (systemd < 251); mailing the last 6 h of $unit"
-    { run journalctl -u "$unit" --since -6h -n 300 -o cat --no-pager || true; } | tail -n 500 |
+    echo "run: mode=alert no MONITOR_INVOCATION_ID (not started by OnFailure= or systemd < 251); mailing the last 6 h of $unit"
+    { run journalctl -u "$unit" --since -6h -n 300 -o cat --no-pager || true; } | tail -n 5000 |
       alert_container "$unit" "$status" || rc=$?
   fi
   echo "run: mode=alert step=notify-failure exit=$rc seconds=$((SECONDS - started))"
@@ -338,11 +498,8 @@ mode_alert() {
 }
 
 alert_container() {
-  run timeout --kill-after=30 120 docker run --rm -i --name "ai-digest-run-notify-failure-${1%.service}" --pull never --read-only \
-    --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 \
-    --cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512 \
-    --env-file "$APP_DIR/secrets.env" -e CLAUDE_CONFIG_DIR=/home/node/.claude \
-    -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 "$IMAGE:$TAG" notify-failure --unit "$1" --status "$2"
+  run timeout --kill-after=30 120 docker run --rm -i --name "ai-digest-run-notify-failure-${1%.service}" "${HARDEN[@]}" \
+    --env-file "$APP_DIR/secrets.env" "$IMAGE:$TAG" notify-failure --unit "$1" --status "$2"
 }
 
 if [[ "$DRY_RUN" != 1 && $EUID -ne 0 ]]; then

@@ -199,7 +199,7 @@ describe("ad-ops-root", () => {
       const dry = r.err.split("\n").filter((l) => l.startsWith("DRY:"));
       expect(dry).toEqual([
         ...TIMERS.map((t) => `DRY: systemctl show ${t} --property=UnitFileState\\,ActiveState\\,NextElapseUSecRealtime\\,LastTriggerUSec`), // printf %q escapes the commas
-        "DRY: journalctl -t ai-digest-run -o cat --no-pager",
+        "DRY: journalctl -t ai-digest-run --since -14d -o cat --no-pager",
       ]);
     });
 

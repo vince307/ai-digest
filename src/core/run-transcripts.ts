@@ -8,7 +8,7 @@ import { runChain } from "./transcripts/chain";
 import { proxyReportFromEnv, type ProxyReport } from "./run-probe-transcripts";
 import { createPendingFailures } from "./pending-failures";
 import { describeError } from "./fatal";
-import { sanitizeDetail, scrubUserinfo, VIDEO_ID, type MechanismResult, type TranscriptStatus } from "./transcripts/types";
+import { sanitizeDetail, VIDEO_ID, type MechanismResult, type TranscriptStatus } from "./transcripts/types";
 
 export interface RunTranscriptsDeps {
   root: string;
@@ -61,7 +61,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
   try {
     db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
   } catch (err) {
-    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    deps.err(describeError(err));
     return 2;
   }
   try {
@@ -105,14 +105,19 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
     let uncounted = 0; // failures stored without spending an attempt
     let hadPass = false;
     const pending = createPendingFailures<string>();
+    // One video's database error never ends the batch: it is reported and the next id is settled.
     const settle = (ids: string[]) => {
       for (const id of ids) {
-        const n = store.countAttempt(id);
-        if (n === undefined) continue;
-        deps.out(`video=${id} counted attempts=${n}`);
-        if (n >= ATTEMPT_LIMIT) {
-          deps.out(`video=${id} exhausted attempts=${n} status=${store.get(id)!.status}`);
-          exhausted += 1;
+        try {
+          const n = store.countAttempt(id);
+          if (n === undefined) continue;
+          deps.out(`video=${id} counted attempts=${n}`);
+          if (n >= ATTEMPT_LIMIT) {
+            deps.out(`video=${id} exhausted attempts=${n} status=${store.get(id)!.status}`);
+            exhausted += 1;
+          }
+        } catch (e) {
+          deps.out(`video=${id} count=failed | ${sanitizeDetail(describeError(e))}`);
         }
       }
     };
@@ -121,6 +126,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
       let status: TranscriptStatus;
       const state = { recorded: false };
       let unrecorded = false;
+      let storedBeforeThrow = false; // the catch ran after `attempt()` had stored its row
       // A video waiting >= STUCK_AFTER_MS is counted at once instead of held (it would never leave an outage).
       const aged = batchStart.getTime() - Date.parse(video.waitingSince) >= STUCK_AFTER_MS;
       try {
@@ -133,11 +139,12 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         // Store the failure uncounted (rule R holds it in `pending` below), unless attempt() already stored it.
         const detail = sanitizeDetail(describeError(e));
         let note = "";
+        storedBeforeThrow = state.recorded;
         if (!state.recorded) {
           try {
             store.recordAttempt(video.id, { status: "error", detail }, deps.now().toISOString(), { count: false });
-          } catch {
-            note = " record=failed";
+          } catch (recordErr) {
+            note = ` record=failed | ${sanitizeDetail(describeError(recordErr))}`;
             unrecorded = true;
           }
         }
@@ -145,10 +152,14 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
         status = "error";
       }
       counts[status] += 1;
-      // A failure whose write failed was never stored: counting it later would spend an attempt on an older row.
-      if (failing(status) && !unrecorded) {
-        if (aged) settle([video.id]);
-        else pending.add(video.id);
+      // A failure whose write failed was never stored: counting it later would spend an attempt on an older row,
+      // and it is no pass either (it must not release earlier pending failures). One whose row an earlier
+      // `attempt()` already stored is not held: its row exists and the next run decides.
+      if (failing(status)) {
+        if (!unrecorded && !storedBeforeThrow) {
+          if (aged) settle([video.id]);
+          else pending.add(video.id);
+        }
       } else {
         hadPass = true;
         settle(pending.pass());

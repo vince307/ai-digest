@@ -13,7 +13,6 @@ import {
   type MailConfig,
   type MailTransport,
 } from "./mail/smtp";
-import { scrubUserinfo } from "./transcripts/types";
 
 export interface RunSendDeps {
   root: string;
@@ -70,7 +69,7 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
   try {
     db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
   } catch (err) {
-    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    deps.err(describeError(err));
     return 2;
   }
   try {
@@ -90,14 +89,14 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
       verified = true;
       return true;
     };
-    const sendWeek = (w: string, m: "auto" | "explicit") =>
-      sendOneWeek({ deps, db, store, config, redact, now, ensureVerified, transport: () => transport! }, w, m);
+    const sendWeek = (w: string, m: "auto" | "explicit", older = false) =>
+      sendOneWeek({ deps, db, store, config, redact, now, ensureVerified, transport: () => transport! }, w, m, older);
 
     let worst = 0;
     if (mode === "auto") {
       // Oldest first; an uncertain week alarms and is never sent, a certain one is sent before the current week.
       for (const older of store.unsentOlder(week)) {
-        const r = await sendWeek(older.week, "auto");
+        const r = await sendWeek(older.week, "auto", true);
         worst = Math.max(worst, r.code);
         if (r.stop) {
           deps.err(`send: week=${week} not tried: an older week's send failed`);
@@ -131,6 +130,7 @@ async function sendOneWeek(
   ctx: WeekCtx,
   week: string,
   mode: "auto" | "explicit",
+  older = false,
 ): Promise<{ code: number; stop: boolean }> {
   const { deps, db, store, config, redact, now } = ctx;
   const existing = store.digest(week);
@@ -155,6 +155,11 @@ async function sendOneWeek(
   try {
     compose();
   } catch (err) {
+    // An older week's lost file is not a configuration error: skip it (exit 1) and still try the current week.
+    if (older) {
+      deps.err(`send: week=${week} skipped: cannot compose the mail: ${describeError(err, redact)}`);
+      return { code: 1, stop: false };
+    }
     deps.err(`send: week=${week} cannot compose the mail: ${describeError(err, redact)}`);
     return { code: 2, stop: false };
   }
@@ -188,28 +193,35 @@ async function sendOneWeek(
     return { code: 1, stop: false };
   }
 
+  let info: { messageId?: unknown; response?: unknown };
   try {
-    await transport.sendMail({ from: config.from, to: config.to, ...begun.mail });
+    info = (await transport.sendMail({ from: config.from, to: config.to, ...begun.mail })) as typeof info;
   } catch (err) {
     let cleared = false;
+    let restoreError: unknown;
     if (isCertainlyUndelivered(err)) {
       try {
         store.restoreSendStarted(week, begun.previous);
         cleared = true;
-      } catch {
-        cleared = false;
+      } catch (restoreErr) {
+        restoreError = restoreErr;
       }
     }
     deps.err(failureLine(week, err, cleared ? "cleared" : "kept", redact));
+    if (restoreError !== undefined) {
+      deps.err(`send: week=${week} marker restore failed | ${describeError(restoreError, redact)}`);
+    }
     return { code: 1, stop: true };
   }
   try {
     store.markSent(week, deps.now());
   } catch (err) {
-    deps.err(failureLine(week, err, "kept", redact));
+    deps.err(`send: week=${week} sent but not recorded marker=kept | ${describeError(err, redact)}`);
     return { code: 1, stop: true };
   }
-  deps.out(`send: week=${week} sent`);
+  const id = typeof info?.messageId === "string" ? redact(info.messageId.replace(/[^\x21-\x7e]/g, "")).slice(0, 200) : "";
+  const reply = typeof info?.response === "string" ? redact(info.response.replace(/[^\x20-\x7e]/g, " ").replace(/"/g, "'").trim()).slice(0, 200) : "";
+  deps.out(`send: week=${week} sent${id ? ` message_id=${id}` : ""}${reply ? ` response="${reply}"` : ""}`);
   return { code: 0, stop: false };
 }
 

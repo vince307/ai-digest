@@ -5,6 +5,7 @@ import { createDigestStore } from "./db/digests";
 import { isoWeek } from "./digest/week";
 import { renderDigest } from "./digest/render";
 import { scrubUserinfo } from "./transcripts/types";
+import { describeError } from "./fatal";
 import { channelLabels } from "./summarise/input";
 
 export interface RunBuildDigestDeps {
@@ -41,7 +42,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
   try {
     db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
   } catch (err) {
-    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    deps.err(describeError(err));
     return 2;
   }
   try {
@@ -54,7 +55,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     const build = db.transaction(() => {
       // A sent or sending week is closed: its claims, file and built_at stay as they are.
       const existing = store.digest(week.label);
-      if (existing && (existing.sentAt != null || existing.sendStartedAt != null)) return null;
+      if (existing && (existing.sentAt != null || existing.sendStartedAt != null)) return existing;
       const eligible = store.eligible(now);
       store.saveDigest(week.label, relPath, now);
       store.claim(week.label, eligible.ready, now);
@@ -64,8 +65,13 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       return { eligible, entries, counts };
     });
     const built = build.immediate();
-    if (built === null) {
-      deps.out(`build-digest: week=${week.label} already sent; nothing added`);
+    if ("sendStartedAt" in built) {
+      // Closed week: sent, or a send started whose outcome was never confirmed (`send` reports it).
+      deps.out(
+        built.sentAt != null
+          ? `build-digest: week=${week.label} already sent; nothing added`
+          : `build-digest: week=${week.label} send started at ${built.sendStartedAt} not confirmed; nothing added (run send to check)`,
+      );
       return 0;
     }
     const { eligible, entries, counts } = built;
@@ -85,7 +91,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     );
     return skipped > 0 ? 1 : 0;
   } catch (err) {
-    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    deps.err(describeError(err));
     return 2;
   } finally {
     db.close();

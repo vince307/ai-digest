@@ -3,7 +3,8 @@ import { ATTEMPT_LIMIT, STUCK_AFTER_MS } from "./db/attempts";
 import { createPendingFailures } from "./pending-failures";
 import { createSummaryStore } from "./db/summaries";
 import { openDatabase, type Db } from "./db/open";
-import { scrubUserinfo, VIDEO_ID } from "./transcripts/types";
+import { describeError } from "./fatal";
+import { sanitizeDetail, VIDEO_ID } from "./transcripts/types";
 import { createAgentSummariser, type Summariser } from "./summarise/agent";
 import { buildUserMessage, channelLabels, labelFor, loadPrompt, PROMPT_PATH } from "./summarise/input";
 import { query } from "@anthropic-ai/claude-agent-sdk";
@@ -56,7 +57,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
   try {
     db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
   } catch (err) {
-    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    deps.err(describeError(err));
     return 2;
   }
   try {
@@ -140,17 +141,42 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     // Counts held environment failures: they are recorded now that the batch showed the environment works.
     const settle = (entries: { id: string; reason: string }[]) => {
       for (const e of entries) {
-        const attempts = store.recordFailure(e.id, e.reason, deps.now().toISOString());
-        deps.out(`video=${e.id} counted failures=${attempts}`);
-        if (attempts >= ATTEMPT_LIMIT) {
-          deps.out(`video=${e.id} exhausted failures=${attempts}`);
-          exhausted += 1;
+        try {
+          const attempts = store.recordFailure(e.id, e.reason, deps.now().toISOString());
+          deps.out(`video=${e.id} counted failures=${attempts}`);
+          if (attempts >= ATTEMPT_LIMIT) {
+            deps.out(`video=${e.id} exhausted failures=${attempts}`);
+            exhausted += 1;
+          }
+        } catch (err) {
+          deps.out(`video=${e.id} count=failed | ${sanitizeDetail(describeError(err))}`);
         }
       }
     };
     const notTried = () => waiting.length - ok - failed;
+    // One video's database error (the save, a failure write) ends that video, never the batch.
+    const databaseFailure = (id: string, err: unknown): boolean => {
+      const cause = sanitizeDetail(describeError(err));
+      deps.out(`video=${id} failed class=environment record=failed | ${cause}`);
+      pending.add({ id, reason: `database write failed: ${cause}` });
+      failed += 1;
+      streak += 1;
+      if (streak >= FAILURE_STREAK_LIMIT) {
+        deps.out(`stopped: ${FAILURE_STREAK_LIMIT} summaries failed in a row not_tried=${notTried()}`);
+        stopped = true;
+        uncounted += pending.drop();
+        return true;
+      }
+      return false;
+    };
     for (const video of waiting) {
-      const r = await summariseOne(video.id);
+      let r: Awaited<ReturnType<typeof summariseOne>>;
+      try {
+        r = await summariseOne(video.id);
+      } catch (err) {
+        if (databaseFailure(video.id, err)) break;
+        continue;
+      }
       if ("reason" in r) {
         deps.out(`video=${video.id} skipped reason=${r.reason}`);
         failed += 1;
@@ -169,7 +195,14 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       deps.out(
         `video=${video.id} failed attempts=${r.outcome.attempts}${klass(r.outcome)}${aged ? " counted=age" : ""} reason="${r.outcome.reason}"`,
       );
-      const attempts = aged ? store.recordFailure(video.id, r.outcome.reason, deps.now().toISOString()) : r.attempts;
+      let attempts = r.attempts;
+      if (aged) {
+        try {
+          attempts = store.recordFailure(video.id, r.outcome.reason, deps.now().toISOString());
+        } catch (err) {
+          deps.out(`video=${video.id} count=failed | ${sanitizeDetail(describeError(err))}`);
+        }
+      }
       if (r.outcome.environment && !aged) pending.add({ id: video.id, reason: r.outcome.reason });
       failed += 1;
       streak += 1;

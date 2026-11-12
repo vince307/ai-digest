@@ -15,6 +15,7 @@ import { createTransport, type MailConfig } from "./mail/smtp";
 import { runBuildDigest } from "./run-build-digest";
 import { runSend, type RunSendDeps } from "./run-send";
 import { writeFileAtomic } from "./fs-atomic";
+import { faultyDb } from "./test-fault-db";
 
 const REPO = resolve(__dirname, "../..");
 const W44 = new Date("2026-10-30T05:00:00Z");
@@ -123,6 +124,8 @@ interface Fake {
     rcptRejects: number;
     dataReject: boolean;
     dataHang: boolean;
+    /** Text of the 250 reply to the end of DATA (default: the library's own). */
+    dataReply?: string;
   };
   close: () => Promise<void>;
 }
@@ -171,6 +174,7 @@ async function fakeServer(opts: { noStarttls?: boolean } = {}): Promise<Fake> {
         });
         if (mode.dataHang) return; // drain, never reply: the real lost-reply shape
         if (mode.dataReject) cb(Object.assign(new Error("554 rejected after data"), { responseCode: 554 }));
+        else if (mode.dataReply) cb(null, mode.dataReply);
         else cb();
       });
     },
@@ -298,6 +302,18 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+describe("open failure (DG-3)", () => {
+  it("the line carries the error name and code, scrubbed, and nothing is sent", async () => {
+    const r = await send(1, W46, [], {
+      openDatabase: () => {
+        throw Object.assign(new TypeError("cannot open http://u:s3cret@h/x"), { code: "SQLITE_CANTOPEN" });
+      },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err).toEqual(["TypeError: cannot open http://***@h/x | SQLITE_CANTOPEN"]);
+  });
+});
+
 describe("automatic path", () => {
   it("sends the stored week once, with a text and an html part, and writes both markers", async () => {
     addReady(1);
@@ -305,7 +321,7 @@ describe("automatic path", () => {
     const fake = await fakeServer();
     const r = await send(fake.port, W46);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("send: week=2026-W46 sent");
+    expect(r.out.some((l) => l.startsWith("send: week=2026-W46 sent message_id="))).toBe(true);
     expect(fake.messages).toHaveLength(1);
     const m = fake.messages[0]!;
     expect(m.from).toBe(FROM);
@@ -365,7 +381,7 @@ describe("automatic path", () => {
       "AI Digest W45 ",
       "AI Digest W46 ",
     ]);
-    expect(r.out.filter((l) => l.endsWith(" sent"))).toEqual([
+    expect(r.out.filter((l) => /^send: week=\S+ sent /.test(l)).map((l) => l.slice(0, 24))).toEqual([
       "send: week=2026-W44 sent",
       "send: week=2026-W45 sent",
       "send: week=2026-W46 sent",
@@ -459,17 +475,75 @@ describe("automatic path", () => {
     expect(row("2026-W46")!.sent_at).not.toBeNull();
   }, 20_000);
 
-  it("an older week that cannot be composed is skipped (exit 2) and the current week is sent", async () => {
+  it("an older week that cannot be composed is skipped (exit 1, SE-7) and the current week is sent", async () => {
     build(W45);
     build(W46);
     rmSync(join(dir, "digest", "2026-W45.md"));
     const fake = await fakeServer();
     const r = await send(fake.port, W46);
-    expect(r.code).toBe(2);
-    expect(all(r)).toContain("week=2026-W45 cannot compose the mail");
+    expect(r.code).toBe(1);
+    expect(r.err.some((l) => l.startsWith("send: week=2026-W45 skipped: cannot compose the mail: "))).toBe(true);
     expect(row("2026-W45")).toEqual({ sent_at: null, send_started_at: null });
     expect(fake.messages).toHaveLength(1);
     expect(row("2026-W46")!.sent_at).not.toBeNull();
+  });
+
+  it("an older week that cannot be composed does not stop the run, and the explicit send of it stays exit 2", async () => {
+    build(W45);
+    rmSync(join(dir, "digest", "2026-W45.md"));
+    const fake = await fakeServer();
+    const r = await send(fake.port, W45, ["2026-W45"]);
+    expect(r.code).toBe(2);
+    expect(all(r)).toContain("week=2026-W45 cannot compose the mail");
+    expect(all(r)).not.toContain("skipped");
+  });
+
+  it("the success line carries the message id and the redacted server reply (SE-2)", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.dataReply = `OK queued for ${TO} pass ${PASS}`;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    const line = r.out.find((l) => l.startsWith("send: week=2026-W46 sent"))!;
+    expect(line).toMatch(/^send: week=2026-W46 sent message_id=<[^>\s]+> response="250 OK queued for \*\*\* pass \*\*\*"$/);
+    for (const v of [USER, PASS, FROM, TO]) expect(all(r)).not.toContain(v);
+  });
+
+  it("markSent failing after delivery: its own line, marker kept, later weeks not tried, next run says uncertain (SE-3)", async () => {
+    build(W45);
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, [], {
+      openDatabase: (p) =>
+        faultyDb(openDatabase(p), (sql) =>
+          sql.includes("SET sent_at") ? new Error("disk I/O error") : undefined,
+        ),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("send: week=2026-W45 sent but not recorded marker=kept | Error: disk I/O error");
+    expect(all(r)).not.toContain("failed stage=");
+    expect(fake.messages).toHaveLength(1);
+    expect(row("2026-W45")!.send_started_at).not.toBeNull();
+    const r2 = await send(fake.port, W46);
+    expect(r2.code).toBe(1);
+    expect(all(r2)).toContain("week=2026-W45 uncertain");
+    expect(fake.messages).toHaveLength(2);
+  });
+
+  it("a failing marker restore after a certain failure: marker=kept and a restore line (SE-4)", async () => {
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.rcptReject = true;
+    const r = await send(fake.port, W46, [], {
+      openDatabase: (p) =>
+        faultyDb(openDatabase(p), (sql, call) =>
+          sql.includes("SET send_started_at") && call >= 2 ? new Error("disk I/O error") : undefined,
+        ),
+    });
+    expect(r.code).toBe(1);
+    expect(r.err.some((l) => l.includes("failed stage=") && l.includes("marker=kept"))).toBe(true);
+    expect(r.err).toContain("send: week=2026-W46 marker restore failed | Error: disk I/O error");
+    expect(row("2026-W46")!.send_started_at).not.toBeNull();
   });
 
   it("an older certain week is sent even when the current week is not built (exit 1)", async () => {

@@ -38,6 +38,23 @@ describe("unit files", () => {
     expect(values(t, "After")[0]).toContain("network-online.target");
   });
 
+  it("only the daily service treats exit 1 (items only) as a success; friday, check and alert have none", () => {
+    expect(values(read("ai-digest-daily.service"), "SuccessExitStatus")).toEqual(["1"]);
+    for (const u of ["ai-digest-friday.service", "ai-digest-check.service", "ai-digest-alert@.service"]) {
+      expect(values(read(u), "SuccessExitStatus"), u).toEqual([]);
+    }
+  });
+
+  it("the check unit starts after daily and friday (After=, not Wants=/Requires=) so a running job is waited for", () => {
+    const t = read("ai-digest-check.service");
+    const after = values(t, "After").join(" ");
+    expect(after).toContain("ai-digest-daily.service");
+    expect(after).toContain("ai-digest-friday.service");
+    for (const key of ["Wants", "Requires", "BindsTo", "Requisite", "PartOf"]) {
+      expect(values(t, key).join(" "), key).not.toMatch(/ai-digest-(daily|friday)\.service/);
+    }
+  });
+
   it("service timeouts: daily 3 h, friday 2 h, check and alert 10 min", () => {
     expect(values(read("ai-digest-daily.service"), "TimeoutStartSec")).toEqual(["3h"]);
     expect(values(read("ai-digest-friday.service"), "TimeoutStartSec")).toEqual(["2h"]);
@@ -49,12 +66,6 @@ describe("unit files", () => {
     const t = read("ai-digest-alert@.service");
     expect(values(t, "OnFailure")).toEqual([]);
     expect(values(t, "ExecStart")).toEqual(["/usr/local/sbin/ai-digest-run alert %i"]);
-  });
-
-  it("the check service neither requires nor orders itself after the run services", () => {
-    const t = read("ai-digest-check.service");
-    expect(t).not.toMatch(/ai-digest-(daily|friday)/);
-    expect(t).not.toMatch(/^(Requires|BindsTo|Requisite)=/m);
   });
 
   it.each([

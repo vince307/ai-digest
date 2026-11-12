@@ -160,18 +160,73 @@ describe("notify-failure", () => {
     expect(fake.raws).toHaveLength(1);
     const m = parse(fake.raws[0]!);
     expect(m.subject).toBe("AI Digest — błąd: ai-digest-daily.service (exit 1)");
-    expect(m.text.startsWith("Codzienny run (fetch → transcripts → summarise) zakończył się błędem.")).toBe(true);
+    expect(m.text.startsWith("Codzienny run (check-mail → fetch → transcripts → summarise) zakończył się błędem.")).toBe(true);
     expect(m.text).toContain("line one\n<b>boom</b> & more");
     expect(m.html).toContain("<pre");
     expect(m.html).toContain("&lt;b&gt;boom&lt;/b&gt; &amp; more");
     expect(m.html).not.toContain("<b>boom</b>");
   });
 
-  it("the check unit gets the alarm subject", async () => {
+  it("the check unit mail is the check alarm: subject with exit status, intro names the three causes (OB-4)", async () => {
     const fake = await fakeServer();
-    const r = await notify(envFor(fake.port), ["--unit", "ai-digest-check.service", "--status", "1"], "check: not built");
+    const r = await notify(envFor(fake.port), ["--unit", "ai-digest-check.service", "--status", "1"], "check: week=2026-W46 not built");
     expect(r.code).toBe(0);
-    expect(parse(fake.raws[0]!).subject).toBe("AI Digest — alarm: digest tygodnia nie wyszedł");
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — alarm kontroli (exit 1)");
+    expect(m.text.split("\n")[0]).toBe(
+      "Kontrola: digest nie wyszedł, codzienny run bez sukcesu od ponad 2 dni, timer wyłączony.",
+    );
+    expect(m.text).toContain("check: week=2026-W46 not built");
+  });
+
+  it("a long journal keeps the first three run: lines, then the omission line, then the last 500 (OB-5)", async () => {
+    const fake = await fakeServer();
+    const lines = [
+      "run: mode=daily start",
+      "run: mode=daily step=fetch exit=0",
+      "run: mode=daily step=transcripts exit=1",
+      ...Array.from({ length: 597 }, (_, i) => `entry-${i + 1}`),
+    ];
+    const r = await notify(envFor(fake.port), DAILY, lines.join("\n"));
+    expect(r.code).toBe(0);
+    const body = parse(fake.raws[0]!).text.split("\n\n").slice(1).join("\n\n");
+    const got = body.split("\n").filter((l) => l !== "");
+    expect(got.slice(0, 3)).toEqual(lines.slice(0, 3));
+    expect(got[3]).toMatch(/^\(pominięto 97 wcześniejszych linii dziennika\)$/);
+    expect(got[4]).toBe("entry-98");
+    expect(got.at(-1)).toBe("entry-597");
+    expect(got).toHaveLength(3 + 1 + 500);
+  });
+
+  it("a long journal keeps every run: line of the dropped head, also between engine lines (plan: up to 50)", async () => {
+    const fake = await fakeServer();
+    const lines = [
+      "run: mode=daily app_tag=x start",
+      "check-mail: ok host=***",
+      "run: mode=daily step=check-mail exit=0 seconds=1",
+      ...Array.from({ length: 10 }, (_, i) => `fetch-${i + 1}`),
+      "run: mode=daily step=fetch exit=0 seconds=9",
+      ...Array.from({ length: 586 }, (_, i) => `entry-${i + 1}`),
+    ];
+    const r = await notify(envFor(fake.port), DAILY, lines.join("\n"));
+    expect(r.code).toBe(0);
+    const body = parse(fake.raws[0]!).text.split("\n\n").slice(1).join("\n\n");
+    const got = body.split("\n").filter((l) => l !== "");
+    expect(got.slice(0, 3)).toEqual([lines[0], lines[2], lines[13]]);
+    expect(got[3]).toMatch(/^\(pominięto 97 wcześniejszych linii dziennika\)$/);
+    expect(got.at(-1)).toBe("entry-586");
+    expect(got).toHaveLength(3 + 1 + 500);
+  });
+
+  it("URL userinfo in the journal is scrubbed although it is no env value (#13c)", async () => {
+    const fake = await fakeServer();
+    const r = await notify(envFor(fake.port), DAILY, "fetch https://zzuser9:zzsecret9@example.invalid/x failed");
+    expect(r.code).toBe(0);
+    const m = parse(fake.raws[0]!);
+    const seen = [m.subject, m.text, m.html, m.all, r.text].join("\n");
+    expect(seen).not.toContain("zzsecret9");
+    expect(seen).not.toContain("zzuser9");
+    expect(m.text).toContain("https://***@example.invalid/x failed");
   });
 
   it("no secret value reaches the message or any output line", async () => {

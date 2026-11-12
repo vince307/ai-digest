@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { createDigestStore } from "./db/digests";
 import { openDatabase, type Db } from "./db/open";
-import { isoWeek } from "./digest/week";
-import { scrubUserinfo } from "./transcripts/types";
+import { isoWeek, previousIsoWeek } from "./digest/week";
+import { describeError } from "./fatal";
 
 export interface RunCheckSentDeps {
   root: string;
@@ -23,20 +23,20 @@ export function defaultRunCheckSentDeps(root: string): RunCheckSentDeps {
 }
 
 /**
- * Reads whether the current ISO week (Europe/Warsaw) was sent. Needs no mail variable.
+ * Reads whether the current ISO week (Europe/Warsaw), or with `--previous` the one before it, was sent. Needs no mail variable.
  * Exit 0 sent; 1 not built, built but not sent, or uncertain (a send started and was never confirmed); 2 usage or database.
  */
 export async function runCheckSent(deps: RunCheckSentDeps, args: string[]): Promise<number> {
-  if (args.length > 0) {
-    deps.err("usage: check-sent");
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--previous")) {
+    deps.err("usage: check-sent [--previous]");
     return 2;
   }
-  const week = isoWeek(deps.now()).label;
+  const week = (args.length === 1 ? previousIsoWeek(deps.now()) : isoWeek(deps.now())).label;
   let db: Db;
   try {
     db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
   } catch (err) {
-    deps.err(scrubUserinfo(err instanceof Error ? err.message : String(err)));
+    deps.err(describeError(err));
     return 2;
   }
   try {
