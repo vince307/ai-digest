@@ -1,10 +1,10 @@
 ---
 change_id: db-offsite-backup
 title: Regularna kopia bazy poza serwerem ze sprawdzonym odtworzeniem
-status: impl_reviewed
+status: archived
 created: 2026-11-12
 updated: 2026-11-12
-archived_at: null
+archived_at: 2026-11-12T22:28:03Z
 ---
 
 ## Notes
