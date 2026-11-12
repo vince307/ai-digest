@@ -591,10 +591,10 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 
 #### Automated
 
-- [ ] 2.1 Red first: new source-health/digests/render/run-build-digest cases fail, other files pass
-- [ ] 2.2 Green: db, digest, run-build-digest and mail tests pass
-- [ ] 2.3 Deliberate breaks (prev from latestDigestBuiltAt, section before Bez transkryptu, no last_ok_at condition) go red and are restored
-- [ ] 2.4 Local gate green (baseline + 1 file + delta)
+- [x] 2.1 Red first: new source-health/digests/render/run-build-digest cases fail, other files pass — 3409d8b
+- [x] 2.2 Green: db, digest, run-build-digest and mail tests pass — 3409d8b
+- [x] 2.3 Deliberate breaks (prev from latestDigestBuiltAt, section before Bez transkryptu, no last_ok_at condition) go red and are restored — 3409d8b
+- [x] 2.4 Local gate green (baseline + 1 file + delta) — 3409d8b
 
 #### Manual
 
