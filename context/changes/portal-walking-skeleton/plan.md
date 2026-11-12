@@ -697,13 +697,13 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Automated
 
-- [x] 1.1 Frozen-lockfile install exits 0 with bumped versions, types/node ^22, prettier pinned, release-age excludes removed (or exception recorded)
-- [x] 1.2 pnpm format:check exits 0; .editorconfig, .prettierrc.json, .prettierignore exist
-- [x] 1.3 audit-prod.sh exits 0 on the real tree; pnpm audit output shapes recorded
-- [x] 1.4 audit-prod and new ci-local gate-body tests pass
-- [x] 1.5 Deliberate breaks (unformatted line, high advisory, registry error) go red and are restored
-- [x] 1.6 shellcheck on audit-prod.sh and gate.sh, actionlint on ci.yml exit 0
-- [x] 1.7 Local gate green (baseline + 1 file + delta)
+- [x] 1.1 Frozen-lockfile install exits 0 with bumped versions, types/node ^22, prettier pinned, release-age excludes removed (or exception recorded) — a415358
+- [x] 1.2 pnpm format:check exits 0; .editorconfig, .prettierrc.json, .prettierignore exist — a415358
+- [x] 1.3 audit-prod.sh exits 0 on the real tree; pnpm audit output shapes recorded — a415358
+- [x] 1.4 audit-prod and new ci-local gate-body tests pass — a415358
+- [x] 1.5 Deliberate breaks (unformatted line, high advisory, registry error) go red and are restored — a415358
+- [x] 1.6 shellcheck on audit-prod.sh and gate.sh, actionlint on ci.yml exit 0 — a415358
+- [x] 1.7 Local gate green (baseline + 1 file + delta) — a415358
 
 #### Manual
 
