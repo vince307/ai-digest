@@ -1,19 +1,19 @@
 # Handoff — `blog-post-summaries` (slice S-09)
 
-Written by the `/10x-new` step of run `2026-11-11-audit-fixes-s09`. The change folder exists with `change.md`
-(roadmap claims checked against `main` at `c104115`, triggered follow-ups, daily-run impact, decisions A1–A6); no
-research or plan yet. The one thing not to get wrong: the schedule is LIVE — whatever `fetch`/`summarise` print must
-keep the wrapper's classifier meanings (`(^|[^0-9])0/[0-9]+ channels ok`, `^stopped: `, `record=failed`), and no
-`deploy/` change without a `[human]` reinstall row.
+Written by the `/10x-research` step of run `2026-11-11-audit-fixes-s09`. `research.md` answers the unknowns with
+measured feed shapes and a 5-phase proposal; no plan yet. The one thing not to get wrong: the schedule is LIVE —
+the `fetch` channel line stays the LAST line and byte-compatible (`run-fetch.test.ts` asserts `out.at(-1)`, the wrapper
+greps `(^|[^0-9])0/[0-9]+ channels ok`), the `blogs:` line goes before it, and no `deploy/` change without a `[human]`
+reinstall row.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/blog-post-summaries`, cut from `main` at `c104115` |
-| Commits | 1 on the branch: `docs(blog-post-summaries): change identity (autonomous run)` |
+| Commits | 2 on the branch: `docs(blog-post-summaries): change identity (autonomous run)`, `docs(blog-post-summaries): research` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a — no `plan.md` yet |
 | Working tree | clean after the commit |
 
@@ -21,7 +21,8 @@ keep the wrapper's classifier meanings (`(^|[^0-9])0/[0-9]+ channels ok`, `^stop
 
 | Path | What it is |
 |---|---|
-| `context/changes/blog-post-summaries/change.md` | Change identity: Notes, `## Roadmap claims vs repo now` (12 rows), migration expectation (0007 probable, new table), `## Daily-run and wrapper impact`, `## Follow-ups whose Trigger: names S-09` (4 items), `## Autonomous decisions` A1–A6 |
+| `context/changes/blog-post-summaries/research.md` | Research: feed shapes (measured), text extraction, libraries, backlog bound, OQ 5, migration 0007, failures vs rule R/wrapper, reachability, key order, 5 proposed phases with drivers |
+| `context/changes/blog-post-summaries/change.md` | Frontmatter only: `status: new → preparing`, `updated` |
 | `context/changes/blog-post-summaries/handoff.md` | This file |
 
 ## 3. Verification
@@ -29,40 +30,46 @@ keep the wrapper's classifier meanings (`(^|[^0-9])0/[0-9]+ channels ok`, `^stop
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/blog-post-summaries` |
-| `grep -n -i "trigger:.*\(blog\|S-09\|post\)" context/archive/*/follow-ups/*.md` | 3 files: add-source-command (autodiscovery), observability-fixes #9 (AS-6, AS-7), audit-fixes-batch #11 |
-| `git grep -n "channels ok"` | consumers: `deploy/systemd/ai-digest-run.sh` `daily_alerts`, its test, `src/core/run-fetch.ts` and `run-fetch.test.ts`, `AGENTS.md`, `deploy/README.md` |
+| `curl -L` of the 3 feeds in `sources.yaml` (Mac, 2026-11-12 ~01:12 CET) | all 200: Simon Atom 30 entries (body in `<summary type="html">`), Latent RSS 20 (`content:encoded`), Pragmatic RSS 20 (`content:encoded`, 11 end „Read more”) |
+| `curl -L` of 4 post pages | Simon page text ≈ feed text (2 posts); Pragmatic paid pages stop at `This post is for paid subscribers` (2 posts) — page fetch adds nothing |
+| npm registry lookup | `fast-xml-parser` 5.12.0, `htmlparser2` 12.0.0, `@mozilla/readability` 0.6.0, `linkedom` 0.18.15 — all typed |
+| `metadata-guard.mjs mark-researched` | `{"changed":true}` |
 | Local gate (lint, typecheck, Vitest, build) | not run: docs-only step, no code changed. Baseline (inherited, unverified): `c104115: lint OK; typecheck OK; unit OK 46 passed; build OK` |
+| Server reachability | not tested (the run never triggers engine runs on the server) |
 
 ## 4. Next command
 
-`/10x-research blog-post-summaries`
+`/10x-plan blog-post-summaries`
 
 ## 5. Open
 
-- Research questions (from `change.md` rows 3, 5, 6, 8, 9, 11): shape of the three configured feeds (excerpt vs full
-  content, entry count, ids/guid stability); RSS/Atom parser and HTML-to-text choice (no such dependency in
-  `package.json`); how to judge „feed text incomplete”; first-run backlog size under `max_age_days` (subscription
-  volume, `summarise` 3600 s timeout); whether the VPS reaches Substack hosts without the proxy; whether `runFetch`
-  should still run blogs when `YOUTUBE_API_KEY` is missing (today exit 2 before anything).
-- Every store query filters `i.kind = 'video'` (`src/core/db/transcripts.ts`, `summaries.ts`, `digests.ts`
-  `candidates`); `render.ts` `renderDigest` has no „📝 Blogi” section; `summarySchema` (`src/core/summarise/schema.ts`)
-  is video-shaped (`highlights[].t`).
-- Follow-ups in scope: observability-fixes #9 AS-6 + AS-7, audit-fixes-batch #11 (constraint). Deferred: add-source
-  feed autodiscovery. Near-triggers for the plan to list: observability-fixes #7, audit-fixes-batch #1, #2.
-- `[human]` rows the plan will need: confirm OQ 5 (decision A2); first server daily run with blogs (direct egress to
-  blog hosts); a reinstall row only if `deploy/` changes.
+- Proposed phases (research § „Proposed coarse phases”): 1 feed parse + post items in `fetch` (tdd), 2 migration 0007
+  `post_texts` + text extraction/page fallback (tdd), 3 post summaries in `runSummarise` (tdd), 4 digest `eligible` +
+  `renderDigest` „📝 Blogi” (tdd), 5 docs/ops text + follow-ups + `[human]` rows (impl).
+- Plan choices with recommended defaults (research § Open Questions): incomplete threshold 500 chars + „Read more”
+  marker; short-post floor 300 chars; per-run post cap 15; first-fetch bound = latest `digests.built_at` (else 7 d);
+  item id `post-<16 hex>`; digest label (feed title vs hostname).
+- Library versions: `fast-xml-parser` 5.12.0 is < 2 weeks old on 2026-11-12 — pin an older 5.x or wait.
+- Follow-ups: AS-6 (`checkFeed` in `src/core/blogs/feed-check.ts` → shared `classifyFeedStatus`), AS-7 (the outcome),
+  audit-fixes-batch #11 (constraint). Fired by phase 4: audit-fixes-batch #1 (DG-1), #2 (DG-2) on `digests.ts`
+  `eligible`. Possibly fired: observability-fixes #7 if `run-add-source.ts` changes. New follow-up to record:
+  all-feeds-failed alert in `daily_alerts` (needs `deploy/` + reinstall).
+- `[human]` rows for the plan: owner confirms OQ 5 (verdict for posts, research § 5); first server daily run's
+  `blogs:` line via `ssh ad-ops runs` (direct egress to Substack/simonwillison.net, no proxy).
 
 ## 6. Autonomous decisions
 
-Recorded in full in `context/changes/blog-post-summaries/change.md` `## Autonomous decisions`:
-
-- A1 next step `/10x-research` (run prompt fixes it) — would change: nothing in this run.
-- A2 blog verdict (OQ 5) provisional: separate „📝 Blogi” section per plan § 5, verdict storage left to the plan —
-  would change: owner answers OQ 5 otherwise.
-- A3 posts ride existing `fetch`/`summarise`, no new daily step, no `deploy/` change — would change: page fetch needs
-  the transcript proxy, or a step no longer fits its timeout.
-- A4 `fetch` channel line unchanged, blogs on a separate line — would change: a wrapper change shipped with a
-  reinstall row in the same release.
-- A5 follow-ups: AS-6, AS-7, #11 in; autodiscovery deferred — would change: a blog with no stable feed URL.
-- A6 migration 0007 provisionally (new table for post text) — would change: feed text summarised without storage, or
-  a nullable verdict (table rebuild + proof test).
+- R1 — Research question derived from `change.md` and the run prompt, no `AskUserQuestion`. Would change: nothing.
+- R2 — Recommend a verdict for posts (same `summarySchema`, post prompt, rendered inside „📝 Blogi”). Rejected: no
+  verdict (nullable `summaries.verdict` = rebuild of a populated table + second schema in `validate`). Why: no
+  migration on `summaries`, and Simon's many short items need a skip lane. Would change: owner answers OQ 5 „no verdict”.
+- R3 — Recommend `fast-xml-parser` + own mapper, `htmlparser2`, `linkedom` + `@mozilla/readability`. Rejected:
+  `rss-parser` (last release 2023), `jsdom` (heavy), `html-to-text` (no types). Would change: plan prefers `feedsmith`
+  to drop the mapper.
+- R4 — Recommend page fetch inside `fetch`, one attempt, longer text wins, `complete = 0` kept and summarised. Rejected:
+  a retry counter / rule R in `fetch`, a new daily step. Why: measured page adds nothing for the 3 feeds; no `deploy/`
+  change. Would change: a feed whose page fetch fails transiently and often.
+- R5 — No `deploy/` change in S-09; all-feeds-failed alert deferred to a follow-up. Would change: owner wants that
+  alert in this slice (then a reinstall row).
+- R6 — Keep exit 2 without `YOUTUBE_API_KEY` before blogs. Why: `youtube` is `.min(1)` in `sources.ts` `schema`, the
+  server always has the key. Would change: a blogs-only configuration becoming valid.
