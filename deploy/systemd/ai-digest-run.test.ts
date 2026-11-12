@@ -275,7 +275,8 @@ describe("ai-digest-run daily", () => {
       "step=transcripts",
       "step=summarise",
     ]);
-    expect(lines).toContain("run: mode=daily step=fetch exit=1 seconds=0");
+    // seconds is wall-clock time; a loaded machine can round a stub step up to 1 s
+    expect(lines.some((l) => /^run: mode=daily step=fetch exit=1 seconds=\d+$/.test(l))).toBe(true);
     expect(lines.filter(Boolean).pop()).toBe("run: mode=daily exit=1");
   });
 });
