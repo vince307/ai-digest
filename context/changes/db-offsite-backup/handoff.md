@@ -15,14 +15,14 @@ through `openDatabase`.
 | Commits | 3 on the branch after this step: change identity, research, `docs(db-offsite-backup): plan` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
-| `## Progress` rows remaining | 47 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 44 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit (only the five files below staged) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/db-offsite-backup/plan.md` | Full plan: 5 phases with drivers, criteria (baseline + delta, deliberate breaks + meta-checks), Autonomous decisions D1–D10, Progress (47 rows: 8 `[human]`) |
+| `context/changes/db-offsite-backup/plan.md` | Full plan: 5 phases with drivers, criteria (baseline + delta, deliberate breaks + meta-checks), Autonomous decisions D1–D10, Progress (44 rows: 8 `[human]`) |
 | `context/changes/db-offsite-backup/plan-brief.md` | Two-page brief |
 | `context/changes/db-offsite-backup/change.md` | Frontmatter `status: planned` |
 | `context/foundation/roadmap.md` | F-02 `ready` → `planning` (At a glance row and item body) |
