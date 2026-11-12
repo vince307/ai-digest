@@ -1,6 +1,6 @@
 # Handoff — `portal-walking-skeleton` (slice F-01)
 
-Written by the `/10x-impl-review` step: full-plan review done, two CRITICALs (portal alert refused, exit 143 on every stop) fixed in `d703fed`, report ends `MERGE: CLEAR`; `change.md` is `impl_reviewed`. The thing the next agent must not get wrong: the public domain value is still not in the repo (placeholder `AI_DIGEST_PORTAL_DOMAIN`), and rows 6.9-6.17 (plus 2.6) are the maintainer's.
+Written by the `/10x-impl-review` step, final pre-merge state set by the ship step: full-plan review done, two CRITICALs (portal alert refused, exit 143 on every stop) fixed in `d703fed`, report ends `MERGE: CLEAR`; `change.md` is `impl_reviewed`. The thing the next agent must not get wrong: the public domain value is still not in the repo (placeholder `AI_DIGEST_PORTAL_DOMAIN`), and rows 6.9-6.17 (plus 2.6) are the maintainer's.
 
 ## 1. State
 
@@ -8,8 +8,8 @@ Written by the `/10x-impl-review` step: full-plan review done, two CRITICALs (po
 |---|---|
 | Branch | `feat/portal-walking-skeleton`, cut from `main` at `89a02d1` |
 | Commits | planning, phases 1-6 (+handoffs), `d703fed fix(portal-walking-skeleton): poprawki z impl-review`, this `docs(portal-walking-skeleton): impl review` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-12-f01-f02/run-log.md (ship step: archive, push, PR, `ci-local`, merge, deploy wait, verify) |
+| `change.md` status | `archived` (by `/10x-archive` in the ship step; folder moved to `context/archive/2026-11-12-portal-walking-skeleton/`) |
 | `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md` = 14: 1.8, 3.6, 4.7, 5.6 `[reviewer] (CI at ship)`; 2.6 `[visual]`; 6.9-6.17 `[human]` |
 | Working tree | clean after the impl-review commit |
 
@@ -51,7 +51,7 @@ All observed in this step; baseline main 89a02d1 = 51 files / 1167 tests.
 
 ## 4. Next command
 
-`/10x-archive portal-walking-skeleton` then ship (no visual gate: E2E=off and the only view is the empty page).
+`none — shipped`. (Archive + ship ran after the impl-review; the `[reviewer] (CI at ship)` rows 1.8, 3.6, 4.7, 5.6 are ticked in the archived plan from the PR head's `ci-local` logs. Open `[human]` rows 6.9-6.17 are the maintainer's post-run checklist, runbook `deploy/README.md` § 16.)
 
 ## 5. Open
 
