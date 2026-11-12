@@ -96,9 +96,19 @@ describe("composeDigestMail parts", () => {
     expect(html).toContain('lang="pl"');
     expect(html.toLowerCase()).toContain('charset="utf-8"');
     expect(html).toContain("<style>");
-    expect(html).toContain("<h1>");
-    expect(html).toContain("<h2>");
-    expect(html).toContain('<a href="https://www.youtube.com/watch?v=w0"');
+    expect(html).toContain("<h1 style=");
+    expect(html).toContain("<h2 style=");
+    expect(html).toContain('<a href="https://www.youtube.com/watch?v=w0" style="');
+  });
+
+  it("lays the mail out inline: a 640 px column, a muted meta line, lists and rules", () => {
+    const { text } = render(45, watchEntries(2));
+    const { html } = composeDigestMail({ week: "2026-W45", markdown: text });
+    expect(html).toMatch(/<body>\n<div style="max-width:640px;margin:0 auto;[^"]*">/);
+    expect(html).toMatch(/<\/h3>\n<p style="margin:0 0 10px;color:#6b6b6b;font-size:13px">IndyDevDan · 24 min · 2026-11-05<\/p>/);
+    expect(html).toMatch(/<ul style="[^"]+">\n<li style="[^"]+">a<\/li>/);
+    expect(html).toMatch(/<hr style="[^"]+">/);
+    expect(html).toMatch(/<p style="margin:0 0 10px"><strong>TL;DR<\/strong> Krótko/);
   });
 
   it("composes an empty week normally", () => {
@@ -120,7 +130,8 @@ describe("composeDigestMail parts", () => {
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script");
     expect(html).not.toContain("<img");
-    expect(html).not.toContain("<div");
+    expect(html).not.toContain("<div>");
+    expect(html.match(/<div/g)).toHaveLength(1);
     expect(html).not.toContain('href="javascript:');
   });
 

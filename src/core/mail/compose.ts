@@ -9,9 +9,32 @@ const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
 const SUMMARY_LINE = /^\d+ nowych · (\d+) warto obejrzeć · /m;
 const WEEK_LABEL = /-W(\d{2})$/;
 
-const STYLE =
-  "body{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;line-height:1.5;color:#1a1a1a;max-width:42rem;margin:0 auto;padding:1rem}" +
-  "h1{font-size:1.4rem}h2{font-size:1.15rem;margin-top:1.6rem}h3{font-size:1rem}a{color:#0b57d0}";
+const FONT = "-apple-system,Segoe UI,Helvetica,Arial,sans-serif";
+// Kept for clients that honour a head style block; Gmail drops body rules, so the layout below is inline.
+const STYLE = `body{margin:0;padding:0;background:#ffffff}`;
+const WRAP = `max-width:640px;margin:0 auto;padding:16px;font-family:${FONT};font-size:15px;line-height:1.5;color:#1a1a1a`;
+const INLINE: Record<string, string> = {
+  h1: "font-size:22px;line-height:1.3;margin:0 0 6px",
+  h2: "font-size:18px;line-height:1.3;margin:32px 0 12px;padding-top:12px;border-top:2px solid #e3e3e3",
+  h3: "font-size:16px;line-height:1.35;margin:0 0 2px",
+  p: "margin:0 0 10px",
+  ul: "margin:0 0 10px;padding-left:20px",
+  li: "margin:0 0 4px",
+  hr: "border:0;border-top:1px solid #ececec;margin:20px 0",
+  a: "color:#0b57d0;text-decoration:none",
+};
+// The paragraph right under an item heading is its meta line (channel · length · date).
+const META = "margin:0 0 10px;color:#6b6b6b;font-size:13px";
+
+md.core.ruler.push("inline_styles", (state) => {
+  const tokens = state.tokens;
+  tokens.forEach((t, i) => {
+    const prev = tokens[i - 1];
+    if (t.type === "paragraph_open" && prev?.type === "heading_close" && prev.tag === "h3") t.attrSet("style", META);
+    else if ((t.nesting === 1 || t.type === "hr") && INLINE[t.tag] !== undefined) t.attrSet("style", INLINE[t.tag]!);
+    for (const c of t.children ?? []) if (c.type === "link_open") c.attrSet("style", INLINE.a!);
+  });
+});
 
 export function composeDigestMail(input: { week: string; markdown: string }): {
   subject: string;
@@ -25,7 +48,7 @@ export function composeDigestMail(input: { week: string; markdown: string }): {
   const html =
     `<!doctype html>\n<html lang="pl"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<style>${STYLE}</style></head><body>\n${md.render(input.markdown)}</body></html>\n`;
+    `<style>${STYLE}</style></head><body>\n<div style="${WRAP}">\n${md.render(input.markdown)}</div>\n</body></html>\n`;
   return {
     subject: `AI Digest W${label[1]} — ${count[1]} warto obejrzeć`,
     text: input.markdown,
