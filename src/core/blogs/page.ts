@@ -30,6 +30,11 @@ export async function fetchPostText(
     return { failure: err instanceof Error ? err.message.replace(/^request failed/, "page request failed") : "page request failed" };
   }
   if (classifyFeedStatus(got.status) !== "ok") return { failure: `page answered HTTP ${got.status}` };
-  const text = extractPageText(got.body);
+  let text: string | null;
+  try {
+    text = extractPageText(got.body);
+  } catch {
+    return { failure: "page parse failed" };
+  }
   return text === null ? { failure: "no article found in page" } : { text };
 }

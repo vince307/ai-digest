@@ -23,7 +23,7 @@ export interface DigestEntry {
 }
 
 export interface DigestStore {
-  /** Accepted videos that are ready and not yet claimed by any digest. Membership is the claim, never a timestamp. */
+  /** Accepted videos and posts that are ready and not yet claimed by any digest. Membership is the claim, never a timestamp. */
   eligible(now: Date): {
     ready: { id: string; section: Section }[];
     invalid: { id: string; reason: string }[];

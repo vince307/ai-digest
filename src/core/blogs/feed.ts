@@ -24,6 +24,14 @@ const parser = new XMLParser({
 
 type Node = Record<string, unknown>;
 
+/** XML numeric character references (`&#8217;`, `&#x2014;`), which the parser leaves undecoded with htmlEntities off. */
+function decodeCharRefs(text: string): string {
+  return text.replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (ref, n: string) => {
+    const code = n[0] === "x" || n[0] === "X" ? parseInt(n.slice(1), 16) : parseInt(n, 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ref;
+  });
+}
+
 /** Text of a tag: a plain string, or the `#text` of a tag that carries attributes. */
 function str(value: unknown): string {
   if (typeof value === "string") return value;
@@ -52,14 +60,14 @@ function body(...candidates: unknown[]): string | null {
 function atomLink(links: unknown): string {
   const list = (Array.isArray(links) ? links : []) as Node[];
   const pick = list.find((l) => l["@_rel"] === undefined || l["@_rel"] === "alternate") ?? list[0];
-  return typeof pick?.["@_href"] === "string" ? pick["@_href"] : "";
+  return typeof pick?.["@_href"] === "string" ? decodeCharRefs(pick["@_href"]) : "";
 }
 
 function atomEntry(e: Node): FeedEntry {
   const link = atomLink(e.link);
   return {
     guid: str(e.id) || link,
-    title: str(e.title),
+    title: decodeCharRefs(str(e.title)),
     link,
     publishedAt: iso(e.published, e.updated),
     html: body(e.content, e.summary),
@@ -67,10 +75,10 @@ function atomEntry(e: Node): FeedEntry {
 }
 
 function rssItem(e: Node): FeedEntry {
-  const link = (Array.isArray(e.link) ? str(e.link[0]) : str(e.link)).trim();
+  const link = decodeCharRefs((Array.isArray(e.link) ? str(e.link[0]) : str(e.link)).trim());
   return {
     guid: str(e.guid) || link,
-    title: str(e.title),
+    title: decodeCharRefs(str(e.title)),
     link,
     publishedAt: iso(e.pubDate, e["dc:date"]),
     html: body(e["content:encoded"], e.description),

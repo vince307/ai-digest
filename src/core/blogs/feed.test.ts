@@ -74,3 +74,13 @@ describe("parseFeed: not a feed", () => {
     expect(() => parseFeed(`<?xml version="1.0"?><sitemap><url/></sitemap>`)).toThrow(/not an RSS\/Atom feed/);
   });
 });
+
+describe("parseFeed: character references (impl review)", () => {
+  it("decodes numeric character references in titles and links", () => {
+    const xml = `<rss version="2.0"><channel><title>t</title><item><title>It&#8217;s &#x2014; &amp; more</title><link>https://a.example/x?a=1&#38;b=2</link><guid>g</guid><pubDate>Mon, 09 Nov 2026 08:00:00 GMT</pubDate></item></channel></rss>`;
+    const [e] = parseFeed(xml).entries;
+    expect(e.title).toBe("It\u2019s \u2014 & more");
+    expect(e.link).toBe("https://a.example/x?a=1&b=2");
+  });
+});
+

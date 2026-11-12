@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Readability } from "@mozilla/readability";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { collectBlogs, type BlogReport, type CollectBlogsDeps } from "./collect-blogs";
 import type { Sources } from "./config/sources";
 import { createItemStore } from "./db/items";
@@ -269,5 +270,52 @@ describe("collectBlogs: page fallback", () => {
     expect(pageCalls()).toHaveLength(10);
     expect(reports.map((r) => ok(r).page)).toEqual([6, 4]);
     expect(rows("SELECT count(*) AS n FROM post_texts WHERE detail = 'page not tried (cap)' AND complete = 0 AND origin = 'feed'")).toEqual([{ n: 2 }]);
+  });
+});
+
+describe("collectBlogs: untrusted entries (impl review)", () => {
+  const feedOf = (items: string) => `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>${items}</channel></rss>`;
+  const item = (title: string, link: string, body: string) =>
+    `<item><title>${title}</title><link>${link}</link><guid>g-${title}</guid><pubDate>Wed, 11 Nov 2026 05:00:00 GMT</pubDate>${body}</item>`;
+  const long = `<description>${"Neutral sentence. ".repeat(60)}</description>`;
+
+  it("skips a link that is not http(s) and stores a link with parentheses or spaces percent-encoded", async () => {
+    responses[RSS] = () =>
+      new Response(
+        feedOf(
+          item("Script", "javascript:alert(1)", long) +
+            item("Ftp", "ftp://rss.example/x", long) +
+            item("Parens", "https://rss.example/p/a b) [x](https://evil.example", long),
+        ),
+        { status: 200 },
+      );
+    const r = ok((await run([RSS]))[0]);
+    expect(r).toMatchObject({ added: 1, accepted: 1, skipped: 2, page: 0 });
+    expect(rows("SELECT title, url FROM items")).toEqual([
+      { title: "Parens", url: "https://rss.example/p/a%20b%29%20[x]%28https://evil.example" },
+    ]);
+  });
+
+  it("stores a body with no text whose page failed as complete = 0", async () => {
+    responses[RSS] = () => new Response(feedOf(item("Image", "https://rss.example/p/img", `<description>&lt;img src="x.png"&gt;</description>`)), { status: 200 });
+    responses["https://rss.example/p/img"] = () => new Response("", { status: 503 });
+    const r = ok((await run([RSS]))[0]);
+    expect(r).toMatchObject({ accepted: 1, incomplete: 1, page: 1 });
+    expect(rows("SELECT complete, chars, detail FROM post_texts")).toEqual([{ complete: 0, chars: 0, detail: "page answered HTTP 503" }]);
+  });
+
+  it("keeps the feed ok when the page parser throws", async () => {
+    const spy = vi.spyOn(Readability.prototype, "parse").mockImplementation(() => {
+      throw new Error("odd markup");
+    });
+    try {
+      responses[RSS] = () => new Response(feedOf(item("Odd", "https://rss.example/p/odd", "<description>A short excerpt.</description>")), { status: 200 });
+      responses["https://rss.example/p/odd"] = () => new Response("<html><body><p>x</p></body></html>", { status: 200 });
+      const r = ok((await run([RSS]))[0]);
+      expect(r).toMatchObject({ accepted: 1, page: 1 });
+      expect(rows("SELECT origin, detail FROM post_texts")).toEqual([{ origin: "feed", detail: "page parse failed" }]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

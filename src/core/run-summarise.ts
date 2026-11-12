@@ -172,7 +172,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       }
     };
     const notTried = () => waiting.length - ok - failed;
-    // One video's database error (the save, a failure write) ends that video, never the batch.
+    // One item's database error (the save, a failure write) ends that item, never the batch.
     const databaseFailure = (id: string, err: unknown): boolean => {
       const cause = sanitizeDetail(describeError(err));
       deps.out(`${kindOf(id)}=${id} failed class=environment record=failed | ${cause}`);

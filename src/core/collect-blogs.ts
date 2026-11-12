@@ -49,6 +49,21 @@ export function postId(entry: Pick<FeedEntry, "guid" | "link">): string {
   return `post-${createHash("sha256").update(entry.guid || entry.link).digest("hex").slice(0, 16)}`;
 }
 
+/**
+ * The entry link as stored and rendered: http(s) only (the page GET and the digest link both use it), with
+ * parentheses percent-encoded so a feed-supplied URL cannot close the Markdown link. Null for any other link.
+ */
+export function safePostLink(link: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  return url.href.replace(/\(/g, "%28").replace(/\)/g, "%29");
+}
+
 interface PostText {
   origin: "feed" | "page";
   complete: boolean;
@@ -96,11 +111,13 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
   const report = { added: 0, accepted: 0, tooOld: 0, skipped: 0, incomplete: 0, page: 0 };
   const rows: { entry: FeedEntry; id: string; old: boolean }[] = [];
   const seen = new Set<string>();
-  for (const entry of entries) {
-    if (!entry.link || !entry.publishedAt) {
+  for (const parsed of entries) {
+    const link = safePostLink(parsed.link);
+    if (!link || !parsed.publishedAt) {
       report.skipped++;
       continue;
     }
+    const entry = { ...parsed, link };
     const id = postId(entry);
     if (seen.has(id)) continue;
     seen.add(id);
@@ -115,13 +132,20 @@ async function collectFeed(deps: CollectBlogsDeps, url: string, budget: PageBudg
   const texts = new Map<string, PostText>();
   for (const { entry, id, old } of rows) {
     if (known.has(id) || old) continue;
-    const feedText = entry.html === null ? null : htmlToText(entry.html);
-    const feedComplete = entry.html !== null && !hasTruncationMarker(feedText ?? "");
+    let feedText: string | null;
+    try {
+      feedText = entry.html === null ? null : htmlToText(entry.html);
+    } catch {
+      feedText = null;
+    }
+    // A body that gives no text (markup only, or unreadable) is no more complete than a missing one.
+    const hasText = feedText !== null && feedText.trim() !== "";
+    const feedComplete = hasText && !hasTruncationMarker(feedText ?? "");
     const base = {
       origin: "feed" as const,
       complete: feedComplete,
       text: feedText ?? "",
-      detail: feedComplete ? null : entry.html === null ? "no body in feed" : "feed text truncated",
+      detail: feedComplete ? null : !hasText ? "no text in feed" : "feed text truncated",
     };
     if (!isIncompleteFeedText(feedText)) {
       texts.set(id, base);
