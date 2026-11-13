@@ -826,10 +826,10 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Automated
 
-- [ ] 6.1 dashboard-matches-engine specs pass alone, then the full suite passes (e2e baseline + delta)
-- [ ] 6.2 Deliberate breaks (empty shown as OK, naive waiting count, / allowlisted) each turn only their own test red and are restored
-- [ ] 6.3 Ports 3102 and 3103 free after the suite
-- [ ] 6.4 Local gate green including e2e
+- [x] 6.1 dashboard-matches-engine specs pass alone, then the full suite passes (e2e baseline + delta) — 15202c1
+- [x] 6.2 Deliberate breaks (empty shown as OK, naive waiting count, / allowlisted) each turn only their own test red and are restored — 15202c1
+- [x] 6.3 Ports 3102 and 3103 free after the suite — 15202c1
+- [x] 6.4 Local gate green including e2e — 15202c1
 
 #### Manual
 
