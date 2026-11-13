@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { READINESS_FIXTURES } from "../readiness-fixtures";
 
 const SHIM = resolve("deploy/ops/ad-ops");
 const ROOT = resolve("deploy/ops/ad-ops-root");
@@ -265,6 +266,10 @@ describe("ad-ops-root", () => {
         });
         expect(r.out).toContain("portal_problems=PORTAL_LOGIN_EMAIL,db=secret\n");
         expect(r.out).not.toMatch(/lowercase-secret|value here/);
+      });
+
+      it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture: %s", (_n, f) => {
+        expect(ready(f.lines.join("\n"))).toEqual([`portal_ready=${f.ready}`, `portal_problems=${f.problems}`]);
       });
 
       it("no container: no docker exec, ready unknown; with one: a bounded exec with fixed argv", () => {

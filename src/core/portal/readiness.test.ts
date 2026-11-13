@@ -1,10 +1,10 @@
 import Database from "better-sqlite3";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Db } from "../db/open";
-import { openPortalDb } from "../db/portal-auth";
+import { openPortalDb, portalDbPath } from "../db/portal-auth";
 import type { MailTransport } from "../mail/smtp";
 import { checkReadiness, resetReadinessCache, type ReadinessDeps } from "./readiness";
 
@@ -40,19 +40,13 @@ const okTransport = (calls: { n: number } = { n: 0 }): ReadinessDeps["createTran
 const coded = (code: string) => () => {
   throw Object.assign(new Error(`boom ${SMTP_PASS} ${root}`), { code });
 };
-const fakeDb = (version: number, execThrows?: unknown): Db =>
-  ({
-    pragma: () => version,
-    exec: (sql: string) => {
-      if (execThrows && /BEGIN/.test(sql)) throw execThrows;
-    },
-    close: () => undefined,
-  }) as unknown as Db;
+const listing = (dir: string): string[] =>
+  (readdirSync(dir, { recursive: true }) as string[]).map((f) => relative(dir, join(dir, f))).sort();
 
 describe("checkReadiness", () => {
   it("is ready with a good config, a current database and a working smtp", async () => {
     const r = await checkReadiness(env(), { smtp: true }, { createTransport: okTransport() });
-    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=1/1", "smtp=ok"]);
+    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok"]);
     expect(r.ready).toBe(true);
   });
 
@@ -80,21 +74,41 @@ describe("checkReadiness", () => {
   });
 
   it("db=busy is not ready", async () => {
-    const busy = Object.assign(new Error("locked"), { code: "SQLITE_BUSY" });
-    const r = await checkReadiness(env(), { smtp: false }, { openPortalDb: () => fakeDb(1, busy), migrationCount: () => 1 });
+    const r = await checkReadiness(env(), { smtp: false }, { probePortalDb: coded("SQLITE_BUSY") });
     expect(r.lines).toContain("db=busy");
     expect(r.ready).toBe(false);
   });
 
-  it.each(["MIGRATION_GAP", "MIGRATION_NAME", "MIGRATIONS_MISSING", "SQLITE_CANTOPEN"])("maps the error code %s", async (code) => {
-    const r = await checkReadiness(env(), { smtp: false }, { openPortalDb: coded(code) });
+  it.each(["MIGRATION_GAP", "MIGRATION_NAME", "MIGRATIONS_MISSING", "SQLITE_CANTOPEN", "MIGRATION_FAILED", "EACCES", "EROFS", "ENOSPC", "ERR_DLOPEN_FAILED", "SQLITE_READONLY_DIRECTORY"])("maps the error code %s", async (code) => {
+    const r = await checkReadiness(env(), { smtp: false }, { probePortalDb: coded(code) });
     expect(r.lines).toContain(`db=${code}`);
   });
 
-  it("an unknown error is db=other; a version off the code is version_mismatch", async () => {
-    expect((await checkReadiness(env(), { smtp: false }, { openPortalDb: coded("weird code") })).lines).toContain("db=other");
-    const r = await checkReadiness(env(), { smtp: false }, { openPortalDb: () => fakeDb(3), migrationCount: () => 1 });
-    expect(r.lines).toContain("db=version_mismatch");
+  it("an error with no code, a lowercase code or an oversize code is db=other", async () => {
+    const plain = () => {
+      throw new Error("no code");
+    };
+    expect((await checkReadiness(env(), { smtp: false }, { probePortalDb: plain })).lines).toContain("db=other");
+    expect((await checkReadiness(env(), { smtp: false }, { probePortalDb: coded("weird code") })).lines).toContain("db=other");
+    expect((await checkReadiness(env(), { smtp: false }, { probePortalDb: coded("eacces") })).lines).toContain("db=other");
+    expect((await checkReadiness(env(), { smtp: false }, { probePortalDb: coded(`E${"A".repeat(30)}`) })).lines).toContain("db=other");
+  });
+
+  it("never writes: no portal.db and no data/ appear when the database is absent, and an existing file keeps its sha256", async () => {
+    const before = listing(root);
+    const r = await checkReadiness(env(), { smtp: false });
+    expect(r.lines).toContain("db=ok version=0/1");
+    expect(listing(root)).toEqual(before);
+
+    openPortalDb(env()).close();
+    const path = portalDbPath(env()) as string;
+    const sha = () => createHash("sha256").update(readFileSync(path)).digest("hex");
+    const shaBefore = sha();
+    const filesBefore = listing(root);
+    const again = await checkReadiness(env(), { smtp: false });
+    expect(again.lines).toContain("db=ok version=1/1");
+    expect(sha()).toBe(shaBefore);
+    expect(listing(root)).toEqual(filesBefore);
   });
 
   it("a missing root is db=not_configured", async () => {
@@ -134,12 +148,12 @@ describe("checkReadiness", () => {
     };
     await run(env(), true, { createTransport: okTransport() });
     await run(env({ PORTAL_PUBLIC_URL: `http://${SMTP_HOST}/${SMTP_PASS}`, SMTP_PORT: SMTP_PASS, PORTAL_LOGIN_EMAIL: SMTP_PASS }), true);
-    for (const code of ["DB_TOO_NEW", "MIGRATION_GAP", "SQLITE_BUSY", "weird"]) await run(env(), false, { openPortalDb: coded(code) });
+    for (const code of ["DB_TOO_NEW", "MIGRATION_GAP", "SQLITE_BUSY", "weird", "EACCES"]) await run(env(), false, { probePortalDb: coded(code) });
     await run(env(), true, {
       createTransport: () =>
         ({ verify: async () => { throw Object.assign(new Error(`${SMTP_PASS} ${SMTP_USER} ${SMTP_HOST}`), { code: `E${SMTP_PASS}`, responseCode: SMTP_PASS }); } }) as unknown as MailTransport,
     });
-    await run(env(), false, { openPortalDb: () => openPortalDb(env()) });
+    await run(env(), false);
     const text = all.join("\n");
     expect(text.length).toBeGreaterThan(50);
     for (const p of planted) expect(text.toLowerCase()).not.toContain(p.toLowerCase());

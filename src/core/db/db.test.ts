@@ -57,6 +57,45 @@ describe("migrations", () => {
     fresh.close();
   });
 
+  it("a bad file is MIGRATION_FAILED with the SQLite error as its cause, and user_version stays", () => {
+    const m = join(dir, "badsql");
+    mkdirSync(m);
+    writeFileSync(join(m, "0001_a.sql"), "CREATE TABLE a (x);");
+    writeFileSync(join(m, "0002_b.sql"), "CREATE TABL oops(x);");
+    const fresh = new Database(join(dir, "badsql.db"));
+    let caught: { code?: string; cause?: { code?: string }; message?: string } | undefined;
+    try {
+      migrate(fresh, m);
+    } catch (e) {
+      caught = e as typeof caught;
+    }
+    expect(caught?.code).toBe("MIGRATION_FAILED");
+    expect(caught?.message).toBe("migration 0002_b.sql failed");
+    expect(caught?.cause?.code).toBe("SQLITE_ERROR");
+    expect(fresh.pragma("user_version", { simple: true })).toBe(1);
+    fresh.close();
+  });
+
+  it("a disk or lock fault inside a migration keeps its own SQLITE_ code (external, not MIGRATION_FAILED)", () => {
+    const m = join(dir, "full");
+    mkdirSync(m);
+    writeFileSync(join(m, "0001_a.sql"), "CREATE TABLE a (x);");
+    const fresh = new Database(join(dir, "full.db"));
+    const flaky = new Proxy(fresh, {
+      get(target, prop) {
+        if (prop === "exec") {
+          return () => {
+            throw Object.assign(new Error("disk full"), { code: "SQLITE_FULL" });
+          };
+        }
+        const v = Reflect.get(target, prop);
+        return typeof v === "function" ? v.bind(target) : v;
+      },
+    });
+    expect(() => migrate(flaky, m)).toThrow(expect.objectContaining({ code: "SQLITE_FULL" }));
+    fresh.close();
+  });
+
   it("throws on a bad file name", () => {
     const m = join(dir, "bad");
     mkdirSync(m);

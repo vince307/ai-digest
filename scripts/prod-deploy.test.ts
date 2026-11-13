@@ -126,6 +126,11 @@ describe("prod-deploy.sh wait", () => {
     expect(run(["wait", SHA], { VERIFY_RC: "3" }).code).toBe(3);
   });
 
+  it("passes verify exit 5 (cannot classify, no rollback) through", () => {
+    answers("status", [row(14, "completed", "success")]);
+    expect(run(["wait", SHA], { VERIFY_RC: "5" }).code).toBe(5);
+  });
+
   it("exits 4 when gh fails", () => {
     expect(run(["wait", SHA], { STUB_GH_FAIL: "1" }).code).toBe(4);
   });

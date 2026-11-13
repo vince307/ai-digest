@@ -1,13 +1,11 @@
-import { migrationCount, type Db } from "../db/open";
-import { openPortalDb, portalMigrationsDir } from "../db/portal-auth";
+import { probePortalDb } from "../db/portal-auth";
 import { createTransport, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
 
 type Env = Record<string, string | undefined>;
 
 export interface ReadinessDeps {
-  openPortalDb?: (env: Env) => Db;
-  migrationCount?: () => number;
+  probePortalDb?: (env: Env) => { version: number; target: number };
   createTransport?: (
     config: TransportConfig,
     extra: { socketTimeout?: number; connectionTimeout?: number; greetingTimeout?: number },
@@ -21,8 +19,10 @@ export interface Readiness {
 }
 
 const SMTP_CACHE_MS = 10 * 60_000;
-const DB_CODES = new Set(["DB_TOO_NEW", "MIGRATION_GAP", "MIGRATION_NAME", "MIGRATIONS_MISSING"]);
+const DB_CODES = new Set(["DB_TOO_NEW", "MIGRATION_GAP", "MIGRATION_NAME", "MIGRATIONS_MISSING", "MIGRATION_FAILED"]);
 const CODE = /^[A-Z][A-Z0-9_]{0,40}$/;
+const FS_CODE = /^E[A-Z]{2,15}$/;
+const NODE_CODE = /^ERR_[A-Z_]{1,28}$/;
 
 let smtpCache: { at: number; ok: boolean; line: string } | null = null;
 let smtpInflight: Promise<{ ok: boolean; line: string }> | null = null;
@@ -38,29 +38,17 @@ function dbWord(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
   if (typeof code !== "string" || !CODE.test(code)) return "other";
   if (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED")) return "busy";
-  if (DB_CODES.has(code) || code.startsWith("SQLITE_")) return code;
+  if (DB_CODES.has(code) || code.startsWith("SQLITE_") || FS_CODE.test(code) || NODE_CODE.test(code)) return code;
   return "other";
 }
 
 function checkDb(env: Env, deps: ReadinessDeps): { ok: boolean; line: string } {
   if (!env.AI_DIGEST_ROOT || env.AI_DIGEST_ROOT.trim() === "") return { ok: false, line: "db=not_configured" };
-  let db: Db | undefined;
   try {
-    db = (deps.openPortalDb ?? openPortalDb)(env);
-    const version = db.pragma("user_version", { simple: true }) as number;
-    const target = (deps.migrationCount ?? (() => migrationCount(portalMigrationsDir)))();
-    if (version !== target) return { ok: false, line: "db=version_mismatch" };
-    db.exec("BEGIN IMMEDIATE");
-    db.exec("ROLLBACK");
+    const { version, target } = (deps.probePortalDb ?? probePortalDb)(env);
     return { ok: true, line: `db=ok version=${version}/${target}` };
   } catch (e) {
     return { ok: false, line: `db=${dbWord(e)}` };
-  } finally {
-    try {
-      db?.close();
-    } catch {
-      // closing a failed handle must not change the verdict
-    }
   }
 }
 

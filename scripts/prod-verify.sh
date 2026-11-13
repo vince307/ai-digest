@@ -7,13 +7,19 @@
 # stays green until the maintainer reinstalls deploy/ and enables the portal. The deploy only reports portal health; this
 # is the one place an unhealthy enabled portal fails the release.
 # Readiness rule: with the portal enabled and healthy on the tag, `portal_ready=` is read too (a missing line, an old
-# ad-ops-root: notice, exit unchanged). `portal_ready=no|unknown` is classified by who can fix it: a problem token that is
-# a config name (^[A-Z][A-Z0-9_]*$), `db=not_configured`, `db=busy` or `db=SQLITE_*` is EXTERNAL (portal.env, the state
-# dir, the disk: a rollback cannot fix it); every other token (db=DB_TOO_NEW, db=MIGRATION_*, db=version_mismatch,
-# db=other, anything unknown) and `portal_ready=unknown` are the image's. Any image token: exit 1 (rollback).
-# Only external tokens: an `EXTERNAL: ...` line on stdout and exit 3 (no rollback).
+# ad-ops-root: notice, exit unchanged). `portal_ready=no` is classified by who can fix it, with two explicit allowlists
+# (anything not on them is the image's): EXTERNAL (portal.env, the state dir, the disk: a rollback cannot fix it) is a
+# problem token that is a config name (^[A-Z][A-Z0-9_]*$), `db=not_configured`, `db=busy`,
+# `db=SQLITE_{CANTOPEN*,READONLY*,FULL,IOERR*,CORRUPT*,NOTADB,PERM}` or `db=E{ACCES,PERM,ROFS,NOSPC,DQUOT,IO,NOENT,
+# NOTDIR}`; every other token (`db=SQLITE_ERROR`, `db=MIGRATION_FAILED`, `db=ERR_*`, `db=DB_TOO_NEW`, `db=other`,
+# anything unknown) is the image's: exit 1 (rollback). Only external tokens: an `EXTERNAL: ...` line on stdout, exit 3.
+# `portal_ready=unknown|unsupported` (the route silent or absent) is the image's only when `<want>` ships the route:
+# `git cat-file -e <want>:src/app/api/health/ready/route.ts` (in the repo root; PROD_VERIFY_GIT replaces `git`, like
+# PROD_DEPLOY_GH in prod-deploy.sh) present -> exit 1; absent -> a notice (image predates the route) and the exit is
+# unchanged; `<want>` not in the local repo, or git failing -> exit 5, because the local checkout cannot tell.
 # Exit 0 match; 1 mismatch, image absent, status failed on the server, or a readiness fault the image can cause or fix;
-# 2 usage; 3 external fault (portal.env, state dir, disk: fix by hand, no rollback); 4 ad-ops unreachable.
+# 2 usage; 3 external fault (portal.env, state dir, disk: fix by hand, no rollback); 4 ad-ops unreachable;
+# 5 cannot classify (the local repo does not know <want>: `git fetch`, then verify again; no rollback).
 set -euo pipefail
 
 # shellcheck source=scripts/prod-common.sh
@@ -24,6 +30,16 @@ if (($# != 1)) || ! is_sha "$1"; then
   exit 2
 fi
 want="$1"
+read -r -a GIT <<<"${PROD_VERIFY_GIT:-git}"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROUTE_PATH="src/app/api/health/ready/route.ts"
+
+# ships_ready_route: 0 <want> has the readiness route, 1 it has not, 5 the local repo cannot say.
+ships_ready_route() {
+  "${GIT[@]}" -C "$repo_root" cat-file -e "$want^{commit}" >/dev/null 2>&1 || return 5
+  "${GIT[@]}" -C "$repo_root" cat-file -e "$want:$ROUTE_PATH" >/dev/null 2>&1 && return 0
+  return 1
+}
 
 rc=0
 status="$(ops_or_exit status)" || rc=$?
@@ -51,19 +67,29 @@ if [[ "$portal" == enabled ]]; then
   p_problems="$(sed -n 's/^portal_problems=//p' <<<"$status" | tail -n 1)"
   if [[ -z "$p_ready" ]]; then
     echo "prod-verify: portal_ready missing (ad-ops-root not reinstalled yet); readiness not checked" >&2
+  elif [[ "$p_ready" == unknown || "$p_ready" == unsupported ]]; then
+    rc=0
+    ships_ready_route || rc=$?
+    if ((rc == 1)); then
+      echo "prod-verify: readiness not available in $want (image predates the readiness route)" >&2
+    elif ((rc == 5)); then
+      echo "prod-verify: cannot tell whether $want ships the readiness route (commit not in the local repo)" >&2
+      exit 5
+    else
+      echo "prod-verify: portal_ready=$p_ready portal_problems=${p_problems:-missing} (the image ships the readiness route)" >&2
+      exit 1
+    fi
   elif [[ "$p_ready" != yes ]]; then
     image_fault=0
-    if [[ "$p_ready" == unknown ]]; then
+    IFS=, read -ra tokens <<<"${p_problems:-unknown}"
+    for t in "${tokens[@]}"; do
+      if [[ "$t" =~ ^[A-Z][A-Z0-9_]*$ || "$t" == db=not_configured || "$t" == db=busy ||
+        "$t" =~ ^db=SQLITE_(CANTOPEN|READONLY|IOERR|CORRUPT)(_[A-Z_]+)?$ || "$t" =~ ^db=SQLITE_(FULL|NOTADB|PERM)$ ||
+        "$t" =~ ^db=E(ACCES|PERM|ROFS|NOSPC|DQUOT|IO|NOENT|NOTDIR)$ ]]; then
+        continue
+      fi
       image_fault=1
-    else
-      IFS=, read -ra tokens <<<"${p_problems:-unknown}"
-      for t in "${tokens[@]}"; do
-        if [[ "$t" =~ ^[A-Z][A-Z0-9_]*$ || "$t" == db=not_configured || "$t" == db=busy || "$t" =~ ^db=SQLITE_[A-Z_]+$ ]]; then
-          continue
-        fi
-        image_fault=1
-      done
-    fi
+    done
     if ((image_fault)); then
       echo "prod-verify: portal_ready=$p_ready portal_problems=${p_problems:-missing} (the image can cause or fix this)" >&2
       exit 1

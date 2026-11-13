@@ -13,7 +13,7 @@
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown> problems=<names>` read with the SMTP check), then check-sent
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check; `unsupported` is shown, no alarm), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -655,19 +655,22 @@ portal_line() {
     portal_ready
   fi
   echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
-  [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
+  [[ "$ac" == active && "$health" == healthy && "$img" == current && ( "$ready" == yes || "$ready" == unsupported ) ]]
 }
 
-# portal_ready: sets `ready` (yes|no|unknown) and `problems` (none|unknown|a comma list) in portal_line's scope from the
-# portal's own readiness route, read inside the container with the SMTP check (?smtp=1, weekly). Only fixed words reach
+# portal_ready: sets `ready` (yes|no|unknown|unsupported) and `problems` (none|unknown|a comma list) in portal_line's scope from the
+# portal's own readiness route, read inside the container with the SMTP check (?smtp=1, weekly); the fetch prints
+# `http=<status>` first, and http 401/404 with no `ready=` line is `unsupported` (an image without the route). The parser is
+# bound to deploy/ops/ad-ops-root by the shared fixtures in deploy/readiness-fixtures.ts. Only fixed words reach
 # the line: config names (^[A-Z][A-Z0-9_]*$), `db=<code>` and `smtp=<code>`; any other text is dropped. Readiness is
 # reported here, never part of the health command (liveness does not depend on it).
 portal_ready() {
   # shellcheck disable=SC2016 # JavaScript, not shell
-  local js='fetch("http://127.0.0.1:3000/api/health/ready?smtp=1",{signal:AbortSignal.timeout(45000)}).then(r=>r.text()).then(t=>process.stdout.write(t),()=>process.exit(1))'
-  local body="" l item names="" list=() n
+  local js='fetch("http://127.0.0.1:3000/api/health/ready?smtp=1",{signal:AbortSignal.timeout(45000)}).then(r=>r.text().then(t=>process.stdout.write("http="+r.status+"\n"+t)),()=>process.exit(1))'
+  local body="" l item names="" list=() n http=""
   body="$(run timeout 50 docker exec ai-digest-portal node -e "$js" 2>/dev/null | head -c 4000 || true)"
   local seen_ready=""
+  [[ "${body%%$'\n'*}" =~ ^http=([0-9]{3})$ ]] && http="${BASH_REMATCH[1]}"
   while IFS= read -r l; do
     case "$l" in
       ready=yes) seen_ready=yes ;;
@@ -696,6 +699,10 @@ portal_ready() {
   elif [[ "$seen_ready" == no ]]; then
     ready=no
     problems="${names:-unknown}"
+  elif [[ "$http" == 401 || "$http" == 404 ]]; then
+    # An image without the readiness route (the proxy gate answers 401, the router 404): shown, never an alarm.
+    ready=unsupported
+    problems=none
   fi
 }
 
