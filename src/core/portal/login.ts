@@ -14,6 +14,7 @@ import type { Db } from "../db/open";
 import { composeLoginMail } from "../mail/login-mail";
 import { createTransport, redactor, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
+import { logConfigProblems, portalLog } from "./log";
 
 type Env = Record<string, string | undefined>;
 
@@ -54,6 +55,9 @@ export function safeNextPath(raw: string | null | undefined): string {
 
 const out = (deps: LoginDeps) => deps.log ?? ((l: string) => console.log(l));
 const errOut = (deps: LoginDeps) => deps.logError ?? ((l: string) => console.error(l));
+const logDeps = (deps: LoginDeps) => ({ now: deps.now, logError: errOut(deps) });
+const SAFE_CODE = /^[A-Z][A-Z0-9_]{0,40}$/;
+const pick = (v: unknown, re: RegExp): string => (typeof v === "string" && re.test(v) ? v : "none");
 
 const isBusy = (e: unknown) => {
   const code = (e as { code?: unknown })?.code;
@@ -68,9 +72,7 @@ function open(env: Env, deps: LoginDeps): Opened {
   try {
     return { db: openPortalDb(env) };
   } catch (e) {
-    const code = (e as { code?: unknown })?.code;
-    const name = e instanceof Error ? e.name : "Error";
-    errOut(deps)(`portal: db=unavailable | ${name}${typeof code === "string" ? ` ${code}` : ""}`);
+    portalLog("db=unavailable", { error: e }, logDeps(deps));
     return { failure: isBusy(e) ? "busy" : "unavailable" };
   }
 }
@@ -81,7 +83,11 @@ export async function requestLoginLink(env: Env, input: { next?: string }, deps:
     return result;
   };
   const cfg = readPortalConfig(env);
-  if (!cfg.ok || portalDbPath(env) === null) return done("not_configured");
+  if (!cfg.ok || portalDbPath(env) === null) {
+    const problems = cfg.ok ? [] : cfg.problems;
+    logConfigProblems(portalDbPath(env) === null ? [...problems, "AI_DIGEST_ROOT"] : problems, logDeps(deps));
+    return done("not_configured");
+  }
   const now = (deps.now ?? (() => new Date()))();
   const opened = open(env, deps);
   if (!("db" in opened)) return done(opened.failure === "busy" ? "busy" : "failed");
@@ -92,7 +98,7 @@ export async function requestLoginLink(env: Env, input: { next?: string }, deps:
     if (recordLinkRequest(opened.db, now) === "throttled") return done("throttled");
     token = issueLoginToken(opened.db, now);
   } catch (e) {
-    errOut(deps)(`portal: login_link db error | ${e instanceof Error ? e.name : "Error"}`);
+    portalLog("login_link db error", { error: e }, logDeps(deps));
     return done(isBusy(e) ? "busy" : "failed");
   } finally {
     opened.db.close();
@@ -109,28 +115,48 @@ export async function requestLoginLink(env: Env, input: { next?: string }, deps:
   } catch (e) {
     const name = e instanceof Error ? e.name : "Error";
     const message = e instanceof Error ? e.message : "";
-    errOut(deps)(`portal: login_link send failed | ${redact(`${name}: ${message}`.slice(0, 200))}`);
+    const f = e as { code?: unknown; responseCode?: unknown; command?: unknown };
+    const command = typeof f.command === "string" ? (f.command.trim().split(/\s+/)[0] ?? "") : "";
+    portalLog(
+      "login_link send failed",
+      {
+        detail: `code=${pick(f.code, SAFE_CODE)} response=${typeof f.responseCode === "number" && /^\d{3}$/.test(String(f.responseCode)) ? f.responseCode : "none"} command=${pick(command, /^[A-Z]{2,10}$/)}`,
+        tail: redact(`${name}: ${message}`.slice(0, 200)),
+      },
+      logDeps(deps),
+    );
     return done("failed");
   }
   return done("sent");
 }
 
 export function confirmLoginLink(env: Env, token: string, deps: LoginDeps = {}): ConfirmResult {
+  let unavailable = false;
   const done = (r: ConfirmResult): ConfirmResult => {
-    out(deps)(`portal: login_confirm result=${r.ok ? "ok" : r.reason === "invalid" ? "invalid" : r.reason}`);
+    const word = r.ok ? "ok" : r.reason === "busy" && unavailable ? "unavailable" : r.reason;
+    out(deps)(`portal: login_confirm result=${word}`);
     return r;
   };
-  if (!readSessionConfig(env).ok) return done({ ok: false, reason: "not_configured" });
+  const session = readSessionConfig(env);
+  if (!session.ok) {
+    logConfigProblems(session.problems, logDeps(deps));
+    return done({ ok: false, reason: "not_configured" });
+  }
   if (typeof token !== "string" || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
     return done({ ok: false, reason: "invalid" });
   }
   const opened = open(env, deps);
-  if (!("db" in opened)) return done({ ok: false, reason: "busy" });
+  if (!("db" in opened)) {
+    unavailable = opened.failure === "unavailable";
+    return done({ ok: false, reason: "busy" });
+  }
   try {
-    const session = consumeLoginToken(opened.db, token, (deps.now ?? (() => new Date()))());
-    if (session === null) return done({ ok: false, reason: "invalid" });
-    return done({ ok: true, sessionToken: session, maxAgeSeconds: SESSION_DAYS * 24 * 3600 });
-  } catch {
+    const sessionToken = consumeLoginToken(opened.db, token, (deps.now ?? (() => new Date()))());
+    if (sessionToken === null) return done({ ok: false, reason: "invalid" });
+    return done({ ok: true, sessionToken, maxAgeSeconds: SESSION_DAYS * 24 * 3600 });
+  } catch (e) {
+    portalLog("login_confirm db error", { error: e }, logDeps(deps));
+    unavailable = !isBusy(e);
     return done({ ok: false, reason: "busy" });
   } finally {
     opened.db.close();
@@ -139,14 +165,18 @@ export function confirmLoginLink(env: Env, token: string, deps: LoginDeps = {}):
 
 /** True only for a live session; any configuration or database problem is false (fail closed). */
 export function hasSession(env: Env, token: string, deps: LoginDeps = {}): boolean {
-  if (!readSessionConfig(env).ok || typeof token !== "string" || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
+  const cfg = readSessionConfig(env);
+  if (!cfg.ok) {
+    logConfigProblems(cfg.problems, logDeps(deps));
     return false;
   }
+  if (typeof token !== "string" || token.length === 0 || token.length > MAX_TOKEN_LENGTH) return false;
   const opened = open(env, deps);
   if (!("db" in opened)) return false;
   try {
     return findSession(opened.db, token, (deps.now ?? (() => new Date()))());
-  } catch {
+  } catch (e) {
+    portalLog("session_check db error", { error: e }, logDeps(deps));
     return false;
   } finally {
     opened.db.close();
@@ -159,7 +189,8 @@ export function endSession(env: Env, token: string, deps: LoginDeps = {}): void 
   if (!("db" in opened)) return;
   try {
     deleteSession(opened.db, token);
-  } catch {
+  } catch (e) {
+    portalLog("logout db error", { error: e }, logDeps(deps));
     // fail closed: the cookie is cleared by the caller either way
   } finally {
     opened.db.close();

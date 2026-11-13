@@ -82,13 +82,14 @@ export function readMailConfig(
 
 export interface MailTransport {
   verify(): Promise<unknown>;
+  close?(): void;
   sendMail(message: { from: string; to: string; subject: string; text: string; html: string }): Promise<unknown>;
 }
 
 /** `logger` and `debug` stay unset on purpose: they would log the AUTH exchange. */
 export function createTransport(
   config: TransportConfig,
-  extra: { tls?: object; socketTimeout?: number } = {},
+  extra: { tls?: object; socketTimeout?: number; connectionTimeout?: number; greetingTimeout?: number } = {},
 ): MailTransport {
   return nodemailer.createTransport({
     host: config.host,
@@ -96,8 +97,8 @@ export function createTransport(
     secure: config.secure,
     requireTLS: config.requireTLS,
     auth: { user: config.user, pass: config.pass },
-    connectionTimeout: 30_000,
-    greetingTimeout: 30_000,
+    connectionTimeout: extra.connectionTimeout ?? 30_000,
+    greetingTimeout: extra.greetingTimeout ?? 30_000,
     socketTimeout: extra.socketTimeout ?? 60_000,
     ...(extra.tls ? { tls: extra.tls } : {}),
   });

@@ -7,29 +7,44 @@ export type Db = Database.Database;
 
 const MIGRATION_NAME = /^(\d{4})_[a-z0-9_]+\.sql$/;
 
+/** An Error carrying a stable `code`, so readiness and the logs can name the fault without printing its message. */
+function coded(message: string, code: string, cause?: unknown): Error {
+  const err = new Error(message, cause === undefined ? undefined : { cause });
+  (err as { code?: string }).code = code;
+  return err;
+}
+
+/** Lists the `.sql` files of a track; a missing directory is `MIGRATIONS_MISSING`. */
+function listMigrations(migrationsDir: string): string[] {
+  try {
+    return readdirSync(/*turbopackIgnore: true*/ migrationsDir).filter((f) => f.endsWith(".sql"));
+  } catch (e) {
+    if ((e as { code?: unknown })?.code === "ENOENT") throw coded("migrations directory is missing", "MIGRATIONS_MISSING", e);
+    throw e;
+  }
+}
+
 const defaultMigrationsDir = join(dirname(fileURLToPath(import.meta.url)), "migrations");
 
 /** Number of migration files the code ships (the highest `user_version` this code accepts). */
 export function migrationCount(migrationsDir: string = defaultMigrationsDir): number {
-  return readdirSync(/*turbopackIgnore: true*/ migrationsDir).filter((f) => f.endsWith(".sql")).length;
+  return listMigrations(migrationsDir).length;
 }
 
 /** Applies pending `NNNN_name.sql` files; returns how many were applied. */
 export function migrate(db: Db, migrationsDir: string = defaultMigrationsDir): number {
-  const files = readdirSync(/*turbopackIgnore: true*/ migrationsDir)
-    .filter((f) => f.endsWith(".sql"))
-    .sort();
+  const files = listMigrations(migrationsDir).sort();
   files.forEach((file, index) => {
     const match = MIGRATION_NAME.exec(file);
-    if (!match) throw new Error(`bad migration file name: ${file}`);
+    if (!match) throw coded(`bad migration file name: ${file}`, "MIGRATION_NAME");
     if (Number(match[1]) !== index + 1) {
-      throw new Error(`migration gap: expected ${String(index + 1).padStart(4, "0")}, found ${file}`);
+      throw coded(`migration gap: expected ${String(index + 1).padStart(4, "0")}, found ${file}`, "MIGRATION_GAP");
     }
   });
 
   const current = db.pragma("user_version", { simple: true }) as number;
   if (current > files.length) {
-    throw new Error(`database version ${current} is newer than the code (${files.length} migrations)`);
+    throw coded(`database version ${current} is newer than the code (${files.length} migrations)`, "DB_TOO_NEW");
   }
 
   let applied = 0;
