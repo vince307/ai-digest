@@ -407,24 +407,24 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 
 #### Manual
 
-- [ ] 1.7 [reviewer] App path still openPortalDb; no app, proxy, log or migration file in the diff; image-smoke regex only
-- [ ] 1.8 [reviewer] Only write is the rolled-back user_version pragma; rollback and close in finally; busy_timeout ≤ 5000
+- [x] 1.7 [reviewer] App path still openPortalDb; no app, proxy, log or migration file in the diff; image-smoke regex only — d90cec7
+- [x] 1.8 [reviewer] Only write is the rolled-back user_version pragma; rollback and close in finally; busy_timeout ≤ 5000 — d90cec7
 - [ ] 1.9 [reviewer] (CI at ship) image log has the readiness PASS line, portal.db user_version 1 and ALL PASSED
 
 ### Phase 2: Parsers, OB-66 and the prod-verify classification; shared fixtures, runbook and seam sweep
 
 #### Automated
 
-- [x] 2.1 Red first: fixture loops, prod-verify allowlist and git cases, wrapper unsupported case fail before the change
+- [x] 2.1 Red first: fixture loops, prod-verify allowlist and git cases, wrapper unsupported case fail before the change — 2a5ef1f
 - [x] 2.2 Deliberate breaks red then restored (blanket SQLITE_*, http condition, unsupported alarm, inverted git check) — 2a5ef1f
-- [x] 2.3 install-ops container test ALL PASSED; shellcheck exits 0
+- [x] 2.3 install-ops container test ALL PASSED; shellcheck exits 0 — 2a5ef1f
 - [x] 2.4 Seam sweep done; findings fixed or written to follow-ups with a trigger — 2a5ef1f
 - [x] 2.5 validate-rule-files passes after the AGENTS.md edit — 2a5ef1f
 - [x] 2.6 Local gate green; Vitest Phase 1 count + 0 files — 2a5ef1f
 
 #### Manual
 
-- [ ] 2.7 [reviewer] Fetch argv fixed, timeouts unchanged, cmd_status and cmd_runs untouched; not-enabled line unchanged
+- [x] 2.7 [reviewer] Fetch argv fixed, timeouts unchanged, cmd_status and cmd_runs untouched; not-enabled line unchanged — d90cec7
 - [ ] 2.8 [reviewer] (CI at ship) ops-check log has status works, systemd units verified, ad-ops runs and ALL PASSED
 - [ ] 2.9 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
 - [ ] 2.10 [human] Deploy build smoke on native amd64 shows the readiness PASS line and ALL PASSED

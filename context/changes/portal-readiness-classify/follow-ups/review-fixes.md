@@ -29,3 +29,19 @@ Trigger: the first observed `db=EROFS` on the server, or the maintainer's § 16 
 ### Old test word `db=version_mismatch` in `scripts/prod-verify.test.ts`
 It is no longer emitted by `readiness.ts`; the case still proves "unknown token is the image's".
 Trigger: next edit of that `it.each` list.
+
+## Added by impl-review (2026-11-13)
+
+### Transaction-control statements in a migration file would escape the probe's ROLLBACK
+`src/core/db/open.ts` `probeDatabase` runs pending files through `applyMigrationFile` inside `BEGIN IMMEDIATE … ROLLBACK`;
+a file with `COMMIT`, `BEGIN`, `END` or `VACUUM` would commit (or fail) the outer transaction, so the probe would persist
+a migration. No shipped file has one today (engine 0001–0008, portal 0001). Cheap guard: refuse such statements in
+`validatedTrack`, or a test that greps the tracks.
+Trigger: the first new file in `src/core/db/portal-migrations/` (0002), or any migration that needs `VACUUM`.
+
+### Rare codes default to the image class
+`readiness.ts` `dbWord` passes every `E*`, `ERR_*` and `SQLITE_*` code through; `scripts/prod-verify.sh` calls only the
+allowlist external, so `db=EMFILE`, `db=ENFILE`, `db=EBUSY`, `db=SQLITE_PROTOCOL`, `db=SQLITE_NOMEM` roll back (by design,
+plan Open Risks). Grep-driven list checked in impl-review: every word `src/` can emit passes both parsers' filter
+(`^[A-Za-z_]{1,32}$`) and lands in exactly one class.
+Trigger: the first of these codes seen live in `portal_problems=` or a `portal:` log line.
