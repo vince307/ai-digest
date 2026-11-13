@@ -742,12 +742,12 @@ undo.
 
 #### Automated
 
-- [ ] 3.1 Build exits 0; portal-local smoke 3100 passes unchanged; port free
-- [ ] 3.2 Full Playwright suite passes from cold start with the extended seed (baseline + delta); ports 3102 and 3103 free
-- [ ] 3.3 No better-sqlite3 or SQL in src/app or src/components; no use client in items or components
-- [ ] 3.4 Deliberate breaks (no requireSession with /items allowlisted, nav without Materiały) go red and are restored; meta-check recorded
-- [ ] 3.5 format:check covers the new files
-- [ ] 3.6 Local gate green including e2e (baseline + delta)
+- [x] 3.1 Build exits 0; portal-local smoke 3100 passes unchanged; port free
+- [x] 3.2 Full Playwright suite passes from cold start with the extended seed (baseline + delta); ports 3102 and 3103 free
+- [x] 3.3 No better-sqlite3 or SQL in src/app or src/components; no use client in items or components
+- [x] 3.4 Deliberate breaks (no requireSession with /items allowlisted, nav without Materiały) go red and are restored; meta-check recorded
+- [x] 3.5 format:check covers the new files
+- [x] 3.6 Local gate green including e2e (baseline + delta)
 
 #### Manual
 

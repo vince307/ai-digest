@@ -22,3 +22,20 @@ export function formatWarsawDay(value: string | Date): string {
   const text = longDay.format(new Date(value));
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+const dateParts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "numeric", year: "numeric" });
+
+/** `8 lis 2026`: the Warsaw calendar day of a moment, short Polish month. */
+export function formatWarsawDate(value: string | Date): string {
+  const p = Object.fromEntries(dateParts.formatToParts(new Date(value)).map((x) => [x.type, x.value]));
+  return `${Number(p.day)} ${MONTHS[Number(p.month) - 1]} ${p.year}`;
+}
+
+/** `12:34` or `1:02:03` for a duration in seconds. */
+export function formatDuration(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}

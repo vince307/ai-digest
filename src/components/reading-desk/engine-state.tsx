@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/reading-desk/primitives";
+import { EmptyState } from "./primitives";
 
 /**
  * The two states in which the engine's data cannot be shown.

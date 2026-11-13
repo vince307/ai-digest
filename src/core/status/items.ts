@@ -34,6 +34,8 @@ export interface ItemView {
   state: ItemState;
   verdict: ItemVerdict;
   tags: string[];
+  /** The one-line takeaway of a ready item, else null. */
+  tldr: string | null;
   /** A post whose stored text is a fragment. */
   partial: boolean;
 }
@@ -111,6 +113,7 @@ function build(r: BrowseRow, labels: Map<string, string>): Built {
       state: stateOf(cls),
       verdict: itemVerdict(cls, summary ?? undefined),
       tags: summary?.tags ?? [],
+      tldr: summary?.tldr ?? null,
       partial: r.kind === "post" && r.textComplete === 0,
     },
   };

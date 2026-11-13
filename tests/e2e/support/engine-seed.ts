@@ -7,12 +7,23 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDigestStore } from "../../../src/core/db/digests";
 import { createItemStore, type NewItem } from "../../../src/core/db/items";
 import { openDatabase } from "../../../src/core/db/open";
+import { createPostTextStore } from "../../../src/core/db/post-texts";
 import { createSourceHealthStore } from "../../../src/core/db/source-health";
 import { createSummaryStore } from "../../../src/core/db/summaries";
 import { createTranscriptStore } from "../../../src/core/db/transcripts";
-import { SEED_APP_TAG, SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_SOURCES } from "./seed-constants";
+import { isoWeek } from "../../../src/core/digest/week";
+import {
+  SEED_APP_TAG,
+  SEED_CHANNEL_ID,
+  SEED_DAILY_REASON,
+  SEED_FAILURE_REASON,
+  SEED_GONE_CHANNEL_ID,
+  SEED_ITEMS,
+  SEED_SOURCES,
+} from "./seed-constants";
 import { engineDbPath } from "../../../src/core/paths";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -43,6 +54,11 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
   assertSafeRoot(root);
   mkdirSync(join(root, "data"), { recursive: true });
   writeFileSync(join(root, "sources.yaml"), YAML);
+  // The handle cache the engine writes; the portal maps a video's channel id to the handle through it.
+  writeFileSync(
+    join(root, "data", "channels.json"),
+    JSON.stringify({ [SEED_SOURCES.steady]: { channelId: SEED_CHANNEL_ID, uploadsPlaylistId: "UUe2esteady" } }),
+  );
   const db = openDatabase(engineDbPath(root));
   try {
     if (opts.variant === "empty") return;
@@ -54,7 +70,7 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
     const summaries = createSummaryStore(db);
     const video = (id: string): NewItem => ({
       id,
-      sourceId: SEED_SOURCES.steady,
+      sourceId: SEED_CHANNEL_ID,
       title: `E2E video ${id}`,
       url: `https://www.youtube.com/watch?v=${id}`,
       publishedAt: published,
@@ -95,6 +111,78 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
     items.insertItem(video("e2eVidTrWait")); // no transcript yet
     items.insertItem(video("e2eVidBlockd")); // blocked once: waiting, under the attempt limit
     transcripts.recordAttempt("e2eVidBlockd", { status: "blocked" }, seen);
+
+    // Item variants for the list and the detail page, all through the engine's stores.
+    const day = 86_400_000;
+    const digests = createDigestStore(db);
+    const thisWeek = isoWeek(new Date(now.getTime() - 7 * day)).label;
+    const lastYear = isoWeek(new Date(now.getTime() - 400 * day)).label;
+    const save = (itemId: string, tldr: string, verdict: "watch" | "skim" | "skip", tags: string[]) =>
+      summaries.save({
+        itemId,
+        summary: {
+          tldr,
+          whats_new: ["Pierwsza nowość", "Druga nowość"],
+          for_whom: "Dla osób piszących agentów",
+          verdict,
+          verdict_reason: `Powód: ${verdict}`,
+          highlights: [{ t: "01:05", note: "Ważny moment" }],
+          tags,
+        },
+        model: "e2e",
+        promptSha256: "e2e",
+        inputChars: 1,
+        trimmed: false,
+        usage: null,
+        costUsd: null,
+        createdAt: seen,
+      });
+    const vid = (over: Partial<NewItem> & { id: string }) => items.insertItem({ ...video(over.id), ...over });
+    const post = (id: string, title: string) =>
+      items.insertItem({
+        ...video(id),
+        kind: "post",
+        sourceId: SEED_SOURCES.never,
+        title,
+        url: `https://fresh.e2e.invalid/${id}`,
+        durationSec: null,
+      });
+    vid({ id: SEED_ITEMS.claimedThisYear.id, title: SEED_ITEMS.claimedThisYear.title });
+    transcripts.recordAttempt(SEED_ITEMS.claimedThisYear.id, okTranscript, seen);
+    save(SEED_ITEMS.claimedThisYear.id, SEED_ITEMS.diacriticsTldr, "watch", [SEED_ITEMS.tagA, SEED_ITEMS.tagB]);
+    digests.saveDigest(thisWeek, `digest/${thisWeek}.md`, now);
+    digests.claim(thisWeek, [{ id: SEED_ITEMS.claimedThisYear.id, section: "summary" }], now);
+    vid({
+      id: SEED_ITEMS.claimedLastYear.id,
+      title: SEED_ITEMS.claimedLastYear.title,
+      publishedAt: iso(new Date(now.getTime() - 400 * day)),
+    });
+    transcripts.recordAttempt(SEED_ITEMS.claimedLastYear.id, okTranscript, seen);
+    save(SEED_ITEMS.claimedLastYear.id, "Stary materiał", "skip", [SEED_ITEMS.tagB]);
+    digests.saveDigest(lastYear, `digest/${lastYear}.md`, now);
+    digests.claim(lastYear, [{ id: SEED_ITEMS.claimedLastYear.id, section: "summary" }], now);
+    post(SEED_ITEMS.postPartial.id, SEED_ITEMS.postPartial.title);
+    createPostTextStore(db).insert({
+      itemId: SEED_ITEMS.postPartial.id,
+      origin: "feed",
+      complete: false,
+      text: "Fragment wpisu z feedu.",
+      fetchedAt: seen,
+      detail: null,
+    });
+    save(SEED_ITEMS.postPartial.id, "Wpis o agentach", "skim", [SEED_ITEMS.tagA]);
+    vid({ id: SEED_ITEMS.exhausted.id, title: SEED_ITEMS.exhausted.title });
+    transcripts.recordAttempt(SEED_ITEMS.exhausted.id, okTranscript, seen);
+    for (let i = 0; i < 3; i++) summaries.recordFailure(SEED_ITEMS.exhausted.id, "model said no", seen);
+    vid({
+      id: SEED_ITEMS.noCaptionsOld.id,
+      title: SEED_ITEMS.noCaptionsOld.title,
+      publishedAt: iso(new Date(now.getTime() - 9 * day)),
+    });
+    transcripts.recordAttempt(SEED_ITEMS.noCaptionsOld.id, { status: "no_captions" }, seen);
+    vid({ id: SEED_ITEMS.gone.id, title: SEED_ITEMS.gone.title, sourceId: SEED_GONE_CHANNEL_ID });
+    transcripts.recordAttempt(SEED_ITEMS.gone.id, okTranscript, seen);
+    save(SEED_ITEMS.gone.id, "Źródło usunięte z konfiguracji", "skim", [SEED_ITEMS.tagB]);
 
     createSourceHealthStore(db).record(
       [

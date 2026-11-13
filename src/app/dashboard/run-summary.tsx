@@ -1,7 +1,7 @@
 import { EmptyState } from "@/components/reading-desk/primitives";
 import { formatWarsaw } from "../../core/status/format";
 import { runOutcome, type RunOutcome, type RunStatus, type RunView } from "../../core/status/runs";
-import { EngineState } from "./engine-state";
+import { EngineState } from "@/components/reading-desk/engine-state";
 import { AlertTriangle, CheckIcon, XCircle } from "./icons";
 
 // DESIGN-GAP: the kit names no run kinds or result words (SCREENS.md says "Zakończono / częściowy / błąd");

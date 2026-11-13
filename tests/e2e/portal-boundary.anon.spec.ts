@@ -4,6 +4,7 @@
 // state waits only. Project `anon` (no storageState). Link requests: 2 here (throttle 3 per 15 min, setup uses 1).
 // Not covered here (own tests): token hashing/expiry/throttle in src/core/db/portal-auth.test.ts, src/core/portal/login.test.ts.
 import { expect, test } from "@playwright/test";
+import { SEED_ITEMS } from "./support/seed-constants";
 import { mailCount, waitForLinkAfter } from "./support/mailbox";
 
 test("portal-boundary: a deep path without a session shows the login screen and the API answers 401", async ({
@@ -17,6 +18,14 @@ test("portal-boundary: a deep path without a session shows the login screen and 
 
   const res = await request.get("/api/anything");
   expect(res.status()).toBe(401);
+});
+
+test("portal-boundary: the item list without a session shows the login screen and no item", async ({ page }) => {
+  await page.goto("/items");
+  await expect(page).toHaveURL(/\/login\?next=%2Fitems$/);
+  await expect(page.getByRole("button", { name: "Wyślij link logowania" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(SEED_ITEMS.claimedThisYear.title);
+  await expect(page.getByRole("heading", { name: "Materiały" })).toHaveCount(0);
 });
 
 // The login links come from one mailbox and a new request invalidates the older link, so these run one after another.

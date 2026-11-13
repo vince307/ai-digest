@@ -2,21 +2,18 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/reading-desk/primitives";
+import { NAV_LINKS } from "@/components/reading-desk/nav";
 import { TopNav } from "@/components/reading-desk/top-nav";
 import { readEngineStatus } from "../core/status/dashboard";
 import { formatWarsawDay } from "../core/status/format";
 import { readRunStatus } from "../core/status/runs";
 import { nextDigestAt, SCHEDULE } from "../core/status/schedule";
-import { EngineState } from "./dashboard/engine-state";
+import { EngineState } from "@/components/reading-desk/engine-state";
 import { QueueSentences } from "./dashboard/queue-sentences";
 import { RunSummary } from "./dashboard/run-summary";
 import { SourceList } from "./dashboard/source-list";
 import { logout } from "./logout";
 import { requireSession } from "./session";
-
-// DESIGN-GAP: the kit has no sign-out control; a ghost „Wyloguj” button at the right end of the nav row is chosen
-// (change.md DESIGN-GAP 6/8), and the nav lists only „Przegląd” (the other screens do not exist yet).
-const LINKS: [{ href: string; label: string }] = [{ href: "/", label: "Przegląd" }];
 
 /** The only reader of the engine on this page: a request-time, session-checked, read-only pass. */
 async function Dashboard() {
@@ -63,7 +60,7 @@ export default function Home() {
     <>
       <TopNav
         active="/"
-        links={LINKS}
+        links={NAV_LINKS}
         end={
           <form action={logout}>
             <Button type="submit" variant="ghost" size="sm" className="h-11">
