@@ -7,3 +7,5 @@ export const SEED_SOURCES = {
 } as const;
 export const SEED_FAILURE_REASON = "HTTP 500 e2e";
 export const SEED_DAILY_REASON = "transcripts-failed";
+// The image tag every seeded run record carries (40 hex, the `record-run --tag` grammar); the dashboard shows 7.
+export const SEED_APP_TAG = "e2e0".repeat(10);

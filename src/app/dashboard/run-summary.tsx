@@ -55,6 +55,7 @@ function RunLine({ label, mode, run }: { label: string; mode: string; run: RunVi
           {word}
         </span>
         <span className="text-small text-text-muted">{formatWarsaw(run.endedAt)}</span>
+        {run.appTag && <span className="font-mono text-small text-text-muted">{run.appTag.slice(0, 7)}</span>}
       </p>
       {details.length > 0 && (
         <ul className="mt-1 space-y-1">

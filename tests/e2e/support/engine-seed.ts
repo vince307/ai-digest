@@ -12,7 +12,7 @@ import { openDatabase } from "../../../src/core/db/open";
 import { createSourceHealthStore } from "../../../src/core/db/source-health";
 import { createSummaryStore } from "../../../src/core/db/summaries";
 import { createTranscriptStore } from "../../../src/core/db/transcripts";
-import { SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_SOURCES } from "./seed-constants";
+import { SEED_APP_TAG, SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_SOURCES } from "./seed-constants";
 import { engineDbPath } from "../../../src/core/paths";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -109,7 +109,7 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
   }
 
   const t = Math.floor(Date.now() / 1000);
-  const tag = "e2e0".repeat(10);
+  const tag = SEED_APP_TAG;
   const record = (args: string[]) =>
     execFileSync("pnpm", ["exec", "tsx", "src/core/cli.ts", "record-run", "--tag", tag, ...args], {
       cwd: REPO,

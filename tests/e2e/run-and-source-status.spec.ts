@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_SOURCES } from "./support/seed-constants";
+import { SEED_APP_TAG, SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_SOURCES } from "./support/seed-constants";
 
 interface Expected {
   watch: number;
@@ -41,6 +41,8 @@ test("dashboard-matches-engine: run results and source states come from the engi
   const daily = runs.getByRole("listitem").filter({ hasText: "Dzienny" });
   await expect(daily).toContainText("Błąd");
   await expect(daily).toContainText(SEED_DAILY_REASON);
+  // The run carries the image it ran on (audit-fixes-batch PL-3, narrowed): the short tag of the record.
+  await expect(daily).toContainText(SEED_APP_TAG.slice(0, 7));
   await expect(runs.getByRole("listitem").filter({ hasText: "Piątkowy" })).toContainText("Zakończono");
   await expect(runs.getByRole("listitem").filter({ hasText: "Kontrola" })).toContainText("Błąd");
 
