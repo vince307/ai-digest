@@ -1,11 +1,23 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
-// No env file is loaded: the portal needs no secret before S-01, and `.env` holds the engine's real keys.
+// No env file is loaded by Playwright, but the standalone server reads the repo `.env` (real keys): so the portal
+// entry below sets every mail and portal variable explicitly, pointing at the test-only SMTP sink.
 // 3102 is the E2E port from the autonomous-run profile (3000 and 4321 are the maintainer's, 3100 the gate,
 // 3101 the visual gate). E2E_PORT overrides it when that port is taken on this machine.
 const PORT = Number(process.env.E2E_PORT ?? 3102);
 // `scripts/portal-local.sh serve` binds the standalone server to 127.0.0.1 only.
 const baseURL = `http://127.0.0.1:${PORT}`;
+const SINK_PORT = PORT + 1;
+// Profile § 3: the maintainer's ports are never used, also not through E2E_PORT.
+for (const p of [PORT, SINK_PORT]) {
+  if (p === 3000 || p === 4321) throw new Error(`playwright.config: port ${p} is protected`);
+}
+// One run directory (database root and mailbox); workers and webServer processes inherit it through the env.
+process.env.AI_DIGEST_E2E_DIR ??= mkdtempSync(join(tmpdir(), "ai-digest-e2e-"));
+const RUN_DIR = process.env.AI_DIGEST_E2E_DIR;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -20,13 +32,49 @@ export default defineConfig({
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
-  // auth: none until S-01 adds the login flow (then a `setup` project and storageState come here).
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    // Production-like: the Next.js standalone build served the way the image serves it.
-    command: `pnpm build && scripts/portal-local.sh serve ${PORT}`,
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-  },
+  projects: [
+    { name: "setup", testMatch: /.*\.setup\.ts/ },
+    {
+      name: "chromium",
+      testIgnore: /.*\.anon\.spec\.ts/,
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.
+    {
+      name: "anon",
+      testMatch: /.*\.anon\.spec\.ts/,
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+  ],
+  webServer: [
+    {
+      // Test-only SMTP sink: writes each mail to $AI_DIGEST_E2E_DIR/mail.
+      command: `pnpm exec tsx tests/e2e/support/smtp-sink.ts ${SINK_PORT}`,
+      port: SINK_PORT,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      // Production-like: the Next.js standalone build served the way the image serves it.
+      command: `pnpm build && scripts/portal-local.sh serve ${PORT}`,
+      url: baseURL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+      env: {
+        AI_DIGEST_ROOT: join(RUN_DIR, "root"),
+        SMTP_HOST: "127.0.0.1",
+        SMTP_PORT: String(SINK_PORT),
+        SMTP_USER: "e2e-user",
+        SMTP_PASS: "e2e-pass",
+        MAIL_FROM: "portal@e2e.invalid",
+        MAIL_TO: "unused@e2e.invalid",
+        PORTAL_LOGIN_EMAIL: "owner@e2e.invalid",
+        PORTAL_PUBLIC_URL: baseURL,
+        // The sink presents Node's self-signed certificate; E2E env only, never a product setting.
+        NODE_TLS_REJECT_UNAUTHORIZED: "0",
+      },
+    },
+  ],
 });
