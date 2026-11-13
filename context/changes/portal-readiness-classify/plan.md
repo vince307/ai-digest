@@ -416,11 +416,11 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 #### Automated
 
 - [x] 2.1 Red first: fixture loops, prod-verify allowlist and git cases, wrapper unsupported case fail before the change
-- [x] 2.2 Deliberate breaks red then restored (blanket SQLITE_*, http condition, unsupported alarm, inverted git check)
+- [x] 2.2 Deliberate breaks red then restored (blanket SQLITE_*, http condition, unsupported alarm, inverted git check) — 2a5ef1f
 - [x] 2.3 install-ops container test ALL PASSED; shellcheck exits 0
-- [x] 2.4 Seam sweep done; findings fixed or written to follow-ups with a trigger
-- [x] 2.5 validate-rule-files passes after the AGENTS.md edit
-- [x] 2.6 Local gate green; Vitest Phase 1 count + 0 files
+- [x] 2.4 Seam sweep done; findings fixed or written to follow-ups with a trigger — 2a5ef1f
+- [x] 2.5 validate-rule-files passes after the AGENTS.md edit — 2a5ef1f
+- [x] 2.6 Local gate green; Vitest Phase 1 count + 0 files — 2a5ef1f
 
 #### Manual
 
