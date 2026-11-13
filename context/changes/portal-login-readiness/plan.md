@@ -594,13 +594,13 @@ exit 3 (new code, external portal fault, no rollback).
 
 #### Automated
 
-- [x] 3.1 Red first: new wrapper and unit cases fail before the change
-- [x] 3.2 Green: vitest deploy/systemd passes
-- [x] 3.3 Deliberate breaks red then restored (--rm, smoke health_js copy, problems filter, portal-stopped exit)
-- [x] 3.4 Native arm64 proof: exit 137 and a health-kill line in docker logs; absent without the write
-- [x] 3.5 Image built and smoked with both new PASS lines and ALL PASSED
-- [x] 3.6 install-ops container test ALL PASSED; shellcheck exits 0
-- [x] 3.7 Local gate green; Vitest Phase 2 count + 0 files
+- [x] 3.1 Red first: new wrapper and unit cases fail before the change — ebdd92f
+- [x] 3.2 Green: vitest deploy/systemd passes — ebdd92f
+- [x] 3.3 Deliberate breaks red then restored (--rm, smoke health_js copy, problems filter, portal-stopped exit) — ebdd92f
+- [x] 3.4 Native arm64 proof: exit 137 and a health-kill line in docker logs; absent without the write — ebdd92f
+- [x] 3.5 Image built and smoked with both new PASS lines and ALL PASSED — ebdd92f
+- [x] 3.6 install-ops container test ALL PASSED; shellcheck exits 0 — ebdd92f
+- [x] 3.7 Local gate green; Vitest Phase 2 count + 0 files — ebdd92f
 
 #### Manual
 
