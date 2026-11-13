@@ -792,10 +792,10 @@ undo.
 
 #### Automated
 
-- [ ] 6.1 items-browse-matches-engine and items-only-after-login specs pass alone, then the full suite passes (e2e baseline + delta)
-- [ ] 6.2 Deliberate breaks (waiting as skip, last row dropped, detail allowlisted, proxy 404 check removed) each turn only their own test red and are restored
-- [ ] 6.3 Ports 3102 and 3103 free after the suite
-- [ ] 6.4 Local gate green including e2e
+- [x] 6.1 items-browse-matches-engine and items-only-after-login specs pass alone, then the full suite passes (e2e baseline + delta) — b549aba
+- [x] 6.2 Deliberate breaks (waiting as skip, last row dropped, detail allowlisted, proxy 404 check removed) each turn only their own test red and are restored — b549aba
+- [x] 6.3 Ports 3102 and 3103 free after the suite — b549aba
+- [x] 6.4 Local gate green including e2e — b549aba
 
 #### Manual
 
