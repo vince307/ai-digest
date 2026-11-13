@@ -753,7 +753,7 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Manual
 
-- [ ] 1.5 [reviewer] No raw token column; UTC ISO times; short synchronous transactions only
+- [x] 1.5 [reviewer] No raw token column; UTC ISO times; short synchronous transactions only — impl-review 2026-11-13
 
 ### Phase 2: Login link mail, portal config and login operations
 
@@ -766,7 +766,7 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Manual
 
-- [ ] 2.5 [reviewer] DESIGN-GAP 5 comment on the login mail; no MAIL_TO on the login path; operations free of Next imports
+- [x] 2.5 [reviewer] DESIGN-GAP 5 comment on the login mail; no MAIL_TO on the login path; operations free of Next imports — impl-review 2026-11-13
 
 ### Phase 3: Gate, routes and login UI (proxy, `/login`, `/login/verify`, logout), smokes and image source copy
 
@@ -775,7 +775,7 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 - [x] 3.1 Build exits 0 without whole-project tracing; standalone has both migration tracks and no data dir; build writes nothing under data/ — f472ec7
 - [x] 3.2 portal-local smoke 3100 prints redirect, login-render and asset PASS lines; port free; portal-local tests incl. stale reuse pass — f472ec7
 - [x] 3.3 Live check with scratchpad root: /api/anything 401, /api/health ok, bogus cookie redirects to /login; port free — f472ec7
-- [ ] 3.4 Deliberate breaks (/ allowlisted, tracing includes removed) go red and are restored; meta-check recorded
+- [x] 3.4 Deliberate breaks (/ allowlisted, tracing includes removed) go red and are restored; meta-check recorded — impl-review 2026-11-13: `/` allowlisted turns the smoke red; the tracing-include break cannot go red (Turbopack traces both dirs itself), substituted by the image-smoke `portal.db user_version 1` line proven red by P5 on an image without the migrations
 - [x] 3.5 format:check covers the new paths; audit-prod exits 0 with the new deps — f472ec7
 - [x] 3.6 Local gate green including e2e (seed against the login screen) — f472ec7
 
@@ -783,7 +783,7 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 - [ ] 3.7 [visual] Login idle, pending, link sent, throttled, not configured, verify confirm, invalid/used link, logged-in shell with logout at 1280 px and ~400 px
 - [ ] 3.8 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–6 incl. the login mail
-- [ ] 3.9 [reviewer] No src/core import in client files; actions re-check the session; no raw hex; health handler unchanged
+- [x] 3.9 [reviewer] No src/core import in client files; actions re-check the session; no raw hex; health handler unchanged — impl-review 2026-11-13
 
 ### Phase 4: E2E harness — SMTP sink webServer, auth `setup` project, authenticated seed
 
@@ -797,7 +797,7 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Manual
 
-- [ ] 4.6 [reviewer] Sink stays dev-only (smtp-server not in the image); playwright/.auth uncommitted
+- [x] 4.6 [reviewer] Sink stays dev-only (smtp-server not in the image); playwright/.auth uncommitted — impl-review 2026-11-13
 
 ### Phase 5: Server wiring, image DB proof, runbook, docs, profile, follow-ups and seam sweep
 
@@ -833,4 +833,4 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Manual
 
-- [ ] 6.5 [reviewer] Role-based locators, state waits, no fixed sleeps; no test-only product path
+- [x] 6.5 [reviewer] Role-based locators, state waits, no fixed sleeps; no test-only product path — impl-review 2026-11-13

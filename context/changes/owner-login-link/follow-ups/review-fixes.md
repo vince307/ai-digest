@@ -16,3 +16,9 @@ Deferred from the slice; each carries a `Trigger:` line.
 
 5. Playwright is not a `scripts/ci-local.sh` job; the suite needs ports 3102 and 3103 (sink) free and a cold build.
    Trigger: next change to scripts/ci-local.sh
+
+6. Impl-review F3: `src/core/portal/login.ts` `open` (used by `hasSession` from `src/proxy.ts` `proxy`) opens `portal.db`, runs the pragmas and `migrate` and closes it on every request with a session cookie; plan § Performance Considerations asked for one module-level handle per process. A misconfigured state dir also prints one `portal: db=unavailable` line per request. Keep one handle per path, migrated once, reopened after an error.
+   Trigger: S-02
+
+7. Impl-review F7 and F9: anchor and escape the `src/proxy.ts` `config.matcher` exclusions (`icon.svg`, `fonts/` match as prefixes with an unescaped dot), and add the dot-segment form `next=/.//example.com` to `tests/e2e/portal-boundary.anon.spec.ts` (`portal-boundary: a verify link with an external next never leaves the portal`).
+   Trigger: next change to src/proxy.ts or tests/e2e/portal-boundary.anon.spec.ts
