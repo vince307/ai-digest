@@ -549,9 +549,10 @@ mode_portal() {
 
 # mode_portal_stopped: ExecStopPost of the portal unit. Reads, in ONE inspect, why the container stopped (the container is
 # still there: mode_portal runs it without --rm), prints one fixed line from checked values, then removes it. Always exit 0.
+# Bounded: inspect under timeout 5 and rm under timeout 10 (15 s), inside the unit's TimeoutStopSec=20.
 mode_portal_stopped() {
   local out st="" code="" oom="" streak="" res="${SERVICE_RESULT:-}"
-  out="$(run docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Health.FailingStreak}}' ai-digest-portal 2>/dev/null || true)"
+  out="$(run timeout 5 docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Health.FailingStreak}}' ai-digest-portal 2>/dev/null || true)"
   out="${out%%$'\n'*}"
   read -r st code oom streak <<<"$out" || true
   if [[ "$st" == running ]]; then
@@ -564,7 +565,7 @@ mode_portal_stopped() {
   [[ "$streak" =~ ^[0-9]{1,6}$ ]] || streak=unknown
   [[ "$res" =~ ^[a-z-]{1,32}$ ]] || res=unknown
   echo "portal: stopped exit=$code oom=$oom health_streak=$streak result=$res"
-  run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
+  run timeout 10 docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   finish 0
 }
 

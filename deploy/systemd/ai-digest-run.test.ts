@@ -1468,6 +1468,9 @@ describe("ai-digest-run portal-stopped (ExecStopPost: read why the container sto
     expect(r.log.match(/DOCKER inspect/g)).toHaveLength(1);
     expect(r.log).toContain("DOCKER inspect -f {{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Health.FailingStreak}} ai-digest-portal");
     expect(r.log.indexOf("DOCKER inspect")).toBeLessThan(r.log.indexOf("DOCKER rm -f ai-digest-portal"));
+    // bounded inside TimeoutStopSec=20: 5 s + 10 s
+    expect(r.log).toContain("TIMEOUT 5 docker inspect -f");
+    expect(r.log).toContain("TIMEOUT 10 docker rm -f ai-digest-portal");
   });
 
   it("a container still running (the docker client was killed, not the container): exit=running", () => {
