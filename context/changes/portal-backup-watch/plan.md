@@ -515,12 +515,12 @@ handoff §3.
 
 #### Automated
 
-- [ ] 3.1 Red first: new ad-backup and runs cases fail, other files pass
-- [ ] 3.2 Green: deploy/ops tests pass
-- [ ] 3.3 Deliberate breaks (exec tar restored, unguarded logger, rejected lines let into runs) go red and are restored
-- [ ] 3.4 install-ops container test ends ALL PASSED
-- [ ] 3.5 shellcheck exits 0
-- [ ] 3.6 Local gate green (baseline + delta)
+- [x] 3.1 Red first: new ad-backup and runs cases fail, other files pass — 498d222
+- [x] 3.2 Green: deploy/ops tests pass — 498d222
+- [x] 3.3 Deliberate breaks (exec tar restored, unguarded logger, rejected lines let into runs) go red and are restored — 498d222
+- [x] 3.4 install-ops container test ends ALL PASSED — 498d222
+- [x] 3.5 shellcheck exits 0 — 498d222
+- [x] 3.6 Local gate green (baseline + delta) — 498d222
 
 #### Manual
 

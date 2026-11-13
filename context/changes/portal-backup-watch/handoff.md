@@ -1,53 +1,54 @@
 # Handoff — `portal-backup-watch` (slice fix:portal-backup-watch)
 
-Written by the `/10x-tdd` Phase 2 step: Phases 1 (`8b08a98`) and 2 (`5319410`) are committed, `change.md` is `implementing`. The next agent must not miss: Phase 3 touches `deploy/ops/ad-backup` and `ad-ops` runs; row 1.5 (amd64 image smoke) is still open because of the environment.
+Written by the `/10x-tdd` Phase 3 step: Phases 1 (`8b08a98`), 2 (`5319410`) and 3 (`498d222`) are committed, `change.md` is `implementing`. The next agent must not miss: Phase 4 is docs, follow-ups and the seam sweep (no production code), and row 1.5 (amd64 image smoke) is still open because of the environment.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-backup-watch`, cut from `main` at `d2e4ab3` |
-| Commits | p1 `8b08a98`, handoff p1 `d171fc1`, `test(portal-backup-watch): kontrola Friday czyta to, co ustawiono (p2)` (`5319410`) |
+| Commits | p1 `8b08a98`, handoff p1 `d171fc1`, p2 `5319410`, handoff p2 `36f4081`, p3 `feat(portal-backup-watch): ad-backup zostawia wynik na serwerze (p3)` (`498d222`) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 19 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/systemd/ai-digest-run.sh` | new `portal_line` (portal=not-enabled / enabled active= health= image=, 12 x 5 s re-reads), `mode_check` calls it after the backup block; backup `else` branch prints `backup=not-enabled after-setup` (live=1) when `last-backup-ok` or the pull stamp exists; budget comment 510 s |
-| `deploy/systemd/ai-digest-run.test.ts` | stubs: docker `inspect` (STUB_HEALTH sequence, STUB_PORTAL_IMAGE, STUB_NO_CONTAINER), `sleep`, portal `is-enabled`/`is-active` (STUB_PORTAL_ENABLED default `disabled`); describes "check: portal ..." and "check: backup disabled after setup" |
-| `plan.md` | rows 2.1-2.5 ticked with `5319410` |
+| `deploy/ops/ad-backup` | `note()` helper (`logger -t ad-backup -- "pull: …" 2>/dev/null \|\| true`); `list` logs `pull: list n=<n>`; `get` without `exec` (`rc=$?`, logs `pull: get name=<name> rc=<rc>`, exits rc); `ack` steps guarded by `step_failed` (`pull: ack failed step=<mktemp\|chmod\|write\|mv>`, exit 3), success logs `pull: ack name=<name>`; `need_store` logs `pull: store missing verb=<verb>` |
+| `deploy/ops/ad-ops-root` | `cmd_runs` adds `journalctl -t ad-backup --since -14d -o cat --no-pager`, filter `^pull: (list\|get\|ack\|store) `, last 10, printable, 300 chars; help text for `runs` updated |
+| `deploy/ops/ad-backup.test.ts` | new describe "ad-backup result lines (journal tag ad-backup)" (8 tests incl. failing tar/mktemp/logger stubs) |
+| `deploy/ops/ad-ops.test.ts` | argv list gains the ad-backup journalctl; new `runs` case for pull lines and rejected lines |
+| `plan.md` | rows 3.1-3.6 ticked with `498d222` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (before code) | 12 failed, 97 passed in ai-digest-run.test.ts; first assertion: `AssertionError: expected 'run: mode=check app_tag=0123456789abc…' to contain 'run: mode=check backup=not-enabled af…'`, also `expected +0 to be 1` for unhealthy/starting cases |
-| `vitest run deploy/systemd` after | 128 passed (2 files) |
-| Break 1: drop `live=1` in after-setup branch | 2 red (backup stamp, pull stamp cases), restored. Meta: the never-set-up case stays green, so it proves the gate; the new cases prove the alarm |
-| Break 2: healthy test loosened to `!= unhealthy` (starting accepted) | `starting throughout` red, restored. Note: the break also left the re-read loop alone, the loop count is proven by the 12 SLEEP assertion |
-| Break 3: image compared by prefix instead of the deployed tag | `other image` case red, restored |
-| shellcheck (all `deploy/*.sh`, `scripts/*.sh`, ad-*) | exit 0 |
-| Local gate | lint OK, format OK, typecheck OK, vitest 58 files passed (baseline 58, +0 files; 1343 tests, +13 vs p1), build OK, smoke 3100 OK. E2E skipped: phase says `Full e2e in phase gate: no` |
-
-One pre-existing assertion adjusted: the "timer enabled, both stamps fresh" case had `not.toContain("not-enabled")`; it now says `backup=not-enabled`, since `portal=not-enabled` is the new, intended line.
+| RED (before code) | 10 failed, 172 passed in deploy/ops; first assertion: `AssertionError: expected [] to deeply equal [ Array(1) ]` (the `pull: list n=2` logger line absent); also `expected 1 to be 3` (ack mktemp step) and the `runs` argv list missing the ad-backup journalctl |
+| `vitest run deploy/ops` after | 182 passed (3 files) |
+| Break 1: `exec tar` restored | 2 red (get result line, failing tar rc), restored |
+| Break 2: `2>/dev/null \|\| true` removed from the logger call | `a failing logger changes no verb's output or exit code` red, restored. Meta: proves logging cannot break a pull, not that the line is written (the line cases prove that) |
+| Break 3: `runs` grep widened to `^(pull\|rejected)` | the pull-lines/rejected case red, restored. Meta: the stub's rejected line carries client-looking text, so it proves the filter, not the logger |
+| install-ops container test (native arm64 ubuntu:24.04) | ends `ALL PASSED`, incl. the ad-backup and ad-ops runs PASS lines; no container of mine left |
+| shellcheck (command from AGENTS.md) | exit 0 |
+| Local gate | lint OK, format OK, typecheck OK, vitest 58 files passed (baseline 58, +0 files; 1353 tests, +10 vs p2), build OK, smoke 3100 OK. E2E skipped: phase says `Full e2e in phase gate: no` |
 
 ## 4. Next command
 
-`/10x-tdd portal-backup-watch phase 3`
+`/10x-implement portal-backup-watch phase 4`
 
 ## 5. Open
 
-- Row 1.5 un-ticked (amd64 emulation absent); `[reviewer]` rows 1.9-1.11, 2.6 (CI/review at ship).
-- Phase 4 `[human]` rows and follow-ups as in the plan (OB-33, rejected `ad-backup` lines, OB-20, FU-1 note).
+- Row 1.5 un-ticked (amd64 emulation absent); `[reviewer]` rows 1.9-1.11, 2.6, 3.7, 3.8 (CI/review at ship).
+- Phase 4: docs, follow-ups, seam sweep, then `[human]` rows 4.8-4.12.
 - Unchanged: db-offsite-backup FU-1/FU-2/FU-4; portal-walking-skeleton § 4, § 6; audit-fixes-batch #8, #10.
 
 ## 6. Autonomous decisions
 
-- Manual gate / commit message / next-phase prompts: committed the planned set only, took the proposed message (Polish), stopped after Phase 2. Would change: dirty unrelated paths (none existed).
-- Driver stays `tdd`; no implementation pre-existed.
-- The portal health sequence stub uses a counter file reset per `wrap()`; the existing `not.toContain("not-enabled")` assertion narrowed to `backup=not-enabled` (the new portal line is the planned change). Would change: a plan wanting the old assertion untouched.
-- Portal image is compared with `$IMAGE:$TAG` (the tag the check resolved), `none` when the container is missing. Would change: a different resolution of "current".
+- Manual gate / commit message / next-phase prompts: committed the planned set only, took the proposed message (Polish), stopped after Phase 3. Would change: dirty unrelated paths (none existed).
+- Driver stays `tdd`; no implementation pre-existed. The "failing logger" test was green before the code (the old shim only logged rejects with `|| true`); it is a guard, and Break 2 proves it goes red.
+- `ack` step failure exits 3 and removes the temp file; `list` logs `n` computed from the validated names only. Would change: a plan wanting the temp file left.
+- Help text of `ad-ops-root` for `runs` reworded to mention the pull lines.
