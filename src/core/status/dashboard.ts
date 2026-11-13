@@ -9,7 +9,7 @@ import { createTranscriptStore } from "../db/transcripts";
 import { engineDbPath } from "../paths";
 import { portalLog, type LogDeps } from "../portal/log";
 import { postsDeferred } from "../summarise/batch";
-import { blogLabel } from "../summarise/input";
+import { blogLabel } from "../summarise/blog-label";
 import { engineRoot } from "./engine-root";
 
 export type SourceStateWord = "ok" | "failed" | "empty" | "never";

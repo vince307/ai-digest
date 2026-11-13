@@ -806,14 +806,14 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Automated
 
-- [ ] 5.1 Build exits 0; portal-local smoke 3100 passes unchanged; port free
-- [ ] 5.2 Full Playwright suite passes from cold start with engine-seed (e2e baseline + delta); ports 3102 and 3103 free
-- [ ] 5.3 No product file reads AI_DIGEST_E2E_DIR; no better-sqlite3 or SQL in src/app
-- [ ] 5.4 Deliberate breaks (constant unavailable, / allowlisted without requireSession) go red and are restored; meta-check recorded
-- [ ] 5.5 format:check covers the new component and dashboard paths
-- [ ] 5.6 Seam sweep done; findings listed in handoff §3
+- [x] 5.1 Build exits 0; portal-local smoke 3100 passes unchanged; port free
+- [x] 5.2 Full Playwright suite passes from cold start with engine-seed (e2e baseline + delta); ports 3102 and 3103 free
+- [x] 5.3 No product file reads AI_DIGEST_E2E_DIR; no better-sqlite3 or SQL in src/app
+- [x] 5.4 Deliberate breaks (constant unavailable, / allowlisted without requireSession) go red and are restored; meta-check recorded
+- [x] 5.5 format:check covers the new component and dashboard paths
+- [x] 5.6 Seam sweep done; findings listed in handoff §3
 - [ ] 5.7 Scope: diff lists only planned files
-- [ ] 5.8 Local gate green including e2e (baseline + delta)
+- [x] 5.8 Local gate green including e2e (baseline + delta)
 
 #### Manual
 

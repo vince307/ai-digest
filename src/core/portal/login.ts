@@ -12,6 +12,7 @@ import {
   recordLinkRequest,
 } from "../db/portal-auth";
 import type { Db } from "../db/open";
+import { isBusyCode } from "../db/read-only";
 import { composeLoginMail } from "../mail/login-mail";
 import { createTransport, redactor, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
@@ -63,7 +64,7 @@ const pick = (v: unknown, re: RegExp): string => (typeof v === "string" && re.te
 
 const isBusy = (e: unknown) => {
   const code = (e as { code?: unknown })?.code;
-  return typeof code === "string" && (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED"));
+  return typeof code === "string" && isBusyCode(code);
 };
 
 type Opened = { db: Db } | { failure: "busy" | "unavailable" };

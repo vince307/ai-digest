@@ -1,4 +1,5 @@
 import { probePortalDb } from "../db/portal-auth";
+import { isBusyCode } from "../db/read-only";
 import { createTransport, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
 
@@ -37,7 +38,7 @@ export function resetReadinessCache(): void {
 function dbWord(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
   if (typeof code !== "string" || !CODE.test(code)) return "other";
-  if (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED")) return "busy";
+  if (isBusyCode(code)) return "busy";
   if (DB_CODES.has(code) || code.startsWith("SQLITE_") || FS_CODE.test(code) || NODE_CODE.test(code)) return code;
   return "other";
 }

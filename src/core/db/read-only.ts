@@ -28,14 +28,16 @@ export interface ReadOnlyDeps {
 
 const SAFE_CODE = /^[A-Z][A-Z0-9_]{0,40}$/;
 
+/** True for the SQLite busy/locked codes (the engine is writing): the one classifier the portal uses. */
+export const isBusyCode = (code: string): boolean => code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED");
+
 /** BUSY/LOCKED are `busy` (the engine is writing); everything else is `unavailable`, with a well-formed code. */
 export function classifyDbError(e: unknown): OpenFailure {
   const raw = (e as { code?: unknown } | null)?.code;
   // better-sqlite3 throws a code-less TypeError when the directory itself is missing.
   const missingDir = raw === undefined && e instanceof Error && e.message.startsWith("Cannot open database");
   const code = missingDir ? "SQLITE_CANTOPEN" : typeof raw === "string" && SAFE_CODE.test(raw) ? raw : "UNKNOWN";
-  const busy = code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED");
-  return { ok: false, state: busy ? "busy" : "unavailable", code };
+  return { ok: false, state: isBusyCode(code) ? "busy" : "unavailable", code };
 }
 
 const defaultOpen = (path: string): Db => new Database(path, { readonly: true, fileMustExist: true, timeout: 1000 });
