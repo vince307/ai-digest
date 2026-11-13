@@ -46,7 +46,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | F-02 | db-offsite-backup           | (foundation) baza ma regularną kopię poza serwerem ze sprawdzonym odtworzeniem      | —             | FR-016, NFR: kopia bazy          | done |
 | S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | done     |
 | S-02 | run-and-source-status       | zobaczyć stan ostatnich przebiegów, źródeł i tego, co czeka                         | S-01          | FR-002, US-01, FR-014, FR-015    | done |
-| S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | proposed |
+| S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | planning |
 | S-04 | item-chat                   | rozmawiać z asystentem AI o materiale i wracać do zapisanych wątków                 | S-03, F-02    | FR-006, FR-016                   | proposed |
 | S-05 | team-summary-share          | zamienić wątek w podsumowanie dla zespołu, poprawić je i wysłać mailem albo skopiować | S-04          | FR-008                           | proposed |
 | S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | proposed |
@@ -141,7 +141,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zamyka pierwszy przyrost i jest wejściem do rozmowy; ryzyko: czytanie bazy w czasie przebiegu z timera — odczyt nie może blokować silnika (strona < 1 s, czytelna na telefonie).
-- **Status:** proposed
+- **Status:** planning
 
 ### S-04: Rozmowa o materiale
 
