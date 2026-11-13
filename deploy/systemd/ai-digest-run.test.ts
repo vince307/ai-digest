@@ -1156,21 +1156,138 @@ describe("ai-digest-run portal", () => {
     expect(js).toContain("/tmp/");
     expect(js).toMatch(/>=\s*3/);
     expect(js).toContain("SIGKILL");
-    expect(js).toContain("server.js");
   });
 
-  it("finds the server by its last argument, never PID 1, in the health command and in the smoke's SIGSTOP (impl-review)", () => {
-    // Under emulation the server's cmdline is `node --no-opt -r /proc/.reset server.js`, so argv[1] is not server.js;
-    // the last argument is, also natively (`node server.js`). docker-init (PID 1) also ends with server.js.
+  it("finds the server as the only child of PID 1, never by cmdline, in the health command and in the smoke's SIGSTOP", () => {
+    // Natively Next.js rewrites the server's cmdline through process.title, under Rosetta it stays `node ... server.js`:
+    // the lookup reads only the ppid in /proc/<pid>/stat (after the LAST `)`: the comm may hold spaces and parens).
     const wrapper = readFileSync(resolve("deploy/systemd/ai-digest-run.sh"), "utf8");
     const smoke = readFileSync(resolve("scripts/image-smoke.sh"), "utf8");
     const health = /health_js='([^']*)'/.exec(wrapper)?.[1] ?? "";
     const stop = /stop_js='([^']*)'/.exec(smoke)?.[1] ?? "";
     for (const js of [health, stop]) {
-      expect(js).toContain('a[a.length-2]==="server.js"');
+      expect(js).toContain('lastIndexOf(")")');
       expect(js).toContain('d!=="1"');
-      expect(js).not.toContain('split("\\0")[1]');
+      expect(js).not.toContain("cmdline");
+      expect(js).not.toContain("/comm");
+      expect(js).not.toContain("/exe");
     }
+  });
+
+  describe("the lookup run against fixture /proc trees", () => {
+    type Proc = { pid: string; comm: string; ppid: number; cmdline?: string };
+    const NATIVE_CMD = "next-server (v\0";
+    const ROSETTA_CMD = "node\0--no-opt\0-r\0/proc/.reset\0server.js\0";
+    const init: Proc = { pid: "1", comm: "docker-init", ppid: 0, cmdline: "/sbin/docker-init\0--\0node\0server.js\0" };
+    const native: Proc[] = [
+      init,
+      { pid: "7", comm: "next-server (v", ppid: 1, cmdline: NATIVE_CMD },
+      { pid: "19", comm: "sh", ppid: 0, cmdline: "/bin/sh\0-c\0node\0" },
+      { pid: "25", comm: "node", ppid: 19, cmdline: "node\0-e\0x\0" },
+    ];
+    const rosetta: Proc[] = [
+      init,
+      { pid: "7", comm: "next-server (v1", ppid: 1, cmdline: ROSETTA_CMD },
+      { pid: "19", comm: "sh", ppid: 0 },
+      { pid: "25", comm: "node", ppid: 19 },
+    ];
+    // `docker exec` enters with ppid 0 and no shell
+    const dockerExec: Proc[] = [native[0], native[1], { pid: "25", comm: "node", ppid: 0 }];
+    // the comm `x) S 1 ` makes a first-`)` parse read ppid 1; its real ppid is 19
+    const hostileProc: Proc = { pid: "30", comm: "x) S 1 ", ppid: 19 };
+    const hostile: Proc[] = [...native, hostileProc];
+    const noChild: Proc[] = [init, native[2], native[3]];
+    const two: Proc[] = [...native, { pid: "8", comm: "node", ppid: 1 }];
+
+    const healthJs = () => /health_js='([^']*)'/.exec(readFileSync(resolve("deploy/systemd/ai-digest-run.sh"), "utf8"))?.[1] ?? "";
+    const stopJs = () => /stop_js='([^']*)'/.exec(readFileSync(resolve("scripts/image-smoke.sh"), "utf8"))?.[1] ?? "";
+
+    // The leaf names never contain `proc` or `hc`: on Linux tmpdir() is /tmp, and the substituted text must not hold
+    // `/proc` or `/tmp/hc` by accident.
+    let fx: string;
+    beforeEach(() => {
+      fx = mkdtempSync(join(tmpdir(), "lookupfx-"));
+    });
+    afterAll(() => {
+      for (const d of readdirSync(tmpdir())) if (d.startsWith("lookupfx-")) rmSync(join(tmpdir(), d), { recursive: true, force: true });
+    });
+
+    const build = (run: string, procs: Proc[]) => {
+      const root = join(fx, run, "tree");
+      mkdirSync(root, { recursive: true });
+      for (const p of procs) {
+        mkdirSync(join(root, p.pid));
+        writeFileSync(join(root, p.pid, "stat"), `${p.pid} (${p.comm}) S ${p.ppid} 1 1 0 -1 4194560\n`);
+        writeFileSync(join(root, p.pid, "cmdline"), p.cmdline ?? "");
+      }
+      // the reader's own entry and a plain file, as in a real /proc
+      mkdirSync(join(root, "self"));
+      writeFileSync(join(root, "self", "stat"), "25 (node) R 19 1 1 0 -1 4194560\n");
+      writeFileSync(join(root, "cpuinfo"), "processor : 0\n");
+      return root;
+    };
+    // Runs the real bytes with the fixture tree for /proc and a temp counter for /tmp/hc; never the real /proc.
+    let runs = 0;
+    const exec = (js: string, procs: Proc[], counter?: string) => {
+      const run = `r${runs++}`;
+      const root = build(run, procs);
+      const ctr = join(fx, run, "ctr");
+      if (counter !== undefined) writeFileSync(ctr, counter);
+      const body = js.replaceAll("/proc", root).replaceAll("/tmp/hc", ctr);
+      expect(body).not.toContain("/proc");
+      expect(body).not.toContain("/tmp/hc");
+      // recorder printed on exit with writeSync: stdout to a pipe is asynchronous on macOS
+      const pre =
+        'const __k=[];process.kill=(p,s)=>{__k.push([p,s]);return true};globalThis.fetch=()=>Promise.reject(new Error("x"));' +
+        'process.on("exit",()=>require("fs").writeSync(1,"\\nSIGNALS="+JSON.stringify(__k)+"\\n"));';
+      const r = spawnSync(process.execPath, ["-e", pre + body], { encoding: "utf8" });
+      const sig = /SIGNALS=(.*)/.exec(r.stdout)?.[1];
+      return {
+        code: r.status,
+        out: r.stdout,
+        signals: sig ? (JSON.parse(sig) as unknown[]) : null,
+        counter: existsSync(ctr) ? readFileSync(ctr, "utf8") : null,
+      };
+    };
+
+    it.each([
+      ["native", native],
+      ["Rosetta", rosetta],
+      ["docker exec", dockerExec],
+      ["a hostile comm", hostile],
+    ])("health: the third failure SIGKILLs only the child of PID 1 (%s)", (_n, tree) => {
+      const r = exec(healthJs(), tree, "2");
+      expect(r.signals).toEqual([[7, "SIGKILL"]]);
+      expect(r.code).toBe(1);
+    });
+
+    it("health: no counter means no signal and no counter written; a first failure only counts", () => {
+      const a = exec(healthJs(), native);
+      expect([a.signals, a.counter, a.code]).toEqual([[], null, 1]);
+      const b = exec(healthJs(), native, "0");
+      expect([b.signals, b.counter, b.code]).toEqual([[], "1", 1]);
+    });
+
+    it.each([
+      ["native", native],
+      ["Rosetta", rosetta],
+    ])("stop: SIGSTOPs the one child of PID 1 (%s)", (_n, tree) => {
+      const r = exec(stopJs(), tree);
+      expect(r.signals).toEqual([[7, "SIGSTOP"]]);
+      expect(r.out).toContain("stopped pid=7");
+      expect(r.code).toBe(0);
+    });
+
+    it.each([
+      ["no child of PID 1", noChild, "matched=\n"],
+      ["two children of PID 1", two, "matched=7,8\n"],
+      ["no child but a hostile comm", [...noChild, hostileProc], "matched=\n"],
+    ])("stop: signals nothing and exits 1 with %s", (_n, tree, line) => {
+      const r = exec(stopJs(), tree);
+      expect(r.signals).toEqual([]);
+      expect(r.out).toContain(line);
+      expect(r.code).toBe(1);
+    });
   });
 
   it("carries no secrets, volume, host network, Claude env or lock", () => {
