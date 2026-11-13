@@ -1,10 +1,10 @@
 ---
 change_id: portal-proc-lookup
 title: Find the portal server process without relying on its cmdline
-status: impl_reviewed
+status: archived
 created: 2026-11-13
 updated: 2026-11-13
-archived_at: null
+archived_at: 2026-11-13T12:20:41Z
 ---
 
 ## Notes
