@@ -118,6 +118,19 @@ builds at every phase commit; the image smoke's assertions change in P3 too.
 - **E2E run dir**: `playwright.config.ts` sets `process.env.AI_DIGEST_E2E_DIR ??= mkdtempSync(...)` so the main
   process, the webServers and the workers (which inherit the env) share one fresh dir per run; a fresh dir resets the
   throttle, so repeated local runs within 15 min stay green.
+- **The standalone server loads the repo `.env`** (plan review F5): `pnpm build` copies it to `.next/standalone/.env`
+  (observed) and the server reads it at start, so a local portal (E2E, visual gate, live checks) sees the
+  maintainer's real `SMTP_HOST`/`SMTP_USER`/`SMTP_PORT` unless the process env sets them first (process env wins).
+  Every local portal start that can send mail sets all five transport names and both `PORTAL_*` names explicitly,
+  pointing at the sink; the image is unaffected (`.dockerignore` excludes `.env` and `.next`).
+- **Fail closed** (plan review F6): any error opening or migrating `portal.db` (read-only fs, permissions, `database
+  version N is newer`) is caught in `src/core/portal/login.ts`: `hasSession` → false, `requestLoginLink` → `failed`,
+  `confirmLoginLink` → `{ ok: false, reason: "busy" }`; one stderr line `portal: db=unavailable | <error name/code>` (no path
+  values from env, no token); never a thrown error out of the proxy (no 500 on every page).
+- **Link requests in the E2E suite are serialized** (plan review F1): `issueLoginToken` invalidates older unused
+  tokens, so two tests requesting links at once break each other. Every project that requests a link runs after
+  `setup` (`dependencies: ["setup"]`), link-requesting tests run in one serial describe, and the mailbox helper waits
+  for a mail newer than the count taken before the request (never "newest file at any time").
 
 ## Phase 1: Portal auth store — own DB file and migration track, Turbopack-safe `open.ts`
 
@@ -181,7 +194,7 @@ Constants `LOGIN_TOKEN_TTL_MIN = 15`, `SESSION_DAYS = 30`, `LINK_LIMITS = { per1
 
 - Red first: the new `portal-auth.test.ts` and `db.test.ts` cases fail before the code exists, other files pass
 - Green: `node_modules/.bin/vitest run src/core/db` passes (sandbox disabled)
-- Deliberate breaks, each red then restored: the consume `UPDATE` without `used_at IS NULL` (reuse case red); `openDatabase` ignoring `migrationsDir` (engine-untouched proof red: the engine DB is migrated/changed); meta-check recorded in handoff §3 (the byte-identical proof must fail on a real write, not only on a version change)
+- Deliberate breaks, each red then restored: the consume `UPDATE` without `used_at IS NULL` (reuse case red); `openDatabase` ignoring `migrationsDir` (portal-track case red: `portal.db` gets the engine tables and `user_version` 8 — this break leaves `ai-digest.db` untouched, so it does NOT prove the byte-identical case); `portalDbPath` returning `<root>/data/ai-digest.db` (engine-untouched proof red: the engine file gains the portal tables); meta-check recorded in handoff §3 (the byte-identical proof must fail on a real write, not only on a version change)
 - Local gate green without e2e (contract § Verification; baseline 58 files / 1364 tests + delta, `pnpm build` and smoke unchanged)
 
 #### Manual Verification:
@@ -216,7 +229,7 @@ Nothing in `src/app` yet.
 `PORTAL_PUBLIC_URL` absolute `https://…` or `http://127.0.0.1[:port]` / `http://localhost[:port]`, no path beyond `/`,
 no userinfo, else problem; `requestLoginLink` against `fakeServer`-style `smtp-server` (copied pattern, STARTTLS,
 `tls: { rejectUnauthorized: false }` passed only by the test): mail to `PORTAL_LOGIN_EMAIL`, link base from
-`PORTAL_PUBLIC_URL` only, 4th request in 15 min → `throttled` and no mail, SMTP refusal → `failed` (still counted),
+`PORTAL_PUBLIC_URL` only, `next=/x?y` carried into the link as a validated encoded `next` and `next=//evil` dropped, 4th request in 15 min → `throttled` and no mail, SMTP refusal → `failed` (still counted),
 missing config → `not_configured` and no DB write; `confirmLoginLink` → session token once, then `invalid`;
 `safeNextPath` accepts `/x?y`, refuses `//evil`, `/\evil`, `https://evil`, `javascript:`, empty → `/`; **risk #7**:
 captured stdout/stderr of every operation (incl. the SMTP failure path with a server error message echoing the
@@ -251,10 +264,16 @@ o link, zignoruj tę wiadomość.”; link HTML-escaped.
 
 **Intent**: The single implementation the Server Actions and the proxy call.
 
-**Contract**: `requestLoginLink(env, deps?) → "sent" | "throttled" | "not_configured" | "failed" | "busy"`;
+**Contract**: `requestLoginLink(env, { next }, deps?) → "sent" | "throttled" | "not_configured" | "failed" | "busy"`
+(the link is `PORTAL_PUBLIC_URL/login/verify?token=<t>` plus `&next=<encoded safeNextPath(next)>` when that is not
+`/`, so the owner lands where the proxy stopped them — plan review F4; `pruneExpired` runs inside its transaction);
 `confirmLoginLink(env, token) → { ok: true, sessionToken, maxAgeSeconds } | { ok: false, reason: "invalid" |
-"not_configured" | "busy" }`; `hasSession(env, token) → boolean` (false when not configured); `endSession(env,
-token)`; `safeNextPath(raw) → string`. `SQLITE_BUSY`/locked → `busy`, never thrown. One log line per request on stdout
+"not_configured" | "busy" }`; `hasSession(env, token) → boolean` and `endSession(env, token)` need only the
+**session config** `readSessionConfig(env)` (`AI_DIGEST_ROOT` + a valid `PORTAL_PUBLIC_URL`, which also gives the
+cookie name), never the SMTP names — a broken mail variable must not log the owner out, and the P5 image smoke sets
+only `PORTAL_PUBLIC_URL` (plan review F3); false when the session config is missing; `safeNextPath(raw) → string`.
+Open/migrate errors fail closed (Critical Implementation Details); a test opens a root whose `data/portal` is a
+file (open fails) and asserts `hasSession` false and `requestLoginLink` `failed`, nothing thrown. `SQLITE_BUSY`/locked → `busy`, never thrown. One log line per request on stdout
 `portal: login_link result=<sent|throttled|failed|not_configured|busy>` and per confirm `portal: login_confirm
 result=<ok|invalid|busy>`; a send failure adds the redacted cause on stderr (`redactor` over the transport config);
 never a token, link or address. `deps` injects clock, transport factory and logger for tests.
@@ -316,7 +335,9 @@ logowanie do AI Digest.”, no state change; the action consumes, sets the cooki
 `path: "/"`, `secure` + `__Host-` name per config, `maxAge` 30 days) and redirects to `safeNextPath(next)`; invalid
 (DESIGN-GAP 3) „Ten link jest nieważny, wygasł albo został już użyty.” with a link „Poproś o nowy link” to `/login`.
 Root page: the F-01 shell plus a „Wyloguj” form button (DESIGN-GAP 6, top-right, ghost variant) whose action calls
-`endSession`, deletes the cookie and redirects to `/login`. Actions other than the two login ones re-check the
+`endSession`, deletes the cookie and redirects to `/login` (the deletion `Set-Cookie` repeats `secure` and `path: "/"`:
+a browser ignores a `__Host-` cookie update without them — plan review F9). The `/login` form carries `next` from
+its search params in a hidden field to the request action (P2 `requestLoginLink(env, { next })`). Actions other than the two login ones re-check the
 session (DAL). Pages that read cookies/search params do it inside `<Suspense>`; DB-touching modules are dynamic.
 
 #### 3. Kit components
@@ -412,8 +433,9 @@ link and saves storageState, and the seed runs authenticated. No sink or bypass 
 **Intent**: Receive mail on `E2E_PORT+1` and write each message to a mailbox dir.
 
 **Contract**: `smtp-server` (dev dep), STARTTLS with its built-in cert, AUTH accepted, writes
-`$AI_DIGEST_E2E_DIR/mail/<n>.eml`; listens on `127.0.0.1` only; helper `tests/e2e/support/mailbox.ts` → newest login
-link (parsed from the text part).
+`$AI_DIGEST_E2E_DIR/mail/<n>.eml`; listens on `127.0.0.1` only; helper `tests/e2e/support/mailbox.ts`:
+`mailCount()` taken before a request and `waitForLinkAfter(count)` → the login link of the first mail beyond that count
+(parsed from the text part), polling with a timeout, never a fixed sleep (plan review F1).
 
 #### 2. Playwright config
 
@@ -426,9 +448,13 @@ fields (command, port, base URL, reuse rule) as `/10x-e2e-setup` wrote them.
 (1) sink `pnpm exec tsx tests/e2e/support/smtp-sink.ts`, `port: PORT + 1`; (2) the existing portal entry plus `env`:
 `AI_DIGEST_ROOT=$AI_DIGEST_E2E_DIR/root`, `SMTP_HOST=127.0.0.1`, `SMTP_PORT=<PORT+1>`, `SMTP_USER`/`SMTP_PASS` fixed
 test strings, `MAIL_FROM`, `PORTAL_LOGIN_EMAIL` test addresses (`*.invalid`), `PORTAL_PUBLIC_URL=http://127.0.0.1:<PORT>`,
-`NODE_TLS_REJECT_UNAUTHORIZED=0` (E2E env only). Projects: `setup` (`testMatch: /.*\.setup\.ts/`), `chromium`
-(`dependencies: ["setup"]`, `storageState: "playwright/.auth/owner.json"`), `anon` (no storageState, for P6 specs
-named `*.anon.spec.ts`). The comment "auth: none until S-01" is replaced.
+`NODE_TLS_REJECT_UNAUTHORIZED=0` (E2E env only). All five transport names and both `PORTAL_*` names are always set
+here, so the standalone server's copy of the repo `.env` never supplies a real host (plan review F5). Projects:
+`setup` (`testMatch: /.*\.setup\.ts/`), `chromium` (`dependencies: ["setup"]`, `storageState:
+"playwright/.auth/owner.json"`), `anon` (no storageState, `dependencies: ["setup"]` so its link requests never overlap
+the setup's — plan review F1; for P6 specs named `*.anon.spec.ts`). The config refuses (throws) when `PORT` or
+`PORT + 1` is 3000 or 4321 (profile § 3 protected ports, reachable through `E2E_PORT`). The comments "auth: none
+until S-01" and "No env file is loaded" (false for the standalone server) are replaced.
 
 #### 3. Setup and seed
 
@@ -459,8 +485,8 @@ open → „Zaloguj” → expect the shell („Wyloguj” visible) → save sto
 ## Phase 5: Server wiring, image DB proof, runbook, docs, profile, follow-ups and seam sweep
 
 Driver: impl
-Driver why: wrapper flags, image smoke, runbook and docs dominate; the wrapper's dry-run test cases are written with the change in existing test files.
-Full e2e in phase gate: no
+Driver why: wrapper flags, image smoke, runbook and docs dominate; the wrapper's dry-run test cases are written with the change in existing test files. E2E in the gate because the seam sweep may edit `src/app`, `src/proxy.ts`, `playwright.config.ts` and the seed (plan review F2).
+Full e2e in phase gate: yes
 
 ### Overview
 
@@ -552,13 +578,13 @@ hasher, flag sets outside `PORTAL_FLAGS`), stale comments (`open.ts`, `mode_port
 - Follow-ups: `grep -c '^ *Trigger:' context/changes/owner-login-link/follow-ups/review-fixes.md` ≥ 5; the F-01 file carries the five Closed lines
 - Seam sweep done: findings and fixes listed in handoff §3
 - Scope: `git diff --name-only bd96735..HEAD` lists only files named in this plan (plus `context/changes/owner-login-link/`, `context/foundation/roadmap.md`, `pnpm-lock.yaml`)
-- Local gate green without e2e (baseline + delta)
+- Local gate green including e2e (baseline + delta)
 
 #### Manual Verification:
 
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> image` has lines `PASS: portal /api/health ok`, `PASS: portal static asset 200`, `PASS: portal healthy under the server flags`, `PASS: smtp-server not in the image` and `ALL PASSED` (all seen in `scripts/ci-local.sh --log 3c07ae5ce27b5a7191bc8f5fb1d67f99e9c868a6 image`), plus lines matching `^PASS: portal / redirects to /login$`, `^PASS: portal /login renders the login screen$` and `^PASS: portal opens portal\.db in the image \(user_version 1\)$` (new, not yet printed by any job); proven under Rosetta (amd64 emulation)
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> gate` has `::: pnpm format:check` and `::: audit` and a line matching `Test Files .*passed` with none matching `Test Files .*failed` (format seen as `Test Files  58 passed (58)` in `scripts/ci-local.sh --log 3c07ae5ce27b5a7191bc8f5fb1d67f99e9c868a6 gate`); `ops-check` log has `PASS: systemd units installed and verified` and `ALL PASSED` (seen in the same sha's `ops-check` log)
-- [human] Confirm the deviations from the literal PRD/change.md text: (a) auth state in a separate `portal.db`, not engine migration 0009 (change.md "Migration expected? Yes, 0009"); (b) the login address is a new server variable `PORTAL_LOGIN_EMAIL`, not `MAIL_TO`; (c) the proxy does a full DB lookup despite the Next guide's "optimistic only" advice; (d) `portal.db` is not in the nightly backup
+- [human] Confirm the deviations from the literal PRD/change.md text: (a) auth state in a separate `portal.db`, not engine migration 0009 (change.md "Migration expected? Yes, 0009"); (b) the login address is a new server variable `PORTAL_LOGIN_EMAIL`, not `MAIL_TO`; (c) the proxy does a full DB lookup despite the Next guide's "optimistic only" advice; (d) `portal.db` is not in the nightly backup; (e) the link-request throttle is global, so anyone can use the 10/24 h budget (10 mails to the owner, then no link for up to 24 h; an existing 30-day session is unaffected); (f) an anonymous visitor sees the throttled and not-configured states (login-mechanism state, against the literal PRD „bez zalogowania … ani stanu”)
 - [human] Server (runbook § 16, after the merge sha is deployed and `scripts/prod-verify.sh <sha>` exit 0): create `/opt/ai-digest/portal.env` (`root:root` 600) with the seven names; reinstall `deploy/` in the § 15 window (`install-ops.sh` reports `changed:` for `ai-digest-run`); then the existing § 16 Caddy/UFW/enable steps
 - [human] Live proof: `https://<domena portalu>/` shows the login screen; „Wyślij link logowania” delivers one mail to the login address; the link opens the confirm screen, „Zaloguj” lands on the shell (Server Actions Origin check passes behind Caddy; if it fails, set `serverActions.allowedOrigins` from config per § 16); the same link a second time shows the invalid state; „Wyloguj” returns to the login screen; `journalctl -u ai-digest-portal` shows `portal: login_link result=sent` and no token or link
 - [human] Refresh `context/foundation/test-stack.md` § E2E with `/10x-e2e-setup` (setup project, storageState, sink entry) and add a portal-boundary risk with `/10x-test-plan --refresh`
@@ -589,7 +615,9 @@ portal nie ujawnia żadnej treści ani stanu; link jest jednorazowy i krótkotrw
 **Contract**: tests titled `portal-boundary: …`: (a) a deep path (`/anything?x=1`) shows the login screen and the URL
 carries `next=/anything?x=1`; `request.get("/api/anything")` → 401; (b) serial flow: request a link → open it → confirm
 → lands on `next` → reopen the same link and confirm → invalid state; → „Wyloguj” → login screen, and the old cookie
-value (captured before logout, replayed in a fresh context) gets the login screen; (c) `/login/verify?token=<valid>&next=//example.com` lands on `/` (open redirect refused) — may share the link of (b) only if ordered before its consumption, else its own request. At most 2 link requests per run (throttle 3/15 min).
+value (captured before logout, replayed in a fresh context) gets the login screen; (b) and (c) sit in one
+`test.describe.configure({ mode: "serial" })` block and take links only through `mailCount()`/`waitForLinkAfter()`
+(plan review F1); (c) `/login/verify?token=<valid>&next=//example.com` lands on `/` (open redirect refused) — may share the link of (b) only if ordered before its consumption, else its own request. At most 2 link requests per run (throttle 3/15 min).
 
 ### Success Criteria:
 
@@ -655,6 +683,20 @@ out.
 - `better-sqlite3` in the linux portal image is proven under Rosetta in CI; native behaviour only after § 16.
 - A mail scanner that follows links and POSTs forms could consume a token; GET-only scanners cannot.
 - Throttle numbers (3/15 min, 10/24 h) are a guess for one owner; changing them is a constant.
+
+## Known risks
+
+Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
+
+- **Global throttle is a denial-of-login lever** (F8): an anonymous visitor can spend the 10/24 h budget, mailing the
+  owner 10 links and blocking new links for up to 24 h. Accepted: per-IP limits would trust `X-Forwarded-For`, and a
+  30-day session keeps a logged-in owner unaffected. `[human]` 5.12 (e). Would change: a real incident, then a
+  per-client limit keyed on Caddy's `client_ip` header.
+- **Throttled / not-configured states are visible without login** (F8): login-mechanism state, not portal content.
+  `[human]` 5.12 (f). Would change: the maintainer reading the PRD literally (then one fixed "sent if allowed" message).
+- **E2E retries vs throttle**: `retries: process.env.CI ? 2 : 0`; a retried link-requesting test under `CI=1` can
+  push one run past 3 links in 15 min (setup 1 + P6 2 = the whole budget). Playwright is not a `ci-local` job yet;
+  when it becomes one, give link-requesting tests `retries: 0` or a per-run fresh dir per retry.
 
 ## Autonomous decisions
 
@@ -769,13 +811,13 @@ out.
 - [ ] 5.6 Follow-ups filed with ≥ 5 Trigger lines; F-01 items closed
 - [ ] 5.7 Seam sweep done; findings listed in handoff §3
 - [ ] 5.8 Scope: diff lists only planned files
-- [ ] 5.9 Local gate green without e2e (baseline + delta)
+- [ ] 5.9 Local gate green including e2e (baseline + delta)
 
 #### Manual
 
 - [ ] 5.10 [reviewer] (CI at ship) image log has the seen portal, smtp-server and ALL PASSED lines plus the three new portal regex lines
 - [ ] 5.11 [reviewer] (CI at ship) gate log has format and audit steps and Test Files passed with none failed; ops-check log ALL PASSED
-- [ ] 5.12 [human] Confirm deviations: separate portal.db (not 0009), PORTAL_LOGIN_EMAIL (not MAIL_TO), full proxy lookup, portal.db not backed up
+- [ ] 5.12 [human] Confirm deviations: separate portal.db (not 0009), PORTAL_LOGIN_EMAIL (not MAIL_TO), full proxy lookup, portal.db not backed up, global throttle, throttled/not-configured states visible without login
 - [ ] 5.13 [human] Server: portal.env created, deploy/ reinstalled, § 16 Caddy/UFW/enable steps
 - [ ] 5.14 [human] Live proof: link mail arrives, link logs in once, reuse refused, logout works, journal has no token
 - [ ] 5.15 [human] Refresh test-stack.md § E2E via /10x-e2e-setup and add a portal-boundary risk via /10x-test-plan --refresh

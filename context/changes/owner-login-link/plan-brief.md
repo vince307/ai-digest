@@ -64,7 +64,7 @@ in `src/app/login/actions.ts` call `requestLoginLink` (throttle → token → `c
 | 2. Mail, config, operations (tdd) | Login mail, config readers, request/confirm/session ops | Token leaking into output (risk #7) |
 | 3. Gate, routes, login UI (impl, e2e yes) | Proxy, pages, actions, Button, smokes, Dockerfile copy | `next build` writing/tracing `data/` |
 | 4. E2E harness (impl, e2e yes) | SMTP sink, setup project, authenticated seed | Shared run dir across workers |
-| 5. Server wiring + docs (impl) | `mode_portal`, image DB proof, runbook, profile, follow-ups, seam sweep | Native binding in linux image |
+| 5. Server wiring + docs (impl, e2e yes) | `mode_portal`, image DB proof, runbook, profile, follow-ups, seam sweep | Native binding in linux image |
 | 6. Login-flow E2E (e2e) | portal-boundary specs: redirect, link once, logout, open redirect | Throttle hit inside one run |
 
 **Prerequisites:** branch `feat/owner-login-link` from `bd96735`; Docker for P5; nothing on ports 3100/3102/3103.
