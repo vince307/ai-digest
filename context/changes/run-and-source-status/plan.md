@@ -744,11 +744,11 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Automated
 
-- [x] 1.1 Red first: new and extended read-layer cases fail, other files pass
-- [x] 1.2 Green: vitest src/core passes; existing run-* output assertions unchanged
-- [x] 1.3 Portal never writes the engine DB: byte-identical at user_version 8 after repeated reads; write refused SQLITE_READONLY
-- [x] 1.4 Deliberate breaks (openDatabase as opener, list ignored, naive waiting count) go red and are restored; meta-check recorded
-- [x] 1.5 Local gate green including e2e (baseline + delta)
+- [x] 1.1 Red first: new and extended read-layer cases fail, other files pass — 7d18264
+- [x] 1.2 Green: vitest src/core passes; existing run-* output assertions unchanged — 7d18264
+- [x] 1.3 Portal never writes the engine DB: byte-identical at user_version 8 after repeated reads; write refused SQLITE_READONLY — 7d18264
+- [x] 1.4 Deliberate breaks (openDatabase as opener, list ignored, naive waiting count) go red and are restored; meta-check recorded — 7d18264
+- [x] 1.5 Local gate green including e2e (baseline + delta) — 7d18264
 
 #### Manual
 
