@@ -758,12 +758,12 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Automated
 
-- [ ] 2.1 Red first: new runs and db cases fail, other files pass
-- [ ] 2.2 Green: vitest src/core/db and src/core/status pass
-- [ ] 2.3 Previous image tolerates it: 8-file engine migrate accepts the root; ai-digest.db byte-identical at 8 next to runs.db
-- [ ] 2.4 Standalone build contains runs-migrations/0001_runs.sql
-- [ ] 2.5 Deliberate breaks (prune across modes on a populated table, runsDbPath to ai-digest.db) go red and are restored; meta-check recorded
-- [ ] 2.6 Local gate green without e2e (baseline + delta)
+- [x] 2.1 Red first: new runs and db cases fail, other files pass — 9bf3728
+- [x] 2.2 Green: vitest src/core/db and src/core/status pass — 9bf3728
+- [x] 2.3 Previous image tolerates it: 8-file engine migrate accepts the root; ai-digest.db byte-identical at 8 next to runs.db — 9bf3728
+- [x] 2.4 Standalone build contains runs-migrations/0001_runs.sql — 9bf3728
+- [x] 2.5 Deliberate breaks (prune across modes on a populated table, runsDbPath to ai-digest.db) go red and are restored; meta-check recorded — 9bf3728
+- [x] 2.6 Local gate green without e2e (baseline + delta) — 9bf3728
 
 #### Manual
 

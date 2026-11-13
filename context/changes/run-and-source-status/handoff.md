@@ -1,60 +1,55 @@
-# Handoff — `run-and-source-status` (slice S-02), phase 1 done
+# Handoff — `run-and-source-status` (slice S-02), phase 2 done
 
-Written by the `/10x-tdd phase 1` step of run `2026-11-13-obsfix3-s02`. Phase 1 (engine read layer) is committed as
-`7d18264`; rows 1.1–1.5 ticked, 1.6 is `[reviewer]`.
+Written by the `/10x-tdd phase 2` step of run `2026-11-13-obsfix3-s02`. Phase 2 (`runs.db` track, store, reader) is
+committed as `9bf3728`; rows 2.1–2.6 ticked, 2.7 is `[reviewer]`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/run-and-source-status` |
-| Commits | earlier steps, `7d18264` (P1 code + tests), plus this handoff commit |
+| Commits | earlier steps, `7d18264` (P1), `9bf3728` (P2), plus this handoff commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 43 (P1 only 1.6 `[reviewer]` open) |
+| `## Progress` rows remaining | 37 (P2 only 2.7 `[reviewer]` open) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/db/read-only.ts` (+test) | `openReadOnly`, `readOnlyHandle` (cache per path, busy/failed never cached), `withReadPass` (one transaction, `user_version` re-checked), `classifyDbError`, tolerance policy comment |
-| `src/core/status/{engine-root,dashboard,schedule,format}.ts` (+tests) | `engineRoot`, `readEngineStatus` (store calls only), `SCHEDULE`/`nextDigestAt`, `formatWarsaw` |
-| `src/core/summarise/batch.ts` | `POST_BATCH_CAP`, `postsDeferred` (moved out of `run-summarise.ts`) |
-| `src/core/db/{source-health,digests,open}.ts` | `list()`, `latest()`, `sendState`, `heldTotal`; `coded` and `engineMigrationsDir` exported |
-| `src/core/paths.ts` | `engineDbPath(root)`, used by `run-{fetch,transcripts,summarise,build-digest,check-sent,send,backup}.ts` |
-| `src/core/portal/{login,log}.ts` | one shared `portal.db` handle (`closePortalHandle`, `deps.openPortalDb`), dedup map capped at 256 (`seenSize`) |
+| `src/core/db/runs-migrations/0001_runs.sql` | `runs` (mode CHECK enum, ISO UTC times, `alert` NULL for non-daily, `reasons` comma tokens) + `run_steps` (ON DELETE CASCADE), index `(mode, started_at)` |
+| `src/core/db/runs.ts` (+test) | `runsDbPath(root)`, `runsMigrationsDir`, `RUNS_KEEP = 100`, `RunRecord`/`RunStep`/`RunMode`, `createRunStore(db)` with `record(run, keep)` (one immediate transaction: run, steps, per-mode prune) and `latestByMode()` |
+| `src/core/status/runs.ts` (+test) | `readRunStatus(env)` (`ok`/`none`/`busy`/`unavailable`; no file is `none`, never created), `runOutcome(run)`, `RunView = RunRecord` |
+| `next.config.ts` | `outputFileTracingIncludes["/*"]` gains `runs-migrations/*.sql` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (new files, stub with wrong values) | `format.test.ts`: `AssertionError: expected '' to be '8 lis, 07:02'`; store cases: `TypeError: store.list is not a function`, `sendState is not a function`, `seenSize is not a function`; other new files `Cannot find module` before code |
+| RED (stubs with wrong values) | `runOutcome` cases: `AssertionError: expected 'done' to be 'partial'`, `expected 'done' to be 'failed'`; `readRunStatus`: `expected { state: 'none' } to deeply equal { state: 'unavailable', … }`; `db/runs.test.ts` all red at `SqliteError: unable to open database file` (stub path) before the code |
 | `pnpm lint && pnpm format:check` | clean |
 | `next typegen && tsc --noEmit` | clean |
-| `vitest run` (sandbox off) | `Test Files 70 passed (70)`, `Tests 1634 passed` = baseline 66/1609 + 4 files / +25 tests; existing `run-*` tests unchanged |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok` |
-| `pnpm exec playwright test` (cold, 3102/3103 free) | `7 passed` (baseline 7, single `portal.db` handle) |
-| Break 1: `defaultOpen` → `new Database(path)` | red: `expected function to throw an error, but it didn't` (write refused) — the missing-file case first stayed GREEN (missing dir throws anyway); strengthened with a case "missing file in an existing directory, file not created" and re-broke: 2 red; restored (cmp) |
-| Break 2: source state forced to `"never"` | red: `joins sources.yaml with source_health` mismatch; restored (cmp) |
-| Break 3: naive waiting-transcript `SELECT` | red: `expected 3 to be 1`; restored (cmp). Meta-check: the seed has `naive != store` asserted in the test itself |
-| Byte-identical engine file after 20 reads | passes (`sha256` + `user_version` unchanged); note it does not go red under break 1 (reads never write) — the write-refused case carries that claim |
+| `vitest run` (sandbox off) | `Test Files 72 passed (72)`, `Tests 1650 passed` = P1 70/1634 + 2 files / +16 tests |
+| `pnpm build` + `ls .next/standalone/src/core/db/runs-migrations/0001_runs.sql` | present; `scripts/portal-local.sh smoke 3100` `portal-local: ok` |
+| E2E | skipped (phase says `Full e2e in phase gate: no`; no `src/app`, `src/proxy.ts`, `tests/e2e` change) |
+| Break 1: prune without the mode filter (`? IS NOT NULL`) | red: `expected +0 to be 3` (the friday rows lost); restored (cmp) |
+| Break 2: `runsDbPath` → `ai-digest.db` | red: path case `expected '/r/data/ai-digest.db' to be '/r/data/runs.db'`, and the tolerance case `database version 8 is newer than the code (1 migrations)`; restored (cmp) |
+| Meta-check | break 2 went red through the version refusal, not through bytes; added a control in the test (a real write to a copy makes `readFileSync` differ) so the byte-identical proof is shown to detect a write, not only a version change |
 
 ## 4. Next command
 
-`/10x-tdd run-and-source-status phase 2`
+`/10x-tdd run-and-source-status phase 3`
 
 ## 5. Open
 
-- 1.6 `[reviewer]` (no SQL/Next import under `src/core/status/`, one sync pass, policy comment) left for impl-review.
-- Not done from the plan: `login.ts` keeps a cached handle past a vanished file only when `existsSync` says the file is there (checked per call); not dropped on busy.
-- `readEngineStatus` returns `held: {total, oldest}` separately from `counts` (P5 renders from these); `lastDigest.send` is `DigestSendState`.
-- `unavailable.reason` is the error code (`SQLITE_CANTOPEN`, `DB_TOO_NEW`, `DB_TOO_OLD`, `BUILD_PHASE`) or `not_configured`/`sources`.
-- Phase 2 still needs the `runs.db` track and `outputFileTracingIncludes` update (P2/P4).
+- 2.7 `[reviewer]` (UTC ISO times, one synchronous transaction, no free text stored) left for impl-review.
+- `readRunStatus` returns `RunView` = `RunRecord` (ISO strings, `alert: boolean|null`, `reasons: string[]`); P5 renders from it.
+- `record` is `.immediate()`; `record-run` (P3) opens through `openDatabase(runsDbPath(root), runsMigrationsDir)`.
+- The reader checks `existsSync` first so a missing file is `none`; in the build phase it goes through the opener, which answers `BUILD_PHASE`.
 
 ## 6. Autonomous decisions
 
-1. **Driver stays `tdd`** (implementation absent; checked by grep for `read-only`, `src/core/status`).
-2. **Manual gate / commit message / next phase prompts**: committed the planned set only, proposed message accepted, stopped after P1.
-3. **`engineDbPath` applied across `run-*.ts`** (the droppable part of P1) because it was mechanical and tests stayed byte-identical.
-4. **Shared `portal.db` handle** dropped on any non-busy statement error so a damaged or replaced file self-heals; busy keeps it.
+1. **Driver stays `tdd`** (implementation absent; checked by grep for `runs.ts`, `runs-migrations`).
+2. **Manual gate / commit message / next phase prompts**: committed the planned set only, proposed message accepted, stopped after P2.
+3. **Pruning order** is `started_at DESC, id DESC`, per mode, inside the record transaction.
