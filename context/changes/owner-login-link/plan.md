@@ -746,10 +746,10 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Automated
 
-- [x] 1.1 Red first: new portal-auth and db cases fail, other files pass
-- [x] 1.2 Green: vitest src/core/db passes
-- [x] 1.3 Deliberate breaks (consume without used_at check, migrationsDir ignored) go red and are restored; meta-check recorded
-- [x] 1.4 Local gate green without e2e (baseline + delta)
+- [x] 1.1 Red first: new portal-auth and db cases fail, other files pass — 88a82ad
+- [x] 1.2 Green: vitest src/core/db passes — 88a82ad
+- [x] 1.3 Deliberate breaks (consume without used_at check, migrationsDir ignored) go red and are restored; meta-check recorded — 88a82ad
+- [x] 1.4 Local gate green without e2e (baseline + delta) — 88a82ad
 
 #### Manual
 
