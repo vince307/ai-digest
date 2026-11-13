@@ -11,9 +11,9 @@ do not "re-sync" it with the kit.
 | | |
 |---|---|
 | Branch | `feat/owner-login-link`, cut from `main` at `bd96735` |
-| Commits | p1 `88a82ad` … p6 `0a755fc`, epilogue `4b67ed2`, impl-review fix `f7b2acd`, review docs `3b58027`, visual fix `456b286`, then this docs commit |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
+| Commits | p1 `88a82ad` … p6 `0a755fc`, epilogue `4b67ed2`, impl-review fix `f7b2acd`, review docs `3b58027`, visual fix `456b286`, visual docs `0773f40`, this pre-ship docs commit, then `chore(archive): close owner-login-link` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-13-obsfix-s01/run-log.md` (ship step; this copy is the final pre-merge state) |
+| `change.md` status | `archived` (ship step, `/10x-archive`) |
 | `## Progress` rows remaining | 7 (`grep -c '^- \[ \]' plan.md`): 3.8 [human], 5.10/5.11 [reviewer, CI at ship], 5.12-5.15 [human] |
 | Working tree | clean after this commit |
 
@@ -46,7 +46,7 @@ Red before the fix (observed, then fixed): Chrome on `/login` after Tab — `:fo
 
 ## 4. Next command
 
-/10x-archive owner-login-link
+none — shipped
 
 ## 5. Open
 
@@ -66,3 +66,5 @@ Red before the fix (observed, then fixed): Chrome on `/login` after Tab — `:fo
 5. **V4 not fixed**: standard focus behaviour after a soft navigation; moving focus programmatically would be new behaviour without a kit pattern. Would change: an accessibility rule in the kit for post-navigation focus.
 6. **Pending state reached by delaying the Server Action POST 2.5 s in Playwright** (network only, product untouched). Would change: none.
 7. **One logout shot (desktop)**: the mobile result is the idle login view already captured (`01-login-idle-mobile.png`); each login costs one of three link requests per 15 min. Would change: none.
+8. **Archive with 7 open Manual rows (ship step).** Chosen: `Continue archiving (Recommended)` — the pending rows are 0 automated, 7 manual: [human] 3.8, 5.12-5.15 are the post-run checklist of the owner (PR section „dla właściciela produktu”), and [reviewer] 5.10/5.11 are ticked from the CI logs at ship in the archived plan. Rejected: Resume implementation (nothing automated is open). Would change: an automated row left open.
+9. **Triggers restated in the roadmap Backlog Handoff (ship step)**: S-02 carries follow-ups 1 (engine DB read-only + mount) and 6 (one `portal.db` handle per process); S-03 inherits item 1 when it reads engine data. Would change: none.
