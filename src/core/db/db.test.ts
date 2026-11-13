@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./items";
-import { migrate, openDatabase, type Db } from "./open";
+import { migrate, migrationCount, openDatabase, type Db } from "./open";
 
 let dir: string;
 let db: Db;
@@ -505,5 +505,32 @@ describe("item store", () => {
     const many = Array.from({ length: 120 }, (_, i) => `x${i}`);
     expect(store.knownIds([...many, "a", "b"])).toEqual(new Set(["a", "b"]));
     expect(store.knownIds([])).toEqual(new Set());
+  });
+});
+
+describe("migration tracks", () => {
+  it("openDatabase with a directory applies that track, not the engine one", () => {
+    const m = join(dir, "track");
+    mkdirSync(m);
+    writeFileSync(join(m, "0001_t.sql"), "CREATE TABLE only_here (x);");
+    const other = openDatabase(join(dir, "track.db"), m);
+    expect(other.pragma("user_version", { simple: true })).toBe(1);
+    const names = other.prepare("SELECT name FROM sqlite_master WHERE name = 'items'").all();
+    expect(names).toEqual([]);
+    other.close();
+  });
+
+  it("the engine track is still the default and migrationCount stays 8", () => {
+    expect(migrationCount()).toBe(8);
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'items'").all()).toHaveLength(1);
+  });
+
+  it("an 8-file engine dir still accepts a database the engine track made", () => {
+    const m = join(dir, "eight");
+    mkdirSync(m);
+    for (let i = 1; i <= 8; i++) {
+      writeFileSync(join(m, `${String(i).padStart(4, "0")}_x${i}.sql`), `CREATE TABLE IF NOT EXISTS x${i} (a);`);
+    }
+    expect(migrate(db, m)).toBe(0);
   });
 });
