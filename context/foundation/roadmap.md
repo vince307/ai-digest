@@ -3,7 +3,7 @@ project: "AI Digest — faza 2 (aplikacja web)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-11-12
+updated: 2026-11-13
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -44,7 +44,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | ---- | --------------------------- | ----------------------------------------------------------------------------------- | ------------- | -------------------------------- | -------- |
 | F-01 | portal-walking-skeleton     | (foundation) pusty portal działa na serwerze pod publicznym adresem z HTTPS, wdrażany tą samą bramką co silnik | —             | Constraints: środowisko, NFR: dostęp | done |
 | F-02 | db-offsite-backup           | (foundation) baza ma regularną kopię poza serwerem ze sprawdzonym odtworzeniem      | —             | FR-016, NFR: kopia bazy          | done |
-| S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | proposed |
+| S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | planning |
 | S-02 | run-and-source-status       | zobaczyć stan ostatnich przebiegów, źródeł i tego, co czeka                         | S-01          | FR-002, US-01, FR-014, FR-015    | proposed |
 | S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | proposed |
 | S-04 | item-chat                   | rozmawiać z asystentem AI o materiale i wracać do zapisanych wątków                 | S-03, F-02    | FR-006, FR-016                   | proposed |
@@ -117,7 +117,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Przed jakąkolwiek treścią, bo portal jest publiczny, a przez niego widać wysyłkę maili i subskrypcję; ryzyko: link przechwycony lub użyty dwa razy — jednorazowość i krótka ważność w zakresie.
-- **Status:** proposed
+- **Status:** planning
 
 ### S-02: Stan przebiegów i źródeł
 

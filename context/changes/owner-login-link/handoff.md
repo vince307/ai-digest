@@ -1,63 +1,83 @@
 # Handoff — `owner-login-link` (slice S-01)
 
-Written by the `/10x-research` step of run 2026-11-13-obsfix-s01: `research.md` answers (a)–(g) with a build spike, and `change.md` is `preparing`. The thing the next agent must not get wrong: auth state goes in a **separate portal DB file with its own migration track** (not engine migration 0009), because `migrate` in `src/core/db/open.ts` throws on a higher `user_version` and `bd96735` cannot tolerate one; and `open.ts` as written **breaks `next build`** (`new URL("./migrations/", import.meta.url)`) and traces the whole repo, including `data/`.
+Written by the `/10x-plan` step of run 2026-11-13-obsfix-s01: `plan.md` (6 phases, 45 Progress rows) and
+`plan-brief.md` are written, `change.md` is `planned`, roadmap S-01 is `planning`. The thing the next agent must not
+get wrong: auth state lives in a **separate `portal.db` with its own migration track** (not engine migration 0009),
+and the `open.ts` build fix (P1) plus the `Dockerfile` source copy and both smoke changes (P3) must land before or
+with the first `src/app` import of `src/core`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/owner-login-link`, cut from `main` at `bd96735` |
-| Commits | 2: `docs(owner-login-link): change identity (autonomous run)`, `docs(owner-login-link): research` |
+| Commits | 3 after this step: `docs(owner-login-link): change identity (autonomous run)`, `docs(owner-login-link): research`, `docs(owner-login-link): plan` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | no `plan.md` yet |
+| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 45 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/owner-login-link/research.md` | research: summary table (a)–(g), detailed findings, spike evidence, design binding, phase shape P1–P5, open questions |
-| `context/changes/owner-login-link/change.md` | frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/owner-login-link/plan.md` | plan: 6 phases with Driver lines, Success Criteria, Autonomous decisions 1–12, `## Progress` |
+| `context/changes/owner-login-link/plan-brief.md` | two-page brief: decisions table, phases at a glance |
+| `context/changes/owner-login-link/change.md` | frontmatter `status: preparing → planned` |
+| `context/foundation/roadmap.md` | S-01 `proposed → planning` (At a glance row + item Status), `updated: 2026-11-13` |
 | `context/changes/owner-login-link/handoff.md` | this file |
 
 ## 3. Verification
 
-Research step: no product code changed; the local gate was not run (baseline on main at `bd96735` inherited, unverified here).
+Plan step: no product code changed; the local gate was not run (baseline on main at `bd96735` inherited, unverified here).
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/owner-login-link` |
-| Spike: `git archive HEAD` + APFS clone of `node_modules` into the scratchpad, `next build` with a probe route + `src/proxy.ts` calling `openDatabase` | 1st build: `Module not found: Can't resolve './migrations/'` at `open.ts` `defaultMigrationsDir` |
-| Spike rebuild with `join(dirname(fileURLToPath(import.meta.url)), "migrations")` | builds; warning "Dynamic filesystem access causes tracing of the whole project"; standalone contained the whole repo incl. `data/` (50 MB); static GET route executed at build and created `data/*.db` in the spike copy |
-| Spike rebuild with `/*turbopackIgnore: true*/` + `outputFileTracingIncludes` for both `.sql` dirs + `await connection()` | no warning; standalone = `node_modules package.json server.js src` (44 MB); both migration dirs present; `better-sqlite3@13.0.3` prebuild traced |
-| Spike server `PORT=3100 node server.js` with temp `AI_DIGEST_ROOT`; `curl /api/probe`, `curl /p` (proxy) | both returned `{"portal":1,"engine":8,…}`: route and Node-runtime proxy open SQLite; opening the engine DB migrated it (risk confirmed) |
-| `lsof -ti :3100` after `kill` | empty (port free) |
-| Repo `data/` and `git status` after the spike | untouched / clean (spike lived only in the scratchpad) |
+| Python check: each `## Phase N:` body starts with `Driver:`, `Driver why:`, `Full e2e in phase gate:` | P1 tdd/no, P2 tdd/no, P3 impl/yes, P4 impl/yes, P5 impl/no, P6 e2e/yes |
+| Same check: Success Criteria bullets vs Progress rows per phase | 1:1 for all six phases (auto 4/4/6/5/9/4, manual 1/1/3/1/6/1) |
+| `metadata-guard.mjs inspect` then `mark-planned --expected-sha256 …` | `{"changed":true,…}` |
+| CI log lines cited by rows 5.10/5.11 | read in `.ci-local/3c07ae5ce27b5a7191bc8f5fb1d67f99e9c868a6/{image,gate,ops-check}.log` (bd96735 and cddd6e0 reused that sha's result): `PASS: portal /api/health ok`, `PASS: portal static asset 200`, `PASS: portal healthy under the server flags`, `PASS: smtp-server not in the image`, `ALL PASSED`, `::: pnpm format:check`, `::: audit`, `Test Files  58 passed (58)`, `PASS: systemd units installed and verified` |
 | handoff heading check (schema verifier loop) | no `MISSING:` lines |
 
-No deliberate breaks (no tests written). No server, watcher or background shell left running.
+No deliberate breaks (no code). No server, watcher or background shell started.
 
 ## 4. Next command
 
-`/10x-plan owner-login-link`
+`/10x-plan-review owner-login-link`
 
 ## 5. Open
 
-- Plan decisions (research recommends values): throttle 3 per 15 min / 10 per 24 h global; token TTL 15 min; session 30 days absolute; env names `PORTAL_LOGIN_EMAIL`, `PORTAL_PUBLIC_URL`; file `$APP_DIR/portal.env`; state dir `$APP_DIR/portal-state` → `/srv/ai-digest/data/portal`.
-- Not proven yet: the linux image's `better-sqlite3` binding under the portal (P5 `scripts/image-smoke.sh` must open `portal.db`); Caddy's forwarded host vs Server Actions Origin check (live `[human]` row; fallback `serverActions.allowedOrigins` from config).
-- Build hazard: any DB-touching route/page must be dynamic, and the portal store should refuse to open when `NEXT_PHASE === "phase-production-build"`, or `pnpm build` writes the maintainer's `data/`.
-- `context/foundation/test-stack.md` § E2E (owned by `/10x-e2e-setup`) goes stale when P4 adds the `setup` project/storageState and the SMTP sink `webServer`; `context/foundation/test-plan.md` has no portal-boundary risk (maintainer's `/10x-test-plan --refresh`).
-- DESIGN-GAPs: change.md 1–6 stand; research adds to gap 3 the confirm control on `/login/verify` (GET must not consume) and to gap 4 "login not configured" / "database busy".
-- New follow-ups for the plan to record in `follow-ups/review-fixes.md`: (1) `Trigger: S-02` — the portal's first read of `ai-digest.db` must not migrate it (read-only open like `src/core/db/backup.ts` `snapshotDatabase`) and decides the mount of `root/data`; (2) `Trigger: first engine migration after the portal is live` — a `user_version` tolerance policy in `migrate`.
-- Follow-ups in scope (archive `2026-11-12-portal-walking-skeleton/follow-ups/review-fixes.md`): #1 login E2E (P4), #2 widen `format:check` (P3, `package.json` script only — `scripts/ci-local/gate.sh` and `.github/workflows/ci.yml` call `pnpm format:check`), #7 `portal-local.sh` stale reuse (P3), #8 `images.unoptimized` (P3).
-- Human checklist (later `[human]` rows): create `/opt/ai-digest/portal.env` (root 600); reinstall `deploy/` (runbook § 15); runbook § 16 Caddy/UFW/enable; first live login mail, link works once, second use refused, logout.
+- Manual rows (human checklist): 3.7 `[visual]` all login states at 1280/~400 px; 3.8 `[human]` DESIGN-GAP copy 1–6
+  incl. the login mail; 5.12 `[human]` deviations (separate `portal.db` not 0009, `PORTAL_LOGIN_EMAIL` not `MAIL_TO`,
+  full proxy lookup, `portal.db` not backed up); 5.13 `[human]` `portal.env`, reinstall `deploy/`, runbook § 16;
+  5.14 `[human]` live login proof incl. Server Actions Origin behind Caddy; 5.15 `[human]` refresh `test-stack.md`
+  § E2E (`/10x-e2e-setup`) and `test-plan.md` portal risk (`/10x-test-plan --refresh`).
+- CI-at-ship rows: 5.10 (`image` log, three new portal lines as regex), 5.11 (`gate` and `ops-check` logs).
+- DESIGN-GAPs 1–6 (change.md) get code comments in P2 (gap 5, `src/core/mail/login-mail.ts`) and P3 (gaps 1–4, 6,
+  `src/app/login/`, `src/app/page.tsx`).
+- Follow-ups to file in P5 (`context/changes/owner-login-link/follow-ups/review-fixes.md`): S-02 read-only engine DB;
+  `migrate` version tolerance; stale `test-stack.md` § E2E; `test-plan.md` portal risk; Playwright as a `ci-local` job.
+- Plan-review attention: P3 is the largest phase (proxy, 2 pages, actions, Button, config, two smokes, Dockerfile,
+  seed); the E2E run-dir pattern (`process.env.AI_DIGEST_E2E_DIR ??= mkdtemp` in `playwright.config.ts`) relies on
+  workers inheriting the main process env.
 
 ## 6. Autonomous decisions
 
-1. **R1 — separate portal DB + own migration track instead of engine migration 0009.** Chosen: keeps the engine DB at v8 so a rollback to `bd96735` (whose `migrate` throws on a newer version) leaves engine and old portal working (PRD § Kompatybilność danych); auth rows are disposable and never joined with engine tables; least privilege (portal never mounts the engine DB in S-01). Rejected: 0009 in `ai-digest.db` migrated by the portal (breaks the engine immediately on rollback) or by the engine only (breaks it at the next timer run); a tolerance change in `migrate` (cannot reach `bd96735`). Would change: S-01 needing engine data in the same transaction as auth state, or the maintainer preferring one DB file and accepting a documented restore-based rollback.
-2. **Own `portal.env` with transport vars + two new names; never `secrets.env`.** Chosen: the internet-facing container must not hold `CLAUDE_CODE_OAUTH_TOKEN`/`YOUTUBE_API_KEY` (change.md risk 5). Rejected: reuse `secrets.env`; reuse `MAIL_TO` as the login address (FR-013, change.md decision 6). Would change: the maintainer refusing a second secrets file.
-3. **No address field; GET landing does not consume; Server Actions for every POST.** Chosen: removes enumeration, survives link-scanner prefetch, uses Next's built-in Origin check. Rejected: GET consumes the token (scanner burns it); an email input (enumeration surface, contradicts FR-013 spirit). Would change: kit copy that mandates a different flow.
-4. **Proxy does the full DB lookup** despite the Next guide's "optimistic only" advice. Chosen: local SQLite is sub-ms, and with `cacheComponents` only the proxy covers static shells and prefetches (spike proved better-sqlite3 runs in the Node-runtime proxy). Rejected: cookie-presence check in proxy + DAL only (a forged cookie would get static shells); signed stateless cookies (needs a new secret, no revocation). Would change: measurable latency, or Next moving proxy off the Node runtime.
-5. **E2E mail capture via a test-only SMTP sink `webServer` entry on `E2E_PORT+1` and `NODE_TLS_REJECT_UNAUTHORIZED=0` in the E2E env only.** Chosen: no test switch in product code; the contract allows a mock-server entry. Rejected: a file/JSON transport selectable by env in product code (a production bypass). Would change: the contract forbidding the extra port (then the sink runs in-process in `globalSetup`, requiring the portal webServer to start after it).
-6. **Spike run in the scratchpad on port 3100** (the gate port) and killed; never the repo's `data/`. Would change: nothing.
+1. **No questions asked; complexity HIGH taken as given; zero substantive questions** — research answered every
+   design question with a recommendation; the step prompt forbids `AskUserQuestion`. Would change: a human session.
+2. **Six phases: tdd, tdd, impl, impl (E2E harness), impl (server/docs/seam sweep), e2e** instead of research's five.
+   Chosen: the seam sweep must sit in the last impl/tdd phase with e2e after it, and the profile write must come later
+   than the gate change (P4 adds port 3103, P5 writes profile §§ 2/3/9). Rejected: research order (e2e before the last
+   impl phase). Would change: the contract letting an e2e phase write the profile.
+3. **Dockerfile source copy and both smoke-assertion changes moved from research's P5 into P3** so the image builds and
+   its smoke matches at every phase commit. Would change: none.
+4. **Separate `portal.db`**, against change.md's literal "0009" (row 5.12). Would change: maintainer preferring one DB.
+5. **Distinct throttled / not-configured / failed states** instead of research's single "sent if allowed" message (no
+   address field, nothing to enumerate). Would change: an address input.
+6. **Portal requires `AI_DIGEST_ROOT`** (no repo-root fallback) so a local portal never writes `data/`. Would change: none.
+7. **DESIGN-GAP copy** chosen as listed in plan decision 9; `[human]` 3.8, `[visual]` 3.7. Would change: designer copy.
+8. **P4 marked `Full e2e in phase gate: yes`** although it is test infrastructure (its only proof is the suite).
+   Would change: the orchestrator requiring `no` (rows 4.1/4.2 still run it).
+9. **Roadmap S-01 → planning committed with the plan** (step prompt), against the skill's "leave uncommitted". Would
+   change: none.
