@@ -605,8 +605,8 @@ exit 3 (new code, external portal fault, no rollback).
 #### Manual
 
 - [x] 3.8 [reviewer] Check budget comment 560 s; not-enabled portal makes no docker exec and its line is unchanged — 5859c43
-- [ ] 3.9 [reviewer] (CI at ship) image log has portal healthy, kill PASS, the two new PASS lines and ALL PASSED
-- [ ] 3.10 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
+- [x] 3.9 [reviewer] (CI at ship) image log has portal healthy, kill PASS, the two new PASS lines and ALL PASSED — CI ci-local@7435a4b
+- [x] 3.10 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED — CI ci-local@7435a4b
 - [ ] 3.11 [human] Deploy build smoke on native amd64 shows the health-kill PASS line
 
 ### Phase 4: ad-ops and prod-verify read readiness; runbook, docs, follow-ups, seam sweep and owner rows
@@ -622,8 +622,8 @@ exit 3 (new code, external portal fault, no rollback).
 
 #### Manual
 
-- [ ] 4.7 [reviewer] (CI at ship) ops-check log has status works, ad-ops runs and ALL PASSED
-- [ ] 4.8 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
+- [x] 4.7 [reviewer] (CI at ship) ops-check log has status works, ad-ops runs and ALL PASSED — CI ci-local@7435a4b
+- [x] 4.8 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@7435a4b
 - [ ] 4.9 [human] Reinstall deploy/ after the verified deploy; status shows portal_ready keys and runs runs
 - [ ] 4.10 [human] After § 16: portal_ready=yes, a broken portal.env shows names in status and runs, Friday line ready=yes
 - [ ] 4.11 [human] After § 16: drill health kill and docker stop with the expected lines and mails
