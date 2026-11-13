@@ -18,9 +18,13 @@ ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-COPY tsconfig.json next.config.ts ./
+COPY tsconfig.json next.config.ts components.json ./
 COPY public ./public
 COPY src/app ./src/app
+COPY src/core ./src/core
+COPY src/components ./src/components
+COPY src/lib ./src/lib
+COPY src/proxy.ts ./src/proxy.ts
 RUN pnpm exec next build
 
 # Node version must match .nvmrc; change both together.

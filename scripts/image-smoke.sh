@@ -226,9 +226,12 @@ const get = async (path) => {
 (async () => {
   const h = await get("/api/health");
   console.log("health " + h.status + " " + (await h.text()).trim());
-  const p = await get("/");
+  const r = await fetch(base + "/", { redirect: "manual" });
+  const loc = r.headers.get("location") || "";
+  console.log("root " + r.status + " " + (loc.startsWith("/login") ? "login" : "no-login"));
+  const p = await get("/login");
   const html = await p.text();
-  console.log("root " + p.status + " " + (html.includes(">AI Digest<") ? "wordmark" : "no-wordmark"));
+  console.log("login " + p.status + " " + (html.includes(">Wróć do czytelni<") ? "screen" : "no-screen"));
   const m = html.match(/\/_next\/static\/[^"\x27 ]+\.(?:css|js)/);
   if (!m) { console.log("asset none"); return; }
   const a = await get(m[0]);
@@ -239,8 +242,10 @@ out="$(docker run --rm --network "$pnet" --read-only --cap-drop ALL --security-o
   || fail "portal client failed: $out"
 printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did not answer ok: $out"
 ok "portal /api/health ok"
-printf '%s\n' "$out" | grep -qx 'root 200 wordmark' || fail "portal / does not render >AI Digest<: $out"
-ok "portal / renders AI Digest"
+printf '%s\n' "$out" | grep -qx 'root 307 login' || fail "portal / does not redirect to /login: $out"
+ok "portal / redirects to /login"
+printf '%s\n' "$out" | grep -qx 'login 200 screen' || fail "portal /login does not render the login screen: $out"
+ok "portal /login renders the login screen"
 printf '%s\n' "$out" | grep -qx 'asset 200' || fail "portal static asset is not 200: $out"
 ok "portal static asset 200"
 state=""

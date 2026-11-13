@@ -31,19 +31,21 @@ if [[ "$mode" == serve ]]; then
 fi
 
 base="http://127.0.0.1:$port"
+fail() { echo "FAIL: $*"; exit 1; }
 if lsof -ti ":$port" >/dev/null 2>&1; then
   # A portal already serving on the port (the autonomous-run baseline starts `serve` first) is checked, never
   # restarted or stopped; anything else on the port is refused.
   [[ "$(curl -fsS "$base/api/health" 2>/dev/null)" == ok ]] || { echo "portal-local: port $port is already in use" >&2; exit 1; }
   echo "portal-local: reusing the portal already serving on $port"
+  reused=1
 else
+  reused=0
   prepare
   (cd .next/standalone && PORT="$port" HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 exec node server.js) >/dev/null 2>&1 &
   pid=$!
   trap 'kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null' EXIT
 fi
 
-fail() { echo "FAIL: $*"; exit 1; }
 up=0
 for _ in $(seq 1 60); do
   if [[ "$(curl -fsS "$base/api/health" 2>/dev/null)" == ok ]]; then up=1; break; fi
@@ -52,12 +54,21 @@ done
 ((up)) || fail "/api/health did not answer ok within 30 s"
 echo "PASS: /api/health ok"
 
-page="$(curl -fsS "$base/")" || fail "GET / is not 200"
-[[ "$page" == *">AI Digest<"* ]] || fail "GET / does not render >AI Digest<"
-echo "PASS: / renders AI Digest"
+# Without a session the gate redirects every page to /login (no -L: the redirect itself is the assertion).
+location="$(curl -sS -o /dev/null -w '%{http_code} %header{location}' "$base/")" || fail "GET / failed"
+[[ "$location" == "307 "* && "${location#307 }" == /login* ]] || fail "GET / is not a 307 to /login: $location"
+echo "PASS: / redirects to /login"
+
+page="$(curl -fsS "$base/login")" || fail "GET /login is not 200"
+[[ "$page" == *">Wróć do czytelni<"* ]] || fail "GET /login does not render >Wróć do czytelni<"
+echo "PASS: /login renders Wróć do czytelni"
 
 css="$(printf '%s' "$page" | grep -o '/_next/static/[^"]*\.css' | head -1)"
-[[ -n "$css" ]] || fail "no stylesheet link in /"
+[[ -n "$css" ]] || fail "no stylesheet link in /login"
+if ((reused)); then
+  # A stale server (an older build) would pass the checks above: its stylesheet is not in this build.
+  [[ -f ".next/${css#/_next/}" ]] || { echo "portal-local: port $port serves another build" >&2; exit 1; }
+fi
 curl -fsS -o /dev/null "$base$css" || fail "static asset $css is not 200"
 echo "PASS: static asset 200"
 echo "portal-local: ok"

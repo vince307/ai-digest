@@ -772,12 +772,12 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Automated
 
-- [ ] 3.1 Build exits 0 without whole-project tracing; standalone has both migration tracks and no data dir; build writes nothing under data/
-- [ ] 3.2 portal-local smoke 3100 prints redirect, login-render and asset PASS lines; port free; portal-local tests incl. stale reuse pass
-- [ ] 3.3 Live check with scratchpad root: /api/anything 401, /api/health ok, bogus cookie redirects to /login; port free
+- [x] 3.1 Build exits 0 without whole-project tracing; standalone has both migration tracks and no data dir; build writes nothing under data/
+- [x] 3.2 portal-local smoke 3100 prints redirect, login-render and asset PASS lines; port free; portal-local tests incl. stale reuse pass
+- [x] 3.3 Live check with scratchpad root: /api/anything 401, /api/health ok, bogus cookie redirects to /login; port free
 - [ ] 3.4 Deliberate breaks (/ allowlisted, tracing includes removed) go red and are restored; meta-check recorded
-- [ ] 3.5 format:check covers the new paths; audit-prod exits 0 with the new deps
-- [ ] 3.6 Local gate green including e2e (seed against the login screen)
+- [x] 3.5 format:check covers the new paths; audit-prod exits 0 with the new deps
+- [x] 3.6 Local gate green including e2e (seed against the login screen)
 
 #### Manual
 
