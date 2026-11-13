@@ -33,7 +33,7 @@ whether the wanted sha ships the route. No migration (engine `user_version` 8, p
 | `db=` classes | Explicit external allowlists (`SQLITE_CANTOPEN*`…, `EACCES`…); `SQLITE_ERROR`, `ERR_*`, rest → image | Fixes OB-63 and OB-64 misclasses | Research |
 | Old image (OB-66) | `http=` line → `unsupported` in both parsers + git route check in `prod-verify` | Works before and after the maintainer's reinstall | Research |
 | `unsupported` on Friday | Shown, no alarm | Matches the verify notice after a rollback | Plan (research rec.) |
-| `<want>` not in local repo | Exit 1 with a "cannot tell" notice, no `git fetch` | Conservative; verify stays network-free | Plan (research rec.) |
+| `<want>` not in local repo | Exit 5 with a "cannot tell" notice, no `git fetch` | A local-checkout fault must not roll production back (ship step: any code but 0/1/3 is BLOCKED, no rollback); verify stays network-free | Plan-review F1 (overturned exit 1) |
 | Seam between parsers | One fixtures module looped by both tests | Closes the "kept in step by hand" follow-up's test half | Research |
 
 ## Scope
@@ -64,7 +64,7 @@ with `migrate`). The body format stays byte-compatible. Readers: `ad-ops-root`/w
 
 - `EROFS` on the read-only container root is inferred, covered by injection only.
 - An absent-but-unwritable-at-create edge is seen only at the first login.
-- A stale Mac checkout would make `prod-verify` exit 1 on an unknown sha.
+- A stale Mac checkout would make `prod-verify` exit 5 (BLOCKED, no rollback) on an unknown sha.
 
 ## Success Criteria (Summary)
 

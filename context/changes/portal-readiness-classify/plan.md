@@ -53,8 +53,9 @@ From `research.md` (tree identical to the audited `673076f`) and a re-read of th
 - `prod-verify.sh` classifies with explicit allowlists (external: config names, `db=not_configured`, `db=busy`,
   `db=SQLITE_{CANTOPEN*,READONLY*,FULL,IOERR*,CORRUPT*,NOTADB,PERM}`, `db=E{ACCES,PERM,ROFS,NOSPC,DQUOT,IO,NOENT,NOTDIR}`;
   everything else image) and, for `portal_ready ∈ {unknown, unsupported}`, asks git whether `<want>` ships
-  `src/app/api/health/ready/route.ts`: absent → notice, exit unchanged; present → exit 1; commit unknown locally → exit 1
-  with a "cannot tell" notice.
+  `src/app/api/health/ready/route.ts`: absent → notice, exit unchanged; present → exit 1; commit unknown locally (or
+  git cannot answer) → exit 5 with a "cannot tell" notice — a new code outside 0/1/3, so the ship step reports BLOCKED
+  and never rolls back on a local-checkout fault (plan-review F1).
 - One fixtures module feeds the same bodies to both parser tests.
 - Engine DB stays `user_version` 8 (`src/core/db/migrations` 0001–0008); portal track stays `0001_portal_auth.sql`.
 
@@ -80,8 +81,8 @@ From `research.md` (tree identical to the audited `673076f`) and a re-read of th
   owner-login-link #2 (newer-database tolerance under the previous image), db-offsite-backup #4 (`cmd_status` body is not
   edited), portal-walking-skeleton #3/#6, portal-backup-watch #4.
 - No change to the app path (`login.ts` `open` keeps `openPortalDb` → `openDatabase`, which creates and migrates).
-- No change to `src/proxy.ts`, `src/app/**`, `src/core/portal/log.ts`, `scripts/image-smoke.sh`, `deploy/caddy/`, the
-  liveness route or `health_js`.
+- No change to `src/proxy.ts`, `src/app/**`, `src/core/portal/log.ts`, `deploy/caddy/`, the liveness route or
+  `health_js`. `scripts/image-smoke.sh` changes only its readiness regex (plan-review F3: pin `db=ok version=0/1`).
 - No migration (engine `user_version` 8, portal track 0001), no probe row, no new route, no daily alarm.
 - No `git fetch` in `prod-verify.sh` (it stays network-free apart from `ssh ad-ops`).
 - Server steps (reinstall, drills): `[human]` rows only.
@@ -105,6 +106,10 @@ reader tolerates both an old and a new counterpart (matrix in research § 6).
   other `SQLITE_*` from a migration (`FULL`, `READONLY*`, `IOERR*`, `BUSY*`) is rethrown so its class stays external.
   The cause is kept (`{ cause }`); the code never starts with `SQLITE_`.
 - **Readiness body format stays byte-compatible:** `db=ok version=<a>/<b>` with no extra token (image-smoke regex).
+- **The live portal.db is in WAL mode** (`openDatabase` sets `journal_mode = WAL`, persisted in the header). The probe
+  never sets `journal_mode`; a WAL file opened by the probe as the only connection gets transient `-wal`/`-shm` that
+  SQLite removes on the last close (checkpoint of zero committed frames, no main-file write). The never-writes proof
+  must therefore use a file created by `openDatabase` (WAL), not only a rollback-journal file (plan-review F2).
 - **Fetch scripts print `http=<status>` as the first line** (`.then(r=>r.text().then(t=>process.stdout.write("http="+r.status+"\n"+t)))`);
   argv stays fixed, no caller input. `unsupported` requires both no `ready=` line and `http` ∈ {401, 404}.
 - **Never values (test-plan risk #7):** only fixed words, integers and codes matching the existing patterns reach the
@@ -159,19 +164,31 @@ injected `stat`/`access`/`open` exist only so tests can raise `EACCES`/`EROFS`/`
 **Contract**: readiness lines and their order unchanged; `ready` rule unchanged (`db=ok` with `version=0/<n>` or
 `<n-k>/<n>` is ready).
 
+#### 4. Image smoke pins the probe
+
+**File**: `scripts/image-smoke.sh` (readiness regex only)
+
+**Intent**: Today the regex accepts any `db=<word>` (`db=[a-z_A-Z]+( version=[0-9/]+)?`), so its PASS line "db=ok"
+would also pass `db=EACCES` or `db=ERR_DLOPEN_FAILED`, and rows 1.9 / 2.10 would prove nothing about the probe in the
+image. The client requests `/api/health/ready` before the bogus-cookie request that makes the proxy create
+`portal.db`, so the new probe must answer `db=ok version=0/1`: pin `... db=ok version=0/1 smtp=skipped$`. The later
+`user_version 1` check then proves the app path still creates the file. Keep the PASS label text unchanged (cited by
+rows 1.9 and 2.10).
+
 ### Success Criteria:
 
 #### Automated Verification:
 
-- Red first: new cases fail before the change — `probe.test.ts` (absent file → `{0, n}` and the directory still has no `portal.db`, no `data/portal` created when the ancestor exists; existing file at 1 with a temp track 0001+0002 → `{1, 2}` and the file's mtime, size, `user_version` and table list unchanged, no `-wal`/`-shm` left after the probe on a closed rollback-journal file; bad 0002 → `MIGRATION_FAILED`, `user_version` still 1; `user_version` 3 with a 2-file track → `DB_TOO_NEW`; non-SQLite bytes → `SQLITE_NOTADB`; second writer holding `BEGIN IMMEDIATE` with a short timeout → `SQLITE_BUSY`; `0444` file → `SQLITE_READONLY` (guarded `process.getuid?.() !== 0`) and injected `SQLITE_READONLY` from `open`; injected `EACCES`/`EROFS` from `access`, `EACCES` from `stat`, `ERR_DLOPEN_FAILED` from `open` → the same code), `db.test.ts` (engine track: a temp track with a bad file → `MIGRATION_FAILED` with `cause.code === "SQLITE_ERROR"`; an injected `SQLITE_FULL` from the step stays `SQLITE_FULL`), `readiness.test.ts` (`db=MIGRATION_FAILED`, `db=EACCES`, `db=ERR_DLOPEN_FAILED`, `db=ok version=0/1`, a code-less error still `other`, a lowercase/oversize code still `other`)
+- Red first: new cases fail before the change — `probe.test.ts` (absent file → `{0, n}` and the directory still has no `portal.db`, no `data/portal` created when the ancestor exists; existing file at 1 with a temp track 0001+0002 → `{1, 2}` and the file's mtime, size, `user_version` and table list unchanged, no `-wal`/`-shm` left after the probe on a closed rollback-journal file; the same assertions — mtime, size, sha256, `user_version`, `PRAGMA journal_mode` still `wal`, no `-wal`/`-shm` left — on a WAL file created by `openDatabase` and closed (the production shape), and on a WAL file while a second `openDatabase` handle stays open (the portal's own login handle: the probe must not checkpoint or close it); bad 0002 → `MIGRATION_FAILED`, `user_version` still 1; `user_version` 3 with a 2-file track → `DB_TOO_NEW`; non-SQLite bytes → `SQLITE_NOTADB`; second writer holding `BEGIN IMMEDIATE` with a short timeout → `SQLITE_BUSY`; `0444` file → `SQLITE_READONLY` (guarded `process.getuid?.() !== 0`) and injected `SQLITE_READONLY` from `open`; injected `EACCES`/`EROFS` from `access`, `EACCES` from `stat`, `ERR_DLOPEN_FAILED` from `open` → the same code), `db.test.ts` (engine track: a temp track with a bad file → `MIGRATION_FAILED` with `cause.code === "SQLITE_ERROR"`; an injected `SQLITE_FULL` from the step stays `SQLITE_FULL`), `readiness.test.ts` (`db=MIGRATION_FAILED`, `db=EACCES`, `db=ERR_DLOPEN_FAILED`, `db=ok version=0/1`, a code-less error still `other`, a lowercase/oversize code still `other`)
 - Never-writes proof: `readiness.test.ts` runs the real `checkReadiness` against a temp `AI_DIGEST_ROOT` with no `data/` → `db=ok version=0/1` and the temp root's file listing is identical before and after; a second case with an existing `portal.db` compares sha256 of the file before and after
 - Deliberate breaks, each red then restored: replace the rolled-back `PRAGMA user_version` write with `BEGIN IMMEDIATE; ROLLBACK` only (the guarded `0444` case and the injected-readonly case: meta-check — if only the injected case goes red, record that the root-run CI proves the mapping, not the write, and the local non-root run is the write proof); call `openDatabase` instead of the probe in `checkDb` (never-writes case red); drop `MIGRATION_FAILED` wrapping (bad-0002 cases red); wrap every `SQLITE_*` as `MIGRATION_FAILED` (`SQLITE_FULL` case red — meta-check: proves external faults keep their class, not only that the wrapper exists)
 - Gate counts: Vitest = baseline 65 files + 1 (`probe.test.ts`), tests baseline 1511 + the new cases (number in handoff §3); `grep -rn "version_mismatch" src/` finds nothing
 - Local gate green including `pnpm exec playwright test` (contract § Verification, `Full e2e in phase gate: yes`): baseline 7 passed, `portal-readiness.anon.spec.ts` still `db=ok version=1/1`; `scripts/portal-local.sh smoke 3100` prints `PASS: /api/health/ready answers`; ports 3100, 3102, 3103 free after
+- Image smoke on the probe (sandbox disabled, Docker): `docker build --platform linux/amd64 -t ai-digest:local . && scripts/image-smoke.sh ai-digest:local` ends `ALL PASSED` with the pinned `db=ok version=0/1` regex; deliberate break: point `checkDb` back at `openPortalDb` and rebuild → the readiness line says `version=1/1` and the smoke fails (restore)
 
 #### Manual Verification:
 
-- [reviewer] `login.ts` `open` still uses `openPortalDb` (app path creates and migrates on first use); `src/app/`, `src/proxy.ts`, `log.ts` and `scripts/image-smoke.sh` are not in the diff; no file added under `src/core/db/migrations/` or `src/core/db/portal-migrations/`
+- [reviewer] `login.ts` `open` still uses `openPortalDb` (app path creates and migrates on first use); `src/app/`, `src/proxy.ts` and `log.ts` are not in the diff, and `scripts/image-smoke.sh` changes only its readiness regex; no file added under `src/core/db/migrations/` or `src/core/db/portal-migrations/`
 - [reviewer] The probe's only write is `PRAGMA user_version` inside `BEGIN IMMEDIATE … ROLLBACK`; `ROLLBACK` and `close` run in `finally`; `busy_timeout` ≤ 5000 (under the `ad-ops-root` 10 s fetch timeout)
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> image` has `PASS: portal readiness answers 503 ready=no with names only (config=invalid, db=ok)`, `PASS: portal opens portal.db in the image (user_version 1)` and `ALL PASSED` (all seen in `scripts/ci-local.sh --log 7435a4b1039c240f698d323ce2c022eb9ef18958 image`, the run `673076f` reused); the readiness line still ends `db=ok version=<a>/<b> smtp=skipped` with no extra token
 
@@ -219,18 +236,22 @@ Comments name the fixtures module as the seam instead of "kept in step by hand".
 
 #### 3. prod-verify
 
-**File**: `scripts/prod-verify.sh`, `scripts/prod-verify.test.ts`
+**File**: `scripts/prod-verify.sh`, `scripts/prod-verify.test.ts`, `scripts/prod-deploy.sh` (header only), `scripts/prod-deploy.test.ts`
 
 **Intent**: Replace the `db=SQLITE_*` regex with the two explicit external allowlists (Desired End State); `SQLITE_ERROR`
 and any other `SQLITE_*`/`E*`/`ERR_*`/`MIGRATION_*`/`DB_TOO_NEW`/`version_mismatch`/`other` → image. For
 `portal_ready ∈ {unknown, unsupported}`: `git cat-file -e "<want>^{commit}"` then `git cat-file -e
 "<want>:src/app/api/health/ready/route.ts"` (run in the script's repo root, through `PROD_VERIFY_GIT`); route absent →
 stderr `prod-verify: readiness not available in <want> (image predates the readiness route)` and continue to `ok`;
-route present → exit 1 as today; commit unknown → stderr `prod-verify: cannot tell whether <want> ships the readiness
-route (commit not in the local repo)` and exit 1.
+route present → exit 1 as today; commit unknown (or git fails: not a repo, git missing) → stderr `prod-verify: cannot
+tell whether <want> ships the readiness route (commit not in the local repo)` and exit 5. `scripts/prod-deploy.sh`
+already passes the verify code through (`verify()`); its header gains the 5 line and `prod-deploy.test.ts` one
+pass-through case (stub verify exiting 5 → `prod-deploy.sh wait` exits 5).
 
-**Contract**: exit codes 0/1/2/3/4 unchanged in meaning; header comment rewritten; `PROD_VERIFY_GIT` documented in the
-header like `PROD_DEPLOY_GH`.
+**Contract**: exit codes 0/1/2/3/4 unchanged in meaning; new 5 = "cannot classify: the local repo cannot say whether
+`<want>` ships the readiness route; fetch and verify again" (no rollback: the ship step treats any code but 0/1/3 as
+BLOCKED, never acting blind). Header comments of both scripts rewritten; `PROD_VERIFY_GIT` documented in the header
+like `PROD_DEPLOY_GH`.
 
 #### 4. Runbook, AGENTS.md, follow-ups
 
@@ -240,7 +261,8 @@ sentence), `context/changes/portal-readiness-classify/follow-ups/review-fixes.md
 
 **Intent**: § 16 states the probe never creates or migrates `portal.db` (first login does), the `unsupported` word and
 that it does not alarm, the new external/image lists (`SQLITE_ERROR` and `MIGRATION_FAILED` now roll back, `EACCES`
-etc. do not), the git rule for an old image; the reinstall list names `ad-ops-root` and `ai-digest-run`. Follow-ups file
+etc. do not), the git rule for an old image and exit 5 (cannot tell: `git fetch`, verify again; no rollback) in § 13 and in the
+AGENTS.md `prod-verify.sh`/`prod-deploy.sh` exit lists; the reinstall list names `ad-ops-root` and `ai-digest-run`. Follow-ups file
 records what this slice closes (portal-login-readiness F2, the test half of "two parsers") and what stays open with
 `Trigger:` lines (OB-67, OB-74 rest, F3, owner-login-link #2/#6, db-offsite-backup #4, the inferred `EROFS`).
 
@@ -255,7 +277,7 @@ comments (`portal_state` "kept in step by hand", `mode_check`, `prod-verify` hea
 
 #### Automated Verification:
 
-- Red first: the fixture loops in `ad-ops.test.ts` and `ai-digest-run.test.ts` (`unsupported` rows, `http=502` row) and new `prod-verify.test.ts` cases (`db=SQLITE_ERROR` → 1; `db=EACCES` → 3; `db=ERR_DLOPEN_FAILED` → 1; `db=MIGRATION_FAILED` → 1; `SMTP_PASS,db=EROFS` → 3; `unknown` with a stub git reporting the route absent → 0 with the notice; `unsupported` with the route present → 1; commit unknown → 1 with the "cannot tell" notice; existing `SQLITE_CANTOPEN`/`SQLITE_FULL` → 3 kept) and a wrapper case (`ready=unsupported` on an active, healthy, current portal → check exit 0) fail before the change
+- Red first: the fixture loops in `ad-ops.test.ts` and `ai-digest-run.test.ts` (`unsupported` rows, `http=502` row) and new `prod-verify.test.ts` cases (`db=SQLITE_ERROR` → 1; `db=EACCES` → 3; `db=ERR_DLOPEN_FAILED` → 1; `db=MIGRATION_FAILED` → 1; `SMTP_PASS,db=EROFS` → 3; `unknown` with a stub git reporting the route absent → 0 with the notice; `unsupported` with the route present → 1; commit unknown → 5 with the "cannot tell" notice; git stub failing → 5; `prod-deploy.test.ts` stub verify 5 → `wait` exits 5; existing `SQLITE_CANTOPEN`/`SQLITE_FULL` → 3 kept) and a wrapper case (`ready=unsupported` on an active, healthy, current portal → check exit 0) fail before the change
 - Deliberate breaks, each red then restored: put `db=SQLITE_*` back as a blanket external rule (`SQLITE_ERROR` case red); drop the `http` condition so any empty body is `unsupported` (`http=502` row red in both suites — meta-check: proves the shared fixtures bind both parsers, not one); make the wrapper alarm on `unsupported` (wrapper case red); invert the git route check (route-absent and route-present cases red)
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED`; the shellcheck command from `AGENTS.md` exits 0
 - Seam sweep done: findings fixed in this phase or written to `follow-ups/review-fixes.md` with a trigger (handoff §3 lists them)
@@ -268,8 +290,8 @@ comments (`portal_state` "kept in step by hand", `mode_check`, `prod-verify` hea
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> ops-check` has `PASS: status works; sudo env_reset drops AD_OPS_APP_DIR, AD_OPS_DRY_RUN and AD_OPS_TEST_PATH`, `PASS: systemd units installed and verified`, `PASS: ad-ops runs through the forced command: timers unknown without systemd, arguments rejected` and `ALL PASSED` (all seen in `scripts/ci-local.sh --log 7435a4b1039c240f698d323ce2c022eb9ef18958 ops-check`)
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> gate` shows `Test Files` passed with none failed (seen as `Test Files  65 passed (65)` in `scripts/ci-local.sh --log 7435a4b1039c240f698d323ce2c022eb9ef18958 gate`); expected 65 + 1
 - [human] After the merge: the `Deploy` run's `build` job (native amd64, `scripts/image-smoke.sh "$TAG"`) log shows `PASS: portal readiness answers 503 ready=no with names only (config=invalid, db=ok)` and `ALL PASSED` (`gh run view <id> --log`): ci-local's image job runs amd64 under Rosetta, so only this run proves the probe on the native binding
-- [human] After the deploy of the merge sha (`scripts/prod-verify.sh <merge sha>` exit 0 first), in the § 15 window: reinstall `deploy/` (`install-ops.sh` ends `done` with `changed:` for `ad-ops-root` and `ai-digest-run`); `ssh ad-ops status` still prints `portal_ready=` and `portal_problems=`. The pending profile § 5 `PROD_VERIFY_CMD` exit-3 text refresh stays the maintainer item recorded in `context/archive/2026-11-13-portal-login-readiness/plan.md` row 4.12 (not duplicated here)
-- [human] Confirm the decisions taken against the audit's literal text (§ Autonomous decisions D1, D2, D4, D5, D6): the probe is a rolled-back dry run, not a read-only open; an absent `portal.db` is ready (`version=0/<n>`); bare `SQLITE_ERROR` now rolls back; `ready=unsupported` shows on Friday without an alarm; `prod-verify` exits 1 when `<want>` is not in the local repo
+- [human] After the deploy of the merge sha (`scripts/prod-verify.sh <merge sha>` exit 0 first), in the § 15 window: reinstall `deploy/` (`install-ops.sh` ends `done` with `changed:` for `ad-ops-root` and `ai-digest-run`); `ssh ad-ops status` still prints `portal_ready=` and `portal_problems=`. The pending profile § 5 `PROD_VERIFY_CMD` exit-3 text refresh stays the maintainer item recorded in `context/archive/2026-11-13-portal-login-readiness/plan.md` row 4.12 (not duplicated here); the same `--setup` refresh adds the new verify exit 5 (cannot tell, BLOCKED, no rollback) to the `PROD_VERIFY_CMD` and `DEPLOY_CMD` rows of profile § 5 (skill-owned file, never hand-edited by the run)
+- [human] Confirm the decisions taken against the audit's literal text (§ Autonomous decisions D1, D2, D4, D5, D6): the probe is a rolled-back dry run, not a read-only open; an absent `portal.db` is ready (`version=0/<n>`); bare `SQLITE_ERROR` now rolls back; `ready=unsupported` shows on Friday without an alarm; `prod-verify` exits 5 (no rollback) when `<want>` is not in the local repo — D6 as overturned by plan-review F1
 
 ---
 
@@ -317,10 +339,19 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 - `EROFS` from `accessSync` on the read-only container root is inferred from `access(2)`, not observed; covered by
   injection. In production the state dir is a writable mount, so the absent branch checks the mount.
 - An absent `portal.db` is reported ready though the first login still has to create it; a mount that is writable for
-  `access` but fails `mkdir`/create (quota at the edge) is seen only at the first login (its `portal:` log line).
-- `prod-verify` exit 1 on a sha missing from the local repo could roll back a good release if the Mac checkout is stale;
-  in practice ship and rollback shas are ancestors of the run's freshly pulled `main`.
+  `access` but fails `mkdir`/create (quota at the edge) is seen only at the first login (its `portal:` log line, which
+  keeps the code: `describeDbError` prints `Error ENOSPC`). Accepted for a weekly check (plan-review F4): the owner is
+  the only user, the login page itself shows the failure, and the image smoke proves the create path per image.
+- `prod-verify` exit 5 on a sha missing from the local repo blocks the ship step without a rollback (plan-review F1);
+  in practice ship and rollback shas are ancestors of the run's freshly pulled `main`, so it should never fire there.
+- A WAL `portal.db` left with committed frames and no open handle (a crashed portal) is checkpointed into the main file
+  when the probe's connection is the last to close. That writes only data already committed (SQLite's own recovery), not
+  a probe write; the never-writes tests cover a cleanly closed WAL file only.
 - Rare `SQLITE_*` (`NOMEM`, `INTERNAL`, …) default to image; revisit if seen live.
+- Rollback targets keep their own readiness words: `673076f` still maps `EACCES` to `db=other` and creates
+  `portal.db` from its probe, so a rollback onto it with a broken state dir verifies exit 1 ("rollback FAILED" in the
+  ship report) although production runs prev_sha. Same as today; rare (needs an image fault and a state-dir fault at
+  once); not fixable from the new image (plan-review F5).
 
 ## Autonomous decisions
 
@@ -339,10 +370,13 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 - **D5 `ready=unsupported` does not alarm the Friday check** (research recommendation; open question left to the plan).
   Rejected: a weekly alarm while an older image runs after a rollback. Why: matches the verify notice; the line still
   shows it. Would change: the owner wanting a weekly nag after a rollback.
-- **D6 `prod-verify` with `<want>` unknown to the local repo → exit 1 with a "cannot tell" notice** (research
-  recommendation; open question left to the plan). Rejected: `git fetch` (adds a network step to a script that has
-  none besides `ssh`), notice + exit 0 (would hide a readiness-dead new image). Would change: a rollback sha routinely
-  missing from the Mac checkout.
+- **D6 `prod-verify` with `<want>` unknown to the local repo → exit 5 with a "cannot tell" notice** (overturned by
+  plan-review F1; the plan had exit 1). Why: exit 1 makes the ship step roll production back, but a commit missing from
+  the Mac checkout says nothing about the image — that is acting blind, which the ship contract reserves for "any other
+  code → BLOCKED, no rollback". Rejected: exit 1 (rollback on a local fault), exit 2 (usage: the argument is a valid sha;
+  `prod-deploy.sh` documents its own 2 as usage, so the cause would be misread), exit 4 (means `ad-ops`/GitHub
+  unreachable), `git fetch` (adds a network step to a script that has none besides `ssh`), notice + exit 0 (would hide a
+  readiness-dead new image). Would change: the owner preferring the conservative rollback.
 - **D7 OB-66 via both `http=` in the parsers and the git route check in `prod-verify`.** Rejected: response alone (old
   `ad-ops-root` stays until reinstall), git alone (the Friday wrapper has no git). Would change: an image label with
   the revision.
@@ -369,12 +403,13 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 - [ ] 1.3 Deliberate breaks red then restored (no real write, openDatabase in checkDb, no wrapping, wrap every SQLITE_*)
 - [ ] 1.4 Gate counts: Vitest baseline 65 files + 1; no version_mismatch left in src
 - [ ] 1.5 Local gate green including full E2E (baseline 7 passed) and the readiness smoke line; ports free
+- [ ] 1.6 Image smoke on the probe: local image build and image-smoke ALL PASSED with db=ok version=0/1 pinned
 
 #### Manual
 
-- [ ] 1.6 [reviewer] App path still openPortalDb; no app, proxy, log, image-smoke or migration file in the diff
-- [ ] 1.7 [reviewer] Only write is the rolled-back user_version pragma; rollback and close in finally; busy_timeout ≤ 5000
-- [ ] 1.8 [reviewer] (CI at ship) image log has the readiness PASS line, portal.db user_version 1 and ALL PASSED
+- [ ] 1.7 [reviewer] App path still openPortalDb; no app, proxy, log or migration file in the diff; image-smoke regex only
+- [ ] 1.8 [reviewer] Only write is the rolled-back user_version pragma; rollback and close in finally; busy_timeout ≤ 5000
+- [ ] 1.9 [reviewer] (CI at ship) image log has the readiness PASS line, portal.db user_version 1 and ALL PASSED
 
 ### Phase 2: Parsers, OB-66 and the prod-verify classification; shared fixtures, runbook and seam sweep
 
@@ -394,4 +429,4 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 - [ ] 2.9 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
 - [ ] 2.10 [human] Deploy build smoke on native amd64 shows the readiness PASS line and ALL PASSED
 - [ ] 2.11 [human] Reinstall deploy/ after the verified deploy; status still prints the portal_ready keys
-- [ ] 2.12 [human] Confirm the decisions against the audit text: dry-run probe, absent file ready, SQLITE_ERROR rolls back, unsupported no alarm, unknown sha exit 1
+- [ ] 2.12 [human] Confirm the decisions against the audit text: dry-run probe, absent file ready, SQLITE_ERROR rolls back, unsupported no alarm, unknown sha exit 5
