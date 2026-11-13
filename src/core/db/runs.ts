@@ -1,0 +1,105 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Db } from "./open";
+
+export const RUNS_KEEP = 100;
+
+export type RunMode = "daily" | "friday" | "check" | "backup";
+
+export interface RunStep {
+  name: string;
+  exit: number;
+  seconds: number;
+  skipped: boolean;
+}
+
+export interface RunRecord {
+  mode: RunMode;
+  /** ISO UTC. */
+  startedAt: string;
+  endedAt: string;
+  exit: number;
+  /** The daily alert decision; null for modes that make none. */
+  alert: boolean | null;
+  reasons: string[];
+  appTag: string | null;
+  steps: RunStep[];
+}
+
+/** `<root>/data/runs.db`: its own file and track, never `ai-digest.db` (the previous image never opens it). */
+export const runsDbPath = (root: string): string => join(root, "data", "runs.db");
+
+/** The runs migration track, resolved from this module so a traced standalone copy finds it too. */
+export const runsMigrationsDir = join(dirname(fileURLToPath(import.meta.url)), "runs-migrations");
+
+interface RunRow {
+  id: number;
+  mode: RunMode;
+  started_at: string;
+  ended_at: string;
+  exit: number;
+  alert: number | null;
+  reasons: string;
+  app_tag: string | null;
+}
+
+export function createRunStore(db: Db) {
+  const insertRun = db.prepare(
+    "INSERT INTO runs (mode, started_at, ended_at, exit, alert, reasons, app_tag) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  );
+  const insertStep = db.prepare(
+    "INSERT INTO run_steps (run_id, seq, name, exit, seconds, skipped) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  // Per mode: the newest `keep` rows survive; steps go with their run (ON DELETE CASCADE).
+  const prune = db.prepare(
+    `DELETE FROM runs WHERE mode = ? AND id NOT IN
+       (SELECT id FROM runs WHERE mode = ? ORDER BY started_at DESC, id DESC LIMIT ?)`,
+  );
+  const newest = db.prepare(
+    `SELECT * FROM runs r WHERE id = (SELECT id FROM runs WHERE mode = r.mode ORDER BY started_at DESC, id DESC LIMIT 1)`,
+  );
+  const stepsOf = db.prepare("SELECT name, exit, seconds, skipped FROM run_steps WHERE run_id = ? ORDER BY seq");
+
+  return {
+    /** One synchronous transaction: the run, its steps, then the per-mode prune. */
+    record(run: RunRecord, keep: number = RUNS_KEEP): void {
+      db.transaction(() => {
+        const id = insertRun.run(
+          run.mode,
+          run.startedAt,
+          run.endedAt,
+          run.exit,
+          run.alert === null ? null : run.alert ? 1 : 0,
+          run.reasons.join(","),
+          run.appTag,
+        ).lastInsertRowid;
+        run.steps.forEach((s, i) => insertStep.run(id, i + 1, s.name, s.exit, s.seconds, s.skipped ? 1 : 0));
+        prune.run(run.mode, run.mode, keep);
+      }).immediate();
+    },
+
+    /** The newest run of each mode that has one, with its ordered steps. */
+    latestByMode(): Partial<Record<RunMode, RunRecord>> {
+      const out: Partial<Record<RunMode, RunRecord>> = {};
+      for (const r of newest.all() as RunRow[]) {
+        const steps = (stepsOf.all(r.id) as { name: string; exit: number; seconds: number; skipped: number }[]).map((s) => ({
+          name: s.name,
+          exit: s.exit,
+          seconds: s.seconds,
+          skipped: s.skipped === 1,
+        }));
+        out[r.mode] = {
+          mode: r.mode,
+          startedAt: r.started_at,
+          endedAt: r.ended_at,
+          exit: r.exit,
+          alert: r.alert === null ? null : r.alert === 1,
+          reasons: r.reasons === "" ? [] : r.reasons.split(","),
+          appTag: r.app_tag,
+          steps,
+        };
+      }
+      return out;
+    },
+  };
+}
