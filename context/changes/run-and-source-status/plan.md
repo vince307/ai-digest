@@ -787,12 +787,12 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Automated
 
-- [x] 4.1 vitest deploy/systemd and scripts pass incl. rewritten portal mount cases and flag-set equality
-- [x] 4.2 Image build and image-smoke print the three new PASS lines and ALL PASSED
+- [x] 4.1 vitest deploy/systemd and scripts pass incl. rewritten portal mount cases and flag-set equality — 7d37a48
+- [x] 4.2 Image build and image-smoke print the three new PASS lines and ALL PASSED — 7d37a48
 - [x] 4.3 install-ops.test.sh ALL PASSED; shellcheck exits 0
 - [x] 4.4 Deliberate breaks (:ro dropped, data mount dropped) go red and are restored; meta-check recorded
-- [x] 4.5 validate-rule-files PASS; runbook no longer says 510 s; follow-ups filed with ≥ 5 Trigger lines
-- [x] 4.6 Local gate green without e2e (baseline + delta)
+- [x] 4.5 validate-rule-files PASS; runbook no longer says 510 s; follow-ups filed with ≥ 5 Trigger lines — 7d37a48
+- [x] 4.6 Local gate green without e2e (baseline + delta) — 7d37a48
 
 #### Manual
 
