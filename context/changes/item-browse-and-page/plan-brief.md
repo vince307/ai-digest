@@ -35,9 +35,9 @@ classifiers; the portal never writes `ai-digest.db`; nothing shows without a ses
 | Thumbnails / player | None; „Otwórz na YouTube” | `no-referrer` breaks embeds; no third-party request | Research |
 | Tag filter | In (20 most frequent + current) | Cheap; kit lists it | Plan |
 | URL params | `q`, `source`, `verdict`, `week`, `tag`, `page`; 50 per page | English identifiers; server-rendered, no client JS | Plan |
-| 404 | Existence check before Suspense (A), else 200 not-found UI (B), recorded in P5 | Cache Components may start every response with a 200 shell | Plan |
+| 404 | Existence check in `src/proxy.ts` for signed-in `/items/<id>` (C), else 200 not-found UI (B), recorded in P5 | With Cache Components a page-level check keeps 200; the docs point to Proxy (plan review F1) | Plan review |
 | Channel labels | Moved to bundle-safe `summarise/channel-label.ts` | `input.ts` cannot be bundled into the portal | Research |
-| Phases | Six (tdd, tdd, impl, impl, impl, e2e); seed extension in P3 | ≤ ~3 new UI components per phase; data for visual checks early | Plan |
+| Phases | Six (impl, tdd, impl, impl, impl, e2e); seed extension in P3 | ≤ ~3 new UI components per phase; data for visual checks early | Plan |
 
 ## Scope
 
@@ -45,7 +45,7 @@ classifiers; the portal never writes `ai-digest.db`; nothing shows without a ses
 search, count, pager, empty states; `/items/[id]` detail and not-found; nav „Materiały”; E2E seed extension and specs.
 
 **Out of scope:** any write (retry, chat, shares); transcript full-text search; thumbnails/embed; „Digesty”; listing
-non-accepted items; proxy, Caddy, image, deploy changes; edits to `context/foundation/` test docs.
+non-accepted items; proxy gate rules (only the signed-in item 404 check is added), Caddy, image, deploy changes; edits to `context/foundation/` test docs.
 
 ## Architecture / Approach
 
@@ -58,7 +58,7 @@ copied kit components inside Suspense after `connection()` and `requireSession()
 
 | Phase | What it delivers | Key risk |
 | --- | --- | --- |
-| 1. Shared classification (tdd, e2e yes) | Classifiers, verdict mapper, counts; dashboard rewired; channel labels moved | `eligible` behaviour drifting — parity test first |
+| 1. Shared classification (impl, e2e yes) | Classifiers, verdict mapper, counts; dashboard rewired; channel labels moved | `eligible` behaviour drifting — parity test first |
 | 2. Item read model (tdd) | Store reads, query parsing, fold, paging, read-only and timing proofs | Dropped/duplicated rows across pages |
 | 3. List rows + nav + seed (impl, e2e yes) | `/items` rows in week groups, „Materiały”, every variant seeded | Seed change moving dashboard expectations |
 | 4. Filters, pager, empty states (impl, e2e yes) | GET form, count, pager, „no items” vs „no match” | DESIGN-GAP copy |
@@ -70,7 +70,7 @@ copied kit components inside Suspense after `connection()` and `requireSession()
 
 ## Open Risks & Assumptions
 
-- A real 404 status may be impossible under `cacheComponents`; variant B is a recorded deviation (`[human]` 5.10 f).
+- A page-level 404 is impossible under `cacheComponents` (docs); the proxy answers it (C), variant B is a recorded deviation (`[human]` 5.10 f).
 - VPS cold-cache timings unmeasured; `[human]` 5.11 after the deploy.
 - DESIGN-GAP copy 1–8 and S-02 row 5.10 await owner acceptance (`[human]` 5.9).
 

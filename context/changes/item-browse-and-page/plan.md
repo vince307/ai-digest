@@ -69,7 +69,7 @@ channel label helper moves to a bundle-safe module so the portal can map channel
   („Otwórz na YouTube” / „Otwórz oryginalny artykuł”, `rel="noopener noreferrer"`), and a collapsed `<details>`
   „Transkrypcja” / „Treść artykułu” (with „tylko fragment wpisu” for a partial post); non-ready items show the state
   message instead of the summary. Unknown, malformed or non-accepted ids show „Nie ma takiego materiału” with a 404
-  status (or the recorded fallback, Phase 5).
+  status, answered by the proxy existence check before rendering starts (or the recorded fallback, Phase 5).
 - Every row, count and filter result equals what the engine's own stores and classifiers give on the same database;
   no item is dropped or duplicated across pages; the portal never writes `ai-digest.db` (byte-identical, `user_version`
   8 after any number of list and detail reads).
@@ -81,7 +81,12 @@ channel label helper moves to a bundle-safe module so the portal can map channel
   with Cache Components "sending the shell starts the response with a 200, even when the shell has no visible UI"
   (`…/03-file-conventions/loading.md` § Status codes), and runtime APIs (`params`) outside `<Suspense>` raise the
   blocking-route error (`01-app/01-getting-started/08-caching.md`). A real 404 status is therefore uncertain under
-  `cacheComponents: true`; Phase 5 tries it first and records the outcome.
+  `cacheComponents: true`. Plan review: the same `loading.md` § Status codes says it outright — "A request-time check
+  inside the page runs after the shell is sent, even when the shell is empty and the route sets `instant = false`, so
+  the status remains `200`" — and names the way out: "For a `404`, you can check the slug in Proxy, then rewrite it to
+  a not-found route or return a `404` response. Keep Proxy checks fast". A page-level check (old variant A) is
+  therefore dropped; Phase 5 uses the proxy (variant C). `src/proxy.ts` already runs on Node and reads SQLite
+  (`hasSession` → `portal.db`), so one indexed engine lookup there follows an existing pattern.
 - `SQLite LIKE` folds ASCII case only and would match JSON key names; the text filter folds in JS with
   `toLocaleLowerCase("pl")` over parsed fields (research § (a)).
 - A reader in WAL never blocks the engine's writer; one list pass reads about 2 KB per accepted item and never
@@ -97,7 +102,8 @@ channel label helper moves to a bundle-safe module so the portal can map channel
 - No remote thumbnail and no YouTube embed (follow-up, Trigger below); the kit's fallback icons and the source link.
 - No „Digesty” archive (FR-004 parked), no nav entries for routes that do not exist.
 - No listing of `pending`, `too_short`, `too_old` items (not materials); they 404 on the detail route.
-- No change to `src/proxy.ts`, Caddy, the image, `deploy/`, the runbook or the engine CLI output.
+- No change to Caddy, the image, `deploy/`, the runbook or the engine CLI output. `src/proxy.ts` changes only for the
+  signed-in `/items/<id>` existence check (Phase 5, plan review F1); its gate rules are untouched.
 - No edit of `context/foundation/test-plan.md` or `test-stack.md` (owned by `/10x-test-plan`, `/10x-e2e-setup`).
 - No `"use client"` component: filters submit a plain GET form.
 
@@ -124,14 +130,17 @@ the seam sweep. P6 adds the browser specs.
 - **One pass per request.** List: one `withReadPass` that reads the rows (never `t.text` or `p.text`), the week list
   and nothing else; filtering, folding, sorting, counting and paging run on that array, so count and page share one
   snapshot. Detail: one pass for one row plus its text.
-- **404 placement.** The id is decoded and validated (`^[A-Za-z0-9_-]{1,64}$`) and the existence read happens before
-  any Suspense boundary when the build allows it (Phase 5, variant A); otherwise variant B (Phase 5).
+- **404 placement.** The id is decoded and validated (`^[A-Za-z0-9_-]{1,64}$`) and its existence checked in
+  `src/proxy.ts`, after the session check and before any rendering (Phase 5, variant C); only a signed-in request gets
+  a 404 (anonymous requests keep the login redirect, so existence never leaks). Busy or unavailable never become 404:
+  the proxy passes them to the page, which shows the engine state. Variant B (Phase 5) only if C cannot produce the
+  404 with the not-found UI.
 - **Bundle safety.** Nothing under `src/app/` or `src/core/status/` imports `src/core/summarise/input.ts`.
 
 ## Phase 1: Shared classification and bundle-safe channel labels
 
-Driver: tdd
-Driver why: the classifiers, the verdict mapper and the counts are pure engine code whose parity with `DigestStore.eligible` can be pinned on temporary SQLite files before the extraction.
+Driver: impl
+Driver why: an extraction of behaviour that already exists inside `DigestStore.eligible` and `readEngineStatus` (the /10x-tdd gate stops when the phase's behaviour exists); the parity test is a characterisation test written and green on the unmodified code first, then kept green through the move (plan review F2).
 Full e2e in phase gate: yes
 Full e2e why: `readEngineStatus` backs the dashboard's rendered counts sentence, and `engine-expected.ts` is what the dashboard spec compares against; both are rewired here (S-02 plan-review F1 precedent).
 
@@ -154,7 +163,11 @@ label reader moved where the portal can import it.
 under and at the limit, no transcript row; post: valid summary, invalid summary, no text, exhausted, under the limit;
 one already claimed item) and asserts the full `eligible(now)` result (ready ids and sections, invalid ids, every held
 count, `oldestHeld`) — green on the unmodified code. New: `classifyVideo(row, now)` / `classifyPost(row)` return
-`{ kind: "ready", section } | { kind: "invalid", reason } | { kind: "held", reason: HeldReason }` per branch;
+`{ kind: "ready", section, cause } | { kind: "invalid", reason } | { kind: "held", reason: HeldReason }` per branch,
+where `cause` is `"summary"` (valid summary), `"transcript"` (terminal transcript status: `unavailable`,
+`age_restricted`, old `no_captions`, `blocked`/`error` at the limit) or `"summary_failed"` (no summary, failures at
+the limit; video with an `ok` transcript or post with text) — `eligible` ignores `cause`, the list and detail read it
+(plan review F3);
 `validateSummary(json)` exported; `itemVerdict(state)` gives `watch|skim|skip` for a ready item with a valid summary
 and `"none"` for no-transcript, summary-failed, held and invalid; `digestCounts(eligible, verdictOf)` equals the old
 loop's numbers on the parity DB. `channelLabels` on a missing or corrupt file → empty map; `labelFor` falls back to
@@ -167,10 +180,14 @@ the id.
 **Intent**: Extract the two branch chains of `eligible` into exported pure functions and export the summary validator;
 `eligible` calls them.
 
-**Contract**: `export function classifyVideo(row: VideoStateRow, now: Date): ItemClass`,
+**Contract**: `export function classifyVideo(row: VideoStateRow): ItemClass`,
 `export function classifyPost(row: PostStateRow): ItemClass`, `export function validateSummary(json: string)`;
-`VideoStateRow`/`PostStateRow` are the existing candidate row shapes (exported). `eligible`'s output is unchanged;
-CLI output of `build-digest` byte-identical (existing tests unchanged).
+`VideoStateRow`/`PostStateRow` are the existing candidate row shapes (exported) plus `ncYoung: 0 | 1`, computed in
+the candidate SQL as `julianday(i.published_at) > julianday(@cutoff)` with `cutoff = now − NO_CAPTIONS_WINDOW_MS`
+(today's comparison, moved from the per-row `youngNoCaptions` statement into the query; never re-implemented with
+`Date.parse`, whose parsing of non-`Z` timestamps differs from `julianday`; plan review F4). P2's `item-browse.ts`
+computes the same column the same way. `eligible`'s output is unchanged; CLI output of `build-digest`
+byte-identical (existing tests unchanged).
 
 #### 3. Verdict mapper and counts
 
@@ -201,7 +218,7 @@ CLI output of `build-digest` byte-identical (existing tests unchanged).
 
 #### Automated Verification:
 
-- Red first: the parity case is green on the unmodified code; the new classifier, verdict and channel-label cases fail before the code exists, other files pass
+- Parity first: the parity case is written and green on the unmodified code (committed nothing yet); the new classifier, verdict and channel-label cases fail before the code exists, other files pass
 - Green: `node_modules/.bin/vitest run src/core` passes (sandbox disabled); `build-digest`, `summarise` and dashboard tests unchanged
 - `git grep -n 'counts\[verdict\]' -- src tests` finds only `src/core/status/verdict.ts`; `git grep -n 'summarise/input' -- src/app src/core/status tests/e2e` finds nothing
 - Deliberate breaks, each red then restored: `classifyVideo` treating a young `no_captions` as ready (parity case red); `itemVerdict` returning `skip` for an invalid summary (verdict case red); meta-check in handoff §3 (the parity case must fail through `eligible`, proving `eligible` really calls the extracted function)
@@ -250,6 +267,8 @@ year, one of the previous year), a partial post (`complete` 0), a summary failur
 - `parseItemQuery(searchParams)`: unknown keys and invalid values ignored (never throws), arrays take the first value;
 - `itemIdFromParam(raw)`: round trip of `encodeURIComponent` for a YouTube id and a `post-<hex16>` id; `../x`,
   `%2F`, a bad escape, empty and 65 characters → `null`;
+- `itemExists(env, id, now)` → `"yes" | "no" | "unknown"`: accepted id yes; unknown, non-accepted, malformed no;
+  busy, unavailable and not-configured root `unknown` (never `no`); one pass, no text read (used by the proxy, P5);
 - `readItem(env, id, now)`: ready video with transcript; `no_captions`, blocked under and at the limit; summary failure
   with reason; partial post with text; invalid summary; non-accepted id → `not_found`; unknown id → `not_found`;
 - labels: channel id → handle from `channels.json`, missing file → the raw id, feed URL → `blogLabel`;
@@ -280,7 +299,8 @@ year, one of the previous year), a partial post (`complete` 0), a summary failur
 **Contract**: `readItemList(env, query, now, deps?) → { state: "ok", rows: ItemView[], total, page, pages, weeks,
 sources, tags, empty: "none" | "no_items" | "no_match" } | { state: "busy" } | { state: "unavailable", reason }`;
 `readItem(env, id, now, deps?) → { state: "ok", item: ItemDetail } | { state: "not_found" } | busy | unavailable`;
-`ItemView` = id, title, url, kind, source label, published date, duration, week, `state` (`ready` | `no_transcript` |
+`itemExists(env, id, now) → "yes" | "no" | "unknown"` (validates with `itemIdFromParam`-equivalent rules, one pass,
+store `row(id)` presence; failures `unknown`). `ItemView` = id, title, url, kind, source label, published date, duration, week, `state` (`ready` | `no_transcript` |
 `summary_failed` | `waiting` | `invalid`), verdict or `none`, tags, partial flag. `parseItemQuery`, `itemIdFromParam`,
 `PAGE_SIZE = 50`, `MAX_QUERY = 200`, `TAG_OPTIONS = 20` (most frequent in the snapshot plus the current one). Logging
 like `readEngineStatus` (`portalLog` once per state change). Never throws.
@@ -345,7 +365,8 @@ busy/unavailable through the shared `EngineState` (DESIGN-GAP 7). `NAV_LINKS` = 
 
 #### 3. E2E seed extension
 
-**File**: `tests/e2e/support/engine-seed.ts`, `tests/e2e/support/seed-constants.ts`
+**File**: `tests/e2e/support/engine-seed.ts`, `tests/e2e/support/seed-constants.ts`, `tests/e2e/seed.spec.ts` (nav
+assertion „Materiały”, the P3 deliberate break's target; plan review F5)
 
 **Intent**: Give the list, detail, specs and visual gate every variant through engine code, never `data/`.
 
@@ -459,16 +480,30 @@ retry button. Text rendered as text, never HTML.
 
 #### 2. 404 placement
 
-**Intent**: Land the research risk "notFound() inside Suspense streams a 200".
+**File**: `src/proxy.ts`, `src/proxy.test.ts` (new: the proxy's item branch with injected `itemExists`/session, or the
+same cases in the existing anon/portal-boundary E2E if the proxy cannot be unit-loaded), `src/app/items/[id]/not-found.tsx`
 
-**Contract**: variant A (tried first): the page awaits `connection()`, `requireSession()`, `params`, runs
-`itemIdFromParam` and `readItem` before any `<Suspense>`, and calls `notFound()` there; rendering the found item may
-use Suspense below. Accepted only when `pnpm build` passes (no blocking-route error) and an authenticated request to
-`/items/doesNotExist1` answers **404** (probe: `curl -s -o /dev/null -w '%{http_code}'` against `serve 3101` with the
-session cookie from `playwright/.auth/owner.json`, or a scratch Playwright request; quoted in handoff §3). Variant B
-(only if A fails either check): the read stays inside Suspense, the not-found UI streams with status 200 and the
-`noindex` meta; the implementer writes `Variant: B (<build error or status seen>)` under this heading and P6 asserts
-the text and the meta instead of the status. Busy/unavailable never become not-found.
+**Intent**: Land the research risk "notFound() inside Suspense streams a 200" the way the Next 16 docs prescribe
+(`loading.md` § Status codes: with Cache Components a request-time page check keeps `200`; "check the slug in Proxy,
+then rewrite it to a not-found route or return a `404` response"; plan review F1).
+
+**Contract**: variant C (primary): in `proxy`, only when `signedIn` and the path is `/items/<one segment>`, run
+`itemIdFromParam(segment)` and, when it is valid, `itemExists(process.env, id, new Date())` (P2); malformed or `"no"`
+→ a 404 response that renders „Nie ma takiego materiału” with the kit's `EmptyState` and a link „← Materiały”
+(`NextResponse.rewrite` to a path that renders the not-found UI with `{ status: 404 }`, or a path no route matches
+so Next serves the not-found UI with 404 — whichever the build proves); `"yes"` and `"unknown"` → `NextResponse.next()`
+(busy/unavailable reach the page and show the engine state). Anonymous requests are untouched (login redirect, no
+existence oracle). The page itself still calls `notFound()` inside Suspense as the safety net (status 200 + `noindex`)
+for an item deleted between the proxy and the render. Accepted when `pnpm build` passes and an authenticated request
+to `/items/doesNotExist1` and to `/items/%2E%2E%2Fx` answers **404** with the not-found text, and a seeded id **200**
+(probe: `curl -s -o /dev/null -w '%{http_code}'` against `serve 3101` with the session cookie from
+`playwright/.auth/owner.json`, or a scratch Playwright request; quoted in handoff §3). Variant B (only if C cannot
+render the not-found UI with a 404 status): the proxy check is removed, the not-found UI streams with status 200 and
+the `noindex` meta; the implementer writes `Variant: B (<what was tried and the status seen>)` under this heading and
+P6 asserts the text and the meta instead of the status (`[human]` 5.10 (f)). Owner-login-link follow-up #7 (trigger:
+next change to `src/proxy.ts`) rides along: its matcher anchoring and dot-segment spec already appear done on
+`5427696` (`icon\.svg$`, `/.//example.com` in `portal-boundary.anon.spec.ts`); confirm and add a `Closed by
+item-browse-and-page` line, or fix what is left.
 
 #### 3. Seam sweep (P1–P5)
 
@@ -485,18 +520,18 @@ items > 20 000); test-plan risks `items-browse-matches-engine`, `items-only-afte
 #### Automated Verification:
 
 - `pnpm build` exits 0; smoke 3100 passes; `pnpm exec playwright test` passes (baseline + delta); ports 3100, 3101, 3102, 3103 free after
-- 404 probe recorded: variant A shows `404` for an unknown id and `200` for a seeded id; or variant B recorded with its reason
+- 404 probe recorded: variant C shows `404` for an unknown and a malformed id (signed in), `200` for a seeded id, and the login redirect without a session; or variant B recorded with its reason
 - `git grep -nE 'better-sqlite3|SELECT ' -- src/app`, `git grep -n '"use client"' -- src/app/items` and `git grep -n 'AI_DIGEST_E2E_DIR' -- src scripts deploy Dockerfile` find nothing
-- Deliberate breaks, each red then restored: `itemIdFromParam` skipped (a `%2F`-shaped id reaches the store: unit red); the existence read moved inside Suspense (probe shows 200: red for variant A; for B, recorded as not applicable); meta-check in handoff §3
+- Deliberate breaks, each red then restored: `itemIdFromParam` skipped (a `%2F`-shaped id reaches the store: unit red); the proxy existence check removed (probe shows 200 for the unknown id: red for variant C; for B, recorded as not applicable); `itemExists` returning `"no"` on busy (proxy unit case red: busy must pass through); meta-check in handoff §3
 - Seam sweep done: findings and fixes listed in handoff §3; `grep -c '^ *Trigger:' context/changes/item-browse-and-page/follow-ups/review-fixes.md` ≥ 4; `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` PASS
-- Scope: `git diff --name-only 5427696..HEAD` lists only files named in this plan (plus `context/changes/item-browse-and-page/`, `context/foundation/roadmap.md`, the archive follow-up file)
+- Scope: `git diff --name-only 5427696..HEAD` lists only files named in this plan (plus `context/changes/item-browse-and-page/`, `context/foundation/roadmap.md`, the run-and-source-status and owner-login-link archive follow-up files)
 - Local gate green including e2e (baseline + delta)
 
 #### Manual Verification:
 
 - [visual] Screenshots at 1280 px and ~400 px on `scripts/portal-local.sh serve 3101` with absolute scratchpad roots seeded by `engine-seed.ts` (login through the sink, profile § 9), against the kit frames `ItemsSketch` (`/styleguide/screens#items`) and the search/empty-filter specimens at `/styleguide` (`designs/` app, never on 3000/4321): (a) list unfiltered with week headings and all four row variants plus a partial post; (b) list filtered to no match; (c) list with zero items (`empty` seed variant); (d) list filtered „Bez werdyktu”; (e) detail of a ready video (verdict, reason, highlights, disclosure open); (f) detail of a partial blog post; (g) detail with no transcript; (h) detail with a summary failure; (i) not-found page; plus engine unavailable (root without `data/ai-digest.db`) and the pager when visible; kit layout, tokens, visible focus, no colour-only state, no horizontal scroll at 400 px
 - [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 (filter options incl. „Bez werdyktu” and „Jeszcze nie w digeście”, the count, „Filtruj”; the waiting row; „tylko fragment wpisu”; transcript state sentences; `verdict_reason` and highlight links; pager; busy/unavailable/not-found/„Brak materiałów”; no thumbnail or embed with „Otwórz na YouTube”) together with S-02's pending row 5.10 — the kit has none
-- [human] Confirm the deviations from the literal PRD and kit: (a) the text filter covers the title and the summary, not the transcript or post text (FR-003 „tekst”); (b) no YouTube player on the item page (kit Item detail „compact 16:9 player”) and no thumbnails; (c) a tag filter beyond FR-003's four; (d) waiting items listed under „Bez werdyktu”; (e) „Tydzień” is the digest week, not the publication week; (f) the 404 behaviour recorded in Phase 5 (variant B is 200 with not-found UI)
+- [human] Confirm the deviations from the literal PRD and kit: (a) the text filter covers the title and the summary, not the transcript or post text (FR-003 „tekst”); (b) no YouTube player on the item page (kit Item detail „compact 16:9 player”) and no thumbnails; (c) a tag filter beyond FR-003's four; (d) waiting items listed under „Bez werdyktu”; (e) „Tydzień” is the digest week, not the publication week; (f) the 404 behaviour recorded in Phase 5 (variant C: the proxy answers 404 for a signed-in unknown id; variant B, if recorded, is 200 with not-found UI)
 - [human] After the deploy, time `/items` (unfiltered and with a search) and one `/items/<id>` with a long transcript on the server, cold and warm; each under 1 s (research timings are from the Mac only)
 - [reviewer] No client component importing `src/core`; `requireSession` before any read; no raw hex; metadata ≥ 14 px; touch targets ≥ 44 px; source and highlight links `rel="noopener noreferrer"`
 
@@ -531,7 +566,7 @@ equal `items-expected.ts` (calls `readItemList` on `$AI_DIGEST_E2E_DIR/root`), w
 diacritics) narrow to the expected ids and „Wyczyść filtry” restores the full list; navigation `responseEnd` < 1000 ms.
 Detail: a ready video shows TL;DR, verdict label, reason, the source link `href`, and the transcript inside a closed
 `<details>` that opens; the partial post shows „tylko fragment wpisu”; a no-transcript item shows its state sentence;
-an unknown id shows „Nie ma takiego materiału” with status 404 (variant A) or the `noindex` meta (variant B, as
+an unknown id shows „Nie ma takiego materiału” with status 404 (variant C) or the `noindex` meta (variant B, as
 recorded in P5). Anonymous: `GET /items` and `/items/<seeded id>` land on the login screen and the HTML contains no
 seeded title. Role-based locators, state waits, no fixed sleeps, no link requests.
 
@@ -540,7 +575,7 @@ seeded title. Role-based locators, state waits, no fixed sleeps, no link request
 #### Automated Verification:
 
 - `pnpm exec playwright test tests/e2e/items.spec.ts tests/e2e/item-page.spec.ts tests/e2e/items.anon.spec.ts` passes, then the full suite passes (e2e baseline after P5 + the new tests)
-- Deliberate breaks, each red then restored and quoted in handoff §3: `itemVerdict` mapping waiting to `skip` (filter spec red); the list read dropping the last page row (count/ids spec red); `requireSession` removed from the detail page with `/items` allowlisted in the proxy (anon spec red); the 404 placement moved inside Suspense (404 spec red under variant A); meta-check: each break turns only its own test red
+- Deliberate breaks, each red then restored and quoted in handoff §3: `itemVerdict` mapping waiting to `skip` (filter spec red); the list read dropping the last page row (count/ids spec red); `requireSession` removed from the detail page with `/items` allowlisted in the proxy (anon spec red); the proxy existence check removed (404 spec red under variant C); meta-check: each break turns only its own test red
 - Ports 3102 and 3103 free after the suite
 - Local gate green including e2e
 
@@ -606,8 +641,9 @@ undo.
 
 ## Open Risks & Assumptions
 
-- A real 404 status may be impossible under `cacheComponents: true`; Phase 5 records variant A or B and `[human]` 5.10
-  (f) confirms.
+- A real 404 status is impossible from inside the page under `cacheComponents: true` (docs); Phase 5 answers it in
+  the proxy (variant C) or records variant B, and `[human]` 5.10 (f) confirms. The proxy now does one indexed engine
+  lookup per signed-in `/items/<id>` request; busy/unavailable pass through.
 - VPS cold-cache timings are unmeasured (research measured a Mac); `[human]` 5.11 after the deploy.
 - The classifier extraction must keep `eligible` identical; the parity test is written first on the old code.
 - The seed's `source_id` change to a channel id could move a dashboard expectation; `engine-expected.ts` recomputes,
@@ -616,7 +652,7 @@ undo.
 
 ## Autonomous decisions
 
-1. **Six phases (tdd, tdd, impl, impl, impl, e2e), research's split kept.** Chosen: P3 and P4 each add about three
+1. **Six phases (impl, tdd, impl, impl, impl, e2e; P1 was tdd until plan review F2), research's split kept.** Chosen: P3 and P4 each add about three
    UI pieces (P3: `VerdictBadge`, `TagChip`, `ItemRow`; P4: `Input`, `FilterSelect`, filters/pager), so merging them
    would give one fresh agent about seven; the seed extension moves into P3 (research allowed it) so the visual checks
    and P4–P5 have every variant; the seam sweep sits in P5, the last impl phase. Rejected: five phases with P3+P4
@@ -652,10 +688,10 @@ undo.
     owner preferring a longer page or "more" link.
 13. **GET form with „Filtruj”, no client JS** (DESIGN-GAP 1). Rejected: auto-submitting selects (client component).
     Would change: a later UI pass adding progressive enhancement.
-14. **404: variant A first, variant B as a recorded fallback** — B would be **against the step prompt's "proven by an
-    E2E 404 status"**; `[human]` 5.10 (f). Why: the Next 16 docs say a Cache Components response starts with a 200
-    shell, so A may be impossible; the plan cannot settle it without building. Would change: the build accepting the
-    pre-Suspense read (then A, and the spec pins 404).
+14. **404: variant C (proxy existence check) first, variant B as a recorded fallback** (plan review F1 replaced
+    variant A, which the docs rule out: a request-time page check keeps `200` under Cache Components) — B would be
+    **against the step prompt's "proven by an E2E 404 status"**; `[human]` 5.10 (f). Would change: the proxy rewrite
+    unable to render the not-found UI with 404 (then B).
 15. **Highlights link to the video at that second; no in-page timestamp navigation** (no stored timestamps in
     transcripts, no client JS); DESIGN-GAP 5. Would change: S-04 adding a client island on the page.
 16. **DESIGN-GAP copy 1–8 as research recommended** (P3–P5 contracts), each marked in code; `[visual]` 5.8,
@@ -676,7 +712,7 @@ undo.
 
 #### Automated
 
-- [ ] 1.1 Red first: parity case green on unmodified code; new classifier, verdict and channel-label cases fail, other files pass
+- [ ] 1.1 Parity first: parity case green on unmodified code; new classifier, verdict and channel-label cases fail, other files pass
 - [ ] 1.2 Green: vitest src/core passes; build-digest, summarise and dashboard tests unchanged
 - [ ] 1.3 No second verdict loop; no import of summarise/input from src/app, src/core/status or tests/e2e
 - [ ] 1.4 Deliberate breaks (young no_captions ready, invalid summary as skip) go red and are restored; meta-check recorded
@@ -735,9 +771,9 @@ undo.
 #### Automated
 
 - [ ] 5.1 Build, smoke 3100 and the full Playwright suite pass (baseline + delta); ports free
-- [ ] 5.2 404 probe recorded: variant A 404 for unknown and 200 for seeded id, or variant B with its reason
+- [ ] 5.2 404 probe recorded: variant C 404 for unknown and malformed id and 200 for seeded id, or variant B with its reason
 - [ ] 5.3 No better-sqlite3 or SQL in src/app; no use client in items; no AI_DIGEST_E2E_DIR in product files
-- [ ] 5.4 Deliberate breaks (id helper skipped, existence read inside Suspense) go red and are restored; meta-check recorded
+- [ ] 5.4 Deliberate breaks (id helper skipped, proxy existence check removed, busy as no) go red and are restored; meta-check recorded
 - [ ] 5.5 Seam sweep done; follow-ups with ≥ 4 Trigger lines; validate-rule-files PASS
 - [ ] 5.6 Scope: diff lists only planned files
 - [ ] 5.7 Local gate green including e2e (baseline + delta)
@@ -755,7 +791,7 @@ undo.
 #### Automated
 
 - [ ] 6.1 items-browse-matches-engine and items-only-after-login specs pass alone, then the full suite passes (e2e baseline + delta)
-- [ ] 6.2 Deliberate breaks (waiting as skip, last row dropped, detail allowlisted, 404 inside Suspense) each turn only their own test red and are restored
+- [ ] 6.2 Deliberate breaks (waiting as skip, last row dropped, detail allowlisted, proxy 404 check removed) each turn only their own test red and are restored
 - [ ] 6.3 Ports 3102 and 3103 free after the suite
 - [ ] 6.4 Local gate green including e2e
 
