@@ -1,10 +1,10 @@
 ---
 change_id: portal-login-readiness
 title: Gotowość logowania portalu widoczna dla kontroli i ad-ops, przyczyna błędu w logu i mailu
-status: impl_reviewed
+status: archived
 created: 2026-11-13
 updated: 2026-11-13
-archived_at: null
+archived_at: 2026-11-13T16:42:49Z
 ---
 
 ## Notes
