@@ -1,29 +1,29 @@
 # Handoff — `portal-login-readiness` (slice fix:portal-login-readiness)
 
-Written by the `/10x-research` step of run `2026-11-13-obsfix2`. `research.md` answers unknowns (a)–(f) with sources,
-two local experiments (Next 16 scratch build, `ad-plr-*` containers) and a 4-phase shape; no product code. The one thing
-the next agent must not get wrong: readiness (`/api/health/ready`, dynamic via `await connection()`) is **reported, never
-wired to `health_js`** (liveness kill), and its SMTP verify runs only with `?smtp=1` from the Friday `portal_line`, never
-from `ad-ops status`/`prod-verify`.
+Written by the `/10x-plan` step of run `2026-11-13-obsfix2`. `plan.md` has 4 phases, all `Driver: tdd`; only Phase 2
+(route + `src/proxy.ts`) runs the full E2E suite in its gate. The one thing the next agent must not get wrong: readiness
+is **reported, never wired to `health_js`**, its SMTP verify runs only with `?smtp=1` from the Friday `portal_line`, and
+Phase 2 must prove with the real Turbopack `pnpm build` that `/api/health/ready` is not prerendered.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-login-readiness`, cut from `main` at `72a0e4b` |
-| Commits | 2 on top of `72a0e4b`: change identity, `docs(portal-login-readiness): research` |
+| Commits | 3 on top of `72a0e4b`: change identity, research, `docs(portal-login-readiness): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (three files staged by path) |
-| Roadmap | none: non-roadmap fix change |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 37 (`grep -c '^- \[ \]' plan.md`): 23 automated, 14 manual |
+| Working tree | clean after the commit (four files staged by path) |
+| Roadmap | none: non-roadmap fix change (`roadmap.md` has no row with this Change ID; untouched) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-login-readiness/research.md` | Research: recommendations (a)–(f), evidence, phase shape, open questions |
-| `context/changes/portal-login-readiness/change.md` | Frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/portal-login-readiness/plan.md` | Plan: 4 phases, success criteria, `## Autonomous decisions` D1–D12, `## Progress` (37 rows) |
+| `context/changes/portal-login-readiness/plan-brief.md` | Two-page brief |
+| `context/changes/portal-login-readiness/change.md` | Frontmatter `status: preparing → planned` |
 | `context/changes/portal-login-readiness/handoff.md` | This file |
 
 ## 3. Verification
@@ -31,43 +31,44 @@ from `ad-ops status`/`prod-verify`.
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/portal-login-readiness` |
-| Scratch Next app (repo's Next 16.4.6, `next build --webpack`, standalone on 3109) | static GET `○` + `x-nextjs-cache: HIT`; `await connection()` and `request.headers` GET `ƒ`; `export const dynamic` fails the build under `cacheComponents`; `register` runs eagerly at start; throw → server stays up, 500s; `process.exit(1)` → exit 1. Turbopack not tested (symlinked `node_modules` refused) |
-| `ad-plr-*` containers from `ai-digest:local` with production portal flags | write to `/proc/1/fd/2` from health cmd and `docker exec` (uid 1000, `--init`, `--cap-drop ALL`) appears in `docker logs`; with `--rm` `docker inspect` after exit = no such object; without `--rm` `exit=137 oom=false`, `Health.Log` readable. All `ad-plr-*` removed (`docker ps -a` shows none) |
-| `grep` for migration-error text consumers (`src`, `deploy`, `scripts`, `tests`) | only `src/core/db/db.test.ts` `/newer/` |
-| Gates (lint, typecheck, Vitest, build, smoke, e2e) | not run: docs-only step, no code changed. Baseline inherited, unverified |
+| `cat .ci-local/72a0e4bb…/summary`, `…/12727461…/summary` | 72a0e4b reused 1272746, which reused `7209939e2930cdbdbc8393077f2fad3abd982256` (gate 71 s, ops-check 47 s, image 214 s success) |
+| `grep` in `.ci-local/7209939e…/{image,ops-check,gate}.log` | seen: `PASS: portal healthy under the server flags`, `PASS: portal health kills a hung server (exit 137)`, `PASS: systemd units installed and verified`, `PASS: status works; sudo env_reset drops AD_OPS_APP_DIR, AD_OPS_DRY_RUN and AD_OPS_TEST_PATH`, `PASS: ad-ops runs through the forced command: …`, `ALL PASSED`, `Test Files  62 passed (62)`, `Tests  1442 passed` — cited by the CI-at-ship rows |
+| Progress ↔ success criteria | each phase's criteria map 1:1 to its Progress rows (P1 6, P2 8, P3 11, P4 12) |
+| Gates (lint, typecheck, Vitest, build, smoke, e2e) | not run: docs-only step, no code changed. Baseline from the contract (62 files / 1442 tests, e2e 5), inherited, unverified |
 
-No deliberate break: nothing testable was written. The scratch app dir `…/scratchpad/plr-next` remains in the session
-scratchpad (removal denied by the permission prompt); no server is running (port 3109 freed by the agent).
+No deliberate break: nothing testable was written.
 
 ## 4. Next command
 
-`/10x-plan portal-login-readiness`
+`/10x-plan-review portal-login-readiness`
 
 ## 5. Open
 
-- Plan decisions listed in `research.md` § Open Questions: `db=busy` → `ready=no` (recommended); OB-45 vehicle =
-  readiness `?smtp=1` from `deploy/systemd/ai-digest-run.sh` `portal_line` (recommended) vs `check-mail --transport-only`.
-- Unproven: `OnFailure=` merge into a running `ai-digest-alert@.service` (the `mode_alert` state line mitigates);
-  server Docker log driver/version (runbook § 16 row 4.10); Turbopack prerender behaviour of `connection()` — P2 gate must
-  check `prerender-manifest.json` of the real `pnpm build`.
-- Human rows for the plan: maintainer re-runs `install-ops.sh` after the verified deploy (§ 15/§ 16 step 6) so
-  `deploy/ops/ad-ops-root`, `ai-digest-run` and `ai-digest-portal.service` (`ExecStopPost` change) reach the server.
-- Follow-ups firing (in scope): owner-login-link #7 (`src/proxy.ts` `OPEN_PATHS`), portal-backup-watch #4 (`cmd_runs`),
-  portal-proc-lookup #1 (`ai-digest-run.test.ts` `lookupfx-` `afterAll`), db-offsite-backup #4 (`cmd_status`, optional).
-  Out: portal-backup-watch #1 (no `notify-failure` edit), walking-skeleton #10 (no Caddy change).
+- Manual rows (human checklist, Phase 3–4): 3.11 Deploy build smoke on native amd64 shows the health-kill PASS line;
+  4.9 reinstall `deploy/` after the verified deploy (`ai-digest-run`, `ai-digest-portal.service`, `ad-ops-root`);
+  4.10 after § 16 `portal_ready=yes` and a broken `portal.env` shows names; 4.11 health-kill / `docker stop` drill;
+  4.12 confirm decisions taken against the audit's literal text (D2, D4, D5).
+- `[reviewer]` rows: 1.5, 1.6, 2.7, 2.8, 3.8; CI at ship: 3.9 (image), 3.10 (ops-check), 4.7 (ops-check), 4.8 (gate).
+- Unproven, carried: Turbopack prerender behaviour of `connection()` (Phase 2 rows 2.2/2.3 prove it); `OnFailure=` merge
+  into a running alert instance; server Docker log driver relaying the attached stream (row 4.11).
+- Follow-ups: in — owner-login-link #7 (`src/proxy.ts` `config.matcher`, boundary spec), portal-proc-lookup #1
+  (`ai-digest-run.test.ts` `lookupfx-` cleanup), portal-backup-watch #4 (`ad-ops-root` `cmd_runs`). Stays open —
+  db-offsite-backup #4 (`cmd_status` body not edited, D9). Phase 4 writes `follow-ups/review-fixes.md` with the deferred
+  audit points 4–7 and their triggers.
 
 ## 6. Autonomous decisions
 
-- **Research done by two parallel agents + main-context reading**, no `AskUserQuestion`. Why: contract rule 1; scope from
-  `change.md`. Would change: nothing for this step.
-- **Recommended no exit in `instrumentation.ts` `register`.** Rejected: `process.exit(1)` for bad config. Why: exit 1 →
-  `Restart=on-failure` + `OnFailure=` loop into `StartLimitBurst=5` for a deterministic fault, against the "reported, not
-  killed" constraint. Would change: the maintainer preferring a fail-fast unit over a running but not-ready portal.
-- **SMTP verify not in `ad-ops status`/`prod-verify`.** Why: a transient SMTP outage would fail the release verify and could
-  trigger a rollback. Would change: a separate non-failing `portal_smtp=` key the verify ignores.
-- **Drop `--rm` + `ExecStopPost` wrapper mode** over `docker events`/`docker wait`. Why: proven state survival, smallest
-  moving parts, keeps `exec` signal proxying. Would change: the `portal-stopped` step not fitting `TimeoutStopSec=20`.
-- **Migration codes keep `name` `Error`.** Why: smallest engine output change (only ` | <CODE>` appended); exit codes
-  untouched. Would change: a reader needing a distinct error class.
-- **Scratch dir left in the session scratchpad.** Why: `rm` was denied by the permission system; it is outside the repo and
-  session-scoped. Would change: nothing.
+- **No questions asked; complexity HIGH, 0 interview questions.** Why: contract rule 1; research answered every
+  technical unknown with a recommendation. Would change: nothing for this step.
+- **Plan decisions D1–D12** are recorded in `plan.md` `## Autonomous decisions` (busy = not ready; OB-45 via Friday
+  `?smtp=1`; no exit in `register`; no journal-count alarm; `prod-verify` fails on not ready with notice for a missing key;
+  no SMTP in `ad-ops status`; drop `--rm` + `portal-stopped`; codes on plain `Error`; backup keys not taken; P3/P4 `tdd`;
+  `busy` UI reason kept; `systemctl show` state line), each with its reversal condition. D2, D4, D5 go against the audit's
+  literal text → `[human]` row 4.12.
+- **All four phases `Driver: tdd`** (research proposed `impl` for P3/P4). Why: the wrapper/ad-ops/prod-verify logic is
+  absent and dry-run tests can fail first (same as portal-backup-watch). Would change: an implementer finding nothing
+  testable left (then `tdd → impl` recorded in the plan).
+- **Deploy build smoke (native amd64) as a `[human]` row, not `[reviewer] (CI at ship)`.** Why: it is a GitHub Actions
+  log, not a `ci-local` job, and no earlier log of it was read in this step. Would change: the ship step reading
+  `gh run view --log` itself.
+- **CI-at-ship citations use `7209939e…`**, the run 72a0e4b reused (its own `.ci-local` dir has only a `summary`).
