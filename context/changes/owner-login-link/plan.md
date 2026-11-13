@@ -805,11 +805,11 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 - [x] 5.1 vitest deploy/systemd and scripts pass incl. new mode_portal cases and flag-set equality — 7d824e9
 - [x] 5.2 Image build and image-smoke print the new portal PASS lines and ALL PASSED — 7d824e9
-- [x] 5.3 install-ops.test.sh ALL PASSED; shellcheck exits 0
-- [x] 5.4 Deliberate breaks (secrets.env in mode_portal, portal-migrations not traced) go red and are restored; meta-check recorded
-- [x] 5.5 validate-rule-files PASS; profile and env agree on 3103; AGENTS.md no longer says the portal imports no src/core
-- [x] 5.6 Follow-ups filed with ≥ 5 Trigger lines; F-01 items closed
-- [x] 5.7 Seam sweep done; findings listed in handoff §3
+- [x] 5.3 install-ops.test.sh ALL PASSED; shellcheck exits 0 — 7d824e9
+- [x] 5.4 Deliberate breaks (secrets.env in mode_portal, portal-migrations not traced) go red and are restored; meta-check recorded — 7d824e9
+- [x] 5.5 validate-rule-files PASS; profile and env agree on 3103; AGENTS.md no longer says the portal imports no src/core — 7d824e9
+- [x] 5.6 Follow-ups filed with ≥ 5 Trigger lines; F-01 items closed — 7d824e9
+- [x] 5.7 Seam sweep done; findings listed in handoff §3 — 7d824e9
 - [x] 5.8 Scope: diff lists only planned files — 7d824e9
 - [x] 5.9 Local gate green including e2e (baseline + delta) — 7d824e9
 
