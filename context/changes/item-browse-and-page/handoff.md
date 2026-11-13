@@ -1,59 +1,60 @@
 # Handoff — `item-browse-and-page` (slice S-03)
 
-Phases 1, 2 and 3 are committed (`94b76bf`, `8a3b2ba`, `23e1c49`). The next agent must not get two things wrong:
-- **Row 1.1 stays unticked** (phase 1: classifier/verdict/label cases were never seen red).
-- **Phase 4 is `Driver: impl`, full e2e yes.** The list page (`src/app/items/page.tsx`) has no filter form, count or pager yet; `no_match` shows a placeholder (`Brak materiałów dla tych filtrów`, no clear link) to replace in P4.
+Phases 1 to 4 are committed (`94b76bf`, `8a3b2ba`, `23e1c49`, `5a6d4b9`). The next agent must not get two things wrong:
+- **Row 1.1 stays unticked** (phase 1: classifier/verdict/label cases never seen red).
+- **Phase 5 wires the 404 through `src/proxy.ts` `itemExists` (variant C, plan review F1)**; the detail page is not started.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/item-browse-and-page` (cut from `main` at `5427696`) |
-| Commits | `94b76bf` (p1), `8a3b2ba` (p2), plus docs commits and this handoff commit |
+| Commits | `94b76bf` (p1), `8a3b2ba` (p2), `23e1c49` (p3), `5a6d4b9` (p4), plus docs commits and this handoff commit |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implementing` is not set by this run (unchanged: `plan_reviewed`) |
-| `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | unchanged (`plan_reviewed`); DESIGN-GAP copy now carried in `change.md` |
+| `## Progress` rows remaining | 30 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after this commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/items/page.tsx` | `/items`: TopNav + Suspense + `connection()` + `requireSession()` + `readItemList`; week groups, `ItemRow`s, busy/unavailable via `EngineState` |
-| `src/components/reading-desk/{item-row,icons,nav}.tsx/.ts`, `engine-state.tsx` (moved from `src/app/dashboard/`) | kit `ItemRow` (adapted to `ItemView`), inline lucide shapes, `NAV_LINKS` (Przegląd, Materiały) |
-| `src/components/ui/{verdict-badge,tag-chip}.tsx` | kit copies |
-| `src/core/status/items.ts`, `format.ts` | `ItemView.tldr` added; `formatWarsawDate`, `formatDuration` |
-| `tests/e2e/support/{engine-seed,seed-constants}.ts` | seed: `channels.json` (`SEED_CHANNEL_ID` -> `@e2e-steady`), claimed weeks (this and last year), partial post, exhausted failure, old no_captions, removed-source item; `SEED_ITEMS` constants |
-| `tests/e2e/items.spec.ts`, `seed.spec.ts`, `portal-boundary.anon.spec.ts` | list spec (P6 extends), nav assertion, anon `/items` case |
-
-Contract for P4: `readItemList` already filters; the page passes `parseItemQuery(await searchParams)`. `weekHeading` and `groups` live in the page file. `sources`, `weeks`, `tags`, `total`, `pages` unused yet.
+| `src/app/items/filters.tsx` | GET form (`q`, `source`, `verdict`, `week`, `tag`), „Filtruj”, „Wyczyść filtry”; server component |
+| `src/app/items/pager.tsx` | „Nowsze” / „Starsze” / „Strona N z M”, keeps the params, hidden for one page |
+| `src/app/items/page.tsx` | form above the list, count (`role=status`), pager, `no_items` and `no_match` states |
+| `src/components/ui/input.tsx`, `reading-desk/primitives.tsx` (`FilterSelect`) | kit copies |
+| `src/core/status/item-query.ts` (+test) | `countMaterials` Polish plural |
+| `tests/e2e/seed.spec.ts` | new test: „Bez werdyktu” submit puts `verdict=none` in the URL |
+| `context/changes/item-browse-and-page/change.md` | chosen DESIGN-GAP copy recorded |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | lint, format:check, typegen + tsc | OK |
-| vitest | 78 files, 1731 tests (no delta; baseline 78 / 1731) |
-| `pnpm build`, `portal-local.sh smoke 3100` | OK, port free |
-| Full Playwright, cold | 13 passed (baseline 11, +2: `items.spec.ts`, anon `/items`); 3102 and 3103 free after |
-| Break 1: `NAV_LINKS` without „Materiały” | seed.spec red: `Expected: "/items"` (attribute of the nav link); restored, `git diff` empty |
-| Break 2: `/items` in the proxy `OPEN_PATHS` and `requireSession` removed | anon spec red: `Expected /login?next=%2Fitems`, received `http://127.0.0.1:3102/items`; restored, `cmp` identical |
-| Meta-check | Break 2 is caught on the redirect first; the item-title assertion after it would also fail on an open page (the seeded title is rendered). Break 1 tests the link target, not a selector |
-| `git grep better-sqlite3\|SELECT src/app src/components`, `"use client"` | none |
+| vitest | 78 files, 1732 tests (baseline 78 / 1731, +1: plural test) |
+| `pnpm build`, `portal-local.sh smoke 3100` | OK |
+| Full Playwright, cold | 14 passed (baseline 13, +1 filter-form test); ports 3102, 3103 free after |
+| Break 1: select `name="verdict"` renamed `verdictx` | seed.spec red: URL had `verdictx=none`; restored via checkout, diff empty |
+| Break 2: `countMaterials` returned „materiałów” for 1 (and 2) | unit red: `Expected "1 materiał"`; restored, diff empty |
+| Meta-check | Break 1 tests the submitted URL param (behaviour), not a selector. Break 2 proves the singular and the 2 to 4 branch is tested; the teen branch (12 to 14) is covered by assertions but was not broken separately |
+| Full e2e in phase gate | yes, run |
+| `"use client"` in `src/app/items` | none |
 
 ## 4. Next command
 
-`/10x-implement item-browse-and-page phase 4`
+`/10x-implement item-browse-and-page phase 5`
 
 ## 5. Open
 
-- Row 1.1 unticked (phase 1: classifier/verdict/label cases never seen red); rows 1.6, 2.8, 3.7 are `[reviewer]`; manual 5.8 (visual), 5.9 to 5.11, 6.7 (human), 6.6 (reviewer) unchanged.
-- DESIGN-GAPs recorded in code comments (not yet in `change.md`): 1 week heading text, 2 waiting row text, 3 „tylko fragment wpisu”, 8 no remote thumbnail / nav entries; new: the kit's row has a one-line takeaway, so `ItemView.tldr` was added (a small P2 contract extension, tests still green).
+- Row 1.1 unticked; rows 1.6, 2.8, 3.7 and 4.5 are `[reviewer]`; manual 5.8 (visual), 5.9 to 5.11, 6.7 (human), 6.6 (reviewer) unchanged.
+- DESIGN-GAPs 1, 2, 3, 6, 7, 8 are now in `change.md` (copy list) and in code comments; owner acceptance pending (rows 5.10 / 6.7).
+- The pager and filter do not reach the page when `list.state` is busy or unavailable (the state is shown instead); nothing blocks that.
 - Risks carried: the 404 via proxy `itemExists` (P5), VPS cold-cache timing.
 
 ## 6. Autonomous decisions
 
-1. **Icons**: the portal has no `lucide-react`; `reading-desk/icons.tsx` holds inline copies (as S-02's `dashboard/icons.tsx`). Rejected: adding the dependency. Would change: the owner allowing it.
-2. **`ItemView.tldr` added** for the kit's takeaway line; `no_items` shows „Brak materiałów”, `no_match` a placeholder until P4 (the plan's "none" naming in P3 text is the engine's `no_items`).
-3. **Anon `/items` case** added to `portal-boundary.anon.spec.ts` (no existing spec covered `/items`, so break 2 had no target); plus `items.spec.ts` for the row variants.
-4. **Manual-confirmation gate, commit message, next-phase prompt** decided in place: committed the planned set only, stopped after phase 3. `tests/e2e/support/mailbox.ts` was reformatted by an unscoped prettier run and restored, not committed.
+1. **Filter/select defaults** use `defaultValue` (server component, no client JS); search is a `type=search` input labelled „Szukaj w archiwum” as in the kit sketch.
+2. **Count** is a `role=status` paragraph (the E2E step asserts it); in `no_match` no count is shown, the empty state with the clear link replaces it.
+3. **E2E step** added to `seed.spec.ts` as plan row 4.3 says; break 2 was applied once with a muddled first edit, re-applied cleanly and restored.
+4. **Manual-confirmation gate, commit message, next-phase prompt** decided in place: committed the planned set only, stopped after phase 4.

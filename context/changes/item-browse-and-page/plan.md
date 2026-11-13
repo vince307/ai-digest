@@ -757,10 +757,10 @@ undo.
 
 #### Automated
 
-- [x] 4.1 Green: vitest src/core/status passes incl. the plural helper
-- [x] 4.2 Build, smoke 3100 and the full Playwright suite pass (baseline + delta); ports free
-- [x] 4.3 Deliberate breaks (verdict select name dropped, plural helper wrong) go red and are restored; meta-check recorded
-- [x] 4.4 Local gate green including e2e (baseline + delta)
+- [x] 4.1 Green: vitest src/core/status passes incl. the plural helper — 5a6d4b9
+- [x] 4.2 Build, smoke 3100 and the full Playwright suite pass (baseline + delta); ports free — 5a6d4b9
+- [x] 4.3 Deliberate breaks (verdict select name dropped, plural helper wrong) go red and are restored; meta-check recorded — 5a6d4b9
+- [x] 4.4 Local gate green including e2e (baseline + delta) — 5a6d4b9
 
 #### Manual
 
