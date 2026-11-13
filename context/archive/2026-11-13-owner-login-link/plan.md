@@ -815,8 +815,8 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Manual
 
-- [ ] 5.10 [reviewer] (CI at ship) image log has the seen portal, smtp-server and ALL PASSED lines plus the three new portal regex lines
-- [ ] 5.11 [reviewer] (CI at ship) gate log has format and audit steps and Test Files passed with none failed; ops-check log ALL PASSED
+- [x] 5.10 [reviewer] (CI at ship) image log has the seen portal, smtp-server and ALL PASSED lines plus the three new portal regex lines — CI ci-local@7209939
+- [x] 5.11 [reviewer] (CI at ship) gate log has format and audit steps and Test Files passed with none failed; ops-check log ALL PASSED — CI ci-local@7209939
 - [ ] 5.12 [human] Confirm deviations: separate portal.db (not 0009), PORTAL_LOGIN_EMAIL (not MAIL_TO), full proxy lookup, portal.db not backed up, global throttle, throttled/not-configured states visible without login
 - [ ] 5.13 [human] Server: portal.env created, deploy/ reinstalled, § 16 Caddy/UFW/enable steps
 - [ ] 5.14 [human] Live proof: link mail arrives, link logs in once, reuse refused, logout works, journal has no token
