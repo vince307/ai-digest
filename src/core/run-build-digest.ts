@@ -1,11 +1,12 @@
 import { join } from "node:path";
 import { writeFileAtomic } from "./fs-atomic";
 import { openDatabase, type Db } from "./db/open";
-import { createDigestStore } from "./db/digests";
+import { createDigestStore, heldTotal } from "./db/digests";
 import { createSourceHealthStore } from "./db/source-health";
 import { isoWeek } from "./digest/week";
 import { renderDigest } from "./digest/render";
 import { scrubUserinfo } from "./transcripts/types";
+import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 import { channelLabels } from "./summarise/input";
 
@@ -41,7 +42,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
   }
   let db: Db;
   try {
-    db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
+    db = deps.openDatabase(engineDbPath(deps.root));
   } catch (err) {
     deps.err(describeError(err));
     return 2;
@@ -81,7 +82,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     // Entries that turned unreadable after being claimed count as skipped too.
     const skipped = eligible.invalid.length + counts.unreadable;
     for (const item of eligible.invalid) deps.err(`item=${item.id} skipped reason=${scrubUserinfo(item.reason)}`);
-    const held = Object.values(eligible.held).reduce((a, b) => a + b, 0);
+    const held = heldTotal(eligible.held);
     deps.out(
       `build-digest: week=${week.label} file=${relPath} added=${eligible.ready.length} listed=${entries.length} ` +
         `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped} posts=${counts.posts} sources_failing=${sources.length}`,

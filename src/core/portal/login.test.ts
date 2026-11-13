@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { openPortalDb, portalDbPath } from "../db/portal-auth";
 import { createTransport } from "../mail/smtp";
 import { resetPortalLog } from "./log";
-import { confirmLoginLink, endSession, hasSession, requestLoginLink, safeNextPath, type LoginDeps } from "./login";
+import { closePortalHandle, confirmLoginLink, endSession, hasSession, requestLoginLink, safeNextPath, type LoginDeps } from "./login";
 
 const SMTP_PASS = "p4ss-w0rd-Secret";
 const SMTP_USER = "robot-user";
@@ -88,6 +88,7 @@ const deps = (): LoginDeps => ({
 });
 
 beforeEach(() => {
+  closePortalHandle();
   resetPortalLog();
   root = mkdtempSync(join(tmpdir(), "portal-login-"));
   clock = T0;
@@ -104,6 +105,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  closePortalHandle();
   for (const s of sinks.splice(0)) await s.close();
   rmSync(root, { recursive: true, force: true });
 });
@@ -368,5 +370,40 @@ describe("login-path lines (OB-39)", () => {
     for (const p of [SMTP_PASS, SMTP_USER, OWNER, "zz-planted-zz", "leak-path", "127.0.0.1", root]) {
       expect(all).not.toContain(p.toLowerCase());
     }
+  });
+});
+
+describe("one portal.db handle per process (follow-up 6)", () => {
+  it("two session checks open and migrate portal.db once", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    let opens = 0;
+    const counting: LoginDeps = {
+      ...deps(),
+      openPortalDb: (e) => {
+        opens++;
+        return openPortalDb(e);
+      },
+    };
+    hasSession(env, "a", counting);
+    hasSession(env, "b", counting);
+    endSession(env, "c", counting);
+    expect(opens).toBe(1);
+  });
+
+  it("a failed open is not cached: the next call opens again", () => {
+    const env = envFor(1);
+    let opens = 0;
+    const flaky: LoginDeps = {
+      ...deps(),
+      openPortalDb: (e) => {
+        opens++;
+        if (opens === 1) throw Object.assign(new Error("x"), { code: "SQLITE_CANTOPEN" });
+        return openPortalDb(e);
+      },
+    };
+    expect(hasSession(env, "a", flaky)).toBe(false);
+    expect(hasSession(env, "a", flaky)).toBe(false);
+    expect(opens).toBe(2);
   });
 });

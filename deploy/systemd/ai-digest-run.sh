@@ -19,9 +19,12 @@
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
 #           SIGTERM reaches it; `--init` keeps PID 1 off the server and the health command kills a hung server (exit 137,
 #           systemd restarts it); published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke) plus
-#           exactly two extras: the env file $APP_DIR/portal.env (the seven portal names; never secrets.env) and the state
-#           dir $APP_DIR/portal-state mounted at /srv/ai-digest/data/portal (the login database; never $APP_DIR/root);
-#           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env or a symlinked state dir. Prints
+#           exactly these extras: the env file $APP_DIR/portal.env (the seven portal names; never secrets.env), the state
+#           dir $APP_DIR/portal-state mounted at /srv/ai-digest/data/portal (the login database) and the engine root,
+#           read-only, at /srv/engine with its data/ directory nested read-write on top (SQLite needs to create -shm/-wal
+#           beside the file; the portal opens the engine database with a read-only handle, run-and-source-status);
+#           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env, a symlinked state dir or a
+#           missing or symlinked $APP_DIR/root/data. Prints
 #           `portal: start tag=<sha>` first and runs without --rm (the stopped container keeps its state for portal-stopped)
 #   portal-stopped  ExecStopPost of the portal unit: one `portal: stopped exit= oom= health_streak= result=` line read from
 #           the stopped container, then `docker rm -f`; always exit 0
@@ -109,6 +112,12 @@ ALERT_REASONS=""
 MODE=""
 TAG=""
 WORST=0
+# The run record (record_run): RUN_STARTED is set with the start line (empty = nothing to record), RUN_STEPS holds one
+# `name:exit:seconds[:skipped]` word per step, RUN_REASONS the check's failure tokens, RUN_ALERT the daily decision.
+RUN_STARTED=""
+RUN_STEPS=()
+RUN_REASONS=""
+RUN_ALERT=""
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -200,8 +209,54 @@ cleanup() {
   fi
 }
 
+# record_run <exit> [wrapper]: hands the finished run to the engine's `record-run` (one more container, so the portal can
+# show the run). Purely informational and fully isolated: it never goes through `step` (no WORST, no alert reason), never
+# calls `die` (it runs inside `die`), never fails the run and is bounded to 20 s (rm 2 + run 12 + kill-after 3 + rm 3).
+# No secrets and no proxy reach it; its output is captured and never printed. Only a run that printed its start line.
+record_run() {
+  local rc="$1" wrapper="${2:-}" started ended trc=0 reasons="" alert="" s
+  local -a args=()
+  [[ -n "$RUN_STARTED" ]] || return 0
+  case "$MODE" in daily | friday | check | backup) ;; *) return 0 ;; esac
+  started="$RUN_STARTED"
+  RUN_STARTED=""
+  ended="$(date +%s)" || ended="$started"
+  if [[ "$MODE" == daily ]]; then
+    reasons="$ALERT_REASONS"
+    alert="$RUN_ALERT"
+    [[ -n "$alert" || -z "$wrapper" ]] || alert=yes
+  else
+    reasons="$RUN_REASONS"
+  fi
+  if [[ -n "$wrapper" ]]; then
+    reasons="${reasons:+$reasons,}wrapper"
+  fi
+  args=(record-run --mode "$MODE" --started "$started" --ended "$ended" --exit "$rc")
+  [[ -z "$alert" ]] || args+=(--alert "$alert")
+  [[ -z "$reasons" ]] || args+=(--reasons "$reasons")
+  for s in ${RUN_STEPS[@]+"${RUN_STEPS[@]}"}; do
+    args+=(--step "$s")
+  done
+  args+=(--tag "$TAG")
+  run timeout 2 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
+  if run timeout --kill-after=3 12 docker run --rm --name ai-digest-run-record "${HARDEN[@]}" \
+    -v "$APP_DIR/root:/srv/ai-digest" "$IMAGE:$TAG" "${args[@]}" >/dev/null 2>&1; then
+    trc=0
+  else
+    trc=$?
+  fi
+  if ((trc == 124 || trc == 137)); then
+    run timeout 3 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
+  fi
+  if ((trc == 0)); then
+    echo "run: mode=$MODE record=ok"
+  else
+    echo "run: mode=$MODE record=failed record_exit=$trc"
+  fi
+}
 die() {
   FINISHED=1
+  record_run 3 wrapper
   echo "run: mode=$MODE $1"
   exit 3
 }
@@ -209,6 +264,7 @@ die() {
 # finish: the final line; the exit code was already decided.
 finish() {
   FINISHED=1
+  record_run "$1"
   echo "run: mode=$MODE exit=$1"
   exit "$1"
 }
@@ -287,6 +343,7 @@ step() {
     ENV_FILE=""
   fi
   echo "run: mode=$MODE step=$name exit=$rc seconds=$((SECONDS - started))"
+  RUN_STEPS+=("$name:$rc:$((SECONDS - started))")
   LAST_RC="$rc"
   if [[ "$MODE" == daily ]]; then
     daily_alerts "$name" "$rc"
@@ -310,11 +367,12 @@ HARDEN=(--pull never --read-only
 
 # PORTAL_FLAGS: the flags the portal container gets. scripts/image-smoke.sh (`portal_flags`) must be the same set: a
 # test compares them, so the smoke proves what production runs. The comma values are single words.
+# AI_DIGEST_ENGINE_ROOT names where the portal reads the engine root (the `-v ...:/srv/engine:ro` mount of mode_portal).
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
   --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
-  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine)
 
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
@@ -368,11 +426,13 @@ mode_daily() {
   read_proxy_file
   lock 1800
   echo "run: mode=daily app_tag=$TAG start"
+  RUN_STARTED="$(date +%s)"
   step check-mail yes no 120 check-mail
   step fetch yes no 900 fetch
   if [[ "$PROXY_STATE" == invalid ]]; then
     echo "run: mode=daily step=transcripts skipped (invalid $APP_DIR/transcript-proxy: $PROXY_REASON; deploy/README.md § 14)"
     WORST=3
+    RUN_STEPS+=("transcripts:0:0:skipped")
     add_reason transcripts-skipped
   else
     step transcripts no yes 3600 transcripts
@@ -381,11 +441,13 @@ mode_daily() {
   PROXY_VALUE=""
   if [[ -n "$ALERT_REASONS" ]]; then
     echo "run: mode=daily alert=yes reasons=$ALERT_REASONS"
+    RUN_ALERT=yes
     if ((WORST < 2)); then
       WORST=2
     fi
   else
     echo "run: mode=daily alert=no"
+    RUN_ALERT=no
     STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
     printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
     mv -f "$STAMP_TMP" "$APP_DIR/last-daily-ok" || die "stamp move failed"
@@ -400,9 +462,11 @@ mode_friday() {
   need_secrets
   lock 4800
   echo "run: mode=friday app_tag=$TAG start"
+  RUN_STARTED="$(date +%s)"
   step build-digest no no 300 build-digest
   if ((LAST_RC >= 2)); then
     echo "run: mode=friday step=send skipped (build-digest exit $LAST_RC)"
+    RUN_STEPS+=("send:0:0:skipped")
   else
     step send yes no 300 send
   fi
@@ -499,6 +563,7 @@ mode_backup() {
   # Leftovers of a killed publish; only this mode sweeps them (the shared lock() stays as it was).
   find "$APP_DIR/backups" -mindepth 1 -maxdepth 1 -name '.partial.*' -exec rm -rf {} +
   echo "run: mode=backup app_tag=$TAG start"
+  RUN_STARTED="$(date +%s)"
   step backup no no 300 backup
   if ((LAST_RC != 0)); then
     finish "$WORST"
@@ -514,12 +579,15 @@ mode_backup() {
 }
 
 # mode_portal: one long-running container, no lock. Least privilege: it reads only portal.env (never secrets.env) and
-# writes only its own state dir (portal.db, disposable and not backed up); it never mounts the engine root or database.
+# writes only its own state dir (portal.db, disposable and not backed up). It sees the engine root read-only at /srv/engine;
+# only root/data is read-write on top (the portal's engine handle is read-only by code, not by privilege: the runbook's
+# § 16 names the blast radius). It never mounts secrets.env, the stamps or $APP_DIR itself.
 mode_portal() {
   local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1"){try{fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\n")}catch{}process.kill(+d,"SIGKILL")}}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
   resolve_tag
   [[ -f "$APP_DIR/portal.env" ]] || die "missing $APP_DIR/portal.env (deploy/README.md § 16)"
   [[ ! -L "$APP_DIR/portal-state" ]] || die "$APP_DIR/portal-state is a symlink"
+  [[ -d "$APP_DIR/root/data" && ! -L "$APP_DIR/root/data" ]] || die "$APP_DIR/root/data is missing or a symlink"
   if [[ "$DRY_RUN" == 1 ]]; then
     install -d -m 0700 "$APP_DIR/portal-state"
   else
@@ -528,6 +596,7 @@ mode_portal() {
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   local -a args=(docker run --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
     --env-file "$APP_DIR/portal.env" -v "$APP_DIR/portal-state:/srv/ai-digest/data/portal"
+    -v "$APP_DIR/root:/srv/engine:ro" -v "$APP_DIR/root/data:/srv/engine/data"
     --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s
     --health-timeout 5s --health-retries 3 "$IMAGE:$TAG" server.js)
   echo "portal: start tag=$TAG"
@@ -706,35 +775,42 @@ portal_ready() {
   fi
 }
 
+# check_fail <token>: one liveness failure (the token is recorded with the run, from a fixed vocabulary).
+check_fail() {
+  RUN_REASONS="${RUN_REASONS:+$RUN_REASONS,}$1"
+}
+
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
 # about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
 # daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) + 50 s
-# readiness `docker exec` (timeout 50) = 560 s plus image inspect/rm and systemctl calls stay under the unit's
-# TimeoutStartSec=10min; keep that sum when changing any number.
+# readiness `docker exec` (timeout 50) = 560 s, plus the run record (record_run: rm 2 + run 12 + kill-after 3 + rm 3 = 20 s)
+# = 580 s; the image inspect/rm and systemctl calls fill the last 20 s of the unit's TimeoutStartSec=10min (600 s); keep
+# that sum when changing any number.
 mode_check() {
-  local wd live=0
+  local wd
   resolve_tag
   lock 300
   echo "run: mode=check app_tag=$TAG start"
-  timer_line ai-digest-daily.timer || live=1
-  timer_line ai-digest-friday.timer || live=1
-  stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || live=1
+  RUN_STARTED="$(date +%s)"
+  timer_line ai-digest-daily.timer || check_fail daily-timer
+  timer_line ai-digest-friday.timer || check_fail friday-timer
+  stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || check_fail daily-stamp
   # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
   if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
-    timer_line ai-digest-backup.timer || live=1
-    stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || live=1
-    stamp_line "$PULL_STAMP" pull_ok 72 ad-backup || live=1
+    timer_line ai-digest-backup.timer || check_fail backup-timer
+    stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || check_fail backup-stamp
+    stamp_line "$PULL_STAMP" pull_ok 72 ad-backup || check_fail pull-stamp
   else
     # A stamp left by an earlier backup or pull means the timer was set up and then disabled: that is an alarm.
     if [[ -e "$APP_DIR/last-backup-ok" || -L "$APP_DIR/last-backup-ok" || -e "$PULL_STAMP" || -L "$PULL_STAMP" ]]; then
       echo "run: mode=check backup=not-enabled after-setup"
-      live=1
+      check_fail backup-after-setup
     else
       echo "run: mode=check backup=not-enabled"
     fi
   fi
-  portal_line || live=1
+  portal_line || check_fail portal
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7) step check-sent no no 120 check-sent ;;
@@ -747,7 +823,7 @@ mode_check() {
       fi
       ;;
   esac
-  if ((live == 1 && WORST < 1)); then
+  if [[ -n "$RUN_REASONS" && "$WORST" -lt 1 ]]; then
     WORST=1
   fi
   finish "$WORST"

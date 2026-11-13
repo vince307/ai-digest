@@ -108,3 +108,16 @@ describe("source health store: failing", () => {
     expect(got[2]).toMatchObject({ problem: "empty", since: T2 });
   });
 });
+
+describe("source health store: list", () => {
+  it("returns every row, with its problem and reason", () => {
+    const store = createSourceHealthStore(db);
+    expect(store.list()).toEqual([]);
+    store.record([okCheck("https://a.example/feed"), failed("https://b.example/feed", "HTTP 500")], T1);
+    const rows = store.list();
+    expect(rows.map((r) => r.source).sort()).toEqual(["https://a.example/feed", "https://b.example/feed"]);
+    expect(rows.find((r) => r.source === "https://b.example/feed")).toMatchObject({
+      kind: "blog", problem: "failed", problemSince: T1, lastReason: "HTTP 500", lastCheckedAt: T1, lastOkAt: null,
+    });
+  });
+});

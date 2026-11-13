@@ -14,6 +14,7 @@ Deferred from the slice (source: observability audits under `context/audits/obse
 
 4. PL-3: the image has no `APP_SHA`; a wave of bad digests or summaries cannot be pinned to a deploy from the command headers (`ARG APP_SHA` into the environment, printed in each command's header).
    Trigger: the next edit of the `Dockerfile`, or a digest incident needing the engine build (fired by portal-walking-skeleton Phase 3)
+   **Closed (narrowed) by run-and-source-status: the dashboard shows the `app_tag` of the last recorded run (`record-run --tag`); the engine command headers still print no `APP_SHA`, so a digest incident needing the build still reads `ssh ad-ops runs`.**
    **Re-deferred by portal-walking-skeleton: the portal stage does not change engine identity and the scheduled path prints app_tag; new Trigger: S-02 (the first portal view showing engine runs) or a digest incident needing the engine build.**
 
 5. EF-3: partial-outage accounting. A batch in which some videos pass and the rest fail with environment errors counts the failures once any video passes (rule R); a flaky half-outage can still spend attempts on healthy videos.

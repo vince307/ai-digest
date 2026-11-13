@@ -95,6 +95,9 @@ beforeAll(() => {
       "    fi",
       '    if [[ -n "$interactive" ]]; then cat >"$STUB_DIR/stdin-$step"; fi',
       '    name="STUB_EXIT_${step//-/_}"',
+      '    if [[ "$step" == record-run ]]; then',
+      '      if [[ -f "$STUB_DIR/app/last-daily-ok" ]]; then echo "RECORD stamp=present" >>"$STUB_LOG"; else echo "RECORD stamp=absent" >>"$STUB_LOG"; fi',
+      "    fi",
       '    echo "container $step output"',
       '    outname="STUB_OUT_${step//-/_}"',
       '    if [[ -n "${!outname:-}" ]]; then printf \'%b\' "${!outname}"; fi',
@@ -142,7 +145,7 @@ beforeAll(() => {
 beforeEach(() => {
   rmSync(appDir, { recursive: true, force: true });
   rmSync(join(dir, "pull"), { recursive: true, force: true });
-  mkdirSync(join(appDir, "root"), { recursive: true });
+  mkdirSync(join(appDir, "root", "data"), { recursive: true });
   writeFileSync(join(appDir, "deploy.env"), `APP_TAG=${SHA}\n`);
   writeFileSync(join(appDir, "secrets.env"), `${SECRETS_MARK}\n`);
   writeFileSync(log, "");
@@ -177,7 +180,9 @@ function wrap(args: string[], env: Record<string, string> = {}) {
     out: r.stdout,
     err: r.stderr,
     log: text,
-    steps: lines.filter((l) => l.startsWith("STEP ")).map((l) => l.slice(5)),
+    // the run-record container is not an engine step: tests of the scheduled steps never see it here
+    steps: lines.filter((l) => l.startsWith("STEP ") && l !== "STEP record-run").map((l) => l.slice(5)),
+    record: lines.find((l) => l.startsWith("DOCKER run ") && l.includes(" --name ai-digest-run-record ")),
     runs: lines.filter((l) => l.startsWith("DOCKER run ")),
     envfiles: lines.filter((l) => l.startsWith("ENVFILE ")).map((l) => l.slice(8)),
   };
@@ -1409,16 +1414,24 @@ describe("ai-digest-run portal", () => {
     });
   });
 
-  it("mounts only its own state dir and reads only portal.env: no secrets.env, root, host network, Claude env or lock", () => {
+  it("mounts its state dir, the engine root read-only and root/data read-write, in that order; reads only portal.env", () => {
     const r = wrap(["portal"]);
     const line = portalRun(r);
     expect(r.code).toBe(0);
     expect(line).toContain(`--env-file ${appDir}/portal.env`);
     expect(line).toContain(`-v ${appDir}/portal-state:/srv/ai-digest/data/portal`);
-    expect(line.match(/ -v /g)).toHaveLength(1);
+    expect(line.match(/ -v /g)).toHaveLength(3);
+    const mounts = [...line.matchAll(/ -v (\S+)/g)].map((m) => m[1]);
+    expect(mounts).toEqual([
+      `${appDir}/portal-state:/srv/ai-digest/data/portal`,
+      `${appDir}/root:/srv/engine:ro`,
+      `${appDir}/root/data:/srv/engine/data`,
+    ]);
+    expect(line).toContain("-e AI_DIGEST_ENGINE_ROOT=/srv/engine");
     expect(line.match(/--env-file/g)).toHaveLength(1);
     expect(line).not.toContain("secrets.env");
-    expect(line).not.toContain(`${appDir}/root`);
+    expect(line).not.toContain(`${appDir}/deploy.env`);
+    expect(line).not.toContain(`${appDir}:`);
     expect(line).not.toContain("transcript-proxy");
     expect(line).not.toContain("--network host");
     expect(line).not.toContain("CLAUDE");
@@ -1441,6 +1454,19 @@ describe("ai-digest-run portal", () => {
     expect([r.code, r.runs]).toEqual([3, []]);
     expect(r.out).toContain("symlink");
     rmSync(join(appDir, "portal-state"), { force: true });
+  });
+
+  it("a missing or symlinked root/data is refused: exit 3, no portal container, the message names it", () => {
+    rmSync(join(appDir, "root", "data"), { recursive: true, force: true });
+    const missing = wrap(["portal"]);
+    expect([missing.code, missing.runs]).toEqual([3, []]);
+    expect(missing.out).toContain("root/data");
+    const target = mkdtempSync(join(dir, "elsewhere-"));
+    symlinkSync(target, join(appDir, "root", "data"));
+    const linked = wrap(["portal"]);
+    expect([linked.code, linked.runs]).toEqual([3, []]);
+    expect(linked.out).toContain("root/data");
+    rmSync(join(appDir, "root", "data"), { force: true });
   });
 
   it("creates the state dir with mode 0700 when absent", () => {
@@ -1555,5 +1581,220 @@ describe("ai-digest-run refusals and invariants", () => {
     for (const name of ["read_tag", "read_proxy_file"]) {
       expect(fnBody(WRAPPER, name)).toBe(fnBody(OPS_ROOT, name));
     }
+  });
+});
+
+describe("ai-digest-run: the run record (record-run, after the decision and the stamp)", () => {
+  const NOW = 1700000000;
+  const base = { STUB_EPOCH: String(NOW) };
+  const REC_NAME = "ai-digest-run-record";
+  /** argv after the image: `record-run --mode ...` split by spaces (no value holds one). */
+  const argv = (r: ReturnType<typeof wrap>) => {
+    expect(r.record, "record container").toBeDefined();
+    return (r.record as string).split(`${IMAGE}:${SHA} `)[1].split(" ");
+  };
+  const flagValues = (a: string[], flag: string) => a.flatMap((x, i) => (x === flag ? [a[i + 1]] : []));
+  const outLines = (r: ReturnType<typeof wrap>) => r.out.split("\n").filter(Boolean);
+  const freshDaily = () => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  };
+
+  it("daily: one record container after the alert line and the stamp, argv carries mode, times, exit, alert, tag and a step per step", () => {
+    const r = wrap(["daily"], base);
+    expect(r.code).toBe(0);
+    const a = argv(r);
+    expect(a.slice(0, 1)).toEqual(["record-run"]);
+    expect(flagValues(a, "--mode")).toEqual(["daily"]);
+    expect(flagValues(a, "--started")).toEqual([String(NOW)]);
+    expect(flagValues(a, "--ended")).toEqual([String(NOW)]);
+    expect(flagValues(a, "--exit")).toEqual(["0"]);
+    expect(flagValues(a, "--alert")).toEqual(["no"]);
+    expect(flagValues(a, "--tag")).toEqual([SHA]);
+    expect(flagValues(a, "--reasons")).toEqual([]);
+    expect(flagValues(a, "--step").map((x) => x.replace(/:\d+$/, ""))).toEqual([
+      "check-mail:0",
+      "fetch:0",
+      "transcripts:0",
+      "summarise:0",
+    ]);
+    // order: the last step, then the stamp exists when the record container starts, then the lines
+    expect(r.log).toContain("RECORD stamp=present");
+    expect(r.log.indexOf("STEP summarise")).toBeLessThan(r.log.indexOf("STEP record-run"));
+    const lines = outLines(r);
+    expect(lines.slice(-3)).toEqual(["run: mode=daily alert=no", "run: mode=daily record=ok", "run: mode=daily exit=0"]);
+  });
+
+  it("the record container is hardened like a step: no env-file, no proxy, the root mount, bounded rm before and run", () => {
+    writeProxy(PROXY);
+    const r = wrap(["daily"], base);
+    const l = r.record as string;
+    for (const flag of [
+      `--rm --name ${REC_NAME} --pull never --read-only`,
+      "--cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512",
+      `-v ${appDir}/root:/srv/ai-digest`,
+    ]) {
+      expect(l, flag).toContain(flag);
+    }
+    expect(l).not.toContain("--env-file");
+    expect(l).not.toContain("secrets.env");
+    expect(l).not.toContain("pxsecret99");
+    expect(r.log).toContain(`TIMEOUT 2 docker rm -f ${REC_NAME}`);
+    expect(r.log).toContain("TIMEOUT --kill-after=3 12 docker run");
+    expect(r.log.indexOf(`TIMEOUT 2 docker rm -f ${REC_NAME}`)).toBeLessThan(r.log.indexOf("STEP record-run"));
+    expect(r.log).not.toContain(`TIMEOUT 3 docker rm -f ${REC_NAME}`);
+  });
+
+  it("daily with an alert: --alert yes, the reasons, a skipped step as name:0:0:skipped, and the run's exit", () => {
+    writeProxy("not a proxy");
+    const r = wrap(["daily"], { ...base, STUB_EXIT_fetch: "2" });
+    expect(r.code).toBe(3);
+    const a = argv(r);
+    expect(flagValues(a, "--alert")).toEqual(["yes"]);
+    expect(flagValues(a, "--exit")).toEqual(["3"]);
+    expect(flagValues(a, "--reasons")).toEqual(["fetch-exit2,transcripts-skipped"]);
+    expect(flagValues(a, "--step")).toContain("transcripts:0:0:skipped");
+    expect(flagValues(a, "--step").map((x) => x.replace(/^(fetch:2):\d+$/, "$1:N"))).toContain("fetch:2:N");
+    expect(r.log).toContain("RECORD stamp=absent");
+  });
+
+  it("friday records build-digest and send, and a skipped send as send:0:0:skipped; no --alert", () => {
+    const ok = argv(wrap(["friday"], base));
+    expect(flagValues(ok, "--mode")).toEqual(["friday"]);
+    expect(flagValues(ok, "--alert")).toEqual([]);
+    expect(flagValues(ok, "--step").map((x) => x.split(":")[0])).toEqual(["build-digest", "send"]);
+    const skipped = argv(wrap(["friday"], { ...base, STUB_EXIT_build_digest: "2" }));
+    expect(flagValues(skipped, "--exit")).toEqual(["2"]);
+    expect(flagValues(skipped, "--step")).toContain("send:0:0:skipped");
+  });
+
+  it("check and backup record too; backup after its publish and stamp", () => {
+    freshDaily();
+    const c = wrap(["check"], base);
+    expect(flagValues(argv(c), "--mode")).toEqual(["check"]);
+    expect(flagValues(argv(c), "--step").map((x) => x.split(":")[0])).toEqual(["check-sent"]);
+    expect(outLines(c).slice(-2)).toEqual(["run: mode=check record=ok", "run: mode=check exit=0"]);
+    mkdirSync(join(appDir, "backups"), { recursive: true });
+    const b = wrap(["backup"], base);
+    // no staged snapshot: the publish refuses, a wrapper failure recorded as exit 3
+    expect(b.code).toBe(3);
+    expect(flagValues(argv(b), "--mode")).toEqual(["backup"]);
+    expect(flagValues(argv(b), "--exit")).toEqual(["3"]);
+    expect(flagValues(argv(b), "--reasons")).toEqual(["wrapper"]);
+  });
+
+  it("a wrapper die after the start line records exit 3 with reason wrapper, before the die line", () => {
+    const r = wrap(["daily"], { ...base, STUB_MKTEMP_FAIL: "1" });
+    expect(r.code).toBe(3);
+    const a = argv(r);
+    expect(flagValues(a, "--exit")).toEqual(["3"]);
+    expect(flagValues(a, "--reasons")).toEqual(["wrapper"]);
+    const lines = outLines(r);
+    expect(lines.slice(-2)).toEqual(["run: mode=daily record=ok", "run: mode=daily capture file failed"]);
+  });
+
+  it("no record for a weekday miss, the portal, portal-stopped, alert, a die before the start line or an old usage error", () => {
+    const cases: [string[], Record<string, string>][] = [
+      [["friday"], { STUB_WEEKDAY: "1" }],
+      [["check"], { STUB_FLOCK_EXIT: "1" }],
+      [["daily"], { STUB_IMAGE_MISSING: "1" }],
+    ];
+    for (const [args, env] of cases) {
+      const r = wrap(args, { ...base, ...env });
+      expect([args, r.record]).toEqual([args, undefined]);
+    }
+    writeFileSync(join(appDir, "portal.env"), "X=1\n");
+    for (const args of [["portal"], ["portal-stopped"], ["alert", "ai-digest-daily.service"]]) {
+      const r = wrap(args, base);
+      expect([args, r.log.includes("record-run")]).toEqual([args, false]);
+    }
+  });
+
+  describe("a failing record never changes the run (starting from a clean daily: exit 0, alert=no, stamp written)", () => {
+    const stamp = () => readFileSync(join(appDir, "last-daily-ok"), "utf8");
+
+    it.each([
+      ["the record container exits 2", { STUB_EXIT_record_run: "2" }, "2"],
+      ["an older image answers Unknown command", { STUB_EXIT_record_run: "2", STUB_OUT_record_run: "Unknown command: record-run." }, "2"],
+      ["the record container is killed by its bound (124)", { STUB_EXIT_record_run: "124" }, "124"],
+      ["the record container is killed by its bound (137)", { STUB_EXIT_record_run: "137" }, "137"],
+    ])("%s: record=failed, same exit, alert line, stamp and no db-write reason", (_n, env, rc) => {
+      const clean = wrap(["daily"], base);
+      const cleanStamp = stamp();
+      rmSync(join(appDir, "last-daily-ok"));
+      const r = wrap(["daily"], { ...base, ...env });
+      expect(r.code).toBe(clean.code);
+      expect(r.code).toBe(0);
+      const lines = outLines(r);
+      expect(lines.slice(-3)).toEqual(["run: mode=daily alert=no", `run: mode=daily record=failed record_exit=${rc}`, "run: mode=daily exit=0"]);
+      expect(stamp()).toBe(cleanStamp);
+      expect(r.out).not.toContain("db-write");
+      expect(r.out).not.toContain("alert=yes");
+      // the record's own output (even a failure text) is never printed
+      expect(r.out).not.toContain("Unknown command");
+      if (rc === "124" || rc === "137") {
+        expect(r.log).toContain(`TIMEOUT 3 docker rm -f ${REC_NAME}`);
+        expect(r.log.indexOf("STEP record-run")).toBeLessThan(r.log.lastIndexOf(`TIMEOUT 3 docker rm -f ${REC_NAME}`));
+      } else {
+        expect(r.log).not.toContain(`TIMEOUT 3 docker rm -f ${REC_NAME}`);
+      }
+    });
+
+    it("a failing record in friday and check keeps their exits", () => {
+      freshDaily();
+      const f = wrap(["friday"], { ...base, STUB_EXIT_build_digest: "1", STUB_EXIT_record_run: "2" });
+      expect(f.code).toBe(1);
+      expect(outLines(f).slice(-2)).toEqual(["run: mode=friday record=failed record_exit=2", "run: mode=friday exit=1"]);
+      const c = wrap(["check"], { ...base, STUB_EXIT_record_run: "2" });
+      expect(c.code).toBe(0);
+    });
+  });
+
+  describe("check records why it is not healthy, without changing its exit", () => {
+    const put = (path: string, age: number) => {
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, `${NOW - age * 3600}\n`);
+      chmodSync(path, 0o600);
+    };
+    const reasons = (r: ReturnType<typeof wrap>) => flagValues(argv(r), "--reasons");
+
+    it("healthy: no --reasons", () => {
+      freshDaily();
+      expect(reasons(wrap(["check"], base))).toEqual([]);
+    });
+
+    it("disabled timers and a stale stamp", () => {
+      put(join(appDir, "last-daily-ok"), 60);
+      const r = wrap(["check"], { ...base, STUB_ENABLED: "disabled", STUB_ACTIVE: "inactive" });
+      expect(r.code).toBe(1);
+      expect(reasons(r)).toEqual(["daily-timer,friday-timer,daily-stamp"]);
+    });
+
+    it("a missing daily stamp", () => {
+      expect(reasons(wrap(["check"], base))).toEqual(["daily-stamp"]);
+    });
+
+    it("an enabled backup timer that is inactive, with no backup and pull stamps", () => {
+      freshDaily();
+      const r = wrap(["check"], { ...base, STUB_BACKUP_ENABLED: "enabled", STUB_BACKUP_ACTIVE: "inactive" });
+      expect(r.code).toBe(1);
+      expect(reasons(r)).toEqual(["backup-timer,backup-stamp,pull-stamp"]);
+    });
+
+    it("a backup stamp left while the backup timer is off", () => {
+      freshDaily();
+      put(join(appDir, "last-backup-ok"), 1);
+      const r = wrap(["check"], base);
+      expect(r.code).toBe(1);
+      expect(reasons(r)).toEqual(["backup-after-setup"]);
+    });
+
+    it("an enabled portal that is not healthy", () => {
+      freshDaily();
+      const r = wrap(["check"], { ...base, STUB_PORTAL_ENABLED: "enabled", STUB_HEALTH: "unhealthy", STUB_PORTAL_IMAGE: `${IMAGE}:${SHA}` });
+      expect(r.code).toBe(1);
+      expect(reasons(r)).toEqual(["portal"]);
+    });
   });
 });

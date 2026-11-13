@@ -1,7 +1,7 @@
-import { join } from "node:path";
-import { createDigestStore } from "./db/digests";
+import { createDigestStore, sendState } from "./db/digests";
 import { openDatabase, type Db } from "./db/open";
 import { isoWeek, previousIsoWeek } from "./digest/week";
+import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 
 export interface RunCheckSentDeps {
@@ -34,27 +34,27 @@ export async function runCheckSent(deps: RunCheckSentDeps, args: string[]): Prom
   const week = (args.length === 1 ? previousIsoWeek(deps.now()) : isoWeek(deps.now())).label;
   let db: Db;
   try {
-    db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
+    db = deps.openDatabase(engineDbPath(deps.root));
   } catch (err) {
     deps.err(describeError(err));
     return 2;
   }
   try {
-    const row = createDigestStore(db).digest(week);
-    if (!row) {
-      deps.out(`check: week=${week} not built`);
-      return 1;
+    const state = sendState(createDigestStore(db).digest(week));
+    switch (state.kind) {
+      case "not_built":
+        deps.out(`check: week=${week} not built`);
+        return 1;
+      case "sent":
+        deps.out(`check: week=${week} sent at ${state.at}`);
+        return 0;
+      case "uncertain":
+        deps.out(`check: week=${week} uncertain (send started ${state.startedAt})`);
+        return 1;
+      case "unsent":
+        deps.out(`check: week=${week} built, not sent`);
+        return 1;
     }
-    if (row.sentAt != null) {
-      deps.out(`check: week=${week} sent at ${row.sentAt}`);
-      return 0;
-    }
-    if (row.sendStartedAt != null) {
-      deps.out(`check: week=${week} uncertain (send started ${row.sendStartedAt})`);
-      return 1;
-    }
-    deps.out(`check: week=${week} built, not sent`);
-    return 1;
   } finally {
     db.close();
   }

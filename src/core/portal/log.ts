@@ -6,7 +6,13 @@ export interface LogDeps {
 const WINDOW_MS = 60_000;
 const CODE = /^[A-Z][A-Z0-9_]{0,40}$/;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
+const SEEN_MAX = 256;
 const seen = new Map<string, number>();
+
+/** Number of dedup keys held (tests). */
+export function seenSize(): number {
+  return seen.size;
+}
 
 /** Forgets the dedup state (tests). */
 export function resetPortalLog(): void {
@@ -33,7 +39,10 @@ export function portalLog(
     const at = (deps.now ?? (() => new Date()))().getTime();
     const last = seen.get(key);
     if (last !== undefined && at - last < WINDOW_MS) return;
+    seen.delete(key);
     seen.set(key, at);
+    // Oldest first: a Map iterates in insertion order, and a re-set key was moved to the end above.
+    while (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
     (deps.logError ?? ((l: string) => console.error(l)))(line);
   } catch {
     // logging must never break a request

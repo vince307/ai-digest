@@ -8,7 +8,7 @@ export type Db = Database.Database;
 const MIGRATION_NAME = /^(\d{4})_[a-z0-9_]+\.sql$/;
 
 /** An Error carrying a stable `code`, so readiness and the logs can name the fault without printing its message. */
-function coded(message: string, code: string, cause?: unknown): Error {
+export function coded(message: string, code: string, cause?: unknown): Error {
   const err = new Error(message, cause === undefined ? undefined : { cause });
   (err as { code?: string }).code = code;
   return err;
@@ -25,6 +25,9 @@ function listMigrations(migrationsDir: string): string[] {
 }
 
 const defaultMigrationsDir = join(dirname(fileURLToPath(import.meta.url)), "migrations");
+
+/** The engine migration track, resolved from this module (a traced standalone copy finds it too). */
+export const engineMigrationsDir = defaultMigrationsDir;
 
 /** Number of migration files the code ships (the highest `user_version` this code accepts). */
 export function migrationCount(migrationsDir: string = defaultMigrationsDir): number {

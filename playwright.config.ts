@@ -33,7 +33,9 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "setup", testMatch: /.*\.setup\.ts/ },
+    // Seeds the engine root (through engine code, under $AI_DIGEST_E2E_DIR) before `setup` logs in to the dashboard.
+    { name: "engine-seed", testMatch: /engine\.seed\.ts/ },
+    { name: "setup", testMatch: /.*\.setup\.ts/, dependencies: ["engine-seed"] },
     {
       name: "chromium",
       testIgnore: /.*\.anon\.spec\.ts/,

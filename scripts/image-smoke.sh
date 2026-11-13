@@ -9,6 +9,7 @@
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
 # Portal checks (F-01, owner-login-link): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) plus a state dir mounted at /srv/ai-digest/data/portal, on an --internal network; a second container fetches /api/health, / (307 to /login, also with a bogus session cookie, which makes the proxy open portal.db), /login and a static asset, then the smoke reads portal.db (user_version 1: native binding and traced migrations are in the image), then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
+# Engine mount checks (run-and-source-status): the portal gets the engine root read-only at /srv/engine with its data/ nested read-write (the two mounts mode_portal adds); the smoke proves, in the image, that `record-run` writes runs.db, that the portal reads the idle engine database through a read-only handle (write refused, file unchanged), that the root is read-only and data/ writable, and that a missing engine database is refused without creating anything.
 # Backup check (F-02): build-digest then backup under the server container flags; the staged snapshot holds SHA256SUMS and the database.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
@@ -155,8 +156,14 @@ pnet="ad-smoke-portal-$$"
 pname="$pnet-portal"
 envfile=""
 pstate=""
+eroot=""
 cleanup_px() {
   [ -z "$pstate" ] || rm -rf "$pstate"
+  # files the engine container wrote are owned by uid 1000; fall back to removing them from inside a container
+  if [ -n "$eroot" ]; then
+    rm -rf "$eroot" 2>/dev/null || docker run --rm --entrypoint sh -v "$eroot:/x" "$img" -c 'rm -rf /x/data' >/dev/null 2>&1 || true
+    rm -rf "$eroot" 2>/dev/null || true
+  fi
   docker rm -f "$pxname" "$pname" >/dev/null 2>&1 || true
   docker network rm "$net" "$pnet" >/dev/null 2>&1 || true
   [ -z "$envfile" ] || rm -f "$envfile"
@@ -208,15 +215,39 @@ ok "probe-transcripts through a fake proxy: both mechanisms CONNECT www.youtube.
 portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
   --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
-  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine)
 # shellcheck disable=SC2016 # JavaScript, not shell
 health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1"){try{fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\n")}catch{}process.kill(+d,"SIGKILL")}}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
 docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
 # The state dir the server mounts for portal.db (runbook § 16); world-writable only because this temp dir is not owned by uid 1000 here.
 pstate="$(mktemp -d)"
 chmod 0777 "$pstate"
+# The engine root the server mounts (runbook § 16): an engine container creates ai-digest.db (check-sent, then it exits: no -wal/-shm
+# left, the idle state) and runs.db (record-run) under the engine's own hardening flags; world-writable only because this temp dir is
+# not owned by uid 1000 here.
+eroot="$(mktemp -d)"
+chmod 0777 "$eroot"
+mkdir "$eroot/data"
+chmod 0777 "$eroot/data"
+# shellcheck disable=SC2054 # the commas belong to the --tmpfs option value
+eng=(--rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m --cap-drop ALL --security-opt no-new-privileges -v "$eroot:/srv/ai-digest")
+rc=0
+out="$(docker run "${eng[@]}" "$img" check-sent 2>&1)" || rc=$?
+[ "$rc" = 1 ] || fail "check-sent on the engine root exit code $rc, expected 1: $out"
+out="$(docker run "${eng[@]}" "$img" record-run --mode daily --started 1700000000 --ended 1700000100 --exit 0 \
+  --tag 0123456789abcdef0123456789abcdef01234567 --alert no --step fetch:0:5 2>&1)" || fail "record-run in the image failed: $out"
+printf '%s\n' "$out" | grep -qx 'record-run: ok mode=daily steps=1' || fail "record-run printed '$out'"
+# shellcheck disable=SC2016 # JavaScript, not shell
+rv_js='const D=require("better-sqlite3");const d=new D("/s/data/runs.db",{readonly:true,fileMustExist:true});console.log("user_version "+d.pragma("user_version",{simple:true}))'
+out="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$eroot:/s" --entrypoint node -w /app "$img" -e "$rv_js" 2>&1)" \
+  || fail "runs.db is not readable after record-run: $out"
+printf '%s\n' "$out" | grep -qx 'user_version 1' || fail "runs.db user_version is '$out', expected 'user_version 1'"
+ok "record-run in the image: runs.db user_version 1"
+ls "$eroot/data/ai-digest.db-wal" "$eroot/data/ai-digest.db-shm" >/dev/null 2>&1 && fail "the engine container left -wal/-shm (the idle state is not idle)"
+edb_sum="$(cksum <"$eroot/data/ai-digest.db")"
 docker run -d --name "$pname" --network "$pnet" "${portal_flags[@]}" \
-  -v "$pstate:/srv/ai-digest/data/portal" -e PORTAL_PUBLIC_URL=http://127.0.0.1:3000 \
+  -v "$pstate:/srv/ai-digest/data/portal" -v "$eroot:/srv/engine:ro" -v "$eroot/data:/srv/engine/data" \
+  -e PORTAL_PUBLIC_URL=http://127.0.0.1:3000 \
   --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s \
   --health-timeout 5s --health-retries 3 \
   "$img" server.js >/dev/null || fail "cannot start the portal"
@@ -273,6 +304,24 @@ for _ in $(seq 1 30); do
 done
 [ "$state" = healthy ] || fail "portal health is '$state', expected healthy: $(docker logs "$pname" 2>&1 | tail -n 5)"
 ok "portal healthy under the server flags"
+# The portal's own better-sqlite3 (cwd /app/portal) opens the idle engine database read-only through the nested rw data/ mount.
+# shellcheck disable=SC2016 # JavaScript, not shell
+ro_js='const D=require("better-sqlite3");const d=new D("/srv/engine/data/ai-digest.db",{readonly:true,fileMustExist:true});const v=d.pragma("user_version",{simple:true});let w="allowed";try{d.prepare("create table smoke_x(a)").run()}catch(e){w=e.code}console.log("user_version "+v+" write "+w)'
+out="$(docker exec "$pname" node -e "$ro_js" 2>&1)" || fail "the portal cannot read the idle engine database: $out"
+printf '%s\n' "$out" | grep -qx 'user_version 8 write SQLITE_READONLY' || fail "the portal's engine read printed '$out', expected 'user_version 8 write SQLITE_READONLY'"
+[ "$(cksum <"$eroot/data/ai-digest.db")" = "$edb_sum" ] || fail "the engine database changed under the portal's read-only open"
+ok "portal reads the idle engine database read-only (user_version 8, write refused)"
+# shellcheck disable=SC2016 # JavaScript, not shell
+mnt_js='const fs=require("fs");let r="written";try{fs.writeFileSync("/srv/engine/smoke-x","x")}catch(e){r=e.code}let d="refused";try{fs.writeFileSync("/srv/engine/data/smoke-x","x");fs.unlinkSync("/srv/engine/data/smoke-x");d="writable"}catch(e){d=e.code}console.log("root "+r+" data "+d)'
+out="$(docker exec "$pname" node -e "$mnt_js" 2>&1)" || fail "the mount check did not run: $out"
+printf '%s\n' "$out" | grep -qx 'root EROFS data writable' || fail "engine mounts behave as '$out', expected 'root EROFS data writable'"
+ok "portal engine root read-only, data writable"
+# A missing engine database is refused at open and nothing is created (the dashboard's "unavailable" state).
+# shellcheck disable=SC2016 # JavaScript, not shell
+miss_js='const D=require("better-sqlite3");let c="opened";try{new D("/srv/engine/data/missing.db",{readonly:true,fileMustExist:true})}catch(e){c=e.code||"CANTOPEN"}console.log(c+" "+require("fs").existsSync("/srv/engine/data/missing.db"))'
+out="$(docker exec "$pname" node -e "$miss_js" 2>&1)" || fail "the missing-database check did not run: $out"
+printf '%s\n' "$out" | grep -qx 'SQLITE_CANTOPEN false' || fail "a missing engine database printed '$out', expected 'SQLITE_CANTOPEN false'"
+ok "portal refuses a missing engine database and creates nothing"
 # A hung server (SIGSTOP; the only child of PID 1 under --init, found by its ppid, never by its cmdline) is killed by the health command itself: the container exits 137.
 # shellcheck disable=SC2016 # JavaScript, not shell
 stop_js='const fs=require("fs"),m=[];for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1")m.push(+d)}catch{}if(m.length===1){process.kill(m[0],"SIGSTOP");fs.writeSync(1,"stopped pid="+m[0]+"\n");process.exit(0)}fs.writeSync(1,"matched="+m.join(",")+"\n");process.exit(1)'

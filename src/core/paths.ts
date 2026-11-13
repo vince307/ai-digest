@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -18,4 +18,9 @@ export function resolveRoot(
     return resolve(override);
   }
   return resolve(fileURLToPath(new URL("../../", moduleUrl)));
+}
+
+/** The engine database file under a root; the one place that names it. */
+export function engineDbPath(root: string): string {
+  return join(root, "data", "ai-digest.db");
 }

@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { SummaryInputRow } from "../db/summaries";
+import { blogLabel } from "./blog-label";
 import { channelCacheFileSchema } from "../youtube/channel-cache";
+
+export { blogLabel };
 
 export const PROMPT_PATH = fileURLToPath(new URL("../prompts/summarise.md", import.meta.url));
 
@@ -76,15 +79,6 @@ export function buildUserMessage(input: SummaryInputRow & { channel: string }): 
     `<transcript>\n${text}\n</transcript>`,
   ].join("\n");
   return { message, inputChars: text.length, trimmed };
-}
-
-/** Hostname of a blog feed URL without a leading `www.`; the URL itself when it does not parse. */
-export function blogLabel(feedUrl: string): string {
-  try {
-    return new URL(feedUrl).hostname.replace(/^www\./, "");
-  } catch {
-    return feedUrl;
-  }
 }
 
 // Same neutralisation as for transcripts, for the `<post>` fence.

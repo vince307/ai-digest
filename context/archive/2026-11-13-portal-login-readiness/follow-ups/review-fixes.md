@@ -20,6 +20,7 @@ Trigger: next portal-supervision fix slice
 
 ## OB-52 `unavailable` vs `busy` copy
 Trigger: S-02 (copy from `designs/docs/SCREENS.md`)
+Closed by run-and-source-status (the dashboard separates `unavailable` from `busy`, copy from `designs/docs/SCREENS.md`).
 
 ## OB-54 Throttle counts failed sends
 Trigger: S-02
