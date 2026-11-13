@@ -32,7 +32,7 @@ start; a health kill, the container's stop state and the unit's end state reach 
 | `db=busy` | `ready=no` | A stuck lock is a dead login | Research / Plan |
 | Portal SMTP copy (OB-45) | `?smtp=1` from the Friday check, cached 10 min | Checks what the container loaded; no daily coupling (against the audit's daily example → human row) | Plan |
 | Startup validation | Log once, never exit | Exit loops into 5 mails/h for a deterministic fault | Research |
-| `prod-verify` | Fails an enabled portal unless `portal_ready=yes`; missing key = notice | A dead login is a broken release (rollback cost → human row) | Plan |
+| `prod-verify` | Enabled portal not ready: exit 1 (rollback) for image faults (`unknown`, migration codes, `DB_TOO_NEW`), exit 3 (external, no rollback) for config/state-dir faults; missing key = notice | A rollback must not undo a good release for a fault it cannot fix | Plan review F1 |
 | SMTP in `ad-ops status` | Never | A transient SMTP outage must not roll back a release | Research |
 | Stop cause | Drop `--rm`; `ExecStopPost` → `ai-digest-run portal-stopped` | Proven state survival, keeps `exec` signal handling | Research |
 | Journal-count alarm (audit OB-39) | Not built | Readiness checks state directly → human row | Plan |
@@ -61,7 +61,7 @@ the container and re-filter every value. The wrapper owns the stop cause (`porta
 | 1. Core (tdd, e2e no) | Logger, login catches, migration codes, `checkReadiness` | A value leaking into a line (never-values test) |
 | 2. Route (tdd, e2e yes) | `/api/health/ready`, `OPEN_PATHS`, startup line, matcher anchoring, E2E spec | Turbopack prerendering the route |
 | 3. Wrapper (tdd, e2e no) | health-kill line, `portal-stopped`, Friday readiness, alert state line, smoke | `/proc` behaviour unproven by Rosetta ci-local (native proofs) |
-| 4. Readers (tdd, e2e no) | `ad-ops` keys and runs, `prod-verify`, runbook, follow-ups, seam sweep, owner rows | Rollback on a config fault |
+| 4. Readers (tdd, e2e no) | `ad-ops` keys and runs, `prod-verify`, runbook, follow-ups, seam sweep, owner rows | Fault classified into the wrong verify exit (1 vs 3) |
 
 **Prerequisites:** branch `feat/portal-login-readiness` from `main` `72a0e4b`; Docker for the container tests.
 **Estimated effort:** 4 implementation sessions, one per phase.
@@ -74,6 +74,6 @@ the container and re-filter every value. The wrapper owns the stop cause (`porta
 
 ## Success Criteria (Summary)
 
-- A broken `portal.env` or `portal.db` turns `ad-ops status` to `portal_ready=no` with the names, the Friday check red, and `prod-verify` exit 1 for an enabled portal.
+- A broken `portal.env` or `portal.db` turns `ad-ops status` to `portal_ready=no` with the names, the Friday check red, and `prod-verify` exit 3 (config/state dir) or 1 (image fault) for an enabled portal.
 - A health kill or stop leaves `portal: health-kill` / `portal: stopped exit=…` lines and the unit state in the mail.
 - No readiness body, log line or `ad-ops` key ever carries a value (automated never-values tests).

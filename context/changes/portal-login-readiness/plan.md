@@ -59,12 +59,14 @@ From `research.md` (code identical to the audited `72a0e4b`):
   mail begins with `run: mode=alert unit=… active=… result=… nrestarts=…`; `mode_portal` prints `portal: start tag=<sha>`.
 - The Friday check line gains `ready=<yes|no|unknown> problems=<…>` and fails on anything but `ready=yes` (only for an
   enabled portal); `ad-ops status` prints `portal_ready=` and `portal_problems=`; `ad-ops runs` prints the last 20
-  fixed-word `portal:` lines; `prod-verify` fails an enabled portal unless `portal_ready=yes` (missing key = notice).
+  fixed-word `portal:` lines; `prod-verify` exits 1 for an enabled portal whose readiness fault a rollback can change (`unknown`, a migration code,
+  `DB_TOO_NEW`, `version_mismatch`, `other`) and 3 (external, no rollback) when the only faults are config names or
+  `db=not_configured|busy|SQLITE_*` (missing key = notice, exit 0).
 - Verify: the Progress rows below; on the server, the `[human]` rows after the maintainer's reinstall and § 16.
 
 ### Key Discoveries:
 
-- `node_modules/next/dist/docs/01-app/04-functions/connection.md` § "Synchronous database drivers": call `connection()`
+- `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/connection.md` § "Synchronous database drivers": call `connection()`
   before a better-sqlite3 query, or it completes during prerendering (research (a)).
 - `src/core/db/portal-auth.ts` `openPortalDb` refuses during `next build` (`NEXT_PHASE`), so a prerender attempt never
   touches a file — but would freeze a "not ready" body; the build check below is what proves the route dynamic.
@@ -113,10 +115,13 @@ files that reach the server only through the maintainer's reinstall, and every n
 - **Bounded time.** Readiness SMTP: `connectionTimeout`/`greetingTimeout` 10 s, `socketTimeout` 20 s; result cached
   10 min in module state (a concurrent call shares the in-flight promise). Friday reader: `timeout 50` around
   `docker exec` with `AbortSignal.timeout(45000)` → `mode_check` comment budget 510 s + 50 s = 560 s (< 10 min).
-  `ad-ops` reader: `timeout 15` / `AbortSignal.timeout(10000)`, no SMTP. `portal-stopped`: `timeout 10` per docker call,
-  always exit 0, fits `TimeoutStopSec=20`.
+  `ad-ops` reader: `timeout 15` / `AbortSignal.timeout(10000)`, no SMTP. `portal-stopped`: one `docker inspect` under `timeout 5`
+  and one `docker rm -f` under `timeout 10` (≤ 15 s), always exit 0, fits `TimeoutStopSec=20` (which also bounds each
+  `ExecStopPost=` command).
 - **`--rm` removal ordering.** `mode_portal` keeps its pre-run `docker rm -f ai-digest-portal`; `ExecStopPost` runs
-  `ai-digest-run portal-stopped`, which prints the line and then removes the container. Removing `--rm` without the new
+  `ai-digest-run portal-stopped`, which prints the line and then removes the container. On a restart the pre-run
+  `docker rm -f` also clears a stopped container that `portal-stopped` could not remove (dockerd down), so `--name` never
+  collides. Removing `--rm` without the new
   `ExecStopPost` would leave a stopped container until the next start (harmless, but the ordering is: both in one commit).
 
 ## Phase 1: Login-path lines, migration codes and the readiness core
@@ -220,7 +225,8 @@ line; the proxy's session-config line; follow-up owner-login-link #7.
 
 **Intent**: `GET(request)`: `await connection()` first; `smtp` = query `smtp=1` exactly; call `checkReadiness(process.env, …)`;
 answer the lines joined by `\n` + `\n`, 200/503. Read `node_modules/next/dist/docs/01-app/01-getting-started/15-route-handlers.md`
-and `04-functions/connection.md` before writing it (AGENTS.md).
+and `03-api-reference/04-functions/connection.md` before writing it (AGENTS.md; `src/instrumentation.ts`:
+`03-api-reference/03-file-conventions/instrumentation.md`).
 
 **Contract**: path `/api/health/ready`; headers `content-type: text/plain; charset=utf-8`, `cache-control: no-store`;
 no other export (no `dynamic`). `/api/health/route.ts` unchanged.
@@ -253,8 +259,12 @@ Never throws, never exits.
 **Intent**: New anon spec (risk id in titles: `risk-7 portal-readiness: …`): without a session `GET /api/health/ready`
 → 200, first line `ready=yes`, `config=ok`, `db=ok version=1/1`, `smtp=skipped`; `?smtp=1` → `smtp=ok` against the
 test sink; neither body contains `e2e-pass`, `e2e-user`, `owner@e2e.invalid` or the base URL. In the boundary spec, the
-dot-segment case `next=/.//example.com` beside the `//example.com` one (follow-up #7). `portal-local.sh smoke`: after
-`/api/health`, `GET /api/health/ready` (no portal env there) must be 503 with first line `ready=no`; `PASS:` line printed.
+dot-segment case `next=/.//example.com` as a second step inside the existing external-next test (follow-up #7; no new
+`test(...)`, so the suite count grows by the readiness spec's 2 tests only). `portal-local.sh smoke`: after
+`/api/health`, `GET /api/health/ready` must be 503 with first line `ready=no`; `PASS:` line printed. The server the smoke
+starts runs with `AI_DIGEST_ROOT` (and the portal/mail variables) removed from its environment (`env -u …`), so readiness
+answers `db=not_configured` and never opens or migrates a real `portal.db` (profile § 4: no step writes to `data/`); the
+reuse branch (a portal already answering on the port) only checks that the first line is `ready=yes` or `ready=no`.
 
 **Contract**: the E2E `webServer` entries of `playwright.config.ts` unchanged (owned by `/10x-e2e-setup`).
 
@@ -294,8 +304,9 @@ alert mail carries the unit's end state; the Friday check reads readiness with S
 **File**: `deploy/systemd/ai-digest-run.test.ts`, `deploy/systemd/units.test.ts`
 
 **Intent**: Cases: `mode_portal` run line has no `--rm`, prints `portal: start tag=<sha>` before the run; `health_js` (still
-equal to the smoke copy) contains the `/proc/1/fd/2` write; `portal-stopped` with stubbed `docker inspect` answers prints
-the fixed line then `docker rm -f`, with a failing/absent container prints `exit=unknown oom=unknown health_streak=unknown`
+equal to the smoke copy) contains the `/proc/1/fd/2` write; `portal-stopped` with a stubbed `docker inspect` answer (ONE call reading
+`{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Health.FailingStreak}}`) prints the fixed line then
+`docker rm -f`; a container still `running` (the docker client was killed, not the container) prints `exit=running`, with a failing/absent container prints `exit=unknown oom=unknown health_streak=unknown`
 and still exits 0, rejects extra arguments; `portal_line` enabled+active+healthy+current with a stubbed `docker exec` body
 `ready=yes…` → exit 0 and `ready=yes problems=none`; body `ready=no` with `config=invalid problems=SMTP_PASS` → exit 1,
 `problems=SMTP_PASS`; a body carrying a planted secret-like value and lowercase/space junk → that value absent from the
@@ -318,7 +329,7 @@ parse `ready=` and assemble `problems=` from the config names, `db=<code>` unles
 filter. `mode_alert`: `systemctl show -p ActiveState,Result,NRestarts --value` (each value checked against `^[a-z-]+$` /
 `^[0-9]+$`) → the line on stdout and as the first stdin line of `alert_container`.
 
-**Contract**: lines `portal: start tag=<40-hex|none>`, `portal: stopped exit=<n|unknown> oom=<true|false|unknown> health_streak=<n|unknown> result=<word|unknown>`,
+**Contract**: lines `portal: start tag=<40-hex|none>`, `portal: stopped exit=<n|running|unknown> oom=<true|false|unknown> health_streak=<n|unknown> result=<word|unknown>`,
 `run: mode=check portal=enabled active=… health=… image=… ready=<yes|no|unknown> problems=<none|…>`,
 `run: mode=alert unit=<unit> active=<word> result=<word> nrestarts=<n>`. `PORTAL_FLAGS` unchanged.
 
@@ -392,13 +403,24 @@ the two keys.
 
 #### 2. `prod-verify`
 
-**File**: `scripts/prod-verify.sh`, `scripts/prod-verify.test.ts`
+**File**: `scripts/prod-verify.sh`, `scripts/prod-verify.test.ts`, `scripts/prod-deploy.sh` (header comment only),
+`scripts/prod-deploy.test.ts`
 
-**Intent**: When `portal=enabled`, additionally require `portal_ready=yes`; a missing `portal_ready=` line is a notice on
-stderr (old `ad-ops-root` before the reinstall), exit unchanged; `no`/`unknown` → exit 1 with
-`prod-verify: portal_ready=<v> portal_problems=<p>`.
+**Intent**: When `portal=enabled` (and the existing active/tag/healthy rule passed), additionally read `portal_ready=`; a
+missing line is a notice on stderr (old `ad-ops-root` before the reinstall), exit unchanged. `portal_ready=no|unknown`
+is classified by who can fix it (plan review F1, D5 revised): split `portal_problems` on `,`; a token matching
+`^[A-Z][A-Z0-9_]*$` (a config name), `db=not_configured`, `db=busy` or `db=SQLITE_[A-Z_]+` is **external** (portal.env,
+the state dir, the disk: a rollback cannot fix it); every other token (`db=DB_TOO_NEW`, `db=MIGRATION_*`,
+`db=version_mismatch`, `db=other`, anything unknown) and `portal_ready=unknown` (a healthy, on-tag container whose
+readiness route does not answer) is **image-attributable**. Any image-attributable token → exit 1 (deployment defect,
+the run rolls back) with `prod-verify: portal_ready=<v> portal_problems=<p>`; only external tokens → exit 3 (the skill's
+"external problem": SHIPPED with a NOTE, no rollback) with one `EXTERNAL: portal_ready=no portal_problems=<p>` line on
+stdout before `prod-verify: external …`. `prod-deploy.sh` already passes the verify code through; its header gains `3`
+and a test proves the pass-through of 3 for both `wait` and `rollback`.
 
-**Contract**: exit codes 0/1/2/4 unchanged in meaning; header comment updated.
+**Contract**: exit 0 ok, 1 deployment defect, 2 usage, 3 external (new; only for a not-ready enabled portal whose faults
+are all external), 4 `ad-ops` unreachable; header comments of both scripts updated; `deploy/README.md` line on
+`prod-verify` exit codes (§ 11/§ 13 text) gains 3.
 
 #### 3. Runbook, AGENTS.md, follow-ups
 
@@ -406,7 +428,8 @@ stderr (old `ad-ops-root` before the reinstall), exit unchanged; `no`/`unknown` 
 
 **Intent**: § 16 gains "Gotowość logowania": the endpoint, its lines, who reads it (Friday with SMTP, `ad-ops status`,
 `prod-verify`), the new `portal:` lines and where they appear, `ExecStopPost` reading the stop cause; § 15/§ 16 list
-`ai-digest-run`, `ai-digest-portal.service`, `ad-ops-root` for the reinstall. If the "Nadzór portalu" paragraph is edited,
+`ai-digest-run`, `ai-digest-portal.service`, `ad-ops-root` for the reinstall; § 16 states which readiness faults make
+`prod-verify` exit 1 (rollback) and which exit 3 (fix `portal.env`/the state dir by hand), and the `prod-verify` exit list gains 3. If the "Nadzór portalu" paragraph is edited,
 correct its `docker stop` mail claim (OB-47) in the same edit. AGENTS.md: the readiness route in `src/app/`, the new
 `ad-ops status`/`runs` keys, `prod-verify` rule, `portal-local.sh smoke` readiness check, the wrapper's `portal-stopped`.
 Follow-ups file: every deferred finding of change.md's "Deferred findings" table with its `Trigger:` line, plus
@@ -422,8 +445,8 @@ matched by the `cmd_runs` regex (or deliberately not); the readiness line vocabu
 
 #### Automated Verification:
 
-- Red first: new `ad-ops.test.ts` cases (`portal_ready=yes|no|unknown`, problems filtered, a planted value in the stubbed body absent from status; `runs` prints stubbed `portal:` lines cut at ` |`, drops a non-matching line and the free text after ` |`) and `prod-verify.test.ts` cases (`no` → 1, `unknown` → 1, `yes` → 0, missing key → 0 with a notice, not-enabled → unchanged) fail before the change
-- Deliberate breaks, each red then restored: accept `portal_ready=no` in `prod-verify.sh` (its case red); drop the ` |` cut in `cmd_runs` (free-text case red — meta-check: the planted free text is a value-like string, so the case proves the cut, not the regex)
+- Red first: new `ad-ops.test.ts` cases (`portal_ready=yes|no|unknown`, problems filtered, a planted value in the stubbed body absent from status; `runs` prints stubbed `portal:` lines cut at ` |`, drops a non-matching line and the free text after ` |`) and `prod-verify.test.ts` cases (`yes` → 0; missing key → 0 with a notice; not-enabled → unchanged; `unknown` → 1; `no` with `db=MIGRATION_GAP` → 1; `no` with `db=DB_TOO_NEW` → 1; `no` with only `PORTAL_LOGIN_EMAIL,SMTP_PASS` → 3 and an `EXTERNAL:` line; `no` with `db=SQLITE_CANTOPEN` → 3; `no` with `SMTP_PASS,db=MIGRATION_GAP` → 1) and a `prod-deploy.test.ts` case (verify exit 3 passed through by `wait` and `rollback`) fail before the change
+- Deliberate breaks, each red then restored: accept `portal_ready=no` in `prod-verify.sh` (its case red); classify `db=MIGRATION_GAP` as external (the mixed and migration cases red — meta-check: proves the image-attributable side wins, not only that 3 exists); drop the ` |` cut in `cmd_runs` (free-text case red — meta-check: the planted free text is a value-like string, so the case proves the cut, not the regex)
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED`; shellcheck command from `AGENTS.md` exits 0
 - Seam sweep done: findings fixed in this phase or written to `follow-ups/review-fixes.md` with a trigger (handoff §3 lists them)
 - `scripts/validate-rule-files.sh` passes after the AGENTS.md edit (`.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh`)
@@ -436,7 +459,7 @@ matched by the `cmd_runs` regex (or deliberately not); the readiness line vocabu
 - [human] After the deploy of the merge sha (`scripts/prod-verify.sh <merge sha>` exit 0 first, with the `portal_ready` notice), in the § 15 window: reinstall `deploy/` (`install-ops.sh` ends `done` with `changed:` for `ai-digest-run`, `ai-digest-portal.service`, `ad-ops-root`); `ssh ad-ops status` then shows `portal_ready=` and `portal_problems=`; `ssh ad-ops runs` runs
 - [human] After § 16 (portal enabled): `ssh ad-ops status` shows `portal_ready=yes`; rename `PORTAL_LOGIN_EMAIL` in `portal.env` and restart → `portal_ready=no portal_problems=PORTAL_LOGIN_EMAIL` and a `portal: config missing or invalid: PORTAL_LOGIN_EMAIL` line in `ssh ad-ops runs`; restore; the next Friday check line ends `ready=yes problems=none`
 - [human] After § 16: drill — SIGSTOP of the portal's node process → one alert mail whose journal has `portal: health-kill`, `portal: stopped exit=137` and a first line `run: mode=alert unit=ai-digest-portal.service … nrestarts=`; `docker stop ai-digest-portal` → `portal: stopped exit=143` in `ssh ad-ops runs`, no mail
-- [human] Confirm the decisions taken against the audit's literal text: (D4) no 7-day journal-count alarm, readiness instead; (D2) the portal SMTP copy checked weekly by the Friday check, not daily; (D5) `prod-verify` — and so the run's automatic rollback — now fails a release when the enabled portal is not ready, including for a `portal.env` fault that a rollback cannot fix
+- [human] Confirm the decisions taken against the audit's literal text: (D4) no 7-day journal-count alarm, readiness instead; (D2) the portal SMTP copy checked weekly by the Friday check, not daily; (D5, revised by plan review F1) `prod-verify` exits 1 — and so the run rolls back — only for readiness faults the image can cause or fix (`unknown`, migration codes, `DB_TOO_NEW`), and exits 3 (no rollback, SHIPPED with a NOTE) for config/state-dir faults; while `DEPLOY_CMD` embeds verify, a 3 from `prod-deploy.sh wait` makes the ship step report BLOCKED without a rollback; profile § 5 `PROD_VERIFY_CMD` text gains exit 3 at the next `--setup` refresh
 
 ---
 
@@ -469,14 +492,15 @@ verify runs only with `?smtp=1` (Friday) and is cached 10 min. The dedup map hol
 ## Migration Notes
 
 None: no schema change. `ad-ops-root`, the wrapper and the unit reach the server only with the maintainer's reinstall;
-until then `prod-verify` prints a notice for the missing `portal_ready=` key and passes as today.
+until then `prod-verify` prints a notice for the missing `portal_ready=` key and passes as today. After it, verify can
+exit 3 (new code, external portal fault, no rollback).
 
 ## References
 
 - Research: `context/changes/portal-login-readiness/research.md`; identity and audit-vs-repo table: `change.md`
 - Audit: `git show origin/docs/observability-audit-2026-11-13-obsfix-s01:context/audits/observability/2026-11-13_1603-portal-supervision-owner-login-link.md`
 - Format examples: `context/archive/2026-11-13-portal-backup-watch/plan.md`, `context/archive/2026-11-13-owner-login-link/plan.md`
-- Next docs: `node_modules/next/dist/docs/01-app/04-functions/connection.md`, `…/03-file-conventions/instrumentation.md`
+- Next docs: `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/connection.md`, `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/instrumentation.md`
 - Follow-ups fired: owner-login-link #7, portal-proc-lookup #1, portal-backup-watch #4 (`cmd_runs`)
 
 ## Open Risks & Assumptions
@@ -485,6 +509,15 @@ until then `prod-verify` prints a notice for the missing `portal_ready=` key and
 - The server's Docker log driver relays the attached stream (health-kill line) — assumed; the § 16 drill row proves it.
 - `MONITOR_*` and `ExecStopPost` env are systemd ≥ 251/232 (docs); the server is 255.
 - Turbopack prerender behaviour of `connection()` is unproven until Phase 2's build proof.
+- (plan review F6) `portal_ready=unknown` maps to exit 1: a `docker exec` that times out on a loaded but healthy, on-tag
+  container would roll back a good release. Accepted: the 15 s/10 s bounds are generous for a loopback read, and a
+  readiness route that does not answer in a new image is the likelier cause.
+- (plan review F7) Readiness opens `portal.db` through `openDatabase`, so an `ad-ops status` or Friday read on a fresh
+  state dir creates the file and applies pending portal migrations, and `BEGIN IMMEDIATE` takes the write lock for an
+  instant (up to `busy_timeout` 5 s). The same happens on the owner's first request today; `ad-ops status` is therefore
+  not strictly read-only for `portal.db`.
+- (plan review F8) Each readiness read is one more `node` process in the 512 MB portal cgroup for a few seconds (the
+  health command already starts one every 30 s).
 
 ## Autonomous decisions
 
@@ -499,10 +532,16 @@ until then `prod-verify` prints a notice for the missing `portal_ready=` key and
 - **D4 No 7-day journal-count alarm** (audit OB-39 second half). Why: readiness checks the live state; counting owner
   outcomes (`throttled`, `invalid`) is noisy and needs a journal parser in the wrapper. Against the audit's literal text →
   `[human]` row 4.12. Would change: a failure readiness cannot see (send fails while `verify()` passes) observed live.
-- **D5 `prod-verify` requires `portal_ready=yes` for an enabled portal; `unknown` fails too; missing key = notice.**
-  Rejected: report only. Why: OB-39 names `prod-verify` as a reader; an enabled portal with a dead login is a broken
-  release. Cost: a `portal.env` fault after a deploy triggers the run's rollback, which cannot fix it → `[human]` row 4.12.
-  Would change: the maintainer wanting config faults kept out of rollback (then `config=invalid` → notice only).
+- **D5 (revised by plan review F1) `prod-verify` reads `portal_ready=` for an enabled portal: image-attributable faults
+  (`unknown`, migration codes, `DB_TOO_NEW`, `version_mismatch`, `other`) → exit 1; only external faults (config names,
+  `db=not_configured|busy|SQLITE_*`) → exit 3; missing key = notice, exit 0.** Rejected: exit 1 for every not-ready
+  state (the plan's first version: a `portal.env` or state-dir fault would roll back a good engine and portal release
+  and leave the fault, and the old image would read the same `portal.env`); report only (OB-39 names `prod-verify` as a
+  reader). Why: the skill already defines verify exit 3 as "external problem → SHIPPED with a NOTE, no rollback" and
+  rollback only after exit 1; `DB_TOO_NEW` stays 1 because a rollback is what causes it (audit OB-44) and the second
+  verify of `prev_sha` then fails loudly. Cost: `prod-deploy.sh wait` passes 3 through, so the ship step's DEPLOY
+  sub-step reports BLOCKED (no rollback) rather than SHIPPED-with-NOTE → `[human]` row 4.12. Would change: the
+  maintainer wanting every not-ready portal to roll back, or a fault class seen live in the wrong bucket.
 - **D6 SMTP never in `ad-ops status`.** Why: `prod-verify` calls it; a transient SMTP outage must not roll back a release.
 - **D7 Drop `--rm` + `ExecStopPost` → `ai-digest-run portal-stopped`.** Rejected: `docker events` watcher, `docker wait`
   instead of `exec`. Why: proven state survival, keeps signal proxying and the 143 behaviour. Would change: the mode not
@@ -574,8 +613,8 @@ until then `prod-verify` prints a notice for the missing `portal_ready=` key and
 
 #### Automated
 
-- [ ] 4.1 Red first: new ad-ops and prod-verify cases fail before the change
-- [ ] 4.2 Deliberate breaks red then restored (prod-verify accepts no, cmd_runs cut)
+- [ ] 4.1 Red first: new ad-ops, prod-verify and prod-deploy cases fail before the change
+- [ ] 4.2 Deliberate breaks red then restored (prod-verify accepts no, migration code as external, cmd_runs cut)
 - [ ] 4.3 install-ops container test ALL PASSED; shellcheck exits 0
 - [ ] 4.4 Seam sweep done; findings fixed or written to follow-ups with a trigger
 - [ ] 4.5 validate-rule-files passes after the AGENTS.md edit
@@ -588,4 +627,4 @@ until then `prod-verify` prints a notice for the missing `portal_ready=` key and
 - [ ] 4.9 [human] Reinstall deploy/ after the verified deploy; status shows portal_ready keys and runs runs
 - [ ] 4.10 [human] After § 16: portal_ready=yes, a broken portal.env shows names in status and runs, Friday line ready=yes
 - [ ] 4.11 [human] After § 16: drill health kill and docker stop with the expected lines and mails
-- [ ] 4.12 [human] Confirm the decisions against the audit text: no journal-count alarm, weekly SMTP check, prod-verify rollback on not ready
+- [ ] 4.12 [human] Confirm the decisions against the audit text: no journal-count alarm, weekly SMTP check, prod-verify exit 1 vs 3 split
