@@ -46,7 +46,9 @@ if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 else
   reused=0
   prepare
-  (cd .next/standalone && PORT="$port" HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 exec node server.js) >/dev/null 2>&1 &
+  # Readiness must answer db=not_configured here: no root and no portal/mail variables, so no portal.db is opened.
+  (cd .next/standalone && exec env -u AI_DIGEST_ROOT -u SMTP_HOST -u SMTP_PORT -u SMTP_USER -u SMTP_PASS -u MAIL_FROM -u MAIL_TO \
+    -u PORTAL_LOGIN_EMAIL -u PORTAL_PUBLIC_URL PORT="$port" HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 node server.js) >/dev/null 2>&1 &
   pid=$!
   trap 'kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null' EXIT
 fi
@@ -58,6 +60,15 @@ for _ in $(seq 1 60); do
 done
 ((up)) || fail "/api/health did not answer ok within 30 s"
 echo "PASS: /api/health ok"
+
+# Readiness is public on loopback and never prerendered: the smoke server has no config, so it is 503 `ready=no`.
+ready="$(curl -sS -w '\n%{http_code}' "$base/api/health/ready")" || fail "GET /api/health/ready failed"
+if ((reused)); then
+  [[ "${ready%%$'\n'*}" == ready=yes || "${ready%%$'\n'*}" == ready=no ]] || fail "/api/health/ready first line is neither ready=yes nor ready=no"
+else
+  [[ "${ready%%$'\n'*}" == ready=no && "${ready##*$'\n'}" == 503 ]] || fail "/api/health/ready is not 503 ready=no: ${ready%%$'\n'*}"
+fi
+echo "PASS: /api/health/ready answers"
 
 # Without a session the gate redirects every page to /login (no -L: the redirect itself is the assertion).
 location="$(curl -sS -o /dev/null -w '%{http_code} %header{location}' "$base/")" || fail "GET / failed"

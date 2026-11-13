@@ -196,7 +196,10 @@ die_probe() {
 PORTAL_UNIT="ai-digest-portal.service"
 PORTAL_CONTAINER="ai-digest-portal"
 
-# portal_state: read-only; prints the four portal lines. Every value is picked from a fixed set, never raw output.
+# portal_state: read-only; prints the six portal lines. Every value is picked from a fixed set, never raw output.
+# portal_ready/portal_problems come from the portal's own readiness route read inside the container (no SMTP check), in
+# the vocabulary of the wrapper's check line (deploy/systemd/ai-digest-run.sh `portal_ready`); the two parsers are kept
+# in step by hand.
 portal_state() {
   local out first enabled active tag="none" health="none" img
   out="$(run systemctl is-enabled "$PORTAL_UNIT" 2>&1 || true)"
@@ -229,7 +232,46 @@ portal_state() {
   echo "portal=$enabled"
   echo "portal_active=$active"
   echo "portal_tag=$tag"
+  local ready=unknown problems=unknown
+  if [[ "$tag" != none ]]; then
+    portal_ready
+  fi
   echo "portal_health=$health"
+  echo "portal_ready=$ready"
+  echo "portal_problems=$problems"
+}
+
+# portal_ready: sets `ready` (yes|no|unknown) and `problems` (none|unknown|a comma list) in portal_state's scope. Fixed
+# argv, no caller input; only config names (^[A-Z][A-Z0-9_]*$) and `db=<code>` survive, any other text is dropped.
+portal_ready() {
+  # shellcheck disable=SC2016 # JavaScript, not shell
+  local js='fetch("http://127.0.0.1:3000/api/health/ready",{signal:AbortSignal.timeout(10000)}).then(r=>r.text()).then(t=>process.stdout.write(t),()=>process.exit(1))'
+  local body="" l item names="" list=() n seen=""
+  body="$(run timeout 15 docker exec "$PORTAL_CONTAINER" node -e "$js" 2>/dev/null | head -c 4000 || true)"
+  while IFS= read -r l; do
+    case "$l" in
+      ready=yes) seen=yes ;;
+      ready=no) seen=no ;;
+      "config=invalid problems="*)
+        IFS=, read -ra list <<<"${l#config=invalid problems=}"
+        for n in "${list[@]}"; do
+          [[ "$n" =~ ^[A-Z][A-Z0-9_]{0,63}$ ]] && names="${names:+$names,}$n"
+        done
+        ;;
+      db=*)
+        item="${l#db=}"
+        item="${item%% *}"
+        if [[ "$item" != ok && "$item" =~ ^[A-Za-z_]{1,32}$ ]]; then names="${names:+$names,}db=$item"; fi
+        ;;
+    esac
+  done <<<"$body"
+  if [[ "$seen" == yes ]]; then
+    ready=yes
+    problems="${names:-none}"
+  elif [[ "$seen" == no ]]; then
+    ready=no
+    problems="${names:-unknown}"
+  fi
 }
 
 cmd_status() {
@@ -251,7 +293,8 @@ cmd_status() {
 # Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only two kinds of line are printed:
 # the wrapper's own identity lines (`run: mode=<daily|friday|check|backup|alert> `) and the pull account's result lines
 # (`pull: <list|get|ack|store> `), printable characters only, 300 characters each; engine output, including raw error text
-# at a line start, never matches.
+# at a line start, never matches; and the portal's own lines (journal tag ai-digest-portal, `portal: <start|stopped|
+# health-kill|config|login_link|login_confirm|db=|session_check|logout>`, last 20), free text after ` |` cut.
 cmd_runs() {
   local t props line en ac nx lt
   for t in ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer ai-digest-backup.timer; do
@@ -273,6 +316,9 @@ cmd_runs() {
   done
   run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null |
     grep -E '^run: mode=(daily|friday|check|backup|alert) ' | tail -n 30 | tr -cd '[:print:]\n' | cut -c1-300 || true
+  run journalctl -t ai-digest-portal --since -14d -o cat --no-pager 2>/dev/null |
+    grep -E '^portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|session_check|logout)' |
+    sed 's/ |.*$//' | tr -cd '[:print:]\n' | cut -c1-300 | tail -n 20 || true
   # The pull account's result lines (deploy/ops/ad-backup `note`): fixed words, validated names and integers only; a
   # `rejected …` line carries client text and is never matched.
   run journalctl -t ad-backup --since -14d -o cat --no-pager 2>/dev/null |

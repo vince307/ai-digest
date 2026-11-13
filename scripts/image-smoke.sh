@@ -210,7 +210,7 @@ portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
   -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
 # shellcheck disable=SC2016 # JavaScript, not shell
-health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
+health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1"){try{fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\n")}catch{}process.kill(+d,"SIGKILL")}}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
 docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
 # The state dir the server mounts for portal.db (runbook § 16); world-writable only because this temp dir is not owned by uid 1000 here.
 pstate="$(mktemp -d)"
@@ -232,6 +232,8 @@ const get = async (path) => {
 (async () => {
   const h = await get("/api/health");
   console.log("health " + h.status + " " + (await h.text()).trim());
+  const rd = await get("/api/health/ready");
+  console.log("ready " + rd.status + " " + (await rd.text()).trim().split("\n").join(" "));
   const r = await fetch(base + "/", { redirect: "manual", headers: { cookie: "ai_digest_session=bogus" } });
   const loc = r.headers.get("location") || "";
   console.log("root " + r.status + " " + (loc.startsWith("/login") ? "login" : "no-login"));
@@ -248,6 +250,8 @@ out="$(docker run --rm --network "$pnet" --read-only --cap-drop ALL --security-o
   || fail "portal client failed: $out"
 printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did not answer ok: $out"
 ok "portal /api/health ok"
+printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=[a-z_A-Z]+( version=[0-9/]+)? smtp=skipped$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
+ok "portal readiness answers 503 ready=no with names only (config=invalid, db=ok)"
 printf '%s\n' "$out" | grep -qx 'root 307 login' || fail "portal / does not redirect to /login: $out"
 ok "portal / redirects to /login"
 printf '%s\n' "$out" | grep -qx 'login 200 screen' || fail "portal /login does not render the login screen: $out"
@@ -281,4 +285,6 @@ done
 hung_code="$(docker inspect --format '{{.State.ExitCode}}' "$pname" 2>/dev/null)" || fail "cannot read the hung portal exit code"
 [ "$hung_code" = 137 ] || fail "the hung portal container exited $hung_code, expected 137"
 ok "portal health kills a hung server (exit 137)"
+docker logs "$pname" 2>&1 | grep -q '^portal: health-kill pid=[0-9]* failures=[0-9]*$' || fail "the container log has no portal: health-kill line: $(docker logs "$pname" 2>&1 | tail -n 5)"
+ok "portal health kill leaves a health-kill line in the container log"
 echo "ALL PASSED"

@@ -1,0 +1,28 @@
+// Risk 7 (portal-readiness): the loopback readiness answer tells an operator what a login needs right now,
+// without a session and without any value. Project `anon`. SMTP is the test sink (see playwright.config.ts).
+import { expect, test } from "@playwright/test";
+
+const FORBIDDEN = ["e2e-pass", "e2e-user", "owner@e2e.invalid"];
+
+test("risk-7 portal-readiness: without a session it answers 200 with the fixed lines and smtp skipped", async ({
+  request,
+  baseURL,
+}) => {
+  const res = await request.get("/api/health/ready");
+  expect(res.status()).toBe(200);
+  expect(res.headers()["cache-control"]).toBe("no-store");
+  const body = await res.text();
+  expect(body.split("\n")).toEqual(["ready=yes", "config=ok", "db=ok version=1/1", "smtp=skipped", ""]);
+  for (const v of [...FORBIDDEN, baseURL!]) expect(body).not.toContain(v);
+});
+
+test("risk-7 portal-readiness: ?smtp=1 verifies the transport against the sink and still carries no value", async ({
+  request,
+  baseURL,
+}) => {
+  const res = await request.get("/api/health/ready?smtp=1");
+  expect(res.status()).toBe(200);
+  const body = await res.text();
+  expect(body.split("\n")[3]).toBe("smtp=ok");
+  for (const v of [...FORBIDDEN, baseURL!]) expect(body).not.toContain(v);
+});

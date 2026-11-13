@@ -6,7 +6,14 @@
 # server still runs the old ad-ops) or any other value is "not enabled": notice on stderr, exit 0, so production verify
 # stays green until the maintainer reinstalls deploy/ and enables the portal. The deploy only reports portal health; this
 # is the one place an unhealthy enabled portal fails the release.
-# Exit 0 match; 1 mismatch, image absent or status failed on the server; 2 usage; 4 ad-ops unreachable.
+# Readiness rule: with the portal enabled and healthy on the tag, `portal_ready=` is read too (a missing line, an old
+# ad-ops-root: notice, exit unchanged). `portal_ready=no|unknown` is classified by who can fix it: a problem token that is
+# a config name (^[A-Z][A-Z0-9_]*$), `db=not_configured`, `db=busy` or `db=SQLITE_*` is EXTERNAL (portal.env, the state
+# dir, the disk: a rollback cannot fix it); every other token (db=DB_TOO_NEW, db=MIGRATION_*, db=version_mismatch,
+# db=other, anything unknown) and `portal_ready=unknown` are the image's. Any image token: exit 1 (rollback).
+# Only external tokens: an `EXTERNAL: ...` line on stdout and exit 3 (no rollback).
+# Exit 0 match; 1 mismatch, image absent, status failed on the server, or a readiness fault the image can cause or fix;
+# 2 usage; 3 external fault (portal.env, state dir, disk: fix by hand, no rollback); 4 ad-ops unreachable.
 set -euo pipefail
 
 # shellcheck source=scripts/prod-common.sh
@@ -39,6 +46,31 @@ if [[ "$portal" == enabled ]]; then
   if [[ "$p_active" != active || "$p_tag" != "$want" || "$p_health" != healthy ]]; then
     echo "prod-verify: portal=enabled portal_active=${p_active:-missing} portal_tag=${p_tag:-missing} portal_health=${p_health:-missing} (wanted $want, active, healthy)" >&2
     exit 1
+  fi
+  p_ready="$(sed -n 's/^portal_ready=//p' <<<"$status" | tail -n 1)"
+  p_problems="$(sed -n 's/^portal_problems=//p' <<<"$status" | tail -n 1)"
+  if [[ -z "$p_ready" ]]; then
+    echo "prod-verify: portal_ready missing (ad-ops-root not reinstalled yet); readiness not checked" >&2
+  elif [[ "$p_ready" != yes ]]; then
+    image_fault=0
+    if [[ "$p_ready" == unknown ]]; then
+      image_fault=1
+    else
+      IFS=, read -ra tokens <<<"${p_problems:-unknown}"
+      for t in "${tokens[@]}"; do
+        if [[ "$t" =~ ^[A-Z][A-Z0-9_]*$ || "$t" == db=not_configured || "$t" == db=busy || "$t" =~ ^db=SQLITE_[A-Z_]+$ ]]; then
+          continue
+        fi
+        image_fault=1
+      done
+    fi
+    if ((image_fault)); then
+      echo "prod-verify: portal_ready=$p_ready portal_problems=${p_problems:-missing} (the image can cause or fix this)" >&2
+      exit 1
+    fi
+    echo "EXTERNAL: portal_ready=$p_ready portal_problems=$p_problems"
+    echo "prod-verify: external readiness fault (portal.env, state dir or disk), no rollback" >&2
+    exit 3
   fi
 else
   echo "prod-verify: portal not enabled (portal=${portal:-missing})" >&2

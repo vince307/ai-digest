@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ai-digest-run: the root wrapper the systemd units start (deploy/README.md § 15). Installed to
-# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | portal | backup | alert <unit>.
+# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | portal | portal-stopped | backup | alert <unit>.
 #   daily   check-mail (SMTP connect + auth, no mail), fetch, transcripts, summarise (each step runs whatever an
 #           earlier one exited); lock wait 1800 s. Alert rule: the run alerts (a line `alert=yes reasons=<list>`, exit
 #           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
@@ -12,7 +12,8 @@
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
-#           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s), then check-sent
+#           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
+#           `ready=<yes|no|unknown> problems=<names>` read with the SMTP check), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -20,7 +21,10 @@
 #           systemd restarts it); published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke) plus
 #           exactly two extras: the env file $APP_DIR/portal.env (the seven portal names; never secrets.env) and the state
 #           dir $APP_DIR/portal-state mounted at /srv/ai-digest/data/portal (the login database; never $APP_DIR/root);
-#           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env or a symlinked state dir
+#           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env or a symlinked state dir. Prints
+#           `portal: start tag=<sha>` first and runs without --rm (the stopped container keeps its state for portal-stopped)
+#   portal-stopped  ExecStopPost of the portal unit: one `portal: stopped exit= oom= health_streak= result=` line read from
+#           the stopped container, then `docker rm -f`; always exit 0
 #   backup  F-02: the engine `backup` command (no secrets, no proxy; lock wait 600 s, step timeout 300 s), then the root-side
 #           publish of its snapshot from $APP_DIR/root/backup-staging (written by uid 1000, so untrusted) into the root-owned
 #           $APP_DIR/backups/<name> (root:ad-backup, 0750/0640): fixed names only, regular files only, SHA256SUMS validated
@@ -61,7 +65,7 @@ FINISHED=0
 
 usage() {
   FINISHED=1
-  echo "usage: ai-digest-run daily | friday | check | portal | backup | alert <ai-digest-daily|friday|check|portal|backup.service>" >&2
+  echo "usage: ai-digest-run daily | friday | check | portal | portal-stopped | backup | alert <ai-digest-daily|friday|check|portal|backup.service>" >&2
   exit 2
 }
 
@@ -512,7 +516,7 @@ mode_backup() {
 # mode_portal: one long-running container, no lock. Least privilege: it reads only portal.env (never secrets.env) and
 # writes only its own state dir (portal.db, disposable and not backed up); it never mounts the engine root or database.
 mode_portal() {
-  local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
+  local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1"){try{fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\n")}catch{}process.kill(+d,"SIGKILL")}}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
   resolve_tag
   [[ -f "$APP_DIR/portal.env" ]] || die "missing $APP_DIR/portal.env (deploy/README.md § 16)"
   [[ ! -L "$APP_DIR/portal-state" ]] || die "$APP_DIR/portal-state is a symlink"
@@ -522,14 +526,18 @@ mode_portal() {
     install -d -o 1000 -g 1000 -m 0700 "$APP_DIR/portal-state" || die "cannot create $APP_DIR/portal-state"
   fi
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
-  local -a args=(docker run --rm --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
+  local -a args=(docker run --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
     --env-file "$APP_DIR/portal.env" -v "$APP_DIR/portal-state:/srv/ai-digest/data/portal"
     --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s
     --health-timeout 5s --health-retries 3 "$IMAGE:$TAG" server.js)
+  echo "portal: start tag=$TAG"
   if [[ "$DRY_RUN" == 1 ]]; then
     run "${args[@]}"
     finish 0
   fi
+  # No --rm: a stopped container keeps its state until ExecStopPost (`portal-stopped`) has read why it stopped and
+  # removed it. health_js writes a `portal: health-kill` line to the container's stderr (PID 1's fd 2, which the
+  # docker client relays to the journal) before the SIGKILL.
   # health_js: a hung server is killed by its own health command (3 failures in a row after the first success), so the
   # container exits 137 and systemd restarts the unit with one alert mail; --init keeps PID 1 off the server and makes
   # the server the only child of PID 1, which is how health_js finds it (stat ppid, never cmdline: Next's process.title
@@ -537,6 +545,28 @@ mode_portal() {
   # exec replaces the shell: docker run proxies SIGTERM, and the exit code is the container's.
   FINISHED=1
   exec "${args[@]}"
+}
+
+# mode_portal_stopped: ExecStopPost of the portal unit. Reads, in ONE inspect, why the container stopped (the container is
+# still there: mode_portal runs it without --rm), prints one fixed line from checked values, then removes it. Always exit 0.
+# Bounded: inspect under timeout 5 and rm under timeout 10 (15 s), inside the unit's TimeoutStopSec=20.
+mode_portal_stopped() {
+  local out st="" code="" oom="" streak="" res="${SERVICE_RESULT:-}"
+  out="$(run timeout 5 docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Health.FailingStreak}}' ai-digest-portal 2>/dev/null || true)"
+  out="${out%%$'\n'*}"
+  read -r st code oom streak <<<"$out" || true
+  if [[ "$st" == running ]]; then
+    code=running
+  elif [[ "$st" != exited && "$st" != dead && "$st" != created ]]; then
+    code=unknown
+  fi
+  [[ "$code" == running || "$code" =~ ^[0-9]{1,3}$ ]] || code=unknown
+  [[ "$oom" == true || "$oom" == false ]] || oom=unknown
+  [[ "$streak" =~ ^[0-9]{1,6}$ ]] || streak=unknown
+  [[ "$res" =~ ^[a-z-]{1,32}$ ]] || res=unknown
+  echo "portal: stopped exit=$code oom=$oom health_streak=$streak result=$res"
+  run timeout 10 docker rm -f ai-digest-portal >/dev/null 2>&1 || true
+  finish 0
 }
 
 # timer_line <unit>: prints the state line (format unchanged); returns non-zero unless the timer is enabled and active.
@@ -620,15 +650,61 @@ portal_line() {
   else
     img=other
   fi
-  echo "run: mode=check portal=enabled active=$ac health=$health image=$img"
-  [[ "$ac" == active && "$health" == healthy && "$img" == current ]]
+  local ready=unknown problems=unknown
+  if [[ "$ac" == active && "$health" == healthy && "$img" == current ]]; then
+    portal_ready
+  fi
+  echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
+  [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
+}
+
+# portal_ready: sets `ready` (yes|no|unknown) and `problems` (none|unknown|a comma list) in portal_line's scope from the
+# portal's own readiness route, read inside the container with the SMTP check (?smtp=1, weekly). Only fixed words reach
+# the line: config names (^[A-Z][A-Z0-9_]*$), `db=<code>` and `smtp=<code>`; any other text is dropped. Readiness is
+# reported here, never part of the health command (liveness does not depend on it).
+portal_ready() {
+  # shellcheck disable=SC2016 # JavaScript, not shell
+  local js='fetch("http://127.0.0.1:3000/api/health/ready?smtp=1",{signal:AbortSignal.timeout(45000)}).then(r=>r.text()).then(t=>process.stdout.write(t),()=>process.exit(1))'
+  local body="" l item names="" list=() n
+  body="$(run timeout 50 docker exec ai-digest-portal node -e "$js" 2>/dev/null | head -c 4000 || true)"
+  local seen_ready=""
+  while IFS= read -r l; do
+    case "$l" in
+      ready=yes) seen_ready=yes ;;
+      ready=no) seen_ready=no ;;
+      "config=invalid problems="*)
+        IFS=, read -ra list <<<"${l#config=invalid problems=}"
+        for n in "${list[@]}"; do
+          [[ "$n" =~ ^[A-Z][A-Z0-9_]{0,63}$ ]] && names="${names:+$names,}$n"
+        done
+        ;;
+      db=*)
+        item="${l#db=}"
+        item="${item%% *}"
+        if [[ "$item" != ok && "$item" =~ ^[A-Za-z_]{1,32}$ ]]; then names="${names:+$names,}db=$item"; fi
+        ;;
+      smtp=*)
+        item="${l#smtp=}"
+        if [[ "$l" =~ \ code=([A-Za-z0-9_]{1,32})( |$) ]]; then item="${BASH_REMATCH[1]}"; else item="${item%% *}"; fi
+        if [[ "$item" != ok && "$item" != skipped && "$item" =~ ^[A-Za-z0-9_]{1,32}$ ]]; then names="${names:+$names,}smtp=$item"; fi
+        ;;
+    esac
+  done <<<"$body"
+  if [[ "$seen_ready" == yes ]]; then
+    ready=yes
+    problems="${names:-none}"
+  elif [[ "$seen_ready" == no ]]; then
+    ready=no
+    problems="${names:-unknown}"
+  fi
 }
 
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
 # about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
-# daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) = 510 s
-# plus image inspect/rm and systemctl calls stay under the unit's TimeoutStartSec=10min; keep that sum when changing either number.
+# daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) + 50 s
+# readiness `docker exec` (timeout 50) = 560 s plus image inspect/rm and systemctl calls stay under the unit's
+# TimeoutStartSec=10min; keep that sum when changing any number.
 mode_check() {
   local wd live=0
   resolve_tag
@@ -679,6 +755,23 @@ fallback_image() {
   echo "run: mode=alert fallback image=$TAG ($1)"
 }
 
+# unit_state_line <unit>: `run: mode=alert unit=<unit> active=<word> result=<word> nrestarts=<n>` from systemd's own
+# properties (one call each, the order of a multi-property --value answer is not promised); a value that is not a
+# plain word or number becomes `other`. It is the first stdin line of the mail, so the end state reaches the journal text.
+unit_state_line() {
+  local a r n
+  a="$(run systemctl show -p ActiveState --value "$1" 2>/dev/null || true)"
+  r="$(run systemctl show -p Result --value "$1" 2>/dev/null || true)"
+  n="$(run systemctl show -p NRestarts --value "$1" 2>/dev/null || true)"
+  a="${a%%$'\n'*}"
+  r="${r%%$'\n'*}"
+  n="${n%%$'\n'*}"
+  [[ "$a" =~ ^[a-z-]{1,32}$ ]] || a=other
+  [[ "$r" =~ ^[a-z-]{1,32}$ ]] || r=other
+  [[ "$n" =~ ^[0-9]{1,6}$ ]] || n=other
+  echo "run: mode=alert unit=$1 active=$a result=$r nrestarts=$n"
+}
+
 mode_alert() {
   local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
   case "$unit" in
@@ -696,15 +789,17 @@ mode_alert() {
     fallback_image "image $t absent"
   fi
   echo "run: mode=alert app_tag=$TAG start"
-  local started=$SECONDS
+  local started=$SECONDS state
+  state="$(unit_state_line "$unit")"
+  echo "$state"
   # One container name per failed unit: two alerts close together must not remove each other's container.
   run docker rm -f "ai-digest-run-notify-failure-${unit%.service}" >/dev/null 2>&1 || true
   if [[ "$id" =~ ^[0-9a-f]{32}$ ]]; then
-    { run journalctl "_SYSTEMD_INVOCATION_ID=$id" -o cat --no-pager || true; } | tail -n 5000 |
+    { echo "$state"; { run journalctl "_SYSTEMD_INVOCATION_ID=$id" -o cat --no-pager || true; } | tail -n 5000; } |
       alert_container "$unit" "$status" || rc=$?
   else
     echo "run: mode=alert no MONITOR_INVOCATION_ID (not started by OnFailure= or systemd < 251); mailing the last 6 h of $unit"
-    { run journalctl -u "$unit" --since -6h -n 300 -o cat --no-pager || true; } | tail -n 5000 |
+    { echo "$state"; { run journalctl -u "$unit" --since -6h -n 300 -o cat --no-pager || true; } | tail -n 5000; } |
       alert_container "$unit" "$status" || rc=$?
   fi
   echo "run: mode=alert step=notify-failure exit=$rc seconds=$((SECONDS - started))"
@@ -735,6 +830,10 @@ case "$MODE" in
   portal)
     [[ $# -eq 1 ]] || usage
     mode_portal
+    ;;
+  portal-stopped)
+    [[ $# -eq 1 ]] || usage
+    mode_portal_stopped
     ;;
   backup)
     [[ $# -eq 1 ]] || usage

@@ -32,6 +32,50 @@ const status = (tag: string, present = "yes") => `app_tag=${tag}\nimage=ghcr.io/
 const portal = (enabled: string, active: string, tag: string, health: string) =>
   `portal=${enabled}\nportal_active=${active}\nportal_tag=${tag}\nportal_health=${health}\n`;
 
+const ready = (v: string, problems: string) => `portal_ready=${v}\nportal_problems=${problems}\n`;
+const live = status(SHA) + portal("enabled", "active", SHA, "healthy");
+
+describe("prod-verify.sh portal readiness", () => {
+  it("portal_ready=yes: exit 0, no notice", () => {
+    const r = run([SHA], live + ready("yes", "none"));
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("portal");
+  });
+  it("a missing portal_ready line (old ad-ops-root): exit 0 with a notice", () => {
+    const r = run([SHA], live);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("prod-verify: portal_ready missing");
+  });
+  it("not enabled: readiness is not read", () => {
+    const r = run([SHA], status(SHA) + portal("disabled", "inactive", "none", "none") + ready("no", "SMTP_PASS"));
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("EXTERNAL");
+  });
+  it("portal_ready=unknown (healthy, on tag, route silent) is the image's fault: exit 1", () => {
+    const r = run([SHA], live + ready("unknown", "unknown"));
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("prod-verify: portal_ready=unknown portal_problems=unknown");
+  });
+  it.each(["db=MIGRATION_GAP", "db=DB_TOO_NEW", "db=version_mismatch", "db=other", "weird", "SMTP_PASS,db=MIGRATION_GAP", "db=MIGRATION_GAP,SMTP_PASS"])(
+    "portal_ready=no with %s: exit 1 (image-attributable wins)",
+    (p) => {
+      const r = run([SHA], live + ready("no", p));
+      expect(r.code).toBe(1);
+      expect(r.err).toContain(`prod-verify: portal_ready=no portal_problems=${p}`);
+      expect(r.out).not.toContain("EXTERNAL");
+    },
+  );
+  it.each(["PORTAL_LOGIN_EMAIL,SMTP_PASS", "db=SQLITE_CANTOPEN", "db=not_configured", "db=busy", "SMTP_PASS,db=SQLITE_FULL"])(
+    "portal_ready=no with only external %s: exit 3 and an EXTERNAL line",
+    (p) => {
+      const r = run([SHA], live + ready("no", p));
+      expect(r.code).toBe(3);
+      expect(r.out).toBe(`EXTERNAL: portal_ready=no portal_problems=${p}\n`);
+      expect(r.err).toContain("prod-verify: external");
+    },
+  );
+});
+
 describe("prod-verify.sh portal rule", () => {
   it("old ad-ops without portal lines: exit 0 with the not-enabled notice (production before the reinstall)", () => {
     const r = run([SHA], status(SHA));
@@ -48,7 +92,7 @@ describe("prod-verify.sh portal rule", () => {
     const r = run([SHA], status(SHA) + portal("enabled", "active", SHA, "healthy"));
     expect(r.code).toBe(0);
     expect(r.out).toBe(`prod-verify: ok ${SHA}\n`);
-    expect(r.err).not.toContain("portal");
+    expect(r.err).not.toContain("not enabled");
   });
   it("enabled with another tag: exit 1 naming all four values", () => {
     const r = run([SHA], status(SHA) + portal("enabled", "active", OTHER, "healthy"));

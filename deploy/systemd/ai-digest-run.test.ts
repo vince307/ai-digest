@@ -69,8 +69,12 @@ beforeAll(() => {
       '        if ((n >= ${#seq[@]})); then n=$((${#seq[@]} - 1)); fi',
       '        echo "${seq[$n]}" ;;',
       '      *Config.Image*) echo "${STUB_PORTAL_IMAGE:-}" ;;',
+      '      *State.Status*) echo "${STUB_STOPPED_STATE-exited 137 false 3}" ;;',
       "    esac",
       "    exit 0 ;;",
+      "  exec)",
+      '    printf \'%b\' "${STUB_READY_BODY-}"',
+      '    exit "${STUB_EXEC_EXIT:-0}" ;;',
       "  run)",
       '    step=""; prev=""; seen=""; interactive=""',
       '    for a in "$@"; do',
@@ -100,7 +104,10 @@ beforeAll(() => {
   );
   stub("sleep", 'echo "SLEEP $*" >>"$STUB_LOG"\nexit 0');
   stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
-  stub("timeout", 'echo "TIMEOUT $*" >>"$STUB_LOG"\nshift 2\nexec "$@"');
+  stub(
+    "timeout",
+    'echo "TIMEOUT $*" >>"$STUB_LOG"\nif [[ "$1" == --kill-after=* ]]; then shift 2; else shift 1; fi\nexec "$@"',
+  );
   stub("date", 'case "$*" in *%s*) echo "${STUB_EPOCH:-1700000000}" ;; *) echo "${STUB_WEEKDAY:-5}" ;; esac');
   stub("mktemp", 'if [[ -n "${STUB_MKTEMP_FAIL:-}" ]]; then exit 1; fi\nexec /usr/bin/mktemp "$@"');
   stub(
@@ -120,6 +127,12 @@ beforeAll(() => {
       'case "$1" in',
       '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
       '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
+      '  show)',
+      '    case "$*" in',
+      '      *ActiveState*) echo "${STUB_SHOW_ACTIVE-failed}" ;;',
+      '      *Result*) echo "${STUB_SHOW_RESULT-exit-code}" ;;',
+      '      *NRestarts*) echo "${STUB_SHOW_NRESTARTS-2}" ;;',
+      '    esac ;;',
       "esac",
       "exit 0",
     ].join("\n"),
@@ -549,13 +562,14 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
   const NOW = 1700000000;
   const base = { STUB_EPOCH: String(NOW) };
   const CUR = `${IMAGE}:${SHA}`;
-  const on = { ...base, STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR };
+  const READY_YES = "ready=yes\\nconfig=ok\\ndb=ok version=1/1\\nsmtp=ok\\n";
+  const on = { ...base, STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR, STUB_READY_BODY: READY_YES };
   const daily = () => {
     const f = join(appDir, "last-daily-ok");
     writeFileSync(f, `${NOW - 3600}\n`);
     chmodSync(f, 0o600);
   };
-  const line = (a: string, h: string, i: string) => `run: mode=check portal=enabled active=${a} health=${h} image=${i}\n`;
+  const line = (a: string, h: string, i: string) => `run: mode=check portal=enabled active=${a} health=${h} image=${i}`;
 
   it("not enabled or not found: `portal=not-enabled`, no container is inspected, exit as today", () => {
     daily();
@@ -564,7 +578,59 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
       expect([en, r.code]).toEqual([en, 0]);
       expect(r.out).toContain("run: mode=check portal=not-enabled\n");
       expect(r.log).not.toContain("DOCKER inspect");
+      expect(r.log).not.toContain("DOCKER exec");
     }
+  });
+
+  it("ready: one `docker exec` of the readiness route with ?smtp=1 under a 50 s timeout, `ready=yes problems=none`, exit 0", () => {
+    daily();
+    const r = wrap(["check"], on);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`${line("active", "healthy", "current")} ready=yes problems=none\n`);
+    expect(r.log).toContain("TIMEOUT 50 docker exec ai-digest-portal node -e");
+    expect(r.log).toContain("http://127.0.0.1:3000/api/health/ready?smtp=1");
+    expect(r.log).toContain("AbortSignal.timeout(45000)");
+    expect(r.log.match(/DOCKER exec/g)).toHaveLength(1);
+  });
+
+  it("ready=no: names only, exit 1 (config names, db code and smtp code are assembled)", () => {
+    daily();
+    const a = wrap(["check"], { ...on, STUB_READY_BODY: "ready=no\\nconfig=invalid problems=SMTP_PASS\\ndb=ok version=1/1\\nsmtp=skipped\\n" });
+    expect(a.code).toBe(1);
+    expect(a.out).toContain("ready=no problems=SMTP_PASS\n");
+    const b = wrap(["check"], {
+      ...on,
+      STUB_READY_BODY: "ready=no\\nconfig=invalid problems=PORTAL_LOGIN_EMAIL,SMTP_PASS\\ndb=DB_TOO_NEW\\nsmtp=failed code=EAUTH response=535 nope\\n",
+    });
+    expect(b.out).toContain("ready=no problems=PORTAL_LOGIN_EMAIL,SMTP_PASS,db=DB_TOO_NEW,smtp=EAUTH\n");
+  });
+
+  it("a body with a planted secret-like value and junk: only filtered names reach the output", () => {
+    daily();
+    const r = wrap(["check"], {
+      ...on,
+      STUB_READY_BODY: "ready=no\\nconfig=invalid problems=SMTP_PASS,hunter2-secret value,PW=abc\\ndb=ok\\nsmtp=failed code=bad value response=hunter2-secret\\n",
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).not.toContain("hunter2");
+    expect(r.out).not.toContain("value");
+    expect(r.out).toContain("ready=no problems=SMTP_PASS");
+  });
+
+  it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
+    daily();
+    const a = wrap(["check"], { ...on, STUB_EXEC_EXIT: "124", STUB_READY_BODY: "" });
+    expect(a.code).toBe(1);
+    expect(a.out).toContain("ready=unknown problems=unknown\n");
+    const b = wrap(["check"], { ...on, STUB_READY_BODY: "<html>no</html>\\n" });
+    expect([b.code, b.out]).toEqual([1, expect.stringContaining("ready=unknown")]);
+  });
+
+  it("not healthy: no readiness exec, `ready=unknown`", () => {
+    daily();
+    const r = wrap(["check"], { ...on, STUB_HEALTH: "unhealthy" });
+    expect(r.log).not.toContain("DOCKER exec");
+    expect(r.out).toContain("ready=unknown");
   });
 
   it("enabled, active, healthy, on the deployed image: one line, exit 0", () => {
@@ -654,9 +720,34 @@ describe("ai-digest-run alert", () => {
     expect(line).toContain("notify-failure --unit ai-digest-daily.service --status 1");
     expect(line).not.toContain("/srv/ai-digest");
     const stdin = readFileSync(join(dir, "stdin-notify-failure"), "utf8").trimEnd().split("\n");
-    expect(stdin).toHaveLength(5000);
-    expect(stdin[4999]).toBe("journal line 6000");
+    // the unit's end state is the first line, then the last 5000 journal lines
+    expect(stdin).toHaveLength(5001);
+    expect(stdin[0]).toMatch(/^run: mode=alert unit=ai-digest-daily\.service /);
+    expect(stdin[5000]).toBe("journal line 6000");
+    expect(stdin[1]).toBe("journal line 1001");
     expect(r.log).not.toContain("FLOCK");
+  });
+
+  it("the first stdin line and the output carry the unit's end state; junk values become `other`", () => {
+    const state = "run: mode=alert unit=ai-digest-portal.service active=failed result=exit-code nrestarts=2";
+    const r = wrap(["alert", "ai-digest-portal.service"], { MONITOR_INVOCATION_ID: INVOCATION, MONITOR_EXIT_STATUS: "1" });
+    expect(r.out).toContain(`${state}\n`);
+    expect(readFileSync(join(dir, "stdin-notify-failure"), "utf8").split("\n")[0]).toBe(state);
+    expect(r.log).toContain("SYSTEMCTL show");
+    const j = wrap(["alert", "ai-digest-portal.service"], {
+      MONITOR_INVOCATION_ID: INVOCATION,
+      STUB_SHOW_ACTIVE: "Fail ed; rm -rf",
+      STUB_SHOW_RESULT: "",
+      STUB_SHOW_NRESTARTS: "two",
+    });
+    expect(j.out).toContain("run: mode=alert unit=ai-digest-portal.service active=other result=other nrestarts=other\n");
+    expect(readFileSync(join(dir, "stdin-notify-failure"), "utf8").split("\n")[0]).toBe(
+      "run: mode=alert unit=ai-digest-portal.service active=other result=other nrestarts=other",
+    );
+    // the fallback branch (no invocation id) starts with it too
+    const f = wrap(["alert", "ai-digest-friday.service"]);
+    expect(readFileSync(join(dir, "stdin-notify-failure"), "utf8").split("\n")[0]).toMatch(/^run: mode=alert unit=ai-digest-friday\.service active=/);
+    expect(f.code).toBe(0);
   });
 
   it("names the mail container after the failed unit, so two alerts never remove each other's container", () => {
@@ -1130,6 +1221,21 @@ describe("ai-digest-run portal", () => {
     expect(line).toContain(smokeFlags().join(" "));
   });
 
+  it("runs without --rm (the stopped container keeps its state for ExecStopPost) and prints the start line before the run", () => {
+    const r = wrap(["portal"]);
+    const line = portalRun(r);
+    expect(line).not.toMatch(/ --rm( |$)/);
+    expect(line).toContain("run --name ai-digest-portal");
+    expect(r.out).toContain(`portal: start tag=${SHA}\n`);
+  });
+
+  it("the health command writes a health-kill line to the container's stderr (/proc/1/fd/2) before the SIGKILL, and the smoke carries the same bytes", () => {
+    const wrapper = readFileSync(resolve("deploy/systemd/ai-digest-run.sh"), "utf8");
+    const js = /health_js='([^']*)'/.exec(wrapper)?.[1] ?? "";
+    expect(js).toContain('fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\\n")');
+    expect(js.indexOf("/proc/1/fd/2")).toBeLessThan(js.indexOf("SIGKILL"));
+  });
+
   it("PORTAL_FLAGS, the health command and the health flags equal the image smoke's exactly (impl-review)", () => {
     const wrapper = readFileSync(resolve("deploy/systemd/ai-digest-run.sh"), "utf8");
     const smoke = readFileSync(resolve("scripts/image-smoke.sh"), "utf8");
@@ -1206,11 +1312,14 @@ describe("ai-digest-run portal", () => {
     // The leaf names never contain `proc` or `hc`: on Linux tmpdir() is /tmp, and the substituted text must not hold
     // `/proc` or `/tmp/hc` by accident.
     let fx: string;
+    const made: string[] = [];
     beforeEach(() => {
       fx = mkdtempSync(join(tmpdir(), "lookupfx-"));
+      made.push(fx);
     });
+    // only the dirs this suite created (portal-proc-lookup follow-up #1): a parallel run's dirs stay
     afterAll(() => {
-      for (const d of readdirSync(tmpdir())) if (d.startsWith("lookupfx-")) rmSync(join(tmpdir(), d), { recursive: true, force: true });
+      for (const d of made) rmSync(d, { recursive: true, force: true });
     });
 
     const build = (run: string, procs: Proc[]) => {
@@ -1346,6 +1455,49 @@ describe("ai-digest-run portal", () => {
     const r = wrap(["portal", "x"]);
     expect(r.code).toBe(2);
     expect(r.log).not.toContain("DOCKER");
+  });
+});
+
+describe("ai-digest-run portal-stopped (ExecStopPost: read why the container stopped, then remove it)", () => {
+  const stopped = (env: Record<string, string> = {}) => wrap(["portal-stopped"], env);
+
+  it("prints the fixed line from ONE inspect, then removes the container", () => {
+    const r = stopped({ STUB_STOPPED_STATE: "exited 137 true 3", SERVICE_RESULT: "exit-code" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("portal: stopped exit=137 oom=true health_streak=3 result=exit-code\n");
+    expect(r.log.match(/DOCKER inspect/g)).toHaveLength(1);
+    expect(r.log).toContain("DOCKER inspect -f {{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Health.FailingStreak}} ai-digest-portal");
+    expect(r.log.indexOf("DOCKER inspect")).toBeLessThan(r.log.indexOf("DOCKER rm -f ai-digest-portal"));
+    // bounded inside TimeoutStopSec=20: 5 s + 10 s
+    expect(r.log).toContain("TIMEOUT 5 docker inspect -f");
+    expect(r.log).toContain("TIMEOUT 10 docker rm -f ai-digest-portal");
+  });
+
+  it("a container still running (the docker client was killed, not the container): exit=running", () => {
+    const r = stopped({ STUB_STOPPED_STATE: "running 0 false 0", SERVICE_RESULT: "success" });
+    expect(r.out).toContain("portal: stopped exit=running oom=false health_streak=0 result=success\n");
+    expect(r.log).toContain("DOCKER rm -f ai-digest-portal");
+  });
+
+  it("an absent or failing container: everything unknown, still exit 0, rm still tried", () => {
+    const r = stopped({ STUB_NO_CONTAINER: "1" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("portal: stopped exit=unknown oom=unknown health_streak=unknown result=unknown\n");
+    expect(r.log).toContain("DOCKER rm -f ai-digest-portal");
+  });
+
+  it("junk in the inspect answer or in SERVICE_RESULT never reaches the line", () => {
+    const r = stopped({ STUB_STOPPED_STATE: "exited 13x7 maybe -", SERVICE_RESULT: "ex it;rm" });
+    expect(r.out).toContain("portal: stopped exit=unknown oom=unknown health_streak=unknown result=unknown\n");
+  });
+
+  it("takes no argument and needs no portal.env, secrets or lock", () => {
+    const r = wrap(["portal-stopped", "x"]);
+    expect(r.code).toBe(2);
+    expect(r.log).not.toContain("DOCKER");
+    const ok = stopped();
+    expect(ok.log).not.toContain("FLOCK");
+    expect(ok.envfiles).toEqual([]);
   });
 });
 

@@ -58,6 +58,7 @@ describe("portal-local.sh smoke reuse", () => {
     copyFileSync(SCRIPT, join(root, "scripts", "portal-local.sh"));
     const server: Server = createServer((req, res) => {
       if (req.url === "/api/health") return void res.end("ok");
+      if (req.url === "/api/health/ready") return void res.writeHead(503).end("ready=no\n");
       if (req.url === "/") return void res.writeHead(307, { Location: "/login" }).end();
       res.end('<a>Wróć do czytelni</a><link rel="stylesheet" href="/_next/static/chunks/stale-build.css">');
     });

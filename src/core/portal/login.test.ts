@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openPortalDb } from "../db/portal-auth";
+import Database from "better-sqlite3";
+import { openPortalDb, portalDbPath } from "../db/portal-auth";
 import { createTransport } from "../mail/smtp";
+import { resetPortalLog } from "./log";
 import { confirmLoginLink, endSession, hasSession, requestLoginLink, safeNextPath, type LoginDeps } from "./login";
 
 const SMTP_PASS = "p4ss-w0rd-Secret";
@@ -86,6 +88,7 @@ const deps = (): LoginDeps => ({
 });
 
 beforeEach(() => {
+  resetPortalLog();
   root = mkdtempSync(join(tmpdir(), "portal-login-"));
   clock = T0;
   out = [];
@@ -283,6 +286,87 @@ describe("risk #7: no secret in any output line", () => {
     expect(all).toContain("portal: login_confirm result=invalid");
     for (const secret of [token, link, r.sessionToken, SMTP_PASS, SMTP_USER, FROM, OWNER, PUBLIC, "portal.example.test", "127.0.0.1"]) {
       expect(all.toLowerCase()).not.toContain(secret.toLowerCase());
+    }
+  });
+});
+
+/** Drops a table behind the portal db's back, so the next statement fails with a coded SQLite error. */
+function sabotage(env: Record<string, string | undefined>, table: string): void {
+  openPortalDb(env).close();
+  const raw = new Database(portalDbPath(env)!);
+  raw.exec(`DROP TABLE ${table}`);
+  raw.close();
+}
+
+describe("login-path lines (OB-39)", () => {
+  it("a db error in a link request logs <name> <code>, result failed", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    sabotage(env, "login_requests");
+    expect(await requestLoginLink(env, {}, deps())).toBe("failed");
+    expect(err.join("\n")).toContain("portal: login_link db error | SqliteError SQLITE_ERROR");
+  });
+
+  it("a send failure logs code, reply and command before the redacted text", async () => {
+    const s = await sink();
+    s.rejectRcpt = 1;
+    expect(await requestLoginLink(envFor(s.port), {}, deps())).toBe("failed");
+    expect(err.join("\n")).toMatch(/portal: login_link send failed code=EENVELOPE response=550 command=RCPT \| /);
+  });
+
+  it("not_configured also names the missing variables", async () => {
+    expect(await requestLoginLink({ AI_DIGEST_ROOT: root, PORTAL_PUBLIC_URL: PUBLIC }, {}, deps())).toBe("not_configured");
+    expect(err.join("\n")).toContain("portal: config missing or invalid: MAIL_FROM,PORTAL_LOGIN_EMAIL,SMTP_HOST,SMTP_PASS,SMTP_PORT,SMTP_USER");
+  });
+
+  it("confirm, session check and logout each log their db error; confirm says unavailable, UI value stays busy", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    sabotage(env, "sessions");
+    sabotage(env, "login_tokens");
+    expect(confirmLoginLink(env, "tok", deps())).toEqual({ ok: false, reason: "busy" });
+    expect(hasSession(env, "tok", deps())).toBe(false);
+    endSession(env, "tok", deps());
+    const all = [...out, ...err].join("\n");
+    expect(all).toContain("portal: login_confirm db error | SqliteError SQLITE_ERROR");
+    expect(all).toContain("portal: login_confirm result=unavailable");
+    expect(all).toContain("portal: session_check db error | SqliteError SQLITE_ERROR");
+    expect(all).toContain("portal: logout db error | SqliteError SQLITE_ERROR");
+  });
+
+  it("a repeated db error is written once inside 60 s and again after", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    sabotage(env, "sessions");
+    const count = () => err.filter((l) => l.includes("session_check db error")).length;
+    hasSession(env, "tok", deps());
+    hasSession(env, "tok", deps());
+    expect(count()).toBe(1);
+    clock = new Date(T0.getTime() + 61_000);
+    hasSession(env, "tok", deps());
+    expect(count()).toBe(2);
+  });
+
+  it("a bad session config is named once by hasSession", () => {
+    hasSession({ AI_DIGEST_ROOT: root }, "tok", deps());
+    hasSession({ AI_DIGEST_ROOT: root }, "tok", deps());
+    expect(err.filter((l) => l.includes("config missing or invalid: PORTAL_PUBLIC_URL"))).toHaveLength(1);
+  });
+
+  it("never prints a planted value, including an SMTP failure that echoes the password", async () => {
+    const s = await sink();
+    const env = envFor(s.port, { PORTAL_PUBLIC_URL: "https://portal.example.test/leak-path?q=zz-planted-zz" });
+    await requestLoginLink(env, {}, deps());
+    const good = envFor(s.port);
+    await requestLoginLink(good, {}, {
+      ...deps(),
+      createTransport: () => {
+        throw new Error(`auth failed for ${SMTP_USER} with ${SMTP_PASS} at 127.0.0.1 ${OWNER}`);
+      },
+    });
+    const all = [...out, ...err].join("\n").toLowerCase();
+    for (const p of [SMTP_PASS, SMTP_USER, OWNER, "zz-planted-zz", "leak-path", "127.0.0.1", root]) {
+      expect(all).not.toContain(p.toLowerCase());
     }
   });
 });

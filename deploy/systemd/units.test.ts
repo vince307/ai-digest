@@ -59,7 +59,7 @@ describe("unit files", () => {
     // deploy's try-restart would otherwise leave the unit failed and fire OnFailure= (impl-review). The supervision keys
     // that restart the same 143 from outside are pinned in the next test.
     expect(values(t, "SuccessExitStatus")).toEqual(["130 143"]);
-    expect(values(t, "ExecStopPost")).toEqual(["-/usr/bin/docker rm -f ai-digest-portal"]);
+    expect(values(t, "ExecStopPost")).toEqual(["-/usr/local/sbin/ai-digest-run portal-stopped"]);
     expect(values(t, "WantedBy")).toEqual(["multi-user.target"]);
     expect(readdirSync(DIR).filter((f) => f.startsWith("ai-digest-portal") && f.endsWith(".timer"))).toEqual([]);
   });

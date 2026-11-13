@@ -215,7 +215,7 @@ Dopiero po udanym dowodzie z kroku 8:
 scripts/prod-current-sha.sh     # wypisuje pełny sha z APP_TAG; kod 4, gdy ad-ops jest nieosiągalny
 ```
 
-Weryfikację po wdrożeniu daje `scripts/prod-verify.sh <sha>` (kod 0 = `app_tag` równy sha i `image_present=yes`; 1 niezgodność; 2 zły argument; 4 `ad-ops` nieosiągalny), proponowane `PROD_VERIFY_CMD` (§ 13).
+Weryfikację po wdrożeniu daje `scripts/prod-verify.sh <sha>` (kod 0 = `app_tag` równy sha i `image_present=yes`; 1 niezgodność albo błąd gotowości portalu, który może naprawić obraz; 2 zły argument; 3 błąd zewnętrzny portalu (`portal.env`, katalog stanu, dysk), bez cofania; 4 `ad-ops` nieosiągalny), proponowane `PROD_VERIFY_CMD` (§ 13).
 
 Następnie ustaw `PROD_CURRENT_SHA_CMD="scripts/prod-current-sha.sh"` w `context/foundation/autonomous-run.env` oraz w wierszu `PROD_CURRENT_SHA_CMD` w § 5 profilu `context/foundation/autonomous-run.md` (obie połowy razem, z podbitym `updated:`), przez PR jak każda zmiana profilu, i sprawdź `bash .claude/skills/10x-autonomous-run/scripts/preflight.sh` na `main`.
 
@@ -543,12 +543,20 @@ systemctl enable --now ai-digest-portal.service
 
 ### Nadzór portalu (portal-backup-watch)
 
-- Zatrzymanie z zewnątrz (`docker stop`, zabicie kontenera) kończy się kodem 143, który jednostka restartuje (`RestartForceExitStatus=143`) i mailuje raz (`OnFailure=`). Zatrzymanie przez `systemctl stop` lub `systemctl disable --now` nie restartuje i nie mailuje: portal zatrzymujesz zawsze tak, nigdy samym `docker stop`.
+- Zatrzymanie z zewnątrz (`docker stop`, zabicie kontenera) kończy się kodem 143, który jednostka restartuje (`RestartForceExitStatus=143`), ale nie mailuje: restart po kodzie 143 jest poprawnym stanem jednostki (`OnFailure=` nie zadziała), a ślad zostaje w dzienniku jako `portal: stopped exit=143` (`ssh ad-ops runs`). Zatrzymanie przez `systemctl stop` lub `systemctl disable --now` nie restartuje: portal zatrzymujesz zawsze tak, nigdy samym `docker stop`.
 - Restart `docker.service` jest planowanym restartem jednostki (`PartOf=docker.service`), bez maila.
-- Zawieszony serwer zabija własne sprawdzenie zdrowia (kontener startuje z `--init`; po pierwszej udanej odpowiedzi trzy porażki z rzędu, co 30 s, zabijają proces serwera, czyli jedyne dziecko `docker-init` (PID 1); nie szuka go po wierszu poleceń, bo Next.js natywnie go przepisuje): kontener wychodzi z kodem 137, jednostka się restartuje i wysyła jeden mail.
+- Zawieszony serwer zabija własne sprawdzenie zdrowia (kontener startuje z `--init`; po pierwszej udanej odpowiedzi trzy porażki z rzędu, co 30 s, zabijają proces serwera, czyli jedyne dziecko `docker-init` (PID 1); nie szuka go po wierszu poleceń, bo Next.js natywnie go przepisuje): kontener wychodzi z kodem 137, jednostka się restartuje i wysyła jeden mail; w dzienniku zostają `portal: health-kill pid= failures=` i `portal: stopped exit=137`, a pierwszą linią maila jest `run: mode=alert unit=ai-digest-portal.service … nrestarts=`.
 - Limit startów: `StartLimitBurst=5` w `StartLimitIntervalSec=3600`. Każdy start liczy się do niego (ręczny, `PartOf=`, `try-restart` po wdrożeniu), więc nawracające zawieszenie mailuje najwyżej 5 razy na godzinę i zostaje `failed` (kontrola to zgłosi). Między próbami i po osiągnięciu limitu: `systemctl reset-failed ai-digest-portal.service`.
-- Próba (po włączeniu portalu, poza oknem piątek 05:00–09:15; wiersz 4.11 planu): `docker stop ai-digest-portal` (restart i jeden mail), `systemctl restart docker.service` (restart bez maila), zawieszenie serwera (`docker exec ai-digest-portal node -e "$stop_js"` z `stop_js` ze `scripts/image-smoke.sh`: SIGSTOP jedynego dziecka PID 1, po ok. 90 s kontener wychodzi z 137 i wstaje, jeden mail); `systemctl reset-failed ai-digest-portal.service` między próbami.
+- Próba (po włączeniu portalu, poza oknem piątek 05:00–09:15; wiersz 4.11 planu): `docker stop ai-digest-portal` (restart, bez maila, `portal: stopped exit=143` w `ssh ad-ops runs`), `systemctl restart docker.service` (restart bez maila), zawieszenie serwera (`docker exec ai-digest-portal node -e "$stop_js"` z `stop_js` ze `scripts/image-smoke.sh`: SIGSTOP jedynego dziecka PID 1, po ok. 90 s kontener wychodzi z 137 i wstaje, jeden mail); `systemctl reset-failed ai-digest-portal.service` między próbami.
 - Do uzupełnienia przez maintainera (wiersz 4.10): wersja Dockera na serwerze `<wersja>`, `live-restore` `<tak/nie>`, jak aktualizacja docker-ce restartuje dockerd `<opis>`.
+
+### Gotowość logowania
+
+- Trasa `/api/health/ready` (tylko loopback, w Caddy pod zamkniętym `/api/health*`) odpowiada `ready=yes|no` i linią `config=…`, `db=…` (z `?smtp=1` także `smtp=…`); nazwy zmiennych i stałe słowa, nigdy wartości. Jest zgłaszana, nie wpięta w sprawdzenie zdrowia: brak gotowości nie zabija kontenera.
+- Kto ją czyta: piątkowa kontrola (z SMTP; linia `portal=enabled … ready=<yes|no|unknown> problems=<…>`, `ready` inne niż `yes` to alarm), `ssh ad-ops status` (`portal_ready=`, `portal_problems=`, bez SMTP) i `scripts/prod-verify.sh`.
+- Nowe linie `portal:` (`start`, `stopped`, `health-kill`, `config`, `login_link`, `login_confirm`, `db=`, `session_check`, `logout`) trafiają do dziennika z tagiem `ai-digest-portal`; `ssh ad-ops runs` pokazuje ostatnie 20 z 14 dni. Kontener startuje bez `--rm`, a `ExecStopPost=… portal-stopped` zapisuje przyczynę zatrzymania (`portal: stopped exit= oom= health_streak=`), więc mail alarmowy ma ją w dzienniku.
+- Reinstalacja po tej zmianie obejmuje `ai-digest-run`, `ai-digest-portal.service` i `ad-ops-root` (instalator pokazuje je w `changed:`); do tego czasu `portal_ready=` w `status` nie istnieje, a verify drukuje notę „portal_ready missing” i kończy kodem bez zmian.
+- `scripts/prod-verify.sh` przy włączonym, zdrowym portalu na właściwym tagu: `portal_ready=yes` kod 0; `unknown` albo problem, który może spowodować lub naprawić obraz (`db=DB_TOO_NEW`, `db=MIGRATION_*`, `db=version_mismatch`, `db=other`, nieznany token) kod 1 (ship wycofuje); tylko problemy zewnętrzne (nazwa zmiennej konfiguracji, `db=not_configured`, `db=busy`, `db=SQLITE_*`) kod 3 z linią `EXTERNAL: …` na stdout: bez cofania, popraw ręcznie `portal.env` albo katalog stanu (`prod-deploy.sh` przekazuje 3 dalej).
 
 ### Uwagi i odwołanie
 

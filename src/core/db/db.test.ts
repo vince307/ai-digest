@@ -53,6 +53,7 @@ describe("migrations", () => {
     writeFileSync(join(m, "0003_c.sql"), "CREATE TABLE c (x);");
     const fresh = new Database(join(dir, "gap.db"));
     expect(() => migrate(fresh, m)).toThrow(/gap/);
+    expect(() => migrate(fresh, m)).toThrow(expect.objectContaining({ code: "MIGRATION_GAP" }));
     fresh.close();
   });
 
@@ -62,6 +63,7 @@ describe("migrations", () => {
     writeFileSync(join(m, "init.sql"), "CREATE TABLE a (x);");
     const fresh = new Database(join(dir, "bad.db"));
     expect(() => migrate(fresh, m)).toThrow(/bad migration/);
+    expect(() => migrate(fresh, m)).toThrow(expect.objectContaining({ code: "MIGRATION_NAME" }));
     fresh.close();
   });
 
@@ -408,6 +410,13 @@ describe("migrations", () => {
   it("throws on a database newer than the code", () => {
     db.pragma("user_version = 9");
     expect(() => migrate(db)).toThrow(/newer/);
+    expect(() => migrate(db)).toThrow(expect.objectContaining({ code: "DB_TOO_NEW" }));
+  });
+
+  it("a missing migrations directory is MIGRATIONS_MISSING in migrate and migrationCount", () => {
+    const missing = join(dir, "nope");
+    expect(() => migrate(db, missing)).toThrow(expect.objectContaining({ code: "MIGRATIONS_MISSING" }));
+    expect(() => migrationCount(missing)).toThrow(expect.objectContaining({ code: "MIGRATIONS_MISSING" }));
   });
 });
 

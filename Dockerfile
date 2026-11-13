@@ -25,6 +25,7 @@ COPY src/core ./src/core
 COPY src/components ./src/components
 COPY src/lib ./src/lib
 COPY src/proxy.ts ./src/proxy.ts
+COPY src/instrumentation.ts ./src/instrumentation.ts
 RUN pnpm exec next build
 
 # Node version must match .nvmrc; change both together.
