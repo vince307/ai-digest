@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-12
+updated: 2026-11-13
 env: context/foundation/autonomous-run.env
 ---
 
@@ -36,7 +36,7 @@ interview writes both; when you edit one by hand, edit the other.
 | build | `pnpm build` | | pass/fail |
 | database tests | none: database tests live in Vitest (temporary files) | | none |
 | smoke (against the gate server) | `scripts/portal-local.sh smoke 3100` (after `pnpm build`; starts the standalone build, checks `/`, `/api/health` and a static asset, always stops it; the dependency audit stays CI-only) | | none |
-| e2e (only when § 11 says E2E=on, and only in a phase whose plan says `Full e2e in phase gate: yes`) | none | | none |
+| e2e (only when § 11 says E2E=on, and only in a phase whose plan says `Full e2e in phase gate: yes`) | `pnpm exec playwright test` (port 3102 from `playwright.config.ts`; its `webServer` builds and serves the standalone portal; nothing may listen on 3102 first) | | `[0-9]+ passed` |
 
 After a migration: none (migrations apply when the CLI opens the database).
 Migration on data (`POST_MIGRATION_ON_DATA_CMD`): none.
@@ -52,6 +52,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Extra env/flags needed for a SECOND instance | none |
 | Gate/smoke port | `3100` |
 | Visual-gate port | `3101` |
+| E2E port (`playwright.config.ts`, `E2E_PORT` overrides) | `3102` |
 | Ports the run must NEVER use or kill (the maintainer's) | `3000` and `4321` (`portal-local.sh` refuses them) |
 | Kill a run server | `lsof -ti :<port> \| xargs kill` (macOS `lsof` rejects `:A :B`; one `-ti` per port) |
 
@@ -97,11 +98,11 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| Kit / spec (read-only) | `designs/` (read-only, local-only: excluded via `.git/info/exclude`, never committed) |
-| Prototype / views to screenshot against | none |
-| Copy source | none: user-facing Polish text follows the PRD and the digest format in `ai-digest-2-PLAN.md` § 5 |
+| Kit / spec (read-only) | `designs/` (read-only, local-only: excluded via `.git/info/exclude`, never committed): contract `designs/DESIGN.md`, components `designs/src/components/` (`ui/` themed shadcn primitives, `reading-desk/` patterns), brand `designs/docs/BRAND-AND-FONTS.md` |
+| Prototype / views to screenshot against | the kit's executable sketches at `/styleguide/screens` (and `/styleguide`) in the `designs/` Next app (`npm ci && npm run dev -- -p 3102` inside `designs/`, never on 3000/4321); screen list and states in `designs/docs/SCREENS.md` |
+| Copy source | `designs/docs/SCREENS.md` for portal screens; the digest format in `ai-digest-2-PLAN.md` § 5 and the PRD for the rest |
 | Tokens / colours rule | `src/app/globals.css` (`@theme` tokens from the kit); no raw hex in components |
-| Shared components dir(s) | none |
+| Shared components dir(s) | none yet in `src/`; the first UI slice copies the kit's into `src/components/ui/` and `src/components/reading-desk/` (`components.json`) |
 | Missing UI/copy in the kit | a `DESIGN-GAP` comment in code plus a note in the change's `change.md` |
 
 ## 7. Data, fixtures, accounts
@@ -131,7 +132,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 |---|---|
 | Desktop / mobile widths | 1280 / 400 |
 | Mobile trick if the browser cannot go that narrow | none |
-| Playwright fallback auth flow | none yet (no login before S-01) |
+| Playwright fallback auth flow | none yet (no login before S-01; S-01 adds the `setup` project and `storageState` in `playwright.config.ts`) |
 | Reaching UI states | through the product, never by writing to the DB |
 
 ## 10. Rule-file validation and clean tree
@@ -148,7 +149,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| E2E | `off` — phase 1 is a CLI; `/10x-e2e-setup` comes with phase 2 |
+| E2E | `on` — `/10x-e2e-setup` 2026-11-13: Playwright 1.65.0, seed `tests/e2e/seed.spec.ts` (`portal-shell-renders`), facts in `context/foundation/test-stack.md` § E2E; not yet a `scripts/ci-local.sh` job (follow-up for the next run) |
 | Hooks | PostToolUse `Write\|Edit`: `lint-edited-file.sh`, `related-tests.sh`; Stop: `end-of-turn.sh` (`.claude/settings.json`) |
 | Test plan | `context/foundation/test-plan.md` present |
 | Closing audit default (`RUN_AUDIT`) | `static` |
@@ -183,3 +184,12 @@ Refresh `2026-11-10`, on branch `feat/prod-deploy-script`, § 5 production slots
 - Deliberate breaks were not repeated: the changed env values (`DEPLOY_CMD`, `PROD_*`) are not read by the four scripts.
 
 Note `2026-11-12`, change `portal-walking-skeleton` (Phase 6): §§ 2, 3, 6 and 9 were filled from the plan; `--setup` has not re-proven these rows (owner row 6.16 before S-01).
+
+Refresh `2026-11-13`, on branch `feat/phase2-run-setup`, phase-2 rows (owner row 6.16; the owner accepted the recommended values, no questions asked):
+- DETECT diff against the profile: § 6 gained the kit's contract, components, prototype `/styleguide/screens` and copy source `designs/docs/SCREENS.md` (the kit is a Next app; its docs list the portal screens). §§ 2, 3, 9 unchanged on disk.
+- `validate-rule-files.sh`: PASS (18 files, 173 paths).
+- `baseline.sh`: `Baseline on feat/phase2-run-setup at 60b80e3: lint OK; typecheck OK; unit OK 58 passed; build OK; smoke OK` (58 test files, 1328 tests; smoke = `portal-local.sh smoke 3100`).
+- § 3 `DEV_CMD` on the visual port: `scripts/portal-local.sh serve 3101` answered `/` with 200, stopped with `lsof -ti :3101 | xargs kill`, port freed.
+- `preflight.sh` on the branch: FAIL only "not on main", "tree dirty" (by design) and "production drift" while the docs-only merges #59/#60 (main 60b80e3) were deploying; every other line PASS.
+- Deliberate breaks not repeated: no env value changed.
+- Same day after `/10x-e2e-setup` (recommended values): § 2 e2e row, § 3 E2E port 3102, § 9, § 11 E2E=`on`; `GATE_E2E` = `pnpm exec playwright test` proven: `1 passed` from a cold server, port 3102 free after. Seed break (static assets not copied into the standalone build) turned it red, restored green. `validate-rule-files.sh` PASS after the edits.
