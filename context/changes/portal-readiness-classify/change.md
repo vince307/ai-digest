@@ -1,7 +1,7 @@
 ---
 change_id: portal-readiness-classify
 title: Sonda gotowości portalu bez skutków ubocznych i poprawna klasa „kto naprawi” w prod-verify
-status: new
+status: preparing
 created: 2026-11-13
 updated: 2026-11-13
 archived_at: null
