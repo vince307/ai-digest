@@ -571,8 +571,8 @@ exit 3 (new code, external portal fault, no rollback).
 
 #### Manual
 
-- [ ] 1.5 [reviewer] Result types and existing login expectations unchanged; no UI file in the diff
-- [ ] 1.6 [reviewer] Engine output changes only by the appended code; no engine exit code changed
+- [x] 1.5 [reviewer] Result types and existing login expectations unchanged; no UI file in the diff — 5859c43
+- [x] 1.6 [reviewer] Engine output changes only by the appended code; no engine exit code changed — 5859c43
 
 ### Phase 2: Readiness route, proxy and the startup line
 
@@ -587,8 +587,8 @@ exit 3 (new code, external portal fault, no rollback).
 
 #### Manual
 
-- [ ] 2.7 [reviewer] Liveness route and health_js untouched; readiness under Caddy's /api/health* rule
-- [ ] 2.8 [reviewer] OPEN_PATHS exact; anchored matcher still serves static files
+- [x] 2.7 [reviewer] Liveness route and health_js untouched; readiness under Caddy's /api/health* rule — 5859c43
+- [x] 2.8 [reviewer] OPEN_PATHS exact; anchored matcher still serves static files — 5859c43
 
 ### Phase 3: Wrapper, unit and image smoke — the cause reaches the journal and the mail
 
@@ -604,7 +604,7 @@ exit 3 (new code, external portal fault, no rollback).
 
 #### Manual
 
-- [ ] 3.8 [reviewer] Check budget comment 560 s; not-enabled portal makes no docker exec and its line is unchanged
+- [x] 3.8 [reviewer] Check budget comment 560 s; not-enabled portal makes no docker exec and its line is unchanged — 5859c43
 - [ ] 3.9 [reviewer] (CI at ship) image log has portal healthy, kill PASS, the two new PASS lines and ALL PASSED
 - [ ] 3.10 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
 - [ ] 3.11 [human] Deploy build smoke on native amd64 shows the health-kill PASS line

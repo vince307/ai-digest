@@ -45,3 +45,11 @@ Trigger: the next change to `cmd_status` in `deploy/ops/ad-ops-root`
 ## Two readiness parsers kept in step by hand (seam sweep)
 `portal_ready` in `deploy/systemd/ai-digest-run.sh` and in `deploy/ops/ad-ops-root` parse the same body (the wrapper also reads `smtp=`); the wrapper is installed separately from `ad-ops-root`, so there is no shared library. A vocabulary change must touch both; `ai-digest-run.test.ts` and `ad-ops.test.ts` cover each.
 Trigger: any change to the readiness body format in `src/app/api/health/ready`
+
+## impl-review F2: a readiness-unaware image reads as `portal_ready=unknown`
+An image without `/api/health/ready` (72a0e4b and older) answers the readiness read with a 401 body, so `deploy/ops/ad-ops-root` `portal_ready` and the wrapper's `portal_ready` report `unknown`: `scripts/prod-verify.sh` exits 1 and the Friday check alarms. Harmless for this merge (the portal is not enabled and `ad-ops-root` is reinstalled only after the verified deploy), but a rollback below this merge with an enabled portal would fail its own verify.
+Trigger: a rollback (`prod-deploy.sh rollback`) to a sha older than the merge of portal-login-readiness while `portal=enabled`
+
+## impl-review F3: `portalLog` dedup map never evicts
+`src/core/portal/log.ts` `seen` keeps every key for the process lifetime; `login_link send failed` keys carry the redacted message tail, so distinct SMTP replies add keys. Bounded in practice by the global link throttle.
+Trigger: S-02, or a portal process with an RSS growth seen in `ssh ad-ops status`

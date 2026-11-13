@@ -1,68 +1,68 @@
 # Handoff — `portal-login-readiness` (slice fix:portal-login-readiness)
 
-Written by the `/10x-tdd` step, Phase 4 (last), of run `2026-11-13-obsfix2`. All four phases are committed (526ede3, c195dd8, ebdd92f, 062567c) and `change.md` is `implemented`. The one thing the next agent must not get wrong: `prod-verify` exits **1 only for image-attributable readiness faults** and **3 for external ones** (config names, `db=not_configured|busy|SQLITE_*`); `autonomous-run.md` § 5 was NOT edited (a `[human]` row, see §5).
+Written by the `/10x-impl-review` step of run `2026-11-13-obsfix2`. Verdict APPROVED, `MERGE: CLEAR`; one WARNING fixed in `5859c43`, every suite re-run green in this step. The one thing the next agent must not get wrong: `prod-verify` can now exit **3** (external readiness fault, no rollback) and profile § 5 still lists 0/1/4 — that is a `[human]` item (maintainer `--setup`), never edited by the run.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-login-readiness`, cut from `main` at `72a0e4b` |
-| Commits | Phase 1 `526ede3`, Phase 2 `c195dd8`, Phase 3 `ebdd92f`, Phase 4 `062567c`, epilogue, handoff commits |
+| Commits | Phases `526ede3`, `c195dd8`, `ebdd92f`, `062567c`; epilogue `42377de`; review fix `5859c43`; then this `docs(portal-login-readiness): impl-review` commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 15 non-automated: `[reviewer]` 1.5, 1.6, 2.7, 2.8, 3.8-3.10, 4.7, 4.8; `[human]` 3.11, 4.9-4.12 |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 9: `[reviewer] (CI at ship)` 3.9, 3.10, 4.7, 4.8; `[human]` 3.11, 4.9, 4.10, 4.11, 4.12 |
+| Working tree | clean after the review commit |
 | Roadmap | none: non-roadmap fix change |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/ops/ad-ops-root` | `portal_state` adds `portal_ready=` and `portal_problems=` (new `portal_ready`: `timeout 15 docker exec ai-digest-portal node -e <fetch /api/health/ready>`, only when a container exists, filtered words only); `cmd_runs` adds the `journalctl -t ai-digest-portal` read (regex, cut at ` \|`, last 20) |
-| `scripts/prod-verify.sh` | readiness rule and the exit 1 / 3 split; `EXTERNAL:` line on stdout for 3; notice when `portal_ready` is missing |
-| `scripts/prod-deploy.sh` | header comment only (3 passed through) |
-| `deploy/ops/ad-ops.test.ts`, `install-ops.test.sh`, `scripts/prod-verify.test.ts`, `prod-deploy.test.ts` | 24 new tests; docker stub gained `exec`, `timeout` stub handles `timeout N cmd`; installer key loop has the two keys |
-| `deploy/README.md`, `AGENTS.md` | § 16 "Gotowość logowania", OB-47 `docker stop` claim corrected, verify exit 3 (§ 10 text); AGENTS.md readiness route, status/runs keys, verify rule, `portal-stopped` |
-| `context/changes/portal-login-readiness/follow-ups/review-fixes.md` | every deferred finding with a `Trigger:`, db-offsite-backup #4, the two-parsers note |
+| `context/changes/portal-login-readiness/reviews/impl-review.md` | full-plan review (phases 1–4), APPROVED, ends `MERGE: CLEAR` |
+| `deploy/systemd/ai-digest-run.sh` (`mode_portal_stopped`) | F1 fix: `timeout 5 docker inspect`, `timeout 10 docker rm -f` (commit `5859c43`) |
+| `deploy/systemd/ai-digest-run.test.ts` | "prints the fixed line from ONE inspect" asserts both `TIMEOUT` lines |
+| `context/changes/portal-login-readiness/follow-ups/review-fixes.md` | + impl-review F2 (readiness-unaware image reads `unknown`), F3 (dedup map never evicts), each with `Trigger:` |
+| `context/changes/portal-login-readiness/plan.md` | rows 1.5, 1.6, 2.7, 2.8, 3.8 ticked — `5859c43` |
+| `context/changes/portal-login-readiness/change.md` | `status: impl_reviewed` |
 
 ## 3. Verification
+
+Baseline on main at 72a0e4b: lint OK; typecheck OK; unit 62 files / 1442 tests; build OK; smoke OK; e2e 5 passed.
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/portal-login-readiness` |
-| RED (26 failed before the change) | `AssertionError: expected '' to contain 'prod-verify: portal_ready missing'`; `expected +0 to be 1` (unknown, MIGRATION_GAP, DB_TOO_NEW); `expected +0 to be 3` (external cases); `expected [] to deeply equal [ 'portal_ready=yes', …(1) ]` (ad-ops) |
-| GREEN | ad-ops + prod-verify + prod-deploy: 137 passed; `deploy/ops` + `scripts`: 548 passed |
-| Break 1: `portal_ready != yes` made unmatchable (verify accepts `no`) | 13 failed in prod-verify.test.ts; restored (re-run 39 passed) |
-| Break 2: `db=MIGRATION_GAP` classified external | 3 failed (single, mixed both orders); restored (cmp identical). Meta-check: proves image-attributable wins, not only that 3 exists |
-| Break 3: ` \|` cut dropped from `cmd_runs` | `prints the portal: lines … cut at \` \|\`` red; restored (cmp identical). Meta-check: the planted free text is a plain string, so the case proves the cut, not the regex |
-| `prod-deploy` exit 3 pass-through cases | already green before the change: `verify()` passes any code (documented, not a red). They guard the contract, no break |
-| `install-ops.test.sh` (container `ad-plr4-install`) | `ALL PASSED`; shellcheck (AGENTS.md command) exit 0 |
-| `validate-rule-files.sh` | PASS, 0 missing |
-| lint, `format:check`, typegen + `tsc` | OK |
-| `vitest run --passWithNoTests` | 65 files / 1511 tests = Phase 3 (65/1487) + 0 files / + 24 tests |
-| `pnpm build`, `portal-local.sh smoke 3100` | OK, `portal-local: ok`; 3100 free after |
-| E2E | skipped: plan says `Full e2e in phase gate: no`; seam sweep edited no `src/app`, `src/proxy.ts` or `tests/e2e` |
-| Seam sweep | every `portal:` literal in `src` (config, db=, login_confirm, login_link, logout, session_check, start) and the wrapper (start, stopped, health-kill) matches the `cmd_runs` regex; the readiness vocabulary is parsed in two places (wrapper `portal_ready`, `ad-ops-root` `portal_ready`) plus the E2E spec: written to follow-ups; no secret-bearing value printed (planted-value tests); dedup is keyed per event and does not swallow `start`; stale `--rm`/old alert text: only the runbook `docker stop` mail claim (fixed) |
+| `pnpm lint && pnpm format:check` | OK |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
+| `vitest run --passWithNoTests` (sandbox off), before and after `5859c43` | 65 files / 1511 tests = baseline 62 + 3 files, 1442 + 69 tests |
+| `pnpm build` | OK; `ƒ /api/health/ready`; no `ready.body`; prerender-manifest 0 hits |
+| `scripts/portal-local.sh smoke 3100` | OK incl. `PASS: /api/health/ready answers`; 3100 free |
+| `pnpm exec playwright test` (full, cold; 3102/3103 free before and after) | 7 passed = baseline 5 + 2 |
+| install-ops container test / shellcheck v0.11.0 / actionlint 1.7.7 | `ALL PASSED` / exit 0 / exit 0 |
+| `docker build --platform linux/amd64` + `scripts/image-smoke.sh ai-digest:local` | `ALL PASSED` with `PASS: portal readiness answers 503 …`, `PASS: portal health kills a hung server (exit 137)`, `PASS: portal health kill leaves a health-kill line in the container log` (passes under Rosetta too: the lookup reads stat ppid, not cmdline) |
+| Probe on 3100 | `/icon.svg`, `/reading-desk-mark.svg` 200; `/api/health/ready` 503 `no-store`, names only; `/api/health/readyx` 401; `/icon.svgx` 307 |
+| Break 1: `/api/health/ready` removed from `OPEN_PATHS` | readiness spec 2 failed (`Expected: 200 / Received: 401`); restored (diff empty), re-run 3 passed. Meta-check: proves the proxy gate, not the route (route exists either way) |
+| Break 2: `timeout 5` dropped from `mode_portal_stopped` | ONE-inspect case red (`to contain 'TIMEOUT 5 docker inspect -f'`); restored, green |
+| Native arm64 (`aarch64`, `node:22-bookworm`, wrapper's `health_js`, `--init --user 1000 --read-only --cap-drop ALL`) | exit 137, logs `portal: health-kill pid=7 failures=3`; `docker run --name` on the stopped container → Conflict; real `ai-digest-run portal-stopped` (dry-run, real docker) → `portal: stopped exit=137 oom=false health_streak=3 result=exit-code`, removed; `docker stop` → `exit=143 … result=success`, removed; break (write removed) → exit 137, 0 lines; no container left |
+| Rollback safety | no migration file in the diff (engine `user_version` 8, portal track unchanged); pre-run `docker rm -f` + `portal-stopped` rm guard `--name` |
+| Hook bypass | none: no `.claude/` path in the diff, no `--no-verify` used |
+| Real sources | none contacted (SMTP only the local sink; no `ssh ad-ops`, no `prod-*.sh`); the real-source run is the maintainer's after deploy (runbook § 16) |
 
 ## 4. Next command
 
-`/10x-impl-review portal-login-readiness`
+`/10x-archive portal-login-readiness`
 
 ## 5. Open
 
-- Manual rows: `[human]` 3.11, 4.9, 4.10, 4.11, 4.12; `[reviewer]` 1.5, 1.6, 2.7, 2.8, 3.8-3.10, 4.7, 4.8 (4.7, 4.8 at ship).
-- `context/foundation/autonomous-run.md` § 5 `PROD_VERIFY_CMD` lists exits 0/1/4 only; verify can now exit 3 and `prod-deploy.sh wait` passes it through (a 3 makes ship report BLOCKED without a rollback). Not edited by this run; the maintainer refreshes it at the next `--setup` (part of row 4.12).
-- Carried unproven: `OnFailure=` merge into a running alert; server log driver relaying the health-kill line (4.11).
-- The two `portal_ready` parsers (wrapper with `smtp=`, `ad-ops-root` without) are kept in step by hand (follow-ups).
-- `ad-ops status` runs the readiness `docker exec` whenever a portal container exists (also a stopped one: then `unknown`).
-- Plan Open Risks F6-F8 stand.
+- `[reviewer] (CI at ship)` rows for the ship step: 3.9 `scripts/ci-local.sh --log <40-hex PR head sha> image` (`PASS: portal healthy under the server flags`, `PASS: portal health kills a hung server (exit 137)`, `^PASS: portal readiness answers 503`, `^PASS: portal health kill leaves a health-kill line`, `ALL PASSED`); 3.10 and 4.7 `… ops-check` (`PASS: systemd units installed and verified`, `PASS: status works; …`, `PASS: ad-ops runs through the forced command: …`, `ALL PASSED`); 4.8 `… gate` (`Test Files  65 passed (65)`).
+- `[human]`: 3.11 Deploy build smoke health-kill PASS on native amd64; 4.9 reinstall `deploy/` after the verified deploy; 4.10 readiness after § 16; 4.11 drills; 4.12 confirm D2/D4/D5 and refresh profile § 5 `PROD_VERIFY_CMD`/`DEPLOY_CMD` with exit 3 at `--setup`.
+- Follow-ups in `follow-ups/review-fixes.md`: impl-review F2 (`ad-ops-root` `portal_ready` / `prod-verify.sh` on a pre-readiness image), F3 (`log.ts` `seen`), the two-parsers note, the audit's deferred OB items.
+- Plan Open Risks F6–F8 stand (`unknown` → exit 1 on a slow exec; readiness not strictly read-only for `portal.db`; one extra `node` per read).
 
 ## 6. Autonomous decisions
 
-- **TDD gate / mixed phase.** None of the keys, lines or the exit 3 existed; `Driver: tdd` kept. Inline (not TDD): runbook, AGENTS.md, follow-ups, header comments.
-- **Manual-confirmation gate, commit-message, unrelated-paths and next-phase prompts** decided: commit the planned set only, proposed Polish message, stop after the phase; epilogue commit for plan + change.md.
-- **`exec` only with a container**: the exec runs when `portal_tag != none` (a container exists), not for an absent one, so a not-installed portal costs no docker call. Would change: a wish for `unknown` to distinguish absent from silent.
-- **`db=not_configured`, `db=busy`, `db=SQLITE_*` external** per the plan; an unrecognised token or empty problems with `ready=no` (`unknown`) is image-attributable.
-- **Verify notice text** `prod-verify: portal_ready missing (ad-ops-root not reinstalled yet); readiness not checked`.
-- **OB-47** corrected in the "Nadzór portalu" bullets (no mail on `docker stop`, exit 143 is logged as `portal: stopped exit=143`).
-- **No `lessons.md`** exists; none applied.
+- **Triage without asking**: F1 (WARNING, cheap) fixed in place; F2, F3 deferred to follow-ups with triggers; F4–F7 recorded. Would change: an owner wanting F2 handled before the portal is enabled.
+- **Reviewer rows ticked with the reviewed head `5859c43`** (rows checked against that tree). Would change: a convention requiring the phase sha.
+- **Native proof with shortened health interval (2 s)** and a stand-in server, on `node:22-bookworm` (the product image is amd64-only locally); the logic under test is `health_js` and the wrapper's `portal-stopped`, both taken verbatim from the repo. Would change: an arm64 build of the product image.
+- **`timeout` stand-in** (perl, scratchpad) on PATH for the host-side `portal-stopped` run, because macOS has no GNU `timeout`. Would change: nothing for the server (Ubuntu ships `timeout`).
+- **Profile § 5 not edited** (step prompt; foundation doc owned by `--setup`).
