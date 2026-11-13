@@ -1,7 +1,7 @@
 ---
 change_id: run-and-source-status
 title: Stan ostatnich przebiegów, źródeł i tego, co czeka — w portalu, bez logowania na serwer
-status: preparing
+status: planned
 created: 2026-11-13
 updated: 2026-11-13
 archived_at: null

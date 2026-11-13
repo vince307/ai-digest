@@ -1,27 +1,29 @@
 # Handoff — `run-and-source-status` (slice S-02)
 
-Written by the `/10x-research` step of run `2026-11-13-obsfix3-s02`. `research.md` answers (a)–(e) with a Docker
-experiment; `change.md` is `preparing`. The next agent must not plan a read-only (`:ro`) mount of the engine DB:
-it fails `SQLITE_CANTOPEN` whenever the engine is idle (no `-wal`/`-shm`); the plan uses `:ro` root + read-write
-`data/` and a `readonly` handle (research § (a)), and no engine-track migration (run records in `data/runs.db`).
+Written by the `/10x-plan` step of run `2026-11-13-obsfix3-s02`. `plan.md` (6 phases, 48 Progress rows) and
+`plan-brief.md` are written; `change.md` is `planned`; roadmap S-02 is `planning`. The next agent must not let the
+portal open `ai-digest.db` or `runs.db` through `openDatabase` (plan § Critical Implementation Details: one read-only
+opener in `src/core/db/read-only.ts`), and must not route the wrapper's record call through `step`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/run-and-source-status`, cut from `main` at `c1409ce` |
-| Commits | `1f38a43`, `e5e5a6d` (earlier steps), `a0742d1` (research), plus this handoff commit |
+| Commits | `1f38a43`, `e5e5a6d`, `a0742d1`, `c5ab86e` (earlier steps), plus this plan commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 48 (`grep -c '^- \[ \]' plan.md`): 34 automated, 7 `[reviewer]` (2 of them CI at ship), 1 `[visual]`, 6 `[human]` (see §5) |
+| Working tree | clean after the plan commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/run-and-source-status/research.md` | research (status `complete`): WAL/mount experiment table A–H, run-record shape, reuse table, DESIGN-GAP 1–8 copy recommendations, test strategy, 6-phase proposal, open questions |
-| `context/changes/run-and-source-status/change.md` | frontmatter only: `status: new → preparing` |
+| `context/changes/run-and-source-status/plan.md` | the plan: 6 phases with Driver lines, criteria, `## Autonomous decisions` (16), `## Progress` |
+| `context/changes/run-and-source-status/plan-brief.md` | two-page brief |
+| `context/changes/run-and-source-status/change.md` | frontmatter `status: planned` |
+| `context/foundation/roadmap.md` | S-02 status `proposed → planning` (At a glance row and body) |
 | `context/changes/run-and-source-status/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,45 +31,43 @@ it fails `SQLITE_CANTOPEN` whenever the engine is idle (no `-wal`/`-shm`); the p
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/run-and-source-status` |
-| WAL experiment: writer + readonly reader in separate `ai-digest:local` containers on a throw-away named volume (SQLite 3.53.4, better-sqlite3 13.0.3) | `:ro` idle → `SQLITE_CANTOPEN`; `:ro` with live/leftover `-wal`/`-shm` → ok, never BUSY during a 3 s held write tx; rw mount + `readonly` → ok in all states, writes refused `SQLITE_READONLY`; `immutable=1` URI unsupported (literal path). Volume removed, no container left (`docker ps -a` shows no `walx`) |
-| Nested mount check: `-v root:/srv/engine:ro -v root/data:/srv/engine/data -v pstate:/srv/ai-digest/data/portal` in a `--read-only` container | data writable, root read-only, `sources.yaml` readable, portal-state writable (Docker Desktop VM, not the server) |
-| Lint / typecheck / Vitest / build / smoke / E2E | not run: docs-only step, no product code changed (baseline on main `c1409ce` inherited, unverified) |
+| Python check of `plan.md`: each phase's Success Criteria bullets vs its Progress rows | 1:5/1, 2:6/1, 3:5/1, 4:6/5, 5:8/4, 6:4/2 automated/manual — one-to-one in every phase |
+| `grep -c '^Driver: '` / `'^Full e2e in phase gate: '` in `plan.md` | 6 / 6 |
+| `scripts/ci-local.sh` logs of `029dd7e762c24359024d337bf7472e0ed74887b8` (`.ci-local/<sha>/`) read for the CI-at-ship rows | image: `PASS: portal healthy under the server flags`, `PASS: portal opens portal.db in the image (user_version 1)`, `ALL PASSED`; gate: `Test Files  66 passed (66)`; ops-check: `PASS: systemd units installed and verified`, `ALL PASSED` |
+| `metadata-guard.mjs mark-planned` | `{"changed":true}` |
+| Lint / typecheck / Vitest / build / smoke / E2E | not run: docs-only step, no product code changed (baseline on main `c1409ce` from the contract, inherited, unverified) |
 
 ## 4. Next command
 
-`/10x-plan run-and-source-status`
+`/10x-plan-review run-and-source-status`
 
 ## 5. Open
 
-- Phase proposal (research § Phase shape): 1 engine read layer (tdd), 2 runs track + store (tdd, migration alone),
-  3 `record-run` CLI + wrapper `record_run` (tdd), 4 portal mount `mode_portal`/`PORTAL_FLAGS`/`image-smoke.sh`/
-  runbook § 15–16 (impl), 5 dashboard `/` (impl, full E2E), 6 E2E seed setup project + specs + visual gate (e2e,
-  full E2E).
-- Risks: `mode_check` time budget (`deploy/systemd/ai-digest-run.sh` header comment, 560 s of 600 s; record call
-  needs ≤ 20 s timeout; runbook § 15 says 510 s — drift); `deploy/systemd/ai-digest-run.test.ts` portal tests pin
-  one `-v` and must be rewritten with `scripts/image-smoke.sh` `portal_flags`; `next.config.ts`
-  `outputFileTracingIncludes` must add the runs track; the "busy" state is not reachable through the product
-  (visual gate can only show it from a unit-rendered state or mark it not captured).
-- DESIGN-GAPs 1–8: copy recommendations in research § (d); owner acceptance via a `[human]` plan row (S-01 route).
-- Open questions (research § Open Questions): `started` row for "engine running", retention, backup run display.
-- `context/foundation/test-stack.md` § E2E is stale ("auth setup project: none") — `/10x-e2e-setup` owns it.
-- Follow-ups in scope unchanged from `change.md` (owner-login-link #1, #2, #6; F3 `src/core/portal/log.ts` `seen`;
-  OB-52; PL-3 narrowed).
+- Phases: 1 engine read layer (tdd, e2e no) · 2 runs track (tdd, no) · 3 `record-run` + wrapper (tdd, no) · 4 portal
+  mount, image smoke, runbook (impl, no) · 5 dashboard + E2E engine seed + seam sweep (impl, yes) · 6
+  `dashboard-matches-engine` specs (e2e, yes).
+- Manual rows (post-run human checklist): 4.9 Deploy build smoke native lines; 4.10 reinstall `deploy/` + § 16;
+  4.11 live proof (record=ok, dashboard, native mount, DB still v8); 5.10 DESIGN-GAP copy 1–8; 5.11 deviations
+  (latest per kind, own read-only pragmas, rw `data/` mount, `runs.db` separate/not backed up, fixed schedule, backup
+  not shown); 6.6 test-plan / test-stack refresh. Visual 5.9 (busy may be "not captured"). Reviewer 1.6, 2.7, 3.6,
+  4.7/4.8 (CI at ship), 5.12, 6.5.
+- Risks carried into the plan: `mode_check` budget 560 → 580 s (runbook § 15's 510 s drift fixed in P4); portal tests
+  pinning one `-v` rewritten in P4; `outputFileTracingIncludes` for `runs-migrations` in P2; busy state unreachable
+  (P5 visual fallback); Docker-Desktop-only mount proof (4.11); dashboard before the reinstall = unavailable (P4 runbook).
+- DESIGN-GAPs 1–8: copy fixed in plan P5 § 2; comments go into code in P5.
+- `context/foundation/test-stack.md` § E2E stale; `test-plan.md` has no S-02 risk — `[human]` 6.6, follow-ups in P4.
 
 ## 6. Autonomous decisions
 
-1. **Mount: `:ro` engine root + read-write `data/` nested, at a new path (`/srv/engine`), engine-root env in
-   `PORTAL_FLAGS`.** Rejected: whole-root `:ro` (fails idle, experiment A/F2), `immutable` (unsupported, unsafe),
-   `data/` at `/srv/ai-digest/data` (nests `portal-state`, Docker creates `root/data/portal` on the host), single-file
-   `sources.yaml` bind (stale after `writeFileAtomic` rename). Would change: a SQLite option that keeps `-shm`
-   across close reachable from `better-sqlite3`, or the owner refusing any rw mount (then a snapshot copy written by
-   the engine).
-2. **Run records in `<root>/data/runs.db`, own track, written only by `record-run`, not backed up.** Rejected:
-   engine 0009 (`DB_TOO_NEW` on rollback), backing it up (three whitelists + § 17 change for history data). Would
-   change: owner wanting run history in the backup.
-3. **Record call outside `step`, in `finish`, `|| true`, distinct `run: mode=… record=` line.** Rejected: through
-   `step` (folds into `WORST`, triggers `daily_alerts`). Would change: tests showing `finish` cannot run it before
-   the last line.
-4. **Recommended copy for DESIGN-GAPs is marked recommendation, not kit**; „Następny digest” uses the real timer
-   (Fri 06:00, daily 05:00), not the kit's 07:00. Would change: owner copy decision.
-5. **No AskUserQuestion; scope from `change.md` and the step prompt.** Would change: nothing in this run.
+1. **No AskUserQuestion; complexity HIGH, 0 questions** — research and the step prompt settle every product choice;
+   each is recorded in `plan.md` § Autonomous decisions with its reversal condition. Would change: nothing in this run.
+2. **Six phases as research proposed, E2E seed in P5 (impl) with the seam sweep, P6 specs only.** Rejected: splitting
+   P5 (4 small server components + 2 kit copies, under the threshold), merging P3/P4. Would change: an implementer
+   unable to finish P5.
+3. **Deviations from literal PRD/AGENTS.md text** (latest run per kind; read-only opener with own pragmas; rw `data/`
+   mount; `runs.db` not backed up; fixed schedule 05:00/06:00 vs kit 07:00; backup runs not shown) → `[human]` 5.11
+   (and 5.10 for the schedule copy). Would change: owner answers on those rows.
+4. **Exact version gate, counts from `eligible(now)`, check reason tokens, no `started` row** (plan decisions 5, 8,
+   9, 11). Would change: as stated in the plan.
+5. **Risk slug `dashboard-matches-engine`** (no test-plan risk exists); refresh via `[human]` 6.6, never hand-edited.
+6. **Roadmap S-02 → `planning` committed with the plan** (step prompt). Would change: nothing.
