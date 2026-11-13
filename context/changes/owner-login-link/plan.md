@@ -789,11 +789,11 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Automated
 
-- [x] 4.1 Full suite passes from cold start (setup + seed, e2e baseline + 1); ports 3102 and 3103 free after
-- [x] 4.2 A second full run right after passes too
-- [x] 4.3 No product file reads AI_DIGEST_E2E_DIR or NODE_TLS_REJECT_UNAUTHORIZED
-- [x] 4.4 Deliberate break (sink drops messages) goes red and is restored; meta-check recorded
-- [x] 4.5 Local gate green including e2e
+- [x] 4.1 Full suite passes from cold start (setup + seed, e2e baseline + 1); ports 3102 and 3103 free after — 49caf5e
+- [x] 4.2 A second full run right after passes too — 49caf5e
+- [x] 4.3 No product file reads AI_DIGEST_E2E_DIR or NODE_TLS_REJECT_UNAUTHORIZED — 49caf5e
+- [x] 4.4 Deliberate break (sink drops messages) goes red and is restored; meta-check recorded — 49caf5e
+- [x] 4.5 Local gate green including e2e — 49caf5e
 
 #### Manual
 
