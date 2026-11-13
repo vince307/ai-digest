@@ -57,6 +57,10 @@ beforeAll(() => {
       '  if [[ -n "${STUB_DOCKER_RUN_STDOUT:-}" ]]; then printf \'%s\\n\' "$STUB_DOCKER_RUN_STDOUT"; fi',
       '  exit "${STUB_DOCKER_RUN_EXIT:-0}"',
       "fi",
+      'if [[ "$1" == exec ]]; then',
+      '  if [[ -n "${STUB_READY_BODY:-}" ]]; then printf \'%s\\n\' "$STUB_READY_BODY"; fi',
+      '  exit "${STUB_EXEC_EXIT:-0}"',
+      "fi",
       'if [[ "$1" == inspect ]]; then',
       '  case "$*" in',
       '    *Config.Image*) printf "%s" "${STUB_PORTAL_IMAGE-}" ;;',
@@ -84,7 +88,7 @@ beforeAll(() => {
   // timeout stub: logs, exits STUB_TIMEOUT_EXIT when set, otherwise drops its two options and execs the rest.
   stub(
     "timeout",
-    'echo "TIMEOUT $*" >>"$STUB_LOG"\nif [[ -n "${STUB_TIMEOUT_EXIT:-}" ]]; then exit "$STUB_TIMEOUT_EXIT"; fi\nshift 2\nexec "$@"',
+    'echo "TIMEOUT $*" >>"$STUB_LOG"\nif [[ -n "${STUB_TIMEOUT_EXIT:-}" ]]; then exit "$STUB_TIMEOUT_EXIT"; fi\nif [[ "$1" == --kill-after=* ]]; then shift 2; else shift 1; fi\nexec "$@"',
   );
 });
 beforeEach(() => {
@@ -120,7 +124,7 @@ function root(args: string[], env: Record<string, string> = {}) {
 }
 
 const IMG = "ghcr.io/vince307/ai-digest";
-const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\n";
+const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\n";
 
 describe("ad-ops shim", () => {
   it.each(["help", "status", "runs"])("hands %s to sudo -n on the root script", (cmd) => {
@@ -195,19 +199,19 @@ describe("ad-ops-root", () => {
       expect(r.code).toBe(0);
       expect(r.out).toBe(
         `app_tag=${SHA}\nimage=${IMG}\nimage_present=yes\nproxy_file=none\n` +
-          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\n`,
+          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\n`,
       );
     });
 
     it("installed but disabled, no container", () => {
       const r = root(["status"], { STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_ACTIVE: "inactive", STUB_INSPECT_EXIT: "1" });
-      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none"]);
+      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
     });
 
     it("unit not installed: not-found, and a missing container is none", () => {
       const r = root(["status"], { STUB_INSPECT_EXIT: "1" });
       expect(r.code).toBe(0);
-      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none"]);
+      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
     });
 
     it("a container on a different tag reports that tag", () => {
@@ -229,8 +233,48 @@ describe("ad-ops-root", () => {
         STUB_PORTAL_IMAGE: "evil.example/x:tag;rm",
         STUB_PORTAL_HEALTH: "secret-garbage",
       });
-      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none"]);
+      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
       expect(r.out).not.toMatch(/evil|garbage|masked|weird/);
+    });
+
+    describe("readiness", () => {
+      const live = { STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_ACTIVE: "active", STUB_PORTAL_IMAGE: `${IMG}:${SHA}`, STUB_PORTAL_HEALTH: "healthy" };
+      const ready = (body: string, extra: Record<string, string> = {}) =>
+        portalLines(root(["status"], { ...live, STUB_READY_BODY: body, ...extra }).out).filter((l) => /^portal_(ready|problems)=/.test(l));
+
+      it("ready=yes reads portal_ready=yes and portal_problems=none", () => {
+        expect(ready("ready=yes\nconfig=ok\ndb=ok")).toEqual(["portal_ready=yes", "portal_problems=none"]);
+      });
+
+      it("ready=no lists config names and db codes", () => {
+        expect(ready("ready=no\nconfig=invalid problems=PORTAL_LOGIN_EMAIL,SMTP_PASS\ndb=MIGRATION_GAP detail")).toEqual([
+          "portal_ready=no",
+          "portal_problems=PORTAL_LOGIN_EMAIL,SMTP_PASS,db=MIGRATION_GAP",
+        ]);
+      });
+
+      it("a failing exec, an empty or a ready-less body is unknown", () => {
+        expect(ready("", { STUB_EXEC_EXIT: "1" })).toEqual(["portal_ready=unknown", "portal_problems=unknown"]);
+        expect(ready("<html>502</html>")).toEqual(["portal_ready=unknown", "portal_problems=unknown"]);
+      });
+
+      it("drops every value that is not a config name or a db code (planted secret never reaches status)", () => {
+        const r = root(["status"], {
+          ...live,
+          STUB_READY_BODY: "ready=no\nconfig=invalid problems=lowercase-secret-value,PORTAL_LOGIN_EMAIL\ndb=secret value here",
+        });
+        expect(r.out).toContain("portal_problems=PORTAL_LOGIN_EMAIL,db=secret\n");
+        expect(r.out).not.toMatch(/lowercase-secret|value here/);
+      });
+
+      it("no container: no docker exec, ready unknown; with one: a bounded exec with fixed argv", () => {
+        root(["status"], { STUB_INSPECT_EXIT: "1" });
+        expect(readFileSync(log, "utf8")).not.toContain("DOCKER exec");
+        const r = root(["status"], { ...live, STUB_READY_BODY: "ready=yes" });
+        expect(r.err).toMatch(/DRY: timeout 15 docker exec ai-digest-portal node -e /);
+        expect(r.err).toContain("/api/health/ready");
+        expect(r.err).not.toContain("smtp=1");
+      });
     });
 
     it("reads only: fixed systemctl and docker inspect argv", () => {
@@ -282,6 +326,7 @@ describe("ad-ops-root", () => {
       expect(dry).toEqual([
         ...TIMERS.map((t) => `DRY: systemctl show ${t} --property=UnitFileState\\,ActiveState\\,NextElapseUSecRealtime\\,LastTriggerUSec`), // printf %q escapes the commas
         "DRY: journalctl -t ai-digest-run --since -14d -o cat --no-pager",
+        "DRY: journalctl -t ai-digest-portal --since -14d -o cat --no-pager",
         "DRY: journalctl -t ad-backup --since -14d -o cat --no-pager",
       ]);
     });
@@ -369,6 +414,37 @@ describe("ad-ops-root", () => {
       ]);
       expect(r.out).not.toContain("rejected");
       expect(r.out).not.toContain("pull: other");
+    });
+
+    it("prints the portal: lines of the portal tag, cut at ` |`, last 20, dropping other lines", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  for i in $(seq 1 22); do echo "portal: login_link n=$i"; done',
+          '  echo "portal: start tag=abc config=ok"',
+          '  echo "portal: config missing or invalid: PORTAL_LOGIN_EMAIL | Error: free-text-from-the-engine"',
+          '  echo "portal: stopped exit=137 oom=false health_streak=3 result=exit-code"',
+          '  echo "portal: other x"',
+          '  echo "GET /api/health 200"',
+          '  echo "  portal: start indented"',
+          '  printf \'portal: logout \\033[31mred\\001\\n\'',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => l.startsWith("portal: "));
+      expect(lines).toHaveLength(20);
+      expect(lines.slice(-3)).toEqual([
+        "portal: config missing or invalid: PORTAL_LOGIN_EMAIL",
+        "portal: stopped exit=137 oom=false health_streak=3 result=exit-code",
+        "portal: logout [31mred",
+      ]);
+      expect(r.out).not.toContain("free-text-from-the-engine");
+      expect(r.out).not.toContain("portal: other");
+      expect(r.out).not.toContain("GET /api");
+      expect(r.out).not.toMatch(/[\x00-\x09\x0b-\x1f]/);
     });
 
     it("without systemd tools every timer reads unknown and the exit is 0", () => {

@@ -121,6 +121,11 @@ describe("prod-deploy.sh wait", () => {
     expect(run(["wait", SHA], { VERIFY_RC: "4" }).code).toBe(4);
   });
 
+  it("passes verify exit 3 (external, no rollback) through", () => {
+    answers("status", [row(14, "completed", "success")]);
+    expect(run(["wait", SHA], { VERIFY_RC: "3" }).code).toBe(3);
+  });
+
   it("exits 4 when gh fails", () => {
     expect(run(["wait", SHA], { STUB_GH_FAIL: "1" }).code).toBe(4);
   });
@@ -145,6 +150,11 @@ describe("prod-deploy.sh rollback", () => {
     expect(r.log).toContain(`GH workflow run Deploy --ref main -f sha=${SHA}`);
     expect(r.out).toContain(`run 21 deployed ${SHA}`);
     expect(r.log).toContain(`VERIFY ${SHA}`);
+  });
+
+  it("passes verify exit 3 through", () => {
+    answers("dispatch", [row(20, "completed", "success", OTHER)], [row(21, "completed", "success", OTHER)]);
+    expect(run(["rollback", SHA], { VERIFY_RC: "3" }).code).toBe(3);
   });
 
   it("works when there was no dispatch run before", () => {

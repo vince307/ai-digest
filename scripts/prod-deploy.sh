@@ -5,6 +5,7 @@
 #   scripts/prod-deploy.sh rollback <sha>   PROD_ROLLBACK_CMD: dispatch `Deploy` with <sha> (the previous APP_TAG)
 # Both end with scripts/prod-verify.sh <sha>. deploy/README.md § 13.
 # Exit 0 production runs <sha>; 1 the run failed, never deployed, timed out, or verify found a mismatch; 2 usage;
+# 3 passed through from verify: an external fault (portal.env, state dir, disk), no rollback;
 # 4 GitHub or ad-ops unreachable (never act blind).
 # Tests: PROD_DEPLOY_GH replaces `gh`, PROD_DEPLOY_VERIFY replaces prod-verify.sh, PROD_DEPLOY_POLL (s, default 10)
 # and PROD_DEPLOY_TIMEOUT (s, default 1800) bound the wait.
