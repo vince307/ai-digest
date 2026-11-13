@@ -1,6 +1,6 @@
 // prod-verify.sh with AD_OPS_SSH pointed at a stub script (canned stdout and exit code). No network.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -16,13 +16,44 @@ beforeAll(() => {
   ssh = join(dir, "ssh-stub");
   writeFileSync(ssh, '#!/bin/bash\nprintf "%s" "$STUB_OUT"\nexit "${STUB_RC:-0}"\n');
   chmodSync(ssh, 0o755);
+  gitLog = join(dir, "git.log");
+  gitStub = join(dir, "git-stub");
+  writeFileSync(
+    gitStub,
+    [
+      "#!/bin/bash",
+      'echo "$*" >>"$STUB_GIT_LOG"',
+      'case "$*" in',
+      '  *"^{commit}") [[ "$STUB_GIT_COMMIT" == ok ]] ;;',
+      '  *":src/app/api/health/ready/route.ts") [[ "$STUB_GIT_ROUTE" == present ]] ;;',
+      "  *) exit 128 ;;",
+      "esac",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(gitStub, 0o755);
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-function run(args: string[], out = "", rc = 0) {
+// Git stub (PROD_VERIFY_GIT): `cat-file -e <want>^{commit}` answers STUB_GIT_COMMIT (ok|missing|fail), `cat-file -e
+// <want>:src/app/api/health/ready/route.ts` answers STUB_GIT_ROUTE (present|absent); every call is logged.
+let gitStub: string;
+let gitLog: string;
+
+function run(args: string[], out = "", rc = 0, extra: Record<string, string> = {}) {
   const r = spawnSync("/bin/bash", [SCRIPT, ...args], {
     encoding: "utf8",
-    env: { PATH: process.env.PATH, AD_OPS_SSH: ssh, STUB_OUT: out, STUB_RC: String(rc) } as unknown as NodeJS.ProcessEnv,
+    env: {
+      PATH: process.env.PATH,
+      AD_OPS_SSH: ssh,
+      PROD_VERIFY_GIT: gitStub,
+      STUB_GIT_LOG: gitLog,
+      STUB_GIT_COMMIT: "ok",
+      STUB_GIT_ROUTE: "present",
+      STUB_OUT: out,
+      STUB_RC: String(rc),
+      ...extra,
+    } as unknown as NodeJS.ProcessEnv,
   });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
@@ -74,6 +105,73 @@ describe("prod-verify.sh portal readiness", () => {
       expect(r.err).toContain("prod-verify: external");
     },
   );
+});
+
+describe("prod-verify.sh readiness classification (explicit allowlists)", () => {
+  it.each(["db=SQLITE_ERROR", "db=MIGRATION_FAILED", "db=ERR_DLOPEN_FAILED", "db=DB_TOO_NEW", "db=other", "db=SQLITE_NOMEM", "db=EWHATEVER", "SMTP_PASS,db=SQLITE_ERROR"])(
+    "image-side %s: exit 1",
+    (p) => {
+      const r = run([SHA], live + ready("no", p));
+      expect(r.code).toBe(1);
+      expect(r.out).not.toContain("EXTERNAL");
+    },
+  );
+  it.each([
+    "db=SQLITE_CANTOPEN",
+    "db=SQLITE_CANTOPEN_ISDIR",
+    "db=SQLITE_READONLY",
+    "db=SQLITE_READONLY_DIRECTORY",
+    "db=SQLITE_FULL",
+    "db=SQLITE_IOERR",
+    "db=SQLITE_CORRUPT",
+    "db=SQLITE_NOTADB",
+    "db=SQLITE_PERM",
+    "db=EACCES",
+    "db=EPERM",
+    "db=EROFS",
+    "db=ENOSPC",
+    "db=EDQUOT",
+    "db=EIO",
+    "db=ENOENT",
+    "db=ENOTDIR",
+    "SMTP_PASS,db=EROFS",
+  ])("external %s: exit 3", (p) => {
+    const r = run([SHA], live + ready("no", p));
+    expect(r.code).toBe(3);
+    expect(r.out).toBe(`EXTERNAL: portal_ready=no portal_problems=${p}\n`);
+  });
+});
+
+describe("prod-verify.sh readiness route of an old image (git)", () => {
+  const route = `${SHA}:src/app/api/health/ready/route.ts`;
+  it.each(["unknown", "unsupported"])("portal_ready=%s and the route absent in <want>: notice, exit 0", (v) => {
+    const r = run([SHA], live + ready(v, v === "unknown" ? "unknown" : "none"), 0, { STUB_GIT_ROUTE: "absent" });
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(`prod-verify: readiness not available in ${SHA} (image predates the readiness route)`);
+    expect(r.out).toBe(`prod-verify: ok ${SHA}\n`);
+  });
+  it.each(["unknown", "unsupported"])("portal_ready=%s and the route present in <want>: exit 1", (v) => {
+    const r = run([SHA], live + ready(v, v === "unknown" ? "unknown" : "none"), 0, { STUB_GIT_ROUTE: "present" });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`prod-verify: portal_ready=${v}`);
+    expect(readFileSync(gitLog, "utf8")).toContain(route);
+  });
+  it("the commit unknown to the local repo: exit 5 with the cannot-tell notice, no rollback signal", () => {
+    const r = run([SHA], live + ready("unknown", "unknown"), 0, { STUB_GIT_COMMIT: "missing" });
+    expect(r.code).toBe(5);
+    expect(r.err).toContain(`prod-verify: cannot tell whether ${SHA} ships the readiness route (commit not in the local repo)`);
+  });
+  it("git itself failing (not a repo, not installed): exit 5", () => {
+    const r = run([SHA], live + ready("unsupported", "none"), 0, { STUB_GIT_COMMIT: "fail", PROD_VERIFY_GIT: join(dir, "no-such-git") });
+    expect(r.code).toBe(5);
+    expect(r.err).toContain("cannot tell whether");
+  });
+  it("git is asked nothing when readiness is yes or a real fault", () => {
+    rmSync(gitLog, { force: true });
+    run([SHA], live + ready("yes", "none"));
+    run([SHA], live + ready("no", "db=EACCES"));
+    expect(existsSync(gitLog)).toBe(false);
+  });
 });
 
 describe("prod-verify.sh portal rule", () => {

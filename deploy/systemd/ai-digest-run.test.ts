@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
 const OPS_ROOT = resolve("deploy/ops/ad-ops-root");
@@ -615,6 +616,14 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     expect(r.out).not.toContain("hunter2");
     expect(r.out).not.toContain("value");
     expect(r.out).toContain("ready=no problems=SMTP_PASS");
+  });
+
+  it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture: %s (same ready/problems as ad-ops-root)", (_n, f) => {
+    daily();
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: f.lines.join("\\n") });
+    expect(r.out).toContain(`${line("active", "healthy", "current")} ready=${f.ready} problems=${f.problems}\n`);
+    // `unsupported` is shown, never an alarm: the check stays green; every other word but `yes` fails it.
+    expect(r.code).toBe(f.ready === "yes" || f.ready === "unsupported" ? 0 : 1);
   });
 
   it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
