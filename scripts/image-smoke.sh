@@ -8,7 +8,7 @@
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
-# Portal checks (F-01): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) on an --internal network; a second container fetches /api/health, / and a static asset, then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
+# Portal checks (F-01, owner-login-link): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) plus a state dir mounted at /srv/ai-digest/data/portal, on an --internal network; a second container fetches /api/health, / (307 to /login, also with a bogus session cookie, which makes the proxy open portal.db), /login and a static asset, then the smoke reads portal.db (user_version 1: native binding and traced migrations are in the image), then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
 # Backup check (F-02): build-digest then backup under the server container flags; the staged snapshot holds SHA256SUMS and the database.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
@@ -154,7 +154,9 @@ pxname="$net-proxy"
 pnet="ad-smoke-portal-$$"
 pname="$pnet-portal"
 envfile=""
+pstate=""
 cleanup_px() {
+  [ -z "$pstate" ] || rm -rf "$pstate"
   docker rm -f "$pxname" "$pname" >/dev/null 2>&1 || true
   docker network rm "$net" "$pnet" >/dev/null 2>&1 || true
   [ -z "$envfile" ] || rm -f "$envfile"
@@ -210,7 +212,11 @@ portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
 # shellcheck disable=SC2016 # JavaScript, not shell
 health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
 docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
+# The state dir the server mounts for portal.db (runbook § 16); world-writable only because this temp dir is not owned by uid 1000 here.
+pstate="$(mktemp -d)"
+chmod 0777 "$pstate"
 docker run -d --name "$pname" --network "$pnet" "${portal_flags[@]}" \
+  -v "$pstate:/srv/ai-digest/data/portal" -e PORTAL_PUBLIC_URL=http://127.0.0.1:3000 \
   --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s \
   --health-timeout 5s --health-retries 3 \
   "$img" server.js >/dev/null || fail "cannot start the portal"
@@ -226,7 +232,7 @@ const get = async (path) => {
 (async () => {
   const h = await get("/api/health");
   console.log("health " + h.status + " " + (await h.text()).trim());
-  const r = await fetch(base + "/", { redirect: "manual" });
+  const r = await fetch(base + "/", { redirect: "manual", headers: { cookie: "ai_digest_session=bogus" } });
   const loc = r.headers.get("location") || "";
   console.log("root " + r.status + " " + (loc.startsWith("/login") ? "login" : "no-login"));
   const p = await get("/login");
@@ -248,6 +254,13 @@ printf '%s\n' "$out" | grep -qx 'login 200 screen' || fail "portal /login does n
 ok "portal /login renders the login screen"
 printf '%s\n' "$out" | grep -qx 'asset 200' || fail "portal static asset is not 200: $out"
 ok "portal static asset 200"
+# The bogus-cookie request made the proxy open portal.db: the file and its migration level prove the native binding and the traced migrations.
+# shellcheck disable=SC2016 # JavaScript, not shell
+uv_js='const D=require("better-sqlite3");const d=new D("/s/portal.db",{readonly:true});console.log("user_version "+d.pragma("user_version",{simple:true}))'
+out="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$pstate:/s" --entrypoint node -w /app "$img" -e "$uv_js" 2>/dev/null)" \
+  || fail "portal.db is not readable or not opened by the proxy"
+[ "$out" = "user_version 1" ] || fail "portal.db user_version is '$out', expected 'user_version 1'"
+ok "portal opens portal.db in the image (user_version 1)"
 state=""
 for _ in $(seq 1 30); do
   state="$(docker inspect --format '{{.State.Health.Status}}' "$pname" 2>/dev/null)" || state="gone"

@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { logout } from "./logout";
 
-// DESIGN-GAP: designs/docs/SCREENS.md has no empty root page view; this shows only the mark and the wordmark.
+// DESIGN-GAP: designs/docs/SCREENS.md has no empty root page view; this shows only the mark, the wordmark and the sign-out button.
 // DESIGN-GAP: the kit has no sign-out control; a ghost „Wyloguj” button top-right is chosen here (change.md DESIGN-GAP 6).
 export default function Home() {
   return (
