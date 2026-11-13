@@ -11,6 +11,7 @@ import { portalLog, type LogDeps } from "../portal/log";
 import { postsDeferred } from "../summarise/batch";
 import { blogLabel } from "../summarise/blog-label";
 import { engineRoot } from "./engine-root";
+import { digestCounts, itemVerdict } from "./verdict";
 
 export type SourceStateWord = "ok" | "failed" | "empty" | "never";
 
@@ -103,17 +104,15 @@ export function readEngineStatus(env: Record<string, string | undefined>, now: D
     };
     const waitingPosts = summaries.waitingPosts().length;
     const eligible = digests.eligible(now);
-    const counts = { watch: 0, skim: 0, skip: 0, withoutVerdict: heldTotal(eligible.held), total: 0, invalid: eligible.invalid.length };
-    for (const r of eligible.ready) {
-      if (r.section === "no_transcript") {
-        counts.withoutVerdict++;
-        continue;
-      }
-      const verdict = summaries.get(r.id)?.summary.verdict;
-      if (verdict === undefined) counts.withoutVerdict++;
-      else counts[verdict]++;
-    }
-    counts.total = counts.watch + counts.skim + counts.skip + counts.withoutVerdict;
+    const counts = {
+      ...digestCounts(eligible, (r) =>
+        itemVerdict(
+          { kind: "ready", section: r.section, cause: r.section === "no_transcript" ? "transcript" : "summary" },
+          r.section === "no_transcript" ? undefined : summaries.get(r.id)?.summary,
+        ),
+      ),
+      invalid: eligible.invalid.length,
+    };
     const latest = digests.latest();
     return {
       state: "ok",
