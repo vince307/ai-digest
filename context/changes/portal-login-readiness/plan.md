@@ -613,12 +613,12 @@ exit 3 (new code, external portal fault, no rollback).
 
 #### Automated
 
-- [x] 4.1 Red first: new ad-ops, prod-verify and prod-deploy cases fail before the change
-- [x] 4.2 Deliberate breaks red then restored (prod-verify accepts no, migration code as external, cmd_runs cut)
-- [x] 4.3 install-ops container test ALL PASSED; shellcheck exits 0
-- [x] 4.4 Seam sweep done; findings fixed or written to follow-ups with a trigger
-- [x] 4.5 validate-rule-files passes after the AGENTS.md edit
-- [x] 4.6 Local gate green; Vitest Phase 3 count + 0 files
+- [x] 4.1 Red first: new ad-ops, prod-verify and prod-deploy cases fail before the change — 062567c
+- [x] 4.2 Deliberate breaks red then restored (prod-verify accepts no, migration code as external, cmd_runs cut) — 062567c
+- [x] 4.3 install-ops container test ALL PASSED; shellcheck exits 0 — 062567c
+- [x] 4.4 Seam sweep done; findings fixed or written to follow-ups with a trigger — 062567c
+- [x] 4.5 validate-rule-files passes after the AGENTS.md edit — 062567c
+- [x] 4.6 Local gate green; Vitest Phase 3 count + 0 files — 062567c
 
 #### Manual
 
