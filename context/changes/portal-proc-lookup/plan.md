@@ -344,12 +344,12 @@ the impl-review gate admits only `(CI at ship)` rows (plan review F1).
 
 #### Automated
 
-- [ ] 2.1 Native arm64 portal section: stopped pid and exit 137; old stop_js exits 1; cleanup done
-- [ ] 2.2 amd64 build and image-smoke print the kill PASS line and ALL PASSED; image removed
-- [ ] 2.3 Seam sweep done and listed in handoff; no stale lookup text in deploy, scripts, AGENTS.md
-- [ ] 2.4 validate-rule-files PASS
-- [ ] 2.5 Scope: diff lists only the planned files
-- [ ] 2.6 Local gate green (baseline + delta)
+- [x] 2.1 Native arm64 portal section: stopped pid and exit 137; old stop_js exits 1; cleanup done — SHA
+- [x] 2.2 amd64 build and image-smoke print the kill PASS line and ALL PASSED; image removed — SHA
+- [x] 2.3 Seam sweep done and listed in handoff; no stale lookup text in deploy, scripts, AGENTS.md — SHA
+- [x] 2.4 validate-rule-files PASS — SHA
+- [x] 2.5 Scope: diff lists only the planned files — SHA
+- [x] 2.6 Local gate green (baseline + delta) — SHA
 
 #### Manual
 
