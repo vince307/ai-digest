@@ -1,55 +1,57 @@
 # Handoff — `portal-proc-lookup` (slice fix:portal-proc-lookup)
 
-Written by the `/10x-research` step of run `2026-11-13-obsfix-s01`: research is complete, nothing is implemented. The native cmdline rewrite was reproduced on a native arm64 build (server cmdline `next-server (v\0`), and the chosen criterion — `pid != 1` and the ppid field of `/proc/<pid>/stat` (parsed after the LAST `)`) equals `1` — killed the hung server with exit 137 both natively and under Rosetta. The next agent must not reintroduce any cmdline/comm/exe dependency, and must keep `health_js` byte-identical between the wrapper and the smoke.
+Written by the `/10x-plan` step of run `2026-11-13-obsfix-s01`: `plan.md` (2 phases: tdd, impl) and `plan-brief.md` are written, nothing is implemented. The next agent must keep the lookup free of any cmdline/comm/exe read (only `/proc/<pid>/stat` ppid after the LAST `)`), keep `health_js` byte-identical between wrapper and smoke, and make the fixture tests unable to read the real `/proc` (Linux CI has one).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-proc-lookup`, cut from `main` at `0daa4b2` |
-| Commits | 2 on top of `0daa4b2` (`e806a02` identity, this research commit) |
+| Commits | 3 on top of `0daa4b2` (`e806a02` identity, `d564de9` research, this plan commit) |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | no `plan.md` yet |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-proc-lookup/research.md` | raw native vs Rosetta `/proc` tables, health-probe and `docker exec` ppids, candidate table, executed kill test, test design, proposed phases |
-| `context/changes/portal-proc-lookup/change.md` | frontmatter only: `status: preparing`, `updated` |
+| `context/changes/portal-proc-lookup/plan.md` | full plan: Phase 1 (tdd) ppid predicate + executable fixture tests; Phase 2 (impl) native arm64 and Rosetta container proofs, runbook § 16, seam sweep; `## Autonomous decisions`; `## Progress` |
+| `context/changes/portal-proc-lookup/plan-brief.md` | two-page brief |
+| `context/changes/portal-proc-lookup/change.md` | frontmatter `status: planned`, `updated: 2026-11-13` |
 | `context/changes/portal-proc-lookup/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `docker build -t pplookup-arm64:local .` (native arm64, no `--platform`) | exit 0 |
-| `/proc` dump via `docker exec` in native and Rosetta portal containers (smoke's `portal_flags`) | server pid 7, ppid 1 in both; cmdline native `next-server (v\0`, Rosetta `node\0--no-opt\0-r\0/proc/.reset\0server.js\0`; exec'd reader ppid 0 |
-| old last-argument lookup (count) | native exit 1, Rosetta exit 0 (reproduces the `Deploy` failure natively) |
-| healthcheck process table | `/bin/sh` ppid 0, probe `node` ppid = sh pid (19), both architectures |
-| kill test with ppid criterion (scratch script, smoke flags + health flags) | arm64 and amd64: `stopped pid=7`, `exited after 102s code=137 health=unhealthy` |
-| `scripts/image-smoke.sh pplookup-arm64:local` | exit 1 at `FAIL: yt-dlp does not run` (`rosetta error: failed to open elf at /lib64/ld-linux-x86-64.so.2`): full native smoke impossible here |
-| cleanup | all `pplookup-*` containers, the `pplookup-net` network and the `pplookup-arm64:local` image removed; `ai-digest:local` (maintainer's amd64 image) only used, not changed |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) on `d564de9` | `Test Files 58 passed (58)`, `Tests 1354 passed (1354)` — the plan's baseline |
+| `scripts/ci-local.sh --log 11ab01ace1cc82efef255128d9300f0bb9750bdd image` | contains `PASS: portal health kills a hung server (exit 137)` and `ALL PASSED` (cited by rows 2.7, 2.10) |
+| `.ci-local/11ab01a…/ops-check.log`, `gate.log` | `PASS: systemd units installed and verified`, `ALL PASSED`; `Test Files 58 passed (58)` (rows 2.8, 2.9) |
+| `gh run view 43416931216` jobs and `--log` | job `build` step `Smoke` failure, `Push` skipped, job `deploy` skipped; Smoke log `PASS: portal healthy under the server flags` then `FAIL: cannot stop the portal server process (no /proc entry ending in server.js)` (row 2.10) |
+| `metadata-guard.mjs mark-planned` | `{"changed":true}` |
+| roadmap sync | `context/foundation/roadmap.md` has no `portal-proc-lookup` (non-roadmap fix), untouched |
+| Success Criteria ↔ Progress | Phase 1: 6 ↔ 6, Phase 2: 10 ↔ 10 |
 
-Research-only step: lint, typecheck, Vitest, build and smoke not run (no code changed). Native amd64 not observed (inferred equal to native arm64; authoritative proof stays the post-merge `Deploy` `build` smoke).
+Docs-only step: lint, typecheck, build, smoke not run (no code changed).
 
 ## 4. Next command
 
-`/10x-plan portal-proc-lookup`
+`/10x-plan-review portal-proc-lookup`
 
 ## 5. Open
 
-- Plan: phase 1 Driver `tdd` — executable tests in `deploy/systemd/ai-digest-run.test.ts` running the real `health_js`/`stop_js` bytes against fixture `/proc` trees (both cmdline forms, probe `sh`/`node`, `docker exec` reader, `self`), red on today's predicate; then the ppid predicate in `mode_portal` `health_js`, `scripts/image-smoke.sh` `health_js` and `stop_js` (exactly one match, new `fail` text); replace the two grep tests pinning `server.js`. Phase 2 Driver `impl` (verification; may fold in): native arm64 scratch run of the portal section + amd64 `scripts/image-smoke.sh`. `Full e2e in phase gate: no`.
-- Residual risk (inferred): an orphaned probe `node` reparented to docker-init would also match ppid 1; `health_js` would kill it too (harmless), a strict `stop_js` would fail loudly with `matched=…`.
-- Superseded statement kept: archived `portal-backup-watch` impl-review F1 "natively the cmdline is `node server.js`" is contradicted by this research (archive not edited).
-- `main` stays undeployable until this ships; production on `d2e4ab3` (inherited, not observed).
+- Native amd64 is proved only after the merge: row 2.10 `[reviewer] (Deploy at ship)` — `scripts/prod-deploy.sh wait <merge sha>` exit 0 plus `gh run view <run> --log` of job `build`, step `Smoke`. `main` stays undeployable until then; production on `d2e4ab3` (inherited, not observed).
+- CI-at-ship rows 2.7–2.9 (ci-local `image`, `ops-check`, `gate` on the PR head).
+- Residual risk: an orphan reparented to docker-init also has ppid 1 (`health_js` kills it too; `stop_js` fails with `matched=…`).
+- Human: the hung-server drill after runbook § 16 stays row 4.11 of the archived `portal-backup-watch` plan; Phase 2 changes its runbook text in `deploy/README.md` § 16 "Nadzór portalu".
+- Archived `portal-backup-watch` impl-review F1 ("natively the cmdline is `node server.js`") is wrong; corrected in `change.md`, archive not edited.
 
 ## 6. Autonomous decisions
 
-- Chosen criterion ppid==1 && pid!=1 over comm prefix, exe, and either-cmdline-form matching. Why: the only predicate identical across native and Rosetta that reads nothing Next or Rosetta controls; observed on four process tables. Would change: the server spawning children or a container layout without `--init`.
-- Rejected dropping `--init` (server as PID 1): the health command could not SIGKILL its namespace's init. Would change: a different hung-server strategy (e.g. external watchdog), out of this fix's scope.
-- Used the maintainer's existing amd64 `ai-digest:local` image read-only for the Rosetta side instead of rebuilding amd64 (avoids `--platform` on shared base images, profile § 8). Would change: that image being from a different Dockerfile than the branch (portal layout same since F-01; acceptable for a process-table check).
-- No portal-only mode added to the smoke in the proposal (contract change not needed for the fix). Would change: the plan wanting a repeatable native pre-merge gate.
-- No subagents: a narrow single-area question; reproduction needed sequential Docker runs.
+- Complexity LOW, 0 questions, two phases as research proposed. Rejected: one merged phase. Why: the container proofs need the committed bytes and are slow; separating them keeps Phase 1's gate fast. Would change: plan review asking to fold Phase 2 in.
+- `stop_js` strict (exactly one match), `health_js` kills every match. Why: the smoke must prove what it stopped; the health command must never be blocked by a stray match. Would change: an observed orphaned probe.
+- Pre-merge amd64 proof via `docker buildx build --platform linux/amd64 -t ad-pplookup-amd64:local --load .` + `scripts/image-smoke.sh`, not `scripts/ci-local.sh --no-status` (it refuses a commit unknown to GitHub; the branch is unpushed) and not `ai-digest:local` (maintainer's tag). Would change: the branch being pushed before implement.
+- No portal-only native smoke mode and no native ci-local job (would fire the `gated-server-deploy` "Reduced-env smoke" follow-up; the `Deploy` smoke is native). Would change: the fix failing in `Deploy` again.
+- No PRD text contradicted, so no `[human]` decision row; no profile change (the ci-local emulation-limit note is the orchestrator's).
