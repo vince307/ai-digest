@@ -1,10 +1,10 @@
 ---
 change_id: portal-backup-watch
 title: Nadzór zdrowia portalu i kopii bazy między deployami
-status: impl_reviewed
+status: archived
 created: 2026-11-13
 updated: 2026-11-13
-archived_at: null
+archived_at: 2026-11-13T11:18:10Z
 ---
 
 ## Notes
