@@ -4,6 +4,7 @@
 #   list          snapshot names, oldest first
 #   get <name>    a tar stream of /opt/ai-digest/backups/<name> on stdout
 #   ack <name>    writes the pull stamp /var/lib/ad-backup/last-pull (epoch seconds, replaced atomically)
+#   (every verb also leaves one `pull: …` result line in the journal, tag ad-backup; `ssh ad-ops runs` shows them)
 # The account can read the root-owned store through its group (root:ad-backup, 0750/0640) and cannot write or delete it.
 # Splits SSH_ORIGINAL_COMMAND into words, rejects anything outside a small character set and every name that is not an
 # exact snapshot name; no word ever reaches a shell. Installed to /usr/local/sbin by deploy/ops/install-ops.sh.
@@ -28,6 +29,12 @@ ad-backup commands:
   ack <name>   record that the snapshot is held and verified (pull stamp)
   help         this list
 EOT
+}
+
+# note: one result line in the journal (tag ad-backup). Callers pass fixed words, NAME_RE-validated names and integers
+# only. A failing logger never changes a verb's output or exit code, and its stdout never enters the get tar stream.
+note() {
+  logger -t ad-backup -- "pull: $1" >/dev/null 2>&1 || true
 }
 
 reject() {
@@ -59,6 +66,7 @@ snapshot_name() {
 
 need_store() {
   [[ -d "$STORE" ]] || {
+    note "store missing verb=$verb"
     echo "ad-backup: store missing" >&2
     exit 3
   }
@@ -72,23 +80,35 @@ case "$verb" in
   list)
     ((${#words[@]} == 1)) || reject "list takes no arguments"
     need_store
-    find "$STORE" -mindepth 1 -maxdepth 1 -type d -name 'ai-digest-????????T??????Z' -exec basename {} \; | sort |
+    names="$(find "$STORE" -mindepth 1 -maxdepth 1 -type d -name 'ai-digest-????????T??????Z' -exec basename {} \; | sort |
       while IFS= read -r n; do
         if [[ "$n" =~ $NAME_RE ]]; then echo "$n"; fi
-      done
+      done)"
+    if [[ -n "$names" ]]; then echo "$names"; fi
+    note "list n=$(printf '%s' "$names" | grep -c . || true)"
     ;;
   get)
     need_store
     snapshot_name
-    exec tar -C "$STORE" -cf - "${words[1]}"
+    # No exec: the result line is written after tar ends, and tar's exit code is the verb's.
+    rc=0
+    tar -C "$STORE" -cf - "${words[1]}" || rc=$?
+    note "get name=${words[1]} rc=$rc"
+    exit "$rc"
     ;;
   ack)
     need_store
     snapshot_name
-    tmp="$(mktemp "$STATE/.last-pull.XXXXXX")"
-    chmod 644 "$tmp"
-    date +%s >"$tmp"
-    mv -f "$tmp" "$STATE/last-pull"
+    step_failed() {
+      note "ack failed step=$1"
+      [[ -z "${tmp:-}" ]] || rm -f "$tmp" 2>/dev/null || true
+      exit 3
+    }
+    tmp="$(mktemp "$STATE/.last-pull.XXXXXX")" || step_failed mktemp
+    chmod 644 "$tmp" || step_failed chmod
+    date +%s >"$tmp" || step_failed write
+    mv -f "$tmp" "$STATE/last-pull" || step_failed mv
+    note "ack name=${words[1]}"
     echo "acked=${words[1]}"
     ;;
   *)

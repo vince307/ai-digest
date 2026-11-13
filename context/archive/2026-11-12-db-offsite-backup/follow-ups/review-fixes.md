@@ -34,3 +34,5 @@ Trigger: a separate uid for the engine (S-07 follow-up of `deploy/README.md` § 
 
 `publish_backup` copies and hashes the staged files without a size cap; a huge or sparse `data/ai-digest.db` holds the run lock until `TimeoutStartSec=20min` and doubles on the shared disk (plan Known risks F7). Add a cap (e.g. 10× the previous snapshot or a fixed MB limit) before and after the copy.
 Trigger: database > 50 MB (same as § 3) or a backup unit timeout
+
+Update 2026-11-13 (portal-backup-watch): the after-setup alarm is in (`backup=not-enabled after-setup` once a stamp exists, exit at least 1). The never-enabled case (no stamp) stays silent and open.

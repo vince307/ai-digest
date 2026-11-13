@@ -31,7 +31,7 @@ ad-ops commands:
   help                 this list
   status               app_tag (from deploy.env), image, image_present, proxy_file (none|set|invalid),
                        portal, portal_active, portal_tag, portal_health
-  runs                 the four schedule timers (enabled, active, next, last) and the last wrapper run: lines of the journal
+  runs                 the four schedule timers (enabled, active, next, last), the last wrapper run: lines and the last 10 pull: lines of the pull account
   probe-transcripts    transcript probe: fixed videos, both mechanisms
                        exit codes: 0 all ok, 1 the probe ran and some pair is not ok, 2 usage, 3 the probe did not run
 EOT
@@ -248,9 +248,10 @@ cmd_status() {
   portal_state
 }
 
-# Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only the wrapper's own identity lines
-# (`run: mode=<daily|friday|check|backup|alert> `) are printed, printable characters only, 300 characters each; engine output,
-# including raw error text at a line start, never matches.
+# Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only two kinds of line are printed:
+# the wrapper's own identity lines (`run: mode=<daily|friday|check|backup|alert> `) and the pull account's result lines
+# (`pull: <list|get|ack|store> `), printable characters only, 300 characters each; engine output, including raw error text
+# at a line start, never matches.
 cmd_runs() {
   local t props line en ac nx lt
   for t in ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer ai-digest-backup.timer; do
@@ -272,6 +273,10 @@ cmd_runs() {
   done
   run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null |
     grep -E '^run: mode=(daily|friday|check|backup|alert) ' | tail -n 30 | tr -cd '[:print:]\n' | cut -c1-300 || true
+  # The pull account's result lines (deploy/ops/ad-backup `note`): fixed words, validated names and integers only; a
+  # `rejected …` line carries client text and is never matched.
+  run journalctl -t ad-backup --since -14d -o cat --no-pager 2>/dev/null |
+    grep -E '^pull: (list|get|ack|store) ' | tail -n 10 | tr -cd '[:print:]\n' | cut -c1-300 || true
 }
 
 # Fixed probe: no caller input reaches docker. The hardening flags match scripts/image-smoke.sh (`hard`), except

@@ -8,7 +8,7 @@
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
-# Portal checks (F-01): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) on an --internal network; a second container fetches /api/health, / and a static asset, then Docker reports it healthy.
+# Portal checks (F-01): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) on an --internal network; a second container fetches /api/health, / and a static asset, then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
 # Backup check (F-02): build-digest then backup under the server container flags; the staged snapshot holds SHA256SUMS and the database.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
@@ -205,10 +205,10 @@ ok "probe-transcripts through a fake proxy: both mechanisms CONNECT www.youtube.
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
-  --memory 512m --cpus 1 --pids-limit 256 --entrypoint node -w /app/portal
+  --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
   -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
 # shellcheck disable=SC2016 # JavaScript, not shell
-health_js='fetch("http://127.0.0.1:3000/api/health").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))'
+health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const a=fs.readFileSync("/proc/"+d+"/cmdline","utf8").split("\0");if(d!=="1"&&a[a.length-2]==="server.js")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
 docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
 docker run -d --name "$pname" --network "$pnet" "${portal_flags[@]}" \
   --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s \
@@ -251,4 +251,16 @@ for _ in $(seq 1 30); do
 done
 [ "$state" = healthy ] || fail "portal health is '$state', expected healthy: $(docker logs "$pname" 2>&1 | tail -n 5)"
 ok "portal healthy under the server flags"
+# A hung server (SIGSTOP, never PID 1) is killed by the health command itself: the container exits 137.
+# shellcheck disable=SC2016 # JavaScript, not shell
+stop_js='let k=0;for(const d of require("fs").readdirSync("/proc"))try{const a=require("fs").readFileSync("/proc/"+d+"/cmdline","utf8").split("\0");if(d!=="1"&&a[a.length-2]==="server.js"){process.kill(+d,"SIGSTOP");k++}}catch{}process.exit(k?0:1)'
+docker exec "$pname" node -e "$stop_js" || fail "cannot stop the portal server process (no /proc entry ending in server.js)"
+hung_code=""
+for _ in $(seq 1 120); do
+  [ "$(docker inspect --format '{{.State.Running}}' "$pname" 2>/dev/null)" = false ] && break
+  sleep 2
+done
+hung_code="$(docker inspect --format '{{.State.ExitCode}}' "$pname" 2>/dev/null)" || fail "cannot read the hung portal exit code"
+[ "$hung_code" = 137 ] || fail "the hung portal container exited $hung_code, expected 137"
+ok "portal health kills a hung server (exit 137)"
 echo "ALL PASSED"

@@ -10,18 +10,21 @@
 #           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
-#   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), then check-sent (Fri-Sun) or
-#           check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
+#   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
+#           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
+#           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s), then check-sent
+#           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
-#           SIGTERM reaches it; published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke), no
+#           SIGTERM reaches it; `--init` keeps PID 1 off the server and the health command kills a hung server (exit 137,
+#           systemd restarts it); published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke), no
 #           secrets.env, no volume, no lock; exit 3 on no valid APP_TAG or an absent image
 #   backup  F-02: the engine `backup` command (no secrets, no proxy; lock wait 600 s, step timeout 300 s), then the root-side
 #           publish of its snapshot from $APP_DIR/root/backup-staging (written by uid 1000, so untrusted) into the root-owned
 #           $APP_DIR/backups/<name> (root:ad-backup, 0750/0640): fixed names only, regular files only, SHA256SUMS validated
 #           against the copied file set before sha256sum sees it; keeps the newest 7; stamp $APP_DIR/last-backup-ok. Any
 #           publish refusal is exit 3 with no stamp. The check reports backup and pull freshness only when
-#           ai-digest-backup.timer is enabled (`backup=not-enabled` otherwise, never an alarm)
+#           ai-digest-backup.timer is enabled (`backup=not-enabled` otherwise, an alarm only when a stamp already exists)
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
 # Exit: the worst step exit (0/1/2; daily on an alert: at least 2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
 # missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
@@ -304,7 +307,7 @@ HARDEN=(--pull never --read-only
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
-  --memory 512m --cpus 1 --pids-limit 256 --entrypoint node -w /app/portal
+  --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
   -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
 
 add_reason() {
@@ -506,7 +509,7 @@ mode_backup() {
 
 # mode_portal: one long-running container, no lock and no secrets (it never touches the database).
 mode_portal() {
-  local health_js='fetch("http://127.0.0.1:3000/api/health").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))'
+  local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const a=fs.readFileSync("/proc/"+d+"/cmdline","utf8").split("\0");if(d!=="1"&&a[a.length-2]==="server.js")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
   resolve_tag
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   local -a args=(docker run --rm --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
@@ -516,6 +519,8 @@ mode_portal() {
     run "${args[@]}"
     finish 0
   fi
+  # health_js: a hung server is killed by its own health command (3 failures in a row after the first success), so the
+  # container exits 137 and systemd restarts the unit with one alert mail; --init keeps PID 1 off the server.
   # exec replaces the shell: docker run proxies SIGTERM, and the exit code is the container's.
   FINISHED=1
   exec "${args[@]}"
@@ -569,11 +574,48 @@ stamp_line() {
   echo "run: mode=check $label=$((age / 3600))h"
 }
 
+# portal_line: the portal is watched only once the maintainer enabled its unit (runbook § 16). Prints one line from fixed
+# sets (never raw output) and returns non-zero unless the unit is active, the container healthy and on this deploy's
+# image. While the unit is activating or the health is `starting` it re-reads every 5 s, at most 12 times.
+portal_line() {
+  local out en ac health img i
+  out="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
+  en="${out%%$'\n'*}"
+  if [[ "$en" != enabled ]]; then
+    echo "run: mode=check portal=not-enabled"
+    return 0
+  fi
+  for ((i = 0; ; i++)); do
+    out="$(systemctl is-active ai-digest-portal.service 2>/dev/null || true)"
+    ac="${out%%$'\n'*}"
+    case "$ac" in active | inactive | failed | activating) ;; *) ac=other ;; esac
+    out="$(run docker inspect -f '{{.State.Health.Status}}' ai-digest-portal 2>/dev/null || true)"
+    health="${out%%$'\n'*}"
+    case "$health" in healthy | starting | unhealthy) ;; *) health=none ;; esac
+    if { [[ "$ac" == activating || "$health" == starting ]]; } && ((i < 12)); then
+      run sleep 5
+      continue
+    fi
+    break
+  done
+  out="$(run docker inspect -f '{{.Config.Image}}' ai-digest-portal 2>/dev/null || true)"
+  img="${out%%$'\n'*}"
+  if [[ -z "$img" ]]; then
+    img=none
+  elif [[ "$img" == "$IMAGE:$TAG" ]]; then
+    img=current
+  else
+    img=other
+  fi
+  echo "run: mode=check portal=enabled active=$ac health=$health image=$img"
+  [[ "$ac" == active && "$health" == healthy && "$img" == current ]]
+}
+
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
 # about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
-# daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + image inspect/rm and systemctl calls stay
-# under the unit's TimeoutStartSec=10min; keep that sum when changing either number.
+# daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) = 510 s
+# plus image inspect/rm and systemctl calls stay under the unit's TimeoutStartSec=10min; keep that sum when changing either number.
 mode_check() {
   local wd live=0
   resolve_tag
@@ -588,8 +630,15 @@ mode_check() {
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || live=1
     stamp_line "$PULL_STAMP" pull_ok 72 ad-backup || live=1
   else
-    echo "run: mode=check backup=not-enabled"
+    # A stamp left by an earlier backup or pull means the timer was set up and then disabled: that is an alarm.
+    if [[ -e "$APP_DIR/last-backup-ok" || -L "$APP_DIR/last-backup-ok" || -e "$PULL_STAMP" || -L "$PULL_STAMP" ]]; then
+      echo "run: mode=check backup=not-enabled after-setup"
+      live=1
+    else
+      echo "run: mode=check backup=not-enabled"
+    fi
   fi
+  portal_line || live=1
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7) step check-sent no no 120 check-sent ;;
