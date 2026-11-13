@@ -13,7 +13,16 @@ import type { ItemListOk } from "../../core/status/items";
 export function Filters({ query, list }: { query: ItemQuery; list: Pick<ItemListOk, "sources" | "weeks" | "tags"> }) {
   const weekValues = list.weeks.map((w) => w.week);
   return (
-    <form method="get" action="/items" role="search" aria-label="Filtry materiałów" className="mb-8 space-y-4">
+    // The key remounts the form when the query changes: „Wyczyść filtry” is a soft navigation, and uncontrolled
+    // fields keep their last value unless the element is new (defaultValue applies on mount only).
+    <form
+      key={JSON.stringify(query)}
+      method="get"
+      action="/items"
+      role="search"
+      aria-label="Filtry materiałów"
+      className="mb-8 space-y-4"
+    >
       <label htmlFor="items-q" className="block text-small">
         <span className="mb-2 block text-text-muted">Szukaj w archiwum</span>
         <Input

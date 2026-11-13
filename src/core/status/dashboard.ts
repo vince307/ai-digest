@@ -11,7 +11,7 @@ import { portalLog, type LogDeps } from "../portal/log";
 import { postsDeferred } from "../summarise/batch";
 import { blogLabel } from "../summarise/blog-label";
 import { engineRoot } from "./engine-root";
-import { digestCounts, itemVerdict } from "./verdict";
+import { digestCounts, readyEntryVerdict } from "./verdict";
 
 export type SourceStateWord = "ok" | "failed" | "empty" | "never";
 
@@ -45,10 +45,7 @@ export interface EngineStatus {
   lastDigest: { week: string; builtAt: string; sentAt: string | null; send: DigestSendState } | null;
 }
 
-export type EngineStatusResult =
-  | EngineStatus
-  | { state: "busy" }
-  | { state: "unavailable"; reason: string };
+export type EngineStatusResult = EngineStatus | { state: "busy" } | { state: "unavailable"; reason: string };
 
 export interface StatusDeps extends ReadOnlyDeps {
   log?: LogDeps;
@@ -67,7 +64,11 @@ function report(result: { state: "busy" | "unavailable"; reason: string }, deps:
  * Everything the dashboard renders, from the engine's own store calls (never a second copy of a rule) in one
  * synchronous read pass over a read-only handle. Never throws.
  */
-export function readEngineStatus(env: Record<string, string | undefined>, now: Date, deps: StatusDeps = {}): EngineStatusResult {
+export function readEngineStatus(
+  env: Record<string, string | undefined>,
+  now: Date,
+  deps: StatusDeps = {},
+): EngineStatusResult {
   const root = engineRoot(env);
   if (root === null) return { state: "unavailable", reason: "not_configured" };
   const fail = (f: OpenFailure): EngineStatusResult => {
@@ -88,7 +89,11 @@ export function readEngineStatus(env: Record<string, string | undefined>, now: D
     const transcripts = createTranscriptStore(db);
     const summaries = createSummaryStore(db);
     const digests = createDigestStore(db);
-    const health = new Map(createSourceHealthStore(db).list().map((r) => [r.source, r]));
+    const health = new Map(
+      createSourceHealthStore(db)
+        .list()
+        .map((r) => [r.source, r]),
+    );
     const sourceState = (source: string, kind: "youtube" | "blog", label: string): SourceState => {
       const h = health.get(source);
       return {
@@ -105,12 +110,7 @@ export function readEngineStatus(env: Record<string, string | undefined>, now: D
     const waitingPosts = summaries.waitingPosts().length;
     const eligible = digests.eligible(now);
     const counts = {
-      ...digestCounts(eligible, (r) =>
-        itemVerdict(
-          { kind: "ready", section: r.section, cause: r.section === "no_transcript" ? "transcript" : "summary" },
-          r.section === "no_transcript" ? undefined : summaries.get(r.id)?.summary,
-        ),
-      ),
+      ...digestCounts(eligible, (r) => readyEntryVerdict(r, (id) => summaries.get(id)?.summary)),
       invalid: eligible.invalid.length,
     };
     const latest = digests.latest();

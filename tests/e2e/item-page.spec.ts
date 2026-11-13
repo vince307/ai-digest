@@ -52,6 +52,12 @@ test("items-browse-matches-engine: an unknown or malformed id answers 404 with t
   }
   const ok = await request.get(item(SEED_ITEMS.exhausted.id), { maxRedirects: 0 });
   expect(ok.status()).toBe(200);
+  // Only the proxy chooses the item copy: a client sending its header on another unknown path gets the generic copy.
+  const spoof = await request.get("/no-such-page", { maxRedirects: 0, headers: { "x-ai-digest-item-missing": "1" } });
+  expect(spoof.status()).toBe(404);
+  const spoofBody = await spoof.text();
+  expect(spoofBody).toContain("Nie ma takiej strony");
+  expect(spoofBody).not.toContain("Nie ma takiego materiału");
 
   const response = await page.goto("/items/doesNotExist1");
   expect(response?.status()).toBe(404);

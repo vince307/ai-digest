@@ -7,7 +7,7 @@ import { openReadOnly } from "../../../src/core/db/read-only";
 import { createSummaryStore } from "../../../src/core/db/summaries";
 import { createTranscriptStore } from "../../../src/core/db/transcripts";
 import { engineDbPath } from "../../../src/core/paths";
-import { digestCounts, itemVerdict } from "../../../src/core/status/verdict";
+import { digestCounts, readyEntryVerdict } from "../../../src/core/status/verdict";
 
 const opened = openReadOnly(engineDbPath(process.argv[2] ?? ""), engineMigrationsDir);
 if (!opened.ok) {
@@ -20,10 +20,7 @@ try {
   const summaries = createSummaryStore(db);
   const eligible = createDigestStore(db).eligible(now);
   const { watch, skim, skip, withoutVerdict } = digestCounts(eligible, (r) =>
-    itemVerdict(
-      { kind: "ready", section: r.section, cause: r.section === "no_transcript" ? "transcript" : "summary" },
-      r.section === "no_transcript" ? undefined : summaries.get(r.id)?.summary,
-    ),
+    readyEntryVerdict(r, (id) => summaries.get(id)?.summary),
   );
   const out = {
     watch,

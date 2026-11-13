@@ -13,6 +13,18 @@ const OPEN_PATHS = new Set(["/login", "/login/verify", "/api/health", "/api/heal
 const redirectTo = (request: NextRequest, location: string) =>
   NextResponse.redirect(new URL(location, request.url), 307);
 
+// The item-missing header is the proxy's own signal to the not-found UI; one sent by the client is dropped, so only
+// the proxy's rewrite below can choose the item copy (impl-review F2).
+const pass = (request: NextRequest) => {
+  // The rewrite target keeps it, in case the rewritten request meets the proxy again (`itemRouteDecision`).
+  if (!request.headers.has(ITEM_MISSING_HEADER) || request.nextUrl.pathname === ITEM_MISSING_PATH) {
+    return NextResponse.next();
+  }
+  const headers = new Headers(request.headers);
+  headers.delete(ITEM_MISSING_HEADER);
+  return NextResponse.next({ request: { headers } });
+};
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const cfg = readSessionConfig(process.env);
@@ -21,7 +33,7 @@ export function proxy(request: NextRequest) {
   const signedIn = token !== "" && hasSession(process.env, token);
 
   if (pathname === "/login") {
-    return signedIn ? redirectTo(request, "/") : NextResponse.next();
+    return signedIn ? redirectTo(request, "/") : pass(request);
   }
   if (signedIn) {
     // Under Cache Components a page-level notFound() keeps status 200 (Next docs, loading.md "Status codes"), so the
@@ -37,9 +49,9 @@ export function proxy(request: NextRequest) {
       headers.set(ITEM_MISSING_HEADER, "1");
       return NextResponse.rewrite(url, { request: { headers } });
     }
-    return NextResponse.next();
+    return pass(request);
   }
-  if (OPEN_PATHS.has(pathname)) return NextResponse.next();
+  if (OPEN_PATHS.has(pathname)) return pass(request);
 
   if (pathname === "/api" || pathname.startsWith("/api/")) return new NextResponse(null, { status: 401 });
   const next = safeNextPath(`${pathname}${search}`);

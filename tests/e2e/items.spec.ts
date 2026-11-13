@@ -135,9 +135,8 @@ test("items-browse-matches-engine: each filter narrows to the engine's ids and �
 
   await page.getByRole("link", { name: "Wyczyść filtry" }).click();
   expect(await listedIds(page, expected.all)).toEqual(expected.all.ids);
-  // The clear link is a soft navigation: the uncontrolled selects keep their last value, so start the next filter
-  // from a fresh form (handoff finding, not asserted here).
-  await page.goto("/items");
+  // The clear link is a soft navigation; the form must reset with the list (impl-review F1), not keep „Bez werdyktu”.
+  await expect(filters.getByLabel("Werdykt")).toHaveValue("");
 
   // A digest week, the unclaimed group and a source by handle.
   await filters.getByLabel("Tydzień").selectOption(expected.all.weekValues[0]!);
@@ -162,4 +161,5 @@ test("items-browse-matches-engine: each filter narrows to the engine's ids and �
 
   await page.getByRole("link", { name: "Wyczyść filtry" }).click();
   expect(await listedIds(page, expected.all)).toEqual(expected.all.ids);
+  await expect(filters.getByLabel("Szukaj w archiwum")).toHaveValue("");
 });
