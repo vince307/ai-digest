@@ -509,7 +509,7 @@ mode_backup() {
 
 # mode_portal: one long-running container, no lock and no secrets (it never touches the database).
 mode_portal() {
-  local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const a=fs.readFileSync("/proc/"+d+"/cmdline","utf8").split("\0");if(d!=="1"&&a[a.length-2]==="server.js")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
+  local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
   resolve_tag
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   local -a args=(docker run --rm --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
@@ -520,7 +520,9 @@ mode_portal() {
     finish 0
   fi
   # health_js: a hung server is killed by its own health command (3 failures in a row after the first success), so the
-  # container exits 137 and systemd restarts the unit with one alert mail; --init keeps PID 1 off the server.
+  # container exits 137 and systemd restarts the unit with one alert mail; --init keeps PID 1 off the server and makes
+  # the server the only child of PID 1, which is how health_js finds it (stat ppid, never cmdline: Next's process.title
+  # rewrites it natively).
   # exec replaces the shell: docker run proxies SIGTERM, and the exit code is the container's.
   FINISHED=1
   exec "${args[@]}"
