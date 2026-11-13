@@ -817,7 +817,7 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Manual
 
-- [ ] 5.9 [visual] Data present, source failing, waiting counts, no run recorded, engine data unavailable, busy (or not captured with reason), loading at 1280 px and ~400 px against the kit Dashboard frame
+- [x] 5.9 [visual] Data present, source failing, waiting counts, no run recorded, engine data unavailable, busy (or not captured with reason), loading at 1280 px and ~400 px against the kit Dashboard frame — b546139, reviews/visual-review.md
 - [ ] 5.10 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 incl. the 05:00/06:00 schedule and the nav
 - [ ] 5.11 [human] Confirm deviations: latest run per kind only, own read-only pragmas, rw data mount, runs.db separate and not backed up, fixed schedule, backup runs not shown
 - [x] 5.12 [reviewer] No client component importing src/core; requireSession first; no raw hex; one role=status; metadata ≥ 14 px; targets ≥ 44 px — 859e7a0
