@@ -781,7 +781,7 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Manual
 
-- [ ] 3.7 [visual] Login idle, pending, link sent, throttled, not configured, verify confirm, invalid/used link, logged-in shell with logout at 1280 px and ~400 px
+- [x] 3.7 [visual] Login idle, pending, link sent, throttled, not configured, verify confirm, invalid/used link, logged-in shell with logout at 1280 px and ~400 px — visual gate 2026-11-13, `reviews/visual-review.md`; fix `456b286` (focus ring, dead-link state)
 - [ ] 3.8 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–6 incl. the login mail
 - [x] 3.9 [reviewer] No src/core import in client files; actions re-check the session; no raw hex; health handler unchanged — impl-review 2026-11-13
 

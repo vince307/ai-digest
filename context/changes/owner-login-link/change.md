@@ -71,6 +71,12 @@ DESIGN-GAPs (kit has no view or copy; never invented — each gets a `DESIGN-GAP
 6. logout control and its placement (the `TopNav` has no account/logout element).
 The plan picks the minimal neutral wording for 1–6 and marks each; the maintainer may supply copy later.
 
+Kit deviation (visual gate 2026-11-13, `456b286`): the kit's own `Button` breaks `designs/DESIGN.md` („Focus: 2px
+accent outline, 3px offset”; focus outlines must not animate): under Tailwind 4 `outline-none` leaves
+`--tw-outline-style: none`, so no ring shows, and `transition-colors` fades `outline-color` in over 120 ms. The copy in
+`src/components/ui/button.tsx` adds `focus-visible:outline-solid focus-visible:transition-none` and says so in its
+header; `designs/` is untouched (the designer may fix the kit the same way).
+
 ### Migration expected?
 
 **Yes**, `src/core/db/migrations/0009_<name>.sql` (profile § 4: forward-only, one transaction per file, numbered
