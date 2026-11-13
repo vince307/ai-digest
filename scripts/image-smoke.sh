@@ -208,7 +208,7 @@ portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
   -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
 # shellcheck disable=SC2016 # JavaScript, not shell
-health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{if(fs.readFileSync("/proc/"+d+"/cmdline","utf8").split("\0")[1]==="server.js")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
+health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const a=fs.readFileSync("/proc/"+d+"/cmdline","utf8").split("\0");if(d!=="1"&&a[a.length-2]==="server.js")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
 docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
 docker run -d --name "$pname" --network "$pnet" "${portal_flags[@]}" \
   --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s \
@@ -253,8 +253,8 @@ done
 ok "portal healthy under the server flags"
 # A hung server (SIGSTOP, never PID 1) is killed by the health command itself: the container exits 137.
 # shellcheck disable=SC2016 # JavaScript, not shell
-stop_js='for(const d of require("fs").readdirSync("/proc"))try{if(require("fs").readFileSync("/proc/"+d+"/cmdline","utf8").split("\0")[1]==="server.js")process.kill(+d,"SIGSTOP")}catch{}'
-docker exec "$pname" node -e "$stop_js" || fail "cannot stop the portal server process"
+stop_js='let k=0;for(const d of require("fs").readdirSync("/proc"))try{const a=require("fs").readFileSync("/proc/"+d+"/cmdline","utf8").split("\0");if(d!=="1"&&a[a.length-2]==="server.js"){process.kill(+d,"SIGSTOP");k++}}catch{}process.exit(k?0:1)'
+docker exec "$pname" node -e "$stop_js" || fail "cannot stop the portal server process (no /proc entry ending in server.js)"
 hung_code=""
 for _ in $(seq 1 120); do
   [ "$(docker inspect --format '{{.State.Running}}' "$pname" 2>/dev/null)" = false ] && break

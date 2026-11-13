@@ -1159,6 +1159,20 @@ describe("ai-digest-run portal", () => {
     expect(js).toContain("server.js");
   });
 
+  it("finds the server by its last argument, never PID 1, in the health command and in the smoke's SIGSTOP (impl-review)", () => {
+    // Under emulation the server's cmdline is `node --no-opt -r /proc/.reset server.js`, so argv[1] is not server.js;
+    // the last argument is, also natively (`node server.js`). docker-init (PID 1) also ends with server.js.
+    const wrapper = readFileSync(resolve("deploy/systemd/ai-digest-run.sh"), "utf8");
+    const smoke = readFileSync(resolve("scripts/image-smoke.sh"), "utf8");
+    const health = /health_js='([^']*)'/.exec(wrapper)?.[1] ?? "";
+    const stop = /stop_js='([^']*)'/.exec(smoke)?.[1] ?? "";
+    for (const js of [health, stop]) {
+      expect(js).toContain('a[a.length-2]==="server.js"');
+      expect(js).toContain('d!=="1"');
+      expect(js).not.toContain('split("\\0")[1]');
+    }
+  });
+
   it("carries no secrets, volume, host network, Claude env or lock", () => {
     const r = wrap(["portal"]);
     const line = portalRun(r);

@@ -32,9 +32,9 @@ EOT
 }
 
 # note: one result line in the journal (tag ad-backup). Callers pass fixed words, NAME_RE-validated names and integers
-# only. A failing logger never changes a verb's output or exit code.
+# only. A failing logger never changes a verb's output or exit code, and its stdout never enters the get tar stream.
 note() {
-  logger -t ad-backup -- "pull: $1" 2>/dev/null || true
+  logger -t ad-backup -- "pull: $1" >/dev/null 2>&1 || true
 }
 
 reject() {

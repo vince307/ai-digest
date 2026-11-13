@@ -319,7 +319,8 @@ describe("ad-backup result lines (journal tag ad-backup)", () => {
 
   it("a failing logger changes no verb's output or exit code", () => {
     snapshot(OLD);
-    stubTool("logger", "exit 1");
+    // A logger that also writes to stdout must never reach the verb's stdout (the get tar stream).
+    stubTool("logger", "echo logger-noise; echo logger-err >&2; exit 1");
     try {
       const l = shim("list");
       expect([l.code, l.out]).toEqual([0, `${OLD}\n`]);
