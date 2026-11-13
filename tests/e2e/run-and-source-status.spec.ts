@@ -76,7 +76,7 @@ test("dashboard-matches-engine: waiting and digest counts equal what the engine'
   const main = page.getByRole("main");
   const total = e.watch + e.skim + e.skip + e.withoutVerdict;
   await expect(main).toContainText(
-    `${total} nowych · ${e.watch} warto obejrzeć · ${e.skim} przejrzeć · ${e.skip} pomiń · ${e.withoutVerdict} bez werdyktu`,
+    `${total} nowych / ${e.watch} warto obejrzeć / ${e.skim} przejrzeć / ${e.skip} pomiń / ${e.withoutVerdict} bez werdyktu`,
   );
   await expect(main).toContainText(`${e.waitingVideos} czeka na transkrypt`);
   await expect(main).toContainText(`${e.waitingForSummary} czeka na streszczenie`);

@@ -36,7 +36,7 @@ async function Dashboard() {
           </h2>
           {/* DESIGN-GAP: the kit says „fetch daily 07:00”; the timers run 05:00 / 06:00 (change.md DESIGN-GAP 7). */}
           <p className="font-display text-h2">
-            {formatWarsawDay(next)} · <span className="font-mono tabular-nums">{SCHEDULE.fridayAt}</span>
+            {formatWarsawDay(next)} · <span className="tabular-nums">{SCHEDULE.fridayAt}</span>
           </p>
           <p className="mt-1 text-small text-text-muted">
             {SCHEDULE.tz} · pobieranie codziennie o {SCHEDULE.dailyAt} (wg harmonogramu)

@@ -3,14 +3,17 @@ import type { EngineStatus } from "../../core/status/dashboard";
 import { formatWarsaw } from "../../core/status/format";
 import { Num } from "./num";
 
-function join(parts: ReactNode[]): ReactNode {
+/** Joins the terms with `separator`; the counts sentence uses the kit's muted „ / ”, the waiting sentence „ · ”. */
+function join(parts: ReactNode[], separator: ReactNode = " · "): ReactNode {
   return parts.map((p, i) => (
     <Fragment key={i}>
-      {i > 0 && " · "}
+      {i > 0 && separator}
       {p}
     </Fragment>
   ));
 }
+
+const KIT_SEPARATOR = <span className="text-text-muted"> / </span>;
 
 /**
  * What the next digest will hold and what still waits. One bordered block, two sentences.
@@ -82,7 +85,7 @@ export function QueueSentences({ status }: { status: EngineStatus }) {
 
   return (
     <div className="my-8 space-y-2 border-y py-4">
-      <p>{join(digest)}</p>
+      <p>{join(digest, KIT_SEPARATOR)}</p>
       <p className="text-text-muted">{queue.length === 0 ? "Nic nie czeka." : join(queue)}</p>
     </div>
   );

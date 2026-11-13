@@ -1,4 +1,4 @@
-/** A number in the kit's mono face with tabular figures. */
+/** A count as the kit's Dashboard sketch writes it: bold, in the body face, with tabular figures. */
 export function Num({ children }: { children: number }) {
-  return <span className="font-mono tabular-nums">{children}</span>;
+  return <strong className="tabular-nums">{children}</strong>;
 }
