@@ -12,7 +12,7 @@ portal DB opener (throws in the build phase and on a blank root; callers must fa
 | Branch | `feat/owner-login-link`, cut from `main` at `bd96735` |
 | Commits | 6: identity, research, plan, plan review, `88a82ad` phase 1, handoff p1 |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implementing` (unchanged by this step; see §6.5) |
+| `change.md` status | `implementing` (set by this step) |
 | `## Progress` rows remaining | 41 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the handoff commit |
 
@@ -65,4 +65,4 @@ Meta-check: B3 turns the byte-identical case red because the portal track really
 2. Stub-first RED: `portal-auth.ts` stub (throws) gave a non-import failure; the `openDatabase` track case is the natural assertion RED.
 3. `now` parameters are `Date`, throttle windows use strict `>` on ISO text (lexicographic = chronological for UTC `toISOString`). Would change: P2 needing a string clock.
 4. Older unused tokens are invalidated by setting `used_at`, not deleting (kept for audit until `pruneExpired`).
-5. `change.md` status left `implementing` as already set; tdd Setup step 5 needed no edit beyond that. Would change: none.
+5. `change.md` set to `implementing` (it was still `plan_reviewed`).
