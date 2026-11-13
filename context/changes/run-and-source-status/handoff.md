@@ -1,17 +1,17 @@
 # Handoff — `run-and-source-status` (slice S-02)
 
-Written by the visual-gate step of run `2026-11-13-obsfix3-s02`. Every row-5.9 state was captured at 1280 and 400 px against the kit Dashboard frame; two real discrepancies (counts sentence style and separators, mono „06:00”) were fixed in `b546139`; **VISUAL: PASS**. Next is the archive; the E2E counts assertion now expects the kit's „ / ” separators, not „ · ”.
+Written by the visual-gate step of run `2026-11-13-obsfix3-s02`; final pre-merge state written by the archive + ship step (archived to `context/archive/2026-11-13-run-and-source-status/`). Every row-5.9 state was captured at 1280 and 400 px against the kit Dashboard frame; two real discrepancies (counts sentence style and separators, mono „06:00”) were fixed in `b546139`; **VISUAL: PASS**; impl-review `MERGE: CLEAR`. The E2E counts assertion expects the kit's „ / ” separators, not „ · ”.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/run-and-source-status` (cut from `main` at `c1409ce`) |
-| Commits | `1f38a43` … `6e6fbcd` (earlier steps), `b546139` (visual fix), `b2fe6cc` (visual review + screenshots), plus this handoff commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` (unchanged by this step) |
-| `## Progress` rows remaining | 8: 4.7, 4.8 `[reviewer] (CI at ship)`; 4.9, 4.10, 4.11, 5.10, 5.11, 6.6 `[human]` |
-| Working tree | clean after the handoff commit |
+| Commits | `1f38a43` … `6e6fbcd` (earlier steps), `b546139` (visual fix), `b2fe6cc` (visual review + screenshots), `1623cab` (visual handoff), this handoff commit and `chore(archive): close run-and-source-status` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-13-obsfix3-s02/run-log.md` |
+| `change.md` status | `archived` (folder `context/archive/2026-11-13-run-and-source-status/`) |
+| `## Progress` rows remaining | 4.7, 4.8 `[reviewer] (CI at ship)` — ticked by the ship step from the ci-local logs; 4.9, 4.10, 4.11, 5.10, 5.11, 6.6 `[human]` (post-run checklist, not a blocker) |
+| Working tree | clean |
 
 ## 2. Artifacts
 
@@ -43,7 +43,7 @@ All roots, the sink (3104), the kit server (3102), the portal (3101) and the loc
 
 ## 4. Next command
 
-`/10x-archive run-and-source-status`
+`none — shipped`
 
 ## 5. Open
 
@@ -59,3 +59,4 @@ All roots, the sink (3104), the kit server (3102), the portal (3101) and the loc
 3. **One portal root, one engine root per state** through `AI_DIGEST_ENGINE_ROOT`, so one login served all restarts (a single link request beyond Chrome's). Rejected: a fresh `AI_DIGEST_ROOT` per state (a login each). Would change: nothing for the result; `engineRoot` reads that name first.
 4. **Busy reached with a lock on a scratch copy** (`locking_mode=EXCLUSIVE` + `BEGIN EXCLUSIVE` + an uncommitted insert, killed after); the same lock's 1 s busy timeout made the loading fallback observable. Would change: nothing.
 5. **V3–V5 left as observations**: they follow the kit copy or earlier decisions; changing them is a redesign the owner owns. Would change: the owner's row 5.10 answer.
+6. **Archived with 8 open Progress rows** (archive + ship step): 0 automated, 8 manual — 4.7/4.8 are ticked by this ship step from the ci-local logs; the six `[human]` rows are the owner's post-run checklist (deploy smoke, reinstall + § 16, live proof, DESIGN-GAP copy, deviations, test-plan refresh), never a merge blocker under profile § 5. Six done rows without a SHA suffix (4.3, 4.4, 5.1, 5.2, 5.4, 5.6) are gate/break rows proven inside their phase commits; left as they are. Would change: an automated row still open.
