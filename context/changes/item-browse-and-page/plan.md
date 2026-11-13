@@ -480,6 +480,8 @@ retry button. Text rendered as text, never HTML.
 
 #### 2. 404 placement
 
+Variant: C (done: the proxy rewrites to a path no route matches; a rewrite to an existing page keeps status 200, the root `not-found.tsx` renders the item copy through the `x-ai-digest-item-missing` header).
+
 **File**: `src/proxy.ts`, `src/proxy.test.ts` (new: the proxy's item branch with injected `itemExists`/session, or the
 same cases in the existing anon/portal-boundary E2E if the proxy cannot be unit-loaded), `src/app/items/[id]/not-found.tsx`
 
@@ -770,13 +772,13 @@ undo.
 
 #### Automated
 
-- [ ] 5.1 Build, smoke 3100 and the full Playwright suite pass (baseline + delta); ports free
-- [ ] 5.2 404 probe recorded: variant C 404 for unknown and malformed id and 200 for seeded id, or variant B with its reason
-- [ ] 5.3 No better-sqlite3 or SQL in src/app; no use client in items; no AI_DIGEST_E2E_DIR in product files
-- [ ] 5.4 Deliberate breaks (id helper skipped, proxy existence check removed, busy as no) go red and are restored; meta-check recorded
-- [ ] 5.5 Seam sweep done; follow-ups with ≥ 4 Trigger lines; validate-rule-files PASS
-- [ ] 5.6 Scope: diff lists only planned files
-- [ ] 5.7 Local gate green including e2e (baseline + delta)
+- [x] 5.1 Build, smoke 3100 and the full Playwright suite pass (baseline + delta); ports free — aa834b9
+- [x] 5.2 404 probe recorded: variant C 404 for unknown and malformed id and 200 for seeded id, or variant B with its reason — aa834b9
+- [x] 5.3 No better-sqlite3 or SQL in src/app; no use client in items; no AI_DIGEST_E2E_DIR in product files — aa834b9
+- [x] 5.4 Deliberate breaks (id helper skipped, proxy existence check removed, busy as no) go red and are restored; meta-check recorded — aa834b9
+- [x] 5.5 Seam sweep done; follow-ups with ≥ 4 Trigger lines; validate-rule-files PASS — aa834b9
+- [x] 5.6 Scope: diff lists only planned files — aa834b9
+- [x] 5.7 Local gate green including e2e (baseline + delta) — aa834b9
 
 #### Manual
 

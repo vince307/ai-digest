@@ -189,3 +189,10 @@ here too, so one owner answer can settle both slices.
    `proposed` until `/10x-archive`); nothing to commit for the roadmap. Would change: an orchestrator rule to mark
    slices in progress.
 10. **Title from the roadmap outcome**; no intent string was passed. Would change: an owner-supplied intent.
+
+DESIGN-GAP copy chosen in code (phase 5; owner acceptance is plan row 5.9 / 6.7):
+- Gap 7: not found „Nie ma takiego materiału” / „Ten materiał nie istnieje albo nie jest jeszcze na liście.” / „← Materiały”; any other unknown signed-in path „Nie ma takiej strony” / „Ten adres nie istnieje w portalu.”.
+- Gap 4: transcript sentences „Film nie ma napisów.”, „Film jest niedostępny.”, „Film ma ograniczenie wiekowe.”, „Limit prób wyczerpany (3).”; the stored `detail` is not shown (follow-up 5).
+- Gap 5: `verdict_reason` as muted text beside the badge; highlights link to `<url>&t=<s>s` for videos.
+- Gap 3: „tylko fragment wpisu” above the post text; summary failure „Nie udało się podsumować” + „Powód: …”; waiting „W kolejce”.
+- Gap 8: „Otwórz na YouTube” / „Otwórz oryginalny artykuł”, no player or thumbnail.
