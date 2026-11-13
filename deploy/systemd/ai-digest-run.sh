@@ -571,11 +571,48 @@ stamp_line() {
   echo "run: mode=check $label=$((age / 3600))h"
 }
 
+# portal_line: the portal is watched only once the maintainer enabled its unit (runbook § 16). Prints one line from fixed
+# sets (never raw output) and returns non-zero unless the unit is active, the container healthy and on this deploy's
+# image. While the unit is activating or the health is `starting` it re-reads every 5 s, at most 12 times.
+portal_line() {
+  local out en ac health img i
+  out="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
+  en="${out%%$'\n'*}"
+  if [[ "$en" != enabled ]]; then
+    echo "run: mode=check portal=not-enabled"
+    return 0
+  fi
+  for ((i = 0; ; i++)); do
+    out="$(systemctl is-active ai-digest-portal.service 2>/dev/null || true)"
+    ac="${out%%$'\n'*}"
+    case "$ac" in active | inactive | failed | activating) ;; *) ac=other ;; esac
+    out="$(run docker inspect -f '{{.State.Health.Status}}' ai-digest-portal 2>/dev/null || true)"
+    health="${out%%$'\n'*}"
+    case "$health" in healthy | starting | unhealthy) ;; *) health=none ;; esac
+    if { [[ "$ac" == activating || "$health" == starting ]]; } && ((i < 12)); then
+      run sleep 5
+      continue
+    fi
+    break
+  done
+  out="$(run docker inspect -f '{{.Config.Image}}' ai-digest-portal 2>/dev/null || true)"
+  img="${out%%$'\n'*}"
+  if [[ -z "$img" ]]; then
+    img=none
+  elif [[ "$img" == "$IMAGE:$TAG" ]]; then
+    img=current
+  else
+    img=other
+  fi
+  echo "run: mode=check portal=enabled active=$ac health=$health image=$img"
+  [[ "$ac" == active && "$health" == healthy && "$img" == current ]]
+}
+
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
 # about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
-# daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + image inspect/rm and systemctl calls stay
-# under the unit's TimeoutStartSec=10min; keep that sum when changing either number.
+# daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) = 510 s
+# plus image inspect/rm and systemctl calls stay under the unit's TimeoutStartSec=10min; keep that sum when changing either number.
 mode_check() {
   local wd live=0
   resolve_tag
@@ -590,8 +627,15 @@ mode_check() {
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || live=1
     stamp_line "$PULL_STAMP" pull_ok 72 ad-backup || live=1
   else
-    echo "run: mode=check backup=not-enabled"
+    # A stamp left by an earlier backup or pull means the timer was set up and then disabled: that is an alarm.
+    if [[ -e "$APP_DIR/last-backup-ok" || -L "$APP_DIR/last-backup-ok" || -e "$PULL_STAMP" || -L "$PULL_STAMP" ]]; then
+      echo "run: mode=check backup=not-enabled after-setup"
+      live=1
+    else
+      echo "run: mode=check backup=not-enabled"
+    fi
   fi
+  portal_line || live=1
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7) step check-sent no no 120 check-sent ;;

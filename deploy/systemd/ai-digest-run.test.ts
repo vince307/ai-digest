@@ -59,6 +59,18 @@ beforeAll(() => {
       '    if [[ "$2" == ls ]]; then printf \'%s\' "${STUB_IMAGE_LS:-}"; exit 0; fi',
       "    exit 0 ;;",
       "  rm) exit 0 ;;",
+      "  inspect)",
+      '    if [[ -n "${STUB_NO_CONTAINER:-}" ]]; then echo "Error: No such object: x" >&2; exit 1; fi',
+      '    case "$*" in',
+      '      *Health.Status*)',
+      '        n=0; if [[ -f "$STUB_DIR/health-n" ]]; then n="$(cat "$STUB_DIR/health-n")"; fi',
+      '        echo $((n + 1)) >"$STUB_DIR/health-n"',
+      '        IFS=, read -ra seq <<<"${STUB_HEALTH:-healthy}"',
+      '        if ((n >= ${#seq[@]})); then n=$((${#seq[@]} - 1)); fi',
+      '        echo "${seq[$n]}" ;;',
+      '      *Config.Image*) echo "${STUB_PORTAL_IMAGE:-}" ;;',
+      "    esac",
+      "    exit 0 ;;",
       "  run)",
       '    step=""; prev=""; seen=""; interactive=""',
       '    for a in "$@"; do',
@@ -86,6 +98,7 @@ beforeAll(() => {
       "exit 0",
     ].join("\n"),
   );
+  stub("sleep", 'echo "SLEEP $*" >>"$STUB_LOG"\nexit 0');
   stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
   stub("timeout", 'echo "TIMEOUT $*" >>"$STUB_LOG"\nshift 2\nexec "$@"');
   stub("date", 'case "$*" in *%s*) echo "${STUB_EPOCH:-1700000000}" ;; *) echo "${STUB_WEEKDAY:-5}" ;; esac');
@@ -105,8 +118,8 @@ beforeAll(() => {
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
       // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
       'case "$1" in',
-      '  is-enabled) if [[ "$2" == ai-digest-backup.timer ]]; then echo "${STUB_BACKUP_ENABLED:-disabled}"; else echo "${STUB_ENABLED:-enabled}"; fi ;;',
-      '  is-active) if [[ "$2" == ai-digest-backup.timer ]]; then echo "${STUB_BACKUP_ACTIVE:-active}"; else echo "${STUB_ACTIVE:-active}"; fi ;;',
+      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
+      '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       "esac",
       "exit 0",
     ].join("\n"),
@@ -128,6 +141,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 function wrap(args: string[], env: Record<string, string> = {}) {
   writeFileSync(log, "");
   rmSync(join(dir, "envfiles.tmp"), { force: true });
+  rmSync(join(dir, "health-n"), { force: true });
   const r = spawnSync("/bin/bash", [WRAPPER, ...args], {
     encoding: "utf8",
     timeout: 30000,
@@ -470,7 +484,7 @@ describe("ai-digest-run check: backup and pull freshness (gated on the backup ti
     expect(r.out).toContain("run: timer=ai-digest-backup.timer enabled=enabled active=active\n");
     expect(r.out).toContain("run: mode=check backup_ok=1h\n");
     expect(r.out).toContain("run: mode=check pull_ok=2h\n");
-    expect(r.out).not.toContain("not-enabled");
+    expect(r.out).not.toContain("backup=not-enabled");
   });
 
   it.each([
@@ -528,6 +542,101 @@ describe("ai-digest-run check: backup and pull freshness (gated on the backup ti
     const r = wrap(["check"], { ...on, STUB_BACKUP_ACTIVE: "inactive" });
     expect(r.code).toBe(1);
     expect(r.out).toContain("run: timer=ai-digest-backup.timer enabled=enabled active=inactive\n");
+  });
+});
+
+describe("ai-digest-run check: portal (gated on the portal unit being enabled)", () => {
+  const NOW = 1700000000;
+  const base = { STUB_EPOCH: String(NOW) };
+  const CUR = `${IMAGE}:${SHA}`;
+  const on = { ...base, STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR };
+  const daily = () => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  };
+  const line = (a: string, h: string, i: string) => `run: mode=check portal=enabled active=${a} health=${h} image=${i}\n`;
+
+  it("not enabled or not found: `portal=not-enabled`, no container is inspected, exit as today", () => {
+    daily();
+    for (const en of ["disabled", "not-found"]) {
+      const r = wrap(["check"], { ...base, STUB_PORTAL_ENABLED: en });
+      expect([en, r.code]).toEqual([en, 0]);
+      expect(r.out).toContain("run: mode=check portal=not-enabled\n");
+      expect(r.log).not.toContain("DOCKER inspect");
+    }
+  });
+
+  it("enabled, active, healthy, on the deployed image: one line, exit 0", () => {
+    daily();
+    const r = wrap(["check"], on);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(line("active", "healthy", "current"));
+    expect(r.log).not.toContain("SLEEP");
+  });
+
+  it.each([
+    ["inactive", { STUB_PORTAL_ACTIVE: "inactive" }, line("inactive", "healthy", "current")],
+    ["failed", { STUB_PORTAL_ACTIVE: "failed" }, line("failed", "healthy", "current")],
+    ["unhealthy", { STUB_HEALTH: "unhealthy" }, line("active", "unhealthy", "current")],
+    ["no container", { STUB_NO_CONTAINER: "1" }, line("active", "none", "none")],
+    ["other image", { STUB_PORTAL_IMAGE: `${IMAGE}:${OTHER_SHA}` }, line("active", "healthy", "other")],
+  ])("%s: exit 1 and the line names it", (_n, env, expected) => {
+    daily();
+    const r = wrap(["check"], { ...on, ...env });
+    expect(r.out).toContain(expected);
+    expect(r.code).toBe(1);
+  });
+
+  it("`starting` then `healthy`: re-read after a sleep, exit 0 and the final line", () => {
+    daily();
+    const r = wrap(["check"], { ...on, STUB_HEALTH: "starting,starting,healthy" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(line("active", "healthy", "current"));
+    expect(r.log.match(/^SLEEP 5$/gm)).toHaveLength(2);
+  });
+
+  it("`starting` throughout: 12 re-reads, then exit 1", () => {
+    daily();
+    const r = wrap(["check"], { ...on, STUB_HEALTH: "starting" });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(line("active", "starting", "current"));
+    expect(r.log.match(/^SLEEP 5$/gm)).toHaveLength(12);
+  });
+
+  it("`starting` then `unhealthy`: exit 1 on the unhealthy line", () => {
+    daily();
+    const r = wrap(["check"], { ...on, STUB_HEALTH: "starting,unhealthy" });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(line("active", "unhealthy", "current"));
+  });
+});
+
+describe("ai-digest-run check: backup disabled after setup", () => {
+  const NOW = 1700000000;
+  const base = { STUB_EPOCH: String(NOW) };
+  const put = (path: string) => {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, `${NOW - 3600}\n`);
+    chmodSync(path, 0o600);
+  };
+  beforeEach(() => put(join(appDir, "last-daily-ok")));
+
+  it.each([
+    ["backup stamp", () => put(join(appDir, "last-backup-ok"))],
+    ["pull stamp", () => put(join(dir, "pull", "last-pull"))],
+  ])("timer not enabled with the %s present: `after-setup`, exit 1", (_n, mk) => {
+    mk();
+    const r = wrap(["check"], base);
+    expect(r.out).toContain("run: mode=check backup=not-enabled after-setup\n");
+    expect(r.code).toBe(1);
+  });
+
+  it("timer not enabled with no stamp: the plain line, exit 0", () => {
+    const r = wrap(["check"], base);
+    expect(r.out).toContain("run: mode=check backup=not-enabled\n");
+    expect(r.out).not.toContain("after-setup");
+    expect(r.code).toBe(0);
   });
 });
 
