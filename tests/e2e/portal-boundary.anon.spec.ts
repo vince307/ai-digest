@@ -71,7 +71,12 @@ test.describe("one-time link", () => {
     await expect(page.getByRole("status")).toContainText("link jest już w drodze");
     const link = await waitForLinkAfter(before);
 
+    // A protocol-relative next, then a dot-segment one (`/.//example.com` resolves to `//example.com`); one link, so the
+    // first only opens the confirm page and the second confirms. Neither may leave the portal (follow-up #7).
     await page.goto(`${link}&next=//example.com`);
+    await expect(page.getByRole("button", { name: "Zaloguj" })).toBeVisible();
+    expect(new URL(page.url()).origin).toBe(new URL(link).origin);
+    await page.goto(`${link}&next=/.//example.com`);
     await page.getByRole("button", { name: "Zaloguj" }).click();
     await expect(page.getByRole("button", { name: "Wyloguj" })).toBeVisible();
     const landed = new URL(page.url());

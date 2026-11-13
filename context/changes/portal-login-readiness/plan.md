@@ -578,12 +578,12 @@ exit 3 (new code, external portal fault, no rollback).
 
 #### Automated
 
-- [ ] 2.1 Red first: startup test and readiness E2E spec fail before the change
-- [ ] 2.2 Turbopack build marks /api/health/ready dynamic; no body file, no prerender-manifest entry
-- [ ] 2.3 Two-request proof: db=ok then DB_TOO_NEW after the user_version change
-- [ ] 2.4 Deliberate breaks red then restored (connection(), OPEN_PATHS, startup throw)
-- [ ] 2.5 Readiness spec passes; full E2E baseline 5 + 2; ports 3102 and 3103 free
-- [ ] 2.6 Local gate green with the readiness smoke line; Vitest Phase 1 count + 1 file
+- [x] 2.1 Red first: startup test and readiness E2E spec fail before the change
+- [x] 2.2 Turbopack build marks /api/health/ready dynamic; no body file, no prerender-manifest entry
+- [x] 2.3 Two-request proof: db=ok then DB_TOO_NEW after the user_version change
+- [x] 2.4 Deliberate breaks red then restored (connection(), OPEN_PATHS, startup throw)
+- [x] 2.5 Readiness spec passes; full E2E baseline 5 + 2; ports 3102 and 3103 free
+- [x] 2.6 Local gate green with the readiness smoke line; Vitest Phase 1 count + 1 file
 
 #### Manual
 
