@@ -495,8 +495,8 @@ handoff §3.
 #### Manual
 
 - [x] 1.9 [reviewer] Planned stop, restart and try-restart stay success without OnFailure — e84e865 (SuccessExitStatus=130 143 kept, ad-deploy-root not in the diff)
-- [ ] 1.10 [reviewer] (CI at ship) image log has portal healthy, the kill PASS line and ALL PASSED
-- [ ] 1.11 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
+- [x] 1.10 [reviewer] (CI at ship) image log has portal healthy, the kill PASS line and ALL PASSED — CI ci-local@11ab01a
+- [x] 1.11 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED — CI ci-local@11ab01a
 
 ### Phase 2: The check watches what was set up (OB-17 + OB-28)
 
@@ -526,7 +526,7 @@ handoff §3.
 #### Manual
 
 - [x] 3.7 [reviewer] Logger lines carry no client text beyond validated names; get stdout is the tar stream only — e84e865 (note callers: fixed verb, integers, snapshot_name-validated name; note stdout now to /dev/null)
-- [ ] 3.8 [reviewer] (CI at ship) ops-check log has the ad-backup and ad-ops runs PASS lines and ALL PASSED
+- [x] 3.8 [reviewer] (CI at ship) ops-check log has the ad-backup and ad-ops runs PASS lines and ALL PASSED — CI ci-local@11ab01a
 
 ### Phase 4: Runbook, docs, follow-ups, seam sweep and owner rows
 
@@ -541,7 +541,7 @@ handoff §3.
 
 #### Manual
 
-- [ ] 4.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
+- [x] 4.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@11ab01a
 - [ ] 4.8 [human] Confirm the new alarm paths against PRD v1 Non-Goal "no real-time alerts" and PRD v2 Open Question 1
 - [ ] 4.9 [human] Reinstall deploy/ after the verified deploy; next check shows not-enabled lines without alarm
 - [ ] 4.10 [human] Record server Docker version, live-restore and how docker-ce upgrades restart dockerd in runbook § 16
