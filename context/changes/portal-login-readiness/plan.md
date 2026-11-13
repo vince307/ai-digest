@@ -564,10 +564,10 @@ exit 3 (new code, external portal fault, no rollback).
 
 #### Automated
 
-- [x] 1.1 Red first: new log, readiness, login and db cases fail before the change
-- [x] 1.2 Never-values test over every branch finds none of the planted values
-- [x] 1.3 Deliberate breaks red then restored (DB_TOO_NEW code, SMTP message, dedup window, busy ready)
-- [x] 1.4 Local gate green; Vitest baseline 62 files + 2
+- [x] 1.1 Red first: new log, readiness, login and db cases fail before the change — 526ede3
+- [x] 1.2 Never-values test over every branch finds none of the planted values — 526ede3
+- [x] 1.3 Deliberate breaks red then restored (DB_TOO_NEW code, SMTP message, dedup window, busy ready) — 526ede3
+- [x] 1.4 Local gate green; Vitest baseline 62 files + 2 — 526ede3
 
 #### Manual
 
