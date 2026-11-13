@@ -796,8 +796,8 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Manual
 
-- [ ] 4.7 [reviewer] (CI at ship) image log has the seen portal and ALL PASSED lines plus the three new regex lines
-- [ ] 4.8 [reviewer] (CI at ship) gate log Test Files passed with none failed; ops-check log units verified and ALL PASSED
+- [x] 4.7 [reviewer] (CI at ship) image log has the seen portal and ALL PASSED lines plus the three new regex lines — CI ci-local@cb377f6
+- [x] 4.8 [reviewer] (CI at ship) gate log Test Files passed with none failed; ops-check log units verified and ALL PASSED — CI ci-local@cb377f6
 - [ ] 4.9 [human] Deploy build smoke (native amd64) prints the three new PASS lines for the merge sha
 - [ ] 4.10 [human] Server: deploy/ reinstalled in the § 15 window, then § 16 enablement
 - [ ] 4.11 [human] Live proof: record=ok in ssh ad-ops runs, dashboard shows the run, sources and queue; native mount works; ai-digest.db still at 8
