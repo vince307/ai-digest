@@ -19,9 +19,12 @@
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
 #           SIGTERM reaches it; `--init` keeps PID 1 off the server and the health command kills a hung server (exit 137,
 #           systemd restarts it); published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke) plus
-#           exactly two extras: the env file $APP_DIR/portal.env (the seven portal names; never secrets.env) and the state
-#           dir $APP_DIR/portal-state mounted at /srv/ai-digest/data/portal (the login database; never $APP_DIR/root);
-#           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env or a symlinked state dir. Prints
+#           exactly these extras: the env file $APP_DIR/portal.env (the seven portal names; never secrets.env), the state
+#           dir $APP_DIR/portal-state mounted at /srv/ai-digest/data/portal (the login database) and the engine root,
+#           read-only, at /srv/engine with its data/ directory nested read-write on top (SQLite needs to create -shm/-wal
+#           beside the file; the portal opens the engine database with a read-only handle, run-and-source-status);
+#           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env, a symlinked state dir or a
+#           missing or symlinked $APP_DIR/root/data. Prints
 #           `portal: start tag=<sha>` first and runs without --rm (the stopped container keeps its state for portal-stopped)
 #   portal-stopped  ExecStopPost of the portal unit: one `portal: stopped exit= oom= health_streak= result=` line read from
 #           the stopped container, then `docker rm -f`; always exit 0
@@ -364,11 +367,12 @@ HARDEN=(--pull never --read-only
 
 # PORTAL_FLAGS: the flags the portal container gets. scripts/image-smoke.sh (`portal_flags`) must be the same set: a
 # test compares them, so the smoke proves what production runs. The comma values are single words.
+# AI_DIGEST_ENGINE_ROOT names where the portal reads the engine root (the `-v ...:/srv/engine:ro` mount of mode_portal).
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
   --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
-  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine)
 
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
@@ -575,12 +579,15 @@ mode_backup() {
 }
 
 # mode_portal: one long-running container, no lock. Least privilege: it reads only portal.env (never secrets.env) and
-# writes only its own state dir (portal.db, disposable and not backed up); it never mounts the engine root or database.
+# writes only its own state dir (portal.db, disposable and not backed up). It sees the engine root read-only at /srv/engine;
+# only root/data is read-write on top (the portal's engine handle is read-only by code, not by privilege: the runbook's
+# § 16 names the blast radius). It never mounts secrets.env, the stamps or $APP_DIR itself.
 mode_portal() {
   local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1"){try{fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\n")}catch{}process.kill(+d,"SIGKILL")}}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
   resolve_tag
   [[ -f "$APP_DIR/portal.env" ]] || die "missing $APP_DIR/portal.env (deploy/README.md § 16)"
   [[ ! -L "$APP_DIR/portal-state" ]] || die "$APP_DIR/portal-state is a symlink"
+  [[ -d "$APP_DIR/root/data" && ! -L "$APP_DIR/root/data" ]] || die "$APP_DIR/root/data is missing or a symlink"
   if [[ "$DRY_RUN" == 1 ]]; then
     install -d -m 0700 "$APP_DIR/portal-state"
   else
@@ -589,6 +596,7 @@ mode_portal() {
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   local -a args=(docker run --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
     --env-file "$APP_DIR/portal.env" -v "$APP_DIR/portal-state:/srv/ai-digest/data/portal"
+    -v "$APP_DIR/root:/srv/engine:ro" -v "$APP_DIR/root/data:/srv/engine/data"
     --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s
     --health-timeout 5s --health-retries 3 "$IMAGE:$TAG" server.js)
   echo "portal: start tag=$TAG"

@@ -16,9 +16,11 @@ Trigger: next portal-supervision fix slice, or a second status word needed.
 
 ### F3: `portalLog` dedup map
 Trigger: S-02 (run-and-source-status).
+Closed by run-and-source-status (bounded dedup map in `src/core/portal/log.ts`).
 
 ### owner-login-link #2 (newer-database tolerance under the previous image) and #6 (one handle per process)
 Trigger: S-02, or the first portal slice that writes `portal.db` outside the login flow.
+Closed by run-and-source-status (tolerance policy; one handle per process).
 
 ### db-offsite-backup #4 (`cmd_status` body)
 Trigger: the next edit of `cmd_status`.

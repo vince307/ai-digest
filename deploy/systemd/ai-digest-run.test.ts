@@ -145,7 +145,7 @@ beforeAll(() => {
 beforeEach(() => {
   rmSync(appDir, { recursive: true, force: true });
   rmSync(join(dir, "pull"), { recursive: true, force: true });
-  mkdirSync(join(appDir, "root"), { recursive: true });
+  mkdirSync(join(appDir, "root", "data"), { recursive: true });
   writeFileSync(join(appDir, "deploy.env"), `APP_TAG=${SHA}\n`);
   writeFileSync(join(appDir, "secrets.env"), `${SECRETS_MARK}\n`);
   writeFileSync(log, "");
@@ -1414,16 +1414,24 @@ describe("ai-digest-run portal", () => {
     });
   });
 
-  it("mounts only its own state dir and reads only portal.env: no secrets.env, root, host network, Claude env or lock", () => {
+  it("mounts its state dir, the engine root read-only and root/data read-write, in that order; reads only portal.env", () => {
     const r = wrap(["portal"]);
     const line = portalRun(r);
     expect(r.code).toBe(0);
     expect(line).toContain(`--env-file ${appDir}/portal.env`);
     expect(line).toContain(`-v ${appDir}/portal-state:/srv/ai-digest/data/portal`);
-    expect(line.match(/ -v /g)).toHaveLength(1);
+    expect(line.match(/ -v /g)).toHaveLength(3);
+    const mounts = [...line.matchAll(/ -v (\S+)/g)].map((m) => m[1]);
+    expect(mounts).toEqual([
+      `${appDir}/portal-state:/srv/ai-digest/data/portal`,
+      `${appDir}/root:/srv/engine:ro`,
+      `${appDir}/root/data:/srv/engine/data`,
+    ]);
+    expect(line).toContain("-e AI_DIGEST_ENGINE_ROOT=/srv/engine");
     expect(line.match(/--env-file/g)).toHaveLength(1);
     expect(line).not.toContain("secrets.env");
-    expect(line).not.toContain(`${appDir}/root`);
+    expect(line).not.toContain(`${appDir}/deploy.env`);
+    expect(line).not.toContain(`${appDir}:`);
     expect(line).not.toContain("transcript-proxy");
     expect(line).not.toContain("--network host");
     expect(line).not.toContain("CLAUDE");
@@ -1446,6 +1454,19 @@ describe("ai-digest-run portal", () => {
     expect([r.code, r.runs]).toEqual([3, []]);
     expect(r.out).toContain("symlink");
     rmSync(join(appDir, "portal-state"), { force: true });
+  });
+
+  it("a missing or symlinked root/data is refused: exit 3, no portal container, the message names it", () => {
+    rmSync(join(appDir, "root", "data"), { recursive: true, force: true });
+    const missing = wrap(["portal"]);
+    expect([missing.code, missing.runs]).toEqual([3, []]);
+    expect(missing.out).toContain("root/data");
+    const target = mkdtempSync(join(dir, "elsewhere-"));
+    symlinkSync(target, join(appDir, "root", "data"));
+    const linked = wrap(["portal"]);
+    expect([linked.code, linked.runs]).toEqual([3, []]);
+    expect(linked.out).toContain("root/data");
+    rmSync(join(appDir, "root", "data"), { force: true });
   });
 
   it("creates the state dir with mode 0700 when absent", () => {
