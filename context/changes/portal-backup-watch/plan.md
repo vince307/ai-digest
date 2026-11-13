@@ -482,14 +482,14 @@ handoff §3.
 
 #### Automated
 
-- [x] 1.1 Red first: new portal unit and wrapper expectations fail, other files pass
-- [x] 1.2 Green: deploy/systemd tests pass
-- [x] 1.3 Deliberate breaks (forced restart dropped, --init dropped from the smoke only, threshold unreachable in the native proof) go red and are restored
-- [x] 1.4 Native-arch proof: hung stand-in exits 137 within 180 s, docker stop exits 143, container removed
+- [x] 1.1 Red first: new portal unit and wrapper expectations fail, other files pass — 8b08a98
+- [x] 1.2 Green: deploy/systemd tests pass — 8b08a98
+- [x] 1.3 Deliberate breaks (forced restart dropped, --init dropped from the smoke only, threshold unreachable in the native proof) go red and are restored — 8b08a98
+- [x] 1.4 Native-arch proof: hung stand-in exits 137 within 180 s, docker stop exits 143, container removed — 8b08a98
 - [ ] 1.5 Image build and image-smoke print the kill PASS line and ALL PASSED, or the emulation failure is recorded as infrastructure
-- [x] 1.6 install-ops container test ends ALL PASSED
-- [x] 1.7 shellcheck exits 0
-- [x] 1.8 Local gate green (baseline + delta)
+- [x] 1.6 install-ops container test ends ALL PASSED — 8b08a98
+- [x] 1.7 shellcheck exits 0 — 8b08a98
+- [x] 1.8 Local gate green (baseline + delta) — 8b08a98
 
 #### Manual
 
