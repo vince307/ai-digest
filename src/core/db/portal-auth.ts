@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDatabase, type Db } from "./open";
+import { openDatabase, probeDatabase, type Db, type ProbeDeps } from "./open";
 
 export const LOGIN_TOKEN_TTL_MIN = 15;
 export const SESSION_DAYS = 30;
@@ -31,6 +31,14 @@ export function openPortalDb(env: Env): Db {
   const path = portalDbPath(env);
   if (!path) throw new Error("AI_DIGEST_ROOT is unset or blank");
   return openDatabase(path, portalMigrationsDir);
+}
+
+/** Side-effect-free readiness probe of the portal database (see `probeDatabase`); refuses during `next build`. */
+export function probePortalDb(env: Env, deps: ProbeDeps = {}): { version: number; target: number } {
+  if (env.NEXT_PHASE === "phase-production-build") throw new Error("portal db is not opened during the build");
+  const path = portalDbPath(env);
+  if (!path) throw new Error("AI_DIGEST_ROOT is unset or blank");
+  return probeDatabase(path, portalMigrationsDir, deps);
 }
 
 /** Counts earlier requests in both windows and records this one, in one transaction. */
