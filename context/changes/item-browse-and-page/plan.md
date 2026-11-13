@@ -726,13 +726,13 @@ undo.
 
 #### Automated
 
-- [ ] 2.1 Red first: new read-model cases fail, other files pass
-- [ ] 2.2 Green: vitest src/core/db and src/core/status pass
-- [ ] 2.3 Portal never writes the engine DB: byte-identical at user_version 8 after repeated list and detail reads; write refused SQLITE_READONLY
-- [ ] 2.4 Timing case under 250 ms on the 2 000-item DB
-- [ ] 2.5 No SQL under src/core/status
-- [ ] 2.6 Deliberate breaks (transcript text searched, paging off by one, verdict column, openDatabase) go red and are restored; meta-check recorded
-- [ ] 2.7 Local gate green without e2e (baseline + delta)
+- [x] 2.1 Red first: new read-model cases fail, other files pass
+- [x] 2.2 Green: vitest src/core/db and src/core/status pass
+- [x] 2.3 Portal never writes the engine DB: byte-identical at user_version 8 after repeated list and detail reads; write refused SQLITE_READONLY
+- [x] 2.4 Timing case under 250 ms on the 2 000-item DB
+- [x] 2.5 No SQL under src/core/status
+- [x] 2.6 Deliberate breaks (transcript text searched, paging off by one, verdict column, openDatabase) go red and are restored; meta-check recorded
+- [x] 2.7 Local gate green without e2e (baseline + delta)
 
 #### Manual
 
