@@ -36,6 +36,15 @@ md.core.ruler.push("inline_styles", (state) => {
   });
 });
 
+/** The 640 px inline-style HTML shell shared by every mail (Gmail drops `body` rules). */
+export function htmlShell(bodyHtml: string): string {
+  return (
+    `<!doctype html>\n<html lang="pl"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+    `<style>${STYLE}</style></head><body>\n<div style="${WRAP}">\n${bodyHtml}</div>\n</body></html>\n`
+  );
+}
+
 export function composeDigestMail(input: { week: string; markdown: string }): {
   subject: string;
   text: string;
@@ -45,10 +54,7 @@ export function composeDigestMail(input: { week: string; markdown: string }): {
   const count = SUMMARY_LINE.exec(input.markdown);
   if (label === null) throw new ComposeError(`week ${input.week}: not a week label`);
   if (count === null) throw new ComposeError(`week ${input.week}: no summary line in the digest file`);
-  const html =
-    `<!doctype html>\n<html lang="pl"><head><meta charset="utf-8">` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<style>${STYLE}</style></head><body>\n<div style="${WRAP}">\n${md.render(input.markdown)}</div>\n</body></html>\n`;
+  const html = htmlShell(md.render(input.markdown));
   return {
     subject: `AI Digest W${label[1]} — ${count[1]} warto obejrzeć`,
     text: input.markdown,

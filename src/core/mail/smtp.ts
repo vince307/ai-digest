@@ -1,48 +1,83 @@
 import nodemailer from "nodemailer";
 
-export interface MailConfig {
+export interface TransportConfig {
   host: string;
   port: number;
   user: string;
   pass: string;
   from: string;
-  to: string;
   /** Implicit TLS (port 465). */
   secure: boolean;
   /** STARTTLS is mandatory on every other port: AUTH never goes over plaintext. */
   requireTLS: boolean;
 }
 
-const NAMES = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "MAIL_TO"] as const;
+export interface MailConfig extends TransportConfig {
+  to: string;
+}
+
+
+const TRANSPORT_NAMES = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "MAIL_FROM"] as const;
+const NAMES = [...TRANSPORT_NAMES, "MAIL_TO"] as const;
+
+/** One address only: no list separators, no whitespace, exactly one "@". */
+export function isSingleAddress(v: string): boolean {
+  return !/[,;\s]/.test(v) && v.split("@").length === 2;
+}
+
+function readNames(
+  env: Record<string, string | undefined>,
+  names: readonly string[],
+): { values: Record<string, string>; problems: string[] } {
+  const values: Record<string, string> = {};
+  const problems: string[] = [];
+  for (const name of names) {
+    const v = env[name];
+    if (v === undefined || v.trim() === "") {
+      problems.push(name);
+      values[name] = "";
+    } else values[name] = v;
+  }
+  return { values, problems };
+}
+
+function transportFrom(values: Record<string, string>, problems: string[]): TransportConfig | null {
+  const portText = values.SMTP_PORT!;
+  const port = /^\d+$/.test(portText.trim()) ? Number(portText.trim()) : NaN;
+  if (portText !== "" && !(Number.isInteger(port) && port >= 1 && port <= 65535)) problems.push("SMTP_PORT");
+  if (problems.length > 0) return null;
+  const secure = port === 465;
+  return {
+    host: values.SMTP_HOST!,
+    port,
+    user: values.SMTP_USER!,
+    pass: values.SMTP_PASS!,
+    from: values.MAIL_FROM!,
+    secure,
+    requireTLS: !secure,
+  };
+}
+
+/** Reads the five transport variables (no recipient); `problems` holds variable names only, never a value. */
+export function readTransportConfig(
+  env: Record<string, string | undefined>,
+): { ok: true; config: TransportConfig } | { ok: false; problems: string[] } {
+  const { values, problems } = readNames(env, TRANSPORT_NAMES);
+  const config = transportFrom(values, problems);
+  if (config === null) return { ok: false, problems: TRANSPORT_NAMES.filter((n) => problems.includes(n)) };
+  return { ok: true, config };
+}
 
 /** Reads the six variables; `problems` holds variable names only, never a value. */
 export function readMailConfig(
   env: Record<string, string | undefined>,
 ): { ok: true; config: MailConfig } | { ok: false; problems: string[] } {
-  const problems: string[] = [];
-  const get = (name: (typeof NAMES)[number]): string => {
-    const v = env[name];
-    if (v === undefined || v.trim() === "") {
-      problems.push(name);
-      return "";
-    }
-    return v;
-  };
-  const host = get("SMTP_HOST");
-  const portText = get("SMTP_PORT");
-  const user = get("SMTP_USER");
-  const pass = get("SMTP_PASS");
-  const from = get("MAIL_FROM");
-  const to = get("MAIL_TO");
-
-  const port = /^\d+$/.test(portText.trim()) ? Number(portText.trim()) : NaN;
-  if (portText !== "" && !(Number.isInteger(port) && port >= 1 && port <= 65535)) problems.push("SMTP_PORT");
-  // One address only: no list separators, no whitespace, exactly one "@".
-  if (to !== "" && (/[,;\s]/.test(to) || to.split("@").length !== 2)) problems.push("MAIL_TO");
-
-  if (problems.length > 0) return { ok: false, problems: NAMES.filter((n) => problems.includes(n)) };
-  const secure = port === 465;
-  return { ok: true, config: { host, port, user, pass, from, to, secure, requireTLS: !secure } };
+  const { values, problems } = readNames(env, NAMES);
+  const to = values.MAIL_TO!;
+  if (to !== "" && !isSingleAddress(to)) problems.push("MAIL_TO");
+  const config = transportFrom(values, problems);
+  if (config === null) return { ok: false, problems: NAMES.filter((n) => problems.includes(n)) };
+  return { ok: true, config: { ...config, to } };
 }
 
 export interface MailTransport {
@@ -52,7 +87,7 @@ export interface MailTransport {
 
 /** `logger` and `debug` stay unset on purpose: they would log the AUTH exchange. */
 export function createTransport(
-  config: MailConfig,
+  config: TransportConfig,
   extra: { tls?: object; socketTimeout?: number } = {},
 ): MailTransport {
   return nodemailer.createTransport({
@@ -83,8 +118,8 @@ export function isCertainlyUndelivered(err: unknown): boolean {
 }
 
 /** Replaces every non-empty configured value with `***`, longest first, case-insensitively. */
-export function redactor(config: MailConfig): (s: string) => string {
-  const values = [config.host, config.user, config.pass, config.from, config.to]
+export function redactor(config: TransportConfig & { to?: string }): (s: string) => string {
+  const values = [config.host, config.user, config.pass, config.from, config.to ?? ""]
     .filter((v) => v !== "")
     .sort((a, b) => b.length - a.length);
   if (values.length === 0) return (s) => s;
