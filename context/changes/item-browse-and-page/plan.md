@@ -713,10 +713,10 @@ undo.
 #### Automated
 
 - [ ] 1.1 Parity first: parity case green on unmodified code; new classifier, verdict and channel-label cases fail, other files pass
-- [x] 1.2 Green: vitest src/core passes; build-digest, summarise and dashboard tests unchanged — SHA
-- [x] 1.3 No second verdict loop; no import of summarise/input from src/app, src/core/status or tests/e2e — SHA
-- [x] 1.4 Deliberate breaks (young no_captions ready, invalid summary as skip) go red and are restored; meta-check recorded — SHA
-- [x] 1.5 Local gate green including e2e (baseline + delta) — SHA
+- [x] 1.2 Green: vitest src/core passes; build-digest, summarise and dashboard tests unchanged — 94b76bf
+- [x] 1.3 No second verdict loop; no import of summarise/input from src/app, src/core/status or tests/e2e — 94b76bf
+- [x] 1.4 Deliberate breaks (young no_captions ready, invalid summary as skip) go red and are restored; meta-check recorded — 94b76bf
+- [x] 1.5 Local gate green including e2e (baseline + delta) — 94b76bf
 
 #### Manual
 
