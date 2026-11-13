@@ -119,6 +119,13 @@ describe("safeNextPath", () => {
     [undefined, "/"],
     ["/a\r\nSet-Cookie: x", "/"],
     ["x/y", "/"],
+    // Dot segments normalise to `//evil` (protocol-relative) in the router: an open redirect after login (impl-review F1).
+    ["/.//evil.test", "/"],
+    ["/..//evil.test", "/"],
+    ["/a/..//evil.test", "/"],
+    ["/%2e//evil.test", "/"],
+    ["/%2e%2e//evil.test", "/"],
+    ["/a/./b/../c?d", "/a/c?d"],
   ])("%j -> %j", (raw, expected) => {
     expect(safeNextPath(raw as string | null | undefined)).toBe(expected);
   });

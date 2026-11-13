@@ -1,6 +1,7 @@
-// portal-local.sh usage only: the serving itself is proven by `portal-local.sh smoke 3100` in the phase gate.
+// portal-local.sh usage, the standalone .env removal and the stale-reuse refusal: the serving itself is proven by
+// `portal-local.sh smoke 3100` in the phase gate.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,6 +24,26 @@ describe("portal-local.sh usage", () => {
     const r = run("smoke", port);
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("protected");
+  });
+});
+
+describe("portal-local.sh serve", () => {
+  it("removes the repo .env that next build copies into the standalone tree before starting", () => {
+    // The image never carries it (.dockerignore); a local portal must not load engine secrets from it either.
+    const root = mkdtempSync(join(tmpdir(), "portal-local-"));
+    try {
+      mkdirSync(join(root, "scripts"));
+      mkdirSync(join(root, ".next", "standalone"), { recursive: true });
+      mkdirSync(join(root, ".next", "static"), { recursive: true });
+      writeFileSync(join(root, ".next", "standalone", "server.js"), "");
+      writeFileSync(join(root, ".next", "standalone", ".env"), "CLAUDE_CODE_OAUTH_TOKEN=not-a-real-value\n");
+      copyFileSync(SCRIPT, join(root, "scripts", "portal-local.sh"));
+      const r = spawnSync("bash", [join(root, "scripts", "portal-local.sh"), "serve", "3199"], { encoding: "utf8" });
+      expect(r.status).toBe(0);
+      expect(existsSync(join(root, ".next", "standalone", ".env"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

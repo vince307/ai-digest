@@ -18,6 +18,9 @@ port="${2:-}"
 [[ -f .next/standalone/server.js ]] || { echo "portal-local: no build output; run pnpm build" >&2; exit 2; }
 
 prepare() {
+  # `next build` copies the repo .env (engine secrets, real SMTP) into the standalone tree and the server would load it;
+  # the image never has it, so neither does a local portal: every name it needs comes from the process environment.
+  rm -f .next/standalone/.env
   rm -rf .next/standalone/.next/static .next/standalone/public
   mkdir -p .next/standalone/.next
   cp -R .next/static .next/standalone/.next/static

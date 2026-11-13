@@ -31,11 +31,25 @@ export type ConfirmResult =
 
 const MAX_TOKEN_LENGTH = 200;
 
-/** A same-site path only: one leading `/`, no `//`, no backslash, no control characters; anything else is `/`. */
+const NEXT_BASE = "http://portal.invalid";
+
+/**
+ * A same-site path only: one leading `/`, no `//`, no backslash, no control characters; anything else is `/`.
+ * The path is judged and returned in its normalised form: the router resolves dot segments, so `/.//evil` would
+ * become the protocol-relative `//evil` and leave the portal.
+ */
 export function safeNextPath(raw: string | null | undefined): string {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > 500) return "/";
   if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") || /[\u0000-\u001f\u007f]/.test(raw)) return "/";
-  return raw;
+  let url: URL;
+  try {
+    url = new URL(raw, NEXT_BASE);
+  } catch {
+    return "/";
+  }
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  if (url.origin !== NEXT_BASE || !path.startsWith("/") || path.startsWith("//")) return "/";
+  return path;
 }
 
 const out = (deps: LoginDeps) => deps.log ?? ((l: string) => console.log(l));
