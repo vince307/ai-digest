@@ -1,6 +1,6 @@
 # Handoff — `portal-backup-watch` (slice fix:portal-backup-watch)
 
-Written by the `/10x-impl-review` step: full-plan review of phases 1-4, one CRITICAL found and fixed (`e84e865`), `change.md` is `impl_reviewed`, MERGE: CLEAR. The next agent must not miss: the portal kill path now finds the server by its LAST cmdline argument (under amd64 emulation the cmdline is `node --no-opt -r /proc/.reset server.js`); the CI `image` job at ship must show `PASS: portal health kills a hung server (exit 137)`.
+Final pre-merge state written by the ship step (archive + ship, run `2026-11-13-obsfix-s01`). Earlier: the `/10x-impl-review` step: full-plan review of phases 1-4, one CRITICAL found and fixed (`e84e865`), `change.md` is `impl_reviewed`, MERGE: CLEAR. The next agent must not miss: the portal kill path now finds the server by its LAST cmdline argument (under amd64 emulation the cmdline is `node --no-opt -r /proc/.reset server.js`); the CI `image` job at ship must show `PASS: portal health kills a hung server (exit 137)`.
 
 ## 1. State
 
@@ -8,10 +8,10 @@ Written by the `/10x-impl-review` step: full-plan review of phases 1-4, one CRIT
 |---|---|
 | Branch | `feat/portal-backup-watch`, cut from `main` at `d2e4ab3` |
 | Commits | p1 `8b08a98`, p2 `5319410`, p3 `498d222`, p4 `c6f4668`, review fix `e84e865`, plus docs/handoff commits |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-13-obsfix-s01/run-log.md |
+| `change.md` status | `archived` (folder moved to `context/archive/2026-11-13-portal-backup-watch/` in the ship step) |
 | `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): [reviewer] (CI at ship) 1.10, 1.11, 3.8, 4.7; [human] 4.8-4.12 |
-| Working tree | clean after the review commit |
+| Working tree | clean after the archive commit |
 
 ## 2. Artifacts
 
@@ -46,7 +46,7 @@ Written by the `/10x-impl-review` step: full-plan review of phases 1-4, one CRIT
 
 ## 4. Next command
 
-`/10x-archive portal-backup-watch`
+`none — shipped`
 
 ## 5. Open
 
@@ -60,3 +60,5 @@ Written by the `/10x-impl-review` step: full-plan review of phases 1-4, one CRIT
 - F1 classed CRITICAL (not infrastructure): the smoke is the ship gate's `image` job on this Mac, and the lookup broke on any node flag. Fixed by last-argument + not-PID-1 lookup rather than `includes("server.js")` (docker-init's cmdline contains it too). Would change: a server started with arguments after `server.js`.
 - F2, F3 fixed (cheap) instead of follow-ups; F4-F6 accepted as observations. Triage "Done" path chosen in place of AskUserQuestion.
 - `ssh ad-ops status` not run: nothing in this slice is live on the server before the maintainer's reinstall (row 4.9), so a read would prove nothing about this diff.
+- Ship step: `/10x-archive` warnings (9 Progress rows pending: [reviewer] (CI at ship) 1.10, 1.11, 3.8, 4.7 and [human] 4.8-4.12) answered "Continue archiving": the CI rows are proved from the `ci-local` logs after the push (`docs(portal-backup-watch): dowody z CI`), the [human] rows are the maintainer's post-run checklist (reinstall after deploy, drills after § 16/§ 17), not a blocker. No SHA repoint: every Progress SHA is on the branch and the PR merges with `--merge`. Roadmap: non-roadmap change, no row, no Backlog Handoff edit. Would change: a squash merge, or a CI log disproving a row.
+- Triggers restated (follow-ups/review-fixes.md): OB-33 intro — first portal/backup alarm mail or next edit of `notify-failure`; rejected `ad-backup` lines — a pull failing on a rejection; Docker version/live-restore — a dockerd incident or docker-ce upgrade; OB-20 `run: mode=portal` — next edit of `cmd_runs` in `deploy/ops/ad-ops-root`.
