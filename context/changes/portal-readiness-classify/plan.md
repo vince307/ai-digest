@@ -398,12 +398,12 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 
 #### Automated
 
-- [x] 1.1 Red first: probe, db and readiness cases fail before the change
-- [x] 1.2 Never-writes proof: temp root listing and portal.db sha256 unchanged by readiness
-- [x] 1.3 Deliberate breaks red then restored (no real write, openDatabase in checkDb, no wrapping, wrap every SQLITE_*)
-- [x] 1.4 Gate counts: Vitest baseline 65 files + 1; no version_mismatch left in src
-- [x] 1.5 Local gate green including full E2E (baseline 7 passed) and the readiness smoke line; ports free
-- [x] 1.6 Image smoke on the probe: local image build and image-smoke ALL PASSED with db=ok version=0/1 pinned
+- [x] 1.1 Red first: probe, db and readiness cases fail before the change — 4684901
+- [x] 1.2 Never-writes proof: temp root listing and portal.db sha256 unchanged by readiness — 4684901
+- [x] 1.3 Deliberate breaks red then restored (no real write, openDatabase in checkDb, no wrapping, wrap every SQLITE_*) — 4684901
+- [x] 1.4 Gate counts: Vitest baseline 65 files + 1; no version_mismatch left in src — 4684901
+- [x] 1.5 Local gate green including full E2E (baseline 7 passed) and the readiness smoke line; ports free — 4684901
+- [x] 1.6 Image smoke on the probe: local image build and image-smoke ALL PASSED with db=ok version=0/1 pinned — 4684901
 
 #### Manual
 
