@@ -1,16 +1,16 @@
 # Handoff — `portal-login-readiness` (slice fix:portal-login-readiness)
 
-Written by the `/10x-impl-review` step of run `2026-11-13-obsfix2`. Verdict APPROVED, `MERGE: CLEAR`; one WARNING fixed in `5859c43`, every suite re-run green in this step. The one thing the next agent must not get wrong: `prod-verify` can now exit **3** (external readiness fault, no rollback) and profile § 5 still lists 0/1/4 — that is a `[human]` item (maintainer `--setup`), never edited by the run.
+Written by the `/10x-impl-review` step of run `2026-11-13-obsfix2` (verdict APPROVED, `MERGE: CLEAR`; one WARNING fixed in `5859c43`), final pre-merge state written by the archive + ship step. The one thing the next agent must not get wrong: `prod-verify` can now exit **3** (external readiness fault, no rollback) and profile § 5 still lists 0/1/4 — that is a `[human]` item (maintainer `--setup`), never edited by the run.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-login-readiness`, cut from `main` at `72a0e4b` |
-| Commits | Phases `526ede3`, `c195dd8`, `ebdd92f`, `062567c`; epilogue `42377de`; review fix `5859c43`; then this `docs(portal-login-readiness): impl-review` commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 9: `[reviewer] (CI at ship)` 3.9, 3.10, 4.7, 4.8; `[human]` 3.11, 4.9, 4.10, 4.11, 4.12 |
+| Commits | Phases `526ede3`, `c195dd8`, `ebdd92f`, `062567c`; epilogue `42377de`; review fix `5859c43`; review `42ac2f6`; then the ship step's handoff, `chore(archive): close portal-login-readiness` and the CI evidence commit |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-13-obsfix2/run-log.md |
+| `change.md` status | `archived` (folder `context/archive/2026-11-13-portal-login-readiness/`) |
+| `## Progress` rows remaining | `[reviewer] (CI at ship)` 3.9, 3.10, 4.7, 4.8 are ticked by the ship step from ci-local logs (see the plan); `[human]` 3.11, 4.9, 4.10, 4.11, 4.12 stay open as the post-run checklist |
 | Working tree | clean after the review commit |
 | Roadmap | none: non-roadmap fix change |
 
@@ -50,7 +50,7 @@ Baseline on main at 72a0e4b: lint OK; typecheck OK; unit 62 files / 1442 tests; 
 
 ## 4. Next command
 
-`/10x-archive portal-login-readiness`
+`none — shipped`
 
 ## 5. Open
 
@@ -66,3 +66,7 @@ Baseline on main at 72a0e4b: lint OK; typecheck OK; unit 62 files / 1442 tests; 
 - **Native proof with shortened health interval (2 s)** and a stand-in server, on `node:22-bookworm` (the product image is amd64-only locally); the logic under test is `health_js` and the wrapper's `portal-stopped`, both taken verbatim from the repo. Would change: an arm64 build of the product image.
 - **`timeout` stand-in** (perl, scratchpad) on PATH for the host-side `portal-stopped` run, because macOS has no GNU `timeout`. Would change: nothing for the server (Ubuntu ships `timeout`).
 - **Profile § 5 not edited** (step prompt; foundation doc owned by `--setup`).
+- **Archived with 9 open manual rows** (0 automated): the four `(CI at ship)` rows are closed by the ship step from ci-local logs; the five `[human]` rows are the maintainer's post-run checklist (deploy reinstall, § 16, drills, decision confirmation incl. the profile § 5 exit-3 refresh), not a blocker. Would change: an automated row left open.
+- **No roadmap edit**: non-roadmap fix change; the archive skill found no `Change ID` match. `## Backlog Handoff` needs no change (no roadmap item, no new backlog entry; deferred OB items live in `follow-ups/review-fixes.md` with triggers). Would change: the maintainer adding a roadmap row for the deferred OB items.
+- **No SHA repointing**: the phase SHAs are not on `main` yet; a `--merge` merge keeps them in `main`'s history. Would change: a squash merge.
+- **Triggers restated** (§5): impl-review F2 fires on a rollback below this merge while `portal=enabled`; F3 on S-02; the two readiness parsers on any change to the readiness body format.
