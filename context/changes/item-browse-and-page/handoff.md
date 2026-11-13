@@ -12,7 +12,7 @@ Phases 1 to 5 are committed (`94b76bf`, `8a3b2ba`, `23e1c49`, `5a6d4b9`, `aa834b
 | Commits | `94b76bf` (p1), `8a3b2ba` (p2), `23e1c49` (p3), `5a6d4b9` (p4), `aa834b9` (p5), plus docs commits and this handoff commit |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | unchanged (`plan_reviewed`); phase 5 DESIGN-GAP copy added |
-| `## Progress` rows remaining | 23 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 17 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after this commit |
 
 ## 2. Artifacts
