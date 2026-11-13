@@ -501,11 +501,11 @@ handoff §3.
 
 #### Automated
 
-- [ ] 2.1 Red first: new portal and after-setup check cases fail, existing check cases pass
-- [ ] 2.2 Green: deploy/systemd tests pass
-- [ ] 2.3 Deliberate breaks (after-setup live=1 dropped, starting accepted as healthy, any image accepted) go red and are restored
-- [ ] 2.4 shellcheck exits 0
-- [ ] 2.5 Local gate green (baseline + delta)
+- [x] 2.1 Red first: new portal and after-setup check cases fail, existing check cases pass — 5319410
+- [x] 2.2 Green: deploy/systemd tests pass — 5319410
+- [x] 2.3 Deliberate breaks (after-setup live=1 dropped, starting accepted as healthy, any image accepted) go red and are restored — 5319410
+- [x] 2.4 shellcheck exits 0 — 5319410
+- [x] 2.5 Local gate green (baseline + delta) — 5319410
 
 #### Manual
 

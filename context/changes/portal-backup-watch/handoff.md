@@ -1,59 +1,53 @@
 # Handoff — `portal-backup-watch` (slice fix:portal-backup-watch)
 
-Written by the `/10x-tdd` Phase 1 step: Phase 1 is committed (`8b08a98`), `change.md` is `implementing`. The next agent must not miss: Phase 2's `is-enabled` stub answer for the portal gets its own variable defaulting to `disabled`, and row 1.5 (amd64 image smoke) is still open because of the environment.
+Written by the `/10x-tdd` Phase 2 step: Phases 1 (`8b08a98`) and 2 (`5319410`) are committed, `change.md` is `implementing`. The next agent must not miss: Phase 3 touches `deploy/ops/ad-backup` and `ad-ops` runs; row 1.5 (amd64 image smoke) is still open because of the environment.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-backup-watch`, cut from `main` at `d2e4ab3` |
-| Commits | 5 on the branch: identity, research, plan, plan review, `feat(portal-backup-watch): portal nadzoruje sam siebie (p1)` (`8b08a98`) |
+| Commits | p1 `8b08a98`, handoff p1 `d171fc1`, `test(portal-backup-watch): kontrola Friday czyta to, co ustawiono (p2)` (`5319410`) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 30 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/systemd/ai-digest-portal.service` | `PartOf=docker.service`, `RestartForceExitStatus=143`, `StartLimitIntervalSec=3600` |
-| `deploy/systemd/ai-digest-run.sh` | `--init` in `PORTAL_FLAGS`; new self-killing `health_js` in `mode_portal` |
-| `scripts/image-smoke.sh` | same `portal_flags` / `health_js`; new step `portal health kills a hung server (exit 137)` |
-| `deploy/systemd/units.test.ts` | test "portal service supervises itself ..." |
-| `deploy/systemd/ai-digest-run.test.ts` | test "runs the portal under --init ... health command kills a hung server itself" |
-| `plan.md`, `change.md` | rows 1.1-1.4, 1.6-1.8 ticked with `8b08a98`; status `implementing` |
+| `deploy/systemd/ai-digest-run.sh` | new `portal_line` (portal=not-enabled / enabled active= health= image=, 12 x 5 s re-reads), `mode_check` calls it after the backup block; backup `else` branch prints `backup=not-enabled after-setup` (live=1) when `last-backup-ok` or the pull stamp exists; budget comment 510 s |
+| `deploy/systemd/ai-digest-run.test.ts` | stubs: docker `inspect` (STUB_HEALTH sequence, STUB_PORTAL_IMAGE, STUB_NO_CONTAINER), `sleep`, portal `is-enabled`/`is-active` (STUB_PORTAL_ENABLED default `disabled`); describes "check: portal ..." and "check: backup disabled after setup" |
+| `plan.md` | rows 2.1-2.5 ticked with `5319410` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (before code) | `AssertionError: expected 'DOCKER run --rm --name ai-digest-port…' to contain '--init'` and `AssertionError: expected [] to deeply equal [ '143' ]` (2 failed, 113 passed in deploy/systemd) |
-| `vitest run deploy/systemd` after | 115 passed |
-| Break 1: drop `RestartForceExitStatus=143` | units test red (`expected [] to deeply equal [ '143' ]`), restored. Meta: proves the unit file, not systemd behaviour (that is research § 2) |
-| Break 2: drop `--init` from smoke `portal_flags` only | 3 red incl. the equality test (`expected [ '--pull', 'never', …(26) ] to deeply equal [ …(25) ]`), restored. Meta: proves the pair stays one set, not the kill behaviour |
-| Break 3: native proof with threshold 99 | container still running after 184 s (red), restored |
-| Native-arch proof (arm64 `node:22-bookworm`, `--init`, exact wrapper health flags and `health_js` extracted from the wrapper, stand-in server that SIGSTOPs itself) | hung: exit 137 after 107 s; `docker stop`: exit 143; containers removed |
-| amd64 image build/smoke (row 1.5) | NOT run: `docker run --platform linux/amd64 --entrypoint node ai-digest:local -e 1` -> `exec format error` (infrastructure); left to CI/row 1.10. Smoke step unproven locally; the `docker exec` SIGSTOP and `docker inspect` exit-code loop are only shellchecked |
-| `docker run ubuntu:24.04 bash install-ops.test.sh` | ALL PASSED |
-| shellcheck (all `deploy/*.sh`, `scripts/*.sh`) | exit 0 |
-| Local gate | lint OK, format OK, typecheck OK, vitest 58 files passed (baseline 58, +0 files; 1330 tests, +2), build OK, smoke 3100 OK. E2E skipped: phase says `Full e2e in phase gate: no` |
+| RED (before code) | 12 failed, 97 passed in ai-digest-run.test.ts; first assertion: `AssertionError: expected 'run: mode=check app_tag=0123456789abc…' to contain 'run: mode=check backup=not-enabled af…'`, also `expected +0 to be 1` for unhealthy/starting cases |
+| `vitest run deploy/systemd` after | 128 passed (2 files) |
+| Break 1: drop `live=1` in after-setup branch | 2 red (backup stamp, pull stamp cases), restored. Meta: the never-set-up case stays green, so it proves the gate; the new cases prove the alarm |
+| Break 2: healthy test loosened to `!= unhealthy` (starting accepted) | `starting throughout` red, restored. Note: the break also left the re-read loop alone, the loop count is proven by the 12 SLEEP assertion |
+| Break 3: image compared by prefix instead of the deployed tag | `other image` case red, restored |
+| shellcheck (all `deploy/*.sh`, `scripts/*.sh`, ad-*) | exit 0 |
+| Local gate | lint OK, format OK, typecheck OK, vitest 58 files passed (baseline 58, +0 files; 1343 tests, +13 vs p1), build OK, smoke 3100 OK. E2E skipped: phase says `Full e2e in phase gate: no` |
+
+One pre-existing assertion adjusted: the "timer enabled, both stamps fresh" case had `not.toContain("not-enabled")`; it now says `backup=not-enabled`, since `portal=not-enabled` is the new, intended line.
 
 ## 4. Next command
 
-`/10x-tdd portal-backup-watch phase 2`
+`/10x-tdd portal-backup-watch phase 3`
 
 ## 5. Open
 
-- Row 1.5 un-ticked (amd64 emulation absent); `[reviewer]` rows 1.9, 1.10, 1.11 (CI at ship).
-- Smoke step uses a `docker inspect` poll (no `timeout` on macOS) instead of `docker wait`; max 240 s.
-- Phase 2 note: portal `is-enabled` stub variable default `disabled`; health abort 4 s already done.
+- Row 1.5 un-ticked (amd64 emulation absent); `[reviewer]` rows 1.9-1.11, 2.6 (CI/review at ship).
 - Phase 4 `[human]` rows and follow-ups as in the plan (OB-33, rejected `ad-backup` lines, OB-20, FU-1 note).
 - Unchanged: db-offsite-backup FU-1/FU-2/FU-4; portal-walking-skeleton § 4, § 6; audit-fixes-batch #8, #10.
 
 ## 6. Autonomous decisions
 
-- Manual gate / commit message / next-phase prompts: committed the planned set only, took the proposed message, stopped after Phase 1. Would change: dirty unrelated paths (none existed).
-- Driver stays `tdd`; no implementation pre-existed. The kill-behaviour proof is a native container script in the scratchpad (not in the repo), per the plan.
-- Health command written so the kill matches `/proc/*/cmdline` arg 1 `server.js` (never PID 1, never the probe, whose arg 1 is `-e`). Would change: a different server entry name.
-- Row 1.5 left un-ticked rather than ticked on shellcheck alone. Would change: emulation restored.
+- Manual gate / commit message / next-phase prompts: committed the planned set only, took the proposed message (Polish), stopped after Phase 2. Would change: dirty unrelated paths (none existed).
+- Driver stays `tdd`; no implementation pre-existed.
+- The portal health sequence stub uses a counter file reset per `wrap()`; the existing `not.toContain("not-enabled")` assertion narrowed to `backup=not-enabled` (the new portal line is the planned change). Would change: a plan wanting the old assertion untouched.
+- Portal image is compared with `$IMAGE:$TAG` (the tag the check resolved), `none` when the container is missing. Would change: a different resolution of "current".
