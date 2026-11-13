@@ -35,7 +35,9 @@ fi
 
 base="http://127.0.0.1:$port"
 fail() { echo "FAIL: $*"; exit 1; }
-if lsof -ti ":$port" >/dev/null 2>&1; then
+# Bash's own /dev/tcp probe, not lsof: the CI runner container has no lsof, and a missing tool must not read as
+# "port free" (the smoke would then start a second server and check whatever already answers there).
+if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
   # A portal already serving on the port (the autonomous-run baseline starts `serve` first) is checked, never
   # restarted or stopped; anything else on the port is refused.
   [[ "$(curl -fsS "$base/api/health" 2>/dev/null)" == ok ]] || { echo "portal-local: port $port is already in use" >&2; exit 1; }
