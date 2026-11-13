@@ -338,7 +338,7 @@ the impl-review gate admits only `(CI at ship)` rows (plan review F1).
 
 #### Manual
 
-- [ ] 1.6 [reviewer] Same predicate in the three strings, stat only, no single quote; stop_js never signals unless exactly one match
+- [x] 1.6 [reviewer] Same predicate in the three strings, stat only, no single quote; stop_js never signals unless exactly one match — impl-review
 
 ### Phase 2: Real-container proof, runbook and seam sweep
 

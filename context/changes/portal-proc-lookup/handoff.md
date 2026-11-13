@@ -1,55 +1,61 @@
 # Handoff — `portal-proc-lookup` (slice fix:portal-proc-lookup)
 
-Phase 2 (impl) is committed (`90ea1b1`): native arm64 and amd64 container proofs passed, runbook and wrapper comment updated, change status `implemented`. Next is `/10x-impl-review`; the native amd64 proof is the `Deploy` build smoke after the merge, do not claim it earlier.
+`/10x-impl-review` wrote this: full-plan review (phases 1, 2), verdict APPROVED, `MERGE: CLEAR`, change status `impl_reviewed`. Next is `/10x-archive`; the native amd64 proof is still the `Deploy` `build` Smoke after the merge, do not claim it earlier.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/portal-proc-lookup` |
-| Commits | phase 1 `2d9aed0`, phase 2 `90ea1b1` (plus docs and handoff commits) |
+| Branch | `feat/portal-proc-lookup`, cut from `main` at `0daa4b2` |
+| Commits | phase 1 `2d9aed0`, phase 2 `90ea1b1`, plus docs/handoff commits and this review commit |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 4 (1.6 [reviewer], 2.7-2.9 [reviewer] CI at ship) |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 3 (2.7-2.9 [reviewer] (CI at ship)) |
+| Working tree | clean after the review commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/README.md` | § 16: hung-server bullet and drill bullet describe the only child of `docker-init` and point at `stop_js` |
-| `deploy/systemd/ai-digest-run.sh` | comment after `mode_portal` args: ppid lookup, why not cmdline |
-| `context/changes/portal-proc-lookup/plan.md` | rows 2.1-2.6 ticked |
-| `context/changes/portal-proc-lookup/change.md` | status `implemented` |
+| `context/changes/portal-proc-lookup/reviews/impl-review.md` | review report: suites, breaks, seams, F1-F3 (observations), `MERGE: CLEAR` |
+| `context/changes/portal-proc-lookup/follow-ups/review-fixes.md` | F2 (test `afterAll` cleanup scope) and F3 (runbook drill copy step), each with `Trigger:` |
+| `context/changes/portal-proc-lookup/plan.md` | row 1.6 [reviewer] ticked |
+| `context/changes/portal-proc-lookup/change.md` | status `impl_reviewed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| Native arm64 (`ad-pplookup-arm64:local`, no `--platform`, portal flags, `--internal` network) | healthy; committed `stop_js`: `stopped pid=7` exit 0; container exit **137** |
-| Break: `stop_js` from `git show 0daa4b2:scripts/image-smoke.sh` on the same native image | exit 1 (no entry ends in server.js); meta-check: reproduces the red Deploy failure, so the native proof discriminates |
-| `docker buildx build --platform linux/amd64 -t ad-pplookup-amd64:local --load .` then `scripts/image-smoke.sh` | `PASS: portal healthy under the server flags`, `PASS: portal health kills a hung server (exit 137)`, `ALL PASSED` |
-| Cleanup | both images, containers and networks removed (`docker ps -a`/`network ls` grep empty); `ai-digest:local` untouched |
-| Seam sweep | `git grep -E 'ending in server\.js\|last argument\|a\[a\.length-2\]' -- deploy scripts AGENTS.md` empty; three JS strings carry the same predicate; remaining `server.js` mentions are the entrypoint (true); test helper cleans `lookupfx-*` in `afterAll`. Fixed: README § 16 two bullets, wrapper comment |
-| validate-rule-files | PASS |
-| lint, format:check, typegen+tsc, build, `portal-local.sh smoke 3100` | OK |
-| Vitest full | baseline 58 files / 1354 tests + 0 files / +10 tests = 58 / 1364 passed |
-| E2E | skipped: phase says `Full e2e in phase gate: no` |
-| Scope | diff vs main: the planned files plus `scripts/image-smoke.sh` and the test from phase 1 |
+| lint, format:check, typegen + tsc | OK |
+| Vitest full | 58 files / 1364 tests = baseline 58 / 1354 + 0 files / +10 tests |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK |
+| `pnpm exec playwright test` (full, first on the slice) | 1 passed (baseline 1, +0) |
+| install-ops container test | `PASS: systemd units installed and verified`, `ALL PASSED` |
+| shellcheck, actionlint | exit 0, exit 0 |
+| Native arm64 `ad-ir-arm64:local`, committed portal flags + `stop_js` | `aarch64`, server pid 6 ppid 1 cmdline `next-server (v\0`; `stopped pid=6`; exit 137 after 102 s |
+| Native arm64, server SIGSTOPped by `kill -STOP` (no `stop_js`) | committed `health_js` alone: exit 137 after 102 s |
+| Native break: `0daa4b2` `stop_js` on the same image | exit 1 (Deploy failure reproduced natively) |
+| `buildx --platform linux/amd64` + `scripts/image-smoke.sh ad-ir-amd64:local` | `stopped pid=7`, `PASS: portal health kills a hung server (exit 137)`, `ALL PASSED`, exit 0 (a first run was invalidated by the reviewer editing the script mid-run; discarded) |
+| RED re-executed: branch tests on `main`'s two scripts | 9 failed / 111 passed (health native, docker exec, hostile; all stop cases; grep pin); Rosetta health green as planned |
+| Break: ppid after the first `)` in all three strings | 3 red (hostile cases + pin), restored; meta-check: only the hostile fixture holds `)` in the comm, so it is the discriminating case |
+| `health_js` wrapper vs smoke | byte-identical; predicate identical in all three strings; `stat` only; no `'` |
+| Scope / boundaries | no `src/`, migration or endpoint; no host/address/domain; `.claude/`, `.env`, `data/` untouched; hooks intact, no `--no-verify` |
+| Cleanup | `ad-ir-*` images, containers and networks removed; ports 3100/3102 free |
 
 ## 4. Next command
 
-`/10x-impl-review portal-proc-lookup`
+`/10x-archive portal-proc-lookup`
 
 ## 5. Open
 
-- Row 1.6 [reviewer]; rows 2.7-2.9 [reviewer] (CI at ship).
-- Native amd64 proof is the `Deploy` `build` Smoke after the merge (ship sub-step 6); quote its PASS lines in the ship report.
-- Maintainer drill (row 4.11 of the archived portal-backup-watch plan) text now in `deploy/README.md` § 16.
-- Residual risk: an orphan reparented to docker-init also has ppid 1 (`stop_js` fails loudly with `matched=`).
+- Rows 2.7-2.9 [reviewer] (CI at ship): ci-local `image`, `ops-check`, `gate` logs of the PR head; lines confirmed in `scripts/ci-local.sh --log 11ab01ace1cc82efef255128d9300f0bb9750bdd <job>`.
+- Native amd64 proof is the `Deploy` `build` Smoke after the merge (ship sub-step 6); quote `PASS: portal health kills a hung server (exit 137)` and `ALL PASSED`.
+- Follow-ups F2, F3 in `follow-ups/review-fixes.md` (test `afterAll` in describe "the lookup run against fixture /proc trees"; `deploy/README.md` § 16 drill).
+- Residual risk (F1): an orphan reparented to docker-init also has ppid 1; `stop_js` then fails loudly with `matched=`.
 
 ## 6. Autonomous decisions
 
-- Skill prompts (manual gate, how to proceed, commit message) decided in place: one commit of the planned files, stop after phase 2, message `docs(portal-proc-lookup): dowód w kontenerach i opis wyszukiwania serwera (p2)` (docs dominates: no code changed in this phase). Would change: nothing.
-- Container proof via scratchpad scripts extracting `portal_flags`, `health_js`, `stop_js` from the committed smoke (not committed), as the plan says.
-- Sha fill-in for the ticked rows and this handoff go in a separate follow-up commit (amend forbidden).
+- Drift and safety passes done inline, not by two subagents: the code diff is four files. Would change: a larger diff.
+- Native `health_js` kill path proven separately by a `kill -STOP` of the server (pid found by its native cmdline in a scratch helper), so the kill does not depend on `stop_js`. Would change: nothing.
+- F2 and F3 recorded as observations with follow-ups, not fixed: neither affects the deploy and editing the test file adds risk to a must-ship fix. Would change: a flaky fixture case observed.
+- Skill prompts (triage now/later, continuation) decided in place: report saved, triage done in the report, stop after this step.
