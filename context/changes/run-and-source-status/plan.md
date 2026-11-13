@@ -64,7 +64,7 @@ portal container gets the engine root mounted read-only with its `data/` directo
   (track `src/core/db/runs-migrations/`, `user_version` 1), pruning to the newest 100 per mode.
 - The wrapper records every daily, Friday, check and backup run (and a `die` after the start line) after the alert
   decision and stamp, before the final `run: mode=… exit=N` line, under a 20 s bound, printing
-  `run: mode=<m> record=ok|failed exit=<rc>`; a failed record never changes the run's exit, alert or stamp.
+  `run: mode=<m> record=ok|failed record_exit=<rc>`; a failed record never changes the run's exit, alert or stamp.
 - `mode_portal` mounts `$APP_DIR/root:/srv/engine:ro` and `$APP_DIR/root/data:/srv/engine/data`, `PORTAL_FLAGS` sets
   `AI_DIGEST_ENGINE_ROOT=/srv/engine`; the image smoke proves the read-only engine read and `record-run` in the image.
 - Runbook §§ 15–17, `AGENTS.md`, follow-ups record the new command, mount, track, policy and the maintainer's steps.
@@ -119,19 +119,25 @@ sweep. P6 adds the browser specs (`/10x-e2e`).
   configured → unavailable. Never `resolveRoot` (its repo-root fallback would read the maintainer's `data/`).
 - **Wrapper ordering**: `record_run` runs inside `finish`/`die` after `FINISHED=1` is set and before the final echo,
   with its own `docker run` (no `--env-file`, `HARDEN`, `-v $APP_DIR/root:/srv/ai-digest`, name
-  `ai-digest-run-record`) under `timeout --kill-after=5 15` (≤ 20 s), output captured, `|| true`; never through
+  `ai-digest-run-record`); every docker call is bounded: `timeout 2 docker rm -f ai-digest-run-record` before,
+  `timeout --kill-after=3 12 docker run …`, and on 124/137 `timeout 3 docker rm -f ai-digest-run-record` (the client
+  kill leaves the container running, as in `step`) — ≤ 20 s in all; output captured, never printed, `|| true`; it
+  never calls `die` (no recursion from `die`); the line is `run: mode=<m> record=ok|failed record_exit=<rc>` (not
+  `exit=`, so it never reads as the run's own final line); never through
   `step` (which folds into `WORST` and calls `daily_alerts`). Only when `MODE` is daily/friday/check/backup and the
   start line was printed (`RUN_STARTED`); `weekday_gate` misses, `portal`, `portal-stopped`, `alert` never record.
 - **Mount order**: `-v $APP_DIR/root:/srv/engine:ro` before `-v $APP_DIR/root/data:/srv/engine/data`; refuse a
   symlinked `$APP_DIR/root/data` (exit 3, like `portal-state`). `portal-state` stays at `/srv/ai-digest/data/portal`.
 - **E2E seed order**: the engine root must exist before `setup` logs in (it lands on `/`): project `engine-seed`
-  runs first, `setup` depends on it.
+  runs first, `setup` depends on it. The seed file is `tests/e2e/engine.seed.ts`, **not** `*.setup.ts`: the recorded
+  `setup` project matches `/.*\.setup\.ts/` and would run a second, parallel seed (plan review F2).
 
 ## Phase 1: Engine read layer — read-only opener, store reads, status aggregator, single portal.db handle
 
 Driver: tdd
 Driver why: every unit (opener, store reads, extracted helpers, aggregator, formatters) is pure engine code testable on temporary SQLite files before it exists.
-Full e2e in phase gate: no
+Full e2e in phase gate: yes
+Full e2e why: `src/core/portal/login.ts` `hasSession` backs the `src/proxy.ts` session gate on every route, so the single-handle change (follow-up #6) alters route behaviour; the existing login/boundary specs must stay green (plan review F1)
 
 ### Overview
 
@@ -175,7 +181,9 @@ newer-database tolerance policy (owner-login-link #2) as its header comment.
 **Contract**: `openReadOnly(path, migrationsDir, deps?) → { ok: true, db } | { ok: false, state: "busy" |
 "unavailable", code }`; `readOnlyHandle(path, migrationsDir, deps?)` — one cached handle per path per process;
 `withReadPass(handle, fn)` runs `fn` in one `db.transaction` after the `user_version` check; `classifyDbError(e)`
-(BUSY/LOCKED → busy, else unavailable). Policy comment: engine track — the CLI refuses a newer file (`DB_TOO_NEW`,
+(BUSY/LOCKED → busy, else unavailable). The track count comes from `open.ts` `migrationCount(dir)` (its
+`turbopackIgnore` read) and the codes from its `coded` helper (export it), never a second directory reader or error
+shape (plan review F7). Policy comment: engine track — the CLI refuses a newer file (`DB_TOO_NEW`,
 exit 2); a read-only reader accepts exactly its own track count and shows "unavailable" otherwise; `portal.db` and
 `runs.db` are separate tracks the previous image never opens.
 
@@ -222,7 +230,7 @@ unchanged); `seen` capped (e.g. 256 keys, oldest evicted).
 - Green: `node_modules/.bin/vitest run src/core` passes (sandbox disabled); existing `run-*.test.ts` output assertions unchanged
 - Portal never writes the engine DB: the read-only test shows `ai-digest.db` byte-identical and at `user_version` 8 after repeated `readEngineStatus`, and a write through the handle refused `SQLITE_READONLY`
 - Deliberate breaks, each red then restored: `openReadOnly` swapped for `openDatabase` (no-create and write-refused cases red); `list()` ignored so never-checked replaces failed (source-state case red); the aggregator counting waiting transcripts with its own `SELECT` without the 48 h / attempt rules (store-equality case red); meta-check in handoff §3 (the equality case must use a DB where the naive count really differs)
-- Local gate green without e2e (contract § Verification; baseline 66 files / 1609 tests + delta, build and smoke unchanged)
+- Local gate green including e2e (contract § Verification; baseline 66 files / 1609 tests + delta, build and smoke unchanged; the existing 7 Playwright tests pass with the single `portal.db` handle)
 
 #### Manual Verification:
 
@@ -328,7 +336,7 @@ backup the record container runs after the `alert=` line (daily) and the stamp, 
 `run: mode=<m> record=ok` comes right before the final `run: mode=<m> exit=<n>`; argv carries mode, start/end,
 exit, `--alert yes|no` (daily only), reasons, one `--step` per step (with `:skipped` for `transcripts skipped` and
 `send skipped`), the tag; no `--env-file` in the record container; a fake record exit 2 and a timeout (124) →
-`record=failed exit=2|124`, the run's exit, `alert=` line, `last-daily-ok` stamp and `ALERT_REASONS` unchanged (no
+`record=failed record_exit=2|124` (on 124 a bounded `docker rm -f ai-digest-run-record` follows), the run's exit, `alert=` line, `last-daily-ok` stamp and `ALERT_REASONS` unchanged (no
 `db-write`); `die` after the start line records exit 3 with reason `wrapper`; `weekday_gate` miss, `portal`, `alert`
 modes never start a record container; check: a disabled daily timer, a stale stamp, a portal alarm add reason tokens
 (`daily-timer`, `friday-timer`, `daily-stamp`, `backup-timer`, `backup-stamp`, `pull-stamp`, `backup-after-setup`,
@@ -508,7 +516,7 @@ sub-line „Europe/Warsaw · pobieranie codziennie o 05:00 (wg harmonogramu)”;
 
 #### 3. E2E engine seed
 
-**File**: `tests/e2e/support/engine-seed.ts`, `tests/e2e/engine.setup.ts` (new); `playwright.config.ts`;
+**File**: `tests/e2e/support/engine-seed.ts`, `tests/e2e/engine.seed.ts` (new); `playwright.config.ts`;
 `tests/e2e/seed.spec.ts`
 
 **Intent**: The suite and the visual gate reach populated, empty and unavailable states through engine code, never
@@ -519,8 +527,10 @@ two blogs, `.invalid`/`e2e` names), creates `ai-digest.db` through `openDatabase
 (`insertItem`, transcripts/summaries/failures, `source_health.record` with one `failed` and one `empty` source, one
 never checked), then runs `pnpm exec tsx src/core/cli.ts record-run` with `AI_DIGEST_ROOT=<root>` for a daily
 `alert=yes`, a Friday ok and a check exit 1; `empty` = migrated DB, YAML, no `runs.db`. Runnable as `pnpm exec tsx
-tests/e2e/support/engine-seed.ts <abs root> [empty]`. Config: project `engine-seed` (`testMatch: /engine\.setup\.ts/`)
-seeding `$AI_DIGEST_E2E_DIR/root`; `setup` gains `dependencies: ["engine-seed"]`; recorded fields untouched. Seed spec
+tests/e2e/support/engine-seed.ts <abs root> [empty]`; it refuses (throws, writes nothing) a root that is empty, not
+absolute, or inside the repo's `data/`. Config: project `engine-seed` (`testMatch: /engine\.seed\.ts/`; the name keeps it
+out of `setup`'s `/.*\.setup\.ts/` and out of `chromium`'s default spec match) seeding `$AI_DIGEST_E2E_DIR/root`;
+`setup` gains `dependencies: ["engine-seed"]`; recorded fields untouched. Seed spec
 (`portal-shell-renders`): TopNav „Przegląd” `aria-current="page"`, „Wyloguj”, mark, styles, plus one seeded source
 name visible.
 
@@ -547,7 +557,7 @@ classifier, flag sets outside `PORTAL_FLAGS`), stale comments (`mode_portal`, `i
 
 - [visual] Screenshots at 1280 px and ~400 px on `scripts/portal-local.sh serve 3101` with absolute scratchpad roots seeded by `engine-seed.ts` (login through the sink, profile § 9), against the kit frame `Dashboard` at `/styleguide/screens` (`designs/` app, never on 3000/4321): (a) data present — three run kinds incl. „Błąd” with reason and step, (b) a source failing and one „Brak wpisów” and one never checked, (c) waiting counts and the counts sentence, (d) no run recorded (`empty` variant), (e) engine data unavailable (root without `data/ai-digest.db`), (f) busy (a node script holding `PRAGMA locking_mode=EXCLUSIVE` + a write lock on the scratchpad copy; if the page cannot be made to show it, record "not captured" with the reason in the visual review), (g) loading fallback if observable; kit layout, tokens, visible focus, no colour-only state, nav scrolls at 400 px
 - [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 (run kinds and result words, error detail lines, source states, waiting sentence, busy/unavailable texts, no-run text, „Następny digest” from the fixed schedule 05:00/06:00 instead of the kit's 07:00, nav with only „Przegląd” and „Wyloguj” in the nav row) — kit has none
-- [human] Confirm the deviations from the literal PRD / AGENTS.md text: (a) only the latest run per kind is shown, not a run history („stan ostatnich przebiegów”); (b) the portal opens the engine DB with its own read-only pragmas in `src/core/db/read-only.ts` (AGENTS.md: „never opens its own connection with different pragmas”); (c) the portal container gets a read-write mount of the engine `data/` directory (writes refused by SQLite, not by the mount); (d) run records in a separate `runs.db`, not backed up; (e) the schedule shown is the fixed timer schedule, not the timers' live state; (f) backup runs are recorded but not shown (FR-002 names three kinds)
+- [human] Confirm the deviations from the literal PRD / AGENTS.md text: (a) only the latest run per kind is shown, not a run history („stan ostatnich przebiegów”); (b) the portal opens the engine DB with its own read-only pragmas in `src/core/db/read-only.ts` (AGENTS.md: „never opens its own connection with different pragmas”); (c) the portal container gets a read-write mount of the engine `data/` directory (writes refused by SQLite, not by the mount; both containers run as uid 1000, so code in the public portal process that bypassed `openReadOnly` could alter or delete `ai-digest.db` and `runs.db` — bounded by the nightly backups, while `sources.yaml`, `digest/` and the root-owned `backups/` stay out of reach); (d) run records in a separate `runs.db`, not backed up; (e) the schedule shown is the fixed timer schedule, not the timers' live state; (f) backup runs are recorded but not shown (FR-002 names three kinds)
 - [reviewer] No `"use client"` file and no `src/core/**` import in a client file; `requireSession` before any read; no raw hex; one `role="status"` region; metadata ≥ 14 px; touch targets ≥ 44 px
 
 ---
@@ -659,6 +669,27 @@ keeps the last recorded runs or „Brak zapisanych przebiegów”). Deleting `ru
 - Until the maintainer reinstalls `deploy/`, the new image's dashboard (if the portal is enabled) shows unavailable
   and no run is recorded; the slice ships inert like S-01.
 
+## Known risks
+
+From the plan review (`reviews/plan-review.md`), accepted for implementation:
+
+- **rw `data/` blast radius (F3).** The "portal never writes" proof is a code-level proof (`readonly: true`, write
+  refused, byte-identical file), not a privilege boundary: the portal runs as uid 1000 like the engine, with `data/`
+  writable. A narrower mount is not available (SQLite needs to create `-shm`/`-wal` beside the file; a different uid
+  would leave the engine unable to open a portal-created `-shm`; an engine-written snapshot is stale and adds a write
+  path). Owner decides in `[human]` 5.11 (c); the backups (7 server, 30 home) bound the loss.
+- **Check budget 580 s of 600 s (F4).** The 20 s record bound adds to a worst case that needs a full 300 s lock wait
+  behind a daily run still active at 09:15 Friday; unbounded `systemctl`/`docker image inspect` calls share the last
+  20 s. If the unit is killed at `TimeoutStartSec`, systemd marks it failed and `ai-digest-alert@` sends the check
+  alarm — a false alarm, never a silent loss, and the run's own final line is missing from the journal.
+- **Exact engine version gate after an engine migration (F5).** Decision 9 shows „Stan jest niedostępny” for an older
+  file too, so after a future deploy that ships engine migration 0009 the dashboard stays unavailable until the next
+  engine command migrates `ai-digest.db` (up to the next 05:00 daily). Acceptable for this slice (no engine migration
+  here); the slice that adds 0009 decides between accepting older files with additive-only migrations or a runbook
+  step.
+- **Bind mount pins the `data/` directory.** A restore that moves `data/` aside (runbook § 17 step 2) is safe only
+  because step 1 stops the portal; `runs.db` stays in `data.broken-<date>` (history only).
+
 ## Autonomous decisions
 
 1. **Six coarse phases, research's order** (1 tdd, 2 tdd, 3 tdd, 4 impl, 5 impl, 6 e2e). Chosen: each fits one fresh
@@ -717,7 +748,7 @@ keeps the last recorded runs or „Brak zapisanych przebiegów”). Deleting `ru
 - [ ] 1.2 Green: vitest src/core passes; existing run-* output assertions unchanged
 - [ ] 1.3 Portal never writes the engine DB: byte-identical at user_version 8 after repeated reads; write refused SQLITE_READONLY
 - [ ] 1.4 Deliberate breaks (openDatabase as opener, list ignored, naive waiting count) go red and are restored; meta-check recorded
-- [ ] 1.5 Local gate green without e2e (baseline + delta)
+- [ ] 1.5 Local gate green including e2e (baseline + delta)
 
 #### Manual
 
