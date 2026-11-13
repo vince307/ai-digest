@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { describeDbError, logConfigProblems, portalLog, resetPortalLog } from "./log";
+import { describeDbError, logConfigProblems, portalLog, resetPortalLog, seenSize } from "./log";
 
 let lines: string[];
 let clock: number;
@@ -49,5 +49,12 @@ describe("logConfigProblems", () => {
     logConfigProblems(["SMTP_PASS", "PORTAL_LOGIN_EMAIL"], deps());
     logConfigProblems(["SMTP_PASS", "PORTAL_LOGIN_EMAIL"], deps());
     expect(lines).toEqual(["portal: config missing or invalid: PORTAL_LOGIN_EMAIL,SMTP_PASS"]);
+  });
+});
+
+describe("portalLog bound", () => {
+  it("keeps the dedup map bounded after many distinct keys", () => {
+    for (let i = 0; i < 2000; i++) portalLog(`event ${i}`, {}, deps());
+    expect(seenSize()).toBeLessThanOrEqual(256);
   });
 });

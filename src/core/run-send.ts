@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { openDatabase, type Db } from "./db/open";
 import { createDigestStore } from "./db/digests";
 import { isoWeek } from "./digest/week";
+import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 import { composeDigestMail } from "./mail/compose";
 import {
@@ -67,7 +68,7 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
 
   let db: Db;
   try {
-    db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
+    db = deps.openDatabase(engineDbPath(deps.root));
   } catch (err) {
     deps.err(describeError(err));
     return 2;

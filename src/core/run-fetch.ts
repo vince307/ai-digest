@@ -1,3 +1,4 @@
+import { engineDbPath } from "./paths";
 import { join } from "node:path";
 import { fatalLine } from "./fatal";
 import { collectBlogs, type BlogReport } from "./collect-blogs";
@@ -46,7 +47,7 @@ export async function runFetch(deps: RunFetchDeps): Promise<number> {
       deps.err("YOUTUBE_API_KEY is missing or empty; set it in .env (see .env.example)");
       return 2;
     }
-    const db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
+    const db = deps.openDatabase(engineDbPath(deps.root));
     try {
       const log = { info: deps.out, warn: deps.err };
       const store = createItemStore(db);

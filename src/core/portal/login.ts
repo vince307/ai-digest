@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import {
   SESSION_DAYS,
   LOGIN_TOKEN_TTL_MIN,
@@ -19,6 +20,7 @@ import { logConfigProblems, portalLog } from "./log";
 type Env = Record<string, string | undefined>;
 
 export interface LoginDeps {
+  openPortalDb?: (env: Env) => Db;
   now?: () => Date;
   createTransport?: (config: TransportConfig) => MailTransport;
   log?: (line: string) => void;
@@ -66,15 +68,39 @@ const isBusy = (e: unknown) => {
 
 type Opened = { db: Db } | { failure: "busy" | "unavailable" };
 
-/** Opens the portal db; never throws (fail closed). Only the error name and code are logged. */
-function open(env: Env, deps: LoginDeps): Opened {
-  if (portalDbPath(env) === null) return { failure: "unavailable" };
+/** One `portal.db` handle per process and path (follow-up 6): opened and migrated once, never closed by a request. */
+let shared: { path: string; db: Db } | null = null;
+
+/** Closes and forgets the shared handle (tests, and after a database error). */
+export function closePortalHandle(): void {
+  const old = shared;
+  shared = null;
   try {
-    return { db: openPortalDb(env) };
+    old?.db.close();
+  } catch {
+    // a handle that cannot close is dropped all the same
+  }
+}
+
+/** Opens the portal db once; never throws (fail closed). A failed open is never cached. Only the error name and code are logged. */
+function open(env: Env, deps: LoginDeps): Opened {
+  const path = portalDbPath(env);
+  if (path === null) return { failure: "unavailable" };
+  if (shared !== null && shared.path === path && (deps.openPortalDb !== undefined || existsSync(path))) return { db: shared.db };
+  closePortalHandle();
+  try {
+    const db = (deps.openPortalDb ?? openPortalDb)(env);
+    shared = { path, db };
+    return { db };
   } catch (e) {
     portalLog("db=unavailable", { error: e }, logDeps(deps));
     return { failure: isBusy(e) ? "busy" : "unavailable" };
   }
+}
+
+/** A statement failed on the shared handle: busy keeps it, anything else drops it so the next request reopens. */
+function failed(e: unknown): void {
+  if (!isBusy(e)) closePortalHandle();
 }
 
 export async function requestLoginLink(env: Env, input: { next?: string }, deps: LoginDeps = {}): Promise<LinkResult> {
@@ -99,9 +125,8 @@ export async function requestLoginLink(env: Env, input: { next?: string }, deps:
     token = issueLoginToken(opened.db, now);
   } catch (e) {
     portalLog("login_link db error", { error: e }, logDeps(deps));
+    failed(e);
     return done(isBusy(e) ? "busy" : "failed");
-  } finally {
-    opened.db.close();
   }
 
   // The transaction is committed; the mail goes out with no database handle open.
@@ -156,10 +181,9 @@ export function confirmLoginLink(env: Env, token: string, deps: LoginDeps = {}):
     return done({ ok: true, sessionToken, maxAgeSeconds: SESSION_DAYS * 24 * 3600 });
   } catch (e) {
     portalLog("login_confirm db error", { error: e }, logDeps(deps));
+    failed(e);
     unavailable = !isBusy(e);
     return done({ ok: false, reason: "busy" });
-  } finally {
-    opened.db.close();
   }
 }
 
@@ -177,9 +201,8 @@ export function hasSession(env: Env, token: string, deps: LoginDeps = {}): boole
     return findSession(opened.db, token, (deps.now ?? (() => new Date()))());
   } catch (e) {
     portalLog("session_check db error", { error: e }, logDeps(deps));
+    failed(e);
     return false;
-  } finally {
-    opened.db.close();
   }
 }
 
@@ -191,8 +214,7 @@ export function endSession(env: Env, token: string, deps: LoginDeps = {}): void 
     deleteSession(opened.db, token);
   } catch (e) {
     portalLog("logout db error", { error: e }, logDeps(deps));
+    failed(e);
     // fail closed: the cookie is cleared by the caller either way
-  } finally {
-    opened.db.close();
   }
 }

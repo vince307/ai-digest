@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { createTranscriptStore, type TranscriptStore, type WaitingVideo } from "./db/transcripts";
 import { ATTEMPT_LIMIT, STUCK_AFTER_MS } from "./db/attempts";
 import { openDatabase, type Db } from "./db/open";
@@ -7,6 +6,7 @@ import { fetchPrimary } from "./transcripts/primary";
 import { runChain } from "./transcripts/chain";
 import { proxyReportFromEnv, type ProxyReport } from "./run-probe-transcripts";
 import { createPendingFailures } from "./pending-failures";
+import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 import { sanitizeDetail, VIDEO_ID, type MechanismResult, type TranscriptStatus } from "./transcripts/types";
 
@@ -59,7 +59,7 @@ export async function runTranscripts(deps: RunTranscriptsDeps, args: string[]): 
   }
   let db: Db;
   try {
-    db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
+    db = deps.openDatabase(engineDbPath(deps.root));
   } catch (err) {
     deps.err(describeError(err));
     return 2;

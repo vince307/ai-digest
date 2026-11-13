@@ -46,6 +46,8 @@ export interface DigestStore {
   markSent(week: string, at: Date): void;
   /** Writes a previous `send_started_at` back after a certain failure. */
   restoreSendStarted(week: string, previous: string | null): void;
+  /** The digest with the latest week label (both send markers and `built_at`), or undefined. */
+  latest(): (DigestRow & { builtAt: string }) | undefined;
   /** Weeks earlier than `week` that were never sent, ascending, each with its send marker. */
   unsentOlder(week: string): { week: string }[];
 }
@@ -55,6 +57,25 @@ export interface DigestRow {
   path: string;
   sentAt: string | null;
   sendStartedAt: string | null;
+}
+
+/** Where a digest row stands: the one reading of the two send markers (CLI `check-sent` and the portal). */
+export type DigestSendState =
+  | { kind: "not_built" }
+  | { kind: "sent"; at: string }
+  | { kind: "uncertain"; startedAt: string }
+  | { kind: "unsent" };
+
+export function sendState(row: DigestRow | undefined): DigestSendState {
+  if (!row) return { kind: "not_built" };
+  if (row.sentAt != null) return { kind: "sent", at: row.sentAt };
+  if (row.sendStartedAt != null) return { kind: "uncertain", startedAt: row.sendStartedAt };
+  return { kind: "unsent" };
+}
+
+/** Total of the held counts of `eligible().held`. */
+export function heldTotal(held: Record<HeldReason, number>): number {
+  return Object.values(held).reduce((a, b) => a + b, 0);
 }
 
 export type SendState = "fresh" | "sent" | "uncertain" | "missing";
@@ -144,6 +165,9 @@ export function createDigestStore(db: Db): DigestStore {
   const selectDigest = db.prepare(
     "SELECT week, path, sent_at AS sentAt, send_started_at AS sendStartedAt FROM digests WHERE week = ?",
   );
+  const selectLatest = db.prepare(
+    "SELECT week, path, sent_at AS sentAt, send_started_at AS sendStartedAt, built_at AS builtAt FROM digests ORDER BY week DESC LIMIT 1",
+  );
   const previousBuilt = db.prepare("SELECT max(built_at) AS built_at FROM digests WHERE week < ?");
   const setStarted = db.prepare("UPDATE digests SET send_started_at = ? WHERE week = ?");
   const setSent = db.prepare("UPDATE digests SET sent_at = ? WHERE week = ?");
@@ -226,6 +250,7 @@ export function createDigestStore(db: Db): DigestStore {
       }));
     },
     previousBuiltAt: (week) => (previousBuilt.get(week) as { built_at: string | null }).built_at,
+    latest: () => selectLatest.get() as (DigestRow & { builtAt: string }) | undefined,
     digest(week) {
       return selectDigest.get(week) as DigestRow | undefined;
     },

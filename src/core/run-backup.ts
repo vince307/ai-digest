@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, copyFileSync, writeFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { snapshotDatabase, SnapshotVerifyError, type SnapshotInfo } from "./db/backup";
+import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 
 export interface RunBackupDeps {
@@ -34,7 +35,7 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
     return 2;
   }
   const { root } = deps;
-  const dbPath = join(root, "data", "ai-digest.db");
+  const dbPath = engineDbPath(root);
   const sourcesPath = join(root, "sources.yaml");
   const staging = join(root, "backup-staging");
   const name = `ai-digest-${stamp(deps.now())}`;

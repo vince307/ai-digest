@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import { ATTEMPT_LIMIT, STUCK_AFTER_MS } from "./db/attempts";
+import { POST_BATCH_CAP, postsDeferred as deferredPosts } from "./summarise/batch";
 import { createPendingFailures } from "./pending-failures";
 import { createSummaryStore } from "./db/summaries";
 import { openDatabase, type Db } from "./db/open";
+import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 import { POST_ID, sanitizeDetail, VIDEO_ID } from "./transcripts/types";
 import { createAgentSummariser, type Summariser } from "./summarise/agent";
@@ -42,8 +44,6 @@ export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
 }
 
 const FAILURE_STREAK_LIMIT = 3;
-/** Posts summarised per batch; the rest wait for the next daily run (`posts_deferred=`). */
-const POST_BATCH_CAP = 15;
 const kindOf = (id: string): "video" | "post" => (POST_ID.test(id) ? "post" : "video");
 const USAGE = "usage: summarise [--force] [<video-id>|<post-id>]";
 
@@ -63,7 +63,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
   }
   let db: Db;
   try {
-    db = deps.openDatabase(join(deps.root, "data", "ai-digest.db"));
+    db = deps.openDatabase(engineDbPath(deps.root));
   } catch (err) {
     deps.err(describeError(err));
     return 2;
@@ -138,7 +138,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     const waitingPosts = store.waitingPosts();
     // Videos first, then at most POST_BATCH_CAP posts; the rest of the posts wait for the next run.
     const waiting = [...waitingVideos, ...waitingPosts.slice(0, POST_BATCH_CAP)];
-    const postsDeferred = waitingPosts.length - Math.min(waitingPosts.length, POST_BATCH_CAP);
+    const postsDeferred = deferredPosts(waitingPosts.length);
     deps.out(
       `summarise: ${waitingVideos.length} videos waiting no_transcript=${store.countNoTranscript()} exhausted=${store.countExhausted()} ` +
         `posts_waiting=${waitingPosts.length} posts_exhausted=${store.countPostsExhausted()}`,

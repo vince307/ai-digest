@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDigestStore, type DigestStore, type HeldReason } from "./digests";
+import { createDigestStore, heldTotal, sendState, type DigestStore, type HeldReason } from "./digests";
 import { createItemStore, type NewItem } from "./items";
 import { openDatabase, type Db } from "./open";
 import { createSummaryStore } from "./summaries";
@@ -563,5 +563,17 @@ describe("previousBuiltAt", () => {
     expect(store.previousBuiltAt("2026-W46")).toBe("2026-11-06T05:00:00.000Z");
     expect(store.previousBuiltAt("2026-W47")).toBe(NOW.toISOString());
     expect(store.previousBuiltAt("2026-W45")).toBeNull();
+  });
+});
+
+describe("sendState and heldTotal", () => {
+  it("names the send state of a digest row", () => {
+    expect(sendState(undefined)).toEqual({ kind: "not_built" });
+    expect(sendState({ week: "w", path: "p", sentAt: "t1", sendStartedAt: "t0" })).toEqual({ kind: "sent", at: "t1" });
+    expect(sendState({ week: "w", path: "p", sentAt: null, sendStartedAt: "t0" })).toEqual({ kind: "uncertain", startedAt: "t0" });
+    expect(sendState({ week: "w", path: "p", sentAt: null, sendStartedAt: null })).toEqual({ kind: "unsent" });
+  });
+  it("sums the held reasons", () => {
+    expect(heldTotal({ pending: 1, no_row: 2, blocked: 3, error: 0, no_captions_young: 1, no_summary: 4 })).toBe(11);
   });
 });
