@@ -752,7 +752,7 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Manual
 
-- [ ] 1.6 [reviewer] No SQL or Next import in src/core/status; one synchronous read pass, no await; failures never cached; policy comment present
+- [x] 1.6 [reviewer] No SQL or Next import in src/core/status; one synchronous read pass, no await; failures never cached; policy comment present — 859e7a0
 
 ### Phase 2: Run-record track — `runs.db` migration, store and reader
 
@@ -767,7 +767,7 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Manual
 
-- [ ] 2.7 [reviewer] UTC ISO times; record is one synchronous transaction; no free text from engine output stored
+- [x] 2.7 [reviewer] UTC ISO times; record is one synchronous transaction; no free text from engine output stored — 859e7a0
 
 ### Phase 3: `record-run` command and the wrapper's run record
 
@@ -781,7 +781,7 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Manual
 
-- [ ] 3.6 [reviewer] Record container has no secrets or proxy env; cannot raise WORST or alert; ≤ 20 s; check budget comment sums to 580 s
+- [x] 3.6 [reviewer] Record container has no secrets or proxy env; cannot raise WORST or alert; ≤ 20 s; check budget comment sums to 580 s — 859e7a0
 
 ### Phase 4: Portal mount, image smoke, runbook and docs
 
@@ -812,7 +812,7 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 - [x] 5.4 Deliberate breaks (constant unavailable, / allowlisted without requireSession) go red and are restored; meta-check recorded
 - [x] 5.5 format:check covers the new component and dashboard paths — f4cbdd8
 - [x] 5.6 Seam sweep done; findings listed in handoff §3
-- [ ] 5.7 Scope: diff lists only planned files
+- [x] 5.7 Scope: diff lists only planned files — 859e7a0
 - [x] 5.8 Local gate green including e2e (baseline + delta) — f4cbdd8
 
 #### Manual
@@ -820,7 +820,7 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 - [ ] 5.9 [visual] Data present, source failing, waiting counts, no run recorded, engine data unavailable, busy (or not captured with reason), loading at 1280 px and ~400 px against the kit Dashboard frame
 - [ ] 5.10 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 incl. the 05:00/06:00 schedule and the nav
 - [ ] 5.11 [human] Confirm deviations: latest run per kind only, own read-only pragmas, rw data mount, runs.db separate and not backed up, fixed schedule, backup runs not shown
-- [ ] 5.12 [reviewer] No client component importing src/core; requireSession first; no raw hex; one role=status; metadata ≥ 14 px; targets ≥ 44 px
+- [x] 5.12 [reviewer] No client component importing src/core; requireSession first; no raw hex; one role=status; metadata ≥ 14 px; targets ≥ 44 px — 859e7a0
 
 ### Phase 6: Dashboard E2E — the dashboard shows the engine's own state, only after login
 
@@ -833,5 +833,5 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Manual
 
-- [ ] 6.5 [reviewer] Role-based locators, state waits, no sleeps; expected numbers from store calls; no test-only product path
+- [x] 6.5 [reviewer] Role-based locators, state waits, no sleeps; expected numbers from store calls; no test-only product path — 859e7a0
 - [ ] 6.6 [human] Refresh test-plan.md (dashboard-matches-engine, portal-boundary) via /10x-test-plan --refresh and test-stack.md § E2E via /10x-e2e-setup

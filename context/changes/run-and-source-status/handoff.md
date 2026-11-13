@@ -1,56 +1,67 @@
-# Handoff — `run-and-source-status` (slice S-02), phase 6 done
+# Handoff — `run-and-source-status` (slice S-02)
 
-Written by the `/10x-e2e phase 6` step of run `2026-11-13-obsfix3-s02`. Phase 6 (the dashboard E2E, risk `dashboard-matches-engine`) is committed as `15202c1`; rows 6.1–6.4 ticked, 6.5 `[reviewer]` and 6.6 `[human]` left. This was the last phase: `change.md` status is `implemented`. Next is the implementation review.
+Written by the `/10x-impl-review run-and-source-status` step of run `2026-11-13-obsfix3-s02`. Full-plan review done: **MERGE: CLEAR**; one warning fixed (`859e7a0`, the run line now shows the short `app_tag`), four observations recorded. Next is the visual gate; the dashboard's run line gained a short mono tag after the date since P5, so screenshots must be taken on a build of `859e7a0` or later.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/run-and-source-status` |
-| Commits | earlier steps, `15202c1` (P6 specs), the epilogue commit, plus this handoff commit |
+| Branch | `feat/run-and-source-status` (cut from `main` at `c1409ce`) |
+| Commits | `1f38a43` … `4823a44` (earlier steps), `859e7a0` (impl-review fix), plus this review/handoff commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 15 (all `[visual]`/`[human]`/`[reviewer]`, plus scope row 5.7) |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 9: 4.7, 4.8 `[reviewer] (CI at ship)`; 5.9 `[visual]`; 4.9, 4.10, 4.11, 5.10, 5.11, 6.6 `[human]` |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `tests/e2e/run-and-source-status.spec.ts` | project `chromium`, two tests `dashboard-matches-engine: …`: run lines („Dzienny” Błąd + reason token, „Piątkowy” Zakończono, „Kontrola” Błąd), source rows (OK, Błąd + reason, Brak wpisów, Jeszcze nie sprawdzono), navigation `responseEnd` < 1000 ms; and the digest counts line plus both waiting numbers equal to the engine's stores |
-| `tests/e2e/run-and-source-status.anon.spec.ts` | project `anon`: `GET /` is a 307 to `/login`, the login page is shown, neither raw body nor HTML holds any seeded name or reason |
-| `tests/e2e/support/engine-expected.ts` | TEST-ONLY tsx helper: opens the seeded DB through `openReadOnly` and prints watch/skim/skip/withoutVerdict/waitingVideos/waitingForSummary from `createDigestStore().eligible`, `heldTotal`, `waitingVideos(now)`, `waitingForSummary()` (Playwright cannot load `import.meta`) |
-| `context/changes/run-and-source-status/plan.md`, `change.md` | rows 6.1–6.4 ticked with `15202c1`; status `implemented` |
+| `context/changes/run-and-source-status/reviews/impl-review.md` | the review report (verdict APPROVED, findings F1–F5, suites, proofs), ends `MERGE: CLEAR — …` |
+| `src/app/dashboard/run-summary.tsx` | `RunLine` renders `run.appTag.slice(0, 7)` mono muted (F1, `859e7a0`) |
+| `tests/e2e/support/seed-constants.ts`, `tests/e2e/support/engine-seed.ts`, `tests/e2e/run-and-source-status.spec.ts` | `SEED_APP_TAG` shared; the spec asserts the short tag on the „Dzienny” line (F1, `859e7a0`) |
+| `context/changes/run-and-source-status/plan.md` | rows 1.6, 2.7, 3.6, 5.7, 5.12, 6.5 ticked `— 859e7a0` |
+| `context/changes/run-and-source-status/follow-ups/review-fixes.md` | #7 (shared `digestCounts`, F3), #8 (`cmd_runs` window, F4), each with `Trigger:` |
+| `context/changes/run-and-source-status/change.md` | status `impl_reviewed` |
 
 ## 3. Verification
 
+Baseline (contract, `c1409ce`): 66 files / 1609 tests, e2e 7.
+
 | Command | Result |
 |---|---|
-| New specs alone (cold) | 5 passed (seed, setup, 3 new) |
-| `pnpm exec playwright test` (full, cold, sandbox off) | 11 passed = baseline 8 + 3; ports 3102 and 3103 free after |
-| `pnpm lint && pnpm format:check`, `next typegen && tsc --noEmit` | clean |
-| full `vitest run` | 73 files, 1686 passed |
-| `pnpm build` + `scripts/portal-local.sh smoke 3100` | ok; 3100 free after |
-| Break 1: `readEngineStatus` maps `problem === "empty"` to state `ok` | source-state test red (`toContainText("Brak wpisów")` on the hollow-feed row); the counts and anon tests stayed green; restored (git shows `src` clean) |
-| Break 2: `waiting.videos` = `waitingVideos(now).length + 1` | counts test red (page shows „3 czeka na transkrypt”, expected 2); the other two stayed green; restored |
-| Break 3: `/` added to the proxy `OPEN_PATHS` and `requireSession()` removed from `page.tsx` | anon test red (`expect(raw.status()).toBe(307)`, received 200); run with `--no-deps` on a seeded temp dir, because the same break also turns `setup` red (it expects `/login`), which would hide the anon result; restored |
-| Meta-check | each break turned only its own test red; break 2 is a count off by one, not the plan's "no `now` argument" (the seed's videos do not differ with `now`), same query rule; break 3 needs both removals (either alone is covered by the other layer) |
-| Cleanup | specs are read-only, create no data |
+| `pnpm lint && pnpm format:check`; `next typegen && tsc --noEmit` | clean, before and after the fix |
+| `vitest run` (full, sandbox off) | 73 files / 1686 tests = 66 + 7 files, 1609 + 77 tests |
+| `pnpm build` + `scripts/portal-local.sh smoke 3100` | ok, before and after the fix; `runs-migrations/0001_runs.sql` in the standalone trace; 3100 free |
+| `pnpm exec playwright test` (full, cold) | 11 passed = 7 + 1 `engine-seed` + 3 P6; again 11 after the fix; 3102/3103 free |
+| amd64 image build + `scripts/image-smoke.sh ai-digest:local` | `ALL PASSED` with the three planned new PASS lines (plus `portal refuses a missing engine database and creates nothing`) |
+| `install-ops.test.sh`; shellcheck; actionlint | `ALL PASSED`; exit 0; exit 0 |
+| Break: `defaultOpen` `readonly: false` | `read-only.test.ts` write-refused case red, restored |
+| Break: `readEngineStatus` `empty` → `ok` | E2E source-state test red (`Expected substring: "Brak wpisów"`), counts test green, restored |
+| F1 RED → GREEN | tag assertion red on the unfixed `RunLine`, green after |
+| Migration on data | seeded root: `runs.db` v1 re-opened by a 4th `record-run` (4 rows); 25 portal read passes; `ai-digest.db` sha256 `086100d55e66cfed` unchanged, v8 |
+| Rollback | old `cli.ts` (`c1409ce` = `673076f`): `record-run` → exit 2, nothing created (wrapper test: `record=failed record_exit=2`, exit/alert/stamp unchanged); new image with old mounts → engine `unavailable` (`sources`), runs `none`, nothing written |
+| Real record bound | stub ignoring TERM: `record_exit=137` after 15 s + `docker rm`; honouring TERM: `124` after 12 s; final `exit=0` unchanged |
+| Native arm64 mount | `root:ro` + `data` rw: idle WAL read v8, write refused, root not writable; `root:ro` alone: `unable to open database file (14)` |
+
+All scratch roots and containers were in the scratchpad / `--rm`; no server, port or container left running.
 
 ## 4. Next command
 
-`/10x-impl-review run-and-source-status`
+`visual gate run-and-source-status`
 
 ## 5. Open
 
-- 5.7 (scope row, see P5 handoff: seam-sweep files outside the plan's list), 5.9 `[visual]`, 5.10 and 5.11 `[human]`, 5.12 `[reviewer]`, 6.5 `[reviewer]`, 6.6 `[human]` (test-plan.md and test-stack.md § E2E refresh; add `engine-seed` project and the `engine-expected.ts` helper), plus earlier reviewer/human rows.
-- The busy and unavailable dashboard states are not reachable through the seed (no E2E for them).
-- Follow-ups: `context/changes/run-and-source-status/follow-ups/review-fixes.md`.
+- Visual (5.9): states (a)–(g) at 1280 and ~400 px; note the short tag (`e2e0e2e`) now on each recorded run line (`src/app/dashboard/run-summary.tsx` `RunLine`).
+- `[reviewer] (CI at ship)`: 4.7 (`image` log: the three new PASS regex lines, `ALL PASSED`), 4.8 (`gate` `Test Files .*passed`; `ops-check` units verified, `ALL PASSED`).
+- `[human]`: 4.9 Deploy smoke, 4.10 reinstall + § 16, 4.11 live proof; 5.10 DESIGN-GAP copy 1–8; 5.11 deviations (a)–(f), incl. the rw `data/` blast radius; 6.6 test-plan / test-stack refresh.
+- Busy and unavailable dashboard states are unit-covered only (not reachable through the seed).
+- Follow-ups #1–#8 in `follow-ups/review-fixes.md` (#7 `digestCounts` in `src/core/status/`, #8 `ad-ops-root` `cmd_runs`).
 
 ## 6. Autonomous decisions
 
-1. **Browser-level only**: the counts are verified in the browser against the engine's stores; the non-browser aspects (store-equality of every number, `runOutcome`) are covered by `src/core/status/*.test.ts`.
-2. **Expected numbers through a tsx helper** instead of importing engine code into the spec. Rejected: literals copied from the seed (they would not follow the store rules). Would change: the package becoming `type: module`.
-3. **Two tests in the authenticated spec** (state words and speed; counts) so a break in one rule does not hide in the other; anon spec is one test.
-4. **Break 3 run with `--no-deps`** (see §3). Would change: a seeded root shared between projects.
-5. **Epilogue**: `change.md` set to `implemented` with rows still open, as the run prompt orders.
+1. **F1 fixed in place, not deferred**: added the tag after the date and kept the existing mode word (no redesign of the line). Rejected: replacing the mode word (layout change before the visual gate). Would change: the visual gate or the owner preferring the tag in place of the mode word.
+2. **Row 5.7 ticked**: the unplanned files are seam fixes and test helpers within the plan's intent (F2). Would change: an extra file crossing "What We're NOT Doing".
+3. **F3 deferred** to follow-up #7 rather than refactoring the aggregator after its gate. Would change: a later change to the counts.
+4. **Rollback proofs without building the old image**: the old CLI's whitelist was run from `c1409ce`'s `cli.ts` (identical in `673076f`) against the current modules; the dispatch rejects before any import. Would change: a doubt that the old image's entrypoint differs (it is the same `tsx src/core/cli.ts`).
+5. **Native arm64 proof with the sqlite3 CLI** (alpine) instead of the amd64 image's `better-sqlite3`: same `SQLITE_OPEN_READONLY` semantics, no emulation. Would change: nothing; the server proof stays row 4.11.

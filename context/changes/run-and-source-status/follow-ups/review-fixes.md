@@ -19,3 +19,9 @@ Deferred from the slice; each carries a `Trigger:` line.
 
 6. The portal container has `root/data` writable (needed for SQLite's `-shm`/`-wal` beside an idle database); the "portal never writes the engine database" proof is a read-only handle in code, not a privilege boundary.
    Trigger: the first portal feature that opens an engine handle outside `src/core/db/read-only.ts`, or an engine database moved to another mount
+
+7. (impl-review OBSERVATION F3) `tests/e2e/support/engine-expected.ts` repeats the verdict-counting loop of `src/core/status/dashboard.ts` `readEngineStatus` (`eligible(now).ready` → `summaries.get(id).summary.verdict`, held + no-transcript as „bez werdyktu”); a bug in that mapping would be copied, not caught. The store calls themselves are shared. Extract a `digestCounts(eligible, summaries)` into `src/core/status/` and call it from both.
+   Trigger: the next change to the dashboard counts sentence (S-03 item list or a new verdict)
+
+8. (impl-review OBSERVATION F4) `deploy/ops/ad-ops-root` `cmd_runs` keeps the last 30 `^run: mode=… ` lines; each scheduled run now adds one `record=ok|failed` line, so `ssh ad-ops runs` shows a little less history per call.
+   Trigger: the next change to `deploy/ops/ad-ops-root` `cmd_runs`, or S-08's run log
