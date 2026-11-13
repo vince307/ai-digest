@@ -759,10 +759,10 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 
 #### Automated
 
-- [ ] 2.1 Red first: new mail, config and login cases fail, other files pass
-- [ ] 2.2 Green: vitest src/core/mail and src/core/portal pass; readMailConfig callers unchanged
-- [ ] 2.3 Deliberate breaks (host-based link, token in log line, // accepted) go red and are restored; meta-check recorded
-- [ ] 2.4 Local gate green without e2e (baseline + delta)
+- [x] 2.1 Red first: new mail, config and login cases fail, other files pass — b82d1e3
+- [x] 2.2 Green: vitest src/core/mail and src/core/portal pass; readMailConfig callers unchanged — b82d1e3
+- [x] 2.3 Deliberate breaks (host-based link, token in log line, // accepted) go red and are restored; meta-check recorded — b82d1e3
+- [x] 2.4 Local gate green without e2e (baseline + delta) — b82d1e3
 
 #### Manual
 
