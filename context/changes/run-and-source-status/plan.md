@@ -773,11 +773,11 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 #### Automated
 
-- [ ] 3.1 Red first: new CLI and wrapper cases fail, other files pass
-- [ ] 3.2 Green: vitest record-run and deploy/systemd pass; existing wrapper cases unchanged
-- [ ] 3.3 Shellcheck exits 0; install-ops.test.sh ALL PASSED
-- [ ] 3.4 Deliberate breaks (record via step, record before alert decision, no || true, free-text reasons) go red and are restored; meta-check recorded
-- [ ] 3.5 Local gate green without e2e (baseline + delta)
+- [x] 3.1 Red first: new CLI and wrapper cases fail, other files pass
+- [x] 3.2 Green: vitest record-run and deploy/systemd pass; existing wrapper cases unchanged
+- [x] 3.3 Shellcheck exits 0; install-ops.test.sh ALL PASSED
+- [x] 3.4 Deliberate breaks (record via step, record before alert decision, no || true, free-text reasons) go red and are restored; meta-check recorded
+- [x] 3.5 Local gate green without e2e (baseline + delta)
 
 #### Manual
 

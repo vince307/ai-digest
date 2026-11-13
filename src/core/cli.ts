@@ -9,8 +9,8 @@ import { defaultRunTranscriptsDeps, runTranscripts } from "./run-transcripts";
 
 async function main(): Promise<number> {
   const command = process.argv[2];
-  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts" && command !== "transcripts" && command !== "summarise" && command !== "build-digest" && command !== "send" && command !== "notify-failure" && command !== "check-sent" && command !== "check-mail" && command !== "backup") {
-    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts | transcripts [<video-id>] | summarise [--force] [<video-id>] | build-digest | send [<YYYY-Www>] | notify-failure --unit <ai-digest-*.service> --status <text> | check-sent [--previous] | check-mail | backup`);
+  if (command !== "fetch" && command !== "add-source" && command !== "probe-transcripts" && command !== "transcripts" && command !== "summarise" && command !== "build-digest" && command !== "send" && command !== "notify-failure" && command !== "check-sent" && command !== "check-mail" && command !== "backup" && command !== "record-run") {
+    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | probe-transcripts | transcripts [<video-id>] | summarise [--force] [<video-id>] | build-digest | send [<YYYY-Www>] | notify-failure --unit <ai-digest-*.service> --status <text> | check-sent [--previous] | check-mail | backup | record-run --mode <m> --started <s> --ended <s> --exit <n> --tag <sha> [--alert yes|no] [--reasons <list>] [--step <name>:<exit>:<s>[:skipped]]...`);
     return 2;
   }
   // The probe reads no file and needs no secret: it runs before the root and .env are touched.
@@ -39,6 +39,11 @@ async function main(): Promise<number> {
     // Reads the database read-only and needs no secret; lazy like the other server-side commands.
     const { runBackup, defaultRunBackupDeps } = await import("./run-backup");
     return runBackup(defaultRunBackupDeps(root), process.argv.slice(3));
+  }
+  if (command === "record-run") {
+    // Writes only runs.db (its own track); needs no secret, no network, no ai-digest.db.
+    const { runRecordRun, defaultRunRecordRunDeps } = await import("./run-record-run");
+    return runRecordRun(defaultRunRecordRunDeps(root), process.argv.slice(3));
   }
   if (command === "check-sent") {
     const { runCheckSent, defaultRunCheckSentDeps } = await import("./run-check-sent");
