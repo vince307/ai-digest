@@ -353,6 +353,6 @@ the impl-review gate admits only `(CI at ship)` rows (plan review F1).
 
 #### Manual
 
-- [ ] 2.7 [reviewer] (CI at ship) image log has portal healthy, the kill PASS line and ALL PASSED
-- [ ] 2.8 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
-- [ ] 2.9 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
+- [x] 2.7 [reviewer] (CI at ship) image log has portal healthy, the kill PASS line and ALL PASSED — CI ci-local@3c07ae5
+- [x] 2.8 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED — CI ci-local@3c07ae5
+- [x] 2.9 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@3c07ae5
