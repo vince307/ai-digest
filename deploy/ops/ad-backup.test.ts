@@ -249,3 +249,89 @@ describe("ad-backup help and refusals", () => {
     expect(r.code).toBe(3);
   });
 });
+
+describe("ad-backup result lines (journal tag ad-backup)", () => {
+  const stubTool = (name: string, body: string) => {
+    writeFileSync(join(stubBin, name), `#!/bin/bash\n${body}\n`);
+    chmodSync(join(stubBin, name), 0o755);
+  };
+  const unstub = (name: string) => rmSync(join(stubBin, name), { force: true });
+  const lines = (l: string) => l.split("\n").filter(Boolean);
+
+  it("list leaves `pull: list n=<count>`", () => {
+    snapshot(OLD);
+    snapshot(NEW);
+    const r = shim("list");
+    expect(lines(r.log)).toEqual(["LOGGER -t ad-backup -- pull: list n=2"]);
+    expect(r.out).toBe(`${OLD}\n${NEW}\n`);
+  });
+
+  it("get leaves `pull: get name=<name> rc=0` and stdout stays the tar stream", () => {
+    snapshot(OLD);
+    const r = tarList(`get ${OLD}`);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`${OLD}/ai-digest.db`);
+    expect(lines(readFileSync(log, "utf8"))).toEqual([`LOGGER -t ad-backup -- pull: get name=${OLD} rc=0`]);
+  });
+
+  it("get passes a failing tar's exit code through, logs rc and writes nothing to stdout", () => {
+    snapshot(OLD);
+    stubTool("tar", "exit 7");
+    try {
+      const r = shim(`get ${OLD}`);
+      expect(r.code).toBe(7);
+      expect(r.out).toBe("");
+      expect(lines(r.log)).toEqual([`LOGGER -t ad-backup -- pull: get name=${OLD} rc=7`]);
+    } finally {
+      unstub("tar");
+    }
+  });
+
+  it("ack leaves `pull: ack name=<name>`", () => {
+    snapshot(OLD);
+    const r = shim(`ack ${OLD}`);
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(`acked=${OLD}\n`);
+    expect(lines(r.log)).toEqual([`LOGGER -t ad-backup -- pull: ack name=${OLD}`]);
+  });
+
+  it("a failing mktemp in ack ends with `pull: ack failed step=mktemp`, exit 3, stamp unchanged", () => {
+    snapshot(OLD);
+    writeFileSync(join(state, "last-pull"), "1700000000\n");
+    stubTool("mktemp", "exit 1");
+    try {
+      const r = shim(`ack ${OLD}`);
+      expect(r.code).toBe(3);
+      expect(r.out).not.toContain("acked=");
+      expect(lines(r.log)).toEqual(["LOGGER -t ad-backup -- pull: ack failed step=mktemp"]);
+      expect(readFileSync(join(state, "last-pull"), "utf8")).toBe("1700000000\n");
+    } finally {
+      unstub("mktemp");
+    }
+  });
+
+  it.each(["list", `get ${OLD}`, `ack ${OLD}`])("a missing store logs `pull: store missing verb=...` for %s, exit 3", (cmd) => {
+    rmSync(store, { recursive: true });
+    const r = shim(cmd);
+    expect(r.code).toBe(3);
+    expect(lines(r.log)).toEqual([`LOGGER -t ad-backup -- pull: store missing verb=${cmd.split(" ")[0]}`]);
+  });
+
+  it("a failing logger changes no verb's output or exit code", () => {
+    snapshot(OLD);
+    stubTool("logger", "exit 1");
+    try {
+      const l = shim("list");
+      expect([l.code, l.out]).toEqual([0, `${OLD}\n`]);
+      const g = tarList(`get ${OLD}`);
+      expect(g.code).toBe(0);
+      expect(g.out).toContain(`${OLD}/ai-digest.db`);
+      const a = shim(`ack ${OLD}`);
+      expect([a.code, a.out]).toEqual([0, `acked=${OLD}\n`]);
+      rmSync(store, { recursive: true });
+      expect(shim("list").code).toBe(3);
+    } finally {
+      stubTool("logger", 'echo "LOGGER $*" >>"$STUB_LOG"');
+    }
+  });
+});

@@ -282,6 +282,7 @@ describe("ad-ops-root", () => {
       expect(dry).toEqual([
         ...TIMERS.map((t) => `DRY: systemctl show ${t} --property=UnitFileState\\,ActiveState\\,NextElapseUSecRealtime\\,LastTriggerUSec`), // printf %q escapes the commas
         "DRY: journalctl -t ai-digest-run --since -14d -o cat --no-pager",
+        "DRY: journalctl -t ad-backup --since -14d -o cat --no-pager",
       ]);
     });
 
@@ -338,6 +339,36 @@ describe("ad-ops-root", () => {
       expect(runLines).toHaveLength(30);
       expect(runLines.every((l) => l.length <= 300)).toBe(true);
       expect(runLines[0]).toBe("run: mode=daily n=12");
+    });
+
+    it("prints only `pull: (list|get|ack|store)` lines from the ad-backup tag, last 10, never a rejected line", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ad-backup ]; then',
+          '  for i in $(seq 1 12); do echo "pull: list n=$i"; done',
+          '  echo "rejected user=ad-backup reason=unknown command command=evil"',
+          '  echo "pull: get name=ai-digest-20261112T023000Z rc=0"',
+          '  echo "pull: ack failed step=mktemp"',
+          '  echo "pull: store missing verb=list"',
+          '  echo "pull: other x"',
+          '  printf \'pull: ack name=x \\033[31mred\\001\\n\'',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const pull = r.out.split("\n").filter((l) => l.startsWith("pull: ") || l.startsWith("rejected"));
+      expect(pull).toHaveLength(10);
+      expect(pull.every((l) => l.startsWith("pull: "))).toBe(true);
+      expect(pull.slice(-4)).toEqual([
+        "pull: get name=ai-digest-20261112T023000Z rc=0",
+        "pull: ack failed step=mktemp",
+        "pull: store missing verb=list",
+        "pull: ack name=x [31mred",
+      ]);
+      expect(r.out).not.toContain("rejected");
+      expect(r.out).not.toContain("pull: other");
     });
 
     it("without systemd tools every timer reads unknown and the exit is 0", () => {
