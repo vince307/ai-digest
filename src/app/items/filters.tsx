@@ -2,15 +2,12 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FilterSelect } from "@/components/reading-desk/primitives";
+import { formatWeekLabel } from "../../core/status/format";
 import type { ItemQuery } from "../../core/status/item-query";
 import type { ItemListOk } from "../../core/status/items";
 
 // DESIGN-GAP: the kit sketches one source select only; the other selects, their „Wszystkie …” first options, the fourth
 // verdict option „Bez werdyktu”, „Jeszcze nie w digeście” and „Tydzień N · RRRR” are chosen here (change.md DESIGN-GAP 1).
-function weekLabel(week: string): string {
-  const m = /^(\d{4})-W(\d{2})$/.exec(week);
-  return m ? `Tydzień ${Number(m[2])} · ${m[1]}` : week;
-}
 
 /** A plain GET form: every filter is a URL parameter and the page needs no JavaScript. */
 export function Filters({ query, list }: { query: ItemQuery; list: Pick<ItemListOk, "sources" | "weeks" | "tags"> }) {
@@ -49,11 +46,11 @@ export function Filters({ query, list }: { query: ItemQuery; list: Pick<ItemList
           <option value="none">Jeszcze nie w digeście</option>
           {list.weeks.map((w) => (
             <option key={w.week} value={w.week}>
-              {weekLabel(w.week)}
+              {formatWeekLabel(w.week)}
             </option>
           ))}
           {query.week !== null && query.week !== "none" && !weekValues.includes(query.week) && (
-            <option value={query.week}>{weekLabel(query.week)}</option>
+            <option value={query.week}>{formatWeekLabel(query.week)}</option>
           )}
         </FilterSelect>
         <FilterSelect id="items-tag" name="tag" label="Tag" defaultValue={query.tag ?? ""}>

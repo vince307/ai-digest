@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { hasSession, safeNextPath } from "./core/portal/login";
 import { readSessionConfig, sessionCookieName } from "./core/portal/config";
 import { logConfigProblems } from "./core/portal/log";
+import { ITEM_MISSING_HEADER, ITEM_MISSING_PATH, itemRouteDecision } from "./core/status/item-route";
+import { itemExists } from "./core/status/items";
 
 // Paths that answer without a session: the login flow (its Server Action POSTs go to the same paths) and the
 // loopback liveness endpoint (Caddy answers 404 for it publicly). Everything else needs a live session.
@@ -21,7 +23,23 @@ export function proxy(request: NextRequest) {
   if (pathname === "/login") {
     return signedIn ? redirectTo(request, "/") : NextResponse.next();
   }
-  if (OPEN_PATHS.has(pathname) || signedIn) return NextResponse.next();
+  if (signedIn) {
+    // Under Cache Components a page-level notFound() keeps status 200 (Next docs, loading.md "Status codes"), so the
+    // 404 for an unknown or malformed item id is decided here, only for a signed-in request (no existence oracle).
+    const decision = itemRouteDecision(pathname, (id) => itemExists(process.env, id, new Date()));
+    if (decision === "missing") {
+      // Clone the request URL (not `new URL(…, request.url)`): the standalone server's own origin must stay internal.
+      const url = request.nextUrl.clone();
+      url.pathname = ITEM_MISSING_PATH;
+      url.search = "";
+      // No route matches the target, so Next answers 404 with the app's not-found UI; the header tells it which copy.
+      const headers = new Headers(request.headers);
+      headers.set(ITEM_MISSING_HEADER, "1");
+      return NextResponse.rewrite(url, { request: { headers } });
+    }
+    return NextResponse.next();
+  }
+  if (OPEN_PATHS.has(pathname)) return NextResponse.next();
 
   if (pathname === "/api" || pathname.startsWith("/api/")) return new NextResponse(null, { status: 401 });
   const next = safeNextPath(`${pathname}${search}`);

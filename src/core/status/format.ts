@@ -39,3 +39,9 @@ export function formatDuration(sec: number): string {
   const ss = String(s).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
+
+/** „Tydzień 45 · 2026” for an ISO week label (`2026-W45`); the label itself when it has another shape. */
+export function formatWeekLabel(week: string): string {
+  const m = /^(\d{4})-W(\d{2})$/.exec(week);
+  return m ? `Tydzień ${Number(m[2])} · ${m[1]}` : week;
+}

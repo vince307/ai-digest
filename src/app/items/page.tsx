@@ -7,6 +7,7 @@ import { NAV_LINKS } from "@/components/reading-desk/nav";
 import { EmptyState, LoadingState } from "@/components/reading-desk/primitives";
 import { TopNav } from "@/components/reading-desk/top-nav";
 import { Button } from "@/components/ui/button";
+import { formatWeekLabel } from "../../core/status/format";
 import { countMaterials, parseItemQuery } from "../../core/status/item-query";
 import { readItemList, type ItemView } from "../../core/status/items";
 import { logout } from "../logout";
@@ -17,10 +18,7 @@ import { requireSession } from "../session";
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 // DESIGN-GAP 1: the kit has no week heading text; „Tydzień 45 · 2026” and „Jeszcze nie w digeście” are chosen here.
-function weekHeading(week: string | null): string {
-  const m = week === null ? null : /^(\d{4})-W(\d{2})$/.exec(week);
-  return m ? `Tydzień ${Number(m[2])} · ${m[1]}` : "Jeszcze nie w digeście";
-}
+const weekHeading = (week: string | null): string => (week === null ? "Jeszcze nie w digeście" : formatWeekLabel(week));
 
 function groups(rows: ItemView[]): { week: string | null; rows: ItemView[] }[] {
   const out: { week: string | null; rows: ItemView[] }[] = [];
