@@ -117,8 +117,8 @@ the backup parts only once § 17 wrote a stamp.
   (1000) as the server, so `--cap-drop ALL` does not block the signal.
 - **`health_js` stays single-quote-free** (it is embedded as `node -e '$health_js'` and the equality test extracts it
   with `health_js='([^']*)'`), byte-identical in `scripts/image-smoke.sh`; `--init` goes into both flag arrays.
-- **`ad-backup get` stdout is the tar stream only.** Every `logger` call is `2>/dev/null || true` (the installer test's
-  container has no journald socket) and writes nothing to stdout; `exec` is dropped so the result line can be written,
+- **`ad-backup get` stdout is the tar stream only.** Every `logger` call is `>/dev/null 2>&1 || true` (the installer
+  test's container has no journald socket; stdout redirected too so nothing can ever enter the tar stream, plan review F4); `exec` is dropped so the result line can be written,
   and the shim exits with tar's code.
 - **Check budget.** The portal wait (12 × 5 s re-reads at most, through `run sleep` so the dry-run stub can skip it)
   raises the worst case to 300 + 120 + 30 + 60 s = 510 s < `TimeoutStartSec=10min`; update the `mode_check` comment.
@@ -165,7 +165,9 @@ recurring hang mails at most 5 times an hour and then stays `failed` (the check 
 
 **Intent**: `--init` in both flag sets; the new `health_js` (see Critical Implementation Details) in both. The smoke,
 after the portal is healthy, stops the server process with SIGSTOP through `docker exec` (never PID 1) and waits up to
-240 s for the container to exit, expecting 137: `ok "portal health kills a hung server (exit 137)"`.
+240 s for the container to exit, expecting 137: `ok "portal health kills a hung server (exit 137)"`. The slim image has
+no `pgrep`/procps: find the pid by scanning `/proc/*/cmdline` with `docker exec … node -e` (or the `sh` builtin `kill`),
+and every capture carries `|| fail "<what>"` like the rest of the smoke (plan review F5).
 
 **Contract**: health flags unchanged (interval 30 s, start period 20 s, start interval 2 s, timeout 5 s, retries 3);
 the smoke container is the existing detached one (no `--rm`, so `docker wait` returns its code).
@@ -210,7 +212,9 @@ disabled after setup; both stay silent while the maintainer has not set them up.
 
 **Intent**: Extend the `systemctl` stub with per-unit answers for `ai-digest-portal.service` (`is-enabled`, `is-active`)
 and the `docker` stub with `inspect` answers for `{{.State.Health.Status}}` and `{{.Config.Image}}`, including a
-sequence (`starting` then `healthy` / `starting` then `unhealthy`), and a `sleep` stub that logs and returns. Cases:
+sequence (`starting` then `healthy` / `starting` then `unhealthy`), and a `sleep` stub that logs and returns. The stub's
+`is-enabled` answers `${STUB_ENABLED:-enabled}` for every unit but the backup timer today, so `ai-digest-portal.service`
+gets its own variable defaulting to `disabled` (plan review F2): every existing check case keeps its lines and exit. Cases:
 portal not enabled (and `not-found`) → `portal=not-enabled`, exit unchanged; enabled + active + healthy + current image
 → exit 0; each of inactive, failed, unhealthy, no container, other image → exit 1 with the line naming it; `starting`
 then `healthy` → exit 0 after re-reads; `starting` throughout → exit 1 after 12 re-reads; backup timer not enabled with
@@ -326,7 +330,13 @@ alarm), `AGENTS.md` (`deploy/systemd/` and `deploy/ops/ad-backup` bullets, `ssh 
 
 **Intent**: Document the restart/kill/mail behaviour and the hourly start limit; the check's `portal=` and
 `backup=not-enabled after-setup` lines; the `pull: …` lines and where to read them; the reinstall after the verified
-deploy (§ 15 order) and the drills of the `[human]` rows; that `deploy/home/` did not change.
+deploy (§ 15 order) and the drills of the `[human]` rows; that `deploy/home/` did not change. Also (plan review F1, F3):
+§ 17 steps 6–8 are done in one sitting, never across a Friday 05:00–09:15 (steps 6/7 write the stamps that arm the
+after-setup alarm before step 8 enables the timer); § 17 "Odwołanie" also removes `/opt/ai-digest/last-backup-ok` and
+`/var/lib/ad-backup/last-pull`, or the check alarms every Friday after a deliberate revocation; § 16: stop the portal
+with `systemctl stop`/`disable --now` (a bare `docker stop` now restarts it), every start counts against the hourly
+limit (manual, `PartOf=`, deploy `try-restart`), and `systemctl reset-failed ai-digest-portal.service` between the
+drills of row 4.11 or after the limit was hit.
 
 **Contract**: Polish runbook text as today; placeholders only (no host, address or domain).
 
@@ -422,6 +432,9 @@ handoff §3.
   client exit 125 (research), so the unit restarts once and recreates the container — same outcome.
 - Whether several `OnFailure=` triggers during a burst collapse into one `ai-digest-alert@` run was not measured; the
   start limit caps the count either way.
+- Under amd64 emulation (the CI `image` job on this Mac) a probe can be slow; the 4 s self-timeout counts it as a
+  failure, and three in a row after the first success would kill the smoke portal early. If the kill step or `portal
+  healthy` turns flaky only in the `image` job, that is emulation speed, not the product (plan review F6).
 - `/proc/<pid>/cmdline` lookup assumes the server is the only `node server.js` in the container (true: the probe runs
   `node -e`).
 

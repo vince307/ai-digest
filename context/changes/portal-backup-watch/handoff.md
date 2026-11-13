@@ -1,18 +1,18 @@
 # Handoff — `portal-backup-watch` (slice fix:portal-backup-watch)
 
-Written by the `/10x-plan` step. `plan.md` (4 phases: tdd, tdd, tdd, impl; all `Full e2e in phase gate: no`) and
-`plan-brief.md` are written and `change.md` is `planned`. The next agent must not miss: the portal health command must
-abort its own fetch after 4 s (Docker's 5 s probe timeout would otherwise kill it before it counts a failure), and this
-Mac's amd64 emulation currently fails every amd64 container, so the local image smoke may be unprovable (plan row 1.5).
+Written by the `/10x-plan-review` step: verdict PROCEED (SOUND, 0 critical, 3 warnings fixed in `plan.md`), `change.md`
+is `plan_reviewed`. The next agent must not miss: the portal's `is-enabled` stub answer in `ai-digest-run.test.ts` gets
+its own variable defaulting to `disabled` (today every unit but the backup timer answers `enabled`), or every existing
+check case turns red; and the health probe must abort its own fetch after 4 s (Docker's 5 s timeout would kill it uncounted).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-backup-watch`, cut from `main` at `d2e4ab3` |
-| Commits | 3 on the branch: change identity, research, `docs(portal-backup-watch): plan` |
+| Commits | 4 on the branch after this step: change identity, research, plan, `docs(portal-backup-watch): plan review` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (metadata-guard `mark-planned`) |
+| `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 37 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
@@ -20,9 +20,9 @@ Mac's amd64 emulation currently fails every amd64 container, so the local image 
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-backup-watch/plan.md` | full plan: 4 phases, Critical Implementation Details, Autonomous decisions D1–D10, `## Progress` (37 rows) |
-| `context/changes/portal-backup-watch/plan-brief.md` | two-page brief |
-| `context/changes/portal-backup-watch/change.md` | status `preparing` → `planned` (frontmatter only) |
+| `context/changes/portal-backup-watch/reviews/plan-review.md` | plan review report (F1–F8, verdict line) |
+| `context/changes/portal-backup-watch/plan.md` | edited in place: Phase 2 § 1 stub default (F2), Critical Implementation Details logger `>/dev/null 2>&1` (F4), Phase 1 § 3 smoke pid lookup + `|| fail` (F5), Phase 4 § 1 runbook intent (F1 stamps on revocation and steps 6–8 in one sitting, F3 start limit / `reset-failed` / `systemctl stop`), Open Risks emulation probe note (F6). No phase, row or driver changed |
+| `context/changes/portal-backup-watch/change.md` | status `planned` → `plan_reviewed` |
 | `context/changes/portal-backup-watch/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,45 +30,38 @@ Mac's amd64 emulation currently fails every amd64 container, so the local image 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/portal-backup-watch` |
-| `scripts/ci-local.sh --log 941bcec696ffaad6db38e09e2bf4c3543f62ae1d ops-check\|image\|gate` (tree main `d2e4ab3` reused) | log lines cited in the `(CI at ship)` rows seen there: `PASS: systemd units installed and verified`, the `ad-backup` and `ad-ops runs` PASS lines, `PASS: portal healthy under the server flags`, `ALL PASSED`, `Test Files  58 passed (58)` |
-| `docker run --rm [--platform linux/amd64] [--init] --entrypoint node ai-digest:local -e …` (sandbox disabled) | amd64 image on this arm64 Mac: `exec format error` with **and without** `--init` → research's "`--init` fails under emulation" is a host emulation state; recorded as plan risk and row 1.5 fallback |
-| `node metadata-guard.mjs inspect` / `mark-planned` | `changed: true`; roadmap has no `portal-backup-watch` entry (no roadmap edit, as the prompt fixes) |
-| Plan structure | 4 `## Phase N:` bodies each with `Driver:`, `Driver why:`, `Full e2e in phase gate: no`; Success Criteria map 1:1 to Progress rows (8+3, 5+1, 6+2, 6+6) |
+| `ls -l` of 12 plan paths; grep of `PORTAL_FLAGS`, `health_js`, `mode_check`, `stamp_line`, `cmd_runs`, `exec tar`, `need_store`, `portal_restart`, test names | all present, claims match the code (see review § Grounding) |
+| Progress↔Phase | 8+3, 5+1, 6+2, 6+6 rows map 1:1 to Success Criteria; one `## Progress`; no checkboxes in phase bodies |
+| Drivers / `Full e2e in phase gate` | tdd, tdd, tdd, impl / `no` ×4 — all correct (no `src/app/`, UI or route touched) |
+| `grep -n platform scripts/ci-local.sh` | only job `image` builds amd64; shared images pulled natively → no local phase row needs amd64 (row 1.5 has its recorded fallback) |
 | Local gate | not run: docs-only step, no code changed |
 
 ## 4. Next command
 
-`/10x-plan-review portal-backup-watch`
+`/10x-tdd portal-backup-watch phase 1`
 
 ## 5. Open
 
-- `[human]` rows (Phase 4): 4.8 confirm the new alarm paths vs PRD v1 Non-Goal "Brak alertów w czasie rzeczywistym" and
-  PRD v2 Open Question 1; 4.9 reinstall `deploy/` after the verified deploy (runbook § 15) and check the next check's
-  `not-enabled` lines; 4.10 record server Docker version / `live-restore` / docker-ce upgrade restart mode in § 16;
-  4.11 portal drills after § 16; 4.12 pull lines and the after-setup disable alarm after § 17.
-- `[reviewer] (CI at ship)` rows 1.10, 1.11, 3.8, 4.7 depend on `scripts/ci-local.sh` jobs; job `image` builds amd64 on
-  this Mac, whose emulation currently fails (see §3) — infrastructure, not product.
-- `deploy/home/` unchanged: nothing new for the Pi.
-- Follow-ups to be written in Phase 4 (`follow-ups/review-fixes.md`): OB-33 check-alarm intro, rejected `ad-backup`
-  lines in `runs`, server Docker version via `ad-ops`, OB-20 `run: mode=portal` under the right tag; FU-1 note in
-  `context/archive/2026-11-12-db-offsite-backup/follow-ups/review-fixes.md`.
-- Unchanged open follow-ups: db-offsite-backup FU-1 (never-enabled case), FU-2, FU-4; portal-walking-skeleton § 4, § 6.
+- Ship-time infrastructure: `scripts/ci-local.sh` job `image` builds `linux/amd64`; Docker Desktop on this Mac currently
+  fails every amd64 container (`exec format error`) → rows 1.10 (and the ship's green `ci-local`) wait for emulation.
+- `[human]` rows (Phase 4): 4.8 PRD v1 Non-Goal / PRD v2 OQ 1 (review: decision sound, FR-012 already mails failures);
+  4.9 reinstall `deploy/` after the verified deploy; 4.10 server Docker version / `live-restore` / docker-ce restart
+  mode; 4.11 portal drills after § 16 (`reset-failed` between drills, F3); 4.12 pull lines and after-setup alarm after § 17.
+- `[reviewer] (CI at ship)` rows 1.10, 1.11, 3.8, 4.7.
+- Follow-ups to write in Phase 4 (`follow-ups/review-fixes.md`): OB-33, rejected `ad-backup` lines in `runs`, server
+  Docker version via `ad-ops`, OB-20; FU-1 note in the db-offsite-backup archive.
+- Unchanged open follow-ups: db-offsite-backup FU-1 (never-enabled), FU-2, FU-4; portal-walking-skeleton § 4, § 6;
+  audit-fixes-batch #8 (`step`) and #10 (`HARDEN`) not fired (neither edited).
 
 ## 6. Autonomous decisions
 
-- **No questions asked, complexity MEDIUM, budget 0.** Why: unattended run; research and change.md settle each product
-  question; the skill's question rounds and structure approval were decided in place. Would change: a human in the loop.
-- **Four phases (tdd ×3, impl ×1)** as research proposed. Rejected: merging Phases 2 and 3 (different files, tests and
-  CI proof). Would change: plan-review asking for 3 phases.
-- **`cmd_runs` reads the `ad-backup` tag** (last 10 `^pull: (list|get|ack|store) ` lines; rejections excluded).
-  Why: change.md's condition fired (`cmd_runs` read only `ai-digest-run`). Would change: a pull failing on a rejection.
-- **Crash-loop mail volume: `StartLimitIntervalSec=3600`, burst 5.** Rejected: 300 s (kills ~2 min apart never reach
-  the limit → endless mails), an alert-side rate limit. Would change: the maintainer wanting endless retries.
-- **Health kill armed after first success, 3 consecutive failures, own 4 s fetch timeout.** Rejected: counting from
-  container start (a slow cold start would be killed in a loop). Would change: a portal that hangs before its first answer
-  becoming a real case (then the check's `starting` alarm is the only signal).
-- **Smoke proves the kill (SIGSTOP → 137) and a native-arch scratchpad proof runs locally.** Why: the Mac cannot run the
-  amd64 image now; the native `node:22-bookworm` proof covers `--init` + the health js semantics. Would change: emulation
-  working again (then the local image smoke is the proof).
-- **PRD deviation recorded as `[human]` row 4.8** (new alarm mails vs PRD v1's literal "no real-time alerts").
-- **No `run: mode=portal` line, no new `/var/lib/ad-backup` state files, no `cmd_status` change.** Why in plan D6, D9.
+- **Verdict PROCEED, no RETHINK.** Why: every risky claim (exit codes, `SuccessExitStatus`/`RestartForceExitStatus`
+  semantics, `PartOf=`, `--init` kill) is backed by research's experiments and matches the code. Would change: the
+  native proof (row 1.4) or the image smoke showing `--init` breaks the planned-stop 143.
+- **PRD deviation kept, not overturned.** Why: failure mails already exist (FR-012, portal `OnFailure=` since F-01);
+  new ones are the same kind, capped hourly; `[human]` 4.8 present. Would change: the owner answering 4.8 "no mails".
+- **F1/F3 fixed in the runbook intent, not in code** (rejected: an opt-out file for the after-setup alarm). Why: the
+  deliberate states are maintainer actions already in § 17/§ 16; removing the stamps on revocation is one line.
+  Would change: a revocation happening without the runbook (then a marker file).
+- **No sub-agent for Step 3 of the skill.** Why: the surface is six shell/unit files read directly. Would change: a
+  plan spanning more modules.
