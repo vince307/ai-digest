@@ -409,7 +409,7 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 
 - [x] 1.7 [reviewer] App path still openPortalDb; no app, proxy, log or migration file in the diff; image-smoke regex only — d90cec7
 - [x] 1.8 [reviewer] Only write is the rolled-back user_version pragma; rollback and close in finally; busy_timeout ≤ 5000 — d90cec7
-- [ ] 1.9 [reviewer] (CI at ship) image log has the readiness PASS line, portal.db user_version 1 and ALL PASSED
+- [x] 1.9 [reviewer] (CI at ship) image log has the readiness PASS line, portal.db user_version 1 and ALL PASSED — CI ci-local@029dd7e
 
 ### Phase 2: Parsers, OB-66 and the prod-verify classification; shared fixtures, runbook and seam sweep
 
@@ -425,8 +425,8 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 #### Manual
 
 - [x] 2.7 [reviewer] Fetch argv fixed, timeouts unchanged, cmd_status and cmd_runs untouched; not-enabled line unchanged — d90cec7
-- [ ] 2.8 [reviewer] (CI at ship) ops-check log has status works, systemd units verified, ad-ops runs and ALL PASSED
-- [ ] 2.9 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
+- [x] 2.8 [reviewer] (CI at ship) ops-check log has status works, systemd units verified, ad-ops runs and ALL PASSED — CI ci-local@029dd7e
+- [x] 2.9 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@029dd7e
 - [ ] 2.10 [human] Deploy build smoke on native amd64 shows the readiness PASS line and ALL PASSED
 - [ ] 2.11 [human] Reinstall deploy/ after the verified deploy; status still prints the portal_ready keys
 - [ ] 2.12 [human] Confirm the decisions against the audit text: dry-run probe, absent file ready, SQLITE_ERROR rolls back, unsupported no alarm, unknown sha exit 5
