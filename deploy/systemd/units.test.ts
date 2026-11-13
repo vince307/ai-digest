@@ -56,7 +56,8 @@ describe("unit files", () => {
     expect(values(t, "SyslogIdentifier")).toEqual(["ai-digest-portal"]);
     expect(values(t, "TimeoutStopSec")).toEqual(["20"]);
     // Next's server exits 143 on SIGTERM (130 on SIGINT) and `docker run` passes that code on, so a plain stop or the
-    // deploy's try-restart would otherwise leave the unit failed and fire OnFailure= (impl-review).
+    // deploy's try-restart would otherwise leave the unit failed and fire OnFailure= (impl-review). The supervision keys
+    // that restart the same 143 from outside are pinned in the next test.
     expect(values(t, "SuccessExitStatus")).toEqual(["130 143"]);
     expect(values(t, "ExecStopPost")).toEqual(["-/usr/bin/docker rm -f ai-digest-portal"]);
     expect(values(t, "WantedBy")).toEqual(["multi-user.target"]);

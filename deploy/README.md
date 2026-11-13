@@ -421,6 +421,8 @@ ssh ad-ops status                                  # app_tag=<sha merge'a>
 
 Po reinstalacji: pierwszy dzienny przebieg (`journalctl -u ai-digest-daily.service --since today --no-pager`) zaczyna od `step=check-mail exit=0`, ma linię `run: mode=daily alert=`, a po `alert=no` stempel `ls -l /opt/ai-digest/last-daily-ok` (root, 600, dzisiaj); mail z awarią przychodzi tylko przy `alert=yes`. Pierwsza kontrola piątkowa: obie linie `run: timer=` z `enabled=enabled active=active`, `daily_ok=<h>h` poniżej 48, `check: week=<etykieta> sent at …`, brak maila z alarmem.
 
+Linie kontroli po zmianie portal-backup-watch (OB-15/16/28/29): `run: mode=check portal=not-enabled` (portal nieskonfigurowany, bez alarmu) albo `portal=enabled active=<…> health=<…> image=<current|other|none>` (alarm, gdy nie `active`+`healthy`+`current`; przy `activating`/`starting` kontrola czeka do 60 s), oraz `backup=not-enabled` (bez stempli, bez alarmu) albo `backup=not-enabled after-setup` (kod co najmniej 1: stempel `last-backup-ok` lub `last-pull` już istnieje, a timer kopii jest wyłączony). Najgorszy czas kontroli to 510 s przy `TimeoutStartSec=10min`. `ssh ad-ops runs` pokazuje po liniach `run:` ostatnie 10 linii `pull: list|get|ack|store …` konta `ad-backup` (dziennik, tag `ad-backup`; linie `rejected …` z tekstem klienta nie są pokazywane). `deploy/home/` się nie zmienił. Zmiana wymaga reinstalacji po zweryfikowanym wdrożeniu (kolejność jak wyżej); do tego czasu serwer biegnie ze starym wrapperem i nic z powyższego nie działa.
+
 Dzienny `fetch` czyta teraz także blogi, a `summarise` streszcza wpisy (do 15 na przebieg). Linia `blogs: 0/N feeds ok` (N co najmniej 1) daje po reinstalacji wrappera alarm z powodem `fetch-blogs-failed`; jeden zepsuty feed alarmu nie daje. Reinstalacja dotyczy więc także tej zmiany: wśród linii `changed:` ma być `ai-digest-run`. Do czasu reinstalacji dzień, w którym zawiodą wszystkie feedy, jest cichy (bezpieczne w obu kolejnościach).
 
 Obserwacja pierwszego dziennego przebiegu (05:00 następnego dnia albo ręcznie `systemctl start ai-digest-daily.service`):
@@ -515,6 +517,15 @@ systemctl enable --now ai-digest-portal.service
 - `ssh ad-ops status` pokazuje `portal=enabled`, `portal_active=active`, `portal_tag=<sha merge'a>`, `portal_health=healthy`.
 - `scripts/prod-verify.sh <sha merge'a>` kończy się kodem 0 bez noty „portal not enabled”.
 - Następny deploy po włączeniu: `scripts/prod-deploy.sh wait <sha>` kończy się kodem 0, a `ssh ad-ops status` pokazuje `portal_tag=<ten sha>` (deploy restartuje portal).
+
+### Nadzór portalu (portal-backup-watch)
+
+- Zatrzymanie z zewnątrz (`docker stop`, zabicie kontenera) kończy się kodem 143, który jednostka restartuje (`RestartForceExitStatus=143`) i mailuje raz (`OnFailure=`). Zatrzymanie przez `systemctl stop` lub `systemctl disable --now` nie restartuje i nie mailuje: portal zatrzymujesz zawsze tak, nigdy samym `docker stop`.
+- Restart `docker.service` jest planowanym restartem jednostki (`PartOf=docker.service`), bez maila.
+- Zawieszony serwer zabija własne sprawdzenie zdrowia (kontener startuje z `--init`; po pierwszej udanej odpowiedzi trzy porażki z rzędu, co 30 s, kończą proces `server.js`): kontener wychodzi z kodem 137, jednostka się restartuje i wysyła jeden mail.
+- Limit startów: `StartLimitBurst=5` w `StartLimitIntervalSec=3600`. Każdy start liczy się do niego (ręczny, `PartOf=`, `try-restart` po wdrożeniu), więc nawracające zawieszenie mailuje najwyżej 5 razy na godzinę i zostaje `failed` (kontrola to zgłosi). Między próbami i po osiągnięciu limitu: `systemctl reset-failed ai-digest-portal.service`.
+- Próba (po włączeniu portalu, poza oknem piątek 05:00–09:15; wiersz 4.11 planu): `docker stop ai-digest-portal` (restart i jeden mail), `systemctl restart docker.service` (restart bez maila), zawieszenie serwera (`docker exec ai-digest-portal node -e '…SIGSTOP…'`, po ok. 90 s kontener wychodzi z 137 i wstaje, jeden mail); `systemctl reset-failed ai-digest-portal.service` między próbami.
+- Do uzupełnienia przez maintainera (wiersz 4.10): wersja Dockera na serwerze `<wersja>`, `live-restore` `<tak/nie>`, jak aktualizacja docker-ce restartuje dockerd `<opis>`.
 
 ### Uwagi i odwołanie
 
@@ -614,12 +625,16 @@ ls -l /var/lib/ad-backup/last-pull                                # świeży ste
 
 ### 8. Włączenie timerów
 
+Kroki 6–8 wykonaj za jednym razem, nigdy przez piątek 05:00–09:15: kroki 6 i 7 zapisują stemple, które uzbrajają alarm `backup=not-enabled after-setup`, zanim krok 8 włączy timer.
+
 ```bash
 # serwer, jako root
 systemctl enable --now ai-digest-backup.timer
 # urządzenie domowe
 systemctl --user enable --now ai-digest-pull.timer
 ```
+
+Dopóki timer kopii nie jest włączony, kontrola drukuje `backup=not-enabled` (bez alarmu), a gdy stempel już istnieje, `backup=not-enabled after-setup` z kodem co najmniej 1.
 
 Od tej chwili piątkowa kontrola (`ai-digest-check.service`) liczy kopię: linie `run: timer=ai-digest-backup.timer enabled=enabled active=active`, `backup_ok=<h>h` (alarm powyżej 48 h) i `pull_ok=<h>h` (alarm powyżej 72 h).
 
@@ -645,6 +660,10 @@ AI_DIGEST_ROOT="$D/snap" pnpm run build-digest                      # `already s
 
 Zapisz tutaj datę i linie wyjścia po pierwszej próbie: `<data>`, `<linie>` (puste do czasu próby; maintainer uzupełnia).
 
+### Linie pobrania
+
+Każde użycie konta `ad-backup` zostawia w dzienniku (tag `ad-backup`) jedną linię wyniku, a `ssh ad-ops runs` pokazuje ostatnie 10: `pull: list n=<n>`, `pull: get name=<nazwa> rc=<kod>` (`rc` to kod `tar`; niezerowy = pobranie nie wyszło), `pull: ack name=<nazwa>`, `pull: ack failed step=<mktemp|chmod|write|mv>` (kod 3), `pull: store missing verb=<czasownik>`. Zawierają tylko stałe słowa, zweryfikowane nazwy i liczby. Po kroku 8 sprawdź, że po pierwszym nocnym pobraniu widać `list`, `get` i `ack`. Wiersz 4.12 planu: wyłącz timer kopii na próbę (kontrola ma dać alarm `after-setup`), włącz go z powrotem.
+
 ### Odtworzenie na serwerze
 
 1. Zatrzymaj timery (`systemctl disable --now ai-digest-{daily,friday,check,backup}.timer`) i portal (`systemctl stop ai-digest-portal.service`); sprawdź, że żadna jednostka nie biegnie.
@@ -656,4 +675,4 @@ Zapisz tutaj datę i linie wyjścia po pierwszej próbie: `<data>`, `<linie>` (p
 
 ### Odwołanie
 
-`systemctl disable --now ai-digest-backup.timer` (serwer), `systemctl --user disable --now ai-digest-pull.timer` (urządzenie domowe); usunięcie linii klucza z `~ad-backup/.ssh/authorized_keys` odcina pobieranie natychmiast.
+`systemctl disable --now ai-digest-backup.timer` (serwer), `systemctl --user disable --now ai-digest-pull.timer` (urządzenie domowe); usunięcie linii klucza z `~ad-backup/.ssh/authorized_keys` odcina pobieranie natychmiast. Przy celowym odwołaniu usuń też stemple `/opt/ai-digest/last-backup-ok` i `/var/lib/ad-backup/last-pull`, inaczej kontrola alarmuje co piątek `backup=not-enabled after-setup`.

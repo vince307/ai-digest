@@ -10,18 +10,21 @@
 #           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
-#   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), then check-sent (Fri-Sun) or
-#           check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
+#   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
+#           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
+#           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s), then check-sent
+#           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
-#           SIGTERM reaches it; published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke), no
+#           SIGTERM reaches it; `--init` keeps PID 1 off the server and the health command kills a hung server (exit 137,
+#           systemd restarts it); published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke), no
 #           secrets.env, no volume, no lock; exit 3 on no valid APP_TAG or an absent image
 #   backup  F-02: the engine `backup` command (no secrets, no proxy; lock wait 600 s, step timeout 300 s), then the root-side
 #           publish of its snapshot from $APP_DIR/root/backup-staging (written by uid 1000, so untrusted) into the root-owned
 #           $APP_DIR/backups/<name> (root:ad-backup, 0750/0640): fixed names only, regular files only, SHA256SUMS validated
 #           against the copied file set before sha256sum sees it; keeps the newest 7; stamp $APP_DIR/last-backup-ok. Any
 #           publish refusal is exit 3 with no stamp. The check reports backup and pull freshness only when
-#           ai-digest-backup.timer is enabled (`backup=not-enabled` otherwise, never an alarm)
+#           ai-digest-backup.timer is enabled (`backup=not-enabled` otherwise, an alarm only when a stamp already exists)
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
 # Exit: the worst step exit (0/1/2; daily on an alert: at least 2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
 # missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or

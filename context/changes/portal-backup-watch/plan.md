@@ -531,12 +531,12 @@ handoff §3.
 
 #### Automated
 
-- [ ] 4.1 validate-rule-files PASS, deliberate bogus path FAILs and is restored
-- [ ] 4.2 No tailnet address in deploy/ or AGENTS.md
-- [ ] 4.3 Seam sweep done and listed in handoff; no stale runs comment
-- [ ] 4.4 Follow-ups file has at least 4 Trigger lines
-- [ ] 4.5 Scope: diff lists only files named in the plan
-- [ ] 4.6 Local gate green (baseline + delta)
+- [x] 4.1 validate-rule-files PASS, deliberate bogus path FAILs and is restored
+- [x] 4.2 No tailnet address in deploy/ or AGENTS.md
+- [x] 4.3 Seam sweep done and listed in handoff; no stale runs comment
+- [x] 4.4 Follow-ups file has at least 4 Trigger lines
+- [x] 4.5 Scope: diff lists only files named in the plan
+- [x] 4.6 Local gate green (baseline + delta)
 
 #### Manual
 

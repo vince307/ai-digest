@@ -8,7 +8,7 @@
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
-# Portal checks (F-01): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) on an --internal network; a second container fetches /api/health, / and a static asset, then Docker reports it healthy.
+# Portal checks (F-01): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) on an --internal network; a second container fetches /api/health, / and a static asset, then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
 # Backup check (F-02): build-digest then backup under the server container flags; the staged snapshot holds SHA256SUMS and the database.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
 set -euo pipefail
