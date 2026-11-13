@@ -1,17 +1,17 @@
 # Handoff — `portal-proc-lookup` (slice fix:portal-proc-lookup)
 
-`/10x-impl-review` wrote this: full-plan review (phases 1, 2), verdict APPROVED, `MERGE: CLEAR`, change status `impl_reviewed`. Next is `/10x-archive`; the native amd64 proof is still the `Deploy` `build` Smoke after the merge, do not claim it earlier.
+Ship step wrote this before the push: full-plan review (phases 1, 2) APPROVED, `MERGE: CLEAR`; the change is archived in this branch (`/10x-archive`, no roadmap row: non-roadmap fix). PR, CI, merge and deploy are recorded in `context/runs/2026-11-13-obsfix-s01/run-log.md`; the native amd64 proof is the `Deploy` `build` Smoke after the merge, quoted there.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-proc-lookup`, cut from `main` at `0daa4b2` |
-| Commits | phase 1 `2d9aed0`, phase 2 `90ea1b1`, plus docs/handoff commits and this review commit |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 3 (2.7-2.9 [reviewer] (CI at ship)) |
-| Working tree | clean after the review commit |
+| Commits | phase 1 `2d9aed0`, phase 2 `90ea1b1`, plus docs/handoff/review commits, this handoff and the archive commit |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-13-obsfix-s01/run-log.md |
+| `change.md` status | `archived` (stamped by `/10x-archive`) |
+| `## Progress` rows remaining | 3 (2.7-2.9 [reviewer] (CI at ship)), ticked by the ship step from the PR head's ci-local logs |
+| Working tree | clean after the archive commit |
 
 ## 2. Artifacts
 
@@ -44,11 +44,11 @@
 
 ## 4. Next command
 
-`/10x-archive portal-proc-lookup`
+`none — shipped`
 
 ## 5. Open
 
-- Rows 2.7-2.9 [reviewer] (CI at ship): ci-local `image`, `ops-check`, `gate` logs of the PR head; lines confirmed in `scripts/ci-local.sh --log 11ab01ace1cc82efef255128d9300f0bb9750bdd <job>`.
+- Rows 2.7-2.9 [reviewer] (CI at ship): ticked by the ship step from `scripts/ci-local.sh --log <full PR head sha> <job>` (`image`, `ops-check`, `gate`).
 - Native amd64 proof is the `Deploy` `build` Smoke after the merge (ship sub-step 6); quote `PASS: portal health kills a hung server (exit 137)` and `ALL PASSED`.
 - Follow-ups F2, F3 in `follow-ups/review-fixes.md` (test `afterAll` in describe "the lookup run against fixture /proc trees"; `deploy/README.md` § 16 drill).
 - Residual risk (F1): an orphan reparented to docker-init also has ppid 1; `stop_js` then fails loudly with `matched=`.
@@ -59,3 +59,5 @@
 - Native `health_js` kill path proven separately by a `kill -STOP` of the server (pid found by its native cmdline in a scratch helper), so the kill does not depend on `stop_js`. Would change: nothing.
 - F2 and F3 recorded as observations with follow-ups, not fixed: neither affects the deploy and editing the test file adds risk to a must-ship fix. Would change: a flaky fixture case observed.
 - Skill prompts (triage now/later, continuation) decided in place: report saved, triage done in the report, stop after this step.
+- Archive: 3 pending manual rows (2.7-2.9, CI at ship) and row 1.6 without a sha suffix (`— impl-review`) were soft warnings; archived anyway (`Continue archiving`, the skill's recommended option for manual-only pending rows): the rows are closed by the ship step on the PR head's CI logs. No SHA repoint: the PR merges with `--merge`, so 2d9aed0 and 90ea1b1 stay in `main` history. No roadmap row (non-roadmap fix). Would change: an automated row pending, or a squash merge.
+- Trigger restated: F2 (next edit of `deploy/systemd/ai-digest-run.test.ts`) and F3 (the maintainer's hung-server drill, archived portal-backup-watch row 4.11) stay open in `follow-ups/review-fixes.md`.
