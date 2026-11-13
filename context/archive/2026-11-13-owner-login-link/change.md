@@ -1,10 +1,10 @@
 ---
 change_id: owner-login-link
 title: Logowanie właściciela linkiem z jednorazowym kodem; bez sesji tylko ekran logowania
-status: impl_reviewed
+status: archived
 created: 2026-11-13
 updated: 2026-11-13
-archived_at: null
+archived_at: 2026-11-13T14:37:48Z
 ---
 
 ## Notes
