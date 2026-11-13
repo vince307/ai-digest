@@ -1038,6 +1038,18 @@ describe("ai-digest-run portal", () => {
     expect(healthFlags(wrapper)).toBe(healthFlags(smoke));
   });
 
+  it("runs the portal under --init in the wrapper and in the smoke, and the health command kills a hung server itself", () => {
+    const wrapper = readFileSync(resolve("deploy/systemd/ai-digest-run.sh"), "utf8");
+    expect(portalRun(wrap(["portal"]))).toContain("--init");
+    expect(smokeFlags()).toContain("--init");
+    const js = /health_js='([^']*)'/.exec(wrapper)?.[1] ?? "";
+    expect(js).toContain("AbortSignal.timeout(4000)");
+    expect(js).toContain("/tmp/");
+    expect(js).toMatch(/>=\s*3/);
+    expect(js).toContain("SIGKILL");
+    expect(js).toContain("server.js");
+  });
+
   it("carries no secrets, volume, host network, Claude env or lock", () => {
     const r = wrap(["portal"]);
     const line = portalRun(r);

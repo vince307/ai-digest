@@ -63,6 +63,17 @@ describe("unit files", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("ai-digest-portal") && f.endsWith(".timer"))).toEqual([]);
   });
 
+  it("portal service supervises itself: a stop from outside (143) restarts, a docker restart is planned, a flapping hang stops mailing", () => {
+    const t = read("ai-digest-portal.service");
+    // research § 2: SuccessExitStatus keeps `systemctl stop`/try-restart silent; RestartForceExitStatus restarts the
+    // same 143 when it comes from outside (docker stop, OOM-less external kill), PartOf= follows a dockerd restart.
+    expect(values(t, "SuccessExitStatus")).toEqual(["130 143"]);
+    expect(values(t, "RestartForceExitStatus")).toEqual(["143"]);
+    expect(values(t, "PartOf")).toEqual(["docker.service"]);
+    expect(values(t, "StartLimitIntervalSec")).toEqual(["3600"]);
+    expect(values(t, "StartLimitBurst")).toEqual(["5"]);
+  });
+
   it("only the daily service treats exit 1 (items only) as a success; friday, check and alert have none", () => {
     expect(values(read("ai-digest-daily.service"), "SuccessExitStatus")).toEqual(["1"]);
     for (const u of ["ai-digest-friday.service", "ai-digest-check.service", "ai-digest-alert@.service"]) {

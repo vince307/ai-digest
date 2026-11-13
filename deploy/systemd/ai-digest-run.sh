@@ -304,7 +304,7 @@ HARDEN=(--pull never --read-only
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
-  --memory 512m --cpus 1 --pids-limit 256 --entrypoint node -w /app/portal
+  --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
   -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1)
 
 add_reason() {
@@ -506,7 +506,7 @@ mode_backup() {
 
 # mode_portal: one long-running container, no lock and no secrets (it never touches the database).
 mode_portal() {
-  local health_js='fetch("http://127.0.0.1:3000/api/health").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))'
+  local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{if(fs.readFileSync("/proc/"+d+"/cmdline","utf8").split("\0")[1]==="server.js")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
   resolve_tag
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   local -a args=(docker run --rm --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
@@ -516,6 +516,8 @@ mode_portal() {
     run "${args[@]}"
     finish 0
   fi
+  # health_js: a hung server is killed by its own health command (3 failures in a row after the first success), so the
+  # container exits 137 and systemd restarts the unit with one alert mail; --init keeps PID 1 off the server.
   # exec replaces the shell: docker run proxies SIGTERM, and the exit code is the container's.
   FINISHED=1
   exec "${args[@]}"
