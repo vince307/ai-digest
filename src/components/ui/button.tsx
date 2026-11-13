@@ -1,4 +1,9 @@
-// Copied unchanged from the Reading Desk kit (designs/src/components/ui/button.tsx, shadcn new-york-v4, MIT).
+// Copied from the Reading Desk kit (designs/src/components/ui/button.tsx, shadcn new-york-v4, MIT) with two changes,
+// both found by the owner-login-link visual gate against designs/DESIGN.md ("Focus: 2px accent outline, 3px offset";
+// focus outlines must not animate):
+// - `focus-visible:outline-solid`: in Tailwind 4 `outline-none` sets `--tw-outline-style: none`, which
+//   `focus-visible:outline-2` reads, so the kit button shows no focus ring at all;
+// - `focus-visible:transition-none`: `transition-colors` includes `outline-color`, so the ring faded in over 120 ms.
 // Adapted from shadcn/ui new-york-v4 (MIT). See THIRD_PARTY_NOTICES.md.
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -6,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Slot } from "radix-ui";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-small font-medium whitespace-nowrap transition-colors duration-120 motion-reduce:transition-none outline-none focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive  [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-small font-medium whitespace-nowrap transition-colors duration-120 motion-reduce:transition-none outline-none focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-solid focus-visible:transition-none focus-visible:outline-offset-3 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive  [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

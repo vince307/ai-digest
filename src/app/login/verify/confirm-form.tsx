@@ -16,13 +16,15 @@ const ERRORS = {
 export function ConfirmForm({ token, next }: { token: string; next: string }) {
   const [state, action, pending] = useActionState<ConfirmState, FormData>(confirmLogin, null);
   const reason = token === "" ? "invalid" : state?.reason;
+  // A dead link shows one state whether the token was missing or refused: no confirm text, no button that cannot work.
+  const confirmable = token !== "" && reason !== "invalid";
   return (
     <form action={action} className="mx-auto w-full max-w-sm border-y py-8">
       {/* eslint-disable-next-line @next/next/no-img-element -- static kit SVG, no optimisation needed */}
       <img src="/reading-desk-mark.svg" alt="" width={32} height={32} />
       <h1 className="mt-4 font-display text-h2">Wróć do czytelni</h1>
       <p className="my-4 text-small text-text-muted">AI Digest · dostęp prywatny</p>
-      {token !== "" && (
+      {confirmable && (
         <>
           <p className="mb-4 text-small">Potwierdź logowanie do AI Digest.</p>
           <input type="hidden" name="token" value={token} />
