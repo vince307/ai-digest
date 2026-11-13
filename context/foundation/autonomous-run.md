@@ -36,7 +36,7 @@ interview writes both; when you edit one by hand, edit the other.
 | build | `pnpm build` | | pass/fail |
 | database tests | none: database tests live in Vitest (temporary files) | | none |
 | smoke (against the gate server) | `scripts/portal-local.sh smoke 3100` (after `pnpm build`; starts the standalone build, checks `/`, `/api/health` and a static asset, always stops it; the dependency audit stays CI-only) | | none |
-| e2e (only when § 11 says E2E=on, and only in a phase whose plan says `Full e2e in phase gate: yes`) | `pnpm exec playwright test` (port 3102 from `playwright.config.ts`; its `webServer` builds and serves the standalone portal; nothing may listen on 3102 first) | | `[0-9]+ passed` |
+| e2e (only when § 11 says E2E=on, and only in a phase whose plan says `Full e2e in phase gate: yes`) | `pnpm exec playwright test` (port 3102 from `playwright.config.ts`; its `webServer` starts the test-only SMTP sink on 3103, then builds and serves the standalone portal; nothing may listen on 3102 or 3103 first; the `setup` project logs in through the sink) | | `[0-9]+ passed` |
 
 After a migration: none (migrations apply when the CLI opens the database).
 Migration on data (`POST_MIGRATION_ON_DATA_CMD`): none.
@@ -53,6 +53,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Gate/smoke port | `3100` |
 | Visual-gate port | `3101` |
 | E2E port (`playwright.config.ts`, `E2E_PORT` overrides) | `3102` |
+| E2E SMTP sink port (test-only, `E2E_PORT+1`) | `3103` |
 | Ports the run must NEVER use or kill (the maintainer's) | `3000` and `4321` (`portal-local.sh` refuses them) |
 | Kill a run server | `lsof -ti :<port> \| xargs kill` (macOS `lsof` rejects `:A :B`; one `-ti` per port) |
 
@@ -132,7 +133,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 |---|---|
 | Desktop / mobile widths | 1280 / 400 |
 | Mobile trick if the browser cannot go that narrow | none |
-| Playwright fallback auth flow | none yet (no login before S-01; S-01 adds the `setup` project and `storageState` in `playwright.config.ts`) |
+| Playwright fallback auth flow | the `setup` project (`tests/e2e/auth.setup.ts`) requests a login link through the UI and reads it from the test-only SMTP sink (3103), then saves `storageState` `playwright/.auth/owner.json` (gitignored); screenshots of logged-in states reuse that file (`pnpm exec playwright test --project=setup` writes it) |
 | Reaching UI states | through the product, never by writing to the DB |
 
 ## 10. Rule-file validation and clean tree

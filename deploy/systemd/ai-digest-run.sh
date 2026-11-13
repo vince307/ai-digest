@@ -17,8 +17,10 @@
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
 #           SIGTERM reaches it; `--init` keeps PID 1 off the server and the health command kills a hung server (exit 137,
-#           systemd restarts it); published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke), no
-#           secrets.env, no volume, no lock; exit 3 on no valid APP_TAG or an absent image
+#           systemd restarts it); published on 127.0.0.1:3100 only; PORTAL_FLAGS (the same set as the image smoke) plus
+#           exactly two extras: the env file $APP_DIR/portal.env (the seven portal names; never secrets.env) and the state
+#           dir $APP_DIR/portal-state mounted at /srv/ai-digest/data/portal (the login database; never $APP_DIR/root);
+#           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env or a symlinked state dir
 #   backup  F-02: the engine `backup` command (no secrets, no proxy; lock wait 600 s, step timeout 300 s), then the root-side
 #           publish of its snapshot from $APP_DIR/root/backup-staging (written by uid 1000, so untrusted) into the root-owned
 #           $APP_DIR/backups/<name> (root:ad-backup, 0750/0640): fixed names only, regular files only, SHA256SUMS validated
@@ -507,12 +509,21 @@ mode_backup() {
   finish "$WORST"
 }
 
-# mode_portal: one long-running container, no lock and no secrets (it never touches the database).
+# mode_portal: one long-running container, no lock. Least privilege: it reads only portal.env (never secrets.env) and
+# writes only its own state dir (portal.db, disposable and not backed up); it never mounts the engine root or database.
 mode_portal() {
   local health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1")process.kill(+d,"SIGKILL")}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
   resolve_tag
+  [[ -f "$APP_DIR/portal.env" ]] || die "missing $APP_DIR/portal.env (deploy/README.md § 16)"
+  [[ ! -L "$APP_DIR/portal-state" ]] || die "$APP_DIR/portal-state is a symlink"
+  if [[ "$DRY_RUN" == 1 ]]; then
+    install -d -m 0700 "$APP_DIR/portal-state"
+  else
+    install -d -o 1000 -g 1000 -m 0700 "$APP_DIR/portal-state" || die "cannot create $APP_DIR/portal-state"
+  fi
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   local -a args=(docker run --rm --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
+    --env-file "$APP_DIR/portal.env" -v "$APP_DIR/portal-state:/srv/ai-digest/data/portal"
     --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s
     --health-timeout 5s --health-retries 3 "$IMAGE:$TAG" server.js)
   if [[ "$DRY_RUN" == 1 ]]; then

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCertainlyUndelivered, readMailConfig, redactor, type MailConfig } from "./smtp";
+import { isCertainlyUndelivered, readMailConfig, readTransportConfig, redactor, type MailConfig } from "./smtp";
 
 const VALID = {
   SMTP_HOST: "smtp.example.test",
@@ -148,5 +148,38 @@ describe("redactor", () => {
 
   it("ignores empty values", () => {
     expect(redactor(config({ user: "" }))("plain text")).toBe("plain text");
+  });
+});
+
+describe("readTransportConfig", () => {
+  const TRANSPORT: Record<string, string> = { ...VALID };
+  delete TRANSPORT.MAIL_TO;
+  it("needs only the five transport names and returns no recipient", () => {
+    const r = readTransportConfig(TRANSPORT);
+    expect(r).toEqual({
+      ok: true,
+      config: {
+        host: "smtp.example.test",
+        port: 587,
+        user: "robot-user",
+        pass: "p4ss-w0rd-Secret",
+        from: "digest@example.test",
+        secure: false,
+        requireTLS: true,
+      },
+    });
+  });
+
+  it("names every missing variable and never MAIL_TO", () => {
+    expect(readTransportConfig({})).toEqual({
+      ok: false,
+      problems: ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "MAIL_FROM"],
+    });
+  });
+
+  it("port 465 is implicit TLS and a bad port is named", () => {
+    const c = readTransportConfig({ ...TRANSPORT, SMTP_PORT: "465" });
+    expect(c.ok && [c.config.secure, c.config.requireTLS]).toEqual([true, false]);
+    expect(readTransportConfig({ ...TRANSPORT, SMTP_PORT: "x" })).toEqual({ ok: false, problems: ["SMTP_PORT"] });
   });
 });

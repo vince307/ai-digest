@@ -1104,6 +1104,7 @@ describe("ai-digest-run backup", () => {
 });
 
 describe("ai-digest-run portal", () => {
+  beforeEach(() => writeFileSync(join(appDir, "portal.env"), "PORTAL_PUBLIC_URL=https://portal.example.invalid\n"));
   const smokeFlags = () => {
     const sh = readFileSync(resolve("scripts/image-smoke.sh"), "utf8");
     const m = /^portal_flags=\(([\s\S]*?)\)$/m.exec(sh);
@@ -1290,15 +1291,44 @@ describe("ai-digest-run portal", () => {
     });
   });
 
-  it("carries no secrets, volume, host network, Claude env or lock", () => {
+  it("mounts only its own state dir and reads only portal.env: no secrets.env, root, host network, Claude env or lock", () => {
     const r = wrap(["portal"]);
     const line = portalRun(r);
-    expect(line).not.toContain("--env-file");
-    expect(line).not.toMatch(/ -v /);
+    expect(r.code).toBe(0);
+    expect(line).toContain(`--env-file ${appDir}/portal.env`);
+    expect(line).toContain(`-v ${appDir}/portal-state:/srv/ai-digest/data/portal`);
+    expect(line.match(/ -v /g)).toHaveLength(1);
+    expect(line.match(/--env-file/g)).toHaveLength(1);
+    expect(line).not.toContain("secrets.env");
+    expect(line).not.toContain(`${appDir}/root`);
+    expect(line).not.toContain("transcript-proxy");
     expect(line).not.toContain("--network host");
     expect(line).not.toContain("CLAUDE");
     expect(r.log).not.toContain("FLOCK");
-    expect(r.envfiles).toEqual([]);
+    expect(r.envfiles).toEqual(["server.js portal.env"]);
+  });
+
+  it("a missing portal.env: exit 3, no portal container, the message names portal.env", () => {
+    rmSync(join(appDir, "portal.env"));
+    const r = wrap(["portal"]);
+    expect([r.code, r.runs]).toEqual([3, []]);
+    expect(r.out).toContain("portal.env");
+  });
+
+  it("a symlinked state dir is refused: exit 3, no portal container", () => {
+    rmSync(join(appDir, "portal-state"), { recursive: true, force: true });
+    const target = mkdtempSync(join(dir, "elsewhere-"));
+    symlinkSync(target, join(appDir, "portal-state"));
+    const r = wrap(["portal"]);
+    expect([r.code, r.runs]).toEqual([3, []]);
+    expect(r.out).toContain("symlink");
+    rmSync(join(appDir, "portal-state"), { force: true });
+  });
+
+  it("creates the state dir with mode 0700 when absent", () => {
+    rmSync(join(appDir, "portal-state"), { recursive: true, force: true });
+    expect(wrap(["portal"]).code).toBe(0);
+    expect(statSync(join(appDir, "portal-state")).mode & 0o777).toBe(0o700);
   });
 
   it("an invalid or missing APP_TAG or an absent image: exit 3, no portal container", () => {

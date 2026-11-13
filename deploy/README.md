@@ -151,7 +151,7 @@ MAIL_FROM=<adres nadawcy>
 MAIL_TO=<twój adres, dokładnie jeden>
 ```
 
-Port 465 to TLS od razu; każdy inny (587) wymaga STARTTLS i serwer bez niego jest odrzucany. Port 25 nie jest używany. Sprawdź `stat -c '%U:%G %a' /opt/ai-digest/secrets.env` (ma być `root:root 600`).
+Port 465 to TLS od razu; każdy inny (587) wymaga STARTTLS i serwer bez niego jest odrzucany. Port 25 nie jest używany. Portal (§ 16) ma własny plik `/opt/ai-digest/portal.env` z siedmioma nazwami (bez tokenu Claude i klucza YouTube); `secrets.env` nigdy nie trafia do jego kontenera. Sprawdź `stat -c '%U:%G %a' /opt/ai-digest/secrets.env` (ma być `root:root 600`).
 
 Aktywacja wysyłki (do tego czasu produkcja nie wysyła nic). Ręczny pierwszy tydzień na serwerze: wziąć tag wdrożonego obrazu (musi zawierać `send` i równać się `app_tag` z `ssh ad-ops status`), zbudować digest, wysłać go podanym tygodniem:
 
@@ -441,7 +441,7 @@ Wyłączenie: `systemctl disable --now ai-digest-daily.timer ai-digest-friday.ti
 
 ## 16. Portal (M-2 F-01)
 
-Portal to ta sama aplikacja Next.js w tym samym obrazie (drugi punkt wejścia: `node server.js` w `/app/portal`). Biegnie jako jednostka `ai-digest-portal.service` (wrapper `ai-digest-run portal`), nasłuchuje tylko na `127.0.0.1:3100`, a publiczny ruch przyjmuje neutralny Caddy z `deploy/caddy/`. Do czasu S-01 portal pokazuje pustą stronę (znak i „AI Digest”) i trasę `/api/health`; żadnych danych. Adres publiczny to „domena portalu”: jej wartość ustawia maintainer na serwerze, nie ma jej w repozytorium. Wszystkie kroki jako root robi maintainer; agent niczego tu nie instaluje ani nie włącza.
+Portal to ta sama aplikacja Next.js w tym samym obrazie (drugi punkt wejścia: `node server.js` w `/app/portal`). Biegnie jako jednostka `ai-digest-portal.service` (wrapper `ai-digest-run portal`), nasłuchuje tylko na `127.0.0.1:3100`, a publiczny ruch przyjmuje neutralny Caddy z `deploy/caddy/`. Od S-01 (`owner-login-link`) portal wymaga logowania linkiem wysyłanym mailem na jeden adres właściciela; bez sesji pokazuje tylko ekran logowania, a `/api/health` zostaje na loopbacku. Stan logowania (kody, sesje) leży w osobnej bazie `portal.db`, nie w bazie silnika. Adres publiczny to „domena portalu”: jej wartość ustawia maintainer na serwerze, nie ma jej w repozytorium. Wszystkie kroki jako root robi maintainer; agent niczego tu nie instaluje ani nie włącza.
 
 ### 1. Kontrole wstępne
 
@@ -497,9 +497,31 @@ systemctl restart caddy
 docker run --rm -e AI_DIGEST_PORTAL_DOMAIN=portal.example.test -e AI_DIGEST_PORTAL_BIND=127.0.0.1 -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2.10.2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 
-### 5. Reinstalacja `deploy/` i włączenie portalu
+### 5. Plik `portal.env` i katalog stanu (S-01)
 
-Po wdrożeniu sha merge'a (`scripts/prod-verify.sh <sha merge'a>` kończy się kodem 0), w oknie z § 15 (od soboty do środy, po 09:00, nigdy w piątek 05:00–09:15, gdy żadna jednostka nie biegnie), skopiuj `deploy/` i uruchom instalator dokładnie jak w § 15. Wśród linii `changed:` mają być `ai-digest-portal.service`, `ad-ops-root`, `ad-deploy-root` i `ai-digest-run`. Instalator niczego nie włącza; portal włączasz jawnie:
+Kontener portalu czyta wyłącznie `/opt/ai-digest/portal.env` i zapisuje wyłącznie w `/opt/ai-digest/portal-state` (montowany jako `/srv/ai-digest/data/portal`); nie widzi `secrets.env`, `CLAUDE_CODE_OAUTH_TOKEN`, `YOUTUBE_API_KEY` ani `/opt/ai-digest/root`. Bez `portal.env` wrapper kończy się kodem 3 (`missing …/portal.env`), a `portal-state` jako dowiązanie symboliczne jest odrzucane. Katalog stanu tworzy wrapper (uid 1000, 0700). Plik tworzysz ręcznie, w formacie `--env-file` jak w § 7 (bez cudzysłowów):
+
+```bash
+# serwer, jako root
+install -m 600 -o root -g root /dev/null /opt/ai-digest/portal.env
+${EDITOR:-nano} /opt/ai-digest/portal.env
+```
+
+```
+SMTP_HOST=<host SMTP skrzynki nadawczej>
+SMTP_PORT=587
+SMTP_USER=<login>
+SMTP_PASS=<hasło lub hasło aplikacji>
+MAIL_FROM=<adres nadawcy>
+PORTAL_LOGIN_EMAIL=<twój adres, dokładnie jeden: tu trafia link logowania>
+PORTAL_PUBLIC_URL=https://<domena portalu>
+```
+
+`PORTAL_PUBLIC_URL` to publiczny adres https (z niego powstaje link w mailu). Sprawdź `stat -c '%U:%G %a' /opt/ai-digest/portal.env` (ma być `root:root 600`). Portal pobiera `SMTP_*` i `MAIL_FROM` z tego pliku, nie z `secrets.env`: to osobna kopia, żeby kontener nie dostał tokenu Claude ani klucza YouTube.
+
+### 6. Reinstalacja `deploy/` i włączenie portalu
+
+Po wdrożeniu sha merge'a (`scripts/prod-verify.sh <sha merge'a>` kończy się kodem 0), w oknie z § 15 (od soboty do środy, po 09:00, nigdy w piątek 05:00–09:15, gdy żadna jednostka nie biegnie), skopiuj `deploy/` i uruchom instalator dokładnie jak w § 15. Wśród linii `changed:` mają być `ai-digest-portal.service`, `ad-ops-root`, `ad-deploy-root` i `ai-digest-run` (nowy wrapper wymaga `portal.env` z kroku 5; bez niego portal nie wstanie). Instalator niczego nie włącza; portal włączasz jawnie:
 
 ```bash
 # serwer, jako root
@@ -509,9 +531,10 @@ systemctl list-timers 'ai-digest-*'        # timery nadal włączone
 systemctl enable --now ai-digest-portal.service
 ```
 
-### 6. Dowody
+### 7. Dowody
 
-- `https://<domena portalu>/` pokazuje znak i „AI Digest”, certyfikat jest ważny; `http://` przekierowuje na `https://`.
+- `https://<domena portalu>/` pokazuje ekran logowania, certyfikat jest ważny; `http://` przekierowuje na `https://`.
+- Dowód logowania na żywo: „Wyślij link logowania” dostarcza jeden list na `PORTAL_LOGIN_EMAIL`; link otwiera ekran potwierdzenia, „Zaloguj” prowadzi do powłoki (sprawdzenie Origin w Server Actions przechodzi za Caddy; gdy nie przejdzie, ustaw `serverActions.allowedOrigins` w konfiguracji Next z adresu portalu); ten sam link drugi raz pokazuje stan „nieważny”; „Wyloguj” wraca na ekran logowania; `journalctl -u ai-digest-portal` pokazuje `portal: login_link result=sent` i żadnego tokenu ani linku.
 - `https://<domena portalu>/api/health` odpowiada 404 (liveness nie jest publiczny).
 - Adres `.ts.net` CoiledSpring nadal odpowiada w tailnecie.
 - `ssh ad-ops status` pokazuje `portal=enabled`, `portal_active=active`, `portal_tag=<sha merge'a>`, `portal_health=healthy`.
@@ -531,7 +554,8 @@ systemctl enable --now ai-digest-portal.service
 
 - Wyłączony portal przechodzi `scripts/prod-verify.sh` z notą na stderr; włączony, ale niezdrowy po deployu, kończy verify kodem 1 i ship wycofuje także silnik do `prev_sha` (silnik biegnie z harmonogramu niezależnie; `systemctl disable --now ai-digest-portal.service` rozdziela te dwie rzeczy).
 - Deploy restartuje portal tylko w stanie `active`. Portal włączony, ale `failed` (np. po wyczerpaniu `StartLimitBurst`), deploy pomija, a verify go odrzuca: przed kolejnym deployem `systemctl reset-failed ai-digest-portal.service && systemctl restart ai-digest-portal.service` albo `systemctl disable --now ai-digest-portal.service`.
-- Do czasu S-01 `/` i `/api/health` na loopbacku nie wymagają logowania; publicznie `/api/health` jest zamknięty w Caddy.
+- Od S-01 każda trasa poza `/login` i `/api/health` wymaga sesji; `/api/health` na loopbacku nie wymaga logowania, a publicznie jest zamknięty w Caddy.
+- Odwołanie obrazu: `portal.db` jest jednorazowa i poza nocną kopią (§ 17); starszy obraz (`bd96735`) startuje z nowymi flagami (nieznany plik env i katalog stanu ignoruje), a po powrocie na nowszy obraz kody i sesje z `portal.db` nadal działają.
 - Odwołanie: `systemctl disable --now ai-digest-portal.service`, `ufw delete allow 80/tcp`, `ufw delete allow 443/tcp`, `systemctl disable --now caddy`.
 
 ## 17. Kopia bazy poza serwerem (M-2 F-02)
