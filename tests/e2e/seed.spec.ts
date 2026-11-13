@@ -26,3 +26,11 @@ test("portal root renders the dashboard shell with the kit styles and the engine
   // Data from the seeded engine root: proves the page reads the engine, not only the shell.
   await expect(main).toContainText(SEED_SOURCES.failing);
 });
+
+test("items filter form submits the chosen verdict as a URL parameter", async ({ page }) => {
+  await page.goto("/items");
+  await page.getByLabel("Werdykt").selectOption({ label: "Bez werdyktu" });
+  await page.getByRole("button", { name: "Filtruj" }).click();
+  await expect(page).toHaveURL(/\/items\?(?:[^#]*&)?verdict=none(?:&|$)/);
+  await expect(page.getByRole("status").filter({ hasText: /materiał/ })).toBeVisible();
+});

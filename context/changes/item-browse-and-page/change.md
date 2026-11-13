@@ -111,6 +111,15 @@ DESIGN-GAPs (no kit view or copy; a `DESIGN-GAP` comment in code, minimal neutra
    filmu w próbce”); whether production loads YouTube thumbnails / an embed (third-party requests from the owner's
    browser) or uses the kit's fallback icon and the source link is a research/plan decision (Autonomous decision 5).
 
+DESIGN-GAP copy chosen in code (phases 3 and 4; owner acceptance is plan row 5.10 / 6.7):
+- Gap 1: week heading „Tydzień 45 · 2026”, „Jeszcze nie w digeście”; filter options „Wszystkie źródła / werdykty / tygodnie / tagi”, fourth verdict „Bez werdyktu”; count „N materiał / materiały / materiałów”; „Filtruj”, „Wyczyść filtry”; no-match text „Brak materiałów dla tych filtrów” / „Wybierz inny tydzień lub usuń filtr źródła.”; no-items text „Brak materiałów” / „Pierwsze materiały pojawią się po najbliższym pobieraniu.”.
+- Gap 2: waiting row „W kolejce — transkrypt lub podsumowanie w toku”.
+- Gap 3: „tylko fragment wpisu” in the row meta.
+- Gap 6: pager „Nowsze” / „Starsze” / „Strona N z M” (50 per page, hidden for one page).
+- Gap 7: busy / unavailable reuse `EngineState`.
+- Gap 8: no remote thumbnail; the kit's fallback icons; the nav carries „Przegląd” and „Materiały” only.
+- Added to the P2 contract: `ItemView.tldr` for the kit row's one-line takeaway.
+
 ### Performance and robustness (roadmap risk)
 
 What S-02 already provides and S-03 reuses: one read-only handle per process; `withReadPass` as one synchronous

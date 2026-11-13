@@ -55,3 +55,11 @@ export function itemIdFromParam(raw: string): string | null {
   }
   return ID.test(id) ? id : null;
 }
+
+/** „1 materiał”, „2 materiały”, „5 materiałów”, „12 materiałów”, „22 materiały”. */
+export function countMaterials(n: number): string {
+  const last = n % 10;
+  const teen = n % 100 >= 12 && n % 100 <= 14;
+  const word = n === 1 ? "materiał" : last >= 2 && last <= 4 && !teen ? "materiały" : "materiałów";
+  return `${n} ${word}`;
+}
