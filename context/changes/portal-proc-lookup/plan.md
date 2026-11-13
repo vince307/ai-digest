@@ -330,11 +330,11 @@ the impl-review gate admits only `(CI at ship)` rows (plan review F1).
 
 #### Automated
 
-- [ ] 1.1 Red first: native and docker-exec health cases and strict stop cases fail on today's predicate, other files pass
-- [ ] 1.2 Green: deploy/systemd tests pass
-- [ ] 1.3 Deliberate breaks (last-argument predicate back, first-paren parse, loose stop_js) go red and are restored
-- [ ] 1.4 shellcheck exits 0
-- [ ] 1.5 Local gate green (baseline + delta)
+- [x] 1.1 Red first: native and docker-exec health cases and strict stop cases fail on today's predicate, other files pass — 2d9aed0
+- [x] 1.2 Green: deploy/systemd tests pass — 2d9aed0
+- [x] 1.3 Deliberate breaks (last-argument predicate back, first-paren parse, loose stop_js) go red and are restored — 2d9aed0
+- [x] 1.4 shellcheck exits 0 — 2d9aed0
+- [x] 1.5 Local gate green (baseline + delta) — 2d9aed0
 
 #### Manual
 
