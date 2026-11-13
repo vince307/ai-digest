@@ -12,7 +12,8 @@ StartLimitBurst=5
 [Service]
 Type=simple
 ExecStart=/usr/local/sbin/ai-digest-run portal
-ExecStopPost=-/usr/bin/docker rm -f ai-digest-portal
+# Reads why the container stopped (exit code, OOM, health streak) into the journal, then removes it: the run line has no --rm.
+ExecStopPost=-/usr/local/sbin/ai-digest-run portal-stopped
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
