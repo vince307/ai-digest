@@ -1,57 +1,57 @@
 # Handoff — `portal-proc-lookup` (slice fix:portal-proc-lookup)
 
-Written by the `/10x-plan` step of run `2026-11-13-obsfix-s01`: `plan.md` (2 phases: tdd, impl) and `plan-brief.md` are written, nothing is implemented. The next agent must keep the lookup free of any cmdline/comm/exe read (only `/proc/<pid>/stat` ppid after the LAST `)`), keep `health_js` byte-identical between wrapper and smoke, and make the fixture tests unable to read the real `/proc` (Linux CI has one).
+Written by the `/10x-plan-review` step of run `2026-11-13-obsfix-s01`: the plan is reviewed (PROCEED) and three fixes are applied to `plan.md`; nothing is implemented. The next agent must keep the lookup free of any cmdline/comm/exe read (only `/proc/<pid>/stat` ppid after the LAST `)`), keep `health_js` byte-identical between wrapper and smoke, and use the hostile comm `x) S 1 ` exactly (otherwise the first-paren break row 1.3 proves nothing).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-proc-lookup`, cut from `main` at `0daa4b2` |
-| Commits | 3 on top of `0daa4b2` (`e806a02` identity, `d564de9` research, this plan commit) |
+| Commits | 4 on top of `0daa4b2` (`e806a02` identity, `d564de9` research, `8891699` plan, this plan-review commit) |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
-| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `plan_reviewed` |
+| `## Progress` rows remaining | 15 (`grep -c '^- \[ \]' plan.md`; row 2.10 removed by review F1) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-proc-lookup/plan.md` | full plan: Phase 1 (tdd) ppid predicate + executable fixture tests; Phase 2 (impl) native arm64 and Rosetta container proofs, runbook § 16, seam sweep; `## Autonomous decisions`; `## Progress` |
-| `context/changes/portal-proc-lookup/plan-brief.md` | two-page brief |
-| `context/changes/portal-proc-lookup/change.md` | frontmatter `status: planned`, `updated: 2026-11-13` |
+| `context/changes/portal-proc-lookup/reviews/plan-review.md` | review report: 1 critical, 2 warnings, 2 observations, all triaged; ends `VERDICT: PROCEED — …` |
+| `context/changes/portal-proc-lookup/plan.md` | F1: Phase 2 bullet and Progress row 2.10 `(Deploy at ship)` removed, new "### Ship-time proof (not a Progress row)", decision D8; F2: hostile comm fixed to `x) S 1 `, "Harness traps" bullet in Critical Implementation Details; F3: scope check `git diff --name-only main...HEAD` |
+| `context/changes/portal-proc-lookup/change.md` | `status: plan_reviewed` |
 | `context/changes/portal-proc-lookup/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) on `d564de9` | `Test Files 58 passed (58)`, `Tests 1354 passed (1354)` — the plan's baseline |
-| `scripts/ci-local.sh --log 11ab01ace1cc82efef255128d9300f0bb9750bdd image` | contains `PASS: portal health kills a hung server (exit 137)` and `ALL PASSED` (cited by rows 2.7, 2.10) |
-| `.ci-local/11ab01a…/ops-check.log`, `gate.log` | `PASS: systemd units installed and verified`, `ALL PASSED`; `Test Files 58 passed (58)` (rows 2.8, 2.9) |
-| `gh run view 43416931216` jobs and `--log` | job `build` step `Smoke` failure, `Push` skipped, job `deploy` skipped; Smoke log `PASS: portal healthy under the server flags` then `FAIL: cannot stop the portal server process (no /proc entry ending in server.js)` (row 2.10) |
-| `metadata-guard.mjs mark-planned` | `{"changed":true}` |
-| roadmap sync | `context/foundation/roadmap.md` has no `portal-proc-lookup` (non-roadmap fix), untouched |
-| Success Criteria ↔ Progress | Phase 1: 6 ↔ 6, Phase 2: 10 ↔ 10 |
+| `grep -n health_js\|stop_js\|--init` in wrapper and smoke | both `health_js` read `/proc/<d>/cmdline` with `a[a.length-2]==="server.js"`; `stop_js` same; `--init` in `PORTAL_FLAGS` and `portal_flags` — matches the plan's Current State |
+| `grep` of `deploy/systemd/ai-digest-run.test.ts` describe `ai-digest-run portal` | equality test extracts `/health_js='([^']*)'/`; the two grep tests pin `server.js` — the ones the plan rewrites |
+| `.github/workflows/deploy.yml` job `build` | status-triggered runs always execute `Smoke` before `Push` (existing-image skip is dispatch-only); `deploy` `needs: build` — basis of F1 |
+| `references/gates.md` impl-review / ship rows, `references/step-prompts.md` archive + ship | only `(CI at ship)` `[reviewer]` rows may stay open; archive precedes merge; nothing committed on main — basis of F1 |
+| `git grep` seam regex on `deploy scripts AGENTS.md` | hits only the lines the plan rewrites |
+| `grep -rn 'Trigger:.*image-smoke'` in archived follow-ups | #14, #25, #7 — all closed by digest-email-delivery |
+| Success Criteria ↔ Progress | Phase 1: 6 ↔ 6, Phase 2: 9 ↔ 9 |
 
-Docs-only step: lint, typecheck, build, smoke not run (no code changed).
+Docs-only step: lint, typecheck, Vitest, build, smoke not run (no code changed).
 
 ## 4. Next command
 
-`/10x-plan-review portal-proc-lookup`
+`/10x-tdd portal-proc-lookup phase 1`
 
 ## 5. Open
 
-- Native amd64 is proved only after the merge: row 2.10 `[reviewer] (Deploy at ship)` — `scripts/prod-deploy.sh wait <merge sha>` exit 0 plus `gh run view <run> --log` of job `build`, step `Smoke`. `main` stays undeployable until then; production on `d2e4ab3` (inherited, not observed).
+- Native amd64 is proved only at ship sub-step 6: `scripts/prod-deploy.sh wait <merge sha>` exit 0 (its `deploy` job needs `build`, whose `Smoke` runs `scripts/image-smoke.sh`); the ship report should quote the `build` `Smoke` PASS lines. `main` stays undeployable until then; production on `d2e4ab3` (inherited, not observed).
 - CI-at-ship rows 2.7–2.9 (ci-local `image`, `ops-check`, `gate` on the PR head).
-- Residual risk: an orphan reparented to docker-init also has ppid 1 (`health_js` kills it too; `stop_js` fails with `matched=…`).
-- Human: the hung-server drill after runbook § 16 stays row 4.11 of the archived `portal-backup-watch` plan; Phase 2 changes its runbook text in `deploy/README.md` § 16 "Nadzór portalu".
+- Residual risk: an orphaned probe reparented to docker-init also has ppid 1 (`health_js` kills it too; `stop_js` fails with `matched=…`).
+- Human: the hung-server drill after runbook § 16 stays row 4.11 of the archived `portal-backup-watch` plan; Phase 2 changes its text in `deploy/README.md` § 16 "Nadzór portalu".
 - Archived `portal-backup-watch` impl-review F1 ("natively the cmdline is `node server.js`") is wrong; corrected in `change.md`, archive not edited.
 
 ## 6. Autonomous decisions
 
-- Complexity LOW, 0 questions, two phases as research proposed. Rejected: one merged phase. Why: the container proofs need the committed bytes and are slow; separating them keeps Phase 1's gate fast. Would change: plan review asking to fold Phase 2 in.
-- `stop_js` strict (exactly one match), `health_js` kills every match. Why: the smoke must prove what it stopped; the health command must never be blocked by a stray match. Would change: an observed orphaned probe.
-- Pre-merge amd64 proof via `docker buildx build --platform linux/amd64 -t ad-pplookup-amd64:local --load .` + `scripts/image-smoke.sh`, not `scripts/ci-local.sh --no-status` (it refuses a commit unknown to GitHub; the branch is unpushed) and not `ai-digest:local` (maintainer's tag). Would change: the branch being pushed before implement.
-- No portal-only native smoke mode and no native ci-local job (would fire the `gated-server-deploy` "Reduced-env smoke" follow-up; the `Deploy` smoke is native). Would change: the fix failing in `Deploy` again.
-- No PRD text contradicted, so no `[human]` decision row; no profile change (the ci-local emulation-limit note is the orchestrator's).
+- F1: removed row 2.10 instead of retagging it `(CI at ship)`. Rejected: retagging (still unprovable before the archive merges; the Deploy runs after the merge and the ship step commits nothing on main) and a `[human]` row (the check is automatic in `DEPLOY_CMD`). Why: the ship step's sub-step 6 already blocks on a failed native smoke. Would change: the skill gaining a post-merge tick step.
+- F2, F3 fixed in place (obvious, LOW impact); no `## Known risks` section needed.
+- Verdict PROCEED, not RETHINK: the criterion is sound on all observed trees and transfers to native amd64. Would change: research's process tables being wrong about ppid 0 for exec'd shells.
+- Deep review done inline without a sub-agent: four files, every risky claim checkable by grep. Would change: a wider blast radius.
+- No `[human]` row: no PRD product decision in the plan.

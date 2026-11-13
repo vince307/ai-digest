@@ -100,6 +100,10 @@ smoke.
   (ci-local `gate`), where `/proc` exists: after substituting the fixture path and the counter path the test asserts the
   executed text contains no `/proc` and no `/tmp/hc` any more, and the preamble replaces `process.kill` with a recorder
   (printed on `exit`) and `fetch` with a rejecting stub before the script runs.
+- **Harness traps (plan review F2).** Name the fixture dir and the counter file so the substituted text cannot
+  contain `/proc` or `/tmp/hc` by accident (Linux `os.tmpdir()` is `/tmp`: no `mkdtemp(join(tmpdir(),"hc"))`, no
+  `…/proc` leaf); replace every occurrence (`replaceAll`), then assert none is left. The preamble's recorder prints on
+  `exit` with `fs.writeSync(1, …)` (stdout to a pipe is asynchronous on macOS, where the local gate runs).
 - **`stop_js` stays strict** (exactly one match): a second ppid-1 process (research's inferred orphaned probe) makes the
   smoke fail loudly with `matched=<pids>`, never stop the wrong process silently. `health_js` keeps "kill every match"
   (killing a stale orphaned probe together with the server is harmless).
@@ -130,7 +134,8 @@ records `process.kill(pid, sig)` and stubs `fetch` to reject, runs it with `node
 recorded signals. Fixture tables (from research): native (`1 (docker-init) S 0`, `7 (next-server (v) S 1` cmdline
 `next-server (v\0`, `19 (sh) S 0`, `25 (node) S 19`), Rosetta (same, `7 (next-server (v1) S 1` cmdline
 `node\0--no-opt\0-r\0/proc/.reset\0server.js\0`), `docker exec` (reader `25 (node) S 0`, no shell), a hostile entry
-whose comm contains `) S 1` with real ppid 19, a table with no ppid-1 child, a table with two. Cases:
+whose comm is `x) S 1 ` (trailing space; `stat` `30 (x) S 1 ) S 19 …`, so a first-`)` parse reads ppid `1` and the
+first-paren break really goes red) with real ppid 19, a table with no ppid-1 child, a table with two. Cases:
 - `health_js`, counter `2` (third failure): native, Rosetta and `docker exec` tables → exactly `[[7,"SIGKILL"]]`, exit 1;
   the hostile entry is never killed.
 - `health_js`, counter absent → no signal, no counter written, exit 1; counter `0` → no signal, counter becomes `1`.
@@ -226,7 +231,7 @@ of temp dirs; fix in place and list findings in handoff §3.
 - `docker buildx build --platform linux/amd64 -t ad-pplookup-amd64:local --load .` then `scripts/image-smoke.sh ad-pplookup-amd64:local` prints `PASS: portal health kills a hung server (exit 137)` and `ALL PASSED`; image removed
 - Seam sweep: `git grep -n -E 'ending in server\.js|last argument|a\[a\.length-2\]' -- deploy scripts AGENTS.md` finds nothing; findings listed in handoff §3
 - `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` PASS
-- Scope: `git diff --name-only 0daa4b2..HEAD` lists only `deploy/systemd/ai-digest-run.sh`, `deploy/systemd/ai-digest-run.test.ts`, `scripts/image-smoke.sh`, `deploy/README.md` and `context/changes/portal-proc-lookup/`
+- Scope: `git diff --name-only main...HEAD` lists only `deploy/systemd/ai-digest-run.sh`, `deploy/systemd/ai-digest-run.test.ts`, `scripts/image-smoke.sh`, `deploy/README.md` and `context/changes/portal-proc-lookup/`
 - Local gate green (contract § Verification incl. portal smoke; Vitest baseline 58 files / 1354 tests + Phase 1 delta)
 
 #### Manual Verification:
@@ -234,9 +239,19 @@ of temp dirs; fix in place and list findings in handoff §3.
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> image` has `PASS: portal healthy under the server flags`, `PASS: portal health kills a hung server (exit 137)` and `ALL PASSED` (all seen in `scripts/ci-local.sh --log 11ab01ace1cc82efef255128d9300f0bb9750bdd image`)
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> ops-check` has `PASS: systemd units installed and verified` and `ALL PASSED` (both seen in `scripts/ci-local.sh --log 11ab01ace1cc82efef255128d9300f0bb9750bdd ops-check`)
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> gate` shows `Test Files` 58 passed with none failed (seen as `Test Files  58 passed (58)` in `scripts/ci-local.sh --log 11ab01ace1cc82efef255128d9300f0bb9750bdd gate`)
-- [reviewer] (Deploy at ship) the `Deploy` run of the merge sha: `scripts/prod-deploy.sh wait <merge sha>` exits 0, and `gh run view <run> --log` of job `build`, step `Smoke`, has `PASS: portal healthy under the server flags` (seen in that step of `Deploy` run 43416931216), `PASS: portal health kills a hung server (exit 137)` and `ALL PASSED` (both seen in `scripts/ci-local.sh --log 11ab01ace1cc82efef255128d9300f0bb9750bdd image`, the same script) and no `FAIL:` line — the native amd64 proof ci-local cannot give
 
 ---
+
+### Ship-time proof (not a Progress row)
+
+The native amd64 proof is the ship step's sub-step 6, not a plan row: `DEPLOY_CMD` (`scripts/prod-deploy.sh wait
+<merge sha>`) exits 0 only when the status-triggered `Deploy` run's `deploy` job succeeded; that job `needs: build`,
+and a status-triggered `build` always runs `Smoke` (`scripts/image-smoke.sh`) before `Push` (the "existing image"
+skip applies to dispatches only, `.github/workflows/deploy.yml`). A failing native smoke therefore makes sub-step 6
+exit 1 → `STATUS: BLOCKED`, production stays on its `prev_sha`. The ship report should quote the `build` `Smoke` lines
+`PASS: portal health kills a hung server (exit 137)` and `ALL PASSED` from `gh run view <run> --log` for the record.
+It cannot be a `[reviewer]` row: it lands after the archive is merged and the ship step commits nothing on `main`, and
+the impl-review gate admits only `(CI at ship)` rows (plan review F1).
 
 ## Testing Strategy
 
@@ -301,6 +316,9 @@ of temp dirs; fix in place and list findings in handoff §3.
   being pushed before implement.
 - **D6 — No portal-only native smoke mode.** Why: the post-merge `Deploy` smoke is native and blocks the push; a mode
   would be a contract change outside this unblock fix. Would change: this fix failing in `Deploy` once more.
+- **D8 — (plan review) The native amd64 `Deploy` proof is the ship step's sub-step 6, not a Progress row.** Rejected:
+  a `[reviewer] (Deploy at ship)` row (cannot be ticked after the archive merges; the impl-review gate admits only
+  `(CI at ship)`). Would change: the skill gaining a post-merge tick step.
 - **D7 — The archived impl-review F1 error is corrected in `change.md`, not in the archive.** Why: archives are
   immutable. No PRD text is contradicted by this plan, so no `[human]` decision row.
 
@@ -338,4 +356,3 @@ of temp dirs; fix in place and list findings in handoff §3.
 - [ ] 2.7 [reviewer] (CI at ship) image log has portal healthy, the kill PASS line and ALL PASSED
 - [ ] 2.8 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
 - [ ] 2.9 [reviewer] (CI at ship) gate log shows Test Files passed with none failed
-- [ ] 2.10 [reviewer] (Deploy at ship) Deploy build Smoke step has the kill PASS line, ALL PASSED and no FAIL
