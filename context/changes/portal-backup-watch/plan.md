@@ -471,6 +471,7 @@ handoff §3.
   does not read. Would change: the follow-up that adds that tag to `runs`.
 - **D10 — Four phases (tdd ×3, impl ×1), complexity MEDIUM, 0 questions asked** (unattended run; research and change.md
   settle the product questions). Would change: a plan review asking to merge Phases 2 and 3.
+- **Impl-review addendum (2026-11-13):** the server process is found by its LAST cmdline argument (`server.js`) and never PID 1, not by `argv[1]`: under amd64 emulation the cmdline is `node --no-opt -r /proc/.reset server.js` (observed), and docker-init's cmdline also ends with `server.js`. Would change: a server started with arguments after `server.js`.
 - **PRD deviation:** the immediate portal mail and the new check alarms go beyond PRD v1's literal Non-Goal "Brak
   alertów w czasie rzeczywistym" and touch PRD v2 Open Question 1 → `[human]` row 4.8.
 
@@ -486,14 +487,14 @@ handoff §3.
 - [x] 1.2 Green: deploy/systemd tests pass — 8b08a98
 - [x] 1.3 Deliberate breaks (forced restart dropped, --init dropped from the smoke only, threshold unreachable in the native proof) go red and are restored — 8b08a98
 - [x] 1.4 Native-arch proof: hung stand-in exits 137 within 180 s, docker stop exits 143, container removed — 8b08a98
-- [ ] 1.5 Image build and image-smoke print the kill PASS line and ALL PASSED, or the emulation failure is recorded as infrastructure
+- [x] 1.5 Image build and image-smoke print the kill PASS line and ALL PASSED, or the emulation failure is recorded as infrastructure — e84e865 (impl-review: red before the last-argument lookup fix, green after)
 - [x] 1.6 install-ops container test ends ALL PASSED — 8b08a98
 - [x] 1.7 shellcheck exits 0 — 8b08a98
 - [x] 1.8 Local gate green (baseline + delta) — 8b08a98
 
 #### Manual
 
-- [ ] 1.9 [reviewer] Planned stop, restart and try-restart stay success without OnFailure
+- [x] 1.9 [reviewer] Planned stop, restart and try-restart stay success without OnFailure — e84e865 (SuccessExitStatus=130 143 kept, ad-deploy-root not in the diff)
 - [ ] 1.10 [reviewer] (CI at ship) image log has portal healthy, the kill PASS line and ALL PASSED
 - [ ] 1.11 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
 
@@ -509,7 +510,7 @@ handoff §3.
 
 #### Manual
 
-- [ ] 2.6 [reviewer] Before setup the check prints not-enabled for portal and backup with today's exit; pre-existing lines unchanged
+- [x] 2.6 [reviewer] Before setup the check prints not-enabled for portal and backup with today's exit; pre-existing lines unchanged — 5319410 (timer_line, stamp_line untouched; tests "not enabled or not found" and the no-stamp case keep exit)
 
 ### Phase 3: `ad-backup` leaves its result on the server (OB-29)
 
@@ -524,7 +525,7 @@ handoff §3.
 
 #### Manual
 
-- [ ] 3.7 [reviewer] Logger lines carry no client text beyond validated names; get stdout is the tar stream only
+- [x] 3.7 [reviewer] Logger lines carry no client text beyond validated names; get stdout is the tar stream only — e84e865 (note callers: fixed verb, integers, snapshot_name-validated name; note stdout now to /dev/null)
 - [ ] 3.8 [reviewer] (CI at ship) ops-check log has the ad-backup and ad-ops runs PASS lines and ALL PASSED
 
 ### Phase 4: Runbook, docs, follow-ups, seam sweep and owner rows

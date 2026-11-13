@@ -1,56 +1,62 @@
 # Handoff — `portal-backup-watch` (slice fix:portal-backup-watch)
 
-Written by the `/10x-implement` Phase 4 step (last phase): all four phases are committed (p1 `8b08a98`, p2 `5319410`, p3 `498d222`, p4 `c6f4668`) and `change.md` is `implemented`. The next agent must not miss: row 1.5 (amd64 image smoke) and the shellcheck/install-ops container proofs for p4 could not run (Docker was down), so the CI at ship must show them.
+Written by the `/10x-impl-review` step: full-plan review of phases 1-4, one CRITICAL found and fixed (`e84e865`), `change.md` is `impl_reviewed`, MERGE: CLEAR. The next agent must not miss: the portal kill path now finds the server by its LAST cmdline argument (under amd64 emulation the cmdline is `node --no-opt -r /proc/.reset server.js`); the CI `image` job at ship must show `PASS: portal health kills a hung server (exit 137)`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-backup-watch`, cut from `main` at `d2e4ab3` |
-| Commits | p1 `8b08a98`, p2 `5319410`, p3 `498d222`, p4 `c6f4668`, plus handoff commits |
+| Commits | p1 `8b08a98`, p2 `5319410`, p3 `498d222`, p4 `c6f4668`, review fix `e84e865`, plus docs/handoff commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 13 (`grep -c '^- \[ \]' plan.md`): 1.5, [reviewer] 1.9-1.11, 2.6, 3.7, 3.8, 4.7, [human] 4.8-4.12 |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): [reviewer] (CI at ship) 1.10, 1.11, 3.8, 4.7; [human] 4.8-4.12 |
+| Working tree | clean after the review commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/README.md` | § 15 check lines (`portal=`, `backup=not-enabled after-setup`, 510 s budget, `pull:` lines in `runs`, `deploy/home/` unchanged); § 16 new "Nadzór portalu" (stop/restart/hang behaviour, hourly start limit, `reset-failed`, drill, placeholders for Docker version / live-restore); § 17 step 6-8 one-sitting warning, "Linie pobrania", "Odwołanie" also removes both stamps |
-| `AGENTS.md` | `deploy/systemd/` bullet (check lines, portal supervision), `ssh ad-ops runs` pull lines |
-| `context/changes/portal-backup-watch/follow-ups/review-fixes.md` | 4 entries (OB-33 intro, rejected lines in `runs`, Docker version/live-restore, OB-20), each with `Trigger:` |
-| `context/archive/2026-11-12-db-offsite-backup/follow-ups/review-fixes.md` | one appended line under FU-1 |
-| `deploy/systemd/ai-digest-run.sh`, `deploy/ops/ad-backup`, `deploy/ops/ad-ops-root`, `deploy/systemd/units.test.ts`, `scripts/image-smoke.sh` | comments only (seam sweep) |
-| `plan.md`, `change.md` | rows 4.1-4.6 ticked with `c6f4668`; status implemented |
+| `context/changes/portal-backup-watch/reviews/impl-review.md` | review report (F1 CRITICAL fixed, F2-F3 WARNING fixed, F4-F6 OBSERVATION accepted), ends `MERGE: CLEAR` |
+| `deploy/systemd/ai-digest-run.sh` | `mode_portal` `health_js`: last-argument lookup, skips PID 1 |
+| `scripts/image-smoke.sh` | `health_js` (byte-identical to the wrapper's), `stop_js` same lookup and exit 1 when it stopped nothing |
+| `deploy/systemd/ai-digest-run.test.ts` | new test "finds the server by its last argument, never PID 1, in the health command and in the smoke's SIGSTOP (impl-review)" |
+| `deploy/ops/ad-backup` | `note`: logger stdout also to `/dev/null` (plan review F4 contract) |
+| `deploy/ops/ad-backup.test.ts` | "a failing logger changes no verb's output or exit code": the stub now also prints to stdout |
+| `deploy/ops/ad-ops-root` | `usage` `runs` line: separator |
+| `plan.md`, `change.md` | rows 1.5, 1.9, 2.6, 3.7 ticked; impl-review addendum under Autonomous decisions; status `impl_reviewed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| validate-rule-files | PASS (186 paths); break: bogus `deploy/ops/nothing.sh` in `AGENTS.md` -> FAIL (missing: 1); restored -> PASS. Meta: proves the validator sees a new bogus path in AGENTS.md, not that my doc paths are right (they are PASS) |
-| tailnet-address grep | only pre-existing hits (the `100.64.0.0/10` range text, test fixtures, installer match); none added by this diff (`git diff` grep: 0) |
-| stale-comment grep | `only the wrapper's own identity lines` count 0 |
-| follow-ups Trigger lines | 4 |
-| scope | `git diff --name-only d2e4ab3` = only files named in the plan plus `context/changes/portal-backup-watch/` |
-| Seam sweep findings | (1) `ai-digest-run.sh` header: `check` lacked backup/pull/portal lines, `portal` lacked `--init`/kill, `backup` said "never an alarm" -> fixed; (2) `cmd_runs` comment claimed only wrapper identity lines -> now names the `pull:` lines too; (3) `ad-backup` header: the result-line note sat between `get` and `ack` -> moved under the verb list; (4) `image-smoke.sh` header lacked the hang/kill check -> added; (5) `units.test.ts` SuccessExitStatus comment -> points at the supervision test; `mode_check` budget comment already updated in p1. Duplicated helpers: none (one `portal_line` with fixed sets, one `note()`); `portal_state` in `ad-ops-root` is a separate reader on a different host side, no drift in sets |
-| Local gate | lint OK, format OK, typegen+tsc OK, vitest 58 files passed (baseline 58, +0; 1353 tests, +0 vs p3), build OK, smoke 3100 OK, no server left. E2E skipped: phase says `Full e2e in phase gate: no` |
-| shellcheck / install-ops container test | NOT RUN: Docker daemon socket absent (maintainer's Docker restart); `bash -n` OK on the four touched scripts; only comments changed. Left to CI at ship (rows 1.11, 3.8) |
+| `pnpm lint && pnpm format:check` | OK |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit` | OK |
+| `vitest run` (sandbox disabled) | 58 files passed (baseline 58, +0), 1354 tests (1353 before, +1 the F1 test). In the sandbox 13 untouched files fail on `$HOME/.cache` locks and stubs: environment |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok`, port free afterwards |
+| `pnpm exec playwright test` (full suite, port 3102) | 1 passed (baseline 1, +0), port free afterwards |
+| install-ops container test (`ubuntu:24.04`) | `ALL PASSED` incl. `PASS: systemd units installed and verified`, ad-backup and `ad-ops runs` PASS lines (re-run after the fixes) |
+| shellcheck (AGENTS.md command) | exit 0 (re-run after the fixes) |
+| actionlint | exit 0 |
+| `docker build --platform linux/amd64 -t ai-digest:local .` | OK (amd64 image) |
+| `scripts/image-smoke.sh ai-digest:local` | first run RED: `FAIL: the hung portal container exited 0, expected 137`; repro read `/proc`: server cmdline `node --no-opt -r /proc/.reset server.js`, health log all `rc=0`. After `e84e865`: `PASS: portal healthy under the server flags`, `PASS: portal health kills a hung server (exit 137)`, `ALL PASSED` (28 PASS) |
+| Deliberate breaks (each red, restored) | `RestartForceExitStatus=143` dropped -> units test red; image compare `elif true` -> "other image" case red; `note` stdout redirect removed -> failing-logger case red; new F1 test red against the old `split("\0")[1]` lookup; the image smoke itself red on the old lookup. Meta: the F1 unit test pins the shape of the lookup; only the amd64 smoke proves it finds the process |
+| Migration / endpoints / protected paths | none added; no `src/`, `tests/`, `.claude/`, `.env`, `data/` in the diff; no host, IP or domain added (only public doc URLs, `127.0.0.1`, `0.0.0.0`) |
+| Production | not touched (no `ssh ad-ops`); units, wrapper and shims proven in the container test only |
 
 ## 4. Next command
 
-`/10x-impl-review portal-backup-watch`
+`/10x-archive portal-backup-watch`
 
 ## 5. Open
 
-- Row 1.5 un-ticked (amd64 emulation); `[reviewer]` rows 1.9-1.11, 2.6, 3.7, 3.8, 4.7.
-- `[human]` checklist: 4.8 confirm alarm paths against PRD v1 Non-Goal "no real-time alerts" and PRD v2 Open Question 1; 4.9 reinstall `deploy/` after the verified deploy; 4.10 record Docker version, live-restore, docker-ce upgrade behaviour in `deploy/README.md` § 16 (placeholders there); 4.11 drills after § 16; 4.12 pull lines and the backup-timer disable drill after § 17.
-- Follow-ups: `follow-ups/review-fixes.md` (4 entries); db-offsite-backup FU-1 never-enabled case, FU-2, FU-4 unchanged.
-- Shellcheck and installer container test for the p4 comment edits not run (Docker down); re-run when Docker is back.
+- Ship rows: 1.10 (`image` log: `PASS: portal healthy under the server flags`, `^PASS: portal health kills a hung server`, `ALL PASSED`), 1.11 and 3.8 (`ops-check` log PASS lines + `ALL PASSED`), 4.7 (`gate` log `Test Files  58 passed (58)`).
+- `[human]` checklist: 4.8 confirm alarm paths against PRD v1 Non-Goal and PRD v2 Open Question 1; 4.9 reinstall `deploy/` after the verified deploy; 4.10 record Docker version, live-restore, docker-ce upgrade behaviour in `deploy/README.md` § 16; 4.11 drills after § 16; 4.12 pull lines and the backup-timer disable drill after § 17.
+- Follow-ups: `follow-ups/review-fixes.md` (4 entries, unchanged); risk: probes end near the 5 s health timeout under emulation (`health_js` `AbortSignal.timeout(4000)`), plan Open Risks F6.
 
 ## 6. Autonomous decisions
 
-- Execution mode in context (no subagent), commit message proposed Polish, stopped after Phase 4; epilogue done: `change.md` implemented, with the handoff in a follow-up commit instead of a separate epilogue `chore` commit. Would change: a maintainer wanting the literal epilogue commit.
-- Runbook values for row 4.10 left as `<wersja>`/`<tak/nie>`/`<opis>` placeholders: only the maintainer can read the server.
-- The hung-server drill is described with `…SIGSTOP…` rather than a full command, to avoid a second copy of the smoke's JavaScript; would change: a drill that needs a copy-paste command.
-- Docker unavailable: recorded, not retried by starting Docker (forbidden).
+- Review done in the main context without the skill's two subagents: the code diff is about 400 lines in seven files. Would change: a larger diff.
+- F1 classed CRITICAL (not infrastructure): the smoke is the ship gate's `image` job on this Mac, and the lookup broke on any node flag. Fixed by last-argument + not-PID-1 lookup rather than `includes("server.js")` (docker-init's cmdline contains it too). Would change: a server started with arguments after `server.js`.
+- F2, F3 fixed (cheap) instead of follow-ups; F4-F6 accepted as observations. Triage "Done" path chosen in place of AskUserQuestion.
+- `ssh ad-ops status` not run: nothing in this slice is live on the server before the maintainer's reinstall (row 4.9), so a read would prove nothing about this diff.
