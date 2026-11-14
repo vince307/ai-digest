@@ -13,7 +13,7 @@ async function Missing() {
   return (
     <>
       <TopNav active="/" links={NAV_LINKS} />
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-page px-4 py-8 sm:px-6 lg:px-8">
         <EmptyState title="Nie ma takiej strony" description="Ten adres nie istnieje w portalu." />
       </main>
     </>

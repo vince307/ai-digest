@@ -350,26 +350,26 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 
 #### Automated
 
-- [x] 1.1 Pliki istnieją i są woff2
-- [x] 1.2 `pnpm build` przechodzi
-- [x] 1.3 Lint i typecheck
+- [x] 1.1 Pliki istnieją i są woff2 — 4b7bb79
+- [x] 1.2 `pnpm build` przechodzi — 4b7bb79
+- [x] 1.3 Lint i typecheck — 4b7bb79
 
 #### Manual
 
-- [x] 1.4 Licencje OFL obecne i wpisy w `manifest.json` podają paczkę i wersję
+- [x] 1.4 Licencje OFL obecne i wpisy w `manifest.json` podają paczkę i wersję — 4b7bb79
 
 ### Phase 2: Tokeny obu motywów i zapamiętany motyw
 
 #### Automated
 
-- [ ] 2.1 Lint, typecheck, Vitest
-- [ ] 2.2 `pnpm build` przechodzi, `/login` nadal statyczny
-- [ ] 2.3 Zero `max-w-[1440px]` w `src`
-- [ ] 2.4 Istniejące E2E zielone
+- [x] 2.1 Lint, typecheck, Vitest
+- [x] 2.2 `pnpm build` przechodzi, `/login` nadal statyczny
+- [x] 2.3 Zero `max-w-[1440px]` w `src`
+- [x] 2.4 Istniejące E2E zielone
 
 #### Manual
 
-- [ ] 2.5 Jasny motyw po przeładowaniu bez błysku ciemnego
+- [x] 2.5 Jasny motyw po przeładowaniu bez błysku ciemnego
 - [ ] 2.6 Brak ostrzeżeń hydratacji i `<script>` w `pnpm dev`
 
 ### Phase 3: Powłoka z paskiem bocznym i Przegląd

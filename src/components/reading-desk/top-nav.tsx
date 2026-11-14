@@ -24,7 +24,7 @@ export function TopNav({ active, links, end }: { active: string; links: [NavLink
     <header className="border-b">
       <nav
         aria-label="Główna nawigacja"
-        className="mx-auto flex max-w-[1440px] items-center gap-8 overflow-x-auto px-4 sm:px-6 lg:px-8"
+        className="mx-auto flex max-w-page items-center gap-8 overflow-x-auto px-4 sm:px-6 lg:px-8"
       >
         <Link href={links[0].href} className="flex shrink-0 items-center gap-2 py-4 font-display text-h2">
           <ReadingDeskMark />

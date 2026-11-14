@@ -21,7 +21,7 @@
 | `--success` | `#6fd39a` | `#1b7a48` | nowy: stan OK |
 | `--warning` | `#f0c46c` | `#8f5a00` | nowy: częściowo / brak wpisów |
 | `--destructive` / `-foreground` | `#f29494` / `#14111f` | `#c23b3b` / `#ffffff` | błąd |
-| `--shadow-card` | `none` | `0 1px 2px rgba(28,27,43,.06), 0 4px 16px rgba(28,27,43,.04)` | nowy |
+| `--shadow-card` | `0 0 #0000` (brak cienia; `none` psuje łączenie z ringami Tailwind) | `0 1px 2px rgba(28,27,43,.06), 0 4px 16px rgba(28,27,43,.04)` | nowy |
 
 Wspólne:
 

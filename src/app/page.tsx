@@ -69,7 +69,7 @@ export default function Home() {
           </form>
         }
       />
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-page px-4 py-8 sm:px-6 lg:px-8">
         <h1 className="mb-8 font-display text-h1">Przegląd</h1>
         <Suspense fallback={<LoadingState label="Wczytywanie…" />}>
           <Dashboard />

@@ -38,7 +38,7 @@ export default function ItemPage({ params }: { params: Promise<{ id: string }> }
           </form>
         }
       />
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-page px-4 py-8 sm:px-6 lg:px-8">
         <Link href="/items" className="mb-6 inline-flex min-h-11 items-center text-small underline underline-offset-4">
           ← Materiały
         </Link>
