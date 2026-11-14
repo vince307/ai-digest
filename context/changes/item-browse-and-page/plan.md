@@ -714,7 +714,7 @@ undo.
 
 #### Automated
 
-- [ ] 1.1 Parity first: parity case green on unmodified code; new classifier, verdict and channel-label cases fail, other files pass
+- [x] 1.1 Parity first: parity case green on unmodified code; new classifier, verdict and channel-label cases fail, other files pass — e2bae37 (impl-review: parity proven by a differential run against the `main` `eligible` on random databases; classifier, verdict and label cases seen red by mutation afterwards, not red-first)
 - [x] 1.2 Green: vitest src/core passes; build-digest, summarise and dashboard tests unchanged — 94b76bf
 - [x] 1.3 No second verdict loop; no import of summarise/input from src/app, src/core/status or tests/e2e — 94b76bf
 - [x] 1.4 Deliberate breaks (young no_captions ready, invalid summary as skip) go red and are restored; meta-check recorded — 94b76bf
@@ -722,7 +722,7 @@ undo.
 
 #### Manual
 
-- [ ] 1.6 [reviewer] eligible has no own branch logic; classifiers without Next or SQL; channel-label.ts without import.meta
+- [x] 1.6 [reviewer] eligible has no own branch logic; classifiers without Next or SQL; channel-label.ts without import.meta — e2bae37
 
 ### Phase 2: Item read model — store reads, query parsing, text fold, paging, read-only proof
 
@@ -738,7 +738,7 @@ undo.
 
 #### Manual
 
-- [ ] 2.8 [reviewer] One synchronous pass per call; failures never cached; no Next import in src/core; text filter never touches transcript or post text
+- [x] 2.8 [reviewer] One synchronous pass per call; failures never cached; no Next import in src/core; text filter never touches transcript or post text — e2bae37
 
 ### Phase 3: `/items` list rows, nav entry, shared engine state, E2E seed extension
 
@@ -753,7 +753,7 @@ undo.
 
 #### Manual
 
-- [ ] 3.7 [reviewer] No client component; requireSession before any read; no raw hex; kit tokens; no horizontal scroll at 400 px
+- [x] 3.7 [reviewer] No client component; requireSession before any read; no raw hex; kit tokens; no horizontal scroll at 400 px — e2bae37
 
 ### Phase 4: Filters, search, count, pager and empty states
 
@@ -766,7 +766,7 @@ undo.
 
 #### Manual
 
-- [ ] 4.5 [reviewer] Every filter a URL param; works without JavaScript; visible labels; no client component
+- [x] 4.5 [reviewer] Every filter a URL param; works without JavaScript; visible labels; no client component — e2bae37
 
 ### Phase 5: `/items/[id]` detail, not-found, seam sweep
 
@@ -786,7 +786,7 @@ undo.
 - [ ] 5.9 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 together with S-02 row 5.10
 - [ ] 5.10 [human] Confirm deviations: text filter without transcripts, no player or thumbnails, tag filter, waiting under Bez werdyktu, digest week, recorded 404 variant
 - [ ] 5.11 [human] Server timing of /items and one /items/<id> after the deploy, cold and warm, each under 1 s
-- [ ] 5.12 [reviewer] No client component importing src/core; requireSession first; no raw hex; metadata ≥ 14 px; targets ≥ 44 px; links noopener noreferrer
+- [x] 5.12 [reviewer] No client component importing src/core; requireSession first; no raw hex; metadata ≥ 14 px; targets ≥ 44 px; links noopener noreferrer — e2bae37
 
 ### Phase 6: Items E2E — list, filters and detail show the engine's own data, only after login
 
@@ -799,6 +799,6 @@ undo.
 
 #### Manual
 
-- [ ] 6.5 [reviewer] Role-based locators, state waits, no sleeps; expected ids and counts from readItemList; no test-only product path
+- [x] 6.5 [reviewer] Role-based locators, state waits, no sleeps; expected ids and counts from readItemList; no test-only product path — e2bae37
 - [ ] 6.6 [reviewer] (CI at ship) gate log Test Files passed with none failed and Compiled successfully; image log ALL PASSED with the read-only engine line
 - [ ] 6.7 [human] Refresh test-plan.md (items-browse-matches-engine, items-only-after-login) via /10x-test-plan --refresh
