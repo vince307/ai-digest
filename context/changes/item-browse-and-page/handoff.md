@@ -1,19 +1,19 @@
 # Handoff — `item-browse-and-page` (slice S-03)
 
-The visual gate ran on `/items` and `/items/[id]` in every row-5.8 state at 1280 and 400 px: `VISUAL: PASS`, with two kit discrepancies fixed in `8f4b4f1` (filter order, source link in the player slot). The slice stays `impl_reviewed` and is ready for `/10x-archive`. The next agent must not get two things wrong:
+Written by the visual-gate step of run `2026-11-13-obsfix3-s02`; final pre-merge state written by the archive + ship step (archived to `context/archive/2026-11-13-item-browse-and-page/`). The visual gate ran on `/items` and `/items/[id]` in every row-5.8 state at 1280 and 400 px: `VISUAL: PASS`, with two kit discrepancies fixed in `8f4b4f1` (filter order, source link in the player slot); impl-review `MERGE: CLEAR`. Two things a later reader must not get wrong:
 - `[human]` rows 5.9–5.11 and 6.7 stay open: they hold the owner questions Q1–Q6 in `reviews/visual-review.md`. Do not tick them.
-- `[reviewer]` 6.6 is checked at ship, on the full-sha `ci-local` logs of the PR head. The fix commit `8f4b4f1` is part of that head.
+- `[reviewer]` 6.6 is checked by the ship step, on the full-sha `ci-local` logs of the PR head (`docs(item-browse-and-page): dowody z CI`). The fix commit `8f4b4f1` is part of that head.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/item-browse-and-page` (cut from `main` at `5427696`) |
-| Commits | p1–p6 `94b76bf`, `8a3b2ba`, `23e1c49`, `5a6d4b9`, `aa834b9`, `b549aba`; review fixes `e2bae37`; impl-review docs `68da536`; visual fix `8f4b4f1`; this docs commit |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 5 (`grep -c '^- \[ \]' plan.md`): 5.9–5.11 human, 6.6 reviewer (CI at ship), 6.7 human |
-| Working tree | clean after this commit |
+| Commits | p1–p6 `94b76bf`, `8a3b2ba`, `23e1c49`, `5a6d4b9`, `aa834b9`, `b549aba`; review fixes `e2bae37`; impl-review docs `68da536`; visual fix `8f4b4f1`; visual review `b5777e9`; this handoff commit and `chore(archive): close item-browse-and-page` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-13-obsfix3-s02/run-log.md` |
+| `change.md` status | `archived` (folder `context/archive/2026-11-13-item-browse-and-page/`) |
+| `## Progress` rows remaining | 6.6 `[reviewer] (CI at ship)` — ticked by the ship step from the ci-local logs; 5.9–5.11, 6.7 `[human]` (post-run checklist, not a blocker) |
+| Working tree | clean |
 
 ## 2. Artifacts
 
@@ -42,7 +42,7 @@ The visual gate ran on `/items` and `/items/[id]` in every row-5.8 state at 1280
 
 ## 4. Next command
 
-`/10x-archive item-browse-and-page`
+`none — shipped`
 
 ## 5. Open
 
@@ -61,3 +61,4 @@ The visual gate ran on `/items` and `/items/[id]` in every row-5.8 state at 1280
 4. **V3–V7 left as observations, not fixed.** Each follows the kit component or the DESIGN.md text, and changing it would be a redesign or invented layout. They are routed to the owner as Q1/Q3/Q4. Would change: an owner answer to those questions.
 5. **Pager reached with a scratchpad seed of 60 extra items through the engine stores.** The E2E seed has 11 items, below `PAGE_SIZE` 50. The extra items are written through engine code into a scratchpad root, never `data/`, which is the same pattern as the seed. Would change: the E2E seed gaining a pager variant.
 6. **Busy state through an uncommitted exclusive lock on a scratch copy**, the same way as S-02. It was killed after the capture. Would change: nothing.
+7. **Archived with 5 open Progress rows** (archive + ship step): 0 automated, 5 manual — 6.6 is ticked by this ship step from the ci-local logs; the four `[human]` rows (5.9–5.11 owner questions Q1–Q6, 6.7 test-plan refresh) are the owner's post-run checklist, never a merge blocker under profile § 5. Row 1.1 carries its sha `e2bae37` followed by a parenthetical note, so the archive's sha-suffix check flags it; left as it is. No SHA repoint: every cited sha is on this branch and reaches `main` through a merge commit. Would change: an automated row still open.
