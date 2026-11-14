@@ -799,7 +799,7 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 - [x] 4.7 [reviewer] (CI at ship) image log has the seen portal and ALL PASSED lines plus the three new regex lines — CI ci-local@cb377f6
 - [x] 4.8 [reviewer] (CI at ship) gate log Test Files passed with none failed; ops-check log units verified and ALL PASSED — CI ci-local@cb377f6
 - [x] 4.9 [human] Deploy build smoke (native amd64) prints the three new PASS lines for the merge sha — zamknięty z dowodem 2026-11-14: Deploy run 43534105156 (f78356f), job build 132258770912 na natywnym amd64 — „record-run in the image: runs.db user_version 1”, „portal reads the idle engine database read-only (user_version 8, write refused)”, „portal engine root read-only, data writable”, „ALL PASSED”
-- [ ] 4.10 [human] Server: deploy/ reinstalled in the § 15 window, then § 16 enablement
+- [x] 4.10 [human] Server: deploy/ reinstalled in the § 15 window, then § 16 enablement — zrobione 2026-11-14: deploy/ zreinstalowane w oknie § 15, potem § 16 (portal publiczny)
 - [ ] 4.11 [human] Live proof: record=ok in ssh ad-ops runs, dashboard shows the run, sources and queue; native mount works; ai-digest.db still at 8
 
 ### Phase 5: Dashboard `/`, engine seed for E2E, seam sweep
