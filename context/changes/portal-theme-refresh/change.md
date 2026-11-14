@@ -1,7 +1,7 @@
 ---
 change_id: portal-theme-refresh
 title: Nowy wygląd portalu: dwa motywy z przełącznikiem i boczny pasek nawigacji
-status: planned
+status: plan_reviewed
 created: 2026-11-14
 updated: 2026-11-14
 archived_at: null

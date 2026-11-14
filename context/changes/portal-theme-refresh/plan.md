@@ -24,7 +24,7 @@ Każdy ekran za sesją ma ten sam pasek boczny (marka, Przegląd, Materiały; na
 - `globals.css:5` wariant `dark` = `.dark` poza `.light` — klasa musi być podmieniana, nigdy dodawana obok.
 - `src/core/status/dashboard.ts:43-45` daje `counts`, `lastDigest` (`week`, `sentAt`, `send`), a `page.tsx:25` `nextDigestAt` — kafelki bez zmian w silniku.
 - `src/core/status/items.ts:99,109` — usunięty kanał pokazuje surowe id przez `labelFor` (`summarise/channel-label.ts:19-21`); `labelFor` używa też silnik (`run-summarise.ts:86`), więc poprawka 12 tylko w `items.ts`.
-- Testy E2E szukają nawigacji i „Wyloguj” po rolach (`tests/e2e/auth.setup.ts`, `items.spec.ts`, `seed.spec.ts`, `portal-boundary.anon.spec.ts`, `run-and-source-status*.spec.ts`) — nazwy dostępne zostają: `nav` „Główna nawigacja”, linki „Przegląd”/„Materiały”, przycisk „Wyloguj”.
+- Testy E2E szukają nawigacji i „Wyloguj” po rolach (`tests/e2e/auth.setup.ts`, `items.spec.ts`, `seed.spec.ts`, `portal-boundary.anon.spec.ts`, `run-and-source-status*.spec.ts`) — nazwy dostępne zostają: `nav` „Główna nawigacja”, w niej link marki „AI Digest” do `/` (`seed.spec.ts:17`), linki „Przegląd”/„Materiały”, przycisk „Wyloguj”.
 - `tests/e2e/run-and-source-status.spec.ts:41-45` szuka listy przebiegów z „Dzienny” — zostaje.
 - Vitest obejmuje `src/core/**`, `deploy/**`, `scripts/**` (`vitest.config.ts`); widoki React nie mają testów jednostkowych, więc zachowanie UI sprawdza Playwright.
 
@@ -167,9 +167,9 @@ Wspólna powłoka zastępuje TopNav na 5 ekranach (C2, C3), przełącznik motywu
 
 **File**: nowy `src/components/reading-desk/app-shell.tsx`, nowy `src/components/reading-desk/theme-toggle.tsx`, usunięty `top-nav.tsx` (znak marki przeniesiony), `nav.ts`
 
-**Intent**: `AppShell({ active, children })` renderuje pasek (`nav` „Główna nawigacja”: marka nowym znakiem z tablicy, linki z ikonami, aktywny z `aria-current`, na dole `ThemeToggle` i formularz „Wyloguj” z `logout`) i `<main>` z kontenerem; od `md` pasek po lewej (232 px, `bg-sidebar`, pełna wysokość), poniżej pasek nad treścią: rząd marki z przełącznikiem i „Wyloguj”, linki zawijane. `ThemeToggle` (`"use client"`) czyta bieżącą klasę `<html>`, podmienia ją i zapisuje wybór z modułu `theme.ts`.
+**Intent**: `AppShell({ active, children })` renderuje pasek (`nav` „Główna nawigacja”: marka nowym znakiem z tablicy, linki z ikonami, aktywny z `aria-current`, na dole `ThemeToggle` i formularz „Wyloguj” z `logout`) i `<main>` z kontenerem; od `md` pasek po lewej (232 px, `bg-sidebar`, pełna wysokość), poniżej pasek nad treścią: rząd marki z przełącznikiem i „Wyloguj”, linki zawijane. `ThemeToggle` (`"use client"`) renderuje obie wersje etykiety i ikony („Motyw jasny” ze słońcem, „Motyw ciemny” z księżycem), a niewłaściwą ukrywa wariant klasy na `<html>` (`dark:hidden` / ukrycie w `.light`, czyli `display:none` — poza drzewem dostępności), więc render serwera i klienta jest identyczny; JS działa tylko w handlerze kliknięcia: podmienia klasę i zapisuje wybór z modułu `theme.ts`.
 
-**Contract**: nazwy dostępne bez zmian (patrz Key Discoveries); brak `overflow-x-auto` w nawigacji; „Wyloguj” w powłoce zawsze (także 404).
+**Contract**: nazwy dostępne bez zmian (patrz Key Discoveries), marka to link „AI Digest” do `/`; brak `overflow-x-auto` w nawigacji; „Wyloguj” w powłoce zawsze (także 404); przełącznik bez stanu React w renderze (brak niezgodności hydratacji).
 
 #### 3. Pięć ekranów na powłoce
 
@@ -177,7 +177,7 @@ Wspólna powłoka zastępuje TopNav na 5 ekranach (C2, C3), przełącznik motywu
 
 **Intent**: Każdy ekran owija treść w `AppShell` zamiast własnej kopii TopNav, formularza i kontenera.
 
-**Contract**: `<h1>` i `Suspense` zostają na miejscu; zero importów `top-nav`.
+**Contract**: `<h1>` i `Suspense` zostają na miejscu; zero importów `top-nav`. Stany bez obramowania (po zmianie w prymitywach) na ekranach poza Przeglądem stoją w `Card`: pusta lista i ładowanie na `items/page.tsx`, stany w `items/[id]/page.tsx` i `items/[id]/item-detail.tsx`, `items/item-not-found.tsx`, `not-found.tsx` — żaden ekran nie zostaje z gołym stanem.
 
 #### 4. Przegląd
 
@@ -191,7 +191,7 @@ Wspólna powłoka zastępuje TopNav na 5 ekranach (C2, C3), przełącznik motywu
 
 **File**: `src/app/dashboard/run-summary.tsx:40,52`; `src/core/status/items.ts:95-110,176-183` + test
 
-**Intent**: 11 — wiersz przebiegu pokazuje tylko polskie słowo (bez `daily`/`friday`/`check`). 12 — wideo, którego kanału nie zna cache uchwytów i nie ma w `sources.yaml`, pokazuje „Usunięte źródło” w liście i w opcji filtra źródła, a surowe id najwyżej w `title`; `labelFor` silnika bez zmian.
+**Intent**: 11 — wiersz przebiegu pokazuje tylko polskie słowo (bez `daily`/`friday`/`check`). 12 — wideo, którego id kanału brakuje w **niepustej** mapie cache uchwytów (`channelLabels`), pokazuje „Usunięte źródło” w liście i w opcji filtra źródła, a surowe id najwyżej w `title`; pusta mapa (brak lub uszkodzony `channels.json`) zostawia dzisiejsze zachowanie (id), żeby nie oznaczyć wszystkich filmów; `labelFor` silnika bez zmian. Kanał dodany do `sources.yaml` przed pierwszym `fetch` może do niego pokazać „Usunięte źródło” — akceptowane (fetch codziennie).
 
 **Contract**: `ItemView.source` = „Usunięte źródło” w tym przypadku, `sourceKey` dalej id (wartość filtra działa); nowy przypadek w `src/core/status/items.test.ts`.
 
@@ -224,11 +224,11 @@ Macierz 7 stanów w obu motywach (kitchen sink = zrzuty istniejących ekranów w
 
 #### 1. Spec motywu
 
-**File**: nowy `tests/e2e/theme.spec.ts`
+**File**: nowe `tests/e2e/theme.spec.ts` (z sesją) i `tests/e2e/theme.anon.spec.ts` (`/login`)
 
 **Intent**: Po zalogowaniu: domyślnie `html.dark`; klik przełącznika → `html.light` (bez `dark`), przeładowanie → nadal `light` i klasa obecna przy `DOMContentLoaded` (bez mrugnięcia); `/login` w nowym kontekście z `localStorage` `light` (przez `addInitScript`) renderuje `light`; śmieciowa wartość → `dark`.
 
-**Contract**: projekt `chromium` (sesja) i `anon` (login) jak inne spece; nazwy po rolach.
+**Contract**: projekt `chromium` bierze `theme.spec.ts`, projekt `anon` (`*.anon.spec.ts`) bierze `theme.anon.spec.ts`; nazwy po rolach.
 
 #### 2. Zrzuty i przegląd
 
@@ -250,7 +250,7 @@ Macierz 7 stanów w obu motywach (kitchen sink = zrzuty istniejących ekranów w
 
 #### Automated Verification:
 
-- `pnpm exec playwright test tests/e2e/theme.spec.ts` zielony, potem pełne `pnpm exec playwright test`
+- `pnpm exec playwright test tests/e2e/theme.spec.ts tests/e2e/theme.anon.spec.ts` zielone, potem pełne `pnpm exec playwright test`
 - Zrzuty istnieją: `ls context/changes/portal-theme-refresh/screenshots/*-{dark,light}-{desktop,mobile}.png`
 
 #### Manual Verification:
@@ -313,7 +313,7 @@ Reguła dla agentów (C5), kontrola literałów, sprzątanie starych czcionek.
 
 ### Unit Tests:
 
-- `items.test.ts`: usunięty kanał → „Usunięte źródło”, filtr po id działa; kanał w `sources.yaml` bez wpisu w cache → nadal jego uchwyt/id jak dziś.
+- `items.test.ts`: usunięty kanał przy niepustym cache → „Usunięte źródło” (także w opcji filtra), filtr po id działa; brak `channels.json` → id jak dziś.
 - `scripts/ui-literals.test.ts`: skan widoków.
 
 ### Integration Tests:
@@ -391,7 +391,7 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 
 #### Automated
 
-- [ ] 4.1 `theme.spec.ts` zielony, potem pełne Playwright
+- [ ] 4.1 Spece motywu (sesja i anon) zielone, potem pełne Playwright
 - [ ] 4.2 Zrzuty w obu motywach i szerokościach istnieją
 
 #### Manual
