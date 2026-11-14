@@ -33,7 +33,7 @@ shows manual runs. No migration anywhere.
 | Start window, cooldown | 20 min (fetch) / 10 min (build) before any timer; 5 min cooldown | Backup/check lock waits are shorter than a manual fetch's ~930 s hold; bounds a compromised portal | Research / Plan |
 | History | Newest 10 state files, no `runs.db` 0002 | A 0002 breaks the runs panel and `record-run` after rollback | Research |
 | Log | 400 lines / 64 KiB, printable only, `secrets.env` values and URL userinfo masked by root | The log now reaches an internet-facing page | Research |
-| Mail | Only wrapper failures (exit 3); `SuccessExitStatus=1 2` | The owner watches the portal when a manual run fails | Plan |
+| Mail | Only wrapper failures (exit 3); engine outcomes and refusals exit 0 into the state file, no `SuccessExitStatus=` (plan review F5) | The owner watches the portal when a manual run fails; a usage exit is never hidden | Plan / plan review |
 | Enabling | Only after runbook § 17 steps 1–10 | Engine writes the owner triggers count as portal-caused writes | change.md |
 | Build copy | „Budowanie zapisuje digest bieżącego tygodnia. Wysyłka wymaga osobnej akcji.” | `build-digest` writes the real week file, not a preview | Plan (DESIGN-GAP 4) |
 | Scheduled run visible | `state/scheduled` marker from the four scheduled modes | Closes S-02 follow-up #3 cheaply; never fails a scheduled run | Research |
@@ -64,8 +64,8 @@ test, the portal parser and the E2E fake pickup.
 | --- | --- | --- |
 | 1. Wrapper `manual` mode (tdd) | Intake, refusals, state/log, masking, retention, marker, shared fixtures | A secret or a followed symlink — planted-secret and symlink cases |
 | 2. Server wiring (impl) | Units, installer, mounts, `cmd_runs`, runbook § 18, Linux container proof | Real `flock -n` and owners only provable in the container |
-| 3. Portal core (tdd) | Writer, strict parser, outcomes, staleness, marker read | Parser drifting from the wrapper — fixtures shared |
-| 4. Dashboard + seed + seam sweep (impl, e2e yes) | Action, route, client leaf, DESIGN-GAP copy, fake pickup, AGENTS.md | Route data without a session — 401 probe |
+| 3. Portal core (tdd) | Writer, strict parser, outcomes, staleness, marker read; test-side fake pickup (plan review F7) | Parser drifting from the wrapper — fixtures shared |
+| 4. Dashboard + seed + seam sweep (impl, e2e yes) | Action, route, client leaf, DESIGN-GAP copy, empty spool in the seed, AGENTS.md | Route data without a session — 401 probe |
 | 5. Manual-run E2E (e2e) | `manual-run-state-visible`, `manual-run-only-after-login` | Specs copying literals instead of fixtures |
 
 **Prerequisites:** S-02 shipped (main `f78356f`); E2E on; Docker for the container test and shellcheck.

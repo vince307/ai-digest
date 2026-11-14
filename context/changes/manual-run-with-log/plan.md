@@ -67,8 +67,9 @@ maintainer steps after runbook § 17 (`PROVABLE IN RUN: no`, change.md `## Feasi
   hold → „Stan nieznany”.
 - On the server (after the maintainer installs and enables it): `ai-digest-manual.path` (`DirectoryNotEmpty=`) →
   `ai-digest-manual.service` → `ai-digest-run manual`, which empties `requests/` on every pass, never opens a request
-  file, refuses (exit 0, state `refused`) when the lock is busy, a timer elapses inside the window, the cooldown is
-  running, or a second request is in the same pass; otherwise runs exactly one of the two engine commands through
+  file, refuses (exit 0, state `refused`) when the lock is busy, a scheduled service is active, a timer elapses inside
+  the window, the cooldown is running, or the request is stale; drops a second request of the same pass without a
+  state; otherwise runs exactly one of the two engine commands through
   `step` and writes `state/<id>.state` + `state/<id>.log` (newest 10 kept). The four scheduled modes write
   `state/scheduled` while they hold the lock. `ssh ad-ops runs` shows `run: mode=manual …` lines.
 - No migration: `ai-digest.db` 8, `runs.db` 1, `portal.db` 1. The portal never writes `ai-digest.db`; it writes only
@@ -107,37 +108,62 @@ maintainer steps after runbook § 17 (`PROVABLE IN RUN: no`, change.md `## Feasi
 Server side first, each half provable alone. P1 writes the wrapper's `manual` mode and the scheduled marker test-first
 in the dry-run harness and fixes the file grammar in one shared fixture file. P2 wires it on the server side (units,
 installer, portal mounts, `cmd_runs`, runbook) and proves the real lock and hostile spool contents in the Linux
-container test. P3 builds the portal core (`src/core/manual/`) test-first against the same fixtures. P4 renders the
-dashboard section, the Server Action and the polling route, extends the E2E seed with a spool and a test-side fake
-pickup, and carries the seam sweep. P5 adds the browser specs.
+container test. P3 builds the portal core (`src/core/manual/`) and the test-side fake pickup test-first against the same fixtures. P4 renders the
+dashboard section, the Server Action and the polling route, extends the E2E seed with an empty spool, and carries the
+seam sweep. P5 adds the browser specs.
 
 ## Critical Implementation Details
 
-- **Contract between root and portal (P1 fixes it, P3 parses it, P4's fake pickup writes it):**
+- **Contract between root and portal (P1 fixes it, P3 parses it, P3's fake pickup writes it):**
   request name `^(fetch|build-digest)\.([0-9]{10})-([0-9a-f]{32})$`, empty content, never read; id = `<epoch>-<hex32>`.
   `state/<id>.state`: one line `id=<id> kind=<fetch|build-digest> state=<running|done|partial|failed|refused>
   requested=<epoch> started=<epoch|-> ended=<epoch|-> exit=<0-255|-> reason=<token|->`, reasons from the closed set
-  `scheduled-run-active schedule-soon schedule-unknown cooldown duplicate timeout wrapper`; exit 0 → `done`, 1 →
+  `scheduled-run-active schedule-soon schedule-unknown cooldown stale timeout wrapper` (plan review F3: a duplicate gets
+  no state file, see the order below); exit 0 → `done`, 1 →
   `partial`, 2 → `failed`, 124/137 → `failed reason=timeout`, a wrapper failure after `running` → `failed
   reason=wrapper`. `state/<id>.log`: printable characters and tabs only, at most 400 lines and 64 KiB, then one line
   `log: truncated lines=<n>`; first line `run: mode=manual kind=<k> id=<id> start`, last `run: mode=manual kind=<k>
   id=<id> exit=<n>`. `state/scheduled`: `mode=<daily|friday|check|backup> started=<epoch>`. All root writes are temp +
   `mv` inside `state/`, files 0644. Any line the portal cannot parse is „Stan nieznany”, never a crash.
 - **Order inside `mode_manual`:** check the tree (`manual/` root-owned real dir, not group/world-writable;
-  `requests/` real dir owned by 1000; `state/` root-owned real dir; dry-run: invoking user) → list names
-  (`find -P … -mindepth 1 -maxdepth 1 -printf '%f\0'`) → remove every entry (`rm -f --`; a directory entry is never
-  descended: `run: mode=manual request=invalid type=directory`, exit 3) → pick the oldest valid regular file, others
-  `refused reason=duplicate` → cooldown (`$APP_DIR/last-manual-end`, 300 s) → window (each of the four timers'
-  `NextElapseUSecRealtime` via `systemctl show --timestamp=unix`; empty = disabled = no constraint; unparsable →
-  `schedule-unknown`; next elapse within 20 min for `fetch`, 10 min for `build-digest` → `schedule-soon`) → `flock -n`
-  on fd 9 (busy → `scheduled-run-active`) → state `running` → `step` → final state, log, cooldown stamp, prune to 10.
+  `requests/` real dir owned by 1000; `state/` root-owned real dir; dry-run: invoking user; owner/perm checks with the
+  existing portable `find -maxdepth 0 -user|-perm` pattern) → list entries with `find -P "$req" -mindepth 1 -maxdepth 1
+  -print0` read by `while IFS= read -r -d ''`, the name taken as `${p##*/}` (plan review F1: **never `-printf`**, which
+  BSD `find` on the Mac — where the dry-run tests run in the local gate through the `find` stub's `/usr/bin/find` — does
+  not support; never `stat -c`) → type with bash builtins only (`[[ -L ]]` first, then `[[ -f ]]`) → remove every entry
+  **except the picked one** (`rm -f --`; a directory entry is never descended: `run: mode=manual request=invalid
+  type=directory`, exit 3) → pick the oldest valid regular non-symlink file by id; every other valid name is removed with
+  **no state file** (plan review F3), and the pass prints at most one summary line `run: mode=manual removed=<n>
+  invalid=<n> duplicate=<n>` (no per-name lines, so a flood of names cannot flood the journal) → from here on, **every**
+  exit path (refusal, `die`, the EXIT trap) writes a terminal state for the picked id **before** removing its request
+  name, so the portal never sees a gap in which neither the request nor a state exists (it would show the previous run
+  as the newest and stop polling) → stale (requested epoch more than 120 s before now or more than 60 s after it →
+  `stale`; a request left over a reboot, a disabled path unit or a trigger-limit stop never runs later than the portal's
+  „Serwer nie podjął żądania.”) → cooldown (`$APP_DIR/last-manual-end`, 300 s) → scheduled services: `systemctl show -P
+  ActiveState` of the four `ai-digest-{daily,friday,check,backup}.service`; `activating|active|deactivating|reloading` →
+  `scheduled-run-active` (covers a `Persistent=true` catch-up after boot or a unit started by hand that has not reached
+  its `lock` yet); unreadable → `schedule-unknown` → window (each of the four timers' `NextElapseUSecRealtime` via
+  `systemctl show --timestamp=unix`; empty = disabled = no constraint; unparsable → `schedule-unknown`; next elapse
+  within 20 min for `fetch`, 10 min for `build-digest` → `schedule-soon`) → `flock -n` on fd 9 (busy →
+  `scheduled-run-active`) → `resolve_tag` (+ `need_secrets` for `fetch`; a `die` here is `failed reason=wrapper`) → state
+  `running` → remove the picked request → `step` → final state, log, cooldown stamp, prune to 10.
+- **Exit and mail (plan review F5):** `mode_manual` exits 0 whenever it wrote a terminal state for the picked id (done,
+  partial, failed by the engine, refused) or found nothing to do; the engine outcome lives in the state file, not in
+  the unit result. Only a wrapper failure exits 3. The unit therefore has **no `SuccessExitStatus=`**: a usage exit 2
+  (an older installed wrapper without `manual`) and an exit 3 both fail the unit and mail through `OnFailure=`. The
+  wrapper's `mode_alert` allowlist (and `usage`) gain `ai-digest-manual.service`, else that mail is refused as
+  `unknown unit` (plan review F2).
 - **Scheduled marker never fails a scheduled run:** written right after `lock` succeeds only when `manual/state` is a
   root-owned real directory, removed in `finish`/`die`/`cleanup`; a failed write prints `run: mode=<m>
   marker=failed` and changes neither the exit nor the alert. The portal treats a marker older than that unit's
   `TimeoutStartSec` (3 h, 2 h, 10 min, 20 min) as stale.
 - **Masking:** before writing `<id>.log` the wrapper replaces the literal values of `secrets.env` `KEY=value` lines
-  (read line by line, never sourced; values of at least 8 characters) and any `scheme://user:pass@` userinfo with
-  `***`; no value is printed anywhere.
+  (read line by line, never sourced; values of at least 8 characters, also the value without one pair of surrounding
+  quotes) and any `scheme://user:pass@` userinfo with `***`; no value is printed anywhere. Order per line (plan review
+  F6): strip control bytes and ANSI escapes → mask → only then cut to the line/byte bounds (a cut before the mask could
+  leave half a secret unmasked). Bash builtins only (`${line//"$v"/***}` with the value quoted as a literal): a value is
+  **never** an argument of `sed`, `awk`, `grep` or any other process (root's argv is readable in `/proc` by every host
+  user, and a regex pattern would misread metacharacters), following the header rule for the proxy value.
 
 ## Phase 1: Wrapper `manual` mode, scheduled marker and the shared grammar
 
@@ -157,7 +183,7 @@ the grammar the portal will read.
 **File**: `deploy/manual-fixtures.ts` (new)
 
 **Intent**: One source of the request regex, the state/marker lines and log edge cases for the wrapper test (P1), the
-portal parser (P3) and the E2E fake pickup (P4), like `deploy/readiness-fixtures.ts`.
+portal parser (P3) and the E2E fake pickup (P3), like `deploy/readiness-fixtures.ts`.
 
 **Contract**: exports `REQUEST_NAME` (regex source string), `REASONS`, `STATES`, and fixture cases `{ name, input:
 { kind, requested, started?, ended?, exit?, reason? }, line }` for every state and reason, plus marker lines and the
@@ -177,15 +203,24 @@ app dirs with `manual/{requests,state}`:
 - refusals each write `refused reason=<r>` and exit 0, without any docker call: lock busy (`STUB_FLOCK_EXIT=1`,
   and `flock` called with `-n`), a timer at now+19 min for fetch and now+9 min for build (`schedule-soon`), at
   now+21/11 min (runs), an empty `NextElapseUSecRealtime` (runs), `systemctl` failing or printing garbage
-  (`schedule-unknown`), the cooldown stamp 299 s old (`cooldown`) and 301 s old (runs), two valid names (oldest runs,
-  the other `duplicate`);
+  (`schedule-unknown`), a scheduled service `activating` or `active` (`scheduled-run-active`), the cooldown stamp 299 s
+  old (`cooldown`) and 301 s old (runs), a request 121 s old or 61 s in the future (`stale`) and 119 s old (runs); two
+  valid names (oldest runs, the other removed with no state file and counted in the one summary line);
+- the picked request still exists when its first state file appears (stub `docker`/`flock` record whether the request
+  name is present when they run) and is gone after every exit path: refusal, a `die` after the pick (`resolve_tag`
+  failing → `failed reason=wrapper`, exit 3), a `mktemp` failure inside `step`; never a pass that removes it without a
+  terminal state;
+- `alert ai-digest-manual.service` is accepted by `mode_alert` (no `unknown unit`), and the manual exits are 0 for
+  done/partial/failed-by-engine/refused/empty and 3 only for a wrapper failure;
 - hostile names removed, never run, nothing written for them: wrong kind, short hex, uppercase hex, trailing
   newline/space, `../x`, a symlink with a valid name; a directory entry → exit 3 with `request=invalid
   type=directory`; `requests/` as a symlink, `manual/` group-writable, `state/` missing → exit 3, no docker call;
 - empty `requests/` → exit 0, nothing written;
 - the log: 401 lines → 400 + `log: truncated lines=401`; a 70 KiB line set → under 64 KiB; control bytes and ANSI
   escapes stripped; a fake secret planted in a fake `secrets.env` and echoed by the stub `docker` appears nowhere in
-  the log, the state or stdout/stderr (only `***`); `https://u:p@h` → userinfo hidden;
+  the log, the state or stdout/stderr (only `***`), also when split by an ANSI escape or straddling the 64 KiB cut, and
+  never in `STUB_LOG` (stubs for `sed`, `awk`, `grep` log their argv there: the value is never an argument);
+  `https://u:p@h` → userinfo hidden;
 - retention: 12 runs → newest 10 `.state`/`.log` pairs;
 - marker: `daily`/`friday`/`check`/`backup` write `state/scheduled` with their mode after `flock` and remove it in
   `finish` and in `die` (lock busy never writes it); a read-only `state/` gives `marker=failed` with exit and alert
@@ -201,9 +236,10 @@ temp + `mv`), and the header documentation.
 
 **Contract**: `ai-digest-run manual` (no argument); `step` calls `manual_log "$OUT_FILE"` before removing it when
 `MODE == manual`; `lock` gains a non-waiting form used only by `manual`; constants `MANUAL_WINDOW_FETCH=1200`,
-`MANUAL_WINDOW_BUILD=600`, `MANUAL_COOLDOWN=300`, `MANUAL_KEEP=10`, `MANUAL_LOG_LINES=400`, `MANUAL_LOG_BYTES=65536`;
-order and grammar as in Critical Implementation Details. Exit: 0 on success, refusal or empty pass; the engine's exit
-(1/2) after a run; 3 for a wrapper failure.
+`MANUAL_WINDOW_BUILD=600`, `MANUAL_COOLDOWN=300`, `MANUAL_STALE_PAST=120`, `MANUAL_STALE_FUTURE=60`, `MANUAL_KEEP=10`,
+`MANUAL_LOG_LINES=400`, `MANUAL_LOG_BYTES=65536`; order and grammar as in Critical Implementation Details. Exit: 0
+whenever a terminal state was written or nothing was waiting (the engine's 1/2 is in the state, not the exit); 3 for
+a wrapper failure. `mode_alert`'s unit allowlist and `usage` gain `ai-digest-manual.service`.
 
 ### Success Criteria:
 
@@ -244,9 +280,10 @@ contents against the installed wrapper.
 
 **Contract**: path: `DirectoryNotEmpty=/opt/ai-digest/manual/requests`, `Unit=ai-digest-manual.service`,
 `TriggerLimitIntervalSec=60`, `TriggerLimitBurst=5`, `[Install] WantedBy=paths.target`; service: `Type=oneshot`,
-`ExecStart=/usr/local/sbin/ai-digest-run manual`, `SuccessExitStatus=1 2`, `OnFailure=ai-digest-alert@%n.service`,
+`ExecStart=/usr/local/sbin/ai-digest-run manual`, **no `SuccessExitStatus=`** (plan review F5), `OnFailure=ai-digest-alert@%n.service`,
 `SyslogIdentifier=ai-digest-run`, `TimeoutStartSec=25min`, `Wants`/`After` `network-online.target docker.service`.
-`units.test.ts`: twelve units, the manual pair pinned key by key; `install-ops.sh` `UNITS` lists them.
+`units.test.ts`: twelve units, the manual pair pinned key by key (and the absence of `SuccessExitStatus` in the
+manual service); `install-ops.sh` `UNITS` lists them.
 
 #### 2. Installer and container test
 
@@ -256,6 +293,9 @@ contents against the installed wrapper.
 
 **Contract**: `manual/` root:root 0755, `manual/requests` 1000:1000 0700, `manual/state` root:root 0755 (idempotent;
 second run no changes); the units installed, never enabled (the existing "not enabled" check covers the path unit).
+`install-ops.test.sh` keeps its own copy of the unit list: its `UNITS` variable and the `systemd-analyze verify`
+argument list both gain `ai-digest-manual.service` and `ai-digest-manual.path` (plan review F8: without that the
+existing `PASS: systemd units installed and verified` line stays green while never verifying the new pair).
 Container cases (dry-run wrapper with stub `docker`/`systemctl` on `AI_DIGEST_RUN_TEST_PATH`, **real** `flock`,
 `find`, `rm`): a lock held by `flock "$APP_DIR/.run.lock" sleep 30 &` → `refused reason=scheduled-run-active` within
 2 s; a FIFO, a symlink to `/etc/passwd`, a name with a newline and a valid name in `requests/` → all entries gone,
@@ -278,7 +318,7 @@ Image smoke: mount a manual tree the same way, assert from inside the portal con
 
 #### 4. CLI fallback and runbook
 
-**File**: `deploy/ops/ad-ops-root` (`cmd_runs`), `deploy/ops/ad-ops-root` tests (where `cmd_runs` is tested),
+**File**: `deploy/ops/ad-ops-root` (`cmd_runs`), `deploy/ops/ad-ops.test.ts` (`describe("runs")`),
 `deploy/README.md`
 
 **Intent**: `ssh ad-ops runs` shows manual runs (FR-015 fallback) without losing scheduled history (follow-up #8).
@@ -286,7 +326,13 @@ Image smoke: mount a manual tree the same way, assert from inside the portal con
 **Contract**: the run regex adds `manual`, `record=` lines are dropped, the count stays 30; the portal regex adds
 `manual_request`. Runbook: new § 18 „Ręczny przebieg z portalu” (what it does, the spool layout and owners, the
 refusal reasons, exit codes and mail rule, install + `systemctl enable --now ai-digest-manual.path` as the
-maintainer's step **only after § 17 steps 1–10**, a live check list, how to disable it); § 15 lists the two units;
+maintainer's step **only after § 17 steps 1–10**, a live check list, how to disable it; recovery after a stop: a
+directory left in `requests/` (exit 3 and up to `TriggerLimitBurst` alert mails, then the path unit stops in
+`trigger-limit-hit`) or any trigger-limit stop — remove the entry by hand, `systemctl reset-failed
+ai-digest-manual.path ai-digest-manual.service`, `systemctl restart ai-digest-manual.path`; the portal shows „Serwer
+nie podjął żądania.” meanwhile and a left-over request is refused `stale` afterwards; **disable the path unit before
+re-installing an older `deploy/`**: an older wrapper's `mode_alert` refuses `ai-digest-manual.service`, so its usage
+exit 2 would fail the unit without any mail); § 15 lists the two units;
 § 16 step 5's stale sentence about `/opt/ai-digest/root` corrected. Follow-up #8 in
 `context/archive/2026-11-13-run-and-source-status/follow-ups/review-fixes.md` gets `Closed by manual-run-with-log`.
 
@@ -295,7 +341,7 @@ maintainer's step **only after § 17 steps 1–10**, a live check list, how to d
 #### Automated Verification:
 
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED` with the three new `manual intake:` lines and `PASS: systemd units installed and verified` (sandbox disabled)
-- Green: `node_modules/.bin/vitest run deploy scripts` passes (twelve units; manual pair keys; portal mount variants; `cmd_runs` manual and `record=` cases; `PORTAL_FLAGS` equals `portal_flags`)
+- Green: `node_modules/.bin/vitest run deploy scripts` passes (twelve units; manual pair keys, no `SuccessExitStatus` on the manual service; portal mount variants; `cmd_runs` manual and `record=` cases; `PORTAL_FLAGS` equals `portal_flags`)
 - Shellcheck of the profile's file list (`AGENTS.md` command) clean (sandbox disabled)
 - Deliberate breaks, each red then restored: `requests/` created `root:root` by the installer (container intake case red on the owner check); `TriggerLimitBurst` removed from the path unit (`units.test.ts` red); `-n` removed from the manual lock in the installed wrapper (real-flock container case red: it waits); meta-check in handoff §3 (the real-flock case must fail by timing out the 2 s bound, not by a stub)
 - Local gate green without e2e (baseline after P1 + delta)
@@ -344,9 +390,24 @@ the newest run with its log, and the scheduled marker.
   unparsable state) / `done` / `partial` / `failed` / `refused` with its reason; the log text only for that run, at
   most 64 KiB read, non-printable bytes dropped again; a stale marker (over its unit's `TimeoutStartSec`) → `null`;
   never throws (unreadable dir → `installed: true, latest: null` with one `portalLog` line);
-- a writer that creates the request outside `requests/` (`../`) is impossible: ids come only from `randomBytes(16)`.
+- a writer that creates the request outside `requests/` (`../`) is impossible: ids come only from `randomBytes(16)`;
+- `readManualStatus` with the picked request gone and its `running` state present reports that run, never the previous
+  one (the wrapper's no-gap rule, plan review F3); a state-less vanished request is simply absent.
 
-#### 2. Module
+#### 2. Test-side fake pickup (moved here from P4 by plan review F7)
+
+**File**: `tests/e2e/support/manual-pickup.ts` (new, TEST-ONLY), `tests/e2e/support/manual-pickup.test.ts` (new, Vitest)
+
+**Intent**: A pickup that behaves like the wrapper through the shared fixtures, never through product code, ready
+before P4 wires the dashboard and P5 drives it.
+
+**Contract**: `pickup(dir, { outcome, reason?, log? })` handles every request name like the wrapper (oldest valid one
+picked; its first state written before its request name is removed; the others removed with no state), writes
+`running` then the final state and log lines built from `deploy/manual-fixtures.ts`; `writeMarker(dir, mode,
+started)` / `clearMarker(dir)`; `resetSpool(dir)` empties `requests/` and `state/` (the P5 spec's own precondition).
+The Vitest case asserts its lines equal the fixtures and that `readManualStatus` reads what it wrote.
+
+#### 3. Module
 
 **File**: `src/core/manual/config.ts`, `src/core/manual/request.ts`, `src/core/manual/status.ts` (new),
 `src/core/db/read-only.ts` (header comment only)
@@ -364,6 +425,7 @@ The `read-only.ts` header states that the previous image opens `runs.db` read-on
 
 - Red first: the new cases fail on an assertion before the module exists; other files pass
 - Green: `node_modules/.bin/vitest run src/core/manual deploy/manual-fixtures.test.ts` passes (sandbox disabled)
+- Green: `node_modules/.bin/vitest run tests/e2e/support/manual-pickup.test.ts` passes (pickup lines equal the fixtures; `readManualStatus` reads them)
 - `git grep -nE "mkdir|rmSync|unlink" -- src/core/manual` finds nothing; `git grep -n "from \"next" -- src/core/manual` finds nothing
 - Deliberate breaks, each red then restored: the writer dropping the pending check (`busy` case red); `parseStateLine` accepting an unknown reason (fixture-negative case red); the stale bound for `running` removed (`unknown` case red); meta-check in handoff §3 (the parser break must fail on a fixture from `deploy/manual-fixtures.ts`, proving the shared file is read)
 - Local gate green without e2e (baseline after P2 + delta)
@@ -382,8 +444,8 @@ Full e2e in phase gate: yes
 
 ### Overview
 
-The owner's view: two buttons, the state line, the log, and the scheduled-run note; the E2E seed gains a spool and a
-fake pickup; the seam sweep closes P1–P4.
+The owner's view: two buttons, the state line, the log, and the scheduled-run note; the E2E seed gains an empty spool
+(the fake pickup is P3's); the seam sweep closes P1–P4.
 
 ### Changes Required:
 
@@ -419,23 +481,23 @@ udało się odczytać harmonogramu”, `cooldown` „poprzedni ręczny przebieg 
 installed „Ręczne uruchamianie nie jest włączone na serwerze.”; `<details>` „Dziennik przebiegu” (open after a start,
 summary „Zobacz dziennik” on failure) with `<pre className="mt-3 max-h-64 overflow-auto rounded-md border bg-surface
 p-4 font-mono text-[13px]">`, text only; polling every 2 s while non-terminal, stopped on unmount and on 401
-(then `location.assign("/login")`). `RunSummary` shows „Trwa: <Dzienny|Piątkowy|Kontrola|Kopia> od <time>” when the
+(then `location.assign("/login")`); after a click the leaf also keeps polling until the newest run's id is at least
+the id `startManualRun` returned (a stale terminal state of the previous run never stops it). The disabled rule is one
+pure exported function `actionsDisabled(status)` in `manual-copy.ts` (unit-tested: pending, not picked up, running,
+fresh marker, not installed). `RunSummary` shows „Trwa: <Dzienny|Piątkowy|Kontrola|Kopia> od <time>” when the
 marker is fresh (DESIGN-GAP 5, S-02 follow-up #3). Every gap marked `// DESIGN-GAP: <kit lacks>; <chosen> (change.md
 DESIGN-GAP n).` Copy lives in `manual-copy.ts` (unit-tested map from reason/outcome to text).
 
-#### 3. E2E seed and fake pickup
+#### 3. E2E seed
 
-**File**: `tests/e2e/support/engine-seed.ts`, `tests/e2e/support/seed-constants.ts`,
-`tests/e2e/support/manual-pickup.ts` (new, TEST-ONLY), `tests/e2e/support/manual-pickup.test.ts` (new, Vitest)
+**File**: `tests/e2e/support/engine-seed.ts`, `tests/e2e/support/seed-constants.ts`
 
-**Intent**: Give the dashboard a spool and the specs a pickup that behaves like the wrapper, through the shared
-fixtures, never through product code.
+**Intent**: Give the dashboard an empty spool (idle); the pickup itself is P3's `manual-pickup.ts`.
 
-**Contract**: the seed creates `$AI_DIGEST_E2E_DIR/manual/{requests,state}` (the portal finds it through the
-`dirname(engineRoot)/manual` fallback, so the `webServer` entry is untouched); `pickup(dir, { outcome, reason?,
-log? })` consumes every request name like the wrapper (oldest valid runs, rest `duplicate`), writes `running` then
-the final state and log lines built from `deploy/manual-fixtures.ts`; `writeMarker(dir, mode, started)` /
-`clearMarker(dir)`. The Vitest case asserts its lines equal the fixtures.
+**Contract**: the seed creates `$AI_DIGEST_E2E_DIR/manual/{requests,state}` empty (the portal finds it through the
+`dirname(engineRoot)/manual` fallback, so the `webServer` entry is untouched). The spool is shared by every spec of a
+`fullyParallel` run: no existing spec may assert on the „Ręczny przebieg” section, and the „Trwa: …” line of
+`RunSummary` is an extra element beside the last-run rows, never a replacement of their text (plan review F7).
 
 #### 4. Seam sweep (P1–P4)
 
@@ -457,10 +519,10 @@ a queue instead of refusal (owner asks); test-plan risks `manual-run-never-paral
 
 - `pnpm build` exits 0; `scripts/portal-local.sh smoke 3100` passes unchanged; port 3100 free after
 - `pnpm exec playwright test` passes from a cold start (e2e baseline 20 + delta; existing dashboard specs unchanged with the spool in the seed); ports 3102 and 3103 free after
-- Green: `node_modules/.bin/vitest run src/app tests/e2e/support src/core/manual` passes incl. the copy map and the pickup parity (sandbox disabled)
+- Green: `node_modules/.bin/vitest run src/app tests/e2e/support src/core/manual` passes incl. the copy map and `actionsDisabled` (sandbox disabled)
 - `git grep -n '"use client"' -- src/app` lists only the login leaves and `src/app/dashboard/manual-run.tsx`; `git grep -nE "src/core|\.\./\.\./core" -- src/app/dashboard/manual-run.tsx` finds nothing; `git grep -n 'AI_DIGEST_E2E_DIR' -- src scripts deploy Dockerfile` finds nothing
 - 401 probe recorded in handoff §3: `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3101/api/manual-run` without a cookie answers `401` on `scripts/portal-local.sh serve 3101`, and with the session cookie from `playwright/.auth/owner.json` `200`; port 3101 free after
-- Deliberate breaks, each red then restored: the route's session check removed and `/api/manual-run` allowlisted in the proxy (probe without a cookie shows `200` with JSON: red); the button `disabled` condition dropped for `running` (a one-step check added to `tests/e2e/seed.spec.ts` — a seeded running state shows both buttons disabled — goes red); the copy map returning the raw token for `schedule-soon` (unit red); meta-check in handoff §3
+- Deliberate breaks, each red then restored: the route's session check removed and `/api/manual-run` allowlisted in the proxy (probe without a cookie shows `200` with JSON: red); `actionsDisabled` dropping `running` (its unit case goes red; no seeded running state, so the P5 spec starts idle); the copy map returning the raw token for `schedule-soon` (unit red); meta-check in handoff §3
 - Seam sweep done: findings and fixes listed in handoff §3; `grep -c '^ *Trigger:' context/changes/manual-run-with-log/follow-ups/review-fixes.md` ≥ 4; `.claude/skills/10x-autonomous-run/scripts/validate-rule-files.sh` PASS
 - Scope: `git diff --name-only f78356f..HEAD` lists only files named in this plan (plus `context/changes/manual-run-with-log/`, `context/foundation/roadmap.md`, the run-and-source-status archive follow-up file)
 - Local gate green including e2e (baseline + delta)
@@ -503,8 +565,11 @@ teraz” → exactly one `fetch.<id>` in `requests/` and the status „Czeka na 
 running → „W toku” with the log open; final done/partial/failed → the outcome word and the log lines from the fixture;
 „Zbuduj digest teraz” writes a `build-digest.<id>`; each refusal reason shows its copy; a reload during running shows
 „W toku” again; a fresh marker disables both buttons and shows „Trwa: …”; no pickup within the bound (seeded old
-request) → „Serwer nie podjął żądania.”. Anon: `GET /api/manual-run` → 401 with no state field; `/` → login screen;
-`requests/` unchanged. Role-based locators, state waits (`expect.poll`, `toHaveText`), no fixed sleeps.
+request) → „Serwer nie podjął żądania.”. The chromium spec owns the shared spool: `resetSpool` before each test,
+`clearMarker` in `afterAll`, the marker test last (plan review F7). Anon: `GET /api/manual-run` → 401 with no state
+field; `/` → login screen; no assertion on `requests/` (the chromium spec writes there in parallel; the action's
+session check is the P4 `[reviewer]` row 4.12). Role-based locators, state waits (`expect.poll`, `toHaveText`), no
+fixed sleeps.
 
 ### Success Criteria:
 
@@ -561,8 +626,9 @@ keeps clear of every timer. No new concurrency: one manual run at a time, under 
 None. `ai-digest.db` stays at 8, `runs.db` and `portal.db` at 1. Rollback to the previous image: it has no `manual`
 mode, no route and no section; a leftover `manual/` tree and units are inert until the maintainer disables the path
 unit (runbook § 18 says how). A rolled-back wrapper (the installer copy) without `manual` makes the enabled service
-exit 2 (usage), which `SuccessExitStatus=1 2` would hide: § 18 says to disable the path unit before reinstalling an
-older `deploy/`.
+exit 2 (usage); the unit has no `SuccessExitStatus=` (plan review F5), so the unit fails visibly, but the older
+wrapper's `mode_alert` refuses `ai-digest-manual.service`, so no mail is sent: § 18 says to disable the path unit
+before reinstalling an older `deploy/`.
 
 ## References
 
@@ -586,8 +652,25 @@ older `deploy/`.
   reaching the live portal are `[human]` rows (2.8, 2.9, 5.6, 5.7).
 - `systemctl show --timestamp=unix -P NextElapseUSecRealtime` must print `@<epoch>` on the server's systemd; if not,
   every manual run is refused `schedule-unknown` (fail closed, visible), and the read needs a fix slice.
-- Residual race: a `Persistent=true` timer catching up after boot, or a scheduled unit started by hand, can meet a
-  running manual fetch; backup (600 s) or check (300 s) could then die `lock busy` and mail. Rare; documented in § 18.
+- Residual race (narrowed by plan review F4: a scheduled service `activating`/`active` refuses the manual run, and a
+  request older than 120 s is refused `stale`): a scheduled unit started by hand **after** a manual fetch took the lock
+  can still meet it; backup (600 s) or check (300 s) could then die `lock busy` and mail. Rare; documented in § 18.
+
+## Known risks
+
+Recorded by the plan review (`reviews/plan-review.md`), not fixed in the plan:
+
+- A compromised portal can stop the manual path (a directory in `requests/`, or more than 5 triggers a minute → the
+  path unit stops in `trigger-limit-hit`) and cause up to 5 alert mails; it cannot make root do more than start
+  `fetch`/`build-digest`. Recovery is maintainer work (§ 18). Accepted: denial of the feature only.
+- The wrapper runs with `LC_ALL=C`, so the log's printable filter keeps ASCII only; Polish characters in engine output
+  are dropped from `<id>.log` (the journal keeps them). Visible in the `[visual]` row; owner may ask for a UTF-8-aware
+  filter later.
+- `systemctl show --timestamp=unix` needs a recent systemd (the server's version is not recorded in the repo); an older
+  one makes every manual run `schedule-unknown` (fail closed, visible). `[human]` row 2.9 checks it; a fix slice would
+  parse the default timestamp with `date -d`.
+- The E2E spool is shared by a `fullyParallel` run; isolation rests on the P5 spec owning it and no other spec asserting
+  on the manual section (P4 § 3 contract). A flake there is a test-ordering bug, not a product one.
 - S-08 is the first portal action that causes engine writes; it goes live only after § 17 steps 1–10 (the orchestrator's
   parking rule decides whether the slice ships before that).
 - DESIGN-GAP copy 1–6 and S-02 row 5.10 await owner acceptance.
@@ -611,7 +694,8 @@ older `deploy/`.
 5. **Log bounded to 400 lines / 64 KiB, printable only, `secrets.env` values and URL userinfo masked by root** —
    bounded log beyond FR-012's literal „zobaczyć log”; `[human]` 5.8 (b). Would change: the owner needing longer logs
    (raise the bound; the journal keeps everything).
-6. **Manual failure mail: only a wrapper failure (exit 3)** (`SuccessExitStatus=1 2`, refusals exit 0); `[human]`
+6. **Manual failure mail: only a wrapper failure (exit 3)** (engine outcomes and refusals are written to the state
+   and exit 0; the unit has no `SuccessExitStatus=` since plan review F5, so a usage exit 2 also mails); `[human]`
    5.8 (d). Why: the owner is looking at the portal when it fails. Would change: the owner wanting mail for every
    failed manual run.
 7. **Enable the path unit only after runbook § 17 steps 1–10** — stricter than PRD Constraints (backup before
@@ -680,13 +764,14 @@ older `deploy/`.
 
 - [ ] 3.1 Red first: new manual and fixture cases fail on an assertion; other files pass
 - [ ] 3.2 Green: vitest src/core/manual and deploy/manual-fixtures.test.ts pass
-- [ ] 3.3 No mkdir/rm/unlink and no Next import in src/core/manual
-- [ ] 3.4 Deliberate breaks (pending check dropped, unknown reason accepted, running stale bound removed) go red and are restored; meta-check recorded
-- [ ] 3.5 Local gate green without e2e (baseline + delta)
+- [ ] 3.3 Green: vitest manual-pickup.test.ts passes (pickup lines equal the fixtures; readManualStatus reads them)
+- [ ] 3.4 No mkdir/rm/unlink and no Next import in src/core/manual
+- [ ] 3.5 Deliberate breaks (pending check dropped, unknown reason accepted, running stale bound removed) go red and are restored; meta-check recorded
+- [ ] 3.6 Local gate green without e2e (baseline + delta)
 
 #### Manual
 
-- [ ] 3.6 [reviewer] Portal never creates dirs, never removes files, never writes outside requests/, reads only state, log, marker and request names
+- [ ] 3.7 [reviewer] Portal never creates dirs, never removes files, never writes outside requests/, reads only state, log, marker and request names
 
 ### Phase 4: Dashboard action, polling route, E2E seed and fake pickup, seam sweep
 
@@ -694,10 +779,10 @@ older `deploy/`.
 
 - [ ] 4.1 Build exits 0; portal-local smoke 3100 passes unchanged; port free
 - [ ] 4.2 Full Playwright suite passes from cold start with the spool in the seed (baseline + delta); ports 3102 and 3103 free
-- [ ] 4.3 Green: vitest src/app, tests/e2e/support and src/core/manual pass incl. copy map and pickup parity
+- [ ] 4.3 Green: vitest src/app, tests/e2e/support and src/core/manual pass incl. copy map and actionsDisabled
 - [ ] 4.4 Only the login leaves and manual-run.tsx are client components; the leaf imports no src/core; no AI_DIGEST_E2E_DIR in product files
 - [ ] 4.5 401 probe recorded: /api/manual-run 401 without cookie, 200 with the session cookie; port 3101 free
-- [ ] 4.6 Deliberate breaks (route session check removed, disabled condition dropped, raw token copy) go red and are restored; meta-check recorded
+- [ ] 4.6 Deliberate breaks (route session check removed, actionsDisabled dropping running, raw token copy) go red and are restored; meta-check recorded
 - [ ] 4.7 Seam sweep done; follow-ups with ≥ 4 Trigger lines; validate-rule-files PASS
 - [ ] 4.8 Scope: diff lists only planned files
 - [ ] 4.9 Local gate green including e2e (baseline + delta)
