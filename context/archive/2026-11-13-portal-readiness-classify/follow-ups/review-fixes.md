@@ -47,3 +47,11 @@ allowlist external, so `db=EMFILE`, `db=ENFILE`, `db=EBUSY`, `db=SQLITE_PROTOCOL
 plan Open Risks). Grep-driven list checked in impl-review: every word `src/` can emit passes both parsers' filter
 (`^[A-Za-z_]{1,32}$`) and lands in exactly one class.
 Trigger: the first of these codes seen live in `portal_problems=` or a `portal:` log line.
+
+## Added by the owner session (2026-11-14)
+
+- **Friday alarm while production runs an older image.** Owner decision on row 2.12 reverses D5: a rollback sends no
+  mail (`deploy.yml`, `scripts/prod-deploy.sh`), so `ready=unsupported` without an alarm can leave production on an
+  older image for weeks unnoticed. The Friday check must alarm when the portal (or engine) image is older than the head
+  of `main`, or reports `ready=unsupported`, and say which sha runs.
+  Trigger: the next fix slice (`fix:` batch of the audit findings, PR #73), before S-04.

@@ -427,6 +427,6 @@ image → `unsupported`; `prod-verify.sh` is local and new as soon as the slice 
 - [x] 2.7 [reviewer] Fetch argv fixed, timeouts unchanged, cmd_status and cmd_runs untouched; not-enabled line unchanged — d90cec7
 - [x] 2.8 [reviewer] (CI at ship) ops-check log has status works, systemd units verified, ad-ops runs and ALL PASSED — CI ci-local@029dd7e
 - [x] 2.9 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@029dd7e
-- [ ] 2.10 [human] Deploy build smoke on native amd64 shows the readiness PASS line and ALL PASSED
+- [x] 2.10 [human] Deploy build smoke on native amd64 shows the readiness PASS line and ALL PASSED — zamknięty z dowodem 2026-11-14: Deploy run 43534105156 (f78356f), job build 132258770912 na natywnym amd64 — „PASS: portal readiness answers 503 ready=no with names only (config=invalid, db=ok)” i „ALL PASSED”
 - [ ] 2.11 [human] Reinstall deploy/ after the verified deploy; status still prints the portal_ready keys
-- [ ] 2.12 [human] Confirm the decisions against the audit text: dry-run probe, absent file ready, SQLITE_ERROR rolls back, unsupported no alarm, unknown sha exit 5
+- [x] 2.12 [human] Confirm the decisions against the audit text: dry-run probe, absent file ready, SQLITE_ERROR rolls back, unsupported no alarm, unknown sha exit 5 — decyzja właściciela 2026-11-14: D1, D2, D4, D6 zaakceptowane; D5 odwrócone — piątkowa kontrola ma alarmować, gdy produkcja stoi na starszym obrazie niż head main lub ready=unsupported (rollback nie wysyła maila); follow-up w follow-ups/review-fixes.md

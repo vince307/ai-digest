@@ -783,8 +783,8 @@ undo.
 #### Manual
 
 - [x] 5.8 [visual] List unfiltered with all row variants, no match, zero items, Bez werdyktu, detail ready video, partial post, no transcript, summary failure, not-found, plus unavailable and pager, at 1280 px and ~400 px against the kit ItemsSketch frame — 8f4b4f1
-- [ ] 5.9 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 together with S-02 row 5.10
-- [ ] 5.10 [human] Confirm deviations: text filter without transcripts, no player or thumbnails, tag filter, waiting under Bez werdyktu, digest week, recorded 404 variant
+- [x] 5.9 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 together with S-02 row 5.10 — decyzja właściciela 2026-11-14: teksty DESIGN-GAP 1–8 zaakceptowane, poprawki po użyciu na żywo; surowe id usuniętego źródła → „Usunięte źródło” (follow-up)
+- [x] 5.10 [human] Confirm deviations: text filter without transcripts, no player or thumbnails, tag filter, waiting under Bez werdyktu, digest week, recorded 404 variant — decyzja właściciela 2026-11-14: odstępstwa zaakceptowane (wyszukiwanie bez transkrypcji wystarcza); „Wyloguj” ma być zawsze widoczne na wąskim ekranie, podwójne linie usunąć (follow-upy)
 - [ ] 5.11 [human] Server timing of /items and one /items/<id> after the deploy, cold and warm, each under 1 s
 - [x] 5.12 [reviewer] No client component importing src/core; requireSession first; no raw hex; metadata ≥ 14 px; targets ≥ 44 px; links noopener noreferrer — e2bae37
 
