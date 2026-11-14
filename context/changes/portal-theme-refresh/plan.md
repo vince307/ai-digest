@@ -362,29 +362,29 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 
 #### Automated
 
-- [x] 2.1 Lint, typecheck, Vitest
-- [x] 2.2 `pnpm build` przechodzi, `/login` nadal statyczny
-- [x] 2.3 Zero `max-w-[1440px]` w `src`
-- [x] 2.4 Istniejące E2E zielone
+- [x] 2.1 Lint, typecheck, Vitest — 14e46d5
+- [x] 2.2 `pnpm build` przechodzi, `/login` nadal statyczny — 14e46d5
+- [x] 2.3 Zero `max-w-[1440px]` w `src` — 14e46d5
+- [x] 2.4 Istniejące E2E zielone — 14e46d5
 
 #### Manual
 
-- [x] 2.5 Jasny motyw po przeładowaniu bez błysku ciemnego
+- [x] 2.5 Jasny motyw po przeładowaniu bez błysku ciemnego — 14e46d5
 - [ ] 2.6 Brak ostrzeżeń hydratacji i `<script>` w `pnpm dev`
 
 ### Phase 3: Powłoka z paskiem bocznym i Przegląd
 
 #### Automated
 
-- [ ] 3.1 Lint, typecheck, Vitest (w tym „Usunięte źródło”)
-- [ ] 3.2 `pnpm format:check` i `pnpm build`
-- [ ] 3.3 Zero `top-nav` i `overflow-x-auto` w `src`
-- [ ] 3.4 Skan literałów bez kolorów, trafień ≤ 7
-- [ ] 3.5 Pełne E2E zielone
+- [x] 3.1 Lint, typecheck, Vitest (w tym „Usunięte źródło”)
+- [x] 3.2 `pnpm format:check` i `pnpm build`
+- [x] 3.3 Zero `top-nav` i `overflow-x-auto` w `src`
+- [x] 3.4 Skan literałów bez kolorów, trafień ≤ 7
+- [x] 3.5 Pełne E2E zielone
 
 #### Manual
 
-- [ ] 3.6 Przegląd i Materiały w obu motywach 1280/400 jak tablica; „Wyloguj” i przełącznik widoczne przy 400 px
+- [x] 3.6 Przegląd i Materiały w obu motywach 1280/400 jak tablica; „Wyloguj” i przełącznik widoczne przy 400 px
 - [ ] 3.7 Przełącznik z klawiatury, fokus widoczny w obu motywach
 
 ### Phase 4: Stany i bramka wizualna

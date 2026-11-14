@@ -6,6 +6,7 @@
 |---|---|---|---|
 | `--background` | `#0c0d13` | `#f4f4f8` | tło strony |
 | `--sidebar` | `#11121a` | `#ffffff` | nowy: pasek boczny |
+| `--nav-active` / `-foreground` | `#1e2030` / `#ecebf5` | `#edeafa` / `#6b4fd8` | nowy: aktywny link paska (jasny: akcent 12% na białym) |
 | `--surface` | `#161824` | `#ffffff` | karty |
 | `--surface-raised` | `#1e2030` | `#f0eff6` | pola, kafelki ikon, aktywny link (ciemny) |
 | `--border` | `#272a3b` | `#e2e1ec` | |

@@ -2,21 +2,19 @@ import { Suspense } from "react";
 import { headers } from "next/headers";
 import { ItemNotFound } from "./items/item-not-found";
 import { ITEM_MISSING_HEADER } from "../core/status/item-route";
-import { NAV_LINKS } from "@/components/reading-desk/nav";
-import { EmptyState } from "@/components/reading-desk/primitives";
-import { TopNav } from "@/components/reading-desk/top-nav";
+import { AppShell } from "@/components/reading-desk/app-shell";
+import { Card, EmptyState } from "@/components/reading-desk/primitives";
 
 async function Missing() {
   const item = (await headers()).get(ITEM_MISSING_HEADER) === "1";
   if (item) return <ItemNotFound />;
   // DESIGN-GAP 7: the kit has no 404 copy; this generic line is chosen here (change.md).
   return (
-    <>
-      <TopNav active="/" links={NAV_LINKS} />
-      <main className="mx-auto max-w-page px-4 py-8 sm:px-6 lg:px-8">
+    <AppShell>
+      <Card>
         <EmptyState title="Nie ma takiej strony" description="Ten adres nie istnieje w portalu." />
-      </main>
-    </>
+      </Card>
+    </AppShell>
   );
 }
 

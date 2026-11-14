@@ -23,6 +23,15 @@ export function formatWarsawDay(value: string | Date): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+const DAYS: Record<string, string> = { Mon: "pn", Tue: "wt", Wed: "śr", Thu: "cz", Fri: "pt", Sat: "sb", Sun: "nd" };
+const shortDayParts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "numeric" });
+
+/** `pt, 20 lis`: short Polish weekday, day and short month at the Warsaw date (the dashboard tile). */
+export function formatWarsawShortDay(value: string | Date): string {
+  const p = Object.fromEntries(shortDayParts.formatToParts(new Date(value)).map((x) => [x.type, x.value]));
+  return `${DAYS[p.weekday]}, ${Number(p.day)} ${MONTHS[Number(p.month) - 1]}`;
+}
+
 const dateParts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "numeric", year: "numeric" });
 
 /** `8 lis 2026`: the Warsaw calendar day of a moment, short Polish month. */

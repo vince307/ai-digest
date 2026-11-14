@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import type { EngineStatus } from "../../core/status/dashboard";
 import { formatWarsaw } from "../../core/status/format";
+import { Card } from "@/components/reading-desk/primitives";
 import { Num } from "./num";
 
 /** Joins the terms with `separator`; the counts sentence uses the kit's muted „ / ”, the waiting sentence „ · ”. */
@@ -16,7 +17,7 @@ function join(parts: ReactNode[], separator: ReactNode = " · "): ReactNode {
 const KIT_SEPARATOR = <span className="text-text-muted"> / </span>;
 
 /**
- * What the next digest will hold and what still waits. One bordered block, two sentences.
+ * What the next digest will hold and what still waits: the „Kolejka” card, two sentences.
  * DESIGN-GAP: the kit gives only an example counts line; the waiting sentence (zero terms omitted, all zero
  * „Nic nie czeka.”) is chosen here (change.md DESIGN-GAP 4).
  */
@@ -84,9 +85,11 @@ export function QueueSentences({ status }: { status: EngineStatus }) {
     );
 
   return (
-    <div className="my-8 space-y-2 border-y py-4">
-      <p>{join(digest, KIT_SEPARATOR)}</p>
-      <p className="text-text-muted">{queue.length === 0 ? "Nic nie czeka." : join(queue)}</p>
-    </div>
+    <Card title="Kolejka" id="queue">
+      <div className="space-y-2">
+        <p>{join(digest, KIT_SEPARATOR)}</p>
+        <p className="text-text-muted">{queue.length === 0 ? "Nic nie czeka." : join(queue)}</p>
+      </div>
+    </Card>
   );
 }
