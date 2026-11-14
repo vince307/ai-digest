@@ -129,16 +129,8 @@ export function ItemDetailView({ item }: { item: ItemDetail }) {
           </div>
         )}
       </div>
-      <Body item={item} />
-      {item.tags.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {item.tags.map((t) => (
-            <TagChip key={t}>{t}</TagChip>
-          ))}
-        </div>
-      )}
       <p>
-        {/* DESIGN-GAP 8: no player or thumbnail; the source link replaces them. */}
+        {/* DESIGN-GAP 8: no player or thumbnail; the source link replaces them, in the kit's player slot. */}
         <a
           href={item.url}
           target="_blank"
@@ -148,6 +140,14 @@ export function ItemDetailView({ item }: { item: ItemDetail }) {
           {isVideo ? "Otwórz na YouTube" : "Otwórz oryginalny artykuł"}
         </a>
       </p>
+      <Body item={item} />
+      {item.tags.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {item.tags.map((t) => (
+            <TagChip key={t}>{t}</TagChip>
+          ))}
+        </div>
+      )}
       {item.text && (
         <details className="border-y py-3">
           <summary className="min-h-11 cursor-pointer py-2 text-small font-semibold">

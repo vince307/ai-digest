@@ -50,6 +50,14 @@ export function Filters({ query, list }: { query: ItemQuery; list: Pick<ItemList
           <option value="skip">Pomiń</option>
           <option value="none">Bez werdyktu</option>
         </FilterSelect>
+        <FilterSelect id="items-tag" name="tag" label="Tag" defaultValue={query.tag ?? ""}>
+          <option value="">Wszystkie tagi</option>
+          {list.tags.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </FilterSelect>
         <FilterSelect id="items-week" name="week" label="Tydzień" defaultValue={query.week ?? ""}>
           <option value="">Wszystkie tygodnie</option>
           <option value="none">Jeszcze nie w digeście</option>
@@ -61,14 +69,6 @@ export function Filters({ query, list }: { query: ItemQuery; list: Pick<ItemList
           {query.week !== null && query.week !== "none" && !weekValues.includes(query.week) && (
             <option value={query.week}>{formatWeekLabel(query.week)}</option>
           )}
-        </FilterSelect>
-        <FilterSelect id="items-tag" name="tag" label="Tag" defaultValue={query.tag ?? ""}>
-          <option value="">Wszystkie tagi</option>
-          {list.tags.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
         </FilterSelect>
       </div>
       <div className="flex flex-wrap items-center gap-4">
