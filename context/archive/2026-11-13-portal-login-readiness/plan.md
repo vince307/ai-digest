@@ -625,6 +625,6 @@ exit 3 (new code, external portal fault, no rollback).
 - [x] 4.7 [reviewer] (CI at ship) ops-check log has status works, ad-ops runs and ALL PASSED — CI ci-local@7435a4b
 - [x] 4.8 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@7435a4b
 - [x] 4.9 [human] Reinstall deploy/ after the verified deploy; status shows portal_ready keys and runs runs — zamknięty z dowodem 2026-11-14: reinstalacja deploy/ z main f78356f (install-ops: 16 zmian), status z kluczami portal_ready=/portal_problems=, `ssh ad-ops runs` z liniami run: i pull:
-- [ ] 4.10 [human] After § 16: portal_ready=yes, a broken portal.env shows names in status and runs, Friday line ready=yes
-- [ ] 4.11 [human] After § 16: drill health kill and docker stop with the expected lines and mails
+- [ ] 4.10 [human] After § 16: portal_ready=yes, a broken portal.env shows names in status and runs, Friday line ready=yes — 2026-11-14: ready=yes and the broken-file names in status and runs proven (runbook § 16); open only for the Friday line on 20.11
+- [x] 4.11 [human] After § 16: drill health kill and docker stop with the expected lines and mails — 2026-11-14: health-kill failures=3, stopped exit=137, one notify-failure mail; docker stop exit=143 without mail; runbook § 16
 - [ ] 4.12 [human] Confirm the decisions against the audit text: no journal-count alarm, weekly SMTP check, prod-verify exit 1 vs 3 split
