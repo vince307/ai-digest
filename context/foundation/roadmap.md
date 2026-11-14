@@ -3,7 +3,7 @@ project: "AI Digest — faza 2 (aplikacja web)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-11-13
+updated: 2026-11-14
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -46,7 +46,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | F-02 | db-offsite-backup           | (foundation) baza ma regularną kopię poza serwerem ze sprawdzonym odtworzeniem      | —             | FR-016, NFR: kopia bazy          | done |
 | S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | done     |
 | S-02 | run-and-source-status       | zobaczyć stan ostatnich przebiegów, źródeł i tego, co czeka                         | S-01          | FR-002, US-01, FR-014, FR-015    | done |
-| S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | planning |
+| S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | done |
 | S-04 | item-chat                   | rozmawiać z asystentem AI o materiale i wracać do zapisanych wątków                 | S-03, F-02    | FR-006, FR-016                   | proposed |
 | S-05 | team-summary-share          | zamienić wątek w podsumowanie dla zespołu, poprawić je i wysłać mailem albo skopiować | S-04          | FR-008                           | proposed |
 | S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | proposed |
@@ -141,7 +141,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zamyka pierwszy przyrost i jest wejściem do rozmowy; ryzyko: czytanie bazy w czasie przebiegu z timera — odczyt nie może blokować silnika (strona < 1 s, czytelna na telefonie).
-- **Status:** planning
+- **Status:** done
 
 ### S-04: Rozmowa o materiale
 
@@ -224,11 +224,11 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 | F-02       | db-offsite-backup           | Kopia bazy poza serwerem ze sprawdzonym odtworzeniem   | done                  | Zarchiwizowany 2026-11-12 (`context/archive/2026-11-12-db-offsite-backup/`); kopia jest bezczynna, dopóki właściciel nie wykona kroków z `deploy/README.md` § 17 (reinstalacja `deploy/`, ACL Tailscale, urządzenie domowe i klucz, pierwsza kopia i pobranie, włączenie timerów, próba odtworzenia — wiersze [human] 5.8–5.15). S-04 i S-06 czekają na udaną próbę odtworzenia (wiersz 5.14). Follow-upy z `Trigger:` w `context/archive/2026-11-12-db-offsite-backup/follow-ups/review-fixes.md` |
 | S-01       | owner-login-link            | Logowanie linkiem z jednorazowym kodem                 | done                  | Zarchiwizowany 2026-11-13 (`context/archive/2026-11-13-owner-login-link/`). Portal ma własną bazę `portal.db` (ścieżka migracji 0001; baza silnika bez zmian). Logowanie działa na żywo dopiero po krokach właściciela z `deploy/README.md` § 16 (`portal.env` z `PORTAL_LOGIN_EMAIL`, reinstalacja `deploy/`, Caddy/UFW, włączenie unitu); otwarte wiersze [human] 3.8, 5.12–5.15 planu. Follow-upy z `Trigger:` w `context/archive/2026-11-13-owner-login-link/follow-ups/review-fixes.md` |
 | S-02       | run-and-source-status       | Stan przebiegów i źródeł w portalu                     | done                  | Zarchiwizowany 2026-11-13 (`context/archive/2026-11-13-run-and-source-status/`). Pulpit `/` czyta `ai-digest.db` tylko do odczytu (baza silnika bez zmian, wersja 8) i nową, osobną bazę przebiegów `data/runs.db` (własna ścieżka migracji 0001, zapis przez `record-run` z wrappera; nie jest w kopii zapasowej). Pulpit pokazuje „niedostępne”, dopóki właściciel nie zreinstaluje `deploy/` (nowe montowanie portalu, zapis przebiegu we wrapperze; `deploy/README.md` § 15–16); otwarte wiersze [human] 4.9–4.11, 5.10, 5.11, 6.6 planu. Follow-upy z `Trigger:` w `context/archive/2026-11-13-run-and-source-status/follow-ups/review-fixes.md` |
-| S-03       | item-browse-and-page        | Lista i strona materiału                               | yes                   | S-01 i S-02 done (2026-11-13). Run `/10x-plan item-browse-and-page`. Decyzja o odczycie bazy silnika zapadła w S-02: portal otwiera `ai-digest.db` tylko do odczytu przez `src/core/db/read-only.ts` (montowanie root `:ro` + `data/` rw w kontenerze portalu). Follow-up S-02 nr 7 (`Trigger: … S-03 item list …`: wspólne `digestCounts` w `src/core/status/`) w `context/archive/2026-11-13-run-and-source-status/follow-ups/review-fixes.md` |
-| S-04       | item-chat                   | Rozmowa o materiale                                    | no                    | Czeka na S-03; F-02 done w kodzie, ale przed `/10x-plan` potwierdzić próbę odtworzenia (F-02 wiersz 5.14, `deploy/README.md` § 17); follow-up F-02 § 1 (`Trigger: S-04 or S-06 planning`) |
+| S-03       | item-browse-and-page        | Lista i strona materiału                               | done                  | Zarchiwizowany 2026-11-14 (`context/archive/2026-11-13-item-browse-and-page/`). Lista `/items` (filtry: źródło, werdykt z „Bez werdyktu”, tag, tydzień digestu, tekst w tytule i streszczeniu — bez transkryptów; 50 na stronę) i strona `/items/[id]` (streszczenie z werdyktem, link do źródła, transkrypt lub treść wpisu; 404 z `src/proxy.ts`). Czyta `ai-digest.db` tylko do odczytu przez `src/core/db/read-only.ts` (baza silnika bez zmian, wersja 8; bez migracji). Otwarte wiersze [human] 5.9–5.11 (pytania Q1–Q6 w `reviews/visual-review.md`: tekst luk projektowych razem z S-02 5.10, odstępstwa, pomiar < 1 s po wdrożeniu) i 6.7 (`/10x-test-plan --refresh`). Follow-upy z `Trigger:` w `context/archive/2026-11-13-item-browse-and-page/follow-ups/review-fixes.md` |
+| S-04       | item-chat                   | Rozmowa o materiale                                    | no                    | S-03 done (2026-11-14; strona `/items/[id]` jest miejscem na panel rozmowy). Nadal czeka na żywe kopie F-02: przed `/10x-plan` potwierdzić próbę odtworzenia (F-02 wiersz 5.14, `deploy/README.md` § 17); follow-up F-02 § 1 (`Trigger: S-04 or S-06 planning`) |
 | S-05       | team-summary-share          | Podsumowanie wątku dla zespołu                         | no                    | Czeka na S-04 |
 | S-06       | portal-sources              | Źródła zarządzane w portalu                            | no                    | S-02 done (2026-11-13; pulpit pokazuje stan każdego źródła). Nadal czeka na żywe kopie F-02: przed `/10x-plan` potwierdzić próbę odtworzenia (F-02 wiersz 5.14, `deploy/README.md` § 17); follow-up F-02 § 1 (`Trigger: S-04 or S-06 planning`) |
-| S-07       | filters-prompts-model       | Filtry, prompty i model w portalu                      | no                    | Czeka na S-06 i S-03 |
+| S-07       | filters-prompts-model       | Filtry, prompty i model w portalu                      | no                    | S-03 done (2026-11-14); czeka na S-06 |
 | S-08       | manual-run-with-log         | Ręczny przebieg z logiem                               | yes                   | S-02 done (2026-11-13). Run `/10x-plan manual-run-with-log`. Korzysta z zapisu przebiegów S-02 (`data/runs.db`, `record-run`). Follow-upy S-02 z `Trigger: S-08` w `context/archive/2026-11-13-run-and-source-status/follow-ups/review-fixes.md`: 3 — brak wiersza `started` (przebieg w toku niewidoczny do końca); 8 — `ssh ad-ops runs` pokazuje mniej historii (linie `record=`) |
 | S-09       | digest-recipients-test-mail | Adresy digestu i mail testowy                          | no                    | Czeka na S-06 |
 
@@ -260,3 +260,4 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **F-02: (foundation) baza ma regularną kopię poza serwerem, a odtworzenie z kopii jest sprawdzone, zanim portal zacznie cokolwiek zapisywać.** — Archived 2026-11-12 → `context/archive/2026-11-12-db-offsite-backup/`. Lesson: —.
 - **S-01: Właściciel może zalogować się linkiem z jednorazowym, krótko ważnym kodem wysłanym na adres ustawiony na serwerze; niezalogowany na dowolnej stronie widzi tylko ekran logowania, a próby zgadywania nie dają dostępu.** — Archived 2026-11-13 → `context/archive/2026-11-13-owner-login-link/`. Lesson: —.
 - **S-02: Właściciel może zobaczyć stan ostatnich przebiegów (dzienny, piątkowy, kontrola) z wynikiem i błędami, stan każdego źródła oraz to, co czeka na transkrypt lub streszczenie — bez logowania na serwer.** — Archived 2026-11-13 → `context/archive/2026-11-13-run-and-source-status/`. Lesson: —.
+- **S-03: Właściciel może przeglądać i filtrować materiały (źródło, werdykt, tydzień, tekst) i otworzyć materiał: streszczenie z werdyktem, link do źródła, transkrypt.** — Archived 2026-11-14 → `context/archive/2026-11-13-item-browse-and-page/`. Lesson: —.

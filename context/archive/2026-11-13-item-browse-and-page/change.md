@@ -1,10 +1,10 @@
 ---
 change_id: item-browse-and-page
 title: Lista materiałów z filtrami i strona materiału ze streszczeniem, linkiem i transkryptem
-status: impl_reviewed
+status: archived
 created: 2026-11-13
 updated: 2026-11-14
-archived_at: null
+archived_at: 2026-11-14T00:18:04Z
 ---
 
 ## Notes
