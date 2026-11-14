@@ -543,7 +543,7 @@ handoff §3.
 
 - [x] 4.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@11ab01a
 - [ ] 4.8 [human] Confirm the new alarm paths against PRD v1 Non-Goal "no real-time alerts" and PRD v2 Open Question 1
-- [ ] 4.9 [human] Reinstall deploy/ after the verified deploy; next check shows not-enabled lines without alarm
+- [x] 4.9 [human] Reinstall deploy/ after the verified deploy; next check shows not-enabled lines without alarm — zamknięty z dowodem 2026-11-14: reinstalacja deploy/ z main f78356f (install-ops: 16 zmian), kontrola 08:59 UTC: `run: mode=check portal=not-enabled`, exit=0, bez maila
 - [ ] 4.10 [human] Record server Docker version, live-restore and how docker-ce upgrades restart dockerd in runbook § 16
 - [ ] 4.11 [human] After § 16: drill docker stop, hung server and docker restart with the expected mails
 - [ ] 4.12 [human] After § 17: pull lines visible in ad-ops runs; disabling the backup timer alarms after setup; timer re-enabled

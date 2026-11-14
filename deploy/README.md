@@ -698,7 +698,16 @@ cd <repozytorium> && AI_DIGEST_ROOT="$D/snap" pnpm run check-sent   # `check: we
 AI_DIGEST_ROOT="$D/snap" pnpm run build-digest                      # `already sent; nothing added` albo buduje bieżący tydzień tylko z kopii
 ```
 
-Zapisz tutaj datę i linie wyjścia po pierwszej próbie: `<data>`, `<linie>` (puste do czasu próby; maintainer uzupełnia).
+Pierwsza próba: 2026-11-14, migawka `ai-digest-20261114T085946Z` pobrana z urządzenia domowego (`user_version=8`, `items=437`, `summaries=33`, `digests=1`). Wyjście:
+
+```
+data/ai-digest.db: OK
+sources.yaml: OK
+digest/2026-W46.md: OK
+meta: OK
+check: week=2026-W46 sent at 2026-11-11T16:53:38.273Z
+build-digest: week=2026-W46 already sent; nothing added
+```
 
 ### Linie pobrania
 
