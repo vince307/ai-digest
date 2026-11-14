@@ -70,5 +70,29 @@
     "source": "@fontsource/ibm-plex-mono",
     "version": "5.3.0",
     "bytes": 14888
+  },
+  {
+    "file": "inter-latin-ext-wght-normal.woff2",
+    "source": "@fontsource-variable/inter",
+    "version": "5.3.0",
+    "bytes": 85068
+  },
+  {
+    "file": "inter-latin-wght-normal.woff2",
+    "source": "@fontsource-variable/inter",
+    "version": "5.3.0",
+    "bytes": 48256
+  },
+  {
+    "file": "space-grotesk-latin-ext-wght-normal.woff2",
+    "source": "@fontsource-variable/space-grotesk",
+    "version": "5.3.0",
+    "bytes": 18940
+  },
+  {
+    "file": "space-grotesk-latin-wght-normal.woff2",
+    "source": "@fontsource-variable/space-grotesk",
+    "version": "5.3.0",
+    "bytes": 22288
   }
 ]

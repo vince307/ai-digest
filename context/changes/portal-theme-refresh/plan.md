@@ -350,13 +350,13 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 
 #### Automated
 
-- [ ] 1.1 Pliki istnieją i są woff2
-- [ ] 1.2 `pnpm build` przechodzi
-- [ ] 1.3 Lint i typecheck
+- [x] 1.1 Pliki istnieją i są woff2
+- [x] 1.2 `pnpm build` przechodzi
+- [x] 1.3 Lint i typecheck
 
 #### Manual
 
-- [ ] 1.4 Licencje OFL obecne i wpisy w `manifest.json` podają paczkę i wersję
+- [x] 1.4 Licencje OFL obecne i wpisy w `manifest.json` podają paczkę i wersję
 
 ### Phase 2: Tokeny obu motywów i zapamiętany motyw
 
