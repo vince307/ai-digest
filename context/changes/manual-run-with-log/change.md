@@ -1,7 +1,7 @@
 ---
 change_id: manual-run-with-log
 title: Ręczne pobranie lub budowa digestu z portalu z dziennikiem, nigdy równolegle z harmonogramem
-status: preparing
+status: planned
 created: 2026-11-14
 updated: 2026-11-14
 archived_at: null
