@@ -790,7 +790,7 @@ Recorded by the plan review (`reviews/plan-review.md`), not fixed in the plan:
 #### Manual
 
 - [ ] 4.10 [visual] Idle, queued, running with log, done, partial, failed with Zobacz dziennik, refused scheduled-run-active, refused schedule-soon, not picked up, not installed, scheduled run in progress, truncated log, at 1280 px and ~400 px against the kit Dashboard sketch
-- [ ] 4.11 [human] Accept or replace DESIGN-GAP copy 1–6 together with S-02 row 5.10
+- [x] 4.11 [human] Accept or replace DESIGN-GAP copy 1–6 together with S-02 row 5.10 — decyzja właściciela 2026-11-14: teksty DESIGN-GAP 1–6 zaakceptowane, poprawki po użyciu na żywo (razem z S-02 5.10)
 - [ ] 4.12 [reviewer] Session checks before any read or write; client leaf imports no src/core; log rendered as text; no raw hex; targets ≥ 44 px
 
 ### Phase 5: Manual-run E2E — action, states, refusals, reconnect, only after login
@@ -807,5 +807,5 @@ Recorded by the plan review (`reviews/plan-review.md`), not fixed in the plan:
 - [ ] 5.5 [reviewer] (CI at ship) gate log Test Files passed with none failed and Compiled successfully
 - [ ] 5.6 [human] After deploy and § 18 enablement: one live manual fetch and one build; state and log appear; ssh ad-ops runs shows mode=manual; nothing sent
 - [ ] 5.7 [human] On the server: a manual request during or just before a scheduled run is refused with the reason shown; the scheduled run is not delayed
-- [ ] 5.8 [human] Confirm decisions beyond PRD and kit: start window and cooldown, bounded log, newest-10 history, no mail on engine failure, enabling after § 17, build helper sentence
+- [x] 5.8 [human] Confirm decisions beyond PRD and kit: start window and cooldown, bounded log, newest-10 history, no mail on engine failure, enabling after § 17, build helper sentence — decyzja właściciela 2026-11-14: (a)–(f) zaakceptowane bez zmian w planie
 - [ ] 5.9 [human] Refresh test-plan.md (manual-run-never-parallel, manual-run-state-visible, manual-run-only-after-login) via /10x-test-plan --refresh
