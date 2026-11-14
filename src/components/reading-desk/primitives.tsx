@@ -1,7 +1,8 @@
-// Copied from the Reading Desk kit (designs/src/components/reading-desk/primitives.tsx): `EmptyState`, `LoadingState`
-// and `SourceAvatar`. The kit's `SourceAvatar` is a client component only to swap a broken image for initials; the
+// Copied from the Reading Desk kit (designs/src/components/reading-desk/primitives.tsx): `EmptyState`, `LoadingState`,
+// `FilterSelect` and `SourceAvatar`. The kit's `SourceAvatar` is a client component only to swap a broken image for initials; the
 // portal has no source images, so this copy shows initials and stays a server component (no `src` prop).
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 export function SourceAvatar({ name }: { name: string }) {
   return (
@@ -36,5 +37,29 @@ export function LoadingState({ label = "Wczytywanie materiałów…" }: { label?
         <div className="h-4 w-1/2 rounded-md bg-surface-raised" />
       </div>
     </div>
+  );
+}
+
+export function FilterSelect({
+  label,
+  id,
+  children,
+  className,
+  ...props
+}: ComponentProps<"select"> & { label: string; id: string }) {
+  return (
+    <label htmlFor={id} className="block text-small">
+      <span className="mb-2 block text-text-muted">{label}</span>
+      <select
+        id={id}
+        className={cn(
+          "h-11 max-w-full rounded-md border border-input bg-background px-3 text-small text-foreground disabled:opacity-50",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </select>
+    </label>
   );
 }

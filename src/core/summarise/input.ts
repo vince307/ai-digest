@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { SummaryInputRow } from "../db/summaries";
 import { blogLabel } from "./blog-label";
-import { channelCacheFileSchema } from "../youtube/channel-cache";
+import { channelLabels, labelFor } from "./channel-label";
 
-export { blogLabel };
+export { blogLabel, channelLabels, labelFor };
 
 export const PROMPT_PATH = fileURLToPath(new URL("../prompts/summarise.md", import.meta.url));
 
@@ -22,22 +22,6 @@ const DEFAULT_LIMITS: TrimLimits = { max: 60000, head: 45000, tail: 15000 };
 export function loadPrompt(path: string): { text: string; sha256: string } {
   const bytes = readFileSync(path);
   return { text: bytes.toString("utf8"), sha256: createHash("sha256").update(bytes).digest("hex") };
-}
-
-/** channelId -> handle from the handle cache; a missing or corrupt file is an empty map. */
-export function channelLabels(path: string): Map<string, string> {
-  const map = new Map<string, string>();
-  try {
-    const entries = channelCacheFileSchema.parse(JSON.parse(readFileSync(path, "utf8")));
-    for (const [handle, entry] of Object.entries(entries)) map.set(entry.channelId, handle);
-  } catch {
-    map.clear();
-  }
-  return map;
-}
-
-export function labelFor(map: Map<string, string>, channelId: string): string {
-  return map.get(channelId) ?? channelId;
 }
 
 /** Keeps the beginning and the end of a long transcript, cutting on line boundaries where one exists. */

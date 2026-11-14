@@ -2,7 +2,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDigestStore, heldTotal, sendState, type DigestStore, type HeldReason } from "./digests";
+import {
+  classifyPost,
+  classifyVideo,
+  createDigestStore,
+  heldTotal,
+  sendState,
+  validateSummary,
+  type DigestStore,
+  type HeldReason,
+  type VideoStateRow,
+} from "./digests";
 import { createItemStore, type NewItem } from "./items";
 import { openDatabase, type Db } from "./open";
 import { createSummaryStore } from "./summaries";
@@ -188,6 +198,80 @@ describe("eligibility", () => {
     expect(r.ready).toEqual([]);
     expect(r.invalid.map((i) => i.id)).toEqual(["c1", "c2"]);
     expect(r.invalid.every((i) => i.reason.length > 0)).toBe(true);
+  });
+});
+
+describe("eligible parity (one item per branch, populated database)", () => {
+  const P = (n: number) => `post-${String(n).padStart(16, "0")}`;
+  const failSummary = (id: string, times: number) => {
+    for (let i = 0; i < times; i++) createSummaryStore(db).recordFailure(id, "bad output", "2026-11-10T02:00:00Z");
+  };
+  const failTranscript = (id: string, status: "blocked" | "error", times: number) => {
+    for (let i = 0; i < times; i++) addTranscript(id, status);
+  };
+
+  it("returns the same full result for every classification branch", () => {
+    addItem({ id: "v-pending", filterStatus: "pending", durationSec: null, publishedAt: "2026-10-20T00:00:00Z" });
+    ready("v-summary", { publishedAt: "2026-10-21T00:00:00Z" });
+    addItem({ id: "v-invalid", publishedAt: "2026-10-22T00:00:00Z" });
+    addTranscript("v-invalid", "ok");
+    rawSummary("v-invalid", JSON.stringify({ tldr: "only" }));
+    addItem({ id: "v-unavailable", publishedAt: "2026-10-23T00:00:00Z" });
+    addTranscript("v-unavailable", "unavailable");
+    addItem({ id: "v-age", publishedAt: "2026-10-24T00:00:00Z" });
+    addTranscript("v-age", "age_restricted");
+    addItem({ id: "v-nc47", publishedAt: "2026-11-11T06:00:00Z" }); // 47 h before NOW
+    addTranscript("v-nc47", "no_captions");
+    addItem({ id: "v-nc49", publishedAt: "2026-11-11T04:00:00Z" }); // 49 h before NOW
+    addTranscript("v-nc49", "no_captions");
+    addItem({ id: "v-ok-under", publishedAt: "2026-10-25T00:00:00Z" });
+    addTranscript("v-ok-under", "ok");
+    failSummary("v-ok-under", 2);
+    addItem({ id: "v-ok-limit", publishedAt: "2026-10-26T00:00:00Z" });
+    addTranscript("v-ok-limit", "ok");
+    failSummary("v-ok-limit", 3);
+    addItem({ id: "v-blocked-under", publishedAt: "2026-10-27T00:00:00Z" });
+    failTranscript("v-blocked-under", "blocked", 2);
+    addItem({ id: "v-blocked-limit", publishedAt: "2026-10-28T00:00:00Z" });
+    failTranscript("v-blocked-limit", "blocked", 3);
+    addItem({ id: "v-error-under", publishedAt: "2026-10-29T00:00:00Z" });
+    failTranscript("v-error-under", "error", 2);
+    addItem({ id: "v-error-limit", publishedAt: "2026-10-30T00:00:00Z" });
+    failTranscript("v-error-limit", "error", 3);
+    addItem({ id: "v-no-row", publishedAt: "2026-10-31T00:00:00Z" });
+    ready("v-claimed", { publishedAt: "2026-10-19T00:00:00Z" });
+    addItem({ id: "v-too-short", filterStatus: "too_short", publishedAt: "2026-10-18T00:00:00Z" });
+
+    addPost(P(1), { publishedAt: "2026-10-21T00:00:00Z" });
+    save(P(1));
+    addPost(P(2), { publishedAt: "2026-10-22T00:00:00Z" });
+    rawSummary(P(2), "{not json");
+    addPost(P(3), { publishedAt: "2026-10-23T00:00:00Z" }, 1, false);
+    addPost(P(4), { publishedAt: "2026-10-24T00:00:00Z" });
+    failSummary(P(4), 3);
+    addPost(P(5), { publishedAt: "2026-10-25T00:00:00Z" });
+    failSummary(P(5), 2);
+    addPost(P(6), { publishedAt: "2026-10-19T00:00:00Z" });
+    save(P(6));
+    store.saveDigest("2026-W44", "digest/2026-W44.md", NOW);
+    store.claim("2026-W44", [{ id: "v-claimed", section: "summary" }, { id: P(6), section: "post" }], NOW);
+
+    const r = store.eligible(NOW);
+    expect(r.ready).toEqual([
+      { id: P(1), section: "post" },
+      { id: P(4), section: "post" },
+      { id: "v-summary", section: "summary" },
+      { id: "v-unavailable", section: "no_transcript" },
+      { id: "v-age", section: "no_transcript" },
+      { id: "v-ok-limit", section: "no_transcript" },
+      { id: "v-blocked-limit", section: "no_transcript" },
+      { id: "v-error-limit", section: "no_transcript" },
+      { id: "v-nc49", section: "no_transcript" },
+    ]);
+    expect(r.invalid.map((i) => i.id)).toEqual([P(2), "v-invalid"]);
+    expect(r.invalid.every((i) => i.reason.length > 0)).toBe(true);
+    expect(r.held).toEqual({ pending: 1, no_row: 2, blocked: 1, error: 1, no_captions_young: 1, no_summary: 2 });
+    expect(r.oldestHeld).toBe("2026-10-20T00:00:00Z");
   });
 });
 
@@ -575,5 +659,50 @@ describe("sendState and heldTotal", () => {
   });
   it("sums the held reasons", () => {
     expect(heldTotal({ pending: 1, no_row: 2, blocked: 3, error: 0, no_captions_young: 1, no_summary: 4 })).toBe(11);
+  });
+});
+
+describe("classifyVideo / classifyPost / validateSummary", () => {
+  const v = (over: Partial<VideoStateRow>): VideoStateRow => ({
+    id: "x",
+    publishedAt: "2026-11-01T00:00:00Z",
+    tStatus: null,
+    tAttempts: null,
+    sAttempts: null,
+    json: null,
+    filterStatus: "accepted",
+    ncYoung: 0,
+    ...over,
+  });
+  const good = JSON.stringify(summary());
+
+  it("classifies every video branch with its cause", () => {
+    expect(classifyVideo(v({ filterStatus: "pending" }))).toEqual({ kind: "held", reason: "pending" });
+    expect(classifyVideo(v({ json: good, tStatus: "ok" }))).toEqual({ kind: "ready", section: "summary", cause: "summary" });
+    expect(classifyVideo(v({ json: "{" })).kind).toBe("invalid");
+    for (const t of ["unavailable", "age_restricted"]) {
+      expect(classifyVideo(v({ tStatus: t }))).toEqual({ kind: "ready", section: "no_transcript", cause: "transcript" });
+    }
+    expect(classifyVideo(v({ tStatus: "no_captions", ncYoung: 1 }))).toEqual({ kind: "held", reason: "no_captions_young" });
+    expect(classifyVideo(v({ tStatus: "no_captions", ncYoung: 0 }))).toEqual({ kind: "ready", section: "no_transcript", cause: "transcript" });
+    expect(classifyVideo(v({ tStatus: "ok", sAttempts: 2 }))).toEqual({ kind: "held", reason: "no_summary" });
+    expect(classifyVideo(v({ tStatus: "ok", sAttempts: 3 }))).toEqual({ kind: "ready", section: "no_transcript", cause: "summary_failed" });
+    expect(classifyVideo(v({ tStatus: "blocked", tAttempts: 2 }))).toEqual({ kind: "held", reason: "blocked" });
+    expect(classifyVideo(v({ tStatus: "error", tAttempts: 3 }))).toEqual({ kind: "ready", section: "no_transcript", cause: "transcript" });
+    expect(classifyVideo(v({}))).toEqual({ kind: "held", reason: "no_row" });
+  });
+
+  it("classifies every post branch with its cause", () => {
+    const p = { id: "p", publishedAt: "2026-11-01T00:00:00Z", hasText: "p", sAttempts: null, json: null };
+    expect(classifyPost({ ...p, json: good })).toEqual({ kind: "ready", section: "post", cause: "summary" });
+    expect(classifyPost({ ...p, json: "{" }).kind).toBe("invalid");
+    expect(classifyPost({ ...p, hasText: null })).toEqual({ kind: "held", reason: "no_row" });
+    expect(classifyPost({ ...p, sAttempts: 3 })).toEqual({ kind: "ready", section: "post", cause: "summary_failed" });
+    expect(classifyPost({ ...p, sAttempts: 1 })).toEqual({ kind: "held", reason: "no_summary" });
+  });
+
+  it("validateSummary reports ok or the first reason", () => {
+    expect(validateSummary(good).ok).toBe(true);
+    expect(validateSummary("{")).toEqual({ ok: false, reason: "summary is not valid JSON" });
   });
 });

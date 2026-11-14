@@ -25,3 +25,4 @@ Deferred from the slice; each carries a `Trigger:` line.
 
 7. Impl-review F7 and F9: anchor and escape the `src/proxy.ts` `config.matcher` exclusions (`icon.svg`, `fonts/` match as prefixes with an unescaped dot), and add the dot-segment form `next=/.//example.com` to `tests/e2e/portal-boundary.anon.spec.ts` (`portal-boundary: a verify link with an external next never leaves the portal`).
    Trigger: next change to src/proxy.ts or tests/e2e/portal-boundary.anon.spec.ts
+   Closed by item-browse-and-page: the matcher is anchored (`icon\.svg$`, `reading-desk-mark\.svg$`, `fonts/`) in `src/proxy.ts` and the dot-segment form `/.//example.com` is in `tests/e2e/portal-boundary.anon.spec.ts`; confirmed at the proxy change of phase 5.

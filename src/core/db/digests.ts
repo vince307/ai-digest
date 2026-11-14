@@ -85,9 +85,10 @@ export interface BeginSendResult {
   previous: string | null;
 }
 
-type Validated = { ok: true; summary: Summary } | { ok: false; reason: string };
+export type Validated = { ok: true; summary: Summary } | { ok: false; reason: string };
 
-function validate(json: string): Validated {
+/** Parses and validates a stored summary JSON; the one reading used by the digest, the list and the detail. */
+export function validateSummary(json: string): Validated {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -100,7 +101,16 @@ function validate(json: string): Validated {
   return { ok: false, reason: `summary fails schema at ${issue?.path.join(".") || "<root>"}: ${issue?.message ?? "invalid"}` };
 }
 
-interface CandidateRow {
+/** What a terminal or ready item rests on: a valid summary, a terminal transcript, or an exhausted summary stage. */
+export type ReadyCause = "summary" | "transcript" | "summary_failed";
+
+/** The state of one candidate item for the next digest (the one rule of eligibility). */
+export type ItemClass =
+  | { kind: "ready"; section: Section; cause: ReadyCause }
+  | { kind: "invalid"; reason: string }
+  | { kind: "held"; reason: HeldReason };
+
+export interface VideoStateRow {
   id: string;
   publishedAt: string;
   tStatus: string | null;
@@ -108,9 +118,11 @@ interface CandidateRow {
   sAttempts: number | null;
   json: string | null;
   filterStatus: string;
+  /** 1 when the video was published after `now - NO_CAPTIONS_WINDOW_MS` (SQL `julianday` comparison). */
+  ncYoung: 0 | 1;
 }
 
-interface PostCandidateRow {
+export interface PostStateRow {
   id: string;
   publishedAt: string;
   hasText: string | null;
@@ -118,9 +130,49 @@ interface PostCandidateRow {
   json: string | null;
 }
 
+/** Classifies an accepted or pending video that no digest has claimed. Pure: no clock, no SQL. */
+export function classifyVideo(r: VideoStateRow): ItemClass {
+  if (r.filterStatus === "pending") return { kind: "held", reason: "pending" };
+  if (r.json != null) {
+    const v = validateSummary(r.json);
+    return v.ok ? { kind: "ready", section: "summary", cause: "summary" } : { kind: "invalid", reason: v.reason };
+  }
+  if (r.tStatus === "unavailable" || r.tStatus === "age_restricted") {
+    return { kind: "ready", section: "no_transcript", cause: "transcript" };
+  }
+  if (r.tStatus === "no_captions") {
+    return r.ncYoung === 1
+      ? { kind: "held", reason: "no_captions_young" }
+      : { kind: "ready", section: "no_transcript", cause: "transcript" };
+  }
+  if (r.tStatus === "ok") {
+    return (r.sAttempts ?? 0) >= ATTEMPT_LIMIT
+      ? { kind: "ready", section: "no_transcript", cause: "summary_failed" }
+      : { kind: "held", reason: "no_summary" };
+  }
+  if (r.tStatus === "blocked" || r.tStatus === "error") {
+    return (r.tAttempts ?? 0) >= ATTEMPT_LIMIT
+      ? { kind: "ready", section: "no_transcript", cause: "transcript" }
+      : { kind: "held", reason: r.tStatus };
+  }
+  return { kind: "held", reason: "no_row" };
+}
+
+/** Classifies an accepted post that no digest has claimed. Pure: no clock, no SQL. */
+export function classifyPost(r: PostStateRow): ItemClass {
+  if (r.json != null) {
+    const v = validateSummary(r.json);
+    return v.ok ? { kind: "ready", section: "post", cause: "summary" } : { kind: "invalid", reason: v.reason };
+  }
+  if (r.hasText == null) return { kind: "held", reason: "no_row" };
+  if ((r.sAttempts ?? 0) >= ATTEMPT_LIMIT) return { kind: "ready", section: "post", cause: "summary_failed" };
+  return { kind: "held", reason: "no_summary" };
+}
+
 export function createDigestStore(db: Db): DigestStore {
   const candidates = db.prepare(
-    `SELECT i.id, i.published_at AS publishedAt, i.filter_status AS filterStatus, t.status AS tStatus, t.attempts AS tAttempts, f.attempts AS sAttempts, s.json
+    `SELECT i.id, i.published_at AS publishedAt, i.filter_status AS filterStatus, t.status AS tStatus, t.attempts AS tAttempts, f.attempts AS sAttempts, s.json,
+            (julianday(i.published_at) > julianday(@cutoff)) AS ncYoung
      FROM items i
      LEFT JOIN transcripts t ON t.item_id = i.id
      LEFT JOIN summaries s ON s.item_id = i.id
@@ -138,9 +190,6 @@ export function createDigestStore(db: Db): DigestStore {
      WHERE i.kind = 'post' AND i.filter_status = 'accepted'
        AND NOT EXISTS (SELECT 1 FROM digest_items d WHERE d.item_id = i.id)
      ORDER BY i.published_at, i.id`,
-  );
-  const youngNoCaptions = db.prepare(
-    "SELECT julianday(?) > julianday(?) AS young",
   );
   const upsertDigest = db.prepare(
     `INSERT INTO digests (week, path, created_at, built_at) VALUES (@week, @path, @at, @at)
@@ -187,46 +236,16 @@ export function createDigestStore(db: Db): DigestStore {
         no_summary: 0,
       };
       let oldestHeld: string | null = null;
-      const hold = (reason: HeldReason, publishedAt: string) => {
-        held[reason]++;
-        if (oldestHeld === null || publishedAt < oldestHeld) oldestHeld = publishedAt;
+      const place = (id: string, publishedAt: string, c: ItemClass) => {
+        if (c.kind === "ready") ready.push({ id, section: c.section });
+        else if (c.kind === "invalid") invalid.push({ id, reason: c.reason });
+        else {
+          held[c.reason]++;
+          if (oldestHeld === null || publishedAt < oldestHeld) oldestHeld = publishedAt;
+        }
       };
-      for (const r of postCandidates.all() as PostCandidateRow[]) {
-        if (r.json != null) {
-          const v = validate(r.json);
-          if (v.ok) ready.push({ id: r.id, section: "post" });
-          else invalid.push({ id: r.id, reason: v.reason });
-        } else if (r.hasText == null) {
-          hold("no_row", r.publishedAt);
-        } else if ((r.sAttempts ?? 0) >= ATTEMPT_LIMIT) {
-          ready.push({ id: r.id, section: "post" });
-        } else {
-          hold("no_summary", r.publishedAt);
-        }
-      }
-      for (const r of candidates.all() as CandidateRow[]) {
-        if (r.filterStatus === "pending") {
-          hold("pending", r.publishedAt);
-        } else if (r.json != null) {
-          const v = validate(r.json);
-          if (v.ok) ready.push({ id: r.id, section: "summary" });
-          else invalid.push({ id: r.id, reason: v.reason });
-        } else if (r.tStatus === "unavailable" || r.tStatus === "age_restricted") {
-          ready.push({ id: r.id, section: "no_transcript" });
-        } else if (r.tStatus === "no_captions") {
-          const young = (youngNoCaptions.get(r.publishedAt, cutoff) as { young: number }).young === 1;
-          if (young) hold("no_captions_young", r.publishedAt);
-          else ready.push({ id: r.id, section: "no_transcript" });
-        } else if (r.tStatus === "ok") {
-          if ((r.sAttempts ?? 0) >= ATTEMPT_LIMIT) ready.push({ id: r.id, section: "no_transcript" });
-          else hold("no_summary", r.publishedAt);
-        } else if (r.tStatus === "blocked" || r.tStatus === "error") {
-          if ((r.tAttempts ?? 0) >= ATTEMPT_LIMIT) ready.push({ id: r.id, section: "no_transcript" });
-          else hold(r.tStatus, r.publishedAt);
-        } else {
-          hold("no_row", r.publishedAt);
-        }
-      }
+      for (const r of postCandidates.all() as PostStateRow[]) place(r.id, r.publishedAt, classifyPost(r));
+      for (const r of candidates.all({ cutoff }) as VideoStateRow[]) place(r.id, r.publishedAt, classifyVideo(r));
       return { ready, invalid, held, oldestHeld };
     },
     saveDigest(week, path, now) {
@@ -244,7 +263,7 @@ export function createDigestStore(db: Db): DigestStore {
         textComplete: number | null;
       })[]).map(({ json, summaryFailed, textComplete, ...rest }) => ({
         ...rest,
-        summary: json == null ? null : validate(json),
+        summary: json == null ? null : validateSummary(json),
         summaryFailed: summaryFailed === 1,
         textComplete: textComplete == null ? null : textComplete === 1,
       }));

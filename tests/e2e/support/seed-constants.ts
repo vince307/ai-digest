@@ -9,3 +9,19 @@ export const SEED_FAILURE_REASON = "HTTP 500 e2e";
 export const SEED_DAILY_REASON = "transcripts-failed";
 // The image tag every seeded run record carries (40 hex, the `record-run --tag` grammar); the dashboard shows 7.
 export const SEED_APP_TAG = "e2e0".repeat(10);
+
+// The channel id the seeded videos carry; `data/channels.json` maps it to `SEED_SOURCES.steady`.
+export const SEED_CHANNEL_ID = "UCe2esteady000000000000";
+export const SEED_GONE_CHANNEL_ID = "UCe2egone00000000000000";
+// Items the list and the detail page show, by variant (ids and titles shared with specs).
+export const SEED_ITEMS = {
+  claimedThisYear: { id: "e2eVidClaim01", title: "E2E łańcuch dostaw agentów" },
+  claimedLastYear: { id: "e2eVidClaimOld", title: "E2E stary materiał" },
+  postPartial: { id: "post-e2e00000000000a1", title: "E2E wpis o agentach" },
+  exhausted: { id: "e2eVidFailed1", title: "E2E nieudane podsumowanie" },
+  noCaptionsOld: { id: "e2eVidNoCap01", title: "E2E bez napisów" },
+  gone: { id: "e2eVidGone001", title: "E2E usunięte źródło" },
+  diacriticsTldr: "Zażółć gęślą jaźń w agentach",
+  tagA: "agenty-e2e",
+  tagB: "mcp-e2e",
+} as const;

@@ -1,0 +1,65 @@
+// Inline copies of lucide shapes the item views use (video, file-text, play, align-left, minus, alert-triangle): the
+// kit uses `lucide-react`, which the portal does not depend on. Decorative: the meaning is always also in words.
+import type { ReactNode } from "react";
+
+function Icon({
+  children,
+  className,
+  strokeWidth = 2,
+}: {
+  children: ReactNode;
+  className?: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className ?? "size-4 shrink-0"}
+    >
+      {children}
+    </svg>
+  );
+}
+
+type P = { className?: string; strokeWidth?: number };
+
+export const VideoIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+    <rect x="2" y="6" width="14" height="12" rx="2" />
+  </Icon>
+);
+export const FileTextIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+    <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+    <path d="M10 9H8M16 13H8M16 17H8" />
+  </Icon>
+);
+export const PlayIcon = (p: P) => (
+  <Icon {...p}>
+    <polygon points="6 3 20 12 6 21 6 3" />
+  </Icon>
+);
+export const AlignLeftIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M21 6H3M15 12H3M17 18H3" />
+  </Icon>
+);
+export const MinusIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M5 12h14" />
+  </Icon>
+);
+export const AlertTriangleIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+    <path d="M12 9v4M12 17h.01" />
+  </Icon>
+);
