@@ -782,7 +782,7 @@ undo.
 
 #### Manual
 
-- [ ] 5.8 [visual] List unfiltered with all row variants, no match, zero items, Bez werdyktu, detail ready video, partial post, no transcript, summary failure, not-found, plus unavailable and pager, at 1280 px and ~400 px against the kit ItemsSketch frame
+- [x] 5.8 [visual] List unfiltered with all row variants, no match, zero items, Bez werdyktu, detail ready video, partial post, no transcript, summary failure, not-found, plus unavailable and pager, at 1280 px and ~400 px against the kit ItemsSketch frame — 8f4b4f1
 - [ ] 5.9 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 together with S-02 row 5.10
 - [ ] 5.10 [human] Confirm deviations: text filter without transcripts, no player or thumbnails, tag filter, waiting under Bez werdyktu, digest week, recorded 404 variant
 - [ ] 5.11 [human] Server timing of /items and one /items/<id> after the deploy, cold and warm, each under 1 s

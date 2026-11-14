@@ -1,60 +1,63 @@
 # Handoff — `item-browse-and-page` (slice S-03)
 
-`/10x-impl-review` ran on all six phases and the slice is `impl_reviewed`, with `MERGE: CLEAR`. Three warnings were fixed in `e2bae37`, and every break the review ran turned red. The next agent must not get two things wrong:
-- Row 6.6 `[reviewer]` is checked at ship, on the PR head's full-sha `ci-local` logs; it is not done.
-- `[visual]` 5.8 is the orchestrator's visual gate. The filter form now resets on „Wyczyść filtry” (F1), so screenshots taken after clearing show empty selects.
+The visual gate ran on `/items` and `/items/[id]` in every row-5.8 state at 1280 and 400 px: `VISUAL: PASS`, with two kit discrepancies fixed in `8f4b4f1` (filter order, source link in the player slot). The slice stays `impl_reviewed` and is ready for `/10x-archive`. The next agent must not get two things wrong:
+- `[human]` rows 5.9–5.11 and 6.7 stay open: they hold the owner questions Q1–Q6 in `reviews/visual-review.md`. Do not tick them.
+- `[reviewer]` 6.6 is checked at ship, on the full-sha `ci-local` logs of the PR head. The fix commit `8f4b4f1` is part of that head.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/item-browse-and-page` (cut from `main` at `5427696`) |
-| Commits | p1–p6 `94b76bf`, `8a3b2ba`, `23e1c49`, `5a6d4b9`, `aa834b9`, `b549aba`; review fixes `e2bae37`; this docs commit |
+| Commits | p1–p6 `94b76bf`, `8a3b2ba`, `23e1c49`, `5a6d4b9`, `aa834b9`, `b549aba`; review fixes `e2bae37`; impl-review docs `68da536`; visual fix `8f4b4f1`; this docs commit |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 6 (`grep -c '^- \[ \]' plan.md`): 5.8 visual, 5.9–5.11 human, 6.6 reviewer (CI at ship), 6.7 human |
+| `## Progress` rows remaining | 5 (`grep -c '^- \[ \]' plan.md`): 5.9–5.11 human, 6.6 reviewer (CI at ship), 6.7 human |
 | Working tree | clean after this commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/item-browse-and-page/reviews/impl-review.md` | Full review: verdicts, F1–F9, the suites and breaks re-run, the `eligible` parity check, the MERGE line |
-| `context/changes/item-browse-and-page/follow-ups/review-fixes.md` | Follow-ups #1–#8, each with a `Trigger:` line (#6–#8 new: duplicated labels, an unreachable transcript sentence, silent `yamlSources`) |
-| `src/app/items/filters.tsx` | `Filters` form keyed by the query (F1) |
-| `src/proxy.ts` | `pass()` drops a client-sent `x-ai-digest-item-missing` (F2) |
-| `src/core/status/verdict.ts` | `readyEntryVerdict`, the one ready-entry verdict rule for the dashboard and `engine-expected.ts` (F3) |
-| `tests/e2e/items.spec.ts`, `tests/e2e/item-page.spec.ts` | Form reset after clearing is asserted; spoofed header gets the generic 404 |
+| `src/app/items/filters.tsx` | `Filters`: „Tag” now comes before „Tydzień” (DESIGN.md § Items list), V1 |
+| `src/app/items/[id]/item-detail.tsx` | `ItemDetailView`: the source link sits in the kit's player slot under the title and verdict, V2 |
+| `context/changes/item-browse-and-page/reviews/visual-review.md` | Setup, findings V1–V7, the judgement against the kit, the hand-checked numbers, the suites, owner questions Q1–Q6, the VISUAL line |
+| `context/changes/item-browse-and-page/screenshots/` | 42 portal PNGs and 10 kit PNGs, plus a `README.md` table: state, desktop, mobile, how each was reached |
+| `context/changes/item-browse-and-page/plan.md` | Row 5.8 `[visual]` ticked `— 8f4b4f1` |
+| `context/changes/item-browse-and-page/handoff.md` | This file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| lint, format:check, typegen + tsc | OK (before and after fixes) |
-| vitest | 79 files / 1737 tests before the fixes, 79 / 1738 after; baseline 73 / 1686 → +6 files, +52 tests |
-| `pnpm build`, `portal-local.sh smoke 3100` | OK, `portal-local: ok` |
-| Full Playwright, cold | 20 passed before the fixes and 20 passed after (baseline 11, +9); ports 3100, 3102, 3103 free after |
-| `eligible` parity | read by hand, plus a throw-away differential of `main`'s `digests.ts` vs the branch on 15 random databases (boundary timestamps, every state, claims): deep-equal, files deleted |
-| Break A (handoff): `itemVerdict` held → `skip` | filter spec red (`Expected value: "e2eVidTrWait"`); restored, `cmp` identical |
-| Break: `itemIdFromParam` unchecked (p2 RED) | `expected '../x' to be null`, `item-route` `expected 'pass' to be 'missing'`; restored |
-| Breaks for row 1.1 | `classifyPost` cause, `labelFor` fallback, `readyEntryVerdict` branch: each red; restored |
-| Breaks for the fixes | form key removed → `Received: "none"`; header not stripped → generic copy missing; both restored, `cmp` identical |
-| `validate-rule-files.sh` | PASS (21 files, 222 paths) |
+| `pnpm lint && pnpm format:check` | OK (after the fix) |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
+| `node_modules/.bin/vitest run --passWithNoTests` | 79 files / 1738 tests (slice baseline 79 / 1738; main baseline 73 / 1686: +6 / +52) |
+| `pnpm build` + `scripts/portal-local.sh smoke 3100` | `portal-local: ok`; 3100 free |
+| `pnpm exec playwright test` (cold; 3102 and 3103 free before) | 20 passed (baseline 20); 3102 and 3103 free after |
+| Visual capture (Playwright, 3101; Chrome live check) | 42 portal shots, every one at `scrollWidth` 1280 or 400; 404 status observed; disclosure opened by Enter; focus outline `solid 2px rgb(213, 172, 115) 3px` |
+| Hand-check | „11 materiałów” = 5 base videos + 6 `SEED_ITEMS`; „Bez werdyktu” 5; weeks 45 · 2026 and 41 · 2025; pager ⌈71/50⌉ = 2 (arithmetic in visual-review) |
+| Deliberate break | none for V1/V2. They move markup and no test asserts order or position; the role- and name-based specs stayed green (decision 3) |
+| Ports / processes | the sink on 3104, the portal on 3101, the kit on 3102 and the lock script were all stopped; ports 3100–3104 free; the Chrome tab was closed |
 
 ## 4. Next command
 
-`visual gate (orchestrator)`
+`/10x-archive item-browse-and-page`
 
 ## 5. Open
 
-- `[visual]` 5.8; `[human]` 5.9 (DESIGN-GAP copy 1–8), 5.10 (deviations incl. F6: page-level fallback 200), 5.11 (VPS timing), 6.7 (test-plan refresh); `[reviewer]` 6.6 at ship.
-- Follow-ups #6–#8 (observations, not blocking).
+- [ ] 5.9 [human] DESIGN-GAP copy 1–8 (Q1 list copy and placement, Q2 detail copy), together with S-02 row 5.10.
+- [ ] 5.10 [human] Deviations: Q3 „Wyloguj” off-screen at 400 px (the `TopNav` nav row scrolls sideways, as in the kit), Q4 doubled rules (`Body` before `<details>`, `Pager` after the last row), Q5 the deviation list plus the removed source shown by its raw channel id.
+- [ ] 5.11 [human] Q6: server timing of `/items` and one `/items/<id>`, cold and warm, each under 1 s.
+- [ ] 6.6 [reviewer] at ship, on the PR head's full-sha `ci-local` logs. 6.7 [human] test-plan refresh.
+- Observations V5–V7 (`visual-review.md`): search and count placement compared with the DESIGN.md wireframe, the five-column wireframe compared with the kit `ItemRow`, the detail title size. None are changed; the owner decides them under Q1.
+- No new DESIGN-GAP. Follow-ups #1–#8 are unchanged in `follow-ups/review-fixes.md`.
 
 ## 6. Autonomous decisions
 
-1. **F1 fixed with a form `key`, not a plain `<a>`**: one edit, keeps the soft navigation, and covers any later query change. Would change: a later client island taking over the form.
-2. **F2 fixed in the proxy, rewrite target exempt**: the header stays the proxy's own signal; the exemption keeps the item copy should the rewrite ever re-enter the proxy. Would change: Next documenting that rewrites never re-run the proxy (then the exemption can go).
-3. **F3 fixed rather than deferred**: two call sites, and the behaviour is equivalent (the dashboard E2E is green). Would change: nothing.
-4. **Row 1.1 ticked with an annotation**: its substance is proven (the parity differential against `main`, mutation red for each case family). The red-first order is recorded as not met. Would change: the orchestrator treating red-first order as binding (then untick it; it would still not block, being a process-history row).
-5. **AGENTS.md `status/` bullet extended** (seam the P5 sweep left): validate-rule-files PASS.
-6. **Triage decided in place**: no AskUserQuestion; the warnings were fixed and the observations recorded or sent to follow-ups.
+1. **Chrome for the live judgement, Playwright for the PNG files.** Chrome-in-Chrome worked (the preselected browser, its own tab). It was used for the login through the UI, the row metrics, the keyboard disclosure, the focus outline and the 404. Playwright wrote the files at the exact 1280 and 400 widths, as in the S-02 worked example. Rejected: Chrome screenshots only, because the window cannot reach 400 px and those screenshots are not saved as repo files. Would change: Chrome gaining exact-width saved captures.
+2. **Kit opened as `localhost:3102`.** As `127.0.0.1`, the kit's dev client did not hydrate: the HMR socket was refused, so the sketch's variant select did nothing and four identical frames resulted. Those frames were re-captured. Would change: nothing; the kit's dev-origin rule is outside the repo.
+3. **V1/V2 fixed; no deliberate break.** Both fixes move existing markup to where DESIGN.md and the kit sketch put it, and no copy is invented. A break would only prove the absence of an order assertion. Rejected: adding a position-asserting E2E, which would be brittle and out of scope for the gate. Would change: the owner fixing a layout order as a requirement (then a spec).
+4. **V3–V7 left as observations, not fixed.** Each follows the kit component or the DESIGN.md text, and changing it would be a redesign or invented layout. They are routed to the owner as Q1/Q3/Q4. Would change: an owner answer to those questions.
+5. **Pager reached with a scratchpad seed of 60 extra items through the engine stores.** The E2E seed has 11 items, below `PAGE_SIZE` 50. The extra items are written through engine code into a scratchpad root, never `data/`, which is the same pattern as the seed. Would change: the E2E seed gaining a pager variant.
+6. **Busy state through an uncommitted exclusive lock on a scratch copy**, the same way as S-02. It was killed after the capture. Would change: nothing.
