@@ -800,5 +800,5 @@ undo.
 #### Manual
 
 - [x] 6.5 [reviewer] Role-based locators, state waits, no sleeps; expected ids and counts from readItemList; no test-only product path — e2bae37
-- [ ] 6.6 [reviewer] (CI at ship) gate log Test Files passed with none failed and Compiled successfully; image log ALL PASSED with the read-only engine line
+- [x] 6.6 [reviewer] (CI at ship) gate log Test Files passed with none failed and Compiled successfully; image log ALL PASSED with the read-only engine line — CI ci-local@73ffa33 (gate: Test Files 79 passed (79), ✓ Compiled successfully; image: ALL PASSED with „PASS: portal reads the idle engine database read-only (user_version 8, write refused)”)
 - [ ] 6.7 [human] Refresh test-plan.md (items-browse-matches-engine, items-only-after-login) via /10x-test-plan --refresh
