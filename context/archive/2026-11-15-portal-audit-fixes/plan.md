@@ -641,7 +641,7 @@ maintainer's reinstall.
 #### Manual
 
 - [x] 2.5 [reviewer] ad-ops-root and prod-verify.sh not in diff; new lines carry fixed words only — impl-review
-- [ ] 2.6 [reviewer] (CI at ship) image job log has the readiness PASS line and ALL PASSED
+- [x] 2.6 [reviewer] (CI at ship) image job log has the readiness PASS line and ALL PASSED — CI ci-local@348f19a
 
 ### Phase 3: Friday check alarms: older image, unsupported route, portal after setup, engine readiness, mail intro
 
@@ -657,7 +657,7 @@ maintainer's reinstall.
 #### Manual
 
 - [x] 3.7 [reviewer] Fixed words only in new check lines; time-budget comment ≤ 600 s — impl-review
-- [ ] 3.8 [reviewer] (CI at ship) ops-check log has systemd units verified, second run no changes, ALL PASSED
+- [x] 3.8 [reviewer] (CI at ship) ops-check log has systemd units verified, second run no changes, ALL PASSED — CI ci-local@348f19a
 - [ ] 3.9 [human] Confirm "newest sha deployed here" instead of the head of main
 - [ ] 3.10 [human] Reinstall after the verified deploy; deploy-history holds the prod sha; next check deploy=current
 
@@ -688,7 +688,7 @@ maintainer's reinstall.
 
 #### Manual
 
-- [ ] 5.6 [reviewer] (CI at ship) ci-local summary has ops-check success
+- [x] 5.6 [reviewer] (CI at ship) ci-local summary has ops-check success — CI ci-local@348f19a
 - [x] 5.7 [reviewer] cmd_runs passes no free text — impl-review
 - [ ] 5.8 [human] First Deploy after merge: portal job green, wait verifies; after reinstall ad-ops runs shows new tails and lines
 
