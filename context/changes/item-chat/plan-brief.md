@@ -57,9 +57,9 @@ CLI runs as a child of the portal under the portal's container flags with a mini
 
 | Phase | What it delivers | Key risk |
 | --- | --- | --- |
-| 1. `chat.db` + backup (tdd) | Track, store, optional snapshot, scripts, § 17 | Old scripts rejecting the new file |
-| 2. Core turn (tdd) | Adapter, context, guards, turn, wrapper marker | A retry loop or a missed stop path |
-| 3. Server surface (tdd, full e2e) | Route, actions, fake guard, packaging, readiness, image smoke | SDK/CLI not starting under the portal flags |
+| 1. `chat.db` + backup (tdd) | Track, store, optional snapshot, scripts, § 17, wrapper run-active marker | Old scripts rejecting the new file |
+| 2. Core turn (tdd) | Adapter, context, guards, turn, query source + guarded E2E fake | A retry loop or a missed stop path |
+| 3. Server surface (tdd, full e2e) | Route, actions (Vitest `include` widened to `src/app`), packaging, readiness, image smoke | SDK/CLI not starting under the portal flags |
 | 4. Pane: threads and states (impl, full e2e) | Thread picker, history, refusal states | Invented copy (DESIGN-GAPs) |
 | 5. Composer and streaming (impl, full e2e) + seam sweep | Send, stream, Stop, Regenerate, drafts | Client/server stop mismatch |
 | 6. E2E (e2e) | Streaming, Stop frees the server, refusals, saved threads, anon 401 | Flaky timing of the scripted stream |
