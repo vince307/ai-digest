@@ -1,74 +1,79 @@
 # Handoff — `item-chat` (slice S-04)
 
-Written by the `/10x-tdd item-chat phase 2` step of run `2026-11-15-obsfix4-s04-s06-s05`. Phase 2 is committed (`9215f4a`, rows 2.1-2.4 ticked). The next agent must know that `runChatTurn(env, req, emit, deps)` is the one operation for the route, that `deps.signal` is the request's abort signal, and that `src/core/chat/context.ts` imports `src/core/summarise/input.ts`, which holds module-level `new URL(..., import.meta.url)` prompt paths (see §5, the bundling risk).
+Written by the `/10x-tdd item-chat phase 3` step of run `2026-11-15-obsfix4-s04-s06-s05`. Phase 3 is committed (`b9158c2`, rows 3.1-3.5 ticked). The next agent must know that `POST /api/items/[id]/chat` and the four thread actions exist but nothing in the UI calls them yet, and that the `turnId` for `stopTurnAction` arrives in the stream's `meta` frame.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/item-chat`, cut from `main` at `b18539c` |
-| Commits | Phase 1 `102c6e9`, Phase 2 `9215f4a`, plus docs commits and this handoff |
+| Commits | Phase 1 `102c6e9`, Phase 2 `9215f4a`, Phase 3 `b9158c2`, plus docs commits and this handoff |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | unchanged (`plan_reviewed`); the orchestrator sets `implementing` |
-| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 26 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/chat/agent.ts` (+ test) | `createChatAgent({query, claudeExecutable, env, now})` -> `ChatAgent`; `ChatOutcome`, `childEnv(source)` (exactly five names), `CHAT_MODEL` (= `SUMMARY_MODEL`); one `query` call, no retry; `limit` carries `resetsAt` (s/ms parsed, else now + 5 h) |
-| `src/core/chat/context.ts` (+ test) | `buildChatInput`, `historyFromTurns(turns)` (newest `complete`/`stopped` version per user message), `ChatContextError` (`code NO_CONTEXT`), caps 20 messages / 40 000 chars |
-| `src/core/chat/guards.ts` (+ test) | `chatAvailability(env, item, now, {claudeExecutable, fake, log})` -> `ok` or `disabled\|no_context\|run_active\|window\|paused\|budget` (+ `until`), `runActiveMarker`, `QUIET_WINDOWS`, `CHAT_DAILY_TURNS = 30`; re-exports `resolveClaudeExecutable`, `TURN_MAX_MS` |
-| `src/core/chat/claude-bin.ts` | `resolveClaudeExecutable({cwd, platform, arch})` through the SDK's realpath (tested in `guards.test.ts`) |
-| `src/core/chat/turn.ts` (+ test) | `runChatTurn`, `stopTurn(turnId)`, `activeTurn()`, `TurnEvent` (`meta`, `delta`, `done`, `stopped`, `paused`, `error`), `TurnResult` (`busy`, `refused` with `disabled\|no_context\|run_active\|window\|paused\|budget\|unavailable\|invalid`, `finished` with status/reason/ids); `TurnDeps` (`now`, `readItem`, `agent`, `claudeExecutable`, `prompt`, `signal`, `pollMs`, `queryDeps`, `log`) |
-| `src/core/chat/query-source.ts`, `e2e-query.ts` (+ `query-source.test.ts`) | `chatQueryFor(env, deps)` (lazy SDK, or the scripted fake only under the three conditions), `fakeAccepted(env)`, `resetQuerySourceLog()`; `createE2eQuery({delayMs, now})` (20 chunks, `[e2e:limit]`, `[e2e:error]`) |
-| `src/core/prompts/chat.md` | Polish chat system prompt, item text fenced as data |
-| `src/core/summarise/input.ts` | now exports `TRIM_LIMITS`, `neutralise`, `neutralisePost` |
-| `src/core/db/chat.ts` (+ test) | `countTurnsSince` now counts **assistant** rows (regenerations count against the budget, as the plan's guard says); its test updated |
-| `next.config.ts` | `outputFileTracingIncludes` also names `src/core/prompts/chat.md` |
-| `context/changes/item-chat/plan.md` | rows 2.1-2.4 ticked with `9215f4a` |
+| `src/app/api/items/[id]/chat/route.ts` (+ `route.test.ts`) | `POST`: `connection()`, `readSessionCookie` + `hasSession` (401 JSON), `itemIdFromParam` (404), body check (400: `threadId?` positive int, exactly one of `question` 1-4000 trimmed chars or `regenerateOf` positive int, `regenerateOf` needs `threadId`), SSE `ReadableStream` from `runChatTurn`; frames `meta {threadId,messageId,turnId}`, `delta {text}`, `done {}`, `paused {reason,until?}`, `stopped {reason}`, `error {reason}` built field by field (no message ever); `busy` result -> `error` reason `busy`; a throw -> `error` reason `error`; `request.signal` and the stream's `cancel()` abort the turn's signal |
+| `src/app/items/[id]/chat/actions.ts` (+ `actions.test.ts`) | `createThreadAction(itemId)` (title „Nowy wątek”, `not_found` for an unknown item), `renameThreadAction(threadId, title)` (trim, 1-80 else `invalid_title`; unknown -> `not_found`), `setPinnedAction`, `stopTurnAction(turnId)` -> `{ok}`; each calls `requireSession` first and revalidates `/items/<id>` (not stop) |
+| `vitest.config.ts` | `include` gains `src/app/**/*.test.ts`; `resolve.alias` `@` -> `src` |
+| `src/core/chat/guards.ts` | new `chatMode(env, {claudeExecutable})` -> `enabled\|disabled\|fake` (config part only) |
+| `src/core/portal/readiness.ts` (+ test) | last line `chat=<word>` after `runs_db=`; `ReadinessDeps.claudeExecutable`; never in `problems`, never in `ready` |
+| `deploy/readiness-fixtures.ts` | two rows carrying `chat=` (parsers unchanged; ad-ops, wrapper and prod-verify tests pass) |
+| `deploy/systemd/ai-digest-run.sh` (+ test), `scripts/image-smoke.sh` | `PORTAL_FLAGS` ≡ `portal_flags`: `--tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000`, `-e CLAUDE_CONFIG_DIR=/home/node/.claude`, `-e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `--memory 1g`; smoke check `PASS: portal starts the bundled Claude CLI under the server flags` (resolve binary through the portal code, config dir writable, `--version`, one adapter call with no token ending `auth\|error\|limit`); the readiness regex gains ` chat=disabled`; the wrapper test that forbade `CLAUDE` in the portal run now forbids `CLAUDE_CODE_OAUTH_TOKEN` |
+| `scripts/portal-local.sh` (+ test) | `serve` no longer `exec`s: it unsets `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY`, sets `CLAUDE_CONFIG_DIR` to a fresh `mktemp -d` removed on exit (TERM/INT stop the server first); `smoke` does the same |
+| `next.config.ts` | `serverExternalPackages: ["@anthropic-ai/claude-agent-sdk"]` |
+| `playwright.config.ts`, `tests/e2e/portal-readiness.anon.spec.ts` | `webServer` env `AI_DIGEST_CHAT_FAKE=1`, `AI_DIGEST_E2E_DIR=<run dir>`; the spec expects `chat=fake` |
+| `deploy/README.md` § 16 | new „Czat przy pozycji” subsection: optional token in `portal.env`, blast radius, the new flags, memory to be measured |
+| `context/changes/item-chat/plan.md` | rows 3.1-3.5 ticked with `b9158c2` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stubs returning wrong values), `agent.test.ts` | 30 failed; first assertion: `AssertionError: expected [] to deeply equal [ 'Cz', 'eść' ]` (deltas) |
-| RED, `context.test.ts` | 12 failed: `expected '' to be 'SYSTEM CHAT PROMPT'` |
-| RED, `guards.test.ts` | 40 failed: `expected { state: 'disabled' } to deeply equal { state: 'ok' }` |
-| RED, `query-source.test.ts` | 15 failed: `expected 'sdk' to be 'fake'` |
-| RED, `turn.test.ts` | 15 failed: `expected { state: 'busy' } to match object { state: 'finished', status: 'paused' }` |
-| Break A: adapter calls `query` a second time on a `rate_limit_event` | red: only `calls query exactly once on a limit (no retry)`. Meta-check: the classification cases stay green, so the break proves the no-retry rule, not the limit classification |
-| Break B: token check dropped from `chatAvailability` | red: guards "is disabled without a token…", the order case, and turn "refuses without calling the agent…" |
-| Break C: E2E-root check dropped in `fakeAccepted` | red: query-source "root outside", "sibling sharing the prefix", "dot-dot escape", "E2E dir itself", and the turn test that proves the fake is refused outside the E2E dir. Meta-check: this is the production guard of the fake; the relative-root row stays green because the absolute-path check is separate (not part of the break) |
-| `pnpm lint && pnpm format:check` | OK (two lint findings in a new test fixed before the commit) |
+| RED, `route.test.ts` + `actions.test.ts` (stub route returns 500, stub actions return `not_found`) | 27 failed; first: `AssertionError: promise resolved "{ ok: false, reason: 'not_found' }" instead of rejecting` (actions), route `expected 500 to be 401` |
+| RED, `readiness.test.ts` | 5 failed; first: `expected [ 'ready=yes', 'config=ok', …(4) ] to have a length of 7 but got 6`, then `expected 'runs_db=missing' to be 'chat=fake'` |
+| RED, `portal-local.test.ts` | 2 failed: `expected 'tok-not-real' to be undefined`, `expected '/tmp/…/own-claude-…' not to be '/tmp/…/own-claude-…'` |
+| RED, `ai-digest-run.test.ts` | 2 failed: `expected 'DOCKER run --name ai-digest-portal --…' to contain '--tmpfs /home/node:rw,nosuid,nodev,si…'`, smoke lacks the check |
+| `vitest list` | shows `src/app/api/items/[id]/chat/route.test.ts` and `src/app/items/[id]/chat/actions.test.ts` (collected) |
+| Break A: `requireSession` removed from `setPinnedAction` | red: `every action checks the session…` (`promise resolved "{ ok: true, threadId: 1 }" instead of rejecting`). Meta-check: proves the `src/app` tests run under the widened `include` and that the session check is the thing asserted; the other 28 stay green |
+| Break B: chat added to `ready` in `checkReadiness` | red: 7 readiness cases incl. `chat=enabled needs the token and the binary… ready and status unchanged`. Meta-check: also proves the line cannot flip `ready`; `problems` is covered by the case with an invalid config |
+| Break C: token/API-key unset removed from `portal-local.sh` | red: `never hands the served portal a subscription token or an API key`. Meta-check: the config-dir case stays green (separate line), so it proves the unset only |
+| Break D: `/home/node` tmpfs dropped from both flag sets | FIRST attempt stayed GREEN (the CLI tolerates an unwritable home and still reports auth failure), so the check proved nothing; strengthened with a writable-config-dir assertion (`config writable`); second attempt red (`config ENOENT`, exit 1), restored, `ALL PASSED` again. Meta-check: the new assertion is what the tmpfs provides; the `--version`/query part alone does not prove it |
+| `pnpm lint && pnpm format:check` | OK |
 | `next typegen && tsc --noEmit` | OK |
-| `vitest run --passWithNoTests` (sandbox disabled) | 87 files / 1958 tests passed (baseline 82 / 1842: +5 files, +116 tests: agent 31, context 12, guards 41, query-source 17, turn 15) |
-| `pnpm build`; `scripts/portal-local.sh smoke 3100` | OK; port 3100 free afterwards |
-| E2E | skipped: phase says `Full e2e in phase gate: no` |
+| `vitest run --passWithNoTests` (sandbox disabled) | 89 files / 2000 tests (baseline 87 / 1958: +2 files, +42 tests: route 17, actions 7, readiness +7 net, portal-local +2, run +2, fixtures +2 parser rows through existing loops) |
+| `pnpm build`; `scripts/portal-local.sh smoke 3100` | OK (route `ƒ /api/items/[id]/chat` listed); port free afterwards |
+| `pnpm exec playwright test` | 26 passed (baseline 26, no delta; readiness spec expects `chat=fake`); ports 3100-3103 free |
+| `docker build --platform linux/amd64 -t ai-digest:local .`; `scripts/image-smoke.sh ai-digest:local` | `ALL PASSED` incl. `PASS: portal starts the bundled Claude CLI under the server flags` and `PASS: portal healthy under the server flags` |
+| shellcheck (AGENTS.md command) | exit 0 |
 | Hooks | no hook report left unfixed |
 
 ## 4. Next command
 
-`/10x-tdd item-chat phase 3` (Phase 3, `Driver: tdd`)
+`/10x-implement item-chat phase 4` (Phase 4, `Driver: impl`)
 
 ## 5. Open
 
-Manual-only Progress rows (human checklist after the merge, unchanged): 1.8, 3.8, 3.9, 3.10, 5.6, 5.7. Reviewer rows pending: 1.6, 1.7, 2.5, 2.6.
-Notes for Phase 3:
-- Route: call `runChatTurn(process.env, {itemId, threadId?, question?, regenerateOf?}, emit, {signal: request.signal})`; map `TurnEvent` to the stream; `stopTurnAction` calls `stopTurn(turnId)` (turnId arrives in the `meta` event). A `refused` result already emitted its event (`error` for `disabled|no_context|unavailable|invalid`, `paused` for the rest).
-- Bundling risk: `context.ts` imports `src/core/summarise/input.ts`, whose module-level `PROMPT_PATH`/`POST_PROMPT_PATH` use `new URL("../prompts/...", import.meta.url)` (`channel-label.ts` says this cannot be bundled into the portal). If the Next build complains, move `neutralise`, `neutralisePost`, `oneLine`, `trimTranscript`, `TRIM_LIMITS` into a new asset-free module (e.g. `src/core/summarise/trim.ts`) and re-export from `input.ts`. The chat prompt path in `turn.ts` is built from `import.meta.url` with `join`, like `chatMigrationsDir`. The build and smoke are green now only because nothing in `src/app` imports `turn.ts` yet.
-- `chatQueryFor` imports `@anthropic-ai/claude-agent-sdk` lazily; the standalone output carries it only when the route imports `turn.ts` (Phase 3 packaging item).
-- The `portal: run_active=stale mode=<m>` and `portal: chat_fake=refused` lines are emitted by the core; nothing else logs chat events (Known risks).
-- `TurnDeps.queryDeps.delayMs` is the E2E fake's chunk delay (150 ms default).
+Manual-only Progress rows (human checklist after the merge, unchanged): 1.8, 3.8, 3.9, 3.10, 5.6, 5.7. Reviewer rows pending: 1.6, 1.7, 2.5, 2.6, 3.6, 3.7.
+Notes for Phase 4 and 5:
+- The route answers SSE; the client (Phase 5) must send `{threadId?, question}` or `{threadId, regenerateOf}`, read frames, keep `turnId` from `meta`, and on Stop abort its `fetch` AND call `stopTurnAction(turnId)`.
+- Actions return `{ok:true,threadId?}` or `{ok:false,reason:"invalid_title"|"not_found"}`; `stopTurnAction` returns `{ok}`.
+- Bundling: the build is green with `turn.ts` imported by the route (the `import.meta` risk named in the previous handoff did not materialise; the traced standalone carries `chat.md`, `chat-migrations/0001_chat.sql` and the SDK JS under `node_modules/.pnpm`; Turbopack hashes the external name `@anthropic-ai/claude-agent-sdk-<hash>` through `.next/node_modules`, as it does for `better-sqlite3`). The standalone has no `node_modules/@anthropic-ai/...` for the CLI binary package: in the image `resolveClaudeExecutable` finds it in `/app/node_modules` (the parent of `/app/portal`), proven by the smoke. A live turn through the route in a built server is first exercised by Phase 6 E2E (the fake `query`); Phase 3 proves the route by unit tests and the CLI start by the image smoke.
+- `/tmp` stayed without `exec`: the smoke proved the CLI starts without it (no change to the flag set beyond the plan).
+- `lint-edited-file` flagged nothing; `prettier --write` was needed once on the new route (format check is part of the gate).
+- Known risk unchanged: chat failures in production are visible only in the pane (ops allowlist).
 
 ## 6. Autonomous decisions
 
-- Skill gates answered in place (no `AskUserQuestion`): commit only the planned set by path, stop after Phase 2, commit message as proposed. Mixed phase: the whole phase kept `Driver: tdd`; the inline (non-TDD) parts were the `chat.md` prompt text, the `next.config.ts` tracing entry and the `input.ts` export edits.
-- The five suites were written first against stubs that return wrong values (not missing modules), so every RED is an assertion.
-- `historyFromTurns` is an addition to the plan's contract: the plan's `buildChatInput(item, history: ChatMessage[], …)` takes the flattened list and the store's `Turn[]` needs a filter (newest complete/stopped version) somewhere; it lives in `context.ts`. Would change: Phase 3 wanting the filter in the store.
-- `countTurnsSince` was changed from user to assistant rows (plan: "assistant rows started since Warsaw midnight"); a regenerate adds no user row but spends a turn. Rejected: leaving Phase 1's user count (a regenerate loop would bypass the budget).
-- Reasons end as the fixed vocabulary only: a timeout is `error`/`error`, a lost connection `interrupted`/`disconnected`, a stop `stopped`/`stopped`, the marker `paused`/`run_active`, a limit `paused`/`limit`; the adapter's free-text `reason` is never stored or emitted. Rejected: a `timeout` word (the table vocabulary is fixed by migration 0001).
-- A request error (`unknown thread`, `empty question`, `unknown regenerate target`) is `refused` with `invalid`; an item the engine DB cannot answer is `unavailable`. Both are additions to the refusal union.
-- The marker poll and the turn limit use `setInterval`/`setTimeout` (fake-timer tested); the poll never reads `ANTHROPIC_API_KEY`. `ANTHROPIC_API_KEY` is read only for presence in `chatAvailability` (never returned or logged).
-- `resolveClaudeExecutable` tries the glibc and musl packages on linux (likelier first), so the pnpm-layout test passes on any CI platform. `lessons.md` absent, nothing applied.
+- Skill gates answered in place (no `AskUserQuestion`): commit only the planned set by path, stop after Phase 3, commit message as proposed. Mixed phase: the whole phase kept `Driver: tdd`; the inline (non-TDD) parts were `next.config.ts` `serverExternalPackages`, the flag sets in `ai-digest-run.sh`/`image-smoke.sh`, the smoke script itself, the Playwright env and `deploy/README.md` § 16.
+- The plan's split point (packaging and smoke as a separate phase) was not needed: everything fit in this session.
+- Route validation additions beyond the plan: `regenerateOf` requires `threadId`; `question` and `regenerateOf` are mutually exclusive (400); a malformed item id answers 404 JSON; a busy turn answers one `error` frame with reason `busy` (the core returns `busy` without emitting). Would change: Phase 5 wanting a distinct busy word.
+- `createThreadAction` checks the item with `itemExists` (`not_found` otherwise) so an empty thread cannot hang on an unknown id; `renameThreadAction`/`setPinnedAction` read the thread first for `not_found` and for the item path to revalidate.
+- `portal-local.sh serve` stopped using `exec` (needed to remove the temporary `CLAUDE_CONFIG_DIR` on exit); a TERM/INT trap kills the server first. Rejected: leaving the config dir behind (a stale directory per run). Would change: Playwright failing to stop the server cleanly (the E2E suite passed and ports were free).
+- The old wrapper test assertion `not.toContain("CLAUDE")` for the portal run was narrowed to `CLAUDE_CODE_OAUTH_TOKEN` (the plan adds `CLAUDE_CONFIG_DIR` and the traffic switch on purpose); the new test asserts none of the four secret/fake names is a flag.
+- Smoke check uses the real adapter (`createChatAgent`) under `node --import tsx` from `/app/portal`, accepting outcomes `auth|error|limit` and rejecting spawn error words; the first version did not depend on the tmpfs, so a `config writable` assertion was added (Break D). `lessons.md` absent, nothing applied.
+- `chat=` is computed by `chatMode` in `guards.ts` (config only, `fake` through the same `fakeAccepted` guard as the turn), with `ANTHROPIC_API_KEY` set -> `disabled` first, mirroring `chatAvailability`.
