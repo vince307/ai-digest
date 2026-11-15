@@ -55,7 +55,7 @@ Grounded in `research.md` §§ A–F (file + symbol anchors), re-checked for thi
 - `/api/health/ready` carries two informational lines `engine_db=` and `runs_db=` that never change `ready` or the
   HTTP status, so old parsers and every `prod-verify` checkout stay correct.
 - Every wrapper run that reached its lock leaves a run record (lock-busy and wrapper-error included); the dashboard
-  marks a run line as stale when the record stopped (daily > 26 h, Piątkowy/Kontrola > 8 days).
+  marks a run line as stale when the record stopped (daily > 30 h, Piątkowy/Kontrola > 8 days).
 - `ssh ad-ops runs` shows per-mode tails, the portal's engine/runs/sources/request-error lines, `run: mode=portal`
   lines, the fixed head of `docker:` and ` ⨯` lines, and the cause after ` |` when it has the safe `<Name> <CODE>` shape.
 - A `Deploy` run whose portal restart is not `healthy` fails visibly (GitHub mails it) in a separate `portal` job, and
@@ -92,6 +92,10 @@ Verify: the local gate per phase (contract § Verification), the installer conta
   older-image fact lives only in the check line.
 - No change to the wrapper `portal_ready` word set for `ready=` (OB-74 stays deferred).
 - No GitHub access from the server; no commit-time image label.
+- OB-60 (portal log driver in `mode_portal`): its Trigger "next edit of the named file" fires because Phases 3–4 edit
+  `deploy/systemd/ai-digest-run.sh`, but `mode_portal` is not touched; switching a public portal's Docker log driver
+  changes how its output reaches journald (which `cmd_runs` reads) and needs the maintainer's journald limits — deferred,
+  Trigger re-armed as "the next edit of `mode_portal`" (plan-review F6).
 - No E2E spec for the error page (no product path throws during render once OB-104 is fixed; see Autonomous decisions).
 - The run never installs, enables or starts units, and never touches the server beyond `ssh ad-ops` / `scripts/prod-*.sh`.
 
@@ -110,9 +114,11 @@ research's phases 1 and 2 because the `withReadPass` rethrow is only safe once t
   error. Pages may rethrow; the proxy may not.
 - **Rollback safety of the history file (Phase 3):** `write_env` appends `<epoch> <sha40>` only for a sha **not already
   in the file**, inside the deploy lock after `smoke`, with tmp + `mv -f` like `deploy.env`. The installer seeds the file
-  from the current `APP_TAG` only when it is absent (the reinstall happens after a verified deploy, so the seed is the
-  head); seeding inside `write_env` was rejected because a first-after-reinstall rollback would then record the older
-  sha as newest.
+  only when it is absent, from `deploy.env`: first `PREV_TAG`, then `APP_TAG` (each only when a full 40-hex sha, distinct,
+  oldest first). The reinstall happens after a verified forward deploy, so `APP_TAG` is the head and `PREV_TAG` the
+  rollback target `prod-deploy.sh rollback` would pick; seeding `APP_TAG` alone would let the first rollback after the
+  reinstall append `PREV_TAG` as "newest" and silence the alarm in exactly the case it exists for (plan-review F1).
+  Seeding inside `write_env` was rejected for the same reason.
 - **`mode_check` time budget** (comment above `mode_check`, 600 s `TimeoutStartSec`): new reads are local files and
   string parsing; keep the documented sum unchanged or update the comment with the new numbers.
 
@@ -232,7 +238,10 @@ They never change `ready=` or the HTTP status; both parsers and every `prod-veri
 
 **Intent**: Probe `ai-digest.db` and `runs.db` through the `read-only.ts` openers with a trivial pass (so
 `versionFailure` yields `DB_TOO_NEW`/`DB_TOO_OLD`), `existsSync` first for `runs.db` (`missing`), any other failure as
-its well-formed code or `other`; append both lines after `smtp=`; injectable like the existing `deps`.
+its well-formed code or `other`; append both lines after `smtp=`; injectable like the existing `deps`. The probe is
+wrapped in its own `try/catch` (Phase 1 makes `withReadPass` rethrow uncoded errors), so an informational line can
+never fail the route: an uncoded throw is `other`. An unset engine root (`src/core/status/engine-root.ts` gives none) is
+`not_configured` on both lines (plan-review F4).
 
 **Contract**: body order `ready=`, `config=`, `db=`, `smtp=`, `engine_db=`, `runs_db=`; `ready` rule and status code
 unchanged; no write to either database (read-only openers only).
@@ -257,7 +266,7 @@ with these lines present upstream → exit 0.
 
 #### Automated Verification:
 
-- Red first, then green: `readiness.test.ts` (both `ok` lines on a temp root at full version; `engine_db=DB_TOO_OLD` with a short track; `runs_db=missing`; `ready=yes` and status 200 unchanged while `engine_db=` is not `ok`; temp root file listing identical before and after), fixture cases in `ad-ops.test.ts` and `ai-digest-run.test.ts` (problems unchanged by the new lines)
+- Red first, then green: `readiness.test.ts` (both `ok` lines on a temp root at full version; an injected uncoded throw → `engine_db=other` with `ready=` and status unchanged; no engine root → `not_configured`; `engine_db=DB_TOO_OLD` with a short track; `runs_db=missing`; `ready=yes` and status 200 unchanged while `engine_db=` is not `ok`; temp root file listing identical before and after), fixture cases in `ad-ops.test.ts` and `ai-digest-run.test.ts` (problems unchanged by the new lines)
 - Deliberate break: let `engine_db` other than `ok` set `ready=no` → the "ready unchanged" case red (meta-check: proves the informational rule that keeps old `prod-verify` checkouts from rolling back)
 - Gate counts: Vitest = baseline files unchanged, tests baseline + new cases; local gate green including `pnpm exec playwright test` (25 passed, `portal-readiness.anon.spec.ts` with the two new lines); smoke 3100 passes
 - Image smoke (sandbox disabled, Docker): `docker build --platform linux/amd64 -t ai-digest:local . && scripts/image-smoke.sh ai-digest:local` ends `ALL PASSED`; deliberate break: drop the `runs_db=` line in `checkReadiness`, rebuild → the readiness assertion fails (restore)
@@ -289,8 +298,9 @@ stops accepting `ready=unsupported`, alarms on a portal disabled after setup, an
 **File**: `deploy/ops/ad-deploy-root` (`write_env`), `deploy/ops/ad-deploy.test.ts`, `deploy/ops/install-ops.sh`, `deploy/ops/install-ops.test.sh`
 
 **Intent**: `write_env` appends `<epoch> <sha40>` to `$APP_DIR/deploy-history` (root-owned 0644, tmp + `mv -f`, inside
-the deploy lock) only when the sha is not already listed; the installer seeds it from `deploy.env` `APP_TAG` only when
-the file is absent and `APP_TAG` is a full sha (idempotent: the "second run: no changes" check still passes).
+the deploy lock) only when the sha is not already listed; the installer seeds it, only when the file is absent, from
+`deploy.env` `PREV_TAG` then `APP_TAG` (each only when a full 40-hex sha; `PREV_TAG` skipped when equal to `APP_TAG`;
+idempotent: the "second run: no changes" check still passes). See Critical Implementation Details (plan-review F1).
 
 **Contract**: file format: one `^[0-9]{1,12} [0-9a-f]{40}$` line per first-seen sha, oldest first; any other line is
 ignored by the reader. A rollback (`PREV_TAG` re-deploy) appends nothing.
@@ -310,6 +320,10 @@ ignored by the reader. A rollback (`PREV_TAG` re-deploy) appends nothing.
   `unknown`); after the portal line, when readiness was read, print `run: mode=check engine_db=<w> runs_db=<w>` and
   `check_fail engine-db` / `check_fail runs-db` for anything but `ok` or `unknown`.
 
+- Follow-up `portal-proc-lookup` #1 (Trigger "the next edit of `deploy/systemd/ai-digest-run.test.ts`" fires here):
+  the `afterAll` of describe "the lookup run against fixture /proc trees" removes only the `mkdtempSync` dirs this run
+  created (kept in an array), not every `lookupfx-*` entry of `tmpdir()`.
+
 **Contract**: the existing portal line format (ending `ready=<…> problems=<…>`) unchanged; new reason tokens
 `older-image`, `portal-after-setup`, `engine-db`, `runs-db` match `src/core/run-record-run.ts` `TOKEN`; the `unsupported`
 → exit 0 test over `READINESS_FIXTURES` flips to exit ≥ 1 for the wrapper only (`ad-ops.test.ts` unchanged).
@@ -320,7 +334,7 @@ ignored by the reader. A rollback (`PREV_TAG` re-deploy) appends nothing.
 
 **Intent**: Polish intro naming all check reasons: „Kontrola: digest nie wyszedł, brak udanego codziennego runu od ponad
 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony
-— powody w linii `run: mode=check` poniżej.” Runbook: the history file (§ 13), the new check words and tokens (§ 15),
+— powody w linii `run: mode=check` poniżej.” Runbook: the history file (§ 13; § 15: reinstall only after a verified forward deploy, so the seed order holds), the new check words and tokens (§ 15),
 and § 16 retirement: „remove `portal.env`” as the quiet path after `systemctl disable --now`.
 
 **Contract**: subject unchanged; the intro is the only text change.
@@ -329,11 +343,11 @@ and § 16 retirement: „remove `portal.env`” as the quiet path after `systemc
 
 #### Automated Verification:
 
-- Red first, then green: `ad-deploy.test.ts` (first deploy appends; re-deploy of a listed sha appends nothing; a rollback to `PREV_TAG` leaves the newest unchanged), `ai-digest-run.test.ts` (`deploy=older … newest=` with exit ≥ 1 and reason `older-image`; `deploy=current`; missing and garbage history → `deploy=unknown`, no reason; `ready=unsupported` → exit ≥ 1 reason `portal`; `portal.env` present + not enabled → `after-setup` + reason; absent → no alarm; `engine_db=DB_TOO_OLD` → reason `engine-db`; no engine lines → `unknown`, no reason), `run-notify-failure.test.ts` (new intro)
+- Red first, then green: `ad-deploy.test.ts` (first deploy appends; re-deploy of a listed sha appends nothing; a rollback to `PREV_TAG` leaves the newest unchanged, also starting from a history holding only the installer's seed `PREV_TAG`,`APP_TAG`), `ai-digest-run.test.ts` (`deploy=older … newest=` with exit ≥ 1 and reason `older-image`; `deploy=current`; missing and garbage history → `deploy=unknown`, no reason; `ready=unsupported` → exit ≥ 1 reason `portal`; `portal.env` present + not enabled → `after-setup` + reason; absent → no alarm; `engine_db=DB_TOO_OLD` → reason `engine-db`; no engine lines → `unknown`, no reason), `run-notify-failure.test.ts` (new intro)
 - Compatibility test: `deploy/ops/ad-ops.test.ts` passes unchanged against every `READINESS_FIXTURES` row (the server's `ad-ops-root` parser) and `scripts/prod-verify.test.ts` passes unchanged
 - Deliberate break: make `write_env` append on every deploy → the rollback case red (meta-check: proves a rollback cannot become the newest sha, the whole point of the alarm)
 - Shellcheck (sandbox disabled): the `git ls-files … | xargs -0 docker run … koalaman/shellcheck:v0.11.0` command of `AGENTS.md` exits 0
-- Installer container test (sandbox disabled): `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED` with a seeded history file asserted
+- Installer container test (sandbox disabled): `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED` with a seeded history file asserted (two lines, `PREV_TAG` then `APP_TAG`, from a test `deploy.env` carrying both)
 - Gate counts: Vitest files unchanged, tests baseline + new cases; local gate green (E2E skipped: `Full e2e in phase gate: no`)
 
 #### Manual Verification:
@@ -341,7 +355,7 @@ and § 16 retirement: „remove `portal.env`” as the quiet path after `systemc
 - [reviewer] Every new check word comes from a fixed set or is a validated 12-hex prefix; no raw readiness or history text reaches a line; the `mode_check` time-budget comment still sums to ≤ 600 s
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <40-hex PR head sha> ops-check` has `PASS: systemd units installed and verified`, `PASS: second run: no changes` and `ALL PASSED` (all seen in `scripts/ci-local.sh --log 682c8ce32680b7497a77b9901e5f2c2fc5fcf231 ops-check`)
 - [human] Decision against the owner's literal "older than the head of `main`": the server compares with the newest sha it ever deployed (no GitHub access on the box); confirm or ask for a GitHub-side check
-- [human] After the verified deploy, re-run `install-ops.sh` (runbook § 15) and confirm `/opt/ai-digest/deploy-history` holds the production sha; the next check prints `deploy=current` and, with the portal enabled, `engine_db=ok runs_db=ok`
+- [human] After the verified deploy, re-run `install-ops.sh` (runbook § 15) and confirm `/opt/ai-digest/deploy-history` holds `PREV_TAG` then the production sha (reinstall only after a verified forward deploy, never right after a rollback); the next check prints `deploy=current` and, with the portal enabled, `engine_db=ok runs_db=ok`
 
 ---
 
@@ -379,8 +393,10 @@ runs' failures only).
 
 **File**: `src/core/status/runs.ts`, `src/core/status/runs.test.ts`, `src/app/dashboard/run-summary.tsx`, `src/app/page.tsx` (passes `now` if not already), `change.md` (DESIGN-GAP note)
 
-**Intent**: `RunView` gains `stale: boolean` from a pure rule with `now` injected: daily ended > 26 h ago, friday or
-check > 8 days. `RunLine` adds one detail line with the existing warning icon: „Brak nowszego przebiegu — zapis
+**Intent**: `RunView` gains `stale: boolean` from a pure rule with `now` injected: daily ended > 30 h ago, friday or
+check > 8 days. 30 h = 24 h cadence + `ai-digest-daily.service` `TimeoutStartSec=3h` + the 30 min `lock 1800` wait +
+slack: the previous row is measured from its `ended_at`, so a short run followed by a long one must not read as stale
+while the long one is still running (plan-review F2; 26 h would mark it stale for up to ~1.5 h every such day). `RunLine` adds one detail line with the existing warning icon: „Brak nowszego przebiegu — zapis
 przebiegów mógł się zatrzymać” (DESIGN-GAP comment + `change.md` row). Lock-busy rows are shown as the latest run
 (decision below); no `latestByMode` filter.
 
@@ -391,7 +407,7 @@ przebiegów mógł się zatrzymać” (DESIGN-GAP comment + `change.md` row). Lo
 
 #### Automated Verification:
 
-- Red first, then green: `ai-digest-run.test.ts` (`STUB_FLOCK_EXIT=1` in each mode → a `record-run` call with reasons `…,lock-busy,wrapper`; an injected wrapper error records once; a failing record stub prints `cause=SQLITE_BUSY` for `… | SQLITE_BUSY` and `cause=other` for a message, writes the stamp, and the next check alarms `record-failed`; a later `record=ok` removes the stamp), `runs.test.ts` (`isStale` at 25 h/27 h daily, 7 d/9 d friday and check, invalid date)
+- Red first, then green: `ai-digest-run.test.ts` (`STUB_FLOCK_EXIT=1` in each mode → a `record-run` call with reasons `…,lock-busy,wrapper`; an injected wrapper error records once; a failing record stub prints `cause=SQLITE_BUSY` for `… | SQLITE_BUSY` and `cause=other` for a message, writes the stamp, and the next check alarms `record-failed`; a later `record=ok` removes the stamp), `runs.test.ts` (`isStale` at 29 h/31 h daily, 7 d/9 d friday and check, invalid date)
 - Deliberate break: set `RUN_STARTED` after `lock` again → the lock-busy record case red (meta-check: the test must go red because no record is made, not because of the reason token — assert both)
 - Shellcheck and installer container test as in Phase 3 (sandbox disabled), both exit 0 / `ALL PASSED`
 - Gate counts: Vitest files unchanged, tests baseline + new cases; local gate green including `pnpm exec playwright test` (25 passed: no seeded line is stale yet); smoke 3100 passes
@@ -435,7 +451,8 @@ shape), else cut as today. Portal tail stays 20 lines.
 
 **File**: `.github/workflows/deploy.yml`, `scripts/prod-deploy.sh` (`wait` loop and rollback loop), `scripts/prod-deploy.test.ts`
 
-**Intent**: The `Deploy` step tees `ad-deploy` output (keeping its exit code) and exports the `portal=` line as a job
+**Intent**: The `Deploy` step tees `ad-deploy` output (keeping the `ssh` exit code: Actions' default `bash -e {0}` has
+no `pipefail`, so take `${PIPESTATUS[1]}` or write to a file and `cat` it; plan-review F5) and exports the `portal=` line as a job
 output; a new job `portal` (`needs: deploy`, `if: needs.deploy.result == 'success'`) fails with `::error::` when the
 line is `portal=restarted health=<x>` with `x ≠ healthy`, passes on `healthy` or `portal=not-active`, and warns when
 the line is missing (old server script). `prod-deploy.sh`: a completed run whose conclusion is `failure` but whose
@@ -552,6 +569,18 @@ maintainer's reinstall.
   and the alarm would stay quiet until the next forward deploy.
 - Image smoke's engine root may lack `runs.db`; Phase 2 pins the word it really answers.
 
+## Known risks
+
+- (plan-review F7) `isClassifiable` keys on a well-formed code, so a SQL bug in a reader query (`SQLITE_ERROR` "no such
+  column") still renders „unavailable” instead of reaching the error boundary; it is logged with its code
+  (`engine_db=unavailable code=SQLITE_ERROR`) and visible in `ad-ops runs` after Phase 5. Narrowing it would hide a real
+  schema drift between engine and portal images.
+- (plan-review F8) `engine_db=DB_TOO_OLD` is a Friday alarm: a deploy that ships an engine migration and lands on a
+  Friday between the 05:00 daily run and the 09:15 check alarms once until the next daily run migrates the database.
+- (plan-review F1 residual) The history cannot order a rollback to a sha older than `PREV_TAG` that this server never
+  recorded (it would become "newest"), nor a reinstall done while production is rolled back (seed order then wrong).
+  The runbook § 15 step says reinstall only after a verified forward deploy.
+
 ## Autonomous decisions
 
 - **Phases 1+2 of the research merged; 6 phases total (5 tdd + 1 e2e).** Rejected: 7 thin phases. Why: the rethrow is
@@ -575,7 +604,7 @@ maintainer's reinstall.
 - **OB-82 as a separate `portal` job plus `prod-deploy.sh` accepting a failed run whose `deploy` job succeeded.**
   Rejected: failing inside `Verify` (job `deploy` → `deploy_job_ok` false → live deploy hidden, exit 3 lost). Would
   change: `wait` rewritten to rely on `deploy_job_ok` alone.
-- **Thresholds** daily 26 h, weekly 8 d, record failure 7 d (change.md P3). Would change: owner thresholds or a false
+- **Thresholds** daily 30 h (plan-review F2 raised change.md P3's 26 h: 3 h daily timeout + 30 min lock wait), weekly 8 d, record failure 7 d (change.md P3). Would change: owner thresholds or a false
   alarm after a normal deploy.
 - **DESIGN-GAP copy** chosen here (error page, stale line), neutral Polish. Would change: owner copy.
 - **No `cmd_status` key**, so db-offsite-backup #4 stays deferred. Would change: a need for the older-image fact in `ad-ops status`.
