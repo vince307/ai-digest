@@ -45,7 +45,7 @@ export function ItemRow({ item }: { item: ItemView }) {
       <div className="min-w-0">
         <Link
           href={href}
-          className="line-clamp-2 text-small font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline"
+          className="line-clamp-2 text-small font-semibold wrap-anywhere underline-offset-4 hover:underline"
         >
           {item.title}
         </Link>

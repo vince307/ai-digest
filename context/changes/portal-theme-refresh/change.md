@@ -1,7 +1,7 @@
 ---
 change_id: portal-theme-refresh
 title: Nowy wygląd portalu: dwa motywy z przełącznikiem i boczny pasek nawigacji
-status: implementing
+status: impl_reviewed
 created: 2026-11-14
 updated: 2026-11-15
 archived_at: null
@@ -22,3 +22,5 @@ Kontrakt (/10x-ui):
 Follow-upy dla następnej zmiany (Materiały, decyzja właściciela 2026-11-15):
 - `max-w-[68ch]` (szerokość czytanego tekstu, 7 miejsc: `item-detail.tsx` ×6, `primitives.tsx` ×1) → token kontenera; dziś wyjątek w `scripts/ui-literals.test.ts`.
 - Siatka `item-row.tsx` (`min-h-[76px]`, `grid-cols-[80px_…]`, `h-[45px]`) → tokeny przy kartach wierszy; dziś wyjątki w tym samym teście.
+- Dwa zestawy ikon (`src/app/dashboard/icons.tsx` i `src/components/reading-desk/icons.tsx`, oba z trójkątem ostrzeżenia) → scalić w `reading-desk/icons.tsx` (impl-review F5).
+- `EmptyState` daje `h3` tuż pod `h1` strony w kartach bez tytułu → poziom nagłówka jako prop (impl-review F6).

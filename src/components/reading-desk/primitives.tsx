@@ -68,10 +68,7 @@ export function StatTile({
     <div className="flex flex-col gap-2 rounded-2xl border bg-surface p-5 shadow-card">
       <p className="text-small text-text-muted">{label}</p>
       <p
-        className={cn(
-          "font-display text-display font-semibold [overflow-wrap:anywhere] tabular-nums",
-          muted && "text-text-muted",
-        )}
+        className={cn("font-display text-display font-semibold wrap-anywhere tabular-nums", muted && "text-text-muted")}
       >
         {value}
       </p>

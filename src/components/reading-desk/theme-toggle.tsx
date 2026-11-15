@@ -1,9 +1,10 @@
 "use client";
 // The theme switcher of the app shell. Both labels are rendered and the `dark:` variant hides the wrong one
 // (`display: none`, so it is outside the accessibility tree): the server and the client render the same markup and
-// no React state depends on the theme. JavaScript runs only on click (swap the class on <html>, store the choice)
-// and, in development, in the layout effect that re-applies the stored theme after the Strict Mode remount
-// (Next guide „Preventing flash before hydration”, „Re-applying attributes in development”).
+// no React state depends on the theme. JavaScript runs on click (swap the class on <html>, store the choice) and in
+// a layout effect on every mount that re-applies the stored theme: needed after the Strict Mode remount in development
+// (Next guide „Preventing flash before hydration”, „Re-applying attributes in development”); in production it repeats
+// what the head script did and keeps a navigation in step with a choice made in another tab.
 import { useLayoutEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

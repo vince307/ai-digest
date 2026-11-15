@@ -95,7 +95,11 @@ interface Built {
   summary: Summary | null;
 }
 
-/** The label of a video whose channel is in neither the handle cache nor `sources.yaml`. */
+/**
+ * The label of a video whose channel id is unknown to a non-empty handle cache (`channels.json`). The cache is never
+ * pruned, so a channel removed from `sources.yaml` keeps its handle: the label marks a channel the cache never saw.
+ * A row keyed by a `sources.yaml` handle (written before `source_id` became the channel id, bbbcf92) keeps the handle.
+ */
 export const REMOVED_SOURCE_LABEL = "Usunięte źródło";
 
 /**

@@ -342,6 +342,14 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 - Follow-upy 9–12: `context/archive/2026-11-13-item-browse-and-page/follow-ups/review-fixes.md` na gałęzi `docs/human-decisions-2026-11-14` (PR #74)
 - Wzorzec bramki: `context/archive/2026-11-13-item-browse-and-page/reviews/visual-review.md`
 
+## Odstępstwa
+
+Zapisane po przeglądzie implementacji (`reviews/impl-review.md`, F3):
+- `src/components/reading-desk/theme-script.tsx`: wariant z przewodnika Next to komponent kliencki z `type` zależnym od środowiska (`text/javascript` na serwerze, `text/plain` u klienta). Dlatego ma drugi `suppressHydrationWarning`, na `<script>`. Plan dopuszczał wyjątek tylko na `<html>`.
+- `src/components/reading-desk/theme-toggle.tsx`: poza kliknięciem przy każdym montowaniu działa `useLayoutEffect`, który ponownie nakłada zapisany motyw. W dev jest potrzebny po remoncie Strict Mode; w produkcji tylko powtarza skrypt w `<head>` i nie ustawia stanu React.
+- `src/core/status/format.ts`: nowy `formatWarsawShortDay` („pt, 20 lis”) z testem dla kafelka „Następny digest” zamiast planowanego `formatWarsawDay`. To czysty formatter, nie logika silnika.
+- `src/proxy.ts`: z matchera usunięty `reading-desk-mark.svg` razem z plikiem (zalecenie z `visual-review.md`). Logika bramki bez zmian.
+
 ## Progress
 
 > Convention: `- [ ]` pending, `- [x]` done. Append ` — <commit sha>` when a step lands. Do not rename step titles. See `references/progress-format.md`.

@@ -129,7 +129,7 @@ export function ItemDetailView({ item }: { item: ItemDetail }) {
         <p className="text-small text-text-muted">
           {kind} · {item.source} · {formatWarsawDate(item.publishedAt)}
         </p>
-        <h1 className="mt-2 max-w-[68ch] font-display text-h2 [overflow-wrap:anywhere] sm:text-h1">{item.title}</h1>
+        <h1 className="mt-2 max-w-[68ch] font-display text-h2 wrap-anywhere sm:text-h1">{item.title}</h1>
         {item.verdict !== "none" && (
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <VerdictBadge verdict={item.verdict} />
@@ -164,7 +164,7 @@ export function ItemDetailView({ item }: { item: ItemDetail }) {
           </summary>
           {/* DESIGN-GAP 3: „tylko fragment wpisu” marks a post whose stored text is a fragment. */}
           {!item.text.complete && <p className="mb-2 text-small text-text-muted">tylko fragment wpisu</p>}
-          <div className="max-w-[68ch] [overflow-wrap:anywhere] whitespace-pre-wrap">{item.text.text}</div>
+          <div className="max-w-[68ch] wrap-anywhere whitespace-pre-wrap">{item.text.text}</div>
         </details>
       )}
     </article>

@@ -10,11 +10,13 @@ const PATTERNS: RegExp[] = [
   // Hex colours (#fff, #ffff, #ffffff, #ffffffff); not HTML entities like &#8212;.
   /(?<![&\w])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g,
   // Colour functions.
-  /\b(?:rgba?|hsla?|oklch|oklab|color-mix)\(/g,
+  /\b(?:rgba?|hsla?|hwb|lab|lch|oklch|oklab|color|color-mix)\(/g,
   // Tailwind palette colour classes (bg-blue-500, text-zinc-400/50, bg-white).
-  /\b(?:bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|decoration|divide|placeholder|caret|accent|shadow)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|black|white)\b/g,
+  /\b(?:bg|text|border(?:-[trblxyse])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|decoration|divide|placeholder|caret|accent|shadow)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|mist|olive|taupe)-\d{2,3}|black|white)\b/g,
   // Bracketed arbitrary values (w-[76px], p-[1.5rem], bg-[#fff]); variants like data-[state=open]: are not values.
   /[\w-]+-\[[^\]\s]+\](?!:)/g,
+  // Bare arbitrary properties ([overflow-wrap:anywhere]); a variant like [&>svg]: is not one.
+  /(?<=^|[\s"'`:])\[[a-z-]+:[^\]\s]+\](?!:)/g,
 ];
 
 // Known literals, each with its reason. A stale entry fails the test too.
