@@ -647,12 +647,12 @@ maintainer's reinstall.
 
 #### Automated
 
-- [ ] 3.1 Red first, then green: ad-deploy history, wrapper check words, notify-failure intro
-- [ ] 3.2 Compatibility test: ad-ops.test.ts and prod-verify.test.ts pass unchanged over all readiness fixtures
-- [ ] 3.3 Deliberate break: write_env appends every deploy → rollback case red, restored
-- [ ] 3.4 Shellcheck exits 0
-- [ ] 3.5 Installer container test ALL PASSED with the seeded history asserted
-- [ ] 3.6 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 3.1 Red first, then green: ad-deploy history, wrapper check words, notify-failure intro — e1953e2
+- [x] 3.2 Compatibility test: ad-ops.test.ts and prod-verify.test.ts pass unchanged over all readiness fixtures — e1953e2
+- [x] 3.3 Deliberate break: write_env appends every deploy → rollback case red, restored — e1953e2
+- [x] 3.4 Shellcheck exits 0 — e1953e2
+- [x] 3.5 Installer container test ALL PASSED with the seeded history asserted — e1953e2
+- [x] 3.6 Gate counts baseline + delta; local gate green (E2E skipped) — e1953e2
 
 #### Manual
 
