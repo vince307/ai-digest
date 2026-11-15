@@ -19,3 +19,13 @@ example `Error response from daemon`) or to `docker: error` when a real line sho
 
 Trigger: the next edit of `cmd_runs`, or the first `docker:` line in `ssh ad-ops runs` that carries anything but a fixed
 Docker phrase.
+
+## F6 — `onRequestError` fires once per error digest per server process (visual gate 2026-11-15)
+
+On the standalone build (Next 16.4.6) the same temporary render throw, requested 4–8 times, gave Next's own `⨯ Error`
+line on every request but only one `portal: request_error … digest=<d>` line per distinct digest (`src/instrumentation.ts`
+`onRequestError` → `src/core/portal/request-error.ts` `logRequestError`; the function itself has no dedup). A recurring
+error stays visible once per process, but its repeat count is not in the `portal:` lines. Not a defect of this slice;
+record only. A fix would count repeats from Next's `⨯` lines or document the behaviour in the runbook § 16.
+
+Trigger: an alert or report that needs the number of failing requests, or a Next upgrade that changes `onRequestError`.

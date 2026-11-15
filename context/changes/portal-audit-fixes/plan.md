@@ -627,7 +627,7 @@ maintainer's reinstall.
 
 - [x] 1.5 [reviewer] proxy.ts not in diff, itemExists safe; no message/path/URL in any log line — impl-review
 - [x] 1.6 [reviewer] DESIGN-GAP comments and change.md row; no AppShell or src/core import in error files — impl-review
-- [ ] 1.7 [visual] Error page states (/, /login, global-error) light and dark, desktop and ~400 px
+- [x] 1.7 [visual] Error page states (/, /login, global-error) light and dark, desktop and ~400 px — visual gate, 3f30b81
 
 ### Phase 2: Readiness reports the engine databases
 
@@ -673,7 +673,7 @@ maintainer's reinstall.
 #### Manual
 
 - [x] 4.5 [reviewer] Only the validated cause word printed; cleanup cannot record twice — impl-review
-- [ ] 4.6 [visual] Run summary with and without a stale Piątkowy line, light and dark, desktop and ~400 px
+- [x] 4.6 [visual] Run summary with and without a stale Piątkowy line, light and dark, desktop and ~400 px — visual gate
 - [ ] 4.7 [human] After the reinstall, record=ok lines in ad-ops runs and a recorded lock-busy run if one occurs
 
 ### Phase 5: `ad-ops runs` and the Deploy portal gate; seam sweep
