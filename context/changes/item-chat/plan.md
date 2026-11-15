@@ -805,9 +805,9 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Automated
 
-- [x] 5.1 ui-literals green; seam-sweep greps clean
-- [x] 5.2 Deliberate break: route abort unwired → route abort case red, restored
-- [x] 5.3 Gate counts unchanged from Phase 4; local gate green incl. full E2E (26 passed) and smoke 3100; ports free
+- [x] 5.1 ui-literals green; seam-sweep greps clean — 818ceaa
+- [x] 5.2 Deliberate break: route abort unwired → route abort case red, restored — 818ceaa
+- [x] 5.3 Gate counts unchanged from Phase 4; local gate green incl. full E2E (26 passed) and smoke 3100; ports free — 818ceaa
 
 #### Manual
 
