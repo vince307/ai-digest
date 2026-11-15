@@ -149,11 +149,12 @@ describe("pause and turn count", () => {
     expect(readPause(env, at(61_000))?.until).toBe(at(120_000).toISOString());
   });
 
-  it("counts user messages since a moment", () => {
+  it("counts assistant rows since a moment", () => {
     const t = createThread(env, "item-1", "A", at(0));
-    appendUserMessage(env, t, "1", at(100));
-    appendUserMessage(env, t, "2", at(200));
-    appendUserMessage(env, t, "3", at(300));
+    for (const [i, ms] of [100, 200, 300].entries()) {
+      const u = appendUserMessage(env, t, String(i), at(ms));
+      startAssistantMessage(env, t, u, null, at(ms));
+    }
     expect(countTurnsSince(env, at(150))).toBe(2);
   });
 });

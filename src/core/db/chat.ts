@@ -191,12 +191,12 @@ export function readPause(env: Env, now: Date): Pause | null {
   return row ?? null;
 }
 
-/** Number of user messages created at or after `since`. */
+/** Number of assistant rows (one per started turn, regenerations included) created at or after `since`. */
 export function countTurnsSince(env: Env, since: Date): number {
   const db = readHandle(env);
   if (!db) return 0;
   return (
-    db.prepare("SELECT count(*) AS n FROM messages WHERE role = 'user' AND created_at >= ?").get(iso(since)) as { n: number }
+    db.prepare("SELECT count(*) AS n FROM messages WHERE role = 'assistant' AND created_at >= ?").get(iso(since)) as { n: number }
   ).n;
 }
 

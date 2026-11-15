@@ -1,0 +1,258 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  appendUserMessage,
+  createThread,
+  finishAssistantMessage,
+  readThread,
+  setPause,
+  settleStale,
+  startAssistantMessage,
+  TURN_MAX_MS,
+  updateAssistantContent,
+  type ChatReason,
+  type MessageStatus,
+  type ThreadView,
+} from "../db/chat";
+import type { LogDeps } from "../portal/log";
+import { readItem, type ItemResult } from "../status/items";
+import { CHAT_MODEL, childEnv, createChatAgent, type ChatAgent, type ChatOutcome } from "./agent";
+import { buildChatInput, ChatContextError, historyFromTurns, type HistoryMessage } from "./context";
+import { chatAvailability, runActiveMarker, type Refusal } from "./guards";
+import { chatQueryFor, type QuerySourceDeps } from "./query-source";
+
+type Env = Record<string, string | undefined>;
+
+const PROMPT_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "prompts", "chat.md");
+const TITLE_CHARS = 60;
+const PERSIST_EVERY_MS = 1000;
+const POLL_MS = 15_000;
+const FALLBACK_PAUSE_MS = 5 * 3600_000;
+
+export type TurnEvent =
+  | { type: "meta"; threadId: number; messageId: number; turnId: string }
+  | { type: "delta"; text: string }
+  | { type: "done" }
+  | { type: "stopped"; reason: string }
+  | { type: "paused"; reason: string; until?: Date }
+  | { type: "error"; reason: string };
+
+export interface TurnRequest {
+  itemId: string;
+  threadId?: number;
+  question?: string;
+  /** The user message whose answer is generated again (no new user row). */
+  regenerateOf?: number;
+}
+export type TurnRefusal = Refusal | "unavailable" | "invalid";
+export type TurnResult =
+  | { state: "busy" }
+  | { state: "refused"; refusal: TurnRefusal; until?: Date }
+  | { state: "finished"; status: Exclude<MessageStatus, "streaming">; reason: ChatReason | null; threadId: number; messageId: number };
+
+export interface TurnDeps {
+  now?: () => Date;
+  readItem?: (env: Env, id: string, now: Date) => ItemResult;
+  /** Tests inject the agent; production builds it from `chatQueryFor`. */
+  agent?: ChatAgent;
+  claudeExecutable?: string | null;
+  prompt?: { text: string };
+  /** The request's abort signal (a lost connection). */
+  signal?: AbortSignal;
+  pollMs?: number;
+  queryDeps?: QuerySourceDeps;
+  log?: LogDeps;
+}
+
+interface Active {
+  id: string;
+  controller: AbortController;
+  end: { status: Exclude<MessageStatus, "streaming" | "complete">; reason: ChatReason } | null;
+}
+let active: Active | null = null;
+
+/** The id of the turn running in this process, or null. */
+export function activeTurn(): string | null {
+  return active?.id ?? null;
+}
+
+/** Aborts the running turn with the reason `stopped`; false when `turnId` is not the running turn. */
+export function stopTurn(turnId: string): boolean {
+  if (!active || active.id !== turnId || active.end) return false;
+  end(active, "stopped", "stopped");
+  return true;
+}
+
+function end(turn: Active, status: NonNullable<Active["end"]>["status"], reason: ChatReason): void {
+  if (turn.end) return;
+  turn.end = { status, reason };
+  turn.controller.abort();
+}
+
+/**
+ * The one engine operation behind a chat turn: guards, thread and rows, the agent stream, a fixed end reason. One
+ * turn per process; a limit reply writes the pause and is never retried.
+ */
+export async function runChatTurn(env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps = {}): Promise<TurnResult> {
+  if (active) return { state: "busy" };
+  const turn: Active = { id: randomUUID(), controller: new AbortController(), end: null };
+  active = turn;
+  try {
+    return await execute(turn, env, req, (e) => {
+      try {
+        emit(e);
+      } catch {
+        // the client is gone; the turn still ends and is stored
+      }
+    }, deps);
+  } finally {
+    active = null;
+  }
+}
+
+function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date): TurnResult {
+  if (refusal === "run_active" || refusal === "window" || refusal === "paused" || refusal === "budget") {
+    emit({ type: "paused", reason: refusal, ...(until ? { until } : {}) });
+  } else {
+    emit({ type: "error", reason: refusal });
+  }
+  return { state: "refused", refusal, ...(until ? { until } : {}) };
+}
+
+async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps): Promise<TurnResult> {
+  const clock = deps.now ?? (() => new Date());
+  const startedAt = clock();
+  settleStale(env, startedAt);
+
+  const found = (deps.readItem ?? ((e, id, n) => readItem(e, id, n)))(env, req.itemId, startedAt);
+  if (found.state === "not_found") return refuse(emit, "no_context");
+  if (found.state !== "ok") return refuse(emit, "unavailable");
+  const item = found.item;
+
+  const source = deps.agent ? null : chatQueryFor(env, deps.queryDeps);
+  const fake = source?.mode === "fake";
+  const claudeExecutable = deps.claudeExecutable !== undefined ? deps.claudeExecutable : fake ? null : undefined;
+  const avail = chatAvailability(env, item, startedAt, { claudeExecutable, fake, log: deps.log });
+  if (avail.state !== "ok") return refuse(emit, avail.state, avail.until);
+
+  // Request shape, thread and history.
+  let view: ThreadView | null = null;
+  if (req.threadId !== undefined) {
+    view = readThread(env, req.threadId, startedAt);
+    if (!view || view.thread.itemId !== req.itemId) return refuse(emit, "invalid");
+  }
+  let question: string;
+  let history: HistoryMessage[] = [];
+  let userId: number | null = null;
+  if (req.regenerateOf !== undefined) {
+    const at = view?.turns.findIndex((t) => t.user.id === req.regenerateOf) ?? -1;
+    if (!view || at < 0) return refuse(emit, "invalid");
+    question = view.turns[at].user.content;
+    history = historyFromTurns(view.turns.slice(0, at));
+    userId = req.regenerateOf;
+  } else {
+    question = (req.question ?? "").trim();
+    if (!question) return refuse(emit, "invalid");
+    if (view) history = historyFromTurns(view.turns);
+  }
+
+  let input: { systemPrompt: string; prompt: string };
+  try {
+    const prompt = deps.prompt ?? { text: readFileSync(PROMPT_PATH, "utf8") };
+    input = buildChatInput(item, history, question, prompt);
+  } catch (e) {
+    if (e instanceof ChatContextError) return refuse(emit, "no_context");
+    throw e;
+  }
+  const agent =
+    deps.agent ??
+    (source ? createChatAgent({ query: source.query, claudeExecutable: claudeExecutable ?? null, env: childEnv(env) }) : null);
+  if (!agent) return refuse(emit, "disabled");
+
+  const threadId =
+    view?.thread.id ?? createThread(env, req.itemId, question.replace(/\s+/g, " ").trim().slice(0, TITLE_CHARS), clock());
+  if (userId === null) userId = appendUserMessage(env, threadId, question, clock());
+  const messageId = startAssistantMessage(env, threadId, userId, CHAT_MODEL, clock());
+  emit({ type: "meta", threadId, messageId, turnId: turn.id });
+
+  // Abort sources: the caller's signal, the turn limit and the run-active marker (stopTurn is the fourth).
+  const onSignal = () => end(turn, "interrupted", "disconnected");
+  if (deps.signal?.aborted) onSignal();
+  else deps.signal?.addEventListener("abort", onSignal, { once: true });
+  const maxTimer = setTimeout(() => end(turn, "error", "error"), TURN_MAX_MS);
+  const poll = setInterval(() => {
+    if (runActiveMarker(env, clock(), deps.log)) end(turn, "paused", "run_active");
+  }, deps.pollMs ?? POLL_MS);
+
+  let text = "";
+  let lastPersist = clock().getTime();
+  const onDelta = (t: string) => {
+    text += t;
+    emit({ type: "delta", text: t });
+    const n = clock().getTime();
+    if (n - lastPersist < PERSIST_EVERY_MS) return;
+    lastPersist = n;
+    try {
+      updateAssistantContent(env, messageId, text, clock());
+    } catch {
+      // best effort; the final write below is the one that counts
+    }
+  };
+
+  let outcome: ChatOutcome;
+  try {
+    outcome = await agent({ ...input, signal: turn.controller.signal, onDelta });
+  } catch (e) {
+    outcome = { kind: "error", text, reason: e instanceof Error ? e.name : "error" };
+  } finally {
+    clearTimeout(maxTimer);
+    clearInterval(poll);
+    deps.signal?.removeEventListener("abort", onSignal);
+  }
+
+  const finish = (status: Exclude<MessageStatus, "streaming">, reason: ChatReason | null): TurnResult => {
+    finishAssistantMessage(env, messageId, status, reason, outcome.text, clock());
+    return { state: "finished", status, reason, threadId, messageId };
+  };
+
+  // An abort of ours decides the end of a turn the agent reported as stopped or failed; a limit or a complete reply wins.
+  if (turn.end && (outcome.kind === "stopped" || outcome.kind === "error")) {
+    const { status, reason } = turn.end;
+    const result = finish(status, reason);
+    if (reason === "run_active") emit({ type: "paused", reason });
+    else if (reason === "error") emit({ type: "error", reason });
+    else emit({ type: "stopped", reason });
+    return result;
+  }
+  switch (outcome.kind) {
+    case "complete": {
+      const result = finish("complete", null);
+      emit({ type: "done" });
+      return result;
+    }
+    case "limit": {
+      const until = outcome.resetsAt ?? new Date(clock().getTime() + FALLBACK_PAUSE_MS);
+      const result = finish("paused", "limit");
+      setPause(env, until, "limit", clock());
+      emit({ type: "paused", reason: "limit", until });
+      return result;
+    }
+    case "auth": {
+      const result = finish("error", "auth");
+      emit({ type: "error", reason: "auth" });
+      return result;
+    }
+    case "stopped": {
+      const result = finish("stopped", "stopped");
+      emit({ type: "stopped", reason: "stopped" });
+      return result;
+    }
+    default: {
+      const result = finish("error", "error");
+      emit({ type: "error", reason: "error" });
+      return result;
+    }
+  }
+}
