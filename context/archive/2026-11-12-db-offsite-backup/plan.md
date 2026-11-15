@@ -660,4 +660,4 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 - [x] 5.12 [human] First backup and first pull by hand; pull stamp fresh — zamknięty z dowodem 2026-11-14: backup ai-digest-20261114T085946Z integrity=ok kept=1; pull verified held=1 new=1 acked; /var/lib/ad-backup/last-pull świeży; `ssh ad-ops runs` z pull: list/get rc=0/ack
 - [ ] 5.13 [human] Both timers enabled; check shows backup_ok and pull_ok without alarm; second night's copy on both sides
 - [x] 5.14 [human] Live restore drill on the Mac from the Pi copy recorded in runbook § 17 — zamknięty z dowodem 2026-11-14: próba odtworzenia na Macu z kopii z Pi zapisana w runbooku § 17 krok 10
-- [ ] 5.15 [human] Roadmap records S-04/S-06 waiting for the backup rows and checks S-01 writes
+- [x] 5.15 [human] Roadmap records S-04/S-06 waiting for the backup rows and checks S-01 writes — zamknięte 2026-11-13: roadmapa (F-02 Unlocks: S-04 i S-06; strumienie B i C) zapisuje oczekiwanie; S-01 pisze tylko do portal.db, które celowo nie jest kopiowane (decyzja S-01 5.12)

@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/reading-desk/primitives";
+import { Card, EmptyState } from "@/components/reading-desk/primitives";
 import { formatWarsaw } from "../../core/status/format";
 import { runOutcome, type RunOutcome, type RunStatus, type RunView } from "../../core/status/runs";
 import { EngineState } from "@/components/reading-desk/engine-state";
@@ -6,18 +6,21 @@ import { AlertTriangle, CheckIcon, XCircle } from "./icons";
 
 // DESIGN-GAP: the kit names no run kinds or result words (SCREENS.md says "Zakończono / częściowy / błąd");
 // „Dzienny” / „Piątkowy” / „Kontrola”, „Zakończono” / „Częściowo” / „Błąd” and „Jeszcze nie uruchomiono” are chosen
-// here, with the engine's short tag in mono muted (change.md DESIGN-GAP 1).
+// here, with the image's short tag in mono muted (change.md DESIGN-GAP 1). The line shows the Polish kind word only
+// (S-03 follow-up 11: no `daily`/`friday`/`check` token).
 const KINDS = [
   { mode: "daily", label: "Dzienny" },
   { mode: "friday", label: "Piątkowy" },
   { mode: "check", label: "Kontrola" },
 ] as const;
 
-const OUTCOME: Record<RunOutcome, { word: string; Icon: typeof CheckIcon }> = {
-  done: { word: "Zakończono", Icon: CheckIcon },
-  partial: { word: "Częściowo", Icon: AlertTriangle },
-  failed: { word: "Błąd", Icon: XCircle },
+const OUTCOME: Record<RunOutcome, { word: string; Icon: typeof CheckIcon; tone: string }> = {
+  done: { word: "Zakończono", Icon: CheckIcon, tone: "text-success" },
+  partial: { word: "Częściowo", Icon: AlertTriangle, tone: "text-warning" },
+  failed: { word: "Błąd", Icon: XCircle, tone: "text-destructive" },
 };
+
+const ROW = "rounded-lg bg-surface-raised px-4 py-3";
 
 // DESIGN-GAP: the kit has no error detail lines; „Powód: <tokens>”, „Krok: <name> (exit N)” and „pominięto: <name>”
 // with a warning icon and muted text are chosen here, tokens and step names stay in English (change.md DESIGN-GAP 2).
@@ -31,27 +34,25 @@ function detailLines(run: RunView): string[] {
   return lines;
 }
 
-function RunLine({ label, mode, run }: { label: string; mode: string; run: RunView | undefined }) {
+function RunLine({ label, run }: { label: string; run: RunView | undefined }) {
   if (run === undefined) {
     return (
-      <li className="border-b py-3">
+      <li className={ROW}>
         <p className="flex flex-wrap items-baseline gap-x-3">
           <span className="font-semibold">{label}</span>
-          <span className="font-mono text-small text-text-muted">{mode}</span>
           <span className="text-text-muted">Jeszcze nie uruchomiono</span>
         </p>
       </li>
     );
   }
-  const { word, Icon } = OUTCOME[runOutcome(run)];
+  const { word, Icon, tone } = OUTCOME[runOutcome(run)];
   const details = detailLines(run);
   return (
-    <li className="border-b py-3">
+    <li className={ROW}>
       <p className="flex flex-wrap items-baseline gap-x-3">
         <span className="font-semibold">{label}</span>
-        <span className="font-mono text-small text-text-muted">{mode}</span>
-        <span className="inline-flex items-center gap-1.5">
-          <Icon />
+        <span className="inline-flex items-center gap-1.5 self-center">
+          <Icon className={`size-4 shrink-0 ${tone}`} />
           {word}
         </span>
         <span className="text-small text-text-muted">{formatWarsaw(run.endedAt)}</span>
@@ -61,7 +62,7 @@ function RunLine({ label, mode, run }: { label: string; mode: string; run: RunVi
         <ul className="mt-1 space-y-1">
           {details.map((d) => (
             <li key={d} className="flex items-center gap-1.5 text-small text-text-muted">
-              <AlertTriangle />
+              <AlertTriangle className="size-4 shrink-0 text-warning" />
               {d}
             </li>
           ))}
@@ -82,17 +83,16 @@ export function RunSummary({ runs }: { runs: RunStatus }) {
     );
   } else {
     body = (
-      <ul className="border-t">
+      <ul className="space-y-2">
         {KINDS.map((k) => (
-          <RunLine key={k.mode} label={k.label} mode={k.mode} run={runs.runs[k.mode]} />
+          <RunLine key={k.mode} label={k.label} run={runs.runs[k.mode]} />
         ))}
       </ul>
     );
   }
   return (
-    <section role="status" aria-label="Ostatnie przebiegi">
-      <h2 className="mb-2 text-small text-text-muted">Ostatnie przebiegi</h2>
+    <Card title="Ostatnie przebiegi" role="status" aria-label="Ostatnie przebiegi">
       {body}
-    </section>
+    </Card>
   );
 }

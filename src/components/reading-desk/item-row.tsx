@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { TagChip } from "@/components/ui/tag-chip";
 import { VerdictBadge } from "@/components/ui/verdict-badge";
-import type { ItemView } from "../../core/status/items";
+import { REMOVED_SOURCE_LABEL, type ItemView } from "../../core/status/items";
 import { formatDuration, formatWarsawDate } from "../../core/status/format";
 import { AlertTriangleIcon, FileTextIcon, VideoIcon } from "./icons";
 import { SourceAvatar } from "./primitives";
@@ -45,13 +45,14 @@ export function ItemRow({ item }: { item: ItemView }) {
       <div className="min-w-0">
         <Link
           href={href}
-          className="line-clamp-2 text-small font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline"
+          className="line-clamp-2 text-small font-semibold wrap-anywhere underline-offset-4 hover:underline"
         >
           {item.title}
         </Link>
         <div className="my-1 flex flex-wrap items-center gap-2 text-small text-text-muted">
           <SourceAvatar name={item.source} />
-          <span>
+          {/* S-03 follow-up 12: a removed channel keeps its raw id only in the title attribute. */}
+          <span title={item.source === REMOVED_SOURCE_LABEL ? item.sourceKey : undefined}>
             {item.source} · {kind} · {formatWarsawDate(item.publishedAt)}
           </span>
         </div>

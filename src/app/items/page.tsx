@@ -3,14 +3,11 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { EngineState } from "@/components/reading-desk/engine-state";
 import { ItemRow } from "@/components/reading-desk/item-row";
-import { NAV_LINKS } from "@/components/reading-desk/nav";
-import { EmptyState, LoadingState } from "@/components/reading-desk/primitives";
-import { TopNav } from "@/components/reading-desk/top-nav";
-import { Button } from "@/components/ui/button";
+import { AppShell } from "@/components/reading-desk/app-shell";
+import { Card, EmptyState, LoadingState } from "@/components/reading-desk/primitives";
 import { formatWeekLabel } from "../../core/status/format";
 import { countMaterials, parseItemQuery } from "../../core/status/item-query";
 import { readItemList, type ItemView } from "../../core/status/items";
-import { logout } from "../logout";
 import { Filters } from "./filters";
 import { Pager } from "./pager";
 import { requireSession } from "../session";
@@ -36,10 +33,17 @@ async function ItemList({ searchParams }: { searchParams: SearchParams }) {
   await requireSession();
   const query = parseItemQuery(await searchParams);
   const list = readItemList(process.env, query, new Date());
-  if (list.state !== "ok") return <EngineState kind={list.state} />;
+  if (list.state !== "ok")
+    return (
+      <Card>
+        <EngineState kind={list.state} />
+      </Card>
+    );
   if (list.empty === "no_items")
     return (
-      <EmptyState title="Brak materiałów" description="Pierwsze materiały pojawią się po najbliższym pobieraniu." />
+      <Card>
+        <EmptyState title="Brak materiałów" description="Pierwsze materiały pojawią się po najbliższym pobieraniu." />
+      </Card>
     );
   const filters = <Filters query={query} list={list} />;
   // DESIGN-GAP: the kit has no no-match view; this copy is chosen (change.md DESIGN-GAP 1).
@@ -47,15 +51,17 @@ async function ItemList({ searchParams }: { searchParams: SearchParams }) {
     return (
       <div>
         {filters}
-        <EmptyState
-          title="Brak materiałów dla tych filtrów"
-          description="Wybierz inny tydzień lub usuń filtr źródła."
-          action={
-            <Link href="/items" className="inline-flex min-h-11 items-center text-small underline underline-offset-4">
-              Wyczyść filtry
-            </Link>
-          }
-        />
+        <Card>
+          <EmptyState
+            title="Brak materiałów dla tych filtrów"
+            description="Wybierz inny tydzień lub usuń filtr źródła."
+            action={
+              <Link href="/items" className="inline-flex min-h-11 items-center text-small underline underline-offset-4">
+                Wyczyść filtry
+              </Link>
+            }
+          />
+        </Card>
       </div>
     );
   return (
@@ -82,24 +88,17 @@ async function ItemList({ searchParams }: { searchParams: SearchParams }) {
 
 export default function Items({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <>
-      <TopNav
-        active="/items"
-        links={NAV_LINKS}
-        end={
-          <form action={logout}>
-            <Button type="submit" variant="ghost" size="sm" className="h-11">
-              Wyloguj
-            </Button>
-          </form>
+    <AppShell active="/items">
+      <h1 className="mb-8 font-display text-h1">Materiały</h1>
+      <Suspense
+        fallback={
+          <Card>
+            <LoadingState />
+          </Card>
         }
-      />
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
-        <h1 className="mb-8 font-display text-h1">Materiały</h1>
-        <Suspense fallback={<LoadingState />}>
-          <ItemList searchParams={searchParams} />
-        </Suspense>
-      </main>
-    </>
+      >
+        <ItemList searchParams={searchParams} />
+      </Suspense>
+    </AppShell>
   );
 }
