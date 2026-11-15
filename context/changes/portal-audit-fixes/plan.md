@@ -680,11 +680,11 @@ maintainer's reinstall.
 
 #### Automated
 
-- [ ] 5.1 Red first, then green: cmd_runs per-mode tails, pass-throughs, safe tail; prod-deploy failed-run-with-deploy-success
-- [ ] 5.2 Deliberate break: accept failure runs without deploy_job_ok → deploy-job-failed case red, restored
-- [ ] 5.3 Actionlint, shellcheck and installer test green
-- [ ] 5.4 Seam sweep: no lastLogged/version_mismatch, no stale unsupported comment
-- [ ] 5.5 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 5.1 Red first, then green: cmd_runs per-mode tails, pass-throughs, safe tail; prod-deploy failed-run-with-deploy-success — 059986a
+- [x] 5.2 Deliberate break: accept failure runs without deploy_job_ok → deploy-job-failed case red, restored — 059986a
+- [x] 5.3 Actionlint, shellcheck and installer test green — 059986a
+- [x] 5.4 Seam sweep: no lastLogged/version_mismatch, no stale unsupported comment — 059986a
+- [x] 5.5 Gate counts baseline + delta; local gate green (E2E skipped) — 059986a
 
 #### Manual
 
