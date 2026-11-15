@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, copyFileSync, writeFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { snapshotDatabase, SnapshotVerifyError, type SnapshotInfo } from "./db/backup";
+import { chatMigrationsDir } from "./db/chat";
 import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 
@@ -49,6 +50,14 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
     const info = (deps.snapshot ?? snapshotDatabase)(dbPath, join(partial, "data", "ai-digest.db"));
     copyFileSync(sourcesPath, join(partial, "sources.yaml"));
     const files = ["data/ai-digest.db", "sources.yaml"];
+    // The portal's chat.db is optional: an absent file leaves the file set and the sums names as they were.
+    const chatPath = join(root, "data", "chat.db");
+    let chat: SnapshotInfo | null = null;
+    if (existsSync(chatPath)) {
+      const opts = { migrationsDir: chatMigrationsDir, countedTables: ["threads", "messages"] };
+      chat = snapshotDatabase(chatPath, join(partial, "data", "chat.db"), {}, opts);
+      files.push("data/chat.db");
+    }
     const digestDir = join(root, "digest");
     if (existsSync(digestDir)) {
       mkdirSync(join(partial, "digest"));
@@ -63,6 +72,9 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
       `created=${deps.now().toISOString()}`,
       `user_version=${info.userVersion}`,
       ...Object.entries(info.counts).map(([k, v]) => `${k}=${v}`),
+      ...(chat
+        ? [`chat_user_version=${chat.userVersion}`, `chat_threads=${chat.counts.threads ?? 0}`, `chat_messages=${chat.counts.messages ?? 0}`]
+        : ["chat_db=absent"]),
       "",
     ].join("\n");
     writeFileSync(join(partial, "meta"), meta);

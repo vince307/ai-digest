@@ -146,6 +146,30 @@ describe("ai-digest-pull", () => {
     expect(r.out).toContain("acked=none");
   });
 
+  const withDb = (file: string) => (root: string) => {
+    writeFileSync(join(root, file), "extra db");
+    sh(`(shasum -a 256 ${file} && cat SHA256SUMS) > SHA256SUMS.new && mv SHA256SUMS.new SHA256SUMS`, root);
+  };
+
+  it("pulls a snapshot that carries data/chat.db, and one without it still pulls", () => {
+    snapshot(N1);
+    snapshot(N2, withDb("data/chat.db"));
+    const r = pull();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pull: name=${N2} verified`);
+    expect(held()).toEqual([N1, N2]);
+    expect(readFileSync(join(dest, N2, "data/chat.db"), "utf8")).toBe("extra db");
+    expect(acked()).toEqual([N2]);
+  });
+
+  it("still rejects another database name (data/other.db) even when SHA256SUMS lists it", () => {
+    snapshot(N1, withDb("data/other.db"));
+    const r = pull();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`pull: name=${N1} rejected |`);
+    expect(held()).toEqual([]);
+  });
+
   it("rejects a snapshot whose tar holds a symlink (the fixture really contains one)", () => {
     snapshot(N1, (root) => symlinkSync("/etc/passwd", join(root, "link")));
     const listing = spawnSync("tar", ["-tvf", join(remote, N1 + ".tar")], { encoding: "utf8" }).stdout;

@@ -744,11 +744,11 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Automated
 
-- [ ] 1.1 Red first, then green: chat store, backup verify, run-backup with and without chat.db, wrapper and pull regex cases, wrapper marker cases
-- [ ] 1.2 Compatibility test: old-image snapshot under new scripts, new-image snapshot without chat.db keeps today's file set, wrapper mode cases unchanged apart from the marker
-- [ ] 1.3 Deliberate breaks: always write chat.db, marker kept after die, marker removed on lock busy — each red then restored
-- [ ] 1.4 Shellcheck exits 0
-- [ ] 1.5 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 1.1 Red first, then green: chat store, backup verify, run-backup with and without chat.db, wrapper and pull regex cases, wrapper marker cases
+- [x] 1.2 Compatibility test: old-image snapshot under new scripts, new-image snapshot without chat.db keeps today's file set, wrapper mode cases unchanged apart from the marker
+- [x] 1.3 Deliberate breaks: always write chat.db, marker kept after die, marker removed on lock busy — each red then restored
+- [x] 1.4 Shellcheck exits 0
+- [x] 1.5 Gate counts baseline + delta; local gate green (E2E skipped)
 
 #### Manual
 

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadSources } from "./config/sources";
+import { chatMigrationsDir, closeChatDbs, createThread, appendUserMessage } from "./db/chat";
 import { createDigestStore } from "./db/digests";
 import { migrationCount, openDatabase } from "./db/open";
 import { isoWeek } from "./digest/week";
@@ -108,6 +109,53 @@ describe("backup command", () => {
     });
     expect(r.code).toBe(1);
     expect(r.err[0]).toMatch(/^backup: failed \| .*integrity_check/);
+    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+  });
+});
+
+describe("backup with chat.db", () => {
+  const env = () => ({ AI_DIGEST_ROOT: root });
+  afterEach(() => closeChatDbs());
+
+  it("without chat.db the file set, sums names and backup line keep today's shape and meta says chat_db=absent", async () => {
+    seedRoot();
+    const r = await backup();
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/chat.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("chat.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^chat_db=absent$/m);
+    expect(r.out[0]).toMatch(/ files=6$/);
+  });
+
+  it("with chat.db the snapshot carries a verified copy, its sums line and the chat meta keys", async () => {
+    seedRoot();
+    const t = createThread(env(), "item-1", "Wątek", NOW);
+    appendUserMessage(env(), t, "pytanie", NOW);
+    closeChatDbs();
+    const r = await backup();
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).toContain("data/chat.db");
+    const sums = readFileSync(join(snap, "SHA256SUMS"), "utf8");
+    expect(sums).toContain(`${sha(join(snap, "data", "chat.db"))}  data/chat.db`);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^chat_user_version=1$/m);
+    expect(meta).toMatch(/^chat_threads=1$/m);
+    expect(meta).toMatch(/^chat_messages=1$/m);
+    expect(meta).not.toMatch(/chat_db=absent/);
+    expect(r.out[0]).toMatch(/ files=7$/);
+    expect(r.out[0]).toContain(`user_version=${migrationCount()}`);
+  });
+
+  it("a chat.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+    seedRoot();
+    const db = openDatabase(join(root, "data", "chat.db"), chatMigrationsDir);
+    db.pragma("user_version = 2");
+    db.close();
+    const r = await backup();
+    expect(r.code).toBe(1);
     expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
   });
 });
