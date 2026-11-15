@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { BrandMark } from "@/components/reading-desk/brand-mark";
 import { confirmLogin, type ConfirmState } from "../actions";
 
 // DESIGN-GAP: the kit has no confirm or invalid-link state; the copy is chosen here (change.md DESIGN-GAP 3). The
@@ -19,9 +20,8 @@ export function ConfirmForm({ token, next }: { token: string; next: string }) {
   // A dead link shows one state whether the token was missing or refused: no confirm text, no button that cannot work.
   const confirmable = token !== "" && reason !== "invalid";
   return (
-    <form action={action} className="mx-auto w-full max-w-sm border-y py-8">
-      {/* eslint-disable-next-line @next/next/no-img-element -- static kit SVG, no optimisation needed */}
-      <img src="/reading-desk-mark.svg" alt="" width={32} height={32} />
+    <form action={action} className="mx-auto w-full max-w-sm rounded-2xl border bg-surface p-8 shadow-card">
+      <BrandMark />
       <h1 className="mt-4 font-display text-h2">Wróć do czytelni</h1>
       <p className="my-4 text-small text-text-muted">AI Digest · dostęp prywatny</p>
       {confirmable && (

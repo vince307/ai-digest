@@ -1,5 +1,7 @@
-// Inline copies of lucide shapes the item views use (video, file-text, play, align-left, minus, alert-triangle): the
-// kit uses `lucide-react`, which the portal does not depend on. Decorative: the meaning is always also in words.
+// Inline copies of lucide shapes the item views and the app shell use (video, file-text, play, align-left, minus,
+// alert-triangle, layout-grid, log-out, sun, moon): the kit uses `lucide-react`, which the portal does not depend on.
+// Decorative: the meaning is always also in words. No imports from `src/core/`: the theme toggle (a client component)
+// imports this module.
 import type { ReactNode } from "react";
 
 function Icon({
@@ -61,5 +63,29 @@ export const AlertTriangleIcon = (p: P) => (
   <Icon {...p}>
     <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
     <path d="M12 9v4M12 17h.01" />
+  </Icon>
+);
+export const LayoutGridIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+  </Icon>
+);
+export const LogOutIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+  </Icon>
+);
+export const SunIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  </Icon>
+);
+export const MoonIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
   </Icon>
 );

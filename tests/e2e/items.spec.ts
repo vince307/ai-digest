@@ -39,8 +39,9 @@ test("items-list: after login the list shows week groups and every row variant f
   await expect(main.getByRole("article").filter({ hasText: "e2eVidTrWait" })).toContainText(
     "W kolejce — transkrypt lub podsumowanie w toku",
   );
-  // A channel missing from the cache keeps its raw id.
-  await expect(main.getByRole("article").filter({ hasText: SEED_ITEMS.gone.title })).toContainText("UCe2egone");
+  // A channel missing from the (non-empty) cache is shown as removed (S-03 follow-up 12); its raw id stays only in
+  // the title attribute.
+  await expect(main.getByRole("article").filter({ hasText: SEED_ITEMS.gone.title })).toContainText("Usunięte źródło");
 });
 
 // Risk: items-browse-matches-engine — the list, its count, week groups and filters show exactly what the engine's own

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { EmptyState } from "@/components/reading-desk/primitives";
+import { Card, EmptyState } from "@/components/reading-desk/primitives";
 import { TagChip } from "@/components/ui/tag-chip";
 import { VerdictBadge } from "@/components/ui/verdict-badge";
 import { ATTEMPT_LIMIT } from "../../../core/db/attempts";
@@ -35,6 +35,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="text-small font-semibold text-text-muted">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** A state of the item without a summary, framed as a card (the state draws no rule of its own). */
+function StateCard({ title, description }: { title: string; description: string }) {
+  return (
+    <Card>
+      <EmptyState title={title} description={description} />
+    </Card>
   );
 }
 
@@ -88,7 +97,7 @@ function Body({ item }: { item: ItemDetail }) {
   if (item.state === "no_transcript") {
     const exhausted = item.transcriptStatus === "blocked" || item.transcriptStatus === "error";
     return (
-      <EmptyState
+      <StateCard
         title="Bez transkryptu"
         description={
           exhausted ? `Limit prób wyczerpany (${ATTEMPT_LIMIT}).` : transcriptSentence(item.transcriptStatus)
@@ -98,16 +107,16 @@ function Body({ item }: { item: ItemDetail }) {
   }
   if (item.state === "summary_failed") {
     return (
-      <EmptyState
+      <StateCard
         title="Nie udało się podsumować"
         description={`Podsumowanie nie powstało.${item.failureReason ? ` Powód: ${item.failureReason}` : ""}`}
       />
     );
   }
   if (item.state === "invalid") {
-    return <EmptyState title="Nie udało się podsumować" description="Zapisane podsumowanie jest nieczytelne." />;
+    return <StateCard title="Nie udało się podsumować" description="Zapisane podsumowanie jest nieczytelne." />;
   }
-  return <EmptyState title="W kolejce" description="Transkrypt lub podsumowanie jest w toku." />;
+  return <StateCard title="W kolejce" description="Transkrypt lub podsumowanie jest w toku." />;
 }
 
 /** The item page body: everything the engine stores for one item, rendered as text (never HTML). */
@@ -120,7 +129,7 @@ export function ItemDetailView({ item }: { item: ItemDetail }) {
         <p className="text-small text-text-muted">
           {kind} · {item.source} · {formatWarsawDate(item.publishedAt)}
         </p>
-        <h1 className="mt-2 max-w-[68ch] font-display text-h2 [overflow-wrap:anywhere] sm:text-h1">{item.title}</h1>
+        <h1 className="mt-2 max-w-[68ch] font-display text-h2 wrap-anywhere sm:text-h1">{item.title}</h1>
         {item.verdict !== "none" && (
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <VerdictBadge verdict={item.verdict} />
@@ -155,7 +164,7 @@ export function ItemDetailView({ item }: { item: ItemDetail }) {
           </summary>
           {/* DESIGN-GAP 3: „tylko fragment wpisu” marks a post whose stored text is a fragment. */}
           {!item.text.complete && <p className="mb-2 text-small text-text-muted">tylko fragment wpisu</p>}
-          <div className="max-w-[68ch] [overflow-wrap:anywhere] whitespace-pre-wrap">{item.text.text}</div>
+          <div className="max-w-[68ch] wrap-anywhere whitespace-pre-wrap">{item.text.text}</div>
         </details>
       )}
     </article>

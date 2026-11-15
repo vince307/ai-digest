@@ -9,7 +9,7 @@ test("portal root renders the dashboard shell with the kit styles and the engine
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("button", { name: "Wyloguj" })).toBeVisible();
-  await expect(page).toHaveTitle("AI Digest · Reading Desk");
+  await expect(page).toHaveTitle("AI Digest");
 
   const nav = page.getByRole("navigation", { name: "Główna nawigacja" });
   await expect(nav.getByRole("link", { name: "Przegląd" })).toHaveAttribute("aria-current", "page");
@@ -20,7 +20,7 @@ test("portal root renders the dashboard shell with the kit styles and the engine
   // The kit's tokens reach the page only through the built stylesheet: without it `main` has no max width
   // and the page has no background colour.
   const main = page.getByRole("main");
-  await expect(main).toHaveCSS("max-width", "1440px");
+  await expect(main).toHaveCSS("max-width", "1200px");
   await expect(page.locator("body")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
   // Data from the seeded engine root: proves the page reads the engine, not only the shell.

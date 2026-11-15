@@ -1,13 +1,14 @@
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { classifyPost, classifyVideo, validateSummary } from "../db/digests";
 import { createItemBrowseStore } from "../db/item-browse";
 import { clearReadOnlyHandles, readOnlyHandle } from "../db/read-only";
 import { resetPortalLog } from "../portal/log";
 import { ACCEPTED, FEED, IDS, makeRoot, migrationsDir, NOW, openSeeded, seedMany, TRANSCRIPT_ONLY_WORD, type Seeded } from "./items.fixture";
-import { itemExists, readItem, readItemList, type ItemListOk } from "./items";
+import { itemExists, readItem, readItemList, REMOVED_SOURCE_LABEL, type ItemListOk } from "./items";
 import { itemVerdict } from "./verdict";
 import { PAGE_SIZE, parseItemQuery } from "./item-query";
 
@@ -65,8 +66,26 @@ describe("readItemList", () => {
     expect(by.get(IDS.postPartial)).toMatchObject({ partial: true, kind: "post", source: "blog-ok.example", state: "ready" });
     expect(by.get(IDS.postFull)).toMatchObject({ partial: false, week: "2026-W46" });
     expect(by.get(IDS.ready)).toMatchObject({ tags: ["agents", "mcp"], week: "2026-W45", source: "@okchan", verdict: "watch" });
-    expect(by.get(IDS.gone)?.source).toBe("UCgone");
+    expect(by.get(IDS.gone)?.source).toBe("Usunięte źródło");
     expect(by.get(IDS.other)?.source).toBe("@other");
+  });
+
+  it("labels a video of a removed channel „Usunięte źródło” in the row and the source option, filtering still by its id", () => {
+    const r = list();
+    expect(r.rows.find((x) => x.id === IDS.gone)).toMatchObject({ source: REMOVED_SOURCE_LABEL, sourceKey: "UCgone" });
+    expect(r.sources.find((x) => x.value === "UCgone")?.label).toBe(REMOVED_SOURCE_LABEL);
+    expect(ids({ source: "UCgone" })).toEqual([IDS.gone]);
+    const one = readItem(env(), IDS.gone, NOW, { log: { logError: () => {} } });
+    expect(one.state === "ok" && one.item.source).toBe(REMOVED_SOURCE_LABEL);
+  });
+
+  it("keeps the raw channel id when channels.json is missing (an empty cache marks nothing removed)", () => {
+    rmSync(join(s.root, "data", "channels.json"));
+    const r = list();
+    expect(r.rows.find((x) => x.id === IDS.gone)).toMatchObject({ source: "UCgone", sourceKey: "UCgone" });
+    expect(r.rows.find((x) => x.id === IDS.ready)?.source).toBe("UCokchan");
+    expect(r.sources.find((x) => x.value === "UCgone")?.label).toBe("UCgone");
+    expect(ids({ source: "UCgone" })).toEqual([IDS.gone]);
   });
 
   it("filters by source: a handle through channels.json, a feed URL, a removed source by its id", () => {

@@ -23,7 +23,10 @@ export interface ItemView {
   title: string;
   url: string;
   kind: "video" | "post";
-  /** Display label: the handle (or the raw channel id), or the blog host. */
+  /**
+   * Display label: the handle, „Usunięte źródło” for a channel the handle cache no longer knows (the raw id when the
+   * cache is missing or empty), or the blog host.
+   */
   source: string;
   /** The `source` filter value: the handle (or raw channel id) of a video, the feed URL of a post. */
   sourceKey: string;
@@ -92,7 +95,23 @@ interface Built {
   summary: Summary | null;
 }
 
-function build(r: BrowseRow, labels: Map<string, string>): Built {
+/**
+ * The label of a video whose channel id is unknown to a non-empty handle cache (`channels.json`). The cache is never
+ * pruned, so a channel removed from `sources.yaml` keeps its handle: the label marks a channel the cache never saw.
+ * A row keyed by a `sources.yaml` handle (written before `source_id` became the channel id, bbbcf92) keeps the handle.
+ */
+export const REMOVED_SOURCE_LABEL = "Usunięte źródło";
+
+/**
+ * The display label of a video's channel. An empty map means a missing or corrupt `channels.json`: the raw id stays,
+ * so that not every video is shown as removed. `labelFor` (shared with the engine) is not changed.
+ */
+function videoLabel(labels: Map<string, string>, handles: ReadonlySet<string>, channelId: string): string {
+  if (labels.size === 0 || labels.has(channelId) || handles.has(channelId)) return labelFor(labels, channelId);
+  return REMOVED_SOURCE_LABEL;
+}
+
+function build(r: BrowseRow, labels: Map<string, string>, handles: ReadonlySet<string>): Built {
   const cls = classify(r);
   const parsed = r.json == null ? null : validateSummary(r.json);
   const summary = cls.kind === "ready" && cls.cause === "summary" && parsed?.ok ? parsed.summary : null;
@@ -105,7 +124,7 @@ function build(r: BrowseRow, labels: Map<string, string>): Built {
       title: r.title,
       url: r.url,
       kind: r.kind,
-      source: r.kind === "video" ? sourceKey : blogLabel(r.sourceId),
+      source: r.kind === "video" ? videoLabel(labels, handles, r.sourceId) : blogLabel(r.sourceId),
       sourceKey,
       publishedAt: r.publishedAt,
       durationSec: r.durationSec,
@@ -160,14 +179,20 @@ function openPass<T>(
   return pass;
 }
 
-function yamlSources(root: string): { value: string; label: string }[] {
+function yamlSources(root: string): { value: string; label: string; channel: boolean }[] {
   try {
     const y = loadSources(join(root, "sources.yaml"));
-    return [...y.youtube.map((c) => ({ value: c.handle, label: c.handle })), ...y.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url) }))];
+    return [
+      ...y.youtube.map((c) => ({ value: c.handle, label: c.handle, channel: true })),
+      ...y.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url), channel: false })),
+    ];
   } catch {
     return [];
   }
 }
+
+const yamlHandles = (yaml: { value: string; channel: boolean }[]): Set<string> =>
+  new Set(yaml.filter((s) => s.channel).map((s) => s.value));
 
 /**
  * Everything the list page renders, from the engine's own store calls and classifiers in one synchronous read pass
@@ -177,8 +202,10 @@ export function readItemList(env: Record<string, string | undefined>, query: Ite
   const r = openPass(env, deps, (db, root) => {
     const store = createItemBrowseStore(db);
     const labels = channelLabels(join(root, "data", "channels.json"));
-    const built = store.rows(cutoffOf(now)).map((row) => build(row, labels));
-    const sources = yamlSources(root);
+    const yaml = yamlSources(root);
+    const handles = yamlHandles(yaml);
+    const built = store.rows(cutoffOf(now)).map((row) => build(row, labels, handles));
+    const sources = yaml.map(({ value, label }) => ({ value, label }));
     for (const b of built) {
       if (!sources.some((s) => s.value === b.view.sourceKey)) sources.push({ value: b.view.sourceKey, label: b.view.source });
     }
@@ -220,7 +247,7 @@ export function readItem(env: Record<string, string | undefined>, rawId: string,
   const r = openPass(env, deps, (db, root): ItemResult => {
     const row = createItemBrowseStore(db).row(id, cutoffOf(now));
     if (!row) return { state: "not_found" };
-    const b = build(row, channelLabels(join(root, "data", "channels.json")));
+    const b = build(row, channelLabels(join(root, "data", "channels.json")), yamlHandles(yamlSources(root)));
     const failure = b.view.state === "summary_failed" ? createSummaryStore(db).failure(id) : undefined;
     let text: ItemDetail["text"] = null;
     if (row.kind === "video") {
