@@ -625,8 +625,8 @@ maintainer's reinstall.
 
 #### Manual
 
-- [ ] 1.5 [reviewer] proxy.ts not in diff, itemExists safe; no message/path/URL in any log line
-- [ ] 1.6 [reviewer] DESIGN-GAP comments and change.md row; no AppShell or src/core import in error files
+- [x] 1.5 [reviewer] proxy.ts not in diff, itemExists safe; no message/path/URL in any log line — impl-review
+- [x] 1.6 [reviewer] DESIGN-GAP comments and change.md row; no AppShell or src/core import in error files — impl-review
 - [ ] 1.7 [visual] Error page states (/, /login, global-error) light and dark, desktop and ~400 px
 
 ### Phase 2: Readiness reports the engine databases
@@ -640,7 +640,7 @@ maintainer's reinstall.
 
 #### Manual
 
-- [ ] 2.5 [reviewer] ad-ops-root and prod-verify.sh not in diff; new lines carry fixed words only
+- [x] 2.5 [reviewer] ad-ops-root and prod-verify.sh not in diff; new lines carry fixed words only — impl-review
 - [ ] 2.6 [reviewer] (CI at ship) image job log has the readiness PASS line and ALL PASSED
 
 ### Phase 3: Friday check alarms: older image, unsupported route, portal after setup, engine readiness, mail intro
@@ -656,7 +656,7 @@ maintainer's reinstall.
 
 #### Manual
 
-- [ ] 3.7 [reviewer] Fixed words only in new check lines; time-budget comment ≤ 600 s
+- [x] 3.7 [reviewer] Fixed words only in new check lines; time-budget comment ≤ 600 s — impl-review
 - [ ] 3.8 [reviewer] (CI at ship) ops-check log has systemd units verified, second run no changes, ALL PASSED
 - [ ] 3.9 [human] Confirm "newest sha deployed here" instead of the head of main
 - [ ] 3.10 [human] Reinstall after the verified deploy; deploy-history holds the prod sha; next check deploy=current
@@ -672,7 +672,7 @@ maintainer's reinstall.
 
 #### Manual
 
-- [ ] 4.5 [reviewer] Only the validated cause word printed; cleanup cannot record twice
+- [x] 4.5 [reviewer] Only the validated cause word printed; cleanup cannot record twice — impl-review
 - [ ] 4.6 [visual] Run summary with and without a stale Piątkowy line, light and dark, desktop and ~400 px
 - [ ] 4.7 [human] After the reinstall, record=ok lines in ad-ops runs and a recorded lock-busy run if one occurs
 
@@ -689,7 +689,7 @@ maintainer's reinstall.
 #### Manual
 
 - [ ] 5.6 [reviewer] (CI at ship) ci-local summary has ops-check success
-- [ ] 5.7 [reviewer] cmd_runs passes no free text
+- [x] 5.7 [reviewer] cmd_runs passes no free text — impl-review
 - [ ] 5.8 [human] First Deploy after merge: portal job green, wait verifies; after reinstall ad-ops runs shows new tails and lines
 
 ### Phase 6: E2E — stale run mark on the dashboard
@@ -702,4 +702,4 @@ maintainer's reinstall.
 
 #### Manual
 
-- [ ] 6.4 [reviewer] Spec asserts inside the Piątkowy list item; seed change leaves other specs' expectations intact
+- [x] 6.4 [reviewer] Spec asserts inside the Piątkowy list item; seed change leaves other specs' expectations intact — impl-review
