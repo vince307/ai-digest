@@ -665,10 +665,10 @@ maintainer's reinstall.
 
 #### Automated
 
-- [ ] 4.1 Red first, then green: lock-busy and wrapper-error records, record cause and stamp, isStale
-- [ ] 4.2 Deliberate break: RUN_STARTED after lock → lock-busy record case red, restored
-- [ ] 4.3 Shellcheck and installer container test green
-- [ ] 4.4 Gate counts baseline + delta; local gate green incl. full E2E (25 passed) and smoke 3100
+- [x] 4.1 Red first, then green: lock-busy and wrapper-error records, record cause and stamp, isStale — 60c5fee
+- [x] 4.2 Deliberate break: RUN_STARTED after lock → lock-busy record case red, restored — 60c5fee
+- [x] 4.3 Shellcheck and installer container test green — 60c5fee
+- [x] 4.4 Gate counts baseline + delta; local gate green incl. full E2E (25 passed) and smoke 3100 — 60c5fee
 
 #### Manual
 
