@@ -760,10 +760,10 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Automated
 
-- [ ] 2.1 Red first, then green: adapter, context, guards, turn and query source cases
-- [ ] 2.2 Compatibility test: no-marker guard answers by window alone
-- [ ] 2.3 Deliberate breaks: retry on limit, token check dropped, fake outside the E2E root — each red then restored
-- [ ] 2.4 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 2.1 Red first, then green: adapter, context, guards, turn and query source cases — 9215f4a
+- [x] 2.2 Compatibility test: no-marker guard answers by window alone — 9215f4a
+- [x] 2.3 Deliberate breaks: retry on limit, token check dropped, fake outside the E2E root — each red then restored — 9215f4a
+- [x] 2.4 Gate counts baseline + delta; local gate green (E2E skipped) — 9215f4a
 
 #### Manual
 
