@@ -1,53 +1,5 @@
 [
   {
-    "file": "source-serif-4-latin-ext-wght-normal.woff2",
-    "source": "@fontsource-variable/source-serif-4",
-    "version": "5.3.1",
-    "bytes": 42212
-  },
-  {
-    "file": "source-serif-4-latin-wght-normal.woff2",
-    "source": "@fontsource-variable/source-serif-4",
-    "version": "5.3.1",
-    "bytes": 50936
-  },
-  {
-    "file": "source-serif-4-latin-ext-wght-italic.woff2",
-    "source": "@fontsource-variable/source-serif-4",
-    "version": "5.3.1",
-    "bytes": 44420
-  },
-  {
-    "file": "source-serif-4-latin-wght-italic.woff2",
-    "source": "@fontsource-variable/source-serif-4",
-    "version": "5.3.1",
-    "bytes": 51576
-  },
-  {
-    "file": "source-sans-3-latin-ext-wght-normal.woff2",
-    "source": "@fontsource-variable/source-sans-3",
-    "version": "5.3.1",
-    "bytes": 60088
-  },
-  {
-    "file": "source-sans-3-latin-wght-normal.woff2",
-    "source": "@fontsource-variable/source-sans-3",
-    "version": "5.3.1",
-    "bytes": 28872
-  },
-  {
-    "file": "source-sans-3-latin-ext-wght-italic.woff2",
-    "source": "@fontsource-variable/source-sans-3",
-    "version": "5.3.1",
-    "bytes": 59496
-  },
-  {
-    "file": "source-sans-3-latin-wght-italic.woff2",
-    "source": "@fontsource-variable/source-sans-3",
-    "version": "5.3.1",
-    "bytes": 28460
-  },
-  {
     "file": "ibm-plex-mono-latin-ext-400-normal.woff2",
     "source": "@fontsource/ibm-plex-mono",
     "version": "5.3.0",

@@ -370,7 +370,7 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 #### Manual
 
 - [x] 2.5 Jasny motyw po przeładowaniu bez błysku ciemnego — 14e46d5
-- [x] 2.6 Brak ostrzeżeń hydratacji i `<script>` w `pnpm dev`
+- [x] 2.6 Brak ostrzeżeń hydratacji i `<script>` w `pnpm dev` — 497c6d3
 
 ### Phase 3: Powłoka z paskiem bocznym i Przegląd
 
@@ -385,20 +385,20 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 #### Manual
 
 - [x] 3.6 Przegląd i Materiały w obu motywach 1280/400 jak tablica; „Wyloguj” i przełącznik widoczne przy 400 px — f1b5956
-- [x] 3.7 Przełącznik z klawiatury, fokus widoczny w obu motywach
+- [x] 3.7 Przełącznik z klawiatury, fokus widoczny w obu motywach — 497c6d3
 
 ### Phase 4: Stany i bramka wizualna
 
 #### Automated
 
-- [x] 4.1 Spece motywu (sesja i anon) zielone, potem pełne Playwright
-- [x] 4.2 Zrzuty w obu motywach i szerokościach istnieją
+- [x] 4.1 Spece motywu (sesja i anon) zielone, potem pełne Playwright — 497c6d3
+- [x] 4.2 Zrzuty w obu motywach i szerokościach istnieją — 497c6d3
 
 #### Manual
 
-- [x] 4.3 Właściciel akceptuje wygląd obu motywów
-- [x] 4.4 Macierz 7 stanów kompletna w `visual-review.md`
-- [x] 4.5 Kontrast w obu motywach spełnia progi
+- [x] 4.3 Właściciel akceptuje wygląd obu motywów — 497c6d3
+- [x] 4.4 Macierz 7 stanów kompletna w `visual-review.md` — 497c6d3
+- [x] 4.5 Kontrast w obu motywach spełnia progi — 497c6d3
 
 ### Phase 5: Utrwalenie
 
