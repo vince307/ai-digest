@@ -818,8 +818,8 @@ Recorded by the plan review (`reviews/plan-review.md`); not fixed in the phases.
 - [x] 5.10 [reviewer] (CI at ship) image log has the seen portal, smtp-server and ALL PASSED lines plus the three new portal regex lines — CI ci-local@7209939
 - [x] 5.11 [reviewer] (CI at ship) gate log has format and audit steps and Test Files passed with none failed; ops-check log ALL PASSED — CI ci-local@7209939
 - [x] 5.12 [human] Confirm deviations: separate portal.db (not 0009), PORTAL_LOGIN_EMAIL (not MAIL_TO), full proxy lookup, portal.db not backed up, global throttle, throttled/not-configured states visible without login — decyzja właściciela 2026-11-13: wszystkie odstępstwa zaakceptowane (osobne portal.db bez kopii, PORTAL_LOGIN_EMAIL, pełny lookup w proxy, globalny limit, stany widoczne bez logowania)
-- [ ] 5.13 [human] Server: portal.env created, deploy/ reinstalled, § 16 Caddy/UFW/enable steps
-- [ ] 5.14 [human] Live proof: link mail arrives, link logs in once, reuse refused, logout works, journal has no token
+- [x] 5.13 [human] Server: portal.env created, deploy/ reinstalled, § 16 Caddy/UFW/enable steps — zrobione 2026-11-14: portal.env (root 600), deploy/ zreinstalowane, strona Caddy dodana (wariant A § 16), portal włączony
+- [x] 5.14 [human] Live proof: link mail arrives, link logs in once, reuse refused, logout works, journal has no token — zrobione 2026-11-14: mail z linkiem doszedł, link zalogował raz, ponowne użycie odrzucone, „Wyloguj” działa; dziennik `login_link result=sent`, `login_confirm result=ok|invalid`, bez tokenu i linku
 - [ ] 5.15 [human] Refresh test-stack.md § E2E via /10x-e2e-setup and add a portal-boundary risk via /10x-test-plan --refresh
 
 ### Phase 6: Login-flow E2E — portal boundary specs

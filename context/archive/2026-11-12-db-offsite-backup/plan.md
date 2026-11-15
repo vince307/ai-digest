@@ -654,10 +654,10 @@ From the plan review (`reviews/plan-review.md`), accepted rather than fixed:
 
 - [x] 5.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@2468b94
 - [ ] 5.8 [human] Confirm the Pi target and 7/30 retention, and the deviations: backups inert until rows 5.9-5.14, S-04/S-06 wait for them, not-enabled never alarms, weekly-only stop detection — decyzja właściciela 2026-11-13: retencja 7 (serwer) / 30 (urządzenie domowe) potwierdzona; cel Pi i pozostałe odstępstwa do potwierdzenia przy § 17
-- [ ] 5.9 [human] Reinstall deploy/ after the verified deploy; check prints backup=not-enabled without alarm
-- [ ] 5.10 [human] Tailscale ACL allows only Pi to server port 22
-- [ ] 5.11 [human] Pi user, key, ssh alias, known_hosts, script and units installed; Pi key in ad-backup authorized_keys
-- [ ] 5.12 [human] First backup and first pull by hand; pull stamp fresh
+- [x] 5.9 [human] Reinstall deploy/ after the verified deploy; check prints backup=not-enabled without alarm — zamknięty z dowodem 2026-11-14: reinstalacja deploy/ z main f78356f (install-ops: 16 zmian), etap backup=not-enabled pominięty (timer kopii włączony w tej samej sesji); kontrola po włączeniu exit=0 z backup_ok=0h pull_ok=0h
+- [x] 5.10 [human] Tailscale ACL allows only Pi to server port 22 — decyzja właściciela 2026-11-14: reguły ACL bez zmian (urządzenia członka, w tym Pi, mają tcp:22/443 serwera; ścisła lista Mac+Pi odrzucona, bo odcięłaby nowe urządzenia); dodany test polityki `ai-digest-pi` → `tag:server:22`, zapis przeszedł; granicą konta kopii jest klucz z from= adresu Pi; po zapisie Mac → serwer i Pi → `ai-digest-backup list` działają
+- [x] 5.11 [human] Pi user, key, ssh alias, known_hosts, script and units installed; Pi key in ad-backup authorized_keys — zamknięty z dowodem 2026-11-14: Pi (użytkownik z linger, klucz ai-digest-backup, alias, known_hosts z odciskiem zgodnym z serwerem, skrypt i jednostki); klucz w ad-backup authorized_keys z from= adresu Pi (1 linia, 600)
+- [x] 5.12 [human] First backup and first pull by hand; pull stamp fresh — zamknięty z dowodem 2026-11-14: backup ai-digest-20261114T085946Z integrity=ok kept=1; pull verified held=1 new=1 acked; /var/lib/ad-backup/last-pull świeży; `ssh ad-ops runs` z pull: list/get rc=0/ack
 - [ ] 5.13 [human] Both timers enabled; check shows backup_ok and pull_ok without alarm; second night's copy on both sides
-- [ ] 5.14 [human] Live restore drill on the Mac from the Pi copy recorded in runbook § 17
+- [x] 5.14 [human] Live restore drill on the Mac from the Pi copy recorded in runbook § 17 — zamknięty z dowodem 2026-11-14: próba odtworzenia na Macu z kopii z Pi zapisana w runbooku § 17 krok 10
 - [x] 5.15 [human] Roadmap records S-04/S-06 waiting for the backup rows and checks S-01 writes — zamknięte 2026-11-13: roadmapa (F-02 Unlocks: S-04 i S-06; strumienie B i C) zapisuje oczekiwanie; S-01 pisze tylko do portal.db, które celowo nie jest kopiowane (decyzja S-01 5.12)

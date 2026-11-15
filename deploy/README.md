@@ -471,11 +471,31 @@ Zaporę otwierasz przed startem Caddy z prawdziwą domeną: wystawienie certyfik
 
 ### 4. Caddy
 
+Najpierw sprawdź, czy Caddy już działa dla innych stron (`systemctl is-active caddy`, `ls /etc/caddy/sites/`). Od tego zależy wariant.
+
+**Wariant A, współdzielony Caddy (serwer produkcyjny od 2026-11-14).** Główny `/etc/caddy/Caddyfile` i pliki innych stron należą do innego projektu. Dokładamy tylko jeden plik strony z wpisaną domeną i `bind`; nic nie kopiujemy z `--delete`, nie dotykamy głównego pliku i nie restartujemy Caddy (restart przerywa wszystkie strony, przeładowanie nie).
+
+```bash
+# serwer, jako root; <publiczny IPv4 serwera> = adres, na którym Caddy już słucha na :443
+# (ss -tlnp | grep caddy), ten sam co w `bind` pozostałych stron; DNS domeny musi wskazywać na niego
+f=/etc/caddy/sites/ai-digest-portal.caddy
+test ! -e "$f"                                  # nie nadpisuj istniejącej strony
+# treść: deploy/caddy/sites/ai-digest-portal.caddy z repo, w której pierwsza linia
+# `{$AI_DIGEST_PORTAL_DOMAIN} {` jest zastąpiona przez `<domena portalu> {` i linię `bind <publiczny IPv4 serwera>`
+install -m 644 /dev/stdin "$f" < ai-digest-portal.caddy
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile || { rm -f "$f"; exit 1; }
+systemctl reload caddy
+```
+
+Po przeładowaniu sprawdź z internetu nie tylko portal (§ 7), ale też, że pozostałe domeny z `/etc/caddy/sites/` odpowiadają jak przedtem. Drop-in `caddy.service.d/ai-digest-portal.conf` w tym wariancie nie istnieje: domena i adres są wpisane tylko w pliku strony na serwerze, nigdy w repozytorium. Pierwsze wystawienie: 2026-11-14, walidacja OK, `reload` bez restartu, certyfikat Let's Encrypt wydany przy pierwszym żądaniu, pozostałe strony bez zmian.
+
+**Wariant B, serwer bez Caddy.** Tylko gdy Caddy nie był zainstalowany i nie obsługuje żadnej innej strony:
+
 ```bash
 # serwer, jako root: Caddy z oficjalnego repozytorium apt (https://caddyserver.com/docs/install#debian-ubuntu-raspbian)
 apt install caddy
 systemctl stop caddy                       # domyślna konfiguracja (:80) nie startuje przed naszą
-# Mac, w świeżym checkoucie main
+# Mac, w świeżym checkoucie main; --delete usuwa wszystko inne w /etc/caddy, dlatego tylko w tym wariancie
 rsync -rlpt --delete --exclude '*.test.ts' deploy/caddy/ root@<host>.<tailnet>.ts.net:/etc/caddy/
 # serwer, jako root
 install -d -m 755 /etc/systemd/system/caddy.service.d
@@ -491,7 +511,7 @@ caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 systemctl restart caddy
 ```
 
-`AI_DIGEST_PORTAL_BIND` to publiczny IPv4: Caddy nie dotyka adresu tailnetu, na którym `tailscale serve` obsługuje CoiledSpring. Szablon `/api/health*` odpowiada 404 przed proxy: liveness służy tylko kontenerowi i wdrożeniu, na loopbacku. Walidacja szablonu w repozytorium (Mac, Docker; tag `caddy:2.10.2`):
+`AI_DIGEST_PORTAL_BIND` (w wariancie A: `bind`) to publiczny IPv4: Caddy nie dotyka adresu tailnetu, na którym `tailscale serve` obsługuje CoiledSpring. Szablon `/api/health*` odpowiada 404 przed proxy: liveness służy tylko kontenerowi i wdrożeniu, na loopbacku. Walidacja szablonu w repozytorium (Mac, Docker; tag `caddy:2.10.2`):
 
 ```bash
 docker run --rm -e AI_DIGEST_PORTAL_DOMAIN=portal.example.test -e AI_DIGEST_PORTAL_BIND=127.0.0.1 -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2.10.2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -546,6 +566,7 @@ systemctl enable --now ai-digest-portal.service
 - Adres `.ts.net` CoiledSpring nadal odpowiada w tailnecie.
 - `ssh ad-ops status` pokazuje `portal=enabled`, `portal_active=active`, `portal_tag=<sha merge'a>`, `portal_health=healthy`.
 - `scripts/prod-verify.sh <sha merge'a>` kończy się kodem 0 bez noty „portal not enabled”.
+- Pierwsze wystawienie 2026-11-14 (obraz `f78356f`, wariant A § 4): `/login` 200, `/` 307 na `/login`, `/api/health` i `/api/health/ready` 404, `http://` 308 na `https://`, certyfikat Let's Encrypt; logowanie na żywo w przeglądarce właściciela przeszło (link, „Zaloguj”, „Wyloguj”, ponowny link odrzucony); dziennik: `portal: login_link result=sent`, `login_confirm result=ok`, `login_confirm result=invalid`, bez tokenu i linku; `ssh ad-ops status`: `portal=enabled`, `active`, `healthy`, `portal_ready=yes`, `portal_problems=none`; `scripts/prod-verify.sh f78356f` kod 0; pozostałe strony współdzielonego Caddy odpowiadają.
 - Następny deploy po włączeniu: `scripts/prod-deploy.sh wait <sha>` kończy się kodem 0, a `ssh ad-ops status` pokazuje `portal_tag=<ten sha>` (deploy restartuje portal).
 
 ### Nadzór portalu (portal-backup-watch)
@@ -555,11 +576,13 @@ systemctl enable --now ai-digest-portal.service
 - Zawieszony serwer zabija własne sprawdzenie zdrowia (kontener startuje z `--init`; po pierwszej udanej odpowiedzi trzy porażki z rzędu, co 30 s, zabijają proces serwera, czyli jedyne dziecko `docker-init` (PID 1); nie szuka go po wierszu poleceń, bo Next.js natywnie go przepisuje): kontener wychodzi z kodem 137, jednostka się restartuje i wysyła jeden mail; w dzienniku zostają `portal: health-kill pid= failures=` i `portal: stopped exit=137`, a pierwszą linią maila jest `run: mode=alert unit=ai-digest-portal.service … nrestarts=`.
 - Limit startów: `StartLimitBurst=5` w `StartLimitIntervalSec=3600`. Każdy start liczy się do niego (ręczny, `PartOf=`, `try-restart` po wdrożeniu), więc nawracające zawieszenie mailuje najwyżej 5 razy na godzinę i zostaje `failed` (kontrola to zgłosi). Między próbami i po osiągnięciu limitu: `systemctl reset-failed ai-digest-portal.service`.
 - Próba (po włączeniu portalu, poza oknem piątek 05:00–09:15; wiersz 4.11 planu): `docker stop ai-digest-portal` (restart, bez maila, `portal: stopped exit=143` w `ssh ad-ops runs`), `systemctl restart docker.service` (restart bez maila), zawieszenie serwera (`docker exec ai-digest-portal node -e "$stop_js"` z `stop_js` ze `scripts/image-smoke.sh`: SIGSTOP jedynego dziecka PID 1, po ok. 90 s kontener wychodzi z 137 i wstaje, jeden mail); `systemctl reset-failed ai-digest-portal.service` między próbami.
-- Do uzupełnienia przez maintainera (wiersz 4.10): wersja Dockera na serwerze `<wersja>`, `live-restore` `<tak/nie>`, jak aktualizacja docker-ce restartuje dockerd `<opis>`.
+- Docker na serwerze (2026-11-14, wiersz 4.10): `docker-ce 29.8.2` z repozytorium Dockera, `live-restore` wyłączone (`daemon.json` ustawia tylko logi i pule adresów). `unattended-upgrades` nie obejmuje Dockera, więc docker-ce aktualizuje się tylko ręcznym `apt`; skrypt pakietu restartuje wtedy `docker.service`, co przy `live-restore=false` zatrzymuje na chwilę wszystkie kontenery na serwerze (także cudze, wracają przez `unless-stopped`), a portal wraca przez `PartOf=` bez maila. Aktualizację Dockera robisz więc w oknie serwera (sobota–środa po 09:00) i po niej sprawdzasz `ssh ad-ops status`.
+- Wynik próby 2026-11-14 (obraz `f78356f`, wiersz 4.11): `docker stop` dał `portal: stopped exit=143 … result=success`, restart w ciągu 120 s (`NRestarts=1`), jednostka alarmowa pusta (bez maila); zawieszenie serwera dało `portal: health-kill pid=7 failures=3`, `portal: stopped exit=137 … health_streak=3 result=exit-code`, restart i dokładnie jedno `notify-failure: sent unit=ai-digest-portal.service`; po obu próbach `healthy`, `portal: start config=ok`. Restart `docker.service` nie był ćwiczony: host jest współdzielony, a przy `live-restore=false` zatrzymałby cudze kontenery (decyzja właściciela 2026-11-14); zachowanie `PartOf=` sprawdzi pierwsza ręczna aktualizacja Dockera.
 
 ### Gotowość logowania
 
 - Trasa `/api/health/ready` (tylko loopback, w Caddy pod zamkniętym `/api/health*`) odpowiada `ready=yes|no` i linią `config=…`, `db=…` (z `?smtp=1` także `smtp=…`); nazwy zmiennych i stałe słowa, nigdy wartości. Jest zgłaszana, nie wpięta w sprawdzenie zdrowia: brak gotowości nie zabija kontenera.
+- Próba 2026-11-14 (wiersz 4.10 planu portal-login-readiness): `portal.env` bez `PORTAL_PUBLIC_URL` dał na loopbacku `ready=no`, `config=invalid problems=PORTAL_PUBLIC_URL`, `db=ok version=1/1`; `ssh ad-ops status` `portal_ready=no`, `portal_problems=PORTAL_PUBLIC_URL`; `ssh ad-ops runs` `portal: config missing or invalid: PORTAL_PUBLIC_URL`; kontener pozostał `healthy` (gotowość nie zabija). Po przywróceniu pliku `ready=yes`, `config=ok`, `portal_problems=none`. Linię piątkowej kontroli z `ready=yes` potwierdzi pierwszy piątek po włączeniu (20.11).
 - Kto ją czyta: piątkowa kontrola (z SMTP; linia `portal=enabled … ready=<yes|no|unknown|unsupported> problems=<…>`, `ready` inne niż `yes` i `unsupported` to alarm; `unsupported` = trasa odpowiada `http=401|404` bez linii `ready=`, czyli obraz sprzed trasy gotowości, widoczne w linii, bez alarmu), `ssh ad-ops status` (`portal_ready=`, `portal_problems=`, bez SMTP) i `scripts/prod-verify.sh`.
 - Sonda niczego nie tworzy ani nie migruje: nieobecny `portal.db` to `db=ok version=0/<n>` (cały tor migracji leci w `:memory:`, a nadrzędny katalog przechodzi `access(W_OK|X_OK)`), istniejący plik przechodzi oczekujące migracje i zapis `PRAGMA user_version` w transakcji cofniętej `ROLLBACK`; plik powstaje dopiero przy pierwszym logowaniu. Błąd dostarczonej migracji to `db=MIGRATION_FAILED`, błąd systemu plików `db=<E*>` (`EACCES`, `EROFS`, …), natywny moduł, który się nie ładuje, `db=ERR_DLOPEN_FAILED`, plik tylko do odczytu `db=SQLITE_READONLY`.
 - Nowe linie `portal:` (`start`, `stopped`, `health-kill`, `config`, `login_link`, `login_confirm`, `db=`, `session_check`, `logout`) trafiają do dziennika z tagiem `ai-digest-portal`; `ssh ad-ops runs` pokazuje ostatnie 20 z 14 dni. Kontener startuje bez `--rm`, a `ExecStopPost=… portal-stopped` zapisuje przyczynę zatrzymania (`portal: stopped exit= oom= health_streak=`), więc mail alarmowy ma ją w dzienniku.
@@ -572,7 +595,8 @@ systemctl enable --now ai-digest-portal.service
 - Deploy restartuje portal tylko w stanie `active`. Portal włączony, ale `failed` (np. po wyczerpaniu `StartLimitBurst`), deploy pomija, a verify go odrzuca: przed kolejnym deployem `systemctl reset-failed ai-digest-portal.service && systemctl restart ai-digest-portal.service` albo `systemctl disable --now ai-digest-portal.service`.
 - Od S-01 każda trasa poza `/login` i `/api/health` wymaga sesji; `/api/health` na loopbacku nie wymaga logowania, a publicznie jest zamknięty w Caddy.
 - Odwołanie obrazu: `portal.db` jest jednorazowa i poza nocną kopią (§ 17); starszy obraz (`bd96735`) startuje z nowymi flagami (nieznany plik env i katalog stanu ignoruje), a po powrocie na nowszy obraz kody i sesje z `portal.db` nadal działają.
-- Odwołanie: `systemctl disable --now ai-digest-portal.service`, `ufw delete allow 80/tcp`, `ufw delete allow 443/tcp`, `systemctl disable --now caddy`.
+- Odwołanie, wariant A (współdzielony Caddy): `systemctl disable --now ai-digest-portal.service`, `rm /etc/caddy/sites/ai-digest-portal.caddy`, `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, `systemctl reload caddy`; zapory i Caddy nie ruszasz, bo obsługują inne strony.
+- Odwołanie, wariant B (Caddy tylko dla portalu): `systemctl disable --now ai-digest-portal.service`, `ufw delete allow 80/tcp`, `ufw delete allow 443/tcp`, `systemctl disable --now caddy`.
 
 ## 17. Kopia bazy poza serwerem (M-2 F-02)
 
@@ -698,7 +722,16 @@ cd <repozytorium> && AI_DIGEST_ROOT="$D/snap" pnpm run check-sent   # `check: we
 AI_DIGEST_ROOT="$D/snap" pnpm run build-digest                      # `already sent; nothing added` albo buduje bieżący tydzień tylko z kopii
 ```
 
-Zapisz tutaj datę i linie wyjścia po pierwszej próbie: `<data>`, `<linie>` (puste do czasu próby; maintainer uzupełnia).
+Pierwsza próba: 2026-11-14, migawka `ai-digest-20261114T085946Z` pobrana z urządzenia domowego (`user_version=8`, `items=437`, `summaries=33`, `digests=1`). Wyjście:
+
+```
+data/ai-digest.db: OK
+sources.yaml: OK
+digest/2026-W46.md: OK
+meta: OK
+check: week=2026-W46 sent at 2026-11-11T16:53:38.273Z
+build-digest: week=2026-W46 already sent; nothing added
+```
 
 ### Linie pobrania
 

@@ -798,8 +798,8 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 
 - [x] 4.7 [reviewer] (CI at ship) image log has the seen portal and ALL PASSED lines plus the three new regex lines — CI ci-local@cb377f6
 - [x] 4.8 [reviewer] (CI at ship) gate log Test Files passed with none failed; ops-check log units verified and ALL PASSED — CI ci-local@cb377f6
-- [ ] 4.9 [human] Deploy build smoke (native amd64) prints the three new PASS lines for the merge sha
-- [ ] 4.10 [human] Server: deploy/ reinstalled in the § 15 window, then § 16 enablement
+- [x] 4.9 [human] Deploy build smoke (native amd64) prints the three new PASS lines for the merge sha — zamknięty z dowodem 2026-11-14: Deploy run 43534105156 (f78356f), job build 132258770912 na natywnym amd64 — „record-run in the image: runs.db user_version 1”, „portal reads the idle engine database read-only (user_version 8, write refused)”, „portal engine root read-only, data writable”, „ALL PASSED”
+- [x] 4.10 [human] Server: deploy/ reinstalled in the § 15 window, then § 16 enablement — zrobione 2026-11-14: deploy/ zreinstalowane w oknie § 15, potem § 16 (portal publiczny)
 - [ ] 4.11 [human] Live proof: record=ok in ssh ad-ops runs, dashboard shows the run, sources and queue; native mount works; ai-digest.db still at 8
 
 ### Phase 5: Dashboard `/`, engine seed for E2E, seam sweep
@@ -818,8 +818,8 @@ From the plan review (`reviews/plan-review.md`), accepted for implementation:
 #### Manual
 
 - [x] 5.9 [visual] Data present, source failing, waiting counts, no run recorded, engine data unavailable, busy (or not captured with reason), loading at 1280 px and ~400 px against the kit Dashboard frame — b546139, reviews/visual-review.md
-- [ ] 5.10 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 incl. the 05:00/06:00 schedule and the nav
-- [ ] 5.11 [human] Confirm deviations: latest run per kind only, own read-only pragmas, rw data mount, runs.db separate and not backed up, fixed schedule, backup runs not shown
+- [x] 5.10 [human] Accept or replace the copy chosen for DESIGN-GAPs 1–8 incl. the 05:00/06:00 schedule and the nav — decyzja właściciela 2026-11-14: teksty DESIGN-GAP 1–8 zaakceptowane, poprawki po użyciu na żywo; „Dzienny daily” → samo polskie słowo, podwójne linie i „Wyloguj” na telefonie jako follow-upy (item-browse-and-page follow-ups/review-fixes.md)
+- [x] 5.11 [human] Confirm deviations: latest run per kind only, own read-only pragmas, rw data mount, runs.db separate and not backed up, fixed schedule, backup runs not shown — decyzja właściciela 2026-11-14: (a)–(f) zaakceptowane; mount rw `data/` pod warunkiem: portal publicznie (§ 16) dopiero po działających kopiach i próbie odtworzenia (§ 17)
 - [x] 5.12 [reviewer] No client component importing src/core; requireSession first; no raw hex; one role=status; metadata ≥ 14 px; targets ≥ 44 px — 859e7a0
 
 ### Phase 6: Dashboard E2E — the dashboard shows the engine's own state, only after login
