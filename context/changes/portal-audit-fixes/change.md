@@ -1,7 +1,7 @@
 ---
 change_id: portal-audit-fixes
 title: Poprawki z audytów portalu i piątkowy alarm, gdy produkcja stoi na starszym obrazie
-status: preparing
+status: planned
 created: 2026-11-15
 updated: 2026-11-15
 archived_at: null
