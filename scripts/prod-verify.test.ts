@@ -87,7 +87,7 @@ describe("prod-verify.sh portal readiness", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("prod-verify: portal_ready=unknown portal_problems=unknown");
   });
-  it.each(["db=MIGRATION_GAP", "db=DB_TOO_NEW", "db=version_mismatch", "db=other", "weird", "SMTP_PASS,db=MIGRATION_GAP", "db=MIGRATION_GAP,SMTP_PASS"])(
+  it.each(["db=MIGRATION_GAP", "db=DB_TOO_NEW", "db=DB_TOO_OLD", "db=other", "weird", "SMTP_PASS,db=MIGRATION_GAP", "db=MIGRATION_GAP,SMTP_PASS"])(
     "portal_ready=no with %s: exit 1 (image-attributable wins)",
     (p) => {
       const r = run([SHA], live + ready("no", p));

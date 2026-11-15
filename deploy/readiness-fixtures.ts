@@ -10,6 +10,8 @@ export interface ReadinessFixture {
   problems: string;
 }
 
+const ENGINE_OK = ["smtp=skipped", "engine_db=ok version=9/9", "runs_db=ok version=2/2"];
+
 const dbWord = (word: string): ReadinessFixture => ({
   name: `db=${word}`,
   lines: ["http=503", "ready=no", "config=ok", `db=${word}`],
@@ -19,6 +21,24 @@ const dbWord = (word: string): ReadinessFixture => ({
 
 export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
   { name: "ready", lines: ["http=200", "ready=yes", "config=ok", "db=ok version=1/1"], ready: "yes", problems: "none" },
+  {
+    name: "ready with engine_db and runs_db ok",
+    lines: ["http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK],
+    ready: "yes",
+    problems: "none",
+  },
+  {
+    name: "ready with engine_db=DB_TOO_OLD (informational)",
+    lines: ["http=200", "ready=yes", "config=ok", "db=ok version=1/1", "smtp=skipped", "engine_db=DB_TOO_OLD", "runs_db=missing"],
+    ready: "yes",
+    problems: "none",
+  },
+  {
+    name: "not ready, engine lines present",
+    lines: ["http=503", "ready=no", "config=invalid problems=SMTP_PASS", "db=ok version=1/1", "smtp=skipped", "engine_db=SQLITE_CANTOPEN", "runs_db=missing"],
+    ready: "no",
+    problems: "SMTP_PASS",
+  },
   {
     name: "config names",
     lines: ["http=503", "ready=no", "config=invalid problems=PORTAL_LOGIN_EMAIL,SMTP_PASS", "db=ok version=1/1"],
