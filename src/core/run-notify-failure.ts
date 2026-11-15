@@ -38,7 +38,7 @@ const SECRET_ENV = ["YOUTUBE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API
 const INTRO: Record<string, string> = {
   "ai-digest-daily.service": "Codzienny run (check-mail → fetch → transcripts → summarise) zakończył się błędem.",
   "ai-digest-friday.service": "Piątkowy run (build-digest → send) zakończył się błędem.",
-  "ai-digest-check.service": "Kontrola: digest nie wyszedł, codzienny run bez sukcesu od ponad 2 dni, timer wyłączony.",
+  "ai-digest-check.service": "Kontrola: digest nie wyszedł, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
 };
 
 function parseArgs(args: string[]): { unit: string; status: string } | undefined {

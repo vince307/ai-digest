@@ -627,8 +627,10 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     daily();
     const r = wrap(["check"], { ...on, STUB_READY_BODY: f.lines.join("\\n") });
     expect(r.out).toContain(`${line("active", "healthy", "current")} ready=${f.ready} problems=${f.problems}\n`);
-    // `unsupported` is shown, never an alarm: the check stays green; every other word but `yes` fails it.
-    expect(r.code).toBe(f.ready === "yes" || f.ready === "unsupported" ? 0 : 1);
+    // Only `ready=yes` keeps the check green (`unsupported` is an alarm since OB-85); a coded `engine_db=`/`runs_db=`
+    // line other than `ok` is its own alarm (OB-83), however the ready word reads.
+    const engineAlarm = f.lines.some((l) => /^(engine_db|runs_db)=(?!ok\b)\S/.test(l));
+    expect(r.code).toBe(f.ready === "yes" && !engineAlarm ? 0 : 1);
   });
 
   it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
@@ -689,6 +691,117 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     const r = wrap(["check"], { ...on, STUB_HEALTH: "starting,unhealthy" });
     expect(r.code).toBe(1);
     expect(r.out).toContain(line("active", "unhealthy", "current"));
+  });
+});
+
+describe("ai-digest-run check: deploy history, unsupported route, portal after setup, engine readiness", () => {
+  const NOW = 1700000000;
+  const base = { STUB_EPOCH: String(NOW) };
+  const CUR = `${IMAGE}:${SHA}`;
+  const on = { ...base, STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR };
+  const body = (...extra: string[]) => ["ready=yes", "config=ok", "db=ok version=1/1", "smtp=skipped", ...extra].join("\\n");
+  const reasons = (r: ReturnType<typeof wrap>) => {
+    const m = /--reasons (\S+)/.exec(r.record ?? "");
+    return m ? m[1].split(",") : [];
+  };
+  beforeEach(() => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  });
+  const history = (...lines: string[]) => writeFileSync(join(appDir, "deploy-history"), lines.join("\n") + "\n");
+  const SHORT = SHA.slice(0, 12);
+  const OTHER_SHORT = OTHER_SHA.slice(0, 12);
+
+  it("deploy=current when the running tag is the newest in the history", () => {
+    history(`100 ${OTHER_SHA}`, `200 ${SHA}`);
+    const r = wrap(["check"], base);
+    expect(r.out).toContain(`run: mode=check deploy=current app_tag=${SHORT}\n`);
+    expect(r.code).toBe(0);
+    expect(reasons(r)).toEqual([]);
+  });
+
+  it("deploy=older names both 12-hex prefixes, exit 1, reason older-image (also with the portal not enabled)", () => {
+    history(`100 ${SHA}`, `200 ${OTHER_SHA}`);
+    const r = wrap(["check"], base);
+    expect(r.out).toContain(`run: mode=check deploy=older app_tag=${SHORT} newest=${OTHER_SHORT}\n`);
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["older-image"]);
+  });
+
+  it.each([
+    ["missing file", null],
+    ["garbage only", "garbage\n12 not-a-sha\n100 ABCDEF\n"],
+    ["empty file", ""],
+  ])("%s: deploy=unknown, no alarm", (_n, content) => {
+    if (content !== null) writeFileSync(join(appDir, "deploy-history"), content);
+    const r = wrap(["check"], base);
+    expect(r.out).toContain("run: mode=check deploy=unknown\n");
+    expect(r.code).toBe(0);
+    expect(reasons(r)).toEqual([]);
+  });
+
+  it("garbage lines around valid ones are ignored; the last valid line is the newest", () => {
+    history(`100 ${OTHER_SHA}`, `200 ${SHA}`, "junk line", "300 short");
+    expect(wrap(["check"], base).out).toContain("deploy=current");
+  });
+
+  it("ready=unsupported (http=401): exit 1, reason portal", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: "http=401" });
+    expect(r.out).toContain("ready=unsupported problems=none\n");
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["portal"]);
+  });
+
+  it("portal.env present while the unit is not enabled: `portal=not-enabled after-setup`, exit 1, reason portal-after-setup", () => {
+    writeFileSync(join(appDir, "portal.env"), "X=1\n");
+    const r = wrap(["check"], base);
+    expect(r.out).toContain("run: mode=check portal=not-enabled after-setup\n");
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["portal-after-setup"]);
+  });
+
+  it("no portal.env and not enabled: the plain line, no alarm", () => {
+    const r = wrap(["check"], base);
+    expect(r.out).toContain("run: mode=check portal=not-enabled\n");
+    expect(r.out).not.toContain("after-setup");
+    expect(r.code).toBe(0);
+  });
+
+  it("engine_db=DB_TOO_OLD: a line with the words, exit 1, reason engine-db", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=DB_TOO_OLD", "runs_db=ok version=1/1") });
+    expect(r.out).toContain("run: mode=check engine_db=DB_TOO_OLD runs_db=ok\n");
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["engine-db"]);
+  });
+
+  it("runs_db=missing: reason runs-db; both bad: both reasons", () => {
+    const a = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=missing") });
+    expect(reasons(a)).toEqual(["runs-db"]);
+    const b = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=other", "runs_db=not_configured") });
+    expect(reasons(b)).toEqual(["engine-db", "runs-db"]);
+    expect(b.code).toBe(1);
+  });
+
+  it("both ok: the line says ok and nothing alarms", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1") });
+    expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok\n");
+    expect(r.code).toBe(0);
+    expect(reasons(r)).toEqual([]);
+  });
+
+  it("no engine lines (an older image): unknown, no reason", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: body() });
+    expect(r.out).toContain("run: mode=check engine_db=unknown runs_db=unknown\n");
+    expect(r.code).toBe(0);
+    expect(reasons(r)).toEqual([]);
+  });
+
+  it("a planted value in an engine line never reaches the output", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=hunter2 secret value", "runs_db=ok") });
+    expect(r.out).not.toContain("secret");
+    expect(r.out).toContain("run: mode=check engine_db=other runs_db=ok\n");
+    expect(reasons(r)).toEqual(["engine-db"]);
   });
 });
 

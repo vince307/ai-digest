@@ -157,6 +157,24 @@ write_env() {
   } >"$tmp"
   chmod 644 "$tmp"
   mv -f "$tmp" "$APP_DIR/deploy.env"
+  record_history "$sha"
+}
+
+# deploy-history: one `<epoch> <sha40>` line per first-seen sha, oldest first. The Friday check reads the last line as
+# "the newest sha ever deployed here", so a rollback (a sha already listed) must append nothing.
+record_history() {
+  local sha="$1" file="$APP_DIR/deploy-history" tmp="$APP_DIR/deploy-history.tmp"
+  if [[ -f "$file" ]] && grep -Eq "^[0-9]{1,12} $sha\$" "$file"; then
+    return 0
+  fi
+  {
+    if [[ -f "$file" ]]; then
+      cat "$file"
+    fi
+    echo "$(date +%s) $sha"
+  } >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$file"
 }
 
 # Keep APP_TAG, PREV_TAG and the newest others up to KEEP_IMAGES in total; only 40-hex tags are ever considered.

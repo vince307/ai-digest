@@ -13,7 +13,7 @@
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check; `unsupported` is shown, no alarm), then check-sent
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word>`; anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -694,7 +694,14 @@ portal_line() {
   out="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
   en="${out%%$'\n'*}"
   if [[ "$en" != enabled ]]; then
-    echo "run: mode=check portal=not-enabled"
+    # A portal.env left behind means the portal was set up and then disabled: an alarm until the maintainer removes it
+    # (runbook § 16 retirement).
+    if [[ -e "$APP_DIR/portal.env" || -L "$APP_DIR/portal.env" ]]; then
+      echo "run: mode=check portal=not-enabled after-setup"
+      check_fail portal-after-setup
+    else
+      echo "run: mode=check portal=not-enabled"
+    fi
     return 0
   fi
   for ((i = 0; ; i++)); do
@@ -720,11 +727,20 @@ portal_line() {
     img=other
   fi
   local ready=unknown problems=unknown
+  PORTAL_ENGINE_DB=unknown
+  PORTAL_RUNS_DB=unknown
   if [[ "$ac" == active && "$health" == healthy && "$img" == current ]]; then
     portal_ready
   fi
   echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
-  [[ "$ac" == active && "$health" == healthy && "$img" == current && ( "$ready" == yes || "$ready" == unsupported ) ]]
+  if [[ "$ready" != unknown ]]; then
+    echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB"
+  else
+    PORTAL_ENGINE_DB=unknown
+    PORTAL_RUNS_DB=unknown
+  fi
+  # `unsupported` (an image without the readiness route) is no longer accepted: the portal is enabled and must answer.
+  [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
 }
 
 # portal_ready: sets `ready` (yes|no|unknown|unsupported) and `problems` (none|unknown|a comma list) in portal_line's scope from the
@@ -755,6 +771,13 @@ portal_ready() {
         item="${item%% *}"
         if [[ "$item" != ok && "$item" =~ ^[A-Za-z_]{1,32}$ ]]; then names="${names:+$names,}db=$item"; fi
         ;;
+      engine_db=* | runs_db=*)
+        # informational lines of the readiness route: the first word only, a plain word or `other`; the alarm is the check's
+        item="${l#*=}"
+        item="${item%% *}"
+        [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
+        if [[ "$l" == engine_db=* ]]; then PORTAL_ENGINE_DB="$item"; else PORTAL_RUNS_DB="$item"; fi
+        ;;
       smtp=*)
         item="${l#smtp=}"
         if [[ "$l" =~ \ code=([A-Za-z0-9_]{1,32})( |$) ]]; then item="${BASH_REMATCH[1]}"; else item="${item%% *}"; fi
@@ -769,10 +792,31 @@ portal_ready() {
     ready=no
     problems="${names:-unknown}"
   elif [[ "$http" == 401 || "$http" == 404 ]]; then
-    # An image without the readiness route (the proxy gate answers 401, the router 404): shown, never an alarm.
+    # An image without the readiness route (the proxy gate answers 401, the router 404): shown; the check alarms on it.
     ready=unsupported
     problems=none
   fi
+}
+
+# deploy_line: compares the image this run resolved with the newest sha the server ever deployed (the last valid line of
+# $APP_DIR/deploy-history, written by ad-deploy-root; a rollback appends nothing). Prints one line from fixed words and
+# 12-hex prefixes; returns non-zero only for `older` (production runs an image older than the newest deployed one).
+deploy_line() {
+  local newest=""
+  if [[ -f "$APP_DIR/deploy-history" ]]; then
+    newest="$(grep -E '^[0-9]{1,12} [0-9a-f]{40}$' "$APP_DIR/deploy-history" 2>/dev/null | tail -n 1 || true)"
+    newest="${newest#* }"
+  fi
+  if [[ ! "$newest" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "run: mode=check deploy=unknown"
+    return 0
+  fi
+  if [[ "$newest" == "$TAG" ]]; then
+    echo "run: mode=check deploy=current app_tag=${TAG:0:12}"
+    return 0
+  fi
+  echo "run: mode=check deploy=older app_tag=${TAG:0:12} newest=${newest:0:12}"
+  return 1
 }
 
 # check_fail <token>: one liveness failure (the token is recorded with the run, from a fixed vocabulary).
@@ -789,6 +833,8 @@ check_fail() {
 # that sum when changing any number.
 mode_check() {
   local wd
+  PORTAL_ENGINE_DB=unknown
+  PORTAL_RUNS_DB=unknown
   resolve_tag
   lock 300
   echo "run: mode=check app_tag=$TAG start"
@@ -796,6 +842,8 @@ mode_check() {
   timer_line ai-digest-daily.timer || check_fail daily-timer
   timer_line ai-digest-friday.timer || check_fail friday-timer
   stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || check_fail daily-stamp
+  # One image runs the engine and the portal: the check alarms while production runs anything but the newest deployed sha.
+  deploy_line || check_fail older-image
   # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
   if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
     timer_line ai-digest-backup.timer || check_fail backup-timer
@@ -811,6 +859,8 @@ mode_check() {
     fi
   fi
   portal_line || check_fail portal
+  [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
+  [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7) step check-sent no no 120 check-sent ;;
