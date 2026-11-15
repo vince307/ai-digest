@@ -3,7 +3,7 @@ change_id: portal-theme-refresh
 title: Nowy wygląd portalu: dwa motywy z przełącznikiem i boczny pasek nawigacji
 status: implementing
 created: 2026-11-14
-updated: 2026-11-14
+updated: 2026-11-15
 archived_at: null
 ---
 
@@ -18,3 +18,7 @@ Kontrakt (/10x-ui):
 - Wartości obu palet zapisać w folderze zmiany (plik z wartościami i źródłem), regułę UI w `AGENTS.md` (dziś: „The UI follows `designs/`”) przepisać na nowy kontrakt z odnośnikiem do decyzji.
 - Kandydaci do dołączenia: follow-upy UI 9–12 z S-03 (dotykają nawigacji).
 - Kolejność: przed S-04, interaktywnie (nie w autonomicznym runie), bramka wizualna z okiem właściciela.
+
+Follow-upy dla następnej zmiany (Materiały, decyzja właściciela 2026-11-15):
+- `max-w-[68ch]` (szerokość czytanego tekstu, 7 miejsc: `item-detail.tsx` ×6, `primitives.tsx` ×1) → token kontenera; dziś wyjątek w `scripts/ui-literals.test.ts`.
+- Siatka `item-row.tsx` (`min-h-[76px]`, `grid-cols-[80px_…]`, `h-[45px]`) → tokeny przy kartach wierszy; dziś wyjątki w tym samym teście.

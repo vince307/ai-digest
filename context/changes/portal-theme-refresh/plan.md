@@ -404,10 +404,10 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 
 #### Automated
 
-- [ ] 5.1 `ui-literals.test.ts` zielony i czerwony na wstawionym literale
-- [ ] 5.2 Brak Source Serif/Sans w `src` i `public`
-- [ ] 5.3 Gate `scripts/ci-local.sh --no-status <sha>` zielony
+- [x] 5.1 `ui-literals.test.ts` zielony i czerwony na wstawionym literale — 7f6f00f
+- [x] 5.2 Brak Source Serif/Sans w `src` i `public` — 7f6f00f
+- [x] 5.3 Gate `scripts/ci-local.sh --no-status <sha>` zielony — 7f6f00f
 
 #### Manual
 
-- [ ] 5.4 Reguła w `AGENTS.md` czytelna i zgodna z decyzją właściciela
+- [x] 5.4 Reguła w `AGENTS.md` czytelna i zgodna z decyzją właściciela — 7f6f00f
