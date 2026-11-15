@@ -2,15 +2,24 @@
 
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState } from "@/components/reading-desk/primitives";
+import { DEFAULT_THEME } from "@/components/reading-desk/theme";
+import { ThemeScript } from "@/components/reading-desk/theme-script";
+import { useStoredTheme } from "@/components/reading-desk/theme-toggle";
 import "./globals.css";
 
 /**
  * The error page for a failure in the root layout; it replaces the layout, so it owns `<html>` and `<body>`.
- * DESIGN-GAP 8: same copy as `error.tsx`, chosen here (change.md). The server renders `dark`, like the root layout.
+ * DESIGN-GAP 8: same copy as `error.tsx`, chosen here (change.md). The server renders `dark`, like the root layout;
+ * the head script (server-rendered) and `useStoredTheme` (client-rendered) swap in the stored theme.
  */
 export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+  useStoredTheme();
   return (
-    <html lang="pl" className="dark">
+    // suppressHydrationWarning: the head script may swap the theme class before hydration.
+    <html lang="pl" className={DEFAULT_THEME} suppressHydrationWarning>
+      <head>
+        <ThemeScript />
+      </head>
       <body>
         <main className="mx-auto max-w-xl px-4 py-16">
           <Card>
