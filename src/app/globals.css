@@ -4,7 +4,7 @@
 /* Explicit .light islands allow simultaneous theme previews inside a dark app. */
 @custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)));
 
-/* Theme values: context/changes/portal-theme-refresh/theme-values.md (after archiving: context/archive/). Change values there first. */
+/* Theme values and their source: context/archive/2026-11-14-portal-theme-refresh/theme-values.md (read-only; a new value comes with a new change). */
 :root,
 .light {
   color-scheme: light;
