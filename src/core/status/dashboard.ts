@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { loadSources } from "../config/sources";
+import { loadSources, sourcesFailureWord } from "../config/sources";
 import { createDigestStore, heldTotal, sendState, type DigestSendState } from "../db/digests";
 import { engineMigrationsDir } from "../db/open";
 import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } from "../db/read-only";
@@ -57,9 +57,7 @@ function report(result: { state: "busy" | "unavailable"; reason: string }, deps:
 
 /** `sources_<CODE>` for a failure with a well-formed code (a missing file is `sources_ENOENT`), else `sources_invalid`. */
 function sourcesReason(e: unknown): string {
-  const { code, syscall } = (e ?? {}) as { code?: unknown; syscall?: unknown };
-  // A yaml parser error has a code of its own (`MISSING_CHAR`): only a system call failure names an fs code.
-  return typeof syscall === "string" && typeof code === "string" && /^[A-Z][A-Z0-9_]{0,40}$/.test(code) ? `sources_${code}` : "sources_invalid";
+  return `sources_${sourcesFailureWord(e)}`;
 }
 
 /**

@@ -351,6 +351,23 @@ describe("ad-deploy-root deploy: history of deployed shas", () => {
     expect(history().at(-1)).toBe(SHA);
   });
 
+  it("a history that cannot be written never aborts the deploy and keeps the old file", () => {
+    writeFileSync(historyPath(), `100 ${OLD}\n`);
+    writeEnv(`APP_TAG=${OLD}\n`);
+    mkdirSync(join(appDir, "deploy-history.tmp"));
+    try {
+      const r = root(["deploy", SHA], { STUB_PRESENT: "1" });
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("result=deployed");
+      expect(r.err).toContain("warning: deploy-history not updated");
+      expect(r.err).toContain("AUDIT: history_failed");
+      expect(readFileSync(historyPath(), "utf8")).toBe(`100 ${OLD}\n`);
+      expect(readFileSync(join(appDir, "deploy.env"), "utf8")).toContain(`APP_TAG=${SHA}`);
+    } finally {
+      rmSync(join(appDir, "deploy-history.tmp"), { recursive: true, force: true });
+    }
+  });
+
   it("a new forward deploy after a rollback is appended as the newest", () => {
     const NEXT = "b".repeat(40);
     writeFileSync(historyPath(), `100 ${OLD}\n200 ${SHA}\n`);

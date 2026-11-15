@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { loadSources } from "../config/sources";
+import { loadSources, sourcesFailureWord } from "../config/sources";
 import { classifyPost, classifyVideo, validateSummary, type ItemClass } from "../db/digests";
 import { createItemBrowseStore, type BrowseRow } from "../db/item-browse";
 import { engineMigrationsDir } from "../db/open";
@@ -181,9 +181,7 @@ function yamlSources(root: string, deps: ItemsDeps): { value: string; label: str
       ...y.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url), channel: false })),
     ];
   } catch (e) {
-    const { code, syscall } = (e ?? {}) as { code?: unknown; syscall?: unknown };
-    const word = typeof syscall === "string" && typeof code === "string" && /^[A-Z][A-Z0-9_]{0,40}$/.test(code) ? code : "invalid";
-    portalLog(`sources=${word}`, {}, deps.log);
+    portalLog(`sources=${sourcesFailureWord(e)}`, {}, deps.log);
     return [];
   }
 }
