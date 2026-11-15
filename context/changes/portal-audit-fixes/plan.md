@@ -696,9 +696,9 @@ maintainer's reinstall.
 
 #### Automated
 
-- [ ] 6.1 Single spec green: run-and-source-status.spec.ts
-- [ ] 6.2 Deliberate break: isStale false → new test red, restored
-- [ ] 6.3 Full suite baseline 25 + 1 passed; local gate green; ports free
+- [x] 6.1 Single spec green: run-and-source-status.spec.ts — 4908025
+- [x] 6.2 Deliberate break: isStale false → new test red, restored — 4908025
+- [x] 6.3 Full suite baseline 25 + 1 passed; local gate green; ports free — 4908025
 
 #### Manual
 
