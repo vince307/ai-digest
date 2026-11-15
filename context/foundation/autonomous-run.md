@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-13
+updated: 2026-11-15
 env: context/foundation/autonomous-run.env
 ---
 
@@ -35,7 +35,7 @@ interview writes both; when you edit one by hand, edit the other.
 | unit / integration | `node_modules/.bin/vitest run --passWithNoTests` | | `[0-9]+ passed` |
 | build | `pnpm build` | | pass/fail |
 | database tests | none: database tests live in Vitest (temporary files) | | none |
-| smoke (against the gate server) | `scripts/portal-local.sh smoke 3100` (after `pnpm build`; starts the standalone build, checks `/`, `/api/health` and a static asset, always stops it; the dependency audit stays CI-only) | | none |
+| smoke (against the gate server) | `scripts/portal-local.sh smoke 3100` (after `pnpm build`; starts the standalone build, checks `/`, `/api/health`, `/api/health/ready` and a static asset, always stops it (a healthy portal already on the port is checked and left running); the dependency audit stays CI-only) | | none |
 | e2e (only when § 11 says E2E=on, and only in a phase whose plan says `Full e2e in phase gate: yes`) | `pnpm exec playwright test` (port 3102 from `playwright.config.ts`; its `webServer` starts the test-only SMTP sink on 3103, then builds and serves the standalone portal; nothing may listen on 3102 or 3103 first; the `setup` project logs in through the sink) | | `[0-9]+ passed` |
 
 After a migration: none (migrations apply when the CLI opens the database).
@@ -88,7 +88,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Deploy a merged sha (`DEPLOY_CMD`, `{sha}`) | `scripts/prod-deploy.sh wait {sha}`: deploys nothing itself; running `CI_RUN_CMD` on the merge sha already started `Deploy`. It waits (≤ 30 min) for that status-triggered run, requires its `deploy` job `success`, then runs `prod-verify.sh`. Exit 0 production runs the sha; 1 the run failed/never deployed/timed out or verify mismatch; 4 GitHub or `ad-ops` unreachable |
 | How the run watches a production deploy | inside `DEPLOY_CMD` (`DEPLOY_WATCH_CMD` stays empty) |
 | Production sha before the merge (`PROD_CURRENT_SHA_CMD`) | `scripts/prod-current-sha.sh`: prints `APP_TAG` from `ssh ad-ops status` (full sha; exit 4 when `ad-ops` is unreachable). Set 2026-11-08 after the live proof of `deploy/README.md` § 8 (server image `9379ef3`) |
-| Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | `scripts/prod-verify.sh {sha}`: `ssh ad-ops status` shows `app_tag=<sha>` and `image_present=yes`. Exit 0 ok; 1 mismatch or image absent (deployment defect); 4 `ad-ops` unreachable (not 3: the skill treats it as "any other exit" → BLOCKED, no rollback) |
+| Verify production after the deploy (`PROD_VERIFY_CMD`, `{sha}`) | `scripts/prod-verify.sh {sha}`: `ssh ad-ops status` shows `app_tag=<sha>` and `image_present=yes`, and with `portal=enabled` the portal on that sha, healthy and `portal_ready=yes`. Exit 0 ok; 1 mismatch, image absent or an image-attributable readiness problem (deployment defect → rollback); 3 only external problems (an `EXTERNAL:` line: config names, `db=busy`, file-system codes; NOTE, no rollback); 4 `ad-ops` unreachable; 5 the local checkout cannot tell whether `<sha>` ships the readiness route (`git fetch`, verify again, no rollback). 4 and 5 are "any other exit" → BLOCKED, no rollback (`AGENTS.md` Commands, runbook § 13) |
 | Rollback (`PROD_ROLLBACK_CMD`, `{prev_sha}`) | `scripts/prod-deploy.sh rollback {prev_sha}`: dispatches `Deploy` with that sha, follows only the new dispatch run, then `prod-verify.sh {prev_sha}`; same exit codes. Only after a verify exit 1 |
 | Production drift in preflight (`PROD_DRIFT_CMD`) | `scripts/prod-drift.sh` (no argument; read-only): compares production `app_tag` with the head of `main` and prints the head's `ci-local` state. Exit 0 in sync, 1 drift, 2 usage, 4 unreachable; preflight FAILs on anything but 0. Maintainer decision 2026-11-11 (audit D-1, observability-fixes row 6.11) |
 | Standing authorisation | granted 2026-11-07 by the maintainer, widened 2026-11-08 (local CI): push `feat/*`, open PRs, and **merge a PR** with `gh pr merge --merge --delete-branch` when the newest `ci-local` status on the PR head is `success` (`ci-status.sh`) and impl-review says `MERGE: CLEAR`; the merge sha then gets its own green `ci-local` by running `CI_RUN_CMD` on it (reuse allowed). Widened 2026-11-10 by the maintainer (F-02 live): that green status deploys, and the run **waits for and verifies the deploy** (`DEPLOY_CMD`, `PROD_VERIFY_CMD`), records `prev_sha` with `PROD_CURRENT_SHA_CMD` before the merge, and **rolls back** with `PROD_ROLLBACK_CMD` only after a verify exit 1, then stops after that slice. Full ship is the default (Step 0 does not ask "how far"). No hosted db push (none exists) |
@@ -99,11 +99,11 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| Kit / spec (read-only) | `designs/` (read-only, local-only: excluded via `.git/info/exclude`, never committed): contract `designs/DESIGN.md`, components `designs/src/components/` (`ui/` themed shadcn primitives, `reading-desk/` patterns), brand `designs/docs/BRAND-AND-FONTS.md` |
-| Prototype / views to screenshot against | the kit's executable sketches at `/styleguide/screens` (and `/styleguide`) in the `designs/` Next app (`npm ci && npm run dev -- -p 3102` inside `designs/`, never on 3000/4321); screen list and states in `designs/docs/SCREENS.md` |
+| Kit / spec (read-only) | the owner's decision of 2026-11-14 (board https://claude.ai/artifact/RWMC8fw8gKQKguqDXQeMco) and `context/archive/2026-11-14-portal-theme-refresh/theme-values.md` (two themes, violet accent, sidebar shell; `AGENTS.md` § Phase 2 web app). `designs/` (local-only, excluded via `.git/info/exclude`) is a historical read-only kit: still the source for screens and copy it has (`designs/docs/SCREENS.md`), never for visual values |
+| Prototype / views to screenshot against | the board's screens (Przegląd and Materiały, both themes) and the accepted screenshots in `context/archive/2026-11-14-portal-theme-refresh/screenshots/` with `reviews/visual-review.md` (7-state matrix pattern); the `designs/` sketches only for screens the board lacks. Screenshots in both themes (`localStorage` `ai-digest-theme` = `light`/`dark`) |
 | Copy source | `designs/docs/SCREENS.md` for portal screens; the digest format in `ai-digest-2-PLAN.md` § 5 and the PRD for the rest |
-| Tokens / colours rule | `src/app/globals.css` (`@theme` tokens from the kit); no raw hex in components |
-| Shared components dir(s) | none yet in `src/`; the first UI slice copies the kit's into `src/components/ui/` and `src/components/reading-desk/` (`components.json`) |
+| Tokens / colours rule | `src/app/globals.css`: role values in `:root, .light` and `.dark`, published in `@theme inline`; a new value is a new token there. Views carry no literal colour and no bracketed arbitrary value, enforced by `scripts/ui-literals.test.ts` (exceptions with a reason) |
+| Shared components dir(s) | `src/components/ui/` (controls) and `src/components/reading-desk/` (`AppShell`, `Card`, `StatTile`, `EmptyState`, `LoadingState`, `BrandMark`, theme switch); check them before making a new one |
 | Missing UI/copy in the kit | a `DESIGN-GAP` comment in code plus a note in the change's `change.md` |
 
 ## 7. Data, fixtures, accounts
@@ -194,3 +194,13 @@ Refresh `2026-11-13`, on branch `feat/phase2-run-setup`, phase-2 rows (owner row
 - `preflight.sh` on the branch: FAIL only "not on main", "tree dirty" (by design) and "production drift" while the docs-only merges #59/#60 (main 60b80e3) were deploying; every other line PASS.
 - Deliberate breaks not repeated: no env value changed.
 - Same day after `/10x-e2e-setup` (recommended values): § 2 e2e row, § 3 E2E port 3102, § 9, § 11 E2E=`on`; `GATE_E2E` = `pnpm exec playwright test` proven: `1 passed` from a cold server, port 3102 free after. Seed break (static assets not copied into the standalone build) turned it red, restored green. `validate-rule-files.sh` PASS after the edits.
+
+Refresh `2026-11-15`, on branch `docs/autonomous-run-refresh-2026-11-15` (the owner asked for `--setup` before the run; DETECT answered everything, no questions asked):
+- DETECT diff against the profile:
+  - § 5 `PROD_VERIFY_CMD` exits 3 and 5, after PR #69;
+  - § 6 the design source is now the owner's 2026-11-14 decision and `theme-values.md`, with `designs/` kept as history and the shared components in `src/` (PR #75);
+  - § 2 smoke also checks `/api/health/ready`.
+  - §§ 1, 3, 4, 7–11 unchanged on disk. E2E is still not a `ci-local` job.
+- `validate-rule-files.sh`: PASS (21 files, 224 paths).
+- `baseline.sh`: `Baseline on docs/autonomous-run-refresh-2026-11-15 at c87e54b: lint OK; typecheck OK; unit OK 80 passed; build OK; smoke OK; e2e OK 25 passed` (80 test files, 1743 tests).
+- Deliberate breaks not repeated: only the `PROD_VERIFY_CMD` comment changed in the env, and the four scripts do not read it.
