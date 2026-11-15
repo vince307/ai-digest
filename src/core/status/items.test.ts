@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { classifyPost, classifyVideo, validateSummary } from "../db/digests";
@@ -8,6 +8,7 @@ import { createItemBrowseStore } from "../db/item-browse";
 import { clearReadOnlyHandles, readOnlyHandle } from "../db/read-only";
 import { resetPortalLog } from "../portal/log";
 import { ACCEPTED, FEED, IDS, makeRoot, migrationsDir, NOW, openSeeded, seedMany, TRANSCRIPT_ONLY_WORD, type Seeded } from "./items.fixture";
+import { engineMigrationsDir, migrationCount } from "../db/open";
 import { itemExists, readItem, readItemList, REMOVED_SOURCE_LABEL, type ItemListOk } from "./items";
 import { itemVerdict } from "./verdict";
 import { PAGE_SIZE, parseItemQuery } from "./item-query";
@@ -312,5 +313,35 @@ describe("timing", () => {
     }
     times.sort((a, b) => a - b);
     expect(times[2]).toBeLessThan(250);
+  });
+});
+
+describe("uncoded failures and sources.yaml", () => {
+  const fakeOpen = () =>
+    ({
+      pragma: () => migrationCount(engineMigrationsDir),
+      transaction: (f: () => unknown) => () => f(),
+      prepare: () => {
+        throw new TypeError("bug");
+      },
+      close: () => {},
+    }) as never;
+
+  it("itemExists answers unknown and logs on an uncoded throw", () => {
+    const lines: string[] = [];
+    expect(itemExists(env(), IDS.ready, NOW, { open: fakeOpen, log: { logError: (l) => void lines.push(l) } })).toBe("unknown");
+    expect(lines).toEqual(["portal: engine_db=error | TypeError"]);
+  });
+
+  it("the list rethrows an uncoded throw instead of hiding it as unavailable", () => {
+    expect(() => readItemList(env(), query(), NOW, { open: fakeOpen, log: { logError: () => {} } })).toThrow(TypeError);
+  });
+
+  it("an unreadable sources.yaml is logged as sources=invalid before the list goes on without it", () => {
+    writeFileSync(join(s.root, "sources.yaml"), "youtube: [unterminated\n");
+    const lines: string[] = [];
+    const r = readItemList(env(), query(), NOW, { log: { logError: (l) => void lines.push(l) } });
+    expect(r.state).toBe("ok");
+    expect(lines).toContain("portal: sources=invalid");
   });
 });

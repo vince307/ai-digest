@@ -51,13 +51,15 @@ export interface StatusDeps extends ReadOnlyDeps {
   log?: LogDeps;
 }
 
-let lastLogged: string | null = null;
-
 function report(result: { state: "busy" | "unavailable"; reason: string }, deps: StatusDeps): void {
-  const line = `engine_db=${result.state} code=${result.reason}`;
-  if (lastLogged === line) return;
-  lastLogged = line;
-  portalLog(line, {}, deps.log);
+  portalLog(`engine_db=${result.state} code=${result.reason}`, {}, deps.log);
+}
+
+/** `sources_<CODE>` for a failure with a well-formed code (a missing file is `sources_ENOENT`), else `sources_invalid`. */
+function sourcesReason(e: unknown): string {
+  const { code, syscall } = (e ?? {}) as { code?: unknown; syscall?: unknown };
+  // A yaml parser error has a code of its own (`MISSING_CHAR`): only a system call failure names an fs code.
+  return typeof syscall === "string" && typeof code === "string" && /^[A-Z][A-Z0-9_]{0,40}$/.test(code) ? `sources_${code}` : "sources_invalid";
 }
 
 /**
@@ -79,9 +81,10 @@ export function readEngineStatus(
   let yaml: ReturnType<typeof loadSources>;
   try {
     yaml = loadSources(join(root, "sources.yaml"));
-  } catch {
-    report({ state: "unavailable", reason: "sources" }, deps);
-    return { state: "unavailable", reason: "sources" };
+  } catch (e) {
+    const reason = sourcesReason(e);
+    report({ state: "unavailable", reason }, deps);
+    return { state: "unavailable", reason };
   }
   const handle = readOnlyHandle(engineDbPath(root), engineMigrationsDir, { env, ...deps });
   if (!handle.ok) return fail(handle);
@@ -135,8 +138,7 @@ export function readEngineStatus(
         ? { week: latest.week, builtAt: latest.builtAt, sentAt: latest.sentAt, send: sendState(latest) }
         : null,
     };
-  });
+  }, { log: deps.log });
   if (!pass.ok) return fail(pass);
-  lastLogged = null;
   return pass.value;
 }

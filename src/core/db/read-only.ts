@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { portalLog, type LogDeps } from "../portal/log";
 import { coded, migrationCount, type Db } from "./open";
 
 /*
@@ -38,6 +39,13 @@ export function classifyDbError(e: unknown): OpenFailure {
   const missingDir = raw === undefined && e instanceof Error && e.message.startsWith("Cannot open database");
   const code = missingDir ? "SQLITE_CANTOPEN" : typeof raw === "string" && SAFE_CODE.test(raw) ? raw : "UNKNOWN";
   return { ok: false, state: isBusyCode(code) ? "busy" : "unavailable", code };
+}
+
+/** True when the error is one the portal can name: a well-formed `code`, or better-sqlite3's code-less "Cannot open database". */
+export function isClassifiable(e: unknown): boolean {
+  const raw = (e as { code?: unknown } | null)?.code;
+  if (typeof raw === "string") return SAFE_CODE.test(raw);
+  return raw === undefined && e instanceof Error && e.message.startsWith("Cannot open database");
 }
 
 const defaultOpen = (path: string): Db => new Database(path, { readonly: true, fileMustExist: true, timeout: 1000 });
@@ -109,9 +117,14 @@ export function readOnlyHandle(path: string, migrationsDir: string, deps: ReadOn
 
 /**
  * Runs `fn` as one synchronous read pass: a single transaction (one snapshot), with the `user_version` checked first.
- * `fn` must not await. A version mismatch or a non-busy error drops the cached handle.
+ * `fn` must not await. A version mismatch or a non-busy classifiable error drops the cached handle; an error that
+ * carries no usable code is a bug: it is logged (name only) and rethrown, and the handle stays (the transaction rolled back).
  */
-export function withReadPass<T>(handle: ReadHandle, fn: (db: Db) => T): { ok: true; value: T } | OpenFailure {
+export function withReadPass<T>(
+  handle: ReadHandle,
+  fn: (db: Db) => T,
+  deps: { log?: LogDeps } = {},
+): { ok: true; value: T } | OpenFailure {
   try {
     const value = handle.db.transaction((): T => {
       const bad = versionFailure(handle.db.pragma("user_version", { simple: true }) as number, handle.expected);
@@ -120,6 +133,10 @@ export function withReadPass<T>(handle: ReadHandle, fn: (db: Db) => T): { ok: tr
     })();
     return { ok: true, value };
   } catch (e) {
+    if (!isClassifiable(e)) {
+      portalLog("engine_db=error", { error: e }, deps.log);
+      throw e;
+    }
     const failure = classifyDbError(e);
     if (failure.state !== "busy") drop(handle);
     return failure;

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { createRunStore, runsDbPath, runsMigrationsDir, type RunMode, type RunRecord } from "../db/runs";
+import { portalLog, type LogDeps } from "../portal/log";
 import { readOnlyHandle, withReadPass } from "../db/read-only";
 import { engineRoot } from "./engine-root";
 
@@ -20,14 +21,17 @@ export function runOutcome(run: Pick<RunRecord, "mode" | "exit" | "alert">): Run
 }
 
 /** Reads the latest run per mode. A missing `runs.db` is `none` (nothing recorded yet); it is never created here. */
-export function readRunStatus(env: Record<string, string | undefined>): RunStatus {
+export function readRunStatus(env: Record<string, string | undefined>, deps: { log?: LogDeps } = {}): RunStatus {
   const root = engineRoot(env);
   if (!root) return { state: "unavailable", reason: "not_configured" };
   const path = runsDbPath(root);
-  if (env.NEXT_PHASE !== "phase-production-build" && !existsSync(path)) return { state: "none" };
+  if (env.NEXT_PHASE !== "phase-production-build" && !existsSync(path)) {
+    portalLog("runs_db=missing", {}, deps.log);
+    return { state: "none" };
+  }
   const handle = readOnlyHandle(path, runsMigrationsDir, { env });
   if (!handle.ok) return handle.state === "busy" ? { state: "busy" } : { state: "unavailable", reason: handle.code };
-  const pass = withReadPass(handle, (db) => createRunStore(db).latestByMode());
+  const pass = withReadPass(handle, (db) => createRunStore(db).latestByMode(), { log: deps.log });
   if (!pass.ok) return pass.state === "busy" ? { state: "busy" } : { state: "unavailable", reason: pass.code };
   return { state: "ok", runs: pass.value };
 }

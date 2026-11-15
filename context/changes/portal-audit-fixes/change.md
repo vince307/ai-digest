@@ -182,3 +182,9 @@ design contract profile § 6 (tokens in `src/app/globals.css`, components from `
   owner thresholds, or a false alarm after a normal deploy.
 - **No migration; UI with DESIGN-GAP.** Why: all new state is a log line or a file; copy for the error page and the
   stale mark is not in `designs/`. Would change: a plan that stores check state in `runs.db`, or owner copy.
+
+### DESIGN-GAP rows
+
+| id | gap | decision | where |
+|---|---|---|---|
+| 8 | `designs/docs/SCREENS.md` has no error page (Phase 1, OB-23) | title „Coś poszło nie tak”, body „Portal nie mógł wyświetlić tej strony. Błąd został zapisany w dzienniku serwera.”, button „Spróbuj ponownie”, link „Przegląd”; shell-free card, tokens only | `src/app/error.tsx`, `src/app/global-error.tsx` |

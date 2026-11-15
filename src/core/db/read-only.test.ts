@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { engineMigrationsDir, migrationCount, openDatabase, type Db } from "./open";
+import { resetPortalLog } from "../portal/log";
 import { clearReadOnlyHandles, openReadOnly, readOnlyHandle, withReadPass } from "./read-only";
 
 let dir: string;
@@ -102,5 +103,36 @@ describe("readOnlyHandle and withReadPass", () => {
     const again = readOnlyHandle(path, dirOf());
     expect(again.ok).toBe(true);
     if (again.ok) expect(again.db).not.toBe(h.db);
+  });
+
+  it("an uncoded error (a bug) is logged and rethrown, and the same handle answers the next pass", () => {
+    openDatabase(path).close();
+    const h = readOnlyHandle(path, dirOf());
+    if (!h.ok) throw new Error("not ok");
+    const lines: string[] = [];
+    resetPortalLog();
+    expect(() =>
+      withReadPass(
+        h,
+        () => {
+          throw new TypeError("secret detail");
+        },
+        { log: { logError: (l) => void lines.push(l) } },
+      ),
+    ).toThrow(TypeError);
+    expect(lines).toEqual(["portal: engine_db=error | TypeError"]);
+    expect(withReadPass(h, (db) => db.pragma("user_version", { simple: true }))).toMatchObject({ ok: true });
+    const again = readOnlyHandle(path, dirOf());
+    if (again.ok) expect(again.db).toBe(h.db);
+  });
+
+  it("coded errors still classify: SQLITE_BUSY is busy, ENOENT is unavailable", () => {
+    openDatabase(path).close();
+    const h = readOnlyHandle(path, dirOf());
+    if (!h.ok) throw new Error("not ok");
+    const busy = Object.assign(new Error("locked"), { code: "SQLITE_BUSY" });
+    expect(withReadPass(h, () => { throw busy; })).toEqual({ ok: false, state: "busy", code: "SQLITE_BUSY" });
+    const enoent = Object.assign(new Error("gone"), { code: "ENOENT" });
+    expect(withReadPass(h, () => { throw enoent; })).toEqual({ ok: false, state: "unavailable", code: "ENOENT" });
   });
 });

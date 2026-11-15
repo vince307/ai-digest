@@ -72,13 +72,8 @@ export interface ItemsDeps extends ReadOnlyDeps {
   log?: LogDeps;
 }
 
-let lastLogged: string | null = null;
-
 function report(state: "busy" | "unavailable", reason: string, deps: ItemsDeps): void {
-  const line = `engine_db=${state} code=${reason}`;
-  if (lastLogged === line) return;
-  lastLogged = line;
-  portalLog(line, {}, deps.log);
+  portalLog(`engine_db=${state} code=${reason}`, {}, deps.log);
 }
 
 const classify = (r: BrowseRow): ItemClass => (r.kind === "video" ? classifyVideo(r) : classifyPost({ ...r, hasText: r.hasText }));
@@ -173,20 +168,22 @@ function openPass<T>(
   };
   const handle = readOnlyHandle(engineDbPath(root), engineMigrationsDir, { env, ...deps });
   if (!handle.ok) return { ok: false, failed: fail(handle) };
-  const pass = withReadPass(handle, (db) => fn(db, root));
+  const pass = withReadPass(handle, (db) => fn(db, root), { log: deps.log });
   if (!pass.ok) return { ok: false, failed: fail(pass) };
-  lastLogged = null;
   return pass;
 }
 
-function yamlSources(root: string): { value: string; label: string; channel: boolean }[] {
+function yamlSources(root: string, deps: ItemsDeps): { value: string; label: string; channel: boolean }[] {
   try {
     const y = loadSources(join(root, "sources.yaml"));
     return [
       ...y.youtube.map((c) => ({ value: c.handle, label: c.handle, channel: true })),
       ...y.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url), channel: false })),
     ];
-  } catch {
+  } catch (e) {
+    const { code, syscall } = (e ?? {}) as { code?: unknown; syscall?: unknown };
+    const word = typeof syscall === "string" && typeof code === "string" && /^[A-Z][A-Z0-9_]{0,40}$/.test(code) ? code : "invalid";
+    portalLog(`sources=${word}`, {}, deps.log);
     return [];
   }
 }
@@ -202,7 +199,7 @@ export function readItemList(env: Record<string, string | undefined>, query: Ite
   const r = openPass(env, deps, (db, root) => {
     const store = createItemBrowseStore(db);
     const labels = channelLabels(join(root, "data", "channels.json"));
-    const yaml = yamlSources(root);
+    const yaml = yamlSources(root, deps);
     const handles = yamlHandles(yaml);
     const built = store.rows(cutoffOf(now)).map((row) => build(row, labels, handles));
     const sources = yaml.map(({ value, label }) => ({ value, label }));
@@ -247,7 +244,7 @@ export function readItem(env: Record<string, string | undefined>, rawId: string,
   const r = openPass(env, deps, (db, root): ItemResult => {
     const row = createItemBrowseStore(db).row(id, cutoffOf(now));
     if (!row) return { state: "not_found" };
-    const b = build(row, channelLabels(join(root, "data", "channels.json")), yamlHandles(yamlSources(root)));
+    const b = build(row, channelLabels(join(root, "data", "channels.json")), yamlHandles(yamlSources(root, deps)));
     const failure = b.view.state === "summary_failed" ? createSummaryStore(db).failure(id) : undefined;
     let text: ItemDetail["text"] = null;
     if (row.kind === "video") {
@@ -276,6 +273,12 @@ export function readItem(env: Record<string, string | undefined>, rawId: string,
 export function itemExists(env: Record<string, string | undefined>, rawId: string, now: Date, deps: ItemsDeps = {}): "yes" | "no" | "unknown" {
   const id = itemIdFromParam(rawId);
   if (id === null) return "no";
-  const r = openPass(env, deps, (db) => createItemBrowseStore(db).row(id, cutoffOf(now)) !== undefined);
-  return !r.ok ? "unknown" : r.value ? "yes" : "no";
+  try {
+    const r = openPass(env, deps, (db) => createItemBrowseStore(db).row(id, cutoffOf(now)) !== undefined);
+    return !r.ok ? "unknown" : r.value ? "yes" : "no";
+  } catch (e) {
+    // The proxy's guard: whatever breaks, the answer is "unknown", never a 404 or a crash.
+    portalLog("engine_db=error", { error: e }, deps.log);
+    return "unknown";
+  }
 }

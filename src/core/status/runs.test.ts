@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resetPortalLog } from "../portal/log";
 import { clearReadOnlyHandles } from "../db/read-only";
 import { openDatabase } from "../db/open";
 import { createRunStore, runsDbPath, runsMigrationsDir } from "../db/runs";
@@ -24,6 +25,13 @@ describe("readRunStatus", () => {
     expect(readRunStatus({ AI_DIGEST_ROOT: root })).toEqual({ state: "none" });
     expect(existsSync(runsDbPath(root))).toBe(false);
     expect(existsSync(join(root, "data"))).toBe(false);
+  });
+
+  it("a missing runs.db is logged as runs_db=missing and still none", () => {
+    resetPortalLog();
+    const lines: string[] = [];
+    expect(readRunStatus({ AI_DIGEST_ROOT: root }, { log: { logError: (l) => void lines.push(l) } })).toEqual({ state: "none" });
+    expect(lines).toEqual(["portal: runs_db=missing"]);
   });
 
   it("an unset root is unavailable not_configured", () => {
