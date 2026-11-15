@@ -188,3 +188,4 @@ design contract profile § 6 (tokens in `src/app/globals.css`, components from `
 | id | gap | decision | where |
 |---|---|---|---|
 | 8 | `designs/docs/SCREENS.md` has no error page (Phase 1, OB-23) | title „Coś poszło nie tak”, body „Portal nie mógł wyświetlić tej strony. Błąd został zapisany w dzienniku serwera.”, button „Spróbuj ponownie”, link „Przegląd”; shell-free card, tokens only | `src/app/error.tsx`, `src/app/global-error.tsx` |
+| 9 | `designs/docs/SCREENS.md` has no stale-run line (Phase 4, OB-94) | detail line „Brak nowszego przebiegu — zapis przebiegów mógł się zatrzymać” with the existing warning icon and muted text, under a run line whose record stopped (daily 30 h, friday and check 8 days) | `src/app/dashboard/run-summary.tsx` `detailLines` |

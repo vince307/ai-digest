@@ -1807,10 +1807,63 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
     expect(lines.slice(-2)).toEqual(["run: mode=daily record=ok", "run: mode=daily capture file failed"]);
   });
 
-  it("no record for a weekday miss, the portal, portal-stopped, alert, a die before the start line or an old usage error", () => {
+  it.each([["daily"], ["friday"], ["check"], ["backup"]])("%s: a busy lock is recorded as exit 3 with reasons lock-busy,wrapper, before the die line", (mode) => {
+    const r = wrap([mode], { ...base, STUB_FLOCK_EXIT: "1" });
+    expect(r.code).toBe(3);
+    expect(r.steps).toEqual([]);
+    const a = argv(r);
+    expect(flagValues(a, "--mode")).toEqual([mode]);
+    expect(flagValues(a, "--exit")).toEqual(["3"]);
+    expect(flagValues(a, "--reasons")).toEqual(["lock-busy,wrapper"]);
+    expect(outLines(r).slice(-2)).toEqual([`run: mode=${mode} record=ok`, `run: mode=${mode} lock busy`]);
+  });
+
+  it("an unplanned wrapper error (exit trap) records once with reason wrapper, before the error line", () => {
+    const r = wrap(["daily"], { ...base, STUB_FIND_FAIL: "1" });
+    expect(r.code).toBe(3);
+    expect(r.log.split("\n").filter((l) => l.startsWith("DOCKER run ") && l.includes(` --name ${REC_NAME} `))).toHaveLength(1);
+    expect(flagValues(argv(r), "--reasons")).toEqual(["wrapper"]);
+    expect(outLines(r).slice(-2)).toEqual(["run: mode=daily record=ok", "run: mode=daily wrapper error (exit 1)"]);
+  });
+
+  describe("a failed record is named and leaves a stamp the check alarms on", () => {
+    const stampPath = () => join(appDir, "last-record-failed");
+    it.each([
+      ["SQLITE_BUSY", "record-run: failed | SQLITE_BUSY\n", "SQLITE_BUSY"],
+      ["free text", "record-run: failed | disk is full of secret sk-abc\n", "other"],
+      ["no output", "", "other"],
+    ])("%s: cause word is validated, the stamp is written, no container text is printed", (_n, out, cause) => {
+      const r = wrap(["daily"], { ...base, STUB_EXIT_record_run: "2", STUB_OUT_record_run: out });
+      expect(r.out).toContain(`run: mode=daily record=failed record_exit=2 cause=${cause}`);
+      expect(r.out).not.toContain("secret");
+      expect(r.out).not.toContain("sk-abc");
+      expect(readFileSync(stampPath(), "utf8")).toBe(`${NOW}\n`);
+    });
+
+    it("the next check alarms record-failed while the stamp is under 7 days old, and not after", () => {
+      freshDaily();
+      writeFileSync(stampPath(), `${NOW - 2 * 86400}\n`);
+      const c = wrap(["check"], base);
+      expect(c.code).toBe(1);
+      expect(c.out).toContain("run: mode=check record=failed-recent");
+      expect(flagValues(argv(c), "--reasons")).toEqual(["record-failed"]);
+      writeFileSync(stampPath(), `${NOW - 8 * 86400}\n`);
+      const old = wrap(["check"], base);
+      expect(old.code).toBe(0);
+      expect(old.out).not.toContain("record=failed-recent");
+    });
+
+    it("a later record=ok removes the stamp", () => {
+      writeFileSync(stampPath(), `${NOW - 3600}\n`);
+      const r = wrap(["daily"], base);
+      expect(r.out).toContain("run: mode=daily record=ok");
+      expect(existsSync(stampPath())).toBe(false);
+    });
+  });
+
+  it("no record for a weekday miss, the portal, portal-stopped, alert, a die before the lock or an old usage error", () => {
     const cases: [string[], Record<string, string>][] = [
       [["friday"], { STUB_WEEKDAY: "1" }],
-      [["check"], { STUB_FLOCK_EXIT: "1" }],
       [["daily"], { STUB_IMAGE_MISSING: "1" }],
     ];
     for (const [args, env] of cases) {
@@ -1840,7 +1893,7 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
       expect(r.code).toBe(clean.code);
       expect(r.code).toBe(0);
       const lines = outLines(r);
-      expect(lines.slice(-3)).toEqual(["run: mode=daily alert=no", `run: mode=daily record=failed record_exit=${rc}`, "run: mode=daily exit=0"]);
+      expect(lines.slice(-3)).toEqual(["run: mode=daily alert=no", `run: mode=daily record=failed record_exit=${rc} cause=other`, "run: mode=daily exit=0"]);
       expect(stamp()).toBe(cleanStamp);
       expect(r.out).not.toContain("db-write");
       expect(r.out).not.toContain("alert=yes");
@@ -1858,7 +1911,9 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
       freshDaily();
       const f = wrap(["friday"], { ...base, STUB_EXIT_build_digest: "1", STUB_EXIT_record_run: "2" });
       expect(f.code).toBe(1);
-      expect(outLines(f).slice(-2)).toEqual(["run: mode=friday record=failed record_exit=2", "run: mode=friday exit=1"]);
+      expect(outLines(f).slice(-2)).toEqual(["run: mode=friday record=failed record_exit=2 cause=other", "run: mode=friday exit=1"]);
+      // the failed friday record left its stamp, which the next check rightly alarms on; this check starts clean
+      rmSync(join(appDir, "last-record-failed"));
       const c = wrap(["check"], { ...base, STUB_EXIT_record_run: "2" });
       expect(c.code).toBe(0);
     });

@@ -118,6 +118,7 @@ RUN_STARTED=""
 RUN_STEPS=()
 RUN_REASONS=""
 RUN_ALERT=""
+LOCK_BUSY=0
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -204,6 +205,8 @@ cleanup() {
   fi
   # An unplanned non-zero exit (set -e after a failed mktemp, printf or mv) would be 1 = a systemd success.
   if ((FINISHED == 0 && rc != 0)); then
+    FINISHED=1
+    record_run 3 wrapper
     echo "run: mode=$MODE wrapper error (exit $rc)"
     exit 3
   fi
@@ -214,7 +217,7 @@ cleanup() {
 # calls `die` (it runs inside `die`), never fails the run and is bounded to 20 s (rm 2 + run 12 + kill-after 3 + rm 3).
 # No secrets and no proxy reach it; its output is captured and never printed. Only a run that printed its start line.
 record_run() {
-  local rc="$1" wrapper="${2:-}" started ended trc=0 reasons="" alert="" s
+  local rc="$1" wrapper="${2:-}" started ended trc=0 reasons="" alert="" s out="" cause
   local -a args=()
   [[ -n "$RUN_STARTED" ]] || return 0
   case "$MODE" in daily | friday | check | backup) ;; *) return 0 ;; esac
@@ -228,6 +231,9 @@ record_run() {
   else
     reasons="$RUN_REASONS"
   fi
+  if ((LOCK_BUSY == 1)); then
+    reasons="${reasons:+$reasons,}lock-busy"
+  fi
   if [[ -n "$wrapper" ]]; then
     reasons="${reasons:+$reasons,}wrapper"
   fi
@@ -239,8 +245,9 @@ record_run() {
   done
   args+=(--tag "$TAG")
   run timeout 2 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
-  if run timeout --kill-after=3 12 docker run --rm --name ai-digest-run-record "${HARDEN[@]}" \
-    -v "$APP_DIR/root:/srv/ai-digest" "$IMAGE:$TAG" "${args[@]}" >/dev/null 2>&1; then
+  # The output is captured, never printed: only a trailing well-formed code after the last ` | ` becomes the cause word.
+  if out="$(run timeout --kill-after=3 12 docker run --rm --name ai-digest-run-record "${HARDEN[@]}" \
+    -v "$APP_DIR/root:/srv/ai-digest" "$IMAGE:$TAG" "${args[@]}" 2>&1)"; then
     trc=0
   else
     trc=$?
@@ -249,9 +256,17 @@ record_run() {
     run timeout 3 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
   fi
   if ((trc == 0)); then
+    rm -f "$APP_DIR/last-record-failed" 2>/dev/null || true
     echo "run: mode=$MODE record=ok"
   else
-    echo "run: mode=$MODE record=failed record_exit=$trc"
+    out="${out##*$'\n'}"
+    cause=other
+    if [[ "$out" == *" | "* ]]; then
+      out="${out##* | }"
+      [[ "$out" =~ ^[A-Z][A-Z0-9_]{0,40}$ ]] && cause="$out"
+    fi
+    { printf '%s\n' "$ended" >"$APP_DIR/last-record-failed" && chmod 600 "$APP_DIR/last-record-failed"; } 2>/dev/null || true
+    echo "run: mode=$MODE record=failed record_exit=$trc cause=$cause"
   fi
 }
 die() {
@@ -414,6 +429,7 @@ lock() {
   local wait="$1"
   exec 9>"$APP_DIR/.run.lock"
   if ! flock -w "$wait" 9; then
+    LOCK_BUSY=1
     die "lock busy"
   fi
   # Under the lock: leftovers of a SIGKILLed run (the script runs with set -f, so no glob).
@@ -424,9 +440,9 @@ mode_daily() {
   resolve_tag
   need_secrets
   read_proxy_file
+  RUN_STARTED="$(date +%s)"
   lock 1800
   echo "run: mode=daily app_tag=$TAG start"
-  RUN_STARTED="$(date +%s)"
   step check-mail yes no 120 check-mail
   step fetch yes no 900 fetch
   if [[ "$PROXY_STATE" == invalid ]]; then
@@ -460,9 +476,9 @@ mode_friday() {
   weekday_gate
   resolve_tag
   need_secrets
+  RUN_STARTED="$(date +%s)"
   lock 4800
   echo "run: mode=friday app_tag=$TAG start"
-  RUN_STARTED="$(date +%s)"
   step build-digest no no 300 build-digest
   if ((LAST_RC >= 2)); then
     echo "run: mode=friday step=send skipped (build-digest exit $LAST_RC)"
@@ -558,12 +574,12 @@ KEPT=0
 
 mode_backup() {
   resolve_tag
+  RUN_STARTED="$(date +%s)"
   lock 600
   [[ -d "$APP_DIR/backups" && ! -L "$APP_DIR/backups" ]] || die "missing $APP_DIR/backups (deploy/README.md § 17)"
   # Leftovers of a killed publish; only this mode sweeps them (the shared lock() stays as it was).
   find "$APP_DIR/backups" -mindepth 1 -maxdepth 1 -name '.partial.*' -exec rm -rf {} +
   echo "run: mode=backup app_tag=$TAG start"
-  RUN_STARTED="$(date +%s)"
   step backup no no 300 backup
   if ((LAST_RC != 0)); then
     finish "$WORST"
@@ -824,6 +840,21 @@ check_fail() {
   RUN_REASONS="${RUN_REASONS:+$RUN_REASONS,}$1"
 }
 
+# record_failed_line: fails (and prints `record=failed-recent`) while $APP_DIR/last-record-failed, written by a record_run
+# that failed, holds an epoch under 7 days old; an absent, malformed or older stamp prints nothing and passes.
+record_failed_line() {
+  local f="$APP_DIR/last-record-failed" line="" now
+  [[ -f "$f" && ! -L "$f" ]] || return 0
+  IFS= read -r line <"$f" || true
+  [[ "$line" =~ ^[0-9]{1,12}$ ]] || return 0
+  now="$(date +%s)"
+  if ((line + 7 * 86400 > now)); then
+    echo "run: mode=check record=failed-recent"
+    return 1
+  fi
+  return 0
+}
+
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
 # about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
@@ -836,9 +867,9 @@ mode_check() {
   PORTAL_ENGINE_DB=unknown
   PORTAL_RUNS_DB=unknown
   resolve_tag
+  RUN_STARTED="$(date +%s)"
   lock 300
   echo "run: mode=check app_tag=$TAG start"
-  RUN_STARTED="$(date +%s)"
   timer_line ai-digest-daily.timer || check_fail daily-timer
   timer_line ai-digest-friday.timer || check_fail friday-timer
   stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || check_fail daily-stamp
@@ -861,6 +892,7 @@ mode_check() {
   portal_line || check_fail portal
   [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
   [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
+  record_failed_line || check_fail record-failed
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7) step check-sent no no 120 check-sent ;;
