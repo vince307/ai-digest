@@ -320,11 +320,27 @@ cmd_runs() {
     printf 'timer=%s enabled=%s active=%s next=%s last=%s\n' "$t" "$en" "$ac" "$nx" "$lt" |
       tr -cd '[:print:]\n' | cut -c1-300
   done
-  run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null |
-    grep -E '^run: mode=(daily|friday|check|backup|alert) ' | tail -n 30 | tr -cd '[:print:]\n' | cut -c1-300 || true
+  # One journal read, then a tail per mode over the same 14 days (a busy daily mode must not push the rarer ones out),
+  # merged back in journal order. Fixed words and validated names only: no free text passes.
+  local jr spec m n
+  jr="$(run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null || true)"
+  for spec in daily:20 check:14 friday:6 backup:8 alert:6; do
+    m="${spec%%:*}"
+    n="${spec##*:}"
+    grep -nE "^run: mode=${m} " <<<"$jr" | tail -n "$n" || true
+  done | sort -t: -k1,1n | cut -d: -f2- | tr -cd '[:print:]\n' | cut -c1-300 || true
+  # The portal tag: fixed heads only. A ` | <tail>` stays only as an error name with an optional upper-case code
+  # (`describeDbError` shape), else it is cut; `docker:` keeps its text up to the next colon; a ` ⨯ ` Next.js error line
+  # keeps only the error name. The final filter keeps printable ASCII plus the bytes of ⨯ (E2 A8 AF) and nothing else.
   run journalctl -t ai-digest-portal --since -14d -o cat --no-pager 2>/dev/null |
-    grep -E '^portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|session_check|logout)' |
-    sed 's/ |.*$//' | tr -cd '[:print:]\n' | cut -c1-300 | tail -n 20 || true
+    sed -nE '
+      /^ ⨯ /{s/^ ⨯ ([A-Za-z][A-Za-z0-9_]{0,40}).*$/ ⨯ \1/p;d;}
+      /^docker:/{s/^(docker:[^:]*):.*$/\1/p;d;}
+      /^(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|request_error|session_check|logout)|run: mode=portal )/{
+        /^[^|]* \| [A-Za-z][A-Za-z0-9_]{0,40}( [A-Z][A-Z0-9_]{0,40})?$/!s/ \|.*$//
+        p
+      }' |
+    LC_ALL=C tr -cd '[:print:]\342\250\257\n' | LC_ALL=C cut -c1-300 | tail -n 20 || true
   # The pull account's result lines (deploy/ops/ad-backup `note`): fixed words, validated names and integers only; a
   # `rejected …` line carries client text and is never matched.
   run journalctl -t ad-backup --since -14d -o cat --no-pager 2>/dev/null |

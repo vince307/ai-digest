@@ -9,6 +9,7 @@ import { createItemStore, type NewItem } from "../db/items";
 import { migrationCount, openDatabase, engineMigrationsDir, type Db } from "../db/open";
 import { createPostTextStore } from "../db/post-texts";
 import { clearReadOnlyHandles } from "../db/read-only";
+import { resetPortalLog } from "../portal/log";
 import { createSourceHealthStore } from "../db/source-health";
 import { createSummaryStore } from "../db/summaries";
 import { createTranscriptStore } from "../db/transcripts";
@@ -187,7 +188,7 @@ describe("readEngineStatus", () => {
     seed();
     expect(readEngineStatus({}, NOW)).toMatchObject({ state: "unavailable", reason: "not_configured" });
     rmSync(join(root, "sources.yaml"));
-    expect(readEngineStatus(env(), NOW)).toMatchObject({ state: "unavailable", reason: "sources" });
+    expect(readEngineStatus(env(), NOW)).toMatchObject({ state: "unavailable", reason: "sources_ENOENT" });
     writeFileSync(join(root, "sources.yaml"), YAML);
     db.pragma(`user_version = ${migrationCount(engineMigrationsDir) + 1}`);
     expect(readEngineStatus(env(), NOW)).toMatchObject({ state: "unavailable", reason: "DB_TOO_NEW" });
@@ -204,5 +205,26 @@ describe("readEngineStatus", () => {
     const r = readEngineStatus(env(), NOW);
     if (r.state !== "ok") throw new Error("not ok");
     expect(r.lastDigest).toMatchObject({ week: "2026-W45", builtAt: "2026-11-08T06:00:00.000Z", sentAt: null });
+  });
+
+  it("names an unparsable sources.yaml sources_invalid", () => {
+    seed();
+    writeFileSync(join(root, "sources.yaml"), "youtube: [unterminated\n");
+    expect(readEngineStatus(env(), NOW)).toEqual({ state: "unavailable", reason: "sources_invalid" });
+  });
+
+  it("repeats the same engine_db line after 60 s, not before", () => {
+    seed();
+    db.pragma(`user_version = ${migrationCount(engineMigrationsDir) + 1}`);
+    resetPortalLog();
+    const lines: string[] = [];
+    let clock = NOW.getTime();
+    const log = { now: () => new Date(clock), logError: (l: string) => void lines.push(l) };
+    readEngineStatus(env(), NOW, { log });
+    readEngineStatus(env(), NOW, { log });
+    expect(lines).toEqual(["portal: engine_db=unavailable code=DB_TOO_NEW"]);
+    clock += 61_000;
+    readEngineStatus(env(), NOW, { log });
+    expect(lines).toHaveLength(2);
   });
 });

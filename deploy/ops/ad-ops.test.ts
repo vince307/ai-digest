@@ -378,7 +378,7 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toMatch(/[\x00-\x09\x0b-\x1f]/);
     });
 
-    it("caps each line at 300 characters and keeps only the last 30 matching lines", () => {
+    it("caps each line at 300 characters and keeps only the last 20 daily lines", () => {
       stub(
         "journalctl",
         'for i in $(seq 1 40); do echo "run: mode=daily n=$i"; done\necho "run: mode=daily $(printf \'x%.0s\' $(seq 1 400))"',
@@ -386,9 +386,90 @@ describe("ad-ops-root", () => {
       const r = root(["runs"]);
       rmSync(join(stubBin, "journalctl"));
       const runLines = r.out.split("\n").filter((l) => l.startsWith("run: "));
-      expect(runLines).toHaveLength(30);
+      expect(runLines).toHaveLength(20);
       expect(runLines.every((l) => l.length <= 300)).toBe(true);
-      expect(runLines[0]).toBe("run: mode=daily n=12");
+      expect(runLines[0]).toBe("run: mode=daily n=22");
+    });
+
+    it("keeps a tail per mode (daily 20, check 14, friday 6, backup 8, alert 6): a busy daily mode does not push the others out", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-run ]; then',
+          '  echo "run: mode=friday n=1"',
+          '  echo "run: mode=backup n=1"',
+          '  echo "run: mode=alert n=1"',
+          '  for i in $(seq 1 30); do echo "run: mode=daily n=$i"; echo "run: mode=check n=$i"; done',
+          '  for i in $(seq 2 9); do echo "run: mode=friday n=$i"; echo "run: mode=backup n=$i"; echo "run: mode=alert n=$i"; done',
+          '  echo "run: mode=backup n=10"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
+      expect([count("daily"), count("check"), count("friday"), count("backup"), count("alert")]).toEqual([20, 14, 6, 8, 6]);
+      expect(r.out).toContain("run: mode=daily n=30\n");
+      expect(r.out).not.toContain("run: mode=daily n=10\n");
+      expect(r.out).toContain("run: mode=backup n=10\n");
+      expect(r.out).not.toContain("run: mode=friday n=1\n");
+    });
+
+    it("shows the portal's db, source and request error lines and the portal run line; free text after ` |` passes only as a name and code", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: engine_db=unavailable code=SQLITE_BUSY"',
+          '  echo "portal: runs_db=missing"',
+          '  echo "portal: sources=invalid"',
+          '  echo "portal: request_error route=render path=/items/[id] digest=abc | TypeError"',
+          '  echo "portal: db=error | TypeError SQLITE_BUSY"',
+          '  echo "portal: db=error | Error: connect to smtp.example.org"',
+          '  echo "portal: db=error | Error"',
+          '  echo "run: mode=portal tag=abc start"',
+          '  echo "run: mode=portal tag=abc | secret text"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => /^(portal|run): /.test(l));
+      expect(lines).toEqual([
+        "portal: engine_db=unavailable code=SQLITE_BUSY",
+        "portal: runs_db=missing",
+        "portal: sources=invalid",
+        "portal: request_error route=render path=/items/[id] digest=abc | TypeError",
+        "portal: db=error | TypeError SQLITE_BUSY",
+        "portal: db=error",
+        "portal: db=error | Error",
+        "run: mode=portal tag=abc start",
+        "run: mode=portal tag=abc",
+      ]);
+      expect(r.out).not.toContain("smtp.example.org");
+      expect(r.out).not.toContain("secret text");
+    });
+
+    it("cuts a docker: line after its first colon and a ⨯ line to the error name, never a message or path", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "docker: Error response from daemon: invalid mount path /opt/ai-digest/secret/dir"',
+          '  echo "docker: no colon here"',
+          '  echo " ⨯ TypeError: Cannot read /srv/engine/data/x"',
+          '  echo " ⨯ 12345 not a name"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.out).toContain("docker: Error response from daemon\n");
+      expect(r.out).toContain(" ⨯ TypeError\n");
+      expect(r.out).not.toContain("/opt/ai-digest/secret");
+      expect(r.out).not.toContain("/srv/engine");
+      expect(r.out).not.toContain("not a name");
+      expect(r.out).not.toContain("no colon here");
     });
 
     it("prints only `pull: (list|get|ack|store)` lines from the ad-backup tag, last 10, never a rejected line", () => {

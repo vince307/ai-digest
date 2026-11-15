@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { loadSources } from "../config/sources";
+import { loadSources, sourcesFailureWord } from "../config/sources";
 import { createDigestStore, heldTotal, sendState, type DigestSendState } from "../db/digests";
 import { engineMigrationsDir } from "../db/open";
 import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } from "../db/read-only";
@@ -51,13 +51,13 @@ export interface StatusDeps extends ReadOnlyDeps {
   log?: LogDeps;
 }
 
-let lastLogged: string | null = null;
-
 function report(result: { state: "busy" | "unavailable"; reason: string }, deps: StatusDeps): void {
-  const line = `engine_db=${result.state} code=${result.reason}`;
-  if (lastLogged === line) return;
-  lastLogged = line;
-  portalLog(line, {}, deps.log);
+  portalLog(`engine_db=${result.state} code=${result.reason}`, {}, deps.log);
+}
+
+/** `sources_<CODE>` for a failure with a well-formed code (a missing file is `sources_ENOENT`), else `sources_invalid`. */
+function sourcesReason(e: unknown): string {
+  return `sources_${sourcesFailureWord(e)}`;
 }
 
 /**
@@ -79,9 +79,10 @@ export function readEngineStatus(
   let yaml: ReturnType<typeof loadSources>;
   try {
     yaml = loadSources(join(root, "sources.yaml"));
-  } catch {
-    report({ state: "unavailable", reason: "sources" }, deps);
-    return { state: "unavailable", reason: "sources" };
+  } catch (e) {
+    const reason = sourcesReason(e);
+    report({ state: "unavailable", reason }, deps);
+    return { state: "unavailable", reason };
   }
   const handle = readOnlyHandle(engineDbPath(root), engineMigrationsDir, { env, ...deps });
   if (!handle.ok) return fail(handle);
@@ -135,8 +136,7 @@ export function readEngineStatus(
         ? { week: latest.week, builtAt: latest.builtAt, sentAt: latest.sentAt, send: sendState(latest) }
         : null,
     };
-  });
+  }, { log: deps.log });
   if (!pass.ok) return fail(pass);
-  lastLogged = null;
   return pass.value;
 }

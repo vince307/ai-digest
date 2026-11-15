@@ -79,7 +79,7 @@ async function Dashboard() {
   await requireSession();
   const now = new Date();
   const engine = readEngineStatus(process.env, now);
-  const runs = readRunStatus(process.env);
+  const runs = readRunStatus(process.env, { now });
   const next = nextDigestAt(now);
 
   return (

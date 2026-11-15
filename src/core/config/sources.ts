@@ -49,6 +49,15 @@ export function loadSources(path: string): Sources {
   return parseSources(readFileSync(path, "utf8"), path);
 }
 
+/**
+ * The fixed word for a `loadSources` failure: a system-call failure's well-formed code (`ENOENT`), else `invalid`
+ * (a yaml parser error has a code of its own, `MISSING_CHAR`, and a schema error none). Never the message or the path.
+ */
+export function sourcesFailureWord(e: unknown): string {
+  const { code, syscall } = (e ?? {}) as { code?: unknown; syscall?: unknown };
+  return typeof syscall === "string" && typeof code === "string" && /^[A-Z][A-Z0-9_]{0,40}$/.test(code) ? code : "invalid";
+}
+
 export function parseSources(text: string, label: string): Sources {
   const parsed = schema.safeParse(parse(text));
   if (!parsed.success) {

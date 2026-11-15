@@ -627,8 +627,10 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     daily();
     const r = wrap(["check"], { ...on, STUB_READY_BODY: f.lines.join("\\n") });
     expect(r.out).toContain(`${line("active", "healthy", "current")} ready=${f.ready} problems=${f.problems}\n`);
-    // `unsupported` is shown, never an alarm: the check stays green; every other word but `yes` fails it.
-    expect(r.code).toBe(f.ready === "yes" || f.ready === "unsupported" ? 0 : 1);
+    // Only `ready=yes` keeps the check green (`unsupported` is an alarm since OB-85); a coded `engine_db=`/`runs_db=`
+    // line other than `ok` is its own alarm (OB-83), however the ready word reads.
+    const engineAlarm = f.lines.some((l) => /^(engine_db|runs_db)=(?!ok\b)\S/.test(l));
+    expect(r.code).toBe(f.ready === "yes" && !engineAlarm ? 0 : 1);
   });
 
   it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
@@ -689,6 +691,117 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     const r = wrap(["check"], { ...on, STUB_HEALTH: "starting,unhealthy" });
     expect(r.code).toBe(1);
     expect(r.out).toContain(line("active", "unhealthy", "current"));
+  });
+});
+
+describe("ai-digest-run check: deploy history, unsupported route, portal after setup, engine readiness", () => {
+  const NOW = 1700000000;
+  const base = { STUB_EPOCH: String(NOW) };
+  const CUR = `${IMAGE}:${SHA}`;
+  const on = { ...base, STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR };
+  const body = (...extra: string[]) => ["ready=yes", "config=ok", "db=ok version=1/1", "smtp=skipped", ...extra].join("\\n");
+  const reasons = (r: ReturnType<typeof wrap>) => {
+    const m = /--reasons (\S+)/.exec(r.record ?? "");
+    return m ? m[1].split(",") : [];
+  };
+  beforeEach(() => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  });
+  const history = (...lines: string[]) => writeFileSync(join(appDir, "deploy-history"), lines.join("\n") + "\n");
+  const SHORT = SHA.slice(0, 12);
+  const OTHER_SHORT = OTHER_SHA.slice(0, 12);
+
+  it("deploy=current when the running tag is the newest in the history", () => {
+    history(`100 ${OTHER_SHA}`, `200 ${SHA}`);
+    const r = wrap(["check"], base);
+    expect(r.out).toContain(`run: mode=check deploy=current app_tag=${SHORT}\n`);
+    expect(r.code).toBe(0);
+    expect(reasons(r)).toEqual([]);
+  });
+
+  it("deploy=older names both 12-hex prefixes, exit 1, reason older-image (also with the portal not enabled)", () => {
+    history(`100 ${SHA}`, `200 ${OTHER_SHA}`);
+    const r = wrap(["check"], base);
+    expect(r.out).toContain(`run: mode=check deploy=older app_tag=${SHORT} newest=${OTHER_SHORT}\n`);
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["older-image"]);
+  });
+
+  it.each([
+    ["missing file", null],
+    ["garbage only", "garbage\n12 not-a-sha\n100 ABCDEF\n"],
+    ["empty file", ""],
+  ])("%s: deploy=unknown, no alarm", (_n, content) => {
+    if (content !== null) writeFileSync(join(appDir, "deploy-history"), content);
+    const r = wrap(["check"], base);
+    expect(r.out).toContain("run: mode=check deploy=unknown\n");
+    expect(r.code).toBe(0);
+    expect(reasons(r)).toEqual([]);
+  });
+
+  it("garbage lines around valid ones are ignored; the last valid line is the newest", () => {
+    history(`100 ${OTHER_SHA}`, `200 ${SHA}`, "junk line", "300 short");
+    expect(wrap(["check"], base).out).toContain("deploy=current");
+  });
+
+  it("ready=unsupported (http=401): exit 1, reason portal", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: "http=401" });
+    expect(r.out).toContain("ready=unsupported problems=none\n");
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["portal"]);
+  });
+
+  it("portal.env present while the unit is not enabled: `portal=not-enabled after-setup`, exit 1, reason portal-after-setup", () => {
+    writeFileSync(join(appDir, "portal.env"), "X=1\n");
+    const r = wrap(["check"], base);
+    expect(r.out).toContain("run: mode=check portal=not-enabled after-setup\n");
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["portal-after-setup"]);
+  });
+
+  it("no portal.env and not enabled: the plain line, no alarm", () => {
+    const r = wrap(["check"], base);
+    expect(r.out).toContain("run: mode=check portal=not-enabled\n");
+    expect(r.out).not.toContain("after-setup");
+    expect(r.code).toBe(0);
+  });
+
+  it("engine_db=DB_TOO_OLD: a line with the words, exit 1, reason engine-db", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=DB_TOO_OLD", "runs_db=ok version=1/1") });
+    expect(r.out).toContain("run: mode=check engine_db=DB_TOO_OLD runs_db=ok\n");
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["engine-db"]);
+  });
+
+  it("runs_db=missing: reason runs-db; both bad: both reasons", () => {
+    const a = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=missing") });
+    expect(reasons(a)).toEqual(["runs-db"]);
+    const b = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=other", "runs_db=not_configured") });
+    expect(reasons(b)).toEqual(["engine-db", "runs-db"]);
+    expect(b.code).toBe(1);
+  });
+
+  it("both ok: the line says ok and nothing alarms", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1") });
+    expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok\n");
+    expect(r.code).toBe(0);
+    expect(reasons(r)).toEqual([]);
+  });
+
+  it("no engine lines (an older image): unknown, no reason", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: body() });
+    expect(r.out).toContain("run: mode=check engine_db=unknown runs_db=unknown\n");
+    expect(r.code).toBe(0);
+    expect(reasons(r)).toEqual([]);
+  });
+
+  it("a planted value in an engine line never reaches the output", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=hunter2 secret value", "runs_db=ok") });
+    expect(r.out).not.toContain("secret");
+    expect(r.out).toContain("run: mode=check engine_db=other runs_db=ok\n");
+    expect(reasons(r)).toEqual(["engine-db"]);
   });
 });
 
@@ -1694,10 +1807,63 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
     expect(lines.slice(-2)).toEqual(["run: mode=daily record=ok", "run: mode=daily capture file failed"]);
   });
 
-  it("no record for a weekday miss, the portal, portal-stopped, alert, a die before the start line or an old usage error", () => {
+  it.each([["daily"], ["friday"], ["check"], ["backup"]])("%s: a busy lock is recorded as exit 3 with reasons lock-busy,wrapper, before the die line", (mode) => {
+    const r = wrap([mode], { ...base, STUB_FLOCK_EXIT: "1" });
+    expect(r.code).toBe(3);
+    expect(r.steps).toEqual([]);
+    const a = argv(r);
+    expect(flagValues(a, "--mode")).toEqual([mode]);
+    expect(flagValues(a, "--exit")).toEqual(["3"]);
+    expect(flagValues(a, "--reasons")).toEqual(["lock-busy,wrapper"]);
+    expect(outLines(r).slice(-2)).toEqual([`run: mode=${mode} record=ok`, `run: mode=${mode} lock busy`]);
+  });
+
+  it("an unplanned wrapper error (exit trap) records once with reason wrapper, before the error line", () => {
+    const r = wrap(["daily"], { ...base, STUB_FIND_FAIL: "1" });
+    expect(r.code).toBe(3);
+    expect(r.log.split("\n").filter((l) => l.startsWith("DOCKER run ") && l.includes(` --name ${REC_NAME} `))).toHaveLength(1);
+    expect(flagValues(argv(r), "--reasons")).toEqual(["wrapper"]);
+    expect(outLines(r).slice(-2)).toEqual(["run: mode=daily record=ok", "run: mode=daily wrapper error (exit 1)"]);
+  });
+
+  describe("a failed record is named and leaves a stamp the check alarms on", () => {
+    const stampPath = () => join(appDir, "last-record-failed");
+    it.each([
+      ["SQLITE_BUSY", "record-run: failed | SQLITE_BUSY\n", "SQLITE_BUSY"],
+      ["free text", "record-run: failed | disk is full of secret sk-abc\n", "other"],
+      ["no output", "", "other"],
+    ])("%s: cause word is validated, the stamp is written, no container text is printed", (_n, out, cause) => {
+      const r = wrap(["daily"], { ...base, STUB_EXIT_record_run: "2", STUB_OUT_record_run: out });
+      expect(r.out).toContain(`run: mode=daily record=failed record_exit=2 cause=${cause}`);
+      expect(r.out).not.toContain("secret");
+      expect(r.out).not.toContain("sk-abc");
+      expect(readFileSync(stampPath(), "utf8")).toBe(`${NOW}\n`);
+    });
+
+    it("the next check alarms record-failed while the stamp is under 7 days old, and not after", () => {
+      freshDaily();
+      writeFileSync(stampPath(), `${NOW - 2 * 86400}\n`);
+      const c = wrap(["check"], base);
+      expect(c.code).toBe(1);
+      expect(c.out).toContain("run: mode=check record=failed-recent");
+      expect(flagValues(argv(c), "--reasons")).toEqual(["record-failed"]);
+      writeFileSync(stampPath(), `${NOW - 8 * 86400}\n`);
+      const old = wrap(["check"], base);
+      expect(old.code).toBe(0);
+      expect(old.out).not.toContain("record=failed-recent");
+    });
+
+    it("a later record=ok removes the stamp", () => {
+      writeFileSync(stampPath(), `${NOW - 3600}\n`);
+      const r = wrap(["daily"], base);
+      expect(r.out).toContain("run: mode=daily record=ok");
+      expect(existsSync(stampPath())).toBe(false);
+    });
+  });
+
+  it("no record for a weekday miss, the portal, portal-stopped, alert, a die before the lock or an old usage error", () => {
     const cases: [string[], Record<string, string>][] = [
       [["friday"], { STUB_WEEKDAY: "1" }],
-      [["check"], { STUB_FLOCK_EXIT: "1" }],
       [["daily"], { STUB_IMAGE_MISSING: "1" }],
     ];
     for (const [args, env] of cases) {
@@ -1727,7 +1893,7 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
       expect(r.code).toBe(clean.code);
       expect(r.code).toBe(0);
       const lines = outLines(r);
-      expect(lines.slice(-3)).toEqual(["run: mode=daily alert=no", `run: mode=daily record=failed record_exit=${rc}`, "run: mode=daily exit=0"]);
+      expect(lines.slice(-3)).toEqual(["run: mode=daily alert=no", `run: mode=daily record=failed record_exit=${rc} cause=other`, "run: mode=daily exit=0"]);
       expect(stamp()).toBe(cleanStamp);
       expect(r.out).not.toContain("db-write");
       expect(r.out).not.toContain("alert=yes");
@@ -1745,7 +1911,9 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
       freshDaily();
       const f = wrap(["friday"], { ...base, STUB_EXIT_build_digest: "1", STUB_EXIT_record_run: "2" });
       expect(f.code).toBe(1);
-      expect(outLines(f).slice(-2)).toEqual(["run: mode=friday record=failed record_exit=2", "run: mode=friday exit=1"]);
+      expect(outLines(f).slice(-2)).toEqual(["run: mode=friday record=failed record_exit=2 cause=other", "run: mode=friday exit=1"]);
+      // the failed friday record left its stamp, which the next check rightly alarms on; this check starts clean
+      rmSync(join(appDir, "last-record-failed"));
       const c = wrap(["check"], { ...base, STUB_EXIT_record_run: "2" });
       expect(c.code).toBe(0);
     });

@@ -157,6 +157,33 @@ write_env() {
   } >"$tmp"
   chmod 644 "$tmp"
   mv -f "$tmp" "$APP_DIR/deploy.env"
+  # deploy.env already names the new sha: a history that cannot be written must not abort the deploy half-way (portal
+  # not restarted, the run read as "did not deploy"). The Friday check then reads `deploy=older` (an alarm, not silence).
+  if ! record_history "$sha"; then
+    rm -f "$APP_DIR/deploy-history.tmp" 2>/dev/null || true
+    echo "warning: deploy-history not updated" >&2
+    audit "history_failed"
+  fi
+}
+
+# deploy-history: one `<epoch> <sha40>` line per first-seen sha, oldest first. The Friday check reads the last line as
+# "the newest sha ever deployed here", so a rollback (a sha already listed) must append nothing. Returns non-zero on any
+# write failure (errexit is off inside a function called from a condition, hence the explicit returns); the old file is
+# then left as it was.
+record_history() {
+  local sha="$1" file="$APP_DIR/deploy-history" tmp="$APP_DIR/deploy-history.tmp" now
+  if [[ -f "$file" ]] && grep -Eq "^[0-9]{1,12} $sha\$" "$file"; then
+    return 0
+  fi
+  now="$(date +%s)" || return 1
+  {
+    if [[ -f "$file" ]]; then
+      cat "$file" || return 1
+    fi
+    echo "$now $sha" || return 1
+  } >"$tmp" || return 1
+  chmod 644 "$tmp" || return 1
+  mv -f "$tmp" "$file" || return 1
 }
 
 # Keep APP_TAG, PREV_TAG and the newest others up to KEEP_IMAGES in total; only 40-hex tags are ever considered.

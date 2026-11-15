@@ -24,6 +24,8 @@ const ROW = "rounded-lg bg-surface-raised px-4 py-3";
 
 // DESIGN-GAP: the kit has no error detail lines; „Powód: <tokens>”, „Krok: <name> (exit N)” and „pominięto: <name>”
 // with a warning icon and muted text are chosen here, tokens and step names stay in English (change.md DESIGN-GAP 2).
+// DESIGN-GAP: „Brak nowszego przebiegu — zapis przebiegów mógł się zatrzymać” (a run line whose record stopped) is the
+// plan's copy, not the kit's (change.md DESIGN-GAP 9).
 function detailLines(run: RunView): string[] {
   const lines: string[] = [];
   if (run.reasons.length > 0) lines.push(`Powód: ${run.reasons.join(", ")}`);
@@ -31,6 +33,7 @@ function detailLines(run: RunView): string[] {
     if (s.skipped) lines.push(`pominięto: ${s.name}`);
     else if (s.exit !== 0) lines.push(`Krok: ${s.name} (exit ${s.exit})`);
   }
+  if (run.stale) lines.push("Brak nowszego przebiegu — zapis przebiegów mógł się zatrzymać");
   return lines;
 }
 

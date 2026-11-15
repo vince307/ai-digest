@@ -18,7 +18,11 @@ function applyTheme(theme: Theme): void {
   classes.add(theme);
 }
 
-export function ThemeToggle({ className }: { className?: string }) {
+/**
+ * Re-applies the stored theme on mount. Also used by `global-error.tsx`: it replaces the root layout's <html> with its
+ * own `className`, so without this a light-theme owner would see the error page dark.
+ */
+export function useStoredTheme(): void {
   useLayoutEffect(() => {
     try {
       const stored = localStorage.getItem(THEME_STORAGE_KEY);
@@ -27,6 +31,10 @@ export function ThemeToggle({ className }: { className?: string }) {
       // No storage: the server's default theme stays.
     }
   }, []);
+}
+
+export function ThemeToggle({ className }: { className?: string }) {
+  useStoredTheme();
 
   function toggle() {
     const next: Theme = document.documentElement.classList.contains("light") ? "dark" : "light";

@@ -218,7 +218,7 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
     ],
   ]);
   record([
-    ...["--mode", "friday", "--started", String(t - 86_400), "--ended", String(t - 86_300), "--exit", "0"],
+    ...["--mode", "friday", "--started", String(t - 9 * 86_400), "--ended", String(t - 9 * 86_400 + 100), "--exit", "0"],
     ...["--step", "send:0:4"],
   ]);
   record([
