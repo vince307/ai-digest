@@ -48,11 +48,17 @@ function SourcesTile({ engine }: { engine: EngineStatusResult }) {
   const failed = engine.sources.filter((s) => s.state === "failed").length;
   const empty = engine.sources.filter((s) => s.state === "empty").length;
   const bad = failed + empty;
+  const never = engine.sources.filter((s) => s.state === "never").length;
   const detail =
-    bad === 0 ? (
+    bad === 0 && never === 0 ? (
       <>
         <CheckIcon className="size-4 shrink-0 text-success" />
         wszystkie OK
+      </>
+    ) : bad === 0 ? (
+      <>
+        <AlertTriangle className="size-4 shrink-0 text-warning" />
+        {never} bez sprawdzenia
       </>
     ) : (
       <>

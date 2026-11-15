@@ -2,6 +2,7 @@
 
 import { useActionState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { BrandMark } from "@/components/reading-desk/brand-mark";
 import { requestLink, type RequestState } from "./actions";
 
 // DESIGN-GAP: designs/docs/SCREENS.md § Login describes a password field; the owner logs in by a one-time e-mailed
@@ -20,9 +21,8 @@ export function LoginForm({ children }: { children: ReactNode }) {
   const result = state?.result;
   const error = result && result !== "sent" ? ERRORS[result] : null;
   return (
-    <form action={action} className="mx-auto w-full max-w-sm border-y py-8">
-      {/* eslint-disable-next-line @next/next/no-img-element -- static kit SVG, no optimisation needed */}
-      <img src="/reading-desk-mark.svg" alt="" width={32} height={32} />
+    <form action={action} className="mx-auto w-full max-w-sm rounded-2xl border bg-surface p-8 shadow-card">
+      <BrandMark />
       <h1 className="mt-4 font-display text-h2">Wróć do czytelni</h1>
       <p className="my-4 text-small text-text-muted">AI Digest · dostęp prywatny</p>
       {children}

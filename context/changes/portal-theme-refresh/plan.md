@@ -370,35 +370,35 @@ Wdrożenie zwykłym deployem obrazu; brak danych do migracji. Wycofanie obrazu p
 #### Manual
 
 - [x] 2.5 Jasny motyw po przeładowaniu bez błysku ciemnego — 14e46d5
-- [ ] 2.6 Brak ostrzeżeń hydratacji i `<script>` w `pnpm dev`
+- [x] 2.6 Brak ostrzeżeń hydratacji i `<script>` w `pnpm dev`
 
 ### Phase 3: Powłoka z paskiem bocznym i Przegląd
 
 #### Automated
 
-- [x] 3.1 Lint, typecheck, Vitest (w tym „Usunięte źródło”)
-- [x] 3.2 `pnpm format:check` i `pnpm build`
-- [x] 3.3 Zero `top-nav` i `overflow-x-auto` w `src`
-- [x] 3.4 Skan literałów bez kolorów, trafień ≤ 7
-- [x] 3.5 Pełne E2E zielone
+- [x] 3.1 Lint, typecheck, Vitest (w tym „Usunięte źródło”) — f1b5956
+- [x] 3.2 `pnpm format:check` i `pnpm build` — f1b5956
+- [x] 3.3 Zero `top-nav` i `overflow-x-auto` w `src` — f1b5956
+- [x] 3.4 Skan literałów bez kolorów, trafień ≤ 7 — f1b5956
+- [x] 3.5 Pełne E2E zielone — f1b5956
 
 #### Manual
 
-- [x] 3.6 Przegląd i Materiały w obu motywach 1280/400 jak tablica; „Wyloguj” i przełącznik widoczne przy 400 px
-- [ ] 3.7 Przełącznik z klawiatury, fokus widoczny w obu motywach
+- [x] 3.6 Przegląd i Materiały w obu motywach 1280/400 jak tablica; „Wyloguj” i przełącznik widoczne przy 400 px — f1b5956
+- [x] 3.7 Przełącznik z klawiatury, fokus widoczny w obu motywach
 
 ### Phase 4: Stany i bramka wizualna
 
 #### Automated
 
-- [ ] 4.1 Spece motywu (sesja i anon) zielone, potem pełne Playwright
-- [ ] 4.2 Zrzuty w obu motywach i szerokościach istnieją
+- [x] 4.1 Spece motywu (sesja i anon) zielone, potem pełne Playwright
+- [x] 4.2 Zrzuty w obu motywach i szerokościach istnieją
 
 #### Manual
 
-- [ ] 4.3 Właściciel akceptuje wygląd obu motywów
-- [ ] 4.4 Macierz 7 stanów kompletna w `visual-review.md`
-- [ ] 4.5 Kontrast w obu motywach spełnia progi
+- [x] 4.3 Właściciel akceptuje wygląd obu motywów
+- [x] 4.4 Macierz 7 stanów kompletna w `visual-review.md`
+- [x] 4.5 Kontrast w obu motywach spełnia progi
 
 ### Phase 5: Utrwalenie
 

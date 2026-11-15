@@ -10,7 +10,7 @@
 | `--surface` | `#161824` | `#ffffff` | karty |
 | `--surface-raised` | `#1e2030` | `#f0eff6` | pola, kafelki ikon, aktywny link (ciemny) |
 | `--border` | `#272a3b` | `#e2e1ec` | |
-| `--border-strong` | `#3a3e55` | `#cfcbe3` | obramowanie pól |
+| `--border-strong` | `#686d8a` | `#85819e` | obramowanie pól (≥ 3:1 na `surface`; bramka fazy 4, decyzja właściciela 2026-11-15; było `#3a3e55` / `#cfcbe3`) |
 | `--text` | `#ecebf5` | `#1c1b2b` | |
 | `--text-muted` | `#a6a5bb` | `#5f5e75` | |
 | `--text-faint` | `#a6a5bb` | `#5f5e75` | jak muted (kontrast tekstu) |
