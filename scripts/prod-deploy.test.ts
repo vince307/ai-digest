@@ -109,9 +109,28 @@ describe("prod-deploy.sh wait", () => {
 
   it("exits 1 when the run failed and nothing is pending", () => {
     answers("status", [row(13, "completed", "failure"), row(12, "completed", "skipped")]);
+    writeFileSync(join(dir, "jobs.13"), "failure\n");
     const r = run(["wait", SHA]);
     expect(r.code).toBe(1);
     expect(r.err).toContain("run 13 (failure)");
+    expect(r.log).not.toContain("VERIFY");
+  });
+
+  it("verifies a failed run whose deploy job succeeded (a later job failed) and passes the verify exit through", () => {
+    answers("status", [row(16, "completed", "failure")]);
+    const ok = run(["wait", SHA]);
+    expect(ok.code).toBe(0);
+    expect(ok.out).toContain(`prod-deploy: run 16 deployed ${SHA}; a later job failed`);
+    expect(ok.log).toContain(`VERIFY ${SHA}`);
+    expect(run(["wait", SHA], { VERIFY_RC: "1" }).code).toBe(1);
+    expect(run(["wait", SHA], { VERIFY_RC: "3" }).code).toBe(3);
+  });
+
+  it("does not verify a failed run whose deploy job was skipped or cancelled", () => {
+    answers("status", [row(17, "completed", "failure")]);
+    writeFileSync(join(dir, "jobs.17"), "skipped\n");
+    const r = run(["wait", SHA]);
+    expect(r.code).toBe(1);
     expect(r.log).not.toContain("VERIFY");
   });
 
@@ -169,10 +188,19 @@ describe("prod-deploy.sh rollback", () => {
 
   it("exits 1 when the new run fails", () => {
     answers("dispatch", [row(20, "completed", "success", OTHER)], [row(21, "completed", "failure", OTHER)]);
+    writeFileSync(join(dir, "jobs.21"), "failure\n");
     const r = run(["rollback", SHA]);
     expect(r.code).toBe(1);
     expect(r.err).toContain("run 21 (failure)");
     expect(r.log).not.toContain("VERIFY");
+  });
+
+  it("verifies a failed dispatch run whose deploy job succeeded (a later job failed)", () => {
+    answers("dispatch", [row(20, "completed", "success", OTHER)], [row(21, "completed", "failure", OTHER)]);
+    const r = run(["rollback", SHA], { VERIFY_RC: "3" });
+    expect(r.code).toBe(3);
+    expect(r.out).toContain(`prod-deploy: run 21 deployed ${SHA}; a later job failed`);
+    expect(r.log).toContain(`VERIFY ${SHA}`);
   });
 
   it("exits 1 when no new run appears in time", () => {

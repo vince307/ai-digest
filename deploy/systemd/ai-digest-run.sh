@@ -215,7 +215,7 @@ cleanup() {
 # record_run <exit> [wrapper]: hands the finished run to the engine's `record-run` (one more container, so the portal can
 # show the run). Purely informational and fully isolated: it never goes through `step` (no WORST, no alert reason), never
 # calls `die` (it runs inside `die`), never fails the run and is bounded to 20 s (rm 2 + run 12 + kill-after 3 + rm 3).
-# No secrets and no proxy reach it; its output is captured and never printed. Only a run that printed its start line.
+# No secrets and no proxy reach it; its output is captured and only a fixed cause word of it is printed (`record_failed_line`). Only a run that printed its start line.
 record_run() {
   local rc="$1" wrapper="${2:-}" started ended trc=0 reasons="" alert="" s out="" cause
   local -a args=()
