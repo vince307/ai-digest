@@ -20,7 +20,7 @@ test("items-browse-matches-engine: a ready video shows its summary, verdict, sou
     "href",
     `https://www.youtube.com/watch?v=${SEED_ITEMS.claimedThisYear.id}`,
   );
-  const transcript = main.locator("details");
+  const transcript = main.locator("details").first();
   await expect(transcript).not.toHaveAttribute("open", "");
   await transcript.getByText("Transkrypcja").click();
   await expect(transcript).toHaveAttribute("open", "");
@@ -33,9 +33,9 @@ test("items-browse-matches-engine: a partial post says it is only a fragment and
   await page.goto(item(SEED_ITEMS.postPartial.id));
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: SEED_ITEMS.postPartial.title })).toBeVisible();
-  await main.locator("details").getByText("Treść artykułu").click();
-  await expect(main.locator("details")).toContainText("tylko fragment wpisu");
-  await expect(main.locator("details")).toContainText("Fragment wpisu z feedu.");
+  await main.locator("details").first().getByText("Treść artykułu").click();
+  await expect(main.locator("details").first()).toContainText("tylko fragment wpisu");
+  await expect(main.locator("details").first()).toContainText("Fragment wpisu z feedu.");
 
   await page.goto(item(SEED_ITEMS.noCaptionsOld.id));
   await expect(page.getByRole("main")).toContainText("Bez transkryptu");

@@ -792,9 +792,9 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Automated
 
-- [ ] 4.1 ui-literals test green over the new files without a new exception
-- [ ] 4.2 Deliberate break: literal colour in message-list → ui-literals red, restored
-- [ ] 4.3 Gate counts unchanged; local gate green incl. full E2E (26 passed) and smoke 3100; ports free
+- [x] 4.1 ui-literals test green over the new files without a new exception
+- [x] 4.2 Deliberate break: literal colour in message-list → ui-literals red, restored
+- [x] 4.3 Gate counts unchanged; local gate green incl. full E2E (26 passed) and smoke 3100; ports free
 
 #### Manual
 

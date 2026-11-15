@@ -1,0 +1,150 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { createThreadAction, renameThreadAction, setPinnedAction } from "./actions";
+import type { SelectedThreadView, ThreadSummaryView } from "./types";
+
+// DESIGN-GAP 7: the thread controls' wording beyond SCREENS.md („Nowy wątek”, rename, pin/unpin) is the run's proposal.
+const ERRORS = {
+  invalid_title: "Tytuł musi mieć od 1 do 80 znaków.",
+  not_found: "Nie znaleziono wątku.",
+} as const;
+
+export function ThreadPicker({
+  itemId,
+  threads,
+  selected,
+  announce,
+}: {
+  itemId: string;
+  threads: ThreadSummaryView[];
+  selected: SelectedThreadView | null;
+  announce: (message: string) => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [renaming, setRenaming] = useState(false);
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  function run(task: () => Promise<{ ok: boolean; threadId?: number; reason?: keyof typeof ERRORS }>, done?: string) {
+    startTransition(async () => {
+      const result = await task();
+      if (!result.ok) {
+        const text = ERRORS[result.reason ?? "not_found"];
+        setError(text);
+        announce(text);
+        return;
+      }
+      setError(null);
+      if (done) announce(done);
+      setRenaming(false);
+      if (result.threadId !== undefined && result.threadId !== selected?.id) {
+        router.push(`/items/${itemId}?thread=${result.threadId}`);
+      } else {
+        router.refresh();
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <details className="rounded-md border px-3 py-2" open={threads.length > 0 && selected === null}>
+        <summary className="flex min-h-11 cursor-pointer items-center text-small font-semibold">
+          Wątki tego materiału ({threads.length})
+        </summary>
+        {threads.length > 0 ? (
+          <ul className="pb-2">
+            {threads.map((t) => (
+              <li key={t.id}>
+                <Link
+                  href={`/items/${itemId}?thread=${t.id}`}
+                  aria-current={t.id === selected?.id ? "true" : undefined}
+                  className="flex min-h-11 items-center justify-between gap-3 rounded-md px-2 text-small hover:bg-surface-raised aria-[current=true]:font-semibold"
+                >
+                  <span className="min-w-0 wrap-anywhere">{t.title}</span>
+                  {t.pinned && <span className="shrink-0 text-text-muted">Przypięty</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="pb-2 text-small text-text-muted">Brak zapisanych wątków.</p>
+        )}
+      </details>
+
+      {renaming && selected ? (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => renameThreadAction(selected.id, title), "Zmieniono tytuł wątku.");
+          }}
+        >
+          <label className="sr-only" htmlFor="thread-title">
+            Tytuł wątku
+          </label>
+          <Input
+            id="thread-title"
+            value={title}
+            maxLength={80}
+            onChange={(e) => setTitle(e.target.value)}
+            className="min-h-11 flex-1"
+          />
+          <Button type="submit" disabled={pending} className="min-h-11">
+            Zapisz
+          </Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => setRenaming(false)}>
+            Anuluj
+          </Button>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            className="min-h-11"
+            onClick={() => run(() => createThreadAction(itemId), "Utworzono nowy wątek.")}
+          >
+            Nowy wątek
+          </Button>
+          {selected && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11"
+                onClick={() => {
+                  setTitle(selected.title);
+                  setRenaming(true);
+                }}
+              >
+                Zmień nazwę
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={pending}
+                className="min-h-11"
+                onClick={() =>
+                  run(
+                    () => setPinnedAction(selected.id, !selected.pinned),
+                    selected.pinned ? "Odpięto wątek." : "Przypięto wątek.",
+                  )
+                }
+              >
+                {selected.pinned ? "Odepnij" : "Przypnij"}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+      {error && <p className="text-small text-destructive">{error}</p>}
+    </div>
+  );
+}

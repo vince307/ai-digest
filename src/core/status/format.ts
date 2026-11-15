@@ -28,7 +28,12 @@ export function formatWarsawDay(value: string | Date): string {
 }
 
 const DAYS: Record<string, string> = { Mon: "pn", Tue: "wt", Wed: "śr", Thu: "cz", Fri: "pt", Sat: "sb", Sun: "nd" };
-const shortDayParts = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "numeric" });
+const shortDayParts = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TZ,
+  weekday: "short",
+  day: "numeric",
+  month: "numeric",
+});
 
 /** `pt, 20 lis`: short Polish weekday, day and short month at the Warsaw date (the dashboard tile). */
 export function formatWarsawShortDay(value: string | Date): string {
@@ -59,4 +64,18 @@ export function formatDuration(sec: number): string {
 export function formatWeekLabel(week: string): string {
   const m = /^(\d{4})-W(\d{2})$/.exec(week);
   return m ? `Tydzień ${Number(m[2])} · ${m[1]}` : week;
+}
+
+const clockParts = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** `07:30`: the Warsaw wall clock of a moment (the end of a chat pause). */
+export function formatWarsawTime(value: string | Date): string {
+  if (invalid(value)) return FALLBACK;
+  const p = Object.fromEntries(clockParts.formatToParts(new Date(value)).map((x) => [x.type, x.value]));
+  return `${p.hour}:${p.minute}`;
 }

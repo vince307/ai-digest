@@ -121,3 +121,12 @@ opens the new track/table).
   owner rewording it, or the board gaining a chat screen.
 - **Triggered follow-ups**: scope as in the table above; none pulled in except the bundled-binary check. Would change:
   `/10x-plan` deciding to touch the backup check (then follow-up F-02 #1 joins).
+
+## DESIGN-GAP rows (Phase 4)
+
+| # | Where | Gap | Run's proposal |
+|---|---|---|---|
+| 5 | `src/app/items/[id]/chat/message-list.tsx` | wording of the answer states | „Zatrzymano. Zachowano częściową odpowiedź.”, „Połączenie przerwane. Zachowano otrzymany tekst.”, „Nie udało się dokończyć odpowiedzi.”, „Rozmowa wstrzymana. Zachowano otrzymany tekst.” |
+| 6 | `message-list.tsx` | regenerated answers | „Poprzednie wersje (n)” disclosure, no version switcher |
+| 7 | `thread-picker.tsx` | thread controls | „Zmień nazwę”, „Przypięty”, „Brak zapisanych wątków.”, title error „Tytuł musi mieć od 1 do 80 znaków.” |
+| 8 | `chat-pane.tsx` | layout of the pane (board has no chat screen) and refusal copy | pane beside the item at `xl` (token `--container-chat`), stacked below; „Rozmowa niedostępna: portal nie ma dostępu do subskrypcji.”, „Rozmowa wstrzymana: biegnie przebieg z harmonogramu.”, „… przed zaplanowanym przebiegiem (do HH:MM).”, „… limit subskrypcji (do HH:MM).”, „Dzisiejszy limit rozmów wykorzystany.”, „Brak gotowego kontekstu” |
