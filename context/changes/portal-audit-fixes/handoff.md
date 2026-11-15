@@ -1,48 +1,37 @@
 # Handoff — `portal-audit-fixes` (slice fix:portal-audit-fixes)
 
-Written by the visual-gate step of run `2026-11-15-obsfix4-s04-s06-s05`. `VISUAL: PASS`; one real discrepancy
-(`global-error.tsx` always dark) fixed in `3f30b81` and recaptured. The temporary throws used to reach the error pages
-were reverted and never committed; the next agent must not look for them.
+Written by the ship step of run `2026-11-15-obsfix4-s04-s06-s05`, before the push: the change is archived and this is
+its final pre-merge state. PR, CI, merge, deploy and verify are recorded in
+`context/runs/2026-11-15-obsfix4-s04-s06-s05/run-log.md`, never here (after the merge the handoff is on `main`).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-audit-fixes`, cut from `main` at `682c8ce` |
-| Commits | `b30d9a8` (p1) … `4908025` (p6), `00cadae`, `d4be8d7` (impl-review fixes), `16ef3d2` (impl-review docs), `3f30b81` (visual fix), then the docs commit with this handoff |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 7: `[reviewer] (CI at ship)` 2.6, 3.8, 5.6; `[human]` 3.9, 3.10, 4.7, 5.8 |
-| Working tree | clean after the docs commit |
+| Commits | `b30d9a8` (p1) … `4908025` (p6), impl-review fixes `d4be8d7`, visual fix `3f30b81`, docs, then this handoff and `chore(archive): close portal-audit-fixes` |
+| Pushed / PR / CI / merged / deployed | PR/CI/merge/deploy recorded in `context/runs/2026-11-15-obsfix4-s04-s06-s05/run-log.md` |
+| `change.md` status | `archived` (folder `context/archive/2026-11-15-portal-audit-fixes/`) |
+| `## Progress` rows remaining | 7 at archive: `[reviewer] (CI at ship)` 2.6, 3.8, 5.6 (ticked by the ship step from the CI log, `docs(portal-audit-fixes): dowody z CI`); `[human]` 3.9, 3.10, 4.7, 5.8 |
+| Working tree | clean after the archive commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `src/app/global-error.tsx` | fix V1: `<head><ThemeScript /></head>`, `className={DEFAULT_THEME}` + `suppressHydrationWarning`, `useStoredTheme()` |
-| `src/components/reading-desk/theme-toggle.tsx` | exported `useStoredTheme` (the toggle's mount layout effect, now shared); `ThemeToggle` calls it |
-| `context/changes/portal-audit-fixes/screenshots/*.png` + `README.md` | 24 shots: `01` stale run, `02` fresh run, `03` error on `/`, `04` error on `/login`, `05` global-error on `/login`, `06` global-error signed in; dark/light × desktop/mobile |
-| `context/changes/portal-audit-fixes/reviews/visual-review.md` | method, findings V1 and O1, stale-rule arithmetic, gate; ends `VISUAL: PASS — …` |
-| `context/changes/portal-audit-fixes/follow-ups/review-fixes.md` | new F6 (`onRequestError` once per digest per process) with `Trigger:` |
-| `context/changes/portal-audit-fixes/plan.md` | `[visual]` 1.7 and 4.6 ticked |
+| `context/archive/2026-11-15-portal-audit-fixes/` | the archived change folder (moved by `/10x-archive`) |
+| `context/archive/2026-11-15-portal-audit-fixes/handoff.md` | this final pre-merge handoff |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
-| capture (Playwright, port 3101, sink 3102) | 24 PNGs; every shot asserted `html.class` = theme; before the fix `05-*-light-*` gave `html.class="dark"` (red), after `3f30b81` `light` (green) |
-| `pnpm lint && pnpm format:check` | OK |
-| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` | 81 files / 1811 tests (previous step 81 / 1811, +0; baseline 80 / 1743); includes `scripts/ui-literals.test.ts` |
-| `pnpm build` + `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok` |
-| `pnpm exec playwright test` | 26 passed (previous step 26, +0) |
-| `git diff` after reverting the throws | only the two fix files changed; `layout.tsx`, `page.tsx`, `login/page.tsx` unchanged |
-| Ports | 3100, 3101, 3102, 3103 free at the end; no background shell left |
-| Meta-check of the fix | the pre-fix light capture is the break: it proves the state was `global-error.tsx` (it replaces `<html>`) and that the theme was lost; the recapture proves the fix in the client-rendered path. The server-rendered path (head script) is not reached by this throw and is code-reviewed only |
+| `/10x-archive` warnings | 7 pending Progress rows (0 automated, 7 manual), 14 done rows without a sha suffix (reviewer/visual rows); review coverage 1–6 complete; every phase sha an ancestor of `HEAD` |
+| local gate | not re-run in this step: the previous steps' gate (vitest 81 / 1811, baseline 80 / 1743, +1 file / +68; e2e 26, baseline 25, +1) stands; `ci-local` on the pushed head is the ship gate |
 
 ## 4. Next command
 
-`/10x-archive portal-audit-fixes` then ship (no hosted db push: none exists).
+`none — shipped`
 
 ## 5. Open
 
@@ -77,3 +66,7 @@ per process. Recorded only: F5.
 - **Extra state `06` (global-error signed in)** captured beyond the plan's three, to show the fix on a protected route.
 - **F6 recorded, not fixed**: Next framework behaviour, the error stays visible once per process. Would change: an alert
   that needs repeat counts.
+- **Archive with 7 open manual rows** (ship step). Chosen: `Continue archiving (Recommended)` — the split is
+  0 automated / 7 manual; the three `(CI at ship)` rows are ticked from the CI log after the push, the four `[human]`
+  rows are the maintainer's post-run checklist (they need the server reinstall and a live Deploy). Would change: an
+  automated row still open.
