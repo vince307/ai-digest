@@ -618,10 +618,10 @@ maintainer's reinstall.
 
 #### Automated
 
-- [ ] 1.1 Red first, then green: read-only, format, dashboard, items, runs and request-error cases
-- [ ] 1.2 `grep -n "lastLogged" src/core/status/` finds nothing
-- [ ] 1.3 Deliberate breaks: classify-all, itemExists catch-all, NEXT_ guard — each red then restored
-- [ ] 1.4 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 1.1 Red first, then green: read-only, format, dashboard, items, runs and request-error cases — b30d9a8
+- [x] 1.2 `grep -n "lastLogged" src/core/status/` finds nothing — b30d9a8
+- [x] 1.3 Deliberate breaks: classify-all, itemExists catch-all, NEXT_ guard — each red then restored — b30d9a8
+- [x] 1.4 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — b30d9a8
 
 #### Manual
 

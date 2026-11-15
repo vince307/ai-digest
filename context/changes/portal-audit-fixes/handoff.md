@@ -1,60 +1,64 @@
 # Handoff — `portal-audit-fixes` (slice fix:portal-audit-fixes)
 
-Written by the `/10x-plan-review` step of run `2026-11-15-obsfix4-s04-s06-s05`. Verdict PROCEED; plan.md was revised in place (1 critical and 4 warnings fixed), no code written yet. The next agent must not let `engine_db=`/`runs_db=` flip `ready=` or throw out of the readiness route, and Phase 3's installer seeds `deploy-history` with `PREV_TAG` then `APP_TAG` (never `APP_TAG` alone).
+Written by the `/10x-tdd portal-audit-fixes phase 1` step of run `2026-11-15-obsfix4-s04-s06-s05`. Phase 1 is committed (`b30d9a8`) and green; phases 2–6 are untouched. The next agent must not let `engine_db=`/`runs_db=` flip `ready=` or throw out of the readiness route (Phase 2), and Phase 3's installer seeds `deploy-history` with `PREV_TAG` then `APP_TAG`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-audit-fixes`, cut from `main` at `682c8ce` |
-| Commits | 4 on the branch after this step: identity, research, plan, `docs(portal-audit-fixes): plan review` |
+| Commits | 4 earlier docs commits, `b30d9a8` (phase 1 code and tests), then the docs commit with this handoff and the Progress ticks |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 42 (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the commit |
+| `change.md` status | `implementing`-equivalent unchanged by this step (`plan_reviewed`; DESIGN-GAP 8 row added) |
+| `## Progress` rows remaining | 38 (`grep -c '^- \[ \]' plan.md`); phase 1 rows 1.1–1.4 ticked, 1.5–1.7 are `[reviewer]`/`[visual]` |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/portal-audit-fixes/reviews/plan-review.md` | Review report: findings F1–F9 with decisions, deploy-compatibility check, CI citation check, `VERDICT: PROCEED` |
-| `context/changes/portal-audit-fixes/plan.md` | Revised: Phase 3 history seed (F1) and proc-lookup follow-up (F3), Phase 4 daily stale threshold 30 h (F2), Phase 2 probe `try/catch` + `not_configured` (F4), Phase 5 `PIPESTATUS` (F5), OB-60 deferral (F6), new `## Known risks` (F1 residual, F7, F8) |
-| `context/changes/portal-audit-fixes/change.md` | Status `planned` → `plan_reviewed` |
-| `context/changes/portal-audit-fixes/handoff.md` | This file |
+| `src/core/db/read-only.ts` (+ `.test.ts`) | `isClassifiable`; `withReadPass` logs `engine_db=error` and rethrows an uncoded error, keeps the handle; optional `{ log }` third argument |
+| `src/core/status/dashboard.ts`, `items.ts`, `runs.ts` (+ tests) | `lastLogged` copies deleted (`portalLog` 60 s window); `sources_<CODE>`/`sources_invalid`; `sources=<CODE\|invalid>` log in `yamlSources`; `runs_db=missing` log; `itemExists` catch-all with log |
+| `src/core/status/format.ts` (+ test) | four formatters return „—” for an invalid date |
+| `src/core/portal/request-error.ts` (+ test, new) and `src/instrumentation.ts` | `logRequestError` and the `onRequestError` export (nodejs runtime only) |
+| `src/app/error.tsx`, `src/app/global-error.tsx` (new) | Polish error pages, tokens only, DESIGN-GAP 8 |
+| `context/changes/portal-audit-fixes/change.md` | DESIGN-GAP 8 row |
+| `context/changes/portal-audit-fixes/plan.md` | rows 1.1–1.4 ticked with `b30d9a8` |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
-| `git branch --show-current` | `feat/portal-audit-fixes` (observed) |
-| `ls -l` on 27 plan paths; grep of named symbols | all present; no `src/app/**/error.tsx` yet (as planned) |
-| `scripts/ci-local.sh --log 682c8ce32680b7497a77b9901e5f2c2fc5fcf231 image` / `ops-check` / summary (sandbox disabled) | `PASS: portal readiness answers 503 ready=no with names only (config=invalid, db=ok)`, `ALL PASSED`; `PASS: systemd units installed and verified`, `PASS: second run: no changes`, `ALL PASSED`; `ops-check success 23` — rows 2.6, 3.8, 5.6 cite real lines |
-| Parser compatibility (read in code) | `ad-ops-root` and wrapper `portal_ready` `case` on whole-line `ready=`, `config=invalid problems=*`, `db=*`, `smtp=*`; `engine_db=…` matches none |
-| Progress ↔ phases | 6/6 headings, 42 rows, `Driver:` 6, `Full e2e in phase gate:` 6, all values checked correct |
-| lint / typecheck / unit / build / smoke / e2e | Not run: docs-only step, no code changed; the contract baseline remains the reference |
+| RED (first run of the new cases) | `read-only.test.ts`: `AssertionError: expected function to throw an error, but it didn't`; `format.test.ts`: `RangeError: Invalid time value`; `dashboard.test.ts`: `expected { state: 'unavailable', …(1) } to match object` (`sources_ENOENT`); `items.test.ts`: `expected [] to include 'portal: sources=invalid'`; `runs.test.ts`: `expected [] to deeply equal [ 'portal: runs_db=missing' ]`; `request-error.test.ts` against a throwing stub: `Error: not implemented` (14 failures in all) |
+| GREEN | same files 85/85 passed |
+| `grep -rn lastLogged src` | nothing |
+| Deliberate break 1: `withReadPass` classifies everything again | 3 red (`read-only` uncoded rethrow, `items` itemExists log, `items` list rethrow); restored. Meta-check: proves the predicate, not only that a log line exists |
+| Deliberate break 2: `itemExists` catch-all removed (rethrow) | 1 red (`itemExists answers unknown and logs on an uncoded throw`), on its own; restored. Meta-check: the proxy-safety guard has its own test |
+| Deliberate break 3: `NEXT_` guard dropped | 1 red (`skips control-flow throws`); restored |
+| `pnpm lint && pnpm format:check`; `next typegen && tsc --noEmit` | OK (one `eslint-disable-next-line @next/next/no-html-link-for-pages` in `global-error.tsx`, with a reason) |
+| `vitest run --passWithNoTests` (sandbox off) | 81 files / 1757 tests passed (baseline 80 files / 1743 tests: +1 file, +14 tests) |
+| `pnpm build`; `scripts/portal-local.sh smoke 3100` | build OK; smoke ok |
+| `pnpm exec playwright test` | 25 passed (baseline 25, unchanged); ports 3100/3102/3103 free afterwards |
+| Hooks | no complaints at edit or end of turn |
 
 ## 4. Next command
 
-`/10x-tdd portal-audit-fixes phase 1`
+`/10x-tdd portal-audit-fixes phase 2`
 
 ## 5. Open
 
-**Manual rows**
-- `[human]` (4): 3.9 confirm "newest sha deployed here" instead of the head of `main`; 3.10 reinstall after a verified forward deploy, `deploy-history` holds `PREV_TAG` then the prod sha, next check `deploy=current`; 4.7 `record=ok` lines and any lock-busy record; 5.8 first Deploy's `portal` job green and the new `ad-ops runs` lines.
-- `[reviewer]`: 10 rows, 3 of them `(CI at ship)`: 2.6, 3.8, 5.6 (citations verified on main in this step).
-- `[visual]` (2): 1.7 error page states from a temporary uncommitted throw; 4.6 a stale Piątkowy run line.
+**Manual rows**: `[reviewer]` 1.5 (proxy.ts not in diff, no message/path/URL in any log line) and 1.6 (DESIGN-GAP comments and row, no `AppShell` or `src/core` import in the error files); `[visual]` 1.7 error page states from a temporary uncommitted throw (not done: visual gate is the orchestrator's). Earlier `[human]` rows 3.9, 3.10, 4.7, 5.8 unchanged.
 
-**Expected `DESIGN-GAP`s**: copy of `src/app/error.tsx`/`global-error.tsx` (Phase 1); the stale line in `src/app/dashboard/run-summary.tsx` `RunLine` (Phase 4); each with a `change.md` row.
+**DESIGN-GAP added**: 8, error page copy (`src/app/error.tsx`, `src/app/global-error.tsx`, row in `change.md`). Still expected: the stale line in `src/app/dashboard/run-summary.tsx` `RunLine` (Phase 4).
 
-**Follow-ups**: as in plan; added by this review: `portal-proc-lookup` #1 (Phase 3, `ai-digest-run.test.ts` `afterAll`); OB-60 deferred with Trigger re-armed as "the next edit of `mode_portal`" (to be written to `follow-ups/review-fixes.md` at impl-review/archive).
-
-**Carried risks** (plan `## Open Risks & Assumptions`, `## Known risks`): `NEXT_` digest guard on `onRequestError`; image-smoke root may lack `runs.db`; coded SQL bugs (`SQLITE_ERROR`) still render „unavailable”; a migration deploy Friday 05:00–09:15 alarms `engine-db` once; history cannot order a rollback older than `PREV_TAG` or a reinstall done while rolled back.
+**Carried risks**: the `readItem`/`readItemList` pages now throw on an uncoded read error (to the new boundary), by design; `src/proxy.ts` is protected only through `itemExists`'s catch-all. Other risks as in plan `## Known risks`. Follow-ups as in the previous handoff (OB-60 deferral, `portal-proc-lookup`).
 
 ## 6. Autonomous decisions
 
-- **Every finding triaged without the AskUserQuestion loop** (contract rule 1): CRITICAL/WARNING with an obvious fix → fixed in plan.md; non-obvious → `## Known risks`; observations recorded. Would change: nothing; this is how the run works.
-- **F1 fix = seed `PREV_TAG` then `APP_TAG`.** Rejected: seed `APP_TAG` only (first rollback becomes "newest"); marking rollbacks in the workflow (new input across `prod-deploy.sh` and `deploy.yml`, more surface). Why: the rollback target is `PREV_TAG` in practice, so listing it closes the owner's case with one installer line. Would change: rollbacks to shas older than `PREV_TAG` becoming common.
-- **F2 daily threshold 30 h** (rejected 26 h from change.md P3, and 28 h with no slack). Why: `TimeoutStartSec=3h` + `lock 1800`. Would change: a shorter daily timeout or an owner threshold.
-- **F9 dismissed**: no Friday alarm on a stale run record beyond the `record=failed` stamp; the existing 48 h `last-daily-ok` stamp already covers a stopped daily. Would change: a stopped record seen with a fresh daily stamp.
-- **No sub-agent for Step 3**: the risky claims (write_env, parsers, prod-deploy loops, withReadPass, record_run, timers) were few and read directly. Would change: a plan spanning more modules than one reviewer can read.
-- **PROCEED, not RETHINK**: the approach (facts in the image, policy in server scripts, informational readiness lines) is compatible with the installed parsers and older checkouts.
+- **TDD gate**: no implementation existed (no `isClassifiable`, no `onRequestError`, no error files), so the phase stayed `Driver: tdd`; no redirect. The error pages (`error.tsx`, `global-error.tsx`) are the untestable-by-Vitest part, done inline as scaffolding after GREEN; the phase keeps `Driver: tdd`.
+- **Manual gate, next-phase and commit-message prompts**: skipped/decided: commit the planned set only, stop after this phase, proposed message used (contract rule 1).
+- **`sources_<CODE>` only for system-call errors** (`syscall` present): a yaml parser error carries its own upper-case `code` (`MISSING_CHAR`), which would have produced a misleading `sources_MISSING_CHAR`; those are `sources_invalid`. Rejected: any well-formed code. Would change: the owner wanting parser codes named.
+- **`withReadPass` takes an optional `{ log }`** third argument and `readRunStatus` an optional `{ log }` second one, so the 60 s window and the line text are testable with an injected clock. Rejected: spying on `console.error`. Would change: nothing.
+- **Eslint-disable on `global-error.tsx` anchor**: `next/link` needs a router context that a root-layout failure may lack; a plain full-load link is the safe exit. Would change: Link proven to work inside `global-error`.
+- **Next 16 error props**: `retry` (not `reset`) per the installed docs; `error` is accepted and never rendered.
+- **Visual row 1.7 left unticked** (not mine; needs a browser).
