@@ -542,7 +542,7 @@ handoff §3.
 #### Manual
 
 - [x] 4.7 [reviewer] (CI at ship) gate log shows Test Files passed with none failed — CI ci-local@11ab01a
-- [ ] 4.8 [human] Confirm the new alarm paths against PRD v1 Non-Goal "no real-time alerts" and PRD v2 Open Question 1
+- [x] 4.8 [human] Confirm the new alarm paths against PRD v1 Non-Goal "no real-time alerts" and PRD v2 Open Question 1 — decyzja właściciela 2026-11-13: mail od razu przy padzie portalu (OnFailure) to świadomy wyjątek od „bez alertów w czasie rzeczywistym”; gotowość logowania tylko w piątkowej kontroli
 - [ ] 4.9 [human] Reinstall deploy/ after the verified deploy; next check shows not-enabled lines without alarm
 - [ ] 4.10 [human] Record server Docker version, live-restore and how docker-ce upgrades restart dockerd in runbook § 16
 - [ ] 4.11 [human] After § 16: drill docker stop, hung server and docker restart with the expected mails

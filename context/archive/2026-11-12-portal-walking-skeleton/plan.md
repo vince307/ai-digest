@@ -786,12 +786,12 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Manual
 
-- [ ] 6.9 [human] Confirm deviations: no browser test in F-01, public empty page without login until S-01, public 80/443 for a neutral Caddy, engine rollback on an unhealthy portal — decyzja właściciela 2026-11-13: publiczna pusta strona bez logowania do S-01 i porty 80/443 zaakceptowane, § 16 teraz; pozostałe odstępstwa (brak testu przeglądarkowego w F-01, rollback silnika przy chorym portalu) do potwierdzenia
+- [x] 6.9 [human] Confirm deviations: no browser test in F-01, public empty page without login until S-01, public 80/443 for a neutral Caddy, engine rollback on an unhealthy portal — decyzja właściciela 2026-11-13: publiczna pusta strona bez logowania do S-01 i porty 80/443 zaakceptowane, § 16 teraz; pozostałe odstępstwa (brak testu przeglądarkowego w F-01, rollback silnika przy chorym portalu) do potwierdzenia; decyzja właściciela 2026-11-13: rollback silnika przy chorym portalu zaakceptowany (jeden obraz, jeden sha); brak testu przeglądarkowego w F-01 nieaktualny — S-01 ma E2E
 - [ ] 6.10 [human] Server pre-checks: hPanel firewall, listeners on 80/443, free memory
-- [ ] 6.11 [human] DNS A record for the domena portalu points at the server
+- [x] 6.11 [human] DNS A record for the domena portalu points at the server — zamknięte 2026-11-13: rekord A dodany w runie 2026-11-13-obsfix-s01
 - [ ] 6.12 [human] Caddy installed with the repo config and drop-in; UFW 80/443 added
 - [ ] 6.13 [human] Reinstall deploy/ in the window after the deploy, then enable the portal unit
 - [ ] 6.14 [human] Proof: HTTPS page, health not public, CoiledSpring still answers, ad-ops status portal lines, prod-verify exit 0
 - [ ] 6.15 [human] Next deploy after enabling restarts the portal on the new sha
-- [ ] 6.16 [human] --setup refresh confirms profile sections 2, 3, 6, 9 before S-01
-- [ ] 6.17 [human] Roadmap close-out records the browser test moved to S-01 prerequisites
+- [x] 6.16 [human] --setup refresh confirms profile sections 2, 3, 6, 9 before S-01 — zamknięte 2026-11-13: profil odświeżony przez --setup w runie 2026-11-13-obsfix-s01, przed S-01
+- [x] 6.17 [human] Roadmap close-out records the browser test moved to S-01 prerequisites — zamknięte 2026-11-13: test przeglądarkowy przeszedł do S-01 (Playwright, 7 testów E2E na main 673076f)
