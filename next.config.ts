@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/*": ["src/core/db/migrations/*.sql", "src/core/db/portal-migrations/*.sql", "src/core/db/runs-migrations/*.sql", "src/core/db/chat-migrations/*.sql", "src/core/prompts/chat.md"],
   },
+  // Item chat: the Agent SDK spawns its bundled CLI by path and must stay a plain require, not a bundled chunk.
+  serverExternalPackages: ["@anthropic-ai/claude-agent-sdk"],
   images: { unoptimized: true },
   cacheComponents: true,
   partialPrefetching: true,

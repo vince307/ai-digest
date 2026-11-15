@@ -1470,6 +1470,24 @@ describe("ai-digest-run portal", () => {
     expect(healthFlags(wrapper)).toBe(healthFlags(smoke));
   });
 
+  it("gives the portal the Claude home (tmpfs for the bundled CLI), its config dir, the engine's traffic switch and 1g of memory", () => {
+    const line = portalRun(wrap(["portal"]));
+    expect(line).toContain("--tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000");
+    expect(line).toContain("-e CLAUDE_CONFIG_DIR=/home/node/.claude");
+    expect(line).toContain("-e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1");
+    expect(line).toContain("--memory 1g");
+    expect(line).not.toContain("--memory 512m");
+    // `/tmp` stays without `exec` (the new smoke check proves the CLI does not need it) and no secret name is a flag
+    expect(line).toContain("--tmpfs /tmp:rw,nosuid,nodev,size=64m ");
+    expect(line).not.toMatch(/CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|AI_DIGEST_CHAT_FAKE|AI_DIGEST_E2E_DIR/);
+  });
+
+  it("the image smoke checks that the portal starts the bundled Claude CLI under the server flags", () => {
+    const smoke = readFileSync(resolve("scripts/image-smoke.sh"), "utf8");
+    expect(smoke).toContain("PASS: portal starts the bundled Claude CLI under the server flags".replace("PASS: ", ""));
+    expect(smoke).toMatch(/resolveClaudeExecutable/);
+  });
+
   it("runs the portal under --init in the wrapper and in the smoke, and the health command kills a hung server itself", () => {
     const wrapper = readFileSync(resolve("deploy/systemd/ai-digest-run.sh"), "utf8");
     expect(portalRun(wrap(["portal"]))).toContain("--init");
@@ -1636,7 +1654,7 @@ describe("ai-digest-run portal", () => {
     expect(line).not.toContain(`${appDir}:`);
     expect(line).not.toContain("transcript-proxy");
     expect(line).not.toContain("--network host");
-    expect(line).not.toContain("CLAUDE");
+    expect(line).not.toContain("CLAUDE_CODE_OAUTH_TOKEN");
     expect(r.log).not.toContain("FLOCK");
     expect(r.envfiles).toEqual(["server.js portal.env"]);
   });

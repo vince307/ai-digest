@@ -1,0 +1,93 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/core/status/items", () => ({ itemExists: vi.fn(() => "yes") }));
+vi.mock("@/core/chat/turn", () => ({ stopTurn: vi.fn(() => true) }));
+
+import { requireSession } from "@/app/session";
+import { closeChatDbs, createThread, listThreads, readThread } from "@/core/db/chat";
+import { stopTurn } from "@/core/chat/turn";
+import { itemExists } from "@/core/status/items";
+import { revalidatePath } from "next/cache";
+import { createThreadAction, renameThreadAction, setPinnedAction, stopTurnAction } from "./actions";
+
+let root: string;
+const saved = process.env.AI_DIGEST_ROOT;
+const ID = "yt-abc123";
+const env = () => ({ AI_DIGEST_ROOT: root }) as Record<string, string>;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  root = mkdtempSync(join(tmpdir(), "chat-actions-"));
+  mkdirSync(join(root, "data"));
+  process.env.AI_DIGEST_ROOT = root;
+  vi.mocked(requireSession).mockResolvedValue({ name: "s", value: "t", secure: false });
+  vi.mocked(itemExists).mockReturnValue("yes");
+});
+afterEach(() => {
+  closeChatDbs();
+  if (saved === undefined) delete process.env.AI_DIGEST_ROOT;
+  else process.env.AI_DIGEST_ROOT = saved;
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe("thread actions", () => {
+  it("every action checks the session before it does anything", async () => {
+    const t = createThread(env(), ID, "Stary", new Date());
+    vi.mocked(requireSession).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    await expect(createThreadAction(ID)).rejects.toThrow("NEXT_REDIRECT");
+    await expect(renameThreadAction(t, "Nowy")).rejects.toThrow("NEXT_REDIRECT");
+    await expect(setPinnedAction(t, true)).rejects.toThrow("NEXT_REDIRECT");
+    await expect(stopTurnAction("turn-1")).rejects.toThrow("NEXT_REDIRECT");
+    expect(listThreads(env(), ID).map((x) => [x.title, x.pinned])).toEqual([["Stary", false]]);
+    expect(stopTurn).not.toHaveBeenCalled();
+  });
+
+  it("createThreadAction makes an empty thread titled „Nowy wątek” and revalidates the item page", async () => {
+    const r = await createThreadAction(ID);
+    expect(r.ok).toBe(true);
+    expect(listThreads(env(), ID).map((x) => x.title)).toEqual(["Nowy wątek"]);
+    expect(revalidatePath).toHaveBeenCalledWith(`/items/${ID}`);
+  });
+
+  it("createThreadAction answers not_found for an unknown item and creates nothing", async () => {
+    vi.mocked(itemExists).mockReturnValue("no");
+    expect(await createThreadAction(ID)).toEqual({ ok: false, reason: "not_found" });
+    expect(listThreads(env(), ID)).toEqual([]);
+  });
+
+  it("renameThreadAction trims the title and keeps 1 to 80 characters", async () => {
+    const t = createThread(env(), ID, "Stary", new Date());
+    expect(await renameThreadAction(t, "   Nowa nazwa  ")).toEqual({ ok: true, threadId: t });
+    expect(readThread(env(), t, new Date())?.thread.title).toBe("Nowa nazwa");
+    expect(await renameThreadAction(t, "a".repeat(80))).toEqual({ ok: true, threadId: t });
+    for (const bad of ["", "   ", "a".repeat(81)]) {
+      expect(await renameThreadAction(t, bad)).toEqual({ ok: false, reason: "invalid_title" });
+    }
+    expect(readThread(env(), t, new Date())?.thread.title).toBe("a".repeat(80));
+  });
+
+  it("answers not_found for an unknown thread (rename and pin)", async () => {
+    expect(await renameThreadAction(999, "X")).toEqual({ ok: false, reason: "not_found" });
+    expect(await setPinnedAction(999, true)).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  it("setPinnedAction pins and unpins", async () => {
+    const t = createThread(env(), ID, "Wątek", new Date());
+    expect(await setPinnedAction(t, true)).toEqual({ ok: true, threadId: t });
+    expect(readThread(env(), t, new Date())?.thread.pinned).toBe(true);
+    await setPinnedAction(t, false);
+    expect(readThread(env(), t, new Date())?.thread.pinned).toBe(false);
+  });
+
+  it("stopTurnAction delegates to the core stop and reports whether a turn was running", async () => {
+    expect(await stopTurnAction("turn-1")).toEqual({ ok: true });
+    expect(stopTurn).toHaveBeenCalledWith("turn-1");
+    vi.mocked(stopTurn).mockReturnValue(false);
+    expect(await stopTurnAction("turn-2")).toEqual({ ok: false });
+  });
+});

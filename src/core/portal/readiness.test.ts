@@ -70,7 +70,7 @@ describe("checkReadiness engine lines", () => {
     expect(r.lines.slice(0, 4)).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=skipped"]);
     expect(r.lines[4]).toMatch(/^engine_db=ok version=\d+\/\d+$/);
     expect(r.lines[5]).toMatch(/^runs_db=ok version=\d+\/\d+$/);
-    expect(r.lines).toHaveLength(6);
+    expect(r.lines).toHaveLength(7);
   });
 
   it("a missing runs.db is runs_db=missing; a missing engine db is its well-formed code", async () => {
@@ -100,14 +100,14 @@ describe("checkReadiness engine lines", () => {
       throw new Error(`boom ${SMTP_PASS} ${root}`);
     };
     const r = await checkReadiness(env(), { smtp: false }, { probeEngineDb: boom, probeRunsDb: boom });
-    expect(r.lines.slice(4)).toEqual(["engine_db=other", "runs_db=other"]);
+    expect(r.lines.slice(4, 6)).toEqual(["engine_db=other", "runs_db=other"]);
     expect(r.ready).toBe(true);
     expect(r.lines.join("\n")).not.toContain(SMTP_PASS);
   });
 
   it("no engine root is not_configured on both lines", async () => {
     const r = await checkReadiness(env({ AI_DIGEST_ROOT: undefined }), { smtp: false });
-    expect(r.lines.slice(4)).toEqual(["engine_db=not_configured", "runs_db=not_configured"]);
+    expect(r.lines.slice(4, 6)).toEqual(["engine_db=not_configured", "runs_db=not_configured"]);
   });
 
   it("ready stays yes while engine_db is not ok", async () => {
@@ -115,7 +115,7 @@ describe("checkReadiness engine lines", () => {
       throw Object.assign(new Error("x"), { code: "SQLITE_CORRUPT" });
     };
     const r = await checkReadiness(env(), { smtp: false }, { probeEngineDb: bad, probeRunsDb: bad });
-    expect(r.lines.slice(4)).toEqual(["engine_db=SQLITE_CORRUPT", "runs_db=SQLITE_CORRUPT"]);
+    expect(r.lines.slice(4, 6)).toEqual(["engine_db=SQLITE_CORRUPT", "runs_db=SQLITE_CORRUPT"]);
     expect(r.ready).toBe(true);
     expect(r.lines[0]).toBe("ready=yes");
   });
@@ -135,8 +135,8 @@ describe("checkReadiness engine lines", () => {
 describe("checkReadiness", () => {
   it("is ready with a good config, a current database and a working smtp", async () => {
     seedEngine();
-    const r = await checkReadiness(env(), { smtp: true }, { createTransport: okTransport() });
-    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/)]);
+    const r = await checkReadiness(env(), { smtp: true }, { createTransport: okTransport(), claudeExecutable: null });
+    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat=disabled"]);
     expect(r.ready).toBe(true);
   });
 
@@ -228,7 +228,57 @@ describe("checkReadiness", () => {
     await checkReadiness(env(), { smtp: true }, deps);
     expect(n).toBe(2);
   });
+});
 
+describe("checkReadiness chat line", () => {
+  const TOKEN = "tok-never-printed";
+  const E2E_DIR = "/tmp/e2e-chat-readiness";
+  const bin = { claudeExecutable: "/app/node_modules/claude" };
+
+  it("is the last line, after the engine lines", async () => {
+    seedEngine();
+    const r = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, bin);
+    expect(r.lines.slice(4)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat=enabled"]);
+  });
+
+  it("chat=enabled needs the token and the binary; chat=disabled otherwise, with ready and status unchanged", async () => {
+    seedEngine();
+    const base = await checkReadiness(env(), { smtp: false }, { claudeExecutable: null });
+    expect(base.lines.at(-1)).toBe("chat=disabled");
+    expect(base.ready).toBe(true);
+    expect(base.lines[0]).toBe("ready=yes");
+    expect(base.lines[1]).toBe("config=ok");
+    const noBinary = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, { claudeExecutable: null });
+    expect(noBinary.lines.at(-1)).toBe("chat=disabled");
+    const noToken = await checkReadiness(env(), { smtp: false }, bin);
+    expect(noToken.lines.at(-1)).toBe("chat=disabled");
+    const apiKey = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-x" }), { smtp: false }, bin);
+    expect(apiKey.lines.at(-1)).toBe("chat=disabled");
+  });
+
+  it("chat=fake only under the three E2E conditions", async () => {
+    const e2eRoot = `${E2E_DIR}/root`;
+    const fake = { AI_DIGEST_CHAT_FAKE: "1", AI_DIGEST_E2E_DIR: E2E_DIR, AI_DIGEST_ROOT: e2eRoot };
+    expect((await checkReadiness(env(fake), { smtp: false }, { claudeExecutable: null })).lines.at(-1)).toBe("chat=fake");
+    const outside = await checkReadiness(env({ ...fake, AI_DIGEST_ROOT: root }), { smtp: false }, { claudeExecutable: null });
+    expect(outside.lines.at(-1)).toBe("chat=disabled");
+  });
+
+  it("a disabled chat never becomes a problem: not_ready stays driven by config, db and smtp only", async () => {
+    const r = await checkReadiness(env({ PORTAL_LOGIN_EMAIL: undefined }), { smtp: false }, { claudeExecutable: null });
+    expect(r.ready).toBe(false);
+    expect(r.lines[1]).toBe("config=invalid problems=PORTAL_LOGIN_EMAIL");
+    expect(r.lines.at(-1)).toBe("chat=disabled");
+    expect(r.lines.slice(0, 4).join("\n")).not.toContain("chat");
+  });
+
+  it("never prints the token", async () => {
+    const r = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, bin);
+    expect(r.lines.join("\n")).not.toContain(TOKEN);
+  });
+});
+
+describe("checkReadiness no-leak sweep", () => {
   it("never prints a planted value on any branch", async () => {
     const planted = [SMTP_PASS, SMTP_USER, SMTP_HOST, OWNER, PUBLIC, "secret-example", root];
     const all: string[] = [];

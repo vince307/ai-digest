@@ -774,11 +774,11 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Automated
 
-- [ ] 3.1 Red first, then green: route, actions, readiness and portal-local cases; src/app tests collected
-- [ ] 3.2 Compatibility test: ad-ops, wrapper and prod-verify tests pass over the fixtures with the chat= row, parsers unchanged
-- [ ] 3.3 Deliberate breaks: requireSession dropped from an action, chat in problems, token not unset — each red then restored
-- [ ] 3.4 Image smoke ALL PASSED with the bundled Claude CLI check; break without the home tmpfs red, restored; shellcheck 0
-- [ ] 3.5 Gate counts baseline + delta; local gate green incl. full E2E (26 passed) and smoke 3100; ports free
+- [x] 3.1 Red first, then green: route, actions, readiness and portal-local cases; src/app tests collected
+- [x] 3.2 Compatibility test: ad-ops, wrapper and prod-verify tests pass over the fixtures with the chat= row, parsers unchanged
+- [x] 3.3 Deliberate breaks: requireSession dropped from an action, chat in problems, token not unset — each red then restored
+- [x] 3.4 Image smoke ALL PASSED with the bundled Claude CLI check; break without the home tmpfs red, restored; shellcheck 0
+- [x] 3.5 Gate counts baseline + delta; local gate green incl. full E2E (26 passed) and smoke 3100; ports free
 
 #### Manual
 

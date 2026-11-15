@@ -5,6 +5,7 @@ import { portalLog, type LogDeps } from "../portal/log";
 import { engineRoot } from "../status/engine-root";
 import type { ItemDetail } from "../status/items";
 import { resolveClaudeExecutable } from "./claude-bin";
+import { fakeAccepted } from "./query-source";
 
 export { resolveClaudeExecutable };
 export { TURN_MAX_MS } from "../db/chat";
@@ -142,4 +143,15 @@ export function chatAvailability(
   if (pause) return { state: "paused", until: new Date(pause.until) };
   if (countTurnsSince(env, warsawMidnight(now)) >= CHAT_DAILY_TURNS) return { state: "budget" };
   return { state: "ok" };
+}
+
+/**
+ * The configuration part of `chatAvailability`, as one word for the readiness line: `fake` (the accepted E2E
+ * `query`), `enabled` (token and binary, no API key) or `disabled`. Informational: never a problem name.
+ */
+export function chatMode(env: Env, deps: { claudeExecutable?: string | null } = {}): "enabled" | "disabled" | "fake" {
+  if (env.ANTHROPIC_API_KEY !== undefined && env.ANTHROPIC_API_KEY !== "") return "disabled";
+  if (fakeAccepted(env)) return "fake";
+  const binary = deps.claudeExecutable === undefined ? resolveClaudeExecutable() : deps.claudeExecutable;
+  return env.CLAUDE_CODE_OAUTH_TOKEN?.trim() && binary !== null ? "enabled" : "disabled";
 }

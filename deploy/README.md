@@ -526,7 +526,7 @@ docker run --rm -e AI_DIGEST_PORTAL_DOMAIN=portal.example.test -e AI_DIGEST_PORT
 
 ### 5. Plik `portal.env` i katalog stanu (S-01)
 
-Kontener portalu czyta wyłącznie `/opt/ai-digest/portal.env` i zapisuje wyłącznie w `/opt/ai-digest/portal-state` (montowany jako `/srv/ai-digest/data/portal`); nie widzi `secrets.env`, `CLAUDE_CODE_OAUTH_TOKEN` ani `YOUTUBE_API_KEY`; katalog silnika `/opt/ai-digest/root` widzi tylko tak, jak opisuje „Silnik w portalu” poniżej (tylko do odczytu pod `/srv/engine`, `root/data` do zapisu). Jedynym plikiem w `root/data`, który zapisuje portal, jest `chat.db` (wątki czatu przy pozycji; powstaje przy pierwszej rozmowie, nie jest w migawce silnika, dopóki istnieje, kopia go bierze, § 17). Bez `portal.env` wrapper kończy się kodem 3 (`missing …/portal.env`), a `portal-state` jako dowiązanie symboliczne jest odrzucane. Katalog stanu tworzy wrapper (uid 1000, 0700). Plik tworzysz ręcznie, w formacie `--env-file` jak w § 7 (bez cudzysłowów):
+Kontener portalu czyta wyłącznie `/opt/ai-digest/portal.env` i zapisuje wyłącznie w `/opt/ai-digest/portal-state` (montowany jako `/srv/ai-digest/data/portal`); nie widzi `secrets.env` ani `YOUTUBE_API_KEY`, a `CLAUDE_CODE_OAUTH_TOKEN` tylko wtedy, gdy właściciel świadomie wpisze go do `portal.env` (czat przy pozycji, niżej); katalog silnika `/opt/ai-digest/root` widzi tylko tak, jak opisuje „Silnik w portalu” poniżej (tylko do odczytu pod `/srv/engine`, `root/data` do zapisu). Jedynym plikiem w `root/data`, który zapisuje portal, jest `chat.db` (wątki czatu przy pozycji; powstaje przy pierwszej rozmowie, nie jest w migawce silnika, dopóki istnieje, kopia go bierze, § 17). Bez `portal.env` wrapper kończy się kodem 3 (`missing …/portal.env`), a `portal-state` jako dowiązanie symboliczne jest odrzucane. Katalog stanu tworzy wrapper (uid 1000, 0700). Plik tworzysz ręcznie, w formacie `--env-file` jak w § 7 (bez cudzysłowów):
 
 ```bash
 # serwer, jako root
@@ -545,6 +545,12 @@ PORTAL_PUBLIC_URL=https://<domena portalu>
 ```
 
 `PORTAL_PUBLIC_URL` to publiczny adres https (z niego powstaje link w mailu). Sprawdź `stat -c '%U:%G %a' /opt/ai-digest/portal.env` (ma być `root:root 600`). Portal pobiera `SMTP_*` i `MAIL_FROM` z tego pliku, nie z `secrets.env`: to osobna kopia, żeby kontener nie dostał tokenu Claude ani klucza YouTube.
+
+#### Czat przy pozycji (item-chat, S-04): opcjonalny token i pamięć
+
+Czat działa tylko wtedy, gdy w `portal.env` jest opcjonalna nazwa `CLAUDE_CODE_OAUTH_TOKEN` (ten sam token abonamentu co w `secrets.env`, nigdy `ANTHROPIC_API_KEY`). To decyzja właściciela i poszerzenie powierzchni: włamanie do portalu mogłoby wydać abonament, więc token jest poza `portal.env`, dopóki właściciel go nie doda. Bez niego czat jest wyłączony, a portal jest tak samo zdrowy jak dziś (linia gotowości `chat=disabled`, informacyjna: nigdy nazwa problemu i nigdy nie zmienia `ready`). Z tokenem i znalezionym binarium Claude linia to `chat=enabled`; po dodaniu tokenu zrestartuj jednostkę (krok 6) i sprawdź `portal_ready=yes` w `ssh ad-ops status`.
+
+Kontener portalu dostaje do tego dodatkowe flagi (te same w `PORTAL_FLAGS` wrappera i `portal_flags` smoke'a obrazu): `--tmpfs /home/node` (zapisywalny dom dla dołączonego CLI, korzeń jest tylko do odczytu), `-e CLAUDE_CONFIG_DIR=/home/node/.claude`, `-e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` i `--memory 1g` (było 512m). Wartość 1g to zgadywana wartość startowa: zmierz szczyt pamięci kontenera podczas jednej rozmowy (`docker stats ai-digest-portal`) i ustaw najmniejszą, która przechodzi, w obu zestawach. `/tmp` pozostaje bez `exec`; smoke obrazu (`PASS: portal starts the bundled Claude CLI under the server flags`) dowodzi, że CLI startuje przy tych flagach. Wątki czatu trafiają do `root/data/chat.db` (§ 17 opisuje kopię).
 
 ### 6. Reinstalacja `deploy/` i włączenie portalu
 
