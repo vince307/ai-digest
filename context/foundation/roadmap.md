@@ -3,7 +3,7 @@ project: "AI Digest — faza 2 (aplikacja web)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-11-14
+updated: 2026-11-15
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -47,7 +47,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | done     |
 | S-02 | run-and-source-status       | zobaczyć stan ostatnich przebiegów, źródeł i tego, co czeka                         | S-01          | FR-002, US-01, FR-014, FR-015    | done |
 | S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | done |
-| S-04 | item-chat                   | rozmawiać z asystentem AI o materiale i wracać do zapisanych wątków                 | S-03, F-02    | FR-006, FR-016                   | proposed |
+| S-04 | item-chat                   | rozmawiać z asystentem AI o materiale i wracać do zapisanych wątków                 | S-03, F-02    | FR-006, FR-016                   | planning |
 | S-05 | team-summary-share          | zamienić wątek w podsumowanie dla zespołu, poprawić je i wysłać mailem albo skopiować | S-04          | FR-008                           | proposed |
 | S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | proposed |
 | S-07 | filters-prompts-model       | zmienić filtry, prompty i model, podejrzeć prompt na materiale i cofnąć zmianę      | S-06, S-03    | FR-011, FR-014                   | proposed |
@@ -154,7 +154,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Unknowns:**
   - Jak portal wie, że limit subskrypcji jest bliski wyczerpania, zanim rozmowa go zje? — Owner: zespół (badanie w planie). Block: no.
 - **Risk:** Najbardziej nowe użycie (strumieniowanie, przerwanie, limit) i pierwszy zapis portalu do bazy; po kopii bazy, bo wątki to pierwsze dane, których silnik nie odtworzy.
-- **Status:** proposed
+- **Status:** planning
 
 ### S-05: Podsumowanie dla zespołu
 

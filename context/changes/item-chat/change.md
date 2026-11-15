@@ -1,7 +1,7 @@
 ---
 change_id: item-chat
 title: Rozmowa z asystentem AI o materiale z zapisanymi wątkami
-status: preparing
+status: planned
 created: 2026-11-15
 updated: 2026-11-15
 archived_at: null
