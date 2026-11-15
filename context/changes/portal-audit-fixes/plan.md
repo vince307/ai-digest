@@ -633,10 +633,10 @@ maintainer's reinstall.
 
 #### Automated
 
-- [ ] 2.1 Red first, then green: readiness lines and fixture cases in both parsers' tests
-- [ ] 2.2 Deliberate break: engine_db flips ready → "ready unchanged" case red, restored
-- [ ] 2.3 Gate counts baseline + delta; local gate green incl. full E2E (readiness spec with new lines) and smoke 3100
-- [ ] 2.4 Image smoke ALL PASSED; break dropping runs_db= line fails it, restored
+- [x] 2.1 Red first, then green: readiness lines and fixture cases in both parsers' tests — 6b78f9d
+- [x] 2.2 Deliberate break: engine_db flips ready → "ready unchanged" case red, restored — 6b78f9d
+- [x] 2.3 Gate counts baseline + delta; local gate green incl. full E2E (readiness spec with new lines) and smoke 3100 — 6b78f9d
+- [x] 2.4 Image smoke ALL PASSED; break dropping runs_db= line fails it, restored — 6b78f9d
 
 #### Manual
 
