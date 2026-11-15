@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { stopTurn } from "../../../../core/chat/active-turn";
 import { createThread, readThread, renameThread, setPinned } from "../../../../core/db/chat";
 import { itemIdFromParam } from "../../../../core/status/item-query";
 import { itemExists } from "../../../../core/status/items";
@@ -44,8 +45,5 @@ export async function setPinnedAction(threadId: number, pinned: boolean): Promis
 /** Stops the running turn; the turn id arrives in the stream's `meta` frame. */
 export async function stopTurnAction(turnId: string): Promise<{ ok: boolean }> {
   await requireSession();
-  // Imported at call time: the turn module reads files relative to `import.meta.url`, which the page's prerender
-  // pass (it bundles this module for the action reference) cannot evaluate.
-  const { stopTurn } = await import("../../../../core/chat/turn");
   return { ok: typeof turnId === "string" && stopTurn(turnId) };
 }

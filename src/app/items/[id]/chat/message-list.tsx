@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import type { AnswerView, TurnView } from "./types";
 
 // DESIGN-GAP 5: SCREENS.md names the states but not their wording; the sentences below are the run's proposal.
@@ -29,10 +30,17 @@ function Answer({ answer }: { answer: AnswerView }) {
 }
 
 /** The saved history of one thread: plain text only (answers are never rendered as Markdown). */
-export function MessageList({ turns }: { turns: TurnView[] }) {
+export function MessageList({
+  turns,
+  onRegenerate,
+}: {
+  turns: TurnView[];
+  /** Offered on the last answer only; absent while a turn runs or the chat is not available. */
+  onRegenerate?: (turnId: number) => void;
+}) {
   return (
     <ol className="space-y-6" aria-label="Historia wątku">
-      {turns.map((turn) => {
+      {turns.map((turn, index) => {
         const current = turn.answers.at(-1);
         const earlier = turn.answers.slice(0, -1);
         return (
@@ -45,6 +53,11 @@ export function MessageList({ turns }: { turns: TurnView[] }) {
               <div>
                 <p className="text-small font-semibold text-text-muted">Claude</p>
                 <Answer answer={current} />
+                {onRegenerate && index === turns.length - 1 && current.status !== "streaming" && (
+                  <Button type="button" variant="ghost" className="min-h-11" onClick={() => onRegenerate(turn.id)}>
+                    Wygeneruj ponownie
+                  </Button>
+                )}
               </div>
             )}
             {earlier.length > 0 && (

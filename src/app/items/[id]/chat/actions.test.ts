@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/core/status/items", () => ({ itemExists: vi.fn(() => "yes") }));
-vi.mock("@/core/chat/turn", () => ({ stopTurn: vi.fn(() => true) }));
+vi.mock("@/core/chat/active-turn", () => ({ stopTurn: vi.fn(() => true) }));
 
 import { requireSession } from "@/app/session";
 import { closeChatDbs, createThread, listThreads, readThread } from "@/core/db/chat";
-import { stopTurn } from "@/core/chat/turn";
+import { stopTurn } from "@/core/chat/active-turn";
 import { itemExists } from "@/core/status/items";
 import { revalidatePath } from "next/cache";
 import { createThreadAction, renameThreadAction, setPinnedAction, stopTurnAction } from "./actions";

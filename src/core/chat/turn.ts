@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +19,7 @@ import type { LogDeps } from "../portal/log";
 import { readItem, type ItemResult } from "../status/items";
 import { CHAT_MODEL, childEnv, createChatAgent, type ChatAgent, type ChatOutcome } from "./agent";
 import { buildChatInput, ChatContextError, historyFromTurns, type HistoryMessage } from "./context";
+import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { chatAvailability, runActiveMarker, type Refusal } from "./guards";
 import { chatQueryFor, type QuerySourceDeps } from "./query-source";
 
@@ -52,6 +52,8 @@ export type TurnResult =
   | { state: "refused"; refusal: TurnRefusal; until?: Date }
   | { state: "finished"; status: Exclude<MessageStatus, "streaming">; reason: ChatReason | null; threadId: number; messageId: number };
 
+export { activeTurn, stopTurn };
+
 export interface TurnDeps {
   now?: () => Date;
   readItem?: (env: Env, id: string, now: Date) => ItemResult;
@@ -66,39 +68,13 @@ export interface TurnDeps {
   log?: LogDeps;
 }
 
-interface Active {
-  id: string;
-  controller: AbortController;
-  end: { status: Exclude<MessageStatus, "streaming" | "complete">; reason: ChatReason } | null;
-}
-let active: Active | null = null;
-
-/** The id of the turn running in this process, or null. */
-export function activeTurn(): string | null {
-  return active?.id ?? null;
-}
-
-/** Aborts the running turn with the reason `stopped`; false when `turnId` is not the running turn. */
-export function stopTurn(turnId: string): boolean {
-  if (!active || active.id !== turnId || active.end) return false;
-  end(active, "stopped", "stopped");
-  return true;
-}
-
-function end(turn: Active, status: NonNullable<Active["end"]>["status"], reason: ChatReason): void {
-  if (turn.end) return;
-  turn.end = { status, reason };
-  turn.controller.abort();
-}
-
 /**
  * The one engine operation behind a chat turn: guards, thread and rows, the agent stream, a fixed end reason. One
  * turn per process; a limit reply writes the pause and is never retried.
  */
 export async function runChatTurn(env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps = {}): Promise<TurnResult> {
-  if (active) return { state: "busy" };
-  const turn: Active = { id: randomUUID(), controller: new AbortController(), end: null };
-  active = turn;
+  const turn = beginTurn();
+  if (!turn) return { state: "busy" };
   try {
     return await execute(turn, env, req, (e) => {
       try {
@@ -108,7 +84,7 @@ export async function runChatTurn(env: Env, req: TurnRequest, emit: (e: TurnEven
       }
     }, deps);
   } finally {
-    active = null;
+    clearTurn();
   }
 }
 

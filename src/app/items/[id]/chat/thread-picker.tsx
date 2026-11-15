@@ -19,11 +19,14 @@ export function ThreadPicker({
   threads,
   selected,
   announce,
+  busy = false,
 }: {
   itemId: string;
   threads: ThreadSummaryView[];
   selected: SelectedThreadView | null;
   announce: (message: string) => void;
+  /** A reply is streaming: switching or creating threads waits for Stop or the end. */
+  busy?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -64,6 +67,8 @@ export function ThreadPicker({
                 <Link
                   href={`/items/${itemId}?thread=${t.id}`}
                   aria-current={t.id === selected?.id ? "true" : undefined}
+                  aria-disabled={busy ? "true" : undefined}
+                  onClick={busy ? (e) => e.preventDefault() : undefined}
                   className="flex min-h-11 items-center justify-between gap-3 rounded-md px-2 text-small hover:bg-surface-raised aria-[current=true]:font-semibold"
                 >
                   <span className="min-w-0 wrap-anywhere">{t.title}</span>
@@ -95,7 +100,7 @@ export function ThreadPicker({
             onChange={(e) => setTitle(e.target.value)}
             className="min-h-11 flex-1"
           />
-          <Button type="submit" disabled={pending} className="min-h-11">
+          <Button type="submit" disabled={pending || busy} className="min-h-11">
             Zapisz
           </Button>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setRenaming(false)}>
@@ -107,7 +112,7 @@ export function ThreadPicker({
           <Button
             type="button"
             variant="outline"
-            disabled={pending}
+            disabled={pending || busy}
             className="min-h-11"
             onClick={() => run(() => createThreadAction(itemId), "Utworzono nowy wątek.")}
           >
@@ -129,7 +134,7 @@ export function ThreadPicker({
               <Button
                 type="button"
                 variant="ghost"
-                disabled={pending}
+                disabled={pending || busy}
                 className="min-h-11"
                 onClick={() =>
                   run(
