@@ -820,9 +820,9 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Automated
 
-- [ ] 6.1 Single specs green: item-chat.spec.ts and item-chat.anon.spec.ts
-- [ ] 6.2 Deliberate breaks: stop no-op → Stop test red; marker ignored → run-active test red; restored
-- [ ] 6.3 Full suite baseline 26 + new tests passed; local gate green; ports free
+- [x] 6.1 Single specs green: item-chat.spec.ts and item-chat.anon.spec.ts
+- [x] 6.2 Deliberate breaks: stop no-op → Stop test red; marker ignored → run-active test red; restored
+- [x] 6.3 Full suite baseline 26 + new tests passed; local gate green; ports free
 
 #### Manual
 

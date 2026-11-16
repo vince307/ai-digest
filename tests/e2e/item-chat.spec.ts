@@ -1,0 +1,110 @@
+// Risk: item-chat-turns (S-04; no chat id in test-plan.md, nearest are #5 "transcript is data" and #7 "no secrets shown").
+// The owner's question streams through the real route, adapter and chat.db (only the model's `query` is the guarded
+// E2E fake), Stop frees the server for the next turn, refusals are visible, saved threads stay readable.
+// Serial: the run-active marker and the limit pause are chat-wide state; the limit case runs last. Signed-in session.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { SEED_CHAT, SEED_ITEMS } from "./support/seed-constants";
+
+test.describe.configure({ mode: "serial" });
+
+const READY = SEED_ITEMS.claimedThisYear.id;
+const FINAL_WORDS = "Koniec odpowiedzi.";
+const FIRST_WORDS = "To jest przykładowa";
+
+const pane = (page: Page) => page.getByRole("region", { name: "Rozmowa" });
+
+async function open(page: Page, id: string) {
+  await page.goto(`/items/${id}`);
+  await expect(pane(page)).toBeVisible();
+  // The composer is hydrated once typing enables the send button.
+  await expect(pane(page).getByLabel("Twoje pytanie")).toBeVisible();
+}
+
+async function ask(page: Page, question: string) {
+  await pane(page).getByLabel("Twoje pytanie").fill(question);
+  await pane(page).getByRole("button", { name: "Wyślij" }).click();
+}
+
+test("item-chat-turns: a question streams into the pane and the answer is still there after a reload", async ({
+  page,
+}) => {
+  const question = `E2E pytanie ${Date.now()}`;
+  await open(page, READY);
+  await ask(page, question);
+  await expect(pane(page).getByText("Generowanie odpowiedzi…").first()).toBeVisible();
+  await expect(pane(page).getByRole("status")).toHaveText("Odpowiedź gotowa.");
+  await page.reload();
+  const history = pane(page).getByRole("list", { name: "Historia wątku" });
+  await expect(history).toContainText(question);
+  await expect(history).toContainText(FINAL_WORDS);
+});
+
+test("item-chat-turns: Stop keeps the partial answer and a new question starts at once", async ({ page }) => {
+  const first = `E2E stop ${Date.now()}`;
+  const second = `E2E po stopie ${Date.now()}`;
+  await open(page, READY);
+  await ask(page, first);
+  // The answer being generated (not an earlier one of the thread): its first words prove the turn id is known.
+  const live = pane(page).locator('[data-chat-live="streaming"]');
+  await expect(live).toContainText(FIRST_WORDS);
+  await pane(page).getByRole("button", { name: "Zatrzymaj" }).click();
+  await expect(pane(page).getByRole("status")).toHaveText("Generowanie zatrzymane.");
+  const history = pane(page).getByRole("list", { name: "Historia wątku" });
+  await expect(history).toContainText("Zatrzymano. Zachowano częściową odpowiedź.");
+  await expect(history.getByRole("listitem").filter({ hasText: first })).toContainText(FIRST_WORDS);
+  await expect(history.getByRole("listitem").filter({ hasText: first })).not.toContainText(FINAL_WORDS);
+  // The fake needs 3 s for a whole answer: if Stop had left the server turn running, the one-turn guard would refuse
+  // this question (busy) and no second answer would arrive.
+  await ask(page, second);
+  await expect(pane(page).getByRole("status")).toHaveText("Odpowiedź gotowa.");
+  await expect(history.getByRole("listitem").filter({ hasText: second })).toContainText(FINAL_WORDS);
+});
+
+test("item-chat-turns: regenerate keeps the previous version under its disclosure", async ({ page }) => {
+  await open(page, READY);
+  await ask(page, `E2E ponownie ${Date.now()}`);
+  await expect(pane(page).getByRole("status")).toHaveText("Odpowiedź gotowa.");
+  await pane(page).getByRole("button", { name: "Wygeneruj ponownie" }).click();
+  await expect(pane(page).getByText("Generowanie odpowiedzi…").first()).toBeVisible();
+  await expect(pane(page).getByText("Poprzednie wersje (1)")).toBeVisible();
+});
+
+test("item-chat-turns: an item without context shows its saved thread and refuses a new question", async ({ page }) => {
+  await open(page, SEED_ITEMS.noCaptionsOld.id);
+  const history = pane(page).getByRole("list", { name: "Historia wątku" });
+  await expect(history).toContainText(SEED_CHAT.savedQuestion);
+  await expect(history).toContainText(SEED_CHAT.savedAnswer);
+  await expect(pane(page)).toContainText("Brak gotowego kontekstu");
+  await pane(page).getByLabel("Twoje pytanie").fill("Czy to się wyśle?");
+  await expect(pane(page).getByRole("button", { name: "Wyślij" })).toBeDisabled();
+});
+
+test("item-chat-turns: a run-active marker refuses a turn with the visible reason", async ({ page }) => {
+  const dir = process.env.AI_DIGEST_E2E_DIR;
+  expect(dir).toBeTruthy();
+  const data = join(dir!, "root", "data");
+  const marker = join(data, "run-active");
+  // The wrapper's interface: `mode=<m> started=<epoch>` in `<engine root>/data/run-active`.
+  mkdirSync(data, { recursive: true });
+  writeFileSync(marker, `mode=daily started=${Math.floor(Date.now() / 1000)}\n`);
+  try {
+    await open(page, READY);
+    await expect(pane(page)).toContainText("Rozmowa wstrzymana: biegnie przebieg z harmonogramu.");
+    await pane(page).getByLabel("Twoje pytanie").fill("Czy to się wyśle?");
+    await expect(pane(page).getByRole("button", { name: "Wyślij" })).toBeDisabled();
+  } finally {
+    rmSync(marker, { force: true });
+  }
+  await open(page, READY);
+  await expect(pane(page)).not.toContainText("biegnie przebieg z harmonogramu");
+});
+
+test("item-chat-turns: a limit reply pauses chat with the visible reason", async ({ page }) => {
+  await open(page, READY);
+  await ask(page, "E2E limit [e2e:limit]");
+  await expect(pane(page).getByRole("status")).toHaveText("Rozmowa wstrzymana.");
+  await expect(pane(page)).toContainText("Rozmowa wstrzymana: limit subskrypcji");
+  await expect(pane(page).getByRole("button", { name: "Wyślij" })).toBeDisabled();
+});

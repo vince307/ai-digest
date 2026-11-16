@@ -25,3 +25,10 @@ export const SEED_ITEMS = {
   tagA: "agenty-e2e",
   tagB: "mcp-e2e",
 } as const;
+
+// The saved chat thread on the item without a transcript (`SEED_ITEMS.noCaptionsOld`).
+export const SEED_CHAT = {
+  threadTitle: "E2E zapisany wątek",
+  savedQuestion: "E2E zapisane pytanie o materiał",
+  savedAnswer: "E2E zapisana odpowiedź Claude.",
+} as const;
