@@ -803,10 +803,10 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Automated
 
-- [x] 2.1 Share store, send transition, settle, budget sum, backup with and without share.db, wrapper and pull harness cases green
-- [x] 2.2 Deliberate breaks: runBackup always writes share.db, generations dropped from budget, reader without existence check — each red then restored
-- [x] 2.3 Image build + image-smoke with the share-track and share.db backup lines and ALL PASSED; install-ops ALL PASSED; shellcheck clean
-- [x] 2.4 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 2.1 Share store, send transition, settle, budget sum, backup with and without share.db, wrapper and pull harness cases green — 24fba59
+- [x] 2.2 Deliberate breaks: runBackup always writes share.db, generations dropped from budget, reader without existence check — each red then restored — 24fba59
+- [x] 2.3 Image build + image-smoke with the share-track and share.db backup lines and ALL PASSED; install-ops ALL PASSED; shellcheck clean — 24fba59
+- [x] 2.4 Gate counts baseline + delta; local gate green (E2E skipped) — 24fba59
 
 #### Manual
 
