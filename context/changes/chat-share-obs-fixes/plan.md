@@ -736,9 +736,9 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Automated
 
-- [ ] 5.1 Copy maps for G1–G7, login redirect, e2e-query markers and fakeAccepted refusal, ui-literals cases green
-- [ ] 5.2 Deliberate breaks: literal colour in share-composer, auth mapped to generic copy — each red then restored
-- [ ] 5.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 5.1 Copy maps for G1–G7, login redirect, e2e-query markers and fakeAccepted refusal, ui-literals cases green — 8d6f694
+- [x] 5.2 Deliberate breaks: literal colour in share-composer, auth mapped to generic copy — each red then restored — 8d6f694
+- [x] 5.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — 8d6f694
 
 #### Manual
 
