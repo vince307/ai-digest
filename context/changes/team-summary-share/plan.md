@@ -818,10 +818,10 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Automated
 
-- [ ] 3.1 Share input, reply parser, generation operation, route, fake reply and share_generate line cases green (disabled creates no file)
-- [ ] 3.2 Deliberate breaks: createShare before the guard, stopped answers included, route session check dropped — each red then restored
-- [ ] 3.3 Image build + image-smoke share-track line with the prompt and ALL PASSED
-- [ ] 3.4 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 3.1 Share input, reply parser, generation operation, route, fake reply and share_generate line cases green (disabled creates no file) — b17a440
+- [x] 3.2 Deliberate breaks: createShare before the guard, stopped answers included, route session check dropped — each red then restored — b17a440
+- [x] 3.3 Image build + image-smoke share-track line with the prompt and ALL PASSED — b17a440
+- [x] 3.4 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — b17a440
 
 #### Manual
 
