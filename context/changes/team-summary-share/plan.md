@@ -128,11 +128,17 @@ client stream hook pattern carry over.
 - **Creation order.** In `runShareGeneration` the first `share.db` write (`createShare`) comes after `beginTurn`,
   `readItem`, `chatAvailability`, the thread/item tie and the „has a complete answer” check. Every refusal writes nothing,
   so a disabled chat creates neither `chat.db` nor `share.db` (item-chat impl-review F1 class; the installed old backup
-  scripts would refuse a snapshot with an unknown file).
+  scripts would refuse a snapshot with an unknown file). `settleStaleShares` runs before the guard, so it opens through
+  the existence-gated handle (like `chat.ts` `settleStale` over `readHandle`): on an absent file it does nothing and
+  creates nothing (plan-review F1).
 - **Send transition is the lock.** `beginSend` is one `UPDATE … SET status='sending' WHERE id=? AND status IN
   ('draft'[, 'uncertain' only with the explicit confirm])` and proceeds only on `changes === 1`; the edited subject,
-  Markdown and recipients are written in that same statement. Then compose, `sendMail`, `finishSend`. A stale `sending`
-  row (older than 10 min) is settled to `uncertain`, never back to `draft`.
+  Markdown and recipients are written in that same statement. The daily cap count (`countSendsSince`) and that `UPDATE`
+  run in one `BEGIN IMMEDIATE` transaction, so two sends of different shares cannot both pass a cap of 9 (plan-review F3);
+  `beginSend` returns `"ok" | "busy" | "cap"`. Then compose, `sendMail`, `finishSend`. A stale `sending` row (older than
+  10 min; the transport's own timeouts are 30 s/30 s/60 s) is settled to `uncertain`, never back to `draft`, by
+  `settleStaleShares`, which `sendShare`, `saveShareDraft` and the share page loader call first (existence-gated), not
+  only a generation (plan-review F2).
 - **Hard deadline.** The agent call is raced against `TURN_MAX_MS + 10 s`; on expiry the turn/generation ends `error`
   and the slot is cleared even if the SDK generator ignores the abort. One helper serves chat and share.
 - **Log hygiene.** `share_send` lines carry the count, never an address; the error tail is `describeDbError`-shaped
@@ -170,7 +176,8 @@ composer, no „Nowy wątek”. An absent `chat.db` stays absent.
 
 **File**: `src/core/chat/deadline.ts` (new), `src/core/chat/turn.ts`, `src/core/chat/turn.test.ts`
 
-**Intent**: A `chat.db` open error in `execute` (`settleStale`, `readThread`) is a refusal `unavailable`, not a throw;
+**Intent**: A store open error in `execute` before the agent call (`settleStale`, `chatAvailability` — which counts rows and,
+from Phase 2, also reads `share.db` — and `readThread`) is a refusal `unavailable`, not a throw (plan-review F4);
 the agent call is raced against the deadline (§ Critical); every outcome logs one line.
 
 **Contract**: `withDeadline<T>(p: Promise<T>, ms: number, onExpire: () => T): Promise<T>`; `DEADLINE_GRACE_MS = 10_000`.
@@ -227,7 +234,8 @@ odpowiedzi…”; „Zmień nazwę” moves focus into the field.
 #### Automated Verification:
 
 - New Vitest cases green: `chat-props` with a real temporary `chat.db` set to `user_version` 2 → `unavailable`, no
-  throw, one `chat_db=` line; with no `chat.db` → nothing created; turn on a newer `chat.db` → refusal `unavailable`; a
+  throw, one `chat_db=` line; with no `chat.db` → nothing created; turn on a newer `chat.db` → refusal `unavailable`
+  (also when the throw comes from `chatAvailability`); a
   never-settling fake agent → the turn ends `error` after the deadline (fake timers) and `activeTurn()` is null; rename/pin
   with a foreign item → `invalid`; route 413 on 16 385 bytes; `statusLine` cases; `chat_turn` line per outcome without the
   question text; `ad-ops runs` keeps the five words and drops an unknown word
@@ -286,12 +294,14 @@ an absent file and never create it).
 language, model}, now) → id`, `updateGenerating(env, id, markdown, now)`, `finishGeneration(env, id, {status: "draft" |
 "generation_failed", reason, subject, markdown}, now)`, `latestShare(env, itemId, threadId) → Share | null`,
 `readShare(env, id)`, `saveDraft(env, id, {subject, markdown, recipients}, now) → boolean` (only `draft`; sets `edited`),
-`beginSend(env, id, {subject, markdown, recipients}, now, allowUncertain) → boolean` (§ Critical), `finishSend(env, id,
+`beginSend(env, id, {subject, markdown, recipients}, now, allowUncertain, sendsPerDay) → "ok" | "busy" | "cap"` (§ Critical:
+cap count and transition in one `BEGIN IMMEDIATE` transaction), `finishSend(env, id,
 {status: "sent", messageId, html} | {status: "draft", reason: "send_failed"} | {status: "uncertain"}, now)`,
-`countGenerationsSince(env, since)`, `countSendsSince(env, since)` (rows `sent`/`uncertain` whose `send_started_at` ≥ since),
+`countGenerationsSince(env, since)` (every row whose `created_at` ≥ since, any status: each row is one model call),
+`countSendsSince(env, since)` (rows `sent`/`uncertain` whose `send_started_at` ≥ since),
 `recentRecipients(env, limit = 8)` (from `sent` rows, newest first, deduplicated), `settleStaleShares(env, now)`
 (`generating` older than `TURN_MAX_MS` + grace → `generation_failed` reason `interrupted`; `sending` older than 10 min →
-`uncertain`).
+`uncertain`; existence-gated like every reader: an absent file is a no-op and is never created).
 
 #### 3. Budget sum
 
@@ -329,7 +339,8 @@ in the image: share.db snapshotted when present` (a root with a migrated `share.
 
 - New Vitest cases green: fresh file → `user_version` 1; readers on an absent file return empty and create nothing;
   `DB_TOO_NEW` on `user_version` 2; two `beginSend` calls on one draft → exactly one `true`; `uncertain` needs
-  `allowUncertain`; `settleStaleShares`; 29 chat turns + 1 generation → `budget`; backup with `share.db` (file, sums line,
+  `allowUncertain`; `settleStaleShares` (stale rows settled; on an absent file nothing is created); two `beginSend` of
+  different drafts at 9 sends of the day → exactly one `ok`, one `cap`; 29 chat turns + 1 generation → `budget`; backup with `share.db` (file, sums line,
   meta keys) and without (file set identical); wrapper and pull harnesses accept a snapshot with `data/share.db`, still
   accept one without, still refuse `data/other.db`
 - Deliberate breaks, each red then restored: make `runBackup` always write `data/share.db` → the „no share.db” file-set case
@@ -457,7 +468,8 @@ The engine operations the page calls (FR-015 pattern), their Server Actions, and
 
 **Contract**: `RECIPIENTS_MAX = 10`, `SENDS_PER_DAY = 10`, `SUBJECT_MAX = 200`, `MARKDOWN_MAX = 32_000`;
 `parseRecipients(text) → { ok: true; list: string[] } | { ok: false; reason: "empty" | "invalid" | "too_many"; invalid?: string[] }`
-(split on `,`, `;`, whitespace; trim; lower-case dedupe; each `isSingleAddress` + `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`; any
+(CR, LF or NUL anywhere in the raw text → `invalid` before splitting (the field is one line); then split on `,`, `;`,
+spaces/tabs; trim; lower-case dedupe; each `isSingleAddress` + `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`; any
 CR/LF/NUL invalid); `checkSubject`, `checkMarkdown`.
 
 #### 2. Share mail
@@ -475,8 +487,8 @@ eyebrow „AI Digest · team note” (EN) / „AI Digest · notatka dla zespołu
 
 **File**: `src/core/share/operations.ts` (new), `operations.test.ts` (new)
 
-**Intent**: `saveShareDraft`, `previewShare` and `sendShare` over the store; send order: tie to item → rules →
-`readTransportConfig` → daily cap → `beginSend` → compose → `sendMail({ to: list })` → `finishSend`; certain failure
+**Intent**: `saveShareDraft`, `previewShare` and `sendShare` over the store; send order: `settleStaleShares` → tie to item
+→ rules → `readTransportConfig` → `beginSend` (daily cap inside, § Critical) → compose → `sendMail({ to: list })` → `finishSend`; certain failure
 (`isCertainlyUndelivered`) back to `draft` (not counted), otherwise `uncertain`.
 
 **Contract**:
@@ -520,7 +532,8 @@ source, language)` appends the same source line as the mail. Client-importable (
   subject with CR/LF refused; 11th send of the Warsaw day → `cap`; two concurrent `sendShare` → one mail; 550 reply →
   `failed`, row back to `draft`, not counted; reply lost after DATA → `uncertain`, a second send without
   `confirmUncertain` → `busy`/refused, with it → sent; missing `SMTP_HOST` → `smtp_unconfigured` names, nothing sent, row
-  unchanged; absent `share.db` → `not_found`, no file created; HTML escapes `<script>` and drops `javascript:` links;
+  unchanged; absent `share.db` → `not_found`, no file created; a `sending` row older than 10 min is settled to `uncertain`
+  by the next `sendShare` (not back to `draft`, no automatic resend); HTML escapes `<script>` and drops `javascript:` links;
   captured log lines contain no test address, subject or body; Slack kit cases + mention escaping; actions refuse
   without a session
 - Deliberate breaks, each red then restored: drop the status guard in `beginSend` → the concurrent-send case red (meta-check:
@@ -725,6 +738,9 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 ## Open Risks & Assumptions
 
+- Plan-review (2026-11-16) F5: a newer `share.db` (a later track run forward then rolled back to this slice) makes
+  `chatAvailability` throw, so the chat pane and turns of every item show „niedostępne” until roll-forward (item page
+  fine, Phase 1 degrade); `runBackup` fails the whole snapshot on it (follow-up filed in Phase 5).
 - If the maintainer adds the chat token before reinstalling from this slice's tree, the first snapshot with `share.db`
   is refused by the installed publisher (backup alarm mail, loud, no data loss; the live file stays). The Phase 2
   `[human]` row orders the steps.
