@@ -7,6 +7,13 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  appendUserMessage,
+  closeChatDbs,
+  createThread,
+  finishAssistantMessage,
+  startAssistantMessage,
+} from "../../../src/core/db/chat";
 import { createDigestStore } from "../../../src/core/db/digests";
 import { createItemStore, type NewItem } from "../../../src/core/db/items";
 import { openDatabase } from "../../../src/core/db/open";
@@ -18,6 +25,7 @@ import { isoWeek } from "../../../src/core/digest/week";
 import {
   SEED_APP_TAG,
   SEED_CHANNEL_ID,
+  SEED_CHAT,
   SEED_DAILY_REASON,
   SEED_FAILURE_REASON,
   SEED_GONE_CHANNEL_ID,
@@ -196,6 +204,20 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
     db.close();
   }
 
+  if (opts.variant === "populated") {
+    // One saved thread (question + complete answer) on the item with no transcript, written through the chat store.
+    const env = { AI_DIGEST_ROOT: root };
+    try {
+      const at = new Date();
+      const threadId = createThread(env, SEED_ITEMS.noCaptionsOld.id, SEED_CHAT.threadTitle, at);
+      const q = appendUserMessage(env, threadId, SEED_CHAT.savedQuestion, at);
+      const a = startAssistantMessage(env, threadId, q, "e2e-fake", at);
+      finishAssistantMessage(env, a, "complete", null, SEED_CHAT.savedAnswer, at);
+    } finally {
+      closeChatDbs();
+    }
+  }
+
   const t = Math.floor(Date.now() / 1000);
   const tag = SEED_APP_TAG;
   const record = (args: string[]) =>
@@ -218,7 +240,16 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
     ],
   ]);
   record([
-    ...["--mode", "friday", "--started", String(t - 9 * 86_400), "--ended", String(t - 9 * 86_400 + 100), "--exit", "0"],
+    ...[
+      "--mode",
+      "friday",
+      "--started",
+      String(t - 9 * 86_400),
+      "--ended",
+      String(t - 9 * 86_400 + 100),
+      "--exit",
+      "0",
+    ],
     ...["--step", "send:0:4"],
   ]);
   record([

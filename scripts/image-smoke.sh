@@ -213,9 +213,11 @@ ok "probe-transcripts through a fake proxy: both mechanisms CONNECT www.youtube.
 # F-01: the portal under the flags the server will use (the same set as PORTAL_FLAGS in deploy/systemd/ai-digest-run.sh).
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
+  --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
-  --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
-  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine)
+  --memory 1g --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
 # shellcheck disable=SC2016 # JavaScript, not shell
 health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1"){try{fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\n")}catch{}process.kill(+d,"SIGKILL")}}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
 docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
@@ -281,7 +283,7 @@ out="$(docker run --rm --network "$pnet" --read-only --cap-drop ALL --security-o
   || fail "portal client failed: $out"
 printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did not answer ok: $out"
 ok "portal /api/health ok"
-printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
+printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
 ok "portal readiness answers 503 ready=no with names only (config=invalid, db=ok)"
 printf '%s\n' "$out" | grep -qx 'root 307 login' || fail "portal / does not redirect to /login: $out"
 ok "portal / redirects to /login"
@@ -304,6 +306,36 @@ for _ in $(seq 1 30); do
 done
 [ "$state" = healthy ] || fail "portal health is '$state', expected healthy: $(docker logs "$pname" 2>&1 | tail -n 5)"
 ok "portal healthy under the server flags"
+# S-04 item chat: the portal's own code starts the bundled Claude CLI under the same flags (read-only root, tmpfs /home/node,
+# /tmp without exec, no token, an --internal network). `--version` must exit 0 and one adapter call with no token must end
+# in an auth or network failure, never in a spawn error (ENOENT, EACCES, EROFS, ENOEXEC) or a hang.
+# shellcheck disable=SC2016 # JavaScript, not shell
+claude_js='
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createChatAgent, childEnv } from "/app/src/core/chat/agent.ts";
+import { resolveClaudeExecutable } from "/app/src/core/chat/claude-bin.ts";
+const bin = resolveClaudeExecutable();
+if (!bin) { console.log("binary none"); process.exit(1); }
+console.log("binary found");
+console.log("version " + execFileSync(bin, ["--version"], { encoding: "utf8" }).trim());
+// The CLI keeps its settings and sessions in CLAUDE_CONFIG_DIR: the tmpfs home must make it writable.
+try { mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true }); writeFileSync(process.env.CLAUDE_CONFIG_DIR + "/probe", "x"); console.log("config writable"); }
+catch (e) { console.log("config " + (e.code || "error")); process.exit(1); }
+const { query } = await import("@anthropic-ai/claude-agent-sdk");
+const agent = createChatAgent({ query, claudeExecutable: bin, env: childEnv(process.env) });
+const out = await agent({ systemPrompt: "smoke", prompt: "hi", signal: AbortSignal.timeout(90000), onDelta() {} });
+console.log("outcome " + out.kind + " " + out.reason);
+'
+rc=0
+out="$(docker run --rm --network "$pnet" "${portal_flags[@]}" "$img" --import tsx --input-type=module -e "$claude_js" 2>&1)" || rc=$?
+[ "$rc" = 0 ] || fail "the portal's Claude check exited $rc: $out"
+printf '%s\n' "$out" | grep -qx 'binary found' || fail "the portal does not resolve the bundled Claude binary: $out"
+printf '%s\n' "$out" | grep -qx 'config writable' || fail "the Claude config dir is not writable under the server flags: $out"
+printf '%s\n' "$out" | grep -Eq '^version 2\.1\.322' || fail "the bundled Claude CLI does not print its version under the server flags: $out"
+printf '%s\n' "$out" | grep -Eq '^outcome (auth|error|limit) ' || fail "the Claude query did not end in an auth or network failure: $out"
+if printf '%s\n' "$out" | grep -E '^outcome ' | grep -Eq 'ENOENT|EACCES|EROFS|ENOEXEC|spawn'; then fail "the Claude query ended in a spawn error: $out"; fi
+ok "portal starts the bundled Claude CLI under the server flags"
 # The portal's own better-sqlite3 (cwd /app/portal) opens the idle engine database read-only through the nested rw data/ mount.
 # shellcheck disable=SC2016 # JavaScript, not shell
 ro_js='const D=require("better-sqlite3");const d=new D("/srv/engine/data/ai-digest.db",{readonly:true,fileMustExist:true});const v=d.pragma("user_version",{simple:true});let w="allowed";try{d.prepare("create table smoke_x(a)").run()}catch(e){w=e.code}console.log("user_version "+v+" write "+w)'

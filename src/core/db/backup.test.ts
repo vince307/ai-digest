@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { snapshotDatabase } from "./backup";
+import { chatMigrationsDir } from "./chat";
 import { migrate, migrationCount, openDatabase } from "./open";
 
 const MIGRATIONS = fileURLToPath(new URL("./migrations/", import.meta.url));
@@ -112,5 +113,28 @@ describe("snapshotDatabase", () => {
       }),
     ).toThrow();
     expect(existsSync(target)).toBe(false);
+  });
+});
+
+describe("snapshotDatabase with the chat track", () => {
+  const CHAT_OPTS = { migrationsDir: chatMigrationsDir, countedTables: ["threads", "messages"] };
+
+  it("verifies a chat.db copy against the chat track and counts its tables", () => {
+    const src = join(dir, "chat-src.db");
+    const db = openDatabase(src, chatMigrationsDir);
+    db.prepare("INSERT INTO threads (item_id, title, created_at, updated_at) VALUES ('i', 't', 'x', 'x')").run();
+    db.close();
+    const info = snapshotDatabase(src, join(dir, "chat-out.db"), {}, CHAT_OPTS);
+    expect(info.userVersion).toBe(1);
+    expect(info.counts).toEqual({ threads: 1, messages: 0 });
+  });
+
+  it("refuses a copy whose user_version is newer than the chat track", () => {
+    const src = join(dir, "chat-src.db");
+    const db = openDatabase(src, chatMigrationsDir);
+    db.pragma("user_version = 2");
+    db.close();
+    expect(() => snapshotDatabase(src, join(dir, "chat-out.db"), {}, CHAT_OPTS)).toThrow(/newer than the code/);
+    expect(existsSync(join(dir, "chat-out.db"))).toBe(false);
   });
 });

@@ -3,11 +3,13 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  // The portal imports src/core, which reads its SQL migrations by path at run time: name the three tracks so the
+  // The portal imports src/core, which reads its SQL migrations by path at run time: name the four tracks and the chat prompt so the
   // standalone trace carries them without tracing the whole project.
   outputFileTracingIncludes: {
-    "/*": ["src/core/db/migrations/*.sql", "src/core/db/portal-migrations/*.sql", "src/core/db/runs-migrations/*.sql"],
+    "/*": ["src/core/db/migrations/*.sql", "src/core/db/portal-migrations/*.sql", "src/core/db/runs-migrations/*.sql", "src/core/db/chat-migrations/*.sql", "src/core/prompts/chat.md"],
   },
+  // Item chat: the Agent SDK spawns its bundled CLI by path and must stay a plain require, not a bundled chunk.
+  serverExternalPackages: ["@anthropic-ai/claude-agent-sdk"],
   images: { unoptimized: true },
   cacheComponents: true,
   partialPrefetching: true,

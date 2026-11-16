@@ -1,0 +1,188 @@
+import type { query } from "@anthropic-ai/claude-agent-sdk";
+import { describe, expect, it } from "vitest";
+import { CHAT_MODEL, childEnv, createChatAgent } from "./agent";
+
+type Msg = Record<string, unknown>;
+interface Call {
+  prompt: unknown;
+  options: Record<string, unknown> & { abortController: AbortController };
+}
+/** A script: a message list, an Error to throw, or a generator factory (for abort cases). */
+type Script = Msg[] | Error | ((o: Call["options"]) => AsyncGenerator<Msg>);
+
+function fakeQuery(scripts: Script[]) {
+  const calls: Call[] = [];
+  const fake = ((params: Call) => {
+    calls.push(params);
+    const script = scripts[calls.length - 1] ?? scripts[scripts.length - 1];
+    if (typeof script === "function") return script(params.options);
+    return (async function* () {
+      if (script instanceof Error) throw script;
+      for (const m of script) yield m;
+    })();
+  }) as unknown as typeof query;
+  return { fake, calls };
+}
+
+const NOW = new Date("2026-11-17T10:00:00.000Z");
+const ENV = {
+  CLAUDE_CODE_OAUTH_TOKEN: "tok",
+  HOME: "/tmp/home",
+  CLAUDE_CONFIG_DIR: "/tmp/home/.claude",
+  PATH: "/usr/bin",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+};
+const FIVE = ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "HOME", "PATH"];
+const init = (apiKeySource = "none"): Msg => ({ type: "system", subtype: "init", apiKeySource, model: "m" });
+const delta = (text: string): Msg => ({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } });
+const ok = (text = "Cześć"): Msg => ({ type: "result", subtype: "success", is_error: false, result: text });
+const limitEvent = (over: Msg = {}): Msg => ({ type: "rate_limit_event", rate_limit_info: { status: "rejected", ...over } });
+const failed = (over: Msg = {}): Msg => ({ type: "result", subtype: "success", is_error: true, result: "boom", ...over });
+
+function setup(scripts: Script[], env: Record<string, string> = ENV, now: Date = NOW) {
+  const q = fakeQuery(scripts);
+  const agent = createChatAgent({ query: q.fake, claudeExecutable: "/bin/claude", env, now: () => now });
+  const deltas: string[] = [];
+  const ask = () => agent({ systemPrompt: "SYS", prompt: "PROMPT", signal: new AbortController().signal, onDelta: (t) => deltas.push(t) });
+  return { ...q, ask, deltas, agent };
+}
+
+describe("createChatAgent", () => {
+  it("streams text deltas in order and returns the complete text", async () => {
+    const { ask, deltas, calls } = setup([[init(), delta("Cz"), delta("eść"), ok("Cześć")]]);
+    const out = await ask();
+    expect(deltas).toEqual(["Cz", "eść"]);
+    expect(out).toMatchObject({ kind: "complete", text: "Cześć" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("passes the pinned options and the prompts to query", async () => {
+    const { ask, calls } = setup([[init(), ok()]]);
+    await ask();
+    expect(calls[0].prompt).toBe("PROMPT");
+    expect(calls[0].options).toMatchObject({
+      systemPrompt: "SYS",
+      tools: [],
+      settingSources: [],
+      strictMcpConfig: true,
+      persistSession: false,
+      maxTurns: 1,
+      includePartialMessages: true,
+      model: CHAT_MODEL,
+      pathToClaudeCodeExecutable: "/bin/claude",
+    });
+    expect(CHAT_MODEL).toBe("claude-sonnet-5-5");
+    expect(calls[0].options.abortController).toBeInstanceOf(AbortController);
+  });
+
+  it("falls back to the result text when no delta arrived", async () => {
+    const { ask } = setup([[init(), ok("Całość")]]);
+    expect(await ask()).toMatchObject({ kind: "complete", text: "Całość" });
+  });
+
+  it.each(["ANTHROPIC_API_KEY", "apiKeyHelper", "/login managed key", "user", "project", "org", "temporary"])(
+    "aborts on an API key source (%s) as auth without a delta",
+    async (source) => {
+      const { ask, deltas, calls } = setup([[init(source), delta("x"), ok("x")]]);
+      const out = await ask();
+      expect(out.kind).toBe("auth");
+      expect(deltas).toEqual([]);
+      expect(calls).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["allowed_warning", 1_800_000_000, new Date(1_800_000_000_000)],
+    ["rejected", 1_800_000_000_000, new Date(1_800_000_000_000)],
+  ])("ends on a %s rate_limit_event as limit with the parsed resetsAt", async (status, resetsAt, expected) => {
+    const { ask } = setup([[init(), delta("a"), limitEvent({ status, resetsAt }), delta("b"), ok("ab")]], ENV, new Date(1_799_990_000_000));
+    const out = await ask();
+    expect(out).toMatchObject({ kind: "limit", text: "a" });
+    expect(out.resetsAt).toEqual(expected);
+  });
+
+  it("ignores an allowed rate_limit_event", async () => {
+    const { ask } = setup([[init(), limitEvent({ status: "allowed", resetsAt: 1 }), delta("a"), ok("a")]]);
+    expect((await ask()).kind).toBe("complete");
+  });
+
+  it.each([
+    ["absent", undefined],
+    ["unparseable", "soon"],
+    ["in the past", Math.floor(NOW.getTime() / 1000) - 60],
+    ["more than 8 days ahead", Math.floor(NOW.getTime() / 1000) + 9 * 86400],
+  ])("falls back to now + 5 h when resetsAt is %s", async (_n, resetsAt) => {
+    const { ask } = setup([[init(), limitEvent({ resetsAt })]]);
+    const out = await ask();
+    expect(out.resetsAt).toEqual(new Date(NOW.getTime() + 5 * 3600_000));
+  });
+
+  it("treats an assistant rate_limit error and a 429 as limit", async () => {
+    expect((await setup([[init(), { type: "assistant", error: "rate_limit" }, failed()]]).ask()).kind).toBe("limit");
+    expect((await setup([[init(), failed({ api_error_status: 429 })]]).ask()).kind).toBe("limit");
+  });
+
+  it("treats an authentication failure and a 401 as auth", async () => {
+    expect((await setup([[init(), { type: "assistant", error: "authentication_failed" }, failed()]]).ask()).kind).toBe("auth");
+    expect((await setup([[init(), failed({ api_error_status: 401 })]]).ask()).kind).toBe("auth");
+  });
+
+  it("ends an other failure as error with a one-line reason", async () => {
+    const out = await setup([[init(), failed({ api_error_status: 500, result: "line one\nline two" })]]).ask();
+    expect(out.kind).toBe("error");
+    expect(out.reason).not.toContain("\n");
+    expect(out.reason).toContain("500");
+  });
+
+  it.each<[string, Script]>([
+    ["limit", [init(), limitEvent()]],
+    ["429", [init(), failed({ api_error_status: 429 })]],
+    ["auth", [init("ANTHROPIC_API_KEY")]],
+    ["401", [init(), failed({ api_error_status: 401 })]],
+    ["result error", [init(), failed({ api_error_status: 500 })]],
+    ["no result", [init()]],
+    ["thrown", new Error("spawn failed")],
+  ])("calls query exactly once on a %s (no retry)", async (_n, script) => {
+    const { ask, calls } = setup([script, [init(), ok()]]);
+    const out = await ask();
+    expect(out.kind).not.toBe("complete");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("returns stopped with the partial text when the signal aborts, and aborts the child", async () => {
+    const { agent, calls } = setup([
+      async function* (o) {
+        yield init();
+        yield delta("Częś");
+        await new Promise<void>((resolve) => o.abortController.signal.addEventListener("abort", () => resolve()));
+        throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      },
+    ]);
+    const ac = new AbortController();
+    const p = agent({ systemPrompt: "S", prompt: "P", signal: ac.signal, onDelta: () => {} });
+    await new Promise((r) => setTimeout(r, 5));
+    ac.abort();
+    expect(await p).toMatchObject({ kind: "stopped", text: "Częś" });
+    expect(calls[0].options.abortController.signal.aborted).toBe(true);
+  });
+
+  it("passes exactly the five allowed env names to the child, never other secrets", async () => {
+    const { ask, calls } = setup([[init(), ok()]], { ...ENV, SMTP_PASS: "secret", ANTHROPIC_API_KEY: "sk-x" });
+    await ask();
+    expect(Object.keys(calls[0].options.env as object).sort()).toEqual(FIVE);
+  });
+});
+
+describe("childEnv", () => {
+  it("builds the five names from the portal env with tmpfs defaults", () => {
+    const env = childEnv({ CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/p", SMTP_PASS: "s", ANTHROPIC_API_KEY: "k" });
+    expect(Object.keys(env).sort()).toEqual(FIVE);
+    expect(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
+    expect(env.PATH).toBe("/p");
+    expect(env.HOME).toMatch(/^\/tmp\//);
+    expect(env.CLAUDE_CONFIG_DIR.startsWith(env.HOME)).toBe(true);
+  });
+  it("omits the token when there is none", () => {
+    expect(childEnv({})).not.toHaveProperty("CLAUDE_CODE_OAUTH_TOKEN");
+  });
+});

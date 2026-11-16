@@ -4,6 +4,7 @@ import { engineMigrationsDir } from "../db/open";
 import { isBusyCode, readOnlyHandle, withReadPass } from "../db/read-only";
 import { runsDbPath, runsMigrationsDir } from "../db/runs";
 import { engineDbPath } from "../paths";
+import { chatMode } from "../chat/guards";
 import { engineRoot } from "../status/engine-root";
 import { createTransport, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
@@ -21,6 +22,8 @@ export interface ReadinessDeps {
   probeEngineDb?: (root: string) => { version: number; target: number };
   /** Probes `<root>/data/runs.db` read-only; throws on any failure. */
   probeRunsDb?: (root: string) => { version: number; target: number };
+  /** The resolved Claude CLI for the `chat=` line (null: missing); defaults to the real resolution. */
+  claudeExecutable?: string | null;
 }
 
 export interface Readiness {
@@ -85,6 +88,15 @@ function engineLines(env: Env, deps: ReadinessDeps): string[] {
     runs = "runs_db=other";
   }
   return [engine, runs];
+}
+
+/** The informational `chat=` line: from the configuration only, never part of `ready`, never throws. */
+function chatLine(env: Env, deps: ReadinessDeps): string {
+  try {
+    return `chat=${chatMode(env, { claudeExecutable: deps.claudeExecutable })}`;
+  } catch {
+    return "chat=disabled";
+  }
 }
 
 function checkDb(env: Env, deps: ReadinessDeps): { ok: boolean; line: string } {
@@ -153,5 +165,5 @@ export async function checkReadiness(env: Env, opts: { smtp: boolean }, deps: Re
   if (opts.smtp && portal.ok && configOk) smtp = await smtpVerdict(portal.config.transport, deps);
 
   const ready = configOk && db.ok && smtp.ok;
-  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps)] };
+  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps), chatLine(env, deps)] };
 }

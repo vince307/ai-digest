@@ -119,6 +119,9 @@ RUN_STEPS=()
 RUN_REASONS=""
 RUN_ALERT=""
 LOCK_BUSY=0
+# MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
+# marker of another run (a `lock busy` exit passes through cleanup too).
+MARKER_WRITTEN=0
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -191,6 +194,10 @@ read_proxy_file() {
 
 cleanup() {
   local rc=$?
+  if ((MARKER_WRITTEN == 1)); then
+    rm -f "$APP_DIR/root/data/run-active" 2>/dev/null || true
+    MARKER_WRITTEN=0
+  fi
   if [[ -n "$ENV_FILE" ]]; then
     rm -f "$ENV_FILE"
     ENV_FILE=""
@@ -383,11 +390,16 @@ HARDEN=(--pull never --read-only
 # PORTAL_FLAGS: the flags the portal container gets. scripts/image-smoke.sh (`portal_flags`) must be the same set: a
 # test compares them, so the smoke proves what production runs. The comma values are single words.
 # AI_DIGEST_ENGINE_ROOT names where the portal reads the engine root (the `-v ...:/srv/engine:ro` mount of mode_portal).
+# Item chat (S-04): the tmpfs /home/node and CLAUDE_CONFIG_DIR give the bundled Claude CLI a writable home (the root
+# filesystem is read-only); `--memory 1g` is a guess until the owner measures a live turn (runbook § 16). /tmp stays
+# without `exec` (the image smoke proves the CLI starts under these flags).
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
+  --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
-  --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
-  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine)
+  --memory 1g --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
 
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
@@ -434,6 +446,27 @@ lock() {
   fi
   # Under the lock: leftovers of a SIGKILLed run (the script runs with set -f, so no glob).
   find "$APP_DIR" -maxdepth 1 \( -name '.run-env.*' -o -name '.run-out.*' -o -name '.stamp.*' \) -type f -delete
+  write_marker
+}
+
+# write_marker: the run-active marker the portal's chat guard reads (`mode=<m> started=<epoch>`, tmp + mv, mode 644,
+# owned like root/data). Best effort: a missing root/data (or any write failure) skips it and never fails the run.
+write_marker() {
+  local data="$APP_DIR/root/data" tmp owner
+  [[ -d "$data" && ! -L "$data" ]] || return 0
+  tmp="$data/.run-active.tmp.$$"
+  if printf 'mode=%s started=%s\n' "$MODE" "$(date +%s)" >"$tmp" 2>/dev/null && chmod 644 "$tmp" 2>/dev/null; then
+    if [[ "$DRY_RUN" != 1 ]]; then
+      owner="$(stat -c '%u:%g' "$data" 2>/dev/null || true)"
+      [[ -z "$owner" ]] || chown "$owner" "$tmp" 2>/dev/null || true
+    fi
+    if mv -f "$tmp" "$data/run-active" 2>/dev/null; then
+      MARKER_WRITTEN=1
+      return 0
+    fi
+  fi
+  rm -f "$tmp" 2>/dev/null || true
+  return 0
 }
 
 mode_daily() {
@@ -504,8 +537,8 @@ publish_fail() {
 # directories, copied with cp -P into a root-owned partial directory, re-checked there, SHA256SUMS validated against the
 # copied file set before sha256sum reads it, then renamed into backups/. Sets PUBLISHED to the name.
 PUBLISHED=""
-SNAP_FILE_RE='^(data/ai-digest\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
-SUMS_LINE_RE='^[0-9a-f]{64}  (data/ai-digest\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SNAP_FILE_RE='^(data/(ai-digest|chat)\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
 publish_backup() {
   local stage="$APP_DIR/root/backup-staging" store="$APP_DIR/backups" entries src name rel l files listed
   [[ -d "$stage" && ! -L "$stage" ]] || publish_fail "no staging directory"

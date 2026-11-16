@@ -89,6 +89,7 @@ beforeAll(() => {
       '      prev="$a"',
       "    done",
       '    echo "STEP $step" >>"$STUB_LOG"',
+      '    if [[ -n "${STUB_MARKER_SRC:-}" && -f "$STUB_MARKER_SRC" ]]; then cp "$STUB_MARKER_SRC" "$STUB_DIR/marker-seen"; (stat -c %a "$STUB_MARKER_SRC" 2>/dev/null || stat -f %Lp "$STUB_MARKER_SRC") >"$STUB_DIR/marker-mode"; fi',
       '    if [[ -f "$STUB_DIR/envfiles.tmp" ]]; then',
       '      while IFS= read -r l; do echo "ENVFILE $step ${l#ENVFILE@@}" >>"$STUB_LOG"; done <"$STUB_DIR/envfiles.tmp"',
       '      rm -f "$STUB_DIR/envfiles.tmp"',
@@ -1192,6 +1193,28 @@ describe("ai-digest-run backup", () => {
     expect(storeNames()).toEqual([NAME]);
   });
 
+  it("publishes a snapshot that also carries data/chat.db (optional name), with its sums line checked", () => {
+    stageSnapshot({ files: { ...FILES, "data/chat.db": "SQLite format 3 chat bytes" } });
+    const r = wrap(["backup"]);
+    expect(r.code).toBe(0);
+    expect(tree(join(store(), NAME))).toEqual(
+      ["SHA256SUMS", "data/chat.db", "data/ai-digest.db", "digest/2026-W45.md", "meta", "sources.yaml"].sort(),
+    );
+    expect(readFileSync(join(store(), NAME, "data", "chat.db"), "utf8")).toBe("SQLite format 3 chat bytes");
+    expect(statSync(join(store(), NAME, "data", "chat.db")).mode & 0o777).toBe(0o640);
+  });
+
+  it("still refuses a database name outside the fixed set (data/other.db) and a tampered chat.db", () => {
+    stageSnapshot({ files: { ...FILES, "data/other.db": "x" } });
+    expect(wrap(["backup"]).code).toBe(3);
+    expect(storeNames()).toEqual([]);
+    rmSync(stagingDir(), { recursive: true, force: true });
+    const root = stageSnapshot({ files: { ...FILES, "data/chat.db": "chat" } });
+    writeFileSync(join(root, "data", "chat.db"), "tampered after hashing");
+    expect(wrap(["backup"]).code).toBe(3);
+    expect(storeNames()).toEqual([]);
+  });
+
   it("keeps the newest seven: eight existing snapshots plus the new one leave seven; other names stay untouched", () => {
     const old = Array.from({ length: 8 }, (_, i) => `ai-digest-2026110${i + 1}T023000Z`);
     for (const n of old) mkdirSync(join(store(), n));
@@ -1321,6 +1344,72 @@ describe("ai-digest-run backup", () => {
   });
 });
 
+describe("ai-digest-run run-active marker", () => {
+  const marker = () => join(appDir, "root", "data", "run-active");
+  const seen = () => join(dir, "marker-seen");
+  const env = (extra: Record<string, string> = {}) => ({ STUB_MARKER_SRC: marker(), STUB_EPOCH: "1700000123", ...extra });
+  beforeEach(() => rmSync(seen(), { force: true }));
+
+  it.each(["daily", "friday", "check"])("%s: written after the lock with the mode and start epoch, gone after the run", (mode) => {
+    const r = wrap([mode], env());
+    expect(r.log).toContain("FLOCK");
+    expect(readFileSync(seen(), "utf8")).toBe(`mode=${mode} started=1700000123\n`);
+    expect(existsSync(marker())).toBe(false);
+  });
+
+  it("backup: written after the lock, gone after a successful publish", () => {
+    mkdirSync(join(appDir, "backups"), { recursive: true });
+    const r = wrap(["backup"], env());
+    expect(r.out).toContain("run: mode=backup");
+    expect(readFileSync(seen(), "utf8")).toBe("mode=backup started=1700000123\n");
+    expect(existsSync(marker())).toBe(false);
+  });
+
+  it("is mode 644", () => {
+    wrap(["daily"], env());
+    expect(readFileSync(join(dir, "marker-mode"), "utf8").trim()).toBe("644");
+  });
+
+  it("a die after the lock (missing backups directory) removes the marker", () => {
+    const r = wrap(["backup"], env());
+    expect(r.code).toBe(3);
+    expect(r.out).toContain("missing");
+    expect(existsSync(marker())).toBe(false);
+  });
+
+  it("a wrapper error after the lock (failing mktemp) removes the marker", () => {
+    const r = wrap(["daily"], env({ STUB_MKTEMP_FAIL: "1" }));
+    expect(r.code).toBe(3);
+    expect(existsSync(marker())).toBe(false);
+  });
+
+  it("a lock-busy exit leaves the marker of the run holding the lock in place", () => {
+    writeFileSync(marker(), "mode=daily started=1699999000\n");
+    for (const mode of ["daily", "check", "backup"]) {
+      const r = wrap([mode], env({ STUB_FLOCK_EXIT: "1" }));
+      expect(r.code, mode).toBe(3);
+      expect(r.out).toContain("lock busy");
+      expect(readFileSync(marker(), "utf8"), mode).toBe("mode=daily started=1699999000\n");
+    }
+  });
+
+  it("portal, portal-stopped and alert write no marker", () => {
+    writeFileSync(join(appDir, "portal.env"), "PORTAL_PUBLIC_URL=https://portal.example.invalid\n");
+    for (const args of [["portal"], ["portal-stopped"], ["alert", "ai-digest-daily.service"]]) {
+      wrap(args, env());
+      expect(existsSync(seen()), args.join(" ")).toBe(false);
+      expect(existsSync(marker()), args.join(" ")).toBe(false);
+    }
+  });
+
+  it("a missing root/data skips the marker and never fails the run", () => {
+    rmSync(join(appDir, "root", "data"), { recursive: true });
+    const r = wrap(["daily"], env());
+    expect(r.code).toBe(0);
+    expect(existsSync(seen())).toBe(false);
+  });
+});
+
 describe("ai-digest-run portal", () => {
   beforeEach(() => writeFileSync(join(appDir, "portal.env"), "PORTAL_PUBLIC_URL=https://portal.example.invalid\n"));
   const smokeFlags = () => {
@@ -1379,6 +1468,24 @@ describe("ai-digest-run portal", () => {
         .join(" ");
     expect(healthFlags(wrapper)).toBeDefined();
     expect(healthFlags(wrapper)).toBe(healthFlags(smoke));
+  });
+
+  it("gives the portal the Claude home (tmpfs for the bundled CLI), its config dir, the engine's traffic switch and 1g of memory", () => {
+    const line = portalRun(wrap(["portal"]));
+    expect(line).toContain("--tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000");
+    expect(line).toContain("-e CLAUDE_CONFIG_DIR=/home/node/.claude");
+    expect(line).toContain("-e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1");
+    expect(line).toContain("--memory 1g");
+    expect(line).not.toContain("--memory 512m");
+    // `/tmp` stays without `exec` (the new smoke check proves the CLI does not need it) and no secret name is a flag
+    expect(line).toContain("--tmpfs /tmp:rw,nosuid,nodev,size=64m ");
+    expect(line).not.toMatch(/CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|AI_DIGEST_CHAT_FAKE|AI_DIGEST_E2E_DIR/);
+  });
+
+  it("the image smoke checks that the portal starts the bundled Claude CLI under the server flags", () => {
+    const smoke = readFileSync(resolve("scripts/image-smoke.sh"), "utf8");
+    expect(smoke).toContain("PASS: portal starts the bundled Claude CLI under the server flags".replace("PASS: ", ""));
+    expect(smoke).toMatch(/resolveClaudeExecutable/);
   });
 
   it("runs the portal under --init in the wrapper and in the smoke, and the health command kills a hung server itself", () => {
@@ -1547,7 +1654,7 @@ describe("ai-digest-run portal", () => {
     expect(line).not.toContain(`${appDir}:`);
     expect(line).not.toContain("transcript-proxy");
     expect(line).not.toContain("--network host");
-    expect(line).not.toContain("CLAUDE");
+    expect(line).not.toContain("CLAUDE_CODE_OAUTH_TOKEN");
     expect(r.log).not.toContain("FLOCK");
     expect(r.envfiles).toEqual(["server.js portal.env"]);
   });

@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { existsSync, rmSync, statSync } from "node:fs";
-import { migrationCount } from "./open";
+import { engineMigrationsDir, migrationCount } from "./open";
 
 export interface SnapshotInfo {
   userVersion: number;
@@ -22,7 +22,13 @@ export interface SnapshotHooks {
   afterCopy?: (targetPath: string) => void;
 }
 
-const COUNTED_TABLES = ["items", "transcripts", "summaries", "digests"] as const;
+const ENGINE_COUNTED_TABLES = ["items", "transcripts", "summaries", "digests"];
+
+/** Which track a database belongs to: its migration directory and the tables counted for `meta`. Defaults to the engine's. */
+export interface SnapshotTrack {
+  migrationsDir?: string;
+  countedTables?: readonly string[];
+}
 
 /**
  * Writes a consistent, self-contained copy of the database with `VACUUM INTO` from a READ-ONLY connection
@@ -30,7 +36,12 @@ const COUNTED_TABLES = ["items", "transcripts", "summaries", "digests"] as const
  * `integrity_check`, carry the source's `user_version` and not be newer than the code. Throws on any failure
  * and removes a partial target; an existing target is refused and left alone.
  */
-export function snapshotDatabase(sourcePath: string, targetPath: string, hooks: SnapshotHooks = {}): SnapshotInfo {
+export function snapshotDatabase(
+  sourcePath: string,
+  targetPath: string,
+  hooks: SnapshotHooks = {},
+  track: SnapshotTrack = {},
+): SnapshotInfo {
   if (existsSync(targetPath)) throw new Error(`snapshot target already exists: ${targetPath}`);
   const source = new Database(sourcePath, { readonly: true, fileMustExist: true });
   let sourceVersion: number;
@@ -46,14 +57,16 @@ export function snapshotDatabase(sourcePath: string, targetPath: string, hooks: 
   }
   try {
     hooks.afterCopy?.(targetPath);
-    return verifyCopy(targetPath, sourceVersion);
+    return verifyCopy(targetPath, sourceVersion, track);
   } catch (err) {
     rmSync(targetPath, { force: true });
     throw err;
   }
 }
 
-function verifyCopy(targetPath: string, sourceVersion: number): SnapshotInfo {
+function verifyCopy(targetPath: string, sourceVersion: number, track: SnapshotTrack): SnapshotInfo {
+  const migrationsDir = track.migrationsDir ?? engineMigrationsDir;
+  const countedTables = track.countedTables ?? ENGINE_COUNTED_TABLES;
   let copy: Database.Database;
   try {
     copy = new Database(targetPath, { readonly: true, fileMustExist: true });
@@ -72,11 +85,11 @@ function verifyCopy(targetPath: string, sourceVersion: number): SnapshotInfo {
     if (userVersion !== sourceVersion) {
       throw new SnapshotVerifyError(`user_version ${userVersion} differs from the source's ${sourceVersion}`);
     }
-    if (userVersion > migrationCount()) {
-      throw new SnapshotVerifyError(`user_version ${userVersion} is newer than the code (${migrationCount()} migrations)`);
+    if (userVersion > migrationCount(migrationsDir)) {
+      throw new SnapshotVerifyError(`user_version ${userVersion} is newer than the code (${migrationCount(migrationsDir)} migrations)`);
     }
     const counts: Record<string, number> = {};
-    for (const table of COUNTED_TABLES) {
+    for (const table of countedTables) {
       try {
         counts[table] = (copy.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
       } catch {

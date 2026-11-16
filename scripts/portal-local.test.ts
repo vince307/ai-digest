@@ -1,7 +1,7 @@
 // portal-local.sh usage, the standalone .env removal and the stale-reuse refusal: the serving itself is proven by
 // `portal-local.sh smoke 3100` in the phase gate.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -43,6 +43,51 @@ describe("portal-local.sh serve", () => {
       expect(existsSync(join(root, ".next", "standalone", ".env"))).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("portal-local.sh serve environment", () => {
+  /** A hermetic copy of the script with a stub `node` that writes the env it was started with. */
+  function serveEnv(extra: Record<string, string>): { env: Record<string, string>; configDirExists: boolean; status: number | null } {
+    const root = mkdtempSync(join(tmpdir(), "portal-local-"));
+    try {
+      mkdirSync(join(root, "scripts"));
+      mkdirSync(join(root, "bin"));
+      mkdirSync(join(root, ".next", "standalone"), { recursive: true });
+      mkdirSync(join(root, ".next", "static"), { recursive: true });
+      writeFileSync(join(root, ".next", "standalone", "server.js"), "");
+      writeFileSync(join(root, "bin", "node"), `#!/bin/bash\nenv > "${join(root, "env.txt")}"\n`, { mode: 0o755 });
+      copyFileSync(SCRIPT, join(root, "scripts", "portal-local.sh"));
+      const r = spawnSync("bash", [join(root, "scripts", "portal-local.sh"), "serve", "3199"], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, ...extra },
+      });
+      const lines = readFileSync(join(root, "env.txt"), "utf8").split("\n");
+      const env = Object.fromEntries(lines.filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+      return { env, configDirExists: env.CLAUDE_CONFIG_DIR ? existsSync(env.CLAUDE_CONFIG_DIR) : true, status: r.status };
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  it("never hands the served portal a subscription token or an API key", () => {
+    const r = serveEnv({ CLAUDE_CODE_OAUTH_TOKEN: "tok-not-real", ANTHROPIC_API_KEY: "sk-not-real" });
+    expect(r.status).toBe(0);
+    expect(r.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+    expect(r.env.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it("points CLAUDE_CONFIG_DIR at a fresh empty directory it removes on exit", () => {
+    const own = mkdtempSync(join(tmpdir(), "own-claude-"));
+    try {
+      const r = serveEnv({ CLAUDE_CONFIG_DIR: own });
+      expect(r.env.CLAUDE_CONFIG_DIR).toBeTruthy();
+      expect(r.env.CLAUDE_CONFIG_DIR).not.toBe(own);
+      expect(r.configDirExists).toBe(false);
+      expect(existsSync(own)).toBe(true);
+    } finally {
+      rmSync(own, { recursive: true, force: true });
     }
   });
 });

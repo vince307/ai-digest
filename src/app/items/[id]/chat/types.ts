@@ -1,0 +1,40 @@
+// Serialisable shapes handed from the item page (server) to the chat pane; no Date, no functions.
+export type MessageStatusView = "complete" | "streaming" | "stopped" | "interrupted" | "error" | "paused";
+
+export interface AnswerView {
+  id: number;
+  content: string;
+  status: MessageStatusView;
+}
+
+export interface TurnView {
+  id: number;
+  question: string;
+  /** Assistant versions, oldest first; the last one is the current answer. */
+  answers: AnswerView[];
+}
+
+export interface ThreadSummaryView {
+  id: number;
+  title: string;
+  pinned: boolean;
+}
+
+export interface SelectedThreadView {
+  id: number;
+  title: string;
+  pinned: boolean;
+  turns: TurnView[];
+}
+
+export type AvailabilityView =
+  | { state: "ok" }
+  | { state: "disabled" | "no_context" | "run_active" | "budget" }
+  | { state: "window" | "paused"; until: string | null };
+
+export interface ChatPaneProps {
+  itemId: string;
+  threads: ThreadSummaryView[];
+  selected: SelectedThreadView | null;
+  availability: AvailabilityView;
+}

@@ -74,6 +74,9 @@ export default defineConfig({
         MAIL_TO: "unused@e2e.invalid",
         PORTAL_LOGIN_EMAIL: "owner@e2e.invalid",
         PORTAL_PUBLIC_URL: baseURL,
+        // The chat's scripted `query` (test only): accepted solely with both names and an engine root inside the run dir.
+        AI_DIGEST_CHAT_FAKE: "1",
+        AI_DIGEST_E2E_DIR: RUN_DIR,
         // The sink presents Node's self-signed certificate; E2E env only, never a product setting.
         NODE_TLS_REJECT_UNAUTHORIZED: "0",
       },

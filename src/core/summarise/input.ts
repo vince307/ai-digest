@@ -16,7 +16,7 @@ export interface TrimLimits {
   head: number;
   tail: number;
 }
-const DEFAULT_LIMITS: TrimLimits = { max: 60000, head: 45000, tail: 15000 };
+export const TRIM_LIMITS: TrimLimits = { max: 60000, head: 45000, tail: 15000 };
 
 /** Reads the prompt file; the hash covers the exact bytes (no trimming). */
 export function loadPrompt(path: string): { text: string; sha256: string } {
@@ -27,7 +27,7 @@ export function loadPrompt(path: string): { text: string; sha256: string } {
 /** Keeps the beginning and the end of a long transcript, cutting on line boundaries where one exists. */
 export function trimTranscript(
   text: string,
-  limits: TrimLimits = DEFAULT_LIMITS,
+  limits: TrimLimits = TRIM_LIMITS,
 ): { text: string; trimmed: boolean } {
   if (text.length <= limits.max) return { text, trimmed: false };
   const headCut = text.lastIndexOf("\n", limits.head);
@@ -40,7 +40,7 @@ export function trimTranscript(
 }
 
 // Any spelling of the fence tag (case, inner whitespace, attributes) is neutralised, so the transcript cannot close the fence.
-const neutralise = (s: string) => s.replace(/<\s*(\/?)\s*transcript\b[^>]*>/gi, "[$1transcript]");
+export const neutralise = (s: string) => s.replace(/<\s*(\/?)\s*transcript\b[^>]*>/gi, "[$1transcript]");
 
 export function buildUserMessage(input: SummaryInputRow & { channel: string }): {
   message: string;
@@ -66,7 +66,7 @@ export function buildUserMessage(input: SummaryInputRow & { channel: string }): 
 }
 
 // Same neutralisation as for transcripts, for the `<post>` fence.
-const neutralisePost = (s: string) => s.replace(/<\s*(\/?)\s*post\b[^>]*>/gi, "[$1post]");
+export const neutralisePost = (s: string) => s.replace(/<\s*(\/?)\s*post\b[^>]*>/gi, "[$1post]");
 
 /** Third-party text on one line; link text cannot break the Markdown link. */
 export const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
