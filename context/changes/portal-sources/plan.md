@@ -715,7 +715,7 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Manual
 
-- [ ] 1.5 [reviewer] No hand-joined sources.yaml outside paths.ts, fixtures and tests; no reader creates data/ or the store
+- [x] 1.5 [reviewer] No hand-joined sources.yaml outside paths.ts, fixtures and tests; no reader creates data/ or the store — 1c175cc
 - [ ] 1.6 [reviewer] (CI at ship) image log has fetch exits 2 with the YOUTUBE_API_KEY message and ALL PASSED
 
 ### Phase 2: Shared `addSource` / `removeSource` operations, lock and the CLI
@@ -728,7 +728,7 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Manual
 
-- [ ] 2.4 [reviewer] Operations are the only store writer; no network inside the lock; observability follow-ups 7 and 8 closed in change.md
+- [x] 2.4 [reviewer] Operations are the only store writer; no network inside the lock; observability follow-ups 7 and 8 closed in change.md — 1c175cc
 
 ### Phase 3: Server surface — guarded feed check, Server Actions, readiness line and log events
 
@@ -740,7 +740,7 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Manual
 
-- [ ] 3.4 [reviewer] No URL, handle, key or body in logs, states or CLI lines; key read only as presence and passed to addSource
+- [x] 3.4 [reviewer] No URL, handle, key or body in logs, states or CLI lines; key read only as presence and passed to addSource — 1c175cc
 - [ ] 3.5 [reviewer] (CI at ship) ops-check log has ad-ops runs through the forced command line and ALL PASSED
 - [ ] 3.6 [human] Owner decision: allow YOUTUBE_API_KEY in portal.env (FR-010 channel adds CLI-only until then)
 - [ ] 3.7 [human] If allowed: add the key, restart the portal; portal_ready=yes and sources_channels=enabled
@@ -756,8 +756,8 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Manual
 
-- [ ] 4.4 [reviewer] DESIGN-GAP comments with change.md rows; no src/core import in client files; requireSession first in page and actions
-- [ ] 4.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 7, 13, 16, 17 match the code; follow-ups carry Trigger lines
+- [x] 4.4 [reviewer] DESIGN-GAP comments with change.md rows; no src/core import in client files; requireSession first in page and actions — 1c175cc
+- [x] 4.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 7, 13, 16, 17 match the code; follow-ups carry Trigger lines — 1c175cc
 - [ ] 4.6 [visual] Sources list, unavailable note, pending, refusals, duplicate, dialog, dialog error, after removal, engine unavailable, nav at 400 px — light and dark, 1280 and 400 px
 - [ ] 4.7 [human] Owner accepts DESIGN-GAP copy, route /sources and nav label Źródła
 - [ ] 4.8 [human] Owner accepts a removed source's accepted items still reach the next digest
@@ -773,4 +773,4 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Manual
 
-- [ ] 5.3 [reviewer] Specs assert inside page regions; seed leaves other specs intact; no real network, YouTube or key
+- [x] 5.3 [reviewer] Specs assert inside page regions; seed leaves other specs intact; no real network, YouTube or key — 1c175cc
