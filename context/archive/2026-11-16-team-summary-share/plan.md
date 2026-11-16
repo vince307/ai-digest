@@ -844,7 +844,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 #### Manual
 
 - [x] 4.4 [reviewer] Recipients only from the request body or a clicked chip; never from model, item or thread; source read server-side — e529cc8
-- [ ] 4.5 [human] Owner accepts caps, lengths, EN default, generations in the daily 30 and complete answers only
+- [x] 4.5 [human] Owner accepts caps, lengths, EN default, generations in the daily 30 and complete answers only — decyzja właściciela 2026-11-16: limity 10 odbiorców / 10 wysyłek, długości, EN domyślnie, generacje w puli 30, tylko pełne odpowiedzi — przyjęte
 
 ### Phase 5: Share page, entry link, real 404 and seam sweep
 
@@ -859,7 +859,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 - [x] 5.4 [reviewer] DESIGN-GAP comments match change.md; requireSession first in page and actions; no src/core import in client files — e529cc8
 - [x] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 15–17 match the code; follow-ups carry Trigger lines; F5–F8 closed — e529cc8
 - [x] 5.6 [visual] Entry link, generating, draft, regenerate confirm, invalid address, cap, SMTP unconfigured, sent, uncertain, disabled, no complete answer, unavailable — light and dark, 1280 and 400 px — 55ed15b (reviews/visual-review.md, 56 shots)
-- [ ] 5.7 [human] Owner accepts DESIGN-GAP copy, route /items/[id]/share, auto-start on open and the layout
+- [x] 5.7 [human] Owner accepts DESIGN-GAP copy, route /items/[id]/share, auto-start on open and the layout — decyzja właściciela 2026-11-16: teksty DESIGN-GAP, trasa /items/[id]/share, autostart i układ przyjęte; poprawki zgłoszę w użyciu
 - [ ] 5.8 [human] After reinstall and S-04 rows 3.8/5.6: one live generation and send to own address; backup meta share_shares; pull ok; journal lines
 
 ### Phase 6: E2E — generate, edit, send to the sink, copy, boundary

@@ -658,7 +658,7 @@ maintainer's reinstall.
 
 - [x] 3.7 [reviewer] Fixed words only in new check lines; time-budget comment ≤ 600 s — impl-review
 - [x] 3.8 [reviewer] (CI at ship) ops-check log has systemd units verified, second run no changes, ALL PASSED — CI ci-local@348f19a
-- [ ] 3.9 [human] Confirm "newest sha deployed here" instead of the head of main
+- [x] 3.9 [human] Confirm "newest sha deployed here" instead of the head of main — decyzja właściciela 2026-11-16: wystarczy „najnowszy sha wdrożony tutaj”; drift wobec main sprawdzany lokalnie `scripts/prod-drift.sh`
 - [ ] 3.10 [human] Reinstall after the verified deploy; deploy-history holds the prod sha; next check deploy=current
 
 ### Phase 4: Run record on every exit path and a stale run mark

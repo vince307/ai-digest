@@ -784,7 +784,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 - [x] 3.6 [reviewer] Fake env names absent from deploy/, Dockerfile and portal.env docs; e2e-query only via chatQueryFor — aea263c
 - [x] 3.7 [reviewer] (CI at ship) image log has portal healthy under the server flags, the bundled Claude CLI line and ALL PASSED — CI ci-local@8b4679d
-- [ ] 3.8 [human] Owner decision: allow CLAUDE_CODE_OAUTH_TOKEN in portal.env
+- [x] 3.8 [human] Owner decision: allow CLAUDE_CODE_OAUTH_TOKEN in portal.env — decyzja właściciela 2026-11-16: token w portal.env dopiero po slice'ie naprawczym audytu #81 (OB-111, OB-135 i HIGH czatu/share/źródeł)
 - [ ] 3.9 [human] After the reinstall add the token, restart the portal; portal_ready=yes
 - [ ] 3.10 [human] Measure portal memory during a live turn and set the smallest passing --memory in both flag sets
 
@@ -814,7 +814,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 - [x] 5.4 [reviewer] Seam sweep: AGENTS.md and runbook describe chat.db, marker, flags, fake guard; follow-ups with Trigger lines — 46c721d
 - [x] 5.5 [visual] Empty thread with starters, draft, streaming, complete, stopped, error, paused — light and dark, 1280 and 400 px — d3d2cd5, reviews/visual-review.md
 - [ ] 5.6 [human] First live turn in production streams and stops; no request_error line in ad-ops runs
-- [ ] 5.7 [human] Owner confirms the product defaults: budget, windows, allowed_warning pause, plain text, no delete, versions, model, DESIGN-GAP copy
+- [x] 5.7 [human] Owner confirms the product defaults: budget, windows, allowed_warning pause, plain text, no delete, versions, model, DESIGN-GAP copy — decyzja właściciela 2026-11-16: wartości przyjęte (budżet 30/dobę, okna, zwykły tekst, bez usuwania wątków, wersje, model, teksty DESIGN-GAP); pauza na `allowed_warning` odwrócona, naprawa w slice'ie OB-111
 
 ### Phase 6: E2E — chat turns, stop, refusals and saved threads
 
