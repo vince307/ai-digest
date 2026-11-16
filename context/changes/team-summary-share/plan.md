@@ -789,10 +789,10 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Automated
 
-- [ ] 1.1 Chat-props degrade, turn degrade and deadline, route cap, action item tie, status copy, chat_turn lines and ad-ops filter cases green
-- [ ] 1.2 Deliberate breaks: chatProps try removed, deadline race dropped, rename item check dropped — each red then restored
-- [ ] 1.3 Image build + image-smoke ALL PASSED; install-ops container test ALL PASSED; shellcheck clean
-- [ ] 1.4 Gate counts baseline + delta; local gate green incl. full E2E (41 baseline) and smoke 3100; ports free
+- [x] 1.1 Chat-props degrade, turn degrade and deadline, route cap, action item tie, status copy, chat_turn lines and ad-ops filter cases green — 803996d
+- [x] 1.2 Deliberate breaks: chatProps try removed, deadline race dropped, rename item check dropped — each red then restored — 803996d
+- [x] 1.3 Image build + image-smoke ALL PASSED; install-ops container test ALL PASSED; shellcheck clean — 803996d
+- [x] 1.4 Gate counts baseline + delta; local gate green incl. full E2E (41 baseline) and smoke 3100; ports free — 803996d
 
 #### Manual
 
