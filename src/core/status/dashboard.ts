@@ -26,6 +26,25 @@ export interface SourceState {
   reason: string | null;
 }
 
+/** One source's state word and detail from its `source_health` row (`undefined`: never checked). */
+export function toSourceState(
+  h: ReturnType<ReturnType<typeof createSourceHealthStore>["list"]>[number] | undefined,
+  source: string,
+  kind: "youtube" | "blog",
+  label: string,
+): SourceState {
+  return {
+    source,
+    label,
+    kind,
+    state: h === undefined ? "never" : (h.problem ?? "ok"),
+    since: h?.problemSince ?? null,
+    lastCheckedAt: h?.lastCheckedAt ?? null,
+    lastOkAt: h?.lastOkAt ?? null,
+    reason: h?.lastReason ?? null,
+  };
+}
+
 export interface EngineStatus {
   state: "ok";
   sources: SourceState[];
@@ -94,19 +113,8 @@ export function readEngineStatus(
         .list()
         .map((r) => [r.source, r]),
     );
-    const sourceState = (source: string, kind: "youtube" | "blog", label: string): SourceState => {
-      const h = health.get(source);
-      return {
-        source,
-        label,
-        kind,
-        state: h === undefined ? "never" : (h.problem ?? "ok"),
-        since: h?.problemSince ?? null,
-        lastCheckedAt: h?.lastCheckedAt ?? null,
-        lastOkAt: h?.lastOkAt ?? null,
-        reason: h?.lastReason ?? null,
-      };
-    };
+    const sourceState = (source: string, kind: "youtube" | "blog", label: string): SourceState =>
+      toSourceState(health.get(source), source, kind, label);
     const waitingPosts = summaries.waitingPosts().length;
     const eligible = digests.eligible(now);
     const counts = {

@@ -131,3 +131,12 @@ channels gated).
 - **Follow-ups 7 and 8 (observability-fixes) in; F-02 #1 conditional; failed-item-retries #7 out (name collision)** —
   as in the table. Would change: the plan not touching `run-add-source.ts` (then 7 waits).
 - **Enable/disable toggle („Uwzględniaj to źródło”) out of scope** — not in FR-010. Would change: owner asking for it.
+
+## DESIGN-GAPs (Phase 4)
+
+| # | Gap | Chosen in code |
+|---|---|---|
+| 10 | The kit and the board have no sources screen. Route `/sources`, nav label „Źródła” (`ListIcon`), page heading, the card „Dodaj źródło”, field label „Adres kanału (@nazwa) lub kanału RSS/Atom” (no placeholder), submit „Dodaj” / pending „Sprawdzanie…”, one message per action code (`src/app/sources/messages.ts`), the channels-unavailable note, the engine-unavailable note under the list, the empty list „Brak źródeł”, and the dialog note „Materiały z tego źródła, które już zebrano, nadal trafią do najbliższego digestu.” plus per-refusal dialog errors | `src/app/sources/*`, `src/components/reading-desk/nav.ts`, `confirm-delete.tsx` |
+| 3 (reused) | The source row is the dashboard's (S-02), extracted to `reading-desk/source-row.tsx` with an optional trailing action | `source-row.tsx` |
+
+Kit copy used verbatim: „Usuń”, „Usunąć „{name}”?”, „Tej operacji nie można cofnąć. Usuń tylko wskazany element.”, „Anuluj”, „Usuń bezpowrotnie”, „Usuwanie…”, „Nie udało się usunąć. Spróbuj ponownie.”

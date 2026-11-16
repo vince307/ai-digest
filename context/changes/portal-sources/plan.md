@@ -750,9 +750,9 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Automated
 
-- [ ] 4.1 ui-literals green over new files; seam-sweep greps clean
-- [ ] 4.2 Deliberate break: literal colour in add-source-form → ui-literals red, restored
-- [ ] 4.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 4.1 ui-literals green over new files; seam-sweep greps clean
+- [x] 4.2 Deliberate break: literal colour in add-source-form → ui-literals red, restored
+- [x] 4.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
 
 #### Manual
 
