@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadSources } from "./config/sources";
 import { chatMigrationsDir, closeChatDbs, createThread, appendUserMessage } from "./db/chat";
+import { closeShareDbs, createShare, shareMigrationsDir } from "./db/share";
 import { createDigestStore } from "./db/digests";
 import { migrationCount, openDatabase } from "./db/open";
 import { isoWeek } from "./digest/week";
@@ -178,6 +179,50 @@ describe("backup with chat.db", () => {
   it("a chat.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
     seedRoot();
     const db = openDatabase(join(root, "data", "chat.db"), chatMigrationsDir);
+    db.pragma("user_version = 2");
+    db.close();
+    const r = await backup();
+    expect(r.code).toBe(1);
+    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+  });
+});
+
+describe("backup with share.db", () => {
+  const env = () => ({ AI_DIGEST_ROOT: root });
+  afterEach(() => closeShareDbs());
+
+  it("without share.db the file set and sums names are exactly today's and meta says share_db=absent", async () => {
+    seedRoot();
+    const r = await backup();
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/share.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("share.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^share_db=absent$/m);
+    expect(r.out[0]).toMatch(/ files=6$/);
+    expect(existsSync(join(root, "data", "share.db"))).toBe(false);
+  });
+
+  it("with share.db the snapshot carries a verified copy, its sums line and the share meta keys", async () => {
+    seedRoot();
+    createShare(env(), { itemId: "item-1", threadId: 1, language: "en", model: null }, NOW);
+    closeShareDbs();
+    const r = await backup();
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).toContain("data/share.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).toContain(`${sha(join(snap, "data", "share.db"))}  data/share.db`);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^share_user_version=1$/m);
+    expect(meta).toMatch(/^share_shares=1$/m);
+    expect(meta).not.toMatch(/share_db=absent/);
+    expect(r.out[0]).toMatch(/ files=7$/);
+  });
+
+  it("a share.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+    seedRoot();
+    const db = openDatabase(join(root, "data", "share.db"), shareMigrationsDir);
     db.pragma("user_version = 2");
     db.close();
     const r = await backup();

@@ -44,19 +44,15 @@ function capHistory(history: HistoryMessage[]): HistoryMessage[] {
   return kept.reverse();
 }
 
-const fenceSafe = (s: string) => neutralisePost(neutralise(s));
+export const fenceSafe = (s: string) => neutralisePost(neutralise(s));
 
-export function buildChatInput(
-  item: ItemDetail,
-  history: HistoryMessage[],
-  question: string,
-  prompt: { text: string },
-): { systemPrompt: string; prompt: string } {
+/** The item part shared by the chat and the share input: header lines, the summary and the fenced text. */
+export function itemContextParts(item: ItemDetail): string[] {
   if (item.state !== "ready" || !item.summary || !item.text) throw new ChatContextError();
   const { summary, text } = item;
   const tag = item.text.kind === "post" ? "post" : "transcript";
   const body = trimTranscript(tag === "post" ? neutralisePost(text.text) : neutralise(text.text), TRIM_LIMITS).text;
-  const parts = [
+  return [
     `Tytuł: ${fenceSafe(oneLine(item.title))}`,
     `Źródło: ${fenceSafe(oneLine(item.source))}`,
     `Rodzaj: ${item.kind === "video" ? "film" : "wpis"}`,
@@ -70,6 +66,15 @@ export function buildChatInput(
     ...(tag === "post" && !text.complete ? ["Tekst: tylko fragment wpisu", ""] : []),
     `<${tag}>\n${body}\n</${tag}>`,
   ];
+}
+
+export function buildChatInput(
+  item: ItemDetail,
+  history: HistoryMessage[],
+  question: string,
+  prompt: { text: string },
+): { systemPrompt: string; prompt: string } {
+  const parts = itemContextParts(item);
   const past = capHistory(history);
   if (past.length > 0) {
     parts.push("", "Dotychczasowa rozmowa:");

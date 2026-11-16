@@ -1,43 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/reading-desk/primitives";
 import { Composer } from "./composer";
 import { useChatStream, type LiveEnd, type LiveTurn } from "./use-chat-stream";
 import { MessageList } from "./message-list";
+import { statusLine } from "./status-copy";
 import { ThreadPicker } from "./thread-picker";
-import type { AvailabilityView, ChatPaneProps } from "./types";
-
-// DESIGN-GAP 8: the board has no chat screen and SCREENS.md has no wording for the refusal states; the headings and
-// sentences below are the run's proposal (change.md lists them).
-function stateBlock(a: AvailabilityView): { title: string; text: string } | null {
-  switch (a.state) {
-    case "ok":
-      return null;
-    case "disabled":
-      return { title: "Rozmowa niedostępna", text: "Rozmowa niedostępna: portal nie ma dostępu do subskrypcji." };
-    case "no_context":
-      return {
-        title: "Brak gotowego kontekstu",
-        text: "Zapisane rozmowy pozostają dostępne. Nowa rozmowa wymaga gotowego streszczenia i tekstu materiału.",
-      };
-    case "run_active":
-      return { title: "Rozmowa wstrzymana", text: "Rozmowa wstrzymana: biegnie przebieg z harmonogramu." };
-    case "window":
-      return {
-        title: "Rozmowa wstrzymana",
-        text: `Rozmowa wstrzymana przed zaplanowanym przebiegiem${a.until ? ` (do ${a.until})` : ""}.`,
-      };
-    case "paused":
-      return {
-        title: "Rozmowa wstrzymana",
-        text: `Rozmowa wstrzymana: limit subskrypcji${a.until ? ` (do ${a.until})` : ""}.`,
-      };
-    case "budget":
-      return { title: "Limit rozmów", text: "Dzisiejszy limit rozmów wykorzystany." };
-  }
-}
+import { stateBlock } from "./availability-copy";
+import type { ChatPaneProps } from "./types";
 
 // DESIGN-GAP 9: SCREENS.md asks for one announcement of completion/stop/error; the sentences are the run's proposal.
 const END_ANNOUNCEMENT: Record<LiveEnd, string> = {
@@ -46,14 +19,6 @@ const END_ANNOUNCEMENT: Record<LiveEnd, string> = {
   interrupted: "Połączenie przerwane.",
   error: "Nie udało się dokończyć odpowiedzi.",
   paused: "Rozmowa wstrzymana.",
-};
-
-// DESIGN-GAP 5 (same wording as the saved history): the ended states of the answer on screen.
-const END_LINE: Record<Exclude<LiveEnd, "done">, string> = {
-  stopped: "Zatrzymano. Zachowano częściową odpowiedź.",
-  interrupted: "Połączenie przerwane. Zachowano otrzymany tekst.",
-  error: "Nie udało się dokończyć odpowiedzi.",
-  paused: "Rozmowa wstrzymana. Zachowano otrzymany tekst.",
 };
 
 function LiveAnswer({ live }: { live: LiveTurn }) {
@@ -69,7 +34,7 @@ function LiveAnswer({ live }: { live: LiveTurn }) {
         <p className="text-small font-semibold text-text-muted">Claude</p>
         {live.text && <p className="wrap-anywhere whitespace-pre-wrap">{live.text}</p>}
         <p className="text-small text-text-muted">
-          {live.phase === "streaming" ? "Generowanie odpowiedzi…" : live.phase === "done" ? null : END_LINE[live.phase]}
+          {live.phase === "done" ? null : statusLine(live.phase, live.text.trim() !== "")}
         </p>
       </div>
     </div>
@@ -77,7 +42,7 @@ function LiveAnswer({ live }: { live: LiveTurn }) {
 }
 
 /** The chat pane: thread disclosure, history, the answer being generated, the composer, one status region. */
-export function ChatPane({ itemId, threads, selected, availability }: ChatPaneProps) {
+export function ChatPane({ itemId, threads, selected, availability, shareable }: ChatPaneProps) {
   const router = useRouter();
   const [status, setStatus] = useState("");
   const block = stateBlock(availability);
@@ -120,7 +85,7 @@ export function ChatPane({ itemId, threads, selected, availability }: ChatPanePr
         selected={selected}
         announce={setStatus}
         busy={streaming}
-        canCreate={availability.state !== "disabled"}
+        canCreate={availability.state !== "disabled" && availability.state !== "unavailable"}
       />
       {selected ? (
         turns.length > 0 ? (
@@ -143,6 +108,19 @@ export function ChatPane({ itemId, threads, selected, availability }: ChatPanePr
         )
       )}
       {live && <LiveAnswer live={live} />}
+      {shareable &&
+        selected &&
+        !streaming &&
+        availability.state !== "disabled" &&
+        availability.state !== "unavailable" && (
+          // DESIGN-GAP 11: the kit shows a bare link „Podsumuj i wyślij” under a complete answer; here it sits under the history.
+          <Link
+            href={`/items/${encodeURIComponent(itemId)}/share?thread=${selected.id}`}
+            className="inline-flex min-h-11 items-center text-small underline underline-offset-4"
+          >
+            Podsumuj i wyślij
+          </Link>
+        )}
       {block && (
         <div className="rounded-md border bg-surface-raised px-3 py-2" data-chat-state={availability.state}>
           <p className="text-small font-semibold">{block.title}</p>

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, c
 import { join } from "node:path";
 import { snapshotDatabase, SnapshotVerifyError, type SnapshotInfo } from "./db/backup";
 import { chatMigrationsDir } from "./db/chat";
+import { shareMigrationsDir } from "./db/share";
 import { engineDbPath, resolveSources } from "./paths";
 import { describeError } from "./fatal";
 
@@ -58,6 +59,14 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
       chat = snapshotDatabase(chatPath, join(partial, "data", "chat.db"), {}, opts);
       files.push("data/chat.db");
     }
+    // Same rule for share.db: only a file that exists is snapshotted, so an absent one changes nothing.
+    const sharePath = join(root, "data", "share.db");
+    let share: SnapshotInfo | null = null;
+    if (existsSync(sharePath)) {
+      const opts = { migrationsDir: shareMigrationsDir, countedTables: ["shares"] };
+      share = snapshotDatabase(sharePath, join(partial, "data", "share.db"), {}, opts);
+      files.push("data/share.db");
+    }
     const digestDir = join(root, "digest");
     if (existsSync(digestDir)) {
       mkdirSync(join(partial, "digest"));
@@ -75,6 +84,7 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
       ...(chat
         ? [`chat_user_version=${chat.userVersion}`, `chat_threads=${chat.counts.threads ?? 0}`, `chat_messages=${chat.counts.messages ?? 0}`]
         : ["chat_db=absent"]),
+      ...(share ? [`share_user_version=${share.userVersion}`, `share_shares=${share.counts.shares ?? 0}`] : ["share_db=absent"]),
       `sources_store=${sourcesStore}`,
       "",
     ].join("\n");

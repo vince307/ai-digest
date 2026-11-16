@@ -1,15 +1,39 @@
 import { connection } from "next/server";
 import { runChatTurn, type TurnEvent, type TurnRequest } from "../../../../../core/chat/turn";
+import { portalLog } from "../../../../../core/portal/log";
 import { hasSession } from "../../../../../core/portal/login";
 import { itemIdFromParam } from "../../../../../core/status/item-query";
 import { readSessionCookie } from "../../../../session";
 
 const QUESTION_MAX = 4000;
+/** A request body larger than this is refused before it is parsed (a question is at most 4000 characters). */
+const BODY_MAX_BYTES = 16 * 1024;
 
 const json = (status: number, error: string) =>
   Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
 
 const positiveInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
+
+/** The body's text, or null when it exceeds `BODY_MAX_BYTES` (checked on the header, then while reading). */
+async function readBoundedBody(request: Request): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > BODY_MAX_BYTES) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > BODY_MAX_BYTES) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
 
 /** The turn request from a JSON body, or null for anything outside the contract. */
 function parseBody(raw: unknown, itemId: string): TurnRequest | null {
@@ -70,9 +94,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
   const itemId = itemIdFromParam((await ctx.params).id);
   if (itemId === null) return json(404, "not_found");
+  const text = await readBoundedBody(request);
+  if (text === null) return json(413, "too_large");
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(text);
   } catch {
     return json(400, "invalid");
   }
@@ -100,7 +126,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
         .then((r) => {
           if (r.state === "busy") emit({ type: "error", reason: "busy" });
         })
-        .catch(() => emit({ type: "error", reason: "error" }))
+        .catch((e: unknown) => {
+          portalLog("chat_turn=error", { detail: "reason=error", error: e, dedupKey: crypto.randomUUID() });
+          emit({ type: "error", reason: "error" });
+        })
         .finally(() => {
           if (!open) return;
           open = false;

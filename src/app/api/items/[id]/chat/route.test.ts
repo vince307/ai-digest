@@ -9,6 +9,7 @@ vi.mock("@/core/chat/turn", () => ({ runChatTurn: vi.fn() }));
 import { readSessionCookie } from "@/app/session";
 import { runChatTurn } from "@/core/chat/turn";
 import { hasSession } from "@/core/portal/login";
+import { resetPortalLog } from "@/core/portal/log";
 import { POST } from "./route";
 
 const run = vi.mocked(runChatTurn);
@@ -166,6 +167,45 @@ describe("POST /api/items/[id]/chat", () => {
     run.mockRejectedValue(new Error("boom SECRET-MSG"));
     const body = await (await call({ question: "Co?" })).text();
     expect(body).toBe('event: error\ndata: {"reason":"error"}\n\n');
+  });
+
+  it("logs a thrown turn as one chat_turn=error line with the error name only", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      resetPortalLog();
+      run.mockRejectedValue(new TypeError("boom SECRET-MSG"));
+      await (await call({ question: "Co?" })).text();
+      expect(err.mock.calls.map((c) => c[0])).toEqual(["portal: chat_turn=error reason=error | TypeError"]);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  it("answers 413 to a declared body over 16 KiB before reading it", async () => {
+    const res = await POST(
+      new Request("http://127.0.0.1/api/items/x/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": "16385" },
+        body: JSON.stringify({ question: "Co?" }),
+      }),
+      { params: Promise.resolve({ id: ID }) },
+    );
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "too_large" });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("answers 413 to an actual body over 16 KiB when the header is absent or small", async () => {
+    const res = await call(null, { raw: JSON.stringify({ question: "x".repeat(16_400) }) });
+    expect(res.status).toBe(413);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("still takes a question of 4000 characters", async () => {
+    fakeTurn([{ type: "done" }]);
+    const res = await call({ question: "x".repeat(4000) });
+    expect(res.status).toBe(200);
+    await res.text();
   });
 
   it("aborts the turn's signal when the request signal aborts", async () => {

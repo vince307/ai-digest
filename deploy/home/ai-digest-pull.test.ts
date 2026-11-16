@@ -191,6 +191,14 @@ describe("ai-digest-pull", () => {
     expect(acked()).toEqual([N2]);
   });
 
+  it("pulls a snapshot that carries data/share.db", () => {
+    snapshot(N1, withDb("data/share.db"));
+    const r = pull();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pull: name=${N1} verified`);
+    expect(readFileSync(join(dest, N1, "data/share.db"), "utf8")).toBe("extra db");
+  });
+
   it("still rejects another database name (data/other.db) even when SHA256SUMS lists it", () => {
     snapshot(N1, withDb("data/other.db"));
     const r = pull();

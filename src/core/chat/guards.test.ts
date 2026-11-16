@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appendUserMessage, closeChatDbs, createThread, setPause, startAssistantMessage } from "../db/chat";
+import { closeShareDbs, createShare } from "../db/share";
 import { resetPortalLog } from "../portal/log";
 import { CHAT_DAILY_TURNS, chatAvailability, resolveClaudeExecutable, runActiveMarker } from "./guards";
 
@@ -30,6 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeChatDbs();
+  closeShareDbs();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -158,6 +160,17 @@ describe("chatAvailability", () => {
       expect(chatAvailability(env, ITEM, NOON, BIN).state).toBe("ok");
       fill(1, new Date("2026-11-17T08:30:00.000Z"));
       expect(chatAvailability(env, ITEM, NOON, BIN).state).toBe("budget");
+    });
+    it("sums chat turns and share generations: 29 turns plus 1 generation is spent", () => {
+      fill(29, new Date("2026-11-17T08:00:00.000Z"));
+      expect(chatAvailability(env, ITEM, NOON, BIN).state).toBe("ok");
+      createShare(env, { itemId: "v1", threadId: 1, language: "en", model: null }, new Date("2026-11-17T08:30:00.000Z"));
+      expect(chatAvailability(env, ITEM, NOON, BIN).state).toBe("budget");
+    });
+    it("works without share.db and does not create it", () => {
+      fill(1, new Date("2026-11-17T08:00:00.000Z"));
+      expect(chatAvailability(env, ITEM, NOON, BIN).state).toBe("ok");
+      expect(existsSync(join(root, "data", "share.db"))).toBe(false);
     });
     it("counts from Warsaw midnight, not UTC midnight", () => {
       fill(30, new Date("2026-11-16T22:30:00.000Z")); // 23:30 Warsaw yesterday

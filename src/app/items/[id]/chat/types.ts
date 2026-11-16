@@ -29,7 +29,7 @@ export interface SelectedThreadView {
 
 export type AvailabilityView =
   | { state: "ok" }
-  | { state: "disabled" | "no_context" | "run_active" | "budget" }
+  | { state: "disabled" | "no_context" | "run_active" | "budget" | "unavailable" }
   | { state: "window" | "paused"; until: string | null };
 
 export interface ChatPaneProps {
@@ -37,4 +37,6 @@ export interface ChatPaneProps {
   threads: ThreadSummaryView[];
   selected: SelectedThreadView | null;
   availability: AvailabilityView;
+  /** The open thread has at least one complete answer: the pane offers „Podsumuj i wyślij”. */
+  shareable: boolean;
 }

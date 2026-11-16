@@ -2,10 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Database from "better-sqlite3";
 import { closeChatDbs, listThreads, readPause, readThread, TURN_MAX_MS } from "../db/chat";
 import { resetPortalLog } from "../portal/log";
 import type { ItemDetail, ItemResult } from "../status/items";
 import type { ChatAgent, ChatAgentInput, ChatOutcome } from "./agent";
+import { DEADLINE_GRACE_MS } from "./deadline";
 import { activeTurn, runChatTurn, stopTurn, type TurnEvent } from "./turn";
 
 let root: string;
@@ -303,5 +305,81 @@ describe("runChatTurn", () => {
       closeChatDbs();
       rmSync(e2e, { recursive: true, force: true });
     }
+  });
+
+  describe("hardening (S-05 phase 1)", () => {
+    it("a never-settling agent ends the turn as error after the deadline and frees the slot", async () => {
+      vi.useFakeTimers();
+      const agent: ChatAgent = () => new Promise<ChatOutcome>(() => {});
+      const c = collect();
+      const pending = runChatTurn(env, { itemId: "v1", question: "Q" }, c.emit, base({ agent }));
+      await vi.advanceTimersByTimeAsync(TURN_MAX_MS + DEADLINE_GRACE_MS);
+      const r = await pending;
+      expect(r).toMatchObject({ state: "finished", status: "error", reason: "error" });
+      expect(activeTurn()).toBeNull();
+      expect(c.events.at(-1)).toEqual({ type: "error", reason: "error" });
+      const next = await runChatTurn(env, { itemId: "v1", question: "Q2" }, collect().emit, base({ agent: immediate("A") }));
+      expect(next).toMatchObject({ state: "finished", status: "complete" });
+    });
+
+    function newerChatDb() {
+      const db = new Database(join(root, "data", "chat.db"));
+      db.pragma("user_version = 99");
+      db.close();
+    }
+
+    it("a newer chat.db is a refusal `unavailable`, not a throw", async () => {
+      newerChatDb();
+      const c = collect();
+      const lines: string[] = [];
+      const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, c.emit, base({ agent: immediate("A"), log: { logError: (l: string) => lines.push(l) } }));
+      expect(r).toEqual({ state: "refused", refusal: "unavailable" });
+      expect(c.events).toEqual([{ type: "error", reason: "unavailable" }]);
+      expect(lines).toEqual(["portal: chat_turn=refused reason=unavailable"]);
+    });
+
+    it("a throw from chatAvailability is the same refusal", async () => {
+      const c = collect();
+      const r = await runChatTurn(
+        env,
+        { itemId: "v1", question: "Q" },
+        c.emit,
+        base({
+          agent: immediate("A"),
+          chatAvailability: () => {
+            throw new Error("boom");
+          },
+        }),
+      );
+      expect(r).toEqual({ state: "refused", refusal: "unavailable" });
+    });
+
+    it("logs one chat_turn line per outcome, never the question or the answer", async () => {
+      const lines: string[] = [];
+      const log = { logError: (l: string) => lines.push(l) };
+      await runChatTurn(env, { itemId: "v1", question: "TAJNE-PYTANIE" }, collect().emit, base({ agent: immediate("TAJNA-ODPOWIEDZ"), log }));
+      await runChatTurn(env, { itemId: "v1", question: "TAJNE-PYTANIE" }, collect().emit, base({ agent: immediate("TAJNA-ODPOWIEDZ"), log }));
+      const auth: ChatAgent = async () => ({ kind: "auth", text: "", reason: "auth" });
+      await runChatTurn(env, { itemId: "v1", question: "Q" }, collect().emit, base({ agent: auth, log }));
+      await runChatTurn(env, { itemId: "nope", question: "Q" }, collect().emit, base({ readItem: () => ({ state: "not_found" }) as ItemResult, log }));
+      expect(lines).toEqual([
+        "portal: chat_turn=complete reason=none",
+        "portal: chat_turn=complete reason=none",
+        "portal: chat_turn=error reason=auth",
+        "portal: chat_turn=refused reason=no_context",
+      ]);
+      expect(lines.join("\n")).not.toMatch(/TAJNE|TAJNA/);
+    });
+
+    it("logs busy for a second concurrent turn", async () => {
+      const w = waitingAgent();
+      const lines: string[] = [];
+      const first = runChatTurn(env, { itemId: "v1", question: "Q" }, collect().emit, base({ agent: w.agent }));
+      await w.started;
+      await runChatTurn(env, { itemId: "v1", question: "Q2" }, collect().emit, base({ agent: immediate("A"), log: { logError: (l: string) => lines.push(l) } }));
+      expect(lines).toEqual(["portal: chat_turn=busy reason=busy"]);
+      stopTurn(activeTurn()!);
+      await first;
+    });
   });
 });

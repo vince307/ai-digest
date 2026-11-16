@@ -66,6 +66,8 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
   // A reused E2E root may hold the store a removal spec wrote; the portal reads it first, so every run starts on the root file.
   rmSync(join(root, "data", "sources.yaml"), { force: true });
   rmSync(join(root, "data", "sources.yaml.lock"), { force: true });
+  // A reused E2E root may hold the team notes (and sent-mail counts) of an earlier run: share.db starts absent.
+  for (const f of ["share.db", "share.db-wal", "share.db-shm"]) rmSync(join(root, "data", f), { force: true });
   // The handle cache the engine writes; the portal maps a video's channel id to the handle through it.
   writeFileSync(
     join(root, "data", "channels.json"),
