@@ -1,7 +1,7 @@
 ---
 change_id: chat-share-obs-fixes
 title: Poprawki z audytu czatu, źródeł i podsumowania przed włączeniem tokenu czatu
-status: implemented
+status: impl_reviewed
 created: 2026-11-16
 updated: 2026-11-16
 archived_at: null

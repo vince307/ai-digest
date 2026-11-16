@@ -685,7 +685,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Manual
 
-- [ ] 1.4 [reviewer] No address, question, answer or SDK/SMTP message in new lines; limit_type a closed set
+- [x] 1.4 [reviewer] No address, question, answer or SDK/SMTP message in new lines; limit_type a closed set — 3cc0f3b (impl review)
 - [ ] 1.5 [reviewer] (CI at ship) image log has portal starts the bundled Claude CLI under the server flags and ALL PASSED
 - [ ] 1.6 [human] Owner confirms PRD v2 Business Logic Changes amended via /10x-prd: allowed_warning never pauses chat
 
@@ -699,7 +699,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Manual
 
-- [ ] 2.4 [reviewer] Cause words a closed set; no message, reason text, stderr or detail in lines; Options.stderr unused
+- [x] 2.4 [reviewer] Cause words a closed set; no message, reason text, stderr or detail in lines; Options.stderr unused — 3cc0f3b (impl review)
 - [ ] 2.5 [reviewer] (CI at ship) image log has portal healthy under the server flags and ALL PASSED
 
 ### Phase 3: Share state after the send starts, share actions, sources journal
@@ -712,7 +712,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Manual
 
-- [ ] 3.4 [reviewer] No address, subject, body, URL or detail text in lines; cause words a closed set
+- [x] 3.4 [reviewer] No address, subject, body, URL or detail text in lines; cause words a closed set — 3cc0f3b (impl review)
 - [ ] 3.5 [reviewer] (CI at ship) image log has backup in the image share.db snapshotted when present and ALL PASSED
 
 ### Phase 4: Readiness facts, Friday check and `deploy/`
@@ -726,7 +726,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Manual
 
-- [ ] 4.5 [reviewer] No new token in ready/problems; prod-verify and ad-ops-root untouched; old/new body and parser pairs quiet
+- [x] 4.5 [reviewer] No new token in ready/problems; prod-verify and ad-ops-root untouched; old/new body and parser pairs quiet — 3cc0f3b (impl review)
 - [ ] 4.6 [reviewer] (CI at ship) image log has portal readiness answers 503 ready=no with names only and ALL PASSED
 - [ ] 4.7 [reviewer] (CI at ship) ops-check log has systemd units installed and verified and ALL PASSED
 - [ ] 4.8 [human] After prod-verify exit 0 and before the token: reinstall deploy/ from this merge; Friday line quiet with new words
@@ -742,8 +742,8 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Manual
 
-- [ ] 5.4 [reviewer] DESIGN-GAP comments for G2, G3, G5, G7 match change.md; no src/core in client files; no address in logs
-- [ ] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook match the code; follow-ups with Trigger lines; no unique dedupKey; Never throws true
+- [x] 5.4 [reviewer] DESIGN-GAP comments for G2, G3, G5, G7 match change.md; no src/core in client files; no address in logs — 3cc0f3b (impl review)
+- [x] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook match the code; follow-ups with Trigger lines; no unique dedupKey; Never throws true — 3cc0f3b (impl review)
 - [ ] 5.6 [visual] Warning answer, paused until, busy, token rejected, disabled no_token/api_key/no_binary, partial live and after refresh, uncertain after failed send, draft not saved — light and dark, 1280 and 400 px
 - [ ] 5.7 [human] Owner accepts the new wording of G2, G3, G5 and G7
 - [ ] 5.8 [human] After the token: first live chat turn; chat_turn=complete cause=none in ad-ops runs; partial send not checked live
@@ -758,4 +758,4 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Manual
 
-- [ ] 6.4 [reviewer] Specs assert inside page regions; no spec reaches Claude, a real SMTP host or the network
+- [x] 6.4 [reviewer] Specs assert inside page regions; no spec reaches Claude, a real SMTP host or the network — 3cc0f3b (impl review)
