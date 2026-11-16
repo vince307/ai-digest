@@ -135,7 +135,8 @@ client stream hook pattern carry over.
   ('draft'[, 'uncertain' only with the explicit confirm])` and proceeds only on `changes === 1`; the edited subject,
   Markdown and recipients are written in that same statement. The daily cap count (`countSendsSince`) and that `UPDATE`
   run in one `BEGIN IMMEDIATE` transaction, so two sends of different shares cannot both pass a cap of 9 (plan-review F3);
-  `beginSend` returns `"ok" | "busy" | "cap"`. Then compose, `sendMail`, `finishSend`. A stale `sending` row (older than
+  `beginSend` returns `"ok" | "busy" | "cap"`. Then compose, `sendMail`, `finishSend`. (As built: compose runs before
+  `beginSend` and there is no in-process `sending` precheck; see `## Autonomous decisions`, impl-review addendum.) A stale `sending` row (older than
   10 min; the transport's own timeouts are 30 s/30 s/60 s) is settled to `uncertain`, never back to `draft`, by
   `settleStaleShares`, which `sendShare`, `saveShareDraft` and the share page loader call first (existence-gated), not
   only a generation (plan-review F2).
@@ -778,6 +779,10 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 - **Follow-ups F5–F8 in** (change.md D6); chat-answer Markdown out with a new trigger; F7 CLI pin and time helper out.
 - **6 coarse phases** as research proposed; the journal filter for all five words lands in Phase 1 so one reinstall covers the slice.
 - No decision taken against the PRD's literal text; the production outcome waits on S-04's token rows, not on this slice.
+- **Impl-review addendum (2026-11-16): compose before the send lock, no in-process precheck** (Phase 4 as built).
+  A compose error then never leaves a `sending` row, and the `BEGIN IMMEDIATE` transition in `beginSend` (row status
+  checked first, then the cap, then the guarded `UPDATE`) is the only concurrency guard; the concurrent-send test goes
+  red when that guard is dropped. Would change: compose becoming costly or stateful.
 - Skill's interactive steps (complexity confirmation, questions, phase approval, clipboard) skipped: unattended run;
   answers from research, change.md and the step prompt.
 
@@ -796,7 +801,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Manual
 
-- [ ] 1.5 [reviewer] No question, answer, address, subject or body in new portal lines; five words the only ad-ops-root change
+- [x] 1.5 [reviewer] No question, answer, address, subject or body in new portal lines; five words the only ad-ops-root change — e529cc8
 - [ ] 1.6 [reviewer] (CI at ship) ops-check log has ad-ops runs through the forced command line and ALL PASSED
 
 ### Phase 2: `share.db` track, store, budget and backup coverage
@@ -810,7 +815,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Manual
 
-- [ ] 2.5 [reviewer] 0001_shares.sql one transaction; no other track in the diff; 6f421de names no share.db
+- [x] 2.5 [reviewer] 0001_shares.sql one transaction; no other track in the diff; 6f421de names no share.db — e529cc8
 - [ ] 2.6 [reviewer] (CI at ship) image log has backup in the image snapshot verified and ALL PASSED
 - [ ] 2.7 [human] Before the chat token: reinstall deploy/ from this merge or later and copy the pull script; next backup and pull ok
 
@@ -825,7 +830,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Manual
 
-- [ ] 3.5 [reviewer] Generation uses chatAvailability, beginTurn, childEnv, createChatAgent and withDeadline; no retry; API key only in refusal checks
+- [x] 3.5 [reviewer] Generation uses chatAvailability, beginTurn, childEnv, createChatAgent and withDeadline; no retry; API key only in refusal checks — e529cc8
 - [ ] 3.6 [reviewer] (CI at ship) image log has portal starts the bundled Claude CLI under the server flags and ALL PASSED
 
 ### Phase 4: Draft edits, e-mail send, preview and copy formats
@@ -838,7 +843,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Manual
 
-- [ ] 4.4 [reviewer] Recipients only from the request body or a clicked chip; never from model, item or thread; source read server-side
+- [x] 4.4 [reviewer] Recipients only from the request body or a clicked chip; never from model, item or thread; source read server-side — e529cc8
 - [ ] 4.5 [human] Owner accepts caps, lengths, EN default, generations in the daily 30 and complete answers only
 
 ### Phase 5: Share page, entry link, real 404 and seam sweep
@@ -851,8 +856,8 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Manual
 
-- [ ] 5.4 [reviewer] DESIGN-GAP comments match change.md; requireSession first in page and actions; no src/core import in client files
-- [ ] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 15–17 match the code; follow-ups carry Trigger lines; F5–F8 closed
+- [x] 5.4 [reviewer] DESIGN-GAP comments match change.md; requireSession first in page and actions; no src/core import in client files — e529cc8
+- [x] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 15–17 match the code; follow-ups carry Trigger lines; F5–F8 closed — e529cc8
 - [ ] 5.6 [visual] Entry link, generating, draft, regenerate confirm, invalid address, cap, SMTP unconfigured, sent, uncertain, disabled, no complete answer, unavailable — light and dark, 1280 and 400 px
 - [ ] 5.7 [human] Owner accepts DESIGN-GAP copy, route /items/[id]/share, auto-start on open and the layout
 - [ ] 5.8 [human] After reinstall and S-04 rows 3.8/5.6: one live generation and send to own address; backup meta share_shares; pull ok; journal lines
@@ -866,4 +871,4 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Manual
 
-- [ ] 6.3 [reviewer] Specs assert inside page regions; seed leaves other specs intact; no Claude, real SMTP or network
+- [x] 6.3 [reviewer] Specs assert inside page regions; seed leaves other specs intact; no Claude, real SMTP or network — e529cc8

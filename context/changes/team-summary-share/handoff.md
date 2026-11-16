@@ -1,79 +1,90 @@
 # Handoff — `team-summary-share` (slice S-05)
 
-Written by the `/10x-e2e` Phase 6 step of run `2026-11-15-obsfix4-s04-s06-s05`: the browser specs are committed as `af26f8c`, rows 6.1-6.2 ticked, `change.md` is `implemented`. Phase 6 was the last phase; the next step is impl-review. Do not move the share spec back into the `chromium` project: it needs the chat-wide state to itself.
+Written by the `/10x-impl-review` step of run `2026-11-15-obsfix4-s04-s06-s05`.
+- The full-plan review is saved at `reviews/impl-review.md`. Its final line is `MERGE: CLEAR`.
+- The review fix is commit `e529cc8`; `change.md` status is `impl_reviewed`.
+- Next is the visual gate (row 5.6). Do not move the share spec back into the `chromium` Playwright project: it needs the chat-wide state to itself.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/team-summary-share` (from `main` at `6f421de`) |
-| Commits | Phases 1-5 `803996d`, `24fba59`, `b17a440`, `c4c8d84`, `b858e4d`; Phase 6 `af26f8c`; handoff commits after it |
+| Branch | `feat/team-summary-share`, cut from `main` at `6f421de` |
+| Commits | Phases 1-6: `803996d`, `24fba59`, `b17a440`, `c4c8d84`, `b858e4d`, `af26f8c`. Review fix: `e529cc8`. Docs commits sit between them, and this review's docs commit comes after `e529cc8` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | only `[reviewer]`/`[visual]`/`[human]` rows (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 8 (`grep -c '^- \[ \]' plan.md`): [reviewer] (CI at ship) 1.6, 2.6, 3.6; [visual] 5.6; [human] 2.7, 4.5, 5.7, 5.8 |
+| Working tree | clean after the review commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `tests/e2e/team-summary-share.spec.ts` | five serial cases (risk `team-summary-share`): no entry link before a complete answer (a stopped answer does not count), then link -> auto-started draft with the fake subject; edit survives reload; invalid address refused per address, nothing sent; two valid recipients -> one mail (subject, escaped HTML, source line) through the sink; both copy buttons on the clipboard |
-| `tests/e2e/team-summary-share.anon.spec.ts` | anonymous POST to the share route 401, share page redirects to `/login?next=` |
-| `tests/e2e/support/chat-state.ts` | test-only `clearChatPause` (deletes the `chat_pause` row of the E2E root `chat.db`) |
-| `tests/e2e/support/mailbox.ts` | `waitForMailAfter(count)` (decoded text of the next mail) |
-| `tests/e2e/support/engine-seed.ts` | seed removes `share.db`, `-wal`, `-shm` of a reused root |
-| `playwright.config.ts` | new project `share` (depends on `chromium`, clipboard permissions); `chromium` ignores the share spec; `webServer` untouched |
-| `plan.md`, `change.md` | rows 6.1, 6.2 ticked with `af26f8c`; status `implemented` |
+| `context/changes/team-summary-share/reviews/impl-review.md` | Full-plan review (phases 1-6). 0 critical, 5 warnings, 5 observations, each with its decision; ends with `MERGE: CLEAR` |
+| `src/core/share/operations.ts` | `sendShare`: a store error after the SMTP server accepted the mail now answers `uncertain`, never `failed`. `saveShareDraft`: a store error logs `share_db=error` |
+| `src/core/share/operations.test.ts` | Two new cases: a store error after an accepted mail; a store error while saving |
+| `src/core/db/share.ts` | `beginSend` reads the row status first: a row that cannot move answers `busy` before the daily cap. Same `.immediate()` transaction; the guarded `UPDATE` is kept |
+| `src/core/db/share.test.ts` | New case: a row already sending on a day at the cap is `busy`, not `cap` |
+| `src/app/items/[id]/share/share-composer.tsx`, `src/core/mail/share-mail.ts` | DESIGN-GAP 14 and 15 comments corrected to match the code |
+| `context/changes/team-summary-share/change.md` | Status `impl_reviewed`; DESIGN-GAP row 15 now also names `share-mail.ts` |
+| `context/changes/team-summary-share/plan.md` | Reviewer rows 1.5, 2.5, 3.5, 4.4, 5.4, 5.5, 6.3 ticked with `e529cc8`. The send-order note is in § Critical, and an impl-review addendum is in `## Autonomous decisions` |
+| `context/changes/team-summary-share/follow-ups/review-fixes.md` | Three new entries, each with a `Trigger:` line: store errors outside typed results, duplication and small bounds, the `share` project's dependency on `chromium` |
 
 ## 3. Verification
+
+Contract baseline: Vitest 96 files / 2189 tests, E2E 41. Every row below was observed in this step.
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/team-summary-share` |
-| `pnpm lint && pnpm format:check`, `next typegen && tsc --noEmit` | clean |
-| `vitest run --passWithNoTests` (sandbox off) | 110 files / 2317 tests (baseline 110 / 2317, +0: Phase 6 adds no Vitest file) |
-| `pnpm exec playwright test` (sandbox off) | 47 passed (baseline 41, +6: five share cases, one anon); ports 3100-3103 free after |
-| Not run | `pnpm build` and `portal-local.sh smoke` (no product code changed; the Playwright `webServer` builds and serves it) |
-| Break 1: `parseRecipients` returns only the first address | red on `expect(mail).toContain(B)` (Expected substring: the second address), restored. Meta-check: the sink mail lacks the second recipient, so the rule, not a locator, is what the test guards |
-| Break 2: `saveShareDraft` skips `saveDraft` and answers `saved` | red on `toHaveValue(/Ręczna poprawka .../)` after reload (the saved status still appeared), restored. Meta-check: proves persistence in `share.db`, not client state |
-| Break 3: `shareable: view !== null` | red on `toHaveCount(0)` (Expected 0, Received 1) of the entry link on the empty thread, restored (`git checkout -- src`) |
-| Cross-spec interference found | the limit case of `item-chat.spec.ts` pauses chat for an hour in `chat.db` and chat turns share one slot, so the share spec first failed with a disabled send button. Fix: project `share` runs after `chromium`, and `beforeAll` lifts the pause through `chat-state.ts` |
+| `pnpm lint && pnpm format:check` | clean, before and after the fix |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | exit 0, before and after |
+| `vitest run --passWithNoTests` (sandbox off) | Before the fix: 110 files / 2317 tests = baseline +14 files / +128 tests. After `e529cc8`: 110 / 2320 = baseline +14 / +131 |
+| `pnpm build` + `scripts/portal-local.sh smoke 3100` | exit 0 and `portal-local: ok`, before and after |
+| `pnpm exec playwright test` | 47 passed = baseline 41 + 6, before and after the fix; ports 3100-3103 free afterwards |
+| Signed-in share 404 (temporary probe spec, deleted, against the built portal and the E2E seed root) | `/items/doesNotExist1/share` → **404**; `/items/%2E%2E%2Fx/share` → 404; `page.goto` → 404; seeded `/items/e2eVidFailed1/share` → 200 |
+| shellcheck (AGENTS.md command) | exit 0 |
+| `install-ops.test.sh` in `ubuntu:24.04` | `ALL PASSED` (22 PASS lines) |
+| `docker build` + `scripts/image-smoke.sh ai-digest:local` | `ALL PASSED` (39 PASS lines), including the share-track and share.db backup lines. Docker VM disk 94% (3.4G free); nothing pruned |
+| Break (tdd): drop the status guard in `beginSend` | 5 red, e.g. `two concurrent sends of one draft deliver exactly one mail` got `['sent','sent']`. Restored. Meta-check: two calls on one real file, so the database transition is proven to be the only lock |
+| Break (impl): revert the `itemRouteDecision` pattern | the share 404 case went red (`Expected "missing" Received "pass"`). Restored |
+| Break (e2e): `parseRecipients` returns only the first address | the sink case went red (`Expected substring` = the second address). Restored |
+| Break (review fix) | both new operations cases red against the pre-fix `operations.ts`; the new `beginSend` case red against the pre-fix `share.ts`; dropping both guards after the fix turns the concurrent-send case red |
 
 ## 4. Next command
 
-`/10x-impl-review team-summary-share`
+Visual gate for row 5.6 (`.claude/skills/10x-autonomous-run/references/visual-gate.md`): twelve states, light and dark, at 1280 and 400 px.
 
 ## 5. Open
 
-- [human] rows (post-merge checklist): 2.7 reinstall `deploy/` + copy `ai-digest-pull.sh` before the chat token; 4.5 product values; 5.7 DESIGN-GAP copy, route, auto-start, layout; 5.8 live generation + send.
-- [reviewer] rows: 1.5, 1.6, 2.5, 2.6 (CI), 3.5, 3.6 (CI), 4.4, 5.4, 5.5, 6.3. [visual]: 5.6 (twelve states, light and dark, 1280 and 400 px; also check the preview iframe stays a light canvas in the dark theme: `PREVIEW_HEAD` in `share-composer.tsx`).
-- The signed-in `/items/<unknown>/share` 404 is still not browser-checked (unit-tested in `item-route.test.ts`; Phase 6 kept to the plan cases).
-- The mailbox helper decodes quoted-printable per byte, so Polish letters in a sink mail are mojibake: specs assert ASCII text and the URL beside the title.
-- The limit case of `item-chat.spec.ts` leaves the pause for the rest of the run; a future generation spec must run in the `share` project or lift the pause itself.
-- DESIGN-GAPs 11-15 in `change.md`; follow-ups in `follow-ups/review-fixes.md`.
+- **[visual] 5.6**: entry link, generating, draft, regenerate confirm, invalid address, cap, SMTP unconfigured, sent, uncertain, disabled, no complete answer, unavailable. Also check that the preview iframe stays a light canvas in the dark theme (`PREVIEW_HEAD` in `share-composer.tsx`).
+- **[reviewer] (CI at ship)**: each names its job and log line, and each line was seen locally in this step.
+  - 1.6: `ops-check`, `PASS: ad-ops runs through the forced command…`
+  - 2.6: `image`, `PASS: backup in the image: snapshot verified`
+  - 3.6: `image`, `PASS: portal starts the bundled Claude CLI under the server flags`
+- **[human] checklist after the merge:**
+  - 2.7: reinstall `deploy/` and copy `ai-digest-pull.sh` before the chat token.
+  - 4.5: owner accepts the product values.
+  - 5.7: owner accepts the DESIGN-GAP copy, the route, auto-start and the layout.
+  - 5.8: one live generation and one send to the owner's own address.
+- **WARNING (F5)**: the live generation and the real SMTP mail were only simulated (fake `query`, sink). They stay [human] rows. A partial accept (nodemailer `info.rejected`) is not surfaced.
+- **Docker VM disk at 94%**: the maintainer should free space before the ship's `scripts/ci-local.sh`. The run never prunes.
+- **Follow-ups** in `follow-ups/review-fixes.md`:
+  - `previewAction` `context` throws on a broken `share.db`.
+  - In `runShareGeneration` the limit case writes before `setPause`.
+  - Duplication between `runChatTurn` and `runShareGeneration`, and `readBoundedBody` copied in both routes.
+  - `warsawDayStart` / `warsawMidnight`, and `SUBJECT_MAX` / `SHARE_SUBJECT_MAX`.
+  - `recentRecipients` has no LIMIT, and the `ADDRESS` charset is broad.
+  - The `share` project depends on `chromium`.
+- **Mailbox helper**: it decodes quoted-printable per byte, so specs assert ASCII text.
+- **E2E pause**: the limit case of `item-chat.spec.ts` leaves the chat paused; a future generation spec must run in the `share` project or lift the pause itself.
+- **DESIGN-GAPs** 11-15 are in `change.md`.
 
 ## 6. Autonomous decisions
 
-- **Phase 3 driver stayed `tdd`**: no implementation existed; skill prompts skipped, commit message the proposed one in Polish.
-- **`ShareDeps = TurnDeps`** (same injection points as a chat turn) instead of a new interface: less surface, and tests reuse the chat's helpers. Would change: share needing a dependency the chat has no use for.
-- **Answers are fenced as `<odpowiedz>` with their own neutraliser** (a smuggled `</odpowiedz>` becomes `[/odpowiedz]`), on top of `fenceSafe`. Cap = the chat's `HISTORY_MAX_CHARS`, newest kept.
-- **A failed or stopped generation stores its partial text** in `markdown` with an empty subject; the owner can see what arrived, the status is `generation_failed`.
-- **The share route body cap is 4 KiB** (plan) and its `.catch` logs `share_generate=failed reason=error` with the error-name tail.
-- **The fake's share branch keys on the prompt ending in the task line** (regex anchored to the end); chat prompts end in `Pytanie:`.
-- No AskUserQuestion; earlier decisions remain in `plan.md` `## Autonomous decisions`.
-- **Phase 4 driver stayed `tdd`**: no implementation existed; skill prompts skipped, commit message the proposed one in Polish.
-- **Mail composed before the send lock** (plan order was lock, then compose): a compose error then never leaves a `sending` row. Would change: compose becoming costly or stateful.
-- **`sendShare` has no in-process `sending` precheck**: the `beginSend` transition is the only concurrency guard (the first break showed a precheck masks it).
-- **A `javascript:` link in the Slack copy stays literal text** (markdown-it does not tokenise it as a link); escaped, so inert.
-- **`saveShareDraft` accepts an empty recipients field** (saved as none) so autosave works before the owner types anything.
-- **Source line** `Source|Źródło: [title](url)` is Markdown from `withSource` for both mail text and HTML; title brackets escaped.
-- **Phase 5 driver stayed `impl`**, skill prompts (exec mode, commit message) skipped: in-context, proposed Polish message.
-- **Share page degrades with the chat's pattern** (`shareProps`, one journal line); a newer `share.db` surfaces as `chat_db=error` because `chatAvailability` reads it first. Would change: a distinct `share_db` line being wanted (then split the guard's count).
-- **Auto-start is a one-shot ref in the composer**, never keyed to the row, so a refused or failed generation with no row shows „Spróbuj ponownie” instead of looping. Would change: owner row 5.7 preferring an explicit start.
-- **Language change regenerates at once** (confirm when edited) instead of a second „Generuj” step; the select is disabled when generation is refused. Would change: owner not wanting a model call on a language switch.
-- **The mail preview sits on a light canvas in both themes** (`color-scheme: light` + `Canvas` in the srcdoc head), since the mail has its own light styling and no hex may be written in a view.
-- **`completeAnswers` split into its own module** to keep the item page bundle free of `import.meta.url` prompt readers; `share-input.ts` re-exports it. Would change: those readers moving behind a lazy import.
-- **Copy buttons include the source line** (kit copies raw Markdown): a pasted note keeps its source. Would change: owner row 5.7.
-- **Recipients are one text field** with „Ostatnio:” buttons, no chips with a remove button (listed in follow-ups).
-- **Phase 6: share spec in its own Playwright project** after `chromium` instead of editing `item-chat.spec.ts`; the pause is lifted by a test-only helper. Would change: the item-chat limit case clearing its own pause (then the helper is unneeded).
-- **No separate 404 spec**: kept to the plan cases. Would change: a reviewer wanting the browser proof of the share 404.
+- **F1, `sendShare` record failure after an accepted mail → `uncertain`.** Rejected: `sent`, because the row is not recorded and a later settle marks it `uncertain` anyway. Would change: a store write that is guaranteed after the mail leaves.
+- **F2, `beginSend` status-first check inside the same transaction.** Kept the guarded `UPDATE` as defence in depth. Rejected: reordering the copy in the composer instead. Would change: a single-statement guard being preferred, which would mean dropping the `SELECT`.
+- **F3, plan text corrected in place.** An annotation in § Critical plus an addendum under `## Autonomous decisions`; the original wording was not rewritten. Would change: none.
+- **Observations F6-F8 deferred to follow-ups, not fixed in this review.** All of them are outside the hard safety list, and per the step prompt cheap WARNINGs only are fixed. Would change: an owner request, or their triggers.
+- **The 404 browser proof is a temporary probe spec run in project `chromium`.** It was deleted afterwards and not committed, because the plan's Phase 6 kept to its own cases. Would change: the reviewer wanting a permanent spec; then add it to `item-page.spec.ts`.
+- **No AskUserQuestion.** The skill's "how to proceed" step was answered as "triage now", done by this step.
