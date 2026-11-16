@@ -206,16 +206,20 @@ describe("createChatAgent cause words", () => {
     ["overloaded enum word", [init(), { type: "assistant", error: "overloaded" }, failed({ api_error_status: 529 })], "overloaded"],
     ["not a valid enum word", [init(), { type: "assistant", error: "weird SECRET" }, failed()], "other"],
     ["no result", [init()], "no_result"],
-    ["plain error", new Error("spawn SECRET failed"), "query_failed"],
+    ["plain error", new Error("spawn failed"), "msg_spawn_failed"],
+    ["plain error stops at a path", new Error("Query closed /SECRET/x a@b.pl"), "msg_query_closed"],
+    ["plain error starting with a symbol", new Error("/SECRET path"), "query_failed"],
     ["exit code", exitError({ errorClass: "process_exited_nonzero", exitCode: 137 }), "exited_137"],
     ["signal", exitError({ errorClass: "process_killed_by_signal", signal: "SIGKILL" }), "signal_SIGKILL"],
     ["signal failing the pattern", exitError({ errorClass: "process_killed_by_signal", signal: "unknown" }), "class_process_killed_by_signal"],
     ["exit code not an integer", exitError({ errorClass: "process_exited_nonzero", exitCode: "137; rm" }), "class_process_exited_nonzero"],
     ["launch failed class", exitError({ errorClass: "executable_launch_failed" }), "class_executable_launch_failed"],
     ["initialize timeout class", exitError({ errorClass: "initialize_timeout" }), "class_initialize_timeout"],
-    ["class failing the pattern", exitError({ errorClass: "Bad SECRET; x" }), "query_failed"],
+    ["class failing the pattern", exitError({ errorClass: "Bad SECRET; x" }), "msg_claude_code_process_exited"],
     ["system error code", Object.assign(new Error("spawn /SECRET/claude E2BIG"), { code: "E2BIG" }), "code_E2BIG"],
-    ["code failing the pattern", Object.assign(new Error("x"), { code: "nope SECRET" }), "query_failed"],
+    ["code failing the pattern", Object.assign(new Error("x"), { code: "nope SECRET" }), "msg_x"],
+    ["module code", Object.assign(new Error("Cannot find module '/SECRET/sdk.mjs'"), { code: "ERR_MODULE_NOT_FOUND" }), "code_ERR_MODULE_NOT_FOUND"],
+    ["error class name", new TypeError("SECRET is not a function"), "name_TypeError"],
   ])("%s", async (_n, script, cause) => {
     const out = await setup([script]).ask();
     expect(out.cause).toBe(cause);

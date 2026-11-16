@@ -5,7 +5,7 @@ import { readThread, setPause, settleStale, TURN_MAX_MS } from "../db/chat";
 import { createShare, finishGeneration, settleStaleShares, updateGenerating, type ShareLanguage } from "../db/share";
 import { portalLog } from "../portal/log";
 import { readItem } from "../status/items";
-import { CHAT_MODEL, childEnv, createChatAgent, limitWords, type ChatOutcome } from "./agent";
+import { CHAT_MODEL, thrownCause, childEnv, createChatAgent, limitWords, type ChatOutcome } from "./agent";
 import { ChatContextError } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
@@ -178,7 +178,7 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
       return { kind: "error", text, reason: "deadline", cause: "deadline" };
     });
   } catch (e) {
-    outcome = { kind: "error", text, reason: e instanceof Error ? e.name : "error", cause: "query_failed" };
+    outcome = { kind: "error", text, reason: e instanceof Error ? e.name : "error", cause: thrownCause(e) };
   } finally {
     clearTimeout(maxTimer);
     clearInterval(poll);
