@@ -23,6 +23,8 @@ export type SendResult =
 
 export interface SendDeps {
   transport?: MailTransport;
+  /** Builds the transport when `transport` is not given (tests); defaults to the nodemailer one. */
+  makeTransport?: (config: Parameters<typeof createTransport>[0]) => MailTransport;
   now?: () => Date;
   readItem?: (env: Env, id: string, now: Date) => ItemResult;
   log?: LogDeps;
@@ -54,6 +56,17 @@ function logSend(outcome: string, count: number, deps: SendDeps, error?: unknown
   portalLog(`share_send=${outcome}`, { detail: `recipients=${count}${extra}`, ...(error !== undefined ? { error } : {}), dedup: false }, deps.log);
 }
 
+/** ` smtp=<3-digit reply code>` of a refusal that carries one, else nothing (a number, never reply text). */
+function smtpWord(e: unknown): string {
+  const code = (e as { responseCode?: unknown } | null)?.responseCode;
+  return typeof code === "number" && Number.isInteger(code) && code >= 100 && code <= 599 ? ` smtp=${code}` : "";
+}
+
+/** A store error after the send began: its own line, so the send line keeps the SMTP outcome. */
+function logStore(e: unknown, deps: SendDeps): void {
+  portalLog("share_db=error", { error: e, dedup: false }, deps.log);
+}
+
 function sourceOf(env: Env, itemId: string, now: Date, deps: SendDeps): Source | null {
   try {
     const r = (deps.readItem ?? ((e, id, n) => defaultReadItem(e, id, n)))(env, itemId, now);
@@ -77,6 +90,7 @@ function checkFields(input: { subject: string; markdown: string }): SendResult |
 export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {}): Promise<SendResult> {
   const now = (deps.now ?? (() => new Date()))();
   let count = 0;
+  let owned: MailTransport | undefined;
   try {
     settleStaleShares(env, now);
     const share = readShare(env, input.shareId);
@@ -98,6 +112,15 @@ export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {})
     if (!source) return done("refused", { status: "not_found" });
     const mail = composeShareMail({ subject: input.subject, markdown: input.markdown, language: share.language, source });
 
+    // Before the lock: a transport that cannot be built must leave the row exactly as it was.
+    let transport: MailTransport;
+    try {
+      transport = deps.transport ?? (owned = (deps.makeTransport ?? createTransport)(cfg.config));
+    } catch (e) {
+      logSend("failed", count, deps, e);
+      return { status: "failed" };
+    }
+
     const lock = beginSend(
       env,
       share.id,
@@ -110,27 +133,29 @@ export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {})
     if (lock === "cap") return done("cap", { status: "cap" });
     if (lock === "busy") return done("busy", { status: "busy" });
 
-    const transport = deps.transport ?? createTransport(cfg.config);
     let info: { messageId?: string; accepted?: unknown; rejected?: unknown } | null;
     try {
       info = (await transport.sendMail({ from: cfg.config.from, to: rcpt.list, subject: mail.subject, text: mail.text, html: mail.html })) as typeof info;
     } catch (e) {
       if (isCertainlyUndelivered(e)) {
-        finishSend(env, share.id, { status: "draft", reason: "send_failed" }, now);
-        logSend("failed", count, deps, e);
+        try {
+          finishSend(env, share.id, { status: "draft", reason: "send_failed" }, now);
+        } catch (storeError) {
+          logStore(storeError, deps);
+        }
+        logSend("failed", count, deps, e, smtpWord(e));
         return { status: "failed" };
       }
       // The mail may have left: a failed record of that is still `uncertain` for the owner (the row stays `sending`
       // and is settled to `uncertain` later), never `failed`.
       try {
         finishSend(env, share.id, { status: "uncertain" }, now);
-      } catch {
-        /* the stale-row settle records it */
+      } catch (storeError) {
+        // The stale-row settle records the state; the journal names the store error.
+        logStore(storeError, deps);
       }
-      logSend("uncertain", count, deps, e);
+      logSend("uncertain", count, deps, e, smtpWord(e));
       return { status: "uncertain" };
-    } finally {
-      if (!deps.transport) transport.close?.();
     }
     // The server accepted the mail: a store error from here on must never read as „not sent” (the owner would retry).
     const messageId = typeof info?.messageId === "string" ? info.messageId : "";
@@ -146,7 +171,8 @@ export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {})
         now,
       );
     } catch (e) {
-      logSend("uncertain", count, deps, e);
+      logStore(e, deps);
+      logSend("uncertain", count, deps);
       return { status: "uncertain" };
     }
     if (partial) {
@@ -157,6 +183,13 @@ export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {})
   } catch (e) {
     logSend("failed", count, deps, e);
     return { status: "failed" };
+  } finally {
+    // Best effort: a close that throws never changes the answer.
+    try {
+      owned?.close?.();
+    } catch {
+      /* nothing to do */
+    }
   }
 
   function done(outcome: string, r: SendResult): SendResult {
@@ -166,7 +199,7 @@ export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {})
 }
 
 /** Saves the editor's fields of a `draft` row. An empty recipients field is saved as none; an invalid one is refused. */
-export function saveShareDraft(env: Env, input: DraftInput, deps: SendDeps = {}): { status: "saved" | "not_found" | "closed" | "invalid" } {
+export function saveShareDraft(env: Env, input: DraftInput, deps: SendDeps = {}): { status: "saved" | "not_found" | "closed" | "invalid" | "error" } {
   const now = (deps.now ?? (() => new Date()))();
   try {
     const share = readShare(env, input.shareId);
@@ -178,9 +211,9 @@ export function saveShareDraft(env: Env, input: DraftInput, deps: SendDeps = {})
     const ok = saveDraft(env, share.id, { subject: input.subject, markdown: input.markdown, recipients: rcpt.ok ? rcpt.list : [] }, now);
     return { status: ok ? "saved" : "closed" };
   } catch (e) {
-    // A store error is not a closed draft to the owner's eyes only: the journal carries its name and code.
+    // A store error is not a closed draft: the owner is told it was not saved, the journal carries its name and code.
     portalLog("share_db=error", { error: e }, deps.log);
-    return { status: "closed" };
+    return { status: "error" };
   }
 }
 

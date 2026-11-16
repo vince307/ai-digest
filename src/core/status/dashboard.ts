@@ -1,11 +1,11 @@
-import { loadSources, sourcesFailureWord } from "../config/sources";
+import { loadSourcesList } from "./sources-list";
 import { createDigestStore, heldTotal, sendState, type DigestSendState } from "../db/digests";
 import { engineMigrationsDir } from "../db/open";
 import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } from "../db/read-only";
 import { createSourceHealthStore } from "../db/source-health";
 import { createSummaryStore } from "../db/summaries";
 import { createTranscriptStore } from "../db/transcripts";
-import { engineDbPath, resolveSources } from "../paths";
+import { engineDbPath } from "../paths";
 import { portalLog, type LogDeps } from "../portal/log";
 import { postsDeferred } from "../summarise/batch";
 import { blogLabel } from "../summarise/blog-label";
@@ -73,11 +73,6 @@ function report(result: { state: "busy" | "unavailable"; reason: string }, deps:
   portalLog(`engine_db=${result.state} code=${result.reason}`, {}, deps.log);
 }
 
-/** `sources_<CODE>` for a failure with a well-formed code (a missing file is `sources_ENOENT`), else `sources_invalid`. */
-function sourcesReason(e: unknown): string {
-  return `sources_${sourcesFailureWord(e)}`;
-}
-
 /**
  * Everything the dashboard renders, from the engine's own store calls (never a second copy of a rule) in one
  * synchronous read pass over a read-only handle. Never throws.
@@ -94,14 +89,12 @@ export function readEngineStatus(
     report({ state: f.state, reason }, deps);
     return f.state === "busy" ? { state: "busy" } : { state: "unavailable", reason };
   };
-  let yaml: ReturnType<typeof loadSources>;
-  try {
-    yaml = loadSources(resolveSources(root).path);
-  } catch (e) {
-    const reason = sourcesReason(e);
-    report({ state: "unavailable", reason }, deps);
-    return { state: "unavailable", reason };
+  const loaded = loadSourcesList(root, { quiet: true });
+  if (!loaded.ok) {
+    report({ state: "unavailable", reason: loaded.reason }, deps);
+    return { state: "unavailable", reason: loaded.reason };
   }
+  const yaml = loaded.sources;
   const handle = readOnlyHandle(engineDbPath(root), engineMigrationsDir, { env, ...deps });
   if (!handle.ok) return fail(handle);
   const pass = withReadPass(handle, (db): EngineStatus => {

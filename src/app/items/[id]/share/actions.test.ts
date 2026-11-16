@@ -21,6 +21,8 @@ vi.mock("@/core/db/share", () => ({
 }));
 
 import { requireSession } from "@/app/session";
+import { readShare } from "@/core/db/share";
+import { resetPortalLog } from "@/core/portal/log";
 import { previewShare, saveShareDraft, sendShare } from "@/core/share/operations";
 import { previewAction, saveDraftAction, sendAction } from "./actions";
 
@@ -81,6 +83,42 @@ describe("share actions", () => {
       markdown: "M",
       recipientsText: "a@x.com",
       confirmUncertain: true,
+    });
+  });
+
+  describe("a broken store", () => {
+    let lines: string[];
+    let spy: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      resetPortalLog();
+      lines = [];
+      spy = vi.spyOn(console, "error").mockImplementation((l: string) => void lines.push(String(l)));
+    });
+    afterEach(() => spy.mockRestore());
+
+    it("previewAction answers unavailable and logs one share_db line with the error name and code only", async () => {
+      vi.mocked(readShare).mockImplementationOnce(() => {
+        throw Object.assign(new Error("secret path /srv/x"), { code: "SQLITE_CORRUPT" });
+      });
+      expect(await previewAction(ID, 5, { subject: "S", markdown: "M" })).toEqual({ status: "unavailable" });
+      expect(lines).toEqual(["portal: share_db=error | Error SQLITE_CORRUPT"]);
+      expect(previewShare).not.toHaveBeenCalled();
+    });
+
+    it("sendAction answers unavailable when the operation throws, with one line and no message", async () => {
+      vi.mocked(sendShare).mockRejectedValueOnce(new Error("secret path /srv/x"));
+      expect(await sendAction(ID, 5, fields)).toEqual({ status: "unavailable" });
+      expect(lines).toEqual(["portal: share_db=error | Error"]);
+    });
+
+    it("saveDraftAction passes an error result through and answers error when the operation throws", async () => {
+      vi.mocked(saveShareDraft).mockReturnValueOnce({ status: "error" });
+      expect(await saveDraftAction(ID, 5, fields)).toEqual({ status: "error" });
+      vi.mocked(saveShareDraft).mockImplementationOnce(() => {
+        throw new Error("secret");
+      });
+      expect(await saveDraftAction(ID, 5, fields)).toEqual({ status: "error" });
+      expect(lines).toEqual(["portal: share_db=error | Error"]);
     });
   });
 });

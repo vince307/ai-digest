@@ -59,6 +59,7 @@ function sendProblem(r: Awaited<ReturnType<typeof sendAction>>): string | null {
     case "smtp_unconfigured":
       return `Wysyłka niedostępna: brakuje konfiguracji SMTP (${r.names.join(", ")}).`;
     case "failed":
+    case "unavailable": // Phase 5 gives it its own copy
       return "Nie udało się wysłać wiadomości. Szkic i adresy zachowano.";
     case "busy":
       return "Wysyłka tej notatki już trwa.";

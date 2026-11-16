@@ -4,7 +4,17 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { beginSend, closeShareDbs, countSendsSince, createShare, finishGeneration, finishSend, readShare, recentRecipients, shareDbPath } from "../db/share";
+import {
+  beginSend,
+  closeShareDbs,
+  countSendsSince,
+  createShare,
+  finishGeneration,
+  finishSend,
+  readShare,
+  recentRecipients,
+  shareDbPath,
+} from "../db/share";
 import { createTransport, readTransportConfig } from "../mail/smtp";
 import type { ItemResult } from "../status/items";
 import { previewShare, saveShareDraft, sendShare, type SendDeps } from "./operations";
@@ -39,14 +49,18 @@ async function fakeServer(): Promise<Fake> {
     authOptional: false,
     onAuth: (a, _s, cb) => cb(null, { user: a.username }),
     onRcptTo(_a, _s, cb) {
-      if (mode.rcptReject || _a.address.startsWith("zzreject")) cb(Object.assign(new Error("550 no such user"), { responseCode: 550 }));
+      if (mode.rcptReject || _a.address.startsWith("zzreject"))
+        cb(Object.assign(new Error("550 no such user"), { responseCode: 550 }));
       else cb();
     },
     onData(stream, session, cb) {
       const chunks: Buffer[] = [];
       stream.on("data", (c: Buffer) => chunks.push(c));
       stream.on("end", () => {
-        messages.push({ to: session.envelope.rcptTo.map((r) => r.address), raw: Buffer.concat(chunks).toString("utf8") });
+        messages.push({
+          to: session.envelope.rcptTo.map((r) => r.address),
+          raw: Buffer.concat(chunks).toString("utf8"),
+        });
         if (!mode.dataHang) cb();
       });
     },
@@ -75,7 +89,14 @@ function deps(over: Partial<SendDeps> = {}, socketTimeout?: number): SendDeps {
     now: () => NOW,
     readItem: () => ({ state: "ok", item: { id: ITEM, ...SOURCE } }) as unknown as ItemResult,
     log: { logError: (l: string) => logs.push(l) },
-    ...(cfg.ok ? { transport: createTransport(cfg.config, { tls: { rejectUnauthorized: false }, ...(socketTimeout ? { socketTimeout } : {}) }) } : {}),
+    ...(cfg.ok
+      ? {
+          transport: createTransport(cfg.config, {
+            tls: { rejectUnauthorized: false },
+            ...(socketTimeout ? { socketTimeout } : {}),
+          }),
+        }
+      : {}),
     ...over,
   };
 }
@@ -115,7 +136,11 @@ afterEach(async () => {
 describe("sendShare", () => {
   it("sends one message to both typed recipients, dedupes, and records the row as sent", async () => {
     const id = draft();
-    const r = await sendShare(env, input(id, { recipientsText: `${ADDR_A};${ADDR_B.toUpperCase()}, ${ADDR_A}` }), deps());
+    const r = await sendShare(
+      env,
+      input(id, { recipientsText: `${ADDR_A};${ADDR_B.toUpperCase()}, ${ADDR_A}` }),
+      deps(),
+    );
     expect(r.status).toBe("sent");
     expect(fake.messages).toHaveLength(1);
     expect([...fake.messages[0]!.to].sort()).toEqual([ADDR_A, ADDR_B]);
@@ -135,7 +160,9 @@ describe("sendShare", () => {
     const row = readShare(env, id)!;
     expect(row).toMatchObject({ status: "sent", reason: "partial", recipients: [ADDR_A] });
     expect(recentRecipients(env)).toEqual([ADDR_A]);
-    expect(logs).toContainEqual(expect.stringMatching(/^portal: share_send=partial recipients=2 accepted=1 rejected=1$/));
+    expect(logs).toContainEqual(
+      expect.stringMatching(/^portal: share_send=partial recipients=2 accepted=1 rejected=1$/),
+    );
     for (const secret of [ADDR_A, ADDR_BAD, "reader.invalid", "550"]) expect(logs.join("\n")).not.toContain(secret);
   });
 
@@ -166,14 +193,80 @@ describe("sendShare", () => {
     expect(fake.messages).toHaveLength(1);
     expect(logs.some((l) => l.startsWith("portal: share_send=uncertain recipients=2"))).toBe(true);
     expect(logs.some((l) => l.includes("share_send=failed"))).toBe(false);
+    // The store failure is its own line; the send line keeps the SMTP outcome.
+    expect(logs.filter((l) => l.startsWith("portal: share_db=error"))).toHaveLength(1);
+  });
+
+  it("a transport that cannot be created fails before beginSend: the row is still a draft and nothing is sent", async () => {
+    const id = draft();
+    const r = await sendShare(
+      env,
+      input(id),
+      deps({
+        transport: undefined,
+        makeTransport: () => {
+          throw new TypeError("no transport");
+        },
+      }),
+    );
+    expect(r).toEqual({ status: "failed" });
+    expect(readShare(env, id)).toMatchObject({ status: "draft" });
+    expect(readShare(env, id)!.reason).not.toBe("send_failed");
+    expect(logs.some((l) => l.startsWith("portal: share_send=failed recipients=2 | TypeError"))).toBe(true);
+  });
+
+  it("a store error while returning a refused send to draft keeps the SMTP outcome: failed with smtp=550 and one share_db line", async () => {
+    const id = draft();
+    const transport = {
+      verify: async () => undefined,
+      sendMail: async () => {
+        const other = new Database(shareDbPath(env)!);
+        other.exec("DROP TABLE shares");
+        other.close();
+        throw Object.assign(new Error("550 no such user"), { responseCode: 550 });
+      },
+    };
+    const r = await sendShare(env, input(id), deps({ transport }));
+    expect(r).toEqual({ status: "failed" });
+    expect(logs.filter((l) => l.startsWith("portal: share_send=failed recipients=2 smtp=550"))).toHaveLength(1);
+    expect(logs.filter((l) => l.startsWith("portal: share_db=error"))).toHaveLength(1);
+    expect(logs.join("\n")).not.toContain("no such user");
+  });
+
+  it("a close that throws after delivery changes nothing: the send is still sent", async () => {
+    const id = draft();
+    const cfg = readTransportConfig(env);
+    if (!cfg.ok) throw new Error("config");
+    const real = createTransport(cfg.config, { tls: { rejectUnauthorized: false } });
+    const transport = {
+      verify: real.verify.bind(real),
+      sendMail: real.sendMail.bind(real),
+      close: () => {
+        real.close?.();
+        throw new Error("close failed");
+      },
+    };
+    const r = await sendShare(env, input(id), deps({ transport: undefined, makeTransport: () => transport }));
+    expect(r.status).toBe("sent");
+    expect(readShare(env, id)!.status).toBe("sent");
+    expect(fake.messages).toHaveLength(1);
   });
 
   it("refuses 11 recipients and a subject with CR/LF, sending nothing and keeping the draft", async () => {
     const id = draft();
     const eleven = Array.from({ length: 11 }, (_, i) => `u${i}@reader.invalid`).join(",");
-    expect(await sendShare(env, input(id, { recipientsText: eleven }), deps())).toMatchObject({ status: "invalid", field: "recipients" });
-    expect(await sendShare(env, input(id, { subject: "A\r\nBcc: x@y.com" }), deps())).toMatchObject({ status: "invalid", field: "subject" });
-    expect(await sendShare(env, input(id, { recipientsText: `${ADDR_A}\r\nBcc: e@x.com` }), deps())).toMatchObject({ status: "invalid", field: "recipients" });
+    expect(await sendShare(env, input(id, { recipientsText: eleven }), deps())).toMatchObject({
+      status: "invalid",
+      field: "recipients",
+    });
+    expect(await sendShare(env, input(id, { subject: "A\r\nBcc: x@y.com" }), deps())).toMatchObject({
+      status: "invalid",
+      field: "subject",
+    });
+    expect(await sendShare(env, input(id, { recipientsText: `${ADDR_A}\r\nBcc: e@x.com` }), deps())).toMatchObject({
+      status: "invalid",
+      field: "recipients",
+    });
     expect(fake.messages).toHaveLength(0);
     expect(readShare(env, id)!.status).toBe("draft");
   });
@@ -209,6 +302,7 @@ describe("sendShare", () => {
     const id = draft();
     fake.mode.rcptReject = true;
     expect(await sendShare(env, input(id), deps())).toEqual({ status: "failed" });
+    expect(logs).toContainEqual(expect.stringMatching(/^portal: share_send=failed recipients=2 smtp=550 \| Error/));
     const row = readShare(env, id)!;
     expect(row.status).toBe("draft");
     expect(row.reason).toBe("send_failed");
@@ -265,7 +359,8 @@ describe("sendShare", () => {
     const text = logs.join("\n");
     expect(text).toMatch(/portal: share_send=sent recipients=2/);
     expect(text).toMatch(/portal: share_send=failed recipients=2/);
-    for (const secret of [ADDR_A, ADDR_B, SUBJECT, "zzbody", "zzpass", "zzuser", "reader.invalid"]) expect(text).not.toContain(secret);
+    for (const secret of [ADDR_A, ADDR_B, SUBJECT, "zzbody", "zzpass", "zzuser", "reader.invalid"])
+      expect(text).not.toContain(secret);
   });
 });
 
@@ -275,7 +370,12 @@ describe("saveShareDraft and previewShare", () => {
     expect(existsSync(shareDbPath(env)!)).toBe(false);
     const id = draft();
     expect(saveShareDraft(env, input(id), deps())).toEqual({ status: "saved" });
-    expect(readShare(env, id)).toMatchObject({ subject: SUBJECT, markdown: BODY, recipients: [ADDR_A, ADDR_B], edited: true });
+    expect(readShare(env, id)).toMatchObject({
+      subject: SUBJECT,
+      markdown: BODY,
+      recipients: [ADDR_A, ADDR_B],
+      edited: true,
+    });
     expect(saveShareDraft(env, input(id, { subject: "A\nB" }), deps())).toEqual({ status: "invalid" });
     const sentId = draft();
     beginSend(env, sentId, { subject: "S", markdown: "M", recipients: [ADDR_A] }, NOW, false, 10);
@@ -283,12 +383,12 @@ describe("saveShareDraft and previewShare", () => {
     expect(saveShareDraft(env, input(sentId), deps())).toEqual({ status: "closed" });
   });
 
-  it("a store error while saving is closed for the owner and one share_db line in the journal", () => {
+  it("a store error while saving is an error result (not closed) and one share_db line in the journal", () => {
     const id = draft();
     const other = new Database(shareDbPath(env)!);
     other.exec("DROP TABLE shares");
     other.close();
-    expect(saveShareDraft(env, input(id), deps())).toEqual({ status: "closed" });
+    expect(saveShareDraft(env, input(id), deps())).toEqual({ status: "error" });
     expect(logs.filter((l) => l.startsWith("portal: share_db=error"))).toHaveLength(1);
   });
 
