@@ -209,12 +209,28 @@ describe("createChatAgent cause words", () => {
     ["plain error", new Error("spawn SECRET failed"), "query_failed"],
     ["exit code", exitError({ errorClass: "process_exited_nonzero", exitCode: 137 }), "exited_137"],
     ["signal", exitError({ errorClass: "process_killed_by_signal", signal: "SIGKILL" }), "signal_SIGKILL"],
-    ["signal failing the pattern", exitError({ errorClass: "process_killed_by_signal", signal: "unknown" }), "query_failed"],
-    ["exit code not an integer", exitError({ errorClass: "process_exited_nonzero", exitCode: "137; rm" }), "query_failed"],
+    ["signal failing the pattern", exitError({ errorClass: "process_killed_by_signal", signal: "unknown" }), "class_process_killed_by_signal"],
+    ["exit code not an integer", exitError({ errorClass: "process_exited_nonzero", exitCode: "137; rm" }), "class_process_exited_nonzero"],
+    ["launch failed class", exitError({ errorClass: "executable_launch_failed" }), "class_executable_launch_failed"],
+    ["initialize timeout class", exitError({ errorClass: "initialize_timeout" }), "class_initialize_timeout"],
+    ["class failing the pattern", exitError({ errorClass: "Bad SECRET; x" }), "query_failed"],
+    ["system error code", Object.assign(new Error("spawn /SECRET/claude E2BIG"), { code: "E2BIG" }), "code_E2BIG"],
+    ["code failing the pattern", Object.assign(new Error("x"), { code: "nope SECRET" }), "query_failed"],
   ])("%s", async (_n, script, cause) => {
     const out = await setup([script]).ask();
     expect(out.cause).toBe(cause);
     expect(JSON.stringify(out.cause)).not.toMatch(/SECRET|@/);
+  });
+  it("appends the last CLI stderr tag to a thrown cause, never the rest of the line", async () => {
+    const q = (async function* (params: { options?: { stderr?: (d: string) => void } }) {
+      params.options?.stderr?.("[claude-code:unrecognized_model] {\"model\":\"SECRET a@b.pl\"}\n");
+      params.options?.stderr?.("plain SECRET line without a tag\n");
+      throw Object.assign(new Error("Claude Code returned an error result: SECRET"), { errorClass: "error_result" });
+    }) as unknown as Parameters<typeof createChatAgent>[0]["query"];
+    const agent = createChatAgent({ query: q, claudeExecutable: null, env: ENV });
+    const out = await agent({ systemPrompt: "S", prompt: "P", signal: new AbortController().signal, onDelta: () => {} });
+    expect(out.cause).toBe("class_error_result/unrecognized_model");
+    expect(out.cause).not.toMatch(/SECRET|@/);
   });
   it("stopped is none", async () => {
     const c = new AbortController();
