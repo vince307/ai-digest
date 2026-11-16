@@ -10,7 +10,7 @@ Written by the `/10x-implement` Phase 5 step of run `2026-11-15-obsfix4-s04-s06-
 | Commits | Phase 1 `803996d`, Phase 2 `24fba59`, Phase 3 `b17a440`, Phase 4 `c4c8d84`, Phase 5 `b858e4d`; this handoff in the next commit |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (unchanged); gets a `## Design gaps (Phase 5)` table and `## Follow-ups closed by this slice` |
-| `## Progress` rows remaining | 14 (`grep -c '^- \[ \]' plan.md`); Phase 5 left: 5.4 [reviewer], 5.5 [reviewer], 5.6 [visual], 5.7 [human], 5.8 [human] |
+| `## Progress` rows remaining | 17 (`grep -c '^- \[ \]' plan.md`); Phase 5 left: 5.4 [reviewer], 5.5 [reviewer], 5.6 [visual], 5.7 [human], 5.8 [human] |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
