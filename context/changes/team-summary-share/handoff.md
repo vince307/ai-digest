@@ -1,6 +1,6 @@
 # Handoff — `team-summary-share` (slice S-05)
 
-Written by the visual-gate step of run `2026-11-15-obsfix4-s04-s06-s05`. Row 5.6 is captured and ticked; `reviews/visual-review.md` ends with `VISUAL: PASS`. One layout fix (`55ed15b`) was made and the full local gate was re-run after it.
+Written by the visual-gate step, final pre-merge state by the ship step, of run `2026-11-15-obsfix4-s04-s06-s05`. Row 5.6 is captured and ticked; `reviews/visual-review.md` ends with `VISUAL: PASS`. One layout fix (`55ed15b`) was made and the full local gate was re-run after it.
 The next agent must not move the share spec back into the `chromium` Playwright project: it needs the chat-wide state to itself.
 
 ## 1. State
@@ -9,8 +9,8 @@ The next agent must not move the share spec back into the `chromium` Playwright 
 |---|---|
 | Branch | `feat/team-summary-share`, cut from `main` at `6f421de` |
 | Commits | Phases 1-6: `803996d`, `24fba59`, `b17a440`, `c4c8d84`, `b858e4d`, `af26f8c`. Review fix: `e529cc8`. Visual fix: `55ed15b`. Docs commits sit between them; this step's docs commit (`docs(team-summary-share): bramka wizualna`) comes after `55ed15b` |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-15-obsfix4-s04-s06-s05/run-log.md` (ship step) |
+| `change.md` status | `impl_reviewed` → archived by the ship step (`/10x-archive`) |
 | `## Progress` rows remaining | 7 (`grep -c '^- \[ \]' plan.md`): [reviewer] (CI at ship) 1.6, 2.6, 3.6; [human] 2.7, 4.5, 5.7, 5.8 |
 | Working tree | clean after the docs commit |
 
@@ -48,7 +48,7 @@ Contract baseline: Vitest 96 files / 2189 tests, E2E 41. Every row below was obs
 
 ## 4. Next command
 
-`/10x-archive team-summary-share` then ship.
+none — shipped
 
 ## 5. Open
 
