@@ -13,7 +13,7 @@
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word>`; anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -778,15 +778,23 @@ portal_line() {
   local ready=unknown problems=unknown
   PORTAL_ENGINE_DB=unknown
   PORTAL_RUNS_DB=unknown
+  PORTAL_CHAT_DB=unknown
+  PORTAL_SHARE_DB=unknown
+  PORTAL_CHAT_REASON=unknown
+  PORTAL_CHAT_BIN=unknown
   if [[ "$ac" == active && "$health" == healthy && "$img" == current ]]; then
     portal_ready
   fi
   echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
   if [[ "$ready" != unknown ]]; then
-    echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB"
+    echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN"
   else
     PORTAL_ENGINE_DB=unknown
     PORTAL_RUNS_DB=unknown
+    PORTAL_CHAT_DB=unknown
+    PORTAL_SHARE_DB=unknown
+    PORTAL_CHAT_REASON=unknown
+    PORTAL_CHAT_BIN=unknown
   fi
   # `unsupported` (an image without the readiness route) is no longer accepted: the portal is enabled and must answer.
   [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
@@ -826,6 +834,18 @@ portal_ready() {
         item="${item%% *}"
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
         if [[ "$l" == engine_db=* ]]; then PORTAL_ENGINE_DB="$item"; else PORTAL_RUNS_DB="$item"; fi
+        ;;
+      chat_db=* | share_db=*)
+        # informational: the first word only (`absent`, `ok`, a db word), anything else is `other`; the alarm is the check's
+        item="${l#*=}"
+        item="${item%% *}"
+        [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
+        if [[ "$l" == chat_db=* ]]; then PORTAL_CHAT_DB="$item"; else PORTAL_SHARE_DB="$item"; fi
+        ;;
+      chat=*)
+        # informational: `chat=<mode> [reason=<word>] bin=<word>`; a line without `bin=` (an older image) stays unknown
+        if [[ "$l" =~ \ reason=([A-Za-z_]{1,32})( |$) ]]; then PORTAL_CHAT_REASON="${BASH_REMATCH[1]}"; else PORTAL_CHAT_REASON=none; fi
+        if [[ "$l" =~ \ bin=([A-Za-z_]{1,32})( |$) ]]; then PORTAL_CHAT_BIN="${BASH_REMATCH[1]}"; else PORTAL_CHAT_BIN=unknown; fi
         ;;
       smtp=*)
         item="${l#smtp=}"
@@ -899,6 +919,10 @@ mode_check() {
   local wd
   PORTAL_ENGINE_DB=unknown
   PORTAL_RUNS_DB=unknown
+  PORTAL_CHAT_DB=unknown
+  PORTAL_SHARE_DB=unknown
+  PORTAL_CHAT_REASON=unknown
+  PORTAL_CHAT_BIN=unknown
   resolve_tag
   RUN_STARTED="$(date +%s)"
   lock 300
@@ -925,6 +949,11 @@ mode_check() {
   portal_line || check_fail portal
   [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
   [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
+  # chat.db and share.db are created lazily: `absent` is normal, `DB_TOO_OLD` is a store the newer image will migrate.
+  case "$PORTAL_CHAT_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail chat-db ;; esac
+  case "$PORTAL_SHARE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail share-db ;; esac
+  # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
+  if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in

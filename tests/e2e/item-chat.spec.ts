@@ -13,7 +13,7 @@ test.describe.configure({ mode: "serial" });
 // could carry a real token. Every chat turn below needs the scripted fake; anything else stops the suite here.
 test.beforeAll(async ({ request }) => {
   const res = await request.get("/api/health/ready");
-  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake$/m);
+  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake( |$)/m);
 });
 
 const READY = SEED_ITEMS.claimedThisYear.id;

@@ -13,7 +13,7 @@ test.describe.configure({ mode: "serial" });
 // Subscription guard: a reused server never went through `portal-local.sh` and could carry a real token.
 test.beforeAll(async ({ request }) => {
   const res = await request.get("/api/health/ready");
-  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake$/m);
+  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake( |$)/m);
   // item-chat's limit case leaves the chat paused for an hour; this spec starts from an open chat.
   clearChatPause();
 });

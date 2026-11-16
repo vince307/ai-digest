@@ -1,7 +1,9 @@
 import { probePortalDb } from "../db/portal-auth";
 import { existsSync } from "node:fs";
+import { chatDbPath, chatMigrationsDir } from "../db/chat";
 import { engineMigrationsDir } from "../db/open";
-import { isBusyCode, readOnlyHandle, withReadPass } from "../db/read-only";
+import { isBusyCode, openReadOnly, readOnlyHandle, withReadPass } from "../db/read-only";
+import { shareDbPath, shareMigrationsDir } from "../db/share";
 import { runsDbPath, runsMigrationsDir } from "../db/runs";
 import { engineDbPath } from "../paths";
 import { chatMode } from "../chat/guards";
@@ -22,6 +24,10 @@ export interface ReadinessDeps {
   probeEngineDb?: (root: string) => { version: number; target: number };
   /** Probes `<root>/data/runs.db` read-only; throws on any failure. */
   probeRunsDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/chat.db` (present) read-only; throws on any failure. */
+  probeChatDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/share.db` (present) read-only; throws on any failure. */
+  probeShareDb?: (root: string) => { version: number; target: number };
   /** The resolved Claude CLI for the `chat=` line (null: missing); defaults to the real resolution. */
   claudeExecutable?: string | null;
 }
@@ -90,12 +96,52 @@ function engineLines(env: Env, deps: ReadinessDeps): string[] {
   return [engine, runs];
 }
 
+/**
+ * The informational `chat_db=` and `share_db=` lines: `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
+ * or a db word. One uncached read-only open per call, closed in `finally` (the stores hold their own read-write handle).
+ * Never part of `ready`, never throw.
+ */
+function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
+  const root = engineRoot(env);
+  const line = (
+    name: string,
+    path: (e: Env) => string | null,
+    dir: string,
+    probe: ((r: string) => { version: number; target: number }) | undefined,
+  ): string => {
+    try {
+      if (!root) return `${name}=not_configured`;
+      if (probe) {
+        const { version, target } = probe(root);
+        return `${name}=ok version=${version}/${target}`;
+      }
+      const file = path(env);
+      if (file === null || !existsSync(file)) return `${name}=absent`;
+      const opened = openReadOnly(file, dir);
+      if (!opened.ok) return `${name}=${dbWord({ code: opened.code })}`;
+      try {
+        const version = opened.db.pragma("user_version", { simple: true }) as number;
+        return `${name}=ok version=${version}/${version}`;
+      } finally {
+        opened.db.close();
+      }
+    } catch (e) {
+      return `${name}=${dbWord(e)}`;
+    }
+  };
+  return [
+    line("chat_db", chatDbPath, chatMigrationsDir, deps.probeChatDb),
+    line("share_db", shareDbPath, shareMigrationsDir, deps.probeShareDb),
+  ];
+}
+
 /** The informational `chat=` line: from the configuration only, never part of `ready`, never throws. */
 function chatLine(env: Env, deps: ReadinessDeps): string {
   try {
-    return `chat=${chatMode(env, { claudeExecutable: deps.claudeExecutable })}`;
+    const m = chatMode(env, { claudeExecutable: deps.claudeExecutable });
+    return `chat=${m.mode}${m.reason ? ` reason=${m.reason}` : ""} bin=${m.bin}`;
   } catch {
-    return "chat=disabled";
+    return "chat=disabled reason=no_token bin=missing";
   }
 }
 
@@ -170,5 +216,5 @@ export async function checkReadiness(env: Env, opts: { smtp: boolean }, deps: Re
   if (opts.smtp && portal.ok && configOk) smtp = await smtpVerdict(portal.config.transport, deps);
 
   const ready = configOk && db.ok && smtp.ok;
-  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps), chatLine(env, deps), sourcesChannelsLine(env)] };
+  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps), ...optionalStoreLines(env, deps), chatLine(env, deps), sourcesChannelsLine(env)] };
 }

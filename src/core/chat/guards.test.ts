@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appendUserMessage, closeChatDbs, createThread, setPause, startAssistantMessage } from "../db/chat";
 import { closeShareDbs, createShare } from "../db/share";
 import { resetPortalLog } from "../portal/log";
-import { CHAT_DAILY_TURNS, chatAvailability, resolveClaudeExecutable, runActiveMarker } from "./guards";
+import { CHAT_DAILY_TURNS, chatAvailability, chatMode, resolveClaudeExecutable, runActiveMarker } from "./guards";
 
 let root: string;
 let env: Record<string, string | undefined>;
@@ -43,7 +43,7 @@ describe("chatAvailability", () => {
   it("is disabled without a token, with an API key set, or without the CLI binary", () => {
     expect(chatAvailability({ ...env, CLAUDE_CODE_OAUTH_TOKEN: undefined }, ITEM, NOON, BIN).state).toBe("disabled");
     expect(chatAvailability({ ...env, CLAUDE_CODE_OAUTH_TOKEN: "  " }, ITEM, NOON, BIN).state).toBe("disabled");
-    expect(chatAvailability({ ...env, ANTHROPIC_API_KEY: "sk-secret" }, ITEM, NOON, BIN)).toEqual({ state: "disabled" });
+    expect(chatAvailability({ ...env, ANTHROPIC_API_KEY: "sk-secret" }, ITEM, NOON, BIN)).toEqual({ state: "disabled", reason: "api_key" });
     expect(chatAvailability(env, ITEM, NOON, { claudeExecutable: null }).state).toBe("disabled");
   });
 
@@ -237,5 +237,26 @@ describe("resolveClaudeExecutable", () => {
     expect(resolveClaudeExecutable({ cwd: join(app, "portal"), platform: "linux", arch: "arm64" })).not.toBeNull();
     expect(resolveClaudeExecutable({ cwd: join(app, "portal"), platform: "linux", arch: "x64" })).toBeNull();
     expect(resolveClaudeExecutable({ cwd: join(root, "nowhere"), platform: "linux", arch: "x64" })).toBeNull();
+  });
+});
+
+describe("chatMode reasons", () => {
+  const T = "tok";
+  const found = { claudeExecutable: "/app/claude" };
+  const none = { claudeExecutable: null };
+
+  it("reports the reasons in the guard's order, with bin resolved independently", () => {
+    expect(chatMode({ ANTHROPIC_API_KEY: "sk-x", CLAUDE_CODE_OAUTH_TOKEN: T }, found)).toEqual({ mode: "disabled", reason: "api_key", bin: "found" });
+    expect(chatMode({ ANTHROPIC_API_KEY: "sk-x" }, none)).toEqual({ mode: "disabled", reason: "api_key", bin: "missing" });
+    expect(chatMode({}, found)).toEqual({ mode: "disabled", reason: "no_token", bin: "found" });
+    expect(chatMode({ CLAUDE_CODE_OAUTH_TOKEN: "  " }, none)).toEqual({ mode: "disabled", reason: "no_token", bin: "missing" });
+    expect(chatMode({ CLAUDE_CODE_OAUTH_TOKEN: T }, none)).toEqual({ mode: "disabled", reason: "no_binary", bin: "missing" });
+    expect(chatMode({ CLAUDE_CODE_OAUTH_TOKEN: T }, found)).toEqual({ mode: "enabled", bin: "found" });
+  });
+
+  it("chatAvailability carries the same reason in the same order", () => {
+    const env = { CLAUDE_CODE_OAUTH_TOKEN: T };
+    expect(chatAvailability({}, ITEM, NOON, BIN)).toEqual({ state: "disabled", reason: "no_token" });
+    expect(chatAvailability(env, ITEM, NOON, { claudeExecutable: null })).toEqual({ state: "disabled", reason: "no_binary" });
   });
 });

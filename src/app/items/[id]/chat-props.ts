@@ -11,9 +11,11 @@ type Env = Record<string, string | undefined>;
 
 /** The serialisable form of a guard answer (the time as Warsaw text). */
 export function availabilityView(avail: Availability): AvailabilityView {
-  return avail.state === "window" || avail.state === "paused"
-    ? { state: avail.state, until: avail.until ? formatWarsawTime(avail.until) : null }
-    : { state: avail.state };
+  if (avail.state === "window" || avail.state === "paused") {
+    return { state: avail.state, until: avail.until ? formatWarsawTime(avail.until) : null };
+  }
+  if (avail.state === "disabled") return { state: "disabled", reason: avail.reason };
+  return { state: avail.state };
 }
 
 /** The chat pane's props for one item (a request-time, read-only pass); `thread` is the `?thread=` id or null. */
