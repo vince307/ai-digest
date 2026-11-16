@@ -719,10 +719,10 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Automated
 
-- [ ] 4.1 chatMode reasons and bin, readiness bodies with chat_db/share_db, shared fixtures through both parsers, Friday reasons cases green
-- [ ] 4.2 Image build + image-smoke ALL PASSED; install-ops container test ALL PASSED; shellcheck clean
-- [ ] 4.3 Deliberate breaks: alarm on absent, bin=missing always, chat_db in problems — each red then restored
-- [ ] 4.4 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 4.1 chatMode reasons and bin, readiness bodies with chat_db/share_db, shared fixtures through both parsers, Friday reasons cases green — 633c976
+- [x] 4.2 Image build + image-smoke ALL PASSED; install-ops container test ALL PASSED; shellcheck clean — 633c976
+- [x] 4.3 Deliberate breaks: alarm on absent, bin=missing always, chat_db in problems — each red then restored — 633c976
+- [x] 4.4 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — 633c976
 
 #### Manual
 
