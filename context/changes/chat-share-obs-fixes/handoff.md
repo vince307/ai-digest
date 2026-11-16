@@ -1,64 +1,60 @@
 # Handoff — `chat-share-obs-fixes` (slice fix:chat-share-obs-fixes)
 
-Written by the `/10x-impl-review` step (full plan, phases 1–6) of run `2026-11-16-chat-share-fixes`; review fixes in `3cc0f3b`, `change.md` is `impl_reviewed`, report ends `MERGE: CLEAR`. The next agent must not tick `[visual]` or `[human]` rows it did not verify, and must know the share copy E2E case flaked once (F4) before reading a red `ci-local` as a regression.
+Written by the visual-gate step of run `2026-11-16-chat-share-fixes`: row 5.6 captured (12 states, 48 shots), one fix `21d8c9d` (saved history keeps the G2 token sentence), `VISUAL: PASS`. The slice is ready for `/10x-archive` and ship; the next agent must not tick the `[human]` rows or the CI-at-ship `[reviewer]` rows without their evidence.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/chat-share-obs-fixes`, cut from `main` at `8603f6f` |
-| Commits | 4 docs + P1 `4217ecf` … P6 `504b329` + phase handoffs + review fix `3cc0f3b` + this docs commit |
+| Commits | 4 docs + P1 `4217ecf` … P6 `504b329` + phase handoffs + review fix `3cc0f3b` + review docs `4b46ce5` + visual fix `21d8c9d` + this docs commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 11: [reviewer] (CI at ship) 1.5, 2.5, 3.5, 4.6, 4.7; [visual] 5.6; [human] 1.6, 4.8, 4.9, 5.7, 5.8 |
+| `## Progress` rows remaining | 10: [reviewer] (CI at ship) 1.5, 2.5, 3.5, 4.6, 4.7; [human] 1.6, 4.8, 4.9, 5.7, 5.8 |
 | Working tree | clean after this commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/chat-share-obs-fixes/reviews/impl-review.md` | the report (F1–F9, suites, breaks, rollback check, `MERGE: CLEAR`) |
-| `src/core/chat/turn.ts`, `src/core/chat/share.ts` (+ tests) | `execute` `case "limit"`: `setPause` in a `try` logging `chat_db=error`, row always finished (F1) |
-| `src/core/portal/readiness.ts` | `chatLine` fallback `chat=disabled reason=error bin=unknown` (F2) |
-| `src/core/status/sources.ts` | `readSourceStates` catch logs `engine_db=error`, doc corrected (F3) |
-| `AGENTS.md` | journal words for `cause=` and `smtp=` match the code (F5) |
-| `context/changes/chat-share-obs-fixes/follow-ups/review-fixes.md` | OOM Trigger corrected (F9); new entries F4, F6, F7, F8 with Triggers |
-| `plan.md`, `change.md` | rows 1.4, 2.4, 3.4, 4.5, 5.4, 5.5, 6.4 ticked; status `impl_reviewed` |
+| `src/app/items/[id]/chat/status-copy.ts` | `statusLine(status, hasContent, reason)`: `error` + `auth` → `TOKEN_REJECTED` (fix V1, `21d8c9d`) |
+| `src/app/items/[id]/chat/types.ts`, `chat-props.ts`, `chat/message-list.tsx` | `AnswerView.reason` from the stored message, passed to `statusLine` (`21d8c9d`) |
+| `src/app/items/[id]/chat/status-copy.test.ts` | new case „a saved answer the subscription refused keeps the token sentence (G2)…” (`21d8c9d`) |
+| `context/changes/chat-share-obs-fixes/screenshots/*.png` + `README.md` | 48 shots (12 states × dark/light × 1280/400) and the index with how each was reached and the copy-proven cases |
+| `context/changes/chat-share-obs-fixes/reviews/visual-review.md` | method, findings V1 + owner observations, hand check, gate, `VISUAL: PASS` |
+| `context/changes/chat-share-obs-fixes/plan.md` | row 5.6 ticked |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| lint, format:check, typegen + tsc | OK before and after `3cc0f3b` |
-| Vitest | 113 / 2416 on `27e7fb6` (baseline 110 / 2320, +3 / +96); 113 / 2418 after `3cc0f3b` (+2 cases) |
-| build, smoke 3100 | OK, OK (both runs) |
-| Playwright full | run 1: 49 passed, 1 failed (share copy case, F4), 1 did not run; run 2: 51; run 3 after fixes: 51 = 47 + 4 |
-| docker build + image-smoke | ALL PASSED; names of rows 1.5, 2.5, 3.5, 4.6 present |
-| installer container test, shellcheck | ALL PASSED (`PASS: systemd units installed and verified`), clean |
-| migrations | none added |
-| Break: `finish` before `setPause` in `turn.ts` (chat path, the gap left by Phase 2) | ordering case red, restored |
-| Break: `setPause` guard removed in `turn.ts` | new F1 case red, restored |
-| Break (E2E A): limit rule also on `allowed_warning` in `agent.ts` | `item-chat.spec.ts` warning case red, restored; `git diff` clean |
-| Ports 3100–3103 | free |
+| `pnpm lint && pnpm format:check` | OK (after `21d8c9d`) |
+| `next typegen && tsc --noEmit` | OK |
+| Vitest | 113 files / 2419 tests (baseline 110 / 2320, +3 / +99; impl-review 2418 + 1 new case); `scripts/ui-literals.test.ts` included |
+| `pnpm build`, `portal-local.sh smoke 3100` | OK, `portal-local: ok` |
+| `pnpm exec playwright test` | 51 passed (baseline 47 + 4); F4 did not recur |
+| Break: `statusLine` `error` branch back to `GENERIC_ERROR` only | new G2 history case red, restored, green |
+| Visual capture | `chat=fake bin=missing` before each fake run, `chat=disabled reason=no_token` for the disabled run; roots in the scratchpad only; mail only to the sink |
+| Hand check | pause `until 2026-11-16T21:14:39Z` → CET 22:14 = shown „(do 22:14)” |
+| Ports 3100–3103 | free; no temporary edits left |
 
-Meta-check: the chat ordering case sabotages the real `chat.db` (drops `messages`), so it proves the order, not a mock. The first E2E break attempt (`!== "allowed"`) failed `next build`'s type check, not the spec; it was redone with a type-safe condition. Image/installer ran on `27e7fb6`; `3cc0f3b` touches no `deploy/`/`scripts/` file.
+Meta-check: the break removes exactly the branch the fix adds and the visual retake (04, all four variants) shows the token sentence in history, so the case proves the mapping and the shots prove the wiring through `chat-props.ts`.
 
 ## 4. Next command
 
-Visual gate for row 5.6 (chat pane and share page new states, light/dark, 1280/400 px; unreachable states copy-proven in `reviews/visual-review.md`), then `/10x-archive chat-share-obs-fixes` and ship.
+`/10x-archive chat-share-obs-fixes` then ship.
 
 ## 5. Open
 
-- [ ] 5.6 [visual] chat warning answer, paused until (G1), busy, token rejected (G2), disabled reasons (G3) on chat and share, share partial live and after refresh (G5), uncertain (G6), draft not saved (G7).
 - [ ] (CI at ship) 1.5, 2.5, 3.5, 4.6: `scripts/ci-local.sh --log <ship sha> image` names; 4.7: `--log <ship sha> ops-check` `PASS: systemd units installed and verified`.
-- [ ] [human] 1.6 PRD amend via `/10x-prd`; 4.8 reinstall `deploy/` after verify, before token; 4.9 token; 5.7 owner accepts G2/G3/G5/G7; 5.8 first live turn.
-- F4: `tests/e2e/team-summary-share.spec.ts` copy case flaked once (draft = edit + whole generated note); `share-composer.tsx` auto-start / `use-share-stream.ts` suspected, untouched by this slice. If `ci-local` reds on it, re-run the job once before treating it as a regression.
-- Follow-ups F6 (`turn.ts`/`share.ts` `execute` duplication), F7 (`share/actions.ts` `context` label, `saveShareDraft` dedup), F8 (`sendShare` partial guard, route `refused` dedup, `pausedText("disabled")`) in `follow-ups/review-fixes.md`.
+- [ ] [human] 1.6 PRD amend via `/10x-prd`; 4.8 reinstall `deploy/` after verify, before token; 4.9 token; 5.7 owner accepts G2/G3/G5/G7 wording (see the observations in `reviews/visual-review.md`: G7 muted line, `share-composer.tsx` autosave status); 5.8 first live turn.
+- Copy-proven only: G3 `api_key`/`no_binary` (`chat/status-copy.test.ts` „G3: the disabled sentence per reason”, `src/core/chat/guards.test.ts`), share `auth` ending (`share/status-copy.test.ts`).
+- F4 (`tests/e2e/team-summary-share.spec.ts` copy case flake) did not recur this step; F6–F8 stay in `follow-ups/review-fixes.md`.
 
 ## 6. Autonomous decisions
 
-- Triage done in place (skill's "how to proceed" → triage now). Fixed F1, F2, F3, F5, F9 (cheap, local); deferred F4, F6–F8 with Triggers. Would change: a reproduction of F4 tied to Phase 5 code (then CRITICAL, fix before ship).
-- F1: kept Phase 2's order (pause first) and guarded the write. Rejected: going back to finish-first (re-opens share follow-up bullet 2). Would change: the owner preferring a visible failed turn over a missing pause.
-- F2: fallback `reason=error bin=unknown` raises no Friday alarm. Rejected: a new wrapper arm (a `deploy/` change needing a reinstall). Would change: a `chatMode` throw seen in production.
-- F4 judged a flake, not a blocker: 2 of 3 full runs green, failing path untouched by the diff. Would change: a second red.
-- Image smoke not re-run after `3cc0f3b` (no `deploy/`/`scripts/` change; the readiness change is an unreachable fallback string). Would change: a fix touching the readiness body.
+- V1 fixed in the slice rather than deferred: the history line contradicted the G2 sentence on the same screen and hid the rejected token after a reload, which is OB-116's point. Rejected: a follow-up (the row already stores `reason`). Would change: the owner wanting history lines without causes.
+- G6/G7 reached by Playwright aborting the one Server Action request (test-side network loss) and, for uncertain, the store functions `beginSend`/`finishSend` as the S-05 gate did — not copy-proven, since the product path (lost action → refresh → stored row decides) is the thing to see. Would change: a rule that test-side request interception counts as faking.
+- The chat pause row was lifted between the four `[e2e:limit]` variants with the same delete as `tests/e2e/support/chat-state.ts`, so each variant shows a live limit turn. Would change: preferring one live shot plus reload shots.
+- Capture via Playwright, not Claude-in-Chrome (it cannot write the committed PNGs), as every accepted gate. Would change: a Chrome tool that saves files.
+- G7 styling (muted) left as an owner observation, not changed: the plan fixed only its wording. Would change: the owner at row 5.7.

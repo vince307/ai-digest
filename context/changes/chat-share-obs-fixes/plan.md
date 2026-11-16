@@ -744,7 +744,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 - [x] 5.4 [reviewer] DESIGN-GAP comments for G2, G3, G5, G7 match change.md; no src/core in client files; no address in logs — 3cc0f3b (impl review)
 - [x] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook match the code; follow-ups with Trigger lines; no unique dedupKey; Never throws true — 3cc0f3b (impl review)
-- [ ] 5.6 [visual] Warning answer, paused until, busy, token rejected, disabled no_token/api_key/no_binary, partial live and after refresh, uncertain after failed send, draft not saved — light and dark, 1280 and 400 px
+- [x] 5.6 [visual] Warning answer, paused until, busy, token rejected, disabled no_token/api_key/no_binary, partial live and after refresh, uncertain after failed send, draft not saved — light and dark, 1280 and 400 px — 21d8c9d (visual gate; api_key/no_binary copy-proven, reviews/visual-review.md)
 - [ ] 5.7 [human] Owner accepts the new wording of G2, G3, G5 and G7
 - [ ] 5.8 [human] After the token: first live chat turn; chat_turn=complete cause=none in ad-ops runs; partial send not checked live
 
