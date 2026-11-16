@@ -1,60 +1,56 @@
 # Handoff — `team-summary-share` (slice S-05)
 
-Written by the `/10x-implement` Phase 5 step of run `2026-11-15-obsfix4-s04-s06-s05`: the share page, the entry link, the real 404 and the seam sweep are committed as `b858e4d`, rows 5.1-5.3 ticked. Phase 6 is `Driver: e2e`: the page exists, so E2E specs may drive it; do not let a spec hit a real Claude or SMTP host (fake `query` and the sink only).
+Written by the `/10x-e2e` Phase 6 step of run `2026-11-15-obsfix4-s04-s06-s05`: the browser specs are committed as `af26f8c`, rows 6.1-6.2 ticked, `change.md` is `implemented`. Phase 6 was the last phase; the next step is impl-review. Do not move the share spec back into the `chromium` project: it needs the chat-wide state to itself.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/team-summary-share` (from `main` at `6f421de`) |
-| Commits | Phase 1 `803996d`, Phase 2 `24fba59`, Phase 3 `b17a440`, Phase 4 `c4c8d84`, Phase 5 `b858e4d`; this handoff in the next commit |
+| Commits | Phases 1-5 `803996d`, `24fba59`, `b17a440`, `c4c8d84`, `b858e4d`; Phase 6 `af26f8c`; handoff commits after it |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `plan_reviewed` (unchanged); gets a `## Design gaps (Phase 5)` table and `## Follow-ups closed by this slice` |
-| `## Progress` rows remaining | 17 (`grep -c '^- \[ \]' plan.md`); Phase 5 left: 5.4 [reviewer], 5.5 [reviewer], 5.6 [visual], 5.7 [human], 5.8 [human] |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | only `[reviewer]`/`[visual]`/`[human]` rows (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/items/[id]/share/page.tsx` | server page: `requireSession`, `readItem`, `shareProps`; cards for unavailable / no_answer / refused (DESIGN-GAP 12, 13) |
-| `src/app/items/[id]/share/share-composer.tsx` | client composer (remounts on the share row id): subject, language, recipients + „Ostatnio:”, editor, sandboxed preview iframe (300 ms, request sequence), autosave 1 s, send / uncertain confirm, copy buttons, Stop; auto-starts one generation on mount when no share row and `canGenerate` (once, ref guard) |
-| `src/app/items/[id]/share/use-share-stream.ts`, `types.ts` | SSE client of the share route (`onEnd(end, reason, hasRow)`), view types |
-| `src/app/items/[id]/share-props.ts` (+ test) | the page's view: no_answer / refused / composer / unavailable; `settleStaleShares` first; one `chat_db=error` or `share_db=error` line (the guard counts generations in `share.db`, so a newer `share.db` is reported as `chat_db`) |
-| `src/app/items/[id]/chat/availability-copy.ts`, `sse-frames.ts` | `stateBlock` moved out of `chat-pane.tsx` (shared refusal copy); `takeFrames` shared by both stream hooks |
-| `src/app/items/[id]/chat/chat-pane.tsx`, `types.ts`, `chat-props.ts` (+ test) | entry link „Podsumuj i wyślij” (`shareable` prop; absent when `disabled`/`unavailable`); `availabilityView` exported |
-| `src/core/chat/complete-answers.ts` | `completeAnswers` split out of `share-input.ts` (re-exported there): `share-input.ts` imports `context.ts` and prompt readers using `import.meta.url`, which broke `pnpm build` when the item page bundled it |
-| `src/core/status/item-route.ts` (+ test) | pattern `^/items/([^/]+)(/share)?/?$`: a signed-in `/items/<unknown>/share` rewrites to the 404 path |
-| `AGENTS.md`, `deploy/README.md` §§ 15-17 | seam sweep: share.db track and backup, page, route, actions, caps, uncertain state, `src/lib` tests, five journal words; reinstall before the token; restore of `data/share.db` |
-| `follow-ups/review-fixes.md` (new), `change.md` | follow-ups with `Trigger:` lines; DESIGN-GAP table 5, 8, 10-15; F5-F8 closed with `803996d` |
+| `tests/e2e/team-summary-share.spec.ts` | five serial cases (risk `team-summary-share`): no entry link before a complete answer (a stopped answer does not count), then link -> auto-started draft with the fake subject; edit survives reload; invalid address refused per address, nothing sent; two valid recipients -> one mail (subject, escaped HTML, source line) through the sink; both copy buttons on the clipboard |
+| `tests/e2e/team-summary-share.anon.spec.ts` | anonymous POST to the share route 401, share page redirects to `/login?next=` |
+| `tests/e2e/support/chat-state.ts` | test-only `clearChatPause` (deletes the `chat_pause` row of the E2E root `chat.db`) |
+| `tests/e2e/support/mailbox.ts` | `waitForMailAfter(count)` (decoded text of the next mail) |
+| `tests/e2e/support/engine-seed.ts` | seed removes `share.db`, `-wal`, `-shm` of a reused root |
+| `playwright.config.ts` | new project `share` (depends on `chromium`, clipboard permissions); `chromium` ignores the share spec; `webServer` untouched |
+| `plan.md`, `change.md` | rows 6.1, 6.2 ticked with `af26f8c`; status `implemented` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/team-summary-share` |
-| `vitest run --passWithNoTests` (sandbox off) | baseline 109 files / 2310 -> 110 files / 2317 (+1 file, +7 tests), all green (in the sandbox 47 env-bound tests fail: not product bugs) |
 | `pnpm lint && pnpm format:check`, `next typegen && tsc --noEmit` | clean |
-| `pnpm build` | first run red: `fileURLToPath(new URL(...import.meta.url))` in `src/core/summarise/input.ts` reached through `share-input.ts` -> `context.ts` from the item page; fixed by `complete-answers.ts`; then green, `/items/[id]/share` listed |
-| `scripts/portal-local.sh smoke 3100` | `portal-local: ok`, port free after |
-| `pnpm exec playwright test` | 41 passed (baseline 41, +0: the share page's specs are Phase 6); ports 3100-3103 free after |
-| Deliberate breaks | `bg-red-500` in `share-composer.tsx` -> `ui-literals` red (`share-composer.tsx:226: bg-red-500`); `(\/share)?` removed from the `item-route` pattern -> only the new share case red, the rest green; both restored from the staged copy, green again. Meta-check: the first proves the scan covers the new file; the second proves the share case is what protects the pattern (it did not pass by accident through the old cases) |
-| Seam greps | `rg 'core/' share-composer.tsx use-share-stream.ts`: the composer imports `@/lib/*`, `../chat/availability-copy` and local actions only; `rg 'share\.db' AGENTS.md deploy/README.md` hits the map and §§ 16-17 |
-| Not run | the signed-in `/items/<unknown>/share` 404 in a browser (Phase 6 spec; the decision is unit-tested and `proxy.ts` is unchanged) |
+| `vitest run --passWithNoTests` (sandbox off) | 110 files / 2317 tests (baseline 110 / 2317, +0: Phase 6 adds no Vitest file) |
+| `pnpm exec playwright test` (sandbox off) | 47 passed (baseline 41, +6: five share cases, one anon); ports 3100-3103 free after |
+| Not run | `pnpm build` and `portal-local.sh smoke` (no product code changed; the Playwright `webServer` builds and serves it) |
+| Break 1: `parseRecipients` returns only the first address | red on `expect(mail).toContain(B)` (Expected substring: the second address), restored. Meta-check: the sink mail lacks the second recipient, so the rule, not a locator, is what the test guards |
+| Break 2: `saveShareDraft` skips `saveDraft` and answers `saved` | red on `toHaveValue(/Ręczna poprawka .../)` after reload (the saved status still appeared), restored. Meta-check: proves persistence in `share.db`, not client state |
+| Break 3: `shareable: view !== null` | red on `toHaveCount(0)` (Expected 0, Received 1) of the entry link on the empty thread, restored (`git checkout -- src`) |
+| Cross-spec interference found | the limit case of `item-chat.spec.ts` pauses chat for an hour in `chat.db` and chat turns share one slot, so the share spec first failed with a disabled send button. Fix: project `share` runs after `chromium`, and `beforeAll` lifts the pause through `chat-state.ts` |
 
 ## 4. Next command
 
-`/10x-e2e team-summary-share phase 6` (Phase 6, `Driver: e2e`)
+`/10x-impl-review team-summary-share`
 
 ## 5. Open
 
 - [human] rows (post-merge checklist): 2.7 reinstall `deploy/` + copy `ai-digest-pull.sh` before the chat token; 4.5 product values; 5.7 DESIGN-GAP copy, route, auto-start, layout; 5.8 live generation + send.
-- [reviewer] rows: 1.5, 1.6, 2.5, 2.6 (CI), 3.5, 3.6 (CI), 4.4, 5.4, 5.5, 6.3. [visual]: 5.6 (twelve states, light and dark, 1280 and 400 px; a visual run must also check the preview iframe stays a light canvas in the dark theme: `PREVIEW_HEAD` in `share-composer.tsx`).
-- DESIGN-GAPs added: 11-15 (and 12, 13 in `page.tsx`), listed in `change.md`.
-- Phase 6 facts: composer labels „Sugerowany temat”, „Odbiorcy (adresy po przecinku)”, „Edytuj Markdown”, „Podgląd wiadomości”; buttons „Wyślij”, „Kopiuj Markdown”, „Kopiuj dla Slacka”, „Wygeneruj ponownie”, „Zatrzymaj”; sent block `data-share-state="sent"` with „Przekazano do wysyłki”; `data-share-state` also `failed`, `uncertain`, `smtp_unconfigured`; generating block `data-share-generating`; regenerate/language change on an edited draft use `window.confirm`; the E2E SMTP is unconfigured unless the spec's env sets `SMTP_*` (the existing login mail already uses the sink on 3103, so send should be enabled).
-- Autosave marks a draft `edited` on every save, so only user changes trigger it; an empty recipients field is saved as none.
-- Copy buttons add the source line (`withSource`) to both formats, as the mail does.
-- Follow-ups: `follow-ups/review-fixes.md` (backup of a newer optional db, chat answers as Markdown, FR-009, recipient chips).
+- [reviewer] rows: 1.5, 1.6, 2.5, 2.6 (CI), 3.5, 3.6 (CI), 4.4, 5.4, 5.5, 6.3. [visual]: 5.6 (twelve states, light and dark, 1280 and 400 px; also check the preview iframe stays a light canvas in the dark theme: `PREVIEW_HEAD` in `share-composer.tsx`).
+- The signed-in `/items/<unknown>/share` 404 is still not browser-checked (unit-tested in `item-route.test.ts`; Phase 6 kept to the plan cases).
+- The mailbox helper decodes quoted-printable per byte, so Polish letters in a sink mail are mojibake: specs assert ASCII text and the URL beside the title.
+- The limit case of `item-chat.spec.ts` leaves the pause for the rest of the run; a future generation spec must run in the `share` project or lift the pause itself.
+- DESIGN-GAPs 11-15 in `change.md`; follow-ups in `follow-ups/review-fixes.md`.
 
 ## 6. Autonomous decisions
 
@@ -79,3 +75,5 @@ Written by the `/10x-implement` Phase 5 step of run `2026-11-15-obsfix4-s04-s06-
 - **`completeAnswers` split into its own module** to keep the item page bundle free of `import.meta.url` prompt readers; `share-input.ts` re-exports it. Would change: those readers moving behind a lazy import.
 - **Copy buttons include the source line** (kit copies raw Markdown): a pasted note keeps its source. Would change: owner row 5.7.
 - **Recipients are one text field** with „Ostatnio:” buttons, no chips with a remove button (listed in follow-ups).
+- **Phase 6: share spec in its own Playwright project** after `chromium` instead of editing `item-chat.spec.ts`; the pause is lifted by a test-only helper. Would change: the item-chat limit case clearing its own pause (then the helper is unneeded).
+- **No separate 404 spec**: kept to the plan cases. Would change: a reviewer wanting the browser proof of the share 404.
