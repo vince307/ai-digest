@@ -49,7 +49,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | done |
 | S-04 | item-chat                   | rozmawiać z asystentem AI o materiale i wracać do zapisanych wątków                 | S-03, F-02    | FR-006, FR-016                   | done     |
 | S-05 | team-summary-share          | zamienić wątek w podsumowanie dla zespołu, poprawić je i wysłać mailem albo skopiować | S-04          | FR-008                           | proposed |
-| S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | proposed |
+| S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | planning |
 | S-07 | filters-prompts-model       | zmienić filtry, prompty i model, podejrzeć prompt na materiale i cofnąć zmianę      | S-06, S-03    | FR-011, FR-014                   | proposed |
 | S-08 | manual-run-with-log         | uruchomić pobranie lub budowę digestu z portalu i zobaczyć log, nigdy równolegle z harmonogramem | S-02          | FR-012, FR-015                   | proposed |
 | S-09 | digest-recipients-test-mail | ustawić adresy docelowe digestu i wysłać mail testowy                               | S-06          | FR-013, FR-014                   | proposed |
@@ -178,7 +178,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zmienia, skąd silnik czyta konfigurację — jednorazowe przejście z pliku w repo musi zadziałać także dla przebiegu z timera bez portalu; po S-02, żeby od razu było widać stan nowego źródła.
-- **Status:** proposed
+- **Status:** planning
 
 ### S-07: Filtry, prompty i model
 

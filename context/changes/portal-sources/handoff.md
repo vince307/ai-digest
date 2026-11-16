@@ -1,29 +1,30 @@
 # Handoff — `portal-sources` (slice S-06)
 
-Written by the `/10x-research portal-sources` step of run `2026-11-15-obsfix4-s04-s06-s05`. Research is complete
-(`research.md`, `status: complete`); no code yet. The one thing the next agent must not get wrong: **keep the snapshot
-file name `sources.yaml` (content = the effective store) — a new file name in the backup set breaks the installed
-wrapper's `publish_backup` and the home `ai-digest-pull.sh` until [human] reinstall/copy.** The store is
-`<root>/data/sources.yaml`, created on the first add/remove, read through one resolver that falls back to
-`<root>/sources.yaml`.
+Written by the `/10x-plan portal-sources` step of run `2026-11-15-obsfix4-s04-s06-s05`. `plan.md` (5 phases, all
+`[ ]`) and `plan-brief.md` exist; no code yet. The one thing the next agent must not get wrong: **the snapshot keeps
+the file name `sources.yaml` (content = the effective store) and `deploy/home/ai-digest-pull.sh` /
+`deploy/systemd/ai-digest-run.sh` stay byte-identical to `c538ca8` — the installed copies reject any new name; and a
+broken `data/sources.yaml` is an error, never a fallback to the root file.**
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-sources`, cut from `main` at `c538ca8` |
-| Commits | 2 on the branch: `docs(portal-sources): change identity (autonomous run)`, `docs(portal-sources): research` |
+| Commits | 3 on the branch: change identity, research, `docs(portal-sources): plan` (this step) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (only the three files below staged) |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`) |
+| Working tree | clean after the commit (only the five files below staged) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-sources/research.md` | source-backed answers to unknowns a–g, recommendations, rejected options, coarse phase table, open questions |
-| `context/changes/portal-sources/change.md` | frontmatter only: `status: new → preparing`, `updated` (metadata guard) |
+| `context/changes/portal-sources/plan.md` | full plan: 5 phases with Driver lines, success criteria, `## Autonomous decisions`, `## Progress` (31 rows) |
+| `context/changes/portal-sources/plan-brief.md` | two-page brief |
+| `context/changes/portal-sources/change.md` | frontmatter `status: preparing → planned` |
+| `context/foundation/roadmap.md` | S-06 `proposed → planning` (At a glance row and item `Status`) |
 | `context/changes/portal-sources/handoff.md` | this file |
 
 ## 3. Verification
@@ -31,56 +32,57 @@ wrapper's `publish_backup` and the home `ai-digest-pull.sh` until [human] reinst
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/portal-sources` (observed) |
-| `grep -n "SNAP_FILE_RE=\|SUMS_LINE_RE=" deploy/systemd/ai-digest-run.sh deploy/home/ai-digest-pull.sh` | both accept exactly `data/(ai-digest\|chat).db`, `sources.yaml`, `meta`, `digest/…` (observed) |
-| `grep -n meta deploy/home/ai-digest-pull.sh deploy/systemd/ai-digest-run.sh` | `meta` checked by name only, content never parsed (observed) |
-| `src/core/run-backup.ts` `runBackup`, `src/core/fs-atomic.ts` `writeFileAtomic`, `src/core/config/sources.ts` `schema` (`.min(1)`), `src/core/run-add-source.ts` `findAlias` | read in this step; AS-4 warn+continue confirmed |
-| Three read-only research sub-agents (engine store; deploy/backup chain; UI/SSRF/PRD) | all completed; decisive anchors spot-checked above |
-| Gates (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed |
+| `grep -c '^## Phase' / '^Driver: ' / '^Full e2e in phase gate:' plan.md` | 5 / 5 / 5 (observed) |
+| Progress tags | `[human]` 7, `[reviewer]` 8, `[visual]` 1; each phase's success bullets map 1:1 to its Progress rows (checked) |
+| `scripts/ci-local.sh --log c538ca8… ` (sandbox disabled) | `reused dbf7698… same tree` → `reused 8b4679d1690aa1fdb2cb8f34a8f92f418b09d522 only context/ changed`; jobs gate/ops-check/image success |
+| `--log 8b4679d… image` | lines seen: `PASS: fetch exits 2 with the YOUTUBE_API_KEY message`, `PASS: portal engine root read-only, data writable`, `ALL PASSED` (cited by rows 1.6) |
+| `--log 8b4679d… ops-check` | lines seen: `PASS: ad-ops runs through the forced command: timers unknown without systemd, arguments rejected`, `ALL PASSED` (cited by row 3.5) |
+| `vitest.config.ts` `include` | already collects `src/app/**/*.test.ts` (item-chat CRITICAL fixed on main) |
+| Gates (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed. Baseline from contract (inherited, unverified): Vitest 90 files / 2003, e2e 33 |
 | Lessons file | absent in the foundation folder; nothing to apply |
 
 ## 4. Next command
 
-`/10x-plan portal-sources`
+`/10x-plan-review portal-sources`
 
 ## 5. Open
 
-- **Owner decision / [human]:** `YOUTUBE_API_KEY` in `/opt/ai-digest/portal.env` for channel adds from the portal
-  (runbook § 7 and § 16 step 5 say today the portal never sees it). Until then channels are refused in the portal
-  with a visible reason; blogs work. Readiness: an informational line only (shell parsers in `ai-digest-run.sh`
-  `portal_ready` and `deploy/ops/ad-ops-root` ignore unknown lines).
-- **Owner / PRD silent:** a removed source's already-accepted items still go through summarise and the next digest
-  (`src/core/db/digests.ts` selects by `filter_status`). Recommended: accept, say it in the runbook/copy.
-- **Plan decisions:** SSRF guard depth (DNS pre-check per redirect hop vs adding `undici` for a connect-time hook);
-  E2E for a successful blog add (Vitest with a fake `fetchImpl` recommended; the guard refuses loopback fixtures);
-  lock file `data/sources.yaml.lock` stale timeout.
-- **Runbook edits required** (no script change): § 17 restore must write the snapshot `sources.yaml` to
-  `root/data/sources.yaml` (or delete it) so a stale data copy does not shadow the restored list; rollback note: during
-  a rollback add sources only after roll-forward (previous-image `add-source` writes `<root>/sources.yaml`, shadowed
-  later). New `portal: source_add|source_remove` events need `deploy/ops/ad-ops-root` `runs` filter + `AGENTS.md`;
-  the installed copy drops them until reinstall (invisible, not breaking).
-- **Follow-ups:** observability-fixes 7 (AS-4, AS-10) and 8 (AS-5) in scope, confirmed in `src/core/run-add-source.ts`.
-  db-offsite-backup #1 stays **out** (the backup set does not change under the recommendation).
-- **DESIGN-GAPs expected** (none written yet): route/nav label `/sources` „Źródła”, add form copy, all result
-  messages, both themes and 400 px; `ConfirmDelete` copy verbatim from `designs/src/components/reading-desk/primitives.tsx`.
-- **Unverified:** whether item-chat's [human] reinstall + pull-script copy happened (irrelevant if the snapshot name is
-  kept); portal uid write access under `root/data` on the server (chat.db precedent says yes).
+- **Phases:** 1 store resolver + backup compat (tdd, e2e no); 2 operations + lock + CLI `remove-source` (tdd, e2e no);
+  3 server surface: guarded fetch, Server Actions, `sources_channels=` readiness line, `portal: source_*` events,
+  `portal-local.sh` unsets `YOUTUBE_API_KEY` (tdd, e2e yes); 4 `/sources` page + nav + `ConfirmDelete` + seam sweep
+  (impl, e2e yes); 5 E2E `portal-sources` specs (e2e).
+- **[human] checklist (plan Progress):** 3.6 owner decision on `YOUTUBE_API_KEY` in `portal.env`; 3.7 add key +
+  restart if allowed; 3.8 reinstall `deploy/` for the `ad-ops-root` `runs` filter; 4.7 DESIGN-GAP copy, route
+  `/sources`, nav „Źródła”; 4.8 removed source's accepted items reach the next digest; 4.9 PRD reading of the one-time
+  switch; 4.10 first production add/remove, next fetch/backup/pull ok.
+- **Compatibility tests named in the plan:** `run-backup.test.ts` „data store: snapshot sources.yaml carries the data
+  file under the same name”, `ai-digest-pull.test.ts` „pulls a snapshot whose sources.yaml came from the data store (no
+  new file name)”, `ai-digest-run.test.ts` „publishes a snapshot made from a data-store root”; readiness fixture rows in
+  `deploy/readiness-fixtures.ts` for `sources_channels=`.
+- **DESIGN-GAPs expected (Phase 4):** route/nav label, form copy, every result message, channels-unavailable note,
+  removed-items note in the dialog; kit `ConfirmDelete` copy verbatim.
+- **Follow-ups to write in Phase 4** (`follow-ups/review-fixes.md`): `channels.json` pruning (add-source-command
+  trigger „a remove request” met, deferred), feed autodiscovery (blog-post-summaries #2 trigger met, re-deferred),
+  collector-side SSRF, enable toggle. observability-fixes 7 and 8 close in Phase 2.
+- **Unverified:** portal uid write access to the server's `root/data` (image smoke proves it under the flags; row 4.10).
 
 ## 6. Autonomous decisions
 
-- **Store = YAML at `<root>/data/sources.yaml`, seed-on-write, resolver with fallback to `<root>/sources.yaml`**
-  (chosen). Rejected: `settings.db` track (fourth track, new snapshot name → [human] ordering, same rollback
-  divergence), `ai-digest.db` 0009 (portal must not write the engine DB), `portal.db` (not backed up), rw mount of
-  `root` (wrapper reinstall; rename onto a bind-mounted file fails), seeding in `fetch` (useless write per run). Would
-  change: S-07 requiring prompt history/versioning in this slice, or the owner wanting sources out of files.
-- **Backup keeps the name `sources.yaml` with the effective content** (chosen) over adding `data/sources.yaml` to the
-  regexes (needs reinstall + home copy first, `chat.db` precedent). Would change: a need to back up both files
-  separately (e.g. to diff root vs data after a rollback).
-- **Edits allowed during a scheduled run** (fetch reads once; next run picks them up); rejected: refusing on
-  `run-active`. Would change: the owner asking for it, or a fetch that re-reads sources mid-run.
-- **Lost-update guard = short `O_EXCL` lock file + re-read + re-apply edit** (network checks outside it); rejected:
-  content-hash CAS alone (narrow but real race between check and rename). Would change: moving the store to SQLite.
-- **`/sources` „Źródła” page** over `/settings` „Ustawienia” (kit nav) — matches the dashboard card; S-07 owns
-  settings. Would change: the owner choosing one settings page for everything.
-- **SSRF guard applies to the add check in both CLI and portal** (one operation, FR-015). Would change: the plan
-  finding the CLI must reach intranet feeds (none in `sources.yaml` today).
-- Skill's interactive scope questions skipped (unattended run); scope derived from `change.md`.
+- **5 coarse phases** (chosen) over research's 6: add and remove share one page and one actions file; actions move to
+  the `tdd` server-surface phase (item-chat pattern). Would change: plan-review finding Phase 4 too large to stay green.
+- **SSRF guard on `node:http(s)` with a connect-time `lookup` hook** (chosen) over a DNS pre-check (rebinding window)
+  and an `undici` dependency. Would change: a need for proxies/HTTP/2 in the add check, or a supported fetch dispatcher
+  hook in Node.
+- **Invalid `data/sources.yaml` is an error, no fallback** (chosen): a fallback would resurrect removed sources. Would
+  change: an owner request for a last-good copy.
+- **E2E success add stays in Vitest** (chosen; research recommendation) over a test-only guard bypass. Would change: a
+  browser-only bug in the success path.
+- **AS-4 → add with a visible warning** over refusing. Would change: a duplicate channel seen in production.
+- **Decided against the PRD's literal text** (each a `[human]` row): channel adds from the portal wait for the key
+  (FR-010, row 3.6); the one-time switch is the first portal/CLI write seeding from the server's root file, repo file
+  stays dev/test (Constraints, row 4.9).
+- **Out:** `channels.json` pruning, feed autodiscovery, collector SSRF, enable toggle, backup script changes,
+  db-offsite-backup #1 (backup set unchanged), failed-item-retries #7 (name collision). Would change: owner request or
+  their own triggers.
+- Skill's interactive steps (complexity confirmation, question rounds, phase approval, clipboard) skipped: unattended
+  run; answers from research and the step prompt.
