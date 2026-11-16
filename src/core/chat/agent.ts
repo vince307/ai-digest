@@ -37,9 +37,23 @@ function thrownCause(err: unknown): ChatCause {
     if (e.errorClass === "process_exited_nonzero" && typeof e.exitCode === "number" && Number.isInteger(e.exitCode) && e.exitCode >= 0 && e.exitCode <= 999)
       return `exited_${e.exitCode}`;
     if (e.errorClass === "process_killed_by_signal" && typeof e.signal === "string" && /^SIG[A-Z0-9]{1,8}$/.test(e.signal)) return `signal_${e.signal}`;
+    // Any other SDK error class (`executable_launch_failed`, `initialize_timeout`, `error_result`, …) is a closed enum word.
+    if (typeof e.errorClass === "string" && /^[a-z_]{1,40}$/.test(e.errorClass)) return `class_${e.errorClass}`;
+    // A Node system error (spawn ENOENT, E2BIG, EACCES …) names its code; never its message or path.
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string" && /^E[A-Z0-9]{1,20}$/.test(code)) return `code_${code}`;
   }
   return "query_failed";
 }
+
+/** The `[claude-code:<tag>]` tag of a CLI stderr line, a closed word; never the rest of the line. */
+export function stderrTag(chunk: string): string | null {
+  const m = /\[claude-code:([a-z0-9_]{1,40})\]/.exec(chunk);
+  return m ? m[1] : null;
+}
+
+/** A cause with the last CLI stderr tag appended (`class_error_result/unrecognized_model`), for failures only. */
+const withTag = (cause: ChatCause, tag: string | null): ChatCause => (tag ? `${cause}/${tag}` : cause);
 
 export interface ChatOutcome {
   kind: "complete" | "stopped" | "limit" | "auth" | "error";
@@ -130,6 +144,7 @@ export function createChatAgent(deps: {
     else input.signal.addEventListener("abort", abort, { once: true });
 
     let text = "";
+    let lastStderrTag: string | null = null;
     let assistantError: string | undefined;
     const stopped = (): ChatOutcome => ({ kind: "stopped", text, reason: "aborted", cause: "none" });
     let limitWarning: LimitType | undefined;
@@ -155,6 +170,11 @@ export function createChatAgent(deps: {
         model: CHAT_MODEL,
         abortController: controller,
         env,
+        // Only the fixed `[claude-code:<tag>]` word of a stderr line is kept, for the journal cause of a failure.
+        stderr: (chunk: string) => {
+          const tag = stderrTag(chunk);
+          if (tag) lastStderrTag = tag;
+        },
         ...(deps.claudeExecutable ? { pathToClaudeCodeExecutable: deps.claudeExecutable } : {}),
       };
       for await (const m of deps.query({ prompt: input.prompt, options })) {
@@ -198,7 +218,7 @@ export function createChatAgent(deps: {
       return { kind: "error", text, reason: "no result message", cause: "no_result" };
     } catch (err) {
       if (controller.signal.aborted) return stopped();
-      return { kind: "error", text, reason: `query failed: ${oneLine(err instanceof Error ? err.message : String(err))}`, cause: thrownCause(err) };
+      return { kind: "error", text, reason: `query failed: ${oneLine(err instanceof Error ? err.message : String(err))}`, cause: withTag(thrownCause(err), lastStderrTag) };
     } finally {
       input.signal.removeEventListener("abort", abort);
       // An early return (limit, auth) leaves the child running until the generator is closed: abort it.
