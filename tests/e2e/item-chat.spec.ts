@@ -111,7 +111,8 @@ test("item-chat-turns: a run-active marker refuses a turn with the visible reaso
 test("item-chat-turns: a limit reply pauses chat with the visible reason", async ({ page }) => {
   await open(page, READY);
   await ask(page, "E2E limit [e2e:limit]");
-  await expect(pane(page).getByRole("status")).toHaveText("Rozmowa wstrzymana.");
+  // G1: the status names the end of the pause (Warsaw time) instead of the bare „Rozmowa wstrzymana.”.
+  await expect(pane(page).getByRole("status")).toHaveText(/^Rozmowa wstrzymana: limit subskrypcji \(do \d{2}:\d{2}\)\.$/);
   await expect(pane(page)).toContainText("Rozmowa wstrzymana: limit subskrypcji");
   await expect(pane(page).getByRole("button", { name: "Wyślij" })).toBeDisabled();
 });

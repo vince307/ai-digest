@@ -1,5 +1,11 @@
 import type { AvailabilityView } from "./types";
 
+const DISABLED_TEXT = {
+  no_token: "Rozmowa niedostępna: portal nie ma dostępu do subskrypcji.",
+  api_key: "Rozmowa niedostępna: portal ma ustawiony klucz API zamiast subskrypcji.",
+  no_binary: "Rozmowa niedostępna: w obrazie portalu brakuje programu Claude.",
+} as const;
+
 // DESIGN-GAP 8: the board has no chat screen and SCREENS.md has no wording for the refusal states; the headings and
 // sentences below are the run's proposal (change.md lists them).
 /** The refusal heading and sentence of the chat pane and the share page; null when nothing is refused. */
@@ -8,7 +14,8 @@ export function stateBlock(a: AvailabilityView): { title: string; text: string }
     case "ok":
       return null;
     case "disabled":
-      return { title: "Rozmowa niedostępna", text: "Rozmowa niedostępna: portal nie ma dostępu do subskrypcji." };
+      // DESIGN-GAP 8 (G3): one sentence per reason; `no_token` keeps the sentence the owner accepted, the other two are research's proposal.
+      return { title: "Rozmowa niedostępna", text: DISABLED_TEXT[a.reason] };
     case "no_context":
       return {
         title: "Brak gotowego kontekstu",

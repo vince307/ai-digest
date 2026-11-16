@@ -121,6 +121,23 @@ describe("createE2eQuery", () => {
     expect(out.kind).toBe("limit");
   });
 
+  it("[e2e:warning] yields an allowed_warning event and the adapter still completes with the whole reply", async () => {
+    const msgs = await collect("Pytanie: [e2e:warning]");
+    expect(msgs.find((m) => m.type === "rate_limit_event")?.rate_limit_info).toMatchObject({ status: "allowed_warning" });
+    const q = createE2eQuery({ delayMs: 0 });
+    const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
+    const out = await agent({ systemPrompt: "S", prompt: "Pytanie: [e2e:warning]", signal: new AbortController().signal, onDelta: () => {} });
+    expect(out.kind).toBe("complete");
+    expect(out.limitWarning).toBe("five_hour");
+  });
+
+  it("[e2e:auth] yields a 401 result the adapter classifies as auth", async () => {
+    const q = createE2eQuery({ delayMs: 0 });
+    const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
+    const out = await agent({ systemPrompt: "S", prompt: "Pytanie: [e2e:auth]", signal: new AbortController().signal, onDelta: () => {} });
+    expect(out.kind).toBe("auth");
+  });
+
   it("[e2e:error] yields an error result", async () => {
     const msgs = await collect("Pytanie: [e2e:error]");
     expect(msgs.at(-1)).toMatchObject({ type: "result", is_error: true });

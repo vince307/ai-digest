@@ -1,3 +1,5 @@
+import { warsawClock } from "../../lib/warsaw-clock";
+
 const TZ = "Europe/Warsaw";
 const MONTHS = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
 const FALLBACK = "—";
@@ -66,16 +68,7 @@ export function formatWeekLabel(week: string): string {
   return m ? `Tydzień ${Number(m[2])} · ${m[1]}` : week;
 }
 
-const clockParts = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TZ,
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 /** `07:30`: the Warsaw wall clock of a moment (the end of a chat pause). */
 export function formatWarsawTime(value: string | Date): string {
-  if (invalid(value)) return FALLBACK;
-  const p = Object.fromEntries(clockParts.formatToParts(new Date(value)).map((x) => [x.type, x.value]));
-  return `${p.hour}:${p.minute}`;
+  return warsawClock(value) ?? FALLBACK;
 }

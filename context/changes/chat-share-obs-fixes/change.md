@@ -190,3 +190,24 @@ owner on 2026-11-16 (rows 5.7, 4.7). Reuse them; new sentences only where no sta
 - **Follow-ups:** item-chat F5 and share „store errors” bullets 1–2 and S-06 #11 (two bullets) taken because their
   Triggers fire and they sit in files this slice edits; item-chat F6 recorded as already closed by the code; the rest
   stays with its Trigger. Would change: research finding them larger than a few lines each.
+
+
+### Phase 5 — DESIGN-GAP wording used (owner to accept, rows `[human]`)
+
+Wording is research's proposal verbatim; each has a `DESIGN-GAP` comment in code. G1, G4 and G6 reuse existing copy.
+
+| Gap | Sentence | Where |
+|---|---|---|
+| G1 | the `stateBlock` sentences for `run_active`/`window`/`paused`/`budget` with `until` as „(do HH:MM)”; `busy` „Trwa inna odpowiedź modelu. Spróbuj za chwilę.”; `invalid` „Nie udało się dokończyć odpowiedzi.” | `chat/status-copy.ts` `pausedText`/`errorText`/`endAnnouncement` |
+| G2 | „Rozmowa niedostępna: subskrypcja odrzuciła token portalu.” (the share page uses the same sentence for an `auth` ending) | `chat/status-copy.ts` `TOKEN_REJECTED`, `share/status-copy.ts` `REFUSAL_TEXT.auth` |
+| G3 | `api_key` „Rozmowa niedostępna: portal ma ustawiony klucz API zamiast subskrypcji.”; `no_binary` „Rozmowa niedostępna: w obrazie portalu brakuje programu Claude.”; `no_token` unchanged | `chat/availability-copy.ts` `DISABLED_TEXT` (chat pane and share page) |
+| G4 | none: redirect to `/login?next=<path>` | `src/lib/login-redirect.ts` |
+| G5 | „Przekazano do wysyłki do {a} z {n} adresów. Serwer odrzucił: {lista}.”; after a refresh „Serwer odrzucił część adresów.” | `share/status-copy.ts` |
+| G6 | the existing uncertain block when the refreshed row is `uncertain`, the existing failed sentence when it is still `draft`, „Wysyłka tej notatki już trwa.” when `sending` | `share/status-copy.ts` `lostSendText` |
+| G7 | „Nie zapisano szkicu. Zmiany są tylko w tej karcie.” | `share/status-copy.ts` `DRAFT_NOT_SAVED` |
+
+### Finding table closed by id (Phase 5 seam sweep)
+
+Closed in code: OB-111, OB-135, OB-112, OB-113 (adapter half), OB-114, OB-115, OB-116 (journal and UI half; escalation in
+follow-ups), OB-117, OB-125, OB-126 (journal), OB-128, OB-136, OB-137, OB-138, OB-143. OB-127 dropped by the owner decision.
+The deferred table above and `follow-ups/review-fixes.md` carry the rest.

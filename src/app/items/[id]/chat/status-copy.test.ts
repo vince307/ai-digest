@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { statusLine, STREAMING_LABEL } from "./status-copy";
+import { stateBlock } from "./availability-copy";
+import {
+  BUSY_TEXT,
+  endAnnouncement,
+  errorText,
+  GENERIC_ERROR,
+  pausedText,
+  statusLine,
+  STREAMING_LABEL,
+  TOKEN_REJECTED,
+} from "./status-copy";
 
 describe("statusLine", () => {
   it("keeps the second sentence only when some text was kept", () => {
@@ -21,5 +31,47 @@ describe("statusLine", () => {
       expect(statusLine("complete", has)).toBeNull();
     }
     expect(STREAMING_LABEL).toBe("Generowanie odpowiedzi…");
+  });
+});
+
+describe("live end copy", () => {
+  it("G1: a limit pause names the end time in Warsaw time, like the page's state block", () => {
+    // 2026-11-17T10:00Z is 11:00 in Warsaw (CET).
+    expect(pausedText("limit", "2026-11-17T10:00:00.000Z")).toBe("Rozmowa wstrzymana: limit subskrypcji (do 11:00).");
+    expect(pausedText("limit", "2026-11-17T10:00:00.000Z")).toBe(stateBlock({ state: "paused", until: "11:00" })?.text);
+    expect(pausedText("window", "2026-11-17T10:00:00.000Z")).toContain("(do 11:00)");
+    expect(pausedText("limit", null)).toBe("Rozmowa wstrzymana: limit subskrypcji.");
+  });
+  it("G1: the other refusal words use the state block sentences, an unknown word none", () => {
+    expect(pausedText("run_active", null)).toBe("Rozmowa wstrzymana: biegnie przebieg z harmonogramu.");
+    expect(pausedText("budget", null)).toBe("Dzisiejszy limit rozmów wykorzystany.");
+    expect(pausedText("surprise", null)).toBeNull();
+  });
+  it("G1/G2: error words map to busy, token rejected and the generic sentence", () => {
+    expect(errorText("busy")).toBe(BUSY_TEXT);
+    expect(BUSY_TEXT).toBe("Trwa inna odpowiedź modelu. Spróbuj za chwilę.");
+    expect(errorText("invalid")).toBe(GENERIC_ERROR);
+    expect(errorText("error")).toBe(GENERIC_ERROR);
+    expect(errorText(null)).toBe(GENERIC_ERROR);
+    expect(errorText("auth")).toBe(TOKEN_REJECTED);
+    expect(TOKEN_REJECTED).toBe("Rozmowa niedostępna: subskrypcja odrzuciła token portalu.");
+  });
+  it("the announcement of an ending is the one the pane shows, reason first", () => {
+    expect(endAnnouncement("error", "auth", null)).toBe(TOKEN_REJECTED);
+    expect(endAnnouncement("paused", "limit", "2026-11-17T10:00:00.000Z")).toContain("(do 11:00)");
+    expect(endAnnouncement("paused", null, null)).toBe("Rozmowa wstrzymana.");
+    expect(endAnnouncement("done", null, null)).toBe("Odpowiedź gotowa.");
+    expect(endAnnouncement("stopped", null, null)).toBe("Generowanie zatrzymane.");
+    expect(endAnnouncement("interrupted", null, null)).toBe("Połączenie przerwane.");
+  });
+});
+
+describe("G3: the disabled sentence per reason", () => {
+  it.each([
+    ["no_token", "Rozmowa niedostępna: portal nie ma dostępu do subskrypcji."],
+    ["api_key", "Rozmowa niedostępna: portal ma ustawiony klucz API zamiast subskrypcji."],
+    ["no_binary", "Rozmowa niedostępna: w obrazie portalu brakuje programu Claude."],
+  ] as const)("%s", (reason, text) => {
+    expect(stateBlock({ state: "disabled", reason })).toEqual({ title: "Rozmowa niedostępna", text });
   });
 });
