@@ -225,7 +225,8 @@ function Composer({
   return (
     <Card title="Podsumuj i wyślij" id="share" className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 text-text-muted">
+        {/* basis-64: below ~400 px the link wraps under the sentence instead of squeezing it into half the card. */}
+        <p className="min-w-0 grow basis-64 text-text-muted">
           Podsumuj i wyślij → sprawdź treść → wyślij. EN jest domyślne dla międzynarodowego zespołu. Zmiana języka nie
           tłumaczy automatycznie ręcznych poprawek.
         </p>
