@@ -89,6 +89,22 @@ function collect() {
 }
 
 describe("runChatTurn", () => {
+  it("passes the resolved CLI binary to the SDK when no executable is injected", async () => {
+    const paths: unknown[] = [];
+    const fakeQuery = ((params: { options?: { pathToClaudeCodeExecutable?: string } }) => {
+      paths.push(params.options?.pathToClaudeCodeExecutable);
+      return (async function* () {
+        yield { type: "system", subtype: "init", apiKeySource: "none" };
+        yield { type: "result", subtype: "success", is_error: false, result: "Odpowiedź" };
+      })();
+    }) as never;
+    const deps: Record<string, unknown> = base({ queryDeps: { loadSdk: async () => ({ query: fakeQuery }) } });
+    delete deps.claudeExecutable;
+    const r = await runChatTurn(env, { itemId: "v1", question: "Pytanie?" }, collect().emit, { ...deps, resolveExecutable: () => "/resolved/claude" });
+    expect(r).toMatchObject({ state: "finished", status: "complete" });
+    expect(paths).toEqual(["/resolved/claude"]);
+  });
+
   it("creates the thread, persists both rows and emits meta, deltas and done", async () => {
     const c = collect();
     const q = "Pierwsze pytanie\nw dwóch liniach " + "x".repeat(80);

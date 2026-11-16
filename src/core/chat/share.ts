@@ -9,7 +9,7 @@ import { CHAT_MODEL, thrownCause, childEnv, createChatAgent, limitWords, type Ch
 import { ChatContextError } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
-import { chatAvailability, runActiveMarker, type Refusal } from "./guards";
+import { chatAvailability, resolveClaudeExecutable, runActiveMarker, type Refusal } from "./guards";
 import { chatQueryFor } from "./query-source";
 import { buildShareInput, completeAnswers, parseShareReply, ShareContextError } from "./share-input";
 import type { TurnDeps } from "./turn";
@@ -108,7 +108,9 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
 
   const source = deps.agent ? null : chatQueryFor(env, deps.queryDeps);
   const fake = source?.mode === "fake";
-  const claudeExecutable = deps.claudeExecutable !== undefined ? deps.claudeExecutable : fake ? null : undefined;
+  // Resolved here for the guard and the agent alike (see turn.ts: the SDK cannot find the binary on its own).
+  const claudeExecutable =
+    deps.claudeExecutable !== undefined ? deps.claudeExecutable : fake ? null : (deps.resolveExecutable ?? resolveClaudeExecutable)();
   let avail;
   try {
     avail = (deps.chatAvailability ?? chatAvailability)(env, item, startedAt, { claudeExecutable, fake, log: deps.log });

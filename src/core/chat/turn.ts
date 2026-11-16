@@ -21,7 +21,7 @@ import { CHAT_MODEL, thrownCause, childEnv, createChatAgent, limitWords, type Ch
 import { buildChatInput, ChatContextError, historyFromTurns, type HistoryMessage } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
-import { chatAvailability, runActiveMarker, type Refusal } from "./guards";
+import { chatAvailability, resolveClaudeExecutable, runActiveMarker, type Refusal } from "./guards";
 import { chatQueryFor, type QuerySourceDeps } from "./query-source";
 
 type Env = Record<string, string | undefined>;
@@ -61,6 +61,8 @@ export interface TurnDeps {
   /** Tests inject the agent; production builds it from `chatQueryFor`. */
   agent?: ChatAgent;
   claudeExecutable?: string | null;
+  /** Finds the CLI binary when `claudeExecutable` is not given; tests replace it. */
+  resolveExecutable?: () => string | null;
   prompt?: { text: string };
   /** The request's abort signal (a lost connection). */
   signal?: AbortSignal;
@@ -130,7 +132,10 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
 
   const source = deps.agent ? null : chatQueryFor(env, deps.queryDeps);
   const fake = source?.mode === "fake";
-  const claudeExecutable = deps.claudeExecutable !== undefined ? deps.claudeExecutable : fake ? null : undefined;
+  // Resolved once here and passed to both the guard and the agent: the SDK cannot find the binary on its own from
+  // the copy Next traces into `.next/node_modules` ("Native CLI binary … not found").
+  const claudeExecutable =
+    deps.claudeExecutable !== undefined ? deps.claudeExecutable : fake ? null : (deps.resolveExecutable ?? resolveClaudeExecutable)();
   let avail;
   try {
     avail = (deps.chatAvailability ?? chatAvailability)(env, item, startedAt, { claudeExecutable, fake, log: deps.log });
