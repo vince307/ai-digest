@@ -1,63 +1,53 @@
 # Handoff — `portal-sources` (slice S-06)
 
-Written by the `/10x-implement portal-sources phase 4` step of run `2026-11-15-obsfix4-s04-s06-s05`. Phase 4 (the `/sources` page, add form, remove dialog, nav entry, seam sweep) is implemented and committed (`9d6ba7b`); rows 4.1-4.3 ticked. The one thing the next agent must not get wrong: **Phase 5 specs must run with no `YOUTUBE_API_KEY` (channels disabled, `sources_channels=disabled`) and the seed must leave `data/sources.yaml` and its lock absent, so the first add/remove seeds from the root file; blog success adds stay in Vitest (no real network).**
+Written by the `/10x-e2e portal-sources phase 5` step of run `2026-11-15-obsfix4-s04-s06-s05`. All five phases are implemented and committed (p5 `f99355b`); `change.md` is `implemented`. The one thing the next agent must not get wrong: **the specs need `sources_channels=disabled` (no `YOUTUBE_API_KEY` on the server under test) and a fresh E2E root; a reused server on 3102 from an older run carries another root.**
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-sources`, cut from `main` at `c538ca8` |
-| Commits | change identity, research, plan, plan review, p1 `5bd3414`, p2 `f2abd2a`, p3 `107ad55`, p4 `9d6ba7b` + handoff commits |
+| Commits | change identity, research, plan, plan review, p1 `5bd3414`, p2 `f2abd2a`, p3 `107ad55`, p4 `9d6ba7b`, p5 `f99355b` + handoff commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implementing` |
-| `## Progress` rows remaining | 18 (Phase 4: 4.4, 4.5 [reviewer], 4.6 [visual], 4.7-4.10 [human]; Phase 5: 5.1-5.3; earlier [reviewer]/[human]: 1.5, 1.6, 2.4, 3.4-3.8) |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 16 (all [reviewer]/[visual]/[human]: 1.5, 1.6, 2.4, 3.4-3.8, 4.4-4.10, 5.3) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/sources/page.tsx` | server page, `requireSession` first (inside the Suspense body after `connection()`); list card + „Dodaj źródło” card; channels-unavailable note |
-| `src/app/sources/add-source-form.tsx`, `remove-source.tsx`, `messages.ts` | client leaves over `addSourceAction`/`removeSourceAction` (`useActionState`, field `input`, one `role="status"` region); one Polish line per `SourceFormState.code` plus warnings; no `src/core` import |
-| `src/components/reading-desk/confirm-delete.tsx` | kit `ConfirmDelete` (Radix `AlertDialog` from `radix-ui`), focus on „Anuluj”, error stays in the dialog; `note` prop; thrown Error message replaces the kit error line |
-| `src/components/reading-desk/source-row.tsx` | the dashboard row extracted, `hideState`, trailing `action`; `src/app/dashboard/source-list.tsx` uses it |
-| `src/core/status/sources.ts` | `readSourceStates(env)`: list from the effective store, health rows when readable (`statesKnown`), `channelsEnabled` = key presence; `toSourceState` exported from `status/dashboard.ts` |
-| `nav.ts`, `app-shell.tsx`, `icons.tsx` | „Źródła” `/sources` with `ListIcon` |
-| `AGENTS.md`, `deploy/README.md` (§§ 7, 13, 16, 17), `.env.example`, `change.md` (DESIGN-GAP 10), `follow-ups/review-fixes.md` | seam sweep |
+| `tests/e2e/portal-sources.spec.ts` | serial signed-in spec, 8 tests: nav + list with kinds; four network-free refusals (invalid text, loopback address, channel without key, duplicate) each with its message and an unchanged list; Anuluj keeps the row and no `data/sources.yaml`; confirmed removal leaves `/sources` and the dashboard, lands in `data/sources.yaml`, root file byte-identical; `beforeAll` requires `sources_channels=disabled` |
+| `tests/e2e/portal-sources.anon.spec.ts` | `/sources` redirects to `/login?next=%2Fsources` |
+| `tests/e2e/support/seed-constants.ts`, `engine-seed.ts` | `SEED_SOURCES.removable` (blog) in the root `sources.yaml`; the seed deletes leftover `data/sources.yaml` and its lock |
+| `plan.md`, `change.md` | rows 5.1, 5.2 ticked with sha; status `implemented` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| Break: `bg-blue-500` added to the add form | `scripts/ui-literals.test.ts` red (`src/app/sources/add-source-form.tsx:39: bg-blue-500`), restored, green. Meta-check: the scan reaches the new file under `src/app`, so it proves the rule covers it (observed) |
-| Seam greps | no hand-joined `"sources.yaml"` outside `paths.ts` and the backup snapshot name; no `src/core` import in client files; `git diff --exit-code c538ca8 -- deploy/home/ai-digest-pull.sh deploy/systemd/ai-digest-run.sh deploy/ops/ad-backup` exit 0 |
+| `playwright test tests/e2e/portal-sources` | 10 passed (incl. seed + setup), then full suite |
+| Break 1: first click on „Usuń” calls `onConfirm` (dialog skipped) in `confirm-delete.tsx` | „Anuluj keeps the row” test red (30 s locator timeout, the row is gone while the dialog is open); restored. Meta-check: red is from the removal happening without confirmation, a timeout rather than a clean assertion message |
+| Break 2: `removeSource` writes `<root>/sources.yaml` instead of `sourcesStorePath` | removal test red (file assertion); restored. Proves the store location through the product |
+| Break 3: the no-key outcome of a channel add replaced by `temporary` | channel refusal test red (message mismatch); restored. Deviation from plan: the plan's break (drop the gate) would send a request to YouTube with an empty key, which E2E must never do |
 | `pnpm lint && pnpm format:check`, `next typegen && tsc --noEmit` | OK |
-| `vitest run` (sandbox disabled) | 96 files / 2186 = baseline of phase 3 (no new test: the page is proved by Phase 5 and the visual gate) |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok` |
-| `pnpm exec playwright test` | 33 passed (baseline 33, no new spec) |
-| Not run: shellcheck, `install-ops.test.sh` (no shell or ops file touched; runbook text only) | |
+| `vitest run` (sandbox disabled) | 96 files / 2186 (baseline 2186, +0) |
+| `pnpm exec playwright test` | 41 passed (baseline 33, +8) |
+| `pnpm build`, `portal-local.sh smoke 3100` | not re-run: no product code changed in this phase (breaks restored, `git status` clean of src) |
 | Ports 3100-3103 | free |
-| Lessons file | absent |
-| Page rendered in a browser | no (visual gate row 4.6 is the orchestrator's); only build and typecheck prove it renders |
 
 ## 4. Next command
 
-`/10x-e2e portal-sources phase 5` (Phase 5, `Driver: e2e`)
+`/10x-impl-review portal-sources`
 
 ## 5. Open
 
-- Phase 5 (e2e); rows 4.4, 4.5 [reviewer], 4.6 [visual], 4.7-4.10 [human] are not mine. DESIGN-GAP 10 in `change.md` lists the copy to accept.
-- `ConfirmDelete` dialog width is `w-11/12 max-w-lg` (the kit's bracketed width is banned by `ui-literals`); follow-up 5.
-- Add form keeps the typed value on a refusal and clears it only on `added` (controlled input; React resets uncontrolled fields after every action).
-- `/sources` with an unreadable engine DB still lists the store (no state words, note below the list); with an invalid or missing store it shows `EngineState unavailable`.
-- Follow-ups recorded in `follow-ups/review-fixes.md` (6 entries with `Trigger:`).
+- [reviewer] 5.3 and all earlier [reviewer]/[visual]/[human] rows; DESIGN-GAP 10 in `change.md` lists copy to accept.
+- Successful blog add is Vitest-only (guard refuses loopback; no real network in E2E).
+- Follow-ups in `follow-ups/review-fixes.md`.
 
 ## 6. Autonomous decisions
 
-- **Manual gate, dirty-paths, commit-message, exec-mode prompts**: implemented in this context, planned set only, proposed Polish subject, stop after the phase. Would change: none.
-- **`readSourceStates` in a new `status/sources.ts`** (plan allowed either place) with `toSourceState` shared from `dashboard.ts`, so the page never depends on the engine DB opening. Rejected: reuse `readEngineStatus` (fails whole when the DB is unreadable).
-- **`ConfirmDelete` takes `onConfirm` that rejects; a thrown message is shown, empty message keeps the kit line**: refusals (`not_listed`, `last_channel`, `busy`) get their own sentence, `failed`/`unavailable` use the kit copy. Would change: owner wants only the kit line.
-- **Dialog trigger is `destructive` `sm` with 44 px min height**; theme prop dropped (class on `<html>`).
-- **Removed-source note** in the dialog states collected items still reach the next digest (row 4.8).
-- **`sources_channels` and key note**: the add card shows the channels-unavailable note whenever the key is absent; the form stays enabled for blogs.
-- **Doc wording**: § 17 restore puts the snapshot `sources.yaml` at `root/data/sources.yaml`; § 13 carries the rollback note; § 16 gained a „Źródła w portalu” subsection.
+- **Whole `portal-sources.spec.ts` is one serial describe** (plan said serial for the removal): the removal changes the list the refusal tests count. Would change: refusals asserted by name only.
+- **Break 3 changed** (see §3) to avoid a real YouTube call. Would change: a fake YouTube host guarded by an E2E switch.
+- **Mixed phase**: the successful add (network) is covered by Vitest `src/core/sources/operations.test.ts`, not the browser.

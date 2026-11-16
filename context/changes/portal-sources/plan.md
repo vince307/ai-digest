@@ -768,8 +768,8 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Automated
 
-- [ ] 5.1 Deliberate breaks: dialog skipped, store written to root file, key gate dropped — each red then restored
-- [ ] 5.2 Full suite baseline 33 + new tests passed; local gate green; ports 3102, 3103 free
+- [x] 5.1 Deliberate breaks: dialog skipped, store written to root file, key gate dropped — each red then restored — f99355b
+- [x] 5.2 Full suite baseline 33 + new tests passed; local gate green; ports 3102, 3103 free — f99355b
 
 #### Manual
 
