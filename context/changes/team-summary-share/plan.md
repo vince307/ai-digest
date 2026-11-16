@@ -858,7 +858,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 - [x] 5.4 [reviewer] DESIGN-GAP comments match change.md; requireSession first in page and actions; no src/core import in client files — e529cc8
 - [x] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 15–17 match the code; follow-ups carry Trigger lines; F5–F8 closed — e529cc8
-- [ ] 5.6 [visual] Entry link, generating, draft, regenerate confirm, invalid address, cap, SMTP unconfigured, sent, uncertain, disabled, no complete answer, unavailable — light and dark, 1280 and 400 px
+- [x] 5.6 [visual] Entry link, generating, draft, regenerate confirm, invalid address, cap, SMTP unconfigured, sent, uncertain, disabled, no complete answer, unavailable — light and dark, 1280 and 400 px — 55ed15b (reviews/visual-review.md, 56 shots)
 - [ ] 5.7 [human] Owner accepts DESIGN-GAP copy, route /items/[id]/share, auto-start on open and the layout
 - [ ] 5.8 [human] After reinstall and S-04 rows 3.8/5.6: one live generation and send to own address; backup meta share_shares; pull ok; journal lines
 

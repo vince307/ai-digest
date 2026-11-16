@@ -66,3 +66,15 @@ running the share spec alone also runs every chromium spec. The dependency exist
 `item-chat.spec.ts`'s limit case.
 
 Trigger: E2E becoming a `scripts/ci-local.sh` job, or the limit case clearing its own pause
+
+## Visual gate observations (share page copy and small UI)
+
+- `src/app/items/[id]/share/page.tsx` `ShareView` (`refused`) and `share-composer.tsx` `Composer` reuse
+  `chat/availability-copy.ts` `stateBlock`: with the chat disabled the share page reads „Rozmowa niedostępna” /
+  „Rozmowa niedostępna: portal nie ma dostępu do subskrypcji.” (heading repeated in the sentence, and „Rozmowa” on the
+  note page), while `REFUSAL_TEXT.disabled` says „Notatka niedostępna: …”. Screenshots `11-disabled-*`, `11b-*`.
+- `share-composer.tsx` „Ostatnio:” chips list addresses already in the recipients field (`addRecipient` ignores them, the
+  chip stays). Screenshots `07-*`, `08-*`.
+- The sandboxed preview `<iframe>` is a tab stop between the editor and the action row.
+
+Trigger: owner row 5.7 (DESIGN-GAP copy and layout acceptance)
