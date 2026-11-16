@@ -845,9 +845,9 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Automated
 
-- [x] 5.1 item-route share cases, ui-literals and seam-sweep greps green
-- [x] 5.2 Deliberate breaks: literal colour in share-composer, item-route pattern reverted — each red then restored
-- [x] 5.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 5.1 item-route share cases, ui-literals and seam-sweep greps green — b858e4d
+- [x] 5.2 Deliberate breaks: literal colour in share-composer, item-route pattern reverted — each red then restored — b858e4d
+- [x] 5.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — b858e4d
 
 #### Manual
 
