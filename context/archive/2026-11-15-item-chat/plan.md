@@ -753,7 +753,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 #### Manual
 
 - [x] 1.6 [reviewer] One-transaction migration; no other track touched; readers never call openDatabase — aea263c
-- [ ] 1.7 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
+- [x] 1.7 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED — CI ci-local@8b4679d
 - [ ] 1.8 [human] Reinstall deploy/ and update the home pull script before the chat token; next backup and pull ok
 
 ### Phase 2: Core turn — adapter, context, guards and the run-active marker
@@ -783,7 +783,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 #### Manual
 
 - [x] 3.6 [reviewer] Fake env names absent from deploy/, Dockerfile and portal.env docs; e2e-query only via chatQueryFor — aea263c
-- [ ] 3.7 [reviewer] (CI at ship) image log has portal healthy under the server flags, the bundled Claude CLI line and ALL PASSED
+- [x] 3.7 [reviewer] (CI at ship) image log has portal healthy under the server flags, the bundled Claude CLI line and ALL PASSED — CI ci-local@8b4679d
 - [ ] 3.8 [human] Owner decision: allow CLAUDE_CODE_OAUTH_TOKEN in portal.env
 - [ ] 3.9 [human] After the reinstall add the token, restart the portal; portal_ready=yes
 - [ ] 3.10 [human] Measure portal memory during a live turn and set the smallest passing --memory in both flag sets
