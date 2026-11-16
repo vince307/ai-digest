@@ -5,6 +5,8 @@ export interface AnswerView {
   id: number;
   content: string;
   status: MessageStatusView;
+  /** The stored fixed word of how the answer ended (`auth`, `limit`, …), or null. */
+  reason: string | null;
 }
 
 export interface TurnView {

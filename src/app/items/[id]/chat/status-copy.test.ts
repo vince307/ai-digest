@@ -32,6 +32,13 @@ describe("statusLine", () => {
     }
     expect(STREAMING_LABEL).toBe("Generowanie odpowiedzi…");
   });
+
+  it("a saved answer the subscription refused keeps the token sentence (G2); other reasons stay generic", () => {
+    expect(statusLine("error", false, "auth")).toBe(TOKEN_REJECTED);
+    expect(statusLine("error", true, "error")).toBe(GENERIC_ERROR);
+    expect(statusLine("error", false, null)).toBe(GENERIC_ERROR);
+    expect(statusLine("paused", false, "auth")).toBe("Rozmowa wstrzymana.");
+  });
 });
 
 describe("live end copy", () => {

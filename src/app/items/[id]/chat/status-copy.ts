@@ -10,9 +10,10 @@ export const STREAMING_LABEL = "Generowanie odpowiedzi…";
 
 /**
  * The line under an answer in a given state, for the saved history and the live copy alike. A sentence about kept text
- * is only true when some text was kept.
+ * is only true when some text was kept. A saved answer the subscription refused (`reason` `auth`) keeps the G2 sentence
+ * the live turn announced, so a reload never turns it into the generic failure.
  */
-export function statusLine(status: AnswerStatus, hasContent: boolean): string | null {
+export function statusLine(status: AnswerStatus, hasContent: boolean, reason: string | null = null): string | null {
   switch (status) {
     case "stopped":
       return hasContent ? "Zatrzymano. Zachowano częściową odpowiedź." : "Zatrzymano.";
@@ -21,7 +22,7 @@ export function statusLine(status: AnswerStatus, hasContent: boolean): string | 
     case "paused":
       return hasContent ? "Rozmowa wstrzymana. Zachowano otrzymany tekst." : "Rozmowa wstrzymana.";
     case "error":
-      return "Nie udało się dokończyć odpowiedzi.";
+      return reason === "auth" ? TOKEN_REJECTED : GENERIC_ERROR;
     case "streaming":
       return STREAMING_LABEL;
     default:

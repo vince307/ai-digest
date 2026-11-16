@@ -45,7 +45,7 @@ export function chatProps(
         turns: view.turns.map((t) => ({
           id: t.user.id,
           question: t.user.content,
-          answers: t.versions.map((v) => ({ id: v.id, content: v.content, status: v.status })),
+          answers: t.versions.map((v) => ({ id: v.id, content: v.content, status: v.status, reason: v.reason })),
         })),
       },
       availability,
