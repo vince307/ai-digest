@@ -799,7 +799,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 #### Manual
 
 - [x] 4.4 [reviewer] DESIGN-GAP comments with change.md rows; no src/core import in client files — 46c721d
-- [ ] 4.5 [visual] Thread list, saved answers, versions, rename, no-context, disabled, run-active, paused — light and dark, 1280 and 400 px
+- [x] 4.5 [visual] Thread list, saved answers, versions, rename, no-context, disabled, run-active, paused — light and dark, 1280 and 400 px — d3d2cd5, reviews/visual-review.md
 
 ### Phase 5: Composer and streaming; seam sweep
 
@@ -812,7 +812,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 #### Manual
 
 - [x] 5.4 [reviewer] Seam sweep: AGENTS.md and runbook describe chat.db, marker, flags, fake guard; follow-ups with Trigger lines — 46c721d
-- [ ] 5.5 [visual] Empty thread with starters, draft, streaming, complete, stopped, error, paused — light and dark, 1280 and 400 px
+- [x] 5.5 [visual] Empty thread with starters, draft, streaming, complete, stopped, error, paused — light and dark, 1280 and 400 px — d3d2cd5, reviews/visual-review.md
 - [ ] 5.6 [human] First live turn in production streams and stops; no request_error line in ad-ops runs
 - [ ] 5.7 [human] Owner confirms the product defaults: budget, windows, allowed_warning pause, plain text, no delete, versions, model, DESIGN-GAP copy
 

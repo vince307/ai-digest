@@ -36,3 +36,13 @@ Trigger: the first `src/core/db/chat-migrations/0002_*.sql`, or any `chat.db` er
 - Third Warsaw time helper (`src/core/chat/guards.ts` `warsawClock`/`warsawMidnight` beside `src/core/status/format.ts` and `src/core/digest/week.ts`).
 
 Trigger: SDK upgrade (pin), S-05 (chat surface reused for sharing) for the rest
+
+## Visual-gate follow-ups (2026-11-16, `reviews/visual-review.md`)
+
+### F8 — chat copy wrinkles seen on screen
+
+- A paused answer with no text (a limit reply before any delta) reads „Rozmowa wstrzymana. Zachowano otrzymany tekst.” although nothing was kept (`message-list.tsx` `statusLine`, `chat-pane.tsx` `END_LINE`; screenshot `14-paused-live-*`). Drop the second sentence when `content` is empty; the same holds for `stopped`/`interrupted` with no text.
+- While streaming, „Generowanie odpowiedzi…” shows twice: under the live answer and beside „Zatrzymaj” (`chat-pane.tsx` `LiveAnswer`, `composer.tsx`; screenshot `08-streaming-*`). Keep one (the E2E specs use `.first()`).
+- „Zmień nazwę” opens the title field without moving focus into it (`thread-picker.tsx`); a keyboard user has to tab forward.
+
+Trigger: row 5.7 (owner confirms the DESIGN-GAP copy) or S-05
