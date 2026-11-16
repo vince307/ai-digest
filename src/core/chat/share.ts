@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,11 +50,11 @@ export { activeTurn, stopTurn };
 export async function runShareGeneration(env: Env, req: ShareRequest, emit: (e: ShareEvent) => void, deps: ShareDeps = {}): Promise<ShareResult> {
   const turn = beginTurn();
   if (!turn) {
-    logShare("busy", "busy", deps);
+    logShare("busy", "reason=busy", deps);
     return { state: "busy" };
   }
   try {
-    const words = { extra: "" };
+    const words = { extra: "", cause: "none" };
     const result = await execute(turn, env, req, (e) => {
       try {
         emit(e);
@@ -63,8 +62,8 @@ export async function runShareGeneration(env: Env, req: ShareRequest, emit: (e: 
         // the client is gone; the generation still ends and is stored
       }
     }, deps, words);
-    if (result.state === "finished") logShare(result.status === "draft" ? "draft" : "failed", `${result.reason ?? "none"}${words.extra}`, deps);
-    else if (result.state === "refused") logShare("refused", result.refusal, deps);
+    if (result.state === "finished") logShare(result.status === "draft" ? "draft" : "failed", `reason=${result.reason ?? "none"}${words.extra} cause=${words.cause}`, deps);
+    else if (result.state === "refused") logShare("refused", `reason=${result.refusal}`, deps);
     return result;
   } finally {
     clearTurn();
@@ -72,8 +71,8 @@ export async function runShareGeneration(env: Env, req: ShareRequest, emit: (e: 
 }
 
 /** One `portal: share_generate=<draft|failed|refused|busy> reason=<fixed word>` line: never a subject, text or error message. */
-function logShare(outcome: string, reason: string, deps: ShareDeps): void {
-  portalLog(`share_generate=${outcome}`, { detail: `reason=${reason}`, dedupKey: randomUUID() }, deps.log);
+function logShare(outcome: string, detail: string, deps: ShareDeps): void {
+  portalLog(`share_generate=${outcome}`, { detail, dedup: false }, deps.log);
 }
 
 function refuse(emit: (e: ShareEvent) => void, refusal: ShareRefusal, until?: Date): ShareResult {
@@ -85,14 +84,20 @@ function refuse(emit: (e: ShareEvent) => void, refusal: ShareRefusal, until?: Da
   return { state: "refused", refusal, ...(until ? { until } : {}) };
 }
 
-async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: ShareEvent) => void, deps: ShareDeps, words: { extra: string } = { extra: "" }): Promise<ShareResult> {
+async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: ShareEvent) => void, deps: ShareDeps, words: { extra: string; cause: string } = { extra: "", cause: "none" }): Promise<ShareResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
   // Both settlers are existence-gated: neither creates a file. A store that cannot be opened is a refusal.
   try {
     settleStale(env, startedAt);
+  } catch (e) {
+    portalLog("chat_db=error", { error: e }, deps.log);
+    return refuse(emit, "unavailable");
+  }
+  try {
     settleStaleShares(env, startedAt);
-  } catch {
+  } catch (e) {
+    portalLog("share_db=error", { error: e }, deps.log);
     return refuse(emit, "unavailable");
   }
 
@@ -107,7 +112,8 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
   let avail;
   try {
     avail = (deps.chatAvailability ?? chatAvailability)(env, item, startedAt, { claudeExecutable, fake, log: deps.log });
-  } catch {
+  } catch (e) {
+    portalLog("chat_db=error", { error: e }, deps.log);
     return refuse(emit, "unavailable");
   }
   if (avail.state !== "ok") return refuse(emit, avail.state, avail.until);
@@ -115,7 +121,8 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
   let view;
   try {
     view = readThread(env, req.threadId, startedAt);
-  } catch {
+  } catch (e) {
+    portalLog("chat_db=error", { error: e }, deps.log);
     return refuse(emit, "unavailable");
   }
   if (!view || view.thread.itemId !== req.itemId) return refuse(emit, "invalid");
@@ -168,10 +175,10 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
     outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
       expired = true;
       end(turn, "error", "error");
-      return { kind: "error", text, reason: "deadline" };
+      return { kind: "error", text, reason: "deadline", cause: "deadline" };
     });
   } catch (e) {
-    outcome = { kind: "error", text, reason: e instanceof Error ? e.name : "error" };
+    outcome = { kind: "error", text, reason: e instanceof Error ? e.name : "error", cause: "query_failed" };
   } finally {
     clearTimeout(maxTimer);
     clearInterval(poll);
@@ -183,6 +190,7 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
     return { state: "finished", status: "generation_failed", reason, shareId };
   };
 
+  words.cause = outcome.cause ?? "none";
   if (turn.end && (outcome.kind === "stopped" || outcome.kind === "error")) {
     const { reason } = turn.end;
     const result = fail(reason);
@@ -207,8 +215,8 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
     case "limit": {
       const until = outcome.resetsAt ?? new Date(clock().getTime() + FALLBACK_PAUSE_MS);
       words.extra = limitWords(outcome, until);
-      const result = fail("limit");
       setPause(env, until, "limit", clock());
+      const result = fail("limit");
       emit({ type: "paused", reason: "limit", until });
       return result;
     }

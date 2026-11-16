@@ -191,6 +191,40 @@ describe("createChatAgent", () => {
   });
 });
 
+describe("createChatAgent cause words", () => {
+  const exitError = (over: Record<string, unknown>) => Object.assign(new Error("Claude Code process exited: SECRET stderr a@b.pl"), over);
+  it.each<[string, Script, string]>([
+    ["complete", [init(), ok()], "none"],
+    ["api key source", [init("ANTHROPIC_API_KEY")], "api_key_source"],
+    ["rejected limit", [init(), limitEvent()], "rejected"],
+    ["assistant rate_limit", [init(), { type: "assistant", error: "rate_limit" }, failed()], "rate_limit"],
+    ["assistant rate_limit without a result", [init(), { type: "assistant", error: "rate_limit" }], "rate_limit"],
+    ["429 status", [init(), failed({ api_error_status: 429 })], "status_429"],
+    ["401 status", [init(), failed({ api_error_status: 401 })], "status_401"],
+    ["500 status", [init(), failed({ api_error_status: 500 })], "status_500"],
+    ["auth enum word", [init(), { type: "assistant", error: "authentication_failed" }, failed()], "authentication_failed"],
+    ["overloaded enum word", [init(), { type: "assistant", error: "overloaded" }, failed({ api_error_status: 529 })], "overloaded"],
+    ["not a valid enum word", [init(), { type: "assistant", error: "weird SECRET" }, failed()], "other"],
+    ["no result", [init()], "no_result"],
+    ["plain error", new Error("spawn SECRET failed"), "query_failed"],
+    ["exit code", exitError({ errorClass: "process_exited_nonzero", exitCode: 137 }), "exited_137"],
+    ["signal", exitError({ errorClass: "process_killed_by_signal", signal: "SIGKILL" }), "signal_SIGKILL"],
+    ["signal failing the pattern", exitError({ errorClass: "process_killed_by_signal", signal: "unknown" }), "query_failed"],
+    ["exit code not an integer", exitError({ errorClass: "process_exited_nonzero", exitCode: "137; rm" }), "query_failed"],
+  ])("%s", async (_n, script, cause) => {
+    const out = await setup([script]).ask();
+    expect(out.cause).toBe(cause);
+    expect(JSON.stringify(out.cause)).not.toMatch(/SECRET|@/);
+  });
+  it("stopped is none", async () => {
+    const c = new AbortController();
+    const q = fakeQuery([[init()]]);
+    const agent = createChatAgent({ query: q.fake, claudeExecutable: null, env: ENV });
+    c.abort();
+    expect((await agent({ systemPrompt: "S", prompt: "P", signal: c.signal, onDelta: () => {} })).cause).toBe("none");
+  });
+});
+
 describe("childEnv", () => {
   it("builds the five names from the portal env with tmpfs defaults", () => {
     const env = childEnv({ CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/p", SMTP_PASS: "s", ANTHROPIC_API_KEY: "k" });

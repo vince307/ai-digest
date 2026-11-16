@@ -335,7 +335,7 @@ describe("runChatTurn", () => {
       const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, c.emit, base({ agent: immediate("A"), log: { logError: (l: string) => lines.push(l) } }));
       expect(r).toEqual({ state: "refused", refusal: "unavailable" });
       expect(c.events).toEqual([{ type: "error", reason: "unavailable" }]);
-      expect(lines).toEqual(["portal: chat_turn=refused reason=unavailable"]);
+      expect(lines).toEqual(["portal: chat_db=error | Error DB_TOO_NEW", "portal: chat_turn=refused reason=unavailable"]);
     });
 
     it("a throw from chatAvailability is the same refusal", async () => {
@@ -360,11 +360,11 @@ describe("runChatTurn", () => {
       const warned: ChatAgent = async () => ({ kind: "complete", text: "A", reason: "", limitWarning: "five_hour" });
       await runChatTurn(env, { itemId: "v1", question: "TAJNE" }, collect().emit, base({ agent: warned, log }));
       const until = new Date(NOON.getTime() + 3600_000);
-      const rejected: ChatAgent = async () => ({ kind: "limit", text: "x", resetsAt: until, reason: "SECRET rate text", limitType: "seven_day" });
+      const rejected: ChatAgent = async () => ({ kind: "limit", text: "x", resetsAt: until, reason: "SECRET rate text", limitType: "seven_day", cause: "rejected" });
       await runChatTurn(env, { itemId: "v1", question: "TAJNE" }, collect().emit, base({ agent: rejected, log }));
       expect(lines).toEqual([
-        "portal: chat_turn=complete reason=none limit_status=allowed_warning limit_type=five_hour",
-        `portal: chat_turn=paused reason=limit limit_type=seven_day until=${until.toISOString()}`,
+        "portal: chat_turn=complete reason=none limit_status=allowed_warning limit_type=five_hour cause=none",
+        `portal: chat_turn=paused reason=limit limit_type=seven_day until=${until.toISOString()} cause=rejected`,
       ]);
     });
 
@@ -373,16 +373,53 @@ describe("runChatTurn", () => {
       const log = { logError: (l: string) => lines.push(l) };
       await runChatTurn(env, { itemId: "v1", question: "TAJNE-PYTANIE" }, collect().emit, base({ agent: immediate("TAJNA-ODPOWIEDZ"), log }));
       await runChatTurn(env, { itemId: "v1", question: "TAJNE-PYTANIE" }, collect().emit, base({ agent: immediate("TAJNA-ODPOWIEDZ"), log }));
-      const auth: ChatAgent = async () => ({ kind: "auth", text: "", reason: "auth" });
+      const auth: ChatAgent = async () => ({ kind: "auth", text: "", reason: "SECRET auth text", cause: "api_key_source" });
       await runChatTurn(env, { itemId: "v1", question: "Q" }, collect().emit, base({ agent: auth, log }));
       await runChatTurn(env, { itemId: "nope", question: "Q" }, collect().emit, base({ readItem: () => ({ state: "not_found" }) as ItemResult, log }));
       expect(lines).toEqual([
-        "portal: chat_turn=complete reason=none",
-        "portal: chat_turn=complete reason=none",
-        "portal: chat_turn=error reason=auth",
+        "portal: chat_turn=complete reason=none cause=none",
+        "portal: chat_turn=complete reason=none cause=none",
+        "portal: chat_turn=error reason=auth cause=api_key_source",
         "portal: chat_turn=refused reason=no_context",
       ]);
       expect(lines.join("\n")).not.toMatch(/TAJNE|TAJNA/);
+    });
+
+    it("a thrown agent and a missed deadline carry fixed causes, never the message", async () => {
+      const lines: string[] = [];
+      const log = { logError: (l: string) => lines.push(l) };
+      const boom: ChatAgent = async () => {
+        throw new Error("SECRET sentence a@b.pl");
+      };
+      await runChatTurn(env, { itemId: "v1", question: "Q" }, collect().emit, base({ agent: boom, log }));
+      expect(lines).toEqual(["portal: chat_turn=error reason=error cause=query_failed"]);
+      expect(lines.join("\n")).not.toMatch(/SECRET|@/);
+    });
+
+    it("a store error in chatAvailability is logged once with its code before the refusal", async () => {
+      const lines: string[] = [];
+      const log = { logError: (l: string) => lines.push(l) };
+      const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, collect().emit, base({
+        agent: immediate("A"),
+        log,
+        chatAvailability: () => {
+          throw Object.assign(new Error("SECRET path"), { code: "SQLITE_BUSY" });
+        },
+      }));
+      expect(r).toEqual({ state: "refused", refusal: "unavailable" });
+      expect(lines).toEqual(["portal: chat_db=error | Error SQLITE_BUSY", "portal: chat_turn=refused reason=unavailable"]);
+    });
+
+    it("the limit pause is stored even when finishing the message throws", async () => {
+      const until = new Date(NOON.getTime() + 3600_000);
+      const sabotage: ChatAgent = async () => {
+        const db = new Database(join(root, "data", "chat.db"));
+        db.exec("DROP TABLE messages");
+        db.close();
+        return { kind: "limit", text: "", resetsAt: until, reason: "r", limitType: "five_hour", cause: "rejected" };
+      };
+      await expect(runChatTurn(env, { itemId: "v1", question: "Q" }, collect().emit, base({ agent: sabotage }))).rejects.toThrow();
+      expect(readPause(env, NOON)).toEqual({ until: until.toISOString(), reason: "limit" });
     });
 
     it("logs busy for a second concurrent turn", async () => {

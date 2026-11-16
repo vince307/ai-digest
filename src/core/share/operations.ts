@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { beginSend, finishSend, readShare, saveDraft, settleStaleShares } from "../db/share";
 import { warsawDate } from "../digest/week";
 import { composeShareMail } from "../mail/share-mail";
@@ -52,7 +51,7 @@ export function warsawDayStart(now: Date): Date {
 
 /** `portal: share_send=<word> recipients=<n>`: a count and a fixed word, never an address, subject or body. */
 function logSend(outcome: string, count: number, deps: SendDeps, error?: unknown, extra = ""): void {
-  portalLog(`share_send=${outcome}`, { detail: `recipients=${count}${extra}`, ...(error !== undefined ? { error } : {}), dedupKey: randomUUID() }, deps.log);
+  portalLog(`share_send=${outcome}`, { detail: `recipients=${count}${extra}`, ...(error !== undefined ? { error } : {}), dedup: false }, deps.log);
 }
 
 function sourceOf(env: Env, itemId: string, now: Date, deps: SendDeps): Source | null {

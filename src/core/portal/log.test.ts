@@ -36,6 +36,11 @@ describe("portalLog", () => {
     portalLog("db=unavailable", {}, deps());
     expect(lines).toHaveLength(2);
   });
+  it("dedup: false logs every call and stores no key", () => {
+    for (let i = 0; i < 3; i++) portalLog("chat_turn=complete", { detail: "reason=none", dedup: false }, deps());
+    expect(lines).toHaveLength(3);
+    expect(seenSize()).toBe(0);
+  });
   it("different keys do not suppress each other; never throws", () => {
     portalLog("a", {}, deps());
     portalLog("b", {}, deps());

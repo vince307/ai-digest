@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   appendUserMessage,
@@ -286,7 +287,7 @@ describe("runShareGeneration", () => {
     const log = { logError: (l: string) => lines.push(l) };
     await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: immediate("Subject: Sekretny temat\nSekretna treść") }));
     await runShareGeneration(env, { itemId: "v1", threadId: 999, language: "en" }, collect().emit, base({ log, agent: never() }));
-    expect(lines).toEqual(["portal: share_generate=draft reason=none", "portal: share_generate=refused reason=invalid"]);
+    expect(lines).toEqual(["portal: share_generate=draft reason=none cause=none", "portal: share_generate=refused reason=invalid"]);
   });
 
   it("logs the limit words: a warning-complete draft and a rejected-paused generation carry exactly the fixed fields", async () => {
@@ -296,12 +297,47 @@ describe("runShareGeneration", () => {
     const warned: ChatAgent = async () => ({ kind: "complete", text: "Subject: S\nTekst", reason: "", limitWarning: "seven_day_opus" });
     await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: warned }));
     const until = new Date(NOON.getTime() + 3600_000);
-    const rejected: ChatAgent = async () => ({ kind: "limit", text: "", resetsAt: until, reason: "SECRET", limitType: "five_hour" });
+    const rejected: ChatAgent = async () => ({ kind: "limit", text: "", resetsAt: until, reason: "SECRET", limitType: "five_hour", cause: "rejected" });
     await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: rejected }));
     expect(lines).toEqual([
-      "portal: share_generate=draft reason=none limit_status=allowed_warning limit_type=seven_day_opus",
-      `portal: share_generate=failed reason=limit limit_type=five_hour until=${until.toISOString()}`,
+      "portal: share_generate=draft reason=none limit_status=allowed_warning limit_type=seven_day_opus cause=none",
+      `portal: share_generate=failed reason=limit limit_type=five_hour until=${until.toISOString()} cause=rejected`,
     ]);
+  });
+
+  it("a thrown agent logs cause=query_failed and a store error in chatAvailability logs share_db-free chat_db once", async () => {
+    const t = thread([["A", "complete"]]);
+    const lines: string[] = [];
+    const log = { logError: (l: string) => lines.push(l) };
+    const boom: ChatAgent = async () => {
+      throw new Error("SECRET sentence a@b.pl");
+    };
+    await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: boom }));
+    await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({
+      log,
+      agent: never(),
+      chatAvailability: () => {
+        throw Object.assign(new Error("SECRET"), { code: "SQLITE_BUSY" });
+      },
+    }));
+    expect(lines).toEqual([
+      "portal: share_generate=failed reason=error cause=query_failed",
+      "portal: chat_db=error | Error SQLITE_BUSY",
+      "portal: share_generate=refused reason=unavailable",
+    ]);
+  });
+
+  it("the limit pause is stored even when finishing the share throws", async () => {
+    const t = thread([["A", "complete"]]);
+    const until = new Date(NOON.getTime() + 3600_000);
+    const sabotage: ChatAgent = async () => {
+      const db = new Database(shareDb());
+      db.exec("DROP TABLE shares");
+      db.close();
+      return { kind: "limit", text: "", resetsAt: until, reason: "r", limitType: "five_hour", cause: "rejected" };
+    };
+    await expect(runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ agent: sabotage }))).rejects.toThrow();
+    expect(readPause(env, NOON)?.until).toBe(until.toISOString());
   });
 
   it("settles a stale generating row before the guard and a share is findable by latestShare", async () => {

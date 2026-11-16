@@ -7,11 +7,9 @@ import { addSource, removeSource, type AddResult, type RemoveResult } from "../.
 import { requireSession } from "../session";
 import type { SourceFormState } from "./types";
 
-let events = 0;
-
 /** One fixed-word line per result: never the input, a URL, a key or text from the network. Each result is an event, so no dedup. */
 function logEvent(event: string, detail: string): void {
-  portalLog(event, { detail, dedupKey: `${event}#${++events}` });
+  portalLog(event, { detail, dedup: false });
 }
 
 /** Longer than any channel or feed address: refused as invalid input before any parsing. */
