@@ -302,8 +302,9 @@ addSource(deps: SourceOpsDeps, input: string): Promise<AddResult>
 removeSource(deps: SourceOpsDeps, input: string): Promise<RemoveResult>
 // SourceOpsDeps: { root, env, fetch (YouTube), feedFetch (guarded by default from Phase 3; plain fetch until then), now? }
 ```
-`detail` never carries a key, a token or a URL with userinfo. Only `added`/`removed` write; every other result leaves
-`data/` as it was (no store, lock or temp file created).
+`detail` never carries a key, a token or a URL with userinfo. Only `added`/`removed` write the store; every other result
+creates no store, lock or temp file under `data/` (the existing `data/channels.json` handle cache may still be updated
+by a YouTube lookup made before a refusal, as `runAddSource` does today — it is the engine's cache, not the store).
 
 #### 4. CLI
 
@@ -357,17 +358,28 @@ Everything the page needs on the server, plus the SSRF guard both entries use.
 #### 1. Address policy and guarded fetch
 
 **File**: `src/core/net/address.ts` (new), `src/core/net/address.test.ts` (new), `src/core/blogs/guarded-fetch.ts`
-(new), `src/core/blogs/guarded-fetch.test.ts` (new), `src/core/sources/operations.ts` (default `feedFetch`)
+(new), `src/core/blogs/guarded-fetch.test.ts` (new), `src/core/blogs/feed-check.ts` + `feed-check.test.ts`
+(pass `BlockedAddressError` through), `src/core/sources/operations.ts` (default `feedFetch`)
 
 **Intent**: Refuse non-public destinations for the add check in the CLI and the portal (one operation).
 
 **Contract**: `isBlockedAddress(ip: string): boolean` — true for 0.0.0.0/8, 10/8, 100.64/10, 127/8, 169.254/16,
 172.16/12, 192.0.0/24, 192.168/16, 198.18/15, 224/4, 240/4, `::`, `::1`, fc00::/7, fe80::/10, ff00::/8 and the
-IPv4-mapped/compatible forms of blocked IPv4. `createGuardedFetch({ isBlocked = isBlockedAddress, lookup = dns.lookup,
-maxRedirects = 5 }) → typeof fetch` (GET only; per hop: http(s) only, literal IP checked, `lookup` hook refuses if any
-answer is blocked, 3xx followed manually). A refusal throws `BlockedAddressError`, which `addSource` maps to
-`refused/blocked_address`. Tests use a local `http.createServer` on 127.0.0.1 and inject `isBlocked`/`lookup` for the
-allowed path and for a redirect to a blocked host (no real network, no DNS outside the injected lookup).
+IPv4-mapped/compatible forms of blocked IPv4 **in both spellings** (`::ffff:127.0.0.1` and the hex form
+`::ffff:7f00:1`, which is what WHATWG `URL` turns `http://[::ffff:127.0.0.1]/` into), plus a blocked IPv4 embedded in
+NAT64 `64:ff9b::/96` or 6to4 `2002::/16`; an unparsable address counts as blocked. `createGuardedFetch({ isBlocked =
+isBlockedAddress, lookup = dns.lookup, maxRedirects = 5 }) → typeof fetch` (GET only; per hop: http(s) only, literal IP
+checked — `URL.hostname` brackets stripped first, `[::1]` → `::1` — `lookup` hook refuses if any answer is blocked,
+3xx followed manually). The hook honours `options.all` (Node 22 dials with `autoSelectFamily`, which asks for an
+array; answering a single address there fails the connection) and filters nothing silently: one blocked answer refuses
+the hop. Each request uses its own `http.Agent`/`https.Agent` (never the global agent), so `NODE_USE_ENV_PROXY` or a
+proxy env can never route the check through a proxy that would dial the target instead of the guard. A refusal throws
+`BlockedAddressError`; `checkFeed` (`src/core/blogs/feed-check.ts`) **rethrows it unchanged** (today its `catch` wraps
+every fetch error into a plain `Error("feed request failed …")`, which would turn a refusal into `temporary`), and
+`addSource` maps it to `refused/blocked_address`. Tests use a local `http.createServer` on 127.0.0.1 and inject
+`isBlocked`/`lookup` for the allowed path and for a redirect to a blocked host (no real network, no DNS outside the
+injected lookup); address cases include `[::1]`, `[::ffff:7f00:1]`, `[::ffff:a9fe:a9fe]` (metadata) and `0.0.0.0`
+as URLs, not only as bare strings.
 
 #### 2. Server Actions
 
@@ -408,10 +420,12 @@ drops them, invisible, not breaking); a local, E2E or visual portal never reache
 
 #### Automated Verification:
 
-- New Vitest cases green: address table (every range above, public v4/v6 allowed); guarded fetch (literal 127.0.0.1
-  refused with no request reaching the local server; a host whose injected lookup answers public+private refused; a
+- New Vitest cases green: address table (every range above incl. hex-form IPv4-mapped, NAT64/6to4 embedding, public
+  v4/v6 allowed); guarded fetch (literal 127.0.0.1 and `[::ffff:7f00:1]` refused with no request reaching the local
+  server; a host whose injected lookup answers public+private refused, also when called with `{ all: true }`; a
   redirect from an allowed host to a blocked one refused on the second hop; > 5 redirects refused; allowed path
-  returns status and body); actions (no session → no operation call and no write; each result → state + one log line;
+  returns status and body); `checkFeed` passes `BlockedAddressError` through and `addSource` returns
+  `refused/blocked_address` for it (not `temporary`); actions (no session → no operation call and no write; each result → state + one log line;
   no key → `unavailable` without fetch); readiness (`sources_channels=` both values, `ready` unchanged); ad-ops filter
   keeps the two events; `portal-local.sh` drops the key
 - Deliberate breaks, each red then restored: delete `requireSession()` from `removeSourceAction` → its no-session case
@@ -495,7 +509,9 @@ still reach the next digest” note in the dialog) with a comment and a `change.
 `portal: source_*` events, `sources_channels=`, the key as an owner option in `portal.env`; § 17 restore puts the
 snapshot `sources.yaml` at `root/data/sources.yaml` (or deletes a stale one) so it is not shadowed; § 13: during a
 rollback add or remove sources only after roll-forward (the previous image writes `<root>/sources.yaml`, later
-shadowed). Follow-ups with `Trigger:` lines: channels.json pruning, feed autodiscovery (re-deferred), collector-side
+shadowed), and the previous image's nightly snapshots carry the pre-switch list (Migration Notes (2)), so a § 17
+restore picks a snapshot from outside the rollback window; § 7: after the switch a hand edit of `root/sources.yaml`
+is ignored (the store wins). Follow-ups with `Trigger:` lines: channels.json pruning, feed autodiscovery (re-deferred), collector-side
 SSRF, enable toggle.
 
 **Contract**: section headings unchanged; `rg -n "sources.yaml" deploy/README.md AGENTS.md` shows only intended text.
@@ -555,7 +571,12 @@ fixture, and E2E must never reach a real feed or YouTube).
 `<root>/sources.yaml` only for the removal spec; no other spec's expectation depends on its presence (named-row
 assertions; `items-expected.ts` excludes it from any full-list comparison).
 
-**Contract**: seed still writes only `<root>/sources.yaml` (the fallback path).
+**Contract**: seed still writes only `<root>/sources.yaml` (the fallback path), and first removes any
+`<root>/data/sources.yaml` and `<root>/data/sources.yaml.lock` left by an earlier run in a reused `AI_DIGEST_E2E_DIR`
+(item-chat impl-review F9 class: state left in the E2E root), so every run starts on the root fallback.
+`portal-sources.spec.ts` `test.beforeAll` reads `/api/health/ready` and requires `sources_channels=disabled` before any
+add test (item-chat impl-review F3 pattern: a reused local server on 3102 may carry `YOUTUBE_API_KEY`; the guard lives
+in the spec because `reuseExistingServer` belongs to `/10x-e2e-setup`).
 
 #### 2. Specs
 
@@ -616,8 +637,15 @@ for a re-read and a write (milliseconds). The page reads one small YAML file and
 
 No database migration. The switch is the first successful add/remove: it writes `data/sources.yaml` from the
 effective file; `<root>/sources.yaml` is never written again by new code. Rollback: the previous image reads only
-`<root>/sources.yaml` (the pre-switch list); edits made since reappear on roll-forward. Restore: runbook § 17 puts the
-snapshot `sources.yaml` at `root/data/sources.yaml`.
+`<root>/sources.yaml` (the pre-switch list); edits made since reappear on roll-forward. Exact consequences while the
+previous image runs: (1) `fetch` collects the pre-switch list and prunes `source_health` rows of portal-added sources
+(they read „Jeszcze nie sprawdzono” again after roll-forward until the next fetch); (2) its nightly `backup` snapshots
+`<root>/sources.yaml`, so snapshots taken during a rollback carry the **pre-switch** list, not the store —
+`data/sources.yaml` stays on disk untouched, but restoring such a snapshot per § 17 would write the stale list into
+`root/data/sources.yaml`; (3) its portal shows the pre-switch list; (4) a previous-image `add-source` writes the root
+file, shadowed after roll-forward. Runbook § 13 (Phase 4 seam sweep) says: no source edits during a rollback, and
+prefer a snapshot older than the rollback or newer than the roll-forward for a § 17 restore. No data is lost by the
+rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `root/data/sources.yaml`.
 
 ## References
 
@@ -634,6 +662,12 @@ snapshot `sources.yaml` at `root/data/sources.yaml`.
   server flags; the server directory is `install -o 1000`); the first production add (`[human]`) confirms it.
 - A previous-image `add-source` during a rollback writes the root file, shadowed after roll-forward (runbook note).
 - The guard's address list is static; a new reserved range needs a code change.
+- Phase 3 is the largest `tdd` phase (guard + actions + readiness + ops filter + `portal-local.sh`). Its natural split
+  point is § 1 (address policy + guarded fetch, pure `src/core`, no UI): if the phase agent nears its context limit
+  after § 1 is green, it writes the handoff and returns `NEEDS_CONTINUATION` without committing a partial phase; the next
+  agent continues with §§ 2–4 and commits the phase once (plan-review F6).
+- Snapshots taken while the previous image runs after a rollback carry the pre-switch list (Migration Notes (2));
+  runbook § 13/§ 17 say which snapshot to restore (plan-review F3).
 
 ## Autonomous decisions
 
