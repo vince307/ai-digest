@@ -1,7 +1,7 @@
 ---
 change_id: item-chat
 title: Rozmowa z asystentem AI o materiale z zapisanymi wątkami
-status: implemented
+status: impl_reviewed
 created: 2026-11-15
 updated: 2026-11-16
 archived_at: null
@@ -130,3 +130,4 @@ opens the new track/table).
 | 6 | `message-list.tsx` | regenerated answers | „Poprzednie wersje (n)” disclosure, no version switcher |
 | 7 | `thread-picker.tsx` | thread controls | „Zmień nazwę”, „Przypięty”, „Brak zapisanych wątków.”, title error „Tytuł musi mieć od 1 do 80 znaków.” |
 | 8 | `chat-pane.tsx` | layout of the pane (board has no chat screen) and refusal copy | pane beside the item at `xl` (token `--container-chat`), stacked below; „Rozmowa niedostępna: portal nie ma dostępu do subskrypcji.”, „Rozmowa wstrzymana: biegnie przebieg z harmonogramu.”, „… przed zaplanowanym przebiegiem (do HH:MM).”, „… limit subskrypcji (do HH:MM).”, „Dzisiejszy limit rozmów wykorzystany.”, „Brak gotowego kontekstu” |
+| 9 | `composer.tsx`, `message-list.tsx`, `chat-pane.tsx` (Phase 5, added by the impl-review) | composer and generation wording | „Twoje pytanie”, „Propozycje pytań”, „Wyślij”, „Wygeneruj ponownie” (SCREENS.md: “Regenerate”), heading „Limit rozmów”, announcements „Odpowiedź gotowa.”, „Generowanie zatrzymane.”, „Rozmowa wstrzymana.”, „Połączenie przerwane.” |

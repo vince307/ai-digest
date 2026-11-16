@@ -752,7 +752,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Manual
 
-- [ ] 1.6 [reviewer] One-transaction migration; no other track touched; readers never call openDatabase
+- [x] 1.6 [reviewer] One-transaction migration; no other track touched; readers never call openDatabase — aea263c
 - [ ] 1.7 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED
 - [ ] 1.8 [human] Reinstall deploy/ and update the home pull script before the chat token; next backup and pull ok
 
@@ -767,8 +767,8 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Manual
 
-- [ ] 2.5 [reviewer] No API-key read beyond presence, no secret printed, no loop on limit or auth; chat.md Polish and fenced
-- [ ] 2.6 [reviewer] Quiet windows match the timer files
+- [x] 2.5 [reviewer] No API-key read beyond presence, no secret printed, no loop on limit or auth; chat.md Polish and fenced — aea263c
+- [x] 2.6 [reviewer] Quiet windows match the timer files — aea263c
 
 ### Phase 3: Server surface — route, actions, packaging, readiness and image smoke
 
@@ -782,7 +782,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Manual
 
-- [ ] 3.6 [reviewer] Fake env names absent from deploy/, Dockerfile and portal.env docs; e2e-query only via chatQueryFor
+- [x] 3.6 [reviewer] Fake env names absent from deploy/, Dockerfile and portal.env docs; e2e-query only via chatQueryFor — aea263c
 - [ ] 3.7 [reviewer] (CI at ship) image log has portal healthy under the server flags, the bundled Claude CLI line and ALL PASSED
 - [ ] 3.8 [human] Owner decision: allow CLAUDE_CODE_OAUTH_TOKEN in portal.env
 - [ ] 3.9 [human] After the reinstall add the token, restart the portal; portal_ready=yes
@@ -798,7 +798,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Manual
 
-- [ ] 4.4 [reviewer] DESIGN-GAP comments with change.md rows; no src/core import in client files
+- [x] 4.4 [reviewer] DESIGN-GAP comments with change.md rows; no src/core import in client files — 46c721d
 - [ ] 4.5 [visual] Thread list, saved answers, versions, rename, no-context, disabled, run-active, paused — light and dark, 1280 and 400 px
 
 ### Phase 5: Composer and streaming; seam sweep
@@ -811,7 +811,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Manual
 
-- [ ] 5.4 [reviewer] Seam sweep: AGENTS.md and runbook describe chat.db, marker, flags, fake guard; follow-ups with Trigger lines
+- [x] 5.4 [reviewer] Seam sweep: AGENTS.md and runbook describe chat.db, marker, flags, fake guard; follow-ups with Trigger lines — 46c721d
 - [ ] 5.5 [visual] Empty thread with starters, draft, streaming, complete, stopped, error, paused — light and dark, 1280 and 400 px
 - [ ] 5.6 [human] First live turn in production streams and stops; no request_error line in ad-ops runs
 - [ ] 5.7 [human] Owner confirms the product defaults: budget, windows, allowed_warning pause, plain text, no delete, versions, model, DESIGN-GAP copy
@@ -826,4 +826,4 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 #### Manual
 
-- [ ] 6.4 [reviewer] Specs assert inside the chat pane; seed leaves other specs intact; no real token or network
+- [x] 6.4 [reviewer] Specs assert inside the chat pane; seed leaves other specs intact; no real token or network — 46c721d
