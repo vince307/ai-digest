@@ -39,6 +39,7 @@ function stateBlock(a: AvailabilityView): { title: string; text: string } | null
   }
 }
 
+// DESIGN-GAP 9: SCREENS.md asks for one announcement of completion/stop/error; the sentences are the run's proposal.
 const END_ANNOUNCEMENT: Record<LiveEnd, string> = {
   done: "Odpowiedź gotowa.",
   stopped: "Generowanie zatrzymane.",
@@ -113,7 +114,14 @@ export function ChatPane({ itemId, threads, selected, availability }: ChatPanePr
 
   return (
     <Card title="Rozmowa" id="chat" className="space-y-4">
-      <ThreadPicker itemId={itemId} threads={threads} selected={selected} announce={setStatus} busy={streaming} />
+      <ThreadPicker
+        itemId={itemId}
+        threads={threads}
+        selected={selected}
+        announce={setStatus}
+        busy={streaming}
+        canCreate={availability.state !== "disabled"}
+      />
       {selected ? (
         turns.length > 0 ? (
           <MessageList

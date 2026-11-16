@@ -53,6 +53,7 @@ export function MessageList({
               <div>
                 <p className="text-small font-semibold text-text-muted">Claude</p>
                 <Answer answer={current} />
+                {/* DESIGN-GAP 9: SCREENS.md says “Regenerate”; „Wygeneruj ponownie” is the run's wording. */}
                 {onRegenerate && index === turns.length - 1 && current.status !== "streaming" && (
                   <Button type="button" variant="ghost" className="min-h-11" onClick={() => onRegenerate(turn.id)}>
                     Wygeneruj ponownie

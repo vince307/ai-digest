@@ -9,6 +9,13 @@ import { SEED_CHAT, SEED_ITEMS } from "./support/seed-constants";
 
 test.describe.configure({ mode: "serial" });
 
+// Subscription guard: a reused server (`reuseExistingServer` outside CI) never went through `portal-local.sh`, so it
+// could carry a real token. Every chat turn below needs the scripted fake; anything else stops the suite here.
+test.beforeAll(async ({ request }) => {
+  const res = await request.get("/api/health/ready");
+  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake$/m);
+});
+
 const READY = SEED_ITEMS.claimedThisYear.id;
 const FINAL_WORDS = "Koniec odpowiedzi.";
 const FIRST_WORDS = "To jest przykładowa";

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,10 +7,12 @@ vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/core/status/items", () => ({ itemExists: vi.fn(() => "yes") }));
 vi.mock("@/core/chat/active-turn", () => ({ stopTurn: vi.fn(() => true) }));
+vi.mock("@/core/chat/guards", () => ({ chatMode: vi.fn(() => "enabled") }));
 
 import { requireSession } from "@/app/session";
 import { closeChatDbs, createThread, listThreads, readThread } from "@/core/db/chat";
 import { stopTurn } from "@/core/chat/active-turn";
+import { chatMode } from "@/core/chat/guards";
 import { itemExists } from "@/core/status/items";
 import { revalidatePath } from "next/cache";
 import { createThreadAction, renameThreadAction, setPinnedAction, stopTurnAction } from "./actions";
@@ -27,6 +29,7 @@ beforeEach(() => {
   process.env.AI_DIGEST_ROOT = root;
   vi.mocked(requireSession).mockResolvedValue({ name: "s", value: "t", secure: false });
   vi.mocked(itemExists).mockReturnValue("yes");
+  vi.mocked(chatMode).mockReturnValue("enabled");
 });
 afterEach(() => {
   closeChatDbs();
@@ -58,6 +61,13 @@ describe("thread actions", () => {
     vi.mocked(itemExists).mockReturnValue("no");
     expect(await createThreadAction(ID)).toEqual({ ok: false, reason: "not_found" });
     expect(listThreads(env(), ID)).toEqual([]);
+  });
+
+  it("createThreadAction refuses while chat is disabled and never creates chat.db (old backup scripts refuse it)", async () => {
+    vi.mocked(chatMode).mockReturnValue("disabled");
+    expect(await createThreadAction(ID)).toEqual({ ok: false, reason: "unavailable" });
+    expect(existsSync(join(root, "data", "chat.db"))).toBe(false);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("renameThreadAction trims the title and keeps 1 to 80 characters", async () => {

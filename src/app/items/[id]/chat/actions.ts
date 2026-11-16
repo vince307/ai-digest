@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { stopTurn } from "../../../../core/chat/active-turn";
+import { chatMode } from "../../../../core/chat/guards";
 import { createThread, readThread, renameThread, setPinned } from "../../../../core/db/chat";
 import { itemIdFromParam } from "../../../../core/status/item-query";
 import { itemExists } from "../../../../core/status/items";
 import { requireSession } from "../../../session";
 
-export type ThreadActionResult = { ok: true; threadId?: number } | { ok: false; reason: "invalid_title" | "not_found" };
+export type ThreadActionResult =
+  { ok: true; threadId?: number } | { ok: false; reason: "invalid_title" | "not_found" | "unavailable" };
 
 const TITLE_MAX = 80;
 const NEW_TITLE = "Nowy wątek";
@@ -15,6 +17,9 @@ const NEW_TITLE = "Nowy wątek";
 // Every action is the thin edge of the core: the session first (FR-015, Data access layer), then the store function.
 export async function createThreadAction(itemId: string): Promise<ThreadActionResult> {
   await requireSession();
+  // `chat.db` is created only once chat can run: a snapshot carrying it is refused by the backup publisher and the
+  // home pull script installed before the reinstall (runbook § 15, § 17), so a disabled chat writes nothing.
+  if (chatMode(process.env) === "disabled") return { ok: false, reason: "unavailable" };
   const id = itemIdFromParam(itemId);
   if (id === null || itemExists(process.env, id, new Date()) !== "yes") return { ok: false, reason: "not_found" };
   const threadId = createThread(process.env, id, NEW_TITLE, new Date());

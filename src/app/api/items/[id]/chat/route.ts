@@ -62,6 +62,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const cookie = await readSessionCookie();
   if (cookie === null || cookie.value === "" || !hasSession(process.env, cookie.value))
     return json(401, "unauthorized");
+  // CSRF: the session cookie is SameSite=Lax, which a sibling subdomain still counts as same-site. A JSON content
+  // type cannot be sent cross-origin without a CORS preflight this route never answers, so only the portal's own
+  // page can start a turn (Server Actions get the same guarantee from Next's Origin check).
+  if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json"))
+    return json(415, "unsupported_media_type");
 
   const itemId = itemIdFromParam((await ctx.params).id);
   if (itemId === null) return json(404, "not_found");

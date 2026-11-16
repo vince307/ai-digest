@@ -20,6 +20,7 @@ const call = (body: unknown, init: { signal?: AbortSignal; raw?: string } = {}) 
   POST(
     new Request("http://127.0.0.1/api/items/x/chat", {
       method: "POST",
+      headers: { "content-type": "application/json" },
       body: init.raw ?? JSON.stringify(body),
       signal: init.signal,
     }),
@@ -86,9 +87,22 @@ describe("POST /api/items/[id]/chat", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("answers 404 for a malformed item id", async () => {
+  it("answers 415 to a body that is not JSON-typed (a cross-site form post) and starts no turn", async () => {
     const res = await POST(
       new Request("http://127.0.0.1/x", { method: "POST", body: JSON.stringify({ question: "Co?" }) }),
+      { params: Promise.resolve({ id: ID }) },
+    );
+    expect(res.status).toBe(415);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for a malformed item id", async () => {
+    const res = await POST(
+      new Request("http://127.0.0.1/x", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question: "Co?" }),
+      }),
       {
         params: Promise.resolve({ id: "../etc" }),
       },

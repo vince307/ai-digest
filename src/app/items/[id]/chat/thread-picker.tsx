@@ -12,6 +12,7 @@ import type { SelectedThreadView, ThreadSummaryView } from "./types";
 const ERRORS = {
   invalid_title: "Tytuł musi mieć od 1 do 80 znaków.",
   not_found: "Nie znaleziono wątku.",
+  unavailable: "Rozmowa niedostępna: portal nie ma dostępu do subskrypcji.",
 } as const;
 
 export function ThreadPicker({
@@ -20,6 +21,7 @@ export function ThreadPicker({
   selected,
   announce,
   busy = false,
+  canCreate = true,
 }: {
   itemId: string;
   threads: ThreadSummaryView[];
@@ -27,6 +29,8 @@ export function ThreadPicker({
   announce: (message: string) => void;
   /** A reply is streaming: switching or creating threads waits for Stop or the end. */
   busy?: boolean;
+  /** False while chat is disabled: a new thread would create `chat.db` before the server can back it up. */
+  canCreate?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -112,7 +116,7 @@ export function ThreadPicker({
           <Button
             type="button"
             variant="outline"
-            disabled={pending || busy}
+            disabled={pending || busy || !canCreate}
             className="min-h-11"
             onClick={() => run(() => createThreadAction(itemId), "Utworzono nowy wątek.")}
           >
