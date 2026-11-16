@@ -8,8 +8,8 @@ Written by the visual-gate step of run `2026-11-15-obsfix4-s04-s06-s05`. The gat
 |---|---|
 | Branch | `feat/portal-sources`, cut from `main` at `c538ca8` |
 | Commits | change identity … review fix `1c175cc`, review docs `d5ae549`, visual fix `562292a`, plus this step's docs commit `docs(portal-sources): bramka wizualna` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-15-obsfix4-s04-s06-s05/run-log.md (ship step) |
+| `change.md` status | `impl_reviewed` → `archived` by `/10x-archive` in the ship step |
 | `## Progress` rows remaining | 9: 1.6 and 3.5 `[reviewer] (CI at ship)`; 3.6, 3.7, 3.8, 4.7, 4.8, 4.9, 4.10 `[human]` |
 | Working tree | clean after the docs commit |
 
@@ -43,7 +43,7 @@ Contract baseline (main `c538ca8`): Vitest 90 files / 2003 tests, e2e 33.
 
 ## 4. Next command
 
-`/10x-archive portal-sources` then ship.
+none — shipped
 
 ## 5. Open
 
@@ -60,6 +60,8 @@ Contract baseline (main `c538ca8`): Vitest 90 files / 2003 tests, e2e 33.
 - Deferred, in `follow-ups/review-fixes.md`: #7 stale-lock race in `withSourcesLock`; #8 E2E dialog assertion; #9 extra reserved ranges in `isBlockedAddress`; #10 `invalid_entry` mapping in `addSource`; #11 portal seams; items 1–6 as before (#3 collector-side SSRF).
 
 ## 6. Autonomous decisions
+
+- **Archived with 7 open `[human]` rows** (3.6–3.8, 4.7–4.10) and the two `[reviewer] (CI at ship)` rows (ticked from the ship CI logs after the archive): the `[human]` rows are a post-run checklist for the owner, listed in the PR's „Dla właściciela produktu”, not a blocker (step prompt). Would change: a row that the code cannot ship without — none (blogs work without the key; channels are gated with a visible reason).
 
 - **Playwright, not Claude-in-Chrome**: Chrome's screenshot tool cannot write the PNG files the gate commits (same as the `item-chat` gate). Would change: a Chrome tool that saves files.
 - **V1 fixed in the slice**: misaligned destructive buttons on a list built for removal are a real defect, and the fix is one component with no change to the dashboard. Rejected: a follow-up. Would change: the owner preferring the wrapped layout.
