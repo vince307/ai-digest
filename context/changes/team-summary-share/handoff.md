@@ -1,56 +1,54 @@
 # Handoff — `team-summary-share` (slice S-05)
 
-Written by the `/10x-tdd` Phase 3 step of run `2026-11-15-obsfix4-s04-s06-s05`: Phase 3 (generation: prompt, input builder, operation,
-SSE route, E2E fake, `share_generate` line) is committed as `b17a440`, rows 3.1–3.4 ticked. `createShare` sits after every refusal, so a
-refused generation creates neither `chat.db` nor `share.db`.
+Written by the `/10x-tdd` Phase 4 step of run `2026-11-15-obsfix4-s04-s06-s05`: Phase 4 (rules, share mail, send/save/preview operations,
+Server Actions, Slack converter) is committed as `c4c8d84`, rows 4.1-4.3 ticked. Phase 5 is `Driver: impl`: the page must call only these
+actions and import nothing from `src/core` in client files.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/team-summary-share` (from `main` at `6f421de`) |
-| Commits | Phase 1 `803996d`, Phase 2 `24fba59`, Phase 3 `b17a440`; this handoff in the next commit |
+| Commits | Phase 1 `803996d`, Phase 2 `24fba59`, Phase 3 `b17a440`, Phase 4 `c4c8d84`; this handoff in the next commit |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 23 (`grep -c '^- \[ \]' plan.md`); Phase 3 left: 3.5, 3.6 ([reviewer]) |
+| `## Progress` rows remaining | 20 (`grep -c '^- \[ \]' plan.md`); Phase 4 left: 4.4 [reviewer], 4.5 [human] |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/prompts/share.md` | Polish share prompt: `Subject:` first line, four sections EN/PL, task line `Zadanie: podsumowanie dla zespołu (<en\|pl>)` |
-| `src/core/chat/context.ts` | new `itemContextParts(item)` (the item block, shared) and exported `fenceSafe`; `buildChatInput` behaviour unchanged |
-| `src/core/chat/share-input.ts` (+ test) | `completeAnswers(turns)` (newest `complete` per question), `buildShareInput`, `parseShareReply`, `ShareContextError`, `SHARE_SUBJECT_MAX` |
-| `src/core/chat/share.ts` (+ test) | `runShareGeneration(env, {itemId, threadId, language}, emit, deps)`; `ShareDeps = TurnDeps`; events `meta{shareId,turnId}`, `delta`, `done{shareId}`, `paused`, `stopped`, `error`; `ShareResult`; line `portal: share_generate=<draft\|failed\|refused\|busy> reason=<word>` |
-| `src/app/api/items/[id]/share/route.ts` (+ test) | `POST {threadId, language}`: session first, JSON content type (415), 4 KiB cap (413), 404 bad id, 400 body; SSE frames of fixed words |
-| `src/core/chat/e2e-query.ts` (+ `query-source.test.ts`) | the fake answers a prompt ending in the task line with a subject and four sections in chunks (en or pl); chat reply unchanged |
-| `next.config.ts`, `scripts/image-smoke.sh` | `share.md` in `outputFileTracingIncludes`; the share-track smoke line also requires `/app/src/core/prompts/share.md` |
+| `src/core/share/rules.ts` (+ test) | `RECIPIENTS_MAX` 10, `SENDS_PER_DAY` 10, `SUBJECT_MAX` 200, `MARKDOWN_MAX` 32000; `parseRecipients` (CR/LF/NUL refused before splitting), `checkSubject`, `checkMarkdown` |
+| `src/core/mail/share-mail.ts` (+ test), `src/core/mail/smtp.ts` | `composeShareMail` (own markdown-it, `html: false`, eyebrow EN/PL DESIGN-GAP); `MailTransport.sendMail` accepts `to: string \| string[]` |
+| `src/core/share/operations.ts` (+ test) | `sendShare`, `saveShareDraft`, `previewShare`, `warsawDayStart`; `SendResult`; line `portal: share_send=<sent\|failed\|uncertain\|refused\|cap\|busy> recipients=<n>` |
+| `src/app/items/[id]/share/actions.ts` (+ test) | `saveDraftAction`, `previewAction`, `sendAction`: `requireSession` first; item id via `itemIdFromParam`; source read server-side |
+| `src/lib/copy-for-slack.ts`, `src/lib/share-text.ts` (+ tests) | pure client-safe `copyForSlack` (markdown-it tokens) and `withSource` (also used by the mail) |
+| `vitest.config.ts` | `include` gains `src/lib/**/*.test.ts` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/team-summary-share` |
-| RED (stub first) | route test against a 501 stub: `AssertionError: expected 501 to be 401 // Object.is equality` (and `501 to be 415`); `share-input.test.ts`: `AssertionError: expected error to be instance of ShareContextError` (rest threw `not implemented`); `share.test.ts` on stubs threw `not implemented` |
-| `vitest run` | baseline 100 files / 2229 -> 103 files / 2278 (+3 files, +49 tests), all green |
-| Deliberate breaks (each red, restored) | `createShare` before the guard: 7 `share.test.ts` cases red incl. disabled, API key, run-active, foreign thread, `no_answer` and budget (meta-check: those cases assert on the real filesystem for `chat.db`/`share.db`, so they prove the creation order); `completeAnswers` including stopped answers: 2 input cases and the `no_answer` case red; route session check removed: both 401 cases red |
+| RED (stubs first) | all 32 new cases red on stubs (`Error: not implemented`); first assertion RED during GREEN: `AssertionError: expected '<https://x.com/p?q=1%7C2|a¦b> and [ba…' to be '<https://x.com/p?q=1%7C2|a¦b> and bad'` (markdown-it never parses a `javascript:` link, so it stays inert text; test corrected to say so) |
+| `vitest run` (sandbox off) | baseline 103 files / 2278 -> 109 files / 2310 (+6 files, +32 tests), all green; `vitest list src/lib` collects the 4 lib tests |
+| Deliberate breaks (each red, restored) | `beginSend` status guard dropped: first run left the concurrent case GREEN (meta-check: `sendShare`'s own `sending` precheck masked it), so the precheck was removed and the database transition alone guards; re-break: concurrent, lost-reply-resend and stale-`sending` cases red plus 2 `share.test.ts` cases; CR/LF/NUL check dropped: 4 cases red (rules + operations header cases); `src/lib/**` removed from `include`: `vitest run src/lib` -> `No test files found` |
 | `pnpm lint && pnpm format:check` | clean |
 | `next typegen && tsc --noEmit`, `pnpm build` | clean |
-| `scripts/portal-local.sh smoke 3100` | `portal-local: ok` |
-| E2E (full, `Full e2e in phase gate: yes`) | baseline 41 -> 41 passed (+0; the share UI is Phase 5/6) |
-| `docker build --platform linux/amd64 -t ai-digest:local .` + `scripts/image-smoke.sh ai-digest:local` | `PASS: portal image carries the share track` (now incl. `share.md`), `PASS: backup in the image: share.db snapshotted when present`, `ALL PASSED` |
-| Ports 3100-3103 | free after |
+| `scripts/portal-local.sh smoke 3100` | `portal-local: ok`; port free after |
+| E2E | skipped: `Full e2e in phase gate: no` (the page is Phase 5/6); impl-review and CI run the full suite |
 
 ## 4. Next command
 
-`/10x-tdd team-summary-share phase 4` (Phase 4, `Driver: tdd`)
+`/10x-implement team-summary-share phase 5` (Phase 5, `Driver: impl`)
 
 ## 5. Open
 
 - [human] rows (post-merge checklist): 2.7 reinstall `deploy/` + copy `ai-digest-pull.sh` before the chat token; 4.5 product values; 5.7 DESIGN-GAP copy, route, auto-start, layout (also DESIGN-GAP 10); 5.8 live generation + send.
 - [reviewer] rows: 1.5, 1.6, 2.5, 2.6 (CI), 3.5, 3.6 (CI), 4.4, 5.4, 5.5 (seam sweep), 6.3. [visual]: 5.6.
-- Phase 4: `beginSend` takes `dayStart` (Warsaw midnight); source line and recipients come server-side/body only; `share_send` lines carry a count, never an address.
+- Phase 5 page: actions return typed results (`SendResult`, `SaveResult`, `PreviewResult`); an `uncertain` row resends only with `confirmUncertain: true`; `saveShareDraft` stores an empty recipients field as none and refuses an invalid one (an autosave of a half-typed address returns `invalid`, the client must tolerate it); the recipient chips come from `recentRecipients` (not wired yet).
+- `previewAction`/`sendAction` read the item through `readItem`; a share whose item is gone is `not_found`.
 - Generation records a failed reply's partial text in `markdown` (subject empty); a `complete` reply with an empty body is `generation_failed` reason `error`.
 - The route streams `meta{shareId, turnId}`; Stop uses the shared `stopTurn(turnId)` (a Server Action for share Stop is Phase 5's client concern; the chat `stopTurn` action already works on the shared slot).
 - Follow-ups for the Phase 5 seam sweep: `runBackup` newer optional db fails the whole snapshot; chat-answer Markdown; FR-009.
@@ -64,3 +62,9 @@ refused generation creates neither `chat.db` nor `share.db`.
 - **The share route body cap is 4 KiB** (plan) and its `.catch` logs `share_generate=failed reason=error` with the error-name tail.
 - **The fake's share branch keys on the prompt ending in the task line** (regex anchored to the end); chat prompts end in `Pytanie:`.
 - No AskUserQuestion; earlier decisions remain in `plan.md` `## Autonomous decisions`.
+- **Phase 4 driver stayed `tdd`**: no implementation existed; skill prompts skipped, commit message the proposed one in Polish.
+- **Mail composed before the send lock** (plan order was lock, then compose): a compose error then never leaves a `sending` row. Would change: compose becoming costly or stateful.
+- **`sendShare` has no in-process `sending` precheck**: the `beginSend` transition is the only concurrency guard (the first break showed a precheck masks it).
+- **A `javascript:` link in the Slack copy stays literal text** (markdown-it does not tokenise it as a link); escaped, so inert.
+- **`saveShareDraft` accepts an empty recipients field** (saved as none) so autosave works before the owner types anything.
+- **Source line** `Source|Źródło: [title](url)` is Markdown from `withSource` for both mail text and HTML; title brackets escaped.
