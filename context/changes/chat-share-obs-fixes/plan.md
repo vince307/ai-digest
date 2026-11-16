@@ -693,9 +693,9 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Automated
 
-- [ ] 2.1 Cause per adapter path, child-exit fakes, cause in lines, store-error lines, pause ordering, dedup false, request lines green
-- [ ] 2.2 Deliberate breaks: reason text logged, finish before setPause, dedup false ignored — each red then restored
-- [ ] 2.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 2.1 Cause per adapter path, child-exit fakes, cause in lines, store-error lines, pause ordering, dedup false, request lines green — d08fb9c
+- [x] 2.2 Deliberate breaks: reason text logged, finish before setPause, dedup false ignored — each red then restored — d08fb9c
+- [x] 2.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — d08fb9c
 
 #### Manual
 
