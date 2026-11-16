@@ -99,6 +99,11 @@ function chatLine(env: Env, deps: ReadinessDeps): string {
   }
 }
 
+/** The informational `sources_channels=` line: whether adding a channel is possible (the key is set), never its value. */
+function sourcesChannelsLine(env: Env): string {
+  return `sources_channels=${env.YOUTUBE_API_KEY?.trim() ? "enabled" : "disabled"}`;
+}
+
 function checkDb(env: Env, deps: ReadinessDeps): { ok: boolean; line: string } {
   if (!env.AI_DIGEST_ROOT || env.AI_DIGEST_ROOT.trim() === "") return { ok: false, line: "db=not_configured" };
   try {
@@ -165,5 +170,5 @@ export async function checkReadiness(env: Env, opts: { smtp: boolean }, deps: Re
   if (opts.smtp && portal.ok && configOk) smtp = await smtpVerdict(portal.config.transport, deps);
 
   const ready = configOk && db.ok && smtp.ok;
-  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps), chatLine(env, deps)] };
+  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps), chatLine(env, deps), sourcesChannelsLine(env)] };
 }

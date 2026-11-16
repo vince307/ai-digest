@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkFeed } from "../blogs/feed-check";
+import { BlockedAddressError, createGuardedFetch } from "../blogs/guarded-fetch";
 import { normalizeBlogUrl, parseSources, type Sources } from "../config/sources";
 import { addSourceEntry, removeSourceEntry, SourceEditError, type SourceEntry } from "../config/write-sources";
 import { writeFileAtomic } from "../fs-atomic";
@@ -37,8 +38,8 @@ export interface SourceOpsDeps {
   env: Record<string, string | undefined>;
   /** YouTube Data API transport. */
   fetch: typeof fetch;
-  /** Blog feed check transport (plain `fetch` here; the portal passes a guarded one). */
-  feedFetch: typeof fetch;
+  /** Blog feed check transport; default is the guarded fetch (non-public destinations refused on every hop). */
+  feedFetch?: typeof fetch;
   now?: () => number;
   lock?: { staleMs?: number; waitMs?: number };
 }
@@ -99,7 +100,7 @@ export async function addSource(deps: SourceOpsDeps, input: string): Promise<Add
     const early = dup(before.sources);
     if (early) return early;
     try {
-      const check = await checkFeed(deps.feedFetch, target.url);
+      const check = await checkFeed(deps.feedFetch ?? createGuardedFetch(), target.url);
       if (check.status === "refused") {
         return {
           status: "refused",
@@ -109,6 +110,9 @@ export async function addSource(deps: SourceOpsDeps, input: string): Promise<Add
         };
       }
     } catch (e) {
+      if (e instanceof BlockedAddressError) {
+        return { status: "refused", kind: "blog", reason: "blocked_address", detail: "the address is not a public destination" };
+      }
       return { status: "temporary", kind: "blog", detail: clean(message(e), env) };
     }
     entry = { kind: "blog", url: target.url };

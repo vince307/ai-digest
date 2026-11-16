@@ -1,3 +1,4 @@
+import { createGuardedFetch } from "./blogs/guarded-fetch";
 import { addSource, type AddResult } from "./sources/operations";
 
 export interface RunAddSourceDeps {
@@ -5,6 +6,8 @@ export interface RunAddSourceDeps {
   root: string;
   env: Record<string, string | undefined>;
   fetch: typeof fetch;
+  /** Blog feed check transport; tests inject one, the default is the guarded fetch of `addSource`. */
+  feedFetch?: typeof fetch;
   out: (line: string) => void;
   err: (line: string) => void;
 }
@@ -14,6 +17,7 @@ export function defaultRunAddSourceDeps(root: string): RunAddSourceDeps {
     root,
     env: process.env,
     fetch,
+    feedFetch: createGuardedFetch(),
     out: (line) => console.log(line),
     err: (line) => console.error(line),
   };
@@ -32,7 +36,7 @@ export async function runAddSource(deps: RunAddSourceDeps, input: string | undef
     err("Usage: add-source <url>");
     return 2;
   }
-  const result: AddResult = await addSource({ root: deps.root, env: deps.env, fetch: deps.fetch, feedFetch: deps.fetch }, input);
+  const result: AddResult = await addSource({ root: deps.root, env: deps.env, fetch: deps.fetch, feedFetch: deps.feedFetch ?? deps.fetch }, input);
   switch (result.status) {
     case "added":
       out(result.kind === "blog" ? `Added blog ${result.key}` : `Added ${result.key} (channel ${result.channelId})`);

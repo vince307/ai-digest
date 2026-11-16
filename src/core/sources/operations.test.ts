@@ -2,6 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { BlockedAddressError } from "../blogs/guarded-fetch";
 import { channelsBody } from "../youtube/doc-shaped-samples";
 import { addSource, removeSource, type SourceOpsDeps } from "./operations";
 
@@ -111,6 +114,33 @@ describe("addSource", () => {
     expect(await addSource(deps({ feedFetch: html }), "https://simonwillison.net/")).toMatchObject({ status: "refused", reason: "not_feed" });
     expect(await addSource(deps(), "@ghost")).toMatchObject({ status: "refused", reason: "channel_not_found" });
     expect(dataFiles()).toEqual([]);
+  });
+
+  it("a blocked feed destination is refused as blocked_address, not temporary, and writes nothing", async () => {
+    const blocked = (async () => {
+      throw new BlockedAddressError();
+    }) as typeof fetch;
+    const r = await addSource(deps({ feedFetch: blocked }), "https://internal.test/feed");
+    expect(r).toMatchObject({ status: "refused", kind: "blog", reason: "blocked_address" });
+    expect(JSON.stringify(r)).not.toContain("internal.test");
+    expect(dataFiles()).toEqual([]);
+  });
+
+  it("the default feed transport is the guarded one: a loopback literal never reaches the server", async () => {
+    const hits: string[] = [];
+    const server = createServer((req, res) => {
+      hits.push(req.url ?? "");
+      res.end(RSS);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      const withoutFeed: SourceOpsDeps = { ...deps(), feedFetch: undefined };
+      const r = await addSource(withoutFeed, `http://127.0.0.1:${(server.address() as AddressInfo).port}/feed`);
+      expect(r).toMatchObject({ status: "refused", reason: "blocked_address" });
+      expect(hits).toEqual([]);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
   });
 
   it("reports a transport failure as temporary", async () => {

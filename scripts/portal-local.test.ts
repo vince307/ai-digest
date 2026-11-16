@@ -78,6 +78,12 @@ describe("portal-local.sh serve environment", () => {
     expect(r.env.ANTHROPIC_API_KEY).toBeUndefined();
   });
 
+  it("never hands the served portal the YouTube key, so a local, E2E or visual portal never reaches YouTube", () => {
+    const r = serveEnv({ YOUTUBE_API_KEY: "AIzaSyNOT-REAL" });
+    expect(r.status).toBe(0);
+    expect(r.env.YOUTUBE_API_KEY).toBeUndefined();
+  });
+
   it("points CLAUDE_CONFIG_DIR at a fresh empty directory it removes on exit", () => {
     const own = mkdtempSync(join(tmpdir(), "own-claude-"));
     try {

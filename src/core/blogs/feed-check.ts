@@ -1,3 +1,4 @@
+import { BlockedAddressError } from "./guarded-fetch";
 import { classifyFeedStatus, readBody, transportTags, USER_AGENT } from "./http";
 
 export type FeedCheck = { status: "feed" } | { status: "refused"; reason: string };
@@ -21,6 +22,8 @@ export async function checkFeed(fetchImpl: typeof fetch, url: string): Promise<F
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
+    // A refusal by the address guard is not a transport failure: the caller reports it as such.
+    if (err instanceof BlockedAddressError) throw err;
     throw new Error(`feed request failed (${transportTags(err)})`);
   }
   if (!res.ok) {
