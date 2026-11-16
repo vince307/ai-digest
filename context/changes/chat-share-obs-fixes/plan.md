@@ -752,9 +752,9 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Automated
 
-- [ ] 6.1 New chat and share specs green in the full suite: baseline + delta
-- [ ] 6.2 Deliberate breaks: warning pause re-added, 401 branch dropped, info.rejected ignored — each red then restored
-- [ ] 6.3 Ports 3102 and 3103 free after
+- [x] 6.1 New chat and share specs green in the full suite: baseline + delta
+- [x] 6.2 Deliberate breaks: warning pause re-added, 401 branch dropped, info.rejected ignored — each red then restored
+- [x] 6.3 Ports 3102 and 3103 free after
 
 #### Manual
 
