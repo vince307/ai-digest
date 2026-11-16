@@ -1,4 +1,5 @@
-import { chatAvailability } from "../../../core/chat/guards";
+import { chatAvailability, type Availability } from "../../../core/chat/guards";
+import { completeAnswers } from "../../../core/chat/complete-answers";
 import { fakeAccepted } from "../../../core/chat/query-source";
 import { listThreads, readThread } from "../../../core/db/chat";
 import { portalLog, type LogDeps } from "../../../core/portal/log";
@@ -7,6 +8,13 @@ import type { ItemDetail } from "../../../core/status/items";
 import type { AvailabilityView, ChatPaneProps } from "./chat/types";
 
 type Env = Record<string, string | undefined>;
+
+/** The serialisable form of a guard answer (the time as Warsaw text). */
+export function availabilityView(avail: Availability): AvailabilityView {
+  return avail.state === "window" || avail.state === "paused"
+    ? { state: avail.state, until: avail.until ? formatWarsawTime(avail.until) : null }
+    : { state: avail.state };
+}
 
 /** The chat pane's props for one item (a request-time, read-only pass); `thread` is the `?thread=` id or null. */
 export function chatProps(
@@ -20,10 +28,7 @@ export function chatProps(
   try {
     const fake = fakeAccepted(env);
     const avail = chatAvailability(env, item, now, { fake, claudeExecutable: fake ? null : undefined });
-    const availability: AvailabilityView =
-      avail.state === "window" || avail.state === "paused"
-        ? { state: avail.state, until: avail.until ? formatWarsawTime(avail.until) : null }
-        : { state: avail.state };
+    const availability = availabilityView(avail);
     const threads = listThreads(env, itemId);
     // The first thread in store order (pinned, then newest) is the default; another item's or an unknown id selects none.
     const wanted = thread ?? threads[0]?.id ?? null;
@@ -42,10 +47,11 @@ export function chatProps(
         })),
       },
       availability,
+      shareable: view !== null && completeAnswers(view.turns).length > 0,
     };
   } catch (e) {
     // A chat.db that cannot be read (newer than the code, corrupt, busy) takes down the pane, never the item page (F6).
     portalLog("chat_db=error", { error: e }, log);
-    return { itemId, threads: [], selected: null, availability: { state: "unavailable" } };
+    return { itemId, threads: [], selected: null, availability: { state: "unavailable" }, shareable: false };
   }
 }

@@ -3,7 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { closeChatDbs, createThread } from "@/core/db/chat";
+import {
+  appendUserMessage,
+  closeChatDbs,
+  createThread,
+  finishAssistantMessage,
+  startAssistantMessage,
+} from "@/core/db/chat";
 import { resetPortalLog } from "@/core/portal/log";
 import type { ItemDetail } from "@/core/status/items";
 import { chatProps } from "./chat-props";
@@ -36,7 +42,13 @@ describe("chatProps", () => {
     db.close();
     const lines: string[] = [];
     const props = chatProps(env, "v1", null, ITEM, NOW, { logError: (l) => lines.push(l) });
-    expect(props).toEqual({ itemId: "v1", threads: [], selected: null, availability: { state: "unavailable" } });
+    expect(props).toEqual({
+      itemId: "v1",
+      threads: [],
+      selected: null,
+      availability: { state: "unavailable" },
+      shareable: false,
+    });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^portal: chat_db=error \| Error DB_TOO_NEW$/);
     chatProps(env, "v1", null, ITEM, NOW, { logError: (l) => lines.push(l) });
@@ -55,5 +67,16 @@ describe("chatProps", () => {
     expect(props.availability.state).not.toBe("unavailable");
     expect(props.threads.map((t) => t.title)).toEqual(["Pierwszy"]);
     expect(props.selected?.title).toBe("Pierwszy");
+  });
+
+  it("marks a thread shareable only once it has a complete answer", () => {
+    const t = createThread(env, "v1", "Wątek", NOW);
+    const q = appendUserMessage(env, t, "Pytanie?", NOW);
+    const a = startAssistantMessage(env, t, q, null, NOW);
+    finishAssistantMessage(env, a, "stopped", "stopped", "Część.", NOW);
+    expect(chatProps(env, "v1", t, ITEM, NOW).shareable).toBe(false);
+    const b = startAssistantMessage(env, t, q, null, NOW);
+    finishAssistantMessage(env, b, "complete", null, "Całość.", NOW);
+    expect(chatProps(env, "v1", t, ITEM, NOW).shareable).toBe(true);
   });
 });

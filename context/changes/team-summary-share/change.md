@@ -151,3 +151,26 @@ Consequences that the plan must handle (not discover):
 - **D7 — Production stays dark until row 3.8**: no attempt to enable the chat or to add a secret; the slice is proven by
   unit tests and E2E with the fake `query` and the SMTP sink. Would change: the owner adding the token before ship
   (then the live check joins S-04 row 5.6).
+
+## Design gaps (Phase 5)
+
+The board has no share view; `designs/docs/SCREENS.md` § „Summarise and send” fixes the order, the 50/50 split and the main
+copy. Every other value is a DESIGN-GAP, marked with a `DESIGN-GAP <n>` comment in the file named (owner row 5.7 accepts or
+changes them):
+
+| # | Where | Gap |
+|---|---|---|
+| 5 | `chat/status-copy.ts` | answer state sentences (Phase 1) |
+| 8 | `chat/availability-copy.ts` | refusal headings and sentences, reused on the share page |
+| 10 | `chat/availability-copy.ts` | chat store unavailable line (Phase 1) |
+| 11 | `chat/chat-pane.tsx` | the „Podsumuj i wyślij” entry link: under the history, only with a complete answer |
+| 12 | `share/page.tsx` | share store unreadable: „Notatka niedostępna” + sentence |
+| 13 | `share/page.tsx` | no complete answer: „Brak gotowej odpowiedzi” + sentence |
+| 14 | `share/share-composer.tsx` | layout values: subject 3/4 + language 1/4, split from 1280 px, editor/preview heights, light preview canvas |
+| 15 | `share/share-composer.tsx` | wording: generating label, per-address error, caps, SMTP failure / unconfigured, uncertain warning and its confirm, regenerate confirm, saved status, refusal on the share page, PL eyebrow of the mail, the dropped „Adresy z ustawień…” sentence (no settings source before S-09) |
+
+## Follow-ups closed by this slice
+
+F5 (journal lines for chat and share outcomes) Phase 1 `803996d`; F6 (a bad `chat.db` no longer takes down the item page)
+Phase 1 `803996d`; F7 (hard deadline, body cap, thread scoping, E2E locator) Phase 1 `803996d`; F8 (chat copy wrinkles)
+Phase 1 `803996d` (the CLI pin and the third Warsaw time helper stay out, plan decisions). Still open: `follow-ups/review-fixes.md` (backup of a newer optional database, chat Markdown, FR-009).

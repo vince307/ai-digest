@@ -20,6 +20,15 @@ describe("itemRouteDecision", () => {
     expect(exists).not.toHaveBeenCalled();
   });
 
+  it("treats the share page like the item page: unknown or malformed id is missing, a known one passes", () => {
+    expect(itemRouteDecision("/items/doesNotExist1/share", () => "no")).toBe("missing");
+    expect(itemRouteDecision("/items/doesNotExist1/share/", () => "no")).toBe("missing");
+    expect(itemRouteDecision("/items/a.b/share", () => "yes")).toBe("missing");
+    expect(itemRouteDecision("/items/abc/share", () => "yes")).toBe("pass");
+    expect(itemRouteDecision("/items/abc/share", () => "unknown")).toBe("pass");
+    expect(itemRouteDecision("/items/abc/share/extra", () => "no")).toBe("pass");
+  });
+
   it("lets busy or unavailable reach the page", () => {
     expect(itemRouteDecision("/items/abc", () => "unknown")).toBe("pass");
   });

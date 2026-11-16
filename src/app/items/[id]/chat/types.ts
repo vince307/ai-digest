@@ -37,4 +37,6 @@ export interface ChatPaneProps {
   threads: ThreadSummaryView[];
   selected: SelectedThreadView | null;
   availability: AvailabilityView;
+  /** The open thread has at least one complete answer: the pane offers „Podsumuj i wyślij”. */
+  shareable: boolean;
 }
