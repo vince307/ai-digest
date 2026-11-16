@@ -42,7 +42,7 @@ function run(args: string[], env: Record<string, string> = {}) {
       PROD_DEPLOY_LOCAL_SSH: join(dir, "ssh"),
       PROD_DEPLOY_LOCAL_VERIFY: join(dir, "verify"),
       ...env,
-    },
+    } as unknown as NodeJS.ProcessEnv,
   });
   let log = "";
   try {
