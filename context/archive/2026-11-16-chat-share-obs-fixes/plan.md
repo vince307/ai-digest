@@ -686,7 +686,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 #### Manual
 
 - [x] 1.4 [reviewer] No address, question, answer or SDK/SMTP message in new lines; limit_type a closed set — 3cc0f3b (impl review)
-- [ ] 1.5 [reviewer] (CI at ship) image log has portal starts the bundled Claude CLI under the server flags and ALL PASSED
+- [x] 1.5 [reviewer] (CI at ship) image log has portal starts the bundled Claude CLI under the server flags and ALL PASSED — CI ci-local@4e1aa15
 - [ ] 1.6 [human] Owner confirms PRD v2 Business Logic Changes amended via /10x-prd: allowed_warning never pauses chat
 
 ### Phase 2: Fixed cause words, store errors in turns, one-shot event lines
@@ -700,7 +700,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 #### Manual
 
 - [x] 2.4 [reviewer] Cause words a closed set; no message, reason text, stderr or detail in lines; Options.stderr unused — 3cc0f3b (impl review)
-- [ ] 2.5 [reviewer] (CI at ship) image log has portal healthy under the server flags and ALL PASSED
+- [x] 2.5 [reviewer] (CI at ship) image log has portal healthy under the server flags and ALL PASSED — CI ci-local@4e1aa15
 
 ### Phase 3: Share state after the send starts, share actions, sources journal
 
@@ -713,7 +713,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 #### Manual
 
 - [x] 3.4 [reviewer] No address, subject, body, URL or detail text in lines; cause words a closed set — 3cc0f3b (impl review)
-- [ ] 3.5 [reviewer] (CI at ship) image log has backup in the image share.db snapshotted when present and ALL PASSED
+- [x] 3.5 [reviewer] (CI at ship) image log has backup in the image share.db snapshotted when present and ALL PASSED — CI ci-local@4e1aa15
 
 ### Phase 4: Readiness facts, Friday check and `deploy/`
 
@@ -727,8 +727,8 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 #### Manual
 
 - [x] 4.5 [reviewer] No new token in ready/problems; prod-verify and ad-ops-root untouched; old/new body and parser pairs quiet — 3cc0f3b (impl review)
-- [ ] 4.6 [reviewer] (CI at ship) image log has portal readiness answers 503 ready=no with names only and ALL PASSED
-- [ ] 4.7 [reviewer] (CI at ship) ops-check log has systemd units installed and verified and ALL PASSED
+- [x] 4.6 [reviewer] (CI at ship) image log has portal readiness answers 503 ready=no with names only and ALL PASSED — CI ci-local@4e1aa15
+- [x] 4.7 [reviewer] (CI at ship) ops-check log has systemd units installed and verified and ALL PASSED — CI ci-local@4e1aa15
 - [ ] 4.8 [human] After prod-verify exit 0 and before the token: reinstall deploy/ from this merge; Friday line quiet with new words
 - [ ] 4.9 [human] Only after the reinstall: owner adds CLAUDE_CODE_OAUTH_TOKEN to portal.env, restarts portal; portal_ready=yes
 
