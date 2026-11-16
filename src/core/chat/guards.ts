@@ -38,7 +38,8 @@ const UNKNOWN_STALE_AGE_MS = 4 * HOUR;
 
 type Env = Record<string, string | undefined>;
 export type Refusal = "disabled" | "no_context" | "run_active" | "window" | "paused" | "budget";
-export type Availability = { state: "ok" } | { state: Refusal; until?: Date };
+export type DisabledReason = "api_key" | "no_token" | "no_binary";
+export type Availability = { state: "ok" } | { state: Exclude<Refusal, "disabled">; until?: Date } | { state: "disabled"; reason: DisabledReason; until?: undefined };
 export interface GuardDeps {
   /** The resolved CLI binary (null: missing). Defaults to `resolveClaudeExecutable()`. */
   claudeExecutable?: string | null;
@@ -132,8 +133,9 @@ export function chatAvailability(
   const fake = deps.fake === true;
   const binary = deps.claudeExecutable === undefined ? resolveClaudeExecutable() : deps.claudeExecutable;
   const hasToken = Boolean(env.CLAUDE_CODE_OAUTH_TOKEN?.trim());
-  if (env.ANTHROPIC_API_KEY !== undefined && env.ANTHROPIC_API_KEY !== "") return { state: "disabled" };
-  if (!fake && (!hasToken || binary === null)) return { state: "disabled" };
+  if (env.ANTHROPIC_API_KEY !== undefined && env.ANTHROPIC_API_KEY !== "") return { state: "disabled", reason: "api_key" };
+  if (!fake && !hasToken) return { state: "disabled", reason: "no_token" };
+  if (!fake && binary === null) return { state: "disabled", reason: "no_binary" };
   if (item.state !== "ready" || !item.summary || !item.text) return { state: "no_context" };
   if (runActiveMarker(env, now, deps.log)) return { state: "run_active" };
   if (!fake) {
@@ -147,13 +149,24 @@ export function chatAvailability(
   return { state: "ok" };
 }
 
+export interface ChatModeResult {
+  mode: "enabled" | "disabled" | "fake";
+  reason?: DisabledReason;
+  /** Whether the Claude CLI resolves, independent of the mode (the readiness `bin=` word). */
+  bin: "found" | "missing";
+}
+
 /**
- * The configuration part of `chatAvailability`, as one word for the readiness line: `fake` (the accepted E2E
- * `query`), `enabled` (token and binary, no API key) or `disabled`. Informational: never a problem name.
+ * The configuration part of `chatAvailability`, for the readiness line: the mode (`fake` the accepted E2E `query`,
+ * `enabled` token and binary and no API key, else `disabled` with the first reason in the guard's order) and the
+ * binary presence, resolved independently of the mode. Informational: never a problem name.
  */
-export function chatMode(env: Env, deps: { claudeExecutable?: string | null } = {}): "enabled" | "disabled" | "fake" {
-  if (env.ANTHROPIC_API_KEY !== undefined && env.ANTHROPIC_API_KEY !== "") return "disabled";
-  if (fakeAccepted(env)) return "fake";
+export function chatMode(env: Env, deps: { claudeExecutable?: string | null } = {}): ChatModeResult {
   const binary = deps.claudeExecutable === undefined ? resolveClaudeExecutable() : deps.claudeExecutable;
-  return env.CLAUDE_CODE_OAUTH_TOKEN?.trim() && binary !== null ? "enabled" : "disabled";
+  const bin = binary === null ? "missing" : "found";
+  if (env.ANTHROPIC_API_KEY !== undefined && env.ANTHROPIC_API_KEY !== "") return { mode: "disabled", reason: "api_key", bin };
+  if (fakeAccepted(env)) return { mode: "fake", bin };
+  if (!env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) return { mode: "disabled", reason: "no_token", bin };
+  if (binary === null) return { mode: "disabled", reason: "no_binary", bin };
+  return { mode: "enabled", bin };
 }

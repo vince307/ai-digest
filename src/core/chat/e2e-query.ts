@@ -43,8 +43,8 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 
 /**
  * The E2E-only scripted `query`: SDK-shaped messages (init without an API key, the reply in 20 chunks `delayMs`
- * apart, a result) for the REAL chat adapter. `[e2e:limit]` / `[e2e:error]` in the question select a rejected
- * rate-limit event / an error result. A prompt ending in the share task line gets a share-shaped reply (subject plus four sections). Never reaches Claude; `chatQueryFor` hands it out only under its guards.
+ * apart, a result) for the REAL chat adapter. `[e2e:limit]` / `[e2e:error]` / `[e2e:auth]` in the question select a
+ * rejected rate-limit event / an error result / a 401 result; `[e2e:warning]` adds an allowed_warning event before a full answer. A prompt ending in the share task line gets a share-shaped reply (subject plus four sections). Never reaches Claude; `chatQueryFor` hands it out only under its guards.
  */
 export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}): typeof query {
   const delayMs = deps.delayMs ?? 150;
@@ -71,9 +71,17 @@ export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}
         yield { type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: Math.floor((now().getTime() + 3600_000) / 1000) } };
         return;
       }
+      if (question.includes("[e2e:auth]")) {
+        yield { type: "result", subtype: "success", is_error: true, api_error_status: 401, result: "e2e scripted auth failure" };
+        return;
+      }
       if (question.includes("[e2e:error]")) {
         yield { type: "result", subtype: "success", is_error: true, api_error_status: 500, result: "e2e scripted error" };
         return;
+      }
+      // A warning is not a stop: the event comes first and the answer follows in full.
+      if (question.includes("[e2e:warning]")) {
+        yield { type: "rate_limit_event", rate_limit_info: { status: "allowed_warning", rateLimitType: "five_hour", resetsAt: Math.floor((now().getTime() + 3600_000) / 1000) } };
       }
       let text = "";
       for (let i = 0; i < CHUNKS; i += 1) {

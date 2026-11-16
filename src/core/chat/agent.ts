@@ -6,12 +6,53 @@ import { SUMMARY_MODEL } from "../summarise/agent";
 export const CHAT_MODEL = SUMMARY_MODEL;
 
 export type ChildEnv = Record<string, string>;
+export const LIMIT_TYPES = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage", "other"] as const;
+export type LimitType = (typeof LIMIT_TYPES)[number];
+const toLimitType = (v: unknown): LimitType => (LIMIT_TYPES as readonly unknown[]).includes(v) ? (v as LimitType) : "other";
+
+/** The optional journal words of an outcome: closed-set values and an ISO instant, never free text. */
+export function limitWords(outcome: Pick<ChatOutcome, "kind" | "limitType" | "limitWarning">, until?: Date): string {
+  if (outcome.kind === "limit") return ` limit_type=${outcome.limitType ?? "other"}${until ? ` until=${until.toISOString()}` : ""}`;
+  if (outcome.limitWarning) return ` limit_status=allowed_warning limit_type=${outcome.limitWarning}`;
+  return "";
+}
+
+/**
+ * The fixed cause word of an outcome for the journal: a closed vocabulary derived from the path taken (an enum word, a
+ * status number, an exit code), never from a message, a result text or stderr.
+ */
+export type ChatCause = string;
+const ASSISTANT_ERRORS = new Set([
+  "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required", "billing_error", "rate_limit",
+  "overloaded", "invalid_request", "model_not_found", "server_error", "unknown", "max_output_tokens", "cloud_credential_error",
+]);
+const assistantCause = (e: string): ChatCause => (ASSISTANT_ERRORS.has(e) ? e : "other");
+const statusCause = (s: unknown): ChatCause | null =>
+  typeof s === "number" && Number.isInteger(s) && s >= 100 && s <= 999 ? `status_${s}` : null;
+
+/** The child-exit cause from the fields the SDK sets on its process-exit error (`errorClass`, `exitCode`, `signal`). */
+function thrownCause(err: unknown): ChatCause {
+  const e = err as { errorClass?: unknown; exitCode?: unknown; signal?: unknown } | null;
+  if (e && typeof e === "object") {
+    if (e.errorClass === "process_exited_nonzero" && typeof e.exitCode === "number" && Number.isInteger(e.exitCode) && e.exitCode >= 0 && e.exitCode <= 999)
+      return `exited_${e.exitCode}`;
+    if (e.errorClass === "process_killed_by_signal" && typeof e.signal === "string" && /^SIG[A-Z0-9]{1,8}$/.test(e.signal)) return `signal_${e.signal}`;
+  }
+  return "query_failed";
+}
+
 export interface ChatOutcome {
   kind: "complete" | "stopped" | "limit" | "auth" | "error";
   text: string;
   resetsAt?: Date;
+  /** Which window a rejected limit belongs to (closed set; `other` when unknown). */
+  limitType?: LimitType;
+  /** An `allowed_warning` was seen during the call; the call itself went on. */
+  limitWarning?: LimitType;
   /** A one-line, bounded description for the journal; never shown to the owner and never stored. */
   reason: string;
+  /** One fixed word for the journal (`ChatCause`); `none` for complete and stopped, absent only in test doubles. */
+  cause?: ChatCause;
 }
 export interface ChatAgentInput {
   systemPrompt: string;
@@ -90,8 +131,17 @@ export function createChatAgent(deps: {
 
     let text = "";
     let assistantError: string | undefined;
-    const stopped = (): ChatOutcome => ({ kind: "stopped", text, reason: "aborted" });
-    const limit = (reason: string, resetsAt: unknown): ChatOutcome => ({ kind: "limit", text, resetsAt: parseResetsAt(resetsAt, now()), reason });
+    const stopped = (): ChatOutcome => ({ kind: "stopped", text, reason: "aborted", cause: "none" });
+    let limitWarning: LimitType | undefined;
+    let seenType: LimitType | undefined;
+    const limit = (reason: string, resetsAt: unknown, cause: ChatCause): ChatOutcome => ({
+      kind: "limit",
+      text,
+      cause,
+      resetsAt: parseResetsAt(resetsAt, now()),
+      reason,
+      limitType: seenType ?? "other",
+    });
 
     try {
       const options = {
@@ -111,7 +161,7 @@ export function createChatAgent(deps: {
         if (controller.signal.aborted) return stopped();
         if (m.type === "system" && m.subtype === "init") {
           if (API_KEY_SOURCES.has(m.apiKeySource)) {
-            return { kind: "auth", text, reason: `the call would use an API key (apiKeySource=${m.apiKeySource})` };
+            return { kind: "auth", text, reason: `the call would use an API key (apiKeySource=${m.apiKeySource})`, cause: "api_key_source" };
           }
         } else if (m.type === "stream_event") {
           const e = m.event;
@@ -120,30 +170,35 @@ export function createChatAgent(deps: {
             input.onDelta(e.delta.text);
           }
         } else if (m.type === "rate_limit_event") {
-          if (m.rate_limit_info.status !== "allowed") return limit(`rate limit ${m.rate_limit_info.status}`, m.rate_limit_info.resetsAt);
+          const info = m.rate_limit_info;
+          seenType = toLimitType(info.rateLimitType);
+          // Only a rejected limit ends the turn; a warning is remembered and the call goes on (owner decision 2026-11-16).
+          if (info.status === "rejected") return limit("rate limit rejected", info.resetsAt, "rejected");
+          if (info.status === "allowed_warning") limitWarning = seenType;
         } else if (m.type === "assistant") {
           if (m.error) assistantError = m.error;
         } else if (m.type === "result") {
           const status = "api_error_status" in m ? m.api_error_status : undefined;
           if (m.is_error || m.subtype !== "success") {
             const detail = "result" in m && typeof m.result === "string" ? oneLine(m.result) : "";
+            const cause = assistantError ? assistantCause(assistantError) : (statusCause(status) ?? "other");
             const reason = `api error status=${status ?? "-"}${detail ? `: ${detail}` : ""}`;
             if ((assistantError && AUTH_ERRORS.has(assistantError)) || (!assistantError && (status === 401 || status === 403))) {
-              return { kind: "auth", text, reason };
+              return { kind: "auth", text, reason, cause };
             }
-            if (assistantError === "rate_limit" || (!assistantError && status === 429)) return limit(reason, undefined);
-            return { kind: "error", text, reason };
+            if (assistantError === "rate_limit" || (!assistantError && status === 429)) return limit(reason, undefined, cause);
+            return { kind: "error", text, reason, cause };
           }
           if (!text && typeof m.result === "string") text = m.result;
-          return { kind: "complete", text, reason: "" };
+          return { kind: "complete", text, reason: "", cause: "none", ...(limitWarning ? { limitWarning } : {}) };
         }
       }
       if (controller.signal.aborted) return stopped();
-      if (assistantError === "rate_limit") return limit("rate limit", undefined);
-      return { kind: "error", text, reason: "no result message" };
+      if (assistantError === "rate_limit") return limit("rate limit", undefined, "rate_limit");
+      return { kind: "error", text, reason: "no result message", cause: "no_result" };
     } catch (err) {
       if (controller.signal.aborted) return stopped();
-      return { kind: "error", text, reason: `query failed: ${oneLine(err instanceof Error ? err.message : String(err))}` };
+      return { kind: "error", text, reason: `query failed: ${oneLine(err instanceof Error ? err.message : String(err))}`, cause: thrownCause(err) };
     } finally {
       input.signal.removeEventListener("abort", abort);
       // An early return (limit, auth) leaves the child running until the generator is closed: abort it.

@@ -7,7 +7,7 @@ vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/core/status/items", () => ({ itemExists: vi.fn(() => "yes") }));
 vi.mock("@/core/chat/active-turn", () => ({ stopTurn: vi.fn(() => true) }));
-vi.mock("@/core/chat/guards", () => ({ chatMode: vi.fn(() => "enabled") }));
+vi.mock("@/core/chat/guards", () => ({ chatMode: vi.fn(() => ({ mode: "enabled", bin: "found" })) }));
 
 import { requireSession } from "@/app/session";
 import { closeChatDbs, createThread, listThreads, readThread } from "@/core/db/chat";
@@ -29,7 +29,7 @@ beforeEach(() => {
   process.env.AI_DIGEST_ROOT = root;
   vi.mocked(requireSession).mockResolvedValue({ name: "s", value: "t", secure: false });
   vi.mocked(itemExists).mockReturnValue("yes");
-  vi.mocked(chatMode).mockReturnValue("enabled");
+  vi.mocked(chatMode).mockReturnValue({ mode: "enabled", bin: "found" });
 });
 afterEach(() => {
   closeChatDbs();
@@ -64,7 +64,7 @@ describe("thread actions", () => {
   });
 
   it("createThreadAction refuses while chat is disabled and never creates chat.db (old backup scripts refuse it)", async () => {
-    vi.mocked(chatMode).mockReturnValue("disabled");
+    vi.mocked(chatMode).mockReturnValue({ mode: "disabled", reason: "no_token", bin: "found" });
     expect(await createThreadAction(ID)).toEqual({ ok: false, reason: "unavailable" });
     expect(existsSync(join(root, "data", "chat.db"))).toBe(false);
     expect(revalidatePath).not.toHaveBeenCalled();

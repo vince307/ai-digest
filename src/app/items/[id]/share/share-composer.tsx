@@ -11,62 +11,27 @@ import { copyForSlack } from "@/lib/copy-for-slack";
 import { withSource } from "@/lib/share-text";
 import { stateBlock } from "../chat/availability-copy";
 import { previewAction, saveDraftAction, sendAction } from "./actions";
+import {
+  DRAFT_NOT_SAVED,
+  endText,
+  lostSendText,
+  partialSentence,
+  PARTIAL_AFTER_REFRESH,
+  REFUSAL_TEXT,
+  sendProblem,
+} from "./status-copy";
 import type { ShareComposerProps } from "./types";
 import { useShareStream, type ShareEnd } from "./use-share-stream";
 
 // DESIGN-GAP 14: the board has no share view, so every layout value here (the 3/4 subject and 1/4 language columns, the 50/50 split from
 // 1280 px, editor and preview heights) is the run's proposal; SCREENS.md fixes only the order and the 50/50 split.
-// DESIGN-GAP 15: SCREENS.md has no wording for the states below; the sentences are the run's proposal (change.md lists them).
+// DESIGN-GAP 15: SCREENS.md has no wording for the share states; the sentences live in `status-copy.ts` (the run's proposal, change.md lists them).
 
 const PREVIEW_DELAY_MS = 300;
 const AUTOSAVE_DELAY_MS = 1000;
 /** The preview is a mail body in a light canvas, whatever the portal theme (the mail has its own light styling). */
 const PREVIEW_HEAD =
   "<!doctype html><meta charset=utf-8><style>html{color-scheme:light;background:Canvas;color:CanvasText}</style>";
-
-const REFUSAL_TEXT: Record<string, string> = {
-  run_active: "Notatka wstrzymana: biegnie przebieg z harmonogramu.",
-  window: "Notatka wstrzymana przed zaplanowanym przebiegiem.",
-  paused: "Notatka wstrzymana: limit subskrypcji.",
-  budget: "Dzisiejszy limit rozmów wykorzystany.",
-  busy: "Trwa inna odpowiedź modelu. Spróbuj za chwilę.",
-  disabled: "Notatka niedostępna: portal nie ma dostępu do subskrypcji.",
-};
-
-function endText(end: ShareEnd, reason: string | null): string {
-  if (end === "done") return "Szkic gotowy.";
-  if (end === "stopped") return "Generowanie zatrzymane. Zachowano otrzymany tekst.";
-  if (end === "interrupted") return "Połączenie przerwane. Zachowano otrzymany tekst.";
-  return (reason && REFUSAL_TEXT[reason]) || "Nie udało się przygotować notatki.";
-}
-
-function sendProblem(r: Awaited<ReturnType<typeof sendAction>>): string | null {
-  switch (r.status) {
-    case "sent":
-    case "uncertain":
-      return null;
-    case "invalid":
-      if (r.field === "subject") return "Temat jest pusty albo za długi.";
-      if (r.field === "markdown") return "Treść jest pusta albo za długa.";
-      if (r.reason === "empty") return "Podaj co najmniej jeden adres odbiorcy.";
-      if (r.reason === "too_many") return "Za dużo odbiorców w jednej wiadomości.";
-      return r.invalid && r.invalid.length > 0
-        ? `Niepoprawne adresy: ${r.invalid.join(", ")}.`
-        : "Adresy odbiorców są niepoprawne.";
-    case "cap":
-      return "Dzienny limit wysyłek wykorzystany. Spróbuj jutro albo skopiuj treść.";
-    case "smtp_unconfigured":
-      return `Wysyłka niedostępna: brakuje konfiguracji SMTP (${r.names.join(", ")}).`;
-    case "failed":
-      return "Nie udało się wysłać wiadomości. Szkic i adresy zachowano.";
-    case "busy":
-      return "Wysyłka tej notatki już trwa.";
-    case "closed":
-      return "Ta notatka została już wysłana. Wygeneruj nową, aby wysłać kolejną.";
-    case "not_found":
-      return "Nie znaleziono notatki.";
-  }
-}
 
 /** The share page body; remounted (key) whenever a new share row arrives, so the editor always starts from the stored row. */
 export function ShareComposer(props: ShareComposerProps) {
@@ -93,8 +58,12 @@ function Composer({
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [uncertain, setUncertain] = useState(share?.status === "uncertain");
+  const [uncertainNow, setUncertainNow] = useState(false);
   const [sentNow, setSentNow] = useState(false);
+  // G5: the counts and the refused list of a partial send, known only until the page is left.
+  const [partialNow, setPartialNow] = useState<{ accepted: number; total: number; rejected: string[] } | null>(null);
+  // G6: a send action that threw or could not read the store; the refreshed row says what happened.
+  const [lostSend, setLostSend] = useState(false);
   const previewSeq = useRef(0);
   const startedRef = useRef(false);
 
@@ -108,7 +77,9 @@ function Composer({
   );
   const { live, start, stop } = useShareStream({ itemId, onEnd });
   const generating = live?.phase === "streaming";
+  const uncertain = uncertainNow || share?.status === "uncertain";
   const sent = share?.status === "sent" || sentNow;
+  const partial = partialNow !== null || (share?.status === "sent" && share.reason === "partial");
   const locked = sent || share?.status === "sending" || sending;
   const edited = dirty || (share?.edited ?? false);
   const hasDraft = share !== null && share.status !== "generating" && share.status !== "generation_failed";
@@ -129,10 +100,14 @@ function Composer({
     if (!hasDraft || share === null) return;
     const seq = ++previewSeq.current;
     const t = setTimeout(() => {
-      void previewAction(itemId, share.id, { subject, markdown }).then((r) => {
-        if (seq !== previewSeq.current) return;
-        setPreviewHtml("html" in r ? PREVIEW_HEAD + r.html : "");
-      });
+      void previewAction(itemId, share.id, { subject, markdown })
+        .then((r) => {
+          if (seq !== previewSeq.current) return;
+          setPreviewHtml("html" in r ? PREVIEW_HEAD + r.html : "");
+        })
+        .catch(() => {
+          if (seq === previewSeq.current) setPreviewHtml("");
+        });
     }, PREVIEW_DELAY_MS);
     return () => clearTimeout(t);
   }, [itemId, share, hasDraft, subject, markdown]);
@@ -141,9 +116,12 @@ function Composer({
   useEffect(() => {
     if (!dirty || locked || share === null || share.status !== "draft") return;
     const t = setTimeout(() => {
-      void saveDraftAction(itemId, share.id, { subject, markdown, recipientsText: recipients }).then((r) => {
-        setStatus(r.status === "saved" ? "Szkic zapisany." : "");
-      });
+      void saveDraftAction(itemId, share.id, { subject, markdown, recipientsText: recipients })
+        .then((r) => {
+          // G7: a store error is told; an invalid or closed answer stays quiet (the send re-validates everything).
+          setStatus(r.status === "saved" ? "Szkic zapisany." : r.status === "error" ? DRAFT_NOT_SAVED : "");
+        })
+        .catch(() => setStatus(DRAFT_NOT_SAVED));
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(t);
   }, [itemId, share, dirty, locked, subject, markdown, recipients]);
@@ -173,10 +151,17 @@ function Composer({
     change(setRecipients, recipients.trim() === "" ? a : `${recipients.trim().replace(/[,;]+$/, "")}, ${a}`);
   }
 
+  /** G6: the outcome is unknown; the page is read again and the stored row decides what is shown. */
+  function lostAction() {
+    setLostSend(true);
+    router.refresh();
+  }
+
   async function send(confirmUncertain: boolean) {
     if (share === null || sending) return;
     setSending(true);
     setProblem(null);
+    setLostSend(false);
     try {
       const r = await sendAction(itemId, share.id, {
         subject,
@@ -184,18 +169,21 @@ function Composer({
         recipientsText: recipients,
         ...(confirmUncertain ? { confirmUncertain: true } : {}),
       });
-      if (r.status === "sent") {
+      if (r.status === "sent" || r.status === "partial") {
         setSentNow(true);
-        setUncertain(false);
+        setUncertainNow(false);
+        setPartialNow(r.status === "partial" ? { accepted: r.accepted, total: r.total, rejected: r.rejected } : null);
         setStatus("");
         router.refresh();
       } else if (r.status === "uncertain") {
-        setUncertain(true);
+        setUncertainNow(true);
+      } else if (r.status === "unavailable") {
+        lostAction();
       } else {
         setProblem(sendProblem(r));
       }
     } catch {
-      setProblem("Nie udało się wysłać wiadomości. Szkic i adresy zachowano.");
+      lostAction();
     } finally {
       setSending(false);
     }
@@ -220,6 +208,7 @@ function Composer({
     subject.trim() !== "" &&
     markdown.trim() !== "" &&
     recipients.trim() !== "";
+  const lostText = lostSend && !uncertain && !sent ? lostSendText(share?.status) : null;
   const failedRow = share !== null && share.status === "generation_failed";
 
   return (
@@ -364,12 +353,19 @@ function Composer({
           )}
 
           {sent && (
-            <div role="status" className="rounded-md border px-3 py-2" data-share-state="sent">
+            <div role="status" className="rounded-md border px-3 py-2" data-share-state={partial ? "partial" : "sent"}>
               <p className="font-semibold">Przekazano do wysyłki</p>
-              <p className="text-small text-text-muted">
-                {recipients}
-                {share?.sentAt ? ` · ${share.sentAt}` : ""}
-              </p>
+              {partialNow ? (
+                <p className="text-small text-text-muted">
+                  {partialSentence(partialNow.accepted, partialNow.total, partialNow.rejected)}
+                </p>
+              ) : (
+                <p className="text-small text-text-muted">
+                  {recipients}
+                  {share?.sentAt ? ` · ${share.sentAt}` : ""}
+                </p>
+              )}
+              {partial && !partialNow && <p className="text-small text-text-muted">{PARTIAL_AFTER_REFRESH}</p>}
               <p className="text-small text-text-muted">
                 Serwer SMTP przyjął wiadomość. Nie jest to potwierdzenie dostarczenia.
               </p>
@@ -394,6 +390,12 @@ function Composer({
                 Wyślij ponownie
               </Button>
             </div>
+          )}
+
+          {lostText && (
+            <p role="alert" className="text-small text-destructive" data-share-state="send_lost">
+              {lostText}
+            </p>
           )}
 
           {problem && (

@@ -4,6 +4,8 @@
 // (Vitest globs `*.test.ts`); `smtp=` rows stay wrapper-only in ai-digest-run.test.ts.
 export interface ReadinessFixture {
   name: string;
+  /** The Friday check's own alarm reasons for this body (the wrapper only; both parsers share `ready`/`problems`). */
+  checkReasons?: string[];
   /** What the fetch script prints: `http=<status>` first (when the fetch got an answer), then the body lines. */
   lines: string[];
   ready: "yes" | "no" | "unknown" | "unsupported";
@@ -50,6 +52,73 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     lines: ["http=503", "ready=no", "config=invalid problems=SMTP_PASS", "db=ok version=1/1", ...ENGINE_OK, "chat=disabled", "sources_channels=disabled"],
     ready: "no",
     problems: "SMTP_PASS",
+  },
+  {
+    name: "old body: no chat_db, share_db or reason/bin words (an image from before OB-114)",
+    lines: ["http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK, "chat=disabled", "sources_channels=disabled"],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+  },
+  {
+    name: "chat=disabled reason=no_token bin=found with chat_db and share_db ok (the quiet pre-token state)",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=ok version=1/1", "share_db=ok version=1/1", "chat=disabled reason=no_token bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+  },
+  {
+    name: "share_db=absent: no alarm",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+  },
+  {
+    name: "chat_db=SQLITE_CORRUPT stays out of ready and problems",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=SQLITE_CORRUPT", "share_db=absent", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: ["chat-db"],
+  },
+  {
+    name: "share_db=DB_TOO_OLD: a store the newer image migrates, no alarm",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=ok version=1/1", "share_db=DB_TOO_OLD", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+  },
+  {
+    name: "chat=disabled reason=api_key bin=found stays out of ready and problems",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "chat=disabled reason=api_key bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: ["chat-config"],
+  },
+  {
+    name: "bin=missing with a not-ready portal: problems stay the config names",
+    lines: [
+      "http=503", "ready=no", "config=invalid problems=SMTP_PASS", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "chat=disabled reason=no_binary bin=missing", "sources_channels=disabled",
+    ],
+    ready: "no",
+    problems: "SMTP_PASS",
+    checkReasons: ["chat-config"],
   },
   {
     name: "ready with engine_db=DB_TOO_OLD (informational)",

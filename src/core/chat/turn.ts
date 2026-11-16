@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +17,7 @@ import {
 } from "../db/chat";
 import { portalLog, type LogDeps } from "../portal/log";
 import { readItem, type ItemResult } from "../status/items";
-import { CHAT_MODEL, childEnv, createChatAgent, type ChatAgent, type ChatOutcome } from "./agent";
+import { CHAT_MODEL, childEnv, createChatAgent, limitWords, type ChatAgent, type ChatOutcome } from "./agent";
 import { buildChatInput, ChatContextError, historyFromTurns, type HistoryMessage } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
@@ -79,28 +78,29 @@ export interface TurnDeps {
 export async function runChatTurn(env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps = {}): Promise<TurnResult> {
   const turn = beginTurn();
   if (!turn) {
-    logTurn("busy", "busy", deps.log);
+    logTurn("busy", "reason=busy", deps.log);
     return { state: "busy" };
   }
   try {
+    const words = { extra: "", cause: "none" };
     const result = await execute(turn, env, req, (e) => {
       try {
         emit(e);
       } catch {
         // the client is gone; the turn still ends and is stored
       }
-    }, deps);
-    if (result.state === "finished") logTurn(result.status, result.reason ?? "none", deps.log);
-    else if (result.state === "refused") logTurn("refused", result.refusal, deps.log);
+    }, deps, words);
+    if (result.state === "finished") logTurn(result.status, `reason=${result.reason ?? "none"}${words.extra} cause=${words.cause}`, deps.log);
+    else if (result.state === "refused") logTurn("refused", `reason=${result.refusal}`, deps.log);
     return result;
   } finally {
     clearTurn();
   }
 }
 
-/** One `portal: chat_turn=<status> reason=<fixed word>` line per turn: never the question, the answer or an error text. */
-function logTurn(status: string, reason: string, log?: LogDeps): void {
-  portalLog(`chat_turn=${status}`, { detail: `reason=${reason}`, dedupKey: randomUUID() }, log);
+/** One `portal: chat_turn=<status> reason=<fixed word> [cause=<fixed word>]` line per turn: never the question, the answer or an error text. */
+function logTurn(status: string, detail: string, log?: LogDeps): void {
+  portalLog(`chat_turn=${status}`, { detail, dedup: false }, log);
 }
 
 function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date): TurnResult {
@@ -112,13 +112,14 @@ function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date
   return { state: "refused", refusal, ...(until ? { until } : {}) };
 }
 
-async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps): Promise<TurnResult> {
+async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps, words: { extra: string; cause: string } = { extra: "", cause: "none" }): Promise<TurnResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
   // A store that cannot be opened (newer than this code, corrupt, busy) is a refusal, not a throw (plan-review F4).
   try {
     settleStale(env, startedAt);
-  } catch {
+  } catch (e) {
+    portalLog("chat_db=error", { error: e }, deps.log);
     return refuse(emit, "unavailable");
   }
 
@@ -133,7 +134,8 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
   let avail;
   try {
     avail = (deps.chatAvailability ?? chatAvailability)(env, item, startedAt, { claudeExecutable, fake, log: deps.log });
-  } catch {
+  } catch (e) {
+    portalLog("chat_db=error", { error: e }, deps.log);
     return refuse(emit, "unavailable");
   }
   if (avail.state !== "ok") return refuse(emit, avail.state, avail.until);
@@ -143,7 +145,8 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
   if (req.threadId !== undefined) {
     try {
       view = readThread(env, req.threadId, startedAt);
-    } catch {
+    } catch (e) {
+      portalLog("chat_db=error", { error: e }, deps.log);
       return refuse(emit, "unavailable");
     }
     if (!view || view.thread.itemId !== req.itemId) return refuse(emit, "invalid");
@@ -213,10 +216,10 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
     outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
       expired = true;
       end(turn, "error", "error");
-      return { kind: "error", text, reason: "deadline" };
+      return { kind: "error", text, reason: "deadline", cause: "deadline" };
     });
   } catch (e) {
-    outcome = { kind: "error", text, reason: e instanceof Error ? e.name : "error" };
+    outcome = { kind: "error", text, reason: e instanceof Error ? e.name : "error", cause: "query_failed" };
   } finally {
     clearTimeout(maxTimer);
     clearInterval(poll);
@@ -228,6 +231,7 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
     return { state: "finished", status, reason, threadId, messageId };
   };
 
+  words.cause = outcome.cause ?? "none";
   // An abort of ours decides the end of a turn the agent reported as stopped or failed; a limit or a complete reply wins.
   if (turn.end && (outcome.kind === "stopped" || outcome.kind === "error")) {
     const { status, reason } = turn.end;
@@ -239,14 +243,21 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
   }
   switch (outcome.kind) {
     case "complete": {
+      words.extra = limitWords(outcome);
       const result = finish("complete", null);
       emit({ type: "done" });
       return result;
     }
     case "limit": {
       const until = outcome.resetsAt ?? new Date(clock().getTime() + FALLBACK_PAUSE_MS);
+      words.extra = limitWords(outcome, until);
+      // The pause first (a throw finishing the row still leaves it); a failed pause write is logged and the row still ends.
+      try {
+        setPause(env, until, "limit", clock());
+      } catch (e) {
+        portalLog("chat_db=error", { error: e }, deps.log);
+      }
       const result = finish("paused", "limit");
-      setPause(env, until, "limit", clock());
       emit({ type: "paused", reason: "limit", until });
       return result;
     }

@@ -12,6 +12,12 @@ const BODY_MAX_BYTES = 16 * 1024;
 const json = (status: number, error: string) =>
   Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
 
+/** A refused request: the same answer as before and one fixed-word line (an existing head, so `ssh ad-ops runs` shows it). */
+const refused = (status: number, error: string, cause: string) => {
+  portalLog("chat_turn=refused", { detail: `reason=bad_request cause=${cause}`, dedup: false });
+  return json(status, error);
+};
+
 const positiveInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
 
 /** The body's text, or null when it exceeds `BODY_MAX_BYTES` (checked on the header, then while reading). */
@@ -90,20 +96,20 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   // type cannot be sent cross-origin without a CORS preflight this route never answers, so only the portal's own
   // page can start a turn (Server Actions get the same guarantee from Next's Origin check).
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json"))
-    return json(415, "unsupported_media_type");
+    return refused(415, "unsupported_media_type", "bad_type");
 
   const itemId = itemIdFromParam((await ctx.params).id);
   if (itemId === null) return json(404, "not_found");
   const text = await readBoundedBody(request);
-  if (text === null) return json(413, "too_large");
+  if (text === null) return refused(413, "too_large", "too_large");
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return json(400, "invalid");
+    return refused(400, "invalid", "bad_body");
   }
   const req = parseBody(body, itemId);
-  if (req === null) return json(400, "invalid");
+  if (req === null) return refused(400, "invalid", "bad_body");
 
   // Stop is two-sided: the request signal and the stream's cancel() abort here; the stopTurn action is the guarantee.
   const abort = new AbortController();
@@ -127,7 +133,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
           if (r.state === "busy") emit({ type: "error", reason: "busy" });
         })
         .catch((e: unknown) => {
-          portalLog("chat_turn=error", { detail: "reason=error", error: e, dedupKey: crypto.randomUUID() });
+          portalLog("chat_turn=error", { detail: "reason=error", error: e, dedup: false });
           emit({ type: "error", reason: "error" });
         })
         .finally(() => {

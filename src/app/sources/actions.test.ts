@@ -176,7 +176,43 @@ describe("source actions", () => {
   it("add: an exception inside the operation is failed, with no message in the state or the log", async () => {
     vi.mocked(addSource).mockRejectedValueOnce(new Error("secret path /srv/x"));
     expect(await addSourceAction(null, form("https://x.example/feed"))).toEqual({ tone: "error", code: "failed" });
-    expect(logs).toEqual(["portal: source_add result=failed kind=unknown"]);
+    expect(logs).toEqual(["portal: source_add result=failed kind=unknown | Error"]);
+  });
+
+  it("add: a failed result logs the name and code of its error as the tail, never the message", async () => {
+    vi.mocked(addSource).mockResolvedValueOnce({
+      status: "failed",
+      detail: "boom /srv/engine",
+      error: Object.assign(new Error("secret /srv/engine"), { code: "EACCES" }),
+    });
+    await addSourceAction(null, form("https://x.example/feed"));
+    expect(logs).toEqual(["portal: source_add result=failed kind=unknown | Error EACCES"]);
+  });
+
+  it("add: a temporary result logs its cause word", async () => {
+    vi.mocked(addSource).mockResolvedValueOnce({
+      status: "temporary",
+      kind: "blog",
+      detail: "https://secret.example",
+      cause: "dns",
+    });
+    expect(await addSourceAction(null, form("https://x.example/feed"))).toEqual({ tone: "error", code: "temporary" });
+    expect(logs).toEqual(["portal: source_add result=temporary kind=blog cause=dns"]);
+  });
+
+  it("remove: a thrown error and a failed result log the error name and code as the tail", async () => {
+    vi.mocked(removeSource).mockResolvedValueOnce({
+      status: "failed",
+      detail: "x",
+      error: Object.assign(new Error("m"), { code: "ENOSPC" }),
+    });
+    await removeSourceAction(null, form("@a"));
+    vi.mocked(removeSource).mockRejectedValueOnce(new TypeError("secret"));
+    await removeSourceAction(null, form("@a"));
+    expect(logs).toEqual([
+      "portal: source_remove result=failed | Error ENOSPC",
+      "portal: source_remove result=failed | TypeError",
+    ]);
   });
 
   it("remove: removes through the shared removeSource, writes the store and revalidates", async () => {

@@ -224,14 +224,18 @@ export function beginSend(
 export function finishSend(
   env: Env,
   id: number,
-  result: { status: "sent"; messageId: string; html: string } | { status: "draft"; reason: "send_failed" } | { status: "uncertain" },
+  result: { status: "sent"; messageId: string; html: string; reason?: "partial"; recipients?: string[] } | { status: "draft"; reason: "send_failed" } | { status: "uncertain" },
   now: Date,
 ): void {
   const db = writeHandle(env);
   if (result.status === "sent") {
-    db.prepare("UPDATE shares SET status = 'sent', message_id = ?, html = ?, sent_at = ?, updated_at = ? WHERE id = ? AND status = 'sending'").run(
+    db.prepare(
+      "UPDATE shares SET status = 'sent', message_id = ?, html = ?, reason = ?, recipients = COALESCE(?, recipients), sent_at = ?, updated_at = ? WHERE id = ? AND status = 'sending'",
+    ).run(
       result.messageId,
       result.html,
+      result.reason ?? null,
+      result.recipients ? JSON.stringify(result.recipients) : null,
       iso(now),
       iso(now),
       id,

@@ -3,7 +3,7 @@ import { statusLine } from "./status-copy";
 import type { AnswerView, TurnView } from "./types";
 
 function Answer({ answer }: { answer: AnswerView }) {
-  const line = statusLine(answer.status, answer.content.trim() !== "");
+  const line = statusLine(answer.status, answer.content.trim() !== "", answer.reason);
   return (
     <div className="space-y-1">
       {answer.content && <p className="wrap-anywhere whitespace-pre-wrap">{answer.content}</p>}

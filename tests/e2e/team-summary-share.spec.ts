@@ -6,14 +6,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
 import { mailCount, waitForMailAfter } from "./support/mailbox";
-import { SEED_ITEMS } from "./support/seed-constants";
+import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";
 
 test.describe.configure({ mode: "serial" });
 
 // Subscription guard: a reused server never went through `portal-local.sh` and could carry a real token.
 test.beforeAll(async ({ request }) => {
   const res = await request.get("/api/health/ready");
-  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake$/m);
+  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake( |$)/m);
   // item-chat's limit case leaves the chat paused for an hour; this spec starts from an open chat.
   clearChatPause();
 });
@@ -126,4 +126,38 @@ test("team-summary-share: the copy buttons put the Markdown and the Slack text o
   const slack = await page.evaluate(() => navigator.clipboard.readText());
   expect(slack).toContain("Ręczna poprawka");
   expect(slack).not.toContain("## ");
+});
+
+// Risk OB-135 (chat-share-obs-fixes; test-plan #6 nearest, the send outcome): the SMTP server refuses one of two
+// recipients at RCPT TO. The mail goes to the accepted one only and the owner is told it was a partial send.
+test("team-summary-share: a recipient the server refuses makes a partial send, the mail is delivered once for the accepted one", async ({
+  page,
+}) => {
+  const accepted = `e2e-ok-${Date.now()}@e2e.invalid`;
+  // A new thread with a complete answer: the note of the earlier cases is already sent.
+  await page.goto(`/items/${READY.id}`);
+  await expect(pane(page).getByLabel("Twoje pytanie")).toBeVisible();
+  await pane(page).getByRole("button", { name: "Nowy wątek" }).click();
+  await expect(pane(page).getByText("Ten wątek jest jeszcze pusty.")).toBeVisible();
+  await pane(page).getByLabel("Twoje pytanie").fill(`E2E częściowa ${Date.now()}`);
+  await pane(page).getByRole("button", { name: "Wyślij" }).click();
+  await expect(pane(page).getByRole("status")).toHaveText("Odpowiedź gotowa.");
+  await pane(page).getByRole("link", { name: "Podsumuj i wyślij" }).click();
+  await expect(composer(page).getByLabel("Sugerowany temat")).toHaveValue(FAKE_SUBJECT, { timeout: 20_000 });
+  const url = page.url();
+
+  const before = mailCount();
+  await composer(page).getByLabel("Odbiorcy (adresy po przecinku)").fill(`${accepted}, ${SINK_REJECT_ADDRESS}`);
+  await composer(page).getByRole("button", { name: "Wyślij", exact: true }).click();
+  const block = composer(page).locator('[data-share-state="partial"]');
+  await expect(block).toContainText("Przekazano do wysyłki do 1 z 2 adresów.");
+  await expect(block).toContainText(SINK_REJECT_ADDRESS);
+
+  const mail = await waitForMailAfter(before);
+  expect(mailCount(), "one message").toBe(before + 1);
+  expect(mail).toContain(accepted);
+  // The To header still lists both (the envelope is what the server refused); the sink stored one delivery.
+
+  await page.goto(url);
+  await expect(composer(page).locator('[data-share-state="partial"]')).toContainText("Serwer odrzucił część adresów.");
 });

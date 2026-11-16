@@ -26,16 +26,20 @@ export function describeDbError(e: unknown): string {
   return typeof code === "string" && CODE.test(code) ? `${name} ${code}` : name;
 }
 
-/** One `portal: <event> [detail] [| tail]` line on stderr, the same key at most once per 60 s per process. Never throws. */
+/** One `portal: <event> [detail] [| tail]` line on stderr, the same key at most once per 60 s per process (`dedup: false` for an event line: every call logs, no key is stored). Never throws. */
 export function portalLog(
   event: string,
-  opts: { detail?: string; tail?: string; error?: unknown; dedupKey?: string } = {},
+  opts: { detail?: string; tail?: string; error?: unknown; dedup?: false } = {},
   deps: LogDeps = {},
 ): void {
   try {
     const tail = opts.error !== undefined ? describeDbError(opts.error) : opts.tail;
     const line = `portal: ${event}${opts.detail ? ` ${opts.detail}` : ""}${tail ? ` | ${tail}` : ""}`;
-    const key = opts.dedupKey ?? line;
+    if (opts.dedup === false) {
+      (deps.logError ?? ((l: string) => console.error(l)))(line);
+      return;
+    }
+    const key = line;
     const at = (deps.now ?? (() => new Date()))().getTime();
     const last = seen.get(key);
     if (last !== undefined && at - last < WINDOW_MS) return;

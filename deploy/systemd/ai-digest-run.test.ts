@@ -633,7 +633,11 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     // Only `ready=yes` keeps the check green (`unsupported` is an alarm since OB-85); a coded `engine_db=`/`runs_db=`
     // line other than `ok` is its own alarm (OB-83), however the ready word reads.
     const engineAlarm = f.lines.some((l) => /^(engine_db|runs_db)=(?!ok\b)\S/.test(l));
-    expect(r.code).toBe(f.ready === "yes" && !engineAlarm ? 0 : 1);
+    const chatAlarm = (f.checkReasons ?? []).length > 0;
+    expect(r.code).toBe(f.ready === "yes" && !engineAlarm && !chatAlarm ? 0 : 1);
+    // The chat words are informational: they never reach ready/problems, only the check's own reasons.
+    const reasonList = /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+    expect(reasonList.filter((x) => /^(chat|share)-/.test(x))).toEqual(f.checkReasons ?? []);
   });
 
   it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
@@ -773,7 +777,7 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
 
   it("engine_db=DB_TOO_OLD: a line with the words, exit 1, reason engine-db", () => {
     const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=DB_TOO_OLD", "runs_db=ok version=1/1") });
-    expect(r.out).toContain("run: mode=check engine_db=DB_TOO_OLD runs_db=ok\n");
+    expect(r.out).toContain("run: mode=check engine_db=DB_TOO_OLD runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown\n");
     expect(r.code).toBe(1);
     expect(reasons(r)).toEqual(["engine-db"]);
   });
@@ -788,14 +792,14 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
 
   it("both ok: the line says ok and nothing alarms", () => {
     const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1") });
-    expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok\n");
+    expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown\n");
     expect(r.code).toBe(0);
     expect(reasons(r)).toEqual([]);
   });
 
   it("no engine lines (an older image): unknown, no reason", () => {
     const r = wrap(["check"], { ...on, STUB_READY_BODY: body() });
-    expect(r.out).toContain("run: mode=check engine_db=unknown runs_db=unknown\n");
+    expect(r.out).toContain("run: mode=check engine_db=unknown runs_db=unknown chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown\n");
     expect(r.code).toBe(0);
     expect(reasons(r)).toEqual([]);
   });
@@ -803,8 +807,41 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
   it("a planted value in an engine line never reaches the output", () => {
     const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=hunter2 secret value", "runs_db=ok") });
     expect(r.out).not.toContain("secret");
-    expect(r.out).toContain("run: mode=check engine_db=other runs_db=ok\n");
+    expect(r.out).toContain("run: mode=check engine_db=other runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown\n");
     expect(reasons(r)).toEqual(["engine-db"]);
+  });
+
+  describe("ai-digest-run check: chat_db, share_db and chat words", () => {
+    const chat = (...l: string[]) => wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1", ...l) });
+
+    it("parses the words into the check line, no alarm for absent, DB_TOO_OLD and no_token", () => {
+      const r = chat("chat_db=absent", "share_db=DB_TOO_OLD", "chat=disabled reason=no_token bin=found");
+      expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok chat_db=absent share_db=DB_TOO_OLD chat_reason=no_token chat_bin=found\n");
+      expect(r.code).toBe(0);
+      expect(reasons(r)).toEqual([]);
+    });
+
+    it("chat=enabled has reason none; a coded chat_db or share_db is chat-db / share-db", () => {
+      const r = chat("chat_db=SQLITE_CORRUPT", "share_db=other", "chat=enabled bin=found");
+      expect(r.out).toContain("chat_db=SQLITE_CORRUPT share_db=other chat_reason=none chat_bin=found\n");
+      expect(reasons(r)).toEqual(["chat-db", "share-db"]);
+      expect(r.code).toBe(1);
+    });
+
+    it("reason=api_key or bin=missing is chat-config (once)", () => {
+      expect(reasons(chat("chat=disabled reason=api_key bin=found"))).toEqual(["chat-config"]);
+      expect(reasons(chat("chat=disabled reason=api_key bin=missing"))).toEqual(["chat-config"]);
+      expect(reasons(chat("chat=disabled reason=no_binary bin=missing"))).toEqual(["chat-config"]);
+    });
+
+    it("an old chat= line (no bin) is unknown and quiet; planted text never reaches the output", () => {
+      const old = chat("chat=disabled");
+      expect(old.out).toContain("chat_reason=none chat_bin=unknown\n");
+      expect(reasons(old)).toEqual([]);
+      const planted = chat("chat_db=hunter2 secret value", "chat=enabled bin=hunter2 secret");
+      expect(planted.out).not.toContain("secret");
+      expect(planted.out).toContain("chat_db=other");
+    });
   });
 });
 

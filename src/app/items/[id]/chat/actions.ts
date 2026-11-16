@@ -19,7 +19,7 @@ export async function createThreadAction(itemId: string): Promise<ThreadActionRe
   await requireSession();
   // `chat.db` is created only once chat can run: a snapshot carrying it is refused by the backup publisher and the
   // home pull script installed before the reinstall (runbook § 15, § 17), so a disabled chat writes nothing.
-  if (chatMode(process.env) === "disabled") return { ok: false, reason: "unavailable" };
+  if (chatMode(process.env).mode === "disabled") return { ok: false, reason: "unavailable" };
   const id = itemIdFromParam(itemId);
   if (id === null || itemExists(process.env, id, new Date()) !== "yes") return { ok: false, reason: "not_found" };
   const threadId = createThread(process.env, id, NEW_TITLE, new Date());

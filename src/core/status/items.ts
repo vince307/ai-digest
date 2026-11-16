@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { loadSources, sourcesFailureWord } from "../config/sources";
+import { loadSourcesList } from "./sources-list";
 import { classifyPost, classifyVideo, validateSummary, type ItemClass } from "../db/digests";
 import { createItemBrowseStore, type BrowseRow } from "../db/item-browse";
 import { engineMigrationsDir } from "../db/open";
@@ -7,7 +7,7 @@ import { createPostTextStore } from "../db/post-texts";
 import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } from "../db/read-only";
 import { createSummaryStore } from "../db/summaries";
 import { createTranscriptStore, NO_CAPTIONS_WINDOW_MS } from "../db/transcripts";
-import { engineDbPath, resolveSources } from "../paths";
+import { engineDbPath } from "../paths";
 import { portalLog, type LogDeps } from "../portal/log";
 import { blogLabel } from "../summarise/blog-label";
 import { channelLabels, labelFor } from "../summarise/channel-label";
@@ -174,16 +174,12 @@ function openPass<T>(
 }
 
 function yamlSources(root: string, deps: ItemsDeps): { value: string; label: string; channel: boolean }[] {
-  try {
-    const y = loadSources(resolveSources(root).path);
-    return [
-      ...y.youtube.map((c) => ({ value: c.handle, label: c.handle, channel: true })),
-      ...y.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url), channel: false })),
-    ];
-  } catch (e) {
-    portalLog(`sources=${sourcesFailureWord(e)}`, {}, deps.log);
-    return [];
-  }
+  const loaded = loadSourcesList(root, { log: deps.log });
+  if (!loaded.ok) return [];
+  return [
+    ...loaded.sources.youtube.map((c) => ({ value: c.handle, label: c.handle, channel: true })),
+    ...loaded.sources.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url), channel: false })),
+  ];
 }
 
 const yamlHandles = (yaml: { value: string; channel: boolean }[]): Set<string> =>

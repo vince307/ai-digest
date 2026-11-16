@@ -181,6 +181,27 @@ describe("POST /api/items/[id]/chat", () => {
     }
   });
 
+  it("logs a refused request as a fixed chat_turn line and a 401 as nothing", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      resetPortalLog();
+      await call({ question: "TAJNE" }, { raw: "{nope" });
+      await call(null, { raw: JSON.stringify({ question: "x".repeat(16_400) }) });
+      await POST(new Request("http://127.0.0.1/x", { method: "POST", body: "TAJNE" }), {
+        params: Promise.resolve({ id: ID }),
+      });
+      cookie.mockResolvedValue(null);
+      await call({ question: "TAJNE" });
+      expect(err.mock.calls.map((c) => c[0])).toEqual([
+        "portal: chat_turn=refused reason=bad_request cause=bad_body",
+        "portal: chat_turn=refused reason=bad_request cause=too_large",
+        "portal: chat_turn=refused reason=bad_request cause=bad_type",
+      ]);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   it("answers 413 to a declared body over 16 KiB before reading it", async () => {
     const res = await POST(
       new Request("http://127.0.0.1/api/items/x/chat", {

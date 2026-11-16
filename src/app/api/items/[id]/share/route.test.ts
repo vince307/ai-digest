@@ -9,6 +9,7 @@ vi.mock("@/core/chat/share", () => ({ runShareGeneration: vi.fn() }));
 import { readSessionCookie } from "@/app/session";
 import { runShareGeneration } from "@/core/chat/share";
 import { hasSession } from "@/core/portal/login";
+import { resetPortalLog } from "@/core/portal/log";
 import { POST } from "./route";
 
 const run = vi.mocked(runShareGeneration);
@@ -73,6 +74,25 @@ describe("POST /api/items/[id]/share", () => {
     const res = await call(null, { raw: JSON.stringify({ threadId: 1, language: "en" }), headers: {} });
     expect(res.status).toBe(415);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("logs a refused request as a fixed share_generate line and a 401 as nothing", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      resetPortalLog();
+      await call(null, { raw: "{nope" });
+      await call(null, { raw: JSON.stringify({ threadId: 1, language: "en", pad: "x".repeat(5000) }) });
+      await call(null, { raw: "TAJNE", headers: {} });
+      cookie.mockResolvedValue(null);
+      await call({ threadId: 1, language: "en" });
+      expect(err.mock.calls.map((c) => c[0])).toEqual([
+        "portal: share_generate=refused reason=bad_request cause=bad_body",
+        "portal: share_generate=refused reason=bad_request cause=too_large",
+        "portal: share_generate=refused reason=bad_request cause=bad_type",
+      ]);
+    } finally {
+      err.mockRestore();
+    }
   });
 
   it("answers 413 over 4 KiB, declared or actual", async () => {

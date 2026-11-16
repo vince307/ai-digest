@@ -7,11 +7,9 @@ import { addSource, removeSource, type AddResult, type RemoveResult } from "../.
 import { requireSession } from "../session";
 import type { SourceFormState } from "./types";
 
-let events = 0;
-
 /** One fixed-word line per result: never the input, a URL, a key or text from the network. Each result is an event, so no dedup. */
-function logEvent(event: string, detail: string): void {
-  portalLog(event, { detail, dedupKey: `${event}#${++events}` });
+function logEvent(event: string, detail: string, error?: unknown): void {
+  portalLog(event, { detail, ...(error !== undefined ? { error } : {}), dedup: false });
 }
 
 /** Longer than any channel or feed address: refused as invalid input before any parsing. */
@@ -22,7 +20,9 @@ const inputOf = (data: FormData): string => {
   return typeof value === "string" && value.length <= MAX_INPUT ? value : "";
 };
 
-function addState(result: AddResult): { state: SourceFormState; word: string; kind: string } {
+type Mapped = { state: SourceFormState; word: string; kind: string; cause?: string; error?: unknown };
+
+function addState(result: AddResult): Mapped {
   switch (result.status) {
     case "added":
       return {
@@ -42,15 +42,20 @@ function addState(result: AddResult): { state: SourceFormState; word: string; ki
     case "unavailable":
       return { state: { tone: "error", code: "no_key" }, word: "unavailable", kind: result.kind };
     case "temporary":
-      return { state: { tone: "error", code: "temporary" }, word: "temporary", kind: result.kind };
+      return {
+        state: { tone: "error", code: "temporary" },
+        word: "temporary",
+        kind: result.kind,
+        ...(result.cause ? { cause: result.cause } : {}),
+      };
     case "busy":
       return { state: { tone: "error", code: "busy" }, word: "busy", kind: "unknown" };
     case "failed":
-      return { state: { tone: "error", code: "failed" }, word: "failed", kind: "unknown" };
+      return { state: { tone: "error", code: "failed" }, word: "failed", kind: "unknown", error: result.error };
   }
 }
 
-function removeState(result: RemoveResult): { state: SourceFormState; word: string } {
+function removeState(result: RemoveResult): { state: SourceFormState; word: string; error?: unknown } {
   switch (result.status) {
     case "removed":
       return { state: { tone: "ok", code: "removed" }, word: "removed" };
@@ -59,7 +64,7 @@ function removeState(result: RemoveResult): { state: SourceFormState; word: stri
     case "busy":
       return { state: { tone: "error", code: "busy" }, word: "busy" };
     case "failed":
-      return { state: { tone: "error", code: "failed" }, word: "failed" };
+      return { state: { tone: "error", code: "failed" }, word: "failed", error: result.error };
   }
 }
 
@@ -71,13 +76,17 @@ export async function addSourceAction(_prev: SourceFormState, data: FormData): P
     logEvent("source_add", "result=unavailable kind=unknown");
     return { tone: "error", code: "unavailable" };
   }
-  let mapped: ReturnType<typeof addState>;
+  let mapped: Mapped;
   try {
     mapped = addState(await addSource({ root, env: process.env, fetch }, inputOf(data)));
-  } catch {
-    mapped = { state: { tone: "error", code: "failed" }, word: "failed", kind: "unknown" };
+  } catch (e) {
+    mapped = { state: { tone: "error", code: "failed" }, word: "failed", kind: "unknown", error: e };
   }
-  logEvent("source_add", `result=${mapped.word} kind=${mapped.kind}`);
+  logEvent(
+    "source_add",
+    `result=${mapped.word} kind=${mapped.kind}${mapped.cause ? ` cause=${mapped.cause}` : ""}`,
+    mapped.error,
+  );
   if (mapped.word === "added") revalidateSources();
   return mapped.state;
 }
@@ -92,10 +101,10 @@ export async function removeSourceAction(_prev: SourceFormState, data: FormData)
   let mapped: ReturnType<typeof removeState>;
   try {
     mapped = removeState(await removeSource({ root, env: process.env, fetch }, inputOf(data)));
-  } catch {
-    mapped = { state: { tone: "error", code: "failed" }, word: "failed" };
+  } catch (e) {
+    mapped = { state: { tone: "error", code: "failed" }, word: "failed", error: e };
   }
-  logEvent("source_remove", `result=${mapped.word}`);
+  logEvent("source_remove", `result=${mapped.word}`, mapped.error);
   if (mapped.word === "removed") revalidateSources();
   return mapped.state;
 }

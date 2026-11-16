@@ -5,21 +5,21 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/reading-desk/primitives";
 import { Composer } from "./composer";
-import { useChatStream, type LiveEnd, type LiveTurn } from "./use-chat-stream";
+import { useChatStream, type EndInfo, type LiveEnd, type LiveTurn } from "./use-chat-stream";
 import { MessageList } from "./message-list";
-import { statusLine } from "./status-copy";
+import { endAnnouncement, errorText, pausedText, statusLine } from "./status-copy";
 import { ThreadPicker } from "./thread-picker";
 import { stateBlock } from "./availability-copy";
 import type { ChatPaneProps } from "./types";
 
-// DESIGN-GAP 9: SCREENS.md asks for one announcement of completion/stop/error; the sentences are the run's proposal.
-const END_ANNOUNCEMENT: Record<LiveEnd, string> = {
-  done: "Odpowiedź gotowa.",
-  stopped: "Generowanie zatrzymane.",
-  interrupted: "Połączenie przerwane.",
-  error: "Nie udało się dokończyć odpowiedzi.",
-  paused: "Rozmowa wstrzymana.",
-};
+/** The line under the live answer: the reason-specific sentence of a refusal or a failure, else the generic state line. */
+function liveLine(live: LiveTurn): string | null {
+  if (live.phase === "done") return null;
+  const kept = live.text.trim() !== "";
+  if (live.phase === "error" && live.reason) return errorText(live.reason);
+  if (live.phase === "paused") return pausedText(live.reason, live.until) ?? statusLine("paused", kept);
+  return statusLine(live.phase, kept);
+}
 
 function LiveAnswer({ live }: { live: LiveTurn }) {
   return (
@@ -33,9 +33,7 @@ function LiveAnswer({ live }: { live: LiveTurn }) {
       <div>
         <p className="text-small font-semibold text-text-muted">Claude</p>
         {live.text && <p className="wrap-anywhere whitespace-pre-wrap">{live.text}</p>}
-        <p className="text-small text-text-muted">
-          {live.phase === "done" ? null : statusLine(live.phase, live.text.trim() !== "")}
-        </p>
+        <p className="text-small text-text-muted">{liveLine(live)}</p>
       </div>
     </div>
   );
@@ -56,8 +54,9 @@ export function ChatPane({ itemId, threads, selected, availability, shareable }:
     }
   }, []);
   const onEnd = useCallback(
-    (end: LiveEnd) => {
-      setStatus(END_ANNOUNCEMENT[end]);
+    (end: LiveEnd, info: EndInfo) => {
+      // DESIGN-GAP 9: the announcements (and the per-reason sentences of G1/G2) are the run's proposal, see status-copy.ts.
+      setStatus(endAnnouncement(end, info.reason, info.until));
       router.refresh();
     },
     [router],

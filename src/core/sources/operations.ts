@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkFeed } from "../blogs/feed-check";
 import { BlockedAddressError, createGuardedFetch } from "../blogs/guarded-fetch";
+import { transportTags } from "../blogs/http";
 import { normalizeBlogUrl, parseSources, type Sources } from "../config/sources";
 import { addSourceEntry, removeSourceEntry, SourceEditError, type SourceEntry } from "../config/write-sources";
 import { writeFileAtomic } from "../fs-atomic";
@@ -10,6 +11,9 @@ import { classifySource } from "../source-url";
 import { createChannelCache, type ChannelCache } from "../youtube/channel-cache";
 import { createYouTubeClient, YouTubeError, type YouTubeClient } from "../youtube/client";
 import { withSourcesLock } from "./lock";
+
+/** Why a source could not be reached, as a closed set of words: never a message, a host or a URL. */
+export type SourceCause = "dns" | "timeout" | "tls" | "refused" | "reset" | "other" | `http_${number}`;
 
 export type AddWarning = "duplicate_check_incomplete" | "no_videos" | "cache_not_updated";
 
@@ -22,15 +26,15 @@ export type AddResult =
       detail: string;
     }
   | { status: "unavailable"; kind: "channel"; reason: "no_key" }
-  | { status: "temporary"; kind: "channel" | "blog"; detail: string }
+  | { status: "temporary"; kind: "channel" | "blog"; detail: string; cause: SourceCause }
   | { status: "busy" }
-  | { status: "failed"; detail: string };
+  | { status: "failed"; detail: string; error?: unknown };
 
 export type RemoveResult =
   | { status: "removed"; kind: "channel" | "blog"; key: string }
   | { status: "refused"; reason: "not_listed" | "last_channel" | "invalid_input" }
   | { status: "busy" }
-  | { status: "failed"; detail: string };
+  | { status: "failed"; detail: string; error?: unknown };
 
 export interface SourceOpsDeps {
   /** Directory holding `.env`, `sources.yaml` and `data/`. */
@@ -45,6 +49,26 @@ export interface SourceOpsDeps {
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * The cause word of a transport failure, from the status or the error's name and codes (`transportTags`, or the tags the
+ * feed check put in its message). Reads no message text beyond those tags.
+ */
+export function sourceCause(err: unknown): SourceCause {
+  const status = (err as { status?: unknown } | null)?.status;
+  if (typeof status === "number" && status >= 100 && status <= 599) return `http_${status}`;
+  const msg = err instanceof Error ? err.message : "";
+  const http = /answered HTTP (\d{3})\b/.exec(msg);
+  if (http) return `http_${http[1]}` as SourceCause;
+  const wrapped = /^feed request failed \(([^)]*)\)$/.exec(msg);
+  const tags = `${wrapped?.[1] ?? ""} ${transportTags(err)}`;
+  if (/\b(ENOTFOUND|EAI_AGAIN)\b/.test(tags)) return "dns";
+  if (/\b(ETIMEDOUT|ESOCKETTIMEDOUT|TimeoutError|AbortError|UND_ERR_CONNECT_TIMEOUT)\b/.test(tags)) return "timeout";
+  if (/\b(CERT_\w+|ERR_TLS_\w+|ERR_SSL_\w+|UNABLE_TO_\w+|DEPTH_ZERO_\w+|SELF_SIGNED_\w+)\b/.test(tags)) return "tls";
+  if (/\bECONNREFUSED\b/.test(tags)) return "refused";
+  if (/\b(ECONNRESET|EPIPE|UND_ERR_SOCKET)\b/.test(tags)) return "reset";
+  return "other";
+}
 
 /** A detail never carries a key, a token or URL userinfo. */
 function clean(text: string, env: Record<string, string | undefined>): string {
@@ -63,7 +87,7 @@ type Locked<T> = T | "busy";
 
 export async function addSource(deps: SourceOpsDeps, input: string): Promise<AddResult> {
   const { root, env } = deps;
-  const fail = (e: unknown): AddResult => ({ status: "failed", detail: clean(message(e), env) });
+  const fail = (e: unknown): AddResult => ({ status: "failed", detail: clean(message(e), env), error: e });
   if (!input?.trim()) return { status: "refused", kind: "unknown", reason: "invalid_input", detail: "empty input" };
 
   let before: ReturnType<typeof readEffective>;
@@ -113,7 +137,7 @@ export async function addSource(deps: SourceOpsDeps, input: string): Promise<Add
       if (e instanceof BlockedAddressError) {
         return { status: "refused", kind: "blog", reason: "blocked_address", detail: "the address is not a public destination" };
       }
-      return { status: "temporary", kind: "blog", detail: clean(message(e), env) };
+      return { status: "temporary", kind: "blog", detail: clean(message(e), env), cause: sourceCause(e) };
     }
     entry = { kind: "blog", url: target.url };
     recheck = dup;
@@ -130,7 +154,7 @@ export async function addSource(deps: SourceOpsDeps, input: string): Promise<Add
       if (e instanceof YouTubeError && e.reason === "channel_not_found") {
         return { status: "refused", kind: "channel", reason: "channel_not_found", detail: clean(message(e), env) };
       }
-      return { status: "temporary", kind: "channel", detail: clean(message(e), env) };
+      return { status: "temporary", kind: "channel", detail: clean(message(e), env), cause: sourceCause(e) };
     }
     channelId = channel.channelId;
     const ids = { channelId: channel.channelId, uploadsPlaylistId: channel.uploadsPlaylistId };
@@ -224,7 +248,7 @@ export async function removeSource(deps: SourceOpsDeps, input: string): Promise<
     if (e instanceof SourceEditError && (e.code === "not_listed" || e.code === "last_channel")) {
       return { status: "refused", reason: e.code };
     }
-    return { status: "failed", detail: clean(message(e), env) };
+    return { status: "failed", detail: clean(message(e), env), error: e };
   }
   const done: Locked<RemoveResult> = await withSourcesLock(
     root,
@@ -242,7 +266,7 @@ export async function removeSource(deps: SourceOpsDeps, input: string): Promise<
         if (e instanceof SourceEditError && (e.code === "not_listed" || e.code === "last_channel")) {
           return { status: "refused", reason: e.code };
         }
-        return { status: "failed", detail: clean(message(e), env) };
+        return { status: "failed", detail: clean(message(e), env), error: e };
       }
     },
     { now: deps.now, ...deps.lock },

@@ -34,3 +34,6 @@ export const SEED_CHAT = {
   savedQuestion: "E2E zapisane pytanie o materiał",
   savedAnswer: "E2E zapisana odpowiedź Claude.",
 } as const;
+
+// The one recipient the test SMTP sink refuses at RCPT TO (550); the partial-send spec sends to it next to an accepted address.
+export const SINK_REJECT_ADDRESS = "rejected@e2e.invalid";

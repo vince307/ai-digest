@@ -152,6 +152,35 @@ describe("addSource", () => {
     expect(dataFiles()).toEqual([]);
   });
 
+  it.each([
+    ["ENOTFOUND", "dns"],
+    ["EAI_AGAIN", "dns"],
+    ["ETIMEDOUT", "timeout"],
+    ["ECONNREFUSED", "refused"],
+    ["ECONNRESET", "reset"],
+    ["CERT_HAS_EXPIRED", "tls"],
+    ["EWHATEVER", "other"],
+  ])("a blog feed failing with %s is temporary with cause=%s", async (code, cause) => {
+    const down = (async () => {
+      throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("x https://secret.test"), { code }) });
+    }) as typeof fetch;
+    const r = await addSource(deps({ feedFetch: down }), "https://down.test/feed");
+    expect(r).toMatchObject({ status: "temporary", kind: "blog", cause });
+  });
+
+  it("a feed answering HTTP 503 is temporary with cause=http_503", async () => {
+    const busy = (async () => new Response("", { status: 503 })) as typeof fetch;
+    expect(await addSource(deps({ feedFetch: busy }), "https://down.test/feed")).toMatchObject({ status: "temporary", kind: "blog", cause: "http_503" });
+  });
+
+  it("failed results carry the caught error (for a name and code tail) and still no key in the detail", async () => {
+    writeFileSync(seedPath(), "youtube: nope\n");
+    const r = await addSource(deps(), "@newguy");
+    expect(r.status).toBe("failed");
+    expect((r as { error?: unknown }).error).toBeInstanceOf(Error);
+    expect((r as { detail: string }).detail).not.toContain(KEY);
+  });
+
   it("refuses the same handle in another case and an alias of an existing handle", async () => {
     expect(await addSource(deps(), "@T3DOTGG")).toMatchObject({ status: "refused", reason: "duplicate" });
     CHANNELS["@aliased"] = { id: "UCt3", uploads: "UUt3", customUrl: "@aliased", videoCount: "1" };

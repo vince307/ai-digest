@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { loginRedirectUrl } from "@/lib/login-redirect";
 import { stopTurnAction } from "./actions";
 import { takeFrames } from "./sse-frames";
 
@@ -12,6 +13,16 @@ export interface LiveTurn {
   text: string;
   /** `streaming` until the stream ends. */
   phase: "streaming" | LiveEnd;
+  /** The fixed word the route sent with `paused`/`error`, or null. */
+  reason: string | null;
+  /** The ISO instant a pause ends, or null. */
+  until: string | null;
+}
+
+/** How a turn ended beyond the kind: the route's fixed word and the end of a pause. */
+export interface EndInfo {
+  reason: string | null;
+  until: string | null;
 }
 
 /**
@@ -21,7 +32,7 @@ export interface LiveTurn {
 export function useChatStream(opts: {
   itemId: string;
   onThread: (threadId: number) => void;
-  onEnd: (end: LiveEnd) => void;
+  onEnd: (end: LiveEnd, info: EndInfo) => void;
 }) {
   const { itemId, onThread, onEnd } = opts;
   const [live, setLive] = useState<LiveTurn | null>(null);
@@ -38,7 +49,17 @@ export function useChatStream(opts: {
       stopRequested.current = false;
       let text = "";
       let end: LiveEnd | null = null;
-      setLive({ question: body.question ?? null, text: "", phase: "streaming" });
+      let reason: string | null = null;
+      let until: string | null = null;
+      let expired = false;
+      const liveOf = (phase: LiveTurn["phase"]): LiveTurn => ({
+        question: body.question ?? null,
+        text,
+        phase,
+        reason,
+        until,
+      });
+      setLive(liveOf("streaming"));
       try {
         const res = await fetch(`/api/items/${encodeURIComponent(itemId)}/chat`, {
           method: "POST",
@@ -46,7 +67,10 @@ export function useChatStream(opts: {
           body: JSON.stringify(body),
           signal: abort.signal,
         });
-        if (!res.ok || !res.body) {
+        if (res.status === 401) {
+          // The session ended: the login page brings the owner back to this page.
+          expired = true;
+        } else if (!res.ok || !res.body) {
           end = "error";
         } else {
           const reader = res.body.getReader();
@@ -64,11 +88,14 @@ export function useChatStream(opts: {
                 if (typeof f.data.threadId === "number") onThread(f.data.threadId);
               } else if (f.event === "delta") {
                 if (typeof f.data.text === "string") text += f.data.text;
-                setLive({ question: body.question ?? null, text, phase: "streaming" });
+                setLive(liveOf("streaming"));
               } else if (f.event === "done") end = "done";
               else if (f.event === "stopped") end = "stopped";
-              else if (f.event === "paused") end = "paused";
-              else if (f.event === "error") end = "error";
+              else if (f.event === "paused" || f.event === "error") {
+                end = f.event;
+                reason = typeof f.data.reason === "string" ? f.data.reason : null;
+                until = typeof f.data.until === "string" ? f.data.until : null;
+              }
             }
           }
           // A stream that closed without an end frame was cut.
@@ -80,8 +107,12 @@ export function useChatStream(opts: {
         abortRef.current = null;
         turnRef.current = null;
       }
-      setLive({ question: body.question ?? null, text, phase: end ?? "interrupted" });
-      onEnd(end ?? "interrupted");
+      if (expired) {
+        window.location.assign(loginRedirectUrl(`${window.location.pathname}${window.location.search}`));
+        return;
+      }
+      setLive(liveOf(end ?? "interrupted"));
+      onEnd(end ?? "interrupted", { reason, until });
     },
     [itemId, onThread, onEnd],
   );

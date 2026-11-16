@@ -5,6 +5,8 @@ export interface AnswerView {
   id: number;
   content: string;
   status: MessageStatusView;
+  /** The stored fixed word of how the answer ended (`auth`, `limit`, …), or null. */
+  reason: string | null;
 }
 
 export interface TurnView {
@@ -29,7 +31,8 @@ export interface SelectedThreadView {
 
 export type AvailabilityView =
   | { state: "ok" }
-  | { state: "disabled" | "no_context" | "run_active" | "budget" | "unavailable" }
+  | { state: "disabled"; reason: "api_key" | "no_token" | "no_binary" }
+  | { state: "no_context" | "run_active" | "budget" | "unavailable" }
   | { state: "window" | "paused"; until: string | null };
 
 export interface ChatPaneProps {

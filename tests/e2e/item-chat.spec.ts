@@ -13,7 +13,7 @@ test.describe.configure({ mode: "serial" });
 // could carry a real token. Every chat turn below needs the scripted fake; anything else stops the suite here.
 test.beforeAll(async ({ request }) => {
   const res = await request.get("/api/health/ready");
-  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake$/m);
+  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake( |$)/m);
 });
 
 const READY = SEED_ITEMS.claimedThisYear.id;
@@ -108,10 +108,49 @@ test("item-chat-turns: a run-active marker refuses a turn with the visible reaso
   await expect(pane(page)).not.toContainText("biegnie przebieg z harmonogramu");
 });
 
+// Risk OB-111 (chat-share-obs-fixes): an allowed_warning rate-limit event is not a stop; only `rejected` pauses chat.
+test("item-chat-turns: a subscription warning does not stop the turn, the answer completes and the next question works", async ({
+  page,
+}) => {
+  await open(page, READY);
+  await ask(page, `E2E ostrzeżenie [e2e:warning] ${Date.now()}`);
+  await expect(pane(page).getByRole("status")).toHaveText("Odpowiedź gotowa.");
+  const history = pane(page).getByRole("list", { name: "Historia wątku" });
+  await expect(history).toContainText(FINAL_WORDS);
+  await expect(pane(page)).not.toContainText("Rozmowa wstrzymana");
+  const next = `E2E po ostrzeżeniu ${Date.now()}`;
+  await ask(page, next);
+  await expect(history.getByRole("listitem").filter({ hasText: next })).toContainText(FINAL_WORDS);
+});
+
+// Risk G2 (chat-share-obs-fixes): a rejected subscription token ends the turn with its own sentence, not a generic error.
+test("item-chat-turns: a rejected token ends the turn with the token sentence", async ({ page }) => {
+  await open(page, READY);
+  await ask(page, `E2E token [e2e:auth] ${Date.now()}`);
+  await expect(pane(page).getByRole("status")).toHaveText("Rozmowa niedostępna: subskrypcja odrzuciła token portalu.");
+  await expect(pane(page).getByRole("status")).not.toHaveText("Nie udało się dokończyć odpowiedzi.");
+});
+
+// Risk G4 (chat-share-obs-fixes): the stream's own 401 sends the owner to login and back to this item. The route
+// answers 401 while the page session is still valid (a signed-out refresh would redirect by itself and hide the
+// client branch); the proxy's 401 for a missing session is covered by the anon specs.
+test("item-chat-turns: a 401 on send redirects to login with the item as next", async ({ page }) => {
+  await open(page, READY);
+  await page.route(`**/api/items/${READY}/chat`, (route) => route.fulfill({ status: 401, body: "" }));
+  // The valid session bounces /login back to the item, so the proof is the navigation request itself.
+  const login = page.waitForRequest((r) => r.isNavigationRequest() && new URL(r.url()).pathname === "/login");
+  await ask(page, `E2E sesja ${Date.now()}`);
+  const url = new URL((await login).url());
+  expect(url.search).toBe(`?next=${encodeURIComponent(`/items/${READY}`)}`);
+});
+
 test("item-chat-turns: a limit reply pauses chat with the visible reason", async ({ page }) => {
   await open(page, READY);
   await ask(page, "E2E limit [e2e:limit]");
-  await expect(pane(page).getByRole("status")).toHaveText("Rozmowa wstrzymana.");
+  // G1: the status names the end of the pause (Warsaw time) instead of the bare „Rozmowa wstrzymana.”.
+  await expect(pane(page).getByRole("status")).toHaveText(
+    /^Rozmowa wstrzymana: limit subskrypcji \(do \d{2}:\d{2}\)\.$/,
+  );
   await expect(pane(page)).toContainText("Rozmowa wstrzymana: limit subskrypcji");
   await expect(pane(page).getByRole("button", { name: "Wyślij" })).toBeDisabled();
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { loginRedirectUrl } from "@/lib/login-redirect";
 import { stopTurnAction } from "../chat/actions";
 import { takeFrames } from "../chat/sse-frames";
 
@@ -40,6 +41,7 @@ export function useShareStream(opts: {
       let end: ShareEnd | null = null;
       let reason: string | null = null;
       let hasRow = false;
+      let expired = false;
       setLive({ text: "", phase: "streaming", reason: null });
       try {
         const res = await fetch(`/api/items/${encodeURIComponent(itemId)}/share`, {
@@ -48,7 +50,10 @@ export function useShareStream(opts: {
           body: JSON.stringify(body),
           signal: abort.signal,
         });
-        if (!res.ok || !res.body) {
+        if (res.status === 401) {
+          // The session ended: the login page brings the owner back to this page.
+          expired = true;
+        } else if (!res.ok || !res.body) {
           end = "error";
         } else {
           const reader = res.body.getReader();
@@ -83,6 +88,10 @@ export function useShareStream(opts: {
       } finally {
         abortRef.current = null;
         turnRef.current = null;
+      }
+      if (expired) {
+        window.location.assign(loginRedirectUrl(`${window.location.pathname}${window.location.search}`));
+        return;
       }
       setLive({ text, phase: end ?? "interrupted", reason });
       onEnd(end ?? "interrupted", reason, hasRow);

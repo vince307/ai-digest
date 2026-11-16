@@ -70,7 +70,7 @@ describe("shareProps", () => {
   it("refuses with the guard's state when there is no share and the chat cannot run", () => {
     threadWith("complete");
     const v = shareProps({ ...env, CLAUDE_CODE_OAUTH_TOKEN: undefined }, "v1", null, ITEM, NOW);
-    expect(v).toEqual({ kind: "refused", availability: { state: "disabled" } });
+    expect(v).toEqual({ kind: "refused", availability: { state: "disabled", reason: "no_token" } });
   });
 
   it("keeps an existing share editable when generation is refused", () => {
