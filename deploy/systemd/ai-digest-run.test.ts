@@ -89,7 +89,7 @@ beforeAll(() => {
       '      prev="$a"',
       "    done",
       '    echo "STEP $step" >>"$STUB_LOG"',
-      '    if [[ -n "${STUB_MARKER_SRC:-}" && -f "$STUB_MARKER_SRC" ]]; then cp "$STUB_MARKER_SRC" "$STUB_DIR/marker-seen"; (stat -f %Lp "$STUB_MARKER_SRC" 2>/dev/null || stat -c %a "$STUB_MARKER_SRC") >"$STUB_DIR/marker-mode"; fi',
+      '    if [[ -n "${STUB_MARKER_SRC:-}" && -f "$STUB_MARKER_SRC" ]]; then cp "$STUB_MARKER_SRC" "$STUB_DIR/marker-seen"; (stat -c %a "$STUB_MARKER_SRC" 2>/dev/null || stat -f %Lp "$STUB_MARKER_SRC") >"$STUB_DIR/marker-mode"; fi',
       '    if [[ -f "$STUB_DIR/envfiles.tmp" ]]; then',
       '      while IFS= read -r l; do echo "ENVFILE $step ${l#ENVFILE@@}" >>"$STUB_LOG"; done <"$STUB_DIR/envfiles.tmp"',
       '      rm -f "$STUB_DIR/envfiles.tmp"',
