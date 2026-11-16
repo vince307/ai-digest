@@ -758,7 +758,7 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 - [x] 4.4 [reviewer] DESIGN-GAP comments with change.md rows; no src/core import in client files; requireSession first in page and actions — 1c175cc
 - [x] 4.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 7, 13, 16, 17 match the code; follow-ups carry Trigger lines — 1c175cc
-- [ ] 4.6 [visual] Sources list, unavailable note, pending, refusals, duplicate, dialog, dialog error, after removal, engine unavailable, nav at 400 px — light and dark, 1280 and 400 px
+- [x] 4.6 [visual] Sources list, unavailable note, pending, refusals, duplicate, dialog, dialog error, after removal, engine unavailable, nav at 400 px — light and dark, 1280 and 400 px — 562292a
 - [ ] 4.7 [human] Owner accepts DESIGN-GAP copy, route /sources and nav label Źródła
 - [ ] 4.8 [human] Owner accepts a removed source's accepted items still reach the next digest
 - [ ] 4.9 [human] Owner accepts the PRD reading: first add/remove is the one-time switch; repo file dev/test, root file rollback fallback
