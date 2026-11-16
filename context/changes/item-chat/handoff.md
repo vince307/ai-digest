@@ -8,8 +8,8 @@ Written by the visual-gate step of run `2026-11-15-obsfix4-s04-s06-s05`. It capt
 |---|---|
 | Branch | `feat/item-chat`, cut from `main` at `b18539c` |
 | Commits | Phases 1–6 `102c6e9`…`2481299`; review fix `46c721d`; visual fix `d3d2cd5`; docs commits, including this handoff (`docs(item-chat): bramka wizualna`) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-15-obsfix4-s04-s06-s05/run-log.md |
+| `change.md` status | `impl_reviewed` → archived by the ship step |
 | `## Progress` rows remaining | 8: [reviewer] (CI at ship) 1.7 and 3.7; [human] 1.8, 3.8, 3.9, 3.10, 5.6, 5.7 |
 | Working tree | clean after the handoff commit |
 
@@ -43,7 +43,7 @@ All observed in this step. Contract baseline: 81 files / 1811 tests, e2e 26.
 
 ## 4. Next command
 
-`/10x-archive item-chat` then ship
+none — shipped
 
 ## 5. Open
 
