@@ -38,9 +38,21 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, dependencies: ["engine-seed"] },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // The team note generates through the chat's single-flight slot and the chat-wide pause/budget/run-active state that
+    // item-chat.spec.ts mutates: it runs only after every other signed-in spec, never beside them.
+    {
+      name: "share",
+      testMatch: /team-summary-share\.spec\.ts/,
+      dependencies: ["chromium"],
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: "playwright/.auth/owner.json",
+        permissions: ["clipboard-read", "clipboard-write"],
+      },
     },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.
     {

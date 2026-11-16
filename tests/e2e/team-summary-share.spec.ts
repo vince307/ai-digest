@@ -1,0 +1,129 @@
+// Risk: team-summary-share (S-05; no id in test-plan.md, nearest are #5 "transcript is data" and #7 "no secrets shown").
+// A complete chat answer is the only way into a team note; the note is generated through the real route, adapter and
+// share.db (only the model's `query` is the guarded E2E fake), the owner's edits persist in share.db, and the mail
+// reaches every valid recipient exactly once, through the SMTP sink. Serial: one note flows through the cases in order;
+// runs in project `share`, after every other signed-in spec (chat-wide pause, budget and slot state). Signed-in session.
+import { expect, test, type Page } from "@playwright/test";
+import { clearChatPause } from "./support/chat-state";
+import { mailCount, waitForMailAfter } from "./support/mailbox";
+import { SEED_ITEMS } from "./support/seed-constants";
+
+test.describe.configure({ mode: "serial" });
+
+// Subscription guard: a reused server never went through `portal-local.sh` and could carry a real token.
+test.beforeAll(async ({ request }) => {
+  const res = await request.get("/api/health/ready");
+  expect(await res.text(), "the E2E portal must run the scripted chat fake").toMatch(/^chat=fake$/m);
+  // item-chat's limit case leaves the chat paused for an hour; this spec starts from an open chat.
+  clearChatPause();
+});
+
+const READY = SEED_ITEMS.claimedThisYear;
+const A = `e2e-a-${Date.now()}@e2e.invalid`;
+const B = `e2e-b-${Date.now()}@e2e.invalid`;
+const FAKE_SUBJECT = "E2E team note";
+const EDIT = `Ręczna poprawka ${Date.now()} <script>alert(1)</script>`;
+let shareUrl = "";
+
+const pane = (page: Page) => page.getByRole("region", { name: "Rozmowa" });
+const composer = (page: Page) => page.getByRole("region", { name: "Podsumuj i wyślij" });
+
+async function openShare(page: Page) {
+  await page.goto(shareUrl);
+  await expect(composer(page).getByLabel("Edytuj Markdown")).toBeVisible();
+}
+
+test("team-summary-share: no entry link before a complete answer, then the link starts a draft with the fake subject", async ({
+  page,
+}) => {
+  await page.goto(`/items/${READY.id}`);
+  await expect(pane(page).getByLabel("Twoje pytanie")).toBeVisible();
+  await pane(page).getByRole("button", { name: "Nowy wątek" }).click();
+  await expect(pane(page).getByText("Ten wątek jest jeszcze pusty.")).toBeVisible();
+  await expect(pane(page).getByRole("link", { name: "Podsumuj i wyślij" })).toHaveCount(0);
+
+  // A stopped answer is not a complete one: still no link.
+  await pane(page).getByLabel("Twoje pytanie").fill(`E2E notatka stop ${Date.now()}`);
+  await pane(page).getByRole("button", { name: "Wyślij" }).click();
+  await expect(pane(page).locator('[data-chat-live="streaming"]')).toContainText("To jest przykładowa");
+  await pane(page).getByRole("button", { name: "Zatrzymaj" }).click();
+  await expect(pane(page).getByRole("status")).toHaveText("Generowanie zatrzymane.");
+  await expect(pane(page).getByRole("link", { name: "Podsumuj i wyślij" })).toHaveCount(0);
+
+  // A complete answer in the same thread opens the way in.
+  await pane(page).getByLabel("Twoje pytanie").fill(`E2E notatka ${Date.now()}`);
+  await pane(page).getByRole("button", { name: "Wyślij" }).click();
+  await expect(pane(page).getByRole("status")).toHaveText("Odpowiedź gotowa.");
+  const link = pane(page).getByRole("link", { name: "Podsumuj i wyślij" });
+  await expect(link).toBeVisible();
+  await link.click();
+
+  // The generation starts by itself and ends in an editable draft.
+  await expect(composer(page).getByLabel("Sugerowany temat")).toHaveValue(FAKE_SUBJECT, {
+    timeout: 20_000, // the fake streams the note in ~3 s
+  });
+  await expect(composer(page).getByLabel("Edytuj Markdown")).toHaveValue(/Key insight/);
+  shareUrl = page.url();
+  expect(shareUrl).toContain(`/items/${READY.id}/share?thread=`);
+});
+
+test("team-summary-share: an edit of the draft is still there after a reload (autosave in share.db)", async ({
+  page,
+}) => {
+  await openShare(page);
+  const editor = composer(page).getByLabel("Edytuj Markdown");
+  await editor.fill(`${EDIT}\n\n## Next step\nShare it.`);
+  await expect(composer(page).getByRole("status")).toHaveText("Szkic zapisany.");
+  await page.reload();
+  await expect(composer(page).getByLabel("Edytuj Markdown")).toHaveValue(
+    new RegExp(`Ręczna poprawka ${EDIT.split(" ")[2]}`),
+  );
+});
+
+test("team-summary-share: an invalid address is refused per address and the draft is kept", async ({ page }) => {
+  const before = mailCount();
+  await openShare(page);
+  await composer(page).getByLabel("Odbiorcy (adresy po przecinku)").fill(`${A}, to-nie-adres`);
+  await composer(page).getByRole("button", { name: "Wyślij", exact: true }).click();
+  await expect(composer(page).getByRole("alert")).toContainText("Niepoprawne adresy: to-nie-adres");
+  await expect(composer(page).getByLabel("Edytuj Markdown")).toHaveValue(/Ręczna poprawka/);
+  expect(mailCount(), "nothing is sent while one address is invalid").toBe(before);
+});
+
+test("team-summary-share: two valid recipients get one mail with the subject, escaped Markdown and the source line", async ({
+  page,
+}) => {
+  const before = mailCount();
+  await openShare(page);
+  await composer(page).getByLabel("Odbiorcy (adresy po przecinku)").fill(`${A}, ${B}`);
+  await composer(page).getByRole("button", { name: "Wyślij", exact: true }).click();
+  await expect(composer(page).locator('[data-share-state="sent"]')).toContainText("Przekazano do wysyłki");
+
+  const mail = await waitForMailAfter(before);
+  expect(mailCount(), "one message for both recipients").toBe(before + 1);
+  expect(mail).toContain(`Subject: ${FAKE_SUBJECT}`);
+  expect(mail).toContain(A);
+  expect(mail).toContain(B);
+  expect(mail).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  // The plain-text part carries the Markdown as typed; the HTML part must hold it only escaped.
+  expect(mail.slice(mail.indexOf("Content-Type: text/html"))).not.toContain("<script>");
+  // The mailbox helper decodes quoted-printable per byte, so the Polish title is asserted by the URL beside it.
+  expect(mail).toMatch(new RegExp(`Source: \\[[^\\]]+\\]\\(https://www\\.youtube\\.com/watch\\?v=${READY.id}\\)`));
+});
+
+test("team-summary-share: the copy buttons put the Markdown and the Slack text on the clipboard", async ({ page }) => {
+  await openShare(page);
+  const area = composer(page);
+  const live = area.getByRole("status").filter({ hasNotText: "Przekazano" });
+  await area.getByRole("button", { name: "Kopiuj Markdown" }).click();
+  await expect(live).toHaveText("Skopiowano Markdown.");
+  const md = await page.evaluate(() => navigator.clipboard.readText());
+  expect(md).toContain("Ręczna poprawka");
+  expect(md).toContain("<script>alert(1)</script>");
+  expect(md).toContain(`Source: [${READY.title}]`);
+  await area.getByRole("button", { name: "Kopiuj dla Slacka" }).click();
+  await expect(live).toHaveText("Skopiowano dla Slacka.");
+  const slack = await page.evaluate(() => navigator.clipboard.readText());
+  expect(slack).toContain("Ręczna poprawka");
+  expect(slack).not.toContain("## ");
+});
