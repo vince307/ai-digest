@@ -802,7 +802,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 #### Manual
 
 - [x] 1.5 [reviewer] No question, answer, address, subject or body in new portal lines; five words the only ad-ops-root change — e529cc8
-- [ ] 1.6 [reviewer] (CI at ship) ops-check log has ad-ops runs through the forced command line and ALL PASSED
+- [x] 1.6 [reviewer] (CI at ship) ops-check log has ad-ops runs through the forced command line and ALL PASSED — CI ci-local@89acce5
 
 ### Phase 2: `share.db` track, store, budget and backup coverage
 
@@ -816,7 +816,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 #### Manual
 
 - [x] 2.5 [reviewer] 0001_shares.sql one transaction; no other track in the diff; 6f421de names no share.db — e529cc8
-- [ ] 2.6 [reviewer] (CI at ship) image log has backup in the image snapshot verified and ALL PASSED
+- [x] 2.6 [reviewer] (CI at ship) image log has backup in the image snapshot verified and ALL PASSED — CI ci-local@89acce5
 - [ ] 2.7 [human] Before the chat token: reinstall deploy/ from this merge or later and copy the pull script; next backup and pull ok
 
 ### Phase 3: Generation — prompt, operation, SSE route, journal line
@@ -831,7 +831,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 #### Manual
 
 - [x] 3.5 [reviewer] Generation uses chatAvailability, beginTurn, childEnv, createChatAgent and withDeadline; no retry; API key only in refusal checks — e529cc8
-- [ ] 3.6 [reviewer] (CI at ship) image log has portal starts the bundled Claude CLI under the server flags and ALL PASSED
+- [x] 3.6 [reviewer] (CI at ship) image log has portal starts the bundled Claude CLI under the server flags and ALL PASSED — CI ci-local@89acce5
 
 ### Phase 4: Draft edits, e-mail send, preview and copy formats
 
