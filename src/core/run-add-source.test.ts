@@ -70,7 +70,7 @@ const seedCache = (c: object) => {
 };
 
 function deps(over: Partial<RunAddSourceDeps> = {}): RunAddSourceDeps {
-  return { root: dir, env: { YOUTUBE_API_KEY: KEY }, fetch: fetchFake, out: (l) => out.push(l), err: (l) => err.push(l), ...over };
+  return { root: dir, env: { YOUTUBE_API_KEY: KEY }, fetch: fetchFake, feedFetch: fetchFake, out: (l) => out.push(l), err: (l) => err.push(l), ...over };
 }
 
 function expectSourcesUntouched() {
@@ -239,6 +239,12 @@ describe("runAddSource: blogs and input", () => {
 
   it("refuses a normalized blog duplicate without any fetch", async () => {
     expect(await runAddSource(deps(), "http://example.com/feed")).toBe(1);
+    expect(urls).toEqual([]);
+    expectSourcesUntouched();
+  });
+
+  it("without an injected feedFetch the feed check is the guarded one: a loopback feed is refused, nothing fetched", async () => {
+    expect(await runAddSource(deps({ feedFetch: undefined }), "http://127.0.0.1:9/feed")).toBe(1);
     expect(urls).toEqual([]);
     expectSourcesUntouched();
   });

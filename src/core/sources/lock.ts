@@ -41,8 +41,9 @@ export async function withSourcesLock<T>(root: string, fn: () => T | Promise<T>,
           rmSync(path, { force: true });
           continue;
         }
-      } catch {
-        continue; // gone between the open and the stat: try again at once
+      } catch (e) {
+        // Gone between the open and the stat: try again at once. Any other stat error waits like a held lock.
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") continue;
       }
     }
     if (now() >= deadline) return "busy";

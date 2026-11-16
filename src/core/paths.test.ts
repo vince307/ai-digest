@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -51,6 +51,18 @@ describe("resolveSources", () => {
     writeFileSync(join(root, "sources.yaml"), "x");
     writeFileSync(join(root, "data", "sources.yaml"), "y");
     expect(resolveSources(root)).toEqual({ path: join(root, "data", "sources.yaml"), store: "data" });
+  });
+
+  it.skipIf(process.getuid?.() === 0)("an unreadable data/ keeps the data path (no silent fallback to the root file)", () => {
+    mkdirSync(join(root, "data"));
+    writeFileSync(join(root, "sources.yaml"), "x");
+    writeFileSync(join(root, "data", "sources.yaml"), "y");
+    chmodSync(join(root, "data"), 0o000);
+    try {
+      expect(resolveSources(root)).toEqual({ path: join(root, "data", "sources.yaml"), store: "data" });
+    } finally {
+      chmodSync(join(root, "data"), 0o755);
+    }
   });
 
   it("creates nothing", () => {

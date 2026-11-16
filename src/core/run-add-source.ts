@@ -36,7 +36,7 @@ export async function runAddSource(deps: RunAddSourceDeps, input: string | undef
     err("Usage: add-source <url>");
     return 2;
   }
-  const result: AddResult = await addSource({ root: deps.root, env: deps.env, fetch: deps.fetch, feedFetch: deps.feedFetch ?? deps.fetch }, input);
+  const result: AddResult = await addSource({ root: deps.root, env: deps.env, fetch: deps.fetch, feedFetch: deps.feedFetch }, input);
   switch (result.status) {
     case "added":
       out(result.kind === "blog" ? `Added blog ${result.key}` : `Added ${result.key} (channel ${result.channelId})`);

@@ -14,9 +14,12 @@ function logEvent(event: string, detail: string): void {
   portalLog(event, { detail, dedupKey: `${event}#${++events}` });
 }
 
+/** Longer than any channel or feed address: refused as invalid input before any parsing. */
+const MAX_INPUT = 2048;
+
 const inputOf = (data: FormData): string => {
   const value = data?.get?.("input");
-  return typeof value === "string" ? value : "";
+  return typeof value === "string" && value.length <= MAX_INPUT ? value : "";
 };
 
 function addState(result: AddResult): { state: SourceFormState; word: string; kind: string } {

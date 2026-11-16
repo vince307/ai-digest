@@ -159,6 +159,13 @@ describe("source actions", () => {
     expect(existsSync(store())).toBe(false);
   });
 
+  it("an input longer than 2048 characters reaches the operations as empty (invalid_input) for add and remove", async () => {
+    const long = `https://x.example/${"a".repeat(2048)}`;
+    expect(await addSourceAction(null, form(long))).toEqual({ tone: "warning", code: "invalid_input" });
+    expect(await removeSourceAction(null, form(long))).toEqual({ tone: "warning", code: "invalid_input" });
+    expect(existsSync(store())).toBe(false);
+  });
+
   it("add: an unconfigured engine root is unavailable and writes nothing", async () => {
     delete process.env.AI_DIGEST_ROOT;
     expect(await addSourceAction(null, form("https://x.example/feed"))).toEqual({ tone: "error", code: "unavailable" });

@@ -9,7 +9,7 @@ import type { SourceFormState } from "./types";
 
 const TONE = { ok: "text-success", warning: "text-warning", error: "text-destructive" } as const;
 
-// DESIGN-GAP: the kit has no add-source form; the label, placeholder, „Dodaj”, „Sprawdzanie…” and the message region
+// DESIGN-GAP: the kit has no add-source form; the label (no placeholder), „Dodaj”, „Sprawdzanie…” and the message region
 // are chosen here (change.md DESIGN-GAP 10).
 export function AddSourceForm() {
   const [value, setValue] = useState("");

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,5 +42,13 @@ export function sourcesSeedPath(root: string): string {
  */
 export function resolveSources(root: string): { path: string; store: "data" | "root" } {
   const data = sourcesStorePath(root);
-  return existsSync(data) ? { path: data, store: "data" } : { path: sourcesSeedPath(root), store: "root" };
+  try {
+    statSync(data);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    // Only a store that is certainly absent falls back; any other error (EACCES on data/, EIO) keeps the data path, so
+    // the reader's own error names the store instead of silently reading the pre-switch root file.
+    if (code === "ENOENT" || code === "ENOTDIR") return { path: sourcesSeedPath(root), store: "root" };
+  }
+  return { path: data, store: "data" };
 }
