@@ -1,10 +1,10 @@
 ---
 change_id: portal-sources
 title: Dodawanie i usuwanie źródeł formularzem w portalu
-status: impl_reviewed
+status: archived
 created: 2026-11-16
 updated: 2026-11-16
-archived_at: null
+archived_at: 2026-11-16T02:14:52Z
 ---
 
 ## Notes
