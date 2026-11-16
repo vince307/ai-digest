@@ -281,6 +281,23 @@ describe("runShareGeneration", () => {
     expect(Object.keys(seen[0])).not.toContain("SMTP_PASS");
   });
 
+  it("passes the resolved CLI binary to the SDK when no executable is injected", async () => {
+    const t = thread([["Odpowiedź", "complete"]]);
+    const paths: unknown[] = [];
+    const fakeQuery = ((params: { options?: { pathToClaudeCodeExecutable?: string } }) => {
+      paths.push(params.options?.pathToClaudeCodeExecutable);
+      return (async function* () {
+        yield { type: "system", subtype: "init", apiKeySource: "none" };
+        yield { type: "result", subtype: "success", is_error: false, result: "Subject: S\nT" };
+      })();
+    }) as never;
+    const deps: Record<string, unknown> = base({ queryDeps: { loadSdk: async () => ({ query: fakeQuery }) } });
+    delete deps.claudeExecutable;
+    const r = await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, { ...deps, resolveExecutable: () => "/resolved/claude" });
+    expect(r).toMatchObject({ status: "draft" });
+    expect(paths).toEqual(["/resolved/claude"]);
+  });
+
   it("logs one share_generate line per generation with fixed words and no text", async () => {
     const t = thread([["Sekretna odpowiedź", "complete"]]);
     const lines: string[] = [];
