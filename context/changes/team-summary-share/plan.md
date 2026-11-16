@@ -861,8 +861,8 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Automated
 
-- [ ] 6.1 Deliberate breaks: first recipient only, autosave no-op, entry link on any thread — each red then restored
-- [ ] 6.2 Full suite baseline 41 + new tests passed; local gate green; ports 3102, 3103 free
+- [x] 6.1 Deliberate breaks: first recipient only, autosave no-op, entry link on any thread — each red then restored — af26f8c
+- [x] 6.2 Full suite baseline 41 + new tests passed; local gate green; ports 3102, 3103 free — af26f8c
 
 #### Manual
 

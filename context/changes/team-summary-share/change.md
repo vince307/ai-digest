@@ -1,7 +1,7 @@
 ---
 change_id: team-summary-share
 title: Podsumowanie wątku dla zespołu — poprawka, wysyłka mailem i kopiowanie
-status: plan_reviewed
+status: implemented
 created: 2026-11-16
 updated: 2026-11-16
 archived_at: null
