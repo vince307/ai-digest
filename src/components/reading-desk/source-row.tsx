@@ -25,24 +25,27 @@ export function SourceRow({
   action?: ReactNode;
 }) {
   const { word, Icon, tone } = WORD[s.state];
+  // The row's text wraps in its own column, so a trailing action keeps one place (right, centred) on every row.
   return (
-    <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 py-2">
-      <SourceAvatar name={s.label} />
-      <span className="font-semibold break-all">{s.label}</span>
-      <span className="text-small text-text-muted">{s.kind === "youtube" ? "Kanał" : "Blog"}</span>
-      {!hideState && (
-        <>
-          <span className="inline-flex items-center gap-1.5">
-            <Icon className={`size-4 shrink-0 ${tone}`} />
-            {word}
-          </span>
-          {s.state !== "ok" && s.state !== "never" && s.since && (
-            <span className="text-small text-text-muted">od {formatWarsaw(s.since)}</span>
-          )}
-          {s.reason && s.state !== "ok" && <span className="text-small break-all text-text-muted">{s.reason}</span>}
-        </>
-      )}
-      {action && <span className="ml-auto">{action}</span>}
+    <li className="flex min-h-12 items-center gap-3 py-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <SourceAvatar name={s.label} />
+        <span className="font-semibold break-all">{s.label}</span>
+        <span className="text-small text-text-muted">{s.kind === "youtube" ? "Kanał" : "Blog"}</span>
+        {!hideState && (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <Icon className={`size-4 shrink-0 ${tone}`} />
+              {word}
+            </span>
+            {s.state !== "ok" && s.state !== "never" && s.since && (
+              <span className="text-small text-text-muted">od {formatWarsaw(s.since)}</span>
+            )}
+            {s.reason && s.state !== "ok" && <span className="text-small break-all text-text-muted">{s.reason}</span>}
+          </>
+        )}
+      </div>
+      {action && <span className="shrink-0">{action}</span>}
     </li>
   );
 }
