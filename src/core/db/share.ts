@@ -201,6 +201,10 @@ export function beginSend(
 ): "ok" | "busy" | "cap" {
   const db = writeHandle(env);
   return db.transaction((): "ok" | "busy" | "cap" => {
+    // A row that cannot move (already `sending`, or `uncertain` without the confirm) is busy before any cap: the owner
+    // must not read „daily limit” for a send that is in flight. The UPDATE below keeps the same guard.
+    const row = db.prepare("SELECT status FROM shares WHERE id = ?").get(id) as { status: string } | undefined;
+    if (!row || !(row.status === "draft" || (allowUncertain && row.status === "uncertain"))) return "busy";
     const sends = (
       db
         .prepare("SELECT count(*) AS n FROM shares WHERE status IN ('sending', 'sent', 'uncertain') AND send_started_at >= ?")

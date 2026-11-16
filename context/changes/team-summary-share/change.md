@@ -167,7 +167,7 @@ changes them):
 | 12 | `share/page.tsx` | share store unreadable: „Notatka niedostępna” + sentence |
 | 13 | `share/page.tsx` | no complete answer: „Brak gotowej odpowiedzi” + sentence |
 | 14 | `share/share-composer.tsx` | layout values: subject 3/4 + language 1/4, split from 1280 px, editor/preview heights, light preview canvas |
-| 15 | `share/share-composer.tsx` | wording: generating label, per-address error, caps, SMTP failure / unconfigured, uncertain warning and its confirm, regenerate confirm, saved status, refusal on the share page, PL eyebrow of the mail, the dropped „Adresy z ustawień…” sentence (no settings source before S-09) |
+| 15 | `share/share-composer.tsx`, `src/core/mail/share-mail.ts` | wording: generating label, per-address error, caps, SMTP failure / unconfigured, uncertain warning and its confirm, regenerate confirm, saved status, refusal on the share page, PL eyebrow of the mail, the dropped „Adresy z ustawień…” sentence (no settings source before S-09) |
 
 ## Follow-ups closed by this slice
 

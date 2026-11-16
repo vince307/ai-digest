@@ -111,25 +111,38 @@ export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {})
     if (lock === "busy") return done("busy", { status: "busy" });
 
     const transport = deps.transport ?? createTransport(cfg.config);
+    let info: { messageId?: string } | null;
     try {
-      const info = (await transport.sendMail({ from: cfg.config.from, to: rcpt.list, subject: mail.subject, text: mail.text, html: mail.html })) as {
+      info = (await transport.sendMail({ from: cfg.config.from, to: rcpt.list, subject: mail.subject, text: mail.text, html: mail.html })) as {
         messageId?: string;
       } | null;
-      const messageId = typeof info?.messageId === "string" ? info.messageId : "";
-      finishSend(env, share.id, { status: "sent", messageId, html: mail.html }, now);
-      return done("sent", { status: "sent", messageId });
     } catch (e) {
       if (isCertainlyUndelivered(e)) {
         finishSend(env, share.id, { status: "draft", reason: "send_failed" }, now);
         logSend("failed", count, deps, e);
         return { status: "failed" };
       }
-      finishSend(env, share.id, { status: "uncertain" }, now);
+      // The mail may have left: a failed record of that is still `uncertain` for the owner (the row stays `sending`
+      // and is settled to `uncertain` later), never `failed`.
+      try {
+        finishSend(env, share.id, { status: "uncertain" }, now);
+      } catch {
+        /* the stale-row settle records it */
+      }
       logSend("uncertain", count, deps, e);
       return { status: "uncertain" };
     } finally {
       if (!deps.transport) transport.close?.();
     }
+    // The server accepted the mail: a store error from here on must never read as „not sent” (the owner would retry).
+    const messageId = typeof info?.messageId === "string" ? info.messageId : "";
+    try {
+      finishSend(env, share.id, { status: "sent", messageId, html: mail.html }, now);
+    } catch (e) {
+      logSend("uncertain", count, deps, e);
+      return { status: "uncertain" };
+    }
+    return done("sent", { status: "sent", messageId });
   } catch (e) {
     logSend("failed", count, deps, e);
     return { status: "failed" };
@@ -153,7 +166,9 @@ export function saveShareDraft(env: Env, input: DraftInput, deps: SendDeps = {})
     if (!rcpt.ok && rcpt.reason !== "empty") return { status: "invalid" };
     const ok = saveDraft(env, share.id, { subject: input.subject, markdown: input.markdown, recipients: rcpt.ok ? rcpt.list : [] }, now);
     return { status: ok ? "saved" : "closed" };
-  } catch {
+  } catch (e) {
+    // A store error is not a closed draft to the owner's eyes only: the journal carries its name and code.
+    portalLog("share_db=error", { error: e }, deps.log);
     return { status: "closed" };
   }
 }

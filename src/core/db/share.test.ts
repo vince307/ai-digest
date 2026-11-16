@@ -130,6 +130,16 @@ describe("send transition", () => {
     expect(countSendsSince(env, at(0))).toBe(10);
   });
 
+  it("a row already sending on a day at the cap is busy, not cap", () => {
+    let last = 0;
+    for (let i = 0; i < 10; i += 1) {
+      last = draftShare(`c${i}`);
+      expect(beginSend(env, last, DRAFT, at(100 + i), false, 10)).toBe("ok");
+    }
+    expect(beginSend(env, last, DRAFT, at(200), false, 10)).toBe("busy");
+    expect(beginSend(env, draftShare("next"), DRAFT, at(201), false, 10)).toBe("cap");
+  });
+
   it("finishSend records sent, a retryable failure back to draft, and the recipients feed the chips newest first", () => {
     const a = draftShare("a");
     beginSend(env, a, { ...DRAFT, recipients: ["x@example.com", "y@example.com"] }, at(10), false, 10);

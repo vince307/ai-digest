@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { beginSend, closeShareDbs, countSendsSince, createShare, finishGeneration, finishSend, readShare, shareDbPath } from "../db/share";
@@ -124,6 +125,27 @@ describe("sendShare", () => {
     expect(row.html).toContain("<strong>bold</strong>");
   });
 
+  it("a store error after the server accepted the mail is uncertain, never failed, and nothing is resent", async () => {
+    const id = draft();
+    const real = deps().transport!;
+    const transport = {
+      ...real,
+      sendMail: async (m: Parameters<typeof real.sendMail>[0]) => {
+        const info = await real.sendMail(m);
+        // Break the store between the accepted mail and its record (another connection, like a failing disk).
+        const other = new Database(shareDbPath(env)!);
+        other.exec("DROP TABLE shares");
+        other.close();
+        return info;
+      },
+    };
+    const r = await sendShare(env, input(id), deps({ transport }));
+    expect(r).toEqual({ status: "uncertain" });
+    expect(fake.messages).toHaveLength(1);
+    expect(logs.some((l) => l.startsWith("portal: share_send=uncertain recipients=2"))).toBe(true);
+    expect(logs.some((l) => l.includes("share_send=failed"))).toBe(false);
+  });
+
   it("refuses 11 recipients and a subject with CR/LF, sending nothing and keeping the draft", async () => {
     const id = draft();
     const eleven = Array.from({ length: 11 }, (_, i) => `u${i}@reader.invalid`).join(",");
@@ -237,6 +259,15 @@ describe("saveShareDraft and previewShare", () => {
     beginSend(env, sentId, { subject: "S", markdown: "M", recipients: [ADDR_A] }, NOW, false, 10);
     finishSend(env, sentId, { status: "uncertain" }, NOW);
     expect(saveShareDraft(env, input(sentId), deps())).toEqual({ status: "closed" });
+  });
+
+  it("a store error while saving is closed for the owner and one share_db line in the journal", () => {
+    const id = draft();
+    const other = new Database(shareDbPath(env)!);
+    other.exec("DROP TABLE shares");
+    other.close();
+    expect(saveShareDraft(env, input(id), deps())).toEqual({ status: "closed" });
+    expect(logs.filter((l) => l.startsWith("portal: share_db=error"))).toHaveLength(1);
   });
 
   it("previews escaped HTML and refuses an invalid subject", () => {

@@ -14,7 +14,7 @@ import { previewAction, saveDraftAction, sendAction } from "./actions";
 import type { ShareComposerProps } from "./types";
 import { useShareStream, type ShareEnd } from "./use-share-stream";
 
-// DESIGN-GAP 14: the board has no share view, so every layout value here (the 1/3 subject column, the 50/50 split from
+// DESIGN-GAP 14: the board has no share view, so every layout value here (the 3/4 subject and 1/4 language columns, the 50/50 split from
 // 1280 px, editor and preview heights) is the run's proposal; SCREENS.md fixes only the order and the 50/50 split.
 // DESIGN-GAP 15: SCREENS.md has no wording for the states below; the sentences are the run's proposal (change.md lists them).
 

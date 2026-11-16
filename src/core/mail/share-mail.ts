@@ -24,7 +24,7 @@ md.core.ruler.push("share_inline_styles", (state) => {
   }
 });
 
-const EYEBROW = { en: "AI Digest · team note", pl: "AI Digest · notatka dla zespołu" } as const; // DESIGN-GAP: copy chosen here
+const EYEBROW = { en: "AI Digest · team note", pl: "AI Digest · notatka dla zespołu" } as const; // DESIGN-GAP 15: the eyebrow copy is the run's proposal (change.md row 15)
 
 /** The team note as a mail: the edited Markdown plus the code-made source line; the subject is one line. */
 export function composeShareMail(input: {
