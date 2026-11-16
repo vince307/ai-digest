@@ -89,6 +89,18 @@ out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources
 printf '%s\n' "$out" | grep -qE '^backup: name=ai-digest-[0-9]{8}T[0-9]{6}Z user_version=[0-9]+ integrity=ok db_bytes=[0-9]+ files=[0-9]+$' || fail "backup line missing: $out"
 printf '%s\n' "$out" | grep -qx 'SHA256SUMS' || fail "staging lacks SHA256SUMS: $out"
 ok "backup in the image: snapshot verified"
+# S-05: the share track ships in the image, and a root with a migrated share.db gets it snapshotted (an absent one changes nothing, above).
+# shellcheck disable=SC2016 # JavaScript, not shell
+share_js='import { existsSync, readdirSync } from "node:fs"; import { shareMigrationsDir } from "/app/src/core/db/share.ts"; console.log("share track " + (existsSync(shareMigrationsDir) && readdirSync(shareMigrationsDir).includes("0001_shares.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$share_js" 2>&1)" || fail "share track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "share track present" ] || fail "the image lacks the share migration track: $out"
+ok "portal image carries the share track"
+# shellcheck disable=SC2016 # shell for the container
+out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
+  'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { shareMigrationsDir } from \"./src/core/db/share.ts\"; openDatabase(\"/srv/ai-digest/data/share.db\", shareMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && ls data && grep -x "share_user_version=1" meta')" \
+  || fail "backup with share.db in the image failed: $out"
+printf '%s\n' "$out" | grep -qx 'share.db' || fail "the snapshot lacks data/share.db: $out"
+ok "backup in the image: share.db snapshotted when present"
 
 rc=0
 out="$(docker run --rm -i "${wrap[@]}" "$img" notify-failure --unit ai-digest-daily.service --status failed </dev/null 2>&1)" || rc=$?

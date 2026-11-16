@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { countTurnsSince, readPause } from "../db/chat";
+import { countGenerationsSince } from "../db/share";
 import { portalLog, type LogDeps } from "../portal/log";
 import { engineRoot } from "../status/engine-root";
 import type { ItemDetail } from "../status/items";
@@ -141,7 +142,8 @@ export function chatAvailability(
   }
   const pause = readPause(env, now);
   if (pause) return { state: "paused", until: new Date(pause.until) };
-  if (countTurnsSince(env, warsawMidnight(now)) >= CHAT_DAILY_TURNS) return { state: "budget" };
+  const dayStart = warsawMidnight(now);
+  if (countTurnsSince(env, dayStart) + countGenerationsSince(env, dayStart) >= CHAT_DAILY_TURNS) return { state: "budget" };
   return { state: "ok" };
 }
 
