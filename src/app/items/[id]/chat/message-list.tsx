@@ -64,7 +64,7 @@ export function MessageList({
             {earlier.length > 0 && (
               // DESIGN-GAP 6: earlier answers of a regeneration sit under a disclosure, not a version switcher.
               <details className="rounded-md border px-3 py-2">
-                <summary className="flex min-h-11 cursor-pointer items-center text-small text-text-muted">
+                <summary className="min-h-11 cursor-pointer py-3 text-small text-text-muted">
                   Poprzednie wersje ({earlier.length})
                 </summary>
                 <div className="space-y-4 pb-2">

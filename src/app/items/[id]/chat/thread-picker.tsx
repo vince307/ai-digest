@@ -61,7 +61,7 @@ export function ThreadPicker({
   return (
     <div className="space-y-3">
       <details className="rounded-md border px-3 py-2" open={threads.length > 0 && selected === null}>
-        <summary className="flex min-h-11 cursor-pointer items-center text-small font-semibold">
+        <summary className="min-h-11 cursor-pointer py-3 text-small font-semibold">
           Wątki tego materiału ({threads.length})
         </summary>
         {threads.length > 0 ? (
