@@ -832,9 +832,9 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 #### Automated
 
-- [ ] 4.1 Rules, share mail, operations against the in-process smtp-server, actions and Slack converter cases green
-- [ ] 4.2 Deliberate breaks: beginSend status guard dropped, CR/LF check dropped, src/lib include removed — each red then restored
-- [ ] 4.3 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 4.1 Rules, share mail, operations against the in-process smtp-server, actions and Slack converter cases green
+- [x] 4.2 Deliberate breaks: beginSend status guard dropped, CR/LF check dropped, src/lib include removed — each red then restored
+- [x] 4.3 Gate counts baseline + delta; local gate green (E2E skipped)
 
 #### Manual
 
