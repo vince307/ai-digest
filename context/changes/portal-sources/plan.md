@@ -734,9 +734,9 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Automated
 
-- [ ] 3.1 Address policy, guarded fetch, actions, readiness, ops filter and portal-local cases green
-- [ ] 3.2 Deliberate breaks: requireSession dropped, lookup hook skipped on redirects, sources_channels in problems — each red then restored
-- [ ] 3.3 Gate counts baseline + delta; local gate green incl. full E2E (33 baseline) and smoke 3100; ports free
+- [x] 3.1 Address policy, guarded fetch, actions, readiness, ops filter and portal-local cases green — 107ad55
+- [x] 3.2 Deliberate breaks: requireSession dropped, lookup hook skipped on redirects, sources_channels in problems — each red then restored — 107ad55
+- [x] 3.3 Gate counts baseline + delta; local gate green incl. full E2E (33 baseline) and smoke 3100; ports free — 107ad55
 
 #### Manual
 
