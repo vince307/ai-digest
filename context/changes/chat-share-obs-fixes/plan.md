@@ -120,7 +120,8 @@ it, as the step prompt requires.
 
 Driver: tdd
 Driver why: the inverted limit rule and the partial-send result are absent; `agent.test.ts` and `operations.test.ts` (per-address RCPT reject) can fail first.
-Full e2e in phase gate: no
+Full e2e in phase gate: yes
+Full e2e why: plan review F1 — edits rendered `share-composer.tsx`/`types.ts` and the `sendShare` result the share E2E spec drives
 
 ### Overview
 
@@ -181,7 +182,7 @@ reject (`onRcptTo` refusing addresses with a marker local part, 550). The all-re
   mocked outcome); ignore `info.rejected` → the partial case red (meta-check: the reject comes from the real
   `smtp-server` RCPT reply through nodemailer, so it proves nodemailer's resolve shape, not a stub)
 - Gate counts: Vitest = baseline 110 files / 2320 + delta (handoff §3); local gate (contract § Verification) green
-  without E2E; smoke 3100; port 3100 free after
+  incl. full E2E (47 baseline + delta) and smoke 3100; ports 3100, 3102, 3103 free after
 
 #### Manual Verification:
 
@@ -189,7 +190,7 @@ reject (`onRcptTo` refusing addresses with a marker local part, 550). The all-re
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <ship sha> image` has `PASS: portal starts the bundled Claude CLI under the server flags` and `ALL PASSED` (both seen in `--log 89acce5910234665f79c324abf714a3b5d8d6149 image`, the run 8603f6f reuses)
 - [human] Owner confirms that PRD v2 § Business Logic Changes („bliski wyczerpania”) is amended through `/10x-prd` to the 2026-11-16 decision: `allowed_warning` never pauses chat, only a `rejected` limit does
 
-**Implementation Note**: phase commit only on the local gate (contract § Verification).
+**Implementation Note**: phase commit only on the full local gate (contract § Verification).
 
 ---
 
@@ -244,7 +245,10 @@ counter `dedupKey` afterwards (`git grep -n "randomUUID()\|#\${++" -- src` on lo
 
 **File**: both route files (+ route tests)
 
-**Intent**: 413/415/400 log `chat_request=<too_large|bad_type|bad_body>` (`share_request=` for share); 401 logs nothing.
+**Intent**: 413/415/400 log `chat_turn=refused reason=bad_request cause=<too_large|bad_type|bad_body>`
+(`share_generate=refused reason=bad_request cause=…` for share); 401 logs nothing. Plan review F3: the heads stay the
+existing `chat_turn=`/`share_generate=` because `deploy/ops/ad-ops-root` `cmd_runs` passes only listed heads, and a new
+`chat_request=` head would be invisible in `ssh ad-ops runs` (`ad-ops-root` stays unchanged, § What We're NOT Doing).
 
 **Contract**: response bodies and statuses unchanged.
 
@@ -257,7 +261,7 @@ counter `dedupKey` afterwards (`git grep -n "randomUUID()\|#\${++" -- src` on lo
   plain `Error` (`query_failed`); `chat_turn` and `share_generate` lines carry `cause=`; a `chatAvailability` throw on a
   temporary `chat.db` set to `user_version` 2 logs one `chat_db=` line with ` | ` tail and refuses `unavailable`; a throw
   in `finishGeneration` on the limit path still leaves `chat_pause` set; `portalLog` with `dedup: false` logs twice and
-  `seenSize()` stays 0; routes log `chat_request=too_large` on 16 385 bytes and nothing on 401
+  `seenSize()` stays 0; routes log `chat_turn=refused reason=bad_request cause=too_large` on 16 385 bytes and nothing on 401
 - Deliberate breaks, each red then restored: log `ChatOutcome.reason` instead of `cause` → the „no free text” case red
   (meta-check: the fake result text contains an e-mail-like and a sentence string, so the assertion proves no text
   leaks, not just a field name); swap back to `finish` before `setPause` → the ordering case red; drop `dedup: false`
@@ -278,12 +282,13 @@ counter `dedupKey` afterwards (`git grep -n "randomUUID()\|#\${++" -- src` on lo
 
 Driver: tdd
 Driver why: the guarded transitions, the autosave `error` result, the `context()` try, the sources error tail, `cause=` and the shared loader are absent; operation, action and status tests can fail first.
-Full e2e in phase gate: no
+Full e2e in phase gate: yes
+Full e2e why: plan review F2 — edits the Server Actions of `/items/[id]/share` and `/sources` and the loaders behind `/`, `/items`, `/sources`
 
 ### Overview
 
 OB-136, OB-138 (server), share follow-up bullet 1, OB-141 ride-along; OB-125, OB-126 (journal), OB-128, portal-sources
-#11 bullet 2. Server Actions change their results; no rendered change.
+#11 bullet 2. Server Actions change their results and the page loaders change; no new copy (the client reads the new results in Phase 5).
 
 ### Changes Required:
 
@@ -341,14 +346,14 @@ failure in `readSourceStates` logs `engine_db=<state>`; the pass is wrapped so a
 - Deliberate breaks, each red then restored: move `createTransport` back after `beginSend` → the „row still draft” case
   red (meta-check: the case reads the row from a real temporary `share.db`, so it proves the transition, not the
   result); remove the try around the pass → the `TypeError` case red; drop `error` from the failed result → the tail case red
-- Gate counts: Vitest = baseline + delta; local gate green without E2E; smoke 3100; port 3100 free after
+- Gate counts: Vitest = baseline + delta; local gate green incl. full E2E and smoke 3100; ports 3100, 3102, 3103 free after
 
 #### Manual Verification:
 
 - [reviewer] No address, subject, body, URL or `detail` text in any line; `cause=` words a closed set
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <ship sha> image` has `PASS: backup in the image: share.db snapshotted when present` and `ALL PASSED` (both seen in `--log 89acce5910234665f79c324abf714a3b5d8d6149 image`; proves the unchanged share track still snapshots)
 
-**Implementation Note**: phase commit only on the local gate.
+**Implementation Note**: phase commit only on the full local gate.
 
 ---
 
@@ -367,7 +372,9 @@ runs `scripts/image-smoke.sh` in its own gate.
 
 #### 1. Disabled reason and binary presence
 
-**File**: `src/core/chat/guards.ts` `chatMode`/`chatAvailability`, `src/app/items/[id]/chat-props.ts` (+ tests)
+**File**: `src/core/chat/guards.ts` `chatMode`/`chatAvailability`, `src/app/items/[id]/chat-props.ts`,
+`src/app/items/[id]/share-props.ts` (also calls `chatAvailability`), `src/app/items/[id]/chat/actions.ts` (compares
+`chatMode(process.env) === "disabled"`; read `.mode`) (+ tests)
 
 **Intent**: `chatMode` returns the mode with its reason; the binary is resolved independently; the `disabled` refusal
 carries the reason to the item page props.
@@ -377,11 +384,15 @@ carries the reason to the item page props.
 
 #### 2. Readiness lines
 
-**File**: `src/core/portal/readiness.ts` (+ `readiness.test.ts`), `tests/e2e/portal-readiness.anon.spec.ts`
+**File**: `src/core/portal/readiness.ts` (+ `readiness.test.ts`), `tests/e2e/portal-readiness.anon.spec.ts`,
+`tests/e2e/item-chat.spec.ts` and `tests/e2e/team-summary-share.spec.ts` (both assert `/^chat=fake$/m` before any case;
+relax to `/^chat=fake( |$)/m`, plan review F4)
 
 **Intent**: `chat=enabled bin=<b>` | `chat=disabled reason=<r> bin=<b>` | `chat=fake bin=<b>`; new lines `chat_db=` and
-`share_db=` (`absent` | `ok version=<v>/<t>` | `dbWord`) right after `runs_db=`, probed with `probeReadOnly` after an
-`existsSync` check, opened and closed per call. None of them touches `ready` or the HTTP status.
+`share_db=` (`absent` | `ok version=<v>/<t>` | `dbWord`) right after `runs_db=`, probed after an `existsSync` check
+through the uncached `openReadOnly` of `src/core/db/read-only.ts` (with `chatMigrationsDir`/`shareMigrationsDir`), closed
+in `finally` — not `probeReadOnly`, whose `readOnlyHandle` caches the handle for the process (plan review F5: the
+chat/share stores already hold their own read-write handle; an optional store probed per call keeps no second one). None of them touches `ready` or the HTTP status.
 
 **Contract**: line order `ready=`, `config=`, `db=`, `smtp=`, `engine_db=`, `runs_db=`, `chat_db=`, `share_db=`, `chat=`,
 `sources_channels=`.
@@ -495,8 +506,10 @@ sink refuses RCPT for one marker address (550) named in `seed-constants.ts`. Sti
 
 **Intent**: duplicated helpers (sources mapping, dedup keys, cause sets), stale comments (`readSourceStates` „Never
 throws”, `ad-ops-root` notes not edited), AGENTS.md journal words (`share_send=partial`, `cause=`, `limit_type=`,
-`chat_request=`, `share_request=`) and readiness lines; `change.md` finding table marked closed per id; follow-ups with
-`Trigger:` lines (auth escalation, cgroup OOM, rejected list persistence, deferred MEDIUM/LOW).
+`reason=bad_request`) and readiness lines; `change.md` finding table marked closed per id; follow-ups with
+`Trigger:` lines (auth escalation, cgroup OOM, rejected list persistence, deferred MEDIUM/LOW), plus one entry noting
+that archived item-chat follow-up „Revisit the usage API for the chat budget” no longer describes the code (the stop is
+now `rejected` only; archive files are not edited).
 
 ### Success Criteria:
 
@@ -513,7 +526,7 @@ throws”, `ad-ops-root` notes not edited), AGENTS.md journal words (`share_send
 
 - [reviewer] DESIGN-GAP comments for G2, G3, G5, G7 match `change.md`; no `src/core` import in `"use client"` files; no address in a log
 - [reviewer] Seam sweep: AGENTS.md and runbook §§ 15–16 match the code; follow-ups carry `Trigger:` lines; no unique `dedupKey` left; „Never throws” true
-- [visual] States, light and dark, 1280 and 400 px: chat answer after a warning (no pause), paused with „(do HH:MM)” (G1), busy (G1), token rejected (G2), disabled `no_token` / `api_key` / `no_binary` (G3), share partial with the list (G5), partial after refresh (G5), uncertain after a failed send action (G6), draft not saved (G7); states not reachable through the product (G3 `api_key`/`no_binary`, G6, G7, busy) are recorded as copy-proven by Vitest in `reviews/visual-review.md`, never faked
+- [visual] States, light and dark, 1280 and 400 px: chat answer after a warning (no pause), paused with „(do HH:MM)” (G1), busy (G1), token rejected (G2), disabled `no_token` / `api_key` / `no_binary` (G3, on the chat pane and the share page, which reuses `stateBlock`), share partial with the list (G5), partial after refresh (G5), uncertain after a failed send action (G6), draft not saved (G7); states not reachable through the product (G3 `api_key`/`no_binary`, G6, G7, busy) are recorded as copy-proven by Vitest in `reviews/visual-review.md`, never faked
 - [human] Owner accepts the new wording of G2, G3, G5 and G7
 - [human] After the token rows of Phase 4: first live chat turn in production; `ssh ad-ops runs` shows `chat_turn=complete … cause=none`; the partial-send path is NOT checked live (no real recipient rejection) — Vitest and Phase 6 prove it
 
@@ -540,6 +553,8 @@ One reviewed case per risk in the existing specs, modelled on `tests/e2e/seed.sp
 
 **Intent**: OB-111 `[e2e:warning]` → complete answer, composer enabled, next question answered; G1 `[e2e:limit]` → paused
 sentence with the end time; G2 `[e2e:auth]` → token-rejected sentence; G4 cookies cleared then send → `/login?next=/items/<id>`.
+The file is `serial` and the limit pause is chat-wide: the warning, auth and session cases run before the existing limit
+case, which stays last (plan review F6); the G1 assertion extends that limit case rather than adding a second one.
 
 #### 2. Share risk
 
@@ -610,6 +625,19 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 - `resetsAt` unit is untyped; the existing `parseResetsAt` heuristic stays.
 - The owner may want the rejected list after a refresh; that needs `share-migrations/0002` and the backup follow-up.
 
+## Known risks
+
+- **Phase sizes** (plan review F7): Phases 2, 3 and 5 each span several modules. Fallback already decided: Phase 3 may
+  split sources out (§ Autonomous decisions); a phase agent near its context limit hands off with `NEEDS_CONTINUATION`
+  at a sub-change boundary (each `#### n.` is independently green).
+- **Readiness word for an absent store** is `absent` while `runs_db=` uses `missing` (plan review F9); kept because the
+  Friday arm and fixtures name `absent` explicitly; the runbook names both.
+- **Follow-ups whose Trigger fired but stay out** (plan review F8): chat answers as Markdown (team-summary-share
+  „S-04 row 5.7 or a chat UI slice”, item-chat „S-05”) — owner decision 2026-11-16 keeps plain text; share visual
+  observations (Trigger owner row 5.7) — the owner accepted the copy and layout on 2026-11-16 („poprawki zgłoszę w
+  użyciu”). G3's reason sentences reuse `stateBlock`, which the share page also shows: Phase 5's visual row checks the
+  share page's disabled state too.
+
 ## Autonomous decisions
 
 - **OB-111: pause only on `rejected`; `allowed_warning` continues and is logged as words.** Rejected: a utilization
@@ -632,8 +660,9 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 - **Phases reshaped from research's 6** (research phase 3 + 4 merged into Phase 3; readiness before client) so the
   client phase is the last impl phase with the seam sweep and the E2E phase follows it. Would change: Phase 3 proving
   too large for one agent (then sources splits out and E2E merges into Phase 5's gate).
-- **Phase 2 `Full e2e in phase gate: yes`** because it edits both API routes (log calls). Phase 3 `no` (Server Action
-  results only, no rendered change).
+- **Every phase `Full e2e in phase gate: yes`** (plan review F1/F2 corrected Phases 1 and 3 from `no`): Phase 1 edits
+  `share-composer.tsx`, Phase 2 both API routes, Phase 3 the share and `/sources` Server Actions and page loaders,
+  Phases 4–6 readiness, client and specs.
 - **Unreachable visual states are copy-proven, not faked** (profile § 9: states through the product only; never
   `ANTHROPIC_API_KEY` in any environment). Would change: a test-only toggle for these states.
 - **DESIGN-GAP wording** = research § E proposals verbatim; owner acceptance is `[human]` row 5.7.
@@ -652,7 +681,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 - [ ] 1.1 Warning-continues, rejected-limit, limit-type, turn/share limit lines, partial send, all-rejected cases green
 - [ ] 1.2 Deliberate breaks: warning pause re-added, info.rejected ignored — each red then restored
-- [ ] 1.3 Gate counts baseline + delta; local gate green without E2E; smoke 3100; port free
+- [ ] 1.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
 
 #### Manual
 
@@ -679,7 +708,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 - [ ] 3.1 Transport before beginSend, guarded finishSend, best-effort close, draft error, action unavailable, sources tail, cause, loader, never-throw cases green
 - [ ] 3.2 Deliberate breaks: createTransport after beginSend, pass try removed, error dropped from failed result — each red then restored
-- [ ] 3.3 Gate counts baseline + delta; local gate green without E2E; smoke 3100; port free
+- [ ] 3.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
 
 #### Manual
 

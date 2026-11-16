@@ -57,9 +57,9 @@ results, then Playwright on the browser-level risks with the scripted fake `quer
 
 | Phase | What it delivers | Key risk |
 | --- | --- | --- |
-| 1. CRITICAL pair (tdd) | warning continues; partial send is partial | nodemailer resolve shape (proved on real `smtp-server`) |
+| 1. CRITICAL pair (tdd, e2e in gate) | warning continues; partial send is partial | nodemailer resolve shape (proved on real `smtp-server`) |
 | 2. Cause words + store errors (tdd, e2e in gate) | `cause=`, ` \| Name CODE`, pause ordering, one-shot lines | free text leaking into lines |
-| 3. Share transitions + sources journal (tdd) | no stuck `sending`, draft `error`, sources tail/cause, never-throw loader | phase size |
+| 3. Share transitions + sources journal (tdd, e2e in gate) | no stuck `sending`, draft `error`, sources tail/cause, never-throw loader | phase size |
 | 4. Readiness + Friday + `deploy/` (impl, e2e in gate) | `chat=… reason= bin=`, `chat_db=`/`share_db=`, alarms, image smoke | a token slipping into `problems=` |
 | 5. Client states + seam sweep (impl, e2e in gate) | G1–G7 copy, 401 → login, E2E fakes | unreachable states for the visual gate |
 | 6. E2E (e2e) | warning, limit until, auth, 401, partial send specs | flaky stream timing |
