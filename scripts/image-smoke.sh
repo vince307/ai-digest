@@ -91,9 +91,9 @@ printf '%s\n' "$out" | grep -qx 'SHA256SUMS' || fail "staging lacks SHA256SUMS: 
 ok "backup in the image: snapshot verified"
 # S-05: the share track ships in the image, and a root with a migrated share.db gets it snapshotted (an absent one changes nothing, above).
 # shellcheck disable=SC2016 # JavaScript, not shell
-share_js='import { existsSync, readdirSync } from "node:fs"; import { shareMigrationsDir } from "/app/src/core/db/share.ts"; console.log("share track " + (existsSync(shareMigrationsDir) && readdirSync(shareMigrationsDir).includes("0001_shares.sql") ? "present" : "missing"))'
+share_js='import { existsSync, readdirSync } from "node:fs"; import { shareMigrationsDir } from "/app/src/core/db/share.ts"; console.log("share track " + (existsSync(shareMigrationsDir) && readdirSync(shareMigrationsDir).includes("0001_shares.sql") && existsSync("/app/src/core/prompts/share.md") ? "present" : "missing"))'
 out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$share_js" 2>&1)" || fail "share track check failed: $out"
-[ "$(printf '%s\n' "$out" | tail -n 1)" = "share track present" ] || fail "the image lacks the share migration track: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "share track present" ] || fail "the image lacks the share migration track or the share prompt: $out"
 ok "portal image carries the share track"
 # shellcheck disable=SC2016 # shell for the container
 out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \

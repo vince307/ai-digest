@@ -131,6 +131,36 @@ describe("createE2eQuery", () => {
     expect(msgs.some((m) => m.type === "rate_limit_event")).toBe(false);
   });
 
+  describe("share reply", () => {
+    const task = (lang: string) => `Tytuł: x\n\nWybrane odpowiedzi z rozmowy (dane):\n<odpowiedz>\nA\n</odpowiedz>\n\nZadanie: podsumowanie dla zespołu (${lang})`;
+    async function reply(prompt: string) {
+      const q = createE2eQuery({ delayMs: 0 });
+      const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
+      const seen: string[] = [];
+      const out = await agent({ systemPrompt: "S", prompt, signal: new AbortController().signal, onDelta: (t) => seen.push(t) });
+      return { out, seen };
+    }
+
+    it("answers the share task line with a subject line and four English sections, in chunks", async () => {
+      const { out, seen } = await reply(task("en"));
+      expect(out.kind).toBe("complete");
+      expect(seen.length).toBeGreaterThan(5);
+      expect(out.text.split("\n")[0]).toMatch(/^Subject: \S/);
+      for (const h of ["## Context", "## Key insight", "## How it applies", "## Next step"]) expect(out.text).toContain(h);
+    });
+
+    it("answers a Polish task line with the Polish headings and Temat is not needed", async () => {
+      const { out } = await reply(task("pl"));
+      for (const h of ["## Kontekst", "## Najważniejszy wniosek", "## Jak to zastosować", "## Następny krok"]) expect(out.text).toContain(h);
+    });
+
+    it("leaves the chat reply unchanged for a chat prompt", async () => {
+      const { out, seen } = await reply("Pytanie: Co to?");
+      expect(seen).toHaveLength(20);
+      expect(out.text).not.toContain("## Context");
+    });
+  });
+
   it("stops when the abort signal fires", async () => {
     const q = createE2eQuery({ delayMs: 20 });
     const ac = new AbortController();

@@ -5,6 +5,25 @@ const WORDS = [
   "workflow", "z", "transkryptu,", "bez", "żadnego", "wywołania", "Claude.", "Koniec", "odpowiedzi.",
 ];
 const CHUNKS = WORDS.length; // 20
+const SHARE_TASK = /\nZadanie: podsumowanie dla zespołu \((en|pl)\)\s*$/;
+const SHARE_REPLIES = {
+  en: [
+    "Subject: E2E team note\n\n",
+    "## Context\nA scripted note about this material.\n\n",
+    "## Key insight\nThe tool does one thing well.\n\n",
+    "## How it applies\nTry it on one small task.\n\n",
+    "## Next step\nShare the result with the team.",
+  ],
+  pl: [
+    "Subject: Notatka testowa E2E\n\n",
+    "## Kontekst\nTestowa notatka o tym materiale.\n\n",
+    "## Najważniejszy wniosek\nNarzędzie robi jedną rzecz dobrze.\n\n",
+    "## Jak to zastosować\nSpróbuj na jednym małym zadaniu.\n\n",
+    "## Następny krok\nPokaż wynik zespołowi.",
+  ],
+};
+/** The reply split into word-sized chunks that keep their whitespace. */
+const shareChunks = (lang: "en" | "pl") => SHARE_REPLIES[lang].join("").split(/(?<=\s)/);
 const ABORT = () => Object.assign(new Error("aborted"), { name: "AbortError" });
 
 function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
@@ -25,7 +44,7 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 /**
  * The E2E-only scripted `query`: SDK-shaped messages (init without an API key, the reply in 20 chunks `delayMs`
  * apart, a result) for the REAL chat adapter. `[e2e:limit]` / `[e2e:error]` in the question select a rejected
- * rate-limit event / an error result. Never reaches Claude; `chatQueryFor` hands it out only under its guards.
+ * rate-limit event / an error result. A prompt ending in the share task line gets a share-shaped reply (subject plus four sections). Never reaches Claude; `chatQueryFor` hands it out only under its guards.
  */
 export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}): typeof query {
   const delayMs = deps.delayMs ?? 150;
@@ -37,6 +56,17 @@ export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}
       // Only the question counts: earlier messages of the thread may quote a marker.
       const question = prompt.slice(prompt.lastIndexOf("Pytanie:"));
       yield { type: "system", subtype: "init", apiKeySource: "none", model: "e2e-fake" };
+      const share = SHARE_TASK.exec(prompt);
+      if (share) {
+        let reply = "";
+        for (const chunk of shareChunks(share[1] as "en" | "pl")) {
+          await pause(delayMs, signal);
+          reply += chunk;
+          yield { type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: chunk } } };
+        }
+        yield { type: "result", subtype: "success", is_error: false, result: reply };
+        return;
+      }
       if (question.includes("[e2e:limit]")) {
         yield { type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: Math.floor((now().getTime() + 3600_000) / 1000) } };
         return;
