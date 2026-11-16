@@ -456,6 +456,38 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("secret text");
     });
 
+    it("keeps the chat and share portal words, cuts their free text and drops an unknown word", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: chat_turn=complete reason=none"',
+          '  echo "portal: chat_turn=refused reason=unavailable"',
+          '  echo "portal: chat_db=error | Error DB_TOO_NEW"',
+          '  echo "portal: share_generate=complete reason=none"',
+          '  echo "portal: share_send=sent recipients=2"',
+          '  echo "portal: share_send=failed recipients=2 | Error: ala@example.org subject"',
+          '  echo "portal: share_db=error | TypeError SQLITE_BUSY"',
+          '  echo "portal: chat_secret=anna@example.org"',
+          '  echo "portal: share_other=1"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => /^portal: /.test(l));
+      expect(lines).toEqual([
+        "portal: chat_turn=complete reason=none",
+        "portal: chat_turn=refused reason=unavailable",
+        "portal: chat_db=error | Error DB_TOO_NEW",
+        "portal: share_generate=complete reason=none",
+        "portal: share_send=sent recipients=2",
+        "portal: share_send=failed recipients=2",
+        "portal: share_db=error | TypeError SQLITE_BUSY",
+      ]);
+      expect(r.out).not.toContain("example.org");
+    });
+
     it("cuts a docker: line after its first colon and a ⨯ line to the error name, never a message or path", () => {
       stub(
         "journalctl",

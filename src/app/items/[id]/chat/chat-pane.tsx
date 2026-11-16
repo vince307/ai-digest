@@ -6,6 +6,7 @@ import { Card } from "@/components/reading-desk/primitives";
 import { Composer } from "./composer";
 import { useChatStream, type LiveEnd, type LiveTurn } from "./use-chat-stream";
 import { MessageList } from "./message-list";
+import { statusLine } from "./status-copy";
 import { ThreadPicker } from "./thread-picker";
 import type { AvailabilityView, ChatPaneProps } from "./types";
 
@@ -36,6 +37,9 @@ function stateBlock(a: AvailabilityView): { title: string; text: string } | null
       };
     case "budget":
       return { title: "Limit rozmów", text: "Dzisiejszy limit rozmów wykorzystany." };
+    case "unavailable":
+      // DESIGN-GAP 10: no wording exists for a chat store that cannot be read; the sentence is the run's proposal.
+      return { title: "Rozmowa niedostępna", text: "Rozmowa niedostępna: nie można odczytać zapisanych rozmów." };
   }
 }
 
@@ -46,14 +50,6 @@ const END_ANNOUNCEMENT: Record<LiveEnd, string> = {
   interrupted: "Połączenie przerwane.",
   error: "Nie udało się dokończyć odpowiedzi.",
   paused: "Rozmowa wstrzymana.",
-};
-
-// DESIGN-GAP 5 (same wording as the saved history): the ended states of the answer on screen.
-const END_LINE: Record<Exclude<LiveEnd, "done">, string> = {
-  stopped: "Zatrzymano. Zachowano częściową odpowiedź.",
-  interrupted: "Połączenie przerwane. Zachowano otrzymany tekst.",
-  error: "Nie udało się dokończyć odpowiedzi.",
-  paused: "Rozmowa wstrzymana. Zachowano otrzymany tekst.",
 };
 
 function LiveAnswer({ live }: { live: LiveTurn }) {
@@ -69,7 +65,7 @@ function LiveAnswer({ live }: { live: LiveTurn }) {
         <p className="text-small font-semibold text-text-muted">Claude</p>
         {live.text && <p className="wrap-anywhere whitespace-pre-wrap">{live.text}</p>}
         <p className="text-small text-text-muted">
-          {live.phase === "streaming" ? "Generowanie odpowiedzi…" : live.phase === "done" ? null : END_LINE[live.phase]}
+          {live.phase === "done" ? null : statusLine(live.phase, live.text.trim() !== "")}
         </p>
       </div>
     </div>
@@ -120,7 +116,7 @@ export function ChatPane({ itemId, threads, selected, availability }: ChatPanePr
         selected={selected}
         announce={setStatus}
         busy={streaming}
-        canCreate={availability.state !== "disabled"}
+        canCreate={availability.state !== "disabled" && availability.state !== "unavailable"}
       />
       {selected ? (
         turns.length > 0 ? (

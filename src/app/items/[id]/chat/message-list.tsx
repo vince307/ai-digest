@@ -1,26 +1,9 @@
 import { Button } from "@/components/ui/button";
+import { statusLine } from "./status-copy";
 import type { AnswerView, TurnView } from "./types";
 
-// DESIGN-GAP 5: SCREENS.md names the states but not their wording; the sentences below are the run's proposal.
-function statusLine(status: AnswerView["status"]): string | null {
-  switch (status) {
-    case "stopped":
-      return "Zatrzymano. Zachowano częściową odpowiedź.";
-    case "interrupted":
-      return "Połączenie przerwane. Zachowano otrzymany tekst.";
-    case "error":
-      return "Nie udało się dokończyć odpowiedzi.";
-    case "paused":
-      return "Rozmowa wstrzymana. Zachowano otrzymany tekst.";
-    case "streaming":
-      return "Generowanie odpowiedzi…";
-    default:
-      return null;
-  }
-}
-
 function Answer({ answer }: { answer: AnswerView }) {
-  const line = statusLine(answer.status);
+  const line = statusLine(answer.status, answer.content.trim() !== "");
   return (
     <div className="space-y-1">
       {answer.content && <p className="wrap-anywhere whitespace-pre-wrap">{answer.content}</p>}

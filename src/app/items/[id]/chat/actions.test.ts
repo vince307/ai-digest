@@ -43,8 +43,8 @@ describe("thread actions", () => {
     const t = createThread(env(), ID, "Stary", new Date());
     vi.mocked(requireSession).mockRejectedValue(new Error("NEXT_REDIRECT"));
     await expect(createThreadAction(ID)).rejects.toThrow("NEXT_REDIRECT");
-    await expect(renameThreadAction(t, "Nowy")).rejects.toThrow("NEXT_REDIRECT");
-    await expect(setPinnedAction(t, true)).rejects.toThrow("NEXT_REDIRECT");
+    await expect(renameThreadAction(ID, t, "Nowy")).rejects.toThrow("NEXT_REDIRECT");
+    await expect(setPinnedAction(ID, t, true)).rejects.toThrow("NEXT_REDIRECT");
     await expect(stopTurnAction("turn-1")).rejects.toThrow("NEXT_REDIRECT");
     expect(listThreads(env(), ID).map((x) => [x.title, x.pinned])).toEqual([["Stary", false]]);
     expect(stopTurn).not.toHaveBeenCalled();
@@ -72,25 +72,33 @@ describe("thread actions", () => {
 
   it("renameThreadAction trims the title and keeps 1 to 80 characters", async () => {
     const t = createThread(env(), ID, "Stary", new Date());
-    expect(await renameThreadAction(t, "   Nowa nazwa  ")).toEqual({ ok: true, threadId: t });
+    expect(await renameThreadAction(ID, t, "   Nowa nazwa  ")).toEqual({ ok: true, threadId: t });
     expect(readThread(env(), t, new Date())?.thread.title).toBe("Nowa nazwa");
-    expect(await renameThreadAction(t, "a".repeat(80))).toEqual({ ok: true, threadId: t });
+    expect(await renameThreadAction(ID, t, "a".repeat(80))).toEqual({ ok: true, threadId: t });
     for (const bad of ["", "   ", "a".repeat(81)]) {
-      expect(await renameThreadAction(t, bad)).toEqual({ ok: false, reason: "invalid_title" });
+      expect(await renameThreadAction(ID, t, bad)).toEqual({ ok: false, reason: "invalid_title" });
     }
     expect(readThread(env(), t, new Date())?.thread.title).toBe("a".repeat(80));
   });
 
   it("answers not_found for an unknown thread (rename and pin)", async () => {
-    expect(await renameThreadAction(999, "X")).toEqual({ ok: false, reason: "not_found" });
-    expect(await setPinnedAction(999, true)).toEqual({ ok: false, reason: "not_found" });
+    expect(await renameThreadAction(ID, 999, "X")).toEqual({ ok: false, reason: "not_found" });
+    expect(await setPinnedAction(ID, 999, true)).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  it("rename and pin refuse a thread of another item and change nothing", async () => {
+    const other = createThread(env(), "yt-other", "Cudzy", new Date());
+    expect(await renameThreadAction(ID, other, "Przejęty")).toEqual({ ok: false, reason: "invalid" });
+    expect(await setPinnedAction(ID, other, true)).toEqual({ ok: false, reason: "invalid" });
+    expect(listThreads(env(), "yt-other").map((x) => [x.title, x.pinned])).toEqual([["Cudzy", false]]);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("setPinnedAction pins and unpins", async () => {
     const t = createThread(env(), ID, "Wątek", new Date());
-    expect(await setPinnedAction(t, true)).toEqual({ ok: true, threadId: t });
+    expect(await setPinnedAction(ID, t, true)).toEqual({ ok: true, threadId: t });
     expect(readThread(env(), t, new Date())?.thread.pinned).toBe(true);
-    await setPinnedAction(t, false);
+    await setPinnedAction(ID, t, false);
     expect(readThread(env(), t, new Date())?.thread.pinned).toBe(false);
   });
 

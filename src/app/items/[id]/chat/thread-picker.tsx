@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createThreadAction, renameThreadAction, setPinnedAction } from "./actions";
@@ -12,6 +12,7 @@ import type { SelectedThreadView, ThreadSummaryView } from "./types";
 const ERRORS = {
   invalid_title: "Tytuł musi mieć od 1 do 80 znaków.",
   not_found: "Nie znaleziono wątku.",
+  invalid: "Nie znaleziono wątku.",
   unavailable: "Rozmowa niedostępna: portal nie ma dostępu do subskrypcji.",
 } as const;
 
@@ -37,6 +38,11 @@ export function ThreadPicker({
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  // „Zmień nazwę” opens the field and puts the cursor in it, so a keyboard user can type at once.
+  useEffect(() => {
+    if (renaming) titleRef.current?.focus();
+  }, [renaming]);
 
   function run(task: () => Promise<{ ok: boolean; threadId?: number; reason?: keyof typeof ERRORS }>, done?: string) {
     startTransition(async () => {
@@ -91,7 +97,7 @@ export function ThreadPicker({
           className="flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => renameThreadAction(selected.id, title), "Zmieniono tytuł wątku.");
+            run(() => renameThreadAction(itemId, selected.id, title), "Zmieniono tytuł wątku.");
           }}
         >
           <label className="sr-only" htmlFor="thread-title">
@@ -99,6 +105,7 @@ export function ThreadPicker({
           </label>
           <Input
             id="thread-title"
+            ref={titleRef}
             value={title}
             maxLength={80}
             onChange={(e) => setTitle(e.target.value)}
@@ -142,7 +149,7 @@ export function ThreadPicker({
                 className="min-h-11"
                 onClick={() =>
                   run(
-                    () => setPinnedAction(selected.id, !selected.pinned),
+                    () => setPinnedAction(itemId, selected.id, !selected.pinned),
                     selected.pinned ? "Odpięto wątek." : "Przypięto wątek.",
                   )
                 }

@@ -9,7 +9,7 @@ import { itemExists } from "../../../../core/status/items";
 import { requireSession } from "../../../session";
 
 export type ThreadActionResult =
-  { ok: true; threadId?: number } | { ok: false; reason: "invalid_title" | "not_found" | "unavailable" };
+  { ok: true; threadId?: number } | { ok: false; reason: "invalid_title" | "not_found" | "unavailable" | "invalid" };
 
 const TITLE_MAX = 80;
 const NEW_TITLE = "Nowy wątek";
@@ -27,23 +27,36 @@ export async function createThreadAction(itemId: string): Promise<ThreadActionRe
   return { ok: true, threadId };
 }
 
-export async function renameThreadAction(threadId: number, title: string): Promise<ThreadActionResult> {
+/** The thread of `itemId`, or the refusal: a thread of another item is `invalid` (the route ties it the same way). */
+function threadOf(
+  itemId: string,
+  threadId: number,
+): { ok: true; itemId: string } | { ok: false; reason: "invalid" | "not_found" } {
+  const id = itemIdFromParam(itemId);
+  if (id === null) return { ok: false, reason: "invalid" };
+  const view = Number.isInteger(threadId) ? readThread(process.env, threadId, new Date()) : null;
+  if (!view) return { ok: false, reason: "not_found" };
+  if (view.thread.itemId !== id) return { ok: false, reason: "invalid" };
+  return { ok: true, itemId: id };
+}
+
+export async function renameThreadAction(itemId: string, threadId: number, title: string): Promise<ThreadActionResult> {
   await requireSession();
   const clean = typeof title === "string" ? title.trim() : "";
   if (clean.length < 1 || clean.length > TITLE_MAX) return { ok: false, reason: "invalid_title" };
-  const view = Number.isInteger(threadId) ? readThread(process.env, threadId, new Date()) : null;
-  if (!view) return { ok: false, reason: "not_found" };
+  const found = threadOf(itemId, threadId);
+  if (!found.ok) return found;
   renameThread(process.env, threadId, clean, new Date());
-  revalidatePath(`/items/${view.thread.itemId}`);
+  revalidatePath(`/items/${found.itemId}`);
   return { ok: true, threadId };
 }
 
-export async function setPinnedAction(threadId: number, pinned: boolean): Promise<ThreadActionResult> {
+export async function setPinnedAction(itemId: string, threadId: number, pinned: boolean): Promise<ThreadActionResult> {
   await requireSession();
-  const view = Number.isInteger(threadId) ? readThread(process.env, threadId, new Date()) : null;
-  if (!view) return { ok: false, reason: "not_found" };
+  const found = threadOf(itemId, threadId);
+  if (!found.ok) return found;
   setPinned(process.env, threadId, pinned === true);
-  revalidatePath(`/items/${view.thread.itemId}`);
+  revalidatePath(`/items/${found.itemId}`);
   return { ok: true, threadId };
 }
 

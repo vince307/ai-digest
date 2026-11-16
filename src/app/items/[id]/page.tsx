@@ -5,49 +5,16 @@ import { connection } from "next/server";
 import { EngineState } from "@/components/reading-desk/engine-state";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, LoadingState } from "@/components/reading-desk/primitives";
-import { chatAvailability } from "../../../core/chat/guards";
-import { fakeAccepted } from "../../../core/chat/query-source";
-import { listThreads, readThread } from "../../../core/db/chat";
-import { formatWarsawTime } from "../../../core/status/format";
-import { readItem, type ItemDetail } from "../../../core/status/items";
+import { readItem } from "../../../core/status/items";
 import { requireSession } from "../../session";
 import { ChatPane } from "./chat/chat-pane";
-import type { AvailabilityView, ChatPaneProps } from "./chat/types";
+import { chatProps } from "./chat-props";
 import { ItemDetailView } from "./item-detail";
 
 /** `?thread=<id>`: a positive integer, else none. */
 function threadParam(value: string | string[] | undefined): number | null {
   if (typeof value !== "string" || !/^[1-9]\d{0,9}$/.test(value)) return null;
   return Number(value);
-}
-
-function chatProps(itemId: string, thread: number | null, item: ItemDetail, now: Date): ChatPaneProps {
-  const env = process.env;
-  const fake = fakeAccepted(env);
-  const avail = chatAvailability(env, item, now, { fake, claudeExecutable: fake ? null : undefined });
-  const availability: AvailabilityView =
-    avail.state === "window" || avail.state === "paused"
-      ? { state: avail.state, until: avail.until ? formatWarsawTime(avail.until) : null }
-      : { state: avail.state };
-  const threads = listThreads(env, itemId);
-  // The first thread in store order (pinned, then newest) is the default; another item's or an unknown id selects none.
-  const wanted = thread ?? threads[0]?.id ?? null;
-  const view = wanted !== null && threads.some((t) => t.id === wanted) ? readThread(env, wanted, now) : null;
-  return {
-    itemId,
-    threads: threads.map((t) => ({ id: t.id, title: t.title, pinned: t.pinned })),
-    selected: view && {
-      id: view.thread.id,
-      title: view.thread.title,
-      pinned: view.thread.pinned,
-      turns: view.turns.map((t) => ({
-        id: t.user.id,
-        question: t.user.content,
-        answers: t.versions.map((v) => ({ id: v.id, content: v.content, status: v.status })),
-      })),
-    },
-    availability,
-  };
 }
 
 /** The only reader of the engine on this page: a request-time, session-checked, read-only pass for one item. */
@@ -72,7 +39,7 @@ async function Detail({
       </Card>
     );
   const { thread } = await searchParams;
-  const chat = chatProps(id, threadParam(thread), result.item, now);
+  const chat = chatProps(process.env, id, threadParam(thread), result.item, now);
   return (
     <div className="flex flex-col gap-8 xl:flex-row xl:items-start">
       <div className="min-w-0 flex-1">

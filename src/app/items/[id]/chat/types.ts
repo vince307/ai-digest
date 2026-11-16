@@ -29,7 +29,7 @@ export interface SelectedThreadView {
 
 export type AvailabilityView =
   | { state: "ok" }
-  | { state: "disabled" | "no_context" | "run_active" | "budget" }
+  | { state: "disabled" | "no_context" | "run_active" | "budget" | "unavailable" }
   | { state: "window" | "paused"; until: string | null };
 
 export interface ChatPaneProps {

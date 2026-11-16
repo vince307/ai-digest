@@ -119,7 +119,6 @@ export function Composer({
             Wyślij
           </Button>
         )}
-        {streaming && <span className="text-small text-text-muted">Generowanie odpowiedzi…</span>}
       </div>
     </form>
   );

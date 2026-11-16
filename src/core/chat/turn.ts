@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,11 +16,12 @@ import {
   type MessageStatus,
   type ThreadView,
 } from "../db/chat";
-import type { LogDeps } from "../portal/log";
+import { portalLog, type LogDeps } from "../portal/log";
 import { readItem, type ItemResult } from "../status/items";
 import { CHAT_MODEL, childEnv, createChatAgent, type ChatAgent, type ChatOutcome } from "./agent";
 import { buildChatInput, ChatContextError, historyFromTurns, type HistoryMessage } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
+import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
 import { chatAvailability, runActiveMarker, type Refusal } from "./guards";
 import { chatQueryFor, type QuerySourceDeps } from "./query-source";
 
@@ -66,6 +68,8 @@ export interface TurnDeps {
   pollMs?: number;
   queryDeps?: QuerySourceDeps;
   log?: LogDeps;
+  /** Tests inject the guard (a store that throws); production uses `chatAvailability`. */
+  chatAvailability?: typeof chatAvailability;
 }
 
 /**
@@ -74,18 +78,29 @@ export interface TurnDeps {
  */
 export async function runChatTurn(env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps = {}): Promise<TurnResult> {
   const turn = beginTurn();
-  if (!turn) return { state: "busy" };
+  if (!turn) {
+    logTurn("busy", "busy", deps.log);
+    return { state: "busy" };
+  }
   try {
-    return await execute(turn, env, req, (e) => {
+    const result = await execute(turn, env, req, (e) => {
       try {
         emit(e);
       } catch {
         // the client is gone; the turn still ends and is stored
       }
     }, deps);
+    if (result.state === "finished") logTurn(result.status, result.reason ?? "none", deps.log);
+    else if (result.state === "refused") logTurn("refused", result.refusal, deps.log);
+    return result;
   } finally {
     clearTurn();
   }
+}
+
+/** One `portal: chat_turn=<status> reason=<fixed word>` line per turn: never the question, the answer or an error text. */
+function logTurn(status: string, reason: string, log?: LogDeps): void {
+  portalLog(`chat_turn=${status}`, { detail: `reason=${reason}`, dedupKey: randomUUID() }, log);
 }
 
 function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date): TurnResult {
@@ -100,7 +115,12 @@ function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date
 async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps): Promise<TurnResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
-  settleStale(env, startedAt);
+  // A store that cannot be opened (newer than this code, corrupt, busy) is a refusal, not a throw (plan-review F4).
+  try {
+    settleStale(env, startedAt);
+  } catch {
+    return refuse(emit, "unavailable");
+  }
 
   const found = (deps.readItem ?? ((e, id, n) => readItem(e, id, n)))(env, req.itemId, startedAt);
   if (found.state === "not_found") return refuse(emit, "no_context");
@@ -110,13 +130,22 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
   const source = deps.agent ? null : chatQueryFor(env, deps.queryDeps);
   const fake = source?.mode === "fake";
   const claudeExecutable = deps.claudeExecutable !== undefined ? deps.claudeExecutable : fake ? null : undefined;
-  const avail = chatAvailability(env, item, startedAt, { claudeExecutable, fake, log: deps.log });
+  let avail;
+  try {
+    avail = (deps.chatAvailability ?? chatAvailability)(env, item, startedAt, { claudeExecutable, fake, log: deps.log });
+  } catch {
+    return refuse(emit, "unavailable");
+  }
   if (avail.state !== "ok") return refuse(emit, avail.state, avail.until);
 
   // Request shape, thread and history.
   let view: ThreadView | null = null;
   if (req.threadId !== undefined) {
-    view = readThread(env, req.threadId, startedAt);
+    try {
+      view = readThread(env, req.threadId, startedAt);
+    } catch {
+      return refuse(emit, "unavailable");
+    }
     if (!view || view.thread.itemId !== req.itemId) return refuse(emit, "invalid");
   }
   let question: string;
@@ -164,7 +193,9 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
 
   let text = "";
   let lastPersist = clock().getTime();
+  let expired = false;
   const onDelta = (t: string) => {
+    if (expired) return; // a generator that ignored its abort cannot write after the deadline
     text += t;
     emit({ type: "delta", text: t });
     const n = clock().getTime();
@@ -179,7 +210,11 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
 
   let outcome: ChatOutcome;
   try {
-    outcome = await agent({ ...input, signal: turn.controller.signal, onDelta });
+    outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
+      expired = true;
+      end(turn, "error", "error");
+      return { kind: "error", text, reason: "deadline" };
+    });
   } catch (e) {
     outcome = { kind: "error", text, reason: e instanceof Error ? e.name : "error" };
   } finally {
