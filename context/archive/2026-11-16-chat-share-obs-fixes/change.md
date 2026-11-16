@@ -1,10 +1,10 @@
 ---
 change_id: chat-share-obs-fixes
 title: Poprawki z audytu czatu, źródeł i podsumowania przed włączeniem tokenu czatu
-status: impl_reviewed
+status: archived
 created: 2026-11-16
 updated: 2026-11-16
-archived_at: null
+archived_at: 2026-11-16T20:31:33Z
 ---
 
 ## Notes
@@ -211,3 +211,7 @@ Wording is research's proposal verbatim; each has a `DESIGN-GAP` comment in code
 Closed in code: OB-111, OB-135, OB-112, OB-113 (adapter half), OB-114, OB-115, OB-116 (journal and UI half; escalation in
 follow-ups), OB-117, OB-125, OB-126 (journal), OB-128, OB-136, OB-137, OB-138, OB-143. OB-127 dropped by the owner decision.
 The deferred table above and `follow-ups/review-fixes.md` carry the rest.
+
+### Archive (ship step)
+
+- `/10x-archive` warned: 10 Progress items pending (0 automated, 10 manual: 1.5, 2.5, 3.5, 4.6, 4.7 CI at ship; 1.6, 4.8, 4.9, 5.7, 5.8 human). Chosen: Continue archiving (Recommended). Why: the CI-at-ship rows are ticked from the PR head's `ci-local` logs in the ship step, and the `[human]` rows need the merge, the deploy and the owner — a post-run checklist, not a blocker. No SHA repoint: every Progress SHA is on the branch, merged with `--merge`. Would change: an orchestrator rule that open `[human]` rows block the archive.
