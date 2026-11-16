@@ -1,67 +1,63 @@
 # Handoff — `portal-sources` (slice S-06)
 
-Written by the `/10x-tdd portal-sources phase 3` step of run `2026-11-15-obsfix4-s04-s06-s05`. Phase 3 (SSRF guard, the two Server Actions, the `sources_channels=` readiness line, ops filter, `portal-local.sh` key unset) is implemented test-first and committed (`107ad55`); rows 3.1-3.3 ticked. The one thing the next agent must not get wrong: **the Phase 4 page must drive `addSourceAction`/`removeSourceAction` (form field `input`, `useActionState` with `SourceFormState`) and never import `src/core` into a client file; the actions already call `requireSession()` first.**
+Written by the `/10x-implement portal-sources phase 4` step of run `2026-11-15-obsfix4-s04-s06-s05`. Phase 4 (the `/sources` page, add form, remove dialog, nav entry, seam sweep) is implemented and committed (`9d6ba7b`); rows 4.1-4.3 ticked. The one thing the next agent must not get wrong: **Phase 5 specs must run with no `YOUTUBE_API_KEY` (channels disabled, `sources_channels=disabled`) and the seed must leave `data/sources.yaml` and its lock absent, so the first add/remove seeds from the root file; blog success adds stay in Vitest (no real network).**
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-sources`, cut from `main` at `c538ca8` |
-| Commits | change identity, research, plan, plan review, p1 `5bd3414`, p2 `f2abd2a`, p3 `107ad55` + handoff commits |
+| Commits | change identity, research, plan, plan review, p1 `5bd3414`, p2 `f2abd2a`, p3 `107ad55`, p4 `9d6ba7b` + handoff commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 21 (3.4, 3.5 [reviewer]; 3.6-3.8 [human]; Phases 4-5; 1.5, 1.6, 2.4 [reviewer]) |
+| `## Progress` rows remaining | 18 (Phase 4: 4.4, 4.5 [reviewer], 4.6 [visual], 4.7-4.10 [human]; Phase 5: 5.1-5.3; earlier [reviewer]/[human]: 1.5, 1.6, 2.4, 3.4-3.8) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/net/address.ts` | `isBlockedAddress(ip)`: v4 ranges, v6 loopback/ULA/link-local/multicast, mapped (dotted and hex), compatible, NAT64, 6to4; unparsable = blocked |
-| `src/core/blogs/guarded-fetch.ts` | `createGuardedFetch({isBlocked, lookup, maxRedirects})`, `BlockedAddressError`; node `http(s).request`, per-request agent, `lookup` hook with `options.all`, manual redirects, literal IPs checked before dialing |
-| `src/core/blogs/feed-check.ts` | `checkFeed` rethrows `BlockedAddressError` unchanged |
-| `src/core/sources/operations.ts` | `feedFetch` optional, default `createGuardedFetch()`; `BlockedAddressError` -> `refused/blocked_address` (fixed detail, no URL) |
-| `src/core/run-add-source.ts` | `RunAddSourceDeps.feedFetch?`; the CLI default deps carry the guarded fetch |
-| `src/app/sources/actions.ts`, `types.ts` | `addSourceAction`, `removeSourceAction` (`requireSession` first, `engineRoot`, shared operations, `revalidatePath("/sources")` and `"/"` on success only, one `portal: source_add result=… kind=…` / `source_remove result=…` line), `SourceFormState` |
-| `src/core/portal/readiness.ts` | `sources_channels=enabled|disabled` last line, informational |
-| `deploy/readiness-fixtures.ts`, `deploy/ops/ad-ops-root`, `scripts/portal-local.sh` | two fixture rows; `runs` filter keeps `source_add|source_remove`; `serve` and `smoke` drop `YOUTUBE_API_KEY` |
-| tests | `net/address.test.ts`, `blogs/guarded-fetch.test.ts`, `blogs/feed-check.test.ts`, `sources/operations.test.ts`, `app/sources/actions.test.ts`, `portal/readiness.test.ts`, `deploy/ops/ad-ops.test.ts`, `scripts/portal-local.test.ts`, `tests/e2e/portal-readiness.anon.spec.ts` |
+| `src/app/sources/page.tsx` | server page, `requireSession` first (inside the Suspense body after `connection()`); list card + „Dodaj źródło” card; channels-unavailable note |
+| `src/app/sources/add-source-form.tsx`, `remove-source.tsx`, `messages.ts` | client leaves over `addSourceAction`/`removeSourceAction` (`useActionState`, field `input`, one `role="status"` region); one Polish line per `SourceFormState.code` plus warnings; no `src/core` import |
+| `src/components/reading-desk/confirm-delete.tsx` | kit `ConfirmDelete` (Radix `AlertDialog` from `radix-ui`), focus on „Anuluj”, error stays in the dialog; `note` prop; thrown Error message replaces the kit error line |
+| `src/components/reading-desk/source-row.tsx` | the dashboard row extracted, `hideState`, trailing `action`; `src/app/dashboard/source-list.tsx` uses it |
+| `src/core/status/sources.ts` | `readSourceStates(env)`: list from the effective store, health rows when readable (`statesKnown`), `channelsEnabled` = key presence; `toSourceState` exported from `status/dashboard.ts` |
+| `nav.ts`, `app-shell.tsx`, `icons.tsx` | „Źródła” `/sources` with `ListIcon` |
+| `AGENTS.md`, `deploy/README.md` (§§ 7, 13, 16, 17), `.env.example`, `change.md` (DESIGN-GAP 10), `follow-ups/review-fixes.md` | seam sweep |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stubs) | address: 53 red (`expected false to be true`); guarded fetch: `AssertionError: expected 'stub' to be '<feed/>'`; checkFeed: `expected Error: feed request failed (BlockedAddres… to be BlockedAddressError`; actions: 22 red (stub returned `failed`, no session check); readiness: `expected [ 'ready=yes', 'config=ok', …(5) ] to deeply equal [ … (6) ]`; portal-local `expected 'AIzaSyNOT-REAL' to be undefined`; ad-ops filter `expected [ …(9) ] to deeply equal [ …(12) ]` (observed) |
-| GREEN | full Vitest 96 files / 2186 tests (observed) |
-| Break: `requireSession` removed from `removeSourceAction` | 1 red (`promise resolved "{ tone: 'ok', code: 'removed' }" instead of rejecting`). Meta-check: the test is under `src/app`, so it runs under the widened `include` (observed, restored) |
-| Break: lookup hook skipped on redirect hops | 3 red (second-hop case: the hop dialed real DNS, `ENOTFOUND`, not `BlockedAddressError`; relative redirect and max-redirect cases too). Meta-check: proves the per-hop check, not only the first URL (observed, restored) |
-| Break: `sources_channels=disabled` put into `problems` | 11 red incl. the `ready` unchanged cases (observed, restored) |
-| `git diff --exit-code c538ca8 -- deploy/home/ai-digest-pull.sh deploy/systemd/ai-digest-run.sh deploy/ops/ad-backup` | exit 0 |
+| Break: `bg-blue-500` added to the add form | `scripts/ui-literals.test.ts` red (`src/app/sources/add-source-form.tsx:39: bg-blue-500`), restored, green. Meta-check: the scan reaches the new file under `src/app`, so it proves the rule covers it (observed) |
+| Seam greps | no hand-joined `"sources.yaml"` outside `paths.ts` and the backup snapshot name; no `src/core` import in client files; `git diff --exit-code c538ca8 -- deploy/home/ai-digest-pull.sh deploy/systemd/ai-digest-run.sh deploy/ops/ad-backup` exit 0 |
 | `pnpm lint && pnpm format:check`, `next typegen && tsc --noEmit` | OK |
-| `vitest run` (sandbox disabled) | baseline 93 files / 2060 + 3 files / + 126 tests = 96 / 2186 (observed) |
+| `vitest run` (sandbox disabled) | 96 files / 2186 = baseline of phase 3 (no new test: the page is proved by Phase 5 and the visual gate) |
 | `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok` |
-| `pnpm exec playwright test` | 33 passed (baseline 33; readiness spec expects the new line; no new spec in this phase) |
-| shellcheck (repo set), `install-ops.test.sh` in Docker | clean, `ALL PASSED` |
-| Ports 3100-3103 | free after the run |
+| `pnpm exec playwright test` | 33 passed (baseline 33, no new spec) |
+| Not run: shellcheck, `install-ops.test.sh` (no shell or ops file touched; runbook text only) | |
+| Ports 3100-3103 | free |
 | Lessons file | absent |
+| Page rendered in a browser | no (visual gate row 4.6 is the orchestrator's); only build and typecheck prove it renders |
 
 ## 4. Next command
 
-`/10x-implement portal-sources phase 4` (Phase 4, `Driver: impl`)
+`/10x-e2e portal-sources phase 5` (Phase 5, `Driver: e2e`)
 
 ## 5. Open
 
-- Phase 4 (impl, e2e yes) and Phase 5 (e2e) as in the plan; rows 3.4, 3.5 [reviewer], 3.6-3.8 [human] not mine.
-- `SourceFormState.code` words and tones for the UI: added ok (warning with `warnings` words), refused reasons warning, `no_key`/`temporary`/`busy`/`failed`/`unavailable` error.
-- Phase 5 contract (plan-review F2): the spec requires `sources_channels=disabled` from `/api/health/ready` and the seed removes `data/sources.yaml` and its lock.
-- The blocked-address CLI line still echoes the typed input (`Refused <input>: the address is not a public destination`); the portal state and logs carry no input.
-- Follow-ups still to record in `follow-ups/review-fixes.md` (plan "out of scope"): channels.json not pruned on remove, feed autodiscovery re-deferred, no SSRF guard on collector fetches (the daily `fetch` still uses plain `fetch`).
+- Phase 5 (e2e); rows 4.4, 4.5 [reviewer], 4.6 [visual], 4.7-4.10 [human] are not mine. DESIGN-GAP 10 in `change.md` lists the copy to accept.
+- `ConfirmDelete` dialog width is `w-11/12 max-w-lg` (the kit's bracketed width is banned by `ui-literals`); follow-up 5.
+- Add form keeps the typed value on a refusal and clears it only on `added` (controlled input; React resets uncontrolled fields after every action).
+- `/sources` with an unreadable engine DB still lists the store (no state words, note below the list); with an invalid or missing store it shows `EngineState unavailable`.
+- Follow-ups recorded in `follow-ups/review-fixes.md` (6 entries with `Trigger:`).
 
 ## 6. Autonomous decisions
 
-- **Manual gate, unrelated-dirty-paths, commit-message prompts**: planned set only, proposed Polish subject, stop after the phase (split point not needed; the whole phase fit). Would change: none.
-- **`feedFetch` optional in `SourceOpsDeps`, default guarded** (plan: "default feedFetch"); the CLI's default deps pass the guarded fetch explicitly, tests that inject `fetch` only fall back to it. Rejected: guard inside `checkFeed`. Would change: a collector needing the guard too.
-- **`SourceFormState` carries optional `warnings` words** beyond the planned `{tone, code}` so the page can show the three add warnings; fixed words only.
-- **Action log words**: `refused` with reason `blocked_address` logs `result=blocked`; an unconfigured root logs `unavailable` (add) or `failed` (remove); every result is one line (unique dedup key, not the 60 s dedup). An exception from an operation is `failed`, no message kept.
-- **Guard details**: any blocked answer among several refuses the hop; a lookup that returns no answer is refused; `64:ff9b:1::/48` and the deprecated v4-compatible forms are blocked; the Response is built from the node stream (no decompression is requested).
-- **Existing readiness tests** that read `lines.at(-1)` as the chat line now read `at(-2)` (the new line is last).
+- **Manual gate, dirty-paths, commit-message, exec-mode prompts**: implemented in this context, planned set only, proposed Polish subject, stop after the phase. Would change: none.
+- **`readSourceStates` in a new `status/sources.ts`** (plan allowed either place) with `toSourceState` shared from `dashboard.ts`, so the page never depends on the engine DB opening. Rejected: reuse `readEngineStatus` (fails whole when the DB is unreadable).
+- **`ConfirmDelete` takes `onConfirm` that rejects; a thrown message is shown, empty message keeps the kit line**: refusals (`not_listed`, `last_channel`, `busy`) get their own sentence, `failed`/`unavailable` use the kit copy. Would change: owner wants only the kit line.
+- **Dialog trigger is `destructive` `sm` with 44 px min height**; theme prop dropped (class on `<html>`).
+- **Removed-source note** in the dialog states collected items still reach the next digest (row 4.8).
+- **`sources_channels` and key note**: the add card shows the channels-unavailable note whenever the key is absent; the form stays enabled for blogs.
+- **Doc wording**: § 17 restore puts the snapshot `sources.yaml` at `root/data/sources.yaml`; § 13 carries the rollback note; § 16 gained a „Źródła w portalu” subsection.
