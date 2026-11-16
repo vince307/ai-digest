@@ -59,7 +59,14 @@ export function sourcesFailureWord(e: unknown): string {
 }
 
 export function parseSources(text: string, label: string): Sources {
-  const parsed = schema.safeParse(parse(text));
+  let raw: unknown;
+  try {
+    raw = parse(text);
+  } catch (e) {
+    // A syntax error must name the file like a schema error does.
+    throw new Error(`Invalid ${label}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)

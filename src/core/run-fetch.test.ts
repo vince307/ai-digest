@@ -274,6 +274,13 @@ describe("runFetch exit codes", () => {
     expect(err.join("\n")).toContain(join(dir, "data", "sources.yaml"));
   });
 
+  it("a data/sources.yaml that is not even YAML is an error naming it, never a fallback to a valid root file", async () => {
+    mkdirSync(join(dir, "data"), { recursive: true });
+    writeFileSync(join(dir, "data", "sources.yaml"), "youtube: [\n");
+    expect(await runFetch(deps())).toBe(2);
+    expect(err.join("\n")).toContain(join(dir, "data", "sources.yaml"));
+  });
+
   it("returns 2 for an invalid sources.yaml, naming the field", async () => {
     writeFileSync(join(dir, "sources.yaml"), "youtube: []\nfilters:\n  min_duration_sec: 180\n  max_age_days: 10\n");
     expect(await runFetch(deps())).toBe(2);

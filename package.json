@@ -10,6 +10,7 @@
     "format:check": "prettier --check src/app src/components src/lib src/proxy.ts",
     "fetch": "tsx src/core/cli.ts fetch",
     "add-source": "tsx src/core/cli.ts add-source",
+    "remove-source": "tsx src/core/cli.ts remove-source",
     "transcripts": "tsx src/core/cli.ts transcripts",
     "summarise": "tsx src/core/cli.ts summarise",
     "build-digest": "tsx src/core/cli.ts build-digest",

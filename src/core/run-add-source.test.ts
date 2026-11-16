@@ -162,7 +162,8 @@ describe("runAddSource: YouTube", () => {
     writeFileSync(sourcesPath(), SOURCES.replace('"@other"', '"@broken"'));
     const code = await runAddSource(deps(), "@newguy");
     expect(code).toBe(0);
-    expect(err.join("\n")).toContain("@broken");
+    expect(err.join("\n")).toContain("duplicate check incomplete");
+    expect(out.join("\n")).toContain("Added @newguy");
     expect(readFileSync(storePath(), "utf8")).toContain('"@newguy"');
   });
 
@@ -257,6 +258,7 @@ describe("runAddSource: blogs and input", () => {
     writeFileSync(sourcesPath(), "youtube: nope\n");
     expect(await runAddSource(deps(), "@newguy")).toBe(2);
     expect(err.join("\n")).toContain("Invalid");
+    expect(err.join("\n")).not.toContain("Refused");
     expect(readFileSync(sourcesPath(), "utf8")).toBe("youtube: nope\n");
   });
 });
@@ -283,7 +285,21 @@ describe("real entry point under tsx", () => {
   it("an unknown command names both commands in the usage", () => {
     const result = run("bogus");
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain("fetch | add-source <url>");
+    expect(result.stderr).toContain("fetch | add-source <url> | remove-source");
+  }, 60_000);
+
+  it("remove-source without an input exits 2 with the usage", () => {
+    const result = run("remove-source");
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Usage: remove-source <@handle|feed url>");
+  }, 60_000);
+
+  it("remove-source removes a listed handle through the real entry point", () => {
+    const result = run("remove-source", "@other");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Removed @other");
+    expect(readFileSync(storePath(), "utf8")).not.toContain("@other");
+    expect(readFileSync(sourcesPath(), "utf8")).toBe(SOURCES);
   }, 60_000);
 
   it("add-source with a /c/ URL exits 1 without network and leaves sources.yaml alone", () => {
