@@ -4,6 +4,8 @@ export const SEED_SOURCES = {
   failing: "@e2e-failing",
   empty: "https://hollow.e2e.invalid/feed",
   never: "https://fresh.e2e.invalid/feed",
+  // Present only for the removal spec (portal-sources); no other spec reads it.
+  removable: "https://gone-soon.e2e.invalid/feed",
 } as const;
 export const SEED_FAILURE_REASON = "HTTP 500 e2e";
 export const SEED_DAILY_REASON = "transcripts-failed";

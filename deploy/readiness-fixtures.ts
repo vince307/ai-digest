@@ -40,6 +40,18 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     problems: "SMTP_PASS",
   },
   {
+    name: "ready with the informational sources_channels=enabled line after chat=",
+    lines: ["http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK, "chat=enabled", "sources_channels=enabled"],
+    ready: "yes",
+    problems: "none",
+  },
+  {
+    name: "not ready with sources_channels=disabled: the problems stay the config names",
+    lines: ["http=503", "ready=no", "config=invalid problems=SMTP_PASS", "db=ok version=1/1", ...ENGINE_OK, "chat=disabled", "sources_channels=disabled"],
+    ready: "no",
+    problems: "SMTP_PASS",
+  },
+  {
     name: "ready with engine_db=DB_TOO_OLD (informational)",
     lines: ["http=200", "ready=yes", "config=ok", "db=ok version=1/1", "smtp=skipped", "engine_db=DB_TOO_OLD", "runs_db=missing"],
     ready: "yes",

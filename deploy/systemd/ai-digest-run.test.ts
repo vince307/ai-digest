@@ -17,6 +17,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { openDatabase } from "../../src/core/db/open";
+import { runBackup } from "../../src/core/run-backup";
 import { READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
@@ -1191,6 +1193,22 @@ describe("ai-digest-run backup", () => {
     expect(statSync(join(store(), NAME)).mode & 0o777).toBe(0o750);
     expect(statSync(join(store(), NAME, "data", "ai-digest.db")).mode & 0o777).toBe(0o640);
     expect(storeNames()).toEqual([NAME]);
+  });
+
+  it("publishes a snapshot made from a data-store root", async () => {
+    const base = join(appDir, "root");
+    mkdirSync(join(base, "data"), { recursive: true });
+    const stored = "youtube: []\nblogs: []\n# data store\n";
+    writeFileSync(join(base, "sources.yaml"), "# root seed\n");
+    writeFileSync(join(base, "data", "sources.yaml"), stored);
+    openDatabase(join(base, "data", "ai-digest.db")).close();
+    const code = await runBackup({ root: base, now: () => new Date("2026-11-12T02:30:00Z"), out: () => {}, err: () => {} }, []);
+    expect(code).toBe(0);
+    const r = wrap(["backup"]);
+    expect(r.code).toBe(0);
+    expect(tree(join(store(), NAME))).toEqual(["SHA256SUMS", "data/ai-digest.db", "meta", "sources.yaml"]);
+    expect(readFileSync(join(store(), NAME, "sources.yaml"), "utf8")).toBe(stored);
+    expect(line(r, "run: mode=backup published=")).toBe(`run: mode=backup published=${NAME} kept=1`);
   });
 
   it("publishes a snapshot that also carries data/chat.db (optional name), with its sums line checked", () => {

@@ -7,7 +7,7 @@ import { createPostTextStore } from "../db/post-texts";
 import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } from "../db/read-only";
 import { createSummaryStore } from "../db/summaries";
 import { createTranscriptStore, NO_CAPTIONS_WINDOW_MS } from "../db/transcripts";
-import { engineDbPath } from "../paths";
+import { engineDbPath, resolveSources } from "../paths";
 import { portalLog, type LogDeps } from "../portal/log";
 import { blogLabel } from "../summarise/blog-label";
 import { channelLabels, labelFor } from "../summarise/channel-label";
@@ -175,7 +175,7 @@ function openPass<T>(
 
 function yamlSources(root: string, deps: ItemsDeps): { value: string; label: string; channel: boolean }[] {
   try {
-    const y = loadSources(join(root, "sources.yaml"));
+    const y = loadSources(resolveSources(root).path);
     return [
       ...y.youtube.map((c) => ({ value: c.handle, label: c.handle, channel: true })),
       ...y.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url), channel: false })),

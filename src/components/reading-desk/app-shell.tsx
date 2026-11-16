@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/logout";
-import { AlignLeftIcon, LayoutGridIcon, LogOutIcon } from "./icons";
+import { AlignLeftIcon, LayoutGridIcon, ListIcon, LogOutIcon } from "./icons";
 import { NAV_LINKS, type NavLink } from "./nav";
 import { ThemeToggle } from "./theme-toggle";
 import { BrandMark } from "./brand-mark";
@@ -15,6 +15,7 @@ import { BrandMark } from "./brand-mark";
 const LINK_ICON: Record<NavLink["href"], (p: { className?: string }) => ReactNode> = {
   "/": LayoutGridIcon,
   "/items": AlignLeftIcon,
+  "/sources": ListIcon,
 };
 
 export function AppShell({ active, children }: { active?: NavLink["href"]; children: ReactNode }) {

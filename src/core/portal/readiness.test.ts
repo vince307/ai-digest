@@ -70,7 +70,7 @@ describe("checkReadiness engine lines", () => {
     expect(r.lines.slice(0, 4)).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=skipped"]);
     expect(r.lines[4]).toMatch(/^engine_db=ok version=\d+\/\d+$/);
     expect(r.lines[5]).toMatch(/^runs_db=ok version=\d+\/\d+$/);
-    expect(r.lines).toHaveLength(7);
+    expect(r.lines).toHaveLength(8);
   });
 
   it("a missing runs.db is runs_db=missing; a missing engine db is its well-formed code", async () => {
@@ -136,7 +136,7 @@ describe("checkReadiness", () => {
   it("is ready with a good config, a current database and a working smtp", async () => {
     seedEngine();
     const r = await checkReadiness(env(), { smtp: true }, { createTransport: okTransport(), claudeExecutable: null });
-    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat=disabled"]);
+    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat=disabled", "sources_channels=disabled"]);
     expect(r.ready).toBe(true);
   });
 
@@ -235,46 +235,79 @@ describe("checkReadiness chat line", () => {
   const E2E_DIR = "/tmp/e2e-chat-readiness";
   const bin = { claudeExecutable: "/app/node_modules/claude" };
 
-  it("is the last line, after the engine lines", async () => {
+  it("comes after the engine lines and before sources_channels", async () => {
     seedEngine();
     const r = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, bin);
-    expect(r.lines.slice(4)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat=enabled"]);
+    expect(r.lines.slice(4)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat=enabled", "sources_channels=disabled"]);
   });
 
   it("chat=enabled needs the token and the binary; chat=disabled otherwise, with ready and status unchanged", async () => {
     seedEngine();
     const base = await checkReadiness(env(), { smtp: false }, { claudeExecutable: null });
-    expect(base.lines.at(-1)).toBe("chat=disabled");
+    expect(base.lines.at(-2)).toBe("chat=disabled");
     expect(base.ready).toBe(true);
     expect(base.lines[0]).toBe("ready=yes");
     expect(base.lines[1]).toBe("config=ok");
     const noBinary = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, { claudeExecutable: null });
-    expect(noBinary.lines.at(-1)).toBe("chat=disabled");
+    expect(noBinary.lines.at(-2)).toBe("chat=disabled");
     const noToken = await checkReadiness(env(), { smtp: false }, bin);
-    expect(noToken.lines.at(-1)).toBe("chat=disabled");
+    expect(noToken.lines.at(-2)).toBe("chat=disabled");
     const apiKey = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-x" }), { smtp: false }, bin);
-    expect(apiKey.lines.at(-1)).toBe("chat=disabled");
+    expect(apiKey.lines.at(-2)).toBe("chat=disabled");
   });
 
   it("chat=fake only under the three E2E conditions", async () => {
     const e2eRoot = `${E2E_DIR}/root`;
     const fake = { AI_DIGEST_CHAT_FAKE: "1", AI_DIGEST_E2E_DIR: E2E_DIR, AI_DIGEST_ROOT: e2eRoot };
-    expect((await checkReadiness(env(fake), { smtp: false }, { claudeExecutable: null })).lines.at(-1)).toBe("chat=fake");
+    expect((await checkReadiness(env(fake), { smtp: false }, { claudeExecutable: null })).lines.at(-2)).toBe("chat=fake");
     const outside = await checkReadiness(env({ ...fake, AI_DIGEST_ROOT: root }), { smtp: false }, { claudeExecutable: null });
-    expect(outside.lines.at(-1)).toBe("chat=disabled");
+    expect(outside.lines.at(-2)).toBe("chat=disabled");
   });
 
   it("a disabled chat never becomes a problem: not_ready stays driven by config, db and smtp only", async () => {
     const r = await checkReadiness(env({ PORTAL_LOGIN_EMAIL: undefined }), { smtp: false }, { claudeExecutable: null });
     expect(r.ready).toBe(false);
     expect(r.lines[1]).toBe("config=invalid problems=PORTAL_LOGIN_EMAIL");
-    expect(r.lines.at(-1)).toBe("chat=disabled");
+    expect(r.lines.at(-2)).toBe("chat=disabled");
     expect(r.lines.slice(0, 4).join("\n")).not.toContain("chat");
   });
 
   it("never prints the token", async () => {
     const r = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, bin);
     expect(r.lines.join("\n")).not.toContain(TOKEN);
+  });
+});
+
+describe("checkReadiness sources_channels line", () => {
+  const KEY = "AIzaSyFAKE-readiness-key_123";
+
+  it("is the last line: enabled when the key is present and non-empty, disabled otherwise", async () => {
+    seedEngine();
+    const on = await checkReadiness(env({ YOUTUBE_API_KEY: KEY }), { smtp: false }, { claudeExecutable: null });
+    expect(on.lines.at(-1)).toBe("sources_channels=enabled");
+    expect(on.lines.at(-2)).toBe("chat=disabled");
+    for (const value of [undefined, "", "   "]) {
+      const off = await checkReadiness(env({ YOUTUBE_API_KEY: value }), { smtp: false }, { claudeExecutable: null });
+      expect(off.lines.at(-1)).toBe("sources_channels=disabled");
+    }
+  });
+
+  it("never changes ready, config or the problem names, in either state", async () => {
+    seedEngine();
+    const off = await checkReadiness(env(), { smtp: false }, { claudeExecutable: null });
+    const on = await checkReadiness(env({ YOUTUBE_API_KEY: KEY }), { smtp: false }, { claudeExecutable: null });
+    expect(on.ready).toBe(true);
+    expect(off.ready).toBe(true);
+    expect(on.lines.slice(0, 4)).toEqual(off.lines.slice(0, 4));
+    const bad = await checkReadiness(env({ PORTAL_LOGIN_EMAIL: undefined }), { smtp: false }, { claudeExecutable: null });
+    expect(bad.ready).toBe(false);
+    expect(bad.lines[1]).toBe("config=invalid problems=PORTAL_LOGIN_EMAIL");
+    expect(bad.lines.slice(0, 4).join("\n")).not.toContain("sources_channels");
+  });
+
+  it("never prints the key", async () => {
+    const r = await checkReadiness(env({ YOUTUBE_API_KEY: KEY }), { smtp: false }, { claudeExecutable: null });
+    expect(r.lines.join("\n")).not.toContain(KEY);
   });
 });
 

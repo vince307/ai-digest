@@ -1,6 +1,8 @@
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
-import { resolveRoot } from "./paths";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resolveRoot, resolveSources, sourcesSeedPath, sourcesStorePath } from "./paths";
 
 describe("resolveRoot", () => {
   it("uses AI_DIGEST_ROOT when set", () => {
@@ -24,5 +26,48 @@ describe("resolveRoot", () => {
   it("defaults to the repo root, independent of the working directory", () => {
     expect(resolveRoot({})).toBe(resolve(__dirname, "../.."));
     expect(resolveRoot({ AI_DIGEST_ROOT: undefined })).toBe(resolve(__dirname, "../.."));
+  });
+});
+
+describe("resolveSources", () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "aidigest-paths-"));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it("names the store under data/ and the seed in the root", () => {
+    expect(sourcesStorePath("/r")).toBe("/r/data/sources.yaml");
+    expect(sourcesSeedPath("/r")).toBe("/r/sources.yaml");
+  });
+
+  it("falls back to the root file when the data store is absent", () => {
+    writeFileSync(join(root, "sources.yaml"), "x");
+    expect(resolveSources(root)).toEqual({ path: join(root, "sources.yaml"), store: "root" });
+  });
+
+  it("prefers the data store when it exists", () => {
+    mkdirSync(join(root, "data"));
+    writeFileSync(join(root, "sources.yaml"), "x");
+    writeFileSync(join(root, "data", "sources.yaml"), "y");
+    expect(resolveSources(root)).toEqual({ path: join(root, "data", "sources.yaml"), store: "data" });
+  });
+
+  it.skipIf(process.getuid?.() === 0)("an unreadable data/ keeps the data path (no silent fallback to the root file)", () => {
+    mkdirSync(join(root, "data"));
+    writeFileSync(join(root, "sources.yaml"), "x");
+    writeFileSync(join(root, "data", "sources.yaml"), "y");
+    chmodSync(join(root, "data"), 0o000);
+    try {
+      expect(resolveSources(root)).toEqual({ path: join(root, "data", "sources.yaml"), store: "data" });
+    } finally {
+      chmodSync(join(root, "data"), 0o755);
+    }
+  });
+
+  it("creates nothing", () => {
+    resolveSources(root);
+    expect(readdirSync(root)).toEqual([]);
+    expect(existsSync(join(root, "data"))).toBe(false);
   });
 });

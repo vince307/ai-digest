@@ -12,7 +12,7 @@ test("risk-7 portal-readiness: without a session it answers 200 with the fixed l
   expect(res.status()).toBe(200);
   expect(res.headers()["cache-control"]).toBe("no-store");
   const body = await res.text();
-  expect(body.split("\n")).toEqual(["ready=yes", "config=ok", "db=ok version=1/1", "smtp=skipped", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat=fake", ""]);
+  expect(body.split("\n")).toEqual(["ready=yes", "config=ok", "db=ok version=1/1", "smtp=skipped", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat=fake", "sources_channels=disabled", ""]);
   for (const v of [...FORBIDDEN, baseURL!]) expect(body).not.toContain(v);
 });
 

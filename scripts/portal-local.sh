@@ -36,7 +36,7 @@ trap 'rm -rf "$claude_config"' EXIT
 
 if [[ "$mode" == serve ]]; then
   prepare
-  (cd .next/standalone && exec env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY CLAUDE_CONFIG_DIR="$claude_config" \
+  (cd .next/standalone && exec env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY -u YOUTUBE_API_KEY CLAUDE_CONFIG_DIR="$claude_config" \
     PORT="$port" HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 node server.js) &
   pid=$!
   # Not `exec`: the shell stays to remove the directory; a stop signal stops the server first.
@@ -61,7 +61,7 @@ else
   prepare
   # Readiness must answer db=not_configured here: no root and no portal/mail variables, so no portal.db is opened.
   (cd .next/standalone && exec env -u AI_DIGEST_ROOT -u SMTP_HOST -u SMTP_PORT -u SMTP_USER -u SMTP_PASS -u MAIL_FROM -u MAIL_TO \
-    -u PORTAL_LOGIN_EMAIL -u PORTAL_PUBLIC_URL -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY CLAUDE_CONFIG_DIR="$claude_config" PORT="$port" HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 node server.js) >/dev/null 2>&1 &
+    -u PORTAL_LOGIN_EMAIL -u PORTAL_PUBLIC_URL -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY -u YOUTUBE_API_KEY CLAUDE_CONFIG_DIR="$claude_config" PORT="$port" HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 node server.js) >/dev/null 2>&1 &
   pid=$!
   trap 'kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rm -rf "$claude_config"' EXIT
 fi

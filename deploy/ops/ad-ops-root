@@ -336,7 +336,7 @@ cmd_runs() {
     sed -nE '
       /^ ⨯ /{s/^ ⨯ ([A-Za-z][A-Za-z0-9_]{0,40}).*$/ ⨯ \1/p;d;}
       /^docker:/{s/^(docker:[^:]*):.*$/\1/p;d;}
-      /^(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|request_error|session_check|logout)|run: mode=portal )/{
+      /^(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|request_error|session_check|logout)|run: mode=portal )/{
         /^[^|]* \| [A-Za-z][A-Za-z0-9_]{0,40}( [A-Z][A-Z0-9_]{0,40})?$/!s/ \|.*$//
         p
       }' |

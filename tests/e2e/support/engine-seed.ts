@@ -4,7 +4,7 @@
 // Playwright cannot load this file (it uses `import.meta`), so `engine.seed.ts` runs it through tsx.
 // Usage: tsx tests/e2e/support/engine-seed.ts <absolute root> [empty]
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -42,6 +42,7 @@ const YAML = `youtube:
 blogs:
   - url: "${SEED_SOURCES.empty}"
   - url: "${SEED_SOURCES.never}"
+  - url: "${SEED_SOURCES.removable}"
 filters:
   min_duration_sec: 180
   max_age_days: 10
@@ -62,6 +63,9 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
   assertSafeRoot(root);
   mkdirSync(join(root, "data"), { recursive: true });
   writeFileSync(join(root, "sources.yaml"), YAML);
+  // A reused E2E root may hold the store a removal spec wrote; the portal reads it first, so every run starts on the root file.
+  rmSync(join(root, "data", "sources.yaml"), { force: true });
+  rmSync(join(root, "data", "sources.yaml.lock"), { force: true });
   // The handle cache the engine writes; the portal maps a video's channel id to the handle through it.
   writeFileSync(
     join(root, "data", "channels.json"),

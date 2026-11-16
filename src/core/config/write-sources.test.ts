@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "../fs-atomic";
 import { parseSources } from "./sources";
-import { addSourceEntry } from "./write-sources";
+import { addSourceEntry, removeSourceEntry, SourceEditError } from "./write-sources";
 
 const base = `youtube:
   - handle: "@a"
@@ -69,6 +69,61 @@ describe("addSourceEntry", () => {
       ...before,
       youtube: [...before.youtube, { handle: "@NewOne" }],
     });
+  });
+});
+
+const full = `# top comment
+youtube:
+  - handle: "@a"   # keep a
+  - handle: "@B"
+blogs:
+  - url: "https://www.x.example/feed/"   # keep blog
+  - url: "https://y.example/feed"
+filters:
+  min_duration_sec: 180
+  max_age_days: 10
+`;
+const codeOf = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof SourceEditError ? e.code : `other:${String(e)}`;
+  }
+  return "none";
+};
+
+describe("removeSourceEntry", () => {
+  it("removes a handle case-insensitively and keeps comments and order", () => {
+    const out = removeSourceEntry(full, { kind: "youtube", handle: "@b" }, "t");
+    expect(parseSources(out, "t").youtube).toEqual([{ handle: "@a" }]);
+    expect(out).toContain("# top comment");
+    expect(out).toContain("# keep a");
+    expect(out).toContain("# keep blog");
+  });
+
+  it("removes a blog matched by its normalised URL", () => {
+    const out = removeSourceEntry(full, { kind: "blog", url: "http://x.example/feed" }, "t");
+    expect(parseSources(out, "t").blogs).toEqual([{ url: "https://y.example/feed" }]);
+    expect(out).not.toContain("x.example");
+  });
+
+  it("removing the last blog leaves a valid file", () => {
+    const text = `${full.replace('  - url: "https://y.example/feed"\n', "")}`;
+    const out = removeSourceEntry(text, { kind: "blog", url: "https://www.x.example/feed/" }, "t");
+    expect(parseSources(out, "t").blogs).toEqual([]);
+  });
+
+  it("refuses an entry that is not listed", () => {
+    expect(codeOf(() => removeSourceEntry(full, { kind: "youtube", handle: "@zzz" }, "t"))).toBe("not_listed");
+    expect(codeOf(() => removeSourceEntry(full, { kind: "blog", url: "https://nope.example/feed" }, "t"))).toBe("not_listed");
+  });
+
+  it("refuses to remove the last channel", () => {
+    expect(codeOf(() => removeSourceEntry(base, { kind: "youtube", handle: "@a" }, "t"))).toBe("last_channel");
+  });
+
+  it("reports a file that does not parse as invalid", () => {
+    expect(codeOf(() => removeSourceEntry("youtube: [\n", { kind: "youtube", handle: "@a" }, "t"))).toBe("invalid");
   });
 });
 

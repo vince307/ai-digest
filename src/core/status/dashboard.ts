@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { loadSources, sourcesFailureWord } from "../config/sources";
 import { createDigestStore, heldTotal, sendState, type DigestSendState } from "../db/digests";
 import { engineMigrationsDir } from "../db/open";
@@ -6,7 +5,7 @@ import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } fro
 import { createSourceHealthStore } from "../db/source-health";
 import { createSummaryStore } from "../db/summaries";
 import { createTranscriptStore } from "../db/transcripts";
-import { engineDbPath } from "../paths";
+import { engineDbPath, resolveSources } from "../paths";
 import { portalLog, type LogDeps } from "../portal/log";
 import { postsDeferred } from "../summarise/batch";
 import { blogLabel } from "../summarise/blog-label";
@@ -25,6 +24,25 @@ export interface SourceState {
   lastCheckedAt: string | null;
   lastOkAt: string | null;
   reason: string | null;
+}
+
+/** One source's state word and detail from its `source_health` row (`undefined`: never checked). */
+export function toSourceState(
+  h: ReturnType<ReturnType<typeof createSourceHealthStore>["list"]>[number] | undefined,
+  source: string,
+  kind: "youtube" | "blog",
+  label: string,
+): SourceState {
+  return {
+    source,
+    label,
+    kind,
+    state: h === undefined ? "never" : (h.problem ?? "ok"),
+    since: h?.problemSince ?? null,
+    lastCheckedAt: h?.lastCheckedAt ?? null,
+    lastOkAt: h?.lastOkAt ?? null,
+    reason: h?.lastReason ?? null,
+  };
 }
 
 export interface EngineStatus {
@@ -78,7 +96,7 @@ export function readEngineStatus(
   };
   let yaml: ReturnType<typeof loadSources>;
   try {
-    yaml = loadSources(join(root, "sources.yaml"));
+    yaml = loadSources(resolveSources(root).path);
   } catch (e) {
     const reason = sourcesReason(e);
     report({ state: "unavailable", reason }, deps);
@@ -95,19 +113,8 @@ export function readEngineStatus(
         .list()
         .map((r) => [r.source, r]),
     );
-    const sourceState = (source: string, kind: "youtube" | "blog", label: string): SourceState => {
-      const h = health.get(source);
-      return {
-        source,
-        label,
-        kind,
-        state: h === undefined ? "never" : (h.problem ?? "ok"),
-        since: h?.problemSince ?? null,
-        lastCheckedAt: h?.lastCheckedAt ?? null,
-        lastOkAt: h?.lastOkAt ?? null,
-        reason: h?.lastReason ?? null,
-      };
-    };
+    const sourceState = (source: string, kind: "youtube" | "blog", label: string): SourceState =>
+      toSourceState(health.get(source), source, kind, label);
     const waitingPosts = summaries.waitingPosts().length;
     const eligible = digests.eligible(now);
     const counts = {

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -258,6 +258,27 @@ describe("runFetch exit codes", () => {
     expect(code).toBe(2);
     expect(err.join("\n")).toContain("unable to open database file");
     expect(calls).toBe(0);
+  });
+
+  it("reads data/sources.yaml when it exists, even if the root file is invalid", async () => {
+    writeFileSync(join(dir, "sources.yaml"), "youtube: []\nfilters:\n  min_duration_sec: 180\n  max_age_days: 10\n");
+    mkdirSync(join(dir, "data"), { recursive: true });
+    writeFileSync(join(dir, "data", "sources.yaml"), SOURCES);
+    expect(await runFetch(deps())).toBe(0);
+  });
+
+  it("an invalid data/sources.yaml is an error naming it, never a fallback to the root file", async () => {
+    mkdirSync(join(dir, "data"), { recursive: true });
+    writeFileSync(join(dir, "data", "sources.yaml"), "youtube: []\nfilters:\n  min_duration_sec: 180\n  max_age_days: 10\n");
+    expect(await runFetch(deps())).toBe(2);
+    expect(err.join("\n")).toContain(join(dir, "data", "sources.yaml"));
+  });
+
+  it("a data/sources.yaml that is not even YAML is an error naming it, never a fallback to a valid root file", async () => {
+    mkdirSync(join(dir, "data"), { recursive: true });
+    writeFileSync(join(dir, "data", "sources.yaml"), "youtube: [\n");
+    expect(await runFetch(deps())).toBe(2);
+    expect(err.join("\n")).toContain(join(dir, "data", "sources.yaml"));
   });
 
   it("returns 2 for an invalid sources.yaml, naming the field", async () => {

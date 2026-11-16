@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, c
 import { join } from "node:path";
 import { snapshotDatabase, SnapshotVerifyError, type SnapshotInfo } from "./db/backup";
 import { chatMigrationsDir } from "./db/chat";
-import { engineDbPath } from "./paths";
+import { engineDbPath, resolveSources } from "./paths";
 import { describeError } from "./fatal";
 
 export interface RunBackupDeps {
@@ -37,7 +37,7 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
   }
   const { root } = deps;
   const dbPath = engineDbPath(root);
-  const sourcesPath = join(root, "sources.yaml");
+  const { path: sourcesPath, store: sourcesStore } = resolveSources(root);
   const staging = join(root, "backup-staging");
   const name = `ai-digest-${stamp(deps.now())}`;
   const partial = join(staging, `${name}.partial`);
@@ -75,6 +75,7 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
       ...(chat
         ? [`chat_user_version=${chat.userVersion}`, `chat_threads=${chat.counts.threads ?? 0}`, `chat_messages=${chat.counts.messages ?? 0}`]
         : ["chat_db=absent"]),
+      `sources_store=${sourcesStore}`,
       "",
     ].join("\n");
     writeFileSync(join(partial, "meta"), meta);
