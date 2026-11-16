@@ -706,9 +706,9 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Automated
 
-- [ ] 3.1 Transport before beginSend, guarded finishSend, best-effort close, draft error, action unavailable, sources tail, cause, loader, never-throw cases green
-- [ ] 3.2 Deliberate breaks: createTransport after beginSend, pass try removed, error dropped from failed result — each red then restored
-- [ ] 3.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 3.1 Transport before beginSend, guarded finishSend, best-effort close, draft error, action unavailable, sources tail, cause, loader, never-throw cases green — 17e88de
+- [x] 3.2 Deliberate breaks: createTransport after beginSend, pass try removed, error dropped from failed result — each red then restored — 17e88de
+- [x] 3.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — 17e88de
 
 #### Manual
 
