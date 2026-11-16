@@ -43,6 +43,7 @@ function endText(end: ShareEnd, reason: string | null): string {
 function sendProblem(r: Awaited<ReturnType<typeof sendAction>>): string | null {
   switch (r.status) {
     case "sent":
+    case "partial":
     case "uncertain":
       return null;
     case "invalid":
@@ -184,7 +185,8 @@ function Composer({
         recipientsText: recipients,
         ...(confirmUncertain ? { confirmUncertain: true } : {}),
       });
-      if (r.status === "sent") {
+      // Fallback until the composer gets its own partial copy: a partial send shows the sent block.
+      if (r.status === "sent" || r.status === "partial") {
         setSentNow(true);
         setUncertain(false);
         setStatus("");

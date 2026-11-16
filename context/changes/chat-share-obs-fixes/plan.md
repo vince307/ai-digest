@@ -679,9 +679,9 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 #### Automated
 
-- [ ] 1.1 Warning-continues, rejected-limit, limit-type, turn/share limit lines, partial send, all-rejected cases green
-- [ ] 1.2 Deliberate breaks: warning pause re-added, info.rejected ignored — each red then restored
-- [ ] 1.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 1.1 Warning-continues, rejected-limit, limit-type, turn/share limit lines, partial send, all-rejected cases green
+- [x] 1.2 Deliberate breaks: warning pause re-added, info.rejected ignored — each red then restored
+- [x] 1.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
 
 #### Manual
 

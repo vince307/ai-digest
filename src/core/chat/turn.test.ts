@@ -354,6 +354,20 @@ describe("runChatTurn", () => {
       expect(r).toEqual({ state: "refused", refusal: "unavailable" });
     });
 
+    it("logs the limit words: a warning-complete turn and a rejected-paused turn carry exactly the fixed fields", async () => {
+      const lines: string[] = [];
+      const log = { logError: (l: string) => lines.push(l) };
+      const warned: ChatAgent = async () => ({ kind: "complete", text: "A", reason: "", limitWarning: "five_hour" });
+      await runChatTurn(env, { itemId: "v1", question: "TAJNE" }, collect().emit, base({ agent: warned, log }));
+      const until = new Date(NOON.getTime() + 3600_000);
+      const rejected: ChatAgent = async () => ({ kind: "limit", text: "x", resetsAt: until, reason: "SECRET rate text", limitType: "seven_day" });
+      await runChatTurn(env, { itemId: "v1", question: "TAJNE" }, collect().emit, base({ agent: rejected, log }));
+      expect(lines).toEqual([
+        "portal: chat_turn=complete reason=none limit_status=allowed_warning limit_type=five_hour",
+        `portal: chat_turn=paused reason=limit limit_type=seven_day until=${until.toISOString()}`,
+      ]);
+    });
+
     it("logs one chat_turn line per outcome, never the question or the answer", async () => {
       const lines: string[] = [];
       const log = { logError: (l: string) => lines.push(l) };

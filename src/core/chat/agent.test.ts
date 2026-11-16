@@ -92,18 +92,36 @@ describe("createChatAgent", () => {
   );
 
   it.each([
-    ["allowed_warning", 1_800_000_000, new Date(1_800_000_000_000)],
-    ["rejected", 1_800_000_000_000, new Date(1_800_000_000_000)],
-  ])("ends on a %s rate_limit_event as limit with the parsed resetsAt", async (status, resetsAt, expected) => {
-    const { ask } = setup([[init(), delta("a"), limitEvent({ status, resetsAt }), delta("b"), ok("ab")]], ENV, new Date(1_799_990_000_000));
+    ["seconds", 1_800_000_000, new Date(1_800_000_000_000)],
+    ["milliseconds", 1_800_000_000_000, new Date(1_800_000_000_000)],
+  ])("ends on a rejected rate_limit_event (%s) as limit with the parsed resetsAt and limitType", async (_n, resetsAt, expected) => {
+    const { ask } = setup(
+      [[init(), delta("a"), limitEvent({ status: "rejected", resetsAt, rateLimitType: "seven_day" }), delta("b"), ok("ab")]],
+      ENV,
+      new Date(1_799_990_000_000),
+    );
     const out = await ask();
-    expect(out).toMatchObject({ kind: "limit", text: "a" });
+    expect(out).toMatchObject({ kind: "limit", text: "a", limitType: "seven_day" });
     expect(out.resetsAt).toEqual(expected);
+  });
+
+  it("an allowed_warning rate_limit_event never pauses: the turn completes and remembers the warning", async () => {
+    const { ask } = setup([[init(), limitEvent({ status: "allowed_warning", resetsAt: 1, rateLimitType: "five_hour" }), delta("a"), ok("a")]]);
+    expect(await ask()).toMatchObject({ kind: "complete", text: "a", limitWarning: "five_hour" });
+  });
+
+  it("maps an unknown or missing rateLimitType to other", async () => {
+    const warn = await setup([[init(), limitEvent({ status: "allowed_warning", rateLimitType: "weird" }), ok("a")]]).ask();
+    expect(warn.limitWarning).toBe("other");
+    const rej = await setup([[init(), limitEvent({ status: "rejected" })]]).ask();
+    expect(rej).toMatchObject({ kind: "limit", limitType: "other" });
   });
 
   it("ignores an allowed rate_limit_event", async () => {
     const { ask } = setup([[init(), limitEvent({ status: "allowed", resetsAt: 1 }), delta("a"), ok("a")]]);
-    expect((await ask()).kind).toBe("complete");
+    const out = await ask();
+    expect(out.kind).toBe("complete");
+    expect(out.limitWarning).toBeUndefined();
   });
 
   it.each([

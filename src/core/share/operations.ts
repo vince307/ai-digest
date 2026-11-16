@@ -12,6 +12,7 @@ type Source = { title: string; url: string };
 
 export type SendResult =
   | { status: "sent"; messageId: string }
+  | { status: "partial"; messageId: string; accepted: number; total: number; rejected: string[] }
   | { status: "invalid"; field: "recipients" | "subject" | "markdown"; reason: string; invalid?: string[] }
   | { status: "cap" }
   | { status: "smtp_unconfigured"; names: string[] }
@@ -50,8 +51,8 @@ export function warsawDayStart(now: Date): Date {
 }
 
 /** `portal: share_send=<word> recipients=<n>`: a count and a fixed word, never an address, subject or body. */
-function logSend(outcome: string, count: number, deps: SendDeps, error?: unknown): void {
-  portalLog(`share_send=${outcome}`, { detail: `recipients=${count}`, ...(error !== undefined ? { error } : {}), dedupKey: randomUUID() }, deps.log);
+function logSend(outcome: string, count: number, deps: SendDeps, error?: unknown, extra = ""): void {
+  portalLog(`share_send=${outcome}`, { detail: `recipients=${count}${extra}`, ...(error !== undefined ? { error } : {}), dedupKey: randomUUID() }, deps.log);
 }
 
 function sourceOf(env: Env, itemId: string, now: Date, deps: SendDeps): Source | null {
@@ -111,11 +112,9 @@ export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {})
     if (lock === "busy") return done("busy", { status: "busy" });
 
     const transport = deps.transport ?? createTransport(cfg.config);
-    let info: { messageId?: string } | null;
+    let info: { messageId?: string; accepted?: unknown; rejected?: unknown } | null;
     try {
-      info = (await transport.sendMail({ from: cfg.config.from, to: rcpt.list, subject: mail.subject, text: mail.text, html: mail.html })) as {
-        messageId?: string;
-      } | null;
+      info = (await transport.sendMail({ from: cfg.config.from, to: rcpt.list, subject: mail.subject, text: mail.text, html: mail.html })) as typeof info;
     } catch (e) {
       if (isCertainlyUndelivered(e)) {
         finishSend(env, share.id, { status: "draft", reason: "send_failed" }, now);
@@ -136,11 +135,24 @@ export async function sendShare(env: Env, input: SendInput, deps: SendDeps = {})
     }
     // The server accepted the mail: a store error from here on must never read as „not sent” (the owner would retry).
     const messageId = typeof info?.messageId === "string" ? info.messageId : "";
+    const isList = (v: unknown): v is string[] => Array.isArray(v) && v.every((a) => typeof a === "string");
+    const rejected = isList(info?.rejected) ? info.rejected : [];
+    const accepted = rejected.length > 0 && isList(info?.accepted) ? info.accepted : null;
+    const partial = rejected.length > 0 && accepted !== null;
     try {
-      finishSend(env, share.id, { status: "sent", messageId, html: mail.html }, now);
+      finishSend(
+        env,
+        share.id,
+        { status: "sent", messageId, html: mail.html, ...(partial ? { reason: "partial" as const, recipients: accepted } : {}) },
+        now,
+      );
     } catch (e) {
       logSend("uncertain", count, deps, e);
       return { status: "uncertain" };
+    }
+    if (partial) {
+      logSend("partial", count, deps, undefined, ` accepted=${accepted.length} rejected=${rejected.length}`);
+      return { status: "partial", messageId, accepted: accepted.length, total: count, rejected };
     }
     return done("sent", { status: "sent", messageId });
   } catch (e) {

@@ -18,7 +18,7 @@ import {
 } from "../db/chat";
 import { portalLog, type LogDeps } from "../portal/log";
 import { readItem, type ItemResult } from "../status/items";
-import { CHAT_MODEL, childEnv, createChatAgent, type ChatAgent, type ChatOutcome } from "./agent";
+import { CHAT_MODEL, childEnv, createChatAgent, limitWords, type ChatAgent, type ChatOutcome } from "./agent";
 import { buildChatInput, ChatContextError, historyFromTurns, type HistoryMessage } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
@@ -83,14 +83,15 @@ export async function runChatTurn(env: Env, req: TurnRequest, emit: (e: TurnEven
     return { state: "busy" };
   }
   try {
+    const words = { extra: "" };
     const result = await execute(turn, env, req, (e) => {
       try {
         emit(e);
       } catch {
         // the client is gone; the turn still ends and is stored
       }
-    }, deps);
-    if (result.state === "finished") logTurn(result.status, result.reason ?? "none", deps.log);
+    }, deps, words);
+    if (result.state === "finished") logTurn(result.status, `${result.reason ?? "none"}${words.extra}`, deps.log);
     else if (result.state === "refused") logTurn("refused", result.refusal, deps.log);
     return result;
   } finally {
@@ -112,7 +113,7 @@ function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date
   return { state: "refused", refusal, ...(until ? { until } : {}) };
 }
 
-async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps): Promise<TurnResult> {
+async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps, words: { extra: string } = { extra: "" }): Promise<TurnResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
   // A store that cannot be opened (newer than this code, corrupt, busy) is a refusal, not a throw (plan-review F4).
@@ -239,12 +240,14 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
   }
   switch (outcome.kind) {
     case "complete": {
+      words.extra = limitWords(outcome);
       const result = finish("complete", null);
       emit({ type: "done" });
       return result;
     }
     case "limit": {
       const until = outcome.resetsAt ?? new Date(clock().getTime() + FALLBACK_PAUSE_MS);
+      words.extra = limitWords(outcome, until);
       const result = finish("paused", "limit");
       setPause(env, until, "limit", clock());
       emit({ type: "paused", reason: "limit", until });

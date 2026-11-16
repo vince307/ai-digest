@@ -289,6 +289,21 @@ describe("runShareGeneration", () => {
     expect(lines).toEqual(["portal: share_generate=draft reason=none", "portal: share_generate=refused reason=invalid"]);
   });
 
+  it("logs the limit words: a warning-complete draft and a rejected-paused generation carry exactly the fixed fields", async () => {
+    const t = thread([["Odpowiedź", "complete"]]);
+    const lines: string[] = [];
+    const log = { logError: (l: string) => lines.push(l) };
+    const warned: ChatAgent = async () => ({ kind: "complete", text: "Subject: S\nTekst", reason: "", limitWarning: "seven_day_opus" });
+    await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: warned }));
+    const until = new Date(NOON.getTime() + 3600_000);
+    const rejected: ChatAgent = async () => ({ kind: "limit", text: "", resetsAt: until, reason: "SECRET", limitType: "five_hour" });
+    await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: rejected }));
+    expect(lines).toEqual([
+      "portal: share_generate=draft reason=none limit_status=allowed_warning limit_type=seven_day_opus",
+      `portal: share_generate=failed reason=limit limit_type=five_hour until=${until.toISOString()}`,
+    ]);
+  });
+
   it("settles a stale generating row before the guard and a share is findable by latestShare", async () => {
     const t = thread([["A", "complete"]]);
     const r = await runShareGeneration(env, { itemId: "v1", threadId: t, language: "pl" }, collect().emit, base({ agent: immediate("Temat: S\nT") }));

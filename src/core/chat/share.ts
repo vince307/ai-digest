@@ -6,7 +6,7 @@ import { readThread, setPause, settleStale, TURN_MAX_MS } from "../db/chat";
 import { createShare, finishGeneration, settleStaleShares, updateGenerating, type ShareLanguage } from "../db/share";
 import { portalLog } from "../portal/log";
 import { readItem } from "../status/items";
-import { CHAT_MODEL, childEnv, createChatAgent, type ChatOutcome } from "./agent";
+import { CHAT_MODEL, childEnv, createChatAgent, limitWords, type ChatOutcome } from "./agent";
 import { ChatContextError } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
@@ -55,14 +55,15 @@ export async function runShareGeneration(env: Env, req: ShareRequest, emit: (e: 
     return { state: "busy" };
   }
   try {
+    const words = { extra: "" };
     const result = await execute(turn, env, req, (e) => {
       try {
         emit(e);
       } catch {
         // the client is gone; the generation still ends and is stored
       }
-    }, deps);
-    if (result.state === "finished") logShare(result.status === "draft" ? "draft" : "failed", result.reason ?? "none", deps);
+    }, deps, words);
+    if (result.state === "finished") logShare(result.status === "draft" ? "draft" : "failed", `${result.reason ?? "none"}${words.extra}`, deps);
     else if (result.state === "refused") logShare("refused", result.refusal, deps);
     return result;
   } finally {
@@ -84,7 +85,7 @@ function refuse(emit: (e: ShareEvent) => void, refusal: ShareRefusal, until?: Da
   return { state: "refused", refusal, ...(until ? { until } : {}) };
 }
 
-async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: ShareEvent) => void, deps: ShareDeps): Promise<ShareResult> {
+async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: ShareEvent) => void, deps: ShareDeps, words: { extra: string } = { extra: "" }): Promise<ShareResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
   // Both settlers are existence-gated: neither creates a file. A store that cannot be opened is a refusal.
@@ -192,6 +193,7 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
   }
   switch (outcome.kind) {
     case "complete": {
+      words.extra = limitWords(outcome);
       const parsed = parseShareReply(outcome.text, item.title);
       if (!parsed.markdown) {
         const result = fail("error");
@@ -204,6 +206,7 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
     }
     case "limit": {
       const until = outcome.resetsAt ?? new Date(clock().getTime() + FALLBACK_PAUSE_MS);
+      words.extra = limitWords(outcome, until);
       const result = fail("limit");
       setPause(env, until, "limit", clock());
       emit({ type: "paused", reason: "limit", until });

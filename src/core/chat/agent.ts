@@ -6,10 +6,25 @@ import { SUMMARY_MODEL } from "../summarise/agent";
 export const CHAT_MODEL = SUMMARY_MODEL;
 
 export type ChildEnv = Record<string, string>;
+export const LIMIT_TYPES = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage", "other"] as const;
+export type LimitType = (typeof LIMIT_TYPES)[number];
+const toLimitType = (v: unknown): LimitType => (LIMIT_TYPES as readonly unknown[]).includes(v) ? (v as LimitType) : "other";
+
+/** The optional journal words of an outcome: closed-set values and an ISO instant, never free text. */
+export function limitWords(outcome: Pick<ChatOutcome, "kind" | "limitType" | "limitWarning">, until?: Date): string {
+  if (outcome.kind === "limit") return ` limit_type=${outcome.limitType ?? "other"}${until ? ` until=${until.toISOString()}` : ""}`;
+  if (outcome.limitWarning) return ` limit_status=allowed_warning limit_type=${outcome.limitWarning}`;
+  return "";
+}
+
 export interface ChatOutcome {
   kind: "complete" | "stopped" | "limit" | "auth" | "error";
   text: string;
   resetsAt?: Date;
+  /** Which window a rejected limit belongs to (closed set; `other` when unknown). */
+  limitType?: LimitType;
+  /** An `allowed_warning` was seen during the call; the call itself went on. */
+  limitWarning?: LimitType;
   /** A one-line, bounded description for the journal; never shown to the owner and never stored. */
   reason: string;
 }
@@ -91,7 +106,15 @@ export function createChatAgent(deps: {
     let text = "";
     let assistantError: string | undefined;
     const stopped = (): ChatOutcome => ({ kind: "stopped", text, reason: "aborted" });
-    const limit = (reason: string, resetsAt: unknown): ChatOutcome => ({ kind: "limit", text, resetsAt: parseResetsAt(resetsAt, now()), reason });
+    let limitWarning: LimitType | undefined;
+    let seenType: LimitType | undefined;
+    const limit = (reason: string, resetsAt: unknown): ChatOutcome => ({
+      kind: "limit",
+      text,
+      resetsAt: parseResetsAt(resetsAt, now()),
+      reason,
+      limitType: seenType ?? "other",
+    });
 
     try {
       const options = {
@@ -120,7 +143,11 @@ export function createChatAgent(deps: {
             input.onDelta(e.delta.text);
           }
         } else if (m.type === "rate_limit_event") {
-          if (m.rate_limit_info.status !== "allowed") return limit(`rate limit ${m.rate_limit_info.status}`, m.rate_limit_info.resetsAt);
+          const info = m.rate_limit_info;
+          seenType = toLimitType(info.rateLimitType);
+          // Only a rejected limit ends the turn; a warning is remembered and the call goes on (owner decision 2026-11-16).
+          if (info.status === "rejected") return limit("rate limit rejected", info.resetsAt);
+          if (info.status === "allowed_warning") limitWarning = seenType;
         } else if (m.type === "assistant") {
           if (m.error) assistantError = m.error;
         } else if (m.type === "result") {
@@ -135,7 +162,7 @@ export function createChatAgent(deps: {
             return { kind: "error", text, reason };
           }
           if (!text && typeof m.result === "string") text = m.result;
-          return { kind: "complete", text, reason: "" };
+          return { kind: "complete", text, reason: "", ...(limitWarning ? { limitWarning } : {}) };
         }
       }
       if (controller.signal.aborted) return stopped();

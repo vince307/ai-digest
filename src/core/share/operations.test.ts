@@ -4,7 +4,7 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { beginSend, closeShareDbs, countSendsSince, createShare, finishGeneration, finishSend, readShare, shareDbPath } from "../db/share";
+import { beginSend, closeShareDbs, countSendsSince, createShare, finishGeneration, finishSend, readShare, recentRecipients, shareDbPath } from "../db/share";
 import { createTransport, readTransportConfig } from "../mail/smtp";
 import type { ItemResult } from "../status/items";
 import { previewShare, saveShareDraft, sendShare, type SendDeps } from "./operations";
@@ -13,6 +13,7 @@ import { SENDS_PER_DAY } from "./rules";
 const NOW = new Date("2026-11-16T10:00:00.000Z");
 const ADDR_A = "zzrecipient-a@reader.invalid";
 const ADDR_B = "zzrecipient-b@reader.invalid";
+const ADDR_BAD = "zzreject-c@reader.invalid";
 const SUBJECT = "zzsubject-4417";
 const BODY = "## Context\n\nzzbody-9921 **bold**";
 const ITEM = "yt-abc123";
@@ -38,7 +39,7 @@ async function fakeServer(): Promise<Fake> {
     authOptional: false,
     onAuth: (a, _s, cb) => cb(null, { user: a.username }),
     onRcptTo(_a, _s, cb) {
-      if (mode.rcptReject) cb(Object.assign(new Error("550 no such user"), { responseCode: 550 }));
+      if (mode.rcptReject || _a.address.startsWith("zzreject")) cb(Object.assign(new Error("550 no such user"), { responseCode: 550 }));
       else cb();
     },
     onData(stream, session, cb) {
@@ -123,6 +124,27 @@ describe("sendShare", () => {
     expect(row.status).toBe("sent");
     expect(row.recipients).toEqual([ADDR_A, ADDR_B]);
     expect(row.html).toContain("<strong>bold</strong>");
+  });
+
+  it("a per-address RCPT refusal is a partial send: row sent with reason partial, accepted recipients only, counts and no address in the line", async () => {
+    const id = draft();
+    const r = await sendShare(env, input(id, { recipientsText: `${ADDR_A}, ${ADDR_BAD}` }), deps());
+    expect(r).toMatchObject({ status: "partial", accepted: 1, total: 2, rejected: [ADDR_BAD] });
+    expect(fake.messages).toHaveLength(1);
+    expect(fake.messages[0]!.to).toEqual([ADDR_A]);
+    const row = readShare(env, id)!;
+    expect(row).toMatchObject({ status: "sent", reason: "partial", recipients: [ADDR_A] });
+    expect(recentRecipients(env)).toEqual([ADDR_A]);
+    expect(logs).toContainEqual(expect.stringMatching(/^portal: share_send=partial recipients=2 accepted=1 rejected=1$/));
+    for (const secret of [ADDR_A, ADDR_BAD, "reader.invalid", "550"]) expect(logs.join("\n")).not.toContain(secret);
+  });
+
+  it("every recipient refused stays a certain failure: draft with send_failed", async () => {
+    const id = draft();
+    const r = await sendShare(env, input(id, { recipientsText: `${ADDR_BAD}, zzreject-d@reader.invalid` }), deps());
+    expect(r).toEqual({ status: "failed" });
+    expect(readShare(env, id)).toMatchObject({ status: "draft", reason: "send_failed" });
+    expect(logs.some((l) => l.startsWith("portal: share_send=failed recipients=2"))).toBe(true);
   });
 
   it("a store error after the server accepted the mail is uncertain, never failed, and nothing is resent", async () => {
