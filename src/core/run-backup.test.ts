@@ -77,6 +77,32 @@ describe("backup command", () => {
     );
   });
 
+  it("data store: snapshot sources.yaml carries the data file under the same name", async () => {
+    seedRoot();
+    const stored = SOURCES.replace("@someone", "@stored");
+    writeFileSync(join(root, "data", "sources.yaml"), stored);
+    expect((await backup()).code).toBe(0);
+    const snap = snapshotDir();
+    expect(readFileSync(join(snap, "sources.yaml"), "utf8")).toBe(stored);
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^sources_store=data$/m);
+    const names = (await Promise.resolve(walk(snap))).sort();
+    expect(names).toContain("sources.yaml");
+    expect(names).not.toContain("data/sources.yaml");
+  });
+
+  it("root store: meta says sources_store=root", async () => {
+    seedRoot();
+    expect((await backup()).code).toBe(0);
+    expect(readFileSync(join(snapshotDir(), "meta"), "utf8")).toMatch(/^sources_store=root$/m);
+  });
+
+  it("a data-store root with no root file still backs up", async () => {
+    seedRoot();
+    writeFileSync(join(root, "data", "sources.yaml"), SOURCES);
+    rmSync(join(root, "sources.yaml"));
+    expect((await backup()).code).toBe(0);
+  });
+
   it("clears stale staging content first, and leaves the live database file alone", async () => {
     seedRoot();
     mkdirSync(join(root, "backup-staging", "ai-digest-20200101T000000Z"), { recursive: true });

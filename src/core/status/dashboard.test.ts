@@ -207,6 +207,15 @@ describe("readEngineStatus", () => {
     expect(r.lastDigest).toMatchObject({ week: "2026-W45", builtAt: "2026-11-08T06:00:00.000Z", sentAt: null });
   });
 
+  it("reads data/sources.yaml over the root file, and names an invalid one without falling back", () => {
+    seed();
+    writeFileSync(join(root, "data", "sources.yaml"), "youtube: [unterminated\n");
+    expect(readEngineStatus(env(), NOW)).toEqual({ state: "unavailable", reason: "sources_invalid" });
+    writeFileSync(join(root, "data", "sources.yaml"), YAML);
+    rmSync(join(root, "sources.yaml"));
+    expect(readEngineStatus(env(), NOW)).toMatchObject({ state: "ok" });
+  });
+
   it("names an unparsable sources.yaml sources_invalid", () => {
     seed();
     writeFileSync(join(root, "sources.yaml"), "youtube: [unterminated\n");

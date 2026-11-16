@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { loadSources, sourcesFailureWord } from "../config/sources";
 import { createDigestStore, heldTotal, sendState, type DigestSendState } from "../db/digests";
 import { engineMigrationsDir } from "../db/open";
@@ -6,7 +5,7 @@ import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } fro
 import { createSourceHealthStore } from "../db/source-health";
 import { createSummaryStore } from "../db/summaries";
 import { createTranscriptStore } from "../db/transcripts";
-import { engineDbPath } from "../paths";
+import { engineDbPath, resolveSources } from "../paths";
 import { portalLog, type LogDeps } from "../portal/log";
 import { postsDeferred } from "../summarise/batch";
 import { blogLabel } from "../summarise/blog-label";
@@ -78,7 +77,7 @@ export function readEngineStatus(
   };
   let yaml: ReturnType<typeof loadSources>;
   try {
-    yaml = loadSources(join(root, "sources.yaml"));
+    yaml = loadSources(resolveSources(root).path);
   } catch (e) {
     const reason = sourcesReason(e);
     report({ state: "unavailable", reason }, deps);

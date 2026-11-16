@@ -337,6 +337,14 @@ describe("uncoded failures and sources.yaml", () => {
     expect(() => readItemList(env(), query(), NOW, { open: fakeOpen, log: { logError: () => {} } })).toThrow(TypeError);
   });
 
+  it("an unreadable data/sources.yaml is logged as sources=invalid although the root file is fine", () => {
+    writeFileSync(join(s.root, "data", "sources.yaml"), "youtube: [unterminated\n");
+    const lines: string[] = [];
+    const r = readItemList(env(), query(), NOW, { log: { logError: (l) => void lines.push(l) } });
+    expect(r.state).toBe("ok");
+    expect(lines).toContain("portal: sources=invalid");
+  });
+
   it("an unreadable sources.yaml is logged as sources=invalid before the list goes on without it", () => {
     writeFileSync(join(s.root, "sources.yaml"), "youtube: [unterminated\n");
     const lines: string[] = [];

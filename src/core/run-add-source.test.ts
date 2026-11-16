@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -61,6 +61,7 @@ const fetchFake = (async (input: string | URL | Request) => {
 }) as typeof fetch;
 
 const sourcesPath = () => join(dir, "sources.yaml");
+const storePath = () => join(dir, "data", "sources.yaml");
 const cachePath = () => join(dir, "data", "channels.json");
 const readCache = () => JSON.parse(readFileSync(cachePath(), "utf8")) as Record<string, { channelId: string; uploadsPlaylistId: string }>;
 const seedCache = (c: object) => {
@@ -74,6 +75,7 @@ function deps(over: Partial<RunAddSourceDeps> = {}): RunAddSourceDeps {
 
 function expectSourcesUntouched() {
   expect(readFileSync(sourcesPath(), "utf8")).toBe(SOURCES);
+  expect(existsSync(storePath())).toBe(false);
   const all = [...readdirSync(dir), ...(readdirSync(join(dir, "data"), { withFileTypes: false }).map((f) => `data/${f}`) as string[])];
   expect(all.filter((f) => f.endsWith(".tmp"))).toEqual([]);
 }
@@ -90,11 +92,28 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+describe("runAddSource: store", () => {
+  it("seeds data/sources.yaml from the root file and leaves the root file byte-identical", async () => {
+    expect(await runAddSource(deps(), "https://www.youtube.com/@newguy")).toBe(0);
+    expect(readFileSync(storePath(), "utf8")).toContain("# keep me");
+    expect(readFileSync(sourcesPath(), "utf8")).toBe(SOURCES);
+  });
+
+  it("edits the data store when it exists, not the root file", async () => {
+    writeFileSync(storePath(), SOURCES.replace('"@other"', '"@stored"'));
+    expect(await runAddSource(deps(), "@newguy")).toBe(0);
+    const text = readFileSync(storePath(), "utf8");
+    expect(text).toContain('"@stored"');
+    expect(text).toContain('"@newguy"');
+    expect(readFileSync(sourcesPath(), "utf8")).toBe(SOURCES);
+  });
+});
+
 describe("runAddSource: YouTube", () => {
   it("adds an @handle URL, keeps comments, caches the ids", async () => {
     const code = await runAddSource(deps(), "https://www.youtube.com/@newguy");
     expect(code).toBe(0);
-    const text = readFileSync(sourcesPath(), "utf8");
+    const text = readFileSync(storePath(), "utf8");
     expect(text).toContain('  - handle: "@newguy"');
     expect(text).toContain("# top comment");
     expect(text).toContain("# keep me");
@@ -104,13 +123,13 @@ describe("runAddSource: YouTube", () => {
 
   it("stores a /channel/ URL as the channel's customUrl", async () => {
     expect(await runAddSource(deps(), `https://www.youtube.com/channel/${ID_BY_CHANNEL}`)).toBe(0);
-    expect(readFileSync(sourcesPath(), "utf8")).toContain('"@bychannel"');
+    expect(readFileSync(storePath(), "utf8")).toContain('"@bychannel"');
     expect(readCache()["@bychannel"]?.channelId).toBe(ID_BY_CHANNEL);
   });
 
   it("stores a /user/ URL as the channel's customUrl", async () => {
     expect(await runAddSource(deps(), "https://www.youtube.com/user/legacy")).toBe(0);
-    expect(readFileSync(sourcesPath(), "utf8")).toContain('"@legacy"');
+    expect(readFileSync(storePath(), "utf8")).toContain('"@legacy"');
   });
 
   it("refuses the same handle in another case and refreshes the existing cache entry", async () => {
@@ -144,7 +163,7 @@ describe("runAddSource: YouTube", () => {
     const code = await runAddSource(deps(), "@newguy");
     expect(code).toBe(0);
     expect(err.join("\n")).toContain("@broken");
-    expect(readFileSync(sourcesPath(), "utf8")).toContain('"@newguy"');
+    expect(readFileSync(storePath(), "utf8")).toContain('"@newguy"');
   });
 
   it("refuses an unknown channel with exit 1", async () => {
@@ -176,7 +195,7 @@ describe("runAddSource: YouTube", () => {
   it("adds a zero-upload channel with a warning", async () => {
     expect(await runAddSource(deps(), "@empty")).toBe(0);
     expect(err.join("\n")).toMatch(/no videos|0 videos|zero/i);
-    expect(readFileSync(sourcesPath(), "utf8")).toContain('"@empty"');
+    expect(readFileSync(storePath(), "utf8")).toContain('"@empty"');
   });
 
   it("exits 2 without a key and makes no request", async () => {
@@ -198,7 +217,7 @@ describe("runAddSource: YouTube", () => {
     const code = await runAddSource(deps(), "@newguy");
     expect(code).toBe(0);
     expect(err.length).toBeGreaterThan(0);
-    expect(readFileSync(sourcesPath(), "utf8")).toContain('"@newguy"');
+    expect(readFileSync(storePath(), "utf8")).toContain('"@newguy"');
   });
 });
 
@@ -207,7 +226,7 @@ describe("runAddSource: blogs and input", () => {
     feeds["https://blog.test/feed"] = { status: 200, body: RSS };
     const code = await runAddSource(deps({ env: {} }), "https://blog.test/feed");
     expect(code).toBe(0);
-    expect(readFileSync(sourcesPath(), "utf8")).toContain("https://blog.test/feed");
+    expect(readFileSync(storePath(), "utf8")).toContain("https://blog.test/feed");
     expect(out.join("\n")).toContain("Added blog https://blog.test/feed");
   });
 

@@ -708,10 +708,10 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Automated
 
-- [ ] 1.1 Resolver, readers, seed-on-write, backup and script compatibility cases green
-- [ ] 1.2 Installed scripts unchanged: git diff --exit-code c538ca8 on pull script and wrapper
-- [ ] 1.3 Deliberate breaks: backup copies root file, resolver falls back on invalid data, add-source writes root — each red then restored
-- [ ] 1.4 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 1.1 Resolver, readers, seed-on-write, backup and script compatibility cases green
+- [x] 1.2 Installed scripts unchanged: git diff --exit-code c538ca8 on pull script and wrapper
+- [x] 1.3 Deliberate breaks: backup copies root file, resolver falls back on invalid data, add-source writes root — each red then restored
+- [x] 1.4 Gate counts baseline + delta; local gate green (E2E skipped)
 
 #### Manual
 

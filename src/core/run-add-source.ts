@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { resolveSources, sourcesStorePath } from "./paths";
 import { checkFeed } from "./blogs/feed-check";
 import { normalizeBlogUrl, parseSources } from "./config/sources";
 import { addSourceEntry, type SourceEntry } from "./config/write-sources";
@@ -36,7 +37,8 @@ export async function runAddSource(deps: RunAddSourceDeps, input: string | undef
     err("Usage: add-source <url>");
     return 2;
   }
-  const path = join(deps.root, "sources.yaml");
+  const path = resolveSources(deps.root).path;
+  const storePath = sourcesStorePath(deps.root);
   let text: string;
   let sources: ReturnType<typeof parseSources>;
   try {
@@ -62,9 +64,10 @@ export async function runAddSource(deps: RunAddSourceDeps, input: string | undef
       return 1;
     }
     try {
-      writeFileAtomic(path, next);
+      mkdirSync(dirname(storePath), { recursive: true });
+      writeFileAtomic(storePath, next);
     } catch (e) {
-      err(`Could not write ${path}: ${message(e)}`);
+      err(`Could not write ${storePath}: ${message(e)}`);
       return 2;
     }
     return null;
