@@ -251,7 +251,12 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
     case "limit": {
       const until = outcome.resetsAt ?? new Date(clock().getTime() + FALLBACK_PAUSE_MS);
       words.extra = limitWords(outcome, until);
-      setPause(env, until, "limit", clock());
+      // The pause first (a throw finishing the row still leaves it); a failed pause write is logged and the row still ends.
+      try {
+        setPause(env, until, "limit", clock());
+      } catch (e) {
+        portalLog("chat_db=error", { error: e }, deps.log);
+      }
       const result = finish("paused", "limit");
       emit({ type: "paused", reason: "limit", until });
       return result;

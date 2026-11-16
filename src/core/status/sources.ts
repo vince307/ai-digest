@@ -20,7 +20,8 @@ export type SourceStates =
 
 /**
  * The /sources list: the sources of the effective store (`resolveSources`), each with its last `fetch` outcome when the
- * engine database can be read. The list never depends on the database. Never throws.
+ * engine database can be read. A missing or unreadable database only hides the states; an unclassifiable error in the
+ * pass answers „unavailable” with one logged line. Never throws.
  */
 export function readSourceStates(env: Record<string, string | undefined>, deps: ReadOnlyDeps & { log?: LogDeps } = {}): SourceStates {
   const root = engineRoot(env);
@@ -41,8 +42,10 @@ export function readSourceStates(env: Record<string, string | undefined>, deps: 
       channelsEnabled: Boolean(env.YOUTUBE_API_KEY?.trim()),
       statesKnown: pass.ok,
     };
-  } catch {
-    // `withReadPass` has already logged the unclassifiable error (`engine_db=error | Name`); the page shows „unavailable”.
+  } catch (e) {
+    // One `engine_db=error | Name CODE` line: the same line `withReadPass` logs before its rethrow is deduped by
+    // `portalLog`, and a throw from anywhere else in the pass is logged here. The page shows „unavailable”.
+    portalLog("engine_db=error", { error: e }, deps.log);
     return { state: "unavailable", reason: "engine_error" };
   }
 }

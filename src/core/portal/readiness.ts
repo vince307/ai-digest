@@ -141,7 +141,8 @@ function chatLine(env: Env, deps: ReadinessDeps): string {
     const m = chatMode(env, { claudeExecutable: deps.claudeExecutable });
     return `chat=${m.mode}${m.reason ? ` reason=${m.reason}` : ""} bin=${m.bin}`;
   } catch {
-    return "chat=disabled reason=no_token bin=missing";
+    // An unexpected throw names neither a missing token nor a missing binary (`bin=missing` would raise `chat-config`).
+    return "chat=disabled reason=error bin=unknown";
   }
 }
 

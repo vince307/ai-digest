@@ -422,6 +422,21 @@ describe("runChatTurn", () => {
       expect(readPause(env, NOON)).toEqual({ until: until.toISOString(), reason: "limit" });
     });
 
+    it("a failed pause write is logged and the turn still ends paused", async () => {
+      const until = new Date(NOON.getTime() + 3600_000);
+      const lines: string[] = [];
+      const sabotage: ChatAgent = async () => {
+        const db = new Database(join(root, "data", "chat.db"));
+        db.exec("DROP TABLE chat_pause");
+        db.close();
+        return { kind: "limit", text: "pół", resetsAt: until, reason: "r", limitType: "five_hour", cause: "rejected" };
+      };
+      const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, collect().emit, base({ agent: sabotage, log: { logError: (l: string) => lines.push(l) } }));
+      expect(r).toMatchObject({ state: "finished", status: "paused", reason: "limit" });
+      expect(lines[0]).toMatch(/^portal: chat_db=error \| SqliteError SQLITE_ERROR$/);
+      expect(lines.at(-1)).toMatch(/^portal: chat_turn=paused reason=limit limit_type=five_hour until=\S+ cause=rejected$/);
+    });
+
     it("logs busy for a second concurrent turn", async () => {
       const w = waitingAgent();
       const lines: string[] = [];

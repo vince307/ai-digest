@@ -340,6 +340,22 @@ describe("runShareGeneration", () => {
     expect(readPause(env, NOON)?.until).toBe(until.toISOString());
   });
 
+  it("a failed pause write is logged and the generation still ends", async () => {
+    const t = thread([["A", "complete"]]);
+    const until = new Date(NOON.getTime() + 3600_000);
+    const lines: string[] = [];
+    const sabotage: ChatAgent = async () => {
+      const db = new Database(join(root, "data", "chat.db"));
+      db.exec("DROP TABLE chat_pause");
+      db.close();
+      return { kind: "limit", text: "", resetsAt: until, reason: "r", limitType: "five_hour", cause: "rejected" };
+    };
+    const r = await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ agent: sabotage, log: { logError: (l: string) => lines.push(l) } }));
+    expect(r).toMatchObject({ state: "finished" });
+    expect(lines).toContain("portal: chat_db=error | SqliteError SQLITE_ERROR");
+    expect(lines.at(-1)).toMatch(/^portal: share_generate=failed reason=limit limit_type=five_hour until=\S+ cause=rejected$/);
+  });
+
   it("settles a stale generating row before the guard and a share is findable by latestShare", async () => {
     const t = thread([["A", "complete"]]);
     const r = await runShareGeneration(env, { itemId: "v1", threadId: t, language: "pl" }, collect().emit, base({ agent: immediate("Temat: S\nT") }));
