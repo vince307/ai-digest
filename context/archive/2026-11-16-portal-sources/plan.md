@@ -716,7 +716,7 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 #### Manual
 
 - [x] 1.5 [reviewer] No hand-joined sources.yaml outside paths.ts, fixtures and tests; no reader creates data/ or the store — 1c175cc
-- [ ] 1.6 [reviewer] (CI at ship) image log has fetch exits 2 with the YOUTUBE_API_KEY message and ALL PASSED
+- [x] 1.6 [reviewer] (CI at ship) image log has fetch exits 2 with the YOUTUBE_API_KEY message and ALL PASSED — CI ci-local@d5c0260
 
 ### Phase 2: Shared `addSource` / `removeSource` operations, lock and the CLI
 
@@ -741,7 +741,7 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 #### Manual
 
 - [x] 3.4 [reviewer] No URL, handle, key or body in logs, states or CLI lines; key read only as presence and passed to addSource — 1c175cc
-- [ ] 3.5 [reviewer] (CI at ship) ops-check log has ad-ops runs through the forced command line and ALL PASSED
+- [x] 3.5 [reviewer] (CI at ship) ops-check log has ad-ops runs through the forced command line and ALL PASSED — CI ci-local@d5c0260
 - [ ] 3.6 [human] Owner decision: allow YOUTUBE_API_KEY in portal.env (FR-010 channel adds CLI-only until then)
 - [ ] 3.7 [human] If allowed: add the key, restart the portal; portal_ready=yes and sources_channels=enabled
 - [ ] 3.8 [human] Reinstall deploy/ so ad-ops runs keeps portal source_* lines
