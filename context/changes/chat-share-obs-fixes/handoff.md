@@ -1,15 +1,15 @@
 # Handoff — `chat-share-obs-fixes` (slice fix:chat-share-obs-fixes)
 
-Written by the visual-gate step of run `2026-11-16-chat-share-fixes`: row 5.6 captured (12 states, 48 shots), one fix `21d8c9d` (saved history keeps the G2 token sentence), `VISUAL: PASS`. The slice is ready for `/10x-archive` and ship; the next agent must not tick the `[human]` rows or the CI-at-ship `[reviewer]` rows without their evidence.
+Written by the ship step of run `2026-11-16-chat-share-fixes` before `/10x-archive`: final pre-merge state. Earlier: the visual-gate step captured row 5.6 (12 states, 48 shots), one fix `21d8c9d`, `VISUAL: PASS`. The CI-at-ship `[reviewer]` rows are ticked only from the `ci-local` logs of the PR head; the `[human]` rows stay open as the post-run checklist.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/chat-share-obs-fixes`, cut from `main` at `8603f6f` |
-| Commits | 4 docs + P1 `4217ecf` … P6 `504b329` + phase handoffs + review fix `3cc0f3b` + review docs `4b46ce5` + visual fix `21d8c9d` + this docs commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Commits | 4 docs + P1 `4217ecf` … P6 `504b329` + phase handoffs + review fix `3cc0f3b` + review docs `4b46ce5` + visual fix `21d8c9d` + visual docs `7f007f3` + this docs commit + the archive commit |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-16-chat-share-fixes/run-log.md |
+| `change.md` status | `impl_reviewed` → `archived` by `/10x-archive` in this step |
 | `## Progress` rows remaining | 10: [reviewer] (CI at ship) 1.5, 2.5, 3.5, 4.6, 4.7; [human] 1.6, 4.8, 4.9, 5.7, 5.8 |
 | Working tree | clean after this commit |
 
@@ -42,7 +42,7 @@ Meta-check: the break removes exactly the branch the fix adds and the visual ret
 
 ## 4. Next command
 
-`/10x-archive chat-share-obs-fixes` then ship.
+`none — shipped`
 
 ## 5. Open
 
@@ -58,3 +58,4 @@ Meta-check: the break removes exactly the branch the fix adds and the visual ret
 - The chat pause row was lifted between the four `[e2e:limit]` variants with the same delete as `tests/e2e/support/chat-state.ts`, so each variant shows a live limit turn. Would change: preferring one live shot plus reload shots.
 - Capture via Playwright, not Claude-in-Chrome (it cannot write the committed PNGs), as every accepted gate. Would change: a Chrome tool that saves files.
 - G7 styling (muted) left as an owner observation, not changed: the plan fixed only its wording. Would change: the owner at row 5.7.
+- Ship step: archived with the `[human]` rows 1.6, 4.8, 4.9, 5.7, 5.8 open — they are the post-run checklist (they need the merge, the deploy and the owner), not a blocker; the step prompt fixes this answer. Would change: an orchestrator rule that open `[human]` rows block the archive.
