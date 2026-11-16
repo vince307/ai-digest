@@ -722,9 +722,9 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 #### Automated
 
-- [ ] 2.1 Remove edit, lock, operations and CLI cases green (incl. concurrent edit kept, no file on refusal)
-- [ ] 2.2 Deliberate breaks: no re-read under lock, edit throw as refused, incomplete flag dropped — each red then restored
-- [ ] 2.3 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 2.1 Remove edit, lock, operations and CLI cases green (incl. concurrent edit kept, no file on refusal) — f2abd2a
+- [x] 2.2 Deliberate breaks: no re-read under lock, edit throw as refused, incomplete flag dropped — each red then restored — f2abd2a
+- [x] 2.3 Gate counts baseline + delta; local gate green (E2E skipped) — f2abd2a
 
 #### Manual
 
