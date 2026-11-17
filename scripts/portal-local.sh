@@ -83,10 +83,18 @@ else
 fi
 echo "PASS: /api/health/ready answers"
 
-# Without a session the gate redirects every page to /login (no -L: the redirect itself is the assertion).
-location="$(curl -sS -o /dev/null -w '%{http_code} %header{location}' "$base/")" || fail "GET / failed"
-[[ "$location" == "307 "* && "${location#307 }" == /login* ]] || fail "GET / is not a 307 to /login: $location"
-echo "PASS: / redirects to /login"
+# Without a session `/` is the static landing (rewrite, one URL for two audiences: no shared-cache directive), and
+# every other page is redirected to /login (no -L: the redirect itself is the assertion).
+landing_head="$(curl -sS -D - -o "$claude_config/landing.html" -w '%{http_code}' "$base/")" || fail "GET / failed"
+[[ "${landing_head##*$'\n'}" == 200 ]] || fail "GET / is not 200: ${landing_head##*$'\n'}"
+[[ "$(<"$claude_config/landing.html")" == *">Zaloguj<"* ]] || fail "GET / does not render >Zaloguj<"
+cache_control="$(printf '%s' "$landing_head" | tr -d '\r' | grep -i '^cache-control:' | head -1)"
+[[ "$cache_control" != *public* && "$cache_control" != *s-maxage* ]] || fail "GET / carries a shared-cache directive: $cache_control"
+echo "PASS: / renders the landing"
+
+location="$(curl -sS -o /dev/null -w '%{http_code} %header{location}' "$base/items")" || fail "GET /items failed"
+[[ "$location" == "307 /login?next=%2Fitems" ]] || fail "GET /items is not a 307 to /login?next=%2Fitems: $location"
+echo "PASS: /items redirects to /login"
 
 page="$(curl -fsS "$base/login")" || fail "GET /login is not 200"
 [[ "$page" == *">Wróć do czytelni<"* ]] || fail "GET /login does not render >Wróć do czytelni<"

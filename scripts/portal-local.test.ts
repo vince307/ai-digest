@@ -110,7 +110,8 @@ describe("portal-local.sh smoke reuse", () => {
     const server: Server = createServer((req, res) => {
       if (req.url === "/api/health") return void res.end("ok");
       if (req.url === "/api/health/ready") return void res.writeHead(503).end("ready=no\n");
-      if (req.url === "/") return void res.writeHead(307, { Location: "/login" }).end();
+      if (req.url === "/") return void res.writeHead(200, { "Cache-Control": "private, no-store" }).end("<a>Zaloguj</a>");
+      if (req.url === "/items") return void res.writeHead(307, { Location: "/login?next=%2Fitems" }).end();
       res.end('<a>Wróć do czytelni</a><link rel="stylesheet" href="/_next/static/chunks/stale-build.css">');
     });
     await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
@@ -123,7 +124,8 @@ describe("portal-local.sh smoke reuse", () => {
       child.stderr.on("data", (d) => (stderr += d));
       const code = await new Promise<number | null>((done) => child.on("close", done));
       expect(code).toBe(1);
-      expect(stdout).toContain("PASS: / redirects to /login");
+      expect(stdout).toContain("PASS: / renders the landing");
+      expect(stdout).toContain("PASS: /items redirects to /login");
       expect(stdout).toContain("PASS: /login renders Wróć do czytelni");
       expect(stderr).toContain(`portal-local: port ${port} serves another build`);
     } finally {

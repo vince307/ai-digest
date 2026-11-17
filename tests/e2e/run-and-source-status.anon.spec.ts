@@ -6,19 +6,18 @@ import { SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_SOURCES } from "./support/
 
 const SECRETS = [...Object.values(SEED_SOURCES), SEED_FAILURE_REASON, SEED_DAILY_REASON];
 
-test("dashboard-matches-engine: without a session / redirects to login and discloses no engine state", async ({
+test("dashboard-matches-engine: without a session / shows the landing and discloses no engine state", async ({
   page,
   request,
 }) => {
   const raw = await request.get("/", { maxRedirects: 0 });
-  expect(raw.status()).toBe(307);
-  expect(raw.headers()["location"]).toContain("/login");
+  expect(raw.status()).toBe(200);
   const rawBody = await raw.text();
   for (const s of SECRETS) expect(rawBody).not.toContain(s);
 
   await page.goto("/");
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("button", { name: "Wyślij link logowania" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "AI Digest", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Wyloguj" })).toHaveCount(0);
   const html = await page.content();
   for (const s of SECRETS) expect(html).not.toContain(s);
