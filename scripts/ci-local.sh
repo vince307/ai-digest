@@ -218,10 +218,13 @@ reuse_from() {
 
 if [[ "$status" == 1 ]]; then
   sha_rc=0
-  sha_out="$(gh_ api "repos/{owner}/{repo}/commits/$sha" --jq .sha 2>&1)" || sha_rc=$?
+  # The git object endpoint, not commits/<sha>: that one carries the whole diff, and for a large merge GitHub answered
+  # invalid JSON (2026-11-17, merge of S-08), which stopped the run as infrastructure.
+  sha_out="$(gh_ api "repos/{owner}/{repo}/git/commits/$sha" --jq .sha 2>&1)" || sha_rc=$?
   if [[ "$sha_rc" != 0 ]]; then
-    # Only GitHub's answer "no such commit" (HTTP 422) means push it first; anything else (TLS, DNS, auth) is infrastructure.
-    if [[ "$sha_out" == *"No commit found for SHA"* || "$sha_out" == *"HTTP 422"* ]]; then
+    # Only GitHub's answer "no such commit" (HTTP 404 here, 422 on commits/) means push it first; anything else
+    # (TLS, DNS, auth) is infrastructure.
+    if [[ "$sha_out" == *"No commit found for SHA"* || "$sha_out" == *"HTTP 422"* || "$sha_out" == *"HTTP 404"* ]]; then
       die "GitHub does not know $sha: push it first" 2
     fi
     die "cannot ask GitHub about $sha: $(head -n 1 <<<"$sha_out" | cut -c 1-200)"
