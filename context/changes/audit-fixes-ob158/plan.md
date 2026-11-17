@@ -518,10 +518,10 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 2.1 Log-line rows timer, run-active, disconnect, Stop in turn and share written first, seen red (cause=none), green; deadline kept
-- [ ] 2.2 Byte identity: reason= words and stored chat.db/share.db status/reason unchanged for all five ends; complete turns keep cause=none
-- [ ] 2.3 Deliberate breaks: assignment removed, map applied over deadline, end cause stored as reason — each red then restored
-- [ ] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 2.1 Log-line rows timer, run-active, disconnect, Stop in turn and share written first, seen red (cause=none), green; deadline kept — ae05e4d
+- [x] 2.2 Byte identity: reason= words and stored chat.db/share.db status/reason unchanged for all five ends; complete turns keep cause=none — ae05e4d
+- [x] 2.3 Deliberate breaks: assignment removed, map applied over deadline, end cause stored as reason — each red then restored — ae05e4d
+- [x] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — ae05e4d
 
 #### Manual
 
