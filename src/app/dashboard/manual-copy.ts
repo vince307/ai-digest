@@ -61,6 +61,14 @@ export function scheduledLine(mode: string, at: string): string {
   return word ? `Trwa: ${word} od ${at}` : `Trwa: przebieg z harmonogramu od ${at}`;
 }
 
+/**
+ * Why both buttons are off while a scheduled run holds the lock, said inside the section (the „Trwa: …” line stands in
+ * the runs card, a screen above on a phone); null otherwise, and when not installed (that line already explains).
+ */
+export function scheduledNote(status: WireStatus): string | null {
+  return status.installed && status.scheduled !== null ? REQUEST_REFUSAL_COPY.scheduled : null;
+}
+
 /** The status line of a run, or null when the section has nothing to say. */
 export function runLine(run: WireRun | null, waitingForId?: string | null): string | null {
   if (waitingForId && (run === null || run.id < waitingForId)) return "Czeka na serwer";

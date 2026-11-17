@@ -150,6 +150,8 @@ test("manual-run-state-visible: a fresh scheduled run disables both buttons and 
   writeRunActive(ROOT, "daily", Math.floor(Date.now() / 1000) - 120);
   await page.reload();
   await expect(page.getByText(/^Trwa: Dzienny od /)).toBeVisible();
+  // The section itself says why both buttons are off (visual gate 2026-11-17).
+  await expect(page.getByText(REQUEST_REFUSAL_COPY.scheduled)).toBeVisible();
   await expect(fetchButton(page)).toBeDisabled();
   await expect(buildButton(page)).toBeDisabled();
   expect(requests()).toHaveLength(0);

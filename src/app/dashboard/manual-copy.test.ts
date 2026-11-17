@@ -5,8 +5,10 @@ import {
   actionsDisabled,
   isNonTerminal,
   REASON_COPY,
+  REQUEST_REFUSAL_COPY,
   runLine,
   scheduledLine,
+  scheduledNote,
   type WireRun,
   type WireStatus,
 } from "./manual-copy";
@@ -87,5 +89,19 @@ describe("isNonTerminal", () => {
   it("stops on a terminal state of the started run", () => {
     expect(isNonTerminal(status(run("done")), run("done").id)).toBe(false);
     expect(isNonTerminal(status(run("not_picked_up")), null)).toBe(false);
+  });
+});
+
+describe("scheduledNote", () => {
+  // Visual gate 2026-11-17: a scheduled run disabled both buttons with no reason inside the section; the „Trwa: …” line
+  // stands in the runs card, a screen above at 400 px.
+  it("names the scheduled run beside the disabled buttons", () => {
+    expect(scheduledNote(status(run("done"), { scheduled: { mode: "daily", at: "07:00" } }))).toBe(
+      REQUEST_REFUSAL_COPY.scheduled,
+    );
+  });
+  it("is null without a scheduled run, and when not installed (that line already explains)", () => {
+    expect(scheduledNote(status(run("done")))).toBeNull();
+    expect(scheduledNote(status(null, { installed: false, scheduled: { mode: "daily", at: "07:00" } }))).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import {
   NOT_INSTALLED_COPY,
   REQUEST_REFUSAL_COPY,
   runLine,
+  scheduledNote,
   type ManualRunKind,
   type WireStatus,
 } from "./manual-copy";
@@ -72,6 +73,7 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
   const disabled = pending || actionsDisabled(status);
   const run = status.latest;
   const line = status.installed ? runLine(run, startedId) : null;
+  const note = scheduledNote(status);
   const failure = run !== null && (run.outcome === "failed" || run.outcome === "partial");
   const hasLog = run !== null && run.log !== null && run.log !== "" && (startedId === null || run.id >= startedId);
   const open = startedId !== null || run?.outcome === "running";
@@ -88,6 +90,7 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
       </div>
       <p className="mt-2 text-small text-text-muted">{BUILD_HELPER}</p>
       {!status.installed && <p className="mt-2 text-small text-text-muted">{NOT_INSTALLED_COPY}</p>}
+      {note !== null && refusal !== note && <p className="mt-2 text-small text-text-muted">{note}</p>}
       {refusal !== null && <p className="mt-2 text-small text-warning">{refusal}</p>}
       <p role="status" aria-label="Ręczny przebieg" className="mt-3 min-h-6 text-small">
         {line}
