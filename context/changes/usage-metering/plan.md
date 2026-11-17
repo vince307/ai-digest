@@ -962,8 +962,8 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Automated
 
-- [ ] 6.1 Deliberate breaks: threadPoolRefusal returning ok, day pool from chat rows only, setPool not saving the day size — each red then restored
-- [ ] 6.2 Full suite baseline 60 + new tests passed; local gate green; ports 3102, 3103 free
+- [x] 6.1 Deliberate breaks: threadPoolRefusal returning ok, day pool from chat rows only, setPool not saving the day size — each red then restored — 22cc4ad
+- [x] 6.2 Full suite baseline 60 + new tests passed; local gate green; ports 3102, 3103 free — 22cc4ad
 
 #### Manual
 
