@@ -1,7 +1,7 @@
 ---
 change_id: audit-fixes-ob158
 title: Poprawki z audytu 2026-11-16 — przyczyny transportu źródeł, czat w ad-ops status, przyczyna TURN_MAX_MS
-status: new
+status: preparing
 created: 2026-11-17
 updated: 2026-11-17
 archived_at: null
