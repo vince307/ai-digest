@@ -829,9 +829,9 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Automated
 
-- [ ] 5.1 validate-rule-files.sh PASS; seed and E2E-support tests green
-- [ ] 5.2 Deliberate break: a missing path named in AGENTS.md makes validate-rule-files.sh FAIL, then restored
-- [ ] 5.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 5.1 validate-rule-files.sh PASS; seed and E2E-support tests green — 89411f2
+- [x] 5.2 Deliberate break: a missing path named in AGENTS.md makes validate-rule-files.sh FAIL, then restored — 89411f2
+- [x] 5.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — 89411f2
 
 #### Manual
 
