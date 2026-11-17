@@ -34,8 +34,10 @@ test("portal-landing: logged-out / shows the static landing without engine data 
 });
 
 test("portal-landing: HEAD / is open, POST / is redirected to login", async ({ request }) => {
-  const head = await request.head("/");
+  // No redirects followed: a HEAD redirected to /login would also end in 200.
+  const head = await request.head("/", { maxRedirects: 0 });
   expect(head.status()).toBe(200);
+  expect(head.headers()["cache-control"]).not.toMatch(/public|s-maxage/);
 
   const post = await request.post("/", { maxRedirects: 0 });
   expect(post.status()).toBe(307);

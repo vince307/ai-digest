@@ -18,7 +18,7 @@ const redirectTo = (request: NextRequest, location: string) =>
 // The item-missing header is the proxy's own signal to the not-found UI; one sent by the client is dropped, so only
 // the proxy's rewrite below can choose the item copy (impl-review F2).
 const pass = (request: NextRequest) => {
-  // The rewrite target keeps it, in case the rewritten request meets the proxy again (`itemRouteDecision`).
+  // The rewrite target keeps it, because the rewritten request meets the proxy again (`itemRouteDecision`).
   if (!request.headers.has(ITEM_MISSING_HEADER) || request.nextUrl.pathname === ITEM_MISSING_PATH) {
     return NextResponse.next();
   }
