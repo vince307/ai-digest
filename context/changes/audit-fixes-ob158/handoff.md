@@ -1,70 +1,60 @@
 # Handoff — `audit-fixes-ob158` (slice fix:audit-fixes-ob158)
 
-Written by the `/10x-plan-review` step: verdict PROCEED, three warnings fixed in `plan.md`, `change.md` is
-`plan_reviewed`. The next agent must not get wrong: the Phase 1 TLS row comes from a level-0 `CERT_HAS_EXPIRED` error
-(not `https://` to a plain-HTTP socket, which gives `EPROTO` → `other`), and the guarded-path timeout now reads
-`AbortError ABORT_ERR` (cause still `timeout`) while every `fetch` collector line stays byte-identical.
+Written by the `/10x-tdd phase 1` step: Phase 1 (OB-158, `transportTags` keeps level 0 code/syscall) is committed `031472d`, rows 1.1-1.4 ticked. Do not tick 1.5 (`[reviewer]`); Phases 2-4 are untouched.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-fixes-ob158`, cut from `main` at `6b052c5` |
-| Commits | 4 on the branch after this step: change identity, research, plan, `docs(audit-fixes-ob158): plan review` |
+| Commits | 5 on the branch: identity, research, plan, plan review, `fix(audit-fixes-ob158): przyczyna transportu na ścieżce guarded-fetch (p1)` (`031472d`) plus this handoff commit |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 26 (`grep -c '^- \[ \]' plan.md`): 18 automated, 6 `[reviewer]` (2 `(CI at ship)`), 2 `[human]` |
-| Working tree | clean after the commit |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| `## Progress` rows remaining | 22 (`grep -c '^- \[ \]' plan.md`) |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/audit-fixes-ob158/reviews/plan-review.md` | the review: 0 critical, 3 warnings (fixed), 3 observations; focus checks; `VERDICT: PROCEED` |
-| `context/changes/audit-fixes-ob158/plan.md` | edited: Key Discoveries (guarded-path shapes), Desired End State (TLS wording), Phase 1 test contract (TLS via `CERT_HAS_EXPIRED`, timeout row) and success bullet 2, Phase 4 per-key word lists and row 4.9 expected values, new `## Known risks` |
-| `context/changes/audit-fixes-ob158/plan-brief.md` | one risk line aligned with the TLS row |
-| `context/changes/audit-fixes-ob158/change.md` | `status: plan_reviewed` |
+| `src/core/blogs/http.ts` | `transportTags` now flattens code/syscall over all levels incl. level 0 |
+| `src/core/blogs/http.test.ts` | new: `transportTags` rows, `getBounded` byte-identity rows |
+| `src/core/sources/operations.test.ts` | new `describe("through the production guarded transport")`: dns (ENOTFOUND, EAI_AGAIN), refused, reset, tls, `checkFeed` message |
+| `context/changes/audit-fixes-ob158/plan.md` | Progress 1.1-1.4 ticked with sha |
 | `context/changes/audit-fixes-ob158/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/audit-fixes-ob158` |
-| Node 22.22 probe (scratchpad script, local sockets only) | `node:http` refused `Error ECONNREFUSED connect`; reset `Error ECONNRESET read`; `https` to plain HTTP `Error EPROTO write`; `http.request` signal timeout `AbortError` code `"ABORT_ERR"` (string), cause `TimeoutError` (numeric code); `fetch` timeout `TimeoutError` numeric code |
-| `ssh ad-ops runs` (read-only, allowlisted) | portal journal shows `chat_turn=complete`, `share_generate=draft` (token set) and an earlier `cause=msg_native_cli_binary_for` (binary-less image) |
-| Code reads | `transportTags`/`causeChain`/`describeError`, `sourceCause`, `checkFeed`, `createGuardedFetch` `hop`; `turn.ts`/`share.ts` `execute`; `active-turn.ts` `endTurn`/`stopTurn`; `use-chat-stream.ts`/`use-share-stream.ts` (Stop awaits `stopTurnAction` before the abort); `ad-ops-root` `portal_state`/`portal_ready`/`cmd_status`/`cmd_runs` filter; wrapper `portal_ready`; `readiness.ts` `chatLine`/`optionalStoreLines`/`dbWord`; `guards.ts` `chatMode`; `prod-verify.sh`; `prod-deploy-local.sh` exits; `install-ops.test.sh` key loop |
-| Plan structure | `Driver:` 4× `tdd`, `Full e2e in phase gate:` 4× `no` (all right); Progress 1:1 with success criteria |
-| Gate suites | not run: docs-only step, no code changed |
+| RED (before the fix) | `expected 'Error' to be 'Error ENOTFOUND getaddrinfo'`; `addSource` rows `cause: "other"` instead of dns/refused/reset/tls; `checkFeed` `got 'feed request failed (Error)'`; 9 failing, all assertions |
+| GREEN | `src/core/blogs`, `src/core/sources` 119 passed |
+| Break A (`levels.slice(1)` restored) | 9 red (transportTags x3, dns x2, refused, reset, tls, checkFeed); restored |
+| Break B (only level 0 read, deeper dropped) | 9 red (undici shape, `getBounded` undici text, the existing per-code `it.each` rows); restored |
+| Break C (code before name) | 4 red (transportTags x3, `checkFeed` message); restored |
+| Meta-check | A runs real Node errors through the real `createGuardedFetch` (stub lookup, closed port, destroyed socket), so it proves the transport path; the tls row is a modelled raw level-0 `CERT_HAS_EXPIRED` (no cert fixture), B uses the modelled undici shape, so it proves the tag-order contract, not undici itself |
+| `pnpm lint && pnpm format:check` | OK |
+| `next typegen && tsc --noEmit` | OK |
+| Vitest | 117 files / 2469 tests (baseline 116 / 2456, +1 file, +13 tests), all pass |
+| `pnpm build` | OK |
+| `scripts/portal-local.sh smoke 3100` | OK; port 3100 free after |
+| E2E | skipped (`Full e2e in phase gate: no`) |
 
-No deliberate break: nothing implemented. Lessons: `context/foundation/lessons.md` absent.
+Lessons: `context/foundation/lessons.md` absent.
 
 ## 4. Next command
 
-`/10x-tdd audit-fixes-ob158 phase 1`
+`/10x-tdd audit-fixes-ob158 phase 2`
 
 ## 5. Open
 
-- `[human]` row 4.8: after the verified deploy, reinstall `deploy/` (runbook `deploy/README.md` § 15). Order: merge →
-  deploy → `scripts/prod-verify.sh` (notice „portal_chat keys missing” expected) → reinstall.
-- `[human]` row 4.9: after the reinstall `ssh ad-ops status` shows the five `portal_chat*` keys (expected `enabled none
-  found ok ok`) and `scripts/prod-verify.sh <deployed sha>` exits 0 without the notice.
-- `[reviewer] (CI at ship)` rows 3.7, 4.7.
-- `plan.md` `## Known risks`: `EPROTO` stays `cause=other` (`sourceCause` `tls` regex); `add-source` timeout detail
-  `AbortError ABORT_ERR`; `portal_chat_db=busy` → exit 3; `DB_TOO_NEW` notice vs Friday alarm.
-- Follow-ups: Phase 4 writes `follow-ups/review-fixes.md` (db-offsite-backup #4 for `ad-ops-root` `cmd_status`; the
-  `turn.ts`/`share.ts` `execute` duplication), each with a new `Trigger:`.
+- `[reviewer]` row 1.5: `transportTags` emits only name/code/syscall; `sourceCause` regexes unchanged (diff touches only `http.ts` tags line).
+- `[human]` rows 4.8, 4.9; `[reviewer] (CI at ship)` rows 3.7, 4.7; other `[reviewer]` rows 2.5, 3.6, 4.6.
+- `plan.md` `## Known risks` unchanged (`EPROTO` stays `other`; `add-source` timeout detail now `AbortError ABORT_ERR`).
+- Follow-ups for `follow-ups/review-fixes.md` are written in Phase 4.
 
 ## 6. Autonomous decisions
 
-1. **Skill's interactive triage replaced by in-place triage** (step prompt): CRITICAL → fix, WARNING → fix if obvious,
-   else Known risks; OBSERVATION → record. Would change: a human in the loop.
-2. **F1 TLS row from a modelled level-0 `CERT_HAS_EXPIRED` error, not a real TLS socket.** Rejected: committing a test
-   cert/key fixture (none exists; key material in the repo); widening `sourceCause` with `EPROTO` (classification change,
-   against reviewer row 1.5 „regexes unchanged”, like OB-129). Would change: the owner wanting `EPROTO` classified `tls`.
-3. **F1 timeout detail change accepted** (`feed request failed (AbortError ABORT_ERR)`): no reader parses the detail and
-   `cause=timeout` holds. Rejected: filtering `ABORT_ERR` in `transportTags` (special case for one code). Would change: a
-   reader that matches the old detail text.
-4. **Phases kept at four** (F6). Rejected: merging 3 and 4. Why: two separate review surfaces; merged Phase 4 would be
-   too wide for one agent. Would change: none expected.
-5. **Verdict PROCEED** (not RETHINK): the approach holds in code; all fixes are local edits to the plan.
+1. **Phase kept `Driver: tdd`**: implementation was absent; RED observed first. Would change: none.
+2. **Test placement**: new `http.test.ts` for the pure/byte-identity rows, `operations.test.ts` for the `addSource` rows (existing layout had no `http.ts` test file). Would change: none.
+3. **Commit set**: only `http.ts`, the two test files and `plan.md`; no unrelated dirty paths existed.
