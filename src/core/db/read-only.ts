@@ -9,7 +9,8 @@ import { coded, migrationCount, type Db } from "./open";
  * A read-only reader can migrate nothing, so it accepts exactly the track length its own code ships and shows
  * "unavailable" for any other `user_version` (`DB_TOO_NEW`, `DB_TOO_OLD`): a view of a schema it was not written
  * against is worse than no view. The check runs at open and on every read pass.
- * `portal.db` and `runs.db` are separate tracks the previous image never opens, so they carry no such constraint.
+ * `portal.db` is a separate track the previous image never opens, so it carries no such constraint. `runs.db` is opened read-only
+ * by the previous image too since S-02, and its own track is checked for the exact length like the engine's.
  */
 
 export type OpenFailure = { ok: false; state: "busy" | "unavailable"; code: string };
