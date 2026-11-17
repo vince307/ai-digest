@@ -8,8 +8,8 @@ Written by the `/10x-impl-review audit-fixes-ob158` step: full-plan review of ph
 |---|---|
 | Branch | `feat/audit-fixes-ob158`, cut from `main` at `6b052c5` |
 | Commits | Phases `031472d`, `ae05e4d`, `bff8573`, `95cbe74`; impl-review fix `923e9cf`; docs commits incl. this one |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-17-landing-obs-s07-s08/run-log.md |
+| `change.md` status | `archived` (ship step) |
 | `## Progress` rows remaining | 4 (`grep -c '^- \[ \]' plan.md`): `[reviewer] (CI at ship)` 3.7, 4.7; `[human]` 4.8, 4.9 |
 | Working tree | clean after this commit |
 
@@ -44,7 +44,7 @@ Rollout judged from tests only (nothing run against production): old `ad-ops-roo
 
 ## 4. Next command
 
-`/10x-archive audit-fixes-ob158 then ship (no visual gate: no UI; no hosted db push)`
+`none — shipped`
 
 ## 5. Open
 
