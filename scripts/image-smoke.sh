@@ -101,6 +101,18 @@ out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources
   || fail "backup with share.db in the image failed: $out"
 printf '%s\n' "$out" | grep -qx 'share.db' || fail "the snapshot lacks data/share.db: $out"
 ok "backup in the image: share.db snapshotted when present"
+# S-07: the settings track and both summarise prompts ship in the image, and a root with a migrated settings.db gets it snapshotted.
+# shellcheck disable=SC2016 # JavaScript, not shell
+settings_js='import { existsSync, readdirSync } from "node:fs"; import { settingsMigrationsDir } from "/app/src/core/db/settings.ts"; console.log("settings track " + (existsSync(settingsMigrationsDir) && readdirSync(settingsMigrationsDir).includes("0001_settings.sql") && existsSync("/app/src/core/prompts/summarise.md") && existsSync("/app/src/core/prompts/summarise-post.md") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$settings_js" 2>&1)" || fail "settings track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "settings track present" ] || fail "the image lacks the settings migration track or a summarise prompt: $out"
+ok "portal image carries the settings track"
+# shellcheck disable=SC2016 # shell for the container
+out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
+  'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { settingsMigrationsDir } from \"./src/core/db/settings.ts\"; openDatabase(\"/srv/ai-digest/data/settings.db\", settingsMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && ls data && grep -x "settings_user_version=1" meta')" \
+  || fail "backup with settings.db in the image failed: $out"
+printf '%s\n' "$out" | grep -qx 'settings.db' || fail "the snapshot lacks data/settings.db: $out"
+ok "backup in the image: settings.db snapshotted when present"
 
 rc=0
 out="$(docker run --rm -i "${wrap[@]}" "$img" notify-failure --unit ai-digest-daily.service --status failed </dev/null 2>&1)" || rc=$?

@@ -133,6 +133,9 @@
 @theme {
   --spacing: 0.25rem;
   --spacing-sidebar: 232px;
+  /* /settings: the sticky section index (designs/DESIGN.md § Settings, 176 px) and the prompt editor's minimum height (240 px). */
+  --spacing-section-index: 11rem;
+  --spacing-editor: 15rem;
   --container-page: 1200px;
   --container-chat: 26rem;
   --text-display: 2rem;

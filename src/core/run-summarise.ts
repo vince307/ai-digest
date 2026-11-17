@@ -8,8 +8,9 @@ import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 import { POST_ID, sanitizeDetail, VIDEO_ID } from "./transcripts/types";
 import { createAgentSummariser, type Summariser } from "./summarise/agent";
-import { buildPostMessage, buildUserMessage, channelLabels, labelFor, loadPrompt, POST_PROMPT_PATH, PROMPT_PATH } from "./summarise/input";
+import { buildPostMessage, buildUserMessage, channelLabels, labelFor } from "./summarise/input";
 import { query } from "@anthropic-ai/claude-agent-sdk";
+import { effectiveSummariseConfig, type SettingsStore } from "./settings/effective";
 
 export interface RunSummariseDeps {
   root: string;
@@ -21,13 +22,16 @@ export interface RunSummariseDeps {
   summarise: Summariser;
   postPrompt: { text: string; sha256: string };
   summarisePost: Summariser;
+  /** Where the prompts and the model came from (the `summarise:` header words). */
+  settings: { model: string; promptSource: "data" | "image"; postPromptSource: "data" | "image"; store: SettingsStore };
   out: (line: string) => void;
   err: (line: string) => void;
 }
 
 export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
-  const prompt = loadPrompt(PROMPT_PATH);
-  const postPrompt = loadPrompt(POST_PROMPT_PATH);
+  // One snapshot per process; a fresh env so the store resolves under this root, whatever the process environment says.
+  const effective = effectiveSummariseConfig({ AI_DIGEST_ROOT: root });
+  const { prompt, postPrompt, model } = effective;
   return {
     root,
     env: process.env,
@@ -35,9 +39,10 @@ export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
     now: () => new Date(),
     prompt,
     channels: () => channelLabels(join(root, "data", "channels.json")),
-    summarise: createAgentSummariser({ query, prompt }),
+    summarise: createAgentSummariser({ query, prompt, model }),
     postPrompt,
-    summarisePost: createAgentSummariser({ query, prompt: postPrompt }),
+    summarisePost: createAgentSummariser({ query, prompt: postPrompt, model }),
+    settings: { model, promptSource: prompt.source, postPromptSource: postPrompt.source, store: effective.store },
     out: (line) => console.log(line),
     err: (line) => console.error(line),
   };
@@ -141,7 +146,9 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     const postsDeferred = deferredPosts(waitingPosts.length);
     deps.out(
       `summarise: ${waitingVideos.length} videos waiting no_transcript=${store.countNoTranscript()} exhausted=${store.countExhausted()} ` +
-        `posts_waiting=${waitingPosts.length} posts_exhausted=${store.countPostsExhausted()}`,
+        `posts_waiting=${waitingPosts.length} posts_exhausted=${store.countPostsExhausted()} ` +
+        `model=${deps.settings.model} prompt=${deps.settings.promptSource}/${deps.prompt.sha256.slice(0, 8)} ` +
+        `post_prompt=${deps.settings.postPromptSource}/${deps.postPrompt.sha256.slice(0, 8)} settings=${deps.settings.store}`,
     );
     if (waiting.length === 0) {
       deps.out("No videos waiting for a summary");

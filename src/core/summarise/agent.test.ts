@@ -85,6 +85,13 @@ describe("createAgentSummariser", () => {
     );
   });
 
+  it("uses the injected model for the option and as the init fallback; the default stays SUMMARY_MODEL", async () => {
+    const fake = fakeQuery([[result()]]);
+    const summarise = createAgentSummariser({ query: fake.fake, prompt: PROMPT, model: "claude-opus-5-5" });
+    expect(((await summarise("m")) as { model: string }).model).toBe("claude-opus-5-5");
+    expect(fake.calls[0].options.model).toBe("claude-opus-5-5");
+  });
+
   it("scrubs URL userinfo from a thrown error and keeps the reason on one line", async () => {
     const boom = new Error("spawn failed\nhttps://u:s3cret@proxy.example/x");
     const out = await run([boom, boom]).summarise("m");

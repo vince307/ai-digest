@@ -41,14 +41,15 @@ function oneLine(text: string, max: number): string {
  * The bundled CLI validates `--json-schema` with a draft-07 validator and rejects the `$schema` URI that zod emits
  * (draft 2020-12), so the keyword is dropped; the structure is unchanged.
  */
-function cliJsonSchema(): Record<string, unknown> {
+export function cliJsonSchema(): Record<string, unknown> {
   const schema = z.toJSONSchema(summarySchema) as Record<string, unknown>;
   delete schema.$schema;
   return schema;
 }
 
 /** The only module that talks to the Agent SDK; `query` is injected. */
-export function createAgentSummariser(deps: { query: typeof query; prompt: { text: string; sha256: string } }): Summariser {
+export function createAgentSummariser(deps: { query: typeof query; prompt: { text: string; sha256: string }; model?: string }): Summariser {
+  const configured = deps.model ?? SUMMARY_MODEL;
   const options = {
     systemPrompt: deps.prompt.text,
     tools: [],
@@ -57,7 +58,7 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
     settings: { disableClaudeAiConnectors: true },
     persistSession: false,
     title: "ai-digest summarise",
-    model: SUMMARY_MODEL,
+    model: configured,
     maxTurns: 5,
     outputFormat: { type: "json_schema" as const, schema: cliJsonSchema() },
   };
@@ -70,7 +71,7 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
   };
 
   async function attempt(message: string): Promise<Attempt> {
-    let model = SUMMARY_MODEL;
+    let model = configured;
     let assistantError: string | undefined;
     stderrTail = "";
     const stderr = (data: string) => {

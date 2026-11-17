@@ -1,9 +1,8 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { scrubUserinfo } from "../transcripts/types";
-import { SUMMARY_MODEL } from "../summarise/agent";
 
 /** One pinned model for the engine and the chat. */
-export const CHAT_MODEL = SUMMARY_MODEL;
+export const CHAT_MODEL = "claude-sonnet-5-5";
 
 export type ChildEnv = Record<string, string>;
 export const LIMIT_TYPES = [
@@ -16,7 +15,7 @@ export const LIMIT_TYPES = [
   "other",
 ] as const;
 export type LimitType = (typeof LIMIT_TYPES)[number];
-const toLimitType = (v: unknown): LimitType =>
+export const toLimitType = (v: unknown): LimitType =>
   (LIMIT_TYPES as readonly unknown[]).includes(v) ? (v as LimitType) : "other";
 
 /** The optional journal words of an outcome: closed-set values and an ISO instant, never free text. */
@@ -47,8 +46,8 @@ const ASSISTANT_ERRORS = new Set([
   "max_output_tokens",
   "cloud_credential_error",
 ]);
-const assistantCause = (e: string): ChatCause => (ASSISTANT_ERRORS.has(e) ? e : "other");
-const statusCause = (s: unknown): ChatCause | null =>
+export const assistantCause = (e: string): ChatCause => (ASSISTANT_ERRORS.has(e) ? e : "other");
+export const statusCause = (s: unknown): ChatCause | null =>
   typeof s === "number" && Number.isInteger(s) && s >= 100 && s <= 999 ? `status_${s}` : null;
 
 /** The child-exit cause from the fields the SDK sets on its process-exit error (`errorClass`, `exitCode`, `signal`). */
@@ -122,7 +121,7 @@ export type ChatAgent = (input: ChatAgentInput) => Promise<ChatOutcome>;
 
 // The only names the Claude child may see: `Options.env` replaces the child's environment, so SMTP_PASS and the other
 // portal secrets never reach it.
-const CHILD_ENV_NAMES = [
+export const CHILD_ENV_NAMES = [
   "CLAUDE_CODE_OAUTH_TOKEN",
   "HOME",
   "CLAUDE_CONFIG_DIR",
@@ -147,7 +146,7 @@ export function childEnv(source: Record<string, string | undefined>): ChildEnv {
 }
 
 // A call that would be billed to an API key is aborted (same denylist as the summarise adapter).
-const API_KEY_SOURCES = new Set([
+export const API_KEY_SOURCES = new Set([
   "ANTHROPIC_API_KEY",
   "apiKeyHelper",
   "/login managed key",
@@ -156,16 +155,16 @@ const API_KEY_SOURCES = new Set([
   "org",
   "temporary",
 ]);
-const AUTH_ERRORS = new Set(["authentication_failed", "oauth_org_not_allowed", "billing_error", "account_on_hold"]);
+export const AUTH_ERRORS = new Set(["authentication_failed", "oauth_org_not_allowed", "billing_error", "account_on_hold"]);
 const FALLBACK_RESET_MS = 5 * 3600_000;
 const MAX_RESET_MS = 8 * 86_400_000;
 const REASON_MAX = 300;
 
-const oneLine = (text: string, max = REASON_MAX): string =>
+export const oneLine = (text: string, max = REASON_MAX): string =>
   scrubUserinfo(text).replace(/\s+/g, " ").trim().slice(0, max);
 
 /** A number below 1e12 is epoch seconds, otherwise milliseconds; unusable values fall back to now + 5 h. */
-function parseResetsAt(value: unknown, now: Date): Date {
+export function parseResetsAt(value: unknown, now: Date): Date {
   const fallback = new Date(now.getTime() + FALLBACK_RESET_MS);
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
   const at = value < 1e12 ? value * 1000 : value;

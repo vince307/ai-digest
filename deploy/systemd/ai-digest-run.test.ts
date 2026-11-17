@@ -1272,6 +1272,14 @@ describe("ai-digest-run backup", () => {
     expect(readFileSync(join(store(), NAME, "data", "share.db"), "utf8")).toBe("SQLite format 3 share bytes");
   });
 
+  it("publishes a snapshot that also carries data/settings.db (optional name), and one without it still publishes", () => {
+    stageSnapshot({ files: { ...FILES, "data/settings.db": "SQLite format 3 settings bytes" } });
+    const r = wrap(["backup"]);
+    expect(r.code).toBe(0);
+    expect(tree(join(store(), NAME))).toContain("data/settings.db");
+    expect(readFileSync(join(store(), NAME, "data", "settings.db"), "utf8")).toBe("SQLite format 3 settings bytes");
+  });
+
   it("still refuses a database name outside the fixed set (data/other.db) and a tampered chat.db", () => {
     stageSnapshot({ files: { ...FILES, "data/other.db": "x" } });
     expect(wrap(["backup"]).code).toBe(3);

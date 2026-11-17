@@ -4,7 +4,7 @@ import { checkFeed } from "../blogs/feed-check";
 import { BlockedAddressError, createGuardedFetch } from "../blogs/guarded-fetch";
 import { transportTags } from "../blogs/http";
 import { normalizeBlogUrl, parseSources, type Sources } from "../config/sources";
-import { addSourceEntry, removeSourceEntry, SourceEditError, type SourceEntry } from "../config/write-sources";
+import { addSourceEntry, removeSourceEntry, setFiltersEntry, SourceEditError, type SourceEntry } from "../config/write-sources";
 import { writeFileAtomic } from "../fs-atomic";
 import { resolveSources, sourcesStorePath } from "../paths";
 import { classifySource } from "../source-url";
@@ -301,4 +301,46 @@ async function findAlias(
     if (known.channelId === channelId) return h;
   }
   return undefined;
+}
+
+export type SetFiltersResult =
+  | { status: "ok" }
+  | { status: "refused"; reason: "out_of_range" | "invalid_input" }
+  | { status: "busy" }
+  | { status: "failed"; detail: string; error?: unknown };
+
+export const FILTER_BOUNDS = { minDurationSec: { min: 1, max: 3600 }, maxAgeDays: { min: 1, max: 60 } } as const;
+
+/**
+ * Sets `filters.min_duration_sec` and `filters.max_age_days` in the effective sources store under the same lock and
+ * seeding as add/remove. Out-of-range and non-integer input is refused before the lock and touches nothing.
+ */
+export async function setFilters(deps: SourceOpsDeps, input: { minDurationSec: number; maxAgeDays: number }): Promise<SetFiltersResult> {
+  const { root, env } = deps;
+  const { minDurationSec, maxAgeDays } = input;
+  if (!Number.isInteger(minDurationSec) || !Number.isInteger(maxAgeDays)) return { status: "refused", reason: "invalid_input" };
+  const b = FILTER_BOUNDS;
+  if (minDurationSec < b.minDurationSec.min || minDurationSec > b.minDurationSec.max || maxAgeDays < b.maxAgeDays.min || maxAgeDays > b.maxAgeDays.max) {
+    return { status: "refused", reason: "out_of_range" };
+  }
+  try {
+    const first = readEffective(root);
+    setFiltersEntry(first.text, input, first.path);
+  } catch (e) {
+    return { status: "failed", detail: clean(message(e), env), error: e };
+  }
+  const done: Locked<SetFiltersResult> = await withSourcesLock(
+    root,
+    (): SetFiltersResult => {
+      try {
+        const fresh = readEffective(root);
+        writeFileAtomic(sourcesStorePath(root), setFiltersEntry(fresh.text, input, fresh.path));
+        return { status: "ok" };
+      } catch (e) {
+        return { status: "failed", detail: clean(message(e), env), error: e };
+      }
+    },
+    { now: deps.now, ...deps.lock },
+  );
+  return done === "busy" ? { status: "busy" } : done;
 }

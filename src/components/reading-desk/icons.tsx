@@ -94,3 +94,9 @@ export const ListIcon = (p: P) => (
     <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
   </Icon>
 );
+// DESIGN-GAP: the board gives no icon for „Ustawienia”; lucide's sliders-horizontal is chosen here (change.md DESIGN-GAP S-07).
+export const SlidersIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
+  </Icon>
+);

@@ -537,8 +537,8 @@ publish_fail() {
 # directories, copied with cp -P into a root-owned partial directory, re-checked there, SHA256SUMS validated against the
 # copied file set before sha256sum reads it, then renamed into backups/. Sets PUBLISHED to the name.
 PUBLISHED=""
-SNAP_FILE_RE='^(data/(ai-digest|chat|share)\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
-SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SNAP_FILE_RE='^(data/(ai-digest|chat|share|settings)\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share|settings)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
 publish_backup() {
   local stage="$APP_DIR/root/backup-staging" store="$APP_DIR/backups" entries src name rel l files listed
   [[ -d "$stage" && ! -L "$stage" ]] || publish_fail "no staging directory"

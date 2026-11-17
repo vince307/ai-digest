@@ -38,7 +38,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, dependencies: ["engine-seed"] },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
@@ -53,6 +53,14 @@ export default defineConfig({
         storageState: "playwright/.auth/owner.json",
         permissions: ["clipboard-read", "clipboard-write"],
       },
+    },
+    // The settings page writes data/sources.yaml (portal-sources asserts it absent until its own removal) and previews
+    // through the chat's slot, pause and budget: it runs last, after `share`, never beside another signed-in spec.
+    {
+      name: "settings",
+      testMatch: /settings\.spec\.ts/,
+      dependencies: ["share"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.
     {

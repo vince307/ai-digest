@@ -24,6 +24,15 @@ const SHARE_REPLIES = {
 };
 /** The reply split into word-sized chunks that keep their whitespace. */
 const shareChunks = (lang: "en" | "pl") => SHARE_REPLIES[lang].join("").split(/(?<=\s)/);
+const PREVIEW_SUMMARY = {
+  tldr: "Testowy podgląd E2E: to jest przykładowe streszczenie bez wywołania Claude.",
+  whats_new: ["Pierwsza testowa nowość", "Druga testowa nowość"],
+  for_whom: "Dla testów przeglądarkowych",
+  verdict: "watch",
+  verdict_reason: "Wynik skryptowany przez atrapę E2E.",
+  highlights: [{ t: "01:05", note: "Testowy fragment" }],
+  tags: ["e2e"],
+};
 const ABORT = () => Object.assign(new Error("aborted"), { name: "AbortError" });
 
 function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
@@ -49,13 +58,33 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}): typeof query {
   const delayMs = deps.delayMs ?? 150;
   const now = deps.now ?? (() => new Date());
-  const fake = (params: { prompt: unknown; options?: { abortController?: AbortController } }) =>
+  const fake = (params: { prompt: unknown; options?: { abortController?: AbortController; outputFormat?: unknown; systemPrompt?: unknown } }) =>
     (async function* () {
       const signal = params.options?.abortController?.signal;
       const prompt = typeof params.prompt === "string" ? params.prompt : "";
       // Only the question counts: earlier messages of the thread may quote a marker.
       const question = prompt.slice(prompt.lastIndexOf("Pytanie:"));
       yield { type: "system", subtype: "init", apiKeySource: "none", model: "e2e-fake" };
+      // The settings preview: a structured-output call. The markers sit in the candidate prompt (the system prompt).
+      const options = params.options as { outputFormat?: { type?: string }; systemPrompt?: unknown } | undefined;
+      if (options?.outputFormat?.type === "json_schema") {
+        const system = typeof options.systemPrompt === "string" ? options.systemPrompt : "";
+        if (system.includes("[e2e:limit]")) {
+          yield { type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: Math.floor((now().getTime() + 3600_000) / 1000) } };
+          return;
+        }
+        if (system.includes("[e2e:auth]")) {
+          yield { type: "result", subtype: "success", is_error: true, api_error_status: 401, result: "e2e scripted auth failure" };
+          return;
+        }
+        if (system.includes("[e2e:error]")) {
+          yield { type: "result", subtype: "success", is_error: true, api_error_status: 500, result: "e2e scripted error" };
+          return;
+        }
+        await pause(delayMs * CHUNKS, signal);
+        yield { type: "result", subtype: "success", is_error: false, result: "", structured_output: PREVIEW_SUMMARY };
+        return;
+      }
       const share = SHARE_TASK.exec(prompt);
       if (share) {
         let reply = "";
