@@ -11,3 +11,9 @@ Trigger: the periodic audit batch, or the next cmd_status edit after audit-fixes
 Both `execute` branches build the same journal words and end handling; a shared helper was left out of this slice.
 
 Trigger: the next feature slice that edits either execute
+
+## impl-review F2: AGENTS.md mode list for `portal_chat=`
+
+AGENTS.md lists `portal_chat=<enabled|disabled|fake|other|unknown>`; `ad-ops-root` keeps any plain word, so a new readiness mode would pass through as itself (and `prod-verify.sh` would give it a notice).
+
+Trigger: a change to the `chat=` mode vocabulary in `src/core/portal/readiness.ts` `chatLine`

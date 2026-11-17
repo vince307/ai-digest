@@ -1,63 +1,61 @@
 # Handoff — `audit-fixes-ob158` (slice fix:audit-fixes-ob158)
 
-Written by the `/10x-tdd phase 4` step: Phase 4 (OB-149, `prod-verify.sh` chat rule and runbook) is committed 95cbe74, rows 4.1-4.5 ticked; all four phases are implemented and `change.md` status is `implemented`. Do not tick 4.6/4.7 (`[reviewer]`) or 4.8/4.9 (`[human]`).
+Written by the `/10x-impl-review audit-fixes-ob158` step: full-plan review of phases 1-4, `MERGE: CLEAR`, `change.md` status `impl_reviewed`. Do not tick 3.7/4.7 before the ship step reads the `ci-local` logs, and never tick the `[human]` rows 4.8/4.9.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-fixes-ob158`, cut from `main` at `6b052c5` |
-| Commits | Phase 1 `031472d`, Phase 2 `ae05e4d`, Phase 3 `bff8573`, Phase 4 `95cbe74`, plus docs commits and this handoff commit |
+| Commits | Phases `031472d`, `ae05e4d`, `bff8573`, `95cbe74`; impl-review fix `923e9cf`; docs commits incl. this one |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): reviewer 1.5, 2.5, 3.6, 3.7, 4.6, 4.7; human 4.8, 4.9 |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 4 (`grep -c '^- \[ \]' plan.md`): `[reviewer] (CI at ship)` 3.7, 4.7; `[human]` 4.8, 4.9 |
+| Working tree | clean after this commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `scripts/prod-verify.sh` | `chat_class` (per key: quiet/notice/external/image); readiness branch now collects `image_fault`/`external` instead of exiting; chat keys read only when `portal_ready` is `yes` or `no`; one merged decision (image 1, external 3 with one `EXTERNAL:` line, else 0); no bash-4 features (macOS /bin/bash 3.2) |
-| `scripts/prod-verify.test.ts` | `chat` helper, `QUIET`, `MISSING_NOTICE`; describe `prod-verify.sh chat rule (OB-149 exit table)` (43 new rows); the „portal_ready=yes” row gains the quiet keys |
-| `deploy/README.md` | § 13 verify paragraph mentions the chat keys; § 16 post-token check names `portal_chat=enabled`, `portal_chat_bin=found`; § 16 verify bullet lists the chat exits |
-| `AGENTS.md` | the `prod-verify.sh` sentence names the chat rule |
-| `context/changes/audit-fixes-ob158/follow-ups/review-fixes.md` | two follow-ups with `Trigger:` lines (db-offsite-backup #4, turn.ts/share.ts execute shape) |
-| `context/changes/audit-fixes-ob158/plan.md`, `change.md` | rows 4.1-4.5 ticked with sha; status `implemented` |
+| `context/changes/audit-fixes-ob158/reviews/impl-review.md` | review report: APPROVED, 0 critical, 0 warnings, 3 observations (F1 fixed), evidence and breaks, ends `MERGE: CLEAR — …` |
+| `deploy/ops/ad-ops-root` | `portal_ready` header comment now names the chat-word survivors (923e9cf, comment only) |
+| `context/changes/audit-fixes-ob158/plan.md` | rows 1.5, 2.5, 3.6, 4.6 ticked (`— impl-review 923e9cf`) |
+| `context/changes/audit-fixes-ob158/change.md` | status `impl_reviewed` |
+| `context/changes/audit-fixes-ob158/follow-ups/review-fixes.md` | + F2 (AGENTS.md mode list for `portal_chat=`, with `Trigger:`) |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (before the fix) | 31 rows red, e.g. `a status without the keys`: `AssertionError: expected '' to be 'prod-verify: portal_chat keys missing…'`; `image fault bin=missing`: `AssertionError: expected +0 to be 1` |
-| GREEN | `prod-verify.test.ts` 115 passed |
-| Break a (missing keys exit 1) | red: the readiness external rows (bodies without keys) and the missing-keys rows; restored |
-| Break b (`DB_TOO_NEW` as image) | 2 red (chat_db and share_db DB_TOO_NEW notice rows); restored |
-| Break c (chat external exits 3 immediately, before the merge) | red: all chat external rows (the break also drops the `EXTERNAL` merge, so it proves the merge point rather than only the image-over-external order; that order has its own rows: readiness image + chat external, chat image + external); restored |
-| Break d (`no_token` as image) | 5 red (quiet production rows, dark chat row, readiness yes row); restored |
-| Meta-check | tests run the real script against the stub `ssh` (existing harness), so each break proves the shell rule |
 | `pnpm lint && pnpm format:check` | OK |
-| `next typegen && tsc --noEmit` | OK |
-| Vitest | 117 files / 2560 tests (baseline 117 / 2517, +0 files, +43 tests), all pass |
-| shellcheck v0.11.0 (git ls-files list) | exit 0 |
-| `pnpm build` / `smoke 3100` | OK; port 3100 free after |
-| E2E | skipped (`Full e2e in phase gate: no`) |
+| `next typegen && tsc --noEmit --pretty false` | OK |
+| Vitest (sandbox disabled) | 117 files / 2560 tests pass; baseline 116 / 2456 → +1 file (`src/core/blogs/http.test.ts`), +104 tests (13 + 10 + 38 + 43 per phase handoffs) |
+| `pnpm build` + `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok`; port 3100 free after |
+| `pnpm exec playwright test` (full) | 55 passed (baseline 55, +0); ports 3102/3103 free before and after |
+| shellcheck v0.11.0 over the ops/scripts list | exit 0 (again on `ad-ops-root` after 923e9cf: exit 0) |
+| `install-ops.test.sh` in `ubuntu:24.04` | `ALL PASSED`, exit 0 |
+| `ad-ops.test.ts` after 923e9cf | 153 passed |
+| Break OB-158: `transportTags` back to `levels.slice(1)` | 9 red (dns/refused/reset/tls through the real guarded transport, checkFeed message, raw/abort tag rows); restored |
+| Break OB-147: `words.cause` line removed in `turn.ts`; map applied over `deadline` in `share.ts` | 4 red (timer, run-active, disconnect, Stop); 1 red (hung generator); restored |
+| Break OB-149: `chat=*` case disabled in `ad-ops-root`; `no_token` as image in `prod-verify.sh` `chat_class` | 12 red in `ad-ops.test.ts`, `ai-digest-run.test.ts` green (fixtures bind each parser separately); 5 red (quiet production rows); restored |
+| Meta-check | the breaks hit the real shell scripts (stub `ssh`/docker harness) and the real `createGuardedFetch`/`execute`, so they prove production lines, not mocks |
 
-Not run: `install-ops.test.sh` (no installer change in this phase). prod-verify never run against production, no ssh.
+Rollout judged from tests only (nothing run against production): old `ad-ops-root` → missing-keys notice, exit 0; after reinstall `enabled none found ok ok` → exit 0, empty stderr.
 
 ## 4. Next command
 
-`/10x-impl-review audit-fixes-ob158`
+`/10x-archive audit-fixes-ob158 then ship (no visual gate: no UI; no hosted db push)`
 
 ## 5. Open
 
-- `[reviewer]` rows 1.5, 2.5, 3.6, 4.6; `[reviewer] (CI at ship)` rows 3.7, 4.7.
-- `[human]` rows 4.8, 4.9 (reinstall of `deploy/` on the server after the verified deploy, then `ssh ad-ops status` shows the five keys).
-- `plan.md` `## Known risks` unchanged.
-- Rollout order pinned by tests: deploy -> verify (old `ad-ops-root`: missing-keys notice, exit unchanged) -> reinstall.
+- `[reviewer] (CI at ship)` 3.7: `scripts/ci-local.sh --log <ship sha> ops-check` — `::: installer test` ends `ALL PASSED`, `::: shellcheck (<n> files)` no finding. 4.7: `--log <ship sha> gate` — Vitest step green incl. `scripts/prod-verify.test.ts`, `deploy/ops/ad-ops.test.ts`; plus the `ops-check` shellcheck section.
+- `[human]` checklist after ship: [ ] 4.8 reinstall `deploy/` (runbook § 15, `install-ops.sh`); [ ] 4.9 `ssh ad-ops status` shows the five `portal_chat*`/`portal_share_db` keys and `scripts/prod-verify.sh <sha>` exits 0 without the `portal_chat keys missing` notice.
+- Follow-ups in `follow-ups/review-fixes.md`: db-offsite-backup #4 (`cmd_status`), `turn.ts`/`share.ts` `execute` duplication (incl. `END_CAUSE`), F2 AGENTS.md `portal_chat=` mode list.
+- `plan.md` `## Known risks` unchanged (`EPROTO` stays `other`; `add-source` timeout detail `AbortError ABORT_ERR`; store `busy` is EXTERNAL; `DB_TOO_NEW` notice vs Friday alarm).
 
 ## 6. Autonomous decisions
 
-1. **Phase kept `Driver: tdd`**: implementation absent, RED observed first. Would change: none.
-2. **Chat keys read when `portal_ready` is `yes` or `no`** (plan contract); unlisted word in `portal_chat`/`reason`/`bin` is a notice, in a store key an image fault (plan table). Would change: owner wants stores `other` as notice.
-3. **EXTERNAL line format**: one line, readiness part first (byte-identical to before when alone), then `key=word` per chat key, space separated. Would change: a consumer parsing the line.
-4. **Commit set**: the six paths above; ticks and change.md status in the handoff docs commit (sha needed first). `ad-ops-root` comment already matched (Phase 3), not edited.
+1. **Triage without asking**: no CRITICAL/WARNING; F1 (stale comment, `ad-ops-root` `portal_ready`) fixed because cheap and inside row 4.6's seam sweep; F2, F3 recorded/accepted. Would change: a reviewer reading F2 as a doc error worth an AGENTS.md edit now.
+2. **Rows 1.5, 2.5, 3.6, 4.6 ticked** after performing them (diff of untouched files empty, parser regexes identical to the wrapper's, docs match `chat_class`). Would change: a seam found later in the CI logs.
+3. **F1 committed as `fix(…)`** although an observation: it changes a file under `deploy/`, so it rides the same reinstall. Would change: none.
+4. **E2E run once at slice level** (plan said no phase needs it) per step prompt: 55/55. Would change: none.

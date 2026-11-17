@@ -512,7 +512,7 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 1.5 [reviewer] transportTags emits only name/code/syscall words; no message, URL or host; sourceCause regexes unchanged
+- [x] 1.5 [reviewer] transportTags emits only name/code/syscall words; no message, URL or host; sourceCause regexes unchanged — impl-review 923e9cf
 
 ### Phase 2: OB-147 — the cause of an end we decide
 
@@ -525,7 +525,7 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 2.5 [reviewer] Only words.cause changes; no new ChatReason, SSE frame or active-turn.ts change; words fit [a-z0-9_/]
+- [x] 2.5 [reviewer] Only words.cause changes; no new ChatReason, SSE frame or active-turn.ts change; words fit [a-z0-9_/] — impl-review 923e9cf
 
 ### Phase 3: OB-149 — chat keys in `ssh ad-ops status`
 
@@ -539,7 +539,7 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 3.6 [reviewer] cmd_status, cmd_runs and ai-digest-run.sh untouched; only fixed words or none/unknown/other reach the five keys
+- [x] 3.6 [reviewer] cmd_status, cmd_runs and ai-digest-run.sh untouched; only fixed words or none/unknown/other reach the five keys — impl-review 923e9cf
 - [ ] 3.7 [reviewer] (CI at ship) ci-local ops-check log ends ALL PASSED from install-ops.test.sh and the shellcheck section has no finding
 
 ### Phase 4: OB-149 — `prod-verify.sh` chat rule and the runbook
@@ -554,7 +554,7 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 4.6 [reviewer] Seam sweep: prod-verify.sh header, README § 13/§ 16, AGENTS.md Commands, ad-ops-root comment match the code and exit table
+- [x] 4.6 [reviewer] Seam sweep: prod-verify.sh header, README § 13/§ 16, AGENTS.md Commands, ad-ops-root comment match the code and exit table — impl-review 923e9cf
 - [ ] 4.7 [reviewer] (CI at ship) ci-local gate log green incl. prod-verify.test.ts and ad-ops.test.ts; ops-check shellcheck section no finding
 - [ ] 4.8 [human] After the verified deploy, reinstall deploy/ per runbook § 15: rsync -rlpt --delete deploy/ to /root/ai-digest-deploy/, then bash /root/ai-digest-deploy/ops/install-ops.sh
 - [ ] 4.9 [human] After the reinstall: ssh ad-ops status shows the five portal_chat* keys and prod-verify.sh on the deployed sha exits 0 without the portal_chat keys missing notice
