@@ -28,10 +28,23 @@ describe("UsageCard", () => {
     expect(html).toContain("1 500 / 1 000 000");
     expect(html).toContain("ostatnia udana próba, 3/4 streszczeń");
     expect(html).toContain("wszystkie próby ~1,50 USD");
-    expect(html).toContain("1 nieudanych");
+    expect(html).toContain("2 wywołania, 1 nieudane");
     expect(html).toContain("rozmowy");
     expect(html).toContain("nie rachunek");
     expect(html).toContain("nie wywołują modelu");
+  });
+
+  it("counts calls with the Polish plural forms (visual gate: „3 wywołań”, „1 nieudanych” were wrong)", () => {
+    const detail = (calls: number, failed: number) =>
+      render(ok({ lastRun: { ...fig({ calls, unmeasured: 0 }), failed } }));
+    expect(detail(1, 1)).toContain("1 wywołanie, 1 nieudane");
+    expect(detail(3, 2)).toContain("3 wywołania, 2 nieudane");
+    expect(detail(5, 5)).toContain("5 wywołań, 5 nieudanych");
+    expect(detail(12, 12)).toContain("12 wywołań, 12 nieudanych");
+    expect(detail(22, 22)).toContain("22 wywołania, 22 nieudane");
+    expect(render(ok({ bySource: [{ source: "chat", totals: fig({ calls: 3, unmeasured: 1 }) }] }))).toContain(
+      "3 wywołania, 1 bez pomiaru",
+    );
   });
 
   it("an unknown week cost is the dash, never ~0,00", () => {

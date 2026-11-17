@@ -29,3 +29,14 @@ export function tokensOrDash(g: { tokens: number; calls: number; unmeasured: num
 export function usdOrDash(g: { costUsd: number; calls: number; unmeasured: number }): string {
   return isUnknown(g) ? "—" : formatUsd(g.costUsd);
 }
+
+/** Polish count form: `one` for 1, `few` for 2–4 (not 12–14) at the end, `many` otherwise (0, 5–21, 25…). */
+export function plPlural(n: number, one: string, few: string, many: string): string {
+  if (n === 1) return one;
+  const last = n % 10;
+  const teen = n % 100 >= 12 && n % 100 <= 14;
+  return last >= 2 && last <= 4 && !teen ? few : many;
+}
+
+/** „1 wywołanie”, „3 wywołania”, „5 wywołań”. */
+export const countCalls = (n: number): string => `${n} ${plPlural(n, "wywołanie", "wywołania", "wywołań")}`;

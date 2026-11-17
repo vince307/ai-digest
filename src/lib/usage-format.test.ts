@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTokens, formatUsd, tokensOrDash, usdOrDash } from "./usage-format";
+import { countCalls, formatTokens, formatUsd, plPlural, tokensOrDash, usdOrDash } from "./usage-format";
 
 describe("usage format", () => {
   it("groups tokens with no-break spaces", () => {
@@ -19,5 +19,26 @@ describe("usage format", () => {
     expect(usdOrDash({ costUsd: 0, calls: 2, unmeasured: 2 })).toBe("—");
     expect(tokensOrDash({ tokens: 0, calls: 0, unmeasured: 0 })).toBe("0");
     expect(tokensOrDash({ tokens: 500, calls: 2, unmeasured: 1 })).toBe("500");
+  });
+});
+
+describe("plPlural / countCalls", () => {
+  it("picks the Polish form by the count", () => {
+    expect([0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 104, 112].map(countCalls)).toEqual([
+      "0 wywołań",
+      "1 wywołanie",
+      "2 wywołania",
+      "4 wywołania",
+      "5 wywołań",
+      "11 wywołań",
+      "12 wywołań",
+      "14 wywołań",
+      "21 wywołań",
+      "22 wywołania",
+      "25 wywołań",
+      "104 wywołania",
+      "112 wywołań",
+    ]);
+    expect(plPlural(3, "a", "b", "c")).toBe("b");
   });
 });

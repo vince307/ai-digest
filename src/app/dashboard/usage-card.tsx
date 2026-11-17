@@ -1,5 +1,5 @@
 import { Card, StatTile } from "@/components/reading-desk/primitives";
-import { formatTokens, formatUsd, tokensOrDash, usdOrDash } from "@/lib/usage-format";
+import { countCalls, formatTokens, formatUsd, plPlural, tokensOrDash, usdOrDash } from "@/lib/usage-format";
 import type { UsageFigure, UsageStatus } from "../../core/status/usage";
 
 // DESIGN-GAP 18 (usage-metering, change.md): the board has no usage card. „Zużycie Claude” with three tiles (dziś,
@@ -21,7 +21,7 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 const figureDetail = (f: UsageFigure): string =>
-  `${f.calls} ${f.calls === 1 ? "wywołanie" : "wywołań"}${f.unmeasured > 0 ? `, ${f.unmeasured} bez pomiaru` : ""}`;
+  `${countCalls(f.calls)}${f.unmeasured > 0 ? `, ${f.unmeasured} bez pomiaru` : ""}`;
 
 /** Today's tokens of the day pool with the USD estimate; the dash stands for an unknown count. */
 function todayValue(today: { tokens: number; calls: number; unmeasured: number; pool: number | null }): string {
@@ -53,7 +53,7 @@ export function UsageCard({ usage }: { usage: UsageStatus }) {
           <StatTile
             label="Ostatni nocny przebieg"
             value={tokensOrDash(lastRun)}
-            detail={`${usdOrDash(lastRun)} · ${figureDetail(lastRun)}${lastRun.failed > 0 ? `, ${lastRun.failed} nieudanych` : ""}`}
+            detail={`${usdOrDash(lastRun)} · ${figureDetail(lastRun)}${lastRun.failed > 0 ? `, ${lastRun.failed} ${plPlural(lastRun.failed, "nieudane", "nieudane", "nieudanych")}` : ""}`}
           />
         ) : (
           <StatTile label="Ostatni nocny przebieg" value="—" detail="Brak wywołań" muted />
