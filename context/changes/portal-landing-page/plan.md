@@ -407,12 +407,12 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
 
 #### Automated
 
-- [x] 2.1 Build lists /landing static; logged-out / is 200 with no public/s-maxage Cache-Control
-- [x] 2.2 landing-imports.test.ts and ui-literals.test.ts green
-- [x] 2.3 Edited specs green: auth.setup, run-and-source-status.anon, portal-boundary.anon
-- [x] 2.4 Smoke 3100 new PASS lines; image built and image-smoke.sh ALL PASSED with the landing and /items lines
+- [x] 2.1 Build lists /landing static; logged-out / is 200 with no public/s-maxage Cache-Control — c4918f9
+- [x] 2.2 landing-imports.test.ts and ui-literals.test.ts green — c4918f9
+- [x] 2.3 Edited specs green: auth.setup, run-and-source-status.anon, portal-boundary.anon — c4918f9
+- [x] 2.4 Smoke 3100 new PASS lines; image built and image-smoke.sh ALL PASSED with the landing and /items lines — c4918f9
 - [ ] 2.5 Deliberate breaks: landing branch removed, session import, branch above signed-in — each red then restored
-- [x] 2.6 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 2.6 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — c4918f9
 
 #### Manual
 
