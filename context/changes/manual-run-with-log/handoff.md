@@ -13,8 +13,8 @@ The next agent must not lose the `[human]` row 5.10 or follow-ups 5–6. Wheneve
 |---|---|
 | Branch | `feat/manual-run-with-log`, cut from `main` at `f78356f`; `main` `e30c22d` was merged in as `5f16481` |
 | Commits | phases `0f3ff80`, `e303d23`, `5889aec`, `acde934`, `e62ecec`; review fix `dfda698`; review docs `c33de0f`; visual fix `8ccd948` (`fix(manual-run-with-log): sekcja mówi, czemu przyciski są wyłączone podczas przebiegu z harmonogramu`); this docs commit `docs(manual-run-with-log): bramka wizualna` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` (unchanged; `/10x-archive` sets it next) |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-17-landing-obs-s07-s08/run-log.md` |
+| `change.md` status | `archived` (ship step, 2026-11-17) |
 | `## Progress` rows remaining | 8 (`grep -c '^- \[ \]' plan.md`): 2.7 and 5.5 `[reviewer] (CI at ship)`; 2.8, 2.9, 5.6, 5.7, 5.9 and 5.10 `[human]`. Row 4.10 `[visual]` is ticked. |
 | Working tree | clean after the commit |
 
@@ -49,7 +49,7 @@ The next agent must not lose the `[human]` row 5.10 or follow-ups 5–6. Wheneve
 
 ## 4. Next command
 
-`/10x-archive manual-run-with-log`, then ship (no hosted db push: no migration).
+none — shipped
 
 ## 5. Open
 
@@ -77,6 +77,14 @@ The next agent must not lose the `[human]` row 5.10 or follow-ups 5–6. Wheneve
 - Follow-ups 1–9 are in `follow-ups/review-fixes.md`, each with a `Trigger:` line.
 
 ## 6. Autonomous decisions
+
+0. **Ship step: archived with 8 open Progress rows.** 2.7 and 5.5 are `[reviewer] (CI at ship)` and are ticked from the
+   CI logs after the push; 2.8, 2.9, 5.6, 5.7, 5.9 and 5.10 are `[human]` rows, a post-run checklist for the owner, not a
+   blocker. No SHA repointing: the branch is merged with `--merge`, so every Progress sha stays in `main` history.
+   Trigger restated: after the deploy the orchestrator reinstalls `deploy/` and enables `ai-digest-manual.path` in the
+   same sitting as the portal restart (owner's decision 2026-11-17, option 1; row 5.10, follow-ups 5–6).
+   - Would change: a reviewer row the CI log disproves (then BLOCKED).
+
 
 1. **Capture tool: Claude-in-Chrome for a live look, Playwright for the committed PNGs.**
    - Rejected: Chrome-only capture.
