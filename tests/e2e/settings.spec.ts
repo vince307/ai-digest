@@ -104,6 +104,18 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
   await expect(versions.getByRole("listitem")).toHaveCount(2);
   await expect(versions.getByRole("listitem").filter({ hasText: "Wersja 2" })).toContainText("aktywna");
 
+  // Over an unsaved edit the restore asks first: the focus lands on „Anuluj” (never on the replacing action) and
+  // „Anuluj” hands it back to the row's „Przywróć” (visual gate 6.4).
+  await editor.fill(`${second}\nniezapisane`);
+  const firstRow = versions.getByRole("listitem").filter({ hasText: "Wersja 1" });
+  await firstRow.getByRole("button", { name: "Przywróć" }).click();
+  await expect(firstRow).toContainText("Niezapisane zmiany w edytorze zostaną zastąpione.");
+  await expect(firstRow.getByRole("button", { name: "Anuluj" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(firstRow.getByRole("button", { name: "Przywróć", exact: true })).toBeFocused();
+  await editor.fill(second);
+  await expect(card).not.toContainText("niezapisane zmiany");
+
   // Restore the FIRST version (not the newest): the editor shows its text and a third version is active.
   await versions
     .getByRole("listitem")
@@ -119,6 +131,15 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
 
   await page.reload();
   await expect(videoCard(page).getByLabel("Treść promptu")).toHaveValue(first);
+
+  // The same question for the default over an unsaved edit: focus on „Anuluj”, back to „Przywróć domyślny”.
+  await videoCard(page).getByLabel("Treść promptu").fill(`${first}\nniezapisane`);
+  await videoCard(page).getByRole("button", { name: "Przywróć domyślny" }).click();
+  await expect(videoCard(page).getByRole("button", { name: "Anuluj" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(videoCard(page).getByRole("button", { name: "Przywróć domyślny", exact: true })).toBeFocused();
+  await videoCard(page).getByLabel("Treść promptu").fill(first);
+  await expect(videoCard(page)).not.toContainText("niezapisane zmiany");
 
   // The default: the built-in text is back and no saved version is the active one.
   await videoCard(page).getByRole("button", { name: "Przywróć domyślny" }).click();

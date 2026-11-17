@@ -100,7 +100,10 @@ export async function savePromptAction(_prev: SettingsFormState, data: FormData)
     journal("prompt", "refused", "invalid_input");
     return { tone: "warning", code: "invalid_input" };
   }
-  return finish("prompt", savePromptVersion(process.env, kind, field(data, "text")), "prompt_saved");
+  // A form submit sends a textarea's line breaks as CRLF (HTML form encoding); the editor, the built-in prompts and the
+  // engine all use LF, so the stored text would never equal the editor's again (visual gate 6.4).
+  const text = field(data, "text").replace(/\r\n?/g, "\n");
+  return finish("prompt", savePromptVersion(process.env, kind, text), "prompt_saved");
 }
 
 export async function restorePromptAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { resetPromptAction, savePromptAction } from "./actions";
@@ -11,7 +11,8 @@ import { VersionList } from "./version-list";
 
 // DESIGN-GAP: the kit's only hint is „Prompt editor takes the full form width, min-height 240px”, monospace (here the
 // `min-h-editor` token). Counter, „Zapisz prompt”, „Przywróć domyślny”, the versions block and the preview block are
-// chosen here (change.md DESIGN-GAP S-07 layout and copy).
+// chosen here (change.md DESIGN-GAP S-07 layout and copy). The unsaved-edit question focuses „Anuluj”, never the
+// replacing action, and „Anuluj” hands the focus back to „Przywróć domyślny”.
 export function PromptEditor({ view }: { view: PromptView }) {
   const { kind } = view;
   const [text, setText] = useState(view.text);
@@ -25,6 +26,8 @@ export function PromptEditor({ view }: { view: PromptView }) {
   const [saveState, saveAction, saving] = useActionState<SettingsFormState, FormData>(savePromptAction, null);
   const [resetState, resetAction] = useActionState<SettingsFormState, FormData>(resetPromptAction, null);
   const [askReset, setAskReset] = useState(false);
+  // „Przywróć domyślny” takes the focus back when it mounts again after „Anuluj”.
+  const refocusReset = useRef(false);
   const tooLong = text.length > view.maxChars;
   const empty = text.trim() === "";
   // Not `prompt-${kind}`: that is the Card id.
@@ -59,7 +62,18 @@ export function PromptEditor({ view }: { view: PromptView }) {
           {view.activeId !== "default" &&
             !askReset &&
             (dirty ? (
-              <Button type="button" variant="outline" className="min-h-11" onClick={() => setAskReset(true)}>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                ref={(el) => {
+                  if (el && refocusReset.current) {
+                    refocusReset.current = false;
+                    el.focus();
+                  }
+                }}
+                onClick={() => setAskReset(true)}
+              >
                 Przywróć domyślny
               </Button>
             ) : (
@@ -73,7 +87,16 @@ export function PromptEditor({ view }: { view: PromptView }) {
               <Button type="submit" form={`${fieldId}-reset`} variant="outline" className="min-h-11">
                 Przywróć domyślny mimo to
               </Button>
-              <Button type="button" variant="outline" className="min-h-11" onClick={() => setAskReset(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                autoFocus
+                onClick={() => {
+                  refocusReset.current = true;
+                  setAskReset(false);
+                }}
+              >
                 Anuluj
               </Button>
             </span>

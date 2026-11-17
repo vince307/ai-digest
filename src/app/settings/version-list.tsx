@@ -1,13 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { restorePromptAction } from "./actions";
 import { FormMessage } from "./form-message";
 import type { PromptKindView, SettingsFormState, VersionView } from "./types";
 
 // DESIGN-GAP: the kit has no version list. One row per saved version (date, origin, the active mark) with „Przywróć”;
-// over unsaved edits the restore asks inline first (change.md DESIGN-GAP S-07 layout and copy).
+// over unsaved edits the restore asks inline first (change.md DESIGN-GAP S-07 layout and copy). The question takes the
+// focus on „Anuluj” (never on the replacing action) and „Anuluj” hands it back to the row's „Przywróć”.
 export function VersionList({
   kind,
   versions,
@@ -20,6 +21,8 @@ export function VersionList({
 }) {
   const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(restorePromptAction, null);
   const [asking, setAsking] = useState<number | null>(null);
+  // The row whose „Przywróć” takes the focus back when it mounts again after „Anuluj”.
+  const refocus = useRef<number | null>(null);
 
   if (versions.length === 0) {
     return <p className="text-small text-text-muted">Brak zapisanych wersji. Obowiązuje wbudowany prompt.</p>;
@@ -52,13 +55,29 @@ export function VersionList({
                     size="sm"
                     variant="outline"
                     className="min-h-11"
-                    onClick={() => setAsking(null)}
+                    autoFocus
+                    onClick={() => {
+                      refocus.current = v.id;
+                      setAsking(null);
+                    }}
                   >
                     Anuluj
                   </Button>
                 </form>
               ) : dirty ? (
-                <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => setAsking(v.id)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11"
+                  ref={(el) => {
+                    if (el && refocus.current === v.id) {
+                      refocus.current = null;
+                      el.focus();
+                    }
+                  }}
+                  onClick={() => setAsking(v.id)}
+                >
                   Przywróć
                 </Button>
               ) : (

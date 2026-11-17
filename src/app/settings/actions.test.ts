@@ -79,6 +79,14 @@ describe("settings actions", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/settings");
   });
 
+  it("savePromptAction stores the form's CRLF line breaks as LF, the editor's and the engine's line ending", async () => {
+    expect(await savePromptAction(null, form({ kind: "summarise", text: "Linia 1\r\nLinia 2\rLinia 3\n" }))).toEqual({
+      tone: "ok",
+      code: "prompt_saved",
+    });
+    expect(state().versions.summarise[0]!.text).toBe("Linia 1\nLinia 2\nLinia 3\n");
+  });
+
   it("a refused prompt answers a reason word, journals it and writes nothing", async () => {
     expect(await savePromptAction(null, form({ kind: "summarise", text: "   " }))).toEqual({
       tone: "warning",
