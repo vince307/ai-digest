@@ -803,10 +803,10 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Automated
 
-- [ ] 3.1 Guards, adapter, operation, route, fake and ad-ops cases green (refusals create no file, shared budget, one query call, limit pause, Stop, 401/415/413/400)
-- [ ] 3.2 Deliberate breaks: beginPreview before runAvailability, countPreviewsSince dropped, adapter retry loop, route session check removed — each red then restored
-- [ ] 3.3 install-ops ALL PASSED; shellcheck clean
-- [ ] 3.4 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 3.1 Guards, adapter, operation, route, fake and ad-ops cases green (refusals create no file, shared budget, one query call, limit pause, Stop, 401/415/413/400) — 0dd2daa
+- [x] 3.2 Deliberate breaks: beginPreview before runAvailability, countPreviewsSince dropped, adapter retry loop, route session check removed — each red then restored — 0dd2daa
+- [x] 3.3 install-ops ALL PASSED; shellcheck clean — 0dd2daa
+- [x] 3.4 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — 0dd2daa
 
 #### Manual
 
