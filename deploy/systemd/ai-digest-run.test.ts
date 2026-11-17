@@ -19,6 +19,17 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/open";
 import { runBackup } from "../../src/core/run-backup";
+import {
+  ID_EXAMPLE,
+  LOG_MAX_BYTES,
+  REASONS,
+  REQUEST_NAME,
+  STATES,
+  STATE_FIXTURES,
+  logEndLine,
+  logStartLine,
+  truncationLine,
+} from "../manual-fixtures";
 import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
@@ -91,6 +102,7 @@ beforeAll(() => {
       '      prev="$a"',
       "    done",
       '    echo "STEP $step" >>"$STUB_LOG"',
+      '    if [[ -n "${STUB_REQ_WATCH:-}" ]]; then echo "REQ docker $([[ -e "$STUB_REQ_WATCH" ]] && echo present || echo absent) state=$([[ -e "$STUB_STATE_WATCH" ]] && echo present || echo absent)" >>"$STUB_LOG"; fi',
       '    if [[ -n "${STUB_MARKER_SRC:-}" && -f "$STUB_MARKER_SRC" ]]; then cp "$STUB_MARKER_SRC" "$STUB_DIR/marker-seen"; (stat -c %a "$STUB_MARKER_SRC" 2>/dev/null || stat -f %Lp "$STUB_MARKER_SRC") >"$STUB_DIR/marker-mode"; fi',
       '    if [[ -f "$STUB_DIR/envfiles.tmp" ]]; then',
       '      while IFS= read -r l; do echo "ENVFILE $step ${l#ENVFILE@@}" >>"$STUB_LOG"; done <"$STUB_DIR/envfiles.tmp"',
@@ -110,7 +122,10 @@ beforeAll(() => {
     ].join("\n"),
   );
   stub("sleep", 'echo "SLEEP $*" >>"$STUB_LOG"\nexit 0');
-  stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
+  stub(
+    "flock",
+    'echo "FLOCK $*" >>"$STUB_LOG"\nif [[ -n "${STUB_REQ_WATCH:-}" ]]; then echo "REQ flock $([[ -e "$STUB_REQ_WATCH" ]] && echo present || echo absent) state=$([[ -e "$STUB_STATE_WATCH" ]] && echo present || echo absent)" >>"$STUB_LOG"; fi\nexit "${STUB_FLOCK_EXIT:-0}"',
+  );
   stub(
     "timeout",
     'echo "TIMEOUT $*" >>"$STUB_LOG"\nif [[ "$1" == --kill-after=* ]]; then shift 2; else shift 1; fi\nexec "$@"',
@@ -135,7 +150,10 @@ beforeAll(() => {
       '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
       '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       '  show)',
+      '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
       '    case "$*" in',
+      // the manual window check: STUB_NEXT_<daily|friday|check|backup> is what the timer prints (empty = disabled)
+      '      *NextElapseUSecRealtime*) for a in "$@"; do case "$a" in ai-digest-*.timer) t="${a#ai-digest-}"; t="${t%.timer}"; v="STUB_NEXT_$t"; echo "${!v-}" ;; esac; done ;;',
       '      *ActiveState*) echo "${STUB_SHOW_ACTIVE-failed}" ;;',
       '      *Result*) echo "${STUB_SHOW_RESULT-exit-code}" ;;',
       '      *NRestarts*) echo "${STUB_SHOW_NRESTARTS-2}" ;;',
@@ -2164,5 +2182,397 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
       expect(r.code).toBe(1);
       expect(reasons(r)).toEqual(["portal"]);
     });
+  });
+});
+
+describe("ai-digest-run manual (a request name in, one engine step or one refusal out)", () => {
+  const NOW = 1700000000;
+  const HEX = "0123456789abcdef0123456789abcdef";
+  const ID = `${NOW}-${HEX}`;
+  const manual = () => join(appDir, "manual");
+  const requests = () => join(manual(), "requests");
+  const state = () => join(manual(), "state");
+  const fx = (name: string) => {
+    const f = STATE_FIXTURES.find((x) => x.name === name);
+    expect(f, `fixture ${name}`).toBeDefined();
+    return (f as (typeof STATE_FIXTURES)[number]).line;
+  };
+  const request = (kind = "fetch", epoch = NOW, hex = HEX) => {
+    writeFileSync(join(requests(), `${kind}.${epoch}-${hex}`), "");
+    return `${epoch}-${hex}`;
+  };
+  const stateOf = (id = ID) => readFileSync(join(state(), `${id}.state`), "utf8");
+  const env = (kind = "fetch", id = ID, extra: Record<string, string> = {}) => ({
+    STUB_EPOCH: String(NOW),
+    STUB_REQ_WATCH: join(requests(), `${kind}.${id}`),
+    STUB_STATE_WATCH: join(state(), `${id}.state`),
+    ...extra,
+  });
+  const argvStub = (name: string) => stub(name, `echo "ARGV ${name} $*" >>"$STUB_LOG"\nexec /usr/bin/${name} "$@"`);
+  const argvTools = ["sed", "awk", "grep", "tr", "cut", "head", "tail"];
+  const marker = () => join(appDir, "root", "data", "run-active");
+
+  beforeAll(() => {
+    for (const t of argvTools) if (existsSync(`/usr/bin/${t}`)) argvStub(t);
+  });
+  afterAll(() => {
+    for (const t of argvTools) rmSync(join(stubBin, t), { force: true });
+  });
+  beforeEach(() => {
+    mkdirSync(requests(), { recursive: true });
+    mkdirSync(state(), { recursive: true });
+    chmodSync(manual(), 0o755);
+    rmSync(join(dir, "marker-seen"), { force: true });
+  });
+
+  it("the fixtures are well formed", () => {
+    const re = new RegExp(REQUEST_NAME);
+    expect(re.test(`fetch.${ID_EXAMPLE}`)).toBe(true);
+    for (const f of STATE_FIXTURES) {
+      expect(STATES).toContain(f.state);
+      expect(f.line).toContain(`state=${f.state} `);
+      if (f.input.reason) expect(REASONS).toContain(f.input.reason);
+    }
+  });
+
+  it("fetch: runs `step fetch yes no 900 fetch`, the request is gone only after the running state exists", () => {
+    request("fetch");
+    const r = wrap(["manual"], env());
+    expect(r.code).toBe(0);
+    expect(r.steps).toEqual(["fetch"]);
+    expect(runFor(r, "fetch")).toContain("--env-file");
+    expect(r.log).toContain("TIMEOUT --kill-after=30 900 docker run");
+    expect(r.log).toContain("FLOCK -n");
+    // at flock time: request still there, no state yet; at docker time: the running state is there, request removed
+    expect(r.log).toContain("REQ flock present state=absent");
+    expect(r.log).toContain("REQ docker absent state=present");
+    expect(stateOf()).toBe(`${fx("fetch done (exit 0)")}\n`);
+    expect(readdirSync(requests())).toEqual([]);
+    expect(readFileSync(join(appDir, "last-manual-end"), "utf8").trim()).toBe(String(NOW));
+    const logLines = readFileSync(join(state(), `${ID}.log`), "utf8").split("\n").filter(Boolean);
+    expect(logLines[0]).toBe(logStartLine("fetch", ID));
+    expect(logLines).toContain("container fetch output");
+    expect(logLines[logLines.length - 1]).toBe(logEndLine("fetch", ID, 0));
+  });
+
+  it("build-digest: runs `step build-digest no no 300 build-digest` with no --env-file", () => {
+    const id = request("build-digest");
+    const r = wrap(["manual"], env("build-digest", id));
+    expect(r.code).toBe(0);
+    expect(r.steps).toEqual(["build-digest"]);
+    expect(runFor(r, "build-digest")).not.toContain("--env-file");
+    expect(r.log).toContain("TIMEOUT --kill-after=30 300 docker run");
+    expect(stateOf(id)).toBe(`id=${id} kind=build-digest state=done requested=${NOW} started=${NOW} ended=${NOW} exit=0 reason=-\n`);
+  });
+
+  it.each([
+    [1, "build-digest partial (exit 1)", "build-digest"],
+    [2, "fetch failed (exit 2)", "fetch"],
+    [124, "failed by timeout (exit 124)", "fetch"],
+    [137, "failed by timeout (exit 137)", "fetch"],
+  ])("engine exit %i is written as the %s state and the wrapper still exits 0", (rc, fixture, kind) => {
+    request(kind);
+    const r = wrap(["manual"], env(kind, ID, { [`STUB_EXIT_${kind.replace("-", "_")}`]: String(rc) }));
+    expect(r.code).toBe(0);
+    expect(stateOf()).toBe(`${fx(fixture).replace("kind=fetch", `kind=${kind}`).replace("kind=build-digest", `kind=${kind}`)}\n`);
+  });
+
+  const SOON = (min: number) => ({ STUB_NEXT_daily: `@${NOW + min * 60}` });
+  it.each<[string, string, Record<string, string>, string]>([
+    ["lock busy", "fetch", { STUB_FLOCK_EXIT: "1" }, "scheduled-run-active"],
+    ["a timer at now+19 min, fetch", "fetch", SOON(19), "schedule-soon"],
+    ["a timer at now+9 min, build-digest", "build-digest", SOON(9), "schedule-soon"],
+    ["systemctl failing", "fetch", { STUB_SYSTEMCTL_FAIL: "1" }, "schedule-unknown"],
+    ["a garbage timer value", "fetch", { STUB_NEXT_friday: "soon-ish" }, "schedule-unknown"],
+    ["a garbage service state", "fetch", { STUB_SHOW_ACTIVE: "banana" }, "schedule-unknown"],
+    ["a scheduled service activating", "fetch", { STUB_SHOW_ACTIVE: "activating" }, "scheduled-run-active"],
+    ["a scheduled service active", "build-digest", { STUB_SHOW_ACTIVE: "active" }, "scheduled-run-active"],
+  ])("refused: %s", (_name, kind, extra, reason) => {
+    const id = request(kind);
+    const r = wrap(["manual"], env(kind, id, extra));
+    expect(r.code).toBe(0);
+    expect(r.log).not.toContain("DOCKER run");
+    expect(r.steps).toEqual([]);
+    expect(stateOf(id)).toBe(`id=${id} kind=${kind} state=refused requested=${NOW} started=- ended=${NOW} exit=- reason=${reason}\n`);
+    expect(readdirSync(requests())).toEqual([]);
+    if (reason === "scheduled-run-active" && extra.STUB_FLOCK_EXIT) expect(r.log).toContain("FLOCK -n");
+  });
+
+  it("the fixture line of a refusal is the one the wrapper writes", () => {
+    request("fetch");
+    wrap(["manual"], env("fetch", ID, { STUB_SHOW_ACTIVE: "active" }));
+    expect(stateOf()).toBe(`${fx("refused: scheduled-run-active")}\n`);
+    request("fetch");
+    wrap(["manual"], env("fetch", ID, SOON(19)));
+    expect(stateOf()).toBe(`${fx("refused: schedule-soon")}\n`);
+  });
+
+  it.each([
+    ["fetch", 21, "fetch"],
+    ["build-digest", 11, "build-digest"],
+    ["fetch", 0, "fetch"],
+  ])("%s with the next timer at now+%i min (or disabled) runs", (kind, min, step) => {
+    const id = request(kind);
+    const extra = min === 0 ? {} : SOON(min);
+    const r = wrap(["manual"], env(kind, id, extra));
+    expect(r.steps).toEqual([step]);
+  });
+
+  it("cooldown: 299 s since the last manual end refuses, 301 s runs", () => {
+    request("fetch");
+    writeFileSync(join(appDir, "last-manual-end"), `${NOW - 299}\n`);
+    const a = wrap(["manual"], env());
+    expect(a.steps).toEqual([]);
+    expect(stateOf()).toBe(`${fx("refused: cooldown")}\n`);
+    request("fetch");
+    writeFileSync(join(appDir, "last-manual-end"), `${NOW - 301}\n`);
+    expect(wrap(["manual"], env()).steps).toEqual(["fetch"]);
+  });
+
+  it("stale: a request 121 s old or 61 s in the future is refused, 119 s old runs", () => {
+    for (const [offset, refused] of [
+      [-121, true],
+      [61, true],
+      [-119, false],
+    ] as const) {
+      rmSync(state(), { recursive: true, force: true });
+      mkdirSync(state());
+      const id = request("fetch", NOW + offset);
+      const r = wrap(["manual"], env("fetch", id));
+      expect(r.steps.length, `offset ${offset}`).toBe(refused ? 0 : 1);
+      expect(stateOf(id)).toContain(refused ? `state=refused requested=${NOW + offset} started=- ended=${NOW} exit=- reason=stale` : "state=done");
+    }
+  });
+
+  it("two valid names: the oldest runs, the other is removed with no state file and counted in one summary line", () => {
+    const old = request("fetch", NOW - 5, "a".repeat(32));
+    const newer = request("build-digest", NOW - 1, "b".repeat(32));
+    const r = wrap(["manual"], env("fetch", old));
+    expect(r.steps).toEqual(["fetch"]);
+    expect(existsSync(join(state(), `${newer}.state`))).toBe(false);
+    expect(readdirSync(requests())).toEqual([]);
+    expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=manual removed="))).toEqual([
+      "run: mode=manual removed=1 invalid=0 duplicate=1",
+    ]);
+  });
+
+  it("a die after the pick (the image is missing) writes failed reason=wrapper, exits 3 and removes the request", () => {
+    request("fetch");
+    const r = wrap(["manual"], env("fetch", ID, { STUB_IMAGE_MISSING: "1" }));
+    expect(r.code).toBe(3);
+    expect(r.steps).toEqual([]);
+    expect(stateOf()).toBe(`${fx("failed by the wrapper before the engine ran")}\n`);
+    expect(readdirSync(requests())).toEqual([]);
+  });
+
+  it("a mktemp failure inside step writes failed reason=wrapper after running, exits 3, removes the request", () => {
+    request("fetch");
+    const r = wrap(["manual"], env("fetch", ID, { STUB_MKTEMP_FAIL: "1" }));
+    expect(r.code).toBe(3);
+    expect(stateOf()).toBe(`${fx("failed by the wrapper after running")}\n`);
+    expect(readdirSync(requests())).toEqual([]);
+  });
+
+  it("alert accepts ai-digest-manual.service and usage lists manual", () => {
+    const a = wrap(["alert", "ai-digest-manual.service"]);
+    expect(a.err).not.toContain("unknown unit");
+    expect(a.out).not.toContain("unknown unit");
+    expect(a.code).toBe(0);
+    expect(wrap([]).err).toContain("manual");
+    expect(wrap(["manual", "x"]).code).toBe(2);
+  });
+
+  it("empty requests/ exits 0 and writes nothing", () => {
+    const r = wrap(["manual"], env());
+    expect(r.code).toBe(0);
+    expect(r.log).not.toContain("DOCKER run");
+    expect(readdirSync(state())).toEqual([]);
+  });
+
+  describe("hostile intake", () => {
+    it.each([
+      ["a wrong kind", `send.${ID}`],
+      ["a short hex", `fetch.${NOW}-${HEX.slice(1)}`],
+      ["an uppercase hex", `fetch.${NOW}-${HEX.toUpperCase()}`],
+      ["a trailing newline", `fetch.${ID}\n`],
+      ["a trailing space", `fetch.${ID} `],
+      ["a short epoch", `fetch.${NOW - 1_000_000_000}-${HEX}`],
+      ["a dotted name", "x..y"],
+    ])("%s is removed, never run, nothing is written for it", (_n, name) => {
+      writeFileSync(join(requests(), name), "");
+      const r = wrap(["manual"], env());
+      expect(r.code).toBe(0);
+      expect(r.log).not.toContain("DOCKER run");
+      expect(readdirSync(requests())).toEqual([]);
+      expect(readdirSync(state())).toEqual([]);
+      expect(r.out).toContain("run: mode=manual removed=1 invalid=1 duplicate=0");
+    });
+
+    it("a symlink with a valid name is removed, its target is left alone and never run", () => {
+      const target = join(dir, "symlink-target");
+      writeFileSync(target, "keep");
+      symlinkSync(target, join(requests(), `fetch.${ID}`));
+      const r = wrap(["manual"], env());
+      expect(r.code).toBe(0);
+      expect(r.log).not.toContain("DOCKER run");
+      expect(readdirSync(requests())).toEqual([]);
+      expect(readFileSync(target, "utf8")).toBe("keep");
+      expect(readdirSync(state())).toEqual([]);
+    });
+
+    it("a hostile name next to a valid request: the valid one runs", () => {
+      writeFileSync(join(requests(), "junk"), "");
+      request("fetch");
+      const r = wrap(["manual"], env());
+      expect(r.steps).toEqual(["fetch"]);
+    });
+
+    it("a directory entry exits 3 with request=invalid type=directory, never descended", () => {
+      mkdirSync(join(requests(), `fetch.${ID}`));
+      writeFileSync(join(requests(), `fetch.${ID}`, "inner"), "");
+      const r = wrap(["manual"], env());
+      expect(r.code).toBe(3);
+      expect(r.out).toContain("run: mode=manual request=invalid type=directory");
+      expect(existsSync(join(requests(), `fetch.${ID}`, "inner"))).toBe(true);
+      expect(r.log).not.toContain("DOCKER run");
+    });
+
+    it("requests/ as a symlink, manual/ group-writable, state/ missing or a not-owned tree: exit 3, no docker call", () => {
+      const cases: Array<[string, () => void, Record<string, string>]> = [
+        [
+          "requests symlink",
+          () => {
+            rmSync(requests(), { recursive: true });
+            const elsewhere = mkdtempSync(join(dir, "elsewhere-"));
+            symlinkSync(elsewhere, requests());
+          },
+          {},
+        ],
+        ["manual group-writable", () => chmodSync(manual(), 0o775), {}],
+        ["state missing", () => rmSync(state(), { recursive: true }), {}],
+        ["manual not owned", () => undefined, { STUB_FIND_NOT_OWNED: "1" }],
+      ];
+      for (const [name, arrange, extra] of cases) {
+        rmSync(manual(), { recursive: true, force: true });
+        mkdirSync(requests(), { recursive: true });
+        mkdirSync(state());
+        chmodSync(manual(), 0o755);
+        arrange();
+        const r = wrap(["manual"], { STUB_EPOCH: String(NOW), ...extra });
+        expect(r.code, name).toBe(3);
+        expect(r.log, name).not.toContain("DOCKER run");
+      }
+    });
+  });
+
+  describe("the log", () => {
+    const SECRET = "top-secret-mail-pass";
+    const QUOTED = "quotedsecretvalue99";
+    const readLog = () => readFileSync(join(state(), `${ID}.log`), "utf8");
+
+    it("400 lines at most: 401 output lines give 400 and one truncation line", () => {
+      request("fetch");
+      const out = Array.from({ length: 400 }, (_, i) => `line ${i + 2}`).join("\n") + "\n";
+      wrap(["manual"], env("fetch", ID, { STUB_OUT_fetch: out }));
+      const lines = readLog().split("\n").filter(Boolean);
+      expect(lines).toHaveLength(1 + 400 + 1 + 1);
+      expect(lines[401]).toBe(truncationLine(401));
+      expect(lines[0]).toBe(logStartLine("fetch", ID));
+      expect(lines[402]).toBe(logEndLine("fetch", ID, 0));
+    });
+
+    it("64 KiB at most, even when a secret sits on the line the cut falls in; the secret never reaches any output", () => {
+      writeFileSync(join(appDir, "secrets.env"), `${SECRETS_MARK}\nAPI_KEY="${QUOTED}"\n# comment=notasecretvalue\n`);
+      request("fetch");
+      const filler = "x".repeat(1000);
+      const lines = Array.from({ length: 100 }, (_, i) => (i >= 62 && i <= 68 ? `${filler.slice(0, 900)} ${SECRET} ${QUOTED}` : filler));
+      const r = wrap(["manual"], env("fetch", ID, { STUB_OUT_fetch: `${lines.join("\n")}\n` }));
+      const text = readLog();
+      expect(statSync(join(state(), `${ID}.log`)).size).toBeLessThanOrEqual(LOG_MAX_BYTES);
+      expect(text).toContain("log: truncated lines=101");
+      for (const where of [text, stateOf(), r.out, r.err, r.log]) {
+        expect(where).not.toContain(SECRET);
+        expect(where).not.toContain(QUOTED);
+      }
+    });
+
+    it("masks secret values, also split by an ANSI escape, and hides URL userinfo; strips control bytes", () => {
+      writeFileSync(join(appDir, "secrets.env"), `${SECRETS_MARK}\nAPI_KEY="${QUOTED}"\n`);
+      request("fetch");
+      const out = [
+        `leak ${SECRET} end`,
+        `quoted ${QUOTED}`,
+        "split top-secret\\033[0m-mail-pass",
+        "url https://u:p@h.example/x",
+        "ctl a\\033[31mred\\033[0m\\007\\000b\\tc",
+      ].join("\\n");
+      const r = wrap(["manual"], env("fetch", ID, { STUB_OUT_fetch: `${out}\\n` }));
+      const text = readLog();
+      expect(text).toContain("leak *** end");
+      expect(text).toContain("quoted ***");
+      expect(text).toContain("split ***");
+      expect(text).toContain("https://***@h.example/x");
+      expect(text).toContain("ctl aredb\tc");
+      for (const where of [text, stateOf(), r.out, r.err, r.log]) {
+        expect(where).not.toContain(SECRET);
+        expect(where).not.toContain(QUOTED);
+        expect(where).not.toContain("u:p@");
+      }
+      // the value is never an argument of a helper process (the argv stubs log them into STUB_LOG, i.e. r.log)
+      expect(r.log).toContain("ARGV sed");
+    });
+  });
+
+  it("retention: 12 runs keep the newest 10 state/log pairs", () => {
+    for (let i = 1; i <= 11; i++) {
+      const id = `${NOW - 100000 + i}-${String(i).padStart(32, "0")}`;
+      writeFileSync(join(state(), `${id}.state`), "x\n");
+      writeFileSync(join(state(), `${id}.log`), "x\n");
+    }
+    request("fetch");
+    wrap(["manual"], env());
+    const names = readdirSync(state()).sort();
+    expect(names.filter((n) => n.endsWith(".state"))).toHaveLength(10);
+    expect(names.filter((n) => n.endsWith(".log"))).toHaveLength(10);
+    expect(names).toContain(`${ID}.state`);
+    expect(names.some((n) => n.startsWith(`${NOW - 100000 + 1}-`))).toBe(false);
+    expect(names.some((n) => n.startsWith(`${NOW - 100000 + 2}-`))).toBe(false);
+    expect(names.some((n) => n.startsWith(`${NOW - 100000 + 3}-`))).toBe(true);
+  });
+
+  describe("run-active", () => {
+    it("a manual run never creates run-active, whether it runs or is refused", () => {
+      request("fetch");
+      wrap(["manual"], env("fetch", ID, { STUB_MARKER_SRC: marker() }));
+      expect(existsSync(join(dir, "marker-seen"))).toBe(false);
+      expect(existsSync(marker())).toBe(false);
+      request("fetch");
+      wrap(["manual"], env("fetch", ID, { STUB_FLOCK_EXIT: "1", STUB_MARKER_SRC: marker() }));
+      expect(existsSync(marker())).toBe(false);
+    });
+
+    it("a run-active written beforehand by another mode is still there after it", () => {
+      writeFileSync(marker(), "mode=daily started=1699999000\n");
+      request("fetch");
+      wrap(["manual"], env());
+      expect(readFileSync(marker(), "utf8")).toBe("mode=daily started=1699999000\n");
+      request("fetch");
+      wrap(["manual"], env("fetch", ID, { STUB_FLOCK_EXIT: "1" }));
+      expect(readFileSync(marker(), "utf8")).toBe("mode=daily started=1699999000\n");
+    });
+
+    it("lock_nowait sweeps leftovers like lock", () => {
+      writeFileSync(join(appDir, ".run-out.x"), "leftover");
+      request("fetch");
+      wrap(["manual"], env());
+      expect(existsSync(join(appDir, ".run-out.x"))).toBe(false);
+    });
+  });
+
+  it("record-run is never called for manual", () => {
+    request("fetch");
+    const r = wrap(["manual"], env());
+    expect(r.record).toBeUndefined();
+    expect(r.log).not.toContain("STEP record-run");
   });
 });

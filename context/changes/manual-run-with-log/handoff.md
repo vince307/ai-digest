@@ -1,83 +1,64 @@
 # Handoff — `manual-run-with-log` (slice S-08)
 
-Written by `/10x-plan-review manual-run-with-log` (run 2026-11-17-landing-obs-s07-s08), a fresh review after `main`
-was merged as `5f16481`. Verdict **PROCEED**: change.md drift D1–D12 are folded into `plan.md`, which is now the only
-input a phase agent needs. Do not build a `state/scheduled` marker and do not let `mode_manual` write
-`root/data/run-active`: the scheduled run is read from the wrapper's existing marker through `runActiveMarker`, moved in
-P3 to `src/core/status/run-active.ts`.
+Written by `/10x-tdd manual-run-with-log phase 1` (run 2026-11-17-landing-obs-s07-s08). Phase 1 (wrapper `manual` mode and
+the shared grammar) is built test-first and committed; phases 2–5 are untouched. Do not let `mode_manual` write
+`root/data/run-active` and do not add a `state/scheduled` marker (plan decision 1): the unit and installer wiring is phase 2.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/manual-run-with-log`, cut from `main` at `f78356f`; `main` `e30c22d` merged in as `5f16481` |
-| Commits | 5 docs commits + the merge `5f16481` + `6850781` (refresh) + this step's docs commit |
+| Commits | docs commits + merge `5f16481` + `6850781` + `b3b6554` + the phase 1 commit (`test(manual-run-with-log): … (p1)`) + a docs commit with this handoff and the sha suffixes |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed`, `updated: 2026-11-17` |
-| `## Progress` rows remaining | 42 (`grep -c '^- \[ \]' plan.md`; 4.11 and 5.8 closed by the owner 2026-11-14) |
-| Working tree | clean after the commit |
+| `change.md` status | `plan_reviewed` (unchanged by this step) |
+| `## Progress` rows remaining | 36 (`grep -c '^- \[ \]' plan.md`); phase 1 rows 1.1–1.6 ticked, 1.7 is `[reviewer]` |
+| Working tree | clean after the commits |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/manual-run-with-log/reviews/plan-review-2026-11-17.md` | New review: 6 CRITICAL, 4 WARNING, 2 OBSERVATION, all fixed or accepted; D1–D12 disposition table; follow-up table; `VERDICT: PROCEED` |
-| `context/changes/manual-run-with-log/plan.md` | Edited in place: Current State re-grounded (wrapper `lock`/`write_marker`, `runActiveMarker`, per-mode `cmd_runs`, 23 client files, Playwright project chain, tokens, § 17 live); `state/scheduled` removed, `lock_nowait`, `runActiveMarker` move with `started`; P2 `cmd_runs` contract rewritten (+ OB-119, F4 `docker:` heads, follow-up closures), `portal: start … manual=`; P3 parity test moved to `src/core/manual/pickup-parity.test.ts`; P4 `text-mono`, own `role="status"`, `stale` copy, `loginRedirectUrl`, `manual-imports.test.ts`, scope from merge base, AGENTS.md list; P5 own Playwright project `manual` after `usage`; decisions 7, 9, 10 rewritten, 17–19 added; Known risks updated; Progress titles 1.4, 2.6, 2.8, 3.2, 3.3, 3.7, 4.3, 4.4, 4.6, 4.8, 4.10, 5.4 aligned |
-| `context/changes/manual-run-with-log/plan-brief.md` | Five rows aligned (enabling, scheduled-run visibility, scope, phases 1 and 3) |
-| `context/changes/manual-run-with-log/change.md` | Autonomous decision 13 (drift folded) |
+| `deploy/manual-fixtures.ts` | New shared grammar: `REQUEST_NAME`, `KINDS`, `STATES`, `REASONS`, `STATE_FIXTURES` (every state and reason; one clock instant 1700000000 because the test stubs `date`), `truncationLine`, `logStartLine`, `logEndLine`, `LOG_MAX_LINES/BYTES` |
+| `deploy/systemd/ai-digest-run.sh` | `mode_manual` and helpers (`manual_write_state`, `manual_finish`, `manual_abort`, `manual_refuse`, `manual_mask_cut`, `manual_log`, `manual_prune`), `lock_sweep` split out of `lock`, new `lock_nowait`, `step` sends a manual step's output to the capture file only (fd 7) and calls `manual_log`, `die`/`cleanup` call `manual_abort`, `mode_alert` allowlist and `usage` gain `manual`/`ai-digest-manual.service`, header documents the mode |
+| `deploy/systemd/ai-digest-run.test.ts` | Stubs extended (`systemctl show` timers via `STUB_NEXT_<timer>`, `STUB_SYSTEMCTL_FAIL`, `STUB_REQ_WATCH`/`STUB_STATE_WATCH` request-vs-state recording in the `docker run` and `flock` stubs); new `describe("ai-digest-run manual …")` with 45 cases (intake, refusals, exits, hostile names, tree checks, log bounds, masking, retention, run-active, record-run) |
+| `context/changes/manual-run-with-log/plan.md` | Progress rows 1.1–1.6 ticked with the commit sha |
 | `context/changes/manual-run-with-log/handoff.md` | This file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/manual-run-with-log` |
-| `deploy/systemd/ai-digest-run.sh` `lock`, `write_marker`, `cleanup` | `lock` = `flock -w` → `die "lock busy"` + sweep + `write_marker` (`root/data/run-active`); confirms D1/D2 |
-| `src/core/chat/guards.ts` `runActiveMarker`, `STALE_AGE_MS` | returns `{ mode }` only; no `manual` entry; chat copy „biegnie przebieg z harmonogramu” (`status-copy.ts`, `availability-copy.ts`) → F1 |
-| `deploy/ops/ad-ops-root` `cmd_runs` | per-mode `spec` loop, `sed -nE` head allowlist without `run_active=`/`manual_request` → F2 |
-| `playwright.config.ts`, `tests/e2e/item-chat.spec.ts` | `chromium → share → settings → usage`; item-chat writes `run-active` → F5 |
-| `vitest.config.ts` `include` | no `tests/**` → F7 |
-| `src/app/globals.css` | `--text-mono: 0.8125rem` exists → F4 fix |
-| `.ci-local/e30c22d7f0eab58a52eb2412637eda68faeada11/*.log` | `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer`, `PASS: portal engine root read-only, data writable`, `ALL PASSED`, `✓ Compiled successfully`, `Test Files 150 passed (150)` — re-cited in plan |
-| Progress↔criteria script (python over plan.md) | P1 6+1, P2 5+4, P3 6+1, P4 9+3, P5 3+6 match; one `## Progress`; 0 checkboxes outside it; drivers tdd/impl/tdd/impl/e2e, e2e gate no/no/no/yes/yes |
-| Local gate | not run: docs-only step (contract baseline after S-07 inherited, unverified) |
-| Deliberate break | none: no test written |
+| RED (first run, wrapper without `manual`) | `vitest run deploy/systemd/ai-digest-run.test.ts -t manual`: 41 failed, first quoted assertion `AssertionError: expected 2 to be +0` (the wrapper answered usage exit 2 for `manual`); `deploy/manual-fixtures.ts` already existed, so not a missing-module failure |
+| GREEN | `vitest run deploy/systemd`: 301 passed (baseline 256, +45); `vitest run deploy`: 670 passed |
+| Full suite (sandbox off) | `vitest run --passWithNoTests`: 150 files, 2926 passed (+45 from this phase; main baseline 2852 + 2 skipped before later docker-space tests, not re-measured here) |
+| lint / format / typecheck / build / smoke | `pnpm lint` OK, `pnpm format:check` OK, `next typegen` + `tsc --noEmit` OK (after typing the refusal table), `pnpm build` OK, `portal-local.sh smoke 3100` ok |
+| Shellcheck v0.11.0 over the repo list | rc 0 (one SC1010 on `0) state=done` fixed by quoting) |
+| E2E | skipped: the phase says `Full e2e in phase gate: no`; impl-review and CI run the full suite |
+| Existing wrapper cases | all 256 pre-existing cases pass unchanged (stub additions are inert without `STUB_*` manual variables); outputs of the other modes untouched |
+| Deliberate break 1 | `lock_nowait` `flock -n` to `flock -w 5`: red on `expected … to contain 'FLOCK -n'` (2 cases); restored |
+| Deliberate break 2 | masking loop emptied (`for v in;`): red on `not to contain 'top-secret-mail-pass'` and `to contain 'leak *** end'`; restored. Meta-check: the failing text is the LOG FILE (`<id>.log`), because a manual step's raw output no longer reaches stdout (fd 7), so the break is proven through the file, not only stdout |
+| Deliberate break 3 | the symlink branch disabled (`-f` follows the link): red on `not to contain 'DOCKER run'`; restored. Meta-check: this proves the `-L` check before `-f`; the `find -P` itself is only exercised through the same case (a glob variant is impossible under `set -f`, so the plan's "glob" wording was realised as "symlink followed") |
+| Deliberate break 4 | `lock_nowait` calling `write_marker`: red on `expected true to be false` (run-active cases, 2); restored |
+| Hooks | no hook output to fix at the commit |
 
 ## 4. Next command
 
-`/10x-tdd manual-run-with-log phase 1`
+`/10x-implement manual-run-with-log phase 2`
 
 ## 5. Open
 
-- **`[human]` checklist (Progress):** 2.8 install `deploy/` and enable `ai-digest-manual.path` (§ 17 backups on);
-  2.9 `systemctl show --timestamp=unix` prints `@<epoch>`; 4.10 `[visual]` (run step); 5.6 one live fetch and build;
-  5.7 refusal against a running timer; 5.9 test-plan refresh.
-- **PROVABLE IN RUN: no** stands (units installed by the maintainer).
-- **Follow-ups handled by the plan:** run-and-source-status #3 (P4 § 4) and #8 (P2 § 4); portal-audit-fixes F4 and
-  chat-share-obs-fixes OB-119 (P2 § 4 `cmd_runs`); portal-backup-watch #4 (P2 § 4, closed in substance). Deferred:
-  filters-prompts-model #13 (fix lives in `src/app/settings/settings-props.ts`).
-- **Risks:** chat stays available during a manual run (plan decision 9); the portal can write the `run-active` it
-  reads (display only); backups not re-observed in this step (check `backup=` at ship).
-- **New copy:** `stale` refusal „żądanie czekało zbyt długo na serwer” (P4 `manual-copy.ts`), riding on the owner's
-  4.11 acceptance of DESIGN-GAP 1.
+- **`[reviewer]` 1.7** (not mine): no request file opened, read, sourced or passed; root writes only in `state/` or `$APP_DIR`; only two kinds; no secret value reachable. Reviewer hint: `step` for `manual` redirects tee to fd 7 (`/dev/null`), the capture file `.run-out.*` (root, 0600, removed by `step`/`cleanup`) holds the raw output.
+- **Phase 2 must know:** the unit has no `SuccessExitStatus=`; `ai-digest-manual.service` is already accepted by `mode_alert`; the wrapper reads `$APP_DIR/manual/{requests,state}` and writes `$APP_DIR/last-manual-end`; `systemctl show --timestamp=unix -P NextElapseUSecRealtime` output `@<epoch>` is plan row 2.9 `[human]`.
+- Behaviour choices worth a glance in P2/review: a directory entry in `requests/` is exit 3 on every pass (blocks later requests until the maintainer removes it); a SIGTERM during a manual step does not run the EXIT trap in every shell (unit timeout leaves the request until the portal's own "stale" view).
+- Other `[human]` rows (2.8, 2.9, 4.10, 5.6, 5.7, 5.9) and follow-ups: unchanged from the previous handoff (`follow-ups/review-fixes.md`).
 
 ## 6. Autonomous decisions
 
-1. **Manual run does not write `run-active`** (overrides change.md D1's suggestion). Why: chat copy names a scheduled
-   run, `fetch`/`build-digest` make no Claude call, no new stale entry. Rejected: `lock()` for `manual`. Would change:
-   the owner wanting chat paused during manual runs.
-2. **No `QUIET_WINDOWS` pre-disable in the portal** (D2 optional). Why: a second copy of the window rule; root's
-   `schedule-soon` refusal shows the reason. Would change: owner finding the refusal round-trip annoying.
-3. **Five phases kept, drivers unchanged.** Why: every drift is a substitution inside a phase; the `runActiveMarker`
-   move fits P3 (led by its new `started` case). Rejected: a sixth phase for the move. Would change: P3's agent
-   running out of budget.
-4. **Own Playwright project `manual` after `usage`** (D7). Why: the repo's pattern for state-mutating specs; avoids
-   item-chat's marker. Would change: none.
-5. **Parity test in `src/core/manual/`, not `tests/e2e/support/`.** Why: Vitest's `include` and Playwright's default
-   `testMatch`. Would change: `vitest.config.ts` gaining `tests/**`.
-6. **portal-audit-fixes F4 taken** (fixed `docker:` heads). Why: its trigger fires on this `cmd_runs` edit and the fix
-   is one sed branch plus two cases. Would change: the maintainer needing the text after the head in `ssh ad-ops runs`.
-7. **No readiness line; `manual=<mounted|absent>` on `portal: start`** (D11). Why: three readiness parsers untouched.
-   Would change: the maintainer wanting the state in `ssh ad-ops status`.
-8. **Triage in place, no AskUserQuestion** (contract rule 1): every CRITICAL fixed, every WARNING obvious and fixed,
-   O2 accepted as a Known risk. Would change: none.
+1. **Mixed phase / manual gate / commit message / next phase:** no scaffolding was done inline; the whole phase is TDD'able. Chose to commit the planned set only (fixtures, wrapper, wrapper test, plan rows) and stop. Would change: a second dirty path appearing.
+2. **Fixture clock is one instant (1700000000).** Why: the wrapper test stubs `date` to a constant, so requested, started and ended are equal and the fixture lines can be compared byte for byte. Rejected: a builder function in the fixtures (a second formatter to keep in sync). Would change: P3's parser tests wanting varied epochs (they can add cases).
+3. **`manual` step output kept off stdout** (fd 7 to `/dev/null`, masked copy only in `<id>.log`). Why: the plan says no secret value reaches stdout/journal and the masking runs on the capture file. Rejected: tee to stdout then mask (journal would carry it). Would change: the maintainer wanting the manual step visible in the journal (add the masked log lines to stdout).
+4. **State writes use `$d/.tmp.$$` + `mv`, not `mktemp`.** Why: a `mktemp` failure inside `step` must still leave a terminal `failed reason=wrapper` state. Would change: none.
+5. **Window boundary `<=`:** a timer exactly 20 min (fetch) or 10 min (build-digest) away refuses `schedule-soon`; a past `NextElapse` also refuses. Rejected: `<`. Would change: the owner wanting the exact boundary to run.
+6. **Per-line cap 2000 bytes and a 256-byte headroom under 64 KiB** for the truncation line and end line; lines are cut after masking. Would change: P4's log pane needing longer lines.
+7. **Plan break 3 wording ("`find -P` replaced by a glob")** realised as disabling the symlink branch, because the script runs with `set -f` (no glob possible). Recorded in §3; would change: none.
