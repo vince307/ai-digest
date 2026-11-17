@@ -902,12 +902,12 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 
 #### Automated
 
-- [ ] 3.1 Red first: new manual and fixture cases fail on an assertion; other files pass
-- [ ] 3.2 Green: vitest src/core/manual, status, chat, settings and deploy/manual-fixtures.test.ts pass
-- [ ] 3.3 Green: vitest pickup-parity.test.ts passes (pickup lines equal the fixtures; readManualStatus reads them)
-- [ ] 3.4 No mkdir/rm/unlink and no Next import in src/core/manual
-- [ ] 3.5 Deliberate breaks (pending check dropped, unknown reason accepted, running stale bound removed) go red and are restored; meta-check recorded
-- [ ] 3.6 Local gate green without e2e (baseline + delta)
+- [x] 3.1 Red first: new manual and fixture cases fail on an assertion; other files pass — 5889aec
+- [x] 3.2 Green: vitest src/core/manual, status, chat, settings and deploy/manual-fixtures.test.ts pass — 5889aec
+- [x] 3.3 Green: vitest pickup-parity.test.ts passes (pickup lines equal the fixtures; readManualStatus reads them) — 5889aec
+- [x] 3.4 No mkdir/rm/unlink and no Next import in src/core/manual — 5889aec
+- [x] 3.5 Deliberate breaks (pending check dropped, unknown reason accepted, running stale bound removed) go red and are restored; meta-check recorded — 5889aec
+- [x] 3.6 Local gate green without e2e (baseline + delta) — 5889aec
 
 #### Manual
 

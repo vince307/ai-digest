@@ -1,65 +1,63 @@
 # Handoff — `manual-run-with-log` (slice S-08)
 
-Written by `/10x-implement manual-run-with-log phase 2` (run 2026-11-17-landing-obs-s07-s08). Phases 1 and 2 are committed; phases 3–5 are untouched. Phase 2 wired the units, installer, portal mounts, `ssh ad-ops runs` and runbook § 18; nothing was installed or enabled anywhere.
+Written by `/10x-tdd manual-run-with-log phase 3` (run 2026-11-17-landing-obs-s07-s08). Phases 1–3 are committed; phases 4–5 are untouched. Phase 3 is the portal core only (no UI, no route); the next agent must not give the dashboard any path that creates a directory or removes a file under `manual/`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/manual-run-with-log`, cut from `main` at `f78356f`; `main` `e30c22d` merged in as `5f16481` |
-| Commits | docs commits + merge `5f16481` + phase 1 `0f3ff80` + phase 2 `e303d23` (`feat(manual-run-with-log): … (p2)`) + a docs commit with the sha suffixes and this handoff |
+| Commits | phase 1 `0f3ff80`, phase 2 `e303d23`, phase 3 `5889aec` (`feat(manual-run-with-log): … (p3)`), plus docs commits with sha suffixes and this handoff |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged by this step) |
-| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`); phase 2 rows 2.1–2.5 ticked; 2.6, 2.7 `[reviewer]`, 2.8, 2.9 `[human]` |
+| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`); phase 3 rows 3.1–3.6 ticked, 3.7 is `[reviewer]` |
 | Working tree | clean after the commits |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/systemd/ai-digest-manual.path`, `ai-digest-manual.service` | New pair: `DirectoryNotEmpty=/opt/ai-digest/manual/requests`, `TriggerLimitIntervalSec=60`, `TriggerLimitBurst=5`, `WantedBy=paths.target`; oneshot `ai-digest-run manual`, no `SuccessExitStatus=`, `TimeoutStartSec=25min`, `OnFailure` alert |
-| `deploy/ops/install-ops.sh` | `UNITS` has twelve entries; creates `manual/` (root 755), `manual/requests` (1000:1000 700), `manual/state` (root 755); `ensure_dir` now accepts a numeric `uid:gid` as the owner (uid 1000 has a name on some hosts) |
-| `deploy/ops/install-ops.test.sh` | Unit list and `systemd-analyze verify` list gain the pair; owner checks (numeric for requests); three `PASS: manual intake: …` cases on real `flock`, `find`, `rm`, stub `docker`/`systemctl` |
-| `deploy/systemd/ai-digest-run.sh` | `PORTAL_FLAGS` gains `-e AI_DIGEST_MANUAL_DIR=/srv/manual` (appended last); `mode_portal` mounts `manual:/srv/manual:ro` and `manual/requests:/srv/manual/requests` only for a root-owned real `manual/` with a real `requests/` (symlinked `manual/` is exit 3); start line `portal: start tag=<sha> manual=<mounted\|absent>` |
-| `scripts/image-smoke.sh` | `portal_flags` parity, a manual mount tree, `PASS: portal manual requests writable, state read-only` (not run locally, see §3) |
-| `deploy/ops/ad-ops-root` | `manual:10` tail; heads `manual_request` and `run_active=`; `docker: Error response from daemon` exact head, any other `docker:` line is `docker: other` |
-| `deploy/systemd/units.test.ts`, `ai-digest-run.test.ts`, `deploy/ops/ad-ops.test.ts` | Twelve units, manual pair keys; four mount-variant cases; manual tail, heads and docker cases |
-| `deploy/README.md` | New § 18; § 15 and the file table list the pair; § 16 step 5 stale root-write sentence corrected; installer unit count twelve |
-| `context/archive/…/follow-ups/review-fixes.md` (three files) | One closing line each: run-and-source-status #8, portal-audit-fixes F4, portal-backup-watch #4 |
+| `src/core/status/run-active.ts` (+ `.test.ts`) | `runActiveMarker` moved from `chat/guards.ts`, now returns `{ mode, started: Date }`; exports `STALE_AGE_MS`, `UNKNOWN_STALE_AGE_MS` |
+| `src/core/chat/guards.ts` | imports and re-exports `runActiveMarker`; stale map and function removed; unused imports dropped |
+| `src/core/manual/config.ts` | `MANUAL_KINDS`, `NOT_PICKED_UP_MS` 60 s, `RUNNING_STALE_MS` (fetch 1200 s, build-digest 600 s), `manualDir(env)` |
+| `src/core/manual/request.ts` | `requestManualRun(env, kind, now, deps?)`: not_installed / busy / scheduled / io / ok; `wx` create, one EEXIST retry; logs `portal: manual_request kind=<k> result=<w>` |
+| `src/core/manual/status.ts` | `parseStateLine` (strict, 512 B, one trailing newline), `listRuns` (newest 10 by id), `runningIsStale`, `readManualStatus` (outcomes pending / not_picked_up / running / unknown / done / partial / failed / refused, log 64 KiB, control bytes dropped) |
+| `src/core/manual/manual.test.ts`, `pickup-parity.test.ts`, `deploy/manual-fixtures.test.ts` | the new tests (77 cases in all with run-active) |
+| `tests/e2e/support/manual-pickup.ts` | TEST-ONLY fake pickup: `stateLine`, `pickup`, `writeRunActive`, `clearRunActive`, `resetSpool` |
+| `src/core/db/read-only.ts` | header comment: `runs.db` is opened read-only by the previous image since S-02 |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| install-ops container test (ubuntu:24.04, sandbox off) | `ALL PASSED`; `PASS: systemd units installed and verified`, `PASS: manual intake: real flock refuses while the lock is held`, `…hostile entries removed, nothing followed`, `…schedule unknown without systemd`, `PASS: timers not enabled by the installer` |
-| `vitest run deploy scripts` | 25 files, 1093 passed |
-| Shellcheck v0.11.0 over the AGENTS.md list | rc 0 |
-| Full suite (sandbox off) | 150 files, 2933 passed (P1 2926 + 7: 4 mount, 2 ad-ops, 1 units; main baseline 2852 + 2 skipped before later docker-space tests) |
+| RED (stubs returning wrong values) | 48 cases failed on assertions, e.g. `AssertionError: expected { ok: false, reason: 'io' } to deeply equal { ok: false, reason: 'busy' }` and `expected { installed: false, scheduled: null } to deeply equal { installed: true, latest: null, scheduled: null }`; the stubs exist because a missing module would not be an assertion |
+| GREEN | `vitest run src/core/manual src/core/status src/core/chat src/core/settings deploy/manual-fixtures.test.ts`: 37 files, 487 passed; also the pickup parity file |
+| Full suite (sandbox off) | 154 files, 3010 passed (P2 150 / 2933: +4 files, +77) |
 | lint / format / typecheck / build / smoke 3100 | all OK; port 3100 free afterwards |
-| E2E | skipped: the phase says `Full e2e in phase gate: no`; impl-review and CI run the full suite |
-| Image smoke | not run locally (needs `docker build` of the image; the `image` CI job at ship proves `PASS: portal manual requests writable, state read-only`); only the portal_flags parity and the static checks ran |
-| Break 1 (installer creates `requests/` as root:root) | container red: `FAIL: manual/requests mode/owner`; restored. Meta-check: it fails at the owner check, before the intake cases, as the plan asks |
-| Break 2 (`TriggerLimitBurst` removed from the path unit) | `units.test.ts` red: `expected [] to deeply equal [ '5' ]`; restored |
-| Break 3 (`flock -n` to `flock` in `lock_nowait`) | container red: `FAIL: manual intake waited 29s for the lock (flock -n expected)`; restored. Meta-check: the case fails by the real `flock` waiting out the holder (the 2 s bound), not by a stub |
+| `grep -rnE "mkdir\|rmSync\|unlink" src/core/manual` (non-test) / `grep 'from "next'` | no hits (`git grep` skips untracked files, so `grep -r` was used) |
+| E2E | skipped: the phase says `Full e2e in phase gate: no` |
+| Break 1 (pending-request check dropped in `requestManualRun`) | red: `is busy while a request is pending`; restored |
+| Break 2 (`parseStateLine` accepts an unknown reason) | red in `deploy/manual-fixtures.test.ts`: `refuses an unknown reason`. Meta-check: that negative case is built by replacing `reason=-` in the `STATE_FIXTURES` line of `deploy/manual-fixtures.ts`, so it fails only because the shared fixture is read; restored |
+| Break 3 (running stale bound removed in `view`) | red: `reads running, and a running state past the kind's bound is unknown`; restored. Meta-check: `requestManualRun` uses `runningIsStale` separately, so its own stale case is a second proof |
 | Hooks | no output to fix at the commit |
 
 ## 4. Next command
 
-`/10x-tdd manual-run-with-log phase 3`
+`/10x-implement manual-run-with-log phase 4`
 
 ## 5. Open
 
-- **`[reviewer]` 2.6, 2.7** (not mine). 2.7 needs `scripts/ci-local.sh --log <40-hex PR head sha> ops-check` and `image` at ship; the image smoke edit has never run (see §3).
-- **`[human]` 2.8, 2.9**: reinstall `deploy/`, check owners, `systemctl enable --now ai-digest-manual.path`; `systemctl show --timestamp=unix -P NextElapseUSecRealtime ai-digest-daily.timer` must print `@<epoch>` and `systemd-analyze verify` must accept the `TriggerLimit*` keys. Before reinstalling an older `deploy/`, disable the path unit (runbook § 18).
-- Rows 1.7 `[reviewer]`, 4.10 `[visual]`, 4.12 `[reviewer]`, 5.x, and the other `[human]` rows (4.10, 5.6, 5.7, 5.9): unchanged. Follow-ups: `follow-ups/review-fixes.md`.
-- Phase 3 needs: grammar in `deploy/manual-fixtures.ts`; the portal reads `AI_DIGEST_MANUAL_DIR=/srv/manual` (`requests/` rw, `state/` ro); the wrapper start line carries `manual=mounted|absent`, and a missing mount means „not installed” in the portal.
+- **`[reviewer]` 3.7** (not mine): the portal creates no directory, removes no file, writes only into `requests/`, reads only `<id>.state`, `<id>.log`, `data/run-active` and request names.
+- A request never picked up (path unit disabled) stays in `requests/`, so `requestManualRun` answers `busy` until the wrapper clears it (plan rule: a pending request is busy). P4's dashboard shows „Serwer nie podjął żądania.” with the buttons disabled; the owner may want a way out.
+- P4 must wire `readManualStatus`/`requestManualRun` (never import them in a client file) and keep `pickup` to `tests/e2e/support/`.
+- Rows 1.7, 2.6–2.9, 4.10, 4.12, 5.x unchanged; follow-ups in `follow-ups/review-fixes.md`.
 
 ## 6. Autonomous decisions
 
-1. **Commit / manual gate / next phase:** committed the planned set only and stopped after phase 2; the clipboard and "how to proceed" prompts were decided in place. Would change: a second dirty path.
-2. **`ensure_dir` numeric owner.** Why: on Ubuntu 24.04 uid 1000 is the user `ubuntu`, so `stat %U:%G` never equals `1000:1000` and the installer would report a change on every run (the second-run check would fail). It now also compares `%u:%g`. Rejected: a name lookup. Would change: none.
-3. **Mount condition** is `manual/` a real directory owned by root (dry-run: the invoking user), `requests/` a real directory; `manual/state` is not checked (it comes with the parent mount read-only). A symlinked `manual/` dies like `portal-state`. Would change: the owner wanting the state dir checked too.
-4. **Container intake case 2** counts three invalid entries (FIFO, symlink, newline name) and runs the valid request with the stub docker; case 3 points `AI_DIGEST_RUN_TEST_PATH` at a directory without stubs so the real `systemctl` answers (no PID 1). Would change: a systemd that answers in the test image.
-5. **`docker:` head**: matches `^docker: Error response from daemon` and prints exactly that; the existing test's "no colon here" line now prints `docker: other` (still passes its `not.toContain`). Would change: none.
-6. **§ 16 step 5 correction** lists `share.db`, `settings.db`, `usage.db`, `sources.yaml` next to `chat.db` as the portal's `root/data` writes, plus `requests/`; the plan only said "stale sentence". Would change: the owner wanting a shorter sentence.
-7. **Image smoke not run locally** (no image build in this step); recorded so impl-review and CI cover it.
+1. **Commit / manual gate / next phase:** committed the planned set and stopped after phase 3. Would change: a second dirty path.
+2. **Driver stays `tdd`:** no portal manual code existed (no `src/core/manual/`). The `runActiveMarker` move was done as the refactor step under its new `started` test; no inline scaffolding outside TDD except the test-only pickup, which has its own parity test.
+3. **RED via stubs** returning wrong values (not throws) so the quoted failures are assertions.
+4. **`listRuns`/`runningIsStale`** are exported from `status.ts` for the writer's busy check (the plan names no such helper); a state whose embedded id differs from its file name is treated as unparsable. Would change: the reviewer wanting them in a separate module.
+5. **Unreadable spool log line** is `portal: manual_request kind=- result=io` so it passes the `ssh ad-ops runs` allowlist of phase 2 (a new head would need a reinstall). Would change: a dedicated `manual_status` head.
+6. **`deps.write`/`deps.randomHex`** on `requestManualRun` exist to test the EEXIST retry; no production caller passes them.
+7. **Pending requests are `busy` forever** (see §5), following the plan text.
