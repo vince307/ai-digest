@@ -841,8 +841,8 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Automated
 
-- [x] 6.1 Deliberate breaks: setFilters writes the root file, preview writes the summary, restore takes the newest, /settings opened in the proxy — each red then restored
-- [x] 6.2 Full suite baseline 55 + new tests passed; local gate green; ports 3102, 3103 free
+- [x] 6.1 Deliberate breaks: setFilters writes the root file, preview writes the summary, restore takes the newest, /settings opened in the proxy — each red then restored — 207c746
+- [x] 6.2 Full suite baseline 55 + new tests passed; local gate green; ports 3102, 3103 free — 207c746
 
 #### Manual
 
