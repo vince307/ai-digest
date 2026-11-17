@@ -38,7 +38,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, dependencies: ["engine-seed"] },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
@@ -60,6 +60,14 @@ export default defineConfig({
       name: "settings",
       testMatch: /settings\.spec\.ts/,
       dependencies: ["share"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // The token pools (usage metering): the spec lowers the day pool through /settings and a lowered pool would refuse
+    // any other spec's turn, so it runs after `settings`, never beside another signed-in spec. No `webServer` field.
+    {
+      name: "usage",
+      testMatch: /usage\.spec\.ts/,
+      dependencies: ["settings"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.
