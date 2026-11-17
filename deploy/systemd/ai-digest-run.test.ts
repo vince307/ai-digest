@@ -1280,6 +1280,23 @@ describe("ai-digest-run backup", () => {
     expect(readFileSync(join(store(), NAME, "data", "settings.db"), "utf8")).toBe("SQLite format 3 settings bytes");
   });
 
+  it("publishes a snapshot that also carries data/usage.db (optional name), and one without it still publishes", () => {
+    stageSnapshot({ files: { ...FILES, "data/usage.db": "SQLite format 3 usage bytes" } });
+    const r = wrap(["backup"]);
+    expect(r.code).toBe(0);
+    expect(tree(join(store(), NAME))).toContain("data/usage.db");
+    expect(readFileSync(join(store(), NAME, "data", "usage.db"), "utf8")).toBe("SQLite format 3 usage bytes");
+  });
+
+  it("only the backup step carries AI_DIGEST_BACKUP_USAGE=1 (the opt-in), never another step", () => {
+    stageSnapshot();
+    const b = wrap(["backup"]);
+    expect(runFor(b, "backup")).toContain("-e AI_DIGEST_BACKUP_USAGE=1");
+    expect(b.runs.filter((l) => l.includes("ai-digest-run-backup") && !l.includes("-e AI_DIGEST_BACKUP_USAGE=1"))).toEqual([]);
+    const d = wrap(["daily"]);
+    expect(d.runs.join("\n")).not.toContain("AI_DIGEST_BACKUP_USAGE");
+  });
+
   it("still refuses a database name outside the fixed set (data/other.db) and a tampered chat.db", () => {
     stageSnapshot({ files: { ...FILES, "data/other.db": "x" } });
     expect(wrap(["backup"]).code).toBe(3);
