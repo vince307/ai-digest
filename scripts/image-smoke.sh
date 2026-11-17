@@ -8,7 +8,7 @@
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
-# Portal checks (F-01, owner-login-link): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) plus a state dir mounted at /srv/ai-digest/data/portal, on an --internal network; a second container fetches /api/health, / (307 to /login, also with a bogus session cookie, which makes the proxy open portal.db), /login and a static asset, then the smoke reads portal.db (user_version 1: native binding and traced migrations are in the image), then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
+# Portal checks (F-01, owner-login-link): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) plus a state dir mounted at /srv/ai-digest/data/portal, on an --internal network; a second container fetches /api/health, / (the static landing, also with a bogus session cookie, which makes the proxy open portal.db), /items (307 to /login), /login and a static asset, then the smoke reads portal.db (user_version 1: native binding and traced migrations are in the image), then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
 # Engine mount checks (run-and-source-status): the portal gets the engine root read-only at /srv/engine with its data/ nested read-write (the two mounts mode_portal adds); the smoke proves, in the image, that `record-run` writes runs.db, that the portal reads the idle engine database through a read-only handle (write refused, file unchanged), that the root is read-only and data/ writable, and that a missing engine database is refused without creating anything.
 # Backup check (F-02): build-digest then backup under the server container flags; the staged snapshot holds SHA256SUMS and the database.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
@@ -280,8 +280,9 @@ const get = async (path) => {
   const rd = await get("/api/health/ready");
   console.log("ready " + rd.status + " " + (await rd.text()).trim().split("\n").join(" "));
   const r = await fetch(base + "/", { redirect: "manual", headers: { cookie: "ai_digest_session=bogus" } });
-  const loc = r.headers.get("location") || "";
-  console.log("root " + r.status + " " + (loc.startsWith("/login") ? "login" : "no-login"));
+  console.log("root " + r.status + " " + ((await r.text()).includes(">Zaloguj<") ? "landing" : "no-landing"));
+  const it = await fetch(base + "/items", { redirect: "manual" });
+  console.log("items " + it.status + " " + ((it.headers.get("location") || "").startsWith("/login") ? "login" : "no-login"));
   const p = await get("/login");
   const html = await p.text();
   console.log("login " + p.status + " " + (html.includes(">Wróć do czytelni<") ? "screen" : "no-screen"));
@@ -297,8 +298,10 @@ printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did 
 ok "portal /api/health ok"
 printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat_db=absent share_db=absent chat=disabled reason=no_token bin=found sources_channels=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
 ok "portal readiness answers 503 ready=no with names only (config=invalid, db=ok)"
-printf '%s\n' "$out" | grep -qx 'root 307 login' || fail "portal / does not redirect to /login: $out"
-ok "portal / redirects to /login"
+printf '%s\n' "$out" | grep -qx 'root 200 landing' || fail "portal / does not render the landing: $out"
+ok "portal / renders the landing"
+printf '%s\n' "$out" | grep -qx 'items 307 login' || fail "portal /items does not redirect to /login: $out"
+ok "portal /items redirects to /login"
 printf '%s\n' "$out" | grep -qx 'login 200 screen' || fail "portal /login does not render the login screen: $out"
 ok "portal /login renders the login screen"
 printf '%s\n' "$out" | grep -qx 'asset 200' || fail "portal static asset is not 200: $out"

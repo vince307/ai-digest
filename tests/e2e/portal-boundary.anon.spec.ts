@@ -68,8 +68,10 @@ test.describe("one-time link", () => {
     await fresh.addCookies([stale!]);
     const replay = await fresh.newPage();
     await replay.goto(new URL("/", page.url()).toString());
-    await expect(replay).toHaveURL(/\/login$/);
-    await expect(replay.getByRole("button", { name: "Wyślij link logowania" })).toBeVisible();
+    await expect(replay).toHaveURL(/\/$/);
+    await expect(replay.getByRole("heading", { name: "AI Digest", level: 1 })).toBeVisible();
+    await expect(replay.getByRole("button", { name: "Wyloguj" })).toHaveCount(0);
+    await expect(replay.getByRole("heading", { name: "Przegląd" })).toHaveCount(0);
     await fresh.close();
   });
 
