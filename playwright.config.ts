@@ -38,7 +38,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, dependencies: ["engine-seed"] },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
@@ -68,6 +68,14 @@ export default defineConfig({
       name: "usage",
       testMatch: /usage\.spec\.ts/,
       dependencies: ["settings"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // The manual-run spool and the `run-active` marker are shared by the root and every signed-in spec (item-chat writes the
+    // marker, which disables the manual buttons): the spec owns both and runs after `usage`, never beside another one.
+    {
+      name: "manual",
+      testMatch: /manual-run\.spec\.ts/,
+      dependencies: ["usage"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.

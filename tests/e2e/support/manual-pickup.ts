@@ -85,3 +85,37 @@ export function resetSpool(dir: string): void {
     for (const n of readdirSync(join(dir, sub))) rmSync(join(dir, sub, n), { recursive: true, force: true });
   }
 }
+
+export interface RunningRun {
+  id: string;
+  kind: Kind;
+  requested: number;
+  started: number;
+}
+
+/**
+ * Picks the oldest request like the wrapper does at the start of a run and leaves it `running` (state and the start line of
+ * the log written, request name removed). `settleRun` ends it later. Returns null when no valid request waits.
+ */
+export function pickupRunning(dir: string, log: string[] = [], now = Math.floor(Date.now() / 1000)): RunningRun | null {
+  const requests = join(dir, "requests");
+  const state = join(dir, "state");
+  const re = new RegExp(REQUEST_NAME);
+  const name = readdirSync(requests).filter((n) => re.test(n)).sort()[0];
+  if (name === undefined) return null;
+  const m = re.exec(name)!;
+  const run: RunningRun = { id: name.slice(name.indexOf(".") + 1), kind: m[1] as Kind, requested: Number(m[2]), started: now };
+  mkdirSync(state, { recursive: true });
+  putState(state, run.id, "state", stateLine(run.id, "running", run) + "\n");
+  rmSync(join(requests, name), { force: true });
+  putState(state, run.id, "log", [logStartLine(run.kind, run.id), ...log].join("\n") + "\n");
+  return run;
+}
+
+/** Ends a run left running by `pickupRunning`: the full log first, then the terminal state, as the wrapper does. */
+export function settleRun(dir: string, run: RunningRun, outcome: Exclude<Outcome, "refused">, log: string[] = []): void {
+  const state = join(dir, "state");
+  const exit = EXIT[outcome] ?? 0;
+  putState(state, run.id, "log", [logStartLine(run.kind, run.id), ...log, logEndLine(run.kind, run.id, exit)].join("\n") + "\n");
+  putState(state, run.id, "state", stateLine(run.id, outcome, { ...run, ended: run.started, exit }) + "\n");
+}
