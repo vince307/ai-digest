@@ -531,11 +531,11 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 3.1 Fixture-driven ad-ops rows for the five keys written first, seen red, green; wrapper loop green on the same chat expectations — PENDSHA
-- [x] 3.2 Planted chat values never survive in either parser — PENDSHA
-- [x] 3.3 Deliberate breaks: chat case dropped (ad-ops red, wrapper green), regex relaxed, unknown forcing skipped — each red then restored — PENDSHA
-- [x] 3.4 Shellcheck v0.11.0 over the shell files clean — PENDSHA
-- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — PENDSHA
+- [x] 3.1 Fixture-driven ad-ops rows for the five keys written first, seen red, green; wrapper loop green on the same chat expectations — bff8573
+- [x] 3.2 Planted chat values never survive in either parser — bff8573
+- [x] 3.3 Deliberate breaks: chat case dropped (ad-ops red, wrapper green), regex relaxed, unknown forcing skipped — each red then restored — bff8573
+- [x] 3.4 Shellcheck v0.11.0 over the shell files clean — bff8573
+- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — bff8573
 
 #### Manual
 
