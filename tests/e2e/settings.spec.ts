@@ -36,6 +36,16 @@ async function saveFilters(page: Page, minDuration: string, maxAge: string) {
   await card.getByRole("button", { name: "Zapisz filtry" }).click();
 }
 
+test("usage-metering: the „Pula czatu” card shows both sizes, their ranges and today's use with the not-a-bill note", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  const card = page.getByRole("region", { name: "Pula czatu" });
+  await expect(card.getByLabel("Pula jednej rozmowy (tokeny)")).toHaveValue("200000");
+  await expect(card.getByLabel("Pula dzienna (tokeny)")).toHaveValue("1000000");
+  await expect(card.locator("[data-pool-today]")).toContainText("nie nalicza opłat za wywołanie");
+});
+
 test("settings-filters: saved filters survive a reload, sit in data/sources.yaml and leave the root file alone; an out-of-range value is refused", async ({
   page,
 }) => {

@@ -2,11 +2,13 @@ import { chatAvailability, faultWord, threadPoolRefusal, type Availability } fro
 import { completeAnswers } from "../../../core/chat/complete-answers";
 import { fakeAccepted } from "../../../core/chat/query-source";
 import { listThreads, readThread } from "../../../core/db/chat";
+import { sumThreadTokens, sumTokensSince, type Totals } from "../../../core/db/usage";
+import { warsawMidnight } from "../../../core/usage/warsaw-day";
 import { readPoolSizes, type PoolSizes } from "../../../core/settings/pool";
 import { portalLog, type LogDeps } from "../../../core/portal/log";
 import { formatWarsawTime } from "../../../core/status/format";
 import type { ItemDetail } from "../../../core/status/items";
-import type { AvailabilityView, ChatPaneProps } from "./chat/types";
+import type { AvailabilityView, ChatPaneProps, UsageView } from "./chat/types";
 
 type Env = Record<string, string | undefined>;
 
@@ -21,6 +23,29 @@ export function availabilityView(avail: Availability, sizes?: PoolSizes): Availa
   }
   if (avail.state === "disabled") return { state: "disabled", reason: avail.reason };
   return { state: avail.state };
+}
+
+const known = (t: Totals): number | null => (t.calls > 0 && t.unmeasured === t.calls ? null : t.tokens);
+
+/**
+ * The meter: the open thread's tokens against the thread pool, today's chat, share and preview tokens against the day
+ * pool, and the day's USD estimate. A `usage.db` or pool fault degrades the meter alone (the guards already refuse the
+ * turn when it matters); an unknown count is null, never 0.
+ */
+export function usageView(env: Env, threadId: number | null, now: Date, log?: LogDeps): UsageView {
+  try {
+    const sizes = readPoolSizes(env);
+    const day = sumTokensSince(env, warsawMidnight(now), ["chat", "share", "preview"]);
+    const thread = threadId === null ? null : sumThreadTokens(env, threadId);
+    return {
+      thread: thread && { tokens: known(thread), pool: sizes.thread },
+      day: { tokens: known(day), pool: sizes.day },
+      costUsd: known(day) === null ? null : day.costUsd,
+    };
+  } catch (e) {
+    portalLog(faultWord(e, "usage_db=error"), { error: e }, log);
+    return "unavailable";
+  }
 }
 
 /** The chat pane's props for one item (a request-time, read-only pass); `thread` is the `?thread=` id or null. */
@@ -62,10 +87,18 @@ export function chatProps(
       },
       availability,
       shareable: view !== null && completeAnswers(view.turns).length > 0,
+      usage: usageView(env, view ? view.thread.id : null, now, log),
     };
   } catch (e) {
     // A chat.db that cannot be read (newer than the code, corrupt, busy) takes down the pane, never the item page (F6).
     portalLog(faultWord(e, "chat_db=error"), { error: e }, log);
-    return { itemId, threads: [], selected: null, availability: { state: "unavailable" }, shareable: false };
+    return {
+      itemId,
+      threads: [],
+      selected: null,
+      availability: { state: "unavailable" },
+      shareable: false,
+      usage: "unavailable",
+    };
   }
 }

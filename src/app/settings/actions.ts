@@ -8,6 +8,7 @@ import {
   restorePromptVersion,
   savePromptVersion,
   setModel,
+  setPool,
   type SettingsResult,
 } from "../../core/settings/operations";
 import { setFilters, type SetFiltersResult } from "../../core/sources/operations";
@@ -15,7 +16,7 @@ import { engineRoot } from "../../core/status/engine-root";
 import { requireSession } from "../session";
 import type { SettingsFormState } from "./types";
 
-type Saved = "filters" | "model" | "prompt" | "restore" | "default";
+type Saved = "filters" | "model" | "prompt" | "restore" | "default" | "pool";
 
 // Each action is the thin edge of the core: the session first (FR-015), then the same operation the CLI runs. One
 // `portal: settings_save=<ok|refused|busy|failed> kind=<kind>[ reason=<word>]` line per call, fixed words only: never a
@@ -86,6 +87,15 @@ export async function saveFiltersAction(_prev: SettingsFormState, data: FormData
 export async function setModelAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
   await requireSession();
   return finish("model", setModel(process.env, field(data, "model")), "model_saved");
+}
+
+export async function savePoolAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
+  await requireSession();
+  return finish(
+    "pool",
+    setPool(process.env, { thread: integer(field(data, "thread")), day: integer(field(data, "day")) }),
+    "pool_saved",
+  );
 }
 
 const kindOf = (data: FormData): PromptKind | null => {

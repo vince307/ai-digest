@@ -10,7 +10,14 @@ import { requireSession } from "@/app/session";
 import { closeSettingsDbs, readSettingsState } from "@/core/db/settings";
 import { resetPortalLog } from "@/core/portal/log";
 import { revalidatePath } from "next/cache";
-import { resetPromptAction, restorePromptAction, saveFiltersAction, savePromptAction, setModelAction } from "./actions";
+import {
+  resetPromptAction,
+  restorePromptAction,
+  saveFiltersAction,
+  savePoolAction,
+  savePromptAction,
+  setModelAction,
+} from "./actions";
 
 const SOURCES = `youtube:
   - handle: "@a"
@@ -61,6 +68,7 @@ describe("settings actions", () => {
       savePromptAction(null, form({ kind: "summarise", text: "x" })),
       restorePromptAction(null, form({ kind: "summarise", versionId: "1" })),
       resetPromptAction(null, form({ kind: "summarise" })),
+      savePoolAction(null, form({ thread: "50000", day: "400000" })),
     ];
     for (const c of calls) await expect(c).rejects.toThrow("NEXT_REDIRECT");
     expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
@@ -160,6 +168,37 @@ describe("settings actions", () => {
       "portal: settings_save=refused kind=filters reason=out_of_range",
       "portal: settings_save=refused kind=filters reason=invalid_input",
       "portal: settings_save=ok kind=filters",
+    ]);
+  });
+});
+
+describe("savePoolAction", () => {
+  it("stores both sizes, journals one fixed line and revalidates", async () => {
+    const r = await savePoolAction(null, form({ thread: "50000", day: "400000" }));
+    expect(r).toEqual({ tone: "ok", code: "pool_saved" });
+    expect(logs).toEqual(["portal: settings_save=ok kind=pool"]);
+    expect(revalidatePath).toHaveBeenCalledWith("/settings");
+    expect(readFileSync(join(root, "data", "settings.db")).length).toBeGreaterThan(0);
+  });
+
+  it("refuses a non-number and an out-of-range or inverted pair before any write", async () => {
+    expect(await savePoolAction(null, form({ thread: "abc", day: "400000" }))).toEqual({
+      tone: "warning",
+      code: "invalid_input",
+    });
+    expect(await savePoolAction(null, form({ thread: "5", day: "400000" }))).toEqual({
+      tone: "warning",
+      code: "out_of_range",
+    });
+    expect(await savePoolAction(null, form({ thread: "500000", day: "400000" }))).toEqual({
+      tone: "warning",
+      code: "out_of_range",
+    });
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+    expect(logs).toEqual([
+      "portal: settings_save=refused kind=pool reason=invalid_input",
+      "portal: settings_save=refused kind=pool reason=out_of_range",
+      "portal: settings_save=refused kind=pool reason=out_of_range",
     ]);
   });
 });

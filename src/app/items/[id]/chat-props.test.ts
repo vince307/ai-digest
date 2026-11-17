@@ -55,6 +55,7 @@ describe("chatProps", () => {
       selected: null,
       availability: { state: "unavailable" },
       shareable: false,
+      usage: "unavailable",
     });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^portal: chat_db=error \| Error DB_TOO_NEW$/);
@@ -166,5 +167,86 @@ describe("chatProps", () => {
         size: 70_000,
       });
     });
+  });
+});
+
+describe("chatProps usage meter", () => {
+  const call = (over: Record<string, unknown>, at = NOW) =>
+    recordCall(
+      env,
+      {
+        source: "chat",
+        outcome: "ok",
+        measured: "full",
+        model: "m",
+        input: 100,
+        output: 50,
+        cacheRead: 0,
+        cacheCreation: 0,
+        costUsd: 0.25,
+        numTurns: 1,
+        durationMs: 10,
+        isError: false,
+        subtype: "success",
+        ...over,
+      } as never,
+      at,
+    );
+
+  it("a thread and the day: tokens against both pools, and the day's USD estimate", () => {
+    const t = createThread(env, "v1", "T", NOW);
+    call({ threadId: t });
+    call({ source: "share", threadId: null, costUsd: 0.5, input: 1000 });
+    const p = chatProps(env, "v1", t, READY, NOW);
+    expect(p.usage).toEqual({
+      thread: { tokens: 150, pool: 200_000 },
+      day: { tokens: 1200, pool: 1_000_000 },
+      costUsd: 0.75,
+    });
+  });
+
+  it("no thread selected: the thread line is null, the day stays", () => {
+    call({ threadId: 7 });
+    const p = chatProps(env, "v1", null, READY, NOW);
+    expect(p.usage).toMatchObject({ thread: null, day: { tokens: 150 } });
+  });
+
+  it("an unknown count is null, never 0 (every call of the group unmeasured)", () => {
+    const t = createThread(env, "v1", "T", NOW);
+    call({
+      threadId: t,
+      measured: "none",
+      input: null,
+      output: null,
+      cacheRead: null,
+      cacheCreation: null,
+      costUsd: null,
+    });
+    const p = chatProps(env, "v1", t, READY, NOW);
+    expect(p.usage).toEqual({
+      thread: { tokens: null, pool: 200_000 },
+      day: { tokens: null, pool: 1_000_000 },
+      costUsd: null,
+    });
+  });
+
+  it("pool sizes come from the stored settings", () => {
+    setPool(env, { thread: 50_000, day: 400_000 });
+    const t = createThread(env, "v1", "T", NOW);
+    const p = chatProps(env, "v1", t, READY, NOW);
+    expect(p.usage).toMatchObject({ thread: { pool: 50_000 }, day: { pool: 400_000 } });
+  });
+
+  it("a usage.db newer than the code gives an unavailable meter and never throws", () => {
+    const t = createThread(env, "v1", "T", NOW);
+    const db = new Database(join(root, "data", "usage.db"));
+    db.pragma("user_version = 9");
+    db.close();
+    const lines: string[] = [];
+    let p: ReturnType<typeof chatProps> | undefined;
+    expect(() => (p = chatProps(env, "v1", t, READY, NOW, { logError: (l) => lines.push(l) }))).not.toThrow();
+    expect(p!.usage).toBe("unavailable");
+    // The guard fails closed on the same fault (Phase 3): the composer is off, the meter says „niedostępne”.
+    expect(p!.availability).toEqual({ state: "unavailable" });
   });
 });

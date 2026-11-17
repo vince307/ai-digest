@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeSettingsDbs } from "@/core/db/settings";
 import { engineMigrationsDir, openDatabase } from "@/core/db/open";
 import { clearReadOnlyHandles } from "@/core/db/read-only";
+import { closeUsageDbs, recordCall } from "@/core/db/usage";
 import { resetPortalLog } from "@/core/portal/log";
 import { imagePrompt } from "@/core/settings/defaults";
-import { restorePromptVersion, savePromptVersion, setModel } from "@/core/settings/operations";
+import { restorePromptVersion, savePromptVersion, setModel, setPool } from "@/core/settings/operations";
 import { seedItems, IDS } from "@/core/status/items.fixture";
 import { settingsProps } from "./settings-props";
 
@@ -33,6 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeSettingsDbs();
+  closeUsageDbs();
   clearReadOnlyHandles();
   rmSync(root, { recursive: true, force: true });
 });
@@ -101,5 +103,65 @@ describe("settingsProps", () => {
     expect(video!.candidates.map((c) => c.id)).not.toContain(IDS.postFull);
     expect(post!.candidates.map((c) => c.id)).toContain(IDS.postFull);
     for (const c of [...video!.candidates, ...post!.candidates]) expect(Object.keys(c).sort()).toEqual(["id", "title"]);
+  });
+});
+
+describe("settingsProps pool", () => {
+  const NOW = new Date("2026-11-17T11:00:00.000Z");
+  const call = () =>
+    recordCall(
+      env,
+      {
+        source: "chat",
+        outcome: "ok",
+        measured: "full",
+        model: "m",
+        input: 700,
+        output: 300,
+        cacheRead: 0,
+        cacheCreation: 0,
+        costUsd: 0.2,
+        numTurns: 1,
+        durationMs: 1,
+        isError: false,
+        subtype: "success",
+      },
+      NOW,
+    );
+
+  it("the defaults and an empty day with no stores", () => {
+    const v = settingsProps(env, log, NOW);
+    expect(v.pool).toMatchObject({
+      state: "ok",
+      thread: 200_000,
+      day: 1_000_000,
+      source: "default",
+      today: { tokens: 0, calls: 0 },
+    });
+    expect(v.pool.bounds).toEqual({ thread: [10_000, 5_000_000], day: [50_000, 50_000_000] });
+  });
+
+  it("stored sizes and today's use from usage.db", () => {
+    setPool(env, { thread: 60_000, day: 300_000 });
+    call();
+    const v = settingsProps(env, log, NOW);
+    expect(v.pool).toMatchObject({
+      state: "ok",
+      thread: 60_000,
+      day: 300_000,
+      source: "data",
+      today: { tokens: 1000, calls: 1 },
+    });
+  });
+
+  it("a settings.db newer than the code makes only the pool unavailable; a bad usage.db only drops today's use", () => {
+    const raw = new Database(join(root, "data", "usage.db"));
+    raw.pragma("user_version = 9");
+    raw.close();
+    expect(settingsProps(env, log, NOW).pool).toMatchObject({ state: "ok", today: null });
+    const s = new Database(join(root, "data", "settings.db"));
+    s.pragma("user_version = 9");
+    s.close();
+    expect(settingsProps(env, log, NOW).pool.state).toBe("unavailable");
   });
 });

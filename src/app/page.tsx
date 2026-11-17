@@ -7,11 +7,13 @@ import { isoWeek } from "../core/digest/week";
 import { readEngineStatus, type EngineStatusResult } from "../core/status/dashboard";
 import { formatWarsaw, formatWarsawShortDay, formatWeekLabel } from "../core/status/format";
 import { readRunStatus } from "../core/status/runs";
+import { readUsageStatus } from "../core/status/usage";
 import { nextDigestAt, SCHEDULE } from "../core/status/schedule";
 import { AlertTriangle, CheckIcon, XCircle } from "./dashboard/icons";
 import { QueueSentences } from "./dashboard/queue-sentences";
 import { RunSummary } from "./dashboard/run-summary";
 import { SourceList } from "./dashboard/source-list";
+import { UsageCard } from "./dashboard/usage-card";
 import { requireSession } from "./session";
 
 /** The short muted line an engine-dependent tile shows while the engine cannot be read (the full state is below). */
@@ -80,6 +82,7 @@ async function Dashboard() {
   const now = new Date();
   const engine = readEngineStatus(process.env, now);
   const runs = readRunStatus(process.env, { now });
+  const usage = readUsageStatus(process.env, now);
   const next = nextDigestAt(now);
 
   return (
@@ -115,6 +118,9 @@ async function Dashboard() {
             <EngineState kind={engine.state} />
           </Card>
         )}
+      </div>
+      <div className="mt-4">
+        <UsageCard usage={usage} />
       </div>
     </>
   );

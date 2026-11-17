@@ -3,9 +3,10 @@ import { connection } from "next/server";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { EmptyState, Card, LoadingState } from "@/components/reading-desk/primitives";
 import { requireSession } from "../session";
-import { UNAVAILABLE_TEXT, PAGE_TITLE } from "./copy";
+import { UNAVAILABLE_TEXT, PAGE_TITLE, POOL_TITLE } from "./copy";
 import { FiltersForm } from "./filters-form";
 import { ModelForm } from "./model-form";
+import { PoolForm } from "./pool-form";
 import { PromptEditor } from "./prompt-editor";
 import { settingsProps } from "./settings-props";
 
@@ -15,6 +16,7 @@ import { settingsProps } from "./settings-props";
 const SECTIONS = [
   { id: "filters", label: "Filtry" },
   { id: "model", label: "Model" },
+  { id: "pool", label: POOL_TITLE },
   { id: "prompt-summarise", label: "Prompt filmów" },
   { id: "prompt-summarise-post", label: "Prompt wpisów" },
 ] as const;
@@ -51,6 +53,9 @@ async function Settings() {
         </Card>
         <Card title="Model" id="model">
           {view.model.state === "ok" ? <ModelForm model={view.model} /> : <Unavailable />}
+        </Card>
+        <Card title={POOL_TITLE} id="pool">
+          {view.pool.state === "ok" ? <PoolForm pool={view.pool} /> : <Unavailable />}
         </Card>
         {[videoPrompt!, postPrompt!].map((p) => (
           <Card

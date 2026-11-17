@@ -4,6 +4,7 @@ import { chatDbPath, chatMigrationsDir } from "../db/chat";
 import { engineMigrationsDir } from "../db/open";
 import { isBusyCode, openReadOnly, readOnlyHandle, withReadPass } from "../db/read-only";
 import { shareDbPath, shareMigrationsDir } from "../db/share";
+import { usageDbPath, usageMigrationsDir } from "../db/usage";
 import { runsDbPath, runsMigrationsDir } from "../db/runs";
 import { engineDbPath } from "../paths";
 import { chatMode } from "../chat/guards";
@@ -28,6 +29,8 @@ export interface ReadinessDeps {
   probeChatDb?: (root: string) => { version: number; target: number };
   /** Probes `<root>/data/share.db` (present) read-only; throws on any failure. */
   probeShareDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/usage.db` (present) read-only; throws on any failure. */
+  probeUsageDb?: (root: string) => { version: number; target: number };
   /** The resolved Claude CLI for the `chat=` line (null: missing); defaults to the real resolution. */
   claudeExecutable?: string | null;
 }
@@ -97,7 +100,7 @@ function engineLines(env: Env, deps: ReadinessDeps): string[] {
 }
 
 /**
- * The informational `chat_db=` and `share_db=` lines: `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
+ * The informational `chat_db=`, `share_db=` and `usage_db=` lines: `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
  * or a db word. One uncached read-only open per call, closed in `finally` (the stores hold their own read-write handle).
  * Never part of `ready`, never throw.
  */
@@ -132,6 +135,7 @@ function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
   return [
     line("chat_db", chatDbPath, chatMigrationsDir, deps.probeChatDb),
     line("share_db", shareDbPath, shareMigrationsDir, deps.probeShareDb),
+    line("usage_db", usageDbPath, usageMigrationsDir, deps.probeUsageDb),
   ];
 }
 

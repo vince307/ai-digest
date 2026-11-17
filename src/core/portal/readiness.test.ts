@@ -8,6 +8,7 @@ import { openDatabase } from "../db/open";
 import { openPortalDb, portalDbPath } from "../db/portal-auth";
 import { chatDbPath, chatMigrationsDir } from "../db/chat";
 import { shareDbPath, shareMigrationsDir } from "../db/share";
+import { usageDbPath, usageMigrationsDir } from "../db/usage";
 import { runsDbPath, runsMigrationsDir } from "../db/runs";
 import { engineDbPath } from "../paths";
 import { clearReadOnlyHandles } from "../db/read-only";
@@ -72,7 +73,7 @@ describe("checkReadiness engine lines", () => {
     expect(r.lines.slice(0, 4)).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=skipped"]);
     expect(r.lines[4]).toMatch(/^engine_db=ok version=\d+\/\d+$/);
     expect(r.lines[5]).toMatch(/^runs_db=ok version=\d+\/\d+$/);
-    expect(r.lines).toHaveLength(10);
+    expect(r.lines).toHaveLength(11);
   });
 
   it("a missing runs.db is runs_db=missing; a missing engine db is its well-formed code", async () => {
@@ -138,7 +139,7 @@ describe("checkReadiness", () => {
   it("is ready with a good config, a current database and a working smtp", async () => {
     seedEngine();
     const r = await checkReadiness(env(), { smtp: true }, { createTransport: okTransport(), claudeExecutable: null });
-    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat_db=absent", "share_db=absent", expect.stringMatching(/^chat=disabled reason=no_token bin=(found|missing)$/), "sources_channels=disabled"]);
+    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat_db=absent", "share_db=absent", "usage_db=absent", expect.stringMatching(/^chat=disabled reason=no_token bin=(found|missing)$/), "sources_channels=disabled"]);
     expect(r.ready).toBe(true);
   });
 
@@ -240,7 +241,7 @@ describe("checkReadiness chat line", () => {
   it("comes after the engine lines and before sources_channels", async () => {
     seedEngine();
     const r = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, bin);
-    expect(r.lines.slice(4)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat_db=absent", "share_db=absent", "chat=enabled bin=found", "sources_channels=disabled"]);
+    expect(r.lines.slice(4)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat_db=absent", "share_db=absent", "usage_db=absent", "chat=enabled bin=found", "sources_channels=disabled"]);
   });
 
   it("chat=enabled needs the token and the binary; chat=disabled otherwise, with ready and status unchanged", async () => {
@@ -289,7 +290,7 @@ describe("checkReadiness chat_db and share_db lines", () => {
   it("sit right after runs_db: absent while the files do not exist, and the probe creates nothing", async () => {
     seedEngine();
     const l = await lines();
-    expect(l.slice(4, 8)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat_db=absent", "share_db=absent"]);
+    expect(l.slice(4, 9)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat_db=absent", "share_db=absent", "usage_db=absent"]);
     expect(existsSync(chatDbPath(env())!)).toBe(false);
     expect(existsSync(shareDbPath(env())!)).toBe(false);
   });
@@ -339,6 +340,34 @@ describe("checkReadiness chat_db and share_db lines", () => {
     const l = await lines(env(), { ...bin, probeChatDb: coded("SQLITE_CORRUPT"), probeShareDb: () => ({ version: 1, target: 1 }) });
     expect(l).toContain("chat_db=SQLITE_CORRUPT");
     expect(l).toContain("share_db=ok version=1/1");
+  });
+});
+
+describe("checkReadiness usage_db line", () => {
+  const bin = { claudeExecutable: "/app/node_modules/claude" };
+  const lines = async (deps: ReadinessDeps = bin) => (await checkReadiness(env(), { smtp: false }, deps)).lines;
+
+  it("is absent without a file (nothing created), ok version=<v>/<t> for a current usage.db", async () => {
+    seedEngine();
+    expect(await lines()).toContain("usage_db=absent");
+    expect(existsSync(usageDbPath(env())!)).toBe(false);
+    openDatabase(usageDbPath(env())!, usageMigrationsDir).close();
+    const r = await checkReadiness(env(), { smtp: false }, bin);
+    expect(r.lines).toContain("usage_db=ok version=1/1");
+    expect(r.ready).toBe(true);
+  });
+
+  it("a newer file is DB_TOO_NEW and a corrupt one a db word; neither touches ready", async () => {
+    seedEngine();
+    const db = openDatabase(usageDbPath(env())!, usageMigrationsDir);
+    db.pragma("user_version = 9");
+    db.close();
+    const r = await checkReadiness(env(), { smtp: false }, bin);
+    expect(r.lines).toContain("usage_db=DB_TOO_NEW");
+    expect(r.ready).toBe(true);
+    expect(r.lines[0]).toBe("ready=yes");
+    writeFileSync(usageDbPath(env())!, "not a database at all, just text".repeat(20));
+    expect((await lines()).find((x) => x.startsWith("usage_db="))).toBe("usage_db=SQLITE_NOTADB");
   });
 });
 

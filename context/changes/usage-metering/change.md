@@ -182,3 +182,12 @@ journal gains integers only. The USD figure is labelled an API-price estimate ev
     although the "result parsing" wording fires, because the edit reads numbers and changes no classification or text;
     `settings`/guards #9 and #10 are taken as a constraint and partly as tests. Would change: research finding that the
     usage read needs a change to the failure classification itself.
+
+## DESIGN-GAP usage-metering (Phase 4)
+
+The board and `designs/` have no screen or wording for these surfaces; each carries a `DESIGN-GAP 18` comment in code (decision 10 covers the refusal copy, `DESIGN-GAP 17`).
+
+- `/settings` „Pula czatu”: a `Card` between „Model” and the prompts, two integer fields (labels above, the allowed range under each, as the filters form), today's use under them. Copy in `src/app/settings/copy.ts` (`POOL_INTRO`, `pool_saved`) and `pool-form.tsx`.
+- Chat pane meter: two plain muted lines („Ta rozmowa: x / pula tokenów”, „Dziś: x / pula tokenów, ~y USD (…)”) between the refusal block and the composer; „—” for an unknown count, „Zużycie: niedostępne.” on a store fault (`chat/usage-meter.tsx`).
+- Dashboard „Zużycie Claude”: three `StatTile`s (dziś, ostatni nocny przebieg, koszt streszczeń tygodnia „ostatnia udana próba” beside „wszystkie próby”), a 7-day per-source list, the not-a-bill note and „Budowanie digestu i wysyłka nie wywołują modelu” (`dashboard/usage-card.tsx`).
+- The USD figure is the SDK's API-price estimate (`total_cost_usd`), never a bill: every USD string carries „równowartość ceny API, subskrypcja nie nalicza opłat za wywołanie” (or the card's „nie rachunek” sentence).
