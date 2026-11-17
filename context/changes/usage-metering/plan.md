@@ -924,9 +924,9 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Automated
 
-- [ ] 3.1 Pool cases green (distinct pools, day refuses chat share preview with until, order budget before pool_day, crossing turn finishes, zero query calls on refusal, fail-closed on usage.db and settings.db, defaults, setPool bounds, CLI exits, summarise never pooled, until at DST days, faultWord, view states and copy for pool words)
-- [ ] 3.2 Deliberate breaks: pool reader returning 0 on fault, pool words dropped from refuse set, thread pool ignoring thread_id, thread check after the call, summarise consulting restRefusal — each red then restored
-- [ ] 3.3 Gate counts baseline + delta; local gate green including full E2E; ports 3102, 3103 free
+- [x] 3.1 Pool cases green (distinct pools, day refuses chat share preview with until, order budget before pool_day, crossing turn finishes, zero query calls on refusal, fail-closed on usage.db and settings.db, defaults, setPool bounds, CLI exits, summarise never pooled, until at DST days, faultWord, view states and copy for pool words) — eb9d9e2
+- [x] 3.2 Deliberate breaks: pool reader returning 0 on fault, pool words dropped from refuse set, thread pool ignoring thread_id, thread check after the call, summarise consulting restRefusal — each red then restored — eb9d9e2
+- [x] 3.3 Gate counts baseline + delta; local gate green including full E2E; ports 3102, 3103 free — eb9d9e2
 
 #### Manual
 
