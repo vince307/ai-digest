@@ -1,10 +1,10 @@
 ---
 change_id: usage-metering
 title: Pomiar tokenów i kosztu każdego wywołania Claude oraz pula tokenów czatu
-status: impl_reviewed
+status: archived
 created: 2026-11-17
 updated: 2026-11-17
-archived_at: null
+archived_at: 2026-11-17T17:54:42Z
 ---
 
 ## Notes
