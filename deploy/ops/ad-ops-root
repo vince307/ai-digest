@@ -255,7 +255,8 @@ portal_state() {
 
 # portal_ready: sets `ready` (yes|no|unknown|unsupported), `problems` (none|unknown|a comma list) and the five chat words in portal_state's scope. Fixed
 # argv, no caller input (the fetch prints `http=<status>` first; `unsupported` = http 401/404 and no `ready=` line, an
-# image without the route); only config names (^[A-Z][A-Z0-9_]*$) and `db=<code>` survive, any other text is dropped.
+# image without the route); only config names (^[A-Z][A-Z0-9_]*$) and `db=<code>` survive in `problems`, and only plain
+# words (^[A-Za-z_]{1,32}$, else `none`/`other`/`unknown`) in the chat words; any other text is dropped.
 portal_ready() {
   # shellcheck disable=SC2016 # JavaScript, not shell
   local js='fetch("http://127.0.0.1:3000/api/health/ready",{signal:AbortSignal.timeout(10000)}).then(r=>r.text().then(t=>process.stdout.write("http="+r.status+"\n"+t)),()=>process.exit(1))'
