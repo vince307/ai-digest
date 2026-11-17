@@ -19,7 +19,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/open";
 import { runBackup } from "../../src/core/run-backup";
-import { READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
 const OPS_ROOT = resolve("deploy/ops/ad-ops-root");
@@ -630,6 +630,11 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     daily();
     const r = wrap(["check"], { ...on, STUB_READY_BODY: f.lines.join("\\n") });
     expect(r.out).toContain(`${line("active", "healthy", "current")} ready=${f.ready} problems=${f.problems}\n`);
+    // The chat words of the shared expectation (the mode is ad-ops only); the words line is printed when ready is known.
+    if (f.ready !== "unknown") {
+      const c = f.chat ?? NO_CHAT;
+      expect(r.out).toContain(`chat_db=${c.chatDb} share_db=${c.shareDb} chat_reason=${c.reason} chat_bin=${c.bin}\n`);
+    }
     // Only `ready=yes` keeps the check green (`unsupported` is an alarm since OB-85); a coded `engine_db=`/`runs_db=`
     // line other than `ok` is its own alarm (OB-83), however the ready word reads.
     const engineAlarm = f.lines.some((l) => /^(engine_db|runs_db)=(?!ok\b)\S/.test(l));

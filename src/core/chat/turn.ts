@@ -114,6 +114,9 @@ function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date
   return { state: "refused", refusal, ...(until ? { until } : {}) };
 }
 
+/** The fixed log word of an end we decided by our own abort (OB-147); `reason=` and the stored values stay as they are. */
+const END_CAUSE: Readonly<Record<string, string>> = { error: "timeout", run_active: "run_active", disconnected: "disconnected", stopped: "stopped" };
+
 async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps, words: { extra: string; cause: string } = { extra: "", cause: "none" }): Promise<TurnResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
@@ -240,6 +243,7 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
   // An abort of ours decides the end of a turn the agent reported as stopped or failed; a limit or a complete reply wins.
   if (turn.end && (outcome.kind === "stopped" || outcome.kind === "error")) {
     const { status, reason } = turn.end;
+    words.cause = outcome.cause === "deadline" ? "deadline" : (END_CAUSE[reason] ?? "none");
     const result = finish(status, reason);
     if (reason === "run_active") emit({ type: "paused", reason });
     else if (reason === "error") emit({ type: "error", reason });

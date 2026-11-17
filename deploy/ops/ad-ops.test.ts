@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const SHIM = resolve("deploy/ops/ad-ops");
 const ROOT = resolve("deploy/ops/ad-ops-root");
@@ -125,7 +125,8 @@ function root(args: string[], env: Record<string, string> = {}) {
 }
 
 const IMG = "ghcr.io/vince307/ai-digest";
-const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\n";
+const UNKNOWN_CHAT = ["portal_chat=unknown", "portal_chat_reason=unknown", "portal_chat_bin=unknown", "portal_chat_db=unknown", "portal_share_db=unknown"];
+const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n";
 
 describe("ad-ops shim", () => {
   it.each(["help", "status", "runs"])("hands %s to sudo -n on the root script", (cmd) => {
@@ -200,19 +201,19 @@ describe("ad-ops-root", () => {
       expect(r.code).toBe(0);
       expect(r.out).toBe(
         `app_tag=${SHA}\nimage=${IMG}\nimage_present=yes\nproxy_file=none\n` +
-          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\n`,
+          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n`,
       );
     });
 
     it("installed but disabled, no container", () => {
       const r = root(["status"], { STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_ACTIVE: "inactive", STUB_INSPECT_EXIT: "1" });
-      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
     });
 
     it("unit not installed: not-found, and a missing container is none", () => {
       const r = root(["status"], { STUB_INSPECT_EXIT: "1" });
       expect(r.code).toBe(0);
-      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
     });
 
     it("a container on a different tag reports that tag", () => {
@@ -234,7 +235,7 @@ describe("ad-ops-root", () => {
         STUB_PORTAL_IMAGE: "evil.example/x:tag;rm",
         STUB_PORTAL_HEALTH: "secret-garbage",
       });
-      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
       expect(r.out).not.toMatch(/evil|garbage|masked|weird/);
     });
 
@@ -242,6 +243,8 @@ describe("ad-ops-root", () => {
       const live = { STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_ACTIVE: "active", STUB_PORTAL_IMAGE: `${IMG}:${SHA}`, STUB_PORTAL_HEALTH: "healthy" };
       const ready = (body: string, extra: Record<string, string> = {}) =>
         portalLines(root(["status"], { ...live, STUB_READY_BODY: body, ...extra }).out).filter((l) => /^portal_(ready|problems)=/.test(l));
+      const chatKeys = (body: string) =>
+        portalLines(root(["status"], { ...live, STUB_READY_BODY: body }).out).filter((l) => /^portal_(chat|share_db)/.test(l));
 
       it("ready=yes reads portal_ready=yes and portal_problems=none", () => {
         expect(ready("ready=yes\nconfig=ok\ndb=ok")).toEqual(["portal_ready=yes", "portal_problems=none"]);
@@ -270,6 +273,26 @@ describe("ad-ops-root", () => {
 
       it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture: %s", (_n, f) => {
         expect(ready(f.lines.join("\n"))).toEqual([`portal_ready=${f.ready}`, `portal_problems=${f.problems}`]);
+      });
+
+      it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture chat keys: %s", (_n, f) => {
+        const c = f.chat ?? NO_CHAT;
+        expect(chatKeys(f.lines.join("\n"))).toEqual([
+          `portal_chat=${c.mode}`,
+          `portal_chat_reason=${c.reason}`,
+          `portal_chat_bin=${c.bin}`,
+          `portal_chat_db=${c.chatDb}`,
+          `portal_share_db=${c.shareDb}`,
+        ]);
+      });
+
+      it("a planted chat value never reaches status", () => {
+        const r = root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nchat_db=ok;rm\nchat=en$(id) reason=$(id) bin=found" });
+        expect(r.out).not.toMatch(/\$\(id\)|;rm/);
+      });
+
+      it("ready=unknown forces all five chat keys to unknown even when chat lines were printed", () => {
+        expect(chatKeys("chat_db=ok\nchat=enabled reason=none bin=found\nhello")).toEqual(UNKNOWN_CHAT);
       });
 
       it("no container: no docker exec, ready unknown; with one: a bounded exec with fixed argv", () => {

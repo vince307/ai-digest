@@ -22,7 +22,8 @@ export class BodyTooLargeError extends Error {
 /** Name, code and syscall only: never a message, which may carry the URL. */
 export function transportTags(err: unknown): string {
   const levels = causeChain(err);
-  return [levels[0]?.name ?? "error", ...levels.slice(1).flatMap((l) => [l.code, l.syscall])].filter(Boolean).join(" ");
+  // Level 0 keeps its own code/syscall: a raw `node:http` error (the guarded path) carries them there, undici's does not.
+  return [levels[0]?.name ?? "error", ...levels.flatMap((l) => [l.code, l.syscall])].filter(Boolean).join(" ");
 }
 
 /**
