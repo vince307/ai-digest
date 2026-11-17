@@ -8,8 +8,8 @@ The visual-gate step wrote this. `/settings` is captured in 16 states, light and
 |---|---|
 | Branch | `feat/filters-prompts-model` (base `main` at `31add89`) |
 | Commits | P1–P6, `c59d6bb` (impl-review fixes), `ccf9adf` (impl review), `4969466` and `5d54c68` (visual-gate fixes), then this `docs(filters-prompts-model): bramka wizualna` commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` (unchanged) |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-11-17-landing-obs-s07-s08/run-log.md` (ship step: archive, push, PR, CI, merge, deploy) |
+| `change.md` status | `archived` (by `/10x-archive` in the ship step) |
 | `## Progress` rows left | 5 (`grep -c '^- \[ \]' plan.md`): 2.6 `[reviewer] (CI at ship)`, and `[human]` 2.7, 3.6, 6.5, 6.6 |
 | Working tree | clean after this commit |
 
@@ -55,7 +55,7 @@ Meta-check:
 
 ## 4. Next command
 
-`/10x-archive filters-prompts-model then ship (no hosted db push)`
+`none — shipped`
 
 ## 5. Open
 
@@ -86,4 +86,5 @@ Meta-check:
    - Why: CRLF comes from HTML form encoding, and the CLI path reads files as-is.
    - What would change it: a CLI prompt-set command that reads CRLF files; normalise in `src/core/settings/operations.ts` then.
 5. **Focus return is done with ref callbacks, not `useEffect` plus state.** The `react-hooks/set-state-in-effect` lint rule refused the effect version.
-6. No lessons file exists, so none was applied. Builds, Vitest, Playwright and git writes ran with the sandbox disabled (profile § 8). No `AskUserQuestion`.
+6. **Archive with open rows (ship step).** `/10x-archive` warns on 5 pending rows: 2.6 `[reviewer] (CI at ship)` is ticked after archive from the CI logs (step prompt), and the `[human]` rows 2.7, 3.6, 6.5, 6.6 are a post-run checklist for the owner, not a blocker. Chosen: Continue archiving. What would change it: an automated row failing in CI.
+7. No lessons file exists, so none was applied. Builds, Vitest, Playwright and git writes ran with the sandbox disabled (profile § 8). No `AskUserQuestion`.
