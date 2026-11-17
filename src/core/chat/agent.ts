@@ -1,9 +1,8 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { scrubUserinfo } from "../transcripts/types";
-import { SUMMARY_MODEL } from "../summarise/agent";
 
 /** One pinned model for the engine and the chat. */
-export const CHAT_MODEL = SUMMARY_MODEL;
+export const CHAT_MODEL = "claude-sonnet-5-5";
 
 export type ChildEnv = Record<string, string>;
 export const LIMIT_TYPES = [

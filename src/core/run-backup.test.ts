@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadSources } from "./config/sources";
 import { chatMigrationsDir, closeChatDbs, createThread, appendUserMessage } from "./db/chat";
+import { closeSettingsDbs, settingsMigrationsDir } from "./db/settings";
+import { savePromptVersion } from "./settings/operations";
 import { closeShareDbs, createShare, shareMigrationsDir } from "./db/share";
 import { createDigestStore } from "./db/digests";
 import { migrationCount, openDatabase } from "./db/open";
@@ -223,6 +225,50 @@ describe("backup with share.db", () => {
   it("a share.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
     seedRoot();
     const db = openDatabase(join(root, "data", "share.db"), shareMigrationsDir);
+    db.pragma("user_version = 2");
+    db.close();
+    const r = await backup();
+    expect(r.code).toBe(1);
+    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+  });
+});
+
+describe("backup with settings.db", () => {
+  const env = () => ({ AI_DIGEST_ROOT: root });
+  afterEach(() => closeSettingsDbs());
+
+  it("without settings.db the file set and sums names are exactly today's and meta says settings_db=absent", async () => {
+    seedRoot();
+    const r = await backup();
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/settings.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("settings.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^settings_db=absent$/m);
+    expect(r.out[0]).toMatch(/ files=6$/);
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+  });
+
+  it("with settings.db the snapshot carries a verified copy, its sums line and the settings meta keys", async () => {
+    seedRoot();
+    savePromptVersion(env(), "summarise", "Prompt", NOW);
+    closeSettingsDbs();
+    const r = await backup();
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).toContain("data/settings.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).toContain(`${sha(join(snap, "data", "settings.db"))}  data/settings.db`);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^settings_user_version=1$/m);
+    expect(meta).toMatch(/^settings_versions=1$/m);
+    expect(meta).not.toMatch(/settings_db=absent/);
+    expect(r.out[0]).toMatch(/ files=7$/);
+  });
+
+  it("a settings.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+    seedRoot();
+    const db = openDatabase(join(root, "data", "settings.db"), settingsMigrationsDir);
     db.pragma("user_version = 2");
     db.close();
     const r = await backup();

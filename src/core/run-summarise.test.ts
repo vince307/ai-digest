@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,7 +8,9 @@ import { openDatabase } from "./db/open";
 import { createPostTextStore } from "./db/post-texts";
 import { createSummaryStore } from "./db/summaries";
 import { createTranscriptStore } from "./db/transcripts";
-import { runSummarise, type RunSummariseDeps } from "./run-summarise";
+import { defaultRunSummariseDeps, runSummarise, type RunSummariseDeps } from "./run-summarise";
+import { closeSettingsDbs } from "./db/settings";
+import { savePromptVersion, setModel } from "./settings/operations";
 import type { Summariser, SummariseOutcome } from "./summarise/agent";
 import { faultyDb } from "./test-fault-db";
 import type { Summary } from "./summarise/schema";
@@ -27,6 +29,7 @@ const SUMMARY: Summary = {
   highlights: [],
   tags: [],
 };
+const HDR = " model=claude-sonnet-5-5 prompt=image/01234567 post_prompt=image/fedcba98 settings=absent";
 const OK: SummariseOutcome = { ok: true, summary: SUMMARY, model: "claude-x-1", usage: { in: 1 }, costUsd: 0.5, attempts: 1 };
 const FAIL: SummariseOutcome = { ok: false, reason: "bad output", auth: false, limit: false, environment: false, attempts: 2 };
 const ENV: SummariseOutcome = { ok: false, reason: "api error status=529: Overloaded", auth: false, limit: false, environment: true, attempts: 2 };
@@ -128,6 +131,7 @@ function deps(over: Partial<RunSummariseDeps> = {}): RunSummariseDeps {
     summarise,
     postPrompt: { text: "POSTSYS", sha256: POST_SHA },
     summarisePost,
+    settings: { model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store: "absent" },
     out: (l) => out.push(l),
     err: (l) => err.push(l),
     ...over,
@@ -214,6 +218,62 @@ describe("single id", () => {
   });
 });
 
+describe("settings header", () => {
+  it("names the stored model, the prompt sources and the store state", async () => {
+    addVideo(1);
+    const settings = { model: "claude-opus-5-5", promptSource: "data", postPromptSource: "image", store: "ok" } as const;
+    expect(await runSummarise(deps({ settings }), [])).toBe(0);
+    expect(out[0]).toBe(
+      "summarise: 1 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0 model=claude-opus-5-5 prompt=data/01234567 post_prompt=image/fedcba98 settings=ok",
+    );
+  });
+
+  it("a fallback store state is only a word in the header: exit and the other lines are unchanged", async () => {
+    addVideo(1);
+    const settings = { model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store: "too_new" } as const;
+    expect(await runSummarise(deps({ settings }), [])).toBe(0);
+    expect(out[0]).toMatch(/ settings=too_new$/);
+    expect(out).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0");
+  });
+});
+
+describe("defaultRunSummariseDeps reads settings.db of its own root", () => {
+  afterEach(() => closeSettingsDbs());
+
+  it("without a store: image prompts, image model, absent, and no file is created", () => {
+    rmSync(join(dir, "data"), { recursive: true, force: true });
+    const d = defaultRunSummariseDeps(dir);
+    expect(d.settings).toEqual({ model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store: "absent" });
+    expect(existsSync(join(dir, "data", "settings.db"))).toBe(false);
+  });
+
+  it("with a stored prompt and model: the data prompt and the stored model, even when the process env names another root", () => {
+    const env = { AI_DIGEST_ROOT: dir };
+    savePromptVersion(env, "summarise", "Prompt z ustawień", NOW);
+    setModel(env, "claude-opus-5-5", NOW);
+    closeSettingsDbs();
+    const saved = process.env.AI_DIGEST_ROOT;
+    process.env.AI_DIGEST_ROOT = join(dir, "elsewhere");
+    try {
+      const d = defaultRunSummariseDeps(dir);
+      expect(d.prompt.text).toBe("Prompt z ustawień");
+      expect(d.settings).toMatchObject({ model: "claude-opus-5-5", promptSource: "data", postPromptSource: "image", store: "ok" });
+    } finally {
+      if (saved === undefined) delete process.env.AI_DIGEST_ROOT;
+      else process.env.AI_DIGEST_ROOT = saved;
+    }
+  });
+
+  it("an unreadable store does not stop the batch: image defaults, header word, exit 0", async () => {
+    mkdirSync(join(dir, "data"), { recursive: true });
+    writeFileSync(join(dir, "data", "settings.db"), "not a sqlite file, only padding text here.......");
+    const d = defaultRunSummariseDeps(dir);
+    expect(d.settings.store).toBe("unreadable");
+    expect(await runSummarise({ ...d, root: dir, out: (l) => out.push(l), err: (l) => err.push(l) }, [])).toBe(0);
+    expect(out[0]).toMatch(/ model=claude-sonnet-5-5 prompt=image\/[0-9a-f]{8} post_prompt=image\/[0-9a-f]{8} settings=unreadable$/);
+  });
+});
+
 describe("batch", () => {
   it("summarises only waiting videos in order and prints a summary line, never the JSON", async () => {
     addVideo(1);
@@ -223,7 +283,7 @@ describe("batch", () => {
     out.length = 0;
     messages.length = 0;
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1 exhausted=0 posts_waiting=0 posts_exhausted=0");
+    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1 exhausted=0 posts_waiting=0 posts_exhausted=0" + HDR);
     expect(messages).toHaveLength(1);
     expect(out).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0");
     expect(out.join("\n")).not.toContain("tldr");
@@ -302,12 +362,12 @@ describe("batch", () => {
   it("counts a waiting video without a transcript on the empty path too", async () => {
     addVideo(1, {}, "none");
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=1 exhausted=0 posts_waiting=0 posts_exhausted=0", "No videos waiting for a summary"]);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=1 exhausted=0 posts_waiting=0 posts_exhausted=0" + HDR, "No videos waiting for a summary"]);
   });
 
   it("with nothing waiting prints the note and exits 0", async () => {
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0", "No videos waiting for a summary"]);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0" + HDR, "No videos waiting for a summary"]);
   });
 });
 
@@ -318,7 +378,7 @@ describe("posts in the batch", () => {
     addPost(2);
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(calls).toEqual(["video", "post", "post"]);
-    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=0 exhausted=0 posts_waiting=2 posts_exhausted=0");
+    expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=0 exhausted=0 posts_waiting=2 posts_exhausted=0" + HDR);
     expect(out).toContain(`post=${P(1)} verdict=watch model=claude-x-1 prompt=fedcba98 chars=${"tekst wpisu 1".length} trimmed=0 cost_usd=0.5`);
     expect(out).toContain(`video=${V(1)} verdict=watch model=claude-x-1 prompt=01234567 chars=7 trimmed=0 cost_usd=0.5`);
     expect(out).toContain("summarise: ok=3 failed=0 exhausted=0 uncounted=0 posts_deferred=0");
@@ -334,14 +394,14 @@ describe("posts in the batch", () => {
     addPost(1);
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(out.join("\n")).not.toContain("No videos waiting for a summary");
-    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=1 posts_exhausted=0");
+    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=1 posts_exhausted=0" + HDR);
     expect(postStored(1)).toBeDefined();
   });
 
   it("with no videos and no posts prints the unchanged note", async () => {
     addPost(1, {}, null);
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0", "No videos waiting for a summary"]);
+    expect(out).toEqual(["summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0" + HDR, "No videos waiting for a summary"]);
   });
 
   it("calls at most 15 posts per batch and reports the rest as posts_deferred", async () => {
@@ -370,7 +430,7 @@ describe("posts in the batch", () => {
     expect(out).toContain(`post=${P(1)} exhausted failures=3`);
     out.length = 0;
     await runSummarise(deps(), []);
-    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=1");
+    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=1" + HDR);
   });
 
   it("rule R holds across kinds: a video environment failure is counted when a post passes", async () => {
@@ -455,7 +515,7 @@ describe("stored failures", () => {
     messages.length = 0;
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(messages).toHaveLength(0);
-    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=1 posts_waiting=0 posts_exhausted=0");
+    expect(out[0]).toBe("summarise: 0 videos waiting no_transcript=0 exhausted=1 posts_waiting=0 posts_exhausted=0" + HDR);
   });
 
   it("never records a usage or rate limit or an auth failure", async () => {
