@@ -873,7 +873,7 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 - [x] 1.1 Red first: new ai-digest-run.test.ts cases fail on an assertion before mode_manual exists; other cases pass — 0f3ff80
 - [x] 1.2 Green: vitest deploy/systemd passes — 0f3ff80
 - [x] 1.3 Existing wrapper cases byte-identical when no manual/ directory exists — 0f3ff80
-- [x] 1.4 Deliberate breaks (flock -w, masking skipped, symlink followed, marker written by lock_nowait) go red and are restored; meta-check recorded
+- [x] 1.4 Deliberate breaks (flock -w, masking skipped, symlink followed, marker written by lock_nowait) go red and are restored; meta-check recorded — 0f3ff80
 - [x] 1.5 Shellcheck clean — 0f3ff80
 - [x] 1.6 Local gate green without e2e (baseline + delta) — 0f3ff80
 
