@@ -1,27 +1,28 @@
 # Handoff — `filters-prompts-model` (slice S-07)
 
-Written by the `/10x-new` step: the change folder exists with `change.md` (status `new`), claims checked against the
-repo at `31add89`, store default, owner decisions with defaults and follow-up triage. The next agent must not get
-wrong: the old `Trigger: S-07` follow-ups in archives dated ≤ 2026-11-11 name the **phase-1** S-07
-(`automatic-friday-run`), not this slice; and `src/core/summarise/input.ts` reads prompt files through
-`import.meta.url`, so it must never enter a module the item page bundles.
+Written by the `/10x-research` step: `research.md` answers (a)–(h) with anchors and decisions R1–R9; `change.md` is now
+`preparing`. The next agent must not get wrong: `settings.db` is read by the **engine** (unlike chat.db/share.db), so a
+bad store must fall back to the image prompt/model with a visible `settings=<word>` header word (R3), and the preview
+module that imports `src/core/summarise/input.ts` must be reachable only from the API route, never from the settings
+page or its Server Actions.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/filters-prompts-model`, cut from `main` at `31add89` |
-| Commits | 1 on top of `31add89`: `docs(filters-prompts-model): change identity (autonomous run)` |
+| Commits | 2 on top of `31add89`: change identity; `docs(filters-prompts-model): research` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a — no `plan.md` yet |
-| Working tree | clean after the commit (no other file touched) |
+| Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/filters-prompts-model/change.md` | identity; claim/repo/correction table; where filters, prompts and the model live today; migration and `deploy/` expectations; owner decisions with defaults (`[human]` candidates); design and copy sources with DESIGN-GAPs; triggered follow-ups; suggested phase cut; `## Autonomous decisions` 1–9 |
+| `context/changes/filters-prompts-model/research.md` | research (a)–(h): store design + rollback, engine seam, filters write path, model ids, preview path, portal shape, `deploy/` changes, six phases with drivers; `## Autonomous decisions` R1–R9 |
+| `context/changes/filters-prompts-model/change.md` | frontmatter only: `status: new → preparing`, `updated` |
 | `context/changes/filters-prompts-model/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,54 +30,56 @@ wrong: the old `Trigger: S-07` follow-ups in archives dated ≤ 2026-11-11 name 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/filters-prompts-model` |
-| kebab-case + uniqueness of `filters-prompts-model` (`context/changes/`, `context/archive/`) | pass: no prior folder |
-| `grep -n 'Trigger:' context/archive/*/follow-ups/review-fixes.md` filtered on S-07/prompt/model/filter | 40 lines read; triage in `change.md` § Open follow-ups |
-| `git show e15980e:context/foundation/roadmap.md` § S-07 | phase-1 S-07 = „Automatyczny piątkowy run” (`automatic-friday-run`) — confirms the ID collision |
+| spot-check of worker anchors (`grep` of `SNAP_FILE_RE`/`SUMS_LINE_RE`, `CHAT_MODEL`, `chatAvailability` `no_context`, `CHAT_DAILY_TURNS`, `outputFileTracingIncludes`, `NavLink.href`, `ad-ops-root` journal regex, `PROMPT_PATH`, `check_fail share-db`) | all matched the reported symbols |
+| `git grep 'settings\.db\|settings-migrations' main` | only archived docs (`2026-11-16-portal-sources`) — the previous image's code never opens the file |
+| SDK version / model typing (`sdk.d.ts` `Options.model`, `ModelInfo`, `supportedModels`) | 0.3.322; `model?: string`; ids named only in doc examples |
 | lint / typecheck / unit / build / smoke / e2e | not run: docs-only step, no code changed (baseline on main after audit-fixes-ob158 `31add89` inherited, unverified here) |
 
 No deliberate break: nothing executable was written.
 
 ## 4. Next command
 
-`/10x-research filters-prompts-model`
+`/10x-plan filters-prompts-model`
 
 ## 5. Open
 
-- **Research questions** (from `change.md`): (a) store for prompt versions + model — `data/settings.db` own track
-  (default, decision 4) vs files under `data/prompts/`; confirm the engine container can read a portal-created file
-  under the server mounts/uids (`deploy/systemd/ai-digest-run.sh` mounts, runbook § 16); (b) exact allow-listed model
-  ids from `node_modules/@anthropic-ai/claude-agent-sdk/*.d.ts` and the Claude API reference (never guessed);
-  (c) how a portal preview builds the user message without importing `src/core/summarise/input.ts` into a page bundle
-  (sibling of `src/core/chat/share.ts` `runShareGeneration`, which reads `share.md` the same way); (d)
-  `next.config.ts` `outputFileTracingIncludes` must add `summarise.md`, `summarise-post.md` and the new migration dir;
-  (e) the `setFilters` operation beside `src/core/sources/operations.ts` `addSource`/`removeSource` under
-  `withSourcesLock`; (f) backup: `src/core/run-backup.ts` snapshot of the new store plus the allow-lists
-  `SNAP_FILE_RE`/`SUMS_LINE_RE` in `deploy/systemd/ai-digest-run.sh` and `SUMS_LINE_RE` in
-  `deploy/home/ai-digest-pull.sh`.
-- **Carried risk**: a rollback to the previous image silently reverts the summarise prompt and model to the image
-  defaults (the previous image never opens the new store); filters survive in `data/sources.yaml`. The plan must name
-  it and never add keys to `sources.yaml` (`z.strictObject` in `src/core/config/sources.ts` `parseSources`).
-- **`[human]` candidates** (`change.md` § Owner decisions): models offered, history depth (20), apply-at-once, preview
-  budget, filter bounds, prompt cap, DESIGN-GAP acceptance, installer re-run + home pull script update.
-- **DESIGN-GAPs** to place in code later: settings page layout on the board; filters, model, preview, version list and
-  restore controls and copy (`designs/DESIGN.md` § Settings has only the section index and a prompt editor);
-  nav label „Ustawienia” for `src/components/reading-desk/nav.ts`.
-- **Follow-ups**: `2026-11-10-video-verdict-summary` #6 (model bump → preview, design input), #3 (verdict comparison,
-  partly via preview), #8 (`buildUserMessage` header whitespace — plan candidate); `2026-11-16-portal-sources` #4 out.
+- **Carried risk (rollback)**: the previous image never opens `settings.db`; during a rollback nightly summaries use the
+  image `summarise.md`/`summarise-post.md` and `claude-sonnet-5-5`, the portal has no settings page, filters stay as
+  saved (`data/sources.yaml`), snapshots lack `settings.db`. Plan must state it (research § (a)).
+- **Bundle trap**: the plan must prove with `pnpm build` + smoke that `src/app/settings/**` does not import
+  `src/core/summarise/input.ts` (`PROMPT_PATH`), and decide where the editor's default prompt text is read.
+- **Guard split**: `src/core/chat/guards.ts` `chatAvailability` refuses `no_context` without a stored summary; the
+  preview needs the run/window/pause/budget part without it, plus `countPreviewsSince` in the budget sum.
+- **E2E fake**: `src/core/chat/e2e-query.ts` has no `structured_output` branch; the preview needs one.
+- **Seed**: `tests/e2e/support/engine-seed.ts` `seedEngineRoot` must also delete `data/settings.db`.
+- **Follow-up watch**: `context/archive/2026-11-16-team-summary-share/follow-ups/review-fixes.md` „`runBackup` fails the
+  whole snapshot on a newer optional database” — fires at a first `settings-migrations/0002`, not here.
+- **`[human]` rows** (carry into `plan.md` Progress): model allow-list (`claude-opus-5-5` subscription access
+  unverified), history depth 20, preview budget, filter bounds (`min_duration_sec` lower bound 1, not 0 — schema
+  `positive()`), prompt cap 32 000, DESIGN-GAP acceptance from screenshots, re-run installer (`deploy/` regexes and
+  `ad-ops-root` journal words) and update the home pull script before the first `settings.db` exists on the server.
+- **DESIGN-GAPs**: settings layout on the board, filters/model/preview/version list/restore controls and copy; nav label
+  „Ustawienia” (kit) in `src/components/reading-desk/nav.ts` `NAV_LINKS`; `designs/DESIGN.md` § Settings sizes need
+  tokens (`scripts/ui-literals.test.ts`).
 
 ## 6. Autonomous decisions
 
-Recorded in full (chosen, rejected, why, what would change the answer) in `change.md` § Autonomous decisions 1–9.
-Summary:
+Full text (chosen, rejected, why, what would change the answer) in `research.md` § Autonomous decisions. Summary:
 
-1. Next step `/10x-research` (fixed by the step prompt) over the skill's default `/10x-plan`; would change: nothing.
-2. PRD = `prd-v2.md`; would change: a PRD merge.
-3. Prompts in scope: `summarise.md`, `summarise-post.md`; `share.md`/`chat.md` out; would change: owner asks.
-4. Store: filters in `data/sources.yaml`, prompts + model in new `data/settings.db`; would change: research finds the
-   engine cannot read it under server mounts, or files are materially simpler.
-5. Model: closed allow-list, summarise only; would change: owner wants chat on the selector.
-6. CLI `settings` entry for FR-015 (plan may trim to `show` + `restore`); would change: owner says a file edit suffices.
-7. Preview never writes, counts against `CHAT_DAILY_TURNS`, refused like chat; would change: owner wants a free budget.
-8. No new readiness/Friday alarm; `deploy/` change limited to backup allow-lists; would change: engine fails hard on an
-   unreadable store.
-9. No roadmap status edit in `/10x-new` (skill does not own it).
+1. **R1** store `data/settings.db` (own track), not files under `data/prompts/`; would change: a server-side shell-edit
+   need.
+2. **R2** engine reads via the store's exists-check + `openDatabase` (migrates older, never creates), not the read-only
+   opener; would change: a rule forbidding the engine to migrate a portal file.
+3. **R3** unreadable/newer store → fallback to image defaults + `settings=<word>`, exit unchanged; would change: owner
+   prefers a hard stop.
+4. **R4** no `settings_db=` readiness line, no Friday alarm; would change: R3 flipped.
+5. **R5** `CHAT_MODEL` own literal; model setting summarise-only; would change: owner wants chat on the selector.
+6. **R6** allow-list `claude-sonnet-5-5` + `claude-opus-5-5` (SDK-named ids only); would change: `[human]` row or
+   `supportedModels()` result.
+7. **R7** preview = SSE route `POST /api/settings/preview` + `previews` row counted against `CHAT_DAILY_TURNS`, no
+   summary write; would change: owner wants a free preview budget.
+8. **R8** preview picker = recent items with usable text, stored summary beside the candidate; would change: design
+   input putting it on the item page.
+9. **R9** filter bounds as operation refusals, schema unchanged; would change: owner bounds row.
+10. Research delegated to three read-only workers (store/deploy, engine/preview, filters/portal); key anchors re-checked
+    locally (§ 3). Would change: nothing.
