@@ -911,10 +911,10 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Automated
 
-- [ ] 2.1 Capture cases green (two rows for a retried item, none rows, partial on Stop, one row per call, late result recorded, fake usage and heavy marker)
-- [ ] 2.2 Recorder-fault cases green: outcome, frames, journal status and summarise exit identical; usage=record_failed once
-- [ ] 2.3 Deliberate breaks: chat recorder try/catch removed, summarise recorder try/catch removed, success-only recording, partial sample dropped — each red then restored
-- [ ] 2.4 Gate counts baseline + delta; local gate green including full E2E; ports 3102, 3103 free
+- [x] 2.1 Capture cases green (two rows for a retried item, none rows, partial on Stop, one row per call, late result recorded, fake usage and heavy marker) — 39cebf4
+- [x] 2.2 Recorder-fault cases green: outcome, frames, journal status and summarise exit identical; usage=record_failed once — 39cebf4
+- [x] 2.3 Deliberate breaks: chat recorder try/catch removed, summarise recorder try/catch removed, success-only recording, partial sample dropped — each red then restored — 39cebf4
+- [x] 2.4 Gate counts baseline + delta; local gate green including full E2E; ports 3102, 3103 free — 39cebf4
 
 #### Manual
 
