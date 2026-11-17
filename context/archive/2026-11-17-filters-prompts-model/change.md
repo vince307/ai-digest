@@ -1,10 +1,10 @@
 ---
 change_id: filters-prompts-model
 title: Filtry, prompty streszczania i model w portalu, z podglądem i cofnięciem
-status: impl_reviewed
+status: archived
 created: 2026-11-17
 updated: 2026-11-17
-archived_at: null
+archived_at: 2026-11-17T15:12:01Z
 ---
 
 ## Notes
