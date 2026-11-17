@@ -847,6 +847,6 @@ F5); S07-E4 anonymous `/settings` redirects to
 #### Manual
 
 - [x] 6.3 [reviewer] Specs assert inside page regions; seed leaves other specs intact; no Claude, real SMTP or network — c59d6bb (impl-review)
-- [ ] 6.4 [visual] Default, versions list, unsaved edit, preview running, preview done, preview refused (budget, run active, disabled), filters out of range, model saved, store unavailable, no candidates — light and dark, 1280 and 400 px
+- [x] 6.4 [visual] Default, versions list, unsaved edit, preview running, preview done, preview refused (budget, run active, disabled), filters out of range, model saved, store unavailable, no candidates — light and dark, 1280 and 400 px — 5d54c68 (visual gate, reviews/visual-review.md)
 - [ ] 6.5 [human] Owner accepts DESIGN-GAP layout and copy, nav label, history depth 20, filter bounds and prompt cap 32 000
 - [ ] 6.6 [human] After the reinstall: one save, journal settings_save=ok, next summarise header prompt=data, backup meta settings_versions, pull acked

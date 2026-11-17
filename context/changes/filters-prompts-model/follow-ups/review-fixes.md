@@ -60,3 +60,7 @@ new line from the portal.
 13. `settings-props.ts` logs a sources-file fault as `settings_db=sources` and a missing image prompt as
     `settings_db=default_prompt`, under the settings store word; other pages use `sources=` (impl-review F7).
     Trigger: the next edit of `src/app/settings/settings-props.ts` or of the `portal:` word list in `deploy/ops/ad-ops-root`
+14. After a refused filters save (`out_of_range`, `invalid_input`) the form resets to the stored values, so the refusal
+    stands under a valid number, not under the value it refused (visual gate 6.4, shots 05). Keep the submitted values
+    in the action state (or control the fields) so the refused value stays visible with its message.
+    Trigger: the next edit of `src/app/settings/filters-form.tsx` or the owner's row 6.5 review

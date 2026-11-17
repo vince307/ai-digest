@@ -1,76 +1,89 @@
 # Handoff — `filters-prompts-model` (slice S-07)
 
-The `/10x-impl-review` step wrote this. The full-plan review is saved: `MERGE: CLEAR`, 0 critical, 4 warnings fixed in `c59d6bb`, 6 observations, and `change.md` is `impl_reviewed`. What the next agent must not get wrong: the visual gate is still owed (row 6.4). `settings.spec.ts` writes `data/sources.yaml` and runs only in the Playwright project `settings` (after `share`), so screenshots need their own server on the visual port 3101, not the E2E root.
+The visual-gate step wrote this. `/settings` is captured in 16 states, light and dark, at 1280 and 400 px (64 shots), and the gate says `VISUAL: PASS`. Three real discrepancies were fixed on the branch with red-proven tests: `4969466` (the CRLF prompt save and the focus of the unsaved-edit question) and `5d54c68` (the disabled-preview copy). What the next agent must not get wrong: impl-review ran on `c59d6bb`, so these two fix commits came after it. Each was gated in full locally (lint through full E2E); CI at ship covers them like everything else.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/filters-prompts-model` (base `main` at `31add89`) |
-| Commits | P1–P6 as before, then `c59d6bb` (impl-review fixes), then this `docs(filters-prompts-model): impl review` commit |
+| Commits | P1–P6, `c59d6bb` (impl-review fixes), `ccf9adf` (impl review), `4969466` and `5d54c68` (visual-gate fixes), then this `docs(filters-prompts-model): bramka wizualna` commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows left | 6 (`grep -c '^- \[ \]' plan.md`): 2.6 `[reviewer] (CI at ship)`, 6.4 `[visual]`, and `[human]` 2.7, 3.6, 6.5, 6.6 |
+| `change.md` status | `impl_reviewed` (unchanged) |
+| `## Progress` rows left | 5 (`grep -c '^- \[ \]' plan.md`): 2.6 `[reviewer] (CI at ship)`, and `[human]` 2.7, 3.6, 6.5, 6.6 |
 | Working tree | clean after this commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/filters-prompts-model/reviews/impl-review.md` | the full-plan report: suites, breaks, F1–F10, security checklist, the `MERGE:` line |
-| `src/core/run-settings.ts` | `show` prints the model from `effectiveSummariseConfig` (F4) |
-| `src/core/run-settings.test.ts` | case "a stored model off the allow-list shows the image model summarise will use" |
-| `src/core/settings/preview.test.ts` | cases "an agent that throws … query_failed" and "a client disconnect … disconnected" (F3) |
-| `AGENTS.md` | Settings bullet: the `settings_preview=` word shape (F2) |
-| `deploy/README.md` | § 13: filters after a rollback (F1). § 15: preview words and the installer's `changed:` list (F2). § 16: a faulty `settings.db` takes chat and share down (F2) |
-| `context/changes/filters-prompts-model/follow-ups/review-fixes.md` | #10–#13 with `Trigger:` lines |
-| `context/changes/filters-prompts-model/change.md` | status `impl_reviewed`; DESIGN-GAP row S10 names `model-form.tsx` only (F8) |
-| `context/changes/filters-prompts-model/plan.md` | rows 1.4, 2.5, 3.5, 4.4, 5.4, 6.3 ticked |
+| `src/app/settings/actions.ts` | `savePromptAction` turns CRLF/CR into LF before `savePromptVersion` (fix 1) |
+| `src/app/settings/actions.test.ts` | case "savePromptAction stores the form's CRLF line breaks as LF…" |
+| `src/app/settings/version-list.tsx` | `VersionList`: the inline question focuses „Anuluj”; „Anuluj” refocuses the row's „Przywróć” (`refocus` ref, ref callback) |
+| `src/app/settings/prompt-editor.tsx` | `PromptEditor`: the same for „Przywróć domyślny” (`refocusReset`) |
+| `tests/e2e/settings.spec.ts` | `settings-prompt-versions` asserts the focus on both questions and that typing the saved text back clears „niezapisane zmiany” |
+| `src/app/settings/copy.ts` | `previewEndText`: an `error` frame with `disabled` uses the chat's `pausedText("disabled")` sentence (fix 3) |
+| `src/app/settings/nav.test.ts` | the disabled case in "preview endings reuse the chat's refusal sentences…" |
+| `context/changes/filters-prompts-model/screenshots/` | 64 PNGs plus `README.md`: state, files, how reached |
+| `context/changes/filters-prompts-model/reviews/visual-review.md` | method, fixed findings, verified checks, owner observations, hand check, gate, the `VISUAL:` line |
+| `context/changes/filters-prompts-model/plan.md` | row 6.4 ticked |
+| `context/changes/filters-prompts-model/follow-ups/review-fixes.md` | #14: a refused filters save resets the field to the stored value |
 
 ## 3. Verification
 
-Baseline `31add89`: 117 files / 2560 tests (2558 + 2 skipped), e2e 55.
+Baseline `31add89`: 117 files / 2560 tests (2558 + 2 skipped), e2e 55. The previous handoff recorded 2700 passed and e2e 60.
 
-| Command | Result |
+| Command | Result (observed in this step) |
 |---|---|
-| lint + format:check, typegen + tsc | green, before and after the fixes |
-| Vitest | before the fixes 132 files / 2697 passed (+15 files, +137; the 2 baseline skips are `skipIf(root)` and run as non-root); after them 2700 passed (+3 new cases) |
-| build + smoke 3100 | green twice |
-| Full Playwright | 60 passed (55 + 5) twice; ports 3100/3102/3103 free |
-| shellcheck list | clean |
-| `install-ops.test.sh` container | `PASS: systemd units installed and verified`, `ALL PASSED` |
-| image build + `image-smoke.sh` | the settings-track and settings.db backup lines, `ALL PASSED` |
-| `validate-rule-files.sh` | PASS (24 files, 281 paths) |
+| lint + format:check | green after each fix |
+| typegen + tsc | green after each fix |
+| Vitest | 132 files / 2701 passed (baseline +15 files, +141; +1 against the handoff's 2700). Unchanged after fix 3, which added assertions, not a case |
+| build + smoke 3100 | green after each fix |
+| Full Playwright | 60 passed after fixes 1–2 and again after fix 3 |
+| Ports 3100–3103 | free at the end; every server and sink this step started is stopped |
 
-Deliberate breaks, each red and then restored; the full table is in the report:
-- store `readHandle` without `existsSync`;
-- engine fallback `try` removed;
-- `beginPreview` before the availability refusal;
-- `setPause` dropped;
-- `actions.ts` importing `settings/preview`;
-- E2E `restorePromptVersion` taking the newest.
+One gate run had to be redone. It first ran with my SMTP sink still on 3102, so E2E failed with "webServer not able to start"; with the sink stopped, E2E passed 60. An earlier run was red across the board because a scratch backup restored the wrong `actions.ts` (a `$TMPDIR` mismatch, profile § 8). I restored the file from git and re-applied the fix before the green runs above.
 
-Meta-check: an agent throw mapped to `stopped` survived the whole suite. The Phase 3 tests pinned the planned contract but not the error edges. The new cases go red on that break and on a dropped signal listener.
+Deliberate breaks, each red and then restored:
+- `autoFocus` removed from the version-list „Anuluj” turned `settings-prompt-versions` red (`toBeFocused` on „Anuluj”).
+- The CRLF `replace` removed from `savePromptAction` turned the new `actions.test.ts` case red.
+- `copy.ts` reverted to `HEAD` turned the disabled case in `nav.test.ts` red.
+
+Meta-check:
+- The unit case feeds CRLF straight into `FormData`. That the browser really sends CRLF is proven by the E2E: `settings-prompt-versions` failed on this bug before the fix.
+- The focus-return assertion (after „Anuluj”) was only seen green, not broken on its own.
 
 ## 4. Next command
 
-`visual gate (/settings: every state light + dark, 1280 + ~400 px), then /10x-archive filters-prompts-model and ship`
+`/10x-archive filters-prompts-model then ship (no hosted db push)`
 
 ## 5. Open
 
-- [ ] `[visual]` 6.4: default (no store), versions list, unsaved edit, preview running, preview done side by side, preview refused (budget, run active, disabled), filters out of range, model saved, store unavailable (`too_new`), no candidates. Light and dark, 1280 and 400 px.
 - [ ] `[reviewer] (CI at ship)` 2.6: `scripts/ci-local.sh --log <merge sha> image` shows `PASS: backup in the image: settings.db snapshotted when present` and `ALL PASSED`; the `ops-check` log shows `PASS: systemd units installed and verified` and `ALL PASSED`.
 - [ ] `[human]` 2.7: reinstall `deploy/` and copy `deploy/home/ai-digest-pull.sh` **before the first save in `/settings`**.
 - [ ] `[human]` 3.6: preview budget and refusals; after the token, one live `claude-opus-5-5` preview.
-- [ ] `[human]` 6.5: DESIGN-GAP layout and copy, the nav label, history depth 20, the bounds, the 32 000 cap.
+- [ ] `[human]` 6.5: DESIGN-GAP layout and copy (from `screenshots/`), the nav label, history depth 20, the bounds, the 32 000 cap. The six observations under "Observations for owner row 6.5" in `reviews/visual-review.md` are input for this row.
 - [ ] `[human]` 6.6: after the reinstall, the journal, the header `prompt=data`, backup meta and the pull ack.
-- Follow-ups #1–#13 in `follow-ups/review-fixes.md`. New: #10 (`preview.ts` `execute` error edges), #11 (`operations.ts` `savePromptVersion` atomicity), #12 (`invalid` duplicate, `chat/agent.ts` exports), #13 (`settings-props.ts` `settings_db=sources` word).
-- The preview spec relies on `clearChatPause()` and the daily budget of 30. If chat or share specs are added, count their turns.
+- Follow-ups #1–#14 are in `follow-ups/review-fixes.md`. New: #14 (`filters-form.tsx`: a refused value is not kept in the field).
+- No new DESIGN-GAP. Fix 3 brings the code in line with S9 as written.
 
 ## 6. Autonomous decisions
 
-1. **F3 fixed partly, not fully.** I added only the throw and disconnect cases. Deferred: the deadline, timer and fallback-pause cases, which need fake timers around `withDeadline` and `setTimeout`. Why: those two paths are the likely regressions, and the brief asks to fix a WARNING only where it is cheap. What would change it: the next edit of `preview.ts` (follow-up #10 trigger).
-2. **F4 fixed in code.** I could have recorded it instead, but the emergency CLI misreporting what the night uses is cheap to fix and has a red-proven case.
-3. **The overall verdict is APPROVED after the fixes.** Four warnings stood at review time, so the verdict was NEEDS ATTENTION before them. Every warning is fixed or deferred with a trigger. Per the brief, warnings never block.
-4. **The full gate and E2E were re-run after the fixes.** The E2E break had built broken code into `.next`, so the rebuild also leaves a clean build for the next step.
-5. No lessons file exists; none was applied. Playwright, Vitest, Docker and git writes ran with the sandbox disabled (profile § 8). No `AskUserQuestion`: the triage followed the brief (CRITICAL fix, WARNING fix if cheap, else a follow-up).
+1. **Capture tool: Playwright only, no Claude-in-Chrome look.**
+   - Rejected: a Chrome pass first.
+   - Why:
+     - the committed files must be PNGs and a desktop Chrome window cannot reach 400 px (the same reasons as the accepted landing gate);
+     - the 16 states needed six server restarts over different engine roots plus a login;
+     - Playwright also covered the keyboard and focus checks.
+   - What would change it: an owner request for a live Chrome check of a specific state, or a state that headless Chromium renders differently.
+2. **Two states use a scratchpad file the product does not write by itself:** the wrapper's `data/run-active` marker, and a `settings.db` with `user_version` 99. Both live only in throwaway roots, never in `data/`, and are the only way to reach "run active" and "too_new" without a scheduled run or a newer image. What would change it: a test hook in the product, which nobody wants.
+3. **Fixed three findings in place, not as follow-ups.**
+   - Why each was fixed: the CRLF save corrupts every saved prompt and breaks `unchanged`; the lost focus breaks the keyboard path the gate checks; the disabled copy contradicts DESIGN-GAP S9.
+   - Each fix is small, red-proven and fully gated.
+   - Left to the owner as a follow-up: the filters form reset (#14), which is a UX choice (keep the refused value or not).
+   - What would change it: an owner decision in row 6.5.
+4. **The CRLF fix sits at the form boundary (`savePromptAction`), not in `savePromptVersion`.**
+   - Why: CRLF comes from HTML form encoding, and the CLI path reads files as-is.
+   - What would change it: a CLI prompt-set command that reads CRLF files; normalise in `src/core/settings/operations.ts` then.
+5. **Focus return is done with ref callbacks, not `useEffect` plus state.** The `react-hooks/set-state-in-effect` lint rule refused the effect version.
+6. No lessons file exists, so none was applied. Builds, Vitest, Playwright and git writes ran with the sandbox disabled (profile § 8). No `AskUserQuestion`.
