@@ -546,11 +546,11 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 4.1 Exit-table rows in prod-verify.test.ts written first, seen red, green; every row pinned with exit and notice/EXTERNAL
-- [ ] 4.2 Missing keys: exit unchanged with exactly the portal_chat keys missing notice; quiet production body exit 0 without notice
-- [ ] 4.3 Deliberate breaks: missing as exit 1, DB_TOO_NEW as image, external before readiness tokens, no_token as exit 1 — each red then restored
-- [ ] 4.4 Shellcheck v0.11.0 over the shell files clean
-- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 4.1 Exit-table rows in prod-verify.test.ts written first, seen red, green; every row pinned with exit and notice/EXTERNAL — 95cbe74
+- [x] 4.2 Missing keys: exit unchanged with exactly the portal_chat keys missing notice; quiet production body exit 0 without notice — 95cbe74
+- [x] 4.3 Deliberate breaks: missing as exit 1, DB_TOO_NEW as image, external before readiness tokens, no_token as exit 1 — each red then restored — 95cbe74
+- [x] 4.4 Shellcheck v0.11.0 over the shell files clean — 95cbe74
+- [x] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — 95cbe74
 
 #### Manual
 
