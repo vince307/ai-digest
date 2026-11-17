@@ -8,6 +8,8 @@ node_modules
 **/.env.*
 context
 deploy
+# The portal imports the manual-run grammar shared with the wrapper (S-08).
+!deploy/manual-fixtures.ts
 scripts
 docs
 designs

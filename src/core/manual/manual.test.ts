@@ -125,7 +125,8 @@ describe("requestManualRun", () => {
     expect(tried).toHaveLength(2);
   });
 
-  it("reports io on a write error", () => {
+  // Root ignores directory permissions (the CI container runs as root), so the chmod cannot fail the write there.
+  it.skipIf(process.getuid?.() === 0)("reports io on a write error", () => {
     chmodSync(join(dir, "requests"), 0o555);
     expect(requestManualRun(env, "fetch", NOW, { log })).toEqual({ ok: false, reason: "io" });
     expect(lines).toEqual(["portal: manual_request kind=fetch result=io"]);
@@ -247,7 +248,8 @@ describe("readManualStatus", () => {
     expect(readManualStatus(env, NOW)).toEqual({ installed: true, latest: null, scheduled: null });
   });
 
-  it("never throws on an unreadable state directory: installed, no latest, one log line", () => {
+  // Root reads a 0000 directory (the CI container runs as root), so the fault cannot be made there.
+  it.skipIf(process.getuid?.() === 0)("never throws on an unreadable state directory: installed, no latest, one log line", () => {
     chmodSync(join(dir, "state"), 0o000);
     try {
       expect(readManualStatus(env, NOW, { log })).toEqual({ installed: true, latest: null, scheduled: null });
