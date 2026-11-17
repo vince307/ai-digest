@@ -10,7 +10,7 @@ The `/10x-implement usage-metering phase 5` step wrote this. Phase 5 (backup opt
 | Commits | phase 1 `3004c90`, phase 2 `39cebf4`, phase 3 `eb9d9e2`, phase 4 `3d85a4c`, phase 5 `fd4c396`, plus handoff commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 11 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 13 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
