@@ -936,9 +936,9 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Automated
 
-- [ ] 4.1 Surface cases green (usage status never throws, week cost with unknown, chatProps usage, savePoolAction session first, usage CLI, readiness line ignored by parsers, ui-literals clean)
-- [ ] 4.2 Deliberate breaks: readUsageStatus without catch, meter rendering 0 for unknown, requireSession removed from savePoolAction — each red then restored
-- [ ] 4.3 Gate counts baseline + delta; local gate green including full E2E; ports 3102, 3103 free
+- [x] 4.1 Surface cases green (usage status never throws, week cost with unknown, chatProps usage, savePoolAction session first, usage CLI, readiness line ignored by parsers, ui-literals clean) — 3d85a4c
+- [x] 4.2 Deliberate breaks: readUsageStatus without catch, meter rendering 0 for unknown, requireSession removed from savePoolAction — each red then restored — 3d85a4c
+- [x] 4.3 Gate counts baseline + delta; local gate green including full E2E; ports 3102, 3103 free — 3d85a4c
 
 #### Manual
 

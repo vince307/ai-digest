@@ -1,68 +1,65 @@
 # Handoff — `usage-metering` (slice fix:usage-metering)
 
-The `/10x-tdd usage-metering phase 3` step wrote this. Phase 3 (token pools: gate, settings, CLI, view states and copy) is committed as `eb9d9e2`. The next agent must not get these wrong: the pool readers fail closed (a fault is a `StoreFault`, refused `unavailable`, never an unpooled run), a pool refusal is a `paused` frame and never retried, and the nightly summarise never consults the pool.
+The `/10x-implement usage-metering phase 4` step wrote this. Phase 4 (surfaces: `/settings` „Pula czatu”, chat pane meter, dashboard „Zużycie Claude”, `usage` CLI, readiness `usage_db=`) is committed as `3d85a4c`. The next agent must not get these wrong: every surface degrades to „niedostępne” on a store fault and never throws, an unknown count is „—” (never 0), and every USD figure says it is the API-price estimate, not a bill.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/usage-metering`, cut from `main` at `77468c8` |
-| Commits | phase 1 `3004c90`, phase 2 `39cebf4`, phase 3 `eb9d9e2`, plus handoff commits |
+| Commits | phase 1 `3004c90`, phase 2 `39cebf4`, phase 3 `eb9d9e2`, phase 4 `3d85a4c`, plus handoff commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 20 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 17 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/settings/pool.ts` | `POOL_DEFAULTS` 200k/1M, `POOL_BOUNDS`, `readPoolSizes` (throws on a newer/unreadable file, defaults when absent, an out-of-bounds stored value falls back per key) |
-| `src/core/db/settings.ts` | `readPoolRows`, `setPoolRows` (one transaction, kv keys `pool_thread`, `pool_day`) |
-| `src/core/settings/operations.ts` | `setPool` (`invalid_input`, `out_of_range`, thread above day refused; refusals before any write) |
-| `src/core/chat/guards.ts` | `Refusal` gains `pool_day|pool_thread`; `restRefusal` checks the day pool after `budget`; `until` = Warsaw midnight of start+36 h; `StoreFault`, `faultWord`, `threadPoolRefusal(env, threadId)`; `warsawMidnight` exported |
-| `src/core/chat/turn.ts`, `share.ts`, `settings/preview.ts` | pool words in the `paused` set; catch sites log `faultWord(e, fallback)`; the thread pool is checked in `turn.ts` right after `readThread`, before any row or agent |
-| `src/core/run-settings.ts` | `set-pool <thread> <day>`; `show` prints `pool thread= day= source=` (or `pool unreadable`) before `settings=` |
-| `src/app/items/[id]/chat/{types,availability-copy,status-copy}.ts`, `share/status-copy.ts`, `chat-props.ts`, `share-props.ts` | view states `pool_thread{size}`, `pool_day{size,until}`; `availabilityView(avail, sizes?)`; `chatProps` folds `pool_thread` for the selected thread only over ok |
-| tests | new `chat/pool.test.ts`, `settings/pool.test.ts`, `settings/preview.pool.test.ts`; additions in `run-settings`, `run-summarise`, `chat-props`, `share-props`, `chat/status-copy`, `share/status-copy`, `settings/nav` tests |
+| `src/core/db/usage.ts` | read side added: `withUsageRead` (read-only handle, `none|busy|unavailable`), `totalsSince`, `totalsBySource`, `failedSince`, `totalsForItems` |
+| `src/core/db/week-cost.ts` | `weekSummaryCost(db, week)`: the week's stored `summaries.cost_usd` through `digest_items` (sections summary and post); NULL is unknown |
+| `src/core/status/usage.ts` | `readUsageStatus(env, now)` → `ok|none|busy|unavailable`, never throws; `readWeekCost` |
+| `src/core/run-usage.ts`, `src/core/cli.ts`, `package.json` | `pnpm run usage [--week <YYYY-Www>]`, lazy-imported |
+| `src/core/portal/readiness.ts` (+ test, `deploy/readiness-fixtures.ts`, `tests/e2e/portal-readiness.anon.spec.ts`) | informational `usage_db=absent|ok version=<v>/<t>|<word>` after `share_db=`; `probeUsageDb` dep |
+| `src/app/settings/` `pool-form.tsx`, `page.tsx`, `actions.ts` (`savePoolAction`), `copy.ts`, `types.ts` (`PoolView`), `settings-props.ts` (`poolView`) | the „Pula czatu” card |
+| `src/app/items/[id]/chat-props.ts` (`usageView`), `chat/types.ts` (`UsageView`), `chat/usage-meter.tsx`, `chat/chat-pane.tsx` | the thread and day meter |
+| `src/app/dashboard/usage-card.tsx`, `src/app/page.tsx` | the „Zużycie Claude” card |
+| `src/lib/usage-format.ts` | client-safe token and USD formatting |
+| tests | `status/usage.test.ts`, `run-usage.test.ts`, `usage-card.test.ts`, `usage-meter.test.ts`, `usage-imports.test.ts` (the client/engine boundary), `usage-format.test.ts`; additions in `chat-props`, `settings-props`, `settings/actions`, `portal/readiness`; E2E additions in `item-chat`, `run-and-source-status`, `settings` specs |
+| `change.md` | `## DESIGN-GAP usage-metering (Phase 4)` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED | stubs first (`readPoolSizes` defaults, `setPool` failed, `threadPoolRefusal` ok); 20 of 21 cases red, first `AssertionError: expected { result: 'failed', …(1) } to deeply equal { result: 'ok' }` (setPool); behavioural reds followed once setPool existed |
-| GREEN / REFACTOR | all green; `_now` dropped from `threadPoolRefusal` (unused, lint) |
 | lint / format:check / typecheck | OK |
-| unit (sandbox off) | 143 files / 2801 tests (baseline 140/2753: +3 files, +48 tests) |
+| unit (sandbox off) | 149 files / 2841 tests (baseline 143/2801: +6 files, +40 tests); incl. `scripts/ui-literals.test.ts` and `settings-imports.test.ts` green |
 | build / smoke 3100 | OK / OK |
-| e2e | 60 passed (baseline 60); ports 3100/3102/3103 free afterwards |
-| Break 1: pool reader returns 0 on a fault | red: 7 fail-closed cases (turn, share, thread guard, chat-props, share-props). Restored. Meta: the cases use a newer and a non-database file, so they prove the refusal word, not only "no run" |
-| Break 2: `pool_*` dropped from the `turn.ts` paused set | red: "a refused turn makes no query call … never error" and the paused-frame case. Restored |
-| Break 3: thread pool sums all chat rows | red: "distinct pools" and the chat-props "another thread ok" case. Restored |
-| Break 4a: thread check moved after the rows are written | red only on the message-row/frame assertions; the zero-`query`-calls assertion stayed green (the call is still not made). Reported as such |
-| Break 4b: thread check disabled | red: `expected { state: 'finished' } to match { state: 'refused' }` with calls counted by the fake agent. Restored. Meta: the case counts fake `query` invocations |
-| Break 5: `run-summarise` consults `runAvailability` | red: the nightly-never-pooled case (and four other summarise cases). Restored |
-| Edited Phase 2 tests | `usage-capture` and `preview.usage` "recorder fault" cases now inject `recordUsage` that throws: a newer usage.db now refuses before the call by design |
+| e2e | 62 passed (baseline 60, +2 new tests, +assertions in the chat spec); 3100/3102/3103 free afterwards |
+| Break 1: `readUsageStatus` catch removed | the too_new case stayed green (readers classify it themselves, so it did not prove the catch); added a case with an env whose reads throw, red `Error: boom`. Restored. Meta: only the throwing-env case proves the catch |
+| Break 2: unknown count rendered 0 (`known` in `chatProps`, `meterText`) | red: "unknown count is null, never 0" (chat-props) and "unknown count is „—”" (meter). Restored |
+| Break 3: `requireSession` removed from `savePoolAction` | red: "every action checks the session before it does anything". Restored. Meta: the case also asserts no `settings.db` was created |
 | Hooks | no findings left |
 
 ## 4. Next command
 
-`/10x-implement usage-metering phase 4`
+`/10x-implement usage-metering phase 5`
 
 ## 5. Open
 
-- Row 3.4 `[reviewer]`: `CHAT_DAILY_TURNS` and its order unchanged (budget before pool_day); no retry on any refusal; `run-summarise.ts` imports no guard.
-- The live `paused` frame carries no pool size, so `pausedText("pool_*")` omits the „(<n> tokenów)” part; the page state block has it. A frame size would need an SSE field.
-- Known-risk F9 guard (`sumThreadTokens` by `created_at`) not taken.
-- A newer `settings.db` now makes budget's preview count a `settings_db=error` for chat too (before: `chat_db=error`).
-- `DESIGN-GAP 17` comments added for the pool copy (availability-copy, share status-copy). `AGENTS.md` not yet updated for `set-pool` (Phase 6 docs).
-- Phase 1 and 2 open items remain; human rows 6.5–6.7, `[visual]` 6.4, `[reviewer]` 5.6, Phase 5 follow-ups.
+- Row 4.4 `[reviewer]`: no `src/core` import in client files (`usage-imports.test.ts` checks it); not-a-bill note on every USD figure; DESIGN-GAP 18 comments match `change.md`; no literal colour (`ui-literals` green).
+- `pnpm run usage` per-source lines cover the last 7 days (the plan did not name a window); `--week` selects only the digest-cost week.
+- Dashboard „ostatni nocny przebieg” = summarise calls since the newest `daily` run start in `runs.db` (24 h before now when none is recorded); „failed” counts calls with an outcome other than `ok`.
+- The meter's cost is the day's USD estimate (chat+share+preview). A settings.db fault in `usageView` is logged as `usage_db=error` (the guards already log the exact word on the same request).
+- `[visual]` row 6.4 and human rows 6.5–6.7 remain; Phase 1 to 3 open items (row 1.4, 3.4, 5.6) remain. `AGENTS.md`, `deploy/` parsers and runbook are Phase 5.
 
 ## 6. Autonomous decisions
 
-1. **Driver stays `tdd`:** no pool code existed. Confirmation prompts decided in place.
-2. **`size` in the view state** (null when only the fixed word is known), carrying the pool size for the copy. Would change: a frame field.
-3. **`threadPoolRefusal` takes no `now`:** unused. Would change: the F9 guard.
-4. **Preview count wrapped as a settings `StoreFault`** so a newer settings.db names `settings_db=error` in every caller (plan test). Would change: keeping chat's old word.
-5. **Phase 2 recorder-fault tests re-pointed to an injected throwing recorder** (see §3).
-6. **Phase commit `eb9d9e2`;** Progress ticks cite it in the handoff commit.
+1. **Driver `impl`** as the plan says; the full E2E suite ran (`Full e2e in phase gate: yes`).
+2. **Read side through `withUsageRead`/`readOnlyHandle`** (read-only, never creating or migrating) instead of the store's read-write `readHandle`, for the dashboard and the CLI. Rejected: reusing `sumTokensSince` (a read-write handle; would migrate on read). Would change: a need for one shared handle per path (then route the guards through it too).
+3. **Last nightly batch window = newest `daily` run start**, else 24 h. Rejected: "last day of summarise rows" (blurs two runs). Would change: the owner wanting per-run ids in `usage.db`.
+4. **Week all-attempts total by item ids** of the week's digest (`totalsForItems`), not by call time, so a retried item counts whole. Would change: a digest that spans a very large item count (SQLite variable limit).
+5. **Meter shows the thread line only when a thread is open**; an unknown count is „—”. `usageView` fails to „niedostępne” alone (item-chat F6) while the guard still fails closed.
+6. **Added 2 E2E tests and chat-spec assertions** (dashboard card, settings pool card, chat meter), no save in `/settings`.
+7. **Phase commit `3d85a4c`;** Progress ticks cite it in the handoff commit.
