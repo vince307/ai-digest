@@ -14,7 +14,7 @@ let dir: string;
 const SSH_STUB = `#!/bin/bash
 echo "SSH $*" >>"$STUB_DIR/log"
 case "$*" in
-  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS:-inactive inactive inactive inactive} ;;
+  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive} ;;
   *"ad-deploy-root deploy"*) [[ "\${STUB_DEPLOY_RC:-0}" == 0 ]] && printf 'portal=restarted health=healthy\\napp_tag=x\\nresult=deployed\\n'; exit "\${STUB_DEPLOY_RC:-0}" ;;
 esac
 `;
@@ -82,6 +82,34 @@ describe("prod-deploy-local.sh", () => {
     expect(r.code).toBe(1);
     expect(r.log).not.toContain("ad-deploy-root");
   });
+
+  it("a unit whose last run failed is idle: the deploy goes on", () => {
+    const r = run(["rollback", SHA], { STUB_UNITS: "failed inactive inactive inactive" });
+    if (/Friday/.test(r.err)) return;
+    expect(r.code).toBe(0);
+    expect(r.log).toContain(`ad-deploy-root deploy ${SHA}`);
+  });
+
+  it.each(["active", "activating", "deactivating", "reloading"])("refuses as busy when a unit is %s", (word) => {
+    const r = run(["rollback", SHA], { STUB_UNITS: `inactive inactive failed ${word}` });
+    if (/Friday/.test(r.err)) return;
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("is running");
+    expect(r.err).not.toContain("did not answer");
+    expect(r.log).not.toContain("ad-deploy-root");
+  });
+
+  it.each([[""], ["inactive inactive inactive"], ["inactive inactive inactive inactive inactive"], ["inactive inactive inactive bogus"]])(
+    "refuses without a proper answer (%j), saying the server did not answer",
+    (units) => {
+      const r = run(["rollback", SHA], { STUB_UNITS: units });
+      if (/Friday/.test(r.err)) return;
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("did not answer");
+      expect(r.err).not.toContain("is running");
+      expect(r.log).not.toContain("ad-deploy-root");
+    },
+  );
 
   it("a failed ad-deploy-root is exit 1 and no verify", () => {
     const r = run(["rollback", SHA], { STUB_DEPLOY_RC: "1" });
