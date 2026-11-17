@@ -1,65 +1,60 @@
 # Handoff — `portal-landing-page` (slice fix:portal-landing-page)
 
-Written by the `/10x-impl-review portal-landing-page` step: full-plan review done, `MERGE: CLEAR`, one fix commit `bb75a49`.
-The next agent must not get wrong: `/landing` is reachable with the proxy's own `LANDING_HEADER` mark (a client may send it;
-probed, static and data-free, F2 accepted). The visual gate is still owed before archive.
+Written by the visual-gate step: 12 screenshots captured, `VISUAL: PASS`, no code change. The slice is ready for
+`/10x-archive` and ship. The next agent must not get wrong: rows 2.8 and 2.9 are `[human]` and stay open through ship;
+2.12 is checked on the ship sha's `ci-local` image log.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-landing-page`, cut from `main` at `2f44d88` |
-| Commits | Phases 1-3 (`9f44e45`, `c4918f9`, `d7a19e8`) + docs, fix `bb75a49`, this review/handoff commit |
+| Commits | Phases 1-3 (`9f44e45`, `c4918f9`, `d7a19e8`) + docs, fix `bb75a49`, impl review `e876368`, this visual-gate commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 4: 2.8 [human], 2.9 [human], 2.12 [reviewer] (CI at ship), 2.13 [visual] |
+| `## Progress` rows remaining | 3: 2.8 [human], 2.9 [human], 2.12 [reviewer] (CI at ship) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-landing-page/reviews/impl-review.md` | review report: probes, breaks, F1-F7, `MERGE: CLEAR` |
-| `tests/e2e/portal-landing.anon.spec.ts` | F1: `HEAD /` with `maxRedirects: 0` and a no-`public`/`s-maxage` Cache-Control check |
-| `src/proxy.ts` | F7: `pass` comment no longer hedges on proxy re-entry |
-| `AGENTS.md` | gate sentence names the `LANDING_HEADER` mark |
-| `context/changes/portal-landing-page/follow-ups/review-fixes.md` | +#3 stack-assessment stale line, +#4 `gate.ts` Prettier |
-| `context/changes/portal-landing-page/plan.md` | rows 1.4, 2.5, 2.7, 2.10, 2.11, 3.4 ticked |
-| `context/changes/portal-landing-page/change.md` | status `impl_reviewed` |
+| `context/changes/portal-landing-page/reviews/visual-review.md` | visual review, ends with the `VISUAL:` line |
+| `context/changes/portal-landing-page/screenshots/README.md` | index: state · desktop · mobile · how reached |
+| `context/changes/portal-landing-page/screenshots/0{1-landing,2-login-frame,3-signed-in-dashboard}-{light,dark}-{desktop,mobile}.png` | 12 shots |
+| `context/changes/portal-landing-page/plan.md` | row 2.13 ticked |
+| `context/changes/portal-landing-page/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result (observed in this step) |
 |---|---|
-| lint + format:check, typecheck | OK |
-| Vitest | 116 files / 2456 tests = baseline 114 / 2441, +2 files / +15 tests |
-| build | OK (`/landing` `◐`, like `/login`) |
-| smoke 3100 | OK with `PASS: / renders the landing`, `PASS: /items redirects to /login` |
-| full E2E | 55 passed = baseline 51 + 4, before and after `bb75a49` |
-| curl probes (3100) | `/`, `/?x=1`, HEAD `/` 200 with `private, no-cache, no-store…`; POST `/` 307 `/login`; `/landing` 307 login; mark opens only exact `/landing` (POST 405); `/items`, `/sources`, `/api/*` gated with the mark; no open redirect |
-| Break 1: landing branch disabled | smoke `/` FAIL; anon specs alone (`--no-deps`): run-and-source-status, portal-boundary replay, portal-landing 1 and 4 red; `HEAD /` test green → F1 fixed, then red (200 vs 307); restored |
-| Break 2: `core/status/items` import in `brand-mark.tsx` | `landing-imports.test.ts` red via the transitive walk; restored |
-| Break 3: landing branch above signed-in | `seed.spec.ts` alone after a clean `setup`: dashboard test red; restored |
-| Meta-check | breaks 1 and 3 run the built server through the real proxy; break 2 passes the direct allowlist, so only the transitive walk catches it |
-| Ports 3100-3103 | free after |
+| `pnpm build` | OK (for the capture) |
+| `scripts/portal-local.sh serve 3101` + sink 3102, scratchpad root seeded by `engine-seed.ts` | served; stopped after, ports 3100-3103 free |
+| Playwright capture (12 shots) | `html` class = theme on each, `scrollWidth` = viewport on each; landing text has no seeded string, no „Przegląd”/„Wyloguj”; CTA `href="/login"`; click → `/login` both themes; signed-in `/` shows „Przegląd”, no landing link |
+| Claude-in-Chrome | landing dark rendered; „Zaloguj” click → `/login` „Wróć do czytelni” |
+| Contrast (computed) | light 16.92 / 6.28 / 5.62, dark 14.93 / 7.33 / 8.82 (text / muted / CTA) |
+| Keyboard | first Tab focuses „Zaloguj” (`outline 2px solid`), Enter → `/login` |
+| `vitest run scripts/ui-literals.test.ts src/app/landing` | 2 files / 3 tests green |
+| Full local gate | not re-run: no product change in this step (last full green at `bb75a49`, impl-review: Vitest baseline 114/2441 +2/+15, E2E 51 +4) |
 
 ## 4. Next command
 
-`visual gate (landing logged out light + dark, signed-in / dashboard), then /10x-archive portal-landing-page and ship`
+`/10x-archive portal-landing-page then ship (no hosted db push)`
 
 ## 5. Open
 
-- [visual] 2.13: landing logged out light + dark, signed-in `/` dashboard light + dark, 1280 and ~400 px → `reviews/visual-review.md`.
-- [human] 2.8 `prd-v2.md` FR-001 amendment via `/10x-prd`; 2.9 owner accepts landing copy/layout (DESIGN-GAP in `src/app/landing/page.tsx` `LandingPage`).
+- [human] 2.8 `context/foundation/prd-v2.md` FR-001 and § Access Control Changes amendment via `/10x-prd`.
+- [human] 2.9 owner accepts the landing copy/layout (DESIGN-GAP in `src/app/landing/page.tsx` `LandingPage`) from `screenshots/01-landing-*`; observations in `reviews/visual-review.md` (no theme switch, card `max-w-lg` vs login `max-w-sm`, muted `text-small` step text).
 - [reviewer] (CI at ship) 2.12: `scripts/ci-local.sh --log <ship sha> image` must show `PASS: portal /login renders the login screen`, `PASS: portal / renders the landing`, `PASS: portal /items redirects to /login`, `ALL PASSED`.
 - Follow-ups `follow-ups/review-fixes.md` #1-#4 (PRD, `LANDING_HEADER` mark, `stack-assessment.md`, `gate.ts` Prettier).
-- F6: a raw RSC request with a bad `_rsc` hash to `/` gets 307 `/landing?_rsc` (then login); real client navigation verified 200.
+- F6 (impl review): a raw RSC request with a bad `_rsc` hash to `/` gets 307 `/landing?_rsc`; real client navigation verified 200.
 
 ## 6. Autonomous decisions
 
-1. Review done inline instead of two subagents: the diff is ~10 small code files, so the evidence fit in one context. Would change: a larger diff.
-2. F2 (`LANDING_HEADER` client-sendable) accepted, not replaced by a signed mark: probes show it opens only a static, import-scanned page. Would change: any data on the landing (follow-up #2 trigger).
-3. F1 fixed in place (WARNING, cheap) rather than deferred. Would change: nothing.
-4. Row 2.5 ticked: all three breaks observed red here, the anon specs and smoke on their own via `--no-deps` and a fixed `AI_DIGEST_E2E_DIR`. Would change: nothing.
-5. F3/F6 recorded without code change (Next behaviour, no data). Would change: an E2E seeing a logged-out client navigation to `/` land on login.
+1. Committed PNGs from Playwright, Chrome used for a live look and the CTA click. Rejected: Chrome-only capture — its screenshot tool does not write the committed files and a desktop window does not reach 400 px (same choice as the accepted `chat-share-obs-fixes` gate). Would change: a Chrome tool that saves exact-viewport PNGs.
+2. Landing compared with the `/login` frame and `theme-values.md` tokens, not a board frame (none exists). Would change: an owner landing frame (row 2.9).
+3. Card width `max-w-lg` vs login `max-w-sm` judged intentional (more copy), not a discrepancy; recorded as an owner observation. Would change: the owner asking for the login width.
+4. Full local gate not re-run: this step changed only docs and screenshots. Would change: any fix commit.
+5. Sink on 3102 (the E2E port, free during the step) beside the visual port 3101, as the precedent gate did. Would change: an E2E run in parallel.
 6. No lesson applied (`lessons.md` absent).
