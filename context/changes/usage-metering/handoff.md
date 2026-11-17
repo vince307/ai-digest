@@ -1,6 +1,6 @@
 # Handoff — `usage-metering` (slice fix:usage-metering)
 
-The visual gate step wrote this. Row 6.4 `[visual]` is captured and verified, and the result is `VISUAL: PASS`. The gate found one discrepancy, the Polish plural forms on the dashboard card, and it is fixed in `5f5f829`. The next agent must not get this wrong: rows 6.5–6.7 are `[human]` and stay open through archive and ship. Row 5.6 is checked at ship (CI logs).
+The ship step (archive + ship) updated §1, §4 and §6 last, before the push; the visual gate step wrote the rest. Row 6.4 `[visual]` is captured and verified, and the result is `VISUAL: PASS`. The gate found one discrepancy, the Polish plural forms on the dashboard card, and it is fixed in `5f5f829`. The next agent must not get this wrong: rows 6.5–6.7 are `[human]` and stay open through archive and ship. Row 5.6 is checked at ship (CI logs).
 
 ## 1. State
 
@@ -8,8 +8,8 @@ The visual gate step wrote this. Row 6.4 `[visual]` is captured and verified, an
 |---|---|
 | Branch | `feat/usage-metering`, cut from `main` at `77468c8` |
 | Commits | <ul><li>phases 1–6: `3004c90`, `39cebf4`, `eb9d9e2`, `3d85a4c`, `fd4c396`, `22cc4ad`</li><li>review fix: `d83e31c`</li><li>visual-gate fix: `5f5f829`</li><li>docs and handoff commits, including this step's `docs(usage-metering): bramka wizualna`</li></ul> |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-17-landing-obs-s07-s08/run-log.md |
+| `change.md` status | `archived` (folder `context/archive/2026-11-17-usage-metering/`) |
 | `## Progress` rows remaining | 4 (`grep -c '^- \[ \]' plan.md`): 5.6 (CI at ship) and 6.5–6.7 `[human]` |
 | Working tree | clean after the docs commit |
 
@@ -43,7 +43,7 @@ The visual gate step wrote this. Row 6.4 `[visual]` is captured and verified, an
 
 ## 4. Next command
 
-`/10x-archive usage-metering` then ship
+`none — shipped`
 
 ## 5. Open
 
@@ -87,3 +87,4 @@ The visual gate step wrote this. Row 6.4 `[visual]` is captured and verified, an
 5. **The observations went to row 6.5, not into fixes.**
    - Why: they are design choices with no kit wording or layout to compare against (DESIGN-GAP 18), not defects. Nothing overflows, every text is legible and the copy is correct Polish.
    - Would change: the owner asking for any of them.
+6. **Archived with rows 5.6 and 6.5–6.7 open** (ship step). Why: 5.6 is ticked at ship from the CI logs of the PR head; 6.5–6.7 are `[human]` and form the owner's post-run checklist (they need a week of metered data, a server reinstall plus the Pi, and an owner decision), so they are not a blocker. Rejected: „Resume implementation”, nothing left to implement. Would change: an automated row still open.
