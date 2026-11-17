@@ -31,3 +31,15 @@ Opened in Phase 5. Each carries a `Trigger:` line.
 5. Plan utilisation (`rate_limit_event` `utilization`, five-hour and seven-day) as a dashboard gauge, instead of the
    pool counted from our own rows.
    Trigger: the owner asks for a subscription-limit gauge, or the next edit of `src/core/usage/extract.ts`
+
+## From the implementation review (`reviews/impl-review.md`)
+
+6. The week's digest cost (`src/core/db/week-cost.ts` `weekSummaryCost`) sums the known `summaries.cost_usd` values;
+   a week mixing known and NULL costs shows a partial sum with no marker (plan: "A NULL is unknown"). Add a `known`
+   count to `WeekCost` and show it on the dashboard card and the `usage: week=` line (impl-review F3).
+   Trigger: the next edit of `src/core/db/week-cost.ts`, `src/app/dashboard/usage-card.tsx` or `src/core/run-usage.ts`,
+   or the owner's review of the card (row 6.5)
+7. `src/core/db/open.ts` `migrate` reads `user_version` outside a deferred transaction; `usage.db` 0001 is idempotent
+   (`IF NOT EXISTS`), so two first writers are safe, but a non-idempotent later migration would fail in the second
+   process. Re-read `user_version` inside the transaction or use `BEGIN IMMEDIATE` first (impl-review F7).
+   Trigger: `src/core/db/usage-migrations/0002` or any later migration on a track written by two processes

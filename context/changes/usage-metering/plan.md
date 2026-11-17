@@ -905,7 +905,7 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Manual
 
-- [ ] 1.4 [reviewer] 0001_usage.sql one transaction; no text column for prompt or answer; only recordCall creates the file
+- [x] 1.4 [reviewer] 0001_usage.sql one transaction; no text column for prompt or answer; only recordCall creates the file — impl-review
 
 ### Phase 2: Capture in all four adapters, callers, summary line, journal, E2E fake and seed
 
@@ -918,7 +918,7 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Manual
 
-- [ ] 2.5 [reviewer] summarise classification and reason text unchanged; no text in rows or journal; recorder first in each result branch
+- [x] 2.5 [reviewer] summarise classification and reason text unchanged; no text in rows or journal; recorder first in each result branch — impl-review
 
 ### Phase 3: Pool gate and pool settings (core and CLI)
 
@@ -930,7 +930,7 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Manual
 
-- [ ] 3.4 [reviewer] CHAT_DAILY_TURNS and its order unchanged; no retry or loop on any refusal; engine imports no guard
+- [x] 3.4 [reviewer] CHAT_DAILY_TURNS and its order unchanged; no retry or loop on any refusal; engine imports no guard — impl-review
 
 ### Phase 4: Surfaces — `/settings` pool card, chat pane meter, dashboard card, `usage` CLI, readiness
 
@@ -942,7 +942,7 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Manual
 
-- [ ] 4.4 [reviewer] No src/core import in client files; not-a-bill note on every USD; DESIGN-GAP comments match change.md; no literal colour
+- [x] 4.4 [reviewer] No src/core import in client files; not-a-bill note on every USD; DESIGN-GAP comments match change.md; no literal colour — impl-review
 
 ### Phase 5: Backup (ii′), `deploy/`, packaging and the docs seam sweep
 
@@ -955,7 +955,7 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Manual
 
-- [ ] 5.5 [reviewer] Seam sweep: AGENTS.md, runbook §§ 13, 15–17 and ad-ops-root words match the code; follow-ups carry Trigger lines
+- [x] 5.5 [reviewer] Seam sweep: AGENTS.md, runbook §§ 13, 15–17 and ad-ops-root words match the code; follow-ups carry Trigger lines — impl-review
 - [ ] 5.6 [reviewer] (CI at ship) image log has PASS usage track in the image and ALL PASSED; ops-check log has systemd units installed and verified and ALL PASSED
 
 ### Phase 6: E2E and visual gate
@@ -967,7 +967,7 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Manual
 
-- [ ] 6.3 [reviewer] Spec restores the day pool in finally; usage project after settings; seed deletes usage.db; serial mode, chat pause cleared first
+- [x] 6.3 [reviewer] Spec restores the day pool in finally; usage project after settings; seed deletes usage.db; serial mode, chat pause cleared first — impl-review
 - [ ] 6.4 [visual] Dashboard usage card (data, none, unavailable), pane meter (normal, unknown, pool_thread refusal, pool_day refusal), /settings pool card (default, saved, out of range) — light and dark, 1280 and 400 px
 - [ ] 6.5 [human] After a week of metered data the owner accepts or retunes the start pool values 200 000 / 1 000 000 and the DESIGN-GAP copy
 - [ ] 6.6 [human] Reinstall deploy/ (rsync + install-ops.sh, § 15) and copy ai-digest-pull.sh to the Pi (§ 17) in one sitting; next backup meta usage_user_version, pull acked, usage_db= in ssh ad-ops runs
