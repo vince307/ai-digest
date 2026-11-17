@@ -10,7 +10,7 @@ Written by `/10x-implement manual-run-with-log phase 4` (run 2026-11-17-landing-
 | Commits | phase 1 `0f3ff80`, phase 2 `e303d23`, phase 3 `5889aec`, phase 4 `acde934` (`feat(manual-run-with-log): … (p4)`), plus docs commits with sha suffixes and this handoff |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 15 (`grep -c '^- \[ \]' plan.md`); 4.1–4.9 and 4.11 ticked; 4.10 `[visual]` and 4.12 `[reviewer]` are not mine |
+| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`); 4.1–4.9 and 4.11 ticked; 4.10 `[visual]` and 4.12 `[reviewer]` are not mine |
 | Working tree | clean after the commits |
 
 ## 2. Artifacts
