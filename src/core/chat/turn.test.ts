@@ -464,4 +464,76 @@ describe("runChatTurn", () => {
       await first;
     });
   });
+
+  describe("the logged cause of an end we decide (OB-147)", () => {
+    const live = { now: () => new Date() };
+    const logger = () => {
+      const lines: string[] = [];
+      return { lines, log: { logError: (l: string) => lines.push(l) } };
+    };
+
+    it("a TURN_MAX_MS timer logs cause=timeout; stored row and reason= unchanged", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOON);
+      const w = waitingAgent(["x"]);
+      const c = collect();
+      const { lines, log } = logger();
+      const run = runChatTurn(env, { itemId: "v1", question: "Q" }, c.emit, base({ ...live, log, agent: w.agent }));
+      await vi.advanceTimersByTimeAsync(TURN_MAX_MS + 1000);
+      await run;
+      expect(lines).toEqual(["portal: chat_turn=error reason=error cause=timeout"]);
+      expect(readThread(env, c.meta().threadId, new Date())!.turns[0].versions[0]).toMatchObject({ status: "error", reason: "error" });
+    });
+
+    it("the run-active marker logs cause=run_active; stored row and reason= unchanged", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOON);
+      const w = waitingAgent(["x"]);
+      const c = collect();
+      const { lines, log } = logger();
+      const run = runChatTurn(env, { itemId: "v1", question: "Q" }, c.emit, base({ ...live, log, agent: w.agent }));
+      await vi.advanceTimersByTimeAsync(1000);
+      writeFileSync(join(root, "data", "run-active"), `mode=daily started=${Math.floor(Date.now() / 1000)}\n`);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await run;
+      expect(lines).toEqual(["portal: chat_turn=paused reason=run_active cause=run_active"]);
+      expect(readThread(env, c.meta().threadId, new Date())!.turns[0].versions[0]).toMatchObject({ status: "paused", reason: "run_active" });
+    });
+
+    it("an aborted caller signal logs cause=disconnected; stored row and reason= unchanged", async () => {
+      const w = waitingAgent(["abc"]);
+      const ac = new AbortController();
+      const c = collect();
+      const { lines, log } = logger();
+      const run = runChatTurn(env, { itemId: "v1", question: "Q" }, c.emit, base({ log, agent: w.agent, signal: ac.signal }));
+      await w.started;
+      ac.abort();
+      await run;
+      expect(lines).toEqual(["portal: chat_turn=interrupted reason=disconnected cause=disconnected"]);
+      expect(readThread(env, c.meta().threadId, NOON)!.turns[0].versions[0]).toMatchObject({ status: "interrupted", reason: "disconnected" });
+    });
+
+    it("stopTurn logs cause=stopped; stored row and reason= unchanged", async () => {
+      const w = waitingAgent(["abc"]);
+      const c = collect();
+      const { lines, log } = logger();
+      const run = runChatTurn(env, { itemId: "v1", question: "Q" }, c.emit, base({ log, agent: w.agent }));
+      await w.started;
+      expect(stopTurn(c.meta().turnId)).toBe(true);
+      await run;
+      expect(lines).toEqual(["portal: chat_turn=stopped reason=stopped cause=stopped"]);
+      expect(readThread(env, c.meta().threadId, NOON)!.turns[0].versions[0]).toMatchObject({ status: "stopped", reason: "stopped" });
+    });
+
+    it("a hung generator keeps cause=deadline; stored row and reason= unchanged", async () => {
+      vi.useFakeTimers();
+      const c = collect();
+      const { lines, log } = logger();
+      const pending = runChatTurn(env, { itemId: "v1", question: "Q" }, c.emit, base({ log, agent: () => new Promise<ChatOutcome>(() => {}) }));
+      await vi.advanceTimersByTimeAsync(TURN_MAX_MS + DEADLINE_GRACE_MS);
+      await pending;
+      expect(lines).toEqual(["portal: chat_turn=error reason=error cause=deadline"]);
+      expect(readThread(env, c.meta().threadId, NOON)!.turns[0].versions[0]).toMatchObject({ status: "error", reason: "error" });
+    });
+  });
 });

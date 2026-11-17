@@ -379,4 +379,80 @@ describe("runShareGeneration", () => {
     expect(latestShare(env, "v1", t)).toMatchObject({ status: "draft", language: "pl" });
     expect(r.state).toBe("finished");
   });
+
+  describe("the logged cause of an end we decide (OB-147)", () => {
+    const live = { now: () => new Date() };
+    const waiting = (): ChatAgent => (input) =>
+      new Promise<ChatOutcome>((resolve) => {
+        input.onDelta("Część");
+        input.signal.addEventListener("abort", () => resolve({ kind: "stopped", text: "Część", reason: "aborted" }));
+      });
+    const logger = () => {
+      const lines: string[] = [];
+      return { lines, log: { logError: (l: string) => lines.push(l) } };
+    };
+    const stored = (r: unknown) => readShare(env, (r as { shareId: number }).shareId)!;
+
+    it("a TURN_MAX_MS timer logs cause=timeout; stored row and reason= unchanged", async () => {
+      const t = thread([["A", "complete"]]);
+      vi.useFakeTimers();
+      vi.setSystemTime(NOON);
+      const { lines, log } = logger();
+      const pending = runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ ...live, log, agent: waiting() }));
+      await vi.advanceTimersByTimeAsync(TURN_MAX_MS + 1000);
+      const r = await pending;
+      expect(lines).toEqual(["portal: share_generate=failed reason=error cause=timeout"]);
+      expect(r).toMatchObject({ status: "generation_failed", reason: "error" });
+      expect(stored(r)).toMatchObject({ status: "generation_failed", reason: "error" });
+    });
+
+    it("the run-active marker mid-generation logs cause=run_active; stored row and reason= unchanged", async () => {
+      const t = thread([["A", "complete"]]);
+      vi.useFakeTimers();
+      vi.setSystemTime(NOON);
+      const { lines, log } = logger();
+      const pending = runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ ...live, log, agent: waiting() }));
+      await vi.advanceTimersByTimeAsync(1000);
+      const { writeFileSync } = await import("node:fs");
+      writeFileSync(join(root, "data", "run-active"), `mode=daily started=${Math.floor(Date.now() / 1000)}\n`);
+      await vi.advanceTimersByTimeAsync(15_000);
+      const r = await pending;
+      expect(lines).toEqual(["portal: share_generate=failed reason=run_active cause=run_active"]);
+      expect(stored(r)).toMatchObject({ status: "generation_failed", reason: "run_active" });
+    });
+
+    it("an aborted caller signal logs cause=disconnected; stored row and reason= unchanged", async () => {
+      const t = thread([["A", "complete"]]);
+      const ac = new AbortController();
+      const { lines, log } = logger();
+      const pending = runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: waiting(), signal: ac.signal }));
+      await vi.waitFor(() => expect(activeTurn()).not.toBeNull());
+      ac.abort();
+      const r = await pending;
+      expect(lines).toEqual(["portal: share_generate=failed reason=disconnected cause=disconnected"]);
+      expect(stored(r)).toMatchObject({ status: "generation_failed", reason: "disconnected" });
+    });
+
+    it("stopTurn logs cause=stopped; stored row and reason= unchanged", async () => {
+      const t = thread([["A", "complete"]]);
+      const { lines, log } = logger();
+      const pending = runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: waiting() }));
+      await vi.waitFor(() => expect(activeTurn()).not.toBeNull());
+      expect(stopTurn(activeTurn()!)).toBe(true);
+      const r = await pending;
+      expect(lines).toEqual(["portal: share_generate=failed reason=stopped cause=stopped"]);
+      expect(stored(r)).toMatchObject({ status: "generation_failed", reason: "stopped" });
+    });
+
+    it("a hung generator keeps cause=deadline; stored row and reason= unchanged", async () => {
+      const t = thread([["A", "complete"]]);
+      vi.useFakeTimers();
+      const { lines, log } = logger();
+      const pending = runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ log, agent: () => new Promise<ChatOutcome>(() => {}) }));
+      await vi.advanceTimersByTimeAsync(TURN_MAX_MS + DEADLINE_GRACE_MS);
+      const r = await pending;
+      expect(lines).toEqual(["portal: share_generate=failed reason=error cause=deadline"]);
+      expect(stored(r)).toMatchObject({ status: "generation_failed", reason: "error" });
+    });
+  });
 });
