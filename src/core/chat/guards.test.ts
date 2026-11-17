@@ -1,11 +1,13 @@
+import Database from "better-sqlite3";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appendUserMessage, closeChatDbs, createThread, setPause, startAssistantMessage } from "../db/chat";
+import { closeSettingsDbs, beginPreview, settingsDbPath } from "../db/settings";
 import { closeShareDbs, createShare } from "../db/share";
 import { resetPortalLog } from "../portal/log";
-import { CHAT_DAILY_TURNS, chatAvailability, chatMode, resolveClaudeExecutable, runActiveMarker } from "./guards";
+import { CHAT_DAILY_TURNS, chatAvailability, chatMode, resolveClaudeExecutable, runActiveMarker, runAvailability } from "./guards";
 
 let root: string;
 let env: Record<string, string | undefined>;
@@ -32,6 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   closeChatDbs();
   closeShareDbs();
+  closeSettingsDbs();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -258,5 +261,63 @@ describe("chatMode reasons", () => {
     const env = { CLAUDE_CODE_OAUTH_TOKEN: T };
     expect(chatAvailability({}, ITEM, NOON, BIN)).toEqual({ state: "disabled", reason: "no_token" });
     expect(chatAvailability(env, ITEM, NOON, { claudeExecutable: null })).toEqual({ state: "disabled", reason: "no_binary" });
+  });
+});
+
+describe("runAvailability (the preview's guard: every refusal of chat except the context rule)", () => {
+  const ok = (e = env, at = NOON, d = BIN) => runAvailability(e, at, d);
+
+  it("answers ok for a configured portal and needs no item", () => {
+    expect(ok()).toEqual({ state: "ok" });
+  });
+
+  it("refuses in the documented order: disabled, run_active, window, paused, budget", () => {
+    const inWindow = new Date("2026-11-17T04:00:00.000Z"); // 05:00 Warsaw
+    marker(`mode=daily started=${Math.floor(inWindow.getTime() / 1000) - 60}\n`);
+    expect(runAvailability({ ...env, CLAUDE_CODE_OAUTH_TOKEN: undefined }, inWindow, BIN).state).toBe("disabled");
+    expect(ok(env, inWindow).state).toBe("run_active");
+    rmSync(join(root, "data", "run-active"));
+    expect(ok(env, inWindow).state).toBe("window");
+    setPause(env, new Date(NOON.getTime() + 3600_000), "limit", NOON);
+    expect(ok().state).toBe("paused");
+  });
+
+  it("refuses with the same disabled reasons as chat", () => {
+    expect(runAvailability({ ...env, ANTHROPIC_API_KEY: "sk-secret" }, NOON, BIN)).toEqual({ state: "disabled", reason: "api_key" });
+    expect(runAvailability(env, NOON, { claudeExecutable: null })).toEqual({ state: "disabled", reason: "no_binary" });
+  });
+
+  it("counts a preview in the one daily budget: 29 chat turns plus one preview refuse, 29 alone do not", () => {
+    const t = createThread(env, "v1", "T", NOON);
+    for (let i = 0; i < CHAT_DAILY_TURNS - 1; i += 1) {
+      const u = appendUserMessage(env, t, `q${i}`, NOON);
+      startAssistantMessage(env, t, u, "m", NOON);
+    }
+    expect(ok().state).toBe("ok");
+    expect(chatAvailability(env, ITEM, NOON, BIN).state).toBe("ok");
+    beginPreview(env, { kind: "summarise", model: "m", promptSha256: "x" }, NOON);
+    expect(ok().state).toBe("budget");
+    expect(chatAvailability(env, ITEM, NOON, BIN).state).toBe("budget");
+  });
+
+  it("creates no settings.db when it only reads", () => {
+    ok();
+    chatAvailability(env, ITEM, NOON, BIN);
+    expect(existsSync(settingsDbPath(env)!)).toBe(false);
+  });
+
+  it("keeps chat's refusal order unchanged: no_context still comes after disabled and before run_active", () => {
+    marker(`mode=daily started=${Math.floor(NOON.getTime() / 1000) - 60}\n`);
+    expect(chatAvailability(env, { ...ITEM, state: "waiting" as const }, NOON, BIN).state).toBe("no_context");
+    expect(chatAvailability(env, ITEM, NOON, BIN).state).toBe("run_active");
+  });
+
+  it("a settings.db newer than the code makes both guards throw (fail closed), never an unbudgeted turn", () => {
+    const path = settingsDbPath(env)!;
+    const db = new Database(path);
+    db.pragma("user_version = 99");
+    db.close();
+    expect(() => ok()).toThrow();
+    expect(() => chatAvailability(env, ITEM, NOON, BIN)).toThrow();
   });
 });

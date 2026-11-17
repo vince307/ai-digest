@@ -491,6 +491,11 @@ describe("ad-ops-root", () => {
           '  echo "portal: share_send=sent recipients=2"',
           '  echo "portal: share_send=failed recipients=2 | Error: ala@example.org subject"',
           '  echo "portal: share_db=error | TypeError SQLITE_BUSY"',
+          '  echo "portal: settings_save=ok kind=prompt"',
+          '  echo "portal: settings_preview=paused reason=limit limit_type=five_hour until=2026-11-17T12:00:00.000Z cause=rejected"',
+          '  echo "portal: settings_db=error | Error DB_TOO_NEW"',
+          '  echo "portal: settings_preview=failed reason=error | Error: ala@example.org prompt"',
+          '  echo "portal: settings_other=1"',
           '  echo "portal: chat_secret=anna@example.org"',
           '  echo "portal: share_other=1"',
           'fi',
@@ -507,6 +512,10 @@ describe("ad-ops-root", () => {
         "portal: share_send=sent recipients=2",
         "portal: share_send=failed recipients=2",
         "portal: share_db=error | TypeError SQLITE_BUSY",
+        "portal: settings_save=ok kind=prompt",
+        "portal: settings_preview=paused reason=limit limit_type=five_hour until=2026-11-17T12:00:00.000Z cause=rejected",
+        "portal: settings_db=error | Error DB_TOO_NEW",
+        "portal: settings_preview=failed reason=error",
       ]);
       expect(r.out).not.toContain("example.org");
     });

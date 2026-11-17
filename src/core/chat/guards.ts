@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { countTurnsSince, readPause } from "../db/chat";
+import { countPreviewsSince } from "../db/settings";
 import { countGenerationsSince } from "../db/share";
 import { portalLog, type LogDeps } from "../portal/log";
 import { engineRoot } from "../status/engine-root";
@@ -123,6 +124,33 @@ export function runActiveMarker(env: Env, now: Date, log?: LogDeps): { mode: str
   return { mode };
 }
 
+type Config = { state: "disabled"; reason: DisabledReason; until?: undefined } | null;
+
+/** The configuration refusals, shared by chat and the preview: API key, no token, no binary. */
+function configRefusal(env: Env, deps: GuardDeps): Config {
+  const fake = deps.fake === true;
+  const binary = deps.claudeExecutable === undefined ? resolveClaudeExecutable() : deps.claudeExecutable;
+  const hasToken = Boolean(env.CLAUDE_CODE_OAUTH_TOKEN?.trim());
+  if (env.ANTHROPIC_API_KEY !== undefined && env.ANTHROPIC_API_KEY !== "") return { state: "disabled", reason: "api_key" };
+  if (!fake && !hasToken) return { state: "disabled", reason: "no_token" };
+  if (!fake && binary === null) return { state: "disabled", reason: "no_binary" };
+  return null;
+}
+
+/** `run_active`, `window`, `paused`, `budget` in that order; the budget is chat turns, share generations and previews. */
+function restRefusal(env: Env, now: Date, deps: GuardDeps): Availability {
+  if (runActiveMarker(env, now, deps.log)) return { state: "run_active" };
+  if (deps.fake !== true) {
+    const until = quietWindowEnd(now);
+    if (until) return { state: "window", until };
+  }
+  const pause = readPause(env, now);
+  if (pause) return { state: "paused", until: new Date(pause.until) };
+  const dayStart = warsawMidnight(now);
+  if (countTurnsSince(env, dayStart) + countGenerationsSince(env, dayStart) + countPreviewsSince(env, dayStart) >= CHAT_DAILY_TURNS) return { state: "budget" };
+  return { state: "ok" };
+}
+
 /** The first refusal in a fixed order, else `ok`. Never prints or returns a secret. */
 export function chatAvailability(
   env: Env,
@@ -130,23 +158,18 @@ export function chatAvailability(
   now: Date,
   deps: GuardDeps = {},
 ): Availability {
-  const fake = deps.fake === true;
-  const binary = deps.claudeExecutable === undefined ? resolveClaudeExecutable() : deps.claudeExecutable;
-  const hasToken = Boolean(env.CLAUDE_CODE_OAUTH_TOKEN?.trim());
-  if (env.ANTHROPIC_API_KEY !== undefined && env.ANTHROPIC_API_KEY !== "") return { state: "disabled", reason: "api_key" };
-  if (!fake && !hasToken) return { state: "disabled", reason: "no_token" };
-  if (!fake && binary === null) return { state: "disabled", reason: "no_binary" };
+  const config = configRefusal(env, deps);
+  if (config) return config;
   if (item.state !== "ready" || !item.summary || !item.text) return { state: "no_context" };
-  if (runActiveMarker(env, now, deps.log)) return { state: "run_active" };
-  if (!fake) {
-    const until = quietWindowEnd(now);
-    if (until) return { state: "window", until };
-  }
-  const pause = readPause(env, now);
-  if (pause) return { state: "paused", until: new Date(pause.until) };
-  const dayStart = warsawMidnight(now);
-  if (countTurnsSince(env, dayStart) + countGenerationsSince(env, dayStart) >= CHAT_DAILY_TURNS) return { state: "budget" };
-  return { state: "ok" };
+  return restRefusal(env, now, deps);
+}
+
+/**
+ * The settings preview's guard: every refusal of `chatAvailability` except the context rule (the item is read by the
+ * operation). A faulty `settings.db` throws from the budget count, like a faulty `share.db`: nothing runs unbudgeted.
+ */
+export function runAvailability(env: Env, now: Date, deps: GuardDeps = {}): Availability {
+  return configRefusal(env, deps) ?? restRefusal(env, now, deps);
 }
 
 export interface ChatModeResult {
