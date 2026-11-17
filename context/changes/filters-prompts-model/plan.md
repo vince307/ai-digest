@@ -788,10 +788,10 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Automated
 
-- [ ] 2.1 Effective config, adapter, header, backup and both script-harness cases green (absent byte-identical, data prompt and model used, too_new fallback)
-- [ ] 2.2 Deliberate breaks: active pointer ignored, runBackup always writes settings.db, settings dropped from SNAP_FILE_RE, fallback try removed — each red then restored
-- [ ] 2.3 Image build + image-smoke with the settings-track and settings.db backup lines and ALL PASSED; install-ops ALL PASSED; shellcheck clean
-- [ ] 2.4 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 2.1 Effective config, adapter, header, backup and both script-harness cases green (absent byte-identical, data prompt and model used, too_new fallback) — e134355
+- [x] 2.2 Deliberate breaks: active pointer ignored, runBackup always writes settings.db, settings dropped from SNAP_FILE_RE, fallback try removed — each red then restored — e134355
+- [x] 2.3 Image build + image-smoke with the settings-track and settings.db backup lines and ALL PASSED; install-ops ALL PASSED; shellcheck clean — e134355
+- [x] 2.4 Gate counts baseline + delta; local gate green (E2E skipped) — e134355
 
 #### Manual
 
