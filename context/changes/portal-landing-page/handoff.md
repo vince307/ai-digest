@@ -1,7 +1,7 @@
 # Handoff — `portal-landing-page` (slice fix:portal-landing-page)
 
-Written by the visual-gate step: 12 screenshots captured, `VISUAL: PASS`, no code change. The slice is ready for
-`/10x-archive` and ship. The next agent must not get wrong: rows 2.8 and 2.9 are `[human]` and stay open through ship;
+Written by the visual-gate step, final pre-merge state set by the ship step (archive + ship): 12 screenshots,
+`VISUAL: PASS`, no code change since `bb75a49`. The next agent must not get wrong: rows 2.8 and 2.9 are `[human]` and stay open through ship;
 2.12 is checked on the ship sha's `ci-local` image log.
 
 ## 1. State
@@ -10,8 +10,8 @@ Written by the visual-gate step: 12 screenshots captured, `VISUAL: PASS`, no cod
 |---|---|
 | Branch | `feat/portal-landing-page`, cut from `main` at `2f44d88` |
 | Commits | Phases 1-3 (`9f44e45`, `c4918f9`, `d7a19e8`) + docs, fix `bb75a49`, impl review `e876368`, this visual-gate commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-17-landing-obs-s07-s08/run-log.md |
+| `change.md` status | `archived` (ship step) |
 | `## Progress` rows remaining | 3: 2.8 [human], 2.9 [human], 2.12 [reviewer] (CI at ship) |
 | Working tree | clean after the commit |
 
@@ -40,7 +40,7 @@ Written by the visual-gate step: 12 screenshots captured, `VISUAL: PASS`, no cod
 
 ## 4. Next command
 
-`/10x-archive portal-landing-page then ship (no hosted db push)`
+`none — shipped`
 
 ## 5. Open
 
