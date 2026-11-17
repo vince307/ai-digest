@@ -51,10 +51,27 @@ IMG="$IMAGE:$sha"
 # The scheduled units must be idle and the Friday digest window (05:00-09:15 Warsaw) is never touched.
 case "$(TZ=Europe/Warsaw date +%u%H)" in 50[5-9]) echo "prod-deploy-local: Friday 05:00-09:15 window; try later" >&2; exit 1 ;; esac
 states="$("${SSH[@]}" 'systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service' || true)"
-if [[ "$(printf '%s\n' "$states" | grep -cx inactive)" != 4 ]]; then
-  echo "prod-deploy-local: a scheduled unit is running (or the server did not answer); try later" >&2
+# Idle = `inactive` or `failed` (the last run failed, nothing runs). Busy = active, activating, deactivating, reloading.
+# Anything else, or not exactly four lines (ssh failed, empty answer), is no answer: refuse, never assume idle.
+unit_states=()
+while IFS= read -r line; do unit_states+=("$line"); done <<<"$states"
+if [[ -z "$states" || ${#unit_states[@]} != 4 ]]; then
+  echo "prod-deploy-local: the server did not answer the unit check properly; try later" >&2
   exit 1
 fi
+for st in "${unit_states[@]}"; do
+  case "$st" in
+    inactive | failed) ;;
+    active | activating | deactivating | reloading)
+      echo "prod-deploy-local: a scheduled unit is running ($st); try later" >&2
+      exit 1
+      ;;
+    *)
+      echo "prod-deploy-local: the server did not answer the unit check properly; try later" >&2
+      exit 1
+      ;;
+  esac
+done
 
 if [[ "$mode" == deploy ]]; then
   git -C "$REPO" cat-file -e "$sha^{commit}" 2>/dev/null || { echo "prod-deploy-local: $sha unknown locally (git fetch)" >&2; exit 2; }
