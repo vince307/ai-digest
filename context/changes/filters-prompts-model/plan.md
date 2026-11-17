@@ -776,9 +776,9 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Automated
 
-- [ ] 1.1 Store, operations, filters and CLI cases green (absent creates nothing, history cap keeps active, too_new refused, bounds, seeding, exit codes)
-- [ ] 1.2 Deliberate breaks: readHandle without existence check, out_of_range bound dropped, prune by age only — each red then restored
-- [ ] 1.3 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 1.1 Store, operations, filters and CLI cases green (absent creates nothing, history cap keeps active, too_new refused, bounds, seeding, exit codes) — 51604b8
+- [x] 1.2 Deliberate breaks: readHandle without existence check, out_of_range bound dropped, prune by age only — each red then restored — 51604b8
+- [x] 1.3 Gate counts baseline + delta; local gate green (E2E skipped) — 51604b8
 
 #### Manual
 

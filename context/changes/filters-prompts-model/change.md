@@ -1,7 +1,7 @@
 ---
 change_id: filters-prompts-model
 title: Filtry, prompty streszczania i model w portalu, z podglądem i cofnięciem
-status: plan_reviewed
+status: in_progress
 created: 2026-11-17
 updated: 2026-11-17
 archived_at: null
