@@ -1,7 +1,7 @@
 ---
 change_id: filters-prompts-model
 title: Filtry, prompty streszczania i model w portalu, z podglądem i cofnięciem
-status: implemented
+status: impl_reviewed
 created: 2026-11-17
 updated: 2026-11-17
 archived_at: null
@@ -199,4 +199,4 @@ and nothing else). Each row is a `DESIGN-GAP` comment in the code named here; th
 | S7 | Preview pane | `preview-pane.tsx` | pickers „Materiał do podglądu” (20 newest with text) and „Model podglądu”, „Podgląd” / „Zatrzymaj”, „Generowanie podglądu…”, result as two sections „Obecne streszczenie” / „Podgląd z nowym promptem” side by side at 1024 px and up, stacked below; no stored summary: „Ten materiał nie ma zapisanego streszczenia.”; no candidates: „Brak materiałów z gotowym tekstem. …” |
 | S8 | Form messages | `copy.ts` | saved/refused/busy/failed sentences (`formText`), „Niedostępne: nie można odczytać zapisanych ustawień.” for a section whose store cannot be read |
 | S9 | Preview refusals not in the chat copy | `copy.ts` `previewEndText` | `invalid` „Nie można uruchomić podglądu: sprawdź tekst promptu i model.”, `no_text` „Ten materiał nie ma tekstu do streszczenia.”, `unavailable` „Podgląd niedostępny: …”, done „Podgląd gotowy. Nic nie zostało zapisane.”; budget, run active, window, paused, disabled, auth reuse the chat sentences |
-| S10 | Model labels | `settings-props.ts`, `model-form.tsx` | the closed list shows the model ids unchanged (no marketing names) |
+| S10 | Model labels | `model-form.tsx` | the closed list shows the model ids unchanged (no marketing names) |

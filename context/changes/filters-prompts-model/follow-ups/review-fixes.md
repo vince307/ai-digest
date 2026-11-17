@@ -40,3 +40,23 @@ new line from the portal.
 9. A settings store fault takes chat and share down through the preview budget count and logs `chat_db=error` (fail
    closed by design, plan-review F4); the cause is read from `/settings` and the `settings=` header word.
    Trigger: the next edit of `src/core/chat/guards.ts` `chatAvailability`
+
+## From the impl review (`reviews/impl-review.md`)
+
+10. `runSettingsPreview` paths still without a case: the `withDeadline` callback (`cause=deadline`), the `TURN_MAX_MS`
+    timer (`cause=timeout`), a limit without `resetsAt` (the 5 h `FALLBACK_PAUSE_MS`), `limitWarning` words on a done
+    preview, a `beginPreview` failure (`unavailable` + `settings_db=error`), a throwing `emit`, the `previews.status` of
+    `done`/`paused`/`run_active`, the `settings_preview=refused reason=<w>` lines, and the guard order with two refusals
+    active at once (impl-review F3; the agent-throw and disconnect cases were added there).
+    Trigger: the next edit of `src/core/settings/preview.ts` or `src/core/chat/guards.ts` `runAvailability`
+11. `savePromptVersion`/`restorePromptVersion` write `insertVersion`, `setActive`, `pruneVersions` as three short
+    transactions; a fault between them leaves an inactive extra version and answers `failed` (benign, the cap prunes it).
+    One store helper in one `db.transaction` would make the save atomic (impl-review F5).
+    Trigger: the next edit of `src/core/settings/operations.ts` or `src/core/db/settings.ts`
+12. Duplicates: `preview.ts` `invalid()` repeats the empty/too_long/NUL rules of `savePromptVersion`, the sha256 helper
+    exists in `operations.ts` and inline in `preview.ts`, `db/settings.ts` `STALE_GRACE_MS` copies `DEADLINE_GRACE_MS`
+    by comment; `chat/agent.ts` now exports ten internals for `preview-agent.ts` (impl-review F6).
+    Trigger: the next edit of the prompt text rules or of `src/core/chat/agent.ts` exports
+13. `settings-props.ts` logs a sources-file fault as `settings_db=sources` and a missing image prompt as
+    `settings_db=default_prompt`, under the settings store word; other pages use `sources=` (impl-review F7).
+    Trigger: the next edit of `src/app/settings/settings-props.ts` or of the `portal:` word list in `deploy/ops/ad-ops-root`

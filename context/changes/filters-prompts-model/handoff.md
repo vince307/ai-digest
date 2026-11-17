@@ -1,54 +1,76 @@
 # Handoff — `filters-prompts-model` (slice S-07)
 
-Written by the `/10x-e2e phase 6` step: the Phase 6 E2E rows are committed (`207c746`) and `change.md` is `implemented`. The `[visual]` row 6.4 and the `[human]` rows are open. The next agent must not get wrong: `settings.spec.ts` runs only in the new Playwright project `settings` (after `share`), because it writes `data/sources.yaml` (portal-sources asserts it absent) and previews through the chat's slot.
+The `/10x-impl-review` step wrote this. The full-plan review is saved: `MERGE: CLEAR`, 0 critical, 4 warnings fixed in `c59d6bb`, 6 observations, and `change.md` is `impl_reviewed`. What the next agent must not get wrong: the visual gate is still owed (row 6.4). `settings.spec.ts` writes `data/sources.yaml` and runs only in the Playwright project `settings` (after `share`), so screenshots need their own server on the visual port 3101, not the E2E root.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/filters-prompts-model` |
-| Commits | P1-P5 as before, `207c746` P6 E2E, then this epilogue/handoff commit |
+| Branch | `feat/filters-prompts-model` (base `main` at `31add89`) |
+| Commits | P1–P6 as before, then `c59d6bb` (impl-review fixes), then this `docs(filters-prompts-model): impl review` commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows left | 12 (`grep -c '^- \[ \]' plan.md`): all `[reviewer]`, `[visual]`, `[human]` |
-| Working tree | clean after the handoff commit |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows left | 6 (`grep -c '^- \[ \]' plan.md`): 2.6 `[reviewer] (CI at ship)`, 6.4 `[visual]`, and `[human]` 2.7, 3.6, 6.5, 6.6 |
+| Working tree | clean after this commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `tests/e2e/settings.spec.ts` | serial, project `settings`: `settings-filters` (S07-E1), `settings-prompt-versions` (S07-E2), `settings-preview` (S07-E3) |
-| `tests/e2e/settings.anon.spec.ts` | `settings-gate`: anonymous `/settings` redirects to `/login?next=%2Fsettings`; anonymous `POST /api/settings/preview` is 401 (S07-E4) |
-| `playwright.config.ts` | new project `settings` (`testMatch` `settings.spec.ts`, depends on `share`); `chromium` ignores that file. The `webServer` entries are untouched |
-| `context/changes/filters-prompts-model/plan.md` | rows 6.1, 6.2 ticked with `207c746` |
-| `context/changes/filters-prompts-model/change.md` | status `implemented` |
+| `context/changes/filters-prompts-model/reviews/impl-review.md` | the full-plan report: suites, breaks, F1–F10, security checklist, the `MERGE:` line |
+| `src/core/run-settings.ts` | `show` prints the model from `effectiveSummariseConfig` (F4) |
+| `src/core/run-settings.test.ts` | case "a stored model off the allow-list shows the image model summarise will use" |
+| `src/core/settings/preview.test.ts` | cases "an agent that throws … query_failed" and "a client disconnect … disconnected" (F3) |
+| `AGENTS.md` | Settings bullet: the `settings_preview=` word shape (F2) |
+| `deploy/README.md` | § 13: filters after a rollback (F1). § 15: preview words and the installer's `changed:` list (F2). § 16: a faulty `settings.db` takes chat and share down (F2) |
+| `context/changes/filters-prompts-model/follow-ups/review-fixes.md` | #10–#13 with `Trigger:` lines |
+| `context/changes/filters-prompts-model/change.md` | status `impl_reviewed`; DESIGN-GAP row S10 names `model-form.tsx` only (F8) |
+| `context/changes/filters-prompts-model/plan.md` | rows 1.4, 2.5, 3.5, 4.4, 5.4, 6.3 ticked |
 
 ## 3. Verification
 
+Baseline `31add89`: 117 files / 2560 tests (2558 + 2 skipped), e2e 55.
+
 | Command | Result |
 |---|---|
-| `pnpm lint`, `format:check`, `next typegen` + `tsc --noEmit` | green |
-| Full `pnpm exec playwright test` (sandbox off) | 60 passed (baseline 55, +5 new tests); ports 3102/3103 free afterwards |
-| Break 1: `setFilters` writes `<root>/sources.yaml` instead of the store | `settings-filters` red (`Expected "240" Received "180"` after reload); restored. Meta: the first try (write the root file only when no data file exists) stayed green because `portal-sources` had already created `data/sources.yaml`; the break had to be unconditional |
-| Break 2: preview saves the candidate through a writable summaries store | `settings-preview` red: the item page showed the fake `Testowy podgląd E2E` instead of `Zażółć gęślą jaźń w agentach`; restored |
-| Break 3: `restorePromptVersion` takes the newest version, not the given id | `settings-prompt-versions` red at `toHaveValue(first)` after the restore; restored |
-| Break 4: `/settings` and `/api/settings/preview` added to the proxy `OPEN_PATHS` | `settings-gate` page case red (`/login` without `next`, the page's own `requireSession`); the 401 POST case stayed green because the route checks the session itself. That is defence in depth, not a gap |
-| Unit / build / smoke | not re-run: this step changed only `tests/e2e`, `playwright.config.ts` and docs (the full E2E builds the app) |
+| lint + format:check, typegen + tsc | green, before and after the fixes |
+| Vitest | before the fixes 132 files / 2697 passed (+15 files, +137; the 2 baseline skips are `skipIf(root)` and run as non-root); after them 2700 passed (+3 new cases) |
+| build + smoke 3100 | green twice |
+| Full Playwright | 60 passed (55 + 5) twice; ports 3100/3102/3103 free |
+| shellcheck list | clean |
+| `install-ops.test.sh` container | `PASS: systemd units installed and verified`, `ALL PASSED` |
+| image build + `image-smoke.sh` | the settings-track and settings.db backup lines, `ALL PASSED` |
+| `validate-rule-files.sh` | PASS (24 files, 281 paths) |
+
+Deliberate breaks, each red and then restored; the full table is in the report:
+- store `readHandle` without `existsSync`;
+- engine fallback `try` removed;
+- `beginPreview` before the availability refusal;
+- `setPause` dropped;
+- `actions.ts` importing `settings/preview`;
+- E2E `restorePromptVersion` taking the newest.
+
+Meta-check: an agent throw mapped to `stopped` survived the whole suite. The Phase 3 tests pinned the planned contract but not the error edges. The new cases go red on that break and on a dropped signal listener.
 
 ## 4. Next command
 
-`/10x-impl-review filters-prompts-model`
+`visual gate (/settings: every state light + dark, 1280 + ~400 px), then /10x-archive filters-prompts-model and ship`
 
 ## 5. Open
 
-- `[visual]` 6.4 (orchestrator's visual gate); `[human]` 6.5, 6.6; `[reviewer]` 2.5, 2.6, 2.7, 3.5, 3.6, 4.4, 5.4, 6.3 as in `plan.md`.
-- Follow-ups stay in `follow-ups/review-fixes.md`.
-- No `[e2e:limit]` case, per plan-review F5; the pause is covered by the Phase 3 operation and route tests.
-- The preview spec relies on `clearChatPause()` and the daily budget (30): `settings` runs after `share`; if more chat/share specs are added, count their turns.
+- [ ] `[visual]` 6.4: default (no store), versions list, unsaved edit, preview running, preview done side by side, preview refused (budget, run active, disabled), filters out of range, model saved, store unavailable (`too_new`), no candidates. Light and dark, 1280 and 400 px.
+- [ ] `[reviewer] (CI at ship)` 2.6: `scripts/ci-local.sh --log <merge sha> image` shows `PASS: backup in the image: settings.db snapshotted when present` and `ALL PASSED`; the `ops-check` log shows `PASS: systemd units installed and verified` and `ALL PASSED`.
+- [ ] `[human]` 2.7: reinstall `deploy/` and copy `deploy/home/ai-digest-pull.sh` **before the first save in `/settings`**.
+- [ ] `[human]` 3.6: preview budget and refusals; after the token, one live `claude-opus-5-5` preview.
+- [ ] `[human]` 6.5: DESIGN-GAP layout and copy, the nav label, history depth 20, the bounds, the 32 000 cap.
+- [ ] `[human]` 6.6: after the reinstall, the journal, the header `prompt=data`, backup meta and the pull ack.
+- Follow-ups #1–#13 in `follow-ups/review-fixes.md`. New: #10 (`preview.ts` `execute` error edges), #11 (`operations.ts` `savePromptVersion` atomicity), #12 (`invalid` duplicate, `chat/agent.ts` exports), #13 (`settings-props.ts` `settings_db=sources` word).
+- The preview spec relies on `clearChatPause()` and the daily budget of 30. If chat or share specs are added, count their turns.
 
 ## 6. Autonomous decisions
 
-1. Merged S07-E3 into `settings.spec.ts` and gave it its own Playwright project after `share`. Rejected: running it in `chromium` (item-chat's `[e2e:limit]` pauses the chat, and the filters save breaks `portal-sources`' "data/sources.yaml absent" assertion), and running in `share` (parallel with the share spec on the single-flight slot). Would change: `portal-sources` stops asserting the file's absence, or the chat slot becomes per-feature.
-2. Out-of-range filter check disables the form's native validation (`noValidate`) so the server's refusal is what is tested.
-3. The filters test restores 180/10 through the UI at its end, so later readers of the file see the seed values.
-4. No lessons file exists; none applied. Playwright and the gate ran with the sandbox disabled.
+1. **F3 fixed partly, not fully.** I added only the throw and disconnect cases. Deferred: the deadline, timer and fallback-pause cases, which need fake timers around `withDeadline` and `setTimeout`. Why: those two paths are the likely regressions, and the brief asks to fix a WARNING only where it is cheap. What would change it: the next edit of `preview.ts` (follow-up #10 trigger).
+2. **F4 fixed in code.** I could have recorded it instead, but the emergency CLI misreporting what the night uses is cheap to fix and has a red-proven case.
+3. **The overall verdict is APPROVED after the fixes.** Four warnings stood at review time, so the verdict was NEEDS ATTENTION before them. Every warning is fixed or deferred with a trigger. Per the brief, warnings never block.
+4. **The full gate and E2E were re-run after the fixes.** The E2E break had built broken code into `.next`, so the rebuild also leaves a clean build for the next step.
+5. No lessons file exists; none was applied. Playwright, Vitest, Docker and git writes ran with the sandbox disabled (profile § 8). No `AskUserQuestion`: the triage followed the brief (CRITICAL fix, WARNING fix if cheap, else a follow-up).

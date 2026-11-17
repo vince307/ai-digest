@@ -782,7 +782,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Manual
 
-- [ ] 1.4 [reviewer] 0001_settings.sql one transaction; previews holds no text; no write before refusals; setFilters adds no key
+- [x] 1.4 [reviewer] 0001_settings.sql one transaction; previews holds no text; no write before refusals; setFilters adds no key — c59d6bb (impl-review)
 
 ### Phase 2: Engine read path, backup coverage, `deploy/` regexes and packaging
 
@@ -795,7 +795,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Manual
 
-- [ ] 2.5 [reviewer] SDK options identical except model; CHAT_MODEL own literal; no engine path creates settings.db
+- [x] 2.5 [reviewer] SDK options identical except model; CHAT_MODEL own literal; no engine path creates settings.db — c59d6bb (impl-review)
 - [ ] 2.6 [reviewer] (CI at ship) image log has backup in the image settings.db snapshotted when present and ALL PASSED; ops-check log has systemd units installed and verified and ALL PASSED
 - [ ] 2.7 [human] Reinstall deploy/ from this merge or later and copy the pull script before the first save in /settings; next backup published and pull acked
 
@@ -810,7 +810,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Manual
 
-- [ ] 3.5 [reviewer] Preview never reaches a summaries writer; no retry; API key only in the refusal check; preview.ts and input.ts route-only
+- [x] 3.5 [reviewer] Preview never reaches a summaries writer; no retry; API key only in the refusal check; preview.ts and input.ts route-only — c59d6bb (impl-review)
 - [ ] 3.6 [human] Owner accepts preview in CHAT_DAILY_TURNS and its refusals, and the model list; after the token one live preview confirms claude-opus-5-5
 
 ### Phase 4: `/settings` page — filters, model, prompts, versions, preview pane
@@ -823,7 +823,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Manual
 
-- [ ] 4.4 [reviewer] DESIGN-GAP comments match change.md; requireSession first; no src/core import in client files; copy sourced
+- [x] 4.4 [reviewer] DESIGN-GAP comments match change.md; requireSession first; no src/core import in client files; copy sourced — c59d6bb (impl-review)
 
 ### Phase 5: Seam sweep and docs
 
@@ -835,7 +835,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Manual
 
-- [ ] 5.4 [reviewer] Seam sweep: AGENTS.md, runbook §§ 13, 15–17 and ad-ops-root words match the code; follow-ups carry Trigger lines
+- [x] 5.4 [reviewer] Seam sweep: AGENTS.md, runbook §§ 13, 15–17 and ad-ops-root words match the code; follow-ups carry Trigger lines — c59d6bb (impl-review)
 
 ### Phase 6: E2E and visual gate
 
@@ -846,7 +846,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Manual
 
-- [ ] 6.3 [reviewer] Specs assert inside page regions; seed leaves other specs intact; no Claude, real SMTP or network
+- [x] 6.3 [reviewer] Specs assert inside page regions; seed leaves other specs intact; no Claude, real SMTP or network — c59d6bb (impl-review)
 - [ ] 6.4 [visual] Default, versions list, unsaved edit, preview running, preview done, preview refused (budget, run active, disabled), filters out of range, model saved, store unavailable, no candidates — light and dark, 1280 and 400 px
 - [ ] 6.5 [human] Owner accepts DESIGN-GAP layout and copy, nav label, history depth 20, filter bounds and prompt cap 32 000
 - [ ] 6.6 [human] After the reinstall: one save, journal settings_save=ok, next summarise header prompt=data, backup meta settings_versions, pull acked
