@@ -10,7 +10,7 @@ single-attempt adapter (`src/core/settings/preview-agent.ts`), not `createAgentS
 | | |
 |---|---|
 | Branch | `feat/filters-prompts-model`, cut from `main` at `31add89` |
-| Commits | 3 on top of `31add89`: change identity; research; `docs(filters-prompts-model): plan` |
+| Commits | 4 on top of `31add89`: change identity; research; `docs(filters-prompts-model): plan`; handoff row-count fix |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
 | `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`) |
