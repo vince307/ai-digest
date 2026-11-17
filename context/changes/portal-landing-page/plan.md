@@ -401,7 +401,7 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
 
 #### Manual
 
-- [ ] 1.4 [reviewer] gate.ts imports nothing; LANDING_PATH the only naming of the internal path in src/core
+- [x] 1.4 [reviewer] gate.ts imports nothing; LANDING_PATH the only naming of the internal path in src/core — impl-review bb75a49
 
 ### Phase 2: Static landing route, proxy rewrite and the boundary tests
 
@@ -411,16 +411,16 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
 - [x] 2.2 landing-imports.test.ts and ui-literals.test.ts green — c4918f9
 - [x] 2.3 Edited specs green: auth.setup, run-and-source-status.anon, portal-boundary.anon — c4918f9
 - [x] 2.4 Smoke 3100 new PASS lines; image built and image-smoke.sh ALL PASSED with the landing and /items lines — c4918f9
-- [ ] 2.5 Deliberate breaks: landing branch removed, session import, branch above signed-in — each red then restored
+- [x] 2.5 Deliberate breaks: landing branch removed, session import, branch above signed-in — each red then restored — impl-review bb75a49
 - [x] 2.6 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free — c4918f9
 
 #### Manual
 
-- [ ] 2.7 [reviewer] Landing imports no core/session, no AppShell/ThemeToggle, copy equals change.md sources, DESIGN-GAP comment
+- [x] 2.7 [reviewer] Landing imports no core/session, no AppShell/ThemeToggle, copy equals change.md sources, DESIGN-GAP comment — impl-review bb75a49
 - [ ] 2.8 [human] Owner amends prd-v2.md FR-001 and Access Control Changes via /10x-prd: all behind login except the static landing at /
 - [ ] 2.9 [human] Owner accepts the landing copy and layout (DESIGN-GAP) from the visual-gate screenshots
-- [ ] 2.10 [reviewer] proxy order and exact GET/HEAD / rule; rewrite clears search
-- [ ] 2.11 [reviewer] Seam sweep: AGENTS.md, proxy.ts comments, image-smoke.sh header match the code; foundation stale lines as follow-ups
+- [x] 2.10 [reviewer] proxy order and exact GET/HEAD / rule; rewrite clears search — impl-review bb75a49
+- [x] 2.11 [reviewer] Seam sweep: AGENTS.md, proxy.ts comments, image-smoke.sh header match the code; foundation stale lines as follow-ups — impl-review bb75a49
 - [ ] 2.12 [reviewer] (CI at ship) image log has portal /login renders the login screen, ALL PASSED and the two new landing/items PASS lines
 - [ ] 2.13 [visual] Landing logged out light + dark and signed-in / dashboard light + dark at 1280 and ~400 px
 
@@ -434,4 +434,4 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
 
 #### Manual
 
-- [ ] 3.4 [reviewer] Spec follows e2e-quality-rules: one risk, role locators, no sleeps, no login link, no DB write
+- [x] 3.4 [reviewer] Spec follows e2e-quality-rules: one risk, role locators, no sleeps, no login link, no DB write — impl-review bb75a49
