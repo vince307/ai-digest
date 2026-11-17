@@ -49,6 +49,8 @@ export function previewEndText(end: PreviewEnd, reason: string | null, untilIso:
     case "paused":
       return pausedText(reason, untilIso) ?? "Podgląd wstrzymany.";
     case "error":
+      // `disabled` (no token, API key, no binary) arrives as an error frame; it keeps the chat's refusal sentence.
+      if (reason === "disabled") return pausedText(reason, untilIso) ?? errorText(reason);
       return (reason && PREVIEW_TEXT[reason]) || errorText(reason);
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NAV_LINKS } from "@/components/reading-desk/nav";
+import { GENERIC_ERROR, pausedText } from "../items/[id]/chat/status-copy";
 import { formText, previewEndText } from "./copy";
 
 describe("settings nav and copy", () => {
@@ -19,6 +20,9 @@ describe("settings nav and copy", () => {
     expect(previewEndText("paused", "run_active", null)).toContain("przebieg z harmonogramu");
     expect(previewEndText("error", "no_text", null)).toBe("Ten materiał nie ma tekstu do streszczenia.");
     expect(previewEndText("error", "auth", null)).toContain("odrzuciła token");
+    // The route sends a disabled chat as an error frame: the chat's sentence, never the generic failure.
+    expect(previewEndText("error", "disabled", null)).toBe(pausedText("disabled", null));
+    expect(previewEndText("error", "disabled", null)).not.toBe(GENERIC_ERROR);
     expect(previewEndText("done", null, null)).toContain("Nic nie zostało zapisane");
   });
 });
