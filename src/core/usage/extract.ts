@@ -50,7 +50,10 @@ const NONE: Omit<CallUsage, "isError" | "subtype" | "numTurns" | "durationMs"> =
 /** The numbers of an SDK `result` message: `modelUsage` summed over models, else `usage`, else `none` (never a 0). */
 export function usageOfResult(m: ResultLike): CallUsage {
   const base = { numTurns: num(m.num_turns), durationMs: num(m.duration_ms), isError: typeof m.is_error === "boolean" ? m.is_error : null, subtype: typeof m.subtype === "string" ? m.subtype : null };
-  const keys = Object.keys(m.modelUsage ?? {});
+  // Total by construction (impl-review F1): the adapters call this before classifying a result, so a malformed field
+  // must read as unknown and never throw into the outcome.
+  const mu = m.modelUsage !== null && typeof m.modelUsage === "object" ? m.modelUsage : {};
+  const keys = Object.keys(mu).filter((k) => mu[k] !== null && typeof mu[k] === "object");
   let input: number | null = null;
   let output: number | null = null;
   let cacheRead: number | null = null;
@@ -62,7 +65,7 @@ export function usageOfResult(m: ResultLike): CallUsage {
     model = keys[0];
     cost = null;
     for (const k of keys) {
-      const u = (m.modelUsage as Record<string, Record<string, unknown>>)[k];
+      const u = mu[k];
       input = add(input, u.inputTokens);
       output = add(output, u.outputTokens);
       cacheRead = add(cacheRead, u.cacheReadInputTokens);
@@ -70,7 +73,7 @@ export function usageOfResult(m: ResultLike): CallUsage {
       cost = add(cost, u.costUSD);
     }
     if (cost === null) cost = num(m.total_cost_usd);
-  } else if (m.usage) {
+  } else if (m.usage !== null && typeof m.usage === "object") {
     input = num(m.usage.input_tokens);
     output = num(m.usage.output_tokens);
     cacheRead = num(m.usage.cache_read_input_tokens);

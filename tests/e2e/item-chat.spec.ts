@@ -46,7 +46,7 @@ test("item-chat-turns: a question streams into the pane and the answer is still 
   const history = pane(page).getByRole("list", { name: "Historia wątku" });
   await expect(history).toContainText(question);
   await expect(history).toContainText(FINAL_WORDS);
-  // usage-metering: the meter sits under the history; the scripted fake reports no numbers, so the count is „—”, never 0.
+  // usage-metering: the meter sits under the history; the scripted fake reports fixed numbers (1 200 tokens a turn).
   await expect(pane(page).locator("[data-chat-usage-thread]")).toContainText("Ta rozmowa:");
   await expect(pane(page).locator("[data-chat-usage-day]")).toContainText("nie nalicza opłat za wywołanie");
 });

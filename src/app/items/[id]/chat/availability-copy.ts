@@ -1,3 +1,4 @@
+import { formatTokens } from "@/lib/usage-format";
 import type { AvailabilityView } from "./types";
 
 const DISABLED_TEXT = {
@@ -39,12 +40,12 @@ export function stateBlock(a: AvailabilityView): { title: string; text: string }
       // DESIGN-GAP 17: no wording exists for the token pools; the sentences are change.md decision 10.
       return {
         title: "Pula rozmowy wykorzystana",
-        text: `Ta rozmowa wykorzystała swoją pulę${a.size !== null ? ` (${a.size} tokenów)` : ""}. Zacznij nową rozmowę albo zwiększ pulę w Ustawieniach.`,
+        text: `Ta rozmowa wykorzystała swoją pulę${a.size !== null ? ` (${formatTokens(a.size)} tokenów)` : ""}. Zacznij nową rozmowę albo zwiększ pulę w Ustawieniach.`,
       };
     case "pool_day":
       return {
         title: "Pula czatu wykorzystana",
-        text: `Dzisiejsza pula czatu wykorzystana${a.size !== null ? ` (${a.size} tokenów)` : ""}. Odnowi się o północy.`,
+        text: `Dzisiejsza pula czatu wykorzystana${a.size !== null ? ` (${formatTokens(a.size)} tokenów)` : ""}. Odnowi się o północy.`,
       };
     case "unavailable":
       // DESIGN-GAP 10: no wording exists for a chat store that cannot be read; the sentence is the run's proposal.

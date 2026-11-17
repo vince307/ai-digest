@@ -75,3 +75,21 @@ describe("poolTokens", () => {
     expect(poolTokens({ input: null, output: null, cacheRead: null, cacheCreation: null })).toBe(0);
   });
 });
+
+describe("usageOfResult never throws (impl-review F1)", () => {
+  it("skips a malformed modelUsage entry and keeps the others, so a success stays a success", () => {
+    const m = {
+      subtype: "success",
+      is_error: false,
+      total_cost_usd: 0.5,
+      modelUsage: { broken: null, "claude-x": { inputTokens: 10, outputTokens: 2, costUSD: 0.5 } },
+    } as unknown as Parameters<typeof usageOfResult>[0];
+    expect(() => usageOfResult(m)).not.toThrow();
+    expect(usageOfResult(m)).toMatchObject({ measured: "full", input: 10, output: 2 });
+  });
+
+  it("a non-object usage reads none", () => {
+    const m = { subtype: "success", usage: "x" } as unknown as Parameters<typeof usageOfResult>[0];
+    expect(usageOfResult(m)).toMatchObject({ measured: "none", input: null });
+  });
+});

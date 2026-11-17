@@ -10,6 +10,7 @@ import { engineRoot } from "../status/engine-root";
 import type { ItemDetail } from "../status/items";
 import { resolveClaudeExecutable } from "./claude-bin";
 import { fakeAccepted } from "./query-source";
+import { warsawMidnight } from "../usage/warsaw-day";
 
 export { resolveClaudeExecutable };
 export { TURN_MAX_MS } from "../db/chat";
@@ -77,17 +78,8 @@ function warsawClock(at: Date) {
   };
 }
 
-/** The instant of the latest Warsaw midnight at or before `at` (DST-safe: the offset is read at that instant). */
-export function warsawMidnight(at: Date): Date {
-  const c = warsawClock(at);
-  const wall = Date.UTC(c.y, c.m - 1, c.d);
-  let guess = wall;
-  for (let i = 0; i < 2; i += 1) {
-    const k = warsawClock(new Date(guess));
-    guess = wall - (Date.UTC(k.y, k.m - 1, k.d, k.h, k.min, k.seconds) - guess);
-  }
-  return new Date(guess);
-}
+// One Warsaw-day rule for the guards, the meter and the dashboard (impl-review F2: a second copy could drift).
+export { warsawMidnight };
 
 function quietWindowEnd(at: Date): Date | null {
   const c = warsawClock(at);
