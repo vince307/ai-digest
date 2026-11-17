@@ -899,9 +899,9 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Automated
 
-- [ ] 1.1 Store and extractor cases green (absent creates nothing, thread vs day sums, too_new throws, second 0001 apply succeeds, models summed, fallback incl. empty modelUsage, none, zeroed error result none, partial keeps message_start input)
-- [ ] 1.2 Deliberate breaks: readHandle without existence check, extractor 0 for absent modelUsage, day reader swallowing a fault — each red then restored
-- [ ] 1.3 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 1.1 Store and extractor cases green (absent creates nothing, thread vs day sums, too_new throws, second 0001 apply succeeds, models summed, fallback incl. empty modelUsage, none, zeroed error result none, partial keeps message_start input) — 3004c90
+- [x] 1.2 Deliberate breaks: readHandle without existence check, extractor 0 for absent modelUsage, day reader swallowing a fault — each red then restored — 3004c90
+- [x] 1.3 Gate counts baseline + delta; local gate green (E2E skipped) — 3004c90
 
 #### Manual
 
