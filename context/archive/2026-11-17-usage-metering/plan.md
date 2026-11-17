@@ -956,7 +956,7 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 #### Manual
 
 - [x] 5.5 [reviewer] Seam sweep: AGENTS.md, runbook §§ 13, 15–17 and ad-ops-root words match the code; follow-ups carry Trigger lines — impl-review
-- [ ] 5.6 [reviewer] (CI at ship) image log has PASS usage track in the image and ALL PASSED; ops-check log has systemd units installed and verified and ALL PASSED
+- [x] 5.6 [reviewer] (CI at ship) image log has PASS usage track in the image and ALL PASSED; ops-check log has systemd units installed and verified and ALL PASSED — ci-local bddc390 (gate: 149 files, 2852 passed, 2 skipped; image: PASS usage track in the image, ALL PASSED; ops-check: PASS systemd units installed and verified, ALL PASSED)
 
 ### Phase 6: E2E and visual gate
 
