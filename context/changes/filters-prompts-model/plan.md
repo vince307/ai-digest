@@ -142,7 +142,7 @@ bundle-safe modules; the preview operation (which imports `summarise/input.ts`) 
   + the E2E default-text assertion prove it.
 - **Rollout window (deploy → owner reinstall).** The server wrapper and the home pull script come from the installed
   `deploy/`, not the image. Backup includes `settings.db` **only when it exists**, so nothing changes until the first
-  save. Owner order (runbook § 15/§ 17, `[human]` row 2.8): reinstall `deploy/` from this merge (it also carries the
+  save. Owner order (runbook § 15/§ 17, `[human]` row 2.7): reinstall `deploy/` from this merge (it also carries the
   reinstall already pending from PR #90) and copy the pull script **before the first save in `/settings`**. If the owner
   saves first: that night `ai-digest-run backup` refuses the snapshot (`publish refused: unexpected staged file`, exit 3),
   the alert unit mails the journal (subject `AI Digest — błąd: ai-digest-backup.service (exit 3)`), every later night
@@ -223,6 +223,13 @@ kind)` (active = `default`; versions kept), `setModel(env, id)` (`unknown_model`
 | { result: "refused"; reason } | { result: "failed"; cause }`; `failed` carries a `describeDbError`-shaped cause
 (name + code), `too_new` store → `failed` with cause `DB_TOO_NEW` and no write.
 
+**Root resolution (plan-review F2).** The store, the operations and `effectiveSummariseConfig` take the `share.ts`-style
+`env` and resolve the file through `engineRoot(env)` (no repo-root fallback). The portal passes `process.env`. Every CLI
+entry (`run-settings.ts`, `defaultRunSummariseDeps(root)`) passes a fresh `{ AI_DIGEST_ROOT: root }` built from the root it
+already resolved (`resolveRoot`, same rules as `fetch`), never `process.env` (a stray `AI_DIGEST_ENGINE_ROOT` must not
+redirect the engine). Case: with no `AI_DIGEST_ROOT`/`AI_DIGEST_ENGINE_ROOT` in the process env, the CLI on a temp root
+writes and `summarise` reads `<root>/data/settings.db`.
+
 #### 5. Filters write
 
 **File**: `src/core/config/write-sources.ts`, `src/core/sources/operations.ts`
@@ -251,7 +258,8 @@ source=<data|image>`, `prompt kind=<k> active=<default|v<id>> sha=<sha8> version
 
 - Store, operations, filters and CLI cases green: absent file → readers answer absent and create nothing; save → active;
   same text → `unchanged`; 21 saves keep 20 and the active one; restore copies forward; default keeps versions; unknown
-  model refused; `too_new` file (user_version 2) → readers `too_new`, writes `failed` with no change; filters bounds and
+  model refused; `too_new` file (user_version 2) → readers `too_new`, writes `failed` with no change; CLI with no root
+  variable in the process env writes `<root>/data/settings.db` of the resolved root (F2); filters bounds and
   `invalid_input` refused with the file byte-identical; first `setFilters` seeds `data/sources.yaml` and leaves the root
   file unchanged; a written file parses with `parseSources`; CLI exit codes 0/1/2
 - Deliberate breaks, each red then restored: `readHandle` without its existence check → the „absent creates nothing” case
@@ -297,6 +305,14 @@ model, modelSource: "data" | "image", store: "ok" | "absent" | "too_new" | "unre
 **Contract**: `createAgentSummariser({ query, prompt, model = SUMMARY_MODEL })` uses `model` for the option and the init
 fallback; `cliJsonSchema` exported for the preview adapter; `CHAT_MODEL = "claude-sonnet-5-5"` own literal (not bound to
 `SUMMARY_MODEL`). Options otherwise byte-identical.
+
+**Follow-ups this edit fires (plan-review F3).** `Trigger: the next edit of src/core/summarise/agent.ts` names
+observability-fixes #24 (reason scrub/quote), env-failures-and-unsent-week #1 and #2, failed-item-retries #1 and
+audit-fixes-batch #6 (thrown 429 classified by text), source-health-and-blog-fixes #2 (rest of video-verdict-summary #8).
+Deferred, not taken: this edit adds a parameter and an export and changes no error path, result parsing or
+classification, which is what each of them is about; the preview adapter (Phase 3) emits fixed words only, so #24's quote
+problem cannot reach a new line. Phase 5 carries them forward in `follow-ups/review-fixes.md` re-armed to `Trigger: the
+next edit of the error classification or result parsing in src/core/summarise/agent.ts`.
 
 #### 3. `summarise` wiring and header
 
@@ -362,9 +378,10 @@ image: settings.db snapshotted when present” (meta `settings_user_version=1`).
   verified` and `ALL PASSED`
 - [human] Reinstall `deploy/` from this merge or later (also the pending PR #90 reinstall) and copy the pull script
   **before the first save in `/settings`**: Mac `git checkout main && git pull && rsync -rlpt --delete deploy/
-  root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/`; server `bash /root/ai-digest-deploy/ops/install-ops.sh` (`changed:`
-  `ai-digest-run`, `ad-ops-root`; `done`); home device: copy `deploy/home/ai-digest-pull.sh`, then `install -m 755
-  ai-digest-pull.sh ~/ai-digest-pull.sh`; next night `run: mode=backup published=…` and `pull: … acked=…`
+  root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/`, then `ssh root@<host>.<tailnet>.ts.net 'bash
+  /root/ai-digest-deploy/ops/install-ops.sh'` (`changed:` `ai-digest-run`, `ad-ops-root`; `done`); home device (runbook
+  § 17): `scp deploy/home/ai-digest-pull.sh <home-device>:/tmp/` then on it `install -m 755 /tmp/ai-digest-pull.sh
+  ~/ai-digest-pull.sh`; next night `run: mode=backup published=…` and `pull: … acked=…`
 
 ---
 
@@ -388,7 +405,11 @@ streamed as SSE frames, Stop through `stopTurnAction`, nothing written but the b
 
 **Contract**: `runAvailability(env, now, deps)` = `disabled` → `run_active` → `window` → `paused` → `budget`;
 `chatAvailability` = config part, then `no_context`, then the same rest (refusal order unchanged for chat); budget sum
-`countTurnsSince + countGenerationsSince + countPreviewsSince >= CHAT_DAILY_TURNS`.
+`countTurnsSince + countGenerationsSince + countPreviewsSince >= CHAT_DAILY_TURNS`. A faulty `settings.db` (`too_new`,
+corrupt, busy) makes `countPreviewsSince` throw like `countGenerationsSince` does on a faulty `share.db`: the guard does
+not catch it, so chat, share and preview fail closed through their existing catch (unavailable, never an unbudgeted turn;
+precedence rule). The preview route logs `settings_db=error` for it; chat/share keep their `chat_db=error` word (Known
+risks).
 
 #### 2. Preview adapter
 
@@ -444,7 +465,8 @@ podgląd E2E …”); existing chat and share branches unchanged.
 
 - Guards, adapter, operation, route, fake and `ad-ops` cases green: refusal order for chat unchanged; preview refused
   `disabled`, `run_active`, `window`, `paused`, `budget`, `no_text`, `busy` with no `settings.db` created on a fresh root;
-  29 chat turns + 1 preview → budget; one `query` call per preview; done frame carries the candidate and the stored
+  29 chat turns + 1 preview → budget; a `too_new` `settings.db` makes `chatAvailability` throw (fail closed, F4) and the
+  preview answer `error` with `settings_db=error`; one `query` call per preview; done frame carries the candidate and the stored
   summary; `[e2e:limit]` → pause written and `paused`; Stop → `stopped` row; route 401/415/413/400; journal lines carry
   no prompt text or item id
 - Deliberate breaks, each red then restored: `beginPreview` before `runAvailability` → the „disabled creates no file”
@@ -543,7 +565,7 @@ version list/restore controls and copy, model labels) as a code comment and a ro
 ## Phase 5: Seam sweep and docs
 
 Driver: impl (documentation and cross-file consistency; no behaviour to drive test-first)
-Full e2e in phase gate: no
+Full e2e in phase gate: yes (changes the E2E seed `tests/e2e/support/engine-seed.ts` every spec runs on; plan-review F1)
 
 ### Overview
 
@@ -578,7 +600,8 @@ meaning; § 13 rollback note (what the owner sees, `settings.db` untouched).
 
 **Intent**: the seed deletes `data/settings.db*` per run and seeds at least one video and one post with usable text and a
 stored summary; follow-ups with `Trigger:` lines (e.g. `supportedModels()` check, model/filters history, persistent
-summary history, the `runBackup` newer-optional-db follow-up re-armed for `settings-migrations/0002`).
+summary history, the `runBackup` newer-optional-db follow-up re-armed for `settings-migrations/0002`, and the six
+`agent.ts` follow-ups of Phase 2 § 2 re-armed).
 
 **Contract**: the seed still refuses an empty, relative or repo `data/` root.
 
@@ -589,7 +612,8 @@ summary history, the `runBackup` newer-optional-db follow-up re-armed for `setti
 - `scripts/validate-rule-files.sh` PASS; seed and existing E2E-support tests green
 - Deliberate break, red then restored: a non-existent path (`src/core/settings/missing.ts`) named in `AGENTS.md` →
   `validate-rule-files.sh` FAIL
-- Gate counts baseline + delta; local gate green (E2E skipped: `Full e2e in phase gate: no`)
+- Gate counts baseline + delta; local gate green incl. full E2E (the reseeded root keeps every existing spec green) and
+  smoke 3100; ports free
 
 #### Manual Verification:
 
@@ -616,7 +640,9 @@ One reviewed spec per risk, on the E2E fake and the sink, then the visual gate i
 **Intent**: S07-E1 filters save writes `data/sources.yaml` only (values after reload, root file unchanged, out-of-range
 refused with copy); S07-E2 prompt save → second save → restore the first → „Przywróć domyślny” (source label and editor
 text after each); S07-E3 preview on a seeded item shows the candidate beside the stored summary and the item page summary
-is unchanged afterwards; `[e2e:limit]` in the candidate shows the paused copy; S07-E4 anonymous `/settings` redirects to
+is unchanged afterwards (no `[e2e:limit]` case: it writes the chat-wide pause into the shared root while
+`fullyParallel` runs the chat and share specs; the pause is proven by the Phase 3 operation/route cases, plan-review
+F5); S07-E4 anonymous `/settings` redirects to
 `/login?next=/settings` and `POST /api/settings/preview` answers 401.
 
 **Contract**: serial where they share the root; assertions inside page regions; no Claude, no real SMTP, no network.
@@ -679,6 +705,23 @@ is unchanged afterwards; `[e2e:limit]` in the candidate shows the paused copy; S
 
 - New track `settings-migrations/0001` only; `ai-digest.db` unchanged (user_version 8). The previous image never opens
   `settings.db`. A future `settings-migrations/0002` fires the open `runBackup` newer-optional-db follow-up.
+
+## Known risks
+
+- **Semantically bad prompt (F7).** Write guards stop empty, oversized (> 32 000) and NUL text and off-list models, not
+  a valid text that summarises badly. The JSON schema still binds the output, three failures in a row stop a batch, the
+  header shows `prompt=data/<sha8>`, and the emergency path is `pnpm run settings default <kind>` (or the portal). The
+  preview is the intended check before a save.
+- **Settings store fault blocks chat and share (F4).** Fail closed by design (precedence rule); their journal word stays
+  `chat_db=error`, so the owner reads the cause from `/settings` („niedostępne”) and the `summarise:` header `settings=`.
+- **Bundle trap (F9).** `chat/turn.ts` uses the same `join(dirname(fileURLToPath(import.meta.url)))` form as the planned
+  `settings/defaults.ts` and is still kept out of page graphs (`chat/active-turn.ts` comment), while `db/share.ts` and
+  `db/open.ts` with that form are bundled. The path form alone proves nothing: `defaults.ts` reads the file at call time
+  (no module-level read) and imports only `node:` modules, and the build + smoke +
+  S07-E2 default-text assertion decide; on failure decision 10's route-only fallback applies.
+- **Phase size (F8).** Phases 3 and 4 are the largest; each mirrors one S-05 phase (share route; share page) and stays
+  one session. If a fresh agent runs out, split Phase 4 at the preview pane (`preview-pane.tsx`, `use-preview-stream.ts`,
+  `SummaryView`) into a Phase 4b with its own Progress rows.
 
 ## References
 
@@ -788,7 +831,7 @@ is unchanged afterwards; `[e2e:limit]` in the candidate shows the paused copy; S
 
 - [ ] 5.1 validate-rule-files.sh PASS; seed and E2E-support tests green
 - [ ] 5.2 Deliberate break: a missing path named in AGENTS.md makes validate-rule-files.sh FAIL, then restored
-- [ ] 5.3 Gate counts baseline + delta; local gate green (E2E skipped)
+- [ ] 5.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
 
 #### Manual
 
