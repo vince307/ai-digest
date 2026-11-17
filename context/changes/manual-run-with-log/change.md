@@ -122,6 +122,9 @@ DESIGN-GAPs (no kit view or copy; `DESIGN-GAP` comment in code, minimal neutral 
    osobnej akcji.” (owner accepted 2026-11-14, plan Progress 4.11 / 5.8 (f)).
 5. **Scheduled run in progress** on the dashboard (S-02 follow-up #3: no `started` row; the kit's „W toku” applies to
    manual runs only).
+6. **Section heading** „Ręczny przebieg” and, added in P4, the four short answers when the portal itself refuses a start
+   (`busy` „Poprzednie żądanie jeszcze trwa.”, `scheduled` „Trwa przebieg z harmonogramu.”, `io` „Nie udało się zapisać
+   żądania.”, `not_installed` as in 2): `manual-copy.ts` `REQUEST_REFUSAL_COPY`.
 
 ### Follow-ups whose `Trigger:` names S-08 / manual-run-with-log
 

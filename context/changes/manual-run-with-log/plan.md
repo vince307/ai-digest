@@ -917,15 +917,15 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 
 #### Automated
 
-- [ ] 4.1 Build exits 0; portal-local smoke 3100 passes unchanged; port free
-- [ ] 4.2 Full Playwright suite passes from cold start with the spool in the seed (baseline + delta); ports 3102 and 3103 free
-- [ ] 4.3 Green: vitest src/app, src/core/manual and ui-literals pass incl. copy map over REASONS, actionsDisabled, manual-imports
-- [ ] 4.4 manual-run.tsx is the only new client file; manual-imports test green; no AI_DIGEST_E2E_DIR in product files
-- [ ] 4.5 401 probe recorded: /api/manual-run 401 without cookie, 200 with the session cookie; port 3101 free
-- [ ] 4.6 Deliberate breaks (route session check removed, actionsDisabled dropping running, raw token copy, value import from src/core) go red and are restored; meta-check recorded
-- [ ] 4.7 Seam sweep done; follow-ups with ≥ 4 Trigger lines; validate-rule-files PASS
-- [ ] 4.8 Scope: diff from the merge base lists only planned files
-- [ ] 4.9 Local gate green including e2e (baseline + delta)
+- [x] 4.1 Build exits 0; portal-local smoke 3100 passes unchanged; port free
+- [x] 4.2 Full Playwright suite passes from cold start with the spool in the seed (baseline + delta); ports 3102 and 3103 free
+- [x] 4.3 Green: vitest src/app, src/core/manual and ui-literals pass incl. copy map over REASONS, actionsDisabled, manual-imports
+- [x] 4.4 manual-run.tsx is the only new client file; manual-imports test green; no AI_DIGEST_E2E_DIR in product files
+- [x] 4.5 401 probe recorded: /api/manual-run 401 without cookie, 200 with the session cookie; port 3101 free
+- [x] 4.6 Deliberate breaks (route session check removed, actionsDisabled dropping running, raw token copy, value import from src/core) go red and are restored; meta-check recorded
+- [x] 4.7 Seam sweep done; follow-ups with ≥ 4 Trigger lines; validate-rule-files PASS
+- [x] 4.8 Scope: diff from the merge base lists only planned files
+- [x] 4.9 Local gate green including e2e (baseline + delta)
 
 #### Manual
 

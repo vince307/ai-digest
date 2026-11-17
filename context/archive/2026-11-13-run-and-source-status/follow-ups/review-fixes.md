@@ -10,6 +10,7 @@ Deferred from the slice; each carries a `Trigger:` line.
 
 3. The dashboard shows only the latest run per kind; a `started` row (a live "running" state, S-08) is not written, so a run in progress is invisible until it ends.
    Trigger: S-08
+   Closed by manual-run-with-log (a scheduled run in progress is „Trwa: …” on the dashboard from the `run-active` marker; manual runs show their own state).
 
 4. `data/runs.db` is not in the nightly backup (`ai-digest-run backup` snapshots `ai-digest.db`, `sources.yaml` and `digest/` only); after a restore the run history starts from zero. Decision of the owner request, runbook § 17.
    Trigger: owner request for the run history in the backup, or the first restore

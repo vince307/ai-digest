@@ -6,11 +6,14 @@ import { Card, LoadingState, StatTile } from "@/components/reading-desk/primitiv
 import { isoWeek } from "../core/digest/week";
 import { readEngineStatus, type EngineStatusResult } from "../core/status/dashboard";
 import { formatWarsaw, formatWarsawShortDay, formatWeekLabel } from "../core/status/format";
+import { readManualStatus } from "../core/manual/status";
 import { readRunStatus } from "../core/status/runs";
 import { readUsageStatus } from "../core/status/usage";
 import { nextDigestAt, SCHEDULE } from "../core/status/schedule";
 import { AlertTriangle, CheckIcon, XCircle } from "./dashboard/icons";
 import { QueueSentences } from "./dashboard/queue-sentences";
+import { ManualRun } from "./dashboard/manual-run";
+import { toWire } from "./dashboard/manual-wire";
 import { RunSummary } from "./dashboard/run-summary";
 import { SourceList } from "./dashboard/source-list";
 import { UsageCard } from "./dashboard/usage-card";
@@ -83,6 +86,7 @@ async function Dashboard() {
   const engine = readEngineStatus(process.env, now);
   const runs = readRunStatus(process.env, { now });
   const usage = readUsageStatus(process.env, now);
+  const manual = toWire(readManualStatus(process.env, now));
   const next = nextDigestAt(now);
 
   return (
@@ -107,7 +111,7 @@ async function Dashboard() {
         <SourcesTile engine={engine} />
       </div>
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
-        <RunSummary runs={runs} />
+        <RunSummary runs={runs} scheduled={manual.scheduled} />
         {engine.state === "ok" ? (
           <div className="grid gap-4">
             <QueueSentences status={engine} />
@@ -118,6 +122,12 @@ async function Dashboard() {
             <EngineState kind={engine.state} />
           </Card>
         )}
+      </div>
+      <div className="mt-4">
+        {/* DESIGN-GAP: the kit's Dashboard sketch has the buttons and the log; the heading and the build helper copy are chosen here (change.md DESIGN-GAP 4 and 6). */}
+        <Card title="Ręczny przebieg">
+          <ManualRun initial={manual} />
+        </Card>
       </div>
       <div className="mt-4">
         <UsageCard usage={usage} />
