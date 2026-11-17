@@ -948,10 +948,10 @@ From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase
 
 #### Automated
 
-- [ ] 5.1 Backup and script cases green (no flag not_requested, flag snapshotted, absent, wrapper flag only on backup step, publish and pull accept usage.db, ad-ops-root keeps usage_db=)
-- [ ] 5.2 Deliberate breaks: runBackup including usage.db without the flag, usage dropped from SNAP_FILE_RE, missing path in AGENTS.md — each red then restored
-- [ ] 5.3 Image build + image-smoke with the usage-track line and ALL PASSED; install-ops ALL PASSED; shellcheck clean
-- [ ] 5.4 Gate counts baseline + delta; local gate green (E2E skipped)
+- [x] 5.1 Backup and script cases green (no flag not_requested, flag snapshotted, absent, wrapper flag only on backup step, publish and pull accept usage.db, ad-ops-root keeps usage_db=) — fd4c396
+- [x] 5.2 Deliberate breaks: runBackup including usage.db without the flag, usage dropped from SNAP_FILE_RE, missing path in AGENTS.md — each red then restored — fd4c396
+- [x] 5.3 Image build + image-smoke with the usage-track line and ALL PASSED; install-ops ALL PASSED; shellcheck clean — fd4c396
+- [x] 5.4 Gate counts baseline + delta; local gate green (E2E skipped) — fd4c396
 
 #### Manual
 
