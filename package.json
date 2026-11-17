@@ -12,6 +12,7 @@
     "add-source": "tsx src/core/cli.ts add-source",
     "remove-source": "tsx src/core/cli.ts remove-source",
     "settings": "tsx src/core/cli.ts settings",
+    "usage": "tsx src/core/cli.ts usage",
     "transcripts": "tsx src/core/cli.ts transcripts",
     "summarise": "tsx src/core/cli.ts summarise",
     "build-digest": "tsx src/core/cli.ts build-digest",

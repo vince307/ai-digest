@@ -11,6 +11,9 @@ import {
   startAssistantMessage,
 } from "@/core/db/chat";
 import { closeShareDbs, createShare, finishGeneration } from "@/core/db/share";
+import { closeSettingsDbs } from "@/core/db/settings";
+import { closeUsageDbs, recordCall } from "@/core/db/usage";
+import { setPool } from "@/core/settings/operations";
 import { resetPortalLog } from "@/core/portal/log";
 import type { ItemDetail } from "@/core/status/items";
 import { shareProps } from "./share-props";
@@ -43,6 +46,8 @@ beforeEach(() => {
   resetPortalLog();
 });
 afterEach(() => {
+  closeSettingsDbs();
+  closeUsageDbs();
   closeChatDbs();
   closeShareDbs();
   rmSync(root, { recursive: true, force: true });
@@ -95,5 +100,57 @@ describe("shareProps", () => {
     // the guard counts generations in share.db, so the first failing read is reported as chat_db (one line, no message)
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^portal: (chat|share)_db=error \| Error DB_TOO_NEW$/);
+  });
+});
+
+describe("shareProps and the pools", () => {
+  const seed = (threadId: number, tokens: number) =>
+    recordCall(
+      env,
+      {
+        source: "chat",
+        outcome: "ok",
+        threadId,
+        measured: "full",
+        model: "m",
+        input: tokens,
+        output: 0,
+        cacheRead: 0,
+        cacheCreation: 0,
+        costUsd: 0,
+        numTurns: 1,
+        durationMs: 1,
+        isError: false,
+        subtype: "success",
+      },
+      NOW,
+    );
+
+  it("a full thread pool does not refuse the share page", () => {
+    expect(setPool(env, { thread: 10_000, day: 1_000_000 }, NOW)).toEqual({ result: "ok" });
+    const t = threadWith("complete");
+    seed(t, 10_000);
+    expect(shareProps(env, "v1", t, ITEM, NOW)).toMatchObject({ kind: "composer" });
+  });
+
+  it("a full day pool refuses it with the pool_day state, size and until", () => {
+    expect(setPool(env, { thread: 10_000, day: 50_000 }, NOW)).toEqual({ result: "ok" });
+    const t = threadWith("complete");
+    seed(t, 50_000);
+    expect(shareProps(env, "v1", t, ITEM, NOW)).toEqual({
+      kind: "refused",
+      availability: { state: "pool_day", size: 50_000, until: "00:00" },
+    });
+  });
+
+  it("a newer usage.db is unavailable with one usage_db=error line", () => {
+    const t = threadWith("complete");
+    const raw = new Database(join(root, "data", "usage.db"));
+    raw.pragma("user_version = 99");
+    raw.close();
+    const lines: string[] = [];
+    expect(shareProps(env, "v1", t, ITEM, NOW, { logError: (l) => lines.push(l) })).toEqual({ kind: "unavailable" });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^portal: usage_db=error/);
   });
 });

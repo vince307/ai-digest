@@ -113,6 +113,20 @@ out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources
   || fail "backup with settings.db in the image failed: $out"
 printf '%s\n' "$out" | grep -qx 'settings.db' || fail "the snapshot lacks data/settings.db: $out"
 ok "backup in the image: settings.db snapshotted when present"
+# usage-metering: the usage track ships in the image; a root with a migrated usage.db keeps it out of the snapshot
+# (meta usage_db=not_requested, the file set an old wrapper accepts) until AI_DIGEST_BACKUP_USAGE=1 opts it in.
+# shellcheck disable=SC2016 # JavaScript, not shell
+usage_js='import { existsSync, readdirSync } from "node:fs"; import { usageMigrationsDir } from "/app/src/core/db/usage.ts"; console.log("usage track " + (existsSync(usageMigrationsDir) && readdirSync(usageMigrationsDir).includes("0001_usage.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$usage_js" 2>&1)" || fail "usage track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "usage track present" ] || fail "the image lacks the usage migration track: $out"
+ok "usage track in the image"
+# shellcheck disable=SC2016 # shell for the container
+out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
+  'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { usageMigrationsDir } from \"./src/core/db/usage.ts\"; openDatabase(\"/srv/ai-digest/data/usage.db\", usageMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && echo "off: $(ls data | tr "\n" " ")" && grep -x "usage_db=not_requested" meta && cd /app && AI_DIGEST_BACKUP_USAGE=1 node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && echo "on: $(ls data | tr "\n" " ")" && grep -x "usage_user_version=1" meta')" \
+  || fail "backup with usage.db in the image failed: $out"
+printf '%s\n' "$out" | grep -qx 'off: ai-digest.db ' || fail "the snapshot without the flag holds more than ai-digest.db: $out"
+printf '%s\n' "$out" | grep -qx 'on: ai-digest.db usage.db ' || fail "the snapshot with the flag lacks data/usage.db: $out"
+ok "backup in the image: usage.db only with AI_DIGEST_BACKUP_USAGE=1"
 
 rc=0
 out="$(docker run --rm -i "${wrap[@]}" "$img" notify-failure --unit ai-digest-daily.service --status failed </dev/null 2>&1)" || rc=$?
@@ -308,7 +322,7 @@ out="$(docker run --rm --network "$pnet" --read-only --cap-drop ALL --security-o
   || fail "portal client failed: $out"
 printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did not answer ok: $out"
 ok "portal /api/health ok"
-printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat_db=absent share_db=absent chat=disabled reason=no_token bin=found sources_channels=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
+printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat_db=absent share_db=absent usage_db=absent chat=disabled reason=no_token bin=found sources_channels=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
 ok "portal readiness answers 503 ready=no with names only (config=invalid, db=ok)"
 printf '%s\n' "$out" | grep -qx 'root 200 landing' || fail "portal / does not render the landing: $out"
 ok "portal / renders the landing"

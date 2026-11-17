@@ -5,6 +5,7 @@ import { snapshotDatabase, SnapshotVerifyError, type SnapshotInfo } from "./db/b
 import { chatMigrationsDir } from "./db/chat";
 import { settingsMigrationsDir } from "./db/settings";
 import { shareMigrationsDir } from "./db/share";
+import { usageMigrationsDir } from "./db/usage";
 import { engineDbPath, resolveSources } from "./paths";
 import { describeError } from "./fatal";
 
@@ -13,6 +14,8 @@ export interface RunBackupDeps {
   now: () => Date;
   out: (line: string) => void;
   err: (line: string) => void;
+  /** The process environment; only `AI_DIGEST_BACKUP_USAGE` is read. */
+  env?: Record<string, string | undefined>;
   /** Seam for tests; defaults to the read-only `VACUUM INTO` store. */
   snapshot?: (source: string, target: string) => SnapshotInfo;
 }
@@ -76,6 +79,17 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
       settings = snapshotDatabase(settingsPath, join(partial, "data", "settings.db"), {}, opts);
       files.push("data/settings.db");
     }
+    // usage.db (usage-metering): snapshotted only when it exists AND the installed wrapper opted in with
+    // AI_DIGEST_BACKUP_USAGE=1. An old wrapper and an old pull script refuse an unknown name (their fixed regexes), so
+    // without the flag the file set and SHA256SUMS stay exactly as before and meta says `not_requested`.
+    const usagePath = join(root, "data", "usage.db");
+    const usageRequested = (deps.env ?? process.env).AI_DIGEST_BACKUP_USAGE === "1";
+    let usage: SnapshotInfo | null = null;
+    if (existsSync(usagePath) && usageRequested) {
+      const opts = { migrationsDir: usageMigrationsDir, countedTables: ["calls"] };
+      usage = snapshotDatabase(usagePath, join(partial, "data", "usage.db"), {}, opts);
+      files.push("data/usage.db");
+    }
     const digestDir = join(root, "digest");
     if (existsSync(digestDir)) {
       mkdirSync(join(partial, "digest"));
@@ -95,6 +109,9 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
         : ["chat_db=absent"]),
       ...(share ? [`share_user_version=${share.userVersion}`, `share_shares=${share.counts.shares ?? 0}`] : ["share_db=absent"]),
       ...(settings ? [`settings_user_version=${settings.userVersion}`, `settings_versions=${settings.counts.prompt_versions ?? 0}`] : ["settings_db=absent"]),
+      ...(usage
+        ? [`usage_user_version=${usage.userVersion}`, `usage_calls=${usage.counts.calls ?? 0}`]
+        : [existsSync(usagePath) ? "usage_db=not_requested" : "usage_db=absent"]),
       `sources_store=${sourcesStore}`,
       "",
     ].join("\n");

@@ -3,15 +3,18 @@ import { listPreviewCandidates } from "../../core/db/item-browse";
 import { engineMigrationsDir } from "../../core/db/open";
 import { readOnlyHandle, withReadPass } from "../../core/db/read-only";
 import { readSettingsState, type SettingsState } from "../../core/db/settings";
+import { totalsSince, withUsageRead } from "../../core/db/usage";
 import { engineDbPath, resolveSources } from "../../core/paths";
 import { portalLog, type LogDeps } from "../../core/portal/log";
 import { imagePrompt } from "../../core/settings/defaults";
 import { DEFAULT_MODEL, PROMPT_KINDS, SUMMARY_MODELS, type PromptKind } from "../../core/settings/models";
 import { HISTORY_CAP, MAX_PROMPT_CHARS } from "../../core/settings/operations";
+import { POOL_BOUNDS, POOL_DEFAULTS, readPoolSizes } from "../../core/settings/pool";
 import { FILTER_BOUNDS } from "../../core/sources/operations";
 import { engineRoot } from "../../core/status/engine-root";
 import { formatWarsaw } from "../../core/status/format";
-import type { FiltersView, ModelView, PromptView, SettingsPageView } from "./types";
+import { warsawMidnight } from "../../core/usage/warsaw-day";
+import type { FiltersView, ModelView, PoolView, PromptView, SettingsPageView } from "./types";
 
 type Env = Record<string, string | undefined>;
 
@@ -32,6 +35,44 @@ function filtersView(env: Env, log?: LogDeps): FiltersView {
     portalLog("settings_db=sources", { detail: `cause=${sourcesFailureWord(e)}` }, log);
     return fallback;
   }
+}
+
+const POOL_VIEW_BOUNDS = {
+  thread: [POOL_BOUNDS.thread.min, POOL_BOUNDS.thread.max],
+  day: [POOL_BOUNDS.day.min, POOL_BOUNDS.day.max],
+} as PoolView["bounds"];
+
+/** The pool sizes (`settings.db`, fail closed to „niedostępne”) and today's use (`usage.db`, `null` when unreadable). */
+function poolView(env: Env, now: Date): PoolView {
+  let sizes: ReturnType<typeof readPoolSizes>;
+  try {
+    sizes = readPoolSizes(env);
+  } catch {
+    // `settingsProps` already journaled the store's state (`settings_db=too_new|unreadable`) once.
+    return {
+      state: "unavailable",
+      thread: POOL_DEFAULTS.thread,
+      day: POOL_DEFAULTS.day,
+      source: "default",
+      bounds: POOL_VIEW_BOUNDS,
+      today: null,
+    };
+  }
+  let today: PoolView["today"] = null;
+  try {
+    const read = withUsageRead(env, (db) => totalsSince(db, warsawMidnight(now), ["chat", "share", "preview"]));
+    if (read.ok)
+      today = {
+        tokens: read.value.tokens,
+        costUsd: read.value.costUsd,
+        calls: read.value.calls,
+        unmeasured: read.value.unmeasured,
+      };
+    else if (read.state === "none") today = { tokens: 0, costUsd: 0, calls: 0, unmeasured: 0 };
+  } catch {
+    today = null;
+  }
+  return { state: "ok", thread: sizes.thread, day: sizes.day, source: sizes.source, bounds: POOL_VIEW_BOUNDS, today };
 }
 
 function modelView(state: SettingsState): ModelView {
@@ -103,7 +144,7 @@ function promptView(
  * the prompts from `settings.db`, the preview candidates from the engine database (read-only). Each section degrades to
  * „niedostępne” on its own fault (one `settings_db=<word>` line); nothing here throws.
  */
-export function settingsProps(env: Env, log?: LogDeps): SettingsPageView {
+export function settingsProps(env: Env, log?: LogDeps, now: Date = new Date()): SettingsPageView {
   const state = readSettingsState(env);
   if (state.state === "too_new" || state.state === "unreadable") portalLog(`settings_db=${state.state}`, {}, log);
   const model = modelView(state);
@@ -112,5 +153,6 @@ export function settingsProps(env: Env, log?: LogDeps): SettingsPageView {
     filters: filtersView(env, log),
     model,
     prompts: PROMPT_KINDS.map((kind) => promptView(kind, state, candidates[kind], model.current)),
+    pool: poolView(env, now),
   };
 }

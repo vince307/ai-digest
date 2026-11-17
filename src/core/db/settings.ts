@@ -196,3 +196,21 @@ export function countPreviewsSince(env: Env, since: Date): number {
   if (!db) return 0;
   return (db.prepare("SELECT count(*) AS n FROM previews WHERE started_at >= ?").get(iso(since)) as { n: number }).n;
 }
+
+/** The two pool rows as stored strings (absent file or row: undefined). A newer or unreadable file throws (fail closed). */
+export function readPoolRows(env: Env): { thread?: string; day?: string } {
+  const db = readHandle(env);
+  if (!db) return {};
+  const rows = db.prepare("SELECT key, value FROM settings WHERE key IN ('pool_thread', 'pool_day')").all() as { key: string; value: string }[];
+  const map = new Map(rows.map((r) => [r.key, r.value]));
+  return { thread: map.get("pool_thread"), day: map.get("pool_day") };
+}
+
+/** Both pool sizes in one transaction: a half-written pair is never stored. */
+export function setPoolRows(env: Env, thread: number, day: number, now: Date): void {
+  const db = writeHandle(env);
+  db.transaction(() => {
+    upsert(db, "pool_thread", String(thread), now);
+    upsert(db, "pool_day", String(day), now);
+  })();
+}

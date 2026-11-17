@@ -44,8 +44,20 @@ export interface PromptView {
   models: string[];
 }
 
+export interface PoolView {
+  state: "ok" | "unavailable";
+  thread: number;
+  day: number;
+  /** `data` = set in the portal, `default` = the built-in sizes. */
+  source: "data" | "default";
+  bounds: { thread: [number, number]; day: [number, number] };
+  /** Today's chat, share and preview use (Warsaw day), or null when `usage.db` cannot be read. */
+  today: { tokens: number; costUsd: number; calls: number; unmeasured: number } | null;
+}
+
 export interface SettingsPageView {
   filters: FiltersView;
   model: ModelView;
   prompts: PromptView[];
+  pool: PoolView;
 }

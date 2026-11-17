@@ -16,12 +16,15 @@ import {
 } from "../chat/agent";
 import { cliJsonSchema } from "../summarise/agent";
 import { summarySchema, type Summary } from "../summarise/schema";
+import { usageOfResult, type CallOutcome, type CallUsage, type UsageRecorder } from "../usage/extract";
 
 export interface PreviewAgentInput {
   systemPrompt: string;
   message: string;
   model: string;
   signal: AbortSignal;
+  /** Called once per call: the result's numbers, else `none`; never throws into the call. */
+  onUsage?: UsageRecorder;
 }
 export type PreviewOutcome =
   | { kind: "complete"; summary: Summary; model: string; limitWarning?: LimitType }
@@ -54,7 +57,27 @@ export function createPreviewAgent(deps: {
     if (v !== undefined) env[name] = v;
   }
 
+  const NO_USAGE: CallUsage = { measured: "none", model: null, input: null, output: null, cacheRead: null, cacheCreation: null, costUsd: null, numTurns: null, durationMs: null, isError: null, subtype: null };
+  const callOutcome = (o: PreviewOutcome): CallOutcome =>
+    o.kind === "stopped" ? "aborted" : o.kind === "limit" ? "limit" : o.kind === "auth" ? "auth" : o.kind === "complete" ? "ok" : o.cause === "no_result" ? "no_result" : o.cause === "invalid_output" ? "invalid" : "thrown";
+
   return async (input) => {
+    let recorded = false;
+    const record = (u: CallUsage, outcome: CallOutcome) => {
+      if (recorded) return;
+      recorded = true;
+      try {
+        input.onUsage?.({ ...u, outcome });
+      } catch {
+        // ignored on purpose: a store fault never changes the preview
+      }
+    };
+    const outcome = await run(input, record);
+    if (!recorded) record(NO_USAGE, callOutcome(outcome));
+    return outcome;
+  };
+
+  async function run(input: PreviewAgentInput, record: (u: CallUsage, outcome: CallOutcome) => void): Promise<PreviewOutcome> {
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (input.signal.aborted) controller.abort();
@@ -108,19 +131,29 @@ export function createPreviewAgent(deps: {
         } else if (m.type === "assistant") {
           if (m.error) assistantError = m.error;
         } else if (m.type === "result") {
+          const usage = usageOfResult(m);
           const status = "api_error_status" in m ? m.api_error_status : undefined;
           if (m.is_error || m.subtype !== "success") {
             const detail = "result" in m && typeof m.result === "string" ? oneLine(m.result) : "";
             const cause = assistantError ? assistantCause(assistantError) : (statusCause(status) ?? "other");
             const reason = `api error status=${status ?? "-"}${detail ? `: ${detail}` : ""}`;
             if ((assistantError && AUTH_ERRORS.has(assistantError)) || (!assistantError && (status === 401 || status === 403))) {
+              record(usage, "auth");
               return { kind: "auth", reason, cause };
             }
-            if (assistantError === "rate_limit" || (!assistantError && status === 429)) return limit(reason, undefined, cause);
+            if (assistantError === "rate_limit" || (!assistantError && status === 429)) {
+              record(usage, "limit");
+              return limit(reason, undefined, cause);
+            }
+            record(usage, "error_result");
             return { kind: "error", reason, cause };
           }
           const parsed = summarySchema.safeParse(m.structured_output);
-          if (!parsed.success) return { kind: "error", reason: "invalid structured output", cause: "invalid_output" };
+          if (!parsed.success) {
+            record(usage, "invalid");
+            return { kind: "error", reason: "invalid structured output", cause: "invalid_output" };
+          }
+          record(usage, "ok");
           return { kind: "complete", summary: parsed.data, model, ...(limitWarning ? { limitWarning } : {}) };
         }
       }
@@ -138,5 +171,5 @@ export function createPreviewAgent(deps: {
       input.signal.removeEventListener("abort", abort);
       controller.abort();
     }
-  };
+  }
 }

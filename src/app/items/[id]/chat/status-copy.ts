@@ -48,6 +48,12 @@ export function pausedText(reason: string | null, untilIso: string | null): stri
     case "window":
       view = { state: "window", until };
       break;
+    case "pool_thread":
+      view = { state: "pool_thread", size: null };
+      break;
+    case "pool_day":
+      view = { state: "pool_day", size: null, until };
+      break;
     case "run_active":
     case "budget":
     case "no_context":

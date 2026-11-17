@@ -6,9 +6,11 @@ import {
   readSettingsState,
   setActive,
   setModelRow,
+  setPoolRows,
   settingsDbPath,
 } from "../db/settings";
 import { imagePrompt } from "./defaults";
+import { POOL_BOUNDS } from "./pool";
 import { isSummaryModel, type PromptKind } from "./models";
 
 type Env = Record<string, string | undefined>;
@@ -86,6 +88,23 @@ export function setModel(env: Env, id: string, now: Date = new Date()): Settings
   if (refused) return refused;
   try {
     setModelRow(env, id, now);
+    return { result: "ok" };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+/** Both pool sizes at once; refusals come before any write, so the store is created only on `ok`. */
+export function setPool(env: Env, sizes: { thread: number; day: number }, now: Date = new Date()): SettingsResult {
+  const { thread, day } = sizes;
+  if (!Number.isInteger(thread) || !Number.isInteger(day)) return { result: "refused", reason: "invalid_input" };
+  if (thread < POOL_BOUNDS.thread.min || thread > POOL_BOUNDS.thread.max || day < POOL_BOUNDS.day.min || day > POOL_BOUNDS.day.max || thread > day) {
+    return { result: "refused", reason: "out_of_range" };
+  }
+  const refused = guardStore(env);
+  if (refused) return refused;
+  try {
+    setPoolRows(env, thread, day, now);
     return { result: "ok" };
   } catch (e) {
     return failed(e);

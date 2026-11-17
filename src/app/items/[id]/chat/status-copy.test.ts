@@ -82,3 +82,28 @@ describe("G3: the disabled sentence per reason", () => {
     expect(stateBlock({ state: "disabled", reason })).toEqual({ title: "Rozmowa niedostępna", text });
   });
 });
+
+describe("pool copy (change.md decision 10)", () => {
+  it("the thread pool sentence names the size when known", () => {
+    expect(stateBlock({ state: "pool_thread", size: 200000 })).toEqual({
+      title: "Pula rozmowy wykorzystana",
+      text: "Ta rozmowa wykorzystała swoją pulę (200\u00a0000 tokenów). Zacznij nową rozmowę albo zwiększ pulę w Ustawieniach.",
+    });
+    expect(stateBlock({ state: "pool_thread", size: null })?.text).toBe(
+      "Ta rozmowa wykorzystała swoją pulę. Zacznij nową rozmowę albo zwiększ pulę w Ustawieniach.",
+    );
+  });
+  it("the day pool sentence names the size and the renewal", () => {
+    expect(stateBlock({ state: "pool_day", size: 1000000, until: null })).toEqual({
+      title: "Pula czatu wykorzystana",
+      text: "Dzisiejsza pula czatu wykorzystana (1\u00a0000\u00a0000 tokenów). Odnowi się o północy.",
+    });
+  });
+  it("the live frames use the same sentences", () => {
+    expect(pausedText("pool_thread", null)).toBe(stateBlock({ state: "pool_thread", size: null })?.text);
+    expect(pausedText("pool_day", "2026-11-17T23:00:00.000Z")).toBe(
+      stateBlock({ state: "pool_day", size: null, until: "00:00" })?.text,
+    );
+    expect(endAnnouncement("paused", "pool_day", null)).toContain("pula czatu wykorzystana");
+  });
+});

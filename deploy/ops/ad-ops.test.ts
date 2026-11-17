@@ -495,6 +495,8 @@ describe("ad-ops-root", () => {
           '  echo "portal: settings_preview=paused reason=limit limit_type=five_hour until=2026-11-17T12:00:00.000Z cause=rejected"',
           '  echo "portal: settings_db=error | Error DB_TOO_NEW"',
           '  echo "portal: settings_preview=failed reason=error | Error: ala@example.org prompt"',
+          '  echo "portal: usage_db=error | Error DB_TOO_NEW"',
+          '  echo "portal: usage_db=error | Error: ala@example.org prompt"',
           '  echo "portal: settings_other=1"',
           '  echo "portal: chat_secret=anna@example.org"',
           '  echo "portal: share_other=1"',
@@ -516,6 +518,8 @@ describe("ad-ops-root", () => {
         "portal: settings_preview=paused reason=limit limit_type=five_hour until=2026-11-17T12:00:00.000Z cause=rejected",
         "portal: settings_db=error | Error DB_TOO_NEW",
         "portal: settings_preview=failed reason=error",
+        "portal: usage_db=error | Error DB_TOO_NEW",
+        "portal: usage_db=error",
       ]);
       expect(r.out).not.toContain("example.org");
     });

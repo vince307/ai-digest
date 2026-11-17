@@ -1,5 +1,6 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { scrubUserinfo } from "../transcripts/types";
+import { accumulateStream, usageOfResult, usageOfStream, type CallOutcome, type CallUsage, type StreamSample, type UsageRecorder } from "../usage/extract";
 
 /** One pinned model for the engine and the chat. */
 export const CHAT_MODEL = "claude-sonnet-5-5";
@@ -116,6 +117,8 @@ export interface ChatAgentInput {
   prompt: string;
   signal: AbortSignal;
   onDelta(text: string): void;
+  /** Called once per call with its numbers (`full` from the result, else a `partial` stream sample or `none`); never throws into the call. */
+  onUsage?: UsageRecorder;
 }
 export type ChatAgent = (input: ChatAgentInput) => Promise<ChatOutcome>;
 
@@ -189,7 +192,29 @@ export function createChatAgent(deps: {
     if (v !== undefined) env[name] = v;
   }
 
+  const NO_USAGE: CallUsage = { measured: "none", model: null, input: null, output: null, cacheRead: null, cacheCreation: null, costUsd: null, numTurns: null, durationMs: null, isError: null, subtype: null };
+  const callOutcome = (o: ChatOutcome): CallOutcome =>
+    o.kind === "stopped" ? "aborted" : o.kind === "limit" ? "limit" : o.kind === "auth" ? "auth" : o.kind === "complete" ? "ok" : o.cause === "no_result" ? "no_result" : "thrown";
+
   return async (input) => {
+    // Exactly one row per call: the result's numbers, else the stream sample at the end, else none. A fault in the recorder is ignored.
+    let sample: StreamSample | null = null;
+    let recorded = false;
+    const record = (u: CallUsage, outcome: CallOutcome) => {
+      if (recorded) return;
+      recorded = true;
+      try {
+        input.onUsage?.({ ...u, outcome });
+      } catch {
+        // ignored on purpose: a store fault never changes the turn
+      }
+    };
+    const outcome = await run(input, (m) => (sample = accumulateStream(sample, m)), record);
+    if (!recorded) record(sample ? usageOfStream(sample) : NO_USAGE, callOutcome(outcome));
+    return outcome;
+  };
+
+  async function run(input: ChatAgentInput, onStream: (event: unknown) => void, record: (u: CallUsage, outcome: CallOutcome) => void): Promise<ChatOutcome> {
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (input.signal.aborted) controller.abort();
@@ -242,6 +267,7 @@ export function createChatAgent(deps: {
           }
         } else if (m.type === "stream_event") {
           const e = m.event;
+          onStream(e);
           if (e.type === "content_block_delta" && e.delta.type === "text_delta" && e.delta.text) {
             text += e.delta.text;
             input.onDelta(e.delta.text);
@@ -255,6 +281,7 @@ export function createChatAgent(deps: {
         } else if (m.type === "assistant") {
           if (m.error) assistantError = m.error;
         } else if (m.type === "result") {
+          const usage = usageOfResult(m);
           const status = "api_error_status" in m ? m.api_error_status : undefined;
           if (m.is_error || m.subtype !== "success") {
             const detail = "result" in m && typeof m.result === "string" ? oneLine(m.result) : "";
@@ -264,12 +291,17 @@ export function createChatAgent(deps: {
               (assistantError && AUTH_ERRORS.has(assistantError)) ||
               (!assistantError && (status === 401 || status === 403))
             ) {
+              record(usage, "auth");
               return { kind: "auth", text, reason, cause };
             }
-            if (assistantError === "rate_limit" || (!assistantError && status === 429))
+            if (assistantError === "rate_limit" || (!assistantError && status === 429)) {
+              record(usage, "limit");
               return limit(reason, undefined, cause);
+            }
+            record(usage, "error_result");
             return { kind: "error", text, reason, cause };
           }
+          record(usage, "ok");
           if (!text && typeof m.result === "string") text = m.result;
           return { kind: "complete", text, reason: "", cause: "none", ...(limitWarning ? { limitWarning } : {}) };
         }
@@ -290,5 +322,5 @@ export function createChatAgent(deps: {
       // An early return (limit, auth) leaves the child running until the generator is closed: abort it.
       controller.abort();
     }
-  };
+  }
 }

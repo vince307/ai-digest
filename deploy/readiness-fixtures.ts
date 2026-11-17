@@ -104,6 +104,17 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
   },
   {
+    name: "usage_db line after share_db (informational: no parser word, no alarm, whatever its value)",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=DB_TOO_NEW", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+  },
+  {
     name: "chat_db=SQLITE_CORRUPT stays out of ready and problems",
     lines: [
       "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,

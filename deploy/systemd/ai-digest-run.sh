@@ -112,6 +112,7 @@ ALERT_REASONS=""
 MODE=""
 TAG=""
 WORST=0
+STEP_EXTRA_ENV=()
 # The run record (record_run): RUN_STARTED is set with the start line (empty = nothing to record), RUN_STEPS holds one
 # `name:exit:seconds[:skipped]` word per step, RUN_REASONS the check's failure tokens, RUN_ALERT the daily decision.
 RUN_STARTED=""
@@ -329,6 +330,8 @@ step() {
   if [[ "$secrets" == yes ]]; then
     envargs=(--env-file "$APP_DIR/secrets.env")
   fi
+  # STEP_EXTRA_ENV: extra `-e NAME=value` pairs for this one step (only mode_backup sets it).
+  envargs+=(${STEP_EXTRA_ENV[@]+"${STEP_EXTRA_ENV[@]}"})
   if [[ "$useproxy" == yes && "$PROXY_STATE" == set ]]; then
     umask 077
     ENV_FILE="$(mktemp "$APP_DIR/.run-env.XXXXXX")"
@@ -537,8 +540,8 @@ publish_fail() {
 # directories, copied with cp -P into a root-owned partial directory, re-checked there, SHA256SUMS validated against the
 # copied file set before sha256sum reads it, then renamed into backups/. Sets PUBLISHED to the name.
 PUBLISHED=""
-SNAP_FILE_RE='^(data/(ai-digest|chat|share|settings)\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
-SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share|settings)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SNAP_FILE_RE='^(data/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
 publish_backup() {
   local stage="$APP_DIR/root/backup-staging" store="$APP_DIR/backups" entries src name rel l files listed
   [[ -d "$stage" && ! -L "$stage" ]] || publish_fail "no staging directory"
@@ -613,7 +616,10 @@ mode_backup() {
   # Leftovers of a killed publish; only this mode sweeps them (the shared lock() stays as it was).
   find "$APP_DIR/backups" -mindepth 1 -maxdepth 1 -name '.partial.*' -exec rm -rf {} +
   echo "run: mode=backup app_tag=$TAG start"
+  # usage.db is opted in here and nowhere else: an image or a wrapper without the flag leaves it out of the snapshot.
+  STEP_EXTRA_ENV=(-e AI_DIGEST_BACKUP_USAGE=1)
   step backup no no 300 backup
+  STEP_EXTRA_ENV=()
   if ((LAST_RC != 0)); then
     finish "$WORST"
   fi

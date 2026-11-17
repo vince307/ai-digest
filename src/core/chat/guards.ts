@@ -2,12 +2,15 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { countTurnsSince, readPause } from "../db/chat";
 import { countPreviewsSince } from "../db/settings";
+import { readPoolSizes } from "../settings/pool";
+import { sumThreadTokens, sumTokensSince } from "../db/usage";
 import { countGenerationsSince } from "../db/share";
 import { portalLog, type LogDeps } from "../portal/log";
 import { engineRoot } from "../status/engine-root";
 import type { ItemDetail } from "../status/items";
 import { resolveClaudeExecutable } from "./claude-bin";
 import { fakeAccepted } from "./query-source";
+import { warsawMidnight } from "../usage/warsaw-day";
 
 export { resolveClaudeExecutable };
 export { TURN_MAX_MS } from "../db/chat";
@@ -38,7 +41,7 @@ const STALE_AGE_MS: Record<string, number> = {
 const UNKNOWN_STALE_AGE_MS = 4 * HOUR;
 
 type Env = Record<string, string | undefined>;
-export type Refusal = "disabled" | "no_context" | "run_active" | "window" | "paused" | "budget";
+export type Refusal = "disabled" | "no_context" | "run_active" | "window" | "paused" | "budget" | "pool_day" | "pool_thread";
 export type DisabledReason = "api_key" | "no_token" | "no_binary";
 export type Availability = { state: "ok" } | { state: Exclude<Refusal, "disabled">; until?: Date } | { state: "disabled"; reason: DisabledReason; until?: undefined };
 export interface GuardDeps {
@@ -75,17 +78,8 @@ function warsawClock(at: Date) {
   };
 }
 
-/** The instant of the latest Warsaw midnight at or before `at` (DST-safe: the offset is read at that instant). */
-function warsawMidnight(at: Date): Date {
-  const c = warsawClock(at);
-  const wall = Date.UTC(c.y, c.m - 1, c.d);
-  let guess = wall;
-  for (let i = 0; i < 2; i += 1) {
-    const k = warsawClock(new Date(guess));
-    guess = wall - (Date.UTC(k.y, k.m - 1, k.d, k.h, k.min, k.seconds) - guess);
-  }
-  return new Date(guess);
-}
+// One Warsaw-day rule for the guards, the meter and the dashboard (impl-review F2: a second copy could drift).
+export { warsawMidnight };
 
 function quietWindowEnd(at: Date): Date | null {
   const c = warsawClock(at);
@@ -137,7 +131,7 @@ function configRefusal(env: Env, deps: GuardDeps): Config {
   return null;
 }
 
-/** `run_active`, `window`, `paused`, `budget` in that order; the budget is chat turns, share generations and previews. */
+/** `run_active`, `window`, `paused`, `budget`, `pool_day` in that order; the budget is chat turns, share generations and previews. */
 function restRefusal(env: Env, now: Date, deps: GuardDeps): Availability {
   if (runActiveMarker(env, now, deps.log)) return { state: "run_active" };
   if (deps.fake !== true) {
@@ -147,7 +141,14 @@ function restRefusal(env: Env, now: Date, deps: GuardDeps): Availability {
   const pause = readPause(env, now);
   if (pause) return { state: "paused", until: new Date(pause.until) };
   const dayStart = warsawMidnight(now);
-  if (countTurnsSince(env, dayStart) + countGenerationsSince(env, dayStart) + countPreviewsSince(env, dayStart) >= CHAT_DAILY_TURNS) return { state: "budget" };
+  const previews = fault("settings", () => countPreviewsSince(env, dayStart));
+  if (countTurnsSince(env, dayStart) + countGenerationsSince(env, dayStart) + previews >= CHAT_DAILY_TURNS) return { state: "budget" };
+  // The day pool: tokens of chat, share and preview since the Warsaw midnight. The turn that crosses it finishes.
+  const day = fault("settings", () => readPoolSizes(env).day);
+  if (fault("usage", () => sumTokensSince(env, dayStart, ["chat", "share", "preview"]).tokens) >= day) {
+    // A Warsaw day lasts 23 to 25 h, so 36 h after a day's start always falls inside the next day (plan-review F5).
+    return { state: "pool_day", until: warsawMidnight(new Date(dayStart.getTime() + 36 * HOUR)) };
+  }
   return { state: "ok" };
 }
 
@@ -192,4 +193,34 @@ export function chatMode(env: Env, deps: { claudeExecutable?: string | null } = 
   if (!env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) return { mode: "disabled", reason: "no_token", bin };
   if (binary === null) return { mode: "disabled", reason: "no_binary", bin };
   return { mode: "enabled", bin };
+}
+
+/** A store fault of the pool readers, with the store that failed: `faultWord` turns it into the journal word. */
+export class StoreFault extends Error {
+  constructor(
+    readonly store: "usage" | "settings",
+    cause: unknown,
+  ) {
+    super(`${store} store fault`, { cause });
+  }
+}
+
+function fault<T>(store: "usage" | "settings", read: () => T): T {
+  try {
+    return read();
+  } catch (e) {
+    throw new StoreFault(store, e);
+  }
+}
+
+/** The fixed journal word of a guard fault: the pool stores name themselves, any other fault keeps the site's own word. */
+export function faultWord(e: unknown, fallback: string): string {
+  if (e instanceof StoreFault) return e.store === "usage" ? "usage_db=error" : "settings_db=error";
+  return fallback;
+}
+
+/** The per-thread pool, for a chat turn on an existing thread only (share and preview never call it). Throws a `StoreFault`. */
+export function threadPoolRefusal(env: Env, threadId: number): { state: "ok" } | { state: "pool_thread" } {
+  const size = fault("settings", () => readPoolSizes(env).thread);
+  return fault("usage", () => sumThreadTokens(env, threadId).tokens) >= size ? { state: "pool_thread" } : { state: "ok" };
 }

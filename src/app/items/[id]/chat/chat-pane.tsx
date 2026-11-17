@@ -10,6 +10,7 @@ import { MessageList } from "./message-list";
 import { endAnnouncement, errorText, pausedText, statusLine } from "./status-copy";
 import { ThreadPicker } from "./thread-picker";
 import { stateBlock } from "./availability-copy";
+import { UsageMeter } from "./usage-meter";
 import type { ChatPaneProps } from "./types";
 
 /** The line under the live answer: the reason-specific sentence of a refusal or a failure, else the generic state line. */
@@ -40,7 +41,7 @@ function LiveAnswer({ live }: { live: LiveTurn }) {
 }
 
 /** The chat pane: thread disclosure, history, the answer being generated, the composer, one status region. */
-export function ChatPane({ itemId, threads, selected, availability, shareable }: ChatPaneProps) {
+export function ChatPane({ itemId, threads, selected, availability, shareable, usage }: ChatPaneProps) {
   const router = useRouter();
   const [status, setStatus] = useState("");
   const block = stateBlock(availability);
@@ -126,6 +127,7 @@ export function ChatPane({ itemId, threads, selected, availability, shareable }:
           <p className="text-small text-text-muted">{block.text}</p>
         </div>
       )}
+      <UsageMeter usage={usage} />
       <Composer
         key={selected ? String(selected.id) : "new"}
         itemId={itemId}

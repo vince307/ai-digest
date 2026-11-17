@@ -21,8 +21,10 @@ import { CHAT_MODEL, thrownCause, childEnv, createChatAgent, limitWords, type Ch
 import { buildChatInput, ChatContextError, historyFromTurns, type HistoryMessage } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
-import { chatAvailability, resolveClaudeExecutable, runActiveMarker, type Refusal } from "./guards";
+import { chatAvailability, faultWord, resolveClaudeExecutable, runActiveMarker, threadPoolRefusal, type Refusal } from "./guards";
 import { chatQueryFor, type QuerySourceDeps } from "./query-source";
+import type { recordCall } from "../db/usage";
+import { bindUsage, tokensWord } from "../usage/record";
 
 type Env = Record<string, string | undefined>;
 
@@ -71,6 +73,8 @@ export interface TurnDeps {
   log?: LogDeps;
   /** Tests inject the guard (a store that throws); production uses `chatAvailability`. */
   chatAvailability?: typeof chatAvailability;
+  /** Tests inject the usage writer; production uses `recordCall`. */
+  recordUsage?: typeof recordCall;
 }
 
 /**
@@ -84,7 +88,7 @@ export async function runChatTurn(env: Env, req: TurnRequest, emit: (e: TurnEven
     return { state: "busy" };
   }
   try {
-    const words = { extra: "", cause: "none" };
+    const words: { extra: string; cause: string; tokens?: number | null } = { extra: "", cause: "none" };
     const result = await execute(turn, env, req, (e) => {
       try {
         emit(e);
@@ -92,7 +96,7 @@ export async function runChatTurn(env: Env, req: TurnRequest, emit: (e: TurnEven
         // the client is gone; the turn still ends and is stored
       }
     }, deps, words);
-    if (result.state === "finished") logTurn(result.status, `reason=${result.reason ?? "none"}${words.extra} cause=${words.cause}`, deps.log);
+    if (result.state === "finished") logTurn(result.status, `reason=${result.reason ?? "none"}${words.extra} cause=${words.cause}${tokensWord(words.tokens ?? null)}`, deps.log);
     else if (result.state === "refused") logTurn("refused", `reason=${result.refusal}`, deps.log);
     return result;
   } finally {
@@ -106,7 +110,7 @@ function logTurn(status: string, detail: string, log?: LogDeps): void {
 }
 
 function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date): TurnResult {
-  if (refusal === "run_active" || refusal === "window" || refusal === "paused" || refusal === "budget") {
+  if (refusal === "run_active" || refusal === "window" || refusal === "paused" || refusal === "budget" || refusal === "pool_day" || refusal === "pool_thread") {
     emit({ type: "paused", reason: refusal, ...(until ? { until } : {}) });
   } else {
     emit({ type: "error", reason: refusal });
@@ -117,7 +121,7 @@ function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date
 /** The fixed log word of an end we decided by our own abort (OB-147); `reason=` and the stored values stay as they are. */
 const END_CAUSE: Readonly<Record<string, string>> = { error: "timeout", run_active: "run_active", disconnected: "disconnected", stopped: "stopped" };
 
-async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps, words: { extra: string; cause: string } = { extra: "", cause: "none" }): Promise<TurnResult> {
+async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnEvent) => void, deps: TurnDeps, words: { extra: string; cause: string; tokens?: number | null } = { extra: "", cause: "none" }): Promise<TurnResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
   // A store that cannot be opened (newer than this code, corrupt, busy) is a refusal, not a throw (plan-review F4).
@@ -143,7 +147,7 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
   try {
     avail = (deps.chatAvailability ?? chatAvailability)(env, item, startedAt, { claudeExecutable, fake, log: deps.log });
   } catch (e) {
-    portalLog("chat_db=error", { error: e }, deps.log);
+    portalLog(faultWord(e, "chat_db=error"), { error: e }, deps.log);
     return refuse(emit, "unavailable");
   }
   if (avail.state !== "ok") return refuse(emit, avail.state, avail.until);
@@ -158,6 +162,13 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
       return refuse(emit, "unavailable");
     }
     if (!view || view.thread.itemId !== req.itemId) return refuse(emit, "invalid");
+    // The thread's own pool, before any row is written and before any agent is built.
+    try {
+      if (threadPoolRefusal(env, view.thread.id).state === "pool_thread") return refuse(emit, "pool_thread");
+    } catch (e) {
+      portalLog(faultWord(e, "chat_db=error"), { error: e }, deps.log);
+      return refuse(emit, "unavailable");
+    }
   }
   let question: string;
   let history: HistoryMessage[] = [];
@@ -219,9 +230,10 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
     }
   };
 
+  const usage = bindUsage(env, { source: "chat", model: CHAT_MODEL, itemId: req.itemId, threadId, messageId, turnId: turn.id }, { now: clock, log: deps.log, record: deps.recordUsage });
   let outcome: ChatOutcome;
   try {
-    outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
+    outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta, onUsage: usage.onUsage }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
       expired = true;
       end(turn, "error", "error");
       return { kind: "error", text, reason: "deadline", cause: "deadline" };
@@ -234,6 +246,7 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
     deps.signal?.removeEventListener("abort", onSignal);
   }
 
+  words.tokens = usage.tokens();
   const finish = (status: Exclude<MessageStatus, "streaming">, reason: ChatReason | null): TurnResult => {
     finishAssistantMessage(env, messageId, status, reason, outcome.text, clock());
     return { state: "finished", status, reason, threadId, messageId };
