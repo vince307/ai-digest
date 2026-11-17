@@ -40,7 +40,7 @@ in this step by reading the named symbols.
 
 - `pnpm run add-source https://unresolvable.example/feed` (DNS failure) prints
   `Error: feed request failed (Error ENOTFOUND getaddrinfo)` and the portal logs `source_add result=temporary kind=blog
-  cause=dns`; refused/reset/TLS give `refused`/`reset`/`tls`. The `fetch` collector's `<url>: failed: request failed
+  cause=dns`; refused/reset/TLS certificate failures give `refused`/`reset`/`tls` (`EPROTO` stays `other`, `## Known risks`). The `fetch` collector's `<url>: failed: request failed
   (<tags>)` and the page line `page request failed (<tags>)` are byte-identical to today.
 - A chat turn or share generation ended by the timer, the run-active marker, a disconnect or Stop logs
   `cause=timeout|run_active|disconnected|stopped`; the hung-generator fallback keeps `cause=deadline`; `reason=` and every
@@ -56,7 +56,15 @@ in this step by reading the named symbols.
 - `src/core/fatal.ts` `describeError` already reads level 0's `code` (`if (top.code) tags.unshift(top.code)`): the same
   rule for `transportTags` is the precedent, not a new convention.
 - `causeChain`'s `level` keeps only string `code`/`syscall`: a `DOMException`'s numeric `code` (AbortError,
-  TimeoutError) is dropped, so timeouts keep their tags.
+  TimeoutError) is dropped, so timeouts on global `fetch` (undici, `getBounded`) keep their tags. On the guarded
+  `node:http` path a timeout is different (plan review, probed on Node 22): `http.request` with an aborted `signal`
+  rejects with Node's `AbortError` whose `code` is the **string** `"ABORT_ERR"` (cause: the `TimeoutError` DOMException),
+  so after the fix the `add-source` timeout detail reads `feed request failed (AbortError ABORT_ERR)` instead of
+  `feed request failed (AbortError)`; `sourceCause` still answers `timeout` (name match). Accepted change of a CLI
+  detail, pinned by a Phase 1 row.
+- Probed shapes on the guarded path (plan review, local sockets): refused → `Error ECONNREFUSED connect`, reset →
+  `Error ECONNRESET read`, `https://` to a plain-HTTP server → `Error EPROTO write` (EPROTO is **not** in the `sourceCause`
+  `tls` regex, so that setup yields `other`, not `tls`; see Phase 1 tests and `## Known risks`).
 - `turn.end.reason === "error"` is set only by the `TURN_MAX_MS` timer and the `withDeadline` callback (both files), so
   `error → timeout` is exact once `deadline` is kept.
 - `prod-verify.sh` reads keys with `sed -n 's/^key=//p'` and `install-ops.test.sh` checks `^key=[a-z0-9-]+$`: both want
@@ -127,8 +135,14 @@ already does.
 - Through the real `addSource` with `feedFetch: createGuardedFetch({ isBlocked: () => false, lookup })`: a stub `lookup`
   calling back `Object.assign(new Error("getaddrinfo ENOTFOUND h"), { code: "ENOTFOUND", syscall: "getaddrinfo" })` →
   result `temporary` with cause `dns`; same for `EAI_AGAIN`; a closed local port (`localLookup` to 127.0.0.1) →
-  `refused`; a local `net` server destroying the socket → `reset`; `https://` to the local plain-HTTP test server →
-  `tls` (assert the word, never the version-dependent code).
+  `refused`; a local `net` server destroying the socket → `reset`; TLS → `tls` through `addSource` with a `feedFetch`
+  that rejects with the raw Node level-0 shape `Object.assign(new Error("certificate has expired"), { code:
+  "CERT_HAS_EXPIRED" })` (no cert fixture in the repo; **not** `https://` to a plain-HTTP server, which yields `EPROTO
+  write` → `other`, observed in plan review). Red before the fix (level-0 code dropped → `other`).
+- Timeout on the guarded path: `transportTags` of Node's abort shape (`name: "AbortError"`, string `code: "ABORT_ERR"`,
+  `cause`: a `TimeoutError` `DOMException`) = exactly `AbortError ABORT_ERR`, and `sourceCause` of
+  `feed request failed (AbortError ABORT_ERR)` = `timeout` (modelled from the observed Node 22 shape; a real socket
+  row only if `checkFeed`'s timeout can be shortened without a production change).
 - `checkFeed` error message for the ENOTFOUND stub = `feed request failed (Error ENOTFOUND getaddrinfo)` (the CLI detail).
 - Byte identity of `getBounded`: the undici shape `TypeError("fetch failed", { cause: { code: "ENOTFOUND", syscall:
   "getaddrinfo" } })` → message exactly `request failed (TypeError ENOTFOUND getaddrinfo)`; a level-0-only
@@ -142,7 +156,7 @@ already does.
 #### Automated Verification:
 
 - New `addSource` rows (ENOTFOUND, EAI_AGAIN → `dns`; refused → `refused`; reset → `reset`; TLS → `tls`) written first and seen red (`other`) before the fix, green after
-- Byte-identity rows green: `request failed (TypeError ENOTFOUND getaddrinfo)`, `request failed (TypeError)`, the timeout text, and the `checkFeed` message `feed request failed (Error ENOTFOUND getaddrinfo)`
+- Byte-identity rows green: `request failed (TypeError ENOTFOUND getaddrinfo)`, `request failed (TypeError)`, the timeout text, and the `checkFeed` message `feed request failed (Error ENOTFOUND getaddrinfo)`; the guarded-path timeout row reads `AbortError ABORT_ERR` and still classifies `timeout`
 - Deliberate breaks, each red then restored: (a) restore `levels.slice(1)` only → the `dns`/`refused`/`reset`/`tls` rows red; (b) read only level 0 (drop the deeper levels) → the undici byte-identity row red; (c) put level 0's code before its name → the `checkFeed` message row red. Meta-check: (a) runs a real Node error through the real `createGuardedFetch`, so it proves the transport path, not a hand-built object; (b) uses a modelled undici shape (research observed level 0 has no code), so it proves the tag-order contract, not undici itself
 - Gate: lint, typecheck, Vitest = baseline + delta (handoff §3), build, smoke 3100 green; E2E skipped (`Full e2e in phase gate: no`); port 3100 free after
 
@@ -315,6 +329,12 @@ cannot know about fails it.
 key is classified independently; results merge with the readiness token loop: any image fault → exit 1; else any
 external → `EXTERNAL: …` line on stdout listing the external tokens and keys, exit 3; else notices on stderr, exit 0.
 
+Per-key word lists (the table below in key form; anything not listed is a notice):
+`portal_chat`: `enabled`, `disabled` quiet; `fake` external. `portal_chat_reason`: `none`, `no_token` quiet; `api_key`
+external; `no_binary` image; `error` notice. `portal_chat_bin`: `found` quiet; `missing` image. `portal_chat_db` /
+`portal_share_db`: `ok`, `absent`, `DB_TOO_OLD` quiet; the external allowlist below external; `DB_TOO_NEW`, `unknown`
+notice; every other word image. `unknown` in any key is a notice.
+
 | State (per key) | Result | Why |
 |---|---|---|
 | any of the five keys missing | notice `prod-verify: portal_chat keys missing (ad-ops-root not reinstalled yet); chat not checked`, exit unchanged (no other key read) | deploy precedes the reinstall (runbook § 15) |
@@ -376,7 +396,9 @@ feature slice that edits either execute`).
 - [reviewer] Seam sweep: `prod-verify.sh` header comment, `deploy/README.md` § 13/§ 16, `AGENTS.md` Commands (`ssh ad-ops status`, `prod-verify.sh`) and the `ad-ops-root` `portal_state` comment match the code and the exit table
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <ship sha> gate` shows the Vitest run green including `scripts/prod-verify.test.ts` and `deploy/ops/ad-ops.test.ts`, and `--log <ship sha> ops-check` the `::: shellcheck` section with no finding
 - [human] After the verified deploy, reinstall `deploy/` (runbook § 15 „Reinstalacja po zmianie w `deploy/`”): from a fresh `main` checkout `rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/`, then on the server `bash /root/ai-digest-deploy/ops/install-ops.sh`
-- [human] After the reinstall: `ssh ad-ops status` prints `portal_chat=`, `portal_chat_reason=`, `portal_chat_bin=`, `portal_chat_db=`, `portal_share_db=` (expected today `disabled`, `no_token`, `found`, `ok|absent`, `ok|absent`), and `scripts/prod-verify.sh <deployed sha>` exits 0 with no `portal_chat keys missing` notice
+- [human] After the reinstall: `ssh ad-ops status` prints `portal_chat=`, `portal_chat_reason=`, `portal_chat_bin=`, `portal_chat_db=`, `portal_share_db=` (expected today `enabled`, `none`, `found`, `ok`, `ok`: the token is set — the
+production journal shows `chat_turn=complete` and `share_generate=draft` on 2026-11-16 — so `disabled`/`no_token` would
+mean it was removed), and `scripts/prod-verify.sh <deployed sha>` exits 0 with no `portal_chat keys missing` notice
 
 **Implementation Note**: phase commit only on the local gate. The `[human]` rows run after ship; order merge → deploy →
 verify (notice expected) → reinstall → status + verify again.
@@ -425,6 +447,21 @@ None. `deploy/ops/` reaches the server only through the `[human]` reinstall; `pr
   Node/undici upgrade adding a level-0 `code` would change the collector lines — the byte-identity row is where it shows.
 - TLS error codes differ by Node version; the test asserts `cause=tls` only.
 - Production stays on the „missing keys” notice until the `[human]` reinstall is done.
+
+## Known risks
+
+Recorded by the plan review (`reviews/plan-review.md`):
+
+- **`EPROTO` is not a `tls` word** (F1): a TLS protocol failure such as `https://` on a plain-HTTP port surfaces as
+  `Error EPROTO write` and still logs `cause=other`. Certificate failures (`CERT_*`, `ERR_TLS_*`, `DEPTH_ZERO_*`,
+  `SELF_SIGNED_*`) carry their code on level 0 and become `tls` with this fix. Widening the regex is a classification
+  change (like OB-129), left to the periodic batch.
+- **`add-source` timeout detail changes** to `feed request failed (AbortError ABORT_ERR)` (Node's string `code` on the
+  guarded `node:http` path); the `cause=timeout` word is unchanged and no reader parses the detail.
+- **`portal_chat_db=busy` / `portal_share_db=busy` is `EXTERNAL` (exit 3)**, the same rule as `db=busy`; right after a
+  deploy no chat turn writes, so a busy store at verify time is unlikely. If it shows, verify again.
+- **Divergence by design:** the Friday check alarms `chat-db` on `DB_TOO_NEW`, `prod-verify.sh` gives a notice (a second
+  rollback cannot fix it).
 
 ## Autonomous decisions
 

@@ -66,7 +66,7 @@ classification. Order after merge: deploy → verify (missing-keys notice) → `
 ## Open Risks & Assumptions
 
 - A Node/undici upgrade adding a level-0 `code` would change the collector lines (the byte-identity row shows it).
-- TLS codes are version-dependent; tests assert `tls` only.
+- TLS codes are version-dependent; tests assert `tls` only, from a level-0 `CERT_HAS_EXPIRED` error (a TLS-to-plain-HTTP socket gives `EPROTO` → `other`; plan `## Known risks`).
 - Production shows the missing-keys notice until the `[human]` reinstall.
 
 ## Success Criteria (Summary)
