@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createItemBrowseStore } from "./item-browse";
+import { createItemBrowseStore, listPreviewCandidates } from "./item-browse";
 import { createPostTextStore } from "./post-texts";
 import { ACCEPTED, IDS, openSeeded, type Seeded } from "../status/items.fixture";
 
@@ -51,5 +51,26 @@ describe("PostTextStore.get", () => {
     const store = createPostTextStore(s.db);
     expect(store.get(IDS.postPartial)).toMatchObject({ itemId: IDS.postPartial, complete: false, text: "fragment wpisu" });
     expect(store.get("post-none")).toBeUndefined();
+  });
+});
+
+describe("listPreviewCandidates", () => {
+  it("lists accepted videos with an ok transcript, newest first, and respects the limit", () => {
+    const ids = listPreviewCandidates(s.db, "video", 50).map((c) => c.id);
+    expect(ids[0]).toBe(IDS.ready);
+    expect(ids).toContain(IDS.skim);
+    expect(ids).not.toContain(IDS.ncOld); // no_captions: no text to summarise
+    expect(ids).not.toContain(IDS.blockedAt);
+    expect(ids).not.toContain(IDS.pending); // not accepted
+    expect(ids).not.toContain(IDS.postFull);
+    expect(listPreviewCandidates(s.db, "video", 2)).toHaveLength(2);
+  });
+
+  it("lists posts with a stored text only, and carries no text column", () => {
+    const rows = listPreviewCandidates(s.db, "post", 20);
+    const ids = rows.map((c) => c.id);
+    expect(ids).toEqual(expect.arrayContaining([IDS.postPartial, IDS.postFull, IDS.postWait]));
+    expect(ids).not.toContain(IDS.ready);
+    for (const r of rows) expect(Object.keys(r).sort()).toEqual(["id", "publishedAt", "title"]);
   });
 });

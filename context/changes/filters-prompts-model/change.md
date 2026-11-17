@@ -179,3 +179,24 @@ and out by default: a `settings_db=` readiness word and a Friday alarm on it (de
    change: research finding the engine fails hard (not falls back) on an unreadable `settings.db` — then it must be
    visible on the Friday check.
 9. **No roadmap status edit in this step**: `/10x-new` does not own roadmap edits; the status moves with archive.
+
+## DESIGN-GAP S-07 (Phase 4, `/settings`)
+
+The board has no settings screen and the kit has no filters, model, preview, version list or restore (`designs/DESIGN.md`
+§ Settings gives a sticky 176 px section index, labels above controls, a full-width monospace editor with min-height 240 px
+and nothing else). Each row is a `DESIGN-GAP` comment in the code named here; the owner accepts them from the screenshots
+(Phase 6 `[human]`). Reused, not invented: `Card`, `EmptyState`, `LoadingState`, `FilterSelect`, `Input`, `Textarea`,
+`Button`, `VerdictBadge`, `TagChip`; refusal sentences of the chat (`chat/status-copy.ts` `pausedText`/`errorText`).
+
+| # | Gap | Where | Chosen here |
+|---|---|---|---|
+| S1 | Page layout | `src/app/settings/page.tsx` | h1 „Ustawienia”; sticky section index (`w-section-index` token, 11 rem) at 1024 px and up, a wrapping link row below; four `Card`s: Filtry, Model, Prompt streszczania filmów, Prompt streszczania wpisów |
+| S2 | Nav entry | `reading-desk/nav.ts`, `icons.tsx` `SlidersIcon` | label „Ustawienia” (kit nav), route `/settings`, after „Źródła”; lucide sliders-horizontal icon |
+| S3 | Filters control and copy | `filters-form.tsx` | two number fields, labels above, hints „Od 1 do 3600. Krótsze filmy są pomijane.” / „Od 1 do 60. Starsze materiały są pomijane.”, „Zapisz filtry” |
+| S4 | Model control and copy | `model-form.tsx` | `FilterSelect` „Model streszczeń”, ids as labels with „(domyślny)”, source line „Wybrany w portalu.” / „Wbudowany domyślny.”, note that chat and share keep their own model, „Zapisz model” |
+| S5 | Prompt editor | `prompt-editor.tsx` | monospace `Textarea` (`min-h-editor` token, 15 rem), counter „n / 32000 znaków · niezapisane zmiany”, „Zapisz prompt”, „Przywróć domyślny” |
+| S6 | Version list and restore | `version-list.tsx` | rows „Wersja n · date · zapisana / przywrócona z wersji m”, „aktywna”, „Przywróć”; over unsaved edits an inline „Niezapisane zmiany w edytorze zostaną zastąpione.” with „Przywróć mimo to” / „Anuluj” (the same for the default); empty: „Brak zapisanych wersji. Obowiązuje wbudowany prompt.” |
+| S7 | Preview pane | `preview-pane.tsx` | pickers „Materiał do podglądu” (20 newest with text) and „Model podglądu”, „Podgląd” / „Zatrzymaj”, „Generowanie podglądu…”, result as two sections „Obecne streszczenie” / „Podgląd z nowym promptem” side by side at 1024 px and up, stacked below; no stored summary: „Ten materiał nie ma zapisanego streszczenia.”; no candidates: „Brak materiałów z gotowym tekstem. …” |
+| S8 | Form messages | `copy.ts` | saved/refused/busy/failed sentences (`formText`), „Niedostępne: nie można odczytać zapisanych ustawień.” for a section whose store cannot be read |
+| S9 | Preview refusals not in the chat copy | `copy.ts` `previewEndText` | `invalid` „Nie można uruchomić podglądu: sprawdź tekst promptu i model.”, `no_text` „Ten materiał nie ma tekstu do streszczenia.”, `unavailable` „Podgląd niedostępny: …”, done „Podgląd gotowy. Nic nie zostało zapisane.”; budget, run active, window, paused, disabled, auth reuse the chat sentences |
+| S10 | Model labels | `settings-props.ts`, `model-form.tsx` | the closed list shows the model ids unchanged (no marketing names) |

@@ -817,9 +817,9 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 #### Automated
 
-- [ ] 4.1 Settings-props degrade, actions, candidate query, SummaryView, nav, module-graph and ui-literals cases green
-- [ ] 4.2 Deliberate breaks: preview.ts imported from actions.ts, literal colour in prompt-editor, requireSession removed from savePromptAction — each red then restored
-- [ ] 4.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 4.1 Settings-props degrade, actions, candidate query, SummaryView, nav, module-graph and ui-literals cases green
+- [x] 4.2 Deliberate breaks: preview.ts imported from actions.ts, literal colour in prompt-editor, requireSession removed from savePromptAction — each red then restored
+- [x] 4.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
 
 #### Manual
 
