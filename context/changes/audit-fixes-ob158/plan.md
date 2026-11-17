@@ -505,10 +505,10 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 1.1 addSource rows ENOTFOUND/EAI_AGAIN dns, refused, reset, tls written first, seen red (other), green after
-- [ ] 1.2 Byte identity: getBounded undici, level-0-only and timeout texts unchanged; checkFeed message names ENOTFOUND getaddrinfo
-- [ ] 1.3 Deliberate breaks: slice(1) restored, deeper levels dropped, code before name — each red then restored
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 1.1 addSource rows ENOTFOUND/EAI_AGAIN dns, refused, reset, tls written first, seen red (other), green after — SHA
+- [x] 1.2 Byte identity: getBounded undici, level-0-only and timeout texts unchanged; checkFeed message names ENOTFOUND getaddrinfo — SHA
+- [x] 1.3 Deliberate breaks: slice(1) restored, deeper levels dropped, code before name — each red then restored — SHA
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — SHA
 
 #### Manual
 

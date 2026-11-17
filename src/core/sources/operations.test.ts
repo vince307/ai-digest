@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { BlockedAddressError } from "../blogs/guarded-fetch";
+import { createServer as createNetServer, type AddressInfo } from "node:net";
+import { BlockedAddressError, createGuardedFetch } from "../blogs/guarded-fetch";
+import { checkFeed } from "../blogs/feed-check";
 import { channelsBody } from "../youtube/doc-shaped-samples";
 import { addSource, removeSource, type SourceOpsDeps } from "./operations";
 
@@ -166,6 +167,55 @@ describe("addSource", () => {
     }) as typeof fetch;
     const r = await addSource(deps({ feedFetch: down }), "https://down.test/feed");
     expect(r).toMatchObject({ status: "temporary", kind: "blog", cause });
+  });
+
+  describe("through the production guarded transport", () => {
+    const localLookup = ((_h: string, options: { all?: boolean }, cb: (...a: unknown[]) => void) =>
+      options.all ? cb(null, [{ address: "127.0.0.1", family: 4 }]) : cb(null, "127.0.0.1", 4)) as never;
+    const stubLookup = (code: string) =>
+      ((_h: string, _o: unknown, cb: (e: Error) => void) =>
+        cb(Object.assign(new Error("getaddrinfo " + code + " h"), { code, syscall: "getaddrinfo" }))) as never;
+    const guarded = (lookup: never) => createGuardedFetch({ isBlocked: () => false, lookup });
+
+    it.each(["ENOTFOUND", "EAI_AGAIN"])("%s from the resolver is temporary with cause=dns", async (code) => {
+      const r = await addSource(deps({ feedFetch: guarded(stubLookup(code)) }), "https://down.test/feed");
+      expect(r).toMatchObject({ status: "temporary", kind: "blog", cause: "dns" });
+    });
+
+    it("a closed local port is temporary with cause=refused", async () => {
+      const probe = createServer();
+      await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
+      const port = (probe.address() as AddressInfo).port;
+      await new Promise<void>((r) => probe.close(() => r()));
+      const r = await addSource(deps({ feedFetch: guarded(localLookup) }), `http://down.test:${port}/feed`);
+      expect(r).toMatchObject({ status: "temporary", kind: "blog", cause: "refused" });
+    });
+
+    it("a server destroying the socket is temporary with cause=reset", async () => {
+      const server = createNetServer((sock) => sock.destroy());
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      try {
+        const port = (server.address() as AddressInfo).port;
+        const r = await addSource(deps({ feedFetch: guarded(localLookup) }), `http://down.test:${port}/feed`);
+        expect(r).toMatchObject({ status: "temporary", kind: "blog", cause: "reset" });
+      } finally {
+        await new Promise<void>((r) => server.close(() => r()));
+      }
+    });
+
+    it("a raw level-0 certificate error is temporary with cause=tls", async () => {
+      const expired = (async () => {
+        throw Object.assign(new Error("certificate has expired"), { code: "CERT_HAS_EXPIRED" });
+      }) as typeof fetch;
+      const r = await addSource(deps({ feedFetch: expired }), "https://down.test/feed");
+      expect(r).toMatchObject({ status: "temporary", kind: "blog", cause: "tls" });
+    });
+
+    it("checkFeed names the code and syscall of an ENOTFOUND in its message", async () => {
+      await expect(checkFeed(guarded(stubLookup("ENOTFOUND")), "https://down.test/feed")).rejects.toThrow(
+        /^feed request failed \(Error ENOTFOUND getaddrinfo\)$/,
+      );
+    });
   });
 
   it("a feed answering HTTP 503 is temporary with cause=http_503", async () => {
