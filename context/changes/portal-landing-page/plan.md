@@ -395,9 +395,9 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
 
 #### Automated
 
-- [x] 1.1 gate.test.ts green over every decision row, written first and seen red
-- [x] 1.2 Deliberate breaks: method check dropped, prefix match — each red then restored
-- [x] 1.3 Gate counts baseline + delta; lint, typecheck, build, smoke 3100 green (E2E skipped); port free
+- [x] 1.1 gate.test.ts green over every decision row, written first and seen red — 9f44e45
+- [x] 1.2 Deliberate breaks: method check dropped, prefix match — each red then restored — 9f44e45
+- [x] 1.3 Gate counts baseline + delta; lint, typecheck, build, smoke 3100 green (E2E skipped); port free — 9f44e45
 
 #### Manual
 
