@@ -2581,6 +2581,31 @@ describe("ai-digest-run manual (a request name in, one engine step or one refusa
     expect(names.some((n) => n.startsWith(`${NOW - 100000 + 3}-`))).toBe(true);
   });
 
+  it("retention: a refusal also keeps only the newest 10 state files", () => {
+    for (let i = 1; i <= 11; i++) {
+      const id = `${NOW - 100000 + i}-${String(i).padStart(32, "0")}`;
+      writeFileSync(join(state(), `${id}.state`), "x\n");
+    }
+    request("fetch");
+    const r = wrap(["manual"], env("fetch", ID, { STUB_FLOCK_EXIT: "1" }));
+    expect(r.code).toBe(0);
+    const names = readdirSync(state()).filter((n) => n.endsWith(".state"));
+    expect(names).toHaveLength(10);
+    expect(names).toContain(`${ID}.state`);
+    expect(readFileSync(join(state(), `${ID}.state`), "utf8")).toContain("reason=scheduled-run-active");
+  });
+
+  it("while the step runs, <id>.log already holds the start line (the portal opens the log at „W toku”)", () => {
+    request("fetch");
+    const r = wrap(["manual"], env("fetch", ID, { STUB_MARKER_SRC: join(state(), `${ID}.log`) }));
+    expect(r.code).toBe(0);
+    expect(readFileSync(join(dir, "marker-seen"), "utf8")).toBe(`${logStartLine("fetch", ID)}\n`);
+  });
+
+  it("the wrapper's request regex is the shared fixture's REQUEST_NAME, byte for byte", () => {
+    expect(readFileSync(WRAPPER, "utf8")).toContain(`\nMANUAL_REQ_RE='${REQUEST_NAME}'\n`);
+  });
+
   describe("run-active", () => {
     it("a manual run never creates run-active, whether it runs or is refused", () => {
       request("fetch");

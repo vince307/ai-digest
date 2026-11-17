@@ -94,21 +94,22 @@ export interface RunningRun {
 }
 
 /**
- * Picks the oldest request like the wrapper does at the start of a run and leaves it `running` (state and the start line of
- * the log written, request name removed). `settleRun` ends it later. Returns null when no valid request waits.
+ * Picks the oldest request by id like the wrapper does at the start of a run and leaves it `running` (state and only the
+ * start line of the log written, as `manual_log_start` does; request name removed). `settleRun` ends it later. Returns
+ * null when no valid request waits.
  */
-export function pickupRunning(dir: string, log: string[] = [], now = Math.floor(Date.now() / 1000)): RunningRun | null {
+export function pickupRunning(dir: string, now = Math.floor(Date.now() / 1000)): RunningRun | null {
   const requests = join(dir, "requests");
   const state = join(dir, "state");
   const re = new RegExp(REQUEST_NAME);
-  const name = readdirSync(requests).filter((n) => re.test(n)).sort()[0];
+  const name = readdirSync(requests).filter((n) => re.test(n)).sort((a, b) => (a.slice(a.indexOf(".") + 1) < b.slice(b.indexOf(".") + 1) ? -1 : 1))[0];
   if (name === undefined) return null;
   const m = re.exec(name)!;
   const run: RunningRun = { id: name.slice(name.indexOf(".") + 1), kind: m[1] as Kind, requested: Number(m[2]), started: now };
   mkdirSync(state, { recursive: true });
   putState(state, run.id, "state", stateLine(run.id, "running", run) + "\n");
   rmSync(join(requests, name), { force: true });
-  putState(state, run.id, "log", [logStartLine(run.kind, run.id), ...log].join("\n") + "\n");
+  putState(state, run.id, "log", logStartLine(run.kind, run.id) + "\n");
   return run;
 }
 

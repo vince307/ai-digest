@@ -1102,8 +1102,10 @@ manual_abort() {
 }
 
 # manual_refuse <reason>: a refusal is a terminal state and a clean exit 0 (the unit succeeds; the portal shows the reason).
+# Refusals are pruned like runs, so repeated refused clicks never grow state/ past MANUAL_KEEP pairs.
 manual_refuse() {
   manual_finish refused - "$1"
+  manual_prune
   echo "run: mode=manual kind=$MANUAL_KIND id=$MANUAL_ID refused reason=$1"
   finish 0
 }
@@ -1172,6 +1174,16 @@ manual_mask_cut() {
   if ((cut == 1)); then
     printf 'log: truncated lines=%s\n' "$total"
   fi
+}
+
+# manual_log_start: the log's start line as soon as the run is `running`, so the portal shows the open log at „W toku”;
+# manual_log replaces it with the full masked log when the step ends.
+manual_log_start() {
+  local d="$APP_DIR/manual/state" tmp
+  tmp="$d/.tmp.$$.log"
+  printf 'run: mode=manual kind=%s id=%s start\n' "$MANUAL_KIND" "$MANUAL_ID" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$d/$MANUAL_ID.log"
 }
 
 # manual_log <capture file> <exit>: the portal-readable log of the step, temp + mv inside state/.
@@ -1314,6 +1326,7 @@ mode_manual() {
   fi
   MANUAL_STARTED="$(date +%s)"
   manual_write_state running - - -
+  manual_log_start
   rm -f -- "$MANUAL_REQ"
   echo "run: mode=manual kind=$MANUAL_KIND id=$MANUAL_ID app_tag=$TAG start"
   if [[ "$MANUAL_KIND" == fetch ]]; then

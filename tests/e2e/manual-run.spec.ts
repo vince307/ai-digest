@@ -65,7 +65,7 @@ test("manual-run-state-visible: a fetch click writes one request, then queued, r
   await other.close();
 
   // The root picks it up: the page follows by itself, with the log open.
-  const run = pickupRunning(SPOOL, LOG);
+  const run = pickupRunning(SPOOL);
   expect(run).not.toBeNull();
   await expect(statusLine(page)).toHaveText("W toku", { timeout: 10_000 });
   const details = page.locator("details", { hasText: "Dziennik przebiegu" });
@@ -85,7 +85,7 @@ test("manual-run-state-visible: a fetch click writes one request, then queued, r
 test("manual-run-state-visible: a reload during a running fetch shows it running again with the log open", async ({ page }) => {
   await fetchButton(page).click();
   await expect(statusLine(page)).toHaveText("Czeka na serwer");
-  const run = pickupRunning(SPOOL, LOG);
+  const run = pickupRunning(SPOOL);
   await page.reload();
   await expect(statusLine(page)).toHaveText("W toku");
   await expect(page.locator("details", { hasText: "Dziennik przebiegu" })).toHaveAttribute("open", "");
