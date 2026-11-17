@@ -95,7 +95,8 @@ describe("createE2eQuery", () => {
   it("yields init (no API key), 20 chunks of Polish text and a success result", async () => {
     const msgs = await collect("Pytanie: Co to?");
     expect(msgs[0]).toMatchObject({ type: "system", subtype: "init", apiKeySource: "none" });
-    const deltas = msgs.filter((m) => m.type === "stream_event");
+    // 20 text deltas plus the two usage events (message_start, message_delta) of usage metering.
+    const deltas = msgs.filter((m) => m.type === "stream_event" && (m.event as { type: string }).type === "content_block_delta");
     expect(deltas).toHaveLength(20);
     expect(msgs.at(-1)).toMatchObject({ type: "result", subtype: "success", is_error: false });
   });

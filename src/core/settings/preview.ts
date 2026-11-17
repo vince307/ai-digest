@@ -18,6 +18,8 @@ import { createHash } from "node:crypto";
 import { isPromptKind, isSummaryModel, type PromptKind } from "./models";
 import { MAX_PROMPT_CHARS } from "./operations";
 import { createPreviewAgent, type PreviewAgent } from "./preview-agent";
+import type { recordCall } from "../db/usage";
+import { bindUsage, tokensWord } from "../usage/record";
 
 type Env = Record<string, string | undefined>;
 
@@ -60,6 +62,8 @@ export interface PreviewDeps {
   queryDeps?: QuerySourceDeps;
   log?: LogDeps;
   availability?: typeof runAvailability;
+  /** Tests inject the usage writer; production uses `recordCall`. */
+  recordUsage?: typeof recordCall;
 }
 
 export { activeTurn, stopTurn };
@@ -125,7 +129,7 @@ export async function runSettingsPreview(env: Env, req: PreviewRequest, emit: (e
     return { state: "busy" };
   }
   try {
-    const words = { extra: "", cause: "none" };
+    const words: { extra: string; cause: string; tokens?: number | null } = { extra: "", cause: "none" };
     const result = await execute(
       turn,
       env,
@@ -140,7 +144,7 @@ export async function runSettingsPreview(env: Env, req: PreviewRequest, emit: (e
       deps,
       words,
     );
-    if (result.state === "finished") logPreview(result.status, `reason=${result.reason ?? "none"}${words.extra} cause=${words.cause}`, deps);
+    if (result.state === "finished") logPreview(result.status, `reason=${result.reason ?? "none"}${words.extra} cause=${words.cause}${tokensWord(words.tokens ?? null)}`, deps);
     else if (result.state === "refused") logPreview("refused", `reason=${result.refusal}`, deps);
     return result;
   } finally {
@@ -165,7 +169,7 @@ function refuse(emit: (e: PreviewEvent) => void, refusal: PreviewRefusal, until?
 /** The fixed log word of an end we decided by our own abort. */
 const END_CAUSE: Readonly<Record<string, string>> = { error: "timeout", run_active: "run_active", disconnected: "disconnected", stopped: "stopped" };
 
-async function execute(turn: Active, env: Env, req: PreviewRequest, emit: (e: PreviewEvent) => void, deps: PreviewDeps, words: { extra: string; cause: string }): Promise<PreviewResult> {
+async function execute(turn: Active, env: Env, req: PreviewRequest, emit: (e: PreviewEvent) => void, deps: PreviewDeps, words: { extra: string; cause: string; tokens?: number | null }): Promise<PreviewResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
   // Existence-gated like every settler: it creates no file. A store that cannot be opened is a refusal.
@@ -214,9 +218,10 @@ async function execute(turn: Active, env: Env, req: PreviewRequest, emit: (e: Pr
     if (runActiveMarker(env, clock(), deps.log)) end(turn, "paused", "run_active");
   }, deps.pollMs ?? POLL_MS);
 
+  const usage = bindUsage(env, { source: "preview", model: req.model, itemId: req.itemId, previewId, turnId: turn.id }, { now: clock, log: deps.log, record: deps.recordUsage });
   let outcome;
   try {
-    outcome = await withDeadline(agent({ systemPrompt: req.text, message: input.message, model: req.model, signal: turn.controller.signal }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
+    outcome = await withDeadline(agent({ systemPrompt: req.text, message: input.message, model: req.model, signal: turn.controller.signal, onUsage: usage.onUsage }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
       end(turn, "error", "error");
       return { kind: "error" as const, reason: "deadline", cause: "deadline" };
     });
@@ -228,6 +233,7 @@ async function execute(turn: Active, env: Env, req: PreviewRequest, emit: (e: Pr
     deps.signal?.removeEventListener("abort", onSignal);
   }
 
+  words.tokens = usage.tokens();
   const finish = (status: Exclude<PreviewStatus, "interrupted">, reason: string): PreviewResult => {
     try {
       finishPreview(env, previewId, status, clock());

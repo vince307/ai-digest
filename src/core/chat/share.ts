@@ -11,6 +11,7 @@ import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
 import { chatAvailability, resolveClaudeExecutable, runActiveMarker, type Refusal } from "./guards";
 import { chatQueryFor } from "./query-source";
+import { bindUsage, tokensWord } from "../usage/record";
 import { buildShareInput, completeAnswers, parseShareReply, ShareContextError } from "./share-input";
 import type { TurnDeps } from "./turn";
 
@@ -54,7 +55,7 @@ export async function runShareGeneration(env: Env, req: ShareRequest, emit: (e: 
     return { state: "busy" };
   }
   try {
-    const words = { extra: "", cause: "none" };
+    const words: { extra: string; cause: string; tokens?: number | null } = { extra: "", cause: "none" };
     const result = await execute(turn, env, req, (e) => {
       try {
         emit(e);
@@ -62,7 +63,7 @@ export async function runShareGeneration(env: Env, req: ShareRequest, emit: (e: 
         // the client is gone; the generation still ends and is stored
       }
     }, deps, words);
-    if (result.state === "finished") logShare(result.status === "draft" ? "draft" : "failed", `reason=${result.reason ?? "none"}${words.extra} cause=${words.cause}`, deps);
+    if (result.state === "finished") logShare(result.status === "draft" ? "draft" : "failed", `reason=${result.reason ?? "none"}${words.extra} cause=${words.cause}${tokensWord(words.tokens ?? null)}`, deps);
     else if (result.state === "refused") logShare("refused", `reason=${result.refusal}`, deps);
     return result;
   } finally {
@@ -87,7 +88,7 @@ function refuse(emit: (e: ShareEvent) => void, refusal: ShareRefusal, until?: Da
 /** The fixed log word of an end we decided by our own abort (OB-147); `reason=` and the stored values stay as they are. */
 const END_CAUSE: Readonly<Record<string, string>> = { error: "timeout", run_active: "run_active", disconnected: "disconnected", stopped: "stopped" };
 
-async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: ShareEvent) => void, deps: ShareDeps, words: { extra: string; cause: string } = { extra: "", cause: "none" }): Promise<ShareResult> {
+async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: ShareEvent) => void, deps: ShareDeps, words: { extra: string; cause: string; tokens?: number | null } = { extra: "", cause: "none" }): Promise<ShareResult> {
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
   // Both settlers are existence-gated: neither creates a file. A store that cannot be opened is a refusal.
@@ -175,9 +176,10 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
     }
   };
 
+  const usage = bindUsage(env, { source: "share", model: CHAT_MODEL, itemId: req.itemId, threadId: req.threadId, shareId, turnId: turn.id }, { now: clock, log: deps.log, record: deps.recordUsage });
   let outcome: ChatOutcome;
   try {
-    outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
+    outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta, onUsage: usage.onUsage }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
       expired = true;
       end(turn, "error", "error");
       return { kind: "error", text, reason: "deadline", cause: "deadline" };
@@ -190,6 +192,7 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
     deps.signal?.removeEventListener("abort", onSignal);
   }
 
+  words.tokens = usage.tokens();
   const fail = (reason: string): ShareResult => {
     finishGeneration(env, shareId, { status: "generation_failed", reason, subject: "", markdown: outcome.text }, clock());
     return { state: "finished", status: "generation_failed", reason, shareId };
