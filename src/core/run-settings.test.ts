@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -45,6 +45,7 @@ describe("settings show", () => {
       "model=claude-sonnet-5-5 source=image",
       expect.stringMatching(/^prompt kind=summarise active=default sha=[0-9a-f]{8} versions=0$/),
       expect.stringMatching(/^prompt kind=summarise-post active=default sha=[0-9a-f]{8} versions=0$/),
+      "pool thread=200000 day=1000000 source=default",
       "settings=absent",
     ]);
     expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
@@ -96,6 +97,41 @@ describe("restore and default", () => {
     err = [];
     expect(await run("default", "summarise")).toBe(0);
     expect(readSettingsState({ AI_DIGEST_ROOT: root })).toMatchObject({ state: "ok", active: { summarise: "default" } });
+  });
+});
+
+describe("settings set-pool", () => {
+  it("stores both sizes, show prints them with source=data", async () => {
+    expect(await run("set-pool", "50000", "400000")).toBe(0);
+    expect(out).toEqual(["ok"]);
+    out = [];
+    expect(await run("show")).toBe(0);
+    expect(out).toContain("pool thread=50000 day=400000 source=data");
+  });
+
+  it("a refusal is exit 1 and writes nothing, not even the store", async () => {
+    expect(await run("set-pool", "300000", "100000")).toBe(1);
+    expect(err).toEqual(["Refused: out_of_range"]);
+    err = [];
+    expect(await run("set-pool", "5", "100000")).toBe(1);
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+  });
+
+  it("bad arguments are usage, exit 2", async () => {
+    for (const args of [["set-pool"], ["set-pool", "1"], ["set-pool", "a", "b"], ["set-pool", "1", "2", "3"]]) {
+      err = [];
+      expect(await run(...args), args.join(" ")).toBe(2);
+      expect(err[0]).toContain("set-pool");
+    }
+  });
+
+  it("show on a newer settings.db prints pool unreadable", async () => {
+    mkdirSync(join(root, "data"));
+    const db = new Database(join(root, "data", "settings.db"));
+    db.pragma("user_version = 99");
+    db.close();
+    expect(await run("show")).toBe(0);
+    expect(out).toContain("pool unreadable");
   });
 });
 

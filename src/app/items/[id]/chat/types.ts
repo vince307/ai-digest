@@ -33,7 +33,10 @@ export type AvailabilityView =
   | { state: "ok" }
   | { state: "disabled"; reason: "api_key" | "no_token" | "no_binary" }
   | { state: "no_context" | "run_active" | "budget" | "unavailable" }
-  | { state: "window" | "paused"; until: string | null };
+  | { state: "window" | "paused"; until: string | null }
+  // `size`: the pool in tokens (null where only the fixed word is known, as in a live frame).
+  | { state: "pool_thread"; size: number | null }
+  | { state: "pool_day"; size: number | null; until: string | null };
 
 export interface ChatPaneProps {
   itemId: string;

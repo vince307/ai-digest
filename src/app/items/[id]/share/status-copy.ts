@@ -9,6 +9,9 @@ export const REFUSAL_TEXT: Record<string, string> = {
   paused: "Notatka wstrzymana: limit subskrypcji.",
   limit: "Notatka wstrzymana: limit subskrypcji.",
   budget: "Dzisiejszy limit rozmów wykorzystany.",
+  // DESIGN-GAP 17: change.md decision 10 wording, as a note sentence.
+  pool_day: "Notatka wstrzymana: dzisiejsza pula czatu wykorzystana. Odnowi się o północy.",
+  pool_thread: "Notatka wstrzymana: pula tej rozmowy wykorzystana.",
   busy: "Trwa inna odpowiedź modelu. Spróbuj za chwilę.",
   disabled: "Notatka niedostępna: portal nie ma dostępu do subskrypcji.",
   // G2: the same sentence as the chat's.

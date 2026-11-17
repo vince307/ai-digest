@@ -1,4 +1,5 @@
-import { chatAvailability } from "../../../core/chat/guards";
+import { chatAvailability, faultWord } from "../../../core/chat/guards";
+import { readPoolSizes } from "../../../core/settings/pool";
 import { fakeAccepted } from "../../../core/chat/query-source";
 import { completeAnswers } from "../../../core/chat/complete-answers";
 import { listThreads, readThread } from "../../../core/db/chat";
@@ -50,11 +51,10 @@ export function shareProps(
     if (view === null) return { kind: "no_answer" };
     threadId = view.thread.id;
     answers = completeAnswers(view.turns).length;
-    availability = availabilityView(
-      chatAvailability(env, item, now, { fake, claudeExecutable: fake ? null : undefined }),
-    );
+    const avail = chatAvailability(env, item, now, { fake, claudeExecutable: fake ? null : undefined });
+    availability = availabilityView(avail, avail.state === "pool_day" ? readPoolSizes(env) : undefined);
   } catch (e) {
-    portalLog("chat_db=error", { error: e }, log);
+    portalLog(faultWord(e, "chat_db=error"), { error: e }, log);
     return { kind: "unavailable" };
   }
   try {

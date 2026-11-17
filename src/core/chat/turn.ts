@@ -21,7 +21,7 @@ import { CHAT_MODEL, thrownCause, childEnv, createChatAgent, limitWords, type Ch
 import { buildChatInput, ChatContextError, historyFromTurns, type HistoryMessage } from "./context";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "./active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
-import { chatAvailability, resolveClaudeExecutable, runActiveMarker, type Refusal } from "./guards";
+import { chatAvailability, faultWord, resolveClaudeExecutable, runActiveMarker, threadPoolRefusal, type Refusal } from "./guards";
 import { chatQueryFor, type QuerySourceDeps } from "./query-source";
 import type { recordCall } from "../db/usage";
 import { bindUsage, tokensWord } from "../usage/record";
@@ -110,7 +110,7 @@ function logTurn(status: string, detail: string, log?: LogDeps): void {
 }
 
 function refuse(emit: (e: TurnEvent) => void, refusal: TurnRefusal, until?: Date): TurnResult {
-  if (refusal === "run_active" || refusal === "window" || refusal === "paused" || refusal === "budget") {
+  if (refusal === "run_active" || refusal === "window" || refusal === "paused" || refusal === "budget" || refusal === "pool_day" || refusal === "pool_thread") {
     emit({ type: "paused", reason: refusal, ...(until ? { until } : {}) });
   } else {
     emit({ type: "error", reason: refusal });
@@ -147,7 +147,7 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
   try {
     avail = (deps.chatAvailability ?? chatAvailability)(env, item, startedAt, { claudeExecutable, fake, log: deps.log });
   } catch (e) {
-    portalLog("chat_db=error", { error: e }, deps.log);
+    portalLog(faultWord(e, "chat_db=error"), { error: e }, deps.log);
     return refuse(emit, "unavailable");
   }
   if (avail.state !== "ok") return refuse(emit, avail.state, avail.until);
@@ -162,6 +162,13 @@ async function execute(turn: Active, env: Env, req: TurnRequest, emit: (e: TurnE
       return refuse(emit, "unavailable");
     }
     if (!view || view.thread.itemId !== req.itemId) return refuse(emit, "invalid");
+    // The thread's own pool, before any row is written and before any agent is built.
+    try {
+      if (threadPoolRefusal(env, view.thread.id).state === "pool_thread") return refuse(emit, "pool_thread");
+    } catch (e) {
+      portalLog(faultWord(e, "chat_db=error"), { error: e }, deps.log);
+      return refuse(emit, "unavailable");
+    }
   }
   let question: string;
   let history: HistoryMessage[] = [];

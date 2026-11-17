@@ -23,6 +23,10 @@ describe("settings nav and copy", () => {
     // The route sends a disabled chat as an error frame: the chat's sentence, never the generic failure.
     expect(previewEndText("error", "disabled", null)).toBe(pausedText("disabled", null));
     expect(previewEndText("error", "disabled", null)).not.toBe(GENERIC_ERROR);
+    expect(previewEndText("paused", "pool_day", "2026-11-17T23:00:00.000Z")).toBe(
+      pausedText("pool_day", "2026-11-17T23:00:00.000Z"),
+    );
+    expect(previewEndText("paused", "pool_day", null)).toContain("Odnowi się o północy");
     expect(previewEndText("done", null, null)).toContain("Nic nie zostało zapisane");
   });
 });

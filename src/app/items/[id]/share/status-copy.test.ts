@@ -40,3 +40,12 @@ describe("share copy", () => {
     expect(sendProblem({ status: "partial", messageId: "m", accepted: 1, total: 2, rejected: ["x"] })).toBeNull();
   });
 });
+
+describe("share pool copy", () => {
+  it("the day pool ends a generation with the pool sentence, the thread pool too", () => {
+    expect(endText("error", "pool_day")).toBe(
+      "Notatka wstrzymana: dzisiejsza pula czatu wykorzystana. Odnowi się o północy.",
+    );
+    expect(endText("error", "pool_thread")).toBe("Notatka wstrzymana: pula tej rozmowy wykorzystana.");
+  });
+});

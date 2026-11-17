@@ -928,4 +928,18 @@ describe("usage capture", () => {
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(out.at(-1)).toBe("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
   });
+
+  it("the nightly run never consults the pool: every item runs with usage.db far above the day pool", async () => {
+    for (const n of [1, 2, 3]) addVideo(n);
+    addPost(4);
+    const usage = openDatabase(join(dir, "data", "usage.db"), join(REPO, "src/core/db/usage-migrations"));
+    usage
+      .prepare("INSERT INTO calls (at, source, model, outcome, subtype, measured, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens) VALUES (?, 'chat', 'm', 'ok', 'success', 'full', 90000000, 0, 0, 0)")
+      .run(new Date().toISOString());
+    usage.close();
+    const d = deps({ summarise: async (_m, opts) => (opts?.onUsage?.(U(5, 5)), OK), summarisePost: async () => OK });
+    expect(await runSummarise(d, [])).toBe(0);
+    expect(out.at(-1)).toMatch(/^summarise: ok=4 failed=0 /);
+    expect(out.join("\n")).not.toMatch(/pool|paused|refused/);
+  });
 });

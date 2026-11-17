@@ -57,11 +57,6 @@ afterEach(() => {
   closeUsageDbs();
   rmSync(root, { recursive: true, force: true });
 });
-const newerUsageDb = () => {
-  const db = new Database(join(root, "data", "usage.db"));
-  db.pragma("user_version = 99");
-  db.close();
-};
 const shareReply = "Subject: Temat\n\n## Kontekst\nTekst.\n\n## Wniosek\nTekst.\n\n## Zastosowanie\nTekst.\n\n## Krok\nTekst.";
 
 describe("chat turn records its call", () => {
@@ -81,17 +76,15 @@ describe("chat turn records its call", () => {
   });
 
   it("a usage.db that cannot be written leaves the turn, the frames and the status word unchanged and logs usage_db=error once", async () => {
-    const run = async () => {
+    const run = async (over: Record<string, unknown> = {}) => {
       const events: string[] = [];
       lines.length = 0;
-      const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, (e) => events.push(e.type), base({ agent: async (i: ChatAgentInput) => { i.onDelta("A"); i.onUsage?.({ ...FULL }); i.onUsage?.({ ...FULL }); return { kind: "complete", text: "A", reason: "", cause: "none" } as ChatOutcome; } }));
+      const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, (e) => events.push(e.type), base({ agent: async (i: ChatAgentInput) => { i.onDelta("A"); i.onUsage?.({ ...FULL }); i.onUsage?.({ ...FULL }); return { kind: "complete", text: "A", reason: "", cause: "none" } as ChatOutcome; }, ...over }));
       return { status: (r as { status: string }).status, events, lines: [...lines] };
     };
     const clean = await run();
-    rmSync(join(root, "data", "usage.db"));
-    closeUsageDbs();
-    newerUsageDb();
-    const faulty = await run();
+    // The pool guard refuses a newer usage.db before the call, so the recorder fault is injected.
+    const faulty = await run({ recordUsage: () => { throw new Error("disk full"); } });
     expect(faulty.status).toBe(clean.status);
     expect(faulty.events).toEqual(clean.events);
     expect(faulty.lines.filter((l) => l.startsWith("portal: chat_turn=")).map((l) => l.replace(/ tokens=\d+/, ""))).toEqual(clean.lines.filter((l) => l.startsWith("portal: chat_turn=")).map((l) => l.replace(/ tokens=\d+/, "")));

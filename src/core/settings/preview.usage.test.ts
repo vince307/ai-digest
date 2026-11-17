@@ -52,13 +52,9 @@ describe("preview records its call", () => {
 
   it("an unwritable usage.db leaves the preview outcome unchanged", async () => {
     const clean = await runSettingsPreview(env, req, () => {}, base);
-    rmSync(usageDbPath(env)!);
-    closeUsageDbs();
-    const raw = new Database(usageDbPath(env)!);
-    raw.pragma("user_version = 99");
-    raw.close();
     lines.length = 0;
-    const faulty = await runSettingsPreview(env, req, () => {}, base);
+    // A recorder that throws (the pool guard now refuses a newer usage.db before the call, so the fault is injected).
+    const faulty = await runSettingsPreview(env, req, () => {}, { ...base, recordUsage: () => { throw new Error("disk full"); } });
     expect({ ...faulty, previewId: 0 }).toEqual({ ...clean, previewId: 0 });
     expect(lines.filter((l) => l.startsWith("portal: usage_db=error"))).toHaveLength(1);
     expect(lines.find((l) => l.startsWith("portal: settings_preview="))).toBe("portal: settings_preview=done reason=none cause=none tokens=50");

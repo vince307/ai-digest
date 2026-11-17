@@ -10,7 +10,7 @@ import { engineRoot } from "../status/engine-root";
 import { childEnv, limitWords } from "../chat/agent";
 import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active } from "../chat/active-turn";
 import { DEADLINE_GRACE_MS, withDeadline } from "../chat/deadline";
-import { resolveClaudeExecutable, runActiveMarker, runAvailability, type Refusal } from "../chat/guards";
+import { faultWord, resolveClaudeExecutable, runActiveMarker, runAvailability, type Refusal } from "../chat/guards";
 import { chatQueryFor, type QuerySourceDeps } from "../chat/query-source";
 import { buildPostMessage, buildUserMessage, channelLabels, labelFor } from "../summarise/input";
 import { summarySchema, type Summary } from "../summarise/schema";
@@ -158,7 +158,7 @@ function logPreview(outcome: string, detail: string, deps: PreviewDeps): void {
 }
 
 function refuse(emit: (e: PreviewEvent) => void, refusal: PreviewRefusal, until?: Date): PreviewResult {
-  if (refusal === "run_active" || refusal === "window" || refusal === "paused" || refusal === "budget") {
+  if (refusal === "run_active" || refusal === "window" || refusal === "paused" || refusal === "budget" || refusal === "pool_day" || refusal === "pool_thread") {
     emit({ type: "paused", reason: refusal, ...(until ? { until } : {}) });
   } else {
     emit({ type: "error", reason: refusal });
@@ -192,7 +192,7 @@ async function execute(turn: Active, env: Env, req: PreviewRequest, emit: (e: Pr
   try {
     avail = (deps.availability ?? runAvailability)(env, startedAt, { claudeExecutable, fake, log: deps.log });
   } catch (e) {
-    portalLog("settings_db=error", { error: e }, deps.log);
+    portalLog(faultWord(e, "settings_db=error"), { error: e }, deps.log);
     return refuse(emit, "unavailable");
   }
   if (avail.state !== "ok") return refuse(emit, avail.state, avail.until);
