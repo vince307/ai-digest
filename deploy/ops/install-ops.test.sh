@@ -296,7 +296,7 @@ pass "ad-backup: scp -t refused"
 rm -rf "/opt/ai-digest/backups/$snap" /var/lib/ad-backup/last-pull
 
 # --- Schedule (S-07): wrapper and units installed and verified offline; nothing enabled ---------------------------------
-UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service ai-digest-backup.service ai-digest-backup.timer"
+UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service ai-digest-backup.service ai-digest-backup.timer ai-digest-manual.service ai-digest-manual.path"
 [[ "$(stat -c '%a %U:%G' /usr/local/sbin/ai-digest-run)" == "755 root:root" ]] || fail "ai-digest-run mode/owner"
 cmp -s "$SRC/../systemd/ai-digest-run.sh" /usr/local/sbin/ai-digest-run || fail "ai-digest-run content"
 for u in $UNITS; do
@@ -308,6 +308,7 @@ verify_out="$(systemd-analyze verify --man=no \
   /etc/systemd/system/ai-digest-daily.service /etc/systemd/system/ai-digest-friday.service \
   /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-portal.service /etc/systemd/system/ai-digest-backup.service /etc/systemd/system/ai-digest-daily.timer \
   /etc/systemd/system/ai-digest-friday.timer /etc/systemd/system/ai-digest-check.timer /etc/systemd/system/ai-digest-backup.timer \
+  /etc/systemd/system/ai-digest-manual.service /etc/systemd/system/ai-digest-manual.path \
   "ai-digest-alert@ai-digest-daily.service.service" 2>&1)" || fail "systemd-analyze verify exited non-zero: $verify_out"
 if grep -qE 'Unknown key|Unknown section|Failed to|not found|No such file' <<<"$verify_out"; then
   fail "systemd-analyze verify reported a problem: $verify_out"
@@ -318,6 +319,82 @@ for t in daily friday check backup; do
   done < <(sed -n 's/^OnCalendar=//p' "/etc/systemd/system/ai-digest-$t.timer")
 done
 pass "systemd units installed and verified"
+
+# --- Manual-run spool (S-08): owners from the installer, then the intake on real flock, find and rm ----------------------
+[[ "$(stat -c '%a %U:%G' /opt/ai-digest/manual)" == "755 root:root" ]] || fail "manual/ mode/owner"
+[[ "$(stat -c '%a %u:%g' /opt/ai-digest/manual/requests)" == "700 1000:1000" ]] || fail "manual/requests mode/owner"
+[[ "$(stat -c '%a %U:%G' /opt/ai-digest/manual/state)" == "755 root:root" ]] || fail "manual/state mode/owner"
+# The wrapper in dry-run mode (owner check = invoking user, here root) with stub docker/systemctl; flock, find, rm are the real ones.
+mrun_app="$(mktemp -d)"
+mrun_stub="$(mktemp -d)"
+printf '#!/bin/bash\nexit 0\n' >"$mrun_stub/docker"
+printf '#!/bin/bash\ncase "$*" in *ActiveState*) echo inactive ;; *) : ;; esac\nexit 0\n' >"$mrun_stub/systemctl"
+chmod 755 "$mrun_stub/docker" "$mrun_stub/systemctl"
+mrun_sha="$(printf 'a%.0s' $(seq 1 40))"
+mrun_setup() {
+  rm -rf "$mrun_app"
+  mkdir -p "$mrun_app/root/data" "$mrun_app/manual/requests" "$mrun_app/manual/state"
+  chmod 755 "$mrun_app/manual" "$mrun_app/manual/state"
+  chmod 700 "$mrun_app/manual/requests"
+  printf 'APP_TAG=%s\n' "$mrun_sha" >"$mrun_app/deploy.env"
+  : >"$mrun_app/secrets.env"
+}
+mrun_wrapper() {
+  AI_DIGEST_RUN_DRY_RUN=1 AI_DIGEST_RUN_APP_DIR="$mrun_app" AI_DIGEST_RUN_TEST_PATH="$mrun_stub" \
+    bash /usr/local/sbin/ai-digest-run manual 2>&1
+}
+mrun_name() { echo "build-digest.$(date +%s)-$(printf '%032x' "$1")"; }
+
+# 1. A lock held by a scheduled run: refused at once (flock -n), not after a wait.
+mrun_setup
+mname="$(mrun_name 1)"
+: >"$mrun_app/manual/requests/$mname"
+flock "$mrun_app/.run.lock" sleep 30 &
+holder=$!
+sleep 1
+t0=$SECONDS
+code=0
+mout="$(mrun_wrapper)" || code=$?
+elapsed=$((SECONDS - t0))
+kill "$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+[[ "$code" == 0 ]] || fail "manual intake with the lock held exited $code: $mout"
+((elapsed <= 2)) || fail "manual intake waited ${elapsed}s for the lock (flock -n expected)"
+grep -q "refused reason=scheduled-run-active" <<<"$mout" || fail "manual intake did not refuse scheduled-run-active: $mout"
+grep -q 'state=refused .*reason=scheduled-run-active' "$mrun_app/manual/state/${mname#build-digest.}.state" || fail "no refused state file"
+[[ ! -e "$mrun_app/manual/requests/$mname" ]] || fail "the refused request name is still there"
+pass "manual intake: real flock refuses while the lock is held"
+
+# 2. Hostile names: a FIFO, a symlink to /etc/passwd, a name with a newline and one valid request.
+mrun_setup
+mname="$(mrun_name 2)"
+mkfifo "$mrun_app/manual/requests/fifo.1700000000-00000000000000000000000000000000"
+ln -s /etc/passwd "$mrun_app/manual/requests/build-digest.1700000000-11111111111111111111111111111111"
+: >"$mrun_app/manual/requests/$(printf 'fetch.1\nbuild-digest')"
+: >"$mrun_app/manual/requests/$mname"
+passwd_sum="$(sha256sum /etc/passwd)"
+code=0
+mout="$(mrun_wrapper)" || code=$?
+[[ "$code" == 0 ]] || fail "manual intake with hostile entries exited $code: $mout"
+[[ "$(sha256sum /etc/passwd)" == "$passwd_sum" ]] || fail "/etc/passwd changed"
+[[ -z "$(find "$mrun_app/manual/requests" -mindepth 1)" ]] || fail "hostile entries or the request are left: $(ls -A "$mrun_app/manual/requests")"
+grep -q 'invalid=3' <<<"$mout" || fail "intake did not count three invalid entries: $mout"
+grep -q "kind=build-digest id=${mname#build-digest.} app_tag=$mrun_sha start" <<<"$mout" || fail "the valid request did not run: $mout"
+[[ -f "$mrun_app/manual/state/${mname#build-digest.}.state" ]] || fail "the valid request has no state file"
+grep -q 'state=done' "$mrun_app/manual/state/${mname#build-digest.}.state" || fail "the valid request did not end done"
+pass "manual intake: hostile entries removed, nothing followed"
+
+# 3. Real systemctl without systemd as PID 1: the schedule cannot be read, so the request is refused.
+mrun_setup
+mname="$(mrun_name 3)"
+: >"$mrun_app/manual/requests/$mname"
+code=0
+mout="$(AI_DIGEST_RUN_DRY_RUN=1 AI_DIGEST_RUN_APP_DIR="$mrun_app" AI_DIGEST_RUN_TEST_PATH="$mrun_stub-none" \
+  bash /usr/local/sbin/ai-digest-run manual 2>&1)" || code=$?
+[[ "$code" == 0 ]] || fail "manual intake without systemd exited $code: $mout"
+grep -q "refused reason=schedule-unknown" <<<"$mout" || fail "manual intake without systemd did not refuse schedule-unknown: $mout"
+pass "manual intake: schedule unknown without systemd"
+rm -rf "$mrun_app" "$mrun_stub"
 
 enabled="$(find /etc/systemd/system -path '*.wants/*' -name 'ai-digest-*' 2>/dev/null)"
 [[ -z "$enabled" ]] || fail "a unit is enabled: $enabled"

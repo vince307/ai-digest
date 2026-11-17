@@ -1,0 +1,11 @@
+[Unit]
+Description=AI Digest manual run request (portal spool)
+
+[Path]
+DirectoryNotEmpty=/opt/ai-digest/manual/requests
+Unit=ai-digest-manual.service
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=5
+
+[Install]
+WantedBy=paths.target

@@ -324,7 +324,7 @@ cmd_status() {
 }
 
 # Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only two kinds of line are printed:
-# the wrapper's own identity lines (`run: mode=<daily|friday|check|backup|alert> `) and the pull account's result lines
+# the wrapper's own identity lines (`run: mode=<daily|friday|check|backup|alert|manual> `) and the pull account's result lines
 # (`pull: <list|get|ack|store> `), printable characters only, 300 characters each; engine output, including raw error text
 # at a line start, never matches; and the portal's own lines (journal tag ai-digest-portal, `portal: <start|stopped|
 # health-kill|config|login_link|login_confirm|db=|session_check|logout>`, last 20), free text after ` |` cut.
@@ -351,19 +351,20 @@ cmd_runs() {
   # merged back in journal order. Fixed words and validated names only: no free text passes.
   local jr spec m n
   jr="$(run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null || true)"
-  for spec in daily:20 check:14 friday:6 backup:8 alert:6; do
+  for spec in daily:20 check:14 friday:6 backup:8 alert:6 manual:10; do
     m="${spec%%:*}"
     n="${spec##*:}"
     grep -nE "^run: mode=${m} " <<<"$jr" | tail -n "$n" || true
   done | sort -t: -k1,1n | cut -d: -f2- | tr -cd '[:print:]\n' | cut -c1-300 || true
   # The portal tag: fixed heads only. A ` | <tail>` stays only as an error name with an optional upper-case code
-  # (`describeDbError` shape), else it is cut; `docker:` keeps its text up to the next colon; a ` ⨯ ` Next.js error line
+  # (`describeDbError` shape), else it is cut; `docker: Error response from daemon` keeps exactly that head and any other `docker:` line prints `docker: other`; a ` ⨯ ` Next.js error line
   # keeps only the error name. The final filter keeps printable ASCII plus the bytes of ⨯ (E2 A8 AF) and nothing else.
   run journalctl -t ai-digest-portal --since -14d -o cat --no-pager 2>/dev/null |
     sed -nE '
       /^ ⨯ /{s/^ ⨯ ([A-Za-z][A-Za-z0-9_]{0,40}).*$/ ⨯ \1/p;d;}
-      /^docker:/{s/^(docker:[^:]*):.*$/\1/p;d;}
-      /^(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|chat_turn=|chat_db=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|usage_db=|request_error|session_check|logout)|run: mode=portal )/{
+      /^docker: Error response from daemon/{s/^.*$/docker: Error response from daemon/p;d;}
+      /^docker:/{s/^.*$/docker: other/p;d;}
+      /^(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|usage_db=|request_error|session_check|logout)|run: mode=portal )/{
         /^[^|]* \| [A-Za-z][A-Za-z0-9_]{0,40}( [A-Z][A-Z0-9_]{0,40})?$/!s/ \|.*$//
         p
       }' |

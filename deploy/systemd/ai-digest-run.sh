@@ -25,7 +25,7 @@
 #           beside the file; the portal opens the engine database with a read-only handle, run-and-source-status);
 #           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env, a symlinked state dir or a
 #           missing or symlinked $APP_DIR/root/data. Prints
-#           `portal: start tag=<sha>` first and runs without --rm (the stopped container keeps its state for portal-stopped)
+#           `portal: start tag=<sha> manual=<mounted|absent>` first and runs without --rm (the stopped container keeps its state for portal-stopped)
 #   portal-stopped  ExecStopPost of the portal unit: one `portal: stopped exit= oom= health_streak= result=` line read from
 #           the stopped container, then `docker rm -f`; always exit 0
 #   backup  F-02: the engine `backup` command (no secrets, no proxy; lock wait 600 s, step timeout 300 s), then the root-side
@@ -442,7 +442,8 @@ PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
   --memory 1g --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
   -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine
-  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  -e AI_DIGEST_MANUAL_DIR=/srv/manual)
 
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
@@ -702,13 +703,28 @@ mode_portal() {
   else
     install -d -o 1000 -g 1000 -m 0700 "$APP_DIR/portal-state" || die "cannot create $APP_DIR/portal-state"
   fi
+  # Manual runs (S-08, runbook § 18): the spool is mounted only when manual/ is a root-owned real directory (the installer
+  # creates it); state/ is then read-only for the portal and only requests/ is writable. Otherwise no mount and the portal
+  # shows "not installed". A symlink is refused like portal-state.
+  local manual_state="absent" uid_root=0
+  local -a manual_mounts=()
+  if [[ "$DRY_RUN" == 1 ]]; then
+    uid_root="$(id -u)"
+  fi
+  [[ ! -L "$APP_DIR/manual" ]] || die "$APP_DIR/manual is a symlink"
+  if [[ -d "$APP_DIR/manual" && -d "$APP_DIR/manual/requests" && ! -L "$APP_DIR/manual/requests" &&
+    -n "$(find "$APP_DIR/manual" -maxdepth 0 -user "$uid_root")" ]]; then
+    manual_state="mounted"
+    manual_mounts=(-v "$APP_DIR/manual:/srv/manual:ro" -v "$APP_DIR/manual/requests:/srv/manual/requests")
+  fi
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   local -a args=(docker run --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
     --env-file "$APP_DIR/portal.env" -v "$APP_DIR/portal-state:/srv/ai-digest/data/portal"
     -v "$APP_DIR/root:/srv/engine:ro" -v "$APP_DIR/root/data:/srv/engine/data"
+    ${manual_mounts[@]+"${manual_mounts[@]}"}
     --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s
     --health-timeout 5s --health-retries 3 "$IMAGE:$TAG" server.js)
-  echo "portal: start tag=$TAG"
+  echo "portal: start tag=$TAG manual=$manual_state"
   if [[ "$DRY_RUN" == 1 ]]; then
     run "${args[@]}"
     finish 0

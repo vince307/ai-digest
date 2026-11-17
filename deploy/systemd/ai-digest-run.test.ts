@@ -1553,7 +1553,48 @@ describe("ai-digest-run portal", () => {
     const line = portalRun(r);
     expect(line).not.toMatch(/ --rm( |$)/);
     expect(line).toContain("run --name ai-digest-portal");
-    expect(r.out).toContain(`portal: start tag=${SHA}\n`);
+    expect(r.out).toContain(`portal: start tag=${SHA} manual=absent\n`);
+  });
+
+  describe("manual spool mount", () => {
+    const makeSpool = () => {
+      mkdirSync(join(appDir, "manual", "requests"), { recursive: true });
+      mkdirSync(join(appDir, "manual", "state"), { recursive: true });
+    };
+
+    it("mounts the spool (state read-only, requests writable) only for a real manual/ owned by root", () => {
+      makeSpool();
+      const r = wrap(["portal"]);
+      expect(r.code).toBe(0);
+      const line = portalRun(r);
+      expect(line).toContain(`-v ${appDir}/manual:/srv/manual:ro -v ${appDir}/manual/requests:/srv/manual/requests`);
+      expect(line).toContain("-e AI_DIGEST_MANUAL_DIR=/srv/manual");
+      expect(r.out).toContain(`portal: start tag=${SHA} manual=mounted\n`);
+    });
+
+    it("no manual/ means no mount, the flag stays and the start line says absent", () => {
+      const r = wrap(["portal"]);
+      const line = portalRun(r);
+      expect(line).not.toContain("/srv/manual:");
+      expect(line).not.toContain("/srv/manual/requests");
+      expect(line).toContain("-e AI_DIGEST_MANUAL_DIR=/srv/manual");
+      expect(r.out).toContain(`portal: start tag=${SHA} manual=absent\n`);
+    });
+
+    it("a manual/ without requests/ is not mounted", () => {
+      mkdirSync(join(appDir, "manual"), { recursive: true });
+      const r = wrap(["portal"]);
+      expect(portalRun(r)).not.toContain("/srv/manual:");
+      expect(r.out).toContain("manual=absent");
+    });
+
+    it("a symlinked manual/ exits 3 before any docker run, like portal-state", () => {
+      const target = mkdtempSync(join(dir, "manual-target-"));
+      symlinkSync(target, join(appDir, "manual"));
+      const r = wrap(["portal"]);
+      expect(r.code).toBe(3);
+      expect(r.runs.filter((l) => l.includes("--name ai-digest-portal"))).toEqual([]);
+    });
   });
 
   it("the health command writes a health-kill line to the container's stderr (/proc/1/fd/2) before the SIGKILL, and the smoke carries the same bytes", () => {

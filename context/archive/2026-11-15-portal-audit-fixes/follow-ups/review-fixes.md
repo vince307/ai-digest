@@ -20,6 +20,8 @@ example `Error response from daemon`) or to `docker: error` when a real line sho
 Trigger: the next edit of `cmd_runs`, or the first `docker:` line in `ssh ad-ops runs` that carries anything but a fixed
 Docker phrase.
 
+Closed by manual-run-with-log (fixed `docker:` heads)
+
 ## F6 — `onRequestError` fires once per error digest per server process (visual gate 2026-11-15)
 
 On the standalone build (Next 16.4.6) the same temporary render throw, requested 4–8 times, gave Next's own `⨯ Error`
