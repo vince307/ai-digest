@@ -428,9 +428,9 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
 
 #### Automated
 
-- [ ] 3.1 portal-landing.anon.spec.ts green
-- [ ] 3.2 Deliberate breaks: method check dropped, /landing in OPEN_PATHS, seeded name rendered — each red then restored
-- [ ] 3.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
+- [x] 3.1 portal-landing.anon.spec.ts green
+- [x] 3.2 Deliberate breaks: method check dropped, /landing in OPEN_PATHS, seeded name rendered — each red then restored
+- [x] 3.3 Gate counts baseline + delta; local gate green incl. full E2E and smoke 3100; ports free
 
 #### Manual
 

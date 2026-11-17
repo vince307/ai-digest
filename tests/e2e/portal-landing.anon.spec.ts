@@ -1,0 +1,58 @@
+// Risk: portal-landing — only a logged-out GET|HEAD of exactly "/" opens the static landing, and it carries no engine
+// data; every other method and the internal /landing path stay behind the login redirect.
+// Modelled on seed.spec.ts; role-based locators, state waits only, project `anon` (no session), read-only: no login
+// link is requested and nothing is written, so there is nothing to clean up.
+// Not covered here (own tests): the decision table in src/core/portal/gate.test.ts, the import scan in
+// src/app/landing/landing-imports.test.ts.
+import { expect, test } from "@playwright/test";
+import { SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_ITEMS, SEED_SOURCES } from "./support/seed-constants";
+
+test("portal-landing: logged-out / shows the static landing without engine data and its link leads to login", async ({
+  page,
+}) => {
+  await page.goto("/?x=1");
+  await expect(page).toHaveURL(/\/\?x=1$/);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1, name: "AI Digest" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Wyloguj" })).toHaveCount(0);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+
+  const html = await page.content();
+  const forbidden = [
+    ...Object.values(SEED_SOURCES),
+    SEED_ITEMS.claimedThisYear.title,
+    SEED_ITEMS.postPartial.title,
+    SEED_ITEMS.diacriticsTldr,
+    SEED_FAILURE_REASON,
+    SEED_DAILY_REASON,
+  ];
+  for (const value of forbidden) expect(html).not.toContain(value);
+
+  await main.getByRole("link", { name: "Zaloguj" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("button", { name: "Wyślij link logowania" })).toBeVisible();
+});
+
+test("portal-landing: HEAD / is open, POST / is redirected to login", async ({ request }) => {
+  const head = await request.head("/");
+  expect(head.status()).toBe(200);
+
+  const post = await request.post("/", { maxRedirects: 0 });
+  expect(post.status()).toBe(307);
+  expect(post.headers()["location"]).toMatch(/\/login$/);
+});
+
+test("portal-landing: a direct GET of the internal /landing path is not open", async ({ request }) => {
+  const res = await request.get("/landing", { maxRedirects: 0 });
+  expect(res.status()).toBe(307);
+  expect(res.headers()["location"]).toMatch(/\/login\?next=%2Flanding$/);
+});
+
+test("portal-landing: a stored light theme applies and the landing has no shell controls", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ai-digest-theme", "light"));
+  await page.goto("/");
+  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: "AI Digest" })).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await expect(page.getByRole("button", { name: "Wyloguj" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /motyw/i })).toHaveCount(0);
+});
