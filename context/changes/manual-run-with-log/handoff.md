@@ -1,30 +1,27 @@
 # Handoff — `manual-run-with-log` (slice S-08)
 
-Written by `/10x-plan-review manual-run-with-log` (run 2026-11-13-obsfix3-s02). The plan is reviewed (PROCEED) and
-fixed in place: 2 CRITICAL, 6 WARNING applied to `plan.md`; no product code yet. The next agent must follow the
-corrected `Critical Implementation Details` (portable `find -print0`, the picked request removed only after its first
-state, `stale` and active-service refusals, exit 0 for recorded outcomes, `mode_alert` accepting the manual unit,
-bash-builtin masking) — not the research's earlier sketch — and must never install, enable or start units on the server.
+Written by `/10x-new manual-run-with-log` as a REFRESH (run 2026-11-17-landing-obs-s07-s08) after `main` was merged
+into the branch (`5f16481`). The plan (reviewed 2026-11-14) still stands in shape — drift verdict **minor** — but the
+next agent must not implement the plan's own `state/scheduled` marker: the wrapper already writes
+`root/data/run-active` (`write_marker`) and the portal already reads it (`runActiveMarker`); see change.md
+`## Plan drift after main merge` D1–D12, which plan-review must fold into `plan.md` before any code.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/manual-run-with-log`, cut from `main` at `f78356f` |
-| Commits | 4 docs commits after `f78356f` once this step's commit lands (`/10x-new`, research, plan, plan review) |
+| Branch | `feat/manual-run-with-log`, cut from `main` at `f78356f`; `main` `e30c22d` merged in as `5f16481` |
+| Commits | 5 docs commits (`a5fd92e`…`fbcc5e7`, incl. the owner decisions 4.11 and 5.8) + the merge `5f16481` + this step's docs commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 44 of 44 (`grep -c '^- \[ \]' plan.md`; 7 `[human]`) |
+| `change.md` status | `plan_reviewed` (kept), `updated: 2026-11-17` |
+| `## Progress` rows remaining | 42 (`grep -c '^- \[ \]' plan.md`; 4.11 and 5.8 closed by the owner 2026-11-14) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/manual-run-with-log/reviews/plan-review.md` | Review report F1–F10, security verdict, `VERDICT: PROCEED` |
-| `context/changes/manual-run-with-log/plan.md` | Fixed in place: Critical Implementation Details (order, exit/mail, masking), P1 tests and contract, P2 units/installer test/runbook recovery, P3 gains the fake pickup (`tests/e2e/support/manual-pickup.ts`), P4 seed empty + `actionsDisabled`, P5 spool ownership, Migration Notes, decision 6, `## Known risks`, Progress 3.3–3.7, 4.3, 4.6 |
-| `context/changes/manual-run-with-log/plan-brief.md` | Mail row and P3/P4 rows aligned with the fixes |
-| `context/changes/manual-run-with-log/change.md` | `status: planned → plan_reviewed` |
+| `context/changes/manual-run-with-log/change.md` | Refreshed in place: roadmap-claim table re-verified at `5f16481` (13 rows, 6 corrected), Migration section records the plan's no-migration decision, Feasibility re-dated, kit binding re-bound to profile § 6 (board + `theme-values.md`, `ui-literals`), follow-up takes revised, risks updated, new `## Plan drift after main merge` (D1–D12, all `minor`, plus a "still true" list), decisions 9–12 |
 | `context/changes/manual-run-with-log/handoff.md` | This file |
 
 ## 3. Verification
@@ -32,46 +29,44 @@ bash-builtin masking) — not the research's earlier sketch — and must never i
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/manual-run-with-log` |
-| `/usr/bin/find /tmp -maxdepth 0 -printf '%f\0'` (Mac) | `find: -printf: unknown primary or operator` → F1 |
-| `deploy/systemd/ai-digest-run.sh` `mode_alert` case | allowlist lacks `ai-digest-manual.service` → F2 |
-| `deploy/ops/install-ops.test.sh` `UNITS` + verify list | own copy of the unit list → F8 |
-| CI citations in `.ci-local/73ffa33bc6eb538a4bee4a8d9e733dee10f22598/{ops-check,image,gate}.log` | all cited lines present (gate `Test Files` line carries ANSI codes, so the regex form is right) |
-| Progress ↔ criteria (awk per phase) | 7/7, 9/9, 7/7, 12/12, 9/9; one `## Progress`; no checkbox outside it |
-| `grep -nE '^(Driver\|Full e2e in phase gate):' plan.md` | P1 tdd/no, P2 impl/no, P3 tdd/no, P4 impl/yes, P5 e2e/yes — all judged right |
-| Local gate | not run: docs-only step (baseline on main `f78356f` inherited, unverified) |
+| `grep -n 'write_marker\|run-active' deploy/systemd/ai-digest-run.sh` | `lock` → `write_marker` writes `$APP_DIR/root/data/run-active`; `cleanup` removes it (`MARKER_WRITTEN`) → D1 |
+| `src/core/chat/guards.ts` `runActiveMarker`, `STALE_AGE_MS`, `QUIET_WINDOWS` | exported reader, no `manual` entry in the stale map → D1, D2 |
+| `deploy/ops/ad-ops-root` `cmd_runs` | per-mode tails `daily:20 check:14 friday:6 backup:8 alert:6`; portal allowlist lacks `run_active=` → D3 |
+| `git grep -l '"use client"' -- src/app src/components \| wc -l` | 23 → D4 |
+| `scripts/ui-literals.test.ts` | forbids bracketed arbitrary values (`text-[13px]` in plan P4) → D5 |
+| `src/app/dashboard/run-summary.tsx` | `Card … role="status"`, "the page's one role=status region" → D6 |
+| `playwright.config.ts` projects | `engine-seed → setup → chromium → share → settings → usage`, `anon`; `tests/e2e/item-chat.spec.ts` writes `data/run-active` → D7 |
+| `mode_alert` case, `ls deploy/systemd`, `install-ops.test.sh` `UNITS`, `read-only.ts` header, `run-record-run.ts` `MODES`, `runs-migrations/` | unchanged since the plan (manual unit not allowlisted; 10 units; separate test list; stale header; 4 modes; one migration) |
+| `grep -rl manual src deploy scripts tests` | no S-08 code exists (only unrelated words) |
+| Local gate | not run: docs-only step (baseline after S-07 from the contract, inherited, unverified) |
 | Deliberate break | none: no test written |
 
 ## 4. Next command
 
-`/10x-tdd manual-run-with-log` (Phase 1, `Driver: tdd`)
+`/10x-plan-review manual-run-with-log`
 
 ## 5. Open
 
-- **`[human]` checklist (Progress):** 2.8 install after runbook § 17 steps 1–10 and enable `ai-digest-manual.path`;
-  2.9 `systemctl show --timestamp=unix -P NextElapseUSecRealtime` prints `@<epoch>` and `TriggerLimit*` accepted on the
-  server; 4.11 DESIGN-GAP copy 1–6 (with S-02 row 5.10); 5.6 one live fetch and one live build; 5.7 refusal against a
-  running timer; 5.8 decisions beyond the literal PRD/kit; 5.9 test-plan refresh.
-- **Known risks** (plan `## Known risks`): feature denial by a compromised portal (trigger limit, directory entry);
-  ASCII-only log under `LC_ALL=C`; `--timestamp=unix` on the server's systemd; shared E2E spool under `fullyParallel`.
-- **PROVABLE IN RUN: no** stands; the orchestrator's parking rule applies (first portal-caused engine writes before
-  § 17 backups are live).
-- **Follow-ups:** run-and-source-status #3 (P4) and #8 (P2) in scope; video-transcripts #12 (M-1 `Trigger: S-08`)
-  open and out of scope (review F9).
+- **For plan-review:** apply change.md `## Plan drift after main merge` D1–D12 to `plan.md` in place (marker reuse via
+  `runActiveMarker` + `STALE_AGE_MS` `manual`; non-waiting lock keeping the sweep and `write_marker`; `cmd_runs`
+  `manual:<n>` tail + `manual_request`/`run_active=` allowlist; P4 criteria for client leaves, tokens instead of
+  `text-[13px]`, the `role="status"` choice, `login-redirect.ts`; own Playwright project for `manual-run.spec.ts`;
+  baselines + delta and scope from `5f16481`; § 17 no longer a parking reason).
+- **`[human]` checklist (Progress, unchanged):** 2.8 install `deploy/` and enable `ai-digest-manual.path`; 2.9
+  `systemctl show --timestamp=unix` prints `@<epoch>`; 5.6 one live fetch and build; 5.7 refusal against a running
+  timer; 5.9 test-plan refresh.
+- **PROVABLE IN RUN: no** stands (units must be installed by the maintainer); the portal and the backups are live.
+- **Follow-ups:** run-and-source-status #3 (in, via `run-active`) and #8 (close as done by `portal-audit-fixes`, add
+  the manual tail) in `context/archive/2026-11-13-run-and-source-status/follow-ups/review-fixes.md`; OB-119
+  (`context/archive/2026-11-16-chat-share-obs-fixes/change.md`) in if `cmd_runs` is edited.
 
 ## 6. Autonomous decisions
 
-1. **VERDICT PROCEED, not RETHINK.** Chosen: no path lets the portal make root do more than start `fetch`/
-   `build-digest`; every finding has a local fix. Would change: finding root reading request bytes or a uid-1000
-   parent of `requests/`.
-2. **All CRITICAL and WARNING findings fixed in plan.md** (no triage questions, contract rule 1). Would change: the owner
-   preferring a queue or other refusal rules.
-3. **Duplicates get no state file** (rather than a portal-side "skip duplicates" rule). Why: keeps the portal's
-   "newest by id" rule simple and bounds a flood. Would change: the owner wanting each refused click listed.
-4. **`stale` bound 120 s / 60 s future** (above the portal's 60 s "not picked up"). Would change: real pickup latency on
-   the server over 60 s.
-5. **Engine failures exit 0 into the state; no `SuccessExitStatus=`.** Keeps decision 6 (no mail on engine failure)
-   while a usage error fails the unit. Would change: the owner wanting mail on every failed manual run.
-6. **Five phases kept; fake pickup moved P4 → P3** instead of a sixth phase. Would change: a P4 agent still running out
-   of budget (then split the seam sweep off).
-7. **PRD-beyond decisions not overturned** (window, cooldown, bounded log, history, mail, § 17 ordering, build copy):
-   none clearly wrong; all already named in `[human]` 5.8 / 4.11. Would change: the owner's answers.
+1. **Refresh in place, status kept** (`/10x-new` would overwrite). Would change: nothing.
+2. **Drift verdict `minor`, next `/10x-plan-review`.** Chosen: phases, drivers, the root/portal contract and the
+   no-migration decision hold; D1 removes work rather than adding a phase. Rejected: `/10x-plan` (replan). Would change:
+   plan-review finding that moving `runActiveMarker` or the E2E project chain needs a new phase or a driver change.
+3. **Backup precondition treated as met** (5.14 closed in repo; backups and portal live per the maintainer's
+   2026-11-14 record, not re-observed here). Would change: `backup=not-enabled` seen at ship time.
+4. **Six roadmap corrections counted** (rows 2, 3, 4, 7, 11, 12; row 5 a reuse note). Would change: none.
+5. **No roadmap status edit** (`/10x-new` precedent; S-08 stays `planning`). Would change: none.
