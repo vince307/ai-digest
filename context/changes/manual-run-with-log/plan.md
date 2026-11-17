@@ -885,11 +885,11 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 
 #### Automated
 
-- [x] 2.1 install-ops.test.sh in ubuntu:24.04 ends ALL PASSED with the three manual intake lines and units verified
-- [x] 2.2 Green: vitest deploy scripts passes (twelve units, manual keys, mount variants, cmd_runs, flag parity)
-- [x] 2.3 Shellcheck clean
-- [x] 2.4 Deliberate breaks (requests root-owned, TriggerLimitBurst removed, -n removed) go red and are restored; meta-check recorded
-- [x] 2.5 Local gate green without e2e (baseline + delta)
+- [x] 2.1 install-ops.test.sh in ubuntu:24.04 ends ALL PASSED with the three manual intake lines and units verified — e303d23
+- [x] 2.2 Green: vitest deploy scripts passes (twelve units, manual keys, mount variants, cmd_runs, flag parity) — e303d23
+- [x] 2.3 Shellcheck clean — e303d23
+- [x] 2.4 Deliberate breaks (requests root-owned, TriggerLimitBurst removed, -n removed) go red and are restored; meta-check recorded — e303d23
+- [x] 2.5 Local gate green without e2e (baseline + delta) — e303d23
 
 #### Manual
 
