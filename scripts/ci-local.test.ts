@@ -64,6 +64,14 @@ if [ "$post" = 1 ]; then
   echo "$state|$ctx|$desc" >>"$STUB_DIR/statuses"
   exit 0
 fi
+if [[ "$endpoint" == "repos/{owner}/{repo}/git/commits/"* ]]; then
+  c="\${endpoint##*/}"
+  if grep -qxF "$c" "$STUB_DIR/unknown-commits" 2>/dev/null; then echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
+  if grep -qxF "$c" "$STUB_DIR/broken-commits" 2>/dev/null; then
+    echo 'Get "https://api.github.com/repos/o/r/git/commits/x": tls: failed to verify certificate: x509: certificate signed by unknown authority' >&2; exit 1
+  fi
+  echo "$c"; exit 0
+fi
 prefix="repos/{owner}/{repo}/commits/"
 c="\${endpoint#"$prefix"}"
 case "$c" in
@@ -76,11 +84,8 @@ case "$c" in
     done
     exit 0 ;;
   *)
-    if grep -qxF "$c" "$STUB_DIR/unknown-commits" 2>/dev/null; then echo "gh: No commit found for SHA: $c (HTTP 422)" >&2; exit 1; fi
-    if grep -qxF "$c" "$STUB_DIR/broken-commits" 2>/dev/null; then
-      echo 'Get "https://api.github.com/repos/o/r/commits/x": tls: failed to verify certificate: x509: certificate signed by unknown authority' >&2; exit 1
-    fi
-    echo "$c" ;;
+    # The full commit endpoint carries the diff; GitHub answered invalid JSON for a large merge (2026-11-17).
+    echo "invalid character '^' in string escape code" >&2; exit 1 ;;
 esac
 exit 0
 `;
