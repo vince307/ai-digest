@@ -83,9 +83,14 @@ Phase 3 adds the browser-level risk spec for the boundary edges over the built f
   `signedIn` would serve the landing to the owner.
 - **Rewrite URL:** clone `request.nextUrl`, set `pathname = LANDING_PATH`, clear `search` (same pattern and comment as
   the item rewrite: the standalone server's origin must stay internal). Do not carry the item-missing header.
-- **Cache-Control:** measure after `pnpm build` with `curl -sI` on a logged-out `/`. If the value contains `public` or
-  `s-maxage`, set `Cache-Control: private, no-store` on the rewrite response in `proxy` and re-measure; the smoke
-  assertion (Phase 2) pins "no `public`, no `s-maxage`" either way. Why: one URL serves two audiences.
+- **Cache-Control:** set `Cache-Control: private, no-store` on the rewrite response in `proxy`, unconditionally (plan
+  review F2). Next docs `02-guides/cdn-caching.md` § Cache-Control headers: a static page (no revalidation) is sent with
+  `s-maxage=31536000`, and `/landing` is static by design, so the "measure, then decide" branch would always fire.
+  `node_modules/next/dist/server/send-payload.js` sets the render's `Cache-Control` only `if (… !res.getHeader('Cache-Control'))`,
+  and `router-server.js` applies the proxy's response headers before render, so the proxy's value wins. Measure after
+  `pnpm build` with `curl -sI` on a logged-out `/` and quote the value in handoff §3; the smoke (Phase 2) pins "no
+  `public`, no `s-maxage`". Why: one URL serves two audiences — a cached landing under `/` must never be shown to the
+  signed-in owner (or a cached dashboard to anyone).
 
 ## Phase 1: Landing decision
 
@@ -165,11 +170,18 @@ Polish copy with tool names in English (`CLAUDE.md`).
 
 **File**: `src/app/landing/landing-imports.test.ts` (new)
 
-**Intent**: Keep "Nic z danych" true after later edits: a static check that no file under `src/app/landing/` imports
-from `core/`, `session`, `logout` or any `db` module.
+**Intent**: Keep "Nic z danych" true after later edits: a static check that the landing's module graph reaches no
+engine, session, logout or database code — directly **or through a component** (plan review F1: a denylist on direct
+specifiers misses `@/components/reading-desk/item-row`, which imports `../../core/status/items`, and `AppShell`, which
+imports `@/app/logout`).
 
-**Contract**: reads every `.ts`/`.tsx` under `src/app/landing/` (excluding the test itself), fails on an import
-specifier matching `/core\/|\/session|\/logout|\/db\//`; same file-scanning style as `scripts/ui-literals.test.ts`.
+**Contract**: reads every `.ts`/`.tsx` under `src/app/landing/` (excluding the test itself) and follows every local
+import (`@/…` → `src/…`, relative paths; resolve `.ts`, `.tsx`, `/index.ts(x)`) transitively; fails with file:specifier
+when a reached file lies under `src/core/` or under `src/app/` outside `src/app/landing/`, or when a direct specifier of
+a landing file is not on the allowlist `next/link`, `next`, `react`, `@/components/ui/button`,
+`@/components/reading-desk/brand-mark`, `@/components/reading-desk/primitives`. Package imports reached through those
+components (`radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`) are not followed. Same file-scanning style
+as `scripts/ui-literals.test.ts`.
 
 #### 3. Proxy wiring
 
@@ -209,7 +221,12 @@ keeps the bogus session cookie on `/` but prints `root <status> <landing|no-land
 (`PASS: portal / renders the landing`) and `grep -qx 'items 307 login'` (`PASS: portal /items redirects to /login`);
 the header comment's Portal checks sentence updated.
 
-**Contract**: `scripts/portal-local.test.ts` still green (update its expectations if it asserts the old PASS text).
+**Contract**: `scripts/portal-local.test.ts` must change with the smoke (plan review F3): its stub server
+(`describe("portal-local.sh smoke reuse")`) answers `/` with a 307 and serves the login HTML with status 200 for every
+other URL, so the new `/items` check would fail before the reuse branch. Stub `/` → 200 with a `>Zaloguj<` body (no
+`public`/`s-maxage` header), `/items` → 307 `Location: /login?next=%2Fitems`; expectations `PASS: / renders the
+landing` and `PASS: /items redirects to /login` replace `PASS: / redirects to /login`; the test still ends on
+`serves another build` (exit 1).
 
 #### 6. Docs and seam sweep
 
@@ -233,7 +250,7 @@ in `proxy.ts`. Foundation docs (`prd-v2.md`, `test-stack.md`) are not edited; a 
 - `landing-imports.test.ts` green; `scripts/ui-literals.test.ts` green over the new page
 - Edited specs green: `pnpm exec playwright test tests/e2e/auth.setup.ts tests/e2e/run-and-source-status.anon.spec.ts tests/e2e/portal-boundary.anon.spec.ts` (with their projects)
 - Smoke 3100 green with the new PASS lines; `docker build --platform linux/amd64 -t ai-digest:local .` then `scripts/image-smoke.sh ai-digest:local` (sandbox disabled) prints `PASS: portal / renders the landing`, `PASS: portal /items redirects to /login` and `ALL PASSED`
-- Deliberate breaks, each red then restored: (a) remove the landing branch from `proxy` → `auth.setup.ts`, the two edited anon specs and the smoke `/` block red; (b) add `import "../session"` to the landing page → `landing-imports.test.ts` red; (c) swap the branch above the signed-in block → `tests/e2e/seed.spec.ts` (signed-in `/` dashboard) red. Meta-check: (a) and (c) run the built server through the real proxy, so they prove the wiring and its order, not the pure function of Phase 1
+- Deliberate breaks, each red then restored: (a) remove the landing branch from `proxy` → `auth.setup.ts`, the two edited anon specs and the smoke `/` block red; (b) add `import "../session"` to the landing page → `landing-imports.test.ts` red, and separately import `@/components/reading-desk/item-row` (a component that reaches `src/core/status/`) → red; (c) swap the branch above the signed-in block → `tests/e2e/seed.spec.ts` (signed-in `/` dashboard) red. Meta-check: (a) and (c) run the built server through the real proxy, so they prove the wiring and its order, not the pure function of Phase 1
 - Gate counts: Vitest = baseline 114 files / 2441 tests + delta; E2E = baseline 51 passed + delta (0 new tests, edited ones); local gate (contract § Verification) green incl. full E2E and smoke 3100; ports 3100, 3102, 3103 free after
 
 #### Manual Verification:
@@ -333,6 +350,11 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
   reaching the landing at `/`) fails loudly if wrong.
 - `HEAD /` behaviour of the standalone server on a static page is assumed 200; Phase 3 test (2) pins it.
 - The shipped behaviour deviates from `prd-v2.md` FR-001 until the `[human]` amendment row is done.
+- (plan review F4) A logged-out direct `GET /landing` redirects to `/login?next=%2Flanding`, so an owner who logs in
+  from that URL lands on the wizytówka, not the dashboard. Harmless (static, no data, nobody links there); accepted
+  rather than a `safeNextPath` special case.
+- (plan review F2) The proxy's `Cache-Control` winning over the render's rests on `send-payload.js` checking for an
+  existing header; the Phase 2 `curl -sI` measurement and the smoke assertion fail loudly if a Next upgrade changes it.
 
 ## Autonomous decisions
 
@@ -352,8 +374,9 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
   Would change: the owner wanting `/landing` hidden from the owner too.
 - **GET/HEAD only; `POST /` keeps the 307.** Why: Server Actions are POSTs to their route; defence in depth over
   `requireSession`. Would change: a form on the landing.
-- **Cache-Control rule: measured, and `private, no-store` set on the rewrite only if `public`/`s-maxage` appears; the
-  smoke pins the absence either way** (research Open Question 1). Would change: a CDN in front of the portal.
+- **Cache-Control rule: `private, no-store` set on the rewrite unconditionally; measured and quoted; the smoke pins
+  the absence of `public`/`s-maxage`** (research Open Question 1; changed by plan review F2 — the docs fix a static
+  page's header at `s-maxage=31536000`, so the conditional always fired). Would change: a CDN in front of the portal.
 - **`auth.setup.ts` clicks through „Zaloguj”** (research Open Question 3, recommended). Rejected: `goto("/login")`.
   Why: covers the CTA every run at no throttle cost. Would change: flakiness of the click in the setup project.
 - **Logout target unchanged (`/login`), no theme switch, noindex metadata** (research decisions 5, change.md 8). Would

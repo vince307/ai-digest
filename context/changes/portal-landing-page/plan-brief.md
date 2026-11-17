@@ -27,7 +27,7 @@ Logged-out `GET|HEAD /` renders a prerendered landing (URL stays `/`, noindex, s
 | Decision code | Pure `landingRewrite` in `src/core/portal/gate.ts`, table-tested | Same pattern as `itemRouteDecision` | Research / Plan |
 | Methods | GET/HEAD only; `POST /` keeps the 307 | Server Actions are POSTs to their route | Research |
 | Internal path | `/landing`; logged-out direct visit still redirects; signed-in direct visit renders it | Harmless static page; no extra branch | Plan |
-| Cache-Control | Measured; `private, no-store` set on the rewrite only if `public`/`s-maxage` appears; smoke pins absence | One URL, two audiences | Plan |
+| Cache-Control | `private, no-store` set on the rewrite unconditionally (static page default is `s-maxage=31536000`); measured; smoke pins absence | One URL, two audiences | Plan (changed by plan review F2) |
 | Setup login | `auth.setup.ts` clicks the landing's „Zaloguj” | Covers the CTA in every run | Research / Plan |
 | Copy and frame | `/login` frame, only `change.md`-sourced lines, DESIGN-GAP comment | Profile § 6: never invent | change.md |
 | PRD | Ship the owner decision; `prd-v2.md` FR-001 amendment is a `[human]` row | Foundation docs are skill-owned | change.md / Plan |
