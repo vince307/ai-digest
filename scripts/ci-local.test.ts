@@ -90,7 +90,7 @@ exit 0
 const SPACE_STUB = `#!/bin/bash
 echo "SPACE-CHECK $*" >>"$STUB_DIR/docker-calls"
 cp "$CI_LOCAL_LOCK/pid" "$STUB_DIR/space-lock-seen" 2>/dev/null
-echo "docker-space: free_gb=50 min_gb=20 action=none freed_gb=0"
+echo "docker-space: free_gb=50 min_gb=10 action=none freed_gb=0"
 exit "$(cat "$STUB_DIR/space-rc" 2>/dev/null || echo 0)"
 `;
 

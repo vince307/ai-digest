@@ -72,7 +72,7 @@ describe("docker-space.sh", () => {
   it("enough space: one line, action=none, nothing pruned", () => {
     const r = run([], [50]);
     expect(r.code).toBe(0);
-    expect(r.out).toBe("docker-space: free_gb=50 min_gb=20 action=none freed_gb=0\n");
+    expect(r.out).toBe("docker-space: free_gb=50 min_gb=10 action=none freed_gb=0\n");
     expect(r.err).toBe("");
     expect(prunes(r.calls)).toEqual([]);
   });
@@ -97,22 +97,22 @@ describe("docker-space.sh", () => {
   it("low space: builder prune, measured again, enough: action=pruned with what was freed", () => {
     const r = run([], [5, 30]);
     expect(r.code).toBe(0);
-    expect(r.out).toBe("docker-space: free_gb=30 min_gb=20 action=pruned freed_gb=25\n");
+    expect(r.out).toBe("docker-space: free_gb=30 min_gb=10 action=pruned freed_gb=25\n");
     expect(prunes(r.calls)).toEqual(["builder prune -f"]);
     neverDestructive(r.calls);
   });
 
   it("still low after the builder prune: dangling images next, then enough", () => {
-    const r = run([], [5, 10, 25]);
+    const r = run([], [5, 8, 25]);
     expect(r.code).toBe(0);
-    expect(r.out).toBe("docker-space: free_gb=25 min_gb=20 action=pruned freed_gb=20\n");
+    expect(r.out).toBe("docker-space: free_gb=25 min_gb=10 action=pruned freed_gb=20\n");
     expect(prunes(r.calls)).toEqual(["builder prune -f", "image prune -f"]);
   });
 
   it("still low after both steps: exit 1, the line on stdout and `still low` on stderr", () => {
     const r = run([], [5, 6, 7]);
     expect(r.code).toBe(1);
-    expect(r.out).toBe("docker-space: free_gb=7 min_gb=20 action=pruned freed_gb=2\n");
+    expect(r.out).toBe("docker-space: free_gb=7 min_gb=10 action=pruned freed_gb=2\n");
     expect(r.err).toContain("docker-space: still low free_gb=7");
     expect(prunes(r.calls)).toEqual(["builder prune -f", "image prune -f"]);
   });

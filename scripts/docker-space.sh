@@ -3,7 +3,7 @@
 # they build (runbook deploy/README.md §§ 11, 13). On Docker Desktop the disk lives inside its VM, so the free space is
 # measured from a container: `df -Pk /` in an image that is already local (ubuntu:24.04, which ci-local keeps for its
 # installer test), else busybox:1.36.1, pulled once and kept. Never --platform (it would re-point a shared local tag).
-#   scripts/docker-space.sh [--min-gb N]       threshold: --min-gb, else AI_DIGEST_DOCKER_MIN_FREE_GB, else 20 (GiB)
+#   scripts/docker-space.sh [--min-gb N]       threshold: --min-gb, else AI_DIGEST_DOCKER_MIN_FREE_GB, else 10 (GiB)
 # Below the threshold: step 1 `docker builder prune -f` (unused build cache), measure again; still below, step 2
 # `docker image prune -f` (dangling images only), measure again. Nothing else, ever: no volume prune, no system prune,
 # no -a, no removal of a tagged image or of any container. Leftover ad-ci-app:* images of a killed ci-local run are
@@ -23,7 +23,7 @@ usage() {
   exit 2
 }
 
-min_gb="${AI_DIGEST_DOCKER_MIN_FREE_GB:-20}"
+min_gb="${AI_DIGEST_DOCKER_MIN_FREE_GB:-10}"
 if [[ $# -gt 0 ]]; then
   [[ $# -eq 2 && "$1" == --min-gb ]] || usage
   min_gb="$2"
