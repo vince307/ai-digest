@@ -82,3 +82,17 @@ export function removeSourceEntry(text: string, match: RemoveMatch, label: strin
   }
   return result;
 }
+
+/** Sets the two filter values in place (comments, order and every other key kept); throws if the result would not pass `parseSources`. */
+export function setFiltersEntry(text: string, filters: { minDurationSec: number; maxAgeDays: number }, label: string): string {
+  const doc = parseChecked(text, label);
+  doc.setIn(["filters", "min_duration_sec"], filters.minDurationSec);
+  doc.setIn(["filters", "max_age_days"], filters.maxAgeDays);
+  const result = doc.toString();
+  try {
+    parseSources(result, label);
+  } catch (e) {
+    throw new SourceEditError(e instanceof Error ? e.message : String(e), "invalid");
+  }
+  return result;
+}

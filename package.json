@@ -11,6 +11,7 @@
     "fetch": "tsx src/core/cli.ts fetch",
     "add-source": "tsx src/core/cli.ts add-source",
     "remove-source": "tsx src/core/cli.ts remove-source",
+    "settings": "tsx src/core/cli.ts settings",
     "transcripts": "tsx src/core/cli.ts transcripts",
     "summarise": "tsx src/core/cli.ts summarise",
     "build-digest": "tsx src/core/cli.ts build-digest",
