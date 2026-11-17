@@ -132,8 +132,8 @@ The plan builds bottom-up, and each phase is green on its own:
 1. The store and the pure extractor.
 2. Capture in all four adapters, with the callers binding ids, plus the E2E fake and seed. From this phase on, the
    E2E portal writes `usage.db`.
-3. The pool gate and the pool settings (core and CLI).
-4. The visible surfaces.
+3. The pool gate and the pool settings (core and CLI), plus the pool view states and refusal copy.
+4. The visible surfaces: meter, cards, the `usage` CLI and readiness.
 5. Backup (ii′), `deploy/` and the docs seam sweep.
 6. Browser proofs and the visual gate.
 
@@ -210,6 +210,12 @@ The store and the one definition of "the numbers of a call". Nothing writes it y
   - Nullable INTEGER `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`.
   - `cost_usd REAL`, `num_turns INTEGER`, `duration_ms INTEGER`, `prompt_sha256 TEXT`.
 - Indexes on `(at)`, `(thread_id)` and `(source, at)`.
+- Every statement is `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` (plan-review F6). `migrate` in
+  `src/core/db/open.ts` reads `user_version` outside the migration transaction, so two first writers (the engine and a
+  portal turn whose `finally` straddles the wrapper's `run-active` marker) can both apply 0001; the second must not fail
+  with "table calls already exists" (`MIGRATION_FAILED`).
+- `at` is the row's write time (`now.toISOString()`, the call's end), compared as text with `since.toISOString()`. A call
+  that straddles Warsaw midnight counts in the new day.
 
 #### 2. Store
 
@@ -237,22 +243,28 @@ The store and the one definition of "the numbers of a call". Nothing writes it y
 **Contract**:
 - `usageOfResult(m)` → `{ measured: "full" | "none", model, input, output, cacheRead, cacheCreation, costUsd, numTurns,
   durationMs, isError, subtype }`.
-  - It sums `modelUsage` over models. With no `modelUsage` it falls back to `usage`. With neither it returns
-    `measured: "none"` and all counts null, never 0.
+  - It sums `modelUsage` over models. With no `modelUsage`, or an empty `{}` one, it falls back to `usage`. With neither
+    it returns `measured: "none"` and all counts null, never 0.
+  - A zeroed result is `measured: "none"` with null counts and null `costUsd` (plan-review F3): `is_error` true and all
+    four counts 0 after the fallback. `sdk.d.ts` types both fields as required on `SDKResultSuccess` and `SDKResultError`
+    and says crash/startup-error results "may carry zeroed values" (`startup_failure_reason` set). So "neither field" only
+    happens with the E2E fake or an older producer. The real crash shape is "both present, all zero".
   - `model` is the single key of `modelUsage`, or the first key when there are several.
-- `usageOfStream(sample)` → `measured: "partial"` from the last `message_start`/`message_delta` usage, with `costUsd`
-  null.
+- `usageOfStream(sample)` → `measured: "partial"` with `costUsd` null. The sample is accumulated per message
+  (plan-review F4): it starts from `message_start`'s `message.usage`, and each `message_delta` overlays only its non-null
+  fields. `BetaMessageDeltaUsage` types `input_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens` as
+  `number | null`, so "the last delta" alone can lose the input count. Chat runs `maxTurns: 1`, so there is one message.
 - `poolTokens(u)` = input + output + cache read + cache creation over known values.
 - `UsageRecorder` type: `(u: CallUsage & { outcome; attempt? }) => void`.
 
 #### 4. Packaging
 
-**File**: `next.config.ts`, `scripts/image-smoke.sh`
+**File**: `next.config.ts`
 
-**Intent**: trace the new track into the standalone build and prove it in the image.
+**Intent**: trace the new track into the standalone build.
 
-**Contract**: `src/core/db/usage-migrations/*.sql` is added to `outputFileTracingIncludes["/*"]`. The image-smoke gains a
-`PASS: usage track in the image` line (the S-07 settings-track pattern).
+**Contract**: `src/core/db/usage-migrations/*.sql` is added to `outputFileTracingIncludes["/*"]`. The image-smoke line
+moves to Phase 5 (plan-review F8), which is where the image is built and smoked.
 
 ### Success Criteria:
 
@@ -261,9 +273,10 @@ The store and the one definition of "the numbers of a call". Nothing writes it y
 - Store and extractor cases green:
   - store: an absent file → readers answer zeros and the file is still absent; `recordCall` creates it; a thread sum
     counts only `chat` rows of that thread; a day sum respects `since` and the source list; a `too_new` file (user_version
-    2) → readers throw;
-  - extractor: two models summed; `usage` fallback; a result with neither → `none` with null counts; a stream sample →
-    `partial` with null cost.
+    2) → readers throw; 0001 applied a second time to a file holding the table at `user_version` 0 succeeds (race);
+  - extractor: two models summed; `usage` fallback, also for an empty `modelUsage`; a result with neither → `none` with
+    null counts; a zeroed `error_during_execution` result (both fields present, all 0, `is_error`) → `none` with null
+    cost; a stream sample → `partial` with null cost, keeping `message_start`'s input when the delta's input is null.
 - Deliberate breaks, each red then restored:
   - `readHandle` without its existence check → the "absent creates nothing" case is red. Meta-check: the case asserts the
     file is absent after the read, not just the zeros.
@@ -378,13 +391,16 @@ Every Claude call records its row. The engine's batch line carries the totals. T
 
 ## Phase 3: Pool gate and pool settings (core and CLI)
 
-Driver: tdd (no `pool_*` refusal, `threadPoolRefusal`, pool keys or `setPool` exist)
-Full e2e in phase gate: no (core and CLI only; the pane, page and copy are Phase 4)
+Driver: tdd (no `pool_*` refusal, `threadPoolRefusal`, pool keys, `setPool` or pool copy exist)
+Full e2e in phase gate: yes (plan-review F1: `restRefusal` feeds the rendered item page and share page through `chat-props.ts` `chatProps` and `share-props.ts`, and the pool words reach the pane's view type and copy)
 
 ### Overview
 
 The token pool refuses before the call, fail-closed, with distinct thread and day pools. The sizes are editable through
-one operation shared by the CLI and (Phase 4) the portal.
+one operation shared by the CLI and (Phase 4) the portal. The refusal reaches the rendered page as a view state with its
+copy in this phase, so the phase is green on its own. Plan-review F1: `Availability` gaining two states breaks
+`availabilityView` (`return { state: avail.state }` is typed `AvailabilityView`) and leaves `stateBlock` non-exhaustive
+at typecheck time.
 
 ### Changes Required:
 
@@ -412,11 +428,21 @@ one operation shared by the CLI and (Phase 4) the portal.
 **Contract**:
 - `Refusal` gains `pool_day | pool_thread`.
 - `restRefusal` checks after `budget`: `sumTokensSince(env, warsawMidnight(now), ["chat","share","preview"]).tokens >=
-  day` → `{ state: "pool_day", until: nextWarsawMidnight }`.
+  day` → `{ state: "pool_day", until }`.
+  - No `nextWarsawMidnight` exists. `until = warsawMidnight(new Date(warsawMidnight(now).getTime() + 36 * 3_600_000))`
+    (plan-review F5). A Warsaw day lasts 23–25 h, so 36 h after a day's start always falls inside the next day.
+  - Cases at both DST switch days.
 - Exported `threadPoolRefusal(env, threadId, now)` → `{ state: "ok" } | { state: "pool_thread" }`.
 - `warsawMidnight` is exported; no new Warsaw helper (item-chat F7).
-- Readers throw on a fault, and the callers' existing catches refuse `unavailable`. The callers log `usage_db=error` or
-  `settings_db=error` by error origin.
+- Readers throw on a fault, and the callers' existing catches refuse `unavailable`.
+- Error origin (plan-review F2). Today every catch site logs one fixed word whatever failed: `turn.ts`, `share.ts` and
+  `chat-props.ts` log `chat_db=error`, and `preview.ts` logs `settings_db=error`.
+  - The pool readers wrap their fault in a `StoreFault` (`src/core/chat/guards.ts`) with `store: "usage" | "settings"`
+    and the original as `cause`.
+  - One exported `faultWord(e, fallback)` returns `usage_db=error`, `settings_db=error` or the site's own fallback.
+  - Every catch around `chatAvailability`/`runAvailability`/`threadPoolRefusal` uses it. Those are the three callers
+    above, plus `chat-props.ts` and `share-props.ts`.
+  - A case per word.
 
 #### 3. Callers
 
@@ -440,6 +466,27 @@ one operation shared by the CLI and (Phase 4) the portal.
 **Contract**: `settings set-pool <thread> <day>` (exit 0 ok, 1 `Refused: <reason>`, 2 usage, busy or failed). `settings
 show` gains `pool thread=<n> day=<n> source=<data|default>`.
 
+#### 5. View state and refusal copy (moved here from Phase 4, plan-review F1)
+
+**File**: `src/app/items/[id]/chat/types.ts`, `src/app/items/[id]/chat-props.ts` (`availabilityView`, `chatProps`),
+`chat/availability-copy.ts`, `chat/status-copy.ts`, `src/app/items/[id]/share/status-copy.ts`, `src/app/settings/copy.ts`
+`previewEndText`/`pausedText`
+
+**Intent**: the pool words render with their copy wherever a refusal is shown, so Phase 3 typechecks and the item page
+stays correct.
+
+**Contract**:
+- `AvailabilityView` gains `{ state: "pool_thread" }` and `{ state: "pool_day"; until: string | null }`.
+  `availabilityView` maps `pool_day`'s `until` like `paused`'s.
+- `chatProps` runs `threadPoolRefusal` for the selected thread only when `chatAvailability` is ok, and folds a
+  `pool_thread` into `availability`.
+  - The composer and regenerate are disabled, as in any non-ok state.
+  - „Nowy wątek” (`canCreate`) and „Podsumuj i wyślij” stay enabled, because they only block on
+    `disabled`/`unavailable`. A new thread then counts 0 (UM-E2).
+- `stateBlock`, `pausedText`, `REFUSAL_TEXT` and `previewEndText` gain `pool_thread`/`pool_day`.
+  - The copy is change.md decision 10, a DESIGN-GAP comment.
+  - Before the meter exists the `<n>` in the copy is the pool size from `readPoolSizes`, carried in the view state.
+
 ### Success Criteria:
 
 #### Automated Verification:
@@ -455,7 +502,10 @@ show` gains `pool thread=<n> day=<n> source=<data|default>`.
   - `settings.db` `too_new` → `unavailable` + `settings_db=error`;
   - an absent `settings.db` → defaults;
   - `setPool` bounds, thread > day refused with nothing written; CLI exit codes 0/1/2;
-  - the nightly `summarise` runs every item with `usage.db` holding today's tokens far above the day pool.
+  - the nightly `summarise` runs every item with `usage.db` holding today's tokens far above the day pool;
+  - `until` at both DST switch days; `faultWord` gives `usage_db=error`/`settings_db=error`/fallback;
+  - `availabilityView`, `chatProps` (pool_thread folded only over ok, new thread ok) and the copy modules map
+    `pool_thread`/`pool_day` (with `until`).
 - Deliberate breaks, each red then restored:
   - The pool reader catches and returns 0 → the fail-closed case is red. A fault must refuse, never run unpooled.
   - `pool_*` dropped from the `turn.ts` `refuse()` set → the "paused, not error" case is red.
@@ -463,7 +513,8 @@ show` gains `pool thread=<n> day=<n> source=<data|default>`.
   - `threadPoolRefusal` called after the agent call → the "zero `query` calls" case is red. Meta-check: the case counts
     fake `query` invocations, not just the frame.
   - `run-summarise.ts` consulting `restRefusal` → the "summarise never pooled" case is red.
-- Gate counts baseline + delta; local gate green (E2E skipped).
+- Gate counts baseline + delta; local gate green including the full E2E suite (baseline 60 passed, unchanged); ports
+  3102 and 3103 free.
 
 #### Manual Verification:
 
@@ -497,20 +548,17 @@ The owner sees the numbers and sets the pool. Every USD figure carries the not-a
 - A store fault shows „niedostępne”.
 - DESIGN-GAP comment plus a note in `change.md`.
 
-#### 2. Chat pane meter and refusal copy
+#### 2. Chat pane meter
 
 **File**: `src/app/items/[id]/chat-props.ts`, `src/app/items/[id]/chat/types.ts`, `chat/chat-pane.tsx`, new
-`chat/usage-meter.tsx`, `chat/availability-copy.ts`, `chat/status-copy.ts`, `src/app/items/[id]/share/status-copy.ts`,
-`src/app/settings/` `previewEndText`
+`chat/usage-meter.tsx`
 
-**Intent**: the thread and day meter between the refusal block and the composer, plus the pool refusal copy everywhere a
-refusal word is shown.
+**Intent**: the thread and day meter between the refusal block and the composer. The pool view states and refusal copy
+already exist from Phase 3 (plan-review F1).
 
 **Contract**:
 - `ChatPaneProps` gains `usage: { thread: {tokens, pool} | null, day: {tokens, pool}, costUsd } | "unavailable"`.
-- `chatProps` computes it and runs `threadPoolRefusal` for the selected thread, so the refusal shows before a turn.
-- `AvailabilityView`, `stateBlock`, `pausedText`, `REFUSAL_TEXT` and `previewEndText` gain `pool_thread`/`pool_day`.
-  The copy is change.md decision 10 (DESIGN-GAP).
+- `chatProps` computes it beside the Phase 3 `threadPoolRefusal` call.
 - „~<x> USD (równowartość ceny API, subskrypcja nie nalicza opłat za wywołanie)”.
 - An unknown count shows „—”, never 0. The meter refreshes through the existing `router.refresh()` in `onEnd`, with no
   new frame data.
@@ -556,8 +604,7 @@ refusal word is shown.
 - Surface cases green:
   - `readUsageStatus` answers absent → `none`, `too_new` → `unavailable`, busy → `busy`, and never throws;
   - week cost through `digest_items` with a NULL `cost_usd` counted as unknown;
-  - `chatProps` usage and pool refusal;
-  - copy modules map `pool_thread`/`pool_day` (with `until`);
+  - `chatProps` usage (thread, day, unknown, `unavailable` on a store fault);
   - `savePoolAction` calls `requireSession` first;
   - the `usage` CLI lines and exits;
   - readiness emits `usage_db=`, and `deploy/readiness-fixtures.ts` parsers still read `ready=yes` with the extra line;
@@ -589,9 +636,10 @@ the new words.
 
 #### 1. Backup in the image
 
-**File**: `src/core/run-backup.ts`
+**File**: `src/core/run-backup.ts`, `scripts/image-smoke.sh` (moved here from Phase 1, plan-review F8)
 
-**Intent**: include `usage.db` only when it exists **and** `AI_DIGEST_BACKUP_USAGE=1`.
+**Intent**: include `usage.db` only when it exists **and** `AI_DIGEST_BACKUP_USAGE=1`. The image-smoke gains a
+`PASS: usage track in the image` line, following the S-07 settings-track pattern.
 
 **Contract**: meta is `usage_db=absent` (no file), `usage_db=not_requested` (file, no flag), or `usage_user_version=<n>
 usage_calls=<n>`. `countedTables: ["calls"]`. Without the flag, the file set and `SHA256SUMS` are byte-identical to
@@ -625,7 +673,10 @@ today.
 - `AGENTS.md`: Project Structure and Commands (`usage`, `settings set-pool`, store, readiness line).
 - Follow-ups with `Trigger:` lines:
   - re-defer filters-prompts-model #1–#5 to "the next edit of the error classification or reason text in
-    `src/core/summarise/agent.ts`";
+    `src/core/summarise/agent.ts`". The open rest of `2026-11-10-video-verdict-summary` #8 (its trigger "the next edit
+    of `src/core/summarise/`" fires) is the same set and goes in the same entry (plan-review F10);
+  - note that `2026-11-13-portal-backup-watch` #4 (trigger "the next edit of `cmd_runs`", fired by the `usage_db=`
+    allow-list edit) is already met: the allow-list holds `run: mode=portal `;
   - the team-summary-share shared runner;
   - "a newer optional db fails the whole snapshot" (now also `usage.db`);
   - the `rate_limit_event` `utilization` candidate.
@@ -687,6 +738,12 @@ One reviewed serial spec on the E2E fake, run last so a lowered day pool cannot 
 - UM-E4: the dashboard „Zużycie Claude” card shows today's tokens and the not-a-bill sentence.
 - Assertions sit inside page regions. No Claude, real SMTP or network is used.
 - The project adds no `webServer` field.
+- Under `fullyParallel: true` the file's tests would be spread over workers, so the spec opens with
+  `test.describe.configure({ mode: "serial" })`. UM-E1 to UM-E4 depend on each other's state.
+- `beforeAll` calls `clearChatPause()` (`tests/e2e/support/chat-state.ts`), as `team-summary-share.spec.ts` and
+  `settings.spec.ts` do (plan-review F7). `item-chat.spec.ts`'s `[e2e:limit]` case leaves the chat-wide pause, and
+  `paused` (like `budget`) comes before `pool_day` in the guard order, so the spec would otherwise read the wrong copy.
+- No other project depends on `usage`. `anon` runs beside it but makes no turn.
 
 #### 2. Visual gate
 
@@ -710,7 +767,7 @@ One reviewed serial spec on the E2E fake, run last so a lowered day pool cannot 
 #### Manual Verification:
 
 - [reviewer] The spec restores the day pool in `finally`; the `usage` project runs after `settings`; the seed deletes
-  `usage.db`.
+  `usage.db`; the spec is `mode: "serial"` and clears the chat pause first.
 - [visual] Dashboard „Zużycie Claude” card (data, none, unavailable); chat pane meter (normal, unknown „—”, `pool_thread`
   refusal, `pool_day` refusal); `/settings` „Pula czatu” card (default, saved, out of range) — light and dark, 1280 and
   400 px.
@@ -789,6 +846,9 @@ A new track only (`usage-migrations/0001`). The previous image never opens the f
    - Why: the contract's E2E flag rule. Until Phase 4 a pool word reaches the client only as a `paused` frame, and the
      copy shows the generic text. No E2E spec crosses a pool before Phase 6.
    - Would change: plan-review merging Phases 3 and 4.
+   - **Partly reversed by plan-review F1.** The pool view states and refusal copy move to Phase 3, and Phase 3 is
+     `Full e2e: yes`. The reason is that `chatProps`/`share-props.ts` render `chatAvailability`, and `availabilityView`
+     does not typecheck with the new states. The meter, cards, CLI and readiness stay in Phase 4.
 4. **The pool specs get their own Playwright project `usage`, after `settings`.** Research put them in `settings`.
    - Why: `fullyParallel` would let a lowered day pool refuse S-07's preview specs in the same project.
    - Would change: the `settings` project becoming serial.
@@ -808,6 +868,29 @@ A new track only (`usage-migrations/0001`). The previous image never opens the f
    - Would change: a consumer of that line appearing.
 9. **No lessons file** exists (`context/foundation/lessons.md` absent), so none is applied.
 
+## Known risks
+
+From plan-review (`reviews/plan-review.md`). Each is accepted and needs no phase of its own.
+
+- **Thread id reuse (F9).**
+  - `chat.db` `threads.id` is `INTEGER PRIMARY KEY` without `AUTOINCREMENT`.
+  - If `chat.db` is ever recreated while `usage.db` survives (a hand delete, or a restore of an older `chat.db`), a new
+    thread can take an old id and inherit its sum.
+  - No product path deletes threads.
+  - Cheap guard, at the implementer's choice in Phase 3: `sumThreadTokens` counts only rows with `at >=` the thread's
+    `created_at`.
+- **Busy waits in the nightly batch (F10).**
+  - Each `summarise` write can block up to `busy_timeout` 5 s.
+  - A portal writer holds the lock for one INSERT only, and chat is refused during a scheduled run (`run-active`).
+  - The worst case stays far below the step's 3600 s timeout.
+  - Watch for ` usage=record_failed` in the first metered week.
+- **E2E budget headroom (F7).**
+  - `budget` (30 turns+generations+previews per run dir) comes before `pool_day`.
+  - The `usage` project adds two counted turns. A refused turn writes no message and is not counted.
+  - If the suite ever reaches 30, UM-E3 shows the budget copy and fails visibly, never silently.
+- **`model` with several `modelUsage` keys** is the first key in insertion order. This is informational; the token sums
+  cover all models.
+
 ## Progress
 
 > Convention: `- [ ]` pending, `- [x]` done. Append ` — <commit sha>` when a step lands. Do not rename step titles. See `references/progress-format.md`.
@@ -816,7 +899,7 @@ A new track only (`usage-migrations/0001`). The previous image never opens the f
 
 #### Automated
 
-- [ ] 1.1 Store and extractor cases green (absent creates nothing, thread vs day sums, too_new throws, models summed, fallback, none, partial)
+- [ ] 1.1 Store and extractor cases green (absent creates nothing, thread vs day sums, too_new throws, second 0001 apply succeeds, models summed, fallback incl. empty modelUsage, none, zeroed error result none, partial keeps message_start input)
 - [ ] 1.2 Deliberate breaks: readHandle without existence check, extractor 0 for absent modelUsage, day reader swallowing a fault — each red then restored
 - [ ] 1.3 Gate counts baseline + delta; local gate green (E2E skipped)
 
@@ -841,9 +924,9 @@ A new track only (`usage-migrations/0001`). The previous image never opens the f
 
 #### Automated
 
-- [ ] 3.1 Pool cases green (distinct pools, day refuses chat share preview with until, order budget before pool_day, crossing turn finishes, zero query calls on refusal, fail-closed on usage.db and settings.db, defaults, setPool bounds, CLI exits, summarise never pooled)
+- [ ] 3.1 Pool cases green (distinct pools, day refuses chat share preview with until, order budget before pool_day, crossing turn finishes, zero query calls on refusal, fail-closed on usage.db and settings.db, defaults, setPool bounds, CLI exits, summarise never pooled, until at DST days, faultWord, view states and copy for pool words)
 - [ ] 3.2 Deliberate breaks: pool reader returning 0 on fault, pool words dropped from refuse set, thread pool ignoring thread_id, thread check after the call, summarise consulting restRefusal — each red then restored
-- [ ] 3.3 Gate counts baseline + delta; local gate green (E2E skipped)
+- [ ] 3.3 Gate counts baseline + delta; local gate green including full E2E; ports 3102, 3103 free
 
 #### Manual
 
@@ -853,7 +936,7 @@ A new track only (`usage-migrations/0001`). The previous image never opens the f
 
 #### Automated
 
-- [ ] 4.1 Surface cases green (usage status never throws, week cost with unknown, chatProps usage and refusal, copy for pool words, savePoolAction session first, usage CLI, readiness line ignored by parsers, ui-literals clean)
+- [ ] 4.1 Surface cases green (usage status never throws, week cost with unknown, chatProps usage, savePoolAction session first, usage CLI, readiness line ignored by parsers, ui-literals clean)
 - [ ] 4.2 Deliberate breaks: readUsageStatus without catch, meter rendering 0 for unknown, requireSession removed from savePoolAction — each red then restored
 - [ ] 4.3 Gate counts baseline + delta; local gate green including full E2E; ports 3102, 3103 free
 
@@ -884,7 +967,7 @@ A new track only (`usage-migrations/0001`). The previous image never opens the f
 
 #### Manual
 
-- [ ] 6.3 [reviewer] Spec restores the day pool in finally; usage project after settings; seed deletes usage.db
+- [ ] 6.3 [reviewer] Spec restores the day pool in finally; usage project after settings; seed deletes usage.db; serial mode, chat pause cleared first
 - [ ] 6.4 [visual] Dashboard usage card (data, none, unavailable), pane meter (normal, unknown, pool_thread refusal, pool_day refusal), /settings pool card (default, saved, out of range) — light and dark, 1280 and 400 px
 - [ ] 6.5 [human] After a week of metered data the owner accepts or retunes the start pool values 200 000 / 1 000 000 and the DESIGN-GAP copy
 - [ ] 6.6 [human] Reinstall deploy/ (rsync + install-ops.sh, § 15) and copy ai-digest-pull.sh to the Pi (§ 17) in one sitting; next backup meta usage_user_version, pull acked, usage_db= in ssh ad-ops runs

@@ -74,7 +74,7 @@ reads `summaries` × `digest_items` for the week's cost.
 |---|---|---|---|
 | 1. Store + extractor | tdd / no | `usage.db`, readers, one numbers definition | 0 shown as measured |
 | 2. Capture | tdd / yes | rows from all four adapters, summary line, journal, fake usage | a recorder fault changing an outcome or exit |
-| 3. Pool + settings | tdd / no | `pool_day`, `pool_thread`, `setPool`, CLI | a fault running unpooled; a refused turn calling Claude |
+| 3. Pool + settings | tdd / yes | `pool_day`, `pool_thread`, `setPool`, CLI, pool view states and refusal copy (plan-review F1) | a fault running unpooled; a refused turn calling Claude |
 | 4. Surfaces | impl / yes | `/settings` card, pane meter, dashboard card, `usage` CLI, readiness | a view throwing on a broken store |
 | 5. Backup + deploy + docs | impl / no | (ii′) opt-in, regexes, journal word, runbook | the old-wrapper snapshot trap |
 | 6. E2E + visual | e2e / yes | serial pool spec, screenshots | a lowered day pool leaking into other specs |
