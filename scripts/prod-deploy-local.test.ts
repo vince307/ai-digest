@@ -1,7 +1,7 @@
 // prod-deploy-local.sh with ssh and prod-verify replaced by stubs. No network, no Docker (only the rollback path,
 // which builds nothing, and the refusals before any build).
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -19,8 +19,18 @@ case "$*" in
 esac
 `;
 
+// The deploy path with docker and the space check stubbed: the image is absent and every build fails, so a test stops
+// at the space check or at the build, never reaching ssh docker load.
+const DOCKER_STUB = '#!/bin/bash\necho "DOCKER $*" >>"$STUB_DIR/log"\nexit 1\n';
+const SPACE_STUB = '#!/bin/bash\necho "SPACE $*" >>"$STUB_DIR/log"\nexit "${SPACE_RC:-0}"\n';
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "prod-deploy-local-test-"));
+  mkdirSync(join(dir, "bin"));
+  writeFileSync(join(dir, "bin/docker"), DOCKER_STUB);
+  writeFileSync(join(dir, "space"), SPACE_STUB);
+  chmodSync(join(dir, "bin/docker"), 0o755);
+  chmodSync(join(dir, "space"), 0o755);
   writeFileSync(join(dir, "ssh"), SSH_STUB);
   writeFileSync(join(dir, "verify"), '#!/bin/bash\necho "VERIFY $*" >>"$STUB_DIR/log"\nexit "${VERIFY_RC:-0}"\n');
   writeFileSync(join(dir, "key"), "not a key");
@@ -41,6 +51,7 @@ function run(args: string[], env: Record<string, string> = {}) {
       PROD_ROOT_SSH_KEY: join(dir, "key"),
       PROD_DEPLOY_LOCAL_SSH: join(dir, "ssh"),
       PROD_DEPLOY_LOCAL_VERIFY: join(dir, "verify"),
+      PROD_DEPLOY_LOCAL_SPACE: join(dir, "space"),
       ...env,
     } as unknown as NodeJS.ProcessEnv,
   });
@@ -122,5 +133,41 @@ describe("prod-deploy-local.sh", () => {
     const r = run(["rollback", SHA], { VERIFY_RC: "3" });
     if (/Friday/.test(r.err)) return;
     expect(r.code).toBe(3);
+  });
+
+  describe("the Docker space check before a build", () => {
+    const head = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+    const withDocker = (env: Record<string, string> = {}) =>
+      run(["deploy", head], { PATH: `${join(dir, "bin")}:${process.env.PATH}`, TMPDIR: dir, ...env });
+
+    it("still low: exit 1 before any build, naming the untouched volumes", () => {
+      const r = withDocker({ SPACE_RC: "1" });
+      if (/Friday/.test(r.err)) return;
+      expect(r.code).toBe(1);
+      expect(r.err).toMatch(/still low.*volumes/);
+      expect(r.log).toContain("SPACE");
+      expect(r.log).not.toMatch(/DOCKER build/);
+      expect(r.log).not.toContain("ad-deploy-root");
+    });
+
+    it("unknown: a warning, then the build goes on", () => {
+      const r = withDocker({ SPACE_RC: "3" });
+      if (/Friday/.test(r.err)) return;
+      expect(r.err).toContain("warning: Docker's free space is unknown");
+      expect(r.log).toMatch(/SPACE[\s\S]*DOCKER build/);
+      expect(r.code).toBe(1); // the stubbed build fails
+    });
+
+    it("enough space: the check runs once, then the build", () => {
+      const r = withDocker();
+      if (/Friday/.test(r.err)) return;
+      expect(r.log.match(/^SPACE/gm)).toHaveLength(1);
+      expect(r.log).toMatch(/SPACE[\s\S]*DOCKER build/);
+    });
+
+    it("rollback builds nothing and runs no space check", () => {
+      const r = run(["rollback", SHA]);
+      expect(r.log).not.toContain("SPACE");
+    });
   });
 });
