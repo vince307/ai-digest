@@ -1,6 +1,6 @@
 # Handoff — `filters-prompts-model` (slice S-07)
 
-Written by the `/10x-plan` step: `plan.md` (6 phases, 32 Progress rows) and `plan-brief.md` exist, `change.md` is
+Written by the `/10x-plan` step: `plan.md` (6 phases, 31 Progress rows) and `plan-brief.md` exist, `change.md` is
 `planned`, the roadmap row S-07 is `planning`. The next agent must not get wrong: the preview gets its **own**
 single-attempt adapter (`src/core/settings/preview-agent.ts`), not `createAgentSummariser` (which retries and ignores
 `rate_limit_event`), and `settings.db` must be created only by a write operation after every refusal — never by a reader.
@@ -13,7 +13,7 @@ single-attempt adapter (`src/core/settings/preview-agent.ts`), not `createAgentS
 | Commits | 3 on top of `31add89`: change identity; research; `docs(filters-prompts-model): plan` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
-| `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
