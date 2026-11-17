@@ -1,0 +1,200 @@
+import type { query } from "@anthropic-ai/claude-agent-sdk";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetPortalLog } from "../portal/log";
+import { createChatAgent, childEnv } from "./agent";
+import { createE2eQuery } from "./e2e-query";
+import { chatQueryFor, fakeAccepted, resetQuerySourceLog } from "./query-source";
+
+let e2e: string;
+const lines: string[] = [];
+const log = (l: string) => lines.push(l);
+const sdk = { query: (() => ({}) as never) as unknown as typeof query };
+
+beforeEach(() => {
+  e2e = mkdtempSync(join(tmpdir(), "chat-qs-"));
+  mkdirSync(join(e2e, "root"));
+  lines.length = 0;
+  resetQuerySourceLog();
+  resetPortalLog();
+});
+afterEach(() => rmSync(e2e, { recursive: true, force: true }));
+
+const fakeEnv = (over: Record<string, string | undefined> = {}) => ({
+  AI_DIGEST_CHAT_FAKE: "1",
+  AI_DIGEST_E2E_DIR: e2e,
+  AI_DIGEST_ENGINE_ROOT: join(e2e, "root"),
+  ...over,
+});
+
+describe("chatQueryFor", () => {
+  it("accepts the fake only with the flag, the E2E dir and a root strictly inside it", () => {
+    expect(fakeAccepted(fakeEnv())).toBe(true);
+    expect(chatQueryFor(fakeEnv(), { log })?.mode).toBe("fake");
+    expect(lines).toEqual([]);
+  });
+
+  it("refuses the fake without AI_DIGEST_E2E_DIR and logs it once per process", () => {
+    const env = fakeEnv({ AI_DIGEST_E2E_DIR: undefined, CLAUDE_CODE_OAUTH_TOKEN: "t" });
+    expect(fakeAccepted(env)).toBe(false);
+    expect(chatQueryFor(env, { log })?.mode).toBe("sdk");
+    chatQueryFor(env, { log });
+    expect(lines).toEqual(["portal: chat_fake=refused"]);
+  });
+
+  it("refuses the fake without the flag value 1", () => {
+    expect(fakeAccepted(fakeEnv({ AI_DIGEST_CHAT_FAKE: "true" }))).toBe(false);
+    expect(fakeAccepted(fakeEnv({ AI_DIGEST_CHAT_FAKE: undefined }))).toBe(false);
+  });
+
+  it.each([
+    ["a root outside the E2E dir", () => join(tmpdir(), "elsewhere-root")],
+    ["a sibling sharing the prefix", (e: string) => `${e}-other`],
+    ["a dot-dot escape", (e: string) => join(e, "root", "..", "..", "x")],
+    ["the E2E dir itself", (e: string) => e],
+    ["a relative root", () => "root"],
+  ])("refuses the fake for %s", (_n, rootOf) => {
+    const env = fakeEnv({ AI_DIGEST_ENGINE_ROOT: rootOf(e2e) });
+    expect(fakeAccepted(env)).toBe(false);
+    expect(chatQueryFor(env, { log })).toBeNull();
+    expect(lines).toEqual(["portal: chat_fake=refused"]);
+  });
+
+  it("falls back to the AI_DIGEST_ROOT name for the root like the portal does", () => {
+    const env = fakeEnv({ AI_DIGEST_ENGINE_ROOT: undefined, AI_DIGEST_ROOT: join(e2e, "root") });
+    expect(fakeAccepted(env)).toBe(true);
+  });
+
+  it("chooses the SDK when only the token is present, loading it lazily", async () => {
+    const loadSdk = vi.fn(async () => sdk);
+    const src = chatQueryFor({ CLAUDE_CODE_OAUTH_TOKEN: "t" }, { loadSdk, log });
+    expect(src?.mode).toBe("sdk");
+    expect(loadSdk).not.toHaveBeenCalled();
+    expect(lines).toEqual([]);
+  });
+
+  it("returns null with no token and no accepted fake", () => {
+    expect(chatQueryFor({}, { log })).toBeNull();
+    expect(chatQueryFor({ CLAUDE_CODE_OAUTH_TOKEN: "  " }, { log })).toBeNull();
+  });
+});
+
+describe("createE2eQuery", () => {
+  type M = Record<string, unknown> & { rate_limit_info?: unknown };
+  async function collect(prompt: string, signal?: AbortSignal): Promise<M[]> {
+    const q = createE2eQuery({ delayMs: 0, now: () => new Date("2026-11-17T10:00:00.000Z") });
+    const out: M[] = [];
+    const ac = new AbortController();
+    signal?.addEventListener("abort", () => ac.abort());
+    for await (const m of q({ prompt, options: { abortController: ac } } as never) as AsyncIterable<M>) out.push(m);
+    return out;
+  }
+
+  it("yields init (no API key), 20 chunks of Polish text and a success result", async () => {
+    const msgs = await collect("Pytanie: Co to?");
+    expect(msgs[0]).toMatchObject({ type: "system", subtype: "init", apiKeySource: "none" });
+    // 20 text deltas plus the two usage events (message_start, message_delta) of usage metering.
+    const deltas = msgs.filter((m) => m.type === "stream_event" && (m.event as { type: string }).type === "content_block_delta");
+    expect(deltas).toHaveLength(20);
+    expect(msgs.at(-1)).toMatchObject({ type: "result", subtype: "success", is_error: false });
+  });
+
+  it("feeds the real adapter, which completes with the whole reply", async () => {
+    const q = createE2eQuery({ delayMs: 0 });
+    const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
+    const seen: string[] = [];
+    const out = await agent({ systemPrompt: "S", prompt: "Pytanie: Co to?", signal: new AbortController().signal, onDelta: (t) => seen.push(t) });
+    expect(out.kind).toBe("complete");
+    expect(seen).toHaveLength(20);
+    expect(out.text).toBe(seen.join(""));
+    expect(out.text.length).toBeGreaterThan(40);
+  });
+
+  it("[e2e:limit] yields a rejected rate_limit_event one hour ahead", async () => {
+    const msgs = await collect("Pytanie: proszę [e2e:limit]");
+    const ev = msgs.find((m) => m.type === "rate_limit_event");
+    expect(ev?.rate_limit_info).toMatchObject({ status: "rejected", resetsAt: Math.floor(new Date("2026-11-17T11:00:00.000Z").getTime() / 1000) });
+    const q = createE2eQuery({ delayMs: 0, now: () => new Date("2026-11-17T10:00:00.000Z") });
+    const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
+    const out = await agent({ systemPrompt: "S", prompt: "Pytanie: [e2e:limit]", signal: new AbortController().signal, onDelta: () => {} });
+    expect(out.kind).toBe("limit");
+  });
+
+  it("[e2e:warning] yields an allowed_warning event and the adapter still completes with the whole reply", async () => {
+    const msgs = await collect("Pytanie: [e2e:warning]");
+    expect(msgs.find((m) => m.type === "rate_limit_event")?.rate_limit_info).toMatchObject({ status: "allowed_warning" });
+    const q = createE2eQuery({ delayMs: 0 });
+    const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
+    const out = await agent({ systemPrompt: "S", prompt: "Pytanie: [e2e:warning]", signal: new AbortController().signal, onDelta: () => {} });
+    expect(out.kind).toBe("complete");
+    expect(out.limitWarning).toBe("five_hour");
+  });
+
+  it("[e2e:auth] yields a 401 result the adapter classifies as auth", async () => {
+    const q = createE2eQuery({ delayMs: 0 });
+    const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
+    const out = await agent({ systemPrompt: "S", prompt: "Pytanie: [e2e:auth]", signal: new AbortController().signal, onDelta: () => {} });
+    expect(out.kind).toBe("auth");
+  });
+
+  it("[e2e:error] yields an error result", async () => {
+    const msgs = await collect("Pytanie: [e2e:error]");
+    expect(msgs.at(-1)).toMatchObject({ type: "result", is_error: true });
+  });
+
+  it("only looks at the question, not at the history before it", async () => {
+    const msgs = await collect("Ty: stare [e2e:limit]\nClaude: ok\n\nPytanie: nowe");
+    expect(msgs.some((m) => m.type === "rate_limit_event")).toBe(false);
+  });
+
+  describe("share reply", () => {
+    const task = (lang: string) => `Tytuł: x\n\nWybrane odpowiedzi z rozmowy (dane):\n<odpowiedz>\nA\n</odpowiedz>\n\nZadanie: podsumowanie dla zespołu (${lang})`;
+    async function reply(prompt: string) {
+      const q = createE2eQuery({ delayMs: 0 });
+      const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
+      const seen: string[] = [];
+      const out = await agent({ systemPrompt: "S", prompt, signal: new AbortController().signal, onDelta: (t) => seen.push(t) });
+      return { out, seen };
+    }
+
+    it("answers the share task line with a subject line and four English sections, in chunks", async () => {
+      const { out, seen } = await reply(task("en"));
+      expect(out.kind).toBe("complete");
+      expect(seen.length).toBeGreaterThan(5);
+      expect(out.text.split("\n")[0]).toMatch(/^Subject: \S/);
+      for (const h of ["## Context", "## Key insight", "## How it applies", "## Next step"]) expect(out.text).toContain(h);
+    });
+
+    it("answers a Polish task line with the Polish headings and Temat is not needed", async () => {
+      const { out } = await reply(task("pl"));
+      for (const h of ["## Kontekst", "## Najważniejszy wniosek", "## Jak to zastosować", "## Następny krok"]) expect(out.text).toContain(h);
+    });
+
+    it("leaves the chat reply unchanged for a chat prompt", async () => {
+      const { out, seen } = await reply("Pytanie: Co to?");
+      expect(seen).toHaveLength(20);
+      expect(out.text).not.toContain("## Context");
+    });
+  });
+
+  it("stops when the abort signal fires", async () => {
+    const q = createE2eQuery({ delayMs: 20 });
+    const ac = new AbortController();
+    const it = (q({ prompt: "Pytanie: x", options: { abortController: ac } } as never) as AsyncIterable<M>)[Symbol.asyncIterator]();
+    await it.next();
+    ac.abort();
+    let n = 0;
+    await expect(
+      (async () => {
+        for (;;) {
+          const r = await it.next();
+          if (r.done) return;
+          n += 1;
+        }
+      })(),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(n).toBeLessThan(5);
+  });
+});

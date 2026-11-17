@@ -51,8 +51,17 @@ describe("deploy.yml triggers and top level", () => {
 });
 
 describe("deploy.yml gate", () => {
-  it("has exactly the jobs build, decide and deploy", () => {
-    expect(Object.keys(wf.jobs).sort()).toEqual(["build", "decide", "deploy"]);
+  it("has exactly the jobs build, decide, deploy and portal", () => {
+    expect(Object.keys(wf.jobs).sort()).toEqual(["build", "decide", "deploy", "portal"]);
+  });
+
+  it("the portal job runs only after a successful deploy and fails on a restarted portal that is not healthy", () => {
+    expect(wf.jobs.portal?.needs).toBe("deploy");
+    expect(wf.jobs.portal?.if).toBe("${{ needs.deploy.result == 'success' }}");
+    const run = steps("portal").map((s) => s.run ?? "").join("\n");
+    expect(run).toMatch(/portal=restarted health=healthy/);
+    expect(run).toMatch(/::error::portal restarted but not healthy/);
+    expect(run).toMatch(/::warning::no portal= line/);
   });
 
   it("both job ifs start with the DEPLOY_ENABLED variable and equal the pinned strings", () => {

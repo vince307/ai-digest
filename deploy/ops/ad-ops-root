@@ -196,10 +196,13 @@ die_probe() {
 PORTAL_UNIT="ai-digest-portal.service"
 PORTAL_CONTAINER="ai-digest-portal"
 
-# portal_state: read-only; prints the six portal lines. Every value is picked from a fixed set, never raw output.
+# portal_state: read-only; prints the six portal lines, then the five chat keys (`portal_chat=`, `portal_chat_reason=`,
+# `portal_chat_bin=`, `portal_chat_db=`, `portal_share_db=`). Every value is picked from a fixed set, never raw output.
 # portal_ready/portal_problems come from the portal's own readiness route read inside the container (no SMTP check), in
 # the vocabulary of the wrapper's check line (deploy/systemd/ai-digest-run.sh `portal_ready`); the two parsers are bound
-# by the shared fixtures in deploy/readiness-fixtures.ts (both test files loop over them).
+# by the shared fixtures in deploy/readiness-fixtures.ts (both test files loop over them). The chat keys come from the same
+# body, in the wrapper's vocabulary: a plain word (^[A-Za-z_]{1,32}$), `none` (no reason word) or `other` (anything
+# else), `unknown` when the line is absent, the readiness is unknown or there is no container.
 portal_state() {
   local out first enabled active tag="none" health="none" img
   out="$(run systemctl is-enabled "$PORTAL_UNIT" 2>&1 || true)"
@@ -233,17 +236,27 @@ portal_state() {
   echo "portal_active=$active"
   echo "portal_tag=$tag"
   local ready=unknown problems=unknown
+  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown
   if [[ "$tag" != none ]]; then
     portal_ready
+  fi
+  if [[ "$ready" == unknown ]]; then
+    chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown
   fi
   echo "portal_health=$health"
   echo "portal_ready=$ready"
   echo "portal_problems=$problems"
+  echo "portal_chat=$chat_mode"
+  echo "portal_chat_reason=$chat_reason"
+  echo "portal_chat_bin=$chat_bin"
+  echo "portal_chat_db=$chat_db"
+  echo "portal_share_db=$share_db"
 }
 
-# portal_ready: sets `ready` (yes|no|unknown|unsupported) and `problems` (none|unknown|a comma list) in portal_state's scope. Fixed
+# portal_ready: sets `ready` (yes|no|unknown|unsupported), `problems` (none|unknown|a comma list) and the five chat words in portal_state's scope. Fixed
 # argv, no caller input (the fetch prints `http=<status>` first; `unsupported` = http 401/404 and no `ready=` line, an
-# image without the route); only config names (^[A-Z][A-Z0-9_]*$) and `db=<code>` survive, any other text is dropped.
+# image without the route); only config names (^[A-Z][A-Z0-9_]*$) and `db=<code>` survive in `problems`, and only plain
+# words (^[A-Za-z_]{1,32}$, else `none`/`other`/`unknown`) in the chat words; any other text is dropped.
 portal_ready() {
   # shellcheck disable=SC2016 # JavaScript, not shell
   local js='fetch("http://127.0.0.1:3000/api/health/ready",{signal:AbortSignal.timeout(10000)}).then(r=>r.text().then(t=>process.stdout.write("http="+r.status+"\n"+t)),()=>process.exit(1))'
@@ -264,6 +277,20 @@ portal_ready() {
         item="${l#db=}"
         item="${item%% *}"
         if [[ "$item" != ok && "$item" =~ ^[A-Za-z_]{1,32}$ ]]; then names="${names:+$names,}db=$item"; fi
+        ;;
+      chat_db=* | share_db=*)
+        item="${l#*=}"
+        item="${item%% *}"
+        [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
+        if [[ "$l" == chat_db=* ]]; then chat_db="$item"; else share_db="$item"; fi
+        ;;
+      chat=*)
+        item="${l#chat=}"
+        item="${item%% *}"
+        [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
+        chat_mode="$item"
+        if [[ "$l" =~ \ reason=([A-Za-z_]{1,32})( |$) ]]; then chat_reason="${BASH_REMATCH[1]}"; else chat_reason=none; fi
+        if [[ "$l" =~ \ bin=([A-Za-z_]{1,32})( |$) ]]; then chat_bin="${BASH_REMATCH[1]}"; else chat_bin=unknown; fi
         ;;
     esac
   done <<<"$body"
@@ -320,11 +347,27 @@ cmd_runs() {
     printf 'timer=%s enabled=%s active=%s next=%s last=%s\n' "$t" "$en" "$ac" "$nx" "$lt" |
       tr -cd '[:print:]\n' | cut -c1-300
   done
-  run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null |
-    grep -E '^run: mode=(daily|friday|check|backup|alert) ' | tail -n 30 | tr -cd '[:print:]\n' | cut -c1-300 || true
+  # One journal read, then a tail per mode over the same 14 days (a busy daily mode must not push the rarer ones out),
+  # merged back in journal order. Fixed words and validated names only: no free text passes.
+  local jr spec m n
+  jr="$(run journalctl -t ai-digest-run --since -14d -o cat --no-pager 2>/dev/null || true)"
+  for spec in daily:20 check:14 friday:6 backup:8 alert:6; do
+    m="${spec%%:*}"
+    n="${spec##*:}"
+    grep -nE "^run: mode=${m} " <<<"$jr" | tail -n "$n" || true
+  done | sort -t: -k1,1n | cut -d: -f2- | tr -cd '[:print:]\n' | cut -c1-300 || true
+  # The portal tag: fixed heads only. A ` | <tail>` stays only as an error name with an optional upper-case code
+  # (`describeDbError` shape), else it is cut; `docker:` keeps its text up to the next colon; a ` ⨯ ` Next.js error line
+  # keeps only the error name. The final filter keeps printable ASCII plus the bytes of ⨯ (E2 A8 AF) and nothing else.
   run journalctl -t ai-digest-portal --since -14d -o cat --no-pager 2>/dev/null |
-    grep -E '^portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|session_check|logout)' |
-    sed 's/ |.*$//' | tr -cd '[:print:]\n' | cut -c1-300 | tail -n 20 || true
+    sed -nE '
+      /^ ⨯ /{s/^ ⨯ ([A-Za-z][A-Za-z0-9_]{0,40}).*$/ ⨯ \1/p;d;}
+      /^docker:/{s/^(docker:[^:]*):.*$/\1/p;d;}
+      /^(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|chat_turn=|chat_db=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|usage_db=|request_error|session_check|logout)|run: mode=portal )/{
+        /^[^|]* \| [A-Za-z][A-Za-z0-9_]{0,40}( [A-Z][A-Z0-9_]{0,40})?$/!s/ \|.*$//
+        p
+      }' |
+    LC_ALL=C tr -cd '[:print:]\342\250\257\n' | LC_ALL=C cut -c1-300 | tail -n 20 || true
   # The pull account's result lines (deploy/ops/ad-backup `note`): fixed words, validated names and integers only; a
   # `rejected …` line carries client text and is never matched.
   run journalctl -t ad-backup --since -14d -o cat --no-pager 2>/dev/null |

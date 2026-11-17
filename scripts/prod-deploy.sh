@@ -58,6 +58,16 @@ deploy_job_ok() {
   [[ "$job" == success ]]
 }
 
+# deployed_line <run id> <conclusion>: a run that failed after its `deploy` job succeeded (the `portal` job, `decide`)
+# still put <sha> on the server, so it is verified like a green one; the extra words tell the maintainer why the run is red.
+deployed_line() {
+  if [[ "$2" == failure ]]; then
+    echo "prod-deploy: run $1 deployed $sha; a later job failed"
+  else
+    echo "prod-deploy: run $1 deployed $sha"
+  fi
+}
+
 verify() {
   local rc=0
   "$VERIFY" "$sha" || rc=$?
@@ -75,11 +85,12 @@ if [[ "$mode" == wait ]]; then
       [[ -n "$id" ]] || continue
       if [[ "$status" != completed ]]; then
         pending=1
-      elif [[ "$conclusion" == success ]]; then
+      elif [[ "$conclusion" == success || "$conclusion" == failure ]]; then
         if deploy_job_ok "$id"; then
-          echo "prod-deploy: run $id deployed $sha"
+          deployed_line "$id" "$conclusion"
           verify
         fi
+        [[ "$conclusion" == success ]] || failed="$id ($conclusion)"
       elif [[ "$conclusion" != skipped ]]; then
         failed="$id ($conclusion)"
       fi
@@ -104,8 +115,8 @@ while ((SECONDS < deadline)); do
   if [[ -n "$line" ]]; then
     IFS=$'\t' read -r id status conclusion _ <<<"$line"
     if [[ "$status" == completed ]]; then
-      if [[ "$conclusion" == success ]] && deploy_job_ok "$id"; then
-        echo "prod-deploy: run $id deployed $sha"
+      if [[ "$conclusion" == success || "$conclusion" == failure ]] && deploy_job_ok "$id"; then
+        deployed_line "$id" "$conclusion"
         verify
       fi
       echo "prod-deploy: Deploy run $id ($conclusion) did not deploy $sha" >&2

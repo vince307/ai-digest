@@ -1,0 +1,158 @@
+import { loadSources, sourcesFailureWord } from "../../core/config/sources";
+import { listPreviewCandidates } from "../../core/db/item-browse";
+import { engineMigrationsDir } from "../../core/db/open";
+import { readOnlyHandle, withReadPass } from "../../core/db/read-only";
+import { readSettingsState, type SettingsState } from "../../core/db/settings";
+import { totalsSince, withUsageRead } from "../../core/db/usage";
+import { engineDbPath, resolveSources } from "../../core/paths";
+import { portalLog, type LogDeps } from "../../core/portal/log";
+import { imagePrompt } from "../../core/settings/defaults";
+import { DEFAULT_MODEL, PROMPT_KINDS, SUMMARY_MODELS, type PromptKind } from "../../core/settings/models";
+import { HISTORY_CAP, MAX_PROMPT_CHARS } from "../../core/settings/operations";
+import { POOL_BOUNDS, POOL_DEFAULTS, readPoolSizes } from "../../core/settings/pool";
+import { FILTER_BOUNDS } from "../../core/sources/operations";
+import { engineRoot } from "../../core/status/engine-root";
+import { formatWarsaw } from "../../core/status/format";
+import { warsawMidnight } from "../../core/usage/warsaw-day";
+import type { FiltersView, ModelView, PoolView, PromptView, SettingsPageView } from "./types";
+
+type Env = Record<string, string | undefined>;
+
+const CANDIDATES = 20;
+const BOUNDS = {
+  minDurationSec: [FILTER_BOUNDS.minDurationSec.min, FILTER_BOUNDS.minDurationSec.max],
+  maxAgeDays: [FILTER_BOUNDS.maxAgeDays.min, FILTER_BOUNDS.maxAgeDays.max],
+} as FiltersView["bounds"];
+
+function filtersView(env: Env, log?: LogDeps): FiltersView {
+  const root = engineRoot(env);
+  const fallback: FiltersView = { state: "unavailable", minDurationSec: 0, maxAgeDays: 0, bounds: BOUNDS };
+  if (root === null) return fallback;
+  try {
+    const f = loadSources(resolveSources(root).path).filters;
+    return { state: "ok", minDurationSec: f.min_duration_sec, maxAgeDays: f.max_age_days, bounds: BOUNDS };
+  } catch (e) {
+    portalLog("settings_db=sources", { detail: `cause=${sourcesFailureWord(e)}` }, log);
+    return fallback;
+  }
+}
+
+const POOL_VIEW_BOUNDS = {
+  thread: [POOL_BOUNDS.thread.min, POOL_BOUNDS.thread.max],
+  day: [POOL_BOUNDS.day.min, POOL_BOUNDS.day.max],
+} as PoolView["bounds"];
+
+/** The pool sizes (`settings.db`, fail closed to „niedostępne”) and today's use (`usage.db`, `null` when unreadable). */
+function poolView(env: Env, now: Date): PoolView {
+  let sizes: ReturnType<typeof readPoolSizes>;
+  try {
+    sizes = readPoolSizes(env);
+  } catch {
+    // `settingsProps` already journaled the store's state (`settings_db=too_new|unreadable`) once.
+    return {
+      state: "unavailable",
+      thread: POOL_DEFAULTS.thread,
+      day: POOL_DEFAULTS.day,
+      source: "default",
+      bounds: POOL_VIEW_BOUNDS,
+      today: null,
+    };
+  }
+  let today: PoolView["today"] = null;
+  try {
+    const read = withUsageRead(env, (db) => totalsSince(db, warsawMidnight(now), ["chat", "share", "preview"]));
+    if (read.ok)
+      today = {
+        tokens: read.value.tokens,
+        costUsd: read.value.costUsd,
+        calls: read.value.calls,
+        unmeasured: read.value.unmeasured,
+      };
+    else if (read.state === "none") today = { tokens: 0, costUsd: 0, calls: 0, unmeasured: 0 };
+  } catch {
+    today = null;
+  }
+  return { state: "ok", thread: sizes.thread, day: sizes.day, source: sizes.source, bounds: POOL_VIEW_BOUNDS, today };
+}
+
+function modelView(state: SettingsState): ModelView {
+  const options = SUMMARY_MODELS.map((id) => ({ id, isDefault: id === DEFAULT_MODEL }));
+  if (state.state === "ok") {
+    return { state: "ok", current: state.model, source: state.modelSource, options };
+  }
+  if (state.state === "absent") return { state: "ok", current: DEFAULT_MODEL, source: "image", options };
+  return { state: "unavailable", current: DEFAULT_MODEL, source: "image", options };
+}
+
+/** Accepted items a preview can run on, per kind; an unreadable engine database empties the pickers only. */
+function candidatesFor(env: Env, log?: LogDeps): Record<PromptKind, { id: string; title: string }[]> {
+  const empty = { summarise: [], "summarise-post": [] };
+  const root = engineRoot(env);
+  if (root === null) return empty;
+  const handle = readOnlyHandle(engineDbPath(root), engineMigrationsDir, { env });
+  if (!handle.ok) return empty;
+  const pass = withReadPass(
+    handle,
+    (db) => ({
+      summarise: listPreviewCandidates(db, "video", CANDIDATES).map(({ id, title }) => ({ id, title })),
+      "summarise-post": listPreviewCandidates(db, "post", CANDIDATES).map(({ id, title }) => ({ id, title })),
+    }),
+    { log },
+  );
+  return pass.ok ? pass.value : empty;
+}
+
+function promptView(
+  kind: PromptKind,
+  state: SettingsState,
+  candidates: { id: string; title: string }[],
+  model: string,
+): PromptView {
+  const base = { kind, maxChars: MAX_PROMPT_CHARS, candidates, model, models: [...SUMMARY_MODELS] };
+  if (state.state === "too_new" || state.state === "unreadable") {
+    return { ...base, state: "unavailable", text: "", activeId: "default", versions: [] };
+  }
+  const activeId = state.state === "ok" ? state.active[kind] : "default";
+  const versions = state.state === "ok" ? state.versions[kind] : [];
+  const active = activeId === "default" ? undefined : versions.find((v) => v.id === activeId);
+  // A pointer to a pruned version reads as the default, like the engine does.
+  const effectiveId = active ? activeId : "default";
+  let text: string;
+  try {
+    text = active ? active.text : imagePrompt(kind).text;
+  } catch (e) {
+    portalLog("settings_db=default_prompt", { error: e });
+    return { ...base, state: "unavailable", text: "", activeId: "default", versions: [] };
+  }
+  return {
+    ...base,
+    state: "ok",
+    text,
+    activeId: effectiveId,
+    versions: versions.slice(0, HISTORY_CAP).map((v) => ({
+      id: v.id,
+      createdAt: formatWarsaw(v.createdAt),
+      origin: v.origin,
+      restoredFrom: v.restoredFrom,
+      active: v.id === effectiveId,
+    })),
+  };
+}
+
+/**
+ * Everything `/settings` shows, from one request-time pass: the filters from the effective sources file, the model and
+ * the prompts from `settings.db`, the preview candidates from the engine database (read-only). Each section degrades to
+ * „niedostępne” on its own fault (one `settings_db=<word>` line); nothing here throws.
+ */
+export function settingsProps(env: Env, log?: LogDeps, now: Date = new Date()): SettingsPageView {
+  const state = readSettingsState(env);
+  if (state.state === "too_new" || state.state === "unreadable") portalLog(`settings_db=${state.state}`, {}, log);
+  const model = modelView(state);
+  const candidates = candidatesFor(env, log);
+  return {
+    filters: filtersView(env, log),
+    model,
+    prompts: PROMPT_KINDS.map((kind) => promptView(kind, state, candidates[kind], model.current)),
+    pool: poolView(env, now),
+  };
+}

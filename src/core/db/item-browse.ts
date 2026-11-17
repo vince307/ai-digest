@@ -53,3 +53,28 @@ export function createItemBrowseStore(db: Db): ItemBrowseStore {
     weeks: () => weeks.all() as { week: string; count: number }[],
   };
 }
+
+export interface PreviewCandidate {
+  id: string;
+  title: string;
+  publishedAt: string;
+}
+
+/**
+ * Items a prompt preview can run on: accepted items of the kind with an `ok` transcript (video) or a stored post text
+ * (post), newest first. Never a transcript or a text, never a write (S-07 picker).
+ */
+export function listPreviewCandidates(db: Db, kind: "video" | "post", limit: number): PreviewCandidate[] {
+  const cap = Math.max(1, Math.min(100, Math.trunc(limit)));
+  const sql =
+    kind === "video"
+      ? `SELECT i.id, i.title, i.published_at AS publishedAt FROM items i
+         JOIN transcripts t ON t.item_id = i.id AND t.status = 'ok'
+         WHERE i.filter_status = 'accepted' AND i.kind = 'video'
+         ORDER BY i.published_at DESC, i.id LIMIT ?`
+      : `SELECT i.id, i.title, i.published_at AS publishedAt FROM items i
+         JOIN post_texts p ON p.item_id = i.id
+         WHERE i.filter_status = 'accepted' AND i.kind = 'post'
+         ORDER BY i.published_at DESC, i.id LIMIT ?`;
+  return db.prepare(sql).all(cap) as PreviewCandidate[];
+}

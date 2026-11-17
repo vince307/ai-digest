@@ -21,3 +21,18 @@ From impl-review (2026-11-14):
    Trigger: the owner reviews the transcript-state copy (row 5.9), or the next change to `item-detail.tsx`.
 8. `src/core/status/items.ts` `yamlSources` returns `[]` for an unreadable `sources.yaml` without a `portalLog` line (the source select falls back to item-derived sources silently).
    Trigger: the next change to `src/core/status/items.ts`, or the owner reports a missing source in the select.
+
+## Added by the owner session (2026-11-14)
+
+9. „Wyloguj” always visible on a narrow screen: at 400 px it sits off-screen in the scrolling nav row (visual V3; S-02
+   V3 clips the focus outline in the same row). Keep the sign-out outside the scrolling part (an icon or a second line);
+   the nav will grow with S-04–S-07.
+   Trigger: the next slice that adds a nav link (S-04), or the audit fix slice if it touches the portal UI.
+10. Double rules where two bordered blocks meet (S-02 V4: run list above the counts; S-03 V4: summary failure above the
+    transcript, last row above the pager): drop one rule at each junction.
+    Trigger: the same slice as item 9.
+11. Run line shows the English mode word after the Polish kind („Dzienny daily”, S-02 V5): show the Polish word only.
+    Trigger: the same slice as item 9.
+12. A removed source shows its raw channel id („UCe2egone…”) in the list and the source select: show „Usunięte źródło”
+    (the id at most in a `title`).
+    Trigger: the same slice as item 9.

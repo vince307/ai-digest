@@ -1,4 +1,6 @@
 # Sources for the weekly AI digest. Edit freely.
+# This is the development/test list and the seed of a fresh root; production's store is <root>/data/sources.yaml
+# on the server (written by the portal and add-source/remove-source).
 youtube:
   - handle: "@IndyDevDan"
   - handle: "@mattpocockuk"

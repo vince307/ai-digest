@@ -94,7 +94,7 @@ grep -q "probe-transcripts" <<<"$help_out" || fail "ad-ops: help output: $help_o
 status_out="$(as_ops status 2>&1)" || fail "ad-ops: status failed: $status_out"
 grep -qx 'app_tag=none' <<<"$status_out" || fail "ad-ops: status: $status_out"
 grep -qx 'image_present=unknown' <<<"$status_out" || fail "ad-ops: status: $status_out"
-for key in portal portal_active portal_tag portal_health portal_ready portal_problems; do
+for key in portal portal_active portal_tag portal_health portal_ready portal_problems portal_chat portal_chat_reason portal_chat_bin portal_chat_db portal_share_db; do
   grep -qE "^${key}=[a-z0-9-]+$" <<<"$status_out" || fail "ad-ops: status has no ${key} line: $status_out"
 done
 
@@ -335,6 +335,20 @@ code=0
 as_ops "runs x" >/dev/null 2>&1 || code=$?
 [[ "$code" == 2 ]] || fail "ad-ops: 'runs x' not rejected (exit $code)"
 pass "ad-ops runs through the forced command: timers unknown without systemd, arguments rejected"
+
+# Deploy history seed: absent without deploy.env; seeded PREV_TAG then APP_TAG from a deploy.env carrying both.
+[[ ! -e /opt/ai-digest/deploy-history ]] || fail "deploy-history exists before any deploy.env"
+seed_prev="$(printf 'b%.0s' $(seq 1 40))"
+seed_app="$(printf 'c%.0s' $(seq 1 40))"
+printf 'FOO=1\nAPP_TAG=%s\nPREV_TAG=%s\n' "$seed_app" "$seed_prev" >/opt/ai-digest/deploy.env
+seeded="$(bash "$INSTALL_SH" 2>&1)" || fail "seeding run failed: $seeded"
+grep -q "changed: /opt/ai-digest/deploy-history" <<<"$seeded" || fail "seeding run did not report the history: $seeded"
+[[ "$(stat -c '%a %U:%G' /opt/ai-digest/deploy-history)" == "644 root:root" ]] || fail "deploy-history mode/owner"
+[[ "$(wc -l </opt/ai-digest/deploy-history)" == 2 ]] || fail "deploy-history is not two lines: $(cat /opt/ai-digest/deploy-history)"
+[[ "$(sed -n 1p /opt/ai-digest/deploy-history | cut -d' ' -f2)" == "$seed_prev" ]] || fail "deploy-history line 1 is not PREV_TAG"
+[[ "$(sed -n 2p /opt/ai-digest/deploy-history | cut -d' ' -f2)" == "$seed_app" ]] || fail "deploy-history line 2 is not APP_TAG"
+grep -Eq '^[0-9]{1,12} [0-9a-f]{40}$' /opt/ai-digest/deploy-history || fail "deploy-history line format"
+pass "deploy-history seeded once: PREV_TAG then APP_TAG"
 
 second="$(bash "$INSTALL_SH" 2>&1)" || fail "second run failed: $second"
 grep -q "changed:" <<<"$second" && fail "second run changed something: $second"

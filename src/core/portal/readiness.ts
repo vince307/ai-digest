@@ -1,5 +1,14 @@
 import { probePortalDb } from "../db/portal-auth";
-import { isBusyCode } from "../db/read-only";
+import { existsSync } from "node:fs";
+import { chatDbPath, chatMigrationsDir } from "../db/chat";
+import { engineMigrationsDir } from "../db/open";
+import { isBusyCode, openReadOnly, readOnlyHandle, withReadPass } from "../db/read-only";
+import { shareDbPath, shareMigrationsDir } from "../db/share";
+import { usageDbPath, usageMigrationsDir } from "../db/usage";
+import { runsDbPath, runsMigrationsDir } from "../db/runs";
+import { engineDbPath } from "../paths";
+import { chatMode } from "../chat/guards";
+import { engineRoot } from "../status/engine-root";
 import { createTransport, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
 
@@ -12,6 +21,18 @@ export interface ReadinessDeps {
     extra: { socketTimeout?: number; connectionTimeout?: number; greetingTimeout?: number },
   ) => MailTransport;
   now?: () => Date;
+  /** Probes `<root>/data/ai-digest.db` read-only; throws on any failure. */
+  probeEngineDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/runs.db` read-only; throws on any failure. */
+  probeRunsDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/chat.db` (present) read-only; throws on any failure. */
+  probeChatDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/share.db` (present) read-only; throws on any failure. */
+  probeShareDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/usage.db` (present) read-only; throws on any failure. */
+  probeUsageDb?: (root: string) => { version: number; target: number };
+  /** The resolved Claude CLI for the `chat=` line (null: missing); defaults to the real resolution. */
+  claudeExecutable?: string | null;
 }
 
 export interface Readiness {
@@ -20,7 +41,7 @@ export interface Readiness {
 }
 
 const SMTP_CACHE_MS = 10 * 60_000;
-const DB_CODES = new Set(["DB_TOO_NEW", "MIGRATION_GAP", "MIGRATION_NAME", "MIGRATIONS_MISSING", "MIGRATION_FAILED"]);
+const DB_CODES = new Set(["DB_TOO_NEW", "DB_TOO_OLD", "MIGRATION_GAP", "MIGRATION_NAME", "MIGRATIONS_MISSING", "MIGRATION_FAILED"]);
 const CODE = /^[A-Z][A-Z0-9_]{0,40}$/;
 const FS_CODE = /^E[A-Z]{2,15}$/;
 const NODE_CODE = /^ERR_[A-Z_]{1,28}$/;
@@ -41,6 +62,97 @@ function dbWord(e: unknown): string {
   if (isBusyCode(code)) return "busy";
   if (DB_CODES.has(code) || code.startsWith("SQLITE_") || FS_CODE.test(code) || NODE_CODE.test(code)) return code;
   return "other";
+}
+
+/** A trivial read pass through the read-only opener, so a version mismatch surfaces as `DB_TOO_NEW`/`DB_TOO_OLD`. */
+function probeReadOnly(path: string, migrationsDir: string): { version: number; target: number } {
+  const handle = readOnlyHandle(path, migrationsDir);
+  if (!handle.ok) throw Object.assign(new Error("read-only open failed"), { code: handle.code });
+  const pass = withReadPass(handle, (db) => db.pragma("user_version", { simple: true }) as number);
+  if (!pass.ok) throw Object.assign(new Error("read-only pass failed"), { code: pass.code });
+  return { version: pass.value, target: handle.expected };
+}
+
+/** The informational `engine_db=` and `runs_db=` lines: never part of `ready`, never throw. */
+function engineLines(env: Env, deps: ReadinessDeps): string[] {
+  const root = engineRoot(env);
+  if (!root) return ["engine_db=not_configured", "runs_db=not_configured"];
+  const word = (name: string, probe: () => { version: number; target: number }): string => {
+    try {
+      const { version, target } = probe();
+      return `${name}=ok version=${version}/${target}`;
+    } catch (e) {
+      return `${name}=${dbWord(e)}`;
+    }
+  };
+  const engine = word("engine_db", () =>
+    (deps.probeEngineDb ?? ((r) => probeReadOnly(engineDbPath(r), engineMigrationsDir)))(root),
+  );
+  let runs: string;
+  try {
+    runs = !deps.probeRunsDb && !existsSync(runsDbPath(root))
+      ? "runs_db=missing"
+      : word("runs_db", () => (deps.probeRunsDb ?? ((r) => probeReadOnly(runsDbPath(r), runsMigrationsDir)))(root));
+  } catch {
+    runs = "runs_db=other";
+  }
+  return [engine, runs];
+}
+
+/**
+ * The informational `chat_db=`, `share_db=` and `usage_db=` lines: `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
+ * or a db word. One uncached read-only open per call, closed in `finally` (the stores hold their own read-write handle).
+ * Never part of `ready`, never throw.
+ */
+function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
+  const root = engineRoot(env);
+  const line = (
+    name: string,
+    path: (e: Env) => string | null,
+    dir: string,
+    probe: ((r: string) => { version: number; target: number }) | undefined,
+  ): string => {
+    try {
+      if (!root) return `${name}=not_configured`;
+      if (probe) {
+        const { version, target } = probe(root);
+        return `${name}=ok version=${version}/${target}`;
+      }
+      const file = path(env);
+      if (file === null || !existsSync(file)) return `${name}=absent`;
+      const opened = openReadOnly(file, dir);
+      if (!opened.ok) return `${name}=${dbWord({ code: opened.code })}`;
+      try {
+        const version = opened.db.pragma("user_version", { simple: true }) as number;
+        return `${name}=ok version=${version}/${version}`;
+      } finally {
+        opened.db.close();
+      }
+    } catch (e) {
+      return `${name}=${dbWord(e)}`;
+    }
+  };
+  return [
+    line("chat_db", chatDbPath, chatMigrationsDir, deps.probeChatDb),
+    line("share_db", shareDbPath, shareMigrationsDir, deps.probeShareDb),
+    line("usage_db", usageDbPath, usageMigrationsDir, deps.probeUsageDb),
+  ];
+}
+
+/** The informational `chat=` line: from the configuration only, never part of `ready`, never throws. */
+function chatLine(env: Env, deps: ReadinessDeps): string {
+  try {
+    const m = chatMode(env, { claudeExecutable: deps.claudeExecutable });
+    return `chat=${m.mode}${m.reason ? ` reason=${m.reason}` : ""} bin=${m.bin}`;
+  } catch {
+    // An unexpected throw names neither a missing token nor a missing binary (`bin=missing` would raise `chat-config`).
+    return "chat=disabled reason=error bin=unknown";
+  }
+}
+
+/** The informational `sources_channels=` line: whether adding a channel is possible (the key is set), never its value. */
+function sourcesChannelsLine(env: Env): string {
+  return `sources_channels=${env.YOUTUBE_API_KEY?.trim() ? "enabled" : "disabled"}`;
 }
 
 function checkDb(env: Env, deps: ReadinessDeps): { ok: boolean; line: string } {
@@ -109,5 +221,5 @@ export async function checkReadiness(env: Env, opts: { smtp: boolean }, deps: Re
   if (opts.smtp && portal.ok && configOk) smtp = await smtpVerdict(portal.config.transport, deps);
 
   const ready = configOk && db.ok && smtp.ok;
-  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line] };
+  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps), ...optionalStoreLines(env, deps), chatLine(env, deps), sourcesChannelsLine(env)] };
 }

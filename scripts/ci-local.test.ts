@@ -85,6 +85,15 @@ esac
 exit 0
 `;
 
+// The space check (scripts/docker-space.sh, tested on its own) is replaced through CI_LOCAL_SPACE: it marks its place
+// in the docker call log, keeps the lock record it saw and exits with space-rc (0 by default).
+const SPACE_STUB = `#!/bin/bash
+echo "SPACE-CHECK $*" >>"$STUB_DIR/docker-calls"
+cp "$CI_LOCAL_LOCK/pid" "$STUB_DIR/space-lock-seen" 2>/dev/null
+echo "docker-space: free_gb=50 min_gb=10 action=none freed_gb=0"
+exit "$(cat "$STUB_DIR/space-rc" 2>/dev/null || echo 0)"
+`;
+
 let root: string; // fixture repo (holds a copy of the script)
 let stub: string;
 let home: string;
@@ -120,7 +129,7 @@ beforeEach(() => {
     join(root, "scripts/image-smoke.sh"),
     '#!/bin/bash\ndocker run --rm --entrypoint yt-dlp "$1" --version || exit 1\necho "ALL PASSED"\n',
   );
-  for (const [name, body] of [["docker", DOCKER_STUB], ["gh", GH_STUB]] as const) {
+  for (const [name, body] of [["docker", DOCKER_STUB], ["gh", GH_STUB], ["space", SPACE_STUB]] as const) {
     writeFileSync(join(stub, name), body);
     chmodSync(join(stub, name), 0o755);
   }
@@ -144,6 +153,7 @@ function runEnv(opts: Opts = {}) {
     GH: join(stub, "gh"),
     CI_LOCAL_DIR: join(stub, "logs"),
     CI_LOCAL_LOCK: join(stub, "lock"),
+    CI_LOCAL_SPACE: join(stub, "space"),
     STUB_DIR: stub,
     STUB_FAIL_JOBS: "",
     ...opts.env,
@@ -493,6 +503,35 @@ describe("jobs ops-check and image", () => {
     expect(run(["--no-status", "--jobs", "ops-check", sha]).code).toBe(0);
     expect(run(["--log", sha]).out.trim().split("\n")).toHaveLength(1);
     expect(calls().some((l) => l.startsWith("buildx") || l.includes("-gate "))).toBe(false);
+  });
+});
+
+describe("docker space check", () => {
+  it("runs once under the lock, after the stale sweep and before the first job", () => {
+    expect(run(["--no-status", sha]).code).toBe(0);
+    const c = calls();
+    const space = c.findIndex((l) => l.startsWith("SPACE-CHECK"));
+    expect(c.filter((l) => l.startsWith("SPACE-CHECK"))).toHaveLength(1);
+    expect(space).toBeGreaterThan(c.indexOf("images --filter reference=ad-ci-app:* --format {{.Repository}}:{{.Tag}}"));
+    expect(space).toBeLessThan(c.findIndex((l) => l.startsWith("exec") || l.startsWith("run ")));
+    expect(read("space-lock-seen").trim()).toMatch(new RegExp(`^\\d+ ${sha} `));
+  });
+
+  it("still low after pruning: infrastructure (exit 3), no job runs, the message names the untouched volumes", () => {
+    writeFileSync(join(stub, "space-rc"), "1");
+    const r = run([sha]);
+    expect(r.code).toBe(3);
+    expect(r.err).toMatch(/still low.*volumes/);
+    expect(calls().some((l) => l.startsWith("exec") || l.startsWith("buildx"))).toBe(false);
+    expect(statuses().at(-1)).toMatch(/^error\|ci-local\|error: .*still low/);
+    expect(existsSync(join(stub, "lock"))).toBe(false);
+  });
+
+  it("space unknown: a warning, and the run goes on", () => {
+    writeFileSync(join(stub, "space-rc"), "3");
+    const r = run(["--no-status", sha]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("warning: Docker's free space is unknown");
   });
 });
 

@@ -1,0 +1,17 @@
+// The portal's one public-page rule: a logged-out GET or HEAD of exactly "/"
+// is answered by the static landing, rewritten to LANDING_PATH by the proxy.
+// Methods arrive upper-case from Next and are not normalised here.
+export const LANDING_PATH = "/landing";
+
+// Next runs the proxy again on the rewrite target (measured in the Phase 2 smoke: without this the rewritten request
+// was redirected to /login), so the rewrite marks its request and only a marked request reaches LANDING_PATH. A direct
+// GET /landing carries no mark and stays gated; a client that sends the header gets the same data-free page.
+export const LANDING_HEADER = "x-ai-digest-landing";
+
+export function landingRewrite(
+  pathname: string,
+  method: string,
+  signedIn: boolean,
+): boolean {
+  return !signedIn && pathname === "/" && (method === "GET" || method === "HEAD");
+}

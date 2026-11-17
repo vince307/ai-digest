@@ -81,3 +81,22 @@ test("dashboard-matches-engine: waiting and digest counts equal what the engine'
   await expect(main).toContainText(`${e.waitingVideos} czeka na transkrypt`);
   await expect(main).toContainText(`${e.waitingForSummary} czeka na streszczenie`);
 });
+
+test("usage-metering: the dashboard has the „Zużycie Claude” card with the not-a-bill note and the no-model sentence", async ({ page }) => {
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Zużycie Claude" });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("nie rachunek");
+  await expect(card).toContainText("nie wywołują modelu");
+});
+
+test("dashboard-matches-engine (#1): a stopped run record is marked stale", async ({ page }) => {
+  // The seed ends the Piątkowy run 9 days ago (limit 8 days); Dzienny and Kontrola ended hours or minutes ago.
+  await page.goto("/");
+  const runs = page.getByRole("status", { name: "Ostatnie przebiegi" });
+  await expect(runs).toBeVisible();
+  const stale = "Brak nowszego przebiegu";
+  await expect(runs.getByRole("listitem").filter({ hasText: "Piątkowy" })).toContainText(stale);
+  await expect(runs.getByRole("listitem").filter({ hasText: "Dzienny" })).not.toContainText(stale);
+  await expect(runs.getByRole("listitem").filter({ hasText: "Kontrola" })).not.toContainText(stale);
+});

@@ -436,6 +436,28 @@ if ((units_changed == 1)); then
 fi
 log "note: timers are not enabled; enable them with the commands in deploy/README.md § 15"
 
+# --- Deploy history seed: only when the file is absent and deploy.env holds a valid tag ---------------------------------
+# The Friday check compares production with the newest sha ever deployed. Seed PREV_TAG (the rollback target) first and
+# APP_TAG (the head) second, so a later rollback cannot append PREV_TAG as "newest". Reinstall only after a verified
+# forward deploy (deploy/README.md § 15). deploy.env is parsed, never sourced.
+HISTORY_FILE="$APP_DIR/deploy-history"
+if [[ ! -e "$HISTORY_FILE" && -f "$APP_DIR/deploy.env" ]]; then
+  seed_app="$(sed -n 's/^[[:space:]]*APP_TAG=//p' "$APP_DIR/deploy.env" | tail -n 1)"
+  seed_prev="$(sed -n 's/^[[:space:]]*PREV_TAG=//p' "$APP_DIR/deploy.env" | tail -n 1)"
+  seed_now="$(date +%s)"
+  : >"$tmp_dir/deploy-history"
+  if [[ "$seed_prev" =~ ^[0-9a-f]{40}$ && "$seed_prev" != "$seed_app" ]]; then
+    echo "$seed_now $seed_prev" >>"$tmp_dir/deploy-history"
+  fi
+  if [[ "$seed_app" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "$seed_now $seed_app" >>"$tmp_dir/deploy-history"
+  fi
+  if [[ -s "$tmp_dir/deploy-history" ]]; then
+    install -o root -g root -m 644 "$tmp_dir/deploy-history" "$HISTORY_FILE" || die "install $HISTORY_FILE failed"
+    changed "$HISTORY_FILE (seeded from deploy.env)"
+  fi
+fi
+
 if [[ ! -s "$ops_home/.ssh/authorized_keys" ]]; then
   log "note: $ops_home/.ssh/authorized_keys is empty; add the agent key with restrict,command=\"$SBIN/ad-ops\" (deploy/README.md § 4)"
 fi

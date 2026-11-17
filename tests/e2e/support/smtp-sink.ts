@@ -4,6 +4,7 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SMTPServer } from "smtp-server";
+import { SINK_REJECT_ADDRESS } from "./seed-constants";
 
 const port = Number(process.argv[2]);
 const dir = process.env.AI_DIGEST_E2E_DIR;
@@ -20,6 +21,13 @@ const server = new SMTPServer({
   authOptional: false,
   onAuth(_auth, _session, callback) {
     callback(null, { user: "e2e" });
+  },
+  // One marker address is refused per recipient (550), so a send to it and another address is a partial send.
+  onRcptTo(address, _session, callback) {
+    if (address.address.toLowerCase() === SINK_REJECT_ADDRESS) {
+      return callback(Object.assign(new Error("550 5.1.1 recipient rejected (e2e sink)"), { responseCode: 550 }));
+    }
+    callback();
   },
   onData(stream, _session, callback) {
     const chunks: Buffer[] = [];

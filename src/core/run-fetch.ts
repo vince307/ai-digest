@@ -1,4 +1,4 @@
-import { engineDbPath } from "./paths";
+import { engineDbPath, resolveSources } from "./paths";
 import { join } from "node:path";
 import { fatalLine } from "./fatal";
 import { collectBlogs, type BlogReport } from "./collect-blogs";
@@ -41,7 +41,7 @@ export async function runFetch(deps: RunFetchDeps): Promise<number> {
   let recordError: unknown = null;
   try {
     // Config and key are checked before the database is touched: a keyless run has no side effects.
-    const sources = loadSources(join(deps.root, "sources.yaml"));
+    const sources = loadSources(resolveSources(deps.root).path);
     const apiKey = deps.env.YOUTUBE_API_KEY?.trim();
     if (!apiKey) {
       deps.err("YOUTUBE_API_KEY is missing or empty; set it in .env (see .env.example)");

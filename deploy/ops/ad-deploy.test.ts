@@ -95,6 +95,7 @@ beforeEach(() => {
   rmSync(pulled, { force: true });
   rmSync(join(appDir, "deploy.env"), { force: true });
   rmSync(join(appDir, "deploy.env.n"), { force: true });
+  rmSync(join(appDir, "deploy-history"), { force: true });
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -313,6 +314,66 @@ describe("ad-deploy-root deploy", () => {
       expect(r.code).toBe(1);
       expect(r.err).toContain("must run as root");
     }
+  });
+});
+
+describe("ad-deploy-root deploy: history of deployed shas", () => {
+  const historyPath = () => join(appDir, "deploy-history");
+  const history = () =>
+    existsSync(historyPath())
+      ? readFileSync(historyPath(), "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => l.split(" ")[1])
+      : [];
+
+  it("a first deploy appends `<epoch> <sha>` and leaves no tmp file", () => {
+    writeEnv(`APP_TAG=${OLD}\n`);
+    const r = root(["deploy", SHA], {}, `${TOKEN}\n`);
+    expect(r.code).toBe(0);
+    expect(readFileSync(historyPath(), "utf8")).toMatch(new RegExp(`^[0-9]{1,12} ${SHA}\\n$`));
+    expect(existsSync(join(appDir, "deploy-history.tmp"))).toBe(false);
+  });
+
+  it("a redeploy of a listed sha appends nothing", () => {
+    writeFileSync(historyPath(), `100 ${SHA}\n`);
+    writeEnv(`APP_TAG=${SHA}\n`);
+    expect(root(["deploy", SHA], { STUB_PRESENT: "1" }).code).toBe(0);
+    expect(readFileSync(historyPath(), "utf8")).toBe(`100 ${SHA}\n`);
+  });
+
+  it("a rollback to PREV_TAG never becomes the newest sha, also from the installer seed", () => {
+    // installer seed: PREV_TAG then APP_TAG, production runs SHA, rollback target OLD
+    writeFileSync(historyPath(), `100 ${OLD}\n200 ${SHA}\n`);
+    writeEnv(`APP_TAG=${SHA}\nPREV_TAG=${OLD}\n`);
+    expect(root(["deploy", OLD], { STUB_PRESENT: "1" }).code).toBe(0);
+    expect(history()).toEqual([OLD, SHA]);
+    expect(history().at(-1)).toBe(SHA);
+  });
+
+  it("a history that cannot be written never aborts the deploy and keeps the old file", () => {
+    writeFileSync(historyPath(), `100 ${OLD}\n`);
+    writeEnv(`APP_TAG=${OLD}\n`);
+    mkdirSync(join(appDir, "deploy-history.tmp"));
+    try {
+      const r = root(["deploy", SHA], { STUB_PRESENT: "1" });
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("result=deployed");
+      expect(r.err).toContain("warning: deploy-history not updated");
+      expect(r.err).toContain("AUDIT: history_failed");
+      expect(readFileSync(historyPath(), "utf8")).toBe(`100 ${OLD}\n`);
+      expect(readFileSync(join(appDir, "deploy.env"), "utf8")).toContain(`APP_TAG=${SHA}`);
+    } finally {
+      rmSync(join(appDir, "deploy-history.tmp"), { recursive: true, force: true });
+    }
+  });
+
+  it("a new forward deploy after a rollback is appended as the newest", () => {
+    const NEXT = "b".repeat(40);
+    writeFileSync(historyPath(), `100 ${OLD}\n200 ${SHA}\n`);
+    writeEnv(`APP_TAG=${OLD}\nPREV_TAG=${SHA}\n`);
+    expect(root(["deploy", NEXT], { STUB_PRESENT: "1" }).code).toBe(0);
+    expect(history()).toEqual([OLD, SHA, NEXT]);
   });
 });
 

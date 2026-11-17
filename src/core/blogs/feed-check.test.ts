@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkFeed } from "./feed-check";
+import { BlockedAddressError } from "./guarded-fetch";
 
 const NOT_FEED = "not an RSS/Atom feed; give the feed URL";
 const URL_ = "https://blog.example/feed";
@@ -87,5 +88,12 @@ describe("checkFeed: temporary answers (AS-6)", () => {
     const result = await checkFeed(fakeFetch("gone", status), URL_);
     expect(result).toEqual({ status: "refused", reason: `feed request answered HTTP ${status}` });
   });
-});
 
+  it("rethrows a BlockedAddressError unchanged, not as a transport failure", async () => {
+    const blocked = new BlockedAddressError();
+    const refusing = (async () => {
+      throw blocked;
+    }) as typeof fetch;
+    await expect(checkFeed(refusing, URL_)).rejects.toBe(blocked);
+  });
+});

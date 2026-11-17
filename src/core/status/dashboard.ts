@@ -1,5 +1,4 @@
-import { join } from "node:path";
-import { loadSources } from "../config/sources";
+import { loadSourcesList } from "./sources-list";
 import { createDigestStore, heldTotal, sendState, type DigestSendState } from "../db/digests";
 import { engineMigrationsDir } from "../db/open";
 import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } from "../db/read-only";
@@ -27,6 +26,25 @@ export interface SourceState {
   reason: string | null;
 }
 
+/** One source's state word and detail from its `source_health` row (`undefined`: never checked). */
+export function toSourceState(
+  h: ReturnType<ReturnType<typeof createSourceHealthStore>["list"]>[number] | undefined,
+  source: string,
+  kind: "youtube" | "blog",
+  label: string,
+): SourceState {
+  return {
+    source,
+    label,
+    kind,
+    state: h === undefined ? "never" : (h.problem ?? "ok"),
+    since: h?.problemSince ?? null,
+    lastCheckedAt: h?.lastCheckedAt ?? null,
+    lastOkAt: h?.lastOkAt ?? null,
+    reason: h?.lastReason ?? null,
+  };
+}
+
 export interface EngineStatus {
   state: "ok";
   sources: SourceState[];
@@ -51,13 +69,8 @@ export interface StatusDeps extends ReadOnlyDeps {
   log?: LogDeps;
 }
 
-let lastLogged: string | null = null;
-
 function report(result: { state: "busy" | "unavailable"; reason: string }, deps: StatusDeps): void {
-  const line = `engine_db=${result.state} code=${result.reason}`;
-  if (lastLogged === line) return;
-  lastLogged = line;
-  portalLog(line, {}, deps.log);
+  portalLog(`engine_db=${result.state} code=${result.reason}`, {}, deps.log);
 }
 
 /**
@@ -76,13 +89,12 @@ export function readEngineStatus(
     report({ state: f.state, reason }, deps);
     return f.state === "busy" ? { state: "busy" } : { state: "unavailable", reason };
   };
-  let yaml: ReturnType<typeof loadSources>;
-  try {
-    yaml = loadSources(join(root, "sources.yaml"));
-  } catch {
-    report({ state: "unavailable", reason: "sources" }, deps);
-    return { state: "unavailable", reason: "sources" };
+  const loaded = loadSourcesList(root, { quiet: true });
+  if (!loaded.ok) {
+    report({ state: "unavailable", reason: loaded.reason }, deps);
+    return { state: "unavailable", reason: loaded.reason };
   }
+  const yaml = loaded.sources;
   const handle = readOnlyHandle(engineDbPath(root), engineMigrationsDir, { env, ...deps });
   if (!handle.ok) return fail(handle);
   const pass = withReadPass(handle, (db): EngineStatus => {
@@ -94,19 +106,8 @@ export function readEngineStatus(
         .list()
         .map((r) => [r.source, r]),
     );
-    const sourceState = (source: string, kind: "youtube" | "blog", label: string): SourceState => {
-      const h = health.get(source);
-      return {
-        source,
-        label,
-        kind,
-        state: h === undefined ? "never" : (h.problem ?? "ok"),
-        since: h?.problemSince ?? null,
-        lastCheckedAt: h?.lastCheckedAt ?? null,
-        lastOkAt: h?.lastOkAt ?? null,
-        reason: h?.lastReason ?? null,
-      };
-    };
+    const sourceState = (source: string, kind: "youtube" | "blog", label: string): SourceState =>
+      toSourceState(health.get(source), source, kind, label);
     const waitingPosts = summaries.waitingPosts().length;
     const eligible = digests.eligible(now);
     const counts = {
@@ -135,8 +136,7 @@ export function readEngineStatus(
         ? { week: latest.week, builtAt: latest.builtAt, sentAt: latest.sentAt, send: sendState(latest) }
         : null,
     };
-  });
+  }, { log: deps.log });
   if (!pass.ok) return fail(pass);
-  lastLogged = null;
   return pass.value;
 }

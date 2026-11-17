@@ -13,7 +13,7 @@
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check; `unsupported` is shown, no alarm), then check-sent
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -112,12 +112,17 @@ ALERT_REASONS=""
 MODE=""
 TAG=""
 WORST=0
+STEP_EXTRA_ENV=()
 # The run record (record_run): RUN_STARTED is set with the start line (empty = nothing to record), RUN_STEPS holds one
 # `name:exit:seconds[:skipped]` word per step, RUN_REASONS the check's failure tokens, RUN_ALERT the daily decision.
 RUN_STARTED=""
 RUN_STEPS=()
 RUN_REASONS=""
 RUN_ALERT=""
+LOCK_BUSY=0
+# MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
+# marker of another run (a `lock busy` exit passes through cleanup too).
+MARKER_WRITTEN=0
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -190,6 +195,10 @@ read_proxy_file() {
 
 cleanup() {
   local rc=$?
+  if ((MARKER_WRITTEN == 1)); then
+    rm -f "$APP_DIR/root/data/run-active" 2>/dev/null || true
+    MARKER_WRITTEN=0
+  fi
   if [[ -n "$ENV_FILE" ]]; then
     rm -f "$ENV_FILE"
     ENV_FILE=""
@@ -204,6 +213,8 @@ cleanup() {
   fi
   # An unplanned non-zero exit (set -e after a failed mktemp, printf or mv) would be 1 = a systemd success.
   if ((FINISHED == 0 && rc != 0)); then
+    FINISHED=1
+    record_run 3 wrapper
     echo "run: mode=$MODE wrapper error (exit $rc)"
     exit 3
   fi
@@ -212,9 +223,9 @@ cleanup() {
 # record_run <exit> [wrapper]: hands the finished run to the engine's `record-run` (one more container, so the portal can
 # show the run). Purely informational and fully isolated: it never goes through `step` (no WORST, no alert reason), never
 # calls `die` (it runs inside `die`), never fails the run and is bounded to 20 s (rm 2 + run 12 + kill-after 3 + rm 3).
-# No secrets and no proxy reach it; its output is captured and never printed. Only a run that printed its start line.
+# No secrets and no proxy reach it; its output is captured and only a fixed cause word of it is printed (`record_failed_line`). Only a run that printed its start line.
 record_run() {
-  local rc="$1" wrapper="${2:-}" started ended trc=0 reasons="" alert="" s
+  local rc="$1" wrapper="${2:-}" started ended trc=0 reasons="" alert="" s out="" cause
   local -a args=()
   [[ -n "$RUN_STARTED" ]] || return 0
   case "$MODE" in daily | friday | check | backup) ;; *) return 0 ;; esac
@@ -228,6 +239,9 @@ record_run() {
   else
     reasons="$RUN_REASONS"
   fi
+  if ((LOCK_BUSY == 1)); then
+    reasons="${reasons:+$reasons,}lock-busy"
+  fi
   if [[ -n "$wrapper" ]]; then
     reasons="${reasons:+$reasons,}wrapper"
   fi
@@ -239,8 +253,9 @@ record_run() {
   done
   args+=(--tag "$TAG")
   run timeout 2 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
-  if run timeout --kill-after=3 12 docker run --rm --name ai-digest-run-record "${HARDEN[@]}" \
-    -v "$APP_DIR/root:/srv/ai-digest" "$IMAGE:$TAG" "${args[@]}" >/dev/null 2>&1; then
+  # The output is captured, never printed: only a trailing well-formed code after the last ` | ` becomes the cause word.
+  if out="$(run timeout --kill-after=3 12 docker run --rm --name ai-digest-run-record "${HARDEN[@]}" \
+    -v "$APP_DIR/root:/srv/ai-digest" "$IMAGE:$TAG" "${args[@]}" 2>&1)"; then
     trc=0
   else
     trc=$?
@@ -249,9 +264,17 @@ record_run() {
     run timeout 3 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
   fi
   if ((trc == 0)); then
+    rm -f "$APP_DIR/last-record-failed" 2>/dev/null || true
     echo "run: mode=$MODE record=ok"
   else
-    echo "run: mode=$MODE record=failed record_exit=$trc"
+    out="${out##*$'\n'}"
+    cause=other
+    if [[ "$out" == *" | "* ]]; then
+      out="${out##* | }"
+      [[ "$out" =~ ^[A-Z][A-Z0-9_]{0,40}$ ]] && cause="$out"
+    fi
+    { printf '%s\n' "$ended" >"$APP_DIR/last-record-failed" && chmod 600 "$APP_DIR/last-record-failed"; } 2>/dev/null || true
+    echo "run: mode=$MODE record=failed record_exit=$trc cause=$cause"
   fi
 }
 die() {
@@ -307,6 +330,8 @@ step() {
   if [[ "$secrets" == yes ]]; then
     envargs=(--env-file "$APP_DIR/secrets.env")
   fi
+  # STEP_EXTRA_ENV: extra `-e NAME=value` pairs for this one step (only mode_backup sets it).
+  envargs+=(${STEP_EXTRA_ENV[@]+"${STEP_EXTRA_ENV[@]}"})
   if [[ "$useproxy" == yes && "$PROXY_STATE" == set ]]; then
     umask 077
     ENV_FILE="$(mktemp "$APP_DIR/.run-env.XXXXXX")"
@@ -368,11 +393,16 @@ HARDEN=(--pull never --read-only
 # PORTAL_FLAGS: the flags the portal container gets. scripts/image-smoke.sh (`portal_flags`) must be the same set: a
 # test compares them, so the smoke proves what production runs. The comma values are single words.
 # AI_DIGEST_ENGINE_ROOT names where the portal reads the engine root (the `-v ...:/srv/engine:ro` mount of mode_portal).
+# Item chat (S-04): the tmpfs /home/node and CLAUDE_CONFIG_DIR give the bundled Claude CLI a writable home (the root
+# filesystem is read-only); `--memory 1g` is a guess until the owner measures a live turn (runbook § 16). /tmp stays
+# without `exec` (the image smoke proves the CLI starts under these flags).
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
+  --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
-  --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
-  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine)
+  --memory 1g --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
 
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
@@ -414,19 +444,41 @@ lock() {
   local wait="$1"
   exec 9>"$APP_DIR/.run.lock"
   if ! flock -w "$wait" 9; then
+    LOCK_BUSY=1
     die "lock busy"
   fi
   # Under the lock: leftovers of a SIGKILLed run (the script runs with set -f, so no glob).
   find "$APP_DIR" -maxdepth 1 \( -name '.run-env.*' -o -name '.run-out.*' -o -name '.stamp.*' \) -type f -delete
+  write_marker
+}
+
+# write_marker: the run-active marker the portal's chat guard reads (`mode=<m> started=<epoch>`, tmp + mv, mode 644,
+# owned like root/data). Best effort: a missing root/data (or any write failure) skips it and never fails the run.
+write_marker() {
+  local data="$APP_DIR/root/data" tmp owner
+  [[ -d "$data" && ! -L "$data" ]] || return 0
+  tmp="$data/.run-active.tmp.$$"
+  if printf 'mode=%s started=%s\n' "$MODE" "$(date +%s)" >"$tmp" 2>/dev/null && chmod 644 "$tmp" 2>/dev/null; then
+    if [[ "$DRY_RUN" != 1 ]]; then
+      owner="$(stat -c '%u:%g' "$data" 2>/dev/null || true)"
+      [[ -z "$owner" ]] || chown "$owner" "$tmp" 2>/dev/null || true
+    fi
+    if mv -f "$tmp" "$data/run-active" 2>/dev/null; then
+      MARKER_WRITTEN=1
+      return 0
+    fi
+  fi
+  rm -f "$tmp" 2>/dev/null || true
+  return 0
 }
 
 mode_daily() {
   resolve_tag
   need_secrets
   read_proxy_file
+  RUN_STARTED="$(date +%s)"
   lock 1800
   echo "run: mode=daily app_tag=$TAG start"
-  RUN_STARTED="$(date +%s)"
   step check-mail yes no 120 check-mail
   step fetch yes no 900 fetch
   if [[ "$PROXY_STATE" == invalid ]]; then
@@ -460,9 +512,9 @@ mode_friday() {
   weekday_gate
   resolve_tag
   need_secrets
+  RUN_STARTED="$(date +%s)"
   lock 4800
   echo "run: mode=friday app_tag=$TAG start"
-  RUN_STARTED="$(date +%s)"
   step build-digest no no 300 build-digest
   if ((LAST_RC >= 2)); then
     echo "run: mode=friday step=send skipped (build-digest exit $LAST_RC)"
@@ -488,8 +540,8 @@ publish_fail() {
 # directories, copied with cp -P into a root-owned partial directory, re-checked there, SHA256SUMS validated against the
 # copied file set before sha256sum reads it, then renamed into backups/. Sets PUBLISHED to the name.
 PUBLISHED=""
-SNAP_FILE_RE='^(data/ai-digest\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
-SUMS_LINE_RE='^[0-9a-f]{64}  (data/ai-digest\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SNAP_FILE_RE='^(data/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
 publish_backup() {
   local stage="$APP_DIR/root/backup-staging" store="$APP_DIR/backups" entries src name rel l files listed
   [[ -d "$stage" && ! -L "$stage" ]] || publish_fail "no staging directory"
@@ -558,13 +610,16 @@ KEPT=0
 
 mode_backup() {
   resolve_tag
+  RUN_STARTED="$(date +%s)"
   lock 600
   [[ -d "$APP_DIR/backups" && ! -L "$APP_DIR/backups" ]] || die "missing $APP_DIR/backups (deploy/README.md § 17)"
   # Leftovers of a killed publish; only this mode sweeps them (the shared lock() stays as it was).
   find "$APP_DIR/backups" -mindepth 1 -maxdepth 1 -name '.partial.*' -exec rm -rf {} +
   echo "run: mode=backup app_tag=$TAG start"
-  RUN_STARTED="$(date +%s)"
+  # usage.db is opted in here and nowhere else: an image or a wrapper without the flag leaves it out of the snapshot.
+  STEP_EXTRA_ENV=(-e AI_DIGEST_BACKUP_USAGE=1)
   step backup no no 300 backup
+  STEP_EXTRA_ENV=()
   if ((LAST_RC != 0)); then
     finish "$WORST"
   fi
@@ -694,7 +749,14 @@ portal_line() {
   out="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
   en="${out%%$'\n'*}"
   if [[ "$en" != enabled ]]; then
-    echo "run: mode=check portal=not-enabled"
+    # A portal.env left behind means the portal was set up and then disabled: an alarm until the maintainer removes it
+    # (runbook § 16 retirement).
+    if [[ -e "$APP_DIR/portal.env" || -L "$APP_DIR/portal.env" ]]; then
+      echo "run: mode=check portal=not-enabled after-setup"
+      check_fail portal-after-setup
+    else
+      echo "run: mode=check portal=not-enabled"
+    fi
     return 0
   fi
   for ((i = 0; ; i++)); do
@@ -720,11 +782,28 @@ portal_line() {
     img=other
   fi
   local ready=unknown problems=unknown
+  PORTAL_ENGINE_DB=unknown
+  PORTAL_RUNS_DB=unknown
+  PORTAL_CHAT_DB=unknown
+  PORTAL_SHARE_DB=unknown
+  PORTAL_CHAT_REASON=unknown
+  PORTAL_CHAT_BIN=unknown
   if [[ "$ac" == active && "$health" == healthy && "$img" == current ]]; then
     portal_ready
   fi
   echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
-  [[ "$ac" == active && "$health" == healthy && "$img" == current && ( "$ready" == yes || "$ready" == unsupported ) ]]
+  if [[ "$ready" != unknown ]]; then
+    echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN"
+  else
+    PORTAL_ENGINE_DB=unknown
+    PORTAL_RUNS_DB=unknown
+    PORTAL_CHAT_DB=unknown
+    PORTAL_SHARE_DB=unknown
+    PORTAL_CHAT_REASON=unknown
+    PORTAL_CHAT_BIN=unknown
+  fi
+  # `unsupported` (an image without the readiness route) is no longer accepted: the portal is enabled and must answer.
+  [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
 }
 
 # portal_ready: sets `ready` (yes|no|unknown|unsupported) and `problems` (none|unknown|a comma list) in portal_line's scope from the
@@ -755,6 +834,25 @@ portal_ready() {
         item="${item%% *}"
         if [[ "$item" != ok && "$item" =~ ^[A-Za-z_]{1,32}$ ]]; then names="${names:+$names,}db=$item"; fi
         ;;
+      engine_db=* | runs_db=*)
+        # informational lines of the readiness route: the first word only, a plain word or `other`; the alarm is the check's
+        item="${l#*=}"
+        item="${item%% *}"
+        [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
+        if [[ "$l" == engine_db=* ]]; then PORTAL_ENGINE_DB="$item"; else PORTAL_RUNS_DB="$item"; fi
+        ;;
+      chat_db=* | share_db=*)
+        # informational: the first word only (`absent`, `ok`, a db word), anything else is `other`; the alarm is the check's
+        item="${l#*=}"
+        item="${item%% *}"
+        [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
+        if [[ "$l" == chat_db=* ]]; then PORTAL_CHAT_DB="$item"; else PORTAL_SHARE_DB="$item"; fi
+        ;;
+      chat=*)
+        # informational: `chat=<mode> [reason=<word>] bin=<word>`; a line without `bin=` (an older image) stays unknown
+        if [[ "$l" =~ \ reason=([A-Za-z_]{1,32})( |$) ]]; then PORTAL_CHAT_REASON="${BASH_REMATCH[1]}"; else PORTAL_CHAT_REASON=none; fi
+        if [[ "$l" =~ \ bin=([A-Za-z_]{1,32})( |$) ]]; then PORTAL_CHAT_BIN="${BASH_REMATCH[1]}"; else PORTAL_CHAT_BIN=unknown; fi
+        ;;
       smtp=*)
         item="${l#smtp=}"
         if [[ "$l" =~ \ code=([A-Za-z0-9_]{1,32})( |$) ]]; then item="${BASH_REMATCH[1]}"; else item="${item%% *}"; fi
@@ -769,15 +867,51 @@ portal_ready() {
     ready=no
     problems="${names:-unknown}"
   elif [[ "$http" == 401 || "$http" == 404 ]]; then
-    # An image without the readiness route (the proxy gate answers 401, the router 404): shown, never an alarm.
+    # An image without the readiness route (the proxy gate answers 401, the router 404): shown; the check alarms on it.
     ready=unsupported
     problems=none
   fi
 }
 
+# deploy_line: compares the image this run resolved with the newest sha the server ever deployed (the last valid line of
+# $APP_DIR/deploy-history, written by ad-deploy-root; a rollback appends nothing). Prints one line from fixed words and
+# 12-hex prefixes; returns non-zero only for `older` (production runs an image older than the newest deployed one).
+deploy_line() {
+  local newest=""
+  if [[ -f "$APP_DIR/deploy-history" ]]; then
+    newest="$(grep -E '^[0-9]{1,12} [0-9a-f]{40}$' "$APP_DIR/deploy-history" 2>/dev/null | tail -n 1 || true)"
+    newest="${newest#* }"
+  fi
+  if [[ ! "$newest" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "run: mode=check deploy=unknown"
+    return 0
+  fi
+  if [[ "$newest" == "$TAG" ]]; then
+    echo "run: mode=check deploy=current app_tag=${TAG:0:12}"
+    return 0
+  fi
+  echo "run: mode=check deploy=older app_tag=${TAG:0:12} newest=${newest:0:12}"
+  return 1
+}
+
 # check_fail <token>: one liveness failure (the token is recorded with the run, from a fixed vocabulary).
 check_fail() {
   RUN_REASONS="${RUN_REASONS:+$RUN_REASONS,}$1"
+}
+
+# record_failed_line: fails (and prints `record=failed-recent`) while $APP_DIR/last-record-failed, written by a record_run
+# that failed, holds an epoch under 7 days old; an absent, malformed or older stamp prints nothing and passes.
+record_failed_line() {
+  local f="$APP_DIR/last-record-failed" line="" now
+  [[ -f "$f" && ! -L "$f" ]] || return 0
+  IFS= read -r line <"$f" || true
+  [[ "$line" =~ ^[0-9]{1,12}$ ]] || return 0
+  now="$(date +%s)"
+  if ((line + 7 * 86400 > now)); then
+    echo "run: mode=check record=failed-recent"
+    return 1
+  fi
+  return 0
 }
 
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
@@ -789,13 +923,21 @@ check_fail() {
 # that sum when changing any number.
 mode_check() {
   local wd
+  PORTAL_ENGINE_DB=unknown
+  PORTAL_RUNS_DB=unknown
+  PORTAL_CHAT_DB=unknown
+  PORTAL_SHARE_DB=unknown
+  PORTAL_CHAT_REASON=unknown
+  PORTAL_CHAT_BIN=unknown
   resolve_tag
+  RUN_STARTED="$(date +%s)"
   lock 300
   echo "run: mode=check app_tag=$TAG start"
-  RUN_STARTED="$(date +%s)"
   timer_line ai-digest-daily.timer || check_fail daily-timer
   timer_line ai-digest-friday.timer || check_fail friday-timer
   stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || check_fail daily-stamp
+  # One image runs the engine and the portal: the check alarms while production runs anything but the newest deployed sha.
+  deploy_line || check_fail older-image
   # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
   if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
     timer_line ai-digest-backup.timer || check_fail backup-timer
@@ -811,6 +953,14 @@ mode_check() {
     fi
   fi
   portal_line || check_fail portal
+  [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
+  [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
+  # chat.db and share.db are created lazily: `absent` is normal, `DB_TOO_OLD` is a store the newer image will migrate.
+  case "$PORTAL_CHAT_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail chat-db ;; esac
+  case "$PORTAL_SHARE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail share-db ;; esac
+  # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
+  if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
+  record_failed_line || check_fail record-failed
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
     5 | 6 | 7) step check-sent no no 120 check-sent ;;

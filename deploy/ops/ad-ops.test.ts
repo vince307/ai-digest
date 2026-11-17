@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const SHIM = resolve("deploy/ops/ad-ops");
 const ROOT = resolve("deploy/ops/ad-ops-root");
@@ -125,7 +125,8 @@ function root(args: string[], env: Record<string, string> = {}) {
 }
 
 const IMG = "ghcr.io/vince307/ai-digest";
-const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\n";
+const UNKNOWN_CHAT = ["portal_chat=unknown", "portal_chat_reason=unknown", "portal_chat_bin=unknown", "portal_chat_db=unknown", "portal_share_db=unknown"];
+const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n";
 
 describe("ad-ops shim", () => {
   it.each(["help", "status", "runs"])("hands %s to sudo -n on the root script", (cmd) => {
@@ -200,19 +201,19 @@ describe("ad-ops-root", () => {
       expect(r.code).toBe(0);
       expect(r.out).toBe(
         `app_tag=${SHA}\nimage=${IMG}\nimage_present=yes\nproxy_file=none\n` +
-          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\n`,
+          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n`,
       );
     });
 
     it("installed but disabled, no container", () => {
       const r = root(["status"], { STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_ACTIVE: "inactive", STUB_INSPECT_EXIT: "1" });
-      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
     });
 
     it("unit not installed: not-found, and a missing container is none", () => {
       const r = root(["status"], { STUB_INSPECT_EXIT: "1" });
       expect(r.code).toBe(0);
-      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
     });
 
     it("a container on a different tag reports that tag", () => {
@@ -234,7 +235,7 @@ describe("ad-ops-root", () => {
         STUB_PORTAL_IMAGE: "evil.example/x:tag;rm",
         STUB_PORTAL_HEALTH: "secret-garbage",
       });
-      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
       expect(r.out).not.toMatch(/evil|garbage|masked|weird/);
     });
 
@@ -242,6 +243,8 @@ describe("ad-ops-root", () => {
       const live = { STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_ACTIVE: "active", STUB_PORTAL_IMAGE: `${IMG}:${SHA}`, STUB_PORTAL_HEALTH: "healthy" };
       const ready = (body: string, extra: Record<string, string> = {}) =>
         portalLines(root(["status"], { ...live, STUB_READY_BODY: body, ...extra }).out).filter((l) => /^portal_(ready|problems)=/.test(l));
+      const chatKeys = (body: string) =>
+        portalLines(root(["status"], { ...live, STUB_READY_BODY: body }).out).filter((l) => /^portal_(chat|share_db)/.test(l));
 
       it("ready=yes reads portal_ready=yes and portal_problems=none", () => {
         expect(ready("ready=yes\nconfig=ok\ndb=ok")).toEqual(["portal_ready=yes", "portal_problems=none"]);
@@ -270,6 +273,26 @@ describe("ad-ops-root", () => {
 
       it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture: %s", (_n, f) => {
         expect(ready(f.lines.join("\n"))).toEqual([`portal_ready=${f.ready}`, `portal_problems=${f.problems}`]);
+      });
+
+      it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture chat keys: %s", (_n, f) => {
+        const c = f.chat ?? NO_CHAT;
+        expect(chatKeys(f.lines.join("\n"))).toEqual([
+          `portal_chat=${c.mode}`,
+          `portal_chat_reason=${c.reason}`,
+          `portal_chat_bin=${c.bin}`,
+          `portal_chat_db=${c.chatDb}`,
+          `portal_share_db=${c.shareDb}`,
+        ]);
+      });
+
+      it("a planted chat value never reaches status", () => {
+        const r = root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nchat_db=ok;rm\nchat=en$(id) reason=$(id) bin=found" });
+        expect(r.out).not.toMatch(/\$\(id\)|;rm/);
+      });
+
+      it("ready=unknown forces all five chat keys to unknown even when chat lines were printed", () => {
+        expect(chatKeys("chat_db=ok\nchat=enabled reason=none bin=found\nhello")).toEqual(UNKNOWN_CHAT);
       });
 
       it("no container: no docker exec, ready unknown; with one: a bounded exec with fixed argv", () => {
@@ -378,7 +401,7 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toMatch(/[\x00-\x09\x0b-\x1f]/);
     });
 
-    it("caps each line at 300 characters and keeps only the last 30 matching lines", () => {
+    it("caps each line at 300 characters and keeps only the last 20 daily lines", () => {
       stub(
         "journalctl",
         'for i in $(seq 1 40); do echo "run: mode=daily n=$i"; done\necho "run: mode=daily $(printf \'x%.0s\' $(seq 1 400))"',
@@ -386,9 +409,141 @@ describe("ad-ops-root", () => {
       const r = root(["runs"]);
       rmSync(join(stubBin, "journalctl"));
       const runLines = r.out.split("\n").filter((l) => l.startsWith("run: "));
-      expect(runLines).toHaveLength(30);
+      expect(runLines).toHaveLength(20);
       expect(runLines.every((l) => l.length <= 300)).toBe(true);
-      expect(runLines[0]).toBe("run: mode=daily n=12");
+      expect(runLines[0]).toBe("run: mode=daily n=22");
+    });
+
+    it("keeps a tail per mode (daily 20, check 14, friday 6, backup 8, alert 6): a busy daily mode does not push the others out", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-run ]; then',
+          '  echo "run: mode=friday n=1"',
+          '  echo "run: mode=backup n=1"',
+          '  echo "run: mode=alert n=1"',
+          '  for i in $(seq 1 30); do echo "run: mode=daily n=$i"; echo "run: mode=check n=$i"; done',
+          '  for i in $(seq 2 9); do echo "run: mode=friday n=$i"; echo "run: mode=backup n=$i"; echo "run: mode=alert n=$i"; done',
+          '  echo "run: mode=backup n=10"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
+      expect([count("daily"), count("check"), count("friday"), count("backup"), count("alert")]).toEqual([20, 14, 6, 8, 6]);
+      expect(r.out).toContain("run: mode=daily n=30\n");
+      expect(r.out).not.toContain("run: mode=daily n=10\n");
+      expect(r.out).toContain("run: mode=backup n=10\n");
+      expect(r.out).not.toContain("run: mode=friday n=1\n");
+    });
+
+    it("shows the portal's db, source and request error lines and the portal run line; free text after ` |` passes only as a name and code", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: engine_db=unavailable code=SQLITE_BUSY"',
+          '  echo "portal: runs_db=missing"',
+          '  echo "portal: sources=invalid"',
+          '  echo "portal: source_add result=added kind=blog"',
+          '  echo "portal: source_add result=blocked kind=blog | Error: https://internal.example/feed"',
+          '  echo "portal: source_remove result=removed"',
+          '  echo "portal: request_error route=render path=/items/[id] digest=abc | TypeError"',
+          '  echo "portal: db=error | TypeError SQLITE_BUSY"',
+          '  echo "portal: db=error | Error: connect to smtp.example.org"',
+          '  echo "portal: db=error | Error"',
+          '  echo "run: mode=portal tag=abc start"',
+          '  echo "run: mode=portal tag=abc | secret text"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => /^(portal|run): /.test(l));
+      expect(lines).toEqual([
+        "portal: engine_db=unavailable code=SQLITE_BUSY",
+        "portal: runs_db=missing",
+        "portal: sources=invalid",
+        "portal: source_add result=added kind=blog",
+        "portal: source_add result=blocked kind=blog",
+        "portal: source_remove result=removed",
+        "portal: request_error route=render path=/items/[id] digest=abc | TypeError",
+        "portal: db=error | TypeError SQLITE_BUSY",
+        "portal: db=error",
+        "portal: db=error | Error",
+        "run: mode=portal tag=abc start",
+        "run: mode=portal tag=abc",
+      ]);
+      expect(r.out).not.toContain("smtp.example.org");
+      expect(r.out).not.toContain("secret text");
+    });
+
+    it("keeps the chat and share portal words, cuts their free text and drops an unknown word", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: chat_turn=complete reason=none"',
+          '  echo "portal: chat_turn=refused reason=unavailable"',
+          '  echo "portal: chat_db=error | Error DB_TOO_NEW"',
+          '  echo "portal: share_generate=complete reason=none"',
+          '  echo "portal: share_send=sent recipients=2"',
+          '  echo "portal: share_send=failed recipients=2 | Error: ala@example.org subject"',
+          '  echo "portal: share_db=error | TypeError SQLITE_BUSY"',
+          '  echo "portal: settings_save=ok kind=prompt"',
+          '  echo "portal: settings_preview=paused reason=limit limit_type=five_hour until=2026-11-17T12:00:00.000Z cause=rejected"',
+          '  echo "portal: settings_db=error | Error DB_TOO_NEW"',
+          '  echo "portal: settings_preview=failed reason=error | Error: ala@example.org prompt"',
+          '  echo "portal: usage_db=error | Error DB_TOO_NEW"',
+          '  echo "portal: usage_db=error | Error: ala@example.org prompt"',
+          '  echo "portal: settings_other=1"',
+          '  echo "portal: chat_secret=anna@example.org"',
+          '  echo "portal: share_other=1"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => /^portal: /.test(l));
+      expect(lines).toEqual([
+        "portal: chat_turn=complete reason=none",
+        "portal: chat_turn=refused reason=unavailable",
+        "portal: chat_db=error | Error DB_TOO_NEW",
+        "portal: share_generate=complete reason=none",
+        "portal: share_send=sent recipients=2",
+        "portal: share_send=failed recipients=2",
+        "portal: share_db=error | TypeError SQLITE_BUSY",
+        "portal: settings_save=ok kind=prompt",
+        "portal: settings_preview=paused reason=limit limit_type=five_hour until=2026-11-17T12:00:00.000Z cause=rejected",
+        "portal: settings_db=error | Error DB_TOO_NEW",
+        "portal: settings_preview=failed reason=error",
+        "portal: usage_db=error | Error DB_TOO_NEW",
+        "portal: usage_db=error",
+      ]);
+      expect(r.out).not.toContain("example.org");
+    });
+
+    it("cuts a docker: line after its first colon and a ⨯ line to the error name, never a message or path", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "docker: Error response from daemon: invalid mount path /opt/ai-digest/secret/dir"',
+          '  echo "docker: no colon here"',
+          '  echo " ⨯ TypeError: Cannot read /srv/engine/data/x"',
+          '  echo " ⨯ 12345 not a name"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.out).toContain("docker: Error response from daemon\n");
+      expect(r.out).toContain(" ⨯ TypeError\n");
+      expect(r.out).not.toContain("/opt/ai-digest/secret");
+      expect(r.out).not.toContain("/srv/engine");
+      expect(r.out).not.toContain("not a name");
+      expect(r.out).not.toContain("no colon here");
     });
 
     it("prints only `pull: (list|get|ack|store)` lines from the ad-backup tag, last 10, never a rejected line", () => {

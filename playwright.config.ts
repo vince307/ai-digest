@@ -38,8 +38,36 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, dependencies: ["engine-seed"] },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts/,
       dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // The team note generates through the chat's single-flight slot and the chat-wide pause/budget/run-active state that
+    // item-chat.spec.ts mutates: it runs only after every other signed-in spec, never beside them.
+    {
+      name: "share",
+      testMatch: /team-summary-share\.spec\.ts/,
+      dependencies: ["chromium"],
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: "playwright/.auth/owner.json",
+        permissions: ["clipboard-read", "clipboard-write"],
+      },
+    },
+    // The settings page writes data/sources.yaml (portal-sources asserts it absent until its own removal) and previews
+    // through the chat's slot, pause and budget: it runs last, after `share`, never beside another signed-in spec.
+    {
+      name: "settings",
+      testMatch: /settings\.spec\.ts/,
+      dependencies: ["share"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // The token pools (usage metering): the spec lowers the day pool through /settings and a lowered pool would refuse
+    // any other spec's turn, so it runs after `settings`, never beside another signed-in spec. No `webServer` field.
+    {
+      name: "usage",
+      testMatch: /usage\.spec\.ts/,
+      dependencies: ["settings"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.
@@ -74,6 +102,9 @@ export default defineConfig({
         MAIL_TO: "unused@e2e.invalid",
         PORTAL_LOGIN_EMAIL: "owner@e2e.invalid",
         PORTAL_PUBLIC_URL: baseURL,
+        // The chat's scripted `query` (test only): accepted solely with both names and an engine root inside the run dir.
+        AI_DIGEST_CHAT_FAKE: "1",
+        AI_DIGEST_E2E_DIR: RUN_DIR,
         // The sink presents Node's self-signed certificate; E2E env only, never a product setting.
         NODE_TLS_REJECT_UNAUTHORIZED: "0",
       },

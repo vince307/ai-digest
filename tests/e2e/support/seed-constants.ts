@@ -4,6 +4,8 @@ export const SEED_SOURCES = {
   failing: "@e2e-failing",
   empty: "https://hollow.e2e.invalid/feed",
   never: "https://fresh.e2e.invalid/feed",
+  // Present only for the removal spec (portal-sources); no other spec reads it.
+  removable: "https://gone-soon.e2e.invalid/feed",
 } as const;
 export const SEED_FAILURE_REASON = "HTTP 500 e2e";
 export const SEED_DAILY_REASON = "transcripts-failed";
@@ -25,3 +27,13 @@ export const SEED_ITEMS = {
   tagA: "agenty-e2e",
   tagB: "mcp-e2e",
 } as const;
+
+// The saved chat thread on the item without a transcript (`SEED_ITEMS.noCaptionsOld`).
+export const SEED_CHAT = {
+  threadTitle: "E2E zapisany wątek",
+  savedQuestion: "E2E zapisane pytanie o materiał",
+  savedAnswer: "E2E zapisana odpowiedź Claude.",
+} as const;
+
+// The one recipient the test SMTP sink refuses at RCPT TO (550); the partial-send spec sends to it next to an accepted address.
+export const SINK_REJECT_ADDRESS = "rejected@e2e.invalid";

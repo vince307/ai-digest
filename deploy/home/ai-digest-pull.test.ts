@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { openDatabase } from "../../src/core/db/open";
+import { runBackup } from "../../src/core/run-backup";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const SCRIPT = resolve("deploy/home/ai-digest-pull.sh");
@@ -78,6 +80,22 @@ function snapshot(name: string, mutate?: (root: string) => void) {
   rmSync(stage, { recursive: true, force: true });
 }
 
+
+/** A snapshot made by the real `runBackup` over a temporary root whose sources live in `data/sources.yaml`. */
+async function dataStoreSnapshot(name: string, stamp: Date): Promise<{ dir: string; stored: string }> {
+  const base = mkdtempSync(join(tmpdir(), "ad-ds-"));
+  const stored = "youtube: []\nblogs: []\n# data store\n";
+  mkdirSync(join(base, "data"), { recursive: true });
+  writeFileSync(join(base, "sources.yaml"), "# root seed\n");
+  writeFileSync(join(base, "data", "sources.yaml"), stored);
+  openDatabase(join(base, "data", "ai-digest.db")).close();
+  const code = await runBackup({ root: base, now: () => stamp, out: () => {}, err: () => {} }, []);
+  if (code !== 0) throw new Error("fixture runBackup failed");
+  const snapDir = join(base, "backup-staging", name);
+  if (!existsSync(snapDir)) throw new Error("fixture snapshot missing");
+  return { dir: snapDir, stored };
+}
+
 function pull(env: Record<string, string> = {}, args: string[] = []) {
   const r = spawnSync("/bin/bash", [SCRIPT, ...args], {
     encoding: "utf8",
@@ -113,6 +131,17 @@ describe("ai-digest-pull", () => {
     expect(acked()).toEqual([N2]);
   });
 
+  it("pulls a snapshot whose sources.yaml came from the data store (no new file name)", async () => {
+    const made = await dataStoreSnapshot(N3, new Date("2026-11-12T02:30:00Z"));
+    sh(`tar -cf '${join(remote, N3 + ".tar")}' '${N3}'`, join(made.dir, ".."));
+    const r = pull();
+    expect(r.out).toContain(`pull: held=1 new=1 pruned=0 acked=${N3}`);
+    expect(r.code).toBe(0);
+    expect(readFileSync(join(dest, N3, "sources.yaml"), "utf8")).toBe(made.stored);
+    expect(readdirSync(join(dest, N3)).sort()).toEqual(["SHA256SUMS", "data", "digest", "meta", "sources.yaml"].filter((n) => existsSync(join(dest, N3, n))).sort());
+    expect(existsSync(join(dest, N3, "data", "sources.yaml"))).toBe(false);
+  });
+
   it("does not fetch a snapshot it already holds, and still acks the newest", () => {
     snapshot(N1);
     expect(pull().code).toBe(0);
@@ -144,6 +173,54 @@ describe("ai-digest-pull", () => {
     expect(held()).toEqual([]);
     expect(acked()).toEqual([]);
     expect(r.out).toContain("acked=none");
+  });
+
+  const withDb = (file: string) => (root: string) => {
+    writeFileSync(join(root, file), "extra db");
+    sh(`(shasum -a 256 ${file} && cat SHA256SUMS) > SHA256SUMS.new && mv SHA256SUMS.new SHA256SUMS`, root);
+  };
+
+  it("pulls a snapshot that carries data/chat.db, and one without it still pulls", () => {
+    snapshot(N1);
+    snapshot(N2, withDb("data/chat.db"));
+    const r = pull();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pull: name=${N2} verified`);
+    expect(held()).toEqual([N1, N2]);
+    expect(readFileSync(join(dest, N2, "data/chat.db"), "utf8")).toBe("extra db");
+    expect(acked()).toEqual([N2]);
+  });
+
+  it("pulls a snapshot that carries data/share.db", () => {
+    snapshot(N1, withDb("data/share.db"));
+    const r = pull();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pull: name=${N1} verified`);
+    expect(readFileSync(join(dest, N1, "data/share.db"), "utf8")).toBe("extra db");
+  });
+
+  it("pulls a snapshot that carries data/settings.db", () => {
+    snapshot(N1, withDb("data/settings.db"));
+    const r = pull();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pull: name=${N1} verified`);
+    expect(readFileSync(join(dest, N1, "data/settings.db"), "utf8")).toBe("extra db");
+  });
+
+  it("pulls a snapshot that carries data/usage.db", () => {
+    snapshot(N1, withDb("data/usage.db"));
+    const r = pull();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pull: name=${N1} verified`);
+    expect(readFileSync(join(dest, N1, "data/usage.db"), "utf8")).toBe("extra db");
+  });
+
+  it("still rejects another database name (data/other.db) even when SHA256SUMS lists it", () => {
+    snapshot(N1, withDb("data/other.db"));
+    const r = pull();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`pull: name=${N1} rejected |`);
+    expect(held()).toEqual([]);
   });
 
   it("rejects a snapshot whose tar holds a symlink (the fixture really contains one)", () => {

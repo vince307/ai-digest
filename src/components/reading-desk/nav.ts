@@ -1,8 +1,14 @@
-import type { NavLink } from "./top-nav";
+export interface NavLink {
+  href: "/" | "/items" | "/sources" | "/settings";
+  label: string;
+}
 
-// DESIGN-GAP: the kit's `appNavigation` lists five entries; only the screens that exist are linked (change.md
-// DESIGN-GAP 8 of S-02, extended with „Materiały”).
-export const NAV_LINKS: [NavLink, ...NavLink[]] = [
+// The screens behind the session that the shell links to (portal-theme-refresh: the sidebar of the owner's board).
+export const NAV_LINKS: readonly NavLink[] = [
   { href: "/", label: "Przegląd" },
   { href: "/items", label: "Materiały" },
+  // DESIGN-GAP: the kit and the board have no sources screen; the route and the label are chosen here (change.md DESIGN-GAP 10).
+  { href: "/sources", label: "Źródła" },
+  // DESIGN-GAP: the board has no settings screen; the kit's nav label „Ustawienia” is used, the route is chosen here (change.md DESIGN-GAP S-07).
+  { href: "/settings", label: "Ustawienia" },
 ];

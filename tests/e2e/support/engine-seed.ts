@@ -4,9 +4,16 @@
 // Playwright cannot load this file (it uses `import.meta`), so `engine.seed.ts` runs it through tsx.
 // Usage: tsx tests/e2e/support/engine-seed.ts <absolute root> [empty]
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  appendUserMessage,
+  closeChatDbs,
+  createThread,
+  finishAssistantMessage,
+  startAssistantMessage,
+} from "../../../src/core/db/chat";
 import { createDigestStore } from "../../../src/core/db/digests";
 import { createItemStore, type NewItem } from "../../../src/core/db/items";
 import { openDatabase } from "../../../src/core/db/open";
@@ -18,6 +25,7 @@ import { isoWeek } from "../../../src/core/digest/week";
 import {
   SEED_APP_TAG,
   SEED_CHANNEL_ID,
+  SEED_CHAT,
   SEED_DAILY_REASON,
   SEED_FAILURE_REASON,
   SEED_GONE_CHANNEL_ID,
@@ -34,6 +42,7 @@ const YAML = `youtube:
 blogs:
   - url: "${SEED_SOURCES.empty}"
   - url: "${SEED_SOURCES.never}"
+  - url: "${SEED_SOURCES.removable}"
 filters:
   min_duration_sec: 180
   max_age_days: 10
@@ -54,6 +63,15 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
   assertSafeRoot(root);
   mkdirSync(join(root, "data"), { recursive: true });
   writeFileSync(join(root, "sources.yaml"), YAML);
+  // A reused E2E root may hold the store a removal spec wrote; the portal reads it first, so every run starts on the root file.
+  rmSync(join(root, "data", "sources.yaml"), { force: true });
+  rmSync(join(root, "data", "sources.yaml.lock"), { force: true });
+  // A reused E2E root may hold the team notes (and sent-mail counts) of an earlier run: share.db starts absent.
+  for (const f of ["share.db", "share.db-wal", "share.db-shm"]) rmSync(join(root, "data", f), { force: true });
+  // Same for the settings store (S-07): prompt versions, the model and previews of an earlier run must not leak in.
+  for (const f of ["settings.db", "settings.db-wal", "settings.db-shm"]) rmSync(join(root, "data", f), { force: true });
+  // And the usage log (usage metering): a leftover file of an earlier suite run would count against the day pool.
+  for (const f of ["usage.db", "usage.db-wal", "usage.db-shm"]) rmSync(join(root, "data", f), { force: true });
   // The handle cache the engine writes; the portal maps a video's channel id to the handle through it.
   writeFileSync(
     join(root, "data", "channels.json"),
@@ -196,6 +214,20 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
     db.close();
   }
 
+  if (opts.variant === "populated") {
+    // One saved thread (question + complete answer) on the item with no transcript, written through the chat store.
+    const env = { AI_DIGEST_ROOT: root };
+    try {
+      const at = new Date();
+      const threadId = createThread(env, SEED_ITEMS.noCaptionsOld.id, SEED_CHAT.threadTitle, at);
+      const q = appendUserMessage(env, threadId, SEED_CHAT.savedQuestion, at);
+      const a = startAssistantMessage(env, threadId, q, "e2e-fake", at);
+      finishAssistantMessage(env, a, "complete", null, SEED_CHAT.savedAnswer, at);
+    } finally {
+      closeChatDbs();
+    }
+  }
+
   const t = Math.floor(Date.now() / 1000);
   const tag = SEED_APP_TAG;
   const record = (args: string[]) =>
@@ -218,7 +250,16 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
     ],
   ]);
   record([
-    ...["--mode", "friday", "--started", String(t - 86_400), "--ended", String(t - 86_300), "--exit", "0"],
+    ...[
+      "--mode",
+      "friday",
+      "--started",
+      String(t - 9 * 86_400),
+      "--ended",
+      String(t - 9 * 86_400 + 100),
+      "--exit",
+      "0",
+    ],
     ...["--step", "send:0:4"],
   ]);
   record([

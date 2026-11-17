@@ -5,6 +5,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadSources } from "./config/sources";
+import { chatMigrationsDir, closeChatDbs, createThread, appendUserMessage } from "./db/chat";
+import { closeSettingsDbs, settingsMigrationsDir } from "./db/settings";
+import { savePromptVersion } from "./settings/operations";
+import { closeUsageDbs, recordCall, usageMigrationsDir } from "./db/usage";
+import { closeShareDbs, createShare, shareMigrationsDir } from "./db/share";
 import { createDigestStore } from "./db/digests";
 import { migrationCount, openDatabase } from "./db/open";
 import { isoWeek } from "./digest/week";
@@ -76,6 +81,32 @@ describe("backup command", () => {
     );
   });
 
+  it("data store: snapshot sources.yaml carries the data file under the same name", async () => {
+    seedRoot();
+    const stored = SOURCES.replace("@someone", "@stored");
+    writeFileSync(join(root, "data", "sources.yaml"), stored);
+    expect((await backup()).code).toBe(0);
+    const snap = snapshotDir();
+    expect(readFileSync(join(snap, "sources.yaml"), "utf8")).toBe(stored);
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^sources_store=data$/m);
+    const names = (await Promise.resolve(walk(snap))).sort();
+    expect(names).toContain("sources.yaml");
+    expect(names).not.toContain("data/sources.yaml");
+  });
+
+  it("root store: meta says sources_store=root", async () => {
+    seedRoot();
+    expect((await backup()).code).toBe(0);
+    expect(readFileSync(join(snapshotDir(), "meta"), "utf8")).toMatch(/^sources_store=root$/m);
+  });
+
+  it("a data-store root with no root file still backs up", async () => {
+    seedRoot();
+    writeFileSync(join(root, "data", "sources.yaml"), SOURCES);
+    rmSync(join(root, "sources.yaml"));
+    expect((await backup()).code).toBe(0);
+  });
+
   it("clears stale staging content first, and leaves the live database file alone", async () => {
     seedRoot();
     mkdirSync(join(root, "backup-staging", "ai-digest-20200101T000000Z"), { recursive: true });
@@ -108,6 +139,222 @@ describe("backup command", () => {
     });
     expect(r.code).toBe(1);
     expect(r.err[0]).toMatch(/^backup: failed \| .*integrity_check/);
+    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+  });
+});
+
+describe("backup with chat.db", () => {
+  const env = () => ({ AI_DIGEST_ROOT: root });
+  afterEach(() => closeChatDbs());
+
+  it("without chat.db the file set, sums names and backup line keep today's shape and meta says chat_db=absent", async () => {
+    seedRoot();
+    const r = await backup();
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/chat.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("chat.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^chat_db=absent$/m);
+    expect(r.out[0]).toMatch(/ files=6$/);
+  });
+
+  it("with chat.db the snapshot carries a verified copy, its sums line and the chat meta keys", async () => {
+    seedRoot();
+    const t = createThread(env(), "item-1", "Wątek", NOW);
+    appendUserMessage(env(), t, "pytanie", NOW);
+    closeChatDbs();
+    const r = await backup();
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).toContain("data/chat.db");
+    const sums = readFileSync(join(snap, "SHA256SUMS"), "utf8");
+    expect(sums).toContain(`${sha(join(snap, "data", "chat.db"))}  data/chat.db`);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^chat_user_version=1$/m);
+    expect(meta).toMatch(/^chat_threads=1$/m);
+    expect(meta).toMatch(/^chat_messages=1$/m);
+    expect(meta).not.toMatch(/chat_db=absent/);
+    expect(r.out[0]).toMatch(/ files=7$/);
+    expect(r.out[0]).toContain(`user_version=${migrationCount()}`);
+  });
+
+  it("a chat.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+    seedRoot();
+    const db = openDatabase(join(root, "data", "chat.db"), chatMigrationsDir);
+    db.pragma("user_version = 2");
+    db.close();
+    const r = await backup();
+    expect(r.code).toBe(1);
+    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+  });
+});
+
+describe("backup with share.db", () => {
+  const env = () => ({ AI_DIGEST_ROOT: root });
+  afterEach(() => closeShareDbs());
+
+  it("without share.db the file set and sums names are exactly today's and meta says share_db=absent", async () => {
+    seedRoot();
+    const r = await backup();
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/share.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("share.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^share_db=absent$/m);
+    expect(r.out[0]).toMatch(/ files=6$/);
+    expect(existsSync(join(root, "data", "share.db"))).toBe(false);
+  });
+
+  it("with share.db the snapshot carries a verified copy, its sums line and the share meta keys", async () => {
+    seedRoot();
+    createShare(env(), { itemId: "item-1", threadId: 1, language: "en", model: null }, NOW);
+    closeShareDbs();
+    const r = await backup();
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).toContain("data/share.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).toContain(`${sha(join(snap, "data", "share.db"))}  data/share.db`);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^share_user_version=1$/m);
+    expect(meta).toMatch(/^share_shares=1$/m);
+    expect(meta).not.toMatch(/share_db=absent/);
+    expect(r.out[0]).toMatch(/ files=7$/);
+  });
+
+  it("a share.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+    seedRoot();
+    const db = openDatabase(join(root, "data", "share.db"), shareMigrationsDir);
+    db.pragma("user_version = 2");
+    db.close();
+    const r = await backup();
+    expect(r.code).toBe(1);
+    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+  });
+});
+
+describe("backup with settings.db", () => {
+  const env = () => ({ AI_DIGEST_ROOT: root });
+  afterEach(() => closeSettingsDbs());
+
+  it("without settings.db the file set and sums names are exactly today's and meta says settings_db=absent", async () => {
+    seedRoot();
+    const r = await backup();
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/settings.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("settings.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^settings_db=absent$/m);
+    expect(r.out[0]).toMatch(/ files=6$/);
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+  });
+
+  it("with settings.db the snapshot carries a verified copy, its sums line and the settings meta keys", async () => {
+    seedRoot();
+    savePromptVersion(env(), "summarise", "Prompt", NOW);
+    closeSettingsDbs();
+    const r = await backup();
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).toContain("data/settings.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).toContain(`${sha(join(snap, "data", "settings.db"))}  data/settings.db`);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^settings_user_version=1$/m);
+    expect(meta).toMatch(/^settings_versions=1$/m);
+    expect(meta).not.toMatch(/settings_db=absent/);
+    expect(r.out[0]).toMatch(/ files=7$/);
+  });
+
+  it("a settings.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+    seedRoot();
+    const db = openDatabase(join(root, "data", "settings.db"), settingsMigrationsDir);
+    db.pragma("user_version = 2");
+    db.close();
+    const r = await backup();
+    expect(r.code).toBe(1);
+    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+  });
+});
+
+// The regexes the CURRENTLY installed wrapper (ai-digest-run.sh) and Pi pull script hold, frozen from main before
+// usage-metering (`git show main:deploy/systemd/ai-digest-run.sh`, `deploy/home/ai-digest-pull.sh`). An old wrapper refuses
+// any other name, so a snapshot with usage.db before the reinstall would fail every backup.
+const OLD_SNAP_FILE_RE = /^(data\/(ai-digest|chat|share|settings)\.db|sources\.yaml|meta|SHA256SUMS|digest\/[0-9]{4}-W[0-9]{2}\.md)$/;
+const OLD_SUMS_LINE_RE = /^[0-9a-f]{64} {2}(data\/(ai-digest|chat|share|settings)\.db|sources\.yaml|meta|digest\/[0-9]{4}-W[0-9]{2}\.md)$/;
+
+describe("backup with usage.db (opt-in)", () => {
+  const env = { AI_DIGEST_ROOT: "" };
+  afterEach(() => closeUsageDbs());
+  function seedUsage(): void {
+    env.AI_DIGEST_ROOT = root;
+    recordCall(env, { measured: "full", model: "m", input: 1, output: 2, cacheRead: 0, cacheCreation: 0, costUsd: 0.1, numTurns: 1, durationMs: 5, isError: false, subtype: "success", source: "chat", outcome: "ok", threadId: 1 }, NOW);
+    closeUsageDbs();
+  }
+
+  it("old wrapper (no flag): a present usage.db stays out, meta says not_requested, and the OLD regexes accept the snapshot", async () => {
+    seedRoot();
+    seedUsage();
+    const r = await backup([], { env: {} });
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    const names = walk(snap);
+    expect(names).not.toContain("data/usage.db");
+    const sums = readFileSync(join(snap, "SHA256SUMS"), "utf8");
+    expect(sums).not.toContain("usage");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^usage_db=not_requested$/m);
+    for (const n of names) expect(n, n).toMatch(OLD_SNAP_FILE_RE);
+    for (const l of sums.split("\n").filter(Boolean)) expect(l, l).toMatch(OLD_SUMS_LINE_RE);
+    expect(r.out[0]).toMatch(/ files=6$/);
+  });
+
+  it("the old regexes refuse usage.db: why the flag must stay off until the wrapper is reinstalled", () => {
+    expect("data/usage.db").not.toMatch(OLD_SNAP_FILE_RE);
+    expect(`${"a".repeat(64)}  data/usage.db`).not.toMatch(OLD_SUMS_LINE_RE);
+  });
+
+  it("flag set: usage.db is snapshotted, verified and counted in meta and sums", async () => {
+    seedRoot();
+    seedUsage();
+    const r = await backup([], { env: { AI_DIGEST_BACKUP_USAGE: "1" } });
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).toContain("data/usage.db");
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).toContain(`${sha(join(snap, "data", "usage.db"))}  data/usage.db`);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^usage_user_version=1$/m);
+    expect(meta).toMatch(/^usage_calls=1$/m);
+    expect(meta).not.toMatch(/usage_db=/);
+    expect(r.out[0]).toMatch(/ files=7$/);
+  });
+
+  it("no file: meta says usage_db=absent and nothing is created, flag or not", async () => {
+    seedRoot();
+    const r = await backup([], { env: { AI_DIGEST_BACKUP_USAGE: "1" } });
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^usage_db=absent$/m);
+    expect(walk(snap)).not.toContain("data/usage.db");
+    expect(existsSync(join(root, "data", "usage.db"))).toBe(false);
+  });
+
+  it("a flag other than 1 does not opt in", async () => {
+    seedRoot();
+    seedUsage();
+    const r = await backup([], { env: { AI_DIGEST_BACKUP_USAGE: "yes" } });
+    expect(r.code).toBe(0);
+    expect(walk(snapshotDir())).not.toContain("data/usage.db");
+  });
+
+  it("a usage.db newer than the code fails verification with the flag: exit 1, nothing under the final name", async () => {
+    seedRoot();
+    const db = openDatabase(join(root, "data", "usage.db"), usageMigrationsDir);
+    db.pragma("user_version = 99");
+    db.close();
+    const r = await backup([], { env: { AI_DIGEST_BACKUP_USAGE: "1" } });
+    expect(r.code).toBe(1);
     expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
   });
 });

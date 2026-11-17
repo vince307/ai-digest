@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { loadSources } from "../config/sources";
+import { loadSourcesList } from "./sources-list";
 import { classifyPost, classifyVideo, validateSummary, type ItemClass } from "../db/digests";
 import { createItemBrowseStore, type BrowseRow } from "../db/item-browse";
 import { engineMigrationsDir } from "../db/open";
@@ -23,7 +23,10 @@ export interface ItemView {
   title: string;
   url: string;
   kind: "video" | "post";
-  /** Display label: the handle (or the raw channel id), or the blog host. */
+  /**
+   * Display label: the handle, „Usunięte źródło” for a channel the handle cache no longer knows (the raw id when the
+   * cache is missing or empty), or the blog host.
+   */
   source: string;
   /** The `source` filter value: the handle (or raw channel id) of a video, the feed URL of a post. */
   sourceKey: string;
@@ -69,13 +72,8 @@ export interface ItemsDeps extends ReadOnlyDeps {
   log?: LogDeps;
 }
 
-let lastLogged: string | null = null;
-
 function report(state: "busy" | "unavailable", reason: string, deps: ItemsDeps): void {
-  const line = `engine_db=${state} code=${reason}`;
-  if (lastLogged === line) return;
-  lastLogged = line;
-  portalLog(line, {}, deps.log);
+  portalLog(`engine_db=${state} code=${reason}`, {}, deps.log);
 }
 
 const classify = (r: BrowseRow): ItemClass => (r.kind === "video" ? classifyVideo(r) : classifyPost({ ...r, hasText: r.hasText }));
@@ -92,7 +90,23 @@ interface Built {
   summary: Summary | null;
 }
 
-function build(r: BrowseRow, labels: Map<string, string>): Built {
+/**
+ * The label of a video whose channel id is unknown to a non-empty handle cache (`channels.json`). The cache is never
+ * pruned, so a channel removed from `sources.yaml` keeps its handle: the label marks a channel the cache never saw.
+ * A row keyed by a `sources.yaml` handle (written before `source_id` became the channel id, bbbcf92) keeps the handle.
+ */
+export const REMOVED_SOURCE_LABEL = "Usunięte źródło";
+
+/**
+ * The display label of a video's channel. An empty map means a missing or corrupt `channels.json`: the raw id stays,
+ * so that not every video is shown as removed. `labelFor` (shared with the engine) is not changed.
+ */
+function videoLabel(labels: Map<string, string>, handles: ReadonlySet<string>, channelId: string): string {
+  if (labels.size === 0 || labels.has(channelId) || handles.has(channelId)) return labelFor(labels, channelId);
+  return REMOVED_SOURCE_LABEL;
+}
+
+function build(r: BrowseRow, labels: Map<string, string>, handles: ReadonlySet<string>): Built {
   const cls = classify(r);
   const parsed = r.json == null ? null : validateSummary(r.json);
   const summary = cls.kind === "ready" && cls.cause === "summary" && parsed?.ok ? parsed.summary : null;
@@ -105,7 +119,7 @@ function build(r: BrowseRow, labels: Map<string, string>): Built {
       title: r.title,
       url: r.url,
       kind: r.kind,
-      source: r.kind === "video" ? sourceKey : blogLabel(r.sourceId),
+      source: r.kind === "video" ? videoLabel(labels, handles, r.sourceId) : blogLabel(r.sourceId),
       sourceKey,
       publishedAt: r.publishedAt,
       durationSec: r.durationSec,
@@ -154,20 +168,22 @@ function openPass<T>(
   };
   const handle = readOnlyHandle(engineDbPath(root), engineMigrationsDir, { env, ...deps });
   if (!handle.ok) return { ok: false, failed: fail(handle) };
-  const pass = withReadPass(handle, (db) => fn(db, root));
+  const pass = withReadPass(handle, (db) => fn(db, root), { log: deps.log });
   if (!pass.ok) return { ok: false, failed: fail(pass) };
-  lastLogged = null;
   return pass;
 }
 
-function yamlSources(root: string): { value: string; label: string }[] {
-  try {
-    const y = loadSources(join(root, "sources.yaml"));
-    return [...y.youtube.map((c) => ({ value: c.handle, label: c.handle })), ...y.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url) }))];
-  } catch {
-    return [];
-  }
+function yamlSources(root: string, deps: ItemsDeps): { value: string; label: string; channel: boolean }[] {
+  const loaded = loadSourcesList(root, { log: deps.log });
+  if (!loaded.ok) return [];
+  return [
+    ...loaded.sources.youtube.map((c) => ({ value: c.handle, label: c.handle, channel: true })),
+    ...loaded.sources.blogs.map((b) => ({ value: b.url, label: blogLabel(b.url), channel: false })),
+  ];
 }
+
+const yamlHandles = (yaml: { value: string; channel: boolean }[]): Set<string> =>
+  new Set(yaml.filter((s) => s.channel).map((s) => s.value));
 
 /**
  * Everything the list page renders, from the engine's own store calls and classifiers in one synchronous read pass
@@ -177,8 +193,10 @@ export function readItemList(env: Record<string, string | undefined>, query: Ite
   const r = openPass(env, deps, (db, root) => {
     const store = createItemBrowseStore(db);
     const labels = channelLabels(join(root, "data", "channels.json"));
-    const built = store.rows(cutoffOf(now)).map((row) => build(row, labels));
-    const sources = yamlSources(root);
+    const yaml = yamlSources(root, deps);
+    const handles = yamlHandles(yaml);
+    const built = store.rows(cutoffOf(now)).map((row) => build(row, labels, handles));
+    const sources = yaml.map(({ value, label }) => ({ value, label }));
     for (const b of built) {
       if (!sources.some((s) => s.value === b.view.sourceKey)) sources.push({ value: b.view.sourceKey, label: b.view.source });
     }
@@ -220,7 +238,7 @@ export function readItem(env: Record<string, string | undefined>, rawId: string,
   const r = openPass(env, deps, (db, root): ItemResult => {
     const row = createItemBrowseStore(db).row(id, cutoffOf(now));
     if (!row) return { state: "not_found" };
-    const b = build(row, channelLabels(join(root, "data", "channels.json")));
+    const b = build(row, channelLabels(join(root, "data", "channels.json")), yamlHandles(yamlSources(root, deps)));
     const failure = b.view.state === "summary_failed" ? createSummaryStore(db).failure(id) : undefined;
     let text: ItemDetail["text"] = null;
     if (row.kind === "video") {
@@ -249,6 +267,12 @@ export function readItem(env: Record<string, string | undefined>, rawId: string,
 export function itemExists(env: Record<string, string | undefined>, rawId: string, now: Date, deps: ItemsDeps = {}): "yes" | "no" | "unknown" {
   const id = itemIdFromParam(rawId);
   if (id === null) return "no";
-  const r = openPass(env, deps, (db) => createItemBrowseStore(db).row(id, cutoffOf(now)) !== undefined);
-  return !r.ok ? "unknown" : r.value ? "yes" : "no";
+  try {
+    const r = openPass(env, deps, (db) => createItemBrowseStore(db).row(id, cutoffOf(now)) !== undefined);
+    return !r.ok ? "unknown" : r.value ? "yes" : "no";
+  } catch (e) {
+    // The proxy's guard: whatever breaks, the answer is "unknown", never a 404 or a crash.
+    portalLog("engine_db=error", { error: e }, deps.log);
+    return "unknown";
+  }
 }

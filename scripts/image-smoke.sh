@@ -8,7 +8,7 @@
 # Probe checks (F-01, F-03): youtube-transcript loads, yt-dlp starts under the probe hardening flags, probe-transcripts runs offline and through a fake proxy on an internal network.
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
-# Portal checks (F-01, owner-login-link): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) plus a state dir mounted at /srv/ai-digest/data/portal, on an --internal network; a second container fetches /api/health, / (307 to /login, also with a bogus session cookie, which makes the proxy open portal.db), /login and a static asset, then the smoke reads portal.db (user_version 1: native binding and traced migrations are in the image), then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
+# Portal checks (F-01, owner-login-link): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) plus a state dir mounted at /srv/ai-digest/data/portal, on an --internal network; a second container fetches /api/health, / (the static landing, also with a bogus session cookie, which makes the proxy open portal.db), /items (307 to /login), /login and a static asset, then the smoke reads portal.db (user_version 1: native binding and traced migrations are in the image), then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
 # Engine mount checks (run-and-source-status): the portal gets the engine root read-only at /srv/engine with its data/ nested read-write (the two mounts mode_portal adds); the smoke proves, in the image, that `record-run` writes runs.db, that the portal reads the idle engine database through a read-only handle (write refused, file unchanged), that the root is read-only and data/ writable, and that a missing engine database is refused without creating anything.
 # Backup check (F-02): build-digest then backup under the server container flags; the staged snapshot holds SHA256SUMS and the database.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
@@ -89,6 +89,44 @@ out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources
 printf '%s\n' "$out" | grep -qE '^backup: name=ai-digest-[0-9]{8}T[0-9]{6}Z user_version=[0-9]+ integrity=ok db_bytes=[0-9]+ files=[0-9]+$' || fail "backup line missing: $out"
 printf '%s\n' "$out" | grep -qx 'SHA256SUMS' || fail "staging lacks SHA256SUMS: $out"
 ok "backup in the image: snapshot verified"
+# S-05: the share track ships in the image, and a root with a migrated share.db gets it snapshotted (an absent one changes nothing, above).
+# shellcheck disable=SC2016 # JavaScript, not shell
+share_js='import { existsSync, readdirSync } from "node:fs"; import { shareMigrationsDir } from "/app/src/core/db/share.ts"; console.log("share track " + (existsSync(shareMigrationsDir) && readdirSync(shareMigrationsDir).includes("0001_shares.sql") && existsSync("/app/src/core/prompts/share.md") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$share_js" 2>&1)" || fail "share track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "share track present" ] || fail "the image lacks the share migration track or the share prompt: $out"
+ok "portal image carries the share track"
+# shellcheck disable=SC2016 # shell for the container
+out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
+  'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { shareMigrationsDir } from \"./src/core/db/share.ts\"; openDatabase(\"/srv/ai-digest/data/share.db\", shareMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && ls data && grep -x "share_user_version=1" meta')" \
+  || fail "backup with share.db in the image failed: $out"
+printf '%s\n' "$out" | grep -qx 'share.db' || fail "the snapshot lacks data/share.db: $out"
+ok "backup in the image: share.db snapshotted when present"
+# S-07: the settings track and both summarise prompts ship in the image, and a root with a migrated settings.db gets it snapshotted.
+# shellcheck disable=SC2016 # JavaScript, not shell
+settings_js='import { existsSync, readdirSync } from "node:fs"; import { settingsMigrationsDir } from "/app/src/core/db/settings.ts"; console.log("settings track " + (existsSync(settingsMigrationsDir) && readdirSync(settingsMigrationsDir).includes("0001_settings.sql") && existsSync("/app/src/core/prompts/summarise.md") && existsSync("/app/src/core/prompts/summarise-post.md") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$settings_js" 2>&1)" || fail "settings track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "settings track present" ] || fail "the image lacks the settings migration track or a summarise prompt: $out"
+ok "portal image carries the settings track"
+# shellcheck disable=SC2016 # shell for the container
+out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
+  'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { settingsMigrationsDir } from \"./src/core/db/settings.ts\"; openDatabase(\"/srv/ai-digest/data/settings.db\", settingsMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && ls data && grep -x "settings_user_version=1" meta')" \
+  || fail "backup with settings.db in the image failed: $out"
+printf '%s\n' "$out" | grep -qx 'settings.db' || fail "the snapshot lacks data/settings.db: $out"
+ok "backup in the image: settings.db snapshotted when present"
+# usage-metering: the usage track ships in the image; a root with a migrated usage.db keeps it out of the snapshot
+# (meta usage_db=not_requested, the file set an old wrapper accepts) until AI_DIGEST_BACKUP_USAGE=1 opts it in.
+# shellcheck disable=SC2016 # JavaScript, not shell
+usage_js='import { existsSync, readdirSync } from "node:fs"; import { usageMigrationsDir } from "/app/src/core/db/usage.ts"; console.log("usage track " + (existsSync(usageMigrationsDir) && readdirSync(usageMigrationsDir).includes("0001_usage.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$usage_js" 2>&1)" || fail "usage track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "usage track present" ] || fail "the image lacks the usage migration track: $out"
+ok "usage track in the image"
+# shellcheck disable=SC2016 # shell for the container
+out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
+  'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { usageMigrationsDir } from \"./src/core/db/usage.ts\"; openDatabase(\"/srv/ai-digest/data/usage.db\", usageMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && echo "off: $(ls data | tr "\n" " ")" && grep -x "usage_db=not_requested" meta && cd /app && AI_DIGEST_BACKUP_USAGE=1 node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && echo "on: $(ls data | tr "\n" " ")" && grep -x "usage_user_version=1" meta')" \
+  || fail "backup with usage.db in the image failed: $out"
+printf '%s\n' "$out" | grep -qx 'off: ai-digest.db ' || fail "the snapshot without the flag holds more than ai-digest.db: $out"
+printf '%s\n' "$out" | grep -qx 'on: ai-digest.db usage.db ' || fail "the snapshot with the flag lacks data/usage.db: $out"
+ok "backup in the image: usage.db only with AI_DIGEST_BACKUP_USAGE=1"
 
 rc=0
 out="$(docker run --rm -i "${wrap[@]}" "$img" notify-failure --unit ai-digest-daily.service --status failed </dev/null 2>&1)" || rc=$?
@@ -213,9 +251,11 @@ ok "probe-transcripts through a fake proxy: both mechanisms CONNECT www.youtube.
 # F-01: the portal under the flags the server will use (the same set as PORTAL_FLAGS in deploy/systemd/ai-digest-run.sh).
 # shellcheck disable=SC2054 # the commas belong to the --tmpfs option values
 portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
+  --tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
-  --memory 512m --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
-  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine)
+  --memory 1g --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
+  -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
 # shellcheck disable=SC2016 # JavaScript, not shell
 health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1"){try{fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\n")}catch{}process.kill(+d,"SIGKILL")}}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
 docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
@@ -266,8 +306,9 @@ const get = async (path) => {
   const rd = await get("/api/health/ready");
   console.log("ready " + rd.status + " " + (await rd.text()).trim().split("\n").join(" "));
   const r = await fetch(base + "/", { redirect: "manual", headers: { cookie: "ai_digest_session=bogus" } });
-  const loc = r.headers.get("location") || "";
-  console.log("root " + r.status + " " + (loc.startsWith("/login") ? "login" : "no-login"));
+  console.log("root " + r.status + " " + ((await r.text()).includes(">Zaloguj<") ? "landing" : "no-landing"));
+  const it = await fetch(base + "/items", { redirect: "manual" });
+  console.log("items " + it.status + " " + ((it.headers.get("location") || "").startsWith("/login") ? "login" : "no-login"));
   const p = await get("/login");
   const html = await p.text();
   console.log("login " + p.status + " " + (html.includes(">Wróć do czytelni<") ? "screen" : "no-screen"));
@@ -281,10 +322,12 @@ out="$(docker run --rm --network "$pnet" --read-only --cap-drop ALL --security-o
   || fail "portal client failed: $out"
 printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did not answer ok: $out"
 ok "portal /api/health ok"
-printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
+printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat_db=absent share_db=absent usage_db=absent chat=disabled reason=no_token bin=found sources_channels=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
 ok "portal readiness answers 503 ready=no with names only (config=invalid, db=ok)"
-printf '%s\n' "$out" | grep -qx 'root 307 login' || fail "portal / does not redirect to /login: $out"
-ok "portal / redirects to /login"
+printf '%s\n' "$out" | grep -qx 'root 200 landing' || fail "portal / does not render the landing: $out"
+ok "portal / renders the landing"
+printf '%s\n' "$out" | grep -qx 'items 307 login' || fail "portal /items does not redirect to /login: $out"
+ok "portal /items redirects to /login"
 printf '%s\n' "$out" | grep -qx 'login 200 screen' || fail "portal /login does not render the login screen: $out"
 ok "portal /login renders the login screen"
 printf '%s\n' "$out" | grep -qx 'asset 200' || fail "portal static asset is not 200: $out"
@@ -304,6 +347,36 @@ for _ in $(seq 1 30); do
 done
 [ "$state" = healthy ] || fail "portal health is '$state', expected healthy: $(docker logs "$pname" 2>&1 | tail -n 5)"
 ok "portal healthy under the server flags"
+# S-04 item chat: the portal's own code starts the bundled Claude CLI under the same flags (read-only root, tmpfs /home/node,
+# /tmp without exec, no token, an --internal network). `--version` must exit 0 and one adapter call with no token must end
+# in an auth or network failure, never in a spawn error (ENOENT, EACCES, EROFS, ENOEXEC) or a hang.
+# shellcheck disable=SC2016 # JavaScript, not shell
+claude_js='
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createChatAgent, childEnv } from "/app/src/core/chat/agent.ts";
+import { resolveClaudeExecutable } from "/app/src/core/chat/claude-bin.ts";
+const bin = resolveClaudeExecutable();
+if (!bin) { console.log("binary none"); process.exit(1); }
+console.log("binary found");
+console.log("version " + execFileSync(bin, ["--version"], { encoding: "utf8" }).trim());
+// The CLI keeps its settings and sessions in CLAUDE_CONFIG_DIR: the tmpfs home must make it writable.
+try { mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true }); writeFileSync(process.env.CLAUDE_CONFIG_DIR + "/probe", "x"); console.log("config writable"); }
+catch (e) { console.log("config " + (e.code || "error")); process.exit(1); }
+const { query } = await import("@anthropic-ai/claude-agent-sdk");
+const agent = createChatAgent({ query, claudeExecutable: bin, env: childEnv(process.env) });
+const out = await agent({ systemPrompt: "smoke", prompt: "hi", signal: AbortSignal.timeout(90000), onDelta() {} });
+console.log("outcome " + out.kind + " " + out.reason);
+'
+rc=0
+out="$(docker run --rm --network "$pnet" "${portal_flags[@]}" "$img" --import tsx --input-type=module -e "$claude_js" 2>&1)" || rc=$?
+[ "$rc" = 0 ] || fail "the portal's Claude check exited $rc: $out"
+printf '%s\n' "$out" | grep -qx 'binary found' || fail "the portal does not resolve the bundled Claude binary: $out"
+printf '%s\n' "$out" | grep -qx 'config writable' || fail "the Claude config dir is not writable under the server flags: $out"
+printf '%s\n' "$out" | grep -Eq '^version 2\.1\.322' || fail "the bundled Claude CLI does not print its version under the server flags: $out"
+printf '%s\n' "$out" | grep -Eq '^outcome (auth|error|limit) ' || fail "the Claude query did not end in an auth or network failure: $out"
+if printf '%s\n' "$out" | grep -E '^outcome ' | grep -Eq 'ENOENT|EACCES|EROFS|ENOEXEC|spawn'; then fail "the Claude query ended in a spawn error: $out"; fi
+ok "portal starts the bundled Claude CLI under the server flags"
 # The portal's own better-sqlite3 (cwd /app/portal) opens the idle engine database read-only through the nested rw data/ mount.
 # shellcheck disable=SC2016 # JavaScript, not shell
 ro_js='const D=require("better-sqlite3");const d=new D("/srv/engine/data/ai-digest.db",{readonly:true,fileMustExist:true});const v=d.pragma("user_version",{simple:true});let w="allowed";try{d.prepare("create table smoke_x(a)").run()}catch(e){w=e.code}console.log("user_version "+v+" write "+w)'

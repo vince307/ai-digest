@@ -157,6 +157,8 @@ jobs:
     permissions:
       contents: read
       packages: read
+    outputs:
+      portal: ${{ steps.deploy.outputs.portal }}
     env:
       SHA: ${{ needs.build.outputs.sha }}
       DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -191,12 +193,19 @@ jobs:
 
       # The short-lived job token goes over stdin to the forced command (never argv, never stored on the server).
       - name: Deploy
+        id: deploy
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # The output goes to a file, then to the log: Actions' default shell has no pipefail, so a pipe into tee
+          # would hide the ssh exit code. The `portal=` line (fixed words) becomes the job output for the `portal` job.
+          out="$(mktemp)"
           rc=0
           # shellcheck disable=SC2029 # $SHA is expanded on the runner on purpose
-          printf '%s\n' "$GITHUB_TOKEN" | ssh "ad-deploy@$DEPLOY_HOST" deploy "$SHA" || rc=$?
+          printf '%s\n' "$GITHUB_TOKEN" | ssh "ad-deploy@$DEPLOY_HOST" deploy "$SHA" >"$out" || rc=$?
+          cat "$out"
+          line="$(grep -m1 -E '^portal=(not-active|restarted health=[a-z]{1,20})$' "$out" || true)"
+          echo "portal=$line" >>"$GITHUB_OUTPUT"
           if ((rc != 0)); then
             echo "::error::ad-deploy deploy exited $rc"
             exit "$rc"
@@ -211,8 +220,36 @@ jobs:
             exit 1
           fi
 
+  # The portal after the restart: the job fails (red run) when the restarted portal is not healthy. The deploy itself
+  # stays done, so `scripts/prod-deploy.sh wait` reads the `deploy` job and still verifies the sha of a failed run.
+  portal:
+    needs: deploy
+    if: ${{ needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check the portal line
+        env:
+          PORTAL_LINE: ${{ needs.deploy.outputs.portal }}
+        run: |
+          case "$PORTAL_LINE" in
+            "portal=restarted health=healthy" | "portal=not-active")
+              echo "$PORTAL_LINE"
+              ;;
+            "portal=restarted health="*)
+              echo "::error::portal restarted but not healthy ($PORTAL_LINE)"
+              exit 1
+              ;;
+            *)
+              echo "::warning::no portal= line in the deploy output (older server script?)"
+              ;;
+          esac
+
   # Explains every run that ends without a deploy (and confirms the ones that deploy). Always exits 0: it never changes
-  # the run's conclusion, which `scripts/prod-deploy.sh wait` reads together with the `deploy` job. It runs only for a
+  # the run's conclusion; a red `portal` job also turns the run red, so `scripts/prod-deploy.sh wait` reads the `deploy`
+  # job's own result, not the run's, and still verifies the sha of a failed run whose `deploy` job succeeded. It runs only for a
   # dispatch or a ci-local success, so pending/failure/noise statuses still cost no runner minutes.
   decide:
     needs: [build, deploy]

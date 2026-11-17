@@ -167,14 +167,14 @@ describe("notify-failure", () => {
     expect(m.html).not.toContain("<b>boom</b>");
   });
 
-  it("the check unit mail is the check alarm: subject with exit status, intro names the three causes (OB-4)", async () => {
+  it("the check unit mail is the check alarm: subject with exit status, intro names every check reason (OB-4, OB-33)", async () => {
     const fake = await fakeServer();
     const r = await notify(envFor(fake.port), ["--unit", "ai-digest-check.service", "--status", "1"], "check: week=2026-W46 not built");
     expect(r.code).toBe(0);
     const m = parse(fake.raws[0]!);
     expect(m.subject).toBe("AI Digest — alarm kontroli (exit 1)");
     expect(m.text.split("\n")[0]).toBe(
-      "Kontrola: digest nie wyszedł, codzienny run bez sukcesu od ponad 2 dni, timer wyłączony.",
+      "Kontrola: digest nie wyszedł, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
     );
     expect(m.text).toContain("check: week=2026-W46 not built");
   });

@@ -786,12 +786,12 @@ with a notice), new server scripts with the unit disabled (`try-restart` is a no
 
 #### Manual
 
-- [ ] 6.9 [human] Confirm deviations: no browser test in F-01, public empty page without login until S-01, public 80/443 for a neutral Caddy, engine rollback on an unhealthy portal — decyzja właściciela 2026-11-13: publiczna pusta strona bez logowania do S-01 i porty 80/443 zaakceptowane, § 16 teraz; pozostałe odstępstwa (brak testu przeglądarkowego w F-01, rollback silnika przy chorym portalu) do potwierdzenia
-- [ ] 6.10 [human] Server pre-checks: hPanel firewall, listeners on 80/443, free memory
-- [ ] 6.11 [human] DNS A record for the domena portalu points at the server
-- [ ] 6.12 [human] Caddy installed with the repo config and drop-in; UFW 80/443 added
-- [ ] 6.13 [human] Reinstall deploy/ in the window after the deploy, then enable the portal unit
-- [ ] 6.14 [human] Proof: HTTPS page, health not public, CoiledSpring still answers, ad-ops status portal lines, prod-verify exit 0
+- [x] 6.9 [human] Confirm deviations: no browser test in F-01, public empty page without login until S-01, public 80/443 for a neutral Caddy, engine rollback on an unhealthy portal — decyzja właściciela 2026-11-13: publiczna pusta strona bez logowania do S-01 i porty 80/443 zaakceptowane, § 16 teraz; pozostałe odstępstwa (brak testu przeglądarkowego w F-01, rollback silnika przy chorym portalu) do potwierdzenia; decyzja właściciela 2026-11-13: rollback silnika przy chorym portalu zaakceptowany (jeden obraz, jeden sha); brak testu przeglądarkowego w F-01 nieaktualny — S-01 ma E2E
+- [x] 6.10 [human] Server pre-checks: hPanel firewall, listeners on 80/443, free memory — zrobione 2026-11-14: na 80/443 słucha tylko istniejący Caddy (publiczny IPv4) i tailscaled (100.x), pamięć i Docker w normie, zapora już otwarta dla innych stron
+- [x] 6.11 [human] DNS A record for the domena portalu points at the server — zrobione 2026-11-14: rekord A domeny wskazuje na publiczny adres Caddy (sprawdzone z Maca przed instalacją strony)
+- [x] 6.12 [human] Caddy installed with the repo config and drop-in; UFW 80/443 added — zrobione 2026-11-14 inaczej niż w planie: Caddy jest współdzielony z innymi projektami, więc dołożony tylko plik strony z domeną i `bind` (runbook § 16 krok 4, wariant A), walidacja + `reload`, bez rsync --delete, drop-inu i restartu; UFW 80/443 było już otwarte
+- [x] 6.13 [human] Reinstall deploy/ in the window after the deploy, then enable the portal unit — zrobione 2026-11-14: reinstalacja deploy/ (install-ops), potem `portal.env` i `systemctl enable --now ai-digest-portal.service`, healthy
+- [x] 6.14 [human] Proof: HTTPS page, health not public, CoiledSpring still answers, ad-ops status portal lines, prod-verify exit 0 — zrobione 2026-11-14: HTTPS `/login` 200, certyfikat Let's Encrypt, `/api/health*` 404, CoiledSpring w tailnecie 200, `ssh ad-ops status` portal=enabled active healthy portal_ready=yes, prod-verify f78356f kod 0 (runbook § 16 krok 7)
 - [ ] 6.15 [human] Next deploy after enabling restarts the portal on the new sha
-- [ ] 6.16 [human] --setup refresh confirms profile sections 2, 3, 6, 9 before S-01
-- [ ] 6.17 [human] Roadmap close-out records the browser test moved to S-01 prerequisites
+- [x] 6.16 [human] --setup refresh confirms profile sections 2, 3, 6, 9 before S-01 — zamknięte 2026-11-13: profil odświeżony przez --setup w runie 2026-11-13-obsfix-s01, przed S-01
+- [x] 6.17 [human] Roadmap close-out records the browser test moved to S-01 prerequisites — zamknięte 2026-11-13: test przeglądarkowy przeszedł do S-01 (Playwright, 7 testów E2E na main 673076f)
