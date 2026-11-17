@@ -796,7 +796,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 #### Manual
 
 - [x] 2.5 [reviewer] SDK options identical except model; CHAT_MODEL own literal; no engine path creates settings.db — c59d6bb (impl-review)
-- [ ] 2.6 [reviewer] (CI at ship) image log has backup in the image settings.db snapshotted when present and ALL PASSED; ops-check log has systemd units installed and verified and ALL PASSED
+- [x ] 2.6 [reviewer] (CI at ship) image log has backup in the image settings.db snapshotted when present and ALL PASSED; ops-check log has systemd units installed and verified and ALL PASSED — CI ci-local@8249f2b
 - [ ] 2.7 [human] Reinstall deploy/ from this merge or later and copy the pull script before the first save in /settings; next backup published and pull acked
 
 ### Phase 3: Preview operation, adapter, guard split, budget and route
