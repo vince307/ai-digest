@@ -11,7 +11,7 @@
 # rule: the forced command /usr/local/sbin/ad-backup reads /opt/ai-digest/backups (root:ad-backup 750) through the group and
 # writes only its pull stamp in /var/lib/ad-backup; sshd drop-in 63-ai-digest-backup.conf.
 # Also installs the schedule (S-07; deploy/README.md § 15): the root wrapper deploy/systemd/ai-digest-run.sh as
-# /usr/local/sbin/ai-digest-run and the ten units (the portal and backup services included, never enabled) in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
+# /usr/local/sbin/ai-digest-run and the twelve units (the portal, backup and manual units included, never enabled) in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
 # enables or starts a timer: that is the maintainer's explicit command.
 # Test: deploy/ops/install-ops.test.sh (Ubuntu 24.04 container, systemd tools installed but not PID 1; no Docker). Bash 3.2 compatible.
 set -euo pipefail
@@ -59,7 +59,8 @@ for f in ad-ops ad-ops-root ad-deploy ad-deploy-root ad-backup; do
 done
 UNITS=(ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer
   ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service
-  ai-digest-backup.service ai-digest-backup.timer)
+  ai-digest-backup.service ai-digest-backup.timer
+  ai-digest-manual.service ai-digest-manual.path)
 UNIT_DIR="/etc/systemd/system"
 for f in ai-digest-run.sh "${UNITS[@]}"; do
   [[ -f "$src_dir/../systemd/$f" ]] || die "$src_dir/../systemd/$f missing (run from a copy of deploy/)"
@@ -83,7 +84,8 @@ install_file() {
 # ensure_dir <dir> <mode> <owner:group>
 ensure_dir() {
   local dir="$1" mode="$2" owner="$3"
-  if [[ -d "$dir" && "$(stat -c '%a %U:%G' "$dir")" == "$mode $owner" ]]; then
+  # owner is a name pair or a numeric uid:gid (the portal's uid 1000 may have any name, or none, on the server)
+  if [[ -d "$dir" && ("$(stat -c '%a %U:%G' "$dir")" == "$mode $owner" || "$(stat -c '%a %u:%g' "$dir")" == "$mode $owner") ]]; then
     ok "$dir"
     return
   fi
@@ -94,6 +96,12 @@ ensure_dir() {
 # --- App dir (the runbook fills it) ----------------------------------------------------------------------------------
 
 ensure_dir "$APP_DIR" 755 root:root
+
+# --- Manual-run spool (S-08; deploy/README.md § 18): the portal (uid 1000) may create request files only in requests/; the
+# wrapper (root) owns manual/ and state/. Owners are what the wrapper's intake checks.
+ensure_dir "$APP_DIR/manual" 755 root:root
+ensure_dir "$APP_DIR/manual/requests" 700 1000:1000
+ensure_dir "$APP_DIR/manual/state" 755 root:root
 
 # --- User ad-ops: no password, not in docker (docker = root); its shell only ever runs the forced command -------------
 

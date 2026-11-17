@@ -1,0 +1,11 @@
+[Unit]
+Description=AI Digest manual run (one request from the portal: fetch or build-digest)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+OnFailure=ai-digest-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ai-digest-run manual
+SyslogIdentifier=ai-digest-run
+TimeoutStartSec=25min

@@ -10,6 +10,7 @@ Deferred from the slice; each carries a `Trigger:` line.
 
 3. The dashboard shows only the latest run per kind; a `started` row (a live "running" state, S-08) is not written, so a run in progress is invisible until it ends.
    Trigger: S-08
+   Closed by manual-run-with-log (a scheduled run in progress is „Trwa: …” on the dashboard from the `run-active` marker; manual runs show their own state).
 
 4. `data/runs.db` is not in the nightly backup (`ai-digest-run backup` snapshots `ai-digest.db`, `sources.yaml` and `digest/` only); after a restore the run history starts from zero. Decision of the owner request, runbook § 17.
    Trigger: owner request for the run history in the backup, or the first restore
@@ -23,5 +24,5 @@ Deferred from the slice; each carries a `Trigger:` line.
 7. (impl-review OBSERVATION F3) `tests/e2e/support/engine-expected.ts` repeats the verdict-counting loop of `src/core/status/dashboard.ts` `readEngineStatus` (`eligible(now).ready` → `summaries.get(id).summary.verdict`, held + no-transcript as „bez werdyktu”); a bug in that mapping would be copied, not caught. The store calls themselves are shared. Extract a `digestCounts(eligible, summaries)` into `src/core/status/` and call it from both. Closed by item-browse-and-page (phase 1: `digestCounts` in `src/core/status/verdict.ts`, called from both).
    Trigger: the next change to the dashboard counts sentence (S-03 item list or a new verdict)
 
-8. (impl-review OBSERVATION F4) `deploy/ops/ad-ops-root` `cmd_runs` keeps the last 30 `^run: mode=… ` lines; each scheduled run now adds one `record=ok|failed` line, so `ssh ad-ops runs` shows a little less history per call.
+8. (impl-review OBSERVATION F4) `deploy/ops/ad-ops-root` `cmd_runs` keeps the last 30 `^run: mode=… ` lines; each scheduled run now adds one `record=ok|failed` line, so `ssh ad-ops runs` shows a little less history per call. Closed by portal-audit-fixes (per-mode tails); manual tail added by manual-run-with-log
    Trigger: the next change to `deploy/ops/ad-ops-root` `cmd_runs`, or S-08's run log

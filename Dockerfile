@@ -26,6 +26,10 @@ COPY src/components ./src/components
 COPY src/lib ./src/lib
 COPY src/proxy.ts ./src/proxy.ts
 COPY src/instrumentation.ts ./src/instrumentation.ts
+# The manual-run grammar shared with the wrapper (src/core/manual and the dashboard import it) and the E2E pickup
+# that src/core/manual tests import; next build type-checks every .ts it includes (S-08).
+COPY deploy/manual-fixtures.ts ./deploy/manual-fixtures.ts
+COPY tests/e2e/support/manual-pickup.ts ./tests/e2e/support/manual-pickup.ts
 RUN pnpm exec next build
 
 # Node version must match .nvmrc; change both together.

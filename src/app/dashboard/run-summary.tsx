@@ -3,6 +3,7 @@ import { formatWarsaw } from "../../core/status/format";
 import { runOutcome, type RunOutcome, type RunStatus, type RunView } from "../../core/status/runs";
 import { EngineState } from "@/components/reading-desk/engine-state";
 import { AlertTriangle, CheckIcon, XCircle } from "./icons";
+import { scheduledLine } from "./manual-copy";
 
 // DESIGN-GAP: the kit names no run kinds or result words (SCREENS.md says "Zakończono / częściowy / błąd");
 // „Dzienny” / „Piątkowy” / „Kontrola”, „Zakończono” / „Częściowo” / „Błąd” and „Jeszcze nie uruchomiono” are chosen
@@ -75,8 +76,19 @@ function RunLine({ label, run }: { label: string; run: RunView | undefined }) {
   );
 }
 
-/** The latest run of each kind inside the page's one `role="status"` region. */
-export function RunSummary({ runs }: { runs: RunStatus }) {
+/**
+ * The latest run of each kind inside a `role="status"` region (the page has two: this one is static after render, the
+ * manual section owns its own, because its state changes client-side). A scheduled run in progress is a `<p>` above the
+ * rows, never an `<li>`.
+ */
+// DESIGN-GAP: the kit has no „run in progress” line for a scheduled run; „Trwa: <kind> od <time>” is chosen here (change.md DESIGN-GAP 5).
+export function RunSummary({
+  runs,
+  scheduled = null,
+}: {
+  runs: RunStatus;
+  scheduled?: { mode: string; at: string } | null;
+}) {
   let body;
   if (runs.state === "busy" || runs.state === "unavailable") body = <EngineState kind={runs.state} />;
   else if (runs.state === "none") {
@@ -95,6 +107,9 @@ export function RunSummary({ runs }: { runs: RunStatus }) {
   }
   return (
     <Card title="Ostatnie przebiegi" role="status" aria-label="Ostatnie przebiegi">
+      {scheduled !== null && (
+        <p className="mb-3 text-small font-medium">{scheduledLine(scheduled.mode, scheduled.at)}</p>
+      )}
       {body}
     </Card>
   );

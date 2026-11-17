@@ -51,7 +51,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | S-05 | team-summary-share          | zamienić wątek w podsumowanie dla zespołu, poprawić je i wysłać mailem albo skopiować | S-04          | FR-008                           | done     |
 | S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | done     |
 | S-07 | filters-prompts-model       | zmienić filtry, prompty i model, podejrzeć prompt na materiale i cofnąć zmianę      | S-06, S-03    | FR-011, FR-014                   | done |
-| S-08 | manual-run-with-log         | uruchomić pobranie lub budowę digestu z portalu i zobaczyć log, nigdy równolegle z harmonogramem | S-02          | FR-012, FR-015                   | proposed |
+| S-08 | manual-run-with-log         | uruchomić pobranie lub budowę digestu z portalu i zobaczyć log, nigdy równolegle z harmonogramem | S-02          | FR-012, FR-015                   | done |
 | S-09 | digest-recipients-test-mail | ustawić adresy docelowe digestu i wysłać mail testowy                               | S-06          | FR-013, FR-014                   | proposed |
 
 ## Streams
@@ -202,7 +202,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Po S-02, bo korzysta z zapisu przebiegów; ryzyko: kolizja z timerem — wzajemne wykluczenie jest warunkiem, nie dodatkiem.
-- **Status:** proposed
+- **Status:** done
 
 ### S-09: Adresy digestu i mail testowy
 
@@ -229,7 +229,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 | S-05       | team-summary-share          | Podsumowanie wątku dla zespołu                         | no                    | Czeka na S-04 |
 | S-06       | portal-sources              | Źródła zarządzane w portalu                            | no                    | S-02 done (2026-11-13; pulpit pokazuje stan każdego źródła). Nadal czeka na żywe kopie F-02: przed `/10x-plan` potwierdzić próbę odtworzenia (F-02 wiersz 5.14, `deploy/README.md` § 17); follow-up F-02 § 1 (`Trigger: S-04 or S-06 planning`) |
 | S-07       | filters-prompts-model       | Filtry, prompty i model w portalu                      | no                    | S-03 done (2026-11-14); czeka na S-06 |
-| S-08       | manual-run-with-log         | Ręczny przebieg z logiem                               | yes                   | S-02 done (2026-11-13). Run `/10x-plan manual-run-with-log`. Korzysta z zapisu przebiegów S-02 (`data/runs.db`, `record-run`). Follow-upy S-02 z `Trigger: S-08` w `context/archive/2026-11-13-run-and-source-status/follow-ups/review-fixes.md`: 3 — brak wiersza `started` (przebieg w toku niewidoczny do końca); 8 — `ssh ad-ops runs` pokazuje mniej historii (linie `record=`) |
+| S-08       | manual-run-with-log         | Ręczny przebieg z logiem                               | done                  | Zarchiwizowany 2026-11-17 (`context/archive/2026-11-14-manual-run-with-log/`). Sekcja „Ręczny przebieg” na pulpicie: pobranie albo budowa digestu z portalu przez kolejkę żądań `manual/requests` obsługiwaną przez `ai-digest-manual.path`, z logiem; przebieg z harmonogramu ma pierwszeństwo, portal mówi, czemu odmawia. Bez migracji. Po wdrożeniu reinstalacja `deploy/` i włączenie `ai-digest-manual.path` w jednym podejściu z restartem portalu (decyzja właściciela 2026-11-17, opcja 1; do tego czasu przyciski działają, ale nikt nie obsługuje kliknięcia). Otwarte wiersze [human] 2.8, 2.9, 5.6, 5.7, 5.9, 5.10. Follow-upy 1–9 z `Trigger:` w `context/archive/2026-11-14-manual-run-with-log/follow-ups/review-fixes.md` (5–6: żądanie bez obsługi blokuje sekcję; cichy `trigger-limit-hit`) |
 | S-09       | digest-recipients-test-mail | Adresy digestu i mail testowy                          | no                    | Czeka na S-06 |
 
 ## Open Roadmap Questions
@@ -265,3 +265,4 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **S-06: Właściciel może dodać i usunąć źródło (kanał lub blog) formularzem ze sprawdzeniem przy dodaniu; następny przebieg silnika go używa, portal jest jedynym źródłem prawdy o źródłach (obok komendy na serwerze), a wdrożenie nigdy ich nie nadpisuje.** — Archived 2026-11-16 → `context/archive/2026-11-16-portal-sources/`. Lesson: —.
 - **S-05: Właściciel może jednym przyciskiem zamienić wątek w podsumowanie dla zespołu, przejrzeć je i poprawić, a potem wysłać mailem na wybrane adresy albo skopiować (Markdown / format do komunikatora zespołu).** — Archived 2026-11-16 → `context/archive/2026-11-16-team-summary-share/`. Lesson: —.
 - **S-07: Właściciel może zmienić filtry (długość, wiek), prompty streszczania i model; nowy prompt podgląda przed zapisem na wybranym materiale, a poprzednią wersję przywraca.** — Archived 2026-11-17 → `context/archive/2026-11-17-filters-prompts-model/`. Lesson: —.
+- **S-08: Właściciel może uruchomić z portalu pobranie lub budowę digestu i zobaczyć log; ręczny przebieg nigdy nie biegnie równolegle z przebiegiem z harmonogramu (czeka albo odmawia), a portal mówi dlaczego.** — Archived 2026-11-17 → `context/archive/2026-11-14-manual-run-with-log/`. Lesson: —.

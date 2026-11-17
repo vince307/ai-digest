@@ -1,6 +1,7 @@
 // TEST-ONLY engine root for the E2E suite and the visual gate (no product code knows about it).
 // Writes a fixture `sources.yaml`, an engine database filled only through the engine's stores, and run records
 // written by the engine's own `record-run` command. Everything stays under the root it is given.
+// It also creates the empty manual-run spool (`manual/{requests,state}`) beside the root, where the portal finds it.
 // Playwright cannot load this file (it uses `import.meta`), so `engine.seed.ts` runs it through tsx.
 // Usage: tsx tests/e2e/support/engine-seed.ts <absolute root> [empty]
 import { execFileSync } from "node:child_process";
@@ -77,6 +78,12 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
     join(root, "data", "channels.json"),
     JSON.stringify({ [SEED_SOURCES.steady]: { channelId: SEED_CHANNEL_ID, uploadsPlaylistId: "UUe2esteady" } }),
   );
+  // The manual-run spool (S-08) sits beside the root, where the portal finds it without a variable: an empty, idle one.
+  const spool = join(dirname(resolve(root)), "manual");
+  for (const d of ["requests", "state"]) {
+    rmSync(join(spool, d), { recursive: true, force: true });
+    mkdirSync(join(spool, d), { recursive: true });
+  }
   const db = openDatabase(engineDbPath(root));
   try {
     if (opts.variant === "empty") return;

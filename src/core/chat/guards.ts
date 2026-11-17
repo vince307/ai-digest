@@ -1,23 +1,21 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { countTurnsSince, readPause } from "../db/chat";
 import { countPreviewsSince } from "../db/settings";
 import { readPoolSizes } from "../settings/pool";
 import { sumThreadTokens, sumTokensSince } from "../db/usage";
 import { countGenerationsSince } from "../db/share";
-import { portalLog, type LogDeps } from "../portal/log";
-import { engineRoot } from "../status/engine-root";
+import { type LogDeps } from "../portal/log";
+import { runActiveMarker } from "../status/run-active";
 import type { ItemDetail } from "../status/items";
 import { resolveClaudeExecutable } from "./claude-bin";
 import { fakeAccepted } from "./query-source";
 import { warsawMidnight } from "../usage/warsaw-day";
 
 export { resolveClaudeExecutable };
+export { runActiveMarker };
 export { TURN_MAX_MS } from "../db/chat";
 
 export const CHAT_DAILY_TURNS = 30;
 const TZ = "Europe/Warsaw";
-const MIN = 60_000;
 const HOUR = 3_600_000;
 
 /**
@@ -30,15 +28,6 @@ export const QUIET_WINDOWS: { from: number; to: number; friday?: boolean }[] = [
   { from: 5 * 60 + 50, to: 8 * 60 + 30, friday: true },
   { from: 9 * 60 + 5, to: 9 * 60 + 30, friday: true },
 ];
-
-/** A marker older than its mode's `TimeoutStartSec` plus the lock wait is a leftover and ignored. */
-const STALE_AGE_MS: Record<string, number> = {
-  daily: 3 * HOUR + 30 * MIN,
-  friday: 3 * HOUR + 20 * MIN,
-  backup: 30 * MIN,
-  check: 15 * MIN,
-};
-const UNKNOWN_STALE_AGE_MS = 4 * HOUR;
 
 type Env = Record<string, string | undefined>;
 export type Refusal = "disabled" | "no_context" | "run_active" | "window" | "paused" | "budget" | "pool_day" | "pool_thread";
@@ -91,31 +80,6 @@ function quietWindowEnd(at: Date): Date | null {
   }
   if (end === null) return null;
   return new Date(at.getTime() + ((end - c.minutes) * 60 - c.seconds) * 1000);
-}
-
-/** The wrapper's marker `<engine root>/data/run-active` (`mode=<m> started=<epoch>`), unless absent or stale. */
-export function runActiveMarker(env: Env, now: Date, log?: LogDeps): { mode: string } | null {
-  const root = engineRoot(env);
-  if (root === null) return null;
-  const path = join(root, "data", "run-active");
-  if (!existsSync(path)) return null;
-  let body = "";
-  let mtime = now.getTime();
-  try {
-    body = readFileSync(path, "utf8");
-    mtime = statSync(path).mtimeMs;
-  } catch {
-    return null;
-  }
-  const m = /^mode=([a-z0-9-]{1,40}) started=(\d{1,12})\s*$/.exec(body);
-  const mode = m?.[1] ?? "unknown";
-  const startedMs = m ? Number(m[2]) * 1000 : mtime;
-  const maxAge = STALE_AGE_MS[mode] ?? UNKNOWN_STALE_AGE_MS;
-  if (now.getTime() - startedMs > maxAge) {
-    portalLog(`run_active=stale mode=${mode}`, {}, log);
-    return null;
-  }
-  return { mode };
 }
 
 type Config = { state: "disabled"; reason: DisabledReason; until?: undefined } | null;

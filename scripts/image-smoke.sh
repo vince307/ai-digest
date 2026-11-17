@@ -255,7 +255,8 @@ portal_flags=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
   --memory 1g --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
   -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine
-  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  -e AI_DIGEST_MANUAL_DIR=/srv/manual)
 # shellcheck disable=SC2016 # JavaScript, not shell
 health_js='const fs=require("fs"),f="/tmp/hc";const done=ok=>{if(ok){fs.writeFileSync(f,"0");process.exit(0)}let n;try{n=+fs.readFileSync(f)+1}catch{process.exit(1)}fs.writeFileSync(f,""+n);if(n>=3)for(const d of fs.readdirSync("/proc"))try{const s=fs.readFileSync("/proc/"+d+"/stat","utf8");if(d!=="1"&&s.slice(s.lastIndexOf(")")+2).split(" ")[1]==="1"){try{fs.writeFileSync("/proc/1/fd/2","portal: health-kill pid="+d+" failures="+n+"\n")}catch{}process.kill(+d,"SIGKILL")}}catch{}process.exit(1)};fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(4000)}).then(r=>done(r.ok),()=>done(false))'
 docker network create --internal "$pnet" >/dev/null || fail "cannot create the portal network"
@@ -285,8 +286,13 @@ printf '%s\n' "$out" | grep -qx 'user_version 1' || fail "runs.db user_version i
 ok "record-run in the image: runs.db user_version 1"
 ls "$eroot/data/ai-digest.db-wal" "$eroot/data/ai-digest.db-shm" >/dev/null 2>&1 && fail "the engine container left -wal/-shm (the idle state is not idle)"
 edb_sum="$(cksum <"$eroot/data/ai-digest.db")"
+# The manual-run spool the server mounts (runbook § 18): state/ read-only through the parent mount, requests/ writable.
+mroot="$(mktemp -d)"
+mkdir "$mroot/requests" "$mroot/state"
+chmod 0777 "$mroot/requests"
 docker run -d --name "$pname" --network "$pnet" "${portal_flags[@]}" \
   -v "$pstate:/srv/ai-digest/data/portal" -v "$eroot:/srv/engine:ro" -v "$eroot/data:/srv/engine/data" \
+  -v "$mroot:/srv/manual:ro" -v "$mroot/requests:/srv/manual/requests" \
   -e PORTAL_PUBLIC_URL=http://127.0.0.1:3000 \
   --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s \
   --health-timeout 5s --health-retries 3 \
@@ -389,6 +395,11 @@ mnt_js='const fs=require("fs");let r="written";try{fs.writeFileSync("/srv/engine
 out="$(docker exec "$pname" node -e "$mnt_js" 2>&1)" || fail "the mount check did not run: $out"
 printf '%s\n' "$out" | grep -qx 'root EROFS data writable' || fail "engine mounts behave as '$out', expected 'root EROFS data writable'"
 ok "portal engine root read-only, data writable"
+# shellcheck disable=SC2016 # JavaScript, not shell
+man_js='const fs=require("fs");let q="refused";try{fs.writeFileSync("/srv/manual/requests/smoke-x","");fs.unlinkSync("/srv/manual/requests/smoke-x");q="writable"}catch(e){q=e.code}let s="written";try{fs.writeFileSync("/srv/manual/state/smoke-x","x")}catch(e){s=e.code}console.log("requests "+q+" state "+s)'
+out="$(docker exec "$pname" node -e "$man_js" 2>&1)" || fail "the manual mount check did not run: $out"
+printf '%s\n' "$out" | grep -qx 'requests writable state EROFS' || fail "manual mounts behave as '$out', expected 'requests writable state EROFS'"
+ok "portal manual requests writable, state read-only"
 # A missing engine database is refused at open and nothing is created (the dashboard's "unavailable" state).
 # shellcheck disable=SC2016 # JavaScript, not shell
 miss_js='const D=require("better-sqlite3");let c="opened";try{new D("/srv/engine/data/missing.db",{readonly:true,fileMustExist:true})}catch(e){c=e.code||"CANTOPEN"}console.log(c+" "+require("fs").existsSync("/srv/engine/data/missing.db"))'

@@ -438,6 +438,46 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("run: mode=friday n=1\n");
     });
 
+    it("keeps a manual run line in its own tail of 10 when 25 daily lines follow it", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-run ]; then',
+          '  echo "run: mode=manual kind=fetch id=1700000000-0123456789abcdef0123456789abcdef refused reason=cooldown"',
+          '  for i in $(seq 1 25); do echo "run: mode=daily n=$i"; done',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.out).toContain("run: mode=manual kind=fetch id=1700000000-0123456789abcdef0123456789abcdef refused reason=cooldown\n");
+      expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=daily ")).length).toBe(20);
+      const lines = r.out.split("\n");
+      expect(lines.findIndex((l) => l.startsWith("run: mode=manual "))).toBeLessThan(lines.findIndex((l) => l.startsWith("run: mode=daily ")));
+    });
+
+    it("passes the portal's manual_request and run_active= lines; any other docker: line prints docker: other", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: manual_request kind=fetch result=ok"',
+          '  echo "portal: run_active=stale mode=daily"',
+          '  echo "docker: invalid ref: x"',
+          '  echo "docker: Error response from daemon: secret/path"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.out).toContain("portal: manual_request kind=fetch result=ok\n");
+      expect(r.out).toContain("portal: run_active=stale mode=daily\n");
+      expect(r.out).toContain("docker: other\n");
+      expect(r.out).toContain("docker: Error response from daemon\n");
+      expect(r.out).not.toContain("invalid ref");
+      expect(r.out).not.toContain("secret/path");
+    });
+
     it("shows the portal's db, source and request error lines and the portal run line; free text after ` |` passes only as a name and code", () => {
       stub(
         "journalctl",
@@ -524,7 +564,7 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("example.org");
     });
 
-    it("cuts a docker: line after its first colon and a ⨯ line to the error name, never a message or path", () => {
+    it("reduces a docker: line to a fixed head and a ⨯ line to the error name, never a message or path", () => {
       stub(
         "journalctl",
         [

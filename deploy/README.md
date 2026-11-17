@@ -22,6 +22,7 @@ Zakres: dostęp agenta tylko do odczytu (`status`, `runs`, `probe-transcripts`),
 | `.github/workflows/image.yml`       | workflow `Image`, uruchamiany ręcznie (`gh workflow run Image --ref main`): zapasowa ścieżka do GHCR (§ 6), wypycha `ghcr.io/vince307/ai-digest:<sha>` |
 | `scripts/ci-local.sh`, `scripts/ci-local/` | lokalne CI na Macu (status `ci-local`), patrz § 11 |
 | `deploy/caddy/`                     | Caddyfile i `sites/ai-digest-portal.caddy` bez domeny i adresu (wartości z środowiska `caddy.service`), § 16 |
+| `deploy/systemd/ai-digest-manual.{path,service}` | ręczny przebieg z portalu: jednostka ścieżki patrzy na `/opt/ai-digest/manual/requests`, usługa woła `ai-digest-run manual`; instalowane, nigdy włączane przez agenta, § 18 |
 | `deploy/systemd/ai-digest-portal.service` | jednostka portalu (bez timera): `ai-digest-run portal`, kontener na `127.0.0.1:3100`, § 16 |
 | `deploy/ops/ad-backup`              | wymuszona komenda konta `ad-backup` (`/usr/local/sbin/ad-backup`, bez sudo): `list`, `get <nazwa>`, `ack <nazwa>`; czyta migawki bazy, zapisuje tylko stempel pobrania, § 17 |
 | `deploy/systemd/ai-digest-backup.{service,timer}` | nocna kopia bazy: `ai-digest-run backup`, codziennie 03:30 (Warsaw); timer instalowany, nigdy włączany przez agenta, § 17 |
@@ -380,6 +381,8 @@ Co biegnie i kiedy (czas `Europe/Warsaw`, `Persistent=true`: po wyłączonym ser
 | `ai-digest-backup.timer` | codziennie 03:30     | `backup`: migawka bazy silnikiem (`VACUUM INTO`), publikacja do `/opt/ai-digest/backups/<nazwa>` (7 ostatnich), stempel `last-backup-ok`; timer nieskonfigurowany do czasu kroku 8 z § 17 |
 | `ai-digest-check.timer`  | piątek 09:15         | żywotność (oba timery `enabled`+`active`, stempel dziennego przebiegu młodszy niż 48 h), potem `check-sent`: czy bieżący tydzień został wysłany; jeśli nie, kod 1 i mail z alarmem. Od poniedziałku do czwartku `check-sent --previous` (poprzedni tydzień) |
 
+Poza timerami jest jeszcze para ręcznego przebiegu z portalu (`ai-digest-manual.path` i `ai-digest-manual.service`, § 18): jednostka ścieżki budzi usługę, gdy portal położy prośbę w `/opt/ai-digest/manual/requests`; instalator ją kopiuje, nie włącza.
+
 Reguły:
 
 - Kod wyjścia jednostki to najgorszy kod kroku (0/1/2), 3 = wrapper nie mógł uruchomić kroku (brak `APP_TAG`, obrazu, `secrets.env`, zajęta blokada, nieprawidłowy plik pośrednika — wtedy pominięty jest tylko krok `transcripts`, pozostałe idą dalej). Piątek uruchomiony od poniedziałku do czwartku (`missed`) kończy się kodem 1. Sam alert kończy się kodem 3 bez maila, gdy nie ma `secrets.env` ani żadnego lokalnego obrazu silnika; przy zepsutym `APP_TAG` bierze najnowszy lokalny obraz (`fallback image=`). Kod różny od 0 (dla jednostki dziennej: kod co najmniej 2, patrz niżej) uruchamia `ai-digest-alert@<jednostka>.service` (`OnFailure=`), który wysyła mail z końcówką dziennika jednostki przez `notify-failure` (te same zmienne SMTP co `send`, żaden sekret w treści).
@@ -404,7 +407,7 @@ systemctl enable --now ai-digest-daily.timer ai-digest-friday.timer ai-digest-ch
 systemctl list-timers 'ai-digest-*'                # następne starty: 05:00, pt 06:00/07:30, pt 09:15 (Warsaw)
 ```
 
-Instalator kopiuje wrapper i jednostki (dziesięć, z jednostką portalu, § 16, i jednostkami kopii, § 17), robi `daemon-reload` tylko przy zmianie jednostki i niczego nie włącza; `enable` to osobny, jawny krok powyżej. Drugie uruchomienie kończy się `done: no changes`.
+Instalator kopiuje wrapper i jednostki (dwanaście, z jednostką portalu, § 16, jednostkami kopii, § 17, i parą ręcznego przebiegu `ai-digest-manual.{path,service}`, § 18), robi `daemon-reload` tylko przy zmianie jednostki i niczego nie włącza; `enable` to osobny, jawny krok powyżej. Drugie uruchomienie kończy się `done: no changes`.
 
 Próba alarmu (przed pierwszym piątkiem): jeden mail „AI Digest — alarm” bez żadnej wartości sekretu:
 
@@ -541,7 +544,7 @@ docker run --rm -e AI_DIGEST_PORTAL_DOMAIN=portal.example.test -e AI_DIGEST_PORT
 
 ### 5. Plik `portal.env` i katalog stanu (S-01)
 
-Kontener portalu czyta wyłącznie `/opt/ai-digest/portal.env` i zapisuje wyłącznie w `/opt/ai-digest/portal-state` (montowany jako `/srv/ai-digest/data/portal`); nie widzi `secrets.env` ani `YOUTUBE_API_KEY`, a `CLAUDE_CODE_OAUTH_TOKEN` tylko wtedy, gdy właściciel świadomie wpisze go do `portal.env` (czat przy pozycji, niżej); katalog silnika `/opt/ai-digest/root` widzi tylko tak, jak opisuje „Silnik w portalu” poniżej (tylko do odczytu pod `/srv/engine`, `root/data` do zapisu). Jedynym plikiem w `root/data`, który zapisuje portal, jest `chat.db` (wątki czatu przy pozycji; powstaje przy pierwszej rozmowie, nie jest w migawce silnika, dopóki istnieje, kopia go bierze, § 17). Bez `portal.env` wrapper kończy się kodem 3 (`missing …/portal.env`), a `portal-state` jako dowiązanie symboliczne jest odrzucane. Katalog stanu tworzy wrapper (uid 1000, 0700). Plik tworzysz ręcznie, w formacie `--env-file` jak w § 7 (bez cudzysłowów):
+Kontener portalu czyta wyłącznie `/opt/ai-digest/portal.env` i zapisuje wyłącznie w `/opt/ai-digest/portal-state` (montowany jako `/srv/ai-digest/data/portal`); nie widzi `secrets.env` ani `YOUTUBE_API_KEY`, a `CLAUDE_CODE_OAUTH_TOKEN` tylko wtedy, gdy właściciel świadomie wpisze go do `portal.env` (czat przy pozycji, niżej); katalog silnika `/opt/ai-digest/root` widzi tylko tak, jak opisuje „Silnik w portalu” poniżej (tylko do odczytu pod `/srv/engine`, `root/data` do zapisu). W `root/data` portal zapisuje `chat.db` (wątki czatu przy pozycji; powstaje przy pierwszej rozmowie, nie jest w migawce silnika, dopóki istnieje, kopia go bierze, § 17), `share.db`, `settings.db`, `usage.db` i `sources.yaml` (każdy opisany niżej); poza `root/data` zapisuje tylko `portal-state` i, od § 18, katalog próśb `/opt/ai-digest/manual/requests`. Silnik w `root/` (poza `data/`) jest dla niego tylko do odczytu. Bez `portal.env` wrapper kończy się kodem 3 (`missing …/portal.env`), a `portal-state` jako dowiązanie symboliczne jest odrzucane. Katalog stanu tworzy wrapper (uid 1000, 0700). Plik tworzysz ręcznie, w formacie `--env-file` jak w § 7 (bez cudzysłowów):
 
 ```bash
 # serwer, jako root
@@ -792,3 +795,50 @@ Każde użycie konta `ad-backup` zostawia w dzienniku (tag `ad-backup`) jedną l
 ### Odwołanie
 
 `systemctl disable --now ai-digest-backup.timer` (serwer), `systemctl --user disable --now ai-digest-pull.timer` (urządzenie domowe); usunięcie linii klucza z `~ad-backup/.ssh/authorized_keys` odcina pobieranie natychmiast. Przy celowym odwołaniu usuń też stemple `/opt/ai-digest/last-backup-ok` i `/var/lib/ad-backup/last-pull`, inaczej kontrola alarmuje co piątek `backup=not-enabled after-setup`.
+
+## 18. Ręczny przebieg z portalu (manual-run-with-log, S-08)
+
+Przycisk na przeglądzie portalu prosi serwer o jeden ręczny przebieg: `fetch` (nowe filmy i wpisy) albo `build-digest` (zbudowanie digestu z tego, co już jest streszczone). Portal sam niczego nie uruchamia: zapisuje pusty plik prośby w katalogu skrzynki, a jednostka `ai-digest-manual.path` budzi `ai-digest-run manual`, który jako root podejmuje decyzję i uruchamia kontener silnika tak samo jak przebieg z timera. Stan i dziennik przebiegu leżą obok, tylko do odczytu dla portalu. Przycisk nie zastępuje timerów: to ratunek na dzień, w którym nocny przebieg nie wystarczył. Nie ma ręcznego `send`, `transcripts` ani `summarise`.
+
+Układ (tworzy go instalator, § 3; drugi przebieg niczego nie zmienia):
+
+| Ścieżka | Właściciel | Tryb | Po co |
+| --- | --- | --- | --- |
+| `/opt/ai-digest/manual` | `root:root` | 755 | korzeń skrzynki; portal montuje go tylko do odczytu pod `/srv/manual` |
+| `/opt/ai-digest/manual/requests` | uid 1000 (`node` z obrazu) | 700 | jedyne miejsce zapisu portalu: pusty plik `<rodzaj>.<epoka>-<hex32>`, nigdy nieczytany |
+| `/opt/ai-digest/manual/state` | `root:root` | 755 | `<id>.state` (jedna linia) i `<id>.log` (do 400 linii i 64 KiB, po zamaskowaniu sekretów) zapisuje tylko wrapper |
+
+Wrapper z `requests/` czyta wyłącznie nazwy. Dowiązanie, FIFO, nazwa spoza wzorca i duplikaty są usuwane bez otwierania (linia `run: mode=manual removed=<n> invalid=<i> duplicate=<d>`); katalog w `requests/` kończy przebieg kodem 3 (patrz „Po zatrzymaniu”). Z poprawnych próśb wybiera najstarszą, pozostałe kasuje.
+
+Powody odmowy (stan `refused`, wrapper kończy się kodem 0, portal pokazuje powód): `scheduled-run-active` (zajęta blokada albo jednostka dzienna, piątkowa, kontrolna lub kopii aktywna), `schedule-soon` (timer za mniej niż 20 minut dla `fetch`, 10 dla `build-digest`), `schedule-unknown` (`systemctl` nie podał stanu albo czasu następnego uruchomienia), `cooldown` (poprzedni ręczny przebieg skończył się niedawno; stempel `/opt/ai-digest/last-manual-end`), `stale` (prośba starsza niż limit albo z przyszłości). Pozostałe stany: `running`, `done` (kod 0), `partial` (kod 1: część źródeł się nie udała), `failed` (inny kod, `reason=timeout` po 124/137, `reason=wrapper` przy błędzie wrappera).
+
+Kody wyjścia jednostki i maile: 0 dla `done`, `partial`, `failed` i każdej odmowy (jednostka nie ma `SuccessExitStatus=`, więc kod różny od 0 to sam błąd wrappera: 3 = brak `APP_TAG`, obrazu, `secrets.env` dla `fetch`, zły właściciel katalogu skrzynki, dowiązanie symboliczne, katalog w `requests/`). Kod różny od 0 uruchamia `ai-digest-alert@ai-digest-manual.service` i wysyła mail z końcówką dziennika; odmowa ani nieudany krok silnika maila nie wysyłają, bo wynik widać w portalu. Ręczny przebieg nie pisze `data/run-active` ani rekordu do `runs.db`; liczy się w `ssh ad-ops runs` (linie `run: mode=manual …`, ostatnie 10).
+
+Instalacja i włączenie (maintainer, root; agent tego nie robi). Warunek: kopie z § 17 są włączone; sprawdź `backup=` w `ssh ad-ops status` albo w ostatniej linii kontroli. Skopiuj cały `deploy/` z `main` po merge'u i uruchom instalator jak w § 15, potem:
+
+```bash
+# serwer, jako root
+stat -c '%a %U:%G %n' /opt/ai-digest/manual /opt/ai-digest/manual/requests /opt/ai-digest/manual/state   # 755 root:root, 700 1000:1000, 755 root:root
+systemd-analyze verify /etc/systemd/system/ai-digest-manual.service /etc/systemd/system/ai-digest-manual.path
+systemctl show --timestamp=unix -P NextElapseUSecRealtime ai-digest-daily.timer   # ma drukować @<epoka>, inaczej każda prośba dostaje schedule-unknown
+systemctl restart ai-digest-portal.service     # portal montuje skrzynkę dopiero po starcie
+journalctl -t ai-digest-portal --since '2 min ago' --no-pager | grep 'portal: start'   # ... manual=mounted
+systemctl enable --now ai-digest-manual.path
+```
+
+Dopóki jednostka ścieżki nie jest włączona, portal pokazuje, że serwer nie podjął prośby; bez katalogu `manual/` (stara instalacja) pokazuje „niezainstalowane”, a linia startu portalu ma `manual=absent`.
+
+Lista kontrolna na żywo, po włączeniu: (1) przycisk `build-digest` poza oknem timerów kończy się `done` w kilkanaście sekund i `state/<id>.state` ma `state=done`; (2) drugi przycisk zaraz po nim to `cooldown`; (3) w oknie 20 minut przed 05:00 `fetch` to `schedule-soon`; (4) `ssh ad-ops runs` pokazuje linie `run: mode=manual …`; (5) `journalctl -t ai-digest-run` nie zawiera żadnej wartości z `secrets.env`.
+
+Po zatrzymaniu: katalog zostawiony w `requests/` daje kod 3 przy każdym wywołaniu, a po `TriggerLimitBurst` (5 w 60 s) jednostka ścieżki staje w `trigger-limit-hit` (do pięciu maili z alarmem). To samo dotyczy każdego innego zatrzymania przez limit. Usuń wpis ręcznie, potem:
+
+```bash
+# serwer, jako root
+rm -rf /opt/ai-digest/manual/requests/<zostawiony katalog>
+systemctl reset-failed ai-digest-manual.path ai-digest-manual.service
+systemctl restart ai-digest-manual.path
+```
+
+Do tego czasu portal pokazuje „Serwer nie podjął żądania.”, a prośba, która doczekała się restartu, jest odrzucana jako `stale`.
+
+Wyłączenie: `systemctl disable --now ai-digest-manual.path` (serwer); portal zostaje bez zmian i pokazuje brak podjęcia prośby. **Przed reinstalacją starszego `deploy/` wyłącz jednostkę ścieżki**: starszy wrapper w `mode_alert` odrzuca `ai-digest-manual.service`, więc jego kod 2 (usage) zepsułby jednostkę bez żadnego maila.

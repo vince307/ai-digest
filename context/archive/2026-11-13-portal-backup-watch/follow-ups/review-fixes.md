@@ -19,3 +19,4 @@ Trigger: a dockerd incident or a docker-ce upgrade
 
 The portal wrapper writes no identity line, and under the `ai-digest-portal` tag `runs` would not read it anyway (decision D9).
 Trigger: the next edit of `cmd_runs` in `deploy/ops/ad-ops-root`
+Closed in substance: the wrapper prints portal: start tag=<sha> (checked by manual-run-with-log)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ai-digest-run: the root wrapper the systemd units start (deploy/README.md § 15). Installed to
-# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | portal | portal-stopped | backup | alert <unit>.
+# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | portal | portal-stopped | backup | manual | alert <unit>.
 #   daily   check-mail (SMTP connect + auth, no mail), fetch, transcripts, summarise (each step runs whatever an
 #           earlier one exited); lock wait 1800 s. Alert rule: the run alerts (a line `alert=yes reasons=<list>`, exit
 #           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
@@ -25,7 +25,7 @@
 #           beside the file; the portal opens the engine database with a read-only handle, run-and-source-status);
 #           no lock; exit 3 on no valid APP_TAG, an absent image, a missing portal.env, a symlinked state dir or a
 #           missing or symlinked $APP_DIR/root/data. Prints
-#           `portal: start tag=<sha>` first and runs without --rm (the stopped container keeps its state for portal-stopped)
+#           `portal: start tag=<sha> manual=<mounted|absent>` first and runs without --rm (the stopped container keeps its state for portal-stopped)
 #   portal-stopped  ExecStopPost of the portal unit: one `portal: stopped exit= oom= health_streak= result=` line read from
 #           the stopped container, then `docker rm -f`; always exit 0
 #   backup  F-02: the engine `backup` command (no secrets, no proxy; lock wait 600 s, step timeout 300 s), then the root-side
@@ -34,6 +34,18 @@
 #           against the copied file set before sha256sum sees it; keeps the newest 7; stamp $APP_DIR/last-backup-ok. Any
 #           publish refusal is exit 3 with no stamp. The check reports backup and pull freshness only when
 #           ai-digest-backup.timer is enabled (`backup=not-enabled` otherwise, an alarm only when a stamp already exists)
+#   manual  S-08: one owner-requested engine step (`fetch` or `build-digest`), started by ai-digest-manual.path when the portal
+#           drops an empty request file `$APP_DIR/manual/requests/<kind>.<epoch>-<hex32>` (never opened, read or passed as an
+#           argument; only its NAME is parsed). Intake checks the tree (manual/ and state/ root-owned real dirs, not group/world
+#           writable; requests/ a real dir owned by uid 1000), removes every entry but the picked one (the oldest valid regular
+#           file; directories are never descended: exit 3), then refuses with a state `refused reason=<r>` (stale, cooldown 300 s,
+#           scheduled-run-active, schedule-soon (a timer within 20 min for fetch, 10 min for build-digest), schedule-unknown) or
+#           takes the lock WITHOUT waiting (`flock -n`, no run-active marker) and runs the one step. Every exit path writes a
+#           terminal `$APP_DIR/manual/state/<id>.state` (one line: id kind state requested started ended exit reason) before the
+#           request name goes; `<id>.log` is the step's output with control bytes and ANSI stripped, secret values and URL userinfo
+#           masked with bash builtins only, then cut to 400 lines and 64 KiB; the newest 10 pairs are kept. Exit 0 whenever a
+#           terminal state was written or nothing waited (the engine's own exit lives in the state); 3 only for a wrapper failure.
+#           No run record (`record-run`), no stamp but `$APP_DIR/last-manual-end` (the cooldown).
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
 # Exit: the worst step exit (0/1/2; daily on an alert: at least 2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
 # missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
@@ -68,7 +80,7 @@ FINISHED=0
 
 usage() {
   FINISHED=1
-  echo "usage: ai-digest-run daily | friday | check | portal | portal-stopped | backup | alert <ai-digest-daily|friday|check|portal|backup.service>" >&2
+  echo "usage: ai-digest-run daily | friday | check | portal | portal-stopped | backup | manual | alert <ai-digest-daily|friday|check|portal|backup|manual.service>" >&2
   exit 2
 }
 
@@ -123,6 +135,22 @@ LOCK_BUSY=0
 # MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
 # marker of another run (a `lock busy` exit passes through cleanup too).
 MARKER_WRITTEN=0
+# The manual run (mode_manual): the picked request, written into every terminal state; MANUAL_DONE=1 once that state exists.
+MANUAL_ID=""
+MANUAL_KIND=""
+MANUAL_REQUESTED=""
+MANUAL_STARTED="-"
+MANUAL_REQ=""
+MANUAL_DONE=0
+MANUAL_WINDOW_FETCH=1200
+MANUAL_WINDOW_BUILD=600
+MANUAL_COOLDOWN=300
+MANUAL_STALE_PAST=120
+MANUAL_STALE_FUTURE=60
+MANUAL_KEEP=10
+MANUAL_LOG_LINES=400
+MANUAL_LOG_BYTES=65536
+MANUAL_REQ_RE='^(fetch|build-digest)\.([0-9]{10})-([0-9a-f]{32})$'
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -214,6 +242,7 @@ cleanup() {
   # An unplanned non-zero exit (set -e after a failed mktemp, printf or mv) would be 1 = a systemd success.
   if ((FINISHED == 0 && rc != 0)); then
     FINISHED=1
+    manual_abort
     record_run 3 wrapper
     echo "run: mode=$MODE wrapper error (exit $rc)"
     exit 3
@@ -279,6 +308,7 @@ record_run() {
 }
 die() {
   FINISHED=1
+  manual_abort
   record_run 3 wrapper
   echo "run: mode=$MODE $1"
   exit 3
@@ -349,10 +379,17 @@ step() {
   OUT_FILE="$(mktemp "$APP_DIR/.run-out.XXXXXX")" || die "capture file failed"
   # rc is docker's own status (PIPESTATUS[0]), never the pipeline's: a failing tee behind exit 0 must not read as 1.
   local -a ps=()
+  # A manual step's raw output goes to the capture file only: manual_log writes the masked copy the portal reads, so the
+  # journal never carries an unmasked secret value. Every other mode keeps the tee to stdout.
+  local outfd=1
+  if [[ "$MODE" == manual ]]; then
+    exec 7>/dev/null
+    outfd=7
+  fi
   set +e
   run timeout --kill-after=30 "$tmo" docker run --rm --name "ai-digest-run-$name" "${HARDEN[@]}" \
     ${envargs[@]+"${envargs[@]}"} -v "$APP_DIR/root:/srv/ai-digest" ${proxyargs[@]+"${proxyargs[@]}"} "$IMAGE:$TAG" "$@" 2>&1 |
-    tee "$OUT_FILE"
+    tee "$OUT_FILE" >&"$outfd"
   ps=("${PIPESTATUS[@]}")
   set -e
   rc="${ps[0]}"
@@ -372,6 +409,9 @@ step() {
   LAST_RC="$rc"
   if [[ "$MODE" == daily ]]; then
     daily_alerts "$name" "$rc"
+  fi
+  if [[ "$MODE" == manual ]]; then
+    manual_log "$OUT_FILE" "$rc"
   fi
   rm -f "$OUT_FILE"
   OUT_FILE=""
@@ -402,7 +442,8 @@ PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   --tmpfs /app/portal/.next/cache:rw,nosuid,nodev,size=64m,uid=1000,gid=1000 --cap-drop ALL --security-opt no-new-privileges
   --memory 1g --cpus 1 --pids-limit 256 --init --entrypoint node -w /app/portal
   -e HOSTNAME=0.0.0.0 -e PORT=3000 -e NEXT_TELEMETRY_DISABLED=1 -e AI_DIGEST_ENGINE_ROOT=/srv/engine
-  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1)
+  -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  -e AI_DIGEST_MANUAL_DIR=/srv/manual)
 
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
@@ -447,9 +488,23 @@ lock() {
     LOCK_BUSY=1
     die "lock busy"
   fi
-  # Under the lock: leftovers of a SIGKILLed run (the script runs with set -f, so no glob).
-  find "$APP_DIR" -maxdepth 1 \( -name '.run-env.*' -o -name '.run-out.*' -o -name '.stamp.*' \) -type f -delete
+  lock_sweep
   write_marker
+}
+
+# lock_sweep: under the lock, the leftovers of a SIGKILLed run (the script runs with set -f, so no glob).
+lock_sweep() {
+  find "$APP_DIR" -maxdepth 1 \( -name '.run-env.*' -o -name '.run-out.*' -o -name '.stamp.*' \) -type f -delete
+}
+
+# lock_nowait: the manual run's lock. Never waits, never dies, never sets LOCK_BUSY and writes no run-active marker (a manual
+# run is not a scheduled one: the portal reads run-active for the timers' runs only). Returns 1 when the lock is held.
+lock_nowait() {
+  exec 9>"$APP_DIR/.run.lock"
+  if ! flock -n 9; then
+    return 1
+  fi
+  lock_sweep
 }
 
 # write_marker: the run-active marker the portal's chat guard reads (`mode=<m> started=<epoch>`, tmp + mv, mode 644,
@@ -648,13 +703,28 @@ mode_portal() {
   else
     install -d -o 1000 -g 1000 -m 0700 "$APP_DIR/portal-state" || die "cannot create $APP_DIR/portal-state"
   fi
+  # Manual runs (S-08, runbook § 18): the spool is mounted only when manual/ is a root-owned real directory (the installer
+  # creates it); state/ is then read-only for the portal and only requests/ is writable. Otherwise no mount and the portal
+  # shows "not installed". A symlink is refused like portal-state.
+  local manual_state="absent" uid_root=0
+  local -a manual_mounts=()
+  if [[ "$DRY_RUN" == 1 ]]; then
+    uid_root="$(id -u)"
+  fi
+  [[ ! -L "$APP_DIR/manual" ]] || die "$APP_DIR/manual is a symlink"
+  if [[ -d "$APP_DIR/manual" && -d "$APP_DIR/manual/requests" && ! -L "$APP_DIR/manual/requests" &&
+    -n "$(find "$APP_DIR/manual" -maxdepth 0 -user "$uid_root")" ]]; then
+    manual_state="mounted"
+    manual_mounts=(-v "$APP_DIR/manual:/srv/manual:ro" -v "$APP_DIR/manual/requests:/srv/manual/requests")
+  fi
   run docker rm -f ai-digest-portal >/dev/null 2>&1 || true
   local -a args=(docker run --name ai-digest-portal "${PORTAL_FLAGS[@]}" -p 127.0.0.1:3100:3000
     --env-file "$APP_DIR/portal.env" -v "$APP_DIR/portal-state:/srv/ai-digest/data/portal"
     -v "$APP_DIR/root:/srv/engine:ro" -v "$APP_DIR/root/data:/srv/engine/data"
+    ${manual_mounts[@]+"${manual_mounts[@]}"}
     --health-cmd "node -e '$health_js'" --health-interval 30s --health-start-period 20s --health-start-interval 2s
     --health-timeout 5s --health-retries 3 "$IMAGE:$TAG" server.js)
-  echo "portal: start tag=$TAG"
+  echo "portal: start tag=$TAG manual=$manual_state"
   if [[ "$DRY_RUN" == 1 ]]; then
     run "${args[@]}"
     finish 0
@@ -1005,10 +1075,288 @@ unit_state_line() {
   echo "run: mode=alert unit=$1 active=$a result=$r nrestarts=$n"
 }
 
+# ---- manual (S-08) -------------------------------------------------------------------------------------------------------
+
+# manual_write_state <state> <ended> <exit> <reason>: the one state line of the picked request, temp + mv inside state/.
+manual_write_state() {
+  local d="$APP_DIR/manual/state" tmp
+  tmp="$d/.tmp.$$"
+  printf 'id=%s kind=%s state=%s requested=%s started=%s ended=%s exit=%s reason=%s\n' \
+    "$MANUAL_ID" "$MANUAL_KIND" "$1" "$MANUAL_REQUESTED" "$MANUAL_STARTED" "$2" "$3" "$4" >"$tmp" &&
+    chmod 644 "$tmp" && mv -f "$tmp" "$d/$MANUAL_ID.state"
+}
+
+# manual_finish <state> <exit> <reason>: the terminal state first, only then the request name goes.
+manual_finish() {
+  manual_write_state "$1" "$(date +%s)" "$2" "$3"
+  MANUAL_DONE=1
+  rm -f -- "$MANUAL_REQ"
+}
+
+# manual_abort: die and the EXIT trap call it, so no exit path leaves a picked request without a terminal state.
+manual_abort() {
+  [[ "$MODE" == manual && -n "$MANUAL_ID" && "$MANUAL_DONE" == 0 ]] || return 0
+  MANUAL_DONE=1
+  manual_write_state failed "$(date +%s)" - wrapper 2>/dev/null || true
+  rm -f -- "$MANUAL_REQ" 2>/dev/null || true
+}
+
+# manual_refuse <reason>: a refusal is a terminal state and a clean exit 0 (the unit succeeds; the portal shows the reason).
+# Refusals are pruned like runs, so repeated refused clicks never grow state/ past MANUAL_KEEP pairs.
+manual_refuse() {
+  manual_finish refused - "$1"
+  manual_prune
+  echo "run: mode=manual kind=$MANUAL_KIND id=$MANUAL_ID refused reason=$1"
+  finish 0
+}
+
+# manual_mask_cut: stdin (already stripped of escapes and control bytes) to stdout. Secret values of secrets.env (KEY=value
+# lines, read line by line, never sourced; at least 8 characters, also without one pair of surrounding quotes) and URL
+# userinfo become ***, only then are the line, line count and byte count cut. Bash builtins only: a value is never an
+# argument of any process (root's argv is readable in /proc).
+manual_mask_cut() {
+  local -a secrets=()
+  local line val bare star='***' total=0 kept=0 bytes=0 cut=0 v out rest pre m0 m1
+  local ui='([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@'
+  if [[ -f "$APP_DIR/secrets.env" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line%$'\r'}"
+      if [[ "$line" == \#* || "$line" != *=* ]]; then
+        continue
+      fi
+      val="${line#*=}"
+      if ((${#val} >= 8)); then
+        secrets+=("$val")
+      fi
+      bare="$val"
+      case "$val" in
+        \"*\")
+          bare="${val#\"}"
+          bare="${bare%\"}"
+          ;;
+        \'*\')
+          bare="${val#\'}"
+          bare="${bare%\'}"
+          ;;
+      esac
+      if [[ "$bare" != "$val" ]] && ((${#bare} >= 8)); then
+        secrets+=("$bare")
+      fi
+    done <"$APP_DIR/secrets.env"
+  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    total=$((total + 1))
+    if ((cut == 1)); then
+      continue
+    fi
+    for v in ${secrets[@]+"${secrets[@]}"}; do
+      line="${line//"$v"/$star}"
+    done
+    out=""
+    rest="$line"
+    while [[ "$rest" =~ $ui ]]; do
+      m0="${BASH_REMATCH[0]}"
+      m1="${BASH_REMATCH[1]}"
+      pre="${rest%%"$m0"*}"
+      out="$out$pre$m1***@"
+      rest="${rest#*"$m0"}"
+    done
+    line="${out}${rest}"
+    line="${line:0:2000}"
+    if ((kept >= MANUAL_LOG_LINES || bytes + ${#line} + 1 > MANUAL_LOG_BYTES - 256)); then
+      cut=1
+      continue
+    fi
+    printf '%s\n' "$line"
+    kept=$((kept + 1))
+    bytes=$((bytes + ${#line} + 1))
+  done
+  if ((cut == 1)); then
+    printf 'log: truncated lines=%s\n' "$total"
+  fi
+}
+
+# manual_log_start: the log's start line as soon as the run is `running`, so the portal shows the open log at „W toku”;
+# manual_log replaces it with the full masked log when the step ends.
+manual_log_start() {
+  local d="$APP_DIR/manual/state" tmp
+  tmp="$d/.tmp.$$.log"
+  printf 'run: mode=manual kind=%s id=%s start\n' "$MANUAL_KIND" "$MANUAL_ID" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$d/$MANUAL_ID.log"
+}
+
+# manual_log <capture file> <exit>: the portal-readable log of the step, temp + mv inside state/.
+manual_log() {
+  local f="$1" rc="$2" d="$APP_DIR/manual/state" tmp esc=$'\033'
+  tmp="$d/.tmp.$$.log"
+  {
+    printf 'run: mode=manual kind=%s id=%s start\n' "$MANUAL_KIND" "$MANUAL_ID"
+    sed -e "s|${esc}\[[0-9;?]*[ -/]*[@-~]||g" "$f" | tr -d '\000-\010\013-\037\177' | manual_mask_cut
+    printf 'run: mode=manual kind=%s id=%s exit=%s\n' "$MANUAL_KIND" "$MANUAL_ID" "$rc"
+  } >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$d/$MANUAL_ID.log"
+}
+
+# manual_prune: keeps the newest MANUAL_KEEP state/log pairs (ids sort by their request epoch).
+manual_prune() {
+  local st="$APP_DIR/manual/state" p n i j k t count
+  local -a ids=()
+  while IFS= read -r -d '' p; do
+    n="${p##*/}"
+    if [[ "$n" =~ ^([0-9]{10}-[0-9a-f]{32})\.state$ ]]; then
+      ids+=("${BASH_REMATCH[1]}")
+    fi
+  done < <(find -P "$st" -mindepth 1 -maxdepth 1 -type f -name '*.state' -print0)
+  count=${#ids[@]}
+  ((count > MANUAL_KEEP)) || return 0
+  for ((i = 1; i < count; i++)); do
+    t="${ids[i]}"
+    j=$((i - 1))
+    while ((j >= 0)) && [[ "${ids[j]}" > "$t" ]]; do
+      ids[j + 1]="${ids[j]}"
+      j=$((j - 1))
+    done
+    ids[j + 1]="$t"
+  done
+  for ((k = 0; k < count - MANUAL_KEEP; k++)); do
+    rm -f -- "$st/${ids[k]}.state"
+    rm -f -- "$st/${ids[k]}.log"
+  done
+}
+
+mode_manual() {
+  local manual="$APP_DIR/manual" req="$APP_DIR/manual/requests" st="$APP_DIR/manual/state" uid_root=0 uid_req=1000
+  local d p n i best="" removed=0 invalid=0 dup=0 now req_epoch last u a t next win rc state reason="-"
+  local -a vpaths=() vids=() vkinds=()
+  if [[ "$DRY_RUN" == 1 ]]; then
+    uid_root="$(id -u)"
+    uid_req="$uid_root"
+  fi
+  for d in "$manual" "$req" "$st"; do
+    [[ -d "$d" && ! -L "$d" ]] || die "manual intake directory missing or a symlink: ${d#"$APP_DIR"/}"
+  done
+  [[ -n "$(find "$manual" -maxdepth 0 -user "$uid_root")" && -n "$(find "$st" -maxdepth 0 -user "$uid_root")" ]] ||
+    die "manual/ or manual/state is not owned by the expected user"
+  [[ -n "$(find "$req" -maxdepth 0 -user "$uid_req")" ]] || die "manual/requests is not owned by the expected user"
+  [[ -z "$(find "$manual" "$st" -maxdepth 0 \( -perm -g=w -o -perm -o=w \))" ]] || die "manual/ or manual/state is group or world writable"
+
+  # Intake: names only, nothing is ever opened or read. -print0 and a builtin read keep any byte of a name intact.
+  while IFS= read -r -d '' p; do
+    n="${p##*/}"
+    if [[ -L "$p" ]]; then
+      rm -f -- "$p"
+      invalid=$((invalid + 1))
+    elif [[ -d "$p" ]]; then
+      die "request=invalid type=directory"
+    elif [[ -f "$p" && "$n" =~ $MANUAL_REQ_RE ]]; then
+      vpaths+=("$p")
+      vkinds+=("${BASH_REMATCH[1]}")
+      vids+=("${BASH_REMATCH[2]}-${BASH_REMATCH[3]}")
+    else
+      rm -f -- "$p"
+      invalid=$((invalid + 1))
+    fi
+  done < <(find -P "$req" -mindepth 1 -maxdepth 1 -print0)
+  for ((i = 0; i < ${#vids[@]}; i++)); do
+    if [[ -z "$best" ]] || [[ "${vids[i]}" < "${vids[best]}" ]]; then
+      best="$i"
+    fi
+  done
+  for ((i = 0; i < ${#vids[@]}; i++)); do
+    if [[ "$i" != "$best" ]]; then
+      rm -f -- "${vpaths[i]}"
+      dup=$((dup + 1))
+    fi
+  done
+  removed=$((invalid + dup))
+  if ((removed > 0)); then
+    echo "run: mode=manual removed=$removed invalid=$invalid duplicate=$dup"
+  fi
+  if [[ -z "$best" ]]; then
+    finish 0
+  fi
+  MANUAL_ID="${vids[best]}"
+  MANUAL_KIND="${vkinds[best]}"
+  MANUAL_REQUESTED="${MANUAL_ID%%-*}"
+  MANUAL_REQ="${vpaths[best]}"
+
+  # From here on every exit writes a terminal state before the request name goes (manual_finish, manual_abort).
+  now="$(date +%s)"
+  req_epoch=$((10#$MANUAL_REQUESTED))
+  if ((req_epoch + MANUAL_STALE_PAST < now || req_epoch > now + MANUAL_STALE_FUTURE)); then
+    manual_refuse stale
+  fi
+  last=""
+  if [[ -f "$APP_DIR/last-manual-end" ]]; then
+    read -r last <"$APP_DIR/last-manual-end" || true
+  fi
+  if [[ "$last" =~ ^[0-9]{1,12}$ ]] && ((now - 10#$last < MANUAL_COOLDOWN)); then
+    manual_refuse cooldown
+  fi
+  for u in daily friday check backup; do
+    a="$(run systemctl show -P ActiveState "ai-digest-$u.service" 2>/dev/null)" || manual_refuse schedule-unknown
+    a="${a%%$'\n'*}"
+    case "$a" in
+      activating | active | deactivating | reloading) manual_refuse scheduled-run-active ;;
+      inactive | failed | maintenance | refreshing) ;;
+      *) manual_refuse schedule-unknown ;;
+    esac
+  done
+  win="$MANUAL_WINDOW_FETCH"
+  if [[ "$MANUAL_KIND" == build-digest ]]; then
+    win="$MANUAL_WINDOW_BUILD"
+  fi
+  for t in daily friday check backup; do
+    next="$(run systemctl show --timestamp=unix -P NextElapseUSecRealtime "ai-digest-$t.timer" 2>/dev/null)" || manual_refuse schedule-unknown
+    next="${next%%$'\n'*}"
+    if [[ -z "$next" ]]; then
+      continue
+    fi
+    [[ "$next" =~ ^@([0-9]{1,12})$ ]] || manual_refuse schedule-unknown
+    if ((10#${BASH_REMATCH[1]} <= now + win)); then
+      manual_refuse schedule-soon
+    fi
+  done
+  lock_nowait || manual_refuse scheduled-run-active
+  resolve_tag
+  if [[ "$MANUAL_KIND" == fetch ]]; then
+    need_secrets
+  fi
+  MANUAL_STARTED="$(date +%s)"
+  manual_write_state running - - -
+  manual_log_start
+  rm -f -- "$MANUAL_REQ"
+  echo "run: mode=manual kind=$MANUAL_KIND id=$MANUAL_ID app_tag=$TAG start"
+  if [[ "$MANUAL_KIND" == fetch ]]; then
+    step fetch yes no 900 fetch
+  else
+    step build-digest no no 300 build-digest
+  fi
+  rc="$LAST_RC"
+  case "$rc" in
+    0) state="done" ;;
+    1) state=partial ;;
+    124 | 137)
+      state=failed
+      reason=timeout
+      ;;
+    *) state=failed ;;
+  esac
+  manual_finish "$state" "$rc" "$reason"
+  STAMP_TMP="$APP_DIR/.stamp.manual.$$"
+  printf '%s\n' "$(date +%s)" >"$STAMP_TMP"
+  mv -f "$STAMP_TMP" "$APP_DIR/last-manual-end"
+  STAMP_TMP=""
+  manual_prune
+  finish 0
+}
+
 mode_alert() {
   local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
   case "$unit" in
-    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service | ai-digest-portal.service | ai-digest-backup.service) ;;
+    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service | ai-digest-portal.service | ai-digest-backup.service | ai-digest-manual.service) ;;
     *) FINISHED=1; echo "run: mode=alert unknown unit" >&2; exit 2 ;;
   esac
   [[ "$status" =~ ^[A-Za-z0-9_.-]{1,32}$ ]] || status="unknown"
@@ -1071,6 +1419,10 @@ case "$MODE" in
   backup)
     [[ $# -eq 1 ]] || usage
     mode_backup
+    ;;
+  manual)
+    [[ $# -eq 1 ]] || usage
+    mode_manual
     ;;
   alert)
     [[ $# -eq 2 ]] || usage

@@ -18,6 +18,8 @@ const UNITS = [
   "ai-digest-portal.service",
   "ai-digest-backup.service",
   "ai-digest-backup.timer",
+  "ai-digest-manual.service",
+  "ai-digest-manual.path",
 ];
 const RUN_SERVICES = ["daily", "friday", "check", "backup"];
 const values = (text: string, key: string) =>
@@ -27,8 +29,8 @@ const values = (text: string, key: string) =>
     .map((l) => l.slice(key.length + 1));
 
 describe("unit files", () => {
-  it("the directory holds exactly the ten units, the wrapper and its tests", () => {
-    const units = readdirSync(DIR).filter((f) => /\.(service|timer)$/.test(f));
+  it("the directory holds exactly the twelve units, the wrapper and its tests", () => {
+    const units = readdirSync(DIR).filter((f) => /\.(service|timer|path)$/.test(f));
     expect(units.sort()).toEqual([...UNITS].sort());
   });
 
@@ -92,6 +94,25 @@ describe("unit files", () => {
     }
   });
 
+  it("manual units: the path watches the spool with a trigger limit, the service has no exit-1 tolerance", () => {
+    const p = read("ai-digest-manual.path");
+    expect(values(p, "DirectoryNotEmpty")).toEqual(["/opt/ai-digest/manual/requests"]);
+    expect(values(p, "Unit")).toEqual(["ai-digest-manual.service"]);
+    expect(values(p, "TriggerLimitIntervalSec")).toEqual(["60"]);
+    expect(values(p, "TriggerLimitBurst")).toEqual(["5"]);
+    expect(values(p, "WantedBy")).toEqual(["paths.target"]);
+    const t = read("ai-digest-manual.service");
+    expect(values(t, "Type")).toEqual(["oneshot"]);
+    expect(values(t, "ExecStart")).toEqual(["/usr/local/sbin/ai-digest-run manual"]);
+    expect(values(t, "SuccessExitStatus")).toEqual([]);
+    expect(values(t, "OnFailure")).toEqual(["ai-digest-alert@%n.service"]);
+    expect(values(t, "SyslogIdentifier")).toEqual(["ai-digest-run"]);
+    expect(values(t, "TimeoutStartSec")).toEqual(["25min"]);
+    expect(values(t, "Wants")[0]).toContain("docker.service");
+    expect(values(t, "After")[0]).toContain("network-online.target");
+    expect(values(t, "After")[0]).toContain("docker.service");
+  });
+
   it("backup service: no exit-1 tolerance, 20 min budget for lock, step and publish", () => {
     const t = read("ai-digest-backup.service");
     expect(values(t, "SuccessExitStatus")).toEqual([]);
@@ -134,7 +155,7 @@ describe("unit files", () => {
     }
   });
 
-  it("install-ops.sh lists exactly these ten units", () => {
+  it("install-ops.sh lists exactly these twelve units", () => {
     const sh = readFileSync(resolve("deploy/ops/install-ops.sh"), "utf8");
     const block = /UNITS=\(([^)]*)\)/.exec(sh);
     expect(block).not.toBeNull();

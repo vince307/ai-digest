@@ -1,0 +1,110 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { loginRedirectUrl } from "@/lib/login-redirect";
+import { startManualRun } from "./manual-actions";
+import {
+  actionsDisabled,
+  BUILD_HELPER,
+  isNonTerminal,
+  NOT_INSTALLED_COPY,
+  REQUEST_REFUSAL_COPY,
+  runLine,
+  scheduledNote,
+  type ManualRunKind,
+  type WireStatus,
+} from "./manual-copy";
+
+const POLL_MS = 2000;
+
+/** The section's buttons, its own polite status line and the run's log; the server renders `initial`, the leaf polls. */
+export function ManualRun({ initial }: { initial: WireStatus }) {
+  const [status, setStatus] = useState<WireStatus>(initial);
+  // The id `startManualRun` returned: the leaf keeps polling until the newest run is at least this one.
+  const [startedId, setStartedId] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const alive = useRef(true);
+
+  const poll = useCallback(async (signal?: AbortSignal): Promise<void> => {
+    try {
+      const res = await fetch("/api/manual-run", { cache: "no-store", signal });
+      if (res.status === 401) {
+        alive.current = false;
+        location.assign(loginRedirectUrl(location.pathname));
+        return;
+      }
+      if (!res.ok) return;
+      const next = (await res.json()) as WireStatus;
+      if (alive.current) setStatus(next);
+    } catch {
+      // a network hiccup or an abort: the next tick tries again
+    }
+  }, []);
+
+  const polling = isNonTerminal(status, startedId);
+  useEffect(() => {
+    alive.current = true;
+    if (!polling) return;
+    const ctl = new AbortController();
+    const timer = setInterval(() => void poll(ctl.signal), POLL_MS);
+    return () => {
+      clearInterval(timer);
+      ctl.abort();
+      alive.current = false;
+    };
+  }, [polling, poll]);
+
+  const start = (kind: ManualRunKind): void => {
+    setRefusal(null);
+    startTransition(async () => {
+      const result = await startManualRun(kind);
+      if (result.ok) {
+        setStartedId(result.id);
+        await poll();
+      } else {
+        setRefusal(REQUEST_REFUSAL_COPY[result.reason]);
+        await poll();
+      }
+    });
+  };
+
+  const disabled = pending || actionsDisabled(status);
+  const run = status.latest;
+  const line = status.installed ? runLine(run, startedId) : null;
+  const note = scheduledNote(status);
+  const failure = run !== null && (run.outcome === "failed" || run.outcome === "partial");
+  const hasLog = run !== null && run.log !== null && run.log !== "" && (startedId === null || run.id >= startedId);
+  const open = startedId !== null || run?.outcome === "running";
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" variant="outline" className="h-11" disabled={disabled} onClick={() => start("fetch")}>
+          Pobierz teraz
+        </Button>
+        <Button type="button" className="h-11" disabled={disabled} onClick={() => start("build-digest")}>
+          Zbuduj digest teraz
+        </Button>
+      </div>
+      <p className="mt-2 text-small text-text-muted">{BUILD_HELPER}</p>
+      {!status.installed && <p className="mt-2 text-small text-text-muted">{NOT_INSTALLED_COPY}</p>}
+      {note !== null && refusal !== note && <p className="mt-2 text-small text-text-muted">{note}</p>}
+      {refusal !== null && <p className="mt-2 text-small text-warning">{refusal}</p>}
+      <p role="status" aria-label="Ręczny przebieg" className="mt-3 min-h-6 text-small">
+        {line}
+      </p>
+      {hasLog && (
+        <details className="mt-2" open={open}>
+          <summary className="cursor-pointer text-small font-medium">
+            {failure ? "Zobacz dziennik" : "Dziennik przebiegu"}
+          </summary>
+          <pre className="mt-3 max-h-64 overflow-auto rounded-md border bg-surface p-4 font-mono text-mono">
+            {run?.log}
+          </pre>
+        </details>
+      )}
+    </div>
+  );
+}
