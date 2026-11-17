@@ -17,6 +17,14 @@
 # `git cat-file -e <want>:src/app/api/health/ready/route.ts` (in the repo root; PROD_VERIFY_GIT replaces `git`, like
 # PROD_DEPLOY_GH in prod-deploy.sh) present -> exit 1; absent -> a notice (image predates the route) and the exit is
 # unchanged; `<want>` not in the local repo, or git failing -> exit 5, because the local checkout cannot tell.
+# Chat rule (OB-149, only when the readiness route answered `yes` or `no`): the five keys `portal_chat`,
+# `portal_chat_reason`, `portal_chat_bin`, `portal_chat_db`, `portal_share_db` are classified one by one and merged with
+# the readiness tokens: any image fault -> exit 1; else any external -> one `EXTERNAL:` line, exit 3; else notices, exit 0.
+# Image: `portal_chat_bin=missing`, `portal_chat_reason=no_binary`, a store word that is not quiet, external or
+# DB_TOO_NEW. External: `portal_chat_reason=api_key`, `portal_chat=fake`, a store word on the `db=` external list.
+# Quiet: `disabled`+`no_token` (the owner's choice: a dark chat never fails a release), `ok`, `absent`, `DB_TOO_OLD`.
+# Any key missing (old ad-ops-root): one notice, chat not checked; `unknown` (old image), `reason=error`, `DB_TOO_NEW`
+# and any unlisted word of the three chat keys: a notice, exit unchanged.
 # Exit 0 match; 1 mismatch, image absent, status failed on the server, or a readiness fault the image can cause or fix;
 # 2 usage; 3 external fault (portal.env, state dir, disk: fix by hand, no rollback); 4 ad-ops unreachable;
 # 5 cannot classify (the local repo does not know <want>: `git fetch`, then verify again; no rollback).
@@ -41,6 +49,38 @@ ships_ready_route() {
   return 1
 }
 
+# chat_class <key> <word>: quiet|notice|external|image for one chat key (OB-149; anything not listed is a notice,
+# except a store word the lists do not know, which is the image's).
+chat_class() {
+  local key="$1" w="$2"
+  [[ "$w" == unknown ]] && { echo notice; return; }
+  case "$key" in
+    portal_chat)
+      case "$w" in enabled | disabled) echo quiet ;; fake) echo external ;; *) echo notice ;; esac
+      ;;
+    portal_chat_reason)
+      case "$w" in none | no_token) echo quiet ;; api_key) echo external ;; no_binary) echo image ;; *) echo notice ;; esac
+      ;;
+    portal_chat_bin)
+      case "$w" in found) echo quiet ;; missing) echo image ;; *) echo notice ;; esac
+      ;;
+    *)
+      if [[ "$w" == ok || "$w" == absent || "$w" == DB_TOO_OLD ]]; then
+        echo quiet
+      elif [[ "$w" == DB_TOO_NEW ]]; then
+        echo notice
+      elif [[ "$w" == not_configured || "$w" == busy || "$w" =~ ^SQLITE_(CANTOPEN|READONLY|IOERR|CORRUPT)(_[A-Z_]+)?$ ||
+        "$w" =~ ^SQLITE_(FULL|NOTADB|PERM)$ || "$w" =~ ^E(ACCES|PERM|ROFS|NOSPC|DQUOT|IO|NOENT|NOTDIR)$ ]]; then
+        echo external
+      else
+        echo image
+      fi
+      ;;
+  esac
+}
+
+image_fault=0
+external=()
 rc=0
 status="$(ops_or_exit status)" || rc=$?
 if ((rc != 0)); then
@@ -79,24 +119,56 @@ if [[ "$portal" == enabled ]]; then
       echo "prod-verify: portal_ready=$p_ready portal_problems=${p_problems:-missing} (the image ships the readiness route)" >&2
       exit 1
     fi
-  elif [[ "$p_ready" != yes ]]; then
-    image_fault=0
-    IFS=, read -ra tokens <<<"${p_problems:-unknown}"
-    for t in "${tokens[@]}"; do
-      if [[ "$t" =~ ^[A-Z][A-Z0-9_]*$ || "$t" == db=not_configured || "$t" == db=busy ||
-        "$t" =~ ^db=SQLITE_(CANTOPEN|READONLY|IOERR|CORRUPT)(_[A-Z_]+)?$ || "$t" =~ ^db=SQLITE_(FULL|NOTADB|PERM)$ ||
-        "$t" =~ ^db=E(ACCES|PERM|ROFS|NOSPC|DQUOT|IO|NOENT|NOTDIR)$ ]]; then
-        continue
+  else
+    if [[ "$p_ready" != yes ]]; then
+      IFS=, read -ra tokens <<<"${p_problems:-unknown}"
+      for t in "${tokens[@]}"; do
+        if [[ "$t" =~ ^[A-Z][A-Z0-9_]*$ || "$t" == db=not_configured || "$t" == db=busy ||
+          "$t" =~ ^db=SQLITE_(CANTOPEN|READONLY|IOERR|CORRUPT)(_[A-Z_]+)?$ || "$t" =~ ^db=SQLITE_(FULL|NOTADB|PERM)$ ||
+          "$t" =~ ^db=E(ACCES|PERM|ROFS|NOSPC|DQUOT|IO|NOENT|NOTDIR)$ ]]; then
+          continue
+        fi
+        image_fault=1
+      done
+      if ((image_fault)); then
+        echo "prod-verify: portal_ready=$p_ready portal_problems=${p_problems:-missing} (the image can cause or fix this)" >&2
+      else
+        external+=("portal_ready=$p_ready portal_problems=$p_problems")
       fi
-      image_fault=1
+    fi
+    # Chat rule (OB-149): the route answered (yes|no), so the five chat keys are read and merged with the readiness result.
+    keys=(portal_chat portal_chat_reason portal_chat_bin portal_chat_db portal_share_db)
+    cvals=()
+    chat_missing=0
+    for k in "${keys[@]}"; do
+      v="$(sed -n "s/^$k=//p" <<<"$status" | tail -n 1)"
+      cvals+=("$v")
+      [[ -n "$v" ]] || chat_missing=1
     done
+    if ((chat_missing)); then
+      echo "prod-verify: portal_chat keys missing (ad-ops-root not reinstalled yet); chat not checked" >&2
+    else
+      for i in "${!keys[@]}"; do
+        k="${keys[$i]}"
+        v="${cvals[$i]}"
+        case "$(chat_class "$k" "$v")" in
+          image)
+            echo "prod-verify: $k=$v (the image can cause or fix this)" >&2
+            image_fault=1
+            ;;
+          external) external+=("$k=$v") ;;
+          notice) echo "prod-verify: $k=$v (not classified; chat state noted, exit unchanged)" >&2 ;;
+        esac
+      done
+    fi
     if ((image_fault)); then
-      echo "prod-verify: portal_ready=$p_ready portal_problems=${p_problems:-missing} (the image can cause or fix this)" >&2
       exit 1
     fi
-    echo "EXTERNAL: portal_ready=$p_ready portal_problems=$p_problems"
-    echo "prod-verify: external readiness fault (portal.env, state dir or disk), no rollback" >&2
-    exit 3
+    if ((${#external[@]})); then
+      echo "EXTERNAL: ${external[*]}"
+      echo "prod-verify: external portal fault (portal.env, state dir, disk or chat configuration), no rollback" >&2
+      exit 3
+    fi
   fi
 else
   echo "prod-verify: portal not enabled (portal=${portal:-missing})" >&2
