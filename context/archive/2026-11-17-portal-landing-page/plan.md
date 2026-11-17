@@ -421,7 +421,7 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
 - [ ] 2.9 [human] Owner accepts the landing copy and layout (DESIGN-GAP) from the visual-gate screenshots
 - [x] 2.10 [reviewer] proxy order and exact GET/HEAD / rule; rewrite clears search — impl-review bb75a49
 - [x] 2.11 [reviewer] Seam sweep: AGENTS.md, proxy.ts comments, image-smoke.sh header match the code; foundation stale lines as follow-ups — impl-review bb75a49
-- [ ] 2.12 [reviewer] (CI at ship) image log has portal /login renders the login screen, ALL PASSED and the two new landing/items PASS lines
+- [x] 2.12 [reviewer] (CI at ship) image log has portal /login renders the login screen, ALL PASSED and the two new landing/items PASS lines — CI ci-local@08d7ee7
 - [x] 2.13 [visual] Landing logged out light + dark and signed-in / dashboard light + dark at 1280 and ~400 px
 
 ### Phase 3: E2E — the landing boundary
