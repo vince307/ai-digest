@@ -937,9 +937,9 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 
 #### Automated
 
-- [ ] 5.1 manual-run-state-visible and manual-run-only-after-login specs pass alone, then the full suite passes (e2e baseline + delta); ports free
-- [ ] 5.2 Deliberate breaks (pending check skipped, poll stops early, route session check removed) each turn only their own test red and are restored
-- [ ] 5.3 Local gate green including e2e
+- [x] 5.1 manual-run-state-visible and manual-run-only-after-login specs pass alone, then the full suite passes (e2e baseline + delta); ports free — e62ecec
+- [x] 5.2 Deliberate breaks (pending check skipped, poll stops early, route session check removed) each turn only their own test red and are restored — e62ecec
+- [x] 5.3 Local gate green including e2e — e62ecec
 
 #### Manual
 
