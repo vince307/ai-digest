@@ -11,7 +11,10 @@
 # from the environment (set, even empty, wins) or, when unset, from the repo's `.env` (gitignored). Authorised by the maintainer on
 # 2026-11-16 while the Actions minutes are exhausted.
 #
-# Exit: 0 production runs the sha; 1 build, smoke, ship or deploy failed, a unit is running, or the Friday window;
+# Before a build scripts/docker-space.sh frees room on Docker's disk (build cache, dangling images; never volumes);
+# still low refuses with exit 1 before building. Tests replace it with PROD_DEPLOY_LOCAL_SPACE (a path).
+#
+# Exit: 0 production runs the sha; 1 not enough Docker disk space, build, smoke, ship or deploy failed, a unit is running, or the Friday window;
 # 2 usage or missing configuration; 3/4/5 passed through from prod-verify (external problem / unreachable / unknown
 # sha); 1 from prod-verify passes through as 1 (rollback decision belongs to the caller).
 set -euo pipefail
@@ -21,6 +24,7 @@ REPO="$(cd "$HERE/.." && pwd)"
 IMAGE="ghcr.io/vince307/ai-digest"
 VERIFY="${PROD_DEPLOY_LOCAL_VERIFY:-$HERE/prod-verify.sh}"
 SMOKE="${PROD_DEPLOY_LOCAL_SMOKE:-$HERE/image-smoke.sh}"
+SPACE_CHECK="${PROD_DEPLOY_LOCAL_SPACE:-$HERE/docker-space.sh}"
 
 usage() {
   echo "usage: prod-deploy-local.sh deploy|rollback <40-hex sha>" >&2
@@ -76,8 +80,17 @@ done
 if [[ "$mode" == deploy ]]; then
   git -C "$REPO" cat-file -e "$sha^{commit}" 2>/dev/null || { echo "prod-deploy-local: $sha unknown locally (git fetch)" >&2; exit 2; }
   if ! docker image inspect "$IMG" >/dev/null 2>&1; then
+    # Room on Docker's disk first: docker-space.sh prunes only the build cache and dangling images (never volumes).
+    space_rc=0
+    "$SPACE_CHECK" || space_rc=$?
+    case "$space_rc" in
+      0) ;;
+      3) echo "prod-deploy-local: warning: Docker's free space is unknown (scripts/docker-space.sh); building anyway" >&2 ;;
+      1) echo "prod-deploy-local: Docker's disk is still low after pruning the build cache and dangling images; volumes and tagged images were not touched: free space by hand (docker system df -v)" >&2; exit 1 ;;
+      *) echo "prod-deploy-local: scripts/docker-space.sh failed (exit $space_rc)" >&2; exit 1 ;;
+    esac
     # Build exactly the commit's tree, whatever is checked out.
-    src="$(mktemp -d)"
+    src="$(mktemp -d "${TMPDIR:-/tmp}/prod-deploy-local.XXXXXX")"
     trap 'rm -rf "$src"' EXIT
     git -C "$REPO" archive "$sha" | tar -x -C "$src"
     echo "prod-deploy-local: building $IMG"

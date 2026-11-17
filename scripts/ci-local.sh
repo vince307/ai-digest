@@ -38,6 +38,9 @@
 # and that parent's newest status in CI_LOCAL_CONTEXT is success, the commit gets "green on <parent12>, reused
 # (<reason>)" without any Docker call.
 # gh needs the keychain and Docker its socket: run this outside Claude Code's sandbox.
+# Space: after the stale sweep, before the first job, scripts/docker-space.sh (the working tree's, not the commit's)
+# prunes the build cache and dangling images when Docker's disk is below its threshold; still low = exit 3, never a
+# volume prune. Tests replace it with CI_LOCAL_SPACE (a path).
 # Tests replace DOCKER and GH (whole commands), CI_LOCAL_DIR (log root) and CI_LOCAL_LOCK.
 # Exit: 0 every job green; 1 a job failed; 2 usage; 3 infrastructure (Docker, runner image, lock, status, or GitHub could not be asked).
 set -euo pipefail
@@ -50,6 +53,7 @@ LOCK="${CI_LOCAL_LOCK:-$HOME/.cache/ad-ci-local.lock}"
 read -r -a DOCKER_CMD <<<"${DOCKER:-docker}"
 read -r -a GH_CMD <<<"${GH:-gh}"
 CONTEXT="${CI_LOCAL_CONTEXT:-ci-local}"
+SPACE_CHECK="${CI_LOCAL_SPACE:-$repo_root/scripts/docker-space.sh}"
 
 usage() {
   echo "usage: $0 [--full] [--no-status [--jobs \"${ALL_JOBS[*]}\"]] <40-hex sha>" >&2
@@ -343,6 +347,16 @@ if [[ -n "$stale" ]]; then
   # shellcheck disable=SC2086 # one reference per word
   docker_ rmi -f $stale >/dev/null 2>&1 || true
 fi
+# Docker's disk must have room before the first job: scripts/docker-space.sh prunes only the build cache and dangling
+# images. Still low is infrastructure; an unknown free space is a warning only.
+space_rc=0
+"$SPACE_CHECK" || space_rc=$?
+case "$space_rc" in
+  0) ;;
+  3) echo "ad-ci: warning: Docker's free space is unknown (scripts/docker-space.sh); running anyway" >&2 ;;
+  1) die "Docker's disk is still low after pruning the build cache and dangling images; volumes and tagged images were not touched: free space by hand (docker system df -v)" ;;
+  *) die "scripts/docker-space.sh failed (exit $space_rc)" ;;
+esac
 rm -rf "$logs"
 mkdir -p "$logs"
 : >"$logs/summary"
