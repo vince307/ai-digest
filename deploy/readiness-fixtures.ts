@@ -10,7 +10,23 @@ export interface ReadinessFixture {
   lines: string[];
   ready: "yes" | "no" | "unknown" | "unsupported";
   problems: string;
+  /**
+   * The chat words both parsers derive from the informational `chat=`, `chat_db=` and `share_db=` lines (ad-ops-root
+   * `portal_chat*` keys; the wrapper's `chat_db= share_db= chat_reason= chat_bin=`; `mode` is ad-ops only). Absent means
+   * all five `unknown`. Only fixed words or `none|unknown|other` ever appear, never raw text.
+   */
+  chat?: ChatWords;
 }
+
+export interface ChatWords {
+  mode: string;
+  reason: string;
+  bin: string;
+  chatDb: string;
+  shareDb: string;
+}
+
+export const NO_CHAT: ChatWords = { mode: "unknown", reason: "unknown", bin: "unknown", chatDb: "unknown", shareDb: "unknown" };
 
 const ENGINE_OK = ["smtp=skipped", "engine_db=ok version=9/9", "runs_db=ok version=2/2"];
 
@@ -34,24 +50,28 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     lines: ["http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK, "chat=enabled"],
     ready: "yes",
     problems: "none",
+    chat: { mode: "enabled", reason: "none", bin: "unknown", chatDb: "unknown", shareDb: "unknown" },
   },
   {
     name: "not ready with chat=disabled: the problems stay the config names",
     lines: ["http=503", "ready=no", "config=invalid problems=SMTP_PASS", "db=ok version=1/1", ...ENGINE_OK, "chat=disabled"],
     ready: "no",
     problems: "SMTP_PASS",
+    chat: { mode: "disabled", reason: "none", bin: "unknown", chatDb: "unknown", shareDb: "unknown" },
   },
   {
     name: "ready with the informational sources_channels=enabled line after chat=",
     lines: ["http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK, "chat=enabled", "sources_channels=enabled"],
     ready: "yes",
     problems: "none",
+    chat: { mode: "enabled", reason: "none", bin: "unknown", chatDb: "unknown", shareDb: "unknown" },
   },
   {
     name: "not ready with sources_channels=disabled: the problems stay the config names",
     lines: ["http=503", "ready=no", "config=invalid problems=SMTP_PASS", "db=ok version=1/1", ...ENGINE_OK, "chat=disabled", "sources_channels=disabled"],
     ready: "no",
     problems: "SMTP_PASS",
+    chat: { mode: "disabled", reason: "none", bin: "unknown", chatDb: "unknown", shareDb: "unknown" },
   },
   {
     name: "old body: no chat_db, share_db or reason/bin words (an image from before OB-114)",
@@ -59,6 +79,7 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     ready: "yes",
     problems: "none",
     checkReasons: [],
+    chat: { mode: "disabled", reason: "none", bin: "unknown", chatDb: "unknown", shareDb: "unknown" },
   },
   {
     name: "chat=disabled reason=no_token bin=found with chat_db and share_db ok (the quiet pre-token state)",
@@ -69,6 +90,7 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     ready: "yes",
     problems: "none",
     checkReasons: [],
+    chat: { mode: "disabled", reason: "no_token", bin: "found", chatDb: "ok", shareDb: "ok" },
   },
   {
     name: "share_db=absent: no alarm",
@@ -79,6 +101,7 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     ready: "yes",
     problems: "none",
     checkReasons: [],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
   },
   {
     name: "chat_db=SQLITE_CORRUPT stays out of ready and problems",
@@ -89,6 +112,7 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     ready: "yes",
     problems: "none",
     checkReasons: ["chat-db"],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "SQLITE_CORRUPT", shareDb: "absent" },
   },
   {
     name: "share_db=DB_TOO_OLD: a store the newer image migrates, no alarm",
@@ -99,6 +123,7 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     ready: "yes",
     problems: "none",
     checkReasons: [],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "ok", shareDb: "DB_TOO_OLD" },
   },
   {
     name: "chat=disabled reason=api_key bin=found stays out of ready and problems",
@@ -109,6 +134,7 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     ready: "yes",
     problems: "none",
     checkReasons: ["chat-config"],
+    chat: { mode: "disabled", reason: "api_key", bin: "found", chatDb: "absent", shareDb: "absent" },
   },
   {
     name: "bin=missing with a not-ready portal: problems stay the config names",
@@ -119,6 +145,7 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     ready: "no",
     problems: "SMTP_PASS",
     checkReasons: ["chat-config"],
+    chat: { mode: "disabled", reason: "no_binary", bin: "missing", chatDb: "absent", shareDb: "absent" },
   },
   {
     name: "ready with engine_db=DB_TOO_OLD (informational)",
@@ -160,6 +187,17 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     ],
     ready: "no",
     problems: "PORTAL_LOGIN_EMAIL",
+  },
+  {
+    name: "planted chat values do not survive (reason, chat_db, mode)",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=ok;rm", "share_db=$(id) x", "chat=ena;bled reason=$(id) bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: ["chat-db", "share-db"],
+    chat: { mode: "other", reason: "none", bin: "found", chatDb: "other", shareDb: "other" },
   },
   { name: "no output (exec failed)", lines: [], ready: "unknown", problems: "unknown" },
   { name: "http=401, no body (image without the route)", lines: ["http=401"], ready: "unsupported", problems: "none" },
