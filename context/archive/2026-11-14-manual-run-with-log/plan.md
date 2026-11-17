@@ -894,7 +894,7 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 #### Manual
 
 - [x] 2.6 [reviewer] Installer never enables or starts a unit; portal mount only for a root-owned real manual/; runbook makes enabling the maintainer's step after the § 17 backup check, no host or address — dfda698 (impl review)
-- [ ] 2.7 [reviewer] (CI at ship) ops-check log has units verified, timers not enabled, manual intake lines, ALL PASSED; image log has the manual mount line, engine root line, ALL PASSED
+- [x] 2.7 [reviewer] (CI at ship) ops-check log has units verified, timers not enabled, manual intake lines, ALL PASSED; image log has the manual mount line, engine root line, ALL PASSED — CI ci-local@84c09fa
 - [ ] 2.8 [human] On the server (§ 17 backups enabled): reinstall deploy/, check manual/ owners, enable ai-digest-manual.path
 - [ ] 2.9 [human] On the server: systemctl show --timestamp=unix prints @<epoch> for NextElapseUSecRealtime; TriggerLimit keys accepted
 
@@ -944,7 +944,7 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 #### Manual
 
 - [x] 5.4 [reviewer] Role-based locators, state waits, no sleeps; state lines from the shared fixtures; no test-only product path; spec only in the manual project — dfda698 (impl review)
-- [ ] 5.5 [reviewer] (CI at ship) gate log Test Files passed with none failed and Compiled successfully
+- [x] 5.5 [reviewer] (CI at ship) gate log Test Files passed with none failed and Compiled successfully — CI ci-local@84c09fa
 - [ ] 5.6 [human] After deploy and § 18 enablement: one live manual fetch and one build; state and log appear; ssh ad-ops runs shows mode=manual; nothing sent
 - [ ] 5.7 [human] On the server: a manual request during or just before a scheduled run is refused with the reason shown; the scheduled run is not delayed
 - [x] 5.8 [human] Confirm decisions beyond PRD and kit: start window and cooldown, bounded log, newest-10 history, no mail on engine failure, enabling after § 17, build helper sentence — decyzja właściciela 2026-11-14: (a)–(f) zaakceptowane bez zmian w planie
