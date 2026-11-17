@@ -1,72 +1,104 @@
 # Handoff — `manual-run-with-log` (slice S-08)
 
-Written by `/10x-impl-review manual-run-with-log` (run 2026-11-17-landing-obs-s07-s08). The full review of phases 1–5 says MERGE: CLEAR; three warnings and one observation are fixed in `dfda698`. The next agent must not lose `[human]` row 5.10 or follow-ups 5–6: the manual buttons are live but unserved whenever `manual/` exists with `ai-digest-manual.path` disabled.
+Written by the visual gate (run 2026-11-17-landing-obs-s07-s08). The result is `VISUAL: PASS` for the dashboard's
+„Ręczny przebieg” section: 21 states, both themes, 1280 and 400 px, 84 shots. One discrepancy was fixed in `8ccd948`:
+during a scheduled run the section now says why its buttons are off.
+
+The next agent must not lose the `[human]` row 5.10 or follow-ups 5–6. Whenever `manual/` exists while
+`ai-digest-manual.path` is disabled, the manual buttons are live but nothing serves them.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/manual-run-with-log`, cut from `main` at `f78356f`; `main` `e30c22d` merged in as `5f16481` |
-| Commits | phases `0f3ff80`, `e303d23`, `5889aec`, `acde934`, `e62ecec`; review fix `dfda698` (`fix(manual-run-with-log): poprawki z przeglądu implementacji`); this docs commit `docs(manual-run-with-log): przegląd implementacji` |
+| Branch | `feat/manual-run-with-log`, cut from `main` at `f78356f`; `main` `e30c22d` was merged in as `5f16481` |
+| Commits | phases `0f3ff80`, `e303d23`, `5889aec`, `acde934`, `e62ecec`; review fix `dfda698`; review docs `c33de0f`; visual fix `8ccd948` (`fix(manual-run-with-log): sekcja mówi, czemu przyciski są wyłączone podczas przebiegu z harmonogramu`); this docs commit `docs(manual-run-with-log): bramka wizualna` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` (updated 2026-11-17) |
-| `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): 2.7, 5.5 `[reviewer] (CI at ship)`; 4.10 `[visual]`; 2.8, 2.9, 5.6, 5.7, 5.9, 5.10 `[human]` |
+| `change.md` status | `impl_reviewed` (unchanged; `/10x-archive` sets it next) |
+| `## Progress` rows remaining | 8 (`grep -c '^- \[ \]' plan.md`): 2.7 and 5.5 `[reviewer] (CI at ship)`; 2.8, 2.9, 5.6, 5.7, 5.9 and 5.10 `[human]`. Row 4.10 `[visual]` is ticked. |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/manual-run-with-log/reviews/impl-review.md` | review report (F1–F10, verdicts, suites, breaks, `[reviewer]` rows, `MERGE: CLEAR`) |
-| `deploy/systemd/ai-digest-run.sh` | `manual_log_start` (start line of `<id>.log` when the run is `running`), `manual_refuse` now calls `manual_prune` |
-| `deploy/systemd/ai-digest-run.test.ts` | 3 cases: refusal retention, the start line present while docker runs, `MANUAL_REQ_RE` equal to `REQUEST_NAME` |
-| `tests/e2e/support/manual-pickup.ts` | `pickupRunning` picks by id and writes only the start line (like the wrapper); signature `(dir, now?)` |
-| `tests/e2e/manual-run.spec.ts` | two `pickupRunning(SPOOL)` call sites updated |
-| `AGENTS.md` | `ssh ad-ops runs` head list gains `manual_request`, `run_active=`, `usage_db=` |
-| `context/changes/manual-run-with-log/plan.md` | `[reviewer]` rows 1.7, 2.6, 3.7, 4.12, 5.4 ticked; new `[human]` row 5.10 |
-| `context/changes/manual-run-with-log/follow-ups/review-fixes.md` | item 5 extended; items 6–9 added (9 `Trigger:` lines) |
-| `context/changes/manual-run-with-log/change.md` | status `impl_reviewed` |
+| `src/app/dashboard/manual-copy.ts` | new pure `scheduledNote(status)`: „Trwa przebieg z harmonogramu.” (`REQUEST_REFUSAL_COPY.scheduled`) when installed and a scheduled run is fresh, else null |
+| `src/app/dashboard/manual-copy.test.ts` | `describe("scheduledNote")`, 2 cases (red before the fix) |
+| `src/app/dashboard/manual-run.tsx` | renders the note as a muted line under the helper, unless the portal refusal already shows the same words |
+| `tests/e2e/manual-run.spec.ts` | the scheduled-run case also asserts the note |
+| `context/changes/manual-run-with-log/reviews/visual-review.md` | the review: method, fix, verified checks, observations, hand checks, gate; ends `VISUAL: PASS — …` |
+| `context/changes/manual-run-with-log/screenshots/*.png` + `README.md` | 84 shots (21 states × light/dark × desktop/mobile) and the index (state, status line, how reached) |
+| `context/changes/manual-run-with-log/plan.md` | Progress 4.10 ticked with `8ccd948` |
+| `context/changes/manual-run-with-log/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| Vitest full (sandbox off), before the fix | 158 files, 3034 passed (P5 3034, +0; main gate 150 files, +8 new files of this slice) |
-| Vitest full, after `dfda698` | 158 files, 3037 passed (+3 new wrapper cases) |
-| Playwright full, all projects, before and after the fix | 74 passed both times (main 66, +8); no flake (the `team-summary-share` clipboard flake did not recur); 3102 and 3103 free |
-| lint + format:check, typegen + tsc | OK |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, port free |
-| `install-ops.test.sh` in `ubuntu:24.04`, before and after the fix | `ALL PASSED`, with 3 `manual intake:` lines, units verified, timers not enabled |
-| shellcheck (AGENTS.md list), before and after | clean |
-| Hook bypass / migrations | none / none |
-| Break 1, phase 1 tdd: `flock -n` → `flock -w 5` in `lock_nowait` | 2 manual cases red on `FLOCK -n`; restored green. Meta-check: this is the stub argv; the real non-wait proof is the container case, re-run green |
-| Break 2: `manual_prune` removed from `manual_refuse` | the new refusal-retention case red; restored green |
-| Red first for F3 | the new start-line case failed with ENOENT before `manual_log_start`, green after |
-| Not run | the production server (never contacted); the CI `image` job, which carries `PASS: portal manual requests writable, state read-only` (row 2.7, at ship) |
+| Live look in Claude-in-Chrome (preselected browser, own tab, closed) on `scripts/portal-local.sh serve 3101` | Login via the sink link. Then: click → „Czeka na serwer”; `pickupRunning` → „W toku”, log open with the start line, buttons disabled; `settleRun(done)` → „Zakończono · 17 lis, 22:33” with no reload. The `role="status"` node stayed the same element across both transitions. |
+| Playwright capture (scratchpad script, repo Chromium) | 84 of 84 status lines as expected, theme class right, `scrollWidth` ≤ viewport, buttons 44 px, the log `<pre>` 256 px with scroll, no `SMTP_PASS` value in the HTML; contrast ≥ 5.78 (table in the review) |
+| `pnpm lint && pnpm format:check` | OK (after `prettier --write` of the new test) |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit` | OK |
+| Vitest full (sandbox off) | 158 files, 3039 passed (impl review 3037, +2) |
+| `pnpm build`; `scripts/portal-local.sh smoke 3100` | OK; port free |
+| `pnpm exec playwright test` (full) | 74 passed (impl review 74, +0; one assertion added); 3102 and 3103 free after |
+| Red first | `manual-copy.test.ts`: 2 failed before `scheduledNote` existed |
+| Deliberate break | I removed the note render line in `manual-run.tsx`, then ran `playwright test tests/e2e/manual-run.spec.ts` (its project chain). Only „a fresh scheduled run disables both buttons and names itself” went red (1 failed, 53 passed). Restored, and rebuilt before the re-capture. Meta-check: the assertion is on the rendered text, so it proves the leaf shows it, not just the pure function. |
+| Hand check | `ended=1794951201` → `TZ=Europe/Warsaw date -r` gives 22:33:21 CET = „22:33” ✓. Log in shot 19: (8058 − 32) / 20.02 ≈ 401 lines = 1 + 398 + truncation + end ✓ |
+| Servers | 3101 (portal) and 3102 (sink) stopped at the end; 3100–3103 free |
 
 ## 4. Next command
 
-`visual gate (orchestrator)`
+`/10x-archive manual-run-with-log`, then ship (no hosted db push: no migration).
 
 ## 5. Open
 
-- `[visual]` 4.10: the screenshots of states (a)–(l). Note for state (c): the running log now really shows the start line (`manual_log_start`).
-- `[reviewer] (CI at ship)` 2.7 (ops-check `PASS: manual intake:` lines; image `PASS: portal manual requests writable, state read-only`) and 5.5 (gate `Test Files .*passed`, `✓ Compiled successfully`).
+- `[reviewer] (CI at ship)` rows:
+  - 2.7: the ops-check log has `PASS: manual intake:` lines; the image log has
+    `PASS: portal manual requests writable, state read-only`.
+  - 5.5: the gate log has `Test Files .*passed` and `✓ Compiled successfully`.
 - `[human]` checklist:
   - 2.8: reinstall `deploy/`, check the owners, enable `ai-digest-manual.path`.
-  - 2.9: `systemctl show --timestamp=unix` prints `@<epoch>`; the `TriggerLimit*` keys are accepted.
+  - 2.9: `systemctl show --timestamp=unix` prints `@<epoch>`, and the `TriggerLimit*` keys are accepted.
   - 5.6: one live fetch and one live build.
   - 5.7: a refusal against a running timer.
   - 5.9: `/10x-test-plan --refresh`.
-  - 5.10: restart the portal and enable the path unit in one sitting; at most 5 clicks a minute.
-- WARNING F1 (`src/core/manual/request.ts` `requestManualRun`, `src/app/dashboard/manual-copy.ts` `actionsDisabled`, `deploy/systemd/ai-digest-run.sh` `mode_portal`): a request nobody serves blocks the section until root acts. Follow-up 5.
-- WARNING F2 (`deploy/systemd/ai-digest-manual.path` `TriggerLimitBurst`): a silent `trigger-limit-hit`. Follow-up 6.
-- Follow-ups 1–9 in `follow-ups/review-fixes.md`, each with a `Trigger:` line.
+  - 5.10: restart the portal and enable the path unit in one sitting; click at most 5 times a minute.
+- WARNING F1: a request nobody serves blocks the section until root acts (follow-up 5). Code: `src/core/manual/request.ts`
+  `requestManualRun`, `src/app/dashboard/manual-copy.ts` `actionsDisabled`, `deploy/systemd/ai-digest-run.sh`
+  `mode_portal`.
+- WARNING F2: a silent `trigger-limit-hit` (follow-up 6). Code: `deploy/systemd/ai-digest-manual.path`
+  `TriggerLimitBurst`.
+- Visual observations, not fixed (see `reviews/visual-review.md`):
+  - „Stan nieznany” leaves the buttons enabled. This is by design (`actionsDisabled`), and the wrapper's lock still
+    refuses a parallel run.
+  - The `busy` warning renders above the status line.
+- The new note reuses the accepted DESIGN-GAP 6 copy, so it adds no new DESIGN-GAP.
+- Follow-ups 1–9 are in `follow-ups/review-fixes.md`, each with a `Trigger:` line.
 
 ## 6. Autonomous decisions
 
-1. **"How to proceed" → triage now, myself** (contract rule 1). The CRITICAL count was 0. I fixed the cheap warnings (F3, F4, F5) and the regex half of F6; I deferred F1 and F2. Why: F1 and F2 change the server contract, touching `mode_portal`, the check, the units, the runbook and the E2E expectations, so neither is cheap. Would change: the owner asking to close F1 before ship (then Fix A, mounting only when the path unit is enabled).
-2. **F3 fixed on the product side**: the wrapper writes the start line early. Rejected: only trimming the fake and the spec. Why: the kit asks for the log to be open after a manual start, and making production match the tested contract is better than weakening the test. Would change: a grammar rule saying `<id>.log` may exist only for a terminal run (there is none).
-3. **F1 rated WARNING, not CRITICAL**: before the reinstall the section is correctly „not installed”, and § 18 restarts the portal and enables the unit together; the dead end needs a maintainer step out of order, or the trigger limit (F2). Would change: production showing `manual=mounted` with the path unit disabled at ship time.
-4. **A new `[human]` row 5.10 added to Progress** (adding a row, no existing title renamed). It makes F1 and F2 a visible checklist item at deploy. Would change: none.
-5. **No E2E-level break re-executed** (the P5 breaks are recorded in the previous handoff). I re-executed the tdd break of phase 1, plus two red-first or break checks of my own fixes; the full E2E suite ran twice, green. Would change: the orchestrator requiring an E2E break per review.
+1. **Capture tool: Claude-in-Chrome for a live look, Playwright for the committed PNGs.**
+   - Rejected: Chrome-only capture.
+   - Why: the Chrome screenshot tool returns images, not files, and a desktop Chrome window does not reach 400 px.
+     Accepted earlier gates did the same.
+   - Would change: a Chrome tool that saves files at 400 px.
+2. **Fixed the scheduled-run gap instead of only recording it.**
+   - Rejected: a follow-up only.
+   - Why: disabled buttons with no reason inside the section are a real usability defect at 400 px. The fix reuses
+     copy the owner already accepted (DESIGN-GAP 6), so it invents no wording, and it costs one pure function plus one
+     line.
+   - Rejected alternative: repeating `scheduledLine` („Trwa: Dzienny od …”). It would duplicate the runs card's text and
+     break the spec's single-match `getByText(/^Trwa: Dzienny od /)`.
+   - Would change: the owner wanting a different sentence. Changing the constant in `manual-copy.ts` is enough.
+3. **States beyond row 4.10 captured too**: `schedule-unknown`, `cooldown`, `stale`, `timeout`, portal `busy`, the stale
+   running state and focus.
+   - Why: the step prompt asked for every refusal reason and the stale state.
+   - Would change: none.
+4. **Two states needed a spool file the product never writes by itself:** an old request name (not picked up, stale
+   running) and a renamed spool directory (not installed). Each touched only the scratchpad spool, the same way
+   `manual-run.spec.ts` reaches it. No database write.
+   - Would change: a product path to reach them (none exists).
+5. **Ended the review with `VISUAL: PASS`** (the step prompt's PASS|FAIL form), not the skill's GAPS form.
+   - Why: nothing is missing, and the one discrepancy is fixed.
+   - Would change: an unfixed discrepancy.

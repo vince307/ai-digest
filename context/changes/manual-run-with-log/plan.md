@@ -929,7 +929,7 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 
 #### Manual
 
-- [ ] 4.10 [visual] Idle, queued, running with log, done, partial, failed with Zobacz dziennik, refused scheduled-run-active, refused schedule-soon, not picked up, not installed, scheduled run in progress, truncated log, at 1280 px and ~400 px, both themes, against the board and the kit Dashboard sketch
+- [x] 4.10 [visual] Idle, queued, running with log, done, partial, failed with Zobacz dziennik, refused scheduled-run-active, refused schedule-soon, not picked up, not installed, scheduled run in progress, truncated log, at 1280 px and ~400 px, both themes, against the board and the kit Dashboard sketch — 8ccd948 (visual gate: 84 shots, reviews/visual-review.md)
 - [x] 4.11 [human] Accept or replace DESIGN-GAP copy 1–6 together with S-02 row 5.10 — decyzja właściciela 2026-11-14: teksty DESIGN-GAP 1–6 zaakceptowane, poprawki po użyciu na żywo (razem z S-02 5.10)
 - [x] 4.12 [reviewer] Session checks before any read or write; client leaf imports no src/core; log rendered as text; no raw hex; targets ≥ 44 px — dfda698 (impl review)
 
