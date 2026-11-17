@@ -152,12 +152,20 @@ beforeAll(() => {
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
       '    case "$*" in',
-      // the manual window check: STUB_NEXT_<daily|friday|check|backup> is what the timer prints (empty = disabled)
-      '      *NextElapseUSecRealtime*) for a in "$@"; do case "$a" in ai-digest-*.timer) t="${a#ai-digest-}"; t="${t%.timer}"; v="STUB_NEXT_$t"; echo "${!v-}" ;; esac; done ;;',
+      // systemd 255 (the server, 2026-11-17) ignores --timestamp=unix for show -P: it prints a calendar date
+      '      *NextElapseUSecRealtime*) echo "Wed 2026-11-18 04:00:00 UTC" ;;',
       '      *ActiveState*) echo "${STUB_SHOW_ACTIVE-failed}" ;;',
       '      *Result*) echo "${STUB_SHOW_RESULT-exit-code}" ;;',
       '      *NRestarts*) echo "${STUB_SHOW_NRESTARTS-2}" ;;',
       '    esac ;;',
+      // the manual window check: STUB_NEXT_<daily|friday|check|backup> is the timer's next elapse as @<epoch>
+      // (empty = no next elapse); list-timers answers JSON in microseconds like systemd 255
+      '  list-timers)',
+      '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
+      '    for a in "$@"; do case "$a" in ai-digest-*.timer) t="${a#ai-digest-}"; t="${t%.timer}"; v="STUB_NEXT_$t"; n="${!v-}";',
+      '      if [[ -z "$n" ]]; then echo "[{\\"next\\":null,\\"left\\":null,\\"unit\\":\\"$a\\"}]";',
+      '      elif [[ "$n" == @* ]]; then echo "[{\\"next\\":${n#@}000000,\\"left\\":1,\\"unit\\":\\"$a\\"}]";',
+      '      else echo "[{\\"next\\":\\"$n\\",\\"unit\\":\\"$a\\"}]"; fi ;; esac; done ;;',
       "esac",
       "exit 0",
     ].join("\n"),

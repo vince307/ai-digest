@@ -1309,13 +1309,16 @@ mode_manual() {
     win="$MANUAL_WINDOW_BUILD"
   fi
   for t in daily friday check backup; do
-    next="$(run systemctl show --timestamp=unix -P NextElapseUSecRealtime "ai-digest-$t.timer" 2>/dev/null)" || manual_refuse schedule-unknown
+    # list-timers JSON, not `show --timestamp=unix -P NextElapseUSecRealtime`: systemd 255 (the server, 2026-11-17)
+    # ignores --timestamp for show -P and prints a calendar date. "next" is microseconds; null = no next elapse.
+    next="$(run systemctl list-timers --all --output=json "ai-digest-$t.timer" 2>/dev/null)" || manual_refuse schedule-unknown
     next="${next%%$'\n'*}"
-    if [[ -z "$next" ]]; then
+    if [[ -z "$next" || "$next" == "[]" || "$next" =~ \"next\":null[,}] ]]; then
       continue
     fi
-    [[ "$next" =~ ^@([0-9]{1,12})$ ]] || manual_refuse schedule-unknown
-    if ((10#${BASH_REMATCH[1]} <= now + win)); then
+    [[ "$next" =~ \"next\":([0-9]{7,19})[,}] ]] || manual_refuse schedule-unknown
+    next="${BASH_REMATCH[1]}"
+    if ((10#${next:0:${#next}-6} <= now + win)); then
       manual_refuse schedule-soon
     fi
   done

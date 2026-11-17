@@ -820,7 +820,7 @@ Instalacja i włączenie (maintainer, root; agent tego nie robi). Warunek: kopie
 # serwer, jako root
 stat -c '%a %U:%G %n' /opt/ai-digest/manual /opt/ai-digest/manual/requests /opt/ai-digest/manual/state   # 755 root:root, 700 1000:1000, 755 root:root
 systemd-analyze verify /etc/systemd/system/ai-digest-manual.service /etc/systemd/system/ai-digest-manual.path
-systemctl show --timestamp=unix -P NextElapseUSecRealtime ai-digest-daily.timer   # ma drukować @<epoka>, inaczej każda prośba dostaje schedule-unknown
+systemctl list-timers --all --output=json ai-digest-daily.timer   # ma zawierać "next":<mikrosekundy>, inaczej każda prośba dostaje schedule-unknown (systemd 255 ignoruje --timestamp=unix w show -P, stąd JSON)
 systemctl restart ai-digest-portal.service     # portal montuje skrzynkę dopiero po starcie
 journalctl -t ai-digest-portal --since '2 min ago' --no-pager | grep 'portal: start'   # ... manual=mounted
 systemctl enable --now ai-digest-manual.path
