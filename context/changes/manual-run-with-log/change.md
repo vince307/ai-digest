@@ -230,3 +230,8 @@ request-time server pass behind `connection()` + `requireSession` (fits `readMan
 12. **Follow-up takes revised:** run-and-source-status #3 in through `run-active`; #8 closed by `portal-audit-fixes`
     with the manual tail added here; OB-119 `run_active=` in (S-08 edits `cmd_runs`); db-offsite-backup #1 out.
     Would change: plan-review keeping the plan's own marker (then #3's scheduled half reverts to the plan's text).
+13. **Drift D1–D12 folded into plan.md by `/10x-plan-review` (2026-11-17, `reviews/plan-review-2026-11-17.md`,
+    PROCEED).** Chosen: all folded except two halves — a manual run does **not** write `run-active` (chat copy says
+    „z harmonogramu”, `fetch`/`build-digest` make no Claude call), and no `QUIET_WINDOWS` pre-disable in the portal.
+    Follow-up takes: #3 in; #8, F4 (`docker:` heads), OB-119 and portal-backup-watch #4 handled in P2; filters-prompts-model
+    #13 deferred. Would change: the owner wanting chat paused during a manual run (plan decision 9).

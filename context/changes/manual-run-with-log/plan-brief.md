@@ -34,16 +34,16 @@ shows manual runs. No migration anywhere.
 | History | Newest 10 state files, no `runs.db` 0002 | A 0002 breaks the runs panel and `record-run` after rollback | Research |
 | Log | 400 lines / 64 KiB, printable only, `secrets.env` values and URL userinfo masked by root | The log now reaches an internet-facing page | Research |
 | Mail | Only wrapper failures (exit 3); engine outcomes and refusals exit 0 into the state file, no `SuccessExitStatus=` (plan review F5) | The owner watches the portal when a manual run fails; a usage exit is never hidden | Plan / plan review |
-| Enabling | Only after runbook § 17 steps 1–10 | Engine writes the owner triggers count as portal-caused writes | change.md |
+| Enabling | With § 17 backups running (live since 2026-11-14: a check, no longer a parking reason) | Engine writes the owner triggers count as portal-caused writes | change.md, re-review 2026-11-17 |
 | Build copy | „Budowanie zapisuje digest bieżącego tygodnia. Wysyłka wymaga osobnej akcji.” | `build-digest` writes the real week file, not a preview | Plan (DESIGN-GAP 4) |
-| Scheduled run visible | `state/scheduled` marker from the four scheduled modes | Closes S-02 follow-up #3 cheaply; never fails a scheduled run | Research |
+| Scheduled run visible | The wrapper's existing `root/data/run-active`, read by `runActiveMarker` (moved to `src/core/status/run-active.ts`); a manual run does not write it | One marker, one reader; closes S-02 follow-up #3; chat stays available during a manual run (no Claude call) | Re-review 2026-11-17 F1 (replaces `state/scheduled`) |
 | Spool path in the portal | `AI_DIGEST_MANUAL_DIR`, else `dirname(engineRoot)/manual`; never created by the portal | E2E without touching the `webServer` entry | Plan |
 | Live updates | Session-checked `GET /api/manual-run` polled every 2 s | One client leaf, no long-lived connection | Plan |
 | Phases | Five: tdd, impl, tdd, impl, e2e | Root side and portal side each provable alone | Plan |
 
 ## Scope
 
-**In scope:** wrapper `manual` mode and marker; two units, installer dirs, portal mounts, `cmd_runs`, runbook § 18;
+**In scope:** wrapper `manual` mode; two units, installer dirs, portal mounts, `cmd_runs`, runbook § 18;
 container proof (real `flock`, hostile spool); `src/core/manual/`; Server Action, polling route, dashboard section;
 E2E seed spool, fake pickup, specs; follow-ups #3 and #8.
 
@@ -62,9 +62,9 @@ test, the portal parser and the E2E fake pickup.
 
 | Phase | What it delivers | Key risk |
 | --- | --- | --- |
-| 1. Wrapper `manual` mode (tdd) | Intake, refusals, state/log, masking, retention, marker, shared fixtures | A secret or a followed symlink — planted-secret and symlink cases |
+| 1. Wrapper `manual` mode (tdd) | Intake, refusals, state/log, masking, retention, `lock_nowait`, shared fixtures | A secret or a followed symlink — planted-secret and symlink cases |
 | 2. Server wiring (impl) | Units, installer, mounts, `cmd_runs`, runbook § 18, Linux container proof | Real `flock -n` and owners only provable in the container |
-| 3. Portal core (tdd) | Writer, strict parser, outcomes, staleness, marker read; test-side fake pickup (plan review F7) | Parser drifting from the wrapper — fixtures shared |
+| 3. Portal core (tdd) | Writer, strict parser, outcomes, staleness, `runActiveMarker` move; test-side fake pickup (plan review F7) | Parser drifting from the wrapper — fixtures shared |
 | 4. Dashboard + seed + seam sweep (impl, e2e yes) | Action, route, client leaf, DESIGN-GAP copy, empty spool in the seed, AGENTS.md | Route data without a session — 401 probe |
 | 5. Manual-run E2E (e2e) | `manual-run-state-visible`, `manual-run-only-after-login` | Specs copying literals instead of fixtures |
 
