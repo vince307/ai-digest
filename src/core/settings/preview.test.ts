@@ -202,6 +202,35 @@ describe("runSettingsPreview", () => {
     expect(lines.join("\n")).not.toContain("secret-detail");
   });
 
+  it("an agent that throws ends failed with cause query_failed and a failed row", async () => {
+    const throws: PreviewAgent = async () => {
+      throw new Error("Bearer secret-detail");
+    };
+    const c = collect();
+    const r = await runSettingsPreview(env, req(), c.emit, base({ agent: throws }));
+    expect(r).toMatchObject({ state: "finished", status: "failed", reason: "error" });
+    expect(c.events.map((e) => e.type)).toEqual(["meta", "error"]);
+    expect(lines).toEqual(["portal: settings_preview=failed reason=error cause=query_failed"]);
+    const db = new Database(settingsDb(), { readonly: true });
+    expect(db.prepare("SELECT status FROM previews").all()).toEqual([{ status: "failed" }]);
+    db.close();
+  });
+
+  it("a client disconnect (the request signal) ends the preview stopped with cause disconnected", async () => {
+    const waits: PreviewAgent = (input) => new Promise((resolve) => input.signal.addEventListener("abort", () => resolve({ kind: "stopped", reason: "aborted", cause: "none" })));
+    const ctrl = new AbortController();
+    const c = collect();
+    const p = runSettingsPreview(env, req(), c.emit, base({ agent: waits, signal: ctrl.signal }));
+    await new Promise((r) => setTimeout(r, 20));
+    ctrl.abort();
+    expect(await p).toMatchObject({ state: "finished", status: "stopped", reason: "disconnected" });
+    expect(c.events.at(-1)).toEqual({ type: "stopped", reason: "disconnected" });
+    expect(lines).toEqual(["portal: settings_preview=stopped reason=disconnected cause=disconnected"]);
+    const db = new Database(settingsDb(), { readonly: true });
+    expect(db.prepare("SELECT status FROM previews").all()).toEqual([{ status: "stopped" }]);
+    db.close();
+  });
+
   it("a run that starts during the preview ends it paused run_active", async () => {
     const waits: PreviewAgent = (input) => new Promise((resolve) => input.signal.addEventListener("abort", () => resolve({ kind: "stopped", reason: "aborted", cause: "none" })));
     const c = collect();

@@ -2,6 +2,7 @@ import { loadSources } from "./config/sources";
 import { readSettingsState } from "./db/settings";
 import { resolveSources } from "./paths";
 import { imagePrompt } from "./settings/defaults";
+import { effectiveSummariseConfig } from "./settings/effective";
 import { isPromptKind, PROMPT_KINDS, type PromptKind } from "./settings/models";
 import { resetPromptToDefault, restorePromptVersion, setModel, type SettingsResult } from "./settings/operations";
 import { setFilters } from "./sources/operations";
@@ -56,7 +57,9 @@ export async function runSettings(deps: RunSettingsDeps, args: string[]): Promis
       }
       const state = readSettingsState(env);
       const ok = state.state === "ok" ? state : null;
-      deps.out(`model=${ok?.model ?? "claude-sonnet-5-5"} source=${ok?.modelSource ?? "image"}`);
+      // The model `summarise` will use: an off-list stored id falls back to the image model, as in the engine.
+      const effective = effectiveSummariseConfig(env);
+      deps.out(`model=${effective.model} source=${effective.modelSource}`);
       for (const kind of PROMPT_KINDS) {
         const active = ok?.active[kind] ?? "default";
         const sha = active === "default" ? imagePrompt(kind).sha256 : (ok?.versions[kind].find((v) => v.id === active)?.sha256 ?? "");

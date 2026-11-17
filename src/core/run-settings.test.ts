@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeSettingsDbs, readSettingsState } from "./db/settings";
 import { runSettings } from "./run-settings";
@@ -47,6 +48,17 @@ describe("settings show", () => {
       "settings=absent",
     ]);
     expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+  });
+
+  it("a stored model off the allow-list shows the image model summarise will use", async () => {
+    expect(await run("set-model", "claude-opus-5-5")).toBe(0);
+    closeSettingsDbs();
+    const db = new Database(join(root, "data", "settings.db"));
+    db.prepare("UPDATE settings SET value = 'claude-retired-1' WHERE key = 'model'").run();
+    db.close();
+    out = [];
+    expect(await run("show")).toBe(0);
+    expect(out[1]).toBe("model=claude-sonnet-5-5 source=image");
   });
 });
 
