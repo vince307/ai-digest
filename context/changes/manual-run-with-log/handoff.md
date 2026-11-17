@@ -1,54 +1,72 @@
 # Handoff — `manual-run-with-log` (slice S-08)
 
-Written by `/10x-e2e manual-run-with-log phase 5` (run 2026-11-17-landing-obs-s07-s08). Phases 1–5 are committed; the next step is the implementation review. The reviewer must not tick 4.10 (visual), 5.4/5.5 are `[reviewer]`, 5.6/5.7/5.9 are `[human]`.
+Written by `/10x-impl-review manual-run-with-log` (run 2026-11-17-landing-obs-s07-s08). The full review of phases 1–5 says MERGE: CLEAR; three warnings and one observation are fixed in `dfda698`. The next agent must not lose `[human]` row 5.10 or follow-ups 5–6: the manual buttons are live but unserved whenever `manual/` exists with `ai-digest-manual.path` disabled.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/manual-run-with-log`, cut from `main` at `f78356f`; `main` `e30c22d` merged in as `5f16481` |
-| Commits | phase 1 `0f3ff80`, phase 2 `e303d23`, phase 3 `5889aec`, phase 4 `acde934`, phase 5 `e62ecec` (`test(manual-run-with-log): E2E ręcznego przebiegu (p5)`), plus docs commits with sha suffixes and this handoff |
+| Commits | phases `0f3ff80`, `e303d23`, `5889aec`, `acde934`, `e62ecec`; review fix `dfda698` (`fix(manual-run-with-log): poprawki z przeglądu implementacji`); this docs commit `docs(manual-run-with-log): przegląd implementacji` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 13 (`grep -c '^- \[ \]' plan.md`); 5.1–5.3 ticked; 5.4/5.5 `[reviewer]`, 5.6/5.7/5.9 `[human]`, plus the open rows of phases 1–4 |
-| Working tree | clean after the commits |
+| `change.md` status | `impl_reviewed` (updated 2026-11-17) |
+| `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): 2.7, 5.5 `[reviewer] (CI at ship)`; 4.10 `[visual]`; 2.8, 2.9, 5.6, 5.7, 5.9, 5.10 `[human]` |
+| Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `tests/e2e/manual-run.spec.ts` | risk `manual-run-state-visible`: 7 serial tests (fetch click, one request, stale second tab refused as busy, queued, running, done with log; reload during running; build request and partial; failed; every refusal reason via `REASON_COPY`; not picked up; fresh scheduled run last) |
-| `tests/e2e/manual-run.anon.spec.ts` | risk `manual-run-only-after-login`: `GET /api/manual-run` 401 with no state field, `/` shows no manual section |
-| `tests/e2e/support/manual-pickup.ts` | test-only `pickupRunning` and `settleRun` added beside `pickup` (running state left open, ended later) |
-| `playwright.config.ts` | `projects` only: `chromium` `testIgnore` gains `manual-run\.spec\.ts`; new project `manual` after `usage`; `webServer` untouched |
-| `plan.md` | rows 5.1–5.3 ticked with sha |
+| `context/changes/manual-run-with-log/reviews/impl-review.md` | review report (F1–F10, verdicts, suites, breaks, `[reviewer]` rows, `MERGE: CLEAR`) |
+| `deploy/systemd/ai-digest-run.sh` | `manual_log_start` (start line of `<id>.log` when the run is `running`), `manual_refuse` now calls `manual_prune` |
+| `deploy/systemd/ai-digest-run.test.ts` | 3 cases: refusal retention, the start line present while docker runs, `MANUAL_REQ_RE` equal to `REQUEST_NAME` |
+| `tests/e2e/support/manual-pickup.ts` | `pickupRunning` picks by id and writes only the start line (like the wrapper); signature `(dir, now?)` |
+| `tests/e2e/manual-run.spec.ts` | two `pickupRunning(SPOOL)` call sites updated |
+| `AGENTS.md` | `ssh ad-ops runs` head list gains `manual_request`, `run_active=`, `usage_db=` |
+| `context/changes/manual-run-with-log/plan.md` | `[reviewer]` rows 1.7, 2.6, 3.7, 4.12, 5.4 ticked; new `[human]` row 5.10 |
+| `context/changes/manual-run-with-log/follow-ups/review-fixes.md` | item 5 extended; items 6–9 added (9 `Trigger:` lines) |
+| `context/changes/manual-run-with-log/change.md` | status `impl_reviewed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `pnpm exec playwright test tests/e2e/manual-run.spec.ts tests/e2e/manual-run.anon.spec.ts` | green (runs the dependency chain too) |
-| Full Playwright, all projects | 74 passed (baseline 66, +8: 7 manual + 1 anon); 3102 and 3103 free afterwards |
-| Vitest full (sandbox off) | 158 files, 3034 passed (unchanged) |
-| lint / format:check / typecheck | OK |
-| build / smoke 3100 | not rerun: no product file changed in this phase (the Playwright `webServer` builds each run) |
-| Break 1: `requestManualRun` without the pending check (`requestPresent && !hasStateFile`) | the fetch-click test red (the stale tab's click wrote a second request, no „Poprzednie żądanie jeszcze trwa.”); restored. Meta-check: the first spec draft stayed green here because the client already disables both buttons, so the stale second tab was added; only then the break is observable |
-| Break 2: poll interval cleared after its first tick | the fetch-click test red at `Zakończono · ` (stuck on „W toku”); restored. Meta-check: the first draft reloaded between running and done and stayed green (the reload restarts polling), so the reload moved into its own test. The six later tests are skipped by serial mode when the first fails, so „only its own test red” is not separately shown for them |
-| Break 3: route session check disabled and `/api/manual-run` in the proxy `OPEN_PATHS` | the anon test red (200 instead of 401); restored. Meta-check as in phase 4: the proxy alone answers 401, so only the pair removes the gate |
-| Unrelated flake | one earlier full chain run failed `team-summary-share` copy-buttons (clipboard, `## ` in text), not my files; green in the next and the full run |
+| Vitest full (sandbox off), before the fix | 158 files, 3034 passed (P5 3034, +0; main gate 150 files, +8 new files of this slice) |
+| Vitest full, after `dfda698` | 158 files, 3037 passed (+3 new wrapper cases) |
+| Playwright full, all projects, before and after the fix | 74 passed both times (main 66, +8); no flake (the `team-summary-share` clipboard flake did not recur); 3102 and 3103 free |
+| lint + format:check, typegen + tsc | OK |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, port free |
+| `install-ops.test.sh` in `ubuntu:24.04`, before and after the fix | `ALL PASSED`, with 3 `manual intake:` lines, units verified, timers not enabled |
+| shellcheck (AGENTS.md list), before and after | clean |
+| Hook bypass / migrations | none / none |
+| Break 1, phase 1 tdd: `flock -n` → `flock -w 5` in `lock_nowait` | 2 manual cases red on `FLOCK -n`; restored green. Meta-check: this is the stub argv; the real non-wait proof is the container case, re-run green |
+| Break 2: `manual_prune` removed from `manual_refuse` | the new refusal-retention case red; restored green |
+| Red first for F3 | the new start-line case failed with ENOENT before `manual_log_start`, green after |
+| Not run | the production server (never contacted); the CI `image` job, which carries `PASS: portal manual requests writable, state read-only` (row 2.7, at ship) |
 
 ## 4. Next command
 
-`/10x-impl-review manual-run-with-log`
+`visual gate (orchestrator)`
 
 ## 5. Open
 
-- `[visual]` 4.10 and `[reviewer]` 4.12, 5.4, 5.5 are not mine; `[human]` 5.6, 5.7, 5.9 stay open.
-- Spec 5.4 evidence for the reviewer: role locators and `expect` state waits, no sleeps; log lines and refusal copy from `deploy/manual-fixtures.ts` (`STATE_FIXTURES`, `logStartLine`, `logEndLine`) and `REASON_COPY`/`REQUEST_REFUSAL_COPY`; no product code added in P5; the spec runs only in project `manual`.
-- Follow-ups remain in `follow-ups/review-fixes.md` (a request nobody picks up keeps the buttons disabled).
+- `[visual]` 4.10: the screenshots of states (a)–(l). Note for state (c): the running log now really shows the start line (`manual_log_start`).
+- `[reviewer] (CI at ship)` 2.7 (ops-check `PASS: manual intake:` lines; image `PASS: portal manual requests writable, state read-only`) and 5.5 (gate `Test Files .*passed`, `✓ Compiled successfully`).
+- `[human]` checklist:
+  - 2.8: reinstall `deploy/`, check the owners, enable `ai-digest-manual.path`.
+  - 2.9: `systemctl show --timestamp=unix` prints `@<epoch>`; the `TriggerLimit*` keys are accepted.
+  - 5.6: one live fetch and one live build.
+  - 5.7: a refusal against a running timer.
+  - 5.9: `/10x-test-plan --refresh`.
+  - 5.10: restart the portal and enable the path unit in one sitting; at most 5 clicks a minute.
+- WARNING F1 (`src/core/manual/request.ts` `requestManualRun`, `src/app/dashboard/manual-copy.ts` `actionsDisabled`, `deploy/systemd/ai-digest-run.sh` `mode_portal`): a request nobody serves blocks the section until root acts. Follow-up 5.
+- WARNING F2 (`deploy/systemd/ai-digest-manual.path` `TriggerLimitBurst`): a silent `trigger-limit-hit`. Follow-up 6.
+- Follow-ups 1–9 in `follow-ups/review-fixes.md`, each with a `Trigger:` line.
 
 ## 6. Autonomous decisions
 
-1. **Commit message, manual gate, next phase:** took the proposed message and stopped after phase 5. Would change: a dirty unrelated path.
-2. **Added `pickupRunning`/`settleRun` to `manual-pickup.ts`** because `pickup` goes running to done in one call, so „W toku” and the transition could not be observed. Rejected: a product test hook. Would change: the wrapper grammar changing.
-3. **Seven tests under one risk slug** (the plan lists many states in its Contract); the stale-second-tab step and the separate reload test exist only to make breaks 1 and 2 observable. Would change: a reviewer wanting fewer tests.
+1. **"How to proceed" → triage now, myself** (contract rule 1). The CRITICAL count was 0. I fixed the cheap warnings (F3, F4, F5) and the regex half of F6; I deferred F1 and F2. Why: F1 and F2 change the server contract, touching `mode_portal`, the check, the units, the runbook and the E2E expectations, so neither is cheap. Would change: the owner asking to close F1 before ship (then Fix A, mounting only when the path unit is enabled).
+2. **F3 fixed on the product side**: the wrapper writes the start line early. Rejected: only trimming the fake and the spec. Why: the kit asks for the log to be open after a manual start, and making production match the tested contract is better than weakening the test. Would change: a grammar rule saying `<id>.log` may exist only for a terminal run (there is none).
+3. **F1 rated WARNING, not CRITICAL**: before the reinstall the section is correctly „not installed”, and § 18 restarts the portal and enables the unit together; the dead end needs a maintainer step out of order, or the trigger limit (F2). Would change: production showing `manual=mounted` with the path unit disabled at ship time.
+4. **A new `[human]` row 5.10 added to Progress** (adding a row, no existing title renamed). It makes F1 and F2 a visible checklist item at deploy. Would change: none.
+5. **No E2E-level break re-executed** (the P5 breaks are recorded in the previous handoff). I re-executed the tdd break of phase 1, plus two red-first or break checks of my own fixes; the full E2E suite ran twice, green. Would change: the orchestrator requiring an E2E break per review.
