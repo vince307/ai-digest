@@ -1,54 +1,72 @@
 # Handoff — `usage-metering` (slice fix:usage-metering)
 
-The `/10x-e2e usage-metering phase 6` step wrote this. Phase 6 automated rows (the E2E spec and its breaks) are committed as `22cc4ad`; the `[visual]` row 6.4 is the orchestrator's next step. The next agent must not get this wrong: the `usage` project lowers the day pool in the shared E2E root and restores it in `afterAll` and `finally`, so it must stay last in the project chain.
+The `/10x-impl-review usage-metering` step (full plan, phases 1–6) wrote this. The verdict is APPROVED with `MERGE: CLEAR`. Three findings were fixed in `d83e31c`, two go to follow-ups, and the rest are recorded. The next agent must not get this wrong: row 6.4 `[visual]` is still open and is the orchestrator's next step. Row 5.6 is checked at ship (CI logs).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/usage-metering`, cut from `main` at `77468c8` |
-| Commits | phase 1 `3004c90`, phase 2 `39cebf4`, phase 3 `eb9d9e2`, phase 4 `3d85a4c`, phase 5 `fd4c396`, phase 6 `22cc4ad`, plus handoff commits |
+| Commits | phases 1–6 `3004c90`, `39cebf4`, `eb9d9e2`, `3d85a4c`, `fd4c396`, `22cc4ad`; review fix `d83e31c`; plus docs and handoff commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 11 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 5 (`grep -c '^- \[ \]' plan.md`): 5.6 (CI at ship), 6.4 `[visual]`, 6.5–6.7 `[human]` |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `tests/e2e/usage.spec.ts` | new, serial; UM-E1 heavy turn spends the thread pool (meter 300 200 / 200 000, `pool_thread` copy, Send disabled), UM-E2 a new thread is allowed, UM-E3 `/settings` lowers the day pool to 250 000 and the pane and the share page show the `pool_day` copy, restored in `finally` and `afterAll`, UM-E4 dashboard „Zużycie Claude” card with the not-a-bill sentence; `beforeAll` calls `clearChatPause()` |
-| `playwright.config.ts` | project `usage` (depends on `settings`, owner storage state, no `webServer` field); `chromium` `testIgnore` gains `usage\.spec\.ts` |
-| `context/changes/usage-metering/plan.md` | rows 6.1, 6.2 ticked |
+| `context/changes/usage-metering/reviews/impl-review.md` | the review report: 0 critical, 3 warnings, 7 observations, decisions, reviewer-row evidence, `MERGE: CLEAR` |
+| `src/core/usage/extract.ts`, `extract.test.ts` | F1: `usageOfResult` is total; a malformed `modelUsage` entry or `usage` no longer throws into an adapter's outcome |
+| `src/core/chat/guards.ts` | F2: `warsawMidnight` comes from `src/core/usage/warsaw-day.ts` (re-exported); the duplicate copy is removed |
+| `src/app/items/[id]/chat/availability-copy.ts`, `status-copy.test.ts` | F4: `stateBlock` pool sizes are formatted with `formatTokens` (200 000) |
+| `tests/e2e/item-chat.spec.ts` | stale comment about the fake fixed (comment only) |
+| `context/changes/usage-metering/follow-ups/review-fixes.md` | #6 (week cost, F3) and #7 (`migrate` re-read, F7), each with `Trigger:` |
+| `context/changes/usage-metering/plan.md` | rows 1.4, 2.5, 3.4, 4.4, 5.5 and 6.3 ticked `— impl-review` |
+| `context/changes/usage-metering/change.md` | status `impl_reviewed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| lint / format:check / typecheck | OK |
-| unit (sandbox off) | 149 files / 2850 tests (unchanged, no unit code touched) |
-| build / smoke 3100 | OK (built by the E2E webServer) / OK |
-| e2e full suite, two runs in a row | 66 passed, 66 passed (baseline 62, +4); ports 3102 and 3103 free afterwards |
-| Break 1: `threadPoolRefusal` returns ok | UM-E1 red (the `pool_thread` copy never appears). Meta-check: the fake `[e2e:heavy]` result is a success, so the refusal in the green run comes from the gate. Restored |
-| Break 2: day pool counts `share`, `preview` only (chat dropped) | UM-E3 red. Restored. The plan's wording "chat rows only → share assertion red" would stay green with this spec: chat tokens alone (315 000) already cross 250 000, so I broke the other direction, which proves the chat rows feed the day pool the share page reads |
-| Break 3: `setPool` saves 1 000 000 instead of the day size | UM-E3 red. Restored |
+| lint + format:check | OK |
+| typecheck (typegen + tsc) | OK |
+| unit (sandbox off), before the fixes | 149 files / 2850 tests |
+| unit (sandbox off), after the fixes | 149 files / 2852 tests (baseline 2850, +2) |
+| build / smoke 3100 | OK / OK (`portal-local: ok`) |
+| full E2E after the fixes | 66 passed (branch baseline 66, +0); ports 3102 and 3103 free before and after |
+| F1 test-first | the new case `usageOfResult never throws (impl-review F1)` was red (`TypeError` on a null `modelUsage` entry), then green after the fix. Meta-check: it asserts that a success stays `measured: "full"` with the valid entry's counts, not only that nothing throws |
+| F4 test-first | `status-copy.test.ts` expected grouped digits: 2 red, then green after the fix |
+| F2 | no new case. The existing DST and `until` cases in `src/core/chat/pool.test.ts` and the guard cases stay green on the shared helper |
 | Hooks | no findings |
 
 ## 4. Next command
 
-`/10x-impl-review usage-metering`
+`visual gate (orchestrator)`
 
 ## 5. Open
 
-- Row 6.3 `[reviewer]` (spec restores the pool in `finally`, project order, seed deletes `usage.db`, serial, pause cleared first: all present in `usage.spec.ts`, `playwright.config.ts`, `tests/e2e/support/engine-seed.ts`).
-- Row 6.4 `[visual]` is the orchestrator's next step. Rows 6.5 to 6.7 `[human]` stay.
-- Phase 5 rows 5.5, 5.6 `[reviewer]`; Phase 1 to 3 open items (rows 1.4, 3.4) remain.
-- The composer's textarea stays editable when the pool refuses; only „Wyślij” is disabled once text is typed (`src/app/items/[id]/chat/composer.tsx`). The spec asserts the button, not the textarea.
-- Follow-ups: `context/changes/usage-metering/follow-ups/review-fixes.md`.
+- Row 6.4 `[visual]`: dashboard „Zużycie Claude” card (data, none, unavailable); pane meter (normal, unknown, `pool_thread`, `pool_day`); `/settings` „Pula czatu” (default, saved, out of range); light and dark, 1280 and 400 px. Since F4, the refusal copy shows the size grouped („200 000 tokenów”).
+- Row 5.6 `[reviewer]` (CI at ship): `scripts/ci-local.sh --log <sha> image` and `ops-check`.
+- `[human]` rows:
+  - 6.5: tune the pool values and the DESIGN-GAP 17 copy.
+  - 6.6: reinstall `deploy/` and copy the Pi script in one sitting.
+  - 6.7: decide whether the digest mail gets a cost line.
+- Follow-ups in `follow-ups/review-fixes.md`:
+  - #6: `src/core/db/week-cost.ts` `weekSummaryCost` gives a partial sum when some costs are NULL.
+  - #7: `src/core/db/open.ts` `migrate` reads `user_version` outside the transaction.
+  - #1 to #5 are unchanged.
+- Recorded, not fixed:
+  - `src/core/db/usage.ts` `usageReport` has no production caller.
+  - `src/core/status/usage.ts` `readUsageStatus` reads `readRunStatus` a second time.
+  - `src/core/db/usage.ts` keeps two handles (read-write for the guards, read-only for the views).
+  - `src/core/settings/pool.ts` `readPoolSizes` falls back per key.
 
 ## 6. Autonomous decisions
 
-1. **Refusal asserted through the disabled „Wyślij” button plus the copy block**, not a disabled textarea. Rejected: `toBeDisabled` on the textarea (it is not disabled, the first run proved it). Would change: the composer disabling its field.
-2. **UM-E3 reaches the share page by the href of the „Podsumuj i wyślij” link captured in UM-E2** and asserts the `pool_day` copy in its region, rather than starting a generation. The share page renders the refusal instead of generating.
-3. **Break 2 changed** as described in §3. Would change: a spec that fills the day pool with share tokens only.
-4. **`afterAll` restores the default pool through a fresh browser context** with the owner storage state, so a failed test cannot leave 250 000 behind. The full suite ran twice green.
+1. **Composer on a pool refusal: recorded, not changed** (Phase 6 product note). `chat-pane.tsx` passes `disabled={!available}` for every non-ok state, so `budget`, `window`, `paused` and `run_active` already behave the same way: the draft stays editable and „Wyślij” is disabled. Rejected: disabling the textarea for pool states only, which would make the pool the one refusal that drops the draft, even though „Nowa rozmowa” is the documented way out of `pool_thread`. Would change: the owner asking for every refusal to lock the field (one change in `chat-pane.tsx` for all states).
+2. **F3 (partial week cost) became a follow-up, not a fix.** The fix changes visible copy on the dashboard card and the CLI line, which the visual gate reviews next, and it only affects rows with a NULL `cost_usd`. Would change: production rows with NULL costs in the current week.
+3. **F2 was fixed by making the guard import `warsaw-day.ts`**, not the other way round. `warsaw-day.ts` imports nothing, so no cycle can form, and the store, status and portal importers keep their paths. Would change: a cycle appearing (the typecheck and the build would show it).
+4. **F1 was fixed in the extractor, not with a try/catch in each adapter.** That is one place, and the extractor is pure, so the case proves it directly. Would change: an adapter computing other numbers outside the extractor.
+5. **Verdict APPROVED and `MERGE: CLEAR`.** There are no critical findings, the two code warnings are fixed, and the remaining warning is a display gap with a follow-up.
