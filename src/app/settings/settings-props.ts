@@ -146,7 +146,8 @@ function promptView(
  */
 export function settingsProps(env: Env, log?: LogDeps, now: Date = new Date()): SettingsPageView {
   const state = readSettingsState(env);
-  if (state.state === "too_new" || state.state === "unreadable") portalLog(`settings_db=${state.state}`, {}, log);
+  if (state.state === "too_new" || state.state === "unreadable")
+    portalLog(`settings_db=${state.state}`, { error: state.fault }, log);
   const model = modelView(state);
   const candidates = candidatesFor(env, log);
   return {

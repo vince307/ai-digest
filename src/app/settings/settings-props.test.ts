@@ -78,7 +78,13 @@ describe("settingsProps", () => {
     expect(v.model.state).toBe("unavailable");
     expect(v.prompts.map((p) => p.state)).toEqual(["unavailable", "unavailable"]);
     expect(v.filters.state).toBe("ok");
-    expect(lines).toEqual(["portal: settings_db=too_new"]);
+    expect(lines).toEqual(["portal: settings_db=too_new | Error DB_TOO_NEW"]);
+  });
+
+  it("a non-database file logs the store's identity in the tail", () => {
+    writeFileSync(join(root, "data", "settings.db"), "not a database at all, just text".repeat(20));
+    settingsProps(env, log);
+    expect(lines).toContain("portal: settings_db=unreadable | SqliteError SQLITE_NOTADB");
   });
 
   it("an unreadable sources file makes only the filters unavailable, with a fixed word", () => {

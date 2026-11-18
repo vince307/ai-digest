@@ -62,11 +62,13 @@ describe("settings.db track", () => {
     const raw = new Database(p);
     raw.pragma("user_version = 2");
     raw.close();
-    expect(readSettingsState(env)).toEqual({ state: "too_new" });
+    expect(readSettingsState(env)).toMatchObject({ state: "too_new" });
     closeSettingsDbs();
     rmSync(p);
     writeFileSync(p, "not a database at all, just text".repeat(20));
-    expect(readSettingsState(env)).toEqual({ state: "unreadable" });
+    const st = readSettingsState(env);
+    expect(st.state).toBe("unreadable");
+    expect((st as { fault?: { code?: unknown } }).fault).toMatchObject({ code: "SQLITE_NOTADB" });
   });
 });
 

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { closeSettingsDbs, setModelRow } from "../db/settings";
+import { closeSettingsDbs, setModelRow, type SettingsState } from "../db/settings";
 import { SUMMARY_MODEL } from "../summarise/agent";
 import { loadPrompt, POST_PROMPT_PATH, PROMPT_PATH } from "../summarise/input";
 import { imagePrompt } from "./defaults";
@@ -92,5 +92,40 @@ describe("effectiveSummariseConfig", () => {
 
   it("no engine root configured is absent", () => {
     expect(effectiveSummariseConfig({}).store).toBe("absent");
+  });
+});
+
+describe("effectiveSummariseConfig BUSY retry", () => {
+  const busy = (): SettingsState => ({ state: "unreadable", fault: Object.assign(new Error("b"), { code: "SQLITE_BUSY" }) });
+  const okState = (): SettingsState => ({
+    state: "ok",
+    model: SUMMARY_MODEL,
+    modelSource: "image",
+    active: { summarise: 1, "summarise-post": "default" },
+    versions: {
+      summarise: [{ id: 1, kind: "summarise", text: "Z retry", sha256: "a".repeat(64), origin: "save", restoredFrom: null, createdAt: "x" }],
+      "summarise-post": [],
+    },
+  });
+  const run = (states: SettingsState[]) => {
+    let reads = 0;
+    const c = effectiveSummariseConfig(env, { read: () => states[Math.min(reads++, states.length - 1)]! });
+    return { c, reads };
+  };
+  it("BUSY, BUSY, ok reads three times and uses the stored prompt", () => {
+    const { c, reads } = run([busy(), busy(), okState()]);
+    expect(reads).toBe(3);
+    expect(c.store).toBe("ok");
+    expect(c.prompt.text).toBe("Z retry");
+  });
+  it("BUSY three times gives unreadable after exactly 3 reads", () => {
+    const { c, reads } = run([busy()]);
+    expect(reads).toBe(3);
+    expect(c.store).toBe("unreadable");
+  });
+  it("CORRUPT and too_new read once", () => {
+    const corrupt: SettingsState = { state: "unreadable", fault: Object.assign(new Error("c"), { code: "SQLITE_CORRUPT" }) };
+    expect(run([corrupt]).reads).toBe(1);
+    expect(run([{ state: "too_new", fault: new Error("t") }]).reads).toBe(1);
   });
 });

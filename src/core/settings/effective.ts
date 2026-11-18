@@ -19,6 +19,14 @@ export interface EffectiveSummariseConfig {
 
 type Env = Record<string, string | undefined>;
 
+const BUSY_RETRIES = 2;
+
+function isBusy(state: SettingsState): boolean {
+  if (state.state !== "unreadable") return false;
+  const code = (state.fault as { code?: unknown } | null)?.code;
+  return typeof code === "string" && code.startsWith("SQLITE_BUSY");
+}
+
 function promptOf(state: SettingsState, kind: PromptKind): EffectivePrompt {
   if (state.state === "ok") {
     const active = state.active[kind];
@@ -32,8 +40,14 @@ function promptOf(state: SettingsState, kind: PromptKind): EffectivePrompt {
  * The one engine read of the settings (once per `summarise` process). Any store fault (absent, newer, unreadable) gives
  * every image default; it never throws and never creates the file. The caller passes a fresh `{ AI_DIGEST_ROOT: root }`.
  */
-export function effectiveSummariseConfig(env: Env): EffectiveSummariseConfig {
-  const state = readSettingsState(env);
+export function effectiveSummariseConfig(
+  env: Env,
+  deps: { read?: (env: Env) => SettingsState } = {},
+): EffectiveSummariseConfig {
+  const read = deps.read ?? readSettingsState;
+  let state = read(env);
+  // A transient lock must not degrade the night's prompt and model: at most 2 extra reads, no sleep.
+  for (let extra = 0; extra < BUSY_RETRIES && isBusy(state); extra++) state = read(env);
   const useStored = state.state === "ok" && isSummaryModel(state.model) && state.modelSource === "data";
   return {
     prompt: promptOf(state, "summarise"),

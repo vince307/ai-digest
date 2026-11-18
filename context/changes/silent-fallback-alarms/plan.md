@@ -604,10 +604,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 1.1 New rows (StoreFault cause identity, fault carry SQLITE_NOTADB, BUSY retry counts, settings_db tail) written first, seen red, green after
-- [ ] 1.2 Byte identity: describeDbError of coded, MIGRATION_FAILED-with-cause, TypeError-with-cause and non-Error values unchanged; summarise header ends settings=<word>
-- [ ] 1.3 Deliberate breaks: cause walk dropped, walk over a valid code, retry on every unreadable, no retry cap — each red then restored
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 1.1 New rows (StoreFault cause identity, fault carry SQLITE_NOTADB, BUSY retry counts, settings_db tail) written first, seen red, green after
+- [x] 1.2 Byte identity: describeDbError of coded, MIGRATION_FAILED-with-cause, TypeError-with-cause and non-Error values unchanged; summarise header ends settings=<word>
+- [x] 1.3 Deliberate breaks: cause walk dropped, walk over a valid code, retry on every unreadable, no retry cap — each red then restored
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
 
 #### Manual
 
