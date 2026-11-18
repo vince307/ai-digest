@@ -658,9 +658,9 @@ From the plan review (`reviews/plan-review.md`):
 #### Manual
 
 - [x] 4.8 [reviewer] Seam sweep: wrapper header, ad-ops-root comments, runbook §§ 15, 17, 18 and AGENTS.md match the code; no host name, address or e-mail — 2b6a5a2
-- [ ] 4.9 [reviewer] (CI at ship) ci-local ops-check log shows the shellcheck section with no finding and ends ALL PASSED
-- [ ] 4.10 [human] After the verified deploy, reinstall deploy/ per runbook § 15: rsync -rlpt --delete deploy/ to /root/ai-digest-deploy/, then bash /root/ai-digest-deploy/ops/install-ops.sh; same sitting: copy ai-digest-pull.sh to the home device if it differs
-- [ ] 4.11 [human] After the reinstall: ssh ad-ops status prints the four manual_path* keys and the three backup keys; a dead enabled unit gets reset-failed by the maintainer
+- [x] 4.9 [reviewer] (CI at ship) ci-local ops-check log shows the shellcheck section with no finding and ends ALL PASSED — CI ci-local@9a9db14 (reused for ff14951): ops-check `::: shellcheck (21 files)` with no SC finding, ends `ALL PASSED`
+- [x] 4.10 [human] After the verified deploy, reinstall deploy/ per runbook § 15: rsync -rlpt --delete deploy/ to /root/ai-digest-deploy/, then bash /root/ai-digest-deploy/ops/install-ops.sh; same sitting: copy ai-digest-pull.sh to the home device if it differs — 2026-11-18 orchestrator after verify 0 on ff14951: install-ops changed ad-ops-root + ai-digest-run; pull script unchanged (no copy needed)
+- [x] 4.11 [human] After the reinstall: ssh ad-ops status prints the four manual_path* keys and the three backup keys; a dead enabled unit gets reset-failed by the maintainer — 2026-11-18: manual_path=enabled active=active result=success orphan=no, backup_timer=enabled backup_ok_age=17h pull_ok_age=2h; no dead unit, so no reset-failed needed
 - [ ] 4.12 [human] First daily run after the reinstall: ssh ad-ops runs shows run: mode=daily pull_ok=<N>h and alert=no when the pull is healthy
 
 ### Phase 5: E2E — the manual way out in the browser
