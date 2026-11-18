@@ -611,7 +611,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 1.5 [reviewer] Only NAME/CODE words reach a portal tail; fault never printed raw; retry only in effectiveSummariseConfig
+- [x] 1.5 [reviewer] Only NAME/CODE words reach a portal tail; fault never printed raw; retry only in effectiveSummariseConfig — impl-review
 
 ### Phase 2: Daily alarms — `settings-store` and `pull-stamp`
 
@@ -625,7 +625,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 2.6 [reviewer] Only the two reasons are advisory; pull check needs no image or secret; no host name or address in the diff
+- [x] 2.6 [reviewer] Only the two reasons are advisory; pull check needs no image or secret; no host name or address in the diff — impl-review
 - [ ] 2.7 [human] Owner confirms the daily alarm rules: pull-stamp at 30 h repeating each morning, advisory stamp for both new reasons
 
 ### Phase 3: Manual way out — busy rule, buttons, newest pick (OB-189 portal and wrapper)
@@ -641,7 +641,7 @@ From the plan review (`reviews/plan-review.md`):
 #### Manual
 
 - [ ] 3.6 [visual] Ręczny przebieg screenshots 1280 and 400 px, light and dark: orphan with buttons enabled; after a second click Czeka na serwer
-- [ ] 3.7 [reviewer] Portal writes only one empty request file per click; copy module imports nothing from src/core
+- [x] 3.7 [reviewer] Portal writes only one empty request file per click; copy module imports nothing from src/core — impl-review
 
 ### Phase 4: Manual path unit visibility and the seam sweep (OB-189 server side)
 
@@ -657,7 +657,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 4.8 [reviewer] Seam sweep: wrapper header, ad-ops-root comments, runbook §§ 15, 17, 18 and AGENTS.md match the code; no host name, address or e-mail
+- [x] 4.8 [reviewer] Seam sweep: wrapper header, ad-ops-root comments, runbook §§ 15, 17, 18 and AGENTS.md match the code; no host name, address or e-mail — 2b6a5a2
 - [ ] 4.9 [reviewer] (CI at ship) ci-local ops-check log shows the shellcheck section with no finding and ends ALL PASSED
 - [ ] 4.10 [human] After the verified deploy, reinstall deploy/ per runbook § 15: rsync -rlpt --delete deploy/ to /root/ai-digest-deploy/, then bash /root/ai-digest-deploy/ops/install-ops.sh; same sitting: copy ai-digest-pull.sh to the home device if it differs
 - [ ] 4.11 [human] After the reinstall: ssh ad-ops status prints the four manual_path* keys and the three backup keys; a dead enabled unit gets reset-failed by the maintainer
@@ -674,4 +674,4 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 5.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, state via product and spool only
+- [x] 5.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, state via product and spool only — impl-review
