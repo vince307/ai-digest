@@ -1,7 +1,7 @@
 ---
 change_id: digest-recipients-test-mail
 title: Adresy docelowe digestu ustawiane w portalu i mail testowy
-status: preparing
+status: planned
 created: 2026-11-18
 updated: 2026-11-18
 archived_at: null
@@ -95,6 +95,11 @@ settings track and those three follow-ups enter scope — record it then.
   - G2 the „Wyślij mail testowy” button, its pending/sent/failed/uncertain/cap copy (SCREENS: „Przekazano do
     wysyłki” confirms SMTP acceptance only; never „dostarczono”);
   - G3 the test mail's subject and body (e.g. „AI Digest — mail testowy”), Polish.
+
+**DESIGN-GAP copy chosen by the plan** (owner confirms in `plan.md` Progress 3.5): G1 card „Adresy digestu” with
+„Obowiązuje adres z serwera (MAIL_TO).” and „Przywróć adres z serwera”; G2 „Wyślij mail testowy” states and the
+transport note („Mail testowy idzie przez konfigurację SMTP portalu…”); G3 subject „AI Digest — mail testowy”. Full
+strings: `plan.md` Phase 2 § 2 and Phase 3 § 3.
 
 ### Open follow-ups whose `Trigger:` names S-09, this change, recipients, or a file this slice will edit
 

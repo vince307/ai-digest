@@ -3,7 +3,7 @@ project: "AI Digest — faza 2 (aplikacja web)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-11-17
+updated: 2026-11-18
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -52,7 +52,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | done     |
 | S-07 | filters-prompts-model       | zmienić filtry, prompty i model, podejrzeć prompt na materiale i cofnąć zmianę      | S-06, S-03    | FR-011, FR-014                   | done |
 | S-08 | manual-run-with-log         | uruchomić pobranie lub budowę digestu z portalu i zobaczyć log, nigdy równolegle z harmonogramem | S-02          | FR-012, FR-015                   | done |
-| S-09 | digest-recipients-test-mail | ustawić adresy docelowe digestu i wysłać mail testowy                               | S-06          | FR-013, FR-014                   | proposed |
+| S-09 | digest-recipients-test-mail | ustawić adresy docelowe digestu i wysłać mail testowy                               | S-06          | FR-013, FR-014                   | planning |
 
 ## Streams
 
@@ -214,7 +214,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Ostatni, bo zależy od ustawień w bazie; ryzyko: błędna zmiana adresu wycina z portalu — adres logowania poza portalem.
-- **Status:** proposed
+- **Status:** planning
 
 ## Backlog Handoff
 
