@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
-import { SEED_ITEMS } from "./support/seed-constants";
+import { mailCount, waitForRawMailAfter } from "./support/mailbox";
+import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";
 
 test.describe.configure({ mode: "serial" });
 
@@ -187,4 +188,112 @@ test("settings-preview: the preview shows the candidate beside the stored summar
   await page.goto(`/items/${ITEM.id}`);
   await expect(page.getByRole("main")).toContainText(SEED_ITEMS.diacriticsTldr);
   await expect(page.getByRole("main")).not.toContainText(FAKE_TLDR);
+});
+
+// Risk #1 (test-plan: the digest must not silently go to the wrong place) — facet: the owner's stored list is what the
+// portal's test mail addresses, and the server address is never shown or used as a fallback by the portal.
+// Serial group; the last test restores the server default so no other spec sees a stored list. The test-mail cap is 5 a
+// day and this group sends 2 (a retry under CI=1 could meet the cap: plan "Known risks").
+const SERVER_ADDRESS = "unused@e2e.invalid"; // MAIL_TO in playwright.config.ts: must never reach the page or a mail
+const ADDR_A = "e2e-owner-a@e2e.invalid";
+const ADDR_B = "e2e-owner-b@e2e.invalid";
+
+const recipientsCard = (page: Page) => page.getByRole("region", { name: "Adresy digestu" });
+const recipientsField = (page: Page) => recipientsCard(page).getByLabel("Odbiorcy");
+const testMailButton = (page: Page) => recipientsCard(page).getByRole("button", { name: "Wyślij mail testowy" });
+const testMailStatus = (page: Page) => recipientsCard(page).locator("[data-test-mail-status]");
+
+async function saveRecipients(page: Page, text: string) {
+  await recipientsField(page).fill(text);
+  await recipientsCard(page).getByRole("button", { name: "Zapisz adresy" }).click();
+}
+
+/** The Subject header with RFC 2047 words (Q or B) decoded. */
+const subjectOf = (head: string): string =>
+  (head.match(/^Subject: (.*)$/im)?.[1] ?? "").replace(
+    /=\?UTF-8\?([QB])\?(.*?)\?=/gi,
+    (_m, enc: string, body: string) =>
+      enc.toUpperCase() === "B"
+        ? Buffer.from(body, "base64").toString("utf8")
+        : Buffer.from(
+            body
+              .replace(/_/g, " ")
+              .replace(/=([0-9A-F]{2})/gi, (_x, h: string) => String.fromCharCode(parseInt(h, 16))),
+            "latin1",
+          ).toString("utf8"),
+  );
+
+/** Headers of a raw mail with folded lines joined; the body is not needed. */
+const headers = (raw: string) => raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, " ");
+
+test("digest-recipients (risk #1): with nothing stored the card says the server address is in force and the test mail asks for a saved list", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(recipientsCard(page)).toContainText("Obowiązuje adres z serwera (MAIL_TO).");
+  await expect(page.locator("body")).not.toContainText(SERVER_ADDRESS);
+  await expect(recipientsField(page)).toHaveValue("");
+
+  const before = mailCount();
+  await testMailButton(page).click();
+  await expect(testMailStatus(page)).toContainText("Najpierw zapisz adresy");
+  expect(mailCount(), "no stored list: the portal must not fall back to MAIL_TO").toBe(before);
+});
+
+test("digest-recipients (risk #1): an invalid list is refused and the typed text stays; a valid list survives a reload", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  // Hydrated once the field keeps what is typed.
+  await recipientsField(page).fill(ADDR_A);
+  await expect(recipientsField(page)).toHaveValue(ADDR_A);
+
+  const bad = `${ADDR_A}, nope`;
+  await saveRecipients(page, bad);
+  await expect(recipientsCard(page).getByRole("status").first()).toContainText("Niepoprawne: nope");
+  await expect(recipientsField(page)).toHaveValue(bad);
+  await page.reload();
+  await expect(recipientsField(page)).toHaveValue("");
+
+  await saveRecipients(page, `${ADDR_A}; ${ADDR_B.toUpperCase()}`);
+  await expect(recipientsCard(page).getByRole("status").first()).toContainText("Zapisano.");
+  await page.reload();
+  await expect(recipientsField(page)).toHaveValue(`${ADDR_A},${ADDR_B}`);
+  await expect(recipientsCard(page)).toContainText("Zapisane adresy: 2.");
+  await expect(recipientsCard(page)).not.toContainText("Obowiązuje adres z serwera");
+});
+
+test("digest-recipients (risk #1): the test mail reaches every saved address through the SMTP sink, a refused one is reported", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await expect(recipientsField(page)).toHaveValue(`${ADDR_A},${ADDR_B}`);
+
+  const before = mailCount();
+  await testMailButton(page).click();
+  await expect(testMailStatus(page)).toContainText("Przekazano do wysyłki");
+  const raw = await waitForRawMailAfter(before);
+  const head = headers(raw);
+  expect(head).toContain(ADDR_A);
+  expect(head).toContain(ADDR_B);
+  expect(head).not.toContain(SERVER_ADDRESS);
+  expect(mailCount(), "one mail for all recipients").toBe(before + 1);
+  expect(subjectOf(head)).toContain("AI Digest — mail testowy");
+
+  // A refused address: the sink answers 550 for it, the others are accepted, the page names it.
+  await saveRecipients(page, `${ADDR_A}, ${SINK_REJECT_ADDRESS}`);
+  await expect(recipientsCard(page).getByRole("status").first()).toContainText("Zapisano.");
+  await testMailButton(page).click();
+  await expect(testMailStatus(page)).toContainText(`Serwer SMTP odrzucił część adresów: ${SINK_REJECT_ADDRESS}`);
+});
+
+test("digest-recipients (risk #1): restoring the server address removes the stored list", async ({ page }) => {
+  await page.goto("/settings");
+  await expect(recipientsCard(page)).toContainText("Zapisane adresy: 2.");
+  await recipientsCard(page).getByRole("button", { name: "Przywróć adres z serwera" }).click();
+  await expect(recipientsCard(page).getByRole("status").first()).toContainText("Przywrócono adres z serwera.");
+  await page.reload();
+  await expect(recipientsCard(page)).toContainText("Obowiązuje adres z serwera (MAIL_TO).");
+  await expect(recipientsField(page)).toHaveValue("");
+  await expect(recipientsCard(page).getByRole("button", { name: "Przywróć adres z serwera" })).toBeDisabled();
 });

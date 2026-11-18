@@ -47,3 +47,14 @@ export async function waitForMailAfter(count: number, timeoutMs = 20_000): Promi
     await new Promise((r) => setTimeout(r, 100));
   }
 }
+
+/** The raw (undecoded) first mail beyond `count`, headers included; polls like `waitForMailAfter`. */
+export async function waitForRawMailAfter(count: number, timeoutMs = 20_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const list = files();
+    if (list.length > count) return readFileSync(join(mailDir(), list[count]), "utf8");
+    if (Date.now() > deadline) throw new Error(`mailbox: no mail beyond ${count} within ${timeoutMs} ms`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}

@@ -716,10 +716,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 5.1 settings.spec.ts and settings.anon.spec.ts green with the new tests
-- [ ] 5.2 Deliberate breaks: test mail to the first address only, form cleared on refusal, MAIL_TO rendered — each red then restored
-- [ ] 5.3 Full suite baseline + delta green; ports 3102 and 3103 free
-- [ ] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green
+- [x] 5.1 settings.spec.ts and settings.anon.spec.ts green with the new tests
+- [x] 5.2 Deliberate breaks: test mail to the first address only, form cleared on refusal, MAIL_TO rendered — each red then restored
+- [x] 5.3 Full suite baseline + delta green; ports 3102 and 3103 free
+- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green
 
 #### Manual
 
