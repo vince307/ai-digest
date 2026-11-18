@@ -754,7 +754,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 - [x] 1.6 [reviewer] One-transaction migration; no other track touched; readers never call openDatabase — aea263c
 - [x] 1.7 [reviewer] (CI at ship) ops-check log has systemd units verified and ALL PASSED — CI ci-local@8b4679d
-- [ ] 1.8 [human] Reinstall deploy/ and update the home pull script before the chat token; next backup and pull ok
+- [x] 1.8 [human] Reinstall deploy/ and update the home pull script before the chat token; next backup and pull ok — decyzja właściciela 2026-11-18: reinstalacja deploy/ i skrypt pull zrobione, pull ok
 
 ### Phase 2: Core turn — adapter, context, guards and the run-active marker
 
@@ -784,8 +784,8 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 - [x] 3.6 [reviewer] Fake env names absent from deploy/, Dockerfile and portal.env docs; e2e-query only via chatQueryFor — aea263c
 - [x] 3.7 [reviewer] (CI at ship) image log has portal healthy under the server flags, the bundled Claude CLI line and ALL PASSED — CI ci-local@8b4679d
-- [ ] 3.8 [human] Owner decision: allow CLAUDE_CODE_OAUTH_TOKEN in portal.env
-- [ ] 3.9 [human] After the reinstall add the token, restart the portal; portal_ready=yes
+- [x] 3.8 [human] Owner decision: allow CLAUDE_CODE_OAUTH_TOKEN in portal.env — decyzja właściciela 2026-11-18: token dozwolony w portal.env
+- [x] 3.9 [human] After the reinstall add the token, restart the portal; portal_ready=yes — decyzja właściciela 2026-11-18: portal_chat=enabled reason=none, ready=yes
 - [ ] 3.10 [human] Measure portal memory during a live turn and set the smallest passing --memory in both flag sets
 
 ### Phase 4: Chat pane — threads and refusal states
@@ -813,8 +813,8 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 
 - [x] 5.4 [reviewer] Seam sweep: AGENTS.md and runbook describe chat.db, marker, flags, fake guard; follow-ups with Trigger lines — 46c721d
 - [x] 5.5 [visual] Empty thread with starters, draft, streaming, complete, stopped, error, paused — light and dark, 1280 and 400 px — d3d2cd5, reviews/visual-review.md
-- [ ] 5.6 [human] First live turn in production streams and stops; no request_error line in ad-ops runs
-- [ ] 5.7 [human] Owner confirms the product defaults: budget, windows, allowed_warning pause, plain text, no delete, versions, model, DESIGN-GAP copy
+- [x] 5.6 [human] First live turn in production streams and stops; no request_error line in ad-ops runs — decyzja właściciela 2026-11-18: żywe tury w produkcji (meta backupu chat_messages=13)
+- [x] 5.7 [human] Owner confirms the product defaults: budget, windows, allowed_warning pause, plain text, no delete, versions, model, DESIGN-GAP copy — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
 
 ### Phase 6: E2E — chat turns, stop, refusals and saved threads
 

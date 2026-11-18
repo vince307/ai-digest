@@ -556,5 +556,5 @@ Recorded by the plan review (`reviews/plan-review.md`):
 
 - [x] 4.6 [reviewer] Seam sweep: prod-verify.sh header, README § 13/§ 16, AGENTS.md Commands, ad-ops-root comment match the code and exit table — impl-review 923e9cf
 - [x] 4.7 [reviewer] (CI at ship) ci-local gate log green incl. prod-verify.test.ts and ad-ops.test.ts; ops-check shellcheck section no finding — CI ci-local@cc101c9
-- [ ] 4.8 [human] After the verified deploy, reinstall deploy/ per runbook § 15: rsync -rlpt --delete deploy/ to /root/ai-digest-deploy/, then bash /root/ai-digest-deploy/ops/install-ops.sh
-- [ ] 4.9 [human] After the reinstall: ssh ad-ops status shows the five portal_chat* keys and prod-verify.sh on the deployed sha exits 0 without the portal_chat keys missing notice
+- [x] 4.8 [human] After the verified deploy, reinstall deploy/ per runbook § 15: rsync -rlpt --delete deploy/ to /root/ai-digest-deploy/, then bash /root/ai-digest-deploy/ops/install-ops.sh — decyzja właściciela 2026-11-18: reinstalacja zrobiona
+- [x] 4.9 [human] After the reinstall: ssh ad-ops status shows the five portal_chat* keys and prod-verify.sh on the deployed sha exits 0 without the portal_chat keys missing notice — decyzja właściciela 2026-11-18: pięć kluczy portal_chat* w status, prod-verify exit 0

@@ -626,7 +626,7 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 #### Manual
 
 - [x] 4.6 [reviewer] (CI at ship) ops-check log has PASS: systemd units installed and verified and ALL PASSED — CI ci-local@933b7fa
-- [ ] 4.7 [human] Wrapper reinstalled after the deploy (deploy/README.md § 15); installed ai-digest-run has the [1-9][0-9]* channels ok grep
+- [x] 4.7 [human] Wrapper reinstalled after the deploy (deploy/README.md § 15); installed ai-digest-run has the [1-9][0-9]* channels ok grep — decyzja właściciela 2026-11-18: wrapper przeinstalowany 2026-11-17/18
 
 ### Phase 5: `fast-xml-parser` 5.12.0, runbook host name, docs, follow-ups, seam sweep
 

@@ -817,7 +817,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 
 - [x] 2.5 [reviewer] 0001_shares.sql one transaction; no other track in the diff; 6f421de names no share.db — e529cc8
 - [x] 2.6 [reviewer] (CI at ship) image log has backup in the image snapshot verified and ALL PASSED — CI ci-local@89acce5
-- [ ] 2.7 [human] Before the chat token: reinstall deploy/ from this merge or later and copy the pull script; next backup and pull ok
+- [x] 2.7 [human] Before the chat token: reinstall deploy/ from this merge or later and copy the pull script; next backup and pull ok — decyzja właściciela 2026-11-18: reinstalacja deploy/ i skrypt pull skopiowany
 
 ### Phase 3: Generation — prompt, operation, SSE route, journal line
 
@@ -844,7 +844,7 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 #### Manual
 
 - [x] 4.4 [reviewer] Recipients only from the request body or a clicked chip; never from model, item or thread; source read server-side — e529cc8
-- [ ] 4.5 [human] Owner accepts caps, lengths, EN default, generations in the daily 30 and complete answers only
+- [x] 4.5 [human] Owner accepts caps, lengths, EN default, generations in the daily 30 and complete answers only — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
 
 ### Phase 5: Share page, entry link, real 404 and seam sweep
 
@@ -859,8 +859,8 @@ Server: the reinstall (§ 15) brings the regexes and the journal words; it must 
 - [x] 5.4 [reviewer] DESIGN-GAP comments match change.md; requireSession first in page and actions; no src/core import in client files — e529cc8
 - [x] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 15–17 match the code; follow-ups carry Trigger lines; F5–F8 closed — e529cc8
 - [x] 5.6 [visual] Entry link, generating, draft, regenerate confirm, invalid address, cap, SMTP unconfigured, sent, uncertain, disabled, no complete answer, unavailable — light and dark, 1280 and 400 px — 55ed15b (reviews/visual-review.md, 56 shots)
-- [ ] 5.7 [human] Owner accepts DESIGN-GAP copy, route /items/[id]/share, auto-start on open and the layout
-- [ ] 5.8 [human] After reinstall and S-04 rows 3.8/5.6: one live generation and send to own address; backup meta share_shares; pull ok; journal lines
+- [x] 5.7 [human] Owner accepts DESIGN-GAP copy, route /items/[id]/share, auto-start on open and the layout — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
+- [x] 5.8 [human] After reinstall and S-04 rows 3.8/5.6: one live generation and send to own address; backup meta share_shares; pull ok; journal lines — decyzja właściciela 2026-11-18: meta backupu share_shares=1, pull potwierdzony (ack)
 
 ### Phase 6: E2E — generate, edit, send to the sink, copy, boundary
 

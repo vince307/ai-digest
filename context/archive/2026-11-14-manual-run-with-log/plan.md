@@ -895,8 +895,8 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 
 - [x] 2.6 [reviewer] Installer never enables or starts a unit; portal mount only for a root-owned real manual/; runbook makes enabling the maintainer's step after the § 17 backup check, no host or address — dfda698 (impl review)
 - [x] 2.7 [reviewer] (CI at ship) ops-check log has units verified, timers not enabled, manual intake lines, ALL PASSED; image log has the manual mount line, engine root line, ALL PASSED — CI ci-local@84c09fa
-- [ ] 2.8 [human] On the server (§ 17 backups enabled): reinstall deploy/, check manual/ owners, enable ai-digest-manual.path
-- [ ] 2.9 [human] On the server: systemctl show --timestamp=unix prints @<epoch> for NextElapseUSecRealtime; TriggerLimit keys accepted
+- [x] 2.8 [human] On the server (§ 17 backups enabled): reinstall deploy/, check manual/ owners, enable ai-digest-manual.path — decyzja właściciela 2026-11-18: reinstalacja, manual/ 700 1000:1000, unit path włączony
+- [x] 2.9 [human] On the server: systemctl show --timestamp=unix prints @<epoch> for NextElapseUSecRealtime; TriggerLimit keys accepted — decyzja właściciela 2026-11-18: systemd 255 ignoruje `--timestamp=unix`; naprawione w PR #96 przez list-timers JSON; TriggerLimit zaakceptowany
 
 ### Phase 3: Portal core — request writer, state and log reader, outcomes
 
@@ -948,5 +948,5 @@ Recorded by the plan reviews (`reviews/plan-review.md`, `reviews/plan-review-202
 - [ ] 5.6 [human] After deploy and § 18 enablement: one live manual fetch and one build; state and log appear; ssh ad-ops runs shows mode=manual; nothing sent
 - [ ] 5.7 [human] On the server: a manual request during or just before a scheduled run is refused with the reason shown; the scheduled run is not delayed
 - [x] 5.8 [human] Confirm decisions beyond PRD and kit: start window and cooldown, bounded log, newest-10 history, no mail on engine failure, enabling after § 17, build helper sentence — decyzja właściciela 2026-11-14: (a)–(f) zaakceptowane bez zmian w planie
-- [ ] 5.9 [human] Refresh test-plan.md (manual-run-never-parallel, manual-run-state-visible, manual-run-only-after-login) via /10x-test-plan --refresh
-- [ ] 5.10 [human] At § 18: restart the portal and enable ai-digest-manual.path in one sitting (between them, and whenever manual/ exists with the unit disabled, the buttons are live but nobody serves a click; follow-ups 5–6); after enablement click no more than 5 times a minute (trigger limit)
+- [ ] 5.9 [human] Refresh test-plan.md (manual-run-never-parallel, manual-run-state-visible, manual-run-only-after-login) via /10x-test-plan --refresh — 2026-11-18: odłożone do odświeżenia po S-09 (koniec M-2)
+- [x] 5.10 [human] At § 18: restart the portal and enable ai-digest-manual.path in one sitting (between them, and whenever manual/ exists with the unit disabled, the buttons are live but nobody serves a click; follow-ups 5–6); after enablement click no more than 5 times a minute (trigger limit) — decyzja właściciela 2026-11-18: portal zrestartowany i unit path włączony w jednym posiedzeniu, manual=mounted
