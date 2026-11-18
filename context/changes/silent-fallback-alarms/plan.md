@@ -632,11 +632,11 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 3.1 Core, copy and wrapper rows written first, seen red, green after; boundary rows 59 s/60 s busy, 61 s ok pinned
-- [x] 3.2 NOT_PICKED_UP_MS equals NOT_PICKED_UP_SECONDS * 1000
-- [x] 3.3 Deliberate breaks: unbounded busy predicate, not_picked_up kept in actionsDisabled, oldest-first pick — each red then restored
-- [x] 3.4 Shellcheck v0.11.0 over the shell files clean
-- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E with the updated test green; ports free
+- [x] 3.1 Core, copy and wrapper rows written first, seen red, green after; boundary rows 59 s/60 s busy, 61 s ok pinned — 83ed3b4
+- [x] 3.2 NOT_PICKED_UP_MS equals NOT_PICKED_UP_SECONDS * 1000 — 83ed3b4
+- [x] 3.3 Deliberate breaks: unbounded busy predicate, not_picked_up kept in actionsDisabled, oldest-first pick — each red then restored — 83ed3b4
+- [x] 3.4 Shellcheck v0.11.0 over the shell files clean — 83ed3b4
+- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E with the updated test green; ports free — 83ed3b4
 
 #### Manual
 
