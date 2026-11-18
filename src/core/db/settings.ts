@@ -215,3 +215,47 @@ export function setPoolRows(env: Env, thread: number, day: number, now: Date): v
     upsert(db, "pool_day", String(day), now);
   })();
 }
+
+/** True for a lock fault (`SQLITE_BUSY*`): the readers retry it, every other fault is final. */
+export function isBusyFault(fault: unknown): boolean {
+  const code = (fault as { code?: unknown } | null)?.code;
+  return typeof code === "string" && code.startsWith("SQLITE_BUSY");
+}
+
+/** One prompt save in one transaction: a fault in any step leaves neither the version nor the pointer (follow-up 11). */
+export function commitPromptVersion(
+  env: Env,
+  kind: PromptKind,
+  text: string,
+  sha256: string,
+  origin: "save" | "restore",
+  restoredFrom: number | null,
+  keep: number,
+  now: Date,
+): number {
+  const db = writeHandle(env);
+  return db.transaction(() => {
+    const id = insertVersion(env, kind, text, sha256, origin, restoredFrom, now);
+    setActive(env, kind, id, now);
+    pruneVersions(env, kind, keep);
+    return id;
+  })();
+}
+
+const RECIPIENTS_KEY = "digest_recipients";
+
+/** The stored list text (absent file or row: undefined). A newer or unreadable file throws (fail closed). */
+export function readRecipientsRow(env: Env): string | undefined {
+  const db = readHandle(env);
+  if (!db) return undefined;
+  return (db.prepare("SELECT value FROM settings WHERE key = ?").get(RECIPIENTS_KEY) as { value: string } | undefined)?.value;
+}
+
+export function setRecipientsRow(env: Env, value: string, now: Date): void {
+  upsert(writeHandle(env), RECIPIENTS_KEY, value, now);
+}
+
+/** Existence-gated: deleting with no file creates none. */
+export function deleteRecipientsRow(env: Env): void {
+  readHandle(env)?.prepare("DELETE FROM settings WHERE key = ?").run(RECIPIENTS_KEY);
+}

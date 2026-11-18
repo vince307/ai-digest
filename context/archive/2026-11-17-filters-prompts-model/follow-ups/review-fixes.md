@@ -53,6 +53,7 @@ new line from the portal.
     transactions; a fault between them leaves an inactive extra version and answers `failed` (benign, the cap prunes it).
     One store helper in one `db.transaction` would make the save atomic (impl-review F5).
     Trigger: the next edit of `src/core/settings/operations.ts` or `src/core/db/settings.ts`
+    Closed by digest-recipients-test-mail (p1): `commitPromptVersion` runs the three writes in one transaction.
 12. Duplicates: `preview.ts` `invalid()` repeats the empty/too_long/NUL rules of `savePromptVersion`, the sha256 helper
     exists in `operations.ts` and inline in `preview.ts`, `db/settings.ts` `STALE_GRACE_MS` copies `DEADLINE_GRACE_MS`
     by comment; `chat/agent.ts` now exports ten internals for `preview-agent.ts` (impl-review F6).

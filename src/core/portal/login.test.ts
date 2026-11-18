@@ -5,6 +5,7 @@ import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { openPortalDb, portalDbPath } from "../db/portal-auth";
+import { closeSettingsDbs, setRecipientsRow } from "../db/settings";
 import { createTransport } from "../mail/smtp";
 import { resetPortalLog } from "./log";
 import { closePortalHandle, confirmLoginLink, endSession, hasSession, requestLoginLink, safeNextPath, type LoginDeps } from "./login";
@@ -149,6 +150,15 @@ describe("requestLoginLink", () => {
     expect(link.startsWith(`${PUBLIC}/login/verify?token=`)).toBe(true);
     expect(link).not.toContain("127.0.0.1");
     expect(link).not.toContain("next=");
+  });
+
+  it("a stored digest recipient list never receives the login link (S-09)", async () => {
+    const s = await sink();
+    setRecipientsRow({ AI_DIGEST_ROOT: root }, "digest-reader@list.invalid", T0);
+    closeSettingsDbs();
+    expect(await requestLoginLink(envFor(s.port), {}, deps())).toBe("sent");
+    expect(s.raws[0]).toContain(`X-Rcpt: ${OWNER}\r\n`);
+    expect(s.raws[0]).not.toContain("digest-reader@list.invalid");
   });
 
   it("carries a validated next into the link and drops an open redirect", async () => {

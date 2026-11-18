@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeSettingsDbs, readSettingsState, settingsDbPath } from "../db/settings";
 import { imagePrompt } from "./defaults";
-import { HISTORY_CAP, MAX_PROMPT_CHARS, resetPromptToDefault, restorePromptVersion, savePromptVersion, setModel } from "./operations";
+import { readRecipientsRow } from "../db/settings";
+import { HISTORY_CAP, MAX_PROMPT_CHARS, resetPromptToDefault, resetRecipients, restorePromptVersion, savePromptVersion, setModel, setRecipients } from "./operations";
 
 let root: string;
 let env: Record<string, string | undefined>;
@@ -127,5 +128,57 @@ describe("faults", () => {
   it("a write with no engine root configured fails, it does not throw", () => {
     expect(settingsDbPath({})).toBeNull();
     expect(savePromptVersion({}, "summarise", "x", at(0))).toMatchObject({ result: "failed" });
+  });
+});
+
+describe("setRecipients and resetRecipients", () => {
+  it("normalises, stores the comma-joined list and reads it back", () => {
+    expect(setRecipients(env, "A@x.invalid; b@x.invalid", at(0))).toEqual({ result: "ok" });
+    expect(readRecipientsRow(env)).toBe("a@x.invalid,b@x.invalid");
+  });
+
+  it("refusals create no settings.db and name the reason; invalid addresses ride on the result", () => {
+    expect(setRecipients(env, "  ", at(0))).toEqual({ result: "refused", reason: "empty" });
+    expect(setRecipients(env, "ok@x.invalid, nope", at(0))).toEqual({ result: "refused", reason: "invalid", invalid: ["nope"] });
+    expect(setRecipients(env, Array.from({ length: 11 }, (_, i) => `u${i}@x.invalid`).join(","), at(0))).toEqual({ result: "refused", reason: "too_many" });
+    expect(setRecipients(env, "a@x.invalid\r\nBcc: e@x.invalid", at(0))).toMatchObject({ result: "refused", reason: "invalid" });
+    expect(existsSync(dbFile())).toBe(false);
+  });
+
+  it("an identical list is unchanged", () => {
+    setRecipients(env, "a@x.invalid", at(0));
+    expect(setRecipients(env, "A@X.invalid", at(1))).toEqual({ result: "refused", reason: "unchanged" });
+  });
+
+  it("a newer store is failed, never written", () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    const db = new Database(dbFile());
+    db.pragma("user_version = 99");
+    db.close();
+    expect(setRecipients(env, "a@x.invalid", at(0))).toMatchObject({ result: "failed" });
+  });
+
+  it("reset deletes the key, is idempotent and creates no file when absent", () => {
+    expect(resetRecipients(env)).toEqual({ result: "ok" });
+    expect(existsSync(dbFile())).toBe(false);
+    setRecipients(env, "a@x.invalid", at(1));
+    expect(resetRecipients(env)).toEqual({ result: "ok" });
+    expect(readRecipientsRow(env)).toBeUndefined();
+    expect(resetRecipients(env)).toEqual({ result: "ok" });
+  });
+});
+
+describe("prompt save is one transaction (filters-prompts-model follow-up 11)", () => {
+  it("a fault in the prune leaves neither the new version nor the new active pointer", () => {
+    for (let i = 0; i < HISTORY_CAP; i++) savePromptVersion(env, "summarise", `v${i}`, at(i));
+    const before = ok();
+    expect(before.versions.summarise).toHaveLength(HISTORY_CAP);
+    const raw = new Database(dbFile());
+    raw.exec("CREATE TRIGGER no_prune BEFORE DELETE ON prompt_versions BEGIN SELECT RAISE(ABORT, 'prune fault'); END");
+    raw.close();
+    expect(savePromptVersion(env, "summarise", "one too many", at(100)).result).toBe("failed");
+    const after = ok();
+    expect(after.versions.summarise).toHaveLength(HISTORY_CAP);
+    expect(after.active.summarise).toBe(before.active.summarise);
   });
 });

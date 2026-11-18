@@ -14,6 +14,7 @@ import { composeDigestMail } from "./mail/compose";
 import { createTransport, type MailConfig } from "./mail/smtp";
 import { runBuildDigest } from "./run-build-digest";
 import { runSend, type RunSendDeps } from "./run-send";
+import { closeSettingsDbs, setRecipientsRow } from "./db/settings";
 import { writeFileAtomic } from "./fs-atomic";
 import { faultyDb } from "./test-fault-db";
 
@@ -298,6 +299,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "aidigest-send-"));
 });
 afterEach(async () => {
+  closeSettingsDbs();
   while (servers.length) await servers.pop()!.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -607,6 +609,80 @@ describe("automatic path", () => {
     expect(r.code).toBe(1);
     expect(r.out.concat(r.err).join("\n")).toContain("send: week=2026-W46 not built; run build-digest first");
     expect(fake.connections()).toBe(0);
+  });
+});
+
+describe("recipients list (S-09)", () => {
+  const A = "zza-1111@list.invalid";
+  const B = "zzb-2222@list.invalid";
+  const store = (text: string) => setRecipientsRow({ AI_DIGEST_ROOT: dir }, text, W46);
+
+  it("two stored addresses get one message with both in the envelope and To; no address reaches a line", async () => {
+    addReady(1);
+    build(W46);
+    store(`${A},${B}`);
+    const fake = await fakeServer();
+    // deps.env carries no AI_DIGEST_ROOT: the list is read from deps.root (plan review F2)
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(fake.messages).toHaveLength(1);
+    expect(fake.messages[0]!.to).toEqual([A, B]);
+    expect(/^to:.*$/im.exec(fake.messages[0]!.raw.replace(/\r\n[ \t]+/g, " "))?.[0]).toContain(A);
+    expect(r.out).toContain("send: recipients=data count=2");
+    for (const addr of [A, B, TO]) expect(all(r)).not.toContain(addr);
+  });
+
+  it("a recipient refused at RCPT: the week is marked sent, the line ends rejected=1, exit 1", async () => {
+    addReady(1);
+    build(W46);
+    store(`${A},${B}`);
+    const fake = await fakeServer();
+    fake.mode.rcptRejects = 1;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(fake.messages).toHaveLength(1);
+    expect(fake.messages[0]!.to).toHaveLength(1);
+    expect(row("2026-W46")!.sent_at).not.toBeNull();
+    const line = r.out.find((l) => l.startsWith("send: week=2026-W46 sent"))!;
+    expect(line.endsWith(" rejected=1")).toBe(true);
+    for (const addr of [A, B]) expect(all(r)).not.toContain(addr);
+  });
+
+  it("a partial older week does not stop the current week (plan review F3)", async () => {
+    build(W45);
+    build(W46);
+    store(`${A},${B}`);
+    const fake = await fakeServer();
+    fake.mode.rcptRejects = 1; // only the first message loses one recipient
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(fake.messages).toHaveLength(2);
+    expect(row("2026-W45")!.sent_at).not.toBeNull();
+    expect(row("2026-W46")!.sent_at).not.toBeNull();
+  });
+
+  it("an unreadable store sends to MAIL_TO, says store=unreadable and exits 1", async () => {
+    addReady(1);
+    build(W46);
+    writeFileSync(join(dir, "data", "settings.db"), "not a database");
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(fake.messages).toHaveLength(1);
+    expect(fake.messages[0]!.to).toEqual([TO]);
+    expect(r.out).toContain("send: recipients=env count=1 store=unreadable");
+    expect(r.out.some((l) => l.startsWith("send: week=2026-W46 sent message_id="))).toBe(true);
+  });
+
+  it("nothing stored: MAIL_TO, a recipients=env line, exit 0 and the week line unchanged", async () => {
+    addReady(1);
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(fake.messages[0]!.to).toEqual([TO]);
+    expect(r.out).toContain("send: recipients=env count=1");
+    expect(r.out.filter((l) => l.startsWith("send: week=")).every((l) => !l.includes("rejected="))).toBe(true);
   });
 });
 

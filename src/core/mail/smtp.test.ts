@@ -135,6 +135,11 @@ describe("redactor", () => {
     expect(out).toBe("to *** user ***");
   });
 
+  it("masks every address of a recipient list, not just the first", () => {
+    const out = redactor({ ...config(), to: ["a1@list.invalid", "b2@list.invalid"] })("rcpt a1@list.invalid and B2@LIST.invalid");
+    expect(out).toBe("rcpt *** and ***");
+  });
+
   it("removes an upper-cased echo", () => {
     const out = redactor(config())("login ROBOT-USER failed for READER@EXAMPLE.TEST");
     expect(out).not.toMatch(/robot-user/i);

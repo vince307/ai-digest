@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
 import { describeDbError } from "../portal/log";
 import {
-  insertVersion,
-  pruneVersions,
+  commitPromptVersion,
+  deleteRecipientsRow,
+  readRecipientsRow,
   readSettingsState,
   setActive,
   setModelRow,
   setPoolRows,
+  setRecipientsRow,
   settingsDbPath,
 } from "../db/settings";
+import { formatRecipients, parseRecipients } from "../mail/recipients";
 import { imagePrompt } from "./defaults";
 import { POOL_BOUNDS } from "./pool";
 import { isSummaryModel, type PromptKind } from "./models";
@@ -46,9 +49,7 @@ export function savePromptVersion(env: Env, kind: PromptKind, text: string, now:
     const activeId = state.state === "ok" ? state.active[kind] : "default";
     const activeText = activeId === "default" ? imagePrompt(kind).text : state.state === "ok" ? state.versions[kind].find((v) => v.id === activeId)?.text : undefined;
     if (activeText === text) return { result: "refused", reason: "unchanged" };
-    const id = insertVersion(env, kind, text, sha256(text), "save", null, now);
-    setActive(env, kind, id, now);
-    pruneVersions(env, kind, HISTORY_CAP);
+    commitPromptVersion(env, kind, text, sha256(text), "save", null, HISTORY_CAP, now);
     return { result: "ok" };
   } catch (e) {
     return failed(e);
@@ -62,9 +63,7 @@ export function restorePromptVersion(env: Env, kind: PromptKind, id: number, now
     const state = readSettingsState(env);
     const source = state.state === "ok" ? state.versions[kind].find((v) => v.id === id) : undefined;
     if (!source) return { result: "refused", reason: "not_found" };
-    const newId = insertVersion(env, kind, source.text, source.sha256, "restore", source.id, now);
-    setActive(env, kind, newId, now);
-    pruneVersions(env, kind, HISTORY_CAP);
+    commitPromptVersion(env, kind, source.text, source.sha256, "restore", source.id, HISTORY_CAP, now);
     return { result: "ok" };
   } catch (e) {
     return failed(e);
@@ -105,6 +104,37 @@ export function setPool(env: Env, sizes: { thread: number; day: number }, now: D
   if (refused) return refused;
   try {
     setPoolRows(env, thread, day, now);
+    return { result: "ok" };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+/**
+ * The digest's destination list (FR-013/FR-015): parsed first, so a refusal never creates `settings.db`; stored as the
+ * normalised comma-joined form. The refused result carries the invalid addresses for the owner's message only.
+ */
+export function setRecipients(env: Env, text: string, now: Date = new Date()): SettingsResult & { invalid?: string[] } {
+  const parsed = parseRecipients(text);
+  if (!parsed.ok) return { result: "refused", reason: parsed.reason, ...(parsed.invalid ? { invalid: parsed.invalid } : {}) };
+  const refused = guardStore(env);
+  if (refused) return refused;
+  try {
+    const value = formatRecipients(parsed.list);
+    if (readRecipientsRow(env) === value) return { result: "refused", reason: "unchanged" };
+    setRecipientsRow(env, value, now);
+    return { result: "ok" };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+/** Back to the `MAIL_TO` fallback; an absent key is `ok` (idempotent). */
+export function resetRecipients(env: Env): SettingsResult {
+  const refused = guardStore(env);
+  if (refused) return refused;
+  try {
+    deleteRecipientsRow(env);
     return { result: "ok" };
   } catch (e) {
     return failed(e);

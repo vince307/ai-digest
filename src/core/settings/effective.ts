@@ -1,4 +1,4 @@
-import { readSettingsState, type SettingsState } from "../db/settings";
+import { isBusyFault, readSettingsState, type SettingsState } from "../db/settings";
 import { SUMMARY_MODEL } from "../summarise/agent";
 import { imagePrompt } from "./defaults";
 import { isSummaryModel, type PromptKind } from "./models";
@@ -23,8 +23,7 @@ const BUSY_RETRIES = 2;
 
 function isBusy(state: SettingsState): boolean {
   if (state.state !== "unreadable") return false;
-  const code = (state.fault as { code?: unknown } | null)?.code;
-  return typeof code === "string" && code.startsWith("SQLITE_BUSY");
+  return isBusyFault(state.fault);
 }
 
 function promptOf(state: SettingsState, kind: PromptKind): EffectivePrompt {

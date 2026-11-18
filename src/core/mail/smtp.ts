@@ -119,8 +119,9 @@ export function isCertainlyUndelivered(err: unknown): boolean {
 }
 
 /** Replaces every non-empty configured value with `***`, longest first, case-insensitively. */
-export function redactor(config: TransportConfig & { to?: string }): (s: string) => string {
-  const values = [config.host, config.user, config.pass, config.from, config.to ?? ""]
+export function redactor(config: TransportConfig & { to?: string | string[] }): (s: string) => string {
+  const to = config.to === undefined ? [] : Array.isArray(config.to) ? config.to : [config.to];
+  const values = [config.host, config.user, config.pass, config.from, ...to]
     .filter((v) => v !== "")
     .sort((a, b) => b.length - a.length);
   if (values.length === 0) return (s) => s;

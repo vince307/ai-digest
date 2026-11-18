@@ -5,21 +5,24 @@ import { imagePrompt } from "./settings/defaults";
 import { effectiveSummariseConfig } from "./settings/effective";
 import { readPoolSizes } from "./settings/pool";
 import { isPromptKind, PROMPT_KINDS, type PromptKind } from "./settings/models";
-import { resetPromptToDefault, restorePromptVersion, setModel, setPool, type SettingsResult } from "./settings/operations";
+import { resetPromptToDefault, resetRecipients, restorePromptVersion, setModel, setPool, setRecipients, type SettingsResult } from "./settings/operations";
+import { effectiveRecipients } from "./settings/recipients";
 import { setFilters } from "./sources/operations";
 
 export interface RunSettingsDeps {
   /** Directory holding `.env`, `sources.yaml` and `data/`. */
   root: string;
+  /** The `MAIL_TO` fallback shown by `show`; never the root. */
+  mailTo?: string;
   out: (line: string) => void;
   err: (line: string) => void;
 }
 
 export function defaultRunSettingsDeps(root: string): RunSettingsDeps {
-  return { root, out: (line) => console.log(line), err: (line) => console.error(line) };
+  return { root, mailTo: process.env.MAIL_TO, out: (line) => console.log(line), err: (line) => console.error(line) };
 }
 
-const USAGE = "Usage: settings show | set-filters <min_sec> <max_days> | set-model <id> | set-pool <thread> <day> | restore <kind> <id> | default <kind>  (kind: summarise | summarise-post)";
+const USAGE = "Usage: settings show | set-filters <min_sec> <max_days> | set-model <id> | set-pool <thread> <day> | set-recipients <list> | default-recipients | restore <kind> <id> | default <kind>  (kind: summarise | summarise-post)";
 const INT = /^\d{1,9}$/;
 
 /**
@@ -72,6 +75,8 @@ export async function runSettings(deps: RunSettingsDeps, args: string[]): Promis
       } catch {
         deps.out("pool unreadable");
       }
+      const rec = effectiveRecipients({ ...env, MAIL_TO: deps.mailTo });
+      deps.out(`recipients=${rec.source} count=${rec.list.length}${rec.store === "ok" || rec.store === "absent" ? "" : ` store=${rec.store}`}`);
       deps.out(`settings=${state.state}`);
       return 0;
     }
@@ -93,6 +98,17 @@ export async function runSettings(deps: RunSettingsDeps, args: string[]): Promis
       return rest.length === 1 && rest[0] ? report(setModel(env, rest[0])) : usage();
     case "set-pool":
       return rest.length === 2 && rest.every((v) => INT.test(v)) ? report(setPool(env, { thread: Number(rest[0]), day: Number(rest[1]) })) : usage();
+    case "set-recipients": {
+      if (rest.length !== 1 || rest[0] === undefined) return usage();
+      const r = setRecipients(env, rest[0]);
+      if (r.result === "refused") {
+        deps.err(`settings: refused reason=${r.reason}${r.invalid ? ` invalid=${r.invalid.length}` : ""}`);
+        return 1;
+      }
+      return report(r);
+    }
+    case "default-recipients":
+      return rest.length === 0 ? report(resetRecipients(env)) : usage();
     case "restore": {
       if (rest.length !== 2 || !isPromptKind(rest[0]) || !INT.test(rest[1])) return usage();
       return report(restorePromptVersion(env, rest[0] as PromptKind, Number(rest[1])));
