@@ -1,28 +1,29 @@
 # Handoff — `silent-fallback-alarms` (slice fix:silent-fallback-alarms)
 
-Written by the `/10x-research` step: `research.md` answers every scope question of `change.md` and proposes six coarse
-phases; no product code changed. The next agent must not get wrong: the OB-189 fix needs BOTH halves (`requestManualRun`
-busy predicate AND `actionsDisabled` in `src/app/dashboard/manual-copy.ts`), and the existing E2E test
-„manual-run-state-visible: a request nobody picks up … blocks a second one” pins today's dead end and must be flipped,
-not kept green.
+Written by the `/10x-plan` step: `plan.md` (5 phases, 4 `tdd` + 1 `e2e`) and `plan-brief.md` are written, and
+`change.md` is `planned`. No product code has changed. The next agent must not get these wrong. Phase 3's gate runs
+the full E2E suite, so Phase 3 itself must update the existing test „manual-run-state-visible: a request nobody picks
+up …” (it now asserts the buttons are enabled). The settings grep in `daily_alerts` must sit BEFORE the
+`((rc == 1)) || return 0` early return.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/silent-fallback-alarms`, cut from `main` at `4eebd99` |
-| Commits | 2 (`af741e1` new, plus this research commit) |
+| Commits | 3 (`af741e1` new, `4c3f894` research, plus this plan commit) |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no plan yet) |
+| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 35 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/silent-fallback-alarms/research.md` | source-backed findings (symbols, no line numbers): OB-165 word path and grep site, BUSY retry site, OB-166 partial fold-in, OB-176 fix, OB-178 out, pull cadence table and 30 h daily threshold, OB-189 two halves + newest-first pick + `manual_path=` check/status, phase shape |
-| `context/changes/silent-fallback-alarms/change.md` | frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/silent-fallback-alarms/plan.md` | full plan with 5 phases: P1 error identity + settings read (tdd), P2 daily alarms `settings-store`/`pull-stamp` (tdd), P3 manual way out (tdd, full e2e yes), P4 path-unit visibility + seam sweep (tdd), P5 E2E way-out journey (e2e). Also `## Autonomous decisions` and `## Progress` |
+| `context/changes/silent-fallback-alarms/plan-brief.md` | two-page brief with a key decisions table |
+| `context/changes/silent-fallback-alarms/change.md` | frontmatter only: `status: preparing → planned` |
 | `context/changes/silent-fallback-alarms/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,38 +31,39 @@ not kept green.
 | Command | Result (observed in this step) |
 |---|---|
 | `git branch --show-current` | `feat/silent-fallback-alarms` |
-| Audit read | `git show origin/docs/observability-audit-2026-11-17-landing-obs-s07-s08:context/audits/observability/2026-11-18_1759-settings-usage-manual-run-landing.md` — OB-165/166/176/178/189 rows read |
-| Code claims | read in source: `readSettingsState`, `effectiveSummariseConfig`, `runSummarise` header, `openDatabase` busy_timeout, `daily_alerts`, `mode_daily`, `stamp_line`, `mode_check`, `mode_manual` (oldest pick), `ad-backup` ack, `ai-digest-pull.sh` ack target, timers, `cmd_status`/`cmd_runs`, `requestManualRun`, `view`, `actionsDisabled`, the E2E not-picked-up test, `StoreFault`/`faultWord` (7 call sites), `describeDbError`, `bindUsage` |
-| `metadata-guard.mjs inspect` / `mark-researched` | ok, `changed: true` |
-| lint / typecheck / unit / build / smoke / e2e | not run: research-only step, no code changed (baseline `4eebd99` inherited, unverified here) |
+| Source re-read | `daily_alerts`, `mode_daily`, `stamp_line`, `mode_check`, `mode_manual` (oldest pick, `MANUAL_STALE_PAST=120`), `cmd_status`, `requestManualRun`, `NOT_PICKED_UP_MS`, `view`, `actionsDisabled`, the E2E not-picked-up test, fake pickup sort, `readSettingsState`, `effectiveSummariseConfig`, `describeDbError`, `StoreFault`, `settingsProps` log site |
+| Earlier CI log lines cited by `(CI at ship)` row 4.9 | `.ci-local/4eebd995…/ops-check.log` contains `::: shellcheck (21 files)` and `ALL PASSED` |
+| Success Criteria ↔ Progress mapping | 1:1 per phase (5/6/7/12/5 bullets = rows) |
+| Driver / Full-e2e lines | 5 + 5 present under each `## Phase N:` |
+| `metadata-guard.mjs inspect` / `mark-planned` | ok, `changed: true` |
+| lint / typecheck / unit / build / smoke / e2e | not run: planning-only step, no code changed (baseline `4eebd99` inherited, unverified here) |
 
 ## 4. Next command
 
-`/10x-plan silent-fallback-alarms`
+`/10x-plan-review silent-fallback-alarms`
 
 ## 5. Open
 
-- Home device time zone not in the repo (`deploy/home/ai-digest-pull.timer` has no zone); the 30 h daily threshold is
-  chosen to be correct for both Warsaw and UTC; a first-miss alarm would need it confirmed.
-- Advisory daily reasons (`settings-store`, `pull-stamp`) keeping `last-daily-ok` is a semantic change to `mode_daily`
-  ("stamp only on `alert=no`"); the plan must decide and document it (runbook § 15, wrapper header).
-- `deploy/` changes (phases 3–5) reach production only via the reinstall after a verified deploy (runbook § 15); no
-  change to `deploy/home/ai-digest-pull.sh` or `deploy/ops/ad-backup` is proposed, so no device copy.
-- Runbook § 17 `usage.db` paragraph says the Friday pull alarm fires after 48 h; code is 72 h (`mode_check`) — fix in the
-  docs phase.
-- OB-178 (`bindUsage` fail-open) stays in the audit for the periodic batch (different mechanism).
-- No lessons file in the foundation folder.
+- `[visual]` row 3.6: „Ręczny przebieg” in 2 states (orphan with buttons enabled; after a second click „Czeka na serwer”), at 1280 and 400 px, in light and dark.
+- `[human]` rows after the ship, which the orchestrator proves itself: 4.10 reinstall `deploy/` (runbook § 15), 4.11 `ssh ad-ops status` shows the four `manual_path*` keys, 4.12 the first daily run shows `run: mode=daily pull_ok=<N>h`.
+- The home device's time zone is not in the repo; 30 h is correct for both zones and tolerates one missed pull.
+- Rollback window: until the reinstall, production runs the old wrapper. With the new image and the old wrapper, one manual request can be dropped after a revived unit (plan Phase 3, Implementation Note).
+- OB-178 (`bindUsage`, `src/core/usage/record.ts`) stays in the audit for the periodic batch.
+- No lessons file exists in the foundation folder.
 
 ## 6. Autonomous decisions
 
 | # | Decision | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|---|
-| 1 | Pull alarm site | daily wrapper (`mode_daily`, after the steps) | a new unit/timer; a daily check timer; Friday only | daily is the only enabled every-day timer after the 04:15 pull; the run never enables units; a daily check trips `check-sent --previous` logic | maintainer adding/enabling a dedicated pull-check timer |
-| 2 | Pull threshold | stamp age > 30 h, gated on `ai-digest-backup.timer` enabled, reason `pull-stamp` | first-miss rule (`last-pull < last-backup-ok` + 3 h); name-bearing stamp | robust to the unknown device zone; stamp age already equals "newest un-acked" (pull acks every good run); name in stamp breaks the old wrapper's `stamp_line` (rollback) | device zone confirmed Warsaw and owner wanting first-miss alarms |
-| 3 | Friday 72 h | unchanged | lower to 30 h | avoids two mails the same Friday morning; D6 of db-offsite-backup kept as backstop | daily run being retired or not reaching the check |
-| 4 | BUSY retry site | `effectiveSummariseConfig`, up to 2 extra attempts on `SQLITE_BUSY*` (no sleep: each reopen gets the 5 s `busy_timeout`) | retry in `readSettingsState` | `readSettingsState` serves synchronous portal request paths | a portal reader needing the same retry |
-| 5 | OB-166 | fold in the `code` carry in `readSettingsState` (needed for the BUSY test); portal log pass-through optional | full OB-166 now; leave it out | same function edit as item 1 | plan finding the pass-through costly |
-| 6 | OB-178 | out | fold into OB-176 | identity already intact (`bindUsage` logs the raw error); needs a policy mechanism | evidence that `describeDbError` hides the write-fault code |
-| 7 | OB-189 wrapper pick | recommend newest-first in `mode_manual` + fake pickup | keep oldest-first | otherwise a revived unit refuses the orphan `stale` and drops the owner's fresh request with no state | plan scoping the wrapper out (then one extra click on revival) |
-| 8 | Manual path alarm | enabled-but-not-active, or not-enabled with an orphan older than the pickup bound; quiet when disabled and empty | alarm whenever spool exists; gate the portal mount on the unit | "no alarm before setup"; mount gating couples to portal restarts | maintainer enabling the path unit everywhere (then disabled = alarm) |
-| 9 | Phase count | 6 coarse (5 if docs fold in) | ~10 thin | step prompt asks 5–6 coarse vertical phases | plan-review asking a split |
+| 1 | Daily stamp for the new reasons | advisory set `settings-store pull-stamp`: mail (exit 2), stamp still written | stamp only on `alert=no` | the stamp means the engine steps ran; withholding it adds a misleading Friday `daily_ok` stale line | owner wanting every daily alarm to trip the Friday stamp line |
+| 2 | BUSY retry | `effectiveSummariseConfig`, 2 extra reads, no sleep, injected reader for tests | retry in `readSettingsState` | portal request paths are synchronous | a portal reader needing the retry |
+| 3 | OB-166 | `fault: unknown` on `too_new`/`unreadable`; `/settings` log sites pass `{ error: state.fault }` | raw code string in the state | `describeDbError` keeps the `cmd_runs` tail shape | plan review finding the log sites out of scope |
+| 4 | Settings cause in CLI | none (header unchanged) | extra `summarise:` cause line | header tests pin `settings=` last; mail plus the `/settings` tail suffice | owner asking for the cause in the mail |
+| 5 | Manual pick order | newest valid request (wrapper and fake pickup) | oldest | the orphan is `stale` (120 s) by revival time; oldest-first drops the fresh request | plan review scoping the wrapper out |
+| 6 | Path-unit visibility | check line and 4 status keys (incl. `manual_path_orphan`); no daily line | daily line; 3 keys | the portal shows the orphan at once; the orphan is the half systemd cannot show | owner wanting a daily mail |
+| 7 | Status key position | after `portal_state` | before it | appending keeps every existing assertion | none expected |
+| 8 | Phase cut | 5 phases (4 tdd, 1 e2e); docs ride with the phases; seam sweep in P4 | 6 with a docs phase | step prompt asks 5–6 coarse phases, docs folded in where natural | plan review asking a split |
+| 9 | Existing E2E test | flipped in P3 (its full-e2e gate would fail otherwise); P5 adds the click journey | flip only in P5 | P3 touches rendered UI, so its gate runs the full suite | plan review moving the flip |
+| 10 | Risk id for P5 | none in the test plan (predates S-08); cite OB-189, nearest #1 | invent an id | test plan has no manual-run risk | a test-plan update adding one |
+| 11 | PRD deviation `[human]` row | none | add one | nothing contradicts the PRD's text; daily alarms are within the owner's 2026-11-18 slice decision (PRD Open Question 1 is non-blocking) | owner reading Open Question 1 as "alerts unchanged" |
+| 12 | Interactive skill steps | skipped (complexity, questions, phase approval, clipboard) | ask | unattended run; answers from research, change.md, the step prompt | none |
