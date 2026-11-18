@@ -1,65 +1,64 @@
 # Handoff — `digest-recipients-test-mail` (slice S-09)
 
-Written by the `/10x-tdd` Phase 2 step of run `2026-11-18-silent-fallbacks-s09`. Phase 2 is committed (`f259e8e`) and green;
-rows 2.1–2.4 ticked, 2.5 is `[reviewer]`. The next agent must not get wrong: the portal entry calls
-`sendTestMail(env, { fallback: "none", source: "portal" })` and never falls back to `MAIL_TO`; the operation logs nothing
-(Phase 3's action journals fixed words); it returns `rejected` addresses for the owner's screen only.
+Written by the `/10x-implement` Phase 3 step of run `2026-11-18-silent-fallbacks-s09`. Phase 3 is committed (`0104a25`) and green;
+rows 3.1–3.4 ticked; 3.5, 3.6 `[human]`, 3.7 `[visual]`, 3.8 `[reviewer]` are not mine. The next agent must not get wrong: the
+`ad-ops-root` filter must learn `test_mail=` and `prompt_image=` (Phase 4); the action journals `portal: test_mail=<word> recipients=<n>[ reason=][ accepted= rejected=][ smtp=]`
+(counts only, never an address); the card does not use `FormMessage` (its state carries the typed text / rejected list), it has its own live regions.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/digest-recipients-test-mail` |
-| Commits | 4 docs commits + `a59a22f` (Phase 1) + handoff + `f259e8e` (Phase 2) + this handoff commit |
+| Commits | 4 docs + `a59a22f` (P1) + `f259e8e` (P2) + handoffs + `0104a25` (P3) + this handoff commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 26 (Phase 1: 1.5 `[reviewer]`; Phase 2: 2.5 `[reviewer]`) |
+| `## Progress` rows remaining | 22 (open `[reviewer]`: 1.5, 2.5, 3.8; `[human]`: 3.5, 3.6; `[visual]`: 3.7; Phases 4–5 untouched) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/mail/day.ts` | `warsawDayStart` (moved from `share/operations.ts`, which now imports it) |
-| `src/core/mail/smtp.ts` | `smtpCode`, `smtpWord` (moved/added; share imports `smtpWord`) |
-| `src/core/mail/test-mail.ts` | `composeTestMail(source)` with the DESIGN-GAP G3 copy |
-| `src/core/db/settings.ts` | `claimTestMailSlot(env, day, cap, now)` over key `test_mail_day` (`<YYYY-MM-DD> <count>`) |
-| `src/core/settings/test-mail.ts` | `sendTestMail`, `TEST_MAILS_PER_DAY` = 5, `TestMailResult` (every variant carries `count` and `source`), process-local in-flight guard |
-| `src/core/run-test-mail.ts`, `cli.ts`, `package.json` | `pnpm run test-mail`: `test-mail: <word> recipients=<n> source=<data\|env\|none>[ reason=][ rejected=][ smtp=]`, exit 0 sent, 1 else, 2 usage |
-| tests | `mail/day.test.ts`, `mail/test-mail.test.ts`, `settings/test-mail.test.ts` (in-process `smtp-server`), `run-test-mail.test.ts`, `claimTestMailSlot` rows in `db/settings.test.ts` |
+| `src/app/settings/recipients-form.tsx` | client leaf: one-line field, save, „Przywróć adres z serwera”, „Wyślij mail testowy” (disabled while the field differs from the saved list), own status regions; no `src/core` import |
+| `src/app/settings/actions.ts` | `saveRecipientsAction`, `resetRecipientsAction`, `sendTestMailAction` (`fallback: "none"`, `source: "portal"`), `requireSession` first; kinds `recipients`, `recipients_default` |
+| `src/app/settings/settings-props.ts`, `types.ts` | `RecipientsView`, `RecipientsFormState`, `TestMailFormState`; `recipientsView` never reads `MAIL_TO`; follow-up 13: `sources=<cause>`, `prompt_image=missing`; a stored value the parser refuses logs `settings_db=recipients` |
+| `src/app/settings/copy.ts`, `page.tsx` | G1/G2 copy with DESIGN-GAP comments; section `recipients` first |
+| tests | `actions.test.ts` (+10), `settings-props.test.ts`, `settings-imports.test.ts` |
+| follow-up 13 | `Closed by digest-recipients-test-mail (p3)` line in the archived `review-fixes.md` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| first RED | stub `claimTestMailSlot`: `AssertionError: expected 'ok' to be 'cap'`; stub `sendTestMail`: `expected { result: 'refused', …(3) } to deeply equal { result: 'sent', count: 2, …(1) }`; compose: `expected '' to be 'AI Digest — mail testowy'`; CLI: `expected 2 to be +0` (27 rows red, all assertion failures) |
 | lint + format | green |
 | typecheck | `next typegen` + `tsc --noEmit` clean |
-| unit (sandbox disabled) | 164 files / 3152 tests green = after phase 1 (160 / 3119) + 4 files / 33 tests (baseline 158 / 3084 + 6 files / 68 tests) |
-| build, smoke 3100 | green; port 3100 free after |
-| E2E | skipped: phase says `Full e2e in phase gate: no` |
-| Deliberate breaks | (a) slot claimed before the refusals: 4 rows red (refusal-not-counted, 6th-call, failed-counts, concurrent); (b) `fallback: "none"` using `MAIL_TO`: the portal no_list row red; (c) cap 6: the 6th-call row and the constant row red; all restored, 16 rows green |
-| Meta-check | (b) is the row that makes the E2E env (which sets `MAIL_TO`) behave like production: the test env sets `MAIL_TO` and still expects `no_list`. (a) also broke the success-path counts because the break claims on every call, so it proves ordering together with the count; the dedicated row is „a refusal never consumes the cap”. (c) reds the constant row by value, but the 6th-call row is the behavioural proof |
+| unit (sandbox disabled) | 164 files / 3162 tests = after phase 2 (164 / 3152) + 0 files / 10 tests |
+| build, smoke 3100 | green; ports free after |
+| E2E full | 75 passed = baseline 75 + 0 (existing settings specs unchanged); ports 3102/3103 free after |
+| ui-literals | green |
+| Deliberate breaks | (a) `requireSession` removed from `sendTestMailAction`: session row red; (b) `test-mail` import in `recipients-form.tsx`: import rows red; (c) `fallback: "env"` in the action: no_list row red; all restored, 34 settings rows green |
+| Meta-check | (a) the row asserts `sendTestMail` is not called and no `settings.db`, so it proves the ordering; (c) uses the real operation with `MAIL_TO` set in env, so it proves the action's argument, not the operation; (b) a direct specifier check (a walk through `./actions` legitimately reaches `test-mail`, so the leaf is checked by its own specifiers) |
 
 ## 4. Next command
 
-`/10x-implement digest-recipients-test-mail phase 3`
+`/10x-tdd digest-recipients-test-mail phase 4`
 
 ## 5. Open
 
-- 2.5 `[reviewer]` pending (test mail Polish, names source, no server value; `rejected` never logged — the operation has no log call).
-- Phase 1 row 1.5 `[reviewer]` still pending.
-- Phase 3 needs: journal words for the test mail (`settings_save=… kind=test_mail` or a new word) are the action's job; the plan's `deps.log` was not added to `sendTestMail` (nothing to log there).
-- Remaining human rows and DESIGN-GAPs G1–G3 as in the plan-review handoff (3.5, 3.6, 3.7, 4.8–4.11).
-- Known risks unchanged (`plan.md` `## Known risks`).
+- 3.8 `[reviewer]`: the card reuses `Card`/`Input`/`Button` but not `FormMessage` (different state shape); DESIGN-GAP comments are in `copy.ts`, `recipients-form.tsx`, `page.tsx`.
+- 3.7 `[visual]` is not done: needs the scratch-root visual gate of the plan's Phase 3 note (one-line field, so no CR/LF; refusal keeps the typed text).
+- Phase 4 must add `test_mail=` and `prompt_image=` to the `ad-ops-root` filter and runbook/AGENTS word lists (also `settings_db=recipients`, `kind=recipients|recipients_default`).
+- Phase 1 row 1.5 and Phase 2 row 2.5 `[reviewer]` still pending.
+- Known risks unchanged.
 
 ## 6. Autonomous decisions
 
 | # | Question | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|---|
-| 1 | Skill's manual gate, next-phase, commit-message and dirty-path prompts | committed the planned set only, proposed message, stopped after Phase 2 | AskUserQuestion | contract rule 1; step prompt | none |
-| 2 | RED with a missing module | inert stubs first so reds are assertion failures | missing-import reds | step prompt | none |
-| 3 | `smtpWord` location | `src/core/mail/smtp.ts` (with the new `smtpCode`), `warsawDayStart` in `mail/day.ts` | one `day.ts` for both | smtp helper belongs to the SMTP module | none |
-| 4 | `TestMailResult` shape | every variant carries `count` and `source`; `accepted` is a number | plan's per-variant `count` | the CLI line needs `source=` on every word | the portal card needing `accepted` as a list |
-| 5 | No `log` dep | operation logs nothing | `deps.log` as in the plan | no line belongs here; the action journals | Phase 3 wanting an engine-level line |
-| 6 | Driver | stays `tdd` (no test-mail code existed) | `tdd → impl` | gate check found none | none |
+| 1 | Skill prompts (manual gate, next phase, commit message) | proposed message, stopped after Phase 3 | AskUserQuestion | contract rule 1 | none |
+| 2 | Recipients field | one-line `Input` | `Textarea` | `parseRecipients` refuses CR/LF; a form textarea sends CRLF | owner wanting multi-line |
+| 3 | Form state | own states carrying the typed text, invalid and rejected lists | reuse `SettingsFormState`+`FormMessage` | the refusal must keep what was typed (follow-up 14 bug not repeated) | none |
+| 4 | Test-mail enable rule | button disabled while the normalised field differs from the saved list | always enabled | tests what is saved (plan) | none |
+| 5 | Invalid stored value | card „niedostępne” plus `settings_db=recipients` | show raw text | the engine would fall back to `MAIL_TO` for it | none |
+| 6 | Driver | stays `impl` | — | rendered form | none |

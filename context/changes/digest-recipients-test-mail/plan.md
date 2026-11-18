@@ -681,10 +681,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 3.1 Action, props and import rows green; no journal line or prop carries MAIL_TO's value or an address outside the owner's own list prop
-- [ ] 3.2 ui-literals test green
-- [ ] 3.3 Deliberate breaks: requireSession dropped, core import in the client leaf, fallback env from the action — each red then restored
-- [ ] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 3.1 Action, props and import rows green; no journal line or prop carries MAIL_TO's value or an address outside the owner's own list prop — 0104a25
+- [x] 3.2 ui-literals test green — 0104a25
+- [x] 3.3 Deliberate breaks: requireSession dropped, core import in the client leaf, fallback env from the action — each red then restored — 0104a25
+- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — 0104a25
 
 #### Manual
 
