@@ -647,13 +647,13 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 4.1 Fixture-driven rows in ai-digest-run.test.ts and ad-ops.test.ts (manual_path and backup keys) written first, seen red, green after
-- [x] 4.2 Planted words never survive; prod-verify.test.ts green unchanged
-- [x] 4.3 Deliberate breaks: alarm on disabled with empty spool, orphan age bound dropped, word regex relaxed, keys skipped in cmd_status — each red then restored
-- [x] 4.4 Shellcheck v0.11.0 over the shell files clean
-- [x] 4.5 install-ops.test.sh in ubuntu:24.04 ends ALL PASSED
-- [x] 4.6 Seam sweep grep shows no stale oldest / 48 h / stamp-only-on-alert=no text; one age helper
-- [x] 4.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 4.1 Fixture-driven rows in ai-digest-run.test.ts and ad-ops.test.ts (manual_path and backup keys) written first, seen red, green after — 4c7f54d
+- [x] 4.2 Planted words never survive; prod-verify.test.ts green unchanged — 4c7f54d
+- [x] 4.3 Deliberate breaks: alarm on disabled with empty spool, orphan age bound dropped, word regex relaxed, keys skipped in cmd_status — each red then restored — 4c7f54d
+- [x] 4.4 Shellcheck v0.11.0 over the shell files clean — 4c7f54d
+- [x] 4.5 install-ops.test.sh in ubuntu:24.04 ends ALL PASSED — 4c7f54d
+- [x] 4.6 Seam sweep grep shows no stale oldest / 48 h / stamp-only-on-alert=no text; one age helper — 4c7f54d
+- [x] 4.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — 4c7f54d
 
 #### Manual
 
