@@ -12,6 +12,13 @@ set -euf -o pipefail
 
 APP_DIR="${AD_OPS_APP_DIR:-/opt/ai-digest}"
 DRY_RUN="${AD_OPS_DRY_RUN:-0}"
+PULL_STAMP="/var/lib/ad-backup/last-pull"
+if [[ "$DRY_RUN" == 1 && -n "${AD_OPS_PULL_STAMP:-}" ]]; then
+  PULL_STAMP="$AD_OPS_PULL_STAMP"
+fi
+# A request with no state file older than this is an orphan (deploy/manual-fixtures.ts NOT_PICKED_UP_SECONDS, the wrapper's check).
+NOT_PICKED_UP_SECONDS=60
+MANUAL_REQ_RE='^(fetch|build-digest)\.([0-9]{10})-([0-9a-f]{32})$'
 IMAGE="ghcr.io/vince307/ai-digest"
 SAFE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 if [[ "$DRY_RUN" == 1 && -n "${AD_OPS_TEST_PATH:-}" ]]; then
@@ -31,6 +38,7 @@ ad-ops commands:
   help                 this list
   status               app_tag (from deploy.env), image, image_present, proxy_file (none|set|invalid),
                        portal, portal_active, portal_tag, portal_health
+                       manual_path, manual_path_active, manual_path_result, manual_path_orphan, backup_timer, backup_ok_age, pull_ok_age
   runs                 the four schedule timers (enabled, active, next, last), the last wrapper run: lines and the last 10 pull: lines of the pull account
   probe-transcripts    transcript probe: fixed videos, both mechanisms
                        exit codes: 0 all ok, 1 the probe ran and some pair is not ok, 2 usage, 3 the probe did not run
@@ -307,6 +315,79 @@ portal_ready() {
   fi
 }
 
+# unit_word <text>: the first line when it is a plain word (^[a-z-]{1,32}$), `unknown` when nothing was printed, else `other`.
+unit_word() {
+  local w="${1%%$'\n'*}"
+  if [[ -z "$w" ]]; then
+    echo unknown
+  elif [[ "$w" =~ ^[a-z-]{1,32}$ ]]; then
+    echo "$w"
+  else
+    echo other
+  fi
+}
+
+# stamp_age <file> <owner>: `<N>h`, `missing` or `invalid` (a symlink, a non-regular file, a foreign owner, not exactly one
+# epoch line, an epoch more than 300 s ahead). No stale verdict: the thresholds live in the wrapper's check.
+stamp_age() {
+  local f="$1" owner="$2" line="" now
+  if [[ -L "$f" ]]; then
+    echo invalid
+    return 0
+  fi
+  if [[ ! -e "$f" ]]; then
+    echo missing
+    return 0
+  fi
+  if [[ "$DRY_RUN" == 1 ]]; then
+    owner="$EUID"
+  fi
+  if [[ ! -f "$f" || -z "$(find "$f" -maxdepth 0 -user "$owner" 2>/dev/null || true)" ]]; then
+    echo invalid
+    return 0
+  fi
+  {
+    IFS= read -r line || true
+    if IFS= read -r _; then
+      line=""
+    fi
+  } <"$f"
+  now="$(date +%s)"
+  if [[ ! "$line" =~ ^[0-9]{1,12}$ ]] || ((line > now + 300)); then
+    echo invalid
+    return 0
+  fi
+  echo "$(((now - line) / 3600))h"
+}
+
+# manual_path_state: prints the four `manual_path*` keys (the wrapper's check prints the same words in one line): the path
+# unit's enabled, active and result words and `orphan=yes|no|unknown` (a request name in manual/requests older than 60 s).
+# Names only; nothing in the spool is opened.
+manual_path_state() {
+  local en ac re orphan=no d="$APP_DIR/manual/requests" p n now
+  en="$(unit_word "$(run systemctl is-enabled ai-digest-manual.path 2>/dev/null || true)")"
+  ac="$(unit_word "$(run systemctl show -p ActiveState --value ai-digest-manual.path 2>/dev/null || true)")"
+  re="$(unit_word "$(run systemctl show -p Result --value ai-digest-manual.path 2>/dev/null || true)")"
+  if [[ -d "$d" && ! -L "$d" ]]; then
+    now="$(date +%s)"
+    if ! while IFS= read -r -d '' p; do
+      n="${p##*/}"
+      if [[ -f "$p" && ! -L "$p" && "$n" =~ $MANUAL_REQ_RE ]] && ((now - 10#${BASH_REMATCH[2]} > NOT_PICKED_UP_SECONDS)); then
+        echo yes
+        break
+      fi
+    done < <(find -P "$d" -mindepth 1 -maxdepth 1 -print0 2>/dev/null) | grep -qx yes; then
+      orphan=no
+    else
+      orphan=yes
+    fi
+  fi
+  echo "manual_path=$en"
+  echo "manual_path_active=$ac"
+  echo "manual_path_result=$re"
+  echo "manual_path_orphan=$orphan"
+}
+
 cmd_status() {
   local tag
   tag="$(read_tag APP_TAG)"
@@ -321,6 +402,10 @@ cmd_status() {
   echo "image_present=$IMG_PRESENT"
   echo "proxy_file=$PROXY_STATE"
   portal_state
+  manual_path_state
+  echo "backup_timer=$(unit_word "$(run systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)")"
+  echo "backup_ok_age=$(stamp_age "$APP_DIR/last-backup-ok" 0)"
+  echo "pull_ok_age=$(stamp_age "$PULL_STAMP" ad-backup)"
 }
 
 # Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only two kinds of line are printed:

@@ -22,6 +22,8 @@ import { runBackup } from "../../src/core/run-backup";
 import {
   ID_EXAMPLE,
   LOG_MAX_BYTES,
+  MANUAL_PATH_FIXTURES,
+  NOT_PICKED_UP_SECONDS,
   REASONS,
   REQUEST_NAME,
   STATES,
@@ -147,11 +149,13 @@ beforeAll(() => {
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
       // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
       'case "$1" in',
-      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
+      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
       '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
       '    case "$*" in',
+      // the manual path unit: STUB_MP_ACTIVE / STUB_MP_RESULT (set but empty = systemctl printed nothing)
+      '      *ai-digest-manual.path*) case "$*" in *ActiveState*) echo "${STUB_MP_ACTIVE-inactive}" ;; *Result*) echo "${STUB_MP_RESULT-success}" ;; esac ;;',
       // systemd 255 (the server, 2026-11-17) ignores --timestamp=unix for show -P: it prints a calendar date
       '      *NextElapseUSecRealtime*) echo "Wed 2026-11-18 04:00:00 UTC" ;;',
       '      *ActiveState*) echo "${STUB_SHOW_ACTIVE-failed}" ;;',
@@ -2732,5 +2736,51 @@ describe("ai-digest-run daily: settings-store and pull-stamp alarms", () => {
     writeFileSync(stampFile(), `${NOW - HOUR}\n`, { mode: 0o600 });
     const r = wrap(["check"], on);
     expect(r.out).toContain("run: mode=check pull_ok=2h\n");
+  });
+});
+
+describe("ai-digest-run check: the manual path unit (fixture table shared with ad-ops status)", () => {
+  const NOW = 1700000000;
+  const checkReasons = (r: ReturnType<typeof wrap>) => /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+  const name = (age: number) => `fetch.${NOW - age}-0123456789abcdef0123456789abcdef`;
+
+  function spool(kind: string) {
+    if (kind === "none") return;
+    const req = join(appDir, "manual", "requests");
+    mkdirSync(req, { recursive: true });
+    if (kind === "fresh") writeFileSync(join(req, name(NOT_PICKED_UP_SECONDS - 10)), "");
+    if (kind === "orphan") writeFileSync(join(req, name(NOT_PICKED_UP_SECONDS + 1)), "");
+  }
+  function fresh() {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  }
+
+  it.each(MANUAL_PATH_FIXTURES)("$name", (fx) => {
+    fresh();
+    spool(fx.spool);
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW), STUB_MP_ENABLED: fx.enabled, STUB_MP_ACTIVE: fx.active, STUB_MP_RESULT: fx.result });
+    const w = fx.words;
+    expect(r.out).toContain(`run: mode=check manual_path=${w.path} active=${w.active} result=${w.result} orphan=${w.orphan}\n`);
+    expect(checkReasons(r).includes("manual-path")).toBe(fx.alarm);
+    expect(r.code).toBe(fx.alarm ? 1 : 0);
+  });
+
+  it("an orphan exactly at the bound is no orphan yet", () => {
+    fresh();
+    mkdirSync(join(appDir, "manual", "requests"), { recursive: true });
+    writeFileSync(join(appDir, "manual", "requests", name(NOT_PICKED_UP_SECONDS)), "");
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW) });
+    expect(r.out).toContain("orphan=no\n");
+  });
+
+  it("a name that is not a request never counts as an orphan", () => {
+    fresh();
+    mkdirSync(join(appDir, "manual", "requests"), { recursive: true });
+    writeFileSync(join(appDir, "manual", "requests", "fetch.1600000000-nothex"), "");
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW) });
+    expect(r.out).toContain("orphan=no\n");
+    expect(checkReasons(r)).toEqual([]);
   });
 });

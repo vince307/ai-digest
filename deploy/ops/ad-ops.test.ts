@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MANUAL_PATH_FIXTURES, NOT_PICKED_UP_SECONDS } from "../manual-fixtures";
 import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const SHIM = resolve("deploy/ops/ad-ops");
@@ -29,6 +30,21 @@ let log: string;
 function stub(name: string, body: string) {
   writeFileSync(join(stubBin, name), `#!/bin/bash\n${body}\n`);
   chmodSync(join(stubBin, name), 0o755);
+}
+
+function installSystemctl() {
+  stub(
+  "systemctl",
+  [
+    'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
+    'case "$1" in',
+    '  is-enabled) case "$2" in ai-digest-manual.path) echo "${STUB_MP_ENABLED-}"; exit 0 ;; ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-}"; exit 0 ;; esac; if [[ "${STUB_PORTAL_ENABLED:-not-found}" == not-found ]]; then echo "Failed to get unit file state for ai-digest-portal.service: No such file or directory" >&2; exit 1; fi; echo "$STUB_PORTAL_ENABLED"; exit 0 ;;',
+    '  is-active) echo "${STUB_PORTAL_ACTIVE:-inactive}"; exit 3 ;;',
+    '  show) case "$*" in *ActiveState*) echo "${STUB_MP_ACTIVE-}" ;; *Result*) echo "${STUB_MP_RESULT-}" ;; esac; exit 0 ;;',
+    "esac",
+    "exit 0",
+  ].join("\n"),
+);
 }
 
 beforeAll(() => {
@@ -74,17 +90,7 @@ beforeAll(() => {
     ].join("\n"),
   );
   // systemctl stub for the portal lines of status: STUB_PORTAL_ENABLED (is-enabled) and STUB_PORTAL_ACTIVE (is-active).
-  stub(
-    "systemctl",
-    [
-      'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
-      'case "$1" in',
-      '  is-enabled) if [[ "${STUB_PORTAL_ENABLED:-not-found}" == not-found ]]; then echo "Failed to get unit file state for ai-digest-portal.service: No such file or directory" >&2; exit 1; fi; echo "$STUB_PORTAL_ENABLED"; exit 0 ;;',
-      '  is-active) echo "${STUB_PORTAL_ACTIVE:-inactive}"; exit 3 ;;',
-      "esac",
-      "exit 0",
-    ].join("\n"),
-  );
+  installSystemctl();
   stub("flock", 'echo "FLOCK $*" >>"$STUB_LOG"\nexit "${STUB_FLOCK_EXIT:-0}"');
   // timeout stub: logs, exits STUB_TIMEOUT_EXIT when set, otherwise drops its two options and execs the rest.
   stub(
@@ -127,6 +133,9 @@ function root(args: string[], env: Record<string, string> = {}) {
 const IMG = "ghcr.io/vince307/ai-digest";
 const UNKNOWN_CHAT = ["portal_chat=unknown", "portal_chat_reason=unknown", "portal_chat_bin=unknown", "portal_chat_db=unknown", "portal_share_db=unknown"];
 const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n";
+
+const EXTRA_NONE =
+  "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_ok_age=missing\npull_ok_age=missing\n";
 
 describe("ad-ops shim", () => {
   it.each(["help", "status", "runs"])("hands %s to sudo -n on the root script", (cmd) => {
@@ -179,7 +188,7 @@ describe("ad-ops-root", () => {
     writeEnv(`APP_TAG=${SHA}\n`);
     const yes = root(["status"]);
     expect(yes.code).toBe(0);
-    expect(yes.out).toBe(`app_tag=${SHA}\nimage=ghcr.io/vince307/ai-digest\nimage_present=yes\nproxy_file=none\n${PORTAL_NONE}`);
+    expect(yes.out).toBe(`app_tag=${SHA}\nimage=ghcr.io/vince307/ai-digest\nimage_present=yes\nproxy_file=none\n${PORTAL_NONE}${EXTRA_NONE}`);
     const no = root(["status"], { STUB_DOCKER_EXIT: "1", STUB_DOCKER_STDERR: "Error response from daemon: No such image: x" });
     expect(no.out).toContain("image_present=no");
     // A daemon error is not "absent": the state is unknown.
@@ -201,7 +210,7 @@ describe("ad-ops-root", () => {
       expect(r.code).toBe(0);
       expect(r.out).toBe(
         `app_tag=${SHA}\nimage=${IMG}\nimage_present=yes\nproxy_file=none\n` +
-          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n`,
+          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n${EXTRA_NONE}`,
       );
     });
 
@@ -383,7 +392,7 @@ describe("ad-ops-root", () => {
         ].join("\n"),
       );
       const r = root(["runs"]);
-      rmSync(join(stubBin, "systemctl"));
+      installSystemctl();
       rmSync(join(stubBin, "journalctl"));
       expect(r.code).toBe(0);
       const lines = r.out.split("\n").filter(Boolean);
@@ -941,5 +950,65 @@ describe("ad-ops-root", () => {
       expect(r.code).toBe(1);
       expect(r.err).toContain("must run as root");
     }
+  });
+});
+
+describe("status: the manual path unit and the backup keys", () => {
+  const keys = (out: string) => Object.fromEntries(out.split("\n").filter((l) => /^(manual_path|backup_|pull_ok)/.test(l)).map((l) => l.split("=", 2) as [string, string]));
+  const reqName = (age: number) => `build-digest.${Math.floor(Date.now() / 1000) - age}-0123456789abcdef0123456789abcdef`;
+  const writeSpool = (kind: string) => {
+    if (kind === "none") return;
+    mkdirSync(join(appDir, "manual", "requests"), { recursive: true });
+    if (kind === "fresh") writeFileSync(join(appDir, "manual", "requests", reqName(NOT_PICKED_UP_SECONDS - 20)), "");
+    if (kind === "orphan") writeFileSync(join(appDir, "manual", "requests", reqName(NOT_PICKED_UP_SECONDS + 30)), "");
+  };
+
+  it.each(MANUAL_PATH_FIXTURES)("$name", (fx) => {
+    writeSpool(fx.spool);
+    const k = keys(root(["status"], { STUB_MP_ENABLED: fx.enabled, STUB_MP_ACTIVE: fx.active, STUB_MP_RESULT: fx.result }).out);
+    expect([k.manual_path, k.manual_path_active, k.manual_path_result, k.manual_path_orphan]).toEqual([
+      fx.words.path,
+      fx.words.active,
+      fx.words.result,
+      fx.words.orphan,
+    ]);
+  });
+
+  describe("backup keys", () => {
+    const pullStamp = () => join(dir, "pull-stamp");
+    const status = (env: Record<string, string> = {}) => keys(root(["status"], { AD_OPS_PULL_STAMP: pullStamp(), ...env }).out);
+    const stampFile = (path: string, content: string) => {
+      writeFileSync(path, content);
+      chmodSync(path, 0o600);
+    };
+    const hoursAgo = (h: number) => `${Math.floor(Date.now() / 1000) - h * 3600}\n`;
+    beforeEach(() => rmSync(pullStamp(), { force: true }));
+
+    it("the timer word follows systemctl", () => {
+      expect(status({ STUB_BACKUP_ENABLED: "enabled" }).backup_timer).toBe("enabled");
+      expect(status({ STUB_BACKUP_ENABLED: "disabled" }).backup_timer).toBe("disabled");
+      expect(status({ STUB_BACKUP_ENABLED: "$(id)" }).backup_timer).toBe("other");
+      expect(status().backup_timer).toBe("unknown");
+    });
+
+    it("fresh stamps give their age in hours, no stale verdict", () => {
+      stampFile(join(appDir, "last-backup-ok"), hoursAgo(5));
+      stampFile(pullStamp(), hoursAgo(100));
+      const k = status();
+      expect([k.backup_ok_age, k.pull_ok_age]).toEqual(["5h", "100h"]);
+    });
+
+    it("missing, symlink, two lines, junk and a future epoch are told apart", () => {
+      expect(status().backup_ok_age).toBe("missing");
+      symlinkSync("/etc/hostname", join(appDir, "last-backup-ok"));
+      expect(status().backup_ok_age).toBe("invalid");
+      rmSync(join(appDir, "last-backup-ok"), { force: true });
+      stampFile(join(appDir, "last-backup-ok"), hoursAgo(1) + hoursAgo(2));
+      expect(status().backup_ok_age).toBe("invalid");
+      stampFile(join(appDir, "last-backup-ok"), "soon\n");
+      expect(status().backup_ok_age).toBe("invalid");
+      stampFile(pullStamp(), `${Math.floor(Date.now() / 1000) + 3600}\n`);
+      expect(status().pull_ok_age).toBe("invalid");
+    });
   });
 });

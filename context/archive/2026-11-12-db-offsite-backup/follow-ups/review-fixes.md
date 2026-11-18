@@ -19,6 +19,7 @@ Trigger: database > 50 MB or a restore needing a copy older than 30 days
 
 `ssh ad-ops status` prints no backup keys (`backup_timer=`, `backup_ok_age=`, `pull_ok_age=`), so preflight cannot read backup health read-only.
 Trigger: the next change to `cmd_status` in `deploy/ops/ad-ops-root`
+Closed by silent-fallback-alarms (p4): `cmd_status` prints `backup_timer=`, `backup_ok_age=` and `pull_ok_age=`.
 
 ## 5. Name pattern is duplicated by necessity
 

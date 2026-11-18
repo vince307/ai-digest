@@ -21,7 +21,7 @@ Deferred from the slice; each carries a `Trigger:` line.
 6. The path unit's `TriggerLimitBurst=5` in 60 s can be hit by the owner himself (a refusal such as `cooldown` re-enables both buttons at once, so six quick clicks), and also by a directory entry (`die` leaves `requests/` non-empty). The path unit then stops in `trigger-limit-hit` silently: no `OnFailure=` on the path unit, nothing in the Friday check; every later request ends in item 5. Fix candidates: the check reports `ai-digest-manual.path` ActiveState/Result when `manual/` exists; a larger burst; the portal showing the cooldown.
    Trigger: first server enablement of § 18, or the owner reports a stuck request
 
-7. Two tabs passing the busy check at once both write a request; the wrapper runs the oldest and drops the newer with no state, so the newer tab keeps „Czeka na serwer” and polls every 2 s until it is reloaded (`manual-run.tsx` `startedId`).
+7. Two tabs passing the busy check at once both write a request; the wrapper runs the oldest and drops the newer with no state, so the newer tab keeps „Czeka na serwer” and polls every 2 s until it is reloaded (`manual-run.tsx` `startedId`). Since silent-fallback-alarms (p3) the wrapper runs the NEWEST request, so the older tab is the dropped one.
    Trigger: owner reports a tab stuck on „Czeka na serwer”
 
 8. The two kinds exist three times (`deploy/manual-fixtures.ts` `KINDS`, `src/core/manual/config.ts` `MANUAL_KINDS`, `src/app/dashboard/manual-copy.ts` `ManualRunKind`) with no test pinning them together (the wrapper's `MANUAL_REQ_RE` is pinned to `REQUEST_NAME` since the impl review).
