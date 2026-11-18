@@ -60,8 +60,12 @@ visual gate, and the post-ship `[human]` rows.
   one named key; `readPoolRows` `WHERE key IN (…)`) never enumerate keys → new keys are invisible to the previous image.
 - nodemailer 10.5.0: all RCPT rejected → `EENVELOPE` (in `CERTAIN_CODES` → marker cleared); some rejected → resolves with
   `info.rejected` (research § 3).
-- `deploy/systemd/ai-digest-run.sh` `step` leaves the output in `$OUT_FILE`; `daily_alerts` is the fixed-grep pattern
-  to mirror for Friday.
+- `deploy/systemd/ai-digest-run.sh` `step` captures the output in `$OUT_FILE` and **deletes it before `step` returns**
+  (`rm -f "$OUT_FILE"` after the `daily_alerts`/`manual_log` calls); `daily_alerts` is called from inside `step` and is
+  the fixed-grep pattern to mirror for Friday (plan review F1).
+- `src/core/run-send.ts` `defaultRunSendDeps` sets `env: process.env`, and `settingsDbPath(env)` resolves the root only
+  from `AI_DIGEST_ENGINE_ROOT`/`AI_DIGEST_ROOT`; `run-summarise.ts` therefore calls `effectiveSummariseConfig({
+  AI_DIGEST_ROOT: root })` (plan review F2).
 - `src/app/settings/actions.ts` `journal` already emits `settings_save=<word> kind=<kind>[ reason=]`; only the `Saved`
   union grows.
 - No `context/foundation/lessons.md` exists (checked); no lesson applied.
@@ -152,7 +156,11 @@ creates `settings.db` (the `setPool` order).
 **Contract**: `effectiveRecipients(env, deps?: { read? }): { list: string[]; source: "data" | "env" | "none"; store: "ok" |
 "absent" | "too_new" | "unreadable" | "invalid" }`. Stored and valid → `data`; absent → `MAIL_TO` (`env`, store
 `absent`); `too_new|unreadable` (after up to 2 BUSY retries) or a stored value failing `parseRecipients` → `MAIL_TO` with
-that store word; no `MAIL_TO` in env for a fallback → `source: "none"`, empty list.
+that store word; no `MAIL_TO` in env for a fallback → `source: "none"`, empty list. An env with no engine root
+(`settingsDbPath` null) is `unreadable`, never `absent` (a missing root must not read as „nothing stored”; plan review F2).
+Busy detection: export a small fault-code helper from `src/core/db/settings.ts` (or generalise `effective.ts` `isBusy`,
+today private and `SettingsState`-typed) so `recipients.ts` does not pull `effective.ts` → `summarise/agent` into the
+`send` module graph (plan review F8).
 
 #### 5. `send` on the list
 
@@ -160,11 +168,14 @@ that store word; no `MAIL_TO` in env for a fallback → `source: "none"`, empty 
 
 **Intent**: One mail to all recipients; counts and words only; every address redacted.
 
-**Contract**: `RunSendDeps` gains `recipients?: (env) => EffectiveRecipients` (default `effectiveRecipients`). After the
+**Contract**: `RunSendDeps` gains `recipients?: (env) => EffectiveRecipients` (default `effectiveRecipients`), always
+called as `recipients({ AI_DIGEST_ROOT: deps.root, MAIL_TO: deps.env.MAIL_TO })` like `run-summarise.ts` does — never with
+`deps.env` itself, whose root may be unset (CLI from the repo) or point elsewhere (plan review F2). After the
 config check, one stdout line `send: recipients=<data|env> count=<n>[ store=<too_new|unreadable|invalid>]` (no `store=`
 for `ok`/`absent`). `sendOneWeek` sends `to: list`. `redactor` takes `{ …TransportConfig, to?: string | string[] }` and
 masks each address. On success with `info.rejected.length > 0` the week is marked sent as today and the `sent` line gains
-` rejected=<n>`; that week's code is 1. A `store=` fallback raises the worst code to ≥ 1. Exit codes otherwise unchanged.
+` rejected=<n>` (last on the line, after `response="…"`, so a reply text can never end the line with it); that week
+returns `{ code: 1, stop: false }` — a partial older week never stops the current week (plan review F3). A `store=` fallback raises the worst code to ≥ 1. Exit codes otherwise unchanged.
 
 #### 6. CLI `settings`
 
@@ -193,6 +204,8 @@ names both commands.
 - `runSend` with an in-process `smtp-server`: two stored addresses → one message with both in `To`, line
   `send: recipients=data count=2`, no address in any line; a recipient refused at RCPT → ` rejected=1`, marked sent, exit
   1; store `unreadable` → mail to `MAIL_TO`, `store=unreadable`, exit 1; absent → byte-identical week line, exit 0.
+- Root wiring: `deps.env` without `AI_DIGEST_ROOT` but `deps.root` holding a stored list → `recipients=data` (F2); a
+  partial older week → the current week is still sent (F3).
 - Rollback proof: a `settings.db` holding `digest_recipients` and `test_mail_day` rows reads `ok` through
   `readSettingsState` and `readPoolRows` with the same prompts/model/pool as without them.
 - Login untouched: with a stored list, `requestLoginLink` mails only `PORTAL_LOGIN_EMAIL`; `notify-failure` with a stored
@@ -255,7 +268,8 @@ piątkowy digest.” `DESIGN-GAP G3` comment at the top.
 
 **Intent**: Bound portal-triggered mail without a migration.
 
-**Contract**: `claimTestMailSlot(env, dayStart: string, cap: number, now): "ok" | "cap"` — one `db.transaction` reads
+**Contract**: `claimTestMailSlot(env, day: string, cap: number, now): "ok" | "cap"` (`day` = `warsawDate(now)`, the
+Warsaw calendar date `YYYY-MM-DD`; `warsawDayStart` returns a `Date` and is not needed here) — one `db.transaction` reads
 `test_mail_day` (`<YYYY-MM-DD> <count>`), resets on a new Warsaw day, refuses at `cap`, else increments; a malformed value
 counts as a new day. Creates `settings.db` only through the normal writer (the owner has stored a list before, so the file
 exists in practice).
@@ -274,6 +288,10 @@ deps?: { transport?, read?, now?, log? }): Promise<TestMailResult>` with `TestMa
 data` counts, else `no_list`) → `readTransportConfig` (`smtp_config` on any problem) → `claimTestMailSlot` (`BUSY` →
 `busy`, `cap`) → one `sendMail` with all in `To` → `sent | partial` (from `info.rejected`), `failed` when
 `isCertainlyUndelivered`, else `uncertain`. `rejected` addresses are returned for the owner's screen only, never logged.
+In-flight guard (plan review F4): a module-level flag (the `active-turn.ts` idea, process-local) is taken before
+`claimTestMailSlot` and released in `finally`; a second call while one is in flight answers `busy` without claiming the
+cap or opening a connection. Across processes (CLI vs portal) the cap transaction is the bound; a double test mail is
+harmless, the digest marker is never involved.
 
 #### 5. CLI `test-mail`
 
@@ -294,8 +312,9 @@ partial/failed/uncertain/refused/cap/busy, 2 usage. Same root rules as `send`; o
 
 **Contract**: sent to two; partial (one refused at RCPT); failed (all refused → `EENVELOPE`); uncertain (socket closed
 after DATA); refused `no_list` with `fallback: "none"` even when `MAIL_TO` is set; `smtp_config`; `store`; cap: the 6th
-call on one Warsaw day → `cap`, the next day → `sent` (DST boundary via `warsawDayStart`); a refusal never consumes the
-cap; the CLI line carries no address.
+call on one Warsaw day → `cap`, the next day → `sent` (DST boundary via `warsawDate`); a refusal never consumes the
+cap; two concurrent calls with a held SMTP reply → one `sent`, one `busy`, the cap counts one; the CLI line carries no
+address.
 
 ### Success Criteria:
 
@@ -368,7 +387,8 @@ what the owner typed (not follow-up 14's bug); partial returns the rejected addr
   wiadomość. Nie jest to potwierdzenie dostarczenia.” (kit), partial „Serwer SMTP odrzucił część adresów: …”, failed „Nie
   udało się wysłać. Spróbuj później.”, uncertain „Nie wiadomo, czy wiadomość wyszła. Sprawdź skrzynkę przed kolejną
   próbą.”, cap „Wyczerpano dzisiejszy limit maili testowych (5).”, `no_list` „Najpierw zapisz adresy: portal nie widzi
-  adresu z serwera.”, `smtp_config` „Portal nie ma konfiguracji SMTP.”, `store`/`busy` the existing unavailable copy;
+  adresu z serwera.”, `smtp_config` „Portal nie ma konfiguracji SMTP.”, `store` the existing unavailable copy, `busy` „Mail testowy jest już
+wysyłany. Poczekaj na wynik.” (G2);
   transport note under the button: „Mail testowy idzie przez konfigurację SMTP portalu. Piątkowy digest wysyła silnik z
   własną kopią tej konfiguracji, którą codziennie sprawdza poranny przebieg.”
 - The test button is disabled while the form text differs from the stored list (it tests what is saved).
@@ -396,12 +416,21 @@ words.
 
 - [human] Owner confirms the product defaults this run chose: test-mail cap 5 per Warsaw day, all recipients in `To` (not `Bcc`), a store fault still sends to `MAIL_TO` and alerts (`recipients-store`), a partial RCPT rejection alerts (`recipients-rejected`), DESIGN-GAP copy G1–G3
 - [human] Owner confirms the PRD reading (FR-013 „wysłać mail testowy”): the portal's test mail goes through the portal's SMTP copy (`portal.env`), not the Friday one, and needs a saved list — the portal cannot test `MAIL_TO`
-- [visual] „Adresy digestu” screenshots at 1280 and 400 px, light and dark, of every state: server default (MAIL_TO in force), saved list, validation refusal keeping the typed text, test mail sending, sent, partial, failed, cap, SMTP not configured, store unavailable
+- [visual] „Adresy digestu” screenshots at 1280 and 400 px, light and dark, of every state: server default (MAIL_TO in force), saved list, validation refusal keeping the typed text, test mail sending, sent, partial, failed, uncertain, cap, SMTP not configured, store unavailable — reached as the Implementation Note below says, never through `data/`
 - [reviewer] Card reuses `Card`/`Input`/`Button`/`FormMessage`; copy matches G1/G2 above; DESIGN-GAP comments present
 
-**Implementation Note**: phase commit only on the local gate. States not reachable through the product in a browser
-(failed, SMTP not configured, store unavailable) are captured with the visual-gate harness against a portal started with
-the matching env/file state, never by writing to `data/`.
+**Implementation Note**: phase commit only on the local gate. Visual gate (plan review F6), one scratch engine root only
+(an E2E run's `$AI_DIGEST_E2E_DIR/root` after `engine-seed` and `setup`, whose `portal.db` holds the saved session), the
+visual portal `scripts/portal-local.sh serve 3101` with the E2E `webServer` env and the sink on its port, never `data/`:
+- through the product: server default, saved, refusal, sending, sent; partial = a list with `SINK_REJECT_ADDRESS` and
+  one accepted address; **failed** = a list holding only `SINK_REJECT_ADDRESS` (every RCPT refused → `EENVELOPE`, a
+  certain failure); cap = five sends, then the sixth click;
+- **uncertain**: restart the visual portal with `SMTP_PORT` pointing at a port nothing listens on (connection error
+  without a reply code is not certain → `uncertain`);
+- **SMTP not configured**: restart it without `SMTP_HOST` — the session survives, `readSessionConfig` needs no SMTP name;
+- **store unavailable**: in that scratch root only, replace `data/settings.db` (and `-wal`/`-shm`) by a non-database file
+  and reload. This edits a throw-away test root, not product data (profile § 9's rule is about `data/` and real stores);
+  the screenshot names the method.
 
 ---
 
@@ -423,9 +452,12 @@ The Friday run records why it alerted; the journal keeps the new portal word; th
 
 **Intent**: Mirror `settings-store`: a fixed grep on the captured `send` output.
 
-**Contract**: after `step send`, `^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)` → reason
-`recipients-store`; `^send: week=[0-9]{4}-W[0-9]{2} sent .* rejected=[1-9][0-9]*( |$)` → `recipients-rejected`; both into
-`RUN_REASONS` (the Friday record). Exit unchanged (the step's code already alerts).
+**Contract**: `friday_alerts "$name" "$rc"` is called **inside `step`**, beside `if [[ "$MODE" == daily ]]; then
+daily_alerts …`, before `rm -f "$OUT_FILE"` (the capture file does not survive `step`; plan review F1), for any `rc`:
+`^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)` → reason `recipients-store`;
+`^send: week=[0-9]{4}-W[0-9]{2} sent .* rejected=[1-9][0-9]*$` → `recipients-rejected` (anchored at the line end, where
+Phase 1 puts the word); both through `check_fail`'s form into `RUN_REASONS` (the Friday record), each at most once. Exit
+unchanged (the step's code already alerts).
 
 #### 2. Journal filter
 
@@ -454,6 +486,11 @@ set-recipients|default-recipients`, `test-mail`, the `send: recipients=` line an
 
 **Contract**: grep finds one `parseRecipients`, one `warsawDayStart`, one `smtpWord` definition; no comment still says
 `MAIL_TO` is the only digest address; no address, host name or IP in the diff (placeholders `owner@example.invalid`).
+Follow-up bookkeeping (plan review F9): `context/archive/2026-11-16-team-summary-share/follow-ups/review-fixes.md`
+„recent-recipients” (Trigger names S-09) gets `Re-deferred by digest-recipients-test-mail: the digest list is a different
+audience (plan „What We're NOT Doing”)`; `context/archive/2026-11-13-portal-proc-lookup/follow-ups/review-fixes.md` § 1
+(Trigger: an edit of `ai-digest-run.test.ts`) gets `Closed in substance: afterAll removes only the dirs in made[]
+(checked by digest-recipients-test-mail p4)`.
 
 ### Success Criteria:
 
@@ -471,7 +508,7 @@ set-recipients|default-recipients`, `test-mail`, the `send: recipients=` line an
 - [reviewer] Seam sweep: wrapper header, `ad-ops-root`, runbook §§ 7, 15, 16 and AGENTS.md match Phases 1–4; no address, host name or IP in the diff
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <ship sha, 40 hex> ops-check` shows `::: shellcheck (<n> files)` with no finding and ends `ALL PASSED` (as `.ci-local/9a9db14…/ops-check.log`: `::: shellcheck (21 files)`, `ALL PASSED`)
 - [human] After the verified deploy, reinstall `deploy/` (runbook § 15 „Reinstalacja po zmianie w `deploy/`”): rsync `deploy/` to the server's deploy directory and run `install-ops.sh`; until then the Friday alert still fires on exit 1 but records no reason, and `test_mail=` lines are cut from `ssh ad-ops runs`
-- [human] First Friday send after the owner stores a list: `ssh ad-ops runs` shows `send: recipients=data count=<n>` and `sent`, and every stored address received the digest
+- [human] First Friday send after the owner stores a list: `ssh ad-ops runs` shows `run: mode=friday step=send exit=0` and no `recipients-*` reason (it keeps only `run: mode=` lines, never `send:`); the maintainer reads `send: recipients=data count=<n>` and `sent` in the Friday unit's journal on the server, and every stored address received the digest
 - [human] One live test mail from production `/settings` arrives at every stored address; `ssh ad-ops runs` shows `portal: test_mail=sent recipients=<n>`
 
 **Implementation Note**: phase commit only on the local gate. Rollback: an old wrapper never greps the new lines (the exit
@@ -502,7 +539,10 @@ One reviewed spec group in `tests/e2e/settings.spec.ts` (serial, shared `setting
 - `digest-recipients (risk #1): an invalid list is refused and the typed text stays; a valid list survives a reload` — `a@e2e.invalid, nope` → refusal copy naming `nope`, the input still holds the text; then two addresses → saved, reload shows them normalised.
 - `digest-recipients (risk #1): the test mail reaches every saved address through the SMTP sink, a refused one is reported` — sent: one sink mail with both in `To`, subject „AI Digest — mail testowy”, copy „Przekazano do wysyłki”; then with `SINK_REJECT_ADDRESS` added → partial copy names it.
 - `digest-recipients (risk #1): restoring the server address removes the stored list` — reset → server-state copy after reload.
-- anon: `settings-gate: an anonymous Server Action call for the test mail sends nothing` — reuse the existing gate pattern; the sink stays empty.
+- anon: `settings-gate: an anonymous Server Action POST to /settings sends no test mail` — no existing spec calls a Server
+  Action anonymously (plan review F7): `request.post("/settings", { headers: { "Next-Action": "<any 40-hex id>" }, maxRedirects: 0 })`
+  is answered by the proxy (redirect to `/login?next=…`, never 200 with data) and the sink's mailbox gains no mail;
+  `requireSession` inside the action itself is proven by the Phase 3 unit row, not here.
 
 ### Success Criteria:
 
@@ -566,6 +606,18 @@ inside `settings.db` (personal data, like `share.db` recipients).
 - `To` shows every recipient to every other; acceptable for the owner's own list (owner row below).
 - A typo-but-valid address (`owner@exmaple.invalid`) is stored; the test mail is the owner's way to catch it.
 - Until the reinstall, the Friday record carries no reason for a recipients alert (the alert itself fires).
+
+## Known risks
+
+From the plan review (`reviews/plan-review.md`):
+- Phase 1 is the largest phase (parser move, store, operations, effective read, `send`, CLI, follow-up 11, nine test
+  files). If its agent nears the context limit, the CLI `settings` commands (§ 6) are the part to hand over as a
+  continuation, not a new phase.
+- E2E under `CI=1` retries a failed serial group twice; each attempt sends two test mails, so a third attempt could meet
+  the cap of 5 (`settings.db`, and with it `test_mail_day`, is wiped per run by `engine-seed`). Local runs use no retries
+  and E2E is not a `ci-local` job yet; a cap refusal in a retry reads as a cap failure, not a flake.
+- The test mail has no cross-process in-flight guard (CLI and portal); the cap bounds it and a duplicate test mail is
+  harmless.
 
 ## Autonomous decisions
 
@@ -638,7 +690,7 @@ inside `settings.db` (personal data, like `share.db` recipients).
 
 - [ ] 3.5 [human] Owner confirms the product defaults: test-mail cap 5/day, To (not Bcc), store-fault send to MAIL_TO with alert, partial rejection alerts, DESIGN-GAP copy G1–G3
 - [ ] 3.6 [human] Owner confirms the PRD reading: the portal test mail goes through the portal's SMTP copy and needs a saved list (the portal cannot test MAIL_TO)
-- [ ] 3.7 [visual] Adresy digestu screenshots 1280 and 400 px, light and dark: server default, saved list, validation refusal, sending, sent, partial, failed, cap, SMTP not configured, store unavailable
+- [ ] 3.7 [visual] Adresy digestu screenshots 1280 and 400 px, light and dark: server default, saved list, validation refusal, sending, sent, partial, failed, uncertain, cap, SMTP not configured, store unavailable (scratch root per the Phase 3 note)
 - [ ] 3.8 [reviewer] Card reuses Card/Input/Button/FormMessage; copy matches G1/G2; DESIGN-GAP comments present
 
 ### Phase 4: Wrapper and ops words, runbook, AGENTS and the seam sweep
@@ -657,7 +709,7 @@ inside `settings.db` (personal data, like `share.db` recipients).
 - [ ] 4.7 [reviewer] Seam sweep: wrapper header, ad-ops-root, runbook §§ 7, 15, 16 and AGENTS.md match the code; no address, host name or IP
 - [ ] 4.8 [reviewer] (CI at ship) ci-local ops-check log shows the shellcheck section with no finding and ends ALL PASSED
 - [ ] 4.9 [human] After the verified deploy, reinstall deploy/ per runbook § 15
-- [ ] 4.10 [human] First Friday send after a list is stored: ssh ad-ops runs shows send: recipients=data count=<n> and sent; every address received the digest
+- [ ] 4.10 [human] First Friday send after a list is stored: ssh ad-ops runs shows the friday send step exit 0 with no recipients reason; the server journal shows send: recipients=data count=<n> and sent; every address received the digest
 - [ ] 4.11 [human] One live test mail from production /settings reaches every stored address; ssh ad-ops runs shows portal: test_mail=sent recipients=<n>
 
 ### Phase 5: E2E — recipients and the test mail in the browser
