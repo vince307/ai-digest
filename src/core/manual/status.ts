@@ -125,6 +125,11 @@ export function listRuns(dir: string): RunEntry[] {
   return newest;
 }
 
+/** A request with no state file that waited longer than `NOT_PICKED_UP_MS` (exactly the bound is still pending). */
+export function notPickedUp(e: RunEntry, now: Date): boolean {
+  return !e.hasStateFile && now.getTime() - idEpoch(e.id) * 1000 > NOT_PICKED_UP_MS;
+}
+
 /** Whether a `running` state is older than its kind's worst-case hold (an unreadable kind counts the longer bound). */
 export function runningIsStale(e: RunEntry, now: Date): boolean {
   const since = e.state?.started ?? e.state?.requested ?? idEpoch(e.id);
@@ -141,7 +146,7 @@ function view(dir: string, e: RunEntry, now: Date): ManualRunView {
   const date = (s: number | null) => (s === null ? null : new Date(s * 1000));
   if (!e.hasStateFile) {
     const requested = idEpoch(e.id);
-    const late = now.getTime() - requested * 1000 > NOT_PICKED_UP_MS;
+    const late = notPickedUp(e, now);
     return { id: e.id, kind: e.kind, outcome: late ? "not_picked_up" : "pending", reason: null, requested: date(requested), started: null, ended: null, exit: null, log: null };
   }
   const log = readLog(dir, e.id);

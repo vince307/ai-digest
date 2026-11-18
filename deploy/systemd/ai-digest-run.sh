@@ -6,14 +6,14 @@
 #           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
 #           ok` or a `blogs: 0/N feeds ok` line, a transcripts or summarise `stopped: ` line, a `record=failed`/`count=failed` line (database write),
 #           or a skipped transcripts step; exit 1 from single items is a success (the daily unit has
-#           SuccessExitStatus=1). On `alert=no` it writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600),
+#           SuccessExitStatus=1). It writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600) on `alert=no` and when every reason is advisory (`settings-store`: summarise fell back to the image prompt/model; `pull-stamp`: the daily run finds no pull for over 30 h while the backup timer is enabled; both still alert and exit 2),
 #           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -37,7 +37,7 @@
 #   manual  S-08: one owner-requested engine step (`fetch` or `build-digest`), started by ai-digest-manual.path when the portal
 #           drops an empty request file `$APP_DIR/manual/requests/<kind>.<epoch>-<hex32>` (never opened, read or passed as an
 #           argument; only its NAME is parsed). Intake checks the tree (manual/ and state/ root-owned real dirs, not group/world
-#           writable; requests/ a real dir owned by uid 1000), removes every entry but the picked one (the oldest valid regular
+#           writable; requests/ a real dir owned by uid 1000), removes every entry but the picked one (the newest valid regular
 #           file; directories are never descended: exit 3), then refuses with a state `refused reason=<r>` (stale, cooldown 300 s,
 #           scheduled-run-active, schedule-soon (a timer within 20 min for fetch, 10 min for build-digest), schedule-unknown) or
 #           takes the lock WITHOUT waiting (`flock -n`, no run-active marker) and runs the one step. Every exit path writes a
@@ -151,6 +151,8 @@ MANUAL_KEEP=10
 MANUAL_LOG_LINES=400
 MANUAL_LOG_BYTES=65536
 MANUAL_REQ_RE='^(fetch|build-digest)\.([0-9]{10})-([0-9a-f]{32})$'
+# A request with no state file older than this is an orphan (the portal's NOT_PICKED_UP_MS, deploy/manual-fixtures.ts).
+NOT_PICKED_UP_SECONDS=60
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -445,6 +447,20 @@ PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
   -e AI_DIGEST_MANUAL_DIR=/srv/manual)
 
+# only_advisory_reasons: true when there is no alert reason or every one is in the fixed advisory set.
+only_advisory_reasons() {
+  local r
+  [[ -z "$ALERT_REASONS" ]] && return 0
+  local IFS=,
+  for r in $ALERT_REASONS; do
+    case "$r" in
+      settings-store | pull-stamp) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
 }
@@ -459,6 +475,10 @@ daily_alerts() {
   if ((rc >= 2)); then
     add_reason "$name-exit$rc"
     return 0
+  fi
+  # The settings store fell back to the image prompt/model: found before the rc-1 early return (exit 0 or 1).
+  if [[ "$name" == summarise ]] && grep -qE '^summarise: .* settings=(too_new|unreadable)( |$)' "$OUT_FILE"; then
+    add_reason settings-store
   fi
   ((rc == 1)) || return 0
   case "$name" in
@@ -546,6 +566,10 @@ mode_daily() {
   fi
   step summarise yes no 3600 summarise
   PROXY_VALUE=""
+  # The pull stamp is the home device's; a stale pull mails the owner each morning from 30 h on. No image, no secret.
+  if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
+    stamp_line "$PULL_STAMP" pull_ok 30 ad-backup || add_reason pull-stamp
+  fi
   if [[ -n "$ALERT_REASONS" ]]; then
     echo "run: mode=daily alert=yes reasons=$ALERT_REASONS"
     RUN_ALERT=yes
@@ -555,6 +579,9 @@ mode_daily() {
   else
     echo "run: mode=daily alert=no"
     RUN_ALERT=no
+  fi
+  # The stamp says "the engine ran"; the advisory reasons mail but do not withhold it.
+  if only_advisory_reasons; then
     STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
     printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
     mv -f "$STAMP_TMP" "$APP_DIR/last-daily-ok" || die "stamp move failed"
@@ -772,24 +799,24 @@ timer_line() {
   [[ "$en" == enabled && "$ac" == active ]]
 }
 
-# stamp_line <file> <label> <max hours> <owner>: prints `run: mode=check <label>=<N>h[ stale]|missing|invalid`; returns
+# stamp_line <file> <label> <max hours> <owner>: prints `run: mode=$MODE <label>=<N>h[ stale]|missing|invalid`; returns
 # non-zero unless the file is a regular, non-symlink, one-line epoch owned by <owner> and at most <max hours> old.
 # The daily stamp (written only by mode_daily) is `last-daily-ok`, label daily_ok, 48 h, root.
 stamp_line() {
   local f="$1" label="$2" maxh="$3" owner="$4" line="" now age
   if [[ -L "$f" ]]; then
-    echo "run: mode=check $label=invalid"
+    echo "run: mode=$MODE $label=invalid"
     return 1
   fi
   if [[ ! -e "$f" ]]; then
-    echo "run: mode=check $label=missing"
+    echo "run: mode=$MODE $label=missing"
     return 1
   fi
   if [[ "$DRY_RUN" == 1 ]]; then
     owner="$EUID"
   fi
   if [[ ! -f "$f" || -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
-    echo "run: mode=check $label=invalid"
+    echo "run: mode=$MODE $label=invalid"
     return 1
   fi
   {
@@ -800,15 +827,15 @@ stamp_line() {
   } <"$f"
   now="$(date +%s)"
   if [[ ! "$line" =~ ^[0-9]{1,12}$ ]] || ((line > now + 300)); then
-    echo "run: mode=check $label=invalid"
+    echo "run: mode=$MODE $label=invalid"
     return 1
   fi
   age=$((now - line))
   if ((age > maxh * 3600)); then
-    echo "run: mode=check $label=$((age / 3600))h stale"
+    echo "run: mode=$MODE $label=$((age / 3600))h stale"
     return 1
   fi
-  echo "run: mode=check $label=$((age / 3600))h"
+  echo "run: mode=$MODE $label=$((age / 3600))h"
 }
 
 # portal_line: the portal is watched only once the maintainer enabled its unit (runbook § 16). Prints one line from fixed
@@ -984,6 +1011,44 @@ record_failed_line() {
   return 0
 }
 
+# manual_path_line: `run: mode=check manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path
+# (S-08): each word is the first line of systemctl's own answer, kept only as ^[a-z-]{1,32}$ (else `other`, nothing printed
+# is `unknown`); orphan=yes when manual/requests holds a request NAME (nothing is opened) older than NOT_PICKED_UP_SECONDS
+# (the portal's own bound, deploy/manual-fixtures.ts). Returns non-zero when the unit is enabled but not active, or is not
+# enabled while an orphan waits (an unset-up server with an empty spool stays quiet).
+manual_path_line() {
+  local en ac re orphan=no d="$APP_DIR/manual/requests" p n now
+  en="$(systemctl is-enabled ai-digest-manual.path 2>/dev/null || true)"
+  ac="$(systemctl show -p ActiveState --value ai-digest-manual.path 2>/dev/null || true)"
+  re="$(systemctl show -p Result --value ai-digest-manual.path 2>/dev/null || true)"
+  en="${en%%$'\n'*}"
+  ac="${ac%%$'\n'*}"
+  re="${re%%$'\n'*}"
+  for p in en ac re; do
+    n="${!p}"
+    if [[ -z "$n" ]]; then
+      printf -v "$p" '%s' unknown
+    elif [[ ! "$n" =~ ^[a-z-]{1,32}$ ]]; then
+      printf -v "$p" '%s' other
+    fi
+  done
+  if [[ -d "$d" && ! -L "$d" ]]; then
+    now="$(date +%s)"
+    while IFS= read -r -d '' p; do
+      n="${p##*/}"
+      if [[ -f "$p" && ! -L "$p" && "$n" =~ $MANUAL_REQ_RE ]] && ((now - 10#${BASH_REMATCH[2]} > NOT_PICKED_UP_SECONDS)); then
+        orphan=yes
+      fi
+    done < <(find -P "$d" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+  fi
+  echo "run: mode=check manual_path=$en active=$ac result=$re orphan=$orphan"
+  if [[ "$en" == enabled ]]; then
+    [[ "$ac" == active ]]
+  else
+    [[ "$orphan" != yes ]]
+  fi
+}
+
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
 # about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
@@ -1022,6 +1087,7 @@ mode_check() {
       echo "run: mode=check backup=not-enabled"
     fi
   fi
+  manual_path_line || check_fail manual-path
   portal_line || check_fail portal
   [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
   [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
@@ -1260,7 +1326,7 @@ mode_manual() {
     fi
   done < <(find -P "$req" -mindepth 1 -maxdepth 1 -print0)
   for ((i = 0; i < ${#vids[@]}; i++)); do
-    if [[ -z "$best" ]] || [[ "${vids[i]}" < "${vids[best]}" ]]; then
+    if [[ -z "$best" ]] || [[ "${vids[i]}" > "${vids[best]}" ]]; then
       best="$i"
     fi
   done

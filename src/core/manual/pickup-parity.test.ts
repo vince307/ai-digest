@@ -41,14 +41,14 @@ describe("test-side fake pickup equals the wrapper's grammar", () => {
     );
   });
 
-  it("picks the oldest request and removes the others with no state", () => {
+  it("picks the newest request and removes the others with no state", () => {
     const old = `${at - 5}-${HEX}`;
     const young = `${at}-${"f".repeat(32)}`;
     writeFileSync(join(dir, "requests", `build-digest.${young}`), "");
     writeFileSync(join(dir, "requests", `fetch.${old}`), "");
-    expect(pickup(dir, { outcome: "partial", now: at })).toBe(old);
+    expect(pickup(dir, { outcome: "partial", now: at })).toBe(young);
     expect(readdirSync(join(dir, "requests"))).toEqual([]);
-    expect(readdirSync(join(dir, "state")).sort()).toEqual([`${old}.log`, `${old}.state`]);
+    expect(readdirSync(join(dir, "state")).sort()).toEqual([`${young}.log`, `${young}.state`]);
   });
 
   it("a refusal writes a refused state and no log", () => {

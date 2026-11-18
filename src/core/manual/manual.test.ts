@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { REQUEST_NAME } from "../../../deploy/manual-fixtures";
+import { NOT_PICKED_UP_SECONDS, REQUEST_NAME } from "../../../deploy/manual-fixtures";
 import { stateLine } from "../../../tests/e2e/support/manual-pickup";
 import { resetPortalLog } from "../portal/log";
 import { manualDir, NOT_PICKED_UP_MS, RUNNING_STALE_MS } from "./config";
@@ -81,6 +81,20 @@ describe("requestManualRun", () => {
     request("fetch", at - 5);
     expect(requestManualRun(env, "build-digest", NOW, { log })).toEqual({ ok: false, reason: "busy" });
     expect(readdirSync(join(dir, "requests"))).toHaveLength(1);
+  });
+
+  it("an unpicked request older than 60 s does not block (61 s ok, a second file); 60 s and 59 s stay busy", () => {
+    request("fetch", at - NOT_PICKED_UP_MS / 1000);
+    expect(requestManualRun(env, "fetch", NOW)).toEqual({ ok: false, reason: "busy" });
+    rmSync(join(dir, "requests"), { recursive: true });
+    mkdirSync(join(dir, "requests"));
+    request("fetch", at - NOT_PICKED_UP_MS / 1000 + 1);
+    expect(requestManualRun(env, "fetch", NOW)).toEqual({ ok: false, reason: "busy" });
+    rmSync(join(dir, "requests"), { recursive: true });
+    mkdirSync(join(dir, "requests"));
+    request("fetch", at - NOT_PICKED_UP_MS / 1000 - 1);
+    expect(requestManualRun(env, "fetch", NOW).ok).toBe(true);
+    expect(readdirSync(join(dir, "requests"))).toHaveLength(2);
   });
 
   it("is busy while a non-stale running state exists, free once it is stale", () => {
@@ -182,6 +196,10 @@ describe("readManualStatus", () => {
     expect(RUNNING_STALE_MS["build-digest"]).toBeLessThan(RUNNING_STALE_MS.fetch);
     expect(RUNNING_STALE_MS).toEqual({ fetch: 1_200_000, "build-digest": 600_000 });
     expect(NOT_PICKED_UP_MS).toBe(60_000);
+  });
+
+  it("NOT_PICKED_UP_MS is the shared fixture's seconds bound", () => {
+    expect(NOT_PICKED_UP_MS).toBe(NOT_PICKED_UP_SECONDS * 1000);
   });
 
   it("reads done, partial, failed and refused with reason, times and exit", () => {

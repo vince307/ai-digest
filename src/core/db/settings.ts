@@ -26,7 +26,8 @@ export interface Version {
 }
 
 export type SettingsState =
-  | { state: "absent" | "too_new" | "unreadable" }
+  | { state: "absent" }
+  | { state: "too_new" | "unreadable"; fault: unknown }
   | {
       state: "ok";
       model: string;
@@ -105,7 +106,7 @@ export function readSettingsState(env: Env): SettingsState {
   try {
     db = handle(path);
   } catch (e) {
-    return { state: (e as { code?: unknown } | null)?.code === "DB_TOO_NEW" ? "too_new" : "unreadable" };
+    return { state: (e as { code?: unknown } | null)?.code === "DB_TOO_NEW" ? "too_new" : "unreadable", fault: e };
   }
   try {
     const rows = db.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
@@ -123,8 +124,8 @@ export function readSettingsState(env: Env): SettingsState {
       active: { summarise: pointer(map.get("active_summarise")), "summarise-post": pointer(map.get("active_summarise_post")) },
       versions,
     };
-  } catch {
-    return { state: "unreadable" };
+  } catch (e) {
+    return { state: "unreadable", fault: e };
   }
 }
 

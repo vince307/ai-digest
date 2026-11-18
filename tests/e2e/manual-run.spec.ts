@@ -133,16 +133,41 @@ test("manual-run-state-visible: every refusal reason the root can give shows its
   }
 });
 
-test("manual-run-state-visible: a request nobody picks up in time reads „Serwer nie podjął żądania.” and blocks a second one", async ({
+test("manual-run-state-visible: a request nobody picks up in time reads „Serwer nie podjął żądania.” and does not block a second one", async ({
   page,
 }) => {
   const old = Math.floor(Date.now() / 1000) - 600;
   writeFileSync(join(SPOOL, "requests", `fetch.${old}-${"a".repeat(32)}`), "");
   await page.reload();
   await expect(statusLine(page)).toHaveText("Serwer nie podjął żądania.");
-  await expect(fetchButton(page)).toBeDisabled();
-  await expect(buildButton(page)).toBeDisabled();
+  await expect(fetchButton(page)).toBeEnabled();
+  await expect(buildButton(page)).toBeEnabled();
   expect(requests()).toHaveLength(1);
+});
+
+// Risk: manual-run-way-out (OB-189) — an unserved request must never leave the owner stuck: a second click is accepted
+// after the 60 s bound and the (fake) pickup serves the newest request, dropping the orphan.
+test("manual-run-way-out (OB-189): an orphaned request does not block; a second click is served newest-first", async ({
+  page,
+}) => {
+  const old = Math.floor(Date.now() / 1000) - 600;
+  const orphan = `fetch.${old}-${"a".repeat(32)}`;
+  writeFileSync(join(SPOOL, "requests", orphan), "");
+  await page.reload();
+  await expect(statusLine(page)).toHaveText("Serwer nie podjął żądania.");
+  await expect(fetchButton(page)).toBeEnabled();
+
+  await fetchButton(page).click();
+  await expect(statusLine(page)).toHaveText("Czeka na serwer");
+  expect(requests()).toHaveLength(2);
+
+  const picked = pickup(SPOOL, { outcome: "done" });
+  expect(picked).not.toBeNull();
+  expect(picked).not.toBe(orphan.slice(orphan.indexOf(".") + 1));
+  await expect(statusLine(page)).toHaveText(/^Zakończono · /, { timeout: 10_000 });
+  expect(requests()).not.toContain(orphan);
+  await expect(fetchButton(page)).toBeEnabled();
+  await expect(buildButton(page)).toBeEnabled();
 });
 
 // Last: the marker disables the buttons of every other spec in the shared root; the hooks clear it.

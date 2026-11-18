@@ -114,3 +114,125 @@ export const LOG_MAX_BYTES = 65536;
 export const truncationLine = (lines: number): string => `log: truncated lines=${lines}`;
 export const logStartLine = (kind: Kind, logId: string): string => `run: mode=manual kind=${kind} id=${logId} start`;
 export const logEndLine = (kind: Kind, logId: string, exit: number): string => `run: mode=manual kind=${kind} id=${logId} exit=${exit}`;
+
+/** A request with no state file older than this is an orphan: the portal stops waiting for it (`NOT_PICKED_UP_MS`). */
+export const NOT_PICKED_UP_SECONDS = 60;
+
+/**
+ * The state of `ai-digest-manual.path` as the Friday check (`run: mode=check manual_path=…`) and `ad-ops status`
+ * (`manual_path*` keys) report it, one table for both parsers. `enabled`/`active`/`result` are what systemctl prints (an
+ * empty `enabled` = it printed nothing); `spool` is the state of `manual/requests`: `none` = no `manual/` at all, `empty`,
+ * `fresh` = a request younger than `NOT_PICKED_UP_SECONDS`, `orphan` = one older than that. A word is `^[a-z-]{1,32}$`,
+ * else `other`; nothing printed is `unknown`. `alarm` is the check's verdict (`manual-path` in the reasons).
+ */
+export interface ManualPathFixture {
+  name: string;
+  enabled: string;
+  active: string;
+  result: string;
+  spool: "none" | "empty" | "fresh" | "orphan";
+  words: { path: string; active: string; result: string; orphan: "yes" | "no" };
+  alarm: boolean;
+}
+
+export const MANUAL_PATH_FIXTURES: readonly ManualPathFixture[] = [
+  {
+    name: "enabled and active",
+    enabled: "enabled",
+    active: "active",
+    result: "success",
+    spool: "empty",
+    words: { path: "enabled", active: "active", result: "success", orphan: "no" },
+    alarm: false,
+  },
+  {
+    name: "enabled, inactive after the trigger limit",
+    enabled: "enabled",
+    active: "inactive",
+    result: "trigger-limit-hit",
+    spool: "empty",
+    words: { path: "enabled", active: "inactive", result: "trigger-limit-hit", orphan: "no" },
+    alarm: true,
+  },
+  {
+    name: "enabled and failed",
+    enabled: "enabled",
+    active: "failed",
+    result: "exit-code",
+    spool: "empty",
+    words: { path: "enabled", active: "failed", result: "exit-code", orphan: "no" },
+    alarm: true,
+  },
+  {
+    name: "enabled and active with a fresh request",
+    enabled: "enabled",
+    active: "active",
+    result: "success",
+    spool: "fresh",
+    words: { path: "enabled", active: "active", result: "success", orphan: "no" },
+    alarm: false,
+  },
+  {
+    name: "enabled and active with an orphan (the unit will serve it)",
+    enabled: "enabled",
+    active: "active",
+    result: "success",
+    spool: "orphan",
+    words: { path: "enabled", active: "active", result: "success", orphan: "yes" },
+    alarm: false,
+  },
+  {
+    name: "not enabled, empty spool (before the setup step)",
+    enabled: "disabled",
+    active: "inactive",
+    result: "success",
+    spool: "empty",
+    words: { path: "disabled", active: "inactive", result: "success", orphan: "no" },
+    alarm: false,
+  },
+  {
+    name: "not enabled, a fresh request is no orphan yet",
+    enabled: "disabled",
+    active: "inactive",
+    result: "success",
+    spool: "fresh",
+    words: { path: "disabled", active: "inactive", result: "success", orphan: "no" },
+    alarm: false,
+  },
+  {
+    name: "not enabled and an orphan sits in requests/",
+    enabled: "disabled",
+    active: "inactive",
+    result: "success",
+    spool: "orphan",
+    words: { path: "disabled", active: "inactive", result: "success", orphan: "yes" },
+    alarm: true,
+  },
+  {
+    name: "no manual/ directory at all",
+    enabled: "disabled",
+    active: "inactive",
+    result: "success",
+    spool: "none",
+    words: { path: "disabled", active: "inactive", result: "success", orphan: "no" },
+    alarm: false,
+  },
+  {
+    name: "unit not found: systemctl prints nothing",
+    enabled: "",
+    active: "",
+    result: "",
+    spool: "none",
+    words: { path: "unknown", active: "unknown", result: "unknown", orphan: "no" },
+    alarm: false,
+  },
+  {
+    name: "planted values never survive",
+    enabled: "$(id)",
+    active: "active;id",
+    result: "Success\nextra",
+    spool: "none",
+    words: { path: "other", active: "other", result: "other", orphan: "no" },
+    alarm: false,
+  },
+];

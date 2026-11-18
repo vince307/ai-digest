@@ -121,7 +121,7 @@ describe("faults", () => {
     expect(setModel(env, "claude-opus-5-5", at(0))).toMatchObject(failed);
     expect(resetPromptToDefault(env, "summarise", at(0))).toMatchObject(failed);
     expect(restorePromptVersion(env, "summarise", 1, at(0))).toMatchObject(failed);
-    expect(readSettingsState(env)).toEqual({ state: "too_new" });
+    expect(readSettingsState(env)).toMatchObject({ state: "too_new" });
   });
 
   it("a write with no engine root configured fails, it does not throw", () => {

@@ -66,17 +66,20 @@ describe("copy map", () => {
 });
 
 describe("actionsDisabled", () => {
-  it.each(["pending", "not_picked_up", "running"] as const)("is true for %s", (o) => {
+  it.each(["pending", "running"] as const)("is true for %s", (o) => {
     expect(actionsDisabled(status(run(o)))).toBe(true);
   });
   it("is true for a fresh scheduled run and when not installed", () => {
     expect(actionsDisabled(status(null, { scheduled: { mode: "daily", at: "07:00" } }))).toBe(true);
     expect(actionsDisabled(status(null, { installed: false }))).toBe(true);
   });
-  it.each(["done", "partial", "failed", "refused", "unknown"] as const)("is false for %s and idle", (o) => {
-    expect(actionsDisabled(status(run(o)))).toBe(false);
-    expect(actionsDisabled(status(null))).toBe(false);
-  });
+  it.each(["not_picked_up", "done", "partial", "failed", "refused", "unknown"] as const)(
+    "is false for %s and idle",
+    (o) => {
+      expect(actionsDisabled(status(run(o)))).toBe(false);
+      expect(actionsDisabled(status(null))).toBe(false);
+    },
+  );
 });
 
 describe("isNonTerminal", () => {

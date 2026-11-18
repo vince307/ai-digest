@@ -19,11 +19,22 @@ export function resetPortalLog(): void {
   seen.clear();
 }
 
-/** `<name> <code>` of an error: the name and a well-formed code only, never the message. */
-export function describeDbError(e: unknown): string {
+function describeOne(e: unknown): { text: string; coded: boolean; generic: boolean } {
   const name = e instanceof Error && NAME.test(e.name) ? e.name : "Error";
   const code = (e as { code?: unknown } | null)?.code;
-  return typeof code === "string" && CODE.test(code) ? `${name} ${code}` : name;
+  const coded = typeof code === "string" && CODE.test(code);
+  return { text: coded ? `${name} ${code}` : name, coded, generic: name === "Error" };
+}
+
+/**
+ * `<name> <code>` of an error: the name and a well-formed code only, never the message. A generic wrapper (name exactly
+ * `Error`, no valid code, an `Error` cause) is described by its cause, one level only.
+ */
+export function describeDbError(e: unknown): string {
+  const top = describeOne(e);
+  const cause = e instanceof Error ? e.cause : undefined;
+  if (top.generic && !top.coded && cause instanceof Error) return describeOne(cause).text;
+  return top.text;
 }
 
 /** One `portal: <event> [detail] [| tail]` line on stderr, the same key at most once per 60 s per process (`dedup: false` for an event line: every call logs, no key is stored). Never throws. */

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { StoreFault } from "../chat/guards";
 import { describeDbError, logConfigProblems, portalLog, resetPortalLog, seenSize } from "./log";
 
 let lines: string[];
@@ -19,6 +20,24 @@ describe("describeDbError", () => {
   it("drops a code that is not UPPER_SNAKE, and a non-error", () => {
     expect(describeDbError(Object.assign(new Error("x"), { code: "bad code=secret" }))).toBe("Error");
     expect(describeDbError("string secret")).toBe("Error");
+  });
+});
+
+describe("describeDbError cause identity", () => {
+  const sqlite = (code: string) => Object.assign(new Error("x"), { name: "SqliteError", code });
+  it("a StoreFault logs its cause's name and code", () => {
+    expect(describeDbError(new StoreFault("usage", sqlite("SQLITE_BUSY")))).toBe("SqliteError SQLITE_BUSY");
+  });
+  it("never shows a URL in the cause message, and a non-Error cause stays Error", () => {
+    const cause = Object.assign(new Error("https://secret.example/x"), { name: "SqliteError", code: "SQLITE_BUSY" });
+    expect(describeDbError(new StoreFault("usage", cause))).not.toContain("secret");
+    expect(describeDbError(new StoreFault("usage", "boom"))).toBe("Error");
+  });
+  it("a coded top error keeps its own code, a specific top name keeps its name, one level only", () => {
+    expect(describeDbError(Object.assign(new Error("m", { cause: sqlite("SQLITE_BUSY") }), { code: "MIGRATION_FAILED" }))).toBe("Error MIGRATION_FAILED");
+    expect(describeDbError(new TypeError("fetch failed", { cause: sqlite("SQLITE_BUSY") }))).toBe("TypeError");
+    const deep = new StoreFault("usage", new Error("mid", { cause: sqlite("SQLITE_BUSY") }));
+    expect(describeDbError(deep)).toBe("Error");
   });
 });
 

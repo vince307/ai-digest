@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { portalLog, type LogDeps } from "../portal/log";
 import { runActiveMarker } from "../status/run-active";
 import { manualDir, MANUAL_KINDS, type ManualKind } from "./config";
-import { listRuns, runningIsStale } from "./status";
+import { listRuns, notPickedUp, runningIsStale } from "./status";
 
 export type RequestResult =
   | { ok: true; id: string }
@@ -49,7 +49,7 @@ export function requestManualRun(
   } catch {
     return finish({ ok: false, reason: "io" });
   }
-  if (runs.some((r) => (r.requestPresent && !r.hasStateFile) || (r.state?.state === "running" && !runningIsStale(r, now)))) return finish({ ok: false, reason: "busy" });
+  if (runs.some((r) => (r.requestPresent && !r.hasStateFile && !notPickedUp(r, now)) || (r.state?.state === "running" && !runningIsStale(r, now)))) return finish({ ok: false, reason: "busy" });
   if (runActiveMarker(env, now, deps.log) !== null) return finish({ ok: false, reason: "scheduled" });
   const epoch = Math.floor(now.getTime() / 1000);
   const hex = deps.randomHex ?? (() => randomBytes(16).toString("hex"));

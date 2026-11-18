@@ -22,6 +22,8 @@ import { runBackup } from "../../src/core/run-backup";
 import {
   ID_EXAMPLE,
   LOG_MAX_BYTES,
+  MANUAL_PATH_FIXTURES,
+  NOT_PICKED_UP_SECONDS,
   REASONS,
   REQUEST_NAME,
   STATES,
@@ -147,11 +149,13 @@ beforeAll(() => {
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
       // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
       'case "$1" in',
-      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
+      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
       '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
       '    case "$*" in',
+      // the manual path unit: STUB_MP_ACTIVE / STUB_MP_RESULT (set but empty = systemctl printed nothing)
+      '      *ai-digest-manual.path*) case "$*" in *ActiveState*) echo "${STUB_MP_ACTIVE-inactive}" ;; *Result*) echo "${STUB_MP_RESULT-success}" ;; esac ;;',
       // systemd 255 (the server, 2026-11-17) ignores --timestamp=unix for show -P: it prints a calendar date
       '      *NextElapseUSecRealtime*) echo "Wed 2026-11-18 04:00:00 UTC" ;;',
       '      *ActiveState*) echo "${STUB_SHOW_ACTIVE-failed}" ;;',
@@ -2393,12 +2397,13 @@ describe("ai-digest-run manual (a request name in, one engine step or one refusa
     }
   });
 
-  it("two valid names: the oldest runs, the other is removed with no state file and counted in one summary line", () => {
+  it("two valid names: the newest runs, the older is removed with no state file and counted in one summary line", () => {
     const old = request("fetch", NOW - 5, "a".repeat(32));
     const newer = request("build-digest", NOW - 1, "b".repeat(32));
-    const r = wrap(["manual"], env("fetch", old));
-    expect(r.steps).toEqual(["fetch"]);
-    expect(existsSync(join(state(), `${newer}.state`))).toBe(false);
+    const r = wrap(["manual"], env("build-digest", newer));
+    expect(r.steps).toEqual(["build-digest"]);
+    expect(existsSync(join(state(), `${old}.state`))).toBe(false);
+    expect(stateOf(newer)).toContain("state=done");
     expect(readdirSync(requests())).toEqual([]);
     expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=manual removed="))).toEqual([
       "run: mode=manual removed=1 invalid=0 duplicate=1",
@@ -2648,5 +2653,134 @@ describe("ai-digest-run manual (a request name in, one engine step or one refusa
     const r = wrap(["manual"], env());
     expect(r.record).toBeUndefined();
     expect(r.log).not.toContain("STEP record-run");
+  });
+});
+
+describe("ai-digest-run daily: settings-store and pull-stamp alarms", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const stampFile = () => join(appDir, "last-daily-ok");
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const summarise = (exit: string, header: string, extra = "") => ({
+    STUB_EPOCH: String(NOW),
+    STUB_EXIT_summarise: exit,
+    STUB_OUT_summarise: `${header}\n${extra}`,
+  });
+  const H = (w: string) => `summarise: 3 waiting model=m prompt=image/abcd1234 post_prompt=image/abcd1234 settings=${w}`;
+  function pull(ageHours: number) {
+    mkdirSync(join(dir, "pull"), { recursive: true });
+    const f = join(dir, "pull", "last-pull");
+    writeFileSync(f, `${NOW - ageHours * HOUR}\n`);
+    chmodSync(f, 0o600);
+  }
+  const on = { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "enabled" };
+
+  it("settings=too_new with exit 0 alerts settings-store, exit 2, stamp still written, record carries the token", () => {
+    const r = wrap(["daily"], summarise("0", H("too_new")));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=settings-store");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(true);
+    expect(r.record).toContain("settings-store");
+  });
+
+  it("settings=unreadable with exit 1 and a stopped: line: both reasons, exit 2, stamp withheld", () => {
+    const r = wrap(["daily"], summarise("1", H("unreadable"), "stopped: 3 failures in a row not_tried=4\n"));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=settings-store,summarise-stopped");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it.each(["ok", "absent"])("settings=%s is quiet", (w) => {
+    const r = wrap(["daily"], summarise("0", H(w)));
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(r.code).toBe(0);
+  });
+
+  it("backup timer enabled, pull stamp 31 h: stale line, pull-stamp, exit 2, stamp written", () => {
+    pull(31);
+    const r = wrap(["daily"], on);
+    expect(r.out).toContain("run: mode=daily pull_ok=31h stale\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=pull-stamp");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(true);
+  });
+
+  it("pull stamp 29 h is quiet; a missing one alerts", () => {
+    pull(29);
+    const a = wrap(["daily"], on);
+    expect(a.out).toContain("run: mode=daily pull_ok=29h\n");
+    expect(alertLine(a)).toBe("run: mode=daily alert=no");
+    rmSync(join(dir, "pull"), { recursive: true, force: true });
+    const b = wrap(["daily"], on);
+    expect(b.out).toContain("run: mode=daily pull_ok=missing\n");
+    expect(alertLine(b)).toBe("run: mode=daily alert=yes reasons=pull-stamp");
+  });
+
+  it("backup timer not enabled: no pull_ok line, no reason", () => {
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW) });
+    expect(r.out).not.toContain("pull_ok");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("an advisory reason next to a real one withholds the stamp", () => {
+    pull(31);
+    const r = wrap(["daily"], { ...on, STUB_EXIT_fetch: "2" });
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=fetch-exit2,pull-stamp");
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("check mode keeps printing mode=check for the pull stamp", () => {
+    pull(2);
+    mkdirSync(appDir, { recursive: true });
+    writeFileSync(join(appDir, "last-backup-ok"), `${NOW - HOUR}\n`, { mode: 0o600 });
+    writeFileSync(stampFile(), `${NOW - HOUR}\n`, { mode: 0o600 });
+    const r = wrap(["check"], on);
+    expect(r.out).toContain("run: mode=check pull_ok=2h\n");
+  });
+});
+
+describe("ai-digest-run check: the manual path unit (fixture table shared with ad-ops status)", () => {
+  const NOW = 1700000000;
+  const checkReasons = (r: ReturnType<typeof wrap>) => /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+  const name = (age: number) => `fetch.${NOW - age}-0123456789abcdef0123456789abcdef`;
+
+  function spool(kind: string) {
+    if (kind === "none") return;
+    const req = join(appDir, "manual", "requests");
+    mkdirSync(req, { recursive: true });
+    if (kind === "fresh") writeFileSync(join(req, name(NOT_PICKED_UP_SECONDS - 10)), "");
+    if (kind === "orphan") writeFileSync(join(req, name(NOT_PICKED_UP_SECONDS + 1)), "");
+  }
+  function fresh() {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  }
+
+  it.each(MANUAL_PATH_FIXTURES)("$name", (fx) => {
+    fresh();
+    spool(fx.spool);
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW), STUB_MP_ENABLED: fx.enabled, STUB_MP_ACTIVE: fx.active, STUB_MP_RESULT: fx.result });
+    const w = fx.words;
+    expect(r.out).toContain(`run: mode=check manual_path=${w.path} active=${w.active} result=${w.result} orphan=${w.orphan}\n`);
+    expect(checkReasons(r).includes("manual-path")).toBe(fx.alarm);
+    expect(r.code).toBe(fx.alarm ? 1 : 0);
+  });
+
+  it("an orphan exactly at the bound is no orphan yet", () => {
+    fresh();
+    mkdirSync(join(appDir, "manual", "requests"), { recursive: true });
+    writeFileSync(join(appDir, "manual", "requests", name(NOT_PICKED_UP_SECONDS)), "");
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW) });
+    expect(r.out).toContain("orphan=no\n");
+  });
+
+  it("a name that is not a request never counts as an orphan", () => {
+    fresh();
+    mkdirSync(join(appDir, "manual", "requests"), { recursive: true });
+    writeFileSync(join(appDir, "manual", "requests", "fetch.1600000000-nothex"), "");
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW) });
+    expect(r.out).toContain("orphan=no\n");
+    expect(checkReasons(r)).toEqual([]);
   });
 });
