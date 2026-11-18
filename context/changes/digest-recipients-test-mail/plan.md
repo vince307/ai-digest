@@ -662,7 +662,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 1.5 [reviewer] No address in any output, tail or snapshot; MAIL_TO still required; notify-failure and check-mail unchanged
+- [x] 1.5 [reviewer] No address in any output, tail or snapshot; MAIL_TO still required; notify-failure and check-mail unchanged — impl-review 2026-11-18
 
 ### Phase 2: Test-mail operation, cap and CLI
 
@@ -675,7 +675,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 2.5 [reviewer] Test mail is Polish, names its source, carries no server value; rejected addresses never logged
+- [x] 2.5 [reviewer] Test mail is Polish, names its source, carries no server value; rejected addresses never logged — impl-review 2026-11-18
 
 ### Phase 3: `/settings` card „Adresy digestu” and Server Actions
 
@@ -691,7 +691,7 @@ From the plan review (`reviews/plan-review.md`):
 - [ ] 3.5 [human] Owner confirms the product defaults: test-mail cap 5/day, To (not Bcc), store-fault send to MAIL_TO with alert, partial rejection alerts, DESIGN-GAP copy G1–G3
 - [ ] 3.6 [human] Owner confirms the PRD reading: the portal test mail goes through the portal's SMTP copy and needs a saved list (the portal cannot test MAIL_TO)
 - [ ] 3.7 [visual] Adresy digestu screenshots 1280 and 400 px, light and dark: server default, saved list, validation refusal, sending, sent, partial, failed, uncertain, cap, SMTP not configured, store unavailable (scratch root per the Phase 3 note)
-- [ ] 3.8 [reviewer] Card reuses Card/Input/Button/FormMessage; copy matches G1/G2; DESIGN-GAP comments present
+- [x] 3.8 [reviewer] Card reuses Card/Input/Button/FormMessage; copy matches G1/G2; DESIGN-GAP comments present — impl-review 2026-11-18
 
 ### Phase 4: Wrapper and ops words, runbook, AGENTS and the seam sweep
 
@@ -706,7 +706,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 4.7 [reviewer] Seam sweep: wrapper header, ad-ops-root, runbook §§ 7, 15, 16 and AGENTS.md match the code; no address, host name or IP
+- [x] 4.7 [reviewer] Seam sweep: wrapper header, ad-ops-root, runbook §§ 7, 15, 16 and AGENTS.md match the code; no address, host name or IP — impl-review 2026-11-18
 - [ ] 4.8 [reviewer] (CI at ship) ci-local ops-check log shows the shellcheck section with no finding and ends ALL PASSED
 - [ ] 4.9 [human] After the verified deploy, reinstall deploy/ per runbook § 15
 - [ ] 4.10 [human] First Friday send after a list is stored: ssh ad-ops runs shows the friday send step exit 0 with no recipients reason; the server journal shows send: recipients=data count=<n> and sent; every address received the digest
@@ -723,4 +723,4 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 5.5 [reviewer] Specs follow e2e-quality-rules; the serial group restores the server default at its end
+- [x] 5.5 [reviewer] Specs follow e2e-quality-rules; the serial group restores the server default at its end — impl-review 2026-11-18
