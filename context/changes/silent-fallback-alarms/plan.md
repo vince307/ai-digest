@@ -617,11 +617,11 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 2.1 Dry-run rows for settings-store (exit 0, exit 1), pull-stamp (31 h, missing), quiet states and the stamp rule written first, seen red, green after
-- [ ] 2.2 Check output byte-identical: existing mode_check stamp rows green without edits
-- [ ] 2.3 Deliberate breaks: grep after the rc-1 return, stamp only on alert=no, every reason advisory, mode=check hard-coded — each red then restored
-- [ ] 2.4 Shellcheck v0.11.0 over the shell files clean
-- [ ] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 2.1 Dry-run rows for settings-store (exit 0, exit 1), pull-stamp (31 h, missing), quiet states and the stamp rule written first, seen red, green after
+- [x] 2.2 Check output byte-identical: existing mode_check stamp rows green without edits
+- [x] 2.3 Deliberate breaks: grep after the rc-1 return, stamp only on alert=no, every reason advisory, mode=check hard-coded — each red then restored
+- [x] 2.4 Shellcheck v0.11.0 over the shell files clean
+- [x] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
 
 #### Manual
 

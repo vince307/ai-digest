@@ -6,7 +6,7 @@
 #           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
 #           ok` or a `blogs: 0/N feeds ok` line, a transcripts or summarise `stopped: ` line, a `record=failed`/`count=failed` line (database write),
 #           or a skipped transcripts step; exit 1 from single items is a success (the daily unit has
-#           SuccessExitStatus=1). On `alert=no` it writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600),
+#           SuccessExitStatus=1). It writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600) on `alert=no` and when every reason is advisory (`settings-store`: summarise fell back to the image prompt/model; `pull-stamp`: the daily run finds no pull for over 30 h while the backup timer is enabled; both still alert and exit 2),
 #           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s
@@ -445,6 +445,20 @@ PORTAL_FLAGS=(--pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m
   -e CLAUDE_CONFIG_DIR=/home/node/.claude -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
   -e AI_DIGEST_MANUAL_DIR=/srv/manual)
 
+# only_advisory_reasons: true when there is no alert reason or every one is in the fixed advisory set.
+only_advisory_reasons() {
+  local r
+  [[ -z "$ALERT_REASONS" ]] && return 0
+  local IFS=,
+  for r in $ALERT_REASONS; do
+    case "$r" in
+      settings-store | pull-stamp) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+
 add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
 }
@@ -459,6 +473,10 @@ daily_alerts() {
   if ((rc >= 2)); then
     add_reason "$name-exit$rc"
     return 0
+  fi
+  # The settings store fell back to the image prompt/model: found before the rc-1 early return (exit 0 or 1).
+  if [[ "$name" == summarise ]] && grep -qE '^summarise: .* settings=(too_new|unreadable)( |$)' "$OUT_FILE"; then
+    add_reason settings-store
   fi
   ((rc == 1)) || return 0
   case "$name" in
@@ -546,6 +564,10 @@ mode_daily() {
   fi
   step summarise yes no 3600 summarise
   PROXY_VALUE=""
+  # The pull stamp is the home device's; a stale pull mails the owner each morning from 30 h on. No image, no secret.
+  if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
+    stamp_line "$PULL_STAMP" pull_ok 30 ad-backup || add_reason pull-stamp
+  fi
   if [[ -n "$ALERT_REASONS" ]]; then
     echo "run: mode=daily alert=yes reasons=$ALERT_REASONS"
     RUN_ALERT=yes
@@ -555,6 +577,9 @@ mode_daily() {
   else
     echo "run: mode=daily alert=no"
     RUN_ALERT=no
+  fi
+  # The stamp says "the engine ran"; the advisory reasons mail but do not withhold it.
+  if only_advisory_reasons; then
     STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
     printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
     mv -f "$STAMP_TMP" "$APP_DIR/last-daily-ok" || die "stamp move failed"
@@ -772,24 +797,24 @@ timer_line() {
   [[ "$en" == enabled && "$ac" == active ]]
 }
 
-# stamp_line <file> <label> <max hours> <owner>: prints `run: mode=check <label>=<N>h[ stale]|missing|invalid`; returns
+# stamp_line <file> <label> <max hours> <owner>: prints `run: mode=$MODE <label>=<N>h[ stale]|missing|invalid`; returns
 # non-zero unless the file is a regular, non-symlink, one-line epoch owned by <owner> and at most <max hours> old.
 # The daily stamp (written only by mode_daily) is `last-daily-ok`, label daily_ok, 48 h, root.
 stamp_line() {
   local f="$1" label="$2" maxh="$3" owner="$4" line="" now age
   if [[ -L "$f" ]]; then
-    echo "run: mode=check $label=invalid"
+    echo "run: mode=$MODE $label=invalid"
     return 1
   fi
   if [[ ! -e "$f" ]]; then
-    echo "run: mode=check $label=missing"
+    echo "run: mode=$MODE $label=missing"
     return 1
   fi
   if [[ "$DRY_RUN" == 1 ]]; then
     owner="$EUID"
   fi
   if [[ ! -f "$f" || -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
-    echo "run: mode=check $label=invalid"
+    echo "run: mode=$MODE $label=invalid"
     return 1
   fi
   {
@@ -800,15 +825,15 @@ stamp_line() {
   } <"$f"
   now="$(date +%s)"
   if [[ ! "$line" =~ ^[0-9]{1,12}$ ]] || ((line > now + 300)); then
-    echo "run: mode=check $label=invalid"
+    echo "run: mode=$MODE $label=invalid"
     return 1
   fi
   age=$((now - line))
   if ((age > maxh * 3600)); then
-    echo "run: mode=check $label=$((age / 3600))h stale"
+    echo "run: mode=$MODE $label=$((age / 3600))h stale"
     return 1
   fi
-  echo "run: mode=check $label=$((age / 3600))h"
+  echo "run: mode=$MODE $label=$((age / 3600))h"
 }
 
 # portal_line: the portal is watched only once the maintainer enabled its unit (runbook § 16). Prints one line from fixed

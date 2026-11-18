@@ -2650,3 +2650,86 @@ describe("ai-digest-run manual (a request name in, one engine step or one refusa
     expect(r.log).not.toContain("STEP record-run");
   });
 });
+
+describe("ai-digest-run daily: settings-store and pull-stamp alarms", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const stampFile = () => join(appDir, "last-daily-ok");
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const summarise = (exit: string, header: string, extra = "") => ({
+    STUB_EPOCH: String(NOW),
+    STUB_EXIT_summarise: exit,
+    STUB_OUT_summarise: `${header}\n${extra}`,
+  });
+  const H = (w: string) => `summarise: 3 waiting model=m prompt=image/abcd1234 post_prompt=image/abcd1234 settings=${w}`;
+  function pull(ageHours: number) {
+    mkdirSync(join(dir, "pull"), { recursive: true });
+    const f = join(dir, "pull", "last-pull");
+    writeFileSync(f, `${NOW - ageHours * HOUR}\n`);
+    chmodSync(f, 0o600);
+  }
+  const on = { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "enabled" };
+
+  it("settings=too_new with exit 0 alerts settings-store, exit 2, stamp still written, record carries the token", () => {
+    const r = wrap(["daily"], summarise("0", H("too_new")));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=settings-store");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(true);
+    expect(r.record).toContain("settings-store");
+  });
+
+  it("settings=unreadable with exit 1 and a stopped: line: both reasons, exit 2, stamp withheld", () => {
+    const r = wrap(["daily"], summarise("1", H("unreadable"), "stopped: 3 failures in a row not_tried=4\n"));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=settings-store,summarise-stopped");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it.each(["ok", "absent"])("settings=%s is quiet", (w) => {
+    const r = wrap(["daily"], summarise("0", H(w)));
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(r.code).toBe(0);
+  });
+
+  it("backup timer enabled, pull stamp 31 h: stale line, pull-stamp, exit 2, stamp written", () => {
+    pull(31);
+    const r = wrap(["daily"], on);
+    expect(r.out).toContain("run: mode=daily pull_ok=31h stale\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=pull-stamp");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(true);
+  });
+
+  it("pull stamp 29 h is quiet; a missing one alerts", () => {
+    pull(29);
+    const a = wrap(["daily"], on);
+    expect(a.out).toContain("run: mode=daily pull_ok=29h\n");
+    expect(alertLine(a)).toBe("run: mode=daily alert=no");
+    rmSync(join(dir, "pull"), { recursive: true, force: true });
+    const b = wrap(["daily"], on);
+    expect(b.out).toContain("run: mode=daily pull_ok=missing\n");
+    expect(alertLine(b)).toBe("run: mode=daily alert=yes reasons=pull-stamp");
+  });
+
+  it("backup timer not enabled: no pull_ok line, no reason", () => {
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW) });
+    expect(r.out).not.toContain("pull_ok");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("an advisory reason next to a real one withholds the stamp", () => {
+    pull(31);
+    const r = wrap(["daily"], { ...on, STUB_EXIT_fetch: "2" });
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=fetch-exit2,pull-stamp");
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("check mode keeps printing mode=check for the pull stamp", () => {
+    pull(2);
+    mkdirSync(appDir, { recursive: true });
+    writeFileSync(join(appDir, "last-backup-ok"), `${NOW - HOUR}\n`, { mode: 0o600 });
+    writeFileSync(stampFile(), `${NOW - HOUR}\n`, { mode: 0o600 });
+    const r = wrap(["check"], on);
+    expect(r.out).toContain("run: mode=check pull_ok=2h\n");
+  });
+});
