@@ -32,6 +32,8 @@ with a remove button and no way to forget a recent address.
 
 Trigger: owner row 5.7 asks for it or S-09 (settings, default recipients)
 
+Re-deferred by digest-recipients-test-mail: the digest list is a different audience (plan „What We're NOT Doing”).
+
 ## Impl-review leftovers: store errors outside the typed results
 
 - `src/app/items/[id]/share/actions.ts` `context()` (used by `previewAction`) calls `readShare`/`readItem` outside a try: a

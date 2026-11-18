@@ -436,7 +436,7 @@ visual portal `scripts/portal-local.sh serve 3101` with the E2E `webServer` env 
 
 ## Phase 4: Wrapper and ops words, runbook, AGENTS and the seam sweep
 
-Driver: tdd
+Driver: tdd (mixed: wrapper reasons and filter test-first, runbook/AGENTS/seam sweep inline)
 Driver why: `mode_friday` has no reason classifier and `ad-ops-root` drops `test_mail=`; dry-run and filter rows fail first.
 Full e2e in phase gate: no
 
@@ -697,12 +697,12 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 4.1 Friday dry-run and ad-ops filter rows written first, seen red, green after; existing friday rows unchanged
-- [ ] 4.2 Deliberate breaks: greps only on send exit 0, test_mail= dropped from the filter — each red then restored; rollback row (old image output) quiet
-- [ ] 4.3 Shellcheck v0.11.0 over the shell files clean
-- [ ] 4.4 install-ops.test.sh in ubuntu:24.04 ends ALL PASSED
-- [ ] 4.5 Seam sweep grep: one parseRecipients, warsawDayStart, smtpWord; no stale MAIL_TO-only text
-- [ ] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 4.1 Friday dry-run and ad-ops filter rows written first, seen red, green after; existing friday rows unchanged
+- [x] 4.2 Deliberate breaks: greps only on send exit 0, test_mail= dropped from the filter — each red then restored; rollback row (old image output) quiet
+- [x] 4.3 Shellcheck v0.11.0 over the shell files clean
+- [x] 4.4 install-ops.test.sh in ubuntu:24.04 ends ALL PASSED
+- [x] 4.5 Seam sweep grep: one parseRecipients, warsawDayStart, smtpWord; no stale MAIL_TO-only text
+- [x] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
 
 #### Manual
 
