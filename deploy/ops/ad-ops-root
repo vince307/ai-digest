@@ -361,7 +361,7 @@ stamp_age() {
 }
 
 # manual_path_state: prints the four `manual_path*` keys (the wrapper's check prints the same words in one line): the path
-# unit's enabled, active and result words and `orphan=yes|no|unknown` (a request name in manual/requests older than 60 s).
+# unit's enabled, active and result words and `orphan=yes|no` (a request name in manual/requests older than 60 s).
 # Names only; nothing in the spool is opened.
 manual_path_state() {
   local en ac re orphan=no d="$APP_DIR/manual/requests" p n now
