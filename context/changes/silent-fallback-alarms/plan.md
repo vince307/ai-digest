@@ -122,9 +122,13 @@ retries a BUSY read; the two `/settings` log sites pass the fault on.
 **Intent**: A `StoreFault` (or any wrapper error) logs its cause's identity instead of `Error`; covers all seven
 `faultWord` call sites at once.
 
-**Contract**: when the top error has no well-formed string `code` (`CODE` pattern) and its `cause` is an `Error`, return
-the description of the cause (same `NAME`/`CODE` patterns, one level only, never a message). A top error with a valid
-`code` (e.g. `coded(… MIGRATION_FAILED)` with a cause) keeps its own description. Signature unchanged.
+**Contract**: when the top error's `name` is exactly `Error` (a generic wrapper such as `StoreFault`), it has no
+well-formed string `code` (`CODE` pattern) and its `cause` is an `Error`, return the description of the cause (same
+`NAME`/`CODE` patterns, one level only, never a message). A top error with a valid `code` (e.g. `coded(…
+MIGRATION_FAILED)` with a cause) keeps its own description, and so does a top error with a specific name (e.g. undici's
+`TypeError: fetch failed` with an `Error` cause stays `TypeError`): `describeDbError` is the tail of every
+`portalLog({ error })` site and of `failed()` in `settings/operations.ts` (about 25 files), not only the seven
+`faultWord` sites, so the walk is limited to the generic name. Signature unchanged.
 
 #### 2. `readSettingsState` keeps the fault
 
@@ -148,12 +152,15 @@ returned `store` word is the last read's. Callers (`defaultRunSummariseDeps`, `r
 
 #### 4. `/settings` log sites
 
-**File**: `src/app/settings/settings-props.ts` (`settingsProps`), `src/core/settings/operations.ts` (`guardStore`)
+**File**: `src/app/settings/settings-props.ts` (`settingsProps`)
 
 **Intent**: The journal says why the store is unreadable.
 
-**Contract**: the existing `settings_db=too_new|unreadable` lines pass `{ error: state.fault }` to `portalLog`, giving
-` | <Name CODE>` (the tail `cmd_runs` already keeps). No copy, prop or status change.
+**Contract**: the one existing `settings_db=too_new|unreadable` line (`settingsProps`) passes `{ error: state.fault }` to
+`portalLog`, giving ` | <Name CODE>` (the tail `cmd_runs` already keeps). No copy, prop or status change.
+`guardStore` (`src/core/settings/operations.ts`) is NOT a log site: it returns `failed()` with its own fixed codes
+`DB_TOO_NEW`/`SETTINGS_UNREADABLE`, which reach the `settings_save=failed … | Error SETTINGS_UNREADABLE` tail; it stays
+unchanged (the same page load's `settings_db=` line carries the fault's identity; plan review F1).
 
 #### 5. Tests and docs
 
@@ -166,7 +173,8 @@ paragraph `settings_db=` words)
 **Contract**:
 - `describeDbError(new StoreFault("usage", Object.assign(new Error("x"), { name: "SqliteError", code: "SQLITE_BUSY" })))`
   = `SqliteError SQLITE_BUSY`; a cause with a URL in its message never shows it; a coded top error with a cause keeps its
-  own code; a non-Error cause → `Error`; two levels deep → only one level read.
+  own code; a non-Error cause → `Error`; two levels deep → only one level read; a `TypeError` with an `Error` cause
+  carrying a code stays `TypeError` (plan review F2).
 - `readSettingsState` on a non-database file → `unreadable` with a fault whose `code` is `SQLITE_NOTADB`.
 - `effectiveSummariseConfig` with an injected reader: BUSY, BUSY, ok → `store: ok` and stored prompt/model, 3 reads;
   BUSY ×3 → `unreadable`, 3 reads; `SQLITE_CORRUPT` → 1 read; `too_new` → 1 read.
@@ -178,7 +186,7 @@ paragraph `settings_db=` words)
 #### Automated Verification:
 
 - New rows (StoreFault cause identity, fault carry SQLITE_NOTADB, BUSY retry counts, settings_db tail) written first and seen red, green after
-- Byte identity: `describeDbError` of a plain coded error, of `coded(MIGRATION_FAILED)` with a cause and of a non-Error value unchanged; `summarise` header ends `settings=<word>` as before (existing `run-summarise.test.ts` rows untouched)
+- Byte identity: `describeDbError` of a plain coded error, of `coded(MIGRATION_FAILED)` with a cause, of a `TypeError` with a coded `Error` cause and of a non-Error value unchanged; `summarise` header ends `settings=<word>` as before (existing `run-summarise.test.ts` rows untouched)
 - Deliberate breaks, each red then restored: (a) drop the cause walk → StoreFault rows red; (b) walk the cause even when the top code is valid → the MIGRATION_FAILED row red; (c) retry on every `unreadable` → the SQLITE_CORRUPT one-read row red; (d) no retry cap → BUSY ×3 row red (timeout or count). Meta-check: (a) runs the real `StoreFault` class, so it proves the guard's fault shape, not a hand-built object; the retry rows use an injected reader, so they prove the loop, not SQLite's lock behaviour (the NOTADB row covers the real reader)
 - Gate: lint, typecheck, Vitest = baseline + delta, build, smoke 3100 green; E2E skipped (`Full e2e in phase gate: no`); port 3100 free after
 
@@ -258,6 +266,7 @@ for over 30 h) mail like any daily alarm and still write `last-daily-ok`; § 17:
 #### Manual Verification:
 
 - [reviewer] Only the two reasons are advisory; every other reason still withholds the stamp; the pull check needs no image and no secret; no host name or address in the diff
+- [human] Owner confirms the product rules of the new daily alarms (PRD Open Question 1, alerts): `pull-stamp` mails at 30 h (one missed pull is tolerated, then a mail every morning until a pull succeeds), and both new reasons still write `last-daily-ok`; settled in the Step 6 session, not blocking the ship
 
 **Implementation Note**: phase commit only on the local gate. Rollback: an old wrapper with the new image is today's
 behaviour; the new wrapper with an image before S-07 prints no `settings=` (no match), with any later image the grep reads
@@ -392,7 +401,12 @@ is not `enabled` and `orphan=yes`.
 
 **Contract**: after the existing keys (after `portal_state`): `manual_path=`, `manual_path_active=`,
 `manual_path_result=`, `manual_path_orphan=<yes|no|unknown>`, same word rules; `unknown` when `systemctl` answers
-nothing. Read-only, fixed argv.
+nothing. Then the three backup keys of the open follow-up `context/archive/2026-11-12-db-offsite-backup/follow-ups/review-fixes.md`
+item 4 (its trigger is this change to `cmd_status`; plan review F3): `backup_timer=<enabled|disabled|…|other|unknown>`
+(`systemctl is-enabled ai-digest-backup.timer`, the same word rule), `backup_ok_age=` and `pull_ok_age=` (`<N>h|missing|invalid`,
+the age of `/opt/ai-digest/last-backup-ok` and `/var/lib/ad-backup/last-pull` by the rules of the wrapper's `stamp_line`:
+regular non-symlink file, one epoch line, not more than 300 s in the future; no stale verdict, the thresholds stay in the
+wrapper). Read-only, fixed argv.
 
 #### 4. Tests
 
@@ -402,7 +416,8 @@ nothing. Read-only, fixed argv.
 **Intent**: Both parsers checked against the same fixture rows.
 
 **Contract**: the wrapper loop asserts the check line and whether `manual-path` is in `reasons`; the ad-ops loop asserts
-the four keys; `install-ops.test.sh` status key loop gains the four keys (values from a host without the unit).
+the four keys plus the three backup keys (stamp fresh, missing, symlink, two-line, future → `invalid`); `install-ops.test.sh`
+status key loop gains the seven keys (values from a host without the unit and without stamps).
 
 #### 5. Docs and seam sweep
 
@@ -411,7 +426,11 @@ status`; the `deploy/` paragraph check line), wrapper header comment, `context/c
 
 **Intent**: The runbook matches the code after all four phases.
 
-**Contract**: § 18 names `manual_path=` (check and status) and the newest pick; § 15 lists `manual-path`; § 17's stale
+**Contract**: § 18 names `manual_path=` (check and status) and the newest pick; § 17 names the three backup status keys,
+and item 4 of the db-offsite-backup follow-ups gets a `Closed by silent-fallback-alarms (p4)` line; S-08 follow-up 7
+(`context/archive/2026-11-14-manual-run-with-log/follow-ups/review-fixes.md`) gets one line that the wrapper now runs the
+newest request, so the older tab is the dropped one; § 17 step 8 notes that a device pulling after 05:00 Warsaw can make
+the first daily after a fresh setup print `pull_ok=missing` once; § 15 lists `manual-path`; § 17's stale
 „po 48 godzinach” sentence for the pull alarm reads 72 h (Friday) and names the 30 h daily check; AGENTS.md lists the
 four status keys and the daily reasons `settings-store`, `pull-stamp`; no duplicated age helper between `request.ts` and
 `status.ts`; no comment still saying „oldest” or „stamp only on alert=no”.
@@ -420,7 +439,7 @@ four status keys and the daily reasons `settings-store`, `pull-stamp`; no duplic
 
 #### Automated Verification:
 
-- Fixture-driven rows in both `ai-digest-run.test.ts` and `ad-ops.test.ts` written first and seen red (line and keys absent), green after
+- Fixture-driven rows in both `ai-digest-run.test.ts` and `ad-ops.test.ts` written first and seen red (line and keys absent), green after; backup key rows (`backup_timer=`, `backup_ok_age=`, `pull_ok_age=`) in `ad-ops.test.ts` likewise
 - Planted words never survive (`other`); `prod-verify.test.ts` green unchanged (new keys ignored)
 - Deliberate breaks, each red then restored: (a) alarm on `disabled` with an empty spool → the pre-setup quiet row red; (b) drop the orphan age bound → a fresh-request row red; (c) relax the word regex to `.+` → the planted row red; (d) skip the keys in `cmd_status` → only `ad-ops.test.ts` red. Meta-check: (d) red in one parser only proves the fixtures bind each parser separately
 - Shellcheck v0.11.0 over the shell files clean (sandbox disabled)
@@ -432,8 +451,8 @@ four status keys and the daily reasons `settings-store`, `pull-stamp`; no duplic
 
 - [reviewer] Seam sweep: wrapper header, `ad-ops-root` comments, runbook §§ 15, 17, 18 and AGENTS.md match the code of Phases 1–4; no host name, address or e-mail in the diff
 - [reviewer] (CI at ship) `scripts/ci-local.sh --log <ship sha> ops-check` shows `::: shellcheck (<n> files)` with no finding and ends `ALL PASSED` from `install-ops.test.sh` (same lines as the `4eebd99` log)
-- [human] After the verified deploy, reinstall `deploy/` (runbook § 15 „Reinstalacja po zmianie w `deploy/`”): from a fresh `main` checkout `rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/`, then on the server `bash /root/ai-digest-deploy/ops/install-ops.sh`
-- [human] After the reinstall: `ssh ad-ops status` prints `manual_path=`, `manual_path_active=`, `manual_path_result=`, `manual_path_orphan=`; if the path unit is enabled and `manual_path_active` is not `active`, `systemctl reset-failed ai-digest-manual.path` is the maintainer's fix
+- [human] After the verified deploy, reinstall `deploy/` (runbook § 15 „Reinstalacja po zmianie w `deploy/`”): from a fresh `main` checkout `rsync -rlpt --delete deploy/ root@<host>.<tailnet>.ts.net:/root/ai-digest-deploy/`, then on the server `bash /root/ai-digest-deploy/ops/install-ops.sh`; in the same sitting compare `deploy/home/ai-digest-pull.sh` with the home device's copy and copy it there when it differs (runbook § 17: an older device script refusing a newer snapshot stops the acks, and the new daily `pull-stamp` would mail from the second morning)
+- [human] After the reinstall: `ssh ad-ops status` prints `manual_path=`, `manual_path_active=`, `manual_path_result=`, `manual_path_orphan=` and `backup_timer=`, `backup_ok_age=`, `pull_ok_age=`; if the path unit is enabled and `manual_path_active` is not `active`, `systemctl reset-failed ai-digest-manual.path` is the maintainer's fix
 - [human] The first daily run after the reinstall: `ssh ad-ops runs` shows `run: mode=daily pull_ok=<N>h` (backup timer enabled) and `alert=no` when the pull is healthy
 
 **Implementation Note**: phase commit only on the local gate. Rollback: an old `ad-ops-root` prints no new keys (nothing
@@ -529,6 +548,21 @@ None. `deploy/` reaches the server only through the `[human]` reinstall; every n
 - Until the reinstall, production keeps the old wrapper: no daily `settings-store`/`pull-stamp`, oldest pick (one extra
   click after a revival).
 
+## Known risks
+
+From the plan review (`reviews/plan-review.md`):
+
+- **Two tabs, newest pick (S-08 follow-up 7 inverted).** With newest-first, two tabs that pass the busy check at once still
+  get one run; now the OLDER tab's request is dropped with no state and that tab polls „Czeka na serwer” until reloaded.
+  Follow-up 7 stays open (its trigger is an owner report); the Phase 4 seam sweep adds one line to its text that the wrapper
+  now runs the newest (F6).
+- **A stale pull marks the daily run as alarmed.** `record-run --alert yes --reasons pull-stamp` puts the daily run in
+  `runs.db` as alarmed, so the dashboard's „Przegląd” shows the last daily run with an alarm on a morning when the engine
+  steps were fine. Truthful (the owner should look), no change (F7).
+- **First morning after a fresh backup setup** with a home device whose pull runs after the 05:00 daily (a UTC device
+  pulls at 05:15 Warsaw in winter): `pull_ok=missing` mails once. Production is past setup (since 2026-11-14), so only a
+  future fresh setup meets it; § 17 step 8 can say so (F8).
+
 ## Autonomous decisions
 
 - **Advisory reasons keep the daily stamp** (`settings-store`, `pull-stamp`). Rejected: stamp only on `alert=no`. Why: the
@@ -571,7 +605,7 @@ None. `deploy/` reaches the server only through the `[human]` reinstall; every n
 #### Automated
 
 - [ ] 1.1 New rows (StoreFault cause identity, fault carry SQLITE_NOTADB, BUSY retry counts, settings_db tail) written first, seen red, green after
-- [ ] 1.2 Byte identity: describeDbError of coded, MIGRATION_FAILED-with-cause and non-Error values unchanged; summarise header ends settings=<word>
+- [ ] 1.2 Byte identity: describeDbError of coded, MIGRATION_FAILED-with-cause, TypeError-with-cause and non-Error values unchanged; summarise header ends settings=<word>
 - [ ] 1.3 Deliberate breaks: cause walk dropped, walk over a valid code, retry on every unreadable, no retry cap — each red then restored
 - [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
 
@@ -592,6 +626,7 @@ None. `deploy/` reaches the server only through the `[human]` reinstall; every n
 #### Manual
 
 - [ ] 2.6 [reviewer] Only the two reasons are advisory; pull check needs no image or secret; no host name or address in the diff
+- [ ] 2.7 [human] Owner confirms the daily alarm rules: pull-stamp at 30 h repeating each morning, advisory stamp for both new reasons
 
 ### Phase 3: Manual way out — busy rule, buttons, newest pick (OB-189 portal and wrapper)
 
@@ -612,7 +647,7 @@ None. `deploy/` reaches the server only through the `[human]` reinstall; every n
 
 #### Automated
 
-- [ ] 4.1 Fixture-driven rows in ai-digest-run.test.ts and ad-ops.test.ts written first, seen red, green after
+- [ ] 4.1 Fixture-driven rows in ai-digest-run.test.ts and ad-ops.test.ts (manual_path and backup keys) written first, seen red, green after
 - [ ] 4.2 Planted words never survive; prod-verify.test.ts green unchanged
 - [ ] 4.3 Deliberate breaks: alarm on disabled with empty spool, orphan age bound dropped, word regex relaxed, keys skipped in cmd_status — each red then restored
 - [ ] 4.4 Shellcheck v0.11.0 over the shell files clean
@@ -624,8 +659,8 @@ None. `deploy/` reaches the server only through the `[human]` reinstall; every n
 
 - [ ] 4.8 [reviewer] Seam sweep: wrapper header, ad-ops-root comments, runbook §§ 15, 17, 18 and AGENTS.md match the code; no host name, address or e-mail
 - [ ] 4.9 [reviewer] (CI at ship) ci-local ops-check log shows the shellcheck section with no finding and ends ALL PASSED
-- [ ] 4.10 [human] After the verified deploy, reinstall deploy/ per runbook § 15: rsync -rlpt --delete deploy/ to /root/ai-digest-deploy/, then bash /root/ai-digest-deploy/ops/install-ops.sh
-- [ ] 4.11 [human] After the reinstall: ssh ad-ops status prints the four manual_path* keys; a dead enabled unit gets reset-failed by the maintainer
+- [ ] 4.10 [human] After the verified deploy, reinstall deploy/ per runbook § 15: rsync -rlpt --delete deploy/ to /root/ai-digest-deploy/, then bash /root/ai-digest-deploy/ops/install-ops.sh; same sitting: copy ai-digest-pull.sh to the home device if it differs
+- [ ] 4.11 [human] After the reinstall: ssh ad-ops status prints the four manual_path* keys and the three backup keys; a dead enabled unit gets reset-failed by the maintainer
 - [ ] 4.12 [human] First daily run after the reinstall: ssh ad-ops runs shows run: mode=daily pull_ok=<N>h and alert=no when the pull is healthy
 
 ### Phase 5: E2E — the manual way out in the browser

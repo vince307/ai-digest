@@ -34,6 +34,7 @@ After 60 s, an unserved manual request stops blocking, and the wrapper serves th
 | Orphan rule | not busy after `NOT_PICKED_UP_MS` (60 s), in core and buttons | both halves needed for a way out | Research |
 | Wrapper pick | newest valid request (and the fake pickup) | a revived unit serves the owner's latest click | Research |
 | Path visibility | check line + 4 status keys incl. `manual_path_orphan`; not daily | the portal already shows the orphan; the check is the backstop | Plan |
+| Backup status keys | `backup_timer=`, `backup_ok_age=`, `pull_ok_age=` in `ssh ad-ops status` (P4) | open db-offsite-backup follow-up 4 triggers on this `cmd_status` change | Plan review F3 |
 | OB-178 | out | needs a policy mechanism, not an identity edit | Research |
 
 ## Scope
@@ -57,7 +58,7 @@ and fixture rows live in `deploy/manual-fixtures.ts`, which binds the wrapper, `
 | 1. Error identity + settings read (tdd) | `cause` walk, `fault` carry, BUSY retry, `/settings` tails | a coded top error losing its own code |
 | 2. Daily alarms (tdd) | `settings-store`, `pull-stamp`, advisory stamp, `stamp_line` mode | grep placed after the rc-1 early return |
 | 3. Manual way out (tdd, full e2e) | non-blocking orphan, enabled buttons, newest pick | old wrapper + new image drops one request |
-| 4. Path visibility + seam sweep (tdd) | `manual_path=` check line, 4 status keys, docs sweep | pre-setup false alarm |
+| 4. Path visibility + seam sweep (tdd) | `manual_path=` check line, 4 + 3 backup status keys, docs sweep | pre-setup false alarm |
 | 5. E2E way out (e2e) | browser journey: orphan → click → newest served | fake pickup diverging from the wrapper |
 
 **Prerequisites:** branch `feat/silent-fallback-alarms` at `4eebd99` + docs; Docker for shellcheck and the installer test.
