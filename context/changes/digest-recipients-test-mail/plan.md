@@ -668,10 +668,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 2.1 New rows (each result word, cap 5 + day reset + refusal not counted, fallback none vs env, CLI line) written first, seen red, green after — SHA
-- [x] 2.2 Share tests unchanged after the helper move; one warsawDayStart and one smtpWord in src/ — SHA
-- [x] 2.3 Deliberate breaks: slot claimed before refusals, fallback none using MAIL_TO, cap 6 — each red then restored — SHA
-- [x] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — SHA
+- [x] 2.1 New rows (each result word, cap 5 + day reset + refusal not counted, fallback none vs env, CLI line) written first, seen red, green after — f259e8e
+- [x] 2.2 Share tests unchanged after the helper move; one warsawDayStart and one smtpWord in src/ — f259e8e
+- [x] 2.3 Deliberate breaks: slot claimed before refusals, fallback none using MAIL_TO, cap 6 — each red then restored — f259e8e
+- [x] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — f259e8e
 
 #### Manual
 
