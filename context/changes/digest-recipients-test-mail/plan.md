@@ -690,7 +690,7 @@ From the plan review (`reviews/plan-review.md`):
 
 - [ ] 3.5 [human] Owner confirms the product defaults: test-mail cap 5/day, To (not Bcc), store-fault send to MAIL_TO with alert, partial rejection alerts, DESIGN-GAP copy G1–G3
 - [ ] 3.6 [human] Owner confirms the PRD reading: the portal test mail goes through the portal's SMTP copy and needs a saved list (the portal cannot test MAIL_TO)
-- [ ] 3.7 [visual] Adresy digestu screenshots 1280 and 400 px, light and dark: server default, saved list, validation refusal, sending, sent, partial, failed, uncertain, cap, SMTP not configured, store unavailable (scratch root per the Phase 3 note)
+- [x] 3.7 [visual] Adresy digestu screenshots 1280 and 400 px, light and dark: server default, saved list, validation refusal, sending, sent, partial, failed, uncertain, cap, SMTP not configured, store unavailable (scratch root per the Phase 3 note)
 - [x] 3.8 [reviewer] Card reuses Card/Input/Button/FormMessage; copy matches G1/G2; DESIGN-GAP comments present — impl-review 2026-11-18
 
 ### Phase 4: Wrapper and ops words, runbook, AGENTS and the seam sweep
