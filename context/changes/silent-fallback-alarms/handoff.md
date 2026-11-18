@@ -8,8 +8,8 @@ The implementation review of Phases 1 to 5 is done: verdict APPROVED, two cheap 
 |---|---|
 | Branch | `feat/silent-fallback-alarms` (main merged in at `787cc43`) |
 | Commits | new, research, plan, merge, plan-review, Phases 1–5, phase handoffs, `2b6a5a2` review fixes, this review commit |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-18-silent-fallbacks-s09/run-log.md |
+| `change.md` status | `archived` (ship step: archive, push, PR) |
 | `## Progress` rows remaining | 6: 4.9 `[reviewer] (CI at ship)`; 3.6 `[visual]`; 2.7, 4.10, 4.11, 4.12 `[human]` |
 | Working tree | clean after the commit |
 
@@ -40,7 +40,7 @@ The implementation review of Phases 1 to 5 is done: verdict APPROVED, two cheap 
 
 ## 4. Next command
 
-`/10x-archive silent-fallback-alarms`
+none — shipped
 
 ## 5. Open
 
@@ -60,3 +60,4 @@ The implementation review of Phases 1 to 5 is done: verdict APPROVED, two cheap 
 | 3 | F2 stale § 17 sentence | fixed in the review commit | follow-up | one sentence | none |
 | 4 | Visual gate | warranted but light: 3.6 stays for the visual step if the orchestrator runs one | skip it | the only UI change is the enabled state of two existing buttons, already proven by two E2E tests (enabled under the orphan, disabled after the second click); no layout or copy change | a layout or copy change in `manual-run.tsx` |
 | 5 | Commit messages | Polish Conventional Commits with the session line | other | contract | none |
+| 6 | Archive with open Progress rows | archive now | hold the archive | 3.6 `[visual]` waived by the orchestrator (only UI change is button enablement, proven by the phase-5 E2E break); `[human]` 2.7, 4.10–4.12 and `[reviewer] (CI at ship)` 4.9 are a post-merge checklist run by the orchestrator/owner after CI, deploy and reinstall | a layout or copy change in the dashboard, or a red CI at ship |
