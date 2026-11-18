@@ -133,15 +133,15 @@ test("manual-run-state-visible: every refusal reason the root can give shows its
   }
 });
 
-test("manual-run-state-visible: a request nobody picks up in time reads „Serwer nie podjął żądania.” and blocks a second one", async ({
+test("manual-run-state-visible: a request nobody picks up in time reads „Serwer nie podjął żądania.” and does not block a second one", async ({
   page,
 }) => {
   const old = Math.floor(Date.now() / 1000) - 600;
   writeFileSync(join(SPOOL, "requests", `fetch.${old}-${"a".repeat(32)}`), "");
   await page.reload();
   await expect(statusLine(page)).toHaveText("Serwer nie podjął żądania.");
-  await expect(fetchButton(page)).toBeDisabled();
-  await expect(buildButton(page)).toBeDisabled();
+  await expect(fetchButton(page)).toBeEnabled();
+  await expect(buildButton(page)).toBeEnabled();
   expect(requests()).toHaveLength(1);
 });
 

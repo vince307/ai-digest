@@ -114,3 +114,6 @@ export const LOG_MAX_BYTES = 65536;
 export const truncationLine = (lines: number): string => `log: truncated lines=${lines}`;
 export const logStartLine = (kind: Kind, logId: string): string => `run: mode=manual kind=${kind} id=${logId} start`;
 export const logEndLine = (kind: Kind, logId: string, exit: number): string => `run: mode=manual kind=${kind} id=${logId} exit=${exit}`;
+
+/** A request with no state file older than this is an orphan: the portal stops waiting for it (`NOT_PICKED_UP_MS`). */
+export const NOT_PICKED_UP_SECONDS = 60;

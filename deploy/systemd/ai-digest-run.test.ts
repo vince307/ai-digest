@@ -2393,12 +2393,13 @@ describe("ai-digest-run manual (a request name in, one engine step or one refusa
     }
   });
 
-  it("two valid names: the oldest runs, the other is removed with no state file and counted in one summary line", () => {
+  it("two valid names: the newest runs, the older is removed with no state file and counted in one summary line", () => {
     const old = request("fetch", NOW - 5, "a".repeat(32));
     const newer = request("build-digest", NOW - 1, "b".repeat(32));
-    const r = wrap(["manual"], env("fetch", old));
-    expect(r.steps).toEqual(["fetch"]);
-    expect(existsSync(join(state(), `${newer}.state`))).toBe(false);
+    const r = wrap(["manual"], env("build-digest", newer));
+    expect(r.steps).toEqual(["build-digest"]);
+    expect(existsSync(join(state(), `${old}.state`))).toBe(false);
+    expect(stateOf(newer)).toContain("state=done");
     expect(readdirSync(requests())).toEqual([]);
     expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=manual removed="))).toEqual([
       "run: mode=manual removed=1 invalid=0 duplicate=1",

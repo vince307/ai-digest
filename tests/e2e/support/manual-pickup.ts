@@ -31,7 +31,7 @@ function putState(state: string, id: string, ext: "state" | "log", body: string)
 }
 
 /**
- * Handles every valid request name like the wrapper: the oldest one is picked, its first state is written before its
+ * Handles every valid request name like the wrapper: the newest one is picked, its first state is written before its
  * request name is removed, every other entry is removed with no state. Returns the picked id, or null.
  */
 export function pickup(dir: string, opts: PickupOptions): string | null {
@@ -40,7 +40,7 @@ export function pickup(dir: string, opts: PickupOptions): string | null {
   const re = new RegExp(REQUEST_NAME);
   const valid = readdirSync(requests)
     .filter((n) => re.test(n))
-    .sort((a, b) => a.slice(a.indexOf(".") + 1).localeCompare(b.slice(b.indexOf(".") + 1)));
+    .sort((a, b) => b.slice(b.indexOf(".") + 1).localeCompare(a.slice(a.indexOf(".") + 1)));
   for (const other of readdirSync(requests)) if (other !== valid[0]) rmSync(join(requests, other), { force: true });
   const name = valid[0];
   if (name === undefined) return null;
@@ -94,7 +94,7 @@ export interface RunningRun {
 }
 
 /**
- * Picks the oldest request by id like the wrapper does at the start of a run and leaves it `running` (state and only the
+ * Picks the newest request by id like the wrapper does at the start of a run and leaves it `running` (state and only the
  * start line of the log written, as `manual_log_start` does; request name removed). `settleRun` ends it later. Returns
  * null when no valid request waits.
  */
@@ -102,7 +102,7 @@ export function pickupRunning(dir: string, now = Math.floor(Date.now() / 1000)):
   const requests = join(dir, "requests");
   const state = join(dir, "state");
   const re = new RegExp(REQUEST_NAME);
-  const name = readdirSync(requests).filter((n) => re.test(n)).sort((a, b) => (a.slice(a.indexOf(".") + 1) < b.slice(b.indexOf(".") + 1) ? -1 : 1))[0];
+  const name = readdirSync(requests).filter((n) => re.test(n)).sort((a, b) => (a.slice(a.indexOf(".") + 1) < b.slice(b.indexOf(".") + 1) ? 1 : -1))[0];
   if (name === undefined) return null;
   const m = re.exec(name)!;
   const run: RunningRun = { id: name.slice(name.indexOf(".") + 1), kind: m[1] as Kind, requested: Number(m[2]), started: now };

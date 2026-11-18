@@ -102,10 +102,10 @@ export function isNonTerminal(status: WireStatus, waitingForId: string | null): 
   return run !== null && (run.outcome === "pending" || run.outcome === "running");
 }
 
-/** The one rule for both buttons: off while a manual run is queued or running, a scheduled run is fresh, or not installed. */
+/** The one rule for both buttons: off while a manual run is queued (an orphan past the bound is not) or running, a scheduled run is fresh, or not installed. */
 export function actionsDisabled(status: WireStatus): boolean {
   if (!status.installed) return true;
   if (status.scheduled !== null) return true;
   const o = status.latest?.outcome;
-  return o === "pending" || o === "not_picked_up" || o === "running";
+  return o === "pending" || o === "running";
 }

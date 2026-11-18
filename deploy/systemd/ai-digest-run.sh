@@ -37,7 +37,7 @@
 #   manual  S-08: one owner-requested engine step (`fetch` or `build-digest`), started by ai-digest-manual.path when the portal
 #           drops an empty request file `$APP_DIR/manual/requests/<kind>.<epoch>-<hex32>` (never opened, read or passed as an
 #           argument; only its NAME is parsed). Intake checks the tree (manual/ and state/ root-owned real dirs, not group/world
-#           writable; requests/ a real dir owned by uid 1000), removes every entry but the picked one (the oldest valid regular
+#           writable; requests/ a real dir owned by uid 1000), removes every entry but the picked one (the newest valid regular
 #           file; directories are never descended: exit 3), then refuses with a state `refused reason=<r>` (stale, cooldown 300 s,
 #           scheduled-run-active, schedule-soon (a timer within 20 min for fetch, 10 min for build-digest), schedule-unknown) or
 #           takes the lock WITHOUT waiting (`flock -n`, no run-active marker) and runs the one step. Every exit path writes a
@@ -1285,7 +1285,7 @@ mode_manual() {
     fi
   done < <(find -P "$req" -mindepth 1 -maxdepth 1 -print0)
   for ((i = 0; i < ${#vids[@]}; i++)); do
-    if [[ -z "$best" ]] || [[ "${vids[i]}" < "${vids[best]}" ]]; then
+    if [[ -z "$best" ]] || [[ "${vids[i]}" > "${vids[best]}" ]]; then
       best="$i"
     fi
   done
