@@ -1,10 +1,10 @@
 ---
 change_id: silent-fallback-alarms
 title: Alarmy dla cichych awarii — settings.db, ręczny przebieg, bramka puli, pull kopii
-status: impl_reviewed
+status: archived
 created: 2026-11-18
 updated: 2026-11-18
-archived_at: null
+archived_at: 2026-11-18T19:13:29Z
 ---
 
 ## Notes
@@ -113,3 +113,4 @@ existing `NAME`/`CODE` patterns, so no free text enters a portal line.
 | 2 | Title in Polish | Polish title naming the four items | English title | Recent archived change titles are Polish (`portal-landing-page`) | a project rule asking English titles |
 | 3 | Migration | none expected | — | All four items are reader behaviour, log words and ops checks | research finding a stored state is needed (e.g. a persisted pull-ack age) |
 | 4 | OB-178 | left optional, decided in research | folding it in now | Step prompt: fold in only if the same fix; `bindUsage` swallowing writes is a gate-policy change, not an error-identity one, on first reading | research showing the item-3 edit also closes it |
+| 5 | Archive with warnings (ship step) | Continue archiving, no SHA repoint | hold the archive; repoint | 6 open rows: 3.6 `[visual]` waived by the orchestrator (only UI change is button enablement, proven by the phase-5 E2E break); 2.7, 4.10–4.12 `[human]` and 4.9 `[reviewer] (CI at ship)` are the post-merge checklist. 4 ticked rows without SHA are review/doc rows. Progress SHAs are on the branch, not yet on `main` (no merged PR), so there is no verified integration commit to repoint to | a red CI at ship, or a squash merge making the branch SHAs unreachable from `main` |
