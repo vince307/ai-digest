@@ -1,7 +1,7 @@
 ---
 change_id: digest-recipients-test-mail
 title: Adresy docelowe digestu ustawiane w portalu i mail testowy
-status: new
+status: preparing
 created: 2026-11-18
 updated: 2026-11-18
 archived_at: null
