@@ -145,6 +145,31 @@ test("manual-run-state-visible: a request nobody picks up in time reads „Serwe
   expect(requests()).toHaveLength(1);
 });
 
+// Risk: manual-run-way-out (OB-189) — an unserved request must never leave the owner stuck: a second click is accepted
+// after the 60 s bound and the (fake) pickup serves the newest request, dropping the orphan.
+test("manual-run-way-out (OB-189): an orphaned request does not block; a second click is served newest-first", async ({
+  page,
+}) => {
+  const old = Math.floor(Date.now() / 1000) - 600;
+  const orphan = `fetch.${old}-${"a".repeat(32)}`;
+  writeFileSync(join(SPOOL, "requests", orphan), "");
+  await page.reload();
+  await expect(statusLine(page)).toHaveText("Serwer nie podjął żądania.");
+  await expect(fetchButton(page)).toBeEnabled();
+
+  await fetchButton(page).click();
+  await expect(statusLine(page)).toHaveText("Czeka na serwer");
+  expect(requests()).toHaveLength(2);
+
+  const picked = pickup(SPOOL, { outcome: "done" });
+  expect(picked).not.toBeNull();
+  expect(picked).not.toBe(orphan.slice(orphan.indexOf(".") + 1));
+  await expect(statusLine(page)).toHaveText(/^Zakończono · /, { timeout: 10_000 });
+  expect(requests()).not.toContain(orphan);
+  await expect(fetchButton(page)).toBeEnabled();
+  await expect(buildButton(page)).toBeEnabled();
+});
+
 // Last: the marker disables the buttons of every other spec in the shared root; the hooks clear it.
 test("manual-run-state-visible: a fresh scheduled run disables both buttons and names itself", async ({ page }) => {
   writeRunActive(ROOT, "daily", Math.floor(Date.now() / 1000) - 120);
