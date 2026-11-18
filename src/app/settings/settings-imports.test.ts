@@ -75,6 +75,12 @@ describe("settings imports", () => {
     ).toBe(true);
   });
 
+  it("the recipients leaf is a client file that imports no engine module and no test-mail operation", () => {
+    const leaf = join(SETTINGS, "recipients-form.tsx");
+    expect(isClient(leaf)).toBe(true);
+    expect(specifiers(leaf).some((s) => /core|test-mail/.test(s))).toBe(false);
+  });
+
   it("no client file imports the engine", () => {
     const clients = roots.filter(isClient);
     expect(clients.length).toBeGreaterThan(4);

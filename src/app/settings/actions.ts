@@ -5,18 +5,21 @@ import { portalLog } from "../../core/portal/log";
 import { isPromptKind, type PromptKind } from "../../core/settings/models";
 import {
   resetPromptToDefault,
+  resetRecipients,
   restorePromptVersion,
   savePromptVersion,
   setModel,
   setPool,
+  setRecipients,
   type SettingsResult,
 } from "../../core/settings/operations";
+import { sendTestMail } from "../../core/settings/test-mail";
 import { setFilters, type SetFiltersResult } from "../../core/sources/operations";
 import { engineRoot } from "../../core/status/engine-root";
 import { requireSession } from "../session";
-import type { SettingsFormState } from "./types";
+import type { RecipientsFormState, SettingsFormState, TestMailFormState } from "./types";
 
-type Saved = "filters" | "model" | "prompt" | "restore" | "default" | "pool";
+type Saved = "filters" | "model" | "prompt" | "restore" | "default" | "pool" | "recipients" | "recipients_default";
 
 // Each action is the thin edge of the core: the session first (FR-015), then the same operation the CLI runs. One
 // `portal: settings_save=<ok|refused|busy|failed> kind=<kind>[ reason=<word>]` line per call, fixed words only: never a
@@ -34,7 +37,7 @@ const field = (data: FormData, name: string): string => {
   return typeof v === "string" ? v : "";
 };
 
-function finish(kind: Saved, r: SettingsResult, ok: string): SettingsFormState {
+function finish(kind: Saved, r: SettingsResult, ok: string): NonNullable<SettingsFormState> {
   if (r.result === "ok") {
     journal(kind, "ok");
     revalidatePath("/settings");
@@ -135,4 +138,51 @@ export async function resetPromptAction(_prev: SettingsFormState, data: FormData
     return { tone: "warning", code: "invalid_input" };
   }
   return finish("default", resetPromptToDefault(process.env, kind), "reset");
+}
+
+// The kind words of the two recipient saves are `recipients` and `recipients_default`; no address ever reaches a line.
+export async function saveRecipientsAction(_prev: RecipientsFormState, data: FormData): Promise<RecipientsFormState> {
+  await requireSession();
+  const text = field(data, "recipients");
+  const r = setRecipients(process.env, text);
+  const s = finish("recipients", r, "recipients_saved");
+  const invalid = r.result === "refused" && "invalid" in r ? r.invalid : undefined;
+  return { ...s, text, ...(invalid ? { invalid } : {}) };
+}
+
+export async function resetRecipientsAction(): Promise<RecipientsFormState> {
+  await requireSession();
+  const s = finish("recipients_default", resetRecipients(process.env), "recipients_default");
+  return { ...s, text: "" };
+}
+
+/** The portal's test mail: only the stored list counts (`fallback: "none"`, the portal never reads `MAIL_TO`). */
+export async function sendTestMailAction(): Promise<TestMailFormState> {
+  await requireSession();
+  let r: Awaited<ReturnType<typeof sendTestMail>>;
+  try {
+    r = await sendTestMail(process.env, { fallback: "none", source: "portal" });
+  } catch (e) {
+    portalLog("test_mail=failed", { detail: "recipients=0", error: e, dedup: false });
+    return { tone: "error", code: "failed" };
+  }
+  const parts = [`recipients=${r.count}`];
+  if ("reason" in r) parts.push(`reason=${r.reason}`);
+  if (r.result === "partial") parts.push(`accepted=${r.accepted} rejected=${r.rejected.length}`);
+  if ((r.result === "failed" || r.result === "uncertain") && r.smtp) parts.push(`smtp=${r.smtp}`);
+  portalLog(`test_mail=${r.result}`, { detail: parts.join(" "), dedup: false });
+  switch (r.result) {
+    case "sent":
+      return { tone: "ok", code: "sent" };
+    case "partial":
+      return { tone: "warning", code: "partial", rejected: r.rejected };
+    case "refused":
+      return { tone: "warning", code: r.reason };
+    case "cap":
+    case "busy":
+      return { tone: "warning", code: r.result };
+    case "failed":
+    case "uncertain":
+      return { tone: "error", code: r.result };
+  }
 }

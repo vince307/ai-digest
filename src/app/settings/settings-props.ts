@@ -2,19 +2,21 @@ import { loadSources, sourcesFailureWord } from "../../core/config/sources";
 import { listPreviewCandidates } from "../../core/db/item-browse";
 import { engineMigrationsDir } from "../../core/db/open";
 import { readOnlyHandle, withReadPass } from "../../core/db/read-only";
-import { readSettingsState, type SettingsState } from "../../core/db/settings";
+import { readRecipientsRow, readSettingsState, type SettingsState } from "../../core/db/settings";
 import { totalsSince, withUsageRead } from "../../core/db/usage";
 import { engineDbPath, resolveSources } from "../../core/paths";
+import { parseRecipients, RECIPIENTS_MAX } from "../../core/mail/recipients";
 import { portalLog, type LogDeps } from "../../core/portal/log";
 import { imagePrompt } from "../../core/settings/defaults";
 import { DEFAULT_MODEL, PROMPT_KINDS, SUMMARY_MODELS, type PromptKind } from "../../core/settings/models";
 import { HISTORY_CAP, MAX_PROMPT_CHARS } from "../../core/settings/operations";
+import { TEST_MAILS_PER_DAY } from "../../core/settings/test-mail";
 import { POOL_BOUNDS, POOL_DEFAULTS, readPoolSizes } from "../../core/settings/pool";
 import { FILTER_BOUNDS } from "../../core/sources/operations";
 import { engineRoot } from "../../core/status/engine-root";
 import { formatWarsaw } from "../../core/status/format";
 import { warsawMidnight } from "../../core/usage/warsaw-day";
-import type { FiltersView, ModelView, PoolView, PromptView, SettingsPageView } from "./types";
+import type { FiltersView, ModelView, PoolView, PromptView, RecipientsView, SettingsPageView } from "./types";
 
 type Env = Record<string, string | undefined>;
 
@@ -32,7 +34,7 @@ function filtersView(env: Env, log?: LogDeps): FiltersView {
     const f = loadSources(resolveSources(root).path).filters;
     return { state: "ok", minDurationSec: f.min_duration_sec, maxAgeDays: f.max_age_days, bounds: BOUNDS };
   } catch (e) {
-    portalLog("settings_db=sources", { detail: `cause=${sourcesFailureWord(e)}` }, log);
+    portalLog(`sources=${sourcesFailureWord(e)}`, {}, log);
     return fallback;
   }
 }
@@ -75,6 +77,27 @@ function poolView(env: Env, now: Date): PoolView {
   return { state: "ok", thread: sizes.thread, day: sizes.day, source: sizes.source, bounds: POOL_VIEW_BOUNDS, today };
 }
 
+/**
+ * The stored digest list for the owner's own form. `MAIL_TO` is never read: the server state is „no stored list”. A
+ * stored value the parser refuses, or a store fault, is „niedostępne” (the store word is journaled once by the caller).
+ */
+function recipientsView(env: Env, log?: LogDeps): RecipientsView {
+  const base = { max: RECIPIENTS_MAX, testCap: TEST_MAILS_PER_DAY };
+  let stored: string | undefined;
+  try {
+    stored = readRecipientsRow(env);
+  } catch {
+    return { state: "unavailable", source: "server", text: "", count: 0, ...base };
+  }
+  if (stored === undefined) return { state: "ok", source: "server", text: "", count: 0, ...base };
+  const parsed = parseRecipients(stored);
+  if (!parsed.ok) {
+    portalLog("settings_db=recipients", {}, log);
+    return { state: "unavailable", source: "server", text: "", count: 0, ...base };
+  }
+  return { state: "ok", source: "data", text: stored, count: parsed.list.length, ...base };
+}
+
 function modelView(state: SettingsState): ModelView {
   const options = SUMMARY_MODELS.map((id) => ({ id, isDefault: id === DEFAULT_MODEL }));
   if (state.state === "ok") {
@@ -107,6 +130,7 @@ function promptView(
   state: SettingsState,
   candidates: { id: string; title: string }[],
   model: string,
+  log?: LogDeps,
 ): PromptView {
   const base = { kind, maxChars: MAX_PROMPT_CHARS, candidates, model, models: [...SUMMARY_MODELS] };
   if (state.state === "too_new" || state.state === "unreadable") {
@@ -121,7 +145,7 @@ function promptView(
   try {
     text = active ? active.text : imagePrompt(kind).text;
   } catch (e) {
-    portalLog("settings_db=default_prompt", { error: e });
+    portalLog("prompt_image=missing", { error: e }, log);
     return { ...base, state: "unavailable", text: "", activeId: "default", versions: [] };
   }
   return {
@@ -153,7 +177,8 @@ export function settingsProps(env: Env, log?: LogDeps, now: Date = new Date()): 
   return {
     filters: filtersView(env, log),
     model,
-    prompts: PROMPT_KINDS.map((kind) => promptView(kind, state, candidates[kind], model.current)),
+    prompts: PROMPT_KINDS.map((kind) => promptView(kind, state, candidates[kind], model.current, log)),
     pool: poolView(env, now),
+    recipients: recipientsView(env, log),
   };
 }

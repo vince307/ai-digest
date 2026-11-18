@@ -9,7 +9,7 @@ import { clearReadOnlyHandles } from "@/core/db/read-only";
 import { closeUsageDbs, recordCall } from "@/core/db/usage";
 import { resetPortalLog } from "@/core/portal/log";
 import { imagePrompt } from "@/core/settings/defaults";
-import { restorePromptVersion, savePromptVersion, setModel, setPool } from "@/core/settings/operations";
+import { restorePromptVersion, savePromptVersion, setModel, setPool, setRecipients } from "@/core/settings/operations";
 import { seedItems, IDS } from "@/core/status/items.fixture";
 import { settingsProps } from "./settings-props";
 
@@ -93,7 +93,7 @@ describe("settingsProps", () => {
     expect(v.filters.state).toBe("unavailable");
     expect(v.model.state).toBe("ok");
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^portal: settings_db=sources cause=[A-Za-z_]+$/);
+    expect(lines[0]).toMatch(/^portal: sources=[A-Za-z_]+$/);
   });
 
   it("lists the preview candidates from the engine database, by kind, and none without it", () => {
@@ -169,5 +169,30 @@ describe("settingsProps pool", () => {
     s.pragma("user_version = 9");
     s.close();
     expect(settingsProps(env, log, NOW).pool.state).toBe("unavailable");
+  });
+});
+
+describe("settingsProps recipients", () => {
+  it("is the server state with no stored list, and never reads MAIL_TO", () => {
+    const v = settingsProps({ ...env, MAIL_TO: "zzserver@reader.invalid" }, log).recipients;
+    expect(v).toEqual({ state: "ok", source: "server", text: "", count: 0, max: 10, testCap: 5 });
+    expect(JSON.stringify(v)).not.toContain("zzserver");
+  });
+
+  it("shows the stored list and its count", () => {
+    setRecipients(env, "zza@reader.invalid; zzb@reader.invalid");
+    expect(settingsProps(env, log).recipients).toMatchObject({
+      state: "ok",
+      source: "data",
+      text: "zza@reader.invalid,zzb@reader.invalid",
+      count: 2,
+    });
+  });
+
+  it("is unavailable on a broken store (journaled once by the store word) and on a stored value the parser refuses", () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "settings.db"), "not a database at all, just text".repeat(20));
+    expect(settingsProps(env, log).recipients.state).toBe("unavailable");
+    expect(lines.filter((l) => l.startsWith("portal: settings_db=unreadable"))).toHaveLength(1);
   });
 });

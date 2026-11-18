@@ -3,17 +3,19 @@ import { connection } from "next/server";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { EmptyState, Card, LoadingState } from "@/components/reading-desk/primitives";
 import { requireSession } from "../session";
-import { UNAVAILABLE_TEXT, PAGE_TITLE, POOL_TITLE } from "./copy";
+import { UNAVAILABLE_TEXT, PAGE_TITLE, POOL_TITLE, RECIPIENTS_TITLE } from "./copy";
 import { FiltersForm } from "./filters-form";
 import { ModelForm } from "./model-form";
 import { PoolForm } from "./pool-form";
+import { RecipientsForm } from "./recipients-form";
 import { PromptEditor } from "./prompt-editor";
 import { settingsProps } from "./settings-props";
 
 // DESIGN-GAP: the board has no settings screen. The kit's only hint (designs/DESIGN.md § Settings) is a sticky 176 px
 // section index at 1024 px and up, labels above controls, a full-width monospace editor: the sections here are
-// Filtry, Model and the two Prompty, chosen by this run (change.md DESIGN-GAP S-07 layout).
+// Adresy digestu (G1), Filtry, Model, Pula and the two Prompty, chosen by this run (change.md DESIGN-GAP S-07 layout).
 const SECTIONS = [
+  { id: "recipients", label: RECIPIENTS_TITLE },
   { id: "filters", label: "Filtry" },
   { id: "model", label: "Model" },
   { id: "pool", label: POOL_TITLE },
@@ -48,6 +50,9 @@ async function Settings() {
         </ul>
       </nav>
       <div className="min-w-0 flex-1 space-y-6">
+        <Card title={RECIPIENTS_TITLE} id="recipients">
+          {view.recipients.state === "ok" ? <RecipientsForm view={view.recipients} /> : <Unavailable />}
+        </Card>
         <Card title="Filtry" id="filters">
           {view.filters.state === "ok" ? <FiltersForm filters={view.filters} /> : <Unavailable />}
         </Card>
