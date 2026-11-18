@@ -417,8 +417,8 @@ None. Rollback to the previous image re-gates `/` (redirect to `/login`); no dat
 #### Manual
 
 - [x] 2.7 [reviewer] Landing imports no core/session, no AppShell/ThemeToggle, copy equals change.md sources, DESIGN-GAP comment — impl-review bb75a49
-- [ ] 2.8 [human] Owner amends prd-v2.md FR-001 and Access Control Changes via /10x-prd: all behind login except the static landing at /
-- [ ] 2.9 [human] Owner accepts the landing copy and layout (DESIGN-GAP) from the visual-gate screenshots
+- [x] 2.8 [human] Owner amends prd-v2.md FR-001 and Access Control Changes via /10x-prd: all behind login except the static landing at / — decyzja właściciela 2026-11-18: PRD poprawiony 2026-11-18 (context/foundation/prd-v3.md)
+- [x] 2.9 [human] Owner accepts the landing copy and layout (DESIGN-GAP) from the visual-gate screenshots — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
 - [x] 2.10 [reviewer] proxy order and exact GET/HEAD / rule; rewrite clears search — impl-review bb75a49
 - [x] 2.11 [reviewer] Seam sweep: AGENTS.md, proxy.ts comments, image-smoke.sh header match the code; foundation stale lines as follow-ups — impl-review bb75a49
 - [x] 2.12 [reviewer] (CI at ship) image log has portal /login renders the login screen, ALL PASSED and the two new landing/items PASS lines — CI ci-local@08d7ee7

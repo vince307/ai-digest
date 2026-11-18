@@ -797,7 +797,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 - [x] 2.5 [reviewer] SDK options identical except model; CHAT_MODEL own literal; no engine path creates settings.db — c59d6bb (impl-review)
 - [x ] 2.6 [reviewer] (CI at ship) image log has backup in the image settings.db snapshotted when present and ALL PASSED; ops-check log has systemd units installed and verified and ALL PASSED — CI ci-local@8249f2b
-- [ ] 2.7 [human] Reinstall deploy/ from this merge or later and copy the pull script before the first save in /settings; next backup published and pull acked
+- [x] 2.7 [human] Reinstall deploy/ from this merge or later and copy the pull script before the first save in /settings; next backup published and pull acked — decyzja właściciela 2026-11-18: reinstalacja deploy/ i skrypt pull skopiowany
 
 ### Phase 3: Preview operation, adapter, guard split, budget and route
 
@@ -811,7 +811,7 @@ F5); S07-E4 anonymous `/settings` redirects to
 #### Manual
 
 - [x] 3.5 [reviewer] Preview never reaches a summaries writer; no retry; API key only in the refusal check; preview.ts and input.ts route-only — c59d6bb (impl-review)
-- [ ] 3.6 [human] Owner accepts preview in CHAT_DAILY_TURNS and its refusals, and the model list; after the token one live preview confirms claude-opus-5-5
+- [x] 3.6 [human] Owner accepts preview in CHAT_DAILY_TURNS and its refusals, and the model list; after the token one live preview confirms claude-opus-5-5 — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
 
 ### Phase 4: `/settings` page — filters, model, prompts, versions, preview pane
 
@@ -848,5 +848,5 @@ F5); S07-E4 anonymous `/settings` redirects to
 
 - [x] 6.3 [reviewer] Specs assert inside page regions; seed leaves other specs intact; no Claude, real SMTP or network — c59d6bb (impl-review)
 - [x] 6.4 [visual] Default, versions list, unsaved edit, preview running, preview done, preview refused (budget, run active, disabled), filters out of range, model saved, store unavailable, no candidates — light and dark, 1280 and 400 px — 5d54c68 (visual gate, reviews/visual-review.md)
-- [ ] 6.5 [human] Owner accepts DESIGN-GAP layout and copy, nav label, history depth 20, filter bounds and prompt cap 32 000
+- [x] 6.5 [human] Owner accepts DESIGN-GAP layout and copy, nav label, history depth 20, filter bounds and prompt cap 32 000 — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
 - [ ] 6.6 [human] After the reinstall: one save, journal settings_save=ok, next summarise header prompt=data, backup meta settings_versions, pull acked

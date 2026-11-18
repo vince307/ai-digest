@@ -742,9 +742,9 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 
 - [x] 3.4 [reviewer] No URL, handle, key or body in logs, states or CLI lines; key read only as presence and passed to addSource — 1c175cc
 - [x] 3.5 [reviewer] (CI at ship) ops-check log has ad-ops runs through the forced command line and ALL PASSED — CI ci-local@d5c0260
-- [ ] 3.6 [human] Owner decision: allow YOUTUBE_API_KEY in portal.env (FR-010 channel adds CLI-only until then)
+- [x] 3.6 [human] Owner decision: allow YOUTUBE_API_KEY in portal.env (FR-010 channel adds CLI-only until then) — decyzja właściciela 2026-11-18: tak, klucz w portal.env (właściciel doda; 3.7 zostaje zadaniem właściciela)
 - [ ] 3.7 [human] If allowed: add the key, restart the portal; portal_ready=yes and sources_channels=enabled
-- [ ] 3.8 [human] Reinstall deploy/ so ad-ops runs keeps portal source_* lines
+- [x] 3.8 [human] Reinstall deploy/ so ad-ops runs keeps portal source_* lines — decyzja właściciela 2026-11-18: reinstalacja deploy/ zrobiona
 
 ### Phase 4: `/sources` page — list, add form, remove dialog, nav; seam sweep
 
@@ -759,9 +759,9 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 - [x] 4.4 [reviewer] DESIGN-GAP comments with change.md rows; no src/core import in client files; requireSession first in page and actions — 1c175cc
 - [x] 4.5 [reviewer] Seam sweep: AGENTS.md and runbook §§ 7, 13, 16, 17 match the code; follow-ups carry Trigger lines — 1c175cc
 - [x] 4.6 [visual] Sources list, unavailable note, pending, refusals, duplicate, dialog, dialog error, after removal, engine unavailable, nav at 400 px — light and dark, 1280 and 400 px — 562292a
-- [ ] 4.7 [human] Owner accepts DESIGN-GAP copy, route /sources and nav label Źródła
-- [ ] 4.8 [human] Owner accepts a removed source's accepted items still reach the next digest
-- [ ] 4.9 [human] Owner accepts the PRD reading: first add/remove is the one-time switch; repo file dev/test, root file rollback fallback
+- [x] 4.7 [human] Owner accepts DESIGN-GAP copy, route /sources and nav label Źródła — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
+- [x] 4.8 [human] Owner accepts a removed source's accepted items still reach the next digest — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
+- [x] 4.9 [human] Owner accepts the PRD reading: first add/remove is the one-time switch; repo file dev/test, root file rollback fallback — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
 - [ ] 4.10 [human] After deploy: one blog add and remove in production; next fetch uses them; next backup and pull ok; no request_error
 
 ### Phase 5: E2E — sources page, refusals, removal and the boundary
