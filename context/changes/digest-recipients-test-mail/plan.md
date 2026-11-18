@@ -697,12 +697,12 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 4.1 Friday dry-run and ad-ops filter rows written first, seen red, green after; existing friday rows unchanged
-- [x] 4.2 Deliberate breaks: greps only on send exit 0, test_mail= dropped from the filter — each red then restored; rollback row (old image output) quiet
-- [x] 4.3 Shellcheck v0.11.0 over the shell files clean
-- [x] 4.4 install-ops.test.sh in ubuntu:24.04 ends ALL PASSED
-- [x] 4.5 Seam sweep grep: one parseRecipients, warsawDayStart, smtpWord; no stale MAIL_TO-only text
-- [x] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 4.1 Friday dry-run and ad-ops filter rows written first, seen red, green after; existing friday rows unchanged — db8d11a
+- [x] 4.2 Deliberate breaks: greps only on send exit 0, test_mail= dropped from the filter — each red then restored; rollback row (old image output) quiet — db8d11a
+- [x] 4.3 Shellcheck v0.11.0 over the shell files clean — db8d11a
+- [x] 4.4 install-ops.test.sh in ubuntu:24.04 ends ALL PASSED — db8d11a
+- [x] 4.5 Seam sweep grep: one parseRecipients, warsawDayStart, smtpWord; no stale MAIL_TO-only text — db8d11a
+- [x] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — db8d11a
 
 #### Manual
 
