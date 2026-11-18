@@ -667,10 +667,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 5.1 manual-run.spec.ts green with the new way-out test
-- [ ] 5.2 Deliberate breaks: not_picked_up kept in actionsDisabled, unbounded busy predicate — each red then restored
-- [ ] 5.3 Full suite baseline + 1 green; ports 3102 and 3103 free
-- [ ] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green
+- [x] 5.1 manual-run.spec.ts green with the new way-out test — 1bb0ec4
+- [x] 5.2 Deliberate breaks: not_picked_up kept in actionsDisabled, unbounded busy predicate — each red then restored — 1bb0ec4
+- [x] 5.3 Full suite baseline + 1 green; ports 3102 and 3103 free — 1bb0ec4
+- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green — 1bb0ec4
 
 #### Manual
 
