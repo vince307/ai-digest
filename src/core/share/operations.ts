@@ -1,7 +1,7 @@
 import { beginSend, finishSend, readShare, saveDraft, settleStaleShares } from "../db/share";
-import { warsawDate } from "../digest/week";
+import { warsawDayStart } from "../mail/day";
 import { composeShareMail } from "../mail/share-mail";
-import { createTransport, isCertainlyUndelivered, readTransportConfig, type MailTransport } from "../mail/smtp";
+import { createTransport, isCertainlyUndelivered, readTransportConfig, smtpWord, type MailTransport } from "../mail/smtp";
 import { portalLog, type LogDeps } from "../portal/log";
 import { readItem as defaultReadItem, type ItemResult } from "../status/items";
 import { checkMarkdown, checkSubject, parseRecipients, SENDS_PER_DAY } from "./rules";
@@ -40,26 +40,9 @@ export interface SendInput extends DraftInput {
   confirmUncertain?: boolean;
 }
 
-/** The UTC instant of 00:00 Warsaw time on the Warsaw calendar day of `now` (the daily send cap counts from it). */
-export function warsawDayStart(now: Date): Date {
-  const day = warsawDate(now.toISOString());
-  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
-  for (const offsetHours of [1, 2]) {
-    const t = Date.UTC(y, m - 1, d, -offsetHours);
-    if (warsawDate(new Date(t).toISOString()) === day && warsawDate(new Date(t - 1).toISOString()) !== day) return new Date(t);
-  }
-  return new Date(Date.UTC(y, m - 1, d));
-}
-
 /** `portal: share_send=<word> recipients=<n>`: a count and a fixed word, never an address, subject or body. */
 function logSend(outcome: string, count: number, deps: SendDeps, error?: unknown, extra = ""): void {
   portalLog(`share_send=${outcome}`, { detail: `recipients=${count}${extra}`, ...(error !== undefined ? { error } : {}), dedup: false }, deps.log);
-}
-
-/** ` smtp=<3-digit reply code>` of a refusal that carries one, else nothing (a number, never reply text). */
-function smtpWord(e: unknown): string {
-  const code = (e as { responseCode?: unknown } | null)?.responseCode;
-  return typeof code === "number" && Number.isInteger(code) && code >= 100 && code <= 599 ? ` smtp=${code}` : "";
 }
 
 /** A store error after the send began: its own line, so the send line keeps the SMTP outcome. */

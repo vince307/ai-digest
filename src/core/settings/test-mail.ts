@@ -1,0 +1,77 @@
+import { claimTestMailSlot, isBusyFault } from "../db/settings";
+import { warsawDate } from "../digest/week";
+import { composeTestMail } from "../mail/test-mail";
+import { createTransport, isCertainlyUndelivered, readTransportConfig, smtpCode, type MailTransport } from "../mail/smtp";
+import { effectiveRecipients } from "./recipients";
+
+/** The portal's cap on test mails per Warsaw day (the cap bounds abuse, so a failed send counts too). */
+export const TEST_MAILS_PER_DAY = 5;
+
+type Env = Record<string, string | undefined>;
+type Base =
+  | { result: "sent" }
+  | { result: "partial"; accepted: number; rejected: string[] }
+  | { result: "failed" | "uncertain"; smtp?: string }
+  | { result: "refused"; reason: "no_list" | "smtp_config" | "store" }
+  | { result: "cap" }
+  | { result: "busy" };
+export type TestMailResult = Base & { count: number; source: "data" | "env" | "none" };
+
+export interface TestMailDeps {
+  transport?: MailTransport;
+  now?: () => Date;
+}
+
+// Process-local in-flight guard (the `active-turn.ts` idea): a second call answers busy without claiming the cap.
+let inFlight = false;
+
+/**
+ * FR-015: the portal action and the CLI both run this. Order: effective list (a store fault refuses; with
+ * `fallback: "none"` only the stored list counts, so `MAIL_TO` never leaks into the portal), SMTP configuration, the
+ * in-flight guard, the cap claim, then one mail to the whole list. A refusal never consumes the cap. The refused
+ * addresses of a partial send are returned for the owner's screen only; nothing here logs.
+ */
+export async function sendTestMail(
+  env: Env,
+  opts: { fallback: "env" | "none"; source: "portal" | "cli" },
+  deps: TestMailDeps = {},
+): Promise<TestMailResult> {
+  const now = (deps.now ?? (() => new Date()))();
+  const eff = effectiveRecipients(opts.fallback === "none" ? { ...env, MAIL_TO: undefined } : env);
+  const list = eff.source === "none" ? [] : eff.list;
+  const base = { count: list.length, source: eff.source };
+  if (eff.store !== "ok" && eff.store !== "absent") return { result: "refused", reason: "store", ...base };
+  if (list.length === 0) return { result: "refused", reason: "no_list", ...base };
+  const cfg = readTransportConfig(env);
+  if (!cfg.ok) return { result: "refused", reason: "smtp_config", ...base };
+
+  if (inFlight) return { result: "busy", ...base };
+  inFlight = true;
+  let owned: MailTransport | undefined;
+  try {
+    try {
+      if (claimTestMailSlot(env, warsawDate(now.toISOString()), TEST_MAILS_PER_DAY, now) === "cap") return { result: "cap", ...base };
+    } catch (e) {
+      return isBusyFault(e) ? { result: "busy", ...base } : { result: "refused", reason: "store", ...base };
+    }
+    const mail = composeTestMail(opts.source);
+    let info: { accepted?: unknown; rejected?: unknown } | null;
+    try {
+      const transport = deps.transport ?? (owned = createTransport(cfg.config));
+      info = (await transport.sendMail({ from: cfg.config.from, to: list, subject: mail.subject, text: mail.text, html: mail.html })) as typeof info;
+    } catch (e) {
+      const code = smtpCode(e);
+      return { result: isCertainlyUndelivered(e) ? "failed" : "uncertain", ...(code === undefined ? {} : { smtp: String(code) }), ...base };
+    }
+    const rejected = Array.isArray(info?.rejected) && info.rejected.every((a) => typeof a === "string") ? (info.rejected as string[]) : [];
+    if (rejected.length > 0) return { result: "partial", accepted: list.length - rejected.length, rejected, ...base };
+    return { result: "sent", ...base };
+  } finally {
+    inFlight = false;
+    try {
+      owned?.close?.();
+    } catch {
+      /* nothing to do */
+    }
+  }
+}

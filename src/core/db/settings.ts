@@ -259,3 +259,22 @@ export function setRecipientsRow(env: Env, value: string, now: Date): void {
 export function deleteRecipientsRow(env: Env): void {
   readHandle(env)?.prepare("DELETE FROM settings WHERE key = ?").run(RECIPIENTS_KEY);
 }
+
+const TEST_MAIL_KEY = "test_mail_day";
+
+/**
+ * Counts one test mail against today's cap in one transaction. `day` is the Warsaw calendar date `YYYY-MM-DD`; the
+ * stored value is `<day> <count>`, and a new day or a malformed value starts from zero. A lock fault throws
+ * (`SQLITE_BUSY`) and nothing is counted.
+ */
+export function claimTestMailSlot(env: Env, day: string, cap: number, now: Date): "ok" | "cap" {
+  const db = writeHandle(env);
+  return db.transaction((): "ok" | "cap" => {
+    const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(TEST_MAIL_KEY) as { value: string } | undefined;
+    const m = /^(\d{4}-\d{2}-\d{2}) (\d{1,9})$/.exec(row?.value ?? "");
+    const used = m !== null && m[1] === day ? Number(m[2]) : 0;
+    if (used >= cap) return "cap";
+    upsert(db, TEST_MAIL_KEY, `${day} ${used + 1}`, now);
+    return "ok";
+  })();
+}

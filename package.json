@@ -17,6 +17,7 @@
     "summarise": "tsx src/core/cli.ts summarise",
     "build-digest": "tsx src/core/cli.ts build-digest",
     "send": "tsx src/core/cli.ts send",
+    "test-mail": "tsx src/core/cli.ts test-mail",
     "notify-failure": "tsx src/core/cli.ts notify-failure",
     "check-sent": "tsx src/core/cli.ts check-sent",
     "backup": "tsx src/core/cli.ts backup",

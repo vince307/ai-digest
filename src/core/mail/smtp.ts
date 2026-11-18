@@ -128,3 +128,15 @@ export function redactor(config: TransportConfig & { to?: string | string[] }): 
   const re = new RegExp(values.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
   return (s) => s.replace(re, "***");
 }
+
+/** The 3-digit reply code of a refusal that carries one, else undefined (a number, never reply text). */
+export function smtpCode(e: unknown): number | undefined {
+  const code = (e as { responseCode?: unknown } | null)?.responseCode;
+  return typeof code === "number" && Number.isInteger(code) && code >= 100 && code <= 599 ? code : undefined;
+}
+
+/** ` smtp=<code>` of a refusal that carries one, else nothing. */
+export function smtpWord(e: unknown): string {
+  const code = smtpCode(e);
+  return code === undefined ? "" : ` smtp=${code}`;
+}
