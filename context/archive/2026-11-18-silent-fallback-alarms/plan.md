@@ -626,7 +626,7 @@ From the plan review (`reviews/plan-review.md`):
 #### Manual
 
 - [x] 2.6 [reviewer] Only the two reasons are advisory; pull check needs no image or secret; no host name or address in the diff — impl-review
-- [ ] 2.7 [human] Owner confirms the daily alarm rules: pull-stamp at 30 h repeating each morning, advisory stamp for both new reasons
+- [x] 2.7 [human] Owner confirms the daily alarm rules: pull-stamp at 30 h repeating each morning, advisory stamp for both new reasons — decyzja właściciela 2026-11-18: akceptuję (30 h, alarm co rano, znacznik dzienny zapisany)
 
 ### Phase 3: Manual way out — busy rule, buttons, newest pick (OB-189 portal and wrapper)
 
