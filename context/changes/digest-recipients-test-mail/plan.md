@@ -655,10 +655,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 1.1 New rows (store accessors, setRecipients refusals and no-file, effectiveRecipients words, send list/partial/fallback lines, CLI set/default/show, commitPromptVersion fault) written first, seen red, green after
-- [x] 1.2 Byte identity: existing run-send week lines and share rules rows unchanged; rollback-proof row green; login and notify-failure ignore the stored list
-- [x] 1.3 Deliberate breaks: to config.to, no store= exit raise, redactor masks first address only, three-transaction prompt save — each red then restored
-- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 1.1 New rows (store accessors, setRecipients refusals and no-file, effectiveRecipients words, send list/partial/fallback lines, CLI set/default/show, commitPromptVersion fault) written first, seen red, green after — a59a22f
+- [x] 1.2 Byte identity: existing run-send week lines and share rules rows unchanged; rollback-proof row green; login and notify-failure ignore the stored list — a59a22f
+- [x] 1.3 Deliberate breaks: to config.to, no store= exit raise, redactor masks first address only, three-transaction prompt save — each red then restored — a59a22f
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — a59a22f
 
 #### Manual
 

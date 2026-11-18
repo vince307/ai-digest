@@ -1,67 +1,64 @@
 # Handoff — `digest-recipients-test-mail` (slice S-09)
 
-Written by the `/10x-plan-review` step of run `2026-11-18-silent-fallbacks-s09`. Verdict PROCEED: 0 critical, 6 warnings
-and 4 observations, nine fixed in `plan.md`, one accepted into `## Known risks`; `change.md` is `plan_reviewed`. The next
-agent must not get wrong: `send` reads the list with `{ AI_DIGEST_ROOT: deps.root, MAIL_TO }`, never `deps.env` (F2), and
-a partial older week returns `stop: false` (F3); the portal test mail never falls back to `MAIL_TO`, and no address
-appears in any line.
+Written by the `/10x-tdd` Phase 1 step of run `2026-11-18-silent-fallbacks-s09`. Phase 1 is committed (`a59a22f`) and green;
+rows 1.1–1.4 ticked, 1.5 is `[reviewer]`. The next agent must not get wrong: `send` and the CLI read the list with
+`{ AI_DIGEST_ROOT: root, MAIL_TO }`, never the raw process env; the portal test mail (Phase 2) never falls back to `MAIL_TO`.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/digest-recipients-test-mail`, cut from `main` at `eb72da0` |
-| Commits | 4 on the branch: change identity, research, plan, `docs(digest-recipients-test-mail): plan review` |
+| Branch | `feat/digest-recipients-test-mail` |
+| Commits | 4 docs commits + `a59a22f` (Phase 1) + this handoff commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the commit |
+| `change.md` status | `implementing` |
+| `## Progress` rows remaining | 30 (Phase 1: only 1.5 `[reviewer]`) |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/digest-recipients-test-mail/reviews/plan-review.md` | the review: findings F1–F10, focus checks, `VERDICT: PROCEED` |
-| `context/changes/digest-recipients-test-mail/plan.md` | fixes F1–F9 in Key Discoveries, Phases 1–5, rows 3.7 and 4.10; new `## Known risks` |
-| `context/changes/digest-recipients-test-mail/change.md` | status `planned` → `plan_reviewed` |
-| `context/changes/digest-recipients-test-mail/handoff.md` | this file |
+| `src/core/mail/recipients.ts` | `parseRecipients`, `RECIPIENTS_MAX`, `formatRecipients` (moved; `share/rules.ts` re-exports) |
+| `src/core/db/settings.ts` | `readRecipientsRow`, `setRecipientsRow`, `deleteRecipientsRow`, `isBusyFault`, `commitPromptVersion` |
+| `src/core/settings/recipients.ts` | `effectiveRecipients` (never throws; data/env/none + store word) |
+| `src/core/settings/operations.ts` | `setRecipients` (refused result carries `invalid?`), `resetRecipients`; prompt save/restore through one transaction |
+| `src/core/run-send.ts`, `src/core/mail/smtp.ts` | list send, `send: recipients=<data\|env> count=<n>[ store=<w>]`, ` rejected=<n>`, store-fallback exit floor 1; `redactor` takes a list |
+| `src/core/run-settings.ts` | `set-recipients`, `default-recipients`, `show` line `recipients=<src> count=<n>`; deps gain `mailTo?` |
+| tests | `mail/recipients.test.ts`, `settings/recipients.test.ts`, rows in `db/settings`, `settings/operations`, `run-send`, `run-settings`, `mail/smtp`, `portal/login`, `run-notify-failure` tests |
+| `context/archive/2026-11-17-filters-prompts-model/follow-ups/review-fixes.md` | item 11 `Closed by …` line |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/digest-recipients-test-mail` |
-| Paths/symbols grounding | 23/23 paths, every named symbol found (`readMailConfig`, `redactor`, `CERTAIN_CODES`, `warsawDayStart`, `smtpWord`, `readPoolRows`, `guardStore`, `readSessionConfig`, `SINK_REJECT_ADDRESS`, …) |
-| Code checks behind findings | `ai-digest-run.sh` `step` deletes `$OUT_FILE` before returning (F1); `defaultRunSendDeps` `env: process.env` + `settingsDbPath` root from env only (F2); `runSend` older-week `stop` loop (F3); `ad-ops-root` `cmd_runs` keeps only `^run: mode=` (F5); `readSessionConfig` needs no SMTP name (F6) |
-| `grep -c '^- \[ \]' plan.md` | 34 (unchanged; Progress ↔ criteria still one-to-one) |
-| `Driver:` / `Full e2e in phase gate:` | checked right for all 5 phases (tdd/no, tdd/no, impl/yes, tdd/no, e2e/yes) |
-| gate suites | not run: docs-only step, no code changed (baseline in the contract) |
+| first RED (store) | `AssertionError: expected undefined to be 'a@x.invalid'` (stub accessors); run-send: `expected [ 'zzto-8842@reader.invalid' ] to deeply equal [ 'zza-1111@list.invalid', … ]`; CLI: `expected 2 to be +0` (six rows red); follow-up 11: `expected [ … ] to have a length of 20 but got 21` |
+| lint + format | green (0 warnings) |
+| typecheck | `next typegen` + `tsc --noEmit` clean |
+| unit (sandbox disabled) | 160 files / 3119 tests green = baseline 158 files / 3084 tests + 2 files / 35 tests |
+| build, smoke 3100 | green; port 3100 free after |
+| E2E | skipped: phase says `Full e2e in phase gate: no` |
+| Deliberate breaks | (a) `to: config.to` red (3 send rows); (b) no `store=` exit floor red (1 row); (c) redactor masks first address only red in `smtp.test.ts` only; (d) three-transaction save red (follow-up 11 row); all restored |
+| Meta-check | (a)(b) go through a real in-process `smtp-server`. (c): the `run-send` „no address in any line” rows stayed green under the break, because no line echoes an address; the proof is the `redactor` unit row, not the send row |
 
 ## 4. Next command
 
-`/10x-tdd digest-recipients-test-mail` (Phase 1, `Driver: tdd`)
+`/10x-tdd digest-recipients-test-mail phase 2`
 
 ## 5. Open
 
-- Human checklist (Progress): 3.5 owner confirms product defaults (cap 5/day, `To`, store-fault alert, partial alert,
-  G1–G3 copy); 3.6 owner confirms the PRD reading (portal test via portal SMTP copy, needs a saved list); 3.7 visual gate
-  of every card state, method in the Phase 3 Implementation Note (scratch root only, never `data/`); 4.9 reinstall
-  `deploy/` after deploy; 4.10 first Friday send (journal + inboxes, not `ssh ad-ops runs` for `send:` lines); 4.11 one
-  live test mail; 4.8 `[reviewer] (CI at ship)` ops-check log.
-- DESIGN-GAPs G1 (card), G2 (test button states incl. the new `busy` copy, transport note), G3 (test mail): `plan.md`
-  Phase 2 § 2 and Phase 3 § 3, noted in `change.md`.
-- Follow-up bookkeeping in Phase 4 § 4: team-summary-share „recent-recipients” re-deferred; portal-proc-lookup § 1 closed in
-  substance. Filters-prompts-model 11 (P1) and 13 (P3) folded in.
-- Known risks (`plan.md` `## Known risks`): Phase 1 size; E2E `CI=1` retries vs the cap of 5; no cross-process in-flight
-  guard for the test mail.
+- 1.5 `[reviewer]` pending (no address in output/snapshots; `MAIL_TO` still required; `notify-failure`/`check-mail` unchanged — diff shows them untouched).
+- The existing `settings show` row in `run-settings.test.ts` gained the line `recipients=none count=0` (deliberate extension).
+- Remaining human rows and DESIGN-GAPs G1–G3 as in the plan-review handoff (3.5, 3.6, 3.7, 4.8–4.11).
+- Known risks unchanged (`plan.md` `## Known risks`); Phase 1 fit in one session, CLI included.
 
 ## 6. Autonomous decisions
 
 | # | Question | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|---|
-| 1 | Skill's „How to proceed” and per-finding triage prompts | triaged myself: fix in plan, accept F10 | AskUserQuestion | contract rule 1; step prompt: CRITICAL fix, WARNING fix if obvious | none |
-| 2 | Deep-mode sub-agent | checked claims inline | one general-purpose sub-agent | each risky claim was one file read; cheaper and seen first-hand | claims spanning many modules |
-| 3 | Visual gate for unreachable states (F6) | scratch E2E root on 3101: failed via an all-rejected list, uncertain via a dead `SMTP_PORT`, no SMTP via a restart without `SMTP_HOST`, store via a junk `settings.db` in the scratch root | writing to `data/`; skipping those states | step prompt asks for a method without `data/`; profile § 9 forbids product-DB writes, a throw-away root is not one | the visual-gate reference forbidding any file edit in a test root |
-| 4 | Test-mail concurrency (F4) | process-local in-flight flag → `busy` | a stored `beginSend`-like row | a test mail has no week marker to protect; no migration needed | the owner wanting cross-process exclusivity |
-| 5 | PRD FR-013 narrowing (portal test needs a saved list) | kept, `[human]` 3.6 names it | overturn | follows from `portal.env` having no `MAIL_TO`; not clearly wrong | owner adds `MAIL_TO` to `portal.env` |
-| 6 | Verdict | PROCEED | RETHINK | findings are wiring/wording gaps, not approach | a finding showing the key/effective-read design cannot keep rollback safety |
+| 1 | Skill's manual gate, next-phase, commit-message and dirty-path prompts | committed the planned set only, proposed message, stopped after Phase 1 | AskUserQuestion | contract rule 1; step prompt | none |
+| 2 | RED with a missing module | inert stubs first (accessors, operations, `effectiveRecipients`, `formatRecipients`) so reds are assertion failures | missing-import reds | step prompt | none |
+| 3 | CLI/redactor reds | observed for the CLI by restoring the original `run-settings.ts`; the redactor row via break (c) | reordering tests-before-code retroactively | tests were written before the impl but run only after | none |
+| 4 | `show` MAIL_TO fallback | optional `deps.mailTo` (default `process.env.MAIL_TO`), root still never from env | reading `process.env` in the command body | testable, keeps the F2 rule | none |
+| 5 | `resetRecipients` signature | no `now` parameter (nothing to stamp) | plan's `now?` | unused-var lint | a later audit row needing a timestamp |
+| 6 | Driver | stays `tdd` (no implementation existed) | `tdd → impl` | gate check found no recipients code | none |
