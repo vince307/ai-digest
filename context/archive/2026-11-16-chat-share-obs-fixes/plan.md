@@ -687,7 +687,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 
 - [x] 1.4 [reviewer] No address, question, answer or SDK/SMTP message in new lines; limit_type a closed set — 3cc0f3b (impl review)
 - [x] 1.5 [reviewer] (CI at ship) image log has portal starts the bundled Claude CLI under the server flags and ALL PASSED — CI ci-local@4e1aa15
-- [ ] 1.6 [human] Owner confirms PRD v2 Business Logic Changes amended via /10x-prd: allowed_warning never pauses chat
+- [x] 1.6 [human] Owner confirms PRD v2 Business Logic Changes amended via /10x-prd: allowed_warning never pauses chat — decyzja właściciela 2026-11-18: PRD poprawiony 2026-11-18 (context/foundation/prd-v3.md)
 
 ### Phase 2: Fixed cause words, store errors in turns, one-shot event lines
 
