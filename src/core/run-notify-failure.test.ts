@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { closeSettingsDbs, setRecipientsRow } from "./db/settings";
 import { createTransport, type MailConfig } from "./mail/smtp";
 import { runNotifyFailure, type RunNotifyFailureDeps } from "./run-notify-failure";
 
@@ -165,6 +166,16 @@ describe("notify-failure", () => {
     expect(m.html).toContain("<pre");
     expect(m.html).toContain("&lt;b&gt;boom&lt;/b&gt; &amp; more");
     expect(m.html).not.toContain("<b>boom</b>");
+  });
+
+  it("a stored digest recipient list never receives the failure notice: MAIL_TO only (S-09)", async () => {
+    const fake = await fakeServer();
+    setRecipientsRow({ AI_DIGEST_ROOT: dir }, "digest-reader@list.invalid", new Date("2026-11-18T10:00:00Z"));
+    closeSettingsDbs();
+    const r = await notify(envFor(fake.port, { AI_DIGEST_ROOT: dir }), DAILY, "boom");
+    expect(r.code).toBe(0);
+    expect(fake.raws[0]).toContain(`To: ${TO}`);
+    expect(fake.raws[0]).not.toContain("digest-reader@list.invalid");
   });
 
   it("the check unit mail is the check alarm: subject with exit status, intro names every check reason (OB-4, OB-33)", async () => {

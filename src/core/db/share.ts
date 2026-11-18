@@ -101,7 +101,7 @@ interface ShareRow {
   sent_at: string | null;
 }
 
-function parseRecipients(text: string | null): string[] | null {
+function parseStoredRecipients(text: string | null): string[] | null {
   if (text === null) return null;
   try {
     const v: unknown = JSON.parse(text);
@@ -121,7 +121,7 @@ const toShare = (r: ShareRow): Share => ({
   subject: r.subject,
   markdown: r.markdown,
   edited: r.edited === 1,
-  recipients: parseRecipients(r.recipients),
+  recipients: parseStoredRecipients(r.recipients),
   html: r.html,
   messageId: r.message_id,
   model: r.model,
@@ -274,7 +274,7 @@ export function recentRecipients(env: Env, limit = 8): string[] {
     recipients: string | null;
   }[];
   for (const r of rows) {
-    for (const a of parseRecipients(r.recipients) ?? []) {
+    for (const a of parseStoredRecipients(r.recipients) ?? []) {
       if (!out.includes(a)) out.push(a);
       if (out.length >= limit) return out;
     }

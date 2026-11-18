@@ -119,11 +119,24 @@ export function isCertainlyUndelivered(err: unknown): boolean {
 }
 
 /** Replaces every non-empty configured value with `***`, longest first, case-insensitively. */
-export function redactor(config: TransportConfig & { to?: string }): (s: string) => string {
-  const values = [config.host, config.user, config.pass, config.from, config.to ?? ""]
+export function redactor(config: TransportConfig & { to?: string | string[] }): (s: string) => string {
+  const to = config.to === undefined ? [] : Array.isArray(config.to) ? config.to : [config.to];
+  const values = [config.host, config.user, config.pass, config.from, ...to]
     .filter((v) => v !== "")
     .sort((a, b) => b.length - a.length);
   if (values.length === 0) return (s) => s;
   const re = new RegExp(values.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
   return (s) => s.replace(re, "***");
+}
+
+/** The 3-digit reply code of a refusal that carries one, else undefined (a number, never reply text). */
+export function smtpCode(e: unknown): number | undefined {
+  const code = (e as { responseCode?: unknown } | null)?.responseCode;
+  return typeof code === "number" && Number.isInteger(code) && code >= 100 && code <= 599 ? code : undefined;
+}
+
+/** ` smtp=<code>` of a refusal that carries one, else nothing. */
+export function smtpWord(e: unknown): string {
+  const code = smtpCode(e);
+  return code === undefined ? "" : ` smtp=${code}`;
 }

@@ -6,13 +6,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+vi.mock("@/core/settings/test-mail", async (orig) => {
+  const actual = await orig<typeof import("@/core/settings/test-mail")>();
+  return { ...actual, sendTestMail: vi.fn(actual.sendTestMail) };
+});
+
 import { requireSession } from "@/app/session";
+import { sendTestMail } from "@/core/settings/test-mail";
 import { closeSettingsDbs, readSettingsState } from "@/core/db/settings";
+import { settingsProps } from "./settings-props";
 import { resetPortalLog } from "@/core/portal/log";
 import { revalidatePath } from "next/cache";
 import {
   resetPromptAction,
+  resetRecipientsAction,
   restorePromptAction,
+  saveRecipientsAction,
+  sendTestMailAction,
   saveFiltersAction,
   savePoolAction,
   savePromptAction,
@@ -69,11 +79,15 @@ describe("settings actions", () => {
       restorePromptAction(null, form({ kind: "summarise", versionId: "1" })),
       resetPromptAction(null, form({ kind: "summarise" })),
       savePoolAction(null, form({ thread: "50000", day: "400000" })),
+      saveRecipientsAction(null, form({ recipients: "a@example.invalid" })),
+      resetRecipientsAction(),
+      sendTestMailAction(),
     ];
     for (const c of calls) await expect(c).rejects.toThrow("NEXT_REDIRECT");
     expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
     expect(existsSync(join(root, "data", "sources.yaml"))).toBe(false);
     expect(revalidatePath).not.toHaveBeenCalled();
+    expect(sendTestMail).not.toHaveBeenCalled();
     expect(logs).toEqual([]);
   });
 
@@ -200,5 +214,100 @@ describe("savePoolAction", () => {
       "portal: settings_save=refused kind=pool reason=out_of_range",
       "portal: settings_save=refused kind=pool reason=out_of_range",
     ]);
+  });
+});
+
+const A = "zzrecipient-a@reader.invalid";
+const B = "zzrecipient-b@reader.invalid";
+const SECRET_TO = "zzserver-default@reader.invalid";
+
+describe("recipients actions", () => {
+  it("saveRecipientsAction stores the normalised list, journals no address and revalidates", async () => {
+    const r = await saveRecipientsAction(null, form({ recipients: `${A.toUpperCase()}; ${B}` }));
+    expect(r).toMatchObject({ tone: "ok", code: "recipients_saved" });
+    expect(logs).toEqual(["portal: settings_save=ok kind=recipients"]);
+    expect(revalidatePath).toHaveBeenCalledWith("/settings");
+    expect(settingsProps(process.env).recipients).toMatchObject({ source: "data", text: `${A},${B}`, count: 2 });
+  });
+
+  it("a refusal keeps the typed text and returns the invalid addresses, writes nothing", async () => {
+    const typed = `${A}, not-an-address`;
+    const r = await saveRecipientsAction(null, form({ recipients: typed }));
+    expect(r).toEqual({ tone: "warning", code: "invalid", text: typed, invalid: ["not-an-address"] });
+    expect(await saveRecipientsAction(null, form({ recipients: "  " }))).toMatchObject({ code: "empty", text: "  " });
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+    expect(logs).toEqual([
+      "portal: settings_save=refused kind=recipients reason=invalid",
+      "portal: settings_save=refused kind=recipients reason=empty",
+    ]);
+    expect(logs.join("\n")).not.toContain("@");
+  });
+
+  it("an identical list is refused as unchanged; reset returns to the server default and is idempotent", async () => {
+    await saveRecipientsAction(null, form({ recipients: A }));
+    expect(await saveRecipientsAction(null, form({ recipients: A }))).toMatchObject({ code: "unchanged" });
+    expect(await resetRecipientsAction()).toEqual({ tone: "ok", code: "recipients_default", text: "" });
+    expect(await resetRecipientsAction()).toMatchObject({ tone: "ok", code: "recipients_default" });
+    expect(settingsProps(process.env).recipients).toMatchObject({ source: "server", text: "" });
+    expect(logs.at(-1)).toBe("portal: settings_save=ok kind=recipients_default");
+  });
+});
+
+describe("sendTestMailAction", () => {
+  it("never falls back to MAIL_TO: with no stored list it refuses no_list even though the server has an address", async () => {
+    process.env.MAIL_TO = SECRET_TO;
+    process.env.SMTP_HOST = "127.0.0.1";
+    process.env.SMTP_PORT = "1";
+    process.env.SMTP_USER = "u";
+    process.env.SMTP_PASS = "p";
+    process.env.MAIL_FROM = "zzfrom@sender.invalid";
+    expect(await sendTestMailAction()).toEqual({ tone: "warning", code: "no_list" });
+    expect(sendTestMail).toHaveBeenCalledWith(process.env, { fallback: "none", source: "portal" });
+    expect(logs).toEqual(["portal: test_mail=refused recipients=0 reason=no_list"]);
+    expect(logs.join("\n")).not.toContain(SECRET_TO);
+  });
+
+  it("maps every result to a fixed word and journals counts only", async () => {
+    const mocked = vi.mocked(sendTestMail);
+    const base = { count: 2, source: "data" } as const;
+    const cases = [
+      [{ result: "sent", ...base }, { tone: "ok", code: "sent" }, "test_mail=sent recipients=2"],
+      [
+        { result: "partial", accepted: 1, rejected: [B], ...base },
+        { tone: "warning", code: "partial", rejected: [B] },
+        "test_mail=partial recipients=2 accepted=1 rejected=1",
+      ],
+      [
+        { result: "failed", smtp: "550", ...base },
+        { tone: "error", code: "failed" },
+        "test_mail=failed recipients=2 smtp=550",
+      ],
+      [{ result: "uncertain", ...base }, { tone: "error", code: "uncertain" }, "test_mail=uncertain recipients=2"],
+      [{ result: "cap", ...base }, { tone: "warning", code: "cap" }, "test_mail=cap recipients=2"],
+      [{ result: "busy", ...base }, { tone: "warning", code: "busy" }, "test_mail=busy recipients=2"],
+      [
+        { result: "refused", reason: "smtp_config", ...base },
+        { tone: "warning", code: "smtp_config" },
+        "test_mail=refused recipients=2 reason=smtp_config",
+      ],
+      [
+        { result: "refused", reason: "store", ...base },
+        { tone: "warning", code: "store" },
+        "test_mail=refused recipients=2 reason=store",
+      ],
+    ] as const;
+    for (const [result, state, line] of cases) {
+      logs.length = 0;
+      mocked.mockResolvedValueOnce(result as never);
+      expect(await sendTestMailAction()).toEqual(state);
+      expect(logs).toEqual([`portal: ${line}`]);
+      expect(logs.join("\n")).not.toContain("@");
+    }
+  });
+
+  it("a thrown error is a failed result with the error name only", async () => {
+    vi.mocked(sendTestMail).mockRejectedValueOnce(new TypeError("boom zzsecret@reader.invalid"));
+    expect(await sendTestMailAction()).toEqual({ tone: "error", code: "failed" });
+    expect(logs).toEqual(["portal: test_mail=failed recipients=0 | TypeError"]);
   });
 });

@@ -55,9 +55,36 @@ export interface PoolView {
   today: { tokens: number; costUsd: number; calls: number; unmeasured: number } | null;
 }
 
+/** The digest recipients card. `text` is the stored list for the owner's own form (empty for `server`); `MAIL_TO` is never read here. */
+export interface RecipientsView {
+  state: "ok" | "unavailable";
+  /** `data` = a list saved in the portal, `server` = the `MAIL_TO` of the server file is in force. */
+  source: "data" | "server";
+  text: string;
+  count: number;
+  max: number;
+  testCap: number;
+}
+
+/** After the recipients form: the typed text and the refused addresses come back so the owner's input stays. */
+export type RecipientsFormState = {
+  tone: "ok" | "warning" | "error";
+  code: string;
+  text: string;
+  invalid?: string[];
+} | null;
+
+/** After the test button: a fixed word; `rejected` only for a partial send, shown once, never stored or logged. */
+export type TestMailFormState = {
+  tone: "ok" | "warning" | "error";
+  code: string;
+  rejected?: string[];
+} | null;
+
 export interface SettingsPageView {
   filters: FiltersView;
   model: ModelView;
   prompts: PromptView[];
   pool: PoolView;
+  recipients: RecipientsView;
 }

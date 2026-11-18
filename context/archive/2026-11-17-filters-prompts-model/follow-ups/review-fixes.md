@@ -53,6 +53,7 @@ new line from the portal.
     transactions; a fault between them leaves an inactive extra version and answers `failed` (benign, the cap prunes it).
     One store helper in one `db.transaction` would make the save atomic (impl-review F5).
     Trigger: the next edit of `src/core/settings/operations.ts` or `src/core/db/settings.ts`
+    Closed by digest-recipients-test-mail (p1): `commitPromptVersion` runs the three writes in one transaction.
 12. Duplicates: `preview.ts` `invalid()` repeats the empty/too_long/NUL rules of `savePromptVersion`, the sha256 helper
     exists in `operations.ts` and inline in `preview.ts`, `db/settings.ts` `STALE_GRACE_MS` copies `DEADLINE_GRACE_MS`
     by comment; `chat/agent.ts` now exports ten internals for `preview-agent.ts` (impl-review F6).
@@ -60,6 +61,7 @@ new line from the portal.
 13. `settings-props.ts` logs a sources-file fault as `settings_db=sources` and a missing image prompt as
     `settings_db=default_prompt`, under the settings store word; other pages use `sources=` (impl-review F7).
     Trigger: the next edit of `src/app/settings/settings-props.ts` or of the `portal:` word list in `deploy/ops/ad-ops-root`
+    Closed by digest-recipients-test-mail (p3): `settings-props.ts` logs `sources=<cause>` and `prompt_image=missing`; the `ad-ops-root` filter learns `prompt_image=` in Phase 4.
 14. After a refused filters save (`out_of_range`, `invalid_input`) the form resets to the stored values, so the refusal
     stands under a valid number, not under the value it refused (visual gate 6.4, shots 05). Keep the submitted values
     in the action state (or control the fields) so the refused value stays visible with its message.

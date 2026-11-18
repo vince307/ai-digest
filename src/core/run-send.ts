@@ -6,6 +6,7 @@ import { isoWeek } from "./digest/week";
 import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 import { composeDigestMail } from "./mail/compose";
+import { effectiveRecipients, type EffectiveRecipients } from "./settings/recipients";
 import {
   createTransport,
   isCertainlyUndelivered,
@@ -23,6 +24,8 @@ export interface RunSendDeps {
   /** Synchronous: it is called inside the immediate transaction. */
   readFile: (path: string) => string;
   transport: (config: MailConfig) => MailTransport;
+  /** The digest's destination; defaults to the stored list with the `MAIL_TO` fallback. */
+  recipients?: (env: Record<string, string | undefined>) => EffectiveRecipients;
   out: (line: string) => void;
   err: (line: string) => void;
 }
@@ -62,7 +65,14 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
     return 2;
   }
   const config = cfg.config;
-  const redact = redactor(config);
+  // The root comes from `deps.root`, never from `deps.env`: the CLI may run with no `AI_DIGEST_ROOT` in its environment.
+  const eff = (deps.recipients ?? effectiveRecipients)({ AI_DIGEST_ROOT: deps.root, MAIL_TO: deps.env.MAIL_TO });
+  const list = eff.list.length > 0 ? eff.list : [config.to];
+  const redact = redactor({ ...config, to: [...new Set([config.to, ...list])] });
+  const storeFault = eff.store !== "ok" && eff.store !== "absent";
+  deps.out(`send: recipients=${eff.source === "data" ? "data" : "env"} count=${list.length}${storeFault ? ` store=${eff.store}` : ""}`);
+  // A fallback caused by a store fault never stops a send, but the run must not read as clean.
+  const floor = storeFault ? 1 : 0;
   const now = deps.now();
   const week = explicit ?? isoWeek(now).label;
 
@@ -91,7 +101,7 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
       return true;
     };
     const sendWeek = (w: string, m: "auto" | "explicit", older = false) =>
-      sendOneWeek({ deps, db, store, config, redact, now, ensureVerified, transport: () => transport! }, w, m, older);
+      sendOneWeek({ deps, db, store, config, list, redact, now, ensureVerified, transport: () => transport! }, w, m, older);
 
     let worst = 0;
     if (mode === "auto") {
@@ -101,12 +111,12 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
         worst = Math.max(worst, r.code);
         if (r.stop) {
           deps.err(`send: week=${week} not tried: an older week's send failed`);
-          return worst;
+          return Math.max(worst, floor);
         }
       }
     }
     const r = await sendWeek(week, mode);
-    return Math.max(worst, r.code);
+    return Math.max(worst, r.code, floor);
   } catch (err) {
     deps.err(`send: week=${week} error: ${describeError(err, redact)}`);
     return 2;
@@ -120,6 +130,7 @@ interface WeekCtx {
   db: Db;
   store: ReturnType<typeof createDigestStore>;
   config: MailConfig;
+  list: string[];
   redact: (s: string) => string;
   now: Date;
   ensureVerified: (week: string) => Promise<boolean>;
@@ -133,7 +144,7 @@ async function sendOneWeek(
   mode: "auto" | "explicit",
   older = false,
 ): Promise<{ code: number; stop: boolean }> {
-  const { deps, db, store, config, redact, now } = ctx;
+  const { deps, db, store, config, list, redact, now } = ctx;
   const existing = store.digest(week);
   if (!existing) {
     if (mode === "explicit") {
@@ -194,9 +205,9 @@ async function sendOneWeek(
     return { code: 1, stop: false };
   }
 
-  let info: { messageId?: unknown; response?: unknown };
+  let info: { messageId?: unknown; response?: unknown; rejected?: unknown };
   try {
-    info = (await transport.sendMail({ from: config.from, to: config.to, ...begun.mail })) as typeof info;
+    info = (await transport.sendMail({ from: config.from, to: list, ...begun.mail })) as typeof info;
   } catch (err) {
     let cleared = false;
     let restoreError: unknown;
@@ -222,8 +233,10 @@ async function sendOneWeek(
   }
   const id = typeof info?.messageId === "string" ? redact(info.messageId.replace(/[^\x21-\x7e]/g, "")).slice(0, 200) : "";
   const reply = typeof info?.response === "string" ? redact(info.response.replace(/[^\x20-\x7e]/g, " ").replace(/"/g, "'").trim()).slice(0, 200) : "";
-  deps.out(`send: week=${week} sent${id ? ` message_id=${id}` : ""}${reply ? ` response="${reply}"` : ""}`);
-  return { code: 0, stop: false };
+  // A partial send (some RCPT refused) is sent: the accepted recipients have it, so the week is never resent.
+  const rejected = Array.isArray(info?.rejected) ? info.rejected.length : 0;
+  deps.out(`send: week=${week} sent${id ? ` message_id=${id}` : ""}${reply ? ` response="${reply}"` : ""}${rejected > 0 ? ` rejected=${rejected}` : ""}`);
+  return { code: rejected > 0 ? 1 : 0, stop: false };
 }
 
 function refuse(

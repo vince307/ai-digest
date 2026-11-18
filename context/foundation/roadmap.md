@@ -3,7 +3,7 @@ project: "AI Digest — faza 2 (aplikacja web)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-11-17
+updated: 2026-11-18
 prd_version: 2
 main_goal: quality
 top_blocker: time
@@ -52,7 +52,7 @@ Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. 
 | S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | done     |
 | S-07 | filters-prompts-model       | zmienić filtry, prompty i model, podejrzeć prompt na materiale i cofnąć zmianę      | S-06, S-03    | FR-011, FR-014                   | done |
 | S-08 | manual-run-with-log         | uruchomić pobranie lub budowę digestu z portalu i zobaczyć log, nigdy równolegle z harmonogramem | S-02          | FR-012, FR-015                   | done |
-| S-09 | digest-recipients-test-mail | ustawić adresy docelowe digestu i wysłać mail testowy                               | S-06          | FR-013, FR-014                   | proposed |
+| S-09 | digest-recipients-test-mail | ustawić adresy docelowe digestu i wysłać mail testowy                               | S-06          | FR-013, FR-014                   | done |
 
 ## Streams
 
@@ -214,7 +214,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Ostatni, bo zależy od ustawień w bazie; ryzyko: błędna zmiana adresu wycina z portalu — adres logowania poza portalem.
-- **Status:** proposed
+- **Status:** done
 
 ## Backlog Handoff
 
@@ -230,7 +230,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 | S-06       | portal-sources              | Źródła zarządzane w portalu                            | no                    | S-02 done (2026-11-13; pulpit pokazuje stan każdego źródła). Nadal czeka na żywe kopie F-02: przed `/10x-plan` potwierdzić próbę odtworzenia (F-02 wiersz 5.14, `deploy/README.md` § 17); follow-up F-02 § 1 (`Trigger: S-04 or S-06 planning`) |
 | S-07       | filters-prompts-model       | Filtry, prompty i model w portalu                      | no                    | S-03 done (2026-11-14); czeka na S-06 |
 | S-08       | manual-run-with-log         | Ręczny przebieg z logiem                               | done                  | Zarchiwizowany 2026-11-17 (`context/archive/2026-11-14-manual-run-with-log/`). Sekcja „Ręczny przebieg” na pulpicie: pobranie albo budowa digestu z portalu przez kolejkę żądań `manual/requests` obsługiwaną przez `ai-digest-manual.path`, z logiem; przebieg z harmonogramu ma pierwszeństwo, portal mówi, czemu odmawia. Bez migracji. Po wdrożeniu reinstalacja `deploy/` i włączenie `ai-digest-manual.path` w jednym podejściu z restartem portalu (decyzja właściciela 2026-11-17, opcja 1; do tego czasu przyciski działają, ale nikt nie obsługuje kliknięcia). Otwarte wiersze [human] 2.8, 2.9, 5.6, 5.7, 5.9, 5.10. Follow-upy 1–9 z `Trigger:` w `context/archive/2026-11-14-manual-run-with-log/follow-ups/review-fixes.md` (5–6: żądanie bez obsługi blokuje sekcję; cichy `trigger-limit-hit`) |
-| S-09       | digest-recipients-test-mail | Adresy digestu i mail testowy                          | no                    | Czeka na S-06 |
+| S-09       | digest-recipients-test-mail | Adresy digestu i mail testowy                          | done                  | Zarchiwizowany 2026-11-18 (`context/archive/2026-11-18-digest-recipients-test-mail/`). Karta „Adresy digestu” na `/settings`: lista adresów piątkowego digestu w `settings.db` (klucz, bez migracji) i mail testowy przez SMTP portalu (limit 5 na dzień warszawski); adres logowania tylko na serwerze; `MAIL_TO` zostaje dla alertów i jako zapas (błąd odczytu listy → wysyłka na `MAIL_TO` i alarm `recipients-store`). Po wdrożeniu reinstalacja `deploy/` (powody piątkowe, filtr `test_mail=`). Otwarte wiersze [human] 3.5, 3.6, 4.9–4.11 i [reviewer] 4.8 (CI przy wysyłce) |
 
 ## Open Roadmap Questions
 
@@ -266,3 +266,4 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 - **S-05: Właściciel może jednym przyciskiem zamienić wątek w podsumowanie dla zespołu, przejrzeć je i poprawić, a potem wysłać mailem na wybrane adresy albo skopiować (Markdown / format do komunikatora zespołu).** — Archived 2026-11-16 → `context/archive/2026-11-16-team-summary-share/`. Lesson: —.
 - **S-07: Właściciel może zmienić filtry (długość, wiek), prompty streszczania i model; nowy prompt podgląda przed zapisem na wybranym materiale, a poprzednią wersję przywraca.** — Archived 2026-11-17 → `context/archive/2026-11-17-filters-prompts-model/`. Lesson: —.
 - **S-08: Właściciel może uruchomić z portalu pobranie lub budowę digestu i zobaczyć log; ręczny przebieg nigdy nie biegnie równolegle z przebiegiem z harmonogramu (czeka albo odmawia), a portal mówi dlaczego.** — Archived 2026-11-17 → `context/archive/2026-11-14-manual-run-with-log/`. Lesson: —.
+- **S-09: Właściciel może ustawić adres(y) docelowe digestu i wysłać mail testowy; adres, na który idzie link logowania, ustawia się wyłącznie na serwerze.** — Archived 2026-11-18 → `context/archive/2026-11-18-digest-recipients-test-mail/`. Lesson: —.

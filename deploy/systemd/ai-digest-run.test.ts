@@ -2784,3 +2784,52 @@ describe("ai-digest-run check: the manual path unit (fixture table shared with a
     expect(checkReasons(r)).toEqual([]);
   });
 });
+
+describe("ai-digest-run friday: recipients reasons", () => {
+  const WEEK = "2026-W47";
+  const reasonsOf = (r: ReturnType<typeof wrap>) => {
+    const a = ((r.record as string) ?? "").split(`${IMAGE}:${SHA} `)[1]?.split(" ") ?? [];
+    const i = a.indexOf("--reasons");
+    return i < 0 ? "" : a[i + 1];
+  };
+  const sentLine = (tail = "") => `send: week=${WEEK} sent message_id=<x> response="250 ok"${tail}\n`;
+
+  it("a store fallback on exit 1 records recipients-store", () => {
+    const r = wrap(["friday"], {
+      STUB_EXIT_send: "1",
+      STUB_OUT_send: `send: recipients=env count=1 store=too_new\n${sentLine()}`,
+    });
+    expect(reasonsOf(r)).toBe("recipients-store");
+  });
+
+  it.each(["unreadable", "invalid"])("store=%s with exit 0 records recipients-store too", (w) => {
+    const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=${w}\n${sentLine()}` });
+    expect(reasonsOf(r)).toBe("recipients-store");
+    expect(r.code).toBe(0);
+  });
+
+  it("a rejected address at the line end records recipients-rejected", () => {
+    const r = wrap(["friday"], {
+      STUB_EXIT_send: "1",
+      STUB_OUT_send: `send: recipients=data count=2\n${sentLine(" rejected=1")}`,
+    });
+    expect(reasonsOf(r)).toBe("recipients-rejected");
+  });
+
+  it("both words are recorded once, in order", () => {
+    const r = wrap(["friday"], {
+      STUB_EXIT_send: "1",
+      STUB_OUT_send: `send: recipients=env count=1 store=unreadable\n${sentLine(" rejected=2")}${sentLine(" rejected=1")}`,
+    });
+    expect(reasonsOf(r)).toBe("recipients-store,recipients-rejected");
+  });
+
+  it("a healthy list and an old image's output (no recipients= line) are quiet", () => {
+    const ok = wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sentLine()}` });
+    expect(reasonsOf(ok)).toBe("");
+    const old = wrap(["friday"], { STUB_OUT_send: sentLine() });
+    expect(reasonsOf(old)).toBe("");
+    const oldFail = wrap(["friday"], { STUB_EXIT_send: "1", STUB_OUT_send: "send: week=2026-W47 failed marker=cleared\n" });
+    expect(reasonsOf(oldFail)).toBe("");
+  });
+});

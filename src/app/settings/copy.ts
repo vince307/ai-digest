@@ -13,6 +13,16 @@ export const POOL_INTRO =
 export const USD_NOTE = "równowartość ceny API, subskrypcja nie nalicza opłat za wywołanie";
 export const UNAVAILABLE_TEXT = "Niedostępne: nie można odczytać zapisanych ustawień.";
 
+// DESIGN-GAP G1/G2 (digest-recipients-test-mail, change.md): the kit has no „Adresy digestu” card and no test-mail control;
+// the hint and „Przekazano do wysyłki” come from the kit (SCREENS.md), every other sentence is this run's proposal.
+export const RECIPIENTS_TITLE = "Adresy digestu";
+export const RECIPIENTS_INTRO =
+  "Na te adresy silnik wysyła piątkowy digest. Adres logowania i adres alertów ustawia się tylko na serwerze.";
+export const RECIPIENTS_HINT = "Kolejne oddziel przecinkiem lub średnikiem.";
+export const RECIPIENTS_SERVER = "Obowiązuje adres z serwera (MAIL_TO).";
+export const TEST_TRANSPORT_NOTE =
+  "Mail testowy idzie przez konfigurację SMTP portalu. Piątkowy digest wysyła silnik z własną kopią tej konfiguracji, którą codziennie sprawdza poranny przebieg.";
+
 const FORM_TEXT: Record<string, string> = {
   filters_saved: "Zapisano filtry. Obowiązują od następnego pobierania.",
   model_saved: "Zapisano model. Obowiązuje od następnego przebiegu.",
@@ -31,7 +41,39 @@ const FORM_TEXT: Record<string, string> = {
   busy: "Zapis jest zajęty. Spróbuj za chwilę.",
   unavailable: "Niedostępne: nie można odczytać ustawień.",
   failed: "Nie udało się zapisać.",
+  recipients_saved: "Zapisano. Piątkowy digest pójdzie na te adresy.",
+  recipients_default: "Przywrócono adres z serwera. Piątkowy digest pójdzie na niego.",
 };
+
+const RECIPIENT_TEXT: Record<string, string> = {
+  empty: "Podaj co najmniej jeden poprawny adres.",
+  invalid: "Podaj co najmniej jeden poprawny adres.",
+  too_many: "Najwyżej 10 adresów.",
+  unchanged: "Te adresy są już zapisane.",
+};
+
+/** The recipients form's sentence; a refused `invalid` names the addresses the owner typed. */
+export function recipientsText(code: string, invalid?: string[]): string {
+  const base = RECIPIENT_TEXT[code] ?? formText(code);
+  return code === "invalid" && invalid && invalid.length > 0 ? `${base} Niepoprawne: ${invalid.join(", ")}.` : base;
+}
+
+const TEST_TEXT: Record<string, string> = {
+  sent: "Przekazano do wysyłki. Serwer SMTP przyjął wiadomość. Nie jest to potwierdzenie dostarczenia.",
+  partial: "Serwer SMTP odrzucił część adresów",
+  failed: "Nie udało się wysłać. Spróbuj później.",
+  uncertain: "Nie wiadomo, czy wiadomość wyszła. Sprawdź skrzynkę przed kolejną próbą.",
+  cap: "Wyczerpano dzisiejszy limit maili testowych (5).",
+  no_list: "Najpierw zapisz adresy: portal nie widzi adresu z serwera.",
+  smtp_config: "Portal nie ma konfiguracji SMTP.",
+  store: UNAVAILABLE_TEXT,
+  busy: "Mail testowy jest już wysyłany. Poczekaj na wynik.",
+};
+
+export function testMailText(code: string, rejected?: string[]): string {
+  if (code === "partial") return `${TEST_TEXT.partial}: ${(rejected ?? []).join(", ")}.`;
+  return TEST_TEXT[code] ?? TEST_TEXT.failed!;
+}
 
 export const formText = (code: string): string => FORM_TEXT[code] ?? FORM_TEXT.failed!;
 

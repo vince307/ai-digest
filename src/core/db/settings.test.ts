@@ -6,14 +6,19 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TURN_MAX_MS } from "./chat";
 import {
   beginPreview,
+  claimTestMailSlot,
   closeSettingsDbs,
   countPreviewsSince,
+  deleteRecipientsRow,
   finishPreview,
   insertVersion,
   pruneVersions,
+  readPoolRows,
+  readRecipientsRow,
   readSettingsState,
   setActive,
   setModelRow,
+  setRecipientsRow,
   settleStalePreviews,
   settingsDbPath,
   settingsMigrationsDir,
@@ -135,5 +140,79 @@ describe("previews", () => {
     const cols = (db.prepare("PRAGMA table_info(previews)").all() as { name: string }[]).map((c) => c.name);
     db.close();
     expect(cols).toEqual(["id", "kind", "model", "prompt_sha256", "status", "started_at", "ended_at"]);
+  });
+});
+
+describe("recipients row", () => {
+  it("an absent file reads undefined and creates nothing; delete on an absent file creates nothing", () => {
+    expect(readRecipientsRow(env)).toBeUndefined();
+    deleteRecipientsRow(env);
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+  });
+
+  it("is written, read back, replaced and deleted without touching the other keys", () => {
+    setModelRow(env, "claude-opus-5-5", T0);
+    setRecipientsRow(env, "a@x.invalid", T0);
+    expect(readRecipientsRow(env)).toBe("a@x.invalid");
+    setRecipientsRow(env, "a@x.invalid,b@x.invalid", at(1000));
+    expect(readRecipientsRow(env)).toBe("a@x.invalid,b@x.invalid");
+    deleteRecipientsRow(env);
+    expect(readRecipientsRow(env)).toBeUndefined();
+    expect(readSettingsState(env)).toMatchObject({ state: "ok", model: "claude-opus-5-5" });
+  });
+
+  it("a non-database file throws, like the pool rows (fail closed)", () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "settings.db"), "not a database");
+    expect(() => readRecipientsRow(env)).toThrow();
+  });
+
+  it("rollback proof: recipients and test-mail rows leave state and pool reads as without them", () => {
+    insertVersion(env, "summarise", "a", "ha", "save", null, T0);
+    const before = readSettingsState(env);
+    const poolBefore = readPoolRows(env);
+    setRecipientsRow(env, "a@x.invalid", T0);
+    const db = new Database(join(root, "data", "settings.db"));
+    db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('test_mail_day', '2026-11-18:2', 'x')").run();
+    db.close();
+    expect(readSettingsState(env)).toEqual(before);
+    expect(readPoolRows(env)).toEqual(poolBefore);
+  });
+});
+
+describe("claimTestMailSlot", () => {
+  const day = "2026-11-18";
+  const claims = (n: number, d = day, cap = 5) => Array.from({ length: n }, () => claimTestMailSlot(env, d, cap, T0));
+
+  it("allows `cap` claims on one day and refuses the next", () => {
+    expect(claims(5)).toEqual(["ok", "ok", "ok", "ok", "ok"]);
+    expect(claimTestMailSlot(env, day, 5, T0)).toBe("cap");
+    expect(claimTestMailSlot(env, day, 5, T0)).toBe("cap");
+  });
+
+  it("a new Warsaw day resets the count", () => {
+    claims(5);
+    expect(claimTestMailSlot(env, day, 5, T0)).toBe("cap");
+    expect(claimTestMailSlot(env, "2026-11-19", 5, T0)).toBe("ok");
+    expect(claims(4, "2026-11-19")).toEqual(["ok", "ok", "ok", "ok"]);
+    expect(claimTestMailSlot(env, "2026-11-19", 5, T0)).toBe("cap");
+  });
+
+  it("stores `<day> <count>` under test_mail_day", () => {
+    claims(2);
+    const db = new Database(join(root, "data", "settings.db"));
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'test_mail_day'").get() as { value: string };
+    db.close();
+    expect(row.value).toBe(`${day} 2`);
+  });
+
+  it("a malformed stored value counts as a new day", () => {
+    claims(1);
+    const db = new Database(join(root, "data", "settings.db"));
+    db.prepare("UPDATE settings SET value = 'garbage' WHERE key = 'test_mail_day'").run();
+    db.close();
+    closeSettingsDbs();
+    expect(claims(5)).toEqual(["ok", "ok", "ok", "ok", "ok"]);
+    expect(claimTestMailSlot(env, day, 5, T0)).toBe("cap");
   });
 });

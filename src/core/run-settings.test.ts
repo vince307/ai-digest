@@ -15,7 +15,8 @@ filters:
 let root: string;
 let out: string[];
 let err: string[];
-const run = (...args: string[]) => runSettings({ root, out: (l) => out.push(l), err: (l) => err.push(l) }, args);
+let mailTo: string | undefined;
+const run = (...args: string[]) => runSettings({ root, mailTo, out: (l) => out.push(l), err: (l) => err.push(l) }, args);
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -23,6 +24,7 @@ beforeEach(() => {
   writeFileSync(join(root, "sources.yaml"), SOURCES);
   out = [];
   err = [];
+  mailTo = undefined;
   for (const k of ["AI_DIGEST_ROOT", "AI_DIGEST_ENGINE_ROOT"]) {
     saved[k] = process.env[k];
     delete process.env[k];
@@ -46,6 +48,7 @@ describe("settings show", () => {
       expect.stringMatching(/^prompt kind=summarise active=default sha=[0-9a-f]{8} versions=0$/),
       expect.stringMatching(/^prompt kind=summarise-post active=default sha=[0-9a-f]{8} versions=0$/),
       "pool thread=200000 day=1000000 source=default",
+      "recipients=none count=0",
       "settings=absent",
     ]);
     expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
@@ -156,5 +159,47 @@ describe("exit codes", () => {
     writeFileSync(join(root, "sources.yaml"), "youtube: [");
     expect(await run("set-filters", "240", "21")).toBe(2);
     expect(err[0]).toMatch(/^Error: /);
+  });
+});
+
+describe("settings recipients (S-09)", () => {
+  it("set-recipients stores the list; show prints the source and a count, never an address", async () => {
+    expect(await run("set-recipients", "a@x.invalid; B@x.invalid")).toBe(0);
+    expect(out).toEqual(["ok"]);
+    out = [];
+    expect(await run("show")).toBe(0);
+    expect(out).toContain("recipients=data count=2");
+    expect([...out, ...err].join("\n")).not.toContain("x.invalid");
+  });
+
+  it("show with no stored list reads the MAIL_TO fallback", async () => {
+    mailTo = "login@e.invalid";
+    await run("show");
+    expect(out).toContain("recipients=env count=1");
+    expect(out.join("\n")).not.toContain("e.invalid");
+  });
+
+  it("default-recipients deletes the list (idempotent) and show falls back", async () => {
+    await run("set-recipients", "a@x.invalid");
+    expect(await run("default-recipients")).toBe(0);
+    expect(await run("default-recipients")).toBe(0);
+    out = [];
+    await run("show");
+    expect(out).toContain("recipients=none count=0");
+  });
+
+  it("a refusal exits 1 with a reason and a count of the invalid addresses, never the addresses", async () => {
+    expect(await run("set-recipients", "ok@x.invalid, nope, a@b")).toBe(1);
+    expect(err).toEqual(["settings: refused reason=invalid invalid=2"]);
+    expect(await run("set-recipients", "  ")).toBe(1);
+    expect(err.at(-1)).toBe("settings: refused reason=empty");
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+  });
+
+  it("usage: set-recipients takes exactly one argument, default-recipients none", async () => {
+    expect(await run("set-recipients")).toBe(2);
+    expect(await run("set-recipients", "a@x.invalid", "b@x.invalid")).toBe(2);
+    expect(await run("default-recipients", "x")).toBe(2);
+    expect(err[0]).toContain("set-recipients");
   });
 });
