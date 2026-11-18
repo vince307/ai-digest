@@ -12,6 +12,7 @@ import {
   recipientsText,
   testMailText,
 } from "./copy";
+import { FormMessage } from "./form-message";
 import type { RecipientsFormState, RecipientsView, TestMailFormState } from "./types";
 
 /** The stored form of a typed list (the engine's parser: separators, lower case, no duplicates), only to compare. */
@@ -24,8 +25,6 @@ const normalise = (t: string): string =>
         .filter((a) => a !== ""),
     ),
   ].join(",");
-
-const TONE = { ok: "text-success", warning: "text-warning", error: "text-destructive" } as const;
 
 // DESIGN-GAP G1/G2 (change.md, digest-recipients-test-mail): the kit has no „Adresy digestu” card; one line field with the
 // label above (the kit's form rule), the server state as a sentence, and the test button with its own status line.
@@ -76,9 +75,7 @@ export function RecipientsForm({ view }: { view: RecipientsView }) {
           <Button type="submit" disabled={saving} className="min-h-11">
             {saving ? "Zapisywanie…" : "Zapisz adresy"}
           </Button>
-          <div role="status" aria-live="polite" className="min-h-5 text-small">
-            {shown && <p className={TONE[shown.tone]}>{recipientsText(shown.code, shown.invalid)}</p>}
-          </div>
+          <FormMessage state={shown} text={shown ? recipientsText(shown.code, shown.invalid) : undefined} />
         </div>
       </form>
       <div className="flex flex-wrap items-center gap-3">
@@ -98,9 +95,11 @@ export function RecipientsForm({ view }: { view: RecipientsView }) {
             {testing ? "Wysyłanie…" : "Wyślij mail testowy"}
           </Button>
         </form>
-        <div role="status" aria-live="polite" className="min-h-5 text-small" data-test-mail-status>
-          {testState && <p className={TONE[testState.tone]}>{testMailText(testState.code, testState.rejected)}</p>}
-        </div>
+        <FormMessage
+          state={testState}
+          text={testState ? testMailText(testState.code, testState.rejected) : undefined}
+          data-test-mail-status
+        />
       </div>
       <p className="text-small text-text-muted">{TEST_TRANSPORT_NOTE}</p>
     </div>
