@@ -1,7 +1,7 @@
 ---
 change_id: silent-fallback-alarms
 title: Alarmy dla cichych awarii — settings.db, ręczny przebieg, bramka puli, pull kopii
-status: new
+status: preparing
 created: 2026-11-18
 updated: 2026-11-18
 archived_at: null
