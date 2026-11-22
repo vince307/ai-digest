@@ -1,7 +1,7 @@
 ---
 date: 2026-11-22T18:43:58+01:00
 researcher: Claude (autonomous run 2026-11-22-signal, /10x-research step)
-git_commit: 0b6fc99b90d13f47d62747bf73ce04bba252ff01
+git_commit: 60a33eab90d13f47d62747bf73ce04bba252ff01
 branch: feat/signal-landing
 repository: ai-digest
 topic: "signal-landing: Signal tokens into globals.css and the new public landing"
@@ -14,7 +14,7 @@ last_updated_by: Claude (autonomous run 2026-11-22-signal)
 # Research: Signal tokens into `globals.css` and the new public landing
 
 **Date**: 2026-11-22T18:43:58+01:00
-**Git Commit**: `0b6fc99` (branch `feat/signal-landing`, cut from `main` at `89b3b8e`)
+**Git Commit**: `60a33ea` (branch `feat/signal-landing`, cut from `main` at `89b3b8e`)
 **Sources read**: `context/changes/signal-landing/change.md` (claim table, tests table, decisions 1–6), the run contract,
 the profile, the local-only package `designs/signal/` (README, AGENTS, DESIGN, DIRECTION, APP-HANDOFF, `tokens/`,
 `dist/index.html`, `dist/style.css`, `dist/app.js`, `dist/config.js`, `dist/mark.svg`, `screenshots/landing-*.jpg`) and

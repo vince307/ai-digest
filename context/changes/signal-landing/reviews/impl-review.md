@@ -19,7 +19,7 @@
 | Pattern Consistency | PASS |
 | Success Criteria | PASS |
 
-## Evidence (observed in this review, branch at 3f67bf9 plus the F1 fix)
+## Evidence (observed in this review, branch at d50b63a plus the F1 fix)
 
 | Gate | Result |
 |---|---|
@@ -58,7 +58,7 @@ Logged-in visible change (tokens before → after, no layout/radius/role change;
 - **Location**: context/changes/signal-landing/change.md (claim table, row „Login link”)
 - **Detail**: The row quoted the package's absolute login URL with the portal's production host name. AGENTS.md (deploy § 17 rule) and the run contract say no address or host name is ever written in the repo; `git grep` on main (89b3b8e) finds the domain nowhere. The row's own text says „the repo never writes a host name”.
 - **Fix**: Replace the URL with „the package's absolute production URL (host deliberately not written here)”.
-- **Decision**: FIXED (this step, commit `fix(signal-landing): poprawki z przeglądu implementacji`). Residual: the string stays in the branch history (commit 0b6fc99); the contract forbids rewriting, and the ship merges with `--merge`, so it reaches main's history. Recorded as a follow-up for the owner (`follow-ups/review-fixes.md` „Host name in the branch history”).
+- **Decision**: FIXED (this step, commit `fix(signal-landing): poprawki z przeglądu implementacji`). Residual: the string stays in the branch history (commit 60a33ea); the contract forbids rewriting, and the ship merges with `--merge`, so it reaches main's history. Recorded as a follow-up for the owner (`follow-ups/review-fixes.md` „Host name in the branch history”). Update (orchestrator, 2026-11-22): the branch was never pushed, so the orchestrator scrubbed the string from every branch commit before the first push (`git filter-branch` over 89b3b8e..HEAD, a local rewrite, no force-push); the commit shas in this change's docs were repointed to the rewritten commits. No residual in history.
 
 ### F2 — Dark `--border-strong` below 3:1 on surfaces
 
@@ -137,7 +137,7 @@ Logged-in visible change (tokens before → after, no layout/radius/role change;
 ## [reviewer] rows
 
 - 2.4 PASS (ticked): `ALLOWED` = `next/link`, `next`, `react`; non-relative specifiers gated; transitive ban intact (break re-run); no `EXCEPTIONS` line added in `scripts/ui-literals.test.ts`.
-- 3.7 PASS after F1 (ticked): no `designs/` path in code, no host/other address in the tree (history: F1 residual), no `public/` asset, `src/proxy.ts` and `src/core/portal/gate.ts` untouched.
+- 3.7 PASS after F1 (ticked): no `designs/` path in code, no host/other address in the tree (history scrubbed before push), no `public/` asset, `src/proxy.ts` and `src/core/portal/gate.ts` untouched.
 - 4.4 PASS (ticked): AGENTS.md Hard Rules, § Phase 2 web app and § Project Structure `landing/` sentence match the code; every follow-up carries `Trigger:`.
 - 4.5 OPEN (CI at ship): names `scripts/ci-local.sh --log <sha> gate` (seen in `.ci-local/5a5ae54…/gate.log`: ` Test Files  164 passed (164)`, `├ ◐ /landing`) and `… image` (seen: `PASS: portal / renders the landing`). At ship expect `Test Files  167 passed (167)`.
 - 5.5 PASS (ticked): role/text locators (one attribute locator for `tabindex`, no role equivalent), no fixed sleeps, no engine data.

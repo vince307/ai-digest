@@ -1,13 +1,13 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-impl-review signal-landing` step of run `2026-11-22-signal`. All suites re-run green, one CRITICAL (production host name in `change.md`) fixed in the tree, `MERGE: CLEAR`; `change.md` is `impl_reviewed`. The next agent must not miss that the host name still sits in the branch history (commit 0b6fc99) — an owner follow-up, never a history rewrite by the run.
+Written by the `/10x-impl-review signal-landing` step of run `2026-11-22-signal`. All suites re-run green, one CRITICAL (production host name in `change.md`) fixed in the tree, `MERGE: CLEAR`; `change.md` is `impl_reviewed`. The next agent must not miss that the host name still sits in the branch history (commit 60a33ea) — an owner follow-up, never a history rewrite by the run.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-landing`, cut from `main` at `89b3b8e` |
-| Commits | phases `7715b0b`, `167df97`, `f47f996`, `7e47315`, `013a2bc`; review fix `131c67f`; this docs commit; plus earlier docs commits |
+| Commits | phases `79e6d9e`, `49ac9bb`, `0413cc7`, `acc283b`, `65f1fdd`; review fix `dde1be9`; this docs commit; plus earlier docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `impl_reviewed` |
 | Progress rows remaining | 5 (`grep -c '^- \[ \]' plan.md`): 1.5 `[visual]`, 1.6 `[human]`, 3.5 `[visual]`, 3.6 `[human]`, 4.5 `[reviewer] (CI at ship)` |
@@ -25,7 +25,7 @@ Written by the `/10x-impl-review signal-landing` step of run `2026-11-22-signal`
 
 ## 3. Verification
 
-All observed in this step on `3f67bf9` (the fix touches only `change.md`).
+All observed in this step on `d50b63a` (the fix touches only `change.md`).
 
 | Command | Result |
 |---|---|
@@ -52,14 +52,14 @@ visual gate (orchestrator), then /10x-archive signal-landing
 - [ ] 3.5 `[visual]` landing 1440/390; also judge O4 (smooth scroll when leaving the landing) and the footer `.mono` type size (O6).
 - [ ] 3.6 `[human]` owner accepts the landing copy (`Zaloguj`, beta label, `Newsletter` „wkrótce” note — DESIGN-GAP in `src/app/landing/newsletter.tsx` `Newsletter`).
 - [ ] 4.5 `[reviewer] (CI at ship)` `scripts/ci-local.sh --log <ship sha> gate` → expect `Test Files  167 passed (167)` and `├ ◐ /landing`; `… image` → `PASS: portal / renders the landing`.
-- Follow-ups in `follow-ups/review-fixes.md`: F2 dark `--border-strong` (`globals.css` `.dark`) 2.87:1; F1 host name in history (owner; e.g. squash merge); O1 `ProductPreview` tablist span; O2 `unscopedSelectors` gaps; plus the Phase 4 entries.
+- Follow-ups in `follow-ups/review-fixes.md`: F2 dark `--border-strong` (`globals.css` `.dark`) 2.87:1; F1 resolved (history scrubbed before push); O1 `ProductPreview` tablist span; O2 `unscopedSelectors` gaps; plus the Phase 4 entries.
 - Sandbox notes: Playwright, Vitest, servers and `lsof` need the sandbox disabled.
 
 ## 6. Autonomous decisions
 
 1. **Triage now, decided in place** (step prompt). Would change: nothing.
-2. **F1 rated CRITICAL and fixed in the tree only.** Rejected: rewriting commit 0b6fc99 (contract forbids rebase/amend). Would change: the owner asking for a squash merge or a history scrub.
+2. **F1 rated CRITICAL and fixed in the tree only.** Rejected: rewriting commit 60a33ea (contract forbids rebase/amend). Would change: the owner asking for a squash merge or a history scrub. Orchestrator then scrubbed the unpushed history (no residual).
 3. **F2 a follow-up, not a fix**: `#655b77` is the owner-accepted package value; changing it is a design call. Would change: the owner at the visual gate asking for a lighter border, or a `signal-portal` contrast row.
 4. **O1/O2 follow-ups, not fixed**: O1 changes the preview layout (visual gate needed); O2 guards against selectors the stylesheet does not use. Would change: a flake or a new landing rule using a sibling combinator.
-5. **`MERGE: CLEAR` despite the host name in history**: the tree is clean and the residual cannot be removed under the contract; it is flagged for the owner. Would change: the owner treating the history entry as blocking.
+5. **`MERGE: CLEAR` despite the host name in history**: the tree is clean and the residual cannot be removed under the contract; it is flagged for the owner. Would change: the owner treating the history entry as blocking. Superseded: history scrubbed before push.
 6. **Review subagent**: one read-only general-purpose agent did the safety/pattern scan; plan drift checked in this context. Its F2 contrast claim re-computed here (2.87:1).

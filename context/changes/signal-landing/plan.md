@@ -583,10 +583,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 1.1 Before shots exist (6 files) or the ARTIFACT GAP line is recorded — 7715b0b
-- [x] 1.2 globals-tokens.test.ts green; ui-literals.test.ts green unchanged — 7715b0b
-- [x] 1.3 Deliberate break: --gradient-start deleted from .dark → parity row red; restored — 7715b0b
-- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free — 7715b0b
+- [x] 1.1 Before shots exist (6 files) or the ARTIFACT GAP line is recorded — 79e6d9e
+- [x] 1.2 globals-tokens.test.ts green; ui-literals.test.ts green unchanged — 79e6d9e
+- [x] 1.3 Deliberate break: --gradient-start deleted from .dark → parity row red; restored — 79e6d9e
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free — 79e6d9e
 
 #### Manual
 
@@ -597,9 +597,9 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 2.1 New guard and nextTab rows written first, seen red, green after — 167df97
-- [x] 2.2 Deliberate breaks: probe.css hex, probe.css unscoped body, probe.tsx importing @/core — each red then restored — 167df97
-- [x] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — 167df97
+- [x] 2.1 New guard and nextTab rows written first, seen red, green after — 49ac9bb
+- [x] 2.2 Deliberate breaks: probe.css hex, probe.css unscoped body, probe.tsx importing @/core — each red then restored — 49ac9bb
+- [x] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — 49ac9bb
 
 #### Manual
 
@@ -609,10 +609,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 3.1 Phase 2 guards green over the real landing; tabs.test.ts green — f47f996
-- [x] 3.2 Logged-out / HTML contains >Zaloguj<, href="/login", the exact mailto href, disabled fieldset; no localStorage.setItem, no localStorage under src/app/landing — f47f996
-- [x] 3.3 Deliberate breaks: bare Zaloguj text node (smoke fails), unscoped h2 rule, ../session import — each red then restored — f47f996
-- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free — f47f996
+- [x] 3.1 Phase 2 guards green over the real landing; tabs.test.ts green — 0413cc7
+- [x] 3.2 Logged-out / HTML contains >Zaloguj<, href="/login", the exact mailto href, disabled fieldset; no localStorage.setItem, no localStorage under src/app/landing — 0413cc7
+- [x] 3.3 Deliberate breaks: bare Zaloguj text node (smoke fails), unscoped h2 rule, ../session import — each red then restored — 0413cc7
+- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free — 0413cc7
 
 #### Manual
 
@@ -624,9 +624,9 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 4.1 Seam sweep greps with expected counts recorded — 7e47315
-- [x] 4.2 Deliberate break: old board sentence in a scratch copy → sweep grep reports it; discarded — 7e47315
-- [x] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — 7e47315
+- [x] 4.1 Seam sweep greps with expected counts recorded — acc283b
+- [x] 4.2 Deliberate break: old board sentence in a scratch copy → sweep grep reports it; discarded — acc283b
+- [x] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — acc283b
 
 #### Manual
 
@@ -637,10 +637,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 5.1 signal-landing.anon.spec.ts green — 013a2bc
-- [x] 5.2 Deliberate breaks: wrapper without dark, no keydown handler, fieldset not disabled, fixed 1500px hero — each red then restored — 013a2bc
-- [x] 5.3 Full suite baseline 80 + new tests green; ports 3102 and 3103 free — 013a2bc
-- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green — 013a2bc
+- [x] 5.1 signal-landing.anon.spec.ts green — 65f1fdd
+- [x] 5.2 Deliberate breaks: wrapper without dark, no keydown handler, fieldset not disabled, fixed 1500px hero — each red then restored — 65f1fdd
+- [x] 5.3 Full suite baseline 80 + new tests green; ports 3102 and 3103 free — 65f1fdd
+- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green — 65f1fdd
 
 #### Manual
 
