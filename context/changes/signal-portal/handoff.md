@@ -1,19 +1,17 @@
 # Handoff — `signal-portal` (slice fix:signal-portal)
 
-Written by the `/10x-plan` step (run `2026-11-22-signal`). `plan.md` has six phases (P1 foundation + shell impl, P2
-helpers tdd, P3 Przegląd impl, P4 Materiały impl, P5 detail + chat + docs + seam sweep impl, P6 E2E) with
-`## Progress` (32 rows). The next agent must not get wrong: P1 takes the 16 before shots before its first edit; each
-`ui-literals` `EXCEPTIONS` entry leaves in the commit that removes its literal; chips sit outside the `search` form with
-names „Usuń: <value>” (`getByLabel("Werdykt")` must stay unique).
+Written by the `/10x-plan-review` step (run `2026-11-22-signal`). The plan is reviewed (VERDICT: PROCEED) and fixed in
+place; implementation starts with Phase 1. The next agent must not get wrong: P1 takes the 16 before shots before its
+first edit, and every phase — including P2 (tdd) now — runs the full E2E in its gate (`Full e2e in phase gate: yes`).
 
 ## 1. State
 
 | | |
 |---|---|
 | branch | `feat/signal-portal`, cut from `main` at `b9bfae7` |
-| commits | 3 on top of `b9bfae7`: change identity, research, `docs(signal-portal): plan` (this step) |
+| commits | 4 on top of `b9bfae7`: change identity, research, plan, `docs(signal-portal): plan review` (this step) |
 | pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
 | working tree | clean after the commit (`designs/` excluded, `.claude/` ignored) |
 
@@ -21,9 +19,9 @@ names „Usuń: <value>” (`getByLabel("Werdykt")` must stay unique).
 
 | path | what it is |
 |---|---|
-| `context/changes/signal-portal/plan.md` | the plan: 6 phases, Driver lines, baseline + delta criteria, deliberate breaks with meta-checks, `[visual]`/`[human]`/`[reviewer]` rows, § Autonomous decisions, `## Progress` |
-| `context/changes/signal-portal/plan-brief.md` | two-page brief with the key-decision table |
-| `context/changes/signal-portal/change.md` | status `planned`; decision 15 (plan step) appended |
+| `context/changes/signal-portal/reviews/plan-review.md` | the review: 1 critical, 4 warnings, 4 observations, all triaged; ends `VERDICT: PROCEED` |
+| `context/changes/signal-portal/plan.md` | fixes: P2 full E2E (F1), P3/P4 deliberate breaks that really go red (F2, F3), `itemsHref(Partial<ItemQuery>, …)` + row 2.4 (F4), Critical Implementation Details on `<img>` / `set-state-in-effect` lint, untitled filter panel, bracket-free nav marker (F5, F6, F8), new `## Known risks (plan review)` (F7, F9); Progress rows 2.3, 2.4, 3.2, 4.2 reworded, count unchanged |
+| `context/changes/signal-portal/change.md` | status `planned` → `plan_reviewed` |
 | `context/changes/signal-portal/handoff.md` | this file |
 
 ## 3. Verification
@@ -31,40 +29,42 @@ names „Usuń: <value>” (`getByLabel("Werdykt")` must stay unique).
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/signal-portal` |
-| `metadata-guard.mjs inspect` / `mark-planned` | ok; `preparing` → `planned`; roadmap has no `signal-portal` item (non-roadmap, untouched) |
-| Success Criteria ↔ Progress | one-to-one: P1 4+2, P2 3+1, P3 3+2, P4 3+2, P5 3+3, P6 4+2 = 32 rows |
-| `.ci-local/62b79bf917797edb596c838d3ceee75476dbc99b/` logs read | `gate.log`: ` Test Files  167 passed (167)`, `      Tests  3181 passed \| 4 skipped (3185)`, `├ ◐ /items`; `image.log`: `PASS: portal / renders the landing`, `PASS: portal /items redirects to /login` — cited in row 5.6 |
-| contrast (computed this step) | light `#7250ad` on `#eee5fc` 4.98:1; dark `#c0a9ff` on `#312640` 6.99:1 (active nav row) |
+| spec surface read | `auth.setup.ts`, `seed.spec.ts`, `items.spec.ts`, `run-and-source-status.spec.ts`, `theme.spec.ts`, `portal-sources.spec.ts`, item-page/item-chat/usage greps — every asserted role/name/text kept by the plan's contracts (details in the review's Grounding) |
+| code read | `app-shell.tsx`, `nav.ts`, `theme-toggle.tsx`, `item-row.tsx`, `pager.tsx`, `filters.tsx`, `queue-sentences.tsx`, `run-summary.tsx`, `primitives.tsx`, `verdict-badge.tsx`, `landing-header.tsx`, `ui-literals.test.ts` `EXCEPTIONS`, `globals.css` tokens, `eslint.config.mjs`, `vitest.config.ts` |
+| `grep -c '^- \[ \]' plan.md` | 32 (unchanged) |
+| `grep -n "Full e2e in phase gate" plan.md` | 6 lines, all `yes` |
 | local gate | not run — docs-only step; baseline per contract `b9bfae7` (unit 167 files / 3185 tests, e2e 90) inherited, unverified here |
 
 No deliberate break (no test written).
 
 ## 4. Next command
 
-`/10x-plan-review signal-portal`
+`/10x-implement signal-portal phase 1`
 
 ## 5. Open
 
 - Manual rows (human checklist): 1.6 owner accepts F2 `#6f6585`; 3.5 owner accepts the 0-watch line and „Aktywne
   źródła”; 4.5 owner accepts thumbnails (`i.ytimg.com` from the browser); 6.6 owner accepts the portal look;
   `[visual]` rows 1.5, 3.4, 4.4, 5.4; `[reviewer]` rows 2.4, 5.5, 5.6 (CI at ship), 6.5.
-- DESIGN-GAPs planned: 0-watch copy (`src/app/dashboard/watch-copy.ts` `WATCH_EMPTY`); production-only `ManualRun` /
-  `UsageCard` panels; processing-state filter options and „Na początek” (follow-ups, P5).
+- Risk (plan `## Known risks (plan review)`): `theme.spec.ts` reaches the switch in ≤10 Tabs; after P1 = 7 (skip link,
+  brand, four nav links, switch) — no extra focusable before `ThemeToggle` in `AppShell`.
+- Risk: P1 is broad (≈20 files + before shots); `NEEDS_CONTINUATION` rather than cutting it.
 - Risk: P6 count row may not tell `week=none` from the archive-wide link on this seed (meta-check records it).
-- Risk: P1 is broad (every logged-in view); `NEEDS_CONTINUATION` rather than cutting it.
+- DESIGN-GAPs planned: `WATCH_EMPTY` in `src/app/dashboard/watch-copy.ts`; production-only `ManualRun`/`UsageCard`
+  panels; processing-state filter options and „Na początek” (follow-ups, P5).
 - Still `[human]` from signal-landing: `context/foundation/autonomous-run.md` § 6 names the 2026-11-14 board.
 - No lessons file in the foundation folder; none applied.
 
 ## 6. Autonomous decisions
 
-1. Six phases with docs + seam sweep folded into P5 and E2E alone in P6 (step prompt ordering). Rejected: research's
-   P6 „sweep + E2E + docs”. Would change: plan review asking for a separate docs phase.
-2. 0-watch state = a neutral muted line (copy ours), not hiding the block. Would change: owner preferring nothing.
-3. Chips at every width, outside the form, name „Usuń: <value>”. Rejected: ≤540 only; „Usuń filtr Werdykt …” (would
-   collide with `getByLabel`). Would change: owner finding desktop chips noisy.
-4. Skip link added to `AppShell`. Would change: a spec or the owner objecting.
-5. Helpers in `src/app/items/query-links.ts`, `src/lib/youtube-thumbnail.ts`, `src/app/dashboard/watch-copy.ts`.
-   Would change: a client leaf needing `itemsHref` → move to `src/lib/`.
-6. Active nav row on `--watch-background` + accent text (contrast computed). Would change: owner veto.
-7. Skill's interactive steps (complexity confirmation, questions, phase approval, clipboard) skipped per contract
-   rule 1; answers from research, `change.md`, the old handoff and the step prompt.
+1. Claims verified inline against the code, no sub-agent (skill Step 3). Why: a fixed list of specs and components
+   from the step prompt; direct reads gave the evidence. Would change: a claim needing a repo-wide caller sweep.
+2. P2 gate flipped to full E2E (F1) instead of moving the `Pager` swap to P4. Why: one-line fix, keeps the helper and
+   its first caller in the same phase. Would change: E2E cost making a tdd phase too slow → move the swap to P4.
+3. `ItemThumb` stays a plain `<img>` with a reasoned lint disable, not `next/image` (F5). Why: `next/image` would need
+   `images.remotePatterns` and route the third-party image through our server. Would change: a CSP or the owner
+   preferring a server proxy.
+4. P1 not split (F9). Why: class swaps over existing guards, 0 new components. Would change: the P1 agent returning
+   `NEEDS_CONTINUATION` twice.
+5. Skill's interactive triage replaced by in-place fixes (contract rule 1): CRITICAL/WARNING fixed, OBSERVATIONs fixed
+   in text or recorded as known risks.

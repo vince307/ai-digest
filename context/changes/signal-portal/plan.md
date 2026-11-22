@@ -116,6 +116,16 @@ The browser-only risks are driven last by `/10x-e2e` against the built views (P6
 - **Filter collapse after hydration only.** `FilterToggle` hides the fields container under `max-narrow:` only when
   its state says collapsed, and the initial server render is expanded; without JS the GET form is fully usable. The
   toggle button itself is `narrow:hidden`.
+- **Lint-clean by design (plan review F5).** `ItemThumb` uses a plain `<img>` (not `next/image`, which would need
+  `images.remotePatterns` and fetch the thumbnail through our server) with `// eslint-disable-next-line
+  @next/next/no-img-element -- <reason>`; `FilterToggle` gets its „mounted” flag without `setState` in an effect
+  (`useSyncExternalStore(subscribeNoop, () => true, () => false)`), or follows the `chat/composer.tsx` precedent
+  (`eslint-disable-line react-hooks/set-state-in-effect -- <reason>`). No other rule silenced.
+- **The filter panel is not a titled `Card` (plan review F6).** A `Card title=…` renders an `h2` and a region: the
+  panel is a plain bordered container (or an untitled `Card`), so `main`'s `h2` set stays the week groups.
+- **Nav marker without brackets (plan review F8).** Tailwind 4's `before:` variant supplies `content` itself; the
+  3×16 px marker is `before:absolute before:w-0.75 before:h-4 before:bg-accent …`, never `before:content-['']`
+  (a bracketed value fails ui-literals).
 - **Watch link population.** `WatchFeature` links to `/items?verdict=watch&week=none` and shows `counts.watch` only for
   an ok `EngineStatus`; busy/unavailable render nothing (the existing `EngineState` card already says it).
 
@@ -240,8 +250,9 @@ name unchanged.
 
 Driver: tdd
 Driver why: four pure functions with exact outputs (URL order, chip set, id pattern, Polish plural) that P3/P4 consume;
-each gets failing rows before any view uses it.
-Full e2e in phase gate: no
+each gets failing rows before any view uses it. Full E2E because `pager.tsx` (rendered UI) moves onto `itemsHref` here
+(plan review F1).
+Full e2e in phase gate: yes
 
 ### Overview
 
@@ -256,8 +267,9 @@ the shared builder.
 
 **Intent**: One builder for every `/items` link (pager, chips, the overview block), so the param order never drifts.
 
-**Contract**: `itemsHref(query: ItemQuery, overrides?: Partial<ItemQuery> & { page?: number }): string` — params in the
-order q, source, verdict, week, tag, page (page only when > 1), empty values dropped, `/items` when none;
+**Contract**: `itemsHref(query: Partial<ItemQuery>, overrides?: Partial<ItemQuery>): string` (plan review F4: the overview
+calls it with `{ verdict, week }` only) — the merged object's params in the
+order q, source, verdict, week, tag, page (page only when > 1), empty/null values dropped, `/items` when none;
 `activeFilterChips(query, labels): { key: "source"|"verdict"|"week"|"tag"; label: string; href: string }[]` in the
 order source, verdict, week, tag; each `href` = `itemsHref` of the query minus that key with the page reset; labels: source from the
 option label passed in (fallback the raw key), verdict from `VERDICT_LABELS` or „Bez werdyktu” for `none`, week via
@@ -292,11 +304,11 @@ matches `/^[A-Za-z0-9_-]{1,64}$/` and does not start with `post-`, else `null`. 
 
 - New rows written first, seen red (missing modules), green after; `pager.tsx` has no local URL builder
 - Deliberate breaks, each red then restored: (a) swap `week` and `verdict` in `itemsHref` → the exact-string row red; (b) drop the `post-` refusal → the post-id row red; (c) treat 12 like 2 → the 12 row red. Meta-check: (a) also covers `Pager`, which now calls the same function, so the pager's links are proven by the same row
-- Gate: lint, typecheck, Vitest = P1 count + 3 files and their rows, build, smoke 3100 green; E2E skipped (`Full e2e in phase gate: no`); port 3100 free after
+- Gate: lint, typecheck, Vitest = P1 count + 3 files and their rows, build, smoke 3100, full E2E = P1 count, green; ports 3100, 3102, 3103 free after
 
 #### Manual Verification:
 
-- [reviewer] `query-links.ts` and `youtube-thumbnail.ts` import nothing from `src/core` but types (`ItemQuery` type only); `src/lib/youtube-thumbnail.ts` is client-safe
+- [reviewer] `query-links.ts` imports from `src/core` only the `ItemQuery` type and the pure `formatWeekLabel` (as `filters.tsx` does) and no client leaf imports it; `src/lib/youtube-thumbnail.ts` imports nothing and is client-safe
 
 **Implementation Note**: phase commit only on the local gate.
 
@@ -359,7 +371,7 @@ panels, behaviour untouched (DESIGN-GAP comment: production-only, no Signal layo
 #### Automated Verification:
 
 - `run-and-source-status.spec.ts`, `manual-run.spec.ts`, `usage.spec.ts`, `seed.spec.ts` green unchanged
-- Deliberate break: render the counters inside the first queue sentence's element (so its text gains „Warto obejrzeć …”) → `run-and-source-status.spec.ts` red on the sentence; restore. Meta-check: the spec reads the rendered `main` with numbers from `support/engine-expected.ts`, so it proves the byte-identical sentence in the real page
+- Deliberate break: render the counters row inside the first queue sentence between its first and second term (so „… nowych / Warto obejrzeć 3 … / N warto obejrzeć” no longer contains the asserted run) → `run-and-source-status.spec.ts` red on the sentence; restore. Meta-check: the spec uses `toContainText` (a substring), so counters merely prepended inside the same element would stay green — only a break inside the sentence proves it (plan review F2); the spec reads the rendered `main` with numbers from `support/engine-expected.ts`, so it proves the sentence in the real page
 - Gate: lint, typecheck, Vitest = P2 count (no new test file), build, smoke 3100, full E2E = P1 count, green; ports free after
 
 #### Manual Verification:
@@ -437,7 +449,7 @@ assertion is weakened or removed.
 #### Automated Verification:
 
 - `items.spec.ts`, `item-page.spec.ts`, `seed.spec.ts` green; `scripts/ui-literals.test.ts` green with the four `item-row.tsx` entries removed; `grep -n "src/core" src/app/items/filter-toggle.tsx` finds nothing
-- Deliberate break: render `FilterChips` with an `h2` „Filtry” heading → `items.spec.ts` red on the week-heading comparison; restore. Meta-check: proves that the spec guards the „no extra `h2` in `main`” rule against the new component, in the real page
+- Deliberate break: render an `h2` „Filtry” in `FilterChips` before its empty-list return (so it also renders on the unfiltered `/items`, the only state where the spec compares headings) → `items.spec.ts` red on the week-heading comparison; restore. Meta-check: an `h2` only inside the non-empty branch would stay green (plan review F3); this proves that the spec guards the „no extra `h2` in `main`” rule against the new component, in the real page
 - Gate: lint, typecheck, Vitest = P3 count, build, smoke 3100, full E2E = P1 count (± a scoped locator, same test count), green; ports free after
 
 #### Manual Verification:
@@ -646,6 +658,14 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 - The P6 count row may not distinguish `week=none` from the archive-wide link on this seed (recorded by its
   meta-check).
 
+## Known risks (plan review)
+
+- `theme.spec.ts` reaches the theme switch with at most 10 Tabs (skip link, brand, four nav links, switch = 7 after
+  P1). Any new focusable before the switch in the shell (a link in the eyebrow, a top-bar control) eats the margin
+  (plan review F7).
+- P1 is the widest phase (≈20 files, 16 before shots, 0 new components); kept whole — it is class swaps over existing
+  guards. On context pressure the agent returns `NEEDS_CONTINUATION` (plan review F9).
+
 ## Autonomous decisions
 
 - **Six phases impl, tdd, impl, impl, impl, e2e; docs + seam sweep folded into P5** (step prompt ordering: docs and
@@ -700,18 +720,18 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 - [ ] 2.1 New rows written first, seen red, green after; pager.tsx has no local URL builder
 - [ ] 2.2 Deliberate breaks: itemsHref param order, post- refusal, plural of 12 — each red then restored
-- [ ] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [ ] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
 
 #### Manual
 
-- [ ] 2.4 [reviewer] query-links.ts and youtube-thumbnail.ts import no src/core runtime code; youtube-thumbnail.ts client-safe
+- [ ] 2.4 [reviewer] query-links.ts imports only the ItemQuery type and formatWeekLabel from src/core, no client leaf imports it; youtube-thumbnail.ts client-safe
 
 ### Phase 3: Przegląd
 
 #### Automated
 
 - [ ] 3.1 run-and-source-status, manual-run, usage, seed specs green unchanged
-- [ ] 3.2 Deliberate break: counters inside the queue sentence → run-and-source-status.spec red; restored
+- [ ] 3.2 Deliberate break: counters between the first and second term of the queue sentence → run-and-source-status.spec red; restored
 - [ ] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
 
 #### Manual
@@ -724,7 +744,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 #### Automated
 
 - [ ] 4.1 items, item-page, seed specs green; ui-literals green without the four item-row entries; filter-toggle.tsx imports no src/core
-- [ ] 4.2 Deliberate break: h2 inside FilterChips → items.spec red; restored
+- [ ] 4.2 Deliberate break: h2 in FilterChips before its empty return → items.spec red; restored
 - [ ] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
 
 #### Manual
