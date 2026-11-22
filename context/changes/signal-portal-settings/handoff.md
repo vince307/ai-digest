@@ -1,60 +1,55 @@
 # Handoff — `signal-portal-settings` (slice non-roadmap `fix:signal-portal-settings`)
 
-Written by the `/10x-implement phase 2` step (phase 1 notes kept in §6) of run `2026-11-22-signal`. Phases 1 (tokens, Źródła) and 2 (Ustawienia sections, filters #14) are
-implemented and committed; phases 3–5 remain. The next agent must not get this wrong: E2E cannot add a source, so the
-focus-after-delete proof lives in `portal-sources.spec.ts` (P5), and `signal-portal-settings.spec.ts` runs in project
-`settings` and must write nothing.
+Written by the `/10x-implement phase 3` step of run `2026-11-22-signal`. Phases 1-3 (tokens and Źródła, Ustawienia sections,
+prompt editor) are implemented and committed; phases 4 and 5 remain. Notes of P1/P2 are kept in §6.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/signal-portal-settings`, cut from `main` at `45e7dab`; P1 base commit `0784fdf` |
-| Commits | plan commits, P1 8f85a84, P2 b1b2d07 `feat(signal-portal-settings): Sekcje Ustawień (p2)`, docs commits (this handoff, Progress shas) |
+| Branch | `feat/signal-portal-settings`, cut from `main` at `45e7dab` |
+| Commits | plan commits, P1 8f85a84, P2 b1b2d07, P3 06b5356 `feat(signal-portal-settings): Edytor promptów (p3)`, docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| Progress rows remaining | 17 of 24: 1.5 and 2.4 `[visual]`, P3–P5 |
+| Progress rows remaining | 12 of 25: 1.5, 2.4, 3.4 `[visual]`, P4, P5 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/globals.css`, `src/app/globals-tokens.test.ts` | six tokens (`--grid-template-columns-sources`, `--container-dialog`, `--spacing-section-index` 10rem, `--spacing-section-index-narrow`, `--spacing-editor` 18.75rem, `--leading-editor`) + one value-row test |
-| `src/components/reading-desk/primitives.tsx` | `Card` `kicker`/`aside`/`focusableHeading` (absent = old markup); `SourceAvatar` `size="lg"` |
-| `src/components/reading-desk/source-row.tsx` | `layout="list"` (default `compact` unchanged) |
-| `src/components/reading-desk/confirm-delete.tsx`, `src/components/ui/button.tsx` | `eyebrow`, `afterDelete` (rAF after `await onConfirm()`, retry once; `onCloseAutoFocus` prevented on success), 440 px dialog, trigger `quiet-destructive` variant |
-| `src/app/sources/{page,add-source-form,remove-source}.tsx` | package layout, kicker/description, stacked add form, key callout, archive sentence |
-| `context/changes/signal-portal-settings/screenshots/before/` | 16 PNGs (12 planned + 4 `dashboard-*` extra), base `0784fdf` |
-| `context/changes/signal-portal-settings/screenshots/after/` | the same views after P1, plus `sources-dialog-*` and `sources-1100-*` |
-| `plan.md`, `change.md`, `handoff.md` | Progress 1.1–1.4 ticked, status `implementing`, this file |
+| `src/lib/group-digits.ts`, `.test.ts` | `groupDigits(n)`: from 10 000 a U+00A0 every three digits (8 rows) |
+| `src/app/settings/prompt-editor.tsx` | editor bar (`label`), fixed-sizing 300 px mono textarea, counter row with „Cofnij zmiany” / „Zapisz prompt”, two `<details>` („Wersje promptu” + count chip, „Jak działa podgląd?”), `PreviewPane` directly under |
+| `src/app/settings/preview-pane.tsx` | panel „Sprawdź na materiale” (`rounded-md bg-surface-raised`), 2-column selects from `narrow:`, result `wide:grid-cols-2` on `border-strong` |
+| `src/app/settings/page.tsx` | „Wbudowany” tag on prompt cards when `activeId === "default"`; index `nav` gets `nav:max-h-dvh nav:overflow-y-auto` |
+| `tests/e2e/settings.spec.ts` | `openVersions` helper, still-open assertion after a restore |
+| `screenshots/after/prompt-{films,posts}-{clean,dirty,undo,versions-open,explain-open,overlimit}-{1280,400}-{dark,light}.png`, `settings-sticky-index-1280-{dark,light}.png` | P3 captures (card element shots) |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | lint, format:check, tsc | clean (observed) |
-| Vitest | 170 files / 3215 tests (baseline 170 / 3214, +1 from P1; P2 adds none) |
+| Vitest | 171 files / 3223 tests (P2 170 / 3215, +1 file, +8 rows; main baseline 170 / 3214) |
 | build, smoke 3100 | ok |
 | full `pnpm exec playwright test` | 96 passed (baseline 96, +0, no flake) |
-| break (a) filters fields back on `defaultValue` | `settings-filters` red at `toHaveValue("99999")` (Received "180"); restored |
-| break (b) footer note with `role="status"` | `settings-filters` red: strict mode violation, region „Filtry” resolved to 2 status elements; restored |
-| meta-check | (a) is the real product behaviour of #14 read through the page (React resets an uncontrolled form after its action); (b) proves the one-live-region-per-card hazard is guarded. A first (a) attempt went red in `auth.setup` (login-link throttle right after the full run), so it was discarded and repeated; the valid red is the one above |
+| break (a) first `openVersions` removed | `settings-prompt-versions` red: `toHaveCount(1)` Received 0; restored |
+| break (b) „ · niezapisane zmiany” dropped | same test red on `toContainText` (marker missing); restored |
+| break (c) `groupDigits` returns `String(n)` | 4 rows red (10000, 32000, 123456, 1000000); restored |
+| meta-check | (a) proves the `<details>` is closed in the rendered page (open by default would stay green); (b) proves the restyle kept the asserted dirty marker; (c) proves rows test grouping, not only the type. After restore `settings.spec` + `settings.anon` 56 passed |
 | ports 3100-3103 | free after the step |
-| Visual | `/settings` 1280 and 400 dark inspected: index column / scroll row, kickers 01-06, footers, „Domyślny” tag, stacked buttons at 400. Not inspected: 1000 px, light, saving/error states |
+| Visual | 1280 and 400 dark (and light) card shots compared to `prompts-dark.jpg`: clean, dirty with counter, undo, versions collapsed and expanded, explanation, over limit, preview idle. Not inspected: preview streaming/result/error, empty text, default question, versions after restore, unavailable state |
 
 ## 4. Next command
 
-`/10x-implement signal-portal-settings phase 3`
+`/10x-implement signal-portal-settings phase 4`
 
 ## 5. Open
 
-- `[visual]` rows 1.5 and 2.4 not ticked (reviewer/owner); 2.4 also needs 1000 px, light, error/saving states.
-- Shots: `screenshots/after/settings-{1280,400}-{light,dark}.png` (full page), `settings-1000-{light,dark}.png` (viewport only).
-- Quirk: `FormFooter` (in `settings/form-message.tsx`) is the shared footer; the recipients reset/test-mail row is not full-width-stacked at 400 beyond `*:w-full` on its forms. P3 prompt cards keep their old bodies (kickers 05/06 already set).
-- DESIGN-GAP: package draws three sections, index keeps six (comment in `page.tsx`).
-- Manual rows per the plan: 3.4 `[visual]`; 4.4, 4.5, 5.5 `[reviewer]`; 5.6 `[human]`.
-- Scratch capture setup lives only in the scratchpad (`vis2/cap.mjs`, seed `tests/e2e/support/engine-seed.ts`, sink 3103, portal 3101).
+- `[visual]` rows 1.5, 2.4, 3.4 not ticked (reviewer/owner); 3.4 still needs preview streaming/result/error, empty, default question, unavailable.
+- Manual rows: 4.4, 4.5, 5.5 `[reviewer]`; 5.6 `[human]`.
+- The preview panel keeps a status line (`min-h-5`) under the button, so a little space shows below „Podgląd” when idle.
+- Scratch capture lives only in the scratchpad (`vis-p3/cap3.mjs`, engine seed, sink 3103, portal 3101); it was stopped.
 
 ## 6. Autonomous decisions
 
@@ -67,3 +62,8 @@ focus-after-delete proof lives in `portal-sources.spec.ts` (P5), and `signal-por
 7. (P2) **Hint texts** read „Sekundy · od … do …” / „Dni · od … do …” followed by the old sentence. Would change: owner wanting the bare package hint.
 8. (P2) **Model tag condition** is `source === "image"` (the type's word for the built-in default). Would change: nothing.
 9. (P2) **Two commits again** (code, then handoff + shas).
+10. (P3) **Sticky index** (orchestrator addition, row 3.5): the `nav` already had `nav:sticky nav:top-6`; added `nav:max-h-dvh nav:overflow-y-auto` (its own height and scroll). Verified at 1280 by scrolling to the page end: nav box y=24, all six links visible (`settings-sticky-index-1280-*.png`); ≤800 px horizontal nav unchanged. Would change: owner wanting a different offset.
+11. (P3) **Editor height**: `field-sizing-fixed min-h-editor resize-y` (the `Textarea` default `field-sizing-content` would grow with the prompt; the package scrolls inside 300 px). Would change: owner preferring auto-grow.
+12. (P3) **Form messages** under the editor have no min height (`className="text-small"`), and the reset-button row is `empty:hidden`, to avoid a 100 px gap under the counter. Would change: layout shift on a message being unwanted.
+13. (P3) **Version count chip** shows `view.versions.length`; the explanation `details` carries the old paragraph; the `h3` „Wersje”/„Podgląd” went. Would change: nothing.
+14. (P3) **Two commits** (code 06b5356, then docs with shas), as in P1/P2.

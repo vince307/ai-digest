@@ -679,13 +679,13 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Automated
 
-- [x] 3.1 group-digits rows written first, seen red, green after; settings (8 tests) and settings.anon specs green; no rounded-lg in src/app/settings — SHA
-- [x] 3.2 Deliberate breaks: first openVersions call removed, dirty marker dropped, groupDigits without grouping — each red then restored — SHA
-- [x] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — SHA
+- [x] 3.1 group-digits rows written first, seen red, green after; settings (8 tests) and settings.anon specs green; no rounded-lg in src/app/settings — 06b5356
+- [x] 3.2 Deliberate breaks: first openVersions call removed, dirty marker dropped, groupDigits without grouping — each red then restored — 06b5356
+- [x] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — 06b5356
 
 #### Manual
 
-- [x] 3.5 Orchestrator addition: the /settings section index is sticky at ≥800 px (top-6, own max height, own scroll); verified by scrolling to the page end (nav box y=24) — SHA
+- [x] 3.5 Orchestrator addition: the /settings section index is sticky at ≥800 px (top-6, own max height, own scroll); verified by scrolling to the page end (nav box y=24) — 06b5356
 - [ ] 3.4 [visual] Prompt editor at 1280 and 400 px, light and dark: clean, dirty with counter, near/over limit, empty, undo, default question, versions collapsed/expanded/after restore, explanation, preview idle/streaming/result/error, unavailable
 
 ### Phase 4: Test infrastructure, docs, follow-ups and the seam sweep
