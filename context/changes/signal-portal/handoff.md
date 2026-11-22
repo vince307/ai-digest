@@ -12,7 +12,7 @@ phase 6 asserts the server markup, not a no-JS render.
 | commits | docs + p1 `0141de2` + p2 `843336d` + p3 `91de546` + p4 `aa951ce` + p5 `7a74917` + p6 `0d9b3c8` (`test(signal-portal): E2E portalu Signal (p6)`) + a docs commit with the sha rows and this handoff |
 | pushed / PR / merged | no / none / no |
 | `change.md` status | `implemented` |
-| `## Progress` rows remaining | 10 (`grep -c '^- \[ \]' plan.md`: all manual — 1.5, 1.6, 2.4, 3.4, 3.5, 4.4, 4.5, 5.4, 5.5, 5.6, 6.5, 6.6 as tagged) |
+| `## Progress` rows remaining | 12 (all manual: 1.5, 1.6, 2.4, 3.4, 3.5, 4.4, 4.5, 5.4, 5.5, 5.6, 6.5, 6.6) |
 | working tree | clean after the docs commit |
 
 ## 2. Artifacts
