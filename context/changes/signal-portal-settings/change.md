@@ -1,7 +1,7 @@
 ---
 change_id: signal-portal-settings
 title: Przestylowanie Źródeł, Ustawień i edytora promptów do pakietu Signal
-status: plan_reviewed
+status: implementing
 created: 2026-11-22
 updated: 2026-11-22
 archived_at: null

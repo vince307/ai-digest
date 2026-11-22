@@ -18,6 +18,8 @@ const buttonVariants = cva(
         default: "signal-primary hover:opacity-90",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-destructive",
+        "quiet-destructive":
+          "text-text-muted hover:text-destructive focus-visible:text-destructive focus-visible:outline-destructive",
         outline: "border bg-surface text-foreground shadow-none hover:bg-surface-raised",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "text-text-muted hover:bg-surface-raised hover:text-accent",

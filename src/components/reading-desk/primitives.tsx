@@ -6,11 +6,11 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export function SourceAvatar({ name }: { name: string }) {
+export function SourceAvatar({ name, size = "default" }: { name: string; size?: "default" | "lg" }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm border bg-surface text-small text-text-muted"
+      className={`inline-flex ${size === "lg" ? "size-8" : "size-6"} shrink-0 items-center justify-center overflow-hidden rounded-sm border bg-surface text-small text-text-muted`}
     >
       {name
         .replace(/^[@\W]+/, "")
@@ -28,10 +28,22 @@ export function SourceAvatar({ name }: { name: string }) {
 export function Card({
   title,
   id,
+  kicker,
+  aside,
+  focusableHeading = false,
   children,
   className,
   ...props
-}: Omit<ComponentProps<"section">, "title"> & { title?: string; id?: string }) {
+}: Omit<ComponentProps<"section">, "title"> & {
+  title?: string;
+  id?: string;
+  /** Small mono line before the title, outside the heading and hidden from assistive technology. */
+  kicker?: ReactNode;
+  /** Muted note on the right of the header row. */
+  aside?: ReactNode;
+  /** The heading can take programmatic focus (`tabIndex={-1}`), e.g. after the row that held the focus was removed. */
+  focusableHeading?: boolean;
+}) {
   const headingId = title && id ? `${id}-heading` : undefined;
   return (
     <section
@@ -40,10 +52,29 @@ export function Card({
       className={cn("rounded-md border bg-surface p-5", className)}
       {...props}
     >
-      {title && (
+      {title && !kicker && !aside && !focusableHeading && (
         <h2 id={headingId} className="-mx-5 -mt-5 mb-4 border-b px-5 py-3.5 font-display text-h2 font-semibold">
           {title}
         </h2>
+      )}
+      {title && (kicker || aside || focusableHeading) && (
+        <div className="-mx-5 -mt-5 mb-4 flex items-start justify-between gap-3 border-b px-5 py-3.5">
+          <div className="min-w-0">
+            {kicker && (
+              <p aria-hidden="true" className="mb-1 font-mono text-small tracking-wide text-accent uppercase">
+                {kicker}
+              </p>
+            )}
+            <h2
+              id={headingId}
+              tabIndex={focusableHeading ? -1 : undefined}
+              className="font-display text-h2 font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+            >
+              {title}
+            </h2>
+          </div>
+          {aside && <div className="shrink-0 pt-1 text-small text-text-muted">{aside}</div>}
+        </div>
       )}
       {children}
     </section>
