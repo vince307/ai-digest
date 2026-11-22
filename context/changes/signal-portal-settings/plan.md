@@ -40,8 +40,10 @@ From `research.md` (authoritative; not re-explored) and spot-checks on `1a4587b`
 - **E2E**: 24 specs + `auth.setup.ts` + `engine.seed.ts` import from `@playwright/test`; `signal-portal.spec.ts` has its
   own `beforeEach` abort of `i.ytimg.com`; `settings.anon.spec.ts` compares a global `mailCount()` that races parallel
   projects; `portal-sources.spec.ts` „Anuluj” test can only go red as a timeout (F6).
-- **AGENTS.md** § Phase 2 web app still says „UI values come from the owner's decision of 2026-11-14 (board …) and the
-  `theme-values.md` …” although Signal superseded it for the portal views (agent contract line 4).
+- **AGENTS.md** already names Signal (written by `signal-landing`/`signal-portal`): Hard Rules „`designs/signal/` is the
+  current visual source”, § Phase 2 web app „UI values come from the owner's Signal decision of 2026-11-22 …” (2026-11-14
+  board as history) and the tokens line with the `narrow`/`nav`/`wide` breakpoints. This change only extends those
+  lines (plan review F3); nothing about the source of truth is rewritten or repeated.
 - No lessons file exists in the foundation folder (checked 2026-11-22); no lesson applied.
 
 ## Desired End State
@@ -123,9 +125,12 @@ against the finished views (P5).
   keep a user-opened `<details>` open across a restore's revalidation (verify in P3).
 - **One `<form>` per filters card** (spec sets `noValidate` on `card.locator("form")`); the footer is inside each
   form because the submit button is a form child.
-- **Focus after delete.** `ConfirmDelete` gets `afterDelete?: () => HTMLElement | null`, used only on success:
-  `onCloseAutoFocus` → `preventDefault()` → focus the target, with one `requestAnimationFrame` retry if the target is not
-  yet connected. `RemoveSource` targets the list heading (`id="sources-heading"`, `Card focusableHeading` →
+- **Focus after delete.** `ConfirmDelete` gets `afterDelete?: () => HTMLElement | null`, used only on success. The row
+  (and with it the `ConfirmDelete` and its portal) can unmount through the action's revalidation before `setOpen(false)`
+  runs, so the focus must not depend on `onCloseAutoFocus` alone (plan review F4): after `await onConfirm()` resolves, set
+  a `succeeded` ref and call `requestAnimationFrame(() => afterDelete?.()?.focus())` from that continuation (it runs even
+  when the component has unmounted), with one more rAF retry if the target is not yet connected; `onCloseAutoFocus`
+  calls `preventDefault()` when the ref is set, so Radix does not move the focus back to the (gone) trigger. `RemoveSource` targets the list heading (`id="sources-heading"`, `Card focusableHeading` →
   `tabIndex={-1}`), which exists for the last row too (the card stays with `EmptyState`).
 - **Stale exceptions fail.** `ui-literals` `EXCEPTIONS` stays empty; every new value is a token.
 - **Counter grouping is deterministic.** `groupDigits` (pure, `src/lib/`) inserts U+00A0 every three digits from 5
@@ -271,8 +276,11 @@ existing intro texts in the body and add no note. Filters: labels with units kep
 unit word first („Sekundy · od … do …”), the two fields in two columns from `narrow:`. Model: `aside` „Domyślny” tag
 (`rounded-sm border`, small, uppercase by class) when `model.source === "default"`; the select, options and source
 sentence kept. Pool: intro, two fields in two columns from `narrow:`, `data-pool-today` line kept. Recipients:
-`Textarea`, both `FormMessage`s (save status first in DOM order), „Zapisz adresy”, „Wyślij mail testowy”, „Przywróć
-adres z serwera” kept.
+the `Input` „Odbiorcy”, both `FormMessage`s (save status first in DOM order), „Zapisz adresy”, „Wyślij mail testowy”,
+„Przywróć adres z serwera” kept. The card has three forms (save, reset, test mail), so the footer rule applies to the
+save form only (its `FormMessage` left, „Zapisz adresy” right); the reset and test-mail forms with the
+`data-test-mail-status` status stay one row below it, after the save status in DOM order
+(`recipientsCard.getByRole("status").first()`), and `TEST_TRANSPORT_NOTE` stays last (plan review F6).
 
 #### 3. Filters #14
 
@@ -426,8 +434,10 @@ check exists; the redirect is the proof).
 (`context/archive/2026-11-16-portal-sources/follow-ups/review-fixes.md` #8).
 
 **Contract**: in „portal-sources: Anuluj keeps the row and the store untouched”, a `page.on("request")` collector of
-`POST`s carrying a `next-action` header; `expect(posts).toHaveLength(0)` once the dialog is visible and again after
-„Anuluj”.
+`POST`s carrying a `next-action` header; `expect(posts).toHaveLength(0)` once the dialog is visible, again right after
+the dialog is hidden — BEFORE `await expect(row).toBeVisible()`, so a fired action is named by the count and not by the
+row's visibility timeout — and once more after the `page.reload()` (by then any issued POST has been seen; plan review
+F5).
 
 #### 4. AGENTS.md
 
@@ -435,16 +445,16 @@ check exists; the redirect is the proof).
 
 **Intent**: Rule files match the code (agent contract line 4).
 
-**Contract**: § Project Structure: the `/sources` sentence names the package layout (`SourceRow layout="list"`, quiet
+**Contract** (update in place; Signal is already named, plan review F3): § Project Structure: the `/sources` sentence names the package layout (`SourceRow layout="list"`, quiet
 „Usuń”, `ConfirmDelete` `eyebrow`/`afterDelete`, focus to the list heading); the `/settings` (S-07) sentence names the
 6-entry index (horizontal below 800 px), numbered sections with in-form footers, „Cofnij zmiany”, the versions and
 explanation `<details>`, `src/lib/group-digits.ts`; `primitives.tsx` `Card` `kicker`/`aside`/`focusableHeading`;
 `ui/button.tsx` `quiet-destructive`; `tests/e2e/` names `support/test.ts` (every spec imports `test`/`expect` from it;
-thumbnails aborted) and `offline-fixture.spec.ts`. § Phase 2 web app: the „UI values come from the owner's decision of
-2026-11-14 …” line becomes: UI values come from the owner-accepted Signal package (2026-11-22; values copied into
-`globals.css`, the local-only `designs/signal/` never referenced from code), with the 2026-11-14 board and
-`theme-values.md` as history; the tokens line names `--grid-template-columns-sources`, `--container-dialog`,
-`--spacing-section-index(-narrow)`, `--spacing-editor`, `--leading-editor`. The `next dev` managed block untouched.
+thumbnails aborted) and `offline-fixture.spec.ts`. § Phase 2 web app: the existing „UI values come from the owner's
+Signal decision of 2026-11-22 …” line stays as it is (no second Signal sentence, no rewrite of the history clause); the
+existing tokens line (breakpoints `narrow`/`nav`/`wide`, `--radius-sm`, `--shadow-dialog`) gains `--grid-template-columns-sources`, `--container-dialog`,
+`--spacing-section-index(-narrow)`, `--spacing-editor`, `--leading-editor` in the same sentence style. Check:
+`grep -c "Signal decision of 2026-11-22" AGENTS.md` is 1 before and after. The `next dev` managed block untouched.
 
 #### 5. Follow-ups
 
@@ -503,17 +513,24 @@ One reviewed spec for the browser-only risks of this change, on the signed-in pr
 
 #### 1. Spec
 
-**File**: `tests/e2e/signal-portal-settings.spec.ts` (new)
+**File**: `tests/e2e/signal-portal-settings.spec.ts` (new), `tests/e2e/portal-sources.spec.ts` (one `toBeFocused()` assertion)
 
 **Intent**: Prove what only the browser shows; model on `portal-sources.spec.ts` and `settings.spec.ts`; imports from
 `support/test.ts`.
 
-**Contract** (titles prefixed `signal-portal-settings:`; no store write except one removal restored through the
-product, or a source added by the spec and removed again, so other specs' seed stays):
+**Contract** (titles prefixed `signal-portal-settings:`; no store write at all, see „Project” below):
 - `/sources` at 1280 px: list and add cards side by side (add card's box `x` greater than the list card's right edge);
   at 1100 px stacked (add card below the list); no horizontal overflow at 400 px (`scrollWidth <= clientWidth`).
-- delete dialog: names the source, contains „Dotychczasowe materiały pozostają w archiwum.”, „Anuluj” focused; after a
-  confirmed removal of a source the spec added first, focus is on the „Źródła” heading.
+- delete dialog (on `SEED_SOURCES.steady`, cancelled, nothing written): names the source, contains „Dotychczasowe
+  materiały pozostają w archiwum.”, „Anuluj” focused.
+- focus after delete — in `tests/e2e/portal-sources.spec.ts`, not in the new spec: E2E cannot add a source (the SSRF
+  guard refuses every loopback feed, the portal has no YouTube key; `portal-sources.spec.ts` header), so the one real
+  removal of the suite is the existing „a confirmed removal …” test; it gains, right after the dialog is hidden,
+  `await expect(page.getByRole("heading", { name: "Źródła", level: 2 })).toBeFocused()` (plan review F1).
+- Project: the file name matches the `settings` project's `testMatch: /settings\.spec\.ts/` and the `chromium`
+  project's `testIgnore`, so it runs in project `settings`, in parallel with `settings.spec.ts` (`fullyParallel`). It
+  therefore writes nothing: no save, no removal, every dialog cancelled, the prompt edit only undone (plan review F2).
+  `playwright.config.ts` is not edited.
 - `/settings` at 400 px: the index links are in one row (equal `y`), the nav scrolls horizontally, the page does not
   (`html` `scrollWidth <= clientWidth`); at 1280 px the index is left of the first section.
 - prompt editor: typing marks dirty and enables „Cofnij zmiany”; clicking it restores the stored text, disables both
@@ -523,8 +540,8 @@ product, or a source added by the spec and removed again, so other specs' seed s
 
 #### Automated Verification:
 
-- `pnpm exec playwright test tests/e2e/signal-portal-settings.spec.ts` green
-- Deliberate breaks, each red then restored: (a) `wide:grid-cols-sources` → `lg:grid-cols-sources` → the 1100 px stacked row red; (b) the index `ul` `flex-wrap` instead of `overflow-x-auto whitespace-nowrap` below `nav:` → the one-row assertion red; (c) remove `afterDelete` from `RemoveSource` → the heading-focus row red; (d) make „Cofnij zmiany” a no-op → the restore row red; (e) give the versions `<details>` `open` → the closed-on-load row red. Meta-check: each breaks product code read through the page, so the spec proves the rendered views; (c) also settles research's open question (close vs unmount order) in the browser
+- `pnpm exec playwright test tests/e2e/signal-portal-settings.spec.ts tests/e2e/portal-sources.spec.ts` green (the new spec runs in project `settings`; `portal-sources.spec.ts` carries the heading-focus assertion)
+- Deliberate breaks, each red then restored: (a) `wide:grid-cols-sources` → `lg:grid-cols-sources` → the 1100 px stacked row red; (b) the index `ul` `flex-wrap` instead of `overflow-x-auto whitespace-nowrap` below `nav:` → the one-row assertion red; (c) remove `afterDelete` from `RemoveSource` → the `toBeFocused()` assertion in `portal-sources.spec.ts` red (focus on `body`); (d) make „Cofnij zmiany” a no-op → the restore row red; (e) give the versions `<details>` `open` → the closed-on-load row red. Meta-check: each breaks product code read through the page, so the spec proves the rendered views; (c) also settles research's open question (close vs unmount order) in the browser
 - Full suite `pnpm exec playwright test` = P4 count + the new tests, green; ports 3102 and 3103 free after
 - Gate: lint, typecheck, Vitest = P4 count, build, smoke 3100 green
 
@@ -586,7 +603,12 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
   both, P1's visual row observes it, P5 pins it.
 - A user-opened `<details>` surviving a restore is inferred from key stability; P3's spec assertion verifies it. If it
   re-closes, the plan's fallback is a controlled `open` + `onToggle` in `PromptEditor` (same phase).
-- P4 touches 27 test files mechanically; a missed file is caught by the sweep grep.
+- P4 touches 26 test files mechanically (24 specs, `auth.setup.ts`, `engine.seed.ts`; counted with
+  `grep -rl '@playwright/test' tests/`) plus the new `support/test.ts` and `offline-fixture.spec.ts`; a missed file is
+  caught by the sweep grep.
+- `browser.newContext()` bypasses the `context` fixture: `usage.spec.ts` `afterAll` (visits `/settings`) and
+  `portal-boundary.anon.spec.ts` (visits `/`) create their own contexts; neither page loads a thumbnail today. A future
+  spec that opens an item list in a hand-made context must route `i.ytimg.com` itself (plan review F7).
 - The visual gate judges the dashboard's unchanged source list; no automated test distinguishes the two `SourceRow`
   layouts.
 
@@ -682,7 +704,7 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Automated
 
-- [ ] 5.1 signal-portal-settings.spec.ts green
+- [ ] 5.1 signal-portal-settings.spec.ts (project settings, no writes) and portal-sources.spec.ts (heading focus) green
 - [ ] 5.2 Deliberate breaks: lg instead of wide split, wrapping index, afterDelete removed, Cofnij zmiany no-op, versions open by default — each red then restored
 - [ ] 5.3 Full suite P4 count + new tests green; ports 3102 and 3103 free
 - [ ] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green

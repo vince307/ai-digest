@@ -1,18 +1,18 @@
 # Handoff — `signal-portal-settings` (slice non-roadmap `fix:signal-portal-settings`)
 
-Written by the `/10x-plan` step of run `2026-11-22-signal`. `plan.md` (5 phases: impl ×4, e2e last) and
-`plan-brief.md` are written; `change.md` is `planned`. The next agent must check that every deliberate break really
-goes red against the specs it names (the strict one-`status`-per-card rule, the `<details>` hiding `list „Zapisane
-wersje”`, the substring region names) and that no phase leaves a spec-asserted name changed without its spec.
+Written by the `/10x-plan-review` step of run `2026-11-22-signal`. The plan is reviewed (VERDICT: PROCEED) and fixed in
+place; `change.md` is `plan_reviewed`. The next agent must not get this wrong: E2E cannot add a source, so the
+focus-after-delete proof lives in `portal-sources.spec.ts`, and `signal-portal-settings.spec.ts` runs in project
+`settings` beside `settings.spec.ts` and must write nothing.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-portal-settings`, cut from `main` at `45e7dab` |
-| Commits | 3 on top of `45e7dab` (change identity; research; `docs(signal-portal-settings): plan`) |
+| Commits | 4 on top of `45e7dab` (change identity; research; plan; `docs(signal-portal-settings): plan review`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `change.md` status | `plan_reviewed` |
 | Progress rows remaining | 24 of 24 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit (`designs/` excluded, `.claude/` ignored) |
 
@@ -20,9 +20,9 @@ wersje”`, the substring region names) and that no phase leaves a spec-asserted
 
 | Path | What it is |
 |---|---|
-| `context/changes/signal-portal-settings/plan.md` | the plan: P1 tokens + shared props + Źródła (with 12 before shots first), P2 Ustawienia sections + filters #14, P3 prompt editor + `groupDigits` + `settings.spec.ts` `<details>` edits, P4 offline fixture + import swap + mail race + F6 + AGENTS.md + follow-ups + seam sweep, P5 `signal-portal-settings.spec.ts`; `## Autonomous decisions`; `## Progress` (24 rows) |
-| `context/changes/signal-portal-settings/plan-brief.md` | two-page brief with the key-decision table |
-| `context/changes/signal-portal-settings/change.md` | frontmatter `status: preparing → planned` |
+| `context/changes/signal-portal-settings/reviews/plan-review.md` | the review: 3 critical, 3 warnings, 3 observations, all triaged; ends `VERDICT: PROCEED` |
+| `context/changes/signal-portal-settings/plan.md` | fixes applied: Current State AGENTS.md bullet (F3), Critical Implementation Details focus-after-delete (F4), P2 recipients footer + `Input` (F6), P4 §3 F6 post-count order (F5), P4 §4 update-in-place (F3), P5 File/contract/break (c)/automated row/Progress 5.1 (F1, F2), Open Risks 26-file count and `browser.newContext()` (F7) |
+| `context/changes/signal-portal-settings/change.md` | `status: planned → plan_reviewed` |
 | `context/changes/signal-portal-settings/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,45 +30,46 @@ wersje”`, the substring region names) and that no phase leaves a spec-asserted
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/signal-portal-settings` (observed) |
-| plan structure check (awk/grep) | 5 `Driver:` lines, 5 `Full e2e in phase gate: yes`, 24 Progress rows = 5+4+4+5+6 Success Criteria bullets, one-to-one; no checkbox in phase bodies (observed) |
-| `metadata-guard.mjs inspect` / `mark-planned` | change.md hash matched; `{"changed":true}` (observed) |
-| `.ci-local/8ee24cede309f05bc3a44879555c1bcaba85d8bc/` | `summary` gate/ops-check/image success; `gate.log` ` Test Files  170 passed (170)`, `      Tests  3210 passed \| 4 skipped (3214)`, `├ ◐ /settings`, `└ ◐ /sources`; `image.log` `PASS: portal image carries the settings track`, `PASS: portal /items redirects to /login` (read; cited in row 4.5) |
-| spot-checks | `lg:`/`rounded-lg`/`max-w-lg`/`w-11/12` only where the seam sweep expects them today (`preview-pane.tsx`, `settings/page.tsx`, `sources/page.tsx`, `confirm-delete.tsx`); spec region names (`Filtry`, `Pula czatu`, `Adresy digestu`, `Prompt streszczania filmów`, `Źródła`, `Dodaj źródło`); no `*.test.tsx` in `src/` (observed) |
-| lint / typecheck / unit / build / smoke / e2e | not run: plan-only step, no code touched. Baseline (inherited, unverified here): `45e7dab` unit 170 files / 3214 tests, e2e 96 passed |
+| `grep -rl '@playwright/test' tests/` | 26 files (24 specs + `auth.setup.ts` + `engine.seed.ts`) + `playwright.config.ts` (observed) |
+| `playwright.config.ts` projects | `settings` `testMatch: /settings\.spec\.ts/` and `chromium` `testIgnore` both match `signal-portal-settings.spec.ts` (observed) |
+| Playwright 1.65.0 `coreBundle.js` `kImplicitRoleByTagName` | no `SUMMARY` entry, `DETAILS` → `group`: a summary is not a `button` (observed) |
+| `AGENTS.md` | Signal already named (Hard Rules; § Phase 2 web app „owner's Signal decision of 2026-11-22”; tokens line with `narrow`/`nav`/`wide`) (observed) |
+| code checks | `Card` region named by `<id>-heading`; `SourceRow` 2 callers, `ConfirmDelete` 1; `PromptEditor` keyed by `p.kind`; `VersionList` renders the `ul` only with versions; `recipients-form.tsx` 3 forms, `Input`; `FormMessage` always `role=status`; `MAX_PROMPT_CHARS = 32_000`; editor tokens used only in `settings/` (observed) |
+| deliberate breaks of the plan | traced on paper against the asserted code (review F8); none can stay green after the fixes; to be observed red by the implementing phases |
+| lint / typecheck / unit / build / smoke / e2e | not run: review step, no code touched. Baseline (inherited, unverified here): `45e7dab` unit 170 files / 3214 tests, e2e 96 passed |
+| Plan Progress | 24 rows, one per Success Criteria bullet; no checkbox in phase bodies (observed after edits) |
 
 ## 4. Next command
 
-`/10x-plan-review signal-portal-settings`
+`/10x-implement signal-portal-settings phase 1`
 
 ## 5. Open
 
-- Verify in P1 (visual) and pin in P5: focus after a delete (`ConfirmDelete` `afterDelete`, Radix `onCloseAutoFocus` vs
-  the row unmount order).
-- Verify in P3: a user-opened versions `<details>` in `PromptEditor` survives a restore (spec assertion; fallback a
-  controlled `open` + `onToggle`).
-- The dashboard `SourceList` look is guarded only by the visual row 1.5 (no render tests exist).
+- P1 first: 12 before shots (`screenshots/before/`) BEFORE any edit, or `ARTIFACT GAP: before shots` here.
+- Focus after delete: `ConfirmDelete` `afterDelete` is called from the success continuation of `await onConfirm()` by
+  rAF (not only `onCloseAutoFocus`); pinned in P5 by `toBeFocused()` in `portal-sources.spec.ts` „a confirmed removal …”.
+- `signal-portal-settings.spec.ts` (P5) runs in project `settings` in parallel with `settings.spec.ts`: no writes.
+- A user-opened versions `<details>` in `PromptEditor` must survive a restore (P3 spec assertion; fallback controlled
+  `open` + `onToggle`).
+- The dashboard `SourceList` look is guarded only by the visual row 1.5.
+- `browser.newContext()` in `usage.spec.ts` `afterAll` and `portal-boundary.anon.spec.ts` bypasses the offline fixture
+  (no thumbnails there today).
 - Manual rows (human checklist): 1.5, 2.4, 3.4 `[visual]`; 4.4 `[reviewer]`; 4.5 `[reviewer] (CI at ship)`; 5.5
-  `[reviewer]`; 5.6 `[human]` owner accepts the look, the DESIGN-GAP copy and the pill left out.
-- DESIGN-GAPs (comments in code, P1–P3): „Adresy digestu” section, non-OK source states, 6-entry index, section numbers
-  01–06, „Domyślny”/„Wbudowany” tags, preview result layout.
-- Follow-ups to write in P4 (`follow-ups/review-fixes.md`): the pill; F9 `logEvent` dedup / `not_listed` revalidate /
-  YAML mapping (Trigger: next edit of `src/app/sources/actions.ts` or `src/core/status/sources.ts`); active index row;
-  radius scale closed; `[human]` profile § 6 board and `test-stack.md` § E2E.
+  `[reviewer]`; 5.6 `[human]` owner accepts the look, DESIGN-GAP copy and the pill left out.
+- Follow-ups to write in P4 (`follow-ups/review-fixes.md`): pill; F9 `logEvent` dedup / `not_listed` revalidate / YAML
+  mapping; active index row; radius scale closed; `[human]` profile § 6 board and `test-stack.md` § E2E.
 
 ## 6. Autonomous decisions
 
-1. **No questions asked** (contract rule 1): complexity, question rounds, phase approval and the clipboard copy of the
-   skill decided in place from research, `change.md`, the handoff and the step prompt. Would change: nothing.
-2. **`Card` kicker/aside/focusableHeading moved into P1** (research had them in P2), because the Źródła cards need
-   them. Would change: a sources-only header (rejected: duplicate markup).
-3. **Pill „✓ N aktywnych źródeł” left out** (follow-up + owner row 5.6). Would change: owner asks.
-4. **Section numbers 01–06**, `aria-hidden`, outside the `h2`. Would change: owner finds six numbers noisy.
-5. **Editor bar is the visible label „Treść promptu”** (label-in-name, spec `getByLabel`), not „Instrukcja
-   systemowa”. Would change: owner asks for the package word.
-6. **`groupDigits` pure helper** instead of `toLocaleString` (hydration safety); written test-first inside impl P3,
-   P3 stays `impl`. Would change: plan review asking for a tdd P3.
-7. **Offline fixture proven by its own spec with `abort("blockedbyclient")`** in P4 (not left to P5), so P4's commit
-   ships a proven fixture regardless of the machine's network. Would change: nothing.
-8. **`[reviewer] (CI at ship)` row in P4** (last impl phase), citing the lines read from
-   `.ci-local/8ee24ce…/gate.log` and `image.log`.
-9. **No roadmap edit** (non-roadmap change; step prompt).
+1. **Findings applied without triage questions** (contract rule 1): all CRITICAL and the three obvious WARNINGs fixed in
+   `plan.md`; no `## Known risks` entry needed. Would change: a finding whose fix is not obvious.
+2. **Heading-focus proof moved into `portal-sources.spec.ts`** (F1) rather than adding a source in E2E (impossible:
+   SSRF guard, no YouTube key) or removing another seeded source (other specs read them). Would change: an E2E-reachable
+   fixture feed.
+3. **`signal-portal-settings.spec.ts` keeps its name and runs in project `settings`, write-free** (F2), rather than a new
+   Playwright project or anchoring regexes in `playwright.config.ts` (config edits are `/10x-e2e-setup`'s territory and
+   unnecessary once the spec writes nothing). Would change: P5 needing a write.
+4. **Focus from the success continuation** (F4), not only `onCloseAutoFocus`. Would change: P5 showing the row never
+   unmounts before close (the extra ref stays harmless).
+5. **AGENTS.md updated in place** (F3): the existing Signal line kept, the tokens line extended. Would change: nothing.
+6. **Verdict PROCEED** (step prompt format) — skill verdict REVISE → SOUND after the fixes.
