@@ -30,12 +30,7 @@ const EXCEPTIONS: { file: string; match: string; reason: string }[] = [
       reason: "item row grid and thumbnail box; redrawn by the Materiały change",
     }),
   ),
-  {
-    file: "src/components/reading-desk/app-shell.tsx",
-    match: "grid-cols-[minmax(0,1fr)_auto]",
-    reason: "mobile top bar grid template; no length or colour, no utility equivalent",
-  },
-  ...["src/app/items/[id]/item-detail.tsx", "src/components/reading-desk/primitives.tsx"].map((file) => ({
+  ...["src/app/items/[id]/item-detail.tsx"].map((file) => ({
     file,
     match: "max-w-[68ch]",
     reason: "reading measure for prose; follow-up: publish it as a container token",

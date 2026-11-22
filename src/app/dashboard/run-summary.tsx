@@ -2,7 +2,7 @@ import { Card, EmptyState } from "@/components/reading-desk/primitives";
 import { formatWarsaw } from "../../core/status/format";
 import { runOutcome, type RunOutcome, type RunStatus, type RunView } from "../../core/status/runs";
 import { EngineState } from "@/components/reading-desk/engine-state";
-import { AlertTriangle, CheckIcon, XCircle } from "./icons";
+import { AlertTriangleIcon, CheckIcon, XCircleIcon } from "@/components/reading-desk/icons";
 import { scheduledLine } from "./manual-copy";
 
 // DESIGN-GAP: the kit names no run kinds or result words (SCREENS.md says "Zakończono / częściowy / błąd");
@@ -17,8 +17,8 @@ const KINDS = [
 
 const OUTCOME: Record<RunOutcome, { word: string; Icon: typeof CheckIcon; tone: string }> = {
   done: { word: "Zakończono", Icon: CheckIcon, tone: "text-success" },
-  partial: { word: "Częściowo", Icon: AlertTriangle, tone: "text-warning" },
-  failed: { word: "Błąd", Icon: XCircle, tone: "text-destructive" },
+  partial: { word: "Częściowo", Icon: AlertTriangleIcon, tone: "text-warning" },
+  failed: { word: "Błąd", Icon: XCircleIcon, tone: "text-destructive" },
 };
 
 const ROW = "rounded-lg bg-surface-raised px-4 py-3";
@@ -66,7 +66,7 @@ function RunLine({ label, run }: { label: string; run: RunView | undefined }) {
         <ul className="mt-1 space-y-1">
           {details.map((d) => (
             <li key={d} className="flex items-center gap-1.5 text-small text-text-muted">
-              <AlertTriangle className="size-4 shrink-0 text-warning" />
+              <AlertTriangleIcon className="size-4 shrink-0 text-warning" />
               {d}
             </li>
           ))}

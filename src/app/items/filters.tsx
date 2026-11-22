@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FilterSelect } from "@/components/reading-desk/primitives";
+import { VERDICT_LABELS } from "@/components/ui/verdict-badge";
 import { formatWeekLabel } from "../../core/status/format";
 import type { ItemQuery } from "../../core/status/item-query";
 import type { ItemListOk } from "../../core/status/items";
@@ -45,9 +46,9 @@ export function Filters({ query, list }: { query: ItemQuery; list: Pick<ItemList
         </FilterSelect>
         <FilterSelect id="items-verdict" name="verdict" label="Werdykt" defaultValue={query.verdict ?? ""}>
           <option value="">Wszystkie werdykty</option>
-          <option value="watch">Warto obejrzeć</option>
-          <option value="skim">Przejrzeć</option>
-          <option value="skip">Pomiń</option>
+          <option value="watch">{VERDICT_LABELS.watch}</option>
+          <option value="skim">{VERDICT_LABELS.skim}</option>
+          <option value="skip">{VERDICT_LABELS.skip}</option>
           <option value="none">Bez werdyktu</option>
         </FilterSelect>
         <FilterSelect id="items-tag" name="tag" label="Tag" defaultValue={query.tag ?? ""}>

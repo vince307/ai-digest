@@ -40,6 +40,11 @@ describe("globals.css theme tokens", () => {
     }
   });
 
+  it("carries the dialog shadow in both themes", () => {
+    expect(light.has("--shadow-dialog"), "light --shadow-dialog").toBe(true);
+    expect(dark.has("--shadow-dialog"), "dark --shadow-dialog").toBe(true);
+  });
+
   it("declares the motion tokens once, on :root, and uses them in .panel-reveal", () => {
     const root = names(block(/^:root \{/m));
     expect(root.has("--motion-fast")).toBe(true);

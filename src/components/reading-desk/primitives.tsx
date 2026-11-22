@@ -10,7 +10,7 @@ export function SourceAvatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-surface text-small text-text-muted"
+      className="inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm border bg-surface text-small text-text-muted"
     >
       {name
         .replace(/^[@\W]+/, "")
@@ -21,7 +21,8 @@ export function SourceAvatar({ name }: { name: string }) {
 }
 
 /**
- * A framed section. With `title` it carries an `h2`; with `title` and `id` the section is named by that heading
+ * A framed section on the Signal surface (no shadow: the package keeps shadows for the dialog). With `title` it carries
+ * an `h2` as the header row with a bottom border; with `title` and `id` the section is named by that heading
  * (`<id>-heading`) unless the caller passes its own `aria-label`.
  */
 export function Card({
@@ -36,11 +37,11 @@ export function Card({
     <section
       id={id}
       aria-labelledby={headingId && props["aria-label"] === undefined ? headingId : undefined}
-      className={cn("rounded-2xl border bg-surface p-5 shadow-card", className)}
+      className={cn("rounded-md border bg-surface p-5", className)}
       {...props}
     >
       {title && (
-        <h2 id={headingId} className="mb-4 font-display text-h2 font-semibold">
+        <h2 id={headingId} className="-mx-5 -mt-5 mb-4 border-b px-5 py-3.5 font-display text-h2 font-semibold">
           {title}
         </h2>
       )}
@@ -58,14 +59,17 @@ export function StatTile({
   value,
   detail,
   muted = false,
+  variant = "framed",
 }: {
   label: string;
   value: string | number;
   detail?: ReactNode;
   muted?: boolean;
+  /** `cell` drops the tile's own frame, for a cell of a bordered strip. */
+  variant?: "framed" | "cell";
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border bg-surface p-5 shadow-card">
+    <div className={cn("flex flex-col gap-2 p-5", variant === "framed" && "rounded-md border bg-surface")}>
       <p className="text-small text-text-muted">{label}</p>
       <p
         className={cn("font-display text-display font-semibold wrap-anywhere tabular-nums", muted && "text-text-muted")}
@@ -77,11 +81,23 @@ export function StatTile({
   );
 }
 
-export function EmptyState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  description,
+  action,
+  headingLevel = 3,
+}: {
+  title: string;
+  description: string;
+  action?: ReactNode;
+  /** The heading element of the title; 3 keeps today's markup. */
+  headingLevel?: 2 | 3;
+}) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <div>
-      <h3 className="font-display text-h2">{title}</h3>
-      <p className="mt-2 max-w-[68ch] text-text-muted">{description}</p>
+      <Heading className="font-display text-h2">{title}</Heading>
+      <p className="mt-2 max-w-reading text-text-muted">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -112,7 +128,7 @@ export function FilterSelect({
       <select
         id={id}
         className={cn(
-          "h-11 max-w-full rounded-md border border-input bg-background px-3 text-small text-foreground disabled:opacity-50",
+          "h-11 max-w-full rounded-sm border border-input bg-background px-3 text-small text-foreground disabled:opacity-50",
           className,
         )}
         {...props}

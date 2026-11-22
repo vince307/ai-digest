@@ -49,17 +49,17 @@ export function ThemeToggle({ className }: { className?: string }) {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       onClick={toggle}
-      className={cn("h-11 justify-start gap-3 bg-transparent text-text-muted", className)}
+      className={cn("h-11 justify-start gap-3 bg-transparent", className)}
     >
       <span className="hidden items-center gap-3 dark:inline-flex">
         <SunIcon className="size-4.5 shrink-0" />
-        <span className="sr-only md:not-sr-only">Motyw jasny</span>
+        <span className="sr-only nav:not-sr-only">Motyw jasny</span>
       </span>
       <span className="inline-flex items-center gap-3 dark:hidden">
         <MoonIcon className="size-4.5 shrink-0" />
-        <span className="sr-only md:not-sr-only">Motyw ciemny</span>
+        <span className="sr-only nav:not-sr-only">Motyw ciemny</span>
       </span>
     </Button>
   );

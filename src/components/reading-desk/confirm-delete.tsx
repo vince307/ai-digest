@@ -39,7 +39,7 @@ export function ConfirmDelete({
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 bg-background/80" />
         <AlertDialog.Content
-          className="fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border-strong bg-popover p-6 text-popover-foreground"
+          className="fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border-strong bg-popover p-6 text-popover-foreground shadow-dialog"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             cancel.current?.focus();

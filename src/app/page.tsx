@@ -10,7 +10,7 @@ import { readManualStatus } from "../core/manual/status";
 import { readRunStatus } from "../core/status/runs";
 import { readUsageStatus } from "../core/status/usage";
 import { nextDigestAt, SCHEDULE } from "../core/status/schedule";
-import { AlertTriangle, CheckIcon, XCircle } from "./dashboard/icons";
+import { AlertTriangleIcon, CheckIcon, XCircleIcon } from "@/components/reading-desk/icons";
 import { QueueSentences } from "./dashboard/queue-sentences";
 import { ManualRun } from "./dashboard/manual-run";
 import { toWire } from "./dashboard/manual-wire";
@@ -41,7 +41,7 @@ function LastDigestTile({ engine }: { engine: EngineStatusResult }) {
   else
     detail = (
       <>
-        <AlertTriangle className="size-4 shrink-0 text-warning" />
+        <AlertTriangleIcon className="size-4 shrink-0 text-warning" />
         {last.send.kind === "uncertain" ? "wysyłka niepotwierdzona" : "niewysłany"}
       </>
     );
@@ -62,15 +62,15 @@ function SourcesTile({ engine }: { engine: EngineStatusResult }) {
       </>
     ) : bad === 0 ? (
       <>
-        <AlertTriangle className="size-4 shrink-0 text-warning" />
+        <AlertTriangleIcon className="size-4 shrink-0 text-warning" />
         {never} bez sprawdzenia
       </>
     ) : (
       <>
         {failed > 0 ? (
-          <XCircle className="size-4 shrink-0 text-destructive" />
+          <XCircleIcon className="size-4 shrink-0 text-destructive" />
         ) : (
-          <AlertTriangle className="size-4 shrink-0 text-warning" />
+          <AlertTriangleIcon className="size-4 shrink-0 text-warning" />
         )}
         {bad} z błędem
       </>
