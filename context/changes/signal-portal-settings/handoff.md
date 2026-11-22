@@ -1,18 +1,19 @@
 # Handoff — `signal-portal-settings` (slice non-roadmap `fix:signal-portal-settings`)
 
-Written by the `/10x-new` step of run `2026-11-22-signal`. The change folder exists with `change.md` (status `new`):
-scope, the package-claim table, the view → route binding, tests per view, migration none, follow-ups taken. The next
-agent must not copy prototype copy or sample data, and must keep every spec-asserted name unless the same phase
-updates the spec (`change.md` § Tests).
+Written by the `/10x-research` step of run `2026-11-22-signal`. `research.md` answers the six research questions and
+proposes 5 coarse phases (P1 tokens + Źródła, P2 Ustawienia sections, P3 prompt editor, P4 test infrastructure + docs
++ seam sweep, P5 e2e last). The next agent must not change the dashboard's `SourceRow` output (additive
+`layout` prop, default = today) and must open the versions `<details>` in `settings.spec.ts` in the same phase that
+introduces it.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-portal-settings`, cut from `main` at `45e7dab` |
-| Commits | 1 on top of `45e7dab` (`docs(signal-portal-settings): change identity (autonomous run)`) |
+| Commits | 2 on top of `45e7dab` (change identity; `docs(signal-portal-settings): research`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | Progress rows remaining | n/a (no `plan.md` yet) |
 | Working tree | clean after the commit (`designs/` excluded, `.claude/` ignored) |
 
@@ -20,7 +21,8 @@ updates the spec (`change.md` § Tests).
 
 | Path | What it is |
 |---|---|
-| `context/changes/signal-portal-settings/change.md` | change identity: scope, claim / repo now / correction table, view binding, tests per view, migration none, follow-ups with takes, size proposal (5 phases), DESIGN-GAPs, autonomous decisions |
+| `context/changes/signal-portal-settings/research.md` | research: sources layout/row/dialog/F6/F9, settings index/sections/#14, prompt editor (`MAX_PROMPT_CHARS`, „Cofnij zmiany”, `<details>`), Playwright route precedence (1.65.0 quote), mail-race fix, token table, component budget, phase shape |
+| `context/changes/signal-portal-settings/change.md` | frontmatter only: `status: new → preparing`, `updated` |
 | `context/changes/signal-portal-settings/handoff.md` | this file |
 
 ## 3. Verification
@@ -28,36 +30,40 @@ updates the spec (`change.md` § Tests).
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/signal-portal-settings` (observed) |
-| kebab-case + uniqueness of the id | ok: no `context/changes/signal-portal-settings` or archive folder existed |
-| lint / typecheck / unit / build / smoke / e2e | not run: docs-only step, no code touched. Baseline (inherited, unverified here): contract line `45e7dab`, unit 170 files / 3214 tests, e2e 96 passed |
-
-Facts in `change.md` were read in this step from: `src/app/sources/{page,add-source-form,remove-source,messages}.tsx|ts`,
-`src/components/reading-desk/{confirm-delete,source-row,primitives}.tsx`, `src/components/ui/button.tsx`,
-`src/app/settings/{page,prompt-editor,version-list,preview-pane,filters-form,model-form,pool-form,form-message,recipients-form,copy}.tsx|ts`,
-`src/app/globals.css` (tokens), `scripts/ui-literals.test.ts` (`EXCEPTIONS` empty), `tests/e2e/{portal-sources,portal-sources.anon,settings,settings.anon,signal-portal}.spec.ts`,
-`tests/e2e/support/mailbox.ts`, the design package (APP-HANDOFF, DESIGN, `dist/app/app.css`/`app.js`/`index.html`, the four screenshots, three before-references).
+| `ls tests/e2e/*.spec.ts \| wc -l`; files importing `@playwright/test` | 24 specs; 26 files incl. `auth.setup.ts`, `engine.seed.ts` (observed) |
+| spot-checks | `MAX_PROMPT_CHARS = 32_000` in `src/core/settings/operations.ts`; tokens in `src/app/globals.css` `@theme`; Tailwind 4.3.5 has the `--grid-template-columns` namespace in `dist/lib.js`; `SourceRow` callers = `dashboard/source-list.tsx`, `sources/page.tsx` (observed) |
+| lint / typecheck / unit / build / smoke / e2e | not run: research-only step, no code touched. Baseline (inherited, unverified here): `45e7dab` unit 170 files / 3214 tests, e2e 96 passed |
 
 ## 4. Next command
 
-`/10x-research signal-portal-settings`
+`/10x-plan signal-portal-settings`
 
 ## 5. Open
 
-- Research questions (from `change.md`): `SourceRow` variant vs wrapper so the dashboard list is unchanged; the
-  sources grid split as a token; dialog width token (440 px); `<details>` versions vs `settings.spec.ts` (state after a
-  restore re-render); settings index active state without scroll-spy; whether a page-head kicker/description pattern
-  exists from signal-portal; Playwright context-vs-page route precedence for the offline fixture; whether
-  `portal-boundary.anon.spec.ts` already proves an anonymous Server Action POST is gated (mail-race fix).
-- Follow-ups taken/left: `change.md` § Follow-ups (signal-portal ×2 + e2e offline + mail race; portal-sources F6, F9
-  focus; filters-prompts-model #14). Re-arm on archive: portal-sources F9 actions/core parts (Trigger: next edit of
-  `src/app/sources/actions.ts` or `src/core/status/sources.ts`).
+- Verify in the browser (P1 gate, pinned in P5): focus after a successful delete — `ConfirmDelete` `onCloseAutoFocus`
+  vs the row unmount order (`research.md` § Open Questions).
+- Verify in P3: a user-opened versions `<details>` in `VersionList`/`PromptEditor` survives a restore revalidation.
+- Plan decides: the „✓ N aktywnych źródeł” pill (inside `Sources` or left out), section numbering 01–06, optional
+  `PageHead` component, editor line-height token.
 - DESIGN-GAPs: „Adresy digestu” section, non-OK source states, 6-entry index, preview result layout, „N źródeł” plural.
-- `[human]` carried: `context/foundation/autonomous-run.md` § 6 still names the 2026-11-14 board (setup interview).
+- Follow-ups re-armed on archive: portal-sources F9 `logEvent` dedup / `not_listed` revalidate / YAML mapping
+  (Trigger: next edit of `src/app/sources/actions.ts` or `src/core/status/sources.ts`).
+- `[human]` carried: `context/foundation/autonomous-run.md` § 6 still names the 2026-11-14 board;
+  `context/foundation/test-stack.md` § E2E is stale (owned by `/10x-e2e-setup`, not edited).
 
 ## 6. Autonomous decisions
 
-See `change.md` § Autonomous decisions 1–9 (next step fixed by the prompt; anchors not routes; spec copy wins;
-versions `<details>` closed + spec opens it; `SourceRow` dashboard look kept; offline fixture at context level;
-mail-race by dropping the global count; radius remap not taken; small follow-ups taken). Each lists what would change
-the answer. Skill checkpoint: `/10x-new` suggests `/10x-plan`; overridden by the step prompt (`/10x-research`).
-No clipboard copy (unattended run).
+1. **No questions asked** (contract rule 1); scope from `change.md` and the step prompt. Would change: nothing.
+2. **Settings index active state = hover/focus only**, no scroll-spy leaf and no `:target`. Why: zero client JS, no
+   test depends on it, `:target` goes stale. Would change: the owner asking for a live active row.
+3. **Mail race: drop `mailCount` and keep the 3xx assertion in the same test** (adjusts change.md decision 7: no other
+   spec covers an anonymous Server Action POST, so the test stays). Rejected: marker filter (the caller controls no
+   recipient), serial mode (other projects still run). Would change: a sink API that tags mails per test.
+4. **Offline fixture swap in all 26 files**, not only the 8 reaching `/items`. Why: the next spec cannot forget it;
+   page routes beat context routes in 1.65.0, so the thumbnail tests are unaffected. Would change: a Playwright upgrade
+   changing route precedence.
+5. **Filters #14 by controlled fields**, not by echoing values from `saveFiltersAction`. Why: no action/type change.
+   Would change: a need to keep the form working without JavaScript after a refusal.
+6. **Phase order**: test infra (offline fixture, race, F6) + docs + seam sweep in impl P4, e2e P5 last (step prompt).
+   Would change: nothing — fixed by the prompt.
+7. Skill checkpoint (`/10x-research` presents findings) decided in place; no clipboard copy (unattended run).
