@@ -743,14 +743,15 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Automated
 
-- [ ] 4.1 items, item-page, seed specs green; ui-literals green without the four item-row entries; filter-toggle.tsx imports no src/core
-- [ ] 4.2 Deliberate break: h2 in FilterChips before its empty return → items.spec red; restored
-- [ ] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 4.1 items, item-page, seed specs green; ui-literals green without the four item-row entries; filter-toggle.tsx imports no src/core
+- [x] 4.2 Deliberate break: h2 in FilterChips before its empty return → items.spec red; restored
+- [x] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
 
 #### Manual
 
 - [ ] 4.4 [visual] Materiały at 1280 and 400 px, light and dark: panel, filters open/closed at 400, chips, thumbnails and fallback, tldr clamp, state lines, blog row, empty/error/loading, long titles
 - [ ] 4.5 [human] Owner accepts the thumbnails decision (i.ytimg.com requests from the browser, no referrer)
+- [x] 4.6 Orchestrator addition: desktop AppShell sidebar fills the full page height (nav column stretches, content sticky h-dvh); / and /items checked at 1280 on long pages, <=800 px top nav unchanged
 
 ### Phase 5: Item detail, chat, docs and the seam sweep
 

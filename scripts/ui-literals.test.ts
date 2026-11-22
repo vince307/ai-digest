@@ -23,13 +23,6 @@ const PATTERNS: RegExp[] = [
 
 // Known literals, each with its reason. A stale entry fails the test too.
 const EXCEPTIONS: { file: string; match: string; reason: string }[] = [
-  ...["min-h-[76px]", "grid-cols-[80px_minmax(0,1fr)]", "grid-cols-[80px_minmax(0,1fr)_180px]", "h-[45px]"].map(
-    (match) => ({
-      file: "src/components/reading-desk/item-row.tsx",
-      match,
-      reason: "item row grid and thumbnail box; redrawn by the Materiały change",
-    }),
-  ),
   ...["src/app/items/[id]/item-detail.tsx"].map((file) => ({
     file,
     match: "max-w-[68ch]",
