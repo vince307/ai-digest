@@ -609,10 +609,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 3.1 Phase 2 guards green over the real landing; tabs.test.ts green
-- [x] 3.2 Logged-out / HTML contains >Zaloguj<, href="/login", the exact mailto href, disabled fieldset; no localStorage.setItem, no localStorage under src/app/landing
-- [x] 3.3 Deliberate breaks: bare Zaloguj text node (smoke fails), unscoped h2 rule, ../session import — each red then restored
-- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free
+- [x] 3.1 Phase 2 guards green over the real landing; tabs.test.ts green — f47f996
+- [x] 3.2 Logged-out / HTML contains >Zaloguj<, href="/login", the exact mailto href, disabled fieldset; no localStorage.setItem, no localStorage under src/app/landing — f47f996
+- [x] 3.3 Deliberate breaks: bare Zaloguj text node (smoke fails), unscoped h2 rule, ../session import — each red then restored — f47f996
+- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free — f47f996
 
 #### Manual
 
