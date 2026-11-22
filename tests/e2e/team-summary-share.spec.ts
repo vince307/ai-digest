@@ -3,7 +3,8 @@
 // share.db (only the model's `query` is the guarded E2E fake), the owner's edits persist in share.db, and the mail
 // reaches every valid recipient exactly once, through the SMTP sink. Serial: one note flows through the cases in order;
 // runs in project `share`, after every other signed-in spec (chat-wide pause, budget and slot state). Signed-in session.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
 import { mailCount, waitForMailAfter } from "./support/mailbox";
 import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";

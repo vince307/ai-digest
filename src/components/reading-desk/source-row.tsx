@@ -19,12 +19,40 @@ export function SourceRow({
   source: s,
   hideState = false,
   action,
+  layout = "compact",
 }: {
   source: SourceState;
   hideState?: boolean;
   action?: ReactNode;
+  /** `compact` is the dashboard's row; `list` is the /sources row (Signal: name over kind, state on the right). */
+  layout?: "compact" | "list";
 }) {
   const { word, Icon, tone } = WORD[s.state];
+  if (layout === "list") {
+    const since = s.state !== "ok" && s.state !== "never" ? s.since : null;
+    return (
+      <li className="flex min-h-19 items-center gap-3 px-5 py-4 max-wide:px-3.5">
+        <SourceAvatar name={s.label} size="lg" />
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <p className="text-body font-medium wrap-anywhere">{s.label}</p>
+            <p className="text-small text-text-muted">{s.kind === "youtube" ? "Kanał" : "Blog"}</p>
+          </div>
+          {!hideState && (
+            <div className="flex min-w-0 flex-col items-start gap-0.5 text-small narrow:items-end">
+              <span className="inline-flex items-center gap-1.5">
+                <Icon className={`size-4 shrink-0 ${tone}`} />
+                {word}
+              </span>
+              {since && <span className="text-text-muted">od {formatWarsaw(since)}</span>}
+              {s.reason && s.state !== "ok" && <span className="wrap-anywhere text-text-muted">{s.reason}</span>}
+            </div>
+          )}
+        </div>
+        {action && <span className="shrink-0">{action}</span>}
+      </li>
+    );
+  }
   // The row's text wraps in its own column, so a trailing action keeps one place (right, centred) on every row.
   return (
     <li className="flex min-h-11 items-center gap-3 py-1.5">

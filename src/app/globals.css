@@ -210,9 +210,14 @@ html:has(.signal-landing) body {
   --breakpoint-narrow: 33.75rem;
   --breakpoint-nav: 50rem;
   --breakpoint-wide: 71.875rem;
-  /* /settings: the sticky section index (176 px) and the prompt editor's minimum height (240 px). */
-  --spacing-section-index: 11rem;
-  --spacing-editor: 15rem;
+  /* /settings: the sticky section index (160 px, 130 px from 800 px) and the prompt editor's height (300 px, line height 1.9). */
+  --spacing-section-index: 10rem;
+  --spacing-section-index-narrow: 8.125rem;
+  --spacing-editor: 18.75rem;
+  --leading-editor: 1.9;
+  /* /sources: the list column (1.7fr) beside the add card (min 260 px); the confirm dialog's width (440 px). */
+  --grid-template-columns-sources: minmax(0, 1.7fr) minmax(16.25rem, 1fr);
+  --container-dialog: 27.5rem;
   --container-page: 1200px;
   --container-chat: 26rem;
   --container-reading: 68ch;

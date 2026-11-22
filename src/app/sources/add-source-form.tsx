@@ -22,12 +22,12 @@ export function AddSourceForm() {
     null,
   );
   return (
-    <form action={formAction} className="space-y-3">
-      <div className="space-y-1">
+    <form action={formAction} className="grid gap-3">
+      <div className="space-y-1.5">
         <label htmlFor="source-input" className="text-small font-semibold">
           Adres kanału (@nazwa) lub kanału RSS/Atom
         </label>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid gap-3">
           <Input
             id="source-input"
             name="input"
@@ -36,13 +36,13 @@ export function AddSourceForm() {
             autoComplete="off"
             spellCheck={false}
             required
-            className="min-h-11 flex-1"
+            className="min-h-11"
           />
-          <Button type="submit" disabled={pending} className="min-h-11">
-            {pending ? "Sprawdzanie…" : "Dodaj"}
-          </Button>
         </div>
       </div>
+      <Button type="submit" disabled={pending} className="min-h-11 w-full">
+        {pending ? "Sprawdzanie…" : "Dodaj"}
+      </Button>
       <div role="status" aria-live="polite" className="min-h-5 space-y-1 text-small">
         {state &&
           messageLines(state).map((line, i) => (

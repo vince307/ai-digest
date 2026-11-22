@@ -1,5 +1,5 @@
 // Logs in through the product once per run (request a link, follow the mailed link, confirm) and saves storageState.
-import { expect, test as setup } from "@playwright/test";
+import { expect, test as setup } from "./support/test";
 import { mailCount, waitForLinkAfter } from "./support/mailbox";
 
 setup("owner logs in with the mailed link", async ({ page }) => {

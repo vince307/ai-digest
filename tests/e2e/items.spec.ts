@@ -2,7 +2,8 @@
 // seeded items in week groups, labelled by the handle from the engine's channel cache, with every row variant.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Page } from "@playwright/test";
 import { SEED_ITEMS, SEED_SOURCES } from "./support/seed-constants";
 
 test("items-list: after login the list shows week groups and every row variant from the engine's own data", async ({

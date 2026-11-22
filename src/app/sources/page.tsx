@@ -22,17 +22,18 @@ async function Sources() {
       </Card>
     );
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
-      <Card title="Źródła" id="sources">
+    <div className="grid items-start gap-6 wide:grid-cols-sources">
+      <Card title="Źródła" id="sources" aside="YouTube i blogi" focusableHeading>
         {list.sources.length === 0 ? (
           <EmptyState title="Brak źródeł" description="Dodaj pierwsze źródło w formularzu." />
         ) : (
-          <ul className="divide-y">
+          <ul className="-mx-5 -mt-4 -mb-5 divide-y">
             {list.sources.map((s) => (
               <SourceRow
                 key={s.source}
                 source={s}
                 hideState={!list.statesKnown}
+                layout="list"
                 action={<RemoveSource source={s.source} label={s.label} />}
               />
             ))}
@@ -45,8 +46,12 @@ async function Sources() {
           </p>
         )}
       </Card>
-      <Card title="Dodaj źródło" id="add-source">
-        {!list.channelsEnabled && <p className="mb-3 text-small text-text-muted">{channelsUnavailableNote}</p>}
+      <Card title="Dodaj źródło" id="add-source" kicker="Rozbuduj swój przegląd">
+        {!list.channelsEnabled && (
+          <p className="mb-3 border-l-2 border-warning bg-surface-raised px-4 py-3 text-small text-text-muted">
+            {channelsUnavailableNote}
+          </p>
+        )}
         <AddSourceForm />
       </Card>
     </div>
@@ -57,7 +62,9 @@ export default function SourcesPage() {
   return (
     <AppShell active="/sources">
       <div className="mb-6">
-        <h1 className="font-display text-h1">Źródła</h1>
+        <p className="font-mono text-small tracking-wide text-accent uppercase">Twój wybór, twój digest</p>
+        <h1 className="mt-1 font-display text-h1">Źródła</h1>
+        <p className="mt-2 text-body text-text-muted">Obserwuj twórców, od których naprawdę chcesz się uczyć.</p>
       </div>
       <Suspense
         fallback={

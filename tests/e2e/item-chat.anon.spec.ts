@@ -1,6 +1,6 @@
 // Risk: item-chat-turns (access side) — without a session the chat route answers 401 and the item page sends the
 // caller to the login screen; no model turn can be started anonymously. Project `anon` (no storageState).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { SEED_ITEMS } from "./support/seed-constants";
 
 test("item-chat-turns: an anonymous POST to the chat route answers 401 and the item page redirects to login", async ({

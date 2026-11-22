@@ -5,7 +5,8 @@ import { removeSourceAction } from "./actions";
 import { messageLines } from "./messages";
 
 // DESIGN-GAP: the note about items already collected is chosen here (change.md DESIGN-GAP 10).
-const NOTE = "Materiały z tego źródła, które już zebrano, nadal trafią do najbliższego digestu.";
+const NOTE =
+  "Materiały z tego źródła, które już zebrano, nadal trafią do najbliższego digestu. Dotychczasowe materiały pozostają w archiwum.";
 
 /** „Usuń” with the kit's confirm dialog; a refusal keeps the dialog open with its sentence, a failure shows the kit's line. */
 export function RemoveSource({ source, label }: { source: string; label: string }) {
@@ -13,6 +14,8 @@ export function RemoveSource({ source, label }: { source: string; label: string 
     <ConfirmDelete
       name={label}
       note={NOTE}
+      eyebrow="Usuwanie źródła"
+      afterDelete={() => document.getElementById("sources-heading")}
       onConfirm={async () => {
         const data = new FormData();
         data.set("input", source);

@@ -2,7 +2,7 @@
 // through the head script and shows no theme switch (portal-theme-refresh). Project `anon` (no storageState);
 // role-based locators; requests no login link, so the link throttle is untouched. The only state is the context's
 // own localStorage, discarded with the per-test context.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 const KEY = "ai-digest-theme";
 

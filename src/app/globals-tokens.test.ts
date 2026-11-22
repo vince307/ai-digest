@@ -53,4 +53,18 @@ describe("globals.css theme tokens", () => {
     expect(css.match(/--motion-ease:/g)).toHaveLength(1);
     expect(block(/^ {2}\.panel-reveal \{/m)).toContain("var(--motion-fast)");
   });
+
+  it("declares the Signal layout tokens of /sources and /settings in @theme with their values", () => {
+    const theme = block(/^@theme \{/m);
+    for (const [name, value] of [
+      ["--grid-template-columns-sources", "minmax(0, 1.7fr) minmax(16.25rem, 1fr)"],
+      ["--container-dialog", "27.5rem"],
+      ["--spacing-section-index", "10rem"],
+      ["--spacing-section-index-narrow", "8.125rem"],
+      ["--spacing-editor", "18.75rem"],
+      ["--leading-editor", "1.9"],
+    ] as const) {
+      expect(theme, name).toContain(`${name}: ${value};`);
+    }
+  });
 });

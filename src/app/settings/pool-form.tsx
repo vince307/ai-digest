@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { formatTokens, formatUsd, tokensOrDash } from "@/lib/usage-format";
 import { savePoolAction } from "./actions";
 import { POOL_INTRO, USD_NOTE } from "./copy";
-import { FormMessage } from "./form-message";
+import { FormFooter, FormMessage } from "./form-message";
 import type { PoolView, SettingsFormState } from "./types";
 
 // DESIGN-GAP 18: the kit has no pool control; two number fields with labels above (the kit's form rule), the allowed
@@ -18,7 +18,7 @@ export function PoolForm({ pool }: { pool: PoolView }) {
   return (
     <form action={formAction} className="space-y-4">
       <p className="text-small text-text-muted">{POOL_INTRO}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 narrow:grid-cols-2">
         <div className="space-y-1">
           <label htmlFor="pool-thread" className="text-small font-semibold">
             Pula jednej rozmowy (tokeny)
@@ -72,12 +72,11 @@ export function PoolForm({ pool }: { pool: PoolView }) {
             } (${USD_NOTE}).`}
         {pool.source === "default" ? " Rozmiary wbudowane." : ""}
       </p>
-      <div className="flex flex-wrap items-center gap-3">
+      <FormFooter message={<FormMessage state={state} />}>
         <Button type="submit" disabled={pending} className="min-h-11">
           {pending ? "Zapisywanie…" : "Zapisz pulę"}
         </Button>
-        <FormMessage state={state} />
-      </div>
+      </FormFooter>
     </form>
   );
 }

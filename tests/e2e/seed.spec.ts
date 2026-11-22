@@ -2,7 +2,7 @@
 // browser with the kit's styles applied; a build that ships without `.next/static` shows an
 // unstyled page while `/api/health` still answers `ok`.
 // Seed for /10x-e2e: role-based locators, waits for state, read-only (creates no data, so nothing to clean up).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { SEED_SOURCES } from "./support/seed-constants";
 
 test("portal root renders the dashboard shell with the kit styles and the engine's own data", async ({ page }) => {
