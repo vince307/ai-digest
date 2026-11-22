@@ -1,65 +1,65 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-e2e signal-landing phase 5` step of run `2026-11-22-signal`. All five phases are committed and `change.md` is `implemented`; only the `[visual]`/`[human]`/`[reviewer]` rows are open. The next step is the review; `designs/` paths stay out of `src/` and no colour literal goes outside `globals.css`.
+Written by the `/10x-impl-review signal-landing` step of run `2026-11-22-signal`. All suites re-run green, one CRITICAL (production host name in `change.md`) fixed in the tree, `MERGE: CLEAR`; `change.md` is `impl_reviewed`. The next agent must not miss that the host name still sits in the branch history (commit 0b6fc99) — an owner follow-up, never a history rewrite by the run.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-landing`, cut from `main` at `89b3b8e` |
-| Commits | Phases 1-4 `7715b0b`, `167df97`, `f47f996`, `7e47315`, Phase 5 (this step, see `git log`), plus docs commits |
+| Commits | phases `7715b0b`, `167df97`, `f47f996`, `7e47315`, `013a2bc`; review fix `131c67f`; this docs commit; plus earlier docs commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| Progress rows remaining | 9, all manual (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `impl_reviewed` |
+| Progress rows remaining | 5 (`grep -c '^- \[ \]' plan.md`): 1.5 `[visual]`, 1.6 `[human]`, 3.5 `[visual]`, 3.6 `[human]`, 4.5 `[reviewer] (CI at ship)` |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `tests/e2e/signal-landing.anon.spec.ts` | 10 anon tests: fixed dark under stored light/dark, tab keyboard contract + one tab stop, disabled newsletter sending nothing, beta mailto + only login link, skip link, no overflow at 390/1440, scroll-behavior default and reduced |
-| `context/changes/signal-landing/plan.md`, `change.md`, `handoff.md` | Progress rows 5.1-5.4 ticked, status implemented, this handoff |
+| `context/changes/signal-landing/reviews/impl-review.md` | review report (F1 critical fixed, F2 warning follow-up, O1–O6), ends `MERGE: CLEAR — …` |
+| `context/changes/signal-landing/change.md` | F1 fix (claim-table row „Login link” no longer names the host), status `impl_reviewed` |
+| `context/changes/signal-landing/follow-ups/review-fixes.md` | four new entries with `Trigger:` (F2 dark border contrast, F1 history, O1 tablist semantics, O2 scoping-guard gaps) |
+| `context/changes/signal-landing/plan.md` | `[reviewer]` rows 2.4, 3.7, 4.4, 5.5 ticked |
+| `context/changes/signal-landing/handoff.md` | this file |
 
 ## 3. Verification
 
+All observed in this step on `3f67bf9` (the fix touches only `change.md`).
+
 | Command | Result |
 |---|---|
-| Spec alone (`--project=anon`) | 10 passed (12 with setup projects), 3 consecutive green runs |
-| Full `pnpm exec playwright test` | 90 passed (baseline 80, +10), ports free after |
-| lint, format:check, typecheck | OK |
-| Vitest | 167 files / 3185 tests (Phase 4: same, delta 0) |
-| build + smoke 3100 | OK, port free |
-| Break (a) `dark` dropped from the wrapper in `page.tsx` | stored-light test red; restored |
-| Break (b) `onKeyDown` removed from the tab buttons in `product-preview.tsx` | tabs test red (`toBeFocused`); restored |
-| Break (c) `<fieldset disabled>` to `<fieldset>` in `newsletter.tsx` | newsletter test red (`toBeDisabled`); restored |
-| Break (d) `.signal-landing .hero { min-width: 1500px }` | both overflow tests red; restored. `width: 1500px` stayed green (grid child), and a root-only measure stayed green through `min-width` too (wrapper `overflow-x: clip`), so the spec measures html and wrapper |
-| Meta-check | all four break product code read through the rendered page; (a) is proven via the h1 colour and the stored-theme class, not the canvas (the canvas is a `:root` token and does not depend on the wrapper class) |
+| `pnpm lint && pnpm format:check` | exit 0 |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | exit 0 |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 167 files / 3185 tests (baseline 164 / 3168, +3 files / +17 tests) |
+| `pnpm build` | exit 0 (and again after the breaks, so `.next` is the clean tree) |
+| `scripts/portal-local.sh smoke 3100` | `portal-local: ok` |
+| `pnpm exec playwright test` | 90 passed (baseline 80, +10); no flake |
+| Break, tdd phase: `src/app/landing/probe.tsx` importing `@/core/portal/gate` | `landing-imports.test.ts` real-tree row red; probe deleted, 4/4 green. Meta: the real-tree row, not a fixture, so it proves the scan's wiring |
+| Break, e2e phase: `newsletter.tsx` `<fieldset disabled>` → `<fieldset>` | `signal-landing: the newsletter form is disabled…` red on `toBeDisabled`; restored (`git checkout`). Meta: product code read through the built page |
+| Hook bypass check | `.claude/settings.json` unchanged (10 Oct), 3 hook entries, hook scripts unchanged; no lint/test config in the diff |
+| Rollback | no migration, no store/route/action change; previous image needs no data change |
+| Ports 3100–3103 | free after |
 
 ## 4. Next command
 
-`/10x-impl-review signal-landing`
+visual gate (orchestrator), then /10x-archive signal-landing
 
 ## 5. Open
 
-- Manual rows: 1.5 `[visual]`, 1.6 `[human]`, 2.4 `[reviewer]`, 3.5 `[visual]`, 3.6 `[human]`, 3.7 `[reviewer]`, 4.4 `[reviewer]`, 4.5 `[reviewer]` (CI at ship), 5.5 `[reviewer]`.
-- DESIGN-GAP: `src/app/landing/newsletter.tsx` `Newsletter` note wording (ours). Follow-ups: `context/changes/signal-landing/follow-ups/review-fixes.md`.
-- Sandbox notes: Playwright, vitest, servers and `lsof` need the sandbox disabled.
+- [ ] 1.5 `[visual]` logged-in before/after (`screenshots/before/`), 1280 px, light + dark — expect: light accent `#6b4fd8` → `#7250ad`, lavender-tinted sidebar, darker destructive; dark near-identical.
+- [ ] 1.6 `[human]` owner accepts the logged-in colour shift.
+- [ ] 3.5 `[visual]` landing 1440/390; also judge O4 (smooth scroll when leaving the landing) and the footer `.mono` type size (O6).
+- [ ] 3.6 `[human]` owner accepts the landing copy (`Zaloguj`, beta label, `Newsletter` „wkrótce” note — DESIGN-GAP in `src/app/landing/newsletter.tsx` `Newsletter`).
+- [ ] 4.5 `[reviewer] (CI at ship)` `scripts/ci-local.sh --log <ship sha> gate` → expect `Test Files  167 passed (167)` and `├ ◐ /landing`; `… image` → `PASS: portal / renders the landing`.
+- Follow-ups in `follow-ups/review-fixes.md`: F2 dark `--border-strong` (`globals.css` `.dark`) 2.87:1; F1 host name in history (owner; e.g. squash merge); O1 `ProductPreview` tablist span; O2 `unscopedSelectors` gaps; plus the Phase 4 entries.
+- Sandbox notes: Playwright, Vitest, servers and `lsof` need the sandbox disabled.
 
 ## 6. Autonomous decisions
 
-1. **Light `--nav-active` background kept `#edeafa`, foreground moved to the new accent `#7250ad`; dark nav-active
-   follows the Signal raised surface/text** (as research § 1). Rejected: leaving the foreground at the old violet (it
-   would no longer equal `--accent`). Would change: the visual gate showing poor contrast on `#edeafa`.
-2. **Light `--accent-foreground` stays `#ffffff`** (plan), so `--primary-foreground` is white in light, unlike the
-   package's dark ink; recorded in the stylesheet header comment. Would change: the owner preferring the package value.
-3. **Before shots taken in-step** with a scratch root under the scratchpad and the E2E seed; not an `ARTIFACT GAP`.
-4. **Token test header regexes as the plan fixed them**; the `.panel-reveal` row reads the block up to the first
-   `\n}`, which spans the enclosing `@layer components` — loose but it still fails if the var reference disappears.
-   Would change: a second `.panel-reveal` rule appearing.
-5. Commit message taken as proposed (contract rule 1); the sha suffixes and handoff are in a follow-up docs commit.
-6. Phase 2 decisions: `unscopedSelectors` lives in `landing-css.test.ts` (plan) so no extra non-test file enters the landing's
-   module graph; tab rule `tabs.ts` is production code with no imports. Commit message taken as proposed. Rows 2.4
-   `[reviewer]` left. Driver stays `tdd`.
-7. Phase 3 decisions: delegation not used (implemented in context); stylesheet generated by a one-off script from the package CSS (not committed) and prettier-formatted; commit message taken as proposed; rows 3.5-3.7 left to visual/human/reviewer. Driver stays `impl`.
-8. Phase 4 decisions: also reworded the old `designs/...` provenance comments in ten view/ui files (comment-only; the plan's sweep says no `designs/` path under `src/`); no unused code of the old landing was found (the old landing files were replaced in Phase 3); commit message taken as proposed; delegation not used.
-9. Phase 5 decisions: one spec file, 10 tests (stored light and dark as two tests, 390 and 1440 px as two, motion default and reduced as two); commit message taken as proposed; the overflow row measures both `html` and the landing wrapper because the wrapper has `overflow-x: clip` (a first version on `html` alone stayed green through the fixed-width break, so it was reworked); the newsletter row waits for `networkidle` before counting requests (a first version flaked on late asset requests); non-browser aspects covered elsewhere: token parity `globals-tokens.test.ts`, CSS scoping `landing-css.test.ts`, key table `tabs.test.ts`, import isolation `landing-imports.test.ts`. The plan's break (d) `width: 1500px` is invisible to a grid child (stayed green) and was done as `min-width: 1500px`.
+1. **Triage now, decided in place** (step prompt). Would change: nothing.
+2. **F1 rated CRITICAL and fixed in the tree only.** Rejected: rewriting commit 0b6fc99 (contract forbids rebase/amend). Would change: the owner asking for a squash merge or a history scrub.
+3. **F2 a follow-up, not a fix**: `#655b77` is the owner-accepted package value; changing it is a design call. Would change: the owner at the visual gate asking for a lighter border, or a `signal-portal` contrast row.
+4. **O1/O2 follow-ups, not fixed**: O1 changes the preview layout (visual gate needed); O2 guards against selectors the stylesheet does not use. Would change: a flake or a new landing rule using a sibling combinator.
+5. **`MERGE: CLEAR` despite the host name in history**: the tree is clean and the residual cannot be removed under the contract; it is flagged for the owner. Would change: the owner treating the history entry as blocking.
+6. **Review subagent**: one read-only general-purpose agent did the safety/pattern scan; plan drift checked in this context. Its F2 contrast claim re-computed here (2.87:1).

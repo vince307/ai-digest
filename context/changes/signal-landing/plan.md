@@ -603,7 +603,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 2.4 [reviewer] Guards not weakened: ALLOWED still gates non-relative specifiers, transitive ban intact, no new EXCEPTIONS entry
+- [x] 2.4 [reviewer] Guards not weakened: ALLOWED still gates non-relative specifiers, transitive ban intact, no new EXCEPTIONS entry
 
 ### Phase 3: The Signal landing and its login contract
 
@@ -618,7 +618,7 @@ From the plan review (`reviews/plan-review.md`):
 
 - [ ] 3.5 [visual] Landing at 1440 and 390 px: hero, each preview tab, workflow, questions, newsletter disabled, contact, footer, focus visible, reduced motion, stored light and dark (landing stays dark), no horizontal scroll
 - [ ] 3.6 [human] Owner accepts the landing copy: Zaloguj label, beta label, wkrótce note, static examples
-- [ ] 3.7 [reviewer] No designs/ path, host or other address in the diff; no public/ asset; proxy.ts and gate.ts untouched
+- [x] 3.7 [reviewer] No designs/ path, host or other address in the diff; no public/ asset; proxy.ts and gate.ts untouched
 
 ### Phase 4: Docs and the seam sweep
 
@@ -630,7 +630,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 4.4 [reviewer] AGENTS.md § Phase 2 web app, Hard Rules and § Project Structure match Phases 1–3; follow-ups carry Trigger lines
+- [x] 4.4 [reviewer] AGENTS.md § Phase 2 web app, Hard Rules and § Project Structure match Phases 1–3; follow-ups carry Trigger lines
 - [ ] 4.5 [reviewer] (CI at ship) ci-local gate log shows the Vitest summary and the /landing route; image log shows PASS: portal / renders the landing
 
 ### Phase 5: E2E — the public landing in the browser
@@ -644,4 +644,4 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 5.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, no engine data
+- [x] 5.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, no engine data
