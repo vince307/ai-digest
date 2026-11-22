@@ -773,10 +773,10 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Automated
 
-- [ ] 6.1 signal-portal.spec.ts green
-- [ ] 6.2 Deliberate breaks: Wyloguj hidden below nav, toggle collapsed on server render, chip href drops verdict, thumb without icon, block linked archive-wide — each red then restored (or meta-check recorded)
-- [ ] 6.3 Full suite P5 count + new tests green; ports 3102 and 3103 free
-- [ ] 6.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green
+- [x] 6.1 signal-portal.spec.ts green
+- [x] 6.2 Deliberate breaks: Wyloguj hidden below nav, toggle collapsed on server render, chip href drops verdict, thumb without icon, block linked archive-wide — each red then restored (or meta-check recorded)
+- [x] 6.3 Full suite P5 count + new tests green; ports 3102 and 3103 free
+- [x] 6.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green
 
 #### Manual
 

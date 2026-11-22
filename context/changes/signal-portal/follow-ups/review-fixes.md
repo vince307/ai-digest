@@ -23,3 +23,8 @@ Trigger: [human] next `/10x-autonomous-run --setup`
 ## Thumbnails off
 Trigger: owner word
 The browser requests `i.ytimg.com` (no referrer) for each video row. If the owner refuses third-party requests, `ItemThumb` becomes icon-only (drop `ThumbImage`).
+
+## The items page needs JavaScript to show its list (found by phase 6)
+Trigger: owner word, or the next change to `src/app/items/page.tsx`
+`ItemList` sits behind `Suspense` with `connection()`, so React streams it into a `<div hidden id="S:0">` that only the inline swap script reveals: with JavaScript off the whole filter form and list stay hidden (the HTML is there). AGENTS.md and `filter-toggle.tsx` say the GET form works without JavaScript; this holds for the server markup only. `tests/e2e/signal-portal.spec.ts` therefore asserts the raw response (toggle `aria-expanded="true"`, no fold class), not a no-JS page. Fix is a design choice (a `<noscript>` style un-hiding `#S:0`, or dropping the claim).
+
