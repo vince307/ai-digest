@@ -167,8 +167,8 @@ needs it (none required by this change). No peach token.
 
 **Intent**: The repo, not `designs/`, records where the values come from.
 
-**Contract**: The comment names the Signal decision (owner, 2026-11-22; package `designs/signal/`, local-only, never
-referenced from code) as the source, says the role names are kept from the 2026-11-14 theme and lists the deliberate
+**Contract**: The comment names the Signal decision (owner, 2026-11-22; the owner's local-only Signal design package,
+named without any `designs/` path, because the Phase 4 sweep and row 3.7 require no `designs/` path under `src/`) as the source, says the role names are kept from the 2026-11-14 theme and lists the deliberate
 deviations (adapter `--accent`/`--muted`/radius not taken; `--primary-foreground` light white).
 
 #### 5. Token structure test
@@ -177,8 +177,9 @@ deviations (adapter `--accent`/`--muted`/radius not taken; `--primary-foreground
 
 **Intent**: A missing light or dark value silently inherits the other theme; pin parity.
 
-**Contract**: Reads `src/app/globals.css`; the set of custom properties declared in the `:root,\n.light` block equals the
-set in the `.dark` block; the seven new names are in both; `--motion-fast` and `--motion-ease` are declared once on
+**Contract**: Reads `src/app/globals.css`; the blocks are found by their exact headers (`/^:root,\n\.light \{/m` and
+`/^\.dark \{/m`, not the alias block `:root,\n.light,\n.dark {`, nor the `:root {` / `.signal-landing {` blocks Phases 1
+and 3 add); the set of custom properties declared in the light block equals the set in the dark block; the seven new names are in both; `--motion-fast` and `--motion-ease` are declared once on
 `:root`; `.panel-reveal` references `var(--motion-fast)`.
 
 ### Success Criteria:
@@ -262,7 +263,7 @@ nothing.
 
 - New rows (sibling + CSS allowed, `@/core` and `../session` and transitive refused; CSS hex and `color-mix` hits; unscoped selector hits; each `nextTab` key) written first, seen red, green after
 - Deliberate breaks, each red then restored: (a) a probe `src/app/landing/probe.css` with `color: #123456` → ui-literals real-scan row red; (b) the same probe with `body { color: var(--text) }` → scoping real-files row red; (c) a probe `src/app/landing/probe.tsx` importing `@/core/portal/gate` → import real-tree row red; delete the probes. Meta-check: (a)–(c) hit the real-tree rows, so they prove the wiring of the scans, not only the pure helpers
-- Gate: lint, typecheck, Vitest = baseline + 2 files (`landing-css.test.ts`, `tabs.test.ts`) and the new rows, build, smoke 3100 green; E2E skipped (`Full e2e in phase gate: no`); port 3100 free after
+- Gate: lint, typecheck, Vitest = Phase 1 count + 2 files (`landing-css.test.ts`, `tabs.test.ts`) and the new rows, build, smoke 3100 green; E2E skipped (`Full e2e in phase gate: no`); port 3100 free after
 
 #### Manual Verification:
 
@@ -363,7 +364,7 @@ keeps `html` class `light`, no „Wyloguj”, no `/motyw/i` button; `auth.setup.
 #### Automated Verification:
 
 - Phase 2 guards green over the real landing: import isolation, ui-literals (now scanning `landing.css`), CSS scoping; `tabs.test.ts` green
-- `curl -s` of the gate server's `/` (logged out) contains `>Zaloguj<`, `href="/login"`, the exact `mailto:` href and `disabled` on the fieldset; contains no `localStorage`
+- `curl -s` of the gate server's `/` (logged out) contains `>Zaloguj<`, `href="/login"`, the exact `mailto:` href and `disabled` on the fieldset; contains no `localStorage.setItem` (the root layout's `THEME_SCRIPT` legitimately inlines `localStorage.getItem` in `<head>`), and `grep -rn localStorage src/app/landing/` finds nothing
 - Deliberate breaks, each red then restored: (a) render the CTA text as a bare `Zaloguj ` text node beside the arrow → `scripts/portal-local.sh smoke 3100` fails `GET / does not render >Zaloguj<`; (b) add an unscoped `h2 { color: var(--text) }` to `landing.css` → the scoping row red; (c) import `../session` from `hero.tsx` → the import row red. Meta-check: (a) goes through the real build and the real smoke script, so it proves the server HTML, not the JSX
 - Gate: lint, typecheck, Vitest = Phase 2 count + 0 files (rows only where `ALLOWED` shrinks), build, smoke 3100, full E2E = baseline 80 passed (the four edited specs and `auth.setup.ts` green), green; ports 3100, 3102, 3103 free after
 
@@ -470,8 +471,9 @@ One reviewed anonymous spec for the landing's logged-out risks.
 - the preview tabs: click „MCP” selects it and the panel title changes; from „Claude Code” ArrowRight → „MCP”, End →
   „Agenci”, Home → „Claude Code”, ArrowLeft wraps to „Agenci”; `aria-selected` and focus follow; exactly one tab has
   `tabIndex=0`.
-- the newsletter: email input, consent and „Zapisz mnie” are disabled, the „wkrótce” note is visible, no request leaves
-  the page on a click attempt.
+- the newsletter: email input, consent and „Zapisz mnie” are disabled (`toBeDisabled()`), the „wkrótce” note is visible,
+  no request leaves the page on a click attempt (a plain `click()` on a disabled control waits for it to enable and times
+  out: use `click({ force: true })` with a `page.on("request")` collector, then assert the collector stayed empty).
 - the beta link's `href` equals the exact `mailto:` of Desired End State; the header „Zaloguj” is the only link whose name
   contains „zaloguj”.
 - the first Tab focuses „Przejdź do treści”; Enter moves to `#main`.
@@ -540,6 +542,16 @@ None: no database, store or route. Rollback to `89b3b8e` serves the old landing 
 - `image-smoke.sh` runs only in the `ci-local` `image` job; keeping „Zaloguj” keeps it valid without a local run.
 - Before shots depend on the Playwright fallback working on the visual port; if not, the visual gate rebuilds the base.
 
+## Known risks
+
+From the plan review (`reviews/plan-review.md`):
+
+- Phase 3 is the largest phase (an 18 KB minified stylesheet port into ~25 tokens, ~11 components, five spec edits); if
+  the agent nears its context limit it writes the handoff and returns `NEEDS_CONTINUATION` rather than cutting the port.
+- The hex pattern of `scripts/ui-literals.test.ts` would read an id selector or `href="#…"` made only of 3/4/6/8 hex
+  letters (`#add`, `#face`) as a colour; the planned ids (`#main`, `#podglad`, `#jak-dziala`, `#newsletter`,
+  `#sample-panel`, `#preview-heading`) are safe — keep new ids off pure-hex words instead of adding an exception.
+
 ## Autonomous decisions
 
 - **Login CTA keeps an exact „Zaloguj”** (orchestrator: the lower-risk option). Rejected: the design's „Otwórz
@@ -598,7 +610,7 @@ None: no database, store or route. Rollback to `89b3b8e` serves the old landing 
 #### Automated
 
 - [ ] 3.1 Phase 2 guards green over the real landing; tabs.test.ts green
-- [ ] 3.2 Logged-out / HTML contains >Zaloguj<, href="/login", the exact mailto href, disabled fieldset; no localStorage
+- [ ] 3.2 Logged-out / HTML contains >Zaloguj<, href="/login", the exact mailto href, disabled fieldset; no localStorage.setItem, no localStorage under src/app/landing
 - [ ] 3.3 Deliberate breaks: bare Zaloguj text node (smoke fails), unscoped h2 rule, ../session import — each red then restored
 - [ ] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free
 

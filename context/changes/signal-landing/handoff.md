@@ -1,18 +1,18 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-plan` step of run `2026-11-22-signal`. `plan.md` (5 phases, 27 Progress rows) and `plan-brief.md`
-exist; nothing is implemented. The next agent must not miss that the login CTA stays an exact „Zaloguj” in its own
-element (the three smoke scripts read `>Zaloguj<`) and that the Phase 1 agent takes the logged-in „before” shots before
-its first edit to `globals.css`.
+Written by the `/10x-plan-review` step of run `2026-11-22-signal`. The plan is reviewed (VERDICT: PROCEED), four fixes
+applied in `plan.md`; nothing is implemented. The Phase 1 agent must take the six logged-in „before” shots BEFORE its
+first edit to `globals.css`, and the new `globals.css` header comment must name the Signal package without any
+`designs/` path (review F2).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-landing`, cut from `main` at `89b3b8e` |
-| Commits | 3 on top of `89b3b8e`: change identity, research, `docs(signal-landing): plan` |
+| Commits | 4 on top of `89b3b8e`: change identity, research, plan, `docs(signal-landing): plan review` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `change.md` status | `plan_reviewed` |
 | Progress rows remaining | 27 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit (only the four files below staged) |
 
@@ -20,9 +20,9 @@ its first edit to `globals.css`.
 
 | Path | What it is |
 |---|---|
-| `context/changes/signal-landing/plan.md` | full plan: P1 tokens (impl, e2e yes), P2 guards (tdd, e2e no), P3 landing + E2E/auth assertion updates (impl, e2e yes), P4 AGENTS.md + follow-ups + seam sweep (impl, e2e no), P5 anon E2E spec (e2e, e2e yes); `## Autonomous decisions`, `## Progress` |
-| `context/changes/signal-landing/plan-brief.md` | two-page brief with the key-decisions table |
-| `context/changes/signal-landing/change.md` | status `preparing` → `planned` |
+| `context/changes/signal-landing/reviews/plan-review.md` | review report: 2 critical, 2 warnings (all FIXED), 2 observations (Known risks); ends `VERDICT: PROCEED` |
+| `context/changes/signal-landing/plan.md` | fixes: Phase 1 § 4 comment without a `designs/` path; Phase 1 § 5 exact block headers for the parity test; Phase 2 count „Phase 1 count + 2 files”; row 3.2 `localStorage.setItem` instead of `localStorage`; Phase 5 newsletter `force` click + request collector; new `## Known risks` |
+| `context/changes/signal-landing/change.md` | status `planned` → `plan_reviewed` |
 | `context/changes/signal-landing/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,42 +30,36 @@ its first edit to `globals.css`.
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/signal-landing` |
-| `metadata-guard.mjs inspect` / `mark-planned` | `changed: true`, status `planned` |
-| `grep -c signal-landing context/foundation/roadmap.md` | 0 — no roadmap item, roadmap untouched (non-roadmap change) |
-| Success Criteria ↔ Progress mapping | checked one-to-one per phase (P1 4+2, P2 3+1, P3 4+3, P4 3+2, P5 4+1 = 27) |
-| `.ci-local/5a5ae54…/gate.log`, `image.log` read | real lines ` Test Files  164 passed (164)`, `├ ◐ /landing`, `PASS: portal / renders the landing` cited in row 4.5 |
+| Grounding (read in this step) | `globals.css` block headers and the 24 role names = research § 1 rows; `layout.tsx` renders `<ThemeScript />` (`THEME_SCRIPT` inlines `localStorage.getItem`) → F1; `landing-imports.test.ts` `violations`/`resolveLocal`/`ALLOWED` as the plan says; `ui-literals.test.ts` `scan` `.tsx` only, `color-mix(` in `PATTERNS`; `src/proxy.ts` matcher; global reduced-motion block sets `scroll-behavior: auto !important` |
+| `grep -rnE "AI Digest\|Zaloguj" tests/e2e scripts` | landing assertions only in the four specs + `auth.setup.ts` Phase 3 lists, and `>Zaloguj<` in the three smoke scripts; `seed.spec.ts` hits are logged-in |
+| `grep -rnE "rgb\(\|toHaveCSS\|getComputedStyle" tests src scripts` | no computed-colour assertion → Phase 1 value shift breaks no test |
+| `grep -c '^- \[ \]' plan.md` | 27 (Progress unchanged in count; row 3.2 text updated) |
 | Gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed |
 
 ## 4. Next command
 
-`/10x-plan-review signal-landing`
+`/10x-implement signal-landing phase 1`
 
 ## 5. Open
 
 - Manual rows (human checklist): 1.5 `[visual]` logged-in before/after `/`, `/items`, `/settings` light+dark at 1280;
   1.6 `[human]` owner accepts the colour shift; 3.5 `[visual]` landing matrix at 1440/390; 3.6 `[human]` owner accepts the
-  landing copy; 2.4, 3.7, 4.4, 5.5 `[reviewer]`; 4.5 `[reviewer] (CI at ship)` gate/image log lines.
-- DESIGN-GAP planned: the newsletter „wkrótce” note wording (owner decided „disabled + wkrótce”, text ours) in
-  `src/app/landing/newsletter.tsx`.
-- Follow-ups P4 will record in `follow-ups/review-fixes.md`: favicon, radius scale + dialog shadow, `max-w-[68ch]`
-  exceptions via `--container-reading` (all `signal-portal`); profile § 6 board (`[human]`); „Otwórz aplikację” label;
-  newsletter backend.
-- Risks: 87→~25 landing token consolidation fidelity (visual gate); before shots need the Playwright fallback on 3101.
+  landing copy; 2.4, 3.7, 4.4, 5.5 `[reviewer]`; 4.5 `[reviewer] (CI at ship)`.
+- DESIGN-GAP planned: the newsletter „wkrótce” note wording in `src/app/landing/newsletter.tsx` `Newsletter`.
+- Known risks (plan.md `## Known risks`): Phase 3 size (return `NEEDS_CONTINUATION` rather than cut the port);
+  pure-hex id selectors would trip `scripts/ui-literals.test.ts` `PATTERNS`.
+- Follow-ups Phase 4 will record in `follow-ups/review-fixes.md`: favicon, radius scale + dialog shadow,
+  `--container-reading`, profile § 6 board (`[human]`), „Otwórz aplikację” label, newsletter backend.
 
 ## 6. Autonomous decisions
 
-1. **Login CTA exact „Zaloguj”** (orchestrator: lower-risk). Rejected „Otwórz aplikację” + smoke marker `href="/login"`:
-   three script edits, `image-smoke.sh` unexercised by any phase gate. Would change: owner asks for the design label.
-2. **Beta label „Napisz w sprawie testów ↗”**, newsletter disabled + „wkrótce” (orchestrator/owner). Would change: owner word.
-3. **Phase order impl, tdd, impl, impl, e2e** — seam sweep in P4, the last impl phase, E2E after it (orchestrator). Would
-   change: plan review asking a merge.
-4. **CSS scoping test added** (`landing-css.test.ts`, P2) beyond research, because Next keeps a page's global CSS after
-   navigation. Would change: plan review choosing CSS Modules after a proving build.
-5. **Token parity test in P1** (`globals-tokens.test.ts`) so the impl phase has a real deliberate break. Would change:
-   plan review judging it redundant.
-6. **Before shots by the P1 agent before its first edit**, fallback `ARTIFACT GAP` + visual gate rebuilds base. Would
-   change: the visual gate preferring to build the base sha.
-7. **h1 without `<br>`** (block span + space) so the accessible name is exactly „Mniej szumu. Więcej konkretów.”. Would
-   change: E2E switching to a regex name.
-8. No `plan-brief` skipped; skill's interactive steps (complexity, questions, phase approval, clipboard) skipped —
-   unattended run (contract rule 1). No subagents: research already mapped the code; the few facts needed were read directly.
+1. **Verdict PROCEED, not RETHINK** — every risky claim held against the code; the defects were local contradictions.
+   Would change: a token or landing approach that breaks the portal at the Phase 1 visual gate.
+2. **F1 fixed by narrowing the row to `localStorage.setItem` + a grep of `src/app/landing/`** (rejected: dropping the
+   check). Would change: the theme script moving out of the root layout.
+3. **F2 fixed by naming the package without a path** (rejected: allowing a comment exception in the sweep — the owner
+   constraint says never reference `designs/` paths from code). Would change: an owner word allowing it.
+4. **F6 kept Phase 3 whole** (rejected: splitting the landing from its spec edits — the intermediate commit would be red).
+   Would change: Phase 3 returning `NEEDS_CONTINUATION` twice.
+5. No sub-agent for the deep check: the risky claims were a handful of targeted reads, done inline. Triage decided in
+   place (contract rule 1): CRITICAL/WARNING fixed, OBSERVATIONs to `## Known risks`.
