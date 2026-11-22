@@ -1,28 +1,29 @@
 # Handoff — `signal-portal` (slice fix:signal-portal)
 
-Written by the `/10x-research` step (run `2026-11-22-signal`). `research.md` answers the seven research questions for
-the **narrowed** scope (orchestrator accepted the split: shell + shared components, Przegląd, Materiały, item detail
-+ chat, F2, E2E + docs; Źródła/Ustawienia/prompts → next change `signal-portal-settings`). The next agent must not
-get wrong: the queue sentence on `/`, every `items.spec.ts` constraint (first `<a>` in an `article` is the item link,
-no extra `h2`/`role=status` in `main`) and every asserted name stay; stale `ui-literals` `EXCEPTIONS` fail the test.
+Written by the `/10x-plan` step (run `2026-11-22-signal`). `plan.md` has six phases (P1 foundation + shell impl, P2
+helpers tdd, P3 Przegląd impl, P4 Materiały impl, P5 detail + chat + docs + seam sweep impl, P6 E2E) with
+`## Progress` (32 rows). The next agent must not get wrong: P1 takes the 16 before shots before its first edit; each
+`ui-literals` `EXCEPTIONS` entry leaves in the commit that removes its literal; chips sit outside the `search` form with
+names „Usuń: <value>” (`getByLabel("Werdykt")` must stay unique).
 
 ## 1. State
 
 | | |
 |---|---|
 | branch | `feat/signal-portal`, cut from `main` at `b9bfae7` |
-| commits | 2 on top of `b9bfae7`: `docs(signal-portal): change identity (autonomous run)`, `docs(signal-portal): research` |
+| commits | 3 on top of `b9bfae7`: change identity, research, `docs(signal-portal): plan` (this step) |
 | pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | no `plan.md` yet |
-| working tree | clean after the commit (`designs/` excluded via `.git/info/exclude`, `.claude/` ignored) |
+| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
+| working tree | clean after the commit (`designs/` excluded, `.claude/` ignored) |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/signal-portal/research.md` | research: missing tokens (radius-sm 6 px, `--shadow-dialog`, breakpoints 540/800/1150, sidebar 224/190, nav-active, F2 `#6f6585` with contrast table), shell, dashboard composition + watch population check, items rows/thumbnails/filters/chips, detail + chat, responsive/a11y, ui-literals, 6-phase shape |
-| `context/changes/signal-portal/change.md` | status `preparing`; new § „Scope after the split” (in scope + what `signal-portal-settings` inherits); autonomous decisions 10–14 (10 = orchestrator's split decision) |
+| `context/changes/signal-portal/plan.md` | the plan: 6 phases, Driver lines, baseline + delta criteria, deliberate breaks with meta-checks, `[visual]`/`[human]`/`[reviewer]` rows, § Autonomous decisions, `## Progress` |
+| `context/changes/signal-portal/plan-brief.md` | two-page brief with the key-decision table |
+| `context/changes/signal-portal/change.md` | status `planned`; decision 15 (plan step) appended |
 | `context/changes/signal-portal/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,44 +31,40 @@ no extra `h2`/`role=status` in `main`) and every asserted name stay; stale `ui-l
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/signal-portal` |
-| local gate | not run — docs-only step, no code changed; baseline per contract `b9bfae7` (unit 167 files / 3185 tests, e2e 90) inherited, unverified here |
-| contrast of dark `--border-strong` candidates | computed (WCAG relative luminance) by a research sub-agent: `#655b77` 2.87 on `--surface`; `#6f6585` 3.35 / 3.58 / 3.47 / 3.05 on surface / background / sidebar / surface-raised |
-| `metadata-guard.mjs inspect` + `mark-researched` | ok (`new` → `preparing`) |
+| `metadata-guard.mjs inspect` / `mark-planned` | ok; `preparing` → `planned`; roadmap has no `signal-portal` item (non-roadmap, untouched) |
+| Success Criteria ↔ Progress | one-to-one: P1 4+2, P2 3+1, P3 3+2, P4 3+2, P5 3+3, P6 4+2 = 32 rows |
+| `.ci-local/62b79bf917797edb596c838d3ceee75476dbc99b/` logs read | `gate.log`: ` Test Files  167 passed (167)`, `      Tests  3181 passed \| 4 skipped (3185)`, `├ ◐ /items`; `image.log`: `PASS: portal / renders the landing`, `PASS: portal /items redirects to /login` — cited in row 5.6 |
+| contrast (computed this step) | light `#7250ad` on `#eee5fc` 4.98:1; dark `#c0a9ff` on `#312640` 6.99:1 (active nav row) |
+| local gate | not run — docs-only step; baseline per contract `b9bfae7` (unit 167 files / 3185 tests, e2e 90) inherited, unverified here |
 
 No deliberate break (no test written).
 
 ## 4. Next command
 
-`/10x-plan signal-portal`
+`/10x-plan-review signal-portal`
 
 ## 5. Open
 
-- Phase shape for the plan (research § Phase shape): P1 foundation + shell (impl), P2 pure helpers `itemsHref` /
-  `activeFilterChips` / `youtubeThumbnailUrl` / watch-block plural (tdd), P3 Przegląd (impl, `WatchFeature`), P4
-  Materiały (impl, `ItemThumb`, `FilterToggle` client, `FilterChips`), P5 detail + chat (impl), P6 E2E + docs (e2e).
-- Open questions for the plan: copy for 0 watch items (DESIGN-GAP), chips at every width vs ≤540 only, optional skip
-  link, thumbnail failure look and `#6f6585` at the visual gate (owner veto).
-- DESIGN-GAPs: production-only „Ręczny przebieg”/„Zużycie Claude” panels; processing-state filter options (read-model
-  change, out of scope); zero-count overview copy.
-- Follow-ups taken/left: `change.md` § Open follow-ups; O1 (`src/app/landing/product-preview.tsx` `ProductPreview`
-  tablist) left; item-browse #11 already fixed (`src/app/dashboard/run-summary.tsx` `KINDS`).
-- `[human]` still open from signal-landing: `context/foundation/autonomous-run.md` § 6 names the 2026-11-14 board.
-- Shared components restyled here (`Card`, `Button`, `Input`, `SourceRow`, `ConfirmDelete`) change `/sources` and
-  `/settings` by inheritance — the visual gate should glance at both.
+- Manual rows (human checklist): 1.6 owner accepts F2 `#6f6585`; 3.5 owner accepts the 0-watch line and „Aktywne
+  źródła”; 4.5 owner accepts thumbnails (`i.ytimg.com` from the browser); 6.6 owner accepts the portal look;
+  `[visual]` rows 1.5, 3.4, 4.4, 5.4; `[reviewer]` rows 2.4, 5.5, 5.6 (CI at ship), 6.5.
+- DESIGN-GAPs planned: 0-watch copy (`src/app/dashboard/watch-copy.ts` `WATCH_EMPTY`); production-only `ManualRun` /
+  `UsageCard` panels; processing-state filter options and „Na początek” (follow-ups, P5).
+- Risk: P6 count row may not tell `week=none` from the archive-wide link on this seed (meta-check records it).
+- Risk: P1 is broad (every logged-in view); `NEEDS_CONTINUATION` rather than cutting it.
+- Still `[human]` from signal-landing: `context/foundation/autonomous-run.md` § 6 names the 2026-11-14 board.
+- No lessons file in the foundation folder; none applied.
 
 ## 6. Autonomous decisions
 
-1. Scope narrowed per the orchestrator's split decision (recorded in `change.md` decision 10 as the orchestrator's).
-   Would change: orchestrator/owner merging the two changes.
-2. Radius: remap only `--radius-sm` → 6 px (0 uses), not `--radius-lg` → 16 (would move a settings file). Would change:
-   the settings change wanting the full scale.
-3. O4 via a plain `<a href="/login">` in `LandingHeader` (precedent `src/app/global-error.tsx`). Would change: a
-   smoke or spec requiring client navigation there.
-4. ≤540 toggle = client leaf collapsing only after hydration; rejected `<details>`. Would change: owner accepting
-   no-JS-collapsed filters.
-5. Thumbnail fallback with no client code (image over the icon box, `alt=""`). Would change: the visual gate showing a
-   broken-image glyph.
-6. F2 proposal `#6f6585` (clears 3:1 on all four dark surfaces); rejected `#685e7a` (3.00 on surface only). Would
-   change: owner veto at the visual gate.
-7. Research fan-out: three read-only sub-agents (tokens/shell, dashboard + E2E, items/detail/chat); no question was
-   asked (contract rule 1).
+1. Six phases with docs + seam sweep folded into P5 and E2E alone in P6 (step prompt ordering). Rejected: research's
+   P6 „sweep + E2E + docs”. Would change: plan review asking for a separate docs phase.
+2. 0-watch state = a neutral muted line (copy ours), not hiding the block. Would change: owner preferring nothing.
+3. Chips at every width, outside the form, name „Usuń: <value>”. Rejected: ≤540 only; „Usuń filtr Werdykt …” (would
+   collide with `getByLabel`). Would change: owner finding desktop chips noisy.
+4. Skip link added to `AppShell`. Would change: a spec or the owner objecting.
+5. Helpers in `src/app/items/query-links.ts`, `src/lib/youtube-thumbnail.ts`, `src/app/dashboard/watch-copy.ts`.
+   Would change: a client leaf needing `itemsHref` → move to `src/lib/`.
+6. Active nav row on `--watch-background` + accent text (contrast computed). Would change: owner veto.
+7. Skill's interactive steps (complexity confirmation, questions, phase approval, clipboard) skipped per contract
+   rule 1; answers from research, `change.md`, the old handoff and the step prompt.

@@ -1,7 +1,7 @@
 ---
 change_id: signal-portal
 title: Przestylowanie zalogowanego portalu do pakietu Signal
-status: preparing
+status: planned
 created: 2026-11-22
 updated: 2026-11-22
 archived_at: null
@@ -224,3 +224,6 @@ and their E2E/docs. It builds on this change's tokens (`--radius-sm` 6 px, `--sh
     `<details>` hides fields at every width; E2E runs at 1280). Would change: owner accepting no-JS-collapsed filters.
 14. **Research step: thumbnail fallback without client code** (image laid over the icon box, `alt=""`). Would
     change: the visual gate showing a broken-image glyph — then a client `onError` leaf.
+15. **Plan step: six phases** (P1 foundation + shell impl, P2 helpers tdd, P3 Przegląd impl, P4 Materiały impl, P5
+    detail + chat + docs + seam sweep impl, P6 E2E); 0-watch state = neutral line (DESIGN-GAP copy ours), chips at every
+    width outside the search form, skip link added. Details and reversal conditions: `plan.md` § Autonomous decisions.
