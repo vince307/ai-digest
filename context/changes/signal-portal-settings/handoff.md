@@ -11,7 +11,7 @@ shrinks outline/secondary/ghost buttons, tag chips, verdict badges and selects o
 |---|---|
 | Branch | `feat/signal-portal-settings`, cut from `main` at `45e7dab` |
 | Commits | plan/docs commits, P1 8f85a84, P2 b1b2d07, P3 06b5356, P4 93aaae3, P5 e7b4875, fix 22e4a43, impl-review docs 6a19bd7, this step: fix 32f7e6c (`cn` theme font sizes + prompt blocks `items-start`), fix 0d83ce1 (recipients buttons full width < 540 px), then `docs(signal-portal-settings): bramka wizualna` |
-| Pushed / PR / merged | no / none / no |
+| Pushed / PR / merged | final pre-merge state: archive + push + PR in the ship step; PR/CI/merge/deploy recorded in `context/runs/2026-11-22-signal/run-log.md` |
 | `change.md` status | `impl_reviewed` (no separate visual status exists in this repo's chain) |
 | Progress rows remaining | 2 (`grep -c '^- \[ \]' plan.md`): 4.5 `[reviewer] (CI at ship)`, 5.6 `[human]` |
 | Working tree | clean after the docs commit; ports 3100–3103 free |
@@ -44,7 +44,7 @@ shrinks outline/secondary/ghost buttons, tag chips, verdict badges and selects o
 
 ## 4. Next command
 
-/10x-archive signal-portal-settings
+none — shipped
 
 ## 5. Open
 
