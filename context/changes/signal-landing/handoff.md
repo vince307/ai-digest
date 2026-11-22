@@ -1,27 +1,28 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-research` step of run `2026-11-22-signal`. `research.md` answers the seven research questions and
-proposes five coarse phases; nothing is planned or implemented. The next agent must not take the package's Tailwind
-adapter verbatim (it redefines `--accent`/`--muted` and the radius scale) and must keep every literal colour in
-`src/app/globals.css` only (research § 1, § 3).
+Written by the `/10x-plan` step of run `2026-11-22-signal`. `plan.md` (5 phases, 27 Progress rows) and `plan-brief.md`
+exist; nothing is implemented. The next agent must not miss that the login CTA stays an exact „Zaloguj” in its own
+element (the three smoke scripts read `>Zaloguj<`) and that the Phase 1 agent takes the logged-in „before” shots before
+its first edit to `globals.css`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-landing`, cut from `main` at `89b3b8e` |
-| Commits | 2 on top of `89b3b8e`: `docs(signal-landing): change identity (autonomous run)`, `docs(signal-landing): research` |
+| Commits | 3 on top of `89b3b8e`: change identity, research, `docs(signal-landing): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| Progress rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (only the three files below were staged) |
+| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| Progress rows remaining | 27 (`grep -c '^- \[ \]' plan.md`) |
+| Working tree | clean after the commit (only the four files below staged) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/signal-landing/research.md` | findings: token mapping table (Signal → existing names, both themes), new names, ≈25 consolidated `--landing-*` tokens for the prototype's 87 hex literals, fixed-dark wrapper `dark signal-landing` + `html:has(.signal-landing)`, CSS in `src/app/landing/landing.css` with `ui-literals` extended to `.css`, component tree with one client leaf (`ProductPreview`) and pure `nextTab`, import-test extension, login-link/smoke contract, a11y/motion/width checks, metadata, 5-phase cut with drivers |
-| `context/changes/signal-landing/change.md` | frontmatter only: `status: new` → `preparing` |
+| `context/changes/signal-landing/plan.md` | full plan: P1 tokens (impl, e2e yes), P2 guards (tdd, e2e no), P3 landing + E2E/auth assertion updates (impl, e2e yes), P4 AGENTS.md + follow-ups + seam sweep (impl, e2e no), P5 anon E2E spec (e2e, e2e yes); `## Autonomous decisions`, `## Progress` |
+| `context/changes/signal-landing/plan-brief.md` | two-page brief with the key-decisions table |
+| `context/changes/signal-landing/change.md` | status `preparing` → `planned` |
 | `context/changes/signal-landing/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,50 +30,42 @@ adapter verbatim (it redefines `--accent`/`--muted` and the radius scale) and mu
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/signal-landing` |
-| `grep -oiE '#[0-9a-f]{3,8}\b' designs/signal/dist/style.css \| sort -u \| wc -l` | 87 distinct hex literals (4 used more than once) |
-| read `next.config.ts` `turbopack.rules`, `vitest.config.ts`, `src/app/fonts.css` weights, `src/proxy.ts` `config.matcher` | as cited in research §§ 3–4 |
-| Next docs `01-app/01-getting-started/11-css.md` | global CSS imported by a page is not removed on navigation; CSS Modules recommended for scoped CSS (research § 3) |
+| `metadata-guard.mjs inspect` / `mark-planned` | `changed: true`, status `planned` |
+| `grep -c signal-landing context/foundation/roadmap.md` | 0 — no roadmap item, roadmap untouched (non-roadmap change) |
+| Success Criteria ↔ Progress mapping | checked one-to-one per phase (P1 4+2, P2 3+1, P3 4+3, P4 3+2, P5 4+1 = 27) |
+| `.ci-local/5a5ae54…/gate.log`, `image.log` read | real lines ` Test Files  164 passed (164)`, `├ ◐ /landing`, `PASS: portal / renders the landing` cited in row 4.5 |
 | Gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed |
 
 ## 4. Next command
 
-`/10x-plan signal-landing`
+`/10x-plan-review signal-landing`
 
 ## 5. Open
 
-- Choices for the plan (research § Open Questions): header CTA copy „Otwórz aplikację” (recommended, then the smoke
-  marker in `scripts/portal-local.sh`, `scripts/portal-local.test.ts`, `scripts/image-smoke.sh` becomes `href="/login"`;
-  `image-smoke.sh` is only exercised by the `ci-local` `image` job) vs „Zaloguj” (no script change).
-- E2E/locators to change in the landing phase: `tests/e2e/portal-landing.anon.spec.ts` (tests 1 and 4),
-  `tests/e2e/auth.setup.ts` (h1 + login link locator), `tests/e2e/run-and-source-status.anon.spec.ts`,
-  `tests/e2e/portal-boundary.anon.spec.ts`.
-- Risk: the logged-in portal changes colour values in phase 1 (light accent `#6b4fd8`→`#7250ad`); the visual gate
-  checks Przegląd and Materiały in both themes; fallback in `change.md` decision 3.
-- Unproven: CSS Modules under the `*.css` turbopack rule (`next.config.ts`); only if the plan chooses modules.
-- `[human]`: `context/foundation/autonomous-run.md` § 6 still names the 2026-11-14 board (skill-owned). Owner
-  acceptance of the landing and of the logged-in colour shift at the visual gate.
-- Follow-up candidates (for `signal-portal`): favicon `src/app/icon.svg` in Signal colours; `--container-reading` to drop
-  the `max-w-[68ch]` exceptions in `scripts/ui-literals.test.ts` `EXCEPTIONS`; Signal radius scale 6/10/16.
+- Manual rows (human checklist): 1.5 `[visual]` logged-in before/after `/`, `/items`, `/settings` light+dark at 1280;
+  1.6 `[human]` owner accepts the colour shift; 3.5 `[visual]` landing matrix at 1440/390; 3.6 `[human]` owner accepts the
+  landing copy; 2.4, 3.7, 4.4, 5.5 `[reviewer]`; 4.5 `[reviewer] (CI at ship)` gate/image log lines.
+- DESIGN-GAP planned: the newsletter „wkrótce” note wording (owner decided „disabled + wkrótce”, text ours) in
+  `src/app/landing/newsletter.tsx`.
+- Follow-ups P4 will record in `follow-ups/review-fixes.md`: favicon, radius scale + dialog shadow, `max-w-[68ch]`
+  exceptions via `--container-reading` (all `signal-portal`); profile § 6 board (`[human]`); „Otwórz aplikację” label;
+  newsletter backend.
+- Risks: 87→~25 landing token consolidation fidelity (visual gate); before shots need the Playwright fallback on 3101.
 
 ## 6. Autonomous decisions
 
-1. **Map Signal values onto existing role names** (portal colours shift now) — chosen over the adapter verbatim (repaints
-   `accent` to watch purple, reshapes `rounded-*`) and over a landing-only palette (duplicate the next change must undo).
-   Would change: a logged-in regression at the visual gate → scope the conflicting roles to `.signal-landing`.
-2. **Landing CSS in a plain `src/app/landing/landing.css`, every selector under `.signal-landing`, `ui-literals` extended to
-   `src/app/**/*.css` minus `globals.css`/`fonts.css`** — rejected utility classes (bracketed values needed) and CSS
-   Modules as default (unproven under the `*.css` loader rule). Would change: a build proving modules work there.
-3. **Consolidate the 87 prototype literals into ≈25 `--landing-*` tokens** (tints via `color-mix` in `globals.css`) instead of
-   one token per literal. Would change: the visual gate showing a visible fidelity loss against the screenshots.
-4. **Inline mark (CSS gradient tile + `currentColor` glyph), no `public/mark.svg`, no SVG ids** — a public file is gated by
-   the proxy matcher. Would change: a matcher change (out of scope).
-5. **No peach token, no `themeColor`** — peach is used only by a status this change does not render; `themeColor` would be
-   a `.tsx` hex literal. Would change: the plan rendering a peach status or the owner asking for `theme-color`.
-6. **Header CTA „Otwórz aplikację” + smoke marker `href="/login"`** (recommended, not fixed) over keeping „Zaloguj”.
-   Would change: the plan preferring zero script churn → „Zaloguj”, both are owner-sanctioned labels.
-7. **Beta label „Napisz w sprawie testów ↗”** (screenshots, 19 Nov) over „Napisz do hello@ariom.cloud ↗” (`index.html`,
-   18 Nov); the address stays public in the `mailto:` href. Would change: an owner word.
-8. **Five phases (impl, tdd, impl, e2e, impl)**, E2E as its own phase so `/10x-e2e` meets a built feature. Would change:
-   the plan folding phase 4 into 3.
-9. `AskUserQuestion` never called; research delegated to no subagent (the scope was one change folder plus a dozen
-   files already narrowed by `change.md`, read directly in the main context).
+1. **Login CTA exact „Zaloguj”** (orchestrator: lower-risk). Rejected „Otwórz aplikację” + smoke marker `href="/login"`:
+   three script edits, `image-smoke.sh` unexercised by any phase gate. Would change: owner asks for the design label.
+2. **Beta label „Napisz w sprawie testów ↗”**, newsletter disabled + „wkrótce” (orchestrator/owner). Would change: owner word.
+3. **Phase order impl, tdd, impl, impl, e2e** — seam sweep in P4, the last impl phase, E2E after it (orchestrator). Would
+   change: plan review asking a merge.
+4. **CSS scoping test added** (`landing-css.test.ts`, P2) beyond research, because Next keeps a page's global CSS after
+   navigation. Would change: plan review choosing CSS Modules after a proving build.
+5. **Token parity test in P1** (`globals-tokens.test.ts`) so the impl phase has a real deliberate break. Would change:
+   plan review judging it redundant.
+6. **Before shots by the P1 agent before its first edit**, fallback `ARTIFACT GAP` + visual gate rebuilds base. Would
+   change: the visual gate preferring to build the base sha.
+7. **h1 without `<br>`** (block span + space) so the accessible name is exactly „Mniej szumu. Więcej konkretów.”. Would
+   change: E2E switching to a regex name.
+8. No `plan-brief` skipped; skill's interactive steps (complexity, questions, phase approval, clipboard) skipped —
+   unattended run (contract rule 1). No subagents: research already mapped the code; the few facts needed were read directly.
