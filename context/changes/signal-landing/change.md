@@ -1,7 +1,7 @@
 ---
 change_id: signal-landing
 title: Tokeny Signal w globals.css i nowa publiczna strona startowa /landing
-status: plan_reviewed
+status: implemented
 created: 2026-11-22
 updated: 2026-11-22
 archived_at: null

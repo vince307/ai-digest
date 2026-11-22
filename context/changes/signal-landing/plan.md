@@ -637,10 +637,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 5.1 signal-landing.anon.spec.ts green
-- [ ] 5.2 Deliberate breaks: wrapper without dark, no keydown handler, fieldset not disabled, fixed 1500px hero — each red then restored
-- [ ] 5.3 Full suite baseline 80 + new tests green; ports 3102 and 3103 free
-- [ ] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green
+- [x] 5.1 signal-landing.anon.spec.ts green — SHAPLACE
+- [x] 5.2 Deliberate breaks: wrapper without dark, no keydown handler, fieldset not disabled, fixed 1500px hero — each red then restored — SHAPLACE
+- [x] 5.3 Full suite baseline 80 + new tests green; ports 3102 and 3103 free — SHAPLACE
+- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green — SHAPLACE
 
 #### Manual
 
