@@ -1,10 +1,10 @@
 ---
 change_id: signal-portal
 title: Przestylowanie zalogowanego portalu do pakietu Signal
-status: impl_reviewed
+status: archived
 created: 2026-11-22
 updated: 2026-11-22
-archived_at: null
+archived_at: 2026-11-22T21:01:05Z
 ---
 
 ## Notes
