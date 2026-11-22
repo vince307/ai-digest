@@ -55,11 +55,11 @@ export function ThemeToggle({ className }: { className?: string }) {
     >
       <span className="hidden items-center gap-3 dark:inline-flex">
         <SunIcon className="size-4.5 shrink-0" />
-        <span className="sr-only nav:not-sr-only">Motyw jasny</span>
+        <span className="sr-only nav:not-sr-only nav:whitespace-nowrap">Motyw jasny</span>
       </span>
       <span className="inline-flex items-center gap-3 dark:hidden">
         <MoonIcon className="size-4.5 shrink-0" />
-        <span className="sr-only nav:not-sr-only">Motyw ciemny</span>
+        <span className="sr-only nav:not-sr-only nav:whitespace-nowrap">Motyw ciemny</span>
       </span>
     </Button>
   );

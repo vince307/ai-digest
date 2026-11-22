@@ -44,7 +44,7 @@ export function AppShell({ active, children }: { active?: NavLink["href"]; child
             AI Digest
           </Link>
           <div className="order-3 flex w-full gap-1 overflow-x-auto nav:order-none nav:mt-10 nav:flex-col nav:overflow-visible">
-            <span className="hidden px-3 pb-3 font-mono text-xs tracking-widest text-text-muted nav:block">
+            <span className="hidden px-3 pb-3 font-mono text-xs tracking-widest whitespace-nowrap text-text-muted nav:block">
               TWOJA PRZESTRZEŃ
             </span>
             {NAV_LINKS.map((link) => {
