@@ -1,19 +1,19 @@
 # Handoff — `signal-portal` (slice fix:signal-portal)
 
-Written by the `/10x-new` step (run `2026-11-22-signal`). The change folder exists with `change.md` (status `new`):
-scope, claim/repo/correction table, view binding, per-view test list, follow-up takes, split recommendation. The next
-agent must not get wrong: Signal **colour tokens are already in `globals.css`** (signal-landing); this change is layout,
-primitives and the remaining scale tokens — and every spec-asserted name/label stays unless the same phase updates the
-spec.
+Written by the `/10x-research` step (run `2026-11-22-signal`). `research.md` answers the seven research questions for
+the **narrowed** scope (orchestrator accepted the split: shell + shared components, Przegląd, Materiały, item detail
++ chat, F2, E2E + docs; Źródła/Ustawienia/prompts → next change `signal-portal-settings`). The next agent must not
+get wrong: the queue sentence on `/`, every `items.spec.ts` constraint (first `<a>` in an `article` is the item link,
+no extra `h2`/`role=status` in `main`) and every asserted name stay; stale `ui-literals` `EXCEPTIONS` fail the test.
 
 ## 1. State
 
 | | |
 |---|---|
 | branch | `feat/signal-portal`, cut from `main` at `b9bfae7` |
-| commits | 1 on top of `b9bfae7`: `docs(signal-portal): change identity (autonomous run)` |
+| commits | 2 on top of `b9bfae7`: `docs(signal-portal): change identity (autonomous run)`, `docs(signal-portal): research` |
 | pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | no `plan.md` yet |
 | working tree | clean after the commit (`designs/` excluded via `.git/info/exclude`, `.claude/` ignored) |
 
@@ -21,7 +21,8 @@ spec.
 
 | path | what it is |
 |---|---|
-| `context/changes/signal-portal/change.md` | change identity: scope, hard keeps, package-claim table, view → route/component binding, tests per view, migration (none), follow-up takes, size/split recommendation, DESIGN-GAPs, autonomous decisions |
+| `context/changes/signal-portal/research.md` | research: missing tokens (radius-sm 6 px, `--shadow-dialog`, breakpoints 540/800/1150, sidebar 224/190, nav-active, F2 `#6f6585` with contrast table), shell, dashboard composition + watch population check, items rows/thumbnails/filters/chips, detail + chat, responsive/a11y, ui-literals, 6-phase shape |
+| `context/changes/signal-portal/change.md` | status `preparing`; new § „Scope after the split” (in scope + what `signal-portal-settings` inherits); autonomous decisions 10–14 (10 = orchestrator's split decision) |
 | `context/changes/signal-portal/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,44 +30,44 @@ spec.
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/signal-portal` |
-| local gate (lint/typecheck/unit/build/smoke/e2e) | not run — docs-only step, no code changed; baseline per contract `b9bfae7`: unit 167 files / 3185 tests, e2e 90 (inherited, unverified here) |
-| E2E locator inventory | `grep` of `getBy*`/`locator` over `tests/e2e/*.spec.ts` + `auth.setup.ts` (observed this step; summarised in `change.md` § Tests) |
+| local gate | not run — docs-only step, no code changed; baseline per contract `b9bfae7` (unit 167 files / 3185 tests, e2e 90) inherited, unverified here |
+| contrast of dark `--border-strong` candidates | computed (WCAG relative luminance) by a research sub-agent: `#655b77` 2.87 on `--surface`; `#6f6585` 3.35 / 3.58 / 3.47 / 3.05 on surface / background / sidebar / surface-raised |
+| `metadata-guard.mjs inspect` + `mark-researched` | ok (`new` → `preparing`) |
 
 No deliberate break (no test written).
 
 ## 4. Next command
 
-`/10x-research signal-portal`
+`/10x-plan signal-portal`
 
 ## 5. Open
 
-- **Split decision for the orchestrator**: `change.md` § Size and split recommends `signal-portal` (foundation +
-  shell, Przegląd, Materiały, item detail + chat, E2E + docs) and a new `fix:signal-portal-settings` (Źródła,
-  Ustawienia, prompts). Research should scope findings for both but mark which belong to (1).
-- Research questions (anchored on symbols): count of `rounded-*`/`shadow-card` uses before remapping the radius scale
-  (`globals.css` `@theme inline`); 800 px vs `md` 768 for the `AppShell` top bar; `readEngineStatus().counts.watch`
-  vs `readItemList` with `verdict=watch&week=none` on the E2E seed; CSP/Caddy headers for `i.ytimg.com` images and the
-  offline E2E fallback; `item-detail.tsx` two-column layout vs today; `PromptEditor` „Cofnij zmiany” and `VersionList`
-  in `<details>` vs `settings.spec.ts`; dark `--border-strong` replacement value ≥3:1 on `--surface`; O4
-  `html:has(.signal-landing)` guard.
-- Follow-ups taken/left: table in `change.md` § Open follow-ups (sources:
-  `context/archive/2026-11-22-signal-landing/follow-ups/review-fixes.md`, `context/archive/2026-11-14-portal-theme-refresh/change.md`,
-  `context/archive/2026-11-13-item-browse-and-page/follow-ups/review-fixes.md`).
+- Phase shape for the plan (research § Phase shape): P1 foundation + shell (impl), P2 pure helpers `itemsHref` /
+  `activeFilterChips` / `youtubeThumbnailUrl` / watch-block plural (tdd), P3 Przegląd (impl, `WatchFeature`), P4
+  Materiały (impl, `ItemThumb`, `FilterToggle` client, `FilterChips`), P5 detail + chat (impl), P6 E2E + docs (e2e).
+- Open questions for the plan: copy for 0 watch items (DESIGN-GAP), chips at every width vs ≤540 only, optional skip
+  link, thumbnail failure look and `#6f6585` at the visual gate (owner veto).
+- DESIGN-GAPs: production-only „Ręczny przebieg”/„Zużycie Claude” panels; processing-state filter options (read-model
+  change, out of scope); zero-count overview copy.
+- Follow-ups taken/left: `change.md` § Open follow-ups; O1 (`src/app/landing/product-preview.tsx` `ProductPreview`
+  tablist) left; item-browse #11 already fixed (`src/app/dashboard/run-summary.tsx` `KINDS`).
 - `[human]` still open from signal-landing: `context/foundation/autonomous-run.md` § 6 names the 2026-11-14 board.
-- DESIGN-GAPs listed in `change.md` § DESIGN-GAPs (zero-count overview copy, production-only cards, state filter).
+- Shared components restyled here (`Card`, `Button`, `Input`, `SourceRow`, `ConfirmDelete`) change `/sources` and
+  `/settings` by inheritance — the visual gate should glance at both.
 
 ## 6. Autonomous decisions
 
-See `change.md` § Autonomous decisions (9 entries, each with its reversal condition). In short:
-
-1. Next step research (prompt-fixed). Would change: nothing.
-2. Recommend a split into two changes. Would change: research showing Źródła + Ustawienia fit one phase.
-3. Spec-asserted production copy wins over package copy. Would change: owner asking for the package wording.
-4. No „Landing page” sidebar link. Would change: owner wanting it.
-5. YouTube thumbnails in scope (`i.ytimg.com`, no-referrer, lazy, icon fallback). Would change: CSP or owner refusing
-   third-party requests.
-6. h1 stays the screen name. Would change: owner wanting the slogans.
-7. No new routes (prompts stay anchors in `/settings`). Would change: owner asking for a prompts page.
-8. „Na początek” overview list out of scope. Would change: owner asking.
-9. Overview watch block links to `/items?verdict=watch&week=none`. Would change: research finding the populations
-   differ.
+1. Scope narrowed per the orchestrator's split decision (recorded in `change.md` decision 10 as the orchestrator's).
+   Would change: orchestrator/owner merging the two changes.
+2. Radius: remap only `--radius-sm` → 6 px (0 uses), not `--radius-lg` → 16 (would move a settings file). Would change:
+   the settings change wanting the full scale.
+3. O4 via a plain `<a href="/login">` in `LandingHeader` (precedent `src/app/global-error.tsx`). Would change: a
+   smoke or spec requiring client navigation there.
+4. ≤540 toggle = client leaf collapsing only after hydration; rejected `<details>`. Would change: owner accepting
+   no-JS-collapsed filters.
+5. Thumbnail fallback with no client code (image over the icon box, `alt=""`). Would change: the visual gate showing a
+   broken-image glyph.
+6. F2 proposal `#6f6585` (clears 3:1 on all four dark surfaces); rejected `#685e7a` (3.00 on surface only). Would
+   change: owner veto at the visual gate.
+7. Research fan-out: three read-only sub-agents (tokens/shell, dashboard + E2E, items/detail/chat); no question was
+   asked (contract rule 1).

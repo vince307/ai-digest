@@ -1,7 +1,7 @@
 ---
 change_id: signal-portal
 title: Przestylowanie zalogowanego portalu do pakietu Signal
-status: new
+status: preparing
 created: 2026-11-22
 updated: 2026-11-22
 archived_at: null
@@ -150,6 +150,22 @@ Materiały (panel, rows, thumbnails, ≤540 toggle + chips); P4 item detail + ch
 Fallback if the orchestrator keeps one change: 6 phases by merging P5 Źródła into P1's primitives phase is not
 sensible; merge instead Źródła + Ustawienia (both are list/form restyles, no new behaviour) and keep prompts with E2E.
 
+### Scope after the split (orchestrator, 2026-11-22)
+
+**In this change:** shared components + `AppShell`/sidebar, Przegląd (`/`), Materiały (`/items`: list, filters incl.
+the ≤540 px „Filtry” button + removable chips, rows with the tldr line, thumbnails per decision 5), item detail + chat
+pane (`/items/[id]`; the share page only inherits the restyled shared components), the F2 dark `--border-strong` fix
+(proposed `#6f6585`, ≥3:1 — research § 1), E2E + docs. Phases: `research.md` § Phase shape.
+
+**Inherited by the next change `signal-portal-settings`** (not planned here): `/sources` layout (list left / form
+right, one column <1150, quiet text „Usuń”, red only in the dialog, dialog text naming the source + archive sentence,
+`ConfirmDelete` trigger restyle), `/settings` (index left → horizontal ≤800, recipients/filters/model/pool sections
+with own save, „Adresy digestu” DESIGN-GAP), prompts (`PromptEditor` mono editor, „Cofnij zmiany”, collapsible
+`VersionList` and preview explanation vs `settings.spec.ts`, `PreviewPane` layout incl. its two `rounded-lg` uses),
+and their E2E/docs. It builds on this change's tokens (`--radius-sm` 6 px, `--shadow-dialog`, breakpoints `narrow`/
+`nav`/`wide`), restyled `Card`/`Button`/`Input`/`Textarea`/`FilterSelect`/`VerdictBadge`/`SourceRow`, and the
+`AppShell`. Those views change only by inheritance here.
+
 ### DESIGN-GAPs known now (research may add)
 
 - Copy for zero watch-worthy items on the overview block; the feature block copy itself („N materiały warte Twojej
@@ -195,3 +211,16 @@ sensible; merge instead Źródła + Ustawienia (both are list/form restyles, no 
 9. **Overview block links to `/items?verdict=watch&week=none`**, so the number equals the list it opens (the count is
    the next digest's). Would change: research finding `week=none` ≠ the `counts` population (then show the archive-wide
    count from the list instead, or drop the number).
+10. **Orchestrator decision (2026-11-22, recorded by the research step): the split is ACCEPTED.** This change covers
+    shell + shared components, Przegląd, Materiały, item detail + chat (share by inheritance), F2, E2E + docs; Źródła,
+    Ustawienia and prompts go to the separate next change `signal-portal-settings` (§ Scope after the split). Decided
+    by the orchestrator, not this step. Would change: the orchestrator or owner merging the changes again.
+11. **Research step: radius remap limited to `--radius-sm` → 6 px** (0 current uses) instead of remapping `--radius-lg`
+    to 16 px (would move `settings/preview-pane.tsx`, a next-change file). Would change: the settings change wanting
+    the full 6/10/16 scale — then remap `lg` there.
+12. **Research step: O4 fixed by a plain `<a href="/login">` in `LandingHeader`** (precedent `global-error.tsx`), not
+    an attribute selector on Next's inline hidden style. Would change: a smoke/E2E needing client navigation there.
+13. **Research step: ≤540 toggle as a client leaf that collapses only after hydration**, not `<details>` (a closed
+    `<details>` hides fields at every width; E2E runs at 1280). Would change: owner accepting no-JS-collapsed filters.
+14. **Research step: thumbnail fallback without client code** (image laid over the icon box, `alt=""`). Would
+    change: the visual gate showing a broken-image glyph — then a client `onError` leaf.
