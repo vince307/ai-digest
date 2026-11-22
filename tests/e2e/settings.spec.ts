@@ -7,7 +7,7 @@
 //  data/sources.yaml and uses the chat's slot, pause and budget). Signed-in session.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
 import { mailCount, waitForRawMailAfter } from "./support/mailbox";
 import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";
@@ -101,6 +101,12 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
   const first = `${builtIn}\nE2E wersja pierwsza ${stamp}`;
   const second = `${builtIn}\nE2E wersja druga ${stamp}`;
   const versions = card.getByRole("list", { name: "Zapisane wersje" });
+  // The versions sit behind a <details> (closed by default); a user-opened one stays open across revalidation.
+  const versionsSummary = card.getByText("Wersje promptu");
+  async function openVersions(c: Locator = card) {
+    const summary = c.getByText("Wersje promptu");
+    if (!(await summary.evaluate((el) => el.closest("details")!.open))) await summary.click();
+  }
 
   async function save(text: string) {
     await editor.fill(text);
@@ -112,6 +118,7 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
   }
 
   await save(first);
+  await openVersions();
   await expect(versions.getByRole("listitem")).toHaveCount(1);
   await save(second);
   await expect(versions.getByRole("listitem")).toHaveCount(2);
@@ -142,6 +149,9 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
   await expect(third).toContainText("przywrócona z wersji 1");
   await expect(third).toContainText("aktywna");
 
+  // A restore re-renders the card: the user-opened <details> stays open.
+  expect(await versionsSummary.evaluate((el) => el.closest("details")!.open)).toBe(true);
+
   await page.reload();
   await expect(videoCard(page).getByLabel("Treść promptu")).toHaveValue(first);
 
@@ -158,6 +168,7 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
   await videoCard(page).getByRole("button", { name: "Przywróć domyślny" }).click();
   await expect(videoCard(page).getByRole("status").filter({ hasText: "Przywrócono domyślny prompt." })).toBeVisible();
   await expect(videoCard(page).getByLabel("Treść promptu")).toHaveValue(builtIn);
+  await openVersions(videoCard(page));
   await expect(videoCard(page).getByRole("list", { name: "Zapisane wersje" })).not.toContainText("aktywna");
 });
 

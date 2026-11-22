@@ -3,16 +3,17 @@
 import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { groupDigits } from "@/lib/group-digits";
 import { resetPromptAction, savePromptAction } from "./actions";
 import { FormMessage } from "./form-message";
 import { PreviewPane } from "./preview-pane";
 import type { PromptView, SettingsFormState } from "./types";
 import { VersionList } from "./version-list";
 
-// DESIGN-GAP: the kit's only hint is „Prompt editor takes the full form width, min-height 240px”, monospace (here the
-// `min-h-editor` token). Counter, „Zapisz prompt”, „Przywróć domyślny”, the versions block and the preview block are
-// chosen here (change.md DESIGN-GAP S-07 layout and copy). The unsaved-edit question focuses „Anuluj”, never the
-// replacing action, and „Anuluj” hands the focus back to „Przywróć domyślny”.
+// DESIGN-GAP: the package draws the editor bar, the 300 px mono editor, the counter, „Cofnij zmiany” / „Zapisz prompt”
+// and two collapsed blocks („Wersje promptu”, „Jak działa podgląd?”); „Przywróć domyślny”, its inline question, the
+// version rows and the preview panel are production-only (change.md DESIGN-GAP S-07 layout and copy). The unsaved-edit
+// question focuses „Anuluj”, never the replacing action, and „Anuluj” hands the focus back to „Przywróć domyślny”.
 export function PromptEditor({ view }: { view: PromptView }) {
   const { kind } = view;
   const [text, setText] = useState(view.text);
@@ -33,12 +34,16 @@ export function PromptEditor({ view }: { view: PromptView }) {
   // Not `prompt-${kind}`: that is the Card id.
   const fieldId = `prompt-editor-${kind}`;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <form action={saveAction} className="space-y-3">
         <input type="hidden" name="kind" value={kind} />
-        <div className="space-y-1">
-          <label htmlFor={fieldId} className="text-small font-semibold">
-            Treść promptu
+        <div>
+          <label
+            htmlFor={fieldId}
+            className="flex items-center justify-between rounded-t-sm border border-b-0 bg-surface-raised px-4 py-2.75 font-mono text-small text-text-muted"
+          >
+            <span>Treść promptu</span>
+            <span aria-hidden="true">PL / JSON</span>
           </label>
           <Textarea
             id={fieldId}
@@ -46,19 +51,32 @@ export function PromptEditor({ view }: { view: PromptView }) {
             value={text}
             onChange={(e) => setText(e.target.value)}
             spellCheck={false}
-            className="min-h-editor font-mono text-mono"
+            className="field-sizing-fixed min-h-editor resize-y rounded-t-none rounded-b-sm p-5 font-mono text-mono leading-editor"
             aria-invalid={tooLong || empty}
             aria-describedby={`${fieldId}-count`}
           />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <p id={`${fieldId}-count`} className={tooLong ? "text-small text-destructive" : "text-small text-text-muted"}>
-            {text.length} / {view.maxChars} znaków
+            {groupDigits(text.length)} / {groupDigits(view.maxChars)} znaków
             {dirty && " · niezapisane zmiany"}
           </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={!dirty || saving}
+              onClick={() => setText(view.text)}
+            >
+              Cofnij zmiany
+            </Button>
+            <Button type="submit" disabled={saving || tooLong || empty || !dirty} className="min-h-11">
+              {saving ? "Zapisywanie…" : "Zapisz prompt"}
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={saving || tooLong || empty || !dirty} className="min-h-11">
-            {saving ? "Zapisywanie…" : "Zapisz prompt"}
-          </Button>
+        <div className="flex flex-wrap items-center gap-3 empty:hidden">
           {view.activeId !== "default" &&
             !askReset &&
             (dirty ? (
@@ -102,35 +120,38 @@ export function PromptEditor({ view }: { view: PromptView }) {
             </span>
           )}
         </div>
-        <FormMessage state={saveState} />
+        <FormMessage state={saveState} className="text-small" />
       </form>
       <form id={`${fieldId}-reset`} action={resetAction} onSubmit={() => setAskReset(false)}>
         <input type="hidden" name="kind" value={kind} />
-        <FormMessage state={resetState} />
+        <FormMessage state={resetState} className="text-small" />
       </form>
-      <section aria-labelledby={`${fieldId}-versions`} className="space-y-3">
-        <h3 id={`${fieldId}-versions`} className="font-display text-h2">
-          Wersje
-        </h3>
-        <VersionList kind={kind} versions={view.versions} dirty={dirty} />
-      </section>
-      <section aria-labelledby={`${fieldId}-preview`} className="space-y-3">
-        <h3 id={`${fieldId}-preview`} className="font-display text-h2">
-          Podgląd
-        </h3>
-        <p className="text-small text-text-muted">
-          Uruchamia model na wybranym materiale z tekstem z edytora. Nic nie jest zapisywane. Podgląd liczy się do
-          dziennego limitu rozmów.
-        </p>
-        <PreviewPane
-          kind={kind}
-          text={text}
-          candidates={view.candidates}
-          models={view.models}
-          defaultModel={view.model}
-          disabled={tooLong || empty}
-        />
-      </section>
+      <div className="grid gap-5 nav:grid-cols-2">
+        <details className="rounded-sm border p-4 text-small">
+          <summary className="cursor-pointer">
+            Wersje promptu{" "}
+            <span className="ml-1 rounded-sm border px-2 py-0.5 font-mono text-small">{view.versions.length}</span>
+          </summary>
+          <div className="mt-3">
+            <VersionList kind={kind} versions={view.versions} dirty={dirty} />
+          </div>
+        </details>
+        <details className="rounded-sm border p-4 text-small">
+          <summary className="cursor-pointer">Jak działa podgląd?</summary>
+          <p className="mt-3 text-text-muted">
+            Uruchamia model na wybranym materiale z tekstem z edytora. Nic nie jest zapisywane. Podgląd liczy się do
+            dziennego limitu rozmów.
+          </p>
+        </details>
+      </div>
+      <PreviewPane
+        kind={kind}
+        text={text}
+        candidates={view.candidates}
+        models={view.models}
+        defaultModel={view.model}
+        disabled={tooLong || empty}
+      />
     </div>
   );
 }

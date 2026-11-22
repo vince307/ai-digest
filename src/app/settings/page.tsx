@@ -37,7 +37,7 @@ async function Settings() {
     <div className="flex flex-col gap-5 nav:flex-row nav:items-start wide:gap-8">
       <nav
         aria-label="Sekcje ustawień"
-        className="nav:sticky nav:top-6 nav:w-section-index-narrow nav:shrink-0 wide:w-section-index"
+        className="nav:sticky nav:top-6 nav:max-h-dvh nav:w-section-index-narrow nav:shrink-0 nav:overflow-y-auto wide:w-section-index"
       >
         <ul className="flex gap-1.5 overflow-x-auto whitespace-nowrap nav:flex-col nav:overflow-visible">
           {SECTIONS.map((s) => (
@@ -80,6 +80,11 @@ async function Settings() {
             title={p.kind === "summarise" ? "Prompt streszczania filmów" : "Prompt streszczania wpisów"}
             id={`prompt-${p.kind}`}
             kicker={`0${5 + i}`}
+            aside={
+              p.state === "ok" && p.activeId === "default" ? (
+                <span className="rounded-sm border px-2 py-0.5 text-small uppercase">Wbudowany</span>
+              ) : undefined
+            }
           >
             {p.state === "ok" ? <PromptEditor view={p} /> : <Unavailable />}
           </Card>
