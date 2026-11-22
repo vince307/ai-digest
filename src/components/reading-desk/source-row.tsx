@@ -27,7 +27,7 @@ export function SourceRow({
   const { word, Icon, tone } = WORD[s.state];
   // The row's text wraps in its own column, so a trailing action keeps one place (right, centred) on every row.
   return (
-    <li className="flex min-h-12 items-center gap-3 py-2">
+    <li className="flex min-h-11 items-center gap-3 py-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <SourceAvatar name={s.label} />
         <span className="font-semibold break-all">{s.label}</span>

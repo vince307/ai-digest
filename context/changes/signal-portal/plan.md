@@ -730,9 +730,9 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Automated
 
-- [ ] 3.1 run-and-source-status, manual-run, usage, seed specs green unchanged
-- [ ] 3.2 Deliberate break: counters between the first and second term of the queue sentence → run-and-source-status.spec red; restored
-- [ ] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 3.1 run-and-source-status, manual-run, usage, seed specs green unchanged
+- [x] 3.2 Deliberate break: counters between the first and second term of the queue sentence → run-and-source-status.spec red; restored
+- [x] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
 
 #### Manual
 

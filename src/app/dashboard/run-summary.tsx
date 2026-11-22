@@ -21,7 +21,7 @@ const OUTCOME: Record<RunOutcome, { word: string; Icon: typeof CheckIcon; tone: 
   failed: { word: "Błąd", Icon: XCircleIcon, tone: "text-destructive" },
 };
 
-const ROW = "rounded-lg bg-surface-raised px-4 py-3";
+const ROW = "min-h-12 py-3";
 
 // DESIGN-GAP: the kit has no error detail lines; „Powód: <tokens>”, „Krok: <name> (exit N)” and „pominięto: <name>”
 // with a warning icon and muted text are chosen here, tokens and step names stay in English (change.md DESIGN-GAP 2).
@@ -60,7 +60,7 @@ function RunLine({ label, run }: { label: string; run: RunView | undefined }) {
           {word}
         </span>
         <span className="text-small text-text-muted">{formatWarsaw(run.endedAt)}</span>
-        {run.appTag && <span className="font-mono text-small text-text-muted">{run.appTag.slice(0, 7)}</span>}
+        {run.appTag && <span className="ml-auto font-mono text-small text-text-muted">{run.appTag.slice(0, 7)}</span>}
       </p>
       {details.length > 0 && (
         <ul className="mt-1 space-y-1">
@@ -98,7 +98,7 @@ export function RunSummary({
     );
   } else {
     body = (
-      <ul className="space-y-2">
+      <ul className="-my-3 divide-y">
         {KINDS.map((k) => (
           <RunLine key={k.mode} label={k.label} run={runs.runs[k.mode]} />
         ))}

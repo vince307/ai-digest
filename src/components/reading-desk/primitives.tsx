@@ -69,7 +69,9 @@ export function StatTile({
   variant?: "framed" | "cell";
 }) {
   return (
-    <div className={cn("flex flex-col gap-2 p-5", variant === "framed" && "rounded-md border bg-surface")}>
+    <div
+      className={cn("flex flex-col gap-2 p-5", variant === "framed" ? "rounded-md border bg-surface" : "bg-surface")}
+    >
       <p className="text-small text-text-muted">{label}</p>
       <p
         className={cn("font-display text-display font-semibold wrap-anywhere tabular-nums", muted && "text-text-muted")}

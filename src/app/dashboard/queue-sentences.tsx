@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import type { EngineStatus } from "../../core/status/dashboard";
 import { formatWarsaw } from "../../core/status/format";
 import { Card } from "@/components/reading-desk/primitives";
+import { VerdictBadge } from "@/components/ui/verdict-badge";
 import { Num } from "./num";
 
 /** Joins the terms with `separator`; the counts sentence uses the kit's muted „ / ”, the waiting sentence „ · ”. */
@@ -86,7 +87,15 @@ export function QueueSentences({ status }: { status: EngineStatus }) {
 
   return (
     <Card title="Kolejka" id="queue">
-      <div className="space-y-2">
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {(["watch", "skim", "skip"] as const).map((v) => (
+            <span key={v} className="inline-flex items-center gap-2">
+              <VerdictBadge verdict={v} />
+              <span className="text-small font-medium tabular-nums">{counts[v]}</span>
+            </span>
+          ))}
+        </div>
         <p>{join(digest, KIT_SEPARATOR)}</p>
         <p className="text-text-muted">{queue.length === 0 ? "Nic nie czeka." : join(queue)}</p>
       </div>
