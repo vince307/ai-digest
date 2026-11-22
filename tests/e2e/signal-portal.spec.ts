@@ -82,8 +82,9 @@ test("signal-portal-chips: a filter chip removes its own filter and keeps the ot
   await expect(chips).toHaveCount(2);
 
   await page.getByRole("link", { name: `Usuń: ${SEED_ITEMS.tagA}` }).click();
-  await expect(page).toHaveURL(/verdict=watch/);
+  // Wait for the navigation first: the old URL also carries verdict=watch.
   await expect(page).not.toHaveURL(/tag=/);
+  await expect(page).toHaveURL(/verdict=watch/);
   await expect(chips).toHaveCount(1);
   await expect(filters.getByLabel("Werdykt")).toHaveValue("watch");
   await expect(filters.getByLabel("Tag")).toHaveValue("");
