@@ -1,75 +1,64 @@
 # Handoff — `signal-portal` (slice fix:signal-portal)
 
-Written by the `/10x-implement signal-portal phase 5` step (run `2026-11-22-signal`). Phase 5 (item detail, chat, docs, seam sweep,
-plus the two orchestrator additions) is committed; the last impl phase is done and the next step is Phase 6 (E2E). The next agent must not get
-wrong: `tests/e2e/items.spec.ts` already holds the `items-thumbnail` test (route-mocked i.ytimg.com), so phase 6 must not duplicate it, and
-the throwaway screenshot spec is gone — do not commit one.
+Written by the `/10x-e2e signal-portal phase 6` step (run `2026-11-22-signal`). All six phases are committed; `change.md` is `implemented`. The next
+step is the impl review. The next agent must not get wrong: the no-JavaScript claim of the items page is false for the streamed page (see §5), so
+phase 6 asserts the server markup, not a no-JS render.
 
 ## 1. State
 
 | | |
 |---|---|
 | branch | `feat/signal-portal` |
-| commits | docs commits + p1 `0141de2` + p2 `843336d` + p3 `91de546` + p4 `aa951ce` + p5 (`feat(signal-portal): Szczegół materiału, czat i dokumentacja (p5)`, `7a74917`) |
+| commits | docs + p1 `0141de2` + p2 `843336d` + p3 `91de546` + p4 `aa951ce` + p5 `7a74917` + p6 `0d9b3c8` (`test(signal-portal): E2E portalu Signal (p6)`) + a docs commit with the sha rows and this handoff |
 | pushed / PR / merged | no / none / no |
-| `change.md` status | `in_progress` |
-| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`: 10 manual rows + 6 phase-6 rows) |
-| working tree | clean after the p5 commit |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 10 (`grep -c '^- \[ \]' plan.md`: all manual — 1.5, 1.6, 2.4, 3.4, 3.5, 4.4, 4.5, 5.4, 5.5, 5.6, 6.5, 6.6 as tagged) |
+| working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `src/app/items/[id]/page.tsx`, `item-detail.tsx` | `wide:` two columns (`wide:max-w-chat`), article on `bg-surface border rounded-md p-7 max-narrow:p-5`, `text-body`, three `max-w-reading` |
-| `src/app/items/[id]/chat/chat-pane.tsx`, `message-list.tsx` | question on `bg-watch-background rounded-md`, „Claude” a mono accent eyebrow |
-| `scripts/ui-literals.test.ts` | `EXCEPTIONS` is now empty |
-| `src/components/reading-desk/primitives.tsx` | `FilterSelect` `w-full` (orchestrator (a)) |
-| `src/components/reading-desk/thumb-image.tsx` (new client leaf), `item-thumb.tsx`, `src/lib/youtube-thumbnail.ts` (+ test) | orchestrator (b): `isPlaceholderThumbnail(naturalWidth)` (<= 120), image hides on load/error/already-complete, icon shows |
-| `tests/e2e/items.spec.ts` | new `items-thumbnail` test (route-mocked SVG 120x90 vs 320x180) |
-| `AGENTS.md` | Project Structure and Phase 2 web app updated (see plan P5 §3) |
-| `context/changes/signal-portal/follow-ups/review-fixes.md` | six entries, each with `Trigger:` |
-| `screenshots/after/detail-{1280,1100,400}-{dark,light}.png`, `detail-chat-*`, `items-{1280,400}-{dark,light}.png` | P5 after-shots (e2e seed, port 3101; fake video ids, offline, so the icon fallback shows) |
+| `tests/e2e/signal-portal.spec.ts` (new, project `chromium`) | five tests: `signal-portal-shell-400`, `signal-portal-filters-fold`, `signal-portal-chips`, `signal-portal-thumbnail`, `signal-portal-overview-count` |
+| `context/changes/signal-portal/follow-ups/review-fixes.md` | new entry: items page needs JavaScript to show its list |
+| `plan.md`, `change.md`, `handoff.md` | Progress 6.1–6.4 ticked with the sha, status `implemented` |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/signal-portal` |
+| `pnpm exec playwright test tests/e2e/signal-portal.spec.ts` | 5 passed |
+| full `pnpm exec playwright test` | 96 passed (baseline 91, +5), no flake |
 | lint, format:check, typecheck | green |
-| Vitest | 170 files / 3214 tests (P4 3210, +4: `isPlaceholderThumbnail` rows) |
+| Vitest | 170 files / 3214 tests (= P5) |
 | `pnpm build` + `scripts/portal-local.sh smoke 3100` | green |
-| full `pnpm exec playwright test` | 91 passed (P4 90, +1 `items-thumbnail`), no flake |
-| break (a) | `max-w-[68ch]` back in `item-detail.tsx`: `ui-literals.test.ts` red (`item-detail.tsx:36: max-w-[68ch]`), restored |
-| break (b) | chat `Card` title „Czat”: `item-chat.spec.ts` red on `region „Rozmowa”`, restored |
-| break (c) | sweep grep `max-w-\[68ch\]` on the broken file reports 1 hit, 0 after restore |
-| break (b-thumb) | `isPlaceholderThumbnail` forced false: `items-thumbnail` red (`Expected 0, Received 1` img), restored |
-| meta-check | (a)/(b) are product code read by the real guards; (c) proves the grep pattern matches what it guards; the thumb break proves the hydrated component path, the unit rows only the helper |
-| seam sweep | `max-w-[68ch]` in src 0; ui-literals entries for item-row/app-shell/68ch 0; `dashboard/icons.tsx` absent, imports 0; `--spacing-sidebar: 232px` 0; `md:` in app-shell/theme-toggle 0; `pager.tsx` builds no URL (`itemsHref` only); `i.ytimg.com` only in `youtube-thumbnail.ts` + test; `shadow-card` in primitives 0; `designs/` under src 0; one `VERDICT_LABELS` definition (`verdict-badge.tsx`), `filters.tsx` options use it |
+| break (a) | `Wyloguj` form `max-nav:hidden` in `app-shell.tsx`: `shell-400` red (`toBeVisible` on button „Wyloguj”, element not found), restored |
+| break (b) | `FilterToggle` `folded = !open` and `aria-expanded={open}` (server render collapsed): `filters-fold` red (`aria-expanded="true"` pattern not in the response), restored |
+| break (c) | tag chip href built from `{...query, verdict: null}` in `query-links.ts`: `chips` red (`toHaveCount(1)`, received 0), restored |
+| break (d) | `ItemThumb` icon line removed: first attempt stayed GREEN (`video.locator("svg").first()` matched another svg in the row); the locator was narrowed to the aria-hidden thumbnail link and the break re-run: `thumbnail` red (icon not found), restored |
+| break (e) | `watch-feature.tsx` link `itemsHref({ verdict: "watch" })` (no `week: "none"`): `overview-count` red (`Expected: 1, Received: 2`), restored |
+| meta-check | (a)–(d) change product code read through the page. (e): the seed holds one unclaimed watch item and one claimed watch item, so the row does tell the two links apart. The no-JS premise was NOT provable in a browser (see §5); the (b) break proves the server markup only |
 | ports 3100-3103 | free after |
 
 ## 4. Next command
 
-`/10x-e2e signal-portal phase 6`
+`/10x-impl-review signal-portal`
 
 ## 5. Open
 
 - Manual rows: 1.5 `[visual]`, 1.6 `[human]`, 3.4 `[visual]`, 3.5 `[human]`, 4.4 `[visual]`, 4.5 `[human]`, 5.4 `[visual]`, 6.6 `[human]`;
   `[reviewer]` 2.4, 5.5, 5.6, 6.5.
-- Implementer compared detail + chat at 1280 (dark) with `detail-dark.jpg` and 400 (dark) by eye: surface, two columns, chat card, accent question and
-  mono „Claude” match. Not shot: light compared against nothing, 1100 px one-column glance, generating/stopped/paused/error chat lines, share page.
-- DESIGN-GAPs unchanged: the package's media block above the title and the chat „PRZYKŁAD” badge are not drawn (no player; demo-only).
-- Follow-ups: `follow-ups/review-fixes.md`; still `[human]`: profile § 6 names the 2026-11-14 board.
-- `share-composer.tsx` still uses Tailwind `xl:` (inherits, out of plan scope).
-- No lessons file in the foundation folder; none applied.
+- FINDING (product, pre-existing): with JavaScript disabled the `/items` filter form and list are inside React's `<div hidden id="S:0">` (`ItemList` behind
+  `Suspense` + `connection()` in `src/app/items/page.tsx`), so a no-JS browser shows nothing; the plan's „with JavaScript disabled the fields are visible and the
+  form submits” cannot hold, and AGENTS.md/`filter-toggle.tsx` comments overstate it. Follow-up recorded in `follow-ups/review-fixes.md`; the spec asserts the raw response.
+- Spec detail: two locators are not role-based by necessity (the decorative `img` with `alt=""`, and its aria-hidden thumbnail link); both are commented.
+- Lessons file: none in the foundation folder.
 
 ## 6. Autonomous decisions
 
-1. Phase driver `impl` as planned. Orchestrator (a): `FilterSelect` gets `w-full` (grid column fills at every width); rejected a grid-only fix
-   (other `FilterSelect` users keep content width). Would change: another `FilterSelect` user wanting content width (pass `className`).
-2. Orchestrator (b): a new client leaf `ThumbImage` (the plan's "0 new components in P5" is exceeded by this one, on the orchestrator's request).
-   Detection: `naturalWidth <= 120` on load, on error and on a ref callback for an image complete before hydration. Rejected: CSS only (cannot detect),
-   `next/image` (fetches through our server). Would change: YouTube changing the placeholder size, or the owner dropping thumbnails (follow-up).
-3. The thumbnail proof is a committed e2e test (route-mocked i.ytimg.com with SVGs) in `items.spec.ts` rather than a throwaway check; no network.
-4. Chat: the question block reuses `bg-watch-background` (the Signal tint) as planned; the package's „CLAUDE” eyebrow is mono accent without uppercase transform.
-5. Seam sweep `md:` check read narrowly (app-shell and theme-toggle only, as the plan says); `xl:` left in `share-composer.tsx`.
-6. Earlier decisions (P1-P4 handoffs, `plan.md` `## Autonomous decisions`) stand.
+1. Driver `e2e` as planned; five tests, one per plan risk (budget above the usual 1-3 because the plan lists five).
+2. No-JS row: browser no-JS test dropped (it is red on the product, §5); replaced by a raw-response assertion of the server render. Rejected: fixing the product in a test phase, `test.fixme`. Would change: the owner un-hiding `#S:0` for no-JS, then restore the browser test.
+3. Thumbnail test holds the image request open (so the `img` stays in the page for its `alt`/`referrerpolicy` attributes), then aborts it and asserts the `img` leaves and the icon stays; every test aborts `i.ytimg.com`.
+4. Overview count compares the number in the headline with the list's `status` count after clicking „Zobacz wybór →”.
+5. Earlier decisions (P1–P5 handoffs, `plan.md` `## Autonomous decisions`) stand.
