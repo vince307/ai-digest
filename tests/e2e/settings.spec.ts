@@ -62,6 +62,8 @@ test("settings-filters: saved filters survive a reload, sit in data/sources.yaml
   await card.locator("form").evaluate((f: HTMLFormElement) => (f.noValidate = true));
   await saveFilters(page, "99999", "21");
   await expect(card.getByRole("status")).toContainText("Wartość poza dozwolonym zakresem.");
+  // #14: a refused save keeps what was typed (an uncontrolled field would be reset by the form action).
+  await expect(minField).toHaveValue("99999");
 
   await saveFilters(page, "240", "21");
   await expect(card.getByRole("status")).toContainText("Zapisano filtry.");

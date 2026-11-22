@@ -12,7 +12,7 @@ import {
   recipientsText,
   testMailText,
 } from "./copy";
-import { FormMessage } from "./form-message";
+import { FormFooter, FormMessage } from "./form-message";
 import type { RecipientsFormState, RecipientsView, TestMailFormState } from "./types";
 
 /** The stored form of a typed list (the engine's parser: separators, lower case, no duplicates), only to compare. */
@@ -71,14 +71,15 @@ export function RecipientsForm({ view }: { view: RecipientsView }) {
         <p className="text-small text-text-muted" data-recipients-source={view.source}>
           {view.source === "server" ? RECIPIENTS_SERVER : `Zapisane adresy: ${view.count}.`}
         </p>
-        <div className="flex flex-wrap items-center gap-3">
+        <FormFooter
+          message={<FormMessage state={shown} text={shown ? recipientsText(shown.code, shown.invalid) : undefined} />}
+        >
           <Button type="submit" disabled={saving} className="min-h-11">
             {saving ? "Zapisywanie…" : "Zapisz adresy"}
           </Button>
-          <FormMessage state={shown} text={shown ? recipientsText(shown.code, shown.invalid) : undefined} />
-        </div>
+        </FormFooter>
       </form>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 max-narrow:*:w-full">
         <form
           action={(data) => {
             setLast("reset");

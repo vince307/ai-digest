@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { FilterSelect } from "@/components/reading-desk/primitives";
 import { Button } from "@/components/ui/button";
 import { setModelAction } from "./actions";
-import { FormMessage } from "./form-message";
+import { FormFooter, FormMessage } from "./form-message";
 import type { ModelView, SettingsFormState } from "./types";
 
 // DESIGN-GAP: no model control or model labels in the kit; the select, its label and „(domyślny)” are chosen here.
@@ -24,12 +24,11 @@ export function ModelForm({ model }: { model: ModelView }) {
         {model.source === "data" ? "Wybrany w portalu." : "Wbudowany domyślny."} Rozmowa i notatka dla zespołu mają
         własny, stały model.
       </p>
-      <div className="flex flex-wrap items-center gap-3">
+      <FormFooter note="Wybór dotyczy automatycznych streszczeń." message={<FormMessage state={state} />}>
         <Button type="submit" disabled={pending} className="min-h-11">
           {pending ? "Zapisywanie…" : "Zapisz model"}
         </Button>
-        <FormMessage state={state} />
-      </div>
+      </FormFooter>
     </form>
   );
 }

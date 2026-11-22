@@ -11,9 +11,9 @@ import { RecipientsForm } from "./recipients-form";
 import { PromptEditor } from "./prompt-editor";
 import { settingsProps } from "./settings-props";
 
-// DESIGN-GAP: the board has no settings screen. The kit's only hint (the kit docs) is a sticky 176 px
-// section index at 1024 px and up, labels above controls, a full-width monospace editor: the sections here are
-// Adresy digestu (G1), Filtry, Model, Pula and the two Prompty, chosen by this run (change.md DESIGN-GAP S-07 layout).
+// DESIGN-GAP: the Signal package draws three sections; the production page has six (Adresy digestu is
+// production-only, Pula czatu and the second prompt too), so the index keeps six entries, numbered 01-06 like the
+// section cards (change.md DESIGN-GAP S-07 layout).
 const SECTIONS = [
   { id: "recipients", label: RECIPIENTS_TITLE },
   { id: "filters", label: "Filtry" },
@@ -34,14 +34,17 @@ async function Settings() {
   const view = settingsProps(process.env);
   const [videoPrompt, postPrompt] = view.prompts;
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <nav aria-label="Sekcje ustawień" className="lg:sticky lg:top-6 lg:w-section-index lg:shrink-0">
-        <ul className="flex flex-wrap gap-x-4 lg:flex-col">
+    <div className="flex flex-col gap-5 nav:flex-row nav:items-start wide:gap-8">
+      <nav
+        aria-label="Sekcje ustawień"
+        className="nav:sticky nav:top-6 nav:w-section-index-narrow nav:shrink-0 wide:w-section-index"
+      >
+        <ul className="flex gap-1.5 overflow-x-auto whitespace-nowrap nav:flex-col nav:overflow-visible">
           {SECTIONS.map((s) => (
             <li key={s.id}>
               <a
                 href={`#${s.id}`}
-                className="inline-flex min-h-11 items-center text-small underline underline-offset-4"
+                className="inline-flex min-h-11 items-center rounded-sm px-3 py-2.5 text-small text-text-muted hover:bg-watch-background hover:text-accent focus-visible:bg-watch-background focus-visible:text-accent"
               >
                 {s.label}
               </a>
@@ -49,24 +52,34 @@ async function Settings() {
           ))}
         </ul>
       </nav>
-      <div className="min-w-0 flex-1 space-y-6">
-        <Card title={RECIPIENTS_TITLE} id="recipients">
+      <div className="min-w-0 flex-1 space-y-5">
+        <Card title={RECIPIENTS_TITLE} id="recipients" kicker="01">
           {view.recipients.state === "ok" ? <RecipientsForm view={view.recipients} /> : <Unavailable />}
         </Card>
-        <Card title="Filtry" id="filters">
+        <Card title="Filtry materiałów" id="filters" kicker="02">
           {view.filters.state === "ok" ? <FiltersForm filters={view.filters} /> : <Unavailable />}
         </Card>
-        <Card title="Model" id="model">
+        <Card
+          title="Model streszczeń"
+          id="model"
+          kicker="03"
+          aside={
+            view.model.state === "ok" && view.model.source === "image" ? (
+              <span className="rounded-sm border px-2 py-0.5 text-small uppercase">Domyślny</span>
+            ) : undefined
+          }
+        >
           {view.model.state === "ok" ? <ModelForm model={view.model} /> : <Unavailable />}
         </Card>
-        <Card title={POOL_TITLE} id="pool">
+        <Card title={POOL_TITLE} id="pool" kicker="04">
           {view.pool.state === "ok" ? <PoolForm pool={view.pool} /> : <Unavailable />}
         </Card>
-        {[videoPrompt!, postPrompt!].map((p) => (
+        {[videoPrompt!, postPrompt!].map((p, i) => (
           <Card
             key={p.kind}
             title={p.kind === "summarise" ? "Prompt streszczania filmów" : "Prompt streszczania wpisów"}
             id={`prompt-${p.kind}`}
+            kicker={`0${5 + i}`}
           >
             {p.state === "ok" ? <PromptEditor view={p} /> : <Unavailable />}
           </Card>
@@ -80,7 +93,11 @@ export default function SettingsPage() {
   return (
     <AppShell active="/settings">
       <div className="mb-6">
-        <h1 className="font-display text-h1">{PAGE_TITLE}</h1>
+        <p className="font-mono text-small tracking-wide text-accent uppercase">Dopasuj do swojego workflow</p>
+        <h1 className="mt-1 font-display text-h1">{PAGE_TITLE}</h1>
+        <p className="mt-2 text-body text-text-muted">
+          Filtruj szum. Ustal model. Nadaj streszczeniom własny kierunek.
+        </p>
       </div>
       <Suspense
         fallback={
