@@ -10,10 +10,10 @@ phase runs the full E2E in its gate.
 | | |
 |---|---|
 | branch | `feat/signal-portal`, cut from `main` at `b9bfae7` |
-| commits | 5 docs commits + `0141de2` (p1) + the P2 commit `test(signal-portal): czyste helpery widoków (p2)` (sha in `plan.md` rows 2.1–2.3) |
+| commits | 5 docs commits + `0141de2` (p1) + the P2 commit `test(signal-portal): czyste helpery widoków (p2)` (`843336d`) |
 | pushed / PR / merged | no / none / no |
 | `change.md` status | `in_progress` |
-| `## Progress` rows remaining | 24 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`) |
 | working tree | clean after the commit (`designs/` excluded, `.claude/` ignored) |
 
 ## 2. Artifacts
