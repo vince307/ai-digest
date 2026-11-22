@@ -1,28 +1,28 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-plan-review` step of run `2026-11-22-signal`. The plan is reviewed (VERDICT: PROCEED), four fixes
-applied in `plan.md`; nothing is implemented. The Phase 1 agent must take the six logged-in „before” shots BEFORE its
-first edit to `globals.css`, and the new `globals.css` header comment must name the Signal package without any
-`designs/` path (review F2).
+Written by the `/10x-implement signal-landing phase 1` step of run `2026-11-22-signal`. Phase 1 (Signal values on the
+existing role names) is committed at `7715b0b`; Phases 2-5 are untouched. The next agent must not take the adapter's
+`--accent`/`--muted`/radius values (research § 1 „Rejected”) and must keep `designs/` paths out of `src/`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-landing`, cut from `main` at `89b3b8e` |
-| Commits | 4 on top of `89b3b8e`: change identity, research, plan, `docs(signal-landing): plan review` |
+| Commits | 5 on top of `89b3b8e` plus the Phase 1 commit `7715b0b` and one docs commit (progress rows + this handoff) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| Progress rows remaining | 27 (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the commit (only the four files below staged) |
+| `change.md` status | unchanged (`plan_reviewed`) |
+| Progress rows remaining | 23 (`grep -c '^- \[ \]' plan.md`) |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/signal-landing/reviews/plan-review.md` | review report: 2 critical, 2 warnings (all FIXED), 2 observations (Known risks); ends `VERDICT: PROCEED` |
-| `context/changes/signal-landing/plan.md` | fixes: Phase 1 § 4 comment without a `designs/` path; Phase 1 § 5 exact block headers for the parity test; Phase 2 count „Phase 1 count + 2 files”; row 3.2 `localStorage.setItem` instead of `localStorage`; Phase 5 newsletter `force` click + request collector; new `## Known risks` |
-| `context/changes/signal-landing/change.md` | status `planned` → `plan_reviewed` |
+| `src/app/globals.css` | Signal values on the existing role names (both themes), seven new theme-aware names, `--motion-fast`/`--motion-ease` on `:root` (used by `.panel-reveal`), `--container-reading`, classes `.signal-primary`/`.signal-feature`/`.signal-heading`, new header comment (no `designs/` path) |
+| `src/app/globals-tokens.test.ts` | light/dark custom-property parity, the seven new names in both, motion tokens once on `:root` and used by `.panel-reveal` |
+| `context/changes/signal-landing/screenshots/before/` | six PNGs `<overview|items|settings>-<light|dark>.png`, 1280 px, taken on base commit `cfd6017` before the first edit |
+| `context/changes/signal-landing/plan.md` | Progress rows 1.1-1.4 ticked with sha |
 | `context/changes/signal-landing/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,36 +30,41 @@ first edit to `globals.css`, and the new `globals.css` header comment must name 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/signal-landing` |
-| Grounding (read in this step) | `globals.css` block headers and the 24 role names = research § 1 rows; `layout.tsx` renders `<ThemeScript />` (`THEME_SCRIPT` inlines `localStorage.getItem`) → F1; `landing-imports.test.ts` `violations`/`resolveLocal`/`ALLOWED` as the plan says; `ui-literals.test.ts` `scan` `.tsx` only, `color-mix(` in `PATTERNS`; `src/proxy.ts` matcher; global reduced-motion block sets `scroll-behavior: auto !important` |
-| `grep -rnE "AI Digest\|Zaloguj" tests/e2e scripts` | landing assertions only in the four specs + `auth.setup.ts` Phase 3 lists, and `>Zaloguj<` in the three smoke scripts; `seed.spec.ts` hits are logged-in |
-| `grep -rnE "rgb\(\|toHaveCSS\|getComputedStyle" tests src scripts` | no computed-colour assertion → Phase 1 value shift breaks no test |
-| `grep -c '^- \[ \]' plan.md` | 27 (Progress unchanged in count; row 3.2 text updated) |
-| Gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed |
+| Before shots | taken on base `cfd6017` via a scratch engine root (`tests/e2e/support/engine-seed.ts` pattern), SMTP sink on 3103, portal on 3101, a Playwright script (login through the UI); servers stopped |
+| `vitest run src/app/globals-tokens.test.ts scripts/ui-literals.test.ts` | 5 passed; `ui-literals.test.ts` unchanged and green |
+| Deliberate break | deleted `--gradient-start` from the `.dark` block: 2 of 3 rows red (parity row `expected ['--gradient-start'] to deeply equal []`, and the new-names row); restored, 3/3 green. Meta-check: the rows read the real `globals.css`, and the third row stayed green as it should (it does not touch that name), so the break proves the parity guard on the file itself |
+| lint + format:check | OK |
+| typecheck (`next typegen` + `tsc --noEmit`) | OK |
+| Vitest full | 165 files / 3171 tests (baseline 164 / 3168, +1 file, +3 tests) |
+| `pnpm build` + `scripts/portal-local.sh smoke 3100` | OK (`PASS: / renders the landing` …) |
+| Full `pnpm exec playwright test` | 80 passed (baseline 80, +0); no flake this time |
+| Ports 3100-3103 | free after every server stopped |
 
 ## 4. Next command
 
-`/10x-implement signal-landing phase 1`
+`/10x-tdd signal-landing phase 2`
 
 ## 5. Open
 
-- Manual rows (human checklist): 1.5 `[visual]` logged-in before/after `/`, `/items`, `/settings` light+dark at 1280;
-  1.6 `[human]` owner accepts the colour shift; 3.5 `[visual]` landing matrix at 1440/390; 3.6 `[human]` owner accepts the
-  landing copy; 2.4, 3.7, 4.4, 5.5 `[reviewer]`; 4.5 `[reviewer] (CI at ship)`.
+- Manual rows (human checklist): 1.5 `[visual]` logged-in before/after `/`, `/items`, `/settings` light+dark at 1280
+  (before shots exist; the „after” shots are for the visual gate); 1.6 `[human]` owner accepts the colour shift; 2.4,
+  3.5 `[visual]`, 3.6 `[human]`, 3.7, 4.4, 5.5 `[reviewer]`; 4.5 `[reviewer] (CI at ship)`.
 - DESIGN-GAP planned: the newsletter „wkrótce” note wording in `src/app/landing/newsletter.tsx` `Newsletter`.
 - Known risks (plan.md `## Known risks`): Phase 3 size (return `NEEDS_CONTINUATION` rather than cut the port);
   pure-hex id selectors would trip `scripts/ui-literals.test.ts` `PATTERNS`.
-- Follow-ups Phase 4 will record in `follow-ups/review-fixes.md`: favicon, radius scale + dialog shadow,
-  `--container-reading`, profile § 6 board (`[human]`), „Otwórz aplikację” label, newsletter backend.
+- Follow-ups Phase 4 records in `follow-ups/review-fixes.md`: favicon, radius scale + dialog shadow, `--container-reading`
+  now published but unused, profile § 6 board (`[human]`), „Otwórz aplikację” label, newsletter backend.
+- Sandbox notes: `tsx` (seed, sink) and `vitest` need the sandbox disabled; `pnpm build` runs sandboxed.
 
 ## 6. Autonomous decisions
 
-1. **Verdict PROCEED, not RETHINK** — every risky claim held against the code; the defects were local contradictions.
-   Would change: a token or landing approach that breaks the portal at the Phase 1 visual gate.
-2. **F1 fixed by narrowing the row to `localStorage.setItem` + a grep of `src/app/landing/`** (rejected: dropping the
-   check). Would change: the theme script moving out of the root layout.
-3. **F2 fixed by naming the package without a path** (rejected: allowing a comment exception in the sweep — the owner
-   constraint says never reference `designs/` paths from code). Would change: an owner word allowing it.
-4. **F6 kept Phase 3 whole** (rejected: splitting the landing from its spec edits — the intermediate commit would be red).
-   Would change: Phase 3 returning `NEEDS_CONTINUATION` twice.
-5. No sub-agent for the deep check: the risky claims were a handful of targeted reads, done inline. Triage decided in
-   place (contract rule 1): CRITICAL/WARNING fixed, OBSERVATIONs to `## Known risks`.
+1. **Light `--nav-active` background kept `#edeafa`, foreground moved to the new accent `#7250ad`; dark nav-active
+   follows the Signal raised surface/text** (as research § 1). Rejected: leaving the foreground at the old violet (it
+   would no longer equal `--accent`). Would change: the visual gate showing poor contrast on `#edeafa`.
+2. **Light `--accent-foreground` stays `#ffffff`** (plan), so `--primary-foreground` is white in light, unlike the
+   package's dark ink; recorded in the stylesheet header comment. Would change: the owner preferring the package value.
+3. **Before shots taken in-step** with a scratch root under the scratchpad and the E2E seed; not an `ARTIFACT GAP`.
+4. **Token test header regexes as the plan fixed them**; the `.panel-reveal` row reads the block up to the first
+   `\n}`, which spans the enclosing `@layer components` — loose but it still fails if the var reference disappears.
+   Would change: a second `.panel-reveal` rule appearing.
+5. Commit message taken as proposed (contract rule 1); the sha suffixes and handoff are in a follow-up docs commit.

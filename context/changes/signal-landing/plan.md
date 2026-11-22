@@ -583,10 +583,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 1.1 Before shots exist (6 files) or the ARTIFACT GAP line is recorded
-- [ ] 1.2 globals-tokens.test.ts green; ui-literals.test.ts green unchanged
-- [ ] 1.3 Deliberate break: --gradient-start deleted from .dark → parity row red; restored
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free
+- [x] 1.1 Before shots exist (6 files) or the ARTIFACT GAP line is recorded — 7715b0b
+- [x] 1.2 globals-tokens.test.ts green; ui-literals.test.ts green unchanged — 7715b0b
+- [x] 1.3 Deliberate break: --gradient-start deleted from .dark → parity row red; restored — 7715b0b
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 80 green; ports free — 7715b0b
 
 #### Manual
 
