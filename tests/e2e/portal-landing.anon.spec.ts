@@ -4,7 +4,7 @@
 // link is requested and nothing is written, so there is nothing to clean up.
 // Not covered here (own tests): the decision table in src/core/portal/gate.test.ts, the import scan in
 // src/app/landing/landing-imports.test.ts.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_ITEMS, SEED_SOURCES } from "./support/seed-constants";
 
 test("portal-landing: logged-out / shows the static landing without engine data and its link leads to login", async ({

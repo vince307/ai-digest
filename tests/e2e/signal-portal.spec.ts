@@ -4,12 +4,9 @@
 // chip removes exactly its own filter; the row thumbnail falls back to its icon; the overview's watch number equals
 // the list its button opens. Modelled on seed.spec.ts / items.spec.ts: storageState login (project `chromium`),
 // role-based locators, state waits, read-only (nothing to clean up). Every test keeps off the internet.
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Page, Route } from "@playwright/test";
 import { SEED_ITEMS } from "./support/seed-constants";
-
-test.beforeEach(async ({ page }) => {
-  await page.route("https://i.ytimg.com/**", (route) => route.abort());
-});
 
 const MOBILE = { width: 400, height: 800 };
 

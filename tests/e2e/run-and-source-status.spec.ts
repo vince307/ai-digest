@@ -7,7 +7,7 @@
 // run-and-source-status.anon.spec.ts.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { SEED_APP_TAG, SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_SOURCES } from "./support/seed-constants";
 
 interface Expected {

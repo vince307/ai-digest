@@ -3,7 +3,7 @@
 // test-plan.md covers phase 1 only, so the risk has no numeric id. Modelled on seed.spec.ts; role-based locators,
 // state waits only. Project `anon` (no storageState). Link requests: 2 here (throttle 3 per 15 min, setup uses 1).
 // Not covered here (own tests): token hashing/expiry/throttle in src/core/db/portal-auth.test.ts, src/core/portal/login.test.ts.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { SEED_ITEMS } from "./support/seed-constants";
 import { mailCount, waitForLinkAfter } from "./support/mailbox";
 

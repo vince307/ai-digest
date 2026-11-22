@@ -7,7 +7,8 @@
 //  data/sources.yaml and uses the chat's slot, pause and budget). Signed-in session.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Locator, Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
 import { mailCount, waitForRawMailAfter } from "./support/mailbox";
 import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";

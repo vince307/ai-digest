@@ -7,7 +7,8 @@
 // test, the `run-active` marker that would disable the buttons of any spec running beside it (item-chat writes it too).
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Page } from "@playwright/test";
 import { REASON_COPY, REQUEST_REFUSAL_COPY } from "../../src/app/dashboard/manual-copy";
 import { logEndLine, logStartLine, STATE_FIXTURES } from "../../deploy/manual-fixtures";
 import { clearRunActive, pickup, pickupRunning, resetSpool, settleRun, writeRunActive } from "./support/manual-pickup";

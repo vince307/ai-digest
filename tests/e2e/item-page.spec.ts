@@ -1,7 +1,7 @@
 // Risk: items-browse-matches-engine (item page side) — the page of one item shows what the engine stores for it
 // (summary, verdict, source link, stored text behind a closed <details>), and an unknown or malformed id is a real 404
 // (status, not only copy; the proxy decides it, variant C of change.md). Signed-in session from storageState; read-only.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { SEED_ITEMS } from "./support/seed-constants";
 
 // The item's own disclosures: the chat pane (`#chat`) has its own `<details>` that must never match.

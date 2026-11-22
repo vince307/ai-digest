@@ -5,7 +5,8 @@
 // read-only: nothing is written, so there is nothing to clean up.
 // Not covered here (own tests): the token parity (globals-tokens.test.ts), the CSS scoping (landing-css.test.ts), the
 // `nextTab` key table (tabs.test.ts), the import isolation (landing-imports.test.ts).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Page } from "@playwright/test";
 
 const H1 = "Mniej szumu. Więcej konkretów.";
 const DARK_CANVAS = "rgb(12, 13, 19)";

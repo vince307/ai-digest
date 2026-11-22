@@ -1,7 +1,7 @@
 // Risk: dashboard-matches-engine — anonymous side: without a session `/` reveals none of the engine's state
 // (PRD Access Control, "Wymagania jakościowe na granicy portalu"). Project `anon` (no storageState); read-only.
 // Names and reasons come from support/seed-constants.ts; the engine root is seeded by project `engine-seed`.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_SOURCES } from "./support/seed-constants";
 
 const SECRETS = [...Object.values(SEED_SOURCES), SEED_FAILURE_REASON, SEED_DAILY_REASON];

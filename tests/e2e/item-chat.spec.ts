@@ -4,7 +4,8 @@
 // Serial: the run-active marker and the limit pause are chat-wide state; the limit case runs last. Signed-in session.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Page } from "@playwright/test";
 import { SEED_CHAT, SEED_ITEMS } from "./support/seed-constants";
 
 test.describe.configure({ mode: "serial" });

@@ -3,7 +3,7 @@
 // operable by keyboard, and a stored value other than `light`/`dark` falls back to the default (portal-theme-refresh).
 // Project `chromium` (storageState from `setup`); role-based locators, state waits, read-only (the only state is the
 // context's own localStorage, which Playwright discards with the per-test context).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 const KEY = "ai-digest-theme";
 

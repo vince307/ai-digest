@@ -1,6 +1,6 @@
 // Risk: items-only-after-login — without a session `/items` and an item page reveal no item data and no existence
 // signal: a real item and an unknown id answer the same redirect to the login screen. Project `anon` (no storageState).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { SEED_ITEMS } from "./support/seed-constants";
 
 const TITLES = [

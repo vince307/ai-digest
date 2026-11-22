@@ -692,9 +692,9 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Automated
 
-- [ ] 4.1 offline-fixture, settings.anon, portal-sources, items, signal-portal specs green; seam sweep counts recorded
-- [ ] 4.2 Deliberate breaks: fixture route removed, /settings exempt in proxy, action on dialog open, sweep grep on a scratch copy — each red then restored
-- [ ] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E P3 count + 1 green; ports free
+- [x] 4.1 offline-fixture, settings.anon, portal-sources, items, signal-portal specs green; seam sweep counts recorded
+- [x] 4.2 Deliberate breaks: fixture route removed, /settings exempt in proxy, action on dialog open, sweep grep on a scratch copy — each red then restored
+- [x] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E P3 count + 1 green; ports free
 
 #### Manual
 

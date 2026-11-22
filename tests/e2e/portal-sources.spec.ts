@@ -5,7 +5,8 @@
 // Serial: the removal changes the list the refusal tests count. Signed-in session (project `chromium`).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Page } from "@playwright/test";
 import { SEED_SOURCES } from "./support/seed-constants";
 
 test.describe.configure({ mode: "serial" });
@@ -71,15 +72,24 @@ for (const refusal of [
 }
 
 test("portal-sources: Anuluj keeps the row and the store untouched", async ({ page }) => {
+  // Server Action POSTs carry a `next-action` header; „Anuluj” must issue none (a fired action would otherwise show
+  // only as a row-visibility timeout).
+  const posts: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.headers()["next-action"] !== undefined) posts.push(req.url());
+  });
   await open(page);
   const row = rows(page).filter({ hasText: host(SEED_SOURCES.removable) });
   await row.getByRole("button", { name: "Usuń" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText(`Usunąć „${host(SEED_SOURCES.removable)}”?`);
+  expect(posts, "opening the dialog fires no Server Action").toHaveLength(0);
   await dialog.getByRole("button", { name: "Anuluj" }).click();
   await expect(dialog).toBeHidden();
+  expect(posts, "Anuluj fires no Server Action").toHaveLength(0);
   await expect(row).toBeVisible();
   await page.reload();
+  expect(posts, "no Server Action after the reload either").toHaveLength(0);
   await expect(rows(page).filter({ hasText: host(SEED_SOURCES.removable) })).toBeVisible();
   expect(existsSync(join(root(), "data", "sources.yaml"))).toBe(false);
 });

@@ -3,7 +3,7 @@
 // The seed runs through tsx: it imports engine code that Playwright's own loader cannot (`import.meta`).
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 test("seed the engine root through engine code", () => {
   const dir = process.env.AI_DIGEST_E2E_DIR;

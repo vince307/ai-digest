@@ -1,6 +1,6 @@
 // Risk: portal-sources (S-06; no source risk id in test-plan.md) — access side: without a session /sources sends the
 // caller to the login screen and keeps the target. Project `anon` (no storageState).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 test("portal-sources: an anonymous visit to /sources redirects to the login screen with the target kept", async ({
   page,

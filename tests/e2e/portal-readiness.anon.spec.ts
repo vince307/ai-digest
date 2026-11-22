@@ -1,6 +1,6 @@
 // Risk 7 (portal-readiness): the loopback readiness answer tells an operator what a login needs right now,
 // without a session and without any value. Project `anon`. SMTP is the test sink (see playwright.config.ts).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 const FORBIDDEN = ["e2e-pass", "e2e-user", "owner@e2e.invalid"];
 

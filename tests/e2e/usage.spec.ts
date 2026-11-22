@@ -3,7 +3,8 @@
 // allowed), the day pool set in /settings applies to the next turn and to the team-note generation with no deploy,
 // and the dashboard card shows the metered tokens with the not-a-bill note. Serial: UM-E1..E4 share state; runs in
 // project `usage`, after every other signed-in spec, because it lowers the day pool and restores it in afterAll.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
+import type { Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
 import { SEED_ITEMS } from "./support/seed-constants";
 

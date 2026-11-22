@@ -2,7 +2,7 @@
 // never served: the polling route answers 401 with no state field, and `/` shows the landing, not the dashboard section.
 // Project `anon` (no storageState); read-only. It asserts nothing on the spool: the signed-in spec writes there in
 // parallel (the action's own session check is the P4 reviewer row).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 test("manual-run-only-after-login: without a session the state route answers 401 with no state and / has no manual section", async ({
   page,
