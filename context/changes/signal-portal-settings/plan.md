@@ -661,7 +661,7 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Manual
 
-- [ ] 1.5 [visual] /sources at 1280/1100/400 px, light and dark: list states, add form idle/error/YouTube-key-missing, dialog with focus, focus after delete, empty list; dashboard source list unchanged
+- [x] 1.5 [visual] /sources at 1280/1100/400 px, light and dark: list states, add form idle/error/YouTube-key-missing, dialog with focus, focus after delete, empty list; dashboard source list unchanged — visual gate (empty list unreachable through the product: code-reviewed only)
 
 ### Phase 2: Ustawienia sections
 
@@ -673,7 +673,7 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Manual
 
-- [ ] 2.4 [visual] /settings at 1280/1000/400 px, light and dark: index desktop and horizontal at 400, each section saving/saved/error, model tag, pool, recipients card states unchanged, footer stacking
+- [x] 2.4 [visual] /settings at 1280/1000/400 px, light and dark: index desktop and horizontal at 400, each section saving/saved/error, model tag, pool, recipients card states unchanged, footer stacking — visual gate (transient „Zapisywanie…” code-reviewed only)
 
 ### Phase 3: Prompt editor
 
@@ -686,7 +686,7 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 #### Manual
 
 - [x] 3.5 Orchestrator addition: the /settings section index is sticky at ≥800 px (top-6, own max height, own scroll); verified by scrolling to the page end (nav box y=24) — 06b5356
-- [ ] 3.4 [visual] Prompt editor at 1280 and 400 px, light and dark: clean, dirty with counter, near/over limit, empty, undo, default question, versions collapsed/expanded/after restore, explanation, preview idle/streaming/result/error, unavailable
+- [x] 3.4 [visual] Prompt editor at 1280 and 400 px, light and dark: clean, dirty with counter, near/over limit, empty, undo, default question, versions collapsed/expanded/after restore, explanation, preview idle/streaming/result/error, unavailable — visual gate (preview paused not taken: writes the chat-wide pause)
 
 ### Phase 4: Test infrastructure, docs, follow-ups and the seam sweep
 
