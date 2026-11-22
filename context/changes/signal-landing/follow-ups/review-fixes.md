@@ -39,3 +39,11 @@ Trigger: signal-portal, or the visual gate of signal-landing
 ## CSS scoping guard gaps (impl-review O2)
 Trigger: the next change that edits src/app/landing/landing.css
 `src/app/landing/landing-css.test.ts` `unscopedSelectors`: refuse `.signal-landing ~`/`+` sibling selectors and `@font-face`/`@property` blocks, with rows.
+
+## Landing canvas rule leaks into /login after client navigation (visual gate, O4 measured)
+Trigger: signal-portal
+Next 16 keeps the landing mounted and hidden (`style="display: none !important"` on `.signal-landing`) after „Zaloguj” → `/login`, so `src/app/globals.css` `html:has(.signal-landing)` still applies there: dark `html`/`body` background, `color-scheme: dark`, `scroll-behavior: smooth`, even with stored `light`. Nothing visible today (`screenshots/after/login-after-landing-nav-light.png`: the login screen paints its own canvas). Fix: a selector that ignores the hidden landing, or a plain `<a>` for „Zaloguj” in `src/app/landing/landing-header.tsx` `LandingHeader` (then re-check the smoke scripts and `auth.setup.ts`).
+
+## Newsletter text runs together at ≤540 px (visual gate)
+Trigger: the next change that edits src/app/landing/newsletter.tsx
+`src/app/landing/newsletter.tsx` `Newsletter`: „developera.Konkretne” — the `<br>` is hidden at ≤540 px (as in the package, which has the same glitch). Put a space before the `<br>`.
