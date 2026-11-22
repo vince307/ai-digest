@@ -1,60 +1,53 @@
 # Handoff — `signal-portal-settings` (slice non-roadmap `fix:signal-portal-settings`)
 
-Written by the `/10x-implement phase 4` step of run `2026-11-22-signal`. Phases 1-4 are committed; only the E2E phase 5 remains. Do not let phase 5 add a spec that writes (project `settings` runs `signal-portal-settings.spec.ts` in parallel with `settings.spec.ts`, plan review F2) and import `test`/`expect` from `./support/test`.
+Written by the `/10x-e2e phase 5` step of run `2026-11-22-signal`. Phases 1-5 are committed; only review and owner rows remain.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-portal-settings`, cut from `main` at `45e7dab` |
-| Commits | plan commits, P1 8f85a84, P2 b1b2d07, P3 06b5356, P4 93aaae3 `test(signal-portal-settings): Infrastruktura testów, dokumenty, follow-upy (p4)`, docs commits |
+| Commits | plan commits, P1 8f85a84, P2 b1b2d07, P3 06b5356, P4 93aaae3, P5 e7b4875 `test(signal-portal-settings): E2E Źródła, Ustawienia i edytor promptu (p5)`, docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| Progress rows remaining | 9 of 25: 1.5, 2.4, 3.4 `[visual]`, 4.4, 4.5 `[reviewer]`, P5 (5.1-5.4 plus 5.5 `[reviewer]`, 5.6 `[human]`) |
+| Progress rows remaining | 6 of 25: 1.5, 2.4, 3.4 `[visual]`, 4.4, 4.5, 5.5 `[reviewer]`, 5.6 `[human]` (4.5 and 5.5 reviewer, 4.4 reviewer) |
 | Working tree | clean after the docs commit; ports 3100-3103 free |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `tests/e2e/support/test.ts` | new: `test` = base with a `context` fixture aborting `https://i.ytimg.com/**` (`blockedbyclient`), re-exports `expect` |
-| `tests/e2e/offline-fixture.spec.ts` | new: one test, a page-started request to the thumbnail host fails `ERR_BLOCKED_BY_CLIENT` |
-| 26 files under `tests/e2e/` (24 specs, `auth.setup.ts`, `engine.seed.ts`) | value import swapped to `./support/test` (types stay on `@playwright/test`); `signal-portal.spec.ts` lost its `beforeEach` route |
-| `tests/e2e/settings.anon.spec.ts` | `mailCount` and `mailbox` import gone, test retitled „… is redirected to login before any action runs” with a comment on why |
-| `tests/e2e/portal-sources.spec.ts` | F6: `next-action` POST collector, `toHaveLength(0)` with the dialog open, right after it hides (before `row.toBeVisible()`) and after the reload |
-| `AGENTS.md` | `/sources` and `/settings` sentences, `tests/e2e/` (`support/test.ts`, `offline-fixture.spec.ts`), tokens line gained the six layout tokens; `grep -c "Signal decision of 2026-11-22"` = 1 before and after |
-| `follow-ups/review-fixes.md` | new: five entries, each with `Trigger:` |
-| `plan.md` | Progress 4.1-4.3 ticked |
+| `tests/e2e/signal-portal-settings.spec.ts` | new, 4 tests, write-free, runs in project `settings` (unanchored `testMatch`): sources-layout (1280 side by side, 1100 stacked, 400 no overflow), delete-dialog (names the source, archive note, „Anuluj” focused, cancel posts no Server Action), index (400 px one row, the list scrolls, page does not; 1280 index left of first section), editor (dirty, „Cofnij zmiany” client-only restore, versions `details` closed) |
+| `tests/e2e/portal-sources.spec.ts` | confirmed-removal test gained `getByRole("heading", { name: "Źródła", level: 2 })).toBeFocused()` after the dialog hides |
+| `plan.md` | Progress 5.1-5.4 ticked |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| lint, format:check, next typegen + tsc | clean (observed; one lint error, `use` as fixture param, fixed) |
-| Vitest | 171 files / 3223 tests (= P3; main baseline 170 / 3214; delta +0 in P4, no src change) |
+| lint, format:check, next typegen + tsc | clean (observed) |
+| Vitest | 171 files / 3223 tests (baseline 170 / 3214; delta +0 in P5) |
 | build, smoke 3100 | ok |
-| targeted specs (offline-fixture, settings.anon, portal-sources, items, signal-portal) | 21 passed (then fixture test fixed, see §6.15) |
-| full `pnpm exec playwright test`, run 1 | 97 passed (P3 96, +1 offline fixture), no flake |
-| full `pnpm exec playwright test`, run 2 | 97 passed, no flake; the `settings.anon` race did not recur in either run |
-| break (a) `context.route` removed in `support/test.ts` | `offline-fixture` red (`waitForEvent("requestfailed")` timeout, no request failed with the client block); restored |
-| break (b) `/settings` added to `OPEN_PATHS` in `src/proxy.ts` | `settings.anon` Server Action test red (not 3xx; the Next server logged the Server Reference ID error), the visit test red too; restored |
-| break (c) `ConfirmDelete` calls `onConfirm()` when the dialog opens | F6 test red at the first count: „opening the dialog fires no Server Action”, Received length 1 (not a timeout); restored |
-| break (d) sweep grep on a scratch copy of `seed.spec.ts` with the old import | 1 hit; real tree 0 hits |
-| meta-check | (a)-(c) break the fixture or product code through the browser. Page routes still win over the context route: `signal-portal.spec.ts` (page.route holding thumbnail requests) and the `items.spec.ts` thumbnail test passed with the context route active. (d) proves the grep pattern matches the old import form |
-| seam sweep counts | value imports outside `support/test.ts` 0; `beforeEach` in `signal-portal.spec.ts` 0; `mailCount` in `settings.anon.spec.ts` 0; `rounded-lg`/`lg:`/`max-w-lg` in `src/app/settings`, `src/app/sources`, `confirm-delete.tsx` 0; `w-11/12` 0; the `ConfirmDelete` trigger is `quiet-destructive` (the only `variant="destructive"` left is the confirm button inside the dialog, 1); old `11rem`/`15rem` tokens 0; `EXCEPTIONS` empty; `designs/` paths under `src`/`tests` 0; „2026-11-14” in AGENTS.md only in the history clause (line of the UI values rule) |
+| full `pnpm exec playwright test` | 101 passed (P4 97 + 4 new), no flake, ports free after |
+| break (a) `wide:grid-cols-sources` -> `lg:` in `sources/page.tsx` | sources-layout red (1100 px add card y 149 < 546); restored |
+| break (b) index `ul` `flex-wrap` instead of `overflow-x-auto whitespace-nowrap` | index red („every index link is on one row”, 2 vs 1); restored |
+| break (c) `afterDelete` removed from `RemoveSource` | `portal-sources` confirmed-removal red at `toBeFocused()` (inactive); restored |
+| break (d) „Cofnij zmiany” `onClick` a no-op | editor red (`toHaveValue` after undo); restored |
+| break (e) versions `<details open>` | editor red (`open` true, expected false); restored |
+| meta-check | every break edits product code read through the rendered page; (c) shows the focus lands on the heading after the dialog closes (close vs unmount order settled in the browser) |
 | Not run | none skipped |
 
 ## 4. Next command
 
-`/10x-e2e signal-portal-settings phase 5`
+`/10x-impl-review signal-portal-settings`
 
 ## 5. Open
 
-- `[visual]` rows 1.5, 2.4, 3.4 not ticked (reviewer/owner); 3.4 still needs preview streaming/result/error, empty, default question, unavailable.
+- `[visual]` rows 1.5, 2.4, 3.4 not ticked; 3.4 still needs preview streaming/result/error, empty, default question, unavailable.
 - `[reviewer]` 4.4, 4.5, 5.5 and `[human]` 5.6 stay unticked.
-- `browser.newContext()` bypasses the fixture (`usage.spec.ts` `afterAll`, `portal-boundary.anon.spec.ts`); neither loads a thumbnail (plan review F7, noted in the `support/test.ts` header and AGENTS.md).
-- Follow-ups: `context/changes/signal-portal-settings/follow-ups/review-fixes.md` (pill, F9 sources leftovers, scroll-spy, radius scale closed, `[human]` profile § 6 and `test-stack.md` § E2E naming `support/test.ts`).
-- The preview panel keeps a status line (`min-h-5`) under the button, so a little space shows below „Podgląd” when idle.
+- `browser.newContext()` bypasses the fixture (`usage.spec.ts` `afterAll`, `portal-boundary.anon.spec.ts`); neither loads a thumbnail.
+- Follow-ups: `follow-ups/review-fixes.md`.
+- The preview panel keeps a status line (`min-h-5`) under the button.
 
 ## 6. Autonomous decisions
 
@@ -76,4 +69,6 @@ Written by the `/10x-implement phase 4` step of run `2026-11-22-signal`. Phases 
 16. (P4) **Value/type import split** in the swap: `import { expect, test } from "./support/test"` plus `import type {…} from "@playwright/test"` (type imports stay on the package, per the plan). Fixture param named `provide`, not `use` (eslint react-hooks/rules-of-hooks flags `use`).
 17. (P4) **`prettier --write tests/e2e` was run once and its unrelated reformatting reverted** (`manual-pickup.ts`, `portal-readiness.anon.spec.ts`, `manual-run.spec.ts`, `run-and-source-status.spec.ts` re-swapped by hand); `tests/` is outside `format:check`. Would change: nothing.
 18. (P4) **Two commits** (code 93aaae3, then docs with shas and handoff), as in P1-P3.
-
+19. (P5) **Index scroll assertion targets the inner `list`** (the `ul` is the scroller, not the `nav`). Would change: the overflow moving to the nav.
+20. (P5) **Delete dialog title asserted by `toContainText(SEED_SOURCES.steady)`** on the level-2 heading (the row label is not known to the spec). Would change: a label that omits the handle.
+21. (P5) **Two commits** (code e7b4875, then docs with shas and handoff), as in P1-P4.

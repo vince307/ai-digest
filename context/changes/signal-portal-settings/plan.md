@@ -705,10 +705,10 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Automated
 
-- [ ] 5.1 signal-portal-settings.spec.ts (project settings, no writes) and portal-sources.spec.ts (heading focus) green
-- [ ] 5.2 Deliberate breaks: lg instead of wide split, wrapping index, afterDelete removed, Cofnij zmiany no-op, versions open by default — each red then restored
-- [ ] 5.3 Full suite P4 count + new tests green; ports 3102 and 3103 free
-- [ ] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green
+- [x] 5.1 signal-portal-settings.spec.ts (project settings, no writes) and portal-sources.spec.ts (heading focus) green — e7b4875
+- [x] 5.2 Deliberate breaks: lg instead of wide split, wrapping index, afterDelete removed, Cofnij zmiany no-op, versions open by default — each red then restored — e7b4875
+- [x] 5.3 Full suite P4 count + new tests green; ports 3102 and 3103 free — e7b4875
+- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green — e7b4875
 
 #### Manual
 
