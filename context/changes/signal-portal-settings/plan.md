@@ -654,10 +654,10 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Automated
 
-- [x] 1.1 Before shots exist (12 files) or the ARTIFACT GAP line is recorded
-- [x] 1.2 globals-tokens.test.ts (six value rows) and ui-literals green with EXCEPTIONS empty; portal-sources, portal-sources.anon, run-and-source-status specs green unchanged
-- [x] 1.3 Deliberate breaks: bracketed grid split, token removed, trigger name without Usuń — each red then restored; meta-check recorded
-- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 96 green; ports free
+- [x] 1.1 Before shots exist (12 files) or the ARTIFACT GAP line is recorded — 8f85a84
+- [x] 1.2 globals-tokens.test.ts (six value rows) and ui-literals green with EXCEPTIONS empty; portal-sources, portal-sources.anon, run-and-source-status specs green unchanged — 8f85a84
+- [x] 1.3 Deliberate breaks: bracketed grid split, token removed, trigger name without Usuń — each red then restored; meta-check recorded — 8f85a84
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 96 green; ports free — 8f85a84
 
 #### Manual
 
