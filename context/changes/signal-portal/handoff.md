@@ -1,71 +1,62 @@
 # Handoff — `signal-portal` (slice fix:signal-portal)
 
-Written by the `/10x-tdd signal-portal phase 2` step (run `2026-11-22-signal`). Phase 2 is committed; the next step is
-Phase 3 (impl, Przegląd). The next agent must not get wrong: every `/items` link goes through `itemsHref`
-(`src/app/items/query-links.ts`), the shell keeps ≤ 7 Tab stops before the theme switch (`theme.spec.ts`), and every
-phase runs the full E2E in its gate.
+Written by the `/10x-implement signal-portal phase 3` step (run `2026-11-22-signal`). Phase 3 (Przegląd) is committed
+(`91de546`); the next step is Phase 4 (Materiały). The next agent must not get wrong: every `/items` link goes through
+`itemsHref`, the shell keeps ≤ 7 Tab stops, chips live outside the `search` form with no `h2`, and every phase runs the
+full E2E in its gate.
 
 ## 1. State
 
 | | |
 |---|---|
-| branch | `feat/signal-portal`, cut from `main` at `b9bfae7` |
-| commits | 5 docs commits + `0141de2` (p1) + the P2 commit `test(signal-portal): czyste helpery widoków (p2)` (`843336d`) |
+| branch | `feat/signal-portal` |
+| commits | docs commits + p1 `0141de2` + p2 `843336d` + p3 `91de546` (`feat(signal-portal): Przegląd (p3)`) |
 | pushed / PR / merged | no / none / no |
 | `change.md` status | `in_progress` |
-| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`) |
-| working tree | clean after the commit (`designs/` excluded, `.claude/` ignored) |
+| `## Progress` rows remaining | 22 (`grep -c '^- \[ \]' plan.md`) |
+| working tree | clean after the follow-up handoff edit is committed or left as the only change (plan.md SHA suffix + this file) |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `src/app/items/query-links.ts`, `query-links.test.ts` | `itemsHref(query, overrides?)` (order q, source, verdict, week, tag, page>1), `activeFilterChips(query, labels)`; 9 rows |
-| `src/app/items/pager.tsx` | private `href` removed; calls `itemsHref(query, { page })` |
-| `src/lib/youtube-thumbnail.ts`, `youtube-thumbnail.test.ts` | `youtubeThumbnailUrl(id)`, imports nothing; 4 rows |
-| `src/app/dashboard/watch-copy.ts`, `watch-copy.test.ts` | `watchHeadline(n)`, `WATCH_EMPTY` (DESIGN-GAP comment); 11 rows |
-| `context/changes/signal-portal/plan.md`, `handoff.md` | rows 2.1–2.3 ticked; this file |
+| `src/app/dashboard/watch-feature.tsx` | `WatchFeature({watch})`: `signal-feature` block, `p` headline, link to `itemsHref({verdict:"watch",week:"none"})`; neutral `WATCH_EMPTY` line for 0 |
+| `src/app/dashboard/metric-strip.tsx` | `MetricStrip`: 2x2 below `nav:`, 4 columns from it, 1 px `gap-px` over `bg-border` |
+| `src/app/page.tsx` | strip order Następny digest, Do następnego digestu, Ostatni digest, Aktywne źródła (`StatTile variant="cell"`); mono eyebrow, „Wszystkie materiały ↗” link; runs and queue+sources two columns from `nav:`; ManualRun/UsageCard kept below with a DESIGN-GAP comment |
+| `run-summary.tsx`, `queue-sentences.tsx`, `source-row.tsx`, `primitives.tsx`, `icons.tsx` | run lines `divide-y` with right-aligned mono tag; three `VerdictBadge` counters in a separate element above the unchanged sentences; compact source row; `StatTile` cell gets `bg-surface`; `SparklesIcon` |
+| `screenshots/after/overview-{1280,400}-{dark,light}.png` | P3 after-shots (e2e seed data, port 3101 run via a throwaway spec, removed) |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/signal-portal` |
-| RED (stub modules returning `""`/`[]`) | 22 failed, first: `AssertionError: expected '' to be 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mq…'`; `expected '' to be '1 materiał wart Twojej uwagi.'` |
-| GREEN | 3 files, 24 tests pass |
-| `pnpm lint && pnpm format:check` | green |
-| typecheck (`next typegen` + `tsc --noEmit`) | green |
-| Vitest | 170 files / 3210 tests (baseline P1 167 / 3186, +3 files, +24 tests) |
+| lint, format:check, typecheck | green |
+| Vitest | 170 files / 3210 tests (P2 170 / 3210, delta +0) |
 | `pnpm build` + `scripts/portal-local.sh smoke 3100` | green |
 | full `pnpm exec playwright test` | 90 passed (baseline 90, +0), no flake |
-| break (a) swap `week`/`verdict` in `itemsHref` | exact-string rows red (`expected '/items?q=agent&source=%40chan&week=20…' to be '…verdict…'`), restored |
-| break (b) drop `post-` refusal | `expected 'https://i.ytimg.com/vi/post-0a1b2c/mq…' to be null` red, restored |
-| break (c) treat 12 like 2 | `expected '12 materiały warte…' to be '12 materiałów wartych…'` (12, 13) red, restored |
-| meta-check | (a) also covers `Pager`, which calls the same function; the chip hrefs rows go red too, so chips and pager share one proven order. (b) and (c) fail only their own rows |
+| break | `VerdictBadge` inserted between the first and second term of the first queue sentence: `run-and-source-status.spec.ts:67` red (`Expected substring: "9 nowych / 1 warto obejrzeć / …"`, received `9 nowych / Warto obejrzeć / 1 warto obejrzeć …`), restored by `git checkout` |
+| meta-check | the spec uses `toContainText` on the real `main`, so only a break inside the sentence proves it (counters prepended in the same element stay green); the break proves the sentence in the rendered page |
 | ports 3100–3103 | free after |
 
 ## 4. Next command
 
-`/10x-implement signal-portal phase 3`
+`/10x-implement signal-portal phase 4`
 
 ## 5. Open
 
-- Manual rows (human checklist): 1.5 `[visual]`, 1.6 `[human]` (F2 `#6f6585`), 3.4 `[visual]`, 3.5 `[human]`, 4.4 `[visual]`,
-  4.5 `[human]`, 5.4 `[visual]`, 6.6 `[human]`; `[reviewer]` 2.4, 5.5, 5.6, 6.5.
-- Row 2.4 (reviewer): `query-links.ts` imports `VERDICT_LABELS` from `@/components/ui/verdict-badge` (tsx, per the plan's
-  `VERDICT_LABELS` contract) plus `formatWeekLabel` and the `ItemQuery` type from `src/core`; no client leaf imports it yet.
-- Known risk: `theme.spec.ts` ≤ 10 Tabs; shell has 7.
-- DESIGN-GAPs: `WATCH_EMPTY` now in code; production-only `ManualRun`/`UsageCard` panels, processing-state filter
-  options and „Na początek” still planned later.
-- Still `[human]` from signal-landing: `context/foundation/autonomous-run.md` § 6 names the 2026-11-14 board.
+- Manual rows: 1.5 `[visual]`, 1.6 `[human]`, 3.4 `[visual]`, 3.5 `[human]` (0-watch line, „Aktywne źródła”), 4.4 `[visual]`, 4.5 `[human]`,
+  5.4 `[visual]`, 6.6 `[human]`; `[reviewer]` 2.4, 5.5, 5.6, 6.5.
+- Visual comparison of Przegląd done by the implementer at 1280/400 dark+light against overview-dark/light: layout matches
+  (gradient block, strip, lines, counters); the package's „Na początek” block and slogan h1 are deliberately absent.
+- DESIGN-GAPs: `WATCH_EMPTY`; ManualRun/UsageCard panels have no Signal layout; processing-state filter options and „Na początek” later.
+- Still `[human]` from signal-landing: `autonomous-run.md` § 6 names the 2026-11-14 board.
 - No lessons file in the foundation folder; none applied.
 
 ## 6. Autonomous decisions
 
-1. Phase kept `Driver: tdd` (no implementation existed). Stubs first so RED was an assertion, not a missing module.
-   Would change: nothing.
-2. `itemsHref` merges `{...query, ...overrides}` and treats `page <= 1` as absent; chips reset the page by override
-   `page: 1`. Would change: a caller needing page kept on chip removal.
-3. Chip `source` label map is `labels.source?: Record<string,string>` (key to option label); P4 builds it from the
-   filter options. Would change: P4 finding another shape cheaper.
-4. Earlier decisions (P1 handoff items 1–6 and `plan.md` `## Autonomous decisions`) stand.
+1. Phase driver `impl` as planned. Metric strip made with `gap-px` over `bg-border` and `StatTile` cell `bg-surface`
+   (rejected `divide-x/y`: a stray left border on the 3rd cell in 2x2). Would change: owner wants hairlines via borders.
+2. „Wszystkie materiały ↗” added as the secondary page-head link (plan allowed it); no spec collides with it.
+3. Queue counters are `VerdictBadge` + number in a separate element (no extra aria-label). Would change: a11y review wants a combined name.
+4. Earlier decisions (P1/P2 handoff items and `plan.md` `## Autonomous decisions`) stand.
