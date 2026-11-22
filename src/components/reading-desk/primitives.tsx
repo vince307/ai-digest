@@ -130,7 +130,7 @@ export function FilterSelect({
       <select
         id={id}
         className={cn(
-          "h-11 max-w-full rounded-sm border border-input bg-background px-3 text-small text-foreground disabled:opacity-50",
+          "h-11 w-full max-w-full rounded-sm border border-input bg-background px-3 text-small text-foreground disabled:opacity-50",
           className,
         )}
         {...props}

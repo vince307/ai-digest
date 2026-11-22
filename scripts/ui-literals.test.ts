@@ -22,13 +22,7 @@ const PATTERNS: RegExp[] = [
 ];
 
 // Known literals, each with its reason. A stale entry fails the test too.
-const EXCEPTIONS: { file: string; match: string; reason: string }[] = [
-  ...["src/app/items/[id]/item-detail.tsx"].map((file) => ({
-    file,
-    match: "max-w-[68ch]",
-    reason: "reading measure for prose; follow-up: publish it as a container token",
-  })),
-];
+const EXCEPTIONS: { file: string; match: string; reason: string }[] = [];
 
 /** Colour patterns only: the Tailwind-class and bracket patterns are TSX-specific. */
 const CSS_PATTERNS: RegExp[] = PATTERNS.slice(0, 2);

@@ -26,13 +26,13 @@ function LiveAnswer({ live }: { live: LiveTurn }) {
   return (
     <div className="space-y-3" data-chat-live={live.phase}>
       {live.question !== null && (
-        <div>
+        <div className="rounded-md bg-watch-background px-4 py-3">
           <p className="text-small font-semibold text-text-muted">Ty</p>
           <p className="wrap-anywhere whitespace-pre-wrap">{live.question}</p>
         </div>
       )}
       <div>
-        <p className="text-small font-semibold text-text-muted">Claude</p>
+        <p className="font-mono text-mono font-semibold text-accent">Claude</p>
         {live.text && <p className="wrap-anywhere whitespace-pre-wrap">{live.text}</p>}
         <p className="text-small text-text-muted">{liveLine(live)}</p>
       </div>

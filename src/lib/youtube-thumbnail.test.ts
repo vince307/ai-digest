@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { youtubeThumbnailUrl } from "./youtube-thumbnail";
+import { isPlaceholderThumbnail, youtubeThumbnailUrl } from "./youtube-thumbnail";
 
 describe("youtubeThumbnailUrl", () => {
   it("builds the mqdefault url for a video id", () => {
@@ -19,5 +19,16 @@ describe("youtubeThumbnailUrl", () => {
 
   it("accepts a 64-char id", () => {
     expect(youtubeThumbnailUrl("a".repeat(64))).not.toBeNull();
+  });
+});
+
+describe("isPlaceholderThumbnail", () => {
+  it.each([
+    [0, true],
+    [120, true],
+    [121, false],
+    [320, false],
+  ])("width %i -> %s", (w, expected) => {
+    expect(isPlaceholderThumbnail(w)).toBe(expected);
   });
 });

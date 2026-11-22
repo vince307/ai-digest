@@ -164,3 +164,22 @@ test("items-browse-matches-engine: each filter narrows to the engine's ids and â
   expect(await listedIds(page, expected.all)).toEqual(expected.all.ids);
   await expect(filters.getByLabel("Szukaj w archiwum")).toHaveValue("");
 });
+
+test("items-thumbnail: YouTube's 120 px placeholder hides the image so the row keeps its icon, a real image stays", async ({
+  page,
+}) => {
+  const svg = (w: number, h: number) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="gray"/></svg>`;
+  // The seed's ids are fake: answer for them ourselves. The "claim" video gets a real-sized image, the rest the placeholder.
+  await page.route("https://i.ytimg.com/**", (route) => {
+    const real = route.request().url().includes(SEED_ITEMS.claimedThisYear.id);
+    return route.fulfill({ contentType: "image/svg+xml", body: svg(real ? 320 : 120, real ? 180 : 90) });
+  });
+  await page.goto("/items");
+  const main = page.getByRole("main");
+  const claimed = main.getByRole("article").filter({ hasText: SEED_ITEMS.claimedThisYear.title });
+  await expect(claimed.locator("img")).toHaveCount(1);
+  const exhausted = main.getByRole("article").filter({ hasText: SEED_ITEMS.exhausted.title });
+  await expect(exhausted.locator("img")).toHaveCount(0);
+  await expect(exhausted.locator("svg").first()).toBeVisible();
+});

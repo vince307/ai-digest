@@ -757,15 +757,17 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Automated
 
-- [ ] 5.1 item-page, item-chat, team-summary-share, usage specs green; seam sweep counts recorded
-- [ ] 5.2 Deliberate breaks: leftover max-w-[68ch], chat region renamed, sweep grep on a scratch copy — each red then restored
-- [ ] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 5.1 item-page, item-chat, team-summary-share, usage specs green; seam sweep counts recorded — SHA
+- [x] 5.2 Deliberate breaks: leftover max-w-[68ch], chat region renamed, sweep grep on a scratch copy — each red then restored — SHA
+- [x] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — SHA
 
 #### Manual
 
 - [ ] 5.4 [visual] Item detail at 1280, 1100 and 400 px, light and dark: reading surface, summary, transcript, chat states, usage meter; share page glance
 - [ ] 5.5 [reviewer] AGENTS.md § Project Structure and § Phase 2 web app match Phases 1–5; follow-ups carry Trigger lines
 - [ ] 5.6 [reviewer] (CI at ship) ci-local gate log shows the Vitest summary and ├ ◐ /items; image log shows PASS: portal / renders the landing and PASS: portal /items redirects to /login
+- [x] 5.7 Orchestrator addition (a): the four /items filter selects fill their grid column (FilterSelect w-full), checked at 1280 and 400 px — SHA
+- [x] 5.8 Orchestrator addition (b): YouTube's 120 px placeholder hides the thumbnail image and the row keeps its icon (ThumbImage, isPlaceholderThumbnail; items.spec thumbnail test red without the check) — SHA
 
 ### Phase 6: E2E — the Signal portal in the browser
 
