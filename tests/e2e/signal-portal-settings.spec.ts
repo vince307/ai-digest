@@ -104,12 +104,15 @@ test("signal-portal-settings-editor: typing marks the prompt dirty, „Cofnij zm
   const undo = card.getByRole("button", { name: "Cofnij zmiany" });
   const save = card.getByRole("button", { name: "Zapisz prompt" });
   const stored = await editor.inputValue();
-  // Hydrated once the field keeps what is typed and the undo button reacts.
+  // Both buttons are already disabled in the server HTML, so they prove nothing about hydration: retry the edit until
+  // the client marks it dirty (a fill before hydration can be lost).
   await expect(undo).toBeDisabled();
   await expect(save).toBeDisabled();
 
-  await editor.fill(`${stored}\nE2E dopisek`);
-  await expect(card).toContainText("niezapisane zmiany");
+  await expect(async () => {
+    await editor.fill(`${stored}\nE2E dopisek`);
+    await expect(card).toContainText("niezapisane zmiany", { timeout: 1000 });
+  }).toPass();
   await expect(undo).toBeEnabled();
   await expect(save).toBeEnabled();
 

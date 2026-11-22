@@ -33,6 +33,8 @@ export function ConfirmDelete({
       open={open}
       onOpenChange={(value) => {
         if (!busy) {
+          // A new opening starts without the previous success, so „Anuluj” returns the focus to the trigger.
+          if (value) succeeded.current = false;
           setOpen(value);
           setError("");
         }
