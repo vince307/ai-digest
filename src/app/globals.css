@@ -81,6 +81,56 @@
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* The public landing is always dark: its own names for the values the roles do not cover. Colour literals stay here;
+   src/app/landing/landing.css reads var(--…) only (scripts/ui-literals.test.ts). Near-duplicate prototype values are
+   merged; fidelity is judged at the visual gate. */
+:root {
+  --landing-canvas: #0c0d13;
+}
+.signal-landing {
+  --landing-mark-start: #c8b6ff;
+  --landing-mark-end: #ab8ef4;
+  --landing-highlight-mid: #d8bbf2;
+  --landing-text-soft: #c6c3d2;
+  --landing-text-dim: #aaa0ba;
+  --landing-text-faint: #928c9f;
+  --landing-text-quiet: #4e485d;
+  --landing-label: #c6b3ed;
+  --landing-line: #3b314a;
+  --landing-line-frame: #494052;
+  --landing-line-strong: #514466;
+  --landing-line-accent: #655080;
+  --landing-line-quote: #8e73b4;
+  --landing-panel: #171722;
+  --landing-panel-deep: #0f1018;
+  --landing-panel-chip: #1f1f2b;
+  --landing-panel-raised: #262033;
+  --landing-card-start: #201c2c;
+  --landing-card-end: #16151e;
+  --landing-core-start: #302641;
+  --landing-core-end: #11121a;
+  --landing-dot: #494453;
+  --landing-dot-alert: #aa7c84;
+  --landing-shadow: color-mix(in oklab, black 20%, transparent);
+  --landing-tint-accent: color-mix(in oklab, var(--accent) 7%, transparent);
+  --landing-tint-orbit: color-mix(in oklab, var(--accent) 9%, transparent);
+  --landing-tint-frame: color-mix(in oklab, var(--accent) 4%, transparent);
+  --landing-tint-glow: color-mix(in oklab, var(--accent) 12%, transparent);
+  --landing-tint-glow-soft: color-mix(in oklab, var(--accent) 8%, transparent);
+  --landing-tint-success: color-mix(in oklab, var(--success) 8%, transparent);
+  --landing-tint-input: color-mix(in oklab, var(--background) 50%, transparent);
+  --landing-line-insight: color-mix(in oklab, var(--landing-line-accent) 33%, transparent);
+  --landing-line-soft: color-mix(in oklab, var(--landing-line-strong) 44%, transparent);
+}
+html:has(.signal-landing) {
+  background-color: var(--landing-canvas);
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+html:has(.signal-landing) body {
+  background-color: var(--landing-canvas);
+}
+
 :root,
 .light,
 .dark {
