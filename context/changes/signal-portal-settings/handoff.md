@@ -1,7 +1,7 @@
 # Handoff — `signal-portal-settings` (slice non-roadmap `fix:signal-portal-settings`)
 
-Written by the `/10x-implement phase 1` step of run `2026-11-22-signal`. Phase 1 (tokens, shared props, Źródła) is
-implemented and committed; phases 2–5 remain. The next agent must not get this wrong: E2E cannot add a source, so the
+Written by the `/10x-implement phase 2` step (phase 1 notes kept in §6) of run `2026-11-22-signal`. Phases 1 (tokens, Źródła) and 2 (Ustawienia sections, filters #14) are
+implemented and committed; phases 3–5 remain. The next agent must not get this wrong: E2E cannot add a source, so the
 focus-after-delete proof lives in `portal-sources.spec.ts` (P5), and `signal-portal-settings.spec.ts` runs in project
 `settings` and must write nothing.
 
@@ -10,10 +10,10 @@ focus-after-delete proof lives in `portal-sources.spec.ts` (P5), and `signal-por
 | | |
 |---|---|
 | Branch | `feat/signal-portal-settings`, cut from `main` at `45e7dab`; P1 base commit `0784fdf` |
-| Commits | plan commits + the P1 commit 8f85a84 `feat(signal-portal-settings): Tokens, shared props and Źródła (p1)` + one docs commit (this handoff, Progress shas) |
+| Commits | plan commits, P1 8f85a84, P2 b1b2d07 `feat(signal-portal-settings): Sekcje Ustawień (p2)`, docs commits (this handoff, Progress shas) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| Progress rows remaining | 20 of 24 (`grep -c '^- \[ \]' plan.md`): 1.5 `[visual]` and P2–P5 |
+| Progress rows remaining | 17 of 24: 1.5 and 2.4 `[visual]`, P3–P5 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -33,29 +33,28 @@ focus-after-delete proof lives in `portal-sources.spec.ts` (P5), and `signal-por
 
 | Command | Result |
 |---|---|
-| `pnpm lint`, `pnpm format:check`, `tsc --noEmit` | clean (observed) |
-| Vitest | 170 files / 3215 tests (baseline 170 / 3214, +1: tokens value row) |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | ok, `portal-local: ok` |
-| full `pnpm exec playwright test` | 96 passed (baseline 96, +0), no flake seen |
-| break (a) `wide:grid-cols-[…]` in `sources/page.tsx` | `scripts/ui-literals.test.ts` red; restored |
-| break (b) `--grid-template-columns-sources` deleted | `globals-tokens.test.ts` new row red; restored |
-| break (c) trigger text „Skasuj” | `portal-sources.spec.ts` „Anuluj keeps the row…” red on `getByRole("button", { name: "Usuń" })`; restored |
-| meta-check | (a)/(b) read the real files, so they prove the code and that the utility depends on the token; (c) proves the spec guards the restyled trigger's name in the rendered page. A wrong `layout="list"` on the dashboard would stay green (texts unchanged): that look is guarded only by the visual row 1.5 |
-| dashboard unchanged | before/after `dashboard-*` PNGs differ only in seed timestamps (pixel diff: 1280 box covers the dated text; 400 px an 7x11 px area); the Źródła card markup is identical |
-| ports 3100–3103 | free after the step |
-| Visual compare | `/sources` 1280 dark vs `designs/signal/screenshots/sources-dark.jpg`: layout, kicker, h1, description, list/add split, state on the right, quiet „Usuń”, callout match; differences: no „✓ N aktywnych źródeł” pill (DESIGN-GAP, follow-up), the package's sample data/„Dane przykładowe” strip, the card title stays „Źródła” (change.md decision 3) and the add card carries production copy |
+| lint, format:check, tsc | clean (observed) |
+| Vitest | 170 files / 3215 tests (baseline 170 / 3214, +1 from P1; P2 adds none) |
+| build, smoke 3100 | ok |
+| full `pnpm exec playwright test` | 96 passed (baseline 96, +0, no flake) |
+| break (a) filters fields back on `defaultValue` | `settings-filters` red at `toHaveValue("99999")` (Received "180"); restored |
+| break (b) footer note with `role="status"` | `settings-filters` red: strict mode violation, region „Filtry” resolved to 2 status elements; restored |
+| meta-check | (a) is the real product behaviour of #14 read through the page (React resets an uncontrolled form after its action); (b) proves the one-live-region-per-card hazard is guarded. A first (a) attempt went red in `auth.setup` (login-link throttle right after the full run), so it was discarded and repeated; the valid red is the one above |
+| ports 3100-3103 | free after the step |
+| Visual | `/settings` 1280 and 400 dark inspected: index column / scroll row, kickers 01-06, footers, „Domyślny” tag, stacked buttons at 400. Not inspected: 1000 px, light, saving/error states |
 
 ## 4. Next command
 
-`/10x-implement signal-portal-settings phase 2`
+`/10x-implement signal-portal-settings phase 3`
 
 ## 5. Open
 
-- Row 1.5 `[visual]` is not ticked (reviewer/owner): not observed here: the focus after a real delete (needs P5's spec; E2E cannot add a source back), add form error state, empty list, light 1100 px was shot but not inspected.
-- DESIGN-GAP: pill „✓ N aktywnych źródeł” left out (follow-up in P4); the package's helper line under the field and „Dodaj źródło +” label are not used (spec asserts „Dodaj”).
-- Quirk: Prettier reformats `wrap-anywhere` class order; `SourceRow list` rows sit flush against the card border through `-mx-5 -mt-4 -mb-5` on the `ul`.
-- P2 first (settings sections); remaining manual rows per the earlier handoff: 2.4, 3.4 `[visual]`; 4.4, 4.5, 5.5 `[reviewer]`; 5.6 `[human]`.
-- The before/after helper scripts live in the scratchpad only (login once, reuse storageState: the login-link throttle refuses a second request within a short window).
+- `[visual]` rows 1.5 and 2.4 not ticked (reviewer/owner); 2.4 also needs 1000 px, light, error/saving states.
+- Shots: `screenshots/after/settings-{1280,400}-{light,dark}.png` (full page), `settings-1000-{light,dark}.png` (viewport only).
+- Quirk: `FormFooter` (in `settings/form-message.tsx`) is the shared footer; the recipients reset/test-mail row is not full-width-stacked at 400 beyond `*:w-full` on its forms. P3 prompt cards keep their old bodies (kickers 05/06 already set).
+- DESIGN-GAP: package draws three sections, index keeps six (comment in `page.tsx`).
+- Manual rows per the plan: 3.4 `[visual]`; 4.4, 4.5, 5.5 `[reviewer]`; 5.6 `[human]`.
+- Scratch capture setup lives only in the scratchpad (`vis2/cap.mjs`, seed `tests/e2e/support/engine-seed.ts`, sink 3103, portal 3101).
 
 ## 6. Autonomous decisions
 
@@ -64,3 +63,7 @@ focus-after-delete proof lives in `portal-sources.spec.ts` (P5), and `signal-por
 3. **`-mt-4` on the list `ul`** so the first row meets the card header rule like the package. Would change: owner wanting the gap.
 4. **Two commits** (code, then handoff + shas) because the Progress sha cannot be inside the commit it names; the step prompt's "ONE commit" is read as one code commit.
 5. **`quiet-destructive` trigger keeps the visible name „Usuń”** (no aria-label). Would change: a spec needing the source name in the button.
+6. (P2) **`FormFooter` helper** in `form-message.tsx` rather than per-form markup (five footers). Would change: nothing.
+7. (P2) **Hint texts** read „Sekundy · od … do …” / „Dni · od … do …” followed by the old sentence. Would change: owner wanting the bare package hint.
+8. (P2) **Model tag condition** is `source === "image"` (the type's word for the built-in default). Would change: nothing.
+9. (P2) **Two commits again** (code, then handoff + shas).

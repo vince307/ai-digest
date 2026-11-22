@@ -667,9 +667,9 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Automated
 
-- [x] 2.1 settings (with the #14 assertion), settings.anon, usage specs green; settings unit tests and ui-literals green — SHA
-- [x] 2.2 Deliberate breaks: filters back on defaultValue, a second role=status in the filters card — each red then restored — SHA
-- [x] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — SHA
+- [x] 2.1 settings (with the #14 assertion), settings.anon, usage specs green; settings unit tests and ui-literals green — b1b2d07
+- [x] 2.2 Deliberate breaks: filters back on defaultValue, a second role=status in the filters card — each red then restored — b1b2d07
+- [x] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — b1b2d07
 
 #### Manual
 
