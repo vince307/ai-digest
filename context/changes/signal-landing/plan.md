@@ -624,9 +624,9 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 4.1 Seam sweep greps with expected counts recorded — @@SHA@@
-- [x] 4.2 Deliberate break: old board sentence in a scratch copy → sweep grep reports it; discarded — @@SHA@@
-- [x] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — @@SHA@@
+- [x] 4.1 Seam sweep greps with expected counts recorded — 7e47315
+- [x] 4.2 Deliberate break: old board sentence in a scratch copy → sweep grep reports it; discarded — 7e47315
+- [x] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — 7e47315
 
 #### Manual
 

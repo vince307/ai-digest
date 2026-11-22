@@ -1,13 +1,13 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-implement signal-landing phase 4` step of run `2026-11-22-signal`. Phases 1-4 are committed (`7715b0b`, `167df97`, `f47f996`, Phase 4 `@@SHA@@`); Phase 5 (E2E) is untouched. The next agent must keep `designs/` paths out of `src/` and must not add a colour literal outside `globals.css`.
+Written by the `/10x-implement signal-landing phase 4` step of run `2026-11-22-signal`. Phases 1-4 are committed (`7715b0b`, `167df97`, `f47f996`, Phase 4 `7e47315`); Phase 5 (E2E) is untouched. The next agent must keep `designs/` paths out of `src/` and must not add a colour literal outside `globals.css`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-landing`, cut from `main` at `89b3b8e` |
-| Commits | Phase 1 `7715b0b`, Phase 2 `167df97`, Phase 3 `f47f996`, Phase 4 `@@SHA@@`, plus docs commits |
+| Commits | Phase 1 `7715b0b`, Phase 2 `167df97`, Phase 3 `f47f996`, Phase 4 `7e47315`, plus docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | unchanged (`plan_reviewed`) |
 | Progress rows remaining | 13 (`grep -c '^- \[ \]' plan.md`) |
