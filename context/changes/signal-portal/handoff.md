@@ -10,10 +10,10 @@ the throwaway screenshot spec is gone — do not commit one.
 | | |
 |---|---|
 | branch | `feat/signal-portal` |
-| commits | docs commits + p1 `0141de2` + p2 `843336d` + p3 `91de546` + p4 `aa951ce` + p5 (`feat(signal-portal): Szczegół materiału, czat i dokumentacja (p5)`, sha in `git log -1`) |
+| commits | docs commits + p1 `0141de2` + p2 `843336d` + p3 `91de546` + p4 `aa951ce` + p5 (`feat(signal-portal): Szczegół materiału, czat i dokumentacja (p5)`, `7a74917`) |
 | pushed / PR / merged | no / none / no |
 | `change.md` status | `in_progress` |
-| `## Progress` rows remaining | 12 (`grep -c '^- \[ \]' plan.md`: manual 1.5 1.6 2.4 3.4 3.5 4.4 4.5 5.4 5.5 5.6 + phase 6) |
+| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`: 10 manual rows + 6 phase-6 rows) |
 | working tree | clean after the p5 commit |
 
 ## 2. Artifacts
