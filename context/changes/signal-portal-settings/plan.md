@@ -698,7 +698,7 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Manual
 
-- [ ] 4.4 [reviewer] AGENTS.md § Project Structure and § Phase 2 web app match Phases 1–4; follow-ups carry Trigger lines
+- [x] 4.4 [reviewer] AGENTS.md § Project Structure and § Phase 2 web app match Phases 1–4; follow-ups carry Trigger lines — impl-review
 - [ ] 4.5 [reviewer] (CI at ship) ci-local gate log shows the Vitest summary, ├ ◐ /settings and └ ◐ /sources; image log shows PASS: portal image carries the settings track and PASS: portal /items redirects to /login
 
 ### Phase 5: E2E — Źródła, Ustawienia and the prompt editor in the browser
@@ -712,5 +712,5 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 
 #### Manual
 
-- [ ] 5.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, no network beyond the app
+- [x] 5.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, no network beyond the app — impl-review
 - [ ] 5.6 [human] Owner accepts the look of Źródła, Ustawienia and the prompt editor, the DESIGN-GAP copy and the pill left out

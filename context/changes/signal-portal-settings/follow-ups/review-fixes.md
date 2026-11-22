@@ -15,3 +15,6 @@
    2026-11-14 board, and `context/foundation/test-stack.md` § E2E does not name `tests/e2e/support/test.ts` (skills own
    those files).
    Trigger: the next `/10x-autonomous-run --setup` or `/10x-e2e-setup`.
+6. **`ConfirmDelete` trigger variant is fixed to `quiet-destructive`** (impl-review F7): every caller gets the quiet
+   „Usuń”; `RemoveSource` is the only caller today.
+   Trigger: a second caller of `ConfirmDelete` (then add a `triggerVariant` prop).
