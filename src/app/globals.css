@@ -66,7 +66,7 @@
   --warning: #f0c481;
   --destructive: #f4aaaa;
   --destructive-foreground: #14111f;
-  --shadow-card: 0 0 #0000; /* "none" in theme-values.md; an empty shadow, because Tailwind composes it with ring shadows */
+  --shadow-card: 0 0 #0000; /* "none" in the 2026-11-14 theme; an empty shadow, because Tailwind composes it with ring shadows */
   --gradient-start: #c0a6ff;
   --gradient-end: #dec0f0;
   --gradient-foreground: #211831;
@@ -202,7 +202,7 @@ html:has(.signal-landing) body {
 @theme {
   --spacing: 0.25rem;
   --spacing-sidebar: 232px;
-  /* /settings: the sticky section index (designs/DESIGN.md § Settings, 176 px) and the prompt editor's minimum height (240 px). */
+  /* /settings: the sticky section index (176 px) and the prompt editor's minimum height (240 px). */
   --spacing-section-index: 11rem;
   --spacing-editor: 15rem;
   --container-page: 1200px;

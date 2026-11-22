@@ -11,7 +11,7 @@ import { RecipientsForm } from "./recipients-form";
 import { PromptEditor } from "./prompt-editor";
 import { settingsProps } from "./settings-props";
 
-// DESIGN-GAP: the board has no settings screen. The kit's only hint (designs/DESIGN.md § Settings) is a sticky 176 px
+// DESIGN-GAP: the board has no settings screen. The kit's only hint (the kit docs) is a sticky 176 px
 // section index at 1024 px and up, labels above controls, a full-width monospace editor: the sections here are
 // Adresy digestu (G1), Filtry, Model, Pula and the two Prompty, chosen by this run (change.md DESIGN-GAP S-07 layout).
 const SECTIONS = [

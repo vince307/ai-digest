@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 
-// The Reading Desk kit's ConfirmDelete (designs/src/components/reading-desk/primitives.tsx) with copy verbatim, except:
+// The Reading Desk kit's ConfirmDelete with copy verbatim, except:
 // the dialog has no `theme` prop (the theme is a class on <html>), and `note` / a thrown Error's message are DESIGN-GAPs
 // (change.md DESIGN-GAP 10). Awaits the deletion; keeps the dialog open and shows the error on rejection.
 export function ConfirmDelete({

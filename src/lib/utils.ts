@@ -1,4 +1,4 @@
-// Copied unchanged from the Reading Desk kit (designs/src/lib/utils.ts).
+// Copied unchanged from the Reading Desk kit.
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 

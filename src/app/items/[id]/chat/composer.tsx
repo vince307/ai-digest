@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
 // DESIGN-GAP 9: the composer label „Twoje pytanie”, the list name „Propozycje pytań” and „Wyślij” are the run's proposal.
-// Verbatim from designs/docs/SCREENS.md, "Chat threads and generation".
+// Verbatim from the Reading Desk kit docs, "Chat threads and generation".
 export const STARTER_PROMPTS = [
   "Jak to zastosować w moim stacku (Node/React, Heroku)?",
   "Porównaj z tym, co robimy teraz",

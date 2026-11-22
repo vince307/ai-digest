@@ -1,16 +1,16 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-implement signal-landing phase 3` step of run `2026-11-22-signal`. Phases 1-3 are committed (`7715b0b`, `167df97`, `f47f996`); Phases 4-5 are untouched. The next agent must keep `designs/` paths out of `src/` and must not add a colour literal outside `globals.css`.
+Written by the `/10x-implement signal-landing phase 4` step of run `2026-11-22-signal`. Phases 1-4 are committed (`7715b0b`, `167df97`, `f47f996`, Phase 4 `@@SHA@@`); Phase 5 (E2E) is untouched. The next agent must keep `designs/` paths out of `src/` and must not add a colour literal outside `globals.css`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/signal-landing`, cut from `main` at `89b3b8e` |
-| Commits | Phase 1 `7715b0b`, Phase 2 `167df97`, Phase 3 `f47f996`, plus docs commits |
+| Commits | Phase 1 `7715b0b`, Phase 2 `167df97`, Phase 3 `f47f996`, Phase 4 `@@SHA@@`, plus docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | unchanged (`plan_reviewed`) |
-| Progress rows remaining | 16 (`grep -c '^- \[ \]' plan.md`) |
+| Progress rows remaining | 13 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -22,31 +22,31 @@ Written by the `/10x-implement signal-landing phase 3` step of run `2026-11-22-s
 | `src/app/landing/page.tsx`, `landing-header.tsx`, `hero.tsx`, `product-preview.tsx` (client), `preview-examples.ts`, `topics.tsx`, `workflow.tsx`, `deep-dive.tsx`, `newsletter.tsx`, `landing-footer.tsx`, `landing-mark.tsx` | The landing components (research § 2 tree) |
 | `src/app/landing/landing-imports.test.ts` | `ALLOWED` shrunk to `next/link`, `next`, `react` |
 | `tests/e2e/portal-landing.anon.spec.ts`, `auth.setup.ts`, `run-and-source-status.anon.spec.ts`, `portal-boundary.anon.spec.ts` | h1 assertions now `Mniej szumu. Więcej konkretów.`; login click via `banner` link „Zaloguj” exact |
-| `$TMPDIR` scratch screenshots | `.../scratchpad/p3/desktop.png` (1440), `mobile.png` (390), `nl.png` |
+| `AGENTS.md` | Phase 2 UI rule names the Signal decision; `designs/` rule: `designs/signal/` current local-only source; landing sentence describes the Signal files and guards; views rule scans landing `.css` |
+| `context/changes/signal-landing/follow-ups/review-fixes.md` | Six entries with `Trigger:` lines |
+| `src/**` comments | Ten `designs/...` provenance comments (older changes) reworded to name no path; globals.css `theme-values.md` comment reworded |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | lint + format:check, typecheck | OK |
-| Vitest full | 167 files / 3185 tests (baseline 164 / 3168; delta vs Phase 2: 0 files, 0 tests) |
-| build + smoke 3100 | OK (`PASS: / renders the landing`) |
-| Full e2e | 80 passed (baseline 80, no flake) |
-| `curl /` logged out | `>Zaloguj<` 1, `href="/login"` 1, exact mailto href 1, `<fieldset disabled="">`, `localStorage.setItem` 0; `grep -rn localStorage src/app/landing` 0 |
-| Deliberate breaks | (a) bare `Zaloguj ` text node: real build + `portal-local.sh smoke 3100` -> `FAIL: GET / does not render >Zaloguj<`, restored, rebuilt, green; (b) `h2 {}` in landing.css -> `expected [ 'h2' ] to deeply equal []`; (c) `import "../session"` in hero.tsx -> imports row red; all restored. Meta-check: (a) goes through the real server HTML |
-| Visual (self) | Playwright on 3101 with scratch root: 1440 and 390 match the package screenshots section by section; scrollWidth == clientWidth both; ArrowRight/End move tab focus and selection; stored `light` still paints `rgb(12, 13, 19)`. Found and fixed `form > .email-row` (the fieldset wrapper broke it) -> `form .email-row` |
-| Ports 3100-3103 | free |
+| Vitest full | 167 files / 3185 tests (baseline 164 / 3168; delta vs Phase 3: 0 / 0) |
+| build + smoke 3100 | OK; port 3100 free after |
+| Full e2e | skipped (`Full e2e in phase gate: no`); Phase 3 had 80 passed |
+| Seam sweep (counts) | `designs/` in `src/` 0 (was 10 comment hits, reworded); `theme-values` in globals.css 0; old board sentence in AGENTS.md 0; `nextTab` definitions 1; localStorage/fetch(/action= in `src/app/landing` 0; colour literals in landing 0; „AI Digest” h1 assertions in tests/e2e 0; `ALLOWED` = `next/link`, `next`, `react`, each imported by a landing file |
+| Deliberate break | old „UI values come from the owner's decision of 2026-11-14” sentence appended to a scratch copy: sweep reports `old-board-sentence: 1`; real AGENTS.md 0; scratch discarded. Meta-check: the grep string is the sentence it guards, so it proves the pattern, not that nobody re-adds it elsewhere |
 
 ## 4. Next command
 
-`/10x-implement signal-landing phase 4`
+`/10x-e2e signal-landing phase 5`
 
 ## 5. Open
 
 - Manual rows (human checklist): 1.5 `[visual]`, 1.6 `[human]`, 2.4 `[reviewer]`, 3.5 `[visual]` (matrix: each preview tab, focus on nav link/tab/skip link, reduced motion — I checked sizes, overflow, tab keys and stored light only), 3.6 `[human]` (copy: Zaloguj, beta label, wkrótce note, static examples), 3.7 `[reviewer]`, 4.4, 5.5 `[reviewer]`, 4.5 `[reviewer] (CI at ship)`.
 - DESIGN-GAP: `src/app/landing/newsletter.tsx` `Newsletter` note wording (ours, owner decision 2026-11-22). The mailto address is the owner-approved public contact.
 - Landing differences from the package, all on purpose: login label „Zaloguj”, beta label „Napisz w sprawie testów ↗”, no JS status elements, `--landing-panel-chip` `#1f1f2b` merges `#1a1722`/`#242431`.
-- Phase 4 follow-ups to record in `follow-ups/review-fixes.md` as the plan lists.
+- Manual rows 4.4 `[reviewer]`, 4.5 `[reviewer]` (CI at ship) left.
 - Sandbox notes: `tsx`, `vitest`, servers, `lsof` need the sandbox disabled.
 
 ## 6. Autonomous decisions
@@ -65,3 +65,4 @@ Written by the `/10x-implement signal-landing phase 3` step of run `2026-11-22-s
    module graph; tab rule `tabs.ts` is production code with no imports. Commit message taken as proposed. Rows 2.4
    `[reviewer]` left. Driver stays `tdd`.
 7. Phase 3 decisions: delegation not used (implemented in context); stylesheet generated by a one-off script from the package CSS (not committed) and prettier-formatted; commit message taken as proposed; rows 3.5-3.7 left to visual/human/reviewer. Driver stays `impl`.
+8. Phase 4 decisions: also reworded the old `designs/...` provenance comments in ten view/ui files (comment-only; the plan's sweep says no `designs/` path under `src/`); no unused code of the old landing was found (the old landing files were replaced in Phase 3); commit message taken as proposed; delegation not used.

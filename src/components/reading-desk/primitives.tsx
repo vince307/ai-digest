@@ -1,5 +1,5 @@
-// `EmptyState`, `LoadingState`, `FilterSelect` and `SourceAvatar` started as copies of the Reading Desk kit
-// (designs/src/components/reading-desk/primitives.tsx); `Card` and `StatTile` come from the owner's 2026-11-14 board
+// `EmptyState`, `LoadingState`, `FilterSelect` and `SourceAvatar` started as copies of the Reading Desk kit;
+// `Card` and `StatTile` come from the owner's 2026-11-14 board
 // (portal-theme-refresh). The kit's `SourceAvatar` is a client component only to swap a broken image for initials; the
 // portal has no source images, so this copy shows initials and stays a server component (no `src` prop).
 // `EmptyState` and `LoadingState` draw no rule of their own: a `Card` frames them (no double rules where blocks meet).
