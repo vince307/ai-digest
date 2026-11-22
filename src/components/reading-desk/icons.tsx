@@ -1,4 +1,4 @@
-// Inline copies of lucide shapes the item views and the app shell use (video, file-text, play, align-left, minus,
+// Inline copies of lucide shapes the item views and the app shell use (video, file-text, play, align-left, minus, check, x-circle,
 // alert-triangle, layout-grid, log-out, sun, moon): the kit uses `lucide-react`, which the portal does not depend on.
 // Decorative: the meaning is always also in words. No imports from `src/core/`: the theme toggle (a client component)
 // imports this module.
@@ -98,5 +98,33 @@ export const ListIcon = (p: P) => (
 export const SlidersIcon = (p: P) => (
   <Icon {...p}>
     <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
+  </Icon>
+);
+export const CheckIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M20 6 9 17l-5-5" />
+  </Icon>
+);
+export const XCircleIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="m15 9-6 6M9 9l6 6" />
+  </Icon>
+);
+
+export const SparklesIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" />
+  </Icon>
+);
+export const SearchIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="8" />
+    <path d="m21 21-4.3-4.3" />
+  </Icon>
+);
+export const XIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M18 6 6 18M6 6l12 12" />
   </Icon>
 );

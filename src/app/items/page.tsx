@@ -76,9 +76,11 @@ async function ItemList({ searchParams }: { searchParams: SearchParams }) {
           <h2 id={`week-${g.week ?? "none"}`} className="mb-2 text-small font-semibold text-text-muted">
             {weekHeading(g.week)}
           </h2>
-          {g.rows.map((row) => (
-            <ItemRow key={row.id} item={row} />
-          ))}
+          <div className="overflow-hidden rounded-md border">
+            {g.rows.map((row) => (
+              <ItemRow key={row.id} item={row} />
+            ))}
+          </div>
         </section>
       ))}
       <Pager query={query} page={list.page} pages={list.pages} />

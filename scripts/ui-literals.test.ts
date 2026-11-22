@@ -22,25 +22,7 @@ const PATTERNS: RegExp[] = [
 ];
 
 // Known literals, each with its reason. A stale entry fails the test too.
-const EXCEPTIONS: { file: string; match: string; reason: string }[] = [
-  ...["min-h-[76px]", "grid-cols-[80px_minmax(0,1fr)]", "grid-cols-[80px_minmax(0,1fr)_180px]", "h-[45px]"].map(
-    (match) => ({
-      file: "src/components/reading-desk/item-row.tsx",
-      match,
-      reason: "item row grid and thumbnail box; redrawn by the Materiały change",
-    }),
-  ),
-  {
-    file: "src/components/reading-desk/app-shell.tsx",
-    match: "grid-cols-[minmax(0,1fr)_auto]",
-    reason: "mobile top bar grid template; no length or colour, no utility equivalent",
-  },
-  ...["src/app/items/[id]/item-detail.tsx", "src/components/reading-desk/primitives.tsx"].map((file) => ({
-    file,
-    match: "max-w-[68ch]",
-    reason: "reading measure for prose; follow-up: publish it as a container token",
-  })),
-];
+const EXCEPTIONS: { file: string; match: string; reason: string }[] = [];
 
 /** Colour patterns only: the Tailwind-class and bracket patterns are TSX-specific. */
 const CSS_PATTERNS: RegExp[] = PATTERNS.slice(0, 2);

@@ -14,9 +14,10 @@ export function LandingHeader() {
         <a href="#podglad">Zajrzyj do środka</a>
       </nav>
       {/* The label is its own element: the smoke scripts read >Zaloguj< from the server HTML. */}
-      <Link className="login" href="/login">
+      {/* A plain anchor on purpose: a client navigation to /login would keep the landing's canvas rule in the document. */}
+      <a className="login" href="/login">
         <span>Zaloguj</span> <span aria-hidden="true">↗</span>
-      </Link>
+      </a>
     </header>
   );
 }

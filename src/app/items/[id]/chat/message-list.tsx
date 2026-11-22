@@ -28,13 +28,13 @@ export function MessageList({
         const earlier = turn.answers.slice(0, -1);
         return (
           <li key={turn.id} className="space-y-3">
-            <div>
+            <div className="rounded-md bg-watch-background px-4 py-3">
               <p className="text-small font-semibold text-text-muted">Ty</p>
               <p className="wrap-anywhere whitespace-pre-wrap">{turn.question}</p>
             </div>
             {current && (
               <div>
-                <p className="text-small font-semibold text-text-muted">Claude</p>
+                <p className="font-mono text-mono font-semibold text-accent">Claude</p>
                 <Answer answer={current} />
                 {/* DESIGN-GAP 9: SCREENS.md says “Regenerate”; „Wygeneruj ponownie” is the run's wording. */}
                 {onRegenerate && index === turns.length - 1 && current.status !== "streaming" && (

@@ -1,11 +1,8 @@
 // No server import and no "use client": the sidebar (server) and the login forms (client) both render it.
-/** The brand mark: the accent tile with the digest glyph. */
+/** The brand mark: the Signal gradient tile with the digest glyph. */
 export function BrandMark() {
   return (
-    <span
-      aria-hidden="true"
-      className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"
-    >
+    <span aria-hidden="true" className="signal-primary flex size-8 shrink-0 items-center justify-center rounded-lg">
       <svg
         viewBox="0 0 24 24"
         className="size-4.5"

@@ -1,17 +1,6 @@
 import Link from "next/link";
 import type { ItemQuery } from "../../core/status/item-query";
-
-function href(query: ItemQuery, page: number): string {
-  const p = new URLSearchParams();
-  if (query.q) p.set("q", query.q);
-  if (query.source) p.set("source", query.source);
-  if (query.verdict) p.set("verdict", query.verdict);
-  if (query.week) p.set("week", query.week);
-  if (query.tag) p.set("tag", query.tag);
-  if (page > 1) p.set("page", String(page));
-  const s = p.toString();
-  return s ? `/items?${s}` : "/items";
-}
+import { itemsHref } from "./query-links";
 
 const LINK = "inline-flex min-h-11 items-center text-small underline underline-offset-4";
 
@@ -22,7 +11,7 @@ export function Pager({ query, page, pages }: { query: ItemQuery; page: number; 
   return (
     <nav aria-label="Strony listy" className="mt-8 flex items-center justify-between gap-4 border-t pt-4">
       {page > 1 ? (
-        <Link href={href(query, page - 1)} rel="prev" className={LINK}>
+        <Link href={itemsHref(query, { page: page - 1 })} rel="prev" className={LINK}>
           Nowsze
         </Link>
       ) : (
@@ -32,7 +21,7 @@ export function Pager({ query, page, pages }: { query: ItemQuery; page: number; 
         Strona {page} z {pages}
       </p>
       {page < pages ? (
-        <Link href={href(query, page + 1)} rel="next" className={LINK}>
+        <Link href={itemsHref(query, { page: page + 1 })} rel="next" className={LINK}>
           Starsze
         </Link>
       ) : (

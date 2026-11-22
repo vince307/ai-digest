@@ -41,11 +41,11 @@ async function Detail({
   const { thread } = await searchParams;
   const chat = chatProps(process.env, id, threadParam(thread), result.item, now);
   return (
-    <div className="flex flex-col gap-8 xl:flex-row xl:items-start">
+    <div className="flex flex-col gap-8 wide:flex-row wide:items-start">
       <div className="min-w-0 flex-1">
         <ItemDetailView item={result.item} />
       </div>
-      <div className="w-full xl:max-w-chat xl:shrink-0">
+      <div className="w-full wide:max-w-chat wide:shrink-0">
         <ChatPane {...chat} />
       </div>
     </div>

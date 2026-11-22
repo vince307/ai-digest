@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { SourceAvatar } from "@/components/reading-desk/primitives";
-import { AlertTriangle, CheckIcon, XCircle } from "@/app/dashboard/icons";
+import { AlertTriangleIcon, CheckIcon, XCircleIcon } from "@/components/reading-desk/icons";
 import type { SourceState, SourceStateWord } from "../../core/status/dashboard";
 import { formatWarsaw } from "../../core/status/format";
 
@@ -9,9 +9,9 @@ import { formatWarsaw } from "../../core/status/format";
 // the /sources page.
 const WORD: Record<SourceStateWord, { word: string; Icon: typeof CheckIcon; tone: string }> = {
   ok: { word: "OK", Icon: CheckIcon, tone: "text-success" },
-  failed: { word: "Błąd", Icon: XCircle, tone: "text-destructive" },
-  empty: { word: "Brak wpisów", Icon: AlertTriangle, tone: "text-warning" },
-  never: { word: "Jeszcze nie sprawdzono", Icon: AlertTriangle, tone: "text-text-muted" },
+  failed: { word: "Błąd", Icon: XCircleIcon, tone: "text-destructive" },
+  empty: { word: "Brak wpisów", Icon: AlertTriangleIcon, tone: "text-warning" },
+  never: { word: "Jeszcze nie sprawdzono", Icon: AlertTriangleIcon, tone: "text-text-muted" },
 };
 
 /** `hideState`: the engine database cannot be read, so no state word is shown. `action` is a trailing control. */
@@ -27,7 +27,7 @@ export function SourceRow({
   const { word, Icon, tone } = WORD[s.state];
   // The row's text wraps in its own column, so a trailing action keeps one place (right, centred) on every row.
   return (
-    <li className="flex min-h-12 items-center gap-3 py-2">
+    <li className="flex min-h-11 items-center gap-3 py-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <SourceAvatar name={s.label} />
         <span className="font-semibold break-all">{s.label}</span>

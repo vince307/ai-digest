@@ -10,7 +10,7 @@ export function TagChip({ children, className, ...props }: TagChipProps) {
       {...props}
       data-slot="tag-chip"
       className={cn(
-        "inline-flex min-h-7 max-w-full items-center rounded-md border border-border px-2 py-1 text-small [overflow-wrap:anywhere] text-text-muted",
+        "inline-flex min-h-7 max-w-full items-center rounded-sm border border-border px-2 py-1 text-small [overflow-wrap:anywhere] text-text-muted",
         className,
       )}
     >

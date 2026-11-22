@@ -10,7 +10,7 @@
   color-scheme: light;
   --background: #f5f3f8;
   --sidebar: #faf8fc;
-  --nav-active: #edeafa;
+  --nav-active: #eee5fc;
   --nav-active-foreground: #7250ad;
   --surface: #ffffff;
   --surface-raised: #eeebf3;
@@ -32,6 +32,7 @@
   --destructive: #a83040;
   --destructive-foreground: #ffffff;
   --shadow-card: 0 1px 2px rgba(28, 27, 43, 0.06), 0 4px 16px rgba(28, 27, 43, 0.04);
+  --shadow-dialog: 0 16px 50px #36234508;
   --gradient-start: #c0a6ff;
   --gradient-end: #dec0f0;
   --gradient-foreground: #211831;
@@ -45,12 +46,12 @@
   color-scheme: dark;
   --background: #0c0d13;
   --sidebar: #101119;
-  --nav-active: #1c1e2c;
-  --nav-active-foreground: #f0eef8;
+  --nav-active: #312640;
+  --nav-active-foreground: #c0a9ff;
   --surface: #14151f;
   --surface-raised: #1c1e2c;
   --border: #2a2b3b;
-  --border-strong: #655b77;
+  --border-strong: #6f6585; /* F2: 3.35:1 on --surface (was #655b77, 2.87:1); owner accepts at the P1 human row */
   --text: #f0eef8;
   --text-muted: #aba9bd;
   --text-faint: #aba9bd;
@@ -67,6 +68,7 @@
   --destructive: #f4aaaa;
   --destructive-foreground: #14111f;
   --shadow-card: 0 0 #0000; /* "none" in the 2026-11-14 theme; an empty shadow, because Tailwind composes it with ring shadows */
+  --shadow-dialog: 0 16px 50px #00000018;
   --gradient-start: #c0a6ff;
   --gradient-end: #dec0f0;
   --gradient-foreground: #211831;
@@ -191,17 +193,23 @@ html:has(.signal-landing) body {
   --font-sans: "Inter", system-ui, sans-serif;
   --font-display: "Space Grotesk", "Inter", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
-  --radius-sm: var(--radius);
+  --radius-sm: 6px;
   --radius-md: var(--radius);
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
   --radius-2xl: 1rem;
   --shadow-card: var(--shadow-card);
+  --shadow-dialog: var(--shadow-dialog);
 }
 
 @theme {
   --spacing: 0.25rem;
-  --spacing-sidebar: 232px;
+  --spacing-sidebar: 224px;
+  --spacing-sidebar-narrow: 190px;
+  /* Signal breakpoints: 540 (narrow), 800 (nav: sidebar becomes the top bar), 1150 (wide: two columns, full sidebar). */
+  --breakpoint-narrow: 33.75rem;
+  --breakpoint-nav: 50rem;
+  --breakpoint-wide: 71.875rem;
   /* /settings: the sticky section index (176 px) and the prompt editor's minimum height (240 px). */
   --spacing-section-index: 11rem;
   --spacing-editor: 15rem;
