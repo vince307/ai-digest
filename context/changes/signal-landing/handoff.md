@@ -1,6 +1,6 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the visual-gate step of run `2026-11-22-signal`. `VISUAL: PASS`; no code changed, rows 1.5 and 3.5 ticked, 45 screenshots committed. The next agent must not miss that F2 (dark input border 2.87:1) and the colour shift are shown, not decided: rows 1.6 and 3.6 stay `[human]` for the owner.
+Final pre-merge state, written by the archive + PR step of run `2026-11-22-signal` (after the visual gate: `VISUAL: PASS`, 45 screenshots). The change is archived and shipped as a PR; CI, merge, deploy and verify are the orchestrator's and are recorded in `context/runs/2026-11-22-signal/run-log.md`. F2 (dark input border 2.87:1) and the colour shift are shown, not decided: rows 1.6 and 3.6 stay `[human]` for the owner (post-merge checklist, listed in the PR).
 
 ## 1. State
 
@@ -8,8 +8,8 @@ Written by the visual-gate step of run `2026-11-22-signal`. `VISUAL: PASS`; no c
 |---|---|
 | Branch | `feat/signal-landing`, cut from `main` at `89b3b8e` |
 | Commits | phases `79e6d9e`, `49ac9bb`, `0413cc7`, `acc283b`, `65f1fdd`; review fix `dde1be9`; docs commits incl. `e9580d4`; plus this `docs(signal-landing): bramka wizualna` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` (unchanged) |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-22-signal/run-log.md |
+| `change.md` status | `impl_reviewed` → `archived` by `/10x-archive` right after this commit |
 | Progress rows remaining | 3 (`grep -c '^- \[ \]' plan.md`): 1.6 `[human]`, 3.6 `[human]`, 4.5 `[reviewer] (CI at ship)` |
 | Working tree | clean after the commit |
 
@@ -42,7 +42,7 @@ Observed in this step on `e9580d4`.
 
 ## 4. Next command
 
-/10x-archive signal-landing
+none — shipped
 
 ## 5. Open
 
