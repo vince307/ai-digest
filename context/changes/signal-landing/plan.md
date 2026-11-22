@@ -597,9 +597,9 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 2.1 New guard and nextTab rows written first, seen red, green after
-- [ ] 2.2 Deliberate breaks: probe.css hex, probe.css unscoped body, probe.tsx importing @/core — each red then restored
-- [ ] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free
+- [x] 2.1 New guard and nextTab rows written first, seen red, green after — 167df97
+- [x] 2.2 Deliberate breaks: probe.css hex, probe.css unscoped body, probe.tsx importing @/core — each red then restored — 167df97
+- [x] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green (E2E skipped); port free — 167df97
 
 #### Manual
 

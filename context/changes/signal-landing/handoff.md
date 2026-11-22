@@ -1,7 +1,6 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-implement signal-landing phase 1` step of run `2026-11-22-signal`. Phase 1 (Signal values on the
-existing role names) is committed at `7715b0b`; Phases 2-5 are untouched. The next agent must not take the adapter's
+Written by the `/10x-implement signal-landing phase 1` step of run `2026-11-22-signal`. Phase 1 is committed at `7715b0b`, Phase 2 (guards) at `167df97`; Phases 3-5 are untouched. The next agent must not take the adapter's
 `--accent`/`--muted`/radius values (research § 1 „Rejected”) and must keep `designs/` paths out of `src/`.
 
 ## 1. State
@@ -12,33 +11,29 @@ existing role names) is committed at `7715b0b`; Phases 2-5 are untouched. The ne
 | Commits | 5 on top of `89b3b8e` plus the Phase 1 commit `7715b0b` and one docs commit (progress rows + this handoff) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | unchanged (`plan_reviewed`) |
-| Progress rows remaining | 23 (`grep -c '^- \[ \]' plan.md`) |
+| Progress rows remaining | 20 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/globals.css` | Signal values on the existing role names (both themes), seven new theme-aware names, `--motion-fast`/`--motion-ease` on `:root` (used by `.panel-reveal`), `--container-reading`, classes `.signal-primary`/`.signal-feature`/`.signal-heading`, new header comment (no `designs/` path) |
-| `src/app/globals-tokens.test.ts` | light/dark custom-property parity, the seven new names in both, motion tokens once on `:root` and used by `.panel-reveal` |
-| `context/changes/signal-landing/screenshots/before/` | six PNGs `<overview|items|settings>-<light|dark>.png`, 1280 px, taken on base commit `cfd6017` before the first edit |
-| `context/changes/signal-landing/plan.md` | Progress rows 1.1-1.4 ticked with sha |
-| `context/changes/signal-landing/handoff.md` | this file |
+| `src/app/landing/landing-imports.test.ts` | `violations(roots, landingDir)`: relative imports allowed only when they resolve inside the landing dir (`.css` resolves), transitive scan kept; 3 fixture rows |
+| `scripts/ui-literals.test.ts` | `scanText` + CSS scan of `src/app/**/*.css` (not globals/fonts), 2 rows |
+| `src/app/landing/landing-css.test.ts` | `unscopedSelectors` (exported from the test file, per plan) + real-files row |
+| `src/app/landing/tabs.ts`, `tabs.test.ts` | `nextTab` and its rows |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/signal-landing` |
-| Before shots | taken on base `cfd6017` via a scratch engine root (`tests/e2e/support/engine-seed.ts` pattern), SMTP sink on 3103, portal on 3101, a Playwright script (login through the UI); servers stopped |
-| `vitest run src/app/globals-tokens.test.ts scripts/ui-literals.test.ts` | 5 passed; `ui-literals.test.ts` unchanged and green |
-| Deliberate break | deleted `--gradient-start` from the `.dark` block: 2 of 3 rows red (parity row `expected ['--gradient-start'] to deeply equal []`, and the new-names row); restored, 3/3 green. Meta-check: the rows read the real `globals.css`, and the third row stayed green as it should (it does not touch that name), so the break proves the parity guard on the file itself |
-| lint + format:check | OK |
-| typecheck (`next typegen` + `tsc --noEmit`) | OK |
-| Vitest full | 165 files / 3171 tests (baseline 164 / 3168, +1 file, +3 tests) |
-| `pnpm build` + `scripts/portal-local.sh smoke 3100` | OK (`PASS: / renders the landing` …) |
-| Full `pnpm exec playwright test` | 80 passed (baseline 80, +0); no flake this time |
-| Ports 3100-3103 | free after every server stopped |
+| RED | stubs first for `nextTab`/`unscopedSelectors`: 8 rows red on assertions (e.g. `expected [ 'stub' ] to deeply equal [ 'body' ]`, `expected -1 to be 1`); the imports sibling row red on the old `violations`: `AssertionError: expected [ …(2) ] to deeply equal []` |
+| Deliberate breaks | `probe.css` hex -> ui-literals red; `probe.css` `body {}` -> landing-css red (`expected [ 'body' ] to deeply equal []`); `probe.tsx` importing `@/core/portal/gate` -> landing-imports red; each restored, green. Meta-check: each break trips exactly the guard it targets |
+| lint + format:check, typecheck | OK |
+| Vitest full | 167 files / 3185 tests (baseline 164 / 3168; after p1 165 / 3171; delta +2 files, +14 tests) |
+| build + smoke 3100 | OK |
+| Full e2e | skipped (phase says `Full e2e in phase gate: no`) |
+| Ports 3100, 3102, 3103 | free |
 
 ## 4. Next command
 
@@ -68,3 +63,6 @@ existing role names) is committed at `7715b0b`; Phases 2-5 are untouched. The ne
    `\n}`, which spans the enclosing `@layer components` — loose but it still fails if the var reference disappears.
    Would change: a second `.panel-reveal` rule appearing.
 5. Commit message taken as proposed (contract rule 1); the sha suffixes and handoff are in a follow-up docs commit.
+6. Phase 2 decisions: `unscopedSelectors` lives in `landing-css.test.ts` (plan) so no extra non-test file enters the landing's
+   module graph; tab rule `tabs.ts` is production code with no imports. Commit message taken as proposed. Rows 2.4
+   `[reviewer]` left. Driver stays `tdd`.
