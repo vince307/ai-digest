@@ -1,6 +1,6 @@
 # Handoff — `signal-landing` (slice non-roadmap, `fix:signal-landing`)
 
-Written by the `/10x-implement signal-landing phase 1` step of run `2026-11-22-signal`. Phase 1 is committed at `7715b0b`, Phase 2 (guards) at `167df97`; Phases 3-5 are untouched. The next agent must not take the adapter's
+Written by the `/10x-tdd signal-landing phase 2` step of run `2026-11-22-signal`. Phase 1 is committed at `7715b0b`, Phase 2 (guards) at `167df97`; Phases 3-5 are untouched. The next agent must not take the adapter's
 `--accent`/`--muted`/radius values (research § 1 „Rejected”) and must keep `designs/` paths out of `src/`.
 
 ## 1. State
@@ -37,7 +37,7 @@ Written by the `/10x-implement signal-landing phase 1` step of run `2026-11-22-s
 
 ## 4. Next command
 
-`/10x-tdd signal-landing phase 2`
+`/10x-implement signal-landing phase 3`
 
 ## 5. Open
 
