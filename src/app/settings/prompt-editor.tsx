@@ -126,7 +126,8 @@ export function PromptEditor({ view }: { view: PromptView }) {
         <input type="hidden" name="kind" value={kind} />
         <FormMessage state={resetState} className="text-small" />
       </form>
-      <div className="grid gap-5 nav:grid-cols-2">
+      {/* items-start: an open block grows alone, its closed neighbour keeps its own height. */}
+      <div className="grid items-start gap-5 nav:grid-cols-2">
         <details className="rounded-sm border p-4 text-small">
           <summary className="cursor-pointer">
             Wersje promptu{" "}
