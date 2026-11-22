@@ -711,7 +711,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Manual
 
-- [ ] 1.5 [visual] Sidebar at 1280/1000/700 px and top bar at 400 px, light and dark; Wyloguj visible at 400; skip link; F2 border visible; /sources and /settings glance
+- [x] 1.5 [visual] Sidebar at 1280/1000/700 px and top bar at 400 px, light and dark; Wyloguj visible at 400; skip link; F2 border visible; /sources and /settings glance — visual gate 6afe7d7 (sidebar labels fixed)
 - [ ] 1.6 [human] Owner accepts F2 (.dark --border-strong #655b77 → #6f6585)
 
 ### Phase 2: Pure helpers for the views
@@ -736,7 +736,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Manual
 
-- [ ] 3.4 [visual] Przegląd at 1280 and 400 px, light and dark: gradient block (+0 state), metric strip, run lines, queue counters, sources, manual-run and usage panels, busy/unavailable
+- [x] 3.4 [visual] Przegląd at 1280 and 400 px, light and dark: gradient block (+0 state), metric strip, run lines, queue counters, sources, manual-run and usage panels, busy/unavailable — visual gate 6afe7d7 (busy not reachable without a write lock: unavailable shown, busy code-reviewed)
 - [ ] 3.5 [human] Owner accepts the 0-watch neutral line and the Aktywne źródła label
 
 ### Phase 4: Materiały
@@ -749,7 +749,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Manual
 
-- [ ] 4.4 [visual] Materiały at 1280 and 400 px, light and dark: panel, filters open/closed at 400, chips, thumbnails and fallback, tldr clamp, state lines, blog row, empty/error/loading, long titles
+- [x] 4.4 [visual] Materiały at 1280 and 400 px, light and dark: panel, filters open/closed at 400, chips, thumbnails and fallback, tldr clamp, state lines, blog row, empty/error/loading, long titles — visual gate 6afe7d7 (loading state not captured: streams for milliseconds locally)
 - [ ] 4.5 [human] Owner accepts the thumbnails decision (i.ytimg.com requests from the browser, no referrer)
 - [x] 4.6 Orchestrator addition: desktop AppShell sidebar fills the full page height (nav column stretches, content sticky h-dvh); / and /items checked at 1280 on long pages, <=800 px top nav unchanged — aa951ce
 
@@ -763,7 +763,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Manual
 
-- [ ] 5.4 [visual] Item detail at 1280, 1100 and 400 px, light and dark: reading surface, summary, transcript, chat states, usage meter; share page glance
+- [x] 5.4 [visual] Item detail at 1280, 1100 and 400 px, light and dark: reading surface, summary, transcript, chat states, usage meter; share page glance — visual gate 6afe7d7
 - [x] 5.5 [reviewer] AGENTS.md § Project Structure and § Phase 2 web app match Phases 1–5; follow-ups carry Trigger lines — impl-review b185faa
 - [ ] 5.6 [reviewer] (CI at ship) ci-local gate log shows the Vitest summary and ├ ◐ /items; image log shows PASS: portal / renders the landing and PASS: portal /items redirects to /login
 - [x] 5.7 Orchestrator addition (a): the four /items filter selects fill their grid column (FilterSelect w-full), checked at 1280 and 400 px — 7a74917
