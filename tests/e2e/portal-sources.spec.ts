@@ -103,6 +103,8 @@ test("portal-sources: a confirmed removal leaves /sources and the dashboard, lan
   await row.getByRole("button", { name: "Usuń" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Usuń bezpowrotnie" }).click();
   await expect(page.getByRole("alertdialog")).toBeHidden();
+  // The row is gone with its button: the focus goes to the list heading, not to <body>.
+  await expect(page.getByRole("heading", { name: "Źródła", level: 2 })).toBeFocused();
   await expect(rows(page).filter({ hasText: host(SEED_SOURCES.removable) })).toHaveCount(0);
   await expect(rows(page).filter({ hasText: SEED_SOURCES.steady })).toBeVisible();
 
