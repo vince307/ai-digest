@@ -87,12 +87,17 @@ export function RecipientsForm({ view }: { view: RecipientsView }) {
             resetAction(data);
           }}
         >
-          <Button type="submit" variant="outline" disabled={resetting || view.source === "server"} className="min-h-11">
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={resetting || view.source === "server"}
+            className="min-h-11 max-narrow:w-full"
+          >
             {resetting ? "Przywracanie…" : "Przywróć adres z serwera"}
           </Button>
         </form>
         <form action={testAction}>
-          <Button type="submit" variant="secondary" disabled={testing || dirty} className="min-h-11">
+          <Button type="submit" variant="secondary" disabled={testing || dirty} className="min-h-11 max-narrow:w-full">
             {testing ? "Wysyłanie…" : "Wyślij mail testowy"}
           </Button>
         </form>
