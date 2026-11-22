@@ -718,9 +718,9 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Automated
 
-- [ ] 2.1 New rows written first, seen red, green after; pager.tsx has no local URL builder
-- [ ] 2.2 Deliberate breaks: itemsHref param order, post- refusal, plural of 12 — each red then restored
-- [ ] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 2.1 New rows written first, seen red, green after; pager.tsx has no local URL builder
+- [x] 2.2 Deliberate breaks: itemsHref param order, post- refusal, plural of 12 — each red then restored
+- [x] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
 
 #### Manual
 
