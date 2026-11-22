@@ -1,6 +1,6 @@
 # Handoff — `signal-portal` (slice fix:signal-portal)
 
-Written by the visual-gate step (run `2026-11-22-signal`). Verdict `VISUAL: PASS`; one real defect fixed (`6afe7d7`,
+Written by the visual-gate step (run `2026-11-22-signal`); §1 and §4 updated by the archive + PR step (final pre-merge state). Verdict `VISUAL: PASS`; one real defect fixed (`6afe7d7`,
 sidebar labels wrapping at 190 px). The next agent must not get wrong: the five open rows are owner/CI rows, not
 work — `/10x-archive` carries them; full E2E is 96 (baseline 90 + 6).
 
@@ -10,7 +10,7 @@ work — `/10x-archive` carries them; full E2E is 96 (baseline 90 + 6).
 |---|---|
 | branch | `feat/signal-portal`, cut from `main` at `b9bfae7` |
 | commits | `bd2edcd`…`da26430` (docs, p1–p6, review fixes, impl-review) + `6afe7d7` `fix(signal-portal): etykiety paska bocznego w jednej linii przy 190 px` + this docs commit `docs(signal-portal): bramka wizualna` |
-| pushed / PR / merged | no / none / no |
+| pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-22-signal/run-log.md |
 | `change.md` status | `impl_reviewed` (unchanged by this step) |
 | `## Progress` rows remaining | 5: 1.6, 3.5, 4.5, 6.6 `[human]`; 5.6 `[reviewer] (CI at ship)` |
 | working tree | clean after the docs commit |
@@ -46,7 +46,7 @@ work — `/10x-archive` carries them; full E2E is 96 (baseline 90 + 6).
 
 ## 4. Next command
 
-/10x-archive signal-portal
+none — shipped
 
 ## 5. Open
 
