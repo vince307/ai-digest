@@ -704,10 +704,10 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Automated
 
-- [ ] 1.1 Before shots exist (16 files) or the ARTIFACT GAP line is recorded
-- [ ] 1.2 globals-tokens.test.ts (shadow-dialog row) and ui-literals.test.ts (two entries fewer) green; no dashboard/icons import
-- [ ] 1.3 Deliberate breaks: max-w-[68ch] back in EmptyState, --shadow-dialog removed from .dark — each red then restored
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 90 green; ports free
+- [x] 1.1 Before shots exist (16 files) or the ARTIFACT GAP line is recorded — 0141de2
+- [x] 1.2 globals-tokens.test.ts (shadow-dialog row) and ui-literals.test.ts (two entries fewer) green; no dashboard/icons import — 0141de2
+- [x] 1.3 Deliberate breaks: max-w-[68ch] back in EmptyState, --shadow-dialog removed from .dark — each red then restored — 0141de2
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline 90 green; ports free — 0141de2
 
 #### Manual
 
