@@ -1,64 +1,67 @@
 # Handoff — `signal-portal` (slice fix:signal-portal)
 
-Written by the `/10x-e2e signal-portal phase 6` step (run `2026-11-22-signal`). All six phases are committed; `change.md` is `implemented`. The next
-step is the impl review. The next agent must not get wrong: the no-JavaScript claim of the items page is false for the streamed page (see §5), so
-phase 6 asserts the server markup, not a no-JS render.
+Written by the `/10x-impl-review signal-portal` step (run `2026-11-22-signal`). Verdict APPROVED, `MERGE: CLEAR`; `change.md` is `impl_reviewed`.
+The next agent must not get wrong: the full E2E suite is 96 (baseline 90 + 1 `items-thumbnail` + 5 `signal-portal`), and a single
+`settings.anon.spec.ts` mail-count failure is a parallel-worker race (F5), not this change — re-run once.
 
 ## 1. State
 
 | | |
 |---|---|
-| branch | `feat/signal-portal` |
-| commits | docs + p1 `0141de2` + p2 `843336d` + p3 `91de546` + p4 `aa951ce` + p5 `7a74917` + p6 `0d9b3c8` (`test(signal-portal): E2E portalu Signal (p6)`) + a docs commit with the sha rows and this handoff |
+| branch | `feat/signal-portal`, cut from `main` at `b9bfae7` |
+| commits | `bd2edcd`…`08791d0` (docs + p1–p6) + `b185faa` `fix(signal-portal): poprawki z przeglądu implementacji` + this docs commit `docs(signal-portal): przegląd implementacji` |
 | pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 12 (all manual: 1.5, 1.6, 2.4, 3.4, 3.5, 4.4, 4.5, 5.4, 5.5, 5.6, 6.5, 6.6) |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 9: 1.5, 1.6, 3.4, 3.5, 4.4, 4.5, 5.4, 5.6, 6.6 |
 | working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `tests/e2e/signal-portal.spec.ts` (new, project `chromium`) | five tests: `signal-portal-shell-400`, `signal-portal-filters-fold`, `signal-portal-chips`, `signal-portal-thumbnail`, `signal-portal-overview-count` |
-| `context/changes/signal-portal/follow-ups/review-fixes.md` | new entry: items page needs JavaScript to show its list |
-| `plan.md`, `change.md`, `handoff.md` | Progress 6.1–6.4 ticked with the sha, status `implemented` |
+| `context/changes/signal-portal/reviews/impl-review.md` | the review report (6 phases, 0 critical / 2 warnings / 4 observations, ends `MERGE: CLEAR — …`) |
+| `AGENTS.md` | F4: the top bar applies „below 800 px” (`b185faa`) |
+| `tests/e2e/signal-portal.spec.ts` | F2: `signal-portal-chips` waits on `not.toHaveURL(/tag=/)` before checking `verdict=watch` (`b185faa`) |
+| `context/changes/signal-portal/follow-ups/review-fixes.md` | two new entries with `Trigger:` (F1 i.ytimg.com in other specs, F5 settings-gate mail race) (`b185faa`) |
+| `context/changes/signal-portal/plan.md` | Progress 2.4, 5.5, 6.5 ticked |
+| `context/changes/signal-portal/change.md` | status `impl_reviewed` |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/signal-portal` |
-| `pnpm exec playwright test tests/e2e/signal-portal.spec.ts` | 5 passed |
-| full `pnpm exec playwright test` | 96 passed (baseline 91, +5), no flake |
-| lint, format:check, typecheck | green |
-| Vitest | 170 files / 3214 tests (= P5) |
-| `pnpm build` + `scripts/portal-local.sh smoke 3100` | green |
-| break (a) | `Wyloguj` form `max-nav:hidden` in `app-shell.tsx`: `shell-400` red (`toBeVisible` on button „Wyloguj”, element not found), restored |
-| break (b) | `FilterToggle` `folded = !open` and `aria-expanded={open}` (server render collapsed): `filters-fold` red (`aria-expanded="true"` pattern not in the response), restored |
-| break (c) | tag chip href built from `{...query, verdict: null}` in `query-links.ts`: `chips` red (`toHaveCount(1)`, received 0), restored |
-| break (d) | `ItemThumb` icon line removed: first attempt stayed GREEN (`video.locator("svg").first()` matched another svg in the row); the locator was narrowed to the aria-hidden thumbnail link and the break re-run: `thumbnail` red (icon not found), restored |
-| break (e) | `watch-feature.tsx` link `itemsHref({ verdict: "watch" })` (no `week: "none"`): `overview-count` red (`Expected: 1, Received: 2`), restored |
-| meta-check | (a)–(d) change product code read through the page. (e): the seed holds one unclaimed watch item and one claimed watch item, so the row does tell the two links apart. The no-JS premise was NOT provable in a browser (see §5); the (b) break proves the server markup only |
-| ports 3100-3103 | free after |
+| `pnpm lint && pnpm format:check` | exit 0 |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | exit 0 |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled) | 170 files / 3214 tests = baseline 167/3185 + 3 files / +29 tests |
+| `pnpm build` | exit 0 |
+| `scripts/portal-local.sh smoke 3100` | `portal-local: ok` |
+| full `pnpm exec playwright test` | run 1: 95 passed + 1 failed (`settings.anon.spec.ts` mail count 1→2, F5); re-run: 96 passed = 90 + 1 + 5 |
+| `pnpm exec playwright test tests/e2e/signal-portal.spec.ts` after `b185faa` | 7 passed (5 + engine-seed + setup) |
+| break tdd (P2 a) | `itemsHref` week before verdict → `query-links.test.ts` 4 rows red; restored, 9/9 green, `git diff` empty |
+| break e2e (P6 c) | tag chip href from `{ ...query, verdict: null }` in `activeFilterChips` → `signal-portal-chips` red (`toHaveCount(1)`, received 0); restored, `git diff` empty. Meta-check: the URL assertion right after the click passed on the old URL → F2 fixed |
+| protected paths | `git diff --name-only b9bfae7...HEAD -- src/core src/proxy.ts 'src/**/actions.ts' src/app/api` empty; no migration |
+| lazy-image probe (Chromium, scratch script) | an off-screen `loading="lazy"` img: `complete=false`, so `ThumbImage`'s ref check does not hide it at hydration |
+| ci-local logs `.ci-local/62b79bf917797edb596c838d3ceee75476dbc99b/` | `gate.log`: `Test Files  167 passed (167)`, `Tests  3181 passed \| 4 skipped (3185)`, `├ ◐ /items`; `image.log`: `PASS: portal / renders the landing`, `PASS: portal /items redirects to /login` |
+| ports 3100–3103 | free after |
 
 ## 4. Next command
 
-`/10x-impl-review signal-portal`
+visual gate (orchestrator), then /10x-archive signal-portal
 
 ## 5. Open
 
-- Manual rows: 1.5 `[visual]`, 1.6 `[human]`, 3.4 `[visual]`, 3.5 `[human]`, 4.4 `[visual]`, 4.5 `[human]`, 5.4 `[visual]`, 6.6 `[human]`;
-  `[reviewer]` 2.4, 5.5, 5.6, 6.5.
-- FINDING (product, pre-existing): with JavaScript disabled the `/items` filter form and list are inside React's `<div hidden id="S:0">` (`ItemList` behind
-  `Suspense` + `connection()` in `src/app/items/page.tsx`), so a no-JS browser shows nothing; the plan's „with JavaScript disabled the fields are visible and the
-  form submits” cannot hold, and AGENTS.md/`filter-toggle.tsx` comments overstate it. Follow-up recorded in `follow-ups/review-fixes.md`; the spec asserts the raw response.
-- Spec detail: two locators are not role-based by necessity (the decorative `img` with `alt=""`, and its aria-hidden thumbnail link); both are commented.
+- Manual rows (checklist): 1.5 `[visual]` shell widths; 1.6 `[human]` F2 `#6f6585`; 3.4 `[visual]` Przegląd; 3.5 `[human]` 0-watch line + „Aktywne źródła”;
+  4.4 `[visual]` Materiały; 4.5 `[human]` thumbnails; 5.4 `[visual]` detail + chat; 6.6 `[human]` portal look;
+  5.6 `[reviewer] (CI at ship)` — jobs `gate` and `image` on the ship sha.
+- Follow-ups (`follow-ups/review-fixes.md`): F1 other specs reach `i.ytimg.com` (no route); F5 `settings.anon.spec.ts` mail count race; earlier: no-JS items page
+  (`ItemList` streamed into `#S:0`; `Filters` doc comment overstates), settings layouts, radius scale, processing-state filters, O1 tablist, profile § 6, thumbnails off.
+- Observations accepted: `ThumbImage` client leaf beyond the P5 budget (orchestrator addition 5.8); planned files changed only by inheritance.
 - Lessons file: none in the foundation folder.
 
 ## 6. Autonomous decisions
 
-1. Driver `e2e` as planned; five tests, one per plan risk (budget above the usual 1-3 because the plan lists five).
-2. No-JS row: browser no-JS test dropped (it is red on the product, §5); replaced by a raw-response assertion of the server render. Rejected: fixing the product in a test phase, `test.fixme`. Would change: the owner un-hiding `#S:0` for no-JS, then restore the browser test.
-3. Thumbnail test holds the image request open (so the `img` stays in the page for its `alt`/`referrerpolicy` attributes), then aborts it and asserts the `img` leaves and the icon stays; every test aborts `i.ytimg.com`.
-4. Overview count compares the number in the headline with the list's `status` count after clicking „Zobacz wybór →”.
-5. Earlier decisions (P1–P5 handoffs, `plan.md` `## Autonomous decisions`) stand.
+1. Triage taken now (skill's „Triage findings now”), no questions: F2 and F4 fixed (cheap, one line each); F1 deferred (a shared fixture across many specs is not a review-sized edit; no assertion depends on it); F5 deferred (pre-existing, unrelated). Would change: F1 producing a red run offline → fix before ship.
+2. One full-suite re-run for the `settings.anon.spec.ts` failure (step prompt: known-flake rule extended to this race after reading the log: the proxy answered 303, no action ran). Would change: a second failure → BLOCKED.
+3. `[reviewer]` 6.5 ticked although two locators are not role-based: the `alt=""` image has no role and its link is `aria-hidden`; both commented. Would change: a rule reading forbidding any exception.
+4. Scope Discipline PASS despite `ThumbImage`: recorded as Progress 5.8 by the orchestrator, seam checked.

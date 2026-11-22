@@ -724,7 +724,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Manual
 
-- [ ] 2.4 [reviewer] query-links.ts imports only the ItemQuery type and formatWeekLabel from src/core, no client leaf imports it; youtube-thumbnail.ts client-safe
+- [x] 2.4 [reviewer] query-links.ts imports only the ItemQuery type and formatWeekLabel from src/core, no client leaf imports it; youtube-thumbnail.ts client-safe — impl-review b185faa
 
 ### Phase 3: Przegląd
 
@@ -764,7 +764,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 #### Manual
 
 - [ ] 5.4 [visual] Item detail at 1280, 1100 and 400 px, light and dark: reading surface, summary, transcript, chat states, usage meter; share page glance
-- [ ] 5.5 [reviewer] AGENTS.md § Project Structure and § Phase 2 web app match Phases 1–5; follow-ups carry Trigger lines
+- [x] 5.5 [reviewer] AGENTS.md § Project Structure and § Phase 2 web app match Phases 1–5; follow-ups carry Trigger lines — impl-review b185faa
 - [ ] 5.6 [reviewer] (CI at ship) ci-local gate log shows the Vitest summary and ├ ◐ /items; image log shows PASS: portal / renders the landing and PASS: portal /items redirects to /login
 - [x] 5.7 Orchestrator addition (a): the four /items filter selects fill their grid column (FilterSelect w-full), checked at 1280 and 400 px — 7a74917
 - [x] 5.8 Orchestrator addition (b): YouTube's 120 px placeholder hides the thumbnail image and the row keeps its icon (ThumbImage, isPlaceholderThumbnail; items.spec thumbnail test red without the check) — 7a74917
@@ -780,5 +780,5 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 
 #### Manual
 
-- [ ] 6.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, no network beyond the app
+- [x] 6.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, no network beyond the app — impl-review b185faa
 - [ ] 6.6 [human] Owner accepts the portal look (both themes, 1280 and 400 px, all touched views)
