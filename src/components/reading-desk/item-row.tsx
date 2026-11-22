@@ -1,4 +1,4 @@
-// Copied from the Reading Desk kit (designs/src/components/reading-desk/item-row.tsx), adapted to the portal:
+// Copied from the Reading Desk kit, adapted to the portal:
 // - the prop is the read model's `ItemView` (src/core/status/items.ts), not the kit's `ItemSpecimen`;
 // - no remote thumbnail (DESIGN-GAP 8): the kit's fallback icon box is always shown;
 // - the title links to `/items/<id>` through `next/link`; the icons are the inline copies of `./icons`.

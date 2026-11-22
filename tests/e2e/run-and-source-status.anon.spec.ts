@@ -17,7 +17,7 @@ test("dashboard-matches-engine: without a session / shows the landing and disclo
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "AI Digest", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mniej szumu. Więcej konkretów.", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Wyloguj" })).toHaveCount(0);
   const html = await page.content();
   for (const s of SECRETS) expect(html).not.toContain(s);

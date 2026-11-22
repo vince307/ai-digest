@@ -1,5 +1,5 @@
-// Copied from the Reading Desk kit (designs/src/components/ui/button.tsx, shadcn new-york-v4, MIT) with two changes,
-// both found by the owner-login-link visual gate against designs/DESIGN.md ("Focus: 2px accent outline, 3px offset";
+// Copied from the Reading Desk kit (shadcn new-york-v4, MIT) with two changes,
+// both found by the owner-login-link visual gate against the kit docs ("Focus: 2px accent outline, 3px offset";
 // focus outlines must not animate):
 // - `focus-visible:outline-solid`: in Tailwind 4 `outline-none` sets `--tw-outline-style: none`, which
 //   `focus-visible:outline-2` reads, so the kit button shows no focus ring at all;

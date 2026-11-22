@@ -4,62 +4,131 @@
 /* Explicit .light islands allow simultaneous theme previews inside a dark app. */
 @custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)));
 
-/* Theme values and their source: context/archive/2026-11-14-portal-theme-refresh/theme-values.md (read-only; a new value comes with a new change). */
+/* Theme values and their source: the Signal design decision (owner, 2026-11-22; the owner's local-only Signal design package, copied here as values, never referenced by path). The role names are kept from the 2026-11-14 theme; only values moved. Deliberate deviations from the package's adapter: its --accent/--muted (shadcn meaning) and its radius scale are not taken, so the lavender --accent role and every Tailwind radius stay; --primary-foreground in the light theme is white (--accent-foreground), not the package's dark ink. Every literal colour lives in this file; views use the names. */
 :root,
 .light {
   color-scheme: light;
-  --background: #f4f4f8;
-  --sidebar: #ffffff;
+  --background: #f5f3f8;
+  --sidebar: #faf8fc;
   --nav-active: #edeafa;
-  --nav-active-foreground: #6b4fd8;
+  --nav-active-foreground: #7250ad;
   --surface: #ffffff;
-  --surface-raised: #f0eff6;
-  --border: #e2e1ec;
-  --border-strong: #85819e;
-  --text: #1c1b2b;
-  --text-muted: #5f5e75;
-  --text-faint: #5f5e75;
-  --accent: #6b4fd8;
+  --surface-raised: #eeebf3;
+  --border: #ded9e7;
+  --border-strong: #91869f;
+  --text: #251e30;
+  --text-muted: #695f76;
+  --text-faint: #695f76;
+  --accent: #7250ad;
   --accent-foreground: #ffffff;
-  --watch-background: #ece6ff;
-  --watch-foreground: #4c32b5;
-  --skim-background: #e0f0f6;
-  --skim-foreground: #1d5c72;
-  --skip-background: #ebebf1;
-  --skip-foreground: #5f5e75;
-  --success: #1b7a48;
-  --warning: #8f5a00;
-  --destructive: #c23b3b;
+  --watch-background: #eee5fc;
+  --watch-foreground: #633d99;
+  --skim-background: #e2f1f3;
+  --skim-foreground: #28616d;
+  --skip-background: #eeebf3;
+  --skip-foreground: #695f76;
+  --success: #256a48;
+  --warning: #875600;
+  --destructive: #a83040;
   --destructive-foreground: #ffffff;
   --shadow-card: 0 1px 2px rgba(28, 27, 43, 0.06), 0 4px 16px rgba(28, 27, 43, 0.04);
+  --gradient-start: #c0a6ff;
+  --gradient-end: #dec0f0;
+  --gradient-foreground: #211831;
+  --feature-start: #eee4fa;
+  --feature-end: #f7ece7;
+  --highlight-start: #7046ad;
+  --highlight-end: #9d5042;
 }
 
 .dark {
   color-scheme: dark;
   --background: #0c0d13;
-  --sidebar: #11121a;
-  --nav-active: #1e2030;
-  --nav-active-foreground: #ecebf5;
-  --surface: #161824;
-  --surface-raised: #1e2030;
-  --border: #272a3b;
-  --border-strong: #686d8a;
-  --text: #ecebf5;
-  --text-muted: #a6a5bb;
-  --text-faint: #a6a5bb;
-  --accent: #b9a6ff;
-  --accent-foreground: #14111f;
-  --watch-background: #2a2347;
-  --watch-foreground: #cfc3ff;
-  --skim-background: #17303a;
-  --skim-foreground: #8fd0e6;
-  --skip-background: #1e2030;
-  --skip-foreground: #a6a5bb;
-  --success: #6fd39a;
-  --warning: #f0c46c;
-  --destructive: #f29494;
+  --sidebar: #101119;
+  --nav-active: #1c1e2c;
+  --nav-active-foreground: #f0eef8;
+  --surface: #14151f;
+  --surface-raised: #1c1e2c;
+  --border: #2a2b3b;
+  --border-strong: #655b77;
+  --text: #f0eef8;
+  --text-muted: #aba9bd;
+  --text-faint: #aba9bd;
+  --accent: #c0a9ff;
+  --accent-foreground: #211831;
+  --watch-background: #312640;
+  --watch-foreground: #deceff;
+  --skim-background: #193540;
+  --skim-foreground: #9ed5df;
+  --skip-background: #262736;
+  --skip-foreground: #bab8c8;
+  --success: #87d9b0;
+  --warning: #f0c481;
+  --destructive: #f4aaaa;
   --destructive-foreground: #14111f;
-  --shadow-card: 0 0 #0000; /* "none" in theme-values.md; an empty shadow, because Tailwind composes it with ring shadows */
+  --shadow-card: 0 0 #0000; /* "none" in the 2026-11-14 theme; an empty shadow, because Tailwind composes it with ring shadows */
+  --gradient-start: #c0a6ff;
+  --gradient-end: #dec0f0;
+  --gradient-foreground: #211831;
+  --feature-start: #2c223c;
+  --feature-end: #241e27;
+  --highlight-start: #c5acff;
+  --highlight-end: #f6c3a8;
+}
+
+:root {
+  --motion-fast: 160ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The public landing is always dark: its own names for the values the roles do not cover. Colour literals stay here;
+   src/app/landing/landing.css reads var(--…) only (scripts/ui-literals.test.ts). Near-duplicate prototype values are
+   merged; fidelity is judged at the visual gate. */
+:root {
+  --landing-canvas: #0c0d13;
+}
+.signal-landing {
+  --landing-mark-start: #c8b6ff;
+  --landing-mark-end: #ab8ef4;
+  --landing-highlight-mid: #d8bbf2;
+  --landing-text-soft: #c6c3d2;
+  --landing-text-dim: #aaa0ba;
+  --landing-text-faint: #928c9f;
+  --landing-text-quiet: #4e485d;
+  --landing-label: #c6b3ed;
+  --landing-line: #3b314a;
+  --landing-line-frame: #494052;
+  --landing-line-strong: #514466;
+  --landing-line-accent: #655080;
+  --landing-line-quote: #8e73b4;
+  --landing-panel: #171722;
+  --landing-panel-deep: #0f1018;
+  --landing-panel-chip: #1f1f2b;
+  --landing-panel-raised: #262033;
+  --landing-card-start: #201c2c;
+  --landing-card-end: #16151e;
+  --landing-core-start: #302641;
+  --landing-core-end: #11121a;
+  --landing-dot: #494453;
+  --landing-dot-alert: #aa7c84;
+  --landing-shadow: color-mix(in oklab, black 20%, transparent);
+  --landing-tint-accent: color-mix(in oklab, var(--accent) 7%, transparent);
+  --landing-tint-orbit: color-mix(in oklab, var(--accent) 9%, transparent);
+  --landing-tint-frame: color-mix(in oklab, var(--accent) 4%, transparent);
+  --landing-tint-glow: color-mix(in oklab, var(--accent) 12%, transparent);
+  --landing-tint-glow-soft: color-mix(in oklab, var(--accent) 8%, transparent);
+  --landing-tint-success: color-mix(in oklab, var(--success) 8%, transparent);
+  --landing-tint-input: color-mix(in oklab, var(--background) 50%, transparent);
+  --landing-line-insight: color-mix(in oklab, var(--landing-line-accent) 33%, transparent);
+  --landing-line-soft: color-mix(in oklab, var(--landing-line-strong) 44%, transparent);
+}
+html:has(.signal-landing) {
+  background-color: var(--landing-canvas);
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+html:has(.signal-landing) body {
+  background-color: var(--landing-canvas);
 }
 
 :root,
@@ -133,11 +202,12 @@
 @theme {
   --spacing: 0.25rem;
   --spacing-sidebar: 232px;
-  /* /settings: the sticky section index (designs/DESIGN.md § Settings, 176 px) and the prompt editor's minimum height (240 px). */
+  /* /settings: the sticky section index (176 px) and the prompt editor's minimum height (240 px). */
   --spacing-section-index: 11rem;
   --spacing-editor: 15rem;
   --container-page: 1200px;
   --container-chat: 26rem;
+  --container-reading: 68ch;
   --text-display: 2rem;
   --text-display--line-height: 1.1;
   --text-display--letter-spacing: -0.02em;
@@ -226,7 +296,21 @@
     filter: saturate(1);
   }
   .panel-reveal {
-    animation: panel-reveal 160ms cubic-bezier(0.2, 0, 0, 1);
+    animation: panel-reveal var(--motion-fast) var(--motion-ease);
+  }
+  .signal-primary {
+    background-image: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+    color: var(--gradient-foreground);
+  }
+  .signal-feature {
+    background-image: linear-gradient(135deg, var(--feature-start), var(--feature-end));
+  }
+  .signal-heading {
+    color: var(--text);
+    background-image: linear-gradient(90deg, var(--highlight-start), var(--highlight-end));
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
   }
 }
 @keyframes panel-reveal {

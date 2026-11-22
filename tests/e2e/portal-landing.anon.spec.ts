@@ -13,7 +13,7 @@ test("portal-landing: logged-out / shows the static landing without engine data 
   await page.goto("/?x=1");
   await expect(page).toHaveURL(/\/\?x=1$/);
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { level: 1, name: "AI Digest" })).toBeVisible();
+  await expect(main.getByRole("heading", { level: 1, name: "Mniej szumu. Więcej konkretów." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Wyloguj" })).toHaveCount(0);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 
@@ -28,7 +28,7 @@ test("portal-landing: logged-out / shows the static landing without engine data 
   ];
   for (const value of forbidden) expect(html).not.toContain(value);
 
-  await main.getByRole("link", { name: "Zaloguj" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Zaloguj", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("button", { name: "Wyślij link logowania" })).toBeVisible();
 });
@@ -53,7 +53,9 @@ test("portal-landing: a direct GET of the internal /landing path is not open", a
 test("portal-landing: a stored light theme applies and the landing has no shell controls", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("ai-digest-theme", "light"));
   await page.goto("/");
-  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: "AI Digest" })).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("heading", { level: 1, name: "Mniej szumu. Więcej konkretów." }),
+  ).toBeVisible();
   await expect(page.locator("html")).toHaveClass(/light/);
   await expect(page.getByRole("button", { name: "Wyloguj" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /motyw/i })).toHaveCount(0);

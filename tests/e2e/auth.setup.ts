@@ -4,7 +4,7 @@ import { mailCount, waitForLinkAfter } from "./support/mailbox";
 
 setup("owner logs in with the mailed link", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "AI Digest", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mniej szumu. Więcej konkretów.", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "Zaloguj" }).click();
   await expect(page).toHaveURL(/\/login$/);
   const before = mailCount();

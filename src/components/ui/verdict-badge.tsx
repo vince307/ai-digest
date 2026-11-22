@@ -1,4 +1,4 @@
-// Copied from the Reading Desk kit (designs/src/components/ui/verdict-badge.tsx); the lucide icons are the inline
+// Copied from the Reading Desk kit; the lucide icons are the inline
 // copies of `reading-desk/icons.tsx` (the portal has no `lucide-react`).
 import type { ComponentProps } from "react";
 import { AlignLeftIcon, MinusIcon, PlayIcon } from "@/components/reading-desk/icons";

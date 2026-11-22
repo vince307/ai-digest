@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { BrandMark } from "@/components/reading-desk/brand-mark";
 import { requestLink, type RequestState } from "./actions";
 
-// DESIGN-GAP: designs/docs/SCREENS.md § Login describes a password field; the owner logs in by a one-time e-mailed
+// DESIGN-GAP: the Reading Desk kit docs (Login) describes a password field; the owner logs in by a one-time e-mailed
 // link, so there is no field and the copy of every state below is chosen here (change.md DESIGN-GAPs 1, 2, 4).
 const ERRORS = {
   throttled: "Zbyt wiele próśb o link. Spróbuj ponownie za kilka minut.",

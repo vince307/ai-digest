@@ -1,4 +1,4 @@
-// Copied from the Reading Desk kit (designs/src/components/ui/tag-chip.tsx), unchanged.
+// Copied from the Reading Desk kit, unchanged.
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
