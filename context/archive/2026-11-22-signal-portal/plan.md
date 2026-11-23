@@ -712,7 +712,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 #### Manual
 
 - [x] 1.5 [visual] Sidebar at 1280/1000/700 px and top bar at 400 px, light and dark; Wyloguj visible at 400; skip link; F2 border visible; /sources and /settings glance — visual gate 6afe7d7 (sidebar labels fixed)
-- [ ] 1.6 [human] Owner accepts F2 (.dark --border-strong #655b77 → #6f6585)
+- [x] 1.6 [human] Owner accepts F2 (.dark --border-strong #655b77 → #6f6585) — decyzja właściciela 2026-11-23: F2 #6f6585 przyjęte
 
 ### Phase 2: Pure helpers for the views
 
@@ -737,7 +737,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 #### Manual
 
 - [x] 3.4 [visual] Przegląd at 1280 and 400 px, light and dark: gradient block (+0 state), metric strip, run lines, queue counters, sources, manual-run and usage panels, busy/unavailable — visual gate 6afe7d7 (busy not reachable without a write lock: unavailable shown, busy code-reviewed)
-- [ ] 3.5 [human] Owner accepts the 0-watch neutral line and the Aktywne źródła label
+- [x] 3.5 [human] Owner accepts the 0-watch neutral line and the Aktywne źródła label — decyzja właściciela 2026-11-23: przyjęte w ocenie całego wyglądu
 
 ### Phase 4: Materiały
 
@@ -750,7 +750,7 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 #### Manual
 
 - [x] 4.4 [visual] Materiały at 1280 and 400 px, light and dark: panel, filters open/closed at 400, chips, thumbnails and fallback, tldr clamp, state lines, blog row, empty/error/loading, long titles — visual gate 6afe7d7 (loading state not captured: streams for milliseconds locally)
-- [ ] 4.5 [human] Owner accepts the thumbnails decision (i.ytimg.com requests from the browser, no referrer)
+- [x] 4.5 [human] Owner accepts the thumbnails decision (i.ytimg.com requests from the browser, no referrer) — decyzja właściciela 2026-11-23: miniatury z i.ytimg.com zostają
 - [x] 4.6 Orchestrator addition: desktop AppShell sidebar fills the full page height (nav column stretches, content sticky h-dvh); / and /items checked at 1280 on long pages, <=800 px top nav unchanged — aa951ce
 
 ### Phase 5: Item detail, chat, docs and the seam sweep
@@ -781,4 +781,4 @@ None: no database, store, route or Server Action. Rollback to `b9bfae7` restores
 #### Manual
 
 - [x] 6.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, no network beyond the app — impl-review b185faa
-- [ ] 6.6 [human] Owner accepts the portal look (both themes, 1280 and 400 px, all touched views)
+- [x] 6.6 [human] Owner accepts the portal look (both themes, 1280 and 400 px, all touched views) — decyzja właściciela 2026-11-23: wygląd portalu przyjęty
