@@ -1,72 +1,67 @@
 # Handoff — `portal-client-errors` (slice fix:portal-client-errors, non-roadmap)
 
-Written by the `/10x-tdd` Phase 1 step of run `2026-11-23-audit-fixes`: the client error channel is committed (`e7f10df`).
-The next agent must not get wrong: `guardAction` calls `unstable_rethrow` (from `next/navigation`) first in every catch
-(`confirmLogin` ends in `redirect()`), and the crash probe switches only on `crashMode(env, header)`, null unless
-`crashAccepted` holds (inertness rows are Phase 2, row 2.1).
+Written by the `/10x-implement` Phase 2 step of run `2026-11-23-audit-fixes`: the truthful error pages, the window hook and the E2E crash probe are committed (`db5598a`).
+The next agent must not get wrong: the crash probe is inert unless `crashMode(env, header)` is non-null, which needs `crashAccepted` (`AI_DIGEST_E2E_CRASH=1` set only in `playwright.config.ts`, plus the shared `engineRootInsideE2eDir` rule); `guardAction` (Phase 3) calls `unstable_rethrow` first in every catch.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-client-errors`, cut from `main` at `4d3af82` |
-| Commits | 5 + this handoff: identity, research, plan, plan review, `e7f10df` feat(p1), then a docs commit with this handoff and the ticks |
+| Commits | identity, research, plan, plan review, `e7f10df` (p1), handoff p1, `db5598a` feat(p2), then a docs commit with this handoff and the ticks |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`; rows 1.1–1.4 ticked, 1.5 and 1.6 are `[reviewer]`) |
+| `## Progress` rows remaining | 30 (`grep -c '^- \[ \]' plan.md`; rows 2.1–2.4 ticked; 2.5 `[reviewer]`, 2.6 `[visual]`, 2.7 `[human]` open) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/lib/client-error.ts` (+ test) | `CLIENT_ERROR_KINDS`, `ROUTE_PATTERNS`, `NAME`, `DIGEST`, `STREAM_REASON`, `routePattern`, `errorName`, `errorDigest`, `reportClientError` (per-load dedup, 10 sends, never rejects) |
-| `src/core/portal/client-error.ts` (+ test) | `acceptClientError(body, caller, deps)`, `resetClientErrorLimits`; windows 10 min, anon 20 / owner 60; lines `client_error kind=… route=… name=… digest=… caller=…[ reason=…]`, `client_error=refused …`, `client_error=capped caller=…` |
-| `src/app/api/client-error/route.ts` (+ test) | `POST`: 415 / 413 / invalid JSON 400 before the session read; caller from `readSessionCookie` + `hasSession`; empty bodies, `no-store` |
-| `src/core/portal/gate.ts` (+ test), `src/proxy.ts` | `clientErrorOpen(pathname, method)`; proxy passes it before the `/api` 401 |
-| `src/core/portal/log.ts`, `src/core/portal/request-error.ts` | `NAME` / `DIGEST` now imported from `src/lib/client-error.ts` (one definition each) |
-| `deploy/ops/ad-ops-root`, `deploy/ops/ad-ops.test.ts` | `client_error` in the `cmd_runs` portal head list; keep and cut rows |
-| `context/changes/portal-client-errors/plan.md` | rows 1.1–1.4 ticked with ` — e7f10df` |
+| `src/components/reading-desk/error-view.tsx` | `ErrorView` client card for both boundaries: reports once (`reportClientError`), „Kod błędu” line from `errorCodeLine`, „Zgłoszenie trafiło do dziennika serwera.” only after a 2xx |
+| `src/app/error.tsx`, `src/app/global-error.tsx` | now thin wrappers over `ErrorView` (`kind` boundary/global; `error` prop used); new description „…Spróbuj ponownie albo odśwież stronę.” |
+| `src/lib/client-error.ts` (+ test) | gained `errorCodeLine(value)` |
+| `src/instrumentation-client.ts` | `window` `error` (skips `error === null`) and `unhandledrejection` → `reportClientError` |
+| `src/core/portal/e2e-dir.ts` (+ test) | `engineRootInsideE2eDir(env)`, the one directory rule; `src/core/chat/query-source.ts` `fakeAccepted` now uses it (rows unchanged) |
+| `src/core/portal/e2e-crash.ts` (+ test) | `crashAccepted`, `crashMode`, `CRASH_HEADER`; the test also scans `deploy/`, `Dockerfile`, `.env.example`, `scripts/image-smoke.sh` for the env name |
+| `src/components/reading-desk/e2e-crash.tsx`, `e2e-crash-client.tsx` | `E2eCrashProbe` (own `<Suspense fallback={null}>`, `headers()` inside) and the `ClientCrash` leaf (throws after a mount timer) |
+| `src/app/login/page.tsx`, `src/app/page.tsx` | mount `E2eCrashProbe` (login: beside the form; dashboard: first child of `Dashboard`, after `requireSession`) |
+| `playwright.config.ts` | webServer env `AI_DIGEST_E2E_CRASH: "1"` |
+| `deploy/systemd/ai-digest-run.test.ts` | portal-flags assertion also excludes `AI_DIGEST_E2E_CRASH` |
+| `context/changes/portal-client-errors/plan.md` | rows 2.1–2.4 ticked with ` — db5598a` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stubs exporting wrong values) | `AssertionError: expected [] to deeply equal [ 'boundary', 'global', … ]` (words), `expected 500 to be 204` (validator), `expected [] to deeply equal [ …(4) ]` (cmd_runs); 35 failures before implementation |
-| `pnpm lint && pnpm format:check` | OK (prettier fixed two new test files) |
+| `pnpm lint && pnpm format:check` | OK (one `react-hooks/set-state-in-effect` error in the probe leaf fixed with a timer) |
 | `next typegen && tsc --noEmit` | OK |
-| `vitest run --passWithNoTests` | 175 files / 3271 tests (baseline 172 / 3226, +3 files, +45 tests) |
-| `pnpm build`; `scripts/portal-local.sh smoke 3100` | OK; `portal-local: ok` |
-| `pnpm exec playwright test` | 101 passed (baseline 101); ports 3100/3102/3103 free after |
-| Break (a) `!ROUTES.has(route)` → `false` | red: `refuses planted route with 400…` got 204; restored |
-| Break (b) anon cap 20 → 9999 | red: `caps anon at 20…` expected 429 got 204; restored |
-| Break (c) `clientErrorOpen` without the method check | red: `keeps the gate for /api/client-error GET|HEAD|PUT`; restored |
-| Break (d) `client_error` removed from `cmd_runs` | red: `keeps the portal's client_error lines…` (real script, stubbed `journalctl`); restored |
-| Meta-check | (a) runs the real validator over the real lists, so the lists bind, not a stub; (d) runs the real `ad-ops-root`, so it proves the filter. The route test mocks only the session modules |
+| `vitest run --passWithNoTests` | 177 files / 3292 tests (baseline 172 / 3226; phase 1 left 175 / 3271; this phase +2 files, +21 tests) |
+| `pnpm build`; `scripts/portal-local.sh smoke 3100` | OK (probe in its own Suspense builds on `/login` and `/`); `portal-local: ok` |
+| `pnpm exec playwright test` | 101 passed (baseline 101); ports 3100/3102/3103 free after; the share clipboard flake did not fire |
+| `grep -rn "zapisany w dzienniku" src/` | no hits; `landing-imports.test.ts` and `ui-literals.test.ts` green unedited |
+| Break (a) `engineRootInsideE2eDir` returns true | red: 7 failures (`e2e-dir.test.ts` and the `query-source.test.ts` rows „refuses the fake for a dot-dot escape / outside root / sibling prefix / the dir itself”); restored |
+| Break (b) `errorCodeLine` ignores `none` | red: `errorCodeLine is the Kod błędu line only for a real digest`; restored |
+| Break (c) `crashMode` without the `crashAccepted` check | red: 7 failures, `crashMode > is null for both headers: flag 0 / dir empty / dir missing / dir relative …`; restored |
+| Meta-check | (a) the shared helper is what both `fakeAccepted` and `crashAccepted` call, and the break reddens rows of both, so it proves the factored rule, not a copy. (b) the „code line” decision lives in `errorCodeLine` (not in JSX), so the row binds the page. (c) `crashMode` is the only switch the component uses |
 
 ## 4. Next command
 
-`/10x-implement portal-client-errors phase 2`
+`/10x-tdd portal-client-errors phase 3`
 
 ## 5. Open
 
-- Manual rows: 1.5 and 1.6 `[reviewer]` (1.6 at ship: ci-local ops-check shows `::: shellcheck (21 files)` and `ALL PASSED`);
-  2.7, 3.6, 5.6 `[human]` copy; 6.5 reinstall `deploy/` after the verified deploy (runbook § 15, `client_error` in `ssh ad-ops runs`);
-  6.6 a production report seen there. `[visual]` rows 2.6, 3.5, 5.5.
-- The route reports an unparseable body as `caller=anon` (the session is not read before JSON validity, plan review F8).
-- In-memory caps reset on restart; the anon cap can be spent by one visitor (plan § Open Risks).
-- Follow-ups file is written in Phase 5. Share clipboard flake did not fire in this E2E run.
-- Tell `fix:engine-store-faults`: OB-216 (2026-11-18) is done in Phase 5 (`recipientsView`).
+- Manual rows: 1.5, 1.6 (`[reviewer]`, 1.6 at ship); 2.5 `[reviewer]`; 2.6 `[visual]` (error page 1280 and ~400 px, light/dark, server error with „Kod błędu”, client error with the accepted sentence, logged-out `/login` crash; the probe is driven by header `x-ai-digest-e2e-crash: server|client`, Phase 6 builds the specs); 2.7 `[human]` copy; 3.6, 5.6 `[human]`; 6.5 reinstall `deploy/` after deploy; 6.6 production report.
+- DESIGN-GAP added in `error-view.tsx` header: „Kod błędu: <kod>” and „Zgłoszenie trafiło do dziennika serwera.”, new description sentence.
+- The probe is not exercised in the browser yet (Phase 6); only its inertness and build are proven here.
+- `errorCodeLine` and `ErrorView`'s reporting effect have no rendered-DOM test (no jsdom); Phase 6 E2E covers them.
+- Earlier opens still hold (anon bad-JSON caller class, in-memory caps, share flake, tell `fix:engine-store-faults` OB-216 is done in Phase 5).
 
 ## 6. Autonomous decisions
 
-- TDD gate: implementation absent, so the phase stayed `Driver: tdd`; no inline scaffolding part (every piece is testable).
-  The only non-test-first code is the browser sender `reportClientError` (no Vitest row: `window`/`fetch`; its Phase 6 E2E proves it).
-  Would change: owner wanting a jsdom row for the sender.
-- RED came from stubs (wrong values / `throw`), not missing modules. Manual gate, how to proceed, commit message and
-  dirty-path prompts: committed the planned set only, proposed message, stopped after the phase.
-- `NAME`/`DIGEST` moved into `src/lib/client-error.ts` and imported back by `portal/log.ts` and `request-error.ts` (plan's
-  first option). Rejected: importing core words into the lib (the lib must stay client-safe).
-- Invalid JSON is refused before the session read and logged as `caller=anon`. Would change: wanting the caller class on
-  that line (needs a session read for garbage bodies).
-- `acceptClientError` shares one in-process state per caller; the capped line uses default dedup (never `dedup: false`).
+- Driver `impl` kept. Skill prompts (manual gate, how to proceed, commit message) decided in place: proposed message in Polish, stop after the phase.
+- Code-line rule extracted into `errorCodeLine` in `src/lib/client-error.ts` so break (b) has a red-able row; rejected: an inline JSX condition with no test. Would change: jsdom added to the project.
+- Shared directory rule placed in `src/core/portal/e2e-dir.ts` (`engineRootInsideE2eDir`); rejected: exporting it from `query-source.ts` (would make the crash probe import chat code).
+- Client crash leaf throws after a `setTimeout(0)` mount flip, not `setState` in the effect body (lint rule `react-hooks/set-state-in-effect`).
+- Env-name scan skips `deploy/systemd/ai-digest-run.test.ts`, which names the variable only to assert it is not a portal flag.
+- `ErrorView` puts „Kod błędu” and the accepted sentence in the `EmptyState` `action` slot (the component takes a string description only), above the buttons. Would change: owner design preference (row 2.7).

@@ -674,10 +674,10 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 #### Automated
 
-- [ ] 2.1 crashAccepted, shared directory rule and inertness rows (crashMode null without crashAccepted for both header values; AI_DIGEST_E2E_CRASH absent from deploy/, Dockerfile, .env.example, image smoke, portal flags) green; fakeAccepted rows unchanged
-- [ ] 2.2 No „zapisany w dzienniku” in src/; landing-imports and ui-literals green without an edit
-- [ ] 2.3 Deliberate breaks: crashAccepted ignores the directory rule, code line shown for digest none, crashMode honours the header without crashAccepted — each red then restored
-- [ ] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 2.1 crashAccepted, shared directory rule and inertness rows (crashMode null without crashAccepted for both header values; AI_DIGEST_E2E_CRASH absent from deploy/, Dockerfile, .env.example, image smoke, portal flags) green; fakeAccepted rows unchanged — db5598a
+- [x] 2.2 No „zapisany w dzienniku” in src/; landing-imports and ui-literals green without an edit — db5598a
+- [x] 2.3 Deliberate breaks: crashAccepted ignores the directory rule, code line shown for digest none, crashMode honours the header without crashAccepted — each red then restored — db5598a
+- [x] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — db5598a
 
 #### Manual
 
