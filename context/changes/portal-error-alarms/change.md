@@ -1,7 +1,7 @@
 ---
 change_id: portal-error-alarms
 title: Alarmy błędów portalu — reporter klienta, licznik w kontroli, tag wydania
-status: planned
+status: plan_reviewed
 created: 2026-11-23
 updated: 2026-11-23
 archived_at: null

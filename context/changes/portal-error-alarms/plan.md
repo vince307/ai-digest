@@ -132,15 +132,26 @@ Friday 05:00–09:15 Warsaw).
   NEXT_PUBLIC_AI_DIGEST_BUILD=$AI_DIGEST_BUILD_SHA` sit immediately before `RUN pnpm exec next build` (the install
   layer stays cached); in `runtime` the `ARG` + `ENV AI_DIGEST_BUILD_SHA=$AI_DIGEST_BUILD_SHA` sit after the last
   `COPY` (an `ARG` is per stage). Default empty ⇒ `build=none`.
-- **Retry rule (OB-233)**: one retry 2 s later on a thrown `fetch`, 429 or 5xx; any other 4xx is a final refusal (key
-  marked, no retry); 2xx marks the key; each attempt counts toward `MAX_SENDS` (10); a pair that failed twice leaves
-  the key unmarked (a later identical error may try again, still bounded by `MAX_SENDS`). `keepalive: true` stays.
+- **Retry rule (OB-233)**: one retry 2 s later on a thrown `fetch` or a 5xx; any 4xx (incl. 429: the server's cap
+  window is 10 minutes, a retry 2 s later only meets it again) is a final refusal (key marked, no retry); 2xx marks the
+  key; each attempt counts toward `MAX_SENDS` (10); a pair that failed twice leaves the key unmarked (a later identical
+  error may try again, still bounded by `MAX_SENDS`). A key is **reserved in an in-flight set** from the first attempt
+  until the pair ends, so identical errors raised while a report is in flight (a burst of the same `window_error`) send
+  nothing (today's `sent.add` before `fetch` gives that guarantee; marking after 2xx must not lose it); the
+  reservation is released only when the pair fails. `keepalive: true` stays. (plan-review F1)
 - **`cmd_runs` time prefix**: read `-o short-iso`, normalise `^<ISO> <host> <ident>[pid]: ` to `^<ISO> ` with one sed
-  (the ISO ERE accepts `+0100` and `+01:00`), keep one shell variable `TS='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9:]{4,5} '`
-  and prefix every anchored pattern with it; the ` | Name CODE$` rule is unchanged (end-anchored); `cut -c1-330`.
+  (the ISO ERE accepts `+0100` and `+01:00`; the `[pid]` part is **optional**: `deploy/ops/ad-backup` writes through
+  `logger -t ad-backup` without `--id`, so its lines read `<ISO> <host> ad-backup: pull: …`), keep one shell variable
+  `TS='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9:]{4,5} '` and prefix every anchored pattern with it; the
+  ` | Name CODE$` rule is unchanged (end-anchored); `cut -c1-330`. The portal `sed -nE '…'` script is single-quoted
+  today, so `$TS` must be spliced in (`'…'"$TS"'…'` or a script built in a variable), not written inside the quotes. A
+  line the normalising sed does not match (a `-- Boot … --`/`-- No entries --` marker, an unexpected prefix) keeps its
+  host name and must fail every `^$TS` anchor, so it is dropped, never printed (privacy row). (plan-review F2)
 - **Daily counter (OB-232)**: only when `systemctl is-enabled ai-digest-portal.service` prints `enabled`;
-  `run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager`, each `grep -c … || true` (zero
-  exits 1 under `set -e -o pipefail`). EREs in `deploy/engine-line-fixtures.ts`, spelled as in the script:
+  `out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?` (the
+  wrapper runs `set -euf -o pipefail`: a bare capture of a failing or timed-out read, exit 124, would end the daily run);
+  a non-zero `rc` prints `run: mode=daily portal_errors=unknown` and adds no reason (partial counts are never compared
+  with a threshold); each `grep -c … || true` (zero exits 1 under `set -e -o pipefail`). (plan-review F3) EREs in `deploy/engine-line-fixtures.ts`, spelled as in the script:
   `^portal: request_error `, `^portal: client_error kind=[a-z_]+ .*caller=owner( |$)` minus
   `^portal: client_error kind=action_skew .*caller=owner( |$)`, `^portal: client_error=capped caller=owner( |$)`.
   Thresholds (wrapper constants, `≥`): `request_error` 3, owner non-skew `client_error` 5, owner `action_skew` 3, owner
@@ -167,7 +178,9 @@ the phase gate never builds the image (run lesson), impl-review does.
 
 **Contract**: the six `COPY src/…` lines become `COPY src ./src` (the `runtime` stage stays selective). The test parses
 `FROM … AS portal-build` up to the next `FROM`, collects `COPY src…` sources and asserts every `readdirSync("src")`
-entry is covered (whole `src`, exact name or a parent), with an exception list carrying a reason per entry (empty).
+entry is covered (whole `src`, exact name or a parent), with an exception list carrying a reason per entry (empty),
+and that no `.dockerignore` line excludes `src` or a path under it (a copy the ignore file empties is an omission too;
+plan-review F8).
 It also asserts the build-arg contract of Critical Implementation Details (ARG default empty, ENV names, order before
 `next build` and after the last runtime `COPY`).
 
@@ -353,7 +366,7 @@ that exact sha; when empty, `PASS: client bundle build id none (image built with
 
 #### Automated Verification:
 
-- New rows written first, seen red, green after: 2xx marks, 500 then 2xx marks after one retry, two throws leave the key unmarked, 400 marks without retry, `MAX_SENDS` counts attempts (no loop); body `build` 40 hex / `none`; `network` vs `client` vs `cut` with the error name; `isStopping` → `stopped`, no report; Stop catch reports `action_skew`/`action_reject`; poll 502 → one `http_502`, a second failure in the same page load → none, 401 and abort → none
+- New rows written first, seen red, green after: 2xx marks, 500 then 2xx marks after one retry, two throws leave the key unmarked, 400 and 429 mark without retry, an identical report raised while the first is in flight sends nothing (in-flight reservation), `MAX_SENDS` counts attempts (no loop); body `build` 40 hex / `none`; `network` vs `client` vs `cut` with the error name; `isStopping` → `stopped`, no report; Stop catch reports `action_skew`/`action_reject`; poll 502 → one `http_502`, a second failure in the same page load → none, 401 and abort → none
 - Spec rows: both key-list specs updated in this phase and green
 - Deliberate breaks, each red then restored: (a) add the key before `fetch` again → retry row red; (b) map every throw to `client` → `network` row red; (c) drop `isStopping` from the chat hook → its Stop-window row red. Meta-check: (a) stubs `fetch` to reject once, as a lost keepalive does, so it proves the marking order
 - `bash -n scripts/image-smoke.sh`; shellcheck clean (Docker, sandbox disabled)
@@ -408,9 +421,13 @@ other failure keeps `CONFIRM_FAILED`.
 **Contract**: under `.signal-landing`, `--landing-*` tokens only (ui-literals rule); title „Coś poszło nie tak”
 (reused), sentence „Nie udało się wyświetlić tej strony. Odśwież ją albo przejdź do logowania.” (`// DESIGN-GAP`),
 a plain `<a href="/login">Zaloguj</a>` (not `next/link`: a full navigation out of the broken tree), button „Spróbuj
-ponownie” (reused) calling `reset`; no „Zgłoszenie trafiło do dziennika” promise; reports once on mount through
-`reportClientError({ kind: "boundary", route: "/" … })`. `ALLOWED` gains exactly `@/lib/client-error` (the walk still
-follows it and finds no `src/core`). `change.md` gets the DESIGN-GAP note.
+ponownie” (reused) calling `retry` (Next 16 `error.js` props `{ error, retry }`, as `src/app/error.tsx` does; `reset`
+is the documented exception); no „Zgłoszenie trafiło do dziennika” promise; reports once on mount through
+`reportClientError({ kind: "boundary", error })` (the route comes from `window.location.pathname`, which is `/` under
+the proxy rewrite; `ClientErrorInput` has no `route` field). `error.tsx` imports `./landing.css` itself (today only
+`page.tsx` imports it, and the boundary replaces the page) and renders its own `.signal-landing` root. `ALLOWED` gains
+exactly `@/lib/client-error` (the walk still follows it and finds no `src/core`). `change.md` gets the DESIGN-GAP
+note. (plan-review F4)
 
 ### Success Criteria:
 
@@ -501,7 +518,7 @@ answers F6 of `2026-11-15-portal-audit-fixes`), the four thresholds, `tag=`/`bui
 
 #### Automated Verification:
 
-- New rows written first, seen red, green after: counts 0/2/3 `request_error` (3 → `portal-errors`), 4/5 owner `client_error`, anon lines never counted, 3 `action_skew`, one owner `capped`; portal unit not enabled → no line, no read; advisory: `portal-errors` alone writes `last-daily-ok` and gives the „ostrzeżenie” subject; advisory sync row (`only_advisory_reasons` = `ADVISORY_REASONS`); `cmd_runs` with `+0100` and `+01:00` prefixes keeps every filter (per-mode tails, ` ⨯ `, docker, allow-list, split, pull), shows `portal: chat_fake=refused`, cuts free text after ` | ` as before, never longer than 330
+- New rows written first, seen red, green after: counts 0/2/3 `request_error` (3 → `portal-errors`), 4/5 owner `client_error`, anon lines never counted, 3 `action_skew`, one owner `capped`; portal unit not enabled → no line, no read; journal read failing or timing out (stub exit 1 and 124) → `portal_errors=unknown`, no reason, the daily run's exit and stamp unchanged; advisory: `portal-errors` alone writes `last-daily-ok` and gives the „ostrzeżenie” subject; advisory sync row (`only_advisory_reasons` = `ADVISORY_REASONS`); `cmd_runs` with `+0100` and `+01:00` prefixes keeps every filter (per-mode tails, ` ⨯ `, docker, allow-list, split, pull — the `ad-backup` stub without `[pid]`), drops a `-- Boot … --` marker and any line whose host prefix was not normalised (the host name never printed), shows `portal: chat_fake=refused`, cuts free text after ` | ` as before, never longer than 330
 - Seam rows: real portal lines (new and old image) against the fixture EREs
 - Privacy row: a portal line with free text after the allow-listed word still loses everything but `Name CODE` after ` | `; the counter line holds four integers only
 - Deliberate breaks, each red then restored: (a) count `caller=anon` too → anon row red; (b) leave `^run: mode=` unprefixed → per-mode tail row red (no line kept); (c) add `portal-errors` only to the bash `case` → sync row red. Meta-check: (b) runs the real `ad-ops-root` over a stubbed `short-iso` journal, so it proves the anchors, not the fixture
@@ -549,12 +566,15 @@ action_skew` — reach the share page as `team-summary-share.spec.ts` does (E2E 
 
 #### 2. Stream cut and poll reports
 
-**File**: new `tests/e2e/stream-reports.spec.ts`
+**Files**: new `tests/e2e/stream-reports.spec.ts` (stream cut); `tests/e2e/manual-run.spec.ts` (poll, new test)
 
 **Contract**: `portal-error-alarms: a chat stream that ends without an end frame reports stream cut` (fulfil the chat
 route with an SSE body holding `meta` and one `delta`, no end frame; the chat shows its existing failure sentence; one
-report `kind=stream reason=cut`); `portal-error-alarms: a failing manual-run poll reports poll http_502 once` (fulfil
-`GET /api/manual-run` with 502 after a start; exactly one report in the page load). No write reaches the engine.
+report `kind=stream reason=cut`; no write reaches the engine); `portal-error-alarms: a failing manual-run poll reports
+poll http_502 once` (fulfil `GET /api/manual-run` with 502 after a start; exactly one report in the page load). The
+poll test lives in `manual-run.spec.ts`, under its `mode: "serial"` and `resetSpool` `beforeEach`/`afterAll`: a start
+writes one request file into the shared E2E spool, and a separate file would run in parallel (`fullyParallel: true`)
+with that spec's `requests()` length assertions. (plan-review F5)
 
 ### Success Criteria:
 
@@ -623,6 +643,22 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 - The visual gate reaches two states by local uncommitted edits (no product path); the edit must be reverted before
   any other command.
 
+## Known risks
+
+(From `reviews/plan-review.md`.)
+
+- **F6 noise**: owner `client_error` counts `kind=stream|poll reason=network` too, so a phone on a flaky network can
+  pass the threshold of 5 without a portal fault. Kept (a network word is still owner-visible failure); the owner's row
+  5.10 and a month of `portal_errors=` lines decide whether `reason=network` leaves the count.
+- **F7 follow-ups checked and not fired** (record in Phase 5 `follow-ups/review-fixes.md`): `2026-11-23-engine-store-faults`
+  OB-221 escalation (trigger: a change to `mode_daily`/`mode_check` **stamps**; Phase 5 adds a counter line and an
+  advisory reason, no stamp) and `2026-11-23-portal-client-errors` #8 F5 (trigger: a new settings or test-mail
+  **result** word; `settings_db=dangling_active` is a state word of the props reader, not a `SETTINGS_REFUSALS` or
+  `TEST_MAIL_CODES` result).
+- **F9 Phase 5 size**: the heaviest phase (wrapper counter, mail sentence, seam rows, `cmd_runs` with every `ad-ops`
+  runs stub re-prefixed, runbook/`AGENTS.md`/follow-ups, seam sweep, Docker checks). If the agent nears its context
+  limit it commits sub-steps 1–4 on green and returns `NEEDS_CONTINUATION` for sub-step 5 and the sweep.
+
 ## Autonomous decisions
 
 - **OB-232 placement: daily run, advisory `portal-errors`, 24 h.** Rejected: the Friday check with 24 h (sees one day
@@ -648,7 +684,8 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 - **Visual states by local uncommitted edits** for the landing boundary and the removal `unavailable` (no product
   path reaches them); the share notice from the Phase 6 route. Would change: a test-only probe that passes the
   landing import guard.
-- **Retry rule**: one retry after 2 s on throw/429/5xx; other 4xx final. Would change: evidence of reports lost on
+- **Retry rule**: one retry after 2 s on throw/5xx; every 4xx incl. 429 final (plan-review F1); an in-flight
+  reservation keeps identical concurrent reports to one send. Would change: evidence of reports lost on
   `pagehide` (then a queue flushed on the next success).
 - **`dropped=` lazy (next call after the window), `suppressed=` on the next emission.** Rejected: timers in the
   route process. Would change: a lost count seen in practice.
@@ -698,7 +735,7 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Automated
 
-- [ ] 3.1 New rows (mark after 2xx, one retry, 4xx final, MAX_SENDS counts attempts, body build, network/client/cut with error name, isStopping, Stop catch reports, poll once per load) written first, seen red, green after
+- [ ] 3.1 New rows (mark after 2xx, one retry, 4xx incl. 429 final, in-flight reservation, MAX_SENDS counts attempts, body build, network/client/cut with error name, isStopping, Stop catch reports, poll once per load) written first, seen red, green after
 - [ ] 3.2 Spec rows: both client-errors key-list specs updated and green
 - [ ] 3.3 Deliberate breaks: key before fetch, every throw client, isStopping dropped — each red then restored, meta-check recorded
 - [ ] 3.4 bash -n image-smoke.sh; shellcheck clean
@@ -728,7 +765,7 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Automated
 
-- [ ] 5.1 New rows (counter thresholds, anon never counted, unit not enabled, advisory stamp and subject, advisory sync, cmd_runs both offset spellings, chat_fake=, tail rule, cut 330) written first, seen red, green after
+- [ ] 5.1 New rows (counter thresholds, anon never counted, unit not enabled, failed/timed-out read → unknown, advisory stamp and subject, advisory sync, cmd_runs both offset spellings, chat_fake=, tail rule, cut 330) written first, seen red, green after
 - [ ] 5.2 Seam rows: real portal lines (new and old image) against the fixture EREs
 - [ ] 5.3 Privacy row: free text after an allow-listed word cut to Name CODE; counter line integers only
 - [ ] 5.4 Deliberate breaks: anon counted, unprefixed ^run: mode=, portal-errors only in bash — each red then restored, meta-check recorded
