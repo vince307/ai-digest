@@ -15,3 +15,8 @@ export function landingRewrite(
 ): boolean {
   return !signedIn && pathname === "/" && (method === "GET" || method === "HEAD");
 }
+
+/** The one write a logged-out page may make: the client error report (`POST /api/client-error`, exact path). */
+export function clientErrorOpen(pathname: string, method: string): boolean {
+  return pathname === "/api/client-error" && method === "POST";
+}

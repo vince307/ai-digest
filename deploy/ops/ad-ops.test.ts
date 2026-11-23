@@ -487,6 +487,30 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("secret/path");
     });
 
+    it("keeps the portal's client_error lines and cuts free text after ` |`", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: client_error kind=boundary route=/items/[id] name=TypeError digest=abc caller=owner"',
+          '  echo "portal: client_error=capped caller=anon"',
+          '  echo "portal: client_error=refused reason=bad_request cause=bad_body caller=anon"',
+          '  echo "portal: client_error kind=global route=/ name=Error digest=none caller=anon | secret text here"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => l.startsWith("portal: client_error"));
+      expect(lines).toEqual([
+        "portal: client_error kind=boundary route=/items/[id] name=TypeError digest=abc caller=owner",
+        "portal: client_error=capped caller=anon",
+        "portal: client_error=refused reason=bad_request cause=bad_body caller=anon",
+        "portal: client_error kind=global route=/ name=Error digest=none caller=anon",
+      ]);
+      expect(r.out).not.toContain("secret text");
+    });
+
     it("shows the portal's db, source and request error lines and the portal run line; free text after ` |` passes only as a name and code", () => {
       stub(
         "journalctl",
