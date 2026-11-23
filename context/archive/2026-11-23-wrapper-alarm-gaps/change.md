@@ -5,7 +5,6 @@ status: archived
 archived_at: 2026-11-23T22:06:06Z
 created: 2026-11-23
 updated: 2026-11-23
-archived_at: null
 ---
 
 ## Notes
