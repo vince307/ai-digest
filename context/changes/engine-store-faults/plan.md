@@ -115,6 +115,12 @@ wrapper EREs), not prose.
   tail, as `c37fc20` prints) and `NEW_IMAGE_LINES` (with tails). These EREs use only POSIX-and-JS-identical syntax.
   Engine tests assert produced lines match `new RegExp(ERE)`; the wrapper test asserts the script contains each ERE
   verbatim and feeds both line sets through the real script.
+- **Import direction (plan review F1).** `deploy/engine-line-fixtures.ts` is imported by `*.test.ts` files only. The
+  engine runtime image copies `src/core` and `src/lib`, never `deploy/` (`Dockerfile` runtime stage), and the phase
+  gates never build the image, so a runtime import of `deploy/` from `src/core/run-notify-failure.ts` would break the
+  alert mail in production unnoticed. Everything `notify-failure` needs at run time — `ADVISORY_REASONS`,
+  `DAILY_ALERT_LINE_RE`, `FRIDAY_REASONS_LINE_RE` — is defined and exported in `src/core/run-notify-failure.ts`; the
+  fixture module imports and re-exports them (`deploy/` → `src/core` is the allowed direction).
 - **Tail only with a fault object.** `fault` absent → no ` | `; `describeDbError` returns empty for nothing usable → no
   tail (the existing `portalLog` rule). The tail is always last on the line.
 - **Advisory mail condition.** `--unit ai-digest-daily.service`, `--status` exactly `2`, and the **last** journal line
@@ -257,7 +263,10 @@ wrapper) → today's intro.
 **Intent**: The bash and TS advisory sets can never drift.
 
 **Contract**: a row reads `deploy/systemd/ai-digest-run.sh`, extracts the `only_advisory_reasons` `case` pattern and
-asserts it equals `ADVISORY_REASONS`; `DAILY_ALERT_LINE_RE` and `FRIDAY_REASONS_LINE_RE` live in the fixture module.
+asserts it equals `ADVISORY_REASONS`; `DAILY_ALERT_LINE_RE` and `FRIDAY_REASONS_LINE_RE` are defined in
+`src/core/run-notify-failure.ts` and re-exported by the fixture module (never the other way round, see Critical
+Implementation Details „Import direction”). `FRIDAY_REASONS_LINE_RE` accepts `alert=yes|no` with or without
+` reasons=<list>` (an exit-0 Friday with `recipients-store` prints `alert=no reasons=recipients-store`).
 
 ### Success Criteria:
 
@@ -265,7 +274,7 @@ asserts it equals `ADVISORY_REASONS`; `DAILY_ALERT_LINE_RE` and `FRIDAY_REASONS_
 
 - New rows written first, seen red, green after: advisory subject/intro for `settings-store`, `pull-stamp`, both; error subject kept for a mixed set, status `3`, status `1`, no alert line, a non-daily unit; last alert line wins; Friday sentences per token, none for an unknown token or a missing line; check subject unchanged
 - Rollback rows (shared fixtures): journal from the previous wrapper (daily alert line present, no Friday line) → advisory mail works and Friday intro is today's; journal of the new wrapper → Friday sentences
-- Sync row: bash `only_advisory_reasons` set equals `ADVISORY_REASONS`
+- Sync row: bash `only_advisory_reasons` set equals `ADVISORY_REASONS`; import guard: `grep -rln 'deploy/' src/core src/lib | grep -v '\.test\.ts$'` lists only `src/core/manual/status.ts` (portal-only, pre-existing)
 - Deliberate breaks, each red then restored: (a) ignore `--status` → status-3 row red; (b) first alert line instead of the last → last-wins row red; (c) add a token to the bash `case` in a temp copy → sync row red. Meta-check: (c) edits the script text the test parses, proving the row reads the real file and not a constant
 - Gate: lint, typecheck, Vitest = baseline + Phase 1 delta + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`)
 
@@ -347,7 +356,7 @@ deferred (stamp variant), `run-settings.ts` `show` tail and BUSY `guardStore` ma
 
 #### Automated Verification:
 
-- New rows written first, seen red, green after: Friday line `alert=yes reasons=recipients-store`, `alert=yes` without reasons (exit only), `alert=no`; no Friday line on a Mon–Thu gate exit; `sent rejected=1` → `recipients-rejected`; `cmd_runs` 30 anon `client_error` interleaved with 5 `request_error` → all 5 present and exactly 10 `client_error`; daily 30 / friday 12 counts
+- New rows written first, seen red, green after: Friday line `alert=yes reasons=recipients-store`, `alert=yes` without reasons (exit only), `alert=no reasons=recipients-store` (exit 0, fallback send succeeded), `alert=no`; no Friday line on a Mon–Thu gate exit; `sent rejected=1` → `recipients-rejected`; `cmd_runs` 30 anon `client_error` interleaved with 5 `request_error` → all 5 present and exactly 10 `client_error`; daily 30 / friday 12 counts
 - Rollback-safety rows of the table above, all over `deploy/engine-line-fixtures.ts`
 - Deliberate breaks, each red then restored: (a) revert the regex → `sent rejected=1` row red; (b) drop the Friday line → its rows red; (c) single `tail -n 20` → crowding row red. Meta-check: (a) runs the real script on a captured `send` output, so it proves the wrapper, not the fixture string
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` green (Docker, sandbox disabled)
@@ -406,6 +415,16 @@ with the previous wrapper (rollback rows).
   invocation id, else the last 6 h); missing line → the error subject (safe default).
 - Between deploy and reinstall the OB-223 miss and the `cmd_runs` crowding persist (pre-existing).
 
+## Known risks
+
+- (plan review F3) The split `cmd_runs` portal tail prints the non-`client_error` lines first and the `client_error`
+  lines after them, so the relative journal order between the two groups is lost; timestamps are not printed either.
+  Accepted: the header comment names the split; a reader correlating a client error with a server line uses
+  `journalctl` on the server.
+- (plan review F2) A Friday run that fell back to `MAIL_TO` but sent (exit 0) prints `alert=no reasons=recipients-store`
+  and mails nothing (the exit code alone decides the Friday alert, unchanged); the reason is visible only in
+  `ssh ad-ops runs` and `runs.db`. Escalating it is out of scope (same family as the deferred OB-221 escalation).
+
 ## Autonomous decisions
 
 - **Three phases, all `tdd`, all `Full e2e in phase gate: no`.** Rejected: a separate docs phase; an E2E phase. Why:
@@ -451,7 +470,7 @@ with the previous wrapper (rollback rows).
 
 - [ ] 2.1 New rows (advisory subject/intro per token and both, error subject for mixed/status 3/status 1/no line/other unit, last line wins, Friday sentences, check unchanged) written first, seen red, green after
 - [ ] 2.2 Rollback rows: previous-wrapper journal → advisory mail works, Friday intro unchanged; new-wrapper journal → Friday sentences
-- [ ] 2.3 Sync row: bash only_advisory_reasons set equals ADVISORY_REASONS
+- [ ] 2.3 Sync row: bash only_advisory_reasons set equals ADVISORY_REASONS; import guard: no non-test src/core or src/lib file but manual/status.ts imports deploy/
 - [ ] 2.4 Deliberate breaks: status ignored, first line instead of last, token added to the bash case in a temp copy — each red then restored
 - [ ] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
 
@@ -464,7 +483,7 @@ with the previous wrapper (rollback rows).
 
 #### Automated
 
-- [ ] 3.1 New rows (Friday line yes with reasons / yes without / no, none on weekday gate, sent rejected=1, cmd_runs crowding 5 + 10, daily 30 / friday 12) written first, seen red, green after
+- [ ] 3.1 New rows (Friday line yes with reasons / yes without / no with reasons / no, none on weekday gate, sent rejected=1, cmd_runs crowding 5 + 10, daily 30 / friday 12) written first, seen red, green after
 - [ ] 3.2 Rollback-safety rows of the image × wrapper table over deploy/engine-line-fixtures.ts
 - [ ] 3.3 Deliberate breaks: regex reverted, Friday line dropped, single tail -n 20 — each red then restored
 - [ ] 3.4 install-ops.test.sh container test green (Docker, sandbox disabled)
