@@ -10,10 +10,10 @@ The next agent must not get wrong: this archived handoff is not edited after the
 | | |
 |---|---|
 | Branch | `feat/portal-client-errors`, cut from `main` at `4d3af82` |
-| Commits | identity `d25a956` … `72d6760` fix (visual gate), `8313c34` visual docs, `082a955` `chore(archive): close portal-client-errors`, then this handoff commit (and the CI-evidence commit for row 1.6) |
+| Commits | identity `d25a956` … `72d6760` fix (visual gate), `8313c34` visual docs, `082a955` `chore(archive): close portal-client-errors`, `ebb8427` handoff, `ef4a9bf` `fix(portal-client-errors): CI — obraz silnika kopiuje src/lib` (ci-local on `ebb8427` failed the image smoke: `summarise exit code 2` — engine code `src/core/portal/log.ts` imports `src/lib/client-error.ts`, the runtime stage copied only `src/core`, so every CLI command hit MODULE_NOT_FOUND; fixed by `COPY src/lib` in the runtime stage, local image smoke `ALL PASSED`), then `docs(portal-client-errors): dowody z CI` (row 1.6) |
 | Pushed / PR / CI / merged / deployed | PR/CI/merge/deploy recorded in `context/runs/2026-11-23-audit-fixes/run-log.md` |
 | `change.md` status | `archived` (`archived_at: 2026-11-23T16:30:12Z`) |
-| `## Progress` rows remaining | `[human]` 2.7, 3.6, 5.6, 6.5, 6.6 (post-run checklist); 1.6 `(CI at ship)` ticked by the ship step from the ci-local ops-check log |
+| `## Progress` rows remaining | `[human]` 2.7, 3.6, 5.6, 6.5, 6.6 (post-run checklist); 1.6 ticked `— CI ci-local@ef4a9bf` (ops-check log: `::: shellcheck (21 files)` lists `deploy/ops/ad-ops-root`, no SC finding, ends `ALL PASSED`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts

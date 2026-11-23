@@ -668,7 +668,7 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 #### Manual
 
 - [x] 1.5 [reviewer] Only list/pattern-matched fields reach a line; no store open for a cookie-less caller; dedup never off — impl-review
-- [ ] 1.6 [reviewer] (CI at ship) ci-local ops-check log shows `::: shellcheck (21 files)` with no SC finding for ad-ops-root and ends `ALL PASSED`
+- [x] 1.6 [reviewer] (CI at ship) ci-local ops-check log shows `::: shellcheck (21 files)` with no SC finding for ad-ops-root and ends `ALL PASSED` — CI ci-local@ef4a9bf
 
 ### Phase 2: Truthful error pages, window hook and the E2E crash probe (OB-210 client side, OB-220)
 
