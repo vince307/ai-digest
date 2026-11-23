@@ -21,3 +21,27 @@ Dispositions of the earlier follow-ups that named this change (plan review F6), 
 5. **Unreadable usage store reports its state, not an error name**: `usage_db=error state=<busy|unavailable>` on
    `/settings` carries the read state because `withUsageRead` returns no error object.
    Trigger: `withUsageRead` gaining the fault of a failed read.
+
+## From the implementation review (2026-11-23, `reviews/impl-review.md`)
+
+6. **F3 Stop window**: `runStream` (`src/app/items/[id]/chat/run-stream.ts`) decides `stopped` from `signal.aborted`,
+   set only after `stopTurnAction` returns; the old hooks' `stopRequested` ref was set before it. A fetch throw in
+   that window now ends `interrupted` with a `kind=stream reason=client` report. Fix: pass `isStopping` into
+   `runStream`.
+   Trigger: the next edit of `run-stream.ts` or a stream hook, or a production `client_error kind=stream reason=client`
+   line right after a Stop.
+7. **F4 Ops view crowding**: `cmd_runs` in `deploy/ops/ad-ops-root` keeps the last 20 portal lines; ~20 anon
+   `client_error` lines per 10 minutes can push `request_error`/`chat_turn` out of it. Fix: a separate
+   `client_error` tail, or anon lines as a count.
+   Trigger: `fix:engine-store-faults` (it edits `deploy/` and needs a reinstall anyway), or `caller=anon` lines
+   crowding `ssh ad-ops runs`.
+8. **F5 Word lists**: `SETTINGS_REFUSALS` (`src/core/settings/operations.ts`, not used by `setFilters`) and
+   `TEST_MAIL_CODES` (`src/core/settings/test-mail.ts`) are hand lists; derive the result types from them.
+   Trigger: the next change adding a settings or test-mail result word.
+9. **F6 Duplicates**: the skew sentence lives in `stale-page-notice.tsx`, `sources/messages.ts` `CODE.stale` and a
+   shorter announce in `thread-picker.tsx`; `routePattern`'s `FIXED` set repeats `ROUTE_PATTERNS`
+   (`src/lib/client-error.ts`).
+   Trigger: the owner's wording decision on plan row 3.6, or a new portal route.
+10. **F7 Probe cost**: `E2eCrashProbe` reads `headers()` on every request in production (inert); check
+    `crashAccepted(process.env)` before rendering its Suspense.
+    Trigger: the next edit of `src/components/reading-desk/e2e-crash.tsx`.
