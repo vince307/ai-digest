@@ -106,11 +106,11 @@ describe("runTestMail", () => {
     expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
   });
 
-  it("a refused store line ends with the store's own fault, never a path or message", async () => {
+  it("a broken store falls back to MAIL_TO like send: sent, store word and the store's own fault last, never a path or message", async () => {
     mkdirSync(join(root, "data"), { recursive: true });
     writeFileSync(join(root, "data", "settings.db"), "not a database");
-    expect(await runTestMail(deps(), [])).toBe(1);
-    expect(out).toEqual(["test-mail: refused recipients=1 source=env reason=store | SqliteError SQLITE_NOTADB"]);
+    expect(await runTestMail(deps(), [])).toBe(0);
+    expect(out).toEqual(["test-mail: sent recipients=1 source=env store=unreadable | SqliteError SQLITE_NOTADB"]);
     expect(all()).not.toContain(root);
   });
 

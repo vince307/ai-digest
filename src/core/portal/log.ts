@@ -21,21 +21,41 @@ export function resetPortalLog(): void {
 }
 
 function describeOne(e: unknown): { text: string; coded: boolean; generic: boolean } {
-  const name = e instanceof Error && NAME.test(e.name) ? e.name : "Error";
-  const code = (e as { code?: unknown } | null)?.code;
+  if (!(e instanceof Error)) return { text: "NonError", coded: false, generic: false };
+  const name = NAME.test(e.name) ? e.name : "Error";
+  const code = (e as { code?: unknown }).code;
   const coded = typeof code === "string" && CODE.test(code);
   return { text: coded ? `${name} ${code}` : name, coded, generic: name === "Error" };
 }
 
+const MAX_LINKS = 5;
+
+/** The next link of a wrapped chain: the `cause`, else the first error of an `AggregateError`. */
+function nextLink(e: unknown): unknown {
+  if (!(e instanceof Error)) return undefined;
+  if (e.cause !== undefined) return e.cause;
+  if (e instanceof AggregateError && e.errors.length > 0) return e.errors[0];
+  return undefined;
+}
+
 /**
- * `<name> <code>` of an error: the name and a well-formed code only, never the message. A generic wrapper (name exactly
- * `Error`, no valid code, an `Error` cause) is described by its cause, one level only.
+ * `<name> <code>` of an error: the name and a well-formed code only, never the message. The first coded error of a
+ * chain (`cause`, or the first error of an `AggregateError`, at most 5 links) names the line; with none coded, a
+ * generic wrapper (name exactly `Error`) reads as its first non-generic link. A non-Error value is `NonError`.
  */
 export function describeDbError(e: unknown): string {
-  const top = describeOne(e);
-  const cause = e instanceof Error ? e.cause : undefined;
-  if (top.generic && !top.coded && cause instanceof Error) return describeOne(cause).text;
-  return top.text;
+  const links: unknown[] = [e];
+  while (links.length < MAX_LINKS) {
+    const next = nextLink(links[links.length - 1]);
+    if (next === undefined) break;
+    links.push(next);
+  }
+  const described = links.map(describeOne);
+  const coded = described.find((d) => d.coded);
+  if (coded) return coded.text;
+  const top = described[0]!;
+  if (!top.generic) return top.text;
+  return (described.find((d) => !d.generic) ?? top).text;
 }
 
 /** One `portal: <event> [detail] [| tail]` line on stderr, the same key at most once per 60 s per process (`dedup: false` for an event line: every call logs, no key is stored). Never throws. */

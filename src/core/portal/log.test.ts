@@ -19,7 +19,38 @@ describe("describeDbError", () => {
   });
   it("drops a code that is not UPPER_SNAKE, and a non-error", () => {
     expect(describeDbError(Object.assign(new Error("x"), { code: "bad code=secret" }))).toBe("Error");
-    expect(describeDbError("string secret")).toBe("Error");
+    expect(describeDbError("string secret")).toBe("NonError");
+  });
+});
+
+describe("describeDbError cause walk", () => {
+  const sqlite = (code: string) => Object.assign(new Error("x /srv/secret a@b.invalid"), { name: "SqliteError", code });
+  const wrap = (cause: unknown) => new Error("wrapper a@b.invalid", { cause });
+  it("names the first coded error of a 3-level chain", () => {
+    expect(describeDbError(wrap(wrap(sqlite("SQLITE_NOTADB"))))).toBe("SqliteError SQLITE_NOTADB");
+  });
+  it("takes the first error of an AggregateError", () => {
+    const agg = new AggregateError([sqlite("ECONNREFUSED"), sqlite("ETIMEDOUT")], "all failed /srv/secret");
+    expect(describeDbError(agg)).toBe("SqliteError ECONNREFUSED");
+  });
+  it("stops after 5 links", () => {
+    let e: unknown = sqlite("SQLITE_BUSY");
+    for (let i = 0; i < 5; i++) e = wrap(e); // coded error is link 6
+    expect(describeDbError(e)).toBe("Error");
+    let ok: unknown = sqlite("SQLITE_BUSY");
+    for (let i = 0; i < 4; i++) ok = wrap(ok); // link 5
+    expect(describeDbError(ok)).toBe("SqliteError SQLITE_BUSY");
+  });
+  it("a coded top keeps its own code; a non-Error throw is NonError", () => {
+    expect(describeDbError(Object.assign(wrap(sqlite("SQLITE_BUSY")), { code: "MIGRATION_FAILED" }))).toBe("Error MIGRATION_FAILED");
+    expect(describeDbError(undefined)).toBe("NonError");
+  });
+  it("without a coded link a generic Error reads as its first non-generic link", () => {
+    expect(describeDbError(wrap(new TypeError("m")))).toBe("TypeError");
+  });
+  it("never lets a message, address or path through", () => {
+    const line = describeDbError(wrap(wrap(sqlite("SQLITE_NOTADB"))));
+    expect(line).not.toMatch(/secret|@|\//);
   });
 });
 
@@ -31,13 +62,13 @@ describe("describeDbError cause identity", () => {
   it("never shows a URL in the cause message, and a non-Error cause stays Error", () => {
     const cause = Object.assign(new Error("https://secret.example/x"), { name: "SqliteError", code: "SQLITE_BUSY" });
     expect(describeDbError(new StoreFault("usage", cause))).not.toContain("secret");
-    expect(describeDbError(new StoreFault("usage", "boom"))).toBe("Error");
+    expect(describeDbError(new StoreFault("usage", "boom"))).toBe("NonError");
   });
-  it("a coded top error keeps its own code, a specific top name keeps its name, one level only", () => {
+  it("a coded top error keeps its own code, a coded cause below a specific top is named", () => {
     expect(describeDbError(Object.assign(new Error("m", { cause: sqlite("SQLITE_BUSY") }), { code: "MIGRATION_FAILED" }))).toBe("Error MIGRATION_FAILED");
-    expect(describeDbError(new TypeError("fetch failed", { cause: sqlite("SQLITE_BUSY") }))).toBe("TypeError");
+    expect(describeDbError(new TypeError("fetch failed", { cause: sqlite("SQLITE_BUSY") }))).toBe("SqliteError SQLITE_BUSY");
     const deep = new StoreFault("usage", new Error("mid", { cause: sqlite("SQLITE_BUSY") }));
-    expect(describeDbError(deep)).toBe("Error");
+    expect(describeDbError(deep)).toBe("SqliteError SQLITE_BUSY");
   });
 });
 

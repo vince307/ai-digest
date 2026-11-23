@@ -10,8 +10,8 @@
 #           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s. The Friday record
-#           carries `recipients-store` (send fell back to MAIL_TO because the stored list was unreadable) and `recipients-rejected`
-#           (an address was refused on a sent week); the exit code alone decides the alert, and the journal line
+#           carries `recipients-store` (send fell back to MAIL_TO because the stored list was unreadable), `recipients-rejected`
+#           (an address was refused on a sent week) and `recipients-ignored` (a sent week with no `recipients=` line while a list exists); any reason raises the exit to 1, and the journal line
 #           `run: mode=friday alert=<yes|no>[ reasons=<list>]` (before the record line) says which and why
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
@@ -156,6 +156,11 @@ MANUAL_LOG_BYTES=65536
 MANUAL_REQ_RE='^(fetch|build-digest)\.([0-9]{10})-([0-9a-f]{32})$'
 # A request with no state file older than this is an orphan (the portal's NOT_PICKED_UP_MS, deploy/manual-fixtures.ts).
 NOT_PICKED_UP_SECONDS=60
+# While the manual path unit is active a running manual service may hold a second request up to its TimeoutStartSec (25 min),
+# so an active unit alarms only on a request older than this (OB-220).
+ACTIVE_ORPHAN_SECONDS=1800
+# Set when systemctl answered nothing for a unit state the check or daily run needs (OB-227); reported once per run.
+SYSTEMCTL_UNKNOWN=""
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -460,7 +465,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | pull-stamp) ;;
+      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp) ;;
       *) return 1 ;;
     esac
   done
@@ -471,6 +476,57 @@ add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
 }
 
+# write_stamp <file>: the epoch of now, mode 600, tmp + mv (a symlink at <file> is replaced, never followed).
+write_stamp() {
+  local tmp
+  tmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || return 0
+  if printf '%s\n' "$(date +%s)" >"$tmp"; then
+    mv -f "$tmp" "$1" || rm -f "$tmp"
+  else
+    rm -f "$tmp"
+  fi
+}
+
+# settings_alerts: reads the captured `summarise:` header (fixed allow-list grep, one word) and adds the reasons:
+#   settings-store  the word is anything but ok|absent (an unknown future word included)
+#   settings-lost   `absent` although a header once said `ok` (marker settings-configured): the store disappeared
+# Stamps ($APP_DIR, mode 600): settings-configured (written on `ok`, never removed here) and settings-store-since (epoch of
+# the first night of a bad run, removed on a night that says ok|absent without either reason; a night with no header, an
+# older image, leaves it alone). `run: mode=daily settings_fault=<code|name|none>` carries the store's own fault.
+settings_alerts() {
+  local hdr word tail="" configured="$APP_DIR/settings-configured" since="$APP_DIR/settings-store-since" bad=""
+  hdr="$(grep -E '^summarise: .* settings=([a-z_]{1,20})( |$)' "$OUT_FILE" | head -n 1 || true)"
+  [[ -n "$hdr" ]] || return 0
+  [[ "$hdr" =~ ^summarise:\ .*\ settings=([a-z_]{1,20})(\ |$) ]] || return 0
+  word="${BASH_REMATCH[1]}"
+  case "$word" in
+    ok)
+      write_stamp "$configured"
+      ;;
+    absent)
+      if [[ -f "$configured" && ! -L "$configured" ]]; then
+        add_reason settings-lost
+        bad=1
+      fi
+      ;;
+    *)
+      add_reason settings-store
+      bad=1
+      tail="${hdr##* | }"
+      if [[ "$hdr" == *" | "* && "$tail" =~ ^[A-Za-z][A-Za-z0-9_]{0,40}(\ [A-Z][A-Z0-9_]{0,40})?$ ]]; then
+        echo "run: mode=daily settings_fault=${tail##* }"
+      else
+        echo "run: mode=daily settings_fault=none"
+      fi
+      ;;
+  esac
+  if [[ -n "$bad" ]]; then
+    if [[ ! -e "$since" || -L "$since" ]]; then write_stamp "$since"; fi
+  else
+    rm -f "$since"
+  fi
+}
+
 # daily_alerts <step> <rc>: appends alert reasons from the exit code and the captured output (fixed greps only).
 daily_alerts() {
   local name="$1" rc="$2"
@@ -478,13 +534,12 @@ daily_alerts() {
     add_reason check-mail
     return 0
   fi
+  # The settings store word (allow-list: anything but ok|absent is a fallback worth a look), read before the exit-code
+  # returns so a crash after the header still reports it.
+  [[ "$name" == summarise ]] && settings_alerts
   if ((rc >= 2)); then
     add_reason "$name-exit$rc"
     return 0
-  fi
-  # The settings store fell back to the image prompt/model: found before the rc-1 early return (exit 0 or 1).
-  if [[ "$name" == summarise ]] && grep -qE '^summarise: .* settings=(too_new|unreadable)( |$)' "$OUT_FILE"; then
-    add_reason settings-store
   fi
   ((rc == 1)) || return 0
   case "$name" in
@@ -508,18 +563,41 @@ daily_alerts() {
 }
 
 # friday_alerts <step>: records why the Friday send is worth a look (fixed greps on the captured `send` output, any exit;
-# only the Friday record carries the words, the exit code alone decides the alert). Called inside `step`, because the
-# capture file does not outlive it. An old image prints no `recipients=` line, so it stays quiet.
-#   recipients-store     the stored list could not be read and `send` fell back to MAIL_TO (`recipients=env … store=<word>`)
+# the Friday record carries the words and mode_friday raises the exit for any of them, so every reason mails). Called
+# inside `step`, because the capture file does not outlive it.
+#   recipients-store     the stored list could not be read and `send` fell back to MAIL_TO (`recipients=env … store=<word>`);
+#                        the line `run: mode=friday store_fault=<code|name|none>` carries the fault
 #   recipients-rejected  the server refused an address of a sent week (` rejected=<n>` ends the `sent` line, with or
 #                        without text between `sent` and it)
+#   recipients-ignored   a week was sent but `send` printed no `recipients=` line (an image from before the list) while a
+#                        list is known to exist (marker `recipients-configured` or `root/data/settings.db`)
 friday_alerts() {
   [[ "$1" == send ]] || return 0
-  if grep -qE '^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)' "$OUT_FILE"; then
+  local fault="" tail=""
+  if grep -qE '^send: recipients=env .*store=[a-z_]{1,20}( |$)' "$OUT_FILE"; then
     check_fail recipients-store
+    fault="$(grep -E '^send: recipients=env .*store=[a-z_]{1,20}( |$)' "$OUT_FILE" | head -n 1)"
+    tail="${fault##* | }"
+    if [[ "$fault" == *" | "* && "$tail" =~ ^[A-Za-z][A-Za-z0-9_]{0,40}(\ [A-Z][A-Z0-9_]{0,40})?$ ]]; then
+      echo "run: mode=friday store_fault=${tail##* }"
+    else
+      echo "run: mode=friday store_fault=none"
+    fi
   fi
   if grep -qE '^send: week=[0-9]{4}-W[0-9]{2} sent( .*)? rejected=[1-9][0-9]*$' "$OUT_FILE"; then
     check_fail recipients-rejected
+  fi
+  local marker="$APP_DIR/recipients-configured" dbf="$APP_DIR/root/data/settings.db"
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2} sent' "$OUT_FILE" && ! grep -qE '^send: recipients=' "$OUT_FILE"; then
+    if [[ ( -f "$marker" && ! -L "$marker" ) || ( -f "$dbf" && ! -L "$dbf" ) ]]; then
+      check_fail recipients-ignored
+    fi
+  fi
+  # The marker: a list was in use (data) or no longer is (a clean env run); a store fault leaves it as it was.
+  if grep -qE '^send: recipients=data ' "$OUT_FILE"; then
+    write_stamp "$marker"
+  elif grep -qE '^send: recipients=env ' "$OUT_FILE" && ! grep -qE '^send: recipients=env .*store=' "$OUT_FILE"; then
+    rm -f "$marker"
   fi
 }
 
@@ -570,6 +648,7 @@ write_marker() {
 }
 
 mode_daily() {
+  local backup_enabled
   resolve_tag
   need_secrets
   read_proxy_file
@@ -589,7 +668,14 @@ mode_daily() {
   step summarise yes no 3600 summarise
   PROXY_VALUE=""
   # The pull stamp is the home device's; a stale pull mails the owner each morning from 30 h on. No image, no secret.
-  if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
+  # An empty answer is systemctl failing (a dead bus), not a disabled timer: advisory systemctl-unknown (OB-227). The backup
+  # stamp is the server's own (OB-228): over 30 h old means the nightly backup did not run.
+  backup_enabled="$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)"
+  backup_enabled="${backup_enabled%%$'\n'*}"
+  if [[ -z "$backup_enabled" ]]; then
+    add_reason systemctl-unknown
+  elif [[ "$backup_enabled" == enabled ]]; then
+    stamp_line "$APP_DIR/last-backup-ok" backup_ok 30 0 || add_reason backup-stamp
     stamp_line "$PULL_STAMP" pull_ok 30 ad-backup || add_reason pull-stamp
   fi
   if [[ -n "$ALERT_REASONS" ]]; then
@@ -627,8 +713,10 @@ mode_friday() {
     step send yes no 300 send
   fi
   # The journal says why the run alerted or what it noticed: `alert=yes` iff the exit alerts (the unit has no
-  # SuccessExitStatus), `reasons=` only when the Friday record carries some (`alert=no reasons=recipients-store` is a
-  # fallback send that succeeded: no mail, the reason is visible in `ssh ad-ops runs` and runs.db).
+  # SuccessExitStatus), `reasons=` only when the Friday record carries some. Any reason raises the exit, so it mails.
+  if [[ -n "$RUN_REASONS" && "$WORST" -lt 1 ]]; then
+    WORST=1
+  fi
   if ((WORST > 0)); then
     echo "run: mode=friday alert=yes${RUN_REASONS:+ reasons=$RUN_REASONS}"
   else
@@ -1045,9 +1133,10 @@ record_failed_line() {
 # (S-08): each word is the first line of systemctl's own answer, kept only as ^[a-z-]{1,32}$ (else `other`, nothing printed
 # is `unknown`); orphan=yes when manual/requests holds a request NAME (nothing is opened) older than NOT_PICKED_UP_SECONDS
 # (the portal's own bound, deploy/manual-fixtures.ts). Returns non-zero when the unit is enabled but not active, or is not
-# enabled while an orphan waits (an unset-up server with an empty spool stays quiet).
+# enabled while an orphan waits, or when it is enabled and active but the oldest request is over ACTIVE_ORPHAN_SECONDS (an
+# unset-up server with an empty spool stays quiet; an empty systemctl answer is reported as systemctl-unknown, not here).
 manual_path_line() {
-  local en ac re orphan=no d="$APP_DIR/manual/requests" p n now
+  local en ac re orphan=no oldest=0 d="$APP_DIR/manual/requests" p n now age
   en="$(systemctl is-enabled ai-digest-manual.path 2>/dev/null || true)"
   ac="$(systemctl show -p ActiveState --value ai-digest-manual.path 2>/dev/null || true)"
   re="$(systemctl show -p Result --value ai-digest-manual.path 2>/dev/null || true)"
@@ -1068,12 +1157,20 @@ manual_path_line() {
       n="${p##*/}"
       if [[ -f "$p" && ! -L "$p" && "$n" =~ $MANUAL_REQ_RE ]] && ((now - 10#${BASH_REMATCH[2]} > NOT_PICKED_UP_SECONDS)); then
         orphan=yes
+        age=$((now - 10#${BASH_REMATCH[2]}))
+        if ((age > oldest)); then oldest=$age; fi
       fi
     done < <(find -P "$d" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
   fi
   echo "run: mode=check manual_path=$en active=$ac result=$re orphan=$orphan"
-  if [[ "$en" == enabled ]]; then
-    [[ "$ac" == active ]]
+  if [[ "$en" == unknown ]]; then
+    # systemctl said nothing: mode_check reports systemctl-unknown once, this is not a verdict on the unit.
+    SYSTEMCTL_UNKNOWN=yes
+    return 0
+  elif [[ "$en" == enabled ]]; then
+    [[ "$ac" == active ]] || return 1
+    # Active serves an orphan itself; only a request that outlived a running service's own timeout alarms.
+    [[ "$oldest" -le "$ACTIVE_ORPHAN_SECONDS" ]]
   else
     [[ "$orphan" != yes ]]
   fi
@@ -1087,7 +1184,7 @@ manual_path_line() {
 # = 580 s; the image inspect/rm and systemctl calls fill the last 20 s of the unit's TimeoutStartSec=10min (600 s); keep
 # that sum when changing any number.
 mode_check() {
-  local wd
+  local wd backup_enabled
   PORTAL_ENGINE_DB=unknown
   PORTAL_RUNS_DB=unknown
   PORTAL_CHAT_DB=unknown
@@ -1104,7 +1201,11 @@ mode_check() {
   # One image runs the engine and the portal: the check alarms while production runs anything but the newest deployed sha.
   deploy_line || check_fail older-image
   # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
-  if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
+  backup_enabled="$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)"
+  backup_enabled="${backup_enabled%%$'\n'*}"
+  if [[ -z "$backup_enabled" ]]; then
+    SYSTEMCTL_UNKNOWN=yes
+  elif [[ "$backup_enabled" == enabled ]]; then
     timer_line ai-digest-backup.timer || check_fail backup-timer
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || check_fail backup-stamp
     stamp_line "$PULL_STAMP" pull_ok 72 ad-backup || check_fail pull-stamp
@@ -1117,7 +1218,12 @@ mode_check() {
       echo "run: mode=check backup=not-enabled"
     fi
   fi
+  # OB-235: a store fault that outlasts 72 h (three nights) alarms; no stamp, no line.
+  if [[ -e "$APP_DIR/settings-store-since" || -L "$APP_DIR/settings-store-since" ]]; then
+    stamp_line "$APP_DIR/settings-store-since" settings_store_since 72 0 || check_fail settings-store-repeat
+  fi
   manual_path_line || check_fail manual-path
+  if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
   portal_line || check_fail portal
   [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
   [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db

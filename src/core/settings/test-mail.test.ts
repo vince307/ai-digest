@@ -169,20 +169,30 @@ describe("sendTestMail", () => {
     expect(r).toMatchObject({ result: "refused", reason: "smtp_config", count: 1 });
   });
 
-  it("a newer settings file refuses store, for both entries", async () => {
+  it("a newer settings file refuses store for the portal; the CLI falls back to MAIL_TO", async () => {
     mkdirSync(join(root, "data"), { recursive: true });
     const db = new Database(join(root, "data", "settings.db"));
     db.pragma("user_version = 99");
     db.close();
     expect(await sendTestMail(env, portal, deps())).toMatchObject({ result: "refused", reason: "store" });
-    expect(await sendTestMail(env, cli, deps())).toMatchObject({ result: "refused", reason: "store" });
     expect(fake.messages).toHaveLength(0);
+    expect(await sendTestMail(env, cli, deps())).toMatchObject({ result: "sent", store: "too_new" });
+    expect(fake.messages).toHaveLength(1);
   });
 
   it("an unreadable settings file refuses store", async () => {
     mkdirSync(join(root, "data"), { recursive: true });
     writeFileSync(join(root, "data", "settings.db"), "not a database");
     expect(await sendTestMail(env, portal, deps())).toMatchObject({ result: "refused", reason: "store" });
+  });
+
+  it("the CLI with an unreadable store still sends to MAIL_TO and carries store and fault", async () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "settings.db"), "not a database");
+    const r = await sendTestMail(env, cli, deps());
+    expect(r).toMatchObject({ result: "sent", source: "env", store: "unreadable", count: 1 });
+    expect(describeDbError(r.storeFault)).toMatch(/^\w+ SQLITE_NOTADB$/);
+    expect(fake.messages).toHaveLength(1);
   });
 
   it("a refused store carries the store's own fault (list read and cap claim)", async () => {

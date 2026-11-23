@@ -30,12 +30,14 @@ export async function runTestMail(deps: RunTestMailDeps, args: string[]): Promis
   const env = { ...deps.env, AI_DIGEST_ROOT: deps.root, AI_DIGEST_ENGINE_ROOT: undefined };
   const r = await sendTestMail(env, { fallback: "env", source: "cli" }, { ...(deps.transport ? { transport: deps.transport } : {}), ...(deps.now ? { now: deps.now } : {}) });
   let line = `test-mail: ${r.result} recipients=${r.count} source=${r.source}`;
+  if (r.store !== undefined) line += ` store=${r.store}`;
   if (r.result === "refused") line += ` reason=${r.reason}`;
   if (r.result === "refused" && r.reason === "smtp_config") line += ` missing=${r.missing.join(",")}`;
   if (r.result === "partial") line += ` rejected=${r.rejected.length}`;
   if ((r.result === "failed" || r.result === "uncertain") && r.smtp !== undefined) line += ` smtp=${r.smtp}`;
-  if ((r.result === "failed" || r.result === "uncertain" || (r.result === "refused" && r.reason === "store")) && r.fault !== undefined) {
-    const tail = describeDbError(r.fault);
+  const fault = (r.result === "failed" || r.result === "uncertain" || (r.result === "refused" && r.reason === "store")) && r.fault !== undefined ? r.fault : r.storeFault;
+  if (fault !== undefined) {
+    const tail = describeDbError(fault);
     if (tail) line += ` | ${tail}`;
   }
   deps.out(line);

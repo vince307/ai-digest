@@ -33,13 +33,21 @@ import {
   truncationLine,
 } from "../manual-fixtures";
 import {
+  ADVISORY_REASONS,
+  DAILY_ALERT_LINE_RE,
   FRIDAY_REASONS_LINE_RE,
   NEW_IMAGE_LINES,
   OLD_IMAGE_LINES,
   RECIPIENTS_STORE_ERE,
+  RECIPIENTS_STORE_ERE_PREVIOUS,
+  PRE_S09_SEND_LINES,
+  NEW_SENT_LINES,
+  NO_ROOT_SEND_LINE,
   SENT_REJECTED_ERE,
   SENT_REJECTED_ERE_PREVIOUS,
-  SUMMARISE_SETTINGS_ERE,
+  SUMMARISE_SETTINGS_ERE_PREVIOUS,
+  SUMMARISE_SETTINGS_WORD_ERE,
+  SETTINGS_HEADERS,
 } from "../engine-line-fixtures";
 import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
@@ -158,7 +166,7 @@ beforeAll(() => {
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
       // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
       'case "$1" in',
-      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
+      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
       '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
@@ -2683,6 +2691,12 @@ describe("ai-digest-run daily: settings-store and pull-stamp alarms", () => {
     chmodSync(f, 0o600);
   }
   const on = { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "enabled" };
+  // Phase 4: an enabled backup timer also probes last-backup-ok; these rows are about the pull stamp, so it is fresh.
+  beforeEach(() => {
+    const f = join(appDir, "last-backup-ok");
+    writeFileSync(f, `${NOW - HOUR}\n`);
+    chmodSync(f, 0o600);
+  });
 
   it("settings=too_new with exit 0 alerts settings-store, exit 2, stamp still written, record carries the token", () => {
     const r = wrap(["daily"], summarise("0", H("too_new")));
@@ -2773,7 +2787,8 @@ describe("ai-digest-run check: the manual path unit (fixture table shared with a
     const w = fx.words;
     expect(r.out).toContain(`run: mode=check manual_path=${w.path} active=${w.active} result=${w.result} orphan=${w.orphan}\n`);
     expect(checkReasons(r).includes("manual-path")).toBe(fx.alarm);
-    expect(r.code).toBe(fx.alarm ? 1 : 0);
+    expect(checkReasons(r).includes("systemctl-unknown")).toBe(fx.systemctlUnknown === true);
+    expect(r.code).toBe(fx.alarm || fx.systemctlUnknown ? 1 : 0);
   });
 
   it("an orphan exactly at the bound is no orphan yet", () => {
@@ -2811,10 +2826,10 @@ describe("ai-digest-run friday: recipients reasons", () => {
     expect(reasonsOf(r)).toBe("recipients-store");
   });
 
-  it.each(["unreadable", "invalid"])("store=%s with exit 0 records recipients-store too", (w) => {
+  it.each(["unreadable", "invalid", "no_root"])("store=%s with exit 0 records recipients-store and raises the exit (OB-243)", (w) => {
     const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=${w}\n${sentLine()}` });
     expect(reasonsOf(r)).toBe("recipients-store");
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1);
   });
 
   it("a rejected address at the line end records recipients-rejected", () => {
@@ -2836,6 +2851,7 @@ describe("ai-digest-run friday: recipients reasons", () => {
   it("a healthy list and an old image's output (no recipients= line) are quiet", () => {
     const ok = wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sentLine()}` });
     expect(reasonsOf(ok)).toBe("");
+    rmSync(join(appDir, "recipients-configured"), { force: true }); // the healthy run wrote it; an old image with a list in use is Phase 2's alarm
     const old = wrap(["friday"], { STUB_OUT_send: sentLine() });
     expect(reasonsOf(old)).toBe("");
     const oldFail = wrap(["friday"], { STUB_EXIT_send: "1", STUB_OUT_send: "send: week=2026-W47 failed marker=cleared\n" });
@@ -2856,7 +2872,7 @@ describe("ai-digest-run: engine line seam (fault tails)", () => {
 
   it("the script spells both EREs exactly as the fixtures do", () => {
     const script = readFileSync(WRAPPER, "utf8");
-    expect(script).toContain(`grep -qE '${SUMMARISE_SETTINGS_ERE}'`);
+    expect(script).toContain(SUMMARISE_SETTINGS_WORD_ERE);
     expect(script).toContain(`grep -qE '${RECIPIENTS_STORE_ERE}'`);
   });
 
@@ -2901,10 +2917,10 @@ describe("ai-digest-run friday: reasons line (OB-215) and the widened rejected p
     expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
   });
 
-  it("alert=no with reasons when the fallback send succeeded (exit 0)", () => {
+  it("alert=yes with reasons when the fallback send succeeded (exit 0 from the engine, raised by the wrapper)", () => {
     const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=too_new\n${sentLine()}` });
-    expect(r.code).toBe(0);
-    expect(alertLine(r)).toEqual(["run: mode=friday alert=no reasons=recipients-store"]);
+    expect(r.code).toBe(1);
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-store"]);
     expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
   });
 
@@ -2937,7 +2953,335 @@ describe("ai-digest-run friday: reasons line (OB-215) and the widened rejected p
     "the line of %# is printed on the Friday line as recipients-store",
     (f) => {
       const r = wrap(["friday"], { STUB_OUT_send: `${f.line}\n${sentLine()}` });
-      expect(alertLine(r)).toEqual(["run: mode=friday alert=no reasons=recipients-store"]);
+      expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-store"]);
     },
   );
+});
+
+describe("ai-digest-run friday: Phase 2 alarms (OB-213, OB-214, OB-222, OB-243, OB-238)", () => {
+  const WEEK = "2026-W47";
+  const sent = `send: week=${WEEK} sent message_id=<x> response="250 ok"\n`;
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").filter((l) => l.startsWith("run: mode=friday alert="));
+  const reasonsOf = (r: ReturnType<typeof wrap>) => {
+    const a = ((r.record as string) ?? "").split(`${IMAGE}:${SHA} `)[1]?.split(" ") ?? [];
+    const i = a.indexOf("--reasons");
+    return i < 0 ? "" : a[i + 1];
+  };
+  const settingsDb = () => writeFileSync(join(appDir, "root", "data", "settings.db"), "x");
+  const marker = () => join(appDir, "recipients-configured");
+
+  it("a pre-S-09 sent line with settings.db present records recipients-ignored, exit 1, alert=yes", () => {
+    settingsDb();
+    const r = wrap(["friday"], { STUB_OUT_send: `${PRE_S09_SEND_LINES[0]}\n` });
+    expect(reasonsOf(r)).toBe("recipients-ignored");
+    expect(r.code).toBeGreaterThanOrEqual(1);
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-ignored"]);
+    expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
+  });
+
+  it("the marker alone (settings.db gone) also records recipients-ignored", () => {
+    writeFileSync(marker(), "1700000000\n", { mode: 0o600 });
+    const r = wrap(["friday"], { STUB_OUT_send: sent });
+    expect(reasonsOf(r)).toBe("recipients-ignored");
+  });
+
+  it("neither settings.db nor marker: quiet, exit 0", () => {
+    const r = wrap(["friday"], { STUB_OUT_send: sent });
+    expect(reasonsOf(r)).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  it("no sent line (already sent) is quiet even with settings.db", () => {
+    settingsDb();
+    const r = wrap(["friday"], { STUB_OUT_send: `send: week=${WEEK} already sent at 2026-11-20; nothing sent\n` });
+    expect(reasonsOf(r)).toBe("");
+  });
+
+  it("an image that prints recipients= is never ignored", () => {
+    settingsDb();
+    const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent}` });
+    expect(reasonsOf(r)).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  it("recipients=data writes the marker (mode 600, an epoch); clean recipients=env removes it; store= keeps it", () => {
+    wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent}`, STUB_EPOCH: "1700000000" });
+    expect(statSync(marker()).mode & 0o777).toBe(0o600);
+    expect(readFileSync(marker(), "utf8")).toMatch(/^[0-9]{1,12}\n$/);
+    wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=unreadable\n${sent}` });
+    expect(existsSync(marker())).toBe(true);
+    wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1\n${sent}` });
+    expect(existsSync(marker())).toBe(false);
+  });
+
+  it("a symlinked marker is never followed", () => {
+    const target = join(dir, "elsewhere-marker");
+    writeFileSync(target, "keep\n");
+    symlinkSync(target, marker());
+    wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent}` });
+    expect(readFileSync(target, "utf8")).toBe("keep\n");
+  });
+
+  it("recipients-store prints store_fault= with the code, the name only, or none", () => {
+    const run = (tail: string) =>
+      wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=unreadable${tail}\n${sent}` }).out
+        .split("\n")
+        .filter((l) => l.startsWith("run: mode=friday store_fault="));
+    expect(run(" | SqliteError SQLITE_NOTADB")).toEqual(["run: mode=friday store_fault=SQLITE_NOTADB"]);
+    expect(run(" | TypeError")).toEqual(["run: mode=friday store_fault=TypeError"]);
+    expect(run(" | has an address a@b.invalid in it")).toEqual(["run: mode=friday store_fault=none"]);
+    expect(run("")).toEqual(["run: mode=friday store_fault=none"]);
+  });
+
+  it("every Friday reason raises the exit and says alert=yes", () => {
+    const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent.trimEnd()} rejected=1\n` });
+    expect(reasonsOf(r)).toBe("recipients-rejected");
+    expect(r.code).toBe(1);
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-rejected"]);
+  });
+
+  it.each(NEW_SENT_LINES)("rollback: new sent line %# still matches SENT_REJECTED_ERE only when it ends rejected=", (l) => {
+    expect(new RegExp(SENT_REJECTED_ERE).test(l)).toBe(l.includes(" rejected="));
+  });
+
+  it("rollback: the previous wrapper's ERE matches the old words but not no_root", () => {
+    const prev = new RegExp(RECIPIENTS_STORE_ERE_PREVIOUS);
+    expect(prev.test("send: recipients=env count=1 store=unreadable | SqliteError SQLITE_NOTADB")).toBe(true);
+    expect(prev.test(NO_ROOT_SEND_LINE)).toBe(false);
+    expect(new RegExp(RECIPIENTS_STORE_ERE).test(NO_ROOT_SEND_LINE)).toBe(true);
+  });
+
+  it("privacy: an address in send free text never reaches a run: line", () => {
+    settingsDb();
+    const r = wrap(["friday"], {
+      STUB_EXIT_send: "1",
+      STUB_OUT_send: `send: recipients=env count=1 store=unreadable | has zz@leak.invalid\nsend: week=${WEEK} sent response="250 zz@leak.invalid" rejected=1\n`,
+    });
+    const runLines = r.out.split("\n").filter((l) => l.startsWith("run: ")).join("\n");
+    expect(runLines + (r.record ?? "")).not.toContain("leak.invalid");
+  });
+});
+
+describe("ai-digest-run daily: Phase 3 settings-store alarms (OB-219, OB-225, OB-226, OB-235, OB-238)", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const HEAD = "summarise: 3 waiting model=m prompt=image/abcd1234 post_prompt=image/abcd1234";
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const reasonsOf = (r: ReturnType<typeof wrap>) => /alert=yes reasons=(\S+)/.exec(alertLine(r))?.[1] ?? "";
+  const night = (exit: string, header: string, epoch = NOW) => ({ STUB_EPOCH: String(epoch), STUB_EXIT_summarise: exit, STUB_OUT_summarise: `${header}\n` });
+  const configured = () => join(appDir, "settings-configured");
+  const since = () => join(appDir, "settings-store-since");
+  const stampFile = () => join(appDir, "last-daily-ok");
+  const faultLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").filter((l) => l.startsWith("run: mode=daily settings_fault="));
+
+  it("an unknown store word alarms settings-store (allow-list), exit 2", () => {
+    const r = wrap(["daily"], night("0", `${HEAD} settings=weird`));
+    expect(reasonsOf(r)).toBe("settings-store");
+    expect(r.code).toBe(2);
+  });
+
+  it("summarise exit 2 after a settings=unreadable header: both reasons (the grep runs before the rc>=2 return)", () => {
+    const r = wrap(["daily"], night("2", `${HEAD} settings=unreadable | SqliteError SQLITE_NOTADB`));
+    expect(reasonsOf(r)).toBe("settings-store,summarise-exit2");
+    expect(faultLine(r)).toEqual(["run: mode=daily settings_fault=SQLITE_NOTADB"]);
+  });
+
+  it("settings=ok writes the configured marker (mode 600, an epoch) and is quiet", () => {
+    const r = wrap(["daily"], night("0", `${HEAD} settings=ok`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(readFileSync(configured(), "utf8")).toBe(`${NOW}\n`);
+    expect(statSync(configured()).mode & 0o777).toBe(0o600);
+  });
+
+  it("settings=absent after a configured store: settings-lost, advisory (stamp written), exit 2", () => {
+    writeFileSync(configured(), `${NOW - 5 * HOUR}\n`, { mode: 0o600 });
+    const r = wrap(["daily"], night("0", `${HEAD} settings=absent`));
+    expect(reasonsOf(r)).toBe("settings-lost");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(true);
+    expect(existsSync(since())).toBe(true);
+  });
+
+  it("settings=absent without the marker is quiet and leaves no since-stamp", () => {
+    const r = wrap(["daily"], night("0", `${HEAD} settings=absent`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(existsSync(since())).toBe(false);
+  });
+
+  it.each([
+    ["code present", "SqliteError SQLITE_NOTADB", "SQLITE_NOTADB"],
+    ["name only", "Error", "Error"],
+    ["free text is not a tail", "boom at /srv/x secret", "none"],
+  ])("settings_fault=%s", (_n, tail, word) => {
+    const r = wrap(["daily"], night("0", `${HEAD} settings=unreadable | ${tail}`));
+    expect(faultLine(r)).toEqual([`run: mode=daily settings_fault=${word}`]);
+    expect(r.out.split("\n").filter((l) => l.startsWith("run: ") && l.includes("/srv/x"))).toEqual([]);
+    expect(r.record ?? "").not.toContain("/srv/x");
+  });
+
+  it("no tail at all prints settings_fault=none; a quiet night prints no fault line", () => {
+    expect(faultLine(wrap(["daily"], night("0", `${HEAD} settings=too_new`)))).toEqual(["run: mode=daily settings_fault=none"]);
+    expect(faultLine(wrap(["daily"], night("0", `${HEAD} settings=ok`)))).toEqual([]);
+  });
+
+  it("since-stamp: written on the first bad night, kept on the second, removed on a clean night, untouched without a header", () => {
+    wrap(["daily"], night("0", `${HEAD} settings=unreadable`, NOW));
+    expect(readFileSync(since(), "utf8")).toBe(`${NOW}\n`);
+    wrap(["daily"], night("0", `${HEAD} settings=unreadable`, NOW + 24 * HOUR));
+    expect(readFileSync(since(), "utf8")).toBe(`${NOW}\n`);
+    wrap(["daily"], night("0", HEAD, NOW + 48 * HOUR));
+    expect(existsSync(since())).toBe(true);
+    wrap(["daily"], night("0", `${HEAD} settings=ok`, NOW + 72 * HOUR));
+    expect(existsSync(since())).toBe(false);
+  });
+
+  describe("check: settings-store-repeat", () => {
+    const checkReasons = (r: ReturnType<typeof wrap>) => /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+    const prep = (ageH: number | null) => {
+      writeFileSync(stampFile(), `${NOW - HOUR}\n`, { mode: 0o600 });
+      if (ageH !== null) writeFileSync(since(), `${NOW - ageH * HOUR}\n`, { mode: 0o600 });
+    };
+    it("80 h old alarms, 20 h old does not, absent prints no line", () => {
+      prep(80);
+      const a = wrap(["check"], { STUB_EPOCH: String(NOW) });
+      expect(a.out).toContain("run: mode=check settings_store_since=80h stale\n");
+      expect(checkReasons(a)).toContain("settings-store-repeat");
+      rmSync(since());
+      prep(20);
+      const b = wrap(["check"], { STUB_EPOCH: String(NOW) });
+      expect(b.out).toContain("run: mode=check settings_store_since=20h\n");
+      expect(checkReasons(b)).not.toContain("settings-store-repeat");
+      rmSync(since());
+      const c = wrap(["check"], { STUB_EPOCH: String(NOW) });
+      expect(c.out).not.toContain("settings_store_since");
+      expect(checkReasons(c)).not.toContain("settings-store-repeat");
+    });
+  });
+
+  describe("rollback safety (image x wrapper)", () => {
+    it("the new image's retry header matches the previous wrapper's ERE and the new word ERE", () => {
+      expect(SETTINGS_HEADERS.retry).toMatch(new RegExp(SUMMARISE_SETTINGS_ERE_PREVIOUS));
+      expect(SETTINGS_HEADERS.retry).toMatch(new RegExp(SUMMARISE_SETTINGS_WORD_ERE));
+    });
+    it.each(OLD_IMAGE_LINES.filter((f) => f.kind === "summarise"))("previous image line %# gives settings-store under the new wrapper", (f) => {
+      expect(reasonsOf(wrap(["daily"], night("0", f.line)))).toBe("settings-store");
+    });
+    it("a pre-S-07 header (no settings=) adds nothing", () => {
+      const r = wrap(["daily"], night("0", SETTINGS_HEADERS.none));
+      expect(alertLine(r)).toBe("run: mode=daily alert=no");
+      expect(existsSync(configured())).toBe(false);
+    });
+    it.each(NEW_IMAGE_LINES.filter((f) => f.kind === "summarise"))("new image line %# gives settings-store and a fault line", (f) => {
+      const r = wrap(["daily"], night("0", f.line));
+      expect(reasonsOf(r)).toBe("settings-store");
+      expect(faultLine(r)).toHaveLength(1);
+      expect(DAILY_ALERT_LINE_RE.test(alertLine(r))).toBe(true);
+    });
+    it("settings-lost alone gets the advisory subject path (line matches DAILY_ALERT_LINE_RE, token in the advisory set)", () => {
+      writeFileSync(configured(), `${NOW}\n`, { mode: 0o600 });
+      const r = wrap(["daily"], night("0", SETTINGS_HEADERS.absent));
+      expect(DAILY_ALERT_LINE_RE.test(alertLine(r))).toBe(true);
+      expect(ADVISORY_REASONS).toContain("settings-lost");
+    });
+  });
+});
+
+describe("ai-digest-run Phase 4: active orphan, systemctl unknown, backup freshness", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const reasons = (r: ReturnType<typeof wrap>) => /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const request = (age: number) => {
+    const req = join(appDir, "manual", "requests");
+    mkdirSync(req, { recursive: true });
+    writeFileSync(join(req, `fetch.${NOW - age}-0123456789abcdef0123456789abcdef`), "");
+  };
+  const freshDaily = () => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - HOUR}\n`);
+    chmodSync(f, 0o600);
+  };
+  const put = (f: string, ageHours: number) => {
+    mkdirSync(join(f, ".."), { recursive: true });
+    writeFileSync(f, `${NOW - ageHours * HOUR}\n`);
+    chmodSync(f, 0o600);
+  };
+  const pullFresh = () => put(join(dir, "pull", "last-pull"), 1);
+  const mp = (en: string) => ({ STUB_EPOCH: String(NOW), STUB_MP_ENABLED: en, STUB_MP_ACTIVE: "active", STUB_MP_RESULT: "success" });
+
+  it("enabled and active with a request 1900 s old: manual-path alarm, line unchanged", () => {
+    freshDaily();
+    request(1900);
+    const r = wrap(["check"], mp("enabled"));
+    expect(r.out).toContain("run: mode=check manual_path=enabled active=active result=success orphan=yes\n");
+    expect(reasons(r)).toContain("manual-path");
+  });
+
+  it("enabled and active with a request 120 s old: orphan=yes printed, no alarm", () => {
+    freshDaily();
+    request(120);
+    const r = wrap(["check"], mp("enabled"));
+    expect(r.out).toContain("orphan=yes\n");
+    expect(reasons(r)).not.toContain("manual-path");
+  });
+
+  it("empty is-enabled answer for the manual path: systemctl-unknown once, not manual-path", () => {
+    freshDaily();
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW), STUB_MP_ENABLED: "" });
+    expect(reasons(r).filter((t) => t === "systemctl-unknown")).toHaveLength(1);
+    expect(reasons(r)).not.toContain("manual-path");
+  });
+
+  it("empty is-enabled answer for the backup timer in check: systemctl-unknown, no backup-after-setup", () => {
+    freshDaily();
+    put(join(appDir, "last-backup-ok"), 1);
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "" });
+    expect(reasons(r)).toContain("systemctl-unknown");
+    expect(reasons(r)).not.toContain("backup-after-setup");
+  });
+
+  it("two empty answers in one check name systemctl-unknown once", () => {
+    freshDaily();
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "", STUB_MP_ENABLED: "" });
+    expect(reasons(r).filter((t) => t === "systemctl-unknown")).toHaveLength(1);
+  });
+
+  it("empty backup answer in daily: advisory systemctl-unknown, stamp written, exit 2", () => {
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "" });
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=systemctl-unknown");
+    expect(r.code).toBe(2);
+    expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+  });
+
+  it("backup timer enabled, last-backup-ok 31 h: advisory backup-stamp, stamp written", () => {
+    pullFresh();
+    put(join(appDir, "last-backup-ok"), 31);
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "enabled" });
+    expect(r.out).toContain("run: mode=daily backup_ok=31h stale\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=backup-stamp");
+    expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+  });
+
+  it("backup timer enabled, last-backup-ok 2 h: backup_ok=2h and nothing else", () => {
+    pullFresh();
+    put(join(appDir, "last-backup-ok"), 2);
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "enabled" });
+    expect(r.out).toContain("run: mode=daily backup_ok=2h\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("backup timer disabled: no backup_ok line", () => {
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "disabled" });
+    expect(r.out).not.toContain("backup_ok");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("the advisory set of the script holds the new tokens", () => {
+    const sh = readFileSync(join(__dirname, "ai-digest-run.sh"), "utf8");
+    const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\n\s*([^)]*)\)/.exec(sh);
+    const set = m![1].split("|").map((t) => t.trim()).sort();
+    expect(set).toEqual([...ADVISORY_REASONS].sort());
+    expect(ADVISORY_REASONS).toContain("systemctl-unknown");
+    expect(ADVISORY_REASONS).toContain("backup-stamp");
+  });
 });

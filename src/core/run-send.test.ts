@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { RECIPIENTS_STORE_ERE } from "../../deploy/engine-line-fixtures";
+import { RECIPIENTS_STORE_ERE, SENT_REJECTED_ERE } from "../../deploy/engine-line-fixtures";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,6 +17,7 @@ import { runBuildDigest } from "./run-build-digest";
 import { runSend, type RunSendDeps } from "./run-send";
 import { closeSettingsDbs, setRecipientsRow } from "./db/settings";
 import { writeFileAtomic } from "./fs-atomic";
+import { effectiveRecipients } from "./settings/recipients";
 import { faultyDb } from "./test-fault-db";
 
 const REPO = resolve(__dirname, "../..");
@@ -124,6 +125,8 @@ interface Fake {
     rcptReject: boolean;
     /** Rejects this many RCPT commands, then accepts again (a failure of one week only). */
     rcptRejects: number;
+    /** Rejects the RCPT of this exact address (lower-case). */
+    rejectAddress?: string;
     dataReject: boolean;
     dataHang: boolean;
     /** Text of the 250 reply to the end of DATA (default: the library's own). */
@@ -156,8 +159,8 @@ async function fakeServer(opts: { noStarttls?: boolean } = {}): Promise<Fake> {
       }
       cb(null, { user: auth.username });
     },
-    onRcptTo(_a, _s, cb) {
-      if (mode.rcptReject || mode.rcptRejects-- > 0) {
+    onRcptTo(a, _s, cb) {
+      if (mode.rcptReject || mode.rcptRejects-- > 0 || (mode.rejectAddress !== undefined && a.address.toLowerCase() === mode.rejectAddress)) {
         const e = Object.assign(new Error("550 no such user"), { responseCode: 550 });
         cb(e);
         return;
@@ -649,6 +652,52 @@ describe("recipients list (S-09)", () => {
     for (const addr of [A, B]) expect(all(r)).not.toContain(addr);
   });
 
+  it("a refused second address: rejected_idx=2 before rejected=1, the line still matches SENT_REJECTED_ERE, no address", async () => {
+    addReady(1);
+    build(W46);
+    store(`${A},${B}`);
+    const fake = await fakeServer();
+    fake.mode.rejectAddress = B;
+    const r = await send(fake.port, W46);
+    const line = r.out.find((l) => l.startsWith("send: week=2026-W46 sent"))!;
+    expect(line).toMatch(/ rejected_idx=2 rejected=1$/);
+    expect(line).toMatch(new RegExp(SENT_REJECTED_ERE));
+    expect(line).not.toContain("list_missed=");
+    for (const addr of [A, B]) expect(all(r)).not.toContain(addr);
+  });
+
+  it("a store fault puts list_missed=yes on the sent line, before the rejected fields", async () => {
+    addReady(1);
+    build(W46);
+    writeFileSync(join(dir, "data", "settings.db"), "not a database");
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    const line = r.out.find((l) => l.startsWith("send: week=2026-W46 sent"))!;
+    expect(line).toMatch(/ list_missed=yes$/);
+  });
+
+  it("a store fault and a refused address together: list_missed=yes comes before rejected_idx and rejected, SENT_REJECTED_ERE matches", async () => {
+    addReady(1);
+    build(W46);
+    const fake = await fakeServer();
+    fake.mode.rejectAddress = B;
+    const r = await send(fake.port, W46, [], {
+      recipients: () => ({ list: [A, B], source: "env", store: "unreadable" }) as ReturnType<typeof effectiveRecipients>,
+    });
+    const line = r.out.find((l) => l.startsWith("send: week=2026-W46 sent"))!;
+    expect(line).toMatch(/ list_missed=yes rejected_idx=2 rejected=1$/);
+    expect(line).toMatch(new RegExp(SENT_REJECTED_ERE));
+    for (const addr of [A, B]) expect(all(r)).not.toContain(addr);
+  });
+
+  it("no store fault: no list_missed on the sent line", async () => {
+    addReady(1);
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.out.find((l) => l.startsWith("send: week=2026-W46 sent"))!).not.toContain("list_missed");
+  });
+
   it("a partial older week does not stop the current week (plan review F3)", async () => {
     build(W45);
     build(W46);
@@ -660,6 +709,16 @@ describe("recipients list (S-09)", () => {
     expect(fake.messages).toHaveLength(2);
     expect(row("2026-W45")!.sent_at).not.toBeNull();
     expect(row("2026-W46")!.sent_at).not.toBeNull();
+  });
+
+  it("a missing engine root sends to MAIL_TO, says store=no_root with no fault tail and exits 1", async () => {
+    addReady(1);
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, [], { recipients: (env) => effectiveRecipients({ MAIL_TO: env.MAIL_TO }) });
+    expect(r.code).toBe(1);
+    expect(fake.messages[0]!.to).toEqual([TO]);
+    expect(r.out).toContain("send: recipients=env count=1 store=no_root");
   });
 
   it("an unreadable store sends to MAIL_TO, says store=unreadable and exits 1", async () => {

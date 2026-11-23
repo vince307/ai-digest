@@ -132,6 +132,11 @@ describe("effectiveSummariseConfig BUSY retry", () => {
     // BUSY exhausted: the last BUSY object is the fault
     expect(run([busy()]).c.fault).toBeDefined();
   });
+  it("counts the BUSY re-reads actually done", () => {
+    expect(run([busy(), okState()]).c.retries).toBe(1);
+    expect(run([busy()]).c.retries).toBe(2);
+    expect(run([okState()]).c.retries).toBe(0);
+  });
   it("CORRUPT and too_new read once", () => {
     const corrupt: SettingsState = { state: "unreadable", fault: Object.assign(new Error("c"), { code: "SQLITE_CORRUPT" }) };
     expect(run([corrupt]).reads).toBe(1);

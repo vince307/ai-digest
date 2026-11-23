@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { SUMMARISE_SETTINGS_ERE } from "../../deploy/engine-line-fixtures";
+import { SUMMARISE_SETTINGS_ERE_PREVIOUS, SUMMARISE_SETTINGS_WORD_ERE } from "../../deploy/engine-line-fixtures";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -231,9 +231,22 @@ describe("settings header fault tail", () => {
       const settings = { model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store, fault } as const;
       await runSummarise(deps({ settings }), []);
       expect(out[0]).toMatch(new RegExp(` settings=${store} \\| ${tail}$`));
-      expect(out[0]).toMatch(new RegExp(SUMMARISE_SETTINGS_ERE));
+      expect(out[0]).toMatch(new RegExp(SUMMARISE_SETTINGS_WORD_ERE));
+      expect(out[0]).toMatch(new RegExp(SUMMARISE_SETTINGS_ERE_PREVIOUS));
       expect(out[0]).not.toContain("/srv/x");
     }
+  });
+
+  it("BUSY re-reads put ` settings_retry=<n>` right before ` settings=`; none at 0; both wrapper EREs still match", async () => {
+    addVideo(1);
+    const base = { model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store: "unreadable", fault: Object.assign(new Error("b"), { name: "SqliteError", code: "SQLITE_BUSY" }) } as const;
+    await runSummarise(deps({ settings: { ...base, retries: 2 } }), []);
+    expect(out[0]).toMatch(/ post_prompt=\S+ settings_retry=2 settings=unreadable \| SqliteError SQLITE_BUSY$/);
+    expect(out[0]).toMatch(new RegExp(SUMMARISE_SETTINGS_ERE_PREVIOUS));
+    expect(out[0]).toMatch(new RegExp(SUMMARISE_SETTINGS_WORD_ERE));
+    out.length = 0;
+    await runSummarise(deps({ settings: { ...base, retries: 0 } }), []);
+    expect(out[0]).not.toContain("settings_retry");
   });
 
   it("a store without a fault has no tail", async () => {
@@ -269,7 +282,7 @@ describe("defaultRunSummariseDeps reads settings.db of its own root", () => {
   it("without a store: image prompts, image model, absent, and no file is created", () => {
     rmSync(join(dir, "data"), { recursive: true, force: true });
     const d = defaultRunSummariseDeps(dir);
-    expect(d.settings).toEqual({ model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store: "absent" });
+    expect(d.settings).toEqual({ model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store: "absent", retries: 0 });
     expect(existsSync(join(dir, "data", "settings.db"))).toBe(false);
   });
 
