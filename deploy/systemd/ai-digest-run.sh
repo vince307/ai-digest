@@ -595,13 +595,7 @@ friday_alerts() {
   fi
   # The marker: a list was in use (data) or no longer is (a clean env run); a store fault leaves it as it was.
   if grep -qE '^send: recipients=data ' "$OUT_FILE"; then
-    local tmp
-    tmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || return 0
-    if printf '%s\n' "$(date +%s)" >"$tmp"; then
-      mv -f "$tmp" "$marker" || rm -f "$tmp"
-    else
-      rm -f "$tmp"
-    fi
+    write_stamp "$marker"
   elif grep -qE '^send: recipients=env ' "$OUT_FILE" && ! grep -qE '^send: recipients=env .*store=' "$OUT_FILE"; then
     rm -f "$marker"
   fi
