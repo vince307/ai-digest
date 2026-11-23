@@ -1,59 +1,58 @@
 # Handoff — `portal-error-alarms` (slice fix:portal-error-alarms, non-roadmap)
 
-Written by the `/10x-tdd` Phase 2 step of run `2026-11-23-audit-fixes-2`. Phases 1 (`d77d3ca`) and 2 (`b186896`) are committed. Phase 3 (client reporter and streams) must not get wrong: the client sends `build` (the inlined `NEXT_PUBLIC_AI_DIGEST_BUILD`) and the new reasons; the server already accepts `build`, `network`, `cut` and kind `poll` (`POLL_REASON`), and `reportClientError` still checks reasons with `STREAM_REASON` only (a poll reason must use `POLL_REASON` there).
+Written by the `/10x-tdd` Phase 3 step of run `2026-11-23-audit-fixes-2`. Phases 1 (`d77d3ca`), 2 (`b186896`) and 3 (`46507c4`) are committed. Phase 4 (views: share notice, removal sentence, landing boundary) must not get wrong: new user-facing sentences are DESIGN-GAP rows `[human]`, accepted copy stays unchanged; `reportActionFailure` and `StalePageNotice` already exist.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-error-alarms`, cut from `main` at `aa58b2d` |
-| Commits | Phase 1 `d77d3ca`, Phase 2 `b186896`, plus docs commits |
+| Commits | Phase 1 `d77d3ca`, Phase 2 `b186896`, Phase 3 `46507c4`, plus docs commits |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | Phase 1: 1.7 `[reviewer]`; Phase 2: 2.7 `[reviewer]`; Phases 3-6 untouched |
+| `## Progress` rows remaining | Phase 1: 1.7 `[reviewer]`; Phase 2: 2.7 `[reviewer]`; Phase 3: 3.6 `[reviewer]`; Phases 4-6 untouched |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/portal/log.ts` | `portalLog` counts swallowed repeats (`suppressed` map) and prints ` suppressed=<n>` before the first ` | ` or at the end; `LogDeps.env` |
-| `src/core/portal/client-error.ts` | `refuseClientError(cause, caller)` (413/415 lines, same window bucket), `rollWindow` + `portal: client_error=dropped caller= dropped=<n>` (lazy, `dedup: false`), `build` validated through `buildWord`, `tag=`/`build=` at the end of the line, kind `poll` uses `POLL_REASON` |
-| `src/core/portal/request-error.ts` | `tag=<word>` before the tail |
-| `src/app/api/client-error/route.ts` | calls `refuseClientError("bad_type"|"too_large", "anon")` before the session read (caller unknown there) |
-| `src/lib/client-error.ts` | kind `poll`, `STREAM_REASON` + `network|cut`, `POLL_REASON` |
-| `src/app/settings/settings-props.ts` | `settings_db=dangling_active kind=<k>` in `promptView` |
-| tests | `client-error.test.ts`, `log.test.ts`, `request-error.test.ts` (core/portal), `route.test.ts`, `settings-props.test.ts`, `src/lib/client-error.test.ts` |
+| `src/lib/client-error.ts` | `reportClientError`: key reserved in `inFlight`, marked in `sent` only after a final answer (2xx, or any 4xx incl. 429), one retry 2 s after a throw or 5xx, `attempts` capped at 10 per load; body gains `build` (`CLIENT_BUILD`, 40 hex or `none`); reason checked with `POLL_REASON` for kind `poll`, else `STREAM_REASON` |
+| `src/app/items/[id]/chat/run-stream.ts` | fetch/reader throw = `interrupted` + `network`, `onFrame` throw = `client`, end without end frame = `interrupted` + `cut`; error passed to the report; option `isStopping` turns an interrupted end into `stopped`, no report |
+| `src/app/items/[id]/chat/stop-turn.ts` | `performStop` (flag up before the action, `reportActionFailure` in the catch, then abort); used by `use-chat-stream.ts`, `use-share-stream.ts`, `use-preview-stream.ts` |
+| `src/app/dashboard/poll-report.ts` | `createPollReporter`: `kind=poll` `http_<n>`/`network`, once per page load, never 401; wired in `manual-run.tsx` `poll` |
+| `scripts/image-smoke.sh` | `PASS: client bundle carries the build id` / `client bundle build id none …` |
+| tests | `src/lib/report-client-error.test.ts` (new), `run-stream.test.ts`, `stop-turn.test.ts`, `poll-report.test.ts`, `tests/e2e/client-errors.spec.ts` and `.anon.spec.ts` (key list with `build`, `body.build` is `none`) |
 
 ## 3. Verification
 
 | Command / check | Result |
 |---|---|
-| RED (observed against stubs/old code) | `AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]` (client_error line without tag/build), `expected 204 to be 400` (non-string build), `expected [] to deeply equal [ …(2) ]` (refusal lines), `expected [] to deeply equal [ Array(1) ]` (dropped=, dangling_active), `expected 400 to be 204` (network/cut/poll), `expected false to be true` (reason words) |
-| GREEN / full Vitest (sandbox disabled) | 185 files / 3512 tests = Phase 1 185 / 3478 + 0 files / +34 tests (baseline 183 / 3451 + 2 / +61) |
-| Deliberate breaks | (a) ` suppressed=` after the tail: 3 rows red (`expected 'portal: request_error route=render pa…' to contain ' suppressed=1 | '`); (b) 413 refusal call dropped from the route: `expected "error" to be called with arguments`; (c) raw `build` through: `expected 'portal: client_error kind=boundary ro…' to match / build=other$/`. Restored, green. Meta-check: (b) and (c) go through `route.POST` with a real `Request`, so they prove the route-to-line path; (a) is the only row on placement |
-| lint, format:check, typegen, tsc | clean (prettier fixed 3 files) |
-| Import guard | `src/core/manual/status.ts` only |
+| RED (observed against the old reporter and stubs) | `AssertionError: expected "vi.fn()" to be called 2 times, but got 1 times` (retry), `expected [ false, false ] to deeply equal [ true, false ]` (in-flight), `expected 'cut' to be undefined` (poll reason), `expected { end: 'interrupted', …(4) } to match object { end: 'interrupted', fault: 'cut' }`, `expected null to be true` (stop flag), `expected "vi.fn()" to be called 1 times, but got 0 times` (poll once) |
+| GREEN / full Vitest (sandbox disabled) | 188 files / 3530 tests = Phase 2 185 / 3512 + 3 files / +18 tests (baseline 183 / 3451) |
+| Deliberate breaks | (a) `sent.add` before fetch again: 2 rows red (`leaves the key unmarked after two lost sends…`: `expected false to be true`; `counts attempts…`); (b) throw mapped to `client`: 2 rows red (`maps a fetch throw to interrupted with network…`); (c) `stopping.current = true` removed from `performStop`: 2 rows red (`expected false to be true`). All restored, 24 green. Meta-check: (a) rejects fetch once, as a lost keepalive does, so it proves the marking order; (c) proves the helper the three hooks call, NOT that each hook passes `stoppingRef` and `isStopping` (hooks are not testable in node; that wiring is covered by tsc, review and the Phase 6 browser proofs only) |
+| lint, format:check, typegen, tsc | clean |
+| `bash -n scripts/image-smoke.sh`, shellcheck (Docker) | clean |
 | `pnpm build`, `scripts/portal-local.sh smoke 3100` | ok / `portal-local: ok` |
 | Playwright (full, `Full e2e in phase gate: yes`) | 109 passed = baseline 109 + 0; ports 3100-3103 free after |
 
 ## 4. Next command
 
-`/10x-tdd portal-error-alarms phase 3`
+`/10x-implement portal-error-alarms phase 4`
 
 ## 5. Open
 
-- Manual: 1.7, 2.7 `[reviewer]`; 3.6, 5.11, 5.12, 6.4 `[reviewer]`; 4.6-4.8 `[visual]`; 4.5, 5.9, 5.10, 5.13-5.15 `[human]`.
-- The `dropped=` line is lazy: it prints only when a later report arrives after a window with drops closed (runbook note due in Phase 5). 413/415 refusals are logged `caller=anon` because they are decided before the session read.
-- Phase 3 must update `reportClientError`'s reason check for kind `poll` (`POLL_REASON`) and send `build`; both key-list specs change there.
+- Manual: 1.7, 2.7, 3.6 `[reviewer]`; 5.11, 5.12, 6.4 `[reviewer]`; 4.6-4.8 `[visual]`; 4.5, 5.9, 5.10, 5.13-5.15 `[human]`.
+- The image-smoke build-id check needs a Docker image build to run; this phase ran only `bash -n` and shellcheck on it (gates never build the image); impl-review builds it.
+- The retry timer is a plain `setTimeout` in the page: a report in flight when the page is left may be lost. Accepted.
 - Known risks F6, F7, F9 of `plan.md` stand.
 
 ## 6. Autonomous decisions
 
 | # | Decision | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|---|
-| 1 | Skill gates | commit the planned set of Phase 2 by path, stop after the phase | AskUserQuestion | contract rule 1 | - |
-| 2 | Driver | stays `tdd` | `tdd → impl` | tag/build fields, refusal and drop lines, new words and the dangling line were absent and went red first | - |
-| 3 | RED method | stubs (`refuseClientError` no-op, `POLL_REASON`/`poll` placeholders) so rows fail on assertions | missing-export red | contract | - |
-| 4 | Caller of 413/415 refusals | `anon` | read the session first | plan order: cheap refusals before any session read; same as the unparseable body | a decision to read the cookie before the size check |
-| 5 | `build` of wrong type | 400 bad body | ignore the field | fixed-shape body, like the other fields | - |
+| 1 | Skill gates | commit the planned set of Phase 3 by path, stop after the phase | AskUserQuestion | contract rule 1 | - |
+| 2 | Driver | stays `tdd` | `tdd → impl` | retry, split reasons, stop flag, poll report were absent | - |
+| 3 | Hook logic testability | pure helpers `performStop` and `createPollReporter` carry the testable logic; hooks and `poll` call them | testing hooks with a DOM | node env, no jsdom in the repo | a jsdom test setup |
+| 4 | RED method | tests run against the old reporter/`runStream` (assertion failures) and stubbed helpers | missing-module red | contract | - |
+| 5 | Stop vs `isStopping` | only an `interrupted` end becomes `stopped`; `done`/`paused`/`error` keep their end | any end | a real end frame is truer than the flag | - |
