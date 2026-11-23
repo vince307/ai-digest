@@ -483,13 +483,13 @@ with the previous wrapper (rollback rows).
 
 #### Automated
 
-- [ ] 3.1 New rows (Friday line yes with reasons / yes without / no with reasons / no, none on weekday gate, sent rejected=1, cmd_runs crowding 5 + 10, daily 30 / friday 12) written first, seen red, green after
-- [ ] 3.2 Rollback-safety rows of the image × wrapper table over deploy/engine-line-fixtures.ts
-- [ ] 3.3 Deliberate breaks: regex reverted, Friday line dropped, single tail -n 20 — each red then restored
-- [ ] 3.4 install-ops.test.sh container test green (Docker, sandbox disabled)
-- [ ] 3.5 shellcheck over the AGENTS.md file set clean (Docker, sandbox disabled)
-- [ ] 3.6 Seam sweep greps: no „counted against the daily cap”; friday:12 and client_error in ad-ops-root and AGENTS.md; every backticked AGENTS.md path exists
-- [ ] 3.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 3.1 New rows (Friday line yes with reasons / yes without / no with reasons / no, none on weekday gate, sent rejected=1, cmd_runs crowding 5 + 10, daily 30 / friday 12) written first, seen red, green after — 137a931
+- [x] 3.2 Rollback-safety rows of the image × wrapper table over deploy/engine-line-fixtures.ts — 137a931
+- [x] 3.3 Deliberate breaks: regex reverted, Friday line dropped, single tail -n 20 — each red then restored — 137a931
+- [x] 3.4 install-ops.test.sh container test green (Docker, sandbox disabled) — 137a931
+- [x] 3.5 shellcheck over the AGENTS.md file set clean (Docker, sandbox disabled) — 137a931
+- [x] 3.6 Seam sweep greps: no „counted against the daily cap”; friday:12 and client_error in ad-ops-root and AGENTS.md; every backticked AGENTS.md path exists — 137a931
+- [x] 3.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — 137a931
 
 #### Manual
 
