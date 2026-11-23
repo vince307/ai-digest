@@ -602,11 +602,11 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 3.1 New rows (unknown word, exit 2 after header, configured marker and settings-lost, settings_fault line, since-stamp lifecycle, check settings-store-repeat at 80 h / not at 20 h, settings_retry, advisory sync) written first, seen red, green after
-- [x] 3.2 Rollback-safety rows of the image × wrapper table
-- [x] 3.3 Deliberate breaks: grep after the rc>=2 return, settings_retry after settings=, settings-lost only in bash — each red then restored, meta-check recorded
-- [x] 3.4 shellcheck clean; import guard as in Phase 1
-- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 3.1 New rows (unknown word, exit 2 after header, configured marker and settings-lost, settings_fault line, since-stamp lifecycle, check settings-store-repeat at 80 h / not at 20 h, settings_retry, advisory sync) written first, seen red, green after — eec15cc
+- [x] 3.2 Rollback-safety rows of the image × wrapper table — eec15cc
+- [x] 3.3 Deliberate breaks: grep after the rc>=2 return, settings_retry after settings=, settings-lost only in bash — each red then restored, meta-check recorded — eec15cc
+- [x] 3.4 shellcheck clean; import guard as in Phase 1 — eec15cc
+- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — eec15cc
 
 #### Manual
 
