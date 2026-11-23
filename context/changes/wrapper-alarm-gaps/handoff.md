@@ -1,66 +1,59 @@
 # Handoff — `wrapper-alarm-gaps` (slice fix:wrapper-alarm-gaps, non-roadmap)
 
-Written by the `/10x-plan-review` step of run `2026-11-23-audit-fixes-2`: verdict PROCEED, `plan.md` fixed in place
-(1 critical, 3 warnings), `change.md` is `plan_reviewed`. The next agent must not get wrong: the import guard is now
-`grep -rlE "from ['\"](\.\./)+deploy/" src/core src/lib | grep -v '\.test\.ts$'` (the old bare `grep 'deploy/'` is red
-at baseline), and `describeDbError` keeps today's rule when no link is coded (generic `Error` → first non-generic link).
+Written by the `/10x-tdd` step, Phase 1 (commit 83dbebe), run `2026-11-23-audit-fixes-2`. Phase 1 is done and committed; the next agent must remember that the wrapper still matches only `store=too_new|unreadable|invalid` (`RECIPIENTS_STORE_ERE`), so `store=no_root` and the CLI `store=` word need Phase 2/wrapper handling, not a change in Phase 1 code.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/wrapper-alarm-gaps`, cut from `main` at `a3d0cd7` |
-| Commits | four: identity, research, plan, `docs(wrapper-alarm-gaps): plan review` |
+| Commits | identity, research, plan, plan review, `83dbebe` feat Phase 1 (+ handoff commit) |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 36 (24 automated, 5 `[reviewer]`, 7 `[human]`; review added 5.7) |
-| Working tree | clean after the commit |
+| `change.md` status | `implementing` is set by the next step if not yet (unchanged here) |
+| `## Progress` rows remaining | 31 |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/wrapper-alarm-gaps/reviews/plan-review.md` | review report: 8 findings with decisions, code checks of the focus areas, `VERDICT: PROCEED` |
-| `context/changes/wrapper-alarm-gaps/plan.md` | fixed: Phase 1 import guard (F1), `describeDbError` fallback rule (F2), `run-settings.ts` note (F7); Phase 4 daily scope + stub knob (F3); Phase 5 `[human]` policy row + Progress 5.7 (F4); new `## Known risks` (F4–F6, F8) |
-| `context/changes/wrapper-alarm-gaps/change.md` | status `plan_reviewed` |
-| `context/changes/wrapper-alarm-gaps/handoff.md` | this file |
+| `src/core/portal/log.ts` | `describeDbError`: bounded (5 links) walk over `cause` / `AggregateError.errors[0]` to the first coded error; `NonError` for non-Error values |
+| `src/core/settings/recipients.ts` | `store: "no_root"` for a missing root |
+| `src/core/settings/test-mail.ts`, `src/core/run-test-mail.ts` | CLI continues past a store fault; result carries `store`/`storeFault`; line `test-mail: <r> recipients=<n> source=env store=<w>[…][ \| Name CODE]` |
+| tests | `log.test.ts` (`describeDbError cause walk`), `recipients.test.ts`, `test-mail.test.ts`, `run-test-mail.test.ts`, `run-send.test.ts` (`a missing engine root … store=no_root`) |
+| `plan.md` | rows 1.1–1.5 ticked with sha; 1.6 `[reviewer]` left |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/wrapper-alarm-gaps` |
-| `grep -rln 'deploy/' src/core src/lib \| grep -v '\.test\.ts$'` | 5 files (comments) → plan guard wrong (F1) |
-| `grep -rlE "from ['\"](\.\./)+deploy/" src/core src/lib \| grep -v '\.test\.ts$'` | `src/core/manual/status.ts` only ✓ |
-| `git diff --stat main -- Dockerfile .dockerignore` | empty ✓ |
-| Code read: `mode_friday`, `friday_alerts`, `daily_alerts`, `mode_daily`, `mode_check`, `manual_path_line`, `stamp_line`, `step`, `ad-ops-root` `cmd_runs`, `runSend`, `effectiveRecipients`, `sendTestMail`, `describeDbError`, `runNotifyFailure`, Dockerfile stages | plan claims hold; Friday `WORST` raise only newly mails `recipients-ignored` |
-| `grep -rln SUMMARISE_SETTINGS_ERE src deploy scripts` | three importers (F8) |
-| Gate (lint, typecheck, Vitest, build, smoke, E2E) | not run: docs-only step, no code changed |
+| RED (observed before code) | e.g. `AssertionError: expected 'Error' to be 'SqliteError SQLITE_NOTADB'` (3-level chain), `expected 'AggregateError' to be 'SqliteError ECONNREFUSED'`, `expected 'unreadable' … no_root`, `expected 1 to be +0` (CLI test-mail); 12 failing, real assertions (functions existed, so no stub needed) |
+| Vitest full | 183 files / 3400 tests (baseline 183 / 3391, +9 tests, 0 files); existing rows for NonError / deeper chain / CLI store changed deliberately |
+| lint, format:check, tsc | clean |
+| build, smoke 3100 | green, port stopped |
+| E2E | skipped (`Full e2e in phase gate: no`) |
+| Import guard | only `src/core/manual/status.ts`; no Dockerfile/.dockerignore diff |
+| Break (a) walk limit 5→1 | 7 red in log.test.ts, restored; meta: chain rows build real `Error` objects with `cause`/`AggregateError` |
+| Break (b) `no_root`→`unreadable` | 3 red (recipients, run-send), restored |
+| Break (c) CLI refuses again | 3 red (test-mail, run-test-mail), restored |
+| Privacy | cause chain with address/path messages yields only `Name CODE` (log.test.ts) |
 
 ## 4. Next command
 
-`/10x-tdd wrapper-alarm-gaps phase 1`
+`/10x-tdd wrapper-alarm-gaps phase 2`
 
 ## 5. Open
 
-- `[human]` rows: 2.8 `FRIDAY_SENTENCE["recipients-ignored"]`, 3.6 `ADVISORY_SENTENCE["settings-lost"]`, 4.6
-  `ADVISORY_SENTENCE["systemctl-unknown"]`, 4.7 `ADVISORY_SENTENCE["backup-stamp"]` (`src/core/run-notify-failure.ts`,
-  DESIGN-GAP wording); 5.7 alarm policy (tokens, bounds, `settings-lost` escalation); post-ship 5.5 reinstall `deploy/`
-  (runbook § 15, never Friday 05:00–09:15 Warsaw) and 5.6 first daily / Friday 2026-11-27 lines.
-- `[reviewer]` 5.4: impl-review builds the image and runs `scripts/image-smoke.sh` (binding lesson).
-- Known risks in `plan.md` `## Known risks`: `settings-lost` escalation, empty `is-enabled` for a missing unit, shorter
-  `cmd_runs` daily tail, `SUMMARISE_SETTINGS_ERE` rename in Phase 3.
-- Deferred: OB-230 (11-18) (`change.md`; Phase 5 writes it into `follow-ups/review-fixes.md` with `Trigger:`); retry
-  count on `send: recipients=` (`src/core/settings/recipients.ts` `BUSY_RETRIES`).
-- No lessons file in `context/foundation/`.
+- `[reviewer]` 1.6: no tail from a message; portal test-mail form state unchanged (portal path still `refused/store`).
+- Phase 2 must add `no_root` to the wrapper's recipients-store match and `RECIPIENTS_STORE_ERE` (`deploy/engine-line-fixtures.ts`) / rollback row (plan Phase 1 note).
+- `[human]` rows unchanged: 2.8, 3.6, 4.6, 4.7, 5.7, 5.5, 5.6; `[reviewer]` 5.4.
+- Deferred OB-230 (11-18) and retry-count follow-up as in plan.
 
 ## 6. Autonomous decisions
 
 | # | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|
-| 1 | Verdict PROCEED, fixes applied in `plan.md` | RETHINK | every focus claim held in the code; findings were wording/command fixes | a claim of the plan contradicted by the code during tdd |
-| 2 | OB-230 deferral accepted | requiring a read-only route | `:ro` mount fails the WAL open; `immutable=1` misses `-wal` pages; no address on any line today | a read-only engine mount on the alert container for another reason |
-| 3 | Keep `settings-lost` feeding `settings-store-since`; add `[human]` 5.7 | narrowing the since-stamp to `settings-store` | OB-235 asks for escalation of an unattended store fault; the runbook names the marker removal | owner rejecting row 5.7 |
-| 4 | Daily `systemctl-unknown` reads only the backup timer | adding a manual-path query to the daily run | smallest change; the check already covers the path unit | owner wanting manual-path state daily |
-| 5 | Review run inline without a sub-agent | skill's one verification sub-agent | the risky claims sat in a handful of files already read | none |
-| 6 | Triage decided in place (no AskUserQuestion) | interactive triage | unattended run (contract rule 1) | none |
+| 1 | Driver stays `tdd`; functions existed but the behaviours were absent | redirect to impl | RED observed on assertions | none |
+| 2 | Commit only the planned set, stop after Phase 1 | staging extras / continuing | step prompt | none |
+| 3 | CLI result carries `store`/`storeFault` beside `fault` | reusing `fault` | `fault` means the send's own failure; keeps both tails distinct | a need for two tails |
+| 4 | `RECIPIENTS_STORE_ERE` left for Phase 2 | adding `no_root` now | wrapper change belongs to Phase 2 | none |
