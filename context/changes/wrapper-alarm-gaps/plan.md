@@ -585,13 +585,13 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 2.1 New rows (list_missed, rejected_idx, recipients-ignored cases, recipients-configured marker, store_fault line, Friday exit ≥ 1 and alert=yes, FRIDAY_SENTENCE) written first, seen red, green after
-- [x] 2.2 Rollback-safety rows of the image × wrapper table
-- [x] 2.3 Privacy row: address in send free text never on a run: line
-- [x] 2.4 Deliberate breaks: WORST raise dropped, list_missed after rejected=, deny-list ERE in a temp copy — each red then restored, meta-check recorded
-- [x] 2.5 shellcheck over the AGENTS.md file set clean (Docker, sandbox disabled)
-- [x] 2.6 Import guard as in Phase 1
-- [x] 2.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 2.1 New rows (list_missed, rejected_idx, recipients-ignored cases, recipients-configured marker, store_fault line, Friday exit ≥ 1 and alert=yes, FRIDAY_SENTENCE) written first, seen red, green after — 9b081eb
+- [x] 2.2 Rollback-safety rows of the image × wrapper table — 9b081eb
+- [x] 2.3 Privacy row: address in send free text never on a run: line — 9b081eb
+- [x] 2.4 Deliberate breaks: WORST raise dropped, list_missed after rejected=, deny-list ERE in a temp copy — each red then restored, meta-check recorded — 9b081eb
+- [x] 2.5 shellcheck over the AGENTS.md file set clean (Docker, sandbox disabled) — 9b081eb
+- [x] 2.6 Import guard as in Phase 1 — 9b081eb
+- [x] 2.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — 9b081eb
 
 #### Manual
 
