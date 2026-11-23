@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MANUAL_PATH_FIXTURES, NOT_PICKED_UP_SECONDS } from "../manual-fixtures";
 import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
@@ -27,7 +27,19 @@ let appDir: string;
 let stubBin: string;
 let log: string;
 
+// While true, a journalctl stub's output gets the `-o short-iso` prefix `<ISO> <host> <ident>[<pid>]: ` per line (the
+// `ad-backup` tag without `[pid]` and with the `+01:00` offset spelling, the others `+0100`), as the real journal prints it.
+let isoJournal = false;
 function stub(name: string, body: string) {
+  if (name === "journalctl" && isoJournal) {
+    body = [
+      "__body() {",
+      body,
+      "}",
+      'if [ "$2" = ad-backup ]; then stamp="2026-11-13T05:00:00+01:00"; pid=""; else stamp="2026-11-13T05:00:00+0100"; pid="[42]"; fi',
+      '__body "$@" | while IFS= read -r l; do printf \'%s host-name %s%s: %s\\n\' "$stamp" "$2" "$pid" "$l"; done',
+    ].join("\n");
+  }
   writeFileSync(join(stubBin, name), `#!/bin/bash\n${body}\n`);
   chmodSync(join(stubBin, name), 0o755);
 }
@@ -348,6 +360,18 @@ describe("ad-ops-root", () => {
   });
 
   describe("runs", () => {
+    beforeEach(() => {
+      isoJournal = true;
+    });
+    afterEach(() => {
+      isoJournal = false;
+    });
+    const TS_RE = /^\d{4}-\d{2}-\d{2}T[0-9:]{8}[+-][0-9:]{4,5} /gm;
+    // the journal time prefix is asserted by its own rows; the other rows compare the lines without it
+    const runs = () => {
+      const r = root(["runs"]);
+      return { ...r, raw: r.out, out: r.out.replace(TS_RE, "") };
+    };
     const TIMERS = ["ai-digest-daily.timer", "ai-digest-friday.timer", "ai-digest-check.timer", "ai-digest-backup.timer"];
 
     it("is in the help list and rejects arguments with exit 2", () => {
@@ -357,14 +381,14 @@ describe("ad-ops-root", () => {
     });
 
     it("runs fixed argv only: systemctl show per timer and one journalctl on the wrapper tag", () => {
-      const r = root(["runs"]);
+      const r = runs();
       expect(r.code).toBe(0);
       const dry = r.err.split("\n").filter((l) => l.startsWith("DRY:"));
       expect(dry).toEqual([
         ...TIMERS.map((t) => `DRY: systemctl show ${t} --property=UnitFileState\\,ActiveState\\,NextElapseUSecRealtime\\,LastTriggerUSec`), // printf %q escapes the commas
-        "DRY: journalctl -t ai-digest-run --since -14d -o cat --no-pager",
-        "DRY: journalctl -t ai-digest-portal --since -14d -o cat --no-pager",
-        "DRY: journalctl -t ad-backup --since -14d -o cat --no-pager",
+        "DRY: journalctl -t ai-digest-run --since -14d -o short-iso --no-pager",
+        "DRY: journalctl -t ai-digest-portal --since -14d -o short-iso --no-pager",
+        "DRY: journalctl -t ad-backup --since -14d -o short-iso --no-pager",
       ]);
     });
 
@@ -391,7 +415,7 @@ describe("ad-ops-root", () => {
           'echo "run: mode=bogus x"',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       installSystemctl();
       rmSync(join(stubBin, "journalctl"));
       expect(r.code).toBe(0);
@@ -415,12 +439,15 @@ describe("ad-ops-root", () => {
         "journalctl",
         'for i in $(seq 1 40); do echo "run: mode=daily n=$i"; done\necho "run: mode=daily $(printf \'x%.0s\' $(seq 1 400))"',
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const runLines = r.out.split("\n").filter((l) => l.startsWith("run: "));
       expect(runLines).toHaveLength(30);
-      expect(runLines.every((l) => l.length <= 300)).toBe(true);
       expect(runLines[0]).toBe("run: mode=daily n=12");
+      // the cut is 330 over the whole line (time prefix included), so the message keeps its 300
+      const rawLines = r.raw.split("\n").filter((l) => / run: mode=daily /.test(l));
+      expect(rawLines.every((l) => l.length <= 330)).toBe(true);
+      expect(Math.max(...rawLines.map((l) => l.length))).toBe(330);
     });
 
     it("keeps a tail per mode (daily 30, check 14, friday 12, backup 8, alert 6): a busy daily mode does not push the others out", () => {
@@ -437,7 +464,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
       expect([count("daily"), count("check"), count("friday"), count("backup"), count("alert")]).toEqual([30, 14, 9, 8, 6]);
@@ -456,7 +483,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
       expect([count("daily"), count("friday")]).toEqual([30, 12]);
@@ -476,7 +503,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const lines = r.out.split("\n").filter((l) => l.startsWith("portal: "));
       expect(lines.filter((l) => l.startsWith("portal: request_error"))).toHaveLength(5);
@@ -488,7 +515,7 @@ describe("ad-ops-root", () => {
 
     it("an empty portal journal adds no blank line to the split tail", () => {
       stub("journalctl", ['if [ "$2" = ai-digest-run ]; then', '  echo "run: mode=daily n=1"', "fi"].join("\n"));
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       expect(r.code).toBe(0);
       expect(r.out).not.toMatch(/\n\n/);
@@ -505,7 +532,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       expect(r.out).toContain("run: mode=manual kind=fetch id=1700000000-0123456789abcdef0123456789abcdef refused reason=cooldown\n");
       expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=daily ")).length).toBe(30);
@@ -525,7 +552,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       expect(r.out).toContain("portal: manual_request kind=fetch result=ok\n");
       expect(r.out).toContain("portal: run_active=stale mode=daily\n");
@@ -547,7 +574,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const lines = r.out.split("\n").filter((l) => l.startsWith("portal: client_error"));
       expect(lines).toEqual([
@@ -579,7 +606,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const lines = r.out.split("\n").filter((l) => /^(portal|run): /.test(l));
       expect(lines).toEqual([
@@ -629,7 +656,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const lines = r.out.split("\n").filter((l) => /^portal: /.test(l));
       expect(lines).toEqual([
@@ -667,7 +694,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       expect(r.out).toContain("docker: Error response from daemon\n");
       expect(r.out).toContain(" ⨯ TypeError\n");
@@ -692,7 +719,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const pull = r.out.split("\n").filter((l) => l.startsWith("pull: ") || l.startsWith("rejected"));
       expect(pull).toHaveLength(10);
@@ -723,7 +750,7 @@ describe("ad-ops-root", () => {
           'fi',
         ].join("\n"),
       );
-      const r = root(["runs"]);
+      const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const lines = r.out.split("\n").filter((l) => l.startsWith("portal: "));
       expect(lines).toHaveLength(20);
@@ -738,8 +765,73 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toMatch(/[\x00-\x09\x0b-\x1f]/);
     });
 
-    it("without systemd tools every timer reads unknown and the exit is 0", () => {
+    it("every journal line starts with its ISO time, in both offset spellings and with or without a pid", () => {
+      stub("journalctl", [
+        'case "$2" in',
+        '  ai-digest-run) echo "run: mode=daily app_tag=abc start" ;;',
+        '  ai-digest-portal) echo "portal: manual_request kind=fetch result=ok" ;;',
+        '  ad-backup) echo "pull: list n=1" ;;',
+        "esac",
+      ].join("\n"));
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.raw).toContain("2026-11-13T05:00:00+0100 run: mode=daily app_tag=abc start\n");
+      expect(r.raw).toContain("2026-11-13T05:00:00+0100 portal: manual_request kind=fetch result=ok\n");
+      expect(r.raw).toContain("2026-11-13T05:00:00+01:00 pull: list n=1\n");
+      expect(r.raw).not.toContain("host-name");
+    });
+
+    it("drops a boot marker and any line whose host prefix was not normalised; the host name is never printed", () => {
+      isoJournal = false; // these stubs print the raw journal lines themselves
+      stub("journalctl", [
+        'echo "-- Boot 0123abcd --"',
+        'echo "-- No entries --"',
+        'echo "2026-11-13T05:00:00+0100 host-name two words[7]: run: mode=daily x"',
+        'echo "2026-11-13T05:00:00 host-name ai-digest-run[1]: run: mode=daily nozone"',
+        'echo "Nov 13 05:00:00 host-name ai-digest-run[1]: run: mode=daily classic"',
+        'echo "host-name ai-digest-run[1]: run: mode=daily nostamp"',
+        'echo "2026-11-13T05:00:00+0100 host-name ai-digest-run[1]: run: mode=daily ok"',
+      ].join("\n"));
       const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.out).toContain("2026-11-13T05:00:00+0100 run: mode=daily ok\n");
+      expect(r.out).not.toContain("host-name");
+      expect(r.out).not.toContain("Boot");
+      expect(r.out).not.toContain("classic");
+      expect(r.out.split("\n").filter((l) => l.includes("mode=daily"))).toHaveLength(1);
+    });
+
+    it("an unprefixed (-o cat) wrapper line is dropped, never printed", () => {
+      isoJournal = false;
+      stub("journalctl", 'echo "run: mode=daily raw"\necho "portal: start config=ok"\necho "pull: list n=1"');
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.out).not.toContain("mode=daily raw");
+      expect(r.out).not.toContain("portal: start");
+      expect(r.out).not.toContain("pull: list");
+    });
+
+    it("keeps the time prefix on the docker, error-name and portal lines and shows portal: chat_fake=refused", () => {
+      stub("journalctl", [
+        'if [ "$2" = ai-digest-portal ]; then',
+        '  echo "portal: chat_fake=refused"',
+        '  echo "portal: chat_fake=refused | Error: leaked text"',
+        '  echo "docker: Error response from daemon: secret"',
+        '  echo " ⨯ TypeError: secret"',
+        "fi",
+      ].join("\n"));
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      const T = "2026-11-13T05:00:00+0100 ";
+      expect(r.raw).toContain(`${T}portal: chat_fake=refused\n`);
+      expect(r.raw).toContain(`${T}docker: Error response from daemon\n`);
+      expect(r.raw).toContain(`${T} ⨯ TypeError\n`);
+      expect(r.out).not.toContain("leaked text");
+      expect(r.out).not.toContain("secret");
+    });
+
+    it("without systemd tools every timer reads unknown and the exit is 0", () => {
+      const r = runs();
       expect(r.code).toBe(0);
       expect(r.out).toContain("timer=ai-digest-daily.timer enabled=unknown active=unknown next=unknown last=unknown\n");
     });

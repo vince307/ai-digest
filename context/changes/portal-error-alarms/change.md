@@ -154,3 +154,7 @@ non-skew `client_error` ≥ 5, owner `action_skew` ≥ 3, owner `capped` ≥ 1 (
 ### Phase 4 note (`/10x-implement`, 2026-11-24)
 
 DESIGN-GAP (`src/app/landing/error.tsx`, owner row 4.5): the landing boundary sentence „Nie udało się wyświetlić tej strony. Odśwież ją albo przejdź do logowania.”; title „Coś poszło nie tak”, button „Spróbuj ponownie” reused, link „Zaloguj” a plain anchor to `/login`.
+
+### Phase 5 note (`/10x-tdd`, 2026-11-24)
+
+DESIGN-GAP (`src/core/run-notify-failure.ts` `ADVISORY_SENTENCE["portal-errors"]`, owner row 5.9): „Portal zapisał w ostatnich 24 h błędy ponad próg (linia `run: mode=daily portal_errors=`); szczegóły: `ssh ad-ops runs`, runbook § 16.” Policy (row 5.10): daily advisory, 24 h, thresholds 3 / 5 / 3 / 1, anon never counted. Reinstall `deploy/` after the deploy (runbook § 15), never Friday 05:00-09:15 Warsaw.

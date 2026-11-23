@@ -34,6 +34,7 @@ import {
 } from "../manual-fixtures";
 import {
   ADVISORY_REASONS,
+  PORTAL_ERROR_EREs,
   DAILY_ALERT_LINE_RE,
   FRIDAY_REASONS_LINE_RE,
   NEW_IMAGE_LINES,
@@ -158,7 +159,15 @@ beforeAll(() => {
     stub("tee", 'if [[ -n "${STUB_TEE_FAIL:-}" ]]; then cat >/dev/null; exit 1; fi\nexec /usr/bin/tee "$@"');
   stub(
     "journalctl",
-    'echo "JOURNALCTL $*" >>"$STUB_LOG"\nfor i in $(seq 1 ${STUB_JOURNAL_LINES:-3}); do echo "journal line $i"; done',
+    [
+      'echo "JOURNALCTL $*" >>"$STUB_LOG"',
+      // the portal counter's read (-t ai-digest-portal): STUB_PORTAL_JOURNAL is the text, STUB_PORTAL_JOURNAL_EXIT a failure
+      'if [[ "$*" == *"-t ai-digest-portal"* ]]; then',
+      '  if [[ -n "${STUB_PORTAL_JOURNAL_EXIT:-}" ]]; then exit "$STUB_PORTAL_JOURNAL_EXIT"; fi',
+      '  printf \'%b\' "${STUB_PORTAL_JOURNAL-}"; exit 0',
+      "fi",
+      'for i in $(seq 1 ${STUB_JOURNAL_LINES:-3}); do echo "journal line $i"; done',
+    ].join("\n"),
   );
   stub(
     "systemctl",
@@ -3283,5 +3292,97 @@ describe("ai-digest-run Phase 4: active orphan, systemctl unknown, backup freshn
     expect(set).toEqual([...ADVISORY_REASONS].sort());
     expect(ADVISORY_REASONS).toContain("systemctl-unknown");
     expect(ADVISORY_REASONS).toContain("backup-stamp");
+  });
+});
+
+describe("ai-digest-run portal error counter (OB-232)", () => {
+  const counterLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily portal_errors=")) ?? "";
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const REQ = "portal: request_error route=action path=/settings digest=123 tag=3fa1c2d4e5b6 | TypeError";
+  const OLD_REQ = "portal: request_error route=action path=/settings digest=123 | TypeError";
+  const OWNER = "portal: client_error kind=window_error route=/settings name=Error digest=none caller=owner tag=3fa1c2d4e5b6 build=same";
+  const ANON = "portal: client_error kind=window_error route=/settings name=Error digest=none caller=anon";
+  const SKEW = "portal: client_error kind=action_skew route=/settings name=Error digest=none caller=owner tag=3fa1c2d4e5b6 build=0b9e7d6c5a43";
+  const CAPPED = "portal: client_error=capped caller=owner";
+  const j = (...lines: string[]) => ({ STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_JOURNAL: lines.join("\\n") + "\\n" });
+  const rep = (line: string, n: number) => Array.from({ length: n }, () => line);
+
+  it("portal unit not enabled: no counter line and no journal read", () => {
+    const r = wrap(["daily"], { STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_JOURNAL: REQ });
+    expect(counterLine(r)).toBe("");
+    expect(r.log).not.toContain("JOURNALCTL -t ai-digest-portal");
+  });
+
+  it("no lines: all zeros, no reason", () => {
+    const r = wrap(["daily"], j());
+    expect(counterLine(r)).toBe("run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("request_error 2 stays quiet, 3 (also old-image lines without tag=) raises advisory portal-errors", () => {
+    const two = wrap(["daily"], j(...rep(REQ, 2)));
+    expect(counterLine(two)).toBe("run: mode=daily portal_errors=2 client_owner=0 skew=0 capped=0");
+    expect(alertLine(two)).toBe("run: mode=daily alert=no");
+    const three = wrap(["daily"], j(REQ, OLD_REQ, REQ));
+    expect(counterLine(three)).toContain("portal_errors=3 ");
+    expect(alertLine(three)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+    expect(three.code).toBe(2);
+  });
+
+  it("owner client_error 4 quiet, 5 alarms; skew lines are not in client_owner", () => {
+    const four = wrap(["daily"], j(...rep(OWNER, 4), ...rep(SKEW, 2)));
+    expect(counterLine(four)).toBe("run: mode=daily portal_errors=0 client_owner=4 skew=2 capped=0");
+    expect(alertLine(four)).toBe("run: mode=daily alert=no");
+    const five = wrap(["daily"], j(...rep(OWNER, 5)));
+    expect(alertLine(five)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+  });
+
+  it("anon lines are never counted, however many", () => {
+    const r = wrap(["daily"], j(...rep(ANON, 40), "portal: client_error=capped caller=anon"));
+    expect(counterLine(r)).toBe("run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("3 owner action_skew alarm; one owner capped alarms", () => {
+    const skew = wrap(["daily"], j(...rep(SKEW, 3)));
+    expect(counterLine(skew)).toBe("run: mode=daily portal_errors=0 client_owner=0 skew=3 capped=0");
+    expect(alertLine(skew)).toContain("reasons=portal-errors");
+    const cap = wrap(["daily"], j(CAPPED));
+    expect(counterLine(cap)).toBe("run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=1");
+    expect(alertLine(cap)).toContain("reasons=portal-errors");
+  });
+
+  it("a failing or timed-out read prints unknown, adds no reason, keeps exit and stamp", () => {
+    for (const code of ["1", "124"]) {
+      const r = wrap(["daily"], { STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_JOURNAL_EXIT: code });
+      expect(counterLine(r), `exit ${code}`).toBe("run: mode=daily portal_errors=unknown");
+      expect(alertLine(r)).toBe("run: mode=daily alert=no");
+      expect(r.code).toBe(0);
+      expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+      rmSync(join(appDir, "last-daily-ok"), { force: true });
+    }
+  });
+
+  it("portal-errors alone is advisory: the daily stamp is written", () => {
+    const r = wrap(["daily"], j(CAPPED));
+    expect(r.code).toBe(2);
+    expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+  });
+
+  it("the advisory set of the script equals ADVISORY_REASONS (portal-errors included)", () => {
+    const sh = readFileSync(join(__dirname, "ai-digest-run.sh"), "utf8");
+    const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\n\s*([^)]*)\)/.exec(sh);
+    expect(m![1].split("|").map((t) => t.trim()).sort()).toEqual([...ADVISORY_REASONS].sort());
+    expect(ADVISORY_REASONS).toContain("portal-errors");
+  });
+
+  it("the counter line holds integers only", () => {
+    const r = wrap(["daily"], j(REQ, OWNER, SKEW, CAPPED, "portal: request_error route=x path=/a digest=1 | Error SECRETWORD"));
+    expect(counterLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+$/);
+  });
+
+  it("the script spells the four EREs of the fixtures verbatim", () => {
+    const sh = readFileSync(join(__dirname, "ai-digest-run.sh"), "utf8");
+    for (const re of Object.values(PORTAL_ERROR_EREs)) expect(sh).toContain(re);
   });
 });
