@@ -151,8 +151,9 @@ Engine and portal tails only; no wrapper change. **Engine image affected: yes** 
 **Intent**: Name the first coded error in a wrapped chain, and never call a non-Error throw `Error`.
 
 **Contract**: top coded → top; else follow `cause` and, for an `AggregateError`, `errors[0]`, at most 5 links, to the
-first error with a code and return its ` | Name CODE`; none coded → today's name rule on the top; a non-`Error` value
-(top or link) is `NonError`. Output shape unchanged (`Name[ CODE]`); `NonError` fits `src/lib/client-error.ts` `NAME`
+first error with a code and return its ` | Name CODE`; none coded → today's rule unchanged (a generic `Error` top is
+described by its first non-generic link, e.g. `Error` wrapping an uncoded `TypeError` still reads `TypeError`); a
+non-`Error` value (top, or the link that would be described) is `NonError`. Output shape unchanged (`Name[ CODE]`); `NonError` fits `src/lib/client-error.ts` `NAME`
 and the `cmd_runs` tail regex. Tests asserting `Error` for a non-Error throw change in this phase.
 
 #### 2. `no_root` store word (OB-245)
@@ -163,7 +164,9 @@ and the `cmd_runs` tail regex. Tests asserting `Error` for a non-Error throw cha
 **Intent**: A missing root is not an unreadable store.
 
 **Contract**: `settingsDbPath(env) === null` → `fallback(env, "no_root")` with no `fault`; `run-send.ts` treats it as a
-store fault (`store=no_root`, exit floor 1); `run-settings.ts` `show` prints it.
+store fault (`store=no_root`, exit floor 1); `run-settings.ts` `show` prints it with no code change (it prints any non-`ok|absent` word, `show` branch); if the
+implementer does edit `run-settings.ts`, the archived `2026-11-23-engine-store-faults` follow-up „`show` prints no fault
+tail” fires and is folded in (one ` | Name CODE` from `describeDbError`).
 
 #### 3. CLI test mail falls back (OB-244)
 
@@ -183,7 +186,7 @@ the optional fields, tail last). `source: "portal"` keeps `refused/store`; `TEST
 - New rows written first, seen red, green after: `describeDbError` for a 3-level cause chain, an `AggregateError` with a coded first error, a 6-level chain (bound), a string throw (`NonError`), a coded top (unchanged); `effectiveRecipients` with no root → `no_root`; `send` with no root prints `store=no_root` and exits 1; CLI test mail with a corrupt store sends to `MAIL_TO` and prints `store=unreadable | SqliteError SQLITE_NOTADB`; portal test mail with the same store still `refused/store`
 - Privacy rows: a cause chain whose messages carry an address and a path → only `Name CODE` on the line
 - Deliberate breaks, each red then restored: (a) walk stops after one level → 3-level row red; (b) `no_root` back to `unreadable` → no-root row red; (c) CLI refuses again → CLI fallback row red. Meta-check: (a) the chain row builds real `Error` objects with `cause`, as nodemailer and better-sqlite3 do, so it proves the walk, not a fixture string
-- Import guard: `grep -rln 'deploy/' src/core src/lib | grep -v '\.test\.ts$'` lists only `src/core/manual/status.ts`; `git diff --stat main -- Dockerfile .dockerignore` empty
+- Import guard: `grep -rlE "from ['\"](\.\./)+deploy/" src/core src/lib | grep -v '\.test\.ts$'` lists only `src/core/manual/status.ts` (an import, not a comment: a bare `grep 'deploy/'` also hits comments in four other files at baseline); `git diff --stat main -- Dockerfile .dockerignore` empty
 - Gate: lint, typecheck, Vitest = baseline 183 files / 3391 tests + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`)
 
 #### Manual Verification:
@@ -381,7 +384,10 @@ request up to `TimeoutStartSec=25min`).
 
 **Contract**: an empty `is-enabled` answer for `ai-digest-manual.path` or `ai-digest-backup.timer` → `check_fail
 systemctl-unknown` in `mode_check` (once per run) and advisory `add_reason systemctl-unknown` in `mode_daily`; the
-not-enabled branches no longer treat empty output as „disabled” for the alarm decision.
+not-enabled branches no longer treat empty output as „disabled” for the alarm decision. `mode_daily` reads only the
+backup timer's `is-enabled` (its existing query; no new manual-path query in the daily run). Test stub: the
+`is-enabled` answers for `ai-digest-backup.timer` take `${STUB_BACKUP_ENABLED-disabled}` (set but empty = nothing
+printed, like the `STUB_MP_*` knobs), existing rows unchanged.
 
 #### 3. Daily backup freshness (OB-228)
 
@@ -465,6 +471,7 @@ follow-ups „OB-221 escalation half” and „`alert=no reasons=recipients-stor
 - [reviewer] (CI at ship) ci-local on the PR head: `image` job green with `scripts/image-smoke.sh` PASS lines (incl. `PASS: usage track in the image`) and ops-check shellcheck with no SC finding for `ai-digest-run.sh`, ending `ALL PASSED` (`scripts/ci-local.sh --log <40-hex sha> image|ops-check`)
 - [human] Post-ship (orchestrator): reinstall `deploy/` after the verified deploy (runbook § 15), outside Friday 05:00–09:15 Warsaw
 - [human] Post-ship: the first daily run after the reinstall shows `run: mode=daily backup_ok=<N>h` with N < 30 and `alert=no` in `ssh ad-ops runs`; Friday 2026-11-27 shows `run: mode=friday alert=` without `recipients-ignored`; any `settings_fault=`, `store_fault=` or `settings-store-repeat` seen later is a real fault to act on
+- [human] Owner accepts the alarm policy chosen by the plan: `recipients-ignored` alarms (Friday exit ≥ 1), `settings-store-repeat` and `systemctl-unknown` alarm the check, `settings-lost`, `systemctl-unknown` (daily) and `backup-stamp` are advisory; bounds 72 h (repeat), 1800 s (active orphan), 30 h (daily backup); `settings-lost` also starts `settings-store-since`, so a deliberate store reset without removing `/opt/ai-digest/settings-configured` alarms the Friday check after 72 h (Known risks)
 
 **Implementation Note**: phase commit only on the local gate.
 
@@ -514,6 +521,24 @@ wrapper on its first run.
   advisory mail fires every morning meanwhile).
 - Between deploy and reinstall the new image runs under the previous wrapper (rollback rows); the new tokens appear only
   after the reinstall.
+
+## Known risks
+
+From the plan review (`reviews/plan-review.md`):
+
+- **`settings-lost` escalates.** `settings-lost` starts `settings-store-since` like `settings-store`, so a configured
+  store that disappears (also a deliberate reset when the owner forgets to remove `settings-configured`) mails an
+  advisory every morning and alarms the Friday check after 72 h until the marker goes or the store returns. Intended
+  (OB-235 escalation), owner row 5.7; runbook § 15 names the removal step (Phase 5).
+- **`systemctl is-enabled` on a missing unit file** may print nothing on stdout (the message goes to stderr; systemd
+  version-dependent), which now reads as `systemctl-unknown`. Both units are installed by `install-ops.sh`, so production
+  is unaffected; a server without the reinstall stays on the previous wrapper.
+- **`ssh ad-ops runs` daily tail is 30 lines.** `backup_ok=` (every night once the backup timer is enabled) and
+  `settings_fault=` (on a fault) add lines, so the tail covers about one night less; `journalctl` on the server keeps the
+  rest.
+- **Fixture rename.** `SUMMARISE_SETTINGS_ERE` becomes `SUMMARISE_SETTINGS_ERE_PREVIOUS` beside the new
+  `SUMMARISE_SETTINGS_WORD_ERE` (Phase 3); every importer of the old name (wrapper test, `run-summarise.test.ts`) is
+  updated in the same phase or the phase is not green.
 
 ## Autonomous decisions
 
@@ -616,3 +641,4 @@ wrapper on its first run.
 - [ ] 5.4 [reviewer] (CI at ship) ci-local image job green with scripts/image-smoke.sh PASS lines and ops-check shellcheck clean ending ALL PASSED
 - [ ] 5.5 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw
 - [ ] 5.6 [human] Post-ship: first daily after the reinstall shows run: mode=daily backup_ok=<N>h (N < 30) and alert=no; Friday 2026-11-27 run: mode=friday alert= without recipients-ignored
+- [ ] 5.7 [human] Owner accepts the alarm policy: alarm vs advisory tokens, bounds 72 h / 1800 s / 30 h, settings-lost escalating via settings-store-since
