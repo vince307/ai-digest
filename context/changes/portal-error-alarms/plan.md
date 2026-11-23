@@ -765,14 +765,14 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Automated
 
-- [ ] 5.1 New rows (counter thresholds, anon never counted, unit not enabled, failed/timed-out read → unknown, advisory stamp and subject, advisory sync, cmd_runs both offset spellings, chat_fake=, tail rule, cut 330) written first, seen red, green after
-- [ ] 5.2 Seam rows: real portal lines (new and old image) against the fixture EREs
-- [ ] 5.3 Privacy row: free text after an allow-listed word cut to Name CODE; counter line integers only
-- [ ] 5.4 Deliberate breaks: anon counted, unprefixed ^run: mode=, portal-errors only in bash — each red then restored, meta-check recorded
-- [ ] 5.5 shellcheck clean; install-ops.test.sh container test green (Docker, sandbox disabled)
-- [ ] 5.6 Seam-sweep greps: every new word in README and its printing/reading file; validate-rule-files.sh PASS; ≥ 2 Trigger: lines in follow-ups
-- [ ] 5.7 Import guard as in Phase 1
-- [ ] 5.8 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 5.1 New rows (counter thresholds, anon never counted, unit not enabled, failed/timed-out read → unknown, advisory stamp and subject, advisory sync, cmd_runs both offset spellings, chat_fake=, tail rule, cut 330) written first, seen red, green after — 49d4dde
+- [x] 5.2 Seam rows: real portal lines (new and old image) against the fixture EREs — 49d4dde
+- [x] 5.3 Privacy row: free text after an allow-listed word cut to Name CODE; counter line integers only — 49d4dde
+- [x] 5.4 Deliberate breaks: anon counted, unprefixed ^run: mode=, portal-errors only in bash — each red then restored, meta-check recorded — 49d4dde
+- [x] 5.5 shellcheck clean; install-ops.test.sh container test green (Docker, sandbox disabled) — 49d4dde
+- [x] 5.6 Seam-sweep greps: every new word in README and its printing/reading file; validate-rule-files.sh PASS; ≥ 2 Trigger: lines in follow-ups — 49d4dde
+- [x] 5.7 Import guard as in Phase 1 — 49d4dde
+- [x] 5.8 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — 49d4dde
 
 #### Manual
 

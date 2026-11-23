@@ -1,56 +1,60 @@
 # Handoff — `portal-error-alarms` (slice fix:portal-error-alarms, non-roadmap)
 
-Written by the `/10x-implement` Phase 4 step of run `2026-11-23-audit-fixes-2`. Phases 1 (`d77d3ca`), 2 (`b186896`), 3 (`46507c4`) and 4 (`8be908a`) are committed. Phase 5 (tdd: wrapper counter, advisory reason, runs timestamps, `chat_fake=`, runbook, seam sweep) must not get wrong: `deploy/` is touched (reinstall after deploy, never Friday 05:00-09:15), the privacy rule (fixed words, counts, Name CODE), and the one new sentence `ADVISORY_SENTENCE["portal-errors"]` is a DESIGN-GAP `[human]` row.
+Written by the `/10x-tdd` Phase 5 step of run `2026-11-23-audit-fixes-2`. Phases 1 (`d77d3ca`), 2 (`b186896`), 3 (`46507c4`), 4 (`8be908a`) and 5 (`49d4dde`) are committed. Phase 6 (e2e: share skew notice, stream cut, poll http_502 once) must not get wrong: keep every existing selector, import only from `tests/e2e/support/test.ts`, reach no internet; `deploy/` changed in Phase 5 (reinstall after deploy, never Friday 05:00-09:15 Warsaw).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-error-alarms`, cut from `main` at `aa58b2d` |
-| Commits | Phase 1 `d77d3ca`, Phase 2 `b186896`, Phase 3 `46507c4`, Phase 4 `8be908a`, plus docs commits |
+| Commits | Phase 1 `d77d3ca`, Phase 2 `b186896`, Phase 3 `46507c4`, Phase 4 `8be908a`, Phase 5 `49d4dde`, plus docs commits |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | Phase 1: 1.7 `[reviewer]`; Phase 2: 2.7 `[reviewer]`; Phase 3: 3.6 `[reviewer]`; Phase 4: 4.5 `[human]`, 4.6-4.8 `[visual]`; Phases 5-6 untouched |
+| `## Progress` rows remaining | Phase 1: 1.7 `[reviewer]`; Phase 2: 2.7 `[reviewer]`; Phase 3: 3.6 `[reviewer]`; Phase 4: 4.5 `[human]`, 4.6-4.8 `[visual]`; Phase 5: 5.9, 5.10, 5.13-5.15 `[human]`, 5.11, 5.12 `[reviewer]`; Phase 6 untouched |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/landing/error.tsx` | landing boundary: own `.signal-landing` root and `./landing.css`, plain `<a href="/login">Zaloguj</a>`, button calls `retry`, `reportClientError({kind:"boundary"})` once; no ErrorView, no src/core |
-| `src/app/landing/error.test.ts`, `landing-imports.test.ts` | static render rows (next/link mocked with a marker so a Link is caught); `ALLOWED` gains `@/lib/client-error` |
-| `src/app/landing/landing.css` | `.boundary` rules, scoped, tokens only |
-| `src/lib/guard-action.ts` | `reportActionFailure` returns `skew`/`failed` |
-| `src/app/items/[id]/share/share-composer.tsx` | `stale` state set from preview, autosave and send catches; `<StalePageNotice />` above the problem line, draft kept |
-| `src/app/sources/messages.ts`, `remove-source.tsx`, `messages.test.ts` | `confirmFailureMessage(state, fallback)`: `unavailable` gets the existing sentence |
-| `change.md` | Phase 4 DESIGN-GAP note (landing sentence) |
+| `deploy/systemd/ai-digest-run.sh` | `portal_errors_line` (24 h journal read, `timeout 20`, rc captured; `unknown` on failure), constants `PORTAL_*_MAX`, `portal-errors` in `only_advisory_reasons`, called before the `alert=` line in `mode_daily` |
+| `deploy/engine-line-fixtures.ts` | `PORTAL_ERROR_EREs` (four EREs, spelled as the script) |
+| `src/core/run-notify-failure.ts` | `ADVISORY_REASONS` + `ADVISORY_SENTENCE["portal-errors"]` (DESIGN-GAP) |
+| `deploy/ops/ad-ops-root` `cmd_runs` | `-o short-iso`, one `NORM` sed, `$TS` on every anchor, `chat_fake=` allow-listed, `cut -c1-330` |
+| `deploy/ops/ad-ops.test.ts`, `deploy/systemd/ai-digest-run.test.ts`, `src/core/run-notify-failure.test.ts`, `src/core/portal/journal-seam.test.ts` | new/updated rows (the `journalctl` stub in ad-ops tests prefixes output via the `isoJournal` flag) |
+| `deploy/README.md` (§§ 13, 15, 16, runs line), `AGENTS.md`, `change.md`, `follow-ups/review-fixes.md` | runbook, guide, DESIGN-GAP note, closed/re-deferred follow-ups (5 `Trigger:` lines) |
 
 ## 3. Verification
 
 | Command / check | Result |
 |---|---|
-| Deliberate breaks | (a) `@/core/portal/gate` import in `landing/error.tsx`: `landing-imports.test.ts` red (`expected [ …(2) ] to deeply equal []`); (b) `next/link` for the login link: first stayed GREEN (static markup of Link is a plain anchor), so the test was strengthened with a `next/link` mock that adds `data-next-link`, then red (`expected … not to contain 'data-next'`); (c) `unavailable` mapped to the fallback: `messages.test.ts` red. All restored. Meta-check: (a) walks the real module graph so the guard covers the boundary; (b) proves the mock-marker, i.e. the boundary does not use `next/link`, not browser behaviour; (c) proves the mapping function, not that `remove-source.tsx` calls it (covered by tsc and the Phase 6/visual proofs) |
-| Full Vitest (sandbox disabled) | 190 files / 3534 tests = Phase 3 188 / 3530 + 2 files / +4 tests (the 4 new rows, plus mapping rows; baseline 183 / 3451) |
-| lint, format:check, typegen, tsc | clean |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | ok (first build failed: `messages.ts` is read by a server page and imported client-only `confirm-outcome`; fixed by passing the fallback in) |
-| Playwright (full, `Full e2e in phase gate: yes`) | 109 passed = baseline 109 + 0; ports 3100-3103 free after |
+| RED observed | wrapper: `expected '' to be 'run: mode=daily portal_errors=0 clien…'` (10 rows red) ; `ad-ops runs`: `expected 'timer=ai-digest-daily.timer enabled=e…' to contain '2026-11-13T05:00:00+0100 run: mode=da…'` (19 rows red). Seam rows and the mail row went green on first run (they pin existing portal code against new EREs / a new array entry; no red was possible) |
+| Deliberate breaks | (a) owner ERE widened to `caller=[a-z]+`: anon row red (`expected 'run: mode=daily portal_errors=0 clien…' to be …`) and the verbatim-ERE row red; (b) `^run: mode=` unprefixed: 8 `runs` rows red; (c) `portal-errors` removed from `ADVISORY_REASONS` only: 4 sync/mail rows red. All restored. Meta-check: (b) runs the real `ad-ops-root` over a stubbed `short-iso` journal, so it proves the anchors, not the fixture; (a) proves the grep of the real script via a stubbed journal; (c) proves the case list vs the TS set |
+| Full Vitest (sandbox disabled) | 191 files / 3557 tests = Phase 4 190 / 3534 + 1 file / +23 tests (baseline 183 / 3451) |
+| lint, format:check, typegen, tsc | clean (one unused-variable lint warning fixed) |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | ok |
+| shellcheck (AGENTS.md file set, Docker) | clean (SC=0, rerun on `deploy/*.sh` + `ad-ops-root` after the last comment edit) |
+| `install-ops.test.sh` (Docker) | `ALL PASSED` |
+| `validate-rule-files.sh` | PASS (28 files, 0 missing) |
+| Seam-sweep greps | every new word hits README and its printing file; 5 `Trigger:` lines |
+| Playwright | skipped (`Full e2e in phase gate: no`) |
 
 ## 4. Next command
 
-`/10x-tdd portal-error-alarms phase 5`
+`/10x-e2e portal-error-alarms phase 6`
 
 ## 5. Open
 
-- Manual: 1.7, 2.7, 3.6 `[reviewer]`; 5.11, 5.12, 6.4 `[reviewer]`; 4.6-4.8 `[visual]` (landing error page via a local throw, share notice, removal sentence via a local stub); 4.5, 5.9, 5.10, 5.13-5.15 `[human]`.
-- Image smoke build-id check still needs an image build (impl-review).
-- The landing boundary is not exercised in a browser yet (no E2E; visual row 4.6).
-- Known risks F6, F7, F9 of `plan.md` stand.
+- Manual: 1.7, 2.7, 3.6, 5.11, 5.12, 6.4 `[reviewer]`; 4.6-4.8 `[visual]`; 4.5, 5.9, 5.10, 5.13-5.15 `[human]`.
+- Image smoke build-id/reporter PASS lines still need an image build (impl-review, `scripts/image-smoke.sh`).
+- After deploy: reinstall `deploy/` (runbook § 15), outside Friday 05:00-09:15 Warsaw; between deploy and reinstall no counter and no times.
+- Known risks F6 (network reasons count toward 5), F7, F9 of `plan.md` stand.
 
 ## 6. Autonomous decisions
 
 | # | Decision | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|---|
-| 1 | Exec mode and commit gates | implement in this context, take the proposed commit message, stop after Phase 4 | AskUserQuestion | contract rule 1 | - |
-| 2 | `confirmFailureMessage` signature | takes the fallback line as a parameter | importing `CONFIRM_FAILED` in `messages.ts` | `messages.ts` is read by a server page; `confirm-outcome` pulls client-only `next/navigation` (build failed) | moving the constant to a client-free module |
-| 3 | Landing boundary markup | reuse landing classes `button primary/secondary`, `lead`, `actions`; new `.boundary` padding rule | ErrorView / Card | ErrorView imports the portal components; landing css must stay scoped | owner redesign |
-| 4 | Landing sentence | plan's DESIGN-GAP wording verbatim | other wording | contract: no invention | owner edit at row 4.5 |
+| 1 | Exec mode and gates | TDD the testable part, runbook/AGENTS.md inline; manual gate, commit message and next-phase prompts decided in place, stop after Phase 5 | AskUserQuestion | contract rule 1 | - |
+| 2 | ad-ops test prefixing | a `isoJournal` flag makes the `journalctl` stub prefix every line (`+0100` with `[42]`; `ad-backup` `+01:00` without pid); rows compare the stripped output, prefix rows read the raw one | hand-prefixing ~25 stubs | same coverage, smaller diff | - |
+| 3 | `cmd_runs` cut | 330 over the whole line, so the message keeps up to 305-306 (test pins max 330) | cut after stripping the prefix | plan says `cut -c1-330` | owner wanting exactly 300 |
+| 4 | Runbook placement | counter and fields in § 16 (the mail sentence points there), reinstall note in § 15, build arg in § 13 | everything in § 15 | plan Contract; `ADVISORY_SENTENCE` cites § 16 | - |
