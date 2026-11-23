@@ -10,8 +10,8 @@
 #           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s. The Friday record
-#           carries `recipients-store` (send fell back to MAIL_TO because the stored list was unreadable) and `recipients-rejected`
-#           (an address was refused on a sent week); the exit code alone decides the alert, and the journal line
+#           carries `recipients-store` (send fell back to MAIL_TO because the stored list was unreadable), `recipients-rejected`
+#           (an address was refused on a sent week) and `recipients-ignored` (a sent week with no `recipients=` line while a list exists); any reason raises the exit to 1, and the journal line
 #           `run: mode=friday alert=<yes|no>[ reasons=<list>]` (before the record line) says which and why
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
@@ -508,18 +508,47 @@ daily_alerts() {
 }
 
 # friday_alerts <step>: records why the Friday send is worth a look (fixed greps on the captured `send` output, any exit;
-# only the Friday record carries the words, the exit code alone decides the alert). Called inside `step`, because the
-# capture file does not outlive it. An old image prints no `recipients=` line, so it stays quiet.
-#   recipients-store     the stored list could not be read and `send` fell back to MAIL_TO (`recipients=env … store=<word>`)
+# the Friday record carries the words and mode_friday raises the exit for any of them, so every reason mails). Called
+# inside `step`, because the capture file does not outlive it.
+#   recipients-store     the stored list could not be read and `send` fell back to MAIL_TO (`recipients=env … store=<word>`);
+#                        the line `run: mode=friday store_fault=<code|name|none>` carries the fault
 #   recipients-rejected  the server refused an address of a sent week (` rejected=<n>` ends the `sent` line, with or
 #                        without text between `sent` and it)
+#   recipients-ignored   a week was sent but `send` printed no `recipients=` line (an image from before the list) while a
+#                        list is known to exist (marker `recipients-configured` or `root/data/settings.db`)
 friday_alerts() {
   [[ "$1" == send ]] || return 0
-  if grep -qE '^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)' "$OUT_FILE"; then
+  local fault="" tail=""
+  if grep -qE '^send: recipients=env .*store=[a-z_]{1,20}( |$)' "$OUT_FILE"; then
     check_fail recipients-store
+    fault="$(grep -E '^send: recipients=env .*store=[a-z_]{1,20}( |$)' "$OUT_FILE" | head -n 1)"
+    tail="${fault##* | }"
+    if [[ "$fault" == *" | "* && "$tail" =~ ^[A-Za-z][A-Za-z0-9_]{0,40}(\ [A-Z][A-Z0-9_]{0,40})?$ ]]; then
+      echo "run: mode=friday store_fault=${tail##* }"
+    else
+      echo "run: mode=friday store_fault=none"
+    fi
   fi
   if grep -qE '^send: week=[0-9]{4}-W[0-9]{2} sent( .*)? rejected=[1-9][0-9]*$' "$OUT_FILE"; then
     check_fail recipients-rejected
+  fi
+  local marker="$APP_DIR/recipients-configured" dbf="$APP_DIR/root/data/settings.db"
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2} sent' "$OUT_FILE" && ! grep -qE '^send: recipients=' "$OUT_FILE"; then
+    if [[ ( -f "$marker" && ! -L "$marker" ) || ( -f "$dbf" && ! -L "$dbf" ) ]]; then
+      check_fail recipients-ignored
+    fi
+  fi
+  # The marker: a list was in use (data) or no longer is (a clean env run); a store fault leaves it as it was.
+  if grep -qE '^send: recipients=data ' "$OUT_FILE"; then
+    local tmp
+    tmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || return 0
+    if printf '%s\n' "$(date +%s)" >"$tmp"; then
+      mv -f "$tmp" "$marker" || rm -f "$tmp"
+    else
+      rm -f "$tmp"
+    fi
+  elif grep -qE '^send: recipients=env ' "$OUT_FILE" && ! grep -qE '^send: recipients=env .*store=' "$OUT_FILE"; then
+    rm -f "$marker"
   fi
 }
 
@@ -627,8 +656,10 @@ mode_friday() {
     step send yes no 300 send
   fi
   # The journal says why the run alerted or what it noticed: `alert=yes` iff the exit alerts (the unit has no
-  # SuccessExitStatus), `reasons=` only when the Friday record carries some (`alert=no reasons=recipients-store` is a
-  # fallback send that succeeded: no mail, the reason is visible in `ssh ad-ops runs` and runs.db).
+  # SuccessExitStatus), `reasons=` only when the Friday record carries some. Any reason raises the exit, so it mails.
+  if [[ -n "$RUN_REASONS" && "$WORST" -lt 1 ]]; then
+    WORST=1
+  fi
   if ((WORST > 0)); then
     echo "run: mode=friday alert=yes${RUN_REASONS:+ reasons=$RUN_REASONS}"
   else

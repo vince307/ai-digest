@@ -37,6 +37,10 @@ import {
   NEW_IMAGE_LINES,
   OLD_IMAGE_LINES,
   RECIPIENTS_STORE_ERE,
+  RECIPIENTS_STORE_ERE_PREVIOUS,
+  PRE_S09_SEND_LINES,
+  NEW_SENT_LINES,
+  NO_ROOT_SEND_LINE,
   SENT_REJECTED_ERE,
   SENT_REJECTED_ERE_PREVIOUS,
   SUMMARISE_SETTINGS_ERE,
@@ -2811,10 +2815,10 @@ describe("ai-digest-run friday: recipients reasons", () => {
     expect(reasonsOf(r)).toBe("recipients-store");
   });
 
-  it.each(["unreadable", "invalid"])("store=%s with exit 0 records recipients-store too", (w) => {
+  it.each(["unreadable", "invalid", "no_root"])("store=%s with exit 0 records recipients-store and raises the exit (OB-243)", (w) => {
     const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=${w}\n${sentLine()}` });
     expect(reasonsOf(r)).toBe("recipients-store");
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1);
   });
 
   it("a rejected address at the line end records recipients-rejected", () => {
@@ -2836,6 +2840,7 @@ describe("ai-digest-run friday: recipients reasons", () => {
   it("a healthy list and an old image's output (no recipients= line) are quiet", () => {
     const ok = wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sentLine()}` });
     expect(reasonsOf(ok)).toBe("");
+    rmSync(join(appDir, "recipients-configured"), { force: true }); // the healthy run wrote it; an old image with a list in use is Phase 2's alarm
     const old = wrap(["friday"], { STUB_OUT_send: sentLine() });
     expect(reasonsOf(old)).toBe("");
     const oldFail = wrap(["friday"], { STUB_EXIT_send: "1", STUB_OUT_send: "send: week=2026-W47 failed marker=cleared\n" });
@@ -2901,10 +2906,10 @@ describe("ai-digest-run friday: reasons line (OB-215) and the widened rejected p
     expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
   });
 
-  it("alert=no with reasons when the fallback send succeeded (exit 0)", () => {
+  it("alert=yes with reasons when the fallback send succeeded (exit 0 from the engine, raised by the wrapper)", () => {
     const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=too_new\n${sentLine()}` });
-    expect(r.code).toBe(0);
-    expect(alertLine(r)).toEqual(["run: mode=friday alert=no reasons=recipients-store"]);
+    expect(r.code).toBe(1);
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-store"]);
     expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
   });
 
@@ -2937,7 +2942,111 @@ describe("ai-digest-run friday: reasons line (OB-215) and the widened rejected p
     "the line of %# is printed on the Friday line as recipients-store",
     (f) => {
       const r = wrap(["friday"], { STUB_OUT_send: `${f.line}\n${sentLine()}` });
-      expect(alertLine(r)).toEqual(["run: mode=friday alert=no reasons=recipients-store"]);
+      expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-store"]);
     },
   );
+});
+
+describe("ai-digest-run friday: Phase 2 alarms (OB-213, OB-214, OB-222, OB-243, OB-238)", () => {
+  const WEEK = "2026-W47";
+  const sent = `send: week=${WEEK} sent message_id=<x> response="250 ok"\n`;
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").filter((l) => l.startsWith("run: mode=friday alert="));
+  const reasonsOf = (r: ReturnType<typeof wrap>) => {
+    const a = ((r.record as string) ?? "").split(`${IMAGE}:${SHA} `)[1]?.split(" ") ?? [];
+    const i = a.indexOf("--reasons");
+    return i < 0 ? "" : a[i + 1];
+  };
+  const settingsDb = () => writeFileSync(join(appDir, "root", "data", "settings.db"), "x");
+  const marker = () => join(appDir, "recipients-configured");
+
+  it("a pre-S-09 sent line with settings.db present records recipients-ignored, exit 1, alert=yes", () => {
+    settingsDb();
+    const r = wrap(["friday"], { STUB_OUT_send: `${PRE_S09_SEND_LINES[0]}\n` });
+    expect(reasonsOf(r)).toBe("recipients-ignored");
+    expect(r.code).toBeGreaterThanOrEqual(1);
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-ignored"]);
+    expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
+  });
+
+  it("the marker alone (settings.db gone) also records recipients-ignored", () => {
+    writeFileSync(marker(), "1700000000\n", { mode: 0o600 });
+    const r = wrap(["friday"], { STUB_OUT_send: sent });
+    expect(reasonsOf(r)).toBe("recipients-ignored");
+  });
+
+  it("neither settings.db nor marker: quiet, exit 0", () => {
+    const r = wrap(["friday"], { STUB_OUT_send: sent });
+    expect(reasonsOf(r)).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  it("no sent line (already sent) is quiet even with settings.db", () => {
+    settingsDb();
+    const r = wrap(["friday"], { STUB_OUT_send: `send: week=${WEEK} already sent at 2026-11-20; nothing sent\n` });
+    expect(reasonsOf(r)).toBe("");
+  });
+
+  it("an image that prints recipients= is never ignored", () => {
+    settingsDb();
+    const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent}` });
+    expect(reasonsOf(r)).toBe("");
+    expect(r.code).toBe(0);
+  });
+
+  it("recipients=data writes the marker (mode 600, an epoch); clean recipients=env removes it; store= keeps it", () => {
+    wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent}`, STUB_EPOCH: "1700000000" });
+    expect(statSync(marker()).mode & 0o777).toBe(0o600);
+    expect(readFileSync(marker(), "utf8")).toMatch(/^[0-9]{1,12}\n$/);
+    wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=unreadable\n${sent}` });
+    expect(existsSync(marker())).toBe(true);
+    wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1\n${sent}` });
+    expect(existsSync(marker())).toBe(false);
+  });
+
+  it("a symlinked marker is never followed", () => {
+    const target = join(dir, "elsewhere-marker");
+    writeFileSync(target, "keep\n");
+    symlinkSync(target, marker());
+    wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent}` });
+    expect(readFileSync(target, "utf8")).toBe("keep\n");
+  });
+
+  it("recipients-store prints store_fault= with the code, the name only, or none", () => {
+    const run = (tail: string) =>
+      wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=unreadable${tail}\n${sent}` }).out
+        .split("\n")
+        .filter((l) => l.startsWith("run: mode=friday store_fault="));
+    expect(run(" | SqliteError SQLITE_NOTADB")).toEqual(["run: mode=friday store_fault=SQLITE_NOTADB"]);
+    expect(run(" | TypeError")).toEqual(["run: mode=friday store_fault=TypeError"]);
+    expect(run(" | has an address a@b.invalid in it")).toEqual(["run: mode=friday store_fault=none"]);
+    expect(run("")).toEqual(["run: mode=friday store_fault=none"]);
+  });
+
+  it("every Friday reason raises the exit and says alert=yes", () => {
+    const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent.trimEnd()} rejected=1\n` });
+    expect(reasonsOf(r)).toBe("recipients-rejected");
+    expect(r.code).toBe(1);
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-rejected"]);
+  });
+
+  it.each(NEW_SENT_LINES)("rollback: new sent line %# still matches SENT_REJECTED_ERE only when it ends rejected=", (l) => {
+    expect(new RegExp(SENT_REJECTED_ERE).test(l)).toBe(l.includes(" rejected="));
+  });
+
+  it("rollback: the previous wrapper's ERE matches the old words but not no_root", () => {
+    const prev = new RegExp(RECIPIENTS_STORE_ERE_PREVIOUS);
+    expect(prev.test("send: recipients=env count=1 store=unreadable | SqliteError SQLITE_NOTADB")).toBe(true);
+    expect(prev.test(NO_ROOT_SEND_LINE)).toBe(false);
+    expect(new RegExp(RECIPIENTS_STORE_ERE).test(NO_ROOT_SEND_LINE)).toBe(true);
+  });
+
+  it("privacy: an address in send free text never reaches a run: line", () => {
+    settingsDb();
+    const r = wrap(["friday"], {
+      STUB_EXIT_send: "1",
+      STUB_OUT_send: `send: recipients=env count=1 store=unreadable | has zz@leak.invalid\nsend: week=${WEEK} sent response="250 zz@leak.invalid" rejected=1\n`,
+    });
+    const runLines = r.out.split("\n").filter((l) => l.startsWith("run: ")).join("\n");
+    expect(runLines + (r.record ?? "")).not.toContain("leak.invalid");
+  });
 });

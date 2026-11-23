@@ -61,6 +61,9 @@ const FRIDAY_SENTENCE: Record<string, string> = {
   "recipients-store":
     "send wysłał digest na MAIL_TO, bo zapisana lista adresów jest nieczytelna — przyczyna na końcu linii `send: recipients=`.",
   "recipients-rejected": "Serwer odrzucił adres tygodnia wysłanego (`rejected=<n>` na końcu linii `sent`).",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "recipients-ignored":
+    "send nie wypisał listy odbiorców (obraz sprzed listy adresów?) — digest mógł pójść tylko na MAIL_TO; sprawdź `deploy=` w kontroli i wyślij `send <tydzień>` po powrocie na bieżący obraz.",
 };
 const ADVISORY_INTRO = "Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.";
 

@@ -425,6 +425,14 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).not.toContain("zzz\n\n");
   });
 
+  it("recipients-ignored adds its sentence (DESIGN-GAP)", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), FRIDAY, "run: mode=friday alert=yes reasons=recipients-ignored\nrun: mode=friday exit=1");
+    const m = parse(fake.raws[0]!);
+    expect(m.text).toContain("send nie wypisał listy odbiorców (obraz sprzed listy adresów?) — digest mógł pójść tylko na MAIL_TO;");
+    expect(m.text).toContain("wyślij `send <tydzień>` po powrocie na bieżący obraz.");
+  });
+
   it("a Friday journal from the previous wrapper (no line) or with only unknown tokens keeps today's intro", async () => {
     const fake = await fakeServer();
     await notify(envFor(fake.port), FRIDAY, "send: week=2026-W47 failed\nrun: mode=friday exit=1");

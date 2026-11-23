@@ -103,7 +103,7 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
       return true;
     };
     const sendWeek = (w: string, m: "auto" | "explicit", older = false) =>
-      sendOneWeek({ deps, db, store, config, list, redact, now, ensureVerified, transport: () => transport! }, w, m, older);
+      sendOneWeek({ deps, db, store, config, list, redact, now, ensureVerified, transport: () => transport!, listMissed: storeFault }, w, m, older);
 
     let worst = 0;
     if (mode === "auto") {
@@ -137,6 +137,8 @@ interface WeekCtx {
   now: Date;
   ensureVerified: (week: string) => Promise<boolean>;
   transport: () => MailTransport;
+  /** The stored list could not be read, so this week may have missed it (OB-214). */
+  listMissed: boolean;
 }
 
 /** `stop` means a send failed or may have gone out: later weeks must not follow it. */
@@ -236,8 +238,21 @@ async function sendOneWeek(
   const id = typeof info?.messageId === "string" ? redact(info.messageId.replace(/[^\x21-\x7e]/g, "")).slice(0, 200) : "";
   const reply = typeof info?.response === "string" ? redact(info.response.replace(/[^\x20-\x7e]/g, " ").replace(/"/g, "'").trim()).slice(0, 200) : "";
   // A partial send (some RCPT refused) is sent: the accepted recipients have it, so the week is never resent.
-  const rejected = Array.isArray(info?.rejected) ? info.rejected.length : 0;
-  deps.out(`send: week=${week} sent${id ? ` message_id=${id}` : ""}${reply ? ` response="${reply}"` : ""}${rejected > 0 ? ` rejected=${rejected}` : ""}`);
+  const rejectedList = Array.isArray(info?.rejected) ? (info.rejected as unknown[]) : [];
+  const rejected = rejectedList.length;
+  // 1-based positions in the effective list (never the addresses); an address not in the list is skipped.
+  const lower = list.map((a) => a.toLowerCase());
+  const idx = [
+    ...new Set(
+      rejectedList
+        .map((r) => (typeof r === "string" ? lower.indexOf(r.toLowerCase()) + 1 : 0))
+        .filter((i) => i > 0)
+        .sort((a, b) => a - b),
+    ),
+  ].slice(0, 10);
+  deps.out(
+    `send: week=${week} sent${id ? ` message_id=${id}` : ""}${reply ? ` response="${reply}"` : ""}${ctx.listMissed ? " list_missed=yes" : ""}${rejected > 0 && idx.length > 0 ? ` rejected_idx=${idx.join(",")}` : ""}${rejected > 0 ? ` rejected=${rejected}` : ""}`,
+  );
   return { code: rejected > 0 ? 1 : 0, stop: false };
 }
 

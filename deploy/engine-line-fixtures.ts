@@ -6,7 +6,9 @@
 // Line patterns and the advisory set live in src/core/run-notify-failure.ts (runtime); re-exported here for tests only.
 export { ADVISORY_REASONS, DAILY_ALERT_LINE_RE, FRIDAY_REASONS_LINE_RE } from "../src/core/run-notify-failure";
 export const SUMMARISE_SETTINGS_ERE = "^summarise: .* settings=(too_new|unreadable)( |$)";
-export const RECIPIENTS_STORE_ERE = "^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)";
+// An allow-list of any lower-case word: a new store word (`no_root`) is an alarm, not a silent pass.
+export const RECIPIENTS_STORE_ERE = "^send: recipients=env .*store=[a-z_]{1,20}( |$)";
+export const RECIPIENTS_STORE_ERE_PREVIOUS = "^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)";
 // The `sent` line ends ` rejected=<n>` when the server refused an address; the previous spelling needed text between
 // `sent` and ` rejected` (so `sent rejected=1` was missed).
 export const SENT_REJECTED_ERE = "^send: week=[0-9]{4}-W[0-9]{2} sent( .*)? rejected=[1-9][0-9]*$";
@@ -37,3 +39,16 @@ export const NEW_IMAGE_LINES: EngineLineFixture[] = [
   { name: "send unreadable", kind: "send", reason: "recipients-store", line: "send: recipients=env count=1 store=unreadable | SqliteError SQLITE_CORRUPT" },
   { name: "send invalid", kind: "send", reason: "recipients-store", line: "send: recipients=env count=1 store=invalid" },
 ];
+
+/** The new image's `send` words on the `sent` line: `list_missed=` and `rejected_idx=` come before ` rejected=`. */
+export const NEW_SENT_LINES = [
+  'send: week=2026-W47 sent message_id=<x> response="250 ok" list_missed=yes',
+  'send: week=2026-W47 sent message_id=<x> response="250 ok" rejected_idx=2 rejected=1',
+  'send: week=2026-W47 sent message_id=<x> response="250 ok" list_missed=yes rejected_idx=1,2 rejected=2',
+];
+
+/** A pre-S-09 image: a `sent` line and no `send: recipients=` line at all. */
+export const PRE_S09_SEND_LINES = ['send: week=2026-W47 sent message_id=<x> response="250 ok"'];
+
+/** The configured-root fault the current image prints when the root is missing (production never has one). */
+export const NO_ROOT_SEND_LINE = "send: recipients=env count=1 store=no_root";
