@@ -11,7 +11,8 @@
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s. The Friday record
 #           carries `recipients-store` (send fell back to MAIL_TO because the stored list was unreadable) and `recipients-rejected`
-#           (an address was refused on a sent week); the exit code alone decides the alert
+#           (an address was refused on a sent week); the exit code alone decides the alert, and the journal line
+#           `run: mode=friday alert=<yes|no>[ reasons=<list>]` (before the record line) says which and why
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
@@ -510,13 +511,14 @@ daily_alerts() {
 # only the Friday record carries the words, the exit code alone decides the alert). Called inside `step`, because the
 # capture file does not outlive it. An old image prints no `recipients=` line, so it stays quiet.
 #   recipients-store     the stored list could not be read and `send` fell back to MAIL_TO (`recipients=env … store=<word>`)
-#   recipients-rejected  the server refused an address of a sent week (` rejected=<n>` ends the `sent` line)
+#   recipients-rejected  the server refused an address of a sent week (` rejected=<n>` ends the `sent` line, with or
+#                        without text between `sent` and it)
 friday_alerts() {
   [[ "$1" == send ]] || return 0
   if grep -qE '^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)' "$OUT_FILE"; then
     check_fail recipients-store
   fi
-  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2} sent .* rejected=[1-9][0-9]*$' "$OUT_FILE"; then
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2} sent( .*)? rejected=[1-9][0-9]*$' "$OUT_FILE"; then
     check_fail recipients-rejected
   fi
 }
@@ -623,6 +625,14 @@ mode_friday() {
     RUN_STEPS+=("send:0:0:skipped")
   else
     step send yes no 300 send
+  fi
+  # The journal says why the run alerted or what it noticed: `alert=yes` iff the exit alerts (the unit has no
+  # SuccessExitStatus), `reasons=` only when the Friday record carries some (`alert=no reasons=recipients-store` is a
+  # fallback send that succeeded: no mail, the reason is visible in `ssh ad-ops runs` and runs.db).
+  if ((WORST > 0)); then
+    echo "run: mode=friday alert=yes${RUN_REASONS:+ reasons=$RUN_REASONS}"
+  else
+    echo "run: mode=friday alert=no${RUN_REASONS:+ reasons=$RUN_REASONS}"
   fi
   finish "$WORST"
 }

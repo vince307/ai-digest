@@ -7,6 +7,10 @@
 export { ADVISORY_REASONS, DAILY_ALERT_LINE_RE, FRIDAY_REASONS_LINE_RE } from "../src/core/run-notify-failure";
 export const SUMMARISE_SETTINGS_ERE = "^summarise: .* settings=(too_new|unreadable)( |$)";
 export const RECIPIENTS_STORE_ERE = "^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)";
+// The `sent` line ends ` rejected=<n>` when the server refused an address; the previous spelling needed text between
+// `sent` and ` rejected` (so `sent rejected=1` was missed).
+export const SENT_REJECTED_ERE = "^send: week=[0-9]{4}-W[0-9]{2} sent( .*)? rejected=[1-9][0-9]*$";
+export const SENT_REJECTED_ERE_PREVIOUS = "^send: week=[0-9]{4}-W[0-9]{2} sent .* rejected=[1-9][0-9]*$";
 
 const HEAD = "summarise: 3 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0 model=m prompt=image/abcd1234 post_prompt=image/abcd1234";
 
