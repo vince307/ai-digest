@@ -367,6 +367,14 @@ esac
 docker logs "$pname" 2>&1 | grep -qx "portal: start config=invalid build=$bword" \
   || fail "the portal start line lacks build=$bword: $(docker logs "$pname" 2>&1 | grep '^portal: start' | head -n 2)"
 ok "build id $bword in env and start line"
+# The client bundle inlines the same release id (NEXT_PUBLIC_AI_DIGEST_BUILD): the sha is in some client chunk, or the image has none.
+if [ -n "$bsha" ]; then
+  docker exec "$pname" grep -rlF "$bsha" /app/portal/.next/static/chunks >/dev/null 2>&1 \
+    || fail "no client chunk carries the build id $bword"
+  ok "client bundle carries the build id"
+else
+  ok "client bundle build id none (image built without AI_DIGEST_BUILD_SHA)"
+fi
 # S-04 item chat: the portal's own code starts the bundled Claude CLI under the same flags (read-only root, tmpfs /home/node,
 # /tmp without exec, no token, an --internal network). `--version` must exit 0 and one adapter call with no token must end
 # in an auth or network failure, never in a spawn error (ENOENT, EACCES, EROFS, ENOEXEC) or a hang.

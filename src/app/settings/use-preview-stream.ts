@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { reportActionFailure } from "@/lib/guard-action";
 import { loginRedirectUrl } from "@/lib/login-redirect";
 import { stopTurnAction } from "../items/[id]/chat/actions";
+import { performStop } from "../items/[id]/chat/stop-turn";
 import { runStream } from "../items/[id]/chat/run-stream";
 import type { SummaryData } from "../items/[id]/summary-view";
 import type { PreviewEnd } from "./copy";
@@ -32,15 +34,18 @@ export function usePreviewStream() {
   const [live, setLive] = useState<LivePreview | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const turnRef = useRef<string | null>(null);
+  const stoppingRef = useRef(false);
 
   const start = useCallback(async (body: { kind: PromptKindView; itemId: string; text: string; model: string }) => {
     if (abortRef.current) return;
     const abort = new AbortController();
     abortRef.current = abort;
+    stoppingRef.current = false;
     turnRef.current = null;
     let result: PreviewResultView | null = null;
     setLive({ phase: "running", reason: null, until: null, result: null });
     const streamed = await runStream({
+      isStopping: () => stoppingRef.current,
       url: "/api/settings/preview",
       body,
       signal: abort.signal,
@@ -68,15 +73,14 @@ export function usePreviewStream() {
   const stop = useCallback(async () => {
     const abort = abortRef.current;
     if (!abort) return;
-    const turnId = turnRef.current;
-    if (turnId) {
-      try {
-        await stopTurnAction(turnId);
-      } catch {
-        // the fetch abort below is still the client's side of Stop
-      }
-    }
-    abort.abort();
+    // The flag goes up before the action; the abort below is still the client's side of Stop.
+    await performStop({
+      abort,
+      turnId: turnRef.current,
+      stopping: stoppingRef,
+      stopAction: stopTurnAction,
+      report: reportActionFailure,
+    });
   }, []);
 
   return { live, clear: useCallback(() => setLive(null), []), start, stop };

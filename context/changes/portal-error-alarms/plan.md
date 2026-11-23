@@ -735,11 +735,11 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Automated
 
-- [ ] 3.1 New rows (mark after 2xx, one retry, 4xx incl. 429 final, in-flight reservation, MAX_SENDS counts attempts, body build, network/client/cut with error name, isStopping, Stop catch reports, poll once per load) written first, seen red, green after
-- [ ] 3.2 Spec rows: both client-errors key-list specs updated and green
-- [ ] 3.3 Deliberate breaks: key before fetch, every throw client, isStopping dropped — each red then restored, meta-check recorded
-- [ ] 3.4 bash -n image-smoke.sh; shellcheck clean
-- [ ] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 109 passed
+- [x] 3.1 New rows (mark after 2xx, one retry, 4xx incl. 429 final, in-flight reservation, MAX_SENDS counts attempts, body build, network/client/cut with error name, isStopping, Stop catch reports, poll once per load) written first, seen red, green after
+- [x] 3.2 Spec rows: both client-errors key-list specs updated and green
+- [x] 3.3 Deliberate breaks: key before fetch, every throw client, isStopping dropped — each red then restored, meta-check recorded
+- [x] 3.4 bash -n image-smoke.sh; shellcheck clean
+- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 109 passed
 
 #### Manual
 
