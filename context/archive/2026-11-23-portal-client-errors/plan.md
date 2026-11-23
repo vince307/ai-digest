@@ -683,7 +683,7 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 - [x] 2.5 [reviewer] Probe reachable only through crashAccepted; AI_DIGEST_E2E_CRASH only in playwright.config.ts and tests — impl-review
 - [x] 2.6 [visual] Error page screenshots 1280 and 400 px, light and dark: server error with Kod błędu, client error with the accepted sentence, logged-out error on /login — visual gate (72d6760)
-- [ ] 2.7 [human] Owner accepts the error page DESIGN-GAP wording (description, Kod błędu, Zgłoszenie trafiło do dziennika serwera.)
+- [x] 2.7 [human] Owner accepts the error page DESIGN-GAP wording (description, Kod błędu, Zgłoszenie trafiło do dziennika serwera.) — decyzja właściciela 2026-11-23: akceptuje bez zmian
 
 ### Phase 3: Action guard, version skew and client catches (OB-211, OB-221, OB-227)
 
@@ -697,7 +697,7 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 #### Manual
 
 - [x] 3.5 [visual] Refresh prompt screenshots 1280 and 400 px, light and dark: /settings prompt editor with the draft, Usuń dialog on /sources — visual gate (72d6760)
-- [ ] 3.6 [human] Owner accepts the skew prompt wording with Odśwież and the thread transport sentence
+- [x] 3.6 [human] Owner accepts the skew prompt wording with Odśwież and the thread transport sentence — decyzja właściciela 2026-11-23: akceptuje bez zmian
 - [x] 3.7 [reviewer] No Server Action awaited outside guardAction/callGuarded except the already-caught stopTurnAction, share-composer (reportActionFailure) and the logout form — impl-review
 
 ### Phase 4: Stream reasons and bad frames (OB-222, OB-223; OB-174 2026-11-18)
@@ -725,7 +725,7 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 #### Manual
 
 - [x] 5.5 [visual] Przegląd screenshots 1280 and 400 px, light and dark, with the unreadable-summaries sentence; at 400 px „Wyloguj” reachable in the top bar (follow-up item-browse 9) — visual gate (72d6760)
-- [ ] 5.6 [human] Owner accepts „<n> streszczeń nie da się odczytać” and any new neutral settings sentence
+- [x] 5.6 [human] Owner accepts „<n> streszczeń nie da się odczytać” and any new neutral settings sentence — decyzja właściciela 2026-11-23: akceptuje bez zmian
 - [x] 5.7 [reviewer] Seam sweep: AGENTS.md, runbook §§ 15–16, proxy header and error-page comments match the code; no stale text; no address or host name — impl-review
 
 ### Phase 6: E2E — client errors, skew and streams in the browser
@@ -739,5 +739,5 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 #### Manual
 
 - [x] 6.4 [reviewer] Specs follow e2e-quality-rules: role/text locators, state waits, no sleeps, no internet, crash header only through the gated probe — impl-review
-- [ ] 6.5 [human] After the verified deploy, reinstall deploy/ per runbook § 15 so ssh ad-ops runs shows client_error lines
+- [x] 6.5 [human] After the verified deploy, reinstall deploy/ per runbook § 15 so ssh ad-ops runs shows client_error lines — zrobione 2026-11-23 przez orkiestratora: install-ops 1 change, timery aktywne, drift in sync c37fc20
 - [ ] 6.6 [human] After the reinstall: a production client report shows as portal: client_error in ssh ad-ops runs
