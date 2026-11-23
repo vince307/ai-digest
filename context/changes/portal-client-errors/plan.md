@@ -704,10 +704,10 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 #### Automated
 
-- [ ] 4.1 takeFrames and runStream rows (malformed, unknown event, 502, 401, abort, onFrame throw, once per stream) written first, seen red, green after
-- [ ] 4.2 Existing chat/share status-copy and settings copy rows green unchanged
-- [ ] 4.3 Deliberate breaks: bad frames skipped silently, report on 401, report per bad frame — each red then restored
-- [ ] 4.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green (one rerun for the clipboard flake); ports free
+- [x] 4.1 takeFrames and runStream rows (malformed, unknown event, 502, 401, abort, onFrame throw, once per stream) written first, seen red, green after — 63f77d2
+- [x] 4.2 Existing chat/share status-copy and settings copy rows green unchanged — 63f77d2
+- [x] 4.3 Deliberate breaks: bad frames skipped silently, report on 401, report per bad frame — each red then restored — 63f77d2
+- [x] 4.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green (one rerun for the clipboard flake); ports free — 63f77d2
 
 #### Manual
 
