@@ -100,6 +100,16 @@ All claims come from `research.md` (installed Next 16.4.6 source) and were spot-
 - No extraction of the three routes' `readBoundedBody`; the new route copies the pattern.
 - No `src/core/status/sources.ts` YAML mapping cleanup (follow-up `2026-11-22-signal-portal-settings` item 2, that part).
 - No E2E of `global-error.tsx` (it needs a root-layout crash); it shares the reporting component with `error.tsx`.
+- Follow-up dispositions (plan review F6), written by Phase 5 into `follow-ups/review-fixes.md` of this change:
+  `2026-11-22-signal-portal-settings` item 2 — `not_listed` revalidate done here; the „`logEvent` dedup” part is closed
+  as intended (`dedup: false` keeps one line per owner click, the same rule as the other action lines); the
+  `src/core/status/sources.ts` YAML mapping part re-armed with its trigger. `2026-11-13-item-browse-and-page` 9
+  („Wyloguj” on narrow screens) — checked by the ~400 px Przegląd screenshot of row 5.5 (top bar), closed there or
+  re-armed. `2026-11-16-chat-share-obs-fixes` deferred table — OB-145 (2026-11-16, „zapisany w dzienniku”) is the same
+  defect as OB-210 and closes here; OB-119 (2026-11-16) is already met (`run_active=` is in `cmd_runs`); OB-142
+  (2026-11-16) `previewAction` `.catch` exists and only gains the report (F5); the rest stay deferred.
+  `2026-11-15-portal-audit-fixes` F6 stays a record. `2026-11-17-audit-fixes-ob158` #4 belongs to
+  `fix:engine-store-faults`.
 
 ## Implementation Approach
 
@@ -133,9 +143,17 @@ posting there gets 404/401 and the reporter swallows it (the accepted sentence t
   `AI_DIGEST_E2E_DIR` set, engine root strictly inside it (factor the shared directory rule into one helper rather than
   copying it). Only then a request header `x-ai-digest-e2e-crash: server|client` matters: `server` throws in the
   server component (a digest), `client` mounts a client leaf that throws during render after mount (no digest). The flag
-  is set only in `playwright.config.ts` webServer env, never in `portal.env`, the image or `.env.example`. The probe
-  renders after the page's existing dynamic read (`connection()` / `requireSession`), so Cache Components keep the
-  page's dynamic shape.
+  is set only in `playwright.config.ts` webServer env, never in `portal.env`, the image or `.env.example`. The probe is
+  its own async server component that reads `headers()` and sits inside its own `<Suspense fallback={null}>` in both
+  pages (plan review F3): `src/app/login/page.tsx` has no `connection()`/`requireSession` and its shell is
+  prerendered, so a bare `headers()` there would break the Cache Components build; on the dashboard it sits after
+  `requireSession` in the owner branch. The decision is one pure function `crashMode(env, headerValue): "server" |
+  "client" | null` that returns null unless `crashAccepted(env)` holds — the component only switches on its result.
+- **`guardAction` rethrows Next's control flow with the public `unstable_rethrow`** (`next/navigation`; browser build
+  `next/dist/client/components/unstable-rethrow.browser.js`: `isNextRouterError` or a CSR bailout, also through
+  `cause`), called first in every catch (plan review F1). It matters: `confirmLogin` ends in `redirect()`, and the
+  client rejects the action promise with that redirect error (`server-action-reducer.js`: „the action promise will be
+  rejected with a redirect”), so swallowing it would break the login confirm.
 - **`guardAction` keeps the state type.** `guardAction(action, onFail)` returns `(prev, formData) => Promise<State>`;
   `onFail("skew" | "failed")` returns a value of the form's own state type, so every `useActionState` call keeps its
   generic and existing success/refusal rendering.
@@ -185,7 +203,8 @@ route=… name=… digest=… caller=…[ reason=…]")`; limiter: fixed 10-minu
 **Intent**: The HTTP edge of the channel.
 
 **Contract**: `POST` only; JSON content type or 415; body cap 1 KiB (`content-length` then counted bytes) or 413;
-invalid JSON → 400; caller from `readSessionCookie` + `hasSession`; response bodies empty; `Cache-Control: no-store`.
+invalid JSON → 400 — all four checks before the session read (plan review F8); caller from `readSessionCookie` +
+`hasSession`; response bodies empty; `Cache-Control: no-store`.
 A cookie-less request makes no database open (test with an injected opener that throws if called).
 
 #### 4. Proxy opening
@@ -261,7 +280,8 @@ sentence removed. Tokens only (`ui-literals` holds).
 **Intent**: Uncaught and recoverable errors, event-handler throws and unhandled rejections reach the channel.
 
 **Contract**: synchronous top-level `addEventListener("error")` → `kind=window_error`, `("unhandledrejection")` →
-`kind=unhandled_rejection`, both through `reportClientError` with the event's error/reason (name only); no import of
+`kind=unhandled_rejection`, both through `reportClientError` with the event's error/reason (name only); an `error`
+event whose `error` is null (ResizeObserver notice, cross-origin „Script error.”) is skipped (plan review F7); no import of
 `src/core` and nothing that slows hydration.
 
 #### 3. E2E crash probe
@@ -282,8 +302,9 @@ untouched). The probe renders nothing when not accepted or when the header is ab
 #### Automated Verification:
 
 - New rows for `crashAccepted` (flag absent, dir empty/relative, root outside, root inside) and for the shared directory rule; existing `fakeAccepted` rows green unchanged
+- Inertness rows (plan review F2): `crashMode(env, "server")` and `crashMode(env, "client")` are null for each env without `crashAccepted` (flag absent, flag `0`, dir missing, root outside) — the header alone does nothing; and a scan row: `AI_DIGEST_E2E_CRASH` appears in no file under `deploy/`, nor in `Dockerfile`, `.env.example`, `scripts/image-smoke.sh` (the portal-flags assertion in `deploy/systemd/ai-digest-run.test.ts` that already excludes `AI_DIGEST_CHAT_FAKE|AI_DIGEST_E2E_DIR` gains the new name)
 - `grep -rn "zapisany w dzienniku" src/` finds nothing; `landing-imports.test.ts` and `ui-literals.test.ts` green without an edit
-- Deliberate breaks, each red then restored: (a) `crashAccepted` ignores the directory rule → the root-outside row red; (b) show the code line for `digest=none` → the `errorDigest` none row red. Meta-check: (a) exercises the shared helper both guards call, so it proves the factored rule, not a copy
+- Deliberate breaks, each red then restored: (a) `crashAccepted` ignores the directory rule → the root-outside row red; (b) show the code line for `digest=none` → the `errorDigest` none row red; (c) `crashMode` honours the header without `crashAccepted` → an inertness row red. Meta-check: (a) exercises the shared helper both guards call, so it proves the factored rule, not a copy
 - Gate: lint, typecheck, Vitest = baseline + delta, build, smoke 3100, full E2E = baseline green; ports free after
 
 #### Manual Verification:
@@ -316,7 +337,7 @@ Every Server Action call on the client turns a throw into a value and a report; 
 
 **Contract**: see Critical Implementation Details; `unstable_isUnrecognizedActionError(e)` (from `next/navigation`) →
 report `kind=action_skew`, `onFail("skew")`; any other throw → `kind=action_reject`, `onFail("failed")`; a redirect or
-notFound thrown by Next is rethrown untouched (Next's own control flow). Also `callGuarded(fn)` for direct awaits →
+notFound thrown by Next is rethrown untouched through `unstable_rethrow` (see Critical Implementation Details). Also `callGuarded(fn)` for direct awaits →
 `{ ok: true, value } | { ok: false, kind: "skew" | "failed" }`. `StalePageNotice`: „Portal został zaktualizowany.
 Odśwież stronę, żeby kontynuować.” + `Button` „Odśwież” (`window.location.reload()`), `role="alert"`, DESIGN-GAP comment.
 
@@ -342,14 +363,18 @@ error copy). Existing success/refusal texts, roles and labels unchanged (E2E sel
 zapisać zmiany. Spróbuj ponownie.”. `start`: `skew` → prompt, `failed` → `REQUEST_REFUSAL_COPY.io` in the existing
 `refusal` state. `ConfirmDelete` `onConfirm(): Promise<string | null>` (null done, string = caller's sentence); a throw →
 fixed „Nie udało się usunąć. Spróbuj ponownie.” and an `action_reject` report (skew → the prompt inside the dialog);
-`RemoveSource` returns `CODE` sentences instead of throwing.
+`RemoveSource` returns `CODE` sentences instead of throwing and does not catch: `ConfirmDelete` itself runs
+`callGuarded(onConfirm)`, so a skew or transport throw is classified in one place (plan review F9).
+`src/app/items/[id]/share/share-composer.tsx`: its three existing catches (preview, autosave, `send`) keep their copy and
+additionally call `reportActionFailure(e)` (exported by `guard-action.ts`: `unstable_rethrow`, then one `action_skew` or
+`action_reject` report) — a stale share tab otherwise fails silently forever (plan review F5).
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- New rows written first, seen red, green after: `guardAction` with an `UnrecognizedActionError`-shaped throw → `skew` + one `action_skew` report; plain throw → `failed` + `action_reject`; a Next redirect error rethrown; `callGuarded` both arms; `ConfirmDelete` mapping helper (pure) never returns an `e.message`
-- Every `useActionState` site wrapped: a Vitest scan (like `settings-imports.test.ts`) fails on an unwrapped `useActionState(` call in `src/app/**`
+- New rows written first, seen red, green after: `guardAction` with an `UnrecognizedActionError`-shaped throw → `skew` + one `action_skew` report; plain throw → `failed` + `action_reject`; a Next redirect error (built with the installed `redirect` error shape) rethrown, also when wrapped as `cause`; `reportActionFailure` reports and rethrows control flow; `callGuarded` both arms; `ConfirmDelete` mapping helper (pure) never returns an `e.message`
+- Every `useActionState` site wrapped: a Vitest scan (like `settings-imports.test.ts`) fails on an unwrapped call in `src/app/**` — it must match the generic form `useActionState<…>(` (10 of the 11 calls today) as well as `useActionState(`, and require `guardAction(` as the first argument (plan review F4; `add-source-form.tsx`'s inline async wrapper becomes `guardAction(async (prev, data) => …, onFail)`)
 - Deliberate breaks, each red then restored: (a) treat every throw as `skew` → the plain-throw row red; (b) unwrap `prompt-editor.tsx` → the scan row red; (c) `ConfirmDelete` shows `e.message` again → its row red. Meta-check: (a) uses Next's real `UnrecognizedActionError` class (imported from the installed package path) so the row proves the detector, not a lookalike
 - Gate: lint, typecheck, Vitest = baseline + delta, build, smoke 3100, full E2E = baseline green (settings, signal-portal-settings, portal-sources, manual-run, portal-boundary, item-chat unchanged); ports free after
 
@@ -357,7 +382,7 @@ fixed „Nie udało się usunąć. Spróbuj ponownie.” and an `action_reject` 
 
 - [visual] Screenshots desktop 1280 and ~400 px, light and dark: the refresh prompt on `/settings` (prompt editor with the draft still in it) and in the „Usuń” dialog on `/sources`
 - [human] Owner accepts the DESIGN-GAP wording: „Portal został zaktualizowany. Odśwież stronę, żeby kontynuować.” + „Odśwież”, and „Nie udało się zapisać zmiany. Spróbuj ponownie.” (wątki czatu)
-- [reviewer] No call site of a Server Action in `src/app/**` or `src/components/**` awaits it outside `guardAction`/`callGuarded` (except `stopTurnAction` in the stream hooks, already caught, and `share-composer.tsx`, already mapped to `lostAction`)
+- [reviewer] No call site of a Server Action in `src/app/**` or `src/components/**` awaits it outside `guardAction`/`callGuarded` (except `stopTurnAction` in the stream hooks, already caught, `share-composer.tsx`, whose catches report through `reportActionFailure`, and the `logout` form, a Known risk)
 
 **Implementation Note**: phase commit only on the local gate. Rollback: image-only.
 
@@ -438,7 +463,9 @@ The four local fixes, then the sweep of docs, comments and duplicates for the wh
 **File**: `src/app/sources/actions.ts` `removeSourceAction` (+ `actions.test.ts`)
 
 **Contract**: missing engine root → `source_remove result=unavailable kind=unknown` like `addSourceAction`;
-`revalidateSources()` also on `not_listed` (the list was stale).
+`revalidateSources()` also on `not_listed` (the list was stale); `logEvent` keeps `dedup: false` (follow-up item 2's
+dedup part closed as intended, see What We're NOT Doing). Also writes `follow-ups/review-fixes.md` of this change with
+the follow-up dispositions listed there, each with a `Trigger:` line.
 
 #### 3. Settings catches (OB-229, OB-216 2026-11-18)
 
@@ -478,7 +505,7 @@ second `routePattern`), stale comments in the edited hooks and forms
 
 #### Manual Verification:
 
-- [visual] Screenshots desktop 1280 and ~400 px, light and dark: Przegląd with the unreadable-summaries sentence (a seeded invalid summary in a temporary root)
+- [visual] Screenshots desktop 1280 and ~400 px, light and dark: Przegląd with the unreadable-summaries sentence (a seeded invalid summary in a temporary root); at ~400 px „Wyloguj” is reachable in the top bar (follow-up `2026-11-13-item-browse-and-page` 9)
 - [human] Owner accepts the DESIGN-GAP wording „<n> streszczeń nie da się odczytać” (and the neutral settings sentence if a new one was needed)
 - [reviewer] Seam sweep: AGENTS.md, runbook § 15/§ 16, the proxy header and the error-page comments match the code; no stale „never rendered” / „zapisany w dzienniku” text; no address or host name in the diff
 
@@ -576,11 +603,18 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 ## Open Risks & Assumptions
 
-- `guardAction` rethrows Next's control-flow errors by its own check (`isRedirectError`/`isNotFoundError` or the
-  `digest` prefix); if the installed Next exposes no public check, the implementer reads
-  `node_modules/next/dist/client/components/` and records the import used.
-- The crash probe needs the page's dynamic shape; if Cache Components reject `headers()` where the probe sits, it moves
-  inside the page's existing Suspense child — the gate (`crashAccepted` + header) stays the same.
+- (plan review F1, resolved) `guardAction` uses the public `unstable_rethrow` of `next/navigation`; no private check.
+- (plan review F3, resolved) the probe sits in its own Suspense boundary in both pages; if the build still rejects it,
+  the probe moves, the gate (`crashMode` over `crashAccepted` + header) stays the same.
+- (plan review F5) `logout` is a plain `<form action={logout}>` in `app-shell.tsx`, not a `useActionState` site: a
+  stale „Wyloguj” falls into `error.tsx` and is reported as `kind=boundary name=UnrecognizedActionError`. Accepted
+  (visible, reported, a reload fixes it); wrapping it is a follow-up if such lines show up.
+- (plan review F7) `window` `error` events with `event.error === null` (ResizeObserver loop notices, cross-origin
+  „Script error.”) would report `name=NonError`; the hook skips an `error` event whose `error` is null, so the channel
+  is not filled with browser noise. Revisit if a real crash turns out to arrive that way.
+- (plan review F8) the route checks method, content type, size and JSON before reading the session cookie, so a
+  junk-cookie flood is refused before `hasSession` opens `portal.db` (the proxy already runs `hasSession` for any
+  request with a cookie, so this adds no new exposure, only avoids a second open).
 - Process-memory caps reset on a restart (accepted; a restart loop is already alarmed by the portal unit's start limit).
 - A visitor can spend the anon cap and silence later anon reports for 10 minutes; the `capped` line still shows it.
 
@@ -640,9 +674,9 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 #### Automated
 
-- [ ] 2.1 crashAccepted and shared directory rule rows green; fakeAccepted rows unchanged
+- [ ] 2.1 crashAccepted, shared directory rule and inertness rows (crashMode null without crashAccepted for both header values; AI_DIGEST_E2E_CRASH absent from deploy/, Dockerfile, .env.example, image smoke, portal flags) green; fakeAccepted rows unchanged
 - [ ] 2.2 No „zapisany w dzienniku” in src/; landing-imports and ui-literals green without an edit
-- [ ] 2.3 Deliberate breaks: crashAccepted ignores the directory rule, code line shown for digest none — each red then restored
+- [ ] 2.3 Deliberate breaks: crashAccepted ignores the directory rule, code line shown for digest none, crashMode honours the header without crashAccepted — each red then restored
 - [ ] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
 
 #### Manual
@@ -656,7 +690,7 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 #### Automated
 
 - [ ] 3.1 guardAction, callGuarded and ConfirmDelete mapping rows written first, seen red, green after
-- [ ] 3.2 Scan row fails on an unwrapped useActionState in src/app
+- [ ] 3.2 Scan row fails on an unwrapped useActionState in src/app, generic form useActionState<…>( included
 - [ ] 3.3 Deliberate breaks: every throw as skew, prompt-editor unwrapped, ConfirmDelete shows e.message — each red then restored
 - [ ] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
 
@@ -664,7 +698,7 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 - [ ] 3.5 [visual] Refresh prompt screenshots 1280 and 400 px, light and dark: /settings prompt editor with the draft, Usuń dialog on /sources
 - [ ] 3.6 [human] Owner accepts the skew prompt wording with Odśwież and the thread transport sentence
-- [ ] 3.7 [reviewer] No Server Action awaited outside guardAction/callGuarded except the already-caught stopTurnAction and share-composer
+- [ ] 3.7 [reviewer] No Server Action awaited outside guardAction/callGuarded except the already-caught stopTurnAction, share-composer (reportActionFailure) and the logout form
 
 ### Phase 4: Stream reasons and bad frames (OB-222, OB-223; OB-174 2026-11-18)
 
@@ -690,7 +724,7 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 #### Manual
 
-- [ ] 5.5 [visual] Przegląd screenshots 1280 and 400 px, light and dark, with the unreadable-summaries sentence
+- [ ] 5.5 [visual] Przegląd screenshots 1280 and 400 px, light and dark, with the unreadable-summaries sentence; at 400 px „Wyloguj” reachable in the top bar (follow-up item-browse 9)
 - [ ] 5.6 [human] Owner accepts „<n> streszczeń nie da się odczytać” and any new neutral settings sentence
 - [ ] 5.7 [reviewer] Seam sweep: AGENTS.md, runbook §§ 15–16, proxy header and error-page comments match the code; no stale text; no address or host name
 
