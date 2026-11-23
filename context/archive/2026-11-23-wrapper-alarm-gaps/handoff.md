@@ -8,7 +8,7 @@ Written by the `/10x-impl-review` step of run `2026-11-23-audit-fixes-2`. The fu
 |---|---|
 | Branch | `feat/wrapper-alarm-gaps`, cut from `main` at `a3d0cd7` |
 | Commits | identity … P5 `fdb9917`, handoff `ca86cf5`, review fix `0942c1a`, review docs commit (this handoff) |
-| Pushed / PR / merged | no / no / no |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-23-audit-fixes-2/run-log.md |
 | `change.md` status | `impl_reviewed` |
 | `## Progress` rows remaining | 8: `[reviewer] (CI at ship)` 5.4 and `[human]` 2.8, 3.6, 4.6, 4.7, 5.5, 5.6, 5.7 |
 | Working tree | clean after the review commit |
@@ -49,7 +49,7 @@ Two deliberate breaks were re-executed, and each was restored afterwards:
 
 ## 4. Next command
 
-`/10x-archive wrapper-alarm-gaps`
+`none — shipped`
 
 ## 5. Open
 

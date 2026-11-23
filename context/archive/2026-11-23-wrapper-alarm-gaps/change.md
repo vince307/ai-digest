@@ -1,7 +1,8 @@
 ---
 change_id: wrapper-alarm-gaps
 title: Luki alarmów wrappera i silnika — odbiorcy, magazyn ustawień, ścieżka ręczna, kopie
-status: impl_reviewed
+status: archived
+archived_at: 2026-11-23T22:06:06Z
 created: 2026-11-23
 updated: 2026-11-23
 archived_at: null
