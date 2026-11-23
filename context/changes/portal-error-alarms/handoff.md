@@ -1,24 +1,25 @@
 # Handoff — `portal-error-alarms` (slice fix:portal-error-alarms, non-roadmap)
 
-Written by the `/10x-research` step of run `2026-11-23-audit-fixes-2`. `research.md` answers every in-scope finding with source anchors and proposes a 5-phase cut; `change.md` is `preparing`. The next agent must not lose three facts: the check timer is weekly (Fri 09:15), so a 24 h counter there sees one day in seven (research recommends the daily run, advisory reason `portal-errors`); the release identity is one baked `ARG` (client `build=` and server `tag=`), validated hex, never raw client input; and `deploy/` is reinstalled after the deploy, never in the Friday 05:00–09:15 Warsaw window.
+Written by the `/10x-plan` step of run `2026-11-23-audit-fixes-2`. `plan.md` (six phases, drivers tdd/tdd/tdd/impl/tdd/e2e) and `plan-brief.md` are written; `change.md` is `planned`. The next agent must not lose three facts: the release id is one baked `ARG AI_DIGEST_BUILD_SHA` that all four Docker builders pass (an image without it must start and log `build=none`); the `portal-errors` counter lives in the daily run as an advisory reason (the check timer is weekly); and every `^`-anchored pattern of `ad-ops-root` `cmd_runs` changes together with `-o short-iso` in Phase 5.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-error-alarms`, cut from `main` at `aa58b2d` |
-| Commits | 2: `docs(portal-error-alarms): change identity (autonomous run)`, `docs(portal-error-alarms): research` |
+| Commits | 3: `docs(portal-error-alarms): change identity (autonomous run)`, `docs(portal-error-alarms): research`, `docs(portal-error-alarms): plan` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | no `plan.md` yet |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 47 (`grep -c '^- \[ \]' plan.md`): 32 automated, 6 `[reviewer]`, 3 `[visual]`, 6 `[human]` |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-error-alarms/research.md` | source-backed findings (§§ 1–8), proposed phase cut table, historical verdicts, open questions |
-| `context/changes/portal-error-alarms/change.md` | frontmatter only: `status: new → preparing`, `updated` (body unchanged) |
+| `context/changes/portal-error-alarms/plan.md` | full plan: 6 phases, Critical Implementation Details (release words, field order, Dockerfile layer order, retry rule, `cmd_runs` prefix, daily counter EREs and thresholds), Autonomous decisions, `## Progress` |
+| `context/changes/portal-error-alarms/plan-brief.md` | two-page brief |
+| `context/changes/portal-error-alarms/change.md` | status `planned`; appended „Plan outcome” note (DESIGN-GAPs kept/dropped, thresholds) |
 | `context/changes/portal-error-alarms/handoff.md` | this file |
 
 ## 3. Verification
@@ -26,38 +27,36 @@ Written by the `/10x-research` step of run `2026-11-23-audit-fixes-2`. `research
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/portal-error-alarms` |
-| `ls src/` vs `Dockerfile` stage `portal-build` COPY lines | 7 entries vs 6 copies; missing exactly `instrumentation-client.ts` |
-| `grep OnCalendar deploy/systemd/ai-digest-*.timer` | check `Fri 09:15`, daily `05:00` (Europe/Warsaw) |
-| `grep portal-after-setup deploy/systemd/ai-digest-run.sh` | present in `portal_line` → OB-48 (2026-11-13) already shipped |
-| `grep -n unavailable src/app/sources/messages.ts` | existing sentence „Lista źródeł jest niedostępna.” |
-| `src/core/settings/effective.ts` `promptOf` | engine also falls back to the image prompt for a dangling pointer |
-| local `.next/static/chunks` grep (worker, build of 2026-11-23 22:59, not an image) | `window_error` + `unhandled_rejection` in one root chunk; `action_skew` in none |
-| gates (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed (baseline on main at `aa58b2d` inherited, unverified here) |
+| `grep -rnE "docker (buildx )?build\|build-push-action" scripts deploy .github` | builders: `deploy.yml`, `image.yml` (build-push-action), `scripts/prod-deploy-local.sh` (`docker build`), `scripts/ci-local.sh` (`docker_ buildx build`) — the four named in Phase 1 |
+| `grep -rnE "ad-ops[\"' ]+runs" scripts deploy .github` | no parser of `ssh ad-ops runs` output outside `ad-ops-root` itself and `install-ops.test.sh` |
+| `grep -rn "start config=" deploy scripts tests src` | only `startup.ts`/`startup.test.ts` and a runbook quote: the ` build=` word on `portal: start` breaks no parser |
+| `sed -n '/AS portal-build/,/^FROM/p' Dockerfile` | six selective `COPY src/…` lines, no `ARG` for the sha (confirms research § 1) |
+| `metadata-guard.mjs mark-planned` | `{"changed":true}`; roadmap has no `portal-error-alarms` item (untouched) |
+| Progress ↔ Success Criteria | one-to-one per phase (6+1, 6+1, 5+1, 4+4, 8+7, 3+1) |
+| gates (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step; baseline `183 files / 3451 tests, e2e 109` inherited from the contract, unverified here |
 
 ## 4. Next command
 
-`/10x-plan portal-error-alarms`
+`/10x-plan-review portal-error-alarms`
 
 ## 5. Open
 
-- Plan decisions left open (research § Open Questions): `portal-errors` placement (daily advisory recommended vs check `--since -7d`); emission point of `dropped=`/`suppressed=` (`acceptClientError`, `portalLog`); landing boundary proof (unit render test vs a landing-local crash probe, follow-up `2026-11-23-portal-client-errors` #10 F7).
-- DESIGN-GAP `[human]` rows still needed: landing boundary copy (`src/app/landing/error.tsx`, change.md proposal 1); `run-notify-failure.ts` `ADVISORY_SENTENCE` for `portal-errors` (proposal 4) if the daily placement is chosen. Proposals 2 (`remove-source.tsx` reuses `messages.ts` `unavailable`) and 3 (no badge for OB-230) are dropped.
-- E2E specs that must change with the wire body: `tests/e2e/client-errors.spec.ts`, `client-errors.anon.spec.ts` (exact key list `["digest","kind","name","route"]`).
-- Test argv change: `deploy/ops/ad-ops.test.ts` „runs fixed argv only… one journalctl on the wrapper tag” asserts `-o cat`.
-- Builders to pass the new `--build-arg`: `.github/workflows/deploy.yml`, `image.yml`, `scripts/prod-deploy-local.sh`, `scripts/ci-local.sh`.
-- Follow-ups to close in the plan: `2026-11-13-portal-login-readiness` OB-48 (shipped as `portal-after-setup`), `2026-11-23-portal-client-errors` #7 F4 (met); F6 of `2026-11-15-portal-audit-fixes` is answered (dedup per identical line per 60 s per process) and goes into runbook § 15/16.
-- Ship: impl-review builds the image and runs `scripts/image-smoke.sh` (new PASS line must FAIL on the `aa58b2d` image); reinstall `deploy/` after the verified deploy, never Fri 05:00–09:15 Warsaw.
+- Manual rows (post-implementation checklist): 1.7, 2.7, 3.6, 5.11, 5.12, 6.4 `[reviewer]` (1.7 = impl-review builds the image WITHOUT the arg and runs `scripts/image-smoke.sh`; 5.12 = ci-local `image` job WITH the arg, PASS lines named); 4.6–4.8 `[visual]` (landing error page, share skew notice, removal `unavailable` dialog; dark+light, 1280+400 px; two states via local uncommitted edits, reverted); 4.5, 5.9 `[human]` DESIGN-GAP sentences (`src/app/landing/error.tsx`, `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE["portal-errors"]`), 5.10 alarm policy and thresholds, 5.13 reinstall `deploy/` (orchestrator, runbook § 15, never Fri 05:00–09:15 Warsaw), 5.14 first `build=`/`tag=` and ISO times, 5.15 first real `window_error` and `portal_errors=` lines.
+- Plan-review attention points: `cmd_runs` `cut -c1-330` widening; lazy `dropped=`; `suppressed=` placement before the ` | ` tail; the visual-gate local edits; P2 runs the full E2E with no spec change.
+- Follow-ups to write in Phase 5 (`follow-ups/review-fixes.md`): OB-46 (2026-11-13) and F7 re-deferred with `Trigger:`; OB-48, F3, F4, F6 closed.
 
 ## 6. Autonomous decisions
 
 | # | Decision | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|---|
-| 1 | Questions to research | derived from change.md findings table, § 5 of the previous handoff and the step prompt | asking the owner | contract rule 1: no human in the loop | — |
-| 2 | Guard for the instrumentation-client omission | `COPY src ./src` + Vitest Dockerfile-copies test + image-smoke bundle grep | only adding one COPY line | the selective list is what caused the miss; a test over `ls src/` catches the next one | a reason to keep `src/` copies selective (then the test alone, with an exception list) |
-| 3 | OB-232 placement | recommend daily run, advisory `portal-errors`, 24 h | check only with 24 h | check timer is weekly; 24 h there sees one day of seven | owner preferring no daily „ostrzeżenie” mail (then check with `-7d`) |
-| 4 | OB-236 source | baked `ARG AI_DIGEST_BUILD_SHA` for client and server | wrapper `-e` (change.md decision 4), Next `deploymentId`, `.next/BUILD_ID` | one source for both ids, no reinstall dependency; `deploymentId` changes skew behaviour; BUILD_ID is random | a builder that cannot know the sha |
-| 5 | Line width | 12-hex prefix / `same` on lines | full 40 hex | `cmd_runs` cuts at 300 chars | plan measuring the longest line under 300 with full hex |
-| 6 | OB-230 | log line only, badge kept | new badge copy | engine runs the image prompt too, the badge is truthful; no new sentence | owner wanting the dangling state visible |
-| 7 | OB-246 `unavailable` | reuse `messages.ts` `unavailable` | new DESIGN-GAP sentence | existing repo copy fits; fewer `[human]` rows | owner rejecting that wording in the dialog |
-| 8 | OB-48 | close as shipped | in scope | `portal_line` already alarms `portal-after-setup` | — |
-| 9 | Phase count | 5 coarse phases | 4 (change.md suggestion) | image identity and server lines are separable and testable alone | plan finding a phase too thin to stand alone |
+| 1 | Skill interview (complexity, questions, phase approval, clipboard) | skipped, answers from research/change.md/handoff/step prompt | AskUserQuestion | contract rule 1 | — |
+| 2 | OB-232 placement | daily run, advisory `portal-errors`, 24 h | Friday check 24 h or `-7d`; an alarm token | weekly check sees 1 day in 7; advisory keeps the digest stamp | owner preferring no daily „ostrzeżenie” (then check `-7d`) |
+| 3 | Thresholds | request_error ≥ 3, owner client_error ≥ 5, owner skew ≥ 3, owner capped ≥ 1, anon never | lower/higher, counting anon | one owner, deduped lines, post-deploy skews expected; anon is a public endpoint | a month of `portal_errors=` lines or the owner's row 5.10 |
+| 4 | Release id | baked `ARG AI_DIGEST_BUILD_SHA` in 4 builders; `build=` on `portal: start` | wrapper `-e`, `deploymentId`, `BUILD_ID` | one source for client and server; start line proves `build=none` | a builder that cannot know the sha |
+| 5 | Phase cut | 6 phases incl. a final `e2e` phase after the P5 seam sweep | research's 5 | browser proofs need P3/P4 built; contract wants e2e after the seam sweep | plan-review finding a phase too thin |
+| 6 | Landing boundary proof | static render test + visual gate; reports via `@/lib/client-error` | E2E with a landing crash probe | probe breaches the landing import guard or ships a flag | a production landing crash path |
+| 7 | `cmd_runs` width | cut 300 → 330 with the time prefix | keep 300 | prefix must not eat the message budget | owner wanting the old width |
+| 8 | `dropped=`/`suppressed=` | lazy on the next call/emission | timers | no background work in the route process | a lost count seen in practice |
+| 9 | Retry | one retry after 2 s on throw/429/5xx; other 4xx final | queue flushed on `pagehide` | bounded, simple, `MAX_SENDS` counts attempts | evidence of reports lost on page exit |
+| 10 | Client cap report | not done | an 11th send | the cap exists to stop sends; server `dropped=` covers floods | — |
+| 11 | Visual states without a product path | local uncommitted edits, reverted, recorded | test-only probes in the landing | landing import guard; `unavailable` is practically unreachable | a probe that passes the import guard |

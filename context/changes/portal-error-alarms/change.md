@@ -1,7 +1,7 @@
 ---
 change_id: portal-error-alarms
 title: Alarmy błędów portalu — reporter klienta, licznik w kontroli, tag wydania
-status: preparing
+status: planned
 created: 2026-11-23
 updated: 2026-11-23
 archived_at: null
@@ -143,3 +143,10 @@ Already-accepted copy (owner 2026-11-23, PR #112) stays unchanged: `ErrorView` t
 | 6 | OB-46 (2026-11-13) | re-deferred with a new trigger | in scope | changing `health_js` arming risks restarting a healthy portal; no error-reporting gap | a hang before the first healthy check seen in production |
 | 7 | OB-212 landing boundary reporting | research decides (report via `@/lib/client-error` with the import test widened by exactly that module, or silent) | deciding now | `landing-imports.test.ts` is a binding privacy guard; widening it needs proof that the module graph stays free of `src/core` | — |
 | 8 | New Polish sentences | proposed as DESIGN-GAP `[human]` rows (list above) | writing them as final | run contract: any new user-facing sentence needs owner acceptance | owner pre-accepting a wording |
+
+### Plan outcome (`/10x-plan`, 2026-11-23)
+
+Six phases (`plan.md`). DESIGN-GAP sentences kept as `[human]` rows: proposal 1 (landing boundary, Phase 4) and
+proposal 4 (`ADVISORY_SENTENCE["portal-errors"]`, Phase 5, daily advisory placement chosen). Proposals 2 and 3 dropped
+(existing `messages.ts` `unavailable` sentence; no OB-230 badge). Alarm thresholds per 24 h: `request_error` ≥ 3, owner
+non-skew `client_error` ≥ 5, owner `action_skew` ≥ 3, owner `capped` ≥ 1 (owner acceptance row 5.10).
