@@ -1,4 +1,5 @@
 import { DIGEST } from "../../lib/client-error";
+import { tagWord } from "./release";
 import { portalLog, type LogDeps } from "./log";
 
 const ROUTE_TYPES = new Set(["render", "route", "action", "proxy"]);
@@ -16,7 +17,7 @@ export function logRequestError(error: unknown, context: { routeType?: unknown; 
     const route = typeof context.routeType === "string" && ROUTE_TYPES.has(context.routeType) ? context.routeType : "other";
     const path = typeof context.routePath === "string" && ROUTE_PATH.test(context.routePath) ? context.routePath : "other";
     const digest = typeof raw === "string" && DIGEST.test(raw) ? raw : "none";
-    portalLog("request_error", { detail: `route=${route} path=${path} digest=${digest}`, error }, deps);
+    portalLog("request_error", { detail: `route=${route} path=${path} digest=${digest} tag=${tagWord(deps?.env ?? process.env)}`, error }, deps);
   } catch {
     // never break the request
   }

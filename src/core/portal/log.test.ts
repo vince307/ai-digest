@@ -113,3 +113,37 @@ describe("portalLog bound", () => {
     expect(seenSize()).toBeLessThanOrEqual(256);
   });
 });
+
+describe("suppressed= (OB-237)", () => {
+  it("adds the count of swallowed repeats to the next emission, before the tail", () => {
+    portalLog("request_error", { detail: "route=render", tail: "TypeError" }, deps());
+    portalLog("request_error", { detail: "route=render", tail: "TypeError" }, deps());
+    portalLog("request_error", { detail: "route=render", tail: "TypeError" }, deps());
+    clock += 61_000;
+    portalLog("request_error", { detail: "route=render", tail: "TypeError" }, deps());
+    expect(lines).toEqual([
+      "portal: request_error route=render | TypeError",
+      "portal: request_error route=render suppressed=2 | TypeError",
+    ]);
+  });
+
+  it("appends to a tail-less line, and resets after printing", () => {
+    portalLog("client_error", { detail: "kind=boundary" }, deps());
+    portalLog("client_error", { detail: "kind=boundary" }, deps());
+    clock += 61_000;
+    portalLog("client_error", { detail: "kind=boundary" }, deps());
+    clock += 61_000;
+    portalLog("client_error", { detail: "kind=boundary" }, deps());
+    expect(lines).toEqual([
+      "portal: client_error kind=boundary",
+      "portal: client_error kind=boundary suppressed=1",
+      "portal: client_error kind=boundary",
+    ]);
+  });
+
+  it("dedup is unchanged: a repeat inside the window prints nothing", () => {
+    portalLog("x", { detail: "a" }, deps());
+    portalLog("x", { detail: "a" }, deps());
+    expect(lines).toHaveLength(1);
+  });
+});

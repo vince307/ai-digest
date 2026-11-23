@@ -1,6 +1,7 @@
 import { NAME } from "../../lib/client-error";
 
 export interface LogDeps {
+  env?: Record<string, string | undefined>;
   now?: () => Date;
   logError?: (line: string) => void;
 }
@@ -9,6 +10,8 @@ const WINDOW_MS = 60_000;
 const CODE = /^[A-Z][A-Z0-9_]{0,40}$/;
 const SEEN_MAX = 256;
 const seen = new Map<string, number>();
+// Repeats swallowed by the dedup since the line last printed, keyed like `seen`.
+const suppressed = new Map<string, number>();
 
 /** Number of dedup keys held (tests). */
 export function seenSize(): number {
@@ -18,6 +21,7 @@ export function seenSize(): number {
 /** Forgets the dedup state (tests). */
 export function resetPortalLog(): void {
   seen.clear();
+  suppressed.clear();
 }
 
 function describeOne(e: unknown): { text: string; coded: boolean; generic: boolean } {
@@ -74,12 +78,25 @@ export function portalLog(
     const key = line;
     const at = (deps.now ?? (() => new Date()))().getTime();
     const last = seen.get(key);
-    if (last !== undefined && at - last < WINDOW_MS) return;
+    if (last !== undefined && at - last < WINDOW_MS) {
+      suppressed.set(key, (suppressed.get(key) ?? 0) + 1);
+      return;
+    }
     seen.delete(key);
     seen.set(key, at);
     // Oldest first: a Map iterates in insertion order, and a re-set key was moved to the end above.
-    while (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
-    (deps.logError ?? ((l: string) => console.error(l)))(line);
+    while (seen.size > SEEN_MAX) {
+      const oldest = seen.keys().next().value as string;
+      seen.delete(oldest);
+      suppressed.delete(oldest);
+    }
+    const swallowed = suppressed.get(key);
+    suppressed.delete(key);
+    const out =
+      swallowed === undefined
+        ? line
+        : `portal: ${event}${opts.detail ? ` ${opts.detail}` : ""} suppressed=${swallowed}${tail ? ` | ${tail}` : ""}`;
+    (deps.logError ?? ((l: string) => console.error(l)))(out);
   } catch {
     // logging must never break a request
   }

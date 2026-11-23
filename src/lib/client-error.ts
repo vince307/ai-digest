@@ -10,6 +10,7 @@ export const CLIENT_ERROR_KINDS = [
   "action_skew",
   "action_reject",
   "stream",
+  "poll",
 ] as const;
 export type ClientErrorKind = (typeof CLIENT_ERROR_KINDS)[number];
 
@@ -27,7 +28,8 @@ export const ROUTE_PATTERNS = [
 
 export const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 export const DIGEST = /^[A-Za-z0-9]{1,32}$/;
-export const STREAM_REASON = /^(http_\d{3}|bad_frame|client)$/;
+export const STREAM_REASON = /^(http_\d{3}|bad_frame|client|network|cut)$/;
+export const POLL_REASON = /^(http_\d{3}|network)$/;
 
 const FIXED = new Set<string>(["/", "/login", "/login/verify", "/items", "/sources", "/settings"]);
 

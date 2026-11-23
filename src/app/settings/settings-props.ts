@@ -143,7 +143,9 @@ function promptView(
   const activeId = state.state === "ok" ? state.active[kind] : "default";
   const versions = state.state === "ok" ? state.versions[kind] : [];
   const active = activeId === "default" ? undefined : versions.find((v) => v.id === activeId);
-  // A pointer to a pruned version reads as the default, like the engine does.
+  // A pointer to a pruned version reads as the default, like the engine does; the line makes the dangling pointer visible.
+  if (state.state === "ok" && activeId !== "default" && !active)
+    portalLog("settings_db=dangling_active", { detail: `kind=${kind}` }, log);
   const effectiveId = active ? activeId : "default";
   let text: string;
   try {

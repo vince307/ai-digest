@@ -70,6 +70,27 @@ describe("settingsProps", () => {
     expect(v.prompts[1]!.activeId).toBe("default");
   });
 
+  it("a stored active pointer with no version logs dangling_active once per kind and still shows the default", () => {
+    savePromptVersion(env, "summarise", "Pierwszy", new Date("2026-11-17T10:00:00Z"));
+    closeSettingsDbs();
+    const raw = new Database(join(root, "data", "settings.db"));
+    raw.prepare("DELETE FROM prompt_versions").run();
+    raw.close();
+    const v = settingsProps(env, log);
+    settingsProps(env, log);
+    expect(lines.filter((l) => l.startsWith("portal: settings_db=dangling_active"))).toEqual([
+      "portal: settings_db=dangling_active kind=summarise",
+    ]);
+    expect(v.prompts[0]).toMatchObject({ state: "ok", activeId: "default" });
+    expect(v.prompts[0]!.text).toBe(imagePrompt("summarise").text);
+  });
+
+  it("a valid pointer and the default pointer log nothing", () => {
+    savePromptVersion(env, "summarise", "Pierwszy", new Date("2026-11-17T10:00:00Z"));
+    settingsProps(env, log);
+    expect(lines).toEqual([]);
+  });
+
   it("a store newer than the code makes the model and prompts unavailable, keeps the filters, logs one word", () => {
     const raw = new Database(join(root, "data", "settings.db"));
     raw.pragma("user_version = 2");
