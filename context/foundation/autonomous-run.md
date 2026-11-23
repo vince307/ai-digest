@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-17
+updated: 2026-11-23
 env: context/foundation/autonomous-run.env
 ---
 
@@ -99,9 +99,9 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| Kit / spec (read-only) | the owner's decision of 2026-11-14 (board https://claude.ai/artifact/RWMC8fw8gKQKguqDXQeMco) and `context/archive/2026-11-14-portal-theme-refresh/theme-values.md` (two themes, violet accent, sidebar shell; `AGENTS.md` § Phase 2 web app). `designs/` (local-only, excluded via `.git/info/exclude`) is a historical read-only kit: still the source for screens and copy it has (`designs/docs/SCREENS.md`), never for visual values |
-| Prototype / views to screenshot against | the board's screens (Przegląd and Materiały, both themes) and the accepted screenshots in `context/archive/2026-11-14-portal-theme-refresh/screenshots/` with `reviews/visual-review.md` (7-state matrix pattern); the `designs/` sketches only for screens the board lacks. Screenshots in both themes (`localStorage` `ai-digest-theme` = `light`/`dark`) |
-| Copy source | `designs/docs/SCREENS.md` for portal screens; the digest format in `ai-digest-2-PLAN.md` § 5 and the PRD for the rest |
+| Kit / spec (read-only) | the owner's Signal decision of 2026-11-22: `designs/signal/` (local-only, excluded via `.git/info/exclude`, never committed or referenced from code) with `DESIGN.md`, `APP-HANDOFF.md`, `dist/` and `screenshots/`; the values are copied into `src/app/globals.css` (header comment) and `AGENTS.md` § Phase 2 web app. The rest of `designs/` and the 2026-11-14 board are history only (role names) |
+| Prototype / views to screenshot against | `designs/signal/screenshots/` (landing, overview, items, detail, sources, settings, prompts; dark plus some light/mobile) and the accepted gate shots in `context/archive/2026-11-22-signal-landing/`, `2026-11-22-signal-portal/` and `2026-11-22-signal-portal-settings/` `screenshots/gate/` with their `reviews/visual-review.md`. Screenshots in both themes (`localStorage` `ai-digest-theme` = `light`/`dark`) at 1280 and 400 px, plus 1000 px for the sidebar |
+| Copy source | `designs/signal/DESIGN.md` and `dist/` for screens; copy asserted by E2E specs stays unless changed in the same phase; the digest format in `ai-digest-2-PLAN.md` § 5 and the PRD for the rest |
 | Tokens / colours rule | `src/app/globals.css`: role values in `:root, .light` and `.dark`, published in `@theme inline`; a new value is a new token there. Views carry no literal colour and no bracketed arbitrary value, enforced by `scripts/ui-literals.test.ts` (exceptions with a reason) |
 | Shared components dir(s) | `src/components/ui/` (controls) and `src/components/reading-desk/` (`AppShell`, `Card`, `StatTile`, `EmptyState`, `LoadingState`, `BrandMark`, theme switch); check them before making a new one |
 | Missing UI/copy in the kit | a `DESIGN-GAP` comment in code plus a note in the change's `change.md` |
