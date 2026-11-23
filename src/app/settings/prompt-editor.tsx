@@ -4,7 +4,9 @@ import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { groupDigits } from "@/lib/group-digits";
+import { guardAction } from "@/lib/guard-action";
 import { resetPromptAction, savePromptAction } from "./actions";
+import { settingsFail } from "./fail";
 import { FormMessage } from "./form-message";
 import { PreviewPane } from "./preview-pane";
 import type { PromptView, SettingsFormState } from "./types";
@@ -24,8 +26,14 @@ export function PromptEditor({ view }: { view: PromptView }) {
     setText(view.text);
   }
   const dirty = text !== view.text;
-  const [saveState, saveAction, saving] = useActionState<SettingsFormState, FormData>(savePromptAction, null);
-  const [resetState, resetAction] = useActionState<SettingsFormState, FormData>(resetPromptAction, null);
+  const [saveState, saveAction, saving] = useActionState<SettingsFormState, FormData>(
+    guardAction(savePromptAction, settingsFail),
+    null,
+  );
+  const [resetState, resetAction] = useActionState<SettingsFormState, FormData>(
+    guardAction(resetPromptAction, settingsFail),
+    null,
+  );
   const [askReset, setAskReset] = useState(false);
   // „Przywróć domyślny” takes the focus back when it mounts again after „Anuluj”.
   const refocusReset = useRef(false);

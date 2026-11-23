@@ -1,18 +1,23 @@
 import type { ComponentProps, ReactNode } from "react";
+import { StalePageNotice } from "@/components/ui/stale-page-notice";
 import { formText } from "./copy";
-import type { SettingsFormState } from "./types";
 
 const TONE = { ok: "text-success", warning: "text-warning", error: "text-destructive" } as const;
 
 /**
- * The status line under a settings form: a live region, empty until an action answered. `text` replaces the default
+ * The status line under a settings form: a live region, empty until an action answered; code `stale` is the refresh prompt. `text` replaces the default
  * sentence of the code (the recipients card names the refused addresses); other props reach the live region.
  */
 export function FormMessage({
   state,
   text,
   ...rest
-}: { state: SettingsFormState; text?: string } & Omit<ComponentProps<"div">, "role" | "children">) {
+}: { state: { tone: "ok" | "warning" | "error"; code: string } | null; text?: string } & Omit<
+  ComponentProps<"div">,
+  "role" | "children"
+>) {
+  // A stale action (the portal was deployed under this page) shows the refresh prompt; the form and its draft stay.
+  if (state?.code === "stale") return <StalePageNotice />;
   return (
     <div role="status" aria-live="polite" className="min-h-5 text-small" {...rest}>
       {state && <p className={TONE[state.tone]}>{text ?? formText(state.code)}</p>}

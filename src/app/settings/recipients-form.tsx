@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { guardAction, type ActionFailure } from "@/lib/guard-action";
 import { resetRecipientsAction, saveRecipientsAction, sendTestMailAction } from "./actions";
 import {
   RECIPIENTS_HINT,
@@ -29,13 +30,30 @@ const normalise = (t: string): string =>
 // DESIGN-GAP G1/G2 (change.md, digest-recipients-test-mail): the kit has no „Adresy digestu” card; one line field with the
 // label above (the kit's form rule), the server state as a sentence, and the test button with its own status line.
 // The typed text stays after a refusal; the test button waits until the field equals the saved list.
+// A thrown action keeps what was typed (`prev.text`); `stale` is the refresh prompt, `failed` the form's own sentence.
+const recipientsFail = (kind: ActionFailure, prev: RecipientsFormState): RecipientsFormState => ({
+  tone: "error",
+  code: kind === "skew" ? "stale" : "failed",
+  text: prev?.text ?? "",
+});
+const testMailFail = (kind: ActionFailure): TestMailFormState => ({
+  tone: "error",
+  code: kind === "skew" ? "stale" : "failed",
+});
+
 export function RecipientsForm({ view }: { view: RecipientsView }) {
-  const [saveState, saveAction, saving] = useActionState<RecipientsFormState, FormData>(saveRecipientsAction, null);
-  const [resetState, resetAction, resetting] = useActionState<RecipientsFormState, FormData>(
-    resetRecipientsAction,
+  const [saveState, saveAction, saving] = useActionState<RecipientsFormState, FormData>(
+    guardAction(saveRecipientsAction, recipientsFail),
     null,
   );
-  const [testState, testAction, testing] = useActionState<TestMailFormState, FormData>(sendTestMailAction, null);
+  const [resetState, resetAction, resetting] = useActionState<RecipientsFormState, FormData>(
+    guardAction(resetRecipientsAction, recipientsFail),
+    null,
+  );
+  const [testState, testAction, testing] = useActionState<TestMailFormState, FormData>(
+    guardAction(sendTestMailAction, testMailFail),
+    null,
+  );
   const [text, setText] = useState(view.text);
   const [last, setLast] = useState<"save" | "reset">("save");
   const dirty = normalise(text) !== view.text;

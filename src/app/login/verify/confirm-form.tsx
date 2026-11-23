@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { BrandMark } from "@/components/reading-desk/brand-mark";
+import { StalePageNotice } from "@/components/ui/stale-page-notice";
+import { guardAction } from "@/lib/guard-action";
 import { confirmLogin, type ConfirmState } from "../actions";
 
 // DESIGN-GAP: the kit has no confirm or invalid-link state; the copy is chosen here (change.md DESIGN-GAP 3). The
@@ -15,7 +17,10 @@ const ERRORS = {
 } as const;
 
 export function ConfirmForm({ token, next }: { token: string; next: string }) {
-  const [state, action, pending] = useActionState<ConfirmState, FormData>(confirmLogin, null);
+  const [state, action, pending] = useActionState<ConfirmState, FormData>(
+    guardAction(confirmLogin, (kind): ConfirmState => ({ reason: kind === "skew" ? "stale" : "busy" })),
+    null,
+  );
   const reason = token === "" ? "invalid" : state?.reason;
   // A dead link shows one state whether the token was missing or refused: no confirm text, no button that cannot work.
   const confirmable = token !== "" && reason !== "invalid";
@@ -33,13 +38,14 @@ export function ConfirmForm({ token, next }: { token: string; next: string }) {
             type="submit"
             className="w-full"
             disabled={pending}
-            aria-describedby={reason ? "confirm-error" : undefined}
+            aria-describedby={reason && reason !== "stale" ? "confirm-error" : undefined}
           >
             {pending ? "Logowanie…" : "Zaloguj"}
           </Button>
         </>
       )}
-      {reason && (
+      {reason === "stale" && <StalePageNotice />}
+      {reason && reason !== "stale" && (
         <p id="confirm-error" role="alert" className="mt-3 text-small text-destructive">
           {ERRORS[reason]}
         </p>

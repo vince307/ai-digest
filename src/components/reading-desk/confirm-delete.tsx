@@ -3,10 +3,13 @@
 import { useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
+import { StalePageNotice } from "@/components/ui/stale-page-notice";
+import { runConfirm } from "@/lib/confirm-outcome";
 
 // The Reading Desk kit's ConfirmDelete with copy verbatim, except:
 // the dialog has no `theme` prop (the theme is a class on <html>), and `note` / a thrown Error's message are DESIGN-GAPs
-// (change.md DESIGN-GAP 10). Awaits the deletion; keeps the dialog open and shows the error on rejection.
+// (change.md DESIGN-GAP 10). Awaits the deletion; keeps the dialog open and shows the caller's sentence, or a fixed line
+// when the call threw (a thrown message is never shown; a version skew shows the refresh prompt).
 export function ConfirmDelete({
   name,
   onConfirm,
@@ -15,8 +18,8 @@ export function ConfirmDelete({
   afterDelete,
 }: {
   name: string;
-  /** Rejects to keep the dialog open; the error's message (when non-empty) replaces the kit's error line. */
-  onConfirm: () => Promise<void>;
+  /** Resolves null when done, or the caller's own fixed sentence to keep the dialog open; a throw is classified here. */
+  onConfirm: () => Promise<string | null>;
   note?: ReactNode;
   /** Small mono line above the title. */
   eyebrow?: string;
@@ -26,6 +29,7 @@ export function ConfirmDelete({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const succeeded = useRef(false);
   return (
@@ -37,6 +41,7 @@ export function ConfirmDelete({
           if (value) succeeded.current = false;
           setOpen(value);
           setError("");
+          setStale(false);
         }
       }}
     >
@@ -64,7 +69,12 @@ export function ConfirmDelete({
             Tej operacji nie można cofnąć. Usuń tylko wskazany element.
           </AlertDialog.Description>
           {note && <p className="mt-3 text-small text-text-muted">{note}</p>}
-          {error && (
+          {stale && (
+            <div className="mt-4">
+              <StalePageNotice />
+            </div>
+          )}
+          {error && !stale && (
             <p role="alert" className="mt-4 text-destructive">
               {error}
             </p>
@@ -82,8 +92,14 @@ export function ConfirmDelete({
               onClick={async () => {
                 setBusy(true);
                 setError("");
+                setStale(false);
                 try {
-                  await onConfirm();
+                  const outcome = await runConfirm(onConfirm);
+                  if (!outcome.done) {
+                    setStale(outcome.skew);
+                    setError(outcome.message);
+                    return;
+                  }
                   succeeded.current = true;
                   if (afterDelete) {
                     // Runs even when the row has unmounted meanwhile; one retry when the target is not yet in the page.
@@ -94,8 +110,6 @@ export function ConfirmDelete({
                     });
                   }
                   setOpen(false);
-                } catch (e) {
-                  setError(e instanceof Error && e.message ? e.message : "Nie udało się usunąć. Spróbuj ponownie.");
                 } finally {
                   setBusy(false);
                 }

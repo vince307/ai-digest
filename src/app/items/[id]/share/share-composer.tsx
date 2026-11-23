@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { copyForSlack } from "@/lib/copy-for-slack";
+import { reportActionFailure } from "@/lib/guard-action";
 import { withSource } from "@/lib/share-text";
 import { stateBlock } from "../chat/availability-copy";
 import { previewAction, saveDraftAction, sendAction } from "./actions";
@@ -105,7 +106,8 @@ function Composer({
           if (seq !== previewSeq.current) return;
           setPreviewHtml("html" in r ? PREVIEW_HEAD + r.html : "");
         })
-        .catch(() => {
+        .catch((e: unknown) => {
+          reportActionFailure(e);
           if (seq === previewSeq.current) setPreviewHtml("");
         });
     }, PREVIEW_DELAY_MS);
@@ -121,7 +123,10 @@ function Composer({
           // G7: a store error is told; an invalid or closed answer stays quiet (the send re-validates everything).
           setStatus(r.status === "saved" ? "Szkic zapisany." : r.status === "error" ? DRAFT_NOT_SAVED : "");
         })
-        .catch(() => setStatus(DRAFT_NOT_SAVED));
+        .catch((e: unknown) => {
+          reportActionFailure(e);
+          setStatus(DRAFT_NOT_SAVED);
+        });
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(t);
   }, [itemId, share, dirty, locked, subject, markdown, recipients]);
@@ -182,7 +187,8 @@ function Composer({
       } else {
         setProblem(sendProblem(r));
       }
-    } catch {
+    } catch (e) {
+      reportActionFailure(e);
       lostAction();
     } finally {
       setSending(false);
