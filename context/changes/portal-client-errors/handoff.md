@@ -1,63 +1,74 @@
 # Handoff — `portal-client-errors` (slice fix:portal-client-errors, non-roadmap)
 
-Written by the `/10x-impl-review` step (full plan, phases 1–6) of run `2026-11-23-audit-fixes`; verdict `MERGE: CLEAR`
-after one fix commit (`4584b7f`); next is the visual gate. The next agent must not get wrong: the `[visual]` rows 2.6, 3.5
-and 5.5 are the visual gate's; the `[human]` rows and 1.6 `(CI at ship)` stay open for the owner and the ship step.
+Written by the visual-gate step of run `2026-11-23-audit-fixes`: `VISUAL: PASS`, one focus defect in `ConfirmDelete`
+fixed (`72d6760`), `[visual]` rows 2.6, 3.5, 5.5 ticked. Next is the archive, then ship. The next agent must not get
+wrong: the `[human]` rows and 1.6 `(CI at ship)` stay open; the crash env `AI_DIGEST_E2E_CRASH` exists only in
+`playwright.config.ts` and tests, never anywhere else.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-client-errors`, cut from `main` at `4d3af82` |
-| Commits | identity … `ad16db9` (p6 handoff), `4584b7f` fix (review), then the docs commit `docs(portal-client-errors): przegląd implementacji` |
+| Commits | identity `d25a956` … `f7d0ddf` (impl-review docs), `72d6760` fix (visual gate), then `docs(portal-client-errors): bramka wizualna` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 9: 1.6 `(CI at ship)`; `[visual]` 2.6, 3.5, 5.5; `[human]` 2.7, 3.6, 5.6, 6.5, 6.6 |
+| `change.md` status | `impl_reviewed` (unchanged; the archive step stamps it) |
+| `## Progress` rows remaining | 6: 1.6 `(CI at ship)`; `[human]` 2.7, 3.6, 5.6, 6.5, 6.6 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/api/client-error/route.ts` | `readBoundedBody` (streamed count, cancel past 1 KiB) replaces `request.text()` (F1) |
-| `src/app/api/client-error/route.test.ts` | row „413 for a streamed body without content-length, stopped at the cap…” |
-| `AGENTS.md` | `ssh ad-ops runs` word list gains `client_error`, `test_mail=`, `prompt_image=` (F2) |
-| `src/app/settings/nav.test.ts` | test title says „neutral sentence” (F8) |
-| `reviews/impl-review.md` | the review report (F1–F8, evidence, `MERGE: CLEAR`) |
-| `follow-ups/review-fixes.md` | items 6–10 (F3–F7), each with `Trigger:` |
-| `plan.md` | rows 1.5, 2.5, 3.7, 4.5, 5.7, 6.4 ticked `— impl-review` |
-| `change.md` | `status: impl_reviewed` |
+| `src/components/reading-desk/confirm-delete.tsx` | `ConfirmDelete`: `refocus` state + effect returns the focus to „Anuluj” after a failed or skewed deletion (`72d6760`) |
+| `tests/e2e/action-skew.spec.ts` | the skewed-removal test asserts „Anuluj” focused after the refresh prompt (`72d6760`) |
+| `context/changes/portal-client-errors/reviews/visual-review.md` | the visual review, ends with the `VISUAL:` line |
+| `context/changes/portal-client-errors/screenshots/README.md` | state · files · how reached |
+| `context/changes/portal-client-errors/screenshots/gate/*.png` | 42 shots: 1280/400 × light/dark (error pages, skew prompts, Przegląd, 400 Wyloguj focus) |
+| `context/changes/portal-client-errors/plan.md` | rows 2.6, 3.5, 5.5 ticked `— visual gate (72d6760)` |
+| `context/changes/portal-client-errors/follow-ups/review-fixes.md` | item 11 (settings forms drop focus while pending); item 2 (item-browse 9) closed |
+| `context/changes/portal-client-errors/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `pnpm lint && pnpm format:check`; typegen + `tsc --noEmit` | OK (head and after the fix) |
-| Vitest at `ad16db9` | 183 files / 3330 tests (baseline 172 / 3226, +11 / +104) |
-| Vitest after `4584b7f` | 183 / 3331 (+1 row) |
-| `pnpm build`; `smoke 3100` | OK; `portal-local: ok` (both runs) |
-| `pnpm exec playwright test` | 109 passed (baseline 101, +8), both runs, no flake; ports 3100–3103 free after |
-| Shellcheck (Docker, AGENTS.md command) | 21 files, exit 0 |
-| F1 row before the fix | red: `expected 101 to be less than 10` (whole stream read) → green after |
-| Re-executed break: `clientErrorOpen` lets GET through | red `gate.test.ts` „keeps the gate for /api/client-error GET”; restored 23/23 |
-| Re-executed E2E break (p6 a): `ErrorView` not calling `reportClientError` | red: both `client-errors.spec.ts` rows (`waitForResponse` timeout); restored. Meta-check: the wait is on the real 204 of the route, so the spec proves the report, not the copy |
-| Auth/validation/privacy | see `reviews/impl-review.md` § Evidence: exact path+POST only, anchored regexes refuse `a@b.cz`/CR/LF/`|`, cookie-less caller never reaches `hasSession`, `AI_DIGEST_E2E_CRASH` absent from `deploy/` scripts, `Dockerfile`, `.env.example`, `scripts/`; no address or host added |
+| Capture (Playwright, build of `72d6760`, port 3101) | 42 shots, every one `scrollWidth <= clientWidth`, theme class as named; reports 204 with fixed fields; draft kept in all 4 skew shots |
+| Deliberate break: `ConfirmDelete` fix stashed, new assertion kept | red: `expect(locator).toBeFocused()` on „Anuluj” timed out (`action-skew.spec.ts` „skewed removal”); restored → green. Meta-check: before the fix the scratch probe showed focus on `BODY`, first Tab on „Usuń bezpowrotnie”; after: `BUTTON:Anuluj inDialog=true` — the assertion proves the refocus, not the dialog's initial focus (that was on „Anuluj” already and is lost by the disabled click) |
+| `pnpm lint && pnpm format:check`; typegen + `tsc --noEmit` | OK |
+| Vitest | 183 files / 3331 tests (baseline 172 / 3226 on main; +0 in this step — no unit layer for components) |
+| `pnpm build`; `scripts/portal-local.sh smoke 3100` | OK; `portal-local: ok` |
+| `pnpm exec playwright test` | 109 passed (baseline 101, +8; this step adds one assertion, no test) |
+| Ports | 3100–3103 free at the end; all servers and waiters stopped |
 
 ## 4. Next command
 
-`visual gate (portal-client-errors)`
+`/10x-archive portal-client-errors` then ship
 
 ## 5. Open
 
-- `[visual]` 2.6 error pages (server with „Kod błędu”, client with „Zgłoszenie trafiło…”, logged-out on `/login` via the crash header `x-ai-digest-e2e-crash`, only with the E2E env); 3.5 refresh prompt in `/settings` prompt editor (with draft) and the „Usuń” dialog; 5.5 Przegląd with the unreadable-summaries sentence, plus „Wyloguj” in the 400 px top bar (follow-up item 2).
-- `[human]` 2.7, 3.6, 5.6 wording; 6.5 reinstall `deploy/` after the deploy (runbook § 15); 6.6 production `client_error` line.
+- `[human]` 2.7 error page wording (`src/components/reading-desk/error-view.tsx`), 3.6 skew prompt wording
+  (`src/components/ui/stale-page-notice.tsx` `StalePageNotice`) and the thread transport sentence, 5.6
+  „<n> streszczeń nie da się odczytać” (`src/app/dashboard/queue-copy.ts` `invalidWords`); 6.5 reinstall `deploy/` after
+  the deploy (runbook § 15); 6.6 production `client_error` line. Screenshots for the owner: `screenshots/gate/`.
 - 1.6 `(CI at ship)`: CI job `ops-check`, log lines `::: shellcheck (21 files)` and `ALL PASSED`.
-- Follow-ups 6–10 in `follow-ups/review-fixes.md`: `runStream` Stop window (F3), `cmd_runs` crowding by anon lines (F4, trigger `fix:engine-store-faults`), `SETTINGS_REFUSALS`/`TEST_MAIL_CODES` not tied to types (F5), duplicated skew sentence and `FIXED` set (F6), `E2eCrashProbe` `headers()` cost (F7).
-- Earlier opens hold: in-memory caps, share clipboard flake, tell `fix:engine-store-faults` that OB-216 (2026-11-18) is done here.
+- Follow-ups 6–11 in `follow-ups/review-fixes.md` (11 new: settings forms' submit buttons drop the focus while pending,
+  e.g. `prompt-editor.tsx`); item 2 closed.
+- Observation for the owner: the logged-out error page on `/login` offers „Przegląd”, which leads to the landing
+  (OB-212 deferred, kept by the plan).
+- Earlier opens hold: in-memory caps, share clipboard flake, tell `fix:engine-store-faults` that OB-216 (2026-11-18)
+  is done here.
 
 ## 6. Autonomous decisions
 
-- Triage without asking (contract rule 1): F1, F2, F8 fixed (cheap); F3, F4 deferred as warnings with triggers. Would change: F3 judged likely in practice (a `reason=client` line after Stop in production) → fix before merge.
-- F4 deferred rather than fixed: it is a `deploy/` change needing a reinstall, and `fix:engine-store-faults` edits `deploy/` next. Would change: that change dropping its `deploy/` part.
-- Reviewer rows ticked with `— impl-review` instead of a sha (no code behind them). Would change: the orchestrator requiring a sha.
-- F1's fix copies the share route's `readBoundedBody` rather than extracting it (the plan's „no extraction” line). Would change: a fourth copy.
+- Playwright for every state instead of Claude-in-Chrome first: the crash needs a request header on the document
+  request and the skew an intercepted Server Action POST, which the extension cannot do; one tool kept one build and
+  one data set for all 42 shots (same as the previous gate). Would change: a state reachable without either (none here).
+- Invalid summary seeded by an `UPDATE` of one `summaries.json` in a throw-away root (step prompt fixes it; the
+  product has no path to an unreadable summary). Would change: a product path that produces one.
+- Fixed the dialog focus (keyboard path is part of the gate; inside a modal the first Tab hit the destructive button)
+  by returning focus to „Anuluj”, consistent with the initial focus. Rejected: focusing „Odśwież” (needs a ref into
+  `StalePageNotice` and differs for the plain refusal path). Would change: the owner preferring „Odśwież” as the target.
+- Did not fix the same disabled-while-pending focus drop on `/settings` forms: pre-existing across every form, not a
+  modal, announced by `role="alert"`; recorded as follow-up 11. Would change: a keyboard review flagging it as a blocker.
+- Extra shot `error-login-anon-server-*` (server crash logged out) beyond the row's client one, for completeness.

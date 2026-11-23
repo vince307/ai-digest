@@ -45,3 +45,11 @@ Dispositions of the earlier follow-ups that named this change (plan review F6), 
 10. **F7 Probe cost**: `E2eCrashProbe` reads `headers()` on every request in production (inert); check
     `crashAccepted(process.env)` before rendering its Suspense.
     Trigger: the next edit of `src/components/reading-desk/e2e-crash.tsx`.
+11. **Visual gate: focus after a pending save on /settings**: every settings form disables its submit button while
+    the action runs (e.g. `prompt-editor.tsx` „Zapisz prompt”), so after any answer (also the skew prompt) the focus
+    is on `<body>`; the next Tab starts from the top of the page. Not a modal, so no trap; the status line is a live
+    region. Same pattern was fixed for `ConfirmDelete` in `72d6760` (focus back to „Anuluj”).
+    Trigger: the next edit of a settings form's submit button, or a keyboard-path review of `/settings`.
+
+Item 2 above (item-browse 9, „Wyloguj” at 400 px): **closed** by the visual gate: in the 400 px top bar „Wyloguj”
+is visible (x 309, 75×44 px) and reached by keyboard (`screenshots/gate/overview-logout-focus-400-*`).
