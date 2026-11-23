@@ -1,61 +1,59 @@
 # Handoff — `portal-error-alarms` (slice fix:portal-error-alarms, non-roadmap)
 
-Written by the `/10x-tdd` Phase 1 step of run `2026-11-23-audit-fixes-2`. Phase 1 is committed (`d77d3ca`): the image copies all of `src/`, carries a release identity (`AI_DIGEST_BUILD_SHA`) and logs it. Phase 2 (server channel and lines) must not get wrong: `src/core/portal/release.ts` (`serverBuild`, `tagWord`, `buildWord`) is the one place that reads the build words; the raw client value never reaches a line; Phase 2 changes routes, so its gate runs the full E2E.
+Written by the `/10x-tdd` Phase 2 step of run `2026-11-23-audit-fixes-2`. Phases 1 (`d77d3ca`) and 2 (`b186896`) are committed. Phase 3 (client reporter and streams) must not get wrong: the client sends `build` (the inlined `NEXT_PUBLIC_AI_DIGEST_BUILD`) and the new reasons; the server already accepts `build`, `network`, `cut` and kind `poll` (`POLL_REASON`), and `reportClientError` still checks reasons with `STREAM_REASON` only (a poll reason must use `POLL_REASON` there).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-error-alarms`, cut from `main` at `aa58b2d` |
-| Commits | 5 + this handoff docs commit: change identity, research, plan, plan review, `d77d3ca` Phase 1 |
+| Commits | Phase 1 `d77d3ca`, Phase 2 `b186896`, plus docs commits |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | Phase 1: 1.7 `[reviewer]` only; Phases 2–6 untouched |
+| `## Progress` rows remaining | Phase 1: 1.7 `[reviewer]`; Phase 2: 2.7 `[reviewer]`; Phases 3-6 untouched |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `Dockerfile` | `portal-build`: `COPY src ./src`; `ARG AI_DIGEST_BUILD_SHA=""` + `ENV NEXT_PUBLIC_AI_DIGEST_BUILD` right before `next build`; `runtime`: `ARG` + `ENV AI_DIGEST_BUILD_SHA` after the last `COPY` |
-| `scripts/dockerfile-copies.test.ts` | guard: every `src/` entry copied, `.dockerignore` excludes none, build-arg contract |
-| `src/core/portal/release.ts` + `release.test.ts` | `serverBuild`, `tagWord`, `buildWord` |
-| `src/core/portal/startup.ts` + test | `portal: start config=<ok|invalid> build=<12 hex|none>` |
-| `scripts/ci-local.sh`, `scripts/prod-deploy-local.sh`, `.github/workflows/deploy.yml`, `image.yml` | pass the sha as the build arg (rows in `ci-local.test.ts`, `prod-deploy-local.test.ts`, `deploy-workflow.test.ts`) |
-| `scripts/image-smoke.sh` | `PASS: portal bundle carries the client error reporter`, `PASS: build id <12 hex|none> in env and start line` |
-| `context/changes/portal-error-alarms/plan.md` | rows 1.1–1.6 ticked with `d77d3ca` |
+| `src/core/portal/log.ts` | `portalLog` counts swallowed repeats (`suppressed` map) and prints ` suppressed=<n>` before the first ` | ` or at the end; `LogDeps.env` |
+| `src/core/portal/client-error.ts` | `refuseClientError(cause, caller)` (413/415 lines, same window bucket), `rollWindow` + `portal: client_error=dropped caller= dropped=<n>` (lazy, `dedup: false`), `build` validated through `buildWord`, `tag=`/`build=` at the end of the line, kind `poll` uses `POLL_REASON` |
+| `src/core/portal/request-error.ts` | `tag=<word>` before the tail |
+| `src/app/api/client-error/route.ts` | calls `refuseClientError("bad_type"|"too_large", "anon")` before the session read (caller unknown there) |
+| `src/lib/client-error.ts` | kind `poll`, `STREAM_REASON` + `network|cut`, `POLL_REASON` |
+| `src/app/settings/settings-props.ts` | `settings_db=dangling_active kind=<k>` in `promptView` |
+| tests | `client-error.test.ts`, `log.test.ts`, `request-error.test.ts` (core/portal), `route.test.ts`, `settings-props.test.ts`, `src/lib/client-error.test.ts` |
 
 ## 3. Verification
 
 | Command / check | Result |
 |---|---|
-| RED (observed, new rows against stubs / old Dockerfile) | `AssertionError: expected [ 'instrumentation-client.ts' ] to deeply equal []` (dockerfile-copies); `expected 'none' to be 'same'` (release stub); `expected "vi.fn()" to be called with arguments` (start line); builder rows: `expected 'undefined' to contain 'AI_DIGEST_BUILD_SHA=${{ steps.sha.outputs.sha }}'`, `ci-local` buildx line `toEqual` mismatch, `prod-deploy-local` log lacks `--build-arg` |
-| GREEN / full Vitest (sandbox disabled) | 185 files / 3478 tests passed = baseline 183 / 3451 + 2 files / +27 tests |
-| Deliberate breaks | (a) six `COPY src/…` lines restored: red `expected [ 'instrumentation-client.ts' ] to deeply equal []`; (b) `--build-arg` dropped from `prod-deploy-local.sh`: builder row red; (c) hex ERE made case-insensitive: red `expected '0B9E…' to be null` and `expected '0B9E7D6C5A43' to be 'other'`. Restored, green. Meta-check: (a) reads the real `Dockerfile`, `.dockerignore` and `readdirSync("src")`, so it guards the next new entry; (b) asserts the argv the docker stub logged; (c) the privacy row alone would not catch case, the uppercase rows do |
-| Image without the arg (`docker build --platform linux/amd64 -t ai-digest:local .`) + `scripts/image-smoke.sh ai-digest:local` | `PASS: portal bundle carries the client error reporter`, `PASS: build id none in env and start line`, `ALL PASSED` |
-| Image with `--build-arg AI_DIGEST_BUILD_SHA=0b9e7d6c5a43f1e2d3c4b5a69788796a5b4c3d2e` + smoke | `PASS: portal bundle carries the client error reporter`, `PASS: build id 0b9e7d6c5a43 in env and start line`, `ALL PASSED`; the arg image removed |
-| lint, format:check, typegen, tsc | clean |
-| shellcheck (AGENTS.md file set), actionlint (3 workflows) | clean (`SHELLCHECK_OK`, `ACTIONLINT_OK`) |
+| RED (observed against stubs/old code) | `AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]` (client_error line without tag/build), `expected 204 to be 400` (non-string build), `expected [] to deeply equal [ …(2) ]` (refusal lines), `expected [] to deeply equal [ Array(1) ]` (dropped=, dangling_active), `expected 400 to be 204` (network/cut/poll), `expected false to be true` (reason words) |
+| GREEN / full Vitest (sandbox disabled) | 185 files / 3512 tests = Phase 1 185 / 3478 + 0 files / +34 tests (baseline 183 / 3451 + 2 / +61) |
+| Deliberate breaks | (a) ` suppressed=` after the tail: 3 rows red (`expected 'portal: request_error route=render pa…' to contain ' suppressed=1 | '`); (b) 413 refusal call dropped from the route: `expected "error" to be called with arguments`; (c) raw `build` through: `expected 'portal: client_error kind=boundary ro…' to match / build=other$/`. Restored, green. Meta-check: (b) and (c) go through `route.POST` with a real `Request`, so they prove the route-to-line path; (a) is the only row on placement |
+| lint, format:check, typegen, tsc | clean (prettier fixed 3 files) |
 | Import guard | `src/core/manual/status.ts` only |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | build ok; smoke `portal-local: ok` |
-| E2E | skipped: `Full e2e in phase gate: no` |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | ok / `portal-local: ok` |
+| Playwright (full, `Full e2e in phase gate: yes`) | 109 passed = baseline 109 + 0; ports 3100-3103 free after |
 
 ## 4. Next command
 
-`/10x-tdd portal-error-alarms phase 2`
+`/10x-tdd portal-error-alarms phase 3`
 
 ## 5. Open
 
-- Manual: 1.7 `[reviewer]` (impl-review builds without the arg, runs the smoke; the `aa58b2d` image must FAIL the reporter line). Rows 2.7, 3.6, 5.11, 5.12, 6.4 `[reviewer]`; 4.6–4.8 `[visual]`; 4.5, 5.9, 5.10, 5.13, 5.14, 5.15 `[human]`, as in plan-review handoff.
-- Nothing in the client reads `NEXT_PUBLIC_AI_DIGEST_BUILD` yet (Phase 3); `buildWord` has no caller yet (Phase 2).
-- Known risks F6, F7, F9 of `plan.md` stand; follow-ups to write in Phase 5 unchanged.
+- Manual: 1.7, 2.7 `[reviewer]`; 3.6, 5.11, 5.12, 6.4 `[reviewer]`; 4.6-4.8 `[visual]`; 4.5, 5.9, 5.10, 5.13-5.15 `[human]`.
+- The `dropped=` line is lazy: it prints only when a later report arrives after a window with drops closed (runbook note due in Phase 5). 413/415 refusals are logged `caller=anon` because they are decided before the session read.
+- Phase 3 must update `reportClientError`'s reason check for kind `poll` (`POLL_REASON`) and send `build`; both key-list specs change there.
+- Known risks F6, F7, F9 of `plan.md` stand.
 
 ## 6. Autonomous decisions
 
 | # | Decision | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|---|
-| 1 | Skill gates (manual confirmation, how to proceed, commit message, dirty paths) | commit the planned set of Phase 1 by path, stop after the phase | AskUserQuestion | contract rule 1 | — |
-| 2 | Driver | stays `tdd` (no redirect): none of the pieces existed | `tdd → impl` | the Dockerfile guard, release reader, start word and builder rows were all absent and went red first | — |
-| 3 | RED for `release.ts` | stub with wrong values so rows fail on assertions | missing-module red | contract: the failing assertion, not a missing import | — |
-| 4 | Smoke start-line check | grep `config=invalid build=<word>` (the smoke portal has no config) | `config=ok` | the smoke runs the portal without the six mail variables | the smoke gaining a full config |
-| 5 | Previous-spec 1.4 shellcheck/actionlint | run via Docker, sandbox disabled | skip | plan row | — |
+| 1 | Skill gates | commit the planned set of Phase 2 by path, stop after the phase | AskUserQuestion | contract rule 1 | - |
+| 2 | Driver | stays `tdd` | `tdd → impl` | tag/build fields, refusal and drop lines, new words and the dangling line were absent and went red first | - |
+| 3 | RED method | stubs (`refuseClientError` no-op, `POLL_REASON`/`poll` placeholders) so rows fail on assertions | missing-export red | contract | - |
+| 4 | Caller of 413/415 refusals | `anon` | read the session first | plan order: cheap refusals before any session read; same as the unparseable body | a decision to read the cookie before the size check |
+| 5 | `build` of wrong type | 400 bad body | ignore the field | fixed-shape body, like the other fields | - |

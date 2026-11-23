@@ -720,12 +720,12 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Automated
 
-- [ ] 2.1 New rows (tag= and build= on lines, 413/415 refusals and bucket, dropped=, suppressed= placement, network/cut/poll words, dangling_active) written first, seen red, green after
-- [ ] 2.2 Line-length row: longest lines ≤ 300 chars
-- [ ] 2.3 Privacy rows: oversize/wrong-typed bodies and free-text build never on a line
-- [ ] 2.4 Deliberate breaks: suppressed= after the tail, 413 line dropped, raw build let through — each red then restored, meta-check recorded
-- [ ] 2.5 Import guard as in Phase 1
-- [ ] 2.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 109 passed
+- [x] 2.1 New rows (tag= and build= on lines, 413/415 refusals and bucket, dropped=, suppressed= placement, network/cut/poll words, dangling_active) written first, seen red, green after — b186896
+- [x] 2.2 Line-length row: longest lines ≤ 300 chars — b186896
+- [x] 2.3 Privacy rows: oversize/wrong-typed bodies and free-text build never on a line — b186896
+- [x] 2.4 Deliberate breaks: suppressed= after the tail, 413 line dropped, raw build let through — each red then restored, meta-check recorded — b186896
+- [x] 2.5 Import guard as in Phase 1 — b186896
+- [x] 2.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 109 passed — b186896
 
 #### Manual
 
