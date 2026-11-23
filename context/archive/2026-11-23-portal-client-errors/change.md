@@ -1,10 +1,10 @@
 ---
 change_id: portal-client-errors
 title: Kanał błędów klienta portalu, prawdziwa strona błędu i rozjazd wersji akcji
-status: impl_reviewed
+status: archived
 created: 2026-11-23
 updated: 2026-11-23
-archived_at: null
+archived_at: 2026-11-23T16:30:12Z
 ---
 
 ## Notes
@@ -156,3 +156,4 @@ this change. No `deploy/systemd/` change expected, no home-device script change.
 | 8 | Migration | none expected | — | Journal line + in-memory rate limit only | research needing a persisted counter (e.g. rate limit across restarts) |
 | 9 | `deploy/` change | yes, `cmd_runs` allow-list word `client_error`; reinstall after the verified deploy | showing client errors only through ` ⨯ ` lines (no deploy change) | The run's privacy rule needs a fixed-word line; `cmd_runs` drops unknown `portal:` heads | Next printing a usable line by itself for client reports (it does not: client errors never reach the server) |
 | 10 | Deferred findings | OB-212..OB-219, OB-224, OB-226, OB-230 (2026-11-23) recorded above as deferred | folding OB-212 in because it edits `error.tsx` | Run contract fixes the deferral list | owner changing the batch list |
+| 11 | `/10x-archive` warning prompt (6 pending rows, 9 rows citing review/visual evidence instead of a SHA) | Continue archiving | Resume implementation, Cancel | Step prompt fixes it: the `[human]` rows 2.7, 3.6, 5.6, 6.5, 6.6 are a post-run checklist for the owner; row 1.6 `(CI at ship)` can only be proven by the ci-local run on the PR head, which follows the archive, and is ticked then; no SHA repointing (branch not merged yet, every cited SHA is on it) | a pending automated row that is not CI-at-ship |
