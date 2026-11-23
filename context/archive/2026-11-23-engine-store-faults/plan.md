@@ -476,7 +476,7 @@ with the previous wrapper (rollback rows).
 
 #### Manual
 
-- [ ] 2.6 [human] Owner accepts the advisory subject „AI Digest — ostrzeżenie: <tokeny> (dzienny run wykonany)”, the intro „Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.” and the four reason sentences
+- [x] 2.6 [human] Owner accepts the advisory subject „AI Digest — ostrzeżenie: <tokeny> (dzienny run wykonany)”, the intro „Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.” and the four reason sentences — decyzja właściciela 2026-11-23: akceptuje bez zmian
 - [x] 2.7 [reviewer] Subject built only from regex-matched tokens and the redacted status — impl-review 6eaeb17
 
 ### Phase 3: Friday reasons line, regex, ops view and the seam sweep (OB-215, OB-223, F4, OB-229)
