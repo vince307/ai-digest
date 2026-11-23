@@ -486,6 +486,15 @@ describe("ad-ops-root", () => {
       expect(lines.findIndex((l) => l.startsWith("portal: client_error"))).toBeGreaterThan(4);
     });
 
+    it("an empty portal journal adds no blank line to the split tail", () => {
+      stub("journalctl", ['if [ "$2" = ai-digest-run ]; then', '  echo "run: mode=daily n=1"', "fi"].join("\n"));
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.code).toBe(0);
+      expect(r.out).not.toMatch(/\n\n/);
+      expect(r.out.split("\n").slice(0, -1).every((l) => l !== "")).toBe(true);
+    });
+
     it("keeps a manual run line in its own tail of 10 when 35 daily lines follow it", () => {
       stub(
         "journalctl",

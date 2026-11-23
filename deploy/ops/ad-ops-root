@@ -458,8 +458,10 @@ cmd_runs() {
         p
       }' |
     LC_ALL=C tr -cd '[:print:]\342\250\257\n' | LC_ALL=C cut -c1-300 || true)"
-  { grep -v '^portal: client_error' <<<"$pl" | tail -n 20 || true; }
-  { grep '^portal: client_error' <<<"$pl" | tail -n 10 || true; }
+  if [[ -n "$pl" ]]; then
+    { grep -v '^portal: client_error' <<<"$pl" | tail -n 20 || true; }
+    { grep '^portal: client_error' <<<"$pl" | tail -n 10 || true; }
+  fi
   # The pull account's result lines (deploy/ops/ad-backup `note`): fixed words, validated names and integers only; a
   # `rejected …` line carries client text and is never matched.
   run journalctl -t ad-backup --since -14d -o cat --no-pager 2>/dev/null |
