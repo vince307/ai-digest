@@ -689,10 +689,10 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 #### Automated
 
-- [ ] 3.1 guardAction, callGuarded and ConfirmDelete mapping rows written first, seen red, green after
-- [ ] 3.2 Scan row fails on an unwrapped useActionState in src/app, generic form useActionState<…>( included
-- [ ] 3.3 Deliberate breaks: every throw as skew, prompt-editor unwrapped, ConfirmDelete shows e.message — each red then restored
-- [ ] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 3.1 guardAction, callGuarded and ConfirmDelete mapping rows written first, seen red, green after — 06fe02f
+- [x] 3.2 Scan row fails on an unwrapped useActionState in src/app, generic form useActionState<…>( included — 06fe02f
+- [x] 3.3 Deliberate breaks: every throw as skew, prompt-editor unwrapped, ConfirmDelete shows e.message — each red then restored — 06fe02f
+- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — 06fe02f
 
 #### Manual
 
