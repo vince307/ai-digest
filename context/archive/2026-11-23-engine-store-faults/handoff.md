@@ -13,7 +13,7 @@ The next agent must not get wrong: this archived handoff is not edited after the
 | Commits | phases `799be5e`, `9687e76`, `137a931`; review fixes `6eaeb17`; docs commits; `0c5ba40` `chore(archive): close engine-store-faults`; this handoff; then `docs(engine-store-faults): dowody z CI` (row 3.8) |
 | Pushed / PR / CI / merged / deployed | PR/CI/merge/deploy recorded in `context/runs/2026-11-23-audit-fixes/run-log.md` |
 | `change.md` status | `archived` (`archived_at: 2026-11-23T18:01:20Z`) |
-| `## Progress` rows remaining | `[human]` 2.6, 3.10 (post-run checklist); 3.8 ticked from the ci-local `ops-check` log and `image` job in the docs commit after CI |
+| `## Progress` rows remaining | `[human]` 2.6, 3.10 (post-run checklist); 3.8 ticked `— CI ci-local@c5f543d` (first ci-local on the PR head `c5f543d` green: gate, ops-check, image; ops-check log `::: shellcheck (21 files)` lists `deploy/ops/ad-ops-root` and `deploy/systemd/ai-digest-run.sh`, no SC finding, ends `ALL PASSED`; image job image-smoke `ALL PASSED`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts

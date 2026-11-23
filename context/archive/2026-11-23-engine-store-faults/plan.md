@@ -493,6 +493,6 @@ with the previous wrapper (rollback rows).
 
 #### Manual
 
-- [ ] 3.8 [reviewer] (CI at ship) ci-local ops-check log shows `::: shellcheck (21 files)` with no SC finding for ai-digest-run.sh / ad-ops-root and ends `ALL PASSED`
+- [x] 3.8 [reviewer] (CI at ship) ci-local ops-check log shows `::: shellcheck (21 files)` with no SC finding for ai-digest-run.sh / ad-ops-root and ends `ALL PASSED` — CI ci-local@c5f543d (ops-check: shellcheck 21 files incl. both, no SC line, ALL PASSED; image job success, image-smoke ALL PASSED)
 - [x] 3.9 [reviewer] Seam sweep: AGENTS.md, runbook §§ 7, 15, 16, 17, comments and follow-ups match the code; no address or host name — impl-review 6eaeb17
 - [ ] 3.10 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15); after Friday 2026-11-27 ssh ad-ops runs shows the run: mode=friday alert= line
