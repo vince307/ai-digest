@@ -22,15 +22,27 @@ describe("logStartup", () => {
     const log = vi.fn();
     const logError = vi.fn();
     logStartup(GOOD, { log, logError });
-    expect(log).toHaveBeenCalledWith("portal: start config=ok");
+    expect(log).toHaveBeenCalledWith("portal: start config=ok build=none");
     expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("prints the first 12 hex of the build sha when the image carries one", () => {
+    const log = vi.fn();
+    logStartup({ ...GOOD, AI_DIGEST_BUILD_SHA: "0b9e7d6c5a43f1e2d3c4b5a69788796a5b4c3d2e" }, { log, logError: vi.fn() });
+    expect(log).toHaveBeenCalledWith("portal: start config=ok build=0b9e7d6c5a43");
+  });
+
+  it("prints build=none for a malformed build sha", () => {
+    const log = vi.fn();
+    logStartup({ ...GOOD, AI_DIGEST_BUILD_SHA: "../x" }, { log, logError: vi.fn() });
+    expect(log).toHaveBeenCalledWith("portal: start config=ok build=none");
   });
 
   it("prints config=invalid and the sorted variable names, never a value, when config is missing", () => {
     const log = vi.fn();
     const logError = vi.fn();
     logStartup({ ...GOOD, SMTP_HOST: undefined, PORTAL_LOGIN_EMAIL: "" }, { log, logError });
-    expect(log).toHaveBeenCalledWith("portal: start config=invalid");
+    expect(log).toHaveBeenCalledWith("portal: start config=invalid build=none");
     const all = logError.mock.calls.map((c) => String(c[0])).join("\n");
     expect(all).toMatch(/portal: config missing or invalid: .*PORTAL_LOGIN_EMAIL/);
     expect(all).toMatch(/SMTP_HOST/);
@@ -63,6 +75,6 @@ describe("instrumentation register", () => {
     const out = vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     await register();
-    expect(out).toHaveBeenCalledWith(expect.stringMatching(/^portal: start config=(ok|invalid)$/));
+    expect(out).toHaveBeenCalledWith(expect.stringMatching(/^portal: start config=(ok|invalid) build=(none|[0-9a-f]{12})$/));
   });
 });

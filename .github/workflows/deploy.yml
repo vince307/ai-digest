@@ -131,6 +131,7 @@ jobs:
           push: false
           tags: ${{ env.IMAGE }}:${{ steps.sha.outputs.sha }}
           labels: org.opencontainers.image.revision=${{ steps.sha.outputs.sha }}
+          build-args: AI_DIGEST_BUILD_SHA=${{ steps.sha.outputs.sha }}
           cache-from: type=gha
           # Cache is an optimisation: runs started by a `status` event get a token whose cache scope is read-only
           # ("cache write denied: token has no writable scopes"), and that must not fail the deploy.

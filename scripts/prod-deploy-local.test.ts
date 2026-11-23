@@ -165,6 +165,12 @@ describe("prod-deploy-local.sh", () => {
       expect(r.log).toMatch(/SPACE[\s\S]*DOCKER build/);
     });
 
+    it("the build passes the commit as the release identity (AI_DIGEST_BUILD_SHA)", () => {
+      const r = withDocker();
+      if (/Friday/.test(r.err)) return;
+      expect(r.log).toMatch(new RegExp(`DOCKER build [^\\n]*--build-arg AI_DIGEST_BUILD_SHA=${head}( |$)`, "m"));
+    });
+
     it("rollback builds nothing and runs no space check", () => {
       const r = run(["rollback", SHA]);
       expect(r.log).not.toContain("SPACE");

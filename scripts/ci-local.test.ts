@@ -481,7 +481,9 @@ describe("jobs ops-check and image", () => {
   it("uses --platform exactly once: on the buildx build of its own image, tree on stdin", () => {
     run(["--no-status", sha]);
     const id = runId();
-    expect(platformLines()).toEqual([`buildx build --platform linux/amd64 -t ad-ci-app:${id} --load -`]);
+    expect(platformLines()).toEqual([
+      `buildx build --platform linux/amd64 --build-arg AI_DIGEST_BUILD_SHA=${sha} -t ad-ci-app:${id} --load -`,
+    ]);
   });
 
   it("runs the commit's image smoke against its image, reaching docker through PATH", () => {
