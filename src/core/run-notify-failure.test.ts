@@ -1,12 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeSettingsDbs, setRecipientsRow } from "./db/settings";
 import { createTransport, type MailConfig } from "./mail/smtp";
-import { runNotifyFailure, type RunNotifyFailureDeps } from "./run-notify-failure";
+import {
+  ADVISORY_REASONS,
+  DAILY_ALERT_LINE_RE,
+  FRIDAY_REASONS_LINE_RE,
+  runNotifyFailure,
+  type RunNotifyFailureDeps,
+} from "./run-notify-failure";
 
 const REPO = resolve(__dirname, "../..");
 const USER = "zzuser-7731";
@@ -336,4 +342,126 @@ describe("real entry point under tsx", () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("SMTP_HOST");
   }, 60_000);
+});
+
+const DAILY2 = ["--unit", "ai-digest-daily.service", "--status", "2"];
+const FRIDAY = ["--unit", "ai-digest-friday.service", "--status", "1"];
+const dailyAlert = (reasons: string) => `run: mode=daily alert=yes reasons=${reasons}`;
+
+describe("reason-aware failure mail (OB-221, OB-215)", () => {
+  it("an advisory-only daily alarm (status 2) is a warning, not a failed run: subject, intro, one sentence per token", async () => {
+    const fake = await fakeServer();
+    const r = await notify(envFor(fake.port), DAILY2, `engine line\n${dailyAlert("settings-store,pull-stamp")}`);
+    expect(r.code).toBe(0);
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: settings-store, pull-stamp (dzienny run wykonany)");
+    expect(m.text).toContain("Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.");
+    expect(m.text).toContain("summarise użył promptu i modelu z obrazu");
+    expect(m.text).toContain("Urządzenie domowe nie pobrało kopii od ponad 30 h");
+    expect(m.text).not.toContain("zakończył się błędem");
+    expect(m.text).toContain(dailyAlert("settings-store,pull-stamp"));
+  });
+
+  it("one token gives only its own sentence", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("pull-stamp"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: pull-stamp (dzienny run wykonany)");
+    expect(m.text).toContain("Urządzenie domowe nie pobrało kopii");
+    expect(m.text).not.toContain("summarise użył promptu");
+  });
+
+  it.each([
+    ["a mixed set", DAILY2, dailyAlert("settings-store,fetch")],
+    ["status 3", ["--unit", "ai-digest-daily.service", "--status", "3"], dailyAlert("settings-store")],
+    ["status 1", DAILY, dailyAlert("settings-store")],
+    ["no alert line", DAILY2, "run: mode=daily exit=2"],
+    ["an unknown token only", DAILY2, dailyAlert("zzz-other")],
+  ])("%s keeps the error subject", async (_n, args, journal) => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), args, journal);
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe(`AI Digest — błąd: ai-digest-daily.service (exit ${args[3]})`);
+    expect(m.text).toContain("zakończył się błędem");
+  });
+
+  it("another unit never gets the advisory subject", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), ["--unit", "ai-digest-friday.service", "--status", "2"], dailyAlert("pull-stamp"));
+    expect(parse(fake.raws[0]!).subject).toBe("AI Digest — błąd: ai-digest-friday.service (exit 2)");
+  });
+
+  it("the last alert line wins", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, `${dailyAlert("settings-store")}\n${dailyAlert("fetch")}`);
+    expect(parse(fake.raws[0]!).subject).toBe("AI Digest — błąd: ai-digest-daily.service (exit 2)");
+    const fake2 = await fakeServer();
+    await notify(envFor(fake2.port), DAILY2, `${dailyAlert("fetch")}\n${dailyAlert("pull-stamp")}`);
+    expect(parse(fake2.raws[0]!).subject).toBe("AI Digest — ostrzeżenie: pull-stamp (dzienny run wykonany)");
+  });
+
+  it("the subject carries only regex-matched tokens: journal text never reaches it", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, `${dailyAlert("pull-stamp")} secret=abc\nrun: mode=daily alert=yes reasons=pull-stamp`);
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: pull-stamp (dzienny run wykonany)");
+    expect(m.subject).not.toContain("secret");
+  });
+
+  it("the check unit subject is unchanged", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), ["--unit", "ai-digest-check.service", "--status", "2"], dailyAlert("pull-stamp"));
+    expect(parse(fake.raws[0]!).subject).toBe("AI Digest — alarm kontroli (exit 2)");
+  });
+
+  it("a Friday journal with the new wrapper line adds one sentence per known token", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), FRIDAY, "run: mode=friday alert=yes reasons=recipients-store,recipients-rejected,zzz\nrun: mode=friday exit=1");
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — błąd: ai-digest-friday.service (exit 1)");
+    expect(m.text).toContain("Piątkowy run (build-digest → send) zakończył się błędem.");
+    expect(m.text).toContain("send wysłał digest na MAIL_TO, bo zapisana lista adresów jest nieczytelna");
+    expect(m.text).toContain("Serwer odrzucił adres tygodnia wysłanego");
+    expect(m.text).not.toContain("zzz\n\n");
+  });
+
+  it("a Friday journal from the previous wrapper (no line) or with only unknown tokens keeps today's intro", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), FRIDAY, "send: week=2026-W47 failed\nrun: mode=friday exit=1");
+    const m = parse(fake.raws[0]!);
+    expect(m.text.split("\n")[0]).toBe("Piątkowy run (build-digest → send) zakończył się błędem.");
+    expect(m.text).not.toContain("MAIL_TO, bo");
+    const fake2 = await fakeServer();
+    await notify(envFor(fake2.port), FRIDAY, "run: mode=friday alert=yes reasons=zzz");
+    expect(parse(fake2.raws[0]!).text).not.toContain("MAIL_TO, bo");
+  });
+
+  it("previous-wrapper daily journal (alert line printed, no Friday line) already gives the advisory mail", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, "summarise: 1 videos waiting settings=unreadable | SqliteError SQLITE_NOTADB\nrun: mode=daily alert=yes reasons=settings-store\nrun: mode=daily exit=2");
+    expect(parse(fake.raws[0]!).subject).toBe("AI Digest — ostrzeżenie: settings-store (dzienny run wykonany)");
+  });
+
+  it("the line patterns accept what the wrapper prints and nothing looser", () => {
+    expect(DAILY_ALERT_LINE_RE.test("run: mode=daily alert=yes reasons=settings-store,pull-stamp")).toBe(true);
+    expect(DAILY_ALERT_LINE_RE.test("run: mode=daily alert=no")).toBe(false);
+    expect(DAILY_ALERT_LINE_RE.test("run: mode=daily alert=yes reasons=Bad")).toBe(false);
+    for (const l of [
+      "run: mode=friday alert=yes reasons=recipients-store",
+      "run: mode=friday alert=no reasons=recipients-store",
+      "run: mode=friday alert=yes",
+      "run: mode=friday alert=no",
+    ])
+      expect(FRIDAY_REASONS_LINE_RE.test(l), l).toBe(true);
+    expect(FRIDAY_REASONS_LINE_RE.test("run: mode=friday exit=1")).toBe(false);
+    expect(FRIDAY_REASONS_LINE_RE.test("run: mode=friday alert=maybe")).toBe(false);
+  });
+
+  it("the bash advisory set equals ADVISORY_REASONS (the row reads the real script)", () => {
+    const script = readFileSync(join(REPO, "deploy/systemd/ai-digest-run.sh"), "utf8");
+    const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\s*\n\s*([a-z0-9 |-]+?)\) ;;/.exec(script);
+    expect(m, "case pattern found").not.toBeNull();
+    const set = m![1]!.split("|").map((t) => t.trim()).sort();
+    expect(set).toEqual([...ADVISORY_REASONS].sort());
+  });
 });

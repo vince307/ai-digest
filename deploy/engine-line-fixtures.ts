@@ -1,0 +1,39 @@
+// The engine-line seam: the installed wrapper (deploy/systemd/ai-digest-run.sh) greps the engine's `summarise:` header
+// and `send: recipients=` line. The EREs below are spelled exactly as the script spells them; the wrapper test asserts
+// the script contains each verbatim, and the engine tests assert the produced lines match them. `OLD_IMAGE_LINES` is
+// what the previous image prints (no fault tail), `NEW_IMAGE_LINES` what the current one prints (` | Name CODE` last).
+// Not a test file (Vitest globs `*.test.ts`) and never imported by runtime code: the engine image ships no `deploy/`.
+// Line patterns and the advisory set live in src/core/run-notify-failure.ts (runtime); re-exported here for tests only.
+export { ADVISORY_REASONS, DAILY_ALERT_LINE_RE, FRIDAY_REASONS_LINE_RE } from "../src/core/run-notify-failure";
+export const SUMMARISE_SETTINGS_ERE = "^summarise: .* settings=(too_new|unreadable)( |$)";
+export const RECIPIENTS_STORE_ERE = "^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)";
+// The `sent` line ends ` rejected=<n>` when the server refused an address; the previous spelling needed text between
+// `sent` and ` rejected` (so `sent rejected=1` was missed).
+export const SENT_REJECTED_ERE = "^send: week=[0-9]{4}-W[0-9]{2} sent( .*)? rejected=[1-9][0-9]*$";
+export const SENT_REJECTED_ERE_PREVIOUS = "^send: week=[0-9]{4}-W[0-9]{2} sent .* rejected=[1-9][0-9]*$";
+
+const HEAD = "summarise: 3 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0 model=m prompt=image/abcd1234 post_prompt=image/abcd1234";
+
+export interface EngineLineFixture {
+  name: string;
+  line: string;
+  /** The wrapper reason both an old and a new image's line must record. */
+  reason: "settings-store" | "recipients-store";
+  kind: "summarise" | "send";
+}
+
+export const OLD_IMAGE_LINES: EngineLineFixture[] = [
+  { name: "summarise too_new", kind: "summarise", reason: "settings-store", line: `${HEAD} settings=too_new` },
+  { name: "summarise unreadable", kind: "summarise", reason: "settings-store", line: `${HEAD} settings=unreadable` },
+  { name: "send too_new", kind: "send", reason: "recipients-store", line: "send: recipients=env count=1 store=too_new" },
+  { name: "send unreadable", kind: "send", reason: "recipients-store", line: "send: recipients=env count=1 store=unreadable" },
+  { name: "send invalid", kind: "send", reason: "recipients-store", line: "send: recipients=env count=1 store=invalid" },
+];
+
+export const NEW_IMAGE_LINES: EngineLineFixture[] = [
+  { name: "summarise too_new", kind: "summarise", reason: "settings-store", line: `${HEAD} settings=too_new | Error DB_TOO_NEW` },
+  { name: "summarise unreadable", kind: "summarise", reason: "settings-store", line: `${HEAD} settings=unreadable | SqliteError SQLITE_NOTADB` },
+  { name: "send too_new", kind: "send", reason: "recipients-store", line: "send: recipients=env count=1 store=too_new | Error DB_TOO_NEW" },
+  { name: "send unreadable", kind: "send", reason: "recipients-store", line: "send: recipients=env count=1 store=unreadable | SqliteError SQLITE_CORRUPT" },
+  { name: "send invalid", kind: "send", reason: "recipients-store", line: "send: recipients=env count=1 store=invalid" },
+];

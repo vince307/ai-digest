@@ -123,6 +123,15 @@ describe("effectiveSummariseConfig BUSY retry", () => {
     expect(reads).toBe(3);
     expect(c.store).toBe("unreadable");
   });
+  it("the store's own fault is carried on too_new and unreadable, never on ok", () => {
+    const corrupt: SettingsState = { state: "unreadable", fault: Object.assign(new Error("c"), { code: "SQLITE_CORRUPT" }) };
+    expect(run([corrupt]).c.fault).toBe((corrupt as { fault: unknown }).fault);
+    const newer = { state: "too_new", fault: new Error("t") } as const;
+    expect(run([newer]).c.fault).toBe(newer.fault);
+    expect(run([okState()]).c).not.toHaveProperty("fault");
+    // BUSY exhausted: the last BUSY object is the fault
+    expect(run([busy()]).c.fault).toBeDefined();
+  });
   it("CORRUPT and too_new read once", () => {
     const corrupt: SettingsState = { state: "unreadable", fault: Object.assign(new Error("c"), { code: "SQLITE_CORRUPT" }) };
     expect(run([corrupt]).reads).toBe(1);

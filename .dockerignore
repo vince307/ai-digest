@@ -10,6 +10,8 @@ context
 deploy
 # The portal imports the manual-run grammar shared with the wrapper (S-08).
 !deploy/manual-fixtures.ts
+# src/core tests import the engine-line seam fixtures; next build type-checks them.
+!deploy/engine-line-fixtures.ts
 scripts
 docs
 designs

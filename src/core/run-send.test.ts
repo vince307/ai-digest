@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { RECIPIENTS_STORE_ERE } from "../../deploy/engine-line-fixtures";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -670,7 +671,10 @@ describe("recipients list (S-09)", () => {
     expect(r.code).toBe(1);
     expect(fake.messages).toHaveLength(1);
     expect(fake.messages[0]!.to).toEqual([TO]);
-    expect(r.out).toContain("send: recipients=env count=1 store=unreadable");
+    expect(r.out).toContain("send: recipients=env count=1 store=unreadable | SqliteError SQLITE_NOTADB");
+    const recipientsLine = r.out.find((l) => l.startsWith("send: recipients="))!;
+    expect(recipientsLine).toMatch(new RegExp(RECIPIENTS_STORE_ERE));
+    expect(recipientsLine).not.toContain(dir);
     expect(r.out.some((l) => l.startsWith("send: week=2026-W46 sent message_id="))).toBe(true);
   });
 

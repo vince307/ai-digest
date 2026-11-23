@@ -29,6 +29,8 @@ COPY src/instrumentation.ts ./src/instrumentation.ts
 # The manual-run grammar shared with the wrapper (src/core/manual and the dashboard import it) and the E2E pickup
 # that src/core/manual tests import; next build type-checks every .ts it includes (S-08).
 COPY deploy/manual-fixtures.ts ./deploy/manual-fixtures.ts
+# The engine-line seam fixtures (wrapper EREs) that src/core/run-send and run-summarise tests import (engine-store-faults).
+COPY deploy/engine-line-fixtures.ts ./deploy/engine-line-fixtures.ts
 COPY tests/e2e/support/manual-pickup.ts ./tests/e2e/support/manual-pickup.ts
 RUN pnpm exec next build
 

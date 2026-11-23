@@ -8,14 +8,17 @@ export interface EffectiveRecipients {
   list: string[];
   source: "data" | "env" | "none";
   store: "ok" | "absent" | "too_new" | "unreadable" | "invalid";
+  /** The thrown object of a `too_new|unreadable` store, for the line's ` | Name CODE` tail; never a message. */
+  fault?: unknown;
 }
 
 const BUSY_RETRIES = 2;
 
-function fallback(env: Env, store: EffectiveRecipients["store"]): EffectiveRecipients {
+function fallback(env: Env, store: EffectiveRecipients["store"], fault?: unknown): EffectiveRecipients {
   const to = env.MAIL_TO?.trim() ?? "";
-  if (to !== "" && isSingleAddress(to)) return { list: [to], source: "env", store };
-  return { list: [], source: "none", store };
+  const extra = fault === undefined ? {} : { fault };
+  if (to !== "" && isSingleAddress(to)) return { list: [to], source: "env", store, ...extra };
+  return { list: [], source: "none", store, ...extra };
 }
 
 /**
@@ -33,7 +36,7 @@ export function effectiveRecipients(env: Env, deps: { read?: (env: Env) => strin
       break;
     } catch (e) {
       if (isBusyFault(e) && attempt < BUSY_RETRIES) continue;
-      return fallback(env, (e as { code?: unknown } | null)?.code === "DB_TOO_NEW" ? "too_new" : "unreadable");
+      return fallback(env, (e as { code?: unknown } | null)?.code === "DB_TOO_NEW" ? "too_new" : "unreadable", e);
     }
   }
   if (stored === undefined) return fallback(env, "absent");

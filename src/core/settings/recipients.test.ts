@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describeDbError } from "../portal/log";
 import { closeSettingsDbs, setRecipientsRow } from "../db/settings";
 import { effectiveRecipients } from "./recipients";
 
@@ -41,7 +42,7 @@ describe("effectiveRecipients", () => {
   it("a non-database file is unreadable and falls back", () => {
     mkdirSync(join(root, "data"), { recursive: true });
     writeFileSync(join(root, "data", "settings.db"), "not a database");
-    expect(effectiveRecipients(env())).toEqual({ list: [MAIL_TO], source: "env", store: "unreadable" });
+    expect(effectiveRecipients(env())).toMatchObject({ list: [MAIL_TO], source: "env", store: "unreadable" });
   });
 
   it("a newer track is too_new and falls back", () => {
@@ -49,7 +50,31 @@ describe("effectiveRecipients", () => {
     const db = new Database(join(root, "data", "settings.db"));
     db.pragma("user_version = 99");
     db.close();
-    expect(effectiveRecipients(env())).toEqual({ list: [MAIL_TO], source: "env", store: "too_new" });
+    expect(effectiveRecipients(env())).toMatchObject({ list: [MAIL_TO], source: "env", store: "too_new" });
+  });
+
+  it("a store fault keeps the thrown object as fault; ok, absent and no-root paths carry none", () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "settings.db"), "not a database");
+    const bad = effectiveRecipients(env());
+    expect(bad.store).toBe("unreadable");
+    expect(bad.fault).toBeInstanceOf(Error);
+    expect(describeDbError(bad.fault)).toMatch(/^\w+ SQLITE_NOTADB$/);
+    const newer = (() => {
+      rmSync(join(root, "data", "settings.db"));
+      const db = new Database(join(root, "data", "settings.db"));
+      db.pragma("user_version = 99");
+      db.close();
+      return effectiveRecipients(env());
+    })();
+    expect(describeDbError(newer.fault)).toBe("Error DB_TOO_NEW");
+    expect(effectiveRecipients({ MAIL_TO })).not.toHaveProperty("fault");
+  });
+
+  it("ok and absent carry no fault", () => {
+    expect(effectiveRecipients(env())).not.toHaveProperty("fault");
+    setRecipientsRow(env(), "a@x.invalid", NOW);
+    expect(effectiveRecipients(env())).not.toHaveProperty("fault");
   });
 
   it("a hand-written invalid stored value is invalid and falls back", () => {
@@ -82,6 +107,6 @@ describe("effectiveRecipients", () => {
   });
 
   it("an env with no engine root is unreadable, never absent (plan review F2)", () => {
-    expect(effectiveRecipients({ MAIL_TO })).toEqual({ list: [MAIL_TO], source: "env", store: "unreadable" });
+    expect(effectiveRecipients({ MAIL_TO })).toMatchObject({ list: [MAIL_TO], source: "env", store: "unreadable" });
   });
 });

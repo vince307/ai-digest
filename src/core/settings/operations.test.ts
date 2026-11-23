@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -112,6 +112,13 @@ describe("restore, default, model", () => {
 });
 
 describe("faults", () => {
+  it("a corrupt store fails with its own name and code, not an invented one", () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(dbFile(), "this is not sqlite at all, just text padding.....");
+    expect(setModel(env, "claude-opus-5-5", at(0))).toEqual({ result: "failed", cause: "SqliteError SQLITE_NOTADB" });
+    expect(savePromptVersion(env, "summarise", "x", at(0))).toEqual({ result: "failed", cause: "SqliteError SQLITE_NOTADB" });
+  });
+
   it("a store newer than the track fails every write with DB_TOO_NEW and changes nothing", () => {
     mkdirSync(join(root, "data"), { recursive: true });
     const raw = new Database(dbFile());

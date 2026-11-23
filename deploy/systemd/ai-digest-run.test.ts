@@ -32,6 +32,15 @@ import {
   logStartLine,
   truncationLine,
 } from "../manual-fixtures";
+import {
+  FRIDAY_REASONS_LINE_RE,
+  NEW_IMAGE_LINES,
+  OLD_IMAGE_LINES,
+  RECIPIENTS_STORE_ERE,
+  SENT_REJECTED_ERE,
+  SENT_REJECTED_ERE_PREVIOUS,
+  SUMMARISE_SETTINGS_ERE,
+} from "../engine-line-fixtures";
 import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
@@ -2832,4 +2841,103 @@ describe("ai-digest-run friday: recipients reasons", () => {
     const oldFail = wrap(["friday"], { STUB_EXIT_send: "1", STUB_OUT_send: "send: week=2026-W47 failed marker=cleared\n" });
     expect(reasonsOf(oldFail)).toBe("");
   });
+});
+
+describe("ai-digest-run: engine line seam (fault tails)", () => {
+  const reasonsOf = (r: ReturnType<typeof wrap>) => {
+    const a = ((r.record as string) ?? "").split(`${IMAGE}:${SHA} `)[1]?.split(" ") ?? [];
+    const i = a.indexOf("--reasons");
+    return i < 0 ? "" : a[i + 1];
+  };
+  const run = (kind: "summarise" | "send", line: string) =>
+    kind === "summarise"
+      ? wrap(["daily"], { STUB_EXIT_summarise: "0", STUB_OUT_summarise: `${line}\n` })
+      : wrap(["friday"], { STUB_OUT_send: `${line}\nsend: week=2026-W47 sent message_id=<x> response="250 ok"\n` });
+
+  it("the script spells both EREs exactly as the fixtures do", () => {
+    const script = readFileSync(WRAPPER, "utf8");
+    expect(script).toContain(`grep -qE '${SUMMARISE_SETTINGS_ERE}'`);
+    expect(script).toContain(`grep -qE '${RECIPIENTS_STORE_ERE}'`);
+  });
+
+  it.each([...OLD_IMAGE_LINES.map((f) => ["old", f] as const), ...NEW_IMAGE_LINES.map((f) => ["new", f] as const)])(
+    "%s image line %# records its reason through the real script",
+    (_which, f) => {
+      const r = run(f.kind, f.line);
+      expect(reasonsOf(r)).toContain(f.reason);
+    },
+  );
+
+  it("new and old image lines of one case record the same reasons", () => {
+    OLD_IMAGE_LINES.forEach((old, i) => {
+      const neu = NEW_IMAGE_LINES[i]!;
+      expect(reasonsOf(run(neu.kind, neu.line))).toBe(reasonsOf(run(old.kind, old.line)));
+    });
+  });
+});
+
+describe("ai-digest-run friday: reasons line (OB-215) and the widened rejected pattern (OB-223)", () => {
+  const WEEK = "2026-W47";
+  const sentLine = (tail = "") => `send: week=${WEEK} sent message_id=<x> response="250 ok"${tail}\n`;
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").filter((l) => l.startsWith("run: mode=friday alert="));
+  const reasonsOf = (r: ReturnType<typeof wrap>) => {
+    const a = ((r.record as string) ?? "").split(`${IMAGE}:${SHA} `)[1]?.split(" ") ?? [];
+    const i = a.indexOf("--reasons");
+    return i < 0 ? "" : a[i + 1];
+  };
+
+  it("alert=yes with the reasons when the exit alerts", () => {
+    const r = wrap(["friday"], {
+      STUB_EXIT_send: "1",
+      STUB_OUT_send: `send: recipients=env count=1 store=unreadable | SqliteError SQLITE_NOTADB\n${sentLine()}`,
+    });
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=yes reasons=recipients-store"]);
+    expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
+  });
+
+  it("alert=yes without reasons when only the exit code alerts", () => {
+    const r = wrap(["friday"], { STUB_EXIT_build_digest: "1" });
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=yes"]);
+    expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
+  });
+
+  it("alert=no with reasons when the fallback send succeeded (exit 0)", () => {
+    const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=env count=1 store=too_new\n${sentLine()}` });
+    expect(r.code).toBe(0);
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=no reasons=recipients-store"]);
+    expect(FRIDAY_REASONS_LINE_RE.test(alertLine(r)[0]!)).toBe(true);
+  });
+
+  it("alert=no, no reasons on a clean run; the line comes before the record and the exit line", () => {
+    const r = wrap(["friday"]);
+    expect(alertLine(r)).toEqual(["run: mode=friday alert=no"]);
+    const lines = r.out.split("\n").filter(Boolean);
+    expect(lines.slice(-3)[0]).toBe("run: mode=friday alert=no");
+    expect(lines.slice(-1)[0]).toBe("run: mode=friday exit=0");
+  });
+
+  it("no alert line when the weekday gate stops the run", () => {
+    const r = wrap(["friday"], { STUB_WEEKDAY: "1" });
+    expect(alertLine(r)).toEqual([]);
+  });
+
+  it("a `sent rejected=1` line (no text between) records recipients-rejected; the previous pattern missed it", () => {
+    const r = wrap(["friday"], { STUB_EXIT_send: "1", STUB_OUT_send: `send: week=${WEEK} sent rejected=1\n` });
+    expect(reasonsOf(r)).toBe("recipients-rejected");
+    expect(new RegExp(SENT_REJECTED_ERE).test(`send: week=${WEEK} sent rejected=1`)).toBe(true);
+    expect(new RegExp(SENT_REJECTED_ERE_PREVIOUS).test(`send: week=${WEEK} sent rejected=1`)).toBe(false);
+  });
+
+  it("the old image's sent line still matches the new pattern, and the script spells it verbatim", () => {
+    expect(new RegExp(SENT_REJECTED_ERE).test(`send: week=${WEEK} sent message_id=<x> response="250 ok" rejected=1`)).toBe(true);
+    expect(readFileSync(WRAPPER, "utf8")).toContain(`grep -qE '${SENT_REJECTED_ERE}'`);
+  });
+
+  it.each([...OLD_IMAGE_LINES, ...NEW_IMAGE_LINES].filter((f) => f.kind === "send"))(
+    "the line of %# is printed on the Friday line as recipients-store",
+    (f) => {
+      const r = wrap(["friday"], { STUB_OUT_send: `${f.line}\n${sentLine()}` });
+      expect(alertLine(r)).toEqual(["run: mode=friday alert=no reasons=recipients-store"]);
+    },
+  );
 });

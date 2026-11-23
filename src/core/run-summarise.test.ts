@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { SUMMARISE_SETTINGS_ERE } from "../../deploy/engine-line-fixtures";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -219,6 +220,30 @@ describe("single id", () => {
   });
 });
 
+describe("settings header fault tail", () => {
+  it("a too_new or unreadable store ends the header with the store's own name and code, and still matches the wrapper's ERE", async () => {
+    for (const [store, fault, tail] of [
+      ["too_new", Object.assign(new Error("settings.db is at /srv/x"), { code: "DB_TOO_NEW" }), "Error DB_TOO_NEW"],
+      ["unreadable", Object.assign(new Error("boom /srv/x"), { name: "SqliteError", code: "SQLITE_NOTADB" }), "SqliteError SQLITE_NOTADB"],
+    ] as const) {
+      out.length = 0;
+      addVideo(1);
+      const settings = { model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store, fault } as const;
+      await runSummarise(deps({ settings }), []);
+      expect(out[0]).toMatch(new RegExp(` settings=${store} \\| ${tail}$`));
+      expect(out[0]).toMatch(new RegExp(SUMMARISE_SETTINGS_ERE));
+      expect(out[0]).not.toContain("/srv/x");
+    }
+  });
+
+  it("a store without a fault has no tail", async () => {
+    addVideo(1);
+    const settings = { model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store: "absent" } as const;
+    await runSummarise(deps({ settings }), []);
+    expect(out[0]).toMatch(/ settings=absent$/);
+  });
+});
+
 describe("settings header", () => {
   it("names the stored model, the prompt sources and the store state", async () => {
     addVideo(1);
@@ -271,7 +296,7 @@ describe("defaultRunSummariseDeps reads settings.db of its own root", () => {
     const d = defaultRunSummariseDeps(dir);
     expect(d.settings.store).toBe("unreadable");
     expect(await runSummarise({ ...d, root: dir, out: (l) => out.push(l), err: (l) => err.push(l) }, [])).toBe(0);
-    expect(out[0]).toMatch(/ model=claude-sonnet-5-5 prompt=image\/[0-9a-f]{8} post_prompt=image\/[0-9a-f]{8} settings=unreadable$/);
+    expect(out[0]).toMatch(/ model=claude-sonnet-5-5 prompt=image\/[0-9a-f]{8} post_prompt=image\/[0-9a-f]{8} settings=unreadable \| SqliteError SQLITE_NOTADB$/);
   });
 });
 

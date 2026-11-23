@@ -410,7 +410,7 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toMatch(/[\x00-\x09\x0b-\x1f]/);
     });
 
-    it("caps each line at 300 characters and keeps only the last 20 daily lines", () => {
+    it("caps each line at 300 characters and keeps only the last 30 daily lines", () => {
       stub(
         "journalctl",
         'for i in $(seq 1 40); do echo "run: mode=daily n=$i"; done\necho "run: mode=daily $(printf \'x%.0s\' $(seq 1 400))"',
@@ -418,12 +418,12 @@ describe("ad-ops-root", () => {
       const r = root(["runs"]);
       rmSync(join(stubBin, "journalctl"));
       const runLines = r.out.split("\n").filter((l) => l.startsWith("run: "));
-      expect(runLines).toHaveLength(20);
+      expect(runLines).toHaveLength(30);
       expect(runLines.every((l) => l.length <= 300)).toBe(true);
-      expect(runLines[0]).toBe("run: mode=daily n=22");
+      expect(runLines[0]).toBe("run: mode=daily n=12");
     });
 
-    it("keeps a tail per mode (daily 20, check 14, friday 6, backup 8, alert 6): a busy daily mode does not push the others out", () => {
+    it("keeps a tail per mode (daily 30, check 14, friday 12, backup 8, alert 6): a busy daily mode does not push the others out", () => {
       stub(
         "journalctl",
         [
@@ -440,27 +440,75 @@ describe("ad-ops-root", () => {
       const r = root(["runs"]);
       rmSync(join(stubBin, "journalctl"));
       const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
-      expect([count("daily"), count("check"), count("friday"), count("backup"), count("alert")]).toEqual([20, 14, 6, 8, 6]);
+      expect([count("daily"), count("check"), count("friday"), count("backup"), count("alert")]).toEqual([30, 14, 9, 8, 6]);
       expect(r.out).toContain("run: mode=daily n=30\n");
-      expect(r.out).not.toContain("run: mode=daily n=10\n");
       expect(r.out).toContain("run: mode=backup n=10\n");
-      expect(r.out).not.toContain("run: mode=friday n=1\n");
+      expect(r.out).toContain("run: mode=friday n=1\n");
     });
 
-    it("keeps a manual run line in its own tail of 10 when 25 daily lines follow it", () => {
+    it("keeps daily 30 and friday 12 lines (two Fridays of 6 lines, two days of dailies)", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-run ]; then',
+          '  for i in $(seq 1 40); do echo "run: mode=daily n=$i"; done',
+          '  for i in $(seq 1 15); do echo "run: mode=friday n=$i"; done',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
+      expect([count("daily"), count("friday")]).toEqual([30, 12]);
+      expect(r.out).toContain("run: mode=friday n=15\n");
+      expect(r.out).not.toContain("run: mode=friday n=3\n");
+    });
+
+    it("a burst of client_error lines cannot push the other portal lines out: last 20 others, then last 10 client_error", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  for i in 1 2 3 4 5; do echo "portal: request_error route=render path=/x digest=d$i | TypeError"; done',
+          '  for i in $(seq 1 30); do echo "portal: client_error kind=global route=/ name=Error digest=n$i caller=anon"; done',
+          '  echo "portal: client_error=capped caller=anon"',
+          '  echo "portal: client_error=refused reason=bad_request cause=bad_body caller=anon"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => l.startsWith("portal: "));
+      expect(lines.filter((l) => l.startsWith("portal: request_error"))).toHaveLength(5);
+      const ce = lines.filter((l) => l.startsWith("portal: client_error"));
+      expect(ce).toHaveLength(10);
+      expect(ce.slice(-2)).toEqual(["portal: client_error=capped caller=anon", "portal: client_error=refused reason=bad_request cause=bad_body caller=anon"]);
+      expect(lines.findIndex((l) => l.startsWith("portal: client_error"))).toBeGreaterThan(4);
+    });
+
+    it("an empty portal journal adds no blank line to the split tail", () => {
+      stub("journalctl", ['if [ "$2" = ai-digest-run ]; then', '  echo "run: mode=daily n=1"', "fi"].join("\n"));
+      const r = root(["runs"]);
+      rmSync(join(stubBin, "journalctl"));
+      expect(r.code).toBe(0);
+      expect(r.out).not.toMatch(/\n\n/);
+      expect(r.out.split("\n").slice(0, -1).every((l) => l !== "")).toBe(true);
+    });
+
+    it("keeps a manual run line in its own tail of 10 when 35 daily lines follow it", () => {
       stub(
         "journalctl",
         [
           'if [ "$2" = ai-digest-run ]; then',
           '  echo "run: mode=manual kind=fetch id=1700000000-0123456789abcdef0123456789abcdef refused reason=cooldown"',
-          '  for i in $(seq 1 25); do echo "run: mode=daily n=$i"; done',
+          '  for i in $(seq 1 35); do echo "run: mode=daily n=$i"; done',
           'fi',
         ].join("\n"),
       );
       const r = root(["runs"]);
       rmSync(join(stubBin, "journalctl"));
       expect(r.out).toContain("run: mode=manual kind=fetch id=1700000000-0123456789abcdef0123456789abcdef refused reason=cooldown\n");
-      expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=daily ")).length).toBe(20);
+      expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=daily ")).length).toBe(30);
       const lines = r.out.split("\n");
       expect(lines.findIndex((l) => l.startsWith("run: mode=manual "))).toBeLessThan(lines.findIndex((l) => l.startsWith("run: mode=daily ")));
     });

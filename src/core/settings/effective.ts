@@ -15,6 +15,8 @@ export interface EffectiveSummariseConfig {
   model: string;
   modelSource: "data" | "image";
   store: SettingsStore;
+  /** The store's own fault on `too_new|unreadable` (for the line's ` | Name CODE` tail); absent otherwise. */
+  fault?: unknown;
 }
 
 type Env = Record<string, string | undefined>;
@@ -54,5 +56,6 @@ export function effectiveSummariseConfig(
     model: useStored && state.state === "ok" ? state.model : SUMMARY_MODEL,
     modelSource: useStored ? "data" : "image",
     store: state.state,
+    ...(state.state === "too_new" || state.state === "unreadable" ? { fault: state.fault } : {}),
   };
 }

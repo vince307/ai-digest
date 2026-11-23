@@ -41,6 +41,38 @@ const INTRO: Record<string, string> = {
   "ai-digest-check.service": "Kontrola: digest nie wyszedł, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
 };
 
+/**
+ * Reasons that only advise: the daily run completed and wrote its stamp. Must equal the `only_advisory_reasons` case of
+ * deploy/systemd/ai-digest-run.sh (a test reads the script). Defined here, never in deploy/: the engine image ships no
+ * deploy/ directory, so a runtime import of it would break this mail.
+ */
+export const ADVISORY_REASONS = ["settings-store", "pull-stamp"] as const;
+/** The wrapper's daily alert line, the only source of the daily subject's tokens. */
+export const DAILY_ALERT_LINE_RE = /^run: mode=daily alert=yes reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*)$/;
+/** The wrapper's Friday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
+export const FRIDAY_REASONS_LINE_RE = /^run: mode=friday alert=(?:yes|no)(?: reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*))?$/;
+
+const ADVISORY_SENTENCE: Record<string, string> = {
+  "settings-store":
+    "summarise użył promptu i modelu z obrazu, bo root/data/settings.db jest nieczytelny albo nowszy niż kod; przyczyna na końcu nagłówka `summarise:` (` | Name CODE`).",
+  "pull-stamp": "Urządzenie domowe nie pobrało kopii od ponad 30 h (linia `run: mode=daily pull_ok=`); runbook § 17.",
+};
+const FRIDAY_SENTENCE: Record<string, string> = {
+  "recipients-store":
+    "send wysłał digest na MAIL_TO, bo zapisana lista adresów jest nieczytelna — przyczyna na końcu linii `send: recipients=`.",
+  "recipients-rejected": "Serwer odrzucił adres tygodnia wysłanego (`rejected=<n>` na końcu linii `sent`).",
+};
+const ADVISORY_INTRO = "Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.";
+
+/** Tokens of the LAST line matching `re` (empty when none). */
+function lastTokens(lines: string[], re: RegExp): string[] {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = re.exec(lines[i]!);
+    if (m) return m[1] ? m[1].split(",") : [];
+  }
+  return [];
+}
+
 function parseArgs(args: string[]): { unit: string; status: string } | undefined {
   if (args.length !== 4) return undefined;
   const map = new Map<string, string>();
@@ -84,6 +116,7 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
     let lines = (raw === "" ? [] : raw.split("\n")).map((l) =>
       l.length > MAX_LINE_CHARS ? `${l.slice(0, MAX_LINE_CHARS)} … (obcięto ${l.length - MAX_LINE_CHARS} znaków)` : l,
     );
+    const allLines = lines;
     const head: string[] = [];
     let cut = 0;
     if (lines.length > MAX_LINES) {
@@ -96,12 +129,22 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
       lines.length === 0
         ? "(brak wpisów w dzienniku)"
         : [...head, ...(cut > 0 ? [`(pominięto ${cut} wcześniejszych linii dziennika)`] : []), ...lines].join("\n");
-    const intro = INTRO[parsed.unit] ?? `Jednostka ${parsed.unit} zakończyła się błędem.`;
-    const subject = redact(
+    let intro = INTRO[parsed.unit] ?? `Jednostka ${parsed.unit} zakończyła się błędem.`;
+    let subject =
       parsed.unit === "ai-digest-check.service"
         ? `AI Digest — alarm kontroli (exit ${parsed.status})`
-        : `AI Digest — błąd: ${parsed.unit} (exit ${parsed.status})`,
-    );
+        : `AI Digest — błąd: ${parsed.unit} (exit ${parsed.status})`;
+    if (parsed.unit === "ai-digest-daily.service" && parsed.status === "2") {
+      const tokens = lastTokens(allLines, DAILY_ALERT_LINE_RE);
+      if (tokens.length > 0 && tokens.every((t) => (ADVISORY_REASONS as readonly string[]).includes(t))) {
+        subject = `AI Digest — ostrzeżenie: ${tokens.join(", ")} (dzienny run wykonany)`;
+        intro = [ADVISORY_INTRO, ...tokens.map((t) => ADVISORY_SENTENCE[t]!)].join(" ");
+      }
+    } else if (parsed.unit === "ai-digest-friday.service") {
+      const known = lastTokens(allLines, FRIDAY_REASONS_LINE_RE).filter((t) => t in FRIDAY_SENTENCE);
+      if (known.length > 0) intro = [intro, ...known.map((t) => FRIDAY_SENTENCE[t]!)].join(" ");
+    }
+    subject = redact(subject);
     const text = `${intro}\n\n${journal}\n`;
     const html = `<p>${escapeHtml(intro)}</p>\n<pre>${escapeHtml(journal)}</pre>\n`;
     await deps.transport(config).sendMail({ from: config.from, to: config.to, subject, text, html });
