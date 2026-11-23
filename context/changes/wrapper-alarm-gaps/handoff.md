@@ -1,18 +1,19 @@
 # Handoff — `wrapper-alarm-gaps` (slice fix:wrapper-alarm-gaps, non-roadmap)
 
-Written by the `/10x-new` step of run `2026-11-23-audit-fixes-2`: the change folder exists with `change.md`
-(status `new`), the 16 contract findings checked against the repo at `a3d0cd7`. The next agent must not get wrong:
-audit ids repeat across reports — always cite them with the report date ((11-18) or (11-23e)), and every line change
-keeps fixed words, counts, positions and ` | Name CODE` only, never an address or a message.
+Written by the `/10x-research` step of run `2026-11-23-audit-fixes-2`: `research.md` settles a mechanism for all 16
+findings and proposes six coarse phases; `change.md` is `preparing`. The next agent must not get wrong: OB-213's new
+Friday reason only mails if `mode_friday` raises `WORST` to at least 1 whenever `RUN_REASONS` is non-empty (an old
+image's `send` exits 0), and every new `sent`-line field goes between `response="…"` and ` rejected=<n>` so
+`SENT_REJECTED_ERE` still matches. Cite audit ids with their date ((11-18), (11-23e)).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/wrapper-alarm-gaps`, cut from `main` at `a3d0cd7` |
-| Commits | one: `docs(wrapper-alarm-gaps): change identity (autonomous run)` |
+| Commits | two: `docs(wrapper-alarm-gaps): change identity (autonomous run)`, `docs(wrapper-alarm-gaps): research` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by the research skill's `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | none yet (no `plan.md`) |
 | Working tree | clean after the commit |
 
@@ -20,7 +21,8 @@ keeps fixed words, counts, positions and ` | Name CODE` only, never an address o
 
 | Path | What it is |
 |---|---|
-| `context/changes/wrapper-alarm-gaps/change.md` | identity, verbatim source, finding table (16 in scope, 0 fixed, 0 dropped), migration (none expected), `deploy/` (yes, reinstall after deploy), DESIGN-GAP proposals, follow-up scan, target, phase cut, autonomous decisions |
+| `context/changes/wrapper-alarm-gaps/research.md` | source-backed findings per audit id, marker placement, OB-213 rule, field orders, image impact, fixtures pattern, proposed phases P1–P6 |
+| `context/changes/wrapper-alarm-gaps/change.md` | frontmatter only: `status: new → preparing`, `updated` |
 | `context/changes/wrapper-alarm-gaps/handoff.md` | this file |
 
 ## 3. Verification
@@ -28,29 +30,32 @@ keeps fixed words, counts, positions and ` | Name CODE` only, never an address o
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/wrapper-alarm-gaps` |
-| finding re-check | read in this step: `deploy/systemd/ai-digest-run.sh` (`daily_alerts`, `friday_alerts`, `mode_daily`, `mode_friday`, `manual_path_line`, `mode_check`, `deploy_line`), `deploy/ops/ad-ops-root` `cmd_runs`, `deploy/home/ai-digest-pull.sh` ack, `src/core/run-send.ts`, `src/core/run-notify-failure.ts`, `src/core/settings/{effective,recipients,test-mail}.ts`, `src/core/portal/log.ts` `describeDbError`, `deploy/README.md` Adresy digestu paragraph |
+| sources read | `deploy/systemd/ai-digest-run.sh` (`record_run`, `step`, `daily_alerts`, `friday_alerts`, `only_advisory_reasons`, `mode_daily`, `mode_friday`, `mode_check`, `stamp_line`, `deploy_line`, `manual_path_line`, `mode_manual`, `mode_alert`, `alert_container`), `deploy/ops/ad-ops-root` `cmd_runs`, `deploy/engine-line-fixtures.ts`, systemd timer/path/service units, `Dockerfile`, `.dockerignore`, `src/core/{run-send,run-test-mail,run-notify-failure,run-summarise,run-record-run,cli}.ts`, `src/core/settings/{recipients,test-mail,effective}.ts`, `src/core/db/settings.ts`, `src/core/portal/log.ts`, `src/lib/client-error.ts` `NAME` |
+| `metadata-guard.mjs inspect` / `mark-researched` | ok, `changed: true` |
 | Gate | not run (docs-only step; no code changed) |
 
 ## 4. Next command
 
-`/10x-research wrapper-alarm-gaps`
+`/10x-plan wrapper-alarm-gaps`
 
 ## 5. Open
 
-- Research items (from `change.md`): how the wrapper knows a list is stored without opening `settings.db` (OB-213); the configured-store marker (OB-219); orphan threshold while active vs the check's lock (OB-220); field order on `send: … sent` for `rejected_idx=`/`list_missed=` vs the `friday_alerts` regex (OB-214, OB-222); `settings_retry=` position vs the `settings=` grep and `settingsFaultTail` (OB-225); repeat reader for `settings-store` (OB-235); `run:` code copy vs `cmd_runs` pass-through (OB-238); cause-walk bound (OB-241); alert container access to `settings.db` (OB-230); server-side backup freshness in daily (OB-228).
-- DESIGN-GAP proposals (mail sentences, `src/core/run-notify-failure.ts` `FRIDAY_SENTENCE`, `ADVISORY_SENTENCE`, `INTRO`): six listed in `change.md` § New user-facing Polish sentences; each becomes a `[human]` row in the plan.
+- Plan decisions listed in `research.md` § Open Questions: token names and the advisory set (`settings-lost`, `systemctl-unknown`, `backup-stamp` advisory; `recipients-ignored`, `settings-store-repeat` alarming), optional retry count on `send: recipients=`.
+- Advisory parity: `only_advisory_reasons` in `ai-digest-run.sh` and `ADVISORY_REASONS` in `src/core/run-notify-failure.ts` must change in the same phase (test "the bash advisory set equals ADVISORY_REASONS").
+- Image: core phases change the image but need no `Dockerfile`/`.dockerignore` edit as long as new grammar extends `deploy/engine-line-fixtures.ts` (a NEW `deploy/*-fixtures.ts` imported by a `src/core` test needs a `COPY` in the `portal-build` stage and a `!deploy/<file>` whitelist line). impl-review builds the image and runs `scripts/image-smoke.sh` (binding lesson).
+- OB-230 needs `alert_container` to mount `$APP_DIR/root:/srv/ai-digest` read-write (WAL; a `:ro` mount would mask nothing).
+- DESIGN-GAP proposals (six mail sentences in `change.md`) become `[human]` rows in the plan; already-accepted copy stays.
 - Post-ship: Claude reinstalls `deploy/` after the verified deploy, never Friday 05:00–09:15 Warsaw.
-- Follow-ups: engine-store-faults „OB-221 escalation half” (= OB-235) and „`alert=no reasons=recipients-store`” (via OB-243) fire here; others recorded in `change.md` as not fired or deferred.
-- No lessons file exists in `context/foundation/`.
+- No lessons file in `context/foundation/`.
 
 ## 6. Autonomous decisions
 
 | # | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|
-| 1 | Next step `/10x-research` | `/10x-plan` (skill default), `/10x-frame` | step prompt fixes it; mechanism choices need proof against the wrapper greps | none: fixed by the run |
-| 2 | Skip roadmap edits | roadmap lookup | non-roadmap fix; step prompt | owner turning it into a roadmap slice |
-| 3 | OB-213 (11-18) in scope (recipients half) | „already fixed” by `older-image` | that alarm names the image, not the narrowed recipients | research showing the Friday run alarms on an older image itself |
-| 4 | OB-228 (11-18) server side | Pi script change | Pi change needs a manual device copy | server signal unable to tell a stall from a normal night |
-| 5 | Markers as wrapper files, no migration | schema in `settings.db`/`runs.db` | previous-image tolerance; stamps already exist | a cheap existing `runs.db` reader (still no migration) |
-| 6 | Per-step env files (automatic-friday-run 13(d)) deferred | in scope | not an alarm gap | it rides on an edited `step` line at no extra risk |
-| 7 | Mail sentences as DESIGN-GAP proposals | final copy | contract: new user-facing sentences need the owner | owner pre-accepting wording |
+| 1 | Markers (OB-219 `settings-configured`, OB-213 `recipients-configured`, OB-235 `settings-store-since`) as wrapper stamp files under `$APP_DIR` | `runs.db` N-of-7 reader; columns in `settings.db` | `mode_check` has no `runs.db` reader (only `record_run` writes); a reader is a new CLI command plus a container inside the 600 s check budget; stamps follow `last-record-failed` and survive a lost `data/` | an existing cheap `runs.db` read command appearing in the engine |
+| 2 | OB-213: marker or `root/data/settings.db` presence + `sent` line + no `^send: recipients=` line → `recipients-ignored`, and raise `WORST` on any Friday reason | detecting pre-S-09 by sha; relying on `older-image` | wrapper survives rollbacks; the check runs after the send and names only the image; without raising `WORST` the reason mails nothing | owner preferring a sha list of pre-S-09 images |
+| 3 | OB-238 via wrapper `run:` lines `settings_fault=`/`store_fault=` | `cmd_runs` passing `summarise:`/`send:` heads | no `ad-ops-root` change; reasons lines are `$`-anchored for the mail parser | owner wanting the raw engine lines in `ssh ad-ops runs` |
+| 4 | OB-220 orphan threshold 1800 s while active | 60 s everywhere | a running manual service (`TimeoutStartSec=25min`) legitimately delays a second request; the check's lock does not | a manual service timeout change |
+| 5 | OB-228 daily reads `last-backup-ok` (30 h, advisory) | Pi script change | server stamp distinguishes a stall (backup 03:30, daily 05:00); no device copy | backup schedule moving after the daily run |
+| 6 | Research step used no sub-agents | 2–4 parallel workers (skill default) | the questions converge on two files (wrapper, core recipients/settings); local reading kept anchors exact | a wider scope |
+| 7 | Research anchors use symbols, not `file:line` | skill's `file:line` format | run contract hard rule | none |
