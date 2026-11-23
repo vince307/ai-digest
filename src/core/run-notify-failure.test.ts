@@ -465,6 +465,15 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(FRIDAY_REASONS_LINE_RE.test("run: mode=friday alert=maybe")).toBe(false);
   });
 
+  it("settings-lost is advisory: warning subject and its own sentence", async () => {
+    expect(ADVISORY_REASONS).toContain("settings-lost");
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("settings-lost"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: settings-lost (dzienny run wykonany)");
+    expect(m.text).toContain("settings-configured");
+  });
+
   it("the bash advisory set equals ADVISORY_REASONS (the row reads the real script)", () => {
     const script = readFileSync(join(REPO, "deploy/systemd/ai-digest-run.sh"), "utf8");
     const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\s*\n\s*([a-z0-9 |-]+?)\) ;;/.exec(script);

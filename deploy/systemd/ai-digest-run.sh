@@ -460,7 +460,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | pull-stamp) ;;
+      settings-store | pull-stamp | settings-lost) ;;
       *) return 1 ;;
     esac
   done
@@ -471,6 +471,57 @@ add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
 }
 
+# write_stamp <file>: the epoch of now, mode 600, tmp + mv (a symlink at <file> is replaced, never followed).
+write_stamp() {
+  local tmp
+  tmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || return 0
+  if printf '%s\n' "$(date +%s)" >"$tmp"; then
+    mv -f "$tmp" "$1" || rm -f "$tmp"
+  else
+    rm -f "$tmp"
+  fi
+}
+
+# settings_alerts: reads the captured `summarise:` header (fixed allow-list grep, one word) and adds the reasons:
+#   settings-store  the word is anything but ok|absent (an unknown future word included)
+#   settings-lost   `absent` although a header once said `ok` (marker settings-configured): the store disappeared
+# Stamps ($APP_DIR, mode 600): settings-configured (written on `ok`, never removed here) and settings-store-since (epoch of
+# the first night of a bad run, removed on a night that says ok|absent without either reason; a night with no header, an
+# older image, leaves it alone). `run: mode=daily settings_fault=<code|name|none>` carries the store's own fault.
+settings_alerts() {
+  local hdr word tail="" configured="$APP_DIR/settings-configured" since="$APP_DIR/settings-store-since" bad=""
+  hdr="$(grep -E '^summarise: .* settings=([a-z_]{1,20})( |$)' "$OUT_FILE" | head -n 1 || true)"
+  [[ -n "$hdr" ]] || return 0
+  [[ "$hdr" =~ ^summarise:\ .*\ settings=([a-z_]{1,20})(\ |$) ]] || return 0
+  word="${BASH_REMATCH[1]}"
+  case "$word" in
+    ok)
+      write_stamp "$configured"
+      ;;
+    absent)
+      if [[ -f "$configured" && ! -L "$configured" ]]; then
+        add_reason settings-lost
+        bad=1
+      fi
+      ;;
+    *)
+      add_reason settings-store
+      bad=1
+      tail="${hdr##* | }"
+      if [[ "$hdr" == *" | "* && "$tail" =~ ^[A-Za-z][A-Za-z0-9_]{0,40}(\ [A-Z][A-Z0-9_]{0,40})?$ ]]; then
+        echo "run: mode=daily settings_fault=${tail##* }"
+      else
+        echo "run: mode=daily settings_fault=none"
+      fi
+      ;;
+  esac
+  if [[ -n "$bad" ]]; then
+    if [[ ! -e "$since" || -L "$since" ]]; then write_stamp "$since"; fi
+  else
+    rm -f "$since"
+  fi
+}
+
 # daily_alerts <step> <rc>: appends alert reasons from the exit code and the captured output (fixed greps only).
 daily_alerts() {
   local name="$1" rc="$2"
@@ -478,13 +529,12 @@ daily_alerts() {
     add_reason check-mail
     return 0
   fi
+  # The settings store word (allow-list: anything but ok|absent is a fallback worth a look), read before the exit-code
+  # returns so a crash after the header still reports it.
+  [[ "$name" == summarise ]] && settings_alerts
   if ((rc >= 2)); then
     add_reason "$name-exit$rc"
     return 0
-  fi
-  # The settings store fell back to the image prompt/model: found before the rc-1 early return (exit 0 or 1).
-  if [[ "$name" == summarise ]] && grep -qE '^summarise: .* settings=(too_new|unreadable)( |$)' "$OUT_FILE"; then
-    add_reason settings-store
   fi
   ((rc == 1)) || return 0
   case "$name" in
@@ -1147,6 +1197,10 @@ mode_check() {
     else
       echo "run: mode=check backup=not-enabled"
     fi
+  fi
+  # OB-235: a store fault that outlasts 72 h (three nights) alarms; no stamp, no line.
+  if [[ -e "$APP_DIR/settings-store-since" || -L "$APP_DIR/settings-store-since" ]]; then
+    stamp_line "$APP_DIR/settings-store-since" settings_store_since 72 0 || check_fail settings-store-repeat
   fi
   manual_path_line || check_fail manual-path
   portal_line || check_fail portal

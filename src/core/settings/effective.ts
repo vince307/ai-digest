@@ -17,10 +17,13 @@ export interface EffectiveSummariseConfig {
   store: SettingsStore;
   /** The store's own fault on `too_new|unreadable` (for the line's ` | Name CODE` tail); absent otherwise. */
   fault?: unknown;
+  /** How many BUSY re-reads were done (0 when the first read answered); the header's ` settings_retry=`. */
+  retries: number;
 }
 
 type Env = Record<string, string | undefined>;
 
+// Worst case 3 reads x busy_timeout 5 s = about 15 s before the night falls back to the image prompt and model.
 const BUSY_RETRIES = 2;
 
 function isBusy(state: SettingsState): boolean {
@@ -48,7 +51,8 @@ export function effectiveSummariseConfig(
   const read = deps.read ?? readSettingsState;
   let state = read(env);
   // A transient lock must not degrade the night's prompt and model: at most 2 extra reads, no sleep.
-  for (let extra = 0; extra < BUSY_RETRIES && isBusy(state); extra++) state = read(env);
+  let retries = 0;
+  for (; retries < BUSY_RETRIES && isBusy(state); retries++) state = read(env);
   const useStored = state.state === "ok" && isSummaryModel(state.model) && state.modelSource === "data";
   return {
     prompt: promptOf(state, "summarise"),
@@ -56,6 +60,7 @@ export function effectiveSummariseConfig(
     model: useStored && state.state === "ok" ? state.model : SUMMARY_MODEL,
     modelSource: useStored ? "data" : "image",
     store: state.state,
+    retries,
     ...(state.state === "too_new" || state.state === "unreadable" ? { fault: state.fault } : {}),
   };
 }

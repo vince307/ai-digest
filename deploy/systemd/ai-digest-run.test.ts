@@ -33,6 +33,8 @@ import {
   truncationLine,
 } from "../manual-fixtures";
 import {
+  ADVISORY_REASONS,
+  DAILY_ALERT_LINE_RE,
   FRIDAY_REASONS_LINE_RE,
   NEW_IMAGE_LINES,
   OLD_IMAGE_LINES,
@@ -43,7 +45,9 @@ import {
   NO_ROOT_SEND_LINE,
   SENT_REJECTED_ERE,
   SENT_REJECTED_ERE_PREVIOUS,
-  SUMMARISE_SETTINGS_ERE,
+  SUMMARISE_SETTINGS_ERE_PREVIOUS,
+  SUMMARISE_SETTINGS_WORD_ERE,
+  SETTINGS_HEADERS,
 } from "../engine-line-fixtures";
 import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
@@ -2861,7 +2865,7 @@ describe("ai-digest-run: engine line seam (fault tails)", () => {
 
   it("the script spells both EREs exactly as the fixtures do", () => {
     const script = readFileSync(WRAPPER, "utf8");
-    expect(script).toContain(`grep -qE '${SUMMARISE_SETTINGS_ERE}'`);
+    expect(script).toContain(SUMMARISE_SETTINGS_WORD_ERE);
     expect(script).toContain(`grep -qE '${RECIPIENTS_STORE_ERE}'`);
   });
 
@@ -3048,5 +3052,129 @@ describe("ai-digest-run friday: Phase 2 alarms (OB-213, OB-214, OB-222, OB-243, 
     });
     const runLines = r.out.split("\n").filter((l) => l.startsWith("run: ")).join("\n");
     expect(runLines + (r.record ?? "")).not.toContain("leak.invalid");
+  });
+});
+
+describe("ai-digest-run daily: Phase 3 settings-store alarms (OB-219, OB-225, OB-226, OB-235, OB-238)", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const HEAD = "summarise: 3 waiting model=m prompt=image/abcd1234 post_prompt=image/abcd1234";
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const reasonsOf = (r: ReturnType<typeof wrap>) => /alert=yes reasons=(\S+)/.exec(alertLine(r))?.[1] ?? "";
+  const night = (exit: string, header: string, epoch = NOW) => ({ STUB_EPOCH: String(epoch), STUB_EXIT_summarise: exit, STUB_OUT_summarise: `${header}\n` });
+  const configured = () => join(appDir, "settings-configured");
+  const since = () => join(appDir, "settings-store-since");
+  const stampFile = () => join(appDir, "last-daily-ok");
+  const faultLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").filter((l) => l.startsWith("run: mode=daily settings_fault="));
+
+  it("an unknown store word alarms settings-store (allow-list), exit 2", () => {
+    const r = wrap(["daily"], night("0", `${HEAD} settings=weird`));
+    expect(reasonsOf(r)).toBe("settings-store");
+    expect(r.code).toBe(2);
+  });
+
+  it("summarise exit 2 after a settings=unreadable header: both reasons (the grep runs before the rc>=2 return)", () => {
+    const r = wrap(["daily"], night("2", `${HEAD} settings=unreadable | SqliteError SQLITE_NOTADB`));
+    expect(reasonsOf(r)).toBe("settings-store,summarise-exit2");
+    expect(faultLine(r)).toEqual(["run: mode=daily settings_fault=SQLITE_NOTADB"]);
+  });
+
+  it("settings=ok writes the configured marker (mode 600, an epoch) and is quiet", () => {
+    const r = wrap(["daily"], night("0", `${HEAD} settings=ok`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(readFileSync(configured(), "utf8")).toBe(`${NOW}\n`);
+    expect(statSync(configured()).mode & 0o777).toBe(0o600);
+  });
+
+  it("settings=absent after a configured store: settings-lost, advisory (stamp written), exit 2", () => {
+    writeFileSync(configured(), `${NOW - 5 * HOUR}\n`, { mode: 0o600 });
+    const r = wrap(["daily"], night("0", `${HEAD} settings=absent`));
+    expect(reasonsOf(r)).toBe("settings-lost");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(true);
+    expect(existsSync(since())).toBe(true);
+  });
+
+  it("settings=absent without the marker is quiet and leaves no since-stamp", () => {
+    const r = wrap(["daily"], night("0", `${HEAD} settings=absent`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(existsSync(since())).toBe(false);
+  });
+
+  it.each([
+    ["code present", "SqliteError SQLITE_NOTADB", "SQLITE_NOTADB"],
+    ["name only", "Error", "Error"],
+    ["free text is not a tail", "boom at /srv/x secret", "none"],
+  ])("settings_fault=%s", (_n, tail, word) => {
+    const r = wrap(["daily"], night("0", `${HEAD} settings=unreadable | ${tail}`));
+    expect(faultLine(r)).toEqual([`run: mode=daily settings_fault=${word}`]);
+    expect(r.out.split("\n").filter((l) => l.startsWith("run: ") && l.includes("/srv/x"))).toEqual([]);
+    expect(r.record ?? "").not.toContain("/srv/x");
+  });
+
+  it("no tail at all prints settings_fault=none; a quiet night prints no fault line", () => {
+    expect(faultLine(wrap(["daily"], night("0", `${HEAD} settings=too_new`)))).toEqual(["run: mode=daily settings_fault=none"]);
+    expect(faultLine(wrap(["daily"], night("0", `${HEAD} settings=ok`)))).toEqual([]);
+  });
+
+  it("since-stamp: written on the first bad night, kept on the second, removed on a clean night, untouched without a header", () => {
+    wrap(["daily"], night("0", `${HEAD} settings=unreadable`, NOW));
+    expect(readFileSync(since(), "utf8")).toBe(`${NOW}\n`);
+    wrap(["daily"], night("0", `${HEAD} settings=unreadable`, NOW + 24 * HOUR));
+    expect(readFileSync(since(), "utf8")).toBe(`${NOW}\n`);
+    wrap(["daily"], night("0", HEAD, NOW + 48 * HOUR));
+    expect(existsSync(since())).toBe(true);
+    wrap(["daily"], night("0", `${HEAD} settings=ok`, NOW + 72 * HOUR));
+    expect(existsSync(since())).toBe(false);
+  });
+
+  describe("check: settings-store-repeat", () => {
+    const checkReasons = (r: ReturnType<typeof wrap>) => /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+    const prep = (ageH: number | null) => {
+      writeFileSync(stampFile(), `${NOW - HOUR}\n`, { mode: 0o600 });
+      if (ageH !== null) writeFileSync(since(), `${NOW - ageH * HOUR}\n`, { mode: 0o600 });
+    };
+    it("80 h old alarms, 20 h old does not, absent prints no line", () => {
+      prep(80);
+      const a = wrap(["check"], { STUB_EPOCH: String(NOW) });
+      expect(a.out).toContain("run: mode=check settings_store_since=80h stale\n");
+      expect(checkReasons(a)).toContain("settings-store-repeat");
+      rmSync(since());
+      prep(20);
+      const b = wrap(["check"], { STUB_EPOCH: String(NOW) });
+      expect(b.out).toContain("run: mode=check settings_store_since=20h\n");
+      expect(checkReasons(b)).not.toContain("settings-store-repeat");
+      rmSync(since());
+      const c = wrap(["check"], { STUB_EPOCH: String(NOW) });
+      expect(c.out).not.toContain("settings_store_since");
+      expect(checkReasons(c)).not.toContain("settings-store-repeat");
+    });
+  });
+
+  describe("rollback safety (image x wrapper)", () => {
+    it("the new image's retry header matches the previous wrapper's ERE and the new word ERE", () => {
+      expect(SETTINGS_HEADERS.retry).toMatch(new RegExp(SUMMARISE_SETTINGS_ERE_PREVIOUS));
+      expect(SETTINGS_HEADERS.retry).toMatch(new RegExp(SUMMARISE_SETTINGS_WORD_ERE));
+    });
+    it.each(OLD_IMAGE_LINES.filter((f) => f.kind === "summarise"))("previous image line %# gives settings-store under the new wrapper", (f) => {
+      expect(reasonsOf(wrap(["daily"], night("0", f.line)))).toBe("settings-store");
+    });
+    it("a pre-S-07 header (no settings=) adds nothing", () => {
+      const r = wrap(["daily"], night("0", SETTINGS_HEADERS.none));
+      expect(alertLine(r)).toBe("run: mode=daily alert=no");
+      expect(existsSync(configured())).toBe(false);
+    });
+    it.each(NEW_IMAGE_LINES.filter((f) => f.kind === "summarise"))("new image line %# gives settings-store and a fault line", (f) => {
+      const r = wrap(["daily"], night("0", f.line));
+      expect(reasonsOf(r)).toBe("settings-store");
+      expect(faultLine(r)).toHaveLength(1);
+      expect(DAILY_ALERT_LINE_RE.test(alertLine(r))).toBe(true);
+    });
+    it("settings-lost alone gets the advisory subject path (line matches DAILY_ALERT_LINE_RE, token in the advisory set)", () => {
+      writeFileSync(configured(), `${NOW}\n`, { mode: 0o600 });
+      const r = wrap(["daily"], night("0", SETTINGS_HEADERS.absent));
+      expect(DAILY_ALERT_LINE_RE.test(alertLine(r))).toBe(true);
+      expect(ADVISORY_REASONS).toContain("settings-lost");
+    });
   });
 });

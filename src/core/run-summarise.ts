@@ -28,7 +28,7 @@ export interface RunSummariseDeps {
   /** Writes one call row; tests inject a faulty one. Defaults to the `usage.db` store under `root`. */
   recordUsage?: (row: CallRow, now: Date) => void;
   /** Where the prompts and the model came from (the `summarise:` header words). */
-  settings: { model: string; promptSource: "data" | "image"; postPromptSource: "data" | "image"; store: SettingsStore; fault?: unknown };
+  settings: { model: string; promptSource: "data" | "image"; postPromptSource: "data" | "image"; store: SettingsStore; fault?: unknown; retries?: number };
   out: (line: string) => void;
   err: (line: string) => void;
 }
@@ -47,7 +47,7 @@ export function defaultRunSummariseDeps(root: string): RunSummariseDeps {
     summarise: createAgentSummariser({ query, prompt, model }),
     postPrompt,
     summarisePost: createAgentSummariser({ query, prompt: postPrompt, model }),
-    settings: { model, promptSource: prompt.source, postPromptSource: postPrompt.source, store: effective.store, ...(effective.fault === undefined ? {} : { fault: effective.fault }) },
+    settings: { model, promptSource: prompt.source, postPromptSource: postPrompt.source, store: effective.store, retries: effective.retries, ...(effective.fault === undefined ? {} : { fault: effective.fault }) },
     out: (line) => console.log(line),
     err: (line) => console.error(line),
   };
@@ -181,7 +181,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       `summarise: ${waitingVideos.length} videos waiting no_transcript=${store.countNoTranscript()} exhausted=${store.countExhausted()} ` +
         `posts_waiting=${waitingPosts.length} posts_exhausted=${store.countPostsExhausted()} ` +
         `model=${deps.settings.model} prompt=${deps.settings.promptSource}/${deps.prompt.sha256.slice(0, 8)} ` +
-        `post_prompt=${deps.settings.postPromptSource}/${deps.postPrompt.sha256.slice(0, 8)} settings=${deps.settings.store}${settingsFaultTail(deps.settings)}`,
+        `post_prompt=${deps.settings.postPromptSource}/${deps.postPrompt.sha256.slice(0, 8)}${(deps.settings.retries ?? 0) > 0 ? ` settings_retry=${deps.settings.retries}` : ""} settings=${deps.settings.store}${settingsFaultTail(deps.settings)}`,
     );
     if (waiting.length === 0) {
       deps.out("No videos waiting for a summary");
