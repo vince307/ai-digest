@@ -1,76 +1,72 @@
 # Handoff — `portal-client-errors` (slice fix:portal-client-errors, non-roadmap)
 
-Written by the `/10x-plan-review` step of run `2026-11-23-audit-fixes`: the review found 1 critical, 5 warnings and 3
-observations, all fixed in `plan.md`; verdict PROCEED, `change.md` is `plan_reviewed`. The next agent must not get wrong:
-`guardAction` calls `unstable_rethrow` (from `next/navigation`) first in every catch — `confirmLogin` ends in `redirect()`,
-which rejects the client action promise — and the crash probe switches only on `crashMode(env, header)`, which is null
-unless `crashAccepted` holds (inertness rows in row 2.1 are part of Phase 2, not Phase 1).
+Written by the `/10x-tdd` Phase 1 step of run `2026-11-23-audit-fixes`: the client error channel is committed (`e7f10df`).
+The next agent must not get wrong: `guardAction` calls `unstable_rethrow` (from `next/navigation`) first in every catch
+(`confirmLogin` ends in `redirect()`), and the crash probe switches only on `crashMode(env, header)`, null unless
+`crashAccepted` holds (inertness rows are Phase 2, row 2.1).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-client-errors`, cut from `main` at `4d3af82` |
-| Commits | 4 on this branch after this step: change identity, research, plan, `docs(portal-client-errors): plan review` |
+| Commits | 5 + this handoff: identity, research, plan, plan review, `e7f10df` feat(p1), then a docs commit with this handoff and the ticks |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 38 (unchanged count; rows 2.1, 2.3, 3.2, 3.7, 5.5 reworded by the review) |
-| Working tree | clean after the commit (four files staged by path) |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`; rows 1.1–1.4 ticked, 1.5 and 1.6 are `[reviewer]`) |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-client-errors/reviews/plan-review.md` | the review report (F1–F9, all FIXED), ends `VERDICT: PROCEED — …` |
-| `context/changes/portal-client-errors/plan.md` | review fixes: `unstable_rethrow`, probe in its own Suspense + `crashMode`, inertness and env-name scan rows, generic-form `useActionState` scan, share-composer `reportActionFailure`, `ConfirmDelete` runs `callGuarded`, route check order, null-`error` window events skipped, follow-up dispositions, row 5.5 „Wyloguj” |
-| `context/changes/portal-client-errors/change.md` | frontmatter `status: planned → plan_reviewed` |
-| `context/changes/portal-client-errors/handoff.md` | this file |
+| `src/lib/client-error.ts` (+ test) | `CLIENT_ERROR_KINDS`, `ROUTE_PATTERNS`, `NAME`, `DIGEST`, `STREAM_REASON`, `routePattern`, `errorName`, `errorDigest`, `reportClientError` (per-load dedup, 10 sends, never rejects) |
+| `src/core/portal/client-error.ts` (+ test) | `acceptClientError(body, caller, deps)`, `resetClientErrorLimits`; windows 10 min, anon 20 / owner 60; lines `client_error kind=… route=… name=… digest=… caller=…[ reason=…]`, `client_error=refused …`, `client_error=capped caller=…` |
+| `src/app/api/client-error/route.ts` (+ test) | `POST`: 415 / 413 / invalid JSON 400 before the session read; caller from `readSessionCookie` + `hasSession`; empty bodies, `no-store` |
+| `src/core/portal/gate.ts` (+ test), `src/proxy.ts` | `clientErrorOpen(pathname, method)`; proxy passes it before the `/api` 401 |
+| `src/core/portal/log.ts`, `src/core/portal/request-error.ts` | `NAME` / `DIGEST` now imported from `src/lib/client-error.ts` (one definition each) |
+| `deploy/ops/ad-ops-root`, `deploy/ops/ad-ops.test.ts` | `client_error` in the `cmd_runs` portal head list; keep and cut rows |
+| `context/changes/portal-client-errors/plan.md` | rows 1.1–1.4 ticked with ` — e7f10df` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/portal-client-errors` |
-| `ls -l` of 17 plan paths; new paths absent | all present / `src/instrumentation-client.ts`, `src/app/api/client-error/` absent as expected |
-| `grep` `navigation.d.ts` | exports `unstable_isUnrecognizedActionError` and `unstable_rethrow` (Next 16.4.6) |
-| read `server-action-reducer.js` | `x-nextjs-action-not-found: 1` → `UnrecognizedActionError`; a redirect rejects the action promise |
-| `grep useActionState src/app src/components` | 11 calls in the 9 named files, 10 in generic form (→ F4) |
-| `grep` `cmd_runs` head in `deploy/ops/ad-ops-root` | no `client_error`; `run_active=` present (OB-119 2026-11-16 met) |
-| `grep -c '^- \[ \]' plan.md` / `grep -c '^Driver: '` | 38 / 6 |
-| lint / typecheck / unit / build / smoke / e2e | **not run**: docs step (step prompt forbids builds, servers and suites); baseline in the contract: unit 172 files / 3226 tests, e2e 101 passed at `4d3af82` |
+| RED (stubs exporting wrong values) | `AssertionError: expected [] to deeply equal [ 'boundary', 'global', … ]` (words), `expected 500 to be 204` (validator), `expected [] to deeply equal [ …(4) ]` (cmd_runs); 35 failures before implementation |
+| `pnpm lint && pnpm format:check` | OK (prettier fixed two new test files) |
+| `next typegen && tsc --noEmit` | OK |
+| `vitest run --passWithNoTests` | 175 files / 3271 tests (baseline 172 / 3226, +3 files, +45 tests) |
+| `pnpm build`; `scripts/portal-local.sh smoke 3100` | OK; `portal-local: ok` |
+| `pnpm exec playwright test` | 101 passed (baseline 101); ports 3100/3102/3103 free after |
+| Break (a) `!ROUTES.has(route)` → `false` | red: `refuses planted route with 400…` got 204; restored |
+| Break (b) anon cap 20 → 9999 | red: `caps anon at 20…` expected 429 got 204; restored |
+| Break (c) `clientErrorOpen` without the method check | red: `keeps the gate for /api/client-error GET|HEAD|PUT`; restored |
+| Break (d) `client_error` removed from `cmd_runs` | red: `keeps the portal's client_error lines…` (real script, stubbed `journalctl`); restored |
+| Meta-check | (a) runs the real validator over the real lists, so the lists bind, not a stub; (d) runs the real `ad-ops-root`, so it proves the filter. The route test mocks only the session modules |
 
 ## 4. Next command
 
-`/10x-tdd portal-client-errors phase 1`
+`/10x-implement portal-client-errors phase 2`
 
 ## 5. Open
 
-- Human checklist (manual Progress rows): 2.7, 3.6, 5.6 owner copy (DESIGN-GAP sentences listed in `plan.md` and
-  `change.md` § Design source); 6.5 reinstall `deploy/` after the verified deploy (runbook § 15) so `ssh ad-ops runs` shows
-  `client_error`; 6.6 a production report seen there.
-- `[visual]` rows 2.6, 3.5, 5.5 (5.5 now also checks „Wyloguj” in the 400 px top bar, follow-up
-  `2026-11-13-item-browse-and-page` 9).
-- Known risks in `plan.md` § Open Risks & Assumptions: `logout` form in `src/components/reading-desk/app-shell.tsx`
-  falls into `error.tsx` on skew (reported as `kind=boundary`); null-`error` window events skipped in
-  `src/instrumentation-client.ts`; in-memory caps reset on restart; anon cap can be spent by one visitor.
-- Follow-ups: Phase 5 writes `context/changes/portal-client-errors/follow-ups/review-fixes.md` with the dispositions
-  listed in `plan.md` § What We're NOT Doing (signal-portal-settings item 2 YAML part re-armed; OB-145 2026-11-16 closed
-  as OB-210). Share clipboard flake (`2026-11-16-chat-share-obs-fixes`) fires in Phase 4: rerun once, not fixed.
-- Tell `fix:engine-store-faults`: OB-216 (2026-11-18) is done here (Phase 5 `recipientsView`).
+- Manual rows: 1.5 and 1.6 `[reviewer]` (1.6 at ship: ci-local ops-check shows `::: shellcheck (21 files)` and `ALL PASSED`);
+  2.7, 3.6, 5.6 `[human]` copy; 6.5 reinstall `deploy/` after the verified deploy (runbook § 15, `client_error` in `ssh ad-ops runs`);
+  6.6 a production report seen there. `[visual]` rows 2.6, 3.5, 5.5.
+- The route reports an unparseable body as `caller=anon` (the session is not read before JSON validity, plan review F8).
+- In-memory caps reset on restart; the anon cap can be spent by one visitor (plan § Open Risks).
+- Follow-ups file is written in Phase 5. Share clipboard flake did not fire in this E2E run.
+- Tell `fix:engine-store-faults`: OB-216 (2026-11-18) is done in Phase 5 (`recipientsView`).
 
 ## 6. Autonomous decisions
 
-- Review mode deep, claims verified inline (greps of the code and `node_modules/next`) instead of one sub-agent. Why:
-  the risky claims were six targeted lookups. Would change: a claim needing a cross-module caller sweep.
-- F2 graded CRITICAL (not WARNING): the step prompt requires a test proving the header does nothing without the env;
-  fixed with `crashMode` rows and an env-name scan. Would change: none.
-- F5 share-composer: report-only (`reportActionFailure`), copy unchanged. Rejected: the refresh prompt in the share page
-  (new copy, E2E selector risk). Would change: owner wanting the prompt there.
-- F5 logout: accepted as a known risk. Rejected: wrapping the plain form (needs a client leaf in `AppShell`). Would
-  change: `client_error kind=boundary name=UnrecognizedActionError` lines in production.
-- F6 `logEvent` keeps `dedup: false` (follow-up item 2 dedup part closed as intended). Would change: repeated identical
-  `source_*` lines filling `ssh ad-ops runs`.
-- F7 skip window `error` events with `error === null`. Would change: a real crash seen only in that shape.
-- Fixes go into the existing `## Open Risks & Assumptions` section (the plan's Known-risks section) rather than a new
-  heading. Phase cut and drivers kept (all six lines checked right). Verdict PROCEED; skill's interactive triage
-  questions answered in place (every finding fixed in plan).
+- TDD gate: implementation absent, so the phase stayed `Driver: tdd`; no inline scaffolding part (every piece is testable).
+  The only non-test-first code is the browser sender `reportClientError` (no Vitest row: `window`/`fetch`; its Phase 6 E2E proves it).
+  Would change: owner wanting a jsdom row for the sender.
+- RED came from stubs (wrong values / `throw`), not missing modules. Manual gate, how to proceed, commit message and
+  dirty-path prompts: committed the planned set only, proposed message, stopped after the phase.
+- `NAME`/`DIGEST` moved into `src/lib/client-error.ts` and imported back by `portal/log.ts` and `request-error.ts` (plan's
+  first option). Rejected: importing core words into the lib (the lib must stay client-safe).
+- Invalid JSON is refused before the session read and logged as `caller=anon`. Would change: wanting the caller class on
+  that line (needs a session read for garbage bodies).
+- `acceptClientError` shares one in-process state per caller; the capped line uses default dedup (never `dedup: false`).

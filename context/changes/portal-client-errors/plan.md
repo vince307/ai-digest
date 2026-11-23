@@ -660,10 +660,10 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 #### Automated
 
-- [ ] 1.1 New rows (words, routePattern, errorName/errorDigest, validator, caps 20/60 with window roll, capped line, route statuses, cookie-less no store open, clientErrorOpen, cmd_runs keep and cut) written first, seen red, green after
-- [ ] 1.2 Privacy rows: planted message, url, stack and e-mail-shaped name never reach a logged line
-- [ ] 1.3 Deliberate breaks: any route accepted, anon cap dropped, GET let through, cmd_runs word removed — each red then restored
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 1.1 New rows (words, routePattern, errorName/errorDigest, validator, caps 20/60 with window roll, capped line, route statuses, cookie-less no store open, clientErrorOpen, cmd_runs keep and cut) written first, seen red, green after — e7f10df
+- [x] 1.2 Privacy rows: planted message, url, stack and e-mail-shaped name never reach a logged line — e7f10df
+- [x] 1.3 Deliberate breaks: any route accepted, anon cap dropped, GET let through, cmd_runs word removed — each red then restored — e7f10df
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — e7f10df
 
 #### Manual
 
