@@ -1,68 +1,64 @@
 # Handoff — `engine-store-faults` (slice fix:engine-store-faults)
 
-Written by the `/10x-plan-review` step of run `2026-11-23-audit-fixes`. Verdict PROCEED: the plan's claims hold against
-the code; one CRITICAL fixed in `plan.md`. The next agent must not get wrong: `ADVISORY_REASONS`, `DAILY_ALERT_LINE_RE`
-and `FRIDAY_REASONS_LINE_RE` live in `src/core/run-notify-failure.ts` and `deploy/engine-line-fixtures.ts` only
-re-exports them — no non-test `src/core` file may import `deploy/` (the engine image does not ship it; the gates never
-build the image). Every tail is ` | <Name>[ <CODE>]` from `describeDbError`, never `fatal.ts` `describeError`.
+Written by the `/10x-tdd` Phase 1 step of run `2026-11-23-audit-fixes`. Phase 1 is committed (`799be5e`): store and SMTP
+faults now reach the engine and portal lines as ` | Name CODE`, and the CLI test mail is off the daily cap. The next agent
+must not get wrong: runtime code never imports `deploy/` (Phase 2 defines `ADVISORY_REASONS`, `DAILY_ALERT_LINE_RE`,
+`FRIDAY_REASONS_LINE_RE` in `src/core/run-notify-failure.ts`; `deploy/engine-line-fixtures.ts` only re-exports them), and
+every tail comes from `describeDbError`, never `fatal.ts` `describeError`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/engine-store-faults`, cut from `main` at `c37fc20` |
-| Commits | 4 on the branch after this step's commit: change identity, research, plan, `docs(engine-store-faults): plan review` |
+| Commits | phase 1 commit `799be5e` plus this handoff commit, after the 5 docs commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 24 (`grep -c '^- \[ \]' plan.md`): 17 automated, 7 manual |
+| `change.md` status | `plan_reviewed` (left as is; `implementing` is set when the phases run to the end) |
+| `## Progress` rows remaining | 18: Phase 1 left only `1.7 [reviewer]`; Phases 2 and 3 open |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/engine-store-faults/reviews/plan-review.md` | review report: 1 critical (fixed), 1 warning (fixed), 2 observations; ends `VERDICT: PROCEED` |
-| `context/changes/engine-store-faults/plan.md` | F1: Critical Implementation Details „Import direction”, Phase 2 § 3 contract, criterion + row 2.3 import guard; F2: criterion + row 3.1 `alert=no reasons=recipients-store`, `FRIDAY_REASONS_LINE_RE` accepts `alert=yes|no` with optional reasons; new `## Known risks` (F2, F3) |
-| `context/changes/engine-store-faults/change.md` | frontmatter `status: plan_reviewed` |
-| `context/changes/engine-store-faults/handoff.md` | this file |
+| `src/core/settings/{recipients,effective,operations,test-mail}.ts` | `fault` carried on `EffectiveRecipients`/`EffectiveSummariseConfig`, `guardStore` passes `state.fault`, `TestMailResult` `failed\|uncertain` + `refused/store` carry `fault`, `refused/smtp_config` carries `missing`, CLI skips `claimTestMailSlot` |
+| `src/core/run-send.ts`, `run-summarise.ts`, `run-test-mail.ts`, `src/app/settings/actions.ts` | lines with ` \| Name CODE`; `missing=` names; action catch has no `recipients=` |
+| `deploy/engine-line-fixtures.ts` | new, test-only: `SUMMARISE_SETTINGS_ERE`, `RECIPIENTS_STORE_ERE`, `OLD_IMAGE_LINES`, `NEW_IMAGE_LINES` (Phase 3 adds the rest) |
+| tests | `recipients|effective|operations|test-mail.test.ts`, `run-send|run-summarise|run-test-mail.test.ts`, `app/settings/actions.test.ts`, `deploy/systemd/ai-digest-run.test.ts` describe „engine line seam (fault tails)” |
+| `context/changes/engine-store-faults/plan.md` | rows 1.1-1.6 ticked with `799be5e` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/engine-store-faults` |
-| code reads: `describeDbError`/`CODE` (`src/core/portal/log.ts`), `readSettingsState` fault, `coded(…DB_TOO_NEW)` (`src/core/db/open.ts`), `guardStore`, `sendTestMail`, `effectiveRecipients`, `effectiveSummariseConfig`, `sendTestMailAction` + `finish`/`journal`, header and line builders in `run-summarise.ts`/`run-send.ts`/`run-test-mail.ts` | match the plan's Current State |
-| wrapper reads: `daily_alerts`, `friday_alerts`, `only_advisory_reasons`, `mode_daily` alert line, `mode_friday`, `finish` order, `mode_alert` `--status` from `MONITOR_EXIT_STATUS`; `ai-digest-friday.service` has no `SuccessExitStatus` | EREs tolerate ` \| Name CODE`; `slice(-2)` Friday rows stay green; advisory = status 2 + advisory tokens only |
-| `ad-ops-root` `cmd_runs` portal filter | already passes `test_mail=` and `client_error`; Friday line passes `^run: mode=friday ` |
-| `Dockerfile` runtime stage | copies `src/core`, `src/lib`, not `deploy/` → F1 |
-| `grep -rln 'from "[./]*deploy/' src \| grep -v '\.test\.ts$'` | `src/core/manual/status.ts`, `src/app/dashboard/manual-copy.ts` (pre-existing, portal-bundled); guard in row 2.3 scoped to `src/core src/lib` lists only `manual/status.ts` |
-| `Full e2e` / `Driver` lines | all three `no` and `tdd`, confirmed RIGHT (form state and `/settings` copy unchanged) |
-| Progress ↔ phases | one `## Progress`, criteria 1:1, 24 open rows |
-| lint / typecheck / unit / build / smoke / e2e | not run: docs step (contract: no builds, servers or suites); baseline inherited, unverified: `c37fc20` unit 183 files / 3331 tests, e2e 109 passed |
+| RED (first assertions) | `recipients.test.ts`: `expected undefined to be an instance of Error`; `effective.test.ts`: `expected undefined to be Error: c { code: 'SQLITE_CORRUPT' }`; `operations.test.ts` corrupt store: cause was `SETTINGS_UNREADABLE`, not `SqliteError SQLITE_NOTADB`; `test-mail.test.ts` 7 red (e.g. `expected 'cap' to be 'sent'`, `expected 'Error' to be 'Error ECONNECTION'`); `run-send`/`run-summarise` tail rows red; `run-test-mail` 3 red when the line builder was reverted |
+| GREEN / suites | Vitest 183 files / 3359 tests = baseline 183 / 3331 + 28 tests, files +0 |
+| Deliberate breaks, each red then restored | (a) `effectiveRecipients` drops `e`: 2 red; (b) `guardStore` invented code: 2 red; (c) CLI claims slot: 3 red; (d) tail before `settings=`: 2 red; (e) action catch re-adds `recipients=0`: 1 red |
+| Meta-check (d) | the summarise row matches `SUMMARISE_SETTINGS_ERE`, which the wrapper test asserts is verbatim in `ai-digest-run.sh`, so it proves the wrapper grep, not a copy; old and new image lines record the same reasons through the real script (12 rows green, wrapper unchanged) |
+| `pnpm lint && pnpm format:check` | green (Prettier fixed on `actions.ts`/`actions.test.ts`) |
+| `next typegen && tsc --noEmit` | green |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | green |
+| `grep -rn SETTINGS_UNREADABLE src/` | empty |
+| import guard (`grep -rln 'from "[./]*deploy/' src/core src/lib`, non-test) | only pre-existing `src/core/manual/status.ts` |
+| E2E | skipped: phase says `Full e2e in phase gate: no` |
+| Privacy rows | SMTP error with an address and a store error with a path message: only name and code reach any line (`run-test-mail`, `actions`, `run-send`, `run-summarise` tests) |
 
 ## 4. Next command
 
-`/10x-tdd engine-store-faults phase 1`
+`/10x-tdd engine-store-faults phase 2`
 
 ## 5. Open
 
-- Manual rows (human checklist): 2.6 `[human]` owner accepts the advisory subject/intro and four reason sentences
-  (`src/core/run-notify-failure.ts` `INTRO`/subject builder); 3.10 `[human]` post-ship reinstall of `deploy/`
-  (orchestrator, runbook § 15) and, after Friday 2026-11-27, `ssh ad-ops runs` shows `run: mode=friday alert=`.
-  Reviewer rows 1.7, 2.7, 3.8 (CI at ship), 3.9.
-- Known risks (plan `## Known risks`): split `cmd_runs` tail loses cross-group order (F3); an exit-0 Friday with
-  `recipients-store` mails nothing (F2, policy unchanged).
-- Phase 3 needs Docker with the sandbox disabled (shellcheck, `install-ops.test.sh`).
-- Follow-ups to write in Phase 3 (`follow-ups/review-fixes.md`): OB-221 escalation half; `run-settings.ts` `show` tail
-  and BUSY `guardStore` → `settings_save=busy`; closed: ob158 #4, portal-backup-watch 1, F4; F5 not fired.
-- No `DESIGN-GAP`. No lessons file exists.
+- Manual rows: 1.7 `[reviewer]` (no tail from `describeError`/a message; `missing=` names only; action form state unchanged), 2.6 `[human]`, 3.10 `[human]`; reviewer rows 2.7, 2.7, 3.8, 3.9 as in plan.
+- Docs still saying the CLI test mail is „counted against the cap” (AGENTS.md, deploy/README.md) belong to the Phase 3 seam sweep.
+- Phase 3 needs Docker with the sandbox disabled. Known risks and follow-ups as in the plan (`## Known risks`).
+- No `DESIGN-GAP`, no lessons file.
 
 ## 6. Autonomous decisions
 
 | # | Chosen | Rejected | Why | What would change the answer |
 |---|---|---|---|---|
-| 1 | Verify claims inline (greps/reads) instead of the skill's sub-agent | one general-purpose sub-agent | the risky claims were 6 concrete reads; inline evidence is quoted in the report | a claim needing a wide caller search |
-| 2 | F1 fixed: runtime regexes in `src/core/run-notify-failure.ts`, fixture re-exports, guard grep in row 2.3 (no renumbering) | a new Progress row; an image build in Phase 2 | smallest edit that makes the break visible at the phase gate | the Dockerfile runtime stage starting to copy `deploy/` |
-| 3 | F2 fixed by a test row + Known risk, no policy change | making `recipients-store` raise the Friday exit | the Friday alert policy (exit decides) is research decision, out of this change's scope | owner wanting a mail for a fallback send |
-| 4 | Triage decided in place (fix CRITICAL/WARNING, record OBSERVATIONs) | interactive triage | unattended run, contract rule 1 | none |
-| 5 | Verdict PROCEED, change.md `plan_reviewed` | RETHINK | approach sound; only a placement error | — |
+| 1 | Commit only the planned set (no dirty strays), stop after phase 1; manual gate not waited for | stage everything, ask | contract rule 1 | none |
+| 2 | Commit message proposed by the skill accepted, Polish subject | edit | contract rule 1 | none |
+| 3 | `run-test-mail` and the action tail rows seen red by reverting the builder / by break (e), not by a separate first run | rewrite the order | same RED evidence, recorded in §3 | none |
+| 4 | Existing rows adapted: CLI cap row became „CLI is free of the cap”; `toEqual` on store results became `toMatchObject` because `fault` is now present | keep old rows | behaviour changed by design (OB-218) | none |
