@@ -71,6 +71,12 @@ describe("effectiveRecipients", () => {
     expect(effectiveRecipients({ MAIL_TO })).not.toHaveProperty("fault");
   });
 
+  it("a missing root is no_root, not unreadable, and carries no fault", () => {
+    const r = effectiveRecipients({ MAIL_TO });
+    expect(r).toMatchObject({ list: [MAIL_TO], source: "env", store: "no_root" });
+    expect(r).not.toHaveProperty("fault");
+  });
+
   it("ok and absent carry no fault", () => {
     expect(effectiveRecipients(env())).not.toHaveProperty("fault");
     setRecipientsRow(env(), "a@x.invalid", NOW);
@@ -106,7 +112,7 @@ describe("effectiveRecipients", () => {
     expect(effectiveRecipients(env({ MAIL_TO: undefined }))).toEqual({ list: [], source: "none", store: "absent" });
   });
 
-  it("an env with no engine root is unreadable, never absent (plan review F2)", () => {
-    expect(effectiveRecipients({ MAIL_TO })).toMatchObject({ list: [MAIL_TO], source: "env", store: "unreadable" });
+  it("an env with no engine root is no_root, never absent (plan review F2)", () => {
+    expect(effectiveRecipients({ MAIL_TO })).toMatchObject({ list: [MAIL_TO], source: "env", store: "no_root" });
   });
 });

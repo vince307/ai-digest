@@ -19,7 +19,8 @@ type Base =
   | { result: "refused"; reason: "no_list" }
   | { result: "cap" }
   | { result: "busy" };
-export type TestMailResult = Base & { count: number; source: "data" | "env" | "none" };
+/** `store`/`storeFault` are set only when the CLI continued past a store fault (the portal refuses instead). */
+export type TestMailResult = Base & { count: number; source: "data" | "env" | "none"; store?: string; storeFault?: unknown };
 
 export interface TestMailDeps {
   transport?: MailTransport;
@@ -43,8 +44,15 @@ export async function sendTestMail(
   const now = (deps.now ?? (() => new Date()))();
   const eff = effectiveRecipients(opts.fallback === "none" ? { ...env, MAIL_TO: undefined } : env);
   const list = eff.source === "none" ? [] : eff.list;
-  const base = { count: list.length, source: eff.source };
-  if (eff.store !== "ok" && eff.store !== "absent") return { result: "refused", reason: "store", ...(eff.fault === undefined ? {} : { fault: eff.fault }), ...base };
+  const storeFault = eff.store !== "ok" && eff.store !== "absent";
+  // The CLI twin proves the path `send` takes: a broken store falls back to MAIL_TO and says so.
+  const cliFallback = storeFault && opts.source === "cli";
+  const base = {
+    count: list.length,
+    source: eff.source,
+    ...(cliFallback ? { store: eff.store, ...(eff.fault === undefined ? {} : { storeFault: eff.fault }) } : {}),
+  };
+  if (storeFault && !cliFallback) return { result: "refused", reason: "store", ...(eff.fault === undefined ? {} : { fault: eff.fault }), ...base };
   if (list.length === 0) return { result: "refused", reason: "no_list", ...base };
   const cfg = readTransportConfig(env);
   if (!cfg.ok) return { result: "refused", reason: "smtp_config", missing: cfg.problems, ...base };

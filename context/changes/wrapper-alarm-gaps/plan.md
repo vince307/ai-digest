@@ -571,11 +571,11 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 1.1 New rows (describeDbError chain/Aggregate/bound/NonError/coded top, no_root word and send exit 1, CLI test mail fallback with tail, portal still refused) written first, seen red, green after
-- [ ] 1.2 Privacy rows: address- and path-bearing cause messages never reach a line
-- [ ] 1.3 Deliberate breaks: one-level walk, no_root reverted, CLI refuses — each red then restored, meta-check recorded
-- [ ] 1.4 Import guard: only src/core/manual/status.ts imports deploy/; no Dockerfile/.dockerignore diff
-- [ ] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 1.1 New rows (describeDbError chain/Aggregate/bound/NonError/coded top, no_root word and send exit 1, CLI test mail fallback with tail, portal still refused) written first, seen red, green after
+- [x] 1.2 Privacy rows: address- and path-bearing cause messages never reach a line
+- [x] 1.3 Deliberate breaks: one-level walk, no_root reverted, CLI refuses — each red then restored, meta-check recorded
+- [x] 1.4 Import guard: only src/core/manual/status.ts imports deploy/; no Dockerfile/.dockerignore diff
+- [x] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
 
 #### Manual
 

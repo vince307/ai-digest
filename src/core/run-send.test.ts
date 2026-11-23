@@ -17,6 +17,7 @@ import { runBuildDigest } from "./run-build-digest";
 import { runSend, type RunSendDeps } from "./run-send";
 import { closeSettingsDbs, setRecipientsRow } from "./db/settings";
 import { writeFileAtomic } from "./fs-atomic";
+import { effectiveRecipients } from "./settings/recipients";
 import { faultyDb } from "./test-fault-db";
 
 const REPO = resolve(__dirname, "../..");
@@ -660,6 +661,16 @@ describe("recipients list (S-09)", () => {
     expect(fake.messages).toHaveLength(2);
     expect(row("2026-W45")!.sent_at).not.toBeNull();
     expect(row("2026-W46")!.sent_at).not.toBeNull();
+  });
+
+  it("a missing engine root sends to MAIL_TO, says store=no_root with no fault tail and exits 1", async () => {
+    addReady(1);
+    build(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, [], { recipients: (env) => effectiveRecipients({ MAIL_TO: env.MAIL_TO }) });
+    expect(r.code).toBe(1);
+    expect(fake.messages[0]!.to).toEqual([TO]);
+    expect(r.out).toContain("send: recipients=env count=1 store=no_root");
   });
 
   it("an unreadable store sends to MAIL_TO, says store=unreadable and exits 1", async () => {
