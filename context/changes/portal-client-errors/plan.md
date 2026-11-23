@@ -717,10 +717,10 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 #### Automated
 
-- [ ] 5.1 Rows for the invalid sentence, remove word and revalidate, three settings log lines, neutral fallback, partial empty list, word enumeration written first, seen red, green after
-- [ ] 5.2 Deliberate breaks: recipientsView log dropped, a core word without a sentence, plPlural bypassed — each red then restored
-- [ ] 5.3 Seam sweep greps: one DIGEST and one NAME definition; client_error in AGENTS.md, deploy/README.md and ad-ops-root
-- [ ] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free
+- [x] 5.1 Rows for the invalid sentence, remove word and revalidate, three settings log lines, neutral fallback, partial empty list, word enumeration written first, seen red, green after — 36f8096
+- [x] 5.2 Deliberate breaks: recipientsView log dropped, a core word without a sentence, plPlural bypassed — each red then restored — 36f8096
+- [x] 5.3 Seam sweep greps: one DIGEST and one NAME definition; client_error in AGENTS.md, deploy/README.md and ad-ops-root — 36f8096
+- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E green; ports free — 36f8096
 
 #### Manual
 
