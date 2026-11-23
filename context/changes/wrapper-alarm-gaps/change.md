@@ -1,7 +1,7 @@
 ---
 change_id: wrapper-alarm-gaps
 title: Luki alarmów wrappera i silnika — odbiorcy, magazyn ustawień, ścieżka ręczna, kopie
-status: preparing
+status: planned
 created: 2026-11-23
 updated: 2026-11-23
 archived_at: null
@@ -59,6 +59,17 @@ Binding privacy rule of the run: new or widened lines carry fixed words, counts,
 Count: **16 in scope, 0 already fixed, 0 dropped.** OB-213 (11-18) is partly mitigated by the older-image check alarm
 that shipped after the audit (`deploy_line`), recorded above; its recipients half stays. Not named by the contract and
 already fixed since the audit: OB-229 (11-18, `cmd_runs` `daily:20` → now `daily:30`) — noted only.
+
+### OB-230 (11-18) deferred by the plan (2026-11-23)
+
+The run orchestrator forbids a read-write engine-root mount for the alert unit/container and any privilege widening for
+this LOW second-line-of-defence finding. No clean read-only route exists: a `:ro` mount cannot open the WAL store
+through `openDatabase`; SQLite `immutable=1` ignores un-checkpointed `-wal` pages (a just-saved list would be missed);
+the wrapper never knows an address to pass. Every `send:` line is already address-free (the audit found no leak).
+Count after the plan: **15 in scope, 1 deferred.**
+
+Trigger: a read-only engine mount given to the alert container for another reason, or any engine line that can carry
+recipient text.
 
 ### Migration
 
