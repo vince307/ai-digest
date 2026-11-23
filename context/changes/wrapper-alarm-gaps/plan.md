@@ -632,8 +632,8 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 5.1 Seam-sweep greps: no alert=no reasons=recipients-store claim; every new token, line word and stamp in README and the printing file; validate-rule-files.sh PASS; ≥ 2 Trigger: lines in follow-ups
-- [x] 5.2 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 5.1 Seam-sweep greps: no alert=no reasons=recipients-store claim; every new token, line word and stamp in README and the printing file; validate-rule-files.sh PASS; ≥ 2 Trigger: lines in follow-ups — fdb9917
+- [x] 5.2 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — fdb9917
 
 #### Manual
 
