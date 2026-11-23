@@ -3,6 +3,8 @@
 // the script contains each verbatim, and the engine tests assert the produced lines match them. `OLD_IMAGE_LINES` is
 // what the previous image prints (no fault tail), `NEW_IMAGE_LINES` what the current one prints (` | Name CODE` last).
 // Not a test file (Vitest globs `*.test.ts`) and never imported by runtime code: the engine image ships no `deploy/`.
+// Line patterns and the advisory set live in src/core/run-notify-failure.ts (runtime); re-exported here for tests only.
+export { ADVISORY_REASONS, DAILY_ALERT_LINE_RE, FRIDAY_REASONS_LINE_RE } from "../src/core/run-notify-failure";
 export const SUMMARISE_SETTINGS_ERE = "^summarise: .* settings=(too_new|unreadable)( |$)";
 export const RECIPIENTS_STORE_ERE = "^send: recipients=env .*store=(too_new|unreadable|invalid)( |$)";
 
