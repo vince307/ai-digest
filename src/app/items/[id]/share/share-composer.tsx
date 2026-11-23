@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Card, FilterSelect } from "@/components/reading-desk/primitives";
 import { Button } from "@/components/ui/button";
+import { StalePageNotice } from "@/components/ui/stale-page-notice";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { copyForSlack } from "@/lib/copy-for-slack";
@@ -65,6 +66,8 @@ function Composer({
   const [partialNow, setPartialNow] = useState<{ accepted: number; total: number; rejected: string[] } | null>(null);
   // G6: a send action that threw or could not read the store; the refreshed row says what happened.
   const [lostSend, setLostSend] = useState(false);
+  // OB-246: an action the server no longer knows (a deploy after this page loaded); the draft stays mounted.
+  const [stale, setStale] = useState(false);
   const previewSeq = useRef(0);
   const startedRef = useRef(false);
 
@@ -107,7 +110,7 @@ function Composer({
           setPreviewHtml("html" in r ? PREVIEW_HEAD + r.html : "");
         })
         .catch((e: unknown) => {
-          reportActionFailure(e);
+          if (reportActionFailure(e) === "skew") setStale(true);
           if (seq === previewSeq.current) setPreviewHtml("");
         });
     }, PREVIEW_DELAY_MS);
@@ -124,7 +127,7 @@ function Composer({
           setStatus(r.status === "saved" ? "Szkic zapisany." : r.status === "error" ? DRAFT_NOT_SAVED : "");
         })
         .catch((e: unknown) => {
-          reportActionFailure(e);
+          if (reportActionFailure(e) === "skew") setStale(true);
           setStatus(DRAFT_NOT_SAVED);
         });
     }, AUTOSAVE_DELAY_MS);
@@ -188,7 +191,7 @@ function Composer({
         setProblem(sendProblem(r));
       }
     } catch (e) {
-      reportActionFailure(e);
+      if (reportActionFailure(e) === "skew") setStale(true);
       lostAction();
     } finally {
       setSending(false);
@@ -403,6 +406,8 @@ function Composer({
               {lostText}
             </p>
           )}
+
+          {stale && <StalePageNotice />}
 
           {problem && (
             <p id="share-problem" role="alert" className="text-small text-destructive">

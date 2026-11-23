@@ -150,3 +150,7 @@ Six phases (`plan.md`). DESIGN-GAP sentences kept as `[human]` rows: proposal 1 
 proposal 4 (`ADVISORY_SENTENCE["portal-errors"]`, Phase 5, daily advisory placement chosen). Proposals 2 and 3 dropped
 (existing `messages.ts` `unavailable` sentence; no OB-230 badge). Alarm thresholds per 24 h: `request_error` ≥ 3, owner
 non-skew `client_error` ≥ 5, owner `action_skew` ≥ 3, owner `capped` ≥ 1 (owner acceptance row 5.10).
+
+### Phase 4 note (`/10x-implement`, 2026-11-24)
+
+DESIGN-GAP (`src/app/landing/error.tsx`, owner row 4.5): the landing boundary sentence „Nie udało się wyświetlić tej strony. Odśwież ją albo przejdź do logowania.”; title „Coś poszło nie tak”, button „Spróbuj ponownie” reused, link „Zaloguj” a plain anchor to `/login`.

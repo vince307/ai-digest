@@ -36,3 +36,11 @@ export function messageLines(state: NonNullable<SourceFormState>): string[] {
 
 export const channelsUnavailableNote =
   "Kanały YouTube są niedostępne: portal nie ma klucza YouTube. Blogi można dodawać bez zmian.";
+
+/**
+ * The line a failed removal shows: the list being unavailable has its own sentence, every other failure the caller's
+ * `fallback` (the kit's line; passed in because `confirm-outcome` is client-only and this module is read by the server page).
+ */
+export function confirmFailureMessage(state: SourceFormState, fallback: string): string {
+  return state && state.code === "unavailable" ? CODE.unavailable : fallback;
+}

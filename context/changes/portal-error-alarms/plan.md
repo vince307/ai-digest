@@ -749,10 +749,10 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Automated
 
-- [ ] 4.1 Rows: reportActionFailure kind, confirmFailureMessage mapping, landing boundary static render, landing-imports with one new allowed module
-- [ ] 4.2 ui-literals and landing-css tests green
-- [ ] 4.3 Deliberate breaks: core import in landing/error.tsx, next/link login link, unavailable → CONFIRM_FAILED — each red then restored, meta-check recorded
-- [ ] 4.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 109 passed
+- [x] 4.1 Rows: reportActionFailure kind, confirmFailureMessage mapping, landing boundary static render, landing-imports with one new allowed module
+- [x] 4.2 ui-literals and landing-css tests green
+- [x] 4.3 Deliberate breaks: core import in landing/error.tsx, next/link login link, unavailable → CONFIRM_FAILED — each red then restored, meta-check recorded
+- [x] 4.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 109 passed
 
 #### Manual
 
