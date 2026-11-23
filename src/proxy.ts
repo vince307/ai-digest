@@ -4,11 +4,12 @@ import { readSessionConfig, sessionCookieName } from "./core/portal/config";
 import { logConfigProblems } from "./core/portal/log";
 import { ITEM_MISSING_HEADER, ITEM_MISSING_PATH, itemRouteDecision } from "./core/status/item-route";
 import { itemExists } from "./core/status/items";
-import { LANDING_HEADER, LANDING_PATH, landingRewrite } from "./core/portal/gate";
+import { LANDING_HEADER, LANDING_PATH, clientErrorOpen, landingRewrite } from "./core/portal/gate";
 
 // Paths that answer without a session: the login flow (its Server Action POSTs go to the same paths) and the
 // loopback liveness endpoint (Caddy answers 404 for it publicly). A logged-out GET or HEAD of exactly `/` gets the
-// static landing by rewrite (`landingRewrite`). Everything else needs a live session.
+// static landing by rewrite (`landingRewrite`), and a logged-out `POST /api/client-error` reaches its route
+// (`clientErrorOpen`; the route validates and rate-limits it). Everything else needs a live session.
 const OPEN_PATHS = new Set(["/login", "/login/verify", "/api/health", "/api/health/ready"]);
 
 // Next rewrites a same-host redirect to a relative Location, so the loopback origin behind the reverse proxy never leaks.
@@ -69,6 +70,8 @@ export function proxy(request: NextRequest) {
   // The rewritten request meets the proxy again; only the marked one may reach the landing path.
   if (pathname === LANDING_PATH && request.headers.get(LANDING_HEADER) === "1") return pass(request);
   if (OPEN_PATHS.has(pathname)) return pass(request);
+  // A logged-out page may report a client error; the route validates and rate-limits it (anon). Other methods keep the 401.
+  if (clientErrorOpen(pathname, request.method)) return pass(request);
 
   if (pathname === "/api" || pathname.startsWith("/api/")) return new NextResponse(null, { status: 401 });
   const next = safeNextPath(`${pathname}${search}`);

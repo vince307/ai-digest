@@ -113,6 +113,8 @@ export default defineConfig({
         // The chat's scripted `query` (test only): accepted solely with both names and an engine root inside the run dir.
         AI_DIGEST_CHAT_FAKE: "1",
         AI_DIGEST_E2E_DIR: RUN_DIR,
+        // The crash probe (test only): inert unless this, the dir above and a root inside it all hold.
+        AI_DIGEST_E2E_CRASH: "1",
         // The sink presents Node's self-signed certificate; E2E env only, never a product setting.
         NODE_TLS_REJECT_UNAUTHORIZED: "0",
       },

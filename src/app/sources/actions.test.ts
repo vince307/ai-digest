@@ -225,21 +225,23 @@ describe("source actions", () => {
   });
 
   it.each([
-    [{ status: "refused", reason: "last_channel" }, { tone: "warning", code: "last_channel" }, "refused"],
-    [{ status: "refused", reason: "not_listed" }, { tone: "warning", code: "not_listed" }, "refused"],
-    [{ status: "busy" }, { tone: "error", code: "busy" }, "busy"],
-    [{ status: "failed", detail: "boom /srv" }, { tone: "error", code: "failed" }, "failed"],
-  ] as const)("remove: result %# maps to a state and one log line", async (result, state, word) => {
+    [{ status: "refused", reason: "last_channel" }, { tone: "warning", code: "last_channel" }, "refused", false],
+    // The list the owner saw was stale (the source is already gone): the page is refreshed.
+    [{ status: "refused", reason: "not_listed" }, { tone: "warning", code: "not_listed" }, "refused", true],
+    [{ status: "busy" }, { tone: "error", code: "busy" }, "busy", false],
+    [{ status: "failed", detail: "boom /srv" }, { tone: "error", code: "failed" }, "failed", false],
+  ] as const)("remove: result %# maps to a state and one log line", async (result, state, word, revalidated) => {
     vi.mocked(removeSource).mockResolvedValueOnce(result as never);
     expect(await removeSourceAction(null, form("@a"))).toEqual(state);
     expect(logs).toEqual([`portal: source_remove result=${word}`]);
-    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(vi.mocked(revalidatePath).mock.calls.map((c) => c[0])).toEqual(revalidated ? ["/sources", "/"] : []);
   });
 
   it("remove: an unconfigured engine root is unavailable", async () => {
     delete process.env.AI_DIGEST_ROOT;
     expect(await removeSourceAction(null, form("@a"))).toEqual({ tone: "error", code: "unavailable" });
     expect(removeSource).not.toHaveBeenCalled();
+    expect(logs).toEqual(["portal: source_remove result=unavailable kind=unknown"]);
   });
 
   it("the same key can be logged twice in a row (each result is one event)", async () => {

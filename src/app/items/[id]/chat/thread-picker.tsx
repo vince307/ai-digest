@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StalePageNotice } from "@/components/ui/stale-page-notice";
+import { callGuarded } from "@/lib/guard-action";
 import { createThreadAction, renameThreadAction, setPinnedAction } from "./actions";
 import type { SelectedThreadView, ThreadSummaryView } from "./types";
 
@@ -15,6 +17,8 @@ const ERRORS = {
   invalid: "Nie znaleziono wątku.",
   unavailable: "Rozmowa niedostępna: portal nie ma dostępu do subskrypcji.",
 } as const;
+// DESIGN-GAP: the transport failure of a thread control (the action threw) has no kit wording; chosen here (row 3.6).
+const TRANSPORT_FAILED = "Nie udało się zapisać zmiany. Spróbuj ponownie.";
 
 export function ThreadPicker({
   itemId,
@@ -38,6 +42,7 @@ export function ThreadPicker({
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   // „Zmień nazwę” opens the field and puts the cursor in it, so a keyboard user can type at once.
   useEffect(() => {
@@ -46,7 +51,15 @@ export function ThreadPicker({
 
   function run(task: () => Promise<{ ok: boolean; threadId?: number; reason?: keyof typeof ERRORS }>, done?: string) {
     startTransition(async () => {
-      const result = await task();
+      const guarded = await callGuarded(task);
+      if (!guarded.ok) {
+        setStale(guarded.kind === "skew");
+        setError(TRANSPORT_FAILED);
+        announce(guarded.kind === "skew" ? "Portal został zaktualizowany. Odśwież stronę." : TRANSPORT_FAILED);
+        return;
+      }
+      const result = guarded.value;
+      setStale(false);
       if (!result.ok) {
         const text = ERRORS[result.reason ?? "not_found"];
         setError(text);
@@ -160,7 +173,8 @@ export function ThreadPicker({
           )}
         </div>
       )}
-      {error && <p className="text-small text-destructive">{error}</p>}
+      {stale && <StalePageNotice />}
+      {error && !stale && <p className="text-small text-destructive">{error}</p>}
     </div>
   );
 }

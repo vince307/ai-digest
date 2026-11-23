@@ -45,12 +45,13 @@ const POOL_VIEW_BOUNDS = {
 } as PoolView["bounds"];
 
 /** The pool sizes (`settings.db`, fail closed to „niedostępne”) and today's use (`usage.db`, `null` when unreadable). */
-function poolView(env: Env, now: Date): PoolView {
+function poolView(env: Env, now: Date, log?: LogDeps): PoolView {
   let sizes: ReturnType<typeof readPoolSizes>;
   try {
     sizes = readPoolSizes(env);
-  } catch {
-    // `settingsProps` already journaled the store's state (`settings_db=too_new|unreadable`) once.
+  } catch (e) {
+    // `settingsProps` journaled the store's state (`settings_db=too_new|unreadable`) once; this line names the pool read's own fault.
+    portalLog("settings_db=error", { error: e }, log);
     return {
       state: "unavailable",
       thread: POOL_DEFAULTS.thread,
@@ -71,7 +72,9 @@ function poolView(env: Env, now: Date): PoolView {
         unmeasured: read.value.unmeasured,
       };
     else if (read.state === "none") today = { tokens: 0, costUsd: 0, calls: 0, unmeasured: 0 };
-  } catch {
+    else portalLog("usage_db=error", { detail: `state=${read.state}` }, log);
+  } catch (e) {
+    portalLog("usage_db=error", { error: e }, log);
     today = null;
   }
   return { state: "ok", thread: sizes.thread, day: sizes.day, source: sizes.source, bounds: POOL_VIEW_BOUNDS, today };
@@ -86,7 +89,8 @@ function recipientsView(env: Env, log?: LogDeps): RecipientsView {
   let stored: string | undefined;
   try {
     stored = readRecipientsRow(env);
-  } catch {
+  } catch (e) {
+    portalLog("settings_db=recipients", { error: e }, log);
     return { state: "unavailable", source: "server", text: "", count: 0, ...base };
   }
   if (stored === undefined) return { state: "ok", source: "server", text: "", count: 0, ...base };
@@ -178,7 +182,7 @@ export function settingsProps(env: Env, log?: LogDeps, now: Date = new Date()): 
     filters: filtersView(env, log),
     model,
     prompts: PROMPT_KINDS.map((kind) => promptView(kind, state, candidates[kind], model.current, log)),
-    pool: poolView(env, now),
+    pool: poolView(env, now, log),
     recipients: recipientsView(env, log),
   };
 }

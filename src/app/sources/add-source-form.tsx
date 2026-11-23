@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StalePageNotice } from "@/components/ui/stale-page-notice";
+import { guardAction } from "@/lib/guard-action";
 import { addSourceAction } from "./actions";
 import { messageLines } from "./messages";
 import type { SourceFormState } from "./types";
@@ -14,11 +16,14 @@ const TONE = { ok: "text-success", warning: "text-warning", error: "text-destruc
 export function AddSourceForm() {
   const [value, setValue] = useState("");
   const [state, formAction, pending] = useActionState(
-    async (prev: SourceFormState, data: FormData): Promise<SourceFormState> => {
-      const next = await addSourceAction(prev, data);
-      if (next?.code === "added") setValue("");
-      return next;
-    },
+    guardAction(
+      async (prev: SourceFormState, data: FormData): Promise<SourceFormState> => {
+        const next = await addSourceAction(prev, data);
+        if (next?.code === "added") setValue("");
+        return next;
+      },
+      (kind): SourceFormState => ({ tone: "error", code: kind === "skew" ? "stale" : "failed" }),
+    ),
     null,
   );
   return (
@@ -44,7 +49,9 @@ export function AddSourceForm() {
         {pending ? "Sprawdzanie…" : "Dodaj"}
       </Button>
       <div role="status" aria-live="polite" className="min-h-5 space-y-1 text-small">
+        {state?.code === "stale" && <StalePageNotice />}
         {state &&
+          state.code !== "stale" &&
           messageLines(state).map((line, i) => (
             <p key={line} className={i === 0 ? TONE[state.tone] : "text-text-muted"}>
               {line}

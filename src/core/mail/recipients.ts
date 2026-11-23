@@ -3,9 +3,12 @@ import { isSingleAddress } from "./smtp";
 /** Shared by `send`, the settings operations and the share mail: one parser for write and read. */
 export const RECIPIENTS_MAX = 10;
 
+/** The refusal words of `parseRecipients`; the portal's copy has one sentence per word (a test walks this list). */
+export const RECIPIENTS_REFUSALS = ["empty", "invalid", "too_many"] as const;
+
 export type RecipientsResult =
   | { ok: true; list: string[] }
-  | { ok: false; reason: "empty" | "invalid" | "too_many"; invalid?: string[] };
+  | { ok: false; reason: (typeof RECIPIENTS_REFUSALS)[number]; invalid?: string[] };
 
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTROL = /[\r\n\0]/;

@@ -19,7 +19,8 @@ export type SourceFormState = {
     | "temporary"
     | "busy"
     | "failed"
-    | "unavailable";
+    | "unavailable"
+    | "stale";
   /** Fixed warning words of an add that succeeded. */
   warnings?: ("duplicate_check_incomplete" | "no_videos" | "cache_not_updated")[];
 } | null;

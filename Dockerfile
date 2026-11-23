@@ -49,6 +49,9 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src/core ./src/core
+# Client-safe pure modules the engine imports too (e.g. src/core/portal/log.ts -> src/lib/client-error.ts, reached by
+# every CLI command through src/core/db/read-only.ts); without them tsx fails with MODULE_NOT_FOUND.
+COPY src/lib ./src/lib
 # The portal (second entrypoint, F-01): Next standalone output, run with `--entrypoint node -w /app/portal ... server.js`.
 # Owned by root and world-readable; the cache directory is a tmpfs at run time.
 COPY --from=portal-build /app/.next/standalone /app/portal

@@ -23,6 +23,10 @@ export const RECIPIENTS_SERVER = "Obowiązuje adres z serwera (MAIL_TO).";
 export const TEST_TRANSPORT_NOTE =
   "Mail testowy idzie przez konfigurację SMTP portalu. Piątkowy digest wysyła silnik z własną kopią tej konfiguracji, którą codziennie sprawdza poranny przebieg.";
 
+// DESIGN-GAP (OB-231, portal-client-errors change.md): a word the copy does not know is not „nie udało się zapisać”; the
+// neutral sentence sends the owner to the page's real state. This run's proposal.
+export const NEUTRAL_TEXT = "Nie udało się ustalić wyniku. Odśwież stronę, żeby sprawdzić stan.";
+
 const FORM_TEXT: Record<string, string> = {
   filters_saved: "Zapisano filtry. Obowiązują od następnego pobierania.",
   model_saved: "Zapisano model. Obowiązuje od następnego przebiegu.",
@@ -71,11 +75,12 @@ const TEST_TEXT: Record<string, string> = {
 };
 
 export function testMailText(code: string, rejected?: string[]): string {
-  if (code === "partial") return `${TEST_TEXT.partial}: ${(rejected ?? []).join(", ")}.`;
-  return TEST_TEXT[code] ?? TEST_TEXT.failed!;
+  if (code === "partial")
+    return `${TEST_TEXT.partial}${rejected && rejected.length > 0 ? `: ${rejected.join(", ")}` : ""}.`;
+  return TEST_TEXT[code] ?? NEUTRAL_TEXT;
 }
 
-export const formText = (code: string): string => FORM_TEXT[code] ?? FORM_TEXT.failed!;
+export const formText = (code: string): string => FORM_TEXT[code] ?? NEUTRAL_TEXT;
 
 const PREVIEW_TEXT: Record<string, string> = {
   invalid: "Nie można uruchomić podglądu: sprawdź tekst promptu i model.",

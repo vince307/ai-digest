@@ -1643,7 +1643,7 @@ describe("ai-digest-run portal", () => {
     expect(line).not.toContain("--memory 512m");
     // `/tmp` stays without `exec` (the new smoke check proves the CLI does not need it) and no secret name is a flag
     expect(line).toContain("--tmpfs /tmp:rw,nosuid,nodev,size=64m ");
-    expect(line).not.toMatch(/CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|AI_DIGEST_CHAT_FAKE|AI_DIGEST_E2E_DIR/);
+    expect(line).not.toMatch(/CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|AI_DIGEST_CHAT_FAKE|AI_DIGEST_E2E_DIR|AI_DIGEST_E2E_CRASH/);
   });
 
   it("the image smoke checks that the portal starts the bundled Claude CLI under the server flags", () => {

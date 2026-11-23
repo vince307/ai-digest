@@ -95,3 +95,14 @@ test.describe("one-time link", () => {
     expect(landed.pathname).toBe("/");
   });
 });
+
+// OB-210 (portal-client-errors): the client error channel is the one public POST; the cap is 20 per 10 minutes per process.
+test("portal-boundary: POST /api/client-error is open to a logged-out caller, other methods stay 401, extra fields change nothing", async ({
+  request,
+}) => {
+  const valid = { kind: "stream", route: "/settings", name: "Error", digest: "none", reason: "http_500" };
+  expect((await request.post("/api/client-error", { data: valid })).status()).toBe(204);
+  expect((await request.get("/api/client-error")).status()).toBe(401);
+  // A planted message is not a field of the report: still accepted, never stored (privacy is proven in Vitest).
+  expect((await request.post("/api/client-error", { data: { ...valid, message: "secret user text" } })).status()).toBe(204);
+});

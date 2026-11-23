@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import { confirmLoginLink, requestLoginLink, safeNextPath, type LinkResult } from "../../core/portal/login";
 import { readSessionConfig, sessionCookieName } from "../../core/portal/config";
 
-export type RequestState = { result: LinkResult } | null;
-export type ConfirmState = { reason: "invalid" | "not_configured" | "busy" } | null;
+// `stale` never comes from the server: the client sets it when the action is no longer known (a deploy happened).
+export type RequestState = { result: LinkResult | "stale" } | null;
+export type ConfirmState = { reason: "invalid" | "not_configured" | "busy" | "stale" } | null;
 
 const field = (data: FormData, name: string): string => {
   const value = data.get(name);

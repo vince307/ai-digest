@@ -1,3 +1,5 @@
+import { NAME } from "../../lib/client-error";
+
 export interface LogDeps {
   now?: () => Date;
   logError?: (line: string) => void;
@@ -5,7 +7,6 @@ export interface LogDeps {
 
 const WINDOW_MS = 60_000;
 const CODE = /^[A-Z][A-Z0-9_]{0,40}$/;
-const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const SEEN_MAX = 256;
 const seen = new Map<string, number>();
 

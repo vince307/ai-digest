@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { loginRedirectUrl } from "@/lib/login-redirect";
 import { stopTurnAction } from "../items/[id]/chat/actions";
-import { takeFrames } from "../items/[id]/chat/sse-frames";
+import { runStream } from "../items/[id]/chat/run-stream";
 import type { SummaryData } from "../items/[id]/summary-view";
 import type { PreviewEnd } from "./copy";
 import type { PromptKindView } from "./types";
@@ -32,79 +32,42 @@ export function usePreviewStream() {
   const [live, setLive] = useState<LivePreview | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const turnRef = useRef<string | null>(null);
-  const stopRequested = useRef(false);
 
   const start = useCallback(async (body: { kind: PromptKindView; itemId: string; text: string; model: string }) => {
     if (abortRef.current) return;
     const abort = new AbortController();
     abortRef.current = abort;
     turnRef.current = null;
-    stopRequested.current = false;
-    let end: PreviewEnd | null = null;
-    let reason: string | null = null;
-    let until: string | null = null;
     let result: PreviewResultView | null = null;
-    let expired = false;
     setLive({ phase: "running", reason: null, until: null, result: null });
-    try {
-      const res = await fetch("/api/settings/preview", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-        signal: abort.signal,
-      });
-      if (res.status === 401) {
-        expired = true;
-      } else if (!res.ok || !res.body) {
-        end = "error";
-      } else {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const taken = takeFrames(buffer);
-          buffer = taken.rest;
-          for (const f of taken.frames) {
-            const r = typeof f.data.reason === "string" ? f.data.reason : null;
-            if (f.event === "meta") {
-              turnRef.current = typeof f.data.turnId === "string" ? f.data.turnId : null;
-            } else if (f.event === "done") {
-              end = "done";
-              result = {
-                summary: f.data.summary as SummaryData,
-                stored: (f.data.stored as SummaryData | null) ?? null,
-                model: typeof f.data.model === "string" ? f.data.model : body.model,
-              };
-            } else if (f.event === "stopped" || f.event === "paused" || f.event === "error") {
-              end = f.event;
-              reason = r;
-              if (typeof f.data.until === "string") until = f.data.until;
-            }
-          }
+    const streamed = await runStream({
+      url: "/api/settings/preview",
+      body,
+      signal: abort.signal,
+      onFrame: (f) => {
+        if (f.event === "meta") {
+          turnRef.current = typeof f.data.turnId === "string" ? f.data.turnId : null;
+        } else if (f.event === "done") {
+          result = {
+            summary: f.data.summary as SummaryData,
+            stored: (f.data.stored as SummaryData | null) ?? null,
+            model: typeof f.data.model === "string" ? f.data.model : body.model,
+          };
         }
-        // A stream that closed without an end frame was cut.
-        end ??= "interrupted";
-      }
-    } catch {
-      end = stopRequested.current ? "stopped" : "interrupted";
-    } finally {
-      abortRef.current = null;
-      turnRef.current = null;
-    }
-    if (expired) {
+      },
+    });
+    abortRef.current = null;
+    turnRef.current = null;
+    if (streamed.expired) {
       window.location.assign(loginRedirectUrl(`${window.location.pathname}${window.location.search}`));
       return;
     }
-    setLive({ phase: end ?? "interrupted", reason, until, result });
+    setLive({ phase: streamed.end, reason: streamed.reason, until: streamed.until, result });
   }, []);
 
   const stop = useCallback(async () => {
     const abort = abortRef.current;
     if (!abort) return;
-    stopRequested.current = true;
     const turnId = turnRef.current;
     if (turnId) {
       try {

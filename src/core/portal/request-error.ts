@@ -1,8 +1,8 @@
+import { DIGEST } from "../../lib/client-error";
 import { portalLog, type LogDeps } from "./log";
 
 const ROUTE_TYPES = new Set(["render", "route", "action", "proxy"]);
 const ROUTE_PATH = /^\/[A-Za-z0-9_\[\]/.()@-]{0,100}$/;
-const DIGEST = /^[A-Za-z0-9]{1,32}$/;
 
 /**
  * One `portal: request_error route=<type> path=<route> digest=<d|none> | <Name>` line for an unhandled request error.

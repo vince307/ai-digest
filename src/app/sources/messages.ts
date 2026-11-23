@@ -20,6 +20,7 @@ const CODE: Record<NonNullable<SourceFormState>["code"], string> = {
   busy: "Lista źródeł jest właśnie zmieniana. Spróbuj ponownie za chwilę.",
   failed: "Nie udało się wykonać operacji. Spróbuj ponownie.",
   unavailable: "Lista źródeł jest niedostępna.",
+  stale: "Portal został zaktualizowany. Odśwież stronę, żeby kontynuować.",
 };
 
 const WARNING = {

@@ -2,7 +2,9 @@
 
 import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { guardAction } from "@/lib/guard-action";
 import { restorePromptAction } from "./actions";
+import { settingsFail } from "./fail";
 import { FormMessage } from "./form-message";
 import type { PromptKindView, SettingsFormState, VersionView } from "./types";
 
@@ -19,7 +21,10 @@ export function VersionList({
   /** The editor holds text that is not saved: a restore would replace it. */
   dirty: boolean;
 }) {
-  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(restorePromptAction, null);
+  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(
+    guardAction(restorePromptAction, settingsFail),
+    null,
+  );
   const [asking, setAsking] = useState<number | null>(null);
   // The row whose „Przywróć” takes the focus back when it mounts again after „Anuluj”.
   const refocus = useRef<number | null>(null);

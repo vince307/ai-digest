@@ -3,14 +3,19 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { guardAction } from "@/lib/guard-action";
 import { saveFiltersAction } from "./actions";
+import { settingsFail } from "./fail";
 import { FormFooter, FormMessage } from "./form-message";
 import type { FiltersView, SettingsFormState } from "./types";
 
 // DESIGN-GAP: the kit has no filters control; two number fields with labels above (the kit's form rule) and the
 // dozwolony zakres under each are chosen here (change.md DESIGN-GAP S-07 layout).
 export function FiltersForm({ filters }: { filters: FiltersView }) {
-  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(saveFiltersAction, null);
+  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(
+    guardAction(saveFiltersAction, settingsFail),
+    null,
+  );
   // Controlled, so a refused save keeps what was typed (React resets an uncontrolled form after its action); a saved
   // value from the server replaces the text (the `seen` pattern of the prompt editor).
   const [minText, setMinText] = useState(String(filters.minDurationSec));

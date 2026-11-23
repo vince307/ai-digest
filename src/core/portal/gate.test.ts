@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANDING_PATH, landingRewrite } from "./gate";
+import { LANDING_PATH, clientErrorOpen, landingRewrite } from "./gate";
 
 describe("landingRewrite", () => {
   it("names the internal landing path", () => {
@@ -31,5 +31,17 @@ describe("landingRewrite", () => {
 
   it("signed-in GET / stays the dashboard", () => {
     expect(landingRewrite("/", "GET", true)).toBe(false);
+  });
+});
+
+describe("clientErrorOpen", () => {
+  it("opens exactly POST /api/client-error", () => {
+    expect(clientErrorOpen("/api/client-error", "POST")).toBe(true);
+  });
+  it.each([
+    ["/api/client-error", "GET"], ["/api/client-error", "HEAD"], ["/api/client-error", "PUT"], ["/api/client-error", "post"],
+    ["/api/client-error/", "POST"], ["/api/client-error/x", "POST"], ["/api/manual-run", "POST"], ["/api", "POST"],
+  ])("keeps the gate for %s %s", (p, m) => {
+    expect(clientErrorOpen(p, m)).toBe(false);
   });
 });

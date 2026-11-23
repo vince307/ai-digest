@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { loginRedirectUrl } from "@/lib/login-redirect";
 import { stopTurnAction } from "./actions";
-import { takeFrames } from "./sse-frames";
+import { runStream } from "./run-stream";
 
 export type LiveEnd = "done" | "stopped" | "interrupted" | "error" | "paused";
 
@@ -38,7 +38,6 @@ export function useChatStream(opts: {
   const [live, setLive] = useState<LiveTurn | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const turnRef = useRef<string | null>(null);
-  const stopRequested = useRef(false);
 
   const start = useCallback(
     async (body: { threadId?: number; question?: string; regenerateOf?: number }) => {
@@ -46,13 +45,12 @@ export function useChatStream(opts: {
       const abort = new AbortController();
       abortRef.current = abort;
       turnRef.current = null;
-      stopRequested.current = false;
       let text = "";
-      let end: LiveEnd | null = null;
-      let reason: string | null = null;
-      let until: string | null = null;
-      let expired = false;
-      const liveOf = (phase: LiveTurn["phase"]): LiveTurn => ({
+      const liveOf = (
+        phase: LiveTurn["phase"],
+        reason: string | null = null,
+        until: string | null = null,
+      ): LiveTurn => ({
         question: body.question ?? null,
         text,
         phase,
@@ -60,59 +58,30 @@ export function useChatStream(opts: {
         until,
       });
       setLive(liveOf("streaming"));
-      try {
-        const res = await fetch(`/api/items/${encodeURIComponent(itemId)}/chat`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
-          signal: abort.signal,
-        });
-        if (res.status === 401) {
-          // The session ended: the login page brings the owner back to this page.
-          expired = true;
-        } else if (!res.ok || !res.body) {
-          end = "error";
-        } else {
-          const reader = res.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = "";
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const taken = takeFrames(buffer);
-            buffer = taken.rest;
-            for (const f of taken.frames) {
-              if (f.event === "meta") {
-                turnRef.current = typeof f.data.turnId === "string" ? f.data.turnId : null;
-                if (typeof f.data.threadId === "number") onThread(f.data.threadId);
-              } else if (f.event === "delta") {
-                if (typeof f.data.text === "string") text += f.data.text;
-                setLive(liveOf("streaming"));
-              } else if (f.event === "done") end = "done";
-              else if (f.event === "stopped") end = "stopped";
-              else if (f.event === "paused" || f.event === "error") {
-                end = f.event;
-                reason = typeof f.data.reason === "string" ? f.data.reason : null;
-                until = typeof f.data.until === "string" ? f.data.until : null;
-              }
-            }
+      const result = await runStream({
+        url: `/api/items/${encodeURIComponent(itemId)}/chat`,
+        body,
+        signal: abort.signal,
+        onFrame: (f) => {
+          if (f.event === "meta") {
+            turnRef.current = typeof f.data.turnId === "string" ? f.data.turnId : null;
+            if (typeof f.data.threadId === "number") onThread(f.data.threadId);
+          } else if (f.event === "delta") {
+            if (typeof f.data.text === "string") text += f.data.text;
+            setLive(liveOf("streaming"));
           }
-          // A stream that closed without an end frame was cut.
-          end ??= "interrupted";
-        }
-      } catch {
-        end = stopRequested.current ? "stopped" : "interrupted";
-      } finally {
-        abortRef.current = null;
-        turnRef.current = null;
-      }
-      if (expired) {
+        },
+      });
+      abortRef.current = null;
+      turnRef.current = null;
+      if (result.expired) {
         window.location.assign(loginRedirectUrl(`${window.location.pathname}${window.location.search}`));
         return;
       }
-      setLive(liveOf(end ?? "interrupted"));
-      onEnd(end ?? "interrupted", { reason, until });
+      const { end, until } = result;
+      const reason = end === "stopped" ? null : result.reason;
+      setLive(liveOf(end, reason, until));
+      onEnd(end, { reason, until });
     },
     [itemId, onThread, onEnd],
   );
@@ -120,7 +89,6 @@ export function useChatStream(opts: {
   const stop = useCallback(async () => {
     const abort = abortRef.current;
     if (!abort) return;
-    stopRequested.current = true;
     const turnId = turnRef.current;
     if (turnId) {
       try {

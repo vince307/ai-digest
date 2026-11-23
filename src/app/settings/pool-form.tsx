@@ -4,7 +4,9 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatTokens, formatUsd, tokensOrDash } from "@/lib/usage-format";
+import { guardAction } from "@/lib/guard-action";
 import { savePoolAction } from "./actions";
+import { settingsFail } from "./fail";
 import { POOL_INTRO, USD_NOTE } from "./copy";
 import { FormFooter, FormMessage } from "./form-message";
 import type { PoolView, SettingsFormState } from "./types";
@@ -12,7 +14,10 @@ import type { PoolView, SettingsFormState } from "./types";
 // DESIGN-GAP 18: the kit has no pool control; two number fields with labels above (the kit's form rule), the allowed
 // range under each, and today's use beside the day pool are chosen here (change.md DESIGN-GAP usage-metering).
 export function PoolForm({ pool }: { pool: PoolView }) {
-  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(savePoolAction, null);
+  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(
+    guardAction(savePoolAction, settingsFail),
+    null,
+  );
   const [threadLo, threadHi] = pool.bounds.thread;
   const [dayLo, dayHi] = pool.bounds.day;
   return (

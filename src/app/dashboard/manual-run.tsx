@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { StalePageNotice } from "@/components/ui/stale-page-notice";
+import { callGuarded } from "@/lib/guard-action";
 import { loginRedirectUrl } from "@/lib/login-redirect";
 import { startManualRun } from "./manual-actions";
 import {
@@ -24,6 +26,7 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
   // The id `startManualRun` returned: the leaf keeps polling until the newest run is at least this one.
   const [startedId, setStartedId] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const [pending, startTransition] = useTransition();
   const alive = useRef(true);
 
@@ -58,8 +61,17 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
 
   const start = (kind: ManualRunKind): void => {
     setRefusal(null);
+    setStale(false);
     startTransition(async () => {
-      const result = await startManualRun(kind);
+      const guarded = await callGuarded(() => startManualRun(kind));
+      if (!guarded.ok) {
+        // The action threw (transport or a deploy under this page): the request is of unknown outcome, poll shows the truth.
+        if (guarded.kind === "skew") setStale(true);
+        else setRefusal(REQUEST_REFUSAL_COPY.io);
+        await poll();
+        return;
+      }
+      const result = guarded.value;
       if (result.ok) {
         setStartedId(result.id);
         await poll();
@@ -91,6 +103,11 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
       <p className="mt-2 text-small text-text-muted">{BUILD_HELPER}</p>
       {!status.installed && <p className="mt-2 text-small text-text-muted">{NOT_INSTALLED_COPY}</p>}
       {note !== null && refusal !== note && <p className="mt-2 text-small text-text-muted">{note}</p>}
+      {stale && (
+        <div className="mt-2">
+          <StalePageNotice />
+        </div>
+      )}
       {refusal !== null && <p className="mt-2 text-small text-warning">{refusal}</p>}
       <p role="status" aria-label="Ręczny przebieg" className="mt-3 min-h-6 text-small">
         {line}

@@ -1,6 +1,7 @@
 "use client";
 
 import { ConfirmDelete } from "@/components/reading-desk/confirm-delete";
+import { CONFIRM_FAILED } from "@/lib/confirm-outcome";
 import { removeSourceAction } from "./actions";
 import { messageLines } from "./messages";
 
@@ -8,7 +9,7 @@ import { messageLines } from "./messages";
 const NOTE =
   "Materiały z tego źródła, które już zebrano, nadal trafią do najbliższego digestu. Dotychczasowe materiały pozostają w archiwum.";
 
-/** „Usuń” with the kit's confirm dialog; a refusal keeps the dialog open with its sentence, a failure shows the kit's line. */
+/** „Usuń” with the kit's confirm dialog; a refusal keeps the dialog open with its sentence; a throw is classified by `ConfirmDelete` itself. */
 export function RemoveSource({ source, label }: { source: string; label: string }) {
   return (
     <ConfirmDelete
@@ -20,10 +21,10 @@ export function RemoveSource({ source, label }: { source: string; label: string 
         const data = new FormData();
         data.set("input", source);
         const state = await removeSourceAction(null, data);
-        if (state?.tone === "ok") return;
-        // `failed` and `unavailable` keep the kit's own error line.
-        if (!state || state.code === "failed" || state.code === "unavailable") throw new Error("");
-        throw new Error(messageLines(state)[0]);
+        if (state?.tone === "ok") return null;
+        // `failed` and `unavailable` keep the kit's own error line (a null state is the same).
+        if (!state || state.code === "failed" || state.code === "unavailable") return CONFIRM_FAILED;
+        return messageLines(state)[0] ?? CONFIRM_FAILED;
       }}
     />
   );
