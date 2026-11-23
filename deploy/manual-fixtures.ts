@@ -133,6 +133,8 @@ export interface ManualPathFixture {
   spool: "none" | "empty" | "fresh" | "orphan";
   words: { path: string; active: string; result: string; orphan: "yes" | "no" };
   alarm: boolean;
+  /** The wrapper's check reports `systemctl-unknown` (not `manual-path`) for this answer. */
+  systemctlUnknown?: boolean;
 }
 
 export const MANUAL_PATH_FIXTURES: readonly ManualPathFixture[] = [
@@ -225,6 +227,7 @@ export const MANUAL_PATH_FIXTURES: readonly ManualPathFixture[] = [
     spool: "none",
     words: { path: "unknown", active: "unknown", result: "unknown", orphan: "no" },
     alarm: false,
+    systemctlUnknown: true,
   },
   {
     name: "planted values never survive",

@@ -166,7 +166,7 @@ beforeAll(() => {
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
       // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
       'case "$1" in',
-      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED:-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
+      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
       '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
@@ -2691,6 +2691,12 @@ describe("ai-digest-run daily: settings-store and pull-stamp alarms", () => {
     chmodSync(f, 0o600);
   }
   const on = { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "enabled" };
+  // Phase 4: an enabled backup timer also probes last-backup-ok; these rows are about the pull stamp, so it is fresh.
+  beforeEach(() => {
+    const f = join(appDir, "last-backup-ok");
+    writeFileSync(f, `${NOW - HOUR}\n`);
+    chmodSync(f, 0o600);
+  });
 
   it("settings=too_new with exit 0 alerts settings-store, exit 2, stamp still written, record carries the token", () => {
     const r = wrap(["daily"], summarise("0", H("too_new")));
@@ -2781,7 +2787,8 @@ describe("ai-digest-run check: the manual path unit (fixture table shared with a
     const w = fx.words;
     expect(r.out).toContain(`run: mode=check manual_path=${w.path} active=${w.active} result=${w.result} orphan=${w.orphan}\n`);
     expect(checkReasons(r).includes("manual-path")).toBe(fx.alarm);
-    expect(r.code).toBe(fx.alarm ? 1 : 0);
+    expect(checkReasons(r).includes("systemctl-unknown")).toBe(fx.systemctlUnknown === true);
+    expect(r.code).toBe(fx.alarm || fx.systemctlUnknown ? 1 : 0);
   });
 
   it("an orphan exactly at the bound is no orphan yet", () => {
@@ -3176,5 +3183,105 @@ describe("ai-digest-run daily: Phase 3 settings-store alarms (OB-219, OB-225, OB
       expect(DAILY_ALERT_LINE_RE.test(alertLine(r))).toBe(true);
       expect(ADVISORY_REASONS).toContain("settings-lost");
     });
+  });
+});
+
+describe("ai-digest-run Phase 4: active orphan, systemctl unknown, backup freshness", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const reasons = (r: ReturnType<typeof wrap>) => /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const request = (age: number) => {
+    const req = join(appDir, "manual", "requests");
+    mkdirSync(req, { recursive: true });
+    writeFileSync(join(req, `fetch.${NOW - age}-0123456789abcdef0123456789abcdef`), "");
+  };
+  const freshDaily = () => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - HOUR}\n`);
+    chmodSync(f, 0o600);
+  };
+  const put = (f: string, ageHours: number) => {
+    mkdirSync(join(f, ".."), { recursive: true });
+    writeFileSync(f, `${NOW - ageHours * HOUR}\n`);
+    chmodSync(f, 0o600);
+  };
+  const pullFresh = () => put(join(dir, "pull", "last-pull"), 1);
+  const mp = (en: string) => ({ STUB_EPOCH: String(NOW), STUB_MP_ENABLED: en, STUB_MP_ACTIVE: "active", STUB_MP_RESULT: "success" });
+
+  it("enabled and active with a request 1900 s old: manual-path alarm, line unchanged", () => {
+    freshDaily();
+    request(1900);
+    const r = wrap(["check"], mp("enabled"));
+    expect(r.out).toContain("run: mode=check manual_path=enabled active=active result=success orphan=yes\n");
+    expect(reasons(r)).toContain("manual-path");
+  });
+
+  it("enabled and active with a request 120 s old: orphan=yes printed, no alarm", () => {
+    freshDaily();
+    request(120);
+    const r = wrap(["check"], mp("enabled"));
+    expect(r.out).toContain("orphan=yes\n");
+    expect(reasons(r)).not.toContain("manual-path");
+  });
+
+  it("empty is-enabled answer for the manual path: systemctl-unknown once, not manual-path", () => {
+    freshDaily();
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW), STUB_MP_ENABLED: "" });
+    expect(reasons(r).filter((t) => t === "systemctl-unknown")).toHaveLength(1);
+    expect(reasons(r)).not.toContain("manual-path");
+  });
+
+  it("empty is-enabled answer for the backup timer in check: systemctl-unknown, no backup-after-setup", () => {
+    freshDaily();
+    put(join(appDir, "last-backup-ok"), 1);
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "" });
+    expect(reasons(r)).toContain("systemctl-unknown");
+    expect(reasons(r)).not.toContain("backup-after-setup");
+  });
+
+  it("two empty answers in one check name systemctl-unknown once", () => {
+    freshDaily();
+    const r = wrap(["check"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "", STUB_MP_ENABLED: "" });
+    expect(reasons(r).filter((t) => t === "systemctl-unknown")).toHaveLength(1);
+  });
+
+  it("empty backup answer in daily: advisory systemctl-unknown, stamp written, exit 2", () => {
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "" });
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=systemctl-unknown");
+    expect(r.code).toBe(2);
+    expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+  });
+
+  it("backup timer enabled, last-backup-ok 31 h: advisory backup-stamp, stamp written", () => {
+    pullFresh();
+    put(join(appDir, "last-backup-ok"), 31);
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "enabled" });
+    expect(r.out).toContain("run: mode=daily backup_ok=31h stale\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=backup-stamp");
+    expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+  });
+
+  it("backup timer enabled, last-backup-ok 2 h: backup_ok=2h and nothing else", () => {
+    pullFresh();
+    put(join(appDir, "last-backup-ok"), 2);
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "enabled" });
+    expect(r.out).toContain("run: mode=daily backup_ok=2h\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("backup timer disabled: no backup_ok line", () => {
+    const r = wrap(["daily"], { STUB_EPOCH: String(NOW), STUB_BACKUP_ENABLED: "disabled" });
+    expect(r.out).not.toContain("backup_ok");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("the advisory set of the script holds the new tokens", () => {
+    const sh = readFileSync(join(__dirname, "ai-digest-run.sh"), "utf8");
+    const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\n\s*([^)]*)\)/.exec(sh);
+    const set = m![1].split("|").map((t) => t.trim()).sort();
+    expect(set).toEqual([...ADVISORY_REASONS].sort());
+    expect(ADVISORY_REASONS).toContain("systemctl-unknown");
+    expect(ADVISORY_REASONS).toContain("backup-stamp");
   });
 });

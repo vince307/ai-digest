@@ -46,7 +46,7 @@ const INTRO: Record<string, string> = {
  * deploy/systemd/ai-digest-run.sh (a test reads the script). Defined here, never in deploy/: the engine image ships no
  * deploy/ directory, so a runtime import of it would break this mail.
  */
-export const ADVISORY_REASONS = ["settings-store", "pull-stamp", "settings-lost"] as const;
+export const ADVISORY_REASONS = ["settings-store", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp"] as const;
 /** The wrapper's daily alert line, the only source of the daily subject's tokens. */
 export const DAILY_ALERT_LINE_RE = /^run: mode=daily alert=yes reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*)$/;
 /** The wrapper's Friday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
@@ -59,6 +59,10 @@ const ADVISORY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "settings-lost":
     "summarise wrócił do promptu i modelu z obrazu, bo root/data/settings.db zniknął po wcześniejszej konfiguracji (stempel /opt/ai-digest/settings-configured); runbook § 15.",
+  // DESIGN-GAP: new sentences proposed by the plan (owner accepts them in [human] rows).
+  "systemctl-unknown":
+    "systemctl nie odpowiedział o stanie timera kopii lub jednostki ai-digest-manual.path — stan kopii i ręcznego przebiegu nieznany.",
+  "backup-stamp": "Serwer nie zrobił nowej kopii od ponad 30 h (linia `run: mode=daily backup_ok=`); runbook § 17.",
 };
 const FRIDAY_SENTENCE: Record<string, string> = {
   "recipients-store":

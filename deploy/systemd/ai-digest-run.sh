@@ -156,6 +156,11 @@ MANUAL_LOG_BYTES=65536
 MANUAL_REQ_RE='^(fetch|build-digest)\.([0-9]{10})-([0-9a-f]{32})$'
 # A request with no state file older than this is an orphan (the portal's NOT_PICKED_UP_MS, deploy/manual-fixtures.ts).
 NOT_PICKED_UP_SECONDS=60
+# While the manual path unit is active a running manual service may hold a second request up to its TimeoutStartSec (25 min),
+# so an active unit alarms only on a request older than this (OB-220).
+ACTIVE_ORPHAN_SECONDS=1800
+# Set when systemctl answered nothing for a unit state the check or daily run needs (OB-227); reported once per run.
+SYSTEMCTL_UNKNOWN=""
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -460,7 +465,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | pull-stamp | settings-lost) ;;
+      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp) ;;
       *) return 1 ;;
     esac
   done
@@ -649,6 +654,7 @@ write_marker() {
 }
 
 mode_daily() {
+  local backup_enabled
   resolve_tag
   need_secrets
   read_proxy_file
@@ -668,7 +674,14 @@ mode_daily() {
   step summarise yes no 3600 summarise
   PROXY_VALUE=""
   # The pull stamp is the home device's; a stale pull mails the owner each morning from 30 h on. No image, no secret.
-  if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
+  # An empty answer is systemctl failing (a dead bus), not a disabled timer: advisory systemctl-unknown (OB-227). The backup
+  # stamp is the server's own (OB-228): over 30 h old means the nightly backup did not run.
+  backup_enabled="$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)"
+  backup_enabled="${backup_enabled%%$'\n'*}"
+  if [[ -z "$backup_enabled" ]]; then
+    add_reason systemctl-unknown
+  elif [[ "$backup_enabled" == enabled ]]; then
+    stamp_line "$APP_DIR/last-backup-ok" backup_ok 30 0 || add_reason backup-stamp
     stamp_line "$PULL_STAMP" pull_ok 30 ad-backup || add_reason pull-stamp
   fi
   if [[ -n "$ALERT_REASONS" ]]; then
@@ -1128,7 +1141,7 @@ record_failed_line() {
 # (the portal's own bound, deploy/manual-fixtures.ts). Returns non-zero when the unit is enabled but not active, or is not
 # enabled while an orphan waits (an unset-up server with an empty spool stays quiet).
 manual_path_line() {
-  local en ac re orphan=no d="$APP_DIR/manual/requests" p n now
+  local en ac re orphan=no oldest=0 d="$APP_DIR/manual/requests" p n now age
   en="$(systemctl is-enabled ai-digest-manual.path 2>/dev/null || true)"
   ac="$(systemctl show -p ActiveState --value ai-digest-manual.path 2>/dev/null || true)"
   re="$(systemctl show -p Result --value ai-digest-manual.path 2>/dev/null || true)"
@@ -1149,12 +1162,20 @@ manual_path_line() {
       n="${p##*/}"
       if [[ -f "$p" && ! -L "$p" && "$n" =~ $MANUAL_REQ_RE ]] && ((now - 10#${BASH_REMATCH[2]} > NOT_PICKED_UP_SECONDS)); then
         orphan=yes
+        age=$((now - 10#${BASH_REMATCH[2]}))
+        if ((age > oldest)); then oldest=$age; fi
       fi
     done < <(find -P "$d" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
   fi
   echo "run: mode=check manual_path=$en active=$ac result=$re orphan=$orphan"
-  if [[ "$en" == enabled ]]; then
-    [[ "$ac" == active ]]
+  if [[ "$en" == unknown ]]; then
+    # systemctl said nothing: mode_check reports systemctl-unknown once, this is not a verdict on the unit.
+    SYSTEMCTL_UNKNOWN=yes
+    return 0
+  elif [[ "$en" == enabled ]]; then
+    [[ "$ac" == active ]] || return 1
+    # Active serves an orphan itself; only a request that outlived a running service's own timeout alarms.
+    [[ "$oldest" -le "$ACTIVE_ORPHAN_SECONDS" ]]
   else
     [[ "$orphan" != yes ]]
   fi
@@ -1168,7 +1189,7 @@ manual_path_line() {
 # = 580 s; the image inspect/rm and systemctl calls fill the last 20 s of the unit's TimeoutStartSec=10min (600 s); keep
 # that sum when changing any number.
 mode_check() {
-  local wd
+  local wd backup_enabled
   PORTAL_ENGINE_DB=unknown
   PORTAL_RUNS_DB=unknown
   PORTAL_CHAT_DB=unknown
@@ -1185,7 +1206,11 @@ mode_check() {
   # One image runs the engine and the portal: the check alarms while production runs anything but the newest deployed sha.
   deploy_line || check_fail older-image
   # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
-  if [[ "$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)" == enabled ]]; then
+  backup_enabled="$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)"
+  backup_enabled="${backup_enabled%%$'\n'*}"
+  if [[ -z "$backup_enabled" ]]; then
+    SYSTEMCTL_UNKNOWN=yes
+  elif [[ "$backup_enabled" == enabled ]]; then
     timer_line ai-digest-backup.timer || check_fail backup-timer
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || check_fail backup-stamp
     stamp_line "$PULL_STAMP" pull_ok 72 ad-backup || check_fail pull-stamp
@@ -1203,6 +1228,7 @@ mode_check() {
     stamp_line "$APP_DIR/settings-store-since" settings_store_since 72 0 || check_fail settings-store-repeat
   fi
   manual_path_line || check_fail manual-path
+  if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
   portal_line || check_fail portal
   [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
   [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
