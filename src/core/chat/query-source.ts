@@ -1,6 +1,5 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
-import { isAbsolute, relative, resolve } from "node:path";
-import { engineRoot } from "../status/engine-root";
+import { engineRootInsideE2eDir } from "../portal/e2e-dir";
 import { createE2eQuery } from "./e2e-query";
 
 type Env = Record<string, string | undefined>;
@@ -25,12 +24,7 @@ export function resetQuerySourceLog(): void {
  * inside that directory (absolute paths, no `..` escape). This is the production guard of the fake.
  */
 export function fakeAccepted(env: Env): boolean {
-  if (env.AI_DIGEST_CHAT_FAKE !== "1") return false;
-  const dir = env.AI_DIGEST_E2E_DIR?.trim();
-  const root = engineRoot(env);
-  if (!dir || root === null || !isAbsolute(dir) || !isAbsolute(root)) return false;
-  const rel = relative(resolve(dir), resolve(root));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  return env.AI_DIGEST_CHAT_FAKE === "1" && engineRootInsideE2eDir(env);
 }
 
 /** A `query` that imports the SDK on first use, so a build or a test that never chats never loads it. */

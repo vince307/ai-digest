@@ -52,6 +52,12 @@ export function errorDigest(value: unknown): string {
   return typeof raw === "string" && DIGEST.test(raw) && !raw.startsWith("NEXT_") ? raw : "none";
 }
 
+/** The „Kod błędu” line of the error page: the digest, or null when the error has none (a client error). */
+export function errorCodeLine(value: unknown): string | null {
+  const digest = errorDigest(value);
+  return digest === "none" ? null : `Kod błędu: ${digest}`;
+}
+
 const MAX_SENDS = 10;
 const sent = new Set<string>();
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { AppShell } from "@/components/reading-desk/app-shell";
+import { E2eCrashProbe } from "@/components/reading-desk/e2e-crash";
 import { EngineState } from "@/components/reading-desk/engine-state";
 import { Card, LoadingState, StatTile } from "@/components/reading-desk/primitives";
 import { isoWeek } from "../core/digest/week";
@@ -108,6 +109,7 @@ async function Dashboard() {
 
   return (
     <>
+      <E2eCrashProbe />
       {engine.state === "ok" && <WatchFeature watch={engine.counts.watch} />}
       <div className={engine.state === "ok" ? "mt-4" : undefined}>
         <MetricStrip>

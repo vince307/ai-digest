@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CLIENT_ERROR_KINDS, ROUTE_PATTERNS, errorDigest, errorName, routePattern } from "./client-error";
+import {
+  CLIENT_ERROR_KINDS,
+  ROUTE_PATTERNS,
+  errorCodeLine,
+  errorDigest,
+  errorName,
+  routePattern,
+} from "./client-error";
 
 describe("client error words", () => {
   it("lists the kinds and route patterns", () => {
@@ -60,5 +67,12 @@ describe("client error words", () => {
     expect(errorDigest({ digest: "has space" })).toBe("none");
     expect(errorDigest({})).toBe("none");
     expect(errorDigest(null)).toBe("none");
+  });
+
+  it("errorCodeLine is the Kod błędu line only for a real digest", () => {
+    expect(errorCodeLine({ digest: "abc123" })).toBe("Kod błędu: abc123");
+    expect(errorCodeLine(new Error("client"))).toBeNull();
+    expect(errorCodeLine({ digest: "NEXT_REDIRECT" })).toBeNull();
+    expect(errorCodeLine(null)).toBeNull();
   });
 });

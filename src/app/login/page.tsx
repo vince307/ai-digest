@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { safeNextPath } from "../../core/portal/login";
+import { E2eCrashProbe } from "@/components/reading-desk/e2e-crash";
 import { LoginForm } from "./login-form";
 
 async function NextField({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
@@ -16,6 +17,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
           <NextField searchParams={searchParams} />
         </Suspense>
       </LoginForm>
+      <E2eCrashProbe />
     </main>
   );
 }
