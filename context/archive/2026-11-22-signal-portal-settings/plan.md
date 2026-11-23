@@ -713,4 +713,4 @@ None: no database, store, route or Server Action. Rollback to `45e7dab` restores
 #### Manual
 
 - [x] 5.5 [reviewer] Spec follows e2e-quality-rules: role/text locators, no fixed sleeps, no network beyond the app — impl-review
-- [ ] 5.6 [human] Owner accepts the look of Źródła, Ustawienia and the prompt editor, the DESIGN-GAP copy and the pill left out
+- [x] 5.6 [human] Owner accepts the look of Źródła, Ustawienia and the prompt editor, the DESIGN-GAP copy and the pill left out — decyzja właściciela 2026-11-23: wygląd przyjęty; tekst kontrolek 13 px po poprawce cn (32f7e6c) zostaje

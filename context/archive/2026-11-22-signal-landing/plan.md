@@ -591,7 +591,7 @@ From the plan review (`reviews/plan-review.md`):
 #### Manual
 
 - [x] 1.5 [visual] Logged-in before/after at 1280 px: /, /items, /settings, light and dark; no change of layout, radius or role — visual gate (reviews/visual-review.md)
-- [ ] 1.6 [human] Owner accepts the logged-in colour shift (light accent #6b4fd8→#7250ad, dark a few RGB steps)
+- [x] 1.6 [human] Owner accepts the logged-in colour shift (light accent #6b4fd8→#7250ad, dark a few RGB steps) — decyzja właściciela 2026-11-23: zmiana kolorów (#7250ad, lawendowy pasek) przyjęta
 
 ### Phase 2: Landing guards first
 
@@ -617,7 +617,7 @@ From the plan review (`reviews/plan-review.md`):
 #### Manual
 
 - [x] 3.5 [visual] Landing at 1440 and 390 px: hero, each preview tab, workflow, questions, newsletter disabled, contact, footer, focus visible, reduced motion, stored light and dark (landing stays dark), no horizontal scroll — visual gate (reviews/visual-review.md)
-- [ ] 3.6 [human] Owner accepts the landing copy: Zaloguj label, beta label, wkrótce note, static examples
+- [x] 3.6 [human] Owner accepts the landing copy: Zaloguj label, beta label, wkrótce note, static examples — decyzja właściciela 2026-11-23: teksty strony startowej przyjęte
 - [x] 3.7 [reviewer] No designs/ path, host or other address in the diff; no public/ asset; proxy.ts and gate.ts untouched
 
 ### Phase 4: Docs and the seam sweep
