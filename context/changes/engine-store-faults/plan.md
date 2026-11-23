@@ -468,11 +468,11 @@ with the previous wrapper (rollback rows).
 
 #### Automated
 
-- [ ] 2.1 New rows (advisory subject/intro per token and both, error subject for mixed/status 3/status 1/no line/other unit, last line wins, Friday sentences, check unchanged) written first, seen red, green after
-- [ ] 2.2 Rollback rows: previous-wrapper journal → advisory mail works, Friday intro unchanged; new-wrapper journal → Friday sentences
-- [ ] 2.3 Sync row: bash only_advisory_reasons set equals ADVISORY_REASONS; import guard: no non-test src/core or src/lib file but manual/status.ts imports deploy/
-- [ ] 2.4 Deliberate breaks: status ignored, first line instead of last, token added to the bash case in a temp copy — each red then restored
-- [ ] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 2.1 New rows (advisory subject/intro per token and both, error subject for mixed/status 3/status 1/no line/other unit, last line wins, Friday sentences, check unchanged) written first, seen red, green after — 9687e76
+- [x] 2.2 Rollback rows: previous-wrapper journal → advisory mail works, Friday intro unchanged; new-wrapper journal → Friday sentences — 9687e76
+- [x] 2.3 Sync row: bash only_advisory_reasons set equals ADVISORY_REASONS; import guard: no non-test src/core or src/lib file but manual/status.ts imports deploy/ — 9687e76
+- [x] 2.4 Deliberate breaks: status ignored, first line instead of last, token added to the bash case in a temp copy — each red then restored — 9687e76
+- [x] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — 9687e76
 
 #### Manual
 

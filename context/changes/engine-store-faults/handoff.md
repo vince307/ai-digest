@@ -1,6 +1,6 @@
 # Handoff — `engine-store-faults` (slice fix:engine-store-faults)
 
-Written by the `/10x-tdd` Phase 1 step of run `2026-11-23-audit-fixes`. Phase 1 is committed (`799be5e`): store and SMTP
+Written by the `/10x-tdd` Phase 2 step (Phase 1 step before it) of run `2026-11-23-audit-fixes`. Phases 1 (`799be5e`) and 2 (`9687e76`) are committed: store and SMTP
 faults now reach the engine and portal lines as ` | Name CODE`, and the CLI test mail is off the daily cap. The next agent
 must not get wrong: runtime code never imports `deploy/` (Phase 2 defines `ADVISORY_REASONS`, `DAILY_ALERT_LINE_RE`,
 `FRIDAY_REASONS_LINE_RE` in `src/core/run-notify-failure.ts`; `deploy/engine-line-fixtures.ts` only re-exports them), and
@@ -11,10 +11,10 @@ every tail comes from `describeDbError`, never `fatal.ts` `describeError`.
 | | |
 |---|---|
 | Branch | `feat/engine-store-faults`, cut from `main` at `c37fc20` |
-| Commits | phase 1 commit `799be5e` plus this handoff commit, after the 5 docs commits |
+| Commits | phase 1 `799be5e`, phase 2 `9687e76`, plus handoff commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (left as is; `implementing` is set when the phases run to the end) |
-| `## Progress` rows remaining | 18: Phase 1 left only `1.7 [reviewer]`; Phases 2 and 3 open |
+| `## Progress` rows remaining | 13: `1.7`, `2.6`, `2.7` manual; Phase 3 open |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
@@ -27,7 +27,19 @@ every tail comes from `describeDbError`, never `fatal.ts` `describeError`.
 | tests | `recipients|effective|operations|test-mail.test.ts`, `run-send|run-summarise|run-test-mail.test.ts`, `app/settings/actions.test.ts`, `deploy/systemd/ai-digest-run.test.ts` describe „engine line seam (fault tails)” |
 | `context/changes/engine-store-faults/plan.md` | rows 1.1-1.6 ticked with `799be5e` |
 
+## 2b. Phase 2 artifacts
+
+| Path | What it is |
+|---|---|
+| `src/core/run-notify-failure.ts` | exports `ADVISORY_REASONS`, `DAILY_ALERT_LINE_RE`, `FRIDAY_REASONS_LINE_RE`; advisory subject/intro (daily, status 2, last alert line, all tokens advisory); Friday sentences |
+| `deploy/engine-line-fixtures.ts` | re-exports the three (Phase 3 adds `SENT_REJECTED_ERE*`) |
+| `src/core/run-notify-failure.test.ts` | describe „reason-aware failure mail (OB-221, OB-215)” |
+
 ## 3. Verification
+
+Phase 2: RED first run 8 of 31 red, e.g. `expected 'AI Digest — błąd: ai-digest-daily.ser…' to be 'AI Digest — ostrzeżenie: settings-sto…'`; GREEN 31/31. Vitest 183 files / 3375 tests (= 3359 + 16). Breaks red then restored: status ignored (2 red), first line instead of last (1 red), token added to the real `ai-digest-run.sh` case (sync row red; the row reads the real file). Import guard: only `src/core/manual/status.ts` imports `deploy/`. lint, format, typecheck, build, smoke 3100 green; E2E skipped (`Full e2e in phase gate: no`).
+
+Phase 1 verification:
 
 | Command | Result |
 |---|---|
@@ -45,10 +57,11 @@ every tail comes from `describeDbError`, never `fatal.ts` `describeError`.
 
 ## 4. Next command
 
-`/10x-tdd engine-store-faults phase 2`
+`/10x-tdd engine-store-faults phase 3`
 
 ## 5. Open
 
+- Phase 2 decisions: manual gate and commit message decided in place, committed planned set only, stopped after phase 2; `FRIDAY_REASONS_LINE_RE` accepts `alert=yes|no` with or without reasons (plan review F2).
 - Manual rows: 1.7 `[reviewer]` (no tail from `describeError`/a message; `missing=` names only; action form state unchanged), 2.6 `[human]`, 3.10 `[human]`; reviewer rows 2.7, 2.7, 3.8, 3.9 as in plan.
 - Docs still saying the CLI test mail is „counted against the cap” (AGENTS.md, deploy/README.md) belong to the Phase 3 seam sweep.
 - Phase 3 needs Docker with the sandbox disabled. Known risks and follow-ups as in the plan (`## Known risks`).
