@@ -78,7 +78,12 @@ describe("settingsProps", () => {
     expect(v.model.state).toBe("unavailable");
     expect(v.prompts.map((p) => p.state)).toEqual(["unavailable", "unavailable"]);
     expect(v.filters.state).toBe("ok");
-    expect(lines).toEqual(["portal: settings_db=too_new | Error DB_TOO_NEW"]);
+    // The state line, then the pool's and the recipients' own reads, each with the store's Name CODE.
+    expect(lines).toEqual([
+      "portal: settings_db=too_new | Error DB_TOO_NEW",
+      "portal: settings_db=error | Error DB_TOO_NEW",
+      "portal: settings_db=recipients | Error DB_TOO_NEW",
+    ]);
   });
 
   it("a non-database file logs the store's identity in the tail", () => {
@@ -165,10 +170,13 @@ describe("settingsProps pool", () => {
     raw.pragma("user_version = 9");
     raw.close();
     expect(settingsProps(env, log, NOW).pool).toMatchObject({ state: "ok", today: null });
+    // The unreadable usage store is journaled (it was silent: the card just lost today's figure).
+    expect(lines.filter((l) => l.startsWith("portal: usage_db=error"))).toHaveLength(1);
     const s = new Database(join(root, "data", "settings.db"));
     s.pragma("user_version = 9");
     s.close();
     expect(settingsProps(env, log, NOW).pool.state).toBe("unavailable");
+    expect(lines.filter((l) => /^portal: settings_db=error \| \w+ [A-Z_]+$/.test(l))).toHaveLength(1);
   });
 });
 
@@ -194,5 +202,7 @@ describe("settingsProps recipients", () => {
     writeFileSync(join(root, "data", "settings.db"), "not a database at all, just text".repeat(20));
     expect(settingsProps(env, log).recipients.state).toBe("unavailable");
     expect(lines.filter((l) => l.startsWith("portal: settings_db=unreadable"))).toHaveLength(1);
+    // The recipients read fault carries the store's own Name CODE, once.
+    expect(lines.filter((l) => /^portal: settings_db=recipients \| \w+ SQLITE_\w+$/.test(l))).toHaveLength(1);
   });
 });

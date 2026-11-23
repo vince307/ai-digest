@@ -95,7 +95,7 @@ export async function removeSourceAction(_prev: SourceFormState, data: FormData)
   await requireSession();
   const root = engineRoot(process.env);
   if (root === null) {
-    logEvent("source_remove", "result=failed");
+    logEvent("source_remove", "result=unavailable kind=unknown");
     return { tone: "error", code: "unavailable" };
   }
   let mapped: ReturnType<typeof removeState>;
@@ -105,7 +105,8 @@ export async function removeSourceAction(_prev: SourceFormState, data: FormData)
     mapped = { state: { tone: "error", code: "failed" }, word: "failed", error: e };
   }
   logEvent("source_remove", `result=${mapped.word}`, mapped.error);
-  if (mapped.word === "removed") revalidateSources();
+  // A „not listed” refusal means the list the owner saw was stale: refresh it too.
+  if (mapped.word === "removed" || mapped.state?.code === "not_listed") revalidateSources();
   return mapped.state;
 }
 

@@ -4,6 +4,7 @@ import { formatWarsaw } from "../../core/status/format";
 import { Card } from "@/components/reading-desk/primitives";
 import { VerdictBadge } from "@/components/ui/verdict-badge";
 import { Num } from "./num";
+import { invalidWords } from "./queue-copy";
 
 /** Joins the terms with `separator`; the counts sentence uses the kit's muted „ / ”, the waiting sentence „ · ”. */
 function join(parts: ReactNode[], separator: ReactNode = " · "): ReactNode {
@@ -75,6 +76,13 @@ export function QueueSentences({ status }: { status: EngineStatus }) {
     queue.push(
       <span key="e">
         <Num>{exhausted}</Num> z wyczerpanym limitem prób
+      </span>,
+    );
+  const unreadable = invalidWords(counts.invalid);
+  if (unreadable !== null)
+    queue.push(
+      <span key="i">
+        <Num>{counts.invalid}</Num> {unreadable}
       </span>,
     );
   if (held.total > 0)

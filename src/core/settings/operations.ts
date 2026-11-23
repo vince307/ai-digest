@@ -11,14 +11,30 @@ import {
   setRecipientsRow,
   settingsDbPath,
 } from "../db/settings";
-import { formatRecipients, parseRecipients } from "../mail/recipients";
+import { RECIPIENTS_REFUSALS, formatRecipients, parseRecipients } from "../mail/recipients";
 import { imagePrompt } from "./defaults";
 import { POOL_BOUNDS } from "./pool";
 import { isSummaryModel, type PromptKind } from "./models";
 
 type Env = Record<string, string | undefined>;
 
-export type SettingsResult = { result: "ok" } | { result: "refused"; reason: string } | { result: "failed"; cause: string };
+/** Every refusal word the operations here and `setFilters` return; the portal's copy has one sentence per word (a test walks this list). */
+export const SETTINGS_REFUSALS = [
+  "empty",
+  "too_long",
+  "nul",
+  "unchanged",
+  "not_found",
+  "unknown_model",
+  "invalid_input",
+  "out_of_range",
+] as const;
+export type SettingsRefusal = (typeof SETTINGS_REFUSALS)[number] | (typeof RECIPIENTS_REFUSALS)[number];
+
+export type SettingsResult =
+  | { result: "ok" }
+  | { result: "refused"; reason: SettingsRefusal }
+  | { result: "failed"; cause: string };
 
 export const HISTORY_CAP = 20;
 export const MAX_PROMPT_CHARS = 32_000;

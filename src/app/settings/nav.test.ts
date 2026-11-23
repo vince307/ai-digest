@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { NAV_LINKS } from "@/components/reading-desk/nav";
 import { GENERIC_ERROR, pausedText } from "../items/[id]/chat/status-copy";
-import { formText, previewEndText } from "./copy";
+import { RECIPIENTS_REFUSALS } from "@/core/mail/recipients";
+import { SETTINGS_REFUSALS } from "@/core/settings/operations";
+import { TEST_MAIL_CODES } from "@/core/settings/test-mail";
+import { NEUTRAL_TEXT, formText, previewEndText, recipientsText, testMailText } from "./copy";
 
 describe("settings nav and copy", () => {
   it("the nav has „Ustawienia” for /settings right after „Źródła”", () => {
@@ -12,7 +15,35 @@ describe("settings nav and copy", () => {
 
   it("form codes map to Polish sentences and unknown ones to the failure sentence", () => {
     expect(formText("out_of_range")).toBe("Wartość poza dozwolonym zakresem.");
-    expect(formText("whatever")).toBe(formText("failed"));
+    // An unknown word is neutral, never „nie udało się zapisać” (a result we cannot read is not a failed save).
+    expect(formText("whatever")).toBe(NEUTRAL_TEXT);
+    expect(formText("whatever")).not.toBe(formText("failed"));
+  });
+
+  it("every core refusal and result word has its own sentence, none falls to the neutral one", () => {
+    const words = [
+      ...SETTINGS_REFUSALS,
+      "filters_saved",
+      "model_saved",
+      "pool_saved",
+      "prompt_saved",
+      "restored",
+      "reset",
+      "recipients_saved",
+      "recipients_default",
+      "busy",
+      "unavailable",
+      "failed",
+    ];
+    for (const w of words) expect(formText(w), w).not.toBe(NEUTRAL_TEXT);
+    for (const w of RECIPIENTS_REFUSALS) expect(recipientsText(w), w).not.toBe(NEUTRAL_TEXT);
+    for (const w of TEST_MAIL_CODES) expect(testMailText(w, ["a@b.c"]), w).not.toBe(NEUTRAL_TEXT);
+  });
+
+  it("a test mail with an unknown word is neutral and a partial send with no addresses has no dangling colon", () => {
+    expect(testMailText("whatever")).toBe(NEUTRAL_TEXT);
+    expect(testMailText("partial", [])).toBe("Serwer SMTP odrzucił część adresów.");
+    expect(testMailText("partial", ["a@b.c", "d@e.f"])).toBe("Serwer SMTP odrzucił część adresów: a@b.c, d@e.f.");
   });
 
   it("preview endings reuse the chat's refusal sentences and name preview-only reasons", () => {

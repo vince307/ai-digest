@@ -8,6 +8,8 @@ import { effectiveRecipients } from "./recipients";
 export const TEST_MAILS_PER_DAY = 5;
 
 type Env = Record<string, string | undefined>;
+/** Every word a test-mail result reaches the owner's screen as (`result`, or the `reason` of a refusal); a test walks this list. */
+export const TEST_MAIL_CODES = ["sent", "partial", "failed", "uncertain", "cap", "busy", "no_list", "smtp_config", "store"] as const;
 type Base =
   | { result: "sent" }
   | { result: "partial"; accepted: number; rejected: string[] }

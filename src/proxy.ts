@@ -8,7 +8,8 @@ import { LANDING_HEADER, LANDING_PATH, clientErrorOpen, landingRewrite } from ".
 
 // Paths that answer without a session: the login flow (its Server Action POSTs go to the same paths) and the
 // loopback liveness endpoint (Caddy answers 404 for it publicly). A logged-out GET or HEAD of exactly `/` gets the
-// static landing by rewrite (`landingRewrite`). Everything else needs a live session.
+// static landing by rewrite (`landingRewrite`), and a logged-out `POST /api/client-error` reaches its route
+// (`clientErrorOpen`; the route validates and rate-limits it). Everything else needs a live session.
 const OPEN_PATHS = new Set(["/login", "/login/verify", "/api/health", "/api/health/ready"]);
 
 // Next rewrites a same-host redirect to a relative Location, so the loopback origin behind the reverse proxy never leaks.
