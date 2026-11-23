@@ -617,11 +617,11 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 4.1 New rows (active orphan 1900 s / 120 s, systemctl-unknown in check and daily, backup_ok 31 h / 2 h / timer disabled, advisory sync) written first, seen red, green after
-- [ ] 4.2 Deliberate breaks: active-orphan return dropped, empty treated as disabled, backup-stamp removed from ADVISORY_REASONS — each red then restored, meta-check recorded
-- [ ] 4.3 install-ops.test.sh container test green (Docker, sandbox disabled)
-- [ ] 4.4 shellcheck clean; import guard as in Phase 1
-- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 4.1 New rows (active orphan 1900 s / 120 s, systemctl-unknown in check and daily, backup_ok 31 h / 2 h / timer disabled, advisory sync) written first, seen red, green after — 829337c
+- [x] 4.2 Deliberate breaks: active-orphan return dropped, empty treated as disabled, backup-stamp removed from ADVISORY_REASONS — each red then restored, meta-check recorded — 829337c
+- [x] 4.3 install-ops.test.sh container test green (Docker, sandbox disabled) — 829337c
+- [x] 4.4 shellcheck clean; import guard as in Phase 1 — 829337c
+- [x] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — 829337c
 
 #### Manual
 
