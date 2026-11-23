@@ -705,12 +705,12 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Automated
 
-- [ ] 1.1 New rows (Dockerfile copies red on instrumentation-client.ts, build-arg contract, release words matrix, start line, four builder argv rows) written first, seen red, green after
-- [ ] 1.2 Privacy row: free-text client build → build=other
-- [ ] 1.3 Deliberate breaks: six COPY lines restored, build-arg dropped from prod-deploy-local.sh, case-insensitive hex — each red then restored, meta-check recorded
-- [ ] 1.4 bash -n image-smoke.sh; shellcheck and actionlint clean (Docker, sandbox disabled)
-- [ ] 1.5 Import guard: only src/core/manual/status.ts imports deploy/
-- [ ] 1.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 1.1 New rows (Dockerfile copies red on instrumentation-client.ts, build-arg contract, release words matrix, start line, four builder argv rows) written first, seen red, green after — d77d3ca
+- [x] 1.2 Privacy row: free-text client build → build=other — d77d3ca
+- [x] 1.3 Deliberate breaks: six COPY lines restored, build-arg dropped from prod-deploy-local.sh, case-insensitive hex — each red then restored, meta-check recorded — d77d3ca
+- [x] 1.4 bash -n image-smoke.sh; shellcheck and actionlint clean (Docker, sandbox disabled) — d77d3ca
+- [x] 1.5 Import guard: only src/core/manual/status.ts imports deploy/ — d77d3ca
+- [x] 1.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — d77d3ca
 
 #### Manual
 
