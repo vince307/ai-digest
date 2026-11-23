@@ -163,14 +163,23 @@ export async function sendTestMailAction(): Promise<TestMailFormState> {
   try {
     r = await sendTestMail(process.env, { fallback: "none", source: "portal" });
   } catch (e) {
-    portalLog("test_mail=failed", { detail: "recipients=0", error: e, dedup: false });
+    portalLog("test_mail=failed", { error: e, dedup: false });
     return { tone: "error", code: "failed" };
   }
   const parts = [`recipients=${r.count}`];
   if ("reason" in r) parts.push(`reason=${r.reason}`);
   if (r.result === "partial") parts.push(`accepted=${r.accepted} rejected=${r.rejected.length}`);
   if ((r.result === "failed" || r.result === "uncertain") && r.smtp) parts.push(`smtp=${r.smtp}`);
-  portalLog(`test_mail=${r.result}`, { detail: parts.join(" "), dedup: false });
+  if (r.result === "refused" && r.reason === "smtp_config") parts.push(`missing=${r.missing.join(",")}`);
+  const fault =
+    r.result === "failed" || r.result === "uncertain" || (r.result === "refused" && r.reason === "store")
+      ? r.fault
+      : undefined;
+  portalLog(`test_mail=${r.result}`, {
+    detail: parts.join(" "),
+    ...(fault === undefined ? {} : { error: fault }),
+    dedup: false,
+  });
   switch (r.result) {
     case "sent":
       return { tone: "ok", code: "sent" };

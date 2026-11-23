@@ -286,9 +286,9 @@ describe("sendTestMailAction", () => {
       [{ result: "cap", ...base }, { tone: "warning", code: "cap" }, "test_mail=cap recipients=2"],
       [{ result: "busy", ...base }, { tone: "warning", code: "busy" }, "test_mail=busy recipients=2"],
       [
-        { result: "refused", reason: "smtp_config", ...base },
+        { result: "refused", reason: "smtp_config", missing: ["SMTP_HOST"], ...base },
         { tone: "warning", code: "smtp_config" },
-        "test_mail=refused recipients=2 reason=smtp_config",
+        "test_mail=refused recipients=2 reason=smtp_config missing=SMTP_HOST",
       ],
       [
         { result: "refused", reason: "store", ...base },
@@ -305,9 +305,41 @@ describe("sendTestMailAction", () => {
     }
   });
 
+  it("failure causes reach the line as name and code only; missing names only", async () => {
+    const mocked = vi.mocked(sendTestMail);
+    const base = { count: 2, source: "data" } as const;
+    const boom = Object.assign(new Error(`down ${B} /srv/x`), { code: "ETIMEDOUT" });
+    mocked.mockResolvedValueOnce({ result: "uncertain", fault: boom, ...base } as never);
+    mocked.mockResolvedValueOnce({
+      result: "refused",
+      reason: "store",
+      fault: Object.assign(new Error("m"), { code: "SQLITE_CORRUPT" }),
+      ...base,
+    } as never);
+    mocked.mockResolvedValueOnce({
+      result: "refused",
+      reason: "smtp_config",
+      missing: ["SMTP_HOST", "SMTP_PASS"],
+      ...base,
+    } as never);
+    const lines: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      logs.length = 0;
+      await sendTestMailAction();
+      lines.push(...logs);
+    }
+    expect(lines).toEqual([
+      "portal: test_mail=uncertain recipients=2 | Error ETIMEDOUT",
+      "portal: test_mail=refused recipients=2 reason=store | Error SQLITE_CORRUPT",
+      "portal: test_mail=refused recipients=2 reason=smtp_config missing=SMTP_HOST,SMTP_PASS",
+    ]);
+    expect(lines.join("\n")).not.toMatch(/@|\/srv/);
+  });
+
   it("a thrown error is a failed result with the error name only", async () => {
     vi.mocked(sendTestMail).mockRejectedValueOnce(new TypeError("boom zzsecret@reader.invalid"));
     expect(await sendTestMailAction()).toEqual({ tone: "error", code: "failed" });
-    expect(logs).toEqual(["portal: test_mail=failed recipients=0 | TypeError"]);
+    expect(logs).toEqual(["portal: test_mail=failed | TypeError"]);
+    expect(logs.join("\n")).not.toContain("recipients=");
   });
 });

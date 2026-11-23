@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { describeDbError } from "./portal/log";
 import { join } from "node:path";
 import { openDatabase, type Db } from "./db/open";
 import { createDigestStore } from "./db/digests";
@@ -70,7 +71,8 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
   const list = eff.list.length > 0 ? eff.list : [config.to];
   const redact = redactor({ ...config, to: [...new Set([config.to, ...list])] });
   const storeFault = eff.store !== "ok" && eff.store !== "absent";
-  deps.out(`send: recipients=${eff.source === "data" ? "data" : "env"} count=${list.length}${storeFault ? ` store=${eff.store}` : ""}`);
+  const faultTail = storeFault && eff.fault !== undefined ? describeDbError(eff.fault) : "";
+  deps.out(`send: recipients=${eff.source === "data" ? "data" : "env"} count=${list.length}${storeFault ? ` store=${eff.store}` : ""}${faultTail ? ` | ${faultTail}` : ""}`);
   // A fallback caused by a store fault never stops a send, but the run must not read as clean.
   const floor = storeFault ? 1 : 0;
   const now = deps.now();

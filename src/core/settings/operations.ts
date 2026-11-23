@@ -49,8 +49,7 @@ const failed = (e: unknown): SettingsResult => ({ result: "failed", cause: descr
 function guardStore(env: Env): SettingsResult | null {
   if (settingsDbPath(env) === null) return failed(new Error("no engine root configured"));
   const state = readSettingsState(env);
-  if (state.state === "too_new") return failed(Object.assign(new Error("settings.db is newer than the code"), { code: "DB_TOO_NEW" }));
-  if (state.state === "unreadable") return failed(Object.assign(new Error("settings.db is unreadable"), { code: "SETTINGS_UNREADABLE" }));
+  if (state.state === "too_new" || state.state === "unreadable") return failed(state.fault);
   return null;
 }
 

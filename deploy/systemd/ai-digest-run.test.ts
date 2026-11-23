@@ -32,6 +32,7 @@ import {
   logStartLine,
   truncationLine,
 } from "../manual-fixtures";
+import { NEW_IMAGE_LINES, OLD_IMAGE_LINES, RECIPIENTS_STORE_ERE, SUMMARISE_SETTINGS_ERE } from "../engine-line-fixtures";
 import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
@@ -2831,5 +2832,38 @@ describe("ai-digest-run friday: recipients reasons", () => {
     expect(reasonsOf(old)).toBe("");
     const oldFail = wrap(["friday"], { STUB_EXIT_send: "1", STUB_OUT_send: "send: week=2026-W47 failed marker=cleared\n" });
     expect(reasonsOf(oldFail)).toBe("");
+  });
+});
+
+describe("ai-digest-run: engine line seam (fault tails)", () => {
+  const reasonsOf = (r: ReturnType<typeof wrap>) => {
+    const a = ((r.record as string) ?? "").split(`${IMAGE}:${SHA} `)[1]?.split(" ") ?? [];
+    const i = a.indexOf("--reasons");
+    return i < 0 ? "" : a[i + 1];
+  };
+  const run = (kind: "summarise" | "send", line: string) =>
+    kind === "summarise"
+      ? wrap(["daily"], { STUB_EXIT_summarise: "0", STUB_OUT_summarise: `${line}\n` })
+      : wrap(["friday"], { STUB_OUT_send: `${line}\nsend: week=2026-W47 sent message_id=<x> response="250 ok"\n` });
+
+  it("the script spells both EREs exactly as the fixtures do", () => {
+    const script = readFileSync(WRAPPER, "utf8");
+    expect(script).toContain(`grep -qE '${SUMMARISE_SETTINGS_ERE}'`);
+    expect(script).toContain(`grep -qE '${RECIPIENTS_STORE_ERE}'`);
+  });
+
+  it.each([...OLD_IMAGE_LINES.map((f) => ["old", f] as const), ...NEW_IMAGE_LINES.map((f) => ["new", f] as const)])(
+    "%s image line %# records its reason through the real script",
+    (_which, f) => {
+      const r = run(f.kind, f.line);
+      expect(reasonsOf(r)).toContain(f.reason);
+    },
+  );
+
+  it("new and old image lines of one case record the same reasons", () => {
+    OLD_IMAGE_LINES.forEach((old, i) => {
+      const neu = NEW_IMAGE_LINES[i]!;
+      expect(reasonsOf(run(neu.kind, neu.line))).toBe(reasonsOf(run(old.kind, old.line)));
+    });
   });
 });

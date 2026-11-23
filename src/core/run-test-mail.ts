@@ -1,4 +1,5 @@
 import type { MailTransport } from "./mail/smtp";
+import { describeDbError } from "./portal/log";
 import { sendTestMail } from "./settings/test-mail";
 
 export interface RunTestMailDeps {
@@ -30,8 +31,13 @@ export async function runTestMail(deps: RunTestMailDeps, args: string[]): Promis
   const r = await sendTestMail(env, { fallback: "env", source: "cli" }, { ...(deps.transport ? { transport: deps.transport } : {}), ...(deps.now ? { now: deps.now } : {}) });
   let line = `test-mail: ${r.result} recipients=${r.count} source=${r.source}`;
   if (r.result === "refused") line += ` reason=${r.reason}`;
+  if (r.result === "refused" && r.reason === "smtp_config") line += ` missing=${r.missing.join(",")}`;
   if (r.result === "partial") line += ` rejected=${r.rejected.length}`;
   if ((r.result === "failed" || r.result === "uncertain") && r.smtp !== undefined) line += ` smtp=${r.smtp}`;
+  if ((r.result === "failed" || r.result === "uncertain" || (r.result === "refused" && r.reason === "store")) && r.fault !== undefined) {
+    const tail = describeDbError(r.fault);
+    if (tail) line += ` | ${tail}`;
+  }
   deps.out(line);
   return r.result === "sent" ? 0 : 1;
 }

@@ -4,7 +4,7 @@ import { composeTestMail } from "../mail/test-mail";
 import { createTransport, isCertainlyUndelivered, readTransportConfig, smtpCode, type MailTransport } from "../mail/smtp";
 import { effectiveRecipients } from "./recipients";
 
-/** The portal's cap on test mails per Warsaw day (the cap bounds abuse, so a failed send counts too). */
+/** The portal's cap on test mails per Warsaw day (the cap bounds abuse, so a failed send counts too); the CLI is exempt. */
 export const TEST_MAILS_PER_DAY = 5;
 
 type Env = Record<string, string | undefined>;
@@ -13,8 +13,10 @@ export const TEST_MAIL_CODES = ["sent", "partial", "failed", "uncertain", "cap",
 type Base =
   | { result: "sent" }
   | { result: "partial"; accepted: number; rejected: string[] }
-  | { result: "failed" | "uncertain"; smtp?: string }
-  | { result: "refused"; reason: "no_list" | "smtp_config" | "store" }
+  | { result: "failed" | "uncertain"; smtp?: string; fault?: unknown }
+  | { result: "refused"; reason: "store"; fault?: unknown }
+  | { result: "refused"; reason: "smtp_config"; missing: string[] }
+  | { result: "refused"; reason: "no_list" }
   | { result: "cap" }
   | { result: "busy" };
 export type TestMailResult = Base & { count: number; source: "data" | "env" | "none" };
@@ -42,19 +44,22 @@ export async function sendTestMail(
   const eff = effectiveRecipients(opts.fallback === "none" ? { ...env, MAIL_TO: undefined } : env);
   const list = eff.source === "none" ? [] : eff.list;
   const base = { count: list.length, source: eff.source };
-  if (eff.store !== "ok" && eff.store !== "absent") return { result: "refused", reason: "store", ...base };
+  if (eff.store !== "ok" && eff.store !== "absent") return { result: "refused", reason: "store", ...(eff.fault === undefined ? {} : { fault: eff.fault }), ...base };
   if (list.length === 0) return { result: "refused", reason: "no_list", ...base };
   const cfg = readTransportConfig(env);
-  if (!cfg.ok) return { result: "refused", reason: "smtp_config", ...base };
+  if (!cfg.ok) return { result: "refused", reason: "smtp_config", missing: cfg.problems, ...base };
 
   if (inFlight) return { result: "busy", ...base };
   inFlight = true;
   let owned: MailTransport | undefined;
   try {
-    try {
-      if (claimTestMailSlot(env, warsawDate(now.toISOString()), TEST_MAILS_PER_DAY, now) === "cap") return { result: "cap", ...base };
-    } catch (e) {
-      return isBusyFault(e) ? { result: "busy", ...base } : { result: "refused", reason: "store", ...base };
+    // The cap bounds the portal's button; the CLI is the maintainer's own entry and must not create `settings.db`.
+    if (opts.source === "portal") {
+      try {
+        if (claimTestMailSlot(env, warsawDate(now.toISOString()), TEST_MAILS_PER_DAY, now) === "cap") return { result: "cap", ...base };
+      } catch (e) {
+        return isBusyFault(e) ? { result: "busy", ...base } : { result: "refused", reason: "store", fault: e, ...base };
+      }
     }
     const mail = composeTestMail(opts.source);
     let info: { accepted?: unknown; rejected?: unknown } | null;
@@ -63,7 +68,7 @@ export async function sendTestMail(
       info = (await transport.sendMail({ from: cfg.config.from, to: list, subject: mail.subject, text: mail.text, html: mail.html })) as typeof info;
     } catch (e) {
       const code = smtpCode(e);
-      return { result: isCertainlyUndelivered(e) ? "failed" : "uncertain", ...(code === undefined ? {} : { smtp: String(code) }), ...base };
+      return { result: isCertainlyUndelivered(e) ? "failed" : "uncertain", ...(code === undefined ? {} : { smtp: String(code) }), fault: e, ...base };
     }
     const rejected = Array.isArray(info?.rejected) && info.rejected.every((a) => typeof a === "string") ? (info.rejected as string[]) : [];
     if (rejected.length > 0) return { result: "partial", accepted: list.length - rejected.length, rejected, ...base };

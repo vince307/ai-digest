@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SMTPServer } from "smtp-server";
@@ -97,14 +97,34 @@ describe("runTestMail", () => {
   it("missing SMTP configuration is refused smtp_config, exit 1, without values", async () => {
     const bad = { ...env, SMTP_HOST: undefined };
     expect(await runTestMail(deps({ env: bad, transport: undefined }), [])).toBe(1);
-    expect(out).toEqual(["test-mail: refused recipients=1 source=env reason=smtp_config"]);
+    expect(out).toEqual(["test-mail: refused recipients=1 source=env reason=smtp_config missing=SMTP_HOST"]);
   });
 
-  it("the cap line is exit 1", async () => {
-    for (let i = 0; i < 5; i++) expect(await runTestMail(deps(), [])).toBe(0);
-    out.length = 0;
+  it("the CLI is free of the daily cap: the sixth run is still sent", async () => {
+    for (let i = 0; i < 6; i++) expect(await runTestMail(deps(), [])).toBe(0);
+    expect(out.at(-1)).toBe("test-mail: sent recipients=1 source=env");
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
+  });
+
+  it("a refused store line ends with the store's own fault, never a path or message", async () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "settings.db"), "not a database");
     expect(await runTestMail(deps(), [])).toBe(1);
-    expect(out).toEqual(["test-mail: cap recipients=1 source=env"]);
+    expect(out).toEqual(["test-mail: refused recipients=1 source=env reason=store | SqliteError SQLITE_NOTADB"]);
+    expect(all()).not.toContain(root);
+  });
+
+  it("an uncertain send ends with the error name and code, not its message or address", async () => {
+    const boom = {
+      verify: async () => true,
+      sendMail: async () => {
+        throw Object.assign(new Error(`lost ${ADDR_A} at /srv/x`), { code: "ETIMEDOUT" });
+      },
+    };
+    expect(await runTestMail(deps({ transport: boom }), [])).toBe(1);
+    expect(out).toEqual(["test-mail: uncertain recipients=1 source=env | Error ETIMEDOUT"]);
+    expect(all()).not.toContain("reader.invalid");
+    expect(all()).not.toContain("/srv/x");
   });
 
   it("an argument is usage, exit 2, nothing sent", async () => {

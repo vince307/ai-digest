@@ -453,12 +453,12 @@ with the previous wrapper (rollback rows).
 
 #### Automated
 
-- [ ] 1.1 New rows (fault carry, guardStore real fault, test-mail faults and missing=, CLI cap skip and no store file, line tails, action catch without recipients=) written first, seen red, green after
-- [ ] 1.2 Rollback rows: new image lines × current (= previous) wrapper EREs record the same reasons as old image lines
-- [ ] 1.3 Privacy rows: address-bearing SMTP message and path-bearing store message never reach a line
-- [ ] 1.4 Deliberate breaks: recipients drops e, guardStore invented code, CLI claims the slot, tail before settings= — each red then restored
-- [ ] 1.5 grep SETTINGS_UNREADABLE in src/ empty
-- [ ] 1.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 1.1 New rows (fault carry, guardStore real fault, test-mail faults and missing=, CLI cap skip and no store file, line tails, action catch without recipients=) written first, seen red, green after
+- [x] 1.2 Rollback rows: new image lines × current (= previous) wrapper EREs record the same reasons as old image lines
+- [x] 1.3 Privacy rows: address-bearing SMTP message and path-bearing store message never reach a line
+- [x] 1.4 Deliberate breaks: recipients drops e, guardStore invented code, CLI claims the slot, tail before settings= — each red then restored
+- [x] 1.5 grep SETTINGS_UNREADABLE in src/ empty
+- [x] 1.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
 
 #### Manual
 

@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describeDbError } from "../portal/log";
 import { closeSettingsDbs, setRecipientsRow } from "../db/settings";
 import { createTransport, readTransportConfig, type MailTransport } from "../mail/smtp";
 import { sendTestMail, TEST_MAILS_PER_DAY, type TestMailDeps } from "./test-mail";
@@ -182,6 +183,70 @@ describe("sendTestMail", () => {
     mkdirSync(join(root, "data"), { recursive: true });
     writeFileSync(join(root, "data", "settings.db"), "not a database");
     expect(await sendTestMail(env, portal, deps())).toMatchObject({ result: "refused", reason: "store" });
+  });
+
+  it("a refused store carries the store's own fault (list read and cap claim)", async () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "settings.db"), "not a database");
+    const r = await sendTestMail(env, portal, deps());
+    expect(r).toMatchObject({ result: "refused", reason: "store" });
+    expect(describeDbError("fault" in r ? r.fault : undefined)).toMatch(/^\w+ SQLITE_NOTADB$/);
+  });
+
+  it("a non-busy fault of the cap claim is a store refusal with that fault", async () => {
+    store(ADDR_A);
+    const raw = new Database(join(root, "data", "settings.db"));
+    raw.exec("CREATE TRIGGER zz_block BEFORE INSERT ON settings WHEN NEW.key <> 'digest_recipients' BEGIN SELECT RAISE(ABORT, 'zzpath /secret/place'); END");
+    raw.close();
+    closeSettingsDbs();
+    const r = await sendTestMail(env, portal, deps());
+    expect(r).toMatchObject({ result: "refused", reason: "store" });
+    expect("fault" in r && r.fault).toBeInstanceOf(Error);
+    expect(describeDbError("fault" in r ? r.fault : undefined)).not.toContain("secret");
+    expect(fake.messages).toHaveLength(0);
+  });
+
+  it("smtp_config names the missing variables, names only", async () => {
+    store(ADDR_A);
+    const r = await sendTestMail({ ...env, SMTP_HOST: undefined, SMTP_PASS: undefined }, portal, deps({ transport: undefined }));
+    expect(r).toMatchObject({ result: "refused", reason: "smtp_config", missing: ["SMTP_HOST", "SMTP_PASS"] });
+  });
+
+  it.each([
+    ["ECONNECTION", "uncertain"],
+    ["ETIMEDOUT", "uncertain"],
+  ] as const)("a transport error %s keeps its fault on the %s result", async (code, result) => {
+    store(ADDR_A);
+    const boom: MailTransport = {
+      verify: async () => true,
+      sendMail: async () => {
+        throw Object.assign(new Error(`down ${ADDR_A}`), { code });
+      },
+    };
+    const r = await sendTestMail(env, portal, deps({ transport: boom }));
+    expect(r.result).toBe(result);
+    expect(describeDbError("fault" in r ? r.fault : undefined)).toBe(`Error ${code}`);
+  });
+
+  it("the CLI never claims the cap: it sends after the portal's 5 and leaves the counter row alone", async () => {
+    store(ADDR_A);
+    for (let i = 0; i < TEST_MAILS_PER_DAY; i++) expect((await sendTestMail(env, portal, deps())).result).toBe("sent");
+    const count = () => {
+      const raw = new Database(join(root, "data", "settings.db"), { readonly: true });
+      const rows = raw.prepare("SELECT key, value FROM settings WHERE key <> 'digest_recipients'").all();
+      raw.close();
+      return rows;
+    };
+    const before = count();
+    expect((await sendTestMail(env, cli, deps())).result).toBe("sent");
+    expect((await sendTestMail(env, cli, deps())).result).toBe("sent");
+    expect(count()).toEqual(before);
+    expect((await sendTestMail(env, portal, deps())).result).toBe("cap");
+  });
+
+  it("the CLI with no settings.db creates none", async () => {
+    expect((await sendTestMail(env, cli, deps())).result).toBe("sent");
+    expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
   });
 
   it("the 6th call on one Warsaw day is cap, the next Warsaw day sends again", async () => {
