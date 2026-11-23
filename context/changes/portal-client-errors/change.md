@@ -1,7 +1,7 @@
 ---
 change_id: portal-client-errors
 title: Kanał błędów klienta portalu, prawdziwa strona błędu i rozjazd wersji akcji
-status: plan_reviewed
+status: implemented
 created: 2026-11-23
 updated: 2026-11-23
 archived_at: null

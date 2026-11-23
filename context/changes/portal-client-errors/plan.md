@@ -732,9 +732,9 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 #### Automated
 
-- [ ] 6.1 New specs green, each committed after its deliberate break went red (boundary not reporting, prompt editor unwrapped, clientErrorOpen closed, runner not reporting http_<n>)
-- [ ] 6.2 Full suite baseline + new tests green; ports 3102 and 3103 free
-- [ ] 6.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green
+- [x] 6.1 New specs green, each committed after its deliberate break went red (boundary not reporting, prompt editor unwrapped, clientErrorOpen closed, runner not reporting http_<n>) — 0133b36
+- [x] 6.2 Full suite baseline + new tests green; ports 3102 and 3103 free — 0133b36
+- [x] 6.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green — 0133b36
 
 #### Manual
 
