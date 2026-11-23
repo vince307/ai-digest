@@ -1139,7 +1139,8 @@ record_failed_line() {
 # (S-08): each word is the first line of systemctl's own answer, kept only as ^[a-z-]{1,32}$ (else `other`, nothing printed
 # is `unknown`); orphan=yes when manual/requests holds a request NAME (nothing is opened) older than NOT_PICKED_UP_SECONDS
 # (the portal's own bound, deploy/manual-fixtures.ts). Returns non-zero when the unit is enabled but not active, or is not
-# enabled while an orphan waits (an unset-up server with an empty spool stays quiet).
+# enabled while an orphan waits, or when it is enabled and active but the oldest request is over ACTIVE_ORPHAN_SECONDS (an
+# unset-up server with an empty spool stays quiet; an empty systemctl answer is reported as systemctl-unknown, not here).
 manual_path_line() {
   local en ac re orphan=no oldest=0 d="$APP_DIR/manual/requests" p n now age
   en="$(systemctl is-enabled ai-digest-manual.path 2>/dev/null || true)"
