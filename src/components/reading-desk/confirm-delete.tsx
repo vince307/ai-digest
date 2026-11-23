@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
@@ -32,6 +32,12 @@ export function ConfirmDelete({
   const [stale, setStale] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const succeeded = useRef(false);
+  // A failed deletion disabled both buttons while it ran, which drops the focus to <body>: once they are enabled again
+  // the focus returns to „Anuluj” (never the destructive button), so a keyboard user stays inside the dialog.
+  const [refocus, setRefocus] = useState(0);
+  useEffect(() => {
+    if (refocus > 0) cancel.current?.focus();
+  }, [refocus]);
   return (
     <AlertDialog.Root
       open={open}
@@ -98,6 +104,7 @@ export function ConfirmDelete({
                   if (!outcome.done) {
                     setStale(outcome.skew);
                     setError(outcome.message);
+                    setRefocus((n) => n + 1);
                     return;
                   }
                   succeeded.current = true;

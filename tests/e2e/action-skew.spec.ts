@@ -56,6 +56,8 @@ test("portal-client-errors: a skewed removal shows the refresh prompt inside the
   await expect(dialog.getByText("Portal został zaktualizowany. Odśwież stronę, żeby kontynuować.")).toBeVisible();
   expect((await report).postDataJSON()).toMatchObject({ kind: "action_skew", route: "/sources" });
   await expect(dialog).toBeVisible();
+  // The busy buttons dropped the focus; it comes back to „Anuluj”, never the destructive button (visual gate).
+  await expect(dialog.getByRole("button", { name: "Anuluj" })).toBeFocused();
 });
 
 test("portal-client-errors: a 502 from the chat route shows the failure sentence and reports stream http_502", async ({
