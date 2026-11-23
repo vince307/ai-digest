@@ -1,7 +1,7 @@
 ---
 change_id: engine-store-faults
 title: Kody błędów magazynu i SMTP w liniach silnika, powody piątkowe i maile doradcze
-status: implemented
+status: impl_reviewed
 created: 2026-11-23
 updated: 2026-11-23
 archived_at: null

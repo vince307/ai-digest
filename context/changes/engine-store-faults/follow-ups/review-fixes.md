@@ -17,5 +17,5 @@ Each entry has a `Trigger:` line; later slices grep for it.
 
 - ob158 #4 (backup keys in `cmd_status`): already met.
 - portal-backup-watch 1 (check intro): already met.
-- F4 (`recipients-rejected` regex and the Friday reasons line): done in Phase 3.
+- F4 (follow-up 7 of `2026-11-23-portal-client-errors`: anon `client_error` lines crowding the `cmd_runs` portal tail): done in Phase 3 (split tail; the empty-journal blank line fixed in the implementation review).
 - F5 (`TEST_MAIL_CODES` words): not fired, no new result word.

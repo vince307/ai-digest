@@ -462,7 +462,7 @@ with the previous wrapper (rollback rows).
 
 #### Manual
 
-- [ ] 1.7 [reviewer] No tail from describeError or a message; missing= names only; action form state unchanged for every result
+- [x] 1.7 [reviewer] No tail from describeError or a message; missing= names only; action form state unchanged for every result — impl-review 6eaeb17
 
 ### Phase 2: Reason-aware failure mail (OB-221, OB-215 mail half)
 
@@ -477,7 +477,7 @@ with the previous wrapper (rollback rows).
 #### Manual
 
 - [ ] 2.6 [human] Owner accepts the advisory subject „AI Digest — ostrzeżenie: <tokeny> (dzienny run wykonany)”, the intro „Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.” and the four reason sentences
-- [ ] 2.7 [reviewer] Subject built only from regex-matched tokens and the redacted status
+- [x] 2.7 [reviewer] Subject built only from regex-matched tokens and the redacted status — impl-review 6eaeb17
 
 ### Phase 3: Friday reasons line, regex, ops view and the seam sweep (OB-215, OB-223, F4, OB-229)
 
@@ -494,5 +494,5 @@ with the previous wrapper (rollback rows).
 #### Manual
 
 - [ ] 3.8 [reviewer] (CI at ship) ci-local ops-check log shows `::: shellcheck (21 files)` with no SC finding for ai-digest-run.sh / ad-ops-root and ends `ALL PASSED`
-- [ ] 3.9 [reviewer] Seam sweep: AGENTS.md, runbook §§ 7, 15, 16, 17, comments and follow-ups match the code; no address or host name
+- [x] 3.9 [reviewer] Seam sweep: AGENTS.md, runbook §§ 7, 15, 16, 17, comments and follow-ups match the code; no address or host name — impl-review 6eaeb17
 - [ ] 3.10 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15); after Friday 2026-11-27 ssh ad-ops runs shows the run: mode=friday alert= line
