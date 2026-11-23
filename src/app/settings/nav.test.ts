@@ -13,7 +13,7 @@ describe("settings nav and copy", () => {
     expect(NAV_LINKS.find((l) => l.label === "Ustawienia")?.href).toBe("/settings");
   });
 
-  it("form codes map to Polish sentences and unknown ones to the failure sentence", () => {
+  it("form codes map to Polish sentences and unknown ones to the neutral sentence", () => {
     expect(formText("out_of_range")).toBe("Wartość poza dozwolonym zakresem.");
     // An unknown word is neutral, never „nie udało się zapisać” (a result we cannot read is not a failed save).
     expect(formText("whatever")).toBe(NEUTRAL_TEXT);

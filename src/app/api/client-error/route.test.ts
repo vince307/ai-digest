@@ -54,6 +54,27 @@ describe("POST /api/client-error", () => {
     expect((await route.POST(post(big))).status).toBe(413);
   });
 
+  it("413 for a streamed body without content-length, stopped at the cap instead of read to its end", async () => {
+    let pulled = 0;
+    const chunk = new TextEncoder().encode("x".repeat(512));
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled > 100) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const req = new Request("http://x/api/client-error", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect((await route.POST(req)).status).toBe(413);
+    expect(pulled).toBeLessThan(10);
+    expect(readSessionCookie).not.toHaveBeenCalled();
+  });
+
   it("400 for invalid JSON and for a bad body", async () => {
     expect((await route.POST(post("{nope"))).status).toBe(400);
     expect((await route.POST(post({ ...body, kind: "x" }))).status).toBe(400);
