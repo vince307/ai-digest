@@ -1,19 +1,19 @@
 # Handoff — `portal-client-errors` (slice fix:portal-client-errors, non-roadmap)
 
-Written by the visual-gate step of run `2026-11-23-audit-fixes`: `VISUAL: PASS`, one focus defect in `ConfirmDelete`
-fixed (`72d6760`), `[visual]` rows 2.6, 3.5, 5.5 ticked. Next is the archive, then ship. The next agent must not get
-wrong: the `[human]` rows and 1.6 `(CI at ship)` stay open; the crash env `AI_DIGEST_E2E_CRASH` exists only in
-`playwright.config.ts` and tests, never anywhere else.
+Written by the archive + PR step of run `2026-11-23-audit-fixes`: change archived (`082a955`), final pre-merge state.
+The next agent must not get wrong: this archived handoff is not edited after the merge; PR, CI, merge, deploy and the
+`deploy/` reinstall are recorded in `context/runs/2026-11-23-audit-fixes/run-log.md`. The crash env
+`AI_DIGEST_E2E_CRASH` exists only in `playwright.config.ts` and tests.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-client-errors`, cut from `main` at `4d3af82` |
-| Commits | identity `d25a956` … `f7d0ddf` (impl-review docs), `72d6760` fix (visual gate), then `docs(portal-client-errors): bramka wizualna` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` (unchanged; the archive step stamps it) |
-| `## Progress` rows remaining | 6: 1.6 `(CI at ship)`; `[human]` 2.7, 3.6, 5.6, 6.5, 6.6 |
+| Commits | identity `d25a956` … `72d6760` fix (visual gate), `8313c34` visual docs, `082a955` `chore(archive): close portal-client-errors`, then this handoff commit (and the CI-evidence commit for row 1.6) |
+| Pushed / PR / CI / merged / deployed | PR/CI/merge/deploy recorded in `context/runs/2026-11-23-audit-fixes/run-log.md` |
+| `change.md` status | `archived` (`archived_at: 2026-11-23T16:30:12Z`) |
+| `## Progress` rows remaining | `[human]` 2.7, 3.6, 5.6, 6.5, 6.6 (post-run checklist); 1.6 `(CI at ship)` ticked by the ship step from the ci-local ops-check log |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -43,7 +43,7 @@ wrong: the `[human]` rows and 1.6 `(CI at ship)` stay open; the crash env `AI_DI
 
 ## 4. Next command
 
-`/10x-archive portal-client-errors` then ship
+none — shipped
 
 ## 5. Open
 
@@ -51,7 +51,6 @@ wrong: the `[human]` rows and 1.6 `(CI at ship)` stay open; the crash env `AI_DI
   (`src/components/ui/stale-page-notice.tsx` `StalePageNotice`) and the thread transport sentence, 5.6
   „<n> streszczeń nie da się odczytać” (`src/app/dashboard/queue-copy.ts` `invalidWords`); 6.5 reinstall `deploy/` after
   the deploy (runbook § 15); 6.6 production `client_error` line. Screenshots for the owner: `screenshots/gate/`.
-- 1.6 `(CI at ship)`: CI job `ops-check`, log lines `::: shellcheck (21 files)` and `ALL PASSED`.
 - Follow-ups 6–11 in `follow-ups/review-fixes.md` (11 new: settings forms' submit buttons drop the focus while pending,
   e.g. `prompt-editor.tsx`); item 2 closed.
 - Observation for the owner: the logged-out error page on `/login` offers „Przegląd”, which leads to the landing
@@ -72,3 +71,6 @@ wrong: the `[human]` rows and 1.6 `(CI at ship)` stay open; the crash env `AI_DI
 - Did not fix the same disabled-while-pending focus drop on `/settings` forms: pre-existing across every form, not a
   modal, announced by `role="alert"`; recorded as follow-up 11. Would change: a keyboard review flagging it as a blocker.
 - Extra shot `error-login-anon-server-*` (server crash logged out) beyond the row's client one, for completeness.
+- Archive: continued past the warning prompt (6 pending rows, 9 rows citing review evidence instead of a SHA); the
+  `[human]` rows are a post-run checklist and 1.6 is proven only by CI on the PR head. No SHA repointing: the branch is
+  merged with `--merge`, so every cited SHA stays in history. Would change: a squash merge.
