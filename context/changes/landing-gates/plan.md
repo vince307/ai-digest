@@ -693,11 +693,11 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 2.1 portal-local.test.ts new rows (needle-only fixture, max-age header, HEAD header, session env, token never printed, reused → SKIP) and needle pin row green
-- [ ] 2.2 portal-local.sh smoke 3100 prints PASS font 200, bogus session gets the landing, valid session skips the landing, portal-local ok; port free, temp root removed
+- [x] 2.1 portal-local.test.ts new rows (needle-only fixture, max-age header, HEAD header, session env, token never printed, reused → SKIP) and needle pin row green
+- [x] 2.2 portal-local.sh smoke 3100 prints PASS font 200, bogus session gets the landing, valid session skips the landing, portal-local ok; port free, temp root removed
 - [ ] 2.3 Deliberate breaks: href="/login/", max-age=0 on the rewrite, proxy ignoring the cookie — each red then restored, meta-check recorded
-- [ ] 2.4 bash -n on both smokes; shellcheck clean (Docker, sandbox disabled)
-- [ ] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed
+- [x] 2.4 bash -n on both smokes; shellcheck clean (Docker, sandbox disabled)
+- [x] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed
 
 #### Manual
 
