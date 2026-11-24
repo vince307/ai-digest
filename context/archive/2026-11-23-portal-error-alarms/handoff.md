@@ -8,8 +8,8 @@ The visual-gate step of run `2026-11-23-audit-fixes-2` wrote this handoff: rows 
 |---|---|
 | Branch | `feat/portal-error-alarms`, cut from `main` at `aa58b2d` |
 | Commits | 20 since `aa58b2d`; phases 1–6 `d77d3ca`, `b186896`, `46507c4`, `8be908a`, `49d4dde`, `773d9f7`; review fix `7f8cfd5`; last: `005a591 docs(portal-error-alarms): bramka wizualna` plus this handoff commit |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-23-audit-fixes-2/run-log.md |
+| `change.md` status | `archived` |
 | `## Progress` rows remaining | 7: `[human]` 4.5, 5.9, 5.10, 5.13, 5.14, 5.15; `[reviewer] (CI at ship)` 5.12 |
 | Working tree | clean after the handoff commit |
 
@@ -39,7 +39,7 @@ The visual-gate step of run `2026-11-23-audit-fixes-2` wrote this handoff: rows 
 
 ## 4. Next command
 
-`/10x-archive portal-error-alarms`
+`none — shipped`
 
 ## 5. Open
 
