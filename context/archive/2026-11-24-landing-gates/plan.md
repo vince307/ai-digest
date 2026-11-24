@@ -762,4 +762,4 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 #### Manual
 
 - [x] 6.8 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–6; no address, host or tailnet name — review (README `unknown` note and the AGENTS.md thumb wording corrected)
-- [ ] 6.9 [reviewer] (CI at ship) ci-local status success „gate ops-check image e2e passed”: image ALL PASSED with root 200 landing, ops-check shellcheck clean and installer ALL PASSED, e2e anon passed count (--log image|ops-check|e2e)
+- [x] 6.9 [reviewer] (CI at ship) ci-local status success „gate ops-check image e2e passed”: image ALL PASSED with root 200 landing, ops-check shellcheck clean and installer ALL PASSED, e2e anon passed count (--log image|ops-check|e2e) — CI ci-local@9a8f73b (image ALL PASSED + PASS portal renders the landing; ops-check shellcheck 22 files + installer ALL PASSED; e2e 36 passed 48.5s)
