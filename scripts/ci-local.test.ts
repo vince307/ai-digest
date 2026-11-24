@@ -178,7 +178,7 @@ const calls = () => read("docker-calls").split("\n").filter(Boolean);
 const statuses = () => read("statuses").split("\n").filter(Boolean);
 const posts = () => read("posts").split("\n").filter(Boolean);
 const PENDING_RE =
-  /^pending\|ci-local\|running: gate ops-check image \(run [0-9a-f]{12}-\d+, start \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\)$/;
+  /^pending\|ci-local\|running: gate ops-check image e2e \(run [0-9a-f]{12}-\d+, start \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\)$/;
 const runId = () => /ad-ci-([0-9a-f]{12}-\d+)-gate/.exec(read("docker-calls"))?.[1] ?? "";
 
 describe("usage and preconditions", () => {
@@ -394,16 +394,16 @@ describe("job gate", () => {
   it("pulls the runner image node:<.nvmrc>-bookworm only when absent, natively", () => {
     const nvm = readFileSync(join(root, ".nvmrc"), "utf8").trim();
     const image = `node:${nvm}-bookworm`;
-    run(["--no-status", sha]);
+    run(["--no-status", "--jobs", "gate", sha]);
     expect(calls().filter((c) => c.startsWith("pull"))).toEqual([]);
     rmSync(join(stub, "docker-calls"));
     writeFileSync(join(stub, "absent-images"), `${image}\n`);
-    run(["--no-status", sha]);
+    run(["--no-status", "--jobs", "gate", sha]);
     expect(calls().filter((c) => c.startsWith("pull"))).toEqual([`pull ${image}`]);
   });
 
   it("copies the job body in, then runs it without stdin under timeout --kill-after=30 1350", () => {
-    const r = run(["--no-status", sha], { input: "SENTINEL" });
+    const r = run(["--no-status", "--jobs", "gate", sha], { input: "SENTINEL" });
     expect(r.code).toBe(0);
     const c = calls();
     const copy = c.findIndex((l) => l.includes("cat > /tmp/ad-ci-job.sh"));
@@ -420,7 +420,7 @@ describe("job gate", () => {
     expect(run(["--log", sha]).out).toMatch(/^gate failure \d+$/m);
     expect(statuses()).toHaveLength(2);
     expect(statuses()[0]).toMatch(PENDING_RE);
-    expect(statuses()[1]).toBe("failure|ci-local|failed: gate (ok: ops-check image)");
+    expect(statuses()[1]).toBe("failure|ci-local|failed: gate (ok: ops-check image e2e)");
   });
 });
 
@@ -434,17 +434,17 @@ function commitFile(path: string, body: string) {
 const platformLines = () => calls().filter((l) => l.includes("--platform"));
 
 describe("jobs ops-check and image", () => {
-  it("runs gate, ops-check, image in that order and summarises all three", () => {
+  it("runs gate, ops-check, image, e2e in that order and summarises all four", () => {
     expect(run(["--no-status", sha]).code).toBe(0);
     const names = run(["--log", sha]).out.split("\n").filter(Boolean).map((l) => l.split(" ")[0]);
-    expect(names).toEqual(["gate", "ops-check", "image"]);
+    expect(names).toEqual(["gate", "ops-check", "image", "e2e"]);
   });
 
-  it("a failing ops-check still runs image: exit 1, failed: ops-check (ok: gate image)", () => {
+  it("a failing ops-check still runs image and e2e: exit 1, failed: ops-check (ok: gate image e2e)", () => {
     const r = run([sha], { env: { STUB_FAIL_JOBS: "ops-check" } });
     expect(r.code).toBe(1);
     expect(run(["--log", sha]).out).toMatch(/^image success \d+$/m);
-    expect(statuses().at(-1)).toBe("failure|ci-local|failed: ops-check (ok: gate image)");
+    expect(statuses().at(-1)).toBe("failure|ci-local|failed: ops-check (ok: gate image e2e)");
   });
 
   it("shellcheck gets exactly the files derived from the commit", () => {
@@ -454,7 +454,7 @@ describe("jobs ops-check and image", () => {
     expect(s2).not.toBe(s3);
     const line = calls().find((l) => l.includes("koalaman/shellcheck:v0.11.0 ")) ?? "";
     const files = line.split("koalaman/shellcheck:v0.11.0 ")[1]?.split(" ");
-    expect(files).toEqual(["scripts/ci-local.sh", "scripts/ci-local/gate.sh", "scripts/image-smoke.sh", "scripts/x.sh"]);
+    expect(files).toEqual(["scripts/ci-local.sh", "scripts/ci-local/e2e.sh", "scripts/ci-local/gate.sh", "scripts/image-smoke.sh", "scripts/x.sh"]);
     expect(line).toMatch(/--rm --name ad-ci-[0-9a-f]{12}-\d+-shellcheck --label ad-ci-local --label ad-ci-local\.run=\S+ -v \S+\/tree:\/mnt:ro -w \/mnt /);
   });
 
@@ -506,6 +506,33 @@ describe("jobs ops-check and image", () => {
     expect(run(["--log", sha]).out).toMatch(/^image failure \d+$/m);
   });
 
+  it("the usage line lists the four jobs", () => {
+    expect(run([]).err).toContain('--jobs "gate ops-check image e2e"');
+  });
+
+  it("--jobs e2e without --no-status is refused before any Docker call", () => {
+    expect(run(["--jobs", "e2e", sha]).code).toBe(2);
+    expect(read("docker-calls")).toBe("");
+  });
+
+  it("--jobs e2e runs only that job, in node:<.nvmrc>-bookworm, under timeout 900", () => {
+    const nvm = readFileSync(join(root, ".nvmrc"), "utf8").trim();
+    expect(run(["--no-status", "--jobs", "e2e", sha]).code).toBe(0);
+    const c = calls();
+    expect(c.some((l) => l.startsWith("run -d --name ad-ci-") && l.includes("-e2e ") && l.endsWith(` node:${nvm}-bookworm sleep infinity`))).toBe(true);
+    expect(c.some((l) => l.includes("timeout --kill-after=30 900 bash /tmp/ad-ci-job.sh"))).toBe(true);
+    expect(c.some((l) => l.startsWith("buildx") || l.includes("-gate "))).toBe(false);
+    expect(read("job-copy.sh")).toBe(readFileSync(join(root, "scripts/ci-local/e2e.sh"), "utf8"));
+    expect(run(["--log", sha]).out).toMatch(/^e2e success \d+$/m);
+    expect(run(["--log", sha, "e2e"]).out).toContain("ad-ci: e2e: running");
+  });
+
+  it("a failing e2e job exits 1 and is summarised as failure", () => {
+    const r = run(["--no-status", "--jobs", "e2e", sha], { env: { STUB_FAIL_JOBS: "e2e" } });
+    expect(r.code).toBe(1);
+    expect(run(["--log", sha]).out).toMatch(/^e2e failure \d+$/m);
+  });
+
   it("--jobs ops-check runs only that job", () => {
     expect(run(["--no-status", "--jobs", "ops-check", sha]).code).toBe(0);
     expect(run(["--log", sha]).out.trim().split("\n")).toHaveLength(1);
@@ -547,7 +574,7 @@ describe("commit status", () => {
     expect(run([sha]).code).toBe(0);
     const s = statuses();
     expect(s[0]).toMatch(PENDING_RE);
-    expect(s[1]).toMatch(/^success\|ci-local\|gate ops-check image passed \(\d+ min\)$/);
+    expect(s[1]).toMatch(/^success\|ci-local\|gate ops-check image e2e passed \(\d+ min\)$/);
     expect(s).toHaveLength(2);
     expect(read("gh-calls")).toContain(`repos/{owner}/{repo}/statuses/${sha}`);
   });
