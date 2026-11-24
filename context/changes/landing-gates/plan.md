@@ -687,7 +687,7 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Manual
 
-- [ ] 1.5 [visual] Landing newsletter section identical to main, light and dark, 1280 and ~400 px
+- [x] 1.5 [visual] Landing newsletter section identical to main, light and dark, 1280 and ~400 px — 791d1e2 (reviews/visual-review.md)
 
 ### Phase 2: Exact smokes, session branch and the anon spec (OB-213, OB-214, OB-216, OB-218 smoke half)
 
