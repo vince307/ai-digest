@@ -13,7 +13,7 @@ token rule, not an exact string.
 | Commits | docs commits, `bdd1799` (p1), `3da16cb` (`feat(landing-gates): dokładne smoke'i, gałąź sesji i spec anon (p2)`), this handoff/Progress commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged by this step) |
-| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`): 2.1, 2.2, 2.4, 2.5 ticked with `3da16cb`; 2.3 left (break (b) not observable, §3), 2.6/2.7 `[reviewer]` |
+| `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`): 2.1, 2.2, 2.4, 2.5 ticked with `3da16cb`; 2.3 left (break (b) not observable, §3), 2.6/2.7 `[reviewer]` |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
