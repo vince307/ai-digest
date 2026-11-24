@@ -14,12 +14,12 @@ beforeEach(() => {
 describe("logRequestError", () => {
   it("prints route type, route path, digest and the error name", () => {
     logRequestError(err("abc123"), { routeType: "render", routePath: "/items/[id]" }, deps());
-    expect(lines).toEqual(["portal: request_error route=render path=/items/[id] digest=abc123 | TypeError"]);
+    expect(lines).toEqual(["portal: request_error route=render path=/items/[id] digest=abc123 tag=none | TypeError"]);
   });
 
   it("prints digest=none without a digest", () => {
     logRequestError(err(), { routeType: "action", routePath: "/" }, deps());
-    expect(lines).toEqual(["portal: request_error route=action path=/ digest=none | TypeError"]);
+    expect(lines).toEqual(["portal: request_error route=action path=/ digest=none tag=none | TypeError"]);
   });
 
   it("skips control-flow throws (redirect, not found)", () => {
@@ -30,8 +30,31 @@ describe("logRequestError", () => {
 
   it("never prints a message, a query or an invalid value", () => {
     logRequestError(err("bad digest;x", "secret message"), { routeType: "weird", routePath: "/items?token=secret" }, deps());
-    expect(lines).toEqual(["portal: request_error route=other path=other digest=none | TypeError"]);
+    expect(lines).toEqual(["portal: request_error route=other path=other digest=none tag=none | TypeError"]);
     expect(lines.join("")).not.toMatch(/secret/);
+  });
+
+  it("adds the server release word: 12 hex of AI_DIGEST_BUILD_SHA, none without it", () => {
+    const sha = "0b9e7d6c5a43f1e2d3c4b5a69788796a5b4c3d2e";
+    logRequestError(err("abc123"), { routeType: "render", routePath: "/" }, { ...deps(), env: { AI_DIGEST_BUILD_SHA: sha } });
+    logRequestError(err("abc123"), { routeType: "render", routePath: "/x" }, { ...deps(), env: { AI_DIGEST_BUILD_SHA: "junk" } });
+    expect(lines).toEqual([
+      "portal: request_error route=render path=/ digest=abc123 tag=0b9e7d6c5a43 | TypeError",
+      "portal: request_error route=render path=/x digest=abc123 tag=none | TypeError",
+    ]);
+  });
+
+  it("the longest line, with suppressed= and a coded tail, stays within 300 chars", () => {
+    const sha = "0b9e7d6c5a43f1e2d3c4b5a69788796a5b4c3d2e";
+    const e = Object.assign(new Error("x"), { name: "N".repeat(41), code: "C".repeat(41), digest: "D".repeat(32) });
+    const path = "/" + "a".repeat(100);
+    const d = { ...deps(), env: { AI_DIGEST_BUILD_SHA: sha } };
+    logRequestError(e, { routeType: "render", routePath: path }, d);
+    logRequestError(e, { routeType: "render", routePath: path }, d);
+    logRequestError(e, { routeType: "render", routePath: path }, { ...d, now: () => new Date("2026-11-15T10:05:00Z") });
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(" suppressed=1 | ");
+    for (const l of lines) expect(l.length).toBeLessThanOrEqual(300);
   });
 
   it("never throws, even for a non-error", () => {

@@ -41,8 +41,25 @@ describe("POST /api/client-error", () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("caller=owner"));
   });
 
-  it("415 without a JSON content type", async () => {
+  it("415 without a JSON content type, with its refusal line", async () => {
     expect((await route.POST(post(body, { "content-type": "text/plain" }))).status).toBe(415);
+    expect(console.error).toHaveBeenCalledWith(
+      "portal: client_error=refused reason=bad_request cause=bad_type caller=anon",
+    );
+  });
+
+  it("413 logs its refusal line without the oversize text; a build in the body reaches the line only as a word", async () => {
+    const big = JSON.stringify({ ...body, pad: "kamil@example.com".repeat(200) });
+    expect((await route.POST(post(big))).status).toBe(413);
+    expect(console.error).toHaveBeenCalledWith(
+      "portal: client_error=refused reason=bad_request cause=too_large caller=anon",
+    );
+    expect(vi.mocked(console.error).mock.calls.flat().join("\n")).not.toContain("kamil@");
+    vi.mocked(console.error).mockClear();
+    expect((await route.POST(post({ ...body, build: "/etc/passwd SECRET" }))).status).toBe(204);
+    const line = String(vi.mocked(console.error).mock.calls[0]![0]);
+    expect(line).toMatch(/ tag=none build=other$/);
+    expect(line).not.toMatch(/passwd|SECRET/);
   });
 
   it("413 over 1 KiB, by content-length and by counted bytes", async () => {

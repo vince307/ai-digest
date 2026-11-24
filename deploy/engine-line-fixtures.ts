@@ -64,3 +64,16 @@ export const SETTINGS_HEADERS = {
   /** A pre-S-07 image: no `settings=` word at all. */
   none: HEAD,
 };
+
+/**
+ * The portal journal EREs of the daily counter (`portal_errors_line` in the wrapper), spelled as the script spells them.
+ * `clientOwner` counts every owner client_error; the wrapper subtracts the `skew` matches (owner action_skew), so the
+ * two are disjoint. Anon lines match none of them (the public endpoint is never counted). Old-image lines (no `tag=`,
+ * no `build=`) match too: nothing here reads those fields.
+ */
+export const PORTAL_ERROR_EREs = {
+  requestError: "^portal: request_error ",
+  clientOwner: "^portal: client_error kind=[a-z_]+ .*caller=owner( |$)",
+  skew: "^portal: client_error kind=action_skew .*caller=owner( |$)",
+  capped: "^portal: client_error=capped caller=owner( |$)",
+} as const;

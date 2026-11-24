@@ -79,8 +79,8 @@ describe("guardAction", () => {
 
 describe("reportActionFailure", () => {
   it("reports action_skew for a skew and action_reject otherwise", () => {
-    reportActionFailure(new UnrecognizedActionError("x"));
-    reportActionFailure(new Error("boom"));
+    expect(reportActionFailure(new UnrecognizedActionError("x"))).toBe("skew");
+    expect(reportActionFailure(new Error("boom"))).toBe("failed");
     expect(report.mock.calls.map((c) => c[0].kind)).toEqual(["action_skew", "action_reject"]);
   });
 

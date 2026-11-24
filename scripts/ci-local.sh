@@ -468,7 +468,7 @@ job_ops_check() {
 job_image() {
   local bin="$tmp/bin"
   echo "::: build"
-  docker_ buildx build --platform linux/amd64 -t "ad-ci-app:$run" --load - <"$tmp/tree.tar" || return 1
+  docker_ buildx build --platform linux/amd64 --build-arg "AI_DIGEST_BUILD_SHA=$sha" -t "ad-ci-app:$run" --load - <"$tmp/tree.tar" || return 1
   echo "::: smoke"
   # image-smoke.sh calls plain `docker`: give it a wrapper for whatever DOCKER is.
   mkdir -p "$bin"

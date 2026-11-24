@@ -6,7 +6,7 @@
 #           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
 #           ok` or a `blogs: 0/N feeds ok` line, a transcripts or summarise `stopped: ` line, a `record=failed`/`count=failed` line (database write),
 #           or a skipped transcripts step; exit 1 from single items is a success (the daily unit has
-#           SuccessExitStatus=1). It writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600) on `alert=no` and when every reason is advisory (`settings-store`: summarise fell back to the image prompt/model; `pull-stamp`: the daily run finds no pull for over 30 h while the backup timer is enabled; both still alert and exit 2),
+#           SuccessExitStatus=1). It writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600) on `alert=no` and when every reason is advisory (`settings-store`: summarise fell back to the image prompt/model; `pull-stamp`: the daily run finds no pull for over 30 h while the backup timer is enabled; `portal-errors`: the portal's own error lines of the last 24 h are over a threshold, line `run: mode=daily portal_errors=`; all still alert and exit 2),
 #           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s. The Friday record
@@ -465,7 +465,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp) ;;
+      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors) ;;
       *) return 1 ;;
     esac
   done
@@ -647,6 +647,38 @@ write_marker() {
   return 0
 }
 
+# portal_errors_line (OB-232): the daily count of the portal's own error lines of the last 24 h, only when the portal unit is
+# enabled (a server without the portal prints nothing and reads nothing). One journal read bounded to 20 s: the wrapper runs
+# `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
+# `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold). The counts are integers of
+# fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error`, owner `client_error`
+# minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`. Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
+# Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but the four integers is printed.
+PORTAL_REQUEST_ERRORS_MAX=3
+PORTAL_CLIENT_OWNER_MAX=5
+PORTAL_SKEW_MAX=3
+PORTAL_CAPPED_MAX=1
+portal_errors_line() {
+  local en out rc=0 req own skew capped
+  en="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
+  en="${en%%$'\n'*}"
+  [[ "$en" == enabled ]] || return 0
+  out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
+  if ((rc != 0)); then
+    echo "run: mode=daily portal_errors=unknown"
+    return 0
+  fi
+  req="$(printf '%s\n' "$out" | grep -cE '^portal: request_error ' || true)"
+  own="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)' || true)"
+  skew="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=action_skew .*caller=owner( |$)' || true)"
+  capped="$(printf '%s\n' "$out" | grep -cE '^portal: client_error=capped caller=owner( |$)' || true)"
+  own=$((own - skew))
+  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped"
+  if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX)); then
+    add_reason portal-errors
+  fi
+}
+
 mode_daily() {
   local backup_enabled
   resolve_tag
@@ -678,6 +710,7 @@ mode_daily() {
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 30 0 || add_reason backup-stamp
     stamp_line "$PULL_STAMP" pull_ok 30 ad-backup || add_reason pull-stamp
   fi
+  portal_errors_line
   if [[ -n "$ALERT_REASONS" ]]; then
     echo "run: mode=daily alert=yes reasons=$ALERT_REASONS"
     RUN_ALERT=yes

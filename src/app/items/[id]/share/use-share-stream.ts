@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { reportActionFailure } from "@/lib/guard-action";
 import { loginRedirectUrl } from "@/lib/login-redirect";
 import { stopTurnAction } from "../chat/actions";
+import { performStop } from "../chat/stop-turn";
 import { runStream } from "../chat/run-stream";
 
 export type ShareEnd = "done" | "stopped" | "paused" | "error" | "interrupted";
@@ -28,17 +30,20 @@ export function useShareStream(opts: {
   const [live, setLive] = useState<LiveShare | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const turnRef = useRef<string | null>(null);
+  const stoppingRef = useRef(false);
 
   const start = useCallback(
     async (body: { threadId: number; language: "en" | "pl" }) => {
       if (abortRef.current) return;
       const abort = new AbortController();
       abortRef.current = abort;
+      stoppingRef.current = false;
       turnRef.current = null;
       let text = "";
       let hasRow = false;
       setLive({ text: "", phase: "streaming", reason: null });
       const result = await runStream({
+        isStopping: () => stoppingRef.current,
         url: `/api/items/${encodeURIComponent(itemId)}/share`,
         body,
         signal: abort.signal,
@@ -67,15 +72,14 @@ export function useShareStream(opts: {
   const stop = useCallback(async () => {
     const abort = abortRef.current;
     if (!abort) return;
-    const turnId = turnRef.current;
-    if (turnId) {
-      try {
-        await stopTurnAction(turnId);
-      } catch {
-        // the fetch abort below is still the client's side of Stop
-      }
-    }
-    abort.abort();
+    // The flag goes up before the action; the abort below is still the client's side of Stop.
+    await performStop({
+      abort,
+      turnId: turnRef.current,
+      stopping: stoppingRef,
+      stopAction: stopTurnAction,
+      report: reportActionFailure,
+    });
   }, []);
 
   return { live, clearLive: useCallback(() => setLive(null), []), start, stop };

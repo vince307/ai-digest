@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
+import { reportClientError } from "@/lib/client-error";
 import { callGuarded } from "@/lib/guard-action";
 import { loginRedirectUrl } from "@/lib/login-redirect";
+import { createPollReporter } from "./poll-report";
 import { startManualRun } from "./manual-actions";
 import {
   actionsDisabled,
@@ -29,6 +31,7 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
   const [stale, setStale] = useState(false);
   const [pending, startTransition] = useTransition();
   const alive = useRef(true);
+  const pollReport = useRef(createPollReporter(reportClientError));
 
   const poll = useCallback(async (signal?: AbortSignal): Promise<void> => {
     try {
@@ -38,11 +41,15 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
         location.assign(loginRedirectUrl(location.pathname));
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        pollReport.current({ status: res.status });
+        return;
+      }
       const next = (await res.json()) as WireStatus;
       if (alive.current) setStatus(next);
     } catch {
-      // a network hiccup or an abort: the next tick tries again
+      // a network hiccup or an abort: the next tick tries again; a throw that is not an abort is reported once per load
+      if (!signal?.aborted) pollReport.current("network");
     }
   }, []);
 

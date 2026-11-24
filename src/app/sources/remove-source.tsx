@@ -3,7 +3,7 @@
 import { ConfirmDelete } from "@/components/reading-desk/confirm-delete";
 import { CONFIRM_FAILED } from "@/lib/confirm-outcome";
 import { removeSourceAction } from "./actions";
-import { messageLines } from "./messages";
+import { confirmFailureMessage, messageLines } from "./messages";
 
 // DESIGN-GAP: the note about items already collected is chosen here (change.md DESIGN-GAP 10).
 const NOTE =
@@ -22,8 +22,9 @@ export function RemoveSource({ source, label }: { source: string; label: string 
         data.set("input", source);
         const state = await removeSourceAction(null, data);
         if (state?.tone === "ok") return null;
-        // `failed` and `unavailable` keep the kit's own error line (a null state is the same).
-        if (!state || state.code === "failed" || state.code === "unavailable") return CONFIRM_FAILED;
+        // `unavailable` has its own sentence; `failed` and a null state keep the kit's error line.
+        if (!state || state.code === "failed" || state.code === "unavailable")
+          return confirmFailureMessage(state, CONFIRM_FAILED);
         return messageLines(state)[0] ?? CONFIRM_FAILED;
       }}
     />

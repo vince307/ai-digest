@@ -7,7 +7,7 @@ import { expect, test } from "./support/test";
 import type { Page } from "@playwright/test";
 
 const CRASH_HEADER = "x-ai-digest-e2e-crash";
-const FIXED_FIELDS = ["digest", "kind", "name", "route"];
+const FIXED_FIELDS = ["build", "digest", "kind", "name", "route"];
 
 const isReport = (url: string, method: string) => new URL(url).pathname === "/api/client-error" && method === "POST";
 
@@ -28,6 +28,7 @@ test("portal-client-errors: a server crash shows the error card with its code an
   expect(report.status()).toBe(204);
   const body = report.request().postDataJSON() as Record<string, string>;
   expect(Object.keys(body).sort()).toEqual(FIXED_FIELDS);
+  expect(body.build).toBe("none");
   expect(body.kind).toBe("boundary");
   expect(body.route).toBe("/");
   // The page shows exactly the digest the report carries.

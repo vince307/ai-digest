@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { reportActionFailure } from "@/lib/guard-action";
 import { loginRedirectUrl } from "@/lib/login-redirect";
 import { stopTurnAction } from "./actions";
+import { performStop } from "./stop-turn";
 import { runStream } from "./run-stream";
 
 export type LiveEnd = "done" | "stopped" | "interrupted" | "error" | "paused";
@@ -38,12 +40,14 @@ export function useChatStream(opts: {
   const [live, setLive] = useState<LiveTurn | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const turnRef = useRef<string | null>(null);
+  const stoppingRef = useRef(false);
 
   const start = useCallback(
     async (body: { threadId?: number; question?: string; regenerateOf?: number }) => {
       if (abortRef.current) return;
       const abort = new AbortController();
       abortRef.current = abort;
+      stoppingRef.current = false;
       turnRef.current = null;
       let text = "";
       const liveOf = (
@@ -59,6 +63,7 @@ export function useChatStream(opts: {
       });
       setLive(liveOf("streaming"));
       const result = await runStream({
+        isStopping: () => stoppingRef.current,
         url: `/api/items/${encodeURIComponent(itemId)}/chat`,
         body,
         signal: abort.signal,
@@ -89,15 +94,14 @@ export function useChatStream(opts: {
   const stop = useCallback(async () => {
     const abort = abortRef.current;
     if (!abort) return;
-    const turnId = turnRef.current;
-    if (turnId) {
-      try {
-        await stopTurnAction(turnId);
-      } catch {
-        // the fetch abort below is still the client's side of Stop
-      }
-    }
-    abort.abort();
+    // The flag goes up before the action; the abort below is still the client's side of Stop.
+    await performStop({
+      abort,
+      turnId: turnRef.current,
+      stopping: stoppingRef,
+      stopAction: stopTurnAction,
+      report: reportActionFailure,
+    });
   }, []);
 
   return { live, clearLive: useCallback(() => setLive(null), []), start, stop };

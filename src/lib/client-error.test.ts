@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   CLIENT_ERROR_KINDS,
+  POLL_REASON,
   ROUTE_PATTERNS,
+  STREAM_REASON,
   errorCodeLine,
   errorDigest,
   errorName,
@@ -18,6 +20,7 @@ describe("client error words", () => {
       "action_skew",
       "action_reject",
       "stream",
+      "poll",
     ]);
     expect([...ROUTE_PATTERNS]).toEqual([
       "/",
@@ -75,4 +78,13 @@ describe("client error words", () => {
     expect(errorCodeLine({ digest: "NEXT_REDIRECT" })).toBeNull();
     expect(errorCodeLine(null)).toBeNull();
   });
+});
+
+describe("reason words", () => {
+  it.each(["http_500", "bad_frame", "client", "network", "cut"])("stream reason %s", (w) =>
+    expect(STREAM_REASON.test(w)).toBe(true),
+  );
+  it.each(["", "oops", "http_5", "network "])("stream refuses %j", (w) => expect(STREAM_REASON.test(w)).toBe(false));
+  it.each(["http_502", "network"])("poll reason %s", (w) => expect(POLL_REASON.test(w)).toBe(true));
+  it.each(["bad_frame", "client", "cut", "http_5"])("poll refuses %s", (w) => expect(POLL_REASON.test(w)).toBe(false));
 });

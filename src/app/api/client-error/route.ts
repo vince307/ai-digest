@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { acceptClientError } from "../../../core/portal/client-error";
+import { acceptClientError, refuseClientError } from "../../../core/portal/client-error";
 import { hasSession } from "../../../core/portal/login";
 import { readSessionCookie } from "../../session";
 
@@ -37,9 +37,16 @@ async function readBoundedBody(request: Request): Promise<string | null> {
 export async function POST(request: Request): Promise<Response> {
   await connection();
   const type = request.headers.get("content-type") ?? "";
-  if (!/^application\/json(\s*;|$)/i.test(type)) return answer(415);
+  if (!/^application\/json(\s*;|$)/i.test(type)) {
+    // Refused before the session read, so the caller class is unknown: logged as anon, like an unparseable body.
+    refuseClientError("bad_type", "anon");
+    return answer(415);
+  }
   const text = await readBoundedBody(request);
-  if (text === null) return answer(413);
+  if (text === null) {
+    refuseClientError("too_large", "anon");
+    return answer(413);
+  }
   let body: unknown;
   try {
     body = JSON.parse(text);

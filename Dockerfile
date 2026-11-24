@@ -20,18 +20,19 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json next.config.ts components.json ./
 COPY public ./public
-COPY src/app ./src/app
-COPY src/core ./src/core
-COPY src/components ./src/components
-COPY src/lib ./src/lib
-COPY src/proxy.ts ./src/proxy.ts
-COPY src/instrumentation.ts ./src/instrumentation.ts
+# The whole of src/: a file-convention entry left out (instrumentation-client.ts once was) drops its feature from the
+# bundle without failing the build; scripts/dockerfile-copies.test.ts keeps this line honest.
+COPY src ./src
 # The manual-run grammar shared with the wrapper (src/core/manual and the dashboard import it) and the E2E pickup
 # that src/core/manual tests import; next build type-checks every .ts it includes (S-08).
 COPY deploy/manual-fixtures.ts ./deploy/manual-fixtures.ts
 # The engine-line seam fixtures (wrapper EREs) that src/core/run-send and run-summarise tests import (engine-store-faults).
 COPY deploy/engine-line-fixtures.ts ./deploy/engine-line-fixtures.ts
 COPY tests/e2e/support/manual-pickup.ts ./tests/e2e/support/manual-pickup.ts
+# Release identity (portal-error-alarms): next build inlines NEXT_PUBLIC_* into the client bundle. Empty when the image
+# is built without the arg (the portal then logs build=none). Kept right before the build so the install layer caches.
+ARG AI_DIGEST_BUILD_SHA=""
+ENV NEXT_PUBLIC_AI_DIGEST_BUILD=$AI_DIGEST_BUILD_SHA
 RUN pnpm exec next build
 
 # Node version must match .nvmrc; change both together.
@@ -60,5 +61,9 @@ COPY --from=portal-build /app/.next/standalone /app/portal
 COPY --from=portal-build /app/.next/static /app/portal/.next/static
 COPY --from=portal-build /app/public /app/portal/public
 RUN install -d -o node -g node /srv/ai-digest
+# The server half of the release identity (the portal start line and the error lines read it); after the last COPY so
+# a new sha does not invalidate the layers above. Empty without the build arg.
+ARG AI_DIGEST_BUILD_SHA=""
+ENV AI_DIGEST_BUILD_SHA=$AI_DIGEST_BUILD_SHA
 USER node
 ENTRYPOINT ["/app/node_modules/.bin/tsx", "src/core/cli.ts"]

@@ -14,9 +14,12 @@ function classify(e: unknown): ActionFailure {
   return kind;
 }
 
-/** For a catch that keeps its own copy: rethrows Next control flow, else reports one `action_skew` or `action_reject`. */
-export function reportActionFailure(e: unknown): void {
-  classify(e);
+/**
+ * For a catch that keeps its own copy: rethrows Next control flow, else reports one `action_skew` or `action_reject`
+ * and returns which one it was (`skew` when the server no longer knows the action).
+ */
+export function reportActionFailure(e: unknown): ActionFailure {
+  return classify(e);
 }
 
 /**

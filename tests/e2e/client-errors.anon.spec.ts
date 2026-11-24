@@ -20,7 +20,8 @@ test("portal-client-errors: an uncaught error on the landing is reported as wind
   const res = await report;
   expect(res.status()).toBe(204);
   const body = res.request().postDataJSON() as Record<string, string>;
-  expect(Object.keys(body).sort()).toEqual(["digest", "kind", "name", "route"]);
+  expect(Object.keys(body).sort()).toEqual(["build", "digest", "kind", "name", "route"]);
+  expect(body.build).toBe("none");
   expect(body).toMatchObject({ kind: "window_error", route: "/", name: "Error" });
 });
 

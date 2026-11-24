@@ -94,7 +94,7 @@ if [[ "$mode" == deploy ]]; then
     trap 'rm -rf "$src"' EXIT
     git -C "$REPO" archive "$sha" | tar -x -C "$src"
     echo "prod-deploy-local: building $IMG"
-    docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$sha" -t "$IMG" "$src" >"$src.build.log" 2>&1 ||
+    docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$sha" --build-arg "AI_DIGEST_BUILD_SHA=$sha" -t "$IMG" "$src" >"$src.build.log" 2>&1 ||
       { tail -20 "$src.build.log" >&2; echo "prod-deploy-local: build failed" >&2; exit 1; }
   fi
   label="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMG")"

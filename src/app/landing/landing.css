@@ -1404,3 +1404,16 @@ html:has(.signal-landing) {
     scroll-behavior: auto;
   }
 }
+.signal-landing .boundary {
+  padding-block: 96px;
+}
+.signal-landing .boundary h1 {
+  font-size: clamp(32px, 4vw, 48px);
+}
+@media (max-width: 540px) {
+  .signal-landing .boundary .actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+}

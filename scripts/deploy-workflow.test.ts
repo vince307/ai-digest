@@ -124,6 +124,11 @@ describe("deploy.yml build", () => {
     expect(JSON.stringify(push?.with)).toContain("org.opencontainers.image.revision=");
   });
 
+  it("passes the commit sha as the AI_DIGEST_BUILD_SHA build arg", () => {
+    const push = build().find((s) => s.uses?.startsWith("docker/build-push-action@"));
+    expect(String(push?.with?.["build-args"])).toContain("AI_DIGEST_BUILD_SHA=${{ steps.sha.outputs.sha }}");
+  });
+
   it("smokes the image before pushing it", () => {
     const smoke = idx((s) => s.run?.includes("scripts/image-smoke.sh") ?? false);
     const push = idx((s) => /docker push/.test(s.run ?? "") || (s.uses?.startsWith("docker/build-push-action@") ?? false) && s.with?.push === true);
@@ -289,5 +294,15 @@ describe("deploy.yml Deploy step (extracted)", () => {
     const r = runStep("deploy", "Deploy", { ...deployEnv, STUB_SSH_RC: "3" });
     expect(r.code).toBe(3);
     expect(r.out).toContain("::error::ad-deploy deploy exited 3");
+  });
+});
+
+describe("image.yml build", () => {
+  const image = parse(readFileSync(resolve(".github/workflows/image.yml"), "utf8")) as Workflow;
+  it("passes the commit sha as the AI_DIGEST_BUILD_SHA build arg", () => {
+    const push = Object.values(image.jobs)
+      .flatMap((j) => j.steps)
+      .find((s) => s.uses?.startsWith("docker/build-push-action@"));
+    expect(String(push?.with?.["build-args"])).toContain("AI_DIGEST_BUILD_SHA=${{ steps.sha.outputs.sha }}");
   });
 });

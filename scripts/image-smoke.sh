@@ -353,6 +353,30 @@ for _ in $(seq 1 30); do
 done
 [ "$state" = healthy ] || fail "portal health is '$state', expected healthy: $(docker logs "$pname" 2>&1 | tail -n 5)"
 ok "portal healthy under the server flags"
+# portal-error-alarms: the client bundle carries the window error reporter (src/instrumentation-client.ts is copied into the
+# build stage; an image without it ships no reporter) and the release identity is the same word in the env and the start line.
+# shellcheck disable=SC2016 # shell for the container
+docker exec "$pname" sh -c 'grep -lF window_error /app/portal/.next/static/chunks/*.js | xargs grep -lF unhandled_rejection | grep -q .' \
+  || fail "the portal client bundle lacks the client error reporter (instrumentation-client.ts not in the image build?)"
+ok "portal bundle carries the client error reporter"
+bsha="$(docker run --rm --entrypoint sh "$img" -c 'printf %s "$AI_DIGEST_BUILD_SHA"')" || fail "cannot read AI_DIGEST_BUILD_SHA from the image"
+case "$bsha" in
+  "") bword=none ;;
+  *) printf '%s' "$bsha" | grep -Eq '^[0-9a-f]{40}$' || fail "AI_DIGEST_BUILD_SHA in the image is not 40 hex"; bword="${bsha:0:12}" ;;
+esac
+# the log goes to a variable first: grep -q closing the pipe early would fail docker logs under pipefail
+plogs="$(docker logs "$pname" 2>&1)"
+printf '%s\n' "$plogs" | grep -qx "portal: start config=invalid build=$bword" \
+  || fail "the portal start line lacks build=$bword: $(printf '%s\n' "$plogs" | grep '^portal: start' | head -n 2)"
+ok "build id $bword in env and start line"
+# The client bundle inlines the same release id (NEXT_PUBLIC_AI_DIGEST_BUILD): the sha is in some client chunk, or the image has none.
+if [ -n "$bsha" ]; then
+  docker exec "$pname" grep -rlF "$bsha" /app/portal/.next/static/chunks >/dev/null 2>&1 \
+    || fail "no client chunk carries the build id $bword"
+  ok "client bundle carries the build id"
+else
+  ok "client bundle build id none (image built without AI_DIGEST_BUILD_SHA)"
+fi
 # S-04 item chat: the portal's own code starts the bundled Claude CLI under the same flags (read-only root, tmpfs /home/node,
 # /tmp without exec, no token, an --internal network). `--version` must exit 0 and one adapter call with no token must end
 # in an auth or network failure, never in a spawn error (ENOENT, EACCES, EROFS, ENOEXEC) or a hang.

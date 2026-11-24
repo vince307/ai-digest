@@ -474,6 +474,16 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).toContain("settings-configured");
   });
 
+  it("portal-errors is advisory: warning subject, its own sentence, no address or host in it", async () => {
+    expect(ADVISORY_REASONS).toContain("portal-errors");
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("portal-errors"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: portal-errors (dzienny run wykonany)");
+    expect(m.text).toContain("run: mode=daily portal_errors=");
+    expect(m.text).toContain("ssh ad-ops runs");
+  });
+
   it("the bash advisory set equals ADVISORY_REASONS (the row reads the real script)", () => {
     const script = readFileSync(join(REPO, "deploy/systemd/ai-digest-run.sh"), "utf8");
     const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\s*\n\s*([a-z0-9 |-]+?)\) ;;/.exec(script);
