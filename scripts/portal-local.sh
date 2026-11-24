@@ -136,10 +136,11 @@ echo "PASS: / renders the landing"
 if ((reused)); then
   echo "SKIP: session branch (portal not started by this smoke)"
 else
-  # The bogus cookie makes the proxy's hasSession open portal.db (the root is a temp dir): still the landing.
+  # The bogus cookie goes through the proxy's hasSession (portal.db under the temp root) and still gets the landing.
+  # That hasSession really reads the store is proven by the valid session below; portal.db already exists here (the
+  # session was made before the server started), so its presence proves nothing and is not asserted.
   bogus="$(curl -sS -H 'Cookie: ai_digest_session=bogus' -w '\n%{http_code}' "$base/")" || fail "GET / with a bogus session failed"
   [[ "${bogus##*$'\n'}" == 200 && "$bogus" == *"$needle"* ]] || fail "a bogus session did not get the landing"
-  [[ -f "$smoke_root/data/portal/portal.db" ]] || fail "portal.db was not created under the temporary root"
   echo "PASS: a bogus session gets the landing"
   valid="$(curl -sS -H "Cookie: ai_digest_session=$session_token" -w '\n%{http_code}' "$base/")" || fail "GET / with a valid session failed"
   [[ "${valid##*$'\n'}" == 200 ]] || fail "GET / with a valid session is not 200: ${valid##*$'\n'}"

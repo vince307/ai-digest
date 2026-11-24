@@ -3,7 +3,9 @@
 // The thumbnail image of a video row (client leaf of `ItemThumb`). It hides itself when the load fails or when YouTube
 // answered its grey placeholder for a missing video (decoded, so no error event), and the icon underneath shows. The
 // node stays mounted with `hidden` and carries `data-thumb="ok|error|placeholder"` once settled (absent before), so a
-// test or a reader can tell. When the first 3 thumbnails of a page all fail, one fixed-word report goes out.
+// test or a reader can tell. The tracker lives for the document, not the route: after 3 failed thumbnails while none
+// has loaded yet, one fixed-word report goes out, at most once per page load (a soft navigation does not reset it, so
+// a failure that starts after any thumbnail loaded is seen only after a reload).
 import { useState } from "react";
 import { reportClientError } from "@/lib/client-error";
 import { createThumbTracker, thumbStateOf, type ThumbState } from "@/lib/thumb-report";

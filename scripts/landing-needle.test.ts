@@ -20,4 +20,15 @@ describe("landing needle", () => {
   ])("is read by %s", (file, literal) => {
     expect(readFileSync(file, "utf8")).toContain(literal);
   });
+
+  // prod-verify.sh `ships_landing` decides by these two source literals whether a failing `portal_landing` word is the
+  // image's (exit 1, rollback) or a pre-landing sha's (notice). A reformat that drops either one would quietly turn a
+  // real landing regression into a notice, so the HEAD sources must still carry both.
+  it.each([
+    ["src/app/landing/landing-header.tsx", 'className="login" href="/login"'],
+    ["src/proxy.ts", "private, no-store"],
+  ])("%s still carries the literal ships_landing greps for", (file, literal) => {
+    expect(readFileSync("scripts/prod-verify.sh", "utf8")).toContain(literal);
+    expect(readFileSync(file, "utf8")).toContain(literal);
+  });
 });
