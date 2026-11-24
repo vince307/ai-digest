@@ -2,6 +2,7 @@
 
 ## F1. The full Playwright suite is not a ci-local job
 The `e2e` job runs `--project anon` only (36 tests, about 2.5 min). The whole suite in the same container (measured in research) took 157 s but was red: `tests/e2e/stream-reports.spec.ts` „a chat stream that ends without an end frame reports stream cut” timed out in `page.waitForRequest` on all three tries, and 32 dependent tests (`share`, `settings`, `usage`, `manual`) did not run. Cause in the Linux container is unknown (host green).
+**Closed 2026-11-24** (`feat/e2e-full-suite-ci`): not the container: with `CI=true` (one worker) `item-chat`'s `[e2e:limit]` case runs first and leaves the chat-wide pause, so „Wyślij” is disabled; the spec now calls `clearChatPause()`. The `e2e` job runs the whole suite (113 green in the container).
 Trigger: `stream-reports.spec.ts` green in the ci-local e2e container
 Carries (the same fix closes them): `2026-11-14-manual-run-with-log` #4 (manual-run specs not in ci-local) and the `2026-11-16-team-summary-share` entry „E2E becoming a `scripts/ci-local.sh` job” (the share project chain only runs in the full suite).
 

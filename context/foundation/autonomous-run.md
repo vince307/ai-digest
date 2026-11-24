@@ -150,7 +150,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| E2E | `on` — `/10x-e2e-setup` 2026-11-13: Playwright 1.65.0, seed `tests/e2e/seed.spec.ts` (`portal-shell-renders`), facts in `context/foundation/test-stack.md` § E2E; the `anon` project (with `engine-seed` and `setup`) runs in the `scripts/ci-local.sh` job `e2e` since #115 (2026-11-24, ~2–2.5 min, node:<.nvmrc>-bookworm); the full suite in the container is follow-up F1 of `landing-gates` (`stream-reports.spec.ts`) |
+| E2E | `on` — `/10x-e2e-setup` 2026-11-13: Playwright 1.65.0, seed `tests/e2e/seed.spec.ts` (`portal-shell-renders`), facts in `context/foundation/test-stack.md` § E2E; the whole suite runs in the `scripts/ci-local.sh` job `e2e` (`anon` only since #115, the whole suite since `feat/e2e-full-suite-ci`, 2026-11-24, ~4–5 min, node:<.nvmrc>-bookworm) |
 | Hooks | PostToolUse `Write\|Edit`: `lint-edited-file.sh`, `related-tests.sh`; Stop: `end-of-turn.sh` (`.claude/settings.json`) |
 | Test plan | `context/foundation/test-plan.md` present |
 | Closing audit default (`RUN_AUDIT`) | `static` |
