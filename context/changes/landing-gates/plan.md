@@ -680,10 +680,10 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 1.1 New rows (newsletter no form/name/submit and the space before the br, fonts in manifest and on disk, non-empty parse, landing-css sibling and @font-face/@property guards) written first, seen red, green after
-- [ ] 1.2 Deliberate breaks: name="email" back, missing woff2 in fonts.css — each red then restored, meta-check recorded
-- [ ] 1.3 landing-imports, landing-css and ui-literals tests green, no new exception
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed
+- [x] 1.1 New rows (newsletter no form/name/submit and the space before the br, fonts in manifest and on disk, non-empty parse, landing-css sibling and @font-face/@property guards) written first, seen red, green after — bdd1799
+- [x] 1.2 Deliberate breaks: name="email" back, missing woff2 in fonts.css — each red then restored, meta-check recorded — bdd1799
+- [x] 1.3 landing-imports, landing-css and ui-literals tests green, no new exception — bdd1799
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed — bdd1799
 
 #### Manual
 
