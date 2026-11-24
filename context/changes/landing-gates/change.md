@@ -1,7 +1,7 @@
 ---
 change_id: landing-gates
 title: Bramki wizytówki — dokładny smoke, sprawdzenie / po deployu, Playwright anon w ci-local
-status: plan_reviewed
+status: implemented
 created: 2026-11-24
 updated: 2026-11-24
 archived_at: null
@@ -172,3 +172,7 @@ failed `img` and therefore updates `signal-portal-thumbnail`/`items-thumbnail` a
 on a failing `portal_landing=` only when `<want>` ships the landing needle (rollback-safe); P1 takes two fired
 signal-landing follow-ups (newsletter space, landing-css guards); P6's follow-ups file records every fired archived
 follow-up (closed, carried to F1, or deferred with a reason).
+
+### Phase 6 (2026-11-24)
+
+Job `e2e` shipped in `scripts/ci-local.sh` (`92fde8c`): `--project anon`, 36 passed, 143 s measured (about 2.5 min wall with container start). `--log <sha> e2e` needed a pattern fix (`^[a-z0-9-]+$`). Follow-ups: `follow-ups/review-fixes.md` F1-F7. Profile change for Step 5b stays as listed above.

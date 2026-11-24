@@ -1,63 +1,66 @@
 # Handoff — `landing-gates` (slice fix:landing-gates)
 
-Written by `/10x-tdd landing-gates phase 5` (run `2026-11-23-audit-fixes-2`). Phase 5 is committed (`3b9545a`) after the local gate (E2E skipped: `Full e2e in phase gate: no`) plus shellcheck and the install-ops container test.
-Must not be got wrong: `deploy/` changed again (`ad-ops-root`), so the post-ship reinstall (runbook § 15) covers P4 and P5; nothing was run against production.
+Written by `/10x-implement landing-gates phase 6` (run `2026-11-23-audit-fixes-2`). Phase 6, the last, is committed (`92fde8c`) after the local gate (E2E skipped: `Full e2e in phase gate: no`; the job itself ran the anon project) plus shellcheck. `change.md` is `implemented` with reviewer, visual and human rows open.
+Must not be got wrong: Step 5b still owes the profile edits listed under „Profile change:” in `change.md` (`CI_JOBS` gains `e2e`); `deploy/` changed in P4 and P5, so the post-ship reinstall (runbook § 15) is still owed; nothing ran against production.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/landing-gates`, cut from `main` at `b78b981` |
-| Commits | docs commits, `bdd1799` (p1), `3da16cb` (p2), `df3f12c` (p3), `9b46d89` (p4), `3b9545a` (p5, `feat(landing-gates): strona / po wdrożeniu w status i verify (p5)`), this handoff commit |
+| Commits | docs commits, `bdd1799` (p1), `3da16cb` (p2), `df3f12c` (p3), `9b46d89` (p4), `3b9545a` (p5), `92fde8c` (p6, `feat(landing-gates): zadanie ci-local e2e i przegląd szwów (p6)`), this handoff commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged by this step) |
-| `## Progress` rows remaining | 19 (`grep -c '^- \[ \]' plan.md`): 5.1 to 5.5 ticked with `3b9545a`; 5.6 `[reviewer]`, 5.7 and 5.8 `[human]` left |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 12 (`grep -c '^- \[ \]' plan.md`), all reviewer, visual or human: 1.5 `[visual]`; 2.3, 2.6, 2.7, 3.5, 4.3 (break c, see F4), 4.6, 5.6, 6.8, 6.9 reviewer; 5.7, 5.8 `[human]` |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/ops/ad-ops-root` | `portal_landing` function (fixed `landing_js`, token rule for `Cache-Control`, needle, `timeout 15`, `AbortSignal.timeout(10000)`), shell re-validation regex, `portal_landing=` printed after `portal_share_db=` |
-| `deploy/ops/ad-ops.test.ts` | `describe("portal_landing (OB-215)")` (word passthrough, exec failure, hostile stdout, no container, fixed argv, order) and `the JS computes the word` (the shipped JS run by node against a local http server); docker stub knows the landing exec by `cache-control` in argv (`STUB_LANDING_OUT`, `STUB_LANDING_EXIT`); existing status expectations gained `portal_landing=unknown` |
-| `scripts/prod-verify.sh` | `ships_landing` (git show of `landing-header.tsx` and `proxy.ts`), landing rule after the readiness rule, header comment |
-| `scripts/prod-verify.test.ts` | `describe("prod-verify.sh landing rule (OB-215)")`, git stub knows the two files via `STUB_GIT_LANDING`; chat and readiness bodies carry `LANDING_OK` |
-| `scripts/landing-needle.test.ts` | needle pin now also reads `deploy/ops/ad-ops-root` |
-| `AGENTS.md`, `deploy/README.md` | `portal_landing=` key and the verify rule (README after the chat rule bullet) |
-| `plan.md`, `handoff.md` | Progress, this file |
+| `scripts/ci-local/e2e.sh` | job body: corepack, `pnpm install --frozen-lockfile`, Playwright version, `playwright install --with-deps chromium`, `playwright test --project anon` |
+| `scripts/ci-local.sh` | `ALL_JOBS=(gate ops-check image e2e)`, `job_e2e` (`node:<.nvmrc>-bookworm`, `run_in … e2e 900`), usage and header comments, `--log` job pattern `^[a-z0-9-]+$` |
+| `scripts/ci-local.test.ts` | rows: usage lists four jobs, `--jobs e2e` needs `--no-status`, `--jobs e2e` argv/timeout/job copy/log, failing e2e, descriptions with `e2e`, shellcheck file list; gate rows use `--jobs gate` |
+| `AGENTS.md`, `deploy/README.md` § 11 | job list, Playwright line (anon is job `e2e`), limits, descriptions, `PASS: a valid session skips the landing` |
+| `context/changes/landing-gates/follow-ups/review-fixes.md` | F1-F7 with `Trigger:` lines (7), closed and fired archived follow-ups |
+| `plan.md`, `change.md`, `handoff.md` | Progress, status, this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED: `ad-ops.test.ts` before the script change | `AssertionError: expected [] to deeply equal [ 'portal_landing=ok' ]` (status lacked the line), 33 failures |
-| RED: `prod-verify.test.ts` before the script change | `AssertionError: expected +0 to be 1` (status_502 with a shipping sha), `expected '' to contain 'prod-verify: portal_landing missing (…'`, `expected +0 to be 5` |
-| Break (a) drop the shell re-validation regex | red: 9 failures (hostile-stdout rows, plus status expectations); restored |
-| Break (b) `prod-verify.sh` exits 1 on a missing line | red: 6 failures (`expected 1 to be +0`, incl. the missing-line row and the chat/readiness rows that have no landing line); restored. Meta-check: the missing-line row is the old-`ad-ops-root` window, so it proves a healthy production before the reinstall cannot get a false exit 1 |
-| `pnpm lint && pnpm format:check`, `next typegen && tsc --noEmit` | OK |
-| `vitest run --passWithNoTests` (sandbox off) | 200 files / 3653 tests (P4 200 / 3610; +0 files, +43) |
+| RED: `ci-local.test.ts` on the three-job script | 16 failed / 81 passed (new rows, descriptions) |
+| `scripts/ci-local.sh --no-status --jobs e2e c467571…` (stash commit, sandbox off) | exit 0, summary `e2e success 143`, wall 2:49 (incl. cache prune and runner start); log: `Version 1.65.0`, `36 passed (38.8s)` |
+| Same with `portal-landing.anon.spec.ts` h1 broken (stash `821f843…`) | exit 1, `ad-ci: failed: e2e`, summary `e2e failure 132`, wall 2:19; `1 failed … portal-landing.anon.spec.ts:18`, `35 passed`; spec restored (`git diff tests/` empty). Meta-check: a red anon spec fails the job and the whole run, not only the job's own exit |
+| `scripts/ci-local.sh --log <sha> e2e` | first refused (usage: the pattern rejected the digit), fixed, now prints the log |
+| `docker ps -a --filter label=ad-ci-local`, `docker images 'ad-ci-app:*'` | both empty |
+| Status path | `grep -rn CI_JOBS .claude/skills/10x-autonomous-run/scripts/` only the `profile.sh` default; `ci-status.sh` reads `CI_STATUS_CONTEXT` only (not re-greped in this session beyond the plan's record) |
+| `validate-rule-files.sh` | PASS, 28 rule files, missing 0 |
+| `pnpm lint`, `format:check`, `next typegen`, `tsc --noEmit` | OK |
+| `vitest run --passWithNoTests` (sandbox off) | 200 files / 3657 tests (P5 200 / 3653; +0 files, +4) |
 | `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok` |
-| shellcheck (Docker) `ad-ops-root`, `prod-verify.sh`, `prod-common.sh` | clean (rc 0; without `prod-common.sh` as input only SC1091 info) |
-| `install-ops.test.sh` container test | ALL PASSED |
-| E2E | skipped (`Full e2e in phase gate: no`) |
+| shellcheck (Docker) `scripts/ci-local.sh`, `scripts/ci-local/*.sh` | clean |
+| Seam sweep | `portal_landing=` in README/AGENTS and `ad-ops-root`/`prod-verify.sh`; `thumb=`/`kind=thumb` in AGENTS/README; needle pin lists portal-local.sh, image-smoke.sh, ad-ops-root; dead proxy header recorded as F3 |
+| E2E host run | skipped (`Full e2e in phase gate: no`) |
 | Ports 3100-3103 | free |
 
 ## 4. Next command
 
-`/10x-implement landing-gates phase 6`
+`/10x-impl-review landing-gates`
 
 ## 5. Open
 
-- Rows 5.6 `[reviewer]`; 5.7, 5.8 `[human]` (post-ship reinstall, first `portal_landing=ok`). Carried: row 4.3 and 4.6, row 2.3, 2.6, 2.7, 3.5, 6.8, 6.9 reviewer; 1.5 `[visual]`.
-- ARTIFACT GAP (resolved by rule): the served `Cache-Control` is Next's own `private, no-cache, no-store, max-age=0, must-revalidate`, so P5 uses the token rule, not the exact string the plan text names; the plan row example `private, no-store, max-age=0` -> `shared_cache` is therefore now `ok` (tests use `public`, `s-maxage`, `max-age>0`, missing `no-store` for `shared_cache`).
-- Engine image: untouched (`deploy/`, `scripts/`, docs only).
-- `deploy/` changed: reinstall after the deploy (runbook § 15), never Friday 05:00-09:15 Warsaw; until then status prints no `portal_landing=` and verify notices it.
-- Known limit: a landing image fault sits behind the readiness exits (an external readiness fault exit 3 or image fault exit 1 returns before the landing rule runs).
+- Reviewer rows listed in §1; impl-review builds the engine image and runs `scripts/image-smoke.sh` (P1-P4 changed portal code, P6 did not touch the image).
+- Step 5b: profile § 5 `CI_JOBS` and its env twin, § 11, `test-stack.md` § E2E (see `change.md` „Profile change:”).
+- `deploy/` reinstall after the deploy (runbook § 15), never Friday 05:00-09:15 Warsaw.
+- F1-F7 in `follow-ups/review-fixes.md`; F4 is row 4.3 break (c).
+- The first status-mode ci-local run now takes about 2.5 min longer (job `e2e`).
+- No ARTIFACT GAP in this phase.
 
 ## 6. Autonomous decisions
 
-- **Token rule instead of exact header** (orchestrator instruction, ARTIFACT GAP above). Would change: Next serving exactly `private, no-store`.
-- **Word computed in container, testable**: the test extracts `local landing_js='…'` from the script and runs it with node against a local http server (async spawn, the server shares the process); it replaces `127.0.0.1:3000` only in the test copy.
-- **Exec status matters**: the first version piped into `head` and masked a failing exec; now the exec status is captured without a pipe and a non-zero exit is `unknown`.
-- **Git rule**: `ships_landing` uses `git show` (needle in `landing-header.tsx` and `private, no-store` in `proxy.ts`), `<want>` unknown -> 5, any `show` failure -> older image notice.
-- **Landing is read independently of readiness** (whenever a container exists), printed last. Commit message form accepted; plan.md ticks go in the handoff commit as in P4. Skill checkpoints decided in place: stop after this phase.
+- **Plan said `--log` works as is**: it did not for `e2e`; fixed the job-name pattern and added a test row (small, in scope of the job).
+- **No `pnpm build` in `e2e.sh`**: as planned, Playwright's `webServer` builds; measured 143 s.
+- **Gate tests pinned to `--jobs gate`** where they inspect the last job copy or pull count, since a full run now ends with `e2e`.
+- **Break proof via stash commits** (`git stash create` after staging by path), restored by `git checkout` of the spec; never a status posted (`--no-status`).
+- **Follow-ups**: dead proxy header (F3) and the manual-run helper premise (F4) recorded, not changed. Skill checkpoints (commit message, next phase) decided in place; epilogue is this commit.

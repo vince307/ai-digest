@@ -751,13 +751,13 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 6.1 ci-local.test.ts new rows (job list, descriptions, job_e2e argv, --jobs e2e without --no-status refused) red first, green after
-- [ ] 6.2 Real job run: ci-local.sh --no-status --jobs e2e on a stash commit exits 0, summary e2e success ≤ 300 s, --log e2e shows the Playwright pin and the anon passed count
-- [ ] 6.3 Deliberate break: wrong h1 in portal-landing.anon.spec.ts → exit 1, summary e2e failure; restored, meta-check recorded
-- [ ] 6.4 No ad-ci container or ad-ci-app image left
-- [ ] 6.5 Seam-sweep greps: new words in README/AGENTS.md and their printing/reading file; needle literal only where the pin lists; validate-rule-files.sh PASS; ≥ 2 Trigger: lines in follow-ups
-- [ ] 6.6 shellcheck on ci-local.sh and e2e.sh clean (Docker, sandbox disabled)
-- [ ] 6.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 6.1 ci-local.test.ts new rows (job list, descriptions, job_e2e argv, --jobs e2e without --no-status refused) red first, green after — 92fde8c
+- [x] 6.2 Real job run: ci-local.sh --no-status --jobs e2e on a stash commit exits 0, summary e2e success ≤ 300 s, --log e2e shows the Playwright pin and the anon passed count — 92fde8c
+- [x] 6.3 Deliberate break: wrong h1 in portal-landing.anon.spec.ts → exit 1, summary e2e failure; restored, meta-check recorded — 92fde8c
+- [x] 6.4 No ad-ci container or ad-ci-app image left — 92fde8c
+- [x] 6.5 Seam-sweep greps: new words in README/AGENTS.md and their printing/reading file; needle literal only where the pin lists; validate-rule-files.sh PASS; ≥ 2 Trigger: lines in follow-ups — 92fde8c
+- [x] 6.6 shellcheck on ci-local.sh and e2e.sh clean (Docker, sandbox disabled) — 92fde8c
+- [x] 6.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — 92fde8c
 
 #### Manual
 
