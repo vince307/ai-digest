@@ -91,6 +91,38 @@ test("team-summary-share: an invalid address is refused per address and the draf
   expect(mailCount(), "nothing is sent while one address is invalid").toBe(before);
 });
 
+// Risk: portal-error-alarms (OB-246 StalePageNotice in the share composer). After a deploy the open share page holds
+// action ids the new server no longer knows: the draft must stay, the refresh notice must show and `action_skew` is
+// reported. Real 409 shape on the action POST (nothing reaches the server). Kept in this serial spec because reaching a
+// draft needs a chat generation, which owns the chat-wide slot (plan said action-skew.spec.ts; see handoff).
+test("portal-error-alarms: a skewed share action keeps the draft, shows the refresh notice and reports action_skew", async ({
+  page,
+}) => {
+  await openShare(page);
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && req.headers()["next-action"] !== undefined) {
+      await route.fulfill({
+        status: 409,
+        headers: { "x-nextjs-action-not-found": "1", "content-type": "text/plain" },
+        body: "Server action not found.",
+      });
+    } else {
+      await route.fallback();
+    }
+  });
+  const editor = composer(page).getByLabel("Edytuj Markdown");
+  const draft = `Szkic po wdrożeniu ${Date.now()}`;
+  const report = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/client-error" && r.method() === "POST");
+  await editor.fill(draft);
+  await expect(
+    composer(page).getByText("Portal został zaktualizowany. Odśwież stronę, żeby kontynuować."),
+  ).toBeVisible();
+  await expect(editor).toHaveValue(draft);
+  expect((await report).postDataJSON()).toMatchObject({ kind: "action_skew" });
+  expect(((await report).postDataJSON() as { build?: string }).build).toBeDefined();
+});
+
 test("team-summary-share: two valid recipients get one mail with the subject, escaped Markdown and the source line", async ({
   page,
 }) => {

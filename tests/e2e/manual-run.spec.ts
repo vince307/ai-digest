@@ -182,3 +182,28 @@ test("manual-run-state-visible: a fresh scheduled run disables both buttons and 
   await expect(buildButton(page)).toBeDisabled();
   expect(requests()).toHaveLength(0);
 });
+
+// Risk: portal-error-alarms (OB-239 poll report once). The dashboard polls every 2 s while a run is pending; a server that
+// keeps failing must reach the journal as ONE `kind=poll reason=http_502` report per page load, not one per tick. The first
+// two ticks answer 502, the later ones drop the connection: a second, DIFFERENT word (`network`) is only held back by the
+// poll reporter's own once-per-load flag (identical words are also deduped by `reportClientError`, which would hide it).
+// The poll is fulfilled on the network layer; the request file the click writes is cleaned by the spec's resetSpool hooks.
+test("portal-error-alarms: a failing manual-run poll reports poll http_502 once", async ({ page }) => {
+  let polls = 0;
+  await page.route("**/api/manual-run", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    polls += 1;
+    return polls <= 2 ? route.fulfill({ status: 502, body: "bad gateway" }) : route.abort("connectionfailed");
+  });
+  const reports: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/client-error" && r.method() === "POST") reports.push(r.postData() ?? "");
+  });
+  await fetchButton(page).click();
+  await expect(statusLine(page)).toHaveText("Czeka na serwer");
+  // Several ticks have failed (the click's own poll plus the 2 s interval), so a per-tick report would already show.
+  await expect.poll(() => polls, { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
+  await expect.poll(() => reports.length).toBeGreaterThanOrEqual(1);
+  expect(reports).toHaveLength(1);
+  expect(JSON.parse(reports[0]!)).toMatchObject({ kind: "poll", reason: "http_502" });
+});
