@@ -631,12 +631,12 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Automated
 
-- [x] 3.1 ad-ops.test.ts: predates without landing.html, failing word with it, F10 skip on ready=unknown
-- [x] 3.2 Harness rows: portal_landing line and portal-landing reason per word, ready and image guards
-- [x] 3.3 units.test.ts: check TimeoutStartSec 11min; budget comment 595 s
-- [x] 3.4 Seam row byte-equal landing_js; landing-needle lists the wrapper; prod-verify predates notice row
-- [x] 3.5 Deliberate breaks (JS byte, predates condition, ready guard) red then restored, meta-check recorded
-- [x] 3.6 bash -n of wrapper, ad-ops-root and image-smoke; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 3.1 ad-ops.test.ts: predates without landing.html, failing word with it, F10 skip on ready=unknown — ad47dc2
+- [x] 3.2 Harness rows: portal_landing line and portal-landing reason per word, ready and image guards — ad47dc2
+- [x] 3.3 units.test.ts: check TimeoutStartSec 11min; budget comment 595 s — ad47dc2
+- [x] 3.4 Seam row byte-equal landing_js; landing-needle lists the wrapper; prod-verify predates notice row — ad47dc2
+- [x] 3.5 Deliberate breaks (JS byte, predates condition, ready guard) red then restored, meta-check recorded — ad47dc2
+- [x] 3.6 bash -n of wrapper, ad-ops-root and image-smoke; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — ad47dc2
 
 #### Manual
 
