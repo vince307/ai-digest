@@ -615,11 +615,11 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Automated
 
-- [ ] 2.1 units.test.ts: check timer OnCalendar daily 09:15 Europe/Warsaw
-- [ ] 2.2 Harness rows: previous=sent Mon–Thu, missed unchanged; daily guardian-timer for a dead check or Friday timer, stamp written
-- [ ] 2.3 Existing manual-window rows green; run-notify-failure parity and sentence for guardian-timer
-- [ ] 2.4 Deliberate breaks (advisory set, late text) red then restored, meta-check recorded
-- [ ] 2.5 Import guard and Dockerfile unchanged; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 2.1 units.test.ts: check timer OnCalendar daily 09:15 Europe/Warsaw — e069daf
+- [x] 2.2 Harness rows: previous=sent Mon–Thu, missed unchanged; daily guardian-timer for a dead check or Friday timer, stamp written — e069daf
+- [x] 2.3 Existing manual-window rows green; run-notify-failure parity and sentence for guardian-timer — e069daf
+- [x] 2.4 Deliberate breaks (advisory set, late text) red then restored, meta-check recorded — e069daf
+- [x] 2.5 Import guard and Dockerfile unchanged; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — e069daf
 
 #### Manual
 
