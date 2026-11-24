@@ -779,7 +779,7 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 - [ ] 5.9 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["portal-errors"]
 - [ ] 5.10 [human] Owner accepts the alarm policy: daily advisory, 24 h, thresholds 3 / 5 / 3 / 1, anon never counted
 - [x] 5.11 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–5; no address, host or tailnet name — 7f8cfd5 (impl-review)
-- [ ] 5.12 [reviewer] (CI at ship) ci-local image job built with the build arg green with image-smoke PASS lines (reporter, build id, client bundle build id, usage track) and ops-check shellcheck clean ending ALL PASSED
+- [x] 5.12 [reviewer] (CI at ship) ci-local image job built with the build arg green with image-smoke PASS lines (reporter, build id, client bundle build id, usage track) and ops-check shellcheck clean ending ALL PASSED — CI ci-local@c091742
 - [ ] 5.13 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw
 - [ ] 5.14 [human] Post-ship: first portal: start build=<12 hex> matching app_tag and first tag=/build= on an error line, with ISO times in ssh ad-ops runs
 - [ ] 5.15 [human] Post-ship: first real client_error kind=window_error line and first run: mode=daily portal_errors= line
