@@ -744,8 +744,8 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 #### Manual
 
 - [x] 5.6 [reviewer] Fixed-argv JS, word computed inside the container, only fixed words leave it — review (the JS run in a container of the built image printed `ok`)
-- [ ] 5.7 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw
-- [ ] 5.8 [human] Post-ship: first portal_landing=ok in ssh ad-ops status after the reinstall, next prod-verify quiet on it
+- [x] 5.7 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw — 2026-11-24: zrobione (deploy/ przeinstalowany; ssh ad-ops runs 04:01Z: run: mode=daily backup_ok=1h, portal_errors=0, alert=no)
+- [x] 5.8 [human] Post-ship: first portal_landing=ok in ssh ad-ops status after the reinstall, next prod-verify quiet on it — 2026-11-24: ssh ad-ops status portal_landing=ok na d80fa8f; prod-verify d80fa8f exit 0
 
 ### Phase 6: ci-local `e2e` job and seam sweep (OB-219)
 
