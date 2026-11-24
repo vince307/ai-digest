@@ -108,6 +108,7 @@ beforeAll(() => {
       "    esac",
       "    exit 0 ;;",
       "  exec)",
+      '    if [[ "$*" == *cache-control* ]]; then printf \'%s\' "${STUB_LANDING_OUT-ok}"; exit "${STUB_LANDING_EXIT:-0}"; fi',
       '    printf \'%b\' "${STUB_READY_BODY-}"',
       '    exit "${STUB_EXEC_EXIT:-0}" ;;',
       "  run)",
@@ -657,7 +658,7 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     expect(r.log).toContain("TIMEOUT 50 docker exec ai-digest-portal node -e");
     expect(r.log).toContain("http://127.0.0.1:3000/api/health/ready?smtp=1");
     expect(r.log).toContain("AbortSignal.timeout(45000)");
-    expect(r.log.match(/DOCKER exec/g)).toHaveLength(1);
+    expect(r.log.match(/DOCKER exec .*ready/g)).toHaveLength(1);
   });
 
   it("ready=no: names only, exit 1 (config names, db code and smtp code are assembled)", () => {
@@ -761,6 +762,75 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     const r = wrap(["check"], { ...on, STUB_HEALTH: "starting,unhealthy" });
     expect(r.code).toBe(1);
     expect(r.out).toContain(line("active", "unhealthy", "current"));
+  });
+});
+
+describe("ai-digest-run check: landing (OB-266)", () => {
+  const NOW = 1700000000;
+  const CUR = `${IMAGE}:${SHA}`;
+  const READY_YES = "ready=yes\\nconfig=ok\\ndb=ok version=1/1\\nsmtp=ok\\n";
+  const on = { STUB_EPOCH: String(NOW), STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR, STUB_READY_BODY: READY_YES };
+  const reasons = (r: ReturnType<typeof wrap>) => {
+    const m = /--reasons (\S+)/.exec(r.record ?? "");
+    return m ? m[1].split(",") : [];
+  };
+  const landingExecs = (r: ReturnType<typeof wrap>) => (r.log.match(/^DOCKER exec .*cache-control/gm) ?? []).length;
+  beforeEach(() => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  });
+
+  it("ready=yes, image current, landing ok: its own line, one bounded exec, no reason", () => {
+    const r = wrap(["check"], on);
+    expect(r.out).toContain("run: mode=check portal_landing=ok\n");
+    expect(r.log).toContain("TIMEOUT 15 docker exec ai-digest-portal node -e");
+    expect(landingExecs(r)).toBe(1);
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it.each(["shared_cache", "no_marker", "status_502"])("the word %s: reason portal-landing, exit 1", (w) => {
+    const r = wrap(["check"], { ...on, STUB_LANDING_OUT: w });
+    expect(r.out).toContain(`run: mode=check portal_landing=${w}\n`);
+    expect(reasons(r)).toEqual(["portal-landing"]);
+    expect(r.code).toBe(1);
+  });
+  it("predates: shown, no reason", () => {
+    const r = wrap(["check"], { ...on, STUB_LANDING_OUT: "predates" });
+    expect(r.out).toContain("run: mode=check portal_landing=predates\n");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("a failing or hostile exec while readiness says yes: unknown and portal-landing", () => {
+    const a = wrap(["check"], { ...on, STUB_LANDING_EXIT: "124", STUB_LANDING_OUT: "" });
+    expect(a.out).toContain("run: mode=check portal_landing=unknown\n");
+    expect(reasons(a)).toEqual(["portal-landing"]);
+    const b = wrap(["check"], { ...on, STUB_LANDING_OUT: "ok; rm -rf /" });
+    expect(b.out).toContain("run: mode=check portal_landing=unknown\n");
+    expect(b.out).not.toMatch(/rm -rf/);
+    expect(reasons(b)).toEqual(["portal-landing"]);
+  });
+  it("ready=no: the landing is read, an unknown answer adds only portal", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: "ready=no\\nconfig=invalid problems=SMTP_PASS\\ndb=ok\\n", STUB_LANDING_EXIT: "1", STUB_LANDING_OUT: "" });
+    expect(r.out).toContain("run: mode=check portal_landing=unknown\n");
+    expect(reasons(r)).toEqual(["portal"]);
+  });
+  it("readiness unknown, image other or not enabled: no landing exec and no landing reason", () => {
+    const a = wrap(["check"], { ...on, STUB_EXEC_EXIT: "1", STUB_READY_BODY: "", STUB_LANDING_OUT: "shared_cache" });
+    expect(landingExecs(a)).toBe(0);
+    expect(reasons(a)).toEqual(["portal"]);
+    const b = wrap(["check"], { ...on, STUB_PORTAL_IMAGE: `${IMAGE}:${OTHER_SHA}`, STUB_LANDING_OUT: "shared_cache" });
+    expect(landingExecs(b)).toBe(0);
+    expect(reasons(b)).not.toContain("portal-landing");
+    const c = wrap(["check"], { ...on, STUB_PORTAL_ENABLED: "disabled", STUB_LANDING_OUT: "shared_cache" });
+    expect(landingExecs(c)).toBe(0);
+    expect(c.out).not.toContain("portal_landing=");
+  });
+  it("the wrapper's landing_js is byte-equal to ad-ops-root's", () => {
+    const js = (f: string) => /local landing_js='([^\n]*)'\n/.exec(readFileSync(f, "utf8"))?.[1];
+    const wrapper = js(WRAPPER);
+    expect(wrapper).toBeDefined();
+    expect(wrapper).toBe(js(OPS_ROOT));
   });
 });
 

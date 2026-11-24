@@ -17,6 +17,7 @@ describe("landing needle", () => {
     ["scripts/portal-local.sh", NEEDLE],
     ["scripts/image-smoke.sh", NEEDLE.replaceAll('"', '\\"')],
     ["deploy/ops/ad-ops-root", NEEDLE],
+    ["deploy/systemd/ai-digest-run.sh", NEEDLE],
   ])("is read by %s", (file, literal) => {
     expect(readFileSync(file, "utf8")).toContain(literal);
   });

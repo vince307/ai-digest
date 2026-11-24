@@ -192,6 +192,9 @@ if [[ "$portal" == enabled ]]; then
     echo "prod-verify: portal_landing missing (ad-ops-root not reinstalled yet); landing not checked" >&2
   elif [[ "$p_landing" == ok ]]; then
     :
+  elif [[ "$p_landing" == predates ]]; then
+    # The image carries no prerendered landing (an image from before the Signal header): not this image's fault.
+    echo "prod-verify: portal_landing=predates (the image predates the landing; not checked)" >&2
   elif [[ "$p_landing" =~ ^(no_marker|shared_cache|status_[0-9]{3})$ ]]; then
     rc=0
     ships_landing || rc=$?

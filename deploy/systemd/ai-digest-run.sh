@@ -1106,6 +1106,8 @@ portal_line() {
   PORTAL_SHARE_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
+  PORTAL_LANDING=none
+  PORTAL_READY=unknown
   if [[ "$ac" == active && "$health" == healthy && "$img" == current ]]; then
     portal_ready
   fi
@@ -1120,8 +1122,31 @@ portal_line() {
     PORTAL_CHAT_REASON=unknown
     PORTAL_CHAT_BIN=unknown
   fi
+  PORTAL_READY="$ready"
+  # landing-gates F10: `/` is read only while readiness answered on the current image (yes|no), never on an unknown one.
+  if [[ "$img" == current && ( "$ready" == yes || "$ready" == no ) ]]; then
+    portal_landing
+    echo "run: mode=check portal_landing=$PORTAL_LANDING"
+  fi
   # `unsupported` (an image without the readiness route) is no longer accepted: the portal is enabled and must answer.
   [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
+}
+
+# portal_landing: sets `PORTAL_LANDING` (ok|predates|no_marker|shared_cache|status_<n>|unknown) from what a visitor without a
+# session gets at `/`, computed inside the container by a fixed JS text (no interpolation, no cookie, loopback). The text is
+# byte-identical to the one in deploy/ops/ad-ops-root (pinned by deploy/systemd/ai-digest-run.test.ts). Only the word leaves
+# the container; here it is re-validated, else `unknown` (a timeout, an exit != 0, no node, hostile stdout).
+portal_landing() {
+  # shellcheck disable=SC2016 # JavaScript, not shell
+  local landing_js='fetch("http://127.0.0.1:3000/",{redirect:"manual",signal:AbortSignal.timeout(10000)}).then(async r=>{const n=`<a class="login" href="/login"><span>Zaloguj</span>`;let w;if(r.status!==200){w="status_"+r.status}else{const t=(r.headers.get("cache-control")||"").toLowerCase().split(",").map(x=>x.trim());const bad=t.some(x=>x==="public"||x.startsWith("s-maxage")||(x.startsWith("max-age")&&x!=="max-age=0"));if(!t.includes("private")||!t.includes("no-store")||bad){w="shared_cache"}else{w=(await r.text()).includes(n)?"ok":"no_marker"}}if(w!=="ok"){let s=false;try{s=require("fs").readFileSync(".next/server/app/landing.html","utf8").includes(n)}catch(e){}if(!s)w="predates"}process.stdout.write(w)},()=>process.exit(1))'
+  local out="" word="" rc=0
+  PORTAL_LANDING=unknown
+  out="$(run timeout 15 docker exec ai-digest-portal node -e "$landing_js" 2>/dev/null)" || rc=$?
+  ((rc == 0)) || return 0
+  word="${out:0:64}"
+  word="${word%%$'\n'*}"
+  [[ "$word" =~ ^(ok|predates|no_marker|shared_cache|unknown|status_[0-9]{3})$ ]] && PORTAL_LANDING="$word"
+  return 0
 }
 
 # portal_ready: sets `ready` (yes|no|unknown|unsupported) and `problems` (none|unknown|a comma list) in portal_line's scope from the
@@ -1284,10 +1309,12 @@ manual_path_line() {
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
 # daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) + 50 s
 # readiness `docker exec` (timeout 50) = 560 s, plus the run record (record_run: rm 2 + run 12 + kill-after 3 + rm 3 = 20 s)
-# = 580 s; the image inspect/rm and systemctl calls fill the last 20 s of the unit's TimeoutStartSec=10min (600 s); keep
-# that sum when changing any number.
+# = 580 s, plus the landing `docker exec` (timeout 15) = 595 s; the image inspect/rm and systemctl calls fill the last
+# 65 s of the unit's TimeoutStartSec=11min (660 s); keep that sum when changing any number.
 mode_check() {
   local wd backup_enabled
+  PORTAL_LANDING=none
+  PORTAL_READY=unknown
   PORTAL_ENGINE_DB=unknown
   PORTAL_RUNS_DB=unknown
   PORTAL_CHAT_DB=unknown
@@ -1329,6 +1356,12 @@ mode_check() {
   portal_line || check_fail portal
   # After the last systemctl reader (portal_line included): every reader sets the flag, the token is named once.
   if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
+  # A failing landing word is the image's; `predates` (no prerendered landing in the image) never alarms, and `unknown`
+  # alarms only while readiness says yes (with ready=no the reason `portal` is already named).
+  case "$PORTAL_LANDING" in
+    status_* | shared_cache | no_marker) check_fail portal-landing ;;
+    unknown) [[ "$PORTAL_READY" == yes ]] && check_fail portal-landing ;;
+  esac
   [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
   [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
   # chat.db and share.db are created lazily: `absent` is normal, `DB_TOO_OLD` is a store the newer image will migrate.

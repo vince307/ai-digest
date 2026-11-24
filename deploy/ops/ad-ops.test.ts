@@ -342,11 +342,11 @@ describe("ad-ops-root", () => {
     });
 
   describe("portal_landing (OB-215)", () => {
-    const live = { STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_ACTIVE: "active", STUB_PORTAL_IMAGE: `${IMG}:${SHA}`, STUB_PORTAL_HEALTH: "healthy" };
+    const live = { STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_ACTIVE: "active", STUB_PORTAL_IMAGE: `${IMG}:${SHA}`, STUB_PORTAL_HEALTH: "healthy", STUB_READY_BODY: "ready=yes" };
     const landingOf = (extra: Record<string, string>, env = live) =>
       root(["status"], { ...env, ...extra }).out.split("\n").filter((l) => l.startsWith("portal_landing="));
 
-    it.each(["ok", "shared_cache", "no_marker", "status_502", "status_307", "unknown"])("the word %s passes through", (w) => {
+    it.each(["ok", "predates", "shared_cache", "no_marker", "status_502", "status_307", "unknown"])("the word %s passes through", (w) => {
       expect(landingOf({ STUB_LANDING_OUT: w })).toEqual([`portal_landing=${w}`]);
     });
     it("a failing exec (timeout, no node) and an empty body are unknown", () => {
@@ -365,6 +365,11 @@ describe("ad-ops-root", () => {
     it("no container: no landing exec and unknown", () => {
       expect(landingOf({ STUB_INSPECT_EXIT: "1", STUB_LANDING_OUT: "ok" }, {} as typeof live)).toEqual(["portal_landing=unknown"]);
       expect(readFileSync(log, "utf8")).not.toContain("cache-control");
+    });
+    it("readiness unknown (F10): no landing exec and unknown; ready=no still reads it", () => {
+      expect(landingOf({ STUB_LANDING_OUT: "ok", STUB_READY_BODY: "" })).toEqual(["portal_landing=unknown"]);
+      expect(readFileSync(log, "utf8")).not.toContain("cache-control");
+      expect(landingOf({ STUB_LANDING_OUT: "ok", STUB_READY_BODY: "ready=no" })).toEqual(["portal_landing=ok"]);
     });
     it("the landing exec is bounded, fixed argv, loopback, no cookie", () => {
       const r = root(["status"], { ...live, STUB_LANDING_OUT: "ok" });
@@ -396,12 +401,45 @@ describe("ad-ops-root", () => {
       });
       afterAll(() => server.close());
       // Async spawn: the server shares this process, so a sync spawn would block its event loop.
-      const word = async (r: typeof reply) => {
+      // The JS reads `.next/server/app/landing.html` relative to its cwd (the container's -w /app/portal): a real temp dir.
+      let withLanding: string;
+      let withoutLanding: string;
+      let staleLanding: string;
+      beforeAll(() => {
+        const mk = (html: string | null) => {
+          const d = mkdtempSync(join(tmpdir(), "landing-js-"));
+          if (html !== null) {
+            mkdirSync(join(d, ".next/server/app"), { recursive: true });
+            writeFileSync(join(d, ".next/server/app/landing.html"), html);
+          }
+          return d;
+        };
+        withLanding = mk(`<html>${NEEDLE}</html>`);
+        withoutLanding = mk(null);
+        staleLanding = mk("<html>old header</html>");
+      });
+      afterAll(() => {
+        for (const d of [withLanding, withoutLanding, staleLanding]) rmSync(d, { recursive: true, force: true });
+      });
+      const word = async (r: typeof reply, cwd?: string) => {
         reply = r;
         const js = landingJs().replace("127.0.0.1:3000", `127.0.0.1:${port}`);
-        const { stdout } = await execFileAsync(process.execPath, ["-e", js], { encoding: "utf8" }).catch(() => ({ stdout: "" }));
+        const { stdout } = await execFileAsync(process.execPath, ["-e", js], { encoding: "utf8", cwd: cwd ?? withLanding }).catch(() => ({ stdout: "" }));
         return stdout;
       };
+      it.each([
+        ["no landing.html", () => withoutLanding],
+        ["a landing.html without the needle", () => staleLanding],
+      ])("an image with %s: every failing word is predates, ok stays ok", async (_n, dir) => {
+        expect(await word({ status: 200, cache: "public, max-age=60", body: "x" }, dir())).toBe("predates");
+        expect(await word({ status: 200, cache: "private, no-store", body: "x" }, dir())).toBe("predates");
+        expect(await word({ status: 307, cache: "private, no-store", body: "x" }, dir())).toBe("predates");
+        expect(await word({ status: 200, cache: "private, no-store", body: `<html>${NEEDLE}</html>` }, dir())).toBe("ok");
+      });
+      it("an image whose landing.html carries the needle keeps the failing word", async () => {
+        expect(await word({ status: 200, cache: "public, max-age=60", body: `<html>${NEEDLE}</html>` })).toBe("shared_cache");
+        expect(await word({ status: 502, cache: "private, no-store", body: "x" })).toBe("status_502");
+      });
       it.each([
         ["private, no-store", "ok"],
         ["private, no-cache, no-store, max-age=0, must-revalidate", "ok"],
