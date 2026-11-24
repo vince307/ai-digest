@@ -136,7 +136,7 @@ describe("unit files", () => {
   it.each([
     ["daily", ["*-*-* 05:00 Europe/Warsaw"]],
     ["friday", ["Fri *-*-* 06:00 Europe/Warsaw", "Fri *-*-* 07:30 Europe/Warsaw"]],
-    ["check", ["Fri *-*-* 09:15 Europe/Warsaw"]],
+    ["check", ["*-*-* 09:15 Europe/Warsaw"]],
     ["backup", ["*-*-* 03:30 Europe/Warsaw"]],
   ])("%s timer: calendars, Persistent, WantedBy", (name, calendars) => {
     const t = read(`ai-digest-${name}.timer`);

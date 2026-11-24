@@ -2,7 +2,7 @@
 Description=AI Digest send check timer
 
 [Timer]
-OnCalendar=Fri *-*-* 09:15 Europe/Warsaw
+OnCalendar=*-*-* 09:15 Europe/Warsaw
 Persistent=true
 
 [Install]

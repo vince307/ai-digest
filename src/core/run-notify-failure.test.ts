@@ -502,6 +502,15 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     );
   });
 
+  it("guardian-timer is advisory: warning subject and its own sentence", async () => {
+    expect(ADVISORY_REASONS).toContain("guardian-timer");
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("guardian-timer"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: guardian-timer (dzienny run wykonany)");
+    expect(m.text).toContain("Timer kontroli (`ai-digest-check.timer`) albo piątkowego runu nie jest włączony i aktywny");
+  });
+
   it("the bash advisory set equals ADVISORY_REASONS (the row reads the real script)", () => {
     const script = readFileSync(join(REPO, "deploy/systemd/ai-digest-run.sh"), "utf8");
     const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\s*\n\s*([a-z0-9 |-]+?)\) ;;/.exec(script);

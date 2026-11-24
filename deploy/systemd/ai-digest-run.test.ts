@@ -176,8 +176,8 @@ beforeAll(() => {
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
       // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
       'case "$1" in',
-      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; ai-digest-daily.timer) echo "${STUB_DAILY_ENABLED-${STUB_ENABLED:-enabled}}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
-      '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
+      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; ai-digest-daily.timer) echo "${STUB_DAILY_ENABLED-${STUB_ENABLED:-enabled}}" ;; ai-digest-check.timer) echo "${STUB_CHECK_ENABLED-${STUB_ENABLED:-enabled}}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
+      '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; ai-digest-friday.timer) echo "${STUB_FRIDAY_ACTIVE:-${STUB_ACTIVE:-active}}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
       '    case "$*" in',
@@ -496,11 +496,12 @@ describe("ai-digest-run check", () => {
     expect(busy.steps).toEqual([]);
   });
 
-  it("Monday to Thursday: check-sent --previous exit 0 is `late: previous week sent`, exit 0", () => {
+  it("Monday to Thursday: check-sent --previous exit 0 is `previous=sent`, exit 0", () => {
     writeStamp(1);
     const r = wrap(["check"], { ...base, STUB_WEEKDAY: "1" });
     expect(r.code).toBe(0);
-    expect(r.out).toContain("run: mode=check late: previous week sent");
+    expect(r.out).toContain("run: mode=check previous=sent\n");
+    expect(r.out).not.toContain("late:");
     expect(r.out).not.toContain("missed");
     expect(r.runs.some((l) => l.includes("ai-digest-run-check-sent-previous") && / check-sent --previous$/.test(l))).toBe(true);
     expect(r.runs.some((l) => l.includes("--env-file"))).toBe(false);
@@ -3515,5 +3516,40 @@ describe("ai-digest-run Phase 1 (daily-guardian): empty is never clean, stamp wr
       const sh = readFileSync(join(__dirname, "ai-digest-run.sh"), "utf8");
       expect(sh.split("\n").filter((l) => l.includes("run: timer="))).toEqual([]);
     });
+  });
+});
+
+describe("ai-digest-run Phase 2 (daily-guardian): the daily run watches the check and Friday timers", () => {
+  const NOW = 1700000000;
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const env = (extra: Record<string, string> = {}) => ({ STUB_EPOCH: String(NOW), ...extra });
+
+  it("both guardian timers fine: both lines printed, no reason", () => {
+    const r = wrap(["daily"], env());
+    expect(r.out).toContain("run: mode=daily timer=ai-digest-check.timer enabled=enabled active=active\n");
+    expect(r.out).toContain("run: mode=daily timer=ai-digest-friday.timer enabled=enabled active=active\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("a disabled check timer is the advisory guardian-timer; last-daily-ok is still written", () => {
+    const r = wrap(["daily"], env({ STUB_CHECK_ENABLED: "disabled" }));
+    expect(r.out).toContain("run: mode=daily timer=ai-digest-check.timer enabled=disabled active=active\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=guardian-timer");
+    expect(r.code).toBe(2);
+    expect(readFileSync(join(appDir, "last-daily-ok"), "utf8").trim()).toBe(String(NOW));
+  });
+
+  it("an inactive Friday timer is guardian-timer once, even with the check timer dead too", () => {
+    const r = wrap(["daily"], env({ STUB_FRIDAY_ACTIVE: "inactive" }));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=guardian-timer");
+    const both = wrap(["daily"], env({ STUB_FRIDAY_ACTIVE: "inactive", STUB_CHECK_ENABLED: "disabled" }));
+    expect(alertLine(both)).toBe("run: mode=daily alert=yes reasons=guardian-timer");
+    expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+  });
+
+  it("empty answers are systemctl-unknown, not guardian-timer", () => {
+    const r = wrap(["daily"], env({ STUB_CHECK_ENABLED: "" }));
+    expect(r.out).toContain("run: mode=daily timer=ai-digest-check.timer enabled=unknown");
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=systemctl-unknown");
   });
 });

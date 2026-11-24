@@ -17,7 +17,7 @@
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
 #           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
-#           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
+#           (Fri-Sun) or check-sent --previous (Mon-Thu: `previous=sent`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
 #           SIGTERM reaches it; `--init` keeps PID 1 off the server and the health command kills a hung server (exit 137,
@@ -490,7 +490,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed) ;;
+      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed | guardian-timer) ;;
       *) return 1 ;;
     esac
   done
@@ -766,6 +766,11 @@ mode_daily() {
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 30 0 || add_reason backup-stamp
     stamp_line "$PULL_STAMP" pull_ok 30 ad-backup || add_reason pull-stamp
   fi
+  # The watcher's watcher: a dead check or Friday timer is the advisory guardian-timer (once); an empty answer is unknown.
+  local guardian_bad=""
+  timer_line ai-digest-check.timer || guardian_bad=yes
+  timer_line ai-digest-friday.timer || guardian_bad=yes
+  if [[ -n "$guardian_bad" ]]; then add_reason guardian-timer; fi
   portal_errors_line
   if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then add_reason systemctl-unknown; fi
   if [[ -n "$ALERT_REASONS" ]]; then
@@ -1275,7 +1280,7 @@ manual_path_line() {
 }
 
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
-# about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
+# about the current week; Monday to Thursday only about the previous one (`previous=sent` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
 # daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) + 50 s
 # readiness `docker exec` (timeout 50) = 560 s, plus the run record (record_run: rm 2 + run 12 + kill-after 3 + rm 3 = 20 s)
@@ -1338,7 +1343,7 @@ mode_check() {
     *)
       step check-sent-previous no no 120 check-sent --previous
       if ((LAST_RC == 0)); then
-        echo "run: mode=check late: previous week sent (started on weekday $wd after the Friday slot)"
+        echo "run: mode=check previous=sent"
       elif ((LAST_RC == 1)); then
         echo "run: mode=check missed: started on weekday $wd after the Friday slot; previous week not sent; run build-digest and send by hand"
       fi
