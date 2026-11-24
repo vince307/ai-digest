@@ -1,7 +1,7 @@
 ---
 change_id: landing-gates
 title: Bramki wizytówki — dokładny smoke, sprawdzenie / po deployu, Playwright anon w ci-local
-status: planned
+status: plan_reviewed
 created: 2026-11-24
 updated: 2026-11-24
 archived_at: null
@@ -163,3 +163,12 @@ Applies once Phase 6 (ci-local job `e2e`) has shipped:
 narrow `change.md`: OB-219 route (b) (not the Playwright image), `anon` only; OB-214 session branch in the gate smoke
 only (image smoke keeps the bogus cookie, comment made precise); OB-224 report + `thumb=` on the daily line, excluded
 from `client_owner`. No DESIGN-GAP, no new sentence.
+
+### Plan review (2026-11-24)
+
+`reviews/plan-review.md`: VERDICT PROCEED (1 critical, 4 warnings fixed in `plan.md`). Changes to the plan: P4 keeps the
+failed `img` and therefore updates `signal-portal-thumbnail`/`items-thumbnail` and makes the E2E fixture fulfil
+`i.ytimg.com` with a fixed SVG (owner cap shared by the E2E run); each thumbnail counted once; P5 `prod-verify.sh` exits 1
+on a failing `portal_landing=` only when `<want>` ships the landing needle (rollback-safe); P1 takes two fired
+signal-landing follow-ups (newsletter space, landing-css guards); P6's follow-ups file records every fired archived
+follow-up (closed, carried to F1, or deferred with a reason).

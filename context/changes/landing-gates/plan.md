@@ -92,8 +92,9 @@ From `research.md` (tree `b78b981` + identity), spot-checked in this step:
 - `playwright.config.ts` `webServer` runs `pnpm build` itself; the job body must not build first (double build).
 - The `anon` project depends on `setup` (UI login through the SMTP sink), so the CI job also proves the signed-in
   branch end to end — the reason the image smoke keeps only the bogus-cookie request (decision below).
-- The E2E context aborts every thumbnail, so the new thumb report fires on any E2E page with ≥ 3 item rows; specs that
-  take the first report or count reports must ignore `kind=thumb` (Phase 4, one helper).
+- The E2E context aborts every thumbnail today, so the new thumb report would fire on any E2E page with ≥ 3 item rows
+  and spend the server's shared owner cap; Phase 4 makes the fixture fulfil the host instead (plan-review F3), and
+  specs that take the first report or count reports still ignore `kind=thumb` (Phase 4, one helper) as a second guard.
 - `ad-ops` passes `status` lines through unfiltered; a new key needs no allow-list change.
 
 ## What We're NOT Doing
@@ -144,7 +145,25 @@ reinstall (runbook § 15, never Friday 05:00–09:15 Warsaw).
   name: "Error", digest: "none", …})`. `THUMB_REASON = /^all_failed$/`; the server picks the reason regex by kind
   (`poll` → `POLL_REASON`, `thumb` → `THUMB_REASON`, else `STREAM_REASON`). The image keeps its node with `hidden` (so
   `data-thumb` stays readable) instead of returning `null`; Tailwind's preflight hides `[hidden]`, so the visual is
-  unchanged.
+  unchanged. *(plan-review F2)* Each image is counted **once**, on its first settle: the ref callback is a new function
+  on every render, so React calls it again after `setState` (and the node now stays mounted) — the counter moves only
+  on the transition from unsettled to settled (state, or a module `WeakSet` of counted nodes), never per callback
+  call. `data-thumb` is **absent** until the image settles (a lazy image below the fold that never loads carries no
+  attribute and counts for nothing); `naturalWidth === 0` is checked before `isPlaceholderThumbnail` (which is `<=
+  120`, so it is true for 0 too).
+- **E2E thumbnails (P4, plan-review F1/F3).** Keeping the `img` mounted breaks two existing assertions that a failed or
+  placeholder image leaves the DOM: `tests/e2e/signal-portal.spec.ts` „signal-portal-thumbnail” (`expect(img).
+  toHaveCount(0)` after the abort) and `tests/e2e/items.spec.ts` „items-thumbnail” (`exhausted.locator("img")).
+  toHaveCount(0)`). Both are updated in Phase 4 to `toBeHidden()` plus `toHaveAttribute("data-thumb", "error" |
+  "placeholder")`; titles and every other selector stay. And because the server's owner cap (60 per 10 min per
+  process) is shared by the whole E2E run, the default fixture `tests/e2e/support/test.ts` stops aborting
+  `https://i.ytimg.com/**` and **fulfils** it with one fixed inline 320×180 SVG (still offline: the host never leaves the
+  browser), so ordinary `/items` loads (~23 `goto` in signed-in specs, plus retries) send no `thumb` report and cannot
+  push the crash/stream/skew specs' reports into a 429. Specs that need a failure route the host themselves (page
+  routes win over the context route): the new thumb test and „signal-portal-thumbnail” already do.
+  `tests/e2e/offline-fixture.spec.ts` changes in the same phase to prove the request is answered by the fixture (no
+  `requestfailed`, the fixture's body), and the header comment of `support/test.ts` and the `AGENTS.md` `tests/e2e/`
+  sentence („aborts every request to `i.ytimg.com`”) are updated.
 - **Wrapper exclusion (P4).** New ERE `thumb: "^portal: client_error kind=thumb .*caller=owner( |$)"` in
   `PORTAL_ERROR_EREs`; `own` subtracts `thumb` as it subtracts `skew`; the counter line gains ` thumb=$thumb` **at the
   end** (no parser reads the line with a `$` anchor after `capped=`: verify with grep over `deploy/`, `scripts/`).
@@ -154,7 +173,7 @@ reinstall (runbook § 15, never Friday 05:00–09:15 Warsaw).
   `shared_cache` (200, header not exactly that), `no_marker` (200, header ok, needle missing), `status_<n>` (other
   3-digit status). The shell re-validates with `^(ok|no_marker|shared_cache|unknown|status_[0-9]{3})$`, else `unknown`;
   no container, a timeout or an exit ≠ 0 → `unknown`. Printed after `portal_share_db=` (append-only order).
-- **`e2e.sh` (P6)**: `corepack enable`; `pnpm install --frozen-lockfile`; `pnpm exec playwright --version` (logs the
+- **`e2e.sh` (P6)**: `set -euo pipefail`, `cd /work`, `step` lines like `gate.sh`; `corepack enable`; `pnpm install --frozen-lockfile`; `pnpm exec playwright --version` (logs the
   lockfile pin); `pnpm exec playwright install --with-deps chromium` (the browser revision the lockfile's
   `@playwright/test` 1.65.0 pins: never `@latest`, never `npx playwright`); `pnpm exec playwright test --project anon`
   (`CI=true` comes from `start_runner`: workers 1, retries 2, `forbidOnly`, no server reuse). No `pnpm build` in the
@@ -188,6 +207,14 @@ disabled>`, labels, texts and the „Wkrótce — …” note unchanged. The two
 `<form`, no ` name=`, no `type="submit"`, and still the fieldset `disabled`. `landing-imports.test.ts`,
 `landing-css.test.ts`, `scripts/ui-literals.test.ts` stay green with no exception added.
 
+*(plan-review F5: two open follow-ups of `context/archive/2026-11-22-signal-landing/follow-ups/review-fixes.md` fire
+here, both cheap.)* „Newsletter text runs together at ≤540 px” (`Trigger: the next change that edits
+src/app/landing/newsletter.tsx`): a `{" "}` before the second `<br />` in the paragraph so „developera. Konkretne” keeps
+its space when the `<br>` is hidden at ≤540 px (no copy change; the render test pins `developera. ` or `developera.{space}<br`).
+„CSS scoping guard gaps” (`Trigger: the next change that edits src/app/landing/landing.css`): `landing-css.test.ts`
+`unscopedSelectors` also refuses `.signal-landing ~`/`+` sibling selectors and `@font-face`/`@property` blocks, each with
+a row (red on a fixture, green on the real file).
+
 #### 2. Fonts against the manifest
 
 **File**: new `src/app/fonts.test.ts`
@@ -199,7 +226,7 @@ disabled>`, labels, texts and the „Wkrótce — …” note unchanged. The two
 
 #### Automated Verification:
 
-- New rows written first, seen red on today's tree, green after: newsletter has no `<form`, no `name=`, no submit; fonts rows (each URL in the manifest and on disk, non-empty parse)
+- New rows written first, seen red on today's tree, green after: newsletter has no `<form`, no `name=`, no submit, keeps the space before the hidden `<br>`; fonts rows (each URL in the manifest and on disk, non-empty parse); `landing-css.test.ts` sibling-selector and `@font-face`/`@property` rows
 - Deliberate breaks, each red then restored: (a) put `name="email"` back → newsletter row red; (b) rename one woff2 in `fonts.css` to a missing file → fonts row red naming it. Meta-check: (b) reads the real `fonts.css`, manifest and directory, so it proves the guard catches a real rename, not a fixture
 - `landing-imports.test.ts`, `landing-css.test.ts`, `scripts/ui-literals.test.ts` green, no new exception
 - Gate: lint, typecheck, Vitest = baseline 191 files / 3558 tests + delta, build, smoke 3100, `pnpm exec playwright test` = baseline 112 passed (`signal-landing.anon.spec.ts` unchanged and green)
@@ -392,19 +419,23 @@ and `reason=all_failed` on any other kind.
 `kind` is not `thumb`); the seven specs that read reports switch to it; `tests/e2e/items.spec.ts` new test
 `landing-gates: every aborted thumbnail is marked error and one thumb report is sent`
 
-**Contract**: the seven specs keep every selector, text and expected report; the new test asserts on `/items` that
-every `[data-thumb]` is `error`, none `ok`, the icon shows, and exactly one report `{kind: "thumb", reason:
-"all_failed"}` (the implementer confirms the seed puts ≥ 3 video rows on `/items`).
+**Contract**: the seven specs keep every selector, text and expected report; the new test routes
+`https://i.ytimg.com/**` to `abort()` on the page itself and asserts on `/items` that every `[data-thumb]` is `error`,
+none `ok`, the icon shows, and exactly one report `{kind: "thumb", reason: "all_failed"}` (the implementer confirms the
+seed puts ≥ 3 video rows on `/items`). Also in this phase (Critical Implementation Details „E2E thumbnails”): the
+fixture `tests/e2e/support/test.ts` fulfils the host with a fixed 320×180 SVG; `offline-fixture.spec.ts` asserts that;
+`signal-portal.spec.ts` „signal-portal-thumbnail” and `items.spec.ts` „items-thumbnail” replace their `img`
+`toHaveCount(0)` with `toBeHidden()` + the `data-thumb` word.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- New rows written first, seen red, green after: `data-thumb` states (load, error, placeholder, complete-before-hydration), report once after the 3rd failure with 0 loads, none after a load, none twice; `thumb` accepted only with `all_failed`; wrapper: 6 owner thumb lines → `client_owner=0 … thumb=6`, no `portal-errors` reason; fixture seam row (real `acceptClientError` thumb line matches `thumb`, not counted in `clientOwner - skew - thumb`)
+- New rows written first, seen red, green after: `data-thumb` states (load, error, placeholder, complete-before-hydration, absent until settled), report once after the 3rd failure with 0 loads, none after a load, none twice, one image re-rendered/re-ref'd several times counts once (two failing images never reach 3); `thumb` accepted only with `all_failed`; wrapper: 6 owner thumb lines → `client_owner=0 … thumb=6`, no `portal-errors` reason; fixture seam row (real `acceptClientError` thumb line matches `thumb`, not counted in `clientOwner - skew - thumb`)
 - Privacy row: the report body and the line carry fixed words only (no URL, no video id, no count of rows)
 - Deliberate breaks, each red then restored: (a) drop the `thumb` subtraction in the wrapper → wrapper row red (`client_owner=6`); (b) send the report on every failure → once row red; (c) remove the helper from `manual-run.spec.ts` → its poll test red (two reports). Meta-check: (a) runs the real wrapper over real formatter lines, so it proves the shipped exclusion, not the fixture
 - shellcheck on `deploy/systemd/ai-digest-run.sh` clean; `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` green (Docker, sandbox disabled)
-- Gate: lint, typecheck, Vitest = baseline + P1–P3 delta + delta, build, smoke 3100, `pnpm exec playwright test` = 112 + 1 passed
+- Gate: lint, typecheck, Vitest = baseline + P1–P3 delta + delta, build, smoke 3100, `pnpm exec playwright test` = 112 + 1 passed, with `signal-portal-thumbnail`, `items-thumbnail` and `offline-fixture` updated in this phase and green
 
 #### Manual Verification:
 
@@ -444,7 +475,14 @@ P2 gains `ad-ops-root`. The test's `docker` stub tells the two `node -e` calls a
 **Contract**: read only when `portal=enabled` and the portal is healthy on the tag (as `portal_ready`): missing line →
 notice `prod-verify: portal_landing missing (ad-ops-root not reinstalled yet); landing not checked`, exit unchanged;
 `unknown` → notice; `ok` → quiet; `status_<n>|no_marker|shared_cache` → exit 1 (image-attributable, rollback) with
-`prod-verify: portal_landing=<w> (the image serves /)`. Header comment documents the rule.
+`prod-verify: portal_landing=<w> (the image serves /)` **only when `<want>` ships the needle** *(plan-review F4)*:
+the same git rule as the readiness route (`PROD_VERIFY_GIT`), i.e. `git show <want>:src/app/landing/landing-header.tsx`
+contains `className="login" href="/login"` (and `<want>:src/proxy.ts` contains `private, no-store`); a `<want>` that
+ships neither (any image before `0413cc7`, e.g. a rollback target from before the Signal landing, whose `/` is a 307
+to `/login`) → notice `prod-verify: portal_landing=<w> (<want> predates the landing check)`, exit unchanged; `<want>`
+unknown locally → the existing exit 5. So the rollback verify of an older sha can never read a false exit 1. Header
+comment documents the rule. The landing JS also carries `signal: AbortSignal.timeout(10000)` like `portal_ready`'s,
+inside the `timeout 15`.
 
 #### 3. Docs
 
@@ -454,7 +492,7 @@ notice `prod-verify: portal_landing missing (ad-ops-root not reinstalled yet); l
 
 #### Automated Verification:
 
-- New rows written first, seen red, green after: `ad-ops-root` words for 200 + exact header + needle (`ok`), `private, no-store, max-age=0` (`shared_cache`), missing needle (`no_marker`), 502 (`status_502`), exec failure/timeout and no container (`unknown`), a hostile JS stdout (`ok; rm`) → `unknown`; `prod-verify.sh`: missing → notice exit 0, `unknown` → notice exit 0, each failing word → exit 1, `portal=not-enabled` → not read
+- New rows written first, seen red, green after: `ad-ops-root` words for 200 + exact header + needle (`ok`), `private, no-store, max-age=0` (`shared_cache`), missing needle (`no_marker`), 502 (`status_502`), exec failure/timeout and no container (`unknown`), a hostile JS stdout (`ok; rm`) → `unknown`; `prod-verify.sh`: missing → notice exit 0, `unknown` → notice exit 0, each failing word → exit 1 when `<want>` ships the needle, the same word → notice exit 0 when `<want>` predates it (stubbed `PROD_VERIFY_GIT`), `<want>` unknown → exit 5, `portal=not-enabled` → not read
 - Privacy row: no stdout line of `status` carries page text or a header value
 - Deliberate breaks, each red then restored: (a) drop the shell re-validation regex → hostile-stdout row red; (b) make `prod-verify.sh` fail on a missing line → missing row red. Meta-check: (b) proves the old-`ad-ops-root` window cannot trigger a rollback
 - shellcheck on `ad-ops-root` and `prod-verify.sh` clean; `install-ops.test.sh` container test green (Docker, sandbox disabled)
@@ -508,6 +546,19 @@ jobs; Playwright line „Not yet a `scripts/ci-local.sh` job” → anon project
 `context/changes/landing-gates/follow-ups/review-fixes.md` with F1 (full suite, `Trigger: stream-reports.spec.ts green in
 the ci-local e2e container`) and F2 (Caddy-side `/` check, `Trigger: a change that lets the repo name the portal's public
 bind or domain`); `change.md` notes updated.
+
+*(plan-review F5)* The same follow-ups file also records the archived follow-ups this change fires: **closed by this
+change** — `2026-11-13-owner-login-link` #5 and `2026-11-13-run-and-source-status` #5 („Playwright is not a ci-local
+job”: job `e2e`, `--project anon`); **carried to F1** (full suite) — `2026-11-14-manual-run-with-log` #4 (manual-run
+specs not in ci-local) and the `2026-11-16-team-summary-share` project-chain entry (`Trigger: E2E becoming a scripts/ci-local.sh job`) (only the full suite runs the chain);
+**fired, deferred** — `2026-11-11-observability-fixes` #11 (job bodies from the working checkout: taking them from
+the commit's tree needs a per-commit job list, or an older sha fails the new job) and #12 F8 (125/137 re-classified
+for every job; wait for the first real one), each with its reason and a new `Trigger:`; `2026-11-22-signal-portal`
+„items page needs JavaScript to show its list” (`Trigger: owner word, or the next change to src/app/items/page.tsx`):
+fires on Phase 3's extraction but its fix is an owner design choice (`<noscript>` un-hide vs dropping the claim) and
+Phase 3 must move JSX verbatim, so it is carried forward unchanged with its trigger. #12 F9 is satisfied by the job
+itself: `e2e.sh` starts with `set -euo pipefail` (like `gate.sh`) and `job_e2e` ends in `run_in`, so its rc reaches
+`run_job`. The implementer resolves the exact archive folder names with `grep -rn "Trigger:" context/archive/*/follow-ups/`.
 
 ### Success Criteria:
 
@@ -583,6 +634,14 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 - The runner is arm64 on the Mac (as the gate's); production is amd64. The image job keeps the amd64 coverage.
 - Container-only flakiness in `anon` is unobserved (36 passed once); `retries: 2` under `CI` absorbs a flake.
 
+## Known risks (plan-review)
+
+- F3 fix changes the E2E environment: thumbnails now „load” (fixed SVG) in every spec that does not route the host
+  itself. A future spec that needs the failure path must abort the host on its page (as the thumb test and
+  „signal-portal-thumbnail” do); `support/test.ts` says so.
+- `e2e` job failure artefacts (traces, HTML report) die with the runner; the `list` output in `.ci-local/<sha>/e2e.log`
+  names the red spec, reproduction is local (plan-review F6).
+
 ## Autonomous decisions
 
 - **OB-219 route (b)**: `node:<.nvmrc>-bookworm` + `playwright install --with-deps chromium` from the lockfile pin,
@@ -621,7 +680,7 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 1.1 New rows (newsletter no form/name/submit, fonts in manifest and on disk, non-empty parse) written first, seen red, green after
+- [ ] 1.1 New rows (newsletter no form/name/submit and the space before the br, fonts in manifest and on disk, non-empty parse, landing-css sibling and @font-face/@property guards) written first, seen red, green after
 - [ ] 1.2 Deliberate breaks: name="email" back, missing woff2 in fonts.css — each red then restored, meta-check recorded
 - [ ] 1.3 landing-imports, landing-css and ui-literals tests green, no new exception
 - [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed
@@ -662,11 +721,11 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 4.1 New rows (data-thumb states, report once after 3 failures with 0 loads, thumb only with all_failed, wrapper thumb excluded and thumb= on the line, fixture seam row) written first, seen red, green after
+- [ ] 4.1 New rows (data-thumb states incl. absent until settled, report once after 3 failures with 0 loads, one image counted once, thumb only with all_failed, wrapper thumb excluded and thumb= on the line, fixture seam row) written first, seen red, green after
 - [ ] 4.2 Privacy row: fixed words only in the report and the line
 - [ ] 4.3 Deliberate breaks: thumb subtraction dropped, report on every failure, helper removed from manual-run.spec.ts — each red then restored, meta-check recorded
 - [ ] 4.4 shellcheck on the wrapper clean; install-ops.test.sh container test green (Docker, sandbox disabled)
-- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 + 1 passed
+- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 + 1 passed (signal-portal-thumbnail, items-thumbnail, offline-fixture updated and green)
 
 #### Manual
 
@@ -676,7 +735,7 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 5.1 New rows (ad-ops-root ok, shared_cache, no_marker, status_502, unknown for exec failure/timeout/no container/hostile stdout; prod-verify missing and unknown notice, failing words exit 1, not-enabled not read) written first, seen red, green after
+- [ ] 5.1 New rows (ad-ops-root ok, shared_cache, no_marker, status_502, unknown for exec failure/timeout/no container/hostile stdout; prod-verify missing and unknown notice, failing words exit 1 only when the sha ships the needle else notice, unknown sha exit 5, not-enabled not read) written first, seen red, green after
 - [ ] 5.2 Privacy row: no status line carries page text or a header value
 - [ ] 5.3 Deliberate breaks: shell re-validation dropped, prod-verify failing on a missing line — each red then restored, meta-check recorded
 - [ ] 5.4 shellcheck on ad-ops-root and prod-verify.sh clean; install-ops.test.sh container test green (Docker, sandbox disabled)
