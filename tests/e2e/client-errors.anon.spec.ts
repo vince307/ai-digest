@@ -3,15 +3,15 @@
 // The crash on /login is forced through the gated E2E probe. Project `anon` (no storageState). The anon cap is 20 per
 // 10 minutes per process; this file sends 2.
 import { expect, test } from "./support/test";
+import { isErrorReport } from "./support/reports";
 
-const isReport = (url: string, method: string) => new URL(url).pathname === "/api/client-error" && method === "POST";
 
 test("portal-client-errors: an uncaught error on the landing is reported as window_error for route /", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Mniej szumu. Więcej konkretów.", level: 1 })).toBeVisible();
-  const report = page.waitForResponse((r) => isReport(r.url(), r.request().method()));
+  const report = page.waitForResponse((r) => isErrorReport(r.request()));
   await page.evaluate(() => {
     setTimeout(() => {
       throw new Error("e2e landing error");
@@ -29,7 +29,7 @@ test("portal-client-errors: a crash on the login screen shows the error card in 
   page,
 }) => {
   await page.setExtraHTTPHeaders({ "x-ai-digest-e2e-crash": "client" });
-  const report = page.waitForResponse((r) => isReport(r.url(), r.request().method()));
+  const report = page.waitForResponse((r) => isErrorReport(r.request()));
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Coś poszło nie tak" })).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);

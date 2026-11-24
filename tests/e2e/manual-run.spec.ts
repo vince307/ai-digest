@@ -12,6 +12,7 @@ import type { Page } from "@playwright/test";
 import { REASON_COPY, REQUEST_REFUSAL_COPY } from "../../src/app/dashboard/manual-copy";
 import { logEndLine, logStartLine, STATE_FIXTURES } from "../../deploy/manual-fixtures";
 import { clearRunActive, pickup, pickupRunning, resetSpool, settleRun, writeRunActive } from "./support/manual-pickup";
+import { isErrorReport } from "./support/reports";
 
 test.describe.configure({ mode: "serial" });
 
@@ -197,7 +198,7 @@ test("portal-error-alarms: a failing manual-run poll reports poll http_502 once"
   });
   const reports: string[] = [];
   page.on("request", (r) => {
-    if (new URL(r.url()).pathname === "/api/client-error" && r.method() === "POST") reports.push(r.postData() ?? "");
+    if (isErrorReport(r)) reports.push(r.postData() ?? "");
   });
   await fetchButton(page).click();
   await expect(statusLine(page)).toHaveText("Czeka na serwer");

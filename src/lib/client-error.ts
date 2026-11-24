@@ -11,6 +11,7 @@ export const CLIENT_ERROR_KINDS = [
   "action_reject",
   "stream",
   "poll",
+  "thumb",
 ] as const;
 export type ClientErrorKind = (typeof CLIENT_ERROR_KINDS)[number];
 
@@ -30,6 +31,12 @@ export const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 export const DIGEST = /^[A-Za-z0-9]{1,32}$/;
 export const STREAM_REASON = /^(http_\d{3}|bad_frame|client|network|cut)$/;
 export const POLL_REASON = /^(http_\d{3}|network)$/;
+export const THUMB_REASON = /^all_failed$/;
+
+/** The reason words a kind accepts. */
+export function reasonWords(kind: string): RegExp {
+  return kind === "poll" ? POLL_REASON : kind === "thumb" ? THUMB_REASON : STREAM_REASON;
+}
 
 const FIXED = new Set<string>(["/", "/login", "/login/verify", "/items", "/sources", "/settings"]);
 
@@ -107,7 +114,7 @@ export async function reportClientError(input: ClientErrorInput): Promise<boolea
     const route = routePattern(window.location.pathname);
     const name = errorName(input.error);
     const digest = input.digest !== undefined && DIGEST.test(input.digest) ? input.digest : errorDigest(input.error);
-    const allowed = input.kind === "poll" ? POLL_REASON : STREAM_REASON;
+    const allowed = reasonWords(input.kind);
     const reason = input.reason !== undefined && allowed.test(input.reason) ? input.reason : undefined;
     const k = `${input.kind}|${name}|${digest}|${route}|${reason ?? ""}`;
     if (sent.has(k) || inFlight.has(k) || attempts >= MAX_SENDS) return false;

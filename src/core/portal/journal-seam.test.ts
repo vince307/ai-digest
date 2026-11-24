@@ -11,9 +11,10 @@ const matches = (line: string) => ({
   requestError: re(PORTAL_ERROR_EREs.requestError).test(line),
   clientOwner: re(PORTAL_ERROR_EREs.clientOwner).test(line),
   skew: re(PORTAL_ERROR_EREs.skew).test(line),
+  thumb: re(PORTAL_ERROR_EREs.thumb).test(line),
   capped: re(PORTAL_ERROR_EREs.capped).test(line),
 });
-const NONE = { requestError: false, clientOwner: false, skew: false, capped: false };
+const NONE = { requestError: false, clientOwner: false, skew: false, thumb: false, capped: false };
 
 let lines: string[];
 let t: number;
@@ -48,6 +49,14 @@ describe("portal lines against the daily counter EREs", () => {
   it("an owner action_skew is both an owner client_error and a skew (the wrapper subtracts it)", () => {
     acceptClientError(report("action_skew"), "owner", deps());
     expect(matches(lines[0]!)).toEqual({ ...NONE, clientOwner: true, skew: true });
+  });
+
+  it("an owner thumb report is an owner client_error and a thumb (the wrapper subtracts it), anon matches nothing", () => {
+    acceptClientError(report("thumb", { route: "/items", reason: "all_failed" }), "owner", deps());
+    expect(lines[0]).toContain("kind=thumb route=/items name=Error digest=none caller=owner reason=all_failed");
+    expect(matches(lines[0]!)).toEqual({ ...NONE, clientOwner: true, thumb: true });
+    acceptClientError(report("thumb", { route: "/items", reason: "all_failed" }), "anon", deps());
+    expect(matches(lines[1]!)).toEqual(NONE);
   });
 
   it("a stream report with a reason still counts for the owner", () => {

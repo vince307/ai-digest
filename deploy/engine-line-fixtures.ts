@@ -75,5 +75,6 @@ export const PORTAL_ERROR_EREs = {
   requestError: "^portal: request_error ",
   clientOwner: "^portal: client_error kind=[a-z_]+ .*caller=owner( |$)",
   skew: "^portal: client_error kind=action_skew .*caller=owner( |$)",
+  thumb: "^portal: client_error kind=thumb .*caller=owner( |$)",
   capped: "^portal: client_error=capped caller=owner( |$)",
 } as const;

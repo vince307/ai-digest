@@ -1,4 +1,4 @@
-import { CLIENT_ERROR_KINDS, DIGEST, NAME, POLL_REASON, ROUTE_PATTERNS, STREAM_REASON } from "../../lib/client-error";
+import { CLIENT_ERROR_KINDS, DIGEST, NAME, reasonWords, ROUTE_PATTERNS } from "../../lib/client-error";
 import { portalLog, type LogDeps } from "./log";
 import { buildWord, tagWord } from "./release";
 
@@ -39,8 +39,8 @@ function validate(body: unknown): Report | null {
   if (typeof route !== "string" || !ROUTES.has(route)) return null;
   if (typeof name !== "string" || !NAME.test(name)) return null;
   if (typeof digest !== "string" || !(digest === "none" || DIGEST.test(digest))) return null;
-  const reasonWords = kind === "poll" ? POLL_REASON : STREAM_REASON;
-  if (reason !== undefined && (typeof reason !== "string" || !reasonWords.test(reason))) return null;
+  if (reason !== undefined && (typeof reason !== "string" || !reasonWords(kind).test(reason))) return null;
+  if (kind === "thumb" && reason === undefined) return null;
   if (build !== undefined && typeof build !== "string") return null;
   return { kind, route, name, digest, ...(reason !== undefined ? { reason } : {}), ...(build !== undefined ? { build } : {}) };
 }
