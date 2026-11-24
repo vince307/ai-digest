@@ -788,9 +788,9 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Automated
 
-- [x] 6.1 Each new spec (share skew notice, stream cut, poll http_502 once) seen red by its deliberate break before the commit, meta-check recorded
-- [x] 6.2 Playwright baseline 109 + 3 passed; ports 3102 and 3103 free after
-- [x] 6.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100
+- [x] 6.1 Each new spec (share skew notice, stream cut, poll http_502 once) seen red by its deliberate break before the commit, meta-check recorded — 773d9f7
+- [x] 6.2 Playwright baseline 109 + 3 passed; ports 3102 and 3103 free after — 773d9f7
+- [x] 6.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 — 773d9f7
 
 #### Manual
 
