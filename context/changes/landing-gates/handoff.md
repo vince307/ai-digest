@@ -9,7 +9,7 @@ Must not be got wrong: Step 5b still owes the profile edits under „Profile cha
 |---|---|
 | Branch | `feat/landing-gates`, cut from `main` at `b78b981` |
 | Commits | phase commits `bdd1799`…`92fde8c`, epilogue `6cbd1d7`, review fix `5e33e80`, review docs `0fcdae1`, visual fix `791d1e2` (`fix(landing-gates): zachowaj rozmiar etykiety zgody w newsletterze`), this docs commit (`docs(landing-gates): bramka wizualna`) |
-| Pushed / PR / merged | no / none / no |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-23-audit-fixes-2/run-log.md |
 | `change.md` status | `impl_reviewed` |
 | `## Progress` rows remaining | 3 (`grep -c '^- \[ \]' plan.md`): 5.7, 5.8 `[human]` (post-ship); 6.9 `[reviewer] (CI at ship)` |
 | Working tree | clean after this commit |
@@ -54,7 +54,7 @@ Must not be got wrong: Step 5b still owes the profile edits under „Profile cha
 
 ## 4. Next command
 
-`/10x-archive landing-gates`
+`none — shipped`
 
 ## 5. Open
 
