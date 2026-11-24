@@ -1,66 +1,63 @@
 # Handoff — `landing-gates` (slice fix:landing-gates)
 
-Written by `/10x-tdd landing-gates phase 4` (run `2026-11-23-audit-fixes-2`). Phase 4 is committed (`9b46d89`) after the full local gate incl. E2E (113 passed).
-Must not be got wrong: row 4.3 is NOT ticked (break (c) cannot go red, §3); `deploy/` changed, so the post-ship reinstall (runbook § 15) now covers P4 and P5.
+Written by `/10x-tdd landing-gates phase 5` (run `2026-11-23-audit-fixes-2`). Phase 5 is committed (`3b9545a`) after the local gate (E2E skipped: `Full e2e in phase gate: no`) plus shellcheck and the install-ops container test.
+Must not be got wrong: `deploy/` changed again (`ad-ops-root`), so the post-ship reinstall (runbook § 15) covers P4 and P5; nothing was run against production.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/landing-gates`, cut from `main` at `b78b981` |
-| Commits | docs commits, `bdd1799` (p1), `3da16cb` (p2), `df3f12c` (p3), `9b46d89` (p4, `feat(landing-gates): stan miniatury i zgłoszenie masowej awarii (p4)`), this handoff commit |
+| Commits | docs commits, `bdd1799` (p1), `3da16cb` (p2), `df3f12c` (p3), `9b46d89` (p4), `3b9545a` (p5, `feat(landing-gates): strona / po wdrożeniu w status i verify (p5)`), this handoff commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged by this step) |
-| `## Progress` rows remaining | 24 (`grep -c '^- \[ \]' plan.md`): 4.1, 4.2, 4.4, 4.5 ticked with `9b46d89`; 4.3 and 4.6 `[reviewer]` left |
+| `## Progress` rows remaining | 19 (`grep -c '^- \[ \]' plan.md`): 5.1 to 5.5 ticked with `3b9545a`; 5.6 `[reviewer]`, 5.7 and 5.8 `[human]` left |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/lib/thumb-report.ts` (+ `.test.ts`) | `thumbStateOf`, `createThumbTracker` (once per node, 3rd failure with 0 loads reports once) |
-| `src/components/reading-desk/thumb-image.tsx` | `ThumbImage` keeps its node, `hidden` + `data-thumb` once settled, module tracker sends `kind=thumb reason=all_failed` |
-| `src/lib/client-error.ts` | `thumb` kind, `THUMB_REASON`, `reasonWords(kind)` used by sender and `src/core/portal/client-error.ts` (`thumb` needs a reason, `all_failed` only on `thumb`) |
-| `deploy/systemd/ai-digest-run.sh`, `deploy/engine-line-fixtures.ts` | `thumb` ERE, subtracted from `client_owner`, line ends ` thumb=<n>`, no threshold |
-| `deploy/systemd/ai-digest-run.test.ts`, `src/core/portal/journal-seam.test.ts`, `src/lib/client-error.test.ts`, `src/lib/report-client-error.test.ts`, `src/core/portal/client-error.test.ts` | new and updated rows |
-| `tests/e2e/support/reports.ts` | `isErrorReport` (ignores `kind=thumb`); used by action-skew, client-errors, client-errors.anon, manual-run, stream-reports, team-summary-share specs |
-| `tests/e2e/support/test.ts`, `offline-fixture.spec.ts`, `signal-portal.spec.ts`, `items.spec.ts` | fixture fulfils i.ytimg with a fixed 320x180 SVG; thumbnail specs use `toBeHidden()` + `data-thumb`; new test `landing-gates: every aborted thumbnail is marked error and one thumb report is sent` |
-| `AGENTS.md`, `deploy/README.md` | `thumb=` word and the fixture sentence |
+| `deploy/ops/ad-ops-root` | `portal_landing` function (fixed `landing_js`, token rule for `Cache-Control`, needle, `timeout 15`, `AbortSignal.timeout(10000)`), shell re-validation regex, `portal_landing=` printed after `portal_share_db=` |
+| `deploy/ops/ad-ops.test.ts` | `describe("portal_landing (OB-215)")` (word passthrough, exec failure, hostile stdout, no container, fixed argv, order) and `the JS computes the word` (the shipped JS run by node against a local http server); docker stub knows the landing exec by `cache-control` in argv (`STUB_LANDING_OUT`, `STUB_LANDING_EXIT`); existing status expectations gained `portal_landing=unknown` |
+| `scripts/prod-verify.sh` | `ships_landing` (git show of `landing-header.tsx` and `proxy.ts`), landing rule after the readiness rule, header comment |
+| `scripts/prod-verify.test.ts` | `describe("prod-verify.sh landing rule (OB-215)")`, git stub knows the two files via `STUB_GIT_LANDING`; chat and readiness bodies carry `LANDING_OK` |
+| `scripts/landing-needle.test.ts` | needle pin now also reads `deploy/ops/ad-ops-root` |
+| `AGENTS.md`, `deploy/README.md` | `portal_landing=` key and the verify rule (README after the chat rule bullet) |
 | `plan.md`, `handoff.md` | Progress, this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED: `thumb-report.test.ts` against a stub | `AssertionError: expected 'ok' to be 'error'` and `expected "vi.fn()" to be called 1 times, but got 0 times` |
-| RED: client-error rows | `AssertionError: expected 400 to be 204` (thumb refused before the change); report body row `expected { kind: 'thumb', …(4) } to deeply equal …`; wrapper rows `client_owner` and the missing ERE in the script |
-| Break (a) drop `- thumb` in `portal_errors_line` | red: `Received: "...client_owner=6 skew=0 capped=0 thumb=6"` vs expected `client_owner=0`; restored. Meta-check: real wrapper over the shell line, proves the shipped exclusion |
-| Break (b) report on every failure (`loaded === 0` only) | red: `expected "vi.fn()" to not be called at all, but actually been called 2 times` (2 rows); restored |
-| Break (c) helper removed from `manual-run.spec.ts` | stayed GREEN (79 passed): with the fixture fulfilling the host no thumb report is sent in that test, so the helper is only a second guard. Plan premise wrong; row 4.3 left unticked; restored |
+| RED: `ad-ops.test.ts` before the script change | `AssertionError: expected [] to deeply equal [ 'portal_landing=ok' ]` (status lacked the line), 33 failures |
+| RED: `prod-verify.test.ts` before the script change | `AssertionError: expected +0 to be 1` (status_502 with a shipping sha), `expected '' to contain 'prod-verify: portal_landing missing (…'`, `expected +0 to be 5` |
+| Break (a) drop the shell re-validation regex | red: 9 failures (hostile-stdout rows, plus status expectations); restored |
+| Break (b) `prod-verify.sh` exits 1 on a missing line | red: 6 failures (`expected 1 to be +0`, incl. the missing-line row and the chat/readiness rows that have no landing line); restored. Meta-check: the missing-line row is the old-`ad-ops-root` window, so it proves a healthy production before the reinstall cannot get a false exit 1 |
 | `pnpm lint && pnpm format:check`, `next typegen && tsc --noEmit` | OK |
-| `vitest run --passWithNoTests` (sandbox off) | 200 files / 3610 tests (P3 199 / 3602; +1 file, +8) |
+| `vitest run --passWithNoTests` (sandbox off) | 200 files / 3653 tests (P4 200 / 3610; +0 files, +43) |
 | `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok` |
-| shellcheck `ai-digest-run.sh` (Docker) | clean |
+| shellcheck (Docker) `ad-ops-root`, `prod-verify.sh`, `prod-common.sh` | clean (rc 0; without `prod-common.sh` as input only SC1091 info) |
 | `install-ops.test.sh` container test | ALL PASSED |
-| `pnpm exec playwright test` | 113 passed (baseline 112, +1); ports 3100-3103 free afterwards |
+| E2E | skipped (`Full e2e in phase gate: no`) |
+| Ports 3100-3103 | free |
 
 ## 4. Next command
 
-`/10x-tdd landing-gates phase 5`
+`/10x-implement landing-gates phase 6`
 
 ## 5. Open
 
-- Row 4.3: break (c) cannot go red (above); a reviewer may accept (a)+(b) or ask for a spec that routes thumbs to fail and uses the helper. Row 4.6 `[reviewer]`.
-- Carried: ARTIFACT GAP from P2 (served `Cache-Control` is Next's own, Phase 5 uses the token rule); row 2.3 for the reviewer.
-- Manual rows: 1.5 `[visual]`; 2.6, 2.7, 3.5, 4.6, 5.6, 6.8, 6.9 reviewer; 5.7, 5.8 `[human]`.
-- Engine image: `src/lib/client-error.ts`, `src/lib/thumb-report.ts` (imports `./youtube-thumbnail`) and `src/core/portal/client-error.ts` changed; `src/lib` is already copied, no new path, Dockerfile unchanged; impl-review builds the image.
-- `deploy/` changed (`ai-digest-run.sh`): reinstall after the deploy, never Friday 05:00-09:15 Warsaw; until then the old wrapper counts thumb lines into `client_owner`.
-- DESIGN-GAPs: none; follow-up (noscript thumbnail un-hide) unchanged.
+- Rows 5.6 `[reviewer]`; 5.7, 5.8 `[human]` (post-ship reinstall, first `portal_landing=ok`). Carried: row 4.3 and 4.6, row 2.3, 2.6, 2.7, 3.5, 6.8, 6.9 reviewer; 1.5 `[visual]`.
+- ARTIFACT GAP (resolved by rule): the served `Cache-Control` is Next's own `private, no-cache, no-store, max-age=0, must-revalidate`, so P5 uses the token rule, not the exact string the plan text names; the plan row example `private, no-store, max-age=0` -> `shared_cache` is therefore now `ok` (tests use `public`, `s-maxage`, `max-age>0`, missing `no-store` for `shared_cache`).
+- Engine image: untouched (`deploy/`, `scripts/`, docs only).
+- `deploy/` changed: reinstall after the deploy (runbook § 15), never Friday 05:00-09:15 Warsaw; until then status prints no `portal_landing=` and verify notices it.
+- Known limit: a landing image fault sits behind the readiness exits (an external readiness fault exit 3 or image fault exit 1 returns before the landing rule runs).
 
 ## 6. Autonomous decisions
 
-- **Testable seam**: the tracker and state rule live in `src/lib/thumb-report.ts` (Vitest includes `src/lib`; no DOM env), the component only wires them; no component render test (Vitest has no `src/components` include), the E2E test covers the states. Would change: a jsdom setup.
-- **Report name**: sent with `error: new Error("thumb")` so the line says `name=Error` as planned.
-- **Seam row** for the thumb line lives in `journal-seam.test.ts` with the real `acceptClientError`.
-- **Break (c)** recorded honestly as green; row 4.3 not ticked. Would change: reviewer accepting it.
-- **Commit message** proposed form accepted; set = the changed paths above (no plan.md in the code commit; Progress ticks go in the handoff commit). Interactive skill steps decided in place: stop after this phase.
+- **Token rule instead of exact header** (orchestrator instruction, ARTIFACT GAP above). Would change: Next serving exactly `private, no-store`.
+- **Word computed in container, testable**: the test extracts `local landing_js='…'` from the script and runs it with node against a local http server (async spawn, the server shares the process); it replaces `127.0.0.1:3000` only in the test copy.
+- **Exec status matters**: the first version piped into `head` and masked a failing exec; now the exec status is captured without a pipe and a non-zero exit is `unknown`.
+- **Git rule**: `ships_landing` uses `git show` (needle in `landing-header.tsx` and `private, no-store` in `proxy.ts`), `<want>` unknown -> 5, any `show` failure -> older image notice.
+- **Landing is read independently of readiness** (whenever a container exists), printed last. Commit message form accepted; plan.md ticks go in the handoff commit as in P4. Skill checkpoints decided in place: stop after this phase.

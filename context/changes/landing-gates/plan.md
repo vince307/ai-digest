@@ -735,11 +735,11 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 5.1 New rows (ad-ops-root ok, shared_cache, no_marker, status_502, unknown for exec failure/timeout/no container/hostile stdout; prod-verify missing and unknown notice, failing words exit 1 only when the sha ships the needle else notice, unknown sha exit 5, not-enabled not read) written first, seen red, green after
-- [ ] 5.2 Privacy row: no status line carries page text or a header value
-- [ ] 5.3 Deliberate breaks: shell re-validation dropped, prod-verify failing on a missing line — each red then restored, meta-check recorded
-- [ ] 5.4 shellcheck on ad-ops-root and prod-verify.sh clean; install-ops.test.sh container test green (Docker, sandbox disabled)
-- [ ] 5.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped
+- [x] 5.1 New rows (ad-ops-root ok, shared_cache, no_marker, status_502, unknown for exec failure/timeout/no container/hostile stdout; prod-verify missing and unknown notice, failing words exit 1 only when the sha ships the needle else notice, unknown sha exit 5, not-enabled not read) written first, seen red, green after — 3b9545a
+- [x] 5.2 Privacy row: no status line carries page text or a header value — 3b9545a
+- [x] 5.3 Deliberate breaks: shell re-validation dropped, prod-verify failing on a missing line — each red then restored, meta-check recorded — 3b9545a
+- [x] 5.4 shellcheck on ad-ops-root and prod-verify.sh clean; install-ops.test.sh container test green (Docker, sandbox disabled) — 3b9545a
+- [x] 5.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100 green; E2E skipped — 3b9545a
 
 #### Manual
 
