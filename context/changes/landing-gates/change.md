@@ -1,7 +1,7 @@
 ---
 change_id: landing-gates
 title: Bramki wizytówki — dokładny smoke, sprawdzenie / po deployu, Playwright anon w ci-local
-status: preparing
+status: planned
 created: 2026-11-24
 updated: 2026-11-24
 archived_at: null
@@ -140,3 +140,26 @@ pokazujemy ikony.” and it would be a `[human]` row.
   Would change: research finding a Caddy- or host-side cause that the loopback request inside the container cannot see.
 - **Next step `/10x-research`** (not `/10x-plan`): OB-219's container route and run time and OB-214's real
   `portal.db` opener must be measured before planning.
+
+### Profile change: (for the orchestrator's Step 5b — no plan phase edits these files)
+
+Applies once Phase 6 (ci-local job `e2e`) has shipped:
+
+- `context/foundation/autonomous-run.md` § 5 „Jobs that must be green on the merge sha (`CI_JOBS`)”: `gate ops-check
+  image` → `gate ops-check image e2e`; § 5 „CI” row: the jobs list gains `e2e` (Playwright `--project anon` in
+  `node:<.nvmrc>-bookworm`, limit 900 s, ≈ 2.5 min). Twin: `context/foundation/autonomous-run.env` `CI_JOBS="gate
+  ops-check image e2e"`.
+- `context/foundation/autonomous-run.md` § 11 E2E row: „not yet a `scripts/ci-local.sh` job” → „the `anon` project
+  runs in ci-local job `e2e`; the full suite is follow-up F1 (`Trigger: stream-reports.spec.ts green in the ci-local
+  e2e container`)”.
+- `context/foundation/test-stack.md` § E2E: „Not yet a ci-local job” → the same sentence (owned by `/10x-e2e-setup`).
+- No change needed for the status path: `ci-status.sh` reads only `CI_STATUS_CONTEXT=ci-local`, which the new job
+  reports through (one status per run of every job); `CI_JOBS` is read by no skill script except the `profile.sh`
+  default. The local gate list (§ 2) is unchanged.
+
+### Plan (2026-11-24)
+
+`plan.md` + `plan-brief.md`: six phases (tdd/impl/tdd/tdd/tdd/impl; Full e2e yes/yes/yes/yes/no/no). Decisions that
+narrow `change.md`: OB-219 route (b) (not the Playwright image), `anon` only; OB-214 session branch in the gate smoke
+only (image smoke keeps the bogus cookie, comment made precise); OB-224 report + `thumb=` on the daily line, excluded
+from `client_owner`. No DESIGN-GAP, no new sentence.
