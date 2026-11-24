@@ -161,6 +161,26 @@ NOT_PICKED_UP_SECONDS=60
 ACTIVE_ORPHAN_SECONDS=1800
 # Set when systemctl answered nothing for a unit state the check or daily run needs (OB-227); reported once per run.
 SYSTEMCTL_UNKNOWN=""
+UNIT_EN=""
+STAMP_FAILED_SEEN=""
+
+# unit_enabled <unit>: sets the global UNIT_EN (no stdout) to the first line of `systemctl is-enabled` when it is a plain
+# word (^[a-z-]{1,32}$), `unknown` when systemctl printed nothing (and then sets SYSTEMCTL_UNKNOWN: a dead bus, not a
+# disabled unit), else `other`. The wrapper twin of ad-ops-root `unit_word`. Never call it inside $( ... ): a command
+# substitution is a subshell and would lose the flag.
+unit_enabled() {
+  local out
+  out="$(systemctl is-enabled "$1" 2>/dev/null || true)"
+  out="${out%%$'\n'*}"
+  if [[ -z "$out" ]]; then
+    UNIT_EN=unknown
+    SYSTEMCTL_UNKNOWN=yes
+  elif [[ "$out" =~ ^[a-z-]{1,32}$ ]]; then
+    UNIT_EN="$out"
+  else
+    UNIT_EN=other
+  fi
+}
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -291,16 +311,16 @@ record_run() {
     args+=(--step "$s")
   done
   args+=(--tag "$TAG")
-  run timeout 2 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
+  run timeout 2 docker rm -f ai-digest-run-record-$MODE >/dev/null 2>&1 || true
   # The output is captured, never printed: only a trailing well-formed code after the last ` | ` becomes the cause word.
-  if out="$(run timeout --kill-after=3 12 docker run --rm --name ai-digest-run-record "${HARDEN[@]}" \
+  if out="$(run timeout --kill-after=3 12 docker run --rm --name "ai-digest-run-record-$MODE" "${HARDEN[@]}" \
     -v "$APP_DIR/root:/srv/ai-digest" "$IMAGE:$TAG" "${args[@]}" 2>&1)"; then
     trc=0
   else
     trc=$?
   fi
   if ((trc == 124 || trc == 137)); then
-    run timeout 3 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
+    run timeout 3 docker rm -f ai-digest-run-record-$MODE >/dev/null 2>&1 || true
   fi
   if ((trc == 0)); then
     rm -f "$APP_DIR/last-record-failed" 2>/dev/null || true
@@ -312,7 +332,12 @@ record_run() {
       out="${out##* | }"
       [[ "$out" =~ ^[A-Z][A-Z0-9_]{0,40}$ ]] && cause="$out"
     fi
-    { printf '%s\n' "$ended" >"$APP_DIR/last-record-failed" && chmod 600 "$APP_DIR/last-record-failed"; } 2>/dev/null || true
+    # tmp + rename: a symlink at the target is replaced, never written through (still best effort, never a reason).
+    {
+      local rtmp
+      rtmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")" && printf '%s\n' "$ended" >"$rtmp" && chmod 600 "$rtmp" &&
+        place_stamp "$rtmp" "$APP_DIR/last-record-failed" || rm -f "${rtmp:-}"
+    } 2>/dev/null || true
     echo "run: mode=$MODE record=failed record_exit=$trc cause=$cause"
   fi
 }
@@ -465,7 +490,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors) ;;
+      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed) ;;
       *) return 1 ;;
     esac
   done
@@ -476,15 +501,48 @@ add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
 }
 
-# write_stamp <file>: the epoch of now, mode 600, tmp + mv (a symlink at <file> is replaced, never followed).
+# place_stamp <tmp> <target>: renames <tmp> onto <target>; a symlink at <target> is removed first (never followed), a real
+# directory there is a failed write. Plain `mv -f`, not `mv -T` (BSD mv has no -T).
+place_stamp() {
+  if [[ -d "$2" && ! -L "$2" ]]; then
+    return 1
+  fi
+  if [[ -L "$2" ]]; then
+    rm -f "$2" || return 1
+  fi
+  mv -f "$1" "$2"
+}
+
+# stamp_failed <target>: prints `run: mode=$MODE stamp=failed name=<basename>` and records `stamp-failed` once: advisory in
+# the daily run (the stamp is the thing that failed, the engine ran), an alarm reason elsewhere.
+stamp_failed() {
+  local name="${1##*/}"
+  [[ "$name" =~ ^[a-z-]{1,40}$ ]] || name=other
+  echo "run: mode=$MODE stamp=failed name=$name"
+  [[ -z "$STAMP_FAILED_SEEN" ]] || return 0
+  STAMP_FAILED_SEEN=yes
+  if [[ "$MODE" == daily ]]; then
+    add_reason stamp-failed
+  else
+    check_fail stamp-failed
+  fi
+}
+
+# write_stamp <file>: the epoch of now, mode 600, tmp + rename (a symlink at <file> is replaced, never followed); a failed
+# write prints the stamp=failed line and records stamp-failed, and never fails the run.
 write_stamp() {
   local tmp
-  tmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || return 0
-  if printf '%s\n' "$(date +%s)" >"$tmp"; then
-    mv -f "$tmp" "$1" || rm -f "$tmp"
+  if ! tmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")"; then
+    stamp_failed "$1"
+    return 0
+  fi
+  if printf '%s\n' "$(date +%s)" >"$tmp" && place_stamp "$tmp" "$1"; then
+    :
   else
     rm -f "$tmp"
+    stamp_failed "$1"
   fi
+  return 0
 }
 
 # settings_alerts: reads the captured `summarise:` header (fixed allow-list grep, one word) and adds the reasons:
@@ -659,10 +717,9 @@ PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
 PORTAL_CAPPED_MAX=1
 portal_errors_line() {
-  local en out rc=0 req own skew capped thumb
-  en="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
-  en="${en%%$'\n'*}"
-  [[ "$en" == enabled ]] || return 0
+  local out rc=0 req own skew capped thumb
+  unit_enabled ai-digest-portal.service
+  [[ "$UNIT_EN" == enabled ]] || return 0
   out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
   if ((rc != 0)); then
     echo "run: mode=daily portal_errors=unknown"
@@ -703,15 +760,14 @@ mode_daily() {
   # The pull stamp is the home device's; a stale pull mails the owner each morning from 30 h on. No image, no secret.
   # An empty answer is systemctl failing (a dead bus), not a disabled timer: advisory systemctl-unknown (OB-227). The backup
   # stamp is the server's own (OB-228): over 30 h old means the nightly backup did not run.
-  backup_enabled="$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)"
-  backup_enabled="${backup_enabled%%$'\n'*}"
-  if [[ -z "$backup_enabled" ]]; then
-    add_reason systemctl-unknown
-  elif [[ "$backup_enabled" == enabled ]]; then
+  unit_enabled ai-digest-backup.timer
+  backup_enabled="$UNIT_EN"
+  if [[ "$backup_enabled" == enabled ]]; then
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 30 0 || add_reason backup-stamp
     stamp_line "$PULL_STAMP" pull_ok 30 ad-backup || add_reason pull-stamp
   fi
   portal_errors_line
+  if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then add_reason systemctl-unknown; fi
   if [[ -n "$ALERT_REASONS" ]]; then
     echo "run: mode=daily alert=yes reasons=$ALERT_REASONS"
     RUN_ALERT=yes
@@ -726,7 +782,7 @@ mode_daily() {
   if only_advisory_reasons; then
     STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
     printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
-    mv -f "$STAMP_TMP" "$APP_DIR/last-daily-ok" || die "stamp move failed"
+    place_stamp "$STAMP_TMP" "$APP_DIR/last-daily-ok" || die "stamp move failed"
     STAMP_TMP=""
   fi
   finish "$WORST"
@@ -862,7 +918,7 @@ mode_backup() {
   echo "run: mode=backup published=$PUBLISHED kept=$KEPT"
   STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
   printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
-  mv -f "$STAMP_TMP" "$APP_DIR/last-backup-ok" || die "stamp move failed"
+  place_stamp "$STAMP_TMP" "$APP_DIR/last-backup-ok" || die "stamp move failed"
   STAMP_TMP=""
   finish "$WORST"
 }
@@ -942,13 +998,16 @@ mode_portal_stopped() {
   finish 0
 }
 
-# timer_line <unit>: prints the state line (format unchanged); returns non-zero unless the timer is enabled and active.
+# timer_line <unit>: prints the state line `run: mode=$MODE timer=<unit> enabled=<w> active=<w>` (the `run: mode=` prefix is
+# what `ssh ad-ops runs` keeps); returns non-zero unless the timer is enabled and active. An empty `is-enabled` answer is
+# `unknown` (systemctl-unknown once per run), never a verdict on the timer itself.
 timer_line() {
-  local en ac
-  en="$(systemctl is-enabled "$1" 2>/dev/null || true)"
+  local ac
+  unit_enabled "$1"
   ac="$(systemctl is-active "$1" 2>/dev/null || true)"
-  echo "run: timer=$1 enabled=${en:-unknown} active=${ac:-unknown}"
-  [[ "$en" == enabled && "$ac" == active ]]
+  echo "run: mode=$MODE timer=$1 enabled=$UNIT_EN active=${ac:-unknown}"
+  [[ "$UNIT_EN" == unknown ]] && return 0
+  [[ "$UNIT_EN" == enabled && "$ac" == active ]]
 }
 
 # stamp_line <file> <label> <max hours> <owner>: prints `run: mode=$MODE <label>=<N>h[ stale]|missing|invalid`; returns
@@ -995,8 +1054,13 @@ stamp_line() {
 # image. While the unit is activating or the health is `starting` it re-reads every 5 s, at most 12 times.
 portal_line() {
   local out en ac health img i
-  out="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
-  en="${out%%$'\n'*}"
+  unit_enabled ai-digest-portal.service
+  en="$UNIT_EN"
+  if [[ "$en" == unknown ]]; then
+    # systemctl said nothing: mode_check reports systemctl-unknown once, this is not a verdict on the portal.
+    echo "run: mode=check portal=unknown"
+    return 0
+  fi
   if [[ "$en" != enabled ]]; then
     # A portal.env left behind means the portal was set up and then disabled: an alarm until the maintainer removes it
     # (runbook § 16 retirement).
@@ -1171,7 +1235,8 @@ record_failed_line() {
 # unset-up server with an empty spool stays quiet; an empty systemctl answer is reported as systemctl-unknown, not here).
 manual_path_line() {
   local en ac re orphan=no oldest=0 d="$APP_DIR/manual/requests" p n now age
-  en="$(systemctl is-enabled ai-digest-manual.path 2>/dev/null || true)"
+  unit_enabled ai-digest-manual.path
+  en="$UNIT_EN"
   ac="$(systemctl show -p ActiveState --value ai-digest-manual.path 2>/dev/null || true)"
   re="$(systemctl show -p Result --value ai-digest-manual.path 2>/dev/null || true)"
   en="${en%%$'\n'*}"
@@ -1198,8 +1263,7 @@ manual_path_line() {
   fi
   echo "run: mode=check manual_path=$en active=$ac result=$re orphan=$orphan"
   if [[ "$en" == unknown ]]; then
-    # systemctl said nothing: mode_check reports systemctl-unknown once, this is not a verdict on the unit.
-    SYSTEMCTL_UNKNOWN=yes
+    # systemctl said nothing: mode_check reports systemctl-unknown once (unit_enabled set the flag), not a verdict on the unit.
     return 0
   elif [[ "$en" == enabled ]]; then
     [[ "$ac" == active ]] || return 1
@@ -1235,10 +1299,10 @@ mode_check() {
   # One image runs the engine and the portal: the check alarms while production runs anything but the newest deployed sha.
   deploy_line || check_fail older-image
   # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
-  backup_enabled="$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)"
-  backup_enabled="${backup_enabled%%$'\n'*}"
-  if [[ -z "$backup_enabled" ]]; then
-    SYSTEMCTL_UNKNOWN=yes
+  unit_enabled ai-digest-backup.timer
+  backup_enabled="$UNIT_EN"
+  if [[ "$backup_enabled" == unknown ]]; then
+    :
   elif [[ "$backup_enabled" == enabled ]]; then
     timer_line ai-digest-backup.timer || check_fail backup-timer
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || check_fail backup-stamp
@@ -1257,8 +1321,9 @@ mode_check() {
     stamp_line "$APP_DIR/settings-store-since" settings_store_since 72 0 || check_fail settings-store-repeat
   fi
   manual_path_line || check_fail manual-path
-  if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
   portal_line || check_fail portal
+  # After the last systemctl reader (portal_line included): every reader sets the flag, the token is named once.
+  if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
   [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
   [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
   # chat.db and share.db are created lazily: `absent` is normal, `DB_TOO_OLD` is a store the newer image will migrate.

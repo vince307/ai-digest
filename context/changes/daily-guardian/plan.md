@@ -597,13 +597,13 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Automated
 
-- [ ] 1.1 Harness rows: empty is-enabled in every reader gives unknown and systemctl-unknown once, no unit verdict
-- [ ] 1.2 Stamp rows: stamp=failed line and stamp-failed; symlink and directory targets never written through
-- [ ] 1.3 Timer lines are run: mode=<m> timer=; no run: timer= left in the wrapper
-- [ ] 1.4 run-notify-failure: advisory parity with stamp-failed; new stamp-failed sentence; systemctl-unknown sentence unchanged
-- [ ] 1.5 Deliberate breaks (helper, stamp echo, symlink removal) red then restored, meta-check recorded
-- [ ] 1.6 Import guard: no new src import of deploy/ (tests included); Dockerfile and .dockerignore unchanged
-- [ ] 1.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 1.1 Harness rows: empty is-enabled in every reader gives unknown and systemctl-unknown once, no unit verdict
+- [x] 1.2 Stamp rows: stamp=failed line and stamp-failed; symlink and directory targets never written through
+- [x] 1.3 Timer lines are run: mode=<m> timer=; no run: timer= left in the wrapper
+- [x] 1.4 run-notify-failure: advisory parity with stamp-failed; new stamp-failed sentence; systemctl-unknown sentence unchanged
+- [x] 1.5 Deliberate breaks (helper, stamp echo, symlink removal) red then restored, meta-check recorded
+- [x] 1.6 Import guard: no new src import of deploy/ (tests included); Dockerfile and .dockerignore unchanged
+- [x] 1.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
 

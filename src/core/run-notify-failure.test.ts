@@ -484,6 +484,24 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).toContain("ssh ad-ops runs");
   });
 
+  it("stamp-failed is advisory: warning subject and its own sentence", async () => {
+    expect(ADVISORY_REASONS).toContain("stamp-failed");
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("stamp-failed"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: stamp-failed (dzienny run wykonany)");
+    expect(m.text).toContain("Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`)");
+  });
+
+  it("systemctl-unknown keeps the accepted 2026-11-24 sentence byte for byte", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("systemctl-unknown"));
+    const m = parse(fake.raws[0]!);
+    expect(m.text).toContain(
+      "systemctl nie odpowiedział o stanie timera kopii lub jednostki ai-digest-manual.path — stan kopii i ręcznego przebiegu nieznany.",
+    );
+  });
+
   it("the bash advisory set equals ADVISORY_REASONS (the row reads the real script)", () => {
     const script = readFileSync(join(REPO, "deploy/systemd/ai-digest-run.sh"), "utf8");
     const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\s*\n\s*([a-z0-9 |-]+?)\) ;;/.exec(script);

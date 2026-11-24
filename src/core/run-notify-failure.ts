@@ -46,7 +46,7 @@ const INTRO: Record<string, string> = {
  * deploy/systemd/ai-digest-run.sh (a test reads the script). Defined here, never in deploy/: the engine image ships no
  * deploy/ directory, so a runtime import of it would break this mail.
  */
-export const ADVISORY_REASONS = ["settings-store", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors"] as const;
+export const ADVISORY_REASONS = ["settings-store", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed"] as const;
 /** The wrapper's daily alert line, the only source of the daily subject's tokens. */
 export const DAILY_ALERT_LINE_RE = /^run: mode=daily alert=yes reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*)$/;
 /** The wrapper's Friday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
@@ -66,6 +66,9 @@ const ADVISORY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "portal-errors":
     "Portal zapisał w ostatnich 24 h błędy ponad próg (linia `run: mode=daily portal_errors=`); szczegóły: `ssh ad-ops runs`, runbook § 16.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "stamp-failed":
+    "Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`) — pełny dysk albo system plików tylko do odczytu; kolejne alarmy mogą milczeć.",
 };
 const FRIDAY_SENTENCE: Record<string, string> = {
   "recipients-store":
