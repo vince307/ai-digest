@@ -1,73 +1,75 @@
 # Handoff — `landing-gates` (slice fix:landing-gates)
 
-Written by `/10x-tdd landing-gates phase 1` (run `2026-11-23-audit-fixes-2`). Phase 1 is committed (`bdd1799`) after the full
-local gate incl. E2E. The next agent must not drop the Phase 4 spec updates (`signal-portal-thumbnail`, `items-thumbnail`,
-`offline-fixture`) or the fixture switch from abort to a fixed SVG (see plan „E2E thumbnails”).
+Written by `/10x-implement landing-gates phase 2` (run `2026-11-23-audit-fixes-2`). Phase 2 is committed (`3da16cb`) after the
+full local gate incl. E2E. Must not be got wrong: the served landing `Cache-Control` is NOT `private, no-store` (see §5), so the
+plan's "exactly private, no-store" was adapted to a token rule; Phase 5 (`ad-ops-root` `portal_landing`) must use the same
+token rule, not an exact string.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/landing-gates`, cut from `main` at `b78b981` |
-| Commits | 4 docs commits + `bdd1799` (`test(landing-gates): newsletter bez formularza i strażnik fontów (p1)`) + this handoff/Progress commit |
+| Commits | docs commits, `bdd1799` (p1), `3da16cb` (`feat(landing-gates): dokładne smoke'i, gałąź sesji i spec anon (p2)`), this handoff/Progress commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 36 (`grep -c '^- \[ \]' plan.md`): 1.1–1.4 ticked with `bdd1799`; 1.5 `[visual]` left |
-| Working tree | clean after the docs commit |
+| `change.md` status | `plan_reviewed` (unchanged by this step) |
+| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`): 2.1, 2.2, 2.4, 2.5 ticked with `3da16cb`; 2.3 left (break (b) not observable, §3), 2.6/2.7 `[reviewer]` |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/landing/newsletter.tsx` | `<form>` is `<div className="newsletter-form">`; no `name=`; button `type="button"`; `{" "}` before the second `<br />`; comment updated |
-| `src/app/landing/landing.css` | the two `form` rules retargeted to `.newsletter-form` |
-| `src/app/landing/newsletter.test.ts` | new: `Newsletter` render rows (no `<form`, no ` name=`, no submit, fieldset disabled, space before `<br/>`) |
-| `src/app/fonts.test.ts` | new: every `url("/fonts/…")` of `fonts.css` in `manifest.json` and on disk, non-empty parse |
-| `src/app/landing/landing-css.test.ts` | `unscopedSelectors` refuses sibling combinators on the scope (`SIBLING`) and `@font-face`/`@property`; 3 new rows |
-| `context/changes/landing-gates/plan.md` | rows 1.1–1.4 ticked |
-| `context/changes/landing-gates/handoff.md` | this file |
+| `scripts/portal-local.sh` | smoke: exact login-link needle, h1 `<h1>Mniej szumu.<`, Cache-Control token rule (`exact_private`) on GET and HEAD `/`, temp `smoke_root` + tsx-made session (`mk-session.ts`, token only in a variable), bogus and valid session branches, `SKIP:` on a reused portal, one `/fonts/*.woff2` GET (`PASS: font 200`); server gets `AI_DIGEST_ROOT=<temp>` and loopback `PORTAL_PUBLIC_URL`, still no `SMTP_*`/`MAIL_*`/`PORTAL_LOGIN_EMAIL` |
+| `scripts/portal-local.test.ts` | new rows: needle-only, no h1, unsafe Cache-Control values, accepted Next value, HEAD without header, SKIP on reuse, session branch with a stub `node` (env, token never printed, root removed) |
+| `scripts/image-smoke.sh` | `client_js` tests the exact needle (escaped quotes); header comment names the session config and `hasSession` -> `openPortalDb` |
+| `scripts/landing-needle.test.ts` | new: `LandingHeader` renders the needle; both scripts carry it |
+| `tests/e2e/portal-landing.anon.spec.ts` | GET and HEAD `/` assert the header via `expectPrivateNoStore` (token rule) |
+| `context/changes/landing-gates/plan.md`, `handoff.md` | Progress rows, this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (stub not needed, module exists) `vitest run src/app/landing/newsletter.test.ts` | 4 failed on today's markup, first: `AssertionError: expected '<section class="newsletter wrap" id="…' not to contain '<form'`; also ` name=` match, `type="submit"`, and `developera\. <br\/>` |
-| RED landing-css (guard code temporarily removed from the test file) | `AssertionError: expected [] to deeply equal [ '.signal-landing ~ .x' ]` and `expected [] to deeply equal [ '@font-face' ]` |
-| fonts rows | green on first run: today's tree is correct (a guard, not a bug); red only by the deliberate break (b) |
-| GREEN | after the markup/CSS change all pass; REFACTOR: prettier reflowed `newsletter.tsx` (space now inline before `<br />`), re-run green |
-| Deliberate break (a) `name="email"` back on the input | red: `names no field…` `AssertionError: expected '<section…' not to match / name=/`; restored |
-| Deliberate break (b) `inter-latin-wght-normal.woff2` -> `…normalX.woff2` in `fonts.css` | red: `inter-latin-wght-normalX.woff2 missing from public/fonts/manifest.json`; restored. Meta-check: reads the real `fonts.css`, manifest and directory, so it proves a real rename is caught; the on-disk half is covered by the same row but not separately broken |
-| `landing-imports`, `landing-css`, `scripts/ui-literals` tests | green, no exception added |
-| `pnpm lint && pnpm format:check` | OK (after `prettier --write` on 2 files) |
+| `vitest run scripts/portal-local.test.ts scripts/landing-needle.test.ts` | green (26 then 21 rows after the rule change); first runs red on my own bugs, fixed |
+| `scripts/portal-local.sh smoke 3100` | all PASS incl. `font 200`, `a bogus session gets the landing`, `a valid session skips the landing`, `portal-local: ok`; ports free, no temp dir left |
+| Break (a) `href="/login/"` in `landing-header.tsx` | `landing-needle.test.ts` red (`expected '<header…' to contain '<a class="login" href="/login"><span>…'`); restored (smoke not rebuilt for this one) |
+| Break (c) `token = ""` in `src/proxy.ts` | rebuilt; smoke red `FAIL: a valid session still got the landing`; restored. Meta-check: product code changed, the valid-session row proves the smoke exercises `hasSession` and the real session |
+| Break (b) proxy header `public, max-age=60` | rebuilt; smoke stayed GREEN: the proxy's `Cache-Control` never reaches the client (see §5). Not restored-by-red; restored. Fixture rows (`public, max-age=60`, `max-age=60`, `s-maxage`, `private` only, `no-store` only, HEAD without header) prove the rule instead |
+| `bash -n` both smokes; shellcheck v0.11.0 (Docker) on both | clean |
+| `pnpm lint && pnpm format:check` | OK |
 | `next typegen && tsc --noEmit` | OK |
-| `vitest run --passWithNoTests` (sandbox off) | 193 files / 3575 tests (baseline 191 / 3558, +2 files, +17 tests) |
+| `vitest run --passWithNoTests` (sandbox off) | 194 files / 3588 tests (baseline 191 / 3558; P1 193 / 3575; P2 +1 file, +13) |
 | `pnpm build` | OK |
-| `scripts/portal-local.sh smoke 3100` | all PASS, `portal-local: ok` |
-| `pnpm exec playwright test` (3102/3103 free first) | 112 passed (baseline 112); ports 3100–3103 free afterwards |
+| `pnpm exec playwright test` | 112 passed (baseline 112); 3100-3103 free afterwards |
 
 ## 4. Next command
 
-`/10x-implement landing-gates phase 2`
+`/10x-tdd landing-gates phase 3`
 
 ## 5. Open
 
-- Manual rows: 1.5 `[visual]` newsletter section light/dark at 1280 and ~400 px (structure only changed, a `div` for a `form`
-  with the same CSS; the space at <=540 px is the one intended difference); 5.7 `[human]` post-ship reinstall of `deploy/`
-  (runbook § 15, outside Friday 05:00–09:15 Warsaw); 5.8 `[human]` first `portal_landing=ok`; reviewer rows 2.6, 2.7, 3.5,
-  4.6, 5.6, 6.8, 6.9.
-- Engine image affected by P1 (`newsletter.tsx`, `landing.css`): the phase gate did not build it; impl-review does.
-- Two archived follow-ups fired and are done here (newsletter space at <=540 px; CSS scoping guard gaps): note them in the
-  Phase 6 follow-up sweep as closed.
-- Known risks: `plan.md` `## Known risks (plan-review)` and `## Open Risks & Assumptions`.
-- DESIGN-GAPs: none added.
+- **ARTIFACT GAP (plan assumption false)**: the served `GET|HEAD /` (and `/login`) carries Next's
+  `private, no-cache, no-store, max-age=0, must-revalidate`; the proxy's `response.headers.set("Cache-Control", "private,
+  no-store")` in `src/proxy.ts` (landing rewrite) is overridden by the prerender/PPR response (`x-nextjs-postponed: 1`) and is
+  not observable. So OB-216's exact value cannot be asserted; the smoke and anon spec assert tokens (private + no-store, no
+  public/s-maxage, max-age only 0). Phase 5 `portal_landing` words (`shared_cache` vs `ok`) must use the same token rule.
+  Consider a follow-up: drop or fix the dead proxy header and its comment (product change, not done here).
+- Break (b) of row 2.3 could not go red against the product; 2.3 left unticked for the reviewer to accept the fixture proof.
+- Manual rows: 1.5 `[visual]`; 2.6, 2.7 `[reviewer]` (impl-review builds the image and runs `scripts/image-smoke.sh`, which changed:
+  needle with escaped quotes, comment only); 3.5, 4.6, 5.6, 6.8, 6.9 reviewer; 5.7, 5.8 `[human]`.
+- The landing h1 is split by markup (`<h1>Mniej szumu.<!-- --> <span …>`), so the smoke needle is `<h1>Mniej szumu.<`.
+- Engine image: P2 changes no `src/core` import; Dockerfile copies unaffected.
+- Closed follow-ups from P1 still to note in the Phase 6 sweep.
+- DESIGN-GAPs: none.
 
 ## 6. Autonomous decisions
 
-- **Commit set**: only the five planned paths (stage by path); stop after phase 1. Would change: none.
-- **Commit message**: `test(landing-gates): … (p1)` in Polish, proposed form accepted (tests plus a small markup change).
-- **Skill steps taken directly from the plan** (no AskUserQuestion, no clipboard hand-off): driver stays `tdd`, the
-  implementation did not pre-exist, so no `tdd -> impl` redirect.
-- **Fonts rows green at first run**: kept as a guard (the plan says test-first, but today's fonts are correct); the red is
-  the deliberate break. Would change: a reviewer wanting a fixture-based red row.
-- **Sibling rule scope**: the refusal matches a `~`/`+` directly after the scope only; a sibling combinator deeper inside a
-  scoped selector (`.signal-landing .a + .b`) is allowed and has a row. Would change: a need to forbid any sibling combinator.
+- **Cache-Control rule**: tokens instead of the exact string (chosen); rejected: exact `private, no-store` (smoke would always fail, the
+  value is not ours) and fixing the proxy (product change, out of phase). Would change: owner wanting the dead proxy header removed or
+  made effective (then an exact check becomes possible).
+- **Row 2.3 left unticked** rather than claiming break (b). Would change: a reviewer accepting the fixture proof.
+- **Session branch**: the token is made before the server starts and `portal.db` therefore exists before the bogus request; the
+  bogus row proves the landing for a bogus cookie, the valid row proves `hasSession`. Would change: a need to prove the proxy itself creates the file.
+- **Dashboard marker** `>Przegląd<` (the signed-in `/` h1 renders with an empty engine root). Would change: that heading's copy changing.
+- **Commit message** proposed form accepted; commit set = the five planned paths plus `plan.md`. Interactive skill steps (exec mode, dirty paths) decided in place: implemented in this context.
