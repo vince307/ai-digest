@@ -364,8 +364,10 @@ case "$bsha" in
   "") bword=none ;;
   *) printf '%s' "$bsha" | grep -Eq '^[0-9a-f]{40}$' || fail "AI_DIGEST_BUILD_SHA in the image is not 40 hex"; bword="${bsha:0:12}" ;;
 esac
-docker logs "$pname" 2>&1 | grep -qx "portal: start config=invalid build=$bword" \
-  || fail "the portal start line lacks build=$bword: $(docker logs "$pname" 2>&1 | grep '^portal: start' | head -n 2)"
+# the log goes to a variable first: grep -q closing the pipe early would fail docker logs under pipefail
+plogs="$(docker logs "$pname" 2>&1)"
+printf '%s\n' "$plogs" | grep -qx "portal: start config=invalid build=$bword" \
+  || fail "the portal start line lacks build=$bword: $(printf '%s\n' "$plogs" | grep '^portal: start' | head -n 2)"
 ok "build id $bword in env and start line"
 # The client bundle inlines the same release id (NEXT_PUBLIC_AI_DIGEST_BUILD): the sha is in some client chunk, or the image has none.
 if [ -n "$bsha" ]; then
