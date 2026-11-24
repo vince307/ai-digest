@@ -9,6 +9,8 @@
 # Schedule checks (S-07): check-sent on an empty root, notify-failure and check-mail failing closed, summarise under the root wrapper's flags (read-only, tmpfs Claude home).
 # Blog libraries (S-09): fast-xml-parser, linkedom and @mozilla/readability import in the image.
 # Portal checks (F-01, owner-login-link): the portal runs detached under the server container flags (the set deploy/systemd/ai-digest-run.sh copies) plus a state dir mounted at /srv/ai-digest/data/portal, on an --internal network; a second container fetches /api/health, / (the static landing, also with a bogus session cookie, which makes the proxy open portal.db), /items (307 to /login), /login and a static asset, then the smoke reads portal.db (user_version 1: native binding and traced migrations are in the image), then Docker reports it healthy; the server process is then SIGSTOPped and the health command must kill it (the container exits 137).
+# Session config of the portal here: AI_DIGEST_ROOT (the image sets it) plus PORTAL_PUBLIC_URL (`readSessionConfig`), so the proxy's `hasSession` opens portal.db (`openPortalDb`) for the bogus cookie; readiness `config=invalid` is the LOGIN config (SMTP and login address), not the session config.
+# Landing needle: `root 200 landing` means the exact header link `<a class="login" href="/login"><span>Zaloguj</span>`, pinned by scripts/landing-needle.test.ts.
 # Engine mount checks (run-and-source-status): the portal gets the engine root read-only at /srv/engine with its data/ nested read-write (the two mounts mode_portal adds); the smoke proves, in the image, that `record-run` writes runs.db, that the portal reads the idle engine database through a read-only handle (write refused, file unchanged), that the root is read-only and data/ writable, and that a missing engine database is refused without creating anything.
 # Backup check (F-02): build-digest then backup under the server container flags; the staged snapshot holds SHA256SUMS and the database.
 # Runs from the repo root (needs the tracked sources.yaml). Never mounts .env and prints no secret.
@@ -312,7 +314,7 @@ const get = async (path) => {
   const rd = await get("/api/health/ready");
   console.log("ready " + rd.status + " " + (await rd.text()).trim().split("\n").join(" "));
   const r = await fetch(base + "/", { redirect: "manual", headers: { cookie: "ai_digest_session=bogus" } });
-  console.log("root " + r.status + " " + ((await r.text()).includes(">Zaloguj<") ? "landing" : "no-landing"));
+  console.log("root " + r.status + " " + ((await r.text()).includes("<a class=\"login\" href=\"/login\"><span>Zaloguj</span>") ? "landing" : "no-landing"));
   const it = await fetch(base + "/items", { redirect: "manual" });
   console.log("items " + it.status + " " + ((it.headers.get("location") || "").startsWith("/login") ? "login" : "no-login"));
   const p = await get("/login");

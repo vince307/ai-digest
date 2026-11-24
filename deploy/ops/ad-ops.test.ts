@@ -1,6 +1,7 @@
 // Forced command `ad-ops` and root script `ad-ops-root`, spawned through /bin/bash (Bash 3.2 on macOS) with stubs.
 // No network, Docker or sudo: a stub `sudo`/`logger` records argv, root-script tests run in dry-run mode.
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
 import {
   chmodSync,
   existsSync,
@@ -12,12 +13,15 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MANUAL_PATH_FIXTURES, NOT_PICKED_UP_SECONDS } from "../manual-fixtures";
 import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
 
+const execFileAsync = promisify(execFile);
 const SHIM = resolve("deploy/ops/ad-ops");
 const ROOT = resolve("deploy/ops/ad-ops-root");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -87,6 +91,10 @@ beforeAll(() => {
       '  exit "${STUB_DOCKER_RUN_EXIT:-0}"',
       "fi",
       'if [[ "$1" == exec ]]; then',
+      '  if [[ "$*" == *cache-control* ]]; then',
+      '    if [[ -n "${STUB_LANDING_OUT-}" ]]; then printf \'%s\\n\' "$STUB_LANDING_OUT"; fi',
+      '    exit "${STUB_LANDING_EXIT:-0}"',
+      "  fi",
       '  if [[ -n "${STUB_READY_BODY:-}" ]]; then printf \'%s\\n\' "$STUB_READY_BODY"; fi',
       '  exit "${STUB_EXEC_EXIT:-0}"',
       "fi",
@@ -142,9 +150,16 @@ function root(args: string[], env: Record<string, string> = {}) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
+// The landing JS of `portal_state`, read from the script (`local landing_js='…'`).
+function landingJs(): string {
+  const m = /local landing_js='([^\n]*)'\n/.exec(readFileSync(ROOT, "utf8"));
+  if (!m) throw new Error("landing_js not found in ad-ops-root");
+  return m[1]!;
+}
+
 const IMG = "ghcr.io/vince307/ai-digest";
 const UNKNOWN_CHAT = ["portal_chat=unknown", "portal_chat_reason=unknown", "portal_chat_bin=unknown", "portal_chat_db=unknown", "portal_share_db=unknown"];
-const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n";
+const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_landing=unknown\n";
 
 const EXTRA_NONE =
   "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_ok_age=missing\npull_ok_age=missing\n";
@@ -222,19 +237,19 @@ describe("ad-ops-root", () => {
       expect(r.code).toBe(0);
       expect(r.out).toBe(
         `app_tag=${SHA}\nimage=${IMG}\nimage_present=yes\nproxy_file=none\n` +
-          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\n${EXTRA_NONE}`,
+          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_landing=unknown\n${EXTRA_NONE}`,
       );
     });
 
     it("installed but disabled, no container", () => {
       const r = root(["status"], { STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_ACTIVE: "inactive", STUB_INSPECT_EXIT: "1" });
-      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
+      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, "portal_landing=unknown"]);
     });
 
     it("unit not installed: not-found, and a missing container is none", () => {
       const r = root(["status"], { STUB_INSPECT_EXIT: "1" });
       expect(r.code).toBe(0);
-      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
+      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, "portal_landing=unknown"]);
     });
 
     it("a container on a different tag reports that tag", () => {
@@ -256,7 +271,7 @@ describe("ad-ops-root", () => {
         STUB_PORTAL_IMAGE: "evil.example/x:tag;rm",
         STUB_PORTAL_HEALTH: "secret-garbage",
       });
-      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT]);
+      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, "portal_landing=unknown"]);
       expect(r.out).not.toMatch(/evil|garbage|masked|weird/);
     });
 
@@ -325,6 +340,88 @@ describe("ad-ops-root", () => {
         expect(r.err).not.toContain("smtp=1");
       });
     });
+
+  describe("portal_landing (OB-215)", () => {
+    const live = { STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_ACTIVE: "active", STUB_PORTAL_IMAGE: `${IMG}:${SHA}`, STUB_PORTAL_HEALTH: "healthy" };
+    const landingOf = (extra: Record<string, string>, env = live) =>
+      root(["status"], { ...env, ...extra }).out.split("\n").filter((l) => l.startsWith("portal_landing="));
+
+    it.each(["ok", "shared_cache", "no_marker", "status_502", "status_307", "unknown"])("the word %s passes through", (w) => {
+      expect(landingOf({ STUB_LANDING_OUT: w })).toEqual([`portal_landing=${w}`]);
+    });
+    it("a failing exec (timeout, no node) and an empty body are unknown", () => {
+      expect(landingOf({ STUB_LANDING_EXIT: "1" })).toEqual(["portal_landing=unknown"]);
+      expect(landingOf({ STUB_LANDING_EXIT: "124", STUB_LANDING_OUT: "ok" })).toEqual(["portal_landing=unknown"]);
+      expect(landingOf({})).toEqual(["portal_landing=unknown"]);
+    });
+    it.each(["ok; rm -rf /", "<html>Zaloguj</html>", "status_5xx", "status_1234", "OK", "private, no-store"])(
+      "a hostile or malformed stdout %j is unknown and never printed",
+      (w) => {
+        const r = root(["status"], { ...live, STUB_LANDING_OUT: w });
+        expect(r.out).toContain("portal_landing=unknown\n");
+        expect(r.out.split("\n").filter((l) => l.startsWith("portal") && !l.startsWith("portal_tag")).join("\n")).not.toMatch(/rm -rf|html|Zaloguj|no-store|5xx|1234/);
+      },
+    );
+    it("no container: no landing exec and unknown", () => {
+      expect(landingOf({ STUB_INSPECT_EXIT: "1", STUB_LANDING_OUT: "ok" }, {} as typeof live)).toEqual(["portal_landing=unknown"]);
+      expect(readFileSync(log, "utf8")).not.toContain("cache-control");
+    });
+    it("the landing exec is bounded, fixed argv, loopback, no cookie", () => {
+      const r = root(["status"], { ...live, STUB_LANDING_OUT: "ok" });
+      expect(r.err).toMatch(/DRY: timeout 15 docker exec ai-digest-portal node -e .*cache-control/);
+      expect(landingJs()).toContain("AbortSignal.timeout(10000)");
+      expect(landingJs()).toContain('fetch("http://127.0.0.1:3000/"');
+      expect(landingJs()).not.toMatch(/cookie|\$/i);
+    });
+    it("the line is printed after portal_share_db and carries no page text or header value", () => {
+      const lines = root(["status"], { ...live, STUB_LANDING_OUT: "shared_cache" }).out.split("\n");
+      expect(lines.indexOf("portal_landing=shared_cache")).toBe(lines.indexOf(lines.find((l) => l.startsWith("portal_share_db="))!) + 1);
+    });
+
+    // The word is computed inside the container: run the shipped JS against a local server (no Docker, no network).
+    describe("the JS computes the word", () => {
+      const NEEDLE = '<a class="login" href="/login"><span>Zaloguj</span>';
+      let server: Server;
+      let port: number;
+      let reply: { status: number; cache?: string; body: string };
+      beforeAll(async () => {
+        server = createServer((_q, res) => {
+          const h: Record<string, string> = {};
+          if (reply.cache !== undefined) h["cache-control"] = reply.cache;
+          res.writeHead(reply.status, h);
+          res.end(reply.body);
+        });
+        await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+        port = (server.address() as AddressInfo).port;
+      });
+      afterAll(() => server.close());
+      // Async spawn: the server shares this process, so a sync spawn would block its event loop.
+      const word = async (r: typeof reply) => {
+        reply = r;
+        const js = landingJs().replace("127.0.0.1:3000", `127.0.0.1:${port}`);
+        const { stdout } = await execFileAsync(process.execPath, ["-e", js], { encoding: "utf8" }).catch(() => ({ stdout: "" }));
+        return stdout;
+      };
+      it.each([
+        ["private, no-store", "ok"],
+        ["private, no-cache, no-store, max-age=0, must-revalidate", "ok"],
+        ["private, no-store, max-age=0", "ok"],
+        ["public, max-age=60", "shared_cache"],
+        ["private, no-store, s-maxage=60", "shared_cache"],
+        ["private, no-store, max-age=60", "shared_cache"],
+        ["private", "shared_cache"],
+        [undefined, "shared_cache"],
+      ])("200 with Cache-Control %j and the needle: %s", async (cache, expected) => {
+        expect(await word({ status: 200, cache, body: `<html>${NEEDLE}</html>` })).toBe(expected);
+      });
+      it("200 with the right header but no needle: no_marker", async () => {
+        expect(await word({ status: 200, cache: "private, no-store", body: "<span>Zaloguj</span>" })).toBe("no_marker");
+      });
+      it.each([[502], [307], [404]])("status %i: status_%i", async (status) => {
+        expect(await word({ status, cache: "private, no-store", body: NEEDLE })).toBe(`status_${status}`);
+      });
+    });
+  });
 
     it("reads only: fixed systemctl and docker inspect argv", () => {
       const r = root(["status"], { STUB_PORTAL_ENABLED: "enabled" });

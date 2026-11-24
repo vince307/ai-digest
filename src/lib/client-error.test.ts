@@ -21,6 +21,7 @@ describe("client error words", () => {
       "action_reject",
       "stream",
       "poll",
+      "thumb",
     ]);
     expect([...ROUTE_PATTERNS]).toEqual([
       "/",

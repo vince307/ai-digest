@@ -121,4 +121,24 @@ describe("reportClientError", () => {
     expect(bodies[0]).toMatchObject({ kind: "poll", reason: "http_502" });
     expect(bodies[1].reason).toBeUndefined();
   });
+
+  it("sends a thumb report with the fixed reason only: no URL, id or count in the body", async () => {
+    const mod = await load();
+    const f = vi.fn(async (...args: [string, RequestInit]) => (void args, res(204)));
+    vi.stubGlobal("fetch", f);
+    const a = mod.reportClientError({ kind: "thumb", error: new Error("x"), reason: "all_failed" });
+    const b = mod.reportClientError({ kind: "thumb", error: new Error("x"), reason: "http_502" });
+    await vi.advanceTimersByTimeAsync(2500);
+    await Promise.all([a, b]);
+    const bodies = f.mock.calls.map((c) => JSON.parse(String(c[1].body)));
+    expect(bodies[0]).toEqual({
+      kind: "thumb",
+      route: "/items/[id]",
+      name: "Error",
+      digest: "none",
+      build: "none",
+      reason: "all_failed",
+    });
+    expect(bodies[1].reason).toBeUndefined();
+  });
 });

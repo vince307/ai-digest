@@ -139,6 +139,17 @@ describe("new words (OB-234, OB-239, OB-240)", () => {
   it.each(["network", "cut"])("a stream with reason=%s is accepted", (reason) => {
     expect(acceptClientError({ kind: "stream", route: "/settings", name: "TypeError", digest: "none", reason }, "owner", deps()).status).toBe(204);
   });
+  it("kind thumb is accepted only with reason all_failed, and that reason only on kind thumb", () => {
+    const thumb = (reason?: string) => ({ kind: "thumb", route: "/items", name: "Error", digest: "none", ...(reason ? { reason } : {}) });
+    expect(acceptClientError(thumb("all_failed"), "owner", deps()).status).toBe(204);
+    expect(lines[0]).toContain("kind=thumb route=/items name=Error digest=none caller=owner reason=all_failed");
+    expect(acceptClientError(thumb("network"), "owner", deps()).status).toBe(400);
+    expect(acceptClientError(thumb(), "owner", deps()).status).toBe(400);
+    const other = { kind: "stream", route: "/items", name: "Error", digest: "none", reason: "all_failed" };
+    expect(acceptClientError(other, "owner", deps()).status).toBe(400);
+    expect(acceptClientError({ ...other, kind: "poll" }, "owner", deps()).status).toBe(400);
+  });
+
   it("kind poll accepts http_502 and network, refuses bad_frame", () => {
     const poll = (reason: string) => ({ kind: "poll", route: "/", name: "Error", digest: "none", reason });
     expect(acceptClientError(poll("http_502"), "owner", deps()).status).toBe(204);

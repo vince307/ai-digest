@@ -7,10 +7,19 @@
 import { expect, test } from "./support/test";
 import { SEED_DAILY_REASON, SEED_FAILURE_REASON, SEED_ITEMS, SEED_SOURCES } from "./support/seed-constants";
 
+// Next serves `private, no-cache, no-store, max-age=0, must-revalidate` (its prerender header wins over the proxy's), so
+// the rule is on the tokens: private and no-store, nothing a shared cache could keep.
+function expectPrivateNoStore(value: string | undefined) {
+  expect(value).toMatch(/(^|,\s*)private(,|$)/);
+  expect(value).toMatch(/(^|,\s*)no-store(,|$)/);
+  expect(value).not.toMatch(/public|s-maxage|max-age=[1-9]/);
+}
+
 test("portal-landing: logged-out / shows the static landing without engine data and its link leads to login", async ({
   page,
 }) => {
-  await page.goto("/?x=1");
+  const response = await page.goto("/?x=1");
+  expectPrivateNoStore(response?.headers()["cache-control"]);
   await expect(page).toHaveURL(/\/\?x=1$/);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: "Mniej szumu. Więcej konkretów." })).toBeVisible();
@@ -37,7 +46,7 @@ test("portal-landing: HEAD / is open, POST / is redirected to login", async ({ r
   // No redirects followed: a HEAD redirected to /login would also end in 200.
   const head = await request.head("/", { maxRedirects: 0 });
   expect(head.status()).toBe(200);
-  expect(head.headers()["cache-control"]).not.toMatch(/public|s-maxage/);
+  expectPrivateNoStore(head.headers()["cache-control"]);
 
   const post = await request.post("/", { maxRedirects: 0 });
   expect(post.status()).toBe(307);

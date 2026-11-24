@@ -652,14 +652,14 @@ write_marker() {
 # `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
 # `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold). The counts are integers of
 # fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error`, owner `client_error`
-# minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`. Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
-# Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but the four integers is printed.
+# minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`, owner `kind=thumb` (a mass thumbnail failure: visible as ` thumb=<n>` on the line, subtracted from client_owner, never in a threshold). Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
+# Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but the five integers is printed.
 PORTAL_REQUEST_ERRORS_MAX=3
 PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
 PORTAL_CAPPED_MAX=1
 portal_errors_line() {
-  local en out rc=0 req own skew capped
+  local en out rc=0 req own skew capped thumb
   en="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
   en="${en%%$'\n'*}"
   [[ "$en" == enabled ]] || return 0
@@ -672,8 +672,9 @@ portal_errors_line() {
   own="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)' || true)"
   skew="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=action_skew .*caller=owner( |$)' || true)"
   capped="$(printf '%s\n' "$out" | grep -cE '^portal: client_error=capped caller=owner( |$)' || true)"
-  own=$((own - skew))
-  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped"
+  thumb="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=thumb .*caller=owner( |$)' || true)"
+  own=$((own - skew - thumb))
+  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb"
   if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX)); then
     add_reason portal-errors
   fi

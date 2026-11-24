@@ -907,10 +907,10 @@ html:has(.signal-landing) {
   line-height: 1.85;
   margin-top: 15px;
 }
-.signal-landing form label {
+.signal-landing .newsletter-form label:not(.consent) {
   font-size: 11px;
 }
-.signal-landing form .email-row {
+.signal-landing .newsletter-form .email-row {
   display: flex;
   gap: 8px;
   margin-top: 9px;

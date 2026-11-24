@@ -14,6 +14,8 @@ function cssFiles(dir: string): string[] {
 }
 
 const SCOPES = [".signal-landing", "html:has(.signal-landing)"];
+// A sibling combinator right after the scope leaves the scope and styles what sits next to the landing root.
+const SIBLING = /^(?:\.signal-landing|html:has\(\.signal-landing\))\s*[~+]/;
 
 /** Selectors (and refused at-rules) of `css` that are not under the landing scope. Comments are ignored. */
 export function unscopedSelectors(css: string): string[] {
@@ -25,7 +27,12 @@ export function unscopedSelectors(css: string): string[] {
     if (ch === "{") {
       const head = prelude.trim();
       prelude = "";
-      if (head.startsWith("@keyframes") || head.startsWith("@-webkit-keyframes")) {
+      if (
+        head.startsWith("@keyframes") ||
+        head.startsWith("@-webkit-keyframes") ||
+        head.startsWith("@font-face") ||
+        head.startsWith("@property")
+      ) {
         hits.push(head);
         stack.push("block");
       } else if (head.startsWith("@")) {
@@ -33,7 +40,7 @@ export function unscopedSelectors(css: string): string[] {
       } else if (stack[stack.length - 1] === "rules") {
         for (const sel of head.split(",").map((x) => x.trim())) {
           if (
-            sel &&
+            (sel && SIBLING.test(sel)) ||
             !SCOPES.some(
               (sc) =>
                 sel === sc ||
@@ -81,6 +88,25 @@ describe("unscopedSelectors", () => {
     expect(unscopedSelectors("@keyframes spin { from { opacity: 0; } to { opacity: 1; } }")).toEqual([
       "@keyframes spin",
     ]);
+  });
+});
+
+describe("unscopedSelectors, sibling and global at-rules", () => {
+  it("flags a sibling combinator on the scope", () => {
+    expect(unscopedSelectors(".signal-landing ~ .x { margin: 0; }")).toEqual([".signal-landing ~ .x"]);
+    expect(unscopedSelectors(".signal-landing + .x { margin: 0; }")).toEqual([".signal-landing + .x"]);
+    expect(unscopedSelectors(".signal-landing~.x { margin: 0; }")).toEqual([".signal-landing~.x"]);
+  });
+
+  it("flags @font-face and @property", () => {
+    expect(unscopedSelectors('@font-face { font-family: "X"; src: url("/x.woff2"); }')).toEqual(["@font-face"]);
+    expect(unscopedSelectors("@property --x { syntax: '<length>'; inherits: false; initial-value: 0px; }")).toEqual([
+      "@property --x",
+    ]);
+  });
+
+  it("still accepts a descendant combinator inside the scope", () => {
+    expect(unscopedSelectors(".signal-landing .a + .b { margin: 0; }")).toEqual([]);
   });
 });
 

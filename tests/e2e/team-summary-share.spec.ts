@@ -8,6 +8,7 @@ import type { Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
 import { mailCount, waitForMailAfter } from "./support/mailbox";
 import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";
+import { isErrorReport } from "./support/reports";
 
 test.describe.configure({ mode: "serial" });
 
@@ -113,7 +114,7 @@ test("portal-error-alarms: a skewed share action keeps the draft, shows the refr
   });
   const editor = composer(page).getByLabel("Edytuj Markdown");
   const draft = `Szkic po wdrożeniu ${Date.now()}`;
-  const report = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/client-error" && r.method() === "POST");
+  const report = page.waitForRequest(isErrorReport);
   await editor.fill(draft);
   await expect(
     composer(page).getByText("Portal został zaktualizowany. Odśwież stronę, żeby kontynuować."),

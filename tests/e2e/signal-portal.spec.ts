@@ -110,10 +110,11 @@ test("signal-portal-thumbnail: a video row keeps its icon under a decorative no-
   await expect(post).toBeVisible();
   await expect(post.locator("img")).toHaveCount(0);
 
-  // The image fails: it leaves the row and the icon is what is left.
+  // The image fails: it is hidden (its node stays, marked error) and the icon is what is left.
   await expect.poll(() => held.length).toBeGreaterThan(0);
   await Promise.all(held.map((route) => route.abort()));
-  await expect(img).toHaveCount(0);
+  await expect(img).toBeHidden();
+  await expect(img).toHaveAttribute("data-thumb", "error");
   await expect(icon).toBeVisible();
 });
 

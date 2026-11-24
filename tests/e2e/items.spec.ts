@@ -181,6 +181,29 @@ test("items-thumbnail: YouTube's 120 px placeholder hides the image so the row k
   const claimed = main.getByRole("article").filter({ hasText: SEED_ITEMS.claimedThisYear.title });
   await expect(claimed.locator("img")).toHaveCount(1);
   const exhausted = main.getByRole("article").filter({ hasText: SEED_ITEMS.exhausted.title });
-  await expect(exhausted.locator("img")).toHaveCount(0);
+  await expect(exhausted.locator("img")).toBeHidden();
+  await expect(exhausted.locator("img")).toHaveAttribute("data-thumb", "placeholder");
+  await expect(claimed.locator("img")).toHaveAttribute("data-thumb", "ok");
   await expect(exhausted.locator("svg").first()).toBeVisible();
+});
+
+test("landing-gates: every aborted thumbnail is marked error and one thumb report is sent", async ({ page }) => {
+  await page.route("https://i.ytimg.com/**", (route) => route.abort("blockedbyclient"));
+  const reports: unknown[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/client-error" && r.method() === "POST") reports.push(r.postDataJSON());
+  });
+  await page.goto("/items");
+  const thumbs = page.getByRole("main").locator("img[data-thumb]");
+  await expect.poll(() => thumbs.count()).toBeGreaterThanOrEqual(3);
+  await expect.poll(() => reports.length).toBe(1);
+  expect(await page.getByRole("main").locator('img[data-thumb="ok"]').count()).toBe(0);
+  for (const state of await thumbs.evaluateAll((els) => els.map((el) => el.getAttribute("data-thumb")))) {
+    expect(state).toBe("error");
+  }
+  await expect(page.getByRole("main").locator('a[aria-hidden="true"]:has(img[data-thumb]) svg').first()).toBeVisible();
+  expect(reports[0]).toMatchObject({ kind: "thumb", reason: "all_failed" });
+  expect(Object.keys(reports[0] as object).sort()).toEqual(["build", "digest", "kind", "name", "reason", "route"]);
+  await page.waitForTimeout(1500);
+  expect(reports).toHaveLength(1);
 });

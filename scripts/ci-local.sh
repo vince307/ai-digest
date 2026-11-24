@@ -3,14 +3,16 @@
 # Runs the jobs of the CI on this Mac in Docker, on exactly one commit's tree (git archive, never the working tree), and
 # reports them as the GitHub commit status "ci-local" — so no GitHub Actions minutes are spent (the pool is shared with
 # CoiledSpring). Runbook: deploy/README.md § 11 "Lokalne CI".
-#   scripts/ci-local.sh [--full] [--no-status [--jobs "<subset of: gate ops-check image>"]] <40-hex sha>
+#   scripts/ci-local.sh [--full] [--no-status [--jobs "<subset of: gate ops-check image e2e>"]] <40-hex sha>
 #   scripts/ci-local.sh --log <40-hex sha> [job]      (prints the run's summary, or one job's log)
 # Jobs (serial, each to the end): gate = ci.yml job `gate` (lint, typegen, tsc, Vitest, build: typegen and tsc are separate steps, so a failed typegen fails the job at once) in node:<.nvmrc>-bookworm;
 # ops-check = image.yml job `ops-check` (shellcheck v0.11.0 on the shell files derived from the commit, actionlint on the
 # workflows, then the installer test in native ubuntu:24.04); image = the build + smoke of image.yml job `publish` and
 # deploy.yml job `build` (docker buildx build --platform linux/amd64 into ad-ci-app:<run>, then the commit's
-# scripts/image-smoke.sh) — never a push. Limits (in-container `timeout`, exit 124 = a
-# job failure): gate 1350 s, installer test 900 s; shellcheck and the host-side image steps have none.
+# scripts/image-smoke.sh) — never a push; e2e = Playwright `--project anon` (scripts/ci-local/e2e.sh: pnpm install,
+# chromium with its system libraries, the project's own webServer build; ports 3102/3103 inside the container; no ci.yml
+# twin; about 2.5 min) in node:<.nvmrc>-bookworm. Limits (in-container `timeout`, exit 124 = a
+# job failure): gate 1350 s, e2e 900 s, installer test 900 s; shellcheck and the host-side image steps have none.
 # Job bodies live in scripts/ci-local/<job>.sh and are copied into the container, so they also run on older commits.
 # Isolation from CoiledSpring's local CI on the same Docker daemon: nothing publishes a port, nothing runs
 # `docker compose`, and every container is named ad-ci-<run>-* and labelled ad-ci-local + ad-ci-local.run=<run> (run =
@@ -47,7 +49,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 jobs_dir="$repo_root/scripts/ci-local"
-ALL_JOBS=(gate ops-check image)
+ALL_JOBS=(gate ops-check image e2e)
 LOG_ROOT="${CI_LOCAL_DIR:-$repo_root/.ci-local}"
 LOCK="${CI_LOCAL_LOCK:-$HOME/.cache/ad-ci-local.lock}"
 read -r -a DOCKER_CMD <<<"${DOCKER:-docker}"
@@ -126,7 +128,7 @@ post_status() {
 selected=""
 if [[ "${1:-}" == --log ]]; then
   [[ $# -ge 2 && $# -le 3 && "$2" =~ ^[0-9a-f]{40}$ ]] || usage
-  [[ -z "${3:-}" || "$3" =~ ^[a-z-]+$ ]] || usage
+  [[ -z "${3:-}" || "$3" =~ ^[a-z0-9-]+$ ]] || usage
   file="$LOG_ROOT/$2/${3:-summary}"
   [[ -z "${3:-}" ]] || file="$file.log"
   [[ -f "$file" ]] || die "no ${3:-summary} log for $2 in $LOG_ROOT" 2
@@ -422,6 +424,14 @@ job_gate() {
   ensure_image "$image"
   start_runner gate "$image"
   run_in "$runner" gate 1350
+}
+
+# Playwright `anon` project; the chromium download and the build are inside the 900 s (measured job time about 130-160 s).
+job_e2e() {
+  local image="node:$node_version-bookworm"
+  ensure_image "$image"
+  start_runner e2e "$image"
+  run_in "$runner" e2e 900
 }
 
 # koalaman/shellcheck pin: keep equal to image.yml job ops-check.

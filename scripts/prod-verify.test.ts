@@ -26,6 +26,8 @@ beforeAll(() => {
       'case "$*" in',
       '  *"^{commit}") [[ "$STUB_GIT_COMMIT" == ok ]] ;;',
       '  *":src/app/api/health/ready/route.ts") [[ "$STUB_GIT_ROUTE" == present ]] ;;',
+      '  *"show "*":src/app/landing/landing-header.tsx") [[ "$STUB_GIT_LANDING" == present ]] && printf \'%s\\n\' \'<Link className="login" href="/login">\' || exit 128 ;;',
+      '  *"show "*":src/proxy.ts") [[ "$STUB_GIT_LANDING" == present ]] && printf \'%s\\n\' \'"Cache-Control", "private, no-store"\' || printf \'%s\\n\' \'old proxy\' ;;',
       "  *) exit 128 ;;",
       "esac",
       "",
@@ -50,6 +52,7 @@ function run(args: string[], out = "", rc = 0, extra: Record<string, string> = {
       STUB_GIT_LOG: gitLog,
       STUB_GIT_COMMIT: "ok",
       STUB_GIT_ROUTE: "present",
+      STUB_GIT_LANDING: "present",
       STUB_OUT: out,
       STUB_RC: String(rc),
       ...extra,
@@ -64,6 +67,8 @@ const portal = (enabled: string, active: string, tag: string, health: string) =>
   `portal=${enabled}\nportal_active=${active}\nportal_tag=${tag}\nportal_health=${health}\n`;
 
 const ready = (v: string, problems: string) => `portal_ready=${v}\nportal_problems=${problems}\n`;
+const landing = (w: string) => `portal_landing=${w}\n`;
+const LANDING_OK = landing("ok");
 const live = status(SHA) + portal("enabled", "active", SHA, "healthy");
 
 // The five chat keys of `ad-ops status` (OB-149), in the order ad-ops-root prints them.
@@ -74,7 +79,7 @@ const MISSING_NOTICE = "prod-verify: portal_chat keys missing (ad-ops-root not r
 
 describe("prod-verify.sh portal readiness", () => {
   it("portal_ready=yes: exit 0, no notice", () => {
-    const r = run([SHA], live + ready("yes", "none") + QUIET);
+    const r = run([SHA], live + ready("yes", "none") + QUIET + LANDING_OK);
     expect(r.code).toBe(0);
     expect(r.err).not.toContain("portal");
     expect(r.err).not.toContain("chat");
@@ -249,7 +254,7 @@ describe("prod-verify.sh", () => {
 });
 
 describe("prod-verify.sh chat rule (OB-149 exit table)", () => {
-  const body = (c: string, ready_ = ready("yes", "none")) => live + ready_ + c;
+  const body = (c: string, ready_ = ready("yes", "none")) => live + ready_ + c + LANDING_OK;
   const NOTICE = /^prod-verify: portal_chat\S* /m;
 
   it.each([
@@ -380,5 +385,58 @@ describe("prod-verify.sh chat rule (OB-149 exit table)", () => {
     const r = run([SHA], status(SHA) + portal("disabled", "inactive", "none", "none") + chat("fake", "no_binary", "missing", "SQLITE_ERROR", "ok"));
     expect(r.code).toBe(0);
     expect(r.err).not.toMatch(NOTICE);
+  });
+});
+
+describe("prod-verify.sh landing rule (OB-215)", () => {
+  const body = (l = LANDING_OK) => live + ready("yes", "none") + QUIET + l;
+  const NOTICE_RE = /prod-verify: portal_landing/;
+
+  it("ok: exit 0 and quiet", () => {
+    const r = run([SHA], body());
+    expect(r.code).toBe(0);
+    expect(r.err).not.toMatch(NOTICE_RE);
+  });
+  it("a missing line (old ad-ops-root, the window before the reinstall): notice, exit 0, never a rollback", () => {
+    const r = run([SHA], body(""));
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("prod-verify: portal_landing missing (ad-ops-root not reinstalled yet); landing not checked");
+  });
+  it("unknown: notice, exit 0", () => {
+    const r = run([SHA], body(landing("unknown")));
+    expect(r.code).toBe(0);
+    expect(r.err).toMatch(NOTICE_RE);
+  });
+  it.each(["status_502", "status_307", "no_marker", "shared_cache"])("%s with a <want> that ships the landing: exit 1", (w) => {
+    const r = run([SHA], body(landing(w)));
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`prod-verify: portal_landing=${w} (the image serves /)`);
+  });
+  it.each(["status_307", "no_marker", "shared_cache"])("%s with a <want> that predates the landing: notice, exit 0", (w) => {
+    const r = run([SHA], body(landing(w)), 0, { STUB_GIT_LANDING: "absent" });
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(`prod-verify: portal_landing=${w} (${SHA} predates the landing check)`);
+  });
+  it("<want> unknown to the local repo: exit 5", () => {
+    const r = run([SHA], body(landing("no_marker")), 0, { STUB_GIT_COMMIT: "missing" });
+    expect(r.code).toBe(5);
+  });
+  it("git is not asked when the word is ok, missing or unknown", () => {
+    rmSync(gitLog, { force: true });
+    run([SHA], body());
+    run([SHA], body(""));
+    run([SHA], body(landing("unknown")));
+    expect(existsSync(gitLog)).toBe(false);
+  });
+  it("portal=not-enabled: the landing is not read", () => {
+    const r = run([SHA], status(SHA) + portal("disabled", "inactive", "none", "none") + landing("status_502"));
+    expect(r.code).toBe(0);
+    expect(r.err).not.toMatch(NOTICE_RE);
+  });
+  it("a failing word never hides an external readiness fault (exit 3 stays) but the image's exit 1 wins", () => {
+    const ext = run([SHA], live + ready("no", "SMTP_PASS") + QUIET + landing("ok"));
+    expect(ext.code).toBe(3);
+    const both = run([SHA], live + ready("yes", "none") + QUIET + landing("status_502"));
+    expect(both.code).toBe(1);
   });
 });

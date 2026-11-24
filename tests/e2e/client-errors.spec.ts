@@ -5,15 +5,15 @@
 // Modelled on seed.spec.ts; role/text locators, state waits only. Signed-in session (project `chromium`).
 import { expect, test } from "./support/test";
 import type { Page } from "@playwright/test";
+import { isErrorReport } from "./support/reports";
 
 const CRASH_HEADER = "x-ai-digest-e2e-crash";
 const FIXED_FIELDS = ["build", "digest", "kind", "name", "route"];
 
-const isReport = (url: string, method: string) => new URL(url).pathname === "/api/client-error" && method === "POST";
 
 async function crash(page: Page, mode: "server" | "client") {
   await page.setExtraHTTPHeaders({ [CRASH_HEADER]: mode });
-  const report = page.waitForResponse((r) => isReport(r.url(), r.request().method()));
+  const report = page.waitForResponse((r) => isErrorReport(r.request()));
   await page.goto("/");
   return report;
 }

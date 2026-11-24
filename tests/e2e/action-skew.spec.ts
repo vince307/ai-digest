@@ -6,8 +6,8 @@
 import { expect, test } from "./support/test";
 import type { Page } from "@playwright/test";
 import { SEED_ITEMS, SEED_SOURCES } from "./support/seed-constants";
+import { isErrorReport } from "./support/reports";
 
-const isReport = (url: string, method: string) => new URL(url).pathname === "/api/client-error" && method === "POST";
 
 async function skewActions(page: Page) {
   await page.route("**/*", async (route) => {
@@ -35,7 +35,7 @@ test("portal-client-errors: a skewed prompt save keeps the draft, asks for a ref
   await editor.fill(draft);
   const save = card.getByRole("button", { name: "Zapisz prompt" });
   await expect(save).toBeEnabled();
-  const report = page.waitForRequest((r) => isReport(r.url(), r.method()));
+  const report = page.waitForRequest((r) => isErrorReport(r));
   await save.click();
   await expect(card.getByText("Portal został zaktualizowany. Odśwież stronę, żeby kontynuować.")).toBeVisible();
   await expect(editor).toHaveValue(draft);
@@ -51,7 +51,7 @@ test("portal-client-errors: a skewed removal shows the refresh prompt inside the
   await skewActions(page);
   await row.getByRole("button", { name: "Usuń" }).click();
   const dialog = page.getByRole("alertdialog");
-  const report = page.waitForRequest((r) => isReport(r.url(), r.method()));
+  const report = page.waitForRequest((r) => isErrorReport(r));
   await dialog.getByRole("button", { name: "Usuń bezpowrotnie" }).click();
   await expect(dialog.getByText("Portal został zaktualizowany. Odśwież stronę, żeby kontynuować.")).toBeVisible();
   expect((await report).postDataJSON()).toMatchObject({ kind: "action_skew", route: "/sources" });
@@ -70,7 +70,7 @@ test("portal-client-errors: a 502 from the chat route shows the failure sentence
   const pane = page.getByRole("region", { name: "Rozmowa" });
   const question = pane.getByLabel("Twoje pytanie");
   await question.fill(`E2E 502 ${Date.now()}`);
-  const report = page.waitForRequest((r) => isReport(r.url(), r.method()));
+  const report = page.waitForRequest((r) => isErrorReport(r));
   await pane.getByRole("button", { name: "Wyślij" }).click();
   await expect(pane.getByText("Nie udało się dokończyć odpowiedzi.").first()).toBeVisible();
   expect((await report).postDataJSON()).toMatchObject({ kind: "stream", reason: "http_502" });
