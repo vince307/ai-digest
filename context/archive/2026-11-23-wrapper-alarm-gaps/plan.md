@@ -595,7 +595,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 2.8 [human] Owner accepts the DESIGN-GAP sentence FRIDAY_SENTENCE["recipients-ignored"]
+- [x] 2.8 [human] Owner accepts the DESIGN-GAP sentence FRIDAY_SENTENCE["recipients-ignored"] — decyzja właściciela 2026-11-24: akceptuję bez zmian
 - [x] 2.9 [reviewer] Markers never follow a symlink and hold only a word or an epoch; rejected_idx= carries positions only — 0942c1a (impl-review)
 
 ### Phase 3: Daily settings-store alarms (OB-219, OB-225, OB-226, OB-235, OB-238 daily half)
@@ -610,7 +610,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 3.6 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["settings-lost"]
+- [x] 3.6 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["settings-lost"] — decyzja właściciela 2026-11-24: akceptuję bez zmian
 - [x] 3.7 [reviewer] settings_fault= carries one validated word; no other header text reaches a run: line — 0942c1a (impl-review)
 
 ### Phase 4: Ops units and backup freshness (OB-220, OB-227, OB-228)
@@ -625,8 +625,8 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 4.6 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["systemctl-unknown"]
-- [ ] 4.7 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["backup-stamp"]
+- [x] 4.6 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["systemctl-unknown"] — decyzja właściciela 2026-11-24: akceptuję bez zmian
+- [x] 4.7 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["backup-stamp"] — decyzja właściciela 2026-11-24: akceptuję bez zmian
 
 ### Phase 5: Runbook, guides and the seam sweep (OB-214 step, OB-243 docs)
 
@@ -639,6 +639,6 @@ From the plan review (`reviews/plan-review.md`):
 
 - [x] 5.3 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–4; no address, host or tailnet name — 0942c1a (impl-review)
 - [x] 5.4 [reviewer] (CI at ship) ci-local image job green with scripts/image-smoke.sh PASS lines and ops-check shellcheck clean ending ALL PASSED — CI ci-local@a73a536
-- [ ] 5.5 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw
+- [x] 5.5 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw — 2026-11-24: zrobione (deploy/ przeinstalowany; ssh ad-ops runs 04:01Z: run: mode=daily backup_ok=1h, portal_errors=0, alert=no)
 - [ ] 5.6 [human] Post-ship: first daily after the reinstall shows run: mode=daily backup_ok=<N>h (N < 30) and alert=no; Friday 2026-11-27 run: mode=friday alert= without recipients-ignored
-- [ ] 5.7 [human] Owner accepts the alarm policy: alarm vs advisory tokens, bounds 72 h / 1800 s / 30 h, settings-lost escalating via settings-store-since
+- [x] 5.7 [human] Owner accepts the alarm policy: alarm vs advisory tokens, bounds 72 h / 1800 s / 30 h, settings-lost escalating via settings-store-since — decyzja właściciela 2026-11-24: akceptuję bez zmian

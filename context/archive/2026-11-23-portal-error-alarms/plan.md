@@ -756,7 +756,7 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Manual
 
-- [ ] 4.5 [human] Owner accepts the DESIGN-GAP landing boundary sentence with the reused title, link and button
+- [x] 4.5 [human] Owner accepts the DESIGN-GAP landing boundary sentence with the reused title, link and button — decyzja właściciela 2026-11-24: akceptuję bez zmian
 - [x] 4.6 [visual] Landing error page, dark and light, 1280 and 400 px (local uncommitted throw, reverted) — reviews/visual-review.md
 - [x] 4.7 [visual] Share composer skew notice, dark and light, 1280 and 400 px, draft kept — reviews/visual-review.md
 - [x] 4.8 [visual] Removal dialog unavailable sentence, dark and light, 1280 and 400 px (local uncommitted stub, reverted) — reviews/visual-review.md
@@ -776,11 +776,11 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Manual
 
-- [ ] 5.9 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["portal-errors"]
-- [ ] 5.10 [human] Owner accepts the alarm policy: daily advisory, 24 h, thresholds 3 / 5 / 3 / 1, anon never counted
+- [x] 5.9 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["portal-errors"] — decyzja właściciela 2026-11-24: akceptuję bez zmian
+- [x] 5.10 [human] Owner accepts the alarm policy: daily advisory, 24 h, thresholds 3 / 5 / 3 / 1, anon never counted — decyzja właściciela 2026-11-24: akceptuję bez zmian
 - [x] 5.11 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–5; no address, host or tailnet name — 7f8cfd5 (impl-review)
 - [x] 5.12 [reviewer] (CI at ship) ci-local image job built with the build arg green with image-smoke PASS lines (reporter, build id, client bundle build id, usage track) and ops-check shellcheck clean ending ALL PASSED — CI ci-local@c091742
-- [ ] 5.13 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw
+- [x] 5.13 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw — 2026-11-24: zrobione (deploy/ przeinstalowany; ssh ad-ops runs 04:01Z: run: mode=daily backup_ok=1h, portal_errors=0, alert=no)
 - [ ] 5.14 [human] Post-ship: first portal: start build=<12 hex> matching app_tag and first tag=/build= on an error line, with ISO times in ssh ad-ops runs
 - [ ] 5.15 [human] Post-ship: first real client_error kind=window_error line and first run: mode=daily portal_errors= line
 
