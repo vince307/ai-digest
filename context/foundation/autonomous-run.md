@@ -3,7 +3,7 @@ title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
 skill_version: 6
 created: 2026-11-07
-updated: 2026-11-23
+updated: 2026-11-24
 env: context/foundation/autonomous-run.env
 ---
 
@@ -78,7 +78,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 |---|---|
 | CI | local, on the maintainer's Mac: `scripts/ci-local.sh <sha>` runs jobs `gate`, `ops-check`, `image` in Docker on that commit's tree and posts the commit status `ci-local`. Workflows `CI` and `Image` are `workflow_dispatch`-only (the Actions minutes pool is shared with CoiledSpring); runbook `deploy/README.md` § 11 |
 | CI workflow that decides "red main" (`CI_WORKFLOW`) | `CI` (the workflow's `name:`); inert while `CI_STATUS_CONTEXT` is set |
-| Jobs that must be green on the merge sha (`CI_JOBS`) | `gate ops-check image` |
+| Jobs that must be green on the merge sha (`CI_JOBS`) | `gate ops-check image e2e` |
 | CI reported through commit statuses (`CI_STATUS_CONTEXT`) | `ci-local` |
 | Run CI on a sha (`CI_RUN_CMD`, `{sha}`) | `scripts/ci-local.sh {sha}` |
 | CI logs (`CI_LOG_CMD`, `{sha}`, `{job}`) | `scripts/ci-local.sh --log {sha} {job}` — `{sha}` is always the full 40-hex sha: a short sha prints usage and exits 0, so a plan row citing it proves nothing (run 2026-11-11-s05-s08-s06) |
@@ -150,7 +150,7 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 
 | | |
 |---|---|
-| E2E | `on` — `/10x-e2e-setup` 2026-11-13: Playwright 1.65.0, seed `tests/e2e/seed.spec.ts` (`portal-shell-renders`), facts in `context/foundation/test-stack.md` § E2E; not yet a `scripts/ci-local.sh` job (follow-up for the next run) |
+| E2E | `on` — `/10x-e2e-setup` 2026-11-13: Playwright 1.65.0, seed `tests/e2e/seed.spec.ts` (`portal-shell-renders`), facts in `context/foundation/test-stack.md` § E2E; the `anon` project (with `engine-seed` and `setup`) runs in the `scripts/ci-local.sh` job `e2e` since #115 (2026-11-24, ~2–2.5 min, node:<.nvmrc>-bookworm); the full suite in the container is follow-up F1 of `landing-gates` (`stream-reports.spec.ts`) |
 | Hooks | PostToolUse `Write\|Edit`: `lint-edited-file.sh`, `related-tests.sh`; Stop: `end-of-turn.sh` (`.claude/settings.json`) |
 | Test plan | `context/foundation/test-plan.md` present |
 | Closing audit default (`RUN_AUDIT`) | `static` |
@@ -204,3 +204,4 @@ Refresh `2026-11-15`, on branch `docs/autonomous-run-refresh-2026-11-15` (the ow
 - `validate-rule-files.sh`: PASS (21 files, 224 paths).
 - `baseline.sh`: `Baseline on docs/autonomous-run-refresh-2026-11-15 at c87e54b: lint OK; typecheck OK; unit OK 80 passed; build OK; smoke OK; e2e OK 25 passed` (80 test files, 1743 tests).
 - Deliberate breaks not repeated: only the `PROD_VERIFY_CMD` comment changed in the env, and the four scripts do not read it.
+- 2026-11-24 (run 2026-11-23-audit-fixes-2, Step 5b): `CI_JOBS` gains `e2e` (§ 5 and env) after `landing-gates` (#115) added the `scripts/ci-local.sh` job `e2e` (Playwright `anon` project); § 11 E2E sentence updated. ci-status reads only `CI_STATUS_CONTEXT`, so the gate behaviour is unchanged.
