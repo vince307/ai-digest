@@ -714,7 +714,7 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Manual
 
-- [ ] 1.7 [reviewer] impl-review image built without the arg: image-smoke all PASS incl. reporter and build id none; aa58b2d image FAILs the reporter line
+- [x] 1.7 [reviewer] impl-review image built without the arg: image-smoke all PASS incl. reporter and build id none; aa58b2d image FAILs the reporter line — 7f8cfd5 (impl-review)
 
 ### Phase 2: Server channel and lines (OB-236 lines, OB-237, OB-230, server half of OB-234/239/240)
 
@@ -729,7 +729,7 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Manual
 
-- [ ] 2.7 [reviewer] Every new word chosen on the server; no request text reaches a line; refusal lines bounded by the window cap
+- [x] 2.7 [reviewer] Every new word chosen on the server; no request text reaches a line; refusal lines bounded by the window cap — 7f8cfd5 (impl-review)
 
 ### Phase 3: Client reporter and streams (OB-233, OB-234, OB-239, OB-240, F3, OB-236 client)
 
@@ -743,7 +743,7 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Manual
 
-- [ ] 3.6 [reviewer] No report carries a message, query string or user text; build is the inlined constant only
+- [x] 3.6 [reviewer] No report carries a message, query string or user text; build is the inlined constant only — 7f8cfd5 (impl-review)
 
 ### Phase 4: Views — share notice, removal sentence, landing boundary (OB-246, OB-212)
 
@@ -778,7 +778,7 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 - [ ] 5.9 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["portal-errors"]
 - [ ] 5.10 [human] Owner accepts the alarm policy: daily advisory, 24 h, thresholds 3 / 5 / 3 / 1, anon never counted
-- [ ] 5.11 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–5; no address, host or tailnet name
+- [x] 5.11 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–5; no address, host or tailnet name — 7f8cfd5 (impl-review)
 - [ ] 5.12 [reviewer] (CI at ship) ci-local image job built with the build arg green with image-smoke PASS lines (reporter, build id, client bundle build id, usage track) and ops-check shellcheck clean ending ALL PASSED
 - [ ] 5.13 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw
 - [ ] 5.14 [human] Post-ship: first portal: start build=<12 hex> matching app_tag and first tag=/build= on an error line, with ISO times in ssh ad-ops runs
@@ -794,4 +794,4 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 
 #### Manual
 
-- [ ] 6.4 [reviewer] Specs import from support/test.ts, reach no internet, assert visible text and fixed report words, keep every existing selector
+- [x] 6.4 [reviewer] Specs import from support/test.ts, reach no internet, assert visible text and fixed report words, keep every existing selector — 7f8cfd5 (impl-review)
