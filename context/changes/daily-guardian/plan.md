@@ -647,11 +647,11 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Automated
 
-- [x] 4.1 Harness rows: portal-errors-unknown-since written, kept, removed; check alarms over 48 h
-- [x] 4.2 Harness rows: deploy=unknown gives deploy-unknown; older still older-image
-- [x] 4.3 Check end line alert=no / alert=yes reasons= matching CHECK_REASONS_LINE_RE; none on lock busy
-- [x] 4.4 run-notify-failure: check intro gains Powody: <list>. only with the line, also from the dropped head
-- [x] 4.5 Deliberate breaks (deploy unknown return, alert=no branch, regex anchor) red then restored; import guard; gate baseline + delta; E2E skipped
+- [x] 4.1 Harness rows: portal-errors-unknown-since written, kept, removed; check alarms over 48 h — 26875bc
+- [x] 4.2 Harness rows: deploy=unknown gives deploy-unknown; older still older-image — 26875bc
+- [x] 4.3 Check end line alert=no / alert=yes reasons= matching CHECK_REASONS_LINE_RE; none on lock busy — 26875bc
+- [x] 4.4 run-notify-failure: check intro gains Powody: <list>. only with the line, also from the dropped head — 26875bc
+- [x] 4.5 Deliberate breaks (deploy unknown return, alert=no branch, regex anchor) red then restored; import guard; gate baseline + delta; E2E skipped — 26875bc
 
 #### Manual
 
