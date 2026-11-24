@@ -32,7 +32,7 @@ the timer lines, stamp ages and about three runs per mode.
 | Landing `unknown` while ready=yes | alarm `portal-landing` | Empty ≠ clean | Plan |
 | One landing JS | byte-equality seam test | One literal, two readers | Research |
 | Check reasons in mail | `run: mode=check alert= reasons=` + „Powody: <lista>.” | No 16-entry sentence map | Research |
-| `systemctl-unknown` sentence | widened (against accepted copy) | Old text names only two units | Plan (`[human]`) |
+| `systemctl-unknown` sentence | kept as accepted; widening only proposed | Run contract keeps accepted copy (plan review F3) | Plan review (`[human]`) |
 | Symlink-safe stamps (F4) | remove link, refuse directory, plain `mv -f` | BSD `mv` lacks `-T`; harness runs on macOS | Plan |
 | Streak / deploy | `portal-errors-unknown` at 48 h, `deploy-unknown` alarm | Mirrors `settings-store-repeat` | Research |
 | Check timeout | `TimeoutStartSec=11min` (595 s sum) | Landing exec adds 15 s to 580 s | Research |

@@ -79,8 +79,9 @@ From `research.md` (commit `681a993`), re-read by symbol at `68796af`:
 - The `session_check|login_link|login_confirm|logout db error` count, the cookie-presence caller class, `client_error=refused`
   and OOM reads go to `fix:portal-error-counting` (theme B).
 - No change to the existing advisory set, the thresholds 3 / 5 / 3 / 1 or the bounds 72 h / 1800 s / 30 h; no change to
-  the `INTRO`, `ADVISORY_INTRO`, `FRIDAY_SENTENCE` texts or any existing `ADVISORY_SENTENCE` except `systemctl-unknown`
-  (decision below, `[human]` row).
+  the `INTRO`, `ADVISORY_INTRO`, `FRIDAY_SENTENCE` texts or any existing `ADVISORY_SENTENCE`, `systemctl-unknown`
+  included: its accepted 2026-11-24 text stays verbatim (run contract „accepted copy stays unchanged”); the widened
+  text is only a proposal in `[human]` row 1.10 (plan review F3).
 - `QUIET_WINDOWS` values stay (the `run-active` marker already pauses chat during the check); only its comment changes.
 - No edit of `scripts/prod-verify.sh` logic (`predates` is already a notice there; a test row proves it); no
   `src/core/status/schedule.ts` change; no migration on any track; no UI or route change (no E2E in any phase gate).
@@ -102,9 +103,11 @@ phase and reaches the server only by the post-ship reinstall (runbook § 15).
 - **Ordering in `mode_check`**: `if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi` moves after
   `portal_line` (the last systemctl reader). In `mode_daily` the helper's flag maps to `add_reason systemctl-unknown`
   once, just before the alert line (the existing backup branch stops calling `add_reason` itself).
-- **Helper contract**: `unit_enabled <unit>` prints the first line of `systemctl is-enabled` when it is a plain word
-  (`^[a-z-]{1,32}$`), `unknown` when nothing was printed (and sets `SYSTEMCTL_UNKNOWN=yes`), else `other` — the
-  wrapper twin of `ad-ops-root` `unit_word`. A reader that sees `unknown` prints its line with `unknown` and never
+- **Helper contract**: `unit_enabled <unit>` sets the global `UNIT_EN` (no stdout) to the first line of
+  `systemctl is-enabled` when it is a plain word (`^[a-z-]{1,32}$`), `unknown` when nothing was printed (and then sets
+  `SYSTEMCTL_UNKNOWN=yes`), else `other` — the wrapper twin of `ad-ops-root` `unit_word`. It is **never called inside
+  `$( … )`**: a command substitution is a subshell and would lose the `SYSTEMCTL_UNKNOWN` flag (plan review F2); callers
+  read `UNIT_EN` after the call. A reader that sees `unknown` prints its line with `unknown` and never
   fails for the unit itself (no `daily-timer` / `portal` / `portal-after-setup` on an empty answer).
 - **Symlink-safe stamp writes (F4, portable)**: before the rename, a symlink at the target is removed (`rm -f`, never
   followed) and a real directory at the target is a failed write; then plain `mv -f`. Applies to `write_stamp`, the
@@ -126,7 +129,11 @@ phase and reaches the server only by the post-ship reinstall (runbook § 15).
 - **Check budget**: 580 s + landing `timeout 15` = 595 s; `ai-digest-check.service` `TimeoutStartSec=11min` (660 s);
   the `mode_check` comment states the new sum.
 - **Reasons line**: `run: mode=check alert=yes reasons=<list>` when `RUN_REASONS` is non-empty, else
-  `run: mode=check alert=no`, printed after the `check-sent` branch and before `finish`. `CHECK_REASONS_LINE_RE` =
+  `run: mode=check alert=no`, printed after the `check-sent` branch and before `finish`. A failing `check-sent` /
+  `check-sent-previous` step (`LAST_RC != 0`: week not built, not sent, uncertain, or exit 2) raises `WORST` without any
+  `check_fail` today, so it first adds the token `<step name>-exit<rc>` (`check-sent-exit1`, `check-sent-previous-exit1`,
+  `…-exit2`; the daily `"$name-exit$rc"` pattern) through `check_fail`; hence `alert=no` is printed only when the check
+  exits 0, and the most important check alarm (digest not sent) is named in „Powody:” (plan review F1). `CHECK_REASONS_LINE_RE` =
   `^run: mode=check alert=(?:yes|no)(?: reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*))?$` (same token grammar as
   `FRIDAY_REASONS_LINE_RE`). A `die` (lock busy, exit 3) prints no reasons line; the mail keeps the plain intro.
 - **Streak stamp**: daily `portal_errors_line` writes `portal-errors-unknown-since` (via `write_stamp`, only when absent
@@ -145,8 +152,8 @@ Full e2e in phase gate: no
 
 ### Overview
 
-**Engine image affected: yes** (`run-notify-failure.ts`: `stamp-failed` advisory + sentence, widened
-`systemctl-unknown` sentence); **`deploy/` affected: yes** (`ai-digest-run.sh`).
+**Engine image affected: yes** (`run-notify-failure.ts`: `stamp-failed` advisory + sentence; the `systemctl-unknown`
+sentence stays as accepted); **`deploy/` affected: yes** (`ai-digest-run.sh`).
 
 ### Changes Required:
 
@@ -173,6 +180,12 @@ case). Daily/check map the flag once
 **Contract**: as in Critical Implementation Details (`stamp=failed name=<basename>`, `stamp-failed` once, portable
 symlink-safe rename).
 
+Follow-up `2026-11-15-portal-audit-fixes` F3 fires here (its trigger is „the next edit of `record_run`”, and this
+phase edits `record_run`'s `last-record-failed` write; a daily check also makes lock waits daily): `record_run` names
+its container `ai-digest-run-record-$MODE` in both `docker rm -f` calls and the `docker run --name`; the harness
+`REC_NAME` constant and the `record` line finder follow, plus one row that a check and a daily run use different names
+(plan review F5).
+
 #### 3. Timer lines under `mode=` (OB-250 line half)
 
 **File**: `deploy/systemd/ai-digest-run.sh` `timer_line` (+ tests asserting `run: timer=`)
@@ -189,30 +202,33 @@ old text are tests and the runbook only (`research.md` § 8); the runbook follow
 
 **Contract**: `stamp-failed` advisory. `// DESIGN-GAP` sentences:
 `ADVISORY_SENTENCE["stamp-failed"]` = „Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`) — pełny
-dysk albo system plików tylko do odczytu; kolejne alarmy mogą milczeć.”;
-`ADVISORY_SENTENCE["systemctl-unknown"]` (replaces the accepted text) = „systemctl nie odpowiedział o stanie timera lub
-jednostki (linia z `unknown`) — stan timerów, portalu, kopii albo ręcznego przebiegu nieznany.”
+dysk albo system plików tylko do odczytu; kolejne alarmy mogą milczeć.”.
+`ADVISORY_SENTENCE["systemctl-unknown"]` is **not edited** (accepted copy, run contract). A dead bus empties every
+`systemctl` read at once, so the backup-timer read the accepted sentence names is empty too and the sentence stays true;
+the widened wording („systemctl nie odpowiedział o stanie timera lub jednostki (linia z `unknown`) — stan timerów,
+portalu, kopii albo ręcznego przebiegu nieznany.”) is a proposal only, applied by a later change if the owner accepts
+row 1.10.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
 - New harness rows red first, green after: empty `is-enabled` for the portal unit → `portal=unknown`, reason `systemctl-unknown` (check) and no `portal`/`portal-after-setup`; empty for `ai-digest-daily.timer` → `timer=… enabled=unknown`, `systemctl-unknown`, no `daily-timer`; empty for the portal unit in daily → advisory `systemctl-unknown`, stamp still written; two empty readers in one run → the token once; the existing row „two empty answers in one check name systemctl-unknown once” stays green
-- Stamp rows: a real directory at `settings-configured` → `run: mode=daily stamp=failed name=settings-configured`, advisory `stamp-failed`, `last-daily-ok` still written (a target-specific failure, because `STUB_MKTEMP_FAIL` would also fail the `last-daily-ok` writer); a symlink to a directory at `settings-configured`, `last-daily-ok`, `last-backup-ok` → the link replaced by a file, nothing written inside the linked directory
+- Stamp rows: a real directory at `settings-configured` → `run: mode=daily stamp=failed name=settings-configured`, advisory `stamp-failed`, `last-daily-ok` still written (a target-specific failure, because `STUB_MKTEMP_FAIL` would also fail the `last-daily-ok` writer); a symlink to a directory at `settings-configured`, `last-daily-ok`, `last-backup-ok` → the link replaced by a file, nothing written inside the linked directory; `record_run` container is `ai-digest-run-record-<mode>` (a daily and a check run use different names; portal-audit-fixes F3)
 - Timer line rows: every `run: timer=` assertion becomes `run: mode=<m> timer=`; a grep row: `grep -c 'run: timer=' deploy/systemd/ai-digest-run.sh` = 0
-- `run-notify-failure.test.ts`: the bash advisory set equals `ADVISORY_REASONS` (with `stamp-failed`); an advisory daily mail for `stamp-failed` and for `systemctl-unknown` carries the new sentences
+- `run-notify-failure.test.ts`: the bash advisory set equals `ADVISORY_REASONS` (with `stamp-failed`); an advisory daily mail for `stamp-failed` carries its new sentence and one for `systemctl-unknown` still carries the accepted 2026-11-24 sentence byte for byte
 - Deliberate breaks, each red then restored: (a) `unit_enabled` returns `""` instead of `unknown` → the portal-unit row red; (b) `write_stamp` drops the `stamp=failed` echo → stamp row red; (c) the symlink removal dropped → the linked-directory row red on Linux CI and on macOS (BSD `mv -f` onto a link to a directory also moves into it). Meta-check: (c) the row inspects the linked directory's contents, not only the target's type, so it proves no write went through the link
-- Import guard: `grep -rlE "from ['\"](\.\./)+deploy/" src/core src/lib | grep -v '\.test\.ts$'` lists only `src/core/manual/status.ts`; `git diff --stat main -- Dockerfile .dockerignore` empty
+- Import guard (tests included: `next build` in the image type-checks every `.ts` under `src`, which is why the `Dockerfile` copies `deploy/engine-line-fixtures.ts` for two `src/core` tests): `grep -rhoE "from ['\"](\.\./)+deploy/[^'\"]+" src | sed -E 's#.*deploy/##' | sort -u` prints exactly `engine-line-fixtures` and `manual-fixtures`; `git diff --stat main -- Dockerfile .dockerignore` empty (a new `deploy/` module imported from `src` needs its `Dockerfile` copy and `.dockerignore` exception in the same phase)
 - Gate: lint, typecheck, Vitest = baseline 201 files / 3660 tests + delta (sandbox disabled), build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`)
 
 #### Manual Verification:
 
 - [human] Owner accepts the class of `stamp-failed`: advisory in the daily run (the stamp still says the engine ran), an alarm reason in the Friday run and the check
 - [human] Owner accepts the DESIGN-GAP sentence `ADVISORY_SENTENCE["stamp-failed"]` („Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`) — pełny dysk albo system plików tylko do odczytu; kolejne alarmy mogą milczeć.”)
-- [human] Owner accepts the widened `ADVISORY_SENTENCE["systemctl-unknown"]` („systemctl nie odpowiedział o stanie timera lub jednostki (linia z `unknown`) — stan timerów, portalu, kopii albo ręcznego przebiegu nieznany.”), which replaces a sentence accepted 2026-11-24 (decided against accepted copy: the old text names only the backup timer and the manual path unit)
+- [human] Owner decides whether to widen `ADVISORY_SENTENCE["systemctl-unknown"]` to the proposal („systemctl nie odpowiedział o stanie timera lub jednostki (linia z `unknown`) — stan timerów, portalu, kopii albo ręcznego przebiegu nieznany.”); this change keeps the accepted 2026-11-24 text (it names only the backup timer and the manual path unit); a yes is applied by a later change
 
-**Implementation Note**: phase commit only on the local gate. Rollback: a previous image mails the old
-`systemctl-unknown` text and no sentence for `stamp-failed` (subject still lists the token): acceptable.
+**Implementation Note**: phase commit only on the local gate. Rollback: a previous image mails no sentence for
+`stamp-failed` (subject still lists the token): acceptable.
 
 ---
 
@@ -399,7 +415,7 @@ line has tokens, the intro gains `// DESIGN-GAP` „Powody: <tokens joined by �
 
 - Harness rows red first: daily with a failing `journalctl` (portal enabled) → `portal_errors=unknown` and the stamp written once (second night keeps the first epoch); a counted night removes it; portal not enabled → stamp untouched; check with the stamp 49 h old → `run: mode=check portal_errors_unknown_since=49h stale` and `portal-errors-unknown`, 47 h → no reason; no stamp → no line
 - `deploy-history` missing or without a valid line → `deploy=unknown` and `deploy-unknown`; `older` still `older-image`
-- Check end lines: no reason → `run: mode=check alert=no`, exit 0; reasons → `run: mode=check alert=yes reasons=<list>` matching `CHECK_REASONS_LINE_RE` (the test imports the regex), exit ≥ 1; lock busy → no reasons line
+- Check end lines: no reason → `run: mode=check alert=no`, exit 0; reasons → `run: mode=check alert=yes reasons=<list>` matching `CHECK_REASONS_LINE_RE` (the test imports the regex), exit ≥ 1; `check-sent` rc 1 with every liveness read clean → `alert=yes reasons=check-sent-exit1`, exit 1 (never `alert=no` with a non-zero exit); weekday 2 with `check-sent --previous` rc 1 → `reasons=check-sent-previous-exit1` next to the `missed:` line; lock busy → no reasons line
 - `run-notify-failure.test.ts`: a check journal with the reasons line → intro ends „Powody: daily-stamp, portal.”; without the line → intro unchanged; a reasons line in the dropped head (> 500 lines) is still read (`HEAD_LINES`)
 - Deliberate breaks: (a) `deploy_line` returns 0 for `unknown` again → `deploy-unknown` row red; (b) drop the `alert=no` branch → the „no reason” row red; (c) `CHECK_REASONS_LINE_RE` without `$` anchor → the regex row with trailing text red. Meta-check: (a) the row seeds a real `deploy-history` file with a malformed line, so it proves the parser path, not a missing file only; import guard and `Dockerfile` unchanged (as Phase 1); gate: lint, typecheck, Vitest = baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`)
 
@@ -451,7 +467,8 @@ timer=`, the reasons line, advisory set + `guardian-timer`, `stamp-failed`, chec
 reinstall `systemctl list-timers 'ai-digest-*'` shows the check daily”). `AGENTS.md`: `ssh ad-ops runs` tails, the new
 `ssh ad-ops status` keys, `portal_landing=` words, the check's daily cadence. Follow-ups file: wrapper-alarm-gaps F4
 closed (portable form), portal-login-readiness OB-50 closed by OB-250, portal-audit-fixes F4 met, landing-gates F10
-closed, backup-keys / check-intro met, OB-258 `db error` count + caller class and the OOM read carried to
+closed, backup-keys / check-intro met, portal-audit-fixes F3 closed (record container per mode, Phase 1),
+engine-store-faults OB-221 escalation met (`settings-store-since` / `settings-store-repeat` already exist), OB-258 `db error` count + caller class and the OOM read carried to
 `fix:portal-error-counting` (each with `Trigger:`).
 
 ### Success Criteria:
@@ -527,6 +544,14 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 - The prerendered `landing.html` stays a build artefact; if the landing becomes dynamic, `image-smoke.sh` fails first.
 - Lock: a manual run started just before 08:55 can hold the lock ≤ 300 s past 09:15, exactly the check's `lock 300`
   (research § 2); unchanged invariant `MANUAL_WINDOW_FETCH ≥ 25 min − 300 s`.
+- (plan review F6) A Friday `stamp-failed` (the `recipients-configured` write in `friday_alerts`) has no
+  `FRIDAY_SENTENCE`; `runNotifyFailure` filters Friday tokens through that map, so the mail shows only the subject token.
+  Accepted (a Friday stamp write is rare and the journal line names it); a sentence would be a new `[human]` copy row.
+- (plan review F6) The kept `missed:` text says „after the Friday slot”, which reads oddly on a routine daily Mon–Thu
+  check; text kept (consumers are tests and the runbook), only the rc 0 line changes. Under R1 a missed week alarms every
+  morning Mon–Thu (row 2.6).
+- (plan review F7) `scripts/prod-deploy-local.sh` refuses while `ai-digest-check.service` is active: with a daily check a
+  deploy is refused about 09:15–09:26 every day, not only Fridays. Harmless (retry later).
 
 ## Autonomous decisions
 
@@ -537,9 +562,10 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 - **`guardian-timer` advisory**, against audit (11-24) OB-247's „non-advisory”: a non-advisory daily reason withholds
   `last-daily-ok` and makes the next check raise a false `daily-stamp`. Would change: an owner wish for a third
   „alert but keep stamp” class. `[human]` row 2.7.
-- **`systemctl-unknown` sentence widened**, against the copy accepted 2026-11-24 (the contract keeps accepted copy): the
-  old sentence would misname the unit for the new readers. Would change: owner rejecting it → restore the old text and
-  accept a misleading mail, or a separate token per reader. `[human]` row 1.10.
+- **`systemctl-unknown` sentence kept as accepted** (plan review F3 overturned the plan's widening: the run contract
+  says accepted copy stays unchanged, and a dead bus empties the backup-timer read too, so the accepted text stays true,
+  only incomplete). The widened text is a proposal. Would change: the owner accepting row 1.10 → a later change applies
+  it.
 - **`stamp-failed` advisory in daily, alarm elsewhere**: same stamp reasoning as `guardian-timer`. `[human]` row 1.8.
 - **Landing `unknown` alarms when readiness is `yes`** (beyond research, which said `unknown` = no reason): „empty ≠
   clean” is this change's theme; with `ready=no` the `portal` reason already fires. Would change: flaky `/` fetches seen
@@ -556,6 +582,10 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 - **`portal-errors-unknown` bound 48 h**, **`deploy-unknown` an alarm**, **tails daily 40 / check 48**: proposals,
   classes as `[human]` rows 3.7, 4.6, 4.7. Would change: owner thresholds.
 - **`QUIET_WINDOWS` unchanged** (comment only). Would change: an owner wish for a predictable daily chat pause.
+- **Plan review (2026-11-24) kept** R1, `guardian-timer` advisory (against OB-247's non-advisory; rows 2.6, 2.7) and
+  daily check mails (row 2.6) — reasoned, not clearly wrong, each named by a `[human]` row; **overturned** only the
+  widened `systemctl-unknown` sentence (F3, run contract). Fixed in place: F1 check `alert=` vs exit, F2 helper subshell,
+  F4 import guard incl. tests, F5 portal-audit-fixes F3 included. Details: `reviews/plan-review.md`.
 - **Five phases, all `tdd`, all `Full e2e in phase gate: no`** (no rendered UI, no route). The `[reviewer]` image row
   sits in Phase 5 because impl-review builds the image once for the slice.
 
@@ -570,16 +600,16 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 - [ ] 1.1 Harness rows: empty is-enabled in every reader gives unknown and systemctl-unknown once, no unit verdict
 - [ ] 1.2 Stamp rows: stamp=failed line and stamp-failed; symlink and directory targets never written through
 - [ ] 1.3 Timer lines are run: mode=<m> timer=; no run: timer= left in the wrapper
-- [ ] 1.4 run-notify-failure: advisory parity with stamp-failed; new stamp-failed and systemctl-unknown sentences
+- [ ] 1.4 run-notify-failure: advisory parity with stamp-failed; new stamp-failed sentence; systemctl-unknown sentence unchanged
 - [ ] 1.5 Deliberate breaks (helper, stamp echo, symlink removal) red then restored, meta-check recorded
-- [ ] 1.6 Import guard: no new src/core import of deploy/; Dockerfile and .dockerignore unchanged
+- [ ] 1.6 Import guard: no new src import of deploy/ (tests included); Dockerfile and .dockerignore unchanged
 - [ ] 1.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
 
 - [ ] 1.8 [human] Owner accepts the class of stamp-failed (advisory daily, alarm Friday and check)
 - [ ] 1.9 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["stamp-failed"]
-- [ ] 1.10 [human] Owner accepts the widened ADVISORY_SENTENCE["systemctl-unknown"] replacing the accepted 2026-11-24 text
+- [ ] 1.10 [human] Owner decides whether to widen ADVISORY_SENTENCE["systemctl-unknown"] (accepted 2026-11-24 text kept in this change)
 
 ### Phase 2: Daily check timer and the daily guardian (OB-247, OB-258 readiness half)
 
