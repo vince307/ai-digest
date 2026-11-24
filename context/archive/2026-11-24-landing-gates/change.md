@@ -1,10 +1,10 @@
 ---
 change_id: landing-gates
 title: Bramki wizytówki — dokładny smoke, sprawdzenie / po deployu, Playwright anon w ci-local
-status: impl_reviewed
+status: archived
 created: 2026-11-24
 updated: 2026-11-24
-archived_at: null
+archived_at: 2026-11-24T03:44:47Z
 ---
 
 ## Notes
