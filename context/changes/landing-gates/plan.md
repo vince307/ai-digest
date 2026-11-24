@@ -321,7 +321,7 @@ stays.
 
 ## Phase 3: Degraded-state render tests (OB-226)
 
-Driver: tdd
+Driver: tdd → impl (the degraded branches already rendered in the page-level async components; only the props-only views were new, tests went red on the missing module, then the verbatim extraction was done as impl)
 Driver why: the props-only views do not exist yet, so each render test fails on its import first and the extraction makes it green with unchanged markup.
 Full e2e in phase gate: yes
 
@@ -708,10 +708,10 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 3.1 New render rows red on the missing view, green after the extraction; one ok row per view
-- [ ] 3.2 Deliberate breaks: 0 instead of „—”, unreadable store falling to the empty list — each red then restored, meta-check recorded
-- [ ] 3.3 No behaviour change: page diffs only move JSX; ui-literals green
-- [ ] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed
+- [x] 3.1 New render rows red on the missing view, green after the extraction; one ok row per view — SHA
+- [x] 3.2 Deliberate breaks: 0 instead of „—”, unreadable store falling to the empty list — each red then restored, meta-check recorded — SHA
+- [x] 3.3 No behaviour change: page diffs only move JSX; ui-literals green — SHA
+- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed — SHA
 
 #### Manual
 
