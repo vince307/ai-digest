@@ -31,6 +31,25 @@ describe("performStop", () => {
     expect(abort.signal.aborted).toBe(true);
   });
 
+  it("still aborts when the report rethrows Next control flow (a redirect after the session expired)", async () => {
+    const redirect = new Error("NEXT_REDIRECT");
+    const abort = new AbortController();
+    await expect(
+      performStop({
+        abort,
+        turnId: "t1",
+        stopping: { current: false },
+        stopAction: async () => {
+          throw redirect;
+        },
+        report: () => {
+          throw redirect;
+        },
+      }),
+    ).rejects.toBe(redirect);
+    expect(abort.signal.aborted).toBe(true);
+  });
+
   it("without a turn id sets the flag and aborts without calling the action", async () => {
     const stopAction = vi.fn(async () => {});
     const stopping = { current: false };

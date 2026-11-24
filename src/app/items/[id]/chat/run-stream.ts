@@ -1,5 +1,5 @@
 // The one SSE read loop of the chat, the share generation and the settings preview. Client-safe: no src/core import.
-// A fault is a fixed word (`http_<n>`, `bad_frame`, `client`), reported once per stream; no frame text, HTTP body or
+// A fault is a fixed word (`http_<n>`, `bad_frame`, `client`, `network`, `cut`), reported once per stream; no frame text, HTTP body or
 // error message ever reaches a report.
 
 import { reportClientError, type ClientErrorInput } from "@/lib/client-error";

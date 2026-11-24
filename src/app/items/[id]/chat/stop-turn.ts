@@ -11,12 +11,16 @@ export interface StopArgs {
 
 export async function performStop({ abort, turnId, stopping, stopAction, report }: StopArgs): Promise<void> {
   stopping.current = true;
-  if (turnId) {
-    try {
-      await stopAction(turnId);
-    } catch (e) {
-      report(e);
+  try {
+    if (turnId) {
+      try {
+        await stopAction(turnId);
+      } catch (e) {
+        // `report` rethrows Next control flow (a redirect after the session expired); the abort below still runs.
+        report(e);
+      }
     }
+  } finally {
+    abort.abort();
   }
-  abort.abort();
 }

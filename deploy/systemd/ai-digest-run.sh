@@ -652,7 +652,7 @@ write_marker() {
 # `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
 # `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold). The counts are integers of
 # fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error`, owner `client_error`
-# minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`. Anon lines are never counted (public endpoint).
+# minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`. Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
 # Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but the four integers is printed.
 PORTAL_REQUEST_ERRORS_MAX=3
 PORTAL_CLIENT_OWNER_MAX=5
