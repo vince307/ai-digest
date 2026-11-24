@@ -708,7 +708,9 @@ write_marker() {
 # portal_errors_line (OB-232): the daily count of the portal's own error lines of the last 24 h, only when the portal unit is
 # enabled (a server without the portal prints nothing and reads nothing). One journal read bounded to 20 s: the wrapper runs
 # `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
-# `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold). The counts are integers of
+# `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold); it writes the streak stamp
+# `portal-errors-unknown-since` once (kept while the reads keep failing, removed by the first counted night), which the check
+# alarms on after 48 h (`portal-errors-unknown`), so an unreadable journal cannot stay clean for good. The counts are integers of
 # fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error`, owner `client_error`
 # minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`, owner `kind=thumb` (a mass thumbnail failure: visible as ` thumb=<n>` on the line, subtracted from client_owner, never in a threshold). Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
 # Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but the five integers is printed.
@@ -721,10 +723,13 @@ portal_errors_line() {
   unit_enabled ai-digest-portal.service
   [[ "$UNIT_EN" == enabled ]] || return 0
   out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
+  local since="$APP_DIR/portal-errors-unknown-since"
   if ((rc != 0)); then
     echo "run: mode=daily portal_errors=unknown"
+    if [[ ! -e "$since" || -L "$since" ]]; then write_stamp "$since"; fi
     return 0
   fi
+  rm -f "$since"
   req="$(printf '%s\n' "$out" | grep -cE '^portal: request_error ' || true)"
   own="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)' || true)"
   skew="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=action_skew .*caller=owner( |$)' || true)"
@@ -1218,7 +1223,8 @@ portal_ready() {
 
 # deploy_line: compares the image this run resolved with the newest sha the server ever deployed (the last valid line of
 # $APP_DIR/deploy-history, written by ad-deploy-root; a rollback appends nothing). Prints one line from fixed words and
-# 12-hex prefixes; returns non-zero only for `older` (production runs an image older than the newest deployed one).
+# 12-hex prefixes; returns 1 for `older` (production runs an image older than the newest deployed one) and 2 for `unknown`
+# (no valid line: the older-image protection must not switch itself off), 0 for `current`.
 deploy_line() {
   local newest=""
   if [[ -f "$APP_DIR/deploy-history" ]]; then
@@ -1227,7 +1233,7 @@ deploy_line() {
   fi
   if [[ ! "$newest" =~ ^[0-9a-f]{40}$ ]]; then
     echo "run: mode=check deploy=unknown"
-    return 0
+    return 2
   fi
   if [[ "$newest" == "$TAG" ]]; then
     echo "run: mode=check deploy=current app_tag=${TAG:0:12}"
@@ -1312,7 +1318,7 @@ manual_path_line() {
 # = 580 s, plus the landing `docker exec` (timeout 15) = 595 s; the image inspect/rm and systemctl calls fill the last
 # 65 s of the unit's TimeoutStartSec=11min (660 s); keep that sum when changing any number.
 mode_check() {
-  local wd backup_enabled
+  local wd backup_enabled deploy_rc=0
   PORTAL_LANDING=none
   PORTAL_READY=unknown
   PORTAL_ENGINE_DB=unknown
@@ -1329,7 +1335,12 @@ mode_check() {
   timer_line ai-digest-friday.timer || check_fail friday-timer
   stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || check_fail daily-stamp
   # One image runs the engine and the portal: the check alarms while production runs anything but the newest deployed sha.
-  deploy_line || check_fail older-image
+  deploy_line || deploy_rc=$?
+  case "$deploy_rc" in
+    0) ;;
+    1) check_fail older-image ;;
+    *) check_fail deploy-unknown ;;
+  esac
   # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
   unit_enabled ai-digest-backup.timer
   backup_enabled="$UNIT_EN"
@@ -1352,6 +1363,10 @@ mode_check() {
   if [[ -e "$APP_DIR/settings-store-since" || -L "$APP_DIR/settings-store-since" ]]; then
     stamp_line "$APP_DIR/settings-store-since" settings_store_since 72 0 || check_fail settings-store-repeat
   fi
+  # OB-252: the daily run could not read the portal journal since this stamp; 48 h of that is an alarm. No stamp, no line.
+  if [[ -e "$APP_DIR/portal-errors-unknown-since" || -L "$APP_DIR/portal-errors-unknown-since" ]]; then
+    stamp_line "$APP_DIR/portal-errors-unknown-since" portal_errors_unknown_since 48 0 || check_fail portal-errors-unknown
+  fi
   manual_path_line || check_fail manual-path
   portal_line || check_fail portal
   # After the last systemctl reader (portal_line included): every reader sets the flag, the token is named once.
@@ -1372,9 +1387,13 @@ mode_check() {
   record_failed_line || check_fail record-failed
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
-    5 | 6 | 7) step check-sent no no 120 check-sent ;;
+    5 | 6 | 7)
+      step check-sent no no 120 check-sent
+      if ((LAST_RC != 0)); then check_fail "check-sent-exit$LAST_RC"; fi
+      ;;
     *)
       step check-sent-previous no no 120 check-sent --previous
+      if ((LAST_RC != 0)); then check_fail "check-sent-previous-exit$LAST_RC"; fi
       if ((LAST_RC == 0)); then
         echo "run: mode=check previous=sent"
       elif ((LAST_RC == 1)); then
@@ -1384,6 +1403,13 @@ mode_check() {
   esac
   if [[ -n "$RUN_REASONS" && "$WORST" -lt 1 ]]; then
     WORST=1
+  fi
+  # The reasons line (src/core/run-notify-failure.ts CHECK_REASONS_LINE_RE) feeds „Powody:” of the check mail; a `die`
+  # (lock busy) never reaches it.
+  if [[ -n "$RUN_REASONS" ]]; then
+    echo "run: mode=check alert=yes reasons=$RUN_REASONS"
+  else
+    echo "run: mode=check alert=no"
   fi
   finish "$WORST"
 }

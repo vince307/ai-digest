@@ -4,7 +4,7 @@
 // what the previous image prints (no fault tail), `NEW_IMAGE_LINES` what the current one prints (` | Name CODE` last).
 // Not a test file (Vitest globs `*.test.ts`) and never imported by runtime code: the engine image ships no `deploy/`.
 // Line patterns and the advisory set live in src/core/run-notify-failure.ts (runtime); re-exported here for tests only.
-export { ADVISORY_REASONS, DAILY_ALERT_LINE_RE, FRIDAY_REASONS_LINE_RE } from "../src/core/run-notify-failure";
+export { ADVISORY_REASONS, CHECK_REASONS_LINE_RE, DAILY_ALERT_LINE_RE, FRIDAY_REASONS_LINE_RE } from "../src/core/run-notify-failure";
 // The previous wrapper's deny-list; the current one reads the word and alarms on anything but `ok|absent`.
 export const SUMMARISE_SETTINGS_ERE_PREVIOUS = "^summarise: .* settings=(too_new|unreadable)( |$)";
 export const SUMMARISE_SETTINGS_WORD_ERE = "^summarise: .* settings=([a-z_]{1,20})( |$)";

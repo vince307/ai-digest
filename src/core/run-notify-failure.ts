@@ -83,6 +83,8 @@ const FRIDAY_SENTENCE: Record<string, string> = {
 };
 const ADVISORY_INTRO = "Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.";
 
+/** The check's own end line (`run: mode=check alert=<yes|no>[ reasons=<list>]`), the only source of „Powody:” in the check mail. */
+export const CHECK_REASONS_LINE_RE = /^run: mode=check alert=(?:yes|no)(?: reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*))?$/;
 /** Tokens of the LAST line matching `re` (empty when none). */
 function lastTokens(lines: string[], re: RegExp): string[] {
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -159,6 +161,10 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
         subject = `AI Digest — ostrzeżenie: ${tokens.join(", ")} (dzienny run wykonany)`;
         intro = [ADVISORY_INTRO, ...tokens.map((t) => ADVISORY_SENTENCE[t]!)].join(" ");
       }
+    } else if (parsed.unit === "ai-digest-check.service") {
+      // DESIGN-GAP: the „Powody:” sentence is a proposal (daily-guardian 4.8); the accepted INTRO text stays unchanged.
+      const tokens = lastTokens(allLines, CHECK_REASONS_LINE_RE);
+      if (tokens.length > 0) intro = `${intro} Powody: ${tokens.join(", ")}.`;
     } else if (parsed.unit === "ai-digest-friday.service") {
       const known = lastTokens(allLines, FRIDAY_REASONS_LINE_RE).filter((t) => t in FRIDAY_SENTENCE);
       if (known.length > 0) intro = [intro, ...known.map((t) => FRIDAY_SENTENCE[t]!)].join(" ");
