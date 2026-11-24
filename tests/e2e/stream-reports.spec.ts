@@ -5,9 +5,11 @@
 import { expect, test } from "./support/test";
 import { SEED_ITEMS } from "./support/seed-constants";
 import { isErrorReport } from "./support/reports";
-
+import { clearChatPause } from "./support/chat-state";
 
 test("portal-error-alarms: a chat stream that ends without an end frame reports stream cut", async ({ page }) => {
+  // item-chat's limit case leaves the chat-wide pause in the shared root; a paused chat disables „Wyślij”.
+  clearChatPause();
   const frame = (event: string, data: object) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   await page.route("**/api/items/*/chat", (route) =>
     route.request().method() === "POST"

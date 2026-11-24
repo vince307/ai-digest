@@ -9,7 +9,7 @@
 # ops-check = image.yml job `ops-check` (shellcheck v0.11.0 on the shell files derived from the commit, actionlint on the
 # workflows, then the installer test in native ubuntu:24.04); image = the build + smoke of image.yml job `publish` and
 # deploy.yml job `build` (docker buildx build --platform linux/amd64 into ad-ci-app:<run>, then the commit's
-# scripts/image-smoke.sh) — never a push; e2e = Playwright `--project anon` (scripts/ci-local/e2e.sh: pnpm install,
+# scripts/image-smoke.sh) — never a push; e2e = the whole Playwright suite (scripts/ci-local/e2e.sh: pnpm install,
 # chromium with its system libraries, the project's own webServer build; ports 3102/3103 inside the container; no ci.yml
 # twin; about 2.5 min) in node:<.nvmrc>-bookworm. Limits (in-container `timeout`, exit 124 = a
 # job failure): gate 1350 s, e2e 900 s, installer test 900 s; shellcheck and the host-side image steps have none.
@@ -426,7 +426,7 @@ job_gate() {
   run_in "$runner" gate 1350
 }
 
-# Playwright `anon` project; the chromium download and the build are inside the 900 s (measured job time about 130-160 s).
+# whole Playwright suite; the chromium download and the build are inside the 900 s (measured job time about 4-5 min).
 job_e2e() {
   local image="node:$node_version-bookworm"
   ensure_image "$image"
