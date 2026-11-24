@@ -1,5 +1,4 @@
-// The one landing needle: the header's login link is read by the gate smoke, the image smoke (and, later, the ops
-// verify). A markup change must fail here, not in a production verify.
+// The one landing needle: the header's login link is read by the gate smoke, the image smoke and the ops status word. A markup change must fail here, not in a production verify.
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,6 +16,7 @@ describe("landing needle", () => {
   it.each([
     ["scripts/portal-local.sh", NEEDLE],
     ["scripts/image-smoke.sh", NEEDLE.replaceAll('"', '\\"')],
+    ["deploy/ops/ad-ops-root", NEEDLE],
   ])("is read by %s", (file, literal) => {
     expect(readFileSync(file, "utf8")).toContain(literal);
   });

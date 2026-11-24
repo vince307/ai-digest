@@ -25,6 +25,13 @@
 # Quiet: `disabled`+`no_token` (the owner's choice: a dark chat never fails a release), `ok`, `absent`, `DB_TOO_OLD`.
 # Any key missing (old ad-ops-root): one notice, chat not checked; `unknown` (old image), `reason=error`, `DB_TOO_NEW`
 # and any unlisted word of the three chat keys: a notice, exit unchanged.
+# Landing rule (OB-215, after the readiness rule): `portal_landing=` (what a visitor without a session gets at `/`) is
+# read too. A missing line (old ad-ops-root) or `unknown`: notice, exit unchanged; `ok`: quiet. A failing word
+# (`status_<n>|no_marker|shared_cache`) is the image's only when `<want>` ships the landing check, i.e. `git show
+# <want>:src/app/landing/landing-header.tsx` has `className="login" href="/login"` and `<want>:src/proxy.ts` has
+# `private, no-store` (PROD_VERIFY_GIT as above): present -> exit 1; absent (an image from before the Signal landing,
+# whose `/` is a redirect to /login) -> notice, exit unchanged; `<want>` not in the local repo -> exit 5. So the
+# verify of a rollback target or an old image can never read a false exit 1 from this word.
 # Exit 0 match; 1 mismatch, image absent, status failed on the server, or a readiness fault the image can cause or fix;
 # 2 usage; 3 external fault (portal.env, state dir, disk: fix by hand, no rollback); 4 ad-ops unreachable;
 # 5 cannot classify (the local repo does not know <want>: `git fetch`, then verify again; no rollback).
@@ -46,6 +53,16 @@ ROUTE_PATH="src/app/api/health/ready/route.ts"
 ships_ready_route() {
   "${GIT[@]}" -C "$repo_root" cat-file -e "$want^{commit}" >/dev/null 2>&1 || return 5
   "${GIT[@]}" -C "$repo_root" cat-file -e "$want:$ROUTE_PATH" >/dev/null 2>&1 && return 0
+  return 1
+}
+
+# ships_landing: 0 <want> ships the landing (header link and the proxy's cache header), 1 it does not, 5 cannot say.
+ships_landing() {
+  local header proxy
+  "${GIT[@]}" -C "$repo_root" cat-file -e "$want^{commit}" >/dev/null 2>&1 || return 5
+  header="$("${GIT[@]}" -C "$repo_root" show "$want:src/app/landing/landing-header.tsx" 2>/dev/null)" || return 1
+  proxy="$("${GIT[@]}" -C "$repo_root" show "$want:src/proxy.ts" 2>/dev/null)" || return 1
+  [[ "$header" == *'className="login" href="/login"'* && "$proxy" == *'private, no-store'* ]] && return 0
   return 1
 }
 
@@ -169,6 +186,26 @@ if [[ "$portal" == enabled ]]; then
       echo "prod-verify: external portal fault (portal.env, state dir, disk or chat configuration), no rollback" >&2
       exit 3
     fi
+  fi
+  p_landing="$(sed -n 's/^portal_landing=//p' <<<"$status" | tail -n 1)"
+  if [[ -z "$p_landing" ]]; then
+    echo "prod-verify: portal_landing missing (ad-ops-root not reinstalled yet); landing not checked" >&2
+  elif [[ "$p_landing" == ok ]]; then
+    :
+  elif [[ "$p_landing" =~ ^(no_marker|shared_cache|status_[0-9]{3})$ ]]; then
+    rc=0
+    ships_landing || rc=$?
+    if ((rc == 1)); then
+      echo "prod-verify: portal_landing=$p_landing ($want predates the landing check)" >&2
+    elif ((rc == 5)); then
+      echo "prod-verify: cannot tell whether $want ships the landing check (commit not in the local repo)" >&2
+      exit 5
+    else
+      echo "prod-verify: portal_landing=$p_landing (the image serves /)" >&2
+      exit 1
+    fi
+  else
+    echo "prod-verify: portal_landing=unknown (landing not checked)" >&2
   fi
 else
   echo "prod-verify: portal not enabled (portal=${portal:-missing})" >&2

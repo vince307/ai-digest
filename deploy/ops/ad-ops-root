@@ -244,9 +244,10 @@ portal_state() {
   echo "portal_active=$active"
   echo "portal_tag=$tag"
   local ready=unknown problems=unknown
-  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown
+  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown landing=unknown
   if [[ "$tag" != none ]]; then
     portal_ready
+    portal_landing
   fi
   if [[ "$ready" == unknown ]]; then
     chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown
@@ -259,6 +260,7 @@ portal_state() {
   echo "portal_chat_bin=$chat_bin"
   echo "portal_chat_db=$chat_db"
   echo "portal_share_db=$share_db"
+  echo "portal_landing=$landing"
 }
 
 # portal_ready: sets `ready` (yes|no|unknown|unsupported), `problems` (none|unknown|a comma list) and the five chat words in portal_state's scope. Fixed
@@ -313,6 +315,24 @@ portal_ready() {
     ready=unsupported
     problems=none
   fi
+}
+
+# portal_landing: sets `landing` (ok|no_marker|shared_cache|status_<n>|unknown) in portal_state's scope. The word is
+# computed inside the container by a fixed JS text (no interpolation, no cookie, loopback, `redirect: manual`):
+# 200 + Cache-Control tokens (`private` and `no-store` present, no `public`/`s-maxage`, any `max-age` is 0: Next serves
+# its own `private, no-cache, no-store, max-age=0, must-revalidate`) + the landing needle (the one literal also read by
+# scripts/portal-local.sh and scripts/image-smoke.sh, pinned by scripts/landing-needle.test.ts). Only the word leaves the
+# container; here it is re-validated, else `unknown` (a timeout, an exit != 0, no node, hostile stdout).
+portal_landing() {
+  # shellcheck disable=SC2016 # JavaScript, not shell
+  local landing_js='fetch("http://127.0.0.1:3000/",{redirect:"manual",signal:AbortSignal.timeout(10000)}).then(async r=>{let w;if(r.status!==200){w="status_"+r.status}else{const t=(r.headers.get("cache-control")||"").toLowerCase().split(",").map(x=>x.trim());const bad=t.some(x=>x==="public"||x.startsWith("s-maxage")||(x.startsWith("max-age")&&x!=="max-age=0"));if(!t.includes("private")||!t.includes("no-store")||bad){w="shared_cache"}else{w=(await r.text()).includes(`<a class="login" href="/login"><span>Zaloguj</span>`)?"ok":"no_marker"}}process.stdout.write(w)},()=>process.exit(1))'
+  local out="" word="" rc=0
+  out="$(run timeout 15 docker exec "$PORTAL_CONTAINER" node -e "$landing_js" 2>/dev/null)" || rc=$?
+  ((rc == 0)) || return 0
+  word="${out:0:64}"
+  word="${word%%$'\n'*}"
+  [[ "$word" =~ ^(ok|no_marker|shared_cache|unknown|status_[0-9]{3})$ ]] && landing="$word"
+  return 0
 }
 
 # unit_word <text>: the first line when it is a plain word (^[a-z-]{1,32}$), `unknown` when nothing was printed, else `other`.
