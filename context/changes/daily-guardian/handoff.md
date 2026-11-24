@@ -1,83 +1,59 @@
 # Handoff — `daily-guardian` (slice fix:daily-guardian)
 
-Written by the `/10x-plan-review daily-guardian` step of run `2026-11-24-audit-fixes-3`. Verdict PROCEED; `plan.md` was
-fixed in place (2 CRITICAL, 3 WARNING) and `change.md` is `plan_reviewed`. The next agent must not miss: `unit_enabled`
-sets a global `UNIT_EN` and is never called inside `$( … )` (the flag would be lost in the subshell), and the accepted
-`systemctl-unknown` mail sentence stays byte for byte (the widened text is only a `[human]` proposal).
+Written by the `/10x-tdd daily-guardian phase 1` step of run `2026-11-24-audit-fixes-3`. Phase 1 is committed (`9271d9c`),
+rows 1.1–1.7 ticked; 1.8–1.10 are `[human]`. The next agent must not miss: `unit_enabled` sets the globals `UNIT_EN` and
+`SYSTEMCTL_UNKNOWN` and is never called inside `$( … )`; in `mode_check` the `systemctl-unknown` token is now added after
+`portal_line`; the accepted `systemctl-unknown` mail sentence is unchanged.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/daily-guardian`, cut from `main` at `9368768` |
-| Commits | 4 on the branch after this step's commit (`681a993` identity, `68796af` research, `cca8733` plan, then `docs(daily-guardian): plan review`) |
+| Branch | `feat/daily-guardian` |
+| Commits | `9271d9c feat(daily-guardian): … (p1)` on top of `a4ce53c` (plan review); the handoff follows in a `docs(daily-guardian): handoff p1` commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 44 (`grep -c '^- \[ \]' plan.md`), 12 `[human]`, 4 `[reviewer]` |
-| Working tree | clean after the commit (four files staged by explicit path) |
+| `change.md` status | `plan_reviewed` (unchanged; the tdd skill's `implementing` flip was not applied, docs-only metadata, left for the orchestrator) |
+| Phases done | 1 of 5 (Driver `tdd`, no redirect) |
+| `## Progress` rows remaining | 37 (`grep -c '^- \[ \]' plan.md`) incl. 3 `[human]` of phase 1 |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/daily-guardian/reviews/plan-review.md` | review report (F1–F7, decisions, grounding, verdict line) |
-| `context/changes/daily-guardian/plan.md` | fixes: helper contract (F2), check reasons line incl. `<step>-exit<rc>` (F1), accepted `systemctl-unknown` text kept (F3, rows 1.4/1.10), import guard incl. tests (F4, row 1.6), `record_run` container per mode (F5), follow-up closures, Open Risks F6/F7, review decision bullet |
-| `context/changes/daily-guardian/plan-brief.md` | key-decision row for the `systemctl-unknown` sentence |
-| `context/changes/daily-guardian/change.md` | `status: plan_reviewed` |
-| `context/changes/daily-guardian/handoff.md` | this file |
+| `deploy/systemd/ai-digest-run.sh` | `unit_enabled`, `place_stamp`, `stamp_failed`, new `write_stamp`; `timer_line` prints `run: mode=$MODE timer=…`; readers `portal_line`, `portal_errors_line`, `manual_path_line`, daily/check backup reads use the helper; `record_run` container `ai-digest-run-record-$MODE`, symlink-safe `last-record-failed`; `stamp-failed` in `only_advisory_reasons` |
+| `deploy/systemd/ai-digest-run.test.ts` | describe „Phase 1 (daily-guardian)…” (10 rows) + one row in „ai-digest-run backup”; stub: `STUB_PORTAL_ENABLED` and `STUB_ENABLED` now honour set-but-empty, new `STUB_DAILY_ENABLED`; timer assertions `run: mode=check timer=`; `REC_NAME` per mode |
+| `src/core/run-notify-failure.ts` / `.test.ts` | `stamp-failed` in `ADVISORY_REASONS` + DESIGN-GAP sentence; two rows (stamp-failed mail, systemctl-unknown sentence byte for byte) |
+| `context/changes/daily-guardian/plan.md` | rows 1.1–1.7 ticked with `— 9271d9c` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/daily-guardian` |
-| Read by symbol: `ai-digest-run.sh` `step`, `mode_check`, `mode_daily`, `timer_line`, `portal_line`, `portal_errors_line`, `deploy_line`, `write_stamp`, `record_run`, `manual_path_line`, `only_advisory_reasons`; `ad-ops-root` `portal_landing`, `unit_word`, `cmd_status`, `cmd_runs`; `run-notify-failure.ts` `ADVISORY_SENTENCE`, `FRIDAY_REASONS_LINE_RE` | plan claims hold except F1 (step failures set no `check_fail`) and F2 (subshell flag) |
-| `grep` for `unit_enabled`, `predates` (code), `CHECK_REASONS` | absent → `Driver: tdd` right for all five phases |
-| `units.test.ts` pins; grep `09:15` / `ai-digest-check` over `src scripts tests deploy` | only the timer pin, the `10min` pin, guards comment, prod-deploy-local refusal (F7) |
-| `ls .next/standalone/.next/server/app/landing.html` + needle grep | present, 1 match |
-| `grep -rhoE "from ['\"](\.\./)+deploy/[^'\"]+" src \| sed … \| sort -u` | `engine-line-fixtures`, `manual-fixtures` (new guard baseline) |
-| `.ci-local/ff1e3996878ec670ec5d288c496386bba96cd25d/{image,ops-check}.log` | `PASS: portal / renders the landing`, `PASS: notify-failure fails closed without SMTP configuration (exit 2, names SMTP_HOST)`, `PASS: systemd units installed and verified`, `ALL PASSED` each 1 hit |
-| Progress ↔ criteria | 7/3, 5/3, 6/2, 5/3, 5/5; 44 open rows |
-| Lint / typecheck / unit / build / smoke / e2e | not run: docs-only step (baseline on main 201 files / 3660 tests, e2e 113 — inherited, unverified) |
+| RED (first run, assertions) | `expected 'run: mode=check app_tag=0123456789abc…' to contain 'run: mode=check portal=unknown\n'`; `expected 'run: mode=daily alert=no' to be 'run: mode=daily alert=yes reasons=systemctl-unknown'`; `expected [ Array(6) ] to include 'stamp-failed'`; `expected 'DOCKER image inspect …' to contain 'TIMEOUT 2 docker rm -f ai-digest-run-…'`; 11 new rows red, 2 green |
+| GREEN | `vitest run deploy src/core/run-notify-failure.test.ts`: 12 files / 913 tests passed |
+| Break (a) `UNIT_EN=""` instead of `unknown` | red: the two check rows (portal unit, daily timer) |
+| Break (b) `stamp=failed` echo removed | red: the directory-at-`settings-configured` row |
+| Break (c) symlink `rm -f` removed | red: all four symlink rows (settings-configured, last-daily-ok, last-backup-ok, last-record-failed). Meta-check: rows read the linked directory's contents, so a write through the link fails them (BSD `mv -f` onto a link to a directory moves the file into it) |
+| Import guard | `from …deploy/…` in `src` prints `engine-line-fixtures`, `manual-fixtures`; `git diff --stat main -- Dockerfile .dockerignore` empty; `grep -c 'run: timer=' ai-digest-run.sh` = 0 |
+| Gate (sandbox disabled) | lint + format:check OK; typegen + tsc OK; Vitest 201 files / 3673 tests (baseline 201 / 3660 + 13 tests); `pnpm build` OK; `scripts/portal-local.sh smoke 3100` OK; E2E skipped (`Full e2e in phase gate: no`) |
+| Not run | Docker (`install-ops.test.sh`, shellcheck): Phase 5 rows |
 
 ## 4. Next command
 
-`/10x-tdd daily-guardian phase 1`
+`/10x-tdd daily-guardian phase 2`
 
 ## 5. Open
 
-- `[human]` checklist (plan Progress): 1.8 `stamp-failed` class; 1.9 its sentence; 1.10 whether to widen the
-  `systemctl-unknown` sentence (kept as accepted here); 2.6 route R1 (daily check mails, daily manual refusal 08:55–09:15,
-  chat paused during the check; OB-247 deviation); 2.7 `guardian-timer` class (advisory); 2.8 its sentence; 3.7
-  `portal-landing` class; 4.6 `portal-errors-unknown` class + 48 h; 4.7 `deploy-unknown` class; 4.8 „Powody: <lista>.”;
-  5.9 post-ship reinstall of `deploy/` outside Friday 05:00–09:15 Warsaw; 5.10 first daily/non-Friday check lines.
-- DESIGN-GAP sentences (mail only) in `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE` (`stamp-failed`,
-  `guardian-timer`) and the check branch of `runNotifyFailure` („Powody:”), once implemented.
-- New check tokens from F1: `check-sent-exit<rc>`, `check-sent-previous-exit<rc>` (names of an existing alarm, no new
-  class) — appear in „Powody:” and `runs.db` reasons.
-- Engine image affected (Phases 1, 2, 4: `run-notify-failure.ts`; Phase 3: `scripts/image-smoke.sh`): impl-review builds
-  the image and runs `scripts/image-smoke.sh` (row 5.7). No `Dockerfile` change planned; guard rows 1.6/2.5/4.5 now
-  include test files.
-- Follow-ups file `context/changes/daily-guardian/follow-ups/review-fixes.md` is written in Phase 5 (closures incl.
-  portal-audit-fixes F3 and engine-store-faults OB-221; carried to `fix:portal-error-counting`: OB-258 `db error` count +
-  caller class, OOM read).
-- Accepted risks (plan „Open Risks & Assumptions”): Friday `stamp-failed` without `FRIDAY_SENTENCE`; `missed:` wording on
-  a daily check; daily ≈ 09:15–09:26 deploy refusal in `scripts/prod-deploy-local.sh`; production without a valid
-  `deploy-history` line alarms `deploy-unknown`.
+- `[human]` rows 1.8 (class of `stamp-failed`), 1.9 (its sentence), 1.10 (widen `systemctl-unknown`), plus the later-phase rows listed in the plan.
+- README still says `run: timer=` in §§ 15/17 (lines for the check); Phase 5 rewrites the runbook and greps for leftovers.
+- `change.md` status still `plan_reviewed`.
+- Reason order changed: daily adds `systemctl-unknown` after `portal-errors` (just before the alert line); check adds it after `portal`. No existing test depended on it.
+- A Friday `stamp-failed` has no `FRIDAY_SENTENCE` (accepted risk, plan Open Risks).
 
 ## 6. Autonomous decisions
 
-- **Overturned the widened `systemctl-unknown` sentence** (F3). Chosen: keep the accepted 2026-11-24 text, make the
-  widening a `[human]` proposal. Rejected: the plan's replacement (violates the binding „accepted copy unchanged”).
-  Why: a dead bus empties the backup-timer read too, so the accepted text stays true. Would change: the owner accepting
-  row 1.10 → a later change applies it.
-- **Kept `guardian-timer` advisory and R1's daily check mails** (not clearly wrong; `[human]` rows 2.6/2.7 name them and
-  the OB-247 deviation). Would change: the owner wanting an „alert but keep stamp” class or rejecting daily mails (R2).
-- **F1 fixed with `<step>-exit<rc>` tokens** rather than deriving `alert=` from `WORST` alone: both make `alert=` match
-  the exit, only the tokens also name the reason in „Powody:”. Would change: the owner preferring a fixed word such as
-  `not-sent` → rename the token (no class change).
-- **portal-audit-fixes F3 pulled into Phase 1** (its trigger fires; ~3 lines + one row). Would change: Phase 1 proving
-  too large for one agent → move it to Phase 4 with the other `mode_check` edits.
-- **No sub-agent for Step 3**: the risky claims were few and local; read directly. **No phase split/merge**: five coarse
-  phases match the intended shape.
-- No `AskUserQuestion`; triage decided in place per the run contract.
+- TDD gate: implementation absent (`grep unit_enabled` empty), phase testable; no mixed-phase question arose, Driver stays `tdd`.
+- Manual gate, commit message, next-phase prompt: decided in place (planned set only, plan's commit title style in Polish, stop after phase 1).
+- `change.md` left at `plan_reviewed` (no `implementing` flip): not a gate input, orchestrator owns state. Would change: the orchestrator wanting the flip.
+- The backup-symlink row lives inside the „ai-digest-run backup” describe because `stageSnapshot` is local to it.
+- `record_run` last-record-failed write: mktemp + `place_stamp`, still best effort and reasonless, as the plan says.
