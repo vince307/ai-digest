@@ -708,10 +708,10 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [x] 3.1 New render rows red on the missing view, green after the extraction; one ok row per view — SHA
-- [x] 3.2 Deliberate breaks: 0 instead of „—”, unreadable store falling to the empty list — each red then restored, meta-check recorded — SHA
-- [x] 3.3 No behaviour change: page diffs only move JSX; ui-literals green — SHA
-- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed — SHA
+- [x] 3.1 New render rows red on the missing view, green after the extraction; one ok row per view — df3f12c
+- [x] 3.2 Deliberate breaks: 0 instead of „—”, unreadable store falling to the empty list — each red then restored, meta-check recorded — df3f12c
+- [x] 3.3 No behaviour change: page diffs only move JSX; ui-literals green — df3f12c
+- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed — df3f12c
 
 #### Manual
 
