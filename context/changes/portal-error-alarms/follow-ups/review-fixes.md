@@ -34,3 +34,12 @@
 - F9: `.dockerignore` excludes only the root `node_modules`. Since `COPY src ./src`, a working-tree `docker build .` would also copy a nested `src/**/node_modules` into the build stage. `git archive` builds are not affected. Fix: `**/node_modules`.
 
   Trigger: the next edit of `Dockerfile` or `.dockerignore`, or a nested `node_modules` appearing under `src/`.
+
+## From the visual gate (2026-11-24, `reviews/visual-review.md`)
+
+- The share composer empties the preview iframe when the preview action fails (`share-composer.tsx` preview effect,
+  `.catch` → `setPreviewHtml("")`, already in `aa58b2d`). After a skew the emptied iframe paints white at 1280 in the dark
+  theme (it had shown a preview before) and stays dark at 400 (`screenshots/gate/share-skew-1280-dark.png` vs
+  `share-skew-400-dark.png`). Options: keep the last preview on a failure, or give the empty `srcDoc` a token background.
+
+  Trigger: the next edit of `src/app/items/[id]/share/share-composer.tsx` preview effect, or an owner remark about the blank preview.

@@ -757,9 +757,9 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 #### Manual
 
 - [ ] 4.5 [human] Owner accepts the DESIGN-GAP landing boundary sentence with the reused title, link and button
-- [ ] 4.6 [visual] Landing error page, dark and light, 1280 and 400 px (local uncommitted throw, reverted)
-- [ ] 4.7 [visual] Share composer skew notice, dark and light, 1280 and 400 px, draft kept
-- [ ] 4.8 [visual] Removal dialog unavailable sentence, dark and light, 1280 and 400 px (local uncommitted stub, reverted)
+- [x] 4.6 [visual] Landing error page, dark and light, 1280 and 400 px (local uncommitted throw, reverted) — reviews/visual-review.md
+- [x] 4.7 [visual] Share composer skew notice, dark and light, 1280 and 400 px, draft kept — reviews/visual-review.md
+- [x] 4.8 [visual] Removal dialog unavailable sentence, dark and light, 1280 and 400 px (local uncommitted stub, reverted) — reviews/visual-review.md
 
 ### Phase 5: Portal error alarm, runs timestamps, runbook and seam sweep (OB-232, OB-236 runs, OB-242)
 
