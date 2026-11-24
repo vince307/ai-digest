@@ -721,11 +721,11 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Automated
 
-- [ ] 4.1 New rows (data-thumb states incl. absent until settled, report once after 3 failures with 0 loads, one image counted once, thumb only with all_failed, wrapper thumb excluded and thumb= on the line, fixture seam row) written first, seen red, green after
-- [ ] 4.2 Privacy row: fixed words only in the report and the line
+- [x] 4.1 New rows (data-thumb states incl. absent until settled, report once after 3 failures with 0 loads, one image counted once, thumb only with all_failed, wrapper thumb excluded and thumb= on the line, fixture seam row) written first, seen red, green after — 9b46d89
+- [x] 4.2 Privacy row: fixed words only in the report and the line — 9b46d89
 - [ ] 4.3 Deliberate breaks: thumb subtraction dropped, report on every failure, helper removed from manual-run.spec.ts — each red then restored, meta-check recorded
-- [ ] 4.4 shellcheck on the wrapper clean; install-ops.test.sh container test green (Docker, sandbox disabled)
-- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 + 1 passed (signal-portal-thumbnail, items-thumbnail, offline-fixture updated and green)
+- [x] 4.4 shellcheck on the wrapper clean; install-ops.test.sh container test green (Docker, sandbox disabled) — 9b46d89
+- [x] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 + 1 passed (signal-portal-thumbnail, items-thumbnail, offline-fixture updated and green) — 9b46d89
 
 #### Manual
 
