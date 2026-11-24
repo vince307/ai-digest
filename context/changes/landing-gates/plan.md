@@ -695,14 +695,14 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 - [x] 2.1 portal-local.test.ts new rows (needle-only fixture, max-age header, HEAD header, session env, token never printed, reused → SKIP) and needle pin row green — 3da16cb
 - [x] 2.2 portal-local.sh smoke 3100 prints PASS font 200, bogus session gets the landing, valid session skips the landing, portal-local ok; port free, temp root removed — 3da16cb
-- [ ] 2.3 Deliberate breaks: href="/login/", max-age=0 on the rewrite, proxy ignoring the cookie — each red then restored, meta-check recorded
+- [x] 2.3 Deliberate breaks: href="/login/", ~~max-age=0 on the rewrite~~, proxy ignoring the cookie — each red then restored, meta-check recorded *(impl-review note: break (b) premise wrong on the host — the standalone build serves Next's own `private, no-cache, no-store, max-age=0, must-revalidate` whatever the proxy sets; re-run in review: proxy line removed and a `next.config.ts` `headers()` `public, max-age=60` for `/` both left the smoke green. The production image serves the proxy's `private, no-store` (review: `ad-ops-root` JS in a container of the built image → `ok`, HEAD the same). Both values pass the token rule, which is proven by the fixture rows of `portal-local.test.ts` (`public`, `s-maxage`, `max-age>0`, missing `private`/`no-store`, HEAD without header); (a) and (c) red against the product)* — 3da16cb, review
 - [x] 2.4 bash -n on both smokes; shellcheck clean (Docker, sandbox disabled) — 3da16cb
 - [x] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 passed — 3da16cb
 
 #### Manual
 
-- [ ] 2.6 [reviewer] Smoke session uses test values only (temp root, loopback URL, generated session; no SMTP host, no secret, no data/; token never printed)
-- [ ] 2.7 [reviewer] impl-review image build + image-smoke ALL PASSED with root 200 landing on the needle
+- [x] 2.6 [reviewer] Smoke session uses test values only (temp root, loopback URL, generated session; no SMTP host, no secret, no data/; token never printed) — review (the vacuous `portal.db` presence check removed)
+- [x] 2.7 [reviewer] impl-review image build + image-smoke ALL PASSED with root 200 landing on the needle — review (`PASS: portal / renders the landing`, `ALL PASSED`, build id 6cbd1d76d4ca)
 
 ### Phase 3: Degraded-state render tests (OB-226)
 
@@ -715,7 +715,7 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Manual
 
-- [ ] 3.5 [reviewer] Extraction moves JSX verbatim; degraded rows assert copy and the absence of 0/empty-list text
+- [x] 3.5 [reviewer] Extraction moves JSX verbatim; degraded rows assert copy and the absence of 0/empty-list text — review
 
 ### Phase 4: Thumbnail state and mass-failure report (OB-224)
 
@@ -723,13 +723,13 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 - [x] 4.1 New rows (data-thumb states incl. absent until settled, report once after 3 failures with 0 loads, one image counted once, thumb only with all_failed, wrapper thumb excluded and thumb= on the line, fixture seam row) written first, seen red, green after — 9b46d89
 - [x] 4.2 Privacy row: fixed words only in the report and the line — 9b46d89
-- [ ] 4.3 Deliberate breaks: thumb subtraction dropped, report on every failure, helper removed from manual-run.spec.ts — each red then restored, meta-check recorded
+- [x] 4.3 Deliberate breaks: thumb subtraction dropped, report on every failure, ~~helper removed from manual-run.spec.ts~~ — each red then restored, meta-check recorded *(impl-review note: break (c) premise wrong — since this phase's fixture fulfils `i.ytimg.com`, no thumb report is sent in `manual-run.spec.ts`, so the helper is a second guard only and its removal stays green (follow-up F4); (a) and (b) re-run red in review)* — 9b46d89, review
 - [x] 4.4 shellcheck on the wrapper clean; install-ops.test.sh container test green (Docker, sandbox disabled) — 9b46d89
 - [x] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, Playwright 112 + 1 passed (signal-portal-thumbnail, items-thumbnail, offline-fixture updated and green) — 9b46d89
 
 #### Manual
 
-- [ ] 4.6 [reviewer] No visible change on rows with thumbnails; no new sentence; the report cannot carry a URL or id
+- [x] 4.6 [reviewer] No visible change on rows with thumbnails; no new sentence; the report cannot carry a URL or id — review
 
 ### Phase 5: `/` after a deploy (OB-215)
 
@@ -743,7 +743,7 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Manual
 
-- [ ] 5.6 [reviewer] Fixed-argv JS, word computed inside the container, only fixed words leave it
+- [x] 5.6 [reviewer] Fixed-argv JS, word computed inside the container, only fixed words leave it — review (the JS run in a container of the built image printed `ok`)
 - [ ] 5.7 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw
 - [ ] 5.8 [human] Post-ship: first portal_landing=ok in ssh ad-ops status after the reinstall, next prod-verify quiet on it
 
@@ -761,5 +761,5 @@ wrapper: no `thumb` lines, counts unchanged; new `prod-verify.sh` + old `ad-ops-
 
 #### Manual
 
-- [ ] 6.8 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–6; no address, host or tailnet name
+- [x] 6.8 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–6; no address, host or tailnet name — review (README `unknown` note and the AGENTS.md thumb wording corrected)
 - [ ] 6.9 [reviewer] (CI at ship) ci-local status success „gate ops-check image e2e passed”: image ALL PASSED with root 200 landing, ops-check shellcheck clean and installer ALL PASSED, e2e anon passed count (--log image|ops-check|e2e)
