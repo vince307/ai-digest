@@ -590,6 +590,11 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
   against „No edit of `scripts/prod-verify.sh` logic”: `predates` used to fall to the generic
   `portal_landing=unknown (landing not checked)` notice and now prints `portal_landing=predates (the image predates the
   landing; not checked)`. Exit codes are unchanged and `prod-verify.test.ts` covers it. Kept for a clearer notice.
+- **Addendum (owner Q&A, 2026-11-25): `ADVISORY_SENTENCE["systemctl-unknown"]` widened in this change** (row 1.10),
+  against „accepted copy stays unchanged”: the owner accepted „systemctl nie odpowiedział o stanie timera lub jednostki
+  (linia z `unknown`) — stan timerów, portalu, kopii albo ręcznego przebiegu nieznany.”. Owner also accepted R1 (2.6), the
+  classes in 1.8, 2.7, 3.7, 4.6 and 4.7 as planned, and the sentences in 1.9, 2.8 and 4.8 verbatim. Their `// DESIGN-GAP`
+  markers in `run-notify-failure.ts` are replaced by acceptance notes.
 - **Five phases, all `tdd`, all `Full e2e in phase gate: no`** (no rendered UI, no route). The `[reviewer]` image row
   sits in Phase 5 because impl-review builds the image once for the slice.
 
@@ -611,9 +616,9 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Manual
 
-- [ ] 1.8 [human] Owner accepts the class of stamp-failed (advisory daily, alarm Friday and check)
-- [ ] 1.9 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["stamp-failed"]
-- [ ] 1.10 [human] Owner decides whether to widen ADVISORY_SENTENCE["systemctl-unknown"] (accepted 2026-11-24 text kept in this change)
+- [x] 1.8 [human] Owner accepts the class of stamp-failed (advisory daily, alarm Friday and check) — owner 2026-11-25
+- [x] 1.9 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["stamp-failed"] — owner 2026-11-25
+- [x] 1.10 [human] Owner decides whether to widen ADVISORY_SENTENCE["systemctl-unknown"] (accepted 2026-11-24 text kept in this change) — owner 2026-11-25: widen now
 
 ### Phase 2: Daily check timer and the daily guardian (OB-247, OB-258 readiness half)
 
@@ -627,9 +632,9 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Manual
 
-- [ ] 2.6 [human] Owner accepts route R1 (daily check, daily alarm mails, daily manual refusal window, chat paused during the check) instead of R2
-- [ ] 2.7 [human] Owner accepts the class of guardian-timer (advisory, keeps last-daily-ok)
-- [ ] 2.8 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["guardian-timer"]
+- [x] 2.6 [human] Owner accepts route R1 (daily check, daily alarm mails, daily manual refusal window, chat paused during the check) instead of R2 — owner 2026-11-25
+- [x] 2.7 [human] Owner accepts the class of guardian-timer (advisory, keeps last-daily-ok) — owner 2026-11-25
+- [x] 2.8 [human] Owner accepts the DESIGN-GAP sentence ADVISORY_SENTENCE["guardian-timer"] — owner 2026-11-25
 
 ### Phase 3: Landing in the daily check, one landing JS (OB-266, landing-gates F10)
 
@@ -644,7 +649,7 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Manual
 
-- [ ] 3.7 [human] Owner accepts the class of portal-landing (check alarm, incl. unknown while ready=yes; predates never)
+- [x] 3.7 [human] Owner accepts the class of portal-landing (check alarm, incl. unknown while ready=yes; predates never) — owner 2026-11-25
 - [ ] 3.8 [reviewer] (CI at ship) ci-local image job: PASS: portal / renders the landing and ^PASS: portal image ships the prerendered landing
 
 ### Phase 4: Unknown streaks, deploy-unknown and the check reasons in the mail (OB-252, OB-249)
@@ -659,9 +664,9 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Manual
 
-- [ ] 4.6 [human] Owner accepts the class and 48 h bound of portal-errors-unknown (check alarm)
-- [ ] 4.7 [human] Owner accepts the class of deploy-unknown (check alarm)
-- [ ] 4.8 [human] Owner accepts the DESIGN-GAP check-mail sentence Powody: <lista>.
+- [x] 4.6 [human] Owner accepts the class and 48 h bound of portal-errors-unknown (check alarm) — owner 2026-11-25
+- [x] 4.7 [human] Owner accepts the class of deploy-unknown (check alarm) — owner 2026-11-25
+- [x] 4.8 [human] Owner accepts the DESIGN-GAP check-mail sentence Powody: <lista>. — owner 2026-11-25
 
 ### Phase 5: `ad-ops` visibility, runbook and the seam sweep (OB-250)
 

@@ -59,17 +59,17 @@ const ADVISORY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "settings-lost":
     "summarise wrócił do promptu i modelu z obrazu, bo root/data/settings.db zniknął po wcześniejszej konfiguracji (stempel /opt/ai-digest/settings-configured); runbook § 15.",
-  // DESIGN-GAP: new sentences proposed by the plan (owner accepts them in [human] rows).
+  // Widened wording accepted by the owner on 2026-11-25 (daily-guardian row 1.10).
   "systemctl-unknown":
-    "systemctl nie odpowiedział o stanie timera kopii lub jednostki ai-digest-manual.path — stan kopii i ręcznego przebiegu nieznany.",
+    "systemctl nie odpowiedział o stanie timera lub jednostki (linia z `unknown`) — stan timerów, portalu, kopii albo ręcznego przebiegu nieznany.",
   "backup-stamp": "Serwer nie zrobił nowej kopii od ponad 30 h (linia `run: mode=daily backup_ok=`); runbook § 17.",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "portal-errors":
     "Portal zapisał w ostatnich 24 h błędy ponad próg (linia `run: mode=daily portal_errors=`); szczegóły: `ssh ad-ops runs`, runbook § 16.",
-  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  // Accepted by the owner on 2026-11-25 (daily-guardian row 1.9).
   "stamp-failed":
     "Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`) — pełny dysk albo system plików tylko do odczytu; kolejne alarmy mogą milczeć.",
-  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  // Accepted by the owner on 2026-11-25 (daily-guardian row 2.8).
   "guardian-timer":
     "Timer kontroli (`ai-digest-check.timer`) albo piątkowego runu nie jest włączony i aktywny (linia `run: mode=daily timer=`) — codzienna kontrola albo wysyłka digestu nie ruszy; runbook § 15.",
 };
@@ -162,7 +162,7 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
         intro = [ADVISORY_INTRO, ...tokens.map((t) => ADVISORY_SENTENCE[t]!)].join(" ");
       }
     } else if (parsed.unit === "ai-digest-check.service") {
-      // DESIGN-GAP: the „Powody:” sentence is a proposal (daily-guardian 4.8); the accepted INTRO text stays unchanged.
+      // „Powody:” accepted by the owner on 2026-11-25 (daily-guardian row 4.8); the INTRO text stays unchanged.
       const tokens = lastTokens(allLines, CHECK_REASONS_LINE_RE);
       if (tokens.length > 0) intro = `${intro} Powody: ${tokens.join(", ")}.`;
     } else if (parsed.unit === "ai-digest-friday.service") {

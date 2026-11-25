@@ -494,12 +494,12 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).toContain("Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`)");
   });
 
-  it("systemctl-unknown keeps the accepted 2026-11-24 sentence byte for byte", async () => {
+  it("systemctl-unknown carries the widened sentence the owner accepted on 2026-11-25 (row 1.10), byte for byte", async () => {
     const fake = await fakeServer();
     await notify(envFor(fake.port), DAILY2, dailyAlert("systemctl-unknown"));
     const m = parse(fake.raws[0]!);
     expect(m.text).toContain(
-      "systemctl nie odpowiedział o stanie timera kopii lub jednostki ai-digest-manual.path — stan kopii i ręcznego przebiegu nieznany.",
+      "systemctl nie odpowiedział o stanie timera lub jednostki (linia z `unknown`) — stan timerów, portalu, kopii albo ręcznego przebiegu nieznany.",
     );
   });
 
