@@ -636,10 +636,10 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Automated
 
-- [ ] 2.1 request-error tests: caller= word, logProcessError line, NonError, never throws
-- [ ] 2.2 Instrumentation test: listeners installed once, exit listener flushes, no process.exit
-- [ ] 2.3 Privacy row: no message, cookie value or URL in any line
-- [ ] 2.4 Deliberate breaks (install guard, cookie value) red then restored, meta-check; import guard; gate incl. full E2E
+- [x] 2.1 request-error tests: caller= word, logProcessError line, NonError, never throws — fd4bd8f
+- [x] 2.2 Instrumentation test: listeners installed once, exit listener flushes, no process.exit — fd4bd8f
+- [x] 2.3 Privacy row: no message, cookie value or URL in any line — fd4bd8f
+- [x] 2.4 Deliberate breaks (install guard, cookie value) red then restored, meta-check; import guard; gate incl. full E2E — fd4bd8f
 
 #### Manual
 
