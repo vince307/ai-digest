@@ -621,12 +621,12 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Automated
 
-- [ ] 1.1 log.test.ts: repeats= flush on expiry and eviction, flushPortalLog once, suppressed= unchanged, state shared on globalThis
-- [ ] 1.2 client-error tests: flushClientErrorDrops line; bad_body windowed and capped; windows shared on globalThis
-- [ ] 1.3 caller.test.ts and route: cookie presence gives owner, refusals carry it, no hasSession in the route
-- [ ] 1.4 Deliberate breaks (eviction, bad_body order, cookie name) red then restored, meta-check recorded
-- [ ] 1.5 Import guard: no new src import of deploy/; Dockerfile and .dockerignore unchanged
-- [ ] 1.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E
+- [x] 1.1 log.test.ts: repeats= flush on expiry and eviction, flushPortalLog once, suppressed= unchanged, state shared on globalThis — d8c01d9
+- [x] 1.2 client-error tests: flushClientErrorDrops line; bad_body windowed and capped; windows shared on globalThis — d8c01d9
+- [x] 1.3 caller.test.ts and route: cookie presence gives owner, refusals carry it, no hasSession in the route — d8c01d9
+- [x] 1.4 Deliberate breaks (eviction, bad_body order, cookie name) red then restored, meta-check recorded — d8c01d9
+- [x] 1.5 Import guard: no new src import of deploy/; Dockerfile and .dockerignore unchanged — d8c01d9
+- [x] 1.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E — d8c01d9
 
 #### Manual
 
