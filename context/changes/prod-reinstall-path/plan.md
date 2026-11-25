@@ -227,7 +227,7 @@ The first run finds no `/root/ai-digest-deploy/.tree` and installs; the maintain
 
 #### Automated
 
-- [x] 2.1 pnpm lint and the full Vitest suite pass
+- [x] 2.1 pnpm lint and the full Vitest suite pass — 4d75a03
 - [ ] 2.2 scripts/ci-local.sh on the head sha is green
 
 #### Manual
