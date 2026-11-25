@@ -45,7 +45,7 @@ committed (`2ab3488`). The next agent must not get wrong: the daily line now has
 
 ## 4. Next command
 
-`/10x-tdd portal-error-counting phase 3`
+`/10x-tdd portal-error-counting phase 4`
 
 ## 5. Open
 
