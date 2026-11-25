@@ -682,10 +682,10 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Automated
 
-- [ ] 5.1 readiness.test.ts: settings_db= line, version=<v>/<track>, usage_db=write_fault; ready= unchanged
-- [ ] 5.2 Harness rows: check line settings_db= usage_db=, reasons settings-db and usage-db, older image unknown
-- [ ] 5.3 ad-ops.test.ts keys and prod-verify.test.ts classes (write_fault exit 3, DB_TOO_NEW notice, missing keys notice)
-- [ ] 5.4 Deliberate breaks (keys array, usage-db case) red then restored, meta-check; import guard; bash -n; gate incl. full E2E
+- [x] 5.1 readiness.test.ts: settings_db= line, version=<v>/<track>, usage_db=write_fault; ready= unchanged — 8ab1726
+- [x] 5.2 Harness rows: check line settings_db= usage_db=, reasons settings-db and usage-db, older image unknown — 8ab1726
+- [x] 5.3 ad-ops.test.ts keys and prod-verify.test.ts classes (write_fault exit 3, DB_TOO_NEW notice, missing keys notice) — 8ab1726
+- [x] 5.4 Deliberate breaks (keys array, usage-db case) red then restored, meta-check; import guard; bash -n; gate incl. full E2E — 8ab1726
 
 #### Manual
 
