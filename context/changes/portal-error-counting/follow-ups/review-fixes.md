@@ -20,3 +20,9 @@
 - `engine-store-faults` OB-221 escalation: Phase 5 adds `mode_check` reasons, no stamp.
 - `portal-error-alarms` F9: `Dockerfile`/`.dockerignore` not edited.
 - `portal-client-errors` #5: `withUsageRead` unchanged.
+
+## From impl-review (2026-11-25)
+
+- impl-review F5: a forged session-named cookie classes an anonymous caller as `owner` (`src/core/portal/caller.ts` `callerFromCookieHeader`, used by `src/app/api/client-error/route.ts` `POST` and `src/instrumentation.ts` `onRequestError`), so anyone can fill the owner's 60-report window and raise the advisory `portal-errors` (owner `capped` threshold 1, `refused` 3, `client_owner` 5). Option: cookie presence first, then `hasSession`; a store fault keeps `owner`, a clean „no session” gives `anon`. Trigger: the owner rejects `[human]` row 1.7, or a `portal-errors` mail whose owner counts match no owner activity.
+- impl-review F7: `src/core/portal/readiness.ts` `optionalStoreLines` prints `ok version=<v>/<track>` also when `<v>` is above the track (a store newer than the image is not `DB_TOO_NEW`, so the check does not alarm); this predates the change (`<v>/<v>` before). Trigger: the next change touching a store track or `optionalStoreLines`.
+- impl-review F9: `src/core/portal/log.ts` `describeOne` — a thrown value whose `name`/`cause` getter throws makes `portalLog` print no line at all (caught by its outer try), so a `route=process` error of that shape is uncounted; `flushClientErrorDrops` relies on `portalLog` never throwing (no own try). Trigger: the next change in `src/core/portal/log.ts`.

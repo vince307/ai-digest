@@ -674,7 +674,7 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Manual
 
-- [ ] 4.5 [reviewer] bindUsage doc comment and usage-capture test names describe the breaker, not fail-open
+- [x] 4.5 [reviewer] bindUsage doc comment and usage-capture test names describe the breaker, not fail-open — impl-review (record.ts doc and usage-capture row names checked)
 - [ ] 4.6 [human] Owner accepts the breaker numbers (3 consecutive write faults, half-open after 15 min)
 - [ ] 4.7 [human] Owner accepts reuse of the existing unavailable copy for a write fault (no new sentence)
 
@@ -689,7 +689,7 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Manual
 
-- [ ] 5.5 [reviewer] deploy/readiness-fixtures.ts rows are the ones every parser test reads (two-parsers follow-up closed)
+- [x] 5.5 [reviewer] deploy/readiness-fixtures.ts rows are the ones every parser test reads (two-parsers follow-up closed) — impl-review (wrapper and ad-ops tests loop READINESS_FIXTURES; verify parses status keys with its own class rows, F8)
 - [ ] 5.6 [human] Owner accepts the check reason settings-db (alarm) on any word but ok, absent, unknown, DB_TOO_OLD
 - [ ] 5.7 [human] Owner accepts the check reason usage-db (alarm) incl. write_fault, and write_fault external (exit 3) in prod-verify
 
@@ -703,7 +703,7 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Manual
 
-- [ ] 6.4 [reviewer] Seam sweep: duplicated helpers, stale comments, runbook and AGENTS.md drift; no address, host, message, cookie or URL
-- [ ] 6.5 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged
+- [x] 6.4 [reviewer] Seam sweep: duplicated helpers, stale comments, runbook and AGENTS.md drift; no address, host, message, cookie or URL — f90344a (README write_fault sentence, AGENTS.md keys and reasons, two headers fixed)
+- [x] 6.5 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged — f90344a (smoke red on settings_db=absent, fixed; ALL PASSED, 49 PASS)
 - [ ] 6.6 [reviewer] (CI at ship) ci-local ops-check: PASS: systemd units installed and verified, ALL PASSED
 - [ ] 6.7 [reviewer] (after deploy) ssh ad-ops runs shows the extended daily line; ssh ad-ops status shows portal_settings_db= and portal_usage_db=

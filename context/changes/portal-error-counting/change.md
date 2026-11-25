@@ -1,7 +1,7 @@
 ---
 change_id: portal-error-counting
 title: Złapane błędy portalu docierają do alarmu — liczniki awarii, restartów i stłumień; pula czatu przy awarii zapisu
-status: implemented
+status: impl_reviewed
 created: 2026-11-25
 updated: 2026-11-25
 archived_at: null
