@@ -705,17 +705,19 @@ write_marker() {
   return 0
 }
 
-# portal_errors_line (OB-232): the daily count of the portal's own error lines of the last 24 h, only when the portal unit is
-# enabled (a server without the portal prints nothing and reads nothing). One journal read bounded to 20 s: the wrapper runs
-# `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
+# portal_errors_line (OB-232, portal-error-counting): the daily count of the portal's own error lines of the last 24 h, only when the
+# portal unit is enabled (a server without the portal prints nothing and reads nothing). One journal read bounded to 20 s: the wrapper
+# runs `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
 # `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold); it writes the streak stamp
 # `portal-errors-unknown-since` once (kept while the reads keep failing, removed by the first counted night), which the check
 # alarms on after 48 h (`portal-errors-unknown`), so an unreadable journal cannot stay clean for good. The counts are integers of
-# fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error`, owner `client_error`
-# minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`, owner `kind=thumb` (a mass thumbnail failure: visible as ` thumb=<n>` on the line, subtracted from client_owner, never in a threshold). Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
-# Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but integers is printed: the five leading fields,
-# then faults= anon_errors= refused= restarts= oom= starts= dropped= (starts and dropped are informational); every counted class includes
-# the swallowed repeats (portal_count). A `request_error` without caller= (older image) counts in portal_errors=.
+# fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error` without caller=anon (portal_errors;
+# an older image's line without caller= counts here) and with caller=anon (anon_errors), owner `client_error` minus owner
+# `action_skew` and `kind=thumb` (client_owner), owner `action_skew`, owner `client_error=capped`, owner `client_error=refused`,
+# owner `kind=thumb` (a mass thumbnail failure: shown, never in a threshold), the caught faults (`faults=`), restarts (a
+# `portal: stopped` exit other than 0/130/143), OOM kills, `starts=` and `dropped=` (informational). Anon `client_error` lines are
+# never counted (public endpoint). Any count at or over its threshold adds the advisory reason `portal-errors`; nothing but integers
+# is printed, in the twelve fields of the line; every counted class includes the swallowed repeats (portal_count).
 PORTAL_REQUEST_ERRORS_MAX=3
 PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
