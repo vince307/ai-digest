@@ -1,10 +1,10 @@
 ---
 change_id: daily-guardian
 title: Dzienny strażnik — przebieg dzienny pilnuje timerów, gotowości i wizytówki; pusta odpowiedź ≠ czysto
-status: impl_reviewed
+status: archived
 created: 2026-11-24
 updated: 2026-11-25
-archived_at: null
+archived_at: 2026-11-25T12:34:06Z
 ---
 
 ## Notes
