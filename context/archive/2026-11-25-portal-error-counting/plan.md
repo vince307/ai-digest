@@ -630,7 +630,7 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Manual
 
-- [ ] 1.7 [human] Owner accepts the caller rule owner = session cookie present (forged cookie counted as owner)
+- [x] 1.7 [human] Owner accepts the caller rule owner = session cookie present (forged cookie counted as owner) — decyzja właściciela 2026-11-25: reguła ciasteczka akceptowana (obcy rzadko, skutek to najwyżej doradczy mail); podział portal_errors=/anon_errors= przyjęty (H-032)
 
 ### Phase 2: Process listeners and the request caller word (OB-260, OB-262)
 
@@ -643,7 +643,7 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Manual
 
-- [ ] 2.5 [human] Owner accepts the new contents of portal_errors= (owner, process and caller-less request_error; anon moves to anon_errors=)
+- [x] 2.5 [human] Owner accepts the new contents of portal_errors= (owner, process and caller-less request_error; anon moves to anon_errors=) — decyzja właściciela 2026-11-25: reguła ciasteczka akceptowana (obcy rzadko, skutek to najwyżej doradczy mail); podział portal_errors=/anon_errors= przyjęty (H-033)
 
 ### Phase 3: Daily counting in the wrapper (OB-257, OB-258 counting half, OB-259, OB-261, OB-113 deploy half)
 
@@ -656,12 +656,12 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Manual
 
-- [ ] 3.5 [human] Owner accepts faults= allow-list with threshold 3, advisory portal-errors
-- [ ] 3.6 [human] Owner accepts anon_errors= (anon request_error) threshold 5, advisory portal-errors
-- [ ] 3.7 [human] Owner accepts refused= (owner client_error=refused) threshold 3, advisory portal-errors
-- [ ] 3.8 [human] Owner accepts restarts= and oom= threshold 1 each, advisory portal-errors
-- [ ] 3.9 [human] Owner accepts starts= and dropped= as informational fields (no threshold)
-- [ ] 3.10 [human] Owner accepts that suppressed=/repeats= add into every counted class, the four accepted counters included
+- [x] 3.5 [human] Owner accepts faults= allow-list with threshold 3, advisory portal-errors — decyzja właściciela 2026-11-25: progi i pola przyjęte (1–2 doradcze maile tygodniowo to granica) (H-034)
+- [x] 3.6 [human] Owner accepts anon_errors= (anon request_error) threshold 5, advisory portal-errors — decyzja właściciela 2026-11-25: progi i pola przyjęte (1–2 doradcze maile tygodniowo to granica) (H-035)
+- [x] 3.7 [human] Owner accepts refused= (owner client_error=refused) threshold 3, advisory portal-errors — decyzja właściciela 2026-11-25: progi i pola przyjęte (1–2 doradcze maile tygodniowo to granica) (H-036)
+- [x] 3.8 [human] Owner accepts restarts= and oom= threshold 1 each, advisory portal-errors — decyzja właściciela 2026-11-25: progi i pola przyjęte (1–2 doradcze maile tygodniowo to granica) (H-037)
+- [x] 3.9 [human] Owner accepts starts= and dropped= as informational fields (no threshold) — decyzja właściciela 2026-11-25: progi i pola przyjęte (1–2 doradcze maile tygodniowo to granica) (H-038)
+- [x] 3.10 [human] Owner accepts that suppressed=/repeats= add into every counted class, the four accepted counters included — decyzja właściciela 2026-11-25: progi i pola przyjęte (1–2 doradcze maile tygodniowo to granica) (H-039)
 
 ### Phase 4: Usage write faults close the pool (OB-178)
 
@@ -675,8 +675,8 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 #### Manual
 
 - [x] 4.5 [reviewer] bindUsage doc comment and usage-capture test names describe the breaker, not fail-open — impl-review (record.ts doc and usage-capture row names checked)
-- [ ] 4.6 [human] Owner accepts the breaker numbers (3 consecutive write faults, half-open after 15 min)
-- [ ] 4.7 [human] Owner accepts reuse of the existing unavailable copy for a write fault (no new sentence)
+- [x] 4.6 [human] Owner accepts the breaker numbers (3 consecutive write faults, half-open after 15 min) — decyzja właściciela 2026-11-25: bezpiecznik 3 błędy / 15 min i wspólny komunikat przyjęte (czat bez licznika gorszy niż przerwa) (H-040)
+- [x] 4.7 [human] Owner accepts reuse of the existing unavailable copy for a write fault (no new sentence) — decyzja właściciela 2026-11-25: bezpiecznik 3 błędy / 15 min i wspólny komunikat przyjęte (czat bez licznika gorszy niż przerwa) (H-041)
 
 ### Phase 5: Readiness store lines through every parser (OB-177, OB-187, OB-178 readiness)
 
@@ -690,8 +690,8 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 #### Manual
 
 - [x] 5.5 [reviewer] deploy/readiness-fixtures.ts rows are the ones every parser test reads (two-parsers follow-up closed) — impl-review (wrapper and ad-ops tests loop READINESS_FIXTURES; verify parses status keys with its own class rows, F8)
-- [ ] 5.6 [human] Owner accepts the check reason settings-db (alarm) on any word but ok, absent, unknown, DB_TOO_OLD
-- [ ] 5.7 [human] Owner accepts the check reason usage-db (alarm) incl. write_fault, and write_fault external (exit 3) in prod-verify
+- [x] 5.6 [human] Owner accepts the check reason settings-db (alarm) on any word but ok, absent, unknown, DB_TOO_OLD — decyzja właściciela 2026-11-25: alarmy settings-db/usage-db na rano przyjęte, write_fault = exit 3 bez wycofania (H-042)
+- [x] 5.7 [human] Owner accepts the check reason usage-db (alarm) incl. write_fault, and write_fault external (exit 3) in prod-verify — decyzja właściciela 2026-11-25: alarmy settings-db/usage-db na rano przyjęte, write_fault = exit 3 bez wycofania (H-043)
 
 ### Phase 6: Runbook, guides, follow-ups and the seam sweep
 

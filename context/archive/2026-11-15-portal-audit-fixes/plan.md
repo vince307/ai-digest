@@ -690,7 +690,7 @@ maintainer's reinstall.
 
 - [x] 5.6 [reviewer] (CI at ship) ci-local summary has ops-check success — CI ci-local@348f19a
 - [x] 5.7 [reviewer] cmd_runs passes no free text — impl-review
-- [ ] 5.8 [human] First Deploy after merge: portal job green, wait verifies; after reinstall ad-ops runs shows new tails and lines
+- [x] 5.8 [human] First Deploy after merge: portal job green, wait verifies; after reinstall ad-ops runs shows new tails and lines — zweryfikowane 2026-11-25: każdy deploy od tamtej pory przechodzi prod-verify (ostatnio d0d4f63), ssh ad-ops runs pokazuje nowe linie (ISO, pull:) (H-015)
 
 ### Phase 6: E2E — stale run mark on the dashboard
 
