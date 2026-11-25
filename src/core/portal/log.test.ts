@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreFault } from "../chat/guards";
-import { describeDbError, logConfigProblems, portalLog, resetPortalLog, seenSize } from "./log";
+import { describeDbError, flushPortalLog, logConfigProblems, portalLog, resetPortalLog, seenSize } from "./log";
 
 let lines: string[];
 let clock: number;
@@ -145,5 +145,56 @@ describe("suppressed= (OB-237)", () => {
     portalLog("x", { detail: "a" }, deps());
     portalLog("x", { detail: "a" }, deps());
     expect(lines).toHaveLength(1);
+  });
+});
+
+describe("repeats= and flush (OB-261)", () => {
+  const A = "a-event";
+  it("an expired key with swallowed repeats is flushed as repeats=<n> before the next line", () => {
+    for (let i = 0; i < 3; i++) portalLog(A, { detail: "x=1", tail: "T" }, deps());
+    expect(lines).toEqual(["portal: a-event x=1 | T"]);
+    clock += 61_000;
+    portalLog("b-event", {}, deps());
+    expect(lines).toEqual(["portal: a-event x=1 | T", "portal: a-event x=1 repeats=2 | T", "portal: b-event"]);
+    expect(seenSize()).toBe(1);
+  });
+
+  it("a repeat after the window still prints suppressed=<n> (the current key is not swept)", () => {
+    for (let i = 0; i < 3; i++) portalLog(A, {}, deps());
+    clock += 61_000;
+    portalLog(A, {}, deps());
+    expect(lines).toEqual(["portal: a-event", "portal: a-event suppressed=2"]);
+  });
+
+  it("an evicted key with a pending count prints its repeats= line", () => {
+    portalLog(A, {}, deps());
+    portalLog(A, {}, deps());
+    for (let i = 0; i < 256; i++) portalLog(`k${i}`, {}, deps());
+    expect(lines).toContain("portal: a-event repeats=1");
+  });
+
+  it("flushPortalLog prints every pending count once", () => {
+    portalLog(A, {}, deps());
+    portalLog(A, {}, deps());
+    portalLog("b-event", { detail: "d=1" }, deps());
+    portalLog("b-event", { detail: "d=1" }, deps());
+    portalLog("b-event", { detail: "d=1" }, deps());
+    lines.length = 0;
+    flushPortalLog(deps());
+    expect(lines.sort()).toEqual(["portal: a-event repeats=1", "portal: b-event d=1 repeats=2"]);
+    lines.length = 0;
+    flushPortalLog(deps());
+    expect(lines).toEqual([]);
+  });
+
+  it("state is shared between module instances (globalThis slot)", async () => {
+    portalLog(A, {}, deps());
+    portalLog(A, {}, deps());
+    portalLog(A, {}, deps());
+    vi.resetModules();
+    const other = await import("./log");
+    lines.length = 0;
+    other.flushPortalLog(deps());
+    expect(lines).toEqual(["portal: a-event repeats=2"]);
   });
 });

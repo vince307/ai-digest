@@ -16,7 +16,19 @@ export interface ReadinessFixture {
    * all five `unknown`. Only fixed words or `none|unknown|other` ever appear, never raw text.
    */
   chat?: ChatWords;
+  /**
+   * The store words both parsers derive from `settings_db=` and `usage_db=` (ad-ops-root `portal_settings_db`/`portal_usage_db`;
+   * the wrapper's check line ends ` settings_db=<w> usage_db=<w>`). Absent means both `unknown` (an older image prints neither).
+   */
+  stores?: StoreWords;
 }
+
+export interface StoreWords {
+  settingsDb: string;
+  usageDb: string;
+}
+
+export const NO_STORES: StoreWords = { settingsDb: "unknown", usageDb: "unknown" };
 
 export interface ChatWords {
   mode: string;
@@ -104,15 +116,76 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
   },
   {
-    name: "usage_db line after share_db (informational: no parser word, no alarm, whatever its value)",
+    name: "usage_db line after share_db: a coded word is the usage-db alarm, never part of ready or problems",
     lines: [
       "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
       "chat_db=absent", "share_db=absent", "usage_db=DB_TOO_NEW", "chat=enabled bin=found", "sources_channels=disabled",
     ],
     ready: "yes",
     problems: "none",
+    checkReasons: ["usage-db"],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "unknown", usageDb: "DB_TOO_NEW" },
+  },
+  {
+    name: "settings_db=ok and usage_db=ok after share_db: quiet",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=ok version=1/1", "settings_db=ok version=1/1", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
     checkReasons: [],
     chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "ok", usageDb: "ok" },
+  },
+  {
+    name: "settings_db=absent and usage_db=DB_TOO_OLD: no alarm",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=DB_TOO_OLD", "settings_db=absent", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "absent", usageDb: "DB_TOO_OLD" },
+  },
+  {
+    name: "settings_db=SQLITE_CORRUPT stays out of ready and problems",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=ok version=1/1", "settings_db=SQLITE_CORRUPT", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: ["settings-db"],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "SQLITE_CORRUPT", usageDb: "ok" },
+  },
+  {
+    name: "usage_db=write_fault (the breaker is closed): the usage-db alarm, ready unchanged",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=write_fault", "settings_db=ok version=1/1", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: ["usage-db"],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "ok", usageDb: "write_fault" },
+  },
+  {
+    name: "planted settings_db and usage_db values do not survive",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=$(id) x", "settings_db=ok;rm", "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: ["settings-db", "usage-db"],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "other", usageDb: "other" },
   },
   {
     name: "chat_db=SQLITE_CORRUPT stays out of ready and problems",

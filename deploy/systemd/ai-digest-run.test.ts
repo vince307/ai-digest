@@ -52,7 +52,7 @@ import {
   SUMMARISE_SETTINGS_WORD_ERE,
   SETTINGS_HEADERS,
 } from "../engine-line-fixtures";
-import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
 const OPS_ROOT = resolve("deploy/ops/ad-ops-root");
@@ -695,7 +695,7 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     // The chat words of the shared expectation (the mode is ad-ops only); the words line is printed when ready is known.
     if (f.ready !== "unknown") {
       const c = f.chat ?? NO_CHAT;
-      expect(r.out).toContain(`chat_db=${c.chatDb} share_db=${c.shareDb} chat_reason=${c.reason} chat_bin=${c.bin}\n`);
+      expect(r.out).toContain(`chat_db=${c.chatDb} share_db=${c.shareDb} chat_reason=${c.reason} chat_bin=${c.bin} settings_db=${(f.stores ?? NO_STORES).settingsDb} usage_db=${(f.stores ?? NO_STORES).usageDb}\n`);
     }
     // Only `ready=yes` keeps the check green (`unsupported` is an alarm since OB-85); a coded `engine_db=`/`runs_db=`
     // line other than `ok` is its own alarm (OB-83), however the ready word reads.
@@ -704,7 +704,7 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     expect(r.code).toBe(f.ready === "yes" && !engineAlarm && !chatAlarm ? 0 : 1);
     // The chat words are informational: they never reach ready/problems, only the check's own reasons.
     const reasonList = /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
-    expect(reasonList.filter((x) => /^(chat|share)-/.test(x))).toEqual(f.checkReasons ?? []);
+    expect(reasonList.filter((x) => /^(chat|share|settings|usage)-(db|config)$/.test(x))).toEqual(f.checkReasons ?? []);
   });
 
   it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
@@ -914,7 +914,7 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
 
   it("engine_db=DB_TOO_OLD: a line with the words, exit 1, reason engine-db", () => {
     const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=DB_TOO_OLD", "runs_db=ok version=1/1") });
-    expect(r.out).toContain("run: mode=check engine_db=DB_TOO_OLD runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown\n");
+    expect(r.out).toContain("run: mode=check engine_db=DB_TOO_OLD runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown settings_db=unknown usage_db=unknown\n");
     expect(r.code).toBe(1);
     expect(reasons(r)).toEqual(["engine-db"]);
   });
@@ -929,14 +929,14 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
 
   it("both ok: the line says ok and nothing alarms", () => {
     const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1") });
-    expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown\n");
+    expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown settings_db=unknown usage_db=unknown\n");
     expect(r.code).toBe(0);
     expect(reasons(r)).toEqual([]);
   });
 
   it("no engine lines (an older image): unknown, no reason", () => {
     const r = wrap(["check"], { ...on, STUB_READY_BODY: body() });
-    expect(r.out).toContain("run: mode=check engine_db=unknown runs_db=unknown chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown\n");
+    expect(r.out).toContain("run: mode=check engine_db=unknown runs_db=unknown chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown settings_db=unknown usage_db=unknown\n");
     expect(r.code).toBe(0);
     expect(reasons(r)).toEqual([]);
   });
@@ -944,8 +944,38 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
   it("a planted value in an engine line never reaches the output", () => {
     const r = wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=hunter2 secret value", "runs_db=ok") });
     expect(r.out).not.toContain("secret");
-    expect(r.out).toContain("run: mode=check engine_db=other runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown\n");
+    expect(r.out).toContain("run: mode=check engine_db=other runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown settings_db=unknown usage_db=unknown\n");
     expect(reasons(r)).toEqual(["engine-db"]);
+  });
+
+  describe("ai-digest-run check: settings_db and usage_db words", () => {
+    const st = (...l: string[]) => wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1", ...l) });
+
+    it("the check line ends settings_db=<w> usage_db=<w>; ok and absent are quiet", () => {
+      const r = st("usage_db=ok version=1/1", "settings_db=absent");
+      expect(r.out).toContain("chat_bin=unknown settings_db=absent usage_db=ok\n");
+      expect(r.code).toBe(0);
+      expect(reasons(r)).toEqual([]);
+    });
+    it("a coded settings_db is settings-db and usage_db=write_fault is usage-db", () => {
+      const a = st("usage_db=ok", "settings_db=SQLITE_CORRUPT");
+      expect(a.out).toContain("settings_db=SQLITE_CORRUPT usage_db=ok\n");
+      expect(reasons(a)).toEqual(["settings-db"]);
+      const b = st("usage_db=write_fault", "settings_db=ok");
+      expect(b.out).toContain("settings_db=ok usage_db=write_fault\n");
+      expect(reasons(b)).toEqual(["usage-db"]);
+      expect(b.code).toBe(1);
+    });
+    it("an older image without either line is unknown and quiet", () => {
+      const r = st();
+      expect(r.out).toContain("settings_db=unknown usage_db=unknown\n");
+      expect(reasons(r)).toEqual([]);
+    });
+    it("planted text never reaches the output", () => {
+      const r = st("usage_db=hunter2 secret value", "settings_db=ok;rm");
+      expect(r.out).not.toContain("secret");
+      expect(r.out).toContain("settings_db=other usage_db=other\n");
+    });
   });
 
   describe("ai-digest-run check: chat_db, share_db and chat words", () => {
@@ -953,14 +983,14 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
 
     it("parses the words into the check line, no alarm for absent, DB_TOO_OLD and no_token", () => {
       const r = chat("chat_db=absent", "share_db=DB_TOO_OLD", "chat=disabled reason=no_token bin=found");
-      expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok chat_db=absent share_db=DB_TOO_OLD chat_reason=no_token chat_bin=found\n");
+      expect(r.out).toContain("run: mode=check engine_db=ok runs_db=ok chat_db=absent share_db=DB_TOO_OLD chat_reason=no_token chat_bin=found settings_db=unknown usage_db=unknown\n");
       expect(r.code).toBe(0);
       expect(reasons(r)).toEqual([]);
     });
 
     it("chat=enabled has reason none; a coded chat_db or share_db is chat-db / share-db", () => {
       const r = chat("chat_db=SQLITE_CORRUPT", "share_db=other", "chat=enabled bin=found");
-      expect(r.out).toContain("chat_db=SQLITE_CORRUPT share_db=other chat_reason=none chat_bin=found\n");
+      expect(r.out).toContain("chat_db=SQLITE_CORRUPT share_db=other chat_reason=none chat_bin=found settings_db=unknown usage_db=unknown\n");
       expect(reasons(r)).toEqual(["chat-db", "share-db"]);
       expect(r.code).toBe(1);
     });
@@ -973,7 +1003,7 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
 
     it("an old chat= line (no bin) is unknown and quiet; planted text never reaches the output", () => {
       const old = chat("chat=disabled");
-      expect(old.out).toContain("chat_reason=none chat_bin=unknown\n");
+      expect(old.out).toContain("chat_reason=none chat_bin=unknown settings_db=unknown usage_db=unknown\n");
       expect(reasons(old)).toEqual([]);
       const planted = chat("chat_db=hunter2 secret value", "chat=enabled bin=hunter2 secret");
       expect(planted.out).not.toContain("secret");
@@ -3384,7 +3414,9 @@ describe("ai-digest-run Phase 4: active orphan, systemctl unknown, backup freshn
 });
 
 describe("ai-digest-run portal error counter (OB-232)", () => {
-  const counterLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily portal_errors=")) ?? "";
+  const fullLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily portal_errors=")) ?? "";
+  // the five leading fields (unchanged since OB-232); the new fields follow them
+  const counterLine = (r: ReturnType<typeof wrap>) => fullLine(r).replace(/ faults=.*$/, "");
   const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
   const REQ = "portal: request_error route=action path=/settings digest=123 tag=3fa1c2d4e5b6 | TypeError";
   const OLD_REQ = "portal: request_error route=action path=/settings digest=123 | TypeError";
@@ -3476,7 +3508,60 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
 
   it("the counter line holds integers only", () => {
     const r = wrap(["daily"], j(REQ, OWNER, SKEW, CAPPED, "portal: request_error route=x path=/a digest=1 | Error SECRETWORD"));
-    expect(counterLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+ thumb=\d+$/);
+    expect(fullLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+ thumb=\d+ faults=\d+ anon_errors=\d+ refused=\d+ restarts=\d+ oom=\d+ starts=\d+ dropped=\d+$/);
+  });
+
+  describe("portal-error-counting p3: faults, repeats, anon, restarts", () => {
+    const CHAT = "portal: chat_turn=error reason=error | TypeError";
+    const tail = (r: ReturnType<typeof wrap>) => fullLine(r).replace(/^.* thumb=\d+ /, "");
+    it("two chat_turn=error lines, one with suppressed=2, count 4 and raise portal-errors", () => {
+      const r = wrap(["daily"], j(CHAT, CHAT + " suppressed=2"));
+      expect(tail(r)).toBe("faults=4 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+    });
+    it("a repeats=3 request_error line alone counts 3", () => {
+      const r = wrap(["daily"], j("portal: request_error route=action path=/s digest=1 | TypeError repeats=3"));
+      expect(counterLine(r)).toContain("portal_errors=3 ");
+      expect(alertLine(r)).toContain("reasons=portal-errors");
+    });
+    it("anon request_error lines move to anon_errors and do not alarm below 5", () => {
+      const anon = "portal: request_error route=action path=/s digest=1 tag=3fa1c2d4e5b6 caller=anon | TypeError";
+      const r = wrap(["daily"], j(...rep(anon, 4)));
+      expect(fullLine(r)).toContain("portal_errors=0 ");
+      expect(tail(r)).toBe("faults=0 anon_errors=4 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    });
+    it("stopped exit=137 oom=true counts a restart and an oom kill; exit=143 and 0 and 130 do not restart", () => {
+      const r = wrap(["daily"], j("portal: stopped exit=137 oom=true health_streak=0 result=x"));
+      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=1 oom=1 starts=0 dropped=0");
+      expect(alertLine(r)).toContain("reasons=portal-errors");
+      const q = wrap(["daily"], j("portal: stopped exit=143 oom=false health_streak=0 result=x", "portal: stopped exit=0 oom=false health_streak=0 result=x", "portal: stopped exit=130 oom=false health_streak=0 result=x"));
+      expect(tail(q)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(alertLine(q)).toBe("run: mode=daily alert=no");
+    });
+    it("planted journal numbers never abort the daily run: a leading zero adds base 10, an expression or 7+ digits is not summed", () => {
+      const r = wrap(
+        ["daily"],
+        j(
+          CHAT + " suppressed=08",
+          CHAT + " suppressed=1234567",
+          "portal: client_error=dropped caller=owner dropped=1 dropped=a[$(id)]",
+          "portal: client_error=dropped caller=owner dropped=09",
+        ),
+      );
+      expect(tail(r)).toBe("faults=10 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=10");
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+    });
+    it("starts and owner dropped are informational", () => {
+      const r = wrap(["daily"], j("portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: client_error=dropped caller=owner dropped=7", "portal: client_error=dropped caller=anon dropped=9"));
+      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=2 dropped=7");
+      expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    });
+    it("owner client_error=refused counts three to the threshold", () => {
+      const ref = "portal: client_error=refused reason=bad_request cause=bad_body caller=owner";
+      expect(tail(wrap(["daily"], j(...rep(ref, 2))))).toContain("refused=2 ");
+      expect(alertLine(wrap(["daily"], j(...rep(ref, 3))))).toContain("reasons=portal-errors");
+    });
   });
 
   it("the script spells the EREs of the fixtures verbatim", () => {

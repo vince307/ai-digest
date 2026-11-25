@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { acceptClientError, refuseClientError, resetClientErrorLimits } from "./client-error";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { acceptClientError, flushClientErrorDrops, refuseClientError, resetClientErrorLimits } from "./client-error";
 import { resetPortalLog } from "./log";
 
 const good = { kind: "boundary", route: "/items/[id]", name: "TypeError", digest: "abc123" };
@@ -164,5 +164,32 @@ describe("line length", () => {
     const longest = { kind: "unhandled_rejection", route: "/items/[id]/share", name: "N".repeat(41), digest: "D".repeat(32), reason: "http_503", build: OLD };
     acceptClientError(longest, "owner", { ...deps(), env: { AI_DIGEST_BUILD_SHA: SHA } });
     expect(lines[0]!.length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("flush and bad_body window (OB-261, F4/F5)", () => {
+  it("flushClientErrorDrops prints the pending count once", () => {
+    for (let i = 0; i < 23; i++) acceptClientError({ ...good, digest: `d${i}` }, "anon", deps());
+    lines.length = 0;
+    flushClientErrorDrops(deps());
+    expect(lines).toEqual(["portal: client_error=dropped caller=anon dropped=3"]);
+    flushClientErrorDrops(deps());
+    expect(lines).toHaveLength(1);
+  });
+
+  it("25 bad bodies in one window give 20 refusal lines and 5 drops", () => {
+    for (let i = 0; i < 25; i++) acceptClientError({ ...good, kind: `x${i}` }, "anon", deps());
+    lines.length = 0;
+    flushClientErrorDrops(deps());
+    expect(lines).toEqual(["portal: client_error=dropped caller=anon dropped=5"]);
+  });
+
+  it("limiter state is shared between module instances", async () => {
+    for (let i = 0; i < 22; i++) acceptClientError({ ...good, digest: `d${i}` }, "anon", deps());
+    vi.resetModules();
+    const other = await import("./client-error");
+    lines.length = 0;
+    other.flushClientErrorDrops(deps());
+    expect(lines).toEqual(["portal: client_error=dropped caller=anon dropped=2"]);
   });
 });

@@ -1,6 +1,7 @@
 import { recordCall, type CallRow, type UsageSource } from "../db/usage";
 import { portalLog, type LogDeps } from "../portal/log";
 import { poolTokens, type UsageRecorder } from "./extract";
+import { noteUsageWriteFault, noteUsageWriteOk } from "./write-faults";
 
 type Env = Record<string, string | undefined>;
 export interface UsageBind {
@@ -22,7 +23,8 @@ export interface BoundUsage {
 
 /**
  * The recorder a portal caller hands to its adapter: binds the ids, writes one row per call and never throws. A write
- * fault logs `portal: usage_db=error | <Name CODE>` once and changes nothing else.
+ * fault logs `portal: usage_db=error | <Name CODE>` once per binding and feeds the write-fault breaker (three
+ * consecutive faults close the pool gate, a success resets it); the turn itself is unchanged.
  */
 export function bindUsage(env: Env, bind: UsageBind, deps: { now: () => Date; log?: LogDeps; record?: typeof recordCall }): BoundUsage {
   let tokens: number | null = null;
@@ -33,7 +35,9 @@ export function bindUsage(env: Env, bind: UsageBind, deps: { now: () => Date; lo
       try {
         const row: CallRow = { ...u, ...bind, model: u.model ?? bind.model };
         (deps.record ?? recordCall)(env, row, deps.now());
+        noteUsageWriteOk();
       } catch (e) {
+        noteUsageWriteFault(deps.now());
         if (!logged) {
           logged = true;
           portalLog("usage_db=error", { error: e, dedup: false }, deps.log);

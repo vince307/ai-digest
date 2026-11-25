@@ -72,10 +72,14 @@ const LANDING_OK = landing("ok");
 const live = status(SHA) + portal("enabled", "active", SHA, "healthy");
 
 // The five chat keys of `ad-ops status` (OB-149), in the order ad-ops-root prints them.
-const chat = (mode: string, reason: string, bin: string, chatDb: string, shareDb: string) =>
+const chatKeys = (mode: string, reason: string, bin: string, chatDb: string, shareDb: string) =>
   `portal_chat=${mode}\nportal_chat_reason=${reason}\nportal_chat_bin=${bin}\nportal_chat_db=${chatDb}\nportal_share_db=${shareDb}\n`;
+// ... followed by the two quiet store keys, so the chat rows read as before the store rule; the store rows use `chatKeys`.
+const chat = (mode: string, reason: string, bin: string, chatDb: string, shareDb: string) =>
+  `${chatKeys(mode, reason, bin, chatDb, shareDb)}portal_settings_db=ok\nportal_usage_db=ok\n`;
 const QUIET = chat("disabled", "no_token", "found", "ok", "ok");
 const MISSING_NOTICE = "prod-verify: portal_chat keys missing (ad-ops-root not reinstalled yet); chat not checked";
+const STORES_MISSING_NOTICE = "prod-verify: portal_settings_db and portal_usage_db missing (ad-ops-root not reinstalled yet); stores not checked";
 
 describe("prod-verify.sh portal readiness", () => {
   it("portal_ready=yes: exit 0, no notice", () => {
@@ -272,12 +276,12 @@ describe("prod-verify.sh chat rule (OB-149 exit table)", () => {
   it("a status without the keys (old ad-ops-root): exit 0 with exactly the missing-keys notice", () => {
     const r = run([SHA], body(""));
     expect(r.code).toBe(0);
-    expect(r.err).toBe(`${MISSING_NOTICE}\n`);
+    expect(r.err).toBe(`${MISSING_NOTICE}\n${STORES_MISSING_NOTICE}\n`);
   });
   it("one key missing is the same notice and no other key is read (a bad word elsewhere stays quiet)", () => {
     const r = run([SHA], body("portal_chat=fake\nportal_chat_reason=api_key\nportal_chat_bin=missing\nportal_chat_db=ok\n"));
     expect(r.code).toBe(0);
-    expect(r.err).toBe(`${MISSING_NOTICE}\n`);
+    expect(r.err).toBe(`${MISSING_NOTICE}\n${STORES_MISSING_NOTICE}\n`);
     expect(r.out).not.toContain("EXTERNAL");
   });
   it.each([
@@ -443,5 +447,84 @@ describe("prod-verify.sh landing rule (OB-215)", () => {
     expect(ext.code).toBe(3);
     const both = run([SHA], live + ready("yes", "none") + QUIET + landing("status_502"));
     expect(both.code).toBe(1);
+  });
+});
+
+describe("prod-verify.sh store keys (portal_settings_db, portal_usage_db)", () => {
+  const stores = (settingsDb: string, usageDb: string) => `portal_settings_db=${settingsDb}\nportal_usage_db=${usageDb}\n`;
+  const body = (s: string, c = chatKeys("disabled", "no_token", "found", "ok", "ok")) => live + ready("yes", "none") + c + s + LANDING_OK;
+
+  it.each([
+    ["ok ok", stores("ok", "ok")],
+    ["absent absent", stores("absent", "absent")],
+    ["DB_TOO_OLD both", stores("DB_TOO_OLD", "DB_TOO_OLD")],
+  ])("quiet: %s exits 0 with no notice", (_n, s) => {
+    const r = run([SHA], body(s));
+    expect(r.code).toBe(0);
+    expect(r.err).toBe("");
+    expect(r.out).toBe(`prod-verify: ok ${SHA}\n`);
+  });
+
+  it("portal_usage_db=write_fault is external: exit 3 with an EXTERNAL line, no rollback", () => {
+    const r = run([SHA], body(stores("ok", "write_fault")));
+    expect(r.code).toBe(3);
+    expect(r.out).toBe("EXTERNAL: portal_usage_db=write_fault\n");
+    expect(r.err).toContain("no rollback");
+  });
+
+  it("portal_settings_db=DB_TOO_NEW is a notice: exit 0", () => {
+    const r = run([SHA], body(stores("DB_TOO_NEW", "ok")));
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("prod-verify: portal_settings_db=DB_TOO_NEW");
+    expect(r.out).toBe(`prod-verify: ok ${SHA}\n`);
+  });
+
+  it.each([
+    ["portal_settings_db=weird", stores("weird", "ok")],
+    ["portal_usage_db=weird", stores("ok", "weird")],
+    ["portal_settings_db=MIGRATION_FAILED", stores("MIGRATION_FAILED", "ok")],
+    ["portal_usage_db=other", stores("ok", "other")],
+  ])("an unlisted word %s is the image's: exit 1, no EXTERNAL line", (_n, s) => {
+    const r = run([SHA], body(s));
+    expect(r.code).toBe(1);
+    expect(r.out).not.toContain("EXTERNAL");
+    expect(r.err).toContain("the image can cause or fix this");
+  });
+
+  it.each([
+    ["portal_settings_db=SQLITE_CORRUPT", stores("SQLITE_CORRUPT", "ok")],
+    ["portal_usage_db=EROFS", stores("ok", "EROFS")],
+  ])("a file-system word %s is external: exit 3", (_n, s) => {
+    expect(run([SHA], body(s)).code).toBe(3);
+  });
+
+  it("write_fault on a chat key is not special: only portal_usage_db has it (image fault elsewhere)", () => {
+    expect(run([SHA], body(stores("ok", "ok"), chatKeys("enabled", "none", "found", "write_fault", "ok"))).code).toBe(1);
+  });
+
+  it("both keys missing (old ad-ops-root): a notice, exit 0, and the five chat keys are still checked", () => {
+    const r = run([SHA], body("", chatKeys("disabled", "no_token", "missing", "ok", "ok")));
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("portal_chat_bin=missing (the image can cause or fix this)");
+    const q = run([SHA], body(""));
+    expect(q.code).toBe(0);
+    expect(q.err).toContain("portal_settings_db and portal_usage_db missing (ad-ops-root not reinstalled yet); stores not checked");
+    expect(q.err).not.toContain("portal_chat keys missing");
+  });
+
+  it("unknown (an older image): a notice, exit 0", () => {
+    const r = run([SHA], body(stores("unknown", "unknown")));
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("prod-verify: portal_settings_db=unknown");
+  });
+
+  it("an external store word and an image chat fault together: exit 1", () => {
+    expect(run([SHA], body(stores("ok", "write_fault"), chatKeys("disabled", "no_token", "missing", "ok", "ok"))).code).toBe(1);
+  });
+
+  it.each(["unknown", "unsupported"])("portal_ready=%s asks no store key", (v) => {
+    const r = run([SHA], live + ready(v, v) + stores("weird", "write_fault") + LANDING_OK, 0, { STUB_GIT_ROUTE: "absent" });
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("EXTERNAL");
   });
 });

@@ -7,7 +7,8 @@ import { appendUserMessage, closeChatDbs, createThread, setPause, startAssistant
 import { closeSettingsDbs, beginPreview, settingsDbPath } from "../db/settings";
 import { closeShareDbs, createShare } from "../db/share";
 import { resetPortalLog } from "../portal/log";
-import { CHAT_DAILY_TURNS, chatAvailability, chatMode, resolveClaudeExecutable, runActiveMarker, runAvailability } from "./guards";
+import { noteUsageWriteFault, resetUsageWriteFaults } from "../usage/write-faults";
+import { CHAT_DAILY_TURNS, chatAvailability, chatMode, resolveClaudeExecutable, runActiveMarker, runAvailability, StoreFault } from "./guards";
 
 let root: string;
 let env: Record<string, string | undefined>;
@@ -30,8 +31,10 @@ beforeEach(() => {
   env = { AI_DIGEST_ENGINE_ROOT: root, CLAUDE_CODE_OAUTH_TOKEN: "tok" };
   lines.length = 0;
   resetPortalLog();
+  resetUsageWriteFaults();
 });
 afterEach(() => {
+  resetUsageWriteFaults();
   closeChatDbs();
   closeShareDbs();
   closeSettingsDbs();
@@ -319,5 +322,32 @@ describe("runAvailability (the preview's guard: every refusal of chat except the
     db.close();
     expect(() => ok()).toThrow();
     expect(() => chatAvailability(env, ITEM, NOON, BIN)).toThrow();
+  });
+});
+
+describe("the usage write-fault breaker closes the guards", () => {
+  const close = () => {
+    for (let i = 0; i < 3; i += 1) noteUsageWriteFault(NOON);
+  };
+
+  it("chatAvailability and runAvailability throw StoreFault(usage) while it is closed, and answer ok otherwise", () => {
+    expect(chatAvailability(env, ITEM, NOON, BIN)).toEqual({ state: "ok" });
+    expect(runAvailability(env, NOON, BIN)).toEqual({ state: "ok" });
+    close();
+    for (const call of [() => chatAvailability(env, ITEM, NOON, BIN), () => runAvailability(env, NOON, BIN)]) {
+      try {
+        call();
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(StoreFault);
+        expect((e as StoreFault).store).toBe("usage");
+        expect(((e as StoreFault).cause as Error).name).toBe("UsageWriteClosed");
+      }
+    }
+  });
+
+  it("a configuration refusal still comes first", () => {
+    close();
+    expect(chatAvailability({ ...env, CLAUDE_CODE_OAUTH_TOKEN: undefined }, ITEM, NOON, BIN).state).toBe("disabled");
   });
 });

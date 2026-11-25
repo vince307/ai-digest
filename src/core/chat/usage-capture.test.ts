@@ -11,6 +11,7 @@ import type { ItemDetail, ItemResult } from "../status/items";
 import type { CallUsage } from "../usage/extract";
 import type { ChatAgent, ChatAgentInput, ChatOutcome } from "./agent";
 import { DEADLINE_GRACE_MS } from "./deadline";
+import { resetUsageWriteFaults } from "../usage/write-faults";
 import { runShareGeneration } from "./share";
 import { runChatTurn } from "./turn";
 
@@ -48,9 +49,11 @@ beforeEach(() => {
   mkdirSync(join(root, "data"));
   env = { AI_DIGEST_ENGINE_ROOT: root, CLAUDE_CODE_OAUTH_TOKEN: "tok" };
   resetPortalLog();
+  resetUsageWriteFaults();
   lines.length = 0;
 });
 afterEach(() => {
+  resetUsageWriteFaults();
   vi.useRealTimers();
   closeChatDbs();
   closeShareDbs();
@@ -79,8 +82,8 @@ describe("chat turn records its call", () => {
     const run = async (over: Record<string, unknown> = {}) => {
       const events: string[] = [];
       lines.length = 0;
-      const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, (e) => events.push(e.type), base({ agent: async (i: ChatAgentInput) => { i.onDelta("A"); i.onUsage?.({ ...FULL }); i.onUsage?.({ ...FULL }); return { kind: "complete", text: "A", reason: "", cause: "none" } as ChatOutcome; }, ...over }));
-      return { status: (r as { status: string }).status, events, lines: [...lines] };
+      const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, (e) => events.push(e.type), base({ agent: async (i: ChatAgentInput) => { i.onDelta("A"); i.onUsage?.({ ...FULL }); return { kind: "complete", text: "A", reason: "", cause: "none" } as ChatOutcome; }, ...over }));
+      return { status: (r as { status?: string }).status, events, lines: [...lines] };
     };
     const clean = await run();
     // The pool guard refuses a newer usage.db before the call, so the recorder fault is injected.
@@ -89,6 +92,22 @@ describe("chat turn records its call", () => {
     expect(faulty.events).toEqual(clean.events);
     expect(faulty.lines.filter((l) => l.startsWith("portal: chat_turn=")).map((l) => l.replace(/ tokens=\d+/, ""))).toEqual(clean.lines.filter((l) => l.startsWith("portal: chat_turn=")).map((l) => l.replace(/ tokens=\d+/, "")));
     expect(faulty.lines.filter((l) => l.startsWith("portal: usage_db=error"))).toHaveLength(1);
+  });
+
+  it("three write faults close the pool: the next turn is refused unavailable with usage_db=error | UsageWriteClosed, not run unmetered", async () => {
+    const failing = { recordUsage: () => { throw new Error("disk full"); } };
+    const turn = async (over: Record<string, unknown> = {}) => {
+      const events: Array<{ type: string }> = [];
+      lines.length = 0;
+      const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, (e) => events.push(e), base({ agent: reporting("A"), ...over }));
+      return { r, events, lines: [...lines] };
+    };
+    for (let i = 0; i < 3; i += 1) expect((await turn(failing)).r).toMatchObject({ state: "finished" });
+    let ran = false;
+    const refused = await turn({ agent: async () => { ran = true; return { kind: "complete", text: "A", reason: "", cause: "none" } as ChatOutcome; } });
+    expect(ran).toBe(false);
+    expect(refused.r).toMatchObject({ state: "refused", refusal: "unavailable" });
+    expect(refused.lines).toContain("portal: usage_db=error | UsageWriteClosed");
   });
 
   it("a result that arrives after the deadline is still recorded", async () => {

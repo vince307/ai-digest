@@ -1,11 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
-vi.mock("@/app/session", () => ({ readSessionCookie: vi.fn() }));
-vi.mock("@/core/portal/login", () => ({ hasSession: vi.fn() }));
 
-import { readSessionCookie } from "@/app/session";
-import { hasSession } from "@/core/portal/login";
 import { resetClientErrorLimits } from "@/core/portal/client-error";
 import { resetPortalLog } from "@/core/portal/log";
 import * as route from "./route";
@@ -21,24 +17,30 @@ beforeEach(() => {
   resetClientErrorLimits();
   resetPortalLog();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
-  vi.mocked(readSessionCookie).mockResolvedValue(null);
-  vi.mocked(hasSession).mockReturnValue(false);
 });
 
 describe("POST /api/client-error", () => {
-  it("204 for a cookie-less caller and opens no session store", async () => {
+  it("204 for a cookie-less caller and opens no store", async () => {
     const res = await route.POST(post(body));
     expect(res.status).toBe(204);
     expect(await res.text()).toBe("");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(hasSession).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("caller=anon"));
   });
 
-  it("owner caller is read from a live session", async () => {
-    vi.mocked(readSessionCookie).mockResolvedValue({ name: "s", value: "tok", secure: false });
-    vi.mocked(hasSession).mockReturnValue(true);
-    expect((await route.POST(post(body))).status).toBe(204);
+  it("the owner caller is the presence of a session cookie, with no store read", async () => {
+    const headers = { "content-type": "application/json", cookie: "ai_digest_session=tok" };
+    expect((await route.POST(post(body, headers))).status).toBe(204);
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("caller=owner"));
+  });
+
+  it("refusals carry the cookie caller too", async () => {
+    expect(
+      (await route.POST(post(body, { "content-type": "text/plain", cookie: "ai_digest_session=tok" }))).status,
+    ).toBe(415);
+    expect(console.error).toHaveBeenCalledWith(
+      "portal: client_error=refused reason=bad_request cause=bad_type caller=owner",
+    );
   });
 
   it("415 without a JSON content type, with its refusal line", async () => {
@@ -89,18 +91,11 @@ describe("POST /api/client-error", () => {
     } as RequestInit);
     expect((await route.POST(req)).status).toBe(413);
     expect(pulled).toBeLessThan(10);
-    expect(readSessionCookie).not.toHaveBeenCalled();
   });
 
   it("400 for invalid JSON and for a bad body", async () => {
     expect((await route.POST(post("{nope"))).status).toBe(400);
     expect((await route.POST(post({ ...body, kind: "x" }))).status).toBe(400);
-  });
-
-  it("checks cheap refusals before the session read", async () => {
-    await route.POST(post(body, { "content-type": "text/plain" }));
-    await route.POST(post("{nope"));
-    expect(readSessionCookie).not.toHaveBeenCalled();
   });
 
   it("exports POST only", () => {

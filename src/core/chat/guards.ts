@@ -9,6 +9,7 @@ import type { ItemDetail } from "../status/items";
 import { resolveClaudeExecutable } from "./claude-bin";
 import { fakeAccepted } from "./query-source";
 import { warsawMidnight } from "../usage/warsaw-day";
+import { UsageWriteClosed, usageWriteClosed } from "../usage/write-faults";
 
 export { resolveClaudeExecutable };
 export { runActiveMarker };
@@ -96,7 +97,7 @@ function configRefusal(env: Env, deps: GuardDeps): Config {
   return null;
 }
 
-/** `run_active`, `window`, `paused`, `budget`, `pool_day` in that order; the budget is chat turns, share generations and previews. */
+/** `run_active`, `window`, `paused`, `budget`, `pool_day` in that order, then the usage write-fault breaker (a `StoreFault`); the budget is chat turns, share generations and previews. */
 function restRefusal(env: Env, now: Date, deps: GuardDeps): Availability {
   if (runActiveMarker(env, now, deps.log)) return { state: "run_active" };
   if (deps.fake !== true) {
@@ -114,6 +115,8 @@ function restRefusal(env: Env, now: Date, deps: GuardDeps): Availability {
     // A Warsaw day lasts 23 to 25 h, so 36 h after a day's start always falls inside the next day (plan-review F5).
     return { state: "pool_day", until: warsawMidnight(new Date(dayStart.getTime() + 36 * HOUR)) };
   }
+  // A usage.db that cannot be written must not let calls run unmetered (OB-178): same fault path as an unreadable store.
+  if (usageWriteClosed(now)) throw new StoreFault("usage", new UsageWriteClosed());
   return { state: "ok" };
 }
 

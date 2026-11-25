@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetPortalLog } from "./log";
-import { logRequestError } from "./request-error";
+import { logProcessError, logRequestError } from "./request-error";
 
 let lines: string[];
 const deps = () => ({ now: () => new Date("2026-11-15T10:00:00Z"), logError: (l: string) => void lines.push(l) });
@@ -59,5 +59,47 @@ describe("logRequestError", () => {
 
   it("never throws, even for a non-error", () => {
     expect(() => logRequestError(null, {}, { logError: () => { throw new Error("sink"); } })).not.toThrow();
+  });
+});
+
+describe("caller word", () => {
+  it("appends caller= after tag= when the caller is given", () => {
+    logRequestError(err("abc123"), { routeType: "route", routePath: "/api/x" }, deps(), "owner");
+    logRequestError(err("abc124"), { routeType: "route", routePath: "/api/x" }, deps(), "anon");
+    expect(lines).toEqual([
+      "portal: request_error route=route path=/api/x digest=abc123 tag=none caller=owner | TypeError",
+      "portal: request_error route=route path=/api/x digest=abc124 tag=none caller=anon | TypeError",
+    ]);
+  });
+
+  it("the longest line with caller= and suppressed= stays within 300 chars", () => {
+    const sha = "0b9e7d6c5a43f1e2d3c4b5a69788796a5b4c3d2e";
+    const e = Object.assign(new Error("x"), { name: "N".repeat(41), code: "C".repeat(41), digest: "D".repeat(32) });
+    const path = "/" + "a".repeat(100);
+    const d = { ...deps(), env: { AI_DIGEST_BUILD_SHA: sha } };
+    logRequestError(e, { routeType: "render", routePath: path }, d, "owner");
+    logRequestError(e, { routeType: "render", routePath: path }, { ...d, now: () => new Date("2026-11-15T10:05:00Z") }, "owner");
+    expect(lines).toHaveLength(2);
+    for (const l of lines) expect(l.length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("logProcessError", () => {
+  it("prints route=process with the kind as path and the error name", () => {
+    logProcessError("rejection", new TypeError("secret message https://x.test/?q=1"), deps());
+    logProcessError("uncaught", Object.assign(new Error("m"), { name: "SqliteError", code: "SQLITE_BUSY" }), deps());
+    expect(lines).toEqual([
+      "portal: request_error route=process path=rejection digest=none tag=none | TypeError",
+      "portal: request_error route=process path=uncaught digest=none tag=none | SqliteError SQLITE_BUSY",
+    ]);
+    expect(lines.join("")).not.toMatch(/secret|https|caller=/);
+  });
+
+  it("a non-Error reason is NonError and the function never throws", () => {
+    logProcessError("rejection", "just a string", deps());
+    expect(lines).toEqual(["portal: request_error route=process path=rejection digest=none tag=none | NonError"]);
+    const bad = { get name(): string { throw new Error("getter"); } };
+    expect(() => logProcessError("uncaught", bad, deps())).not.toThrow();
+    expect(() => logProcessError("uncaught", new Error("x"), { logError: () => { throw new Error("sink"); } })).not.toThrow();
   });
 });

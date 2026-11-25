@@ -16,7 +16,7 @@
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm, `older-image`, and so is `unknown`, `deploy-unknown`), then check-sent
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word> settings_db=<word> usage_db=<word>` (informational; `chat-db`/`share-db`/`settings-db`/`usage-db` alarm on a coded word other than `absent`/`DB_TOO_OLD` (`usage_db=write_fault`, the closed usage write breaker, included; an older image without the lines is `unknown`, no reason), `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm, `older-image`, and so is `unknown`, `deploy-unknown`), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `previous=sent`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -705,21 +705,48 @@ write_marker() {
   return 0
 }
 
-# portal_errors_line (OB-232): the daily count of the portal's own error lines of the last 24 h, only when the portal unit is
-# enabled (a server without the portal prints nothing and reads nothing). One journal read bounded to 20 s: the wrapper runs
-# `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
+# portal_errors_line (OB-232, portal-error-counting): the daily count of the portal's own error lines of the last 24 h, only when the
+# portal unit is enabled (a server without the portal prints nothing and reads nothing). One journal read bounded to 20 s: the wrapper
+# runs `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
 # `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold); it writes the streak stamp
 # `portal-errors-unknown-since` once (kept while the reads keep failing, removed by the first counted night), which the check
 # alarms on after 48 h (`portal-errors-unknown`), so an unreadable journal cannot stay clean for good. The counts are integers of
-# fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error`, owner `client_error`
-# minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`, owner `kind=thumb` (a mass thumbnail failure: visible as ` thumb=<n>` on the line, subtracted from client_owner, never in a threshold). Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
-# Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but the five integers is printed.
+# fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error` without caller=anon (portal_errors;
+# an older image's line without caller= counts here) and with caller=anon (anon_errors), owner `client_error` minus owner
+# `action_skew` and `kind=thumb` (client_owner), owner `action_skew`, owner `client_error=capped`, owner `client_error=refused`,
+# owner `kind=thumb` (a mass thumbnail failure: shown, never in a threshold), the caught faults (`faults=`), restarts (a
+# `portal: stopped` exit other than 0/130/143), OOM kills, `starts=` and `dropped=` (informational). Anon `client_error` lines are
+# never counted (public endpoint). Any count at or over its threshold adds the advisory reason `portal-errors`; nothing but integers
+# is printed, in the twelve fields of the line; every counted class includes the swallowed repeats (portal_count).
 PORTAL_REQUEST_ERRORS_MAX=3
 PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
 PORTAL_CAPPED_MAX=1
+# portal-error-counting: the caught faults, owner refusals, anon request errors, restarts and OOM kills. Thresholds are proposals.
+PORTAL_FAULTS_MAX=3
+PORTAL_ANON_ERRORS_MAX=5
+PORTAL_REFUSED_MAX=3
+PORTAL_RESTARTS_MAX=1
+PORTAL_OOM_MAX=1
+# portal_count <ere>: matching lines of $PORTAL_OUT plus the repeats the dedup swallowed: lines without ` repeats=` count one,
+# ` suppressed=<n>` adds n, a flushed ` repeats=<n>` line counts n (no new occurrence).
+portal_count() {
+  local ere="$1" sel n v
+  sel="$(printf '%s\n' "$PORTAL_OUT" | grep -E -e "$ere" || true)"
+  if [[ -z "$sel" ]]; then
+    echo 0
+    return 0
+  fi
+  n="$(printf '%s\n' "$sel" | grep -vcE ' repeats=[0-9]+' || true)"
+  # Journal text is untrusted (Next prints free text under the same tag): only 1-6 digits are summed, base 10, so a
+  # leading zero or a planted expression can never abort the daily run under `set -e` or reach bash arithmetic.
+  while IFS= read -r v; do
+    n=$((n + 10#$v))
+  done < <(printf '%s\n' "$sel" | grep -oE ' (suppressed|repeats)=[0-9]{1,6}( |$)' | sed -E 's/^.*=([0-9]+).*$/\1/')
+  echo "$n"
+}
 portal_errors_line() {
-  local out rc=0 req own skew capped thumb
+  local out rc=0 req own skew capped thumb anon faults refused restarts oom starts dropped v
   unit_enabled ai-digest-portal.service
   [[ "$UNIT_EN" == enabled ]] || return 0
   out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
@@ -731,14 +758,27 @@ portal_errors_line() {
   fi
   # A failed removal is a stamp fault (advisory stamp-failed), never the end of the daily run under `set -e`.
   rm -f "$since" 2>/dev/null || stamp_failed "$since"
-  req="$(printf '%s\n' "$out" | grep -cE '^portal: request_error ' || true)"
-  own="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)' || true)"
-  skew="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=action_skew .*caller=owner( |$)' || true)"
-  capped="$(printf '%s\n' "$out" | grep -cE '^portal: client_error=capped caller=owner( |$)' || true)"
-  thumb="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=thumb .*caller=owner( |$)' || true)"
+  PORTAL_OUT="$out"
+  req="$(portal_count '^portal: request_error ')"
+  anon="$(portal_count '^portal: request_error .*caller=anon( |$)')"
+  req=$((req - anon))
+  own="$(portal_count '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)')"
+  skew="$(portal_count '^portal: client_error kind=action_skew .*caller=owner( |$)')"
+  capped="$(portal_count '^portal: client_error=capped caller=owner( |$)')"
+  thumb="$(portal_count '^portal: client_error kind=thumb .*caller=owner( |$)')"
   own=$((own - skew - thumb))
-  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb"
-  if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX)); then
+  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)')"
+  refused="$(portal_count '^portal: client_error=refused .*caller=owner( |$)')"
+  restarts="$(printf '%s\n' "$out" | grep -E '^portal: stopped exit=[0-9]+ ' | grep -vcE '^portal: stopped exit=(0|130|143) ' || true)"
+  oom="$(printf '%s\n' "$out" | grep -cE '^portal: stopped .*oom=true( |$)' || true)"
+  starts="$(printf '%s\n' "$out" | grep -cE '^portal: start tag=' || true)"
+  dropped=0
+  while IFS= read -r v; do
+    dropped=$((dropped + 10#$v))
+  done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | grep -oE '^portal: client_error=dropped caller=owner dropped=[0-9]{1,6}( |$)' | sed -E 's/^.*dropped=([0-9]+).*$/\1/')
+  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped"
+  if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
+    faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX)); then
     add_reason portal-errors
   fi
 }
@@ -1110,6 +1150,8 @@ portal_line() {
   PORTAL_RUNS_DB=unknown
   PORTAL_CHAT_DB=unknown
   PORTAL_SHARE_DB=unknown
+  PORTAL_SETTINGS_DB=unknown
+  PORTAL_USAGE_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   PORTAL_LANDING=none
@@ -1119,12 +1161,14 @@ portal_line() {
   fi
   echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
   if [[ "$ready" != unknown ]]; then
-    echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN"
+    echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN settings_db=$PORTAL_SETTINGS_DB usage_db=$PORTAL_USAGE_DB"
   else
     PORTAL_ENGINE_DB=unknown
     PORTAL_RUNS_DB=unknown
     PORTAL_CHAT_DB=unknown
     PORTAL_SHARE_DB=unknown
+    PORTAL_SETTINGS_DB=unknown
+    PORTAL_USAGE_DB=unknown
     PORTAL_CHAT_REASON=unknown
     PORTAL_CHAT_BIN=unknown
   fi
@@ -1190,12 +1234,17 @@ portal_ready() {
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
         if [[ "$l" == engine_db=* ]]; then PORTAL_ENGINE_DB="$item"; else PORTAL_RUNS_DB="$item"; fi
         ;;
-      chat_db=* | share_db=*)
-        # informational: the first word only (`absent`, `ok`, a db word), anything else is `other`; the alarm is the check's
+      chat_db=* | share_db=* | settings_db=* | usage_db=*)
+        # informational: the first word only (`absent`, `ok`, `write_fault`, a db word), anything else is `other`; the alarm is the check's
         item="${l#*=}"
         item="${item%% *}"
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
-        if [[ "$l" == chat_db=* ]]; then PORTAL_CHAT_DB="$item"; else PORTAL_SHARE_DB="$item"; fi
+        case "$l" in
+          chat_db=*) PORTAL_CHAT_DB="$item" ;;
+          share_db=*) PORTAL_SHARE_DB="$item" ;;
+          settings_db=*) PORTAL_SETTINGS_DB="$item" ;;
+          *) PORTAL_USAGE_DB="$item" ;;
+        esac
         ;;
       chat=*)
         # informational: `chat=<mode> [reason=<word>] bin=<word>`; a line without `bin=` (an older image) stays unknown
@@ -1326,6 +1375,8 @@ mode_check() {
   PORTAL_RUNS_DB=unknown
   PORTAL_CHAT_DB=unknown
   PORTAL_SHARE_DB=unknown
+  PORTAL_SETTINGS_DB=unknown
+  PORTAL_USAGE_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   resolve_tag
@@ -1383,6 +1434,8 @@ mode_check() {
   # chat.db and share.db are created lazily: `absent` is normal, `DB_TOO_OLD` is a store the newer image will migrate.
   case "$PORTAL_CHAT_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail chat-db ;; esac
   case "$PORTAL_SHARE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail share-db ;; esac
+  case "$PORTAL_SETTINGS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail settings-db ;; esac
+  case "$PORTAL_USAGE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail usage-db ;; esac
   # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
   if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed

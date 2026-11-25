@@ -77,4 +77,12 @@ export const PORTAL_ERROR_EREs = {
   skew: "^portal: client_error kind=action_skew .*caller=owner( |$)",
   thumb: "^portal: client_error kind=thumb .*caller=owner( |$)",
   capped: "^portal: client_error=capped caller=owner( |$)",
+  requestAnon: "^portal: request_error .*caller=anon( |$)",
+  fault:
+    "^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)",
+  refusedOwner: "^portal: client_error=refused .*caller=owner( |$)",
+  restart: "^portal: stopped exit=[0-9]+ ",
+  oom: "^portal: stopped .*oom=true( |$)",
+  start: "^portal: start tag=",
+  droppedOwner: "^portal: client_error=dropped caller=owner dropped=[0-9]+",
 } as const;
