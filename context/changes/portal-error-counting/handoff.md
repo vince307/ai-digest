@@ -1,19 +1,19 @@
 # Handoff — `portal-error-counting` (slice fix:portal-error-counting)
 
-Written by `/10x-new portal-error-counting` (first step of the change, run `2026-11-24-audit-fixes-3`). The change folder
-holds only `change.md`: identity, the finding-vs-repo table, follow-ups and decisions. The next agent must not get wrong:
-the owner-accepted policy is fixed (advisory `portal-errors`, thresholds 3/5/3/1 for the four existing counters, anon
-`client_error` never counted) — every NEW counter, reason, threshold or mail sentence is a `[human]` proposal, and
-OB-258's readiness half is already shipped by `daily-guardian` (only its counting half is here).
+Written by `/10x-research portal-error-counting` (run `2026-11-24-audit-fixes-3`). The slice has `research.md`
+(status complete) and no plan yet. The next agent must not get wrong: the audit's OB-259 premise is **contradicted** —
+`OnFailure=` already mails per failed portal run on systemd 255; only exit-143 restarts are silent. And unknown Server
+Action ids never reach `onRequestError` (only a valid id with a bad/oversize body does). The owner policy (advisory
+`portal-errors`, 3/5/3/1, anon never counted) is fixed; every new count/threshold is a `[human]` row.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-error-counting`, cut from `main` at `02bd102` |
-| Commits | 1 (`docs(portal-error-counting): change identity (autonomous run)`) |
+| Commits | 2 (`89601c0` change identity; this step's `docs(portal-error-counting): research`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (via `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a (no `plan.md` yet) |
 | Working tree | clean after the commit |
 
@@ -21,7 +21,8 @@ OB-258's readiness half is already shipped by `daily-guardian` (only its countin
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-error-counting/change.md` | identity; sources (audits 11-24 and 11-18, daily-guardian carried follow-ups); finding / repo now / correction table (8 still open, 3 partly fixed, 0 dropped); UI none; migration none; `deploy/` yes; image affected; `[human]` proposals; triggered follow-ups; autonomous decisions |
+| `context/changes/portal-error-counting/research.md` | answers to OB-262 and OB-259 unknowns with Next 16.4.6 / systemd evidence; fault-word allow-list (OB-257/258); OB-261 timer-free flush design; OB-260 Next listeners; OB-178 counter location and copy reuse; OB-177/187 parser seams; 5-phase proposal; split recommendation; `[human]` open questions |
+| `context/changes/portal-error-counting/change.md` | frontmatter only: `status: new → preparing`, `updated` |
 | `context/changes/portal-error-counting/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,35 +30,46 @@ OB-258's readiness half is already shipped by `daily-guardian` (only its countin
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/portal-error-counting` |
-| Symbol re-reads at `02bd102` | `ai-digest-run.sh` `portal_errors_line` (5 EREs, request/client only), `mode_portal_stopped`, `ai-digest-portal.service` (`Restart=on-failure`, `StartLimitBurst=5`, `SyslogIdentifier=ai-digest-portal`); `engine-line-fixtures.ts` `PORTAL_ERROR_EREs`; `src/instrumentation.ts` (no process handlers); `core/portal/log.ts` `portalLog` (`suppressed` on repeat only, `SEEN_MAX` 256); `client-error.ts` `rollWindow`/`refuseClientError`/`acceptClientError`; `request-error.ts` (no caller); `client-error/route.ts` (caller from `hasSession`); `chat/route.ts` `.catch` → `chat_turn=error`; `usage/record.ts` `bindUsage`; `chat/guards.ts` pool `fault`; `readiness.ts` `optionalStoreLines` (no `settings_db`, `version/version`) |
-| Gate suites (lint, typecheck, Vitest, build, smoke, e2e) | not run: docs-only step, no code changed. Baseline inherited, unverified: contract line at `02bd102` (unit 202 files / 3751 tests; e2e 113 passed) |
-| Deliberate break | none (no test written in this step) |
+| Source reads (Next 16.4.6 `node_modules/next/dist`) | `action-handler.js` `handleAction`/`handleUnrecognizedAction` (unknown id → warn + 400/409, no hook); `app-render.js` `generateDynamicFlightRenderResult` → `onInstrumentationRequestError` (bad body, valid id); `router-server.js` and `process-error-handlers.js` (Next's own process listeners) |
+| Recorded measurements reused | `context/archive/2026-11-13-portal-backup-watch/research.md` (systemd 255 `OnFailure=` per failed run) and `deploy/README.md` § 16 trial 2026-11-14 (one mail per health-kill restart; exit 143 silent) |
+| `metadata-guard.mjs inspect` / `mark-researched` | `changed: true` |
+| Gate suites (lint, typecheck, Vitest, build, smoke, e2e) | not run: docs-only step. Baseline inherited, unverified: `02bd102` unit 202 files / 3751 tests, e2e 113 passed |
+| Runtime probe of a malformed Server Action | not run: source evidence settles it (research § 1); React `onError` on the rejected Flight promise is inference |
+| Deliberate break | none (no test written) |
 
 ## 4. Next command
 
-`/10x-research portal-error-counting`
+`/10x-plan portal-error-counting`
 
 ## 5. Open
 
-- Research must settle (`change.md` § Autonomous decisions): the local probe whether a malformed Server Action reaches
-  `src/instrumentation.ts` `onRequestError` (OB-262, audit § 7); whether systemd `Restart=on-failure` fires `OnFailure=`
-  per restart or only at the start limit (OB-259); how `portalLog` can flush `suppressed=` at window expiry without a
-  timer leak (OB-261); the readiness parser seams (`ai-digest-run.sh` `portal_ready`, `ad-ops-root` `portal_state`,
-  `scripts/prod-verify.sh` `chat_class`, `deploy/readiness-fixtures.ts`) for a `settings_db=` line (OB-177); where a
-  write-fault counter lives so `chat/guards.ts` closes the pool (OB-178).
-- Scope risk: 11 items; if research sizes it above ~5 phases, split the usage/settings readiness half (OB-177/178/187) out.
-- `[human]` proposals listed in `change.md` § New counters / reasons / sentences (none decided).
-- Conditional follow-ups (`change.md` table): `portal-error-alarms` F9 (`.dockerignore`), `portal-client-errors` #5
-  (`withUsageRead`), `chat-share-obs-fixes` `share/actions.ts` label, readiness „two parsers”.
-- No DESIGN-GAP added (no UI).
+- `[human]` rows for the plan (`research.md` § Open Questions): thresholds/class of `portal_faults=`, `restarts=`/`oom=`,
+  anon `request_error` count, owner `refused=`; `suppressed=`/`dropped=` folded into existing counts or standalone; N and
+  recovery rule of the usage write-fault close (`src/core/usage/record.ts` `bindUsage`, `src/core/chat/guards.ts`
+  `restRefusal`); reuse of `availability-copy.ts` `stateBlock` `"unavailable"` copy for a write fault (else DESIGN-GAP).
+- Unproven, carried: merge of several `OnFailure=` triggers into one running `ai-digest-alert@` instance.
+- `scripts/prod-verify.sh` `keys` array: new readiness keys must be optional (missing key skips all chat checks today).
+- Follow-ups firing: `portal-login-readiness` "two readiness parsers" (phase 5); `portal-login-readiness` F3 already met by
+  `log.ts` `SEEN_MAX` → close in this change; `portal-error-alarms` F9 only if a phase edits the `Dockerfile`.
+  `portal-client-errors` #5 (`withUsageRead`) does not fire.
+- Side observation (not in scope): Next's `handleUnrecognizedAction` `console.warn` writes the raw action id to the journal
+  (not a `portal:` line; `ad-ops-root` `cmd_runs` drops it).
+- No DESIGN-GAP added.
 
 ## 6. Autonomous decisions
 
-- **Nothing dropped; 8 open, 3 partly fixed.** Every finding re-read by symbol; only OB-258's readiness half was fixed by
-  `daily-guardian`. Would change: a symbol found already counting a fault word → drop that row.
-- **Separate `portal_faults=` count under the existing advisory reason**, not a widened `portal_errors=` (would alter an
-  owner-accepted threshold). Would change: the owner asking for a distinct reason token.
-- **Cookie-presence caller class, no `caller=unknown`.** Would change: evidence that scanners send session cookies.
-- **Next step `/10x-research`, not the skill's default `/10x-plan`**: two unverified runtime facts (OB-262 probe, OB-259
-  systemd semantics) and four seams must be measured first. Would change: none of those facts mattering to the plan.
-- **The skill's clipboard copy of the next command was skipped** (headless run; the orchestrator reads §4).
+- **Five phases, no split** (log/limiter totals; process + request caller words; wrapper counting; usage write-fault pool
+  close; readiness store lines through all parsers). Rejected: splitting OB-177/178/187 out now — the whole scope fits 5
+  phases and phases 4–5 are self-contained. Would change: plan or plan-review sizing phase 5 above one phase, or OB-178
+  needing a persisted counter (migration) → move phases 4–5 to a follow-up `usage-settings-readiness`.
+- **OB-262 caller from cookie presence in the hook's `request.headers`**, owner lines into the accepted threshold 3, anon
+  `request_error` as its own count. Rejected: dropping anon `request_error` (a broken `/login` render would vanish).
+  Would change: evidence that scanners send a session-named cookie.
+- **OB-259: count `restarts=` (exit ∉ {0,130,143}), `oom=`, informational `starts=`; leave the unit comment as is** (it is
+  correct; the audit was wrong). Would change: a measurement showing systemd ≠ 255 or a policy wanting exit-143 restarts
+  separated (needs a new word from the deploy path).
+- **OB-261 without a timer** (lazy sweep in `portalLog` + `process.on("exit")` flush in `register()`). Rejected:
+  `setInterval().unref()` (two module graphs, fake-time tests). Would change: a lazy flush proven insufficient in tests.
+- **No runtime probe** for OB-262: installed-source trace settles both no-hook (unknown id) and hook (bad body) paths;
+  running a server was not needed. Would change: plan-review demanding a measured line — then a probe on gate port 3100.
+- **Line anchors omitted** in `research.md` (run contract: symbols only), overriding the skill template's `file:line`.
