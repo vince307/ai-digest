@@ -1,7 +1,7 @@
 ---
 title: Autonomous run profile — AI Digest
 status: confirmed        # draft → confirmed (only `references/setup.md` § Prove flips it)
-skill_version: 6
+skill_version: 7
 created: 2026-11-07
 updated: 2026-11-25
 env: context/foundation/autonomous-run.env
@@ -155,6 +155,8 @@ Baseline = `.claude/skills/10x-autonomous-run/scripts/baseline.sh` output; agent
 | Test plan | `context/foundation/test-plan.md` present |
 | Closing audit default (`RUN_AUDIT`) | `static` |
 | On failure (`RUN_ON_FAILURE`) | `park` — park: WIP pushed, PR left open, independent slices continue |
+| Human checkpoints (`RUN_HUMAN_CHECKPOINTS`) | `end` — new human items wait for the Step 6 session after RUN COMPLETE; the run never waits for the maintainer (owner, 2026-11-25) |
+| `impl` driver (`IMPL_DRIVER`) | `implement` — `/10x-implement`, one agent per phase, the path every shipped slice used; `goal-implement` not opted into (owner, 2026-11-25) |
 
 ## 12. Proven on
 
