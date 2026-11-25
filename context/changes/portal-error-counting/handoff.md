@@ -8,8 +8,8 @@ Written by `/10x-impl-review portal-error-counting` (run `2026-11-24-audit-fixes
 |---|---|
 | Branch | `feat/portal-error-counting`, from `main` at `02bd102` |
 | Commits | phases `d8c01d9`, `fd4bd8f`, `2ab3488`, `98d4880`, `8ab1726`, `7d4ef9f`; review fix `f90344a`; this docs commit on top |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-24-audit-fixes-3/run-log.md (ship step pushes, opens the PR, runs ci-local, merges and deploys after this archive) |
+| `change.md` status | `archived` (by `/10x-archive` in the ship step) |
 | `## Progress` rows remaining | 14 (`grep -c '^- \[ \]' plan.md`): 12 `[human]`, `[reviewer]` 6.6 and 6.7 |
 | Working tree | clean after the docs commit |
 
@@ -47,7 +47,7 @@ Written by `/10x-impl-review portal-error-counting` (run `2026-11-24-audit-fixes
 
 ## 4. Next command
 
-`/10x-archive portal-error-counting`
+`none — shipped`
 
 ## 5. Open
 
@@ -55,6 +55,7 @@ Written by `/10x-impl-review portal-error-counting` (run `2026-11-24-audit-fixes
 - `[reviewer]` 6.6 (CI at ship): `scripts/ci-local.sh --log <sha> ops-check` shows `PASS: systemd units installed and verified` and `ALL PASSED`. 6.7 (after deploy): `ssh ad-ops runs` `run: mode=daily portal_errors=… faults=… starts=…`; `ssh ad-ops status` `portal_settings_db=`, `portal_usage_db=`.
 - Follow-ups in `follow-ups/review-fixes.md`: F5 `callerFromCookieHeader` forged cookie, F7 `optionalStoreLines` no `DB_TOO_NEW`, F9 `describeOne` throwing getter; earlier `usage_db=write_fault` persistence.
 - No DESIGN-GAP added.
+- Archived with the 12 `[human]` rows and `[reviewer]` 6.6/6.7 open: `[human]` rows are a post-run checklist for the owner (listed in the PR's „Dla właściciela produktu”), 6.6/6.7 are ticked by the ship step / orchestrator from CI and `ssh ad-ops` evidence. Follow-up triggers restated: F5 — the owner rejects row 1.7, or a `portal-errors` mail whose owner counts match no owner activity; F7 — the next change touching a store track or `optionalStoreLines`; F9 — the next change in `src/core/portal/log.ts`; `usage_db=write_fault` persistence — the owner decides with row 5.7.
 
 ## 6. Autonomous decisions
 
