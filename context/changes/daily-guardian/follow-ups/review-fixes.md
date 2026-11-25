@@ -59,3 +59,12 @@ The daily run watches the check and Friday timers (`guardian-timer`) and the che
 the daily and the check timer die together, nothing on the server reports it.
 Trigger: the off-server check (Pi or another host reading `ssh ad-ops status` `daily_timer=`/`check_timer=` and
 `daily_ok_age=`) being planned, or one silent week seen.
+
+## Impl-review F4: an empty `is-active` answer still gives a timer verdict
+
+`deploy/systemd/ai-digest-run.sh` `timer_line` treats only an empty `is-enabled` answer as „no verdict”
+(`systemctl-unknown`). An empty `is-active` answer prints `active=unknown` and returns 1, which raises `guardian-timer`
+in the daily run and `daily-timer`/`friday-timer`/`backup-timer` in the check. A dead bus usually empties `is-enabled` too,
+so `systemctl-unknown` fires as well and the timer reason is extra noise. The symmetric fix: an empty `ac` sets
+`SYSTEMCTL_UNKNOWN` and returns 0, with harness rows in both modes.
+Trigger: the next edit of `timer_line`, or a `timer=… enabled=enabled active=unknown` line seen in `ssh ad-ops runs`.

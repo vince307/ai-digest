@@ -7,7 +7,7 @@
 #           ok` or a `blogs: 0/N feeds ok` line, a transcripts or summarise `stopped: ` line, a `record=failed`/`count=failed` line (database write),
 #           or a skipped transcripts step; exit 1 from single items is a success (the daily unit has
 #           SuccessExitStatus=1). It writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600) on `alert=no` and when every reason is advisory (`settings-store`: summarise fell back to the image prompt/model; `pull-stamp`: the daily run finds no pull for over 30 h while the backup timer is enabled; `portal-errors`: the portal's own error lines of the last 24 h are over a threshold, line `run: mode=daily portal_errors=`; all still alert and exit 2),
-#           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
+#           which the daily check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s. The Friday record
 #           carries `recipients-store` (send fell back to MAIL_TO because the stored list was unreadable), `recipients-rejected`
@@ -16,7 +16,7 @@
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm, `older-image`, and so is `unknown`, `deploy-unknown`), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `previous=sent`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -729,7 +729,8 @@ portal_errors_line() {
     if [[ ! -e "$since" || -L "$since" ]]; then write_stamp "$since"; fi
     return 0
   fi
-  rm -f "$since"
+  # A failed removal is a stamp fault (advisory stamp-failed), never the end of the daily run under `set -e`.
+  rm -f "$since" 2>/dev/null || stamp_failed "$since"
   req="$(printf '%s\n' "$out" | grep -cE '^portal: request_error ' || true)"
   own="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)' || true)"
   skew="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=action_skew .*caller=owner( |$)' || true)"
@@ -1275,10 +1276,10 @@ manual_path_line() {
   en="$UNIT_EN"
   ac="$(systemctl show -p ActiveState --value ai-digest-manual.path 2>/dev/null || true)"
   re="$(systemctl show -p Result --value ai-digest-manual.path 2>/dev/null || true)"
-  en="${en%%$'\n'*}"
+  # `en` is already a word of unit_enabled; the two show reads get the same treatment here.
   ac="${ac%%$'\n'*}"
   re="${re%%$'\n'*}"
-  for p in en ac re; do
+  for p in ac re; do
     n="${!p}"
     if [[ -z "$n" ]]; then
       printf -v "$p" '%s' unknown

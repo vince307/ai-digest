@@ -586,6 +586,10 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
   daily check mails (row 2.6) — reasoned, not clearly wrong, each named by a `[human]` row; **overturned** only the
   widened `systemctl-unknown` sentence (F3, run contract). Fixed in place: F1 check `alert=` vs exit, F2 helper subshell,
   F4 import guard incl. tests, F5 portal-audit-fixes F3 included. Details: `reviews/plan-review.md`.
+- **Addendum (impl-review F3, 2026-11-25): `scripts/prod-verify.sh` gained an `elif predates` notice** in Phase 3,
+  against „No edit of `scripts/prod-verify.sh` logic”: `predates` used to fall to the generic
+  `portal_landing=unknown (landing not checked)` notice and now prints `portal_landing=predates (the image predates the
+  landing; not checked)`. Exit codes are unchanged and `prod-verify.test.ts` covers it. Kept for a clearer notice.
 - **Five phases, all `tdd`, all `Full e2e in phase gate: no`** (no rendered UI, no route). The `[reviewer]` image row
   sits in Phase 5 because impl-review builds the image once for the slice.
 
@@ -671,8 +675,8 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Manual
 
-- [ ] 5.6 [reviewer] Seam sweep: duplicated helpers, stale comments, runbook and AGENTS.md drift; no address or host name
-- [ ] 5.7 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged
+- [x] 5.6 [reviewer] Seam sweep: duplicated helpers, stale comments, runbook and AGENTS.md drift; no address or host name
+- [x] 5.7 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged
 - [ ] 5.8 [reviewer] (CI at ship) ci-local ops-check: PASS: systemd units installed and verified, ALL PASSED, shellcheck clean
 - [ ] 5.9 [human] Post-ship: reinstall deploy/ after the verified deploy, outside Friday 05:00–09:15 Warsaw
 - [ ] 5.10 [human] Post-ship: first daily and non-Friday check lines seen in ssh ad-ops runs; ssh ad-ops status check_timer=enabled

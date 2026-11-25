@@ -3657,6 +3657,14 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
       expect(existsSync(streak())).toBe(false);
     });
 
+    it("a removal that fails (a directory at the stamp) is stamp-failed, not the end of the run (impl-review F1)", () => {
+      mkdirSync(streak());
+      const r = wrap(["daily"], env({ STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_JOURNAL: "" }));
+      expect(r.out).toContain("run: mode=daily stamp=failed name=portal-errors-unknown-since\n");
+      expect(r.out).toContain("run: mode=daily alert=yes reasons=stamp-failed\n");
+      expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+    });
+
     it("portal not enabled: the stamp is untouched", () => {
       put(streak(), 30);
       wrap(["daily"], env({ STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_JOURNAL_EXIT: "1" }));
