@@ -1,19 +1,19 @@
 # Handoff — `portal-error-counting` (slice fix:portal-error-counting)
 
-Written by `/10x-plan portal-error-counting` (run `2026-11-24-audit-fixes-3`). The slice has `plan.md` (6 phases,
-43 Progress rows, 12 `[human]`) and `plan-brief.md`; nothing is implemented. The next agent must not get wrong: all new
-counts go onto the END of the existing `run: mode=daily portal_errors=` line under the existing advisory reason
-`portal-errors` (no new reason, no new mail sentence, thresholds 3 / 5 / 3 / 1 untouched), and the two new
-`prod-verify.sh` keys must stay OUT of the all-or-nothing `keys=(…)` array.
+Written by `/10x-plan-review portal-error-counting` (run `2026-11-24-audit-fixes-3`). The plan is reviewed
+(`VERDICT: PROCEED`), fixed in place (2 CRITICAL, 2 of 2 WARNINGs handled) and nothing is implemented. The next agent
+must not get wrong: `portalLog`'s `seen`/`suppressed` and `client-error.ts`'s `windows` move onto `globalThis` slots in
+Phase 1 (separate Next module graphs, plan-review F1), and the expired-key sweep never flushes the current call's own
+key (so `suppressed=` keeps printing, F2).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-error-counting`, cut from `main` at `02bd102` |
-| Commits | 3 (`89601c0` identity, `01bd73d` research, this step's `docs(portal-error-counting): plan`) |
+| Commits | 4 (`89601c0` identity, `01bd73d` research, `5f569cf` plan, this step's `docs(portal-error-counting): plan review`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`, `changed: true`) |
+| `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 43 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
@@ -21,9 +21,9 @@ counts go onto the END of the existing `run: mode=daily portal_errors=` line und
 
 | Path | What it is |
 |---|---|
-| `context/changes/portal-error-counting/plan.md` | full plan: 6 phases (P1–P5 `tdd`, P6 `impl`), Critical Implementation Details, Autonomous decisions, `## Progress` |
-| `context/changes/portal-error-counting/plan-brief.md` | two-page brief with Key Decisions and Phases at a Glance |
-| `context/changes/portal-error-counting/change.md` | frontmatter `status: planned`, `updated` |
+| `context/changes/portal-error-counting/reviews/plan-review.md` | review report: 8 findings (2 CRITICAL, 2 WARNING, 4 OBSERVATION), verdict PROCEED |
+| `context/changes/portal-error-counting/plan.md` | fixed: Critical Implementation Details (sweep skips current key; new „Process-wide log and limiter state” bullet), Phase 1 contracts + rows 1.1/1.2, Phase 3 `chat_turn=error` writers + row 3.5 text, Phase 6 not-fired follow-ups, new `## Known risks` |
+| `context/changes/portal-error-counting/change.md` | `status: plan_reviewed` |
 | `context/changes/portal-error-counting/handoff.md` | this file |
 
 ## 3. Verification
@@ -31,54 +31,45 @@ counts go onto the END of the existing `run: mode=daily portal_errors=` line und
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/portal-error-counting` |
-| Success Criteria ↔ Progress mapping (python count per phase) | one-to-one in all 6 phases: automated 6/4/4/4/4/3, manual 1/1/6/3/3/4; 43 rows, 12 `[human]` |
-| Driver lines | every `## Phase N:` body starts with `Driver:`, `Driver why:`, `Full e2e in phase gate:` (P1, P2, P4, P5 yes — routes; P3, P6 no) |
-| `metadata-guard.mjs inspect` / `mark-planned` | roadmap has no item `portal-error-counting` (grep 0); `changed: true` |
-| Source re-reads by symbol | `log.ts` `portalLog`, `client-error.ts` `rollWindow`/`acceptClientError`, `client-error/route.ts` `POST`, `instrumentation.ts`, `request-error.ts`, `usage/record.ts` `bindUsage`, `guards.ts` `restRefusal`/`StoreFault`, `readiness.ts` `optionalStoreLines`, wrapper `portal_errors_line`/`portal_ready`, `prod-verify.sh` `keys`, `config.ts` `sessionCookieName` |
-| Gate suites | not run: docs-only step. Baseline from the contract, unverified here: `02bd102` unit 202 files / 3751 tests, e2e 113 passed |
+| `ls -l` of 16 plan paths | all exist |
+| Symbol reads | `log.ts` module-level `seen`/`suppressed`; `client-error.ts` module-level `windows`, `bad_body` before `rollWindow`; `active-turn.ts` comment on separate module graphs; `request-error.ts` `ROUTE_TYPES`; `record.ts` `bindUsage`; `guards.ts` `restRefusal`/`StoreFault`/`faultWord`; `readiness.ts` `optionalStoreLines` `version}/${version`; wrapper `portal_errors_line`, `portal_ready`, `mode_check`, `mode_portal_stopped`, `portal: start tag=`; `ad-ops-root` `portal_state`; `prod-verify.sh` `keys=(…)`; `turn.ts` `logTurn` |
+| Fault words vs call sites (grep over `src`) | every allow-listed word has a writer; `chat_turn=error` has two (route catch + `turn.ts`) → F4 |
+| `Dockerfile` `COPY` lines | `src`, `src/core`, `src/lib`, `deploy/manual-fixtures.ts`, `deploy/engine-line-fixtures.ts`: no phase needs a `Dockerfile` edit |
+| Progress ↔ criteria | 43 rows, 1:1 per phase after the edits; Driver and `Full e2e in phase gate:` lines right in all 6 phases |
+| Gate suites | not run: docs-only step. Baseline from the contract, inherited, unverified: `02bd102` unit 202 files / 3751 tests, e2e 113 passed |
 | Deliberate break | none (no test written) |
 
 ## 4. Next command
 
-`/10x-plan-review portal-error-counting`
+`/10x-tdd portal-error-counting phase 1`
 
 ## 5. Open
 
 - `[human]` rows (owner checklist, `plan.md` Progress): 1.7 cookie-presence caller; 2.5 new contents of `portal_errors=`;
-  3.5 `faults=` 3; 3.6 `anon_errors=` 5; 3.7 `refused=` 3; 3.8 `restarts=`/`oom=` 1; 3.9 `starts=`/`dropped=`
-  informational; 3.10 repeats fold into accepted counters; 4.6 breaker 3 faults / 15 min; 4.7 reuse of `unavailable`
-  copy (DESIGN-GAP 10 text, no new sentence); 5.6 `settings-db` alarm; 5.7 `usage-db` alarm + `write_fault` external.
-- `[reviewer]` rows: 4.5, 5.5, 6.4, 6.5 (image build + `scripts/image-smoke.sh` at impl-review), 6.6 (CI at ship,
-  `ops-check`), 6.7 (after deploy, `ssh ad-ops runs|status`).
-- Assumption to check in Phase 2: `process.on("exit")` fires on the container's SIGTERM path (Next exits via
-  `process.exit`); if not, only counts pending at a stop are lost.
-- Follow-ups to write in Phase 6 (`follow-ups/review-fixes.md`): Next `handleUnrecognizedAction` `console.warn` with the
-  raw action id; unproven merge of `OnFailure=` triggers into one running `ai-digest-alert@`. Closed there:
-  `portal-error-alarms` F4/F5, `daily-guardian` OB-258 counting half and OOM read, `portal-login-readiness` F3 and „two
-  readiness parsers”.
-- No DESIGN-GAP added (the write-fault refusal reuses existing copy).
+  3.5 `faults=` 3 (now incl. every finished `chat_turn=error`, e.g. `reason=auth`); 3.6 `anon_errors=` 5; 3.7
+  `refused=` 3; 3.8 `restarts=`/`oom=` 1; 3.9 `starts=`/`dropped=` informational; 3.10 repeats fold into accepted
+  counters; 4.6 breaker 3 faults / 15 min; 4.7 reuse of `unavailable` copy; 5.6 `settings-db` alarm; 5.7 `usage-db`
+  alarm + `write_fault` external.
+- `[reviewer]` rows: 4.5, 5.5, 6.4, 6.5 (image build + `scripts/image-smoke.sh` at impl-review), 6.6 (CI `ops-check`),
+  6.7 (after deploy).
+- Known risks (`plan.md` `## Known risks`): `usage_db=write_fault` persists until a successful write or restart (F3,
+  row 5.7); `exit=unknown` stops uncounted as restarts (F5).
+- Assumption to check in Phase 2: `process.on("exit")` fires on the container's SIGTERM path.
+- Follow-ups to write in Phase 6 (`follow-ups/review-fixes.md`): as in plan Phase 6 § 2, now including the not-fired
+  list (daily-guardian impl-review F4 `timer_line`, etc.).
+- No DESIGN-GAP added.
 
 ## 6. Autonomous decisions
 
-- **Complexity / questions**: no `AskUserQuestion` (contract); research + change.md settled the approach, the open
-  product questions (thresholds, classes, breaker numbers, copy) are decided with research's recommendations and recorded
-  as `[human]` rows. Would change: owner answers on those rows.
-- **Six phases instead of research's five**: Phase 5 (readiness through three parsers + verify + fixtures) would not
-  also fit the runbook, `AGENTS.md`, follow-ups and the sweep. Rejected: docs per phase. Would change: plan-review folding
-  P6 into P5.
-- **`portal_errors=` = all `request_error` lines minus `caller=anon`** (process and pre-change lines keep counting);
-  anon gets `anon_errors=` at 5 rather than being dropped (a broken `/login` render must stay visible).
-- **`repeats=<n>` flush word** distinct from `suppressed=<n>`, so the wrapper sum is exact; no timers (sweep on each
-  `portalLog` call + exit flush).
-- **Caller by session-cookie presence**, one helper `src/core/portal/caller.ts` for the route and the hook;
-  `hasSession` leaves `/api/client-error`. Would change: scanners seen sending a session-named cookie.
-- **OB-259**: count `restarts=` (exit ∉ {0,130,143}), `oom=`, informational `starts=`; unit untouched (audit premise
-  contradicted by measurement).
-- **OB-178 breaker in process memory**, N = 3, half-open 15 min, guard throws `StoreFault("usage")` so all callers'
-  existing `unavailable` path applies. Rejected: a readiness write probe. Would change: owner numbers, or a need to
-  survive restarts (→ persisted counter, follow-up).
-- **No `e2e` phase** (the only visible effect reuses an E2E-covered refusal); full E2E in the gates of the four
-  route-touching phases. Would change: a new copy for the write fault.
-- **No roadmap edit**: non-roadmap change, roadmap grep finds no `Change ID` `portal-error-counting`.
-- No decision goes against the PRD's literal text; the only audit premise overruled is OB-259's `OnFailure=` claim
-  (research measurement), recorded in plan Current State Analysis.
+- **F1 fixed in the plan, not deferred**: log/limiter state onto `globalThis` in Phase 1. Rejected: flushing from
+  every graph's own exit listener (one listener per graph, harder to prove, still needs a guard per graph). Would
+  change: evidence that instrumentation and routes share one module instance in the standalone build (then the slot is
+  harmless but unnecessary).
+- **F2 resolved as „sweep skips the current key”**, keeping `suppressed=` meaning unchanged for the wrapper. Rejected:
+  dropping `suppressed=` in favour of `repeats=` only (changes an existing line format older wrappers read).
+- **F3 accepted as a Known risk**, not changed: `write_fault` while count ≥ 3 is the honest state; the owner decides on
+  row 5.7. Would change: owner preferring the word only while the gate is closed.
+- **F4 widened the stated scope** rather than narrowing the ERE to `reason=error`: an auth or deadline failure of an
+  owner turn is a caught fault the alarm should see. Would change: owner on row 3.5 wanting only the route catch.
+- **Six phases kept** (F8): Phase 5 is the heaviest but pattern-following; folding Phase 6 into it would overload it.
+- **Verdict PROCEED** (not RETHINK): the approach is sound against the code; all fixes are local edits.

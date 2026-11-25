@@ -118,10 +118,20 @@ stays (an import-guard row per `src/core` phase).
   `src/app/api/client-error/route.ts` (raw `cookie` request header), so both lines class a caller the same way.
 - **`portalLog` flush words**: a line printed because the key repeats after the window keeps today's
   ` suppressed=<n>` (meaning: this occurrence plus n swallowed ones). A flush of a pending count with no new occurrence
-  prints the same line with ` repeats=<n>` in the same position (before ` | tail`): on each `portalLog` call, keys in
-  `suppressed` whose window expired are flushed first and dropped from `seen`; an evicted key with a pending count is
-  flushed instead of dropped; exported `flushPortalLog()` flushes everything (exit). No timer anywhere
-  (`setInterval` rejected: fake time in tests and two module graphs).
+  prints the same line with ` repeats=<n>` in the same position (before ` | tail`): on each `portalLog` call (a
+  `dedup: false` call included), keys in `suppressed` whose window expired are flushed first and dropped from `seen` —
+  **except the key of the current call**, which keeps today's path (a repeat after the window prints itself with
+  ` suppressed=<n>`; plan-review F2); an evicted key with a pending count is flushed instead of dropped; exported
+  `flushPortalLog()` flushes everything (exit). No timer anywhere (`setInterval` rejected: fake time in tests and two
+  module graphs).
+- **Process-wide log and limiter state (plan-review F1)**: Next bundles `src/instrumentation.ts`, route handlers and
+  Server Actions as separate module graphs of one process (`src/core/chat/active-turn.ts` comment), so today's
+  module-level `seen`/`suppressed` maps (`log.ts`) and `windows` (`client-error.ts`) are one copy per graph. The exit
+  listener installed by `register()` would flush only the instrumentation graph's copy, and the route graphs' pending
+  `repeats=`/`dropped=` counts would be lost at every stop. Phase 1 moves both onto `globalThis` slots
+  (`Symbol.for("ai-digest.portal.log")`, `Symbol.for("ai-digest.portal.client-error")`, the `active-turn.ts` pattern);
+  `resetPortalLog`/`resetClientErrorLimits` clear the shared slot. Side effect, intended: the dedup really is „per
+  process” as `portalLog`'s doc already claims.
 - **Wrapper arithmetic**: per class, count = (matching lines without ` repeats=`) + Σ` suppressed=<n>` + Σ` repeats=<n>`
   over matching lines; implemented with `grep -E` + `grep -oE ' (suppressed|repeats)=[0-9]+'` and a bash sum, no awk
   dependency beyond what the wrapper already uses. The `thumb`/`skew` subtraction from `client_owner` uses the same sums.
@@ -167,7 +177,9 @@ or `deploy/` import); **`deploy/` affected: no**. Touches the route `/api/client
 **Intent**: Every swallowed repeat eventually reaches the journal as a number the wrapper can add.
 
 **Contract**: as in Critical Implementation Details (`repeats=<n>`, expired-key sweep on each call, eviction flush,
-`export function flushPortalLog(deps?: LogDeps): void`); `dedup: false` lines unchanged; never throws.
+`export function flushPortalLog(deps?: LogDeps): void`); `dedup: false` lines unchanged (they still trigger the sweep);
+the current call's key is never swept; `seen`/`suppressed` live on the `globalThis` slot (Critical Implementation
+Details, F1); never throws.
 
 #### 2. Limiter drops flushed at exit; `bad_body` windowed
 
@@ -177,7 +189,8 @@ or `deploy/` import); **`deploy/` affected: no**. Touches the route `/api/client
 
 **Contract**: `export function flushClientErrorDrops(deps?)` prints `client_error=dropped caller=<c> dropped=<n>` for
 each window with a pending count and zeroes it; `acceptClientError` moves the `bad_body` refusal after `rollWindow`
-and counts it in the caller's window (over the cap: `dropped += 1`, no line) like `refuseClientError`.
+and counts it in the caller's window (over the cap: `dropped += 1`, no line) like `refuseClientError`; `windows` live
+on the `globalThis` slot (F1).
 
 #### 3. One caller rule
 
@@ -193,8 +206,8 @@ is no longer called by this route (its import goes).
 
 #### Automated Verification:
 
-- `log.test.ts` rows red first: a key repeated 3× inside the window, then any other line after the window → one `… repeats=2` line before the new line, key gone from `seenSize()`; eviction of a key with a pending count → its `repeats=` line; `flushPortalLog()` prints every pending count once and a second call prints nothing; a repeat after the window still prints `suppressed=<n>` (unchanged)
-- `client-error` tests red first: `flushClientErrorDrops()` prints `client_error=dropped caller=owner dropped=<n>` once; 25 anon `bad_body` bodies in one window → 20 refusal lines (cap), the rest dropped
+- `log.test.ts` rows red first: a key repeated 3× inside the window, then any other line after the window → one `… repeats=2` line before the new line, key gone from `seenSize()`; eviction of a key with a pending count → its `repeats=` line; `flushPortalLog()` prints every pending count once and a second call prints nothing; a repeat after the window still prints `suppressed=<n>` (unchanged: the current key is not swept); two module instances (`vi.resetModules()` + a second dynamic import of `log.ts`) share pending counts, and `flushPortalLog()` of one prints the other's `repeats=`
+- `client-error` tests red first: `flushClientErrorDrops()` prints `client_error=dropped caller=owner dropped=<n>` once; 25 anon `bad_body` bodies in one window → 20 refusal lines (cap), the rest dropped; a drop counted through one module instance is flushed by a second instance (globalThis slot)
 - `caller.test.ts`: both cookie names → `owner`; empty value, other cookie, missing/array header → `anon`; route test (or a pure helper test): a 415 with the session cookie logs `caller=owner`; `grep -n hasSession src/app/api/client-error/route.ts` empty
 - Deliberate breaks, each red then restored: (a) eviction drops the count again → eviction row red; (b) `bad_body` back before `rollWindow` → cap row red; (c) helper reads only the secure name → plain-name row red. Meta-check: (a) fills 257 distinct keys with real `portalLog` calls, so it proves the eviction path, not the sweep
 - Import guard: `grep -rhoE "from ['\"](\.\./)+deploy/[^'\"]+" src | sed -E 's#.*deploy/##' | sort -u` prints exactly `engine-line-fixtures` and `manual-fixtures`; `git diff --stat main -- Dockerfile .dockerignore` empty
@@ -286,7 +299,10 @@ change no import); **`deploy/` affected: yes** (`ai-digest-run.sh`, `engine-line
 `restart` `^portal: stopped exit=[0-9]+ ` (the wrapper excludes `exit=(0|130|143)`);
 `oom` `^portal: stopped .*oom=true( |$)`; `start` `^portal: start tag=`;
 `droppedOwner` `^portal: client_error=dropped caller=owner dropped=[0-9]+`.
-Seam rows: a real line of every allow-listed call site matches `fault` (generated by calling the real logger with a
+`chat_turn=error` is counted from both writers: the route's own catch (`reason=error | <Name CODE>`) and every turn
+`src/core/chat/turn.ts` `logTurn` finishes with status `error` (`reason=auth`, `reason=error cause=timeout|deadline`,
+`reason=<Error name>`), all genuine failures of an owner turn (plan-review F4); `chat_turn=paused|stopped|interrupted|
+refused` stay out. Seam rows: a real line of every allow-listed call site matches `fault` (generated by calling the real logger with a
 capturing `logError`, as the existing rows do); state words stay out (`engine_db=busy`, `engine_db=unavailable
 code=DB_TOO_OLD`, `settings_db=recipients|dangling_active`, `share_send=partial|uncertain|cap|refused|busy`,
 `chat_turn=paused|stopped|interrupted`, `share_generate=failed reason=<other>`); a line with `suppressed=`/`repeats=`
@@ -317,7 +333,7 @@ portal-errors` (existing advisory reason). `unknown` path unchanged.
 
 #### Manual Verification:
 
-- [human] Owner accepts `faults=` (caught-fault allow-list) with threshold 3, advisory under `portal-errors`
+- [human] Owner accepts `faults=` (caught-fault allow-list, incl. every finished `chat_turn=error` such as `reason=auth`) with threshold 3, advisory under `portal-errors`
 - [human] Owner accepts `anon_errors=` (anon `request_error`) with threshold 5, advisory under `portal-errors` (anon `client_error` stays uncounted)
 - [human] Owner accepts `refused=` (owner `client_error=refused`) with threshold 3, advisory under `portal-errors`
 - [human] Owner accepts `restarts=` (portal stops with exit ∉ {0,130,143}) and `oom=` with threshold 1 each, advisory under `portal-errors` (each failed run already mails through `OnFailure=`; the daily count survives a lost alert mail)
@@ -472,7 +488,11 @@ are visible only as `starts=`.
 `portal-login-readiness` F3 (met by `SEEN_MAX` + eviction flush) and „two readiness parsers” (shared fixtures);
 new, each with `Trigger:`: Next's `handleUnrecognizedAction` `console.warn` with the raw action id (trigger: a Next
 upgrade or a journal filter change), the unproven merge of `OnFailure=` triggers into one running `ai-digest-alert@`
-(trigger: two portal failures within one alert run).
+(trigger: two portal failures within one alert run). Recorded as **not fired** (plan-review F7), each with its reason:
+`daily-guardian` impl-review F4 (`timer_line` empty `is-active`; this change does not edit `timer_line`),
+`portal-error-alarms` „owner `kind=stream|poll reason=network` in the owner count” (no month of data),
+`engine-store-faults` OB-221 escalation (Phase 5 adds `mode_check` reasons, no stamp), `portal-error-alarms` F9
+(`Dockerfile`/`.dockerignore` not edited), `portal-client-errors` #5 (`withUsageRead` unchanged).
 
 #### 3. Seam sweep
 
@@ -551,6 +571,18 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 - The breaker is per process: a portal restart opens it (one more unmetered call before it re-closes).
 - Unproven (carried): several `OnFailure=` triggers during one running `ai-digest-alert@` instance may merge into one mail.
 
+## Known risks
+
+- **`usage_db=write_fault` outlives the fault (plan-review F3).** Readiness prints it while the consecutive count is
+  ≥ 3, and only a successful write (a chat, share or preview call after the 15-min half-open) or a portal restart
+  resets the count. After a night-time fault that has since been fixed, the daily check alarms `usage-db` every morning
+  until the owner uses the chat once. Accepted as the honest state (the store has not been proven writable since);
+  the owner decides with row 5.7. Would change: owner asking for `write_fault` only while the gate is closed (< 15 min),
+  which the 09:15 check would then rarely see.
+- **A stop whose `docker inspect` failed is not a restart (plan-review F5).** `mode_portal_stopped` prints
+  `exit=unknown` (or `exit=running`) then; the `restart` ERE needs digits, so such a stop counts only in `starts=` on
+  the next start. Acceptable: `OnFailure=` still mails a failed run.
+
 ## Autonomous decisions
 
 - **Six phases, not research's five**: the readiness phase already spans three parsers, verify and fixtures; docs,
@@ -589,8 +621,8 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Automated
 
-- [ ] 1.1 log.test.ts: repeats= flush on expiry and eviction, flushPortalLog once, suppressed= unchanged
-- [ ] 1.2 client-error tests: flushClientErrorDrops line; bad_body windowed and capped
+- [ ] 1.1 log.test.ts: repeats= flush on expiry and eviction, flushPortalLog once, suppressed= unchanged, state shared on globalThis
+- [ ] 1.2 client-error tests: flushClientErrorDrops line; bad_body windowed and capped; windows shared on globalThis
 - [ ] 1.3 caller.test.ts and route: cookie presence gives owner, refusals carry it, no hasSession in the route
 - [ ] 1.4 Deliberate breaks (eviction, bad_body order, cookie name) red then restored, meta-check recorded
 - [ ] 1.5 Import guard: no new src import of deploy/; Dockerfile and .dockerignore unchanged
