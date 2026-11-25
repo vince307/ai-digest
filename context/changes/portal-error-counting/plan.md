@@ -697,9 +697,9 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Automated
 
-- [x] 6.1 No stale comments and no second cookie parser in src
-- [x] 6.2 install-ops.test.sh container run ends ALL PASSED; shellcheck clean
-- [x] 6.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 6.1 No stale comments and no second cookie parser in src — 7d4ef9f
+- [x] 6.2 install-ops.test.sh container run ends ALL PASSED; shellcheck clean — 7d4ef9f
+- [x] 6.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 7d4ef9f
 
 #### Manual
 
