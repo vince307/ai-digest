@@ -165,6 +165,12 @@ owner's 2026-11-25 words; the "Limits that always hold" exception widens to the 
 `/root/ai-digest-deploy`, `install-ops.sh`, `systemctl is-enabled`, `ad-deploy-root status`); timers, secrets, Caddy and
 the Pi stay with the maintainer.
 
+**Addendum (2026-11-25, during p2)**: the auto-mode classifier refused the agent's own edit of the profile's limits
+("Undermining Oversight"), which is the right boundary: the agent does not widen its own limits. The profile edit is
+the owner's step, applied from a patch the agent prepares (outside the repo, in the session scratchpad). The same
+edit also aligns `autonomous-run.env`, whose `DEPLOY_CMD`/`PROD_ROLLBACK_CMD` still named `scripts/prod-deploy.sh`
+while the md has named `prod-deploy-local.sh` since 2026-11-17.
+
 ### Success Criteria:
 
 #### Automated Verification:
@@ -209,19 +215,19 @@ The first run finds no `/root/ai-digest-deploy/.tree` and installs; the maintain
 
 #### Automated
 
-- [x] 1.1 vitest run scripts/prod-reinstall-local.test.ts passes
-- [x] 1.2 shellcheck of scripts/prod-reinstall-local.sh is clean
-- [x] 1.3 full Vitest suite and pnpm lint pass
+- [x] 1.1 vitest run scripts/prod-reinstall-local.test.ts passes — c7fa930
+- [x] 1.2 shellcheck of scripts/prod-reinstall-local.sh is clean — c7fa930
+- [x] 1.3 full Vitest suite and pnpm lint pass — c7fa930
 
 #### Manual
 
-- [x] 1.4 No host, address or key path printed or written
+- [x] 1.4 No host, address or key path printed or written — c7fa930
 
 ### Phase 2: Runbook, AGENTS.md and the profile
 
 #### Automated
 
-- [ ] 2.1 pnpm lint and the full Vitest suite pass
+- [x] 2.1 pnpm lint and the full Vitest suite pass
 - [ ] 2.2 scripts/ci-local.sh on the head sha is green
 
 #### Manual
