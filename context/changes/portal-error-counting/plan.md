@@ -667,10 +667,10 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Automated
 
-- [ ] 4.1 write-faults.test.ts: 3 faults close, success resets, 15 min half-open, globalThis shared
-- [ ] 4.2 usage-capture.test.ts flipped and guards.test.ts: refusal unavailable with usage_db=error | UsageWriteClosed
-- [ ] 4.3 Deliberate breaks (no reset, no half-open) red then restored, meta-check recorded
-- [ ] 4.4 Import guard; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E
+- [x] 4.1 write-faults.test.ts: 3 faults close, success resets, 15 min half-open, globalThis shared — 98d4880
+- [x] 4.2 usage-capture.test.ts flipped and guards.test.ts: refusal unavailable with usage_db=error | UsageWriteClosed — 98d4880
+- [x] 4.3 Deliberate breaks (no reset, no half-open) red then restored, meta-check recorded — 98d4880
+- [x] 4.4 Import guard; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E — 98d4880
 
 #### Manual
 

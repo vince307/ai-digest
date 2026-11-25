@@ -1,55 +1,54 @@
 # Handoff — `portal-error-counting` (slice fix:portal-error-counting)
 
-Written by `/10x-tdd portal-error-counting phase 3` (run `2026-11-24-audit-fixes-3`). Phase 3 is implemented test-first and
-committed (`2ab3488`). The next agent must not get wrong: the daily line now has twelve fields (five unchanged, then `faults= anon_errors= refused= restarts= oom= starts= dropped=`); counts go through `portal_count` in the wrapper (suppressed/repeats sums). `deploy/` changed, so it reaches the server only through DEPLOY_CMD's reinstall.
+Written by `/10x-tdd portal-error-counting phase 5` (run `2026-11-24-audit-fixes-3`). Phase 4 is implemented test-first and committed (`98d4880`). The next agent must not get wrong: the breaker lives in `src/core/usage/write-faults.ts` (`usageWriteState()` is what readiness must read for `usage_db=write_fault` when `count >= 3`); `restRefusal` throws `StoreFault("usage", UsageWriteClosed)`, so the readiness check must not call it. Phase 4 changed the engine image's imports only inside `src/core` (no Dockerfile change).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-error-counting`, from `main` at `02bd102` |
-| Commits | phase 1 `d8c01d9`, phase 2 `fd4bd8f`, phase 3 `2ab3488`; this handoff in a follow-up docs commit |
+| Commits | phase 1 `d8c01d9`, phase 2 `fd4bd8f`, phase 3 `2ab3488`, phase 4 `98d4880`; this handoff in a follow-up docs commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | untouched (orchestrator owns it) |
-| `## Progress` rows remaining | 29 (`grep -c '^- \[ \]' plan.md`); rows 3.1–3.4 ticked, 3.5–3.10 `[human]` open |
+| `## Progress` rows remaining | 25 (`grep -c '^- \[ \]' plan.md`); rows 4.1–4.4 ticked, 4.5 `[reviewer]`, 4.6–4.7 `[human]` open |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/engine-line-fixtures.ts` | `PORTAL_ERROR_EREs` + `requestAnon`, `fault`, `refusedOwner`, `restart`, `oom`, `start`, `droppedOwner` |
-| `deploy/systemd/ai-digest-run.sh` | `portal_count`, `PORTAL_*_MAX` globals, extended `portal_errors_line` |
-| `deploy/systemd/ai-digest-run.test.ts` | `describe("portal-error-counting p3 …")` harness rows; old rows read the five leading fields |
-| `src/core/portal/journal-seam.test.ts` | `describe("portal lines against the new counter EREs …")`: fault allow-list, state words, class EREs |
-| `plan.md` | rows 3.1–3.4 ticked with `2ab3488`; Phase 3 driver stays `tdd` |
+| `src/core/usage/write-faults.ts` | breaker: `noteUsageWriteFault/Ok`, `usageWriteClosed`, `usageWriteState`, `resetUsageWriteFaults`, `UsageWriteClosed`; `globalThis` key |
+| `src/core/usage/write-faults.test.ts` | breaker rows + `bindUsage feeds the breaker` (real `bindUsage`, fake `record`) |
+| `src/core/usage/record.ts` | `bindUsage` notes fault / ok |
+| `src/core/chat/guards.ts` | `restRefusal` throws `StoreFault("usage", UsageWriteClosed)` after the pool_day read |
+| `src/core/chat/guards.test.ts`, `usage-capture.test.ts` | closed-guard rows; flipped write-fault row plus new „three write faults close the pool” row |
+| `plan.md` | rows 4.1–4.4 ticked with `98d4880`; Phase 4 driver stays `tdd` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| First RED | `AssertionError: expected 'run: mode=daily portal_errors=0 clien…' to be 'faults=4 anon_errors=0 refused=0 rest…'`; seam: `AssertionError: portal: chat_turn=error reason=error | TypeError: expected false to be true`; 9 failed / 12 passed |
-| GREEN | 451 passed (seam + wrapper files) |
-| Break (a) drop `repeats` from the sum | red: `a repeats=3 request_error line alone counts 3`; restored |
-| Break (b) restarts count exit 143 | red: `stopped exit=137 oom=true counts a restart …`; restored |
-| Break (c) `fault` ERE without `( |$)` | STAYED GREEN at first (no exclusion row distinguished it; the plan's `share_generate=failed reason=model` row cannot). Strengthened with state rows `chat_turn=errors` and `result=iox`; then red: `portal: chat_turn=errors: expected true to be false`; restored |
-| Meta-check | (a), (b) run the real wrapper on a stub journal, so they prove the bash arithmetic, not the TS fixture; the wrapper-spelling test is a substring check, so a fixture ERE that is a prefix of the script's ERE passes it (that is why (c) needed the seam row) |
-| shellcheck v0.11.0 on the wrapper | clean; `bash -n` ok |
+| First RED (after a stub module) | `write-faults.test.ts`: `AssertionError: expected false to be true` (3 faults close); `AssertionError: expected +0 to be 2` (bindUsage wiring); guards: `expected AssertionError: expected not to be reached … to be an instance of StoreFault`; usage-capture: `AssertionError: expected true to be false` (the turn ran unmetered) |
+| GREEN | chat + usage dirs 278 passed |
+| Break (a) `noteUsageWriteOk()` removed from `bindUsage` | red: `AssertionError: expected 2 to be +0` (the bindUsage wiring row only; the module-level reset row stays green, as it calls `noteUsageWriteOk` itself); restored |
+| Break (b) half-open time check removed | red: `AssertionError: expected true to be false` (15 min row); restored |
+| Meta-check | (a) is caught by the real-`bindUsage` row, so it proves the wiring, not only the module; the gate row also depends on the `resetUsageWriteFaults()` in test hooks (the breaker is process-global) |
 | lint, format:check, typegen + tsc | ok |
-| Vitest (sandbox off) | baseline 205 files / 3771 tests → 205 files / 3780 tests (+9, no new file; main baseline 202 / 3751) |
+| Vitest (sandbox off) | baseline 205 files / 3780 tests → 206 / 3789 (+1 file, +9; main baseline 202 / 3751) |
 | `pnpm build`, `scripts/portal-local.sh smoke 3100` | ok |
-| E2E | skipped (`Full e2e in phase gate: no`) |
-| Image | `engine-line-fixtures.ts` already copied; no import added; Dockerfile/.dockerignore untouched |
+| Full E2E | 113 passed (baseline 113) |
+| Image | no Dockerfile change; new module only under `src/core/usage`, no `src/lib`/`deploy` import |
 | Lessons | `lessons.md` absent; contract image lesson applied |
-| Background processes | none left |
+| Background processes | none started by me left (Playwright webServer exited with the run) |
 
 ## 4. Next command
 
-`/10x-tdd portal-error-counting phase 4`
+`/10x-tdd portal-error-counting phase 5`
 
 ## 5. Open
 
 - `[human]` rows: 1.7, 2.5, 3.5–3.10, 4.6, 4.7, 5.6, 5.7. `[reviewer]`: 4.5, 5.5, 6.4–6.7.
+- The breaker is per process and is a refusal on every chat/share/preview route through the existing `unavailable` copy (no new sentence).
 - The `fault` seam rows use literal lines per call site (not each real logger), so a future format change at a site is not
   caught by them; the allow-list is a snapshot (plan Open Risks).
 - Docs (runbook/AGENTS.md mention of the new fields) belong to Phase 6.
@@ -57,10 +56,7 @@ committed (`2ab3488`). The next agent must not get wrong: the daily line now has
 
 ## 6. Autonomous decisions
 
-- **Skill prompts decided in place**: commit the planned set only, message `feat(portal-error-counting): dzienne liczenie w
-  wrapperze (p3)`, stop after Phase 3, manual gate not waited for (rows 3.5–3.10 left open).
-- **Gate: implementation absent** (no `faults=`/`portal_count`): no `tdd → impl` redirect.
-- **Deviation**: `restarts`/`oom`/`starts`/`dropped` use plain line counts (no suppressed/repeats sums; those lines are never
-  deduplicated); the plan's sums apply to request_error, client_error classes, `faults` and `refused`.
-- **Break (c)** needed an extra pinned row (see §3); old counter rows keep byte-identical leading fields through a `counterLine`
-  helper that strips the new tail.
+- **Skill prompts decided in place**: commit the planned set only, message `feat(portal-error-counting): zapis usage.db z błędem zamyka pulę (p4)`, stop after Phase 4, manual gate not waited for (rows 4.5–4.7 left open).
+- **Gate: implementation absent** (no `write-faults.ts`): no `tdd → impl` redirect. A stub module was added first so RED is an assertion.
+- **Test change**: the old fail-open row now calls `onUsage` once per turn (was twice) so it keeps proving "unchanged turn, one log line" below the threshold; the new row covers closing after three faulting turns.
+- **Breaker reset in hooks**: guards and usage-capture tests call `resetUsageWriteFaults()` in beforeEach/afterEach because the state is process-global.
