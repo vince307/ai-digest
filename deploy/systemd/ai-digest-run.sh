@@ -7,7 +7,7 @@
 #           ok` or a `blogs: 0/N feeds ok` line, a transcripts or summarise `stopped: ` line, a `record=failed`/`count=failed` line (database write),
 #           or a skipped transcripts step; exit 1 from single items is a success (the daily unit has
 #           SuccessExitStatus=1). It writes the stamp $APP_DIR/last-daily-ok (one epoch line, mode 600) on `alert=no` and when every reason is advisory (`settings-store`: summarise fell back to the image prompt/model; `pull-stamp`: the daily run finds no pull for over 30 h while the backup timer is enabled; `portal-errors`: the portal's own error lines of the last 24 h are over a threshold, line `run: mode=daily portal_errors=`; all still alert and exit 2),
-#           which the Friday check reads. Each step's output is also captured to a temporary file the classifier reads
+#           which the daily check reads. Each step's output is also captured to a temporary file the classifier reads
 #           with fixed greps; it is never evaluated or printed again.
 #   friday  build-digest, then the automatic `send` (skipped only after a build exit 2); lock wait 4800 s. The Friday record
 #           carries `recipients-store` (send fell back to MAIL_TO because the stored list was unreadable), `recipients-rejected`
@@ -16,8 +16,8 @@
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm), then check-sent
-#           (Fri-Sun) or check-sent --previous (Mon-Thu: `late`/`missed`); no secrets.env; exit at least 1 for a liveness failure
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm, `older-image`, and so is `unknown`, `deploy-unknown`), then check-sent
+#           (Fri-Sun) or check-sent --previous (Mon-Thu: `previous=sent`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
 #           SIGTERM reaches it; `--init` keeps PID 1 off the server and the health command kills a hung server (exit 137,
@@ -161,6 +161,26 @@ NOT_PICKED_UP_SECONDS=60
 ACTIVE_ORPHAN_SECONDS=1800
 # Set when systemctl answered nothing for a unit state the check or daily run needs (OB-227); reported once per run.
 SYSTEMCTL_UNKNOWN=""
+UNIT_EN=""
+STAMP_FAILED_SEEN=""
+
+# unit_enabled <unit>: sets the global UNIT_EN (no stdout) to the first line of `systemctl is-enabled` when it is a plain
+# word (^[a-z-]{1,32}$), `unknown` when systemctl printed nothing (and then sets SYSTEMCTL_UNKNOWN: a dead bus, not a
+# disabled unit), else `other`. The wrapper twin of ad-ops-root `unit_word`. Never call it inside $( ... ): a command
+# substitution is a subshell and would lose the flag.
+unit_enabled() {
+  local out
+  out="$(systemctl is-enabled "$1" 2>/dev/null || true)"
+  out="${out%%$'\n'*}"
+  if [[ -z "$out" ]]; then
+    UNIT_EN=unknown
+    SYSTEMCTL_UNKNOWN=yes
+  elif [[ "$out" =~ ^[a-z-]{1,32}$ ]]; then
+    UNIT_EN="$out"
+  else
+    UNIT_EN=other
+  fi
+}
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
 # deploy/ops/ad-ops-root; a test keeps the two identical).
@@ -291,16 +311,16 @@ record_run() {
     args+=(--step "$s")
   done
   args+=(--tag "$TAG")
-  run timeout 2 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
+  run timeout 2 docker rm -f "ai-digest-run-record-$MODE" >/dev/null 2>&1 || true
   # The output is captured, never printed: only a trailing well-formed code after the last ` | ` becomes the cause word.
-  if out="$(run timeout --kill-after=3 12 docker run --rm --name ai-digest-run-record "${HARDEN[@]}" \
+  if out="$(run timeout --kill-after=3 12 docker run --rm --name "ai-digest-run-record-$MODE" "${HARDEN[@]}" \
     -v "$APP_DIR/root:/srv/ai-digest" "$IMAGE:$TAG" "${args[@]}" 2>&1)"; then
     trc=0
   else
     trc=$?
   fi
   if ((trc == 124 || trc == 137)); then
-    run timeout 3 docker rm -f ai-digest-run-record >/dev/null 2>&1 || true
+    run timeout 3 docker rm -f "ai-digest-run-record-$MODE" >/dev/null 2>&1 || true
   fi
   if ((trc == 0)); then
     rm -f "$APP_DIR/last-record-failed" 2>/dev/null || true
@@ -312,7 +332,12 @@ record_run() {
       out="${out##* | }"
       [[ "$out" =~ ^[A-Z][A-Z0-9_]{0,40}$ ]] && cause="$out"
     fi
-    { printf '%s\n' "$ended" >"$APP_DIR/last-record-failed" && chmod 600 "$APP_DIR/last-record-failed"; } 2>/dev/null || true
+    # tmp + rename: a symlink at the target is replaced, never written through (still best effort, never a reason).
+    {
+      local rtmp
+      rtmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")" && printf '%s\n' "$ended" >"$rtmp" && chmod 600 "$rtmp" &&
+        place_stamp "$rtmp" "$APP_DIR/last-record-failed" || rm -f "${rtmp:-}"
+    } 2>/dev/null || true
     echo "run: mode=$MODE record=failed record_exit=$trc cause=$cause"
   fi
 }
@@ -465,7 +490,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors) ;;
+      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed | guardian-timer) ;;
       *) return 1 ;;
     esac
   done
@@ -476,15 +501,48 @@ add_reason() {
   ALERT_REASONS="${ALERT_REASONS:+$ALERT_REASONS,}$1"
 }
 
-# write_stamp <file>: the epoch of now, mode 600, tmp + mv (a symlink at <file> is replaced, never followed).
+# place_stamp <tmp> <target>: renames <tmp> onto <target>; a symlink at <target> is removed first (never followed), a real
+# directory there is a failed write. Plain `mv -f`, not `mv -T` (BSD mv has no -T).
+place_stamp() {
+  if [[ -d "$2" && ! -L "$2" ]]; then
+    return 1
+  fi
+  if [[ -L "$2" ]]; then
+    rm -f "$2" || return 1
+  fi
+  mv -f "$1" "$2"
+}
+
+# stamp_failed <target>: prints `run: mode=$MODE stamp=failed name=<basename>` and records `stamp-failed` once: advisory in
+# the daily run (the stamp is the thing that failed, the engine ran), an alarm reason elsewhere.
+stamp_failed() {
+  local name="${1##*/}"
+  [[ "$name" =~ ^[a-z-]{1,40}$ ]] || name=other
+  echo "run: mode=$MODE stamp=failed name=$name"
+  [[ -z "$STAMP_FAILED_SEEN" ]] || return 0
+  STAMP_FAILED_SEEN=yes
+  if [[ "$MODE" == daily ]]; then
+    add_reason stamp-failed
+  else
+    check_fail stamp-failed
+  fi
+}
+
+# write_stamp <file>: the epoch of now, mode 600, tmp + rename (a symlink at <file> is replaced, never followed); a failed
+# write prints the stamp=failed line and records stamp-failed, and never fails the run.
 write_stamp() {
   local tmp
-  tmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || return 0
-  if printf '%s\n' "$(date +%s)" >"$tmp"; then
-    mv -f "$tmp" "$1" || rm -f "$tmp"
+  if ! tmp="$(mktemp "$APP_DIR/.stamp.XXXXXX")"; then
+    stamp_failed "$1"
+    return 0
+  fi
+  if printf '%s\n' "$(date +%s)" >"$tmp" && place_stamp "$tmp" "$1"; then
+    :
   else
     rm -f "$tmp"
+    stamp_failed "$1"
   fi
+  return 0
 }
 
 # settings_alerts: reads the captured `summarise:` header (fixed allow-list grep, one word) and adds the reasons:
@@ -650,7 +708,9 @@ write_marker() {
 # portal_errors_line (OB-232): the daily count of the portal's own error lines of the last 24 h, only when the portal unit is
 # enabled (a server without the portal prints nothing and reads nothing). One journal read bounded to 20 s: the wrapper runs
 # `set -euf -o pipefail`, so the capture takes the exit code instead of ending the daily run; a failed or timed-out read prints
-# `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold). The counts are integers of
+# `portal_errors=unknown` and adds no reason (a partial count is never compared with a threshold); it writes the streak stamp
+# `portal-errors-unknown-since` once (kept while the reads keep failing, removed by the first counted night), which the check
+# alarms on after 48 h (`portal-errors-unknown`), so an unreadable journal cannot stay clean for good. The counts are integers of
 # fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error`, owner `client_error`
 # minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`, owner `kind=thumb` (a mass thumbnail failure: visible as ` thumb=<n>` on the line, subtracted from client_owner, never in a threshold). Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
 # Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but the five integers is printed.
@@ -659,15 +719,18 @@ PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
 PORTAL_CAPPED_MAX=1
 portal_errors_line() {
-  local en out rc=0 req own skew capped thumb
-  en="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
-  en="${en%%$'\n'*}"
-  [[ "$en" == enabled ]] || return 0
+  local out rc=0 req own skew capped thumb
+  unit_enabled ai-digest-portal.service
+  [[ "$UNIT_EN" == enabled ]] || return 0
   out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
+  local since="$APP_DIR/portal-errors-unknown-since"
   if ((rc != 0)); then
     echo "run: mode=daily portal_errors=unknown"
+    if [[ ! -e "$since" || -L "$since" ]]; then write_stamp "$since"; fi
     return 0
   fi
+  # A failed removal is a stamp fault (advisory stamp-failed), never the end of the daily run under `set -e`.
+  rm -f "$since" 2>/dev/null || stamp_failed "$since"
   req="$(printf '%s\n' "$out" | grep -cE '^portal: request_error ' || true)"
   own="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)' || true)"
   skew="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=action_skew .*caller=owner( |$)' || true)"
@@ -703,15 +766,19 @@ mode_daily() {
   # The pull stamp is the home device's; a stale pull mails the owner each morning from 30 h on. No image, no secret.
   # An empty answer is systemctl failing (a dead bus), not a disabled timer: advisory systemctl-unknown (OB-227). The backup
   # stamp is the server's own (OB-228): over 30 h old means the nightly backup did not run.
-  backup_enabled="$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)"
-  backup_enabled="${backup_enabled%%$'\n'*}"
-  if [[ -z "$backup_enabled" ]]; then
-    add_reason systemctl-unknown
-  elif [[ "$backup_enabled" == enabled ]]; then
+  unit_enabled ai-digest-backup.timer
+  backup_enabled="$UNIT_EN"
+  if [[ "$backup_enabled" == enabled ]]; then
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 30 0 || add_reason backup-stamp
     stamp_line "$PULL_STAMP" pull_ok 30 ad-backup || add_reason pull-stamp
   fi
+  # The watcher's watcher: a dead check or Friday timer is the advisory guardian-timer (once); an empty answer is unknown.
+  local guardian_bad=""
+  timer_line ai-digest-check.timer || guardian_bad=yes
+  timer_line ai-digest-friday.timer || guardian_bad=yes
+  if [[ -n "$guardian_bad" ]]; then add_reason guardian-timer; fi
   portal_errors_line
+  if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then add_reason systemctl-unknown; fi
   if [[ -n "$ALERT_REASONS" ]]; then
     echo "run: mode=daily alert=yes reasons=$ALERT_REASONS"
     RUN_ALERT=yes
@@ -726,7 +793,7 @@ mode_daily() {
   if only_advisory_reasons; then
     STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
     printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
-    mv -f "$STAMP_TMP" "$APP_DIR/last-daily-ok" || die "stamp move failed"
+    place_stamp "$STAMP_TMP" "$APP_DIR/last-daily-ok" || die "stamp move failed"
     STAMP_TMP=""
   fi
   finish "$WORST"
@@ -862,7 +929,7 @@ mode_backup() {
   echo "run: mode=backup published=$PUBLISHED kept=$KEPT"
   STAMP_TMP="$(mktemp "$APP_DIR/.stamp.XXXXXX")" || die "stamp file failed"
   printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
-  mv -f "$STAMP_TMP" "$APP_DIR/last-backup-ok" || die "stamp move failed"
+  place_stamp "$STAMP_TMP" "$APP_DIR/last-backup-ok" || die "stamp move failed"
   STAMP_TMP=""
   finish "$WORST"
 }
@@ -942,13 +1009,16 @@ mode_portal_stopped() {
   finish 0
 }
 
-# timer_line <unit>: prints the state line (format unchanged); returns non-zero unless the timer is enabled and active.
+# timer_line <unit>: prints the state line `run: mode=$MODE timer=<unit> enabled=<w> active=<w>` (the `run: mode=` prefix is
+# what `ssh ad-ops runs` keeps); returns non-zero unless the timer is enabled and active. An empty `is-enabled` answer is
+# `unknown` (systemctl-unknown once per run), never a verdict on the timer itself.
 timer_line() {
-  local en ac
-  en="$(systemctl is-enabled "$1" 2>/dev/null || true)"
+  local ac
+  unit_enabled "$1"
   ac="$(systemctl is-active "$1" 2>/dev/null || true)"
-  echo "run: timer=$1 enabled=${en:-unknown} active=${ac:-unknown}"
-  [[ "$en" == enabled && "$ac" == active ]]
+  echo "run: mode=$MODE timer=$1 enabled=$UNIT_EN active=${ac:-unknown}"
+  [[ "$UNIT_EN" == unknown ]] && return 0
+  [[ "$UNIT_EN" == enabled && "$ac" == active ]]
 }
 
 # stamp_line <file> <label> <max hours> <owner>: prints `run: mode=$MODE <label>=<N>h[ stale]|missing|invalid`; returns
@@ -995,8 +1065,13 @@ stamp_line() {
 # image. While the unit is activating or the health is `starting` it re-reads every 5 s, at most 12 times.
 portal_line() {
   local out en ac health img i
-  out="$(systemctl is-enabled ai-digest-portal.service 2>/dev/null || true)"
-  en="${out%%$'\n'*}"
+  unit_enabled ai-digest-portal.service
+  en="$UNIT_EN"
+  if [[ "$en" == unknown ]]; then
+    # systemctl said nothing: mode_check reports systemctl-unknown once, this is not a verdict on the portal.
+    echo "run: mode=check portal=unknown"
+    return 0
+  fi
   if [[ "$en" != enabled ]]; then
     # A portal.env left behind means the portal was set up and then disabled: an alarm until the maintainer removes it
     # (runbook § 16 retirement).
@@ -1037,6 +1112,8 @@ portal_line() {
   PORTAL_SHARE_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
+  PORTAL_LANDING=none
+  PORTAL_READY=unknown
   if [[ "$ac" == active && "$health" == healthy && "$img" == current ]]; then
     portal_ready
   fi
@@ -1051,12 +1128,35 @@ portal_line() {
     PORTAL_CHAT_REASON=unknown
     PORTAL_CHAT_BIN=unknown
   fi
+  PORTAL_READY="$ready"
+  # landing-gates F10: `/` is read only while readiness answered on the current image (yes|no), never on an unknown one.
+  if [[ "$img" == current && ( "$ready" == yes || "$ready" == no ) ]]; then
+    portal_landing
+    echo "run: mode=check portal_landing=$PORTAL_LANDING"
+  fi
   # `unsupported` (an image without the readiness route) is no longer accepted: the portal is enabled and must answer.
   [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
 }
 
+# portal_landing: sets `PORTAL_LANDING` (ok|predates|no_marker|shared_cache|status_<n>|unknown) from what a visitor without a
+# session gets at `/`, computed inside the container by a fixed JS text (no interpolation, no cookie, loopback). The text is
+# byte-identical to the one in deploy/ops/ad-ops-root (pinned by deploy/systemd/ai-digest-run.test.ts). Only the word leaves
+# the container; here it is re-validated, else `unknown` (a timeout, an exit != 0, no node, hostile stdout).
+portal_landing() {
+  # shellcheck disable=SC2016 # JavaScript, not shell
+  local landing_js='fetch("http://127.0.0.1:3000/",{redirect:"manual",signal:AbortSignal.timeout(10000)}).then(async r=>{const n=`<a class="login" href="/login"><span>Zaloguj</span>`;let w;if(r.status!==200){w="status_"+r.status}else{const t=(r.headers.get("cache-control")||"").toLowerCase().split(",").map(x=>x.trim());const bad=t.some(x=>x==="public"||x.startsWith("s-maxage")||(x.startsWith("max-age")&&x!=="max-age=0"));if(!t.includes("private")||!t.includes("no-store")||bad){w="shared_cache"}else{w=(await r.text()).includes(n)?"ok":"no_marker"}}if(w!=="ok"){let s=false;try{s=require("fs").readFileSync(".next/server/app/landing.html","utf8").includes(n)}catch(e){}if(!s)w="predates"}process.stdout.write(w)},()=>process.exit(1))'
+  local out="" word="" rc=0
+  PORTAL_LANDING=unknown
+  out="$(run timeout 15 docker exec ai-digest-portal node -e "$landing_js" 2>/dev/null)" || rc=$?
+  ((rc == 0)) || return 0
+  word="${out:0:64}"
+  word="${word%%$'\n'*}"
+  [[ "$word" =~ ^(ok|predates|no_marker|shared_cache|unknown|status_[0-9]{3})$ ]] && PORTAL_LANDING="$word"
+  return 0
+}
+
 # portal_ready: sets `ready` (yes|no|unknown|unsupported) and `problems` (none|unknown|a comma list) in portal_line's scope from the
-# portal's own readiness route, read inside the container with the SMTP check (?smtp=1, weekly); the fetch prints
+# portal's own readiness route, read inside the container with the SMTP check (?smtp=1, daily since the check runs every morning); the fetch prints
 # `http=<status>` first, and http 401/404 with no `ready=` line is `unsupported` (an image without the route). The parser is
 # bound to deploy/ops/ad-ops-root by the shared fixtures in deploy/readiness-fixtures.ts. Only fixed words reach
 # the line: config names (^[A-Z][A-Z0-9_]*$), `db=<code>` and `smtp=<code>`; any other text is dropped. Readiness is
@@ -1124,7 +1224,8 @@ portal_ready() {
 
 # deploy_line: compares the image this run resolved with the newest sha the server ever deployed (the last valid line of
 # $APP_DIR/deploy-history, written by ad-deploy-root; a rollback appends nothing). Prints one line from fixed words and
-# 12-hex prefixes; returns non-zero only for `older` (production runs an image older than the newest deployed one).
+# 12-hex prefixes; returns 1 for `older` (production runs an image older than the newest deployed one) and 2 for `unknown`
+# (no valid line: the older-image protection must not switch itself off), 0 for `current`.
 deploy_line() {
   local newest=""
   if [[ -f "$APP_DIR/deploy-history" ]]; then
@@ -1133,7 +1234,7 @@ deploy_line() {
   fi
   if [[ ! "$newest" =~ ^[0-9a-f]{40}$ ]]; then
     echo "run: mode=check deploy=unknown"
-    return 0
+    return 2
   fi
   if [[ "$newest" == "$TAG" ]]; then
     echo "run: mode=check deploy=current app_tag=${TAG:0:12}"
@@ -1171,13 +1272,14 @@ record_failed_line() {
 # unset-up server with an empty spool stays quiet; an empty systemctl answer is reported as systemctl-unknown, not here).
 manual_path_line() {
   local en ac re orphan=no oldest=0 d="$APP_DIR/manual/requests" p n now age
-  en="$(systemctl is-enabled ai-digest-manual.path 2>/dev/null || true)"
+  unit_enabled ai-digest-manual.path
+  en="$UNIT_EN"
   ac="$(systemctl show -p ActiveState --value ai-digest-manual.path 2>/dev/null || true)"
   re="$(systemctl show -p Result --value ai-digest-manual.path 2>/dev/null || true)"
-  en="${en%%$'\n'*}"
+  # `en` is already a word of unit_enabled; the two show reads get the same treatment here.
   ac="${ac%%$'\n'*}"
   re="${re%%$'\n'*}"
-  for p in en ac re; do
+  for p in ac re; do
     n="${!p}"
     if [[ -z "$n" ]]; then
       printf -v "$p" '%s' unknown
@@ -1198,8 +1300,7 @@ manual_path_line() {
   fi
   echo "run: mode=check manual_path=$en active=$ac result=$re orphan=$orphan"
   if [[ "$en" == unknown ]]; then
-    # systemctl said nothing: mode_check reports systemctl-unknown once, this is not a verdict on the unit.
-    SYSTEMCTL_UNKNOWN=yes
+    # systemctl said nothing: mode_check reports systemctl-unknown once (unit_enabled set the flag), not a verdict on the unit.
     return 0
   elif [[ "$en" == enabled ]]; then
     [[ "$ac" == active ]] || return 1
@@ -1211,14 +1312,16 @@ manual_path_line() {
 }
 
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
-# about the current week; Monday to Thursday only about the previous one (`late` when it was sent, else `missed`).
+# about the current week; Monday to Thursday only about the previous one (`previous=sent` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
 # daily/friday: worst case 300 s lock + 120 s step + 30 s kill-after + 60 s portal wait (12 re-reads of 5 s) + 50 s
 # readiness `docker exec` (timeout 50) = 560 s, plus the run record (record_run: rm 2 + run 12 + kill-after 3 + rm 3 = 20 s)
-# = 580 s; the image inspect/rm and systemctl calls fill the last 20 s of the unit's TimeoutStartSec=10min (600 s); keep
-# that sum when changing any number.
+# = 580 s, plus the landing `docker exec` (timeout 15) = 595 s; the image inspect/rm and systemctl calls fill the last
+# 65 s of the unit's TimeoutStartSec=11min (660 s); keep that sum when changing any number.
 mode_check() {
-  local wd backup_enabled
+  local wd backup_enabled deploy_rc=0
+  PORTAL_LANDING=none
+  PORTAL_READY=unknown
   PORTAL_ENGINE_DB=unknown
   PORTAL_RUNS_DB=unknown
   PORTAL_CHAT_DB=unknown
@@ -1233,12 +1336,17 @@ mode_check() {
   timer_line ai-digest-friday.timer || check_fail friday-timer
   stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || check_fail daily-stamp
   # One image runs the engine and the portal: the check alarms while production runs anything but the newest deployed sha.
-  deploy_line || check_fail older-image
+  deploy_line || deploy_rc=$?
+  case "$deploy_rc" in
+    0) ;;
+    1) check_fail older-image ;;
+    *) check_fail deploy-unknown ;;
+  esac
   # F-02: backup freshness counts only once the maintainer enabled the backup timer (the last setup step, runbook § 17).
-  backup_enabled="$(systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)"
-  backup_enabled="${backup_enabled%%$'\n'*}"
-  if [[ -z "$backup_enabled" ]]; then
-    SYSTEMCTL_UNKNOWN=yes
+  unit_enabled ai-digest-backup.timer
+  backup_enabled="$UNIT_EN"
+  if [[ "$backup_enabled" == unknown ]]; then
+    :
   elif [[ "$backup_enabled" == enabled ]]; then
     timer_line ai-digest-backup.timer || check_fail backup-timer
     stamp_line "$APP_DIR/last-backup-ok" backup_ok 48 0 || check_fail backup-stamp
@@ -1256,9 +1364,20 @@ mode_check() {
   if [[ -e "$APP_DIR/settings-store-since" || -L "$APP_DIR/settings-store-since" ]]; then
     stamp_line "$APP_DIR/settings-store-since" settings_store_since 72 0 || check_fail settings-store-repeat
   fi
+  # OB-252: the daily run could not read the portal journal since this stamp; 48 h of that is an alarm. No stamp, no line.
+  if [[ -e "$APP_DIR/portal-errors-unknown-since" || -L "$APP_DIR/portal-errors-unknown-since" ]]; then
+    stamp_line "$APP_DIR/portal-errors-unknown-since" portal_errors_unknown_since 48 0 || check_fail portal-errors-unknown
+  fi
   manual_path_line || check_fail manual-path
-  if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
   portal_line || check_fail portal
+  # After the last systemctl reader (portal_line included): every reader sets the flag, the token is named once.
+  if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
+  # A failing landing word is the image's; `predates` (no prerendered landing in the image) never alarms, and `unknown`
+  # alarms only while readiness says yes (with ready=no the reason `portal` is already named).
+  case "$PORTAL_LANDING" in
+    status_* | shared_cache | no_marker) check_fail portal-landing ;;
+    unknown) [[ "$PORTAL_READY" == yes ]] && check_fail portal-landing ;;
+  esac
   [[ "$PORTAL_ENGINE_DB" == ok || "$PORTAL_ENGINE_DB" == unknown ]] || check_fail engine-db
   [[ "$PORTAL_RUNS_DB" == ok || "$PORTAL_RUNS_DB" == unknown ]] || check_fail runs-db
   # chat.db and share.db are created lazily: `absent` is normal, `DB_TOO_OLD` is a store the newer image will migrate.
@@ -1269,11 +1388,15 @@ mode_check() {
   record_failed_line || check_fail record-failed
   wd="$(TZ=Europe/Warsaw date +%u)"
   case "$wd" in
-    5 | 6 | 7) step check-sent no no 120 check-sent ;;
+    5 | 6 | 7)
+      step check-sent no no 120 check-sent
+      if ((LAST_RC != 0)); then check_fail "check-sent-exit$LAST_RC"; fi
+      ;;
     *)
       step check-sent-previous no no 120 check-sent --previous
+      if ((LAST_RC != 0)); then check_fail "check-sent-previous-exit$LAST_RC"; fi
       if ((LAST_RC == 0)); then
-        echo "run: mode=check late: previous week sent (started on weekday $wd after the Friday slot)"
+        echo "run: mode=check previous=sent"
       elif ((LAST_RC == 1)); then
         echo "run: mode=check missed: started on weekday $wd after the Friday slot; previous week not sent; run build-digest and send by hand"
       fi
@@ -1281,6 +1404,13 @@ mode_check() {
   esac
   if [[ -n "$RUN_REASONS" && "$WORST" -lt 1 ]]; then
     WORST=1
+  fi
+  # The reasons line (src/core/run-notify-failure.ts CHECK_REASONS_LINE_RE) feeds „Powody:” of the check mail; a `die`
+  # (lock busy) never reaches it.
+  if [[ -n "$RUN_REASONS" ]]; then
+    echo "run: mode=check alert=yes reasons=$RUN_REASONS"
+  else
+    echo "run: mode=check alert=no"
   fi
   finish "$WORST"
 }

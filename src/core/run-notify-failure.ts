@@ -46,7 +46,7 @@ const INTRO: Record<string, string> = {
  * deploy/systemd/ai-digest-run.sh (a test reads the script). Defined here, never in deploy/: the engine image ships no
  * deploy/ directory, so a runtime import of it would break this mail.
  */
-export const ADVISORY_REASONS = ["settings-store", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors"] as const;
+export const ADVISORY_REASONS = ["settings-store", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed", "guardian-timer"] as const;
 /** The wrapper's daily alert line, the only source of the daily subject's tokens. */
 export const DAILY_ALERT_LINE_RE = /^run: mode=daily alert=yes reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*)$/;
 /** The wrapper's Friday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
@@ -59,13 +59,19 @@ const ADVISORY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "settings-lost":
     "summarise wrócił do promptu i modelu z obrazu, bo root/data/settings.db zniknął po wcześniejszej konfiguracji (stempel /opt/ai-digest/settings-configured); runbook § 15.",
-  // DESIGN-GAP: new sentences proposed by the plan (owner accepts them in [human] rows).
+  // Widened wording accepted by the owner on 2026-11-25 (daily-guardian row 1.10).
   "systemctl-unknown":
-    "systemctl nie odpowiedział o stanie timera kopii lub jednostki ai-digest-manual.path — stan kopii i ręcznego przebiegu nieznany.",
+    "systemctl nie odpowiedział o stanie timera lub jednostki (linia z `unknown`) — stan timerów, portalu, kopii albo ręcznego przebiegu nieznany.",
   "backup-stamp": "Serwer nie zrobił nowej kopii od ponad 30 h (linia `run: mode=daily backup_ok=`); runbook § 17.",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "portal-errors":
     "Portal zapisał w ostatnich 24 h błędy ponad próg (linia `run: mode=daily portal_errors=`); szczegóły: `ssh ad-ops runs`, runbook § 16.",
+  // Accepted by the owner on 2026-11-25 (daily-guardian row 1.9).
+  "stamp-failed":
+    "Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`) — pełny dysk albo system plików tylko do odczytu; kolejne alarmy mogą milczeć.",
+  // Accepted by the owner on 2026-11-25 (daily-guardian row 2.8).
+  "guardian-timer":
+    "Timer kontroli (`ai-digest-check.timer`) albo piątkowego runu nie jest włączony i aktywny (linia `run: mode=daily timer=`) — codzienna kontrola albo wysyłka digestu nie ruszy; runbook § 15.",
 };
 const FRIDAY_SENTENCE: Record<string, string> = {
   "recipients-store":
@@ -77,6 +83,8 @@ const FRIDAY_SENTENCE: Record<string, string> = {
 };
 const ADVISORY_INTRO = "Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.";
 
+/** The check's own end line (`run: mode=check alert=<yes|no>[ reasons=<list>]`), the only source of „Powody:” in the check mail. */
+export const CHECK_REASONS_LINE_RE = /^run: mode=check alert=(?:yes|no)(?: reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*))?$/;
 /** Tokens of the LAST line matching `re` (empty when none). */
 function lastTokens(lines: string[], re: RegExp): string[] {
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -153,6 +161,10 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
         subject = `AI Digest — ostrzeżenie: ${tokens.join(", ")} (dzienny run wykonany)`;
         intro = [ADVISORY_INTRO, ...tokens.map((t) => ADVISORY_SENTENCE[t]!)].join(" ");
       }
+    } else if (parsed.unit === "ai-digest-check.service") {
+      // „Powody:” accepted by the owner on 2026-11-25 (daily-guardian row 4.8); the INTRO text stays unchanged.
+      const tokens = lastTokens(allLines, CHECK_REASONS_LINE_RE);
+      if (tokens.length > 0) intro = `${intro} Powody: ${tokens.join(", ")}.`;
     } else if (parsed.unit === "ai-digest-friday.service") {
       const known = lastTokens(allLines, FRIDAY_REASONS_LINE_RE).filter((t) => t in FRIDAY_SENTENCE);
       if (known.length > 0) intro = [intro, ...known.map((t) => FRIDAY_SENTENCE[t]!)].join(" ");

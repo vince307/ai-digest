@@ -417,6 +417,11 @@ describe("prod-verify.sh landing rule (OB-215)", () => {
     expect(r.code).toBe(0);
     expect(r.err).toContain(`prod-verify: portal_landing=${w} (${SHA} predates the landing check)`);
   });
+  it("predates (the image has no prerendered landing) with a <want> that ships the landing: notice, exit unchanged, never a rollback", () => {
+    const r = run([SHA], body(landing("predates")));
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("prod-verify: portal_landing=predates (the image predates the landing; not checked)");
+  });
   it("<want> unknown to the local repo: exit 5", () => {
     const r = run([SHA], body(landing("no_marker")), 0, { STUB_GIT_COMMIT: "missing" });
     expect(r.code).toBe(5);

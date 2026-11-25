@@ -8,6 +8,7 @@ import { closeSettingsDbs, setRecipientsRow } from "./db/settings";
 import { createTransport, type MailConfig } from "./mail/smtp";
 import {
   ADVISORY_REASONS,
+  CHECK_REASONS_LINE_RE,
   DAILY_ALERT_LINE_RE,
   FRIDAY_REASONS_LINE_RE,
   runNotifyFailure,
@@ -484,11 +485,80 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).toContain("ssh ad-ops runs");
   });
 
+  it("stamp-failed is advisory: warning subject and its own sentence", async () => {
+    expect(ADVISORY_REASONS).toContain("stamp-failed");
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("stamp-failed"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: stamp-failed (dzienny run wykonany)");
+    expect(m.text).toContain("Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`)");
+  });
+
+  it("systemctl-unknown carries the widened sentence the owner accepted on 2026-11-25 (row 1.10), byte for byte", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("systemctl-unknown"));
+    const m = parse(fake.raws[0]!);
+    expect(m.text).toContain(
+      "systemctl nie odpowiedział o stanie timera lub jednostki (linia z `unknown`) — stan timerów, portalu, kopii albo ręcznego przebiegu nieznany.",
+    );
+  });
+
+  it("guardian-timer is advisory: warning subject and its own sentence", async () => {
+    expect(ADVISORY_REASONS).toContain("guardian-timer");
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("guardian-timer"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: guardian-timer (dzienny run wykonany)");
+    expect(m.text).toContain("Timer kontroli (`ai-digest-check.timer`) albo piątkowego runu nie jest włączony i aktywny");
+  });
+
   it("the bash advisory set equals ADVISORY_REASONS (the row reads the real script)", () => {
     const script = readFileSync(join(REPO, "deploy/systemd/ai-digest-run.sh"), "utf8");
     const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\s*\n\s*([a-z0-9 |-]+?)\) ;;/.exec(script);
     expect(m, "case pattern found").not.toBeNull();
     const set = m![1]!.split("|").map((t) => t.trim()).sort();
     expect(set).toEqual([...ADVISORY_REASONS].sort());
+  });
+});
+
+describe("check mail: the reasons line (daily-guardian OB-249)", () => {
+  const CHECK = ["--unit", "ai-digest-check.service", "--status", "1"];
+  const PLAIN =
+    "Kontrola: digest nie wyszedł, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.";
+
+  it("the line pattern accepts what the check prints and nothing looser", () => {
+    for (const l of [
+      "run: mode=check alert=yes reasons=daily-stamp,portal",
+      "run: mode=check alert=yes reasons=check-sent-exit1",
+      "run: mode=check alert=no",
+    ])
+      expect(CHECK_REASONS_LINE_RE.test(l), l).toBe(true);
+    expect(CHECK_REASONS_LINE_RE.test("run: mode=check alert=yes reasons=daily-stamp trailing")).toBe(false);
+    expect(CHECK_REASONS_LINE_RE.test("run: mode=check alert=maybe")).toBe(false);
+    expect(CHECK_REASONS_LINE_RE.test("run: mode=check alert=yes reasons=Bad")).toBe(false);
+    expect(CHECK_REASONS_LINE_RE.test("run: mode=friday alert=no")).toBe(false);
+  });
+
+  it("with the reasons line the intro ends „Powody: daily-stamp, portal.”; the subject is unchanged", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), CHECK, "run: mode=check app_tag=x start\nrun: mode=check alert=yes reasons=daily-stamp,portal\nrun: mode=check exit=1");
+    const m = parse(fake.raws[0]!);
+    expect(m.text.split("\n")[0]).toBe(`${PLAIN} Powody: daily-stamp, portal.`);
+    expect(m.subject).toBe("AI Digest — alarm kontroli (exit 1)");
+  });
+
+  it("without the line, or with alert=no, the intro is unchanged", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), CHECK, "run: mode=check app_tag=x start");
+    await notify(envFor(fake.port), CHECK, "run: mode=check alert=no");
+    expect(parse(fake.raws[0]!).text.split("\n")[0]).toBe(PLAIN);
+    expect(parse(fake.raws[1]!).text.split("\n")[0]).toBe(PLAIN);
+  });
+
+  it("a reasons line in the dropped head of a long journal is still read", async () => {
+    const fake = await fakeServer();
+    const filler = Array.from({ length: 700 }, (_, i) => `engine line ${i}`).join("\n");
+    await notify(envFor(fake.port), CHECK, `run: mode=check alert=yes reasons=older-image\n${filler}`);
+    expect(parse(fake.raws[0]!).text.split("\n")[0]).toBe(`${PLAIN} Powody: older-image.`);
   });
 });

@@ -123,7 +123,7 @@ describe("unit files", () => {
   it("service timeouts: daily 3 h, friday 2 h, check and alert 10 min", () => {
     expect(values(read("ai-digest-daily.service"), "TimeoutStartSec")).toEqual(["3h"]);
     expect(values(read("ai-digest-friday.service"), "TimeoutStartSec")).toEqual(["2h"]);
-    expect(values(read("ai-digest-check.service"), "TimeoutStartSec")).toEqual(["10min"]);
+    expect(values(read("ai-digest-check.service"), "TimeoutStartSec")).toEqual(["11min"]);
     expect(values(read("ai-digest-alert@.service"), "TimeoutStartSec")).toEqual(["10min"]);
   });
 
@@ -136,7 +136,7 @@ describe("unit files", () => {
   it.each([
     ["daily", ["*-*-* 05:00 Europe/Warsaw"]],
     ["friday", ["Fri *-*-* 06:00 Europe/Warsaw", "Fri *-*-* 07:30 Europe/Warsaw"]],
-    ["check", ["Fri *-*-* 09:15 Europe/Warsaw"]],
+    ["check", ["*-*-* 09:15 Europe/Warsaw"]],
     ["backup", ["*-*-* 03:30 Europe/Warsaw"]],
   ])("%s timer: calendars, Persistent, WantedBy", (name, calendars) => {
     const t = read(`ai-digest-${name}.timer`);

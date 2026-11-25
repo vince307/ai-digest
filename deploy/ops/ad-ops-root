@@ -247,6 +247,9 @@ portal_state() {
   local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown landing=unknown
   if [[ "$tag" != none ]]; then
     portal_ready
+  fi
+  # landing-gates F10: `/` is read only while readiness answered (yes|no); an unknown readiness means no container to ask.
+  if [[ "$ready" == yes || "$ready" == no ]]; then
     portal_landing
   fi
   if [[ "$ready" == unknown ]]; then
@@ -317,21 +320,23 @@ portal_ready() {
   fi
 }
 
-# portal_landing: sets `landing` (ok|no_marker|shared_cache|status_<n>|unknown) in portal_state's scope. The word is
+# portal_landing: sets `landing` (ok|predates|no_marker|shared_cache|status_<n>|unknown) in portal_state's scope. The word is
 # computed inside the container by a fixed JS text (no interpolation, no cookie, loopback, `redirect: manual`):
 # 200 + Cache-Control tokens (`private` and `no-store` present, no `public`/`s-maxage`, any `max-age` is 0: Next serves
 # its own `private, no-cache, no-store, max-age=0, must-revalidate`) + the landing needle (the one literal also read by
 # scripts/portal-local.sh and scripts/image-smoke.sh, pinned by scripts/landing-needle.test.ts). Only the word leaves the
-# container; here it is re-validated, else `unknown` (a timeout, an exit != 0, no node, hostile stdout).
+# container; here it is re-validated, else `unknown` (a timeout, an exit != 0, no node, hostile stdout). A failing word on an
+# image whose prerendered `.next/server/app/landing.html` (cwd /app/portal) lacks the needle is `predates`: not that image's fault.
+# The same JS text is in deploy/systemd/ai-digest-run.sh (byte-equality pinned by ai-digest-run.test.ts).
 portal_landing() {
   # shellcheck disable=SC2016 # JavaScript, not shell
-  local landing_js='fetch("http://127.0.0.1:3000/",{redirect:"manual",signal:AbortSignal.timeout(10000)}).then(async r=>{let w;if(r.status!==200){w="status_"+r.status}else{const t=(r.headers.get("cache-control")||"").toLowerCase().split(",").map(x=>x.trim());const bad=t.some(x=>x==="public"||x.startsWith("s-maxage")||(x.startsWith("max-age")&&x!=="max-age=0"));if(!t.includes("private")||!t.includes("no-store")||bad){w="shared_cache"}else{w=(await r.text()).includes(`<a class="login" href="/login"><span>Zaloguj</span>`)?"ok":"no_marker"}}process.stdout.write(w)},()=>process.exit(1))'
+  local landing_js='fetch("http://127.0.0.1:3000/",{redirect:"manual",signal:AbortSignal.timeout(10000)}).then(async r=>{const n=`<a class="login" href="/login"><span>Zaloguj</span>`;let w;if(r.status!==200){w="status_"+r.status}else{const t=(r.headers.get("cache-control")||"").toLowerCase().split(",").map(x=>x.trim());const bad=t.some(x=>x==="public"||x.startsWith("s-maxage")||(x.startsWith("max-age")&&x!=="max-age=0"));if(!t.includes("private")||!t.includes("no-store")||bad){w="shared_cache"}else{w=(await r.text()).includes(n)?"ok":"no_marker"}}if(w!=="ok"){let s=false;try{s=require("fs").readFileSync(".next/server/app/landing.html","utf8").includes(n)}catch(e){}if(!s)w="predates"}process.stdout.write(w)},()=>process.exit(1))'
   local out="" word="" rc=0
   out="$(run timeout 15 docker exec "$PORTAL_CONTAINER" node -e "$landing_js" 2>/dev/null)" || rc=$?
   ((rc == 0)) || return 0
   word="${out:0:64}"
   word="${word%%$'\n'*}"
-  [[ "$word" =~ ^(ok|no_marker|shared_cache|unknown|status_[0-9]{3})$ ]] && landing="$word"
+  [[ "$word" =~ ^(ok|predates|no_marker|shared_cache|unknown|status_[0-9]{3})$ ]] && landing="$word"
   return 0
 }
 
@@ -426,6 +431,15 @@ cmd_status() {
   echo "backup_timer=$(unit_word "$(run systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)")"
   echo "backup_ok_age=$(stamp_age "$APP_DIR/last-backup-ok" 0)"
   echo "pull_ok_age=$(stamp_age "$PULL_STAMP" ad-backup)"
+  # daily-guardian (OB-250): the wrapper's own stamps (ages only; the thresholds live in the check) and the three timer words.
+  echo "daily_ok_age=$(stamp_age "$APP_DIR/last-daily-ok" 0)"
+  echo "settings_store_since_age=$(stamp_age "$APP_DIR/settings-store-since" 0)"
+  echo "record_failed_age=$(stamp_age "$APP_DIR/last-record-failed" 0)"
+  echo "portal_errors_unknown_since_age=$(stamp_age "$APP_DIR/portal-errors-unknown-since" 0)"
+  local t
+  for t in daily check friday; do
+    echo "${t}_timer=$(unit_word "$(run systemctl is-enabled "ai-digest-$t.timer" 2>/dev/null || true)")"
+  done
 }
 
 # Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only two kinds of line are printed:
@@ -459,12 +473,12 @@ cmd_runs() {
   # spellings (`+0100`, `+01:00`) plus the one space; it is spliced into the single-quoted sed scripts.
   local TS='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9:]{4,5} '
   local NORM='s/^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9:]{4,5}) [^ ]+ [A-Za-z0-9._@-]+(\[[0-9]+\])?: /\1 /'
-  # One journal read, then a tail per mode over the same 14 days (daily 30, check 14, friday 12, backup 8, alert 6, manual 10: a busy daily mode must not push the rarer ones out),
+  # One journal read, then a tail per mode over the same 14 days (daily 40, check 48, friday 12, backup 8, alert 6, manual 10: about three runs per mode; a busy daily mode must not push the rarer ones out),
   # merged back in journal order. Fixed words and validated names only: no free text passes. The cut is 330: the time
   # prefix is 24 or 25 characters, the message keeps its 300.
   local jr spec m n
   jr="$(run journalctl -t ai-digest-run --since -14d -o short-iso --no-pager 2>/dev/null | sed -E "$NORM" || true)"
-  for spec in daily:30 check:14 friday:12 backup:8 alert:6 manual:10; do
+  for spec in daily:40 check:48 friday:12 backup:8 alert:6 manual:10; do
     m="${spec%%:*}"
     n="${spec##*:}"
     grep -nE "^${TS}run: mode=${m} " <<<"$jr" | tail -n "$n" || true

@@ -8,4 +8,4 @@ OnFailure=ai-digest-alert@%n.service
 Type=oneshot
 ExecStart=/usr/local/sbin/ai-digest-run check
 SyslogIdentifier=ai-digest-run
-TimeoutStartSec=10min
+TimeoutStartSec=11min

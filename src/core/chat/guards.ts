@@ -20,7 +20,8 @@ const HOUR = 3_600_000;
 
 /**
  * Quiet windows, Warsaw time (minutes of the day, end exclusive): the backup (03:30), the daily run (05:00), the
- * Friday runs (06:00 and 07:30) and the Friday check (09:15), each with a margin. Mirrors `deploy/systemd/*.timer`.
+ * Friday runs (06:00 and 07:30) and the check (09:15), each with a margin. Mirrors `deploy/systemd/*.timer`, except that the
+ * 09:05-09:30 window stays Friday-only by choice: the daily check pauses chat through the `run-active` marker.
  */
 export const QUIET_WINDOWS: { from: number; to: number; friday?: boolean }[] = [
   { from: 3 * 60 + 20, to: 3 * 60 + 50 },

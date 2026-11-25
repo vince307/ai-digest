@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/open";
@@ -37,6 +38,7 @@ import {
   PORTAL_ERROR_EREs,
   DAILY_ALERT_LINE_RE,
   FRIDAY_REASONS_LINE_RE,
+  CHECK_REASONS_LINE_RE,
   NEW_IMAGE_LINES,
   OLD_IMAGE_LINES,
   RECIPIENTS_STORE_ERE,
@@ -107,6 +109,7 @@ beforeAll(() => {
       "    esac",
       "    exit 0 ;;",
       "  exec)",
+      '    if [[ "$*" == *cache-control* ]]; then printf \'%s\' "${STUB_LANDING_OUT-ok}"; exit "${STUB_LANDING_EXIT:-0}"; fi',
       '    printf \'%b\' "${STUB_READY_BODY-}"',
       '    exit "${STUB_EXEC_EXIT:-0}" ;;',
       "  run)",
@@ -175,8 +178,8 @@ beforeAll(() => {
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
       // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
       'case "$1" in',
-      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED:-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
-      '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
+      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; ai-digest-daily.timer) echo "${STUB_DAILY_ENABLED-${STUB_ENABLED:-enabled}}" ;; ai-digest-check.timer) echo "${STUB_CHECK_ENABLED-${STUB_ENABLED:-enabled}}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
+      '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; ai-digest-friday.timer) echo "${STUB_FRIDAY_ACTIVE:-${STUB_ACTIVE:-active}}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
       '    case "$*" in',
@@ -206,6 +209,8 @@ beforeEach(() => {
   rmSync(join(dir, "pull"), { recursive: true, force: true });
   mkdirSync(join(appDir, "root", "data"), { recursive: true });
   writeFileSync(join(appDir, "deploy.env"), `APP_TAG=${SHA}\n`);
+  // a valid history that names this image: deploy=unknown is an alarm now (deploy-unknown), so the default is `current`
+  writeFileSync(join(appDir, "deploy-history"), `1 ${SHA}\n`);
   writeFileSync(join(appDir, "secrets.env"), `${SECRETS_MARK}\n`);
   writeFileSync(log, "");
   for (const f of readdirSync(dir)) {
@@ -241,7 +246,7 @@ function wrap(args: string[], env: Record<string, string> = {}) {
     log: text,
     // the run-record container is not an engine step: tests of the scheduled steps never see it here
     steps: lines.filter((l) => l.startsWith("STEP ") && l !== "STEP record-run").map((l) => l.slice(5)),
-    record: lines.find((l) => l.startsWith("DOCKER run ") && l.includes(" --name ai-digest-run-record ")),
+    record: lines.find((l) => l.startsWith("DOCKER run ") && l.includes(" --name ai-digest-run-record-")),
     runs: lines.filter((l) => l.startsWith("DOCKER run ")),
     envfiles: lines.filter((l) => l.startsWith("ENVFILE ")).map((l) => l.slice(8)),
   };
@@ -423,8 +428,8 @@ describe("ai-digest-run check", () => {
     const r = wrap(["check"], { ...base, STUB_EXIT_check_sent: "1", STUB_ENABLED: "disabled", STUB_ACTIVE: "inactive" });
     expect(r.steps).toEqual(["check-sent"]);
     expect(r.code).toBe(1);
-    expect(r.out).toContain("run: timer=ai-digest-daily.timer enabled=disabled active=inactive");
-    expect(r.out).toContain("run: timer=ai-digest-friday.timer enabled=disabled active=inactive");
+    expect(r.out).toContain("run: mode=check timer=ai-digest-daily.timer enabled=disabled active=inactive");
+    expect(r.out).toContain("run: mode=check timer=ai-digest-friday.timer enabled=disabled active=inactive");
     expect(r.envfiles).toEqual([]);
     expect(wrap(["check"], base).code).toBe(0);
   });
@@ -482,7 +487,7 @@ describe("ai-digest-run check", () => {
     writeStamp(1);
     const r = wrap(["check"], { ...base, STUB_ENABLED: en, STUB_ACTIVE: ac });
     expect(r.code).toBe(1);
-    expect(r.out).toContain(`run: timer=ai-digest-daily.timer enabled=${en} active=${ac}\n`);
+    expect(r.out).toContain(`run: mode=check timer=ai-digest-daily.timer enabled=${en} active=${ac}\n`);
   });
 
   it("takes the run lock with a 300 s wait; busy lock exits 3 and runs no step", () => {
@@ -495,11 +500,12 @@ describe("ai-digest-run check", () => {
     expect(busy.steps).toEqual([]);
   });
 
-  it("Monday to Thursday: check-sent --previous exit 0 is `late: previous week sent`, exit 0", () => {
+  it("Monday to Thursday: check-sent --previous exit 0 is `previous=sent`, exit 0", () => {
     writeStamp(1);
     const r = wrap(["check"], { ...base, STUB_WEEKDAY: "1" });
     expect(r.code).toBe(0);
-    expect(r.out).toContain("run: mode=check late: previous week sent");
+    expect(r.out).toContain("run: mode=check previous=sent\n");
+    expect(r.out).not.toContain("late:");
     expect(r.out).not.toContain("missed");
     expect(r.runs.some((l) => l.includes("ai-digest-run-check-sent-previous") && / check-sent --previous$/.test(l))).toBe(true);
     expect(r.runs.some((l) => l.includes("--env-file"))).toBe(false);
@@ -559,7 +565,7 @@ describe("ai-digest-run check: backup and pull freshness (gated on the backup ti
     pull(2);
     const r = wrap(["check"], on);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("run: timer=ai-digest-backup.timer enabled=enabled active=active\n");
+    expect(r.out).toContain("run: mode=check timer=ai-digest-backup.timer enabled=enabled active=active\n");
     expect(r.out).toContain("run: mode=check backup_ok=1h\n");
     expect(r.out).toContain("run: mode=check pull_ok=2h\n");
     expect(r.out).not.toContain("backup=not-enabled");
@@ -619,7 +625,7 @@ describe("ai-digest-run check: backup and pull freshness (gated on the backup ti
     pull(1);
     const r = wrap(["check"], { ...on, STUB_BACKUP_ACTIVE: "inactive" });
     expect(r.code).toBe(1);
-    expect(r.out).toContain("run: timer=ai-digest-backup.timer enabled=enabled active=inactive\n");
+    expect(r.out).toContain("run: mode=check timer=ai-digest-backup.timer enabled=enabled active=inactive\n");
   });
 });
 
@@ -655,7 +661,7 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     expect(r.log).toContain("TIMEOUT 50 docker exec ai-digest-portal node -e");
     expect(r.log).toContain("http://127.0.0.1:3000/api/health/ready?smtp=1");
     expect(r.log).toContain("AbortSignal.timeout(45000)");
-    expect(r.log.match(/DOCKER exec/g)).toHaveLength(1);
+    expect(r.log.match(/DOCKER exec .*ready/g)).toHaveLength(1);
   });
 
   it("ready=no: names only, exit 1 (config names, db code and smtp code are assembled)", () => {
@@ -762,6 +768,75 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
   });
 });
 
+describe("ai-digest-run check: landing (OB-266)", () => {
+  const NOW = 1700000000;
+  const CUR = `${IMAGE}:${SHA}`;
+  const READY_YES = "ready=yes\\nconfig=ok\\ndb=ok version=1/1\\nsmtp=ok\\n";
+  const on = { STUB_EPOCH: String(NOW), STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR, STUB_READY_BODY: READY_YES };
+  const reasons = (r: ReturnType<typeof wrap>) => {
+    const m = /--reasons (\S+)/.exec(r.record ?? "");
+    return m ? m[1].split(",") : [];
+  };
+  const landingExecs = (r: ReturnType<typeof wrap>) => (r.log.match(/^DOCKER exec .*cache-control/gm) ?? []).length;
+  beforeEach(() => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  });
+
+  it("ready=yes, image current, landing ok: its own line, one bounded exec, no reason", () => {
+    const r = wrap(["check"], on);
+    expect(r.out).toContain("run: mode=check portal_landing=ok\n");
+    expect(r.log).toContain("TIMEOUT 15 docker exec ai-digest-portal node -e");
+    expect(landingExecs(r)).toBe(1);
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it.each(["shared_cache", "no_marker", "status_502"])("the word %s: reason portal-landing, exit 1", (w) => {
+    const r = wrap(["check"], { ...on, STUB_LANDING_OUT: w });
+    expect(r.out).toContain(`run: mode=check portal_landing=${w}\n`);
+    expect(reasons(r)).toEqual(["portal-landing"]);
+    expect(r.code).toBe(1);
+  });
+  it("predates: shown, no reason", () => {
+    const r = wrap(["check"], { ...on, STUB_LANDING_OUT: "predates" });
+    expect(r.out).toContain("run: mode=check portal_landing=predates\n");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("a failing or hostile exec while readiness says yes: unknown and portal-landing", () => {
+    const a = wrap(["check"], { ...on, STUB_LANDING_EXIT: "124", STUB_LANDING_OUT: "" });
+    expect(a.out).toContain("run: mode=check portal_landing=unknown\n");
+    expect(reasons(a)).toEqual(["portal-landing"]);
+    const b = wrap(["check"], { ...on, STUB_LANDING_OUT: "ok; rm -rf /" });
+    expect(b.out).toContain("run: mode=check portal_landing=unknown\n");
+    expect(b.out).not.toMatch(/rm -rf/);
+    expect(reasons(b)).toEqual(["portal-landing"]);
+  });
+  it("ready=no: the landing is read, an unknown answer adds only portal", () => {
+    const r = wrap(["check"], { ...on, STUB_READY_BODY: "ready=no\\nconfig=invalid problems=SMTP_PASS\\ndb=ok\\n", STUB_LANDING_EXIT: "1", STUB_LANDING_OUT: "" });
+    expect(r.out).toContain("run: mode=check portal_landing=unknown\n");
+    expect(reasons(r)).toEqual(["portal"]);
+  });
+  it("readiness unknown, image other or not enabled: no landing exec and no landing reason", () => {
+    const a = wrap(["check"], { ...on, STUB_EXEC_EXIT: "1", STUB_READY_BODY: "", STUB_LANDING_OUT: "shared_cache" });
+    expect(landingExecs(a)).toBe(0);
+    expect(reasons(a)).toEqual(["portal"]);
+    const b = wrap(["check"], { ...on, STUB_PORTAL_IMAGE: `${IMAGE}:${OTHER_SHA}`, STUB_LANDING_OUT: "shared_cache" });
+    expect(landingExecs(b)).toBe(0);
+    expect(reasons(b)).not.toContain("portal-landing");
+    const c = wrap(["check"], { ...on, STUB_PORTAL_ENABLED: "disabled", STUB_LANDING_OUT: "shared_cache" });
+    expect(landingExecs(c)).toBe(0);
+    expect(c.out).not.toContain("portal_landing=");
+  });
+  it("the wrapper's landing_js is byte-equal to ad-ops-root's", () => {
+    const js = (f: string) => /local landing_js='([^\n]*)'\n/.exec(readFileSync(f, "utf8"))?.[1];
+    const wrapper = js(WRAPPER);
+    expect(wrapper).toBeDefined();
+    expect(wrapper).toBe(js(OPS_ROOT));
+  });
+});
+
 describe("ai-digest-run check: deploy history, unsupported route, portal after setup, engine readiness", () => {
   const NOW = 1700000000;
   const base = { STUB_EPOCH: String(NOW) };
@@ -801,12 +876,13 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
     ["missing file", null],
     ["garbage only", "garbage\n12 not-a-sha\n100 ABCDEF\n"],
     ["empty file", ""],
-  ])("%s: deploy=unknown, no alarm", (_n, content) => {
+  ])("%s: deploy=unknown, alarm deploy-unknown", (_n, content) => {
     if (content !== null) writeFileSync(join(appDir, "deploy-history"), content);
+    else rmSync(join(appDir, "deploy-history"));
     const r = wrap(["check"], base);
     expect(r.out).toContain("run: mode=check deploy=unknown\n");
-    expect(r.code).toBe(0);
-    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(1);
+    expect(reasons(r)).toEqual(["deploy-unknown"]);
   });
 
   it("garbage lines around valid ones are ignored; the last valid line is the newest", () => {
@@ -1249,6 +1325,18 @@ describe("ai-digest-run backup", () => {
 
   beforeEach(() => {
     mkdirSync(store(), { recursive: true });
+  });
+
+  it("a symlink to a directory at last-backup-ok is replaced by a file; nothing lands in the linked directory (daily-guardian)", () => {
+    const d = join(dir, "linked-backup");
+    rmSync(d, { recursive: true, force: true });
+    mkdirSync(d);
+    symlinkSync(d, stampFile());
+    stageSnapshot();
+    const r = wrap(["backup"]);
+    expect(r.code).toBe(0);
+    expect(lstatSync(stampFile()).isFile()).toBe(true);
+    expect(readdirSync(d)).toEqual([]);
   });
 
   it("runs one hardened container with the root mount, no env-file, no proxy and argv backup, under a 600 s lock", () => {
@@ -1997,7 +2085,7 @@ describe("ai-digest-run refusals and invariants", () => {
 describe("ai-digest-run: the run record (record-run, after the decision and the stamp)", () => {
   const NOW = 1700000000;
   const base = { STUB_EPOCH: String(NOW) };
-  const REC_NAME = "ai-digest-run-record";
+  const REC_NAME = "ai-digest-run-record-daily";
   /** argv after the image: `record-run --mode ...` split by spaces (no value holds one). */
   const argv = (r: ReturnType<typeof wrap>) => {
     expect(r.record, "record container").toBeDefined();
@@ -3394,5 +3482,267 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
   it("the script spells the EREs of the fixtures verbatim", () => {
     const sh = readFileSync(join(__dirname, "ai-digest-run.sh"), "utf8");
     for (const re of Object.values(PORTAL_ERROR_EREs)) expect(sh).toContain(re);
+  });
+});
+
+describe("ai-digest-run Phase 1 (daily-guardian): empty is never clean, stamp writes, timer lines", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const reasons = (r: ReturnType<typeof wrap>) => /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const put = (f: string, ageHours: number) => {
+    mkdirSync(join(f, ".."), { recursive: true });
+    writeFileSync(f, `${NOW - ageHours * HOUR}\n`);
+    chmodSync(f, 0o600);
+  };
+  const freshDaily = () => put(join(appDir, "last-daily-ok"), 1);
+  const env = (extra: Record<string, string> = {}) => ({ STUB_EPOCH: String(NOW), ...extra });
+  const linkedDir = (name: string) => {
+    const d = join(dir, name);
+    rmSync(d, { recursive: true, force: true });
+    mkdirSync(d);
+    return d;
+  };
+
+  describe("one systemctl reader: an empty answer is unknown", () => {
+    it("check, portal unit: empty answer prints portal=unknown and systemctl-unknown, no portal verdict", () => {
+      freshDaily();
+      writeFileSync(join(appDir, "portal.env"), "");
+      const r = wrap(["check"], env({ STUB_PORTAL_ENABLED: "" }));
+      expect(r.out).toContain("run: mode=check portal=unknown\n");
+      expect(reasons(r)).toContain("systemctl-unknown");
+      expect(reasons(r)).not.toContain("portal");
+      expect(reasons(r)).not.toContain("portal-after-setup");
+    });
+
+    it("check, daily timer: empty answer prints enabled=unknown and systemctl-unknown, no daily-timer", () => {
+      freshDaily();
+      const r = wrap(["check"], env({ STUB_DAILY_ENABLED: "" }));
+      expect(r.out).toContain("run: mode=check timer=ai-digest-daily.timer enabled=unknown active=active\n");
+      expect(reasons(r)).toContain("systemctl-unknown");
+      expect(reasons(r)).not.toContain("daily-timer");
+    });
+
+    it("daily, portal unit: empty answer is the advisory systemctl-unknown, stamp still written", () => {
+      const r = wrap(["daily"], env({ STUB_PORTAL_ENABLED: "" }));
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=systemctl-unknown");
+      expect(r.code).toBe(2);
+      expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+    });
+
+    it("daily, two empty readers (portal and backup): the token appears once", () => {
+      const r = wrap(["daily"], env({ STUB_PORTAL_ENABLED: "", STUB_BACKUP_ENABLED: "" }));
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=systemctl-unknown");
+    });
+  });
+
+  describe("stamp writes leave a trace and never follow a link", () => {
+    it("a directory at settings-configured: stamp=failed line, advisory stamp-failed, last-daily-ok still written", () => {
+      mkdirSync(join(appDir, "settings-configured"));
+      const r = wrap(["daily"], { ...env(), STUB_EXIT_summarise: "0", STUB_OUT_summarise: `${SETTINGS_HEADERS.ok}\n` });
+      expect(r.out).toContain("run: mode=daily stamp=failed name=settings-configured\n");
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=stamp-failed");
+      expect(r.code).toBe(2);
+      expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+    });
+
+    it("a symlink to a directory at settings-configured is replaced by a file; nothing lands in the linked directory", () => {
+      const d = linkedDir("linked-settings");
+      symlinkSync(d, join(appDir, "settings-configured"));
+      wrap(["daily"], { ...env(), STUB_EXIT_summarise: "0", STUB_OUT_summarise: `${SETTINGS_HEADERS.ok}\n` });
+      expect(lstatSync(join(appDir, "settings-configured")).isFile()).toBe(true);
+      expect(readdirSync(d)).toEqual([]);
+    });
+
+    it("a symlink to a directory at last-daily-ok is replaced by a file; nothing lands in the linked directory", () => {
+      const d = linkedDir("linked-daily");
+      symlinkSync(d, join(appDir, "last-daily-ok"));
+      const r = wrap(["daily"], env());
+      expect(r.code).toBe(0);
+      expect(lstatSync(join(appDir, "last-daily-ok")).isFile()).toBe(true);
+      expect(readdirSync(d)).toEqual([]);
+    });
+
+    it("a symlink at last-record-failed is replaced, never written through", () => {
+      const d = linkedDir("linked-record");
+      symlinkSync(d, join(appDir, "last-record-failed"));
+      wrap(["daily"], env({ STUB_EXIT_record_run: "2" }));
+      expect(lstatSync(join(appDir, "last-record-failed")).isFile()).toBe(true);
+      expect(readdirSync(d)).toEqual([]);
+    });
+  });
+
+  describe("the record container is named per mode (portal-audit-fixes F3)", () => {
+    it("a check run and a daily run use different container names", () => {
+      freshDaily();
+      const c = wrap(["check"], env());
+      expect(c.log).toContain("TIMEOUT 2 docker rm -f ai-digest-run-record-check");
+      expect(c.log).toContain("--name ai-digest-run-record-check ");
+      const d = wrap(["daily"], env());
+      expect(d.log).toContain("TIMEOUT 2 docker rm -f ai-digest-run-record-daily");
+      expect(d.log).toContain("--name ai-digest-run-record-daily ");
+      expect(d.log).not.toContain("ai-digest-run-record-check");
+    });
+  });
+
+  describe("timer lines are run: mode=<m> timer=", () => {
+    it("the wrapper has no run: timer= literal left", () => {
+      const sh = readFileSync(join(__dirname, "ai-digest-run.sh"), "utf8");
+      expect(sh.split("\n").filter((l) => l.includes("run: timer="))).toEqual([]);
+    });
+  });
+});
+
+describe("ai-digest-run Phase 2 (daily-guardian): the daily run watches the check and Friday timers", () => {
+  const NOW = 1700000000;
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const env = (extra: Record<string, string> = {}) => ({ STUB_EPOCH: String(NOW), ...extra });
+
+  it("both guardian timers fine: both lines printed, no reason", () => {
+    const r = wrap(["daily"], env());
+    expect(r.out).toContain("run: mode=daily timer=ai-digest-check.timer enabled=enabled active=active\n");
+    expect(r.out).toContain("run: mode=daily timer=ai-digest-friday.timer enabled=enabled active=active\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("a disabled check timer is the advisory guardian-timer; last-daily-ok is still written", () => {
+    const r = wrap(["daily"], env({ STUB_CHECK_ENABLED: "disabled" }));
+    expect(r.out).toContain("run: mode=daily timer=ai-digest-check.timer enabled=disabled active=active\n");
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=guardian-timer");
+    expect(r.code).toBe(2);
+    expect(readFileSync(join(appDir, "last-daily-ok"), "utf8").trim()).toBe(String(NOW));
+  });
+
+  it("an inactive Friday timer is guardian-timer once, even with the check timer dead too", () => {
+    const r = wrap(["daily"], env({ STUB_FRIDAY_ACTIVE: "inactive" }));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=guardian-timer");
+    const both = wrap(["daily"], env({ STUB_FRIDAY_ACTIVE: "inactive", STUB_CHECK_ENABLED: "disabled" }));
+    expect(alertLine(both)).toBe("run: mode=daily alert=yes reasons=guardian-timer");
+    expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+  });
+
+  it("empty answers are systemctl-unknown, not guardian-timer", () => {
+    const r = wrap(["daily"], env({ STUB_CHECK_ENABLED: "" }));
+    expect(r.out).toContain("run: mode=daily timer=ai-digest-check.timer enabled=unknown");
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=systemctl-unknown");
+  });
+});
+
+describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknown, the check reasons line", () => {
+  const NOW = 1700000000;
+  const HOUR = 3600;
+  const reasons = (r: ReturnType<typeof wrap>) => /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
+  const env = (extra: Record<string, string> = {}) => ({ STUB_EPOCH: String(NOW), ...extra });
+  const streak = () => join(appDir, "portal-errors-unknown-since");
+  const put = (f: string, ageHours: number) => {
+    writeFileSync(f, `${NOW - ageHours * HOUR}\n`);
+    chmodSync(f, 0o600);
+  };
+  const endLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=check alert=")) ?? "";
+
+  describe("portal-errors-unknown-since (daily writes, check reads)", () => {
+    const broken = { STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_JOURNAL_EXIT: "1" };
+
+    it("an unreadable journal writes the stamp once; the second night keeps the first epoch", () => {
+      const r = wrap(["daily"], env(broken));
+      expect(r.out).toContain("run: mode=daily portal_errors=unknown\n");
+      expect(readFileSync(streak(), "utf8").trim()).toBe(String(NOW));
+      wrap(["daily"], { ...broken, STUB_EPOCH: String(NOW + 86400) });
+      expect(readFileSync(streak(), "utf8").trim()).toBe(String(NOW));
+    });
+
+    it("a counted night removes it", () => {
+      put(streak(), 30);
+      wrap(["daily"], env({ STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_JOURNAL: "" }));
+      expect(existsSync(streak())).toBe(false);
+    });
+
+    it("a removal that fails (a directory at the stamp) is stamp-failed, not the end of the run (impl-review F1)", () => {
+      mkdirSync(streak());
+      const r = wrap(["daily"], env({ STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_JOURNAL: "" }));
+      expect(r.out).toContain("run: mode=daily stamp=failed name=portal-errors-unknown-since\n");
+      expect(r.out).toContain("run: mode=daily alert=yes reasons=stamp-failed\n");
+      expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+    });
+
+    it("portal not enabled: the stamp is untouched", () => {
+      put(streak(), 30);
+      wrap(["daily"], env({ STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_JOURNAL_EXIT: "1" }));
+      expect(readFileSync(streak(), "utf8").trim()).toBe(String(NOW - 30 * HOUR));
+    });
+
+    it("check: 49 h old is stale and the reason portal-errors-unknown; 47 h is a line without a reason", () => {
+      put(join(appDir, "last-daily-ok"), 1);
+      put(streak(), 49);
+      const stale = wrap(["check"], env());
+      expect(stale.out).toContain("run: mode=check portal_errors_unknown_since=49h stale\n");
+      expect(reasons(stale)).toEqual(["portal-errors-unknown"]);
+      put(streak(), 47);
+      const fresh = wrap(["check"], env());
+      expect(fresh.out).toContain("run: mode=check portal_errors_unknown_since=47h\n");
+      expect(reasons(fresh)).toEqual([]);
+    });
+
+    it("check: no stamp, no line", () => {
+      put(join(appDir, "last-daily-ok"), 1);
+      expect(wrap(["check"], env()).out).not.toContain("portal_errors_unknown_since");
+    });
+  });
+
+  describe("deploy-unknown", () => {
+    beforeEach(() => put(join(appDir, "last-daily-ok"), 1));
+
+    it("a history with only malformed lines is deploy=unknown and the reason deploy-unknown (the parser path)", () => {
+      writeFileSync(join(appDir, "deploy-history"), `100 ${SHA.slice(0, 39)}\nnot a line\n`);
+      const r = wrap(["check"], env());
+      expect(r.out).toContain("run: mode=check deploy=unknown\n");
+      expect(reasons(r)).toEqual(["deploy-unknown"]);
+      expect(r.code).toBe(1);
+    });
+
+    it("older still names older-image, not deploy-unknown", () => {
+      writeFileSync(join(appDir, "deploy-history"), `100 ${OTHER_SHA}\n`);
+      expect(reasons(wrap(["check"], env()))).toEqual(["older-image"]);
+    });
+  });
+
+  describe("the check's end line", () => {
+    beforeEach(() => put(join(appDir, "last-daily-ok"), 1));
+
+    it("no reason: alert=no and exit 0", () => {
+      const r = wrap(["check"], env());
+      expect(endLine(r)).toBe("run: mode=check alert=no");
+      expect(r.code).toBe(0);
+      expect(r.out.indexOf("alert=no")).toBeLessThan(r.out.indexOf("run: mode=check exit=0"));
+    });
+
+    it("reasons: alert=yes reasons=<list> matching CHECK_REASONS_LINE_RE, exit >= 1", () => {
+      put(join(appDir, "last-daily-ok"), 60);
+      writeFileSync(join(appDir, "deploy-history"), `100 ${OTHER_SHA}\n`);
+      const r = wrap(["check"], env());
+      expect(endLine(r)).toBe("run: mode=check alert=yes reasons=daily-stamp,older-image");
+      expect(CHECK_REASONS_LINE_RE.test(endLine(r))).toBe(true);
+      expect(r.code).toBeGreaterThanOrEqual(1);
+    });
+
+    it("check-sent exit 1 with every liveness read clean: alert=yes reasons=check-sent-exit1, exit 1", () => {
+      const r = wrap(["check"], env({ STUB_EXIT_check_sent: "1" }));
+      expect(endLine(r)).toBe("run: mode=check alert=yes reasons=check-sent-exit1");
+      expect(r.code).toBe(1);
+      expect(reasons(r)).toEqual(["check-sent-exit1"]);
+    });
+
+    it("weekday 2, check-sent --previous exit 1: check-sent-previous-exit1 next to the missed: line", () => {
+      const r = wrap(["check"], env({ STUB_WEEKDAY: "2", STUB_EXIT_check_sent: "1" }));
+      expect(r.out).toContain("run: mode=check missed:");
+      expect(endLine(r)).toBe("run: mode=check alert=yes reasons=check-sent-previous-exit1");
+      expect(r.code).toBe(1);
+    });
+
+    it("lock busy: no reasons line", () => {
+      const r = wrap(["check"], env({ STUB_FLOCK_EXIT: "1" }));
+      expect(r.code).toBe(3);
+      expect(r.out).not.toContain("run: mode=check alert=");
+    });
   });
 });

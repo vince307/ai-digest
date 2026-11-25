@@ -334,6 +334,10 @@ printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-
 ok "portal readiness answers 503 ready=no with names only (config=invalid, db=ok)"
 printf '%s\n' "$out" | grep -qx 'root 200 landing' || fail "portal / does not render the landing: $out"
 ok "portal / renders the landing"
+# The ops landing word (`predates`) tells an image without the Signal header from a broken one by this prerendered file.
+docker run --rm --entrypoint node -w /app/portal "$img" -e 'process.exit(require("fs").readFileSync(".next/server/app/landing.html","utf8").includes("<a class=\"login\" href=\"/login\"><span>Zaloguj</span>")?0:1)' \
+  || fail "portal image does not ship the prerendered landing (.next/server/app/landing.html lacks the needle)"
+ok "portal image ships the prerendered landing (landing.html carries the needle)"
 printf '%s\n' "$out" | grep -qx 'items 307 login' || fail "portal /items does not redirect to /login: $out"
 ok "portal /items redirects to /login"
 printf '%s\n' "$out" | grep -qx 'login 200 screen' || fail "portal /login does not render the login screen: $out"
