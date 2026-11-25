@@ -663,11 +663,11 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 
 #### Automated
 
-- [ ] 5.1 ad-ops.test.ts: seven new status keys; cmd_runs keeps timer lines and 48 check lines
-- [ ] 5.2 prod-verify.sh reads none of the new keys; no run: timer= or late: previous left in deploy, src, scripts, AGENTS.md
-- [ ] 5.3 Deliberate break (check tail 14) red then restored, meta-check recorded
-- [ ] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
-- [ ] 5.5 install-ops.test.sh container run ends ALL PASSED; shellcheck clean
+- [x] 5.1 ad-ops.test.ts: seven new status keys; cmd_runs keeps timer lines and 48 check lines
+- [x] 5.2 prod-verify.sh reads none of the new keys; no run: timer= or late: previous left in deploy, src, scripts, AGENTS.md
+- [x] 5.3 Deliberate break (check tail 14) red then restored, meta-check recorded
+- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 5.5 install-ops.test.sh container run ends ALL PASSED; shellcheck clean
 
 #### Manual
 

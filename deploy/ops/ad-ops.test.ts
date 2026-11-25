@@ -54,7 +54,7 @@ function installSystemctl() {
   [
     'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
     'case "$1" in',
-    '  is-enabled) case "$2" in ai-digest-manual.path) echo "${STUB_MP_ENABLED-}"; exit 0 ;; ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-}"; exit 0 ;; esac; if [[ "${STUB_PORTAL_ENABLED:-not-found}" == not-found ]]; then echo "Failed to get unit file state for ai-digest-portal.service: No such file or directory" >&2; exit 1; fi; echo "$STUB_PORTAL_ENABLED"; exit 0 ;;',
+    '  is-enabled) case "$2" in ai-digest-manual.path) echo "${STUB_MP_ENABLED-}"; exit 0 ;; ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-}"; exit 0 ;; ai-digest-daily.timer | ai-digest-check.timer | ai-digest-friday.timer) n="STUB_TIMER_${2#ai-digest-}"; n="${n%.timer}"; echo "${!n-}"; exit 0 ;; esac; if [[ "${STUB_PORTAL_ENABLED:-not-found}" == not-found ]]; then echo "Failed to get unit file state for ai-digest-portal.service: No such file or directory" >&2; exit 1; fi; echo "$STUB_PORTAL_ENABLED"; exit 0 ;;',
     '  is-active) echo "${STUB_PORTAL_ACTIVE:-inactive}"; exit 3 ;;',
     '  show) case "$*" in *ActiveState*) echo "${STUB_MP_ACTIVE-}" ;; *Result*) echo "${STUB_MP_RESULT-}" ;; esac; exit 0 ;;',
     "esac",
@@ -162,7 +162,9 @@ const UNKNOWN_CHAT = ["portal_chat=unknown", "portal_chat_reason=unknown", "port
 const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_landing=unknown\n";
 
 const EXTRA_NONE =
-  "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_ok_age=missing\npull_ok_age=missing\n";
+  "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_ok_age=missing\npull_ok_age=missing\n" +
+  "daily_ok_age=missing\nsettings_store_since_age=missing\nrecord_failed_age=missing\nportal_errors_unknown_since_age=missing\n" +
+  "daily_timer=unknown\ncheck_timer=unknown\nfriday_timer=unknown\n";
 
 describe("ad-ops shim", () => {
   it.each(["help", "status", "runs"])("hands %s to sudo -n on the root script", (cmd) => {
@@ -224,7 +226,7 @@ describe("ad-ops-root", () => {
   });
 
   describe("status portal lines", () => {
-    const portalLines = (out: string) => out.split("\n").filter((l) => l.startsWith("portal"));
+    const portalLines = (out: string) => out.split("\n").filter((l) => l.startsWith("portal") && !l.startsWith("portal_errors_unknown_since_age="));
 
     it("enabled, active, on the right tag and healthy", () => {
       writeEnv(`APP_TAG=${SHA}\n`);
@@ -569,15 +571,15 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toMatch(/[\x00-\x09\x0b-\x1f]/);
     });
 
-    it("caps each line at 300 characters and keeps only the last 30 daily lines", () => {
+    it("caps each line at 300 characters and keeps only the last 40 daily lines", () => {
       stub(
         "journalctl",
-        'for i in $(seq 1 40); do echo "run: mode=daily n=$i"; done\necho "run: mode=daily $(printf \'x%.0s\' $(seq 1 400))"',
+        'for i in $(seq 1 50); do echo "run: mode=daily n=$i"; done\necho "run: mode=daily $(printf \'x%.0s\' $(seq 1 400))"',
       );
       const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const runLines = r.out.split("\n").filter((l) => l.startsWith("run: "));
-      expect(runLines).toHaveLength(30);
+      expect(runLines).toHaveLength(40);
       expect(runLines[0]).toBe("run: mode=daily n=12");
       // the cut is 330 over the whole line (time prefix included), so the message keeps its 300
       const rawLines = r.raw.split("\n").filter((l) => / run: mode=daily /.test(l));
@@ -585,7 +587,29 @@ describe("ad-ops-root", () => {
       expect(Math.max(...rawLines.map((l) => l.length))).toBe(330);
     });
 
-    it("keeps a tail per mode (daily 30, check 14, friday 12, backup 8, alert 6): a busy daily mode does not push the others out", () => {
+    it("daily keeps 40 and check 48 of 60 numbered lines, the daily timer lines included (daily-guardian OB-250)", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-run ]; then',
+          '  for i in $(seq 1 60); do echo "run: mode=daily n=$i"; echo "run: mode=check n=$i"; done',
+          '  echo "run: mode=daily timer=ai-digest-check.timer enabled=enabled active=active"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n");
+      const count = (mode: string) => lines.filter((l) => l.startsWith(`run: mode=${mode} `)).length;
+      expect([count("daily"), count("check")]).toEqual([40, 48]);
+      expect(r.out).toContain("run: mode=daily timer=ai-digest-check.timer enabled=enabled active=active\n");
+      expect(r.out).toContain("run: mode=check n=13\n");
+      expect(r.out).not.toContain("run: mode=check n=12\n");
+      expect(r.out).toContain("run: mode=daily n=22\n");
+      expect(r.out).not.toContain("run: mode=daily n=21\n");
+    });
+
+    it("keeps a tail per mode (daily 40, check 48, friday 12, backup 8, alert 6): a busy daily mode does not push the others out", () => {
       stub(
         "journalctl",
         [
@@ -602,18 +626,18 @@ describe("ad-ops-root", () => {
       const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
-      expect([count("daily"), count("check"), count("friday"), count("backup"), count("alert")]).toEqual([30, 14, 9, 8, 6]);
+      expect([count("daily"), count("check"), count("friday"), count("backup"), count("alert")]).toEqual([30, 30, 9, 8, 6]);
       expect(r.out).toContain("run: mode=daily n=30\n");
       expect(r.out).toContain("run: mode=backup n=10\n");
       expect(r.out).toContain("run: mode=friday n=1\n");
     });
 
-    it("keeps daily 30 and friday 12 lines (two Fridays of 6 lines, two days of dailies)", () => {
+    it("keeps daily 40 and friday 12 lines (two Fridays of 6 lines, about three days of dailies)", () => {
       stub(
         "journalctl",
         [
           'if [ "$2" = ai-digest-run ]; then',
-          '  for i in $(seq 1 40); do echo "run: mode=daily n=$i"; done',
+          '  for i in $(seq 1 50); do echo "run: mode=daily n=$i"; done',
           '  for i in $(seq 1 15); do echo "run: mode=friday n=$i"; done',
           'fi',
         ].join("\n"),
@@ -621,7 +645,7 @@ describe("ad-ops-root", () => {
       const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
-      expect([count("daily"), count("friday")]).toEqual([30, 12]);
+      expect([count("daily"), count("friday")]).toEqual([40, 12]);
       expect(r.out).toContain("run: mode=friday n=15\n");
       expect(r.out).not.toContain("run: mode=friday n=3\n");
     });
@@ -657,20 +681,20 @@ describe("ad-ops-root", () => {
       expect(r.out.split("\n").slice(0, -1).every((l) => l !== "")).toBe(true);
     });
 
-    it("keeps a manual run line in its own tail of 10 when 35 daily lines follow it", () => {
+    it("keeps a manual run line in its own tail of 10 when 45 daily lines follow it", () => {
       stub(
         "journalctl",
         [
           'if [ "$2" = ai-digest-run ]; then',
           '  echo "run: mode=manual kind=fetch id=1700000000-0123456789abcdef0123456789abcdef refused reason=cooldown"',
-          '  for i in $(seq 1 35); do echo "run: mode=daily n=$i"; done',
+          '  for i in $(seq 1 45); do echo "run: mode=daily n=$i"; done',
           'fi',
         ].join("\n"),
       );
       const r = runs();
       rmSync(join(stubBin, "journalctl"));
       expect(r.out).toContain("run: mode=manual kind=fetch id=1700000000-0123456789abcdef0123456789abcdef refused reason=cooldown\n");
-      expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=daily ")).length).toBe(30);
+      expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=daily ")).length).toBe(40);
       const lines = r.out.split("\n");
       expect(lines.findIndex((l) => l.startsWith("run: mode=manual "))).toBeLessThan(lines.findIndex((l) => l.startsWith("run: mode=daily ")));
     });
@@ -1281,6 +1305,41 @@ describe("status: the manual path unit and the backup keys", () => {
       fx.words.result,
       fx.words.orphan,
     ]);
+  });
+
+  describe("daily-guardian keys (OB-250): stamp ages and timer words", () => {
+    const all = (env: Record<string, string> = {}) =>
+      Object.fromEntries(root(["status"], env).out.split("\n").filter((l) => l.includes("=")).map((l) => l.split("=", 2) as [string, string]));
+    const stampFile = (name: string, h: number) => {
+      writeFileSync(join(appDir, name), `${Math.floor(Date.now() / 1000) - h * 3600}\n`);
+      chmodSync(join(appDir, name), 0o600);
+    };
+    const AGES = ["daily_ok_age", "settings_store_since_age", "record_failed_age", "portal_errors_unknown_since_age"];
+    const FILES = ["last-daily-ok", "settings-store-since", "last-record-failed", "portal-errors-unknown-since"];
+
+    it("the four stamps give their age in hours; missing when absent; a symlink is invalid", () => {
+      expect(AGES.map((k) => all()[k])).toEqual(["missing", "missing", "missing", "missing"]);
+      FILES.forEach((f, i) => stampFile(f, i + 2));
+      expect(AGES.map((k) => all()[k])).toEqual(["2h", "3h", "4h", "5h"]);
+      for (const f of FILES) {
+        rmSync(join(appDir, f));
+        symlinkSync("/etc/hostname", join(appDir, f));
+      }
+      expect(AGES.map((k) => all()[k])).toEqual(["invalid", "invalid", "invalid", "invalid"]);
+    });
+
+    it("the three timer words follow systemctl is-enabled; empty is unknown, junk is other", () => {
+      const k = all({ STUB_TIMER_daily: "enabled", STUB_TIMER_check: "disabled", STUB_TIMER_friday: "$(id)" });
+      expect([k.daily_timer, k.check_timer, k.friday_timer]).toEqual(["enabled", "disabled", "other"]);
+      const e = all();
+      expect([e.daily_timer, e.check_timer, e.friday_timer]).toEqual(["unknown", "unknown", "unknown"]);
+    });
+
+    it("the new keys come after pull_ok_age, in the documented order", () => {
+      const out = root(["status"]).out;
+      const order = ["pull_ok_age", ...AGES, "daily_timer", "check_timer", "friday_timer"].map((k) => out.indexOf(`\n${k}=`));
+      expect(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1]!))).toBe(true);
+    });
   });
 
   describe("backup keys", () => {

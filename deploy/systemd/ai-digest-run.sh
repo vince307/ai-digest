@@ -311,7 +311,7 @@ record_run() {
     args+=(--step "$s")
   done
   args+=(--tag "$TAG")
-  run timeout 2 docker rm -f ai-digest-run-record-$MODE >/dev/null 2>&1 || true
+  run timeout 2 docker rm -f "ai-digest-run-record-$MODE" >/dev/null 2>&1 || true
   # The output is captured, never printed: only a trailing well-formed code after the last ` | ` becomes the cause word.
   if out="$(run timeout --kill-after=3 12 docker run --rm --name "ai-digest-run-record-$MODE" "${HARDEN[@]}" \
     -v "$APP_DIR/root:/srv/ai-digest" "$IMAGE:$TAG" "${args[@]}" 2>&1)"; then
@@ -320,7 +320,7 @@ record_run() {
     trc=$?
   fi
   if ((trc == 124 || trc == 137)); then
-    run timeout 3 docker rm -f ai-digest-run-record-$MODE >/dev/null 2>&1 || true
+    run timeout 3 docker rm -f "ai-digest-run-record-$MODE" >/dev/null 2>&1 || true
   fi
   if ((trc == 0)); then
     rm -f "$APP_DIR/last-record-failed" 2>/dev/null || true
@@ -1155,7 +1155,7 @@ portal_landing() {
 }
 
 # portal_ready: sets `ready` (yes|no|unknown|unsupported) and `problems` (none|unknown|a comma list) in portal_line's scope from the
-# portal's own readiness route, read inside the container with the SMTP check (?smtp=1, weekly); the fetch prints
+# portal's own readiness route, read inside the container with the SMTP check (?smtp=1, daily since the check runs every morning); the fetch prints
 # `http=<status>` first, and http 401/404 with no `ready=` line is `unsupported` (an image without the route). The parser is
 # bound to deploy/ops/ad-ops-root by the shared fixtures in deploy/readiness-fixtures.ts. Only fixed words reach
 # the line: config names (^[A-Z][A-Z0-9_]*$), `db=<code>` and `smtp=<code>`; any other text is dropped. Readiness is
