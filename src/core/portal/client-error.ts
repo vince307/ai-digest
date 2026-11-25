@@ -11,14 +11,32 @@ type Caller = "owner" | "anon";
 const WINDOW_MS = 10 * 60_000;
 const CAPS: Record<Caller, number> = { anon: 20, owner: 60 };
 type Window = { start: number; count: number; capLogged: boolean; dropped: number };
-const windows: Record<Caller, Window> = {
-  anon: { start: 0, count: 0, capLogged: false, dropped: 0 },
-  owner: { start: 0, count: 0, capLogged: false, dropped: 0 },
-};
+type Windows = Record<Caller, Window>;
+// One copy per process across Next's module graphs (see `log.ts`): a globalThis slot.
+const SLOT = Symbol.for("ai-digest.portal.client-error");
+function windows(): Windows {
+  const g = globalThis as unknown as Record<symbol, Windows | undefined>;
+  return (g[SLOT] ??= {
+    anon: { start: 0, count: 0, capLogged: false, dropped: 0 },
+    owner: { start: 0, count: 0, capLogged: false, dropped: 0 },
+  });
+}
+
+/** Prints the pending `dropped=` count of each caller window once and zeroes it (process exit). */
+export function flushClientErrorDrops(deps: ClientErrorDeps = {}): void {
+  for (const caller of ["anon", "owner"] as const) {
+    const w = windows()[caller];
+    if (w.dropped > 0) {
+      const dropped = w.dropped;
+      w.dropped = 0;
+      portalLog("client_error=dropped", { detail: `caller=${caller} dropped=${dropped}`, dedup: false }, deps);
+    }
+  }
+}
 
 /** Forgets the limiter state (tests). */
 export function resetClientErrorLimits(): void {
-  for (const w of Object.values(windows)) {
+  for (const w of Object.values(windows())) {
     w.start = 0;
     w.count = 0;
     w.capLogged = false;
@@ -48,7 +66,7 @@ function validate(body: unknown): Report | null {
 // Rolls the caller's window when it has run out; the first call after a window that dropped reports shows the count.
 function rollWindow(caller: Caller, deps: ClientErrorDeps): Window {
   const at = (deps.now ?? (() => new Date()))().getTime();
-  const w = windows[caller];
+  const w = windows()[caller];
   if (w.start === 0 || at - w.start >= WINDOW_MS) {
     const dropped = w.dropped;
     w.start = at;
@@ -74,11 +92,16 @@ export function refuseClientError(cause: "bad_type" | "too_large", caller: Calle
 /** Turns an untrusted body into one fixed-word `portal:` line or a refusal. Fields outside the fixed lists never reach a line. */
 export function acceptClientError(body: unknown, caller: Caller, deps: ClientErrorDeps = {}): { status: 204 | 400 | 429 } {
   const report = validate(body);
+  const w = rollWindow(caller, deps);
   if (report === null) {
+    if (w.count >= CAPS[caller]) {
+      w.dropped += 1;
+      return { status: 400 };
+    }
+    w.count += 1;
     portalLog("client_error=refused", { detail: `reason=bad_request cause=bad_body caller=${caller}` }, deps);
     return { status: 400 };
   }
-  const w = rollWindow(caller, deps);
   if (w.count >= CAPS[caller]) {
     w.dropped += 1;
     if (!w.capLogged) {

@@ -9,19 +9,50 @@ export interface LogDeps {
 const WINDOW_MS = 60_000;
 const CODE = /^[A-Z][A-Z0-9_]{0,40}$/;
 const SEEN_MAX = 256;
-const seen = new Map<string, number>();
-// Repeats swallowed by the dedup since the line last printed, keyed like `seen`.
-const suppressed = new Map<string, number>();
+
+type Pending = { count: number; head: string; tail: string };
+type LogState = { seen: Map<string, number>; suppressed: Map<string, Pending> };
+
+// Next bundles instrumentation, route handlers and Server Actions as separate module graphs of one process, so the
+// dedup state lives on a globalThis slot (the pattern of `src/core/chat/active-turn.ts`): one copy per process.
+const SLOT = Symbol.for("ai-digest.portal.log");
+function state(): LogState {
+  const g = globalThis as unknown as Record<symbol, LogState | undefined>;
+  return (g[SLOT] ??= { seen: new Map(), suppressed: new Map() });
+}
 
 /** Number of dedup keys held (tests). */
 export function seenSize(): number {
-  return seen.size;
+  return state().seen.size;
 }
 
 /** Forgets the dedup state (tests). */
 export function resetPortalLog(): void {
-  seen.clear();
-  suppressed.clear();
+  state().seen.clear();
+  state().suppressed.clear();
+}
+
+function emit(line: string, deps: LogDeps): void {
+  (deps.logError ?? ((l: string) => console.error(l)))(line);
+}
+
+// A pure count of swallowed repeats, with no new occurrence: the same line with `repeats=<n>` before the tail.
+function flushOne(p: Pending, deps: LogDeps): void {
+  emit(`${p.head} repeats=${p.count}${p.tail ? ` | ${p.tail}` : ""}`, deps);
+}
+
+/** Prints every pending swallowed-repeat count once as a `repeats=<n>` line (process exit). Never throws. */
+export function flushPortalLog(deps: LogDeps = {}): void {
+  try {
+    const st = state();
+    for (const [key, p] of st.suppressed) {
+      st.suppressed.delete(key);
+      st.seen.delete(key);
+      flushOne(p, deps);
+    }
+  } catch {
+    // logging must never break a request
+  }
 }
 
 function describeOne(e: unknown): { text: string; coded: boolean; generic: boolean } {
@@ -70,33 +101,44 @@ export function portalLog(
 ): void {
   try {
     const tail = opts.error !== undefined ? describeDbError(opts.error) : opts.tail;
-    const line = `portal: ${event}${opts.detail ? ` ${opts.detail}` : ""}${tail ? ` | ${tail}` : ""}`;
+    const head = `portal: ${event}${opts.detail ? ` ${opts.detail}` : ""}`;
+    const line = `${head}${tail ? ` | ${tail}` : ""}`;
+    const st = state();
+    const at = (deps.now ?? (() => new Date()))().getTime();
+    // Expired keys with swallowed repeats flush first, except this call's own key (it prints itself with suppressed=).
+    for (const [k, p] of st.suppressed) {
+      const last = st.seen.get(k);
+      if (k !== line && last !== undefined && at - last >= WINDOW_MS) {
+        st.suppressed.delete(k);
+        st.seen.delete(k);
+        flushOne(p, deps);
+      }
+    }
     if (opts.dedup === false) {
-      (deps.logError ?? ((l: string) => console.error(l)))(line);
+      emit(line, deps);
       return;
     }
     const key = line;
-    const at = (deps.now ?? (() => new Date()))().getTime();
-    const last = seen.get(key);
+    const last = st.seen.get(key);
     if (last !== undefined && at - last < WINDOW_MS) {
-      suppressed.set(key, (suppressed.get(key) ?? 0) + 1);
+      const p = st.suppressed.get(key);
+      if (p) p.count += 1;
+      else st.suppressed.set(key, { count: 1, head, tail: tail ?? "" });
       return;
     }
-    seen.delete(key);
-    seen.set(key, at);
+    st.seen.delete(key);
+    st.seen.set(key, at);
     // Oldest first: a Map iterates in insertion order, and a re-set key was moved to the end above.
-    while (seen.size > SEEN_MAX) {
-      const oldest = seen.keys().next().value as string;
-      seen.delete(oldest);
-      suppressed.delete(oldest);
+    while (st.seen.size > SEEN_MAX) {
+      const oldest = st.seen.keys().next().value as string;
+      st.seen.delete(oldest);
+      const lost = st.suppressed.get(oldest);
+      st.suppressed.delete(oldest);
+      if (lost) flushOne(lost, deps);
     }
-    const swallowed = suppressed.get(key);
-    suppressed.delete(key);
-    const out =
-      swallowed === undefined
-        ? line
-        : `portal: ${event}${opts.detail ? ` ${opts.detail}` : ""} suppressed=${swallowed}${tail ? ` | ${tail}` : ""}`;
-    (deps.logError ?? ((l: string) => console.error(l)))(out);
+    const swallowed = st.suppressed.get(key);
+    st.suppressed.delete(key);
+    emit(swallowed === undefined ? line : `${head} suppressed=${swallowed.count}${tail ? ` | ${tail}` : ""}`, deps);
   } catch {
     // logging must never break a request
   }

@@ -1,7 +1,6 @@
 import { connection } from "next/server";
 import { acceptClientError, refuseClientError } from "../../../core/portal/client-error";
-import { hasSession } from "../../../core/portal/login";
-import { readSessionCookie } from "../../session";
+import { callerFromCookieHeader } from "../../../core/portal/caller";
 
 const MAX_BYTES = 1024;
 const HEADERS = { "cache-control": "no-store" };
@@ -32,29 +31,26 @@ async function readBoundedBody(request: Request): Promise<string | null> {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
-// The client error channel (OB-210). POST only; the cheap refusals (content type, size, JSON) come before the session
-// read. A cookie-less caller is `anon` and opens no store. The body is validated against fixed words and never echoed.
+// The client error channel (OB-210). POST only. Every line, refusals included, is classed by the presence of a session
+// cookie (`callerFromCookieHeader`): no store is opened. The body is validated against fixed words and never echoed.
 export async function POST(request: Request): Promise<Response> {
   await connection();
+  const caller = callerFromCookieHeader(request.headers.get("cookie"));
   const type = request.headers.get("content-type") ?? "";
   if (!/^application\/json(\s*;|$)/i.test(type)) {
-    // Refused before the session read, so the caller class is unknown: logged as anon, like an unparseable body.
-    refuseClientError("bad_type", "anon");
+    refuseClientError("bad_type", caller);
     return answer(415);
   }
   const text = await readBoundedBody(request);
   if (text === null) {
-    refuseClientError("too_large", "anon");
+    refuseClientError("too_large", caller);
     return answer(413);
   }
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    // Unparseable: refused before any session read (the caller class is unknown, so it is logged as anon).
-    return answer(acceptClientError(undefined, "anon").status);
+    return answer(acceptClientError(undefined, caller).status);
   }
-  const cookie = await readSessionCookie();
-  const caller = cookie !== null && cookie.value !== "" && hasSession(process.env, cookie.value) ? "owner" : "anon";
   return answer(acceptClientError(body, caller).status);
 }
