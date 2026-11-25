@@ -1,8 +1,8 @@
 /**
  * The usage write-fault breaker (OB-178). A `usage.db` that cannot be written would let chat, share and preview spend
  * unmetered while the day pool never fills; after `CLOSE_AFTER_FAULTS` consecutive write faults the guards refuse
- * until `HALF_OPEN_MS` after the last fault. One call may then run (half-open): a success resets the count, a fault
- * closes the pool again. State is per process, shared across module instances through `globalThis`.
+ * until `HALF_OPEN_MS` after the last fault. Calls then run again (half-open) until the first write result: a success
+ * resets the count, a fault closes the pool again (concurrent calls started before that result all run). State is per process, shared across module instances through `globalThis`.
  */
 export const CLOSE_AFTER_FAULTS = 3;
 export const HALF_OPEN_MS = 15 * 60 * 1000;

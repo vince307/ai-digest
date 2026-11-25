@@ -738,9 +738,11 @@ portal_count() {
     return 0
   fi
   n="$(printf '%s\n' "$sel" | grep -vcE ' repeats=[0-9]+' || true)"
+  # Journal text is untrusted (Next prints free text under the same tag): only 1-6 digits are summed, base 10, so a
+  # leading zero or a planted expression can never abort the daily run under `set -e` or reach bash arithmetic.
   while IFS= read -r v; do
-    n=$((n + v))
-  done < <(printf '%s\n' "$sel" | grep -oE ' (suppressed|repeats)=[0-9]+' | sed 's/^.*=//')
+    n=$((n + 10#$v))
+  done < <(printf '%s\n' "$sel" | grep -oE ' (suppressed|repeats)=[0-9]{1,6}( |$)' | sed -E 's/^.*=([0-9]+).*$/\1/')
   echo "$n"
 }
 portal_errors_line() {
@@ -772,8 +774,8 @@ portal_errors_line() {
   starts="$(printf '%s\n' "$out" | grep -cE '^portal: start tag=' || true)"
   dropped=0
   while IFS= read -r v; do
-    dropped=$((dropped + v))
-  done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | sed 's/^.*dropped=//')
+    dropped=$((dropped + 10#$v))
+  done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | grep -oE '^portal: client_error=dropped caller=owner dropped=[0-9]{1,6}( |$)' | sed -E 's/^.*dropped=([0-9]+).*$/\1/')
   echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped"
   if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
     faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX)); then

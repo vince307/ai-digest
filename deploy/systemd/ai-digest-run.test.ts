@@ -3539,6 +3539,19 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
       expect(tail(q)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
       expect(alertLine(q)).toBe("run: mode=daily alert=no");
     });
+    it("planted journal numbers never abort the daily run: a leading zero adds base 10, an expression or 7+ digits is not summed", () => {
+      const r = wrap(
+        ["daily"],
+        j(
+          CHAT + " suppressed=08",
+          CHAT + " suppressed=1234567",
+          "portal: client_error=dropped caller=owner dropped=1 dropped=a[$(id)]",
+          "portal: client_error=dropped caller=owner dropped=09",
+        ),
+      );
+      expect(tail(r)).toBe("faults=10 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=10");
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+    });
     it("starts and owner dropped are informational", () => {
       const r = wrap(["daily"], j("portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: client_error=dropped caller=owner dropped=7", "portal: client_error=dropped caller=anon dropped=9"));
       expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=2 dropped=7");

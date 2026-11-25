@@ -1,4 +1,5 @@
-// Runs once when the Node server starts; prints the portal's config verdict (names only, never a value).
+// Runs once when the Node server starts; prints the portal's config verdict (names only, never a value) and installs the
+// process listeners once (`route=process` request_error lines; pending dedup and limiter counts flushed at exit).
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   const { logStartup } = await import("./core/portal/startup");
