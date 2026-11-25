@@ -1,6 +1,6 @@
 # Handoff — `portal-error-counting` (slice fix:portal-error-counting)
 
-Written by `/10x-tdd portal-error-counting phase 5` (run `2026-11-24-audit-fixes-3`). Phase 4 is implemented test-first and committed (`98d4880`). The next agent must not get wrong: the breaker lives in `src/core/usage/write-faults.ts` (`usageWriteState()` is what readiness must read for `usage_db=write_fault` when `count >= 3`); `restRefusal` throws `StoreFault("usage", UsageWriteClosed)`, so the readiness check must not call it. Phase 4 changed the engine image's imports only inside `src/core` (no Dockerfile change).
+Written by `/10x-tdd portal-error-counting phase 4` (run `2026-11-24-audit-fixes-3`). Phase 4 is implemented test-first and committed (`98d4880`). The next agent must not get wrong: the breaker lives in `src/core/usage/write-faults.ts` (`usageWriteState()` is what readiness must read for `usage_db=write_fault` when `count >= 3`); `restRefusal` throws `StoreFault("usage", UsageWriteClosed)`, so the readiness check must not call it. Phase 4 changed the engine image's imports only inside `src/core` (no Dockerfile change).
 
 ## 1. State
 
