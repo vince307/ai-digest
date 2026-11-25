@@ -96,3 +96,74 @@ describe("portal lines against the daily counter EREs", () => {
     expect(matches(second).clientOwner).toBe(true);
   });
 });
+
+describe("portal lines against the new counter EREs (portal-error-counting p3)", () => {
+  const E = PORTAL_ERROR_EREs as Record<string, string>;
+  const is = (key: string, line: string) => new RegExp(E[key] ?? "(?!)").test(line);
+  const FAULTS = [
+    "portal: chat_turn=error reason=error | TypeError",
+    "portal: chat_turn=error reason=auth",
+    "portal: chat_turn=error reason=error cause=timeout tokens=-",
+    "portal: chat_db=error | SqliteError SQLITE_BUSY",
+    "portal: share_db=error",
+    "portal: settings_db=error | Error",
+    "portal: usage_db=error",
+    "portal: engine_db=error",
+    "portal: db=unavailable",
+    "portal: login_link db error",
+    "portal: login_confirm db error",
+    "portal: session_check db error",
+    "portal: logout db error",
+    "portal: share_send=failed recipients=2 smtp=550",
+    "portal: test_mail=failed recipients=1",
+    "portal: settings_save=failed kind=prompt",
+    "portal: share_generate=failed reason=error",
+    "portal: settings_preview=failed reason=error cause=timeout",
+    "portal: manual_request kind=daily result=io",
+    "portal: chat_turn=error reason=error suppressed=3 | TypeError",
+  ];
+  const STATE = [
+    "portal: engine_db=busy",
+    "portal: engine_db=unavailable code=DB_TOO_OLD",
+    "portal: settings_db=recipients",
+    "portal: settings_db=dangling_active kind=summarise",
+    "portal: share_send=partial recipients=3 accepted=2 rejected=1",
+    "portal: share_send=uncertain recipients=1",
+    "portal: share_send=cap recipients=0",
+    "portal: share_send=refused recipients=0",
+    "portal: share_send=busy recipients=0",
+    "portal: chat_turn=paused reason=limit",
+    "portal: chat_turn=stopped reason=stopped",
+    "portal: chat_turn=interrupted reason=x",
+    "portal: share_generate=failed reason=model",
+    "portal: manual_request kind=daily result=ok",
+    // a word that only starts like a fault word stays out (the `( |$)` anchor)
+    "portal: chat_turn=errors",
+    "portal: manual_request kind=daily result=iox",
+  ];
+
+  it("every allow-listed fault line matches `fault`", () => {
+    for (const l of FAULTS) expect(is("fault", l), l).toBe(true);
+  });
+  it("state words stay out of `fault`", () => {
+    for (const l of STATE) expect(is("fault", l), l).toBe(false);
+  });
+  it("owner/anon request_error, owner refusals, dropped, stops and starts match their own ERE", () => {
+    logRequestError(new TypeError("x"), { routeType: "action", routePath: "/s" }, { ...deps(), env: { AI_DIGEST_BUILD_SHA: SHA }, caller: "anon" } as never);
+    const anon = "portal: request_error route=action path=/s digest=none tag=0b9e7d6c5a43 caller=anon | TypeError";
+    expect(is("requestAnon", anon)).toBe(true);
+    expect(is("requestAnon", "portal: request_error route=action path=/s digest=none caller=owner | TypeError")).toBe(false);
+    expect(is("requestAnon", REQ_OLD)).toBe(false);
+    expect(is("refusedOwner", "portal: client_error=refused reason=bad_request cause=bad_body caller=owner")).toBe(true);
+    expect(is("refusedOwner", "portal: client_error=refused reason=bad_request caller=anon")).toBe(false);
+    expect(is("droppedOwner", "portal: client_error=dropped caller=owner dropped=7")).toBe(true);
+    expect(is("droppedOwner", "portal: client_error=dropped caller=anon dropped=7")).toBe(false);
+    expect(is("restart", "portal: stopped exit=137 oom=true health_streak=0 result=x")).toBe(true);
+    expect(is("restart", "portal: stopped exit=unknown oom=false")).toBe(false);
+    expect(is("oom", "portal: stopped exit=137 oom=true health_streak=0")).toBe(true);
+    expect(is("oom", "portal: stopped exit=137 oom=false health_streak=0")).toBe(false);
+    expect(is("start", "portal: start tag=3fa1c2d4e5b6 manual=mounted")).toBe(true);
+    expect(is("start", "portal: start config=ok build=none")).toBe(false);
+  });
+});
+const REQ_OLD = "portal: request_error route=action path=/s digest=1 | TypeError";

@@ -3384,7 +3384,9 @@ describe("ai-digest-run Phase 4: active orphan, systemctl unknown, backup freshn
 });
 
 describe("ai-digest-run portal error counter (OB-232)", () => {
-  const counterLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily portal_errors=")) ?? "";
+  const fullLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily portal_errors=")) ?? "";
+  // the five leading fields (unchanged since OB-232); the new fields follow them
+  const counterLine = (r: ReturnType<typeof wrap>) => fullLine(r).replace(/ faults=.*$/, "");
   const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
   const REQ = "portal: request_error route=action path=/settings digest=123 tag=3fa1c2d4e5b6 | TypeError";
   const OLD_REQ = "portal: request_error route=action path=/settings digest=123 | TypeError";
@@ -3476,7 +3478,47 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
 
   it("the counter line holds integers only", () => {
     const r = wrap(["daily"], j(REQ, OWNER, SKEW, CAPPED, "portal: request_error route=x path=/a digest=1 | Error SECRETWORD"));
-    expect(counterLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+ thumb=\d+$/);
+    expect(fullLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+ thumb=\d+ faults=\d+ anon_errors=\d+ refused=\d+ restarts=\d+ oom=\d+ starts=\d+ dropped=\d+$/);
+  });
+
+  describe("portal-error-counting p3: faults, repeats, anon, restarts", () => {
+    const CHAT = "portal: chat_turn=error reason=error | TypeError";
+    const tail = (r: ReturnType<typeof wrap>) => fullLine(r).replace(/^.* thumb=\d+ /, "");
+    it("two chat_turn=error lines, one with suppressed=2, count 4 and raise portal-errors", () => {
+      const r = wrap(["daily"], j(CHAT, CHAT + " suppressed=2"));
+      expect(tail(r)).toBe("faults=4 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+    });
+    it("a repeats=3 request_error line alone counts 3", () => {
+      const r = wrap(["daily"], j("portal: request_error route=action path=/s digest=1 | TypeError repeats=3"));
+      expect(counterLine(r)).toContain("portal_errors=3 ");
+      expect(alertLine(r)).toContain("reasons=portal-errors");
+    });
+    it("anon request_error lines move to anon_errors and do not alarm below 5", () => {
+      const anon = "portal: request_error route=action path=/s digest=1 tag=3fa1c2d4e5b6 caller=anon | TypeError";
+      const r = wrap(["daily"], j(...rep(anon, 4)));
+      expect(fullLine(r)).toContain("portal_errors=0 ");
+      expect(tail(r)).toBe("faults=0 anon_errors=4 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    });
+    it("stopped exit=137 oom=true counts a restart and an oom kill; exit=143 and 0 and 130 do not restart", () => {
+      const r = wrap(["daily"], j("portal: stopped exit=137 oom=true health_streak=0 result=x"));
+      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=1 oom=1 starts=0 dropped=0");
+      expect(alertLine(r)).toContain("reasons=portal-errors");
+      const q = wrap(["daily"], j("portal: stopped exit=143 oom=false health_streak=0 result=x", "portal: stopped exit=0 oom=false health_streak=0 result=x", "portal: stopped exit=130 oom=false health_streak=0 result=x"));
+      expect(tail(q)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(alertLine(q)).toBe("run: mode=daily alert=no");
+    });
+    it("starts and owner dropped are informational", () => {
+      const r = wrap(["daily"], j("portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: client_error=dropped caller=owner dropped=7", "portal: client_error=dropped caller=anon dropped=9"));
+      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=2 dropped=7");
+      expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    });
+    it("owner client_error=refused counts three to the threshold", () => {
+      const ref = "portal: client_error=refused reason=bad_request cause=bad_body caller=owner";
+      expect(tail(wrap(["daily"], j(...rep(ref, 2))))).toContain("refused=2 ");
+      expect(alertLine(wrap(["daily"], j(...rep(ref, 3))))).toContain("reasons=portal-errors");
+    });
   });
 
   it("the script spells the EREs of the fixtures verbatim", () => {

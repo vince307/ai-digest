@@ -713,13 +713,36 @@ write_marker() {
 # alarms on after 48 h (`portal-errors-unknown`), so an unreadable journal cannot stay clean for good. The counts are integers of
 # fixed-word greps (spelled as deploy/engine-line-fixtures.ts PORTAL_ERROR_EREs): `request_error`, owner `client_error`
 # minus owner `action_skew`, owner `action_skew`, owner `client_error=capped`, owner `kind=thumb` (a mass thumbnail failure: visible as ` thumb=<n>` on the line, subtracted from client_owner, never in a threshold). Anon `client_error` lines are never counted (public endpoint); `request_error` has no caller and counts for every caller.
-# Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but the five integers is printed.
+# Any count at or over its threshold adds the advisory reason `portal-errors`. Nothing but integers is printed: the five leading fields,
+# then faults= anon_errors= refused= restarts= oom= starts= dropped= (starts and dropped are informational); every counted class includes
+# the swallowed repeats (portal_count). A `request_error` without caller= (older image) counts in portal_errors=.
 PORTAL_REQUEST_ERRORS_MAX=3
 PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
 PORTAL_CAPPED_MAX=1
+# portal-error-counting: the caught faults, owner refusals, anon request errors, restarts and OOM kills. Thresholds are proposals.
+PORTAL_FAULTS_MAX=3
+PORTAL_ANON_ERRORS_MAX=5
+PORTAL_REFUSED_MAX=3
+PORTAL_RESTARTS_MAX=1
+PORTAL_OOM_MAX=1
+# portal_count <ere>: matching lines of $PORTAL_OUT plus the repeats the dedup swallowed: lines without ` repeats=` count one,
+# ` suppressed=<n>` adds n, a flushed ` repeats=<n>` line counts n (no new occurrence).
+portal_count() {
+  local ere="$1" sel n v
+  sel="$(printf '%s\n' "$PORTAL_OUT" | grep -E -e "$ere" || true)"
+  if [[ -z "$sel" ]]; then
+    echo 0
+    return 0
+  fi
+  n="$(printf '%s\n' "$sel" | grep -vcE ' repeats=[0-9]+' || true)"
+  while IFS= read -r v; do
+    n=$((n + v))
+  done < <(printf '%s\n' "$sel" | grep -oE ' (suppressed|repeats)=[0-9]+' | sed 's/^.*=//')
+  echo "$n"
+}
 portal_errors_line() {
-  local out rc=0 req own skew capped thumb
+  local out rc=0 req own skew capped thumb anon faults refused restarts oom starts dropped v
   unit_enabled ai-digest-portal.service
   [[ "$UNIT_EN" == enabled ]] || return 0
   out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
@@ -731,14 +754,27 @@ portal_errors_line() {
   fi
   # A failed removal is a stamp fault (advisory stamp-failed), never the end of the daily run under `set -e`.
   rm -f "$since" 2>/dev/null || stamp_failed "$since"
-  req="$(printf '%s\n' "$out" | grep -cE '^portal: request_error ' || true)"
-  own="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)' || true)"
-  skew="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=action_skew .*caller=owner( |$)' || true)"
-  capped="$(printf '%s\n' "$out" | grep -cE '^portal: client_error=capped caller=owner( |$)' || true)"
-  thumb="$(printf '%s\n' "$out" | grep -cE '^portal: client_error kind=thumb .*caller=owner( |$)' || true)"
+  PORTAL_OUT="$out"
+  req="$(portal_count '^portal: request_error ')"
+  anon="$(portal_count '^portal: request_error .*caller=anon( |$)')"
+  req=$((req - anon))
+  own="$(portal_count '^portal: client_error kind=[a-z_]+ .*caller=owner( |$)')"
+  skew="$(portal_count '^portal: client_error kind=action_skew .*caller=owner( |$)')"
+  capped="$(portal_count '^portal: client_error=capped caller=owner( |$)')"
+  thumb="$(portal_count '^portal: client_error kind=thumb .*caller=owner( |$)')"
   own=$((own - skew - thumb))
-  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb"
-  if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX)); then
+  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)')"
+  refused="$(portal_count '^portal: client_error=refused .*caller=owner( |$)')"
+  restarts="$(printf '%s\n' "$out" | grep -E '^portal: stopped exit=[0-9]+ ' | grep -vcE '^portal: stopped exit=(0|130|143) ' || true)"
+  oom="$(printf '%s\n' "$out" | grep -cE '^portal: stopped .*oom=true( |$)' || true)"
+  starts="$(printf '%s\n' "$out" | grep -cE '^portal: start tag=' || true)"
+  dropped=0
+  while IFS= read -r v; do
+    dropped=$((dropped + v))
+  done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | sed 's/^.*dropped=//')
+  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped"
+  if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
+    faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX)); then
     add_reason portal-errors
   fi
 }

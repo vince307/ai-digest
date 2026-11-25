@@ -649,10 +649,10 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 #### Automated
 
-- [ ] 3.1 journal-seam.test.ts: fault allow-list and new EREs against real lines; state words excluded
-- [ ] 3.2 Harness rows: faults, repeats/suppressed sums, anon_errors, restarts, oom, starts, dropped; old rows and five leading fields unchanged
-- [ ] 3.3 Deliberate breaks (repeats sum, exit 143, ERE anchor) red then restored, meta-check recorded
-- [ ] 3.4 bash -n wrapper; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 3.1 journal-seam.test.ts: fault allow-list and new EREs against real lines; state words excluded
+- [x] 3.2 Harness rows: faults, repeats/suppressed sums, anon_errors, restarts, oom, starts, dropped; old rows and five leading fields unchanged
+- [x] 3.3 Deliberate breaks (repeats sum, exit 143, ERE anchor) red then restored, meta-check recorded
+- [x] 3.4 bash -n wrapper; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
 
