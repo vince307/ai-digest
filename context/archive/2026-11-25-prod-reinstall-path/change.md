@@ -1,10 +1,10 @@
 ---
 change_id: prod-reinstall-path
 title: Reinstalacja deploy/ na serwerze bez maintainera (prod-reinstall-local.sh)
-status: impl_reviewed
+status: archived
 created: 2026-11-25
 updated: 2026-11-25
-archived_at: null
+archived_at: 2026-11-25T16:52:38Z
 ---
 
 ## Notes
