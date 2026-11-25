@@ -207,3 +207,11 @@ Refresh `2026-11-15`, on branch `docs/autonomous-run-refresh-2026-11-15` (the ow
 - `baseline.sh`: `Baseline on docs/autonomous-run-refresh-2026-11-15 at c87e54b: lint OK; typecheck OK; unit OK 80 passed; build OK; smoke OK; e2e OK 25 passed` (80 test files, 1743 tests).
 - Deliberate breaks not repeated: only the `PROD_VERIFY_CMD` comment changed in the env, and the four scripts do not read it.
 - 2026-11-24 (run 2026-11-23-audit-fixes-2, Step 5b): `CI_JOBS` gains `e2e` (§ 5 and env) after `landing-gates` (#115) added the `scripts/ci-local.sh` job `e2e` (Playwright `anon` project); § 11 E2E sentence updated. ci-status reads only `CI_STATUS_CONTEXT`, so the gate behaviour is unchanged.
+
+Refresh `2026-11-25` to skill_version 7 (10x-cli 1.35), on branch `docs/autonomous-run-profile-v7`: new slots only,
+`RUN_HUMAN_CHECKPOINTS=end` and `IMPL_DRIVER=implement` (owner's answers); every other slot re-detected unchanged.
+`validate-rule-files.sh` PASS (29 files, 390 paths); `tree-clean.sh` CLEAN; `preflight.sh` 14 PASS, 2 SKIP (no DB),
+FAILs only "not on main" and "main differs from origin", by design on a branch. Baseline (no code change on the
+branch, measured on main the same day): `Baseline on main at d0d4f63: lint OK; typecheck OK; unit OK 206 files /
+3875 tests; build OK; smoke OK; e2e OK 113 passed`. Deliberate break `IMPL_DRIVER="bogus"` stayed green
+(`preflight.sh` only checks `goal-implement`): Skill change, the env is right.
