@@ -1,7 +1,9 @@
 import { probePortalDb } from "../db/portal-auth";
 import { existsSync } from "node:fs";
 import { chatDbPath, chatMigrationsDir } from "../db/chat";
-import { engineMigrationsDir } from "../db/open";
+import { engineMigrationsDir, migrationCount } from "../db/open";
+import { settingsDbPath, settingsMigrationsDir } from "../db/settings";
+import { CLOSE_AFTER_FAULTS, usageWriteState } from "../usage/write-faults";
 import { isBusyCode, openReadOnly, readOnlyHandle, withReadPass } from "../db/read-only";
 import { shareDbPath, shareMigrationsDir } from "../db/share";
 import { usageDbPath, usageMigrationsDir } from "../db/usage";
@@ -31,6 +33,10 @@ export interface ReadinessDeps {
   probeShareDb?: (root: string) => { version: number; target: number };
   /** Probes `<root>/data/usage.db` (present) read-only; throws on any failure. */
   probeUsageDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/settings.db` (present) read-only; throws on any failure. */
+  probeSettingsDb?: (root: string) => { version: number; target: number };
+  /** The consecutive usage write faults of this process (default: the breaker of `usage/write-faults.ts`). */
+  usageWriteFaults?: () => number;
   /** The resolved Claude CLI for the `chat=` line (null: missing); defaults to the real resolution. */
   claudeExecutable?: string | null;
 }
@@ -100,7 +106,7 @@ function engineLines(env: Env, deps: ReadinessDeps): string[] {
 }
 
 /**
- * The informational `chat_db=`, `share_db=` and `usage_db=` lines: `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
+ * The informational `chat_db=`, `share_db=`, `usage_db=` and `settings_db=` lines (`usage_db=write_fault` while the breaker counts 3 or more consecutive write faults; versions print the shipped track length): `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
  * or a db word. One uncached read-only open per call, closed in `finally` (the stores hold their own read-write handle).
  * Never part of `ready`, never throw.
  */
@@ -111,7 +117,9 @@ function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
     path: (e: Env) => string | null,
     dir: string,
     probe: ((r: string) => { version: number; target: number }) | undefined,
+    writeFault = false,
   ): string => {
+    if (writeFault) return `${name}=write_fault`;
     try {
       if (!root) return `${name}=not_configured`;
       if (probe) {
@@ -124,7 +132,7 @@ function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
       if (!opened.ok) return `${name}=${dbWord({ code: opened.code })}`;
       try {
         const version = opened.db.pragma("user_version", { simple: true }) as number;
-        return `${name}=ok version=${version}/${version}`;
+        return `${name}=ok version=${version}/${migrationCount(dir)}`;
       } finally {
         opened.db.close();
       }
@@ -135,7 +143,8 @@ function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
   return [
     line("chat_db", chatDbPath, chatMigrationsDir, deps.probeChatDb),
     line("share_db", shareDbPath, shareMigrationsDir, deps.probeShareDb),
-    line("usage_db", usageDbPath, usageMigrationsDir, deps.probeUsageDb),
+    line("usage_db", usageDbPath, usageMigrationsDir, deps.probeUsageDb, (deps.usageWriteFaults ?? (() => usageWriteState().count))() >= CLOSE_AFTER_FAULTS),
+    line("settings_db", settingsDbPath, settingsMigrationsDir, deps.probeSettingsDb),
   ];
 }
 

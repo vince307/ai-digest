@@ -16,7 +16,7 @@
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
-#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word>` (informational; `chat-db`/`share-db` alarm on a coded word other than `absent`/`DB_TOO_OLD`, `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm, `older-image`, and so is `unknown`, `deploy-unknown`), then check-sent
+#           `ready=<yes|no|unknown|unsupported> problems=<names>` read with the SMTP check, then `engine_db=<word> runs_db=<word> chat_db=<word> share_db=<word> chat_reason=<word> chat_bin=<word> settings_db=<word> usage_db=<word>` (informational; `chat-db`/`share-db`/`settings-db`/`usage-db` alarm on a coded word other than `absent`/`DB_TOO_OLD` (`usage_db=write_fault`, the closed usage write breaker, included; an older image without the lines is `unknown`, no reason), `chat-config` on `reason=api_key` or `bin=missing`, never on `no_token`); anything but `ready=yes` is an alarm, so is a coded `engine_db`/`runs_db`; a portal.env left while the unit is not enabled is `portal=not-enabled after-setup`, an alarm), the line `manual_path=<word> active=<word> result=<word> orphan=<yes|no>` for ai-digest-manual.path (`manual-path` alarms when it is enabled and not active, or not enabled while a request older than 60 s waits), the line `deploy=current|older|unknown` (the running image against the newest sha in $APP_DIR/deploy-history; `older` is an alarm, `older-image`, and so is `unknown`, `deploy-unknown`), then check-sent
 #           (Fri-Sun) or check-sent --previous (Mon-Thu: `previous=sent`/`missed`); no secrets.env; exit at least 1 for a liveness failure
 #   portal  F-01: resolve_tag, remove a stale ai-digest-portal container, then `exec docker run` of the portal (second
 #           entrypoint of the image: `node server.js` in /app/portal) in the foreground, so systemd supervises it and
@@ -1146,6 +1146,8 @@ portal_line() {
   PORTAL_RUNS_DB=unknown
   PORTAL_CHAT_DB=unknown
   PORTAL_SHARE_DB=unknown
+  PORTAL_SETTINGS_DB=unknown
+  PORTAL_USAGE_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   PORTAL_LANDING=none
@@ -1155,12 +1157,14 @@ portal_line() {
   fi
   echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
   if [[ "$ready" != unknown ]]; then
-    echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN"
+    echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN settings_db=$PORTAL_SETTINGS_DB usage_db=$PORTAL_USAGE_DB"
   else
     PORTAL_ENGINE_DB=unknown
     PORTAL_RUNS_DB=unknown
     PORTAL_CHAT_DB=unknown
     PORTAL_SHARE_DB=unknown
+    PORTAL_SETTINGS_DB=unknown
+    PORTAL_USAGE_DB=unknown
     PORTAL_CHAT_REASON=unknown
     PORTAL_CHAT_BIN=unknown
   fi
@@ -1226,12 +1230,17 @@ portal_ready() {
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
         if [[ "$l" == engine_db=* ]]; then PORTAL_ENGINE_DB="$item"; else PORTAL_RUNS_DB="$item"; fi
         ;;
-      chat_db=* | share_db=*)
-        # informational: the first word only (`absent`, `ok`, a db word), anything else is `other`; the alarm is the check's
+      chat_db=* | share_db=* | settings_db=* | usage_db=*)
+        # informational: the first word only (`absent`, `ok`, `write_fault`, a db word), anything else is `other`; the alarm is the check's
         item="${l#*=}"
         item="${item%% *}"
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
-        if [[ "$l" == chat_db=* ]]; then PORTAL_CHAT_DB="$item"; else PORTAL_SHARE_DB="$item"; fi
+        case "$l" in
+          chat_db=*) PORTAL_CHAT_DB="$item" ;;
+          share_db=*) PORTAL_SHARE_DB="$item" ;;
+          settings_db=*) PORTAL_SETTINGS_DB="$item" ;;
+          *) PORTAL_USAGE_DB="$item" ;;
+        esac
         ;;
       chat=*)
         # informational: `chat=<mode> [reason=<word>] bin=<word>`; a line without `bin=` (an older image) stays unknown
@@ -1362,6 +1371,8 @@ mode_check() {
   PORTAL_RUNS_DB=unknown
   PORTAL_CHAT_DB=unknown
   PORTAL_SHARE_DB=unknown
+  PORTAL_SETTINGS_DB=unknown
+  PORTAL_USAGE_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   resolve_tag
@@ -1419,6 +1430,8 @@ mode_check() {
   # chat.db and share.db are created lazily: `absent` is normal, `DB_TOO_OLD` is a store the newer image will migrate.
   case "$PORTAL_CHAT_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail chat-db ;; esac
   case "$PORTAL_SHARE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail share-db ;; esac
+  case "$PORTAL_SETTINGS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail settings-db ;; esac
+  case "$PORTAL_USAGE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail usage-db ;; esac
   # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
   if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed

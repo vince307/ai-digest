@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MANUAL_PATH_FIXTURES, NOT_PICKED_UP_SECONDS } from "../manual-fixtures";
-import { NO_CHAT, READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const execFileAsync = promisify(execFile);
 const SHIM = resolve("deploy/ops/ad-ops");
@@ -159,7 +159,8 @@ function landingJs(): string {
 
 const IMG = "ghcr.io/vince307/ai-digest";
 const UNKNOWN_CHAT = ["portal_chat=unknown", "portal_chat_reason=unknown", "portal_chat_bin=unknown", "portal_chat_db=unknown", "portal_share_db=unknown"];
-const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_landing=unknown\n";
+const UNKNOWN_STORES = ["portal_settings_db=unknown", "portal_usage_db=unknown"];
+const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_settings_db=unknown\nportal_usage_db=unknown\nportal_landing=unknown\n";
 
 const EXTRA_NONE =
   "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_ok_age=missing\npull_ok_age=missing\n" +
@@ -239,19 +240,19 @@ describe("ad-ops-root", () => {
       expect(r.code).toBe(0);
       expect(r.out).toBe(
         `app_tag=${SHA}\nimage=${IMG}\nimage_present=yes\nproxy_file=none\n` +
-          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_landing=unknown\n${EXTRA_NONE}`,
+          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_settings_db=unknown\nportal_usage_db=unknown\nportal_landing=unknown\n${EXTRA_NONE}`,
       );
     });
 
     it("installed but disabled, no container", () => {
       const r = root(["status"], { STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_ACTIVE: "inactive", STUB_INSPECT_EXIT: "1" });
-      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, "portal_landing=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, "portal_landing=unknown"]);
     });
 
     it("unit not installed: not-found, and a missing container is none", () => {
       const r = root(["status"], { STUB_INSPECT_EXIT: "1" });
       expect(r.code).toBe(0);
-      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, "portal_landing=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, "portal_landing=unknown"]);
     });
 
     it("a container on a different tag reports that tag", () => {
@@ -273,7 +274,7 @@ describe("ad-ops-root", () => {
         STUB_PORTAL_IMAGE: "evil.example/x:tag;rm",
         STUB_PORTAL_HEALTH: "secret-garbage",
       });
-      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, "portal_landing=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, "portal_landing=unknown"]);
       expect(r.out).not.toMatch(/evil|garbage|masked|weird/);
     });
 
@@ -322,6 +323,26 @@ describe("ad-ops-root", () => {
           `portal_chat_db=${c.chatDb}`,
           `portal_share_db=${c.shareDb}`,
         ]);
+      });
+
+      const storeKeys = (body: string) =>
+        portalLines(root(["status"], { ...live, STUB_READY_BODY: body }).out).filter((l) => /^portal_(settings|usage)_db=/.test(l));
+
+      it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture store keys: %s", (_n, f) => {
+        const w = f.stores ?? NO_STORES;
+        expect(storeKeys(f.lines.join("\n"))).toEqual([`portal_settings_db=${w.settingsDb}`, `portal_usage_db=${w.usageDb}`]);
+      });
+
+      it("the store keys follow portal_share_db and precede portal_landing; unknown readiness forces both to unknown", () => {
+        const lines = portalLines(root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nusage_db=write_fault\nsettings_db=ok" }).out);
+        const i = lines.findIndex((l) => l.startsWith("portal_share_db="));
+        expect(lines.slice(i + 1, i + 3)).toEqual(["portal_settings_db=ok", "portal_usage_db=write_fault"]);
+        expect(storeKeys("usage_db=write_fault\nsettings_db=ok\nhello")).toEqual(UNKNOWN_STORES);
+      });
+
+      it("a planted store value never reaches status", () => {
+        const r = root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nsettings_db=ok;rm\nusage_db=$(id) x" });
+        expect(r.out).not.toMatch(/\$\(id\)|;rm/);
       });
 
       it("a planted chat value never reaches status", () => {
@@ -380,9 +401,9 @@ describe("ad-ops-root", () => {
       expect(landingJs()).toContain('fetch("http://127.0.0.1:3000/"');
       expect(landingJs()).not.toMatch(/cookie|\$/i);
     });
-    it("the line is printed after portal_share_db and carries no page text or header value", () => {
+    it("the line is printed after portal_usage_db and carries no page text or header value", () => {
       const lines = root(["status"], { ...live, STUB_LANDING_OUT: "shared_cache" }).out.split("\n");
-      expect(lines.indexOf("portal_landing=shared_cache")).toBe(lines.indexOf(lines.find((l) => l.startsWith("portal_share_db="))!) + 1);
+      expect(lines.indexOf("portal_landing=shared_cache")).toBe(lines.indexOf(lines.find((l) => l.startsWith("portal_usage_db="))!) + 1);
     });
 
     // The word is computed inside the container: run the shipped JS against a local server (no Docker, no network).

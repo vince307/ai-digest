@@ -205,7 +205,7 @@ PORTAL_UNIT="ai-digest-portal.service"
 PORTAL_CONTAINER="ai-digest-portal"
 
 # portal_state: read-only; prints the six portal lines, then the five chat keys (`portal_chat=`, `portal_chat_reason=`,
-# `portal_chat_bin=`, `portal_chat_db=`, `portal_share_db=`). Every value is picked from a fixed set, never raw output.
+# `portal_chat_bin=`, `portal_chat_db=`, `portal_share_db=`, then `portal_settings_db=`, `portal_usage_db=`). Every value is picked from a fixed set, never raw output.
 # portal_ready/portal_problems come from the portal's own readiness route read inside the container (no SMTP check), in
 # the vocabulary of the wrapper's check line (deploy/systemd/ai-digest-run.sh `portal_ready`); the two parsers are bound
 # by the shared fixtures in deploy/readiness-fixtures.ts (both test files loop over them). The chat keys come from the same
@@ -244,7 +244,7 @@ portal_state() {
   echo "portal_active=$active"
   echo "portal_tag=$tag"
   local ready=unknown problems=unknown
-  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown landing=unknown
+  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown settings_db=unknown usage_db=unknown landing=unknown
   if [[ "$tag" != none ]]; then
     portal_ready
   fi
@@ -253,7 +253,7 @@ portal_state() {
     portal_landing
   fi
   if [[ "$ready" == unknown ]]; then
-    chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown
+    chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown settings_db=unknown usage_db=unknown
   fi
   echo "portal_health=$health"
   echo "portal_ready=$ready"
@@ -263,10 +263,12 @@ portal_state() {
   echo "portal_chat_bin=$chat_bin"
   echo "portal_chat_db=$chat_db"
   echo "portal_share_db=$share_db"
+  echo "portal_settings_db=$settings_db"
+  echo "portal_usage_db=$usage_db"
   echo "portal_landing=$landing"
 }
 
-# portal_ready: sets `ready` (yes|no|unknown|unsupported), `problems` (none|unknown|a comma list) and the five chat words in portal_state's scope. Fixed
+# portal_ready: sets `ready` (yes|no|unknown|unsupported), `problems` (none|unknown|a comma list) and the five chat words and the two store words (`settings_db`, `usage_db`) in portal_state's scope. Fixed
 # argv, no caller input (the fetch prints `http=<status>` first; `unsupported` = http 401/404 and no `ready=` line, an
 # image without the route); only config names (^[A-Z][A-Z0-9_]*$) and `db=<code>` survive in `problems`, and only plain
 # words (^[A-Za-z_]{1,32}$, else `none`/`other`/`unknown`) in the chat words; any other text is dropped.
@@ -291,11 +293,16 @@ portal_ready() {
         item="${item%% *}"
         if [[ "$item" != ok && "$item" =~ ^[A-Za-z_]{1,32}$ ]]; then names="${names:+$names,}db=$item"; fi
         ;;
-      chat_db=* | share_db=*)
+      chat_db=* | share_db=* | settings_db=* | usage_db=*)
         item="${l#*=}"
         item="${item%% *}"
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
-        if [[ "$l" == chat_db=* ]]; then chat_db="$item"; else share_db="$item"; fi
+        case "$l" in
+          chat_db=*) chat_db="$item" ;;
+          share_db=*) share_db="$item" ;;
+          settings_db=*) settings_db="$item" ;;
+          *) usage_db="$item" ;;
+        esac
         ;;
       chat=*)
         item="${l#chat=}"

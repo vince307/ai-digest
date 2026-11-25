@@ -23,6 +23,9 @@
 # Image: `portal_chat_bin=missing`, `portal_chat_reason=no_binary`, a store word that is not quiet, external or
 # DB_TOO_NEW. External: `portal_chat_reason=api_key`, `portal_chat=fake`, a store word on the `db=` external list.
 # Quiet: `disabled`+`no_token` (the owner's choice: a dark chat never fails a release), `ok`, `absent`, `DB_TOO_OLD`.
+# Store rule (OB-177, OB-178): `portal_settings_db`, `portal_usage_db` are read after the chat keys, outside the five (both
+# missing: one notice, nothing else changes) and classified with the same store words; `portal_usage_db=write_fault` is
+# external (exit 3, no rollback), `DB_TOO_NEW` and `unknown` a notice, an unlisted word the image's.
 # Any key missing (old ad-ops-root): one notice, chat not checked; `unknown` (old image), `reason=error`, `DB_TOO_NEW`
 # and any unlisted word of the three chat keys: a notice, exit unchanged.
 # Landing rule (OB-215, after the readiness rule): `portal_landing=` (what a visitor without a session gets at `/`) is
@@ -84,6 +87,9 @@ chat_class() {
     *)
       if [[ "$w" == ok || "$w" == absent || "$w" == DB_TOO_OLD ]]; then
         echo quiet
+      elif [[ "$key" == portal_usage_db && "$w" == write_fault ]]; then
+        # the usage write breaker is closed: the disk or the file, not the image (OB-178)
+        echo external
       elif [[ "$w" == DB_TOO_NEW ]]; then
         echo notice
       elif [[ "$w" == not_configured || "$w" == busy || "$w" =~ ^SQLITE_(CANTOPEN|READONLY|IOERR|CORRUPT)(_[A-Z_]+)?$ ||
@@ -175,6 +181,33 @@ if [[ "$portal" == enabled ]]; then
             ;;
           external) external+=("$k=$v") ;;
           notice) echo "prod-verify: $k=$v (not classified; chat state noted, exit unchanged)" >&2 ;;
+        esac
+      done
+    fi
+    # Store rule (OB-177, OB-178): `portal_settings_db` and `portal_usage_db` are read outside `keys` (an old ad-ops-root
+    # prints neither: one notice, the chat keys above are checked all the same) and classified like the other store words;
+    # `portal_usage_db=write_fault` is external.
+    skeys=(portal_settings_db portal_usage_db)
+    svals=()
+    store_missing=0
+    for k in "${skeys[@]}"; do
+      v="$(sed -n "s/^$k=//p" <<<"$status" | tail -n 1)"
+      svals+=("$v")
+      [[ -n "$v" ]] || store_missing=1
+    done
+    if ((store_missing)); then
+      echo "prod-verify: portal_settings_db and portal_usage_db missing (ad-ops-root not reinstalled yet); stores not checked" >&2
+    else
+      for i in "${!skeys[@]}"; do
+        k="${skeys[$i]}"
+        v="${svals[$i]}"
+        case "$(chat_class "$k" "$v")" in
+          image)
+            echo "prod-verify: $k=$v (the image can cause or fix this)" >&2
+            image_fault=1
+            ;;
+          external) external+=("$k=$v") ;;
+          notice) echo "prod-verify: $k=$v (not classified; store state noted, exit unchanged)" >&2 ;;
         esac
       done
     fi
