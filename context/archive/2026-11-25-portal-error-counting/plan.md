@@ -705,5 +705,5 @@ image has no `settings_db=` line → `unknown`, no reason. Rollback of `deploy/`
 
 - [x] 6.4 [reviewer] Seam sweep: duplicated helpers, stale comments, runbook and AGENTS.md drift; no address, host, message, cookie or URL — f90344a (README write_fault sentence, AGENTS.md keys and reasons, two headers fixed)
 - [x] 6.5 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged — f90344a (smoke red on settings_db=absent, fixed; ALL PASSED, 49 PASS)
-- [ ] 6.6 [reviewer] (CI at ship) ci-local ops-check: PASS: systemd units installed and verified, ALL PASSED
+- [x] 6.6 [reviewer] (CI at ship) ci-local ops-check: PASS: systemd units installed and verified, ALL PASSED — CI ci-local@f1e154b
 - [ ] 6.7 [reviewer] (after deploy) ssh ad-ops runs shows the extended daily line; ssh ad-ops status shows portal_settings_db= and portal_usage_db=
