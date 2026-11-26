@@ -335,6 +335,12 @@ describe("reasons stay one clean line (OB-317, OB-331, OB-334)", () => {
     expect(reason).toMatch(/^invalid structured output at verdict: .+ issues=1$/);
   });
 
+  it("an invalid enum issue keeps no quotes: zod's message quotes the options (review)", async () => {
+    const reason = await reasonOf([[init("none"), result({ structured_output: { ...SUMMARY, verdict: "maybe" } })]]);
+    expect(reason).toContain("watch");
+    expect(reason).not.toContain('"');
+  });
+
   it("a thrown error keeps its name and code", async () => {
     const err = Object.assign(new TypeError("fetch failed"), { code: "ECONNRESET" });
     const reason = await reasonOf([err, err]);

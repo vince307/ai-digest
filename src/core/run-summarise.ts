@@ -168,7 +168,13 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         return r.outcome.auth ? 2 : 1;
       }
       deps.err(r.line!);
-      r.commit!();
+      try {
+        r.commit!();
+      } catch (err) {
+        // A paid success whose save threw: visible as such, never a counted attempt (as in the batch).
+        deps.err(`${kindOf(id)}=${id} failed class=environment record=failed | ${sanitizeDetail(describeError(err))}`);
+        return 1;
+      }
       if (r.previous) deps.err(`${kindOf(id)}=${id} verdict ${r.previous.summary.verdict} → ${r.outcome.summary.verdict} prompt=${prompt8(id)}`);
       deps.out(JSON.stringify(r.outcome.summary, null, 2));
       return 0;

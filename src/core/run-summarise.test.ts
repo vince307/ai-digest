@@ -1057,6 +1057,19 @@ describe("outcome first, then the write (OB-327)", () => {
     expect(out.at(-1)).toMatch(/^summarise: ok=1 failed=1 /);
   });
 
+  it("single id: a save that throws after a success prints the verdict line, then record=failed, exit 1 (review)", async () => {
+    addVideo(1);
+    answers = [OK];
+    expect(await runSummarise(deps({ openDatabase: (p) => faultyDb(openDatabase(p), saveFailsOnce) }), [V(1)])).toBe(1);
+    const verdict = err.findIndex((l) => l.startsWith(`video=${V(1)} verdict=watch`));
+    const record = err.findIndex((l) => l.startsWith(`video=${V(1)} failed class=environment record=failed | `));
+    expect(verdict).toBeGreaterThanOrEqual(0);
+    expect(record).toBeGreaterThan(verdict);
+    expect(err[record]).toContain("SQLITE_IOERR");
+    expect(failure(1)).toBeUndefined();
+    expect(out).toEqual([]);
+  });
+
   it("an item failure whose count write throws in the hold prints count=failed and the batch goes on", async () => {
     addVideo(1);
     addVideo(2);

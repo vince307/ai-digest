@@ -137,7 +137,9 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
           if (!parsed.success) {
             const issue = parsed.error.issues[0];
             record(usage, "invalid");
-            return { kind: "retry", reason: `invalid structured output at ${issue?.path.join(".") || "<root>"}: ${issue?.message ?? "unknown"} issues=${parsed.error.issues.length}`, environment: false };
+            // zod quotes enum options in its message: it goes through `oneLine` like every other printed text.
+            const where = oneLine(issue?.path.join(".") || "<root>", 100);
+            return { kind: "retry", reason: `invalid structured output at ${where}: ${oneLine(issue?.message ?? "unknown", 300)} issues=${parsed.error.issues.length}`, environment: false };
           }
           record(usage, "ok");
           return { kind: "ok", summary: parsed.data, model, usage: m.modelUsage ?? null, costUsd: m.total_cost_usd ?? null };
