@@ -1,10 +1,10 @@
 ---
 change_id: verdict-skim-narrowing
 title: Zawężenie werdyktu „Przejrzeć” (skim) w promptach streszczeń
-status: impl_reviewed
+status: archived
 created: 2026-11-26
 updated: 2026-11-26
-archived_at: null
+archived_at: 2026-11-26T00:40:42Z
 ---
 
 ## Notes
