@@ -740,4 +740,4 @@ None on any track. `deploy/` reaches the server only through the `[human]` reins
 
 - [x] 6.4 [reviewer] Specs follow e2e-quality-rules: role/text locators, state waits, no sleeps, no internet, crash header only through the gated probe — impl-review
 - [x] 6.5 [human] After the verified deploy, reinstall deploy/ per runbook § 15 so ssh ad-ops runs shows client_error lines — zrobione 2026-11-23 przez orkiestratora: install-ops 1 change, timery aktywne, drift in sync c37fc20
-- [ ] 6.6 [human] After the reinstall: a production client report shows as portal: client_error in ssh ad-ops runs
+- [x] 6.6 [human] After the reinstall: a production client report shows as portal: client_error in ssh ad-ops runs — decyzja właściciela 2026-11-26: zamknięte na tym, co widać — dzienna linia portal_errors= liczy błędy i wysyła ostrzeżenie przy progu, format linii client_error pilnują testy i E2E; prawdziwego błędu od wdrożenia nie było (H-026)
