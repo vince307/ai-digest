@@ -1,10 +1,10 @@
 ---
 change_id: summarise-failure-visibility
 title: Widoczność błędów summarise i digestu oraz przesunięć werdyktów
-status: impl_reviewed
+status: archived
 created: 2026-11-26
 updated: 2026-11-26
-archived_at: null
+archived_at: 2026-11-26T17:47:57Z
 ---
 
 ## Notes
