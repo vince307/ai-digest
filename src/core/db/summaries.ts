@@ -47,6 +47,8 @@ export interface SummaryStore {
   waitingPosts(): SummaryCandidate[];
   countPostsExhausted(): number;
   findInput(id: string): FindInputResult;
+  /** Stored video summaries created at or after `sinceIso`, by verdict (posts are never counted). */
+  recentVideoVerdicts(sinceIso: string): { watch: number; skim: number; skip: number };
 }
 interface RawSummary {
   itemId: string;
@@ -131,6 +133,12 @@ export function createSummaryStore(db: Db): SummaryStore {
      WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND s.item_id IS NULL
        AND (t.item_id IS NULL OR t.status <> 'ok')`,
   );
+  const recentVerdicts = db.prepare(
+    `SELECT s.verdict AS verdict, count(*) AS n
+     FROM summaries s JOIN items i ON i.id = s.item_id
+     WHERE i.kind = 'video' AND s.created_at >= ?
+     GROUP BY s.verdict`,
+  );
   const item = db.prepare(
     `SELECT id, title, url, published_at AS publishedAt, duration_sec AS durationSec, source_id AS sourceId,
             kind, filter_status AS filterStatus
@@ -178,6 +186,11 @@ export function createSummaryStore(db: Db): SummaryStore {
     waitingPosts: () => waitingPosts.all(ATTEMPT_LIMIT) as SummaryCandidate[],
     countPostsExhausted: () => (postsExhausted.get(ATTEMPT_LIMIT) as { n: number }).n,
     countNoTranscript: () => (noTranscript.get() as { n: number }).n,
+    recentVideoVerdicts: (sinceIso) => {
+      const counts = { watch: 0, skim: 0, skip: 0 };
+      for (const r of recentVerdicts.all(sinceIso) as { verdict: keyof typeof counts; n: number }[]) counts[r.verdict] = r.n;
+      return counts;
+    },
     findInput: (id) => {
       const i = item.get(id) as
         | (Omit<SummaryInputRow, "text" | "language"> & { kind: string; filterStatus: string })
