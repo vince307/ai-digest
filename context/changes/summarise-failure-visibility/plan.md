@@ -586,9 +586,9 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 4.1 Render rows: unreadable not counted in the subject, unknown column word placed under skim, unreadableIds with reason
-- [ ] 4.2 Build rows: claimed=yes skipped line, unclaimed line byte-identical, post verdict and unreadable words before sources_failing
-- [ ] 4.3 Deliberate breaks (count order, VERDICTS guard) red then restored, meta-check; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 4.1 Render rows: unreadable not counted in the subject, unknown column word placed under skim, unreadableIds with reason — 16d2a5b
+- [x] 4.2 Build rows: claimed=yes skipped line, unclaimed line byte-identical, post verdict and unreadable words before sources_failing — 16d2a5b
+- [x] 4.3 Deliberate breaks (count order, VERDICTS guard) red then restored, meta-check; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 16d2a5b
 
 #### Manual
 
