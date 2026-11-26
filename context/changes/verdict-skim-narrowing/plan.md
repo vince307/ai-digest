@@ -380,11 +380,11 @@ No migration. Rollback of the image restores the old prompts; summaries made wit
 
 #### Automated
 
-- [x] 1.1 Corpus check prints `ok` and `0` before the run; after it, `root-before` has 30 `summaries` rows (or the `NEEDS_CONTINUATION` record), `summary_failures` empty or each failure named in `tuning.md`
-- [x] 1.2 No `data/settings.db` in `root-before`; every per-item line and stored `prompt_sha256` shows `e3fad1a8` (videos) / `e3536bfd` (posts); `usage:` lines total ≤ 33 calls
-- [x] 1.3 `data/ai-digest.db` mtime equal before and after; `git status --porcelain data/` empty; no `<transcript>`/`<post>` in `tuning.md`
-- [x] 1.4 Deliberate break: `ANTHROPIC_API_KEY=x` summarise on `root-before` → exit 2, value not printed, `summaries` count unchanged; meta-check recorded
-- [x] 1.5 Gate: lint, typecheck, Vitest = baseline 206 files / 3875 tests + 0, build, smoke 3100; E2E skipped
+- [x] 1.1 Corpus check prints `ok` and `0` before the run; after it, `root-before` has 30 `summaries` rows (or the `NEEDS_CONTINUATION` record), `summary_failures` empty or each failure named in `tuning.md` — 74f190b
+- [x] 1.2 No `data/settings.db` in `root-before`; every per-item line and stored `prompt_sha256` shows `e3fad1a8` (videos) / `e3536bfd` (posts); `usage:` lines total ≤ 33 calls — 74f190b
+- [x] 1.3 `data/ai-digest.db` mtime equal before and after; `git status --porcelain data/` empty; no `<transcript>`/`<post>` in `tuning.md` — 74f190b
+- [x] 1.4 Deliberate break: `ANTHROPIC_API_KEY=x` summarise on `root-before` → exit 2, value not printed, `summaries` count unchanged; meta-check recorded — 74f190b
+- [x] 1.5 Gate: lint, typecheck, Vitest = baseline 206 files / 3875 tests + 0, build, smoke 3100; E2E skipped — 74f190b
 
 #### Manual
 

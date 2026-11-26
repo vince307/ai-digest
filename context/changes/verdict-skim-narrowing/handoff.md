@@ -9,7 +9,7 @@ The next agent must keep `root-after` separate from `root-before` and stop on a 
 | | |
 |---|---|
 | Branch | `feat/verdict-skim-narrowing`, cut from `main` at `000ded3` |
-| Commits | `2c16390` identity, `eaf7a00` research, `e906db1` plan, `ec642e5` plan review, then the Phase 1 commit `feat(verdict-skim-narrowing): ... (p1)` and a sha-citation commit |
+| Commits | `2c16390` identity, `eaf7a00` research, `e906db1` plan, `ec642e5` plan review, then the Phase 1 commit `74f190b` and a sha-citation commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
 | Progress rows remaining | 11 (`grep -c '^- \[ \]' plan.md`): 1.6 [reviewer] and Phase 2 |
