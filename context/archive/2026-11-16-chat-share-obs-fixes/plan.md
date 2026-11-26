@@ -746,7 +746,7 @@ old parsers drop the new readiness lines; new parsers read missing lines as `unk
 - [x] 5.5 [reviewer] Seam sweep: AGENTS.md and runbook match the code; follow-ups with Trigger lines; no unique dedupKey; Never throws true — 3cc0f3b (impl review)
 - [x] 5.6 [visual] Warning answer, paused until, busy, token rejected, disabled no_token/api_key/no_binary, partial live and after refresh, uncertain after failed send, draft not saved — light and dark, 1280 and 400 px — 21d8c9d (visual gate; api_key/no_binary copy-proven, reviews/visual-review.md)
 - [x] 5.7 [human] Owner accepts the new wording of G2, G3, G5 and G7 — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
-- [ ] 5.8 [human] After the token: first live chat turn; chat_turn=complete cause=none in ad-ops runs; partial send not checked live
+- [x] 5.8 [human] After the token: first live chat turn; chat_turn=complete cause=none in ad-ops runs; partial send not checked live — zweryfikowane 2026-11-26: trzy tury chat_turn=complete reason=none cause=none w ssh ad-ops runs; partial send nie sprawdzany na żywo, zgodnie z wierszem (H-016)
 
 ### Phase 6: E2E — warning continues, limit until, token rejected, session expired, partial send
 

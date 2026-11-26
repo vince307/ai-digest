@@ -781,8 +781,8 @@ None on any track. The new image tolerates the previous wrapper and vice versa (
 - [x] 5.11 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–5; no address, host or tailnet name — 7f8cfd5 (impl-review)
 - [x] 5.12 [reviewer] (CI at ship) ci-local image job built with the build arg green with image-smoke PASS lines (reporter, build id, client bundle build id, usage track) and ops-check shellcheck clean ending ALL PASSED — CI ci-local@c091742
 - [x] 5.13 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw — 2026-11-24: zrobione (deploy/ przeinstalowany; ssh ad-ops runs 04:01Z: run: mode=daily backup_ok=1h, portal_errors=0, alert=no)
-- [ ] 5.14 [human] Post-ship: first portal: start build=<12 hex> matching app_tag and first tag=/build= on an error line, with ISO times in ssh ad-ops runs
-- [ ] 5.15 [human] Post-ship: first real client_error kind=window_error line and first run: mode=daily portal_errors= line
+- [x] 5.14 [human] Post-ship: first portal: start build=<12 hex> matching app_tag and first tag=/build= on an error line, with ISO times in ssh ad-ops runs — decyzja właściciela 2026-11-26: portal: start build=<12 hex> zgodny z app_tag przy każdym starcie od 24.11 (ISO czasy w ssh ad-ops runs); tag=/build= na linii błędu zamknięte na testach i E2E, bo błędu nie było (H-027)
+- [x] 5.15 [human] Post-ship: first real client_error kind=window_error line and first run: mode=daily portal_errors= line — decyzja właściciela 2026-11-26: run: mode=daily portal_errors= (12 pól) codziennie od 26.11; client_error kind=window_error zamknięte na testach i E2E, bo błędu nie było (H-028)
 
 ### Phase 6: Browser proofs of the reports and the share notice
 
