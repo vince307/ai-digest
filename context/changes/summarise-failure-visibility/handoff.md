@@ -1,26 +1,28 @@
 # Handoff — `summarise-failure-visibility` (slice fix:summarise-failure-visibility)
 
-Written by the `/10x-research` step: `research.md` settles questions (a)–(e) and proposes 5 coarse phases. No code was changed.
-The next agent must not judge posts by any verdict-skew rule: the v2 post prompt gives all `skip` by design. The other trap is the
-header's all-time ` exhausted=`: `summarise-exhausted` must grep the *summary* line `^summarise: ok=… failed=… exhausted=[1-9]`, or it alarms nightly.
+Written by the `/10x-plan` step: `plan.md` (5 phases, all `tdd`, no phase gate E2E) and `plan-brief.md` are written;
+no code changed. The next agent must not let `verdict-skew` judge one night or posts: the window is the stored video
+summaries of the last 168 h (`recent_*` words printed by the engine, threshold `VERDICT_SKEW_MIN=8` in the wrapper),
+and `summarise-exhausted` must grep the *summary* line, never the header's all-time `exhausted=`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/summarise-failure-visibility`, cut from `main` at `b2d50f7` |
-| Commits | 2 (`94a451d` change identity; this step's `docs(summarise-failure-visibility): research`) |
+| Commits | 3 (`94a451d` identity, `fffa73a` research, this step's `docs(summarise-failure-visibility): plan`) |
 | Pushed / PR / merged | no / no / no (this run stops at an open PR; ship step only) |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| Progress rows remaining | n/a (no `plan.md` yet) |
+| `change.md` status | `planned` |
+| Progress rows remaining | 35 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/summarise-failure-visibility/research.md` | research: SDK word → class map (a), item-hold end rule (b), reclaim without migration + reader effects (c), alarm words/thresholds (d), parser table (e), 5-phase proposal, carried scope, live-call verdict |
-| `context/changes/summarise-failure-visibility/change.md` | frontmatter only: `status: new → preparing` |
+| `context/changes/summarise-failure-visibility/plan.md` | the plan: 5 phases with Driver lines, success criteria, `## Autonomous decisions`, `## Progress` |
+| `context/changes/summarise-failure-visibility/plan-brief.md` | two-page brief with the key-decision table |
+| `context/changes/summarise-failure-visibility/change.md` | `status: preparing → planned` |
 | `context/changes/summarise-failure-visibility/handoff.md` | this file |
 
 ## 3. Verification
@@ -28,36 +30,27 @@ header's all-time ` exhausted=`: `summarise-exhausted` must grep the *summary* l
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/summarise-failure-visibility` |
-| `node_modules/@anthropic-ai/claude-agent-sdk/package.json` version; `sdk.d.ts` `SDKAssistantMessageError`, `TerminalReason`, `SDKAPIRetryMessage` | `0.3.322`; 13 error words read verbatim |
-| Code read (symbols) | `summarise/agent.ts` `attempt`/`AUTH_ERRORS`; `run-summarise.ts` `summariseOne`/`databaseFailure`/`settle`/`summaryLine`; `pending-failures.ts`; `db/summaries.ts` `waiting`/`waitingPosts`/`get`/`exhausted`; `db/digests.ts` `classifyVideo`/`classifyPost`/`weekEntries`; `digest/render.ts`; `run-build-digest.ts`; `chat/agent.ts` `ASSISTANT_ERRORS`; `status/items.ts` `stateOf`; `status/dashboard.ts`; wrapper `settings_alerts`/`daily_alerts`/`friday_alerts`/`only_advisory_reasons`/`mode_friday`/`step`; `run-notify-failure.ts`; `engine-line-fixtures.ts`; `ad-ops-root` `cmd_runs` |
-| Parser sweep `grep -rlE "build-digest: \|summarise: \|ADVISORY_REASONS\|skipped=" src deploy scripts tests` | readers listed in research (e); `ad-ops-root` and the portal parse no engine line |
-| `sqlite3 -readonly data/ai-digest.db "select count(*) from summaries"` | `0`, so the local DB cannot size the skew threshold |
-| Gates (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed (baseline in the contract: unit 206 files / 3877 tests, e2e 113) |
+| Phase criteria vs Progress rows (awk count per phase, Automated/Manual) | 1:1 in every phase (4/1, 5/1, 5/1, 3/1, 5/9) |
+| `grep -c summarise-failure-visibility context/foundation/roadmap.md` | `0`: non-roadmap change, no roadmap edit |
+| `context/foundation/lessons.md` | absent; no lesson applies |
+| Code facts re-read for the plan | `summaries` columns `verdict`, `created_at` (migration 0003); `items.kind` (0001); `run-summarise.ts` nothing-waiting path prints no summary line; `pending-failures.ts` API; wrapper `daily_alerts`/`friday_alerts`/`only_advisory_reasons`; `ADVISORY_REASONS` (8 tokens) and sentence style in `run-notify-failure.ts` |
+| Gates (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step (baseline in the contract: unit 206 files / 3877 tests, e2e 113) |
 
 ## 4. Next command
 
-`/10x-plan summarise-failure-visibility`
+`/10x-plan-review summarise-failure-visibility`
 
 ## 5. Open
 
-- QUESTION: verdict-skew rule (video-only, ≥ 5 video summaries in a night, one verdict = 100%): accept N and the rule? — `deploy/systemd/ai-digest-run.sh` `daily_alerts` — blocks: none
-- QUESTION: Polish sentences for `verdict-skew`, `summarise-exhausted` (advisory) and `digest-skipped` (Friday) — `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE`/`FRIDAY_SENTENCE` — blocks: none
-- Plan inputs:
-  - the phase shape (5 phases, all `deploy/` in phase 5, Full e2e: no on all, no rendered UI or route touched) and the dropped/carried list are in `research.md`;
-  - the reclaim must keep transcripts' rule R untouched (`pending-failures.ts` is shared with `run-transcripts.ts`): use a second pending instance for item entries.
-- New follow-up for the plan to file in `follow-ups/review-fixes.md`: the chat/preview `AUTH_ERRORS` lack `verification_required`/`cloud_credential_error` — `src/core/chat/agent.ts` `AUTH_ERRORS` — Trigger: the next edit of `src/core/chat/agent.ts` error classification.
-- Carried, needs a migration: the by-id `weekEntries` `summaryFailed` suffix (a stored claim cause).
-- Ship: `deploy/` changes, so the reinstall is needed (inside `DEPLOY_CMD`). This run stops at an open PR.
-- Carried from change.md (not this change): OB-326/EF-4, digest language, draft-7 `cliJsonSchema`, minimal SDK `env`, OB-9.
+- Human checklist (Progress `[human]` rows, owner via Step 6): 2.6 item-hold rule; 5.9 `verdict-skew` window 168 h, threshold 8, 100 % one verdict, advisory; 5.10 `summarise-exhausted` advisory; 5.11 `digest-skipped` Friday reason; 5.12 the three Polish sentences (DESIGN-GAP proposals in `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE`/`FRIDAY_SENTENCE`); 5.13 post-deploy nightly run in `ssh ad-ops runs`; 5.14 first Friday after the deploy. None blocks a later slice.
+- Follow-ups to file in Phase 5 (`follow-ups/review-fixes.md`): chat/preview `AUTH_ERRORS` gap — `src/core/chat/agent.ts` `AUTH_ERRORS`; by-id `weekEntries` suffix carried — `src/core/db/digests.ts` `weekEntries`.
+- Ship: `deploy/` changes in Phase 5, so the reinstall runs inside `DEPLOY_CMD`; this run stops at an open PR (no merge or deploy before the Friday 2026-11-27 send).
+- Carried (not this change): OB-326/EF-4, OB-330, OB-318, digest language, draft-7 `cliJsonSchema`, minimal SDK `env`, OB-9.
 
 ## 6. Autonomous decisions
 
-1. **Research done locally, no sub-agents** (skill default: delegate wide scopes). Why: the scope was pinned to about 15 named files, already listed with symbols in change.md, and the main context read them whole. Would change it: an open area without known files.
-2. **OB-324 map: every ambiguous word → environment, item only on positive evidence.** Rejected: "all 4xx → environment" without words; `invalid_request` → item. Why: rule R counts a held failure when a later item passes, so an item-caused 400 is still counted. Would change it: evidence that an item-specific `invalid_request` is common on nights with no pass.
-3. **OB-325: item entries held in the streak, counted at the natural end even without a pass; age bound for both classes.** Rejected: full rule R for items (a lone bad item retried for 7 days); unchanged (systemic failures spend 3 per night). Would change it: the owner preferring rule R for items.
-4. **OB-335: reclaim unclaimed invalid rows by re-summarising; invalid + exhausted → `summary_failed`; claimed rows not reclaimed.** Rejected: immediate quarantine (loses an item a retry fixes); reclaiming claimed rows (reaches no mail). Would change it: a reclaim that loops, which is impossible here because attempts bound it.
-5. **`model_not_found` → environment (3-streak stop), not an immediate auth-like stop.** Would change it: SDK evidence that the CLI retries a 404 at length (cost).
-6. **Verdict-skew video-only, N = 5, advisory** `[human-review]`. Rejected: the report's "zero skim" (alarms on small nights and on posts every night). Would change it: production volumes, or a post prompt that gives `skim` (verdict-skim follow-up 5).
-7. **`summarise-exhausted` advisory, `digest-skipped` a Friday reason, OB-340 without a `run: mode=friday verdicts=` line** `[human-review]`. Would change it: the owner wanting a hard alarm or a weekly tally in `ad-ops runs`.
-8. **No live Claude call.** Why: the map's outcome for a retired model is the same for every word the CLI could send. Would change it: a map where the outcome depended on the exact word.
-9. **The by-id `weekEntries` suffix follow-up carried.** Why: it needs a stored claim cause (a migration), against the step's no-schema rule. Would change it: a migration already planned for `digest_items`.
+1. **Verdict-skew window = stored video summaries of the last 168 h, threshold 8, one verdict = 100 %** `[human-review]` (plan `## Autonomous decisions`, row 5.9). Rejected: research's ≥ 5 in one night (production max 3 a night, never fires); since the last built digest (blind Saturday–Tuesday). Would change: weekly volume under 8 (widen to 14 days) or more than one false alarm a month (raise the minimum or change the rule).
+2. **The nothing-waiting run prints the summary line** so the window is visible on quiet nights. Would change: a parser that reads a summary line as „work done”.
+3. **Five phases, all `tdd`, `Full e2e in phase gate: no`** (research proposal kept). Would change: plan-review finding Phase 5 too big, or a phase touching rendered UI.
+4. **Research's other recommendations adopted as is** (word map, item-hold rule, reclaim, advisory status, sentences as DESIGN-GAP). Each with its reversal condition in the plan. No decision goes against the PRD's literal text, so no `[human-review]` beyond rows 2.6 and 5.9–5.12.
+5. **The two research `QUESTION:` lines are now `[human]` Progress rows** (5.9, 5.12) rather than handoff questions: each has a recommended answer the plan builds, and only the owner's acceptance is open.
