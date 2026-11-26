@@ -155,7 +155,7 @@ updated: 2026-11-26
 - Asked: which is the source of truth for the verdict definition?
 - Answer: „The prompt; update the PRD”
 - Follow-ups: follow-up 6 in `context/archive/2026-11-26-verdict-skim-narrowing/follow-ups/review-fixes.md` (Trigger: human — owner runs `/10x-prd`)
-- Outcome: CONFIRMED — row 2.10 ticked
+- Outcome: CONFIRMED — row 2.10 ticked; applied 2026-11-26 as a precise edit of prd.md Business Logic and ai-digest-2-PLAN.md § 4 („Precise edit of 2 sentences”: /10x-prd only regenerates whole PRDs from the phase-2 shape-notes)
 - Session: 2026-11-26, Step 6
 
 ### H-062 — one re-tune round after the v1 overshoot
