@@ -1,6 +1,6 @@
 # Handoff — `verdict-skim-narrowing` (slice fix:verdict-skim-narrowing)
 
-Written by the `/10x-impl-review` step: review APPROVED, `MERGE: CLEAR`; the v1 overshoot (skim 0, three skim→watch) was judged a defect and fixed by one re-tune round (`7fac098`), which spent the change's 90-call cap.
+Written by the `/10x-impl-review` step, final pre-merge state by the ship step: review APPROVED, `MERGE: CLEAR`; the v1 overshoot (skim 0, three skim→watch) was judged a defect and fixed by one re-tune round (`7fac098`), which spent the change's 90-call cap.
 The next agent must not run any further corpus or `--force` call for this change, and must ship the v2 prompts (sha8 `f2ebb397` videos / `6d868e99` posts).
 
 ## 1. State
@@ -9,8 +9,8 @@ The next agent must not run any further corpus or `--force` call for this change
 |---|---|
 | Branch | `feat/verdict-skim-narrowing`, cut from `main` at `000ded3` |
 | Commits | `2c16390`..`a101fca` (8, identity → implement handoff), `7fac098` fix (re-tune), then `docs(verdict-skim-narrowing): impl-review` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-26-verdict-skim/run-log.md |
+| `change.md` status | `archived` (ship step, `/10x-archive`) |
 | Progress rows remaining | 3 (`grep -c '^- \[ \]' plan.md`): 2.8, 2.9, 2.10 [human] |
 | Working tree | clean after the docs commit |
 
@@ -45,7 +45,7 @@ The next agent must not run any further corpus or `--force` call for this change
 
 ## 4. Next command
 
-`/10x-archive verdict-skim-narrowing` then ship
+none — shipped
 
 ## 5. Open
 
@@ -62,3 +62,4 @@ The next agent must not run any further corpus or `--force` call for this change
 4. **v2 kept**: meets every bound; tie-break sentence kept verbatim (guard rows). Would change it: owner's W49 read.
 5. **Review done inline, no subagents**: 3 source files in the diff. Would change it: a wider diff.
 6. **Re-tune root copied from `root-after`** to keep v1 rows as evidence; its `usage.db` includes the 30 v1 calls, subtracted in `tuning.md`.
+7. **Archived with 3 open `[human]` rows (2.8–2.10)** (ship step): they are a post-run checklist for the owner, not a blocker; the SHA-repoint offer of `/10x-archive` declined (phase SHAs are the run's evidence). Would change it: an automated row left open.
