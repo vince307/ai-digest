@@ -1,60 +1,58 @@
 # Handoff — `summarise-failure-visibility` (slice fix:summarise-failure-visibility)
 
-Written by the `/10x-tdd` Phase 2 step: item-failure hold, write order and the summary-line words are done and committed (`6148e58`). Phase 3 (reclaim invalid stored summaries) is next.
+Written by the `/10x-tdd` Phase 3 step: invalid stored summaries are reclaimed, committed as `7bac271`. Phase 4 (digest build and render) is next.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/summarise-failure-visibility`, cut from `main` at `b2d50f7` |
-| Commits | docs steps, `f356dd5` Phase 1, `6148e58` Phase 2 (+ this handoff docs commit) |
+| Commits | docs steps, `f356dd5` Phase 1, `6148e58` Phase 2, `7bac271` Phase 3 (+ this handoff docs commit) |
 | Pushed / PR / merged | no / no / no |
 | `change.md` status | `implementing`-equivalent (unchanged by this step) |
-| Progress rows remaining | 26 (`grep -c '^- \[ \]' plan.md`); 1.5 and 2.6 are not mine |
+| Progress rows remaining | 21 (`grep -c '^- \[ \]' plan.md`); 1.5, 2.6, 3.6 are not mine |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/run-summarise.ts` | `summariseOne` writes nothing (success returns `commit`); item failures go to a second `pendingItems` instance (pass counts both, a stop drops both into `uncounted=`, natural end `end(true)`); `counted=age` for item and environment; single id counts an item failure at once; outcome line printed before `commit()`, a throwing save is `record=failed` (not pending, streak +1, not counted in `ok`); `stopped: authentication failure error=<word> not_tried=<n>` (no `error=` when the outcome has none); summary line gains ` watch= skim= skip= post_watch= post_skim= post_skip= recent_watch= recent_skim= recent_skip=` before `tokens=`; nothing-waiting prints the summary line after the note |
-| `src/core/db/summaries.ts` | `recentVideoVerdicts(sinceIso)` (video summaries `created_at >=`, grouped by verdict) |
-| `src/core/run-summarise.test.ts` | new describes "item failures are held like environment ones (OB-325)", "outcome first, then the write (OB-327)", "the summary line says what the night decided (OB-316, OB-332)"; helper `legacy()` strips the new words so older rows still compare the rest of the line; two old rows flipped (streak of three records nothing; item recordFailure throw is now `count=failed`) |
-| `AGENTS.md` | summarise command text: held failures, write order, auth stop word, new summary words, nothing-waiting line |
-| `plan.md` | Progress 2.1-2.5 ticked with `6148e58` |
+| `src/core/db/summaries.ts` | `waiting`/`waitingPosts` and the exhausted counters select rows with no summary or an unclaimed one (`UNCLAIMED`, `NOT EXISTS digest_items`) plus `s.json`; code keeps only `needsSummary` rows (no json or `validateSummary` fails); `countExhausted`/`countPostsExhausted` use the same filter; `get` returns `undefined` for an invalid or non-JSON row (imports `validateSummary` from `digests.ts`, no cycle) |
+| `src/core/db/digests.ts` | `classifyVideo`/`classifyPost`: invalid JSON with `sAttempts >= ATTEMPT_LIMIT` -> `ready` + `summary_failed` (video section `no_transcript`, post section `post`); `weekEntries` selects `attempts`, `entries` sets `summaryFailed = attempts >= LIMIT && (no json || invalid)` and `summary: null` then |
+| Tests | `summaries.test.ts` describe "invalid stored summaries are reclaimed (OB-335)" (6 rows); `digests.test.ts` entries row + classify rows; `run-build-digest.test.ts` (exhausted invalid -> exit 0 and „nie udało się streścić”, under limit -> exit 1); `run-summarise.test.ts` describe "invalid stored summaries are reclaimed (OB-335)" (batch + single id without `--force`); `status/items.test.ts` (invalid + exhausted -> `summary_failed`); `status/dashboard.test.ts` (`counts.invalid` drops, exhausted invalid post -> `withoutVerdict`, no verdict) |
+| `plan.md` | Progress 3.1-3.5 ticked with `7bac271` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (first run) | 11 new rows red by assertion, e.g. `expected { attempts: 1, …(2) } to be undefined` (3 item failures in a row recorded), `expected -1 to be greater than or equal to 0` (verdict line absent before record=failed), `expected 'summarise: ok=3 failed=0 exhausted=0 …' to match / watch=0 skim=0 skip=2 post_watch=0 …/`, `expected undefined to be 'summarise: ok=0 failed=0 … recent_skip=0 …'` (nothing-waiting line) |
-| GREEN | `run-summarise.test.ts` 84 passed |
-| Break (a) item `end(true)` -> `end(hadPass)` | 5 rows red (incl. the lone-item row); restored |
-| Break (b) item `recordFailure` back at once in the loop | 9 rows red (3-in-a-row, pass, lone, aged, count=failed rows); restored. Meta-check: this is the OB-325 bug itself, so the rows prove the fix |
-| Break (c) window 168 h -> 240 h | 1 row red (the 8-days row); the 6-days part stays green by design; restored |
-| `git diff --stat main -- src/core/pending-failures.ts src/core/run-transcripts.ts` | empty |
+| RED (first run) | 12 new rows red by assertion, e.g. `expected [] to deeply equal [ 'v1', 'v3' ]` (invalid video not waiting), `expected { itemId: 'v1', …(8) } to be undefined` (get on invalid), `expected 1 to be +0` (build exit with exhausted invalid), `expected { kind: 'invalid', …(1) } to deeply equal { kind: 'ready', …(2) }` (classify), `expected [] to have a length of 1 but got +0` (batch did not call the summariser) |
+| GREEN | all six touched files pass; `src/core` 127 files / 2137 tests |
+| Break (a) `UNCLAIMED` -> `(1 = 1)` (no claim guard) | 1 row red: "a claimed invalid row does not wait"; restored. Meta-check: the row claims through the real `digests.claim`, so it proves the guard |
+| Break (b) `classifyVideo` ignores attempts | 4 rows red (video classify row, build exit 0 row, dashboard row, items row); restored. Only the video branch was broken; the post branch is covered by the classify-post row and the dashboard post row, not by this break |
+| `git diff` of the `run-summarise.ts` | unchanged: no production edit needed there, `summariseOne`'s `store.get` already goes through the validated `get` |
 | lint + format:check, `next typegen` + `tsc --noEmit` | OK |
-| Vitest (sandbox disabled) | 206 files / 3898 tests (baseline 3877; Phase 1 gave 3886; +12 this phase) |
+| Vitest (sandbox disabled) | 206 files / 3912 tests (baseline 3877; Phase 2 gave 3898; +14 this phase) |
 | `pnpm build` / `smoke 3100` | OK / `portal-local: ok` |
-| E2E | skipped (`Full e2e in phase gate: no`) |
+| E2E | skipped (`Full e2e in phase gate: no`); `grep tests/e2e` finds no invalid-summary dependency (3.6 stays a reviewer row) |
 
-Driver stays `tdd`: no redirect. Hooks reported nothing to fix. Deploy parsers (`deploy/**` tests) stayed green: the new words sit between ` posts_deferred=` and ` tokens=`, nothing renamed.
+Driver stays `tdd`: no redirect. Hooks reported nothing to fix.
 
 ## 4. Next command
 
-`/10x-tdd summarise-failure-visibility phase 3`
+`/10x-tdd summarise-failure-visibility phase 4`
 
 ## 5. Open
 
 - Human checklist: 2.6 item-hold rule; 5.9 `verdict-skew`; 5.10 `summarise-exhausted`; 5.11 `digest-skipped`; 5.12 three Polish sentences; 5.13 post-deploy nightly run; 5.14 first Friday after the deploy.
-- Reviewer rows: 1.5 map in `agent.ts` against research (a).
-- Phase 5 must read the new words in the wrapper (`watch= … recent_*`, `uncounted=`); an old wrapper ignores them.
-- Follow-ups to file in Phase 5: `src/core/chat/agent.ts` `AUTH_ERRORS` gap, by-id `weekEntries` suffix; the single-id save still throws (propagates) instead of printing `record=failed` (batch-only in the plan).
+- Reviewer rows: 1.5 map in `agent.ts` against research (a); 3.6 no E2E spec or seed depends on an invalid summary.
+- Phase 5 must read the new summary-line words in the wrapper (`watch= … recent_*`, `uncounted=`); an old wrapper ignores them.
+- Follow-ups to file in Phase 5: `src/core/chat/agent.ts` `AUTH_ERRORS` gap, by-id `weekEntries` suffix (still carried: needs a stored claim cause); single-id save still throws instead of `record=failed`.
+- Known risk F4 (accepted): a reclaimed invalid row has an old `waitingSince`, so environment failures while reclaiming it count at once (`counted=age`).
 
 ## 6. Autonomous decisions
 
-1. **Mixed question / gates**: none asked; TDD of everything, no inline scaffolding part.
-2. **`error=` placement**: `stopped: authentication failure error=<word> not_tried=<n>`, so `^stopped: ` and the `not_tried=` tail both still match; omitted when the outcome carries no `error` (old tests keep the old line).
-3. **Order of settled entries**: environment entries before item entries in one `settle` (two instances); order inside the journal is not parsed.
-4. **Legacy comparison helper** `legacy()` in the test instead of rewriting ~20 assertions; the new words are asserted by their own rows.
-5. **Single-id save**: not wrapped (a throw propagates as before); the plan's write-order rows are batch rows. Would change: owner wants `record=failed` for the by-id path too.
+1. **Mixed question / gates**: none asked; everything TDD'd, no inline scaffolding part.
+2. **Exhausted counters use the unclaimed filter too** (same set as the waiting lists), so a claimed invalid row is neither waiting nor exhausted; its week entry shows it through `summaryFailed`. Would change: owner wants claimed invalid rows counted in the header.
+3. **`summaries.ts` imports `validateSummary` from `digests.ts`** rather than moving it; `digests.ts` does not import `summaries.ts`, so no cycle. Would change: a later phase needs the reverse import.
+4. **Portal readers needed no code edit**: they follow `classifyVideo`/`classifyPost` and the validated `get`; Phase 3 only added the proving tests.

@@ -572,11 +572,11 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 3.1 Store rows: unclaimed invalid rows wait, claimed do not, exhausted counted, get returns undefined for invalid and non-JSON
-- [ ] 3.2 run-summarise.test.ts: batch reclaims an invalid row; summarise <id> re-summarises without --force
-- [ ] 3.3 digests rows: invalid + 3 attempts claimed as summary_failed, build exit 0; under the limit still invalid
-- [ ] 3.4 Portal readers: items stateOf summary_failed, dashboard counts.invalid excludes it, exhausted invalid post counted without verdict
-- [ ] 3.5 Deliberate breaks (claim guard, attempts in classify) red then restored, meta-check; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 3.1 Store rows: unclaimed invalid rows wait, claimed do not, exhausted counted, get returns undefined for invalid and non-JSON — 7bac271
+- [x] 3.2 run-summarise.test.ts: batch reclaims an invalid row; summarise <id> re-summarises without --force — 7bac271
+- [x] 3.3 digests rows: invalid + 3 attempts claimed as summary_failed, build exit 0; under the limit still invalid — 7bac271
+- [x] 3.4 Portal readers: items stateOf summary_failed, dashboard counts.invalid excludes it, exhausted invalid post counted without verdict — 7bac271
+- [x] 3.5 Deliberate breaks (claim guard, attempts in classify) red then restored, meta-check; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 7bac271
 
 #### Manual
 
