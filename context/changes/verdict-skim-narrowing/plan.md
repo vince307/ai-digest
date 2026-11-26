@@ -388,7 +388,7 @@ No migration. Rollback of the image restores the old prompts; summaries made wit
 
 #### Manual
 
-- [ ] 1.6 [reviewer] `tuning.md` before table: 30 ids of `ids.txt` (or each missing one named), distribution counts add up, anchors compared with the archived `tuning.md`, no third-party text beyond titles and abridged reasons, call count ≤ 33
+- [x] 1.6 [reviewer] `tuning.md` before table: 30 ids of `ids.txt` (or each missing one named), distribution counts add up, anchors compared with the archived `tuning.md`, no third-party text beyond titles and abridged reasons, call count ≤ 33 — 7fac098
 
 ### Phase 2: Narrow `skim` in both prompts, prove the shift, sweep
 
@@ -403,7 +403,7 @@ No migration. Rollback of the image restores the old prompts; summaries made wit
 
 #### Manual
 
-- [ ] 2.7 [reviewer] `tuning.md` complete: before/after per id, every moved item named with both reasons, acceptance verdict per criterion, re-tune round (if any) recorded with its sha8s, call count ≤ 90; the new prompt text is Polish with tool names in English and changes only the `verdict` bullets
+- [x] 2.7 [reviewer] `tuning.md` complete: before/after per id, every moved item named with both reasons, acceptance verdict per criterion, re-tune round (if any) recorded with its sha8s, call count ≤ 90; the new prompt text is Polish with tool names in English and changes only the `verdict` bullets — 7fac098 (re-tune round v2 `f2ebb397`/`6d868e99` by impl-review; video `watch` bullet tightened, see reviews/impl-review.md F2)
 - [ ] 2.8 [human] After the deploy: on /settings both prompts show the default (image) version active (no stored version hides the new text), and the /settings preview of 2–3 current-week items shows candidate verdicts the owner agrees with; then the W49 digest (2026-12-04) — „👀 Przejrzeć” holds only items worth opening, „⏭ Pomiń” only items to skip; closes H-001
 - [ ] 2.9 [human] Owner accepts the `skip` examples and the tie-break (research decision 2: model/benchmark impressions, release notes and quotes covered by the TL;DR go to „Pomiń” with one line) and the consequence that a `skip` video loses its TL;DR in the digest
 - [ ] 2.10 [human] PRD wording: the PRD § Business Logic sentence „„skim”, gdy przydatna jest jedna sekcja” (and `ai-digest-2-PLAN.md` § 4) now reads as „one section applicable this week beyond the TL;DR”; owner decides whether to update it through `/10x-prd` (not hand-edited)
