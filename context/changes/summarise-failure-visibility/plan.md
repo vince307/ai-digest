@@ -558,11 +558,11 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 2.1 run-summarise.test.ts: stopped streak spends nothing, item counted on pass and at natural end, environment rule R unchanged, counted=age both classes, single id
-- [ ] 2.2 Write-order rows: save throws after success gives record=failed without a failure row; settle count=failed
-- [ ] 2.3 Summary-line rows: verdict counts by kind, recent_* 168 h window video-only, - on a read fault, nothing-waiting line, auth stop error= word, usage ending kept
-- [ ] 2.4 pending-failures.ts and run-transcripts.ts unchanged
-- [ ] 2.5 Deliberate breaks (item end rule, recordFailure placement, window bound) red then restored, meta-check; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 2.1 run-summarise.test.ts: stopped streak spends nothing, item counted on pass and at natural end, environment rule R unchanged, counted=age both classes, single id — 6148e58
+- [x] 2.2 Write-order rows: save throws after success gives record=failed without a failure row; settle count=failed — 6148e58
+- [x] 2.3 Summary-line rows: verdict counts by kind, recent_* 168 h window video-only, - on a read fault, nothing-waiting line, auth stop error= word, usage ending kept — 6148e58
+- [x] 2.4 pending-failures.ts and run-transcripts.ts unchanged — 6148e58
+- [x] 2.5 Deliberate breaks (item end rule, recordFailure placement, window bound) red then restored, meta-check; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 6148e58
 
 #### Manual
 
