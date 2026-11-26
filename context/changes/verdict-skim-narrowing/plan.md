@@ -41,10 +41,13 @@ From `research.md` (commit `eaf7a00`), re-read by symbol on `feat/verdict-skim-n
   (`data/ai-digest.db` user_version 8 with WAL/SHM, `data/channels.json`, `sources.yaml`, `ids.txt`): 20 videos
   (16 published 2026-11-16..23 + anchors `ANeMTAvDlxs` watch, `RYIV5E2Xq60` skim, `XzjSx7u9mGw` and `1v7ldJiyH-Y` skip
   from the archived `tuning.md`) and 10 posts, 0 summaries. Present on 2026-11-26 (checked by this step).
-- A single-id `summarise <id>` runs the batch path on one item: a usage/rate limit prints
-  `stopped: usage or rate limit (…) not_tried=…` (exit 1), an auth failure `stopped: authentication failure …`
-  (exit 2) (`src/core/run-summarise.ts` `runSummarise`); an id with a stored summary prints it without a call, so a
-  resumed loop is idempotent.
+- A single-id `summarise <id>` does NOT run the batch path (`src/core/run-summarise.ts` `runSummarise`, the
+  `ids.length === 1` branch, verified by plan review): it prints no `summarise:` header and never a `stopped:` line.
+  On success it prints `video|post=<id> verdict=<v> model=<m> prompt=<sha8> …` on **stderr** and the summary JSON on
+  stdout (with `--force` over a stored row also `… verdict <old> → <new> prompt=<sha8>`); on a failure it prints
+  `video|post=<id> failed attempts=<n>[ class=item| class=environment] reason="…"` on stderr — a usage/rate limit or
+  an auth failure carries **no** `class=` word — and exits 2 for auth, 1 otherwise (limit included). An id with a
+  stored summary prints it without a call, so a resumed loop is idempotent.
 
 ## Desired End State
 
@@ -104,13 +107,17 @@ network, Claude; profile § 8), from the repo root, in daytime Europe/Warsaw out
 2. Root: `cp -R $S/corpus-2026-11-26 $S/root-<before|after>` (only when the root does not exist yet; an existing root is
    a resumed run and is reused).
 3. Loop, one id at a time, in `ids.txt` order (non-`#` lines):
-   `env -u ANTHROPIC_API_KEY AI_DIGEST_ROOT=$S/root-<x> pnpm run summarise <id>`, output appended to
-   `$S/root-<x>/summarise.log`. Stop the loop at once on any `stopped:` line or exit 2 (usage/rate limit, auth, 3 in a
-   row): record the line and the ids not yet done in `tuning.md`, commit nothing else, return
-   `STATUS: NEEDS_CONTINUATION` (a later agent resumes the same root; stored ids cost no call). A single item failure
-   (exit 1 without `stopped:`) is recorded and retried once at most.
-4. Header check: the first `summarise:` header of the loop shows `prompt=image/<sha8> post_prompt=image/<sha8>` equal to
-   `shasum -a 256 src/core/prompts/summarise{,-post}.md | cut -c1-8`.
+   `env -u ANTHROPIC_API_KEY AI_DIGEST_ROOT=$S/root-<x> pnpm run summarise <id> >>$S/root-<x>/summarise.log 2>&1`
+   (stderr carries the per-item line; capture both streams). Stop rule — single-id mode prints no `stopped:` line, so
+   the loop decides itself after every id: stop at once on exit 2 (auth, unusable id, database) or on an exit-1
+   `failed` line with no `class=` word (usage/rate limit), and after 3 failing ids in a row; record the line and the
+   ids not yet done in `tuning.md`, commit nothing else, return `STATUS: NEEDS_CONTINUATION` (a later agent resumes
+   the same root; stored ids cost no call). A single item failure (exit 1 with `class=item` or `class=environment`) is
+   recorded and retried once at most. Never a retry or wait on a limit (AGENTS.md § Claude Agent SDK).
+4. Prompt check (no `summarise:` header exists in single-id mode): `test ! -e $S/root-<x>/data/settings.db` before
+   the loop (no stored prompt, so `effectiveSummariseConfig` runs the image file), and every per-item success line's
+   `prompt=<sha8>` plus the read-out's `substr(prompt_sha256,1,8)` equal
+   `shasum -a 256 src/core/prompts/summarise.md` (videos) / `summarise-post.md` (posts) `| cut -c1-8`.
 5. Read-out: `sqlite3 -readonly $S/root-<x>/data/ai-digest.db "select i.id, i.kind, i.title, s.verdict, substr(s.prompt_sha256,1,8), json_extract(s.json,'$.verdict_reason') from summaries s join items i on i.id = s.item_id order by i.kind, i.id;"`
    and `env -u ANTHROPIC_API_KEY AI_DIGEST_ROOT=$S/root-<x> pnpm run usage` (calls, tokens, API-price estimate).
 
@@ -142,8 +149,8 @@ Full e2e in phase gate: no
 **Intent**: Measure today's distribution on the frozen set, including the anchors' sampling noise against the archived
 `tuning.md`.
 
-**Contract**: Critical Implementation Details steps 1–5 with `<x>` = `before`; headers show
-`prompt=image/e3fad1a8 post_prompt=image/e3536bfd`.
+**Contract**: Critical Implementation Details steps 1–5 with `<x>` = `before`; per-item lines and stored rows show
+`e3fad1a8` (videos) / `e3536bfd` (posts), no `settings.db` in the root.
 
 #### 2. Tuning record
 
@@ -164,7 +171,7 @@ already have `skim` ≤ 8, the record says so and Phase 2's video bound becomes 
 
 - Corpus check (step 1) prints `ok` and `0` before the run; after it, `root-before` has 30 `summaries` rows (or the
   `NEEDS_CONTINUATION` record), `summary_failures` empty or each failure named in `tuning.md`
-- Every `summarise:` header of the loop shows `prompt=image/e3fad1a8 post_prompt=image/e3536bfd`; `usage:` lines total ≤ 33 calls
+- No `data/settings.db` in `root-before`; every per-item line and stored `prompt_sha256` shows `e3fad1a8` (videos) / `e3536bfd` (posts); `usage:` lines total ≤ 33 calls
 - `data/ai-digest.db` mtime equal before and after; `git status --porcelain data/` empty; `grep -c '<transcript>\|<post>' context/changes/verdict-skim-narrowing/tuning.md` = 0
 - Deliberate break: `ANTHROPIC_API_KEY=x AI_DIGEST_ROOT=$S/root-before pnpm run summarise TWoS5Nmyoc8` (literal path) → exit 2, the value `x` not printed, `summaries` count of `root-before` unchanged; restored by simply not setting it. Meta-check: proves the subscription-only refusal writes nothing before a call — not the verdict logic
 - Gate: lint, typecheck, Vitest = baseline 206 files / 3875 tests + 0 (sandbox disabled), build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`)
@@ -236,9 +243,10 @@ line of the `skim` bullet mentions `` `verdict_reason` ``. Existing rows unchang
 **Intent**: Prove the shift on the same ids and name every move.
 
 **Contract**: Critical Implementation Details steps 1–5 with `<x>` = `after`, run after the prompt edits are saved
-(headers show the new sha8s). The record gains: after table, both distributions side by side, a „moved” list (id,
+(per-item lines and stored rows show the new sha8s). The record gains: after table, both distributions side by side, a „moved” list (id,
 title, before → after, both reasons abridged), the acceptance verdict per criterion below, call count and cost of both
-runs. Re-tune (at most once): edit the prompts again, `summarise <id> --force` for all 30 ids on `root-after`, record
+runs. Re-tune (at most once): first write the version-1 after table into `tuning.md` from the step-5 read-out (`--force`
+overwrites the rows), then edit the prompts again, `summarise <id> --force` for all 30 ids on `root-after`, record
 the second version's sha8s and table. If the criteria are still unmet after it: when the hard guards (no
 `watch`→`skip`, anchors, schema, `skim` names its part) hold and the video `skim` count fell to at most half of before,
 keep that version and record the shortfall for row 2.8; otherwise revert both prompt files to HEAD, keep the record,
@@ -254,7 +262,10 @@ and end the phase `BLOCKED` with a `QUESTION:` line in handoff §5.
 summary under `skim` — Trigger: an invalid summary in a built digest, or the next edit of `render.ts`; (2) re-grade the
 week's stored verdicts with the new prompt — Trigger: the owner asks for it after row 2.8; (3) archived follow-up #6 of
 `2026-11-10-video-verdict-summary` (re-run the tuning set on a model bump) now has this corpus procedure — Trigger:
-next `SUMMARY_MODEL` or SDK bump. Sweep: `grep -rn 'gdy przydatna jest jedna' src` empty; `AGENTS.md` carries no rule
+next `SUMMARY_MODEL` or SDK bump. Carried line (plan review F4): `2026-11-10-video-verdict-summary` #8
+(prompt-input hardening) — its trigger „the next edit of `src/core/summarise/`” fires on the `input.test.ts` edit,
+but the item is `input.ts`/`summaries.ts` hardening, not verdict wording; stays open (as carried in
+`2026-11-11-observability-fixes` and `2026-11-17-usage-metering`). Sweep: `grep -rn 'gdy przydatna jest jedna' src` empty; `AGENTS.md` carries no rule
 text (its `summarise` entry says „watch/skim/skip verdict” — still true); no duplicated prompt loader or test helper
 added; `tuning.md` and the plan agree on the numbers.
 
@@ -264,7 +275,7 @@ added; `tuning.md` and the plan agree on the numbers.
 
 - Guard rows: `node_modules/.bin/vitest run src/core/summarise/input.test.ts` green with +2 tests; the hash consumers `src/core/settings/{defaults,effective,operations}.test.ts` and `src/app/settings/settings-props.test.ts` green unchanged
 - Deliberate break: delete the tie-break sentence from `summarise-post.md` → the new post guard row red; restore → green. Meta-check: proves the test pins the text, not that the model obeys it (that is criterion 2.3)
-- After run: every `summarise:` header on `root-after` shows `prompt=image/<sha8 of the new summarise.md> post_prompt=image/<sha8 of the new summarise-post.md>`; 30 `summaries` rows, 0 unexplained `summary_failures`; `usage:` lines of both roots total ≤ 90 calls; `data/ai-digest.db` mtime unchanged; no `<transcript>`/`<post>` in `tuning.md`
+- After run: no `data/settings.db` in `root-after`; every per-item line and stored `prompt_sha256` on `root-after` shows the sha8 of the new `summarise.md` (videos) / `summarise-post.md` (posts); 30 `summaries` rows, 0 unexplained `summary_failures`; `usage:` lines of both roots total ≤ 90 calls; `data/ai-digest.db` mtime unchanged; no `<transcript>`/`<post>` in `tuning.md`
 - Acceptance on the 20 videos (from `tuning.md`): `skim` ≤ 8 and `skip` ≥ 8 (or the Phase 1 alternative bound); no `watch`→`skip`; `ANeMTAvDlxs` stays `watch`, `XzjSx7u9mGw` and `1v7ldJiyH-Y` stay `skip`; every `skim` `verdict_reason` carries a `mm:ss` timestamp; on the 10 posts ≥ 3 `skip`, not all `skim`, no `watch`→`skip`
 - Seam sweep greps: `grep -rn 'gdy przydatna jest jedna' src` empty; `git diff --stat main -- Dockerfile .dockerignore src/core/summarise/schema.ts src/core/db/migrations` empty
 - Gate: lint, typecheck, Vitest = baseline 206 files / 3875 tests + 0 files / +2 tests (sandbox disabled), build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`)
@@ -327,6 +338,11 @@ No migration. Rollback of the image restores the old prompts; summaries made wit
 - Over-narrowing: genuinely useful one-section items may fall to `skip`; the hard guard catches only `watch`→`skip`, the
   owner's preview judges the rest.
 - A prompt saved on /settings before the deploy keeps winning (`effectiveSummariseConfig`); row 2.8 checks it.
+- Phase 2 is the heavy phase (prompt edits, ≤ 30 after calls, ≤ 30 re-tune calls, guard tests, gate, follow-ups);
+  at ~300k context its agent writes the handoff after the after-run read-out and returns `NEEDS_CONTINUATION` — the
+  roots in the scratchpad make the rest resumable (plan review F6).
+- `git status --porcelain data/` is always empty because `data/` is gitignored; the mtime comparison is the real data
+  guard (plan review F5).
 - The scratchpad can be cleared between phases; Phase 2 re-checks the corpus and rebuilds it per research § 3 (a rebuilt
   corpus changes nothing about the ids but makes the before run stale — then Phase 2 reruns the before loop on the
   rebuilt corpus first, inside the 90-call cap, or records why it cannot).
@@ -365,7 +381,7 @@ No migration. Rollback of the image restores the old prompts; summaries made wit
 #### Automated
 
 - [ ] 1.1 Corpus check prints `ok` and `0` before the run; after it, `root-before` has 30 `summaries` rows (or the `NEEDS_CONTINUATION` record), `summary_failures` empty or each failure named in `tuning.md`
-- [ ] 1.2 Every `summarise:` header of the loop shows `prompt=image/e3fad1a8 post_prompt=image/e3536bfd`; `usage:` lines total ≤ 33 calls
+- [ ] 1.2 No `data/settings.db` in `root-before`; every per-item line and stored `prompt_sha256` shows `e3fad1a8` (videos) / `e3536bfd` (posts); `usage:` lines total ≤ 33 calls
 - [ ] 1.3 `data/ai-digest.db` mtime equal before and after; `git status --porcelain data/` empty; no `<transcript>`/`<post>` in `tuning.md`
 - [ ] 1.4 Deliberate break: `ANTHROPIC_API_KEY=x` summarise on `root-before` → exit 2, value not printed, `summaries` count unchanged; meta-check recorded
 - [ ] 1.5 Gate: lint, typecheck, Vitest = baseline 206 files / 3875 tests + 0, build, smoke 3100; E2E skipped
@@ -380,7 +396,7 @@ No migration. Rollback of the image restores the old prompts; summaries made wit
 
 - [ ] 2.1 Guard rows: `input.test.ts` green with +2 tests; hash consumers green unchanged
 - [ ] 2.2 Deliberate break: tie-break sentence deleted from `summarise-post.md` → post guard row red; restored → green; meta-check recorded
-- [ ] 2.3 After run: headers show the new sha8s; 30 `summaries` rows, 0 unexplained `summary_failures`; both roots ≤ 90 calls; `data/ai-digest.db` mtime unchanged; no `<transcript>`/`<post>` in `tuning.md`
+- [ ] 2.3 After run: no `settings.db` in `root-after`; per-item lines and stored rows show the new sha8s; 30 `summaries` rows, 0 unexplained `summary_failures`; both roots ≤ 90 calls; `data/ai-digest.db` mtime unchanged; no `<transcript>`/`<post>` in `tuning.md`
 - [ ] 2.4 Acceptance on 20 videos and 10 posts met per `tuning.md` (skim ≤ 8, skip ≥ 8 or the Phase 1 alternative bound; no watch→skip; anchors kept; every skim reason has `mm:ss`; posts ≥ 3 skip)
 - [ ] 2.5 Seam sweep greps: old rule text gone from `src`; `Dockerfile`, `.dockerignore`, `schema.ts`, migrations unchanged
 - [ ] 2.6 Gate: lint, typecheck, Vitest = baseline 206 files / 3875 tests + 0 files / +2 tests, build, smoke 3100; E2E skipped
