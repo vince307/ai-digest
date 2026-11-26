@@ -2,6 +2,7 @@ import type { Db } from "./open";
 import type { Summary } from "../summarise/schema";
 import { sanitizeDetail } from "../transcripts/types";
 import { ATTEMPT_LIMIT } from "./attempts";
+import { validateSummary } from "./digests";
 
 export interface SummaryRow {
   itemId: string;
@@ -62,6 +63,13 @@ interface RawSummary {
   createdAt: string;
 }
 
+type RawCandidate = SummaryCandidate & { json: string | null };
+
+/** No stored summary, or one that fails the schema: the item still needs a summary. */
+const needsSummary = (r: { json: string | null }) => r.json == null || !validateSummary(r.json).ok;
+const candidates = (rows: RawCandidate[]): SummaryCandidate[] =>
+  rows.filter(needsSummary).map(({ id, title, publishedAt, waitingSince }) => ({ id, title, publishedAt, waitingSince }));
+
 export function createSummaryStore(db: Db): SummaryStore {
   const upsert = db.prepare(
     `INSERT INTO summaries
@@ -83,13 +91,15 @@ export function createSummaryStore(db: Db): SummaryStore {
   const failure = db.prepare(
     `SELECT attempts, last_attempt_at AS lastAttemptAt, reason FROM summary_failures WHERE item_id = ?`,
   );
+  // A row with no summary, or one that no built week holds (it may be unreadable: the caller keeps only those that fail the schema).
+  const UNCLAIMED = `(s.item_id IS NULL OR NOT EXISTS (SELECT 1 FROM digest_items d WHERE d.item_id = i.id))`;
   const exhausted = db.prepare(
-    `SELECT count(*) AS n
+    `SELECT s.json AS json
      FROM items i
      JOIN transcripts t ON t.item_id = i.id AND t.status = 'ok'
      JOIN summary_failures f ON f.item_id = i.id
      LEFT JOIN summaries s ON s.item_id = i.id
-     WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND s.item_id IS NULL AND f.attempts >= ?`,
+     WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND ${UNCLAIMED} AND f.attempts >= ?`,
   );
   const get = db.prepare(
     `SELECT item_id AS itemId, json, model, prompt_sha256 AS promptSha256, input_chars AS inputChars,
@@ -97,32 +107,32 @@ export function createSummaryStore(db: Db): SummaryStore {
      FROM summaries WHERE item_id = ?`,
   );
   const waiting = db.prepare(
-    `SELECT i.id, i.title, i.published_at AS publishedAt, t.last_attempt_at AS waitingSince
+    `SELECT i.id, i.title, i.published_at AS publishedAt, t.last_attempt_at AS waitingSince, s.json AS json
      FROM items i
      JOIN transcripts t ON t.item_id = i.id AND t.status = 'ok'
      LEFT JOIN summaries s ON s.item_id = i.id
      LEFT JOIN summary_failures f ON f.item_id = i.id
-     WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND s.item_id IS NULL
+     WHERE i.kind = 'video' AND i.filter_status = 'accepted' AND ${UNCLAIMED}
        AND COALESCE(f.attempts, 0) < ?
      ORDER BY COALESCE(f.attempts, 0), i.published_at, i.id`,
   );
   const waitingPosts = db.prepare(
-    `SELECT i.id, i.title, i.published_at AS publishedAt, p.fetched_at AS waitingSince
+    `SELECT i.id, i.title, i.published_at AS publishedAt, p.fetched_at AS waitingSince, s.json AS json
      FROM items i
      JOIN post_texts p ON p.item_id = i.id
      LEFT JOIN summaries s ON s.item_id = i.id
      LEFT JOIN summary_failures f ON f.item_id = i.id
-     WHERE i.kind = 'post' AND i.filter_status = 'accepted' AND s.item_id IS NULL
+     WHERE i.kind = 'post' AND i.filter_status = 'accepted' AND ${UNCLAIMED}
        AND COALESCE(f.attempts, 0) < ?
      ORDER BY COALESCE(f.attempts, 0), i.published_at, i.id`,
   );
   const postsExhausted = db.prepare(
-    `SELECT count(*) AS n
+    `SELECT s.json AS json
      FROM items i
      JOIN post_texts p ON p.item_id = i.id
      JOIN summary_failures f ON f.item_id = i.id
      LEFT JOIN summaries s ON s.item_id = i.id
-     WHERE i.kind = 'post' AND i.filter_status = 'accepted' AND s.item_id IS NULL AND f.attempts >= ?`,
+     WHERE i.kind = 'post' AND i.filter_status = 'accepted' AND ${UNCLAIMED} AND f.attempts >= ?`,
   );
   const postText = db.prepare(`SELECT text, complete FROM post_texts WHERE item_id = ?`);
   const noTranscript = db.prepare(
@@ -166,13 +176,16 @@ export function createSummaryStore(db: Db): SummaryStore {
       (recordFailure.get({ itemId, at, reason: sanitizeDetail(reason, 500) }) as { attempts: number }).attempts,
     failure: (itemId) =>
       failure.get(itemId) as { attempts: number; lastAttemptAt: string; reason: string } | undefined,
-    countExhausted: () => (exhausted.get(ATTEMPT_LIMIT) as { n: number }).n,
+    countExhausted: () => (exhausted.all(ATTEMPT_LIMIT) as { json: string | null }[]).filter(needsSummary).length,
     get: (itemId) => {
       const r = get.get(itemId) as RawSummary | undefined;
       if (!r) return undefined;
+      // An unreadable row reads as no summary: the single-id path re-summarises it, `previous` skips it.
+      const v = validateSummary(r.json);
+      if (!v.ok) return undefined;
       return {
         itemId: r.itemId,
-        summary: JSON.parse(r.json) as Summary,
+        summary: v.summary,
         model: r.model,
         promptSha256: r.promptSha256,
         inputChars: r.inputChars,
@@ -182,9 +195,9 @@ export function createSummaryStore(db: Db): SummaryStore {
         createdAt: r.createdAt,
       };
     },
-    waitingForSummary: () => waiting.all(ATTEMPT_LIMIT) as SummaryCandidate[],
-    waitingPosts: () => waitingPosts.all(ATTEMPT_LIMIT) as SummaryCandidate[],
-    countPostsExhausted: () => (postsExhausted.get(ATTEMPT_LIMIT) as { n: number }).n,
+    waitingForSummary: () => candidates(waiting.all(ATTEMPT_LIMIT) as RawCandidate[]),
+    waitingPosts: () => candidates(waitingPosts.all(ATTEMPT_LIMIT) as RawCandidate[]),
+    countPostsExhausted: () => (postsExhausted.all(ATTEMPT_LIMIT) as { json: string | null }[]).filter(needsSummary).length,
     countNoTranscript: () => (noTranscript.get() as { n: number }).n,
     recentVideoVerdicts: (sinceIso) => {
       const counts = { watch: 0, skim: 0, skip: 0 };

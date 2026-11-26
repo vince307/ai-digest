@@ -1136,3 +1136,34 @@ describe("the summary line says what the night decided (OB-316, OB-332)", () => 
     expect(out.at(-1)).toMatch(/^summarise: ok=0 failed=1 .* usage=ok$/);
   });
 });
+
+describe("invalid stored summaries are reclaimed (OB-335)", () => {
+  const corruptVideo = (n: number) =>
+    withDb((db) =>
+      db
+        .prepare(
+          `INSERT OR REPLACE INTO summaries (item_id, verdict, json, model, prompt_sha256, input_chars, trimmed, created_at)
+           VALUES (?, 'watch', '{"nope":1}', 'm', 'h', 1, 0, '2026-11-09T00:00:00Z')`,
+        )
+        .run(V(n)),
+    );
+
+  it("a batch re-summarises an unclaimed invalid row and stores the new verdict", async () => {
+    addVideo(1);
+    corruptVideo(1);
+    answers = [{ ...OK, summary: { ...SUMMARY, verdict: "skim" } }];
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(messages).toHaveLength(1);
+    expect(stored(1)).toMatchObject({ summary: { verdict: "skim" } });
+    expect(out[0]).toContain("1 videos waiting");
+  });
+
+  it("summarise <id> on an invalid row calls the summariser without --force", async () => {
+    addVideo(1);
+    corruptVideo(1);
+    expect(await runSummarise(deps(), [V(1)])).toBe(0);
+    expect(messages).toHaveLength(1);
+    expect(stored(1)).toMatchObject({ summary: SUMMARY });
+    expect(JSON.parse(out.join("\n"))).toEqual(SUMMARY);
+  });
+});

@@ -135,7 +135,11 @@ export function classifyVideo(r: VideoStateRow): ItemClass {
   if (r.filterStatus === "pending") return { kind: "held", reason: "pending" };
   if (r.json != null) {
     const v = validateSummary(r.json);
-    return v.ok ? { kind: "ready", section: "summary", cause: "summary" } : { kind: "invalid", reason: v.reason };
+    if (v.ok) return { kind: "ready", section: "summary", cause: "summary" };
+    // Retries spent: listed once as a failed summary instead of blocking every build.
+    return (r.sAttempts ?? 0) >= ATTEMPT_LIMIT
+      ? { kind: "ready", section: "no_transcript", cause: "summary_failed" }
+      : { kind: "invalid", reason: v.reason };
   }
   if (r.tStatus === "unavailable" || r.tStatus === "age_restricted") {
     return { kind: "ready", section: "no_transcript", cause: "transcript" };
@@ -162,7 +166,10 @@ export function classifyVideo(r: VideoStateRow): ItemClass {
 export function classifyPost(r: PostStateRow): ItemClass {
   if (r.json != null) {
     const v = validateSummary(r.json);
-    return v.ok ? { kind: "ready", section: "post", cause: "summary" } : { kind: "invalid", reason: v.reason };
+    if (v.ok) return { kind: "ready", section: "post", cause: "summary" };
+    return (r.sAttempts ?? 0) >= ATTEMPT_LIMIT
+      ? { kind: "ready", section: "post", cause: "summary_failed" }
+      : { kind: "invalid", reason: v.reason };
   }
   if (r.hasText == null) return { kind: "held", reason: "no_row" };
   if ((r.sAttempts ?? 0) >= ATTEMPT_LIMIT) return { kind: "ready", section: "post", cause: "summary_failed" };
@@ -201,7 +208,7 @@ export function createDigestStore(db: Db): DigestStore {
   const weekEntries = db.prepare(
     `SELECT i.id, i.title, i.url, i.published_at AS publishedAt, i.duration_sec AS durationSec,
             i.source_id AS sourceId, d.section, s.verdict, s.json, p.complete AS textComplete,
-            (s.item_id IS NULL AND f.attempts >= ?) AS summaryFailed
+            COALESCE(f.attempts, 0) AS attempts
      FROM digest_items d
      JOIN items i ON i.id = d.item_id
      LEFT JOIN post_texts p ON p.item_id = i.id
@@ -256,17 +263,22 @@ export function createDigestStore(db: Db): DigestStore {
       for (const it of items) insertClaim.run(it.id, week, it.section, at);
     },
     entries(week) {
-      return (weekEntries.all(ATTEMPT_LIMIT, week) as (Omit<DigestEntry, "summary" | "verdict" | "summaryFailed"> & {
+      return (weekEntries.all(week) as (Omit<DigestEntry, "summary" | "verdict" | "summaryFailed"> & {
         verdict: Verdict | null;
         json: string | null;
-        summaryFailed: number;
+        attempts: number;
         textComplete: number | null;
-      })[]).map(({ json, summaryFailed, textComplete, ...rest }) => ({
-        ...rest,
-        summary: json == null ? null : validateSummary(json),
-        summaryFailed: summaryFailed === 1,
-        textComplete: textComplete == null ? null : textComplete === 1,
-      }));
+      })[]).map(({ json, attempts, textComplete, ...rest }) => {
+        const validated = json == null ? null : validateSummary(json);
+        // Exhausted and still without a readable summary: a failed summary, whatever the row holds.
+        const summaryFailed = attempts >= ATTEMPT_LIMIT && (validated == null || !validated.ok);
+        return {
+          ...rest,
+          summary: summaryFailed ? null : validated,
+          summaryFailed,
+          textComplete: textComplete == null ? null : textComplete === 1,
+        };
+      });
     },
     previousBuiltAt: (week) => (previousBuilt.get(week) as { built_at: string | null }).built_at,
     latest: () => selectLatest.get() as (DigestRow & { builtAt: string }) | undefined,

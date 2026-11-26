@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createDigestStore } from "./digests";
 import { createItemStore, type NewItem } from "./items";
 import { openDatabase, type Db } from "./open";
 import { createSummaryStore, type SummaryRow, type SummaryStore } from "./summaries";
@@ -319,5 +320,93 @@ describe("findInput for a post", () => {
     addPost("post-none", {}, null);
     expect(store.findInput("post-old")).toEqual({ reason: "not_accepted_video" });
     expect(store.findInput("post-none")).toEqual({ reason: "no_ok_transcript", transcriptStatus: "none" });
+  });
+});
+
+describe("invalid stored summaries are reclaimed (OB-335)", () => {
+  const T = "2026-11-10T00:00:00Z";
+  const rawJson = (id: string, json: string) =>
+    db
+      .prepare(
+        `INSERT OR REPLACE INTO summaries (item_id, verdict, json, model, prompt_sha256, input_chars, trimmed, created_at)
+         VALUES (?, 'watch', ?, 'm', 'h', 1, 0, '2026-11-10T01:00:00Z')`,
+      )
+      .run(id, json);
+  const claim = (id: string, section: "summary" | "post" = "summary") => {
+    const digests = createDigestStore(db);
+    const now = new Date("2026-11-13T05:00:00Z");
+    digests.saveDigest("2026-W46", "digest/2026-W46.md", now);
+    digests.claim("2026-W46", [{ id, section }], now);
+  };
+
+  it("an unclaimed invalid video waits like a missing summary; a valid one does not", () => {
+    addTranscript("v1", "ok");
+    rawJson("v1", '{"bad":1}');
+    addItem({ id: "v2" });
+    addTranscript("v2", "ok");
+    store.save(row("v2"));
+    addItem({ id: "v3" });
+    addTranscript("v3", "ok");
+    rawJson("v3", "{broken");
+    expect(store.waitingForSummary().map((c) => c.id)).toEqual(["v1", "v3"]);
+  });
+
+  it("an unclaimed invalid post waits", () => {
+    addPost("post-1");
+    rawJson("post-1", '{"bad":1}');
+    expect(store.waitingPosts().map((c) => c.id)).toEqual(["post-1"]);
+  });
+
+  it("a claimed invalid row does not wait (it belongs to a built week)", () => {
+    addTranscript("v1", "ok");
+    rawJson("v1", '{"bad":1}');
+    claim("v1");
+    expect(store.waitingForSummary()).toEqual([]);
+    addPost("post-1");
+    rawJson("post-1", "{broken");
+    claim("post-1", "post");
+    expect(store.waitingPosts()).toEqual([]);
+  });
+
+  it("an invalid row at 3 failures no longer waits and is counted as exhausted", () => {
+    addTranscript("v1", "ok");
+    rawJson("v1", '{"bad":1}');
+    addPost("post-1");
+    rawJson("post-1", '{"bad":1}');
+    for (let i = 0; i < 2; i++) store.recordFailure("v1", "r", T);
+    expect(store.waitingForSummary().map((c) => c.id)).toEqual(["v1"]);
+    expect(store.countExhausted()).toBe(0);
+    store.recordFailure("v1", "r", T);
+    for (let i = 0; i < 3; i++) store.recordFailure("post-1", "r", T);
+    expect(store.waitingForSummary()).toEqual([]);
+    expect(store.waitingPosts()).toEqual([]);
+    expect(store.countExhausted()).toBe(1);
+    expect(store.countPostsExhausted()).toBe(1);
+  });
+
+  it("a valid row at 3 failures is not counted as exhausted", () => {
+    addTranscript("v1", "ok");
+    store.save(row("v1"));
+    for (let i = 0; i < 3; i++) store.recordFailure("v1", "r", T);
+    expect(store.countExhausted()).toBe(0);
+  });
+
+  it("get answers undefined for an invalid and for a non-JSON row, the row for a valid one", () => {
+    rawJson("v1", '{"bad":1}');
+    expect(store.get("v1")).toBeUndefined();
+    rawJson("v1", "{broken");
+    expect(store.get("v1")).toBeUndefined();
+    store.save(row("v1"));
+    expect(store.get("v1")).toEqual(row("v1"));
+  });
+
+  it("a save over an invalid row replaces it and clears the failure", () => {
+    addTranscript("v1", "ok");
+    rawJson("v1", '{"bad":1}');
+    store.recordFailure("v1", "r", T);
+    store.save(row("v1"));
+    expect(store.waitingForSummary()).toEqual([]);
+    expect(store.failure("v1")).toBeUndefined();
+    expect(store.get("v1")?.summary.verdict).toBe("watch");
   });
 });

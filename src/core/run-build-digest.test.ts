@@ -349,6 +349,33 @@ describe("containment and failures", () => {
     expect(read("2026-W47")).toContain("Film 2");
   });
 
+  it("an invalid summary whose retries are spent is claimed as a failed summary and the build exits 0 (OB-335)", () => {
+    ready(1);
+    ready(2);
+    corrupt(2);
+    withDb((db) => {
+      for (let i = 0; i < 3; i++) createSummaryStore(db).recordFailure(V(2), "r", "2026-11-12T00:00:00Z");
+    });
+    const r = build(W46);
+    expect(r.code).toBe(0);
+    expect(read("2026-W46")).toContain("Film 2");
+    expect(read("2026-W46")).toContain("nie udało się streścić");
+    expect(r.err.some((l) => l.includes("skipped reason="))).toBe(false);
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(2);
+  });
+
+  it("an invalid summary under the limit still skips and exits 1 (OB-335)", () => {
+    ready(1);
+    ready(2);
+    corrupt(2);
+    withDb((db) => {
+      for (let i = 0; i < 2; i++) createSummaryStore(db).recordFailure(V(2), "r", "2026-11-12T00:00:00Z");
+    });
+    const r = build(W46);
+    expect(r.code).toBe(1);
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(1);
+  });
+
   it("a missing channels.json gives raw-id labels and exit 0", () => {
     ready(1);
     const r = build(W46, { channels: () => new Map() });

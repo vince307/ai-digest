@@ -4,6 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { classifyPost, classifyVideo, validateSummary } from "../db/digests";
+import { createSummaryStore } from "../db/summaries";
 import { createItemBrowseStore } from "../db/item-browse";
 import { clearReadOnlyHandles, readOnlyHandle } from "../db/read-only";
 import { resetPortalLog } from "../portal/log";
@@ -292,6 +293,12 @@ describe("readItem", () => {
     expect(item(IDS.failed)).toMatchObject({ state: "summary_failed", summary: null, failureReason: "model said no" });
     expect(item(IDS.invalid)).toMatchObject({ state: "invalid", verdict: "none", summary: null });
     expect(item(IDS.invalid).invalidReason).toMatch(/schema/);
+  });
+
+  it("an invalid summary whose retries are spent is a failed summary, not an unreadable one (OB-335)", () => {
+    for (let i = 0; i < 3; i++) createSummaryStore(s.db).recordFailure(IDS.invalid, "model said no", "2026-11-10T02:00:00Z");
+    expect(item(IDS.invalid)).toMatchObject({ state: "summary_failed", verdict: "none", summary: null, failureReason: "model said no" });
+    expect(list().rows.find((r) => r.id === IDS.invalid)).toMatchObject({ state: "summary_failed", verdict: "none" });
   });
 
   it("is not_found for a non-accepted, an unknown and a malformed id", () => {
