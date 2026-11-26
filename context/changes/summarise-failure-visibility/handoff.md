@@ -1,63 +1,60 @@
 # Handoff — `summarise-failure-visibility` (slice fix:summarise-failure-visibility)
 
-Written by the `/10x-tdd` Phase 5 step: wrapper reasons, alarm mail sentences, seam rows, docs and the seam sweep, committed as `a1a24f3`. All code phases are done; `/10x-impl-review` is next.
+Written by the `/10x-impl-review` step over all five phases: verdict APPROVED, two warnings found and fixed (`94de9ea`, `472e50a`), full gate incl. E2E and the image smoke green on the final tree. Next is archive, then ship — and ship stops at an OPEN PR (owner: no merge, no deploy before the Friday 2026-11-27 send); `deploy/` changed, so `DEPLOY_CMD` (with the reinstall) runs only on the owner's word.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/summarise-failure-visibility`, cut from `main` at `b2d50f7` |
-| Commits | docs steps, `f356dd5` P1, `6148e58` P2, `7bac271` P3, `16d2a5b` P4, `a1a24f3` P5 (+ sha/handoff docs commit) |
+| Commits | docs steps, `f356dd5` P1, `6148e58` P2, `7bac271` P3, `16d2a5b` P4, `a1a24f3` P5, review fixes `94de9ea`, `472e50a`, + this docs commit |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `plan_reviewed` (unchanged by this step) |
-| Progress rows remaining | 13 (all [reviewer]/[human]); 5.1-5.5 ticked |
+| `change.md` status | `impl_reviewed` |
+| Progress rows remaining | 8: 5.8 `[reviewer] (CI at ship)`, and `[human]` 2.6, 5.9–5.14 |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/systemd/ai-digest-run.sh` | `VERDICT_SKEW_MIN=8`, `summarise_alerts` (before the rc gate, beside `settings_alerts`): `verdict-skew` from the summary line's `recent_*`, `summarise-exhausted` from the summary line's `exhausted=`; `friday_alerts build-digest` → `check_fail digest-skipped`; both daily reasons added to `only_advisory_reasons` |
-| `deploy/engine-line-fixtures.ts` | `SUMMARISE_VERDICT_WINDOW_ERE`, `SUMMARISE_EXHAUSTED_ERE`, `BUILD_SKIPPED_ERE`; fixture `reason` union widened |
-| `src/core/run-notify-failure.ts` | `ADVISORY_REASONS` + sentences for `verdict-skew` (mentions the planned one-pick rule), `summarise-exhausted`; Friday sentence `digest-skipped` (all DESIGN-GAP-marked) |
-| Tests | `deploy/systemd/ai-digest-run.test.ts` describe "summarise-failure-visibility reasons" (harness, ERE verbatim, advisory set); `run-notify-failure.test.ts` (two new `it`); `run-summarise.test.ts` and `run-build-digest.test.ts` describe "wrapper seam" (engine lines match the EREs, F2) |
-| Docs | `deploy/README.md` § 7 policy paragraph and stamp list; `AGENTS.md` advisory/Friday text; `follow-ups/review-fixes.md` (new, 4 open, 4 closed with evidence) |
+| `context/changes/summarise-failure-visibility/reviews/impl-review.md` | the review report (`Reviewed phases: 1, 2, 3, 4, 5`, APPROVED, F1–F5 with decisions, risks a–f judged) |
+| `src/core/summarise/agent.ts` (+ `agent.test.ts`) | F1: invalid-output path and message through `oneLine` (zod quotes enum options) |
+| `src/core/run-summarise.ts` (+ `run-summarise.test.ts`) | F2: single-id `commit` guarded: `record=failed | <cause>` on stderr, exit 1 |
+| `AGENTS.md` | summarise `<id>` text: re-summarises an unreadable stored row; save failure words |
+| `context/changes/summarise-failure-visibility/follow-ups/review-fixes.md` | old item 3 (single-id save) closed with evidence, zod-quote fix noted; 3 open |
+| `context/changes/summarise-failure-visibility/plan.md` | Progress 1.5, 3.6, 4.4, 5.6, 5.7 ticked with evidence |
+| `context/changes/summarise-failure-visibility/change.md` | status `impl_reviewed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| RED (first run) | 7 wrapper/notify rows red by assertion, e.g. `expected 'run: mode=daily alert=no' to be 'run: mode=daily alert=yes reasons=ver…'`, `expected '' to be 'digest-skipped'`, `expected [ Array(8) ] to include 'verdict-skew'`, `expected '#!/usr/bin/env bash…' to contain '^summarise: ok=[0-9]+ .* recent_watch…'` |
-| GREEN | 4 files: 625 tests pass; engine seam rows green at once (the engine lines of P2/P4 already match the new EREs) |
-| Break (a) skew check after the rc gate | 1 row red (exit-0 row); restored. Meta: proves bash placement, not the TS fixture |
-| Break (b) exhausted ERE without `ok=… failed=` | 2 rows red (header `exhausted=40` row, verbatim row); restored. First attempt with BSD `sed -i` was a no-op and stayed green: redone with python |
-| Break (c) `summarise-exhausted` out of `only_advisory_reasons` | 2 rows red (exit/stamp row, advisory-set seam); restored (`cmp` with backup) |
-| Seam sweep greps | `grep -rn "status >= 500" src/core/summarise` empty; `git diff --stat main -- pending-failures.ts run-transcripts.ts Dockerfile .dockerignore` empty; no second copy of the word map; comments in `pending-failures.ts` (header is about environment failures, still true for transcripts; the second instance lives in `run-summarise.ts`), `agent.ts`, `summaries.ts`, wrapper header checked |
-| `bash -n`, shellcheck (AGENTS.md command) | OK / exit 0 |
-| `install-ops.test.sh` | `ALL PASSED` |
+| F1 red first | `expected 'invalid structured output at verdict: Invalid option: expected one of "watch"|"skim"|"skip" issues=1' not to contain '"'`; green after the fix |
+| F2 red first | single-id row threw `Error: disk I/O error` out of `runSummarise`; green after the fix (meta: the row uses the same `faultyDb` save fault as the batch OB-327 row, so it proves the guard, not a fixture) |
 | lint + format:check, typegen + tsc | OK |
-| Vitest (sandbox disabled) | 206 files / 3936 tests (baseline 3877; P4 left 3918; +18 this phase) |
-| `pnpm build` / `smoke 3100` | OK / `portal-local: ok` (no server on 3100) |
-| E2E | skipped (`Full e2e in phase gate: no`) |
+| Vitest (sandbox disabled) | 206 files / 3938 tests (baseline 3877, +61; +2 this step) |
+| `pnpm build` / `smoke 3100` | OK / `portal-local: ok` |
+| `pnpm exec playwright test` | 113 passed (baseline 113); 3100/3102/3103 free before and after |
+| shellcheck v0.11.0 (AGENTS.md command) | exit 0 |
+| `docker build … ai-digest:local` + `scripts/image-smoke.sh` | 49 PASS lines, `ALL PASSED`; `Dockerfile`/`.dockerignore` unchanged |
+| old installed wrapper vs new lines | `git show main:deploy/systemd/ai-digest-run.sh`: greps `^summarise: .* settings=` (header only), `^stopped: `, `(record|count)=failed` all still match the same lines; no grep on `build-digest:`/`item=` |
 
-Driver stays `tdd`: the implementation did not pre-exist, no redirect. Hooks reported nothing to fix.
+`install-ops.test.sh` not re-run here (no `deploy/` change since `a1a24f3`, where it ended `ALL PASSED`; inherited) — CI `ops-check` at ship covers it (row 5.8).
 
 ## 4. Next command
 
-`/10x-impl-review summarise-failure-visibility`
+`/10x-archive summarise-failure-visibility` then ship (stop at an open PR)
 
 ## 5. Open
 
-- Human checklist: 2.6 item-hold rule; 5.9 `verdict-skew` (do not tick); 5.10 `summarise-exhausted`; 5.11 `digest-skipped`; 5.12 three Polish sentences; 5.13 post-deploy nightly run; 5.14 first Friday after the deploy.
-- Reviewer rows: 1.5, 3.6, 4.4, 5.6 seam sweep, 5.7 image build + `scripts/image-smoke.sh` (Dockerfile unchanged), 5.8 ci-local `ops-check`.
-- `deploy/` changed: the reinstall at ship (`DEPLOY_CMD`) is needed; an old wrapper ignores the new words.
-- Follow-ups filed in `follow-ups/review-fixes.md`: chat `AUTH_ERRORS` gap, by-id `weekEntries` suffix, single-id save throw, and the owner's one-pick rule.
-- Known risks F3 (verdict-skew repeats nightly while the window is skewed) and F4 stay as in the plan.
+- Reviewer row 5.8 (CI at ship): `scripts/ci-local.sh --log <40-hex sha> ops-check` shows `PASS: systemd units installed and verified` and `ALL PASSED`.
+- Human checklist: 2.6 item-hold rule; 5.9 `verdict-skew` (do not tick; owner's `digest-always-one-pick` pending); 5.10 `summarise-exhausted` advisory; 5.11 `digest-skipped`; 5.12 three Polish sentences (DESIGN-GAP in `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE`/`FRIDAY_SENTENCE`); 5.13 first nightly run after deploy + reinstall; 5.14 first Friday after the deploy.
+- `deploy/` changed: the reinstall (`scripts/prod-reinstall-local.sh` inside `DEPLOY_CMD`) is needed at the owner-approved deploy; the old wrapper is safe with the new image meanwhile (§ 3).
+- Carried risks: `verdict-skew` repeats nightly while skewed (`deploy/systemd/ai-digest-run.sh` `summarise_alerts`, plan Known risks F3); a reclaimed invalid row is aged at once (`src/core/db/summaries.ts` `waiting`, F4); the digest summary line's „nowych” excludes unreadable entries (`src/core/digest/render.ts` `renderDigest`, review F4).
+- Follow-ups open in `follow-ups/review-fixes.md`: chat/preview `AUTH_ERRORS` words, by-id `weekEntries` suffix, `digest-always-one-pick`.
 
 ## 6. Autonomous decisions
 
-1. **Mixed question / gates**: no mixed question asked; the wrapper harness, seam rows and advisory set were TDD'd, the docs, follow-ups and sweep were done inline. Driver stays `tdd`.
-2. **Owner input 2026-11-26 (not implemented here)**: the owner wants a digest never to be all „Pomiń” — „z automatu jeden wybieramy, żeby zawsze był”. That is a separate next change, `digest-always-one-pick` (follow-up 4). `verdict-skew` stays an advisory in this change; its alarm sentence and the runbook say a separate one-pick rule is planned. Row 5.9 is not ticked.
-3. **Friday `digest-skipped`** is checked on the `build-digest` step (any exit below 2 reaches it), and the send still runs; `friday_alerts` returns early for it, so the `send` branches are byte-identical.
-4. **`digest-skipped` is not advisory-listed** (Friday reasons raise the exit by design; `ADVISORY_REASONS` stays daily-only, a test asserts it is absent).
-5. **Sha in Progress** was written by a follow-up edit (the first commit holds the rows with a placeholder), committed as a docs commit.
+1. **Triage without questions**: F1 and F2 fixed in this change (small, test-first, one commit `94de9ea`); F3–F5 accepted as observations (plan Known risks / intended behaviour). Would change: the owner wanting the skew alarm edge-triggered now.
+2. **AGENTS.md wording fix as its own `fix(…)` commit `472e50a`** rather than inside the docs commit, so code-facing doc changes stay out of the review-artifact commit. Would change: nothing material.
+3. **Merge verdict CLEAR**: no open warning, full gate + E2E + image smoke observed green; the remaining rows are CI-at-ship and owner rows that do not block the PR (ship stops at an open PR anyway). Would change: a red `ci-local` on the PR head.

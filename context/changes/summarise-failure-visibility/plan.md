@@ -552,7 +552,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 1.5 [reviewer] The map in agent.ts matches research (a) and no free text reaches error=
+- [x] 1.5 [reviewer] The map in agent.ts matches research (a) and no free text reaches error= — impl-review: KNOWN_WORDS = sdk.d.ts 13 words
 
 ### Phase 2: Batch accounting and the summary line (OB-325, OB-327, OB-332, OB-316 engine part)
 
@@ -580,7 +580,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 3.6 [reviewer] No E2E spec or seed depends on an invalid summary
+- [x] 3.6 [reviewer] No E2E spec or seed depends on an invalid summary — impl-review: grep tests/e2e only *.invalid addresses
 
 ### Phase 4: Digest build and render (OB-336, OB-339, OB-341, OB-340, verdict-skim follow-up 1)
 
@@ -592,7 +592,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 4.4 [reviewer] A rendered sample digest shows the unreadable entry under its column verdict and the subject counts readable watch only
+- [x] 4.4 [reviewer] A rendered sample digest shows the unreadable entry under its column verdict and the subject counts readable watch only — impl-review: render.test.ts OB-339 row
 
 ### Phase 5: Wrapper, alarm mail, seam, docs and the seam sweep (OB-316 alarm, OB-328, OB-337 part)
 
@@ -606,8 +606,8 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 5.6 [reviewer] Seam sweep: duplicated helpers, stale comments, runbook § 7 and AGENTS.md drift; no address, host or message text
-- [ ] 5.7 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged
+- [x] 5.6 [reviewer] Seam sweep: duplicated helpers, stale comments, runbook § 7 and AGENTS.md drift; no address, host or message text — impl-review + 472e50a
+- [x] 5.7 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged — impl-review: 49 PASS, ALL PASSED
 - [ ] 5.8 [reviewer] (CI at ship) ci-local ops-check: PASS: systemd units installed and verified, ALL PASSED
 - [ ] 5.9 [human] Owner accepts verdict-skew: last 168 h of stored video summaries, threshold 8, one verdict 100 %, advisory, posts never judged
 - [ ] 5.10 [human] Owner accepts summarise-exhausted as advisory
