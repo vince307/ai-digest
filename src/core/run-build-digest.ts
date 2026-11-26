@@ -63,9 +63,9 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       store.claim(week.label, eligible.ready, now);
       const entries = store.entries(week.label);
       const sources = createSourceHealthStore(db).failing(store.previousBuiltAt(week.label));
-      const { text, counts } = renderDigest({ week: week.week, buildDate: now, entries, labels, sources });
+      const { text, counts, unreadableIds } = renderDigest({ week: week.week, buildDate: now, entries, labels, sources });
       deps.writeFile(join(deps.root, relPath), text);
-      return { eligible, entries, counts, sources };
+      return { eligible, entries, counts, sources, unreadableIds };
     });
     const built = build.immediate();
     if ("sendStartedAt" in built) {
@@ -77,15 +77,18 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       );
       return 0;
     }
-    const { eligible, entries, counts, sources } = built;
+    const { eligible, entries, counts, sources, unreadableIds } = built;
 
     // Entries that turned unreadable after being claimed count as skipped too.
     const skipped = eligible.invalid.length + counts.unreadable;
     for (const item of eligible.invalid) deps.err(`item=${item.id} skipped reason=${scrubUserinfo(item.reason)}`);
+    // A claimed row that stopped validating is listed in the file but never counted as a verdict; say which.
+    for (const item of unreadableIds) deps.err(`item=${item.id} skipped reason=${scrubUserinfo(item.reason)} claimed=yes`);
     const held = heldTotal(eligible.held);
     deps.out(
       `build-digest: week=${week.label} file=${relPath} added=${eligible.ready.length} listed=${entries.length} ` +
-        `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped} posts=${counts.posts} sources_failing=${sources.length}`,
+        `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped} posts=${counts.posts} ` +
+        `post_watch=${counts.postWatch} post_skim=${counts.postSkim} post_skip=${counts.postSkip} unreadable=${counts.unreadable} sources_failing=${sources.length}`,
     );
     deps.out(
       `held: ${Object.entries(eligible.held)

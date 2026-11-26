@@ -138,7 +138,7 @@ describe("first build", () => {
     expect(text).toContain("## ⏭ Pomiń");
     expect(text).not.toContain("Film 3");
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0 sources_failing=0",
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 sources_failing=0",
     );
     expect(r.out[1]).toMatch(/^held: .* oldest=\d{4}-\d{2}-\d{2}$/);
     expect(r.out[1]).toContain("no_summary=1");
@@ -184,7 +184,7 @@ describe("posts", () => {
     addPostWithSummary();
     const r = build(W46);
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1 sources_failing=0",
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1 post_watch=1 post_skim=0 post_skip=0 unreadable=0 sources_failing=0",
     );
     expect(r.out[1]).toMatch(/ oldest=-$/);
     expect(read("2026-W46")).toContain("## 📝 Blogi");
@@ -376,6 +376,28 @@ describe("containment and failures", () => {
     expect(count("SELECT count(*) c FROM digest_items")).toBe(1);
   });
 
+  it("a claimed row that turned unreadable prints a skipped line with claimed=yes and is not counted as watch (OB-336)", () => {
+    ready(1);
+    ready(2);
+    expect(build(W46).code).toBe(0);
+    corrupt(2); // column says watch
+    const r = build(W46);
+    expect(r.code).toBe(1);
+    expect(r.err.some((l) => /^item=vid00000002 skipped reason=.* claimed=yes$/.test(l))).toBe(true);
+    expect(r.out[0]).toContain(" watch=1 ");
+    expect(r.out[0]).toMatch(/ skipped=1 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=1 sources_failing=0$/);
+    expect(read("2026-W46")).toMatch(/1 nowych · 1 warto obejrzeć/);
+  });
+
+  it("the unclaimed invalid line keeps its exact shape (no claimed word)", () => {
+    ready(1);
+    corrupt(1);
+    const r = build(W46);
+    expect(r.err.filter((l) => l.startsWith("item="))).toHaveLength(1);
+    expect(r.err.find((l) => l.startsWith("item="))).toMatch(/^item=vid00000001 skipped reason=summary fails schema at /);
+    expect(r.err.join("\n")).not.toContain("claimed=yes");
+  });
+
   it("a missing channels.json gives raw-id labels and exit 0", () => {
     ready(1);
     const r = build(W46, { channels: () => new Map() });
@@ -517,7 +539,7 @@ describe("sources with errors", () => {
     build(W46);
     record([bad], "2026-11-17T04:00:00.000Z");
     const r = build(W47);
-    expect(r.out[0]).toMatch(/ posts=0 sources_failing=1$/);
+    expect(r.out[0]).toMatch(/ unreadable=0 sources_failing=1$/);
     expect(read("2026-W47")).toContain("## ⚠️ Źródła z błędami\n\n- latent.space (blog) — błąd pobierania od 2026-11-17\n");
   });
 
