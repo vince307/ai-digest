@@ -394,12 +394,12 @@ No migration. Rollback of the image restores the old prompts; summaries made wit
 
 #### Automated
 
-- [ ] 2.1 Guard rows: `input.test.ts` green with +2 tests; hash consumers green unchanged
-- [ ] 2.2 Deliberate break: tie-break sentence deleted from `summarise-post.md` → post guard row red; restored → green; meta-check recorded
-- [ ] 2.3 After run: no `settings.db` in `root-after`; per-item lines and stored rows show the new sha8s; 30 `summaries` rows, 0 unexplained `summary_failures`; both roots ≤ 90 calls; `data/ai-digest.db` mtime unchanged; no `<transcript>`/`<post>` in `tuning.md`
-- [ ] 2.4 Acceptance on 20 videos and 10 posts met per `tuning.md` (skim ≤ 8, skip ≥ 8 or the Phase 1 alternative bound; no watch→skip; anchors kept; every skim reason has `mm:ss`; posts ≥ 3 skip) ADAPT: also relative bounds — videos skim ≤ 5 (before 9), posts skim < 5, no watch→skip, anchors kept, concept-only skims `TWoS5Nmyoc8`, `k87Iqft91j8`, `r5iPi8RL7A8`, `9KvI-zg4mfo`, `0q0UbO4oqgQ` to skip unless the new verdict names an applicable part (orchestrator, 2026-11-26)
-- [ ] 2.5 Seam sweep greps: old rule text gone from `src`; `Dockerfile`, `.dockerignore`, `schema.ts`, migrations unchanged
-- [ ] 2.6 Gate: lint, typecheck, Vitest = baseline 206 files / 3875 tests + 0 files / +2 tests, build, smoke 3100; E2E skipped
+- [x] 2.1 Guard rows: `input.test.ts` green with +2 tests; hash consumers green unchanged — 2ead58a
+- [x] 2.2 Deliberate break: tie-break sentence deleted from `summarise-post.md` → post guard row red; restored → green; meta-check recorded — 2ead58a
+- [x] 2.3 After run: no `settings.db` in `root-after`; per-item lines and stored rows show the new sha8s; 30 `summaries` rows, 0 unexplained `summary_failures`; both roots ≤ 90 calls; `data/ai-digest.db` mtime unchanged; no `<transcript>`/`<post>` in `tuning.md` — 2ead58a
+- [x] 2.4 Acceptance on 20 videos and 10 posts met per `tuning.md` (skim ≤ 8, skip ≥ 8 or the Phase 1 alternative bound; no watch→skip; anchors kept; every skim reason has `mm:ss`; posts ≥ 3 skip) ADAPT: also relative bounds — videos skim ≤ 5 (before 9), posts skim < 5, no watch→skip, anchors kept, concept-only skims `TWoS5Nmyoc8`, `k87Iqft91j8`, `r5iPi8RL7A8`, `9KvI-zg4mfo`, `0q0UbO4oqgQ` to skip unless the new verdict names an applicable part (orchestrator, 2026-11-26) — 2ead58a
+- [x] 2.5 Seam sweep greps: old rule text gone from `src`; `Dockerfile`, `.dockerignore`, `schema.ts`, migrations unchanged — 2ead58a
+- [x] 2.6 Gate: lint, typecheck, Vitest = baseline 206 files / 3875 tests + 0 files / +2 tests, build, smoke 3100; E2E skipped — 2ead58a
 
 #### Manual
 
