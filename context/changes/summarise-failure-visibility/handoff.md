@@ -1,18 +1,17 @@
 # Handoff — `summarise-failure-visibility` (slice fix:summarise-failure-visibility)
 
-Written by the `/10x-new` step: the change identity exists with every claim of OB-316, OB-324, OB-325, OB-335, OB-336
-checked against the repo, the same-file findings sorted in/later/out and the fired follow-ups listed.
-The next agent must not apply the report's "zero `skim`" rule to posts: the shipped post prompt v2 gives all-`skip` on
-the corpus, so that rule would alarm every night (change.md, claims table and decision 3).
+Written by the `/10x-research` step: `research.md` settles questions (a)–(e) and proposes 5 coarse phases. No code was changed.
+The next agent must not judge posts by any verdict-skew rule: the v2 post prompt gives all `skip` by design. The other trap is the
+header's all-time ` exhausted=`: `summarise-exhausted` must grep the *summary* line `^summarise: ok=… failed=… exhausted=[1-9]`, or it alarms nightly.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/summarise-failure-visibility`, cut from `main` at `b2d50f7` |
-| Commits | 1 (`docs(summarise-failure-visibility): change identity (autonomous run)`) |
+| Commits | 2 (`94a451d` change identity; this step's `docs(summarise-failure-visibility): research`) |
 | Pushed / PR / merged | no / no / no (this run stops at an open PR; ship step only) |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | Progress rows remaining | n/a (no `plan.md` yet) |
 | Working tree | clean after the docs commit |
 
@@ -20,7 +19,8 @@ the corpus, so that rule would alarm every night (change.md, claims table and de
 
 | Path | What it is |
 |---|---|
-| `context/changes/summarise-failure-visibility/change.md` | identity: intent, source, claims table (finding claim / repo now / correction), same-report findings in/later/out, migration/deploy/UI verdict, fired follow-ups with takes, autonomous decisions |
+| `context/changes/summarise-failure-visibility/research.md` | research: SDK word → class map (a), item-hold end rule (b), reclaim without migration + reader effects (c), alarm words/thresholds (d), parser table (e), 5-phase proposal, carried scope, live-call verdict |
+| `context/changes/summarise-failure-visibility/change.md` | frontmatter only: `status: new → preparing` |
 | `context/changes/summarise-failure-visibility/handoff.md` | this file |
 
 ## 3. Verification
@@ -28,38 +28,36 @@ the corpus, so that rule would alarm every night (change.md, claims table and de
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/summarise-failure-visibility` |
-| Code read for the claims | `src/core/run-summarise.ts` (`summaryLine`, `summariseOne`, `databaseFailure`, `settle`), `src/core/summarise/agent.ts` (`AUTH_ERRORS`, `attempt`, retry loop), `src/core/pending-failures.ts`, `src/core/db/summaries.ts` (`waiting`, `waitingPosts` SQL), `src/core/db/digests.ts` (`validateSummary`, `classifyVideo`, `classifyPost`, `eligible`, `weekEntries`), `src/core/run-build-digest.ts`, `src/core/digest/render.ts` (`verdictOf`, `renderDigest`), `deploy/systemd/ai-digest-run.sh` (`daily_alerts`, `friday_alerts`, `mode_friday`), `deploy/engine-line-fixtures.ts`, `src/core/run-notify-failure.ts` `ADVISORY_REASONS`, `deploy/ops/ad-ops-root` `cmd_runs` filter, SDK 0.3.322 `sdk.d.ts` `SDKAssistantMessageError` |
-| Portal readers of the invalid class | `src/core/status/dashboard.ts` (`counts.invalid` → `src/app/dashboard/queue-sentences.tsx`), `src/core/status/items.ts` `stateOf` → `src/app/items/[id]/item-detail.tsx` |
+| `node_modules/@anthropic-ai/claude-agent-sdk/package.json` version; `sdk.d.ts` `SDKAssistantMessageError`, `TerminalReason`, `SDKAPIRetryMessage` | `0.3.322`; 13 error words read verbatim |
+| Code read (symbols) | `summarise/agent.ts` `attempt`/`AUTH_ERRORS`; `run-summarise.ts` `summariseOne`/`databaseFailure`/`settle`/`summaryLine`; `pending-failures.ts`; `db/summaries.ts` `waiting`/`waitingPosts`/`get`/`exhausted`; `db/digests.ts` `classifyVideo`/`classifyPost`/`weekEntries`; `digest/render.ts`; `run-build-digest.ts`; `chat/agent.ts` `ASSISTANT_ERRORS`; `status/items.ts` `stateOf`; `status/dashboard.ts`; wrapper `settings_alerts`/`daily_alerts`/`friday_alerts`/`only_advisory_reasons`/`mode_friday`/`step`; `run-notify-failure.ts`; `engine-line-fixtures.ts`; `ad-ops-root` `cmd_runs` |
+| Parser sweep `grep -rlE "build-digest: \|summarise: \|ADVISORY_REASONS\|skipped=" src deploy scripts tests` | readers listed in research (e); `ad-ops-root` and the portal parse no engine line |
+| `sqlite3 -readonly data/ai-digest.db "select count(*) from summaries"` | `0`, so the local DB cannot size the skew threshold |
 | Gates (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed (baseline in the contract: unit 206 files / 3877 tests, e2e 113) |
 
 ## 4. Next command
 
-`/10x-research summarise-failure-visibility`
+`/10x-plan summarise-failure-visibility`
 
 ## 5. Open
 
-- Research questions (from change.md):
-  - item-failure hold rule for OB-325 — `src/core/run-summarise.ts` `summariseOne` / `createPendingFailures`: count unless the batch stopped, vs rule R's "drop at a natural end without a pass";
-  - per-word mapping of `SDKAssistantMessageError` for OB-324 — `src/core/summarise/agent.ts` `attempt`: `invalid_request` and `max_output_tokens` may be item-caused;
-  - verdict-skew rule and threshold for OB-316 — `deploy/systemd/ai-digest-run.sh` `daily_alerts`, grep before the rc gate; posts' expected all-`skip`;
-  - OB-335 reclaim shape — `src/core/db/summaries.ts` `waitingForSummary`/`waitingPosts` with code-side `validateSummary`, and what `classifyVideo`/`classifyPost` return for invalid + exhausted (portal state card changes);
-  - OB-337 partial (`digest-skipped` Friday token) — `friday_alerts`/`mode_friday`;
-  - the `weekEntries` `summaryFailed` follow-up (in if one condition) — `src/core/db/digests.ts` `createDigestStore` `weekEntries`.
-- Ship: `deploy/` changes, so the reinstall (`scripts/prod-reinstall-local.sh` inside `DEPLOY_CMD`) is needed; this
-  run stops at an open PR, merge + deploy on the owner's word after the Friday 2026-11-27 check.
-- Seam: new `summarise:`/`build-digest:` words must enter `deploy/engine-line-fixtures.ts` with old-image lines that do
-  not alarm; `ADVISORY_REASONS` and the wrapper's case list must match.
-- Carried follow-ups (not this change): 429 thrown / `rate_limit_event` (OB-326, EF-4), digest language, draft-7
-  `cliJsonSchema`, minimal SDK `env`, empty post text (OB-9) — see change.md table.
+- QUESTION: verdict-skew rule (video-only, ≥ 5 video summaries in a night, one verdict = 100%): accept N and the rule? — `deploy/systemd/ai-digest-run.sh` `daily_alerts` — blocks: none
+- QUESTION: Polish sentences for `verdict-skew`, `summarise-exhausted` (advisory) and `digest-skipped` (Friday) — `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE`/`FRIDAY_SENTENCE` — blocks: none
+- Plan inputs:
+  - the phase shape (5 phases, all `deploy/` in phase 5, Full e2e: no on all, no rendered UI or route touched) and the dropped/carried list are in `research.md`;
+  - the reclaim must keep transcripts' rule R untouched (`pending-failures.ts` is shared with `run-transcripts.ts`): use a second pending instance for item entries.
+- New follow-up for the plan to file in `follow-ups/review-fixes.md`: the chat/preview `AUTH_ERRORS` lack `verification_required`/`cloud_credential_error` — `src/core/chat/agent.ts` `AUTH_ERRORS` — Trigger: the next edit of `src/core/chat/agent.ts` error classification.
+- Carried, needs a migration: the by-id `weekEntries` `summaryFailed` suffix (a stored claim cause).
+- Ship: `deploy/` changes, so the reinstall is needed (inside `DEPLOY_CMD`). This run stops at an open PR.
+- Carried from change.md (not this change): OB-326/EF-4, digest language, draft-7 `cliJsonSchema`, minimal SDK `env`, OB-9.
 
 ## 6. Autonomous decisions
 
-1. **Next step `/10x-research`** (step prompt), not `/10x-plan`/`/10x-frame`. Would change it: no open design question.
-2. **Scope** = five HIGH + OB-317, OB-327, OB-328, OB-331, OB-332, OB-334, OB-339, OB-340 (build line), OB-341 and the
-   fired follow-ups marked „in”; OB-337 partial at research's call. Rejected: whole report (migrations, owner copy),
-   HIGH only. Would change it: research finding an „in” item not cheap.
-3. **Skew alarm advisory and per kind; posts not judged by "zero skim"** `[human-review]` (threshold and rule for the
-   owner). Would change it: post `skim` softened (verdict-skim follow-up 5) or the owner wanting a hard alarm.
-4. **No migration; `deploy/` changes; reinstall at ship.** Would change it: a persisted hold or reclaim marker.
-5. **Reclaim (re-summarise) preferred over immediate quarantine for OB-335.** Would change it: re-summarising a
-   schema-invalid row proving costly or looping.
+1. **Research done locally, no sub-agents** (skill default: delegate wide scopes). Why: the scope was pinned to about 15 named files, already listed with symbols in change.md, and the main context read them whole. Would change it: an open area without known files.
+2. **OB-324 map: every ambiguous word → environment, item only on positive evidence.** Rejected: "all 4xx → environment" without words; `invalid_request` → item. Why: rule R counts a held failure when a later item passes, so an item-caused 400 is still counted. Would change it: evidence that an item-specific `invalid_request` is common on nights with no pass.
+3. **OB-325: item entries held in the streak, counted at the natural end even without a pass; age bound for both classes.** Rejected: full rule R for items (a lone bad item retried for 7 days); unchanged (systemic failures spend 3 per night). Would change it: the owner preferring rule R for items.
+4. **OB-335: reclaim unclaimed invalid rows by re-summarising; invalid + exhausted → `summary_failed`; claimed rows not reclaimed.** Rejected: immediate quarantine (loses an item a retry fixes); reclaiming claimed rows (reaches no mail). Would change it: a reclaim that loops, which is impossible here because attempts bound it.
+5. **`model_not_found` → environment (3-streak stop), not an immediate auth-like stop.** Would change it: SDK evidence that the CLI retries a 404 at length (cost).
+6. **Verdict-skew video-only, N = 5, advisory** `[human-review]`. Rejected: the report's "zero skim" (alarms on small nights and on posts every night). Would change it: production volumes, or a post prompt that gives `skim` (verdict-skim follow-up 5).
+7. **`summarise-exhausted` advisory, `digest-skipped` a Friday reason, OB-340 without a `run: mode=friday verdicts=` line** `[human-review]`. Would change it: the owner wanting a hard alarm or a weekly tally in `ad-ops runs`.
+8. **No live Claude call.** Why: the map's outcome for a retired model is the same for every word the CLI could send. Would change it: a map where the outcome depended on the exact word.
+9. **The by-id `weekEntries` suffix follow-up carried.** Why: it needs a stored claim cause (a migration), against the step's no-schema rule. Would change it: a migration already planned for `digest_items`.
