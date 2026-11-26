@@ -231,11 +231,11 @@ describe("failure class (environment vs item)", () => {
     expect(await classOf(new Error("boom"))).toBe(true);
   });
 
-  it("item: invalid output, error_max_turns, error_max_structured_output_retries, 400, item terminal reasons even with a 500", async () => {
+  it("item: invalid output, error_max_turns, error_max_structured_output_retries, item terminal reasons even with a 500", async () => {
     expect(await classOf([init("none"), result({ structured_output: { tldr: "x" } })])).toBe(false);
     expect(await classOf([init("none"), result({ subtype: "error_max_turns", structured_output: undefined })])).toBe(false);
     expect(await classOf([init("none"), result({ subtype: "error_max_structured_output_retries", structured_output: undefined })])).toBe(false);
-    expect(await classOf([init("none"), failing({ api_error_status: 400 })])).toBe(false);
+    expect(await classOf([init("none"), failing({ api_error_status: 400 })])).toBe(true); // OB-324: a bare status is no item evidence
     expect(await classOf([init("none"), failing({ api_error_status: 500, terminal_reason: "prompt_too_long" })])).toBe(false);
     expect(await classOf([init("none"), failing({ api_error_status: 500, terminal_reason: "structured_output_retry_exhausted" })])).toBe(false);
   });
@@ -259,5 +259,108 @@ describe("failure class (environment vs item)", () => {
     expect(await classOf([init("none"), assistant("authentication_failed"), failing({ api_error_status: 401 })])).toBe(false);
     expect(await classOf([init("none"), assistant("rate_limit"), failing({ api_error_status: 429 })])).toBe(false);
     expect(await classOf([init("ANTHROPIC_API_KEY"), result()])).toBe(false);
+  });
+});
+
+describe("SDK error words (OB-324)", () => {
+  const assistant = (error: string): Msg => ({ type: "assistant", error, message: { content: [] } });
+  const failing = (over: Msg = {}): Msg => ({ ...result({ structured_output: undefined }), is_error: true, result: "x", ...over });
+  type Out = Awaited<ReturnType<ReturnType<typeof run>["summarise"]>>;
+  const classify = (out: Out) => {
+    if (out.ok) return "ok";
+    if (out.auth) return "auth";
+    if (out.limit) return "limit";
+    return out.environment ? "environment" : "item";
+  };
+  const classOf = async (script: Script) => classify(await run([script]).summarise("m"));
+
+  const WORDS: Record<string, string> = {
+    authentication_failed: "auth",
+    oauth_org_not_allowed: "auth",
+    account_on_hold: "auth",
+    billing_error: "auth",
+    verification_required: "auth",
+    cloud_credential_error: "auth",
+    rate_limit: "limit",
+    overloaded: "environment",
+    server_error: "environment",
+    model_not_found: "environment",
+    invalid_request: "environment",
+    unknown: "environment",
+    max_output_tokens: "item",
+  };
+
+  it("maps each of the 13 SDK words to its class", async () => {
+    for (const [word, klass] of Object.entries(WORDS)) {
+      expect([word, await classOf([init("none"), assistant(word), failing()])]).toEqual([word, klass]);
+    }
+  });
+
+  it("carries the allow-listed word, the status or api_key on the outcome, never free text", async () => {
+    const word = await run([[init("none"), assistant("verification_required"), failing({ api_error_status: 403 })]]).summarise("m");
+    expect(word).toMatchObject({ ok: false, auth: true, error: "verification_required" });
+    const status = await run([[init("none"), failing({ api_error_status: 401 })]]).summarise("m");
+    expect(status).toMatchObject({ ok: false, auth: true, error: "status_401" });
+    const key = await run([[init("ANTHROPIC_API_KEY"), result()]]).summarise("m");
+    expect(key).toMatchObject({ ok: false, auth: true, error: "api_key" });
+  });
+
+  it("model_not_found with 404 and invalid_request with 400 are environment", async () => {
+    expect(await classOf([init("none"), assistant("model_not_found"), failing({ api_error_status: 404 })])).toBe("environment");
+    expect(await classOf([init("none"), assistant("invalid_request"), failing({ api_error_status: 400 })])).toBe("environment");
+  });
+
+  it("without a word the status decides: 401/403 auth, 429 limit, any other status or none environment", async () => {
+    expect(await classOf([init("none"), failing({ api_error_status: 401 })])).toBe("auth");
+    expect(await classOf([init("none"), failing({ api_error_status: 403 })])).toBe("auth");
+    expect(await classOf([init("none"), failing({ api_error_status: 429 })])).toBe("limit");
+    expect(await classOf([init("none"), failing({ api_error_status: 404 })])).toBe("environment");
+    expect(await classOf([init("none"), failing({ api_error_status: 400 })])).toBe("environment");
+    expect(await classOf([init("none"), failing()])).toBe("environment");
+  });
+
+  it("precedence: positive item evidence beats an environment word, an auth word beats an error subtype, an unknown subtype is environment", async () => {
+    expect(await classOf([init("none"), assistant("server_error"), result({ subtype: "error_max_turns", structured_output: undefined })])).toBe("item");
+    expect(await classOf([init("none"), assistant("verification_required"), result({ subtype: "error_during_execution", structured_output: undefined })])).toBe("auth");
+    expect(await classOf([init("none"), result({ subtype: "error_something_new", structured_output: undefined })])).toBe("environment");
+  });
+});
+
+describe("reasons stay one clean line (OB-317, OB-331, OB-334)", () => {
+  const failing = (over: Msg = {}): Msg => ({ ...result({ structured_output: undefined }), is_error: true, result: "x", ...over });
+  const reasonOf = async (scripts: Script[]) => ((await run(scripts).summarise("m")) as { reason: string }).reason;
+
+  it("invalid output names the path and the issue count", async () => {
+    const reason = await reasonOf([[init("none"), result({ structured_output: { ...SUMMARY, verdict: "maybe" } })]]);
+    expect(reason).toMatch(/^invalid structured output at verdict: .+ issues=1$/);
+  });
+
+  it("a thrown error keeps its name and code", async () => {
+    const err = Object.assign(new TypeError("fetch failed"), { code: "ECONNRESET" });
+    const reason = await reasonOf([err, err]);
+    expect(reason).toContain("query failed: TypeError: fetch failed");
+    expect(reason).toContain("ECONNRESET");
+  });
+
+  it("an error result carries the CLI stderr tail", async () => {
+    const script = { stderr: "CLI-TAIL-MARKER", error: new Error("x") };
+    const withTail = fakeQuery([
+      [init("none"), failing({ api_error_status: 500 })],
+    ]);
+    const out = await createAgentSummariser({
+      query: ((p: Call) => {
+        (p.options.stderr as (d: string) => void)(script.stderr);
+        return withTail.fake(p as never);
+      }) as unknown as typeof query,
+      prompt: PROMPT,
+    })("m");
+    expect((out as { reason: string }).reason).toContain("(stderr: CLI-TAIL-MARKER)");
+  });
+
+  it("a reason has no double quotes and no control characters; the caps hold", async () => {
+    const reason = await reasonOf([[init("none"), failing({ api_error_status: 500, result: `a "quoted"\nline\u0007 ${"y".repeat(400)}` })]]);
+    expect(reason).not.toContain('"');
+    expect(reason).not.toMatch(/[\u0000-\u001f\u007f]/);
+    expect(reason.length).toBeLessThanOrEqual(300 + 60);
   });
 });

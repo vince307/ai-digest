@@ -545,10 +545,10 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [ ] 1.1 agent.test.ts: 13 SDK words to their class, status fallback 401/403 auth, 429 limit, other environment, max_output_tokens item, precedence rows
-- [ ] 1.2 Reason rows: path and issues count, describeError form, tail on error results, quotes and control characters stripped, caps kept
-- [ ] 1.3 Deliberate breaks (auth word, status >= 500, oneLine scrub) red then restored, meta-check recorded
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 1.1 agent.test.ts: 13 SDK words to their class, status fallback 401/403 auth, 429 limit, other environment, max_output_tokens item, precedence rows — SHA
+- [x] 1.2 Reason rows: path and issues count, describeError form, tail on error results, quotes and control characters stripped, caps kept — SHA
+- [x] 1.3 Deliberate breaks (auth word, status >= 500, oneLine scrub) red then restored, meta-check recorded — SHA
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — SHA
 
 #### Manual
 
