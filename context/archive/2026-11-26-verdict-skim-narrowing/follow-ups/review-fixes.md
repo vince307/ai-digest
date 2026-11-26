@@ -10,3 +10,5 @@
    Trigger: the next edit of `src/core/summarise/` that touches `input.ts` or `summaries.ts` logic.
 5. [human] After the impl-review re-tune (version 2, `tuning.md` § Re-tune round) videos have „Przejrzeć” back (skim 3, watch 1) but posts still have none (skim 0 of 10). If the W49 digest's „📝 Blogi” looks too thin, soften the post `skim` bar (drop the „jeszcze w tym tygodniu” part of the post `skim` bullet) and re-run the corpus procedure as a new change (this change spent its 90-call cap).
    Trigger: owner feedback in row 2.8 that useful one-part posts land in „Pomiń”, or a W49 digest with no blog post outside „Pomiń”.
+6. [human] PRD § Business Logic sentence „„skim”, gdy przydatna jest jedna sekcja” (and `ai-digest-2-PLAN.md` § 4) to say „one section applicable this week beyond the TL;DR” — owner decision 2026-11-26 (H-053): the prompt is the source of truth, the PRD follows. Through `/10x-prd`, never hand-edited.
+   Trigger: human — the owner runs `/10x-prd` (or the next PRD update for another reason).
