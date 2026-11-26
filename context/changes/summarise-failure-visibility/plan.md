@@ -598,11 +598,11 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Automated
 
-- [x] 5.1 Harness rows: verdict-skew on exit 0, under 8 and mixed no reason, old image and - no reason, summarise-exhausted on the summary line only, digest-skipped on Friday, send rows byte-identical — PHASE5SHA
-- [x] 5.2 Seam rows: fixture EREs verbatim in the script and matched by real engine lines (summary window, summary exhausted not header, build skipped), advisory set equals ADVISORY_REASONS, notify mails carry the new sentences — PHASE5SHA
-- [x] 5.3 Deliberate breaks (rc gate placement, header exhausted, advisory list) red then restored, meta-check recorded — PHASE5SHA
-- [x] 5.4 Seam sweep greps: no status >= 500 in summarise, pending-failures, run-transcripts, Dockerfile, .dockerignore unchanged — PHASE5SHA
-- [x] 5.5 bash -n wrapper, shellcheck clean, install-ops.test.sh ALL PASSED; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — PHASE5SHA
+- [x] 5.1 Harness rows: verdict-skew on exit 0, under 8 and mixed no reason, old image and - no reason, summarise-exhausted on the summary line only, digest-skipped on Friday, send rows byte-identical — a1a24f3
+- [x] 5.2 Seam rows: fixture EREs verbatim in the script and matched by real engine lines (summary window, summary exhausted not header, build skipped), advisory set equals ADVISORY_REASONS, notify mails carry the new sentences — a1a24f3
+- [x] 5.3 Deliberate breaks (rc gate placement, header exhausted, advisory list) red then restored, meta-check recorded — a1a24f3
+- [x] 5.4 Seam sweep greps: no status >= 500 in summarise, pending-failures, run-transcripts, Dockerfile, .dockerignore unchanged — a1a24f3
+- [x] 5.5 bash -n wrapper, shellcheck clean, install-ops.test.sh ALL PASSED; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — a1a24f3
 
 #### Manual
 
