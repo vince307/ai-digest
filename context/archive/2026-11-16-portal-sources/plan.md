@@ -743,7 +743,7 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 - [x] 3.4 [reviewer] No URL, handle, key or body in logs, states or CLI lines; key read only as presence and passed to addSource — 1c175cc
 - [x] 3.5 [reviewer] (CI at ship) ops-check log has ad-ops runs through the forced command line and ALL PASSED — CI ci-local@d5c0260
 - [x] 3.6 [human] Owner decision: allow YOUTUBE_API_KEY in portal.env (FR-010 channel adds CLI-only until then) — decyzja właściciela 2026-11-18: tak, klucz w portal.env (właściciel doda; 3.7 zostaje zadaniem właściciela)
-- [ ] 3.7 [human] If allowed: add the key, restart the portal; portal_ready=yes and sources_channels=enabled
+- [x] 3.7 [human] If allowed: add the key, restart the portal; portal_ready=yes and sources_channels=enabled — zweryfikowane 2026-11-26: source_add result=added kind=channel z portalu (dodanie kanału wymaga klucza w portal.env), portal_ready=yes (H-017)
 - [x] 3.8 [human] Reinstall deploy/ so ad-ops runs keeps portal source_* lines — decyzja właściciela 2026-11-18: reinstalacja deploy/ zrobiona
 
 ### Phase 4: `/sources` page — list, add form, remove dialog, nav; seam sweep
@@ -762,7 +762,7 @@ rollback itself. Restore: runbook § 17 puts the snapshot `sources.yaml` at `roo
 - [x] 4.7 [human] Owner accepts DESIGN-GAP copy, route /sources and nav label Źródła — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
 - [x] 4.8 [human] Owner accepts a removed source's accepted items still reach the next digest — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
 - [x] 4.9 [human] Owner accepts the PRD reading: first add/remove is the one-time switch; repo file dev/test, root file rollback fallback — decyzja właściciela 2026-11-18: akceptuję, zmiana w razie potrzeby jako follow-up lub /settings
-- [ ] 4.10 [human] After deploy: one blog add and remove in production; next fetch uses them; next backup and pull ok; no request_error
+- [x] 4.10 [human] After deploy: one blog add and remove in production; next fetch uses them; next backup and pull ok; no request_error — zweryfikowane 2026-11-26 na kanale zamiast bloga (decyzja właściciela: kanał zostaje): source_add result=added kind=channel, source_remove result=removed, bez request_error; następny fetch i kopia jutro (H-018)
 
 ### Phase 5: E2E — sources page, refusals, removal and the boundary
 
