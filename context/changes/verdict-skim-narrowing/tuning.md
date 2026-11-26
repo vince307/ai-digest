@@ -74,7 +74,7 @@ Only the `verdict` bullets changed (`skim` needs a bounded, applicable, not-alre
 members; tie-break „W razie wątpliwości między `skim` a `skip` wybierz `skip`.”).
 
 Calls: 30. `pnpm run usage` on `root-after`: `summarise calls=20 tokens=439934 cost_usd=1.594345`; `summarise_post calls=10 tokens=80600 cost_usd=0.295493`
-(API-price estimate, about 1.89 USD). Total over the change: 60 calls (cap 90); no re-tune round was needed. `data/ai-digest.db` mtime `1794351681`
+(API-price estimate, about 1.89 USD). Total over the change at this point: 60 calls (cap 90); the implement step ran no re-tune round, the impl-review step ran one (§ Re-tune round, 90 calls in all). `data/ai-digest.db` mtime `1794351681`
 before and after.
 
 ### Videos
@@ -166,3 +166,97 @@ choosing `watch` once `skim` got harder to reach, and these three are judgment c
 open went to `skip` (for example `post-a457925fbd609abe` PostgreSQL 19 `WAIT FOR LSN`, `a90pZ1DSyls` video-editing skill, `HQlk9RGx2dk` Neon impressions).
 H-001 says the owner skipped most „Przejrzeć” items, so an empty category is the direction asked for, but a softened `skim` bar is a possible
 follow-up if the W49 digest looks too thin. Single run per prompt version: sampling noise is not separated from the prompt effect.
+
+## Re-tune round (impl-review, version 2 — the shipped prompts)
+
+Run by the `/10x-impl-review` step, 2026-11-26 about 01:35 Europe/Warsaw. Reason: version 1 removed „Przejrzeć” instead of narrowing it (videos
+skim 0, posts skim 0) and promoted three before-`skim` videos to `watch` (`0q0UbO4oqgQ`, `TWoS5Nmyoc8`, `jVBlkOF8sHk`) with an unchanged `watch`
+bullet. `jVBlkOF8sHk`'s own before reason is section-shaped (69 min, much of it work on someone else's project, value in two sections), so the
+promotion is the prompt's doing (an applicable item that could no longer reach `skim` fell to the loose `watch` bullet), not sampling; H-001 asked to
+narrow „Przejrzeć”, not to remove it, and „Obejrzeć” must mean worth watching in full. No separate same-prompt stability check was run: its 3 calls
+plus the 30 re-tune calls would exceed the 90-call cap.
+
+Edits (only the `verdict` bullets): videos — `watch` now needs the whole film (or most of it) to be worth watching, and one applicable section with
+the rest intro, opinion, sponsor or someone else's project is `skim`, not `watch`; `skim` condition (c) softened from „tej treści nie dają już `tldr`
+i `whats_new`” to „sekcja daje więcej niż jej wzmianka w `tldr` i `whats_new` (pokazuje, jak to zrobić, a nie tylko, że to istnieje)”; the literal
+tie-break sentence stays and gains „Sekcja, która spełnia warunki (a)–(c), to `skim`, nawet gdy reszta filmu nadaje się do `skip`.” Posts — the same
+(c) softening and tie-break addition; the post `watch` bullet already said „w całości” and is unchanged.
+
+New sha8s: videos `f2ebb397` (`summarise.md`), posts `6d868e99` (`summarise-post.md`). Root `root-retune` = copy of `root-after` (no `data/settings.db`),
+`summarise <id> --force` for all 30 ids, one call each, no retries, `summary_failures` 0; every per-item line and stored `prompt_sha256` shows the
+new sha8s. `pnpm run usage` on `root-retune` (includes the 30 version-1 calls copied with the root): `summarise calls=40 tokens=924769
+cost_usd=3.21917`; `summarise_post calls=20 tokens=162305 cost_usd=0.594427` → 30 re-tune calls, about 1.92 USD. Total over the change:
+30 before + 30 after + 30 re-tune = **90 calls (cap 90)**; no further version may run. `data/ai-digest.db` mtime `1794351681` unchanged.
+
+### Videos
+
+| id | title | v1 | v2 | reason v2 (abridged) |
+|---|---|---|---|---|
+| 0q0UbO4oqgQ | Hackers Are Coming for Your AI Coding Agent (Lock It Down Now) | watch | skim | Sekcja 08:35–10:45: przejrzyj /hooks, /mcp i listę skills w swoim Claude Code oraz ustaw tygodniowe i stałe limity na kluczach API (np. w OpenRouter); reszta to wstęp, ne… |
+| 1v7ldJiyH-Y | Tiny Software Factories: Agentic Engineering DONE WRONG | skip | skip | Demo własnego szablonu autora bez komend, repo ani konfiguracji do powtórzenia, a spora część to wstęp i koncepcje. |
+| 9KvI-zg4mfo | Astra 6.2 Is Unusable | skip | skip | Opinia i wrażenia z modelu (większość to demo gier i rant), bez konkretnego workflow ani komendy do zastosowania w tym tygodniu. |
+| ANeMTAvDlxs | herdr - opanuj stado agentów AI - Claude Code, Codex i Cursor w jednym workflow (Fragment 10xDevs) | watch | watch | Od 06:35 do końca (większość filmu) to live demo instalacji i pracy z herdr, które można powtórzyć jeszcze w tym tygodniu; pierwsze 6 minut to wstęp i porównanie z altern… |
+| B2rFx4Fy1us | If you like Open Models, I'm sorry | skip | skip | Opinia o przewadze modeli zamkniętych nad open-weight i o distillation, bez komendy, konfiguracji ani workflow do użycia w tym tygodniu. |
+| HQlk9RGx2dk | Where was Google hiding this? | skip | skip | To entuzjastyczna opinia o nowym modelu Gemini 4 Neon, poparta anegdotycznymi testami i benchmarkami, bez konkretnego workflow do zastosowania w tym tygodniu (w dodatku z… |
+| PuHDu3Kn8sQ | The Meta Software Factory: Advanced Agentic Engineering | skip | skip | Demo autorskiego, niedostępnego w materiale frameworku (Tiny Software Factories) bez komendy ani konfiguracji, którą dałoby się użyć w tym tygodniu. |
+| RYIV5E2Xq60 | I REALLY Want Open Models to Win, But They Just Don't Cut It (Yet) | skip | skip | Wyniki jednego testu porównawczego modeli; wzorzec Opus do planowania i review plus Kimi do implementacji jest tylko opisany, a konfigurację autor zapowiada w przyszłych… |
+| TDoXk7o3rxs | I'm gonna miss coding | skip | skip | Komentarz i refleksja o końcu ręcznego kodowania plus sponsor Depot, bez żadnego workflow ani komendy do użycia w tym tygodniu. |
+| TWoS5Nmyoc8 | Stop Searching For the Perfect Model | watch | skim | Warto obejrzeć 08:34–11:00: tam jest opis działania counsel. Recenzenci z różnych rodzin modeli dają ocenę 1–10, ustalasz minimalny próg (np. 9.5), a wyniki trafiają na d… |
+| XzjSx7u9mGw | AI Engineering Full Course - Build and Deploy a Real AI App | skip | skip | Kurs dla początkujących w Pythonie (FastAPI, Pydantic AI, Supabase) z krokami typu uv init i kopiowaniem snippetów, bez workflow z narzędziami AI do codziennej pracy w TS… |
+| ZBTegd8DUZM | LIVE: Writing code that doesn't suck with the creators of Pi | skip | skip | Panel opinii o zaufaniu do agentów, karierze i „dark factory" bez konkretnego workflow, komendy ani konfiguracji do zastosowania. |
+| _fEoLWNME_Q | Produktywność czy wypalenie - jak AI wpływa na specjalistów IT / Gość: Piotr Nabielec | skip | skip | Rozmowa o wypaleniu i produktywności osobistej bez żadnego narzędzia AI ani workflow do zastosowania w pracy inżyniera. |
+| a90pZ1DSyls | This Skill Turns Claude Code Into an Expert Video Editor (I'm Giving It Away) | skip | skip | Film dotyczy montażu wideo agentem, a wzorce budowy skilla (tabela kroków, skrypty, lessons.md) są tylko opisane, bez pokazania, jak je wdrożyć w pracy programisty. |
+| ayPHxPGLjVc | 6 Boring But In Demand AI Projects That Pay Really Well | skip | skip | Ogólnikowy przegląd kategorii projektów dla freelancerów i opinie o rynku, bez konkretnego workflow, komend ani konfiguracji do zastosowania. |
+| hYIymEMB9x4 | Fable 5.2 is CRACKED but THIS goes BEYOND THE MODEL | skip | skip | Demo w autorskim, niedostępnym narzędziu „tiny software factory” plus opinie o Fable 5.2, bez komendy ani konfiguracji do przeniesienia do własnej pracy. |
+| jVBlkOF8sHk | Watch me ship a 21,000-line feature with mattpocock/skills | watch | skim | Obejrzyj 58:31–1:05:00: uruchom skill `retro` na sesjach agentów i komentarzach z review (pobranych przez `gh`), a potem zamień powtarzające się uwagi na reguły lintu i i… |
+| k87Iqft91j8 | The Most Dangerous AI Agent Is an Overly Helpful One (It's Not Why You Think) | skip | skip | Film sponsorowany przez MongoDB: ogólna checklista guardrailów plus demo platformy w public preview, bez komendy ani konfiguracji, którą dałoby się użyć w tym tygodniu. |
+| r5iPi8RL7A8 | 5 Types of AI Software Factories Clearly Explained | skip | skip | Film to koncepcyjna taksonomia fabryk agentów bez komend, konfiguracji i dema, a opis release factory jest zbyt ogólny, żeby wdrożyć go w tym tygodniu. |
+| sof3vW4mHTs | The making of Anthropic | skip | skip | Firmowy film o historii i misji Anthropic, bez żadnego workflow, komendy ani konfiguracji do zastosowania w pracy. |
+
+### Posts
+
+| id | title | v1 | v2 | reason v2 (abridged) |
+|---|---|---|---|---|
+| post-02f125d9c6cc4401 | llm-gemini 0.38 | skip | skip | Krótka notka o wydaniu wtyczki z komentarzem o cenniku Gemini 4 i testami pelikanów, bez workflow do zastosowania w pracy. |
+| post-0b260d07579db847 | Three LLM inflection points in twelve months | skip | skip | Retrospektywa i opinie o kolejnych modelach, bez komendy, konfiguracji ani workflow do użycia w tym tygodniu. |
+| post-6bdd117d6a37820d | The Pulse: Is Amazon’s writing culture collapsing because of AI? | skip | skip | Dostępny fragment to newsy o firmach (IPO Anthropic, premiera GTA VI) bez żadnego narzędzia ani workflow do zastosowania. |
+| post-82a2835c3cd39abe | Scaling Linear’s GTM to $100M ARR — Cristina Cordova, COO | skip | skip | Wywiad o sprzedaży, cenach, rekrutacji i karierze COO; funkcje agentowe Linear są tylko wspomniane, bez instrukcji ich użycia. |
+| post-8eb21a7f8f83d623 | [AINews] Gemini 4 Neon: GDM's Opus/Sol Contender | skip | skip | To zbiór newsów i wyników benchmarków (Gemini 4 Neon, GPT-6.2, IPO Anthropic) bez opisanego workflow ani konfiguracji, które można zastosować w tym tygodniu. |
+| post-a457925fbd609abe | PostgreSQL 19 Released | skip | skip | Krótka notka o wydaniu PostgreSQL 19, której sedno (WAIT FOR LSN i jego użycie) mieści się w tldr, a wymaga migracji na nową wersję, więc nie do zastosowania w tym tygodn… |
+| post-b185934b78bd61e8 | The War Against Slop and an Emerging Weapon to Fight it: Formal Verification | skip | skip | Przegląd rynku i wizji formalnej weryfikacji (głównie C i Lean) bez workflow ani narzędzia, które da się użyć w pracy z TypeScriptem w tym tygodniu. |
+| post-cbbac7c3e4543d8e | How Anthropic builds software in 2026 with Katelyn Lesse | skip | skip | Wpis to lista obserwacji z rozmowy o praktykach wewnętrznych Anthropic (shadowing, klasyfikator review, oncall), bez komend, konfiguracji ani kroków do użycia w tym tygod… |
+| post-d26bd4b314a87a65 | datasette-charts 0.1a0 | skip | skip | Krótka notka o wydaniu alfy pluginu do Datasette, bez workflow z AI ani techniki do zastosowania w pracy w TS/Node/React. |
+| post-f27b1f34ce20932c | Quoting Levent Alpöge | skip | skip | Krótki cytat z nieweryfikowanym twierdzeniem o dowodzie hipotezy Riemanna z Claude, bez żadnego workflow ani narzędzia do użycia w codziennej pracy. |
+
+### Distribution (all versions)
+
+| | watch | skim | skip |
+|---|---|---|---|
+| Videos before (HEAD) | 1 | 9 | 10 |
+| Videos v1 | 4 | 0 | 16 |
+| Videos v2 (shipped) | 1 | 3 | 16 |
+| Posts before (HEAD) | 0 | 5 | 5 |
+| Posts v1 | 0 | 0 | 10 |
+| Posts v2 (shipped) | 0 | 0 | 10 |
+
+Moved v1 → v2: `0q0UbO4oqgQ`, `TWoS5Nmyoc8`, `jVBlkOF8sHk` watch → skim (each reason names a timestamped section and what to do with it:
+08:35–10:45 audit of /hooks, /mcp and API-key limits; 08:34–11:00 plus 22:19–22:50 the multi-model review threshold and round limit; 58:31–1:05:00
+the `retro` skill). Nothing else moved. Against before (HEAD): those three stay skim → skim; the other six before-`skim` videos and the five
+before-`skim` posts go to `skip`, as in v1.
+
+### Acceptance (v2)
+
+| Criterion | Result |
+|---|---|
+| Videos `skim` ≤ 8, `skip` ≥ 8; relative `skim` ≤ 5 | met: skim 3, skip 16 |
+| Review target: video `skim` about 2–5; `watch` ≤ before + 1 (2) | met: skim 3, watch 1 |
+| No `watch`→`skip` (before or v1) | met: the only before-`watch` `ANeMTAvDlxs` stays `watch` |
+| Plan anchors `ANeMTAvDlxs` watch, `XzjSx7u9mGw` and `1v7ldJiyH-Y` skip | met |
+| Anchor `RYIV5E2Xq60` (before skim, not on the plan's list) | `skip` in v1 and v2: both reasons say the setup is only announced for a later video, so no applicable section; stable across two prompt versions, accepted |
+| Every `skim` reason carries `mm:ss` | met: 3/3 |
+| Concept-only skims `k87Iqft91j8`, `r5iPi8RL7A8`, `9KvI-zg4mfo` to `skip` | met; `0q0UbO4oqgQ`, `TWoS5Nmyoc8` are `skim` with a named applicable section (the allowed exception) |
+| Posts ≥ 3 `skip`, not all `skim`, `skim` < 5 | met: skip 10, skim 0 |
+
+Kept: version 2 (it meets every bound; version 1 removed the category and inflated `watch`). Residue: posts still have no `skim` on this corpus
+(the five before-`skim` posts are news, interviews, a retrospective and a release note, each with a reason the owner can check); recorded as
+follow-up 5 for the owner's W49 read (row 2.8). Single run per version: sampling noise is not separated from the prompt effect on single items.
