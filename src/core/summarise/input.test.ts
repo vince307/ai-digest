@@ -25,6 +25,13 @@ describe("loadPrompt", () => {
     expect(text.length).toBeGreaterThan(200);
     for (const w of ["watch", "skim", "skip", "<transcript>"]) expect(text).toContain(w);
   });
+
+  it("the shipped prompt keeps the skim narrowing: tie-break and skim names its part in verdict_reason", () => {
+    const { text } = loadPrompt(PROMPT_PATH);
+    expect(text).toContain("W razie wątpliwości między `skim` a `skip` wybierz `skip`.");
+    const skimLine = text.split("\n").find((l) => l.trimStart().startsWith("- `skim`"));
+    expect(skimLine).toContain("`verdict_reason`");
+  });
 });
 
 describe("channelLabels", () => {
@@ -126,6 +133,13 @@ describe("post prompt and message", () => {
   it("the shipped post prompt is Polish, has the empty highlights clause and the data-only fence", () => {
     const { text } = loadPrompt(POST_PROMPT_PATH);
     for (const w of ["watch", "skim", "skip", "pusta lista", "<post>"]) expect(text).toContain(w);
+  });
+
+  it("the shipped post prompt keeps the skim narrowing: tie-break and skim names its part in verdict_reason", () => {
+    const { text } = loadPrompt(POST_PROMPT_PATH);
+    expect(text).toContain("W razie wątpliwości między `skim` a `skip` wybierz `skip`.");
+    const skimLine = text.split("\n").find((l) => l.trimStart().startsWith("- `skim`"));
+    expect(skimLine).toContain("`verdict_reason`");
   });
 
   it("blogLabel is the hostname without www.", () => {
