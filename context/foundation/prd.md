@@ -101,7 +101,7 @@ Główna persona: autor projektu i jedyny użytkownik fazy 1, senior full-stack 
 
 ## Business Logic
 
-Pozycja dostaje werdykt „watch” tylko wtedy, gdy pokazuje workflow lub narzędzie, którego odbiorca mógłby użyć w tym tygodniu; „skim”, gdy przydatna jest jedna sekcja; „skip” w pozostałych przypadkach (plan §4).
+Pozycja dostaje werdykt „watch” tylko wtedy, gdy warto obejrzeć ją całą (lub większość), bo przez większość czasu pokazuje workflow lub narzędzie, którego odbiorca mógłby użyć w tym tygodniu; „skim”, gdy jedna wyraźnie wskazana sekcja (ze znacznikiem czasu) daje coś do zastosowania w tym tygodniu albo zmienia decyzję o narzędziu i wnosi więcej niż TL;DR; „skip” w pozostałych przypadkach, a przy wątpliwości między „skim” a „skip” wygrywa „skip” (plan §4; decyzja właściciela 2026-11-26, H-053).
 
 Dane wejściowe to tytuł, twórca, data publikacji, URL i treść pozycji oraz profil odbiorcy: senior full-stack TypeScript/Node/React, który chce być na bieżąco z narzędziami AI do codziennej pracy. Wynikiem jest werdykt z jednozdaniowym powodem i konkretne streszczenie: nazwy narzędzi, funkcji i komend, bez hype'u i wstępów.
 

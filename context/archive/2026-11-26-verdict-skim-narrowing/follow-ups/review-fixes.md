@@ -12,3 +12,4 @@
    Trigger: owner feedback in row 2.8 that useful one-part posts land in „Pomiń”, or a W49 digest with no blog post outside „Pomiń”.
 6. [human] PRD § Business Logic sentence „„skim”, gdy przydatna jest jedna sekcja” (and `ai-digest-2-PLAN.md` § 4) to say „one section applicable this week beyond the TL;DR” — owner decision 2026-11-26 (H-053): the prompt is the source of truth, the PRD follows. Through `/10x-prd`, never hand-edited.
    Trigger: human — the owner runs `/10x-prd` (or the next PRD update for another reason).
+   Done 2026-11-26: precise edit of the two sentences on the owner's word (/10x-prd writes whole PRDs only), PR docs/verdict-definition-2026-11-26.

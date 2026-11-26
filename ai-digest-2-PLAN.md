@@ -100,7 +100,7 @@ Handle → channel_id: fetch the channel page once and regex `"channelId":"UC...
 - System prompt (keep in `prompts/summarise.md`, editable):
   - You summarise for a senior full-stack TypeScript/Node/React engineer who wants to stay current with AI tooling for daily work.
   - Be concrete: name the tool, the feature, the command. Skip hype and intros.
-  - Verdict "watch" only if the video shows a workflow or tool I could use this week; "skim" if one section is useful; "skip" otherwise.
+  - Verdict "watch" only if the whole video (or most of it) is worth watching because it shows a workflow or tool I could use this week; "skim" only if one clearly bounded, timestamped section gives something I can apply this week (or changes a tool decision) beyond the TL;DR; "skip" otherwise, and "skip" when torn between "skim" and "skip" (owner decision 2026-11-26; the prompt `src/core/prompts/summarise.md` is the source of truth).
   - Write `tldr`, `for_whom`, `verdict_reason`, `highlights.note` in Polish; keep tool names in English.
   - Return only JSON.
 
