@@ -1,6 +1,6 @@
 ---
 title: Human ledger — open questions, human checks and decisions to confirm
-updated: 2026-11-25
+updated: 2026-11-26
 ---
 
 # Human ledger
@@ -37,7 +37,7 @@ updated: 2026-11-25
 | H-028 | open | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | a9c48f7517cc | 2026-11-23-portal-error-alarms: 5.15 [human] Post-ship: first real client_error kind=window_error line and first run: mode=daily portal_errors= line |
 | H-029 | open | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | e8639dc078c4 | 2026-11-23-wrapper-alarm-gaps: 5.6 [human] Post-ship: first daily after the reinstall shows run: mode=daily backup_ok=<N>h (N < 30) and alert=no; Friday 2026… |
 | H-030 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 861f5fef37ef | 2026-11-24-daily-guardian: 5.9 [human] Post-ship: reinstall deploy/ after the verified deploy, outside Friday 05:00–09:15 Warsaw |
-| H-031 | open | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 6b49d9aa2440 | 2026-11-24-daily-guardian: 5.10 [human] Post-ship: first daily and non-Friday check lines seen in ssh ad-ops runs; ssh ad-ops status check_timer=enabled |
+| H-031 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 6b49d9aa2440 | 2026-11-24-daily-guardian: 5.10 [human] Post-ship: first daily and non-Friday check lines seen in ssh ad-ops runs; ssh ad-ops status check_timer=enabled |
 | H-032 | CONFIRMED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 4a66740b2929 | 2026-11-25-portal-error-counting: 1.7 [human] Owner accepts the caller rule owner = session cookie present (forged cookie counted as owner) |
 | H-033 | CONFIRMED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 0f380593e02e | 2026-11-25-portal-error-counting: 2.5 [human] Owner accepts the new contents of portal_errors= (owner, process and caller-less request_error; anon moves to a… |
 | H-034 | CONFIRMED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 18a8bccd9eff | 2026-11-25-portal-error-counting: 3.5 [human] Owner accepts faults= allow-list with threshold 3, advisory portal-errors |
@@ -57,6 +57,20 @@ updated: 2026-11-25
 | H-048 | SKILL | PROPOSAL | none | 2026-11-25 | 1 | 0 | 583326df442c | runs/2026-11-24-audit-fixes-3/orchestration-notes.md: - Skill change: the observability-audit prompt reads "run-log.md § RUN COMPLETE table", which does not … |
 | H-049 | SKILL | PROPOSAL | none | 2026-11-25 | 1 | 0 | deebc94ec945 | runs/2026-11-24-audit-fixes-3/orchestration-notes.md: - Skill change: tdd footer should grep §4 for phase N+1 before committing the handoff (p3 stale §4). |
 | H-050 | SKILL | PROPOSAL | none | 2026-11-25 | 1 | 0 | 75c953d2bab4 | runs/2026-11-24-audit-fixes-3/orchestration-notes.md: - Skill change: preflight.sh accepts any IMPL_DRIVER value except checking goal-implement's skill; a ty… |
+| H-051 | open | HUMAN-ROW | none | 2026-11-26 | 1 | 0 | 4f4e222ea490 | 2026-11-26-verdict-skim-narrowing: 2.8 [human] After the deploy: on /settings both prompts show the default (image) version active (no stored version … |
+| H-052 | CONFIRMED | HUMAN-ROW | none | 2026-11-26 | 1 | 0 | 6375614b7258 | 2026-11-26-verdict-skim-narrowing: 2.9 [human] Owner accepts the `skip` examples and the tie-break (research decision 2: model/benchmark impressions, … |
+| H-053 | CONFIRMED | HUMAN-ROW | none | 2026-11-26 | 1 | 0 | 67805929161a | 2026-11-26-verdict-skim-narrowing: 2.10 [human] PRD wording: the PRD § Business Logic sentence „„skim”, gdy przydatna jest jedna sekcja” (and `ai-dige… |
+| H-054 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | 15d6dcf468fd | 2026-11-26-verdict-skim-narrowing: asking for the current week to be regraded. `[human-review]` |
+| H-055 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | a6f4a975e331 | 2026-11-26-verdict-skim-narrowing: / Target / `skim` = named, applicable-this-week part beyond TL;DR; `skip` examples; tie → `skip` / `skip` was a res… |
+| H-056 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | 2fd1c3f4e785 | 2026-11-26-verdict-skim-narrowing: / Backfill / None / Production-only command, spends quota / Change `[human-review]` / |
+| H-057 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | ce1b4b2dd777 | 2026-11-26-verdict-skim-narrowing: (foundation docs belong to their skills anyway); the plan records the interpretation as a `[human-review]` decision… |
+| H-058 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | 8a1ff56c696f | 2026-11-26-verdict-skim-narrowing: items with `--force` in production stays out of scope (change decision 3, `[human-review]`). |
+| H-059 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | d5c67360ef30 | 2026-11-26-verdict-skim-narrowing: spends subscription) — `[human-review]` decision 3. |
+| H-060 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | 96c39c867edf | 2026-11-26-verdict-skim-narrowing: - **Target definition and tie-break from research § 4.** `[human-review]` — reads the PRD's „przydatna jest jedna |
+| H-061 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | bee7391d6b35 | 2026-11-26-verdict-skim-narrowing: - **No backfill of stored verdicts.** `[human-review]` (change.md decision 3). Rejected: `--force` in production (a |
+| H-062 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | 241bac3a3348 | 2026-11-26-verdict-skim-narrowing: 1. **v1 overshoot is a defect; one re-tune round run** (step prompt). Rejected: accept v1 (removes „Przejrzeć”, `wa… |
+| H-063 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | 36a1a3629626 | 2026-11-26-verdict-skim-narrowing: of a `skip` video and the no-backfill choice are all `[human-review]` / `[human]` rows (2.8–2.10). H-001's „tune on |
+| H-064 | SKILL | PROPOSAL | none | 2026-11-26 | 1 | 0 | 3cab48cf3c8b | runs/2026-11-26-verdict-skim/orchestration-notes.md: - Step 0: template rule 2a names `scripts/open-items.sh` relative to the skill; validate-rule-fil… |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -106,3 +120,54 @@ updated: 2026-11-25
 - Server/Pi: H-014 measure portal memory during a chat turn and set `--memory`; H-021 copy `deploy/home/ai-digest-pull.sh` to the Pi (§ 17) so `usage.db` enters the pulled snapshots.
 - Reading: H-002, H-004, H-005 first digests with „📝 Blogi”, `twins=`/`empty=`, „⚠️ Źródła z błędami”; H-006 /items server timing.
 - Tooling (owner runs the skills): H-007, H-008, H-010, H-013 `/10x-test-plan --refresh` and `/10x-e2e-setup` refresh (deferred since 2026-11-18 to the end of M-2).
+
+### H-031 — first weekday check after daily-guardian — done with evidence
+- Source: `context/archive/2026-11-24-daily-guardian/plan.md` row 5.10
+- Asked: one confirmation of the evidence
+- Answer: „Yes, close it”
+- Evidence: `ssh ad-ops runs` 2026-11-26: 09:15 check `deploy=current app_tag=eb42cc25b81a`, `portal_landing=ok`, `previous=sent`, `alert=no`, `exit=0`; daily 05:00 `timer=ai-digest-check.timer enabled=enabled active=active`, twelve-field `portal_errors=` line, `alert=no`
+- Outcome: VERIFIED — row ticked
+- Session: 2026-11-26, Step 6 after run 2026-11-26-verdict-skim
+
+### H-052, H-055, H-060 — `skip` examples and the tie-break (verdict-skim-narrowing 2.9)
+- Source: archived `2026-11-26-verdict-skim-narrowing` plan row 2.9, plan-brief Target, plan decision „Target definition and tie-break”
+- Asked: what would you have to see in a digest to call this rule wrong?
+- Answer: „Accept the rule” — wrong only if a video the owner would have opened lands in „Pomiń”
+- Outcome: CONFIRMED — row 2.9 ticked. Reversal condition: such a video in the W49 digest (row 2.8)
+- Session: 2026-11-26, Step 6
+
+### H-054, H-056, H-058, H-059, H-061 — no backfill of stored verdicts
+- Source: archived `2026-11-26-verdict-skim-narrowing` change.md decision 3, plan-brief Backfill, research, plan „No backfill”
+- Asked: W48 (sent 2026-11-27) mixes verdicts of the old prompt (Mon–Wed nights) with the new one; who regrades, if anyone?
+- Answer: „No regrade, judge by W49”
+- Outcome: CONFIRMED — W48 is a transition week; follow-up 2 (re-grade) stays with its trigger
+- Session: 2026-11-26, Step 6
+
+### H-051 — W49 check (verdict-skim-narrowing 2.8) and posts with no skim (follow-up 5)
+- Source: archived plan row 2.8, follow-up 5
+- Asked: how often does a blog post change something in your week?
+- Answer: „Rarely, keep it, check in W49”
+- Outcome: row 2.8 stays open as a maintainer task (Owner: maintainer; trigger: the W49 digest 2026-12-04, plus the /settings preview of 2–3 items); follow-up 5 CONFIRMED with its trigger (no post outside „Pomiń” in W49 → soften the post rule as a new change). Closes H-001 when ticked
+- Session: 2026-11-26, Step 6
+
+### H-053, H-057, H-063 — PRD wording of `skim` (verdict-skim-narrowing 2.10)
+- Source: archived plan row 2.10, research PRD reading, plan-review summary
+- Asked: which is the source of truth for the verdict definition?
+- Answer: „The prompt; update the PRD”
+- Follow-ups: follow-up 6 in `context/archive/2026-11-26-verdict-skim-narrowing/follow-ups/review-fixes.md` (Trigger: human — owner runs `/10x-prd`)
+- Outcome: CONFIRMED — row 2.10 ticked
+- Session: 2026-11-26, Step 6
+
+### H-062 — one re-tune round after the v1 overshoot
+- Source: archived handoff, Autonomous decision 1
+- Asked: when should the run fix a result itself, and when stop and wait?
+- Answer: „Fix it itself, within the cap”
+- Outcome: CONFIRMED — a result that contradicts the goal (an empty category, items moved up) is a defect the run may fix in one round within the call cap
+- Session: 2026-11-26, Step 6
+
+### H-064 — skill proposals from run 2026-11-26-verdict-skim
+- Source: `context/runs/2026-11-26-verdict-skim/orchestration-notes.md` (gitignored)
+- Asked: process for every project, or this project's note?
+- Answer: „Skill, for every project”
+- Outcome: SKILL — for the 10x-cli author (the skill folder is not edited here): (1) the contract template names `scripts/open-items.sh` relative to the skill, so `validate-rule-files.sh` FAILs on a filled contract — use the full `.claude/skills/10x-autonomous-run/scripts/open-items.sh` path; (2) prompt-tuning acceptance bounds are set relative to the measured before-run, not as absolute numbers
+- Session: 2026-11-26, Step 6

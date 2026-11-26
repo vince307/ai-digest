@@ -684,4 +684,4 @@ wrapper's lines intact; rollback of `deploy/` (reinstall of an older tree) retur
 - [x] 5.7 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged
 - [ ] 5.8 [reviewer] (CI at ship) ci-local ops-check: PASS: systemd units installed and verified, ALL PASSED, shellcheck clean
 - [x] 5.9 [human] Post-ship: reinstall deploy/ after the verified deploy, outside Friday 05:00–09:15 Warsaw — zweryfikowane 2026-11-25: reinstalacja deploy/ przez właściciela 25.11, kontrola 16:26 UTC deploy=current alert=no (H-030)
-- [ ] 5.10 [human] Post-ship: first daily and non-Friday check lines seen in ssh ad-ops runs; ssh ad-ops status check_timer=enabled
+- [x] 5.10 [human] Post-ship: first daily and non-Friday check lines seen in ssh ad-ops runs; ssh ad-ops status check_timer=enabled — zweryfikowane 2026-11-26: ssh ad-ops runs 26.11 09:15 check deploy=current portal_landing=ok previous=sent alert=no exit=0, daily timer=ai-digest-check.timer enabled=enabled active=active (H-031)
