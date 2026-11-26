@@ -150,7 +150,13 @@ by rule R (OB-324).
 `overloaded`, `server_error`, `model_not_found`, `invalid_request`, `unknown`; item = `max_output_tokens`. Without a
 word: 401/403 → auth, 429 → limit, any other status or none → environment (replaces `status == null || status >=
 500`). Item also on `ITEM_TERMINAL_REASONS`, subtypes `error_max_turns`/`error_max_structured_output_retries`, invalid
-structured output (unchanged). The outcome carries the allow-listed word (`error: <word> | status_<n> | api_key`) so
+structured output (unchanged). **Precedence (plan-review F1)**, first match wins on one attempt: (1) API-key
+`init` → auth; (2) an auth word, or no word with 401/403 → auth; (3) `rate_limit`, or no word with 429 → limit;
+(4) positive item evidence — `max_output_tokens`, a terminal in `ITEM_TERMINAL_REASONS`, subtype `error_max_turns` /
+`error_max_structured_output_retries`, invalid structured output → item; (5) everything else → environment (an
+environment word, a subtype in `ENVIRONMENT_SUBTYPES`, an **unknown future subtype**, any other status or none). Step
+(5) deliberately changes today's „every other non-success subtype is item” to environment (item only on positive
+evidence); `assistantError` is the last non-null word of the attempt, as today. The outcome carries the allow-listed word (`error: <word> | status_<n> | api_key`) so
 Phase 2 can print `stopped: authentication failure error=<…>`; the reason gets ` error=<word>` only from the allow
 list, never free text.
 
@@ -170,7 +176,7 @@ appended to error results; `oneLine` drops `"` and control characters (compare `
 
 #### Automated Verification:
 
-- `agent.test.ts` rows red first: each of the 13 SDK words gives its class (table-driven over the map); `verification_required` and `cloud_credential_error` → auth; `model_not_found` with status 404 → environment; `invalid_request` with 400 → environment; no word + 403 → auth, + 429 → limit, + 404 → environment; `max_output_tokens` → item; `error_max_turns` stays item
+- `agent.test.ts` rows red first: each of the 13 SDK words gives its class (table-driven over the map); `verification_required` and `cloud_credential_error` → auth; `model_not_found` with status 404 → environment; `invalid_request` with 400 → environment; no word + 403 → auth, + 429 → limit, + 404 → environment; `max_output_tokens` → item; `error_max_turns` stays item; precedence rows: `error_max_turns` with word `server_error` → item, subtype `error_during_execution` with word `verification_required` → auth, an unknown subtype with no word → environment
 - Reason rows red first: invalid output → `at <path>: … issues=<n>`; a thrown `TypeError` with a code → `TypeError … CODE` form; an error result carries the tail; a reason with `"` and `\n` comes out without them; caps unchanged
 - Deliberate breaks, each red then restored: (a) drop `verification_required` from the auth set → its row red; (b) restore `status >= 500` → the 404 row red; (c) keep `"` in `oneLine` → the scrub row red. Meta-check: (b) proves the status fallback, not the word map (the row carries no word)
 - Gate: lint, typecheck, Vitest = baseline 206 files / 3877 tests + delta (sandbox disabled), build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`)
@@ -292,7 +298,7 @@ without `--force`). `save` unchanged (upsert + `clearFailure`).
 - Store rows red first: an unclaimed invalid video row is in `waitingForSummary()` and an unclaimed invalid post in `waitingPosts()`; a claimed invalid row is not; at 3 attempts neither waits and `countExhausted()` counts it; `get` on invalid and on non-JSON rows → `undefined`; a valid row unchanged
 - `run-summarise.test.ts`: a batch re-summarises an invalid row and the new verdict is stored; `summarise <id>` on an invalid row calls the agent without `--force`
 - `digests` rows red first: invalid + 3 attempts → claimed as `summary_failed` and `renderDigest` lists it with „ — nie udało się streścić”, build exit 0; invalid + 1 attempt → still `invalid`, build exit 1
-- Portal readers: `src/core/status/items` test: invalid + exhausted → `summary_failed`; dashboard `counts.invalid` excludes it
+- Portal readers: `src/core/status/items` test: invalid + exhausted → `summary_failed`; dashboard `counts.invalid` excludes it and an invalid + exhausted **post** (now `ready`, section `post`) counts under `withoutVerdict` — `readyEntryVerdict` reads `summaries.get`, so this row proves the validated `get` (plan-review F5)
 - Deliberate breaks, each red then restored: (a) drop the `NOT EXISTS digest_items` guard → the claimed-row row red; (b) classify ignores attempts → the exhausted row red. Meta-check: (a) uses a real claim through `claim`, so it proves the guard, not fixture shape. Gate: lint, typecheck, Vitest = baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual Verification:
@@ -416,7 +422,7 @@ the lines of Phases 2 and 4.
 #### Automated Verification:
 
 - Harness rows red first (stub `STUB_OUT_summarise`): `recent_watch=0 recent_skim=0 recent_skip=9`, exit 0 → `verdict-skew`, stamp still written; `recent_skip=7` total 7 → no reason; `recent_watch=1 recent_skip=10` → no reason; old-image line and `recent_watch=-` → no reason; summary `exhausted=1` (exit 1) → `summarise-exhausted`; header `exhausted=40` with summary `exhausted=0` → none; Friday `build-digest: … skipped=1` → `digest-skipped` in `run: mode=friday alert=yes reasons=`; existing rows green and the `send` rows byte-identical
-- Seam rows: the script contains each new fixture ERE verbatim; the advisory set of the script equals `ADVISORY_REASONS`; `run-notify-failure` test: a daily mail with `verdict-skew,summarise-exhausted` carries both sentences under `ADVISORY_INTRO`, a Friday mail with `digest-skipped` its sentence
+- Seam rows: the script contains each new fixture ERE verbatim; the engine side matches them too (plan-review F2, the `SUMMARISE_SETTINGS_WORD_ERE` pattern of `run-summarise.test.ts`): a real `runSummarise` summary line matches the window ERE and, with an exhausted item, the summary-exhausted ERE while its header does not; a real `runBuildDigest` line with a skipped item matches the build-skipped ERE; the advisory set of the script equals `ADVISORY_REASONS`; `run-notify-failure` test: a daily mail with `verdict-skew,summarise-exhausted` carries both sentences under `ADVISORY_INTRO`, a Friday mail with `digest-skipped` its sentence
 - Deliberate breaks, each red then restored: (a) skew check after the rc gate → the exit-0 row red; (b) exhausted ERE without `ok=… failed=` → the header row red; (c) `summarise-exhausted` missing from `only_advisory_reasons` → the seam row red. Meta-check: the harness runs the real script on stub output, so (a) proves the bash placement, not the TS fixture
 - Seam sweep greps: `grep -rn "status >= 500" src/core/summarise` empty; `git diff --stat main -- src/core/pending-failures.ts src/core/run-transcripts.ts Dockerfile .dockerignore` empty
 - `bash -n deploy/systemd/ai-digest-run.sh`; shellcheck over the shell scripts clean and `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED` (sandbox disabled; `AGENTS.md` commands). Gate: lint, typecheck, Vitest = baseline + delta, build, smoke 3100; E2E skipped
@@ -484,6 +490,20 @@ the old one. Rollback of `deploy/`: the older wrapper ignores the new words.
   probability; the alarm then repeats every night while the window stays skewed (advisory mails).
 - Re-saving a reclaimed or `--force`d row moves its `created_at` into the window.
 
+## Known risks
+
+From the plan review (`reviews/plan-review.md`):
+
+- **F3 `verdict-skew` repeats and its base rate.** With the corpus skip share (0.8) an all-`skip` 7-day window has
+  P ≈ 0.8^11 ≈ 8.6 % (11 summaries) to 0.8^14 ≈ 4.4 % (14); once skewed, the 168 h window usually stays skewed for
+  several nights, so one skewed week can mean several consecutive advisory mails. Accepted for now (advisory, row 5.9
+  owner decision); would change: more than one such episode a month → edge-trigger with a stamp or raise
+  `VERDICT_SKEW_MIN`.
+- **F4 a reclaimed invalid row is „aged” at once.** Its `waitingSince` is the transcript / post-text time, usually
+  older than `STUCK_AFTER_MS`, so an environment failure while reclaiming it is counted at once (` counted=age`); three
+  outage nights exhaust it into „nie udało się streścić” instead of a retry. Invalid stored rows are rare (a schema
+  change or a hand edit); accepted. Would change: a schema change that invalidates many unclaimed rows at once.
+
 ## Autonomous decisions
 
 - **Five phases as research proposed.** Each is one subsystem with its own suite; Phase 5 keeps all of `deploy/`
@@ -525,7 +545,7 @@ the old one. Rollback of `deploy/`: the older wrapper ignores the new words.
 
 #### Automated
 
-- [ ] 1.1 agent.test.ts: 13 SDK words to their class, status fallback 401/403 auth, 429 limit, other environment, max_output_tokens item
+- [ ] 1.1 agent.test.ts: 13 SDK words to their class, status fallback 401/403 auth, 429 limit, other environment, max_output_tokens item, precedence rows
 - [ ] 1.2 Reason rows: path and issues count, describeError form, tail on error results, quotes and control characters stripped, caps kept
 - [ ] 1.3 Deliberate breaks (auth word, status >= 500, oneLine scrub) red then restored, meta-check recorded
 - [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
@@ -555,7 +575,7 @@ the old one. Rollback of `deploy/`: the older wrapper ignores the new words.
 - [ ] 3.1 Store rows: unclaimed invalid rows wait, claimed do not, exhausted counted, get returns undefined for invalid and non-JSON
 - [ ] 3.2 run-summarise.test.ts: batch reclaims an invalid row; summarise <id> re-summarises without --force
 - [ ] 3.3 digests rows: invalid + 3 attempts claimed as summary_failed, build exit 0; under the limit still invalid
-- [ ] 3.4 Portal readers: items stateOf summary_failed, dashboard counts.invalid excludes it
+- [ ] 3.4 Portal readers: items stateOf summary_failed, dashboard counts.invalid excludes it, exhausted invalid post counted without verdict
 - [ ] 3.5 Deliberate breaks (claim guard, attempts in classify) red then restored, meta-check; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
@@ -579,7 +599,7 @@ the old one. Rollback of `deploy/`: the older wrapper ignores the new words.
 #### Automated
 
 - [ ] 5.1 Harness rows: verdict-skew on exit 0, under 8 and mixed no reason, old image and - no reason, summarise-exhausted on the summary line only, digest-skipped on Friday, send rows byte-identical
-- [ ] 5.2 Seam rows: fixture EREs verbatim in the script, advisory set equals ADVISORY_REASONS, notify mails carry the new sentences
+- [ ] 5.2 Seam rows: fixture EREs verbatim in the script and matched by real engine lines (summary window, summary exhausted not header, build skipped), advisory set equals ADVISORY_REASONS, notify mails carry the new sentences
 - [ ] 5.3 Deliberate breaks (rc gate placement, header exhausted, advisory list) red then restored, meta-check recorded
 - [ ] 5.4 Seam sweep greps: no status >= 500 in summarise, pending-failures, run-transcripts, Dockerfile, .dockerignore unchanged
 - [ ] 5.5 bash -n wrapper, shellcheck clean, install-ops.test.sh ALL PASSED; gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
