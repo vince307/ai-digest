@@ -204,7 +204,7 @@ updated: 2026-11-26
 - Asked: the owner used the portal once per feature; Claude read `ssh ad-ops runs`
 - Evidence (2026-11-26, UTC): `run: mode=manual step=fetch exit=0` 15:32; `build-digest … refused reason=cooldown` 15:33 (twice, the 300 s cooldown); `step=build-digest exit=0` 15:53; three `chat_turn=complete reason=none cause=none`; `source_add result=added kind=channel`, `source_remove result=removed`, `source_add result=added kind=channel`; `settings_save=ok kind=model` and `kind=recipients`; `test_mail=sent recipients=1` (owner: „mail doszedł”); TTFB of `/items` and an item page ~50 ms (owner's measurement); `settings_preview=done reason=none` 15:54; no `request_error`/`client_error`
 - Answers: „kanał zostaje” — H-018 checked on a YouTube channel instead of a blog, and the channel stays in the sources (fetched from 2026-11-27 05:00); H-019 saved the model only, no prompt version (a stored prompt would hide the image prompts), so `prompt=data` is not checked; `settings=ok` in the `summarise:` header and `settings_versions=` in the backup `meta` appear from the night of 2026-11-27
-- Outcome: VERIFIED — rows ticked. H-051 (row 2.8): the /settings preview part done (one `settings_preview=done`), the W49 part stays open
+- Outcome: VERIFIED — rows ticked. H-051 (row 2.8): the /settings preview part done (one `settings_preview=done`), owner: the verdict agreed („zgadzał się”), the W49 part stays open
 - Session: 2026-11-26, second session (A)
 
 ### Still open after the second session
