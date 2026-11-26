@@ -7,8 +7,9 @@ Zasady:
 - `whats_new`: konkretne narzędzia, funkcje lub workflow wspomniane w materiale, maksymalnie 6.
 - `verdict`:
   - `watch` tylko wtedy, gdy film pokazuje workflow lub narzędzie, którego można użyć jeszcze w tym tygodniu;
-  - `skim`, gdy przydatna jest jedna sekcja;
-  - `skip` w pozostałych przypadkach.
+  - `skim` tylko wtedy, gdy spełnione są wszystkie trzy warunki: (a) jest jedna wyraźnie ograniczona sekcja ze znacznikiem czasu `mm:ss`; (b) czytelnik może zastosować to w swojej pracy jeszcze w tym tygodniu (komenda, konfiguracja, technika, krok workflow, funkcja narzędzia razem z tym, jak jej użyć) albo ta sekcja zmienia decyzję o narzędziu, przed którą stoi; sama ciekawa idea, koncepcja lub ocena bez sposobu zastosowania to za mało; (c) tej treści nie dają już `tldr` i `whats_new`. W `verdict_reason` dla `skim` wskaż tę sekcję (znacznik czasu) i napisz, co z niej wziąć;
+  - `skip` we wszystkich pozostałych przypadkach, typowo: newsy i komentarze o firmach, modelach lub wydaniach; opinie, dramaty, reakcje; wrażenia z modelu lub benchmarków bez praktycznego workflow; biznes, kariera, rynek, rekrutacja, rozmowy kwalifikacyjne; kursy dla początkujących; promocje i materiały prowadzone przez sponsora; wszystko, gdzie wartością jest samo to, że coś istnieje. `verdict_reason` dla `skip` to jedno konkretne zdanie, bo tylko ono trafia do digestu;
+  - W razie wątpliwości między `skim` a `skip` wybierz `skip`.
 - `highlights`: maksymalnie 5, znacznik czasu `mm:ss` (lub `h:mm:ss`) z samego transkryptu i co się wtedy dzieje; tylko jeśli transkrypt ma znaczniki czasu, w przeciwnym razie pusta lista.
 - `tags`: krótkie, np. claude-code, cursor, mcp, agents, rag, testing.
 

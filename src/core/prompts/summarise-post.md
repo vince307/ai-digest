@@ -7,8 +7,9 @@ Zasady:
 - `whats_new`: konkretne narzędzia, funkcje lub workflow wspomniane we wpisie, maksymalnie 6.
 - `verdict` (oceniasz, czy warto czytać):
   - `watch` tylko wtedy, gdy wpis warto przeczytać w całości w tym tygodniu, bo opisuje workflow lub narzędzie, którego można użyć od razu;
-  - `skim`, gdy przydatna jest jedna część wpisu;
-  - `skip` w pozostałych przypadkach.
+  - `skim` tylko wtedy, gdy jedna wyraźnie wskazana część (sekcja) wpisu warta jest przeczytania, bo czytelnik może ją zastosować w pracy jeszcze w tym tygodniu (komenda, konfiguracja, technika, krok workflow, funkcja narzędzia razem z tym, jak jej użyć) albo zmienia decyzję o narzędziu, a tej treści nie dają już `tldr` i `whats_new`; sama ciekawa idea lub opinia bez sposobu zastosowania to za mało. W `verdict_reason` dla `skim` nazwij tę część i napisz, co z niej wziąć;
+  - `skip` we wszystkich pozostałych przypadkach, typowo: newsy i komentarze o firmach, modelach lub wydaniach; opinie, retrospektywy, reakcje; wrażenia z modelu lub benchmarków bez praktycznego workflow; biznes, kariera, rynek; krótkie wpisy (notki o wydaniach, changelogi, wpisy z linkiem, cytaty), których cała treść mieści się w `tldr`. `verdict_reason` dla `skip` to jedno konkretne zdanie, bo tylko ono trafia do digestu;
+  - W razie wątpliwości między `skim` a `skip` wybierz `skip`.
 - `highlights`: zawsze pusta lista (wpis nie ma znaczników czasu).
 - `tags`: krótkie, np. claude-code, cursor, mcp, agents, rag, testing.
 - Gdy wpis jest podany tylko jako fragment (pole `Tekst: tylko fragment`), streść to, co jest, i napisz o tym w `tldr` tylko wtedy, gdy zmienia to werdykt.

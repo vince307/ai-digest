@@ -65,6 +65,104 @@ Videos (20): watch 1, skim 9, skip 10. Posts (10): watch 0, skim 5, skip 5. The 
 `ANeMTAvDlxs` watch, `XzjSx7u9mGw` skip, `RYIV5E2Xq60` skim, `1v7ldJiyH-Y` skip — all four equal the verdicts in
 `context/archive/2026-11-10-video-verdict-summary/tuning.md`: no sampling drift measured on the anchors in this run.
 
-## After
+## After (new prompts, version 1)
 
-(Phase 2.)
+Phase 2, 2026-11-26 about 01:25 Europe/Warsaw. Same corpus, fresh root `root-after` (copied from `corpus-2026-11-26`, no `data/settings.db`),
+same model, same method (one single-id call per id, no retries, no item failure, `summary_failures` 0). New prompts: videos sha8 `0c572835`
+(`summarise.md`), posts sha8 `0b0cb4bd` (`summarise-post.md`); every stored `prompt_sha256` shows them (before: `e3fad1a8` / `e3536bfd`).
+Only the `verdict` bullets changed (`skim` needs a bounded, applicable, not-already-in-`tldr` part named in `verdict_reason`; `skip` lists typical
+members; tie-break „W razie wątpliwości między `skim` a `skip` wybierz `skip`.”).
+
+Calls: 30. `pnpm run usage` on `root-after`: `summarise calls=20 tokens=439934 cost_usd=1.594345`; `summarise_post calls=10 tokens=80600 cost_usd=0.295493`
+(API-price estimate, about 1.89 USD). Total over the change: 60 calls (cap 90); no re-tune round was needed. `data/ai-digest.db` mtime `1794351681`
+before and after.
+
+### Videos
+
+| id | title | before | after | reason after (abridged) |
+|---|---|---|---|---|
+| 0q0UbO4oqgQ | Hackers Are Coming for Your AI Coding Agent (Lock It Down Now) | skim | watch | Film daje workflow do zastosowania jeszcze w tym tygodniu: audyt /hooks i /mcp, limity na kluczach API, hook blokujący .env i skill do skanowania repo (link w opisie).… |
+| 1v7ldJiyH-Y | Tiny Software Factories: Agentic Engineering DONE WRONG | skip | skip | Film to wprowadzenie i demo koncepcji „tiny software factory" bez podania repo, komend ani konfiguracji, więc nie da się z niego nic wdrożyć w tym tygodniu. |
+| 9KvI-zg4mfo | Astra 6.2 Is Unusable | skim | skip | Recenzja i wrażenia z modelu (z blokiem sponsora) bez workflow, który da się zastosować w tym tygodniu. |
+| ANeMTAvDlxs | herdr - opanuj stado agentów AI - Claude Code, Codex i Cursor w jednym workflow (Fragment 10xDevs) | watch | watch | Od 06:35 film pokazuje cały workflow z narzędziem open source, które da się zainstalować i przetestować jeszcze w tym tygodniu: workspace'y, statusy agentów,… |
+| B2rFx4Fy1us | If you like Open Models, I'm sorry | skip | skip | Opinia i komentarz o rynku modeli open-weight oraz segment sponsorski, bez workflow ani konfiguracji do zastosowania w pracy. |
+| HQlk9RGx2dk | Where was Google hiding this? | skim | skip | Entuzjastyczna recenzja i wrażenia z modelu Gemini 4 Neon oparte na własnych testach autora, bez workflow ani konfiguracji do zastosowania w tym tygodniu. |
+| PuHDu3Kn8sQ | The Meta Software Factory: Advanced Agentic Engineering | skip | skip | Demo autorskiej, niedostępnej architektury agentowej (koncepcja meta-factory) bez komendy ani konfiguracji, które dałoby się zastosować w tym tygodniu. |
+| RYIV5E2Xq60 | I REALLY Want Open Models to Win, But They Just Don't Cut It (Yet) | skim | skip | Głównie opinia i jeden autorski test; podział planowanie/review na frontierze, a implementacja na Kimi pada tylko jako rekomendacja, bez pokazania konfiguracji… |
+| TDoXk7o3rxs | I'm gonna miss coding | skip | skip | Esej i opinie o końcu ręcznego kodowania oraz wizerunku inżynierów, bez żadnego narzędzia ani workflow do zastosowania. |
+| TWoS5Nmyoc8 | Stop Searching For the Perfect Model | skim | watch | Pokazuje workflow wielomodelowego review z progiem ocen i limitem rund, który można odtworzyć jeszcze w tym tygodniu na własnych subskrypcjach (skille są w repo z… |
+| XzjSx7u9mGw | AI Engineering Full Course - Build and Deploy a Real AI App | skip | skip | Kurs dla początkujących w stacku Python (FastAPI, Pydantic AI) z fragmentem sponsorowanym, bez nowego narzędzia ani workflow dla seniora w TS. |
+| ZBTegd8DUZM | LIVE: Writing code that doesn't suck with the creators of Pi | skip | skip | Dyskusja i opinie o zaufaniu do agentów, weryfikacji i rynku pracy, bez konkretnego workflow ani konfiguracji do zastosowania. |
+| _fEoLWNME_Q | Produktywność czy wypalenie - jak AI wpływa na specjalistów IT / Gość: Piotr Nabielec | skip | skip | Rozmowa o wypaleniu i produktywności osobistej bez żadnego narzędzia AI ani workflow technicznego do zastosowania w pracy.
+| a90pZ1DSyls | This Skill Turns Claude Code Into an Expert Video Editor (I'm Giving It Away) | skim | skip | Skill do montażu wideo jest użyteczny tylko dla twórców contentu, a film to głównie przegląd i demo efektów, bez kroków do zastosowania w codziennej pracy full-stack. |
+| ayPHxPGLjVc | 6 Boring But In Demand AI Projects That Pay Really Well | skip | skip | Przegląd kategorii projektów dla freelancerów i komentarz o rynku, bez konkretnego narzędzia, komendy ani workflow do zastosowania w tym tygodniu. |
+| hYIymEMB9x4 | Fable 5.2 is CRACKED but THIS goes BEYOND THE MODEL | skip | skip | Demo własnego szablonu autora (tiny software factory) z ogólną tezą o małych zespołach agentów i wrażeniami z Fable 5.2, bez komendy ani konfiguracji do zastosowania w… |
+| jVBlkOF8sHk | Watch me ship a 21,000-line feature with mattpocock/skills | skim | watch | Film pokazuje kompletny, powtarzalny workflow na otwartych skillach (grill-with-docs, prototype, retro z mattpocock/skills), który można zainstalować i przećwiczyć… |
+| k87Iqft91j8 | The Most Dangerous AI Agent Is an Overly Helpful One (It's Not Why You Think) | skim | skip | Materiał sponsorowany przez MongoDB, promujący platformę w public preview, a ogólna checklista (uprawnienia, HITL, limity sieci, pamięć, observability) nie daje komendy… |
+| r5iPi8RL7A8 | 5 Types of AI Software Factories Clearly Explained | skim | skip | Film to taksonomia i opinie o typach „fabryk" bez konkretnej komendy ani konfiguracji do zastosowania w tym tygodniu, a w środku jest segment sponsora. |
+| sof3vW4mHTs | The making of Anthropic | skip | skip | Firmowy film historyczno-wizerunkowy o powstaniu Anthropic, bez żadnego workflow, komendy ani funkcji do użycia w pracy. |
+
+### Posts
+
+| id | title | before | after | reason after (abridged) |
+|---|---|---|---|---|
+| post-02f125d9c6cc4401 | llm-gemini 0.38 | skip | skip | To notka o wydaniu pluginu i komentarz do cen oraz porównanie pelikanów, bez workflow do zastosowania w pracy. |
+| post-0b260d07579db847 | Three LLM inflection points in twelve months | skim | skip | Retrospektywa i opinia o kolejnych modelach, bez komendy, konfiguracji ani workflow do zastosowania w tym tygodniu. |
+| post-6bdd117d6a37820d | The Pulse: Is Amazon’s writing culture collapsing because of AI? | skip | skip | Newsletter o wydarzeniach i rynku Big Tech (IPO Anthropic, kultura pracy w Amazonie) bez workflow ani narzędzia do zastosowania w pracy. |
+| post-82a2835c3cd39abe | Scaling Linear’s GTM to $100M ARR — Cristina Cordova, COO | skim | skip | Wywiad o sprzedaży, cenach, zatrudnianiu i strategii firmy; funkcje Linear (MCP, Loops, coding sessions) są tylko wspomniane, bez instrukcji użycia. |
+| post-8eb21a7f8f83d623 | [AINews] Gemini 4 Neon: GDM's Opus/Sol Contender | skim | skip | Newsletter z newsami o modelach, benchmarkach i biznesie (Gemini 4 Neon, IPO Anthropic), bez konkretnego workflow ani konfiguracji do użycia w tym tygodniu. |
+| post-a457925fbd609abe | PostgreSQL 19 Released | skim | skip | Krótka notka o wydaniu PostgreSQL 19 z jednym przykładem WAIT FOR LSN, niezwiązana z narzędziami AI i niemożliwa do użycia od ręki bez migracji na nową wersję. |
+| post-b185934b78bd61e8 | The War Against Slop and an Emerging Weapon to Fight it: Formal Verification | skip | skip | Przegląd rynku i wizji formalnej weryfikacji (głównie C i matematyka) bez komendy, konfiguracji ani workflow do zastosowania w pracy z TypeScriptem w tym tygodniu. |
+| post-cbbac7c3e4543d8e | How Anthropic builds software in 2026 with Katelyn Lesse | skim | skip | Wywiad opisujący praktyki wewnętrzne Anthropic (migracja na Rust, review, oncall, rekrutacja) bez komendy ani konfiguracji, którą dałoby się zastosować w tym tygodniu. |
+| post-d26bd4b314a87a65 | datasette-charts 0.1a0 | skip | skip | Krótka notka o wydaniu alfy pluginu Datasette, której treść mieści się w tldr, bez workflow do użycia w tym tygodniu. |
+| post-f27b1f34ce20932c | Quoting Levent Alpöge | skip | skip | Krótki cytat z deklaracją dowodu hipotezy Riemanna, bez żadnego workflow ani narzędzia, które można zastosować w codziennej pracy. |
+
+### Distribution
+
+| | watch | skim | skip |
+|---|---|---|---|
+| Videos before | 1 | 9 | 10 |
+| Videos after | 4 | 0 | 16 |
+| Posts before | 0 | 5 | 5 |
+| Posts after | 0 | 0 | 10 |
+
+### Moved items (14)
+
+- `post-0b260d07579db847` (Three LLM inflection points in twelve months) skim → skip. Before: To retrospektywa z osobistymi opiniami, bez komend ani workflow do użycia od razu. Przydatna jest tylko część o klasie modeli Fable i zasada „cel… After: Retrospektywa i opinia o kolejnych modelach, bez komendy, konfiguracji ani workflow do zastosowania w tym tygodniu.
+- `post-82a2835c3cd39abe` (Scaling Linear’s GTM to $100M ARR — Cristina Cordova, COO) skim → skip. Before: Przydatna jest część o agentach, MCP i Loops (ok. 20:00–23:39) oraz o cenniku coding sessions. Reszta (sprzedaż, SDR, support, headcount) to wiedza… After: Wywiad o sprzedaży, cenach, zatrudnianiu i strategii firmy; funkcje Linear (MCP, Loops, coding sessions) są tylko wspomniane, bez instrukcji użycia.
+- `post-8eb21a7f8f83d623` ([AINews] Gemini 4 Neon: GDM's Opus/Sol Contender) skim → skip. Before: Przydatna jest sekcja o Neonie: ceny, dostępność w Cursorze i Copilocie, wyniki CursorBench oraz uwagi o błędach capacity. Reszta to zbiór newsów, z… After: Newsletter z newsami o modelach, benchmarkach i biznesie (Gemini 4 Neon, IPO Anthropic), bez konkretnego workflow ani konfiguracji do użycia w tym…
+- `post-a457925fbd609abe` (PostgreSQL 19 Released) skim → skip. Before: Wpis jest krótki, a przydatna jest tylko jedna część: wzorzec z WAIT FOR LSN. Przyda się, jeśli czytasz z replik. Inaczej nie ma tu nic do… After: Krótka notka o wydaniu PostgreSQL 19 z jednym przykładem WAIT FOR LSN, niezwiązana z narzędziami AI i niemożliwa do użycia od ręki bez migracji na…
+- `post-cbbac7c3e4543d8e` (How Anthropic builds software in 2026 with Katelyn Lesse) skim → skip. Before: Przydatna jest lista 12 wniosków na górze wpisu (shadow traffic jako harness weryfikacji, klasyfikator ryzyka w code review, agent przy oncall).… After: Wywiad opisujący praktyki wewnętrzne Anthropic (migracja na Rust, review, oncall, rekrutacja) bez komendy ani konfiguracji, którą dałoby się…
+- `0q0UbO4oqgQ` (Hackers Are Coming for Your AI Coding Agent (Lock It Down Now)) skim → watch. Before: Większość to przegląd incydentów i oczywiste zasady higieny; warto przejrzeć sekcję rozwiązań (ok. 08:12–13:15) i uruchomić skill audytu lub ręcznie… After: Film daje workflow do zastosowania jeszcze w tym tygodniu: audyt /hooks i /mcp, limity na kluczach API, hook blokujący .env i skill do skanowania…
+- `9KvI-zg4mfo` (Astra 6.2 Is Unusable) skim → skip. Before: Nie ma tu workflow ani narzędzia do wdrożenia w tym tygodniu. Przydatna jest sekcja z oceną w pracy agentowej (ok. 36:00–42:00): problemy z długimi… After: Recenzja i wrażenia z modelu (z blokiem sponsora) bez workflow, który da się zastosować w tym tygodniu.
+- `HQlk9RGx2dk` (Where was Google hiding this?) skim → skip. Before: Nie ma tu workflow do powtórzenia, ale jest powód, by przetestować Neon w Antigravity lub T3 Code jeszcze w tym tygodniu. Wystarczą sekcje z testami… After: Entuzjastyczna recenzja i wrażenia z modelu Gemini 4 Neon oparte na własnych testach autora, bez workflow ani konfiguracji do zastosowania w tym…
+- `RYIV5E2Xq60` (I REALLY Want Open Models to Win, But They Just Don't Cut It (Yet)) skim → skip. Before: Przydatna jest głównie końcówka (od ok. 15:21) o podziale planowanie/review na frontierze i implementacja na open modelu. Autor obiecuje setup w… After: Głównie opinia i jeden autorski test; podział planowanie/review na frontierze, a implementacja na Kimi pada tylko jako rekomendacja, bez pokazania…
+- `TWoS5Nmyoc8` (Stop Searching For the Perfect Model) skim → watch. Before: Przydatna jest jedna idea: review przez modele z różnych rodzin z progiem oceny i limitem rund. Reszta to sponsor, anegdoty i dygresje. Pełne… After: Pokazuje workflow wielomodelowego review z progiem ocen i limitem rund, który można odtworzyć jeszcze w tym tygodniu na własnych subskrypcjach…
+- `a90pZ1DSyls` (This Skill Turns Claude Code Into an Expert Video Editor (I'm Giving It Away)) skim → skip. Before: Skill da się zainstalować od razu, ale ma sens tylko przy montażu własnych wideo. Warto przejrzeć sekcję o budowie skilla (tabela kroków, skrypty,… After: Skill do montażu wideo jest użyteczny tylko dla twórców contentu, a film to głównie przegląd i demo efektów, bez kroków do zastosowania w codziennej…
+- `jVBlkOF8sHk` (Watch me ship a 21,000-line feature with mattpocock/skills) skim → watch. Before: Film trwa 69 minut i dużo w nim czasu na dyktowanie odpowiedzi w konkretnym projekcie Matta. Najwięcej wartości mają sekcja grill-with-docs… After: Film pokazuje kompletny, powtarzalny workflow na otwartych skillach (grill-with-docs, prototype, retro z mattpocock/skills), który można zainstalować…
+- `k87Iqft91j8` (The Most Dangerous AI Agent Is an Overly Helpful One (It's Not Why You Think)) skim → skip. Before: Checklista jest dobra koncepcyjnie (guardrails egzekwowane poza promptem, egress allow list), ale to materiał sponsorowany pod platformę w public… After: Materiał sponsorowany przez MongoDB, promujący platformę w public preview, a ogólna checklista (uprawnienia, HITL, limity sieci, pamięć,…
+- `r5iPi8RL7A8` (5 Types of AI Software Factories Clearly Explained) skim → skip. Before: Przydatny jest model release factory (12:06–16:30) i podział według poziomu human-in-the-loop. Nie ma tu demo ani komend do użycia od ręki.… After: Film to taksonomia i opinie o typach „fabryk" bez konkretnej komendy ani konfiguracji do zastosowania w tym tygodniu, a w środku jest segment…
+
+### Acceptance
+
+Orchestrator addition (2026-11-26): the before run already met the plan's absolute bounds, so row 2.4 also needs a relative bound: video `skim`
+at most 5 (before 9), posts `skim` strictly below 5, no `watch`→`skip`, anchors kept, and the concept-only skims `TWoS5Nmyoc8`, `k87Iqft91j8`,
+`r5iPi8RL7A8`, `9KvI-zg4mfo`, `0q0UbO4oqgQ` move to `skip` unless the new verdict names an applicable part.
+
+| Criterion | Result |
+|---|---|
+| Videos `skim` ≤ 8, `skip` ≥ 8 | met: skim 0, skip 16 |
+| Videos `skim` ≤ 5 (relative, orchestrator) | met: 0 (before 9) |
+| No `watch`→`skip` | met: `ANeMTAvDlxs` watch stayed watch; no other before-watch |
+| Plan anchors `ANeMTAvDlxs` watch, `XzjSx7u9mGw` and `1v7ldJiyH-Y` skip | met |
+| Anchor `RYIV5E2Xq60` (skim before; not in the plan's list) | skim → skip: its reason says the setup is only announced for later, so no applicable part; recorded as a moved item, not a violation of the plan's list |
+| Every `skim` reason carries `mm:ss` | vacuous: no video is `skim` |
+| Posts ≥ 3 `skip`, not all `skim`, posts `skim` < 5 | met: skip 10, skim 0 |
+| Concept-only skims to `skip` | `k87Iqft91j8`, `r5iPi8RL7A8`, `9KvI-zg4mfo` → skip. Exceptions: `0q0UbO4oqgQ` → watch (reason names concrete steps: audit of /hooks and /mcp, key limits, a hook blocking .env, a scanning skill); `TWoS5Nmyoc8` → watch (reason: a reproducible multi-model review workflow with a score threshold and a round limit, skills linked in the description) |
+
+Observations for the owner (row 2.8): (1) the narrowing overshoots: „Przejrzeć” is empty for both videos and posts in this corpus, and three
+before-`skim` items were promoted to `watch` (`0q0UbO4oqgQ`, `TWoS5Nmyoc8`, `jVBlkOF8sHk`; the `watch` bullet is unchanged, so this is the model
+choosing `watch` once `skim` got harder to reach, and these three are judgment calls). (2) Items with one applicable part that the owner might still want to
+open went to `skip` (for example `post-a457925fbd609abe` PostgreSQL 19 `WAIT FOR LSN`, `a90pZ1DSyls` video-editing skill, `HQlk9RGx2dk` Neon impressions).
+H-001 says the owner skipped most „Przejrzeć” items, so an empty category is the direction asked for, but a softened `skim` bar is a possible
+follow-up if the W49 digest looks too thin. Single run per prompt version: sampling noise is not separated from the prompt effect.
