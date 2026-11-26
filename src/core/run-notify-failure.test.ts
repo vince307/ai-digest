@@ -475,6 +475,27 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).toContain("settings-configured");
   });
 
+  it("verdict-skew and summarise-exhausted are advisory: both sentences under the advisory intro", async () => {
+    expect(ADVISORY_REASONS).toContain("verdict-skew");
+    expect(ADVISORY_REASONS).toContain("summarise-exhausted");
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("verdict-skew,summarise-exhausted"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: verdict-skew, summarise-exhausted (dzienny run wykonany)");
+    expect(m.text).toContain("Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.");
+    expect(m.text).toContain("Wszystkie streszczenia filmów z ostatnich 7 dni (co najmniej 8) dostały ten sam werdykt");
+    expect(m.text).toContain("`summarise: … recent_watch=`");
+    expect(m.text).toContain("osobna reguła gwarantująca jeden wybór jest planowana");
+    expect(m.text).toContain("wyczerpała limit prób streszczenia");
+  });
+
+  it("digest-skipped adds its Friday sentence (DESIGN-GAP)", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), FRIDAY, "run: mode=friday alert=yes reasons=digest-skipped\nrun: mode=friday exit=1");
+    const m = parse(fake.raws[0]!);
+    expect(m.text).toContain("build-digest pominął pozycję z nieczytelnym streszczeniem (linie `item=… skipped`); digest wyszedł bez niej.");
+  });
+
   it("portal-errors is advisory: warning subject, its own sentence, no address or host in it", async () => {
     expect(ADVISORY_REASONS).toContain("portal-errors");
     const fake = await fakeServer();

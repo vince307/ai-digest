@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { SUMMARISE_SETTINGS_ERE_PREVIOUS, SUMMARISE_SETTINGS_WORD_ERE } from "../../deploy/engine-line-fixtures";
+import { SUMMARISE_EXHAUSTED_ERE, SUMMARISE_SETTINGS_ERE_PREVIOUS, SUMMARISE_SETTINGS_WORD_ERE, SUMMARISE_VERDICT_WINDOW_ERE } from "../../deploy/engine-line-fixtures";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -1165,5 +1165,41 @@ describe("invalid stored summaries are reclaimed (OB-335)", () => {
     expect(messages).toHaveLength(1);
     expect(stored(1)).toMatchObject({ summary: SUMMARY });
     expect(JSON.parse(out.join("\n"))).toEqual(SUMMARY);
+  });
+});
+
+describe("wrapper seam: the closing summary line (plan-review F2)", () => {
+  const summaryOf = () => out.filter((l) => l.startsWith("summarise: ok="));
+  it("the real summary line matches the verdict-window ERE and the exhausted ERE only when something exhausted; the header never does", async () => {
+    addVideo(1);
+    answers = [{ ...OK, summary: { ...SUMMARY, verdict: "skip" } }];
+    await runSummarise(deps(), []);
+    const line = summaryOf()[0]!;
+    const m = new RegExp(SUMMARISE_VERDICT_WINDOW_ERE).exec(line);
+    expect(m, line).not.toBeNull();
+    expect(m!.slice(1, 4)).toEqual(["0", "0", "1"]);
+    expect(line).not.toMatch(new RegExp(SUMMARISE_EXHAUSTED_ERE));
+    expect(out[0]).not.toMatch(new RegExp(SUMMARISE_VERDICT_WINDOW_ERE));
+    expect(out[0]).not.toMatch(new RegExp(SUMMARISE_EXHAUSTED_ERE));
+  });
+
+  it("an exhausted item makes the summary line (not the header) match the exhausted ERE", async () => {
+    addVideo(1);
+    seedFailures(1, 2);
+    answers = [FAIL];
+    await runSummarise(deps(), []);
+    const line = summaryOf()[0]!;
+    expect(line).toMatch(new RegExp(SUMMARISE_EXHAUSTED_ERE));
+    expect(out[0]).not.toMatch(new RegExp(SUMMARISE_EXHAUSTED_ERE));
+  });
+
+  it("a header with a queue of exhausted items and a clean summary line stays quiet", async () => {
+    addVideo(1);
+    addVideo(2);
+    seedFailures(1, 3);
+    answers = [OK];
+    await runSummarise(deps(), []);
+    expect(out[0]).toMatch(/ exhausted=1 /);
+    expect(summaryOf()[0]!).not.toMatch(new RegExp(SUMMARISE_EXHAUSTED_ERE));
   });
 });

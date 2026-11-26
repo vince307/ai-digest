@@ -10,6 +10,7 @@ import { createSourceHealthStore, type SourceCheck } from "./db/source-health";
 import { createSummaryStore } from "./db/summaries";
 import { createTranscriptStore } from "./db/transcripts";
 import { writeFileAtomic } from "./fs-atomic";
+import { BUILD_SKIPPED_ERE } from "../../deploy/engine-line-fixtures";
 import { runBuildDigest, type RunBuildDigestDeps } from "./run-build-digest";
 
 const REPO = resolve(__dirname, "../..");
@@ -559,5 +560,24 @@ describe("sources with errors", () => {
     const r = build(new Date("2026-11-14T05:00:00Z"));
     expect(r.out[0]).toBe("build-digest: week=2026-W46 already sent; nothing added");
     expect(read("2026-W46")).not.toContain("Źródła z błędami");
+  });
+});
+
+describe("wrapper seam: the build-digest line (plan-review F2)", () => {
+  it("a skipped item makes the real line match the build-skipped ERE; a clean week does not", () => {
+    ready(1);
+    corrupt(1);
+    expect(build(W46).out[0]).toMatch(new RegExp(BUILD_SKIPPED_ERE));
+    const clean = mkdtempSync(join(tmpdir(), "aidigest-build-clean-"));
+    try {
+      const out: string[] = [];
+      runBuildDigest(
+        { root: clean, openDatabase, now: () => W47, channels: () => new Map(), writeFile: writeFileAtomic, out: (l) => out.push(l), err: () => undefined },
+        [],
+      );
+      expect(out[0]).not.toMatch(new RegExp(BUILD_SKIPPED_ERE));
+    } finally {
+      rmSync(clean, { recursive: true, force: true });
+    }
   });
 });

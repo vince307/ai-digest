@@ -490,7 +490,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed | guardian-timer) ;;
+      settings-store | verdict-skew | summarise-exhausted | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed | guardian-timer) ;;
       *) return 1 ;;
     esac
   done
@@ -585,6 +585,35 @@ settings_alerts() {
   fi
 }
 
+# VERDICT_SKEW_MIN: the fewest stored video summaries in the engine's 168 h window before one verdict for all of them is
+# an alarm (a 2-night burst cannot reach it; every 7-night window of the 2026-11-13..25 series held 11-14).
+VERDICT_SKEW_MIN=8
+
+# summarise_alerts: reads the CLOSING `summarise:` summary line (never the header, whose `exhausted=` counts the queue):
+#   verdict-skew         recent_watch+recent_skim+recent_skip >= VERDICT_SKEW_MIN and one of them equals the total
+#                        (`recent_*=-`, an unreadable window, and an old image's line without the words match nothing)
+#   summarise-exhausted  `exhausted=` of the summary line is above 0: an item spent its attempts this night
+# Both are advisory (only_advisory_reasons). Read before the exit-code gate, so a skewed window on exit 0 alarms.
+summarise_alerts() {
+  local line total w k s
+  line="$(grep -E '^summarise: ok=[0-9]+ .* recent_watch=([0-9]+) recent_skim=([0-9]+) recent_skip=([0-9]+)( |$)' "$OUT_FILE" | tail -n 1 || true)"
+  if [[ -n "$line" && "$line" =~ \ recent_watch=([0-9]+)\ recent_skim=([0-9]+)\ recent_skip=([0-9]+)(\ |$) ]]; then
+    w="${BASH_REMATCH[1]}"
+    k="${BASH_REMATCH[2]}"
+    s="${BASH_REMATCH[3]}"
+    # 10# keeps a leading zero from reading as octal; a count wider than 9 digits is not a real window.
+    if ((${#w} < 10 && ${#k} < 10 && ${#s} < 10)); then
+      total=$((10#$w + 10#$k + 10#$s))
+      if ((total >= VERDICT_SKEW_MIN)) && { ((10#$w == total)) || ((10#$k == total)) || ((10#$s == total)); }; then
+        add_reason verdict-skew
+      fi
+    fi
+  fi
+  if grep -qE '^summarise: ok=[0-9]+ failed=[0-9]+ exhausted=[1-9]' "$OUT_FILE"; then
+    add_reason summarise-exhausted
+  fi
+}
+
 # daily_alerts <step> <rc>: appends alert reasons from the exit code and the captured output (fixed greps only).
 daily_alerts() {
   local name="$1" rc="$2"
@@ -594,7 +623,10 @@ daily_alerts() {
   fi
   # The settings store word (allow-list: anything but ok|absent is a fallback worth a look), read before the exit-code
   # returns so a crash after the header still reports it.
-  [[ "$name" == summarise ]] && settings_alerts
+  if [[ "$name" == summarise ]]; then
+    settings_alerts
+    summarise_alerts
+  fi
   if ((rc >= 2)); then
     add_reason "$name-exit$rc"
     return 0
@@ -629,7 +661,15 @@ daily_alerts() {
 #                        without text between `sent` and it)
 #   recipients-ignored   a week was sent but `send` printed no `recipients=` line (an image from before the list) while a
 #                        list is known to exist (marker `recipients-configured` or `root/data/settings.db`)
+#   digest-skipped       `build-digest:` skipped an item (`skipped=<n>` above 0, the lines `item=<id> skipped …` name it);
+#                        the build exit 1 is unchanged, the reason only names it and the send still runs
 friday_alerts() {
+  if [[ "$1" == build-digest ]]; then
+    if grep -qE '^build-digest: week=[0-9]{4}-W[0-9]{2} .* skipped=[1-9]' "$OUT_FILE"; then
+      check_fail digest-skipped
+    fi
+    return 0
+  fi
   [[ "$1" == send ]] || return 0
   local fault="" tail=""
   if grep -qE '^send: recipients=env .*store=[a-z_]{1,20}( |$)' "$OUT_FILE"; then
