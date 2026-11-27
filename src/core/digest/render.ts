@@ -2,6 +2,7 @@ import type { DigestEntry } from "../db/digests";
 import type { FailingSource } from "../db/source-health";
 import { VERDICTS, type Verdict } from "../summarise/schema";
 import { blogLabel, oneLine } from "../summarise/input";
+import { autoPick } from "./auto-pick";
 import { isoWeekRange, warsawDate } from "./week";
 
 export interface RenderModel {
@@ -23,6 +24,8 @@ export interface RenderCounts {
   postWatch: number;
   postSkim: number;
   postSkip: number;
+  /** 1 when the week has no readable watch/skim item and one "skip" entry was promoted (see `autoPick`). */
+  autoPick: 0 | 1;
 }
 
 const UNREADABLE = "streszczenie nieczytelne";
@@ -53,7 +56,7 @@ const POST_VERDICT: Record<Verdict, string> = { watch: "warto przeczytać", skim
  * One summarised item: the linked title as the heading, a meta line under it, then the body. `short` (the skim
  * verdict) keeps only TL;DR and Dla kogo, so the long Przejrzeć section stays scannable.
  */
-function fullEntry(e: DigestEntry, who: string, short: boolean): string {
+function fullEntry(e: DigestEntry, who: string, short: boolean, picked = false): string {
   if (e.summary?.ok !== true) throw new Error("fullEntry needs a valid summary");
   const s = e.summary.summary;
   const isPost = e.section === "post";
@@ -61,7 +64,7 @@ function fullEntry(e: DigestEntry, who: string, short: boolean): string {
     who,
     e.durationSec == null ? null : minutes(e.durationSec),
     warsawDate(e.publishedAt),
-    isPost ? POST_VERDICT[s.verdict] : null,
+    isPost && !picked ? POST_VERDICT[s.verdict] : null,
     isPost && e.textComplete === false ? PARTIAL : null,
   ]
     .filter((p) => p !== null)
@@ -103,6 +106,7 @@ export function renderDigest(model: RenderModel): {
     postWatch: 0,
     postSkim: 0,
     postSkip: 0,
+    autoPick: 0,
   };
   const unreadableIds: { id: string; reason: string }[] = [];
   const groups: Record<Verdict, DigestEntry[]> = { watch: [], skim: [], skip: [] };
@@ -143,11 +147,17 @@ export function renderDigest(model: RenderModel): {
     }
   }
 
+  const pick = autoPick(model.entries);
+  if (pick !== null) counts.autoPick = 1;
   const total = counts.watch + counts.skim + counts.skip;
+  // A picked video is shown apart, so the line's „pomiń” leaves it out (owner 2026-11-27); `counts.skip` keeps it for
+  // the build-digest line. A picked post was never in the video counts.
+  const shownSkip = counts.skip - (pick !== null && pick.section === "summary" ? 1 : 0);
   const blocks: string[] = [
     `# AI Digest — tydzień ${model.week} (${isoWeekRange(model.buildDate)})`,
-    `${total} nowych · ${counts.watch} warto obejrzeć · ${counts.skim} przejrzeć · ${counts.skip} pomiń` +
-      (counts.posts > 0 ? ` · blogi: ${counts.posts}` : ""),
+    `${total} nowych · ${counts.watch} warto obejrzeć · ${counts.skim} przejrzeć · ${shownSkip} pomiń` +
+      (counts.posts > 0 ? ` · blogi: ${counts.posts}` : "") +
+      (pick !== null ? " · wybór automatyczny: 1" : ""),
   ];
   if (listed.length === 0) blocks.push("Brak nowych pozycji od poprzedniego digestu.");
 
@@ -184,10 +194,20 @@ export function renderDigest(model: RenderModel): {
   const readable = (e: DigestEntry) => e.summary?.ok === true;
   const postFull = (short: boolean) => (e: DigestEntry): Item => ({ full: true, text: fullEntry(e, postWho(e), short) });
 
+  // DESIGN-GAP: the section title and the explanatory line below are proposed copy (no source in the design kit or
+  // the plan, § 5); the owner accepts or changes them (change.md, row 2.8).
+  if (pick !== null) {
+    const who = pick.section === "post" ? postWho(pick) : channel(pick, model.labels);
+    blocks.push(
+      "## ⭐ Wybór automatyczny",
+      "W tym tygodniu żadna pozycja nie przeszła progu „przejrzeć”; tę wybrano automatycznie jako najlepszą z „Pomiń”.",
+      fullEntry(pick, who, false, true),
+    );
+  }
   section("🎯 Warto obejrzeć", groups.watch.map(video(false)));
   section("👀 Przejrzeć", groups.skim.map(video(true)));
   // Skipped posts join the skipped videos: one place for everything not worth the time.
-  section("⏭ Pomiń", [...groups.skip.map(line), ...posts.skip.filter(readable).map(postLine)]);
+  section("⏭ Pomiń", [...groups.skip.filter((e) => e !== pick).map(line), ...posts.skip.filter((e) => readable(e) && e !== pick).map(postLine)]);
   section("📝 Blogi", [
     ...posts.watch.filter(readable).map(postFull(false)),
     ...posts.skim.filter(readable).map(postFull(true)),

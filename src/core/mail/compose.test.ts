@@ -149,3 +149,39 @@ describe("composeDigestMail parts", () => {
     expect(composeDigestMail({ week: "2026-W45", markdown: text }).subject).toBe("AI Digest W45 — 2 warto obejrzeć");
   });
 });
+
+describe("composeDigestMail automatic pick subject", () => {
+  const skipEntry = (id: string): DigestEntry => watchEntry(id, `Tytuł ${id}`, { verdict: "skip", verdict_reason: "Nie." });
+  const PREVIOUS_SUMMARY_LINE = /^\d+ nowych · (\d+) warto obejrzeć · /m;
+
+  it("names the pick in the subject without claiming a watch", () => {
+    const { text } = render(45, [skipEntry("s1"), skipEntry("s2")]);
+    expect(text).toContain(" · wybór automatyczny: 1\n");
+    expect(composeDigestMail({ week: "2026-W45", markdown: text }).subject).toBe(
+      "AI Digest W45 — 0 warto obejrzeć, 1 wybór automatyczny",
+    );
+  });
+
+  it("keeps the plain subject for a digest with a watch item and for an old file", () => {
+    const { text } = render(45, [...watchEntries(2), skipEntry("s1")]);
+    expect(composeDigestMail({ week: "2026-W45", markdown: text }).subject).toBe("AI Digest W45 — 2 warto obejrzeć");
+    const old = "# AI Digest\n\n0 nowych · 0 warto obejrzeć · 0 przejrzeć · 2 pomiń\n";
+    expect(composeDigestMail({ week: "2026-W45", markdown: old }).subject).toBe("AI Digest W45 — 0 warto obejrzeć");
+  });
+
+  it("gives the plain subject for a suffix count other than 1", () => {
+    const md = "0 nowych · 0 warto obejrzeć · 0 przejrzeć · 2 pomiń · wybór automatyczny: 2\n";
+    expect(composeDigestMail({ week: "2026-W45", markdown: md }).subject).toBe("AI Digest W45 — 0 warto obejrzeć");
+  });
+
+  it("ignores a Pomiń line that ends with the suffix text", () => {
+    const { text } = render(45, [watchEntry("w1")]);
+    const md = `${text}\n- coś · wybór automatyczny: 1\n`;
+    expect(composeDigestMail({ week: "2026-W45", markdown: md }).subject).toBe("AI Digest W45 — 1 warto obejrzeć");
+  });
+
+  it("is still read by the previous image's summary-line pattern", () => {
+    const { text } = render(45, [skipEntry("s1")]);
+    expect(PREVIOUS_SUMMARY_LINE.exec(text)?.[1]).toBe("0");
+  });
+});

@@ -139,7 +139,7 @@ describe("first build", () => {
     expect(text).toContain("## ⏭ Pomiń");
     expect(text).not.toContain("Film 3");
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 sources_failing=0",
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0",
     );
     expect(r.out[1]).toMatch(/^held: .* oldest=\d{4}-\d{2}-\d{2}$/);
     expect(r.out[1]).toContain("no_summary=1");
@@ -185,7 +185,7 @@ describe("posts", () => {
     addPostWithSummary();
     const r = build(W46);
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1 post_watch=1 post_skim=0 post_skip=0 unreadable=0 sources_failing=0",
+      "build-digest: week=2026-W46 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1 post_watch=1 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0",
     );
     expect(r.out[1]).toMatch(/ oldest=-$/);
     expect(read("2026-W46")).toContain("## 📝 Blogi");
@@ -386,7 +386,7 @@ describe("containment and failures", () => {
     expect(r.code).toBe(1);
     expect(r.err.some((l) => /^item=vid00000002 skipped reason=.* claimed=yes$/.test(l))).toBe(true);
     expect(r.out[0]).toContain(" watch=1 ");
-    expect(r.out[0]).toMatch(/ skipped=1 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=1 sources_failing=0$/);
+    expect(r.out[0]).toMatch(/ skipped=1 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=1 auto_pick=0 sources_failing=0$/);
     expect(read("2026-W46")).toMatch(/1 nowych · 1 warto obejrzeć/);
   });
 
@@ -540,7 +540,7 @@ describe("sources with errors", () => {
     build(W46);
     record([bad], "2026-11-17T04:00:00.000Z");
     const r = build(W47);
-    expect(r.out[0]).toMatch(/ unreadable=0 sources_failing=1$/);
+    expect(r.out[0]).toMatch(/ unreadable=0 auto_pick=0 sources_failing=1$/);
     expect(read("2026-W47")).toContain("## ⚠️ Źródła z błędami\n\n- latent.space (blog) — błąd pobierania od 2026-11-17\n");
   });
 
@@ -579,5 +579,28 @@ describe("wrapper seam: the build-digest line (plan-review F2)", () => {
     } finally {
       rmSync(clean, { recursive: true, force: true });
     }
+  });
+});
+
+describe("automatic pick on the build line", () => {
+  it("prints auto_pick=1 before sources_failing= on an all-skip week and matches BUILD_SKIPPED_ERE only when something was skipped", () => {
+    ready(1);
+    saveSummary(1, "skip");
+    ready(2);
+    saveSummary(2, "skip");
+    const clean = build(W46);
+    expect(clean.code).toBe(0);
+    expect(clean.out[0]).toMatch(/ unreadable=0 auto_pick=1 sources_failing=0$/);
+    expect(new RegExp(BUILD_SKIPPED_ERE).test(clean.out[0]!)).toBe(false);
+    expect(read("2026-W46")).toContain("wybór automatyczny: 1");
+    const dirty = clean.out[0]!.replace(" skipped=0 ", " skipped=1 ");
+    expect(new RegExp(BUILD_SKIPPED_ERE).test(dirty)).toBe(true);
+  });
+
+  it("prints auto_pick=0 when a watch item exists", () => {
+    ready(1);
+    ready(2);
+    saveSummary(2, "skip");
+    expect(build(W46).out[0]).toMatch(/ auto_pick=0 sources_failing=0$/);
   });
 });

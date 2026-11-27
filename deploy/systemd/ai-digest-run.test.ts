@@ -3894,7 +3894,7 @@ describe("ai-digest-run: summarise-failure-visibility reasons (verdict-skew, sum
   });
 
   it("friday: a skipped item on the build-digest line records digest-skipped, raises the exit, send still runs", () => {
-    const line = "build-digest: week=2026-W47 file=digest/2026-W47.md added=2 listed=3 watch=1 skim=1 skip=0 no_transcript=0 held=0 skipped=1 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 sources_failing=0";
+    const line = "build-digest: week=2026-W47 file=digest/2026-W47.md added=2 listed=3 watch=1 skim=1 skip=0 no_transcript=0 held=0 skipped=1 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0";
     const r = wrap(["friday"], { STUB_EXIT_build_digest: "1", STUB_OUT_build_digest: `item=x skipped reason=at json: bad\n${line}\nheld: oldest=-\n` });
     expect(reasonsOf(r)).toBe("digest-skipped");
     expect(r.out).toContain("run: mode=friday alert=yes reasons=digest-skipped");
@@ -3902,7 +3902,7 @@ describe("ai-digest-run: summarise-failure-visibility reasons (verdict-skew, sum
   });
 
   it("friday: skipped=0 is quiet", () => {
-    const line = "build-digest: week=2026-W47 file=digest/2026-W47.md added=2 listed=3 watch=1 skim=1 skip=0 no_transcript=0 held=0 skipped=0 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 sources_failing=0";
+    const line = "build-digest: week=2026-W47 file=digest/2026-W47.md added=2 listed=3 watch=1 skim=1 skip=0 no_transcript=0 held=0 skipped=0 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0";
     const r = wrap(["friday"], { STUB_OUT_build_digest: `${line}\n` });
     expect(reasonsOf(r)).toBe("");
   });
