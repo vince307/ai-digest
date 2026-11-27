@@ -364,11 +364,11 @@ new-image file with its plain subject (prefix kept, compose rollback row). No `d
 
 #### Automated
 
-- [ ] 2.1 compose.test.ts: pick subject, plain subjects unchanged, frozen previous SUMMARY_LINE matches a pick digest
-- [ ] 2.2 run-build-digest.test.ts: auto_pick= before sources_failing=, BUILD_SKIPPED_ERE rows on pick weeks; wrapper and ad-ops-root unchanged
-- [ ] 2.3 Deliberate breaks (subject regex anchor, auto_pick placement) red then restored, meta-check recorded
-- [ ] 2.4 Seam sweep greps: one autoPick, one summary-line parser module, no stale planned wording in AGENTS.md and deploy/README.md
-- [ ] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 2.1 compose.test.ts: pick subject, plain subjects unchanged, frozen previous SUMMARY_LINE matches a pick digest — 4de0df6
+- [x] 2.2 run-build-digest.test.ts: auto_pick= before sources_failing=, BUILD_SKIPPED_ERE rows on pick weeks; wrapper and ad-ops-root unchanged — 4de0df6
+- [x] 2.3 Deliberate breaks (subject regex anchor, auto_pick placement) red then restored, meta-check recorded — 4de0df6
+- [x] 2.4 Seam sweep greps: one autoPick, one summary-line parser module, no stale planned wording in AGENTS.md and deploy/README.md — 4de0df6
+- [x] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 4de0df6
 
 #### Manual
 
