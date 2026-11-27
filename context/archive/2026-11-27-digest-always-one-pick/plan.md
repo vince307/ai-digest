@@ -373,7 +373,7 @@ new-image file with its plain subject (prefix kept, compose rollback row). No `d
 #### Manual
 
 - [x] 2.6 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md build-digest/send entries and the deploy.yml clause, deploy/README.md § 15 match the code; PRD untouched — impl-review
-- [ ] 2.7 [reviewer] (CI at ship) ci-local e2e: the whole suite green with no selector changed — line `113 passed` seen in `scripts/ci-local.sh --log fa0b82e601fe33c803fe6cce77b041046b5e2690 e2e` (regex `^\s+[0-9]+ passed`)
+- [x] 2.7 [reviewer] (CI at ship) ci-local e2e: the whole suite green with no selector changed — line `113 passed` seen in `scripts/ci-local.sh --log fa0b82e601fe33c803fe6cce77b041046b5e2690 e2e` (regex `^\s+[0-9]+ passed`) — CI ci-local@38ff8b4
 - [ ] 2.8 [human] Owner accepts the Polish copy: section „⭐ Wybór automatyczny”, its explanatory line, the subject „0 warto obejrzeć, 1 wybór automatyczny” and the summary-line suffix
 - [ ] 2.9 [human] Owner accepts the deterministic ranking and checks the pick on the first real all-„Pomiń” digest
 - [ ] 2.10 [human] Owner accepts the departure from PRD FR-009 „pogrupowane według werdyktu”; PRD update through /10x-prd after ship
