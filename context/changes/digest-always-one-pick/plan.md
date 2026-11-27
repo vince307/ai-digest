@@ -358,7 +358,7 @@ new-image file with its plain subject (prefix kept, compose rollback row). No `d
 
 #### Manual
 
-- [ ] 1.5 [reviewer] A sample all-„Pomiń” digest printed from a test fixture reads well as Markdown and as the composed HTML
+- [x] 1.5 [reviewer] A sample all-„Pomiń” digest printed from a test fixture reads well as Markdown and as the composed HTML — impl-review (reviews/sample-auto-pick.md)
 
 ### Phase 2: Subject, build word, seam, docs and the seam sweep
 
@@ -372,7 +372,7 @@ new-image file with its plain subject (prefix kept, compose rollback row). No `d
 
 #### Manual
 
-- [ ] 2.6 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md build-digest/send entries and the deploy.yml clause, deploy/README.md § 15 match the code; PRD untouched
+- [x] 2.6 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md build-digest/send entries and the deploy.yml clause, deploy/README.md § 15 match the code; PRD untouched — impl-review
 - [ ] 2.7 [reviewer] (CI at ship) ci-local e2e: the whole suite green with no selector changed — line `113 passed` seen in `scripts/ci-local.sh --log fa0b82e601fe33c803fe6cce77b041046b5e2690 e2e` (regex `^\s+[0-9]+ passed`)
 - [ ] 2.8 [human] Owner accepts the Polish copy: section „⭐ Wybór automatyczny”, its explanatory line, the subject „0 warto obejrzeć, 1 wybór automatyczny” and the summary-line suffix
 - [ ] 2.9 [human] Owner accepts the deterministic ranking and checks the pick on the first real all-„Pomiń” digest

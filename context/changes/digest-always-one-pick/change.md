@@ -1,7 +1,7 @@
 ---
 change_id: digest-always-one-pick
 title: Digest zawsze z jedną pozycją do obejrzenia (automatyczny wybór)
-status: plan_reviewed
+status: impl_reviewed
 created: 2026-11-27
 updated: 2026-11-27
 archived_at: null
