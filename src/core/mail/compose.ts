@@ -7,6 +7,9 @@ const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
 
 // The summary line written by renderDigest (round-trip tested in compose.test.ts).
 const SUMMARY_LINE = /^\d+ nowych · (\d+) warto obejrzeć · /m;
+// The optional automatic-pick suffix of the same line, anchored to it (a bare suffix pattern could match a model-written
+// reason at the end of a „Pomiń” line). SUMMARY_LINE above stays the previous image's prefix.
+const PICK_SUFFIX = /^\d+ nowych · \d+ warto obejrzeć · [^\n]* · wybór automatyczny: (\d+)$/m;
 const WEEK_LABEL = /-W(\d{2})$/;
 
 const FONT = "-apple-system,Segoe UI,Helvetica,Arial,sans-serif";
@@ -55,8 +58,9 @@ export function composeDigestMail(input: { week: string; markdown: string }): {
   if (label === null) throw new ComposeError(`week ${input.week}: not a week label`);
   if (count === null) throw new ComposeError(`week ${input.week}: no summary line in the digest file`);
   const html = htmlShell(md.render(input.markdown));
+  const picked = PICK_SUFFIX.exec(input.markdown)?.[1] === "1";
   return {
-    subject: `AI Digest W${label[1]} — ${count[1]} warto obejrzeć`,
+    subject: `AI Digest W${label[1]} — ${count[1]} warto obejrzeć` + (picked ? ", 1 wybór automatyczny" : ""),
     text: input.markdown,
     html,
   };
