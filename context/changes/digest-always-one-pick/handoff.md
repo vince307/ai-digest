@@ -1,27 +1,27 @@
 # Handoff — `digest-always-one-pick` (slice fix:digest-always-one-pick)
 
-Written by the `/10x-new` step of run `2026-11-27-one-pick`: the change folder and `change.md` (identity, claim table,
-follow-up triage, autonomous decisions) exist; no research, plan or code yet. The next agent must not get wrong:
-the previous image reads summary JSON leniently (zod strip) but the SDK output schema is strict
-(`additionalProperties:false`), and every row stored before this change has no score — a fallback ranking is
-mandatory.
+Written by the `/10x-research` step of run `2026-11-27-one-pick`: `research.md` recommends a deterministic,
+render-time pick (no prompt, schema or migration change; stored verdict unchanged). The next agent must not get wrong:
+the summary line must keep the prefix the previous image's `compose.ts` `SUMMARY_LINE` reads (append only), and the
+pick fires only when the four **readable** watch/skim counts are 0 and a readable skip entry exists.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/digest-always-one-pick`, cut from `main` at `74b8780` |
-| Commits | 1 on the branch (this step: `docs(digest-always-one-pick): change identity (autonomous run)`) |
+| Commits | 2 on the branch (`3878686` change identity; this step `docs(digest-always-one-pick): research`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (only the two files below were staged) |
+| Working tree | clean after the commit (three files staged by path) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/digest-always-one-pick/change.md` | Change identity: notes, source, claim table (repo now / correction), portal and design scope, triggered follow-ups, autonomous decisions |
+| `context/changes/digest-always-one-pick/research.md` | Research: weighting options (a)/(b)/(c) compared, recommendation (b), ranking key, mark/subject/line proposals, rollback analysis, phase shape |
+| `context/changes/digest-always-one-pick/change.md` | Frontmatter only: `status: new → preparing` |
 | `context/changes/digest-always-one-pick/handoff.md` | This handoff |
 
 ## 3. Verification
@@ -29,35 +29,42 @@ mandatory.
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/digest-always-one-pick` (observed) |
-| `node -e` with the installed `zod`: `z.object({a}).safeParse({a,score})` and `z.toJSONSchema` | success, extra key stripped; JSON schema carries `additionalProperties:false` (observed) |
+| `sqlite3 -readonly data/ai-digest.db "SELECT count(*) FROM summaries"` | `0` — no local summaries; key not measured on real rows (evidence gap in research.md) |
+| grep `nowych · ` / `warto obejrzeć ·` over `src deploy scripts tests` | one parser: `src/core/mail/compose.ts` `SUMMARY_LINE` (observed) |
+| grep `build-digest` in `deploy/systemd/ai-digest-run.sh` | only `BUILD_SKIPPED_ERE` grep in `friday_alerts` (observed) |
 | lint / typecheck / unit / build / smoke / e2e | not run — docs-only step, no code changed |
+| Claude calls | 0 |
 
 ## 4. Next command
 
-`/10x-research digest-always-one-pick`
+`/10x-plan digest-always-one-pick`
 
 ## 5. Open
 
-- Research questions (from `change.md` § Claims and § Autonomous decisions): weighting source (optional model score in
-  `summaries.json` vs deterministic ranking from stored data) and the fallback for old rows; whether the pick counts
-  in the subject (`src/core/mail/compose.ts` `SUMMARY_LINE`, `src/core/digest/render.ts` `renderDigest` summary line);
-  where the mark shows in the Markdown (a promoted video vs a promoted post, „🎯 Warto obejrzeć” vs „📝 Blogi”);
-  a possible `build-digest:` line word without breaking `deploy/engine-line-fixtures.ts` `BUILD_SKIPPED_ERE`.
-- Polish copy of the mark is new owner-facing text → the plan needs a `[human]` acceptance row.
-- Portal mark is out of scope (DESIGN-GAP if ever shown: no screen in `designs/signal/`); follow-up to be filed by the
-  plan/archive with Trigger „owner asks to see the pick in the portal, or the pick gets stored”.
-- Fired follow-up to decide in research: `2026-11-11-digest-email-delivery` #1 (`createDigestStore` `weekEntries`
-  `summaryFailed` suffix) — carry unless one condition.
-- `[human-review]` in `change.md` decision 5: the promoted item departs from the PRD literal „pogrupowane według
-  werdyktu”; PRD update via `/10x-prd` after ship.
+- Plan needs a `[human]` row: owner accepts the Polish mark (`## ⭐ Wybór automatyczny` + explanatory line), the
+  subject `AI Digest W<ww> — <n> warto obejrzeć, 1 wybór automatyczny` and the summary-line suffix
+  ` · wybór automatyczny: 1` (research.md § Summary) — `src/core/digest/render.ts` `renderDigest`,
+  `src/core/mail/compose.ts` `composeDigestMail`.
+- Evidence gap: ranking key (`whats_new.length`, `highlights.length`, complete text, newer `publishedAt`, `id`) not
+  measured on real skip rows; owner check on the first real all-„Pomiń” digest.
+- Follow-ups to file in the plan/archive: portal pick mark (DESIGN-GAP, Trigger „owner asks to see the pick in the
+  portal, or the pick gets stored”); model score hybrid (c) (Trigger „owner judges the deterministic pick poor on a
+  real week”). Carried unchanged: `2026-11-11-digest-email-delivery` #1 (needs a `digest_items` migration),
+  `2026-11-26-verdict-skim-narrowing` #5.
+- `[human-review]` carried from `change.md` decision 5: the promoted item departs from „pogrupowane według werdyktu”
+  (`context/foundation/prd.md` FR-009, § Business Logic); PRD update via `/10x-prd` after ship.
 
 ## 6. Autonomous decisions
 
-- Next step `/10x-research` instead of the skill default `/10x-plan` — fixed by the step prompt; weighting undecided.
-  Would change: a decided weighting.
-- Direction presentation-only (stored verdict unchanged), no fourth verdict value — rollback safety (previous image's
-  `VERDICTS` enum and the `summaries` CHECK). Would change: the owner wanting the pick as a real verdict.
-- Portal out of scope; no migration and no `deploy/` change expected. Would change: storing the pick or alarming on it.
-- Run contract says „follow-up 4”; the file numbers the entry 3 (same text, Trigger `digest-always-one-pick opened`) —
-  treated as the same item, not an artifact gap.
-- PRD departure tagged `[human-review]` in `change.md` decision 5.
+- **Weighting (b) deterministic** over (a) model score and (c) hybrid: old rows dominate W49, stored owner prompts
+  would not emit a score, (a)/(c) cost live calls and touch the shared output schema. Would change: the owner finding
+  the deterministic pick poor on a real week → (c) on top of the same fallback.
+- **Pick condition on readable counts only** (`watch+skim+postWatch+postSkim == 0`, ≥1 readable skip): an unreadable
+  entry neither blocks nor is a candidate. Would change: owner treating an unreadable watch line as „outside Pomiń”.
+- **Subject keeps the honest watch count and names the pick**; summary-line counts stay stored verdicts. Would
+  change: owner wanting „1 warto obejrzeć”.
+- **` auto_pick=<0|1>` informational word** appended to the `build-digest:` line, no alarm, one seam fixture row.
+  Would change: owner wanting an alarm on an all-skip week (then wrapper + seam in the same phase).
+- **Phases 2–3, all `Driver: tdd`, `Full e2e in phase gate: no`** (no UI/route). Would change: a portal mark.
+- Research done locally (no sub-agents): the scope is four engine files and one seam; delegation would have re-read the
+  same files.
