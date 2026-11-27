@@ -150,9 +150,12 @@ export function renderDigest(model: RenderModel): {
   const pick = autoPick(model.entries);
   if (pick !== null) counts.autoPick = 1;
   const total = counts.watch + counts.skim + counts.skip;
+  // A picked video is shown apart, so the line's „pomiń” leaves it out (owner 2026-11-27); `counts.skip` keeps it for
+  // the build-digest line. A picked post was never in the video counts.
+  const shownSkip = counts.skip - (pick !== null && pick.section === "summary" ? 1 : 0);
   const blocks: string[] = [
     `# AI Digest — tydzień ${model.week} (${isoWeekRange(model.buildDate)})`,
-    `${total} nowych · ${counts.watch} warto obejrzeć · ${counts.skim} przejrzeć · ${counts.skip} pomiń` +
+    `${total} nowych · ${counts.watch} warto obejrzeć · ${counts.skim} przejrzeć · ${shownSkip} pomiń` +
       (counts.posts > 0 ? ` · blogi: ${counts.posts}` : "") +
       (pick !== null ? " · wybór automatyczny: 1" : ""),
   ];

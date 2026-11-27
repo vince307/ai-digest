@@ -442,12 +442,12 @@ describe("renderDigest automatic pick", () => {
     expect(skipSection).not.toContain("Tytuł b");
   });
 
-  it("appends the suffix to the summary line, with and without blogi, counts stay stored verdicts", () => {
+  it("appends the suffix to the summary line, leaves a picked video out of „pomiń”, counts stay stored verdicts", () => {
     const plain = r([skipV("a"), skipV("b")]);
-    expect(plain.text).toContain("2 nowych · 0 warto obejrzeć · 0 przejrzeć · 2 pomiń · wybór automatyczny: 1\n");
+    expect(plain.text).toContain("2 nowych · 0 warto obejrzeć · 0 przejrzeć · 1 pomiń · wybór automatyczny: 1\n");
     expect(plain.counts).toMatchObject({ watch: 0, skim: 0, skip: 2, autoPick: 1 });
     const blog = r([skipV("a"), skipP("p")]);
-    expect(blog.text).toContain("1 nowych · 0 warto obejrzeć · 0 przejrzeć · 1 pomiń · blogi: 1 · wybór automatyczny: 1\n");
+    expect(blog.text).toContain("1 nowych · 0 warto obejrzeć · 0 przejrzeć · 0 pomiń · blogi: 1 · wybór automatyczny: 1\n");
     expect(blog.counts).toMatchObject({ skip: 1, postSkip: 1, autoPick: 1 });
   });
 
