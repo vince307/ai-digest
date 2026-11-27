@@ -1,5 +1,6 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { describeError } from "../fatal";
 import { scrubUserinfo } from "../transcripts/types";
 import { summarySchema, type Summary } from "./schema";
 import { usageOfResult, type CallOutcome, type CallUsage, type UsageRecorder } from "../usage/extract";
@@ -13,7 +14,7 @@ export const SUMMARY_MODEL = "claude-sonnet-5-5";
  */
 export type SummariseOutcome =
   | { ok: true; summary: Summary; model: string; usage: unknown; costUsd: number | null; attempts: number }
-  | { ok: false; reason: string; auth: boolean; limit: boolean; environment: boolean; attempts: number };
+  | { ok: false; reason: string; auth: boolean; limit: boolean; environment: boolean; attempts: number; error?: string };
 /** `onUsage` is called once per attempt (1 or 2) with that attempt's numbers; a fault in it never changes an outcome. */
 export type Summariser = (message: string, opts?: { onUsage?: UsageRecorder }) => Promise<SummariseOutcome>;
 
@@ -25,18 +26,29 @@ const API_KEY_SOURCES = new Set(["ANTHROPIC_API_KEY", "apiKeyHelper", "/login ma
 type Attempt =
   | { kind: "ok"; summary: Summary; model: string; usage: unknown; costUsd: number | null }
   | { kind: "retry"; reason: string; environment: boolean }
-  | { kind: "auth"; reason: string }
+  | { kind: "auth"; reason: string; error: string }
   | { kind: "limit"; reason: string };
 
-const AUTH_ERRORS = new Set(["authentication_failed", "oauth_org_not_allowed", "billing_error", "account_on_hold"]);
+// Account-wide words: the batch stops and nothing is spent. Every other SDK word is environment (held by rule R)
+// except `max_output_tokens`, which is the item's own fault.
+const AUTH_ERRORS = new Set([
+  "authentication_failed",
+  "oauth_org_not_allowed",
+  "billing_error",
+  "account_on_hold",
+  "verification_required",
+  "cloud_credential_error",
+]);
+const ITEM_ERRORS = new Set(["max_output_tokens"]);
+// The only words that may reach the journal as ` error=<word>`.
+const KNOWN_WORDS = new Set([...AUTH_ERRORS, ...ITEM_ERRORS, "rate_limit", "overloaded", "invalid_request", "model_not_found", "server_error", "unknown"]);
+const ITEM_SUBTYPES = new Set(["error_max_turns", "error_max_structured_output_retries"]);
 const STDERR_TAIL = 500;
 const ITEM_TERMINAL_REASONS = new Set(["prompt_too_long", "structured_output_retry_exhausted"]);
-// Result subtypes caused by the infrastructure; every other non-success subtype (max turns, retries exhausted) is the item's.
-const ENVIRONMENT_SUBTYPES = new Set(["error_during_execution", "error_max_budget_usd"]);
 
-/** The reason is printed: hide URL userinfo and keep it to one bounded line. */
+/** The reason is printed: hide URL userinfo, drop quotes and control characters, keep it to one bounded line. */
 function oneLine(text: string, max: number): string {
-  return scrubUserinfo(text).replace(/\s+/g, " ").trim().slice(0, max);
+  return scrubUserinfo(text).replace(/["\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 /**
@@ -86,7 +98,7 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
         if (m.type === "system" && m.subtype === "init") {
           if (API_KEY_SOURCES.has(m.apiKeySource)) {
             record(NO_USAGE, "auth");
-            return { kind: "auth", reason: `the call would use an API key (apiKeySource=${m.apiKeySource})` };
+            return { kind: "auth", reason: `the call would use an API key (apiKeySource=${m.apiKeySource})`, error: "api_key" };
           }
           model = m.model;
         } else if (m.type === "assistant") {
@@ -98,29 +110,36 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
             const detail = "result" in m && typeof m.result === "string" ? oneLine(m.result, 300) : "";
             const errors = "errors" in m && Array.isArray(m.errors) ? oneLine(m.errors.join("; "), 300) : "";
             const terminal = m.terminal_reason;
-            const reason = m.is_error
-              ? `api error status=${status ?? "-"}${terminal ? ` ${terminal}` : ""}${detail ? `: ${detail}` : ""}${errors ? `: ${errors}` : ""}`
-              : `result ${m.subtype}${terminal ? ` terminal=${terminal}` : ""}${errors ? `: ${errors}` : ""}`;
-            if ((assistantError && AUTH_ERRORS.has(assistantError)) || (!assistantError && (status === 401 || status === 403))) {
+            const word = assistantError && KNOWN_WORDS.has(assistantError) ? assistantError : undefined;
+            const reason =
+              (m.is_error
+                ? `api error status=${status ?? "-"}${terminal ? ` ${terminal}` : ""}${detail ? `: ${detail}` : ""}${errors ? `: ${errors}` : ""}`
+                : `result ${m.subtype}${terminal ? ` terminal=${terminal}` : ""}${errors ? `: ${errors}` : ""}`) +
+              (word ? ` error=${word}` : "") +
+              tailSuffix();
+            // Precedence, first match wins: auth, limit, positive item evidence, everything else environment.
+            if (assistantError ? AUTH_ERRORS.has(assistantError) : status === 401 || status === 403) {
               record(usage, "auth");
-              return { kind: "auth", reason };
+              return { kind: "auth", reason, error: word ?? `status_${status}` };
             }
             if (assistantError === "rate_limit" || (!assistantError && status === 429)) {
               record(usage, "limit");
               return { kind: "limit", reason };
             }
-            // An error subtype decides first: the CLI sets `is_error` on those results too (no API status there).
-            const environment =
-              m.subtype !== "success"
-                ? ENVIRONMENT_SUBTYPES.has(m.subtype)
-                : !(terminal && ITEM_TERMINAL_REASONS.has(terminal)) && (status == null || status >= 500);
+            const item =
+              ITEM_ERRORS.has(assistantError ?? "") ||
+              (terminal != null && ITEM_TERMINAL_REASONS.has(terminal)) ||
+              ITEM_SUBTYPES.has(m.subtype);
             record(usage, "error_result");
-            return { kind: "retry", reason, environment };
+            return { kind: "retry", reason, environment: !item };
           }
           const parsed = summarySchema.safeParse(m.structured_output);
           if (!parsed.success) {
+            const issue = parsed.error.issues[0];
             record(usage, "invalid");
-            return { kind: "retry", reason: `invalid structured output: ${parsed.error.issues[0]?.message ?? "unknown"}`, environment: false };
+            // zod quotes enum options in its message: it goes through `oneLine` like every other printed text.
+            const where = oneLine(issue?.path.join(".") || "<root>", 100);
+            return { kind: "retry", reason: `invalid structured output at ${where}: ${oneLine(issue?.message ?? "unknown", 300)} issues=${parsed.error.issues.length}`, environment: false };
           }
           record(usage, "ok");
           return { kind: "ok", summary: parsed.data, model, usage: m.modelUsage ?? null, costUsd: m.total_cost_usd ?? null };
@@ -130,7 +149,7 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
       return { kind: "retry", reason: `no result message${tailSuffix()}`, environment: true };
     } catch (err) {
       record(NO_USAGE, "thrown");
-      const msg = oneLine(err instanceof Error ? err.message : String(err), 300);
+      const msg = oneLine(describeError(err), 300);
       return { kind: "retry", reason: `query failed: ${msg}${tailSuffix()}`, environment: true };
     }
   }
@@ -149,7 +168,7 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
       };
       const r = await attempt(message, record);
       if (r.kind === "ok") return { ok: true, summary: r.summary, model: r.model, usage: r.usage, costUsd: r.costUsd, attempts };
-      if (r.kind === "auth") return { ok: false, reason: r.reason, auth: true, limit: false, environment: false, attempts };
+      if (r.kind === "auth") return { ok: false, reason: r.reason, auth: true, limit: false, environment: false, attempts, error: r.error };
       if (r.kind === "limit") return { ok: false, reason: r.reason, auth: false, limit: true, environment: false, attempts };
       reason = r.reason;
       environment = r.environment; // the last attempt decides

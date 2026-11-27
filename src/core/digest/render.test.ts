@@ -67,7 +67,7 @@ describe("renderDigest golden", () => {
       },
     ];
     const { text, counts } = renderDigest({ week: 46, buildDate: BUILD, entries, labels, sources: [] });
-    expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0, posts: 0 });
+    expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0, posts: 0, postWatch: 0, postSkim: 0, postSkip: 0 });
     expect(text).toBe(
       [
         "# AI Digest — tydzień 46 (9–15 listopada 2026)",
@@ -168,7 +168,31 @@ describe("renderDigest edges", () => {
     const e = entry("w1", { summary: { ok: false, reason: "bad" }, verdict: "skim" });
     const r = renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels, sources: [] });
     expect(r.text).toContain("## 👀 Przejrzeć\n\n- [Tytuł w1](https://www.youtube.com/watch?v=w1) — IndyDevDan · streszczenie nieczytelne\n");
-    expect(r.counts).toMatchObject({ skim: 1, unreadable: 1 });
+    expect(r.counts).toMatchObject({ skim: 0, unreadable: 1 });
+  });
+  it("never counts an unreadable entry as warto obejrzeć, whatever its column says (OB-339)", () => {
+    const bad = entry("w2", { summary: { ok: false, reason: "bad" }, verdict: "watch" });
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [full("w1", "watch"), bad], labels, sources: [] });
+    expect(r.text).toContain("1 nowych · 1 warto obejrzeć · 0 przejrzeć · 0 pomiń\n");
+    expect(r.counts).toMatchObject({ watch: 1, unreadable: 1 });
+    expect(r.text).toContain("## 🎯 Warto obejrzeć");
+    expect(r.text).toContain("— IndyDevDan · streszczenie nieczytelne");
+  });
+  it("places an unreadable entry with an unknown column word under Przejrzeć without throwing (OB-341)", () => {
+    const bad = entry("w1", { summary: { ok: false, reason: "bad" }, verdict: "nonsense" as never });
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [bad], labels, sources: [] });
+    expect(r.text).toContain("## 👀 Przejrzeć\n\n- [Tytuł w1]");
+    expect(r.counts).toMatchObject({ skim: 0, unreadable: 1 });
+  });
+  it("lists every unreadable entry with its id and reason (OB-336)", () => {
+    const v = entry("w1", { summary: { ok: false, reason: "at tags.0: bad" }, verdict: "skim" });
+    const p = entry("p1", { section: "post", summary: { ok: false, reason: "at tldr: bad" }, verdict: "watch" });
+    const ok = full("w2", "skip");
+    const r = renderDigest({ week: 46, buildDate: BUILD, entries: [v, p, ok], labels, sources: [] });
+    expect(r.unreadableIds).toEqual([
+      { id: "p1", reason: "at tldr: bad" },
+      { id: "w1", reason: "at tags.0: bad" },
+    ]);
   });
   it("adds the Polish suffix only to an exhausted summary failure under Bez transkryptu", () => {
     const nt = (id: string, summaryFailed: boolean) =>
@@ -308,6 +332,16 @@ describe("renderDigest posts", () => {
     expect(v.text).not.toContain("📝");
   });
 
+  it("counts posts by verdict, readable only", () => {
+    const r = withPosts([
+      post("p1", "watch"),
+      post("p2", "skim"),
+      post("p3", "skim"),
+      post("p4", "skip"),
+      post("p5", "watch", { summary: { ok: false, reason: "bad" } }),
+    ]);
+    expect(r.counts).toMatchObject({ postWatch: 1, postSkim: 2, postSkip: 1, unreadable: 1, posts: 5 });
+  });
   it("marks a partial post, lists a failed one and counts an unreadable one", () => {
     const r = withPosts([
       post("p1", "watch", { textComplete: false }),

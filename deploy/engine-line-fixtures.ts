@@ -16,13 +16,20 @@ export const RECIPIENTS_STORE_ERE_PREVIOUS = "^send: recipients=env .*store=(too
 export const SENT_REJECTED_ERE = "^send: week=[0-9]{4}-W[0-9]{2} sent( .*)? rejected=[1-9][0-9]*$";
 export const SENT_REJECTED_ERE_PREVIOUS = "^send: week=[0-9]{4}-W[0-9]{2} sent .* rejected=[1-9][0-9]*$";
 
+// Summarise-failure-visibility: the wrapper reads the verdict window and the exhausted count off the closing `summarise:`
+// summary line (never the header, whose `exhausted=` counts the queue) and the skipped count off the `build-digest:` line.
+// `recent_*=-` (unreadable window) and an old image's line (no `recent_*`) match no window ERE: no alarm.
+export const SUMMARISE_VERDICT_WINDOW_ERE = "^summarise: ok=[0-9]+ .* recent_watch=([0-9]+) recent_skim=([0-9]+) recent_skip=([0-9]+)( |$)";
+export const SUMMARISE_EXHAUSTED_ERE = "^summarise: ok=[0-9]+ failed=[0-9]+ exhausted=[1-9]";
+export const BUILD_SKIPPED_ERE = "^build-digest: week=[0-9]{4}-W[0-9]{2} .* skipped=[1-9]";
+
 const HEAD = "summarise: 3 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0 model=m prompt=image/abcd1234 post_prompt=image/abcd1234";
 
 export interface EngineLineFixture {
   name: string;
   line: string;
   /** The wrapper reason both an old and a new image's line must record. */
-  reason: "settings-store" | "recipients-store";
+  reason: "settings-store" | "recipients-store" | "verdict-skew" | "summarise-exhausted" | "digest-skipped";
   kind: "summarise" | "send";
 }
 

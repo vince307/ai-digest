@@ -46,7 +46,7 @@ const INTRO: Record<string, string> = {
  * deploy/systemd/ai-digest-run.sh (a test reads the script). Defined here, never in deploy/: the engine image ships no
  * deploy/ directory, so a runtime import of it would break this mail.
  */
-export const ADVISORY_REASONS = ["settings-store", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed", "guardian-timer"] as const;
+export const ADVISORY_REASONS = ["settings-store", "verdict-skew", "summarise-exhausted", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed", "guardian-timer"] as const;
 /** The wrapper's daily alert line, the only source of the daily subject's tokens. */
 export const DAILY_ALERT_LINE_RE = /^run: mode=daily alert=yes reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*)$/;
 /** The wrapper's Friday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
@@ -55,6 +55,12 @@ export const FRIDAY_REASONS_LINE_RE = /^run: mode=friday alert=(?:yes|no)(?: rea
 const ADVISORY_SENTENCE: Record<string, string> = {
   "settings-store":
     "summarise użył promptu i modelu z obrazu, bo root/data/settings.db jest nieczytelny albo nowszy niż kod; przyczyna na końcu nagłówka `summarise:` (` | Name CODE`).",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "verdict-skew":
+    "Wszystkie streszczenia filmów z ostatnich 7 dni (co najmniej 8) dostały ten sam werdykt — sprawdź prompt i model streszczeń (linia `summarise: … recent_watch=`); osobna reguła gwarantująca jeden wybór jest planowana.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "summarise-exhausted":
+    "Co najmniej jedna pozycja wyczerpała limit prób streszczenia i trafi do digestu bez streszczenia („nie udało się streścić”); przyczyna w liniach `failed … reason=`.",
   "pull-stamp": "Urządzenie domowe nie pobrało kopii od ponad 30 h (linia `run: mode=daily pull_ok=`); runbook § 17.",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "settings-lost":
@@ -74,6 +80,8 @@ const ADVISORY_SENTENCE: Record<string, string> = {
     "Timer kontroli (`ai-digest-check.timer`) albo piątkowego runu nie jest włączony i aktywny (linia `run: mode=daily timer=`) — codzienna kontrola albo wysyłka digestu nie ruszy; runbook § 15.",
 };
 const FRIDAY_SENTENCE: Record<string, string> = {
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "digest-skipped": "build-digest pominął pozycję z nieczytelnym streszczeniem (linie `item=… skipped`); digest wyszedł bez niej.",
   "recipients-store":
     "send wysłał digest na MAIL_TO, bo zapisana lista adresów jest nieczytelna — przyczyna na końcu linii `send: recipients=`.",
   "recipients-rejected": "Serwer odrzucił adres tygodnia wysłanego (`rejected=<n>` na końcu linii `sent`).",

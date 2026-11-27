@@ -485,6 +485,20 @@ describe("entries", () => {
     expect(e.summary).toMatchObject({ ok: false });
   });
 
+  it("an invalid claimed summary at the attempt limit is summaryFailed with no summary (OB-335)", () => {
+    ready("v1");
+    ready("v2");
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", store.eligible(NOW).ready, NOW);
+    rawSummary("v1", "{broken");
+    rawSummary("v2", '{"bad":1}');
+    for (let i = 0; i < 3; i++) createSummaryStore(db).recordFailure("v1", "r", "2026-11-10T00:00:00Z");
+    for (let i = 0; i < 2; i++) createSummaryStore(db).recordFailure("v2", "r", "2026-11-10T00:00:00Z");
+    const e = store.entries("2026-W46");
+    expect(e.find((x) => x.id === "v1")).toMatchObject({ summaryFailed: true, summary: null });
+    expect(e.find((x) => x.id === "v2")).toMatchObject({ summaryFailed: false, summary: { ok: false } });
+  });
+
   it("is empty for an unknown week", () => {
     expect(store.entries("2030-W01")).toEqual([]);
   });
@@ -680,6 +694,9 @@ describe("classifyVideo / classifyPost / validateSummary", () => {
     expect(classifyVideo(v({ filterStatus: "pending" }))).toEqual({ kind: "held", reason: "pending" });
     expect(classifyVideo(v({ json: good, tStatus: "ok" }))).toEqual({ kind: "ready", section: "summary", cause: "summary" });
     expect(classifyVideo(v({ json: "{" })).kind).toBe("invalid");
+    expect(classifyVideo(v({ json: "{", tStatus: "ok", sAttempts: 2 })).kind).toBe("invalid");
+    expect(classifyVideo(v({ json: "{", tStatus: "ok", sAttempts: 3 }))).toEqual({ kind: "ready", section: "no_transcript", cause: "summary_failed" });
+    expect(classifyVideo(v({ json: good, tStatus: "ok", sAttempts: 3 }))).toEqual({ kind: "ready", section: "summary", cause: "summary" });
     for (const t of ["unavailable", "age_restricted"]) {
       expect(classifyVideo(v({ tStatus: t }))).toEqual({ kind: "ready", section: "no_transcript", cause: "transcript" });
     }
@@ -696,6 +713,8 @@ describe("classifyVideo / classifyPost / validateSummary", () => {
     const p = { id: "p", publishedAt: "2026-11-01T00:00:00Z", hasText: "p", sAttempts: null, json: null };
     expect(classifyPost({ ...p, json: good })).toEqual({ kind: "ready", section: "post", cause: "summary" });
     expect(classifyPost({ ...p, json: "{" }).kind).toBe("invalid");
+    expect(classifyPost({ ...p, json: "{", sAttempts: 2 }).kind).toBe("invalid");
+    expect(classifyPost({ ...p, json: "{", sAttempts: 3 })).toEqual({ kind: "ready", section: "post", cause: "summary_failed" });
     expect(classifyPost({ ...p, hasText: null })).toEqual({ kind: "held", reason: "no_row" });
     expect(classifyPost({ ...p, sAttempts: 3 })).toEqual({ kind: "ready", section: "post", cause: "summary_failed" });
     expect(classifyPost({ ...p, sAttempts: 1 })).toEqual({ kind: "held", reason: "no_summary" });

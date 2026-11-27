@@ -155,6 +155,30 @@ describe("readEngineStatus", () => {
     expect(r.counts.total).toBe(r.counts.watch + r.counts.skim + r.counts.skip + r.counts.withoutVerdict);
   });
 
+  it("an invalid summary with spent retries leaves the unreadable count; an exhausted invalid post has no verdict (OB-335)", () => {
+    const BAD = `INSERT INTO summaries (item_id, verdict, json, model, prompt_sha256, input_chars, trimmed, created_at)
+       VALUES (?, 'watch', '{"verdict":"watch","bad":1}', 'm', 'h', 1, 0, '2026-11-10T01:00:00Z')`;
+    addItem({ id: "vidInvalid01" });
+    transcript("vidInvalid01", "ok");
+    db.prepare(BAD).run("vidInvalid01");
+    const post = "post-00000000000000b1";
+    addItem({ id: post, kind: "post", sourceId: "https://www.blog-ok.example/feed", url: "https://blog-ok.example/b1" });
+    createPostTextStore(db).insert({ itemId: post, origin: "feed", complete: true, text: "t", fetchedAt: "2026-11-10T00:00:00Z", detail: null });
+    db.prepare(BAD).run(post);
+    const read = () => {
+      const r = readEngineStatus(env(), NOW);
+      if (r.state !== "ok") throw new Error(`state ${r.state}`);
+      return r;
+    };
+    expect(read().counts).toMatchObject({ invalid: 2, watch: 0, withoutVerdict: 0 });
+    const store = createSummaryStore(db);
+    for (let i = 0; i < 3; i++) {
+      store.recordFailure("vidInvalid01", "r", "2026-11-10T02:00:00Z");
+      store.recordFailure(post, "r", "2026-11-10T02:00:00Z");
+    }
+    expect(read().counts).toMatchObject({ invalid: 0, watch: 0, skim: 0, skip: 0, withoutVerdict: 2 });
+  });
+
   it("joins sources.yaml with source_health: ok, failed, empty, never-checked", () => {
     seed();
     const r = readEngineStatus(env(), NOW);

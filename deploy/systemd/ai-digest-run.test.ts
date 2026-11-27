@@ -50,6 +50,9 @@ import {
   SENT_REJECTED_ERE_PREVIOUS,
   SUMMARISE_SETTINGS_ERE_PREVIOUS,
   SUMMARISE_SETTINGS_WORD_ERE,
+  SUMMARISE_VERDICT_WINDOW_ERE,
+  SUMMARISE_EXHAUSTED_ERE,
+  BUILD_SKIPPED_ERE,
   SETTINGS_HEADERS,
 } from "../engine-line-fixtures";
 import { NO_CHAT, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
@@ -3829,5 +3832,90 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
       expect(r.code).toBe(3);
       expect(r.out).not.toContain("run: mode=check alert=");
     });
+  });
+});
+
+describe("ai-digest-run: summarise-failure-visibility reasons (verdict-skew, summarise-exhausted, digest-skipped)", () => {
+  const NOW = 1700000000;
+  const stampFile = () => join(appDir, "last-daily-ok");
+  const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+  const reasonsOf = (r: ReturnType<typeof wrap>) => {
+    const a = ((r.record as string) ?? "").split(`${IMAGE}:${SHA} `)[1]?.split(" ") ?? [];
+    const i = a.indexOf("--reasons");
+    return i < 0 ? "" : a[i + 1];
+  };
+  const HEAD = "summarise: 3 videos waiting no_transcript=0 exhausted=0 posts_waiting=0 posts_exhausted=0 model=m prompt=image/abcd1234 post_prompt=image/abcd1234 settings=ok";
+  const summary = (w: number, k: number, s: number, over = "ok=3 failed=0 exhausted=0") =>
+    `summarise: ${over} uncounted=0 posts_deferred=0 watch=0 skim=0 skip=3 post_watch=0 post_skim=0 post_skip=0 recent_watch=${w} recent_skim=${k} recent_skip=${s} tokens=- cost_usd=- usage=ok`;
+  const night = (exit: string, out: string) => ({ STUB_EPOCH: String(NOW), STUB_EXIT_summarise: exit, STUB_OUT_summarise: out });
+  beforeEach(() => {
+    const f = join(appDir, "last-backup-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  });
+
+  it("nine skips in the window with exit 0: verdict-skew, advisory exit 2, stamp still written", () => {
+    const r = wrap(["daily"], night("0", `${HEAD}\n${summary(0, 0, 9)}\n`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=verdict-skew");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(true);
+    expect(reasonsOf(r)).toBe("verdict-skew");
+  });
+
+  it.each([
+    ["total 7 is under the minimum", summary(0, 0, 7)],
+    ["a single watch breaks the skew", summary(1, 0, 10)],
+    ["a mixed window", summary(3, 4, 5)],
+    ["an unreadable window (-)", summary(0, 0, 0).replace("recent_watch=0 recent_skim=0 recent_skip=0", "recent_watch=- recent_skim=- recent_skip=-")],
+    ["an old image's line (no recent_ words)", "summarise: ok=3 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok"],
+  ])("%s: no reason", (_n, line) => {
+    const r = wrap(["daily"], night("0", `${HEAD}\n${line}\n`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(r.code).toBe(0);
+  });
+
+  it("a skewed window on a failing run (exit 1, stopped) adds verdict-skew beside summarise-stopped", () => {
+    const r = wrap(["daily"], night("1", `${HEAD}\nstopped: 3 summaries failed in a row not_tried=1\n${summary(0, 0, 9)}\n`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=verdict-skew,summarise-stopped");
+    expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("the summary line says exhausted=1 (exit 1): summarise-exhausted, advisory, stamp written, exit 2", () => {
+    const r = wrap(["daily"], night("1", `${HEAD}\nvideo=a exhausted failures=3\n${summary(2, 3, 4, "ok=2 failed=1 exhausted=1")}\n`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=summarise-exhausted");
+    expect(r.code).toBe(2);
+    expect(existsSync(stampFile())).toBe(true);
+  });
+
+  it("a header with exhausted=40 and a summary with exhausted=0 is quiet", () => {
+    const head = HEAD.replace("exhausted=0", "exhausted=40");
+    const r = wrap(["daily"], night("0", `${head}\n${summary(2, 3, 4)}\n`));
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+  });
+
+  it("friday: a skipped item on the build-digest line records digest-skipped, raises the exit, send still runs", () => {
+    const line = "build-digest: week=2026-W47 file=digest/2026-W47.md added=2 listed=3 watch=1 skim=1 skip=0 no_transcript=0 held=0 skipped=1 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 sources_failing=0";
+    const r = wrap(["friday"], { STUB_EXIT_build_digest: "1", STUB_OUT_build_digest: `item=x skipped reason=at json: bad\n${line}\nheld: oldest=-\n` });
+    expect(reasonsOf(r)).toBe("digest-skipped");
+    expect(r.out).toContain("run: mode=friday alert=yes reasons=digest-skipped");
+    expect(r.out).toContain("step=send exit=");
+  });
+
+  it("friday: skipped=0 is quiet", () => {
+    const line = "build-digest: week=2026-W47 file=digest/2026-W47.md added=2 listed=3 watch=1 skim=1 skip=0 no_transcript=0 held=0 skipped=0 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 sources_failing=0";
+    const r = wrap(["friday"], { STUB_OUT_build_digest: `${line}\n` });
+    expect(reasonsOf(r)).toBe("");
+  });
+
+  it("the script spells the three fixture EREs verbatim and the advisory set equals ADVISORY_REASONS", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    expect(sh).toContain(SUMMARISE_VERDICT_WINDOW_ERE);
+    expect(sh).toContain(SUMMARISE_EXHAUSTED_ERE);
+    expect(sh).toContain(BUILD_SKIPPED_ERE);
+    expect(sh).toMatch(/VERDICT_SKEW_MIN=8\n/);
+    const m = /only_advisory_reasons\(\) \{[\s\S]*?case "\$r" in\n\s*([^)]*)\)/.exec(sh);
+    expect(m![1].split("|").map((t) => t.trim()).sort()).toEqual([...ADVISORY_REASONS].sort());
+    for (const t of ["verdict-skew", "summarise-exhausted"]) expect(ADVISORY_REASONS).toContain(t);
+    expect(ADVISORY_REASONS).not.toContain("digest-skipped");
   });
 });

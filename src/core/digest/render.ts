@@ -1,6 +1,6 @@
 import type { DigestEntry } from "../db/digests";
 import type { FailingSource } from "../db/source-health";
-import type { Verdict } from "../summarise/schema";
+import { VERDICTS, type Verdict } from "../summarise/schema";
 import { blogLabel, oneLine } from "../summarise/input";
 import { isoWeekRange, warsawDate } from "./week";
 
@@ -19,6 +19,10 @@ export interface RenderCounts {
   noTranscript: number;
   unreadable: number;
   posts: number;
+  /** Readable posts by verdict; an unreadable post is only in `unreadable`. */
+  postWatch: number;
+  postSkim: number;
+  postSkip: number;
 }
 
 const UNREADABLE = "streszczenie nieczytelne";
@@ -76,18 +80,41 @@ function metaLine(s: string): string {
   return s.replace(/^([#>+*-]|\d+[.)])/, "\\$1");
 }
 
+const POST_COUNT = { watch: "postWatch", skim: "postSkim", skip: "postSkip" } as const;
+
 function verdictOf(e: DigestEntry): Verdict {
   if (e.summary?.ok === true) return e.summary.summary.verdict;
-  return e.verdict ?? "skim";
+  // The column is a hint for an unreadable entry; a word outside the schema never selects a section.
+  return e.verdict !== null && (VERDICTS as readonly string[]).includes(e.verdict) ? e.verdict : "skim";
 }
 
-export function renderDigest(model: RenderModel): { text: string; counts: RenderCounts } {
-  const counts: RenderCounts = { watch: 0, skim: 0, skip: 0, noTranscript: 0, unreadable: 0, posts: 0 };
+export function renderDigest(model: RenderModel): {
+  text: string;
+  counts: RenderCounts;
+  unreadableIds: { id: string; reason: string }[];
+} {
+  const counts: RenderCounts = {
+    watch: 0,
+    skim: 0,
+    skip: 0,
+    noTranscript: 0,
+    unreadable: 0,
+    posts: 0,
+    postWatch: 0,
+    postSkim: 0,
+    postSkip: 0,
+  };
+  const unreadableIds: { id: string; reason: string }[] = [];
   const groups: Record<Verdict, DigestEntry[]> = { watch: [], skim: [], skip: [] };
   const noTranscript: DigestEntry[] = [];
   const posts: Record<Verdict, DigestEntry[]> = { watch: [], skim: [], skip: [] };
   const postsFailed: DigestEntry[] = [];
   const listed: DigestEntry[] = [];
+
+  const noteUnreadable = (e: DigestEntry) => {
+    counts.unreadable++;
+    unreadableIds.push({ id: e.id, reason: e.summary !== null && !e.summary.ok ? e.summary.reason : "unreadable" });
+  };
 
   const entries = [...model.entries].sort((a, b) =>
     a.publishedAt === b.publishedAt ? a.id.localeCompare(b.id) : a.publishedAt.localeCompare(b.publishedAt),
@@ -100,14 +127,18 @@ export function renderDigest(model: RenderModel): { text: string; counts: Render
     } else if (e.section === "summary") {
       const v = verdictOf(e);
       groups[v].push(e);
-      counts[v]++;
-      if (e.summary?.ok !== true) counts.unreadable++;
+      if (e.summary?.ok === true) counts[v]++;
+      else noteUnreadable(e);
       listed.push(e);
     } else {
       counts.posts++;
       if (e.summary === null) postsFailed.push(e);
-      else posts[verdictOf(e)].push(e);
-      if (e.summary !== null && e.summary.ok !== true) counts.unreadable++;
+      else {
+        const v = verdictOf(e);
+        posts[v].push(e);
+        if (e.summary.ok) counts[POST_COUNT[v]]++;
+        else noteUnreadable(e);
+      }
       listed.push(e);
     }
   }
@@ -178,5 +209,5 @@ export function renderDigest(model: RenderModel): { text: string; counts: Render
     })),
   );
 
-  return { text: `${blocks.join("\n\n")}\n`, counts };
+  return { text: `${blocks.join("\n\n")}\n`, counts, unreadableIds };
 }
