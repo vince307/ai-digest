@@ -47,6 +47,9 @@ na PR”); target: on production before the W49 send on Friday 2026-12-04.
 
 ## Portal and design
 
+- DESIGN-GAP (digest copy, proposed, no source in the design kit or plan § 5): section title „⭐ Wybór automatyczny”, its
+  line „W tym tygodniu żadna pozycja nie przeszła progu „przejrzeć”; tę wybrano automatycznie jako najlepszą z „Pomiń”.”
+  and the summary-line suffix „ · wybór automatyczny: 1” (subject copy in phase 2). Awaiting owner acceptance: `[human]` row 2.8.
 - The portal shows the **stored** verdict: `src/core/status/verdict.ts` `itemVerdict` / `readyEntryVerdict` /
   `digestCounts` → dashboard (`src/core/status/dashboard.ts`, `src/app/dashboard/queue-sentences.tsx`), item list and
   page (`src/core/status/items.ts`, `src/components/reading-desk/item-row.tsx`, `src/app/items/[id]/item-detail.tsx`,

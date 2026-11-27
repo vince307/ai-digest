@@ -67,7 +67,7 @@ describe("renderDigest golden", () => {
       },
     ];
     const { text, counts } = renderDigest({ week: 46, buildDate: BUILD, entries, labels, sources: [] });
-    expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0, posts: 0, postWatch: 0, postSkim: 0, postSkip: 0 });
+    expect(counts).toEqual({ watch: 2, skim: 1, skip: 2, noTranscript: 1, unreadable: 0, posts: 0, postWatch: 0, postSkim: 0, postSkip: 0, autoPick: 0 });
     expect(text).toBe(
       [
         "# AI Digest — tydzień 46 (9–15 listopada 2026)",
@@ -415,5 +415,77 @@ describe("renderDigest: sources with errors", () => {
     const withSources = render([full("w1", "watch")], [src()]);
     expect(withSources.startsWith(base.trimEnd())).toBe(true);
     expect(withSources.split("\n")[2]).toBe("1 nowych · 1 warto obejrzeć · 0 przejrzeć · 0 pomiń");
+  });
+});
+
+describe("renderDigest automatic pick", () => {
+  const FEED = "https://simonwillison.net/atom/everything/";
+  const skipV = (id: string, s: Partial<Summary> = {}, over: Partial<DigestEntry> = {}) =>
+    entry(id, over, { verdict: "skip", verdict_reason: `Powód ${id}.`, ...s });
+  const skipP = (id: string, s: Partial<Summary> = {}, over: Partial<DigestEntry> = {}) =>
+    skipV(id, s, { section: "post", url: `https://simonwillison.net/${id}`, durationSec: null, sourceId: FEED, textComplete: true, ...over });
+  const r = (entries: DigestEntry[]) => renderDigest({ week: 46, buildDate: BUILD, entries, labels, sources: [] });
+  const MARK = "## ⭐ Wybór automatyczny";
+  const LINE = "W tym tygodniu żadna pozycja nie przeszła progu „przejrzeć”; tę wybrano automatycznie jako najlepszą z „Pomiń”.";
+
+  it("renders the pick first, as a full entry, removed from Pomiń", () => {
+    const out = r([skipV("a"), skipV("b", { whats_new: ["x", "y", "z"] })]);
+    expect(out.counts.autoPick).toBe(1);
+    const t = out.text;
+    expect(t.indexOf(MARK)).toBeGreaterThan(-1);
+    expect(t.indexOf(MARK)).toBeLessThan(t.indexOf("## ⏭ Pomiń"));
+    expect(t).toContain(`${MARK}\n\n${LINE}\n\n### [Tytuł b](https://www.youtube.com/watch?v=b)`);
+    expect(t).toContain("**Nowe:**");
+    expect(t).toContain("**Fragmenty:**");
+    const skipSection = t.slice(t.indexOf("## ⏭ Pomiń"));
+    expect(skipSection).toContain("Tytuł a");
+    expect(skipSection).not.toContain("Tytuł b");
+  });
+
+  it("appends the suffix to the summary line, with and without blogi, counts stay stored verdicts", () => {
+    const plain = r([skipV("a"), skipV("b")]);
+    expect(plain.text).toContain("2 nowych · 0 warto obejrzeć · 0 przejrzeć · 2 pomiń · wybór automatyczny: 1\n");
+    expect(plain.counts).toMatchObject({ watch: 0, skim: 0, skip: 2, autoPick: 1 });
+    const blog = r([skipV("a"), skipP("p")]);
+    expect(blog.text).toContain("1 nowych · 0 warto obejrzeć · 0 przejrzeć · 1 pomiń · blogi: 1 · wybór automatyczny: 1\n");
+    expect(blog.counts).toMatchObject({ skip: 1, postSkip: 1, autoPick: 1 });
+  });
+
+  it("a picked post keeps its partial note but not the pomiń verdict word", () => {
+    const out = r([skipP("p", { whats_new: ["a", "b", "c"] }, { textComplete: false })]);
+    expect(out.counts.autoPick).toBe(1);
+    const meta = out.text.split("\n").find((l) => l.includes("tylko fragment wpisu"))!;
+    expect(meta).not.toContain("pomiń");
+    expect(out.text.split("\n")[2]).toBe("0 nowych · 0 warto obejrzeć · 0 przejrzeć · 0 pomiń · blogi: 1 · wybór automatyczny: 1");
+    expect(out.text).not.toContain("## ⏭ Pomiń");
+  });
+
+  it.each([
+    ["watch video", full("w", "watch")],
+    ["skim video", full("k", "skim")],
+  ])("no pick and unchanged output when a %s exists", (_n, other) => {
+    const withOther = r([skipV("a"), other]);
+    expect(withOther.counts.autoPick).toBe(0);
+    expect(withOther.text).not.toContain(MARK);
+    expect(withOther.text).not.toContain("wybór automatyczny");
+  });
+
+  it("no pick for an empty week or one with only no-transcript items", () => {
+    expect(r([]).counts.autoPick).toBe(0);
+    expect(r([]).text).not.toContain(MARK);
+    const nt: DigestEntry = { ...skipV("n"), section: "no_transcript", verdict: null, summary: null };
+    expect(r([nt]).counts.autoPick).toBe(0);
+    expect(r([nt]).text).not.toContain("wybór automatyczny");
+  });
+
+  it("a rebuild with a better skip item changes the pick; a watch item removes it", () => {
+    const base = [skipV("a", { whats_new: ["x"] })];
+    expect(r(base).text).toContain("### [Tytuł a]");
+    expect(r(base).text.split(MARK)[1]).toContain("Tytuł a");
+    const better = [...base, skipV("b", { whats_new: ["x", "y"] })];
+    expect(r(better).text.split("## ⏭ Pomiń")[0]).toContain("Tytuł b");
+    const withWatch = [...better, full("w", "watch")];
+    expect(r(withWatch).counts.autoPick).toBe(0);
+    expect(r(withWatch).text).not.toContain(MARK);
   });
 });
