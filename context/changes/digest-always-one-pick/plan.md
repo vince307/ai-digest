@@ -95,7 +95,8 @@ and CI run the full suite.
 
 - **Ranking key** (lexicographic, highest first): `summary.whats_new.length`; `summary.highlights.length`; complete
   text before partial (`textComplete === false` last; a video's `null` counts as complete); newer `publishedAt`;
-  `id` ascending (total order: identical inputs always give the same pick). Posts always have 0 highlights, so an
+  `id` ascending by plain code-unit comparison (`a < b`), not `localeCompare` (total order: `items.id` is the primary
+  key, so identical inputs always give the same pick, independent of ICU data). Posts always have 0 highlights, so an
   equal-`whats_new` video beats a post — accepted.
 - **Pick condition** on readable counts only: fires iff `watch + skim + postWatch + postSkim === 0` and at least one
   readable skip entry (video or post) exists. An unreadable entry never blocks and is never a candidate.
@@ -192,7 +193,9 @@ fixtures file only** (no reinstall). No rendered UI, no route.
 **Intent**: name the pick in the subject without claiming a verdict the model did not give.
 
 **Contract**: `SUMMARY_LINE` unchanged; a second pattern reads the optional ` · wybór automatyczny: <n>` at the end of
-the summary line; when `n === 1` the subject is `AI Digest W<ww> — <watch> warto obejrzeć, 1 wybór automatyczny`,
+the summary line, anchored to that line itself (e.g. `/^\d+ nowych · \d+ warto obejrzeć · [^\n]* · wybór automatyczny: (\d+)$/m`),
+never a bare `/ · wybór automatyczny: (\d+)$/m`, which could match a model-written `verdict_reason` at the end of a
+„⏭ Pomiń” line; when `n === 1` the subject is `AI Digest W<ww> — <watch> warto obejrzeć, 1 wybór automatyczny`,
 otherwise unchanged. Rollback row: the previous image's pattern, frozen in the test as a literal copy of
 `/^\d+ nowych · (\d+) warto obejrzeć · /m`, matches a pick digest produced by `renderDigest`; an old file (no suffix)
 gives today's subject from the new code.
@@ -238,11 +241,12 @@ is not edited.
 #### Automated Verification:
 
 - `compose.test.ts`: pick subject, no-pick subject unchanged, old-file subject unchanged, frozen previous
-  `SUMMARY_LINE` matches a rendered pick digest, `n` other than 1 or a missing suffix gives the plain subject
+  `SUMMARY_LINE` matches a rendered pick digest, `n` other than 1 or a missing suffix gives the plain subject, a
+  no-pick digest whose „⏭ Pomiń” line ends ` · wybór automatyczny: 1` keeps the plain subject
 - `run-build-digest.test.ts`: ` auto_pick=1` on a pick week and `auto_pick=0` otherwise, placed before
   ` sources_failing=`; pick week with a skipped item matches `BUILD_SKIPPED_ERE`, clean pick week does not;
-  `deploy/systemd/ai-digest-run.test.ts` verbatim ERE check green, wrapper unchanged (`git diff --stat
-  deploy/systemd deploy/ops` empty)
+  `deploy/systemd/ai-digest-run.test.ts` verbatim ERE check green (its fixture lines may gain ` auto_pick=`), wrapper
+  and ops scripts unchanged (`git diff --stat main -- deploy/systemd/ai-digest-run.sh deploy/ops` empty)
 - Deliberate breaks (subject regex anchored to the start of the line; `auto_pick=` placed after ` sources_failing=`
   with the ordering row) each red, restored; meta-check recorded
 - Seam sweep greps: one definition of the ranking (`autoPick`), one summary-line parser module (`compose.ts`),
@@ -302,6 +306,16 @@ new-image file with its plain subject (prefix kept, compose rollback row). No `d
   owner row checks it on the first real week.
 - A rebuild of an unsent week may change the pick when a better skip item arrives (intended; the mailed file is frozen
   once the send starts).
+
+## Known risks
+
+- (plan-review F4) With only unreadable entries in „🎯 Warto obejrzeć”/„👀 Przejrzeć” the pick still fires (by design:
+  readable counts only) and the explanatory line „żadna pozycja nie przeszła progu „przejrzeć”” sits beside those
+  one-line unreadable items; the owner judges the wording in row 2.8.
+- (plan-review F5) The AGENTS.md clause „GitHub `Deploy` disabled since 2026-11-27 (owner, billing)” has no source on
+  disk besides this run's plan-step prompt and the handoff; `context/foundation/autonomous-run.md` § Deploy provider
+  still describes the workflow as enabled (skill-owned, not edited here). Impl-review checks the clause against the
+  orchestrator's run log before ship.
 
 ## Autonomous decisions
 
