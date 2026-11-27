@@ -351,10 +351,10 @@ new-image file with its plain subject (prefix kept, compose rollback row). No `d
 
 #### Automated
 
-- [ ] 1.1 auto-pick.test.ts: pool, pick condition on readable counts, empty and no-readable weeks, every key level, order-independence
-- [ ] 1.2 render.test.ts: pick section first with mark and full entry, removed from Pomiń, summary-line suffix, counts unchanged, picked post meta, no-pick weeks byte-identical, rebuild rows
-- [ ] 1.3 Deliberate breaks (readable filter, whats_new order, Pomiń removal) red then restored, meta-check recorded
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 1.1 auto-pick.test.ts: pool, pick condition on readable counts, empty and no-readable weeks, every key level, order-independence — ded2f50
+- [x] 1.2 render.test.ts: pick section first with mark and full entry, removed from Pomiń, summary-line suffix, counts unchanged, picked post meta, no-pick weeks byte-identical, rebuild rows — ded2f50
+- [x] 1.3 Deliberate breaks (readable filter, whats_new order, Pomiń removal) red then restored, meta-check recorded — ded2f50
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — ded2f50
 
 #### Manual
 
