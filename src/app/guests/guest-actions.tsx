@@ -64,7 +64,8 @@ function RemoveGuest({ id, label }: { id: number; label: string }) {
 /** The per-state actions of one row; „Usuń” goes through the confirm dialog like a source. */
 export function GuestActions({ id, label, actions }: { id: number; label: string; actions: GuestAction[] }) {
   return (
-    <div className="flex flex-wrap items-start justify-end gap-2">
+    // ml-auto keeps the actions on the right when a long status line wraps them under the address (visual gate).
+    <div className="ml-auto flex flex-wrap items-start justify-end gap-2">
       {actions.map((a) => (
         <RowButton key={a} id={id} action={a} />
       ))}

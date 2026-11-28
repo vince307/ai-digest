@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
@@ -14,12 +14,13 @@ const TONE = { ok: "text-success", warning: "text-warning", error: "text-destruc
 // DESIGN-GAP 2 (guest-access): the kit has no invite form; the label, „Zaproś”, „Wysyłanie…” and the message region are
 // the plan's proposal.
 export function InviteForm() {
+  // Controlled like AddSourceForm: React resets an uncontrolled form after every action, which wiped a refused address.
+  const [value, setValue] = useState("");
   const [state, formAction, pending] = useActionState(
     guardAction(
       async (prev: GuestFormState, data: FormData): Promise<GuestFormState> => {
         const next = await inviteGuestAction(prev, data);
-        if (next?.code === "invited")
-          (document.getElementById("guest-address") as HTMLInputElement | null)?.form?.reset();
+        if (next?.code === "invited") setValue("");
         return next;
       },
       (kind): GuestFormState => ({ tone: "error", code: kind === "skew" ? "stale" : "failed" }),
@@ -35,7 +36,10 @@ export function InviteForm() {
         <Input
           id="guest-address"
           name="address"
-          type="email"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          type="text"
+          inputMode="email"
           autoComplete="off"
           spellCheck={false}
           required
