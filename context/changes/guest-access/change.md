@@ -81,6 +81,7 @@ Note: the item list and page show channel/blog names as part of the material; th
   3. invitation mail (subject and body, Polish);
   4. guest item page without chat (whether a quiet note replaces the pane);
   5. guest nav and landing after login (guest `/` → `/items`).
+  Phase 5 (081b726) shipped proposals for 1, 4 and 5 as `DESIGN-GAP` comments: the optional „Adres e-mail (dla gości)” field with the hint „Właściciel zostawia pole puste.” (`login-form.tsx`), a guest nav of „Materiały” only (`nav.ts` `navLinks`) and the item page with no chat column at all, no replacement note (`item-body.tsx`, `reader-chat.ts`); row 5.5 `[human]` accepts or replaces them.
 - Reuse: `src/components/ui/` (`button`, `input`), `src/components/reading-desk/` (`AppShell`, `Card`, `EmptyState`,
   `SourceRow`-like rows), `ConfirmDelete` (its second caller fires follow-up `signal-portal-settings` #6), tokens only.
 - E2E: every existing selector stays (`auth.setup.ts` button „Wyślij link logowania”, status „link jest już w drodze”,

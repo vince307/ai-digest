@@ -864,10 +864,10 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Automated
 
-- [ ] 5.1 Login action tests: empty/whitespace field today's call once, typed address sent and scheduled via after, confirmLogin cookie by role
-- [ ] 5.2 Item page and nav tests: no chat for a guest, chatProps not called, one guest link, owner labels unchanged, role prop required
-- [ ] 5.3 Deliberate breaks (chat for a guest, typed path awaited inline, whitespace on the typed path) red then restored, meta-check recorded
-- [ ] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0
+- [x] 5.1 Login action tests: empty/whitespace field today's call once, typed address sent and scheduled via after, confirmLogin cookie by role — 081b726
+- [x] 5.2 Item page and nav tests: no chat for a guest, chatProps not called, one guest link, owner labels unchanged, role prop required — 081b726
+- [x] 5.3 Deliberate breaks (chat for a guest, typed path awaited inline, whitespace on the typed path) red then restored, meta-check recorded — 081b726
+- [x] 5.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0 — 081b726
 
 #### Manual
 
