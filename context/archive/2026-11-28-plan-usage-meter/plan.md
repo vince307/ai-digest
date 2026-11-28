@@ -657,7 +657,7 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Manual
 
-- [ ] 1.6 [reviewer] (CI at ship) ci-local image: `scripts/image-smoke.sh` prints the plan track line, twin of the line `PASS: usage track in the image` seen in `scripts/ci-local.sh --log 35fc17f174a64c9953e3947bd63964492b690c2b image` — regex `^PASS: plan track in the image$` in the merge sha's image log
+- [x] 1.6 [reviewer] (CI at ship) ci-local image: `scripts/image-smoke.sh` prints the plan track line, twin of the line `PASS: usage track in the image` seen in `scripts/ci-local.sh --log 35fc17f174a64c9953e3947bd63964492b690c2b image` — regex `^PASS: plan track in the image$` in the merge sha's image log — CI ci-local@bc78fb7
 
 ### Phase 2: Engine capture and the usage CLI
 
@@ -684,7 +684,7 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Manual
 
-- [ ] 3.8 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green with the `ad-ops-root` change — line `ALL PASSED` seen in `scripts/ci-local.sh --log 35fc17f174a64c9953e3947bd63964492b690c2b ops-check` (regex `^ALL PASSED$`)
+- [x] 3.8 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green with the `ad-ops-root` change — line `ALL PASSED` seen in `scripts/ci-local.sh --log 35fc17f174a64c9953e3947bd63964492b690c2b ops-check` (regex `^ALL PASSED$`) — CI ci-local@bc78fb7
 
 ### Phase 4: Dashboard plan tiles, seed, docs and the seam sweep
 
@@ -712,6 +712,6 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Manual
 
-- [ ] 5.4 [reviewer] (CI at ship) ci-local e2e: the whole suite green with the new spec — line `112 passed` seen in `scripts/ci-local.sh --log 35fc17f174a64c9953e3947bd63964492b690c2b e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 2
+- [x] 5.4 [reviewer] (CI at ship) ci-local e2e: the whole suite green with the new spec — line `112 passed` seen in `scripts/ci-local.sh --log 35fc17f174a64c9953e3947bd63964492b690c2b e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 2 — CI ci-local@bc78fb7
 - [ ] 5.5 [human] After the first nightly run in production, the `summarise:` closing line shows ` plan=` above 0 and the dashboard card shows a fresh 5 h reading the next morning; if it stays `plan=0` while summaries succeed, open the usage-API fallback follow-up — blocks: S-03
 - [ ] 5.6 [human] Owner confirms the freshness bounds (5 h window: stale after 30 min; 7 d window: stale after 6 h; unknown after the window's reset) before S-03 gates guests on them — blocks: S-03
