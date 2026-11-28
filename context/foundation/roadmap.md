@@ -1,269 +1,235 @@
 ---
-project: "AI Digest — faza 2 (aplikacja web)"
+project: "AI Digest — M-3 (otwarcie na ludzi z zewnątrz)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-11-18
-prd_version: 2
-main_goal: quality
+updated: 2026-11-28
+prd_version: 4
+main_goal: market-feedback
 top_blocker: time
-milestone_id: owner-portal
-milestone_seq: 2
+milestone_id: open-to-outsiders
+milestone_seq: 3
 milestone_status: open
 ---
 
-# Roadmap: AI Digest — faza 2 (aplikacja web)
+# Roadmap: AI Digest — M-3 (otwarcie na ludzi z zewnątrz)
 
-> Na podstawie `context/foundation/prd-v2.md` (v2) i sprawdzonego stanu kodu.
-> Edytowana w miejscu; poprzedni kamień milowy jest w `## Milestone History` (pełna treść M-1 w historii git).
+> Na podstawie `context/foundation/prd-v4.md` (v4) i stanu kodu po M-2 (AGENTS.md, produkcja 2026-11-28).
+> Edytowana w miejscu; poprzednie kamienie milowe są w `## Milestone History` (pełna treść w historii git).
 > Elementy są ułożone w kolejności zależności. Tabela „At a glance” jest indeksem.
-> Foundation (`F-NN`) to minimalna praca przygotowawcza bez widocznego wyniku; slice (`S-NN`) to pionowy etap, który daje właścicielowi działającą funkcję.
+> Slice (`S-NN`) to pionowy etap, który daje komuś działającą funkcję. M-3 nie ma etapów przygotowawczych (`F-NN`): wszystkie warstwy już istnieją.
 
 ## Milestone
 
-**M-2: Portal właściciela** — Status: open
+**M-3: Otwarcie na ludzi z zewnątrz** — Status: open
 
-- **Intent:** Codzienna obsługa silnika przechodzi z terminala do portalu web pod publicznym adresem: logowanie, stan przebiegów, materiały, rozmowa „idź głębiej”, podsumowanie dla zespołu, źródła i ustawienia, ręczne przebiegi — a piątkowy digest dalej przychodzi sam.
-- **Source materials:** `context/foundation/prd-v2.md` (v2)
-- **Done when:** każdy element F-NN i S-NN poniżej ma status `done`.
-- **Scope anchors:** FR-001–FR-003, FR-006, FR-008, FR-010–FR-016, US-01. FR-004 i FR-009 (nice-to-have) oraz wycofane FR-005 i FR-007 są w `## Parked`.
+- **Intent:** Projekt jest gotowy na ludzi z zewnątrz: 8–10 zaproszonych gości rozmawia o materiałach w swojej puli, każdy może zapisać się na digest, który wychodzi dwa razy w tygodniu, a nocny silnik i właściciel zawsze mają rezerwę planu.
+- **Source materials:** `context/foundation/prd-v4.md` (v4)
+- **Done when:** każdy element S-NN poniżej ma status `done`.
+- **Scope anchors:** FR-014–FR-029, US-02, US-03. FR-027 (stopka „ARIOM / 2026”) zrobiony przed otwarciem M-3 osobną poprawką (PR #133).
 
 ## Vision recap
 
-Faza 1 dowiodła, że digest ma wartość; teraz opłaca się wygodna obsługa. Dziś właściciel zmienia źródła przez edycję pliku, PR i wdrożenie, sprawdza stan przez logowanie na serwer, a żeby pójść głębiej w materiał, ręcznie wkleja transkrypt do osobnego asystenta AI. Portal nad tym samym silnikiem i tą samą bazą ma to zastąpić, nie zabierając silnikowi pierwszeństwa: przebiegi z harmonogramu i nocne streszczanie są ważniejsze niż wszystko, co robi portal.
+Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otwiera produkt na małą, zaproszoną publiczność: goście dostają materiały, rozmowę i podsumowania bez dostępu do źródeł i ustawień, subskrybenci dostają digest mailem, a digest dzieli się na dwa wydania (wtorek, piątek), bo rośnie z każdym źródłem. Wszystko na osobistej subskrypcji właściciela jako hobbystyczny test, więc użycie gości nie może zjeść planu potrzebnego nocnemu silnikowi i właścicielowi.
 
 ## North star
 
-**S-02: Właściciel po zalogowaniu widzi stan ostatnich przebiegów i źródeł** — to pierwszy przyrost z PRD i historyjka US-01; dopiero ten etap dowodzi, że portal zastępuje logowanie na serwer i czytanie dziennika.
+**S-03: Gość rozmawia o materiale w swojej puli** — to historyjka US-02 i wprost główne kryterium sukcesu (trzech gości przez dwa tygodnie bez trafienia na limit planu); cel kolejności „szybko do testerów” stawia go tak wcześnie, jak pozwalają S-01 i S-02.
 
 > „North star” (gwiazda przewodnia) oznacza tu najmniejszy kompletny etap, którego dostarczenie dowodzi głównej hipotezy zmiany. Umieszczamy go tak wcześnie, jak pozwalają zależności, bo reszta ma znaczenie tylko wtedy, gdy on działa.
 
 ## At a glance
 
-| ID   | Change ID                   | Outcome (właściciel może …)                                                         | Prerequisites | PRD refs                         | Status   |
-| ---- | --------------------------- | ----------------------------------------------------------------------------------- | ------------- | -------------------------------- | -------- |
-| F-01 | portal-walking-skeleton     | (foundation) pusty portal działa na serwerze pod publicznym adresem z HTTPS, wdrażany tą samą bramką co silnik | —             | Constraints: środowisko, NFR: dostęp | done |
-| F-02 | db-offsite-backup           | (foundation) baza ma regularną kopię poza serwerem ze sprawdzonym odtworzeniem      | —             | FR-016, NFR: kopia bazy          | done |
-| S-01 | owner-login-link            | zalogować się linkiem z jednorazowym kodem; bez sesji widać tylko ekran logowania   | F-01          | FR-001, Access Control           | done     |
-| S-02 | run-and-source-status       | zobaczyć stan ostatnich przebiegów, źródeł i tego, co czeka                         | S-01          | FR-002, US-01, FR-014, FR-015    | done |
-| S-03 | item-browse-and-page        | przeglądać i filtrować materiały oraz otworzyć materiał ze streszczeniem i transkryptem | S-01          | FR-003, US-01                    | done |
-| S-04 | item-chat                   | rozmawiać z asystentem AI o materiale i wracać do zapisanych wątków                 | S-03, F-02    | FR-006, FR-016                   | done     |
-| S-05 | team-summary-share          | zamienić wątek w podsumowanie dla zespołu, poprawić je i wysłać mailem albo skopiować | S-04          | FR-008                           | done     |
-| S-06 | portal-sources              | dodać i usunąć źródło formularzem; portal staje się źródłem prawdy o źródłach       | S-02, F-02    | FR-010, FR-014, FR-015, FR-016   | done     |
-| S-07 | filters-prompts-model       | zmienić filtry, prompty i model, podejrzeć prompt na materiale i cofnąć zmianę      | S-06, S-03    | FR-011, FR-014                   | done |
-| S-08 | manual-run-with-log         | uruchomić pobranie lub budowę digestu z portalu i zobaczyć log, nigdy równolegle z harmonogramem | S-02          | FR-012, FR-015                   | done |
-| S-09 | digest-recipients-test-mail | ustawić adresy docelowe digestu i wysłać mail testowy                               | S-06          | FR-013, FR-014                   | done |
+| ID   | Change ID              | Outcome (user can …)                                                                 | Prerequisites | PRD refs                       | Status   |
+| ---- | ---------------------- | ------------------------------------------------------------------------------------ | ------------- | ------------------------------ | -------- |
+| S-01 | plan-usage-meter       | właściciel widzi wykorzystanie planu (5 h, 7 dni) z wiekiem odczytu                  | —             | FR-023                         | ready    |
+| S-02 | guest-access           | zaprosić gościa adresem; gość loguje się i przegląda materiały, nic więcej           | —             | FR-021, FR-022, FR-029, FR-015 | ready    |
+| S-03 | guest-chat-pool        | gość rozmawia o materiale w swojej puli i wysyła podsumowanie tylko do siebie        | S-01, S-02, tydzień odczytów planu z samym właścicielem | US-02, FR-022, FR-024 | proposed |
+| S-04 | portal-feedback-overview | widzieć na „Przeglądzie” tylko źródła z problemem; komunikat po akcji znika po ~5 s | —             | FR-017, FR-018                 | ready    |
+| S-05 | item-chat-below        | rozmawiać pod materiałem na całą szerokość, ze śledzeniem odpowiedzi                 | —             | FR-019                         | ready    |
+| S-06 | two-weekly-editions    | dostawać digest we wtorek i w piątek, z alarmem dla każdego wydania                  | —             | FR-020, FR-014, FR-016, FR-015 | ready    |
+| S-07 | newsletter-signup      | zapisać się na stronie startowej z potwierdzeniem i wypisać jednym linkiem          | —             | US-03, FR-025, FR-028          | ready    |
+| S-08 | newsletter-delivery    | jako subskrybent dostawać oba wydania, osobnym torem po mailu właściciela            | S-06, S-07    | US-03, FR-025                  | proposed |
+| S-09 | tester-request-form    | wysłać ze strony startowej zgłoszenie „chcę testować” na adres właściciela          | S-07          | FR-026, FR-027                 | proposed |
 
 ## Streams
 
-Pomoc w czytaniu: grupuje elementy o wspólnym łańcuchu zależności. Kanoniczna kolejność jest w sekcjach poniżej.
+Pomoc w nawigacji — grupuje etapy o wspólnym łańcuchu zależności. Kanoniczna kolejność jest w grafie zależności poniżej.
 
-| Stream | Theme                     | Chain                                  | Note                                                                                   |
-| ------ | ------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------- |
-| A      | Wejście i stan            | `F-01` → `S-01` → `S-02` → `S-08`      | Najpierw bezpieczne wejście pod publicznym adresem, potem pierwszy przyrost (tylko odczyt). |
-| B      | Materiały i rozmowa       | `S-03` → `S-04` → `S-05`               | Dołącza do strumienia A w `S-01`; `S-04` czeka też na kopię bazy (`F-02`).             |
-| C      | Konfiguracja w portalu    | `F-02` → `S-06` → `S-07` → `S-09`      | Pierwsze zapisy portalu idą dopiero po sprawdzonej kopii; dołącza do A w `S-02`.        |
+| Stream | Theme              | Chain                      | Note                                                                     |
+| ------ | ------------------ | -------------------------- | ------------------------------------------------------------------------ |
+| A      | Goście z czatem    | `S-01` → `S-02` → `S-03`   | Droga do gwiazdy przewodniej; S-01 pierwszy, bo pula czeka na tydzień pomiaru. |
+| B      | Wygoda portalu     | `S-04` → `S-05`            | Niezależne od reszty; goście zobaczą te widoki, więc najlepiej przed S-03. |
+| C      | Wydania i lista    | `S-06` → `S-07` → `S-08` → `S-09` | S-08 łączy dwa wydania z listą; S-09 korzysta z mechanizmu formularza S-07. |
 
 ## Baseline
 
-Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundations nie budują ponownie tego, co już istnieje.
+Stan kodu na `2026-11-28` (z AGENTS.md i produkcji, potwierdzony przy otwieraniu M-3).
+M-3 nie buduje od nowa żadnej z tych warstw.
 
-- **Frontend:** partial — nieużywany szablon w `src/app/` (layout, strona startowa, style); projekt UI lokalnie w `designs/`.
-- **Backend / API:** partial — operacje silnika w `src/core/` wywoływane z wiersza poleceń; portal nie ma jeszcze żadnych tras ani akcji.
-- **Data:** present — jedna baza SQLite z migracjami 0001–0008 (`src/core/db/`); brak zapisu przebiegów (są tylko w dzienniku systemowym), brak tabel wątków i podsumowań; źródła i ustawienia żyją w pliku w repo.
-- **Auth:** absent — brak logowania i sesji; dziś dostęp wynika z dostępu do serwera.
-- **Deploy / infra:** partial — obraz silnika, automatyczne wdrożenie po zielonej bramce, timery dzienny/piątkowy/kontrolny; brak procesu web, publicznego adresu z HTTPS i kopii bazy poza serwerem.
-- **Observability:** partial — linie `run:` w dzienniku, mail przy awarii przebiegu, piątkowa kontrola; nic dla portalu.
+- **Frontend:** present — portal Signal (`src/app/`, `src/components/`), strona startowa dla niezalogowanych.
+- **Backend / API:** present — silnik `src/core/` (wiersz poleceń) i trasy portalu nad tymi samymi operacjami.
+- **Data:** present — osobne bazy silnika, portalu, czatu, udostępnień, ustawień i użycia, z migracjami tylko do przodu.
+- **Auth:** partial — logowanie linkiem z jednorazowym kodem dla jednego konta właściciela; bez ról i bez gości (dochodzą w S-02).
+- **Deploy / infra:** present — lokalna bramka CI, wdrożenie lokalnym obrazem, harmonogramy na serwerze, kopia na urządzeniu domowym.
+- **Observability:** present — linie dziennika ze stałymi słowami, alarmy dzienne/piątkowe/kontroli, raporty błędów klienta, pomiar użycia.
 
 ## Foundations
 
-### F-01: Szkielet portalu na serwerze
-
-- **Outcome:** (foundation) pusty portal (bez żadnych danych) działa na serwerze obok silnika pod publicznym adresem z HTTPS i jest wdrażany tą samą automatyczną drogą i bramką co silnik; bramka sprawdza też formatowanie, podatności zależności produkcyjnych i ma pierwszy test przeglądarkowy.
-- **Change ID:** portal-walking-skeleton
-- **PRD refs:** Constraints & Compatibility (serwer współdzielony, wdrożenie tą samą drogą), Wymagania jakościowe na granicy portalu
-- **Unlocks:** S-01 (link logowania musi prowadzić do działającego adresu); ścieżka weryfikacji na produkcji dla każdego kolejnego slice'a
-- **Prerequisites:** —
-- **Parallel with:** F-02
-- **Blockers:** —
-- **Unknowns:**
-  - Pod jakim adresem i jak portal wystawia się na współdzielonym serwerze, nie dotykając drugiego projektu (port, certyfikat, pamięć)? — Owner: właściciel. Block: no (decyzja w planie, z wywiadem).
-- **Risk:** Pierwszy, bo przy celu „jakość” publiczny adres i wdrożenie nie mogą przyjść na końcu; ryzyko: portal zabiera zasoby drugiemu projektowi na serwerze — stąd limity od początku.
-- **Status:** done
-
-### F-02: Kopia bazy poza serwerem
-
-- **Outcome:** (foundation) baza ma regularną kopię poza serwerem, a odtworzenie z kopii jest sprawdzone, zanim portal zacznie cokolwiek zapisywać.
-- **Change ID:** db-offsite-backup
-- **PRD refs:** FR-016, Wymagania jakościowe na granicy portalu (kopia bazy), Guardrails (baza przetrwa bez strat)
-- **Unlocks:** S-04 i S-06 (pierwsze zapisy portalu: wątki rozmów i źródła)
-- **Prerequisites:** —
-- **Parallel with:** F-01, S-01, S-02, S-03
-- **Blockers:** —
-- **Unknowns:**
-  - Gdzie leży kopia poza serwerem i jak często powstaje? — Owner: właściciel. Block: no (decyzja w planie).
-- **Risk:** Wcześnie, bo PRD stawia kopię jako warunek pierwszego zapisu; ryzyko: kopia, której odtworzenia nikt nie sprawdził — stąd próba odtworzenia w zakresie.
-- **Status:** done
+Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w pierwszy etap, który ich używa (S-02), zamiast osobnego etapu przygotowawczego.
 
 ## Slices
 
-### S-01: Logowanie linkiem z jednorazowym kodem
+### S-01: Pomiar wykorzystania planu
 
-- **Outcome:** Właściciel może zalogować się linkiem z jednorazowym, krótko ważnym kodem wysłanym na adres ustawiony na serwerze; niezalogowany na dowolnej stronie widzi tylko ekran logowania, a próby zgadywania nie dają dostępu.
-- **Change ID:** owner-login-link
-- **PRD refs:** FR-001, Access Control Changes, Wymagania jakościowe na granicy portalu
-- **Prerequisites:** F-01
-- **Parallel with:** F-02
-- **Blockers:** —
-- **Unknowns:** —
-- **Risk:** Przed jakąkolwiek treścią, bo portal jest publiczny, a przez niego widać wysyłkę maili i subskrypcję; ryzyko: link przechwycony lub użyty dwa razy — jednorazowość i krótka ważność w zakresie.
-- **Status:** done
-
-### S-02: Stan przebiegów i źródeł
-
-- **Outcome:** Właściciel może zobaczyć stan ostatnich przebiegów (dzienny, piątkowy, kontrola) z wynikiem i błędami, stan każdego źródła oraz to, co czeka na transkrypt lub streszczenie — bez logowania na serwer.
-- **Change ID:** run-and-source-status
-- **PRD refs:** FR-002, US-01, FR-014, FR-015, Success Criteria (pierwszy przyrost)
-- **Prerequisites:** S-01
-- **Parallel with:** S-03, F-02
-- **Blockers:** —
-- **Unknowns:** —
-- **Risk:** Gwiazda przewodnia; silnik musi zacząć zapisywać przebiegi tam, gdzie portal je czyta, bez zmiany zachowania przebiegów z harmonogramu i z tolerancją poprzedniego obrazu przy cofnięciu wdrożenia.
-- **Status:** done
-
-### S-03: Lista i strona materiału
-
-- **Outcome:** Właściciel może przeglądać i filtrować materiały (źródło, werdykt, tydzień, tekst) i otworzyć materiał: streszczenie z werdyktem, link do źródła, transkrypt.
-- **Change ID:** item-browse-and-page
-- **PRD refs:** FR-003, US-01, Success Criteria (pierwszy przyrost)
-- **Prerequisites:** S-01
-- **Parallel with:** S-02, F-02
-- **Blockers:** —
-- **Unknowns:** —
-- **Risk:** Zamyka pierwszy przyrost i jest wejściem do rozmowy; ryzyko: czytanie bazy w czasie przebiegu z timera — odczyt nie może blokować silnika (strona < 1 s, czytelna na telefonie).
-- **Status:** done
-
-### S-04: Rozmowa o materiale
-
-- **Outcome:** Właściciel może rozmawiać z asystentem AI o materiale (streszczenie i transkrypt w kontekście), widzi odpowiedź na bieżąco i może wrócić do zapisanych wątków; rozmowa ustępuje przebiegom z harmonogramu i zatrzymuje się z widocznym powodem przed wyczerpaniem limitu potrzebnego nocnemu streszczaniu.
-- **Change ID:** item-chat
-- **PRD refs:** FR-006, FR-016, Business Logic Changes (reguła pierwszeństwa), Guardrails (limit subskrypcji)
-- **Prerequisites:** S-03, F-02
-- **Parallel with:** S-06, S-08
+- **Outcome:** właściciel widzi wykorzystanie planu (okna 5 h i 7 dni): ostatni znany odczyt z każdego wywołania i jego wiek.
+- **Change ID:** plan-usage-meter
+- **PRD refs:** FR-023
+- **Prerequisites:** —
+- **Parallel with:** S-02, S-04, S-05, S-06, S-07
 - **Blockers:** —
 - **Unknowns:**
-  - Jak portal wie, że limit subskrypcji jest bliski wyczerpania, zanim rozmowa go zje? — Owner: zespół (badanie w planie). Block: no.
-- **Risk:** Najbardziej nowe użycie (strumieniowanie, przerwanie, limit) i pierwszy zapis portalu do bazy; po kopii bazy, bo wątki to pierwsze dane, których silnik nie odtworzy.
-- **Status:** done
+  - Czy odczyt okien planu jest dostępny przy każdym wywołaniu silnika i czatu, czy tylko przy części? — Owner: plan. Block: no.
+- **Risk:** pierwszy, bo pula gości (S-03) czeka na tydzień danych z samym właścicielem; bez pomiaru każdy limit to zgadywanie.
+- **Status:** ready
 
-### S-05: Podsumowanie dla zespołu
+### S-02: Dostęp gościa
 
-- **Outcome:** Właściciel może jednym przyciskiem zamienić wątek w podsumowanie dla zespołu, przejrzeć je i poprawić, a potem wysłać mailem na wybrane adresy albo skopiować (Markdown / format do komunikatora zespołu).
-- **Change ID:** team-summary-share
-- **PRD refs:** FR-008
-- **Prerequisites:** S-04
-- **Parallel with:** S-06, S-07, S-08, S-09
+- **Outcome:** właściciel zaprasza gościa adresem, wyłącza go i usuwa; gość aktywuje dostęp pierwszym linkiem, loguje się i przegląda listę i strony materiałów, a źródła, ustawienia, przebiegi i adresy zostają tylko dla właściciela.
+- **Change ID:** guest-access
+- **PRD refs:** FR-021, FR-022, FR-029, FR-015
+- **Prerequisites:** —
+- **Parallel with:** S-01, S-04, S-05, S-06, S-07
 - **Blockers:** —
 - **Unknowns:** —
-- **Risk:** Po rozmowie, bo z niej powstaje; ryzyko: maile z własnej skrzynki do innych adresów — kopiowanie jest w zakresie, żeby nie zależeć od wysyłki.
-- **Status:** done
+- **Risk:** pierwsza rola w portalu dotyka każdej strony; „jak dziś” dla właściciela (FR-029) trzeba sprawdzić na każdym widoku; rozmowa gościa jest celowo poza tym etapem.
+- **Status:** ready
 
-### S-06: Źródła w portalu
+### S-03: Gość rozmawia w swojej puli
 
-- **Outcome:** Właściciel może dodać i usunąć źródło (kanał lub blog) formularzem ze sprawdzeniem przy dodaniu; następny przebieg silnika go używa, portal jest jedynym źródłem prawdy o źródłach (obok komendy na serwerze), a wdrożenie nigdy ich nie nadpisuje.
-- **Change ID:** portal-sources
-- **PRD refs:** FR-010, FR-014, FR-015, FR-016, Constraints (jednorazowe przejście źródeł)
-- **Prerequisites:** S-02, F-02
-- **Parallel with:** S-04, S-05, S-08
+- **Outcome:** gość rozmawia o materiale we własnych wątkach w limicie dziennym i tygodniowym, wspólny bezpiecznik planu wstrzymuje wszystkich gości przed właścicielem, gość widzi swój licznik i czas wznowienia, a podsumowanie kopiuje albo wysyła tylko na własny adres.
+- **Change ID:** guest-chat-pool
+- **PRD refs:** US-02, FR-022, FR-024
+- **Prerequisites:** S-01, S-02, tydzień odczytów planu z samym właścicielem
+- **Parallel with:** S-04, S-05, S-06, S-07
+- **Blockers:** —
+- **Unknowns:**
+  - Próg bezpiecznika i rezerwa właściciela (PRD v4 Open Questions 2) — Owner: właściciel. Block: no (start z ostrożnymi limitami ustawianymi w portalu).
+- **Risk:** gwiazda przewodnia; błąd w bezpieczniku kosztuje nocne streszczanie, więc nieznany albo stary odczyt wstrzymuje gości.
+- **Status:** proposed
+
+### S-04: „Przegląd” i komunikaty po akcji
+
+- **Outcome:** właściciel widzi na „Przeglądzie” tylko źródła z problemem (albo „wszystkie działają”) i link do „Źródeł”; po każdej akcji w portalu widać tylko wynik ostatniej, a sukces znika po ok. 5 s.
+- **Change ID:** portal-feedback-overview
+- **PRD refs:** FR-017, FR-018
+- **Prerequisites:** —
+- **Parallel with:** S-01, S-02, S-05, S-06, S-07
 - **Blockers:** —
 - **Unknowns:** —
-- **Risk:** Zmienia, skąd silnik czyta konfigurację — jednorazowe przejście z pliku w repo musi zadziałać także dla przebiegu z timera bez portalu; po S-02, żeby od razu było widać stan nowego źródła.
-- **Status:** done
+- **Risk:** jedna zasada komunikatu dla wszystkich formularzy portalu; mała zmiana logiki, szeroka powierzchnia widoków.
+- **Status:** ready
 
-### S-07: Filtry, prompty i model
+### S-05: Rozmowa pod materiałem
 
-- **Outcome:** Właściciel może zmienić filtry (długość, wiek), prompty streszczania i model; nowy prompt podgląda przed zapisem na wybranym materiale, a poprzednią wersję przywraca.
-- **Change ID:** filters-prompts-model
-- **PRD refs:** FR-011, FR-014
-- **Prerequisites:** S-06, S-03
-- **Parallel with:** S-05, S-08, S-09
+- **Outcome:** użytkownik rozmawia pod materiałem na całą szerokość, strona podąża za rosnącą odpowiedzią przy dole, transkrypt jest domyślnie zwinięty, a na górze jest skok „Rozmowa”.
+- **Change ID:** item-chat-below
+- **PRD refs:** FR-019
+- **Prerequisites:** —
+- **Parallel with:** S-01, S-02, S-04, S-06, S-07
 - **Blockers:** —
 - **Unknowns:** —
-- **Risk:** Po źródłach, bo korzysta z tego samego przejścia ustawień do bazy; zły prompt psuje cały tydzień — podgląd i cofnięcie są w zakresie, a podgląd podlega regule pierwszeństwa jak rozmowa.
-- **Status:** done
+- **Risk:** zmiana układu względem projektu Signal (decyzja właściciela); goście zobaczą ten widok w S-03, więc najlepiej wcześniej.
+- **Status:** ready
 
-### S-08: Ręczny przebieg z logiem
+### S-06: Dwa wydania w tygodniu
 
-- **Outcome:** Właściciel może uruchomić z portalu pobranie lub budowę digestu i zobaczyć log; ręczny przebieg nigdy nie biegnie równolegle z przebiegiem z harmonogramu (czeka albo odmawia), a portal mówi dlaczego.
-- **Change ID:** manual-run-with-log
-- **PRD refs:** FR-012, FR-015, Business Logic Changes (reguła pierwszeństwa)
-- **Prerequisites:** S-02
-- **Parallel with:** S-03, S-04, S-05, S-06, S-07, S-09
+- **Outcome:** digest wychodzi sam we wtorek i w piątek o 05:00, każde wydanie zbiera pozycje od poprzedniego, każda pozycja trafia do dokładnie jednego wydania, a alarm „nie wyszło” działa dla każdego wydania.
+- **Change ID:** two-weekly-editions
+- **PRD refs:** FR-020, FR-014, FR-016, FR-015
+- **Prerequisites:** —
+- **Note:** nowy harmonogram wtorkowy włącza właściciel.
+- **Parallel with:** S-01, S-02, S-04, S-05, S-07
+- **Blockers:** —
+- **Unknowns:**
+  - Tożsamość wydania, temat maila i co zawiera wtorkowe wydanie po weekendzie (PRD v4 Open Questions 3) — Owner: właściciel + plan. Block: no.
+- **Risk:** największa zmiana silnika: dziś kluczem digestu jest tydzień; zmiana zapisu danych musi być czytelna dla poprzedniej wersji przy wycofaniu.
+- **Status:** ready
+
+### S-07: Zapis na digest
+
+- **Outcome:** odwiedzający zapisuje się na stronie startowej, potwierdza zapis linkiem z maila i wypisuje się jednym linkiem; formularz ma ochronę przed botami i limit; właściciel widzi liczby potwierdzonych i oczekujących i usuwa konkretny adres.
+- **Change ID:** newsletter-signup
+- **PRD refs:** US-03, FR-025, FR-028
+- **Prerequisites:** —
+- **Parallel with:** S-01, S-02, S-04, S-05, S-06
 - **Blockers:** —
 - **Unknowns:** —
-- **Risk:** Po S-02, bo korzysta z zapisu przebiegów; ryzyko: kolizja z timerem — wzajemne wykluczenie jest warunkiem, nie dodatkiem.
-- **Status:** done
+- **Risk:** pierwszy publiczny zapis bez logowania: prywatność adresów, retencja (7 dni dla niepotwierdzonych) i nadużycia skrzynki nadawczej.
+- **Status:** ready
 
-### S-09: Adresy digestu i mail testowy
+### S-08: Wysyłka do subskrybentów
 
-- **Outcome:** Właściciel może ustawić adres(y) docelowe digestu i wysłać mail testowy; adres, na który idzie link logowania, ustawia się wyłącznie na serwerze.
-- **Change ID:** digest-recipients-test-mail
-- **PRD refs:** FR-013, FR-014
-- **Prerequisites:** S-06
-- **Parallel with:** S-05, S-07, S-08
+- **Outcome:** subskrybent dostaje oba wydania osobnym torem po mailu właściciela, z sufitem listy i przerwami, a błąd wysyłki do listy nigdy nie blokuje maila właściciela ani alarmów.
+- **Change ID:** newsletter-delivery
+- **PRD refs:** US-03, FR-025
+- **Prerequisites:** S-06, S-07
+- **Parallel with:** S-03, S-09
+- **Blockers:** —
+- **Unknowns:**
+  - Sufit listy (proponowane 50) i przerwa między mailami (PRD v4 Open Questions 4) — Owner: właściciel. Block: no.
+- **Risk:** jedna skrzynka nadawcza dla wszystkiego; limit skrzynki nie może zatrzymać digestu właściciela ani alarmów.
+- **Status:** proposed
+
+### S-09: Zgłoszenie „chcę testować”
+
+- **Outcome:** odwiedzający wysyła ze strony startowej zgłoszenie „chcę testować”, które trafia na hello@ariom.cloud w stałym szablonie, z tą samą ochroną co zapis.
+- **Change ID:** tester-request-form
+- **PRD refs:** FR-026, FR-027
+- **Prerequisites:** S-07
+- **Parallel with:** S-03, S-08
 - **Blockers:** —
 - **Unknowns:** —
-- **Risk:** Ostatni, bo zależy od ustawień w bazie; ryzyko: błędna zmiana adresu wycina z portalu — adres logowania poza portalem.
-- **Status:** done
+- **Risk:** mały etap na mechanizmie S-07; FR-027 (stopka) jest już zrobiony (PR #133) i jest tu tylko po to, by cała strona startowa była w jednym miejscu.
+- **Status:** proposed
 
 ## Backlog Handoff
 
-| Roadmap ID | Change ID                   | Suggested issue title                                  | Ready for `/10x-plan` | Notes |
-| ---------- | --------------------------- | ------------------------------------------------------ | --------------------- | ----- |
-| F-01       | portal-walking-skeleton     | Uruchomić pusty portal na serwerze pod publicznym adresem | done                  | Zarchiwizowany 2026-11-12 (`context/archive/2026-11-12-portal-walking-skeleton/`); poprawki 2–6 z `health-check.md` w zakresie; test przeglądarkowy (`/10x-e2e-setup`) przeniesiony przed S-01. Portal działa publicznie dopiero po krokach właściciela z `deploy/README.md` § 16 (DNS, Caddy, UFW, reinstalacja `deploy/`, włączenie unitu) |
-| F-02       | db-offsite-backup           | Kopia bazy poza serwerem ze sprawdzonym odtworzeniem   | done                  | Zarchiwizowany 2026-11-12 (`context/archive/2026-11-12-db-offsite-backup/`); kopia jest bezczynna, dopóki właściciel nie wykona kroków z `deploy/README.md` § 17 (reinstalacja `deploy/`, ACL Tailscale, urządzenie domowe i klucz, pierwsza kopia i pobranie, włączenie timerów, próba odtworzenia — wiersze [human] 5.8–5.15). S-04 i S-06 czekają na udaną próbę odtworzenia (wiersz 5.14). Follow-upy z `Trigger:` w `context/archive/2026-11-12-db-offsite-backup/follow-ups/review-fixes.md` |
-| S-01       | owner-login-link            | Logowanie linkiem z jednorazowym kodem                 | done                  | Zarchiwizowany 2026-11-13 (`context/archive/2026-11-13-owner-login-link/`). Portal ma własną bazę `portal.db` (ścieżka migracji 0001; baza silnika bez zmian). Logowanie działa na żywo dopiero po krokach właściciela z `deploy/README.md` § 16 (`portal.env` z `PORTAL_LOGIN_EMAIL`, reinstalacja `deploy/`, Caddy/UFW, włączenie unitu); otwarte wiersze [human] 3.8, 5.12–5.15 planu. Follow-upy z `Trigger:` w `context/archive/2026-11-13-owner-login-link/follow-ups/review-fixes.md` |
-| S-02       | run-and-source-status       | Stan przebiegów i źródeł w portalu                     | done                  | Zarchiwizowany 2026-11-13 (`context/archive/2026-11-13-run-and-source-status/`). Pulpit `/` czyta `ai-digest.db` tylko do odczytu (baza silnika bez zmian, wersja 8) i nową, osobną bazę przebiegów `data/runs.db` (własna ścieżka migracji 0001, zapis przez `record-run` z wrappera; nie jest w kopii zapasowej). Pulpit pokazuje „niedostępne”, dopóki właściciel nie zreinstaluje `deploy/` (nowe montowanie portalu, zapis przebiegu we wrapperze; `deploy/README.md` § 15–16); otwarte wiersze [human] 4.9–4.11, 5.10, 5.11, 6.6 planu. Follow-upy z `Trigger:` w `context/archive/2026-11-13-run-and-source-status/follow-ups/review-fixes.md` |
-| S-03       | item-browse-and-page        | Lista i strona materiału                               | done                  | Zarchiwizowany 2026-11-14 (`context/archive/2026-11-13-item-browse-and-page/`). Lista `/items` (filtry: źródło, werdykt z „Bez werdyktu”, tag, tydzień digestu, tekst w tytule i streszczeniu — bez transkryptów; 50 na stronę) i strona `/items/[id]` (streszczenie z werdyktem, link do źródła, transkrypt lub treść wpisu; 404 z `src/proxy.ts`). Czyta `ai-digest.db` tylko do odczytu przez `src/core/db/read-only.ts` (baza silnika bez zmian, wersja 8; bez migracji). Otwarte wiersze [human] 5.9–5.11 (pytania Q1–Q6 w `reviews/visual-review.md`: tekst luk projektowych razem z S-02 5.10, odstępstwa, pomiar < 1 s po wdrożeniu) i 6.7 (`/10x-test-plan --refresh`). Follow-upy z `Trigger:` w `context/archive/2026-11-13-item-browse-and-page/follow-ups/review-fixes.md` |
-| S-04       | item-chat                   | Rozmowa o materiale                                    | no                    | S-03 done (2026-11-14; strona `/items/[id]` jest miejscem na panel rozmowy). Nadal czeka na żywe kopie F-02: przed `/10x-plan` potwierdzić próbę odtworzenia (F-02 wiersz 5.14, `deploy/README.md` § 17); follow-up F-02 § 1 (`Trigger: S-04 or S-06 planning`) |
-| S-05       | team-summary-share          | Podsumowanie wątku dla zespołu                         | no                    | Czeka na S-04 |
-| S-06       | portal-sources              | Źródła zarządzane w portalu                            | no                    | S-02 done (2026-11-13; pulpit pokazuje stan każdego źródła). Nadal czeka na żywe kopie F-02: przed `/10x-plan` potwierdzić próbę odtworzenia (F-02 wiersz 5.14, `deploy/README.md` § 17); follow-up F-02 § 1 (`Trigger: S-04 or S-06 planning`) |
-| S-07       | filters-prompts-model       | Filtry, prompty i model w portalu                      | no                    | S-03 done (2026-11-14); czeka na S-06 |
-| S-08       | manual-run-with-log         | Ręczny przebieg z logiem                               | done                  | Zarchiwizowany 2026-11-17 (`context/archive/2026-11-14-manual-run-with-log/`). Sekcja „Ręczny przebieg” na pulpicie: pobranie albo budowa digestu z portalu przez kolejkę żądań `manual/requests` obsługiwaną przez `ai-digest-manual.path`, z logiem; przebieg z harmonogramu ma pierwszeństwo, portal mówi, czemu odmawia. Bez migracji. Po wdrożeniu reinstalacja `deploy/` i włączenie `ai-digest-manual.path` w jednym podejściu z restartem portalu (decyzja właściciela 2026-11-17, opcja 1; do tego czasu przyciski działają, ale nikt nie obsługuje kliknięcia). Otwarte wiersze [human] 2.8, 2.9, 5.6, 5.7, 5.9, 5.10. Follow-upy 1–9 z `Trigger:` w `context/archive/2026-11-14-manual-run-with-log/follow-ups/review-fixes.md` (5–6: żądanie bez obsługi blokuje sekcję; cichy `trigger-limit-hit`) |
-| S-09       | digest-recipients-test-mail | Adresy digestu i mail testowy                          | done                  | Zarchiwizowany 2026-11-18 (`context/archive/2026-11-18-digest-recipients-test-mail/`). Karta „Adresy digestu” na `/settings`: lista adresów piątkowego digestu w `settings.db` (klucz, bez migracji) i mail testowy przez SMTP portalu (limit 5 na dzień warszawski); adres logowania tylko na serwerze; `MAIL_TO` zostaje dla alertów i jako zapas (błąd odczytu listy → wysyłka na `MAIL_TO` i alarm `recipients-store`). Po wdrożeniu reinstalacja `deploy/` (powody piątkowe, filtr `test_mail=`). Otwarte wiersze [human] 3.5, 3.6, 4.9–4.11 i [reviewer] 4.8 (CI przy wysyłce) |
+| Roadmap ID | Change ID                | Suggested issue title                                   | Ready for `/10x-plan` | Notes |
+| ---------- | ------------------------ | ------------------------------------------------------- | --------------------- | ----- |
+| S-01       | plan-usage-meter         | Pomiar wykorzystania planu (5 h, 7 dni) dla właściciela | yes                   | Run `/10x-plan plan-usage-meter`; zacząć pierwszy (tydzień pomiaru przed S-03) |
+| S-02       | guest-access             | Zaproszenie, logowanie i rola gościa                    | yes                   | Run `/10x-plan guest-access` |
+| S-03       | guest-chat-pool          | Rozmowa gościa w puli z bezpiecznikiem planu            | no                    | Czeka na S-01, S-02 i tydzień odczytów |
+| S-04       | portal-feedback-overview | „Przegląd”: źródła z problemem; znikające komunikaty    | yes                   | Run `/10x-plan portal-feedback-overview` |
+| S-05       | item-chat-below          | Rozmowa pod materiałem ze śledzeniem odpowiedzi         | yes                   | Run `/10x-plan item-chat-below` |
+| S-06       | two-weekly-editions      | Digest we wtorek i w piątek                             | yes                   | Run `/10x-plan two-weekly-editions`; tożsamość wydania do decyzji w planie |
+| S-07       | newsletter-signup        | Zapis na digest z potwierdzeniem i wypisem              | yes                   | Run `/10x-plan newsletter-signup` |
+| S-08       | newsletter-delivery      | Wysyłka wydań do subskrybentów                          | no                    | Czeka na S-06 i S-07 |
+| S-09       | tester-request-form      | Formularz „chcę testować” na stronie startowej          | no                    | Czeka na S-07 |
 
 ## Open Roadmap Questions
 
-1. **Czy alerty mailowe o awariach mają zostać bez zmian?** Nie zostały wskazane jako zachowanie chronione (FR-014–FR-016 ich nie obejmują). — Owner: właściciel. Block: no (dotyczy S-02 i S-08).
-2. **Czy wycofane FR-005 (ponowna wysyłka / przekazanie digestu) i FR-007 (rozmowa przywołuje archiwum) mogą wrócić w fazie 2 jako nice-to-have, czy są poza zakresem?** — Owner: właściciel. Block: no.
+1. **Inne odłożone elementy M-2** (archiwum digestów FR-004, aplikacja mobilna i analityka, krótszy format „Pomiń”, wybór częstotliwości przez subskrybenta): wchodzą do M-3, zostają odłożone czy wypadają? — Owner: właściciel. Block: roadmap-wide (nie blokuje żadnego etapu).
+2. **Próg bezpiecznika planu i rezerwa** — po tygodniu pomiaru. — Owner: właściciel. Block: S-03 (no).
+3. **Tożsamość wydania, temat maila, wtorek po weekendzie.** — Owner: właściciel + plan. Block: S-06 (no).
+4. **Sufit listy subskrybentów i przerwa między mailami.** — Owner: właściciel. Block: S-08 (no).
+5. **Warunki subskrypcji dla rozmowy gości** nie zostały sprawdzone; stanowisko właściciela: hobbystyczne testy, nie biznes (2026-11-28). — Owner: właściciel. Block: no.
 
 ## Parked
 
-- **Archiwum digestów w portalu (FR-004)** — Why parked: nice-to-have w PRD; wchodzi tylko, jeśli starczy budżetu (główne ryzyko: czas).
-- **Przegląd i ponowna wysyłka podsumowań (FR-009)** — Why parked: nice-to-have w PRD; kopiowanie zostaje w S-05.
-- **Ponowna wysyłka / przekazanie digestu z portalu (FR-005)** — Why parked: wycofane w kształtowaniu; ponowna wysyłka tygodnia zostaje w wierszu poleceń. Open Roadmap Question 2.
-- **Rozmowa przywołuje powiązane materiały z archiwum (FR-007)** — Why parked: wycofane w kształtowaniu; rozmowa skupia się na jednym materiale. Open Roadmap Question 2.
-- **Inni użytkownicy i role** — Why parked: PRD Non-Goals; osobny etap po fazie 2.
-- **Aplikacja mobilna i analityka** — Why parked: PRD Non-Goals; tylko przeglądarka, także na telefonie.
+- **Płatności i rozliczenia** — Why parked: PRD v4 Non-Goals; test hobbystyczny.
+- **Goście zmieniający źródła lub ustawienia** — Why parked: PRD v4 Non-Goals; jeden zestaw dla wszystkich.
+- **Osobna usługa wysyłkowa** — Why parked: PRD v4 Non-Goals; dopiero gdy lista urośnie.
+- **Samodzielna rejestracja gości** — Why parked: PRD v4 Non-Goals; tylko zaproszenie właściciela.
+- **Archiwum digestów (FR-004), aplikacja mobilna i analityka** — Why parked: odłożone w M-2; decyzja w Open Roadmap Questions 1.
 
 ## Milestone History
 
 (Tylko dopisywanie. Przenoszona dosłownie do każdej kolejnej roadmapy.)
 
 - **M-1: Pierwszy automatyczny piątkowy digest** (`first-automatic-friday-digest`) — zamknięty 2026-11-12. Silnik fazy 1 działa na serwerze bez nadzoru: filmy i blogi, transkrypty przez pośrednika domowego, streszczenia z werdyktem, tygodniowy digest i e-mail, harmonogram dzienny i piątkowy z kontrolą; wszystkie F-01–F-03 i S-01–S-09 zrobione. Obserwacje pierwszego prawdziwego piątkowego wysłania (wiersze S-07 5.13, S-09 5.10) przypadają na 2026-11-20. Następny kamień milowy: faza 2 (aplikacja web) — otwierany po PRD fazy 2.
+- **M-2: Portal właściciela** (`owner-portal`) — zamknięty 2026-11-28. Codzienna obsługa przeszła z terminala do portalu pod publicznym adresem: logowanie linkiem, pulpit przebiegów i źródeł, lista i strona materiału, rozmowa o materiale, podsumowanie dla zespołu, źródła, filtry/prompty/model, ręczny przebieg, adresy digestu i mail testowy; wszystkie F-01–F-02 i S-01–S-09 zrobione, piątkowy digest dalej przychodzi sam (W48 wysłany 2026-11-27). Po drodze: redesign Signal, alarmy kontroli, pomiar użycia, wybór automatyczny w digeście. Następny kamień milowy: M-3 z pomysłów `context/ideas/m3-scope.md`, otwierany po kształtowaniu i PRD.
 
 ## Done
 
 (Pusta przy otwarciu kamienia milowego; wpisy dodaje `/10x-archive`.)
-
-- **F-01: (foundation) pusty portal (bez żadnych danych) działa na serwerze obok silnika pod publicznym adresem z HTTPS i jest wdrażany tą samą automatyczną drogą i bramką co silnik; bramka sprawdza też formatowanie, podatności zależności produkcyjnych i ma pierwszy test przeglądarkowy.** — Archived 2026-11-12 → `context/archive/2026-11-12-portal-walking-skeleton/`. Lesson: —. Uwaga: test przeglądarkowy z Outcome nie wszedł do F-01 (E2E=off), przeniesiony przed S-01.
-- **F-02: (foundation) baza ma regularną kopię poza serwerem, a odtworzenie z kopii jest sprawdzone, zanim portal zacznie cokolwiek zapisywać.** — Archived 2026-11-12 → `context/archive/2026-11-12-db-offsite-backup/`. Lesson: —.
-- **S-01: Właściciel może zalogować się linkiem z jednorazowym, krótko ważnym kodem wysłanym na adres ustawiony na serwerze; niezalogowany na dowolnej stronie widzi tylko ekran logowania, a próby zgadywania nie dają dostępu.** — Archived 2026-11-13 → `context/archive/2026-11-13-owner-login-link/`. Lesson: —.
-- **S-02: Właściciel może zobaczyć stan ostatnich przebiegów (dzienny, piątkowy, kontrola) z wynikiem i błędami, stan każdego źródła oraz to, co czeka na transkrypt lub streszczenie — bez logowania na serwer.** — Archived 2026-11-13 → `context/archive/2026-11-13-run-and-source-status/`. Lesson: —.
-- **S-03: Właściciel może przeglądać i filtrować materiały (źródło, werdykt, tydzień, tekst) i otworzyć materiał: streszczenie z werdyktem, link do źródła, transkrypt.** — Archived 2026-11-14 → `context/archive/2026-11-13-item-browse-and-page/`. Lesson: —.
-- **S-04: Właściciel może rozmawiać z asystentem AI o materiale (streszczenie i transkrypt w kontekście), widzi odpowiedź na bieżąco i może wrócić do zapisanych wątków; rozmowa ustępuje przebiegom z harmonogramu i zatrzymuje się z widocznym powodem przed wyczerpaniem limitu potrzebnego nocnemu streszczaniu.** — Archived 2026-11-16 → `context/archive/2026-11-15-item-chat/`. Lesson: —.
-- **S-06: Właściciel może dodać i usunąć źródło (kanał lub blog) formularzem ze sprawdzeniem przy dodaniu; następny przebieg silnika go używa, portal jest jedynym źródłem prawdy o źródłach (obok komendy na serwerze), a wdrożenie nigdy ich nie nadpisuje.** — Archived 2026-11-16 → `context/archive/2026-11-16-portal-sources/`. Lesson: —.
-- **S-05: Właściciel może jednym przyciskiem zamienić wątek w podsumowanie dla zespołu, przejrzeć je i poprawić, a potem wysłać mailem na wybrane adresy albo skopiować (Markdown / format do komunikatora zespołu).** — Archived 2026-11-16 → `context/archive/2026-11-16-team-summary-share/`. Lesson: —.
-- **S-07: Właściciel może zmienić filtry (długość, wiek), prompty streszczania i model; nowy prompt podgląda przed zapisem na wybranym materiale, a poprzednią wersję przywraca.** — Archived 2026-11-17 → `context/archive/2026-11-17-filters-prompts-model/`. Lesson: —.
-- **S-08: Właściciel może uruchomić z portalu pobranie lub budowę digestu i zobaczyć log; ręczny przebieg nigdy nie biegnie równolegle z przebiegiem z harmonogramu (czeka albo odmawia), a portal mówi dlaczego.** — Archived 2026-11-17 → `context/archive/2026-11-14-manual-run-with-log/`. Lesson: —.
-- **S-09: Właściciel może ustawić adres(y) docelowe digestu i wysłać mail testowy; adres, na który idzie link logowania, ustawia się wyłącznie na serwerze.** — Archived 2026-11-18 → `context/archive/2026-11-18-digest-recipients-test-mail/`. Lesson: —.
