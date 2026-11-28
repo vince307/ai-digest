@@ -9,7 +9,7 @@ export function LandingFooter() {
         AI Digest
       </Link>
       <span>Mniej kart. Więcej pomysłów.</span>
-      <span className="mono">PROJEKT SIGNAL / 2026</span>
+      <span className="mono">ARIOM / 2026</span>
     </footer>
   );
 }
