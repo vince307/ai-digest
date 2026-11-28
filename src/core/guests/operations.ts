@@ -12,9 +12,9 @@ import {
 import type { Db } from "../db/open";
 import { isBusyCode } from "../db/read-only";
 import { composeInviteMail } from "../mail/invite-mail";
-import { parseRecipients } from "../mail/recipients";
 import { createTransport, readTransportConfig, smtpCode, type MailTransport } from "../mail/smtp";
 import { readSessionConfig } from "../portal/config";
+import { normaliseGuestAddress } from "./address";
 
 type Env = Record<string, string | undefined>;
 
@@ -37,8 +37,6 @@ export interface InviteResult {
 }
 export type OpResult = { result: "ok" } | { result: "refused"; reason: "not_found" | "state" } | { result: "busy" } | { result: "failed" };
 export type GuestsView = { state: "absent" | "ok" | "busy" | "unavailable"; guests: GuestRow[] };
-
-const ADDRESS_MAX = 254;
 
 const isBusy = (e: unknown) => {
   const code = (e as { code?: unknown } | null)?.code;
@@ -88,9 +86,8 @@ function writer(env: Env, deps: GuestDeps): { db: Db } | { failure: { result: "b
 
 /** Adds an invited guest and mails the invitation. The row is stored before the mail; a failed send keeps it (re-invite). */
 export async function inviteGuest(env: Env, address: string, deps: GuestDeps = {}): Promise<InviteResult> {
-  const parsed = parseRecipients(address);
-  if (!parsed.ok || parsed.list.length !== 1 || parsed.list[0]!.length > ADDRESS_MAX) return { result: "refused", reason: "invalid" };
-  const normalised = parsed.list[0]!;
+  const normalised = normaliseGuestAddress(address);
+  if (normalised === null) return { result: "refused", reason: "invalid" };
   if (normalised === env.PORTAL_LOGIN_EMAIL?.trim().toLowerCase()) return { result: "refused", reason: "owner" };
   const missing = missingConfig(env);
   if (missing.length > 0) return { result: "refused", reason: "config", missing };

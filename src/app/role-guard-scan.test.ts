@@ -161,8 +161,8 @@ describe("every owner entry point of src/ is role-guarded", () => {
   });
 
   it("finds the known entry points", () => {
-    expect(real.ownerActions).toBeGreaterThanOrEqual(19);
-    expect(real.ownerPages).toBeGreaterThanOrEqual(4);
+    expect(real.ownerActions).toBeGreaterThanOrEqual(24);
+    expect(real.ownerPages).toBeGreaterThanOrEqual(5);
     expect(real.ownerRouteMethods).toBeGreaterThanOrEqual(4);
   });
 

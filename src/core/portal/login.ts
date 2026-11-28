@@ -27,7 +27,7 @@ import {
 import type { Db } from "../db/open";
 import { isBusyCode } from "../db/read-only";
 import { composeLoginMail } from "../mail/login-mail";
-import { parseRecipients } from "../mail/recipients";
+import { normaliseGuestAddress } from "../guests/address";
 import { createTransport, redactor, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
 import { logConfigProblems, portalLog } from "./log";
@@ -259,8 +259,6 @@ export interface AddressLinkOutcome {
   role: "owner" | "guest" | "none";
 }
 
-const ADDRESS_MAX = 254;
-
 /**
  * A link request with a typed address: the owner's address takes today's owner path, an eligible guest gets a link in
  * the guest store, anything else is ignored. One `portal: login_link` line, never an address.
@@ -278,8 +276,7 @@ export async function requestLinkForAddress(
     line("not_configured", "none");
     return { result: "not_configured", role: "none" };
   }
-  const parsed = parseRecipients(typeof input.address === "string" ? input.address : "");
-  const address = parsed.ok && parsed.list.length === 1 && parsed.list[0]!.length <= ADDRESS_MAX ? parsed.list[0]! : null;
+  const address = normaliseGuestAddress(input.address);
   if (address === null) {
     line("ignored", "none");
     return { result: "ignored", role: "none" };

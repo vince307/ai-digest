@@ -82,6 +82,13 @@ Note: the item list and page show channel/blog names as part of the material; th
   4. guest item page without chat (whether a quiet note replaces the pane);
   5. guest nav and landing after login (guest `/` → `/items`).
   Phase 5 (081b726) shipped proposals for 1, 4 and 5 as `DESIGN-GAP` comments: the optional „Adres e-mail (dla gości)” field with the hint „Właściciel zostawia pole puste.” (`login-form.tsx`), a guest nav of „Materiały” only (`nav.ts` `navLinks`) and the item page with no chat column at all, no replacement note (`item-body.tsx`, `reader-chat.ts`); row 5.5 `[human]` accepts or replaces them.
+  Phase 6 shipped proposals for 2 and 3 as `DESIGN-GAP` comments. Every string, for the owner to accept or replace (row 6.8 `[human]`):
+  - nav: „Goście” (`/guests`, users icon; last in the owner nav);
+  - `/guests` page (`page.tsx`): kicker „Czytelnicy spoza twojego konta”, h1 „Goście”, lead „Zaproś osoby, które mogą czytać materiały. Czatu i ustawień nie zobaczą.”; cards „Goście” (aside „Dostęp do materiałów”) and „Zaproś gościa” (kicker „Dostęp tylko do czytania”); empty state „Nie zaprosiłeś jeszcze nikogo.” / „Zaproś pierwszą osobę w formularzu.”; unavailable store: the shared engine state;
+  - row (`guests-props.ts`, `guests-view.tsx`): status words „zaproszony / aktywny / wygasło / wyłączony”, „aktywny od <data>”, „ostatnie logowanie <data>”, `<details>` „Historia logowań”; buttons „Wyślij ponownie”, „Wyłącz”, „Włącz”, „Usuń” (dialog eyebrow „Usuwanie gościa”, note „Gość straci dostęp od razu. Zaproszenie będzie można wysłać ponownie, dodając adres od nowa.”);
+  - invite form (`invite-form.tsx`): label „Adres gościa”, button „Zaproś” / „Wysyłanie…”;
+  - result lines (`messages.ts`): „Zaproszenie wysłane.”, „Zaproszenie wysłane ponownie.”, „Gość wyłączony.”, „Gość włączony.”, „Gość usunięty.”, „Podaj jeden poprawny adres e-mail.”, „To jest adres właściciela portalu.”, „Ten adres jest już na liście gości.”, „Limit 10 gości.”, „Poczta portalu nie jest skonfigurowana, więc zaproszenie nie może wyjść.”, „Tego gościa już nie ma na liście.”, „Ta operacja nie pasuje do obecnego stanu gościa.”, „Nie udało się wysłać zaproszenia. Spróbuj ponownie.”, „Lista gości jest właśnie zmieniana. Spróbuj ponownie za chwilę.”, „Nie udało się wykonać operacji. Spróbuj ponownie.”;
+  - invitation mail (`invite-mail.ts`, phase 2): subject „AI Digest — zaproszenie”.
 - Reuse: `src/components/ui/` (`button`, `input`), `src/components/reading-desk/` (`AppShell`, `Card`, `EmptyState`,
   `SourceRow`-like rows), `ConfirmDelete` (its second caller fires follow-up `signal-portal-settings` #6), tokens only.
 - E2E: every existing selector stays (`auth.setup.ts` button „Wyślij link logowania”, status „link jest już w drodze”,

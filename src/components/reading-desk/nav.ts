@@ -1,5 +1,5 @@
 export interface NavLink {
-  href: "/" | "/items" | "/sources" | "/settings";
+  href: "/" | "/items" | "/sources" | "/guests" | "/settings";
   label: string;
 }
 
@@ -11,6 +11,8 @@ export const NAV_LINKS: readonly NavLink[] = [
   { href: "/sources", label: "Źródła" },
   // DESIGN-GAP: the board has no settings screen; the kit's nav label „Ustawienia” is used, the route is chosen here (change.md DESIGN-GAP S-07).
   { href: "/settings", label: "Ustawienia" },
+  // DESIGN-GAP 2 (guest-access): the kit has no guests screen; „Goście” and the route are the plan's proposal.
+  { href: "/guests", label: "Goście" },
 ];
 
 export type NavRole = "owner" | "guest";

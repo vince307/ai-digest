@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/logout";
-import { AlignLeftIcon, LayoutGridIcon, ListIcon, LogOutIcon, SlidersIcon } from "./icons";
+import { AlignLeftIcon, LayoutGridIcon, ListIcon, LogOutIcon, SlidersIcon, UsersIcon } from "./icons";
 import { navLinks, type NavLink, type NavRole } from "./nav";
 import { ThemeToggle } from "./theme-toggle";
 import { BrandMark } from "./brand-mark";
@@ -17,6 +17,7 @@ const LINK_ICON: Record<NavLink["href"], (p: { className?: string }) => ReactNod
   "/": LayoutGridIcon,
   "/items": AlignLeftIcon,
   "/sources": ListIcon,
+  "/guests": UsersIcon,
   "/settings": SlidersIcon,
 };
 

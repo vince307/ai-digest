@@ -1,0 +1,20 @@
+# Follow-ups — `guest-access` (S-02 of M-3)
+
+Each item has a `Trigger:` line; later slices grep for them.
+
+## Opened by this slice
+
+1. **Back up `guests.db`.** PRD § Kompatybilność danych puts guest addresses in the backup; this slice defers it so the file set changes once with the subscribers' store. Until then a lost `guests.db` means re-inviting at most 10 people (runbook § 17 says so, and that a restore leaves the old `data/` in `data.broken-*`).
+   Where: `src/core/run-backup.ts` `runBackup`, the wrapper `SNAP_FILE_RE`/`SUMS_LINE_RE` in `deploy/systemd/ai-digest-run.sh`, `deploy/home/ai-digest-pull.sh`, and follow-up `2026-11-17-filters-prompts-model` #8 (opt-in snapshot of a store file).
+   Trigger: S-07 (`newsletter-signup`), or the owner asking for guests in the backup earlier.
+2. **`guest_admin=` has no alarm.** The word is in `ad-ops-root` `cmd_runs` (visible in `ssh ad-ops runs`) and parsed by nothing else: a run of `result=failed` lines raises no mail.
+   Trigger: the owner asking for a guest threshold, or a failed invitation going unnoticed.
+3. **`caller=guest` client errors count nowhere**, guest server errors count in `portal_errors` (plan decision; EREs unchanged).
+   Trigger: the owner asking for a guest threshold.
+
+## Status of older follow-ups this slice fires
+
+- `2026-11-22-signal-portal-settings` #6 (`ConfirmDelete` trigger variant): fired by the second caller `src/app/guests/guest-actions.tsx`. The guest „Usuń” is the same quiet button as a source's, so no `triggerVariant` prop was added (nothing needs it); closed.
+- `2026-11-17-portal-landing-page` #4 (`gate.ts` not Prettier-formatted): `gate.ts` was edited in phase 4 (`guestRedirect`); `src/core` is outside `format:check` (`src/app` only), no change made. Closed by a decision, not by a reformat.
+- OB-54 (`2026-11-13-portal-login-readiness`, throttle counts failed sends): guest buckets count only a link that was issued (`recordGuestLinkRequest`, phase 1); the owner bucket is untouched. Guest side closed, owner side stays as it was.
+- The `cmd_runs` list follow-ups: `guest_admin=` joined the alternation (this phase, with its `ad-ops.test.ts` row); the older entries are unchanged.
