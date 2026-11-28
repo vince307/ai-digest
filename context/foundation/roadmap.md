@@ -42,7 +42,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 
 | ID   | Change ID              | Outcome (user can …)                                                                 | Prerequisites | PRD refs                       | Status   |
 | ---- | ---------------------- | ------------------------------------------------------------------------------------ | ------------- | ------------------------------ | -------- |
-| S-01 | plan-usage-meter       | właściciel widzi wykorzystanie planu (5 h, 7 dni) z wiekiem odczytu                  | —             | FR-023                         | ready    |
+| S-01 | plan-usage-meter       | właściciel widzi wykorzystanie planu (5 h, 7 dni) z wiekiem odczytu                  | —             | FR-023                         | planning |
 | S-02 | guest-access           | zaprosić gościa adresem; gość loguje się i przegląda materiały, nic więcej           | —             | FR-021, FR-022, FR-029, FR-015 | ready    |
 | S-03 | guest-chat-pool        | gość rozmawia o materiale w swojej puli i wysyła podsumowanie tylko do siebie        | S-01, S-02, tydzień odczytów planu z samym właścicielem | US-02, FR-022, FR-024 | proposed |
 | S-04 | portal-feedback-overview | widzieć na „Przeglądzie” tylko źródła z problemem; komunikat po akcji znika po ~5 s | —             | FR-017, FR-018                 | ready    |
@@ -91,7 +91,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Unknowns:**
   - Czy odczyt okien planu jest dostępny przy każdym wywołaniu silnika i czatu, czy tylko przy części? — Owner: plan. Block: no.
 - **Risk:** pierwszy, bo pula gości (S-03) czeka na tydzień danych z samym właścicielem; bez pomiaru każdy limit to zgadywanie.
-- **Status:** ready
+- **Status:** planning
 
 ### S-02: Dostęp gościa
 
