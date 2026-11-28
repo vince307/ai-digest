@@ -878,13 +878,13 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Automated
 
-- [ ] 6.1 guests actions.test.ts: guest refused before the operation, one guest_admin= line per word, no address
-- [ ] 6.2 guests view and props tests: status words, actions, empty and unavailable states
-- [ ] 6.3 role-guard-scan ≥ 24 owner actions and ≥ 5 owner pages; ui-literals green; nav.test.ts with „Goście”
-- [ ] 6.4 ad-ops.test.ts: guest_admin= row printed by runs
-- [ ] 6.5 Seam sweep greps: no requireSession, guests.db path once, no address in portal: format strings
-- [ ] 6.6 Deliberate break (removeGuestAction guard) red then restored, meta-check recorded
-- [ ] 6.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0
+- [x] 6.1 guests actions.test.ts: guest refused before the operation, one guest_admin= line per word, no address — 0e3f281
+- [x] 6.2 guests view and props tests: status words, actions, empty and unavailable states — 0e3f281
+- [x] 6.3 role-guard-scan ≥ 24 owner actions and ≥ 5 owner pages; ui-literals green; nav.test.ts with „Goście” — 0e3f281
+- [x] 6.4 ad-ops.test.ts: guest_admin= row printed by runs — 0e3f281
+- [x] 6.5 Seam sweep greps: no requireSession, guests.db path once, no address in portal: format strings — 0e3f281
+- [x] 6.6 Deliberate break (removeGuestAction guard) red then restored, meta-check recorded — 0e3f281
+- [x] 6.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0 — 0e3f281
 
 #### Manual
 
