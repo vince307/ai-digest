@@ -842,12 +842,12 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Automated
 
-- [ ] 3.1 login.test.ts: owner rows unchanged; typed owner, eligible guest, unknown/disabled/expired/malformed, throttled; no address in lines
-- [ ] 3.2 login.test.ts: confirm by store and role, activation, sessionRole owner-first and fail closed, no address in a guest send failure, confirmLogin refuses guest
-- [ ] 3.3 caller, instrumentation and client-error route tests: guest class, cap 30, three-class flush
-- [ ] 3.4 journal-seam.test.ts: guest rows match requestError only; existing rows unchanged
-- [ ] 3.5 Deliberate breaks (store order, caller class, owner bucket counted) red then restored, meta-check recorded
-- [ ] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0
+- [x] 3.1 login.test.ts: owner rows unchanged; typed owner, eligible guest, unknown/disabled/expired/malformed, throttled; no address in lines — b5e4b42
+- [x] 3.2 login.test.ts: confirm by store and role, activation, sessionRole owner-first and fail closed, no address in a guest send failure, confirmLogin refuses guest — b5e4b42
+- [x] 3.3 caller, instrumentation and client-error route tests: guest class, cap 30, three-class flush — b5e4b42
+- [x] 3.4 journal-seam.test.ts: guest rows match requestError only; existing rows unchanged — b5e4b42
+- [x] 3.5 Deliberate breaks (store order, caller class, owner bucket counted) red then restored, meta-check recorded — b5e4b42
+- [x] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0 — b5e4b42
 
 ### Phase 4: Role gate on every entry point
 
