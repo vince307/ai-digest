@@ -3,13 +3,13 @@ project: "AI Digest — faza 2 (aplikacja web)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-11-18
+updated: 2026-11-28
 prd_version: 2
 main_goal: quality
 top_blocker: time
 milestone_id: owner-portal
 milestone_seq: 2
-milestone_status: open
+milestone_status: done
 ---
 
 # Roadmap: AI Digest — faza 2 (aplikacja web)
@@ -21,7 +21,7 @@ milestone_status: open
 
 ## Milestone
 
-**M-2: Portal właściciela** — Status: open
+**M-2: Portal właściciela** — Status: done
 
 - **Intent:** Codzienna obsługa silnika przechodzi z terminala do portalu web pod publicznym adresem: logowanie, stan przebiegów, materiały, rozmowa „idź głębiej”, podsumowanie dla zespołu, źródła i ustawienia, ręczne przebiegi — a piątkowy digest dalej przychodzi sam.
 - **Source materials:** `context/foundation/prd-v2.md` (v2)
@@ -251,6 +251,7 @@ Stan kodu na 2026-11-12, sprawdzony i potwierdzony przez właściciela. Foundati
 (Tylko dopisywanie. Przenoszona dosłownie do każdej kolejnej roadmapy.)
 
 - **M-1: Pierwszy automatyczny piątkowy digest** (`first-automatic-friday-digest`) — zamknięty 2026-11-12. Silnik fazy 1 działa na serwerze bez nadzoru: filmy i blogi, transkrypty przez pośrednika domowego, streszczenia z werdyktem, tygodniowy digest i e-mail, harmonogram dzienny i piątkowy z kontrolą; wszystkie F-01–F-03 i S-01–S-09 zrobione. Obserwacje pierwszego prawdziwego piątkowego wysłania (wiersze S-07 5.13, S-09 5.10) przypadają na 2026-11-20. Następny kamień milowy: faza 2 (aplikacja web) — otwierany po PRD fazy 2.
+- **M-2: Portal właściciela** (`owner-portal`) — zamknięty 2026-11-28. Codzienna obsługa przeszła z terminala do portalu pod publicznym adresem: logowanie linkiem, pulpit przebiegów i źródeł, lista i strona materiału, rozmowa o materiale, podsumowanie dla zespołu, źródła, filtry/prompty/model, ręczny przebieg, adresy digestu i mail testowy; wszystkie F-01–F-02 i S-01–S-09 zrobione, piątkowy digest dalej przychodzi sam (W48 wysłany 2026-11-27). Po drodze: redesign Signal, alarmy kontroli, pomiar użycia, wybór automatyczny w digeście. Następny kamień milowy: M-3 z pomysłów `context/ideas/m3-scope.md`, otwierany po kształtowaniu i PRD.
 
 ## Done
 
