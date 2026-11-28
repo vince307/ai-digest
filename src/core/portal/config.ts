@@ -57,3 +57,8 @@ export function readSessionConfig(env: Env): { ok: true; config: SessionConfig }
 export function sessionCookieName(secure: boolean): string {
   return secure ? "__Host-ai_digest_session" : "ai_digest_session";
 }
+
+/** The guest's own cookie: a separate name, so a guest token can never be read as an owner session and the caller class needs no store. */
+export function guestCookieName(secure: boolean): string {
+  return secure ? "__Host-ai_digest_guest" : "ai_digest_guest";
+}

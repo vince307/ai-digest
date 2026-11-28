@@ -4,11 +4,33 @@ import { join } from "node:path";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
+import {
+  closeGuestsDbs,
+  consumeGuestToken,
+  GUEST_SESSION_DAYS,
+  guestsDbPath,
+  insertGuest,
+  listGuests,
+  openGuestsWriter,
+  setDisabled,
+} from "../db/guests";
+import { clearReadOnlyHandles } from "../db/read-only";
 import { openPortalDb, portalDbPath } from "../db/portal-auth";
 import { closeSettingsDbs, setRecipientsRow } from "../db/settings";
 import { createTransport } from "../mail/smtp";
 import { resetPortalLog } from "./log";
-import { closePortalHandle, confirmLoginLink, endSession, hasSession, requestLoginLink, safeNextPath, type LoginDeps } from "./login";
+import {
+  closePortalHandle,
+  confirmLoginLink,
+  endGuestSession,
+  endSession,
+  hasSession,
+  requestLinkForAddress,
+  requestLoginLink,
+  safeNextPath,
+  sessionRole,
+  type LoginDeps,
+} from "./login";
 
 const SMTP_PASS = "p4ss-w0rd-Secret";
 const SMTP_USER = "robot-user";
@@ -107,6 +129,8 @@ beforeEach(() => {
 afterEach(async () => {
   vi.restoreAllMocks();
   closePortalHandle();
+  closeGuestsDbs();
+  clearReadOnlyHandles();
   for (const s of sinks.splice(0)) await s.close();
   rmSync(root, { recursive: true, force: true });
 });
@@ -415,5 +439,265 @@ describe("one portal.db handle per process (follow-up 6)", () => {
     expect(hasSession(env, "a", flaky)).toBe(false);
     expect(hasSession(env, "a", flaky)).toBe(false);
     expect(opens).toBe(2);
+  });
+});
+
+// ---- guest login (guest-access phase 3) ----
+
+const GUEST = "zzguest-a@reader.invalid";
+const lineWords = (lines: string[], prefix: string) => lines.filter((l) => l.startsWith(prefix));
+const allLines = () => [...out, ...err];
+
+/** A guest row with its invitation token; `activate` also confirms it so the row is `active`. */
+function seedGuest(env: Record<string, string | undefined>, address = GUEST, at = T0): { id: number; token: string } {
+  const r = insertGuest(openGuestsWriter(env), address, at);
+  if (r.kind !== "ok") throw new Error("seed");
+  return { id: r.id, token: r.token };
+}
+function activeGuest(env: Record<string, string | undefined>, address = GUEST): number {
+  const g = seedGuest(env, address);
+  if (consumeGuestToken(openGuestsWriter(env), g.token, T0) === null) throw new Error("activate");
+  return g.id;
+}
+const count = (path: string | null, table: string): number => {
+  if (path === null || !existsSync(path)) return 0;
+  const raw = new Database(path, { readonly: true });
+  try {
+    return (raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  } finally {
+    raw.close();
+  }
+};
+const ownerBucket = (env: Record<string, string | undefined>) => count(portalDbPath(env), "login_requests");
+const guestBucket = (env: Record<string, string | undefined>) => count(guestsDbPath(env), "guest_link_requests");
+
+describe("requestLinkForAddress", () => {
+  it("the owner address (any case, padded) takes the owner path: owner mail, owner bucket, role=owner", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    const r = await requestLinkForAddress(env, { address: `  ${OWNER.toUpperCase()} ` }, deps());
+    expect(r).toEqual({ result: "sent", role: "owner" });
+    expect(s.raws).toHaveLength(1);
+    expect(s.raws[0]).toContain(`X-Rcpt: ${OWNER}\r\n`);
+    expect(ownerBucket(env)).toBe(1);
+    expect(existsSync(guestsDbPath(env)!)).toBe(false);
+    expect(lineWords(out, "portal: login_link")).toEqual(["portal: login_link result=sent role=owner"]);
+  });
+
+  it("an active guest gets one mail to that address and counts in the guest bucket only", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    activeGuest(env);
+    const r = await requestLinkForAddress(env, { address: ` ${GUEST.toUpperCase()}` , next: "/items" }, deps());
+    expect(r).toEqual({ result: "sent", role: "guest" });
+    expect(s.raws).toHaveLength(1);
+    expect(s.raws[0]).toContain(`X-Rcpt: ${GUEST}\r\n`);
+    expect(s.raws[0]).not.toContain(OWNER);
+    expect(guestBucket(env)).toBe(1);
+    expect(ownerBucket(env)).toBe(0);
+    expect(lineWords(out, "portal: login_link")).toEqual(["portal: login_link result=sent role=guest"]);
+    const link = linkOf(s.raws[0]!);
+    expect(new URL(link).searchParams.get("next")).toBe("/items");
+    expect(confirmLoginLink(env, tokenOf(link), deps())).toMatchObject({ ok: true, role: "guest" });
+  });
+
+  it("an invited guest inside the invitation window gets a link", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    seedGuest(env);
+    expect(await requestLinkForAddress(env, { address: GUEST }, deps())).toEqual({ result: "sent", role: "guest" });
+    expect(s.raws).toHaveLength(1);
+  });
+
+  it("unknown, disabled, expired and malformed addresses store and send nothing and log ignored", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    seedGuest(env, "zzexpired@reader.invalid");
+    const off = activeGuest(env, "zzoff@reader.invalid");
+    setDisabled(openGuestsWriter(env), off, T0);
+    const tokensBefore = count(guestsDbPath(env), "guest_tokens");
+    const tries = ["zznobody@reader.invalid", "zzoff@reader.invalid", "zzexpired@reader.invalid", "not an address", "a@b.invalid, c@d.invalid", "", "   ", `${"x".repeat(300)}@reader.invalid`];
+    clock = new Date(T0.getTime() + 8 * 86_400_000);
+    for (const address of tries) {
+      expect(await requestLinkForAddress(env, { address }, deps()), address).toEqual({ result: "ignored", role: "none" });
+    }
+    expect(s.raws).toHaveLength(0);
+    expect(count(guestsDbPath(env), "guest_tokens")).toBe(tokensBefore);
+    expect(guestBucket(env)).toBe(0);
+    expect(ownerBucket(env)).toBe(0);
+    expect(lineWords(out, "portal: login_link")).toEqual(tries.map(() => "portal: login_link result=ignored role=none"));
+  });
+
+  it("without guests.db an unknown address is ignored and the file is not created", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    expect(await requestLinkForAddress(env, { address: GUEST }, deps())).toEqual({ result: "ignored", role: "none" });
+    expect(existsSync(guestsDbPath(env)!)).toBe(false);
+  });
+
+  it("the 4th request of one guest in 15 minutes is throttled without a mail", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    activeGuest(env);
+    for (let i = 0; i < 3; i++) expect((await requestLinkForAddress(env, { address: GUEST }, deps())).result).toBe("sent");
+    expect(await requestLinkForAddress(env, { address: GUEST }, deps())).toEqual({ result: "throttled", role: "guest" });
+    expect(s.raws).toHaveLength(3);
+    expect(out.join("")).toContain("portal: login_link result=throttled role=guest");
+    expect(ownerBucket(env)).toBe(0);
+  });
+
+  it("missing configuration is not_configured and sends nothing", async () => {
+    const s = await sink();
+    expect((await requestLinkForAddress(envFor(s.port, { SMTP_HOST: undefined }), { address: GUEST }, deps())).result).toBe("not_configured");
+    expect(s.raws).toHaveLength(0);
+  });
+
+  it("a guest SMTP refusal that echoes the address logs a send failure with no address and no tail", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    activeGuest(env, "Zz-Echo-Guest@Reader.Invalid".toLowerCase());
+    s.rejectRcpt = 1;
+    expect(await requestLinkForAddress(env, { address: "ZZ-ECHO-GUEST@reader.invalid" }, deps())).toEqual({ result: "failed", role: "guest" });
+    const send = lineWords(err, "portal: login_link send failed");
+    expect(send).toEqual(["portal: login_link send failed code=EENVELOPE response=550 command=RCPT"]);
+    expect(out.join("\n")).toContain("portal: login_link result=failed role=guest");
+    expect(allLines().join("\n")).not.toContain("@");
+    expect(allLines().join("\n").toLowerCase()).not.toContain("echo-guest");
+  });
+
+  it("a guest store fault logs the existing db error word and answers failed", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    activeGuest(env);
+    closeGuestsDbs();
+    const raw = new Database(guestsDbPath(env)!);
+    raw.exec("DROP TABLE guest_link_requests");
+    raw.close();
+    expect((await requestLinkForAddress(env, { address: GUEST }, deps())).result).toBe("failed");
+    expect(err.join("\n")).toContain("portal: login_link db error | SqliteError SQLITE_ERROR");
+    expect(s.raws).toHaveLength(0);
+    expect(allLines().join("\n")).not.toContain("@");
+  });
+
+  it("no captured line of any address path contains an address, a token or the link", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    activeGuest(env);
+    await requestLinkForAddress(env, { address: GUEST }, deps());
+    await requestLinkForAddress(env, { address: OWNER }, deps());
+    await requestLinkForAddress(env, { address: "zznobody@reader.invalid" }, deps());
+    const token = tokenOf(linkOf(s.raws[0]!));
+    const all = allLines().join("\n");
+    expect(all).not.toContain("@");
+    expect(all).not.toContain(token);
+    expect(all).not.toContain("portal.example.test");
+  });
+});
+
+describe("confirmLoginLink by store and role", () => {
+  it("an owner token gives role owner and today's exact line", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    await requestLoginLink(env, {}, deps());
+    const r = confirmLoginLink(env, tokenOf(linkOf(s.raws[0]!)), deps());
+    expect(r).toMatchObject({ ok: true, role: "owner", maxAgeSeconds: 30 * 24 * 3600 });
+    expect(lineWords(out, "portal: login_confirm")).toEqual(["portal: login_confirm result=ok"]);
+  });
+
+  it("a guest invitation token gives role guest, activates the guest and logs role=guest", async () => {
+    const env = envFor(1);
+    const g = seedGuest(env);
+    const r = confirmLoginLink(env, g.token, deps());
+    expect(r).toMatchObject({ ok: true, role: "guest", maxAgeSeconds: GUEST_SESSION_DAYS * 24 * 3600 });
+    expect(listGuests(openGuestsWriter(env), T0)[0]).toMatchObject({ status: "active" });
+    expect(lineWords(out, "portal: login_confirm")).toEqual(["portal: login_confirm result=ok role=guest"]);
+    expect(confirmLoginLink(env, g.token, deps())).toEqual({ ok: false, reason: "invalid" });
+    expect(lineWords(out, "portal: login_confirm").at(-1)).toBe("portal: login_confirm result=invalid");
+  });
+
+  it("a token neither store knows is invalid with today's line, with and without guests.db", async () => {
+    const env = envFor(1);
+    expect(confirmLoginLink(env, "nope", deps())).toEqual({ ok: false, reason: "invalid" });
+    expect(existsSync(guestsDbPath(env)!)).toBe(false);
+    activeGuest(env);
+    expect(confirmLoginLink(env, "nope", deps())).toEqual({ ok: false, reason: "invalid" });
+    expect(lineWords(out, "portal: login_confirm")).toEqual(["portal: login_confirm result=invalid", "portal: login_confirm result=invalid"]);
+  });
+
+  it("the owner store is tried first: an owner token never touches the guest store", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    const id = activeGuest(env);
+    await requestLoginLink(env, {}, deps());
+    const spy = vi.fn();
+    confirmLoginLink(env, tokenOf(linkOf(s.raws[0]!)), { ...deps(), openGuestsDb: ((e: never) => (spy(), openGuestsWriter(e))) as never });
+    expect(spy).not.toHaveBeenCalled();
+    expect(listGuests(openGuestsWriter(env), T0).find((g) => g.id === id)?.logins).toHaveLength(1);
+  });
+});
+
+describe("sessionRole and endGuestSession", () => {
+  const sessions = async (env: Record<string, string | undefined>, s: Sink) => {
+    await requestLoginLink(env, {}, deps());
+    const owner = confirmLoginLink(env, tokenOf(linkOf(s.raws[0]!)), deps());
+    const guest = confirmLoginLink(env, seedGuest(env).token, deps());
+    if (!owner.ok || !guest.ok) throw new Error("sessions");
+    return { owner: owner.sessionToken, guest: guest.sessionToken };
+  };
+
+  it("resolves each cookie to its own store, the owner first, and never crosses them", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    const t = await sessions(env, s);
+    expect(sessionRole(env, { owner: t.owner }, deps())).toBe("owner");
+    expect(sessionRole(env, { guest: t.guest }, deps())).toBe("guest");
+    expect(sessionRole(env, { owner: t.owner, guest: t.guest }, deps())).toBe("owner");
+    expect(sessionRole(env, { owner: t.guest }, deps())).toBeNull();
+    expect(sessionRole(env, { guest: t.owner }, deps())).toBeNull();
+    expect(sessionRole(env, { owner: "nope", guest: t.guest }, deps())).toBe("guest");
+    expect(sessionRole(env, {}, deps())).toBeNull();
+    expect(hasSession(env, t.guest, deps())).toBe(false);
+  });
+
+  it("a disabled or removed guest and an ended session give null", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    const t = await sessions(env, s);
+    endGuestSession(env, t.guest, deps());
+    expect(sessionRole(env, { guest: t.guest }, deps())).toBeNull();
+    const g2 = confirmLoginLink(env, seedGuest(env, "zzother@reader.invalid").token, deps());
+    if (!g2.ok) throw new Error("g2");
+    expect(sessionRole(env, { guest: g2.sessionToken }, deps())).toBe("guest");
+    setDisabled(openGuestsWriter(env), listGuests(openGuestsWriter(env), T0).find((g) => g.address === "zzother@reader.invalid")!.id, T0);
+    expect(sessionRole(env, { guest: g2.sessionToken }, deps())).toBeNull();
+  });
+
+  it("an expired guest session gives null", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    const t = await sessions(env, s);
+    clock = new Date(T0.getTime() + (GUEST_SESSION_DAYS + 1) * 86_400_000);
+    expect(sessionRole(env, { guest: t.guest }, deps())).toBeNull();
+  });
+
+  it("needs only the root and PORTAL_PUBLIC_URL, and creates no guests.db", async () => {
+    const env = envFor(1);
+    expect(sessionRole({ AI_DIGEST_ROOT: root, PORTAL_PUBLIC_URL: PUBLIC }, { guest: "tok" }, deps())).toBeNull();
+    expect(existsSync(guestsDbPath(env)!)).toBe(false);
+    expect(sessionRole({ AI_DIGEST_ROOT: root }, { owner: "tok" }, deps())).toBeNull();
+  });
+
+  it("a store fault is null with the existing session_check db error word", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    const t = await sessions(env, s);
+    closeGuestsDbs();
+    const raw = new Database(guestsDbPath(env)!);
+    raw.exec("DROP TABLE guest_sessions");
+    raw.close();
+    expect(sessionRole(env, { guest: t.guest }, deps())).toBeNull();
+    expect(err.join("\n")).toContain("portal: session_check db error | SqliteError SQLITE_ERROR");
+    sabotage(env, "sessions");
+    expect(sessionRole(env, { owner: t.owner }, deps())).toBeNull();
   });
 });

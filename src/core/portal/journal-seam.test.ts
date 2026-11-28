@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { PORTAL_ERROR_EREs } from "../../../deploy/engine-line-fixtures";
-import { acceptClientError, resetClientErrorLimits } from "./client-error";
+import { acceptClientError, flushClientErrorDrops, resetClientErrorLimits } from "./client-error";
 import { resetPortalLog } from "./log";
 import { logRequestError } from "./request-error";
 
@@ -94,6 +94,48 @@ describe("portal lines against the daily counter EREs", () => {
     const second = lines[1]!;
     expect(second).toContain("suppressed=");
     expect(matches(second).clientOwner).toBe(true);
+  });
+});
+
+describe("guest lines against the daily counter EREs (guest-access p3)", () => {
+  const E = PORTAL_ERROR_EREs as Record<string, string>;
+  const is = (key: string, line: string) => new RegExp(E[key] ?? "(?!)").test(line);
+
+  it("a guest request_error is counted as a request error and is not anon", () => {
+    logRequestError(new TypeError("x"), { routeType: "action", routePath: "/items" }, { ...deps(), env: { AI_DIGEST_BUILD_SHA: SHA } }, "guest");
+    expect(lines[0]).toContain(" caller=guest ");
+    expect(matches(lines[0]!)).toEqual({ ...NONE, requestError: true });
+    expect(is("requestAnon", lines[0]!)).toBe(false);
+  });
+
+  it("guest client_error, skew, thumb, capped, refused and dropped lines match no owner or anon ERE", () => {
+    acceptClientError(report("window_error"), "guest", deps());
+    acceptClientError(report("action_skew"), "guest", deps());
+    acceptClientError(report("thumb", { route: "/items", reason: "all_failed" }), "guest", deps());
+    acceptClientError("not an object", "guest", deps());
+    for (let i = 0; i < 32; i++) acceptClientError(report("window_error", { digest: `d${i}` }), "guest", deps());
+    flushClientErrorDrops(deps());
+    expect(lines.some((l) => l.includes("client_error=capped caller=guest"))).toBe(true);
+    expect(lines.some((l) => l.includes("client_error=refused") && l.includes("caller=guest"))).toBe(true);
+    expect(lines.some((l) => l.includes("client_error=dropped caller=guest"))).toBe(true);
+    for (const l of lines) {
+      expect(matches(l), l).toEqual(NONE);
+      for (const key of ["requestAnon", "refusedOwner", "droppedOwner"]) expect(is(key, l), `${key}: ${l}`).toBe(false);
+    }
+  });
+
+  it("the guest login lines never match a fault or owner ERE (ignored, throttled, role=guest)", () => {
+    for (const l of [
+      "portal: login_link result=ignored role=none",
+      "portal: login_link result=throttled role=guest",
+      "portal: login_link result=sent role=guest",
+      "portal: login_confirm result=ok role=guest",
+    ]) {
+      expect(is("fault", l), l).toBe(false);
+      expect(matches(l), l).toEqual(NONE);
+    }
+    expect(is("fault", "portal: login_link send failed code=EENVELOPE response=550 command=RCPT")).toBe(false);
+    expect(is("fault", "portal: login_link db error | SqliteError SQLITE_ERROR")).toBe(true);
   });
 });
 

@@ -23,6 +23,8 @@ export async function requestLink(_prev: RequestState, data: FormData): Promise<
 export async function confirmLogin(_prev: ConfirmState, data: FormData): Promise<ConfirmState> {
   const result = confirmLoginLink(process.env, field(data, "token"));
   if (!result.ok) return { reason: result.reason };
+  // Phase 5 sets the guest cookie; until then a guest session token must never land in the owner cookie.
+  if (result.role !== "owner") return { reason: "invalid" };
   const cfg = readSessionConfig(process.env);
   if (!cfg.ok) return { reason: "not_configured" };
   (await cookies()).set(sessionCookieName(cfg.config.secureCookie), result.sessionToken, {
