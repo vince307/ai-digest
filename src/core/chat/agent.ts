@@ -1,5 +1,6 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { scrubUserinfo } from "../transcripts/types";
+import { planReadingsOf, type PlanRecorder } from "../usage/plan";
 import { accumulateStream, usageOfResult, usageOfStream, type CallOutcome, type CallUsage, type StreamSample, type UsageRecorder } from "../usage/extract";
 
 /** One pinned model for the engine and the chat. */
@@ -119,6 +120,8 @@ export interface ChatAgentInput {
   onDelta(text: string): void;
   /** Called once per call with its numbers (`full` from the result, else a `partial` stream sample or `none`); never throws into the call. */
   onUsage?: UsageRecorder;
+  /** Called with the plan windows of every `rate_limit_event` the call saw, before the status is handled; a fault in it never changes an outcome. */
+  onPlan?: PlanRecorder;
 }
 export type ChatAgent = (input: ChatAgentInput) => Promise<ChatOutcome>;
 
@@ -273,6 +276,12 @@ export function createChatAgent(deps: {
             input.onDelta(e.delta.text);
           }
         } else if (m.type === "rate_limit_event") {
+          try {
+            const readings = planReadingsOf(m.rate_limit_info);
+            if (readings.length > 0) input.onPlan?.(readings);
+          } catch {
+            // a recorder fault never changes an outcome
+          }
           const info = m.rate_limit_info;
           seenType = toLimitType(info.rateLimitType);
           // Only a rejected limit ends the turn; a warning is remembered and the call goes on (owner decision 2026-11-16).

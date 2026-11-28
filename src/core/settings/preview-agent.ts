@@ -16,6 +16,7 @@ import {
 } from "../chat/agent";
 import { cliJsonSchema } from "../summarise/agent";
 import { summarySchema, type Summary } from "../summarise/schema";
+import { planReadingsOf, type PlanRecorder } from "../usage/plan";
 import { usageOfResult, type CallOutcome, type CallUsage, type UsageRecorder } from "../usage/extract";
 
 export interface PreviewAgentInput {
@@ -25,6 +26,8 @@ export interface PreviewAgentInput {
   signal: AbortSignal;
   /** Called once per call: the result's numbers, else `none`; never throws into the call. */
   onUsage?: UsageRecorder;
+  /** The plan windows of every `rate_limit_event`, before the status is handled; a fault in it never changes an outcome. */
+  onPlan?: PlanRecorder;
 }
 export type PreviewOutcome =
   | { kind: "complete"; summary: Summary; model: string; limitWarning?: LimitType }
@@ -124,6 +127,12 @@ export function createPreviewAgent(deps: {
           }
           model = m.model;
         } else if (m.type === "rate_limit_event") {
+          try {
+            const readings = planReadingsOf(m.rate_limit_info);
+            if (readings.length > 0) input.onPlan?.(readings);
+          } catch {
+            // a recorder fault never changes an outcome
+          }
           const info = m.rate_limit_info;
           seenType = toLimitType(info.rateLimitType);
           if (info.status === "rejected") return limit("rate limit rejected", info.resetsAt, "rejected");

@@ -38,6 +38,22 @@ const usageFields = (input = 1000) => ({
   total_cost_usd: 0.01,
   modelUsage: { "e2e-fake": { inputTokens: input, outputTokens: 200, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0.01 } },
 });
+/** The fixed plan reading of every scripted normal answer: 42 % of the 5 h window (resets in 1 h), 17 % of the 7 day window (3 days). */
+const planEvent = (now: Date) => {
+  const base = Math.floor(now.getTime() / 1000);
+  return {
+    type: "rate_limit_event",
+    rate_limit_info: {
+      status: "allowed",
+      rateLimitType: "five_hour",
+      resetsAt: base + 3600,
+      unifiedWindows: {
+        five_hour: { utilization: 0.42, resetsAt: base + 3600, status: "allowed" },
+        seven_day: { utilization: 0.17, resetsAt: base + 3 * 86400, status: "allowed" },
+      },
+    },
+  };
+};
 const ABORT = () => Object.assign(new Error("aborted"), { name: "AbortError" });
 
 function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
@@ -58,7 +74,7 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 /**
  * The E2E-only scripted `query`: SDK-shaped messages (init without an API key, the reply in 20 chunks `delayMs`
  * apart, a result) for the REAL chat adapter. `[e2e:limit]` / `[e2e:error]` / `[e2e:auth]` in the question select a
- * rejected rate-limit event / an error result / a 401 result; `[e2e:warning]` adds an allowed_warning event before a full answer. `[e2e:heavy]` reports 300 000 input tokens (usage metering: above the default thread pool, below the default day pool). Every result carries `modelUsage` and `total_cost_usd`. A prompt ending in the share task line gets a share-shaped reply (subject plus four sections). Never reaches Claude; `chatQueryFor` hands it out only under its guards.
+ * rejected rate-limit event / an error result / a 401 result; `[e2e:warning]` adds an allowed_warning event before a full answer. Every normal answer (chat, share, preview) first yields one `allowed` event with fixed plan windows (42 % of 5 h, 17 % of 7 days). `[e2e:heavy]` reports 300 000 input tokens (usage metering: above the default thread pool, below the default day pool). Every result carries `modelUsage` and `total_cost_usd`. A prompt ending in the share task line gets a share-shaped reply (subject plus four sections). Never reaches Claude; `chatQueryFor` hands it out only under its guards.
  */
 export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}): typeof query {
   const delayMs = deps.delayMs ?? 150;
@@ -86,12 +102,14 @@ export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}
           yield { type: "result", subtype: "success", is_error: true, api_error_status: 500, result: "e2e scripted error" };
           return;
         }
+        yield planEvent(now());
         await pause(delayMs * CHUNKS, signal);
         yield { type: "result", subtype: "success", is_error: false, result: "", structured_output: PREVIEW_SUMMARY, ...usageFields() };
         return;
       }
       const share = SHARE_TASK.exec(prompt);
       if (share) {
+        yield planEvent(now());
         let reply = "";
         for (const chunk of shareChunks(share[1] as "en" | "pl")) {
           await pause(delayMs, signal);
@@ -113,6 +131,7 @@ export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}
         yield { type: "result", subtype: "success", is_error: true, api_error_status: 500, result: "e2e scripted error" };
         return;
       }
+      yield planEvent(now());
       // A warning is not a stop: the event comes first and the answer follows in full.
       if (question.includes("[e2e:warning]")) {
         yield { type: "rate_limit_event", rate_limit_info: { status: "allowed_warning", rateLimitType: "five_hour", resetsAt: Math.floor((now().getTime() + 3600_000) / 1000) } };

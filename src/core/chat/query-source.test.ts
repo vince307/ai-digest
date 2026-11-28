@@ -124,7 +124,7 @@ describe("createE2eQuery", () => {
 
   it("[e2e:warning] yields an allowed_warning event and the adapter still completes with the whole reply", async () => {
     const msgs = await collect("Pytanie: [e2e:warning]");
-    expect(msgs.find((m) => m.type === "rate_limit_event")?.rate_limit_info).toMatchObject({ status: "allowed_warning" });
+    expect(msgs.filter((m) => m.type === "rate_limit_event").map((m) => m.rate_limit_info)).toContainEqual(expect.objectContaining({ status: "allowed_warning" }));
     const q = createE2eQuery({ delayMs: 0 });
     const agent = createChatAgent({ query: q, claudeExecutable: null, env: childEnv({}) });
     const out = await agent({ systemPrompt: "S", prompt: "Pytanie: [e2e:warning]", signal: new AbortController().signal, onDelta: () => {} });
@@ -146,7 +146,48 @@ describe("createE2eQuery", () => {
 
   it("only looks at the question, not at the history before it", async () => {
     const msgs = await collect("Ty: stare [e2e:limit]\nClaude: ok\n\nPytanie: nowe");
-    expect(msgs.some((m) => m.type === "rate_limit_event")).toBe(false);
+    const events = msgs.filter((m) => m.type === "rate_limit_event");
+    expect(events).toHaveLength(1);
+    expect(events[0].rate_limit_info).toMatchObject({ status: "allowed" });
+  });
+
+  const NOW_S = Math.floor(new Date("2026-11-17T10:00:00.000Z").getTime() / 1000);
+  const PLAN_INFO = {
+    status: "allowed",
+    rateLimitType: "five_hour",
+    resetsAt: NOW_S + 3600,
+    unifiedWindows: {
+      five_hour: { utilization: 0.42, resetsAt: NOW_S + 3600, status: "allowed" },
+      seven_day: { utilization: 0.17, resetsAt: NOW_S + 3 * 86400, status: "allowed" },
+    },
+  };
+
+  it("a normal chat answer starts with exactly one allowed event carrying both plan windows", async () => {
+    const msgs = await collect("Pytanie: Co to?");
+    const events = msgs.filter((m) => m.type === "rate_limit_event");
+    expect(events).toHaveLength(1);
+    expect(events[0].rate_limit_info).toEqual(PLAN_INFO);
+    expect(msgs.indexOf(events[0])).toBe(1);
+  });
+
+  it("the warning answer carries the allowed_warning event plus the plan event; share and preview answers carry the plan event", async () => {
+    const warn = (await collect("Pytanie: [e2e:warning]")).filter((m) => m.type === "rate_limit_event").map((m) => (m.rate_limit_info as { status: string }).status);
+    expect(warn.sort()).toEqual(["allowed", "allowed_warning"]);
+    const share = await collect("Tytuł: x\n\nZadanie: podsumowanie dla zespołu (pl)");
+    expect(share.filter((m) => m.type === "rate_limit_event").map((m) => m.rate_limit_info)).toEqual([PLAN_INFO]);
+    const q = createE2eQuery({ delayMs: 0, now: () => new Date("2026-11-17T10:00:00.000Z") });
+    const prev: M[] = [];
+    for await (const m of q({ prompt: "x", options: { outputFormat: { type: "json_schema" }, systemPrompt: "kandydat" } } as never) as AsyncIterable<M>) prev.push(m);
+    expect(prev.filter((m) => m.type === "rate_limit_event").map((m) => m.rate_limit_info)).toEqual([PLAN_INFO]);
+  });
+
+  it("[e2e:limit], [e2e:auth] and [e2e:error] carry no plan event", async () => {
+    for (const marker of ["[e2e:auth]", "[e2e:error]"]) {
+      expect((await collect(`Pytanie: ${marker}`)).some((m) => m.type === "rate_limit_event")).toBe(false);
+    }
+    const limit = (await collect("Pytanie: [e2e:limit]")).filter((m) => m.type === "rate_limit_event");
+    expect(limit).toHaveLength(1);
+    expect(limit[0].rate_limit_info).toMatchObject({ status: "rejected" });
   });
 
   describe("share reply", () => {

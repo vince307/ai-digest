@@ -258,3 +258,35 @@ describe("childEnv", () => {
     expect(childEnv({})).not.toHaveProperty("CLAUDE_CODE_OAUTH_TOKEN");
   });
 });
+
+describe("createChatAgent onPlan", () => {
+  const windows = (status: string): Msg =>
+    limitEvent({ status, rateLimitType: "five_hour", resetsAt: 1_800_000_000, unifiedWindows: { five_hour: { utilization: 0.4, resetsAt: 1_800_000_000, status }, seven_day: { utilization: 0.2, resetsAt: 1_800_500_000, status } } });
+  const withPlan = (scripts: Script[], onPlan: (r: unknown[]) => void) => {
+    const q = fakeQuery(scripts);
+    const agent = createChatAgent({ query: q.fake, claudeExecutable: "/bin/claude", env: ENV, now: () => NOW });
+    return () => agent({ systemPrompt: "SYS", prompt: "P", signal: new AbortController().signal, onDelta: () => {}, onPlan } as never);
+  };
+
+  it.each(["allowed", "allowed_warning", "rejected"])("hands both windows to onPlan on a %s event and keeps the outcome", async (status) => {
+    const seen: unknown[][] = [];
+    const out = await withPlan([[init(), windows(status), delta("a"), ok("a")]], (r) => void seen.push(r))();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject([{ window: "five_hour", utilization: 0.4 }, { window: "seven_day", utilization: 0.2 }]);
+    if (status === "rejected") expect(out).toMatchObject({ kind: "limit", limitType: "five_hour" });
+    else expect(out).toMatchObject({ kind: "complete", text: "a" });
+  });
+
+  it("does not call onPlan for an event without windows", async () => {
+    let n = 0;
+    await withPlan([[init(), limitEvent({ status: "allowed_warning", rateLimitType: "five_hour", resetsAt: 1 }), ok("a")]], () => void (n += 1))();
+    expect(n).toBe(0);
+  });
+
+  it("a throwing onPlan leaves the outcome and the remembered warning untouched", async () => {
+    const out = await withPlan([[init(), windows("allowed_warning"), delta("a"), ok("a")]], () => {
+      throw new Error("SQLITE_BUSY");
+    })();
+    expect(out).toMatchObject({ kind: "complete", text: "a", limitWarning: "five_hour" });
+  });
+});

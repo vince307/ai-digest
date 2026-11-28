@@ -3,6 +3,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeChatDbs } from "../db/chat";
 import { clearReadOnlyHandles } from "../db/read-only";
+import { closePlanDbs, planDbPath } from "../db/plan";
 import { closeSettingsDbs } from "../db/settings";
 import { closeUsageDbs, usageDbPath } from "../db/usage";
 import { resetPortalLog } from "../portal/log";
@@ -34,6 +35,7 @@ afterEach(() => {
   closeChatDbs();
   closeSettingsDbs();
   closeUsageDbs();
+  closePlanDbs();
   clearReadOnlyHandles();
   rmSync(s.root, { recursive: true, force: true });
 });
@@ -58,5 +60,19 @@ describe("preview records its call", () => {
     expect({ ...faulty, previewId: 0 }).toEqual({ ...clean, previewId: 0 });
     expect(lines.filter((l) => l.startsWith("portal: usage_db=error"))).toHaveLength(1);
     expect(lines.find((l) => l.startsWith("portal: settings_preview="))).toBe("portal: settings_preview=done reason=none cause=none tokens=50");
+  });
+});
+
+describe("preview records the plan windows", () => {
+  it("stores them under source preview", async () => {
+    const planning: PreviewAgent = async (i) => {
+      i.onPlan?.([{ window: "seven_day", utilization: 0.2, resetsAt: new Date("2026-11-20T11:00:00.000Z"), status: "allowed", origin: "unified" }]);
+      return { kind: "complete", summary: sum("skim", { tldr: "K" }), model: "claude-opus-5-5" };
+    };
+    await runSettingsPreview(env, req, () => {}, { ...base, agent: planning });
+    const db = new Database(planDbPath(env)!, { readonly: true });
+    const rows = db.prepare("SELECT source, window FROM readings").all();
+    db.close();
+    expect(rows).toEqual([{ source: "preview", window: "seven_day" }]);
   });
 });

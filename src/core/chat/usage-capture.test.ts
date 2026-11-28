@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeChatDbs, TURN_MAX_MS } from "../db/chat";
+import { closePlanDbs, planDbPath } from "../db/plan";
 import { closeShareDbs } from "../db/share";
 import { closeUsageDbs, usageDbPath } from "../db/usage";
 import { resetPortalLog } from "../portal/log";
@@ -137,5 +138,41 @@ describe("share generation records its call", () => {
     expect(row[0]).toMatchObject({ item_id: "v1", thread_id: threadId, share_id: (r as { shareId: number }).shareId, outcome: "ok" });
     expect(row[0].turn_id).toBeTruthy();
     expect(lines).toEqual(["portal: share_generate=draft reason=none cause=none tokens=125"]);
+  });
+});
+
+describe("portal plan capture", () => {
+  const planRows = () => {
+    const db = new Database(planDbPath(env)!, { readonly: true });
+    try {
+      return db.prepare("SELECT source, window FROM readings ORDER BY id").all();
+    } finally {
+      db.close();
+    }
+  };
+  const READING = [{ window: "five_hour" as const, utilization: 0.4, resetsAt: new Date("2026-11-17T13:00:00.000Z"), status: "allowed", origin: "unified" as const }];
+  const planning = (text: string): ChatAgent => async (input: ChatAgentInput) => {
+    input.onDelta(text);
+    input.onPlan?.(READING);
+    return { kind: "complete", text, reason: "", cause: "none" };
+  };
+  afterEach(() => closePlanDbs());
+
+  it("a chat turn stores the windows under source chat", async () => {
+    await runChatTurn(env, { itemId: "v1", question: "Q" }, () => {}, base({ agent: planning("A") }));
+    expect(planRows()).toEqual([{ source: "chat", window: "five_hour" }]);
+  });
+
+  it("a share generation stores the windows under source share", async () => {
+    const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, () => {}, base({ agent: reporting("A") }));
+    await runShareGeneration(env, { itemId: "v1", threadId: (r as { threadId: number }).threadId, language: "pl" }, () => {}, base({ agent: planning(shareReply) }));
+    expect(planRows()).toEqual([{ source: "share", window: "five_hour" }]);
+  });
+
+  it("a plan write fault leaves the turn, its status word and the usage row unchanged", async () => {
+    const r = await runChatTurn(env, { itemId: "v1", question: "Q" }, () => {}, base({ agent: planning("A"), recordPlan: () => { throw new Error("disk full"); } }));
+    expect(r).toMatchObject({ state: "finished", status: "complete" });
+    expect(lines.filter((l) => l.startsWith("portal: plan_db=error"))).toHaveLength(1);
+    expect(lines.filter((l) => l.startsWith("portal: chat_turn="))).toEqual(["portal: chat_turn=complete reason=none cause=none"]);
   });
 });
