@@ -1,6 +1,6 @@
 # Handoff — `plan-usage-meter` (slice S-01)
 
-Written by the `/10x-implement` step (phase 4) of run `2026-11-28-m3`. Phases 1–4 are committed (`cc55698`, `0cbef4b`, `4920abc`, `c4388f2`); phase 5 (e2e) remains.
+Written by the `/10x-e2e` step (phase 5) of run `2026-11-28-m3`. All five phases are committed (`cc55698`, `0cbef4b`, `4920abc`, `c4388f2`, `64ad644`); only `[reviewer]`/`[human]`/`[visual]` rows remain.
 The next agent must not change any existing card selector or text (`usage.spec.ts` UM-E4, `run-and-source-status.spec.ts`); the plan tiles are found by `data-plan-window` / `data-plan-freshness`.
 
 ## 1. State
@@ -8,38 +8,35 @@ The next agent must not change any existing card selector or text (`usage.spec.t
 | | |
 |---|---|
 | Branch | `feat/plan-usage-meter`, cut from `main` at `1eecf49` |
-| Commits | phase 1 `cc55698`, phase 2 `0cbef4b`, phase 3 `4920abc`, phase 4 `c4388f2`, plus handoff/Progress commits |
+| Commits | phase 1 `cc55698`, phase 2 `0cbef4b`, phase 3 `4920abc`, phase 4 `c4388f2`, phase 5 `64ad644`, plus handoff/Progress commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 11 open (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 8 open (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `src/app/dashboard/usage-card.tsx` (+ test) | `UsageCard({usage, plan})`: `PlanTiles` (two `StatTile`s in wrappers with `data-plan-window`/`data-plan-freshness`, note `PLAN_NOTE`) in the ok and placeholder branches; week tile „, koszt znany dla <n>” when `known < summaries`; DESIGN-GAP 18 comment lists the proposed copy |
-| `src/lib/usage-format.ts`, `src/lib/warsaw-clock.ts` (+ tests) | `formatPercent`, `formatAge`, `warsawWeekdayClock` (client-safe) |
-| `src/app/page.tsx`, `dashboard-view.tsx` (+ test) | `readPlanStatus` read beside usage, prop `plan` |
-| `tests/e2e/support/engine-seed.ts` | seed deletes `plan.db*` |
-| `context/changes/plan-usage-meter/follow-ups/review-fixes.md` | new: #5/#6 closed, usage-API carried, older follow-ups' status lines |
-| `change.md`, `AGENTS.md` | proposed copy bullet; plan bullet gains the surfaces and seed |
+| `tests/e2e/plan-reading.spec.ts` | PU-E1 (no reading: both plan tiles `unknown`, „brak odczytu”, never „0 %”), PU-E2 (one fake chat turn on `claimedThisYear`, new thread: 5 h „42 %”, 7 d „17 %”, both `fresh`, „odczyt sprzed”); serial |
+| `playwright.config.ts` | project `plan-reading` (after `setup`, owner state); `chromium` ignores the spec and depends on the project |
+| `AGENTS.md` | `tests/e2e/` bullet names the project |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
-| Deliberate break: `<PlanTiles>` removed from the placeholder branch | red: `a fresh plan reading …` (the `none` render lacks the tile) and `an unknown reading is the dash …`; meta-check: the ok-branch assertions in the same rows stay satisfied, so the red comes from the placeholder branch alone; restored, 8 passed |
-| lint, format:check, typecheck, build, `scripts/portal-local.sh smoke 3100` | OK |
-| Vitest | 211 files, 4029 tests (baseline 207 files; phase 3 ended 211/4024; phase 4 +0 files, +5 tests: 4 card rows, 1 format row) |
-| E2E (full, `Full e2e in phase gate: yes`) | 113 passed (baseline 113 + 0); no existing selector or text changed; Phase 3's fake event raised no red in chat/share/preview specs (plan Known risk F6 cleared) |
-| Seam sweep | `planReadingsOf`/`classifyPlanReading` defined once in `src/core/usage/plan.ts`, used by the adapters and `status/plan.ts` only; `plan.db` named in `db/plan.ts`, the seed, docs and `scripts/image-smoke.sh` (a smoke path, noted in follow-up #4); no stale comment found in `usage-card.tsx`, `extract.ts`, `record.ts`, `e2e-query.ts` |
+| `pnpm exec playwright test tests/e2e/plan-reading.spec.ts` | 2 passed (plus engine-seed and setup); first run failed (fill before the new thread rendered), fixed by waiting for „Ten wątek jest jeszcze pusty.” |
+| Deliberate break: `onPlan: plan.onPlan` removed from the agent call in `src/core/chat/turn.ts` | PU-E2 red (`data-plan-freshness` expected `fresh`, received `unknown`), PU-E1 stays green; restored by `git checkout`. Meta-check: the break removes the capture rule itself, so red proves the chat-to-card path |
+| Full E2E (`pnpm exec playwright test`) | 115 passed (baseline 113 + 2); item-chat, usage, share specs unaffected by the extra thread |
+| eslint on spec and config | OK; prettier flags `playwright.config.ts`, as before this change (outside `format:check`) |
+| lint/typecheck/Vitest/build/smoke | not re-run: this phase changes only a spec, the Playwright config and AGENTS.md; the full E2E run rebuilt the app |
 
-Driver `impl`; no `ADAPT:`. Ports 3100–3103 free at the end.
+Driver `e2e`; no `ADAPT:`. Ports 3102/3103 free at the end.
 
 ## 4. Next command
 
-`/10x-e2e plan-usage-meter phase 5`
+`/10x-impl-review plan-usage-meter`
 
 ## 5. Open
 
@@ -59,3 +56,4 @@ Driver `impl`; no `ADAPT:`. Ports 3100–3103 free at the end.
 6. **`formatPercent` uses a no-break space** (`23 %`) like `formatTokens`, so server and browser text match. Would change: the owner wants a plain space.
 7. **7 d reset shows the Polish short weekday** through a small map in `warsaw-clock.ts` (no locale data). Would change: a different abbreviation set.
 8. **Plan tiles sit below the three usage tiles** (above the per-source list), and below the placeholder tile in the placeholder branch. Would change: the owner's layout preference at the visual gate.
+9. **Phase 5 gate prompts decided**: stop after phase 5; item `claimedThisYear` used for the turn (`claimedLastYear` has no chat pane). Would change: a human in the loop.

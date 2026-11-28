@@ -706,9 +706,9 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Automated
 
-- [ ] 5.1 plan-reading.spec.ts green in its own project before chromium (PU-E1 unknown, PU-E2 fresh 42 % / 17 %)
-- [ ] 5.2 Deliberate break (fake utilization or card source) turns PU-E2 red, restored, quoted in handoff §3
-- [ ] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 2
+- [x] 5.1 plan-reading.spec.ts green in its own project before chromium (PU-E1 unknown, PU-E2 fresh 42 % / 17 %) — 64ad644
+- [x] 5.2 Deliberate break (fake utilization or card source) turns PU-E2 red, restored, quoted in handoff §3 — 64ad644
+- [x] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 2 — 64ad644
 
 #### Manual
 
