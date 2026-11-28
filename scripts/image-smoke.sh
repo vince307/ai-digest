@@ -128,6 +128,12 @@ plan_js='import { existsSync, readdirSync } from "node:fs"; import { planMigrati
 out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$plan_js" 2>&1)" || fail "plan track check failed: $out"
 [ "$(printf '%s\n' "$out" | tail -n 1)" = "plan track present" ] || fail "the image lacks the plan migration track: $out"
 ok "plan track in the image"
+
+# guest-access: the guests track ships in the image (guests.db itself is created by the first invitation).
+guests_js='import { existsSync, readdirSync } from "node:fs"; import { guestsMigrationsDir } from "/app/src/core/db/guests.ts"; console.log("guests track " + (existsSync(guestsMigrationsDir) && readdirSync(guestsMigrationsDir).includes("0001_guests.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$guests_js" 2>&1)" || fail "guests track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "guests track present" ] || fail "the image lacks the guests migration track: $out"
+ok "guests track in the image"
 # shellcheck disable=SC2016 # shell for the container
 out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
   'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { usageMigrationsDir } from \"./src/core/db/usage.ts\"; openDatabase(\"/srv/ai-digest/data/usage.db\", usageMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && echo "off: $(ls data | tr "\n" " ")" && grep -x "usage_db=not_requested" meta && cd /app && AI_DIGEST_BACKUP_USAGE=1 node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && echo "on: $(ls data | tr "\n" " ")" && grep -x "usage_user_version=1" meta')" \
