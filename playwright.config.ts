@@ -36,10 +36,18 @@ export default defineConfig({
     // Seeds the engine root (through engine code, under $AI_DIGEST_E2E_DIR) before `setup` logs in to the dashboard.
     { name: "engine-seed", testMatch: /engine\.seed\.ts/ },
     { name: "setup", testMatch: /.*\.setup\.ts/, dependencies: ["engine-seed"] },
+    // The plan reading (plan-usage-meter): „no reading” holds only before any fake chat turn, and item-chat.spec.ts in
+    // `chromium` makes one, so the spec runs between `setup` and `chromium`. No `webServer` field.
+    {
+      name: "plan-reading",
+      testMatch: /plan-reading\.spec\.ts/,
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts/,
-      dependencies: ["setup"],
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts/,
+      dependencies: ["plan-reading"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // The team note generates through the chat's single-flight slot and the chat-wide pause/budget/run-active state that
