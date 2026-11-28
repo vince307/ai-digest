@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, LoadingState } from "@/components/reading-desk/primitives";
-import { requireSession } from "../session";
+import { requireOwner } from "../session";
 import { PAGE_TITLE } from "./copy";
 import { settingsProps } from "./settings-props";
 import { SettingsSections } from "./settings-sections";
@@ -10,7 +10,7 @@ import { SettingsSections } from "./settings-sections";
 /** The only reader on this page: a request-time, session-checked pass over the three stores. */
 async function Settings() {
   await connection();
-  await requireSession();
+  await requireOwner();
   const view = settingsProps(process.env);
   return <SettingsSections view={view} />;
 }

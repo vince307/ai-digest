@@ -2,19 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TurnDeps, TurnEvent, TurnRequest, TurnResult } from "@/core/chat/turn";
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
-vi.mock("@/app/session", () => ({ readSessionCookie: vi.fn() }));
-vi.mock("@/core/portal/login", () => ({ hasSession: vi.fn() }));
+vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ get: (n: string) => ({ value: `${n}-tok` }) })) }));
+vi.mock("@/core/portal/login", () => ({ sessionRole: vi.fn() }));
 vi.mock("@/core/chat/turn", () => ({ runChatTurn: vi.fn() }));
 
-import { readSessionCookie } from "@/app/session";
 import { runChatTurn } from "@/core/chat/turn";
-import { hasSession } from "@/core/portal/login";
+import { sessionRole } from "@/core/portal/login";
 import { resetPortalLog } from "@/core/portal/log";
 import { POST } from "./route";
 
 const run = vi.mocked(runChatTurn);
-const cookie = vi.mocked(readSessionCookie);
-const session = vi.mocked(hasSession);
+const role = vi.mocked(sessionRole);
 
 const ID = "yt-abc123";
 const call = (body: unknown, init: { signal?: AbortSignal; raw?: string } = {}) =>
@@ -54,13 +52,14 @@ function fakeTurn(
 
 beforeEach(() => {
   vi.resetAllMocks();
-  cookie.mockResolvedValue({ name: "s", value: "tok", secure: false });
-  session.mockReturnValue(true);
+  vi.stubEnv("AI_DIGEST_ROOT", "/tmp/route-test-root");
+  vi.stubEnv("PORTAL_PUBLIC_URL", "http://localhost:3000");
+  role.mockReturnValue("owner");
 });
 
 describe("POST /api/items/[id]/chat", () => {
   it("answers 401 JSON without a session and never starts a turn", async () => {
-    cookie.mockResolvedValue(null);
+    role.mockReturnValue(null);
     const res = await call({ question: "Co?" });
     expect(res.status).toBe(401);
     expect(res.headers.get("content-type")).toContain("application/json");
@@ -68,8 +67,16 @@ describe("POST /api/items/[id]/chat", () => {
   });
 
   it("answers 401 when the cookie is not a live session", async () => {
-    session.mockReturnValue(false);
+    role.mockReturnValue(null);
     expect((await call({ question: "Co?" })).status).toBe(401);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 JSON to a guest session and never starts anything", async () => {
+    role.mockReturnValue("guest");
+    const res = await call({ question: "Co?" });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden" });
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -190,7 +197,7 @@ describe("POST /api/items/[id]/chat", () => {
       await POST(new Request("http://127.0.0.1/x", { method: "POST", body: "TAJNE" }), {
         params: Promise.resolve({ id: ID }),
       });
-      cookie.mockResolvedValue(null);
+      role.mockReturnValue(null);
       await call({ question: "TAJNE" });
       expect(err.mock.calls.map((c) => c[0])).toEqual([
         "portal: chat_turn=refused reason=bad_request cause=bad_body",

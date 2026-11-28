@@ -3,13 +3,13 @@ import { connection } from "next/server";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, LoadingState } from "@/components/reading-desk/primitives";
 import { readSourceStates } from "../../core/status/sources";
-import { requireSession } from "../session";
+import { requireOwner } from "../session";
 import { SourcesView } from "./sources-view";
 
 /** The only reader on this page: a request-time, session-checked pass over the store and, when readable, the health rows. */
 async function Sources() {
   await connection();
-  await requireSession();
+  await requireOwner();
   const list = readSourceStates(process.env);
   return <SourcesView list={list} />;
 }

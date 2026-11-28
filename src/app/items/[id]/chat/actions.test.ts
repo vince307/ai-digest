@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
+vi.mock("@/app/session", () => ({ requireOwner: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/core/status/items", () => ({ itemExists: vi.fn(() => "yes") }));
 vi.mock("@/core/chat/active-turn", () => ({ stopTurn: vi.fn(() => true) }));
 vi.mock("@/core/chat/guards", () => ({ chatMode: vi.fn(() => ({ mode: "enabled", bin: "found" })) }));
 
-import { requireSession } from "@/app/session";
+import { requireOwner } from "@/app/session";
 import { closeChatDbs, createThread, listThreads, readThread } from "@/core/db/chat";
 import { stopTurn } from "@/core/chat/active-turn";
 import { chatMode } from "@/core/chat/guards";
@@ -27,7 +27,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "chat-actions-"));
   mkdirSync(join(root, "data"));
   process.env.AI_DIGEST_ROOT = root;
-  vi.mocked(requireSession).mockResolvedValue({ name: "s", value: "t", secure: false });
+  vi.mocked(requireOwner).mockResolvedValue({ name: "s", value: "t", secure: false });
   vi.mocked(itemExists).mockReturnValue("yes");
   vi.mocked(chatMode).mockReturnValue({ mode: "enabled", bin: "found" });
 });
@@ -39,9 +39,9 @@ afterEach(() => {
 });
 
 describe("thread actions", () => {
-  it("every action checks the session before it does anything", async () => {
+  it("every action refuses a guest or a visitor before it does anything", async () => {
     const t = createThread(env(), ID, "Stary", new Date());
-    vi.mocked(requireSession).mockRejectedValue(new Error("NEXT_REDIRECT"));
+    vi.mocked(requireOwner).mockRejectedValue(new Error("NEXT_REDIRECT"));
     await expect(createThreadAction(ID)).rejects.toThrow("NEXT_REDIRECT");
     await expect(renameThreadAction(ID, t, "Nowy")).rejects.toThrow("NEXT_REDIRECT");
     await expect(setPinnedAction(ID, t, true)).rejects.toThrow("NEXT_REDIRECT");

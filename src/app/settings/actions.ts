@@ -16,7 +16,7 @@ import {
 import { sendTestMail } from "../../core/settings/test-mail";
 import { setFilters, type SetFiltersResult } from "../../core/sources/operations";
 import { engineRoot } from "../../core/status/engine-root";
-import { requireSession } from "../session";
+import { requireOwner } from "../session";
 import type { RecipientsFormState, SettingsFormState, TestMailFormState } from "./types";
 
 type Saved = "filters" | "model" | "prompt" | "restore" | "default" | "pool" | "recipients" | "recipients_default";
@@ -54,7 +54,7 @@ function finish(kind: Saved, r: SettingsResult, ok: string): NonNullable<Setting
 const integer = (text: string): number => (/^\d{1,9}$/.test(text.trim()) ? Number(text.trim()) : Number.NaN);
 
 export async function saveFiltersAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
-  await requireSession();
+  await requireOwner();
   const root = engineRoot(process.env);
   if (root === null) {
     journal("filters", "failed", "unavailable");
@@ -88,12 +88,12 @@ export async function saveFiltersAction(_prev: SettingsFormState, data: FormData
 }
 
 export async function setModelAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
-  await requireSession();
+  await requireOwner();
   return finish("model", setModel(process.env, field(data, "model")), "model_saved");
 }
 
 export async function savePoolAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
-  await requireSession();
+  await requireOwner();
   return finish(
     "pool",
     setPool(process.env, { thread: integer(field(data, "thread")), day: integer(field(data, "day")) }),
@@ -107,7 +107,7 @@ const kindOf = (data: FormData): PromptKind | null => {
 };
 
 export async function savePromptAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
-  await requireSession();
+  await requireOwner();
   const kind = kindOf(data);
   if (kind === null) {
     journal("prompt", "refused", "invalid_input");
@@ -120,7 +120,7 @@ export async function savePromptAction(_prev: SettingsFormState, data: FormData)
 }
 
 export async function restorePromptAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
-  await requireSession();
+  await requireOwner();
   const kind = kindOf(data);
   const id = Number(field(data, "versionId"));
   if (kind === null || !Number.isInteger(id) || id < 1) {
@@ -131,7 +131,7 @@ export async function restorePromptAction(_prev: SettingsFormState, data: FormDa
 }
 
 export async function resetPromptAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
-  await requireSession();
+  await requireOwner();
   const kind = kindOf(data);
   if (kind === null) {
     journal("default", "refused", "invalid_input");
@@ -142,7 +142,7 @@ export async function resetPromptAction(_prev: SettingsFormState, data: FormData
 
 // The kind words of the two recipient saves are `recipients` and `recipients_default`; no address ever reaches a line.
 export async function saveRecipientsAction(_prev: RecipientsFormState, data: FormData): Promise<RecipientsFormState> {
-  await requireSession();
+  await requireOwner();
   const text = field(data, "recipients");
   const r = setRecipients(process.env, text);
   const s = finish("recipients", r, "recipients_saved");
@@ -151,14 +151,14 @@ export async function saveRecipientsAction(_prev: RecipientsFormState, data: For
 }
 
 export async function resetRecipientsAction(): Promise<RecipientsFormState> {
-  await requireSession();
+  await requireOwner();
   const s = finish("recipients_default", resetRecipients(process.env), "recipients_default");
   return { ...s, text: "" };
 }
 
 /** The portal's test mail: only the stored list counts (`fallback: "none"`, the portal never reads `MAIL_TO`). */
 export async function sendTestMailAction(): Promise<TestMailFormState> {
-  await requireSession();
+  await requireOwner();
   let r: Awaited<ReturnType<typeof sendTestMail>>;
   try {
     r = await sendTestMail(process.env, { fallback: "none", source: "portal" });

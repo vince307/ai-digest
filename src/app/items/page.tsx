@@ -5,14 +5,14 @@ import { Card, LoadingState } from "@/components/reading-desk/primitives";
 import { parseItemQuery } from "../../core/status/item-query";
 import { readItemList } from "../../core/status/items";
 import { ItemListView } from "./items-view";
-import { requireSession } from "../session";
+import { requireReader } from "../session";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /** The only reader of the engine on this page: a request-time, session-checked, read-only pass. */
 async function ItemList({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  await requireSession();
+  await requireReader();
   const query = parseItemQuery(await searchParams);
   const list = readItemList(process.env, query, new Date());
   return <ItemListView query={query} list={list} />;

@@ -6,7 +6,7 @@ import { AppShell } from "@/components/reading-desk/app-shell";
 import { EngineState } from "@/components/reading-desk/engine-state";
 import { Card, EmptyState, LoadingState } from "@/components/reading-desk/primitives";
 import { readItem } from "../../../../core/status/items";
-import { requireSession } from "../../../session";
+import { requireOwner } from "../../../session";
 import { stateBlock } from "../chat/availability-copy";
 import { shareProps } from "../share-props";
 import { ShareComposer } from "./share-composer";
@@ -35,7 +35,7 @@ async function ShareView({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await connection();
-  await requireSession();
+  await requireOwner();
   const { id } = await params;
   const now = new Date();
   const result = readItem(process.env, id, now);

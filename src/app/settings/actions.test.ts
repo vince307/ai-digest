@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
+vi.mock("@/app/session", () => ({ requireOwner: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 vi.mock("@/core/settings/test-mail", async (orig) => {
@@ -11,7 +11,7 @@ vi.mock("@/core/settings/test-mail", async (orig) => {
   return { ...actual, sendTestMail: vi.fn(actual.sendTestMail) };
 });
 
-import { requireSession } from "@/app/session";
+import { requireOwner } from "@/app/session";
 import { sendTestMail } from "@/core/settings/test-mail";
 import { closeSettingsDbs, readSettingsState } from "@/core/db/settings";
 import { settingsProps } from "./settings-props";
@@ -58,7 +58,7 @@ beforeEach(() => {
   writeFileSync(join(root, "sources.yaml"), SOURCES);
   process.env.AI_DIGEST_ROOT = root;
   delete process.env.AI_DIGEST_ENGINE_ROOT;
-  vi.mocked(requireSession).mockResolvedValue({ name: "s", value: "t", secure: false });
+  vi.mocked(requireOwner).mockResolvedValue({ name: "s", value: "t", secure: false });
   logs = [];
   errorSpy = vi.spyOn(console, "error").mockImplementation((l: string) => void logs.push(String(l)));
 });
@@ -70,8 +70,8 @@ afterEach(() => {
 });
 
 describe("settings actions", () => {
-  it("every action checks the session before it does anything", async () => {
-    vi.mocked(requireSession).mockRejectedValue(new Error("NEXT_REDIRECT"));
+  it("every action refuses a guest or a visitor before it does anything", async () => {
+    vi.mocked(requireOwner).mockRejectedValue(new Error("NEXT_REDIRECT"));
     const calls = [
       saveFiltersAction(null, form({ minDurationSec: "100", maxAgeDays: "5" })),
       setModelAction(null, form({ model: "claude-opus-5-5" })),

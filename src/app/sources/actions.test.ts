@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
+vi.mock("@/app/session", () => ({ requireOwner: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/core/sources/operations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/core/sources/operations")>();
   return { ...actual, addSource: vi.fn(actual.addSource), removeSource: vi.fn(actual.removeSource) };
 });
 
-import { requireSession } from "@/app/session";
+import { requireOwner } from "@/app/session";
 import { resetPortalLog } from "@/core/portal/log";
 import { addSource, removeSource } from "@/core/sources/operations";
 import { revalidatePath } from "next/cache";
@@ -44,7 +44,7 @@ beforeEach(() => {
   process.env.AI_DIGEST_ROOT = root;
   delete process.env.AI_DIGEST_ENGINE_ROOT;
   delete process.env.YOUTUBE_API_KEY;
-  vi.mocked(requireSession).mockResolvedValue({ name: "s", value: "t", secure: false });
+  vi.mocked(requireOwner).mockResolvedValue({ name: "s", value: "t", secure: false });
   logs = [];
   errorSpy = vi.spyOn(console, "error").mockImplementation((l: string) => void logs.push(String(l)));
 });
@@ -58,8 +58,8 @@ afterEach(() => {
 const store = () => join(root, "data", "sources.yaml");
 
 describe("source actions", () => {
-  it("every action checks the session before it does anything", async () => {
-    vi.mocked(requireSession).mockRejectedValue(new Error("NEXT_REDIRECT"));
+  it("every action refuses a guest or a visitor before it does anything", async () => {
+    vi.mocked(requireOwner).mockRejectedValue(new Error("NEXT_REDIRECT"));
     await expect(addSourceAction(null, form("https://new.example/feed"))).rejects.toThrow("NEXT_REDIRECT");
     await expect(removeSourceAction(null, form("@a"))).rejects.toThrow("NEXT_REDIRECT");
     expect(addSource).not.toHaveBeenCalled();

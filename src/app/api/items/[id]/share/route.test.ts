@@ -2,19 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShareEvent, ShareRequest, ShareResult } from "@/core/chat/share";
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
-vi.mock("@/app/session", () => ({ readSessionCookie: vi.fn() }));
-vi.mock("@/core/portal/login", () => ({ hasSession: vi.fn() }));
+vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ get: (n: string) => ({ value: `${n}-tok` }) })) }));
+vi.mock("@/core/portal/login", () => ({ sessionRole: vi.fn() }));
 vi.mock("@/core/chat/share", () => ({ runShareGeneration: vi.fn() }));
 
-import { readSessionCookie } from "@/app/session";
 import { runShareGeneration } from "@/core/chat/share";
-import { hasSession } from "@/core/portal/login";
+import { sessionRole } from "@/core/portal/login";
 import { resetPortalLog } from "@/core/portal/log";
 import { POST } from "./route";
 
 const run = vi.mocked(runShareGeneration);
-const cookie = vi.mocked(readSessionCookie);
-const session = vi.mocked(hasSession);
+const role = vi.mocked(sessionRole);
 
 const ID = "yt-abc123";
 const call = (body: unknown, init: { raw?: string; headers?: Record<string, string>; id?: string } = {}) =>
@@ -51,13 +49,14 @@ function fakeRun(
 
 beforeEach(() => {
   vi.resetAllMocks();
-  cookie.mockResolvedValue({ name: "s", value: "tok", secure: false });
-  session.mockReturnValue(true);
+  vi.stubEnv("AI_DIGEST_ROOT", "/tmp/route-test-root");
+  vi.stubEnv("PORTAL_PUBLIC_URL", "http://localhost:3000");
+  role.mockReturnValue("owner");
 });
 
 describe("POST /api/items/[id]/share", () => {
   it("answers 401 JSON without a session and never starts a generation", async () => {
-    cookie.mockResolvedValue(null);
+    role.mockReturnValue(null);
     const res = await call({ threadId: 1, language: "en" });
     expect(res.status).toBe(401);
     expect(res.headers.get("content-type")).toContain("application/json");
@@ -65,8 +64,16 @@ describe("POST /api/items/[id]/share", () => {
   });
 
   it("answers 401 when the cookie is not a live session", async () => {
-    session.mockReturnValue(false);
+    role.mockReturnValue(null);
     expect((await call({ threadId: 1, language: "en" })).status).toBe(401);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 JSON to a guest session and never starts anything", async () => {
+    role.mockReturnValue("guest");
+    const res = await call({ threadId: 1, language: "en" });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden" });
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -83,7 +90,7 @@ describe("POST /api/items/[id]/share", () => {
       await call(null, { raw: "{nope" });
       await call(null, { raw: JSON.stringify({ threadId: 1, language: "en", pad: "x".repeat(5000) }) });
       await call(null, { raw: "TAJNE", headers: {} });
-      cookie.mockResolvedValue(null);
+      role.mockReturnValue(null);
       await call({ threadId: 1, language: "en" });
       expect(err.mock.calls.map((c) => c[0])).toEqual([
         "portal: share_generate=refused reason=bad_request cause=bad_body",

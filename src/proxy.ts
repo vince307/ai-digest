@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { hasSession, safeNextPath } from "./core/portal/login";
-import { readSessionConfig, sessionCookieName } from "./core/portal/config";
+import { safeNextPath, sessionRole } from "./core/portal/login";
+import { guestCookieName, readSessionConfig, sessionCookieName } from "./core/portal/config";
 import { logConfigProblems } from "./core/portal/log";
 import { ITEM_MISSING_HEADER, ITEM_MISSING_PATH, itemRouteDecision } from "./core/status/item-route";
 import { itemExists } from "./core/status/items";
-import { LANDING_HEADER, LANDING_PATH, clientErrorOpen, landingRewrite } from "./core/portal/gate";
+import { LANDING_HEADER, LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite } from "./core/portal/gate";
 
 // Paths that answer without a session: the login flow (its Server Action POSTs go to the same paths) and the
 // loopback liveness endpoint (Caddy answers 404 for it publicly). A logged-out GET or HEAD of exactly `/` gets the
@@ -32,13 +32,22 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const cfg = readSessionConfig(process.env);
   if (!cfg.ok) logConfigProblems(cfg.problems);
-  const token = cfg.ok ? (request.cookies.get(sessionCookieName(cfg.config.secureCookie))?.value ?? "") : "";
-  const signedIn = token !== "" && hasSession(process.env, token);
+  // Any role is a signed-in request here (a guest never gets the landing); the per-entry guards are the real gate.
+  const role = cfg.ok
+    ? sessionRole(process.env, {
+        owner: request.cookies.get(sessionCookieName(cfg.config.secureCookie))?.value,
+        guest: request.cookies.get(guestCookieName(cfg.config.secureCookie))?.value,
+      })
+    : null;
+  const signedIn = role !== null;
 
   if (pathname === "/login") {
-    return signedIn ? redirectTo(request, "/") : pass(request);
+    return signedIn ? redirectTo(request, role === "guest" ? "/items" : "/") : pass(request);
   }
   if (signedIn) {
+    // Defence in depth: the owner pages answer a guest with a redirect of their own (`requireOwner`).
+    const away = role === "guest" ? guestRedirect(pathname) : null;
+    if (away !== null) return redirectTo(request, away);
     // Under Cache Components a page-level notFound() keeps status 200 (Next docs, loading.md "Status codes"), so the
     // 404 for an unknown or malformed item id is decided here, only for a signed-in request (no existence oracle).
     const decision = itemRouteDecision(pathname, (id) => itemExists(process.env, id, new Date()));

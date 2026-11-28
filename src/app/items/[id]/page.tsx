@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, LoadingState } from "@/components/reading-desk/primitives";
 import { readItem } from "../../../core/status/items";
-import { requireSession } from "../../session";
+import { requireReader } from "../../session";
 import { ItemBody } from "./item-body";
 import { ChatPane } from "./chat/chat-pane";
 import { chatProps } from "./chat-props";
@@ -26,7 +26,7 @@ async function Detail({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await connection();
-  await requireSession();
+  await requireReader();
   const { id } = await params;
   const now = new Date();
   const result = readItem(process.env, id, now);

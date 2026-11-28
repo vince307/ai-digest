@@ -1,9 +1,8 @@
 import { connection } from "next/server";
 import { runShareGeneration, type ShareEvent, type ShareRequest } from "../../../../../core/chat/share";
 import { portalLog } from "../../../../../core/portal/log";
-import { hasSession } from "../../../../../core/portal/login";
 import { itemIdFromParam } from "../../../../../core/status/item-query";
-import { readSessionCookie } from "../../../../session";
+import { routeSession } from "../../../../session";
 
 /** A request body larger than this is refused before it is parsed (the body is a thread id and a language). */
 const BODY_MAX_BYTES = 4 * 1024;
@@ -76,9 +75,8 @@ function frame(e: ShareEvent): string {
 // Session first, like every portal route (the proxy gate answers 401 to an anonymous /api request before this runs).
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   await connection();
-  const cookie = await readSessionCookie();
-  if (cookie === null || cookie.value === "" || !hasSession(process.env, cookie.value))
-    return json(401, "unauthorized");
+  const session = await routeSession("owner");
+  if (session instanceof Response) return session;
   // CSRF: the session cookie is SameSite=Lax, which a sibling subdomain still counts as same-site. A JSON content
   // type cannot be sent cross-origin without a CORS preflight this route never answers, so only the portal's own
   // page can start a generation (Server Actions get the same guarantee from Next's Origin check).
