@@ -853,12 +853,12 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Automated
 
-- [ ] 4.1 role-guard-scan.test.ts red before the guards, green after; fixture rows report a missed action, inline use server, export const, page, reader page, route method, layout
-- [ ] 4.2 Action tests: 19 owner actions refuse a guest before the operation; logout ends and clears either cookie
-- [ ] 4.3 Route tests: guest 403 on four owner routes, 401 without a session, owner unchanged
-- [ ] 4.4 Proxy and gate.ts tests: guest redirects, /login one hop, owner and anon unchanged, no landing for a guest, landing headers unchanged
-- [ ] 4.5 Deliberate breaks (saveFiltersAction guard, preview route reader, owner-only signedIn) red then restored, scan meta-check recorded
-- [ ] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0
+- [x] 4.1 role-guard-scan.test.ts red before the guards, green after; fixture rows report a missed action, inline use server, export const, page, reader page, route method, layout — 41fd313
+- [x] 4.2 Action tests: 19 owner actions refuse a guest before the operation; logout ends and clears either cookie — 41fd313
+- [x] 4.3 Route tests: guest 403 on four owner routes, 401 without a session, owner unchanged — 41fd313
+- [x] 4.4 Proxy and gate.ts tests: guest redirects, /login one hop, owner and anon unchanged, no landing for a guest, landing headers unchanged — 41fd313
+- [x] 4.5 Deliberate breaks (saveFiltersAction guard, preview route reader, owner-only signedIn) red then restored, scan meta-check recorded — 41fd313
+- [x] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0 — 41fd313
 
 ### Phase 5: Guest login door, role nav and the item page
 
