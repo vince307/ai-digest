@@ -40,3 +40,10 @@ Opened in Phase 4 (the seam sweep). Each open item carries a `Trigger:` line.
 10. One live summarise call stored two `rate_limit_event`s 5 s apart (impl-review F2): ` plan=` on the `summarise:` line
     counts rows written (two per event), not calls, and `latestPlanReadings` takes the newest. Nothing to change in S-01.
     Trigger: S-03 (`guest-chat-pool`) reading ` plan=` or the row count as a number of calls
+
+## From the visual gate
+
+11. The „Dziś (czat, notatki, podglądy)” tile of the card (`src/app/dashboard/usage-card.tsx` `todayValue`, from
+    usage-metering, not this slice) wraps its value „1 200 / 1 000 000” onto two lines at 1280 and 1000 px, so that
+    tile is taller than its two neighbours; at 400 px it fits one line. Cosmetic, pre-existing, not a plan-tile defect.
+    Trigger: the next change that edits `usage-card.tsx` (S-03 `guest-chat-pool` or a dashboard UI pass)

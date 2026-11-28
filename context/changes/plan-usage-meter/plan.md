@@ -699,7 +699,7 @@ proof is the orchestrator's gate after Phase 1.
 #### Manual
 
 - [ ] 4.6 [human] Owner accepts the Polish copy: „Plan: okno 5 h”, „Plan: okno 7 dni”, „odczyt sprzed …”, „nieaktualny odczyt …”, „brak odczytu”, the note under the tiles and „koszt znany dla …”
-- [ ] 4.7 [visual] Dashboard card „Zużycie Claude” with the plan tiles, states fresh (after one fake chat turn) and unknown (fresh seed), both themes, 1280 and 400 px (plus 1000 px for the sidebar), against the accepted `2026-11-22-signal-portal` gate shots; stale is covered by the card unit row (not reachable through the product without waiting 30 min)
+- [x] 4.7 [visual] Dashboard card „Zużycie Claude” with the plan tiles, states fresh (after one fake chat turn) and unknown (fresh seed), both themes, 1280 and 400 px (plus 1000 px for the sidebar), against the accepted `2026-11-22-signal-portal` gate shots; stale is covered by the card unit row (not reachable through the product without waiting 30 min) — fresh + unknown × dark/light × 1280/1000/400 captured in Claude-in-Chrome, `reviews/visual-review.md` VISUAL: PASS
 - [x] 4.8 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md plan bullet, summarise/usage entries and the ad-ops word list match the code; follow-ups file written — a0541e8
 
 ### Phase 5: Browser proof of the plan reading
