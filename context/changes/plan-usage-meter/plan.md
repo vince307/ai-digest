@@ -690,11 +690,11 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Automated
 
-- [ ] 4.1 usage-card.test.ts: fresh/stale/unknown tiles in the ok and placeholder branches, existing rows unchanged, known detail
-- [ ] 4.2 usage-imports.test.ts and ui-literals.test.ts green
-- [ ] 4.3 Seam sweep greps: one parser, one freshness rule, plan.db named once in src
-- [ ] 4.4 Deliberate break (plan row dropped from the placeholder branch) red then restored, meta-check recorded
-- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0
+- [x] 4.1 usage-card.test.ts: fresh/stale/unknown tiles in the ok and placeholder branches, existing rows unchanged, known detail — c4388f2
+- [x] 4.2 usage-imports.test.ts and ui-literals.test.ts green — c4388f2
+- [x] 4.3 Seam sweep greps: one parser, one freshness rule, plan.db named once in src — c4388f2
+- [x] 4.4 Deliberate break (plan row dropped from the placeholder branch) red then restored, meta-check recorded — c4388f2
+- [x] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0 — c4388f2
 
 #### Manual
 
