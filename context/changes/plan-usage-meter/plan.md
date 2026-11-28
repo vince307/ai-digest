@@ -152,7 +152,8 @@ EXISTS because two first writers can both apply it). Times ISO UTC text.
 
 **Intent**: write and read readings with the `usage.ts` handle discipline.
 
-**Contract**: `planMigrationsDir`, `planDbPath(env)` (`<root>/data/plan.db`, null without a root), `closePlanDbs()`,
+**Contract**: `planMigrationsDir`, `planDbPath(env)` (`join(engineRoot(env), "data", "plan.db")`, null without a root —
+the same resolver as `usageDbPath`, so the portal reads `AI_DIGEST_ENGINE_ROOT` and the CLI `AI_DIGEST_ROOT`), `closePlanDbs()`,
 `recordPlanReadings(env, readings: PlanReading[], source: UsageSource, now: Date): number` (one transaction, returns
 rows written, creates the file; also deletes rows with `observed_at` older than 35 days), `withPlanRead<T>(env, fn)` →
 `{ok:true,value} | {ok:false,state:"none"|"busy"|"unavailable"}` (read-only, never creates or migrates),
@@ -260,9 +261,9 @@ waiting); every full-line expectation in the test (e.g. `NOTHING_LINE`) gains ` 
 **Intent**: prove the wrapper's summarise EREs still match a line ending ` plan=<n>`.
 
 **Contract**: the comment above `SUMMARISE_VERDICT_WINDOW_ERE` names ` plan=` as informational, not parsed; real-line
-rows in `run-summarise.test.ts` for `SUMMARISE_VERDICT_WINDOW_ERE`, `SUMMARISE_EXHAUSTED_ERE` and
-`SUMMARISE_SETTINGS_WORD_ERE` against a line with ` plan=2` and with ` plan=record_failed`. No ERE change, no wrapper
-change.
+rows in `run-summarise.test.ts` for `SUMMARISE_VERDICT_WINDOW_ERE` and `SUMMARISE_EXHAUSTED_ERE` against a real closing
+line with ` plan=2` and with ` plan=record_failed` (`SUMMARISE_SETTINGS_WORD_ERE` reads the header line, which this
+phase does not change; its existing row stays as is). No ERE change, no wrapper change.
 
 #### 4. The usage CLI and the week's known count
 
@@ -276,7 +277,7 @@ lines in window order: `usage: plan window=<five_hour|seven_day> state=<fresh|st
 integer|-> resets_at=<ISO|-> age_min=<n|-> source=<s|->`, from `readPlanStatus`; a plan store `busy|unavailable`
 prints the lines with `state=unknown` and ` store=<word>` appended, exit unchanged. `WeekCost` gains `known: number`
 (rows with a numeric `cost_usd`); the `usage: week=` line gains ` known=<n>` at its end (`known=-` when unreadable);
-`UsageStatusOk.week` gains `known`.
+`UsageStatusOk.week` gains `known` (update the `toEqual` rows of `src/core/status/usage.test.ts`).
 
 #### 5. Docs
 
@@ -295,8 +296,8 @@ prints the lines with `state=unknown` and ` store=<word>` appended, exit unchang
 - `summarise/agent.test.ts`: a live-shaped event before the result calls `onPlan` with two readings; an event without
   windows does not call it; a throwing `onPlan` leaves the outcome equal; existing rows unchanged
 - `run-summarise.test.ts`: ` plan=2` after one call with the event (rows stored with `summarise` / `summarise_post`),
-  ` plan=0` with nothing waiting, ` plan=record_failed` with a throwing `recordPlan` and exit unchanged; the three EREs
-  match the new real lines
+  ` plan=0` with nothing waiting, ` plan=record_failed` with a throwing `recordPlan` and exit unchanged; the two closing-line
+  EREs match the new real lines
 - `run-usage.test.ts`: plan lines after source lines and after `usage: none`; fresh/unknown/store rows; ` known=` on
   the week line; `week-cost` `known` counts only numeric costs
 - Deliberate breaks (skip the `onPlan` call; put ` plan=` before ` usage=`; let `usage: none` return early) each red,
@@ -419,8 +420,9 @@ Full e2e in phase gate: yes
 **Intent**: show both windows with their age in every branch of the card, cautious for stale and unknown.
 
 **Contract**: `UsageCard({ usage, plan }: { usage: UsageStatus; plan: PlanStatus })`; a row of two `StatTile`s
-(`sm:grid-cols-2`) rendered in both the placeholder branch and the ok branch, each with `data-plan-window=<window>` and
-`data-plan-freshness=<freshness>`: label „Plan: okno 5 h” / „Plan: okno 7 dni”; value `23 %` (rounded
+(`sm:grid-cols-2`) rendered in both the placeholder branch and the ok branch, each tile inside a wrapper `<div>` carrying
+`data-plan-window=<window>` and `data-plan-freshness=<freshness>` (`StatTile` passes no data attributes; do not widen its
+props): label „Plan: okno 5 h” / „Plan: okno 7 dni”; value `23 %` (rounded
 `utilization*100`, `—` when unknown); detail fresh „odczyt sprzed 12 min · reset 21:50” (7 d: „· reset pt 21:50”),
 stale „nieaktualny odczyt sprzed 3 h · reset …” with the tile `muted`, unknown „brak odczytu” `muted`. One note under
 the tiles: „Odczyt pochodzi z ostatniego wywołania Claude przez aplikację; użycie poza nią zmienia plan bez śladu
@@ -430,7 +432,8 @@ details and note as proposed copy. Existing tokens and `StatTile`/`Card` only; n
 
 #### 2. Wiring
 
-**File**: `src/app/page.tsx`, `src/app/dashboard/dashboard-view.tsx`, `src/app/usage-imports.test.ts`
+**File**: `src/app/page.tsx`, `src/app/dashboard/dashboard-view.tsx`, `src/app/dashboard/dashboard-view.test.ts` (its
+props fixture gains `plan`), `src/app/usage-imports.test.ts`
 
 **Intent**: read the plan status in the same request-time pass and pass it down.
 
@@ -457,7 +460,12 @@ details and note as proposed copy. Existing tokens and `StatTile`/`Card` only; n
 deletion. Sweep: one parser (`planReadingsOf`) and one freshness rule (`classifyPlanReading`) — no second copy in the
 adapters, `run-usage.ts` or the card; one `plan.db` path builder; no stale comment in `usage-card.tsx` (DESIGN-GAP 18
 text still true), `extract.ts`, `record.ts`, `e2e-query.ts`; `2026-11-17-usage-metering` follow-ups #5 and #6 marked
-closed by this change in `follow-ups/review-fixes.md` (new file) with the carried usage-API follow-up and its trigger.
+closed by this change in `follow-ups/review-fixes.md` (new file) with the carried usage-API follow-up and its trigger;
+the same file gives one status line (closed earlier, closed here, or carried with a reason) for each older follow-up
+whose trigger this slice fires by its edits: `2026-11-11-observability-fixes` #14 and `2026-11-11-markdown-weekly-digest`
+#7 (`scripts/image-smoke.sh`), `2026-11-13-portal-backup-watch` § 4, `2026-11-15-portal-audit-fixes` F4 and
+`2026-11-13-run-and-source-status` #8 (`cmd_runs`), `2026-11-17-filters-prompts-model` #13 (the `portal:` word list),
+`2026-11-22-signal-portal` „E2E specs other than signal-portal reach i.ytimg.com” (`tests/e2e/`).
 
 ### Success Criteria:
 
@@ -493,25 +501,36 @@ Full e2e in phase gate: yes
 No test-plan risk id covers it (`context/foundation/test-plan.md` § 2 lists engine risks #1–#7 only); the spec carries
 the slice id `plan-usage-meter PU-E1/PU-E2`. Modelled on `tests/e2e/usage.spec.ts`.
 
+Placement (plan-review F1): the `chromium` project runs `item-chat.spec.ts`, whose fake turns write a fresh reading, so
+„no reading” holds only before `chromium`; and the name `plan-usage.spec.ts` would be caught by the unanchored
+`usage\.spec\.ts` of the `usage` project's `testMatch` and the `chromium` `testIgnore`. Deleting `plan.db` from the spec
+does not work either: the portal keeps one cached read-only handle per path (`readOnlyHandle`), which still sees the
+unlinked file. Hence a spec named `plan-reading.spec.ts` in its own project that runs between `setup` and `chromium`.
+
 ### Changes Required:
 
 #### 1. Spec
 
-**File**: `tests/e2e/plan-usage.spec.ts` (new; project `chromium`)
+**File**: `tests/e2e/plan-reading.spec.ts` (new), `playwright.config.ts` (new project `plan-reading`: `testMatch:
+/plan-reading\.spec\.ts/`, `dependencies: ["setup"]`, owner `storageState`; `chromium` gains `plan-reading\.spec\.ts`
+in its `testIgnore` and `dependencies: ["plan-reading"]`; a comment like the other projects' says why), `AGENTS.md`
+(`tests/e2e/` bullet names the project)
 
 **Intent**: prove end to end that a call's windows reach the owner's card, and that no reading shows as unknown.
 
 **Contract**: PU-E1: with no reading, the card region „Zużycie Claude” shows both plan tiles with
 `data-plan-freshness="unknown"` and „brak odczytu”. PU-E2: `clearChatPause()`, one fake chat turn on a seeded item,
 then `/`: the 5 h tile shows „42 %” and the 7 d tile „17 %”, both `data-plan-freshness="fresh"`, detail starting
-„odczyt sprzed”. Order inside the file (`test.describe.serial`) so PU-E1 runs before any turn; selectors by role,
-region name and the `data-plan-*` attributes, never by CSS class.
+„odczyt sprzed”. Order inside the file (`test.describe.serial`) so PU-E1 runs before the turn; the turn uses a seeded
+item and a new thread that no later spec counts (check `item-chat.spec.ts` and `usage.spec.ts` thread assertions before
+choosing; the fake's 1 201 tokens stay far below every pool); selectors by role, region name and the `data-plan-*`
+attributes, never by CSS class.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- `pnpm exec playwright test tests/e2e/plan-usage.spec.ts` green (2 passed)
+- `pnpm exec playwright test tests/e2e/plan-reading.spec.ts` green (2 passed; the run includes its `setup` dependency)
 - Deliberate break (fake utilization 0.42 → 0.43, or the card reading `plan` from `usage`) turns PU-E2 red, restored;
   quoted in handoff §3 before the spec is committed
 - Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 2
@@ -579,6 +598,17 @@ proof is the orchestrator's gate after Phase 1.
   cautious direction.
 - The owner's use of Claude outside the app moves the plan without a trace here; the card note says so.
 
+## Known risks
+
+- (plan-review F6) Phase 3 changes the E2E fake (`e2e-query.ts`: an `allowed` event before every normal answer) and the
+  turn/share/preview wiring that the browser suite runs through, with `Full e2e in phase gate: no` (it edits no rendered
+  UI and no route file). The first full E2E run is Phase 4's gate: a red there in a chat, share or settings-preview spec
+  is to be attributed to Phase 3 first (the event sets `seenType` on an `allowed` event exactly as before, so no
+  journal word should change).
+- (plan-review F7) The 35-day prune runs inside every write transaction; two writers (engine container and portal) may
+  both prune — harmless (idempotent `DELETE`), and a `SQLITE_BUSY` on the write is a `plan=record_failed` /
+  `portal: plan_db=error` word, never an outcome change.
+
 ## Autonomous decisions
 
 - **Source = `rate_limit_event` `unifiedWindows`, top-level fallback; usage API not used** (research). Rejected: the
@@ -634,7 +664,7 @@ proof is the orchestrator's gate after Phase 1.
 #### Automated
 
 - [ ] 2.1 summarise/agent.test.ts: onPlan with two readings, none without windows, throwing onPlan leaves the outcome
-- [ ] 2.2 run-summarise.test.ts: plan=2 / plan=0 / plan=record_failed, sources stored, three EREs match the new lines
+- [ ] 2.2 run-summarise.test.ts: plan=2 / plan=0 / plan=record_failed, sources stored, two closing-line EREs match the new lines
 - [ ] 2.3 run-usage.test.ts: plan lines after source lines and after usage: none, store rows, known= on the week line
 - [ ] 2.4 Deliberate breaks (onPlan call, plan= placement, usage: none early return) red then restored, meta-check recorded
 - [ ] 2.5 Wrapper and deploy/ops unchanged
@@ -676,7 +706,7 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Automated
 
-- [ ] 5.1 plan-usage.spec.ts green (PU-E1 unknown, PU-E2 fresh 42 % / 17 %)
+- [ ] 5.1 plan-reading.spec.ts green in its own project before chromium (PU-E1 unknown, PU-E2 fresh 42 % / 17 %)
 - [ ] 5.2 Deliberate break (fake utilization or card source) turns PU-E2 red, restored, quoted in handoff §3
 - [ ] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 2
 

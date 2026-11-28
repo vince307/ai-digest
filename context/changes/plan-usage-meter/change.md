@@ -1,7 +1,7 @@
 ---
 change_id: plan-usage-meter
 title: Pomiar wykorzystania planu (okna 5 h i 7 dni) z wiekiem odczytu
-status: planned
+status: plan_reviewed
 created: 2026-11-28
 updated: 2026-11-28
 archived_at: null

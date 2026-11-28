@@ -1,18 +1,17 @@
 # Handoff — `plan-usage-meter` (slice S-01)
 
-Written by the `/10x-plan` step of run `2026-11-28-m3`. The plan (5 phases: tdd, tdd, tdd, impl, e2e) and its brief
-are written; nothing is implemented. The next agent must not let the new plan write feed
-`src/core/usage/write-faults.ts` (that breaker closes the owner's chat pool) and must keep every existing
-`rate_limit_event` outcome and journal word byte-equal.
+Written by the `/10x-plan-review` step of run `2026-11-28-m3`. The plan is reviewed (VERDICT: PROCEED) and amended;
+nothing is implemented. The next agent must keep plan writes away from `src/core/usage/write-faults.ts`, build
+`planDbPath` on `engineRoot(env)` like `usageDbPath`, and keep every `rate_limit_event` outcome and journal word byte-equal.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/plan-usage-meter`, cut from `main` at `1eecf49` |
-| Commits | 3 on the branch after this step (identity, research, `docs(plan-usage-meter): plan`) |
+| Commits | 4 on the branch after this step (identity, research, plan, `docs(plan-usage-meter): plan review`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
@@ -20,10 +19,10 @@ are written; nothing is implemented. The next agent must not let the new plan wr
 
 | path | what it is |
 |---|---|
-| `context/changes/plan-usage-meter/plan.md` | implementation plan, 5 phases, `## Autonomous decisions`, `## Progress` (34 rows) |
-| `context/changes/plan-usage-meter/plan-brief.md` | two-page brief |
-| `context/changes/plan-usage-meter/change.md` | frontmatter `status: preparing → planned` |
-| `context/foundation/roadmap.md` | S-01 `Status: ready → planning` (At a glance row and `### S-01` block) |
+| `context/changes/plan-usage-meter/reviews/plan-review.md` | review report: 1 critical, 4 warnings, 3 observations, all triaged; `VERDICT: PROCEED` |
+| `context/changes/plan-usage-meter/plan.md` | amended: Phase 5 spec renamed `plan-reading.spec.ts` in its own Playwright project before `chromium` (F1); `StatTile` wrapper `<div>` for `data-plan-*` (F2); `planDbPath` on `engineRoot` (F3); `dashboard-view.test.ts`, `status/usage.test.ts` named, seam rows on the two closing-line EREs only (F4); older fired follow-ups get status lines in the Phase 4 follow-ups file (F5); new `## Known risks` (F6, F7) |
+| `context/changes/plan-usage-meter/plan-brief.md` | Phase 5 row updated for F1 |
+| `context/changes/plan-usage-meter/change.md` | `status: planned → plan_reviewed` |
 | `context/changes/plan-usage-meter/handoff.md` | this handoff |
 
 ## 3. Verification
@@ -31,16 +30,19 @@ are written; nothing is implemented. The next agent must not let the new plan wr
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/plan-usage-meter` |
-| body ↔ Progress mapping script (per phase: automated/manual counts, manual titles equal) | P1 5/5 + 1/1, P2 6/6, P3 7/7 + 1/1, P4 5/5 + 3/3, P5 3/3 + 3/3; manual titles identical; every phase body opens with `Driver:` |
-| `scripts/ci-local.sh` logs read for the `(CI at ship)` rows (`.ci-local/35fc17f…/`) | e2e `112 passed (2.8m)`; image `PASS: usage track in the image`; ops-check `ALL PASSED` |
-| `ls context/foundation/lessons.md` | absent (no lesson to apply) |
+| grounding (`ls`, `grep` of the plan's paths and symbols) | 12/12 paths (one test file absent, plan allows a new one), symbols ✓ |
+| `grep plan.db/plan_db` over `src deploy scripts tests` on 1eecf49 | no hit: the previous image never names the file |
+| `src/core/run-backup.ts` file list; wrapper/`ad-ops-root` greps for `usage=` | explicit list, no glob; no grep anchors on the closing `summarise:` tail |
+| `playwright.config.ts` projects | `chromium.testIgnore` and `usage.testMatch` use unanchored `/usage\.spec\.ts/` (would catch `plan-usage.spec.ts`) → F1 |
+| `src/core/db/read-only.ts` `readOnlyHandle` | caches one handle per path → deleting `plan.db` in a spec is invisible to the portal → F1 |
+| Progress ↔ phase mapping, `Driver:` and `Full e2e in phase gate:` lines | 5 phases, Progress last, 34 rows; drivers tdd/tdd/tdd/impl/e2e and gates no/no/no/yes/yes checked right |
 | gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed |
 
 No deliberate break: nothing executable changed. No server or background shell was started.
 
 ## 4. Next command
 
-`/10x-plan-review plan-usage-meter`
+`/10x-tdd plan-usage-meter phase 1`
 
 ## 5. Open
 
@@ -48,26 +50,20 @@ No deliberate break: nothing executable changed. No server or background shell w
   5.6 freshness bounds 30 min / 6 h / unknown after reset — blocks: S-03. `[visual]` 4.7 dashboard card, both themes,
   1280/400/1000.
 - `[human-review]` decisions in `plan.md` `## Autonomous decisions`: `plan.db` out of the backup; the freshness bounds.
-- DESIGN-GAP: plan tiles and note on `src/app/dashboard/usage-card.tsx` `UsageCard` (Phase 4 adds the comment and the
-  `change.md` bullet).
-- Phase 3 edits `deploy/ops/ad-ops-root` (`runs` word `plan_db=`): the ship's `DEPLOY_CMD` reinstall must run.
-- Follow-ups: `usage-metering` #5 and #6 closed by this slice (Phase 4 writes `follow-ups/review-fixes.md`); usage-API
-  fallback carried with the trigger „production `plan=0` while calls succeed, or a stable usage API”;
-  `summarise-failure-visibility` #1 not fired.
-- Plan deviates from research in one place (capture via `onPlan` callback, not an outcome field) — plan-review should
-  check it.
+- DESIGN-GAP: plan tiles and note on `src/app/dashboard/usage-card.tsx` `UsageCard` (Phase 4).
+- Phase 3 edits `deploy/ops/ad-ops-root` `cmd_runs` (`plan_db=`): the ship's `DEPLOY_CMD` reinstall (`prod-reinstall-local.sh`) carries it.
+- Phase 5 edits `playwright.config.ts` (new project `plan-reading`, `chromium` depends on it).
+- Known risks in `plan.md` `## Known risks`: a Phase 4 E2E red in chat/share/preview specs → suspect Phase 3's fake event first.
+- Follow-ups: `usage-metering` #5 and #6 closed by this slice; usage-API fallback carried; older fired triggers get status lines in `follow-ups/review-fixes.md` (Phase 4, F5).
 
 ## 6. Autonomous decisions
 
-1. **No interview** (skill Steps 1.5–3 ask the user; contract rule 1): complexity MEDIUM, every open choice decided from
-   research and change.md and recorded in `plan.md` `## Autonomous decisions`. Would change: a human in the loop.
-2. **Capture through `onPlan` callback** instead of research's outcome field: covers every return path, leaves summarise
-   result parsing untouched. Would change: plan-review finding a lost path.
-3. **Five phases** (store+read side, engine+CLI, portal+fake+ops, card+sweep, e2e). Would change: plan-review judging
-   Phase 3 too large for one agent.
-4. **`plan_db=` added to the `ad-ops-root runs` whitelist** rather than leaving a portal fault invisible to `ssh ad-ops
-   runs`; costs a reinstall the ship already does. Would change: the owner preferring no `deploy/ops` change.
-5. **Freshness bounds 30 min / 6 h** `[human-review]` (PRD gives none), `[human]` row 5.6 — blocks: S-03.
-6. **`plan.db` out of the backup** `[human-review]`. Would change: the owner wanting the measured week backed up.
-7. **(CI at ship) rows cite `35fc17f174a64c9953e3947bd63964492b690c2b`**, the newest run with real job logs (the main
-   head `1eecf49` reused it). Would change: a newer full run before ship.
+1. **Triage without asking** (skill Step 6/7 asks the user; contract rule 1): every finding decided by its recommended
+   fix; CRITICAL and obvious WARNINGs fixed in `plan.md`, observations into `## Known risks`. Would change: a human in the loop.
+2. **F1 fix = own Playwright project before `chromium`**, rejected: deleting `plan.db` in the spec (cached read handle),
+   dropping the browser „unknown” case (loses the absent-store proof). Would change: the portal re-opening read handles per request.
+3. **Phase 3 keeps `Full e2e in phase gate: no`** (no rendered UI or route file edited); the fake-event risk goes to
+   `## Known risks`. Would change: Phase 3 editing a route or the chat pane.
+4. **`onPlan` callback kept over research's outcome field** (checked: ≥6 return branches in the chat adapter, two
+   attempts in summarise). Would change: a path where the callback fires after the reading is lost.
+5. **No product decision overturned**: freshness bounds and backup exclusion already `[human-review]` with `[human]` rows.

@@ -60,7 +60,7 @@ for `turn.ts`/`share.ts`/`preview.ts`) write them through `src/core/db/plan.ts`;
 | 2. Engine capture + usage CLI (tdd) | summarise `onPlan`, ` plan=` word, `usage: plan` lines, week `known` | full-line test expectations |
 | 3. Portal capture + fake + ops word (tdd) | chat/preview `onPlan`, `bindPlan`, fake event, `plan_db=` in `runs` | byte-equal limit behaviour |
 | 4. Dashboard tiles + seed + docs + sweep (impl, e2e gate) | two tiles in every card branch, DESIGN-GAP copy | existing E2E texts kept |
-| 5. Browser proof (e2e) | `plan-usage.spec.ts` PU-E1/PU-E2 | serial order vs shared root |
+| 5. Browser proof (e2e) | `plan-reading.spec.ts` PU-E1/PU-E2 in its own project before `chromium` | serial order vs shared root |
 
 **Prerequisites:** branch at `1eecf49` + research; no secret, no live call needed.
 **Estimated effort:** ~5 agent sessions, one per phase.
