@@ -1,24 +1,26 @@
 # Handoff — `guest-access` (slice S-02)
 
-Written by the `/10x-research` step of run `2026-11-28-m3` (2026-11-28): `research.md` answers (a)–(f) with symbol anchors and proposes six phases; `change.md` is `preparing`. The next agent must not add a `portal-migrations/0002` (rollback `DB_TOO_NEW` locks the owner out): all guest state goes into the new optional `<engineRoot>/data/guests.db`, and the owner's empty-field login stays byte-for-byte as today (FR-029, `tests/e2e/auth.setup.ts`).
+Written by the `/10x-plan` step of run `2026-11-28-m3` (2026-11-28): `plan.md` (six phases, `## Progress` 46 rows, all open) and `plan-brief.md` are written, `change.md` is `planned`, roadmap S-02 is `planning`. The next agent must not let the owner's empty-field login drift from today (FR-029, `tests/e2e/auth.setup.ts`), must not add a `portal-migrations/0002` (guest state lives only in `<engineRoot>/data/guests.db`), and must keep every guest address out of journal lines.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/guest-access`, cut from `main` at `49cbffa` (merge of #135) |
-| Commits | two: `docs(guest-access): change identity (autonomous run)`, `docs(guest-access): research` |
+| Commits | three: `docs(guest-access): change identity (autonomous run)`, `docs(guest-access): research`, `docs(guest-access): plan` |
 | Pushed / PR / merged | no / no / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 46 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/guest-access/research.md` | research: store and rollback/backup (a), owner-surface inventory and scan test (b), login flow (c), invitation (d), caller class and journal (e), E2E (f), design binding, proposed phases |
-| `context/changes/guest-access/change.md` | frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/guest-access/plan.md` | implementation plan: 6 phases with `Driver` / `Driver why` / `Full e2e in phase gate` lines, `## Autonomous decisions`, `## Progress` |
+| `context/changes/guest-access/plan-brief.md` | two-page brief with the key-decisions table |
+| `context/changes/guest-access/change.md` | frontmatter `status: preparing → planned` |
+| `context/foundation/roadmap.md` | S-02 `Status: ready → planning` (At a glance row and `### S-02` block) |
 | `context/changes/guest-access/handoff.md` | this file |
 
 ## 3. Verification
@@ -26,33 +28,33 @@ Written by the `/10x-research` step of run `2026-11-28-m3` (2026-11-28): `resear
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/guest-access` |
-| repo reads (main context + three read-only workers: entry points/guards/scan tests; optional stores/backup/readiness; E2E/mail/journal parsers) | facts in `research.md` by symbol |
-| `grep` of `designs/signal/` (`*.md`, `dist/app/app.js`) for guest/invite/role/zaproszenie | no guest view; DESIGN-GAPs 1–5 of `change.md` stand |
-| `metadata-guard.mjs inspect` / `mark-researched` | `changed: true` |
-| local gate | not run: docs-only step, no code changed (baseline on main inherited, unverified here) |
+| `metadata-guard.mjs inspect … --roadmap …` / `mark-planned` | change.md hash matched; `changed: true` |
+| Success Criteria ↔ Progress count per phase | P1 7, P2 5, P3 6, P4 9, P5 11, P6 8 = 46 rows, 1:1, all `[ ]` |
+| `scripts/ci-local.sh` logs of `bc78fb76fa88f51702b5951e198ab21715f42dc0` read from `.ci-local/<sha>/` | `image.log` has `PASS: plan track in the image`; `ops-check.log` `ALL PASSED`; `e2e.log` `115 passed (2.9m)`; `gate.log` 211 files / 4025 passed + 4 skipped — cited in the `[reviewer] (CI at ship)` rows |
+| repo reads to anchor the plan | `src/core/portal/login.ts` (`requestLoginLink`, `confirmLoginLink`, `hasSession`, fault words), `src/proxy.ts`, `src/components/reading-desk/nav.ts`, `src/app/items/page.tsx`, `deploy/ops/ad-ops-root` `cmd_runs` alternation, `src/core/mail/recipients.ts` `parseRecipients`, `ConfirmDelete` in `src/components/reading-desk/confirm-delete.tsx` |
+| local gate | not run: docs-only step, no code changed (baseline on main inherited from the contract, unverified here) |
 
 ## 4. Next command
 
-/10x-plan guest-access
+/10x-plan-review guest-access
 
 ## 5. Open
 
-- Migration expected: yes — new track `src/core/db/guests-migrations/0001_guests.sql` (new file only, no table altered; proof tests modelled on `src/core/db/settings.test.ts` / `plan.test.ts`); add to `next.config.ts` `outputFileTracingIncludes`, `scripts/image-smoke.sh`, `tests/e2e/support/engine-seed.ts` `seedEngineRoot` cleanup.
-- Guest cookie names separate from `sessionCookieName` (`ai_digest_guest` / `__Host-ai_digest_guest`); `src/core/portal/caller.ts` `callerFromCookieHeader` gains `guest`; `client-error.ts` `CAPS`/`flushClientErrorDrops` and seam rows in `src/core/portal/journal-seam.test.ts`; `deploy/engine-line-fixtures.ts` `PORTAL_ERROR_EREs` unchanged.
-- New journal word `guest_admin=` needs `deploy/ops/ad-ops-root` `cmd_runs` alternation + reinstall (`scripts/prod-reinstall-local.sh`, authorised).
-- Follow-ups that fire if touched: `2026-11-17-portal-landing-page` #4 (`src/core/portal/gate.ts` Prettier), `2026-11-22-signal-portal-settings` #6 (`ConfirmDelete` second caller); keep `2026-11-24-landing-gates` F3 unfired (`src/proxy.ts` `landingRewrite`, `private, no-store`). Plan should write a follow-up `Trigger: S-07` for the guests.db backup (`src/core/run-backup.ts` `runBackup`, wrapper `SNAP_FILE_RE`/`SUMS_LINE_RE`, `deploy/home/ai-digest-pull.sh`).
-- DESIGN-GAPs 1–5 (`change.md` § Portal, design and copy) — copy proposals need `[human]` acceptance rows.
-- QUESTION: Should guest addresses enter the nightly backup in S-02, or together with subscribers in S-07 (research recommends S-07; PRD § Kompatybilność danych says they are backed up)? — `src/core/run-backup.ts` `runBackup` — blocks: none
-- QUESTION: How many days does a guest invitation live (PRD „kilka dni”; proposal 7)? — `research.md` (d), future `src/core/guests/operations.ts` — blocks: none
+- Migration expected: yes — Phase 1 `src/core/db/guests-migrations/0001_guests.sql` (new file, no table altered); the migration-on-data proof is the orchestrator's gate after Phase 1.
+- `deploy/` changes in Phase 5 (`deploy/ops/ad-ops-root` `cmd_runs` gains `guest_admin=`) → the ship's `DEPLOY_CMD` reinstall carries it.
+- Manual rows (human checklist): 4.8 login copy + guest nav `[human]`; 4.9 `[visual]`; 5.8 `/guests` + invite mail copy `[human]`; 5.9 `[visual]`; 5.10 seam sweep `[reviewer]`; 6.4 first real guest in production `[human]` — blocks: S-03; 6.5 numbers `[human]` — blocks: S-03; 6.6 neutral reply `[human]`; 6.7 backup deferral `[human]` — blocks: S-07; CI-at-ship rows 1.7, 5.11, 6.8 `[reviewer]`.
+- DESIGN-GAPs 1–5 (`change.md` § Portal, design and copy) carry proposed copy named in plan Phases 2, 4, 5.
+- Follow-ups that fire by the plan's edits: `2026-11-17-portal-landing-page` #4 (`src/core/portal/gate.ts` Prettier, Phase 4), `2026-11-22-signal-portal-settings` #6 (`ConfirmDelete` `triggerVariant`, Phase 5); `2026-11-24-landing-gates` F3 must stay unfired (`src/proxy.ts` `landingRewrite`). Phase 5 writes `follow-ups/review-fixes.md` with the `guests.db` backup, `Trigger: S-07`.
+- Risk for plan-review: Phase 4 is the widest phase (guards across ~30 entries + login wiring + proxy + nav); the split line is named in `plan.md` § Autonomous decisions („Six phases”).
 
 ## 6. Autonomous decisions
 
-1. **Guest state in a new optional `guests.db`, not `portal.db`** `[human-review]`. Chosen: own store/track (rollback by absence; previous image never opens it). Rejected: `portal-migrations/0002` (`openDatabase` `migrate` → `DB_TOO_NEW` on rollback, readiness `db=` part of `ready`). Would change: a portal.db tolerance change shipped first, which nothing in the repo plans.
-2. **Backup of `guests.db` deferred to S-07** `[human-review]` (departs from the PRD's literal backup sentence). Why: one file-set change for guests and subscribers = one wrapper/regex/Pi-script sitting; loss costs re-inviting ≤ 10 people; § 17 restore note added now. Would change: owner wants guests backed up before S-07 → a usage.db-style opt-in backup phase in this slice.
-3. **Identity by cookie name** (separate guest cookie). Chosen: keeps `callerFromCookieHeader` store-free; `hasSession` routes by name. Rejected: shared cookie + store lookup (caller would need a store read; guests counted as owner). Would change: a need for one person to hold both roles.
-4. **`caller=guest` with EREs unchanged**: guest `request_error` counts in `portal_errors` (server faults); guest client errors counted nowhere. Would change: owner asking for a guest error threshold.
-5. **Typed address always answers neutral „sent”; guest mail in `after()`** `[human-review]`. Why: no enumeration by reply or timing (PRD Access Control). Would change: owner preferring visible errors for guests.
-6. **Per-guest buckets in `guests.db` (3/15 min, 10/24 h) + global guest ceiling (30/24 h); owner bucket in `portal.db` unchanged, OB-54 only for guest buckets** `[human-review]` numbers. Would change: owner fixing other numbers.
-7. **Invite link = one-time invite token valid until invitation expiry (7 days); expiry derived at read time**. Would change: owner wanting „enter your address on /login” instead of a link in the invite.
-8. **Guest on owner pages → redirect `/items`; on owner API routes → 403; proxy redirect as defence in depth; scan test `role-guard-scan.test.ts` modelled on `src/app/guard-action-scan.test.ts`.** Would change: nothing in the PRD.
-9. **Six coarse phases** (store tdd; login/session tdd; role gate tdd; `/guests` view impl; E2E e2e; docs/ops impl). Would change: plan finding phases 2 and 3 cannot be tested apart.
+1. **No questions asked; complexity HIGH, 0 substantive questions** — research and change.md settled every solution choice; the rest decided here and recorded in `plan.md` § Autonomous decisions. Would change: a plan-review finding an unresolved choice.
+2. **Backup of `guests.db` deferred to S-07** `[human-review]` (against PRD § Kompatybilność danych literal text); `[human]` row 6.7 — blocks: S-07. Would change: the owner wanting guests backed up before S-07.
+3. **Numbers** (7-day invite, 3/15 min + 10/24 h per guest, 30/24 h global, 10 guests) `[human-review]`; row 6.5 — blocks: S-03. Would change: the owner's numbers.
+4. **Neutral „sent” for any typed address, work in `after()`** `[human-review]`; row 6.6. Would change: the owner preferring visible guest errors.
+5. **`requireSession` removed in favour of `requireOwner` / `requireReader` / `routeSession`** — rejected keeping the old name as the owner guard (reads „any session”). Would change: plan-review judging the rename too wide.
+6. **Phase order re-cut from research**: store alone (migration with only its readers), operations + CLI, login core, portal wiring + role gate (scan test leads), `/guests` + docs/ops sweep as the last impl phase, E2E last (step prompt rule; research had docs/ops after E2E). Would change: plan-review splitting Phase 4.
+7. **CLI `guests list` prints addresses on operator stdout only** `[human-review]` (not a journal line). Would change: the owner wanting masked output.
+8. **No `guests_db=` readiness line**; guest-store faults reuse `login_link|login_confirm|session_check|logout db error`. Would change: S-03 needing a visible guest-store state.
+9. **Former handoff QUESTION lines (backup timing, invite lifetime) are decided** with `[human-review]` and `[human]` rows instead of staying open (contract 2a: decisions a human should confirm). Would change: nothing; the owner answers at Step 6.
