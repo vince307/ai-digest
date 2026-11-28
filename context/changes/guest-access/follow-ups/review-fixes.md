@@ -30,7 +30,13 @@ After a guest confirms the mailed link, `confirmLogin` redirects to `next` (defa
 
 4. **Owner nav empty while the item list or item page loads** (impl-review F3). `src/app/items/page.tsx` `Items` and `src/app/items/[id]/page.tsx` `ItemPage` render `AppShell role={null}` in the Suspense fallback, so the owner's nav shows no links until the guard resolves (plan Phase 5 said no nav Suspense, FR-029). Options: fallback with the guest set, or a role read that streams only the nav.
    Trigger: visual gate (if visible), or S-03 (`guest-chat-pool`, same pages).
+   Visual gate 2026-11-29: visible. After a click on „Materiały” from `/` the nav held only the brand link at +16 ms and +49 ms and all links at +314 ms (local standalone build). Not fixed: both options are trade-offs for the owner (row 5.5 conversation). `reviews/visual-review.md` discrepancy 3.
 5. **Role-guard scan page rule is file-wide** (impl-review F4). `src/app/role-guard-scan.test.ts` accepts `requireOwner()`/`requireReader()` anywhere in a `page.tsx`; a second, unguarded async data component would pass. Tighten to every async server component that reads `src/core`, and list `not-found`/`error`/`global-error` by path in `SPECIAL_OK`.
    Trigger: S-03 (adds guest surfaces).
 6. **Seam leftovers** (impl-review F5, F6): `src/app/session.ts` `readSessionCookie` and `src/core/db/guests.ts` `findGuestByAddress` have no callers; `LOGIN_TOKEN_TTL_MIN` exists in `db/guests.ts` and `db/portal-auth.ts`; `NavRole` (`nav.ts`) equals `Role` (`session.ts`); the owner-address compare is written twice (`login.ts` `requestLinkForAddress`, `guests/operations.ts` `inviteGuest`); `request-error.ts` spells the caller union instead of `Caller`; `src/core/guests/test-support.ts` (dev-only `smtp-server`) sits under `src/core`.
    Trigger: the next slice touching `src/core/portal/login.ts` or `src/core/db/guests.ts` (S-03).
+
+## Opened by the visual gate
+
+7. **„Goście” off-screen in the 400 px top bar.** With five owner links the horizontally scrolling row of `src/components/reading-desk/app-shell.tsx` `AppShell` is 437 px wide in 368 px; on `/guests` the active „Goście” starts at x=379 and is cut until the row is scrolled. Options: scroll the active link into view (a small client leaf), shorter labels or tighter padding below `narrow`. The scrolling row itself is the accepted Signal pattern.
+   Trigger: S-03 or any slice that adds an owner nav link, or the owner asking (row 5.5/6.8 conversation).
