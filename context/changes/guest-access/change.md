@@ -1,9 +1,9 @@
 ---
 change_id: guest-access
 title: Dostęp gościa — zaproszenie, logowanie linkiem i przeglądanie materiałów
-status: implementing
+status: impl_reviewed
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-29
 archived_at: null
 ---
 

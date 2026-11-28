@@ -19,8 +19,18 @@ Each item has a `Trigger:` line; later slices grep for them.
 - OB-54 (`2026-11-13-portal-login-readiness`, throttle counts failed sends): guest buckets count only a link that was issued (`recordGuestLinkRequest`, phase 1); the owner bucket is untouched. Guest side closed, owner side stays as it was.
 - The `cmd_runs` list follow-ups: `guest_admin=` joined the alternation (this phase, with its `ad-ops.test.ts` row); the older entries are unchanged.
 
-## Guest login leaves the address bar at "/" (found by GA-E2)
+## Guest login leaves the address bar at "/" (found by GA-E2) — FIXED in impl-review
 
 Trigger: S-03 | impl-review
+Status: fixed by the impl-review fix commit (`confirmLogin` sends a guest with `next=/` to `/items`; GA-E2 asserts the URL again).
 
 After a guest confirms the mailed link, `confirmLogin` redirects to `next` (default `/`); the proxy turns `/` into `/items` for a guest, the list renders, but the address bar still reads `/`. Content is right, URL is not. A guest-aware default (`/items`) in `confirmLogin` would fix it. `tests/e2e/guest-access.spec.ts` GA-E2 asserts the list heading, not the URL.
+
+## Opened by the implementation review
+
+4. **Owner nav empty while the item list or item page loads** (impl-review F3). `src/app/items/page.tsx` `Items` and `src/app/items/[id]/page.tsx` `ItemPage` render `AppShell role={null}` in the Suspense fallback, so the owner's nav shows no links until the guard resolves (plan Phase 5 said no nav Suspense, FR-029). Options: fallback with the guest set, or a role read that streams only the nav.
+   Trigger: visual gate (if visible), or S-03 (`guest-chat-pool`, same pages).
+5. **Role-guard scan page rule is file-wide** (impl-review F4). `src/app/role-guard-scan.test.ts` accepts `requireOwner()`/`requireReader()` anywhere in a `page.tsx`; a second, unguarded async data component would pass. Tighten to every async server component that reads `src/core`, and list `not-found`/`error`/`global-error` by path in `SPECIAL_OK`.
+   Trigger: S-03 (adds guest surfaces).
+6. **Seam leftovers** (impl-review F5, F6): `src/app/session.ts` `readSessionCookie` and `src/core/db/guests.ts` `findGuestByAddress` have no callers; `LOGIN_TOKEN_TTL_MIN` exists in `db/guests.ts` and `db/portal-auth.ts`; `NavRole` (`nav.ts`) equals `Role` (`session.ts`); the owner-address compare is written twice (`login.ts` `requestLinkForAddress`, `guests/operations.ts` `inviteGuest`); `request-error.ts` spells the caller union instead of `Caller`; `src/core/guests/test-support.ts` (dev-only `smtp-server`) sits under `src/core`.
+   Trigger: the next slice touching `src/core/portal/login.ts` or `src/core/db/guests.ts` (S-03).
