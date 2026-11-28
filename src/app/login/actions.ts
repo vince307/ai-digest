@@ -48,5 +48,7 @@ export async function confirmLogin(_prev: ConfirmState, data: FormData): Promise
     path: "/",
     maxAge: result.maxAgeSeconds,
   });
-  redirect(safeNextPath(field(data, "next")));
+  const next = safeNextPath(field(data, "next"));
+  // A guest has no dashboard: the default target is the item list, so the address bar reads what the guest sees.
+  redirect(result.role === "guest" && next === "/" ? "/items" : next);
 }

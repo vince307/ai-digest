@@ -52,8 +52,8 @@ test.describe.serial("guest-access", () => {
     const guestPage = await guest.newPage();
     await guestPage.goto(inviteLink);
     await guestPage.getByRole("button", { name: "Zaloguj" }).click();
-    // The Server Action's redirect target is "/", which the proxy answers with /items; the address bar may still read "/"
-    // (follow-up), so the outcome asserted is the list the guest sees.
+    // A guest's confirm defaults to /items (impl-review), so the address bar reads the list the guest sees.
+    await expect(guestPage).toHaveURL(/\/items$/);
     await expect(guestPage.getByRole("heading", { level: 1, name: "Materiały" })).toBeVisible();
     const nav = guestPage.getByRole("navigation", { name: "Główna nawigacja" });
     await expect(nav.getByRole("link")).toHaveCount(1);

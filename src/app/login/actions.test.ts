@@ -61,6 +61,13 @@ describe("confirmLogin", () => {
     });
   });
 
+  it("a guest confirm without next goes to the item list; an owner one still goes to /", async () => {
+    confirm.mockReturnValue({ ok: true, role: "guest", sessionToken: "GUESTTOK", maxAgeSeconds: 2592000 });
+    await expect(confirmLogin(null, form({ token: "t" }))).rejects.toThrow("REDIRECT /items");
+    confirm.mockReturnValue({ ok: true, role: "owner", sessionToken: "OWNERTOK", maxAgeSeconds: 2592000 });
+    await expect(confirmLogin(null, form({ token: "t" }))).rejects.toThrow(/REDIRECT \/$/);
+  });
+
   it("a failed confirm passes its reason through", async () => {
     confirm.mockReturnValue({ ok: false, reason: "busy" });
     await expect(confirmLogin(null, form({ token: "t" }))).resolves.toEqual({ reason: "busy" });

@@ -220,6 +220,15 @@ describe("consume and sessions", () => {
     expect(consumeGuestToken(w(), "unknown", at(2))).toBeNull();
   });
 
+  it("refuses a still-valid login token of an invited guest once the invitation has expired", () => {
+    const a = invite("a@example.test");
+    const bound = new Date(a.inviteExpiresAt).getTime();
+    // Issued 5 minutes before the invitation bound, so the token itself is valid for 10 more minutes after it.
+    const t = issueGuestLoginToken(w(), a.id, new Date(bound - 5 * MIN));
+    expect(consumeGuestToken(w(), t, new Date(bound + 1))).toBeNull();
+    expect(listGuests(w(), new Date(bound + 1))[0]!.status).toBe("expired");
+  });
+
   it("keeps the newest 20 logins per guest", () => {
     const a = invite("a@example.test");
     for (let i = 0; i < 25; i++) {
