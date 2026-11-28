@@ -817,12 +817,12 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Automated
 
-- [ ] 1.1 guests.test.ts: absent file, first write at user_version 1, idempotent 0001, too-new reader
-- [ ] 1.2 guests.test.ts: derived status at the expiry bound, enable/disable/remove cascade, UNIQUE and CHECKs
-- [ ] 1.3 guests.test.ts: per-guest and global link limits, issued-only counting, per-guest token voiding
-- [ ] 1.4 guests.test.ts: consume activates once, refusals, login log pruned to 20, disable kills the session
-- [ ] 1.5 Deliberate breaks (cascade, expiry bound, global voiding) red then restored, meta-check recorded
-- [ ] 1.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 1.1 guests.test.ts: absent file, first write at user_version 1, idempotent 0001, too-new reader — a9f1a93
+- [x] 1.2 guests.test.ts: derived status at the expiry bound, enable/disable/remove cascade, UNIQUE and CHECKs — a9f1a93
+- [x] 1.3 guests.test.ts: per-guest and global link limits, issued-only counting, per-guest token voiding — a9f1a93
+- [x] 1.4 guests.test.ts: consume activates once, refusals, login log pruned to 20, disable kills the session — a9f1a93
+- [x] 1.5 Deliberate breaks (cascade, expiry bound, global voiding) red then restored, meta-check recorded — a9f1a93
+- [x] 1.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — a9f1a93
 
 #### Manual
 
