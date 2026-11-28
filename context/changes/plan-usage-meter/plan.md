@@ -674,13 +674,13 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Automated
 
-- [ ] 3.1 chat/agent.test.ts and preview-agent.test.ts: windows on every status, existing outcomes and words equal, throwing onPlan
-- [ ] 3.2 bindPlan rows: bound source, one log line for two faults, usage write breaker untouched
-- [ ] 3.3 turn/share/preview tests store readings under their source
-- [ ] 3.4 query-source.test.ts: one allowed event with both windows on a normal answer; other markers unchanged
-- [ ] 3.5 ad-ops.test.ts: plan_db= row printed by runs
-- [ ] 3.6 Deliberate breaks (breaker fed, onPlan after rejected return, plan_db= dropped) red then restored, meta-check recorded
-- [ ] 3.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 3.1 chat/agent.test.ts and preview-agent.test.ts: windows on every status, existing outcomes and words equal, throwing onPlan — 4920abc
+- [x] 3.2 bindPlan rows: bound source, one log line for two faults, usage write breaker untouched — 4920abc
+- [x] 3.3 turn/share/preview tests store readings under their source — 4920abc
+- [x] 3.4 query-source.test.ts: one allowed event with both windows on a normal answer; other markers unchanged — 4920abc
+- [x] 3.5 ad-ops.test.ts: plan_db= row printed by runs — 4920abc
+- [x] 3.6 Deliberate breaks (breaker fed, onPlan after rejected return, plan_db= dropped) red then restored, meta-check recorded — 4920abc
+- [x] 3.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 4920abc
 
 #### Manual
 
