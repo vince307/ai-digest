@@ -63,17 +63,20 @@ and sets the matching cookie. `/guests` and the CLI call the same `src/core/gues
 | --- | --- | --- |
 | 1. Guest store and track (tdd) | `guests.db`, derived states, buckets, tokens, sessions, login log | state rules at the expiry bound |
 | 2. Operations, invite mail, CLI (tdd) | one operation set for portal and CLI | an address leaking into a line |
-| 3. Login core, caller class (tdd) | address routing, guest confirm, `sessionRole`, `caller=guest` | owner path drifting from today |
-| 4. Portal login + role gate (tdd, full E2E) | guards everywhere, scan test, proxy, nav, item page, login field | a missed owner entry point |
-| 5. `/guests` view, journal word, docs/ops sweep (impl, full E2E) | owner management UI, `guest_admin=`, `ad-ops-root`, runbook | copy is a DESIGN-GAP proposal |
-| 6. Guest path in the browser (e2e) | GA-E1…GA-E5 through the SMTP sink | sink mail matching by `To:` |
+| 3. Login core, caller class (tdd, full E2E) | address routing, guest confirm, `sessionRole`, `caller=guest` | owner path drifting from today |
+| 4. Role gate (tdd, full E2E) | guards on every page/route/action, scan test, proxy redirect | a missed owner entry point |
+| 5. Login door, role nav, item page (tdd, full E2E) | address field, guest cookie, `AppShell` `role`, no chat for a guest | owner login drifting from today |
+| 6. `/guests` view, journal word, docs/ops sweep (impl, full E2E) | owner management UI, `guest_admin=`, `ad-ops-root`, runbook | copy is a DESIGN-GAP proposal |
+| 7. Guest path in the browser (e2e) | GA-E1…GA-E5 through the SMTP sink | sink mail matching by `To:` |
+
+(Plan-review F1 split the former Phase 4; see `reviews/plan-review.md`.)
 
 **Prerequisites:** branch `feat/guest-access` at `f328da7`; S-01 merged (`49cbffa`).
-**Estimated effort:** ~6 phase sessions plus review and ship.
+**Estimated effort:** ~7 phase sessions plus review and ship.
 
 ## Open Risks & Assumptions
 
-- The nav may flash the reader set before the owner set streams (Cache Components); fallback shape noted as ADAPT.
+- `AppShell` takes the role as a prop from each page's guard (no cookie read in the shell, no nav flash).
 - A guest whose mail failed sees „sent” (by design); the owner sees `failed` in the journal.
 - Guest `request_error` lines raise the owner's `portal_errors` count.
 
