@@ -897,9 +897,9 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Automated
 
-- [ ] 7.1 guest-access.spec.ts green in its own project (GA-E1…GA-E5)
-- [ ] 7.2 Deliberate break (settings page guard and proxy redirect) turns GA-E3 red, restored, quoted in handoff §3
-- [ ] 7.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 5
+- [x] 7.1 guest-access.spec.ts green in its own project (GA-E1…GA-E5) — e87f007
+- [x] 7.2 Deliberate break (settings page guard and proxy redirect) turns GA-E3 red, restored, quoted in handoff §3 — e87f007
+- [x] 7.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 5 — e87f007
 
 #### Manual
 
