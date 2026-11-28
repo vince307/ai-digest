@@ -42,7 +42,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 
 | ID   | Change ID              | Outcome (user can …)                                                                 | Prerequisites | PRD refs                       | Status   |
 | ---- | ---------------------- | ------------------------------------------------------------------------------------ | ------------- | ------------------------------ | -------- |
-| S-01 | plan-usage-meter       | właściciel widzi wykorzystanie planu (5 h, 7 dni) z wiekiem odczytu                  | —             | FR-023                         | planning |
+| S-01 | plan-usage-meter       | właściciel widzi wykorzystanie planu (5 h, 7 dni) z wiekiem odczytu                  | —             | FR-023                         | done     |
 | S-02 | guest-access           | zaprosić gościa adresem; gość loguje się i przegląda materiały, nic więcej           | —             | FR-021, FR-022, FR-029, FR-015 | ready    |
 | S-03 | guest-chat-pool        | gość rozmawia o materiale w swojej puli i wysyła podsumowanie tylko do siebie        | S-01, S-02, tydzień odczytów planu z samym właścicielem | US-02, FR-022, FR-024 | proposed |
 | S-04 | portal-feedback-overview | widzieć na „Przeglądzie” tylko źródła z problemem; komunikat po akcji znika po ~5 s | —             | FR-017, FR-018                 | ready    |
@@ -91,7 +91,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Unknowns:**
   - Czy odczyt okien planu jest dostępny przy każdym wywołaniu silnika i czatu, czy tylko przy części? — Owner: plan. Block: no.
 - **Risk:** pierwszy, bo pula gości (S-03) czeka na tydzień danych z samym właścicielem; bez pomiaru każdy limit to zgadywanie.
-- **Status:** planning
+- **Status:** done
 
 ### S-02: Dostęp gościa
 
@@ -197,9 +197,9 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 
 | Roadmap ID | Change ID                | Suggested issue title                                   | Ready for `/10x-plan` | Notes |
 | ---------- | ------------------------ | ------------------------------------------------------- | --------------------- | ----- |
-| S-01       | plan-usage-meter         | Pomiar wykorzystania planu (5 h, 7 dni) dla właściciela | yes                   | Run `/10x-plan plan-usage-meter`; zacząć pierwszy (tydzień pomiaru przed S-03) |
+| S-01       | plan-usage-meter         | Pomiar wykorzystania planu (5 h, 7 dni) dla właściciela | done                  | Zarchiwizowany 2026-11-28 (`context/archive/2026-11-28-plan-usage-meter/`); tydzień odczytów liczy się od pierwszej nocy z ` plan=` > 0 na produkcji |
 | S-02       | guest-access             | Zaproszenie, logowanie i rola gościa                    | yes                   | Run `/10x-plan guest-access` |
-| S-03       | guest-chat-pool          | Rozmowa gościa w puli z bezpiecznikiem planu            | no                    | Czeka na S-01, S-02 i tydzień odczytów |
+| S-03       | guest-chat-pool          | Rozmowa gościa w puli z bezpiecznikiem planu            | no                    | S-01 zrobiony; czeka na S-02, na wiersze `[human]` 5.5 (pierwsza noc z ` plan=` > 0) i 5.6 (progi świeżości `PLAN_STALE_MS`) archiwum `2026-11-28-plan-usage-meter` oraz na tydzień odczytów. Triggery S-03 z `follow-ups/review-fixes.md` tego archiwum: #10 (dwa zdarzenia na wywołanie, ` plan=` to nie liczba wywołań), #11 (zawijanie kafla „Dziś” w `usage-card.tsx`) |
 | S-04       | portal-feedback-overview | „Przegląd”: źródła z problemem; znikające komunikaty    | yes                   | Run `/10x-plan portal-feedback-overview` |
 | S-05       | item-chat-below          | Rozmowa pod materiałem ze śledzeniem odpowiedzi         | yes                   | Run `/10x-plan item-chat-below` |
 | S-06       | two-weekly-editions      | Digest we wtorek i w piątek                             | yes                   | Run `/10x-plan two-weekly-editions`; tożsamość wydania do decyzji w planie |
@@ -233,3 +233,5 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 ## Done
 
 (Pusta przy otwarciu kamienia milowego; wpisy dodaje `/10x-archive`.)
+
+- **S-01: właściciel widzi wykorzystanie planu (okna 5 h i 7 dni): ostatni znany odczyt z każdego wywołania i jego wiek.** — Archived 2026-11-28 → `context/archive/2026-11-28-plan-usage-meter/`. Lesson: —.
