@@ -15,7 +15,7 @@ const ok = (over: Partial<Extract<UsageStatus, { state: "ok" }>> = {}): UsageSta
   state: "ok",
   today: { ...fig(), pool: 1_000_000 },
   lastRun: { ...fig({ tokens: 300, costUsd: 0.3 }), failed: 1 },
-  week: { label: "2026-W47", digestCostUsd: 1.2, summaries: 3, items: 4, allAttempts: fig({ costUsd: 1.5 }) },
+  week: { label: "2026-W47", digestCostUsd: 1.2, summaries: 3, items: 4, known: 3, allAttempts: fig({ costUsd: 1.5 }) },
   bySource: [{ source: "chat", totals: fig() }],
   ...over,
 });
@@ -49,7 +49,7 @@ describe("UsageCard", () => {
 
   it("an unknown week cost is the dash, never ~0,00", () => {
     const html = render(
-      ok({ week: { label: "2026-W47", digestCostUsd: null, summaries: 0, items: 0, allAttempts: null } }),
+      ok({ week: { label: "2026-W47", digestCostUsd: null, summaries: 0, items: 0, known: 0, allAttempts: null } }),
     );
     expect(html).not.toContain("~0,00");
     expect(html).toContain("—");

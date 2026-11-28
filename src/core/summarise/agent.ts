@@ -3,6 +3,7 @@ import { z } from "zod";
 import { describeError } from "../fatal";
 import { scrubUserinfo } from "../transcripts/types";
 import { summarySchema, type Summary } from "./schema";
+import { planReadingsOf, type PlanRecorder } from "../usage/plan";
 import { usageOfResult, type CallOutcome, type CallUsage, type UsageRecorder } from "../usage/extract";
 
 export const SUMMARY_MODEL = "claude-sonnet-5-5";
@@ -16,7 +17,8 @@ export type SummariseOutcome =
   | { ok: true; summary: Summary; model: string; usage: unknown; costUsd: number | null; attempts: number }
   | { ok: false; reason: string; auth: boolean; limit: boolean; environment: boolean; attempts: number; error?: string };
 /** `onUsage` is called once per attempt (1 or 2) with that attempt's numbers; a fault in it never changes an outcome. */
-export type Summariser = (message: string, opts?: { onUsage?: UsageRecorder }) => Promise<SummariseOutcome>;
+/** `onPlan` gets the plan windows of every `rate_limit_event` the call saw; a fault in it never changes an outcome. */
+export type Summariser = (message: string, opts?: { onUsage?: UsageRecorder; onPlan?: PlanRecorder }) => Promise<SummariseOutcome>;
 
 const MAX_ATTEMPTS = 2;
 // Defence in depth: a call that would be billed to an API key is aborted. A denylist, not "only none",
@@ -86,7 +88,7 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
 
   const NO_USAGE: CallUsage = { measured: "none", model: null, input: null, output: null, cacheRead: null, cacheCreation: null, costUsd: null, numTurns: null, durationMs: null, isError: null, subtype: null };
 
-  async function attempt(message: string, record: (u: CallUsage, outcome: CallOutcome) => void): Promise<Attempt> {
+  async function attempt(message: string, record: (u: CallUsage, outcome: CallOutcome) => void, onPlan?: PlanRecorder): Promise<Attempt> {
     let model = configured;
     let assistantError: string | undefined;
     stderrTail = "";
@@ -101,6 +103,13 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
             return { kind: "auth", reason: `the call would use an API key (apiKeySource=${m.apiKeySource})`, error: "api_key" };
           }
           model = m.model;
+        } else if (m.type === "rate_limit_event") {
+          try {
+            const readings = planReadingsOf(m.rate_limit_info);
+            if (readings.length > 0) onPlan?.(readings);
+          } catch {
+            // a recorder fault never changes an outcome
+          }
         } else if (m.type === "assistant") {
           if (m.error) assistantError = m.error;
         } else if (m.type === "result") {
@@ -166,7 +175,7 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
           // ignored on purpose
         }
       };
-      const r = await attempt(message, record);
+      const r = await attempt(message, record, opts?.onPlan);
       if (r.kind === "ok") return { ok: true, summary: r.summary, model: r.model, usage: r.usage, costUsd: r.costUsd, attempts };
       if (r.kind === "auth") return { ok: false, reason: r.reason, auth: true, limit: false, environment: false, attempts, error: r.error };
       if (r.kind === "limit") return { ok: false, reason: r.reason, auth: false, limit: true, environment: false, attempts };

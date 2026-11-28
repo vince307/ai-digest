@@ -49,7 +49,7 @@ let answers: SummariseOutcome[];
 // The verdict and window words of the summary line have their own rows below; older rows compare the rest of the line.
 const legacy = (lines: string[]) =>
   lines.map((l) => l.replace(/ watch=\S+ skim=\S+ skip=\S+ post_watch=\S+ post_skim=\S+ post_skip=\S+ recent_watch=\S+ recent_skim=\S+ recent_skip=\S+/, ""));
-const NOTHING_LINE = "summarise: ok=0 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok";
+const NOTHING_LINE = "summarise: ok=0 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0";
 const dbPath = () => join(dir, "data", "ai-digest.db");
 const withDb = <T>(fn: (db: ReturnType<typeof openDatabase>) => T): T => {
   const db = openDatabase(dbPath());
@@ -276,7 +276,7 @@ describe("settings header", () => {
     const settings = { model: "claude-sonnet-5-5", promptSource: "image", postPromptSource: "image", store: "too_new" } as const;
     expect(await runSummarise(deps({ settings }), [])).toBe(0);
     expect(out[0]).toMatch(/ settings=too_new$/);
-    expect(legacy(out)).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 });
 
@@ -328,7 +328,7 @@ describe("batch", () => {
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=1 exhausted=0 posts_waiting=0 posts_exhausted=0" + HDR);
     expect(messages).toHaveLength(1);
-    expect(legacy(out)).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
     expect(out.join("\n")).not.toContain("tldr");
   });
 
@@ -339,7 +339,7 @@ describe("batch", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(stored(1)).toBeUndefined();
     expect(stored(2)).toBeDefined();
-    expect(legacy(out)).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 
   it("stops after 3 failures in a row and leaves the 4th untouched", async () => {
@@ -424,7 +424,7 @@ describe("posts in the batch", () => {
     expect(out[0]).toBe("summarise: 1 videos waiting no_transcript=0 exhausted=0 posts_waiting=2 posts_exhausted=0" + HDR);
     expect(out).toContain(`post=${P(1)} verdict=watch model=claude-x-1 prompt=fedcba98 chars=${"tekst wpisu 1".length} trimmed=0 cost_usd=0.5`);
     expect(out).toContain(`video=${V(1)} verdict=watch model=claude-x-1 prompt=01234567 chars=7 trimmed=0 cost_usd=0.5`);
-    expect(legacy(out)).toContain("summarise: ok=3 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=3 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
     expect(messages).toHaveLength(1);
     expect(postMessages[0]).toContain("Blog: blog.example.com");
     expect(postMessages[0]).toContain("<post>");
@@ -452,7 +452,7 @@ describe("posts in the batch", () => {
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(postMessages).toHaveLength(15);
     expect(out[0]).toContain("posts_waiting=16");
-    expect(legacy(out).at(-1)).toBe("summarise: ok=15 failed=0 exhausted=0 uncounted=0 posts_deferred=1 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out).at(-1)).toBe("summarise: ok=15 failed=0 exhausted=0 uncounted=0 posts_deferred=1 tokens=- cost_usd=- usage=ok plan=0");
     expect(postStored(16)).toBeUndefined();
   });
 
@@ -553,7 +553,7 @@ describe("stored failures", () => {
       expect(failure(1)).toMatchObject({ attempts: attempt, reason: "bad output" });
       expect(out.includes(`video=${V(1)} exhausted failures=3`)).toBe(attempt === 3);
     }
-    expect(legacy(out)).toContain("summarise: ok=0 failed=1 exhausted=1 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=0 failed=1 exhausted=1 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
     out.length = 0;
     messages.length = 0;
     expect(await runSummarise(deps(), [])).toBe(0);
@@ -628,7 +628,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(messages).toHaveLength(3);
     expect(out).toContain("stopped: 3 summaries failed in a row not_tried=1");
-    expect(legacy(out)).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=3 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=3 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
     for (const n of [1, 2, 3, 4]) expect(failure(n)).toBeUndefined();
     expect(out.some((l) => l.includes("class=environment"))).toBe(true);
   });
@@ -640,7 +640,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(failure(1)).toMatchObject({ attempts: 1, reason: ENV.ok ? "" : ENV.reason });
     expect(out.indexOf(counted(1, 1))).toBeGreaterThan(out.indexOf(out.find((l) => l.includes("verdict=watch"))!));
-    expect(legacy(out)).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=1 failed=1 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 
   it("a pass followed by an environment failure at the natural end counts it", async () => {
@@ -657,7 +657,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     answers = [ENV];
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(failure(1)).toBeUndefined();
-    expect(legacy(out)).toContain("summarise: ok=0 failed=1 exhausted=0 uncounted=1 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=0 failed=1 exhausted=0 uncounted=1 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 
   it("a pending environment failure is dropped at a usage limit stop; the limit is unrecorded", async () => {
@@ -667,7 +667,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(failure(1)).toBeUndefined();
     expect(failure(2)).toBeUndefined();
-    expect(legacy(out)).toContain("summarise: ok=0 failed=2 exhausted=0 uncounted=1 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=0 failed=2 exhausted=0 uncounted=1 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 
   it("an item failure is counted at once and labelled class=item", async () => {
@@ -686,7 +686,7 @@ describe("environment failures do not spend attempts (rule R)", () => {
     expect(await runSummarise(deps(), [])).toBe(1);
     expect(failure(2)).toMatchObject({ attempts: 3 });
     expect(out).toContain(`video=${V(2)} exhausted failures=3`);
-    expect(legacy(out)).toContain("summarise: ok=1 failed=1 exhausted=1 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=1 failed=1 exhausted=1 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 
   it("a single-id environment failure records nothing and exits 1; an item failure still records", async () => {
@@ -756,7 +756,7 @@ describe("stuck-video age bound (#9)", () => {
     expect(failure(2)).toBeUndefined();
     expect(failure(3)).toBeUndefined();
     expect(out.find((l) => l.startsWith(`video=${V(1)} failed`))).toMatch(/ class=environment counted=age /);
-    expect(legacy(out)).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=2 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out)).toContain("summarise: ok=0 failed=3 exhausted=0 uncounted=2 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 
   it("the edge is >= 7 days", async () => {
@@ -778,7 +778,7 @@ describe("stuck-video age bound (#9)", () => {
     await runSummarise(deps(), []);
     expect(failure(1)).toMatchObject({ attempts: 3 });
     expect(out).toContain(`video=${V(1)} exhausted failures=3`);
-    expect(legacy(out).at(-1)).toBe("summarise: ok=0 failed=1 exhausted=1 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out).at(-1)).toBe("summarise: ok=0 failed=1 exhausted=1 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 
   it("an aged video's limit or auth failure stays uncounted", async () => {
@@ -913,7 +913,72 @@ describe("usage capture", () => {
     ]);
     expect(rows[0]).toMatchObject({ prompt_sha256: SHA, model: "claude-x-1" });
     expect(rows[2]).toMatchObject({ prompt_sha256: POST_SHA, model: "claude-sonnet-5-5" });
-    expect(legacy(out).at(-1)).toBe("summarise: ok=2 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=330 cost_usd=0.5000 usage=ok");
+    expect(legacy(out).at(-1)).toBe("summarise: ok=2 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=330 cost_usd=0.5000 usage=ok plan=0");
+  });
+
+  const planWin = (w: "five_hour" | "seven_day", u: number) => ({ window: w, utilization: u, resetsAt: new Date("2026-11-10T15:00:00Z"), status: "allowed", origin: "unified" as const });
+  const planRows = () => {
+    const db = new Database(join(dir, "data", "plan.db"), { readonly: true });
+    try {
+      return db.prepare("SELECT source, window, utilization FROM readings ORDER BY id").all() as Record<string, unknown>[];
+    } finally {
+      db.close();
+    }
+  };
+
+  it("stores the plan readings under their source and prints plan=<rows written>; both wrapper EREs match the line", async () => {
+    addVideo(1);
+    addPost(2);
+    const d = deps({
+      summarise: async (_m, opts) => (opts?.onPlan?.([planWin("five_hour", 0.2), planWin("seven_day", 0.3)]), OK),
+      summarisePost: async (_m, opts) => (opts?.onPlan?.([planWin("five_hour", 0.25)]), OK),
+    });
+    expect(await runSummarise(d, [])).toBe(0);
+    expect(planRows()).toEqual([
+      { source: "summarise", window: "five_hour", utilization: 0.2 },
+      { source: "summarise", window: "seven_day", utilization: 0.3 },
+      { source: "summarise_post", window: "five_hour", utilization: 0.25 },
+    ]);
+    const last = out.at(-1)!;
+    expect(last).toMatch(/ usage=ok plan=3$/);
+    expect(last).toMatch(new RegExp(SUMMARISE_VERDICT_WINDOW_ERE));
+  });
+
+  it("the exhausted ERE matches a real closing line ending plan=<n> and plan=record_failed", async () => {
+    for (const recordPlan of [undefined, () => { throw new Error("SQLITE_BUSY"); }]) {
+      withDb((db) => db.prepare("DELETE FROM summary_failures").run());
+      out.length = 0;
+      addVideo(3);
+      seedFailures(3, 2);
+      answers = [FAIL];
+      const d = deps({ summarise: async (_m, opts) => (opts?.onPlan?.([planWin("five_hour", 0.2)]), FAIL), ...(recordPlan ? { recordPlan } : {}) });
+      expect(await runSummarise(d, [])).toBe(1);
+      const last = out.at(-1)!;
+      expect(last).toMatch(recordPlan ? / plan=record_failed$/ : / plan=1$/);
+      expect(last).toMatch(new RegExp(SUMMARISE_EXHAUSTED_ERE));
+    }
+  });
+
+  it("a plan write fault prints plan=record_failed, changes no outcome, and both EREs still match", async () => {
+    addVideo(1);
+    const d = deps({
+      summarise: async (_m, opts) => (opts?.onPlan?.([planWin("five_hour", 0.2)]), OK),
+      recordPlan: () => {
+        throw new Error("SQLITE_BUSY");
+      },
+    });
+    expect(await runSummarise(d, [])).toBe(0);
+    expect(stored(1)).toBeDefined();
+    const last = out.at(-1)!;
+    expect(last).toMatch(/ usage=ok plan=record_failed$/);
+    expect(last).toMatch(new RegExp(SUMMARISE_VERDICT_WINDOW_ERE));
+  });
+
+  it("no event means plan=0 and no plan.db is created", async () => {
+    addVideo(1);
+    expect(await runSummarise(deps(), [])).toBe(0);
+    expect(out.at(-1)).toMatch(/ plan=0$/);
+    expect(existsSync(join(dir, "data", "plan.db"))).toBe(false);
   });
 
   it("an explicit id records its call and --force adds a row", async () => {
@@ -947,11 +1012,11 @@ describe("usage capture", () => {
     withDb((db) => db.prepare("DELETE FROM summary_failures").run());
     const faulty = await batch({ recordUsage: () => { throw new Error("SQLITE_BUSY"); } });
     expect(faulty.code).toBe(clean.code);
-    const strip = (l: string) => l.replace(/ tokens=\S+ cost_usd=\S+ usage=\S+$/, "");
+    const strip = (l: string) => l.replace(/ tokens=\S+ cost_usd=\S+ usage=\S+ plan=\S+$/, "");
     expect(faulty.out.map(strip)).toEqual(clean.out.map(strip));
-    expect(faulty.out.at(-1)).toMatch(/ tokens=\d+ cost_usd=\S+ usage=record_failed$/);
+    expect(faulty.out.at(-1)).toMatch(/ tokens=\d+ cost_usd=\S+ usage=record_failed plan=0$/);
     expect(faulty.out.filter((l) => l.includes("record_failed"))).toHaveLength(1);
-    expect(clean.out.at(-1)).toMatch(/ usage=ok$/);
+    expect(clean.out.at(-1)).toMatch(/ usage=ok plan=0$/);
   });
 
   it("a too_new usage.db is a recorder fault, not an outcome", async () => {
@@ -961,14 +1026,14 @@ describe("usage capture", () => {
     raw.close();
     const d = deps({ summarise: async (_m, opts) => (opts?.onUsage?.(U(5, 5)), OK) });
     expect(await runSummarise(d, [])).toBe(0);
-    expect(out.at(-1)).toMatch(/ usage=record_failed$/);
+    expect(out.at(-1)).toMatch(/ usage=record_failed plan=0$/);
     expect(stored(1)).toBeDefined();
   });
 
   it("no measured attempt prints tokens=- cost_usd=-", async () => {
     addVideo(1);
     expect(await runSummarise(deps(), [])).toBe(0);
-    expect(legacy(out).at(-1)).toBe("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok");
+    expect(legacy(out).at(-1)).toBe("summarise: ok=1 failed=0 exhausted=0 uncounted=0 posts_deferred=0 tokens=- cost_usd=- usage=ok plan=0");
   });
 
   it("the nightly run never consults the pool: every item runs with usage.db far above the day pool", async () => {
@@ -1130,14 +1195,14 @@ describe("the summary line says what the night decided (OB-316, OB-332)", () => 
     const open = (p: string) => faultyDb(openDatabase(p), (sql) => (sql.includes("GROUP BY") ? io() : undefined));
     const io = () => Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
     expect(await runSummarise(deps({ openDatabase: open }), [])).toBe(0);
-    expect(out.at(-1)).toMatch(/ watch=1 skim=0 skip=0 .* recent_watch=- recent_skim=- recent_skip=- tokens=- cost_usd=- usage=ok$/);
+    expect(out.at(-1)).toMatch(/ watch=1 skim=0 skip=0 .* recent_watch=- recent_skim=- recent_skip=- tokens=- cost_usd=- usage=ok plan=0$/);
   });
 
   it("nothing waiting prints the note and then the summary line, exit 0", async () => {
     expect(await runSummarise(deps(), [])).toBe(0);
     expect(out[1]).toBe("No videos waiting for a summary");
     expect(out[2]).toBe(
-      "summarise: ok=0 failed=0 exhausted=0 uncounted=0 posts_deferred=0 watch=0 skim=0 skip=0 post_watch=0 post_skim=0 post_skip=0 recent_watch=0 recent_skim=0 recent_skip=0 tokens=- cost_usd=- usage=ok",
+      "summarise: ok=0 failed=0 exhausted=0 uncounted=0 posts_deferred=0 watch=0 skim=0 skip=0 post_watch=0 post_skim=0 post_skip=0 recent_watch=0 recent_skim=0 recent_skip=0 tokens=- cost_usd=- usage=ok plan=0",
     );
   });
 
@@ -1146,7 +1211,7 @@ describe("the summary line says what the night decided (OB-316, OB-332)", () => 
     answers = [{ ...AUTH, error: "verification_required" }];
     expect(await runSummarise(deps(), [])).toBe(2);
     expect(out).toContain("stopped: authentication failure error=verification_required not_tried=0");
-    expect(out.at(-1)).toMatch(/^summarise: ok=0 failed=1 .* usage=ok$/);
+    expect(out.at(-1)).toMatch(/^summarise: ok=0 failed=1 .* usage=ok plan=0$/);
   });
 });
 

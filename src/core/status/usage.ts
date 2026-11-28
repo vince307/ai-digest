@@ -38,6 +38,8 @@ export interface UsageStatusOk {
     digestCostUsd: number | null;
     summaries: number;
     items: number;
+    /** How many of the items have a known cost; `digestCostUsd` sums only these. */
+    known: number;
     /** `usage.db`'s total over every attempt of those items (failed ones included). */
     allAttempts: UsageFigure | null;
   };
@@ -97,6 +99,7 @@ export function readUsageStatus(env: Env, now: Date, opts: { week?: string } = {
         digestCostUsd: weekCost?.costUsd ?? null,
         summaries: weekCost?.summaries ?? 0,
         items: weekCost?.items.length ?? 0,
+        known: weekCost?.known ?? 0,
         allAttempts: v.allAttempts,
       },
       bySource: v.bySource,
