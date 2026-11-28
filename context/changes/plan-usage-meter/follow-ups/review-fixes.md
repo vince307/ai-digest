@@ -34,3 +34,9 @@ Opened in Phase 4 (the seam sweep). Each open item carries a `Trigger:` line.
    `plan_db=` joined the same list in phase 3, covered by `ad-ops.test.ts`.
 9. `2026-11-22-signal-portal` „E2E specs other than signal-portal reach i.ytimg.com”: closed earlier by the `context`
    fixture of `tests/e2e/support/test.ts` (AGENTS.md); this change edits only `engine-seed.ts` in `tests/e2e/`.
+
+## From the implementation review
+
+10. One live summarise call stored two `rate_limit_event`s 5 s apart (impl-review F2): ` plan=` on the `summarise:` line
+    counts rows written (two per event), not calls, and `latestPlanReadings` takes the newest. Nothing to change in S-01.
+    Trigger: S-03 (`guest-chat-pool`) reading ` plan=` or the row count as a number of calls
