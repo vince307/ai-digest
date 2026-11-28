@@ -68,7 +68,7 @@ describe("usage surfaces imports", () => {
   it("the surfaces reach no import.meta prompt reader or chat turn", () => {
     const graph = reach(SERVER_SURFACES.map((f) => join(SRC, f)));
     expect([...graph].filter((f) => FORBIDDEN.includes(f))).toEqual([]);
-    // the walk does see the engine from a surface that imports it (the card types come from core/status/usage)
+    // the walk does see the engine from a surface that imports it (the card types come from core/status/usage and core/status/plan)
     expect(reach([join(SRC, "app/dashboard/usage-card.tsx")]).size).toBeGreaterThan(1);
   });
 });

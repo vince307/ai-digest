@@ -77,6 +77,11 @@ at most a capped, counted live probe on a temporary `AI_DIGEST_ROOT` with the su
   to the dashboard card `UsageCard` (`src/app/dashboard/usage-card.tsx`), using `StatTile`/`Card` from
   `src/components/reading-desk/primitives.tsx` and existing tokens only (no new colour unless a token is added in
   `globals.css`). Copy is a proposal for the plan; it gets a `[human]` acceptance row (Polish owner-facing text).
+- **Proposed copy (DESIGN-GAP 18 comment in `usage-card.tsx`, `[human]` row 4.6):** tiles „Plan: okno 5 h” and „Plan: okno 7 dni”
+  (value `23 %`, `—` when unknown), details „odczyt sprzed 12 min · reset 21:50” (7 d: „· reset pt 21:50”), „nieaktualny
+  odczyt sprzed 3 h · reset …” (muted), „brak odczytu” (muted), the note „Odczyt pochodzi z ostatniego wywołania Claude przez
+  aplikację; użycie poza nią zmienia plan bez śladu tutaj.” and the week tile's „, koszt znany dla <known>” (only when
+  `known < summaries`).
 - Bound views: dashboard „Przegląd” (`src/app/page.tsx` → `src/app/dashboard/`), card id `usage`. Visual gate expected
   (dashboard, both themes, 1280/400) — the card changes. E2E: existing selectors of the card (`data-usage-source`,
   „Zużycie Claude”) must stay; a new E2E case is plausible through the fake `query` (`AI_DIGEST_CHAT_FAKE=1`), which

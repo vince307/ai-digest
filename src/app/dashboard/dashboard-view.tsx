@@ -7,6 +7,7 @@ import type { EngineStatusResult } from "../../core/status/dashboard";
 import { formatWarsaw, formatWarsawShortDay } from "../../core/status/format";
 import type { RunStatus } from "../../core/status/runs";
 import { SCHEDULE } from "../../core/status/schedule";
+import type { PlanStatus } from "../../core/status/plan";
 import type { UsageStatus } from "../../core/status/usage";
 import type { WireStatus } from "./manual-copy";
 import { QueueSentences } from "./queue-sentences";
@@ -94,6 +95,7 @@ export function DashboardView({
   engine,
   runs,
   usage,
+  plan,
   scheduled,
   next,
   manualRun,
@@ -101,6 +103,7 @@ export function DashboardView({
   engine: EngineStatusResult;
   runs: RunStatus;
   usage: UsageStatus;
+  plan: PlanStatus;
   scheduled: WireStatus["scheduled"];
   next: Date;
   manualRun: ReactNode;
@@ -144,7 +147,7 @@ export function DashboardView({
         <Card title="Ręczny przebieg">{manualRun}</Card>
       </div>
       <div className="mt-4">
-        <UsageCard usage={usage} />
+        <UsageCard usage={usage} plan={plan} />
       </div>
     </>
   );

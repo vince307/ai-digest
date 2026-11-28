@@ -8,6 +8,7 @@ import { readEngineStatus } from "../core/status/dashboard";
 import { formatWeekLabel } from "../core/status/format";
 import { readManualStatus } from "../core/manual/status";
 import { readRunStatus } from "../core/status/runs";
+import { readPlanStatus } from "../core/status/plan";
 import { readUsageStatus } from "../core/status/usage";
 import { nextDigestAt } from "../core/status/schedule";
 import { ManualRun } from "./dashboard/manual-run";
@@ -23,6 +24,7 @@ async function Dashboard() {
   const engine = readEngineStatus(process.env, now);
   const runs = readRunStatus(process.env, { now });
   const usage = readUsageStatus(process.env, now);
+  const plan = readPlanStatus(process.env, now);
   const manual = toWire(readManualStatus(process.env, now));
   const next = nextDigestAt(now);
 
@@ -31,6 +33,7 @@ async function Dashboard() {
       engine={engine}
       runs={runs}
       usage={usage}
+      plan={plan}
       scheduled={manual.scheduled}
       next={next}
       manualRun={<ManualRun initial={manual} />}

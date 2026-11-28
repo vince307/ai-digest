@@ -13,12 +13,22 @@ const ok: EngineStatus = {
   lastDigest: null,
 };
 
+const UNKNOWN_WINDOW = {
+  freshness: "unknown",
+  utilization: null,
+  resetsAt: null,
+  observedAt: null,
+  ageMs: null,
+  source: null,
+} as const;
+
 const render = (engine: EngineStatusResult) =>
   renderToStaticMarkup(
     createElement(DashboardView, {
       engine,
       runs: { state: "none" },
       usage: { state: "none" },
+      plan: { state: "none", windows: { five_hour: UNKNOWN_WINDOW, seven_day: UNKNOWN_WINDOW } },
       scheduled: null,
       next: new Date("2026-11-27T05:00:00Z"),
       manualRun: createElement("span", null, "manual-slot"),

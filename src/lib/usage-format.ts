@@ -40,3 +40,19 @@ export function plPlural(n: number, one: string, few: string, many: string): str
 
 /** „1 wywołanie”, „3 wywołania”, „5 wywołań”. */
 export const countCalls = (n: number): string => `${n} ${plPlural(n, "wywołanie", "wywołania", "wywołań")}`;
+
+/** `23 %` from a 0-1 utilization (rounded), or the dash for an unknown one. */
+export function formatPercent(utilization: number | null): string {
+  return utilization === null ? "—" : `${Math.round(utilization * 100)}${NBSP}%`;
+}
+
+/** `12 min`, `3 h`, `2 dni`: a coarse age of a reading; under a minute is `<1 min`. */
+export function formatAge(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return "<1 min";
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `${h} h`;
+  const d = Math.floor(h / 24);
+  return `${d} ${plPlural(d, "dzień", "dni", "dni")}`;
+}

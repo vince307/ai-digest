@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { PlanStatus, PlanWindowView } from "../../core/status/plan";
 import type { UsageStatus } from "../../core/status/usage";
 import { UsageCard } from "./usage-card";
 
@@ -19,7 +20,32 @@ const ok = (over: Partial<Extract<UsageStatus, { state: "ok" }>> = {}): UsageSta
   bySource: [{ source: "chat", totals: fig() }],
   ...over,
 });
-const render = (u: UsageStatus) => renderToStaticMarkup(createElement(UsageCard, { usage: u }));
+const unknownWin: PlanWindowView = {
+  freshness: "unknown",
+  utilization: null,
+  resetsAt: null,
+  observedAt: null,
+  ageMs: null,
+  source: null,
+};
+const win = (o: Partial<PlanWindowView>): PlanWindowView => ({
+  freshness: "fresh",
+  utilization: 0.234,
+  resetsAt: new Date("2026-11-27T20:50:00Z"),
+  observedAt: new Date("2026-11-27T19:00:00Z"),
+  ageMs: 12 * 60_000,
+  source: "chat",
+  ...o,
+});
+const noPlan: PlanStatus = { state: "none", windows: { five_hour: unknownWin, seven_day: unknownWin } };
+const render = (u: UsageStatus, plan: PlanStatus = noPlan) =>
+  renderToStaticMarkup(createElement(UsageCard, { usage: u, plan }));
+const tile = (html: string, window: string) =>
+  html.match(new RegExp(`<div data-plan-window="${window}"[^>]*>.*?</div></div>`))?.[0] ?? "";
+const planOk = (five: Partial<PlanWindowView>, seven: Partial<PlanWindowView> = {}): PlanStatus => ({
+  state: "ok",
+  windows: { five_hour: win(five), seven_day: win({ utilization: 0.17, ...seven }) },
+});
 
 describe("UsageCard", () => {
   it("shows today, last night, the week and the sources, with the not-a-bill note and the no-model sentence", () => {
@@ -63,5 +89,54 @@ describe("UsageCard", () => {
       expect(html).toContain("nie rachunek");
     }
     expect(render({ state: "unavailable" })).toContain("Niedostępne");
+  });
+
+  it("a fresh plan reading shows the rounded percent, its age and the Warsaw reset time (7 d with the weekday)", () => {
+    for (const html of [render(ok(), planOk({})), render({ state: "none" }, planOk({}))]) {
+      const five = tile(html, "five_hour");
+      expect(five).toContain('data-plan-freshness="fresh"');
+      expect(five).toContain("Plan: okno 5 h");
+      expect(five).toContain("23\u00a0%");
+      expect(five).toContain("odczyt sprzed 12 min · reset 21:50");
+      const seven = tile(html, "seven_day");
+      expect(seven).toContain("Plan: okno 7 dni");
+      expect(seven).toContain("17\u00a0%");
+      expect(seven).toContain("· reset pt 21:50");
+      expect(html).toContain("zmienia plan bez śladu tutaj");
+    }
+  });
+
+  it("a stale reading keeps the value, says so and is muted", () => {
+    const html = render(ok(), planOk({ freshness: "stale", ageMs: 3 * 3_600_000 }));
+    const five = tile(html, "five_hour");
+    expect(five).toContain('data-plan-freshness="stale"');
+    expect(five).toContain("23\u00a0%");
+    expect(five).toContain("nieaktualny odczyt sprzed 3 h · reset 21:50");
+    expect(five).toContain("text-text-muted");
+  });
+
+  it("an unknown reading is the dash and „brak odczytu” in the ok branch and in every placeholder branch", () => {
+    const htmls = [render(ok()), ...(["none", "busy", "unavailable"] as const).map((state) => render({ state }))];
+    for (const html of htmls) {
+      for (const w of ["five_hour", "seven_day"]) {
+        const t = tile(html, w);
+        expect(t).toContain(`data-plan-freshness="unknown"`);
+        expect(t).toContain("—");
+        expect(t).toContain("brak odczytu");
+      }
+    }
+  });
+
+  it("the week tile names the known-cost count only when it is lower than the summaries", () => {
+    const week = (known: number) => ({
+      label: "2026-W47",
+      digestCostUsd: 1.2,
+      summaries: 3,
+      items: 4,
+      known,
+      allAttempts: fig({ costUsd: 1.5 }),
+    });
+    expect(render(ok({ week: week(2) }))).toContain("3/4 streszczeń, koszt znany dla 2");
+    expect(render(ok({ week: week(3) }))).not.toContain("koszt znany dla");
   });
 });
