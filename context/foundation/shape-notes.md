@@ -1,11 +1,11 @@
 ---
-project: "AI Digest — faza 2 (aplikacja web)"
+project: "AI Digest — M-3 (otwarcie na ludzi z zewnątrz)"
 context_type: brownfield
-created: 2026-11-12
-updated: 2026-11-12
-product_type: [cli, web-app]   # CLI stays; web app added alongside
+created: 2026-11-28
+updated: 2026-11-28
+product_type: [cli, web-app]   # no change — existing CLI engine + portal
 target_scale:
-  users: small   # one user (owner); no change from phase 1
+  users: small   # owner + 8–10 invited guests + newsletter subscribers (change: from one user)
   qps: low
   data_volume: small
 timeline_budget:
@@ -17,179 +17,176 @@ checkpoint:
   phases_completed: [1, 2, 3, 4, 5, 6, 7]
   gray_areas_resolved:
     - topic: "context type"
-      decision: "brownfield; phase 1 engine (CLI, SQLite, cron/systemd on the VPS) is live; phase 2 adds a web app over the same engine and database"
-    - topic: "prior shape"
-      decision: "phase 1 shape notes archived to context/foundation/archive/shape-notes-2026-11-12-faza-1.md"
-  frs_drafted: 14
+      decision: "brownfield; engine + owner portal (M-1, M-2) live in production; prior shape notes archived to context/foundation/archive/shape-notes-2026-11-28-faza-2.md"
+    - topic: "what M-3 proves"
+      decision: "ready for people from outside: 8–10 guests use chat, subscribers get the digest; portal comfort fixes and two editions are part of it"
+    - topic: "guest chat on the owner's subscription"
+      decision: "owner 2026-11-28: „na tą chwilę działa to na mojej subskrypcji, nie jest to biznes ani sposób zarabiania, tylko testowanie aplikacji hobbistycznej”"
+    - topic: "newsletter"
+      decision: "a real subscriber list (sign-up, confirmation, unsubscribe), not only a notification"
+    - topic: "what a guest can do"
+      decision: "items list and item page, own chat threads, team summary (incl. send)"
+    - topic: "guest entry"
+      decision: "the owner invites a guest by e-mail address; the guest logs in with the same one-time link; the owner can disable a guest"
+    - topic: "subscribers vs guests"
+      decision: "two groups: a subscriber gets only the digest by mail; a guest is a tester with portal access (may also subscribe)"
+    - topic: "guest chat pool"
+      decision: "per-guest daily + weekly limit and a common fuse on the plan's usage windows; owner and the nightly engine keep a reserve; a week of measurement first"
+    - topic: "two editions"
+      decision: "Tuesday + Friday 05:00 Warsaw; subscribers get both"
+  frs_drafted: 16
   quality_check_status: accepted
 ---
 
-# Shape notes: AI Digest — faza 2
+# Shape notes: AI Digest — M-3
 
-Seed: `ai-digest-2-PLAN.md` § 8 (plan roboczy, nie decyzje).
+Seed: `context/ideas/m3-scope.md` (M3-01…06, owner's words 2026-11-26) and this session's answers (2026-11-28).
 
 ## Current System
 
-- Silnik CLI (TypeScript/Node, pnpm) uruchamiany w kontenerze na VPS z timerów systemd: dzienny przebieg (fetch → transcripts → summarise), piątkowy digest (build-digest → send), piątkowa kontrola i alert mailowy przy awarii.
-- Źródła: kanały YouTube i blogi z `sources.yaml`; streszczenia po polsku z werdyktem watch/skim/skip przez Claude Agent SDK na subskrypcji właściciela.
-- Dane: jedna baza SQLite (migracje 0001–0008: materiały, transkrypty, streszczenia, digesty, teksty wpisów, stan źródeł).
-- Wynik: tygodniowy digest Markdown wysyłany mailem do jednego adresu.
-- Użytkownik: jeden — właściciel. Cała obsługa (źródła, ustawienia, podgląd stanu, ręczne przebiegi) odbywa się z terminala: edycja pliku + PR + deploy, `ssh ad-ops`, journalctl, skrypty.
-- Szkielet Next.js istnieje w `src/app/`, nieużywany.
+- **Current system:** AI Digest — a CLI engine on the VPS (fetch, transcripts, summaries with a watch/skim/skip verdict, weekly digest built and mailed on Friday 05:00, daily and check timers with mail alarms) and the owner's portal under a public address (login by one-time link, dashboard „Przegląd”, items list and page, item chat, team summary, sources, settings, manual run, digest recipients, usage metering, a static landing for logged-out visitors). M-1 and M-2 closed.
+- **Users:** one — the owner. The digest goes to the owner's stored recipient list.
+- **Pain / gap:** the owner wants to open the project to 8–10 testers and to newsletter readers; today there is one user, one weekly mail that grows with the sources, a disabled newsletter box and a few portal views that are uncomfortable (dashboard source list leaves a gap, a success message never goes away, chat grows in a side column).
+- **Must preserve:** the scheduled digest goes out without the portal; the nightly summarise and the owner's chat never lose their plan reserve; existing items, summaries, digests survive; CLI and server entry keep working.
 
 ## Vision & Problem Statement
 
-Faza 1 udowodniła, że digest ma wartość; teraz opłaca się wygodna obsługa. Portal web nad tym samym silnikiem i tą samą bazą jest dużo przyjemniejszy w obsłudze niż terminal i daje drogę do otwarcia go później dla innych użytkowników.
+Delta: from a one-person tool to a small, invited audience. Today the owner alone reads the digest and talks to the assistant; to test the product with others it must (1) let invited guests read materials, chat and share without touching the owner's sources and settings, while their usage cannot eat the plan the nightly engine and the owner need, (2) let anyone subscribe to the digest from the landing, and (3) send the digest twice a week, because the Friday mail grows with every source (owner 2026-11-26: „z czasem piątkowy mail i tak urośnie … trzeba to podzielić na dwa”). The portal's rough edges found in daily use (M3-01, M3-02, M3-04) are fixed on the way, since guests will see the same views.
 
-Co dziś uwiera (słowa właściciela, 2026-11-12):
-- zmiana źródeł i ustawień wymaga edycji pliku, PR i deployu albo ssh;
-- nie widać, co się dzieje (stan przebiegów, błędy, co czeka) bez `ssh ad-ops runs` / journalctl;
-- nie da się pójść głębiej w materiał — trzeba ręcznie wklejać transkrypt do Claude;
-- dobry materiał trzeba ręcznie opisać i wysłać zespołowi.
-
-Najważniejsze w fazie 2 (właściciel wybrał cztery): czat „idź głębiej” na materiale, podsumowanie wysłane do zespołu, zarządzanie źródłami i ustawieniami, widok stanu przebiegów.
-
-Dlaczego teraz: najpierw musiał działać silnik.
+Owner on guest chat (2026-11-28): „na tą chwilę działa to na mojej subskrypcji, nie jest to biznes ani sposób zarabiania, tylko testowanie aplikacji hobbistycznej”.
 
 ## User & Persona
 
-- Główna persona: właściciel — jedyny użytkownik, który dziś czyta digest i obsługuje silnik z terminala.
-- Inni użytkownicy: nie w fazie 2. Faza 2 jest dla jednej osoby, ale bez decyzji zamykających drogę do kolejnych użytkowników; otwarcie dla innych to osobny etap.
+- **Owner** (primary, unchanged): runs the engine, invites guests, sees everything.
+- **Guest** (new): one of 8–10 invited testers; reads materials, chats about them, sends a team summary; never sees sources, settings, manual run, digest recipients or the run dashboard.
+- **Subscriber** (new): anyone who signed up on the landing; gets both digest editions by mail; no portal account.
 
 ## Access Control
 
-- Dziś: brak dostępu web; silnik obsługiwany przez ssh w sieci prywatnej.
-- Faza 2: portal pod publicznym adresem, wszystko za logowaniem (bez stron publicznych).
-- Jedno konto: logowanie linkiem z jednorazowym kodem wysłanym na adres właściciela (bez hasła do zgadnięcia); bez rejestracji. Zmienione z hasła w rundzie kontrargumentów (FR-001).
-- Bez ról: jeden użytkownik. Rozróżnienie ról dojdzie razem z otwarciem dla innych użytkowników (osobny etap).
+- Today: one owner, login by a one-time link to the server-set address; logged-out visitors see only the static landing.
+- Change: the owner invites a guest by e-mail address in the portal and can disable a guest; a guest logs in with the same one-time link and gets the guest role (items, own chat threads, team summary). Sources, settings, manual run, recipients and the run dashboard stay owner-only. Subscribers have no account; the landing gains public sign-up and „napisz w sprawie testów” forms without login.
 
 ## Success Criteria
 
 ### Primary
 
-Pierwszy przyrost (najmniejszy dowód, że portal działa i jest przyjemniejszy niż terminal):
-1. Właściciel loguje się do portalu.
-2. Widzi stan ostatnich przebiegów i źródeł.
-3. Przegląda materiały i otwiera ich streszczenia.
-
-Tylko odczyt; zastępuje `ssh ad-ops runs`. Kolejne przyrosty fazy 2: czat „idź głębiej”, podsumowanie dla zespołu, źródła i ustawienia.
+- For two weeks at least 3 invited guests use the chat, and neither the nightly engine nor the owner's chat ever hits the plan limit.
 
 ### Secondary
 
-- Przez tydzień normalnego użycia właściciel nie loguje się na serwer ani nie edytuje `sources.yaml` do codziennej obsługi.
+- A few people subscribe on the landing and get both editions for two weeks without the owner's work.
 
 ### Guardrails
 
-- Piątkowy digest nadal przychodzi sam; silnik biega z timerów bez serwera web.
-- Portal nie zjada limitu subskrypcji, od którego zależy nocne streszczanie.
-- Nikt obcy nie dostaje się do portalu (a przez niego do maila i subskrypcji).
-- Baza i jej dane przetrwają bez strat.
+- Every edition (Tue, Fri) goes out from the schedule without the portal; a missed edition raises the alarm as today.
+- A guest never sees sources, settings, runs, recipients or another person's threads.
+- A subscriber's or guest's address never reaches a log or another person's mail; unsubscribe always works.
+- The nightly engine and the owner's chat always keep a reserve: guests are paused before the owner.
 
 ## Timeline acknowledgment
 
-Acknowledged on 2026-11-12: 6-week delivery requires sustained dedication; user accepted.
+Acknowledged on 2026-11-28: 6-week change requires sustained dedication; user accepted. The roadmap orders slices so each works on its own.
 
 ## User Stories
 
-### US-01: Stan i materiały bez terminala
+### US-02: Gość rozmawia o materiale w swojej puli
+- **Given** właściciel zaprosił gościa adresem, a gość ma niewykorzystany limit dzienny i tygodniowy
+- **When** gość loguje się linkiem, otwiera materiał i zadaje pytanie
+- **Then** widzi odpowiedź na bieżąco pod materiałem, wątek jest tylko jego, a gdy jego limit albo wspólny bezpiecznik planu się wyczerpie, widzi powód i czas wznowienia, podczas gdy właściciel nadal rozmawia
 
-- **Given** właściciel jest zalogowany do portalu, a silnik wykonał przebiegi z timerów
-- **When** otwiera portal, a potem listę materiałów i jeden materiał
-- **Then** widzi wynik ostatnich przebiegów i stan źródeł, a dla materiału jego streszczenie z werdyktem, link do źródła i transkrypt — bez logowania na serwer
-
-Wcześniej: ten sam obraz wymagał `ssh ad-ops runs`, journalctl i czytania maila z digestem.
+### US-03: Odwiedzający zapisuje się na digest
+- **Given** odwiedzający jest na stronie startowej bez logowania
+- **When** wpisuje adres w polu newslettera i potwierdza zapis linkiem z maila
+- **Then** dostaje najbliższe wydanie (wtorek albo piątek) i każde kolejne, a link wypisu w każdym mailu kończy wysyłkę
 
 ## Functional Requirements
 
-### Dostęp
+### Wygoda portalu
+- FR-017: Właściciel widzi na „Przeglądzie” tylko źródła z problemem (albo „wszystkie działają”) i link do pełnej listy na „Źródłach”; sekcja nie rośnie z liczbą źródeł i nie zostawia pustego obszaru obok. Priority: must-have. Change: modified
+  > Socrates: Counter-argument considered: „pełna lista jest już w /sources”. Resolution: changed — „Przegląd” shows only sources with a problem plus a link (owner 2026-11-28).
+- FR-018: Użytkownik portalu widzi po akcji tylko wynik ostatniej akcji: nowa akcja od razu zastępuje stary komunikat, sukces znika po ok. 5 s i jest od razu ogłaszany czytnikowi ekranu, błąd zostaje; jedna zasada w całym portalu. Priority: must-have. Change: modified
+  > Socrates: Counter-argument considered: „znikający sukces można przegapić”. Resolution: kept with ~5 s and an immediate screen-reader announcement; errors stay.
+- FR-019: Użytkownik portalu rozmawia o materiale w oknie pod materiałem na całą szerokość; strona podąża za rosnącą odpowiedzią, dopóki użytkownik jest przy dole; transkrypt jest domyślnie zwinięty, a na górze strony jest skok „Rozmowa”. Priority: must-have. Change: modified
+  > Socrates: Counter-argument considered: „długi materiał odsuwa rozmowę”. Resolution: transcript collapsed by default plus a jump to the chat at the top.
 
-- FR-001: Właściciel może zalogować się linkiem z jednorazowym kodem wysłanym na jego adres; cały portal jest za logowaniem. Priority: must-have. Change: new
-  > Socrates: Kontrargument: „hasło pod publicznym adresem to cel ataków” (zgadnięte hasło = dostęp do SMTP i subskrypcji). Rozstrzygnięcie: model zmieniony z hasła na link z jednorazowym kodem na mail właściciela.
+### Dwa wydania
+- FR-020: Digest wychodzi sam we wtorek i w piątek o 05:00; każde wydanie zbiera pozycje od poprzedniego wydania, a alarm „nie wyszło” działa dla każdego wydania. Priority: must-have. Change: modified
+  > Socrates: Counter-argument considered: „dwa maile to dwa razy więcej spamu”. Resolution: kept — each edition is about half as long; one-link unsubscribe for those who find it too much; subscribers get both.
 
-### Stan i archiwum
+### Goście
+- FR-021: Właściciel może zaprosić gościa adresem e-mail, wyłączyć go i usunąć; zaproszenie wygasa po kilku dniach, gość aktywuje dostęp pierwszym linkiem, właściciel widzi, kto kiedy się logował, a linki logowania mają limit na osobę. Priority: must-have. Change: new
+  > Socrates: Counter-argument considered: „logowanie linkiem do obcych skrzynek” (a wrong address gives someone else access; more mail from the owner's SMTP). Resolution: invitation expires, activation by the first link, login log, per-person link limit.
+- FR-022: Gość może zalogować się linkiem, przeglądać materiały, rozmawiać o nich we własnych wątkach, a podsumowanie dla zespołu skopiować albo wysłać wyłącznie na własny adres. Priority: must-have. Change: new
+  > Socrates: Counter-argument considered: „wysyłka idzie z Twojego adresu”. Resolution: changed — a guest sends a summary only to their own address (and can copy it); no mail to strangers from the owner's mailbox.
+- FR-023: Właściciel widzi wykorzystanie planu (okna 5 h i 7 dni): ostatni znany odczyt z każdego wywołania i jego wiek; zbyt stary odczyt jest traktowany ostrożnie (goście wstrzymani, gdy nie wiadomo). Priority: must-have. Change: new
+  > Socrates: Counter-argument considered: „pomiar może być nieprecyzyjny” (read only at calls; owner's use elsewhere). Resolution: store the last reading with its age; an unknown or stale reading pauses guests.
+- FR-024: Czat gościa ma limit dzienny i tygodniowy na osobę; wszyscy goście są wstrzymywani, gdy wykorzystanie planu przekroczy próg, a właściciel i nocny silnik zachowują rezerwę; najpierw tydzień pomiaru z samym właścicielem, potem małe limity (np. 5 tur dziennie na gościa) ustawiane w portalu i podnoszone po danych. Priority: must-have. Change: new
+  > Socrates: Counter-argument considered: „progi wymyślone przed pomiarem”. Resolution: a measurement week first, cautious start, limits set in the portal.
 
-- FR-002: Właściciel może zobaczyć stan ostatnich przebiegów (dzienny, piątkowy, kontrola) z wynikiem i błędami oraz stan każdego źródła i to, co czeka na transkrypt lub streszczenie. Priority: must-have. Change: new
-  > Socrates: Kontrargument: „alert mailem już to mówi”. Rozstrzygnięcie: zostaje — alert mówi tylko o awarii, portal pokazuje, co się dzieje (ból „nie wiem, co się dzieje”).
-- FR-003: Właściciel może przeglądać i filtrować materiały (źródło, werdykt, tydzień, tekst) i otworzyć materiał: streszczenie, link do źródła, transkrypt. Priority: must-have. Change: new
-  > Socrates: Kontrargument: „digest w mailu wystarcza”. Rozstrzygnięcie: zostaje — strona materiału jest wejściem do czatu (FR-006) i podsumowania (FR-008).
-- FR-004: Właściciel może przeglądać archiwum digestów (tydzień, data wysyłki) i otworzyć podgląd digestu. Priority: nice-to-have. Change: new
-  > Socrates: Kontrargument: „archiwum jest w skrzynce”. Rozstrzygnięcie: obniżone do nice-to-have.
-- ~~FR-005~~ (usunięte z fazy 2): ponowna wysyłka / przekazanie digestu.
-  > Socrates: Kontrargument: „forward robię w Gmailu”. Rozstrzygnięcie: usunięte; forward w skrzynce, ponowna wysyłka tygodnia przez CLI `send <tydzień>` → Non-Goals.
-
-### Idź głębiej i podziel się
-
-- FR-006: Właściciel może rozmawiać z Claude o materiale (streszczenie i transkrypt w kontekście); wątki są zapisane i można do nich wrócić. Priority: must-have. Change: new
-  > Socrates: Kontrargument: „zjada limit subskrypcji” (od którego zależy nocne streszczanie). Rozstrzygnięcie: zostaje; dochodzi guardrail — czat nie może zablokować nocnego streszczania (mechanizm po PRD).
-- ~~FR-007~~ (usunięte z fazy 2): przywoływanie powiązanych materiałów z archiwum w rozmowie.
-  > Socrates: Kontrargument: „bez dobrego wyszukiwania przywoła śmieci”. Rozstrzygnięcie: usunięte; czat skupia się na jednym materiale → Non-Goals.
-- FR-008: Właściciel może jednym przyciskiem zamienić wątek w podsumowanie dla zespołu, przejrzeć i poprawić je, a potem wysłać mailem na wybrane adresy albo skopiować (Markdown / Slack). Priority: must-have. Change: new
-  > Socrates: Kontrargument: „maile z mojego SMTP do innych” (spam, niemile widziane). Rozstrzygnięcie: wysyłka mailem zostaje, a podsumowanie da się też skopiować, żeby nie zależeć od SMTP.
-- FR-009: Właściciel może przeglądać wysłane podsumowania, wysłać je ponownie i skopiować jako Markdown lub do Slacka. Priority: nice-to-have. Change: new
-  > Socrates: Kontrargument: „wysłane i tak są w skrzynce”. Rozstrzygnięcie: obniżone do nice-to-have; kopiowanie zostaje w FR-008.
-
-### Obsługa
-
-- FR-010: Właściciel może dodać i usunąć źródło (kanał lub blog) formularzem, ze sprawdzeniem źródła przy dodaniu; następny przebieg silnika go używa. Priority: must-have. Change: modified
-  > Socrates: Kontrargument: „dwa źródła prawdy” (portal vs plik w repo). Rozstrzygnięcie: po przejściu portal jest jedynym źródłem prawdy o źródłach (obok CLI na serwerze); plik w repo przestaje być konfiguracją produkcji, a deploy nigdy nie nadpisuje źródeł.
-- FR-011: Właściciel może zmienić filtry (długość, wiek), prompty streszczania i model; nowy prompt można przed zapisem podejrzeć na wybranym materiale, a poprzednią wersję przywrócić. Priority: must-have. Change: modified
-  > Socrates: Kontrargument: „zły prompt psuje cały tydzień”. Rozstrzygnięcie: zostaje, z podglądem na materiale i cofnięciem do poprzedniej wersji.
-- FR-012: Właściciel może uruchomić pobranie lub budowę digestu z portalu i zobaczyć log; ręczny przebieg nigdy nie biegnie równolegle z przebiegiem z timera (czeka albo odmawia, a portal mówi dlaczego). Priority: must-have. Change: new
-  > Socrates: Kontrargument: „kolizja z przebiegiem z timera”. Rozstrzygnięcie: zostaje; nigdy równolegle.
-- FR-013: Właściciel może ustawić adres(y) docelowe digestu i wysłać mail testowy; adres, na który idzie link logowania, ustawia się wyłącznie na serwerze, nie w portalu. Priority: must-have. Change: modified
-  > Socrates: Kontrargument: „logowanie zależy od tego adresu” (błędna zmiana wycina z portalu). Rozstrzygnięcie: adres logowania poza portalem.
+### Strona startowa i lista
+- FR-025: Odwiedzający może zapisać się na digest z potwierdzeniem mailem i wypisać się jednym linkiem; subskrybent dostaje oba wydania; lista ma sufit (np. 50 osób), wysyłka do niej idzie po digeście właściciela z przerwami, a błąd wysyłki do listy nigdy nie blokuje maila właściciela ani alarmów. Priority: must-have. Change: new
+  > Socrates: Counter-argument considered: „wysyłka do wielu z Twojego SMTP” (mailbox limits could block the digest and alarms). Resolution: list cap, a separate send track after the owner's digest; a dedicated mailing provider later.
+- FR-026: Odwiedzający może wysłać zgłoszenie „chcę testować”; trafia ono na hello@ariom.cloud w stałym szablonie; formularz ma ochronę przed botami i limit zgłoszeń na godzinę, wspólny mechanizm z zapisem na newsletter. Priority: must-have. Change: new
+  > Socrates: Counter-argument considered: „publiczny formularz = spam”. Resolution: hidden bot field, hourly limit, fixed template; same mechanism as the sign-up.
+- FR-027: Stopka strony startowej mówi „ARIOM / 2026”. Priority: must-have. Change: modified
+  > Socrates: Counter-argument considered: „za małe na M-3”. Resolution: done right away as a separate small fix before M-3; the PRD records it as done.
+- FR-028: Właściciel widzi liczbę potwierdzonych i oczekujących subskrybentów i usuwa konkretny adres, wpisując go (na prośbę osoby); portal nie pokazuje listy adresów. Priority: must-have. Change: new
+  > Socrates: Counter-argument considered: „pokazywanie adresów w portalu”. Resolution: changed — counts plus removal by a typed address; no address list on screen.
 
 ### Zachowane
-
-- FR-014: Piątkowy digest jest budowany i wysyłany sam z timerów, bez serwera web; ustawienia zmienione w portalu silnik czyta przy każdym przebiegu, także gdy portal nie działa. Priority: must-have. Change: preserved
-  > Socrates: Kontrargument: „ustawienia z portalu muszą dotrzeć do silnika”. Rozstrzygnięcie: silnik czyta ustawienia bez udziału portalu.
-- FR-015: Wszystkie komendy CLI i `ssh ad-ops` działają równolegle z portalem; portal wywołuje te same operacje silnika co CLI (jedna ścieżka, dwa wejścia), a CLI zostaje wejściem awaryjnym. Priority: must-have. Change: preserved
-  > Socrates: Kontrargument: „dwa wejścia = utrzymanie dwóch ścieżek”. Rozstrzygnięcie: portal używa tych samych operacji, nie ich kopii.
+- FR-014: Digest (teraz każde wydanie) jest budowany i wysyłany z harmonogramu bez portalu. Priority: must-have. Change: preserved
+  > Socrates: No counter-argument; it stands as written.
+- FR-015: Komendy wiersza poleceń i wejście na serwer działają równolegle z portalem i wywołują te same operacje. Priority: must-have. Change: preserved
+  > Socrates: No counter-argument; it stands as written.
 - FR-016: Istniejące materiały, streszczenia i digesty przetrwają każdą zmianę bazy. Priority: must-have. Change: preserved
-  > Socrates: Kontrargument: „bez kopii zapasowej to tylko obietnica”. Rozstrzygnięcie: zostaje; dochodzi wymaganie regularnej kopii poza serwerem ze sprawdzonym odtworzeniem, zanim portal zacznie zapisywać wątki i podsumowania (NFR).
+  > Socrates: Counter-argument considered: „dwa wydania zmieniają tożsamość tygodnia” (a migration; a rollback must still read the database). Resolution: kept; the risk is named in Constraints.
+- FR-029: Wszystkie dotychczasowe funkcje właściciela (pulpit, źródła, ustawienia, ręczny przebieg, adresy, czat, podsumowanie) działają jak dziś. Priority: must-have. Change: preserved
+  > Socrates: Counter-argument considered: „role zmieniają każdą stronę”. Resolution: kept; the owner's „as today” is checked on every view the roles touch.
 
 ## Business Logic
 
-Przebiegi silnika mają pierwszeństwo przed portalem: rozmowa i ręczne przebiegi ustępują przebiegom z harmonogramu i nigdy nie wyczerpują limitu modelu potrzebnego nocnemu streszczaniu.
+A guest's chat turn is allowed only while the guest's own daily and weekly allowance and the common plan fuse all permit it, so that the nightly engine and the owner always keep a reserve.
 
-Istniejąca reguła zostaje bez zmian: każdy materiał dostaje ocenę watch/skim/skip i trafia do dokładnie jednego tygodniowego digestu. Faza 2 dokłada regułę pierwszeństwa: gdy przebieg z harmonogramu biegnie, ręczny przebieg czeka albo odmawia z widocznym powodem (FR-012); gdy limit modelu jest bliski wyczerpania, rozmowa jest wstrzymywana przed nocnym streszczaniem, nie odwrotnie (FR-006). Właściciel widzi w portalu, dlaczego akcja nie ruszyła.
+Inputs the owner and the guest can see: the guest's own daily and weekly allowance (set by the owner in the portal; cautious start after a measurement week), the latest known reading of the plan's 5-hour and 7-day usage windows with its age, and the fuse threshold. A stale or unknown reading counts as „not allowed” for guests. The owner's own chat keeps today's pool rules; the nightly engine is never limited by guests.
+
+What the guest meets: a turn that is not allowed ends with a visible reason and the time it resumes; the guest sees their own counter (daily, weekly, resume time), never the owner's use or the plan.
+
+Modified existing rule (FR-020): „since the previous digest” becomes „since the previous edition”: each edition (Tuesday, Friday) holds the items gathered since the previous edition, and every item reaches exactly one edition.
 
 ## Non-Functional Requirements
 
-- Bez zalogowania portal nie ujawnia żadnej treści ani stanu; link logowania jest jednorazowy i krótko ważny; próby zgadywania nie dają dostępu.
-- Strony stanu i materiałów otwierają się w odczuwalnie natychmiast (cel: poniżej 1 s dla właściciela); odpowiedź w rozmowie pojawia się na bieżąco, nie dopiero po całości.
-- Odczyt (stan, materiały, rozmowa) jest wygodny na telefonie.
-- Baza ma regularną kopię poza serwerem, a odtworzenie z kopii jest sprawdzone, zanim portal zacznie zapisywać wątki i podsumowania.
+- Privacy: an outside address (subscriber, guest) never appears in a log line or in another person's mail; the sign-up form says why the address is kept and how to remove it.
+- Retention: an unconfirmed sign-up is gone after 7 days; an unsubscribed address is removed at once; a disabled guest is removed on the owner's request; a removed address leaves the home backups within their 30-day rotation.
+- Unsubscribe works from every list mail with one link, without login.
+- Delivery: an edition mail to the owner's list and the alarms are never delayed or blocked by the subscriber send.
+- Plan reserve: guests are paused before the plan reaches the point where the nightly summarise or the owner's chat would be refused.
 
 ## Constraints & Preserved Behavior
 
-- Piątkowy digest i dzienne przebiegi działają z harmonogramu bez portalu (FR-014); komendy CLI i wejście operacyjne działają równolegle (FR-015); istniejące dane przetrwają (FR-016).
-- Serwer jest współdzielony z innym projektem właściciela: portal nie zabiera mu pamięci, CPU, portów ani nie dotyka jego konfiguracji.
-- Rozmowa działa na tej samej subskrypcji modelu co silnik, nigdy na płatnym kluczu API.
-- Portal wdraża się tą samą automatyczną drogą i za tą samą bramką jakości co silnik, bez ręcznych kroków przy każdym wdrożeniu.
-- Zmiany bazy tylko do przodu: nie psują działającego silnika ani starszej wersji przy wycofaniu wdrożenia.
-- Alerty o awariach nie zostały wskazane jako zachowanie chronione (właściciel pominął je w „czego nie wolno zepsuć”) — do potwierdzenia w PRD.
+- Database changes are forward-only and tolerated by the previous image (rollback safety); the edition identity change (today the ISO week is the digest key) is the main migration risk (FR-016).
+- The scheduled run keeps priority over the portal; chat never runs while a scheduled run is active (today's rule, now for guests too).
+- One SMTP mailbox serves the digest, alarms, login links, test mail and now the list; the list send is capped and runs after the owner's edition.
+- Timers, secrets, Caddy and the home backup device stay the owner's steps; a new Tuesday timer is enabled by the owner.
+- The CLI keeps every command and stays the emergency entry (FR-015); the portal calls the same engine operations.
+- Subscriber and guest addresses enter the home backup like the rest of the database (owner 2026-11-28).
+- Deploys avoid the scheduled windows (today Friday 05:00–09:15; with two editions also Tuesday).
 
 ## Non-Goals
 
-- Inni użytkownicy i role: brak kont dla zespołu, publicznych stron podsumowań i subskrypcji digestu przez innych — osobny etap po fazie 2.
-- Aplikacja mobilna i analityka: tylko przeglądarka (także na telefonie); bez statystyk użycia.
+- Payments and billing — no paid accounts, plans or invoices; this is a hobby test (owner 2026-11-28).
+- Guests changing sources or settings — one set of sources, prompts and model for everyone; guests never add a source or change a prompt or the model.
+- A dedicated mailing provider — the list goes through the owner's SMTP with a cap; a provider only when the list grows.
+- Guest self-registration — nobody gets an account without the owner's invitation; „chcę testować” is only a mail to the owner.
 
 ## Open Questions
 
-1. Alerty mailowe o awariach nie zostały wskazane jako zachowanie chronione (FR-014–FR-016 ich nie obejmują). Czy faza 2 może je zmienić, czy mają zostać bez zmian? — TBD by owner. Block: no.
-2. FR-005 i FR-007 zostały usunięte w rundzie kontrargumentów, ale właściciel nie wpisał ich do Non-Goals. Czy mogą wrócić w fazie 2 jako nice-to-have? — TBD by owner. Block: no.
-
-## Forward: tech-stack
-
-- Plan § 8.1 (wybory robocze właściciela, do potwierdzenia w kroku wyboru stosu): Next.js App Router + TypeScript w tym samym repo (`src/app/`), Tailwind + shadcn/ui, streaming rozmowy przez SSE, ta sama baza SQLite i ten sam Claude Agent SDK na subskrypcji (`CLAUDE_CODE_OAUTH_TOKEN`, nigdy `ANTHROPIC_API_KEY`).
-- Plan § 8.1 zakładał hasło + iron-session — zastąpione decyzją FR-001 (link z jednorazowym kodem na mail właściciela).
-- Plan § 8.1 zakładał pm2 + Nginx + certbot; dziś silnik biegnie w kontenerze z obrazu GHCR i timerów systemd — sposób uruchomienia portalu do ustalenia.
-- `designs/` (read-only) zawiera projekt UI od designera dla fazy 2.
+1. **Other M-2 parked items** (digest archive FR-004, mobile app and analytics, a shorter „Pomiń” format, subscriber-chosen frequency) were offered as non-goals and not chosen; are they in M-3, still parked, or dropped? — Owner: właściciel. Block: no.
+2. **Plan fuse threshold and the reserve** (e.g. pause guests at 60% of the 5-hour or 70% of the 7-day window) are set after the measurement week. — Owner: właściciel. Block: no (FR-024 starts with cautious limits).
+3. **Edition identity** (e.g. `2026-W49a/b` or a date), mail subject per edition and what the Tuesday edition holds over a weekend — decided at planning. — Owner: właściciel + plan. Block: no.
+4. **Subscriber list cap** (proposed 50) and the pause between list mails — Owner: właściciel. Block: no.
+5. **Subscription terms for guest chat** were not checked; the owner's position: hobby testing on the personal subscription, not a business (2026-11-28). — Owner: właściciel. Block: no.
 
 ## Forward: technical-roadmap
 
-- Pierwszy przyrost: logowanie + stan przebiegów i źródeł + lista i strona materiału (tylko odczyt). Stan przebiegów wymaga, by silnik zapisywał przebiegi tam, gdzie portal je czyta (dziś są tylko w journalu).
-- Kolejność z planu § 8.6 jako punkt wyjścia: szkielet + logowanie + dashboard → materiały → czat → podsumowanie dla zespołu → ustawienia i „uruchom teraz” → wdrożenie (TLS, kopia bazy).
-- Przejście źródeł z `sources.yaml` w repo do portalu (FR-010) wymaga jednorazowej migracji i zmiany, skąd silnik czyta konfigurację; deploy nie może nadpisać źródeł.
-- Kopia bazy (NFR) przed pierwszym zapisem portalu.
+- Order suggested by the owner's answers: the footer fix first (outside M-3), then portal comfort (FR-017–FR-019) and two editions (FR-020), plan measurement (FR-023) a week before guest limits (FR-024), guests (FR-021, FR-022), then the public forms and the list (FR-025, FR-026, FR-028).
+- Seed details and data (usage per turn, publication days, current code pointers) in `context/ideas/m3-scope.md`.
