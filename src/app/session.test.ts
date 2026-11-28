@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("../core/portal/login", () => ({ sessionRole: vi.fn() }));
 
 import { sessionRole } from "../core/portal/login";
-import { readSessionCookie, requireOwner, requireReader, routeSession } from "./session";
+import { readSessionCookie, requireOwner, requireReader, routeSession, shellRole } from "./session";
 
 const role = vi.mocked(sessionRole);
 
@@ -91,5 +91,20 @@ describe("readSessionCookie", () => {
   it("is the owner cookie only", async () => {
     jar.set("ai_digest_guest", "g");
     expect(await readSessionCookie()).toEqual({ name: "ai_digest_session", value: "", secure: false });
+  });
+});
+
+describe("shellRole (the nav of a 404 screen)", () => {
+  it("answers the session's role, and the reader set for a visitor or a fault", async () => {
+    role.mockReturnValue("owner");
+    expect(await shellRole()).toBe("owner");
+    role.mockReturnValue("guest");
+    expect(await shellRole()).toBe("guest");
+    role.mockReturnValue(null);
+    expect(await shellRole()).toBe("guest");
+    role.mockImplementation(() => {
+      throw new Error("boom");
+    });
+    expect(await shellRole()).toBe("guest");
   });
 });

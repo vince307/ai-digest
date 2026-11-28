@@ -30,3 +30,13 @@ describe("ItemBody states", () => {
     expect(html).not.toContain("Stan jest niedostępny");
   });
 });
+
+describe("ItemBody without a chat (a guest)", () => {
+  it("renders the detail and no chat column", () => {
+    const html = renderToStaticMarkup(
+      createElement(ItemBody, { state: "ok", detail: createElement("i", null, "detail-slot"), chat: null }),
+    );
+    expect(html).toContain("detail-slot");
+    expect(html).not.toContain("wide:max-w-chat");
+  });
+});

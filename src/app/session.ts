@@ -48,6 +48,18 @@ export async function requireReader(): Promise<Session> {
   return session;
 }
 
+/**
+ * The role for a screen that renders without a guard of its own (the 404 pages): the session's role, and the reader set
+ * (`guest`) for anyone else or on any fault, so the nav of a not-found screen never offers an owner link to a stranger.
+ */
+export async function shellRole(): Promise<Role> {
+  try {
+    return (await currentSession())?.role ?? "guest";
+  } catch {
+    return "guest";
+  }
+}
+
 /** The route twin: the session, or the `Response` to return (401 without a session, 403 for a guest on an owner route). */
 export async function routeSession(required: "owner" | "reader"): Promise<Session | Response> {
   const session = await currentSession();

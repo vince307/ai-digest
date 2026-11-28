@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, EmptyState } from "@/components/reading-desk/primitives";
+import { shellRole } from "../session";
 
 /**
  * The not-found screen of the item route. DESIGN-GAP 7: the kit has no 404 copy; „Nie ma takiego materiału” and
@@ -8,11 +9,12 @@ import { Card, EmptyState } from "@/components/reading-desk/primitives";
  * vanished after the proxy's check; status 200 under Cache Components) and by the root `not-found.tsx` when the proxy
  * rewrote to a path no route matches (status 404).
  */
-export function ItemNotFound() {
+export async function ItemNotFound() {
+  const role = await shellRole();
   return (
     <>
       <meta name="robots" content="noindex" />
-      <AppShell active="/items">
+      <AppShell active="/items" role={role}>
         <Card>
           <EmptyState
             title="Nie ma takiego materiału"

@@ -97,7 +97,7 @@ export default function SharePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return (
-    <AppShell active="/items">
+    <AppShell active="/items" role="owner">
       <Suspense
         fallback={
           <Card>

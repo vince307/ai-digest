@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/logout";
 import { AlignLeftIcon, LayoutGridIcon, ListIcon, LogOutIcon, SlidersIcon } from "./icons";
-import { NAV_LINKS, type NavLink } from "./nav";
+import { navLinks, type NavLink, type NavRole } from "./nav";
 import { ThemeToggle } from "./theme-toggle";
 import { BrandMark } from "./brand-mark";
 
@@ -20,7 +20,18 @@ const LINK_ICON: Record<NavLink["href"], (p: { className?: string }) => ReactNod
   "/settings": SlidersIcon,
 };
 
-export function AppShell({ active, children }: { active?: NavLink["href"]; children: ReactNode }) {
+// `role` is required: every page passes the role its own session guard decided, so the nav never has to be guessed or
+// streamed (guest-access plan-review F5). `null` is only for the Suspense fallback of a reader page, whose role is not
+// known until its guard has run: the shell (skip link, brand, theme switch, „Wyloguj”) without links, never a guessed set.
+export function AppShell({
+  active,
+  role,
+  children,
+}: {
+  active?: NavLink["href"];
+  role: NavRole | null;
+  children: ReactNode;
+}) {
   return (
     <div className="min-h-screen nav:flex">
       <a
@@ -47,7 +58,7 @@ export function AppShell({ active, children }: { active?: NavLink["href"]; child
             <span className="hidden px-3 pb-3 font-mono text-xs tracking-widest whitespace-nowrap text-text-muted nav:block">
               TWOJA PRZESTRZEŃ
             </span>
-            {NAV_LINKS.map((link) => {
+            {(role === null ? [] : navLinks(role)).map((link) => {
               const Icon = LINK_ICON[link.href];
               const current = active === link.href;
               return (

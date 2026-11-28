@@ -1,21 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { set, redirect, confirm } = vi.hoisted(() => ({
+const { set, redirect, confirm, requestOwner, requestGuest, after } = vi.hoisted(() => ({
   set: vi.fn(),
   redirect: vi.fn((to: string) => {
     throw new Error(`REDIRECT ${to}`);
   }),
   confirm: vi.fn(),
+  requestOwner: vi.fn(async () => "sent"),
+  requestGuest: vi.fn(async () => ({ result: "sent", role: "guest" })),
+  after: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ set }) }));
 vi.mock("next/navigation", () => ({ redirect }));
+vi.mock("next/server", () => ({ after }));
 vi.mock("../../core/portal/login", async (orig) => ({
   ...(await orig<typeof import("../../core/portal/login")>()),
   confirmLoginLink: confirm,
+  requestLoginLink: requestOwner,
+  requestLinkForAddress: requestGuest,
 }));
 
-import { confirmLogin } from "./actions";
+import { confirmLogin, requestLink } from "./actions";
 
 const form = (entries: Record<string, string>) => {
   const f = new FormData();
@@ -29,7 +35,7 @@ beforeEach(() => {
   vi.stubEnv("PORTAL_PUBLIC_URL", "https://portal.example.test");
 });
 
-describe("confirmLogin (phase 3: the guest cookie is Phase 5)", () => {
+describe("confirmLogin", () => {
   it("an owner confirm sets the owner cookie exactly as before and redirects to next", async () => {
     confirm.mockReturnValue({ ok: true, role: "owner", sessionToken: "OWNERTOK", maxAgeSeconds: 2592000 });
     await expect(confirmLogin(null, form({ token: "t", next: "/items" }))).rejects.toThrow("REDIRECT /items");
@@ -42,16 +48,55 @@ describe("confirmLogin (phase 3: the guest cookie is Phase 5)", () => {
     });
   });
 
-  it("a guest confirm answers invalid, sets no cookie and never puts the guest token in the owner cookie", async () => {
+  it("a guest confirm sets the guest cookie with today's attributes, never the owner cookie, and redirects", async () => {
     confirm.mockReturnValue({ ok: true, role: "guest", sessionToken: "GUESTTOK", maxAgeSeconds: 2592000 });
-    await expect(confirmLogin(null, form({ token: "t" }))).resolves.toEqual({ reason: "invalid" });
-    expect(set).not.toHaveBeenCalled();
-    expect(redirect).not.toHaveBeenCalled();
+    await expect(confirmLogin(null, form({ token: "t", next: "/items" }))).rejects.toThrow("REDIRECT /items");
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(set).toHaveBeenCalledWith("__Host-ai_digest_guest", "GUESTTOK", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+      path: "/",
+      maxAge: 2592000,
+    });
   });
 
   it("a failed confirm passes its reason through", async () => {
     confirm.mockReturnValue({ ok: false, reason: "busy" });
     await expect(confirmLogin(null, form({ token: "t" }))).resolves.toEqual({ reason: "busy" });
     expect(set).not.toHaveBeenCalled();
+  });
+});
+
+describe("requestLink: the owner door and the guest door", () => {
+  it.each([
+    ["an absent field", {}],
+    ["an empty field", { address: "" }],
+    ["a whitespace-only field", { address: "   \t " }],
+  ])("%s calls today's requestLoginLink once and returns its result", async (_n, extra) => {
+    requestOwner.mockResolvedValueOnce("throttled");
+    await expect(requestLink(null, form({ next: "/items", ...extra }))).resolves.toEqual({ result: "throttled" });
+    expect(requestOwner).toHaveBeenCalledTimes(1);
+    expect(requestOwner).toHaveBeenCalledWith(process.env, { next: "/items" });
+    expect(requestGuest).not.toHaveBeenCalled();
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it("a typed address answers sent at once and schedules the work in after() without awaiting it", async () => {
+    let finish!: () => void;
+    requestGuest.mockImplementationOnce(
+      () => new Promise((r) => (finish = () => r({ result: "sent", role: "guest" }))),
+    );
+    await expect(requestLink(null, form({ next: "/items", address: " Guest@Example.test " }))).resolves.toEqual({
+      result: "sent",
+    });
+    expect(requestOwner).not.toHaveBeenCalled();
+    expect(after).toHaveBeenCalledTimes(1);
+    expect(requestGuest).not.toHaveBeenCalled(); // runs only when after() runs the callback
+    const work = after.mock.calls[0]![0] as () => Promise<unknown>;
+    const running = work();
+    expect(requestGuest).toHaveBeenCalledWith(process.env, { next: "/items", address: " Guest@Example.test " });
+    finish();
+    await running;
   });
 });

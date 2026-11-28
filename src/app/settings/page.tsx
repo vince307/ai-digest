@@ -17,7 +17,7 @@ async function Settings() {
 
 export default function SettingsPage() {
   return (
-    <AppShell active="/settings">
+    <AppShell active="/settings" role="owner">
       <div className="mb-6">
         <p className="font-mono text-small tracking-wide text-accent uppercase">Dopasuj do swojego workflow</p>
         <h1 className="mt-1 font-display text-h1">{PAGE_TITLE}</h1>

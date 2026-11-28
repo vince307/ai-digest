@@ -49,7 +49,7 @@ async function WeekLabel() {
 
 export default function Home() {
   return (
-    <AppShell active="/">
+    <AppShell active="/" role="owner">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <p className="font-mono text-small tracking-wide text-accent uppercase">

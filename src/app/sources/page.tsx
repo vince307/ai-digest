@@ -16,7 +16,7 @@ async function Sources() {
 
 export default function SourcesPage() {
   return (
-    <AppShell active="/sources">
+    <AppShell active="/sources" role="owner">
       <div className="mb-6">
         <p className="font-mono text-small tracking-wide text-accent uppercase">Twój wybór, twój digest</p>
         <h1 className="mt-1 font-display text-h1">Źródła</h1>
