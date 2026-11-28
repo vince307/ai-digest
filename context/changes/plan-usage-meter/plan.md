@@ -649,11 +649,11 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Automated
 
-- [ ] 1.1 plan.test.ts (db): absent/none, lazy create, idempotent 0001, too-new reader, latest per window, prune, CHECKs
-- [ ] 1.2 usage/plan.test.ts: recorded fixture, top-level fallback, ignored keys, invalid values, units, classification bounds
-- [ ] 1.3 status/plan.test.ts: ok with one window unknown; none/busy/unavailable never throw
-- [ ] 1.4 Deliberate breaks (unifiedWindows branch, stale bound, reader opener) red then restored, meta-check recorded
-- [ ] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 1.1 plan.test.ts (db): absent/none, lazy create, idempotent 0001, too-new reader, latest per window, prune, CHECKs
+- [x] 1.2 usage/plan.test.ts: recorded fixture, top-level fallback, ignored keys, invalid values, units, classification bounds
+- [x] 1.3 status/plan.test.ts: ok with one window unknown; none/busy/unavailable never throw
+- [x] 1.4 Deliberate breaks (unifiedWindows branch, stale bound, reader opener) red then restored, meta-check recorded
+- [x] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
 
