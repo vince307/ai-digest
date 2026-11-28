@@ -663,12 +663,12 @@ proof is the orchestrator's gate after Phase 1.
 
 #### Automated
 
-- [ ] 2.1 summarise/agent.test.ts: onPlan with two readings, none without windows, throwing onPlan leaves the outcome
-- [ ] 2.2 run-summarise.test.ts: plan=2 / plan=0 / plan=record_failed, sources stored, two closing-line EREs match the new lines
-- [ ] 2.3 run-usage.test.ts: plan lines after source lines and after usage: none, store rows, known= on the week line
-- [ ] 2.4 Deliberate breaks (onPlan call, plan= placement, usage: none early return) red then restored, meta-check recorded
-- [ ] 2.5 Wrapper and deploy/ops unchanged
-- [ ] 2.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 2.1 summarise/agent.test.ts: onPlan with two readings, none without windows, throwing onPlan leaves the outcome — 0cbef4b
+- [x] 2.2 run-summarise.test.ts: plan=2 / plan=0 / plan=record_failed, sources stored, two closing-line EREs match the new lines — 0cbef4b
+- [x] 2.3 run-usage.test.ts: plan lines after source lines and after usage: none, store rows, known= on the week line — 0cbef4b
+- [x] 2.4 Deliberate breaks (onPlan call, plan= placement, usage: none early return) red then restored, meta-check recorded — 0cbef4b
+- [x] 2.5 Wrapper and deploy/ops unchanged — 0cbef4b
+- [x] 2.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 0cbef4b
 
 ### Phase 3: Portal capture, the E2E fake event and the ops word
 
