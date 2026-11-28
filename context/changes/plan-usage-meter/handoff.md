@@ -1,6 +1,6 @@
 # Handoff — `plan-usage-meter` (slice S-01)
 
-Written by the visual gate step of run `2026-11-28-m3`. Row 4.7 is captured and ticked, `VISUAL: PASS`, no fix commit; the slice is ready for `/10x-archive` and the ship step.
+Written by the visual gate step of run `2026-11-28-m3`, final pre-merge state written by the archive + ship step (2026-11-28): archived to `context/archive/2026-11-28-plan-usage-meter/`, roadmap S-01 `done`, then pushed and shipped.
 The next agent must not change any existing card selector or text (`usage.spec.ts` UM-E4, `run-and-source-status.spec.ts`, `plan-reading.spec.ts` `data-plan-window` / `data-plan-freshness`); the remaining open rows are CI-at-ship and the owner's.
 
 ## 1. State
@@ -9,8 +9,8 @@ The next agent must not change any existing card selector or text (`usage.spec.t
 |---|---|
 | Branch | `feat/plan-usage-meter`, cut from `main` at `1eecf49` |
 | Commits | phases `cc55698`, `0cbef4b`, `4920abc`, `c4388f2`, `64ad644`; review fix `a0541e8`; review docs `b434727`; plus this step's `docs(plan-usage-meter): bramka wizualna` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-28-m3/run-log.md |
+| `change.md` status | `archived` |
 | `## Progress` rows remaining | 6 open (`grep -c '^- \[ \]' plan.md`): 1.6, 3.8, 5.4 `[reviewer] (CI at ship)`; 4.6, 5.5, 5.6 `[human]` |
 | Working tree | clean after the commit |
 
@@ -41,7 +41,7 @@ The next agent must not change any existing card selector or text (`usage.spec.t
 
 ## 4. Next command
 
-`/10x-archive plan-usage-meter` then ship
+none — shipped
 
 ## 5. Open
 
@@ -58,3 +58,4 @@ The next agent must not change any existing card selector or text (`usage.spec.t
 2. **Own SMTP sink on 3103 for the login link** (the E2E sink port, test-only) and the portal env copied from `playwright.config.ts`; no Playwright run. Would change: a port conflict on 3103.
 3. **No fix for the „Dziś” tile wrap**: it predates the slice (usage-metering) and does not touch the plan tiles; recorded as follow-up #11. Would change: the owner calling it a defect of this card.
 4. **Local gate not re-run**: the step changed no code. Would change: a fix commit.
+5. **Archive despite 6 open Progress rows (3 automated, 3 manual)** (archive + ship step): the three `[reviewer] (CI at ship)` rows 1.6, 3.8, 5.4 are ticked by the ship step from the `ci-local` logs, and the `[human]` rows 4.6, 5.5, 5.6 are the owner's post-run checklist (Step 6), not a blocker (`RUN_HUMAN_CHECKPOINTS=end`). Row 4.7 carries no SHA suffix (its proof is `reviews/visual-review.md`, docs commit). SHA-repoint offer declined; Progress unchanged. Would change: a `[reviewer]` row disproved by its CI log (→ BLOCKED).
