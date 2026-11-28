@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  // The portal imports src/core, which reads its SQL migrations by path at run time: name the six tracks and the chat prompt so the
+  // The portal imports src/core, which reads its SQL migrations by path at run time: name every track and the prompts so the
   // standalone trace carries them without tracing the whole project.
   outputFileTracingIncludes: {
     "/*": ["src/core/db/migrations/*.sql", "src/core/db/portal-migrations/*.sql", "src/core/db/runs-migrations/*.sql", "src/core/db/chat-migrations/*.sql", "src/core/db/share-migrations/*.sql", "src/core/db/settings-migrations/*.sql", "src/core/db/usage-migrations/*.sql", "src/core/db/plan-migrations/*.sql", "src/core/prompts/chat.md", "src/core/prompts/share.md", "src/core/prompts/summarise.md", "src/core/prompts/summarise-post.md"],
