@@ -11,7 +11,7 @@ import { activeTurn, beginTurn, clearTurn, endTurn as end, stopTurn, type Active
 import { DEADLINE_GRACE_MS, withDeadline } from "./deadline";
 import { chatAvailability, faultWord, resolveClaudeExecutable, runActiveMarker, type Refusal } from "./guards";
 import { chatQueryFor } from "./query-source";
-import { bindUsage, tokensWord } from "../usage/record";
+import { bindPlan, bindUsage, tokensWord } from "../usage/record";
 import { buildShareInput, completeAnswers, parseShareReply, ShareContextError } from "./share-input";
 import type { TurnDeps } from "./turn";
 
@@ -177,9 +177,10 @@ async function execute(turn: Active, env: Env, req: ShareRequest, emit: (e: Shar
   };
 
   const usage = bindUsage(env, { source: "share", model: CHAT_MODEL, itemId: req.itemId, threadId: req.threadId, shareId, turnId: turn.id }, { now: clock, log: deps.log, record: deps.recordUsage });
+  const plan = bindPlan(env, "share", { now: clock, log: deps.log, record: deps.recordPlan });
   let outcome: ChatOutcome;
   try {
-    outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta, onUsage: usage.onUsage }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
+    outcome = await withDeadline(agent({ ...input, signal: turn.controller.signal, onDelta, onUsage: usage.onUsage, onPlan: plan.onPlan }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
       expired = true;
       end(turn, "error", "error");
       return { kind: "error", text, reason: "deadline", cause: "deadline" };

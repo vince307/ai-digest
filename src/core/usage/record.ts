@@ -1,4 +1,6 @@
 import { recordCall, type CallRow, type UsageSource } from "../db/usage";
+import { recordPlanReadings } from "../db/plan";
+import type { PlanRecorder } from "./plan";
 import { portalLog, type LogDeps } from "../portal/log";
 import { poolTokens, type UsageRecorder } from "./extract";
 import { noteUsageWriteFault, noteUsageWriteOk } from "./write-faults";
@@ -50,3 +52,24 @@ export function bindUsage(env: Env, bind: UsageBind, deps: { now: () => Date; lo
 
 /** ` tokens=<n>` for a journal line, or nothing when no sample was seen. */
 export const tokensWord = (n: number | null): string => (n === null ? "" : ` tokens=${n}`);
+
+/**
+ * The plan-window recorder a portal caller hands to its adapter beside `bindUsage`: one write per call, never throws. A
+ * fault logs `portal: plan_db=error | <Name CODE>` once per binding and never touches the usage write-fault breaker (the
+ * plan figures are informational; only the metered pool is a guard).
+ */
+export function bindPlan(env: Env, source: "chat" | "share" | "preview", deps: { now: () => Date; log?: LogDeps; record?: typeof recordPlanReadings }): { onPlan: PlanRecorder } {
+  let logged = false;
+  return {
+    onPlan: (readings) => {
+      try {
+        (deps.record ?? recordPlanReadings)(env, readings, source, deps.now());
+      } catch (e) {
+        if (!logged) {
+          logged = true;
+          portalLog("plan_db=error", { error: e, dedup: false }, deps.log);
+        }
+      }
+    },
+  };
+}

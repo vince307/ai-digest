@@ -7,6 +7,8 @@ export interface WeekCost {
   summaries: number;
   /** Sum of `summaries.cost_usd` over the items that have one; null when none is known (a NULL is unknown, never 0). */
   costUsd: number | null;
+  /** How many of the items have a numeric `cost_usd` (the figure above sums exactly these). */
+  known: number;
 }
 
 /**
@@ -26,6 +28,7 @@ export function weekSummaryCost(db: Db, week: string): WeekCost {
   return {
     items: rows.map((r) => r.id),
     summaries: rows.filter((r) => r.stored !== null).length,
+    known: known.length,
     costUsd: known.length === 0 ? null : known.reduce((a, r) => a + (r.cost as number), 0),
   };
 }

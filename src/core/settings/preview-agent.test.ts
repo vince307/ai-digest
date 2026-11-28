@@ -119,3 +119,29 @@ describe("createPreviewAgent", () => {
     expect(await run()).toMatchObject({ kind: "error", cause: "no_result" });
   });
 });
+
+describe("createPreviewAgent onPlan", () => {
+  const windows = (status: string): Msg =>
+    limitEvent({ status, rateLimitType: "five_hour", resetsAt: 1_800_000_000, unifiedWindows: { five_hour: { utilization: 0.4, resetsAt: 1_800_000_000, status }, seven_day: { utilization: 0.2, resetsAt: 1_800_500_000, status } } });
+  const withPlan = (scripts: Script[], onPlan: (r: unknown[]) => void) => {
+    const q = fakeQuery(scripts);
+    const agent = createPreviewAgent({ query: q.fake, claudeExecutable: "/bin/claude", env: ENV, now: () => NOW });
+    return () => agent({ systemPrompt: "SYS", message: "MSG", model: "claude-opus-5-5", signal: new AbortController().signal, onPlan } as never);
+  };
+
+  it.each(["allowed", "allowed_warning", "rejected"])("hands both windows to onPlan on a %s event and keeps the outcome", async (status) => {
+    const seen: unknown[][] = [];
+    const out = await withPlan([[init(), windows(status), ok()]], (r) => void seen.push(r))();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject([{ window: "five_hour", utilization: 0.4 }, { window: "seven_day", utilization: 0.2 }]);
+    if (status === "rejected") expect(out).toMatchObject({ kind: "limit", limitType: "five_hour" });
+    else expect(out).toMatchObject({ kind: "complete" });
+  });
+
+  it("a throwing onPlan leaves the outcome untouched", async () => {
+    const out = await withPlan([[init(), windows("allowed"), ok()]], () => {
+      throw new Error("SQLITE_BUSY");
+    })();
+    expect(out).toEqual({ kind: "complete", summary: SUMMARY, model: "claude-opus-5-5" });
+  });
+});

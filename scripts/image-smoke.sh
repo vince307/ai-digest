@@ -122,6 +122,12 @@ usage_js='import { existsSync, readdirSync } from "node:fs"; import { usageMigra
 out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$usage_js" 2>&1)" || fail "usage track check failed: $out"
 [ "$(printf '%s\n' "$out" | tail -n 1)" = "usage track present" ] || fail "the image lacks the usage migration track: $out"
 ok "usage track in the image"
+
+# plan-usage-meter: the plan track ships in the image (plan.db itself is created by the first recorded reading).
+plan_js='import { existsSync, readdirSync } from "node:fs"; import { planMigrationsDir } from "/app/src/core/db/plan.ts"; console.log("plan track " + (existsSync(planMigrationsDir) && readdirSync(planMigrationsDir).includes("0001_plan.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$plan_js" 2>&1)" || fail "plan track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "plan track present" ] || fail "the image lacks the plan migration track: $out"
+ok "plan track in the image"
 # shellcheck disable=SC2016 # shell for the container
 out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
   'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { usageMigrationsDir } from \"./src/core/db/usage.ts\"; openDatabase(\"/srv/ai-digest/data/usage.db\", usageMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && echo "off: $(ls data | tr "\n" " ")" && grep -x "usage_db=not_requested" meta && cd /app && AI_DIGEST_BACKUP_USAGE=1 node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && echo "on: $(ls data | tr "\n" " ")" && grep -x "usage_user_version=1" meta')" \

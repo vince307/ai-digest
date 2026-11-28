@@ -19,7 +19,8 @@ import { isPromptKind, isSummaryModel, type PromptKind } from "./models";
 import { MAX_PROMPT_CHARS } from "./operations";
 import { createPreviewAgent, type PreviewAgent } from "./preview-agent";
 import type { recordCall } from "../db/usage";
-import { bindUsage, tokensWord } from "../usage/record";
+import type { recordPlanReadings } from "../db/plan";
+import { bindPlan, bindUsage, tokensWord } from "../usage/record";
 
 type Env = Record<string, string | undefined>;
 
@@ -64,6 +65,7 @@ export interface PreviewDeps {
   availability?: typeof runAvailability;
   /** Tests inject the usage writer; production uses `recordCall`. */
   recordUsage?: typeof recordCall;
+  recordPlan?: typeof recordPlanReadings;
 }
 
 export { activeTurn, stopTurn };
@@ -219,9 +221,10 @@ async function execute(turn: Active, env: Env, req: PreviewRequest, emit: (e: Pr
   }, deps.pollMs ?? POLL_MS);
 
   const usage = bindUsage(env, { source: "preview", model: req.model, itemId: req.itemId, previewId, turnId: turn.id }, { now: clock, log: deps.log, record: deps.recordUsage });
+  const plan = bindPlan(env, "preview", { now: clock, log: deps.log, record: deps.recordPlan });
   let outcome;
   try {
-    outcome = await withDeadline(agent({ systemPrompt: req.text, message: input.message, model: req.model, signal: turn.controller.signal, onUsage: usage.onUsage }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
+    outcome = await withDeadline(agent({ systemPrompt: req.text, message: input.message, model: req.model, signal: turn.controller.signal, onUsage: usage.onUsage, onPlan: plan.onPlan }), TURN_MAX_MS + DEADLINE_GRACE_MS, () => {
       end(turn, "error", "error");
       return { kind: "error" as const, reason: "deadline", cause: "deadline" };
     });

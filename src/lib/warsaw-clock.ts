@@ -12,3 +12,23 @@ export function warsawClock(value: string | Date): string | null {
   const p = Object.fromEntries(clockParts.formatToParts(d).map((x) => [x.type, x.value]));
   return `${p.hour}:${p.minute}`;
 }
+
+const weekdayParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", weekday: "short" });
+const PL_WEEKDAY: Record<string, string> = {
+  Mon: "pn",
+  Tue: "wt",
+  Wed: "śr",
+  Thu: "czw",
+  Fri: "pt",
+  Sat: "sob",
+  Sun: "niedz",
+};
+
+/** `pt 21:50`: the Warsaw weekday (Polish short form) and wall clock of a moment, or null for an invalid one. Client-safe. */
+export function warsawWeekdayClock(value: string | Date): string | null {
+  const d = new Date(value);
+  const clock = warsawClock(d);
+  if (clock === null) return null;
+  const day = weekdayParts.format(d);
+  return `${PL_WEEKDAY[day] ?? day} ${clock}`;
+}

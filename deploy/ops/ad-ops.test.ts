@@ -830,6 +830,8 @@ describe("ad-ops-root", () => {
           '  echo "portal: settings_preview=failed reason=error | Error: ala@example.org prompt"',
           '  echo "portal: usage_db=error | Error DB_TOO_NEW"',
           '  echo "portal: usage_db=error | Error: ala@example.org prompt"',
+          '  echo "portal: plan_db=error | SqliteError SQLITE_FULL"',
+          '  echo "portal: plan_db=error | Error: ala@example.org prompt"',
           '  echo "portal: settings_other=1"',
           '  echo "portal: chat_secret=anna@example.org"',
           '  echo "portal: share_other=1"',
@@ -858,6 +860,8 @@ describe("ad-ops-root", () => {
         "portal: settings_preview=failed reason=error",
         "portal: usage_db=error | Error DB_TOO_NEW",
         "portal: usage_db=error",
+        "portal: plan_db=error | SqliteError SQLITE_FULL",
+        "portal: plan_db=error",
       ]);
       expect(r.out).not.toContain("example.org");
     });

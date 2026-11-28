@@ -12,7 +12,9 @@ import { createAgentSummariser, type Summariser } from "./summarise/agent";
 import { buildPostMessage, buildUserMessage, channelLabels, labelFor } from "./summarise/input";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { effectiveSummariseConfig, type SettingsStore } from "./settings/effective";
+import { recordPlanReadings } from "./db/plan";
 import { recordCall, type CallRow } from "./db/usage";
+import type { PlanRecorder } from "./usage/plan";
 import { poolTokens, type UsageRecorder } from "./usage/extract";
 
 export interface RunSummariseDeps {
@@ -27,6 +29,8 @@ export interface RunSummariseDeps {
   summarisePost: Summariser;
   /** Writes one call row; tests inject a faulty one. Defaults to the `usage.db` store under `root`. */
   recordUsage?: (row: CallRow, now: Date) => void;
+  /** Stores plan-window readings (default `recordPlanReadings`); returns the rows written. A throw prints `plan=record_failed`. */
+  recordPlan?: typeof recordPlanReadings;
   /** Where the prompts and the model came from (the `summarise:` header words). */
   settings: { model: string; promptSource: "data" | "image"; postPromptSource: "data" | "image"; store: SettingsStore; fault?: unknown; retries?: number };
   out: (line: string) => void;
@@ -112,8 +116,19 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         usageFailed = true;
       }
     };
+    // Plan-window readings: rows written, or a failed write (never an outcome).
+    const recordPlan = deps.recordPlan ?? recordPlanReadings;
+    let planRows = 0;
+    let planFailed = false;
+    const planFor = (source: "summarise" | "summarise_post"): PlanRecorder => (readings) => {
+      try {
+        planRows += recordPlan({ AI_DIGEST_ROOT: deps.root }, readings, source, deps.now());
+      } catch {
+        planFailed = true;
+      }
+    };
     const usageWords = () =>
-      ` tokens=${usageMeasured ? usageTokens : "-"} cost_usd=${usageMeasured ? usageCost.toFixed(4) : "-"} usage=${usageFailed ? "record_failed" : "ok"}`;
+      ` tokens=${usageMeasured ? usageTokens : "-"} cost_usd=${usageMeasured ? usageCost.toFixed(4) : "-"} usage=${usageFailed ? "record_failed" : "ok"} plan=${planFailed ? "record_failed" : planRows}`;
     const isItemFailure = (o: { auth: boolean; limit: boolean; environment: boolean }) => !o.auth && !o.limit && !o.environment;
     const klass = (o: { auth: boolean; limit: boolean; environment: boolean }) =>
       o.auth || o.limit ? "" : o.environment ? " class=environment" : " class=item";
@@ -125,7 +140,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
         ? buildPostMessage({ ...found.input, complete: found.input.complete === true })
         : buildUserMessage({ ...found.input, channel: labelFor(channels, found.input.sourceId) });
       const onUsage = recorderFor({ source: isPost ? "summarise_post" : "summarise", itemId: id, promptSha256: (isPost ? deps.postPrompt : deps.prompt).sha256 });
-      const outcome = await (isPost ? deps.summarisePost : deps.summarise)(message, { onUsage });
+      const outcome = await (isPost ? deps.summarisePost : deps.summarise)(message, { onUsage, onPlan: planFor(isPost ? "summarise_post" : "summarise") });
       if (!outcome.ok) return { outcome };
       const previous = store.get(id);
       const commit = () =>

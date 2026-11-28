@@ -137,6 +137,7 @@ describe("readUsageStatus", () => {
     expect(r.week.items).toBe(3);
     expect(r.week.summaries).toBe(3);
     expect(r.week.digestCostUsd).toBeCloseTo(0.4);
+    expect(r.week.known).toBe(2);
     expect(r.week.allAttempts).toMatchObject({ calls: 2 });
     expect(r.week.allAttempts!.costUsd).toBeCloseTo(0.5);
   });
@@ -160,7 +161,7 @@ describe("readUsageStatus", () => {
   it("weekSummaryCost ignores no_transcript items", () => {
     seedEngine([{ id: "x1", section: "no_transcript", cost: "nosummary" }]);
     const db = openDatabase(engineDbPath(root), engineMigrationsDir);
-    expect(weekSummaryCost(db, "2026-W47")).toEqual({ items: [], summaries: 0, costUsd: null });
+    expect(weekSummaryCost(db, "2026-W47")).toEqual({ items: [], summaries: 0, known: 0, costUsd: null });
     db.close();
     void usageMigrationsDir;
   });

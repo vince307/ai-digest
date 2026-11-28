@@ -18,6 +18,7 @@ export const SENT_REJECTED_ERE_PREVIOUS = "^send: week=[0-9]{4}-W[0-9]{2} sent .
 
 // Summarise-failure-visibility: the wrapper reads the verdict window and the exhausted count off the closing `summarise:`
 // summary line (never the header, whose `exhausted=` counts the queue) and the skipped count off the `build-digest:` line.
+// The closing line also ends ` plan=<rows|record_failed>` (plan-usage-meter): informational, parsed by no ERE here or in the wrapper.
 // `recent_*=-` (unreadable window) and an old image's line (no `recent_*`) match no window ERE: no alarm.
 export const SUMMARISE_VERDICT_WINDOW_ERE = "^summarise: ok=[0-9]+ .* recent_watch=([0-9]+) recent_skim=([0-9]+) recent_skip=([0-9]+)( |$)";
 export const SUMMARISE_EXHAUSTED_ERE = "^summarise: ok=[0-9]+ failed=[0-9]+ exhausted=[1-9]";

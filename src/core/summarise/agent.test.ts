@@ -54,6 +54,51 @@ const run = (scripts: Script[]) => {
   return { ...q, summarise: createAgentSummariser({ query: q.fake, prompt: PROMPT }) };
 };
 
+const rateEvent = (over: Msg = {}): Msg => ({
+  type: "rate_limit_event",
+  rate_limit_info: {
+    status: "allowed",
+    rateLimitType: "five_hour",
+    unifiedWindows: {
+      five_hour: { utilization: 0.23, resetsAt: 1795000000, status: "allowed" },
+      seven_day: { utilization: 0.31, resetsAt: 1795400000, status: "allowed" },
+    },
+    ...over,
+  },
+});
+
+describe("createAgentSummariser onPlan", () => {
+  it("calls onPlan once with both windows of a rate_limit_event", async () => {
+    const { summarise } = run([[init("none"), rateEvent(), result()]]);
+    const seen: unknown[][] = [];
+    const r = await summarise("m", { onPlan: (readings) => void seen.push(readings) });
+    expect(r.ok).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject([
+      { window: "five_hour", utilization: 0.23 },
+      { window: "seven_day", utilization: 0.31 },
+    ]);
+  });
+
+  it("does not call onPlan without windows or without an event", async () => {
+    let n = 0;
+    const onPlan = () => void (n += 1);
+    await run([[init("none"), result()]]).summarise("m", { onPlan });
+    await run([[init("none"), rateEvent({ unifiedWindows: undefined, rateLimitType: "seven_day_opus" }), result()]]).summarise("m", { onPlan });
+    expect(n).toBe(0);
+  });
+
+  it("a throwing onPlan leaves the outcome untouched, also on a failure path", async () => {
+    const onPlan = () => {
+      throw new Error("SQLITE_BUSY");
+    };
+    const ok = await run([[init("none"), rateEvent(), result()]]).summarise("m", { onPlan });
+    expect(ok).toMatchObject({ ok: true, attempts: 1 });
+    const limit = await run([[init("none"), rateEvent(), { type: "assistant", error: "rate_limit" }, result({ subtype: "error_during_execution", is_error: true })]]).summarise("m", { onPlan });
+    expect(limit).toMatchObject({ ok: false, limit: true, attempts: 1 });
+  });
+});
+
 describe("createAgentSummariser", () => {
   it("passes the prompt, the message and exactly the pinned options to query", async () => {
     const { summarise, calls } = run([[init("none"), result()]]);

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { countCalls, formatTokens, formatUsd, plPlural, tokensOrDash, usdOrDash } from "./usage-format";
+import {
+  countCalls,
+  formatTokens,
+  formatUsd,
+  plPlural,
+  tokensOrDash,
+  usdOrDash,
+  formatAge,
+  formatPercent,
+} from "./usage-format";
 
 describe("usage format", () => {
   it("groups tokens with no-break spaces", () => {
@@ -40,5 +49,16 @@ describe("plPlural / countCalls", () => {
       "112 wywołań",
     ]);
     expect(plPlural(3, "a", "b", "c")).toBe("b");
+  });
+});
+
+describe("plan reading formatting", () => {
+  it("formats percent and age", () => {
+    expect(formatPercent(0.234)).toBe("23\u00a0%");
+    expect(formatPercent(null)).toBe("—");
+    expect(formatAge(5_000)).toBe("<1 min");
+    expect(formatAge(12 * 60_000)).toBe("12 min");
+    expect(formatAge(3 * 3_600_000)).toBe("3 h");
+    expect(formatAge(72 * 3_600_000)).toBe("3 dni");
   });
 });

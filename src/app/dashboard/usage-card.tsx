@@ -1,5 +1,16 @@
 import { Card, StatTile } from "@/components/reading-desk/primitives";
-import { countCalls, formatTokens, formatUsd, plPlural, tokensOrDash, usdOrDash } from "@/lib/usage-format";
+import {
+  countCalls,
+  formatAge,
+  formatPercent,
+  formatTokens,
+  formatUsd,
+  plPlural,
+  tokensOrDash,
+  usdOrDash,
+} from "@/lib/usage-format";
+import { warsawClock, warsawWeekdayClock } from "@/lib/warsaw-clock";
+import type { PlanStatus, PlanWindowView } from "../../core/status/plan";
 import type { UsageFigure, UsageStatus } from "../../core/status/usage";
 
 // DESIGN-GAP 18 (usage-metering, change.md): the board has no usage card. „Zużycie Claude” with three tiles (dziś,
@@ -9,6 +20,47 @@ export const USAGE_TITLE = "Zużycie Claude";
 export const USD_NOTE =
   "Kwoty w USD to równowartość ceny API, nie rachunek: subskrypcja nie nalicza opłat za wywołanie.";
 export const NO_MODEL_NOTE = "Budowanie digestu i wysyłka nie wywołują modelu: ich koszt to zero.";
+// DESIGN-GAP 18 (plan-usage-meter, change.md): the two plan-window tiles („Plan: okno 5 h”, „Plan: okno 7 dni”), their
+// details („odczyt sprzed …”, „nieaktualny odczyt sprzed …”, „brak odczytu”), the note under them and the week tile's
+// „koszt znany dla …” are proposed copy awaiting the owner's acceptance (Progress row 4.6).
+export const PLAN_NOTE =
+  "Odczyt pochodzi z ostatniego wywołania Claude przez aplikację; użycie poza nią zmienia plan bez śladu tutaj.";
+
+const PLAN_TILES = [
+  { window: "five_hour", label: "Plan: okno 5 h", clock: warsawClock },
+  { window: "seven_day", label: "Plan: okno 7 dni", clock: warsawWeekdayClock },
+] as const;
+
+function planDetail(v: PlanWindowView, clock: (d: Date) => string | null): string {
+  if (v.freshness === "unknown" || v.ageMs === null) return "brak odczytu";
+  const reset = v.resetsAt ? clock(v.resetsAt) : null;
+  const age = `${v.freshness === "stale" ? "nieaktualny odczyt" : "odczyt"} sprzed ${formatAge(v.ageMs)}`;
+  return reset ? `${age} · reset ${reset}` : age;
+}
+
+/** The two plan-window tiles and their note; each tile sits in a wrapper that carries the window and its freshness. */
+function PlanTiles({ plan }: { plan: PlanStatus }) {
+  return (
+    <div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {PLAN_TILES.map(({ window, label, clock }) => {
+          const v = plan.windows[window];
+          return (
+            <div key={window} data-plan-window={window} data-plan-freshness={v.freshness}>
+              <StatTile
+                label={label}
+                value={formatPercent(v.freshness === "unknown" ? null : v.utilization)}
+                detail={planDetail(v, clock)}
+                muted={v.freshness !== "fresh"}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-small text-text-muted">{PLAN_NOTE}</p>
+    </div>
+  );
+}
 
 const PLACEHOLDER = { none: "Brak pomiarów", busy: "Silnik pracuje", unavailable: "Niedostępne" } as const;
 
@@ -29,11 +81,12 @@ function todayValue(today: { tokens: number; calls: number; unmeasured: number; 
 }
 
 /** The „Zużycie Claude” card over `readUsageStatus`; it never throws and shows a muted tile when the figures cannot be read. */
-export function UsageCard({ usage }: { usage: UsageStatus }) {
+export function UsageCard({ usage, plan }: { usage: UsageStatus; plan: PlanStatus }) {
   if (usage.state !== "ok") {
     return (
-      <Card title={USAGE_TITLE} id="usage">
+      <Card title={USAGE_TITLE} id="usage" className="space-y-4">
         <StatTile label="Zużycie" value="—" detail={PLACEHOLDER[usage.state]} muted />
+        <PlanTiles plan={plan} />
         <p className="mt-3 text-small text-text-muted">
           {USD_NOTE} {NO_MODEL_NOTE}
         </p>
@@ -64,12 +117,14 @@ export function UsageCard({ usage }: { usage: UsageStatus }) {
           detail={
             <span>
               ostatnia udana próba, {week.summaries}/{week.items} streszczeń
+              {week.known < week.summaries ? `, koszt znany dla ${week.known}` : ""}
               {week.allAttempts ? ` · wszystkie próby ${usdOrDash(week.allAttempts)}` : ""}
             </span>
           }
           muted={week.digestCostUsd === null}
         />
       </div>
+      <PlanTiles plan={plan} />
       {bySource.length > 0 && (
         <div>
           <h3 className="mb-2 text-small font-semibold">Ostatnie 7 dni według źródła</h3>
