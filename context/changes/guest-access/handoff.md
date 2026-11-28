@@ -1,6 +1,6 @@
 # Handoff — `guest-access` (slice S-02)
 
-Written by the visual gate step of run `2026-11-28-m3` (2026-11-29): 54 frames captured with Claude-in-Chrome, two
+Updated by the ship step of run `2026-11-28-m3` (2026-11-29) before the push; first written by the visual gate step: 54 frames captured with Claude-in-Chrome, two
 defects fixed in `a6e835d`, verdict `VISUAL: GAPS` (impl-review F3 is visible: the owner's nav empties for ~0.3 s while
 `/items` streams; „Goście” is off-screen in the 400 px top bar). Neither gap blocks shipping; both wait for the owner.
 
@@ -10,8 +10,8 @@ defects fixed in `a6e835d`, verdict `VISUAL: GAPS` (impl-review F3 is visible: t
 |---|---|
 | Branch | `feat/guest-access`, cut from `main` at `49cbffa` |
 | Commits | 22 since `49cbffa`: … `4dd71eb` (impl-review), `a6e835d` `fix(guest-access): formularz zaproszenia zachowuje adres po odmowie, akcje wiersza po prawej`, then `docs(guest-access): bramka wizualna` (this file) |
-| Pushed / PR / merged | no / no / no |
-| `change.md` status | `impl_reviewed` (unchanged) |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-28-m3/run-log.md |
+| `change.md` status | `archived` (by `/10x-archive guest-access` in the ship step) |
 | `## Progress` rows remaining | `grep -c '^- \[ \]' plan.md` = 9 (1.7, 5.5, 6.8, 6.11, 7.4–7.8); 5.6 and 6.9 ticked here |
 | Working tree | clean after the docs commit |
 
@@ -43,7 +43,7 @@ defects fixed in `a6e835d`, verdict `VISUAL: GAPS` (impl-review F3 is visible: t
 
 ## 4. Next command
 
-`/10x-archive guest-access` then ship
+none — shipped
 
 ## 5. Open
 
@@ -54,6 +54,8 @@ defects fixed in `a6e835d`, verdict `VISUAL: GAPS` (impl-review F3 is visible: t
 - Known risks as in plan.md `## Known risks` (global guest ceiling, `after()` loss, backup deferral).
 
 ## 6. Autonomous decisions
+
+0. **Ship step: archived with 9 open Progress rows** (1.7, 6.11, 7.8 `(CI at ship)` ticked after the ci-local logs; 5.5, 6.8, 7.4–7.7 `[human]` are the post-run checklist, not a blocker). SHA repoint declined: the phase SHAs are the run's evidence. Would change: an automated row the CI log disproves.
 
 1. **Fixed the invite form and row alignment here** — real discrepancies against the accepted `/sources` pattern, a few lines each. Rejected: a follow-up. Would change: the owner wanting the field cleared on every result.
 2. **`type="email"` dropped for `type="text"` + `inputMode="email"`** so the Polish server message, not the browser's bubble, answers a bad address (as `/sources` does). Rejected: keeping native validation. Would change: the owner preferring the browser check. The `/login` guest field keeps `type="email"` (optional field, neutral reply; not judged a defect).
