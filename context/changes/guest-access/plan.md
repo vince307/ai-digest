@@ -832,11 +832,11 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Automated
 
-- [ ] 2.1 operations.test.ts: invite, refusals, cap, failed send kept, re-invite, disable/enable/remove, busy
-- [ ] 2.2 invite-mail.test.ts: subject, link, Warsaw expiry, no owner address, HTML escaped
-- [ ] 2.3 run-guests.test.ts: subcommand lines and exits, missing PORTAL_PUBLIC_URL exit 2, address only in list
-- [ ] 2.4 Deliberate breaks (cap, logged address, send before store) red then restored, meta-check recorded
-- [ ] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 2.1 operations.test.ts: invite, refusals, cap, failed send kept, re-invite, disable/enable/remove, busy — b031ca9
+- [x] 2.2 invite-mail.test.ts: subject, link, Warsaw expiry, no owner address, HTML escaped — b031ca9
+- [x] 2.3 run-guests.test.ts: subcommand lines and exits, missing PORTAL_PUBLIC_URL exit 2, address only in list — b031ca9
+- [x] 2.4 Deliberate breaks (cap, logged address, send before store) red then restored, meta-check recorded — b031ca9
+- [x] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — b031ca9
 
 ### Phase 3: Guest login core and the caller class
 
