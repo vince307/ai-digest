@@ -18,3 +18,9 @@ Each item has a `Trigger:` line; later slices grep for them.
 - `2026-11-17-portal-landing-page` #4 (`gate.ts` not Prettier-formatted): `gate.ts` was edited in phase 4 (`guestRedirect`); `src/core` is outside `format:check` (`src/app` only), no change made. Closed by a decision, not by a reformat.
 - OB-54 (`2026-11-13-portal-login-readiness`, throttle counts failed sends): guest buckets count only a link that was issued (`recordGuestLinkRequest`, phase 1); the owner bucket is untouched. Guest side closed, owner side stays as it was.
 - The `cmd_runs` list follow-ups: `guest_admin=` joined the alternation (this phase, with its `ad-ops.test.ts` row); the older entries are unchanged.
+
+## Guest login leaves the address bar at "/" (found by GA-E2)
+
+Trigger: S-03 | impl-review
+
+After a guest confirms the mailed link, `confirmLogin` redirects to `next` (default `/`); the proxy turns `/` into `/items` for a guest, the list renders, but the address bar still reads `/`. Content is right, URL is not. A guest-aware default (`/items`) in `confirmLogin` would fix it. `tests/e2e/guest-access.spec.ts` GA-E2 asserts the list heading, not the URL.
