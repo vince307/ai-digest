@@ -13,7 +13,7 @@ visual gate reads the toast at 400 px against row 4.7 (impl-review F9).
 | Commits | `main..HEAD`: docs, p1 `22bc711`, p2 `411a617`, p3 `1380061`, p4 `e1cc938`, p5 `35943bd`, fix `82e4459`, docs commit of this step |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 10, manual only: 1.6, 1.7, 3.6, 3.7, 4.7, 4.8, 5.4 (human/visual), 5.5, 5.6 (`[reviewer] (CI at ship)`) |
+| `## Progress` rows remaining | 9, manual only: 1.6, 1.7, 3.6, 3.7, 4.7, 4.8, 5.4 (human/visual), 5.5, 5.6 (`[reviewer] (CI at ship)`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
