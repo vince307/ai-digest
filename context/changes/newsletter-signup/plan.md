@@ -758,11 +758,11 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Automated
 
-- [ ] 1.1 newsletter.test.ts: absent/none, lazy create, idempotent 0001, too-new reader, caps before lookup, confirm ok/expired/unknown/full/repeat, unsubscribe ok/unknown, prune, re-sign-up hash swap
-- [ ] 1.2 operations.test.ts and newsletter-mail.test.ts: answers per state, links, CR/LF, missing transport, address-leak row
-- [ ] 1.3 run-newsletter.test.ts: lines and exits, store=absent creates nothing, no address echoed
-- [ ] 1.4 Deliberate breaks (expiry clause, cap after lookup, reader opener) red then restored, meta-check recorded
-- [ ] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 1.1 newsletter.test.ts: absent/none, lazy create, idempotent 0001, too-new reader, caps before lookup, confirm ok/expired/unknown/full/repeat, unsubscribe ok/unknown, prune, re-sign-up hash swap — 38dd17b
+- [x] 1.2 operations.test.ts and newsletter-mail.test.ts: answers per state, links, CR/LF, missing transport, address-leak row — 38dd17b
+- [x] 1.3 run-newsletter.test.ts: lines and exits, store=absent creates nothing, no address echoed — 38dd17b
+- [x] 1.4 Deliberate breaks (expiry clause, cap after lookup, reader opener) red then restored, meta-check recorded — 38dd17b
+- [x] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 38dd17b
 
 #### Manual
 

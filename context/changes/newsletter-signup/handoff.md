@@ -1,44 +1,49 @@
 # Handoff — `newsletter-signup` (slice S-07)
 
-Written by the `/10x-plan-review` step of run `2026-11-28-m3`: `reviews/plan-review.md` (VERDICT: PROCEED) is written and
-its fixes are in `plan.md`; nothing is built. The things not to get wrong: **a GET of the confirm or unsubscribe page
-never changes anything**; the door routes accept a missing **or `null`** Origin (no-referrer form POSTs send `null`,
-plan-review F1) while the sign-up requires the exact origin; config and the address-independent caps come **before** the
-address lookup; no address appears in any log line; the people backup stays off until the owner's enable file.
+Written by the `/10x-tdd newsletter-signup phase 1` step of run `2026-11-28-m3`: phase 1 (store, rules, operations, CLI) is
+committed as `38dd17b`, rows 1.1–1.5 ticked, no route or UI exists yet. Do not get wrong: the reader state word is `none`
+(like `guests.ts`) while the CLI prints `store=absent`; `confirmSubscription`/`unsubscribeSubscription`/`removeSubscriber`/
+`pruneNewsletter` never create `newsletter.db`; the unsubscribe token is stored raw and the confirm token hashed.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/newsletter-signup`, cut from `main` at `77c14f9` (merge of #139, S-06) |
-| Commits | 4 on top of `77c14f9`: change identity, research, plan, `docs(newsletter-signup): plan review` |
+| Branch | `feat/newsletter-signup` |
+| Commits | 4 planning commits + `38dd17b` `feat(newsletter-signup): sklep, reguły, operacje i CLI newslettera (p1)` + the progress/handoff commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 45 (`grep -c '^- \[ \]' plan.md`, unchanged by the review) |
-| Working tree | clean after the commit (review, plan, change.md, handoff staged by path) |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| `## Progress` rows remaining | 40 (`grep -c '^- \[ \]' plan.md`) |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/newsletter-signup/reviews/plan-review.md` | Plan review: 1 critical, 3 warnings, 3 observations, all triaged; ends `VERDICT: PROCEED — …` |
-| `context/changes/newsletter-signup/plan.md` | Fixes F1–F5 in Critical Implementation Details, Phase 2 §1/§3 and route rows, Phase 5 §3, decision 10; new `## Known risks` (F6, F7) |
-| `context/changes/newsletter-signup/change.md` | `status: planned → plan_reviewed` |
-| `context/changes/newsletter-signup/handoff.md` | This file |
+| `src/core/db/newsletter-migrations/0001_subscribers.sql` | track: `subscribers`, `signup_mails` |
+| `src/core/db/newsletter.ts` (+ `.test.ts`) | store: `openNewsletterWriter`, `withNewsletterRead`, `recordSignup`, `confirm`, `unsubscribe`, `removeByAddress`, `counts`, `prune`, constants |
+| `src/core/newsletter/operations.ts` (+ test) | `signup`, `confirmSubscription`, `unsubscribeSubscription`, `removeSubscriber`, `subscriberCounts`, `pruneNewsletter` |
+| `src/core/mail/newsletter-mail.ts` (+ test) | `composeConfirmMail` (DESIGN-GAP 5 copy) |
+| `src/core/run-newsletter.ts` (+ test), `src/core/cli.ts`, `package.json` | `pnpm run newsletter counts|remove|prune` |
+| `next.config.ts`, `scripts/image-smoke.sh` | track in the bundle; `PASS: newsletter track in the image` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/newsletter-signup` (observed) |
-| `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 image\|ops-check\|e2e` (sandbox disabled) | observed: `PASS: guests track in the image`; `ALL PASSED`, `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer`; `  128 passed (2.8m)` — the lines rows 1.6, 5.8, 6.3 cite |
-| Grounding (ls/grep, read of `src/proxy.ts`, `gate.ts`, `client-error/route.ts`, wrapper `step`/`mode_daily`/`mode_backup`, pull script, `run-backup.ts`, `engine-line-fixtures.ts`, `playwright.config.ts`, `mailbox.ts`, Caddy site file) | 14/14 paths, all named symbols present; Caddy already sends `Referrer-Policy no-referrer` site-wide (source of F1) |
-| Progress↔Phase | 6/7/4/5/11/12 = 45 rows; Driver / Driver why / Full e2e lines present and right in all six phases |
-| Local gate | not run: docs-only step |
+| RED (stubs returned wrong values) | observed assertion failures, e.g. `AssertionError: expected { kind: 'quiet' } to deeply equal { kind: 'full_pending' }`, `expected 99 to be +0` (run-newsletter), `expected '' to be 'AI Digest — potwierdź zapis na digest'` (mail), `expected 'unavailable' to be 'accepted'` (operations); 26+17 failures before the implementation |
+| GREEN | 51 new tests in 4 files, all pass first run after implementing |
+| Deliberate breaks (then restored, 46 pass) | (1) drop `confirm_expires_at > ?` from the confirm UPDATE: red `newsletter.test.ts` "is expired once the seven days…" and `operations.test.ts` "confirm: expired after seven days…"; (2) global cap moved after the lookup: red "the global cap answers capped for everyone, a confirmed address included"; (3) `withNewsletterRead` opened through the writer: 5 red (absent reader creates nothing, `counts` absent in store/CLI/operations). Meta-check: 1 proves the clause itself (the `expired` word is only a fallback when the UPDATE changes 0 rows); 2 proves the order only through the confirmed-address-at-cap row, as the plan intends; 3 proves the existence guard, not a policy |
+| `pnpm lint && pnpm format:check` | pass |
+| `next typegen && tsc --noEmit` | pass (one TS narrowing fix: `SignupResult` split into three kinds) |
+| `vitest run` (sandbox disabled), last run after the final edit | 236 files / 4472 tests passed; baseline 232/4421, delta +4 files / +51 tests |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | pass; port 3100 stopped |
+| E2E | skipped: phase says `Full e2e in phase gate: no` |
 
 ## 4. Next command
 
-`/10x-tdd newsletter-signup phase 1`
+`/10x-tdd newsletter-signup phase 2`
 
 ## 5. Open
 
@@ -60,6 +65,11 @@ address lookup; no address appears in any log line; the people backup stays off 
 - Plan-review Known risks (plan.md `## Known risks`): cap starvation by a scripted client, `+tag` variants, write timing,
   large phases 2 and 5 (split at sub-headings with `NEEDS_CONTINUATION`), `withNewsletterRead` state word `absent` vs
   `withGuestsRead` `none` (align with `guests.ts` as an ADAPT).
+- Phase 1 done. Row 1.6 `[reviewer]` (image line in the merge sha's CI log) is not mine.
+- Phase 2 must call the operations as built: `signup(env,{address},deps)` answers `accepted|capped|unavailable|invalid`
+  (`invalid` added to the plan's union; the route validates shape earlier but the operation is defensive) and returns
+  `send()` → `{ok:true}|{ok:false,smtp?,rejected?}` (`rejected` = SMTP 550–554, for `newsletter_signup=rejected`);
+  `confirmSubscription`/`unsubscribeSubscription` return `ok|expired|unknown|full|busy|failed` (absent store: `unknown`).
 
 ## 6. Autonomous decisions
 
@@ -86,3 +96,11 @@ address lookup; no address appears in any log line; the people backup stays off 
    finding Chromium sends the real Origin on a no-referrer form POST (then the `null` acceptance is merely harmless).
 9. **F4 adds the journal word `newsletter_signup=rejected`** (recipient refused by SMTP, not a fault) so a visitor cannot
    raise the `portal-errors` advisory. Would change: the owner wanting recipient refusals counted.
+
+10. **Phase 1 decisions (in place, no AskUserQuestion).** Commit set = the planned files only; stop after the phase. ADAPT:
+    plan says `withNewsletterRead` state `absent` → `none` (aligned with `guests.ts`, Known risks); `composeConfirmMail`
+    takes `{confirmUrl, unsubscribeUrl}` only (the `to` is the sender's, so no CR/LF path through it); `signup` also
+    answers `invalid` for an unusable address; `pruneNewsletter` on an absent store answers `absent` and creates nothing.
+    `SIGNUP_LIMITS.perAddress24h` is used as a day multiplier of the per-address quiet window. Mixed-phase question did
+    not arise (all testable). Would change: Phase 2 wanting the route to read `rejected` differently.
+11. **Commit message typo.** `38dd17b`'s body says „newsledger” for „newsletter.db”; not amended (contract: no amend).
