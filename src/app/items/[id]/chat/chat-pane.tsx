@@ -26,14 +26,14 @@ function LiveAnswer({ live }: { live: LiveTurn }) {
   return (
     <div className="space-y-3" data-chat-live={live.phase}>
       {live.question !== null && (
-        <div className="rounded-md bg-watch-background px-4 py-3">
+        <div className="max-w-reading rounded-md bg-watch-background px-4 py-3">
           <p className="text-small font-semibold text-text-muted">Ty</p>
           <p className="wrap-anywhere whitespace-pre-wrap">{live.question}</p>
         </div>
       )}
       <div>
         <p className="font-mono text-mono font-semibold text-accent">Claude</p>
-        {live.text && <p className="wrap-anywhere whitespace-pre-wrap">{live.text}</p>}
+        {live.text && <p className="max-w-reading wrap-anywhere whitespace-pre-wrap">{live.text}</p>}
         <p className="text-small text-text-muted">{liveLine(live)}</p>
       </div>
     </div>
@@ -78,7 +78,7 @@ export function ChatPane({ itemId, threads, selected, availability, shareable, u
   const empty = turns.length === 0 && !live;
 
   return (
-    <Card title="Rozmowa" id="chat" className="space-y-4">
+    <Card title="Rozmowa" id="chat" focusableHeading className="space-y-4">
       <ThreadPicker
         itemId={itemId}
         threads={threads}
