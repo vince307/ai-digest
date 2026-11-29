@@ -1,63 +1,57 @@
 # Handoff — `newsletter-signup` (slice S-07)
 
-Written by the `/10x-implement newsletter-signup phase 5` step of run `2026-11-28-m3`: phase 5 (ops, backup opt-in, journal seam, docs, seam sweep) is committed as `8a3eca9`, rows 5.1–5.7 ticked. Do not get wrong: tonight's backup and the home pull are unchanged until the owner copies the pull script and creates `/opt/ai-digest/backup-people` (rows 5.10, 5.11); never ssh or copy to the Pi from a run.
+Written by the `/10x-e2e newsletter-signup phase 6` step of run `2026-11-28-m3`: the last impl phase (browser proof) is committed as `7819c9e`, rows 6.1 and 6.2 ticked. Do not get wrong: no test-plan risk id exists for this slice, so the specs use `NS-E1…NS-E4` (like `GA-E*`); rows 6.3–6.12 are not this step's.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/newsletter-signup` |
-| Commits | 4 planning commits + p1 `38dd17b`, p2 `dd57dea`, p3 `5377cf4`, p4 `a2b6859`, p5 `8a3eca9` `feat(newsletter-signup): ops — czyszczenie zapisów, kopia ludzi opt-in, szew dziennika, dokumentacja (p5)` + the progress/handoff commits |
+| Commits | 4 planning commits + p1 `38dd17b`, p2 `dd57dea`, p3 `5377cf4`, p4 `a2b6859`, p5 `8a3eca9`, p6 `7819c9e` `test(newsletter-signup): dowód w przeglądarce … (p6)` + the progress/handoff commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 20 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 18 (`grep -c '^- \[ \]' plan.md`): all `[reviewer]`/`[visual]`/`[human]` |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/run-backup.ts`, `src/core/db/backup.ts` (`sourceUserVersion`), `src/core/run-backup.test.ts` | table-driven optional stores (chat, share, settings, usage, guests, newsletter); `guests`/`newsletter` only with `AI_DIGEST_BACKUP_PEOPLE=1`; a store above its track is skipped with `<name>_db=too_new` (the old „exit 1” rows for chat/share/settings/usage became the skip rows: the plan names the word); frozen `USAGE_*` regexes prove an un-flagged snapshot passes the old scripts |
-| `deploy/systemd/ai-digest-run.sh` (+ test) | daily `step newsletter-prune no no 120 newsletter prune` after `summarise` (any rc ≠ 0 = advisory `newsletter-prune`, never `-exit<rc>`); `people_word`, `run: mode=backup people=<w>`, flag only for `enabled`; `SNAP_FILE_RE`/`SUMS_LINE_RE` and the fault ERE copy extended |
-| `src/core/run-notify-failure.ts` | `ADVISORY_REASONS` + `ADVISORY_SENTENCE` gain `newsletter-prune` (DESIGN-GAP sentence) |
-| `deploy/home/ai-digest-pull.sh` (+ test) | `SUMS_LINE_RE` accepts `guests|newsletter` (copying it is the owner's step) |
-| `deploy/ops/ad-ops-root` (+ `ad-ops.test.ts`, `install-ops.test.sh`) | `people_word` (byte-identical copy, tested), `backup_people=` after `backup_timer=`, the five `newsletter_*` words in `cmd_runs`, help text |
-| `deploy/engine-line-fixtures.ts`, `src/core/portal/journal-seam.test.ts` | `PORTAL_ERROR_EREs.fault` gains `newsletter_db=error` and `newsletter_signup=failed`; rows incl. real `handleSubscribe` lines (`rejected` not counted, `failed` counted) |
-| `AGENTS.md`, `deploy/README.md` (§ 15 step, § 16 „Zapis na newsletter”, § 17 backup + owner steps) | docs for the routes, the command, tokens, flag, enable file |
-| `context/changes/newsletter-signup/follow-ups/review-fixes.md` | four `readBoundedBody` copies, fault-ERE gap note |
+| `tests/e2e/newsletter.anon.spec.ts` | project `anon`, serial: NS-E1 landing sign-up, sent line, mail with confirm and unsubscribe links, repeat sign-up sends no second mail (a marker sign-up of another address proves the mail would have arrived); NS-E2 GET of the confirm link (and a reload) changes nothing, the button confirms, headers `private, no-store` + `no-referrer`, unknown token is invalid; NS-E3 unsubscribe link needs its button, the used link ends on the same done page |
+| `tests/e2e/subscribers.spec.ts` | new project `subscribers` (after `feedback` and `anon`, in `chromium`'s `testIgnore`): NS-E4 sign-up by `page.request.post` with `Origin`, confirm by mail link, `/settings` „Potwierdzeni” +1, removal by typed address through the dialog, counts back, second removal shows the inline `role=alert` „Nie ma takiego subskrybenta.” |
+| `playwright.config.ts` | project `subscribers`; `chromium` ignores the spec (webServer untouched) |
+| `tests/e2e/support/mailbox.ts` | `waitForLinkTo(address, count, timeout, path = "/login/verify")`: existing callers unchanged |
+| `tests/e2e/support/engine-seed.ts`, `seed-constants.ts` | seed deletes `newsletter.db*`; `SUBSCRIBER_FLOW_ADDRESS`, `SUBSCRIBER_OWNER_ADDRESS`, `SUBSCRIBER_SENTINEL_ADDRESS` (`example.org`) |
+| `context/changes/newsletter-signup/plan.md` | rows 6.1, 6.2 ticked |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/newsletter-signup` (observed) |
-| Phase 5 unit | run-backup 29 (flag + files; no flag vs frozen regexes; absent; too_new per file incl. guests/newsletter), ai-digest-run 493 (steps, advisory + stamp, people enabled/disabled/invalid, regexes, `people_word` copy equal), pull 22, ad-ops, journal-seam 15: green |
-| `docker run … ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` | `ALL PASSED` (observed, sandbox disabled) |
-| shellcheck (AGENTS.md command, v0.11.0) | clean, rc 0 |
-| Deliberate breaks (restored, rerun green) | (1) wrapper sets the flag without `people_word`: 5 people rows red (disabled, group bit, other bit, symlink, directory); (2) `newsletter` dropped from the pull regex: the `newsletter.db` pull row red, `guests.db` row stays green (rows are per name); (3) `newsletter-prune` dropped from `ADVISORY_REASONS`: 3 wrapper equality rows plus the `run-notify-failure` bash-set row red. Meta-check: 1 proves the gate, not that the enable file's owner is root (that is the `find -user` text, asserted by a source row only; the real root check cannot run in a test); 2 proves the regex, the real script's other behaviour is unchanged; 3 proves list equality, not the stamp (the stamp is a separate row) |
-| Seam sweep greps (5.5) | one normaliser (`normaliseGuestAddress` only); one `newsletterDbPath` (`src/core/db/newsletter.ts`; `run-backup.ts` names the file as a store entry, not a path builder); `newsletter counts\|remove\|prune` in `cli.ts` usage = AGENTS.md; every `newsletter_*` word found in code is in AGENTS.md and in `cmd_runs`; `AI_DIGEST_BACKUP_PEOPLE` only in the wrapper, `run-backup.ts`, runbook, AGENTS.md and tests; stale copy fixed (landing „wkrótce”, 6-entry index, „not backed up until S-07”); 4 duplicated `readBoundedBody` routes recorded in follow-ups |
-| `pnpm lint && pnpm format:check`, `next typegen && tsc --noEmit` | pass |
-| `vitest run` (sandbox disabled), last run after the final edit | 242 files / 4666 tests passed; baseline 242/4644, delta +0 files / +22 tests |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | pass; port 3100 empty |
-| Full E2E | skipped (`Full e2e in phase gate: no`; phase 6 and CI run it) |
-| Backup output with / without the flag | not run live (the permission layer denied a throwaway tsx script); proven by `run-backup.test.ts`: without the flag `meta` has `guests_db=not_requested` and `newsletter_db=not_requested`, `files=` and `SHA256SUMS` unchanged; with it `guests_user_version=1 guests_guests=1 newsletter_user_version=1 newsletter_subscribers=1` and two more sums lines |
+| Full E2E (`playwright test --reporter=list`, sandbox disabled, ports free first) | 137 passed (2.2m), no flaky; baseline 133, +4 (3 anon, 1 subscribers). Any single-spec run also runs the dependencies, so it equals the suite |
+| Deliberate breaks (each restored by `git checkout src/core`, final run green) | (1) `src/core/db/newsletter.ts` `signup`: the per-address quiet-window condition removed: NS-E1 red on `expect(mailsTo(…)).toHaveLength(1)` (received 2). First version of the assertion was `expect.poll(...).toBe(1)` and STAYED GREEN under this break (reads before the mail leaves after the answer): rewritten with the marker sign-up. (2) `src/core/newsletter/door.ts` `STATE.confirm.unknown` `invalid`→`ok`: NS-E2 red (unknown token page does not say „wygasł albo jest nieznany”; the phase-2 door spec red too). (3) `STATE.unsubscribe.unknown` `done`→`invalid`: NS-E3 red on the used link („Adres usunięty” expected). (4) `removeByAddress` always `ok`: NS-E4 red on the inline refusal. Meta-check: the breaks are rules (quiet window, token result mapping, not-found), not copy; „GET changes nothing” is guarded by the page being a pure frame (no `src/core` import, `newsletter-imports.test.ts`), not by a break here: the spec shows the button after a GET and a reload, and a confirm on GET would need a different route |
+| `pnpm lint`, `pnpm format:check`, `tsc --noEmit` | pass |
+| `vitest run` | 242 files / 4666 tests passed; baseline 242/4666, delta 0 (test-only phase) |
+| `pnpm build` (by the E2E webServer), `scripts/portal-local.sh smoke 3100` | pass; ports 3100–3103 empty |
+| Cleanup | the sink root is a per-run temp dir reseeded by `engine-seed` (`newsletter.db*` deleted), the flow subscriber is removed by its own unsubscribe, the owner one by NS-E4; the marker address stays pending in that disposable store (a sign-up cannot be undone without its mail link) |
 
 ## 4. Next command
 
-`/10x-e2e newsletter-signup phase 6`
+`/10x-impl-review newsletter-signup`
 
 ## 5. Open
 
-- Phases: 6 browser proof `e2e` (yes) is the last impl phase.
 - `[human]` rows (checklist): 5.10 copy the Pi pull script (runbook § 17 „Kopia ludzi”, step 2); 5.11 create `/opt/ai-digest/backup-people` after it; 6.4 owner view on `/settings`; 6.5 caps; 6.6 raw unsubscribe token; 6.7–6.11 DESIGN-GAP 1–5 copy; 6.12 first real sign-up in production (blocks: S-08). Ship reinstall of `deploy/` (`scripts/prod-reinstall-local.sh <sha>`) is needed for the wrapper step, `ad-ops-root` words and `backup_people=`.
-- `[visual]` rows 2.7, 3.4, 4.5 (not captured). `[reviewer]` rows 1.6, 5.8, 5.9, 6.3.
-- DESIGN-GAP added in phase 5: the `newsletter-prune` advisory sentence in `ADVISORY_SENTENCE` (owner accepts with the 6.x copy rows).
-- Follow-ups: `follow-ups/review-fixes.md` (four `readBoundedBody` route copies; `newsletter_confirm=failed`/`newsletter_admin result=failed` not in the fault ERE).
-- Ordering risk (documented, owner): an image deployed before the reinstall is harmless (no flag); the enable file before the Pi copy would make the 04:15 pull reject the snapshot (backup alarm, no data loss).
-- Unverified: Caddy forwards `Origin` unchanged (row 6.12). Real-root ownership check of `backup-people` is only covered by the installer/`find -user` text, not a test as root.
+- `[visual]` rows 2.7, 3.4, 4.5 (not captured). `[reviewer]` rows 1.6, 5.8, 5.9, 6.3 (6.3 expects baseline + the new cases of phases 3 and 6; the full suite is now 137 locally).
+- DESIGN-GAP of phase 5: the `newsletter-prune` advisory sentence in `ADVISORY_SENTENCE`.
+- Plan vs code (phase 4 decision 16): the plan said the removal shows a toast; the dialog closes without one, so NS-E4 asserts the dialog closing and the counts (plan-wording drift for impl-review).
+- Follow-ups: `follow-ups/review-fixes.md` (four `readBoundedBody` route copies; `newsletter_confirm=failed` / `newsletter_admin result=failed` not in the fault ERE).
+- Unverified: Caddy forwards `Origin` unchanged (row 6.12); the real-root ownership check of `backup-people`.
 - Plan-review Known risks as in plan.md (cap starvation, `+tag` variants, write timing).
 
 ## 6. Autonomous decisions
+
 
 
 1. **The skill's interview was decided in place** (no AskUserQuestion): complexity HIGH, zero substantive questions,
@@ -125,3 +119,5 @@ Written by the `/10x-implement newsletter-signup phase 5` step of run `2026-11-2
 
 
 17. **Phase 5 decisions (in place, no AskUserQuestion).** Commit set = ops, backup, seam, docs and the follow-ups file; stop after the phase. The too_new skip covers every optional store (chat, share, settings, usage, guests, newsletter), as the plan's „one row per optional file” says, so the earlier „newer than the code: exit 1” rows for chat/share/settings/usage became skip rows (the new word is the plan's). The stub of the wrapper test names a step by the engine command, so the daily step list reads `newsletter` while the wrapper step and container are `newsletter-prune`. `people_word` is a byte-identical copy in `ad-ops-root` (test), like `read_proxy_file`. No live backup demo (permission denied); the unit rows are the evidence. `newsletter_confirm=failed` and `newsletter_admin result=failed` stay out of the fault ERE (plan names two words; follow-up 2). Would change: the owner wanting the people flag controlled by something other than an enable file, or failures of confirm/removal counted on their own.
+
+18. **Phase 6 decisions (in place, no AskUserQuestion).** No test-plan risk id: titles use `NS-E1…NS-E4`. Commit set = both specs, config project, support changes. ADAPT: the plan says removal shows a toast → `ConfirmDelete` settles no sentence (decision 16), so the spec asserts the closed dialog and the counts; the second removal asserts the dialog's `role=alert`. A third address `SUBSCRIBER_SENTINEL_ADDRESS` (not in the plan) is the marker that makes the „no second mail” check deterministic. The `subscribers` project depends on `feedback` and `anon`. The public sign-ups of the suite are 4 of the 10 per 10 minutes. Would change: the owner wanting a removal toast (then the spec asserts it).

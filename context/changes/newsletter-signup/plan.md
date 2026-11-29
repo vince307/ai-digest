@@ -831,8 +831,8 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Automated
 
-- [ ] 6.1 newsletter.anon.spec.ts and subscribers.spec.ts green, each red first by a deliberate break quoted in handoff §3
-- [ ] 6.2 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + the new cases, no flaky
+- [x] 6.1 newsletter.anon.spec.ts and subscribers.spec.ts green, each red first by a deliberate break quoted in handoff §3 — 7819c9e
+- [x] 6.2 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + the new cases, no flaky — 7819c9e
 
 #### Manual
 
