@@ -549,10 +549,10 @@ None: client state and a server view only; rollback to the previous image is a p
 
 #### Automated
 
-- [ ] 2.1 action-message.test.ts: start clears, settle replaces, superseded settle dropped, expire by id, ok 5000 only, toastText, inlineFor, reset
-- [ ] 2.2 action-message.ts imports nothing from src/core
-- [ ] 2.3 Deliberate breaks (superseded settle accepted, expire ignoring id) red then restored, meta-check recorded
-- [ ] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 2.1 action-message.test.ts: start clears, settle replaces, superseded settle dropped, expire by id, ok 5000 only, toastText, inlineFor, reset — 411a617
+- [x] 2.2 action-message.ts imports nothing from src/core — 411a617
+- [x] 2.3 Deliberate breaks (superseded settle accepted, expire ignoring id) red then restored, meta-check recorded — 411a617
+- [x] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 411a617
 
 ### Phase 3: Provider, toast and the settings forms
 

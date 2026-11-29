@@ -1,6 +1,6 @@
 # Handoff — `portal-feedback-overview` (slice S-04)
 
-Written by the `/10x-implement` Phase 1 step of run 2026-11-28-m3: Phase 1 (overview, FR-017) committed `22bc711`, gate green.
+Written by the `/10x-tdd` Phase 2 step of run 2026-11-28-m3: Phase 2 (message rule core, FR-018 reducer) committed `411a617`, gate green. Phase 1 is `22bc711`.
 The next agent must not get wrong: `start()` runs in the submit event (never inside the `useActionState` action),
 `settle()` on the action path after the await, the toast after `<main>` with `pointer-events-none` (plan Critical
 Implementation Details, F1/F2).
@@ -10,10 +10,10 @@ Implementation Details, F1/F2).
 | | |
 |---|---|
 | Branch | `feat/portal-feedback-overview`, cut from `main` at `f032a26` |
-| Commits | docs x4 (identity, research, plan, plan review), `22bc711` feat p1, then `docs(...): postęp p1` and this handoff |
+| Commits | docs x4, `22bc711` feat p1, `411a617` feat p2, docs postęp p2 and this handoff |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 27 (`grep -c '^- \[ \]' plan.md`); Phase 1 only 1.6 `[human]` left |
+| `## Progress` rows remaining | 23; manual rows 1.6, 1.7 open |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
@@ -26,17 +26,19 @@ Implementation Details, F1/F2).
 | `src/app/dashboard/dashboard-view.test.ts` | +5 tests (problem-only, order, cap 5 + „i 2 więcej”, all-OK + link, degraded engine) |
 | `tests/e2e/run-and-source-status.spec.ts`, `tests/e2e/portal-sources.spec.ts` | region „Źródła z problemem”, steady absent, link href; the „Anuluj” case already counted `next-action` POSTs = 0 (no change needed) |
 | `context/changes/portal-feedback-overview/change.md` | `implementing`, `## DESIGN-GAPs` note |
-| `plan.md` | Progress 1.1–1.5 ticked with `22bc711` |
+| `src/lib/action-message.ts` + `.test.ts` | new: `reduceMessage`, `expiryOf`, `toastText`, `inlineFor`, `SUCCESS_MS` 5000, 10 tests |
+| `plan.md` | Progress 1.1–1.5 with `22bc711`, 2.1–2.4 with `411a617` |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
-| lint, format:check, next typegen + tsc | pass |
-| `vitest run` (sandbox disabled) | 224 files / 4213 tests (baseline 224/4208, +5) |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | pass |
-| `pnpm exec playwright test` | 120 passed (baseline 120, +0) |
-| Deliberate break: `problemSources` without the `ok` filter | unit: 2 red (problem-only, all-OK); e2e `run-and-source-status` red at the steady-absent assertion; restored via `git checkout`. Meta-check: the unit break proves the filter, the e2e break proves the page renders what the selector returns; neither proves ordering (separate unit row) |
+| RED (stubs returned wrong values) | 8 of 10 failed on assertions, e.g.  (latestStart),  (toastText),  (SUCCESS_MS) |
+| GREEN | 10 passed |
+| lint, format:check, typegen + tsc, build, smoke 3100 | pass |
+|  (sandbox disabled, last run after final edit) | 225 files / 4223 tests (baseline 224/4213, +1 file, +10) |
+| Full e2e in phase gate | no (skipped, per plan) |
+| Deliberate breaks | settle without the  guard:  red; expire ignoring the id ():  red; both restored. Meta-check: each break turns exactly its own row red, so the rows pin the guards; the import scan was not broken (regex on source text, trivially testable) |
 | ports 3100–3103 | empty |
 
 ## 4. Next command
@@ -77,3 +79,4 @@ Implementation Details, F1/F2).
     the scan's literal). Would change it: React committing in-action updates at once.
 12. **5 phases kept**: Phase 2 thin but its driver (tdd) differs from Phase 3; Phase 4 wide but uniform. Would change
     it: the Phase 4 agent running out of context — split the share/thread-picker part off.
+13. **Phase 2 gate decisions**: no manual confirmation gate, commit set = the two new files; driver stayed  (no redirect).  Would change it: nothing.
