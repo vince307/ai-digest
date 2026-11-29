@@ -108,3 +108,17 @@ export function previewEndText(end: PreviewEnd, reason: string | null, untilIso:
       return (reason && PREVIEW_TEXT[reason]) || errorText(reason);
   }
 }
+
+// DESIGN-GAP 4 (newsletter-signup, change.md): the kit has no „Subskrybenci” card; the title, tile labels, the cap aside,
+// the removal field, the dialog note and the result sentences are this run's proposal.
+export const SUBSCRIBERS_TITLE = "Subskrybenci";
+export const SUBSCRIBERS_INTRO =
+  "Osoby zapisane z publicznej strony. Lista adresów nie jest tu pokazywana: widać tylko liczby, a usunąć można jeden adres po wpisaniu go.";
+export const SUBSCRIBERS_NOTE = "Usunięty adres traci zapis i nie dostanie kolejnych wiadomości.";
+const SUBSCRIBER_TEXT: Record<string, string> = {
+  not_found: "Nie ma takiego subskrybenta.",
+  invalid: "Podaj poprawny adres e-mail.",
+  busy: "Zapis jest zajęty. Spróbuj za chwilę.",
+  failed: "Nie udało się usunąć.",
+};
+export const subscriberText = (code: string): string => SUBSCRIBER_TEXT[code] ?? NEUTRAL_TEXT;

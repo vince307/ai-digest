@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { removeSubscriber } from "../../core/newsletter/operations";
 import { portalLog } from "../../core/portal/log";
 import { isPromptKind, type PromptKind } from "../../core/settings/models";
 import {
@@ -194,4 +195,19 @@ export async function sendTestMailAction(): Promise<TestMailFormState> {
     case "uncertain":
       return { tone: "error", code: r.result };
   }
+}
+
+/**
+ * The owner's removal of one subscriber by the typed address, through the CLI's operation. One
+ * `portal: newsletter_admin=remove result=<ok|not_found|invalid|busy|failed>` line: fixed words, never the address.
+ */
+export async function removeSubscriberAction(_prev: SettingsFormState, data: FormData): Promise<SettingsFormState> {
+  await requireOwner();
+  const result = removeSubscriber(process.env, field(data, "address"));
+  portalLog("newsletter_admin=remove", { detail: `result=${result}`, dedup: false });
+  if (result === "ok") {
+    revalidatePath("/settings");
+    return { tone: "ok", code: "subscriber_removed" };
+  }
+  return { tone: result === "failed" ? "error" : "warning", code: result };
 }

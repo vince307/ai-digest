@@ -16,7 +16,17 @@ import { FILTER_BOUNDS } from "../../core/sources/operations";
 import { engineRoot } from "../../core/status/engine-root";
 import { formatWarsaw } from "../../core/status/format";
 import { warsawMidnight } from "../../core/usage/warsaw-day";
-import type { FiltersView, ModelView, PoolView, PromptView, RecipientsView, SettingsPageView } from "./types";
+import { SUBSCRIBER_CAP } from "../../core/db/newsletter";
+import { subscriberCounts } from "../../core/newsletter/operations";
+import type {
+  FiltersView,
+  ModelView,
+  PoolView,
+  PromptView,
+  RecipientsView,
+  SettingsPageView,
+  SubscribersView,
+} from "./types";
 
 type Env = Record<string, string | undefined>;
 
@@ -100,6 +110,16 @@ function recipientsView(env: Env, log?: LogDeps): RecipientsView {
     return { state: "unavailable", source: "server", text: "", count: 0, ...base };
   }
   return { state: "ok", source: "data", text: stored, count: parsed.list.length, ...base };
+}
+
+/** Counts from the read-only reader (an absent store is zeros and creates nothing); busy or faulty reads are „niedostępne” plus one fixed-word line. */
+function subscribersView(env: Env, now: Date, log?: LogDeps): SubscribersView {
+  const c = subscriberCounts(env, { now: () => now });
+  if (c.state === "busy" || c.state === "unavailable") {
+    portalLog(`newsletter_db=${c.state}`, {}, log);
+    return { state: "unavailable", confirmed: 0, pending: 0, limit: SUBSCRIBER_CAP };
+  }
+  return { state: "ok", confirmed: c.confirmed, pending: c.pending, limit: SUBSCRIBER_CAP };
 }
 
 function modelView(state: SettingsState): ModelView {
@@ -186,5 +206,6 @@ export function settingsProps(env: Env, log?: LogDeps, now: Date = new Date()): 
     prompts: PROMPT_KINDS.map((kind) => promptView(kind, state, candidates[kind], model.current, log)),
     pool: poolView(env, now, log),
     recipients: recipientsView(env, log),
+    subscribers: subscribersView(env, now, log),
   };
 }

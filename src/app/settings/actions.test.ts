@@ -13,11 +13,13 @@ vi.mock("@/core/settings/test-mail", async (orig) => {
 
 import { requireOwner } from "@/app/session";
 import { sendTestMail } from "@/core/settings/test-mail";
+import { closeNewsletterDbs, newsletterDbPath, openNewsletterWriter, recordSignup } from "@/core/db/newsletter";
 import { closeSettingsDbs, readSettingsState } from "@/core/db/settings";
 import { settingsProps } from "./settings-props";
 import { resetPortalLog } from "@/core/portal/log";
 import { revalidatePath } from "next/cache";
 import {
+  removeSubscriberAction,
   resetPromptAction,
   resetRecipientsAction,
   restorePromptAction,
@@ -82,6 +84,7 @@ describe("settings actions", () => {
       saveRecipientsAction(null, form({ recipients: "a@example.invalid" })),
       resetRecipientsAction(),
       sendTestMailAction(),
+      removeSubscriberAction(null, form({ address: "zzsub-1@reader.invalid" })),
     ];
     for (const c of calls) await expect(c).rejects.toThrow("NEXT_REDIRECT");
     expect(existsSync(join(root, "data", "settings.db"))).toBe(false);
@@ -341,5 +344,34 @@ describe("sendTestMailAction", () => {
     expect(await sendTestMailAction()).toEqual({ tone: "error", code: "failed" });
     expect(logs).toEqual(["portal: test_mail=failed | TypeError"]);
     expect(logs.join("\n")).not.toContain("recipients=");
+  });
+});
+
+describe("removeSubscriberAction", () => {
+  const ADDR = "zzsub-1@reader.invalid";
+  afterEach(() => closeNewsletterDbs());
+
+  it("removes the typed address through the operation, journals fixed words only and revalidates", async () => {
+    const db = openNewsletterWriter(process.env);
+    recordSignup(db, ADDR, new Date());
+    const r = await removeSubscriberAction(null, form({ address: ` ${ADDR.toUpperCase()} ` }));
+    expect(r).toEqual({ tone: "ok", code: "subscriber_removed" });
+    expect(logs).toEqual(["portal: newsletter_admin=remove result=ok"]);
+    expect(revalidatePath).toHaveBeenCalledWith("/settings");
+    expect(settingsProps(process.env).subscribers.pending).toBe(0);
+  });
+
+  it("answers not_found and invalid with a warning, creates no store, and never logs the address", async () => {
+    expect(await removeSubscriberAction(null, form({ address: ADDR }))).toEqual({ tone: "warning", code: "not_found" });
+    expect(await removeSubscriberAction(null, form({ address: "no-at-sign" }))).toEqual({
+      tone: "warning",
+      code: "invalid",
+    });
+    expect(existsSync(newsletterDbPath(process.env)!)).toBe(false);
+    expect(logs).toEqual([
+      "portal: newsletter_admin=remove result=not_found",
+      "portal: newsletter_admin=remove result=invalid",
+    ]);
+    expect(logs.join("\n")).not.toContain("zzsub");
   });
 });
