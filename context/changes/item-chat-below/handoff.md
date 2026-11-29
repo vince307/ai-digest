@@ -10,11 +10,11 @@ cleared, never on the thread id (`plan.md` § Critical Implementation Details, p
 | | |
 |---|---|
 | Branch | `feat/item-chat-below`, cut from `main` at `b5cb325` (merge of #137, S-04) |
-| Commits | 4 on the branch: change identity, research, plan, `docs(item-chat-below): plan review` |
+| Commits | 5 on the branch: change identity, research, plan, `docs(item-chat-below): plan review` (c2de727) and its handoff fix |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 26 (all `[ ]`; 4 phases: impl / tdd / impl / e2e) |
-| Working tree | clean after the commit (four files staged by path) |
+| Working tree | clean after the commit (five files staged by path) |
 
 ## 2. Artifacts
 
