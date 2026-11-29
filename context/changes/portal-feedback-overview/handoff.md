@@ -1,92 +1,84 @@
 # Handoff — `portal-feedback-overview` (slice S-04)
 
-Written by the `/10x-impl-review` step of run 2026-11-28-m3: full-plan review done (`reviews/impl-review.md`, APPROVED,
-`MERGE: CLEAR`), five warnings fixed in `82e4459`, every suite re-run green after the fix. The next agent must not get
-wrong: the flaky test was `guest-access.spec.ts` GA-E2 (Suspense fallback counted), not a PF case — it is fixed; the
-visual gate reads the toast at 400 px against row 4.7 (impl-review F9).
+Written by the visual gate step of run 2026-11-28-m3: 69 frames captured through Claude-in-Chrome, rows 1.7, 3.7, 4.7
+ticked, `VISUAL: PASS`. The next agent must not get wrong: the gate found and fixed one real defect (`a004af5`, the
+toast covered the button it answered at 400 px, impl-review F9) after impl-review's `MERGE: CLEAR`; the full local gate
+was re-run green on that fix, but impl-review has not seen `a004af5` (a small, tested UI change, see §6).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-feedback-overview`, cut from `main` at `f032a26` |
-| Commits | `main..HEAD`: docs, p1 `22bc711`, p2 `411a617`, p3 `1380061`, p4 `e1cc938`, p5 `35943bd`, fix `82e4459`, docs commit of this step |
+| Commits | `main..HEAD`: docs, p1 `22bc711`, p2 `411a617`, p3 `1380061`, p4 `e1cc938`, p5 `35943bd`, fix `82e4459`, docs, fix `a004af5`, docs commit of this step (`docs(portal-feedback-overview): bramka wizualna`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 9, manual only: 1.6, 1.7, 3.6, 3.7, 4.7, 4.8, 5.4 (human/visual), 5.5, 5.6 (`[reviewer] (CI at ship)`) |
+| `change.md` status | `impl_reviewed` (unchanged) |
+| `## Progress` rows remaining | 6, manual only: 1.6, 3.6, 4.8, 5.4 (`[human]`), 5.5, 5.6 (`[reviewer] (CI at ship)`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/portal-feedback-overview/reviews/impl-review.md` | the review: F1–F10, verdicts, message-rule checklist, `MERGE: CLEAR` |
-| `tests/e2e/guest-access.spec.ts` | GA-E2: wait for the „Materiały” nav link, then count nav links other than the brand (F1) |
-| `src/lib/action-message.ts`, `src/lib/action-message.test.ts` | `reduceMessage` `reset` raises `latestStart` (F2); reset row rewritten |
-| `src/components/reading-desk/action-message.tsx` | `ActionMessageProvider`: stable `reset` callback for `ResetOnNavigation` |
-| `src/app/sources/add-source-form.tsx` | `shown` only when the state is the inline message's result (F3) |
-| `tests/e2e/portal-feedback.spec.ts` | PF-E2 `runFor(3000)` + `runFor(2500)` (F4) |
-| `src/app/dashboard/manual-run.tsx`, `src/app/items/[id]/chat/thread-picker.tsx` | `useRestoreFocus(msg, pending)` (F5) |
-| `AGENTS.md` | `tests/e2e/` bullet names project `feedback` |
-| `context/changes/portal-feedback-overview/follow-ups/review-fixes.md` | #2 widened, #6 (F7), #7 (F8), #8 (F1) with `Trigger:` lines |
-| `context/changes/portal-feedback-overview/plan.md` | row 4.6 ticked |
-| `context/changes/portal-feedback-overview/change.md` | `status: impl_reviewed` |
+| `src/lib/action-message.ts` | `toastCoversAnchor(toast, anchor, viewportHeight, inset)`: the placement rule (row 4.7) |
+| `src/lib/action-message.test.ts` | four rows for `toastCoversAnchor` |
+| `src/components/reading-desk/action-message.tsx` | `ActionMessageProvider` tracks the last pressed/focused control (`pointerdown`/`focusin`), `start` stores it as the anchor; `ActionToast` toggles `data-top` (top placement) in a layout effect |
+| `AGENTS.md` | Action messages bullet: the toast moves to the top when it would cover the pressed control |
+| `context/changes/portal-feedback-overview/screenshots/*.png`, `README.md` | 69 frames and the table (state · widths · how reached) |
+| `context/changes/portal-feedback-overview/reviews/visual-review.md` | the review, ends `VISUAL: PASS — …` |
+| `context/changes/portal-feedback-overview/plan.md` | rows 1.7, 3.7, 4.7 ticked |
+| `context/changes/portal-feedback-overview/follow-ups/review-fixes.md` | #9 recipients refusal copy, #10 all-OK tile wrap |
+| `context/changes/portal-feedback-overview/handoff.md` | this file |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
-| ports 3100–3103 before | free |
-| `pnpm lint && pnpm format:check` | pass (before and after the fix) |
-| `pnpm exec next typegen && pnpm exec tsc --noEmit` | pass (before and after) |
-| `vitest run` | 227 files / 4229 tests, before and after (baseline 224 / 4208, +3 files, +21 tests) |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | pass, before and after; rebuilt and smoked once more after the last deliberate break |
-| `playwright test` full, after the fix | `124 passed (2.0m)` (baseline 120, +4 PF) |
-| flake hunt: `playwright test tests/e2e/portal-feedback.spec.ts --reporter=list` (chain of 90) ×3 before the fix | run 1 `90 passed`; runs 2, 3 `1 failed, 7 did not run, 82 passed`, both `[guests] GA-E2` `toHaveCount(1)` `Received: 2` (error context: `link "AI Digest"`, `link "Materiały"`) |
-| same command ×3 after the fix | `90 passed` ×3 |
-| `--repeat-each=3` on the spec alone | not run: the `feedback` project needs the whole chain (`--no-deps` fails every case: the stored session belongs to the previous run's `portal.db`), so a repeat is a chain run; the 3+3 chained runs stand in |
-| Break (tdd, reducer): `settle` never drops a superseded token | `drops a superseded settle` and the reset row red; restored |
-| Break (tdd, reducer): `reset` back to `initialMessageState` | the new reset row red (only it); restored |
-| Break (impl surface): `problemSources` filter `() => true` | two `dashboard-view.test.ts` rows red (OK sources listed, all-OK sentence); restored |
-| Break (PF e2e): `SUCCESS_MS = 1e9`, chained run | `PF-E2` red: `Expected: ""`, `Received: "Zapisano filtry. Obowiązują od następnego pobierania."`; 89 others passed; restored, rebuilt |
-| Meta-check | the reducer breaks hit only the rows naming them; the PF-E2 break turns only the timer case red, so it proves the expiry, not a page fault; F1's fix keeps the intent (one nav entry besides the brand) and could no longer read the fallback, which has none |
-| Hooks | not bypassed; lint/tsc/vitest hooks ran on edits |
-| ports 3100–3103 after | free |
-
-ADAPT (recorded in the review, F6): `useActionMessage(source)` + separate `useRestoreFocus(handle, pending)` instead of
-the plan's `useActionMessage(source, pending?)`; `ConfirmDelete` source ids `sources:remove` / `guests:remove:<id>`
-instead of `delete`.
+| ports 3100–3103 before / after | free / free |
+| `pnpm build` (before the gate, again after the fix) | pass |
+| `pnpm lint && pnpm format:check` | pass |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | pass |
+| `vitest run` (full, sandbox off) | 227 files / 4233 tests (baseline 224 / 4208; previous step 227 / 4229, +4 `toastCoversAnchor` rows) |
+| `scripts/portal-local.sh smoke 3100` | `portal-local: ok` |
+| `pnpm exec playwright test` (full; UI touched) | `124 passed (2.0m)` (baseline 120, +4 PF; unchanged from previous step) |
+| Break: `toastCoversAnchor` returns `… && false` | two rows red (bottom-edge control, toast already at the top); restored, 14/14 green |
+| Meta-check | the break hits only the rows where a cover is expected; the in-browser measurement (toast 680–744 over the button 716–760 before, 16–80 after) proves the wiring, which Vitest cannot (no DOM) |
+| Hand-checked value | `source_health` of the scratch root r1 vs the overview rows (failed/empty since 01:15Z = 02:15 Warsaw, reasons, never rows, count 4); r2 cap: 7 problems → 5 rows + „i 2 więcej” |
+| Hooks | not bypassed; lint/tsc/vitest hooks ran on the edits |
 
 ## 4. Next command
 
-visual gate (overview card, action toast on settings/sources/guests, inline refusals)
+`/10x-archive portal-feedback-overview` then ship (no hosted db push exists)
 
 ## 5. Open
 
-- Manual rows (human checklist): 1.6 `[human]` DESIGN-GAP 1 (`src/app/dashboard/problem-sources.tsx` `ProblemSources`:
-  title, link, cap 5, tile sentence); 1.7 `[visual]` overview states; 3.6 `[human]` DESIGN-GAP 2/3
-  (`src/components/reading-desk/action-message.tsx` `ActionToast`: name, placement, no close control, refusals inline);
-  3.7 `[visual]` settings states; 4.7 `[visual]` sources/guests/share toasts, toast not hiding the answering form at
-  400 px (review F9: click-through is guaranteed, a visual overlap is not measured); 4.8 `[human]` what stays out of the
-  rule; 5.4 `[human]` VoiceOver.
+- Manual rows (human checklist): 1.6 `[human]` DESIGN-GAP 1 (`src/app/dashboard/problem-sources.tsx`
+  `ProblemSources`; also the all-OK tile wrap, follow-up #10); 3.6 `[human]` DESIGN-GAP 2/3
+  (`src/components/reading-desk/action-message.tsx` `ActionToast`: name, placement incl. the new top flip, no close
+  control, refusals inline); 4.8 `[human]` what stays out of the rule; 5.4 `[human]` VoiceOver.
 - 5.5, 5.6 `[reviewer] (CI at ship)`: ci-local `e2e` regex `^\s+[0-9]+ passed`, expected 124; ci-local `gate` regex
-  `Tests .*[0-9]+ passed`, expected 4229.
-- Follow-ups in `follow-ups/review-fixes.md`: #6 `useActionMessage` `settle` token read at settle time; #7
-  `share-composer.tsx` copy failure behind the status line (Trigger row 4.8); #8 shell-link counts on Suspense
-  fallbacks; earlier #1, #5 still open.
-- Risk: GA-E2's flake is pre-existing since S-02 (`e87f007`); whether this slice's shell change made it more frequent was
-  not measured on main.
+  `Tests .*[0-9]+ passed`, expected **4233** (was 4229 before `a004af5`).
+- Follow-ups in `follow-ups/review-fixes.md`: #9 recipients refusal copy (`src/app/settings/copy.ts`
+  `RECIPIENT_TEXT.invalid`), #10 all-OK tile wrap (`dashboard-view.tsx` `SourcesTile`), earlier #1, #5, #6, #7, #8.
+- Not captured: a `/sources` success toast (needs internet or a YouTube key); a confirmed removal has no toast by design.
+- Risk: at the top placement the toast covers page text above the pressed control for up to 5 s (pointer-events none).
 
 ## 6. Autonomous decisions
 
-1. **F1 fixed here although pre-existing** (step prompt: a pre-existing flake → follow-up). Chosen: fix the spec in this
-   branch and record follow-up #8. Rejected: leave it — it failed 2 of 3 chained runs and would turn the ship's ci-local
-   `e2e` job red. Would change it: a flake that needs a product change outside this slice.
-2. **Warnings F2–F5 fixed** (cheap, one-line class each). Would change it: a fix needing a contract change of
-   `guardAction` or a Server Action.
-3. **F7, F8 left as follow-ups**, F9 left to the visual gate. Would change it: a rule form whose submit stays enabled
-   while pending (F7), the owner's row 4.8 answer (F8), an overlap seen at the gate (F9).
-4. **No hydration gate added to the specs** (F10): React 19 replays a form submitted before hydration and no PF case
-   failed in 6 chained runs plus the full suite. Would change it: a PF or settings case failing with an empty toast.
-5. **Row 4.6 ticked by this review**; 5.5/5.6 left for ship (their expected counts restated: 124, 4229).
-6. **No AskUserQuestion**: the skill's continuation question decided as „triage now, autonomously” (contract rule 1).
+1. **Fix F9 in this step** rather than leave it to the owner's row 3.6. Chosen: flip to the top only when the bottom
+   placement would cover the pressed control (kit placement kept otherwise). Rejected: always top below 800 px (moves
+   away from the kit's `#toast` for every message); page padding (does not help a control at the viewport bottom).
+   Would change it: the owner choosing a fixed placement in row 3.6. `[human-review]`
+2. **Anchor = last `pointerdown`/`focusin` target**, not `document.activeElement` alone: Safari does not focus a
+   clicked button. Would change it: a form that starts its action without a pointer or focus event (none today).
+3. **No new E2E case for the flip**: Vitest covers the rule, the gate measured the wiring in the browser, and a spec
+   would depend on viewport scrolling details. Would change it: a regression report, or impl-review asking for one.
+4. **No re-run of impl-review for `a004af5`**: the change is one client component and one pure function with tests,
+   and the full gate (incl. 124 E2E) is green. Would change it: the orchestrator's gate requiring impl-review after any
+   fix commit.
+5. **States reached outside the UI, recorded**: r2's extra feeds come from the seed's fixture `sources.yaml` (a config
+   file, not a database); the stale notice by answering the action POST in the iframe's `fetch` with Next's skew reply
+   (as `action-skew.spec.ts`); share copy by stubbing `navigator.clipboard.writeText` (the real call waited on a browser
+   permission). No database was written by hand. Would change it: a product path to these states.
+6. **All-OK tile wrap kept** although the plan named it as the trigger for a short form: the tile row height does not
+   change; left to row 1.6 with follow-up #10. Would change it: the owner asking for one line. `[human-review]`

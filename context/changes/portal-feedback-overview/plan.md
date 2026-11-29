@@ -543,7 +543,7 @@ None: client state and a server view only; rollback to the previous image is a p
 #### Manual
 
 - [ ] 1.6 [human] Owner accepts DESIGN-GAP 1 (title, link, cap, placement, tile sentence)
-- [ ] 1.7 [visual] `/` with problems, all OK, more than 5, engine unavailable; both themes, 1280 and 400 px (plus 1000 px); no empty area
+- [x] 1.7 [visual] `/` with problems, all OK, more than 5, engine unavailable; both themes, 1280 and 400 px (plus 1000 px); no empty area — visual gate (reviews/visual-review.md)
 
 ### Phase 2: Message rule core
 
@@ -567,7 +567,7 @@ None: client state and a server view only; rollback to the previous image is a p
 #### Manual
 
 - [ ] 3.6 [human] Owner accepts DESIGN-GAP 2 and 3 (toast name, placement at 1280 and 400 px, no close control, refusals inline)
-- [ ] 3.7 [visual] `/settings` toast, inline refusal, stale notice, recipients refusal list; both themes, 1280 and 400 px (plus 1000 px)
+- [x] 3.7 [visual] `/settings` toast, inline refusal, stale notice, recipients refusal list; both themes, 1280 and 400 px (plus 1000 px) — visual gate (reviews/visual-review.md)
 
 ### Phase 4: Every other surface, docs and the seam sweep
 
@@ -582,7 +582,7 @@ None: client state and a server view only; rollback to the previous image is a p
 #### Manual
 
 - [x] 4.6 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md dashboard sentence and Action messages bullet; follow-ups file written — impl-review (reviews/impl-review.md)
-- [ ] 4.7 [visual] `/sources`, `/guests`, share page toasts and refusals; both themes, 1280 and 400 px; toast never covers the answering form at 400 px
+- [x] 4.7 [visual] `/sources`, `/guests`, share page toasts and refusals; both themes, 1280 and 400 px; toast never covers the answering form at 400 px — visual gate, fix a004af5 (reviews/visual-review.md)
 - [ ] 4.8 [human] Owner confirms what stays out of the one rule (login replies, stream lines, manual-run run line, share autosave and sent block)
 
 ### Phase 5: Browser proof of the message rule and the overview

@@ -32,3 +32,15 @@ Dispositions of the earlier follow-ups whose Trigger this change fired (written 
    `link "AI Digest"` + `link "Materiały"`, `Received: 2`.
    Trigger: any other spec that counts shell links after waiting only for an h1 the fallback also renders (`items/page.tsx`,
    `items/[id]/page.tsx` fallbacks render `AppShell role={null}`).
+
+## From the visual gate (2026-11-29, `reviews/visual-review.md`)
+
+9. **Recipients refusal copy with a partly valid list** (`src/app/settings/copy.ts` `RECIPIENT_TEXT.invalid`, on main
+   since `36f8096`): „Podaj co najmniej jeden poprawny adres. Niepoprawne: nie-adres, zly@.” also when the list holds a
+   valid address. A first sentence like „Popraw niepoprawne adresy.” would fit both cases; the settings spec reads the
+   current text.
+   Trigger: the next change to the recipients card or its copy.
+10. **All-OK tile sentence wraps at 1280** (`src/app/dashboard/dashboard-view.tsx` `SourcesTile`): „Wszystkie działają
+    poprawnie” with the check icon takes two lines; the row height is unchanged. Short form only in the tile if the owner
+    wants one line.
+    Trigger: the owner's answer to row 1.6 (`[human]`).
