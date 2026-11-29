@@ -9,8 +9,8 @@ import { defaultRunTranscriptsDeps, runTranscripts } from "./run-transcripts";
 
 async function main(): Promise<number> {
   const command = process.argv[2];
-  if (command !== "fetch" && command !== "add-source" && command !== "remove-source" && command !== "settings" && command !== "usage" && command !== "probe-transcripts" && command !== "transcripts" && command !== "summarise" && command !== "build-digest" && command !== "send" && command !== "notify-failure" && command !== "check-sent" && command !== "check-mail" && command !== "test-mail" && command !== "backup" && command !== "record-run") {
-    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | remove-source <@handle|feed url> | settings show|set-filters|set-model|set-pool|set-recipients|default-recipients|restore|default | usage [--week <YYYY-Www>] | probe-transcripts | transcripts [<video-id>] | summarise [--force] [<video-id>] | build-digest | send [<YYYY-Www>] | notify-failure --unit <ai-digest-*.service> --status <text> | check-sent [--previous] | check-mail | test-mail | backup | record-run --mode <m> --started <s> --ended <s> --exit <n> --tag <sha> [--alert yes|no] [--reasons <list>] [--step <name>:<exit>:<s>[:skipped]]...`);
+  if (command !== "fetch" && command !== "add-source" && command !== "remove-source" && command !== "settings" && command !== "guests" && command !== "usage" && command !== "probe-transcripts" && command !== "transcripts" && command !== "summarise" && command !== "build-digest" && command !== "send" && command !== "notify-failure" && command !== "check-sent" && command !== "check-mail" && command !== "test-mail" && command !== "backup" && command !== "record-run") {
+    console.error(`Unknown command: ${command ?? "(none)"}. Usage: fetch | add-source <url> | remove-source <@handle|feed url> | settings show|set-filters|set-model|set-pool|set-recipients|default-recipients|restore|default | guests list|invite|reinvite|disable|enable|remove | usage [--week <YYYY-Www>] | probe-transcripts | transcripts [<video-id>] | summarise [--force] [<video-id>] | build-digest | send [<YYYY-Www>] | notify-failure --unit <ai-digest-*.service> --status <text> | check-sent [--previous] | check-mail | test-mail | backup | record-run --mode <m> --started <s> --ended <s> --exit <n> --tag <sha> [--alert yes|no] [--reasons <list>] [--step <name>:<exit>:<s>[:skipped]]...`);
     return 2;
   }
   // The probe reads no file and needs no secret: it runs before the root and .env are touched.
@@ -32,6 +32,11 @@ async function main(): Promise<number> {
     // Local edit of the portal's settings (own store, no network, no key); lazy like remove-source.
     const { runSettings, defaultRunSettingsDeps } = await import("./run-settings");
     return runSettings(defaultRunSettingsDeps(root), process.argv.slice(3));
+  }
+  if (command === "guests") {
+    // Guest invitations and their state (own store, nodemailer only for invite); lazy like settings.
+    const { runGuests, defaultRunGuestsDeps } = await import("./run-guests");
+    return runGuests(defaultRunGuestsDeps(root), process.argv.slice(3));
   }
   if (command === "usage") {
     // Read-only over usage.db and the engine database; no network, no key. Lazy like settings.

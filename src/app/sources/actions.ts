@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { portalLog } from "../../core/portal/log";
 import { engineRoot } from "../../core/status/engine-root";
 import { addSource, removeSource, type AddResult, type RemoveResult } from "../../core/sources/operations";
-import { requireSession } from "../session";
+import { requireOwner } from "../session";
 import type { SourceFormState } from "./types";
 
 /** One fixed-word line per result: never the input, a URL, a key or text from the network. Each result is an event, so no dedup. */
@@ -70,7 +70,7 @@ function removeState(result: RemoveResult): { state: SourceFormState; word: stri
 
 // Each action is the thin edge of the core: the session first (FR-015, Data access layer), then the same operation the CLI runs.
 export async function addSourceAction(_prev: SourceFormState, data: FormData): Promise<SourceFormState> {
-  await requireSession();
+  await requireOwner();
   const root = engineRoot(process.env);
   if (root === null) {
     logEvent("source_add", "result=unavailable kind=unknown");
@@ -92,7 +92,7 @@ export async function addSourceAction(_prev: SourceFormState, data: FormData): P
 }
 
 export async function removeSourceAction(_prev: SourceFormState, data: FormData): Promise<SourceFormState> {
-  await requireSession();
+  await requireOwner();
   const root = engineRoot(process.env);
   if (root === null) {
     logEvent("source_remove", "result=unavailable kind=unknown");

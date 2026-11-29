@@ -20,3 +20,10 @@ export function landingRewrite(
 export function clientErrorOpen(pathname: string, method: string): boolean {
   return pathname === "/api/client-error" && method === "POST";
 }
+
+/** Owner-only paths: a signed-in guest asking for one is sent to the item list. */
+export function guestRedirect(pathname: string): string | null {
+  const owner =
+    pathname === "/" || /^\/(?:sources|settings|guests)(?:\/|$)/.test(pathname) || /^\/items\/[^/]+\/share(?:\/|$)/.test(pathname);
+  return owner ? "/items" : null;
+}

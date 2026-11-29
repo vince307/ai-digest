@@ -13,13 +13,13 @@ import { readUsageStatus } from "../core/status/usage";
 import { nextDigestAt } from "../core/status/schedule";
 import { ManualRun } from "./dashboard/manual-run";
 import { toWire } from "./dashboard/manual-wire";
-import { requireSession } from "./session";
+import { requireOwner } from "./session";
 import { DashboardView } from "./dashboard/dashboard-view";
 
 /** The only reader of the engine on this page: a request-time, session-checked, read-only pass. */
 async function Dashboard() {
   await connection();
-  await requireSession();
+  await requireOwner();
   const now = new Date();
   const engine = readEngineStatus(process.env, now);
   const runs = readRunStatus(process.env, { now });
@@ -49,7 +49,7 @@ async function WeekLabel() {
 
 export default function Home() {
   return (
-    <AppShell active="/">
+    <AppShell active="/" role="owner">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <p className="font-mono text-small tracking-wide text-accent uppercase">

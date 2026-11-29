@@ -37,3 +37,7 @@ export const SEED_CHAT = {
 
 // The one recipient the test SMTP sink refuses at RCPT TO (550); the partial-send spec sends to it next to an accepted address.
 export const SINK_REJECT_ADDRESS = "rejected@e2e.invalid";
+
+// Guest-access (sink-only addresses, never a production one): the guest the owner invites and an address nobody invited.
+export const SEED_GUEST_ADDRESS = "guest@e2e.invalid";
+export const SEED_UNKNOWN_ADDRESS = "nobody@e2e.invalid";

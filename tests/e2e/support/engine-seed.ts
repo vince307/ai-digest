@@ -73,6 +73,8 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
   for (const f of ["settings.db", "settings.db-wal", "settings.db-shm"]) rmSync(join(root, "data", f), { force: true });
   // And the usage log (usage metering): a leftover file of an earlier suite run would count against the day pool; and the plan reading (a leftover one would make the card fresh).
   for (const f of ["usage.db", "usage.db-wal", "usage.db-shm", "plan.db", "plan.db-wal", "plan.db-shm"]) rmSync(join(root, "data", f), { force: true });
+  // The guest store (guest-access): a guest of an earlier suite run must not survive the seed.
+  for (const f of ["guests.db", "guests.db-wal", "guests.db-shm"]) rmSync(join(root, "data", f), { force: true });
   // The handle cache the engine writes; the portal maps a video's channel id to the handle through it.
   writeFileSync(
     join(root, "data", "channels.json"),

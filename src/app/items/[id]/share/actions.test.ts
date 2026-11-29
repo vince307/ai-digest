@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/session", () => ({ requireSession: vi.fn() }));
+vi.mock("@/app/session", () => ({ requireOwner: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/core/share/operations", () => ({
   sendShare: vi.fn(async () => ({ status: "sent", messageId: "m" })),
@@ -20,7 +20,7 @@ vi.mock("@/core/db/share", () => ({
   readShare: vi.fn(() => ({ id: 5, itemId: "yt-abc123", language: "pl", status: "draft" })),
 }));
 
-import { requireSession } from "@/app/session";
+import { requireOwner } from "@/app/session";
 import { readShare } from "@/core/db/share";
 import { resetPortalLog } from "@/core/portal/log";
 import { previewShare, saveShareDraft, sendShare } from "@/core/share/operations";
@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   root = mkdtempSync(join(tmpdir(), "share-actions-"));
   process.env.AI_DIGEST_ROOT = root;
-  vi.mocked(requireSession).mockResolvedValue({ name: "s", value: "t", secure: false });
+  vi.mocked(requireOwner).mockResolvedValue({ name: "s", value: "t", secure: false });
 });
 afterEach(() => {
   if (saved === undefined) delete process.env.AI_DIGEST_ROOT;
@@ -44,8 +44,8 @@ afterEach(() => {
 });
 
 describe("share actions", () => {
-  it("refuse without a session before any operation runs", async () => {
-    vi.mocked(requireSession).mockRejectedValue(new Error("NEXT_REDIRECT"));
+  it("refuse a guest or a visitor before any operation runs", async () => {
+    vi.mocked(requireOwner).mockRejectedValue(new Error("NEXT_REDIRECT"));
     await expect(saveDraftAction(ID, 5, fields)).rejects.toThrow("NEXT_REDIRECT");
     await expect(previewAction(ID, 5, { subject: "S", markdown: "M" })).rejects.toThrow("NEXT_REDIRECT");
     await expect(sendAction(ID, 5, fields)).rejects.toThrow("NEXT_REDIRECT");

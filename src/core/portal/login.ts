@@ -11,9 +11,23 @@ import {
   pruneExpired,
   recordLinkRequest,
 } from "../db/portal-auth";
+import {
+  consumeGuestToken,
+  deleteGuestSession,
+  findGuestSession,
+  guestLinkAllowed,
+  guestsDbPath,
+  issueGuestLoginToken,
+  listGuests,
+  openGuestsWriter,
+  pruneGuests,
+  recordGuestLinkRequest,
+  GUEST_SESSION_DAYS,
+} from "../db/guests";
 import type { Db } from "../db/open";
 import { isBusyCode } from "../db/read-only";
 import { composeLoginMail } from "../mail/login-mail";
+import { normaliseGuestAddress } from "../guests/address";
 import { createTransport, redactor, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
 import { logConfigProblems, portalLog } from "./log";
@@ -22,6 +36,7 @@ type Env = Record<string, string | undefined>;
 
 export interface LoginDeps {
   openPortalDb?: (env: Env) => Db;
+  openGuestsDb?: (env: Env) => Db;
   now?: () => Date;
   createTransport?: (config: TransportConfig) => MailTransport;
   log?: (line: string) => void;
@@ -30,7 +45,7 @@ export interface LoginDeps {
 
 export type LinkResult = "sent" | "throttled" | "not_configured" | "failed" | "busy";
 export type ConfirmResult =
-  | { ok: true; sessionToken: string; maxAgeSeconds: number }
+  | { ok: true; role: "owner" | "guest"; sessionToken: string; maxAgeSeconds: number }
   | { ok: false; reason: "invalid" | "not_configured" | "busy" };
 
 const MAX_TOKEN_LENGTH = 200;
@@ -105,8 +120,13 @@ function failed(e: unknown): void {
 }
 
 export async function requestLoginLink(env: Env, input: { next?: string }, deps: LoginDeps = {}): Promise<LinkResult> {
+  return requestOwnerLink(env, input, deps, "");
+}
+
+/** The owner's link path; `roleWord` is ` role=owner` when the owner typed the address, empty for the empty field (today's line). */
+async function requestOwnerLink(env: Env, input: { next?: string }, deps: LoginDeps, roleWord: string): Promise<LinkResult> {
   const done = (result: LinkResult): LinkResult => {
-    out(deps)(`portal: login_link result=${result}`);
+    out(deps)(`portal: login_link result=${result}${roleWord}`);
     return result;
   };
   const cfg = readPortalConfig(env);
@@ -160,7 +180,7 @@ export function confirmLoginLink(env: Env, token: string, deps: LoginDeps = {}):
   let unavailable = false;
   const done = (r: ConfirmResult): ConfirmResult => {
     const word = r.ok ? "ok" : r.reason === "busy" && unavailable ? "unavailable" : r.reason;
-    out(deps)(`portal: login_confirm result=${word}`);
+    out(deps)(`portal: login_confirm result=${word}${r.ok && r.role === "guest" ? " role=guest" : ""}`);
     return r;
   };
   const session = readSessionConfig(env);
@@ -177,9 +197,15 @@ export function confirmLoginLink(env: Env, token: string, deps: LoginDeps = {}):
     return done({ ok: false, reason: "busy" });
   }
   try {
-    const sessionToken = consumeLoginToken(opened.db, token, (deps.now ?? (() => new Date()))());
-    if (sessionToken === null) return done({ ok: false, reason: "invalid" });
-    return done({ ok: true, sessionToken, maxAgeSeconds: SESSION_DAYS * 24 * 3600 });
+    const now = (deps.now ?? (() => new Date()))();
+    const sessionToken = consumeLoginToken(opened.db, token, now);
+    if (sessionToken !== null) return done({ ok: true, role: "owner", sessionToken, maxAgeSeconds: SESSION_DAYS * 24 * 3600 });
+    // Not an owner token: the guest store, only when it exists (a guest token cannot exist before it).
+    const guests = openGuests(env, deps);
+    if (guests === null) return done({ ok: false, reason: "invalid" });
+    const guest = consumeGuestToken(guests, token, now);
+    if (guest === null) return done({ ok: false, reason: "invalid" });
+    return done({ ok: true, role: "guest", sessionToken: guest.session, maxAgeSeconds: GUEST_SESSION_DAYS * 24 * 3600 });
   } catch (e) {
     portalLog("login_confirm db error", { error: e }, logDeps(deps));
     failed(e);
@@ -216,6 +242,120 @@ export function endSession(env: Env, token: string, deps: LoginDeps = {}): void 
   } catch (e) {
     portalLog("logout db error", { error: e }, logDeps(deps));
     failed(e);
+    // fail closed: the cookie is cleared by the caller either way
+  }
+}
+
+/** The guest store's handle, or null when `guests.db` does not exist yet (nothing to look up; the file is never created here). */
+function openGuests(env: Env, deps: LoginDeps): Db | null {
+  const path = guestsDbPath(env);
+  if (path === null || (deps.openGuestsDb === undefined && !existsSync(path))) return null;
+  return (deps.openGuestsDb ?? openGuestsWriter)(env);
+}
+
+export interface AddressLinkOutcome {
+  /** For the journal only; the caller never shows it (no address oracle). */
+  result: LinkResult | "ignored";
+  role: "owner" | "guest" | "none";
+}
+
+/**
+ * A link request with a typed address: the owner's address takes today's owner path, an eligible guest gets a link in
+ * the guest store, anything else is ignored. One `portal: login_link` line, never an address.
+ */
+export async function requestLinkForAddress(
+  env: Env,
+  input: { next?: string; address: string },
+  deps: LoginDeps = {},
+): Promise<AddressLinkOutcome> {
+  const line = (result: string, role: AddressLinkOutcome["role"]) => out(deps)(`portal: login_link result=${result} role=${role}`);
+  const cfg = readPortalConfig(env);
+  if (!cfg.ok || portalDbPath(env) === null) {
+    const problems = cfg.ok ? [] : cfg.problems;
+    logConfigProblems(portalDbPath(env) === null ? [...problems, "AI_DIGEST_ROOT"] : problems, logDeps(deps));
+    line("not_configured", "none");
+    return { result: "not_configured", role: "none" };
+  }
+  const address = normaliseGuestAddress(input.address);
+  if (address === null) {
+    line("ignored", "none");
+    return { result: "ignored", role: "none" };
+  }
+  if (address === cfg.config.loginEmail.trim().toLowerCase()) {
+    return { result: await requestOwnerLink(env, { next: input.next }, deps, " role=owner"), role: "owner" };
+  }
+
+  const now = (deps.now ?? (() => new Date()))();
+  let token: string;
+  let role: AddressLinkOutcome["role"] = "none";
+  try {
+    const db = openGuests(env, deps);
+    const guest = db === null ? undefined : listGuests(db, now).find((g) => g.address === address);
+    if (db === null || guest === undefined || (guest.status !== "active" && guest.status !== "invited")) {
+      line("ignored", "none");
+      return { result: "ignored", role: "none" };
+    }
+    role = "guest";
+    pruneGuests(db, now);
+    if (!guestLinkAllowed(db, guest.id, now)) {
+      line("throttled", "guest");
+      return { result: "throttled", role: "guest" };
+    }
+    token = issueGuestLoginToken(db, guest.id, now);
+    recordGuestLinkRequest(db, guest.id, now);
+  } catch (e) {
+    portalLog("login_link db error", { error: e }, logDeps(deps));
+    line(isBusy(e) ? "busy" : "failed", role);
+    return { result: isBusy(e) ? "busy" : "failed", role };
+  }
+
+  const next = safeNextPath(input.next);
+  const link = `${cfg.config.publicUrl}/login/verify?token=${token}${next === "/" ? "" : `&next=${encodeURIComponent(next)}`}`;
+  const mail = composeLoginMail({ link, ttlMinutes: LOGIN_TOKEN_TTL_MIN });
+  try {
+    const transport = (deps.createTransport ?? createTransport)(cfg.config.transport);
+    await transport.sendMail({ from: cfg.config.transport.from, to: address, ...mail });
+  } catch (e) {
+    const f = e as { code?: unknown; responseCode?: unknown; command?: unknown };
+    const command = typeof f.command === "string" ? (f.command.trim().split(/\s+/)[0] ?? "") : "";
+    // No tail: an SMTP reply can echo the recipient in a form the redactor misses.
+    portalLog(
+      "login_link send failed",
+      { detail: `code=${pick(f.code, SAFE_CODE)} response=${typeof f.responseCode === "number" && /^\d{3}$/.test(String(f.responseCode)) ? f.responseCode : "none"} command=${pick(command, /^[A-Z]{2,10}$/)}` },
+      logDeps(deps),
+    );
+    line("failed", "guest");
+    return { result: "failed", role: "guest" };
+  }
+  line("sent", "guest");
+  return { result: "sent", role: "guest" };
+}
+
+/**
+ * The role of a request by its two cookies: the owner session wins, then a guest session of an active guest, else null.
+ * Fails closed: a configuration or database problem is null with the existing `session_check db error` word.
+ */
+export function sessionRole(env: Env, tokens: { owner?: string; guest?: string }, deps: LoginDeps = {}): "owner" | "guest" | null {
+  const valid = (t: string | undefined): t is string => typeof t === "string" && t.length > 0 && t.length <= MAX_TOKEN_LENGTH;
+  if (valid(tokens.owner) && hasSession(env, tokens.owner, deps)) return "owner";
+  if (!valid(tokens.guest) || !readSessionConfig(env).ok) return null;
+  try {
+    const db = openGuests(env, deps);
+    if (db === null) return null;
+    return findGuestSession(db, tokens.guest, (deps.now ?? (() => new Date()))()) === null ? null : "guest";
+  } catch (e) {
+    portalLog("session_check db error", { error: e }, logDeps(deps));
+    return null;
+  }
+}
+
+export function endGuestSession(env: Env, token: string, deps: LoginDeps = {}): void {
+  if (!readSessionConfig(env).ok || typeof token !== "string" || token.length === 0 || token.length > MAX_TOKEN_LENGTH) return;
+  try {
+    const db = openGuests(env, deps);
+    if (db !== null) deleteGuestSession(db, token);
+  } catch (e) {
+    portalLog("logout db error", { error: e }, logDeps(deps));
     // fail closed: the cookie is cleared by the caller either way
   }
 }

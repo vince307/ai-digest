@@ -1,9 +1,8 @@
 import { connection } from "next/server";
 import { runChatTurn, type TurnEvent, type TurnRequest } from "../../../../../core/chat/turn";
 import { portalLog } from "../../../../../core/portal/log";
-import { hasSession } from "../../../../../core/portal/login";
 import { itemIdFromParam } from "../../../../../core/status/item-query";
-import { readSessionCookie } from "../../../../session";
+import { routeSession } from "../../../../session";
 
 const QUESTION_MAX = 4000;
 /** A request body larger than this is refused before it is parsed (a question is at most 4000 characters). */
@@ -89,9 +88,8 @@ function frame(e: TurnEvent): string {
 // Session first, like every portal route (the proxy gate answers 401 to an anonymous /api request before this runs).
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   await connection();
-  const cookie = await readSessionCookie();
-  if (cookie === null || cookie.value === "" || !hasSession(process.env, cookie.value))
-    return json(401, "unauthorized");
+  const session = await routeSession("owner");
+  if (session instanceof Response) return session;
   // CSRF: the session cookie is SameSite=Lax, which a sibling subdomain still counts as same-site. A JSON content
   // type cannot be sent cross-origin without a CORS preflight this route never answers, so only the portal's own
   // page can start a turn (Server Actions get the same guarantee from Next's Origin check).

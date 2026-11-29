@@ -72,6 +72,11 @@ describe("caller word", () => {
     ]);
   });
 
+  it("writes caller=guest for a guest, never an address", () => {
+    logRequestError(err("abc125"), { routeType: "route", routePath: "/api/x" }, deps(), "guest");
+    expect(lines).toEqual(["portal: request_error route=route path=/api/x digest=abc125 tag=none caller=guest | TypeError"]);
+  });
+
   it("the longest line with caller= and suppressed= stays within 300 chars", () => {
     const sha = "0b9e7d6c5a43f1e2d3c4b5a69788796a5b4c3d2e";
     const e = Object.assign(new Error("x"), { name: "N".repeat(41), code: "C".repeat(41), digest: "D".repeat(32) });

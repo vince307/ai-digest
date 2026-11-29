@@ -6,7 +6,7 @@ import { portalLog } from "../../../../core/portal/log";
 import { previewShare, saveShareDraft, sendShare, type SendResult } from "../../../../core/share/operations";
 import { itemIdFromParam } from "../../../../core/status/item-query";
 import { readItem } from "../../../../core/status/items";
-import { requireSession } from "../../../session";
+import { requireOwner } from "../../../session";
 
 export type SaveResult = { status: "saved" | "not_found" | "closed" | "invalid" | "error" };
 export type PreviewResult = { html: string } | { status: "invalid" | "not_found" | "unavailable" };
@@ -38,7 +38,7 @@ async function context(rawId: string, shareId: number) {
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
 export async function saveDraftAction(rawId: string, shareId: number, fields: Fields): Promise<SaveResult> {
-  await requireSession();
+  await requireOwner();
   const itemId = itemIdFromParam(rawId);
   if (itemId === null || !Number.isInteger(shareId)) return { status: "not_found" };
   let r: SaveResult;
@@ -63,7 +63,7 @@ export async function previewAction(
   shareId: number,
   fields: { subject: string; markdown: string },
 ): Promise<PreviewResult> {
-  await requireSession();
+  await requireOwner();
   const ctx = await context(rawId, shareId);
   if (ctx === "unavailable") return { status: "unavailable" };
   if (!ctx) return { status: "not_found" };
@@ -80,7 +80,7 @@ export async function sendAction(
   shareId: number,
   fields: Fields & { confirmUncertain?: boolean },
 ): Promise<SendActionResult> {
-  await requireSession();
+  await requireOwner();
   const itemId = itemIdFromParam(rawId);
   if (itemId === null || !Number.isInteger(shareId)) return { status: "not_found" };
   let r: SendResult;

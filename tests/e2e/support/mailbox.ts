@@ -58,3 +58,44 @@ export async function waitForRawMailAfter(count: number, timeoutMs = 20_000): Pr
     await new Promise((r) => setTimeout(r, 100));
   }
 }
+
+/** The Subject header with RFC 2047 words (Q or B) decoded. */
+export const subjectOf = (head: string): string =>
+  (head.match(/^Subject: (.*)$/im)?.[1] ?? "").replace(
+    /=\?UTF-8\?([QB])\?(.*?)\?=/gi,
+    (_m, enc: string, body: string) =>
+      enc.toUpperCase() === "B"
+        ? Buffer.from(body, "base64").toString("utf8")
+        : Buffer.from(
+            body
+              .replace(/_/g, " ")
+              .replace(/=([0-9A-F]{2})/gi, (_x, h: string) => String.fromCharCode(parseInt(h, 16))),
+            "latin1",
+          ).toString("utf8"),
+  );
+
+/** Headers of a raw mail with folded lines joined; the body is not needed. */
+export const headers = (raw: string) => raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, " ");
+
+/** Raw mails beyond `count` whose To header names `address`. */
+export function mailsTo(address: string, count: number): string[] {
+  return files()
+    .slice(count)
+    .map((f) => readFileSync(join(mailDir(), f), "utf8"))
+    .filter((raw) => headers(raw).match(/^To: (.*)$/im)?.[1]?.toLowerCase().includes(address.toLowerCase()));
+}
+
+/** The login link of the first mail beyond `count` addressed to `address`; polls (no fixed sleep) until it arrives. */
+export async function waitForLinkTo(address: string, count: number, timeoutMs = 20_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const [raw] = mailsTo(address, count);
+    if (raw) {
+      const m = decode(raw).match(/https?:\/\/127\.0\.0\.1:\d+\/login\/verify\?[^\s"<>]*[^\s"<>.]/);
+      if (!m) throw new Error("mailbox: no login link in the mail");
+      return m[0];
+    }
+    if (Date.now() > deadline) throw new Error(`mailbox: no mail to the address beyond ${count} within ${timeoutMs} ms`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}

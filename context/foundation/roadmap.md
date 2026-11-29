@@ -43,7 +43,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 | ID   | Change ID              | Outcome (user can …)                                                                 | Prerequisites | PRD refs                       | Status   |
 | ---- | ---------------------- | ------------------------------------------------------------------------------------ | ------------- | ------------------------------ | -------- |
 | S-01 | plan-usage-meter       | właściciel widzi wykorzystanie planu (5 h, 7 dni) z wiekiem odczytu                  | —             | FR-023                         | done     |
-| S-02 | guest-access           | zaprosić gościa adresem; gość loguje się i przegląda materiały, nic więcej           | —             | FR-021, FR-022, FR-029, FR-015 | ready    |
+| S-02 | guest-access           | zaprosić gościa adresem; gość loguje się i przegląda materiały, nic więcej           | —             | FR-021, FR-022, FR-029, FR-015 | done     |
 | S-03 | guest-chat-pool        | gość rozmawia o materiale w swojej puli i wysyła podsumowanie tylko do siebie        | S-01, S-02, tydzień odczytów planu z samym właścicielem | US-02, FR-022, FR-024 | proposed |
 | S-04 | portal-feedback-overview | widzieć na „Przeglądzie” tylko źródła z problemem; komunikat po akcji znika po ~5 s | —             | FR-017, FR-018                 | ready    |
 | S-05 | item-chat-below        | rozmawiać pod materiałem na całą szerokość, ze śledzeniem odpowiedzi                 | —             | FR-019                         | ready    |
@@ -103,7 +103,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** pierwsza rola w portalu dotyka każdej strony; „jak dziś” dla właściciela (FR-029) trzeba sprawdzić na każdym widoku; rozmowa gościa jest celowo poza tym etapem.
-- **Status:** ready
+- **Status:** done
 
 ### S-03: Gość rozmawia w swojej puli
 
@@ -198,12 +198,12 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 | Roadmap ID | Change ID                | Suggested issue title                                   | Ready for `/10x-plan` | Notes |
 | ---------- | ------------------------ | ------------------------------------------------------- | --------------------- | ----- |
 | S-01       | plan-usage-meter         | Pomiar wykorzystania planu (5 h, 7 dni) dla właściciela | done                  | Zarchiwizowany 2026-11-28 (`context/archive/2026-11-28-plan-usage-meter/`); tydzień odczytów liczy się od pierwszej nocy z ` plan=` > 0 na produkcji |
-| S-02       | guest-access             | Zaproszenie, logowanie i rola gościa                    | yes                   | Run `/10x-plan guest-access` |
-| S-03       | guest-chat-pool          | Rozmowa gościa w puli z bezpiecznikiem planu            | no                    | S-01 zrobiony; czeka na S-02, na wiersze `[human]` 5.5 (pierwsza noc z ` plan=` > 0) i 5.6 (progi świeżości `PLAN_STALE_MS`) archiwum `2026-11-28-plan-usage-meter` oraz na tydzień odczytów. Triggery S-03 z `follow-ups/review-fixes.md` tego archiwum: #10 (dwa zdarzenia na wywołanie, ` plan=` to nie liczba wywołań), #11 (zawijanie kafla „Dziś” w `usage-card.tsx`) |
+| S-02       | guest-access             | Zaproszenie, logowanie i rola gościa                    | done                  | Zarchiwizowany 2026-11-28 (`context/archive/2026-11-28-guest-access/`); otwarte wiersze `[human]` 5.5, 6.8, 7.4–7.7 (7.4, 7.5 blokują S-03, 7.7 blokuje S-07) i pytanie o nawigację w trakcie strumieniowania (F3) |
+| S-03       | guest-chat-pool          | Rozmowa gościa w puli z bezpiecznikiem planu            | no                    | S-01 i S-02 zrobione; czeka na wiersze `[human]` 7.4 i 7.5 archiwum `2026-11-28-guest-access`, na wiersze `[human]` 5.5 (pierwsza noc z ` plan=` > 0) i 5.6 (progi świeżości `PLAN_STALE_MS`) archiwum `2026-11-28-plan-usage-meter` oraz na tydzień odczytów. Triggery S-03 z `follow-ups/review-fixes.md` tego archiwum: #10 (dwa zdarzenia na wywołanie, ` plan=` to nie liczba wywołań), #11 (zawijanie kafla „Dziś” w `usage-card.tsx`); z archiwum `2026-11-28-guest-access` (`follow-ups/review-fixes.md`): F3 nawigacja pusta ~0,3 s podczas strumieniowania `/items`, „Goście” poza ekranem w górnym pasku 400 px, kolejne powierzchnie gościa, `login.ts`/`guests.db` |
 | S-04       | portal-feedback-overview | „Przegląd”: źródła z problemem; znikające komunikaty    | yes                   | Run `/10x-plan portal-feedback-overview` |
 | S-05       | item-chat-below          | Rozmowa pod materiałem ze śledzeniem odpowiedzi         | yes                   | Run `/10x-plan item-chat-below` |
 | S-06       | two-weekly-editions      | Digest we wtorek i w piątek                             | yes                   | Run `/10x-plan two-weekly-editions`; tożsamość wydania do decyzji w planie |
-| S-07       | newsletter-signup        | Zapis na digest z potwierdzeniem i wypisem              | yes                   | Run `/10x-plan newsletter-signup` |
+| S-07       | newsletter-signup        | Zapis na digest z potwierdzeniem i wypisem              | yes                   | Run `/10x-plan newsletter-signup`; trigger z archiwum `2026-11-28-guest-access`: kopia zapasowa `guests.db` (follow-up #1, wiersz `[human]` 7.7) |
 | S-08       | newsletter-delivery      | Wysyłka wydań do subskrybentów                          | no                    | Czeka na S-06 i S-07 |
 | S-09       | tester-request-form      | Formularz „chcę testować” na stronie startowej          | no                    | Czeka na S-07 |
 
@@ -235,3 +235,4 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 (Pusta przy otwarciu kamienia milowego; wpisy dodaje `/10x-archive`.)
 
 - **S-01: właściciel widzi wykorzystanie planu (okna 5 h i 7 dni): ostatni znany odczyt z każdego wywołania i jego wiek.** — Archived 2026-11-28 → `context/archive/2026-11-28-plan-usage-meter/`. Lesson: —.
+- **S-02: właściciel zaprasza gościa adresem, wyłącza go i usuwa; gość aktywuje dostęp pierwszym linkiem, loguje się i przegląda listę i strony materiałów, a źródła, ustawienia, przebiegi i adresy zostają tylko dla właściciela.** — Archived 2026-11-28 → `context/archive/2026-11-28-guest-access/`. Lesson: —.

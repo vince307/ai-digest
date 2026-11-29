@@ -1,10 +1,9 @@
 import { connection } from "next/server";
 import { portalLog } from "../../../../core/portal/log";
-import { hasSession } from "../../../../core/portal/login";
 import { isPromptKind } from "../../../../core/settings/models";
 import { runSettingsPreview, type PreviewEvent, type PreviewRequest } from "../../../../core/settings/preview";
 import { itemIdFromParam } from "../../../../core/status/item-query";
-import { readSessionCookie } from "../../../session";
+import { routeSession } from "../../../session";
 
 /** 32 000 characters at up to 3 bytes each plus the JSON margin. */
 const BODY_MAX_BYTES = 128 * 1024;
@@ -75,9 +74,8 @@ function frame(e: PreviewEvent): string {
 // Session first, like every portal route (the proxy gate answers 401 to an anonymous /api request before this runs).
 export async function POST(request: Request): Promise<Response> {
   await connection();
-  const cookie = await readSessionCookie();
-  if (cookie === null || cookie.value === "" || !hasSession(process.env, cookie.value))
-    return json(401, "unauthorized");
+  const session = await routeSession("owner");
+  if (session instanceof Response) return session;
   // CSRF: only a JSON content type, which a cross-origin page cannot send without a CORS preflight this route never answers.
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json"))
     return refused(415, "unsupported_media_type", "bad_type");

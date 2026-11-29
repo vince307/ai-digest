@@ -2,6 +2,7 @@
 
 import { useActionState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { BrandMark } from "@/components/reading-desk/brand-mark";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
 import { guardAction } from "@/lib/guard-action";
@@ -31,6 +32,23 @@ export function LoginForm({ children }: { children: ReactNode }) {
       <h1 className="mt-4 font-display text-h2">Wróć do czytelni</h1>
       <p className="my-4 text-small text-text-muted">AI Digest · dostęp prywatny</p>
       {children}
+      {/* DESIGN-GAP 1 (guest-access): the kit has no guest door; the optional address field and its copy are chosen here.
+          The owner leaves it empty and the form behaves exactly as before. */}
+      <label htmlFor="login-address" className="mb-1 block text-small font-medium">
+        Adres e-mail (dla gości)
+      </label>
+      <Input
+        id="login-address"
+        name="address"
+        type="email"
+        autoComplete="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        aria-describedby="login-address-hint"
+      />
+      <p id="login-address-hint" className="mt-1 mb-4 text-small text-text-muted">
+        Właściciel zostawia pole puste.
+      </p>
       <Button type="submit" className="w-full" disabled={pending} aria-describedby={error ? "login-error" : undefined}>
         {pending ? "Wysyłanie…" : "Wyślij link logowania"}
       </Button>

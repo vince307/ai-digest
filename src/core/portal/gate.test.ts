@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANDING_PATH, clientErrorOpen, landingRewrite } from "./gate";
+import { LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite } from "./gate";
 
 describe("landingRewrite", () => {
   it("names the internal landing path", () => {
@@ -44,4 +44,20 @@ describe("clientErrorOpen", () => {
   ])("keeps the gate for %s %s", (p, m) => {
     expect(clientErrorOpen(p, m)).toBe(false);
   });
+});
+
+describe("guestRedirect", () => {
+  it.each(["/", "/sources", "/settings", "/guests", "/guests/", "/items/yt-abc/share", "/items/yt-abc/share/", "/sources/x", "/settings/x"])(
+    "sends a guest from the owner path %s to /items",
+    (pathname) => {
+      expect(guestRedirect(pathname)).toBe("/items");
+    },
+  );
+
+  it.each(["/items", "/items/yt-abc", "/items/yt-abc/", "/login", "/logout", "/api/health", "/api/manual-run", "/landing", "/itemsx"])(
+    "leaves %s to its own guard",
+    (pathname) => {
+      expect(guestRedirect(pathname)).toBeNull();
+    },
+  );
 });

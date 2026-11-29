@@ -72,6 +72,36 @@ describe("acceptClientError", () => {
 const SHA = "0b9e7d6c5a43f1e2d3c4b5a69788796a5b4c3d2e";
 const OLD = "1111111111112222222222223333333333334444";
 
+describe("guest caller", () => {
+  it("logs caller=guest and caps guests at 30, independent of owner and anon", () => {
+    expect(acceptClientError(good, "guest", deps()).status).toBe(204);
+    expect(lines).toEqual(["portal: client_error kind=boundary route=/items/[id] name=TypeError digest=abc123 caller=guest tag=none build=none"]);
+    for (let i = 1; i < 30; i++) expect(acceptClientError({ ...good, digest: `g${i}` }, "guest", deps()).status).toBe(204);
+    expect(acceptClientError({ ...good, digest: "g30" }, "guest", deps()).status).toBe(429);
+    expect(lines.filter((l) => l === "portal: client_error=capped caller=guest")).toHaveLength(1);
+    expect(acceptClientError({ ...good, digest: "o1" }, "owner", deps()).status).toBe(204);
+    expect(acceptClientError({ ...good, digest: "a1" }, "anon", deps()).status).toBe(204);
+  });
+
+  it("a guest refusal and a bad body carry caller=guest", () => {
+    refuseClientError("bad_type", "guest", deps());
+    acceptClientError("x", "guest", deps());
+    expect(lines).toEqual([
+      "portal: client_error=refused reason=bad_request cause=bad_type caller=guest",
+      "portal: client_error=refused reason=bad_request cause=bad_body caller=guest",
+    ]);
+  });
+
+  it("the exit flush covers the guest window as the third class", () => {
+    for (let i = 0; i < 33; i++) acceptClientError({ ...good, digest: `g${i}` }, "guest", deps());
+    lines.length = 0;
+    flushClientErrorDrops(deps());
+    expect(lines).toEqual(["portal: client_error=dropped caller=guest dropped=3"]);
+    flushClientErrorDrops(deps());
+    expect(lines).toHaveLength(1);
+  });
+});
+
 describe("release words (OB-236)", () => {
   const withEnv = (sha?: string) => ({ ...deps(), env: { AI_DIGEST_BUILD_SHA: sha } });
   it("tag= is the server's build and build= is the client's, as a word", () => {

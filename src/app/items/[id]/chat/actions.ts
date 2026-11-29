@@ -6,7 +6,7 @@ import { chatMode } from "../../../../core/chat/guards";
 import { createThread, readThread, renameThread, setPinned } from "../../../../core/db/chat";
 import { itemIdFromParam } from "../../../../core/status/item-query";
 import { itemExists } from "../../../../core/status/items";
-import { requireSession } from "../../../session";
+import { requireOwner } from "../../../session";
 
 export type ThreadActionResult =
   { ok: true; threadId?: number } | { ok: false; reason: "invalid_title" | "not_found" | "unavailable" | "invalid" };
@@ -16,7 +16,7 @@ const NEW_TITLE = "Nowy wątek";
 
 // Every action is the thin edge of the core: the session first (FR-015, Data access layer), then the store function.
 export async function createThreadAction(itemId: string): Promise<ThreadActionResult> {
-  await requireSession();
+  await requireOwner();
   // `chat.db` is created only once chat can run: a snapshot carrying it is refused by the backup publisher and the
   // home pull script installed before the reinstall (runbook § 15, § 17), so a disabled chat writes nothing.
   if (chatMode(process.env).mode === "disabled") return { ok: false, reason: "unavailable" };
@@ -41,7 +41,7 @@ function threadOf(
 }
 
 export async function renameThreadAction(itemId: string, threadId: number, title: string): Promise<ThreadActionResult> {
-  await requireSession();
+  await requireOwner();
   const clean = typeof title === "string" ? title.trim() : "";
   if (clean.length < 1 || clean.length > TITLE_MAX) return { ok: false, reason: "invalid_title" };
   const found = threadOf(itemId, threadId);
@@ -52,7 +52,7 @@ export async function renameThreadAction(itemId: string, threadId: number, title
 }
 
 export async function setPinnedAction(itemId: string, threadId: number, pinned: boolean): Promise<ThreadActionResult> {
-  await requireSession();
+  await requireOwner();
   const found = threadOf(itemId, threadId);
   if (!found.ok) return found;
   setPinned(process.env, threadId, pinned === true);
@@ -62,6 +62,6 @@ export async function setPinnedAction(itemId: string, threadId: number, pinned: 
 
 /** Stops the running turn; the turn id arrives in the stream's `meta` frame. */
 export async function stopTurnAction(turnId: string): Promise<{ ok: boolean }> {
-  await requireSession();
+  await requireOwner();
   return { ok: typeof turnId === "string" && stopTurn(turnId) };
 }

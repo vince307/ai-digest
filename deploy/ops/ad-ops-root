@@ -453,7 +453,7 @@ cmd_status() {
 # the wrapper's own identity lines (`run: mode=<daily|friday|check|backup|alert|manual> `) and the pull account's result lines
 # (`pull: <list|get|ack|store> `), printable characters only, 300 characters each; engine output, including raw error text
 # at a line start, never matches; and the portal's own lines (journal tag ai-digest-portal, `portal: <start|stopped|
-# health-kill|config|login_link|login_confirm|db=|session_check|logout>`, last 20), free text after ` |` cut.
+# health-kill|config|login_link|login_confirm|guest_admin=|db=|session_check|logout>`, last 20), free text after ` |` cut.
 cmd_runs() {
   local t props line en ac nx lt
   for t in ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer ai-digest-backup.timer; do
@@ -502,7 +502,7 @@ cmd_runs() {
       /^'"$TS"' ⨯ /{s/^('"$TS"') ⨯ ([A-Za-z][A-Za-z0-9_]{0,40}).*$/\1 ⨯ \2/p;d;}
       /^'"$TS"'docker: Error response from daemon/{s/^('"$TS"').*$/\1docker: Error response from daemon/p;d;}
       /^'"$TS"'docker:/{s/^('"$TS"').*$/\1docker: other/p;d;}
-      /^'"$TS"'(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|chat_fake=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|test_mail=|prompt_image=|usage_db=|plan_db=|request_error|client_error|session_check|logout)|run: mode=portal )/{
+      /^'"$TS"'(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|chat_fake=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|test_mail=|prompt_image=|usage_db=|plan_db=|guest_admin=|request_error|client_error|session_check|logout)|run: mode=portal )/{
         /^[^|]* \| [A-Za-z][A-Za-z0-9_]{0,40}( [A-Z][A-Z0-9_]{0,40})?$/!s/ \|.*$//
         p
       }' |

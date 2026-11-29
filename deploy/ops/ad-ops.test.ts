@@ -866,6 +866,24 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("example.org");
     });
 
+    it("keeps the guest_admin portal word, cuts its free text and never prints an address", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: guest_admin=invite result=failed smtp=550 | Error: ala@example.org prompt"',
+          '  echo "portal: guest_admin=disable result=ok"',
+          '  echo "portal: guest_other=1"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => /^portal: /.test(l));
+      expect(lines).toEqual(["portal: guest_admin=invite result=failed smtp=550", "portal: guest_admin=disable result=ok"]);
+      expect(r.out).not.toContain("example.org");
+    });
+
     it("reduces a docker: line to a fixed head and a ⨯ line to the error name, never a message or path", () => {
       stub(
         "journalctl",

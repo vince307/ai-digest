@@ -1,15 +1,15 @@
 import { CLIENT_ERROR_KINDS, DIGEST, NAME, reasonWords, ROUTE_PATTERNS } from "../../lib/client-error";
 import { portalLog, type LogDeps } from "./log";
+import type { Caller } from "./caller";
 import { buildWord, tagWord } from "./release";
 
 export interface ClientErrorDeps extends LogDeps {
   now?: () => Date;
 }
 
-type Caller = "owner" | "anon";
 
 const WINDOW_MS = 10 * 60_000;
-const CAPS: Record<Caller, number> = { anon: 20, owner: 60 };
+const CAPS: Record<Caller, number> = { anon: 20, owner: 60, guest: 30 };
 type Window = { start: number; count: number; capLogged: boolean; dropped: number };
 type Windows = Record<Caller, Window>;
 // One copy per process across Next's module graphs (see `log.ts`): a globalThis slot.
@@ -19,12 +19,13 @@ function windows(): Windows {
   return (g[SLOT] ??= {
     anon: { start: 0, count: 0, capLogged: false, dropped: 0 },
     owner: { start: 0, count: 0, capLogged: false, dropped: 0 },
+    guest: { start: 0, count: 0, capLogged: false, dropped: 0 },
   });
 }
 
 /** Prints the pending `dropped=` count of each caller window once and zeroes it (process exit). */
 export function flushClientErrorDrops(deps: ClientErrorDeps = {}): void {
-  for (const caller of ["anon", "owner"] as const) {
+  for (const caller of ["anon", "owner", "guest"] as const) {
     const w = windows()[caller];
     if (w.dropped > 0) {
       const dropped = w.dropped;

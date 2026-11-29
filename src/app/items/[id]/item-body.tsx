@@ -21,7 +21,7 @@ export function ItemBody({
   return (
     <div className="flex flex-col gap-8 wide:flex-row wide:items-start">
       <div className="min-w-0 flex-1">{detail}</div>
-      <div className="w-full wide:max-w-chat wide:shrink-0">{chat}</div>
+      {chat !== null && <div className="w-full wide:max-w-chat wide:shrink-0">{chat}</div>}
     </div>
   );
 }

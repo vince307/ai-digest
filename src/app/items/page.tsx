@@ -5,32 +5,40 @@ import { Card, LoadingState } from "@/components/reading-desk/primitives";
 import { parseItemQuery } from "../../core/status/item-query";
 import { readItemList } from "../../core/status/items";
 import { ItemListView } from "./items-view";
-import { requireSession } from "../session";
+import { requireReader } from "../session";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-/** The only reader of the engine on this page: a request-time, session-checked, read-only pass. */
+/**
+ * The only reader of the engine on this page: a request-time, session-checked, read-only pass. The shell is rendered
+ * here, after the guard, because its nav depends on the role the guard returned (guest-access plan-review F5).
+ */
 async function ItemList({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  await requireSession();
+  const { role } = await requireReader();
   const query = parseItemQuery(await searchParams);
   const list = readItemList(process.env, query, new Date());
-  return <ItemListView query={query} list={list} />;
+  return (
+    <AppShell active="/items" role={role}>
+      <h1 className="mb-8 font-display text-h1">Materiały</h1>
+      <ItemListView query={query} list={list} />
+    </AppShell>
+  );
 }
 
 export default function Items({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <AppShell active="/items">
-      <h1 className="mb-8 font-display text-h1">Materiały</h1>
-      <Suspense
-        fallback={
+    <Suspense
+      fallback={
+        <AppShell active="/items" role={null}>
+          <h1 className="mb-8 font-display text-h1">Materiały</h1>
           <Card>
             <LoadingState />
           </Card>
-        }
-      >
-        <ItemList searchParams={searchParams} />
-      </Suspense>
-    </AppShell>
+        </AppShell>
+      }
+    >
+      <ItemList searchParams={searchParams} />
+    </Suspense>
   );
 }

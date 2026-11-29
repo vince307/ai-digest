@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { expect, test } from "./support/test";
 import type { Locator, Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
-import { mailCount, waitForRawMailAfter } from "./support/mailbox";
+import { headers, mailCount, subjectOf, waitForRawMailAfter } from "./support/mailbox";
 import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";
 
 test.describe.configure({ mode: "serial" });
@@ -221,24 +221,6 @@ async function saveRecipients(page: Page, text: string) {
   await recipientsField(page).fill(text);
   await recipientsCard(page).getByRole("button", { name: "Zapisz adresy" }).click();
 }
-
-/** The Subject header with RFC 2047 words (Q or B) decoded. */
-const subjectOf = (head: string): string =>
-  (head.match(/^Subject: (.*)$/im)?.[1] ?? "").replace(
-    /=\?UTF-8\?([QB])\?(.*?)\?=/gi,
-    (_m, enc: string, body: string) =>
-      enc.toUpperCase() === "B"
-        ? Buffer.from(body, "base64").toString("utf8")
-        : Buffer.from(
-            body
-              .replace(/_/g, " ")
-              .replace(/=([0-9A-F]{2})/gi, (_x, h: string) => String.fromCharCode(parseInt(h, 16))),
-            "latin1",
-          ).toString("utf8"),
-  );
-
-/** Headers of a raw mail with folded lines joined; the body is not needed. */
-const headers = (raw: string) => raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, " ");
 
 test("digest-recipients (risk #1): with nothing stored the card says the server address is in force and the test mail asks for a saved list", async ({
   page,

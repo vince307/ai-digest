@@ -34,6 +34,16 @@ describe("POST /api/client-error", () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("caller=owner"));
   });
 
+  it("a guest cookie is caller=guest, and the owner cookie beside it still wins", async () => {
+    const guest = { "content-type": "application/json", cookie: "ai_digest_guest=tok" };
+    expect((await route.POST(post(body, guest))).status).toBe(204);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("caller=guest"));
+    vi.mocked(console.error).mockClear();
+    const both = { "content-type": "application/json", cookie: "ai_digest_guest=tok; ai_digest_session=tok" };
+    await route.POST(post({ ...body, digest: "x2" }, both));
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("caller=owner"));
+  });
+
   it("refusals carry the cookie caller too", async () => {
     expect(
       (await route.POST(post(body, { "content-type": "text/plain", cookie: "ai_digest_session=tok" }))).status,

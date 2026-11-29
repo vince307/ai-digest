@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetPortalLog } from "./log";
-import { sessionCookieName } from "./config";
+import { guestCookieName, sessionCookieName } from "./config";
 import { onRequestError, register } from "../../instrumentation";
 
 const GUARD = Symbol.for("ai-digest.process-handlers");
@@ -26,6 +26,16 @@ describe("onRequestError", () => {
     await onRequestError(new RangeError("MESSAGE-marker"), { headers: { cookie: "other=1" } }, ctx);
     await onRequestError(new SyntaxError("MESSAGE-marker"), undefined, ctx);
     expect(lines.map((l) => /caller=(\w+)/.exec(l)?.[1])).toEqual(["owner", "anon", "anon"]);
+    expect(lines.join("\n")).not.toMatch(/marker|MARKER/i);
+  });
+});
+
+describe("onRequestError guest", () => {
+  it("classes the guest cookie as caller=guest and the owner cookie still wins", async () => {
+    const ctx = { routeType: "route", routePath: "/api/x" };
+    await onRequestError(new TypeError("MESSAGE-marker"), { headers: { cookie: `${guestCookieName(false)}=GUESTVALUE-marker` } }, ctx);
+    await onRequestError(new RangeError("MESSAGE-marker"), { headers: { cookie: `${guestCookieName(false)}=g; ${sessionCookieName(false)}=o` } }, ctx);
+    expect(lines.map((l) => /caller=(\w+)/.exec(l)?.[1])).toEqual(["guest", "owner"]);
     expect(lines.join("\n")).not.toMatch(/marker|MARKER/i);
   });
 });
