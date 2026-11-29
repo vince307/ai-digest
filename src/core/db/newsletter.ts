@@ -63,7 +63,7 @@ export function withNewsletterRead<T>(env: Env, fn: (db: Db) => T): NewsletterRe
   if (!existsSync(path)) return { ok: false, state: "none" };
   const handle = readOnlyHandle(path, newsletterMigrationsDir, { env });
   if (!handle.ok) return { ok: false, state: handle.state };
-  const pass = withReadPass(handle, fn);
+  const pass = withReadPass(handle, fn, { head: "newsletter_db=error" });
   return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state };
 }
 

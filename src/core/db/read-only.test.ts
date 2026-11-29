@@ -2,10 +2,14 @@ import Database from "better-sqlite3";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineMigrationsDir, migrationCount, openDatabase, type Db } from "./open";
 import { resetPortalLog } from "../portal/log";
 import { clearReadOnlyHandles, openReadOnly, readOnlyHandle, withReadPass } from "./read-only";
+import { closeEditionsDbs, editionsDbPath, editionsMigrationsDir, withEditionsRead } from "./editions";
+import { closeGuestsDbs, guestsDbPath, guestsMigrationsDir, withGuestsRead } from "./guests";
+import { closeNewsletterDbs, newsletterDbPath, newsletterMigrationsDir, withNewsletterRead } from "./newsletter";
+import { closePlanDbs, planDbPath, planMigrationsDir, withPlanRead } from "./plan";
 
 let dir: string;
 let path: string;
@@ -134,5 +138,50 @@ describe("readOnlyHandle and withReadPass", () => {
     expect(withReadPass(h, () => { throw busy; })).toEqual({ ok: false, state: "busy", code: "SQLITE_BUSY" });
     const enoent = Object.assign(new Error("gone"), { code: "ENOENT" });
     expect(withReadPass(h, () => { throw enoent; })).toEqual({ ok: false, state: "unavailable", code: "ENOENT" });
+  });
+});
+
+describe("the store head of an unclassified read fault (OB-352)", () => {
+  const env = () => ({ AI_DIGEST_ROOT: dir });
+  const bug = () => {
+    throw new TypeError("secret detail");
+  };
+  const captured = (run: () => void): string[] => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => void lines.push(a.join(" ")));
+    resetPortalLog();
+    try {
+      expect(run).toThrow(TypeError);
+    } finally {
+      spy.mockRestore();
+    }
+    return lines;
+  };
+  afterEach(() => {
+    closePlanDbs();
+    closeGuestsDbs();
+    closeNewsletterDbs();
+    closeEditionsDbs();
+  });
+
+  it.each([
+    ["plan_db", (e: Record<string, string>) => planDbPath(e)!, planMigrationsDir, (e: Record<string, string>) => withPlanRead(e, bug)],
+    ["guests_db", (e: Record<string, string>) => guestsDbPath(e)!, guestsMigrationsDir, (e: Record<string, string>) => withGuestsRead(e, bug)],
+    ["newsletter_db", (e: Record<string, string>) => newsletterDbPath(e)!, newsletterMigrationsDir, (e: Record<string, string>) => withNewsletterRead(e, bug)],
+    ["editions_db", () => editionsDbPath(dir), editionsMigrationsDir, (e: Record<string, string>) => withEditionsRead(e, bug)],
+  ])("%s logs its own head", (head, pathOf, migrations, run) => {
+    const file = pathOf(env());
+    mkdirSync(join(file, ".."), { recursive: true });
+    openDatabase(file, migrations).close();
+    expect(captured(() => void run(env()))).toEqual([`portal: ${head}=error | TypeError`]);
+  });
+
+  it("an engine-store pass still logs engine_db=error and an explicit head wins", () => {
+    openDatabase(path).close();
+    const h = readOnlyHandle(path, dirOf());
+    if (!h.ok) throw new Error("not ok");
+    expect(captured(() => void withReadPass(h, bug))).toEqual(["portal: engine_db=error | TypeError"]);
+    resetPortalLog();
+    expect(captured(() => void withReadPass(h, bug, { head: "plan_db=error" }))).toEqual(["portal: plan_db=error | TypeError"]);
   });
 });

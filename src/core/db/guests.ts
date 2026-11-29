@@ -66,6 +66,25 @@ export function openGuestsWriter(env: Env): Db {
   return db;
 }
 
+/** True while the writer handle of this root is cached (tests observe the drop after a fault). */
+export function hasGuestsHandle(env: Env): boolean {
+  const path = guestsDbPath(env);
+  return path !== null && handles.has(path);
+}
+
+/** Drops this root's cached writer handle after a non-busy fault so the next request reopens it; never touches another store. */
+export function dropGuestsHandle(env: Env): void {
+  const path = guestsDbPath(env);
+  const db = path === null ? undefined : handles.get(path);
+  if (path === null || db === undefined) return;
+  handles.delete(path);
+  try {
+    db.close();
+  } catch {
+    // a handle that cannot close is dropped all the same
+  }
+}
+
 /** Closes every cached handle (tests, shutdown). */
 export function closeGuestsDbs(): void {
   for (const db of handles.values()) db.close();
@@ -79,7 +98,7 @@ export function withGuestsRead<T>(env: Env, fn: (db: Db) => T): GuestRead<T> {
   if (!existsSync(path)) return { ok: false, state: "none" };
   const handle = readOnlyHandle(path, guestsMigrationsDir, { env });
   if (!handle.ok) return { ok: false, state: handle.state };
-  const pass = withReadPass(handle, fn);
+  const pass = withReadPass(handle, fn, { head: "guests_db=error" });
   return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state };
 }
 

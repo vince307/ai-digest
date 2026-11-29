@@ -97,7 +97,7 @@ export const PORTAL_ERROR_EREs = {
   capped: "^portal: client_error=capped caller=owner( |$)",
   requestAnon: "^portal: request_error .*caller=anon( |$)",
   fault:
-    "^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=error|newsletter_signup=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)",
+    "^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=error|newsletter_signup=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)",
   // a failed unsubscribe (a visitor's right of removal not honoured): its own count and threshold, on top of `fault` (OB-345)
   doorFailed: "^portal: newsletter_unsubscribe=failed( |$)",
   refusedOwner: "^portal: client_error=refused .*caller=owner( |$)",

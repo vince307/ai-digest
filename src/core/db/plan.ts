@@ -73,7 +73,7 @@ export function withPlanRead<T>(env: Env, fn: (db: Db) => T): PlanRead<T> {
   if (!existsSync(path)) return { ok: false, state: "none" };
   const handle = readOnlyHandle(path, planMigrationsDir, { env });
   if (!handle.ok) return { ok: false, state: handle.state };
-  const pass = withReadPass(handle, fn);
+  const pass = withReadPass(handle, fn, { head: "plan_db=error" });
   return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state };
 }
 
