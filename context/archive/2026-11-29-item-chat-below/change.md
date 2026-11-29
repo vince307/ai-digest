@@ -1,10 +1,10 @@
 ---
 change_id: item-chat-below
 title: Rozmowa pod materiałem na całą szerokość, ze śledzeniem odpowiedzi
-status: impl_reviewed
+status: archived
 created: 2026-11-29
 updated: 2026-11-29
-archived_at: null
+archived_at: 2026-11-29T04:41:21Z
 ---
 
 ## Notes
