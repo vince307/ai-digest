@@ -168,6 +168,11 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: newsletter_db=error",
     "portal: newsletter_signup=failed smtp=421",
     "portal: newsletter_signup=failed reason=store",
+    "portal: newsletter_signup=failed smtp=550 stage=mail | Error EENVELOPE",
+    "portal: newsletter_confirm=failed",
+    "portal: newsletter_confirm=failed reason=no_root",
+    "portal: newsletter_unsubscribe=failed",
+    "portal: newsletter_unsubscribe=failed reason=no_root",
     "portal: share_send=failed recipients=2 smtp=550",
     "portal: test_mail=failed recipients=1",
     "portal: settings_save=failed kind=prompt",
@@ -198,7 +203,10 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: newsletter_signup=capped reason=global",
     "portal: newsletter_signup=unavailable reason=config",
     "portal: newsletter_confirm=ok",
-    "portal: newsletter_confirm=failed",
+    "portal: newsletter_confirm=busy",
+    "portal: newsletter_unsubscribe=busy",
+    "portal: newsletter_unsubscribe=unknown reason=no_store",
+    "portal: newsletter_confirm=unknown reason=no_store",
     "portal: newsletter_unsubscribe=unknown",
     "portal: newsletter_admin=remove result=failed",
     "portal: newsletter_db=busy",
@@ -213,6 +221,14 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
   });
   it("state words stay out of `fault`", () => {
     for (const l of STATE) expect(is("fault", l), l).toBe(false);
+  });
+  it("`doorFailed` matches only a failed unsubscribe", () => {
+    expect(is("doorFailed", "portal: newsletter_unsubscribe=failed")).toBe(true);
+    expect(is("doorFailed", "portal: newsletter_unsubscribe=failed reason=no_root")).toBe(true);
+    expect(is("doorFailed", "portal: newsletter_unsubscribe=failed suppressed=2")).toBe(true);
+    for (const l of ["portal: newsletter_unsubscribe=busy", "portal: newsletter_unsubscribe=unknown reason=no_store", "portal: newsletter_confirm=failed", "portal: newsletter_unsubscribe=failedx"]) {
+      expect(is("doorFailed", l), l).toBe(false);
+    }
   });
   it("owner/anon request_error, owner refusals, dropped, stops and starts match their own ERE", () => {
     logRequestError(new TypeError("x"), { routeType: "action", routePath: "/s" }, { ...deps(), env: { AI_DIGEST_BUILD_SHA: SHA }, caller: "anon" } as never);
@@ -266,14 +282,14 @@ describe("the public sign-up door's real lines against the fault ERE (newsletter
   }
 
   it("a recipient the relay refuses logs `rejected`, which the counter never counts; a transport fault logs `failed`, which it does", async () => {
-    await signup("zzseam-1@reader.invalid", Object.assign(new Error("550 no such user"), { responseCode: 550 }));
+    await signup("zzseam-1@reader.invalid", Object.assign(new Error("550 no such user"), { responseCode: 550, command: "RCPT TO", code: "EENVELOPE" }));
     const rejected = logged.filter((l) => l.startsWith("portal: newsletter_signup=") && !l.includes("=accepted"));
     expect(rejected).toEqual(["portal: newsletter_signup=rejected smtp=550"]);
     expect(rejected.some(fault)).toBe(false);
     logged.length = 0;
-    await signup("zzseam-2@reader.invalid", Object.assign(new Error("535 bad creds"), { responseCode: 535 }));
+    await signup("zzseam-2@reader.invalid", Object.assign(new Error("535 bad creds"), { responseCode: 535, command: "AUTH PLAIN", code: "EAUTH" }));
     const failed = logged.filter((l) => l.startsWith("portal: newsletter_signup=") && !l.includes("=accepted"));
-    expect(failed).toEqual(["portal: newsletter_signup=failed smtp=535"]);
+    expect(failed).toEqual(["portal: newsletter_signup=failed smtp=535 stage=auth | Error EAUTH"]);
     expect(failed.every(fault)).toBe(true);
     expect(logged.join("\n")).not.toContain("example");
   });

@@ -3618,7 +3618,7 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
 
   it("the counter line holds integers only", () => {
     const r = wrap(["daily"], j(REQ, OWNER, SKEW, CAPPED, "portal: request_error route=x path=/a digest=1 | Error SECRETWORD"));
-    expect(fullLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+ thumb=\d+ faults=\d+ anon_errors=\d+ refused=\d+ restarts=\d+ oom=\d+ starts=\d+ dropped=\d+$/);
+    expect(fullLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+ thumb=\d+ faults=\d+ anon_errors=\d+ refused=\d+ restarts=\d+ oom=\d+ starts=\d+ dropped=\d+ door_failed=\d+$/);
   });
 
   describe("portal-error-counting p3: faults, repeats, anon, restarts", () => {
@@ -3626,7 +3626,7 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
     const tail = (r: ReturnType<typeof wrap>) => fullLine(r).replace(/^.* thumb=\d+ /, "");
     it("two chat_turn=error lines, one with suppressed=2, count 4 and raise portal-errors", () => {
       const r = wrap(["daily"], j(CHAT, CHAT + " suppressed=2"));
-      expect(tail(r)).toBe("faults=4 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(tail(r)).toBe("faults=4 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0");
       expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
     });
     it("a repeats=3 request_error line alone counts 3", () => {
@@ -3638,15 +3638,15 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
       const anon = "portal: request_error route=action path=/s digest=1 tag=3fa1c2d4e5b6 caller=anon | TypeError";
       const r = wrap(["daily"], j(...rep(anon, 4)));
       expect(fullLine(r)).toContain("portal_errors=0 ");
-      expect(tail(r)).toBe("faults=0 anon_errors=4 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(tail(r)).toBe("faults=0 anon_errors=4 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0");
       expect(alertLine(r)).toBe("run: mode=daily alert=no");
     });
     it("stopped exit=137 oom=true counts a restart and an oom kill; exit=143 and 0 and 130 do not restart", () => {
       const r = wrap(["daily"], j("portal: stopped exit=137 oom=true health_streak=0 result=x"));
-      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=1 oom=1 starts=0 dropped=0");
+      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=1 oom=1 starts=0 dropped=0 door_failed=0");
       expect(alertLine(r)).toContain("reasons=portal-errors");
       const q = wrap(["daily"], j("portal: stopped exit=143 oom=false health_streak=0 result=x", "portal: stopped exit=0 oom=false health_streak=0 result=x", "portal: stopped exit=130 oom=false health_streak=0 result=x"));
-      expect(tail(q)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(tail(q)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0");
       expect(alertLine(q)).toBe("run: mode=daily alert=no");
     });
     it("planted journal numbers never abort the daily run: a leading zero adds base 10, an expression or 7+ digits is not summed", () => {
@@ -3659,13 +3659,29 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
           "portal: client_error=dropped caller=owner dropped=09",
         ),
       );
-      expect(tail(r)).toBe("faults=10 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=10");
+      expect(tail(r)).toBe("faults=10 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=10 door_failed=0");
       expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
     });
     it("starts and owner dropped are informational", () => {
       const r = wrap(["daily"], j("portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: client_error=dropped caller=owner dropped=7", "portal: client_error=dropped caller=anon dropped=9"));
-      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=2 dropped=7");
+      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=2 dropped=7 door_failed=0");
       expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    });
+    it("newsletter-door: one failed unsubscribe is door_failed=1, the portal-errors advisory, it is also one fault, below that threshold (OB-345)", () => {
+      const r = wrap(["daily"], j("portal: newsletter_unsubscribe=failed"));
+      expect(fullLine(r)).toBe("run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0 thumb=0 faults=1 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=1");
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+    });
+    it("door_failed counts the dedup's suppressed repeats and never a confirm, busy or unknown line", () => {
+      const u = "portal: newsletter_unsubscribe=failed reason=no_root";
+      expect(tail(wrap(["daily"], j(u, u + " suppressed=2")))).toContain("dropped=0 door_failed=4");
+      const q = wrap(["daily"], j("portal: newsletter_unsubscribe=busy", "portal: newsletter_unsubscribe=unknown reason=no_store"));
+      expect(tail(q)).toContain("door_failed=0");
+      expect(alertLine(q)).toBe("run: mode=daily alert=no");
+    });
+    it("a failed newsletter confirm is a fault (counted in faults, threshold 3), not a door_failed", () => {
+      const r = wrap(["daily"], j("portal: newsletter_confirm=failed", "portal: newsletter_signup=failed smtp=550 stage=mail | Error EENVELOPE"));
+      expect(tail(r)).toBe("faults=2 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0");
     });
     it("owner client_error=refused counts three to the threshold", () => {
       const ref = "portal: client_error=refused reason=bad_request cause=bad_body caller=owner";

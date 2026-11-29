@@ -8,7 +8,7 @@ import type { MailTransport } from "../mail/smtp";
 import { resetPortalLog } from "../portal/log";
 import { resetPublicFormWindows } from "../portal/public-form";
 import { handleDoor, handleSubscribe, type DoorDeps } from "./door";
-import { confirmSubscription, subscriberCounts } from "./operations";
+import { confirmSubscription, subscriberCounts, unsubscribeSubscription } from "./operations";
 
 const T0 = new Date("2026-11-29T10:00:00.000Z");
 const DAY = 86_400_000;
@@ -210,16 +210,23 @@ describe("POST subscribe", () => {
   });
 
   it("a mail the SMTP server refuses for the recipient is `rejected`, a transport fault is `failed`", async () => {
-    sendMail.mockRejectedValueOnce(Object.assign(new Error("550 no such user leak-probe@example.org"), { responseCode: 550 }));
+    sendMail.mockRejectedValueOnce(Object.assign(new Error("550 no such user leak-probe@example.org"), { responseCode: 550, command: "RCPT TO", code: "EENVELOPE" }));
     expect((await subscribe("zzsub-1@reader.invalid")).status).toBe(202);
-    sendMail.mockRejectedValueOnce(Object.assign(new Error("535 bad creds"), { responseCode: 535 }));
+    sendMail.mockRejectedValueOnce(Object.assign(new Error("535 bad creds"), { responseCode: 535, command: "AUTH PLAIN", code: "EAUTH" }));
     expect((await subscribe("zzsub-2@reader.invalid")).status).toBe(202);
     sendMail.mockRejectedValueOnce(new Error("socket hang up"));
     expect((await subscribe("zzsub-3@reader.invalid")).status).toBe(202);
     expect(logged).toContain("portal: newsletter_signup=rejected smtp=550");
-    expect(logged).toContain("portal: newsletter_signup=failed smtp=535");
-    expect(logged).toContain("portal: newsletter_signup=failed");
+    expect(logged).toContain("portal: newsletter_signup=failed smtp=535 stage=auth | Error EAUTH");
+    expect(logged).toContain("portal: newsletter_signup=failed stage=other | Error");
     expect(logged.join("\n")).not.toMatch(/no such user|socket hang up|bad creds/);
+  });
+
+  it("a sender refusal (MAIL FROM 550) is a counted `failed stage=mail`, never `rejected` (OB-383)", async () => {
+    sendMail.mockRejectedValueOnce(Object.assign(new Error("550 sender"), { responseCode: 550, command: "MAIL FROM", code: "EENVELOPE" }));
+    await subscribe("zzsub-1@reader.invalid");
+    expect(logged).toContain("portal: newsletter_signup=failed smtp=550 stage=mail | Error EENVELOPE");
+    expect(logged.some((l) => l.includes("newsletter_signup=rejected"))).toBe(false);
   });
 
   it("answers 202 for a confirmed address exactly as for a new one (never 400)", async () => {
@@ -293,7 +300,42 @@ describe("POST confirm and unsubscribe", () => {
     expect(c.headers.get("location")).toBe("/newsletter/confirm?state=error");
     expect(u.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
     expect(logged).toContain("portal: newsletter_confirm=failed");
+    expect(logged).toContain("portal: newsletter_unsubscribe=busy");
+    expect(logged.some((l) => l === "portal: newsletter_unsubscribe=failed")).toBe(false);
+  });
+
+  it("a real store fault on unsubscribe and confirm logs newsletter_db=error with the name and code, then =failed (OB-345)", async () => {
+    const broken = deps({ ops: { unsubscribeSubscription: (e, t, d) => unsubscribeSubscription(e, t, { ...d, openWriter: () => { throw new Error("boom"); } }), confirmSubscription: (e, t, d) => confirmSubscription(e, t, { ...d, openWriter: () => { throw new Error("boom"); } }) } });
+    const u = await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }), broken);
+    const c = await handleDoor("confirm", form("/api/newsletter/confirm", { token: "t" }), broken);
+    expect(u.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
+    expect(c.headers.get("location")).toBe("/newsletter/confirm?state=error");
+    expect(logged.filter((l) => /^portal: newsletter_db=error \| Error$/.test(l))).toHaveLength(1); // the second identical line is the dedup's ` suppressed=` repeat, which the wrapper counts
     expect(logged).toContain("portal: newsletter_unsubscribe=failed");
+    expect(logged).toContain("portal: newsletter_confirm=failed");
+  });
+
+  it("a busy store logs newsletter_db=busy and =busy, not error or failed", async () => {
+    const busy = () => { throw Object.assign(new Error("b"), { code: "SQLITE_BUSY" }); };
+    const r = await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }), deps({ ops: { unsubscribeSubscription: (e, t, d) => unsubscribeSubscription(e, t, { ...d, openWriter: busy }) } }));
+    expect(r.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
+    expect(logged).toContain("portal: newsletter_db=busy");
+    expect(logged).toContain("portal: newsletter_unsubscribe=busy");
+    expect(logged.some((l) => l.startsWith("portal: newsletter_db=error"))).toBe(false);
+  });
+
+  it("no root is failed reason=no_root (page error); an absent file is unknown reason=no_store (page done / invalid)", async () => {
+    // The door's own config check refuses an unset root first, so the operation's reason is fed through the seam.
+    const noRoot = { unsubscribeSubscription: (_e: unknown, _t: unknown, d?: { onReason?: (r: "no_root") => void }) => (d?.onReason?.("no_root"), "failed" as const) };
+    const u = await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }), deps({ ops: noRoot }));
+    expect(u.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
+    expect(logged).toContain("portal: newsletter_unsubscribe=failed reason=no_root");
+    const d = await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }), deps());
+    expect(d.headers.get("location")).toBe("/newsletter/unsubscribe?state=done");
+    expect(logged).toContain("portal: newsletter_unsubscribe=unknown reason=no_store");
+    const c = await handleDoor("confirm", form("/api/newsletter/confirm", { token: "t" }), deps());
+    expect(c.headers.get("location")).toBe("/newsletter/confirm?state=invalid");
+    expect(logged).toContain("portal: newsletter_confirm=unknown reason=no_store");
   });
 
   it("Origin: a foreign one is refused, a missing one and the literal null are accepted (F1)", async () => {

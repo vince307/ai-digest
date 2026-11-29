@@ -1,4 +1,5 @@
 import { readSessionConfig } from "../portal/config";
+import { isBusyCode } from "../db/read-only";
 import { portalLog } from "../portal/log";
 import { honeypotFilled, originAllowed, readBoundedBody, windowAllows } from "../portal/public-form";
 import { normaliseGuestAddress } from "../guests/address";
@@ -43,8 +44,15 @@ const accepted = () =>
   new Response("{}", { status: 202, headers: { "cache-control": NO_STORE, "content-type": "application/json" } });
 const see = (location: string) => answer(303, { location });
 
-function signupLog(word: "accepted" | "refused" | "capped" | "failed" | "rejected" | "unavailable", detail?: string) {
-  portalLog(`newsletter_signup=${word}`, { ...(detail ? { detail } : {}), dedup: false });
+function signupLog(word: "accepted" | "refused" | "capped" | "failed" | "rejected" | "unavailable", detail?: string, error?: unknown) {
+  portalLog(`newsletter_signup=${word}`, { ...(detail ? { detail } : {}), ...(error === undefined ? {} : { error }), dedup: false });
+}
+
+/** The one store-fault line of the sign-up and both doors: busy is a state, anything else is a fault with its name and code. */
+function onStoreFault(e: unknown) {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && isBusyCode(code)) portalLog("newsletter_db=busy", { dedup: false });
+  else portalLog("newsletter_db=error", { error: e });
 }
 
 /** `POST /api/newsletter/subscribe`: JSON `{email, consent: true, website}` from the landing form. */
@@ -107,7 +115,7 @@ export async function handleSubscribe(request: Request, deps: DoorDeps = {}): Pr
     {
       now,
       ...(deps.transport ? { transport: deps.transport } : {}),
-      onFault: (e) => portalLog("newsletter_db=error", { error: e }),
+      onFault: onStoreFault,
     },
   );
   if (outcome.answer === "invalid") {
@@ -131,8 +139,9 @@ export async function handleSubscribe(request: Request, deps: DoorDeps = {}): Pr
   const task = async () => {
     const result = await send();
     if (result.ok) return;
-    const smtp = result.smtp === undefined ? undefined : `smtp=${result.smtp}`;
-    signupLog(result.rejected ? "rejected" : "failed", smtp);
+    const smtp = result.smtp === undefined ? [] : [`smtp=${result.smtp}`];
+    if (result.rejected) signupLog("rejected", smtp.join(" ") || undefined);
+    else signupLog("failed", [...smtp, `stage=${result.stage ?? "other"}`].join(" "), result.error);
   };
   (deps.schedule ?? ((t) => void t().catch(() => undefined)))(task);
   return accepted();
@@ -177,13 +186,14 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
   }
   const token = new URLSearchParams(text).get("token") ?? "";
   const operation = kind === "confirm" ? (deps.ops?.confirmSubscription ?? realConfirm) : (deps.ops?.unsubscribeSubscription ?? realUnsubscribe);
-  const result = operation(env, token, { now });
+  let reason: string | undefined;
+  const result = operation(env, token, { now, onFault: onStoreFault, onReason: (r) => void (reason = r) });
   // The window counts only a token the store did not take (unknown or expired), after the store answered: a valid link
   // always works, so a flood of junk tokens can never block a real unsubscribe (PRD v4 „wypis zawsze działa”).
   if ((result === "unknown" || result === "expired") && !windowAllows("newsletter_door", now().getTime())) {
     doorLog(kind, "refused", "window");
     return answer(429);
   }
-  doorLog(kind, result === "busy" ? "failed" : result);
+  doorLog(kind, result, reason);
   return page(STATE[kind][result]);
 }

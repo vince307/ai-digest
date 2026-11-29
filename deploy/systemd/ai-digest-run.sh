@@ -791,7 +791,7 @@ write_marker() {
 # owner `kind=thumb` (a mass thumbnail failure: shown, never in a threshold), the caught faults (`faults=`), restarts (a
 # `portal: stopped` exit other than 0/130/143), OOM kills, `starts=` and `dropped=` (informational). Anon `client_error` lines are
 # never counted (public endpoint). Any count at or over its threshold adds the advisory reason `portal-errors`; nothing but integers
-# is printed, in the twelve fields of the line; every counted class includes the swallowed repeats (portal_count).
+# is printed, in the thirteen fields of the line (`door_failed=` last); every counted class includes the swallowed repeats (portal_count).
 PORTAL_REQUEST_ERRORS_MAX=3
 PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
@@ -802,6 +802,8 @@ PORTAL_ANON_ERRORS_MAX=5
 PORTAL_REFUSED_MAX=3
 PORTAL_RESTARTS_MAX=1
 PORTAL_OOM_MAX=1
+# audit-m3-fixes: a failed newsletter unsubscribe is counted on its own (the visitor's removal was not honoured); one is enough.
+PORTAL_DOOR_FAILED_MAX=1
 # portal_count <ere>: matching lines of $PORTAL_OUT plus the repeats the dedup swallowed: lines without ` repeats=` count one,
 # ` suppressed=<n>` adds n, a flushed ` repeats=<n>` line counts n (no new occurrence).
 portal_count() {
@@ -820,7 +822,7 @@ portal_count() {
   echo "$n"
 }
 portal_errors_line() {
-  local out rc=0 req own skew capped thumb anon faults refused restarts oom starts dropped v
+  local out rc=0 req own skew capped thumb anon faults refused restarts oom starts dropped door_failed v
   unit_enabled ai-digest-portal.service
   [[ "$UNIT_EN" == enabled ]] || return 0
   out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
@@ -841,7 +843,7 @@ portal_errors_line() {
   capped="$(portal_count '^portal: client_error=capped caller=owner( |$)')"
   thumb="$(portal_count '^portal: client_error kind=thumb .*caller=owner( |$)')"
   own=$((own - skew - thumb))
-  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=error|newsletter_signup=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)')"
+  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=error|newsletter_signup=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)')"
   refused="$(portal_count '^portal: client_error=refused .*caller=owner( |$)')"
   restarts="$(printf '%s\n' "$out" | grep -E '^portal: stopped exit=[0-9]+ ' | grep -vcE '^portal: stopped exit=(0|130|143) ' || true)"
   oom="$(printf '%s\n' "$out" | grep -cE '^portal: stopped .*oom=true( |$)' || true)"
@@ -850,9 +852,10 @@ portal_errors_line() {
   while IFS= read -r v; do
     dropped=$((dropped + 10#$v))
   done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | grep -oE '^portal: client_error=dropped caller=owner dropped=[0-9]{1,6}( |$)' | sed -E 's/^.*dropped=([0-9]+).*$/\1/')
-  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped"
+  door_failed="$(portal_count '^portal: newsletter_unsubscribe=failed( |$)')"
+  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped door_failed=$door_failed"
   if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
-    faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX)); then
+    faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX || door_failed >= PORTAL_DOOR_FAILED_MAX)); then
     add_reason portal-errors
   fi
 }

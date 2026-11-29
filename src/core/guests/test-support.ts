@@ -10,13 +10,17 @@ export interface Sink {
 }
 
 /** An in-process SMTP server that refuses recipients starting with `zzreject`. */
-export async function startSink(): Promise<Sink> {
+export async function startSink(opts: { onMailFrom?: boolean } = {}): Promise<Sink> {
   const sources: string[] = [];
   const rcpt: string[][] = [];
   const server = new SMTPServer({
     logger: false,
     authOptional: false,
     onAuth: (a, _s, cb) => cb(null, { user: a.username }),
+    onMailFrom(_a, _s, cb) {
+      if (opts.onMailFrom) cb(Object.assign(new Error("550 sender refused"), { responseCode: 550 }));
+      else cb();
+    },
     onRcptTo(a, _s, cb) {
       if (a.address.startsWith("zzreject")) cb(Object.assign(new Error("550 no such user"), { responseCode: 550 }));
       else cb();
