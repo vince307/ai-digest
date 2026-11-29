@@ -6,6 +6,7 @@ import {
   initialMessageState,
   inlineFor,
   reduceMessage,
+  toastCoversAnchor,
   toastText,
   type MessageEvent,
   type MessageState,
@@ -104,5 +105,36 @@ describe("client-safe", () => {
   it("imports nothing from src/core", () => {
     const src = readFileSync(new URL("./action-message.ts", import.meta.url), "utf8");
     expect(src).not.toMatch(/from\s+["'][^"']*core\//);
+  });
+});
+
+describe("toastCoversAnchor (row 4.7: the toast never covers the pressed control)", () => {
+  // A 400 x 760 viewport, the toast 64 px high across the width (inset 16): bottom placement spans 680..744.
+  const toast = { top: 10, bottom: 74, left: 16, right: 384 };
+  it("a control at the viewport bottom is covered, so the toast goes to the top", () => {
+    expect(toastCoversAnchor(toast, { top: 716, bottom: 760, left: 20, right: 380 }, 760, 16)).toBe(true);
+  });
+  it("a control above the toast's band is not covered", () => {
+    expect(toastCoversAnchor(toast, { top: 600, bottom: 680, left: 20, right: 380 }, 760, 16)).toBe(false);
+  });
+  it("reads the toast's height, not its current position (a toast already at the top)", () => {
+    expect(
+      toastCoversAnchor(
+        { top: 16, bottom: 80, left: 16, right: 384 },
+        { top: 700, bottom: 720, left: 20, right: 60 },
+        760,
+        16,
+      ),
+    ).toBe(true);
+  });
+  it("a control beside the toast (desktop, toast on the right) is not covered", () => {
+    expect(
+      toastCoversAnchor(
+        { top: 0, bottom: 46, left: 880, right: 1256 },
+        { top: 700, bottom: 740, left: 500, right: 600 },
+        760,
+        24,
+      ),
+    ).toBe(false);
   });
 });

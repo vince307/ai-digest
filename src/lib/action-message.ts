@@ -45,3 +45,20 @@ export function inlineFor(state: MessageState, source: string): ActionMessage | 
   const m = state.current;
   return m !== null && m.source === source && m.tone !== "ok" ? m : null;
 }
+
+/** A box in viewport coordinates (the fields of `DOMRect` the placement reads). */
+export type Box = { top: number; bottom: number; left: number; right: number };
+
+/**
+ * Row 4.7 (visual gate): the toast never covers the control that started the action. `toast` is the toast's own box
+ * (its height and horizontal extent; the vertical position is recomputed for the bottom placement), `anchor` the pressed
+ * control, `inset` the toast's distance from the viewport bottom. True means the bottom placement would cover the anchor,
+ * so the toast moves to the top of the viewport.
+ */
+export function toastCoversAnchor(toast: Box, anchor: Box, viewportHeight: number, inset: number): boolean {
+  const bottom = viewportHeight - inset;
+  const top = bottom - (toast.bottom - toast.top);
+  const across = Math.min(toast.right, anchor.right) > Math.max(toast.left, anchor.left);
+  const down = Math.min(bottom, anchor.bottom) > Math.max(top, anchor.top);
+  return across && down;
+}

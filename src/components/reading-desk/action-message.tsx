@@ -9,6 +9,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -22,6 +23,7 @@ import {
   initialMessageState,
   inlineFor,
   reduceMessage,
+  toastCoversAnchor,
   toastText,
   type ActionMessage,
   type MessageState,
@@ -40,10 +42,26 @@ const ApiContext = createContext<Api | null>(null);
 export function ActionMessageProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduceMessage, initialMessageState);
   const counter = useRef(0);
+  // The control the owner last pressed or focused, and the one that started the current action (the toast's anchor).
+  // Safari does not focus a clicked button, so a pointer press counts as well as a focus.
+  const lastTouched = useRef<Element | null>(null);
+  const anchor = useRef<Element | null>(null);
+  useEffect(() => {
+    const track = (e: Event) => {
+      if (e.target instanceof Element) lastTouched.current = e.target;
+    };
+    document.addEventListener("pointerdown", track, true);
+    document.addEventListener("focusin", track, true);
+    return () => {
+      document.removeEventListener("pointerdown", track, true);
+      document.removeEventListener("focusin", track, true);
+    };
+  }, []);
   const api = useMemo<Api>(
     () => ({
       // The token comes from a ref counter: a reducer dispatch cannot return a value.
       start: (source) => {
+        anchor.current = lastTouched.current ?? document.activeElement;
         const token = ++counter.current;
         dispatch({ type: "start", source, token });
         return token;
@@ -68,7 +86,7 @@ export function ActionMessageProvider({ children }: { children: ReactNode }) {
       <Suspense fallback={null}>
         <ResetOnNavigation onReset={reset} />
       </Suspense>
-      <ActionToast text={toastText(state)} />
+      <ActionToast text={toastText(state)} anchor={anchor} />
     </ApiContext.Provider>
   );
 }
@@ -89,18 +107,45 @@ function ResetOnNavigation({ onReset }: { onReset: () => void }) {
 
 // Always mounted and emptied, never hidden (a hidden live region leaves the accessibility tree and the next text is not
 // announced). A sibling after `<main>`, so `main` keeps its own status regions; it holds no control, so it never
-// intercepts a click on a button under it.
-function ActionToast({ text }: { text: string }) {
+// intercepts a click on a button under it. Row 4.7: when the bottom placement would cover the control that started the
+// action (a submit button at the viewport bottom, mostly below 800 px), the toast sits at the top instead (`data-top`).
+function ActionToast({ text, anchor }: { text: string; anchor: { current: Element | null } }) {
+  const wrapper = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const w = wrapper.current;
+    if (!w) return;
+    const el = anchor.current;
+    const p = box.current;
+    const top =
+      text !== "" &&
+      p !== null &&
+      el !== null &&
+      el.isConnected &&
+      el !== document.body &&
+      // The inset of the bottom placement: `bottom-4`, `nav:bottom-6`.
+      toastCoversAnchor(
+        p.getBoundingClientRect(),
+        el.getBoundingClientRect(),
+        window.innerHeight,
+        window.matchMedia("(min-width: 50rem)").matches ? 24 : 16,
+      );
+    w.toggleAttribute("data-top", top);
+  }, [text, anchor]);
   return (
     <div
+      ref={wrapper}
       role="status"
       aria-live="polite"
       aria-atomic="true"
       aria-label="Wynik akcji"
-      className="pointer-events-none fixed right-4 bottom-4 left-4 z-50 flex justify-end nav:right-6 nav:bottom-6 nav:left-auto"
+      className="pointer-events-none fixed right-4 bottom-4 left-4 z-50 flex justify-end data-top:top-4 data-top:bottom-auto nav:right-6 nav:bottom-6 nav:left-auto nav:data-top:top-6 nav:data-top:bottom-auto"
     >
       {text !== "" && (
-        <p className="w-full rounded-md border border-border-strong bg-surface-raised px-4 py-3 text-small text-foreground shadow-toast nav:max-w-dialog">
+        <p
+          ref={box}
+          className="w-full rounded-md border border-border-strong bg-surface-raised px-4 py-3 text-small text-foreground shadow-toast nav:max-w-dialog"
+        >
           {text}
         </p>
       )}
