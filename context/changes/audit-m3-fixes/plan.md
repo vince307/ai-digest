@@ -777,10 +777,10 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Automated
 
-- [x] 3.1 ad-ops, ai-digest-run, prod-verify rows: keys, unknown for the previous image, <name>-db alarms, new check line, lost stamps, unknown quiet, notices
-- [x] 3.2 Deliberate breaks (stamp on unknown, plan_db= in the usage_db default arm) red then restored, meta-check recorded
-- [x] 3.3 Docker installer test ALL PASSED and shellcheck clean
-- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 3.1 ad-ops, ai-digest-run, prod-verify rows: keys, unknown for the previous image, <name>-db alarms, new check line, lost stamps, unknown quiet, notices — ec885a7
+- [x] 3.2 Deliberate breaks (stamp on unknown, plan_db= in the usage_db default arm) red then restored, meta-check recorded — ec885a7
+- [x] 3.3 Docker installer test ALL PASSED and shellcheck clean — ec885a7
+- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — ec885a7
 
 #### Manual
 
