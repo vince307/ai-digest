@@ -1,6 +1,6 @@
 # Handoff — `audit-m3-fixes` (slice fix:audit-m3-fixes)
 
-Written by the `/10x-tdd audit-m3-fixes phase 3` step of run `2026-11-29-audit-fixes`. Phases 1 (`10dd205`) and 2 (`a886c0f`, store words in the portal) are committed; phases 3-6 are open. Do not change the two byte-identical lines (`run: mode=daily
+Written by the `/10x-tdd audit-m3-fixes phase 2` step of run `2026-11-29-audit-fixes`. Phases 1 (`10dd205`) and 2 (`a886c0f`, store words in the portal) are committed; phases 3-6 are open. Do not change the two byte-identical lines (`run: mode=daily
 portal_errors=unknown`, `run: mode=check engine_db=… usage_db=…`); the daily line now has thirteen fields
 (`door_failed=` last) and every test that spells the tail was updated.
 
