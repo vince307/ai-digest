@@ -1,7 +1,7 @@
 ---
 change_id: audit-m3-fixes
 title: Poprawki z audytu M-3 — wypis newslettera, lista błędów alarmu, brakujące magazyny, wydania, czat
-status: preparing
+status: planned
 created: 2026-11-29
 updated: 2026-11-29
 archived_at: null

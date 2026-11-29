@@ -1,28 +1,28 @@
 # Handoff — `audit-m3-fixes` (slice fix:audit-m3-fixes)
 
-Written by the `/10x-research` step of run `2026-11-29-audit-fixes`. `research.md` settles a fix direction per finding,
-every new journal word/reason with its parsers and rollback behaviour, and a six-phase shape. The next agent must not
-drop the S-07 F4 rule (`newsletter_signup=rejected` = a **recipient** refusal, never a fault; a `MAIL FROM`/`DATA`/
-auth/connection refusal becomes `failed`, told apart by nodemailer `err.command`) nor add an alarm for the previous
-image after a rollback (H-145).
+Written by the `/10x-plan` step of run `2026-11-29-audit-fixes`. `plan.md` has five `tdd` phases with `## Progress`
+(46 rows, all open); the next step reviews it. The next agent must not drop the same-phase ERE rule (a phase that
+renames a counted line adds the new head to both `fault` copies and the seam in that phase), nor the S-07 F4 rule
+(`newsletter_signup=rejected` only for a `RCPT TO` 550–554 refusal), nor add a rollback alarm (H-145).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-m3-fixes`, cut from `main` at `a6743ad` |
-| Commits | 2 on top of `a6743ad`: change identity, `docs(audit-m3-fixes): research` |
+| Commits | 3 on top of `a6743ad`: change identity, research, `docs(audit-m3-fixes): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| Progress rows remaining | no `plan.md` yet |
+| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| Progress rows remaining | 46 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/audit-m3-fixes/research.md` | research: §1 newsletter door (OB-345/388/382/383), §2 fault list + scan test + `door_failed=` (OB-346/387/361/290), §3 readiness + guests (OB-347, F7, OB-352, OB-359, OB-360), §4 plan (OB-353/355/354/357), §5 chat end (OB-369/375), §6 editions (OB-376/377, #9), §7 word/parser/rollback table, open questions, proposed phases |
-| `context/changes/audit-m3-fixes/change.md` | frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/audit-m3-fixes/plan.md` | the plan: 5 phases (door; store words; fault list + scan; agent adapters; editions + seam sweep), deploy/rollback combination table, 12 autonomous decisions, Progress |
+| `context/changes/audit-m3-fixes/plan-brief.md` | two-page brief with the key-decision table |
+| `context/changes/audit-m3-fixes/change.md` | frontmatter `status: planned` |
 | `context/changes/audit-m3-fixes/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,51 +30,35 @@ image after a rollback (H-145).
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/audit-m3-fixes` |
-| 4 parallel read-only workers (newsletter, alarm parsers, readiness+guests, chat/plan/editions) | all completed; reports merged into `research.md` |
-| Parent spot checks: `read-only.ts` `versionFailure`/`openReadOnly`; nodemailer `smtp-connection` `_actionMAIL` (`'MAIL FROM'`) and `_envelopeError` (`'RCPT TO'`); `run-send.ts` `existsSync(editionsDbPath…)`; `run-build-digest.ts` `edPath`/`relPath`; `login.ts` `requestLinkForAddress` failure lines; wrapper `portal_errors_line` | all confirm the worker claims |
-| `metadata-guard.mjs inspect` / `mark-researched` | `changed: true` |
+| `grep -c '^- \[ \]' plan.md` / `^Driver: ` / `^Full e2e in phase gate:` | 46 / 5 / 5 |
+| CI log lines cited by `(CI at ship)` rows, read from `.ci-local/c7f764aa3a04784c74ca6339a3a61aa00c0ed164/` | gate `Test Files  242 passed (242)`; ops-check `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer`, `ALL PASSED`; e2e `137 passed (2.9m)` |
+| Spot checks: `run-notify-failure.ts` `FRIDAY_SENTENCE` (4 keys), wrapper `friday_alerts`, `portal_errors_line` `fault` ERE, `PORTAL_FAULTS_MAX=3`, editions follow-ups #6/#9/#10 | match research |
+| `context/foundation/roadmap.md` grep for the change id | 0 hits: no roadmap edit |
+| `lessons.md` (branch `docs/human-decisions-2026-11-29`) | read; the retry-only lesson named in phases 1, 2, 4 and row 5.8 |
 | Gate suites | not run: docs-only step, no code changed |
 
 ## 4. Next command
 
-`/10x-plan audit-m3-fixes`
+`/10x-plan-review audit-m3-fixes`
 
 ## 5. Open
 
-- `[human-review]` (for the plan): threshold 1 for a failed unsubscribe through a new last field `door_failed=` of the
-  daily `run: mode=daily portal_errors=` line (`deploy/systemd/ai-digest-run.sh` `portal_errors_line`); a single store
-  fault otherwise yields 2 counted lines, under `PORTAL_FAULTS_MAX` 3.
-- DESIGN-GAP (plan must write): Polish `FRIDAY_SENTENCE` entries in `src/core/run-notify-failure.ts` for
-  `build-failed`, `send-not-built`, `send-error`, `edition-uncertain`, `edition-orphaned`, each `// DESIGN-GAP` + a
-  `[human]` row. No sentence needed for the new check reasons (`guests-lost`, `newsletter-lost`, `*-db`): the check mail
-  lists reasons (`CHECK_REASONS_LINE_RE`).
-- Recommendation recorded, not decided: `plan_unparsed` informational only (no advisory reason) — `src/core/usage/plan.ts`
-  `planReadingsOf`.
-- Unproven at runtime: whether the CLI ends a `max_output_tokens` chat turn as success + `stop_reason` or as
-  `is_error` — `src/core/chat/agent.ts` `createChatAgent`; the fix covers both.
-- Follow-up two-weekly-editions #10 (`previousBuiltAt`) fires if OB-376 edits `run-build-digest.ts` `runBuildDigest`;
-  plan decides.
-- PR #142 (owner decisions, `lessons.md`) still unmerged; its lesson binds implement/impl-review.
+- `[human]` rows (Step 6): 1.7 threshold 1 for `door_failed=`; 1.8 SMTP classification by `err.command`; 5.12 the five
+  DESIGN-GAP `FRIDAY_SENTENCE` proposals (`src/core/run-notify-failure.ts` `FRIDAY_SENTENCE`).
+- `[visual]` row 4.8 (plan tiles in four store states) needs the visual gate in impl-review.
+- Unproven at runtime: whether the CLI ends a `max_output_tokens` chat turn as success + `stop_reason` or `is_error`
+  (`src/core/chat/agent.ts` `createChatAgent`); phase 4 covers both.
+- PR #142 (owner decisions, `lessons.md`) still unmerged; its lesson binds implement and impl-review.
+- Carried risk: a short uncounted window for `guests_db=error` between the image deploy and the reinstall (plan table).
 
 ## 6. Autonomous decisions
 
-- **OB-383 without a threshold**: classify by nodemailer `err.command` (RCPT TO 55x → `rejected`; MAIL FROM/DATA/
-  auth/conn → `failed` + `stage=` + `| Name CODE`). Rejected: a daily `rejected` count with a threshold (bots could
-  raise it). Would change: a relay that refuses the sender at RCPT stage (then a per-day „every sign-up rejected”
-  rule). Resolves change.md decision 3 `[human-review]` in favour of keeping F4.
-- **OB-382 visitor page stays `done`/`invalid` for an absent store**; only the journal gets `reason=no_store`, and a
-  null root becomes a counted `failed reason=no_root`. Why: no subscriber exists at a root without a store, the E2E
-  spec runs storeless, page copy H-208/H-209 accepted. Would change: subscriber mailing shipping while a store can be
-  lost (then `error`).
-- **Lost-store alarm in check mode** (stamps `guests-configured`/`newsletter-configured`), not daily: the daily run
-  reads no readiness. Would change: an engine step that prints the guests store word daily.
-- **`login_link result=failed` stays a state**; `login_link send failed` is counted instead (each failure already has
-  one counted line). Would change: a failure path without a preceding line.
-- **`test_mail=uncertain` stays a state** (`share_send=uncertain` precedent). Would change: owner wanting lost replies
-  alarmed.
-- **OB-352 narrowed** to a store-word parameter of `withReadPass` for the four new stores. Would change: plan finding
-  it a wider edit.
-- **`editions-store` reason folded into `send-error`**: send prints no `editions store` line. Would change: a send
-  line naming the store.
-- **Six phases** (newsletter; fault list; store words; plan; chat; editions), all `tdd`; UI/routes in 1, 3, 4, 5.
-  Would change: plan merging 2 into 1 if the ERE edit is too small alone.
+- **Five phases, not six**: the door's fault ERE words and `door_failed=` ship with the door (phase 1), the store-head
+  ERE words with the store words (phase 2), plan and chat merge (phase 4, same adapters). No `e2e` phase: existing
+  specs are extended. Would change: plan-review finding a phase too large (split at its sub-headings).
+- **`door_failed=` threshold 1** `[human-review]` (plan decision 1), **SMTP classification** `[human-review]` (plan
+  decision 2): both carry `[human]` rows.
+- **`plan_unparsed` informational only**; would change: stale tiles in production while events arrive.
+- **Follow-ups #9 and #10 in phase 5** (#10's trigger fires on the `runBuildDigest` edit), #6 closes in phase 2.
+- **Skill interview decided in place**: HIGH complexity, zero questions (research settles every choice; product
+  choices are `[human-review]`). The clipboard copy of the skill's Step 5 skipped (unattended run).
