@@ -508,7 +508,7 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 
 #### Manual
 
-- [ ] 3.7 [reviewer] Seam sweep: duplicated helpers, stale comments, unused --container-chat token, AGENTS.md item chat bullet and breakpoint sentence; follow-ups file if any
+- [x] 3.7 [reviewer] Seam sweep: duplicated helpers, stale comments, unused --container-chat token, AGENTS.md item chat bullet and breakpoint sentence; follow-ups file if any — 8f4c888 (impl-review: greps clean, follow-ups/review-fixes.md written)
 - [ ] 3.8 [visual] Streaming scrolled up with „↓ do najnowszej”, and pinned while streaming; 1280, 1000 and 400 px; both themes; no cover of „Zatrzymaj” or the toast
 - [ ] 3.9 [human] Owner accepts DESIGN-GAP 2 and 3 and the instant scroll (control placement and copy, no sticky composer, no smooth scrolling) — blocks: S-03
 
@@ -523,5 +523,5 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 #### Manual
 
 - [ ] 4.4 [human] VoiceOver: jump lands on and announces „Rozmowa”; following never moves the cursor; end announced once
-- [ ] 4.5 [reviewer] (CI at ship) ci-local e2e whole suite green, regex `^\s+[0-9]+ passed` (seen `124 passed (2.6m)` in the 5aff188 e2e log), expected 128 (4 new cases, ICB-E2 and E3 are one test)
-- [ ] 4.6 [reviewer] (CI at ship) ci-local gate Vitest green, regex `Tests .*[0-9]+ passed` (seen `Tests  4229 passed | 4 skipped (4233)` in the 5aff188 gate log), expected 4233 + the slice's unit delta
+- [ ] 4.5 [reviewer] (CI at ship) ci-local job `e2e` whole suite green, regex `^\s+[0-9]+ passed` (seen `124 passed (2.6m)` in the 5aff188 e2e log), expected `128 passed` (4 new cases, ICB-E2 and E3 are one test; impl-review saw 128 locally four times after the fix)
+- [ ] 4.6 [reviewer] (CI at ship) ci-local job `gate` Vitest green, regex `Tests .*[0-9]+ passed` (seen `Tests  4229 passed | 4 skipped (4233)` in the 5aff188 gate log), expected total `(4256)` with 229 files (4233 + 23: 22 from phases 1-4, 1 from the impl-review fix; the 4 env-dependent skips may stay skipped in the container)
