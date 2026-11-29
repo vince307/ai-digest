@@ -1,6 +1,6 @@
 # Handoff — `two-weekly-editions` (slice S-06)
 
-The visual gate step of run 2026-11-28-m3 wrote this. Row 4.8 [visual] is captured and ticked (19 frames, `VISUAL: PASS`, no code change); the slice is ready to archive and ship. The ship must reinstall `deploy/` (it changed) and must not enable the Tuesday timer (owner row 4.11).
+The archive + ship step of run 2026-11-28-m3 wrote this final pre-merge state. The slice is archived (`chore(archive): close two-weekly-editions`) and handed to the ship: push, PR, ci-local, merge, deploy, reinstall of `deploy/` (it changed), verify. The ship never enables the Tuesday timer (owner row 4.11).
 
 ## 1. State
 
@@ -8,8 +8,8 @@ The visual gate step of run 2026-11-28-m3 wrote this. Row 4.8 [visual] is captur
 |---|---|
 | Branch | `feat/two-weekly-editions`, cut from `main` at `3d0a8d8` |
 | Commits | `7faf7bd` p1, `1a6b910` p2, `dbbfaf7` p3, `d2a1d3e` p4, `97ee712` impl-review fix, plus the docs commits (last: this step's `docs(two-weekly-editions): bramka wizualna`) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-28-m3/run-log.md |
+| `change.md` status | `archived` (archive commit of the ship step) |
 | `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): `[reviewer]` 1.6, 3.10, 4.9, 4.10; `[human]` 4.11–4.15 |
 | Working tree | clean after the handoff commit |
 
@@ -37,7 +37,7 @@ The visual gate step of run 2026-11-28-m3 wrote this. Row 4.8 [visual] is captur
 
 ## 4. Next command
 
-`/10x-archive two-weekly-editions` then ship
+none — shipped
 
 ## 5. Open
 
@@ -51,6 +51,8 @@ The visual gate step of run 2026-11-28-m3 wrote this. Row 4.8 [visual] is captur
 - QUESTION: With the Tuesday timer off, keep the dashboard forms `W49 · pt` and `piątek 06:00 · …` once a Friday edition exists, or show the slot word only for a week with a Tuesday edition (like the mail subject)? — `src/app/dashboard/dashboard-view.tsx` `editionShort`, `StatTileNext` — blocks: none
 
 ## 6. Autonomous decisions
+
+28. **Archived with 9 open Progress rows:** the `[human]` rows 4.11–4.15 are the owner's post-run checklist (timer enablement, rollback cost, copy, slot, first real Tuesday) and cannot be done before the ship by design (the timer stays off until the owner enables it); the `[reviewer]` rows 1.6, 3.10, 4.9, 4.10 are ticked from the ship's ci-local logs in the archived plan. The skill's SHA-repoint offer is declined (step prompt). Would change: nothing; a [human] row failing later opens a new change.
 
 23. **States reached through the engine CLI, not the portal:** the edition states exist only after `build-digest` / `send` / `record-run`, which the portal does not run (its manual run needs the server wrapper); the CLI on a scratch root is the product path, never a hand write to a database. Rejected: seeding `editions.db` rows directly (profile § 9 forbids). Would change: a portal action that builds an edition.
 24. **Tuesday edition built on a Sunday:** `build-digest --tuesday` never derives the slot from the weekday (decision 13 / `runBuildDigest`), so a Sunday build gives a valid `W48-2` edition; the tile and the next-slot logic read only the stored slot. The „Wtorkowy” row uses a record dated Tue 24 Nov so `slotOf` classifies it as Tuesday. Would change: nothing for the views.
