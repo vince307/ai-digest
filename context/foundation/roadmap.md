@@ -45,7 +45,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 | S-01 | plan-usage-meter       | właściciel widzi wykorzystanie planu (5 h, 7 dni) z wiekiem odczytu                  | —             | FR-023                         | done     |
 | S-02 | guest-access           | zaprosić gościa adresem; gość loguje się i przegląda materiały, nic więcej           | —             | FR-021, FR-022, FR-029, FR-015 | done     |
 | S-03 | guest-chat-pool        | gość rozmawia o materiale w swojej puli i wysyła podsumowanie tylko do siebie        | S-01, S-02, tydzień odczytów planu z samym właścicielem | US-02, FR-022, FR-024 | proposed |
-| S-04 | portal-feedback-overview | widzieć na „Przeglądzie” tylko źródła z problemem; komunikat po akcji znika po ~5 s | —             | FR-017, FR-018                 | planning |
+| S-04 | portal-feedback-overview | widzieć na „Przeglądzie” tylko źródła z problemem; komunikat po akcji znika po ~5 s | —             | FR-017, FR-018                 | done     |
 | S-05 | item-chat-below        | rozmawiać pod materiałem na całą szerokość, ze śledzeniem odpowiedzi                 | —             | FR-019                         | ready    |
 | S-06 | two-weekly-editions    | dostawać digest we wtorek i w piątek, z alarmem dla każdego wydania                  | —             | FR-020, FR-014, FR-016, FR-015 | ready    |
 | S-07 | newsletter-signup      | zapisać się na stronie startowej z potwierdzeniem i wypisać jednym linkiem          | —             | US-03, FR-025, FR-028          | ready    |
@@ -128,7 +128,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** jedna zasada komunikatu dla wszystkich formularzy portalu; mała zmiana logiki, szeroka powierzchnia widoków.
-- **Status:** planning
+- **Status:** done
 
 ### S-05: Rozmowa pod materiałem
 
@@ -200,8 +200,8 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 | S-01       | plan-usage-meter         | Pomiar wykorzystania planu (5 h, 7 dni) dla właściciela | done                  | Zarchiwizowany 2026-11-28 (`context/archive/2026-11-28-plan-usage-meter/`); tydzień odczytów liczy się od pierwszej nocy z ` plan=` > 0 na produkcji |
 | S-02       | guest-access             | Zaproszenie, logowanie i rola gościa                    | done                  | Zarchiwizowany 2026-11-28 (`context/archive/2026-11-28-guest-access/`); otwarte wiersze `[human]` 5.5, 6.8, 7.4–7.7 (7.4, 7.5 blokują S-03, 7.7 blokuje S-07) i pytanie o nawigację w trakcie strumieniowania (F3) |
 | S-03       | guest-chat-pool          | Rozmowa gościa w puli z bezpiecznikiem planu            | no                    | S-01 i S-02 zrobione; czeka na wiersze `[human]` 7.4 i 7.5 archiwum `2026-11-28-guest-access`, na wiersze `[human]` 5.5 (pierwsza noc z ` plan=` > 0) i 5.6 (progi świeżości `PLAN_STALE_MS`) archiwum `2026-11-28-plan-usage-meter` oraz na tydzień odczytów. Triggery S-03 z `follow-ups/review-fixes.md` tego archiwum: #10 (dwa zdarzenia na wywołanie, ` plan=` to nie liczba wywołań), #11 (zawijanie kafla „Dziś” w `usage-card.tsx`); z archiwum `2026-11-28-guest-access` (`follow-ups/review-fixes.md`): F3 nawigacja pusta ~0,3 s podczas strumieniowania `/items`, „Goście” poza ekranem w górnym pasku 400 px, kolejne powierzchnie gościa, `login.ts`/`guests.db` |
-| S-04       | portal-feedback-overview | „Przegląd”: źródła z problemem; znikające komunikaty    | yes                   | Run `/10x-plan portal-feedback-overview` |
-| S-05       | item-chat-below          | Rozmowa pod materiałem ze śledzeniem odpowiedzi         | yes                   | Run `/10x-plan item-chat-below` |
+| S-04       | portal-feedback-overview | „Przegląd”: źródła z problemem; znikające komunikaty    | done                  | Zarchiwizowany 2026-11-29 (`context/archive/2026-11-29-portal-feedback-overview/`); otwarte wiersze `[human]` 1.6 (DESIGN-GAP 1, karta „Źródła z problemem”; też zawijanie kafla, follow-up #10), 3.6 (DESIGN-GAP 2/3: toast „Wynik akcji”, położenie z przeskokiem na górę, odmowy w formularzu), 4.8 (co zostaje poza zasadą), 5.4 (VoiceOver); nic nie blokuje innych etapów. Triggery z `follow-ups/review-fixes.md` tego archiwum: #6 (token w `useActionMessage` `settle`: formularz z przyciskiem aktywnym w trakcie), #7 (błąd schowka w podsumowaniu: każda edycja linii statusu `share-composer.tsx`, dotyczy S-05), #8 (spec liczący linki powłoki po samym h1), #9 (następna zmiana karty adresów digestu), nowy formularz z przyciskiem blokowanym w trakcie używa `useRestoreFocus` i `useActionMessage` |
+| S-05       | item-chat-below          | Rozmowa pod materiałem ze śledzeniem odpowiedzi         | yes                   | Run `/10x-plan item-chat-below`; po S-04 każdy wynik akcji Server Action idzie przez `useActionMessage` (toast „Wynik akcji”); trigger #7 archiwum `2026-11-29-portal-feedback-overview` przy edycji linii statusu podsumowania |
 | S-06       | two-weekly-editions      | Digest we wtorek i w piątek                             | yes                   | Run `/10x-plan two-weekly-editions`; tożsamość wydania do decyzji w planie |
 | S-07       | newsletter-signup        | Zapis na digest z potwierdzeniem i wypisem              | yes                   | Run `/10x-plan newsletter-signup`; trigger z archiwum `2026-11-28-guest-access`: kopia zapasowa `guests.db` (follow-up #1, wiersz `[human]` 7.7) |
 | S-08       | newsletter-delivery      | Wysyłka wydań do subskrybentów                          | no                    | Czeka na S-06 i S-07 |
@@ -236,3 +236,4 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 
 - **S-01: właściciel widzi wykorzystanie planu (okna 5 h i 7 dni): ostatni znany odczyt z każdego wywołania i jego wiek.** — Archived 2026-11-28 → `context/archive/2026-11-28-plan-usage-meter/`. Lesson: —.
 - **S-02: właściciel zaprasza gościa adresem, wyłącza go i usuwa; gość aktywuje dostęp pierwszym linkiem, loguje się i przegląda listę i strony materiałów, a źródła, ustawienia, przebiegi i adresy zostają tylko dla właściciela.** — Archived 2026-11-28 → `context/archive/2026-11-28-guest-access/`. Lesson: —.
+- **S-04: właściciel widzi na „Przeglądzie” tylko źródła z problemem (albo „wszystkie działają”) i link do „Źródeł”; po każdej akcji w portalu widać tylko wynik ostatniej, a sukces znika po ok. 5 s.** — Archived 2026-11-29 → `context/archive/2026-11-29-portal-feedback-overview/`. Lesson: —.

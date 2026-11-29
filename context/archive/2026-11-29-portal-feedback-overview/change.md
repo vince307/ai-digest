@@ -1,10 +1,10 @@
 ---
 change_id: portal-feedback-overview
 title: „Przegląd” tylko ze źródłami z problemem i jedna zasada komunikatu po akcji
-status: impl_reviewed
+status: archived
 created: 2026-11-29
 updated: 2026-11-29
-archived_at: null
+archived_at: 2026-11-29T02:38:57Z
 ---
 
 ## Notes
