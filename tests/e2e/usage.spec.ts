@@ -6,6 +6,7 @@
 import { expect, test } from "./support/test";
 import type { Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
+import { toast } from "./support/toast";
 import { SEED_ITEMS } from "./support/seed-constants";
 
 test.describe.configure({ mode: "serial" });
@@ -27,7 +28,7 @@ async function setDayPool(page: Page, size: string) {
   await field.fill(size);
   await expect(field).toHaveValue(size);
   await poolCard(page).getByRole("button", { name: "Zapisz pulę" }).click();
-  await expect(poolCard(page).getByRole("status")).toContainText("Zapisano pulę.");
+  await expect(toast(page)).toContainText("Zapisano pulę.");
 }
 
 async function ask(page: Page, question: string) {

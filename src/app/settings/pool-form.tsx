@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatTokens, formatUsd, tokensOrDash } from "@/lib/usage-format";
@@ -8,20 +9,23 @@ import { guardAction } from "@/lib/guard-action";
 import { savePoolAction } from "./actions";
 import { settingsFail } from "./fail";
 import { POOL_INTRO, USD_NOTE } from "./copy";
+import { settled, settledFail } from "./settle";
 import { FormFooter, FormMessage } from "./form-message";
 import type { PoolView, SettingsFormState } from "./types";
 
 // DESIGN-GAP 18: the kit has no pool control; two number fields with labels above (the kit's form rule), the allowed
 // range under each, and today's use beside the day pool are chosen here (change.md DESIGN-GAP usage-metering).
 export function PoolForm({ pool }: { pool: PoolView }) {
-  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(
-    guardAction(savePoolAction, settingsFail),
+  const msg = useActionMessage("settings:pool");
+  const [, formAction, pending] = useActionState<SettingsFormState, FormData>(
+    guardAction(settled(msg, savePoolAction), settledFail(msg, settingsFail)),
     null,
   );
+  useRestoreFocus(msg, pending);
   const [threadLo, threadHi] = pool.bounds.thread;
   const [dayLo, dayHi] = pool.bounds.day;
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} onSubmit={msg.start} className="space-y-4">
       <p className="text-small text-text-muted">{POOL_INTRO}</p>
       <div className="grid gap-4 narrow:grid-cols-2">
         <div className="space-y-1">
@@ -77,7 +81,7 @@ export function PoolForm({ pool }: { pool: PoolView }) {
             } (${USD_NOTE}).`}
         {pool.source === "default" ? " Rozmiary wbudowane." : ""}
       </p>
-      <FormFooter message={<FormMessage state={state} />}>
+      <FormFooter message={<FormMessage state={msg.inline} />}>
         <Button type="submit" disabled={pending} className="min-h-11">
           {pending ? "Zapisywanie…" : "Zapisz pulę"}
         </Button>
