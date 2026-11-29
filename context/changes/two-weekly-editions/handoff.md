@@ -1,61 +1,62 @@
 # Handoff — `two-weekly-editions` (slice S-06)
 
-The `/10x-impl-review two-weekly-editions` step of run 2026-11-28-m3 wrote this. The whole plan (phases 1–4) was reviewed against the code; one critical finding (a part-way `editions.db` write could mail an item twice) and two small ones were fixed in `97ee712`, and the review ends `MERGE: CLEAR`. Next is the visual gate, row 4.8; do not re-open the phases.
+The visual gate step of run 2026-11-28-m3 wrote this. Row 4.8 [visual] is captured and ticked (19 frames, `VISUAL: PASS`, no code change); the slice is ready to archive and ship. The ship must reinstall `deploy/` (it changed) and must not enable the Tuesday timer (owner row 4.11).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/two-weekly-editions`, cut from `main` at `3d0a8d8` |
-| Commits | `7faf7bd` p1, `1a6b910` p2, `dbbfaf7` p3, `d2a1d3e` p4, `97ee712` impl-review fix, plus the docs commits |
+| Commits | `7faf7bd` p1, `1a6b910` p2, `dbbfaf7` p3, `d2a1d3e` p4, `97ee712` impl-review fix, plus the docs commits (last: this step's `docs(two-weekly-editions): bramka wizualna`) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 10 (`grep -c '^- \[ \]' plan.md`): all manual (`[reviewer]` 1.6, 3.10, 4.9, 4.10; `[visual]` 4.8; `[human]` 4.11–4.15) |
+| `## Progress` rows remaining | 9 (`grep -c '^- \[ \]' plan.md`): `[reviewer]` 1.6, 3.10, 4.9, 4.10; `[human]` 4.11–4.15 |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/two-weekly-editions/reviews/impl-review.md` | the review: 8 findings, answers to (a)–(d), `MERGE: CLEAR` |
-| `src/core/db/editions.ts` | `EditionStore.recordBuild`: `saveBuilt` + `attribute` in one `editions.db` transaction (F1) |
-| `src/core/run-build-digest.ts` | `runBuildDigest` calls `recordBuild` as its last statement |
-| `src/core/editions-rollback.test.ts` | new row: a fault on the second `edition_items` insert leaves no edition, Friday mails each item once |
-| `scripts/prod-reinstall-local.sh`, `scripts/prod-reinstall-local.test.ts` | the Tuesday window refuses with its own message (F2) + test row |
-| `deploy/README.md`, `AGENTS.md` | F3 wording: check asks `--tuesday` instead of `--previous`, Tuesday timer in „Wyłączenie”, § 17 week file, `check-sent` reads `editions.db` |
-| `context/changes/two-weekly-editions/follow-ups/review-fixes.md` | items 9–12 with `Trigger:` |
-| `context/changes/two-weekly-editions/change.md` | status `impl_reviewed` |
+| `context/changes/two-weekly-editions/reviews/visual-review.md` | the gate: states, DOM checks, hand-checked values, kit comparison, `VISUAL: PASS` |
+| `context/changes/two-weekly-editions/screenshots/README.md` | method, roots, how each state was reached, file table |
+| `context/changes/two-weekly-editions/screenshots/*.png` | 19 frames: `absent-*`, `friday-off-*`, `tuesday-on-last-wt-*`, `tuesday-on-last-pt-*` |
+| `context/changes/two-weekly-editions/plan.md` | row 4.8 ticked with its evidence |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/two-weekly-editions` |
-| `node_modules/.bin/vitest run --passWithNoTests` (sandbox disabled), before the fix | 232 files / 4419 tests (= p4 baseline) |
-| same, after `97ee712` | 232 files / 4421 tests (+2 rows, +0 files) |
-| `pnpm exec playwright test --reporter=list` (log `$TMPDIR/e2e-ir.log`, after the fix, ports 3102/3103 free before and after) | `128 passed (2.2m)` (baseline 128, +0), no flaky |
-| `pnpm lint && pnpm format:check`; `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | clean |
-| `pnpm build` (E2E webServer) and `scripts/portal-local.sh smoke 3100` | `portal-local: ok` |
-| shellcheck v0.11.0 on the four changed/central shell files | clean |
-| Docker installer test | not re-run (no unit or installer change in this step); row 3.10 at ship |
-| Deliberate break (F1) | the new row against the unfixed code: red (edition `2026-W46-2` left behind; with that assertion lifted the Friday mails held `[1, 2, 2]`); green after `recordBuild`. Meta-check: the fault hits only the second `edition_items` insert, so the red is the partial cross-file write |
-| Ports 3100–3103 at the end | empty |
+| `pnpm build` at `9e7214d` (sandbox disabled) | exit 0 |
+| `scripts/portal-local.sh serve 3101` over two scratch roots + `tests/e2e/support/smtp-sink.ts 3103` | served; login through the product on each root |
+| Engine CLI on root A / root B (`build-digest`, `build-digest --tuesday`, `send 2026-W48-2` to the sink, `cli.ts record-run --mode friday`) | `edition=2026-W48-5` / `edition=2026-W48-2`; `send: … sent edition=2026-W48-2`; `record-run: ok mode=friday steps=2` |
+| Frames | 19, `scrollWidth` = frame width on each (1280/1000/400) |
+| Hand check | Sun 29 Nov 07:54 CET → Tuesday on `wt, 1 gru`, off `pt, 4 gru`; `sent_at` 06:52:49Z → `wysłany 29 lis, 07:52`; record 05:10Z → `24 lis, 06:10` — all match |
+| Lint / typecheck / Vitest / E2E | not re-run: no code changed in this step (screenshots and docs only); last observed in the impl-review step (4421 unit, 128 e2e), inherited, unverified here |
+| Ports 3100–3103 at the end | empty (`lsof -ti` per port) |
 
 ## 4. Next command
 
-`visual gate two-weekly-editions` (the [visual] row 4.8)
+`/10x-archive two-weekly-editions` then ship
 
 ## 5. Open
 
-- Manual-only Progress rows (human checklist): `[visual]` 4.8 (next step); `[reviewer]` 1.6, 3.10, 4.10 (CI at ship), 4.9 (seam sweep; this review checked the docs against the code and fixed F3); `[human]` 4.11–4.15.
-- DESIGN-GAPs unchanged from phase 4 (`dashboard-view.tsx` `editionShort`, `StatTileNext`; `run-summary.tsx` `KINDS`; `manual-copy.ts` `BUILD_HELPER`; `render.ts` `headerLine`; `compose.ts` `composeDigestMail`).
-- Follow-ups: `follow-ups/review-fixes.md` items 1–12 (9–12 from this review, each with `Trigger:`).
+- Manual-only Progress rows (human checklist): `[reviewer]` 1.6, 3.10 (Docker installer test at ship), 4.9 (seam sweep), 4.10 (ci-local e2e at ship); `[human]` 4.11 (enable the Tuesday timer after the reinstall), 4.12 (rollback cost), 4.13 (copy), 4.14 (slot 06:00 vs FR-020 „05:00”), 4.15 (first real Tuesday edition).
+- DESIGN-GAPs unchanged (`dashboard-view.tsx` `editionShort`, `StatTileNext`; `run-summary.tsx` `KINDS`; `manual-copy.ts` `BUILD_HELPER`; `render.ts` `headerLine`; `compose.ts` `composeDigestMail`).
+- Follow-ups: `follow-ups/review-fixes.md` items 1–12, each with `Trigger:`.
+- Visual observation (not a defect): at 400 px the short sha of „Wtorkowy” wraps to its own line like „Piątkowy” already did (`run-summary.tsx`).
 - Risk carried: chat pauses Tuesday mornings while the timer is off (plan Known risk F4); alarm-mail copy says „wydanie” (decision 10 `[human-review]`).
 - QUESTION: Accept that after a rollback following a sent Tuesday edition the previous image skips that Friday's mail and the items wait a week, with no alarm? — `src/core/run-send.ts` `sendOne` (week-row mirror) — blocks: none
 - QUESTION: Accept the edition label `YYYY-Www-d`, the subject `AI Digest W49 · wtorek — <n> warto obejrzeć` and the Tuesday slot 06:00 + 07:30 instead of FR-020's literal „05:00”? — `src/core/digest/edition.ts` `editionFor`, `src/core/mail/compose.ts` `composeDigestMail`, `deploy/systemd/ai-digest-tuesday.timer` — blocks: none
 - QUESTION: With the Tuesday timer off, keep the dashboard forms `W49 · pt` and `piątek 06:00 · …` once a Friday edition exists, or show the slot word only for a week with a Tuesday edition (like the mail subject)? — `src/app/dashboard/dashboard-view.tsx` `editionShort`, `StatTileNext` — blocks: none
 
 ## 6. Autonomous decisions
+
+23. **States reached through the engine CLI, not the portal:** the edition states exist only after `build-digest` / `send` / `record-run`, which the portal does not run (its manual run needs the server wrapper); the CLI on a scratch root is the product path, never a hand write to a database. Rejected: seeding `editions.db` rows directly (profile § 9 forbids). Would change: a portal action that builds an edition.
+24. **Tuesday edition built on a Sunday:** `build-digest --tuesday` never derives the slot from the weekday (decision 13 / `runBuildDigest`), so a Sunday build gives a valid `W48-2` edition; the tile and the next-slot logic read only the stored slot. The „Wtorkowy” row uses a record dated Tue 24 Nov so `slotOf` classifies it as Tuesday. Would change: nothing for the views.
+25. **1000 px captured in dark only, 1280/400 in both themes:** the task fixes 1280 + 400 both themes; 1000 (plan row, sidebar width) shows the same tiles with the sidebar, so one theme per state (three states) shows the fold. Would change: a reviewer wanting 1000 light.
+26. **Kit frames compared, not copied:** `designs/` is never committed, so no `kit-*` file is added; the comparison is written in the review. Would change: nothing.
+27. **No gate re-run:** no file outside `context/` changed. Would change: any fix.
 
 19. **Impl-review prompts decided in place:** no AskUserQuestion; triage per the step prompt (CRITICAL/HIGH fixed with a test, small MEDIUM/LOW fixed, the rest recorded); the skill's „how to proceed” means stop after this step.
 20. **F1 fixed in the store, not the caller:** `recordBuild` owns the one `editions.db` transaction so every future caller gets it. Rejected: wrapping in `runBuildDigest` with the raw handle (the store hides it). Would change: a store that must expose its handle for another reason.

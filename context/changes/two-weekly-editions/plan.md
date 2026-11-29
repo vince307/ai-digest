@@ -919,7 +919,7 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 #### Manual
 
-- [ ] 4.8 [visual] Dashboard tiles „Ostatni digest” and „Następny digest” in four states (Tuesday next, Friday next, last edition `W49 · wt` sent, store absent → legacy `W49`), both themes, 1280 and 400 px (plus 1000 px for the sidebar), against the accepted `2026-11-22-signal-portal` gate shots
+- [x] 4.8 [visual] Dashboard tiles „Ostatni digest” and „Następny digest” in four states (Tuesday next, Friday next, last edition `W49 · wt` sent, store absent → legacy `W49`), both themes, 1280 and 400 px (plus 1000 px for the sidebar), against the accepted `2026-11-22-signal-portal` gate shots — done 2026-11-29: `reviews/visual-review.md` (19 frames, VISUAL: PASS, W48 on the run date)
 - [ ] 4.9 [reviewer] Seam sweep: duplicated helpers, stale „week” comments, AGENTS.md and `deploy/README.md` match the code for every new command word (`send <YYYY-Www-d>`, `check-sent --tuesday`), line token (` edition=`), unit (`ai-digest-tuesday.*`) and mode (`tuesday`); follow-ups file written
 - [ ] 4.10 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `127 passed (3.3m)` (plus `1 flaky`) seen in `scripts/ci-local.sh --log d97747493adeb413bded54670510a47d69dd9542 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 0
 - [ ] 4.11 [human] Owner enables the Tuesday timer after the ship's reinstall: `systemctl enable --now ai-digest-tuesday.timer` (runbook § 15), then `ssh ad-ops status` shows `tuesday_timer=enabled`
