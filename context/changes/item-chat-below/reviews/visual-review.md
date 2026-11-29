@@ -6,7 +6,7 @@ Capture method, root and file list: `../screenshots/README.md`. Claude-in-Chrome
 only, standalone build of the branch at `a09087e`, engine root seeded by `tests/e2e/support/engine-seed.ts` under the
 scratchpad, chat through the guarded E2E fake, SMTP to the test sink on 3103.
 
-## Captured (41 frames)
+## Captured (42 frames)
 
 | state | widths × themes |
 |---|---|
@@ -23,7 +23,7 @@ scratchpad, chat through the guarded E2E fake, SMTP to the test sink on 3103.
 
 - Layout (row 1.7), `getBoundingClientRect` in the frame: the pane sits under the article and has its width at every
   width — 1280: article x 268 w 968 ends at 902, pane y 934 w 968; 1000: x 218 w 754, pane y 934; 400: x 16 w 368, article
-  ends at 995, pane y 1027 w 368. `scrollWidth` = frame width (1280/1000/400) on all 41 frames, so no horizontal overflow
+  ends at 995, pane y 1027 w 368. `scrollWidth` = frame width (1280/1000/400) on all 42 frames, so no horizontal overflow
   at 400 px. The pane heading is the header-row variant (title, rule under it) like the accepted
   `2026-11-22-signal-portal` `detail-1280-*` chat card; question bubbles and answer text are bounded (68ch), controls
   and composer span the pane.

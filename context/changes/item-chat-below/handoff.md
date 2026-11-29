@@ -1,6 +1,6 @@
 # Handoff — `item-chat-below` (slice S-05)
 
-Written by the visual-gate step of run `2026-11-28-m3`: the item page was captured on the branch build in 41 frames
+Written by the visual-gate step of run `2026-11-28-m3`: the item page was captured on the branch build in 42 frames
 (owner empty/with answers, guest, streaming scrolled up and pinned, the jump), verdict `VISUAL: PASS`, no code changed.
 The next agent must not get wrong that rows 1.6, 3.9 and 4.4 stay `[human]` (the gate's three placement observations
 feed them) and 4.5/4.6 are checked at ship from the ci-local logs.
@@ -21,7 +21,7 @@ feed them) and 4.5/4.6 are checked at ship from the ci-local logs.
 | Path | What it is |
 |---|---|
 | `context/changes/item-chat-below/reviews/visual-review.md` | the gate report: frames, DOM/keyboard checks, hand-checked values, kit comparison, observations, `VISUAL: PASS` |
-| `context/changes/item-chat-below/screenshots/*.png` | 41 frames (`owner-top-jump-*`, `owner-empty-*`, `owner-thread-*`, `owner-jump-focus-heading-1280-dark`, `streaming-scrolled-up-*`, `streaming-pinned-*`, `streaming-after-jump-focus-stop-400-dark`, `guest-*`) |
+| `context/changes/item-chat-below/screenshots/*.png` | 42 frames (`owner-top-jump-*`, `owner-empty-*`, `owner-thread-*`, `owner-jump-focus-heading-1280-dark`, `streaming-scrolled-up-*`, `streaming-pinned-*`, `streaming-after-jump-focus-stop-400-dark`, `guest-*`) |
 | `context/changes/item-chat-below/screenshots/README.md` | method, root, env, table state × width × how reached |
 | `context/changes/item-chat-below/plan.md` | rows 1.7 and 3.8 ticked with the gate reference |
 | `context/changes/item-chat-below/handoff.md` | this file |
@@ -32,7 +32,7 @@ feed them) and 4.5/4.6 are checked at ship from the ci-local logs.
 |---|---|
 | `pnpm build` (branch at `a09087e`) | OK |
 | `/api/health/ready` on 3101 | `ready=yes`, `chat=fake bin=missing`, `engine_db=ok version=8/8` |
-| Capture | Claude-in-Chrome, same-origin iframes 1280/1000/400 × 760, both themes; 41 frames; `scrollWidth` = frame width on every frame |
+| Capture | Claude-in-Chrome, same-origin iframes 1280/1000/400 × 760, both themes; 42 frames; `scrollWidth` = frame width on every frame |
 | Layout rects | pane under the article at the article's width at 1280 (968), 1000 (754), 400 (368) |
 | Streaming scrolled up × 6 | button shown, „Zatrzymaj” below the fold, position held while text grew and after the end (`scrollY` before = after, 5/5) |
 | Streaming pinned × 6 | no button, bottom distance 0, „Zatrzymaj” in view; 0 after „Odpowiedź gotowa.” |
