@@ -69,7 +69,8 @@ head="$(git -C "$REPO" rev-parse --verify -q "$MAIN^{commit}" 2>/dev/null || tru
 now="${PROD_REINSTALL_LOCAL_NOW:-$(TZ=Europe/Warsaw date +%u%H%M)}"
 [[ "$now" =~ ^[1-7][0-2][0-9][0-5][0-9]$ ]] || refuse "bad clock '$now'" 2
 day="${now:0:1}" min=$((10#${now:1:2} * 60 + 10#${now:3:2}))
-if [[ "$day" == 5 || "$day" == 2 ]] && ((min >= 300 && min < 555)); then refuse "Friday 05:00-09:15 window; try later"; fi
+if [[ "$day" == 5 ]] && ((min >= 300 && min < 555)); then refuse "Friday 05:00-09:15 window; try later"; fi
+if [[ "$day" == 2 ]] && ((min >= 300 && min < 555)); then refuse "Tuesday 05:00-09:15 window; try later"; fi
 for start in 210 300 555; do
   if ((min >= start - 15 && min < start)); then refuse "within 15 minutes of a timer start (window); try later"; fi
 done

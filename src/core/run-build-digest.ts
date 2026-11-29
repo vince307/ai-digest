@@ -111,8 +111,8 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       const weekText = renderDigest({ week: week.week, buildDate: now, entries: weekEntries, labels, sources }).text;
       deps.writeFile(join(deps.root, relPath), weekText);
       // The cross-file write comes last: a fault here rolls the claims back, so no item sits in editions.db alone.
-      editions.saveBuilt(ed.label, edPath, now);
-      editions.attribute(ed.label, eligible.ready.map((r) => r.id), now);
+      // One editions.db transaction: an edition row without its attributions would send its items twice.
+      editions.recordBuild(ed.label, edPath, eligible.ready.map((r) => r.id), now);
       return { eligible, entries, counts: rendered.counts, sources, unreadableIds: rendered.unreadableIds };
     });
     const built = build.immediate();

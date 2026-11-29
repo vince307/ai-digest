@@ -32,6 +32,8 @@ export interface EditionStore {
   attributions(week: string): Record<string, string>;
   saveBuilt(label: string, path: string, now: Date): void;
   attribute(label: string, itemIds: string[], now: Date): void;
+  /** `saveBuilt` and `attribute` in one `editions.db` transaction: a fault part-way leaves neither (impl-review). */
+  recordBuild(label: string, path: string, itemIds: string[], now: Date): void;
   beginSend(label: string, at: Date, mode: "auto" | "explicit"): BeginSendResult;
   markSent(label: string, at: Date): void;
   restoreSendStarted(label: string, previous: string | null): void;
@@ -99,7 +101,7 @@ const toRow = (r: Row): EditionRow => ({
 /** The edition reads and writes over one handle (a read-only pass or the writer's). Statements are prepared lazily so a read pass never needs a writable table. */
 export function createEditionStore(db: Db): EditionStore {
   const one = (label: string) => db.prepare(`SELECT ${COLS} FROM editions WHERE label = ?`).get(label) as Row | undefined;
-  return {
+  const store: EditionStore = {
     edition(label) {
       const r = one(label);
       return r ? toRow(r) : undefined;
@@ -132,6 +134,12 @@ export function createEditionStore(db: Db): EditionStore {
       const insert = db.prepare("INSERT INTO edition_items (item_id, edition, added_at) VALUES (?, ?, ?) ON CONFLICT (item_id) DO NOTHING");
       for (const id of itemIds) insert.run(id, label, now.toISOString());
     },
+    recordBuild(label, path, itemIds, now) {
+      db.transaction(() => {
+        store.saveBuilt(label, path, now);
+        store.attribute(label, itemIds, now);
+      })();
+    },
     beginSend(label, at, mode) {
       return db
         .transaction((): BeginSendResult => {
@@ -160,4 +168,5 @@ export function createEditionStore(db: Db): EditionStore {
       return (db.prepare("SELECT label FROM editions WHERE label < ? AND sent_at IS NULL ORDER BY label").all(label) as { label: string }[]).map((r) => r.label);
     },
   };
+  return store;
 }

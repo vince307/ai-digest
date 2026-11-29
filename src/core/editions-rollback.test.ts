@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDigestStore } from "./db/digests";
-import { closeEditionsDbs, openEditionsWriter } from "./db/editions";
+import { closeEditionsDbs, editionsMigrationsDir, openEditionsWriter } from "./db/editions";
 import { createItemStore } from "./db/items";
 import { openDatabase, type Db } from "./db/open";
 import { createSummaryStore } from "./db/summaries";
@@ -270,5 +270,25 @@ describe("rollback: the previous image on a root the new code wrote", () => {
     expect(existsSync(join(root, "digest", "2026-W46.md"))).toBe(true); // residue only; the claim is the truth
     expect(prevBuild(FRI)).toBe("built");
     expect(claims()).toEqual([{ item_id: V(1), week: "2026-W46" }]);
+  });
+
+  it("an editions.db fault part-way through a Tuesday build leaves no edition behind, so Friday mails each item once (impl-review)", async () => {
+    ready(1);
+    ready(2);
+    const r = build(TUE, ["--tuesday"], root, (rt) =>
+      faultyDb(openEditionsWriter(rt), (sql, call) => (/INSERT INTO edition_items/.test(sql) && call === 2 ? new Error("boom") : undefined)),
+    );
+    expect(r.code).toBe(2);
+    expect(claims()).toEqual([]);
+    closeEditionsDbs();
+    const edb = openDatabase(join(root, "data", "editions.db"), editionsMigrationsDir);
+    try {
+      expect(edb.prepare("SELECT label FROM editions").all()).toEqual([]);
+    } finally {
+      edb.close();
+    }
+    expect(build(FRI).code).toBe(0);
+    const fri = await sendNew(at(FRI, 1));
+    expect(fri.mails.flatMap((m) => films(m.text)).sort()).toEqual([1, 2]);
   });
 });

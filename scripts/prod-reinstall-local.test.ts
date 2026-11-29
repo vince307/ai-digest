@@ -161,6 +161,11 @@ describe("prod-reinstall-local.sh", () => {
     expect(r.log).toBe("");
   });
 
+  it("names the slot of the digest window it refuses in (impl-review)", () => {
+    expect(run([sha], { PROD_REINSTALL_LOCAL_NOW: "20600" }).err).toContain("Tuesday 05:00-09:15 window");
+    expect(run([sha], { PROD_REINSTALL_LOCAL_NOW: "50600" }).err).toContain("Friday 05:00-09:15 window");
+  });
+
   it.each([
     ["Friday 09:15", "50915"],
     ["Wednesday 08:59", "30859"],
