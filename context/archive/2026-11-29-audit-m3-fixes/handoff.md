@@ -1,15 +1,15 @@
 # Handoff — `audit-m3-fixes` (slice fix:audit-m3-fixes)
 
-Written by the visual-gate step of run `2026-11-29-audit-fixes`. Row 5.8 is captured and verified: `VISUAL: PASS`, no code changed. The slice is `impl_reviewed` and ready for `/10x-archive`. Do not tick the `[human]` rows or the CI-at-ship and post-ship `[reviewer]` rows before the evidence they name exists.
+Written by the visual-gate step of run `2026-11-29-audit-fixes`, finalised by the archive + ship step: archived as `a796d86` (`context/archive/2026-11-29-audit-m3-fixes/`); non-roadmap change, so no roadmap row and no Backlog Handoff edit. `deploy/` changed, so the ship reinstalls `deploy/` after the deploy (`scripts/prod-reinstall-local.sh`); no migration, no hosted db push. Do not tick the `[human]` rows or the CI-at-ship and post-ship `[reviewer]` rows before the evidence they name exists.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-m3-fixes` (cut from `main` at `a6743ad`) |
-| Commits | p1 `10dd205`, p2 `a886c0f`, p3 `ec885a7`, p4 `bf7cdcb`, p5 `c63f7fc`, p6 `52628f2`, review fixes `8283674`, docs commits, plus this step's `docs(audit-m3-fixes): bramka wizualna` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Commits | p1 `10dd205`, p2 `a886c0f`, p3 `ec885a7`, p4 `bf7cdcb`, p5 `c63f7fc`, p6 `52628f2`, review fixes `8283674`, docs commits, `docs(audit-m3-fixes): bramka wizualna`, archive `a796d86` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-29-audit-fixes/run-log.md |
+| `change.md` status | `archived` (2026-11-29T21:48:33Z) |
 | Progress rows remaining | 12 (`grep -c '^- \[ \]' plan.md`): 1.6, 3.5, 4.6, 6.8, 6.9 [reviewer] (CI at ship); 3.6, 4.7, 5.9, 6.11 [reviewer] post-ship; 1.7, 1.8, 6.12 [human]. 5.8 [visual] ticked by this step |
 | Working tree | clean after the commit |
 
@@ -33,7 +33,7 @@ Written by the visual-gate step of run `2026-11-29-audit-fixes`. Row 5.8 is capt
 
 ## 4. Next command
 
-`/10x-archive audit-m3-fixes`
+`none — shipped`
 
 ## 5. Open
 
@@ -55,3 +55,4 @@ Written by the visual-gate step of run `2026-11-29-audit-fixes`. Row 5.8 is capt
 - **Unavailable by replacing `plan.db` with a non-SQLite file and restarting the portal** (as the newsletter gate did), the original files kept aside in the scratch root. Rejected: `chmod 000` (the running process keeps its cached handle). Would change if the reader dropped its handle on a changed inode.
 - **Compared against the accepted `2026-11-28-plan-usage-meter` frames** besides the `2026-11-22-signal-portal` card pattern, as the step prompt asks; the board has no usage card (DESIGN-GAP 18).
 - **No gate re-run**: no code changed in this step. Would change if a discrepancy had needed a fix.
+- **Archived although 12 Progress rows are open** (archive step). Chosen: archive. Rejected: resume implementation. Why: every open row is a `[reviewer]` CI-at-ship row (ticked by this step from the ci-local logs), a post-ship `[reviewer]` read, or a `[human]` owner row; none is code work, and open `[human]` rows are a post-run checklist (step prompt). SHA-repoint offer declined (step prompt). Would change: an open automated row needing code.
