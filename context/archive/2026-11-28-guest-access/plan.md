@@ -871,7 +871,7 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Manual
 
-- [ ] 5.5 [human] Owner accepts the login field copy „Adres e-mail (dla gości)” / „Właściciel zostawia pole puste.” and the guest nav with „Materiały” only (DESIGN-GAPs 1, 4, 5)
+- [x] 5.5 [human] Owner accepts the login field copy „Adres e-mail (dla gości)” / „Właściciel zostawia pole puste.” and the guest nav with „Materiały” only (DESIGN-GAPs 1, 4, 5) — decyzja właściciela 2026-11-29: tekst pola „Adres e-mail (dla gości)” i nawigacja gościa tylko z „Materiały” przyjęte (H-078)
 - [x] 5.6 [visual] `/login` with the address field (empty, filled, after „Wyślij link logowania”), the guest item list and the guest item page without the chat pane, both themes, 1280 and 400 px (plus 1000 px for the sidebar), against `designs/signal/screenshots/` and the accepted `2026-11-22-signal-portal` gate shots — reviews/visual-review.md, screenshots/ (login at 1000 px only dark filled/sent: no sidebar there)
 
 ### Phase 6: Owner guest view, journal word, docs and ops seam sweep
@@ -888,7 +888,7 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Manual
 
-- [ ] 6.8 [human] Owner accepts the `/guests` placement and copy (DESIGN-GAP 2) and the invitation mail text (DESIGN-GAP 3)
+- [x] 6.8 [human] Owner accepts the `/guests` placement and copy (DESIGN-GAP 2) and the invitation mail text (DESIGN-GAP 3) — decyzja właściciela 2026-11-29: miejsce i teksty `/guests` oraz treść maila z zaproszeniem przyjęte (H-080)
 - [x] 6.9 [visual] `/guests` with no guest, one invited, one active with history, one expired, one disabled, the invite result messages and the „Usuń” confirmation, both themes, 1280 and 400 px (plus 1000 px for the sidebar), against the accepted `2026-11-22-signal-portal-settings` `/sources` gate shots — reviews/visual-review.md, screenshots/; fixes a6e835d; F3 and 400 px nav gaps → follow-ups #4, #7
 - [x] 6.10 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md guest bullet, runbook §§ 16–17 and the ad-ops word list match the code; follow-ups file written — impl-review (F5, F6 recorded)
 - [x] 6.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green with the `ad-ops-root` change — line `ALL PASSED` seen in `scripts/ci-local.sh --log bc78fb76fa88f51702b5951e198ab21715f42dc0 ops-check` (regex `^ALL PASSED$`) — CI ci-local@7d30bfa
@@ -904,7 +904,7 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 #### Manual
 
 - [ ] 7.4 [human] After the deploy, the owner invites one real guest, the guest activates, logs in by the typed address and is refused on `/settings`; `ssh ad-ops runs` shows `guest_admin=invite result=sent`, `login_confirm result=ok role=guest` and no address — blocks: S-03
-- [ ] 7.5 [human] Owner confirms the numbers: invitation 7 days, guest link limits 3 / 15 min and 10 / 24 h per guest, global guest ceiling 30 / 24 h, cap 10 guests, guest session 30 days — blocks: S-03
-- [ ] 7.6 [human] Owner confirms the typed-address reply stays neutral even when a guest's mail failed (no enumeration; the failure is visible only in the journal)
-- [ ] 7.7 [human] Owner confirms deferring the `guests.db` backup to S-07 (PRD § Kompatybilność danych says guest addresses are backed up) — blocks: S-07
+- [x] 7.5 [human] Owner confirms the numbers: invitation 7 days, guest link limits 3 / 15 min and 10 / 24 h per guest, global guest ceiling 30 / 24 h, cap 10 guests, guest session 30 days — blocks: S-03 — decyzja właściciela 2026-11-29: liczby przyjęte: zaproszenie 7 dni, 3 / 15 min i 10 / 24 h na gościa, globalnie 30 / 24 h, limit 10 gości, sesja 30 dni (H-083)
+- [x] 7.6 [human] Owner confirms the typed-address reply stays neutral even when a guest's mail failed (no enumeration; the failure is visible only in the journal) — decyzja właściciela 2026-11-29: neutralna odpowiedź „wysłano” zostaje także przy nieudanym mailu gościa, błąd widać tylko w dzienniku (H-090)
+- [x] 7.7 [human] Owner confirms deferring the `guests.db` backup to S-07 (PRD § Kompatybilność danych says guest addresses are backed up) — blocks: S-07 — decyzja właściciela 2026-11-29: zweryfikowane — S-07 dodał kopię `guests.db` za plikiem `/opt/ai-digest/backup-people`, włączenie to krok właściciela (H-094)
 - [x] 7.8 [reviewer] (CI at ship) ci-local e2e: the whole suite green with the new spec — line `115 passed` seen in `scripts/ci-local.sh --log bc78fb76fa88f51702b5951e198ab21715f42dc0 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 5 — CI ci-local@7d30bfa

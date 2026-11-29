@@ -837,14 +837,14 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 #### Manual
 
 - [x] 6.3 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `128 passed (2.8m)` seen in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + the new cases of phases 3 and 6 — `137 passed (2.9m)`, no flaky — CI ci-local@c7f764a
-- [ ] 6.4 [human] Owner confirms the owner view on `/settings` section 07 „Subskrybenci” rather than `/guests` (decision `[human-review]` 4)
-- [ ] 6.5 [human] Owner confirms the caps: `SUBSCRIBER_CAP` 50 confirmed, pending 50, 1 confirmation mail per address per 24 h, 20 per 24 h globally, 10 sign-ups per 10 minutes per process (PRD v4 Open Question 4, decision `[human-review]` 3)
-- [ ] 6.6 [human] Owner confirms the raw unsubscribe token stored per subscriber (no server secret; S-08 puts it into every mail) and the confirm token stored hashed (decision `[human-review]` 1)
-- [ ] 6.7 [human] Owner accepts DESIGN-GAP 1 copy (landing): the privacy sentence, the limit, invalid-address and noscript lines in `src/lib/newsletter-signup.ts`
-- [ ] 6.8 [human] Owner accepts DESIGN-GAP 2 copy (confirm page): ready, ok, invalid, full, error texts
-- [ ] 6.9 [human] Owner accepts DESIGN-GAP 3 copy (unsubscribe page): ready, done, error texts
-- [ ] 6.10 [human] Owner accepts DESIGN-GAP 4 copy (`/settings` „Subskrybenci”): tile labels, the cap aside, the removal field, dialog and results
-- [ ] 6.11 [human] Owner accepts DESIGN-GAP 5 copy (confirmation mail): subject „AI Digest — potwierdź zapis na digest” and body
+- [x] 6.4 [human] Owner confirms the owner view on `/settings` section 07 „Subskrybenci” rather than `/guests` (decision `[human-review]` 4) — decyzja właściciela 2026-11-29: widok w `/settings`, sekcja 07 „Subskrybenci”, przyjęty (H-181)
+- [x] 6.5 [human] Owner confirms the caps: `SUBSCRIBER_CAP` 50 confirmed, pending 50, 1 confirmation mail per address per 24 h, 20 per 24 h globally, 10 sign-ups per 10 minutes per process (PRD v4 Open Question 4, decision `[human-review]` 3) — decyzja właściciela 2026-11-29: limity przyjęte: 50 potwierdzonych, 50 oczekujących, 1 mail na adres na 24 h, 20 na 24 h globalnie, 10 na 10 min (H-190)
+- [x] 6.6 [human] Owner confirms the raw unsubscribe token stored per subscriber (no server secret; S-08 puts it into every mail) and the confirm token stored hashed (decision `[human-review]` 1) — decyzja właściciela 2026-11-29: surowy token wypisu i haszowany token potwierdzenia przyjęte (H-201)
+- [x] 6.7 [human] Owner accepts DESIGN-GAP 1 copy (landing): the privacy sentence, the limit, invalid-address and noscript lines in `src/lib/newsletter-signup.ts` — decyzja właściciela 2026-11-29: teksty przyjęte bez zmian (H-207)
+- [x] 6.8 [human] Owner accepts DESIGN-GAP 2 copy (confirm page): ready, ok, invalid, full, error texts — decyzja właściciela 2026-11-29: teksty przyjęte bez zmian (H-208)
+- [x] 6.9 [human] Owner accepts DESIGN-GAP 3 copy (unsubscribe page): ready, done, error texts — decyzja właściciela 2026-11-29: teksty przyjęte bez zmian (H-209)
+- [x] 6.10 [human] Owner accepts DESIGN-GAP 4 copy (`/settings` „Subskrybenci”): tile labels, the cap aside, the removal field, dialog and results — decyzja właściciela 2026-11-29: teksty przyjęte bez zmian (H-210)
+- [x] 6.11 [human] Owner accepts DESIGN-GAP 5 copy (confirmation mail): subject „AI Digest — potwierdź zapis na digest” and body — decyzja właściciela 2026-11-29: teksty przyjęte bez zmian (H-211)
 - [ ] 6.12 [human] First real sign-up checked in production after the ship: a sign-up from the public landing gets the mail, the confirm button confirms, `/settings` shows 1 confirmed, `ssh ad-ops runs` shows `newsletter_signup=accepted` and `newsletter_confirm=ok` with no address, and the unsubscribe link removes it — blocks: S-08
-- [ ] 6.13 [human] Owner accepts the DESIGN-GAP advisory sentence for `newsletter-prune` in `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE` (impl-review F6)
-- [ ] 6.14 [human] Owner confirms the subscriber removal closes the dialog with no success toast (counts revalidate, focus to the heading, the `RemoveSource` precedent), instead of the plan's toast (impl-review F3, `[human-review]`)
+- [x] 6.13 [human] Owner accepts the DESIGN-GAP advisory sentence for `newsletter-prune` in `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE` (impl-review F6) — decyzja właściciela 2026-11-29: zdanie ostrzeżenia `newsletter-prune` przyjęte bez zmian (H-212)
+- [x] 6.14 [human] Owner confirms the subscriber removal closes the dialog with no success toast (counts revalidate, focus to the heading, the `RemoveSource` precedent), instead of the plan's toast (impl-review F3, `[human-review]`) — decyzja właściciela 2026-11-29: usunięcie subskrybenta bez komunikatu sukcesu przyjęte (H-213)
