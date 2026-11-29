@@ -484,7 +484,7 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 #### Manual
 
 - [ ] 1.6 [human] Owner accepts DESIGN-GAP 1 and 4 (jump form and place; pane full column width, text at 68ch) — blocks: S-03
-- [ ] 1.7 [visual] Owner with chat, guest without, empty thread; 1280, 1000 and 400 px; both themes; pane under the article, no overflow at 400 px
+- [x] 1.7 [visual] Owner with chat, guest without, empty thread; 1280, 1000 and 400 px; both themes; pane under the article, no overflow at 400 px — visual gate 2026-11-29 (reviews/visual-review.md, screenshots/owner-*, guest-*)
 
 ### Phase 2: Follow rule
 
@@ -509,7 +509,7 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 #### Manual
 
 - [x] 3.7 [reviewer] Seam sweep: duplicated helpers, stale comments, unused --container-chat token, AGENTS.md item chat bullet and breakpoint sentence; follow-ups file if any — 8f4c888 (impl-review: greps clean, follow-ups/review-fixes.md written)
-- [ ] 3.8 [visual] Streaming scrolled up with „↓ do najnowszej”, and pinned while streaming; 1280, 1000 and 400 px; both themes; no cover of „Zatrzymaj” or the toast
+- [x] 3.8 [visual] Streaming scrolled up with „↓ do najnowszej”, and pinned while streaming; 1280, 1000 and 400 px; both themes; no cover of „Zatrzymaj” or the toast — visual gate 2026-11-29 (screenshots/streaming-*; toast overlap unreachable during a turn, code-reviewed: button z-40 under toast z-50)
 - [ ] 3.9 [human] Owner accepts DESIGN-GAP 2 and 3 and the instant scroll (control placement and copy, no sticky composer, no smooth scrolling) — blocks: S-03
 
 ### Phase 4: Browser proof of following, the jump and the layout
