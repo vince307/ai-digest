@@ -27,6 +27,8 @@ export interface EditionStore {
   edition(label: string): EditionRow | undefined;
   editionsOfWeek(week: string): EditionRow[];
   latest(): EditionRow | undefined;
+  /** Whether any Tuesday-slot edition exists (the dashboard's next-digest tile announces Tuesday only then). */
+  hasTuesday(): boolean;
   attributions(week: string): Record<string, string>;
   saveBuilt(label: string, path: string, now: Date): void;
   attribute(label: string, itemIds: string[], now: Date): void;
@@ -108,6 +110,9 @@ export function createEditionStore(db: Db): EditionStore {
     latest() {
       const r = db.prepare(`SELECT ${COLS} FROM editions ORDER BY label DESC LIMIT 1`).get() as Row | undefined;
       return r ? toRow(r) : undefined;
+    },
+    hasTuesday() {
+      return db.prepare("SELECT 1 FROM editions WHERE slot = 2 LIMIT 1").get() !== undefined;
     },
     attributions(week) {
       const rows = db

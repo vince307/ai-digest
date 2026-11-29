@@ -75,6 +75,8 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
   for (const f of ["usage.db", "usage.db-wal", "usage.db-shm", "plan.db", "plan.db-wal", "plan.db-shm"]) rmSync(join(root, "data", f), { force: true });
   // The guest store (guest-access): a guest of an earlier suite run must not survive the seed.
   for (const f of ["guests.db", "guests.db-wal", "guests.db-shm"]) rmSync(join(root, "data", f), { force: true });
+  // The editions store (two-weekly-editions): absent, so the dashboard shows the week row like before the slice.
+  for (const f of ["editions.db", "editions.db-wal", "editions.db-shm"]) rmSync(join(root, "data", f), { force: true });
   // The handle cache the engine writes; the portal maps a video's channel id to the handle through it.
   writeFileSync(
     join(root, "data", "channels.json"),
@@ -258,14 +260,22 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
       "build-digest:0:0:skipped",
     ],
   ]);
+  // The Friday run is read as the Friday slot only on a Friday to Sunday (Tuesday to Thursday is the Tuesday slot):
+  // the latest Friday 10:00 UTC at least 9 days back, so the run is stale (limit 8 days) on any weekday.
+  const fridayRun = (() => {
+    const d = new Date((t - 9 * 86_400) * 1000);
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - 5 + 7) % 7));
+    d.setUTCHours(10, 0, 0, 0);
+    return Math.floor(d.getTime() / 1000);
+  })();
   record([
     ...[
       "--mode",
       "friday",
       "--started",
-      String(t - 9 * 86_400),
+      String(fridayRun),
       "--ended",
-      String(t - 9 * 86_400 + 100),
+      String(fridayRun + 100),
       "--exit",
       "0",
     ],

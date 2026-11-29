@@ -6,6 +6,7 @@ import { AlertTriangleIcon, CheckIcon, XCircleIcon } from "@/components/reading-
 import type { EngineStatusResult } from "../../core/status/dashboard";
 import { formatWarsaw, formatWarsawShortDay } from "../../core/status/format";
 import type { RunStatus } from "../../core/status/runs";
+import { SLOT_SHORT, SLOT_WORD, type Slot } from "../../core/digest/edition";
 import { SCHEDULE } from "../../core/status/schedule";
 import type { PlanStatus } from "../../core/status/plan";
 import type { UsageStatus } from "../../core/status/usage";
@@ -22,6 +23,11 @@ const PLACEHOLDER = { busy: "Silnik pracuje", unavailable: "Niedostępne" } as c
 
 /** `W46` of an ISO week label (`2026-W46`); the label itself when it has another shape. */
 const shortWeek = (week: string): string => /-(W\d{2})$/.exec(week)?.[1] ?? week;
+
+// DESIGN-GAP: the kit has no edition concept; the tile value `W49 · wt` / `W49 · pt` (a legacy week row stays `W49`) is
+// chosen here (change.md DESIGN-GAP).
+const editionShort = (last: { week: string; slot: Slot | null }): string =>
+  last.slot === null ? shortWeek(last.week) : `${shortWeek(last.week)} · ${SLOT_SHORT[last.slot]}`;
 
 function LastDigestTile({ engine }: { engine: EngineStatusResult }) {
   if (engine.state !== "ok")
@@ -44,7 +50,7 @@ function LastDigestTile({ engine }: { engine: EngineStatusResult }) {
         {last.send.kind === "uncertain" ? "wysyłka niepotwierdzona" : "niewysłany"}
       </>
     );
-  return <StatTile variant="cell" label="Ostatni digest" value={shortWeek(last.week)} detail={detail} />;
+  return <StatTile variant="cell" label="Ostatni digest" value={editionShort(last)} detail={detail} />;
 }
 
 function SourcesTile({ engine }: { engine: EngineStatusResult }) {
@@ -78,14 +84,16 @@ function SourcesTile({ engine }: { engine: EngineStatusResult }) {
   return <StatTile variant="cell" label="Aktywne źródła" value={engine.sources.length} detail={detail} />;
 }
 
-function StatTileNext({ next }: { next: Date }) {
-  // DESIGN-GAP: the kit says „fetch daily 07:00”; the timers run 05:00 / 06:00 (change.md DESIGN-GAP 7).
+function StatTileNext({ next, slot }: { next: Date; slot: Slot }) {
+  // DESIGN-GAP: the kit says „fetch daily 07:00”; the timers run 05:00 / 06:00 (change.md DESIGN-GAP 7); the slot word
+  // before the time (`wtorek 06:00 · …`) is chosen with the editions (change.md DESIGN-GAP).
+  const at = slot === 2 ? SCHEDULE.tuesdayAt : SCHEDULE.fridayAt;
   return (
     <StatTile
       variant="cell"
       label="Następny digest"
       value={formatWarsawShortDay(next)}
-      detail={`${SCHEDULE.fridayAt} · pobieranie codziennie o ${SCHEDULE.dailyAt}`}
+      detail={`${SLOT_WORD[slot]} ${at} · pobieranie codziennie o ${SCHEDULE.dailyAt}`}
     />
   );
 }
@@ -98,6 +106,7 @@ export function DashboardView({
   plan,
   scheduled,
   next,
+  nextSlot = 5,
   manualRun,
 }: {
   engine: EngineStatusResult;
@@ -106,6 +115,8 @@ export function DashboardView({
   plan: PlanStatus;
   scheduled: WireStatus["scheduled"];
   next: Date;
+  /** The slot `next` falls in (Friday unless the editions store holds a Tuesday edition). */
+  nextSlot?: Slot;
   manualRun: ReactNode;
 }) {
   return (
@@ -114,7 +125,7 @@ export function DashboardView({
       {engine.state === "ok" && <WatchFeature watch={engine.counts.watch} />}
       <div className={engine.state === "ok" ? "mt-4" : undefined}>
         <MetricStrip>
-          <StatTileNext next={next} />
+          <StatTileNext next={next} slot={nextSlot} />
           {engine.state === "ok" ? (
             <StatTile
               variant="cell"

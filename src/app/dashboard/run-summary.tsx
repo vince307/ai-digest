@@ -9,11 +9,18 @@ import { scheduledLine } from "./manual-copy";
 // „Dzienny” / „Piątkowy” / „Kontrola”, „Zakończono” / „Częściowo” / „Błąd” and „Jeszcze nie uruchomiono” are chosen
 // here, with the image's short tag in mono muted (change.md DESIGN-GAP 1). The line shows the Polish kind word only
 // (S-03 follow-up 11: no `daily`/`friday`/`check` token).
+// The two digest runs are `friday`-mode records told apart by weekday (`RunStatus.slots`); „Wtorkowy” is listed only
+// when a Tuesday record exists, and „Piątkowy” never shows a Tuesday one.
 const KINDS = [
-  { mode: "daily", label: "Dzienny" },
-  { mode: "friday", label: "Piątkowy" },
-  { mode: "check", label: "Kontrola" },
+  { key: "daily", label: "Dzienny" },
+  { key: "tuesday", label: "Wtorkowy" },
+  { key: "friday", label: "Piątkowy" },
+  { key: "check", label: "Kontrola" },
 ] as const;
+
+function kindRun(runs: Extract<RunStatus, { state: "ok" }>, key: (typeof KINDS)[number]["key"]): RunView | undefined {
+  return key === "tuesday" || key === "friday" ? runs.slots[key] : runs.runs[key];
+}
 
 const OUTCOME: Record<RunOutcome, { word: string; Icon: typeof CheckIcon; tone: string }> = {
   done: { word: "Zakończono", Icon: CheckIcon, tone: "text-success" },
@@ -99,9 +106,11 @@ export function RunSummary({
   } else {
     body = (
       <ul className="-my-3 divide-y">
-        {KINDS.map((k) => (
-          <RunLine key={k.mode} label={k.label} run={runs.runs[k.mode]} />
-        ))}
+        {KINDS.map((k) => ({ k, run: kindRun(runs, k.key) }))
+          .filter(({ k, run }) => k.key !== "tuesday" || run !== undefined)
+          .map(({ k, run }) => (
+            <RunLine key={k.key} label={k.label} run={run} />
+          ))}
       </ul>
     );
   }
