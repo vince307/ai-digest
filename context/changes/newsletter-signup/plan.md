@@ -781,7 +781,7 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Manual
 
-- [ ] 2.7 [visual] Confirm page in states ready (token present), ok, invalid (expired and unknown look the same), full, error; unsubscribe page in states ready, done, error; both themes, 1280 and 400 px, against the landing tokens and the accepted `2026-11-22-signal-landing` gate shots
+- [x] 2.7 [visual] Confirm page in states ready (token present), ok, invalid (expired and unknown look the same), full, error; unsubscribe page in states ready, done, error; both themes, 1280 and 400 px, against the landing tokens and the accepted `2026-11-22-signal-landing` gate shots — 2c9b06c, `reviews/visual-review.md` (VISUAL: PASS)
 
 ### Phase 3: The live landing form
 
@@ -793,7 +793,7 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Manual
 
-- [ ] 3.4 [visual] Landing newsletter section in states idle, sending, sent, refused (invalid address, limit), error, and with JavaScript disabled (button disabled, noscript note); both themes, 1280 and 400 px, against `designs/signal/screenshots/landing-desktop.jpg` / `landing-mobile.jpg`
+- [x] 3.4 [visual] Landing newsletter section in states idle, sending, sent, refused (invalid address, limit), error, and with JavaScript disabled (button disabled, noscript note); both themes, 1280 and 400 px, against `designs/signal/screenshots/landing-desktop.jpg` / `landing-mobile.jpg` — 2c9b06c, `reviews/visual-review.md` (VISUAL: PASS; landing dark-only, no theme switch)
 
 ### Phase 4: Owner section „Subskrybenci” on /settings
 
@@ -806,7 +806,7 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Manual
 
-- [ ] 4.5 [visual] `/settings` section 07 „Subskrybenci” empty (store absent, zeros), with counts, store unavailable („niedostępne”), the removal dialog, the toast and an inline refusal; the 7-entry index horizontal below 800 px; both themes, 1280 and 400 px (plus 1000 px), against the accepted `2026-11-22-signal-portal-settings` gate shots
+- [x] 4.5 [visual] `/settings` section 07 „Subskrybenci” empty (store absent, zeros), with counts, store unavailable („niedostępne”), the removal dialog, the toast and an inline refusal; the 7-entry index horizontal below 800 px; both themes, 1280 and 400 px (plus 1000 px), against the accepted `2026-11-22-signal-portal-settings` gate shots — 2c9b06c, `reviews/visual-review.md` (VISUAL: PASS; no removal toast, `[human]` 6.14)
 
 ### Phase 5: Ops — retention step, backup opt-in, journal seam, docs and the seam sweep
 

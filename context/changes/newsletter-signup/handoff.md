@@ -1,55 +1,49 @@
 # Handoff — `newsletter-signup` (slice S-07)
 
-Written by the `/10x-impl-review newsletter-signup` step of run `2026-11-28-m3`: full-plan review done, two HIGH findings fixed in code (`9074221` door window, `5e15e66` backup skip alarm), report `reviews/impl-review.md` ends `MERGE: CLEAR`, `change.md` is `impl_reviewed`. Do not get wrong: `5e15e66` changes `deploy/systemd/ai-digest-run.sh`, so the ship needs the reinstall of `deploy/` in the same sitting as the deploy (follow-up 5).
+Written by the visual gate step of run `2026-11-28-m3`: rows 2.7, 3.4, 4.5 captured and ticked (48 frames, `reviews/visual-review.md` ends `VISUAL: PASS`), no code changed. Do not get wrong: `5e15e66` changed `deploy/systemd/ai-digest-run.sh`, so the ship needs the reinstall of `deploy/` in the same sitting as the deploy (follow-up 5); there is no hosted db push.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/newsletter-signup`, cut from `main` at `77c14f9` |
-| Commits | planning + p1 `38dd17b` … p6 `7819c9e`, progress/handoff commits, impl-review fixes `9074221`, `5e15e66`, then the `docs(newsletter-signup): impl review` commit |
+| Commits | planning + p1 `38dd17b` … p6 `7819c9e`, impl-review fixes `9074221`, `5e15e66`, `2c9b06c` impl review, then `docs(newsletter-signup): bramka wizualna` (this step) |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 19 (`grep -c '^- \[ \]' plan.md`): `[reviewer]` 1.6, 5.8, 6.3 (CI at ship); `[visual]` 2.7, 3.4, 4.5; `[human]` 5.10, 5.11, 6.4–6.14 |
+| `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`): `[reviewer]` 1.6, 5.8, 6.3 (CI at ship); `[human]` 5.10, 5.11, 6.4–6.14 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/newsletter-signup/reviews/impl-review.md` | the review: checks (a)–(h), F1–F8, suites, `MERGE: CLEAR` |
-| `src/core/newsletter/door.ts`, `door.test.ts` | F1: `handleDoor` counts only `unknown`/`expired` tokens in the door window, after the store answered; new row „a junk-token flood never blocks a valid link” |
-| `src/core/run-backup.ts`, `run-backup.test.ts` | F2: `backup: skipped=<names> reason=too_new` line; rows for chat, guests, newsletter and the clean one-line case |
-| `deploy/systemd/ai-digest-run.sh`, `ai-digest-run.test.ts` | F2: `BACKUP_SKIPPED` read in `step` for `MODE=backup`; `mode_backup` publishes, stamps, then `run: mode=backup skipped=<names> reason=too_new alert=yes`, `RUN_REASONS=backup-too-new`, exit 2; two wrapper rows |
-| `AGENTS.md`, `deploy/README.md` (§ 16 newsletter, § 17) | PRD refs (US-03, FR-025, FR-028), door window wording, meta wording, backup skip line |
-| `context/changes/newsletter-signup/plan.md` | 5.9 ticked; `[human]` rows 6.13 (prune sentence), 6.14 (no removal toast) added |
-| `context/changes/newsletter-signup/follow-ups/review-fixes.md` | §§ 4 (quiet window re-armed by „usuń”, Trigger: S-08), 5 (reinstall with the ship) |
-| `context/changes/newsletter-signup/change.md` | `status: impl_reviewed` |
+| `context/changes/newsletter-signup/reviews/visual-review.md` | the gate: frames, keyboard/focus, hand-checked counts, kit comparison, observations, `VISUAL: PASS` |
+| `context/changes/newsletter-signup/screenshots/*.png` (48) | landing 14, confirm 12, unsubscribe 6, `/settings` „Subskrybenci” 16 |
+| `context/changes/newsletter-signup/screenshots/README.md` | method, root, how each state was reached, frame table |
+| `context/changes/newsletter-signup/plan.md` | rows 2.7, 3.4, 4.5 ticked |
+| `context/changes/newsletter-signup/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/newsletter-signup` |
-| Vitest full (sandbox disabled) | before fixes 242 files / 4666 tests (= previous handoff); after 242 / 4670 passed (+4 rows) |
-| `pnpm lint`, `pnpm format:check`, typegen + `tsc --noEmit` | pass |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | pass, `portal-local: ok` |
-| `pnpm exec playwright test --reporter=list` (ports 3102/3103 free first) | 137 passed (2.2m), no flaky (baseline 128 on main, +9 of this slice; previous handoff 137) |
-| shellcheck (CI job command), `docker run … ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` | clean; `ALL PASSED` |
-| Scratch run: standalone on 3100, temporary `AI_DIGEST_ROOT`, SMTP on a closed port | gate: 5 pairs open, every other method/case/encoding/neighbour 401 or `/login`, trailing slash = Next 308 to canonical; page headers `private, no-store` + `no-referrer` on GET and HEAD; sign-up Origin missing/`null`/foreign/slash 403, 415, 413, honeypot 202, consent 400, same `202 {}` for new/repeat/case variant, 11th counted sign-up 429; door foreign Origin 403, `null` accepted, 303 relative; journal grep for the probe addresses: 0 lines |
-| Deliberate break F1 (window counts every result) | door row red, restored (`git diff` empty after restore); meta-check: the break keeps the window but restores the denial, so the row proves the counting rule, not the window's existence |
-| Deliberate break F2 (alarm branch disabled) | wrapper row red, restored; meta-check: the engine row proves the line, the wrapper row proves the alarm from it |
-| Cleanup | servers stopped; ports 3100–3103 empty; scratch root under the session scratchpad only; `data/` untouched |
+| `pnpm build` (sandbox disabled) | exit 0; served by `scripts/portal-local.sh serve 3101` with the E2E portal env, sink `tests/e2e/support/smtp-sink.ts 3103` |
+| Engine root | `tests/e2e/support/engine-seed.ts` on a scratchpad root; `data/` untouched |
+| Capture | Claude-in-Chrome, own tab (closed), same-origin iframe at 1280/1000/400; `scrollWidth` = frame width on every frame |
+| Hand-check | 10 accepted sign-ups, 4 confirmed, 1 unsubscribed → tiles 3/6; owner removal → 2/6; `sqlite3 -readonly … group by state` → `confirmed|2`, `pending|6` |
+| Journal | `newsletter_signup=accepted` ×10, `capped reason=window` ×2, `refused reason=invalid` ×2, `newsletter_confirm=ok` ×5 / `unknown` ×1, `newsletter_unsubscribe=ok`/`unknown`, `newsletter_admin=remove result=ok`/`not_found` ×2, `newsletter_db=unavailable`; `grep -c e2e.invalid` over the server logs = 0 |
+| Local gate | not re-run: no code or test file changed in this step (docs and PNGs only); baseline as the impl-review handoff (Vitest 242 files / 4670, E2E 137) |
+| Cleanup | servers on 3101 and 3103 stopped; ports 3100–3103 free; Chrome tab closed |
 
 ## 4. Next command
 
-`visual gate newsletter-signup` (the [visual] rows 2.7, 3.4, 4.5)
+`/10x-archive newsletter-signup` then ship (no hosted db push — profile § 4; `deploy/` changed → reinstall at ship)
 
 ## 5. Open
 
-- `[visual]` rows 2.7 (confirm/unsubscribe pages), 3.4 (landing form states), 4.5 (`/settings` section 07): not captured.
 - `[reviewer]` rows 1.6, 5.8, 6.3: CI at ship (6.3 expects 137 locally).
-- `[human]` checklist: 5.10 copy the Pi pull script (runbook § 17 „Kopia ludzi”); 5.11 create `/opt/ai-digest/backup-people` after it; 6.4 owner view on `/settings`; 6.5 caps (door window now counts only unknown/expired tokens); 6.6 raw unsubscribe token (a snapshot or Pi copy reader could unsubscribe anyone); 6.7–6.11 DESIGN-GAP 1–5 copy; 6.12 first real sign-up in production (blocks: S-08); 6.13 `newsletter-prune` advisory sentence in `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE`; 6.14 removal without a success toast (`src/app/settings/remove-subscriber.tsx` `RemoveSubscriber`).
+- `[human]` checklist: 5.10 copy the Pi pull script (runbook § 17 „Kopia ludzi”); 5.11 create `/opt/ai-digest/backup-people` after it; 6.4 owner view on `/settings`; 6.5 caps; 6.6 raw unsubscribe token; 6.7–6.11 DESIGN-GAP 1–5 copy (see the frames in `screenshots/`; visual-review observations 2 and 3: the shared `UNAVAILABLE_TEXT` in `src/app/settings/copy.ts` says „ustawień” for the subscriber store, and result states keep the action title in `src/app/newsletter/newsletter-page.tsx` `COPY`); 6.12 first real sign-up in production (blocks: S-08); 6.13 `newsletter-prune` advisory sentence in `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE`; 6.14 removal without a success toast (`src/app/settings/remove-subscriber.tsx` `RemoveSubscriber`), seen in `settings-removed-1280-dark.png`.
 - Ship: reinstall of `deploy/` (`scripts/prod-reinstall-local.sh <sha>`) for the wrapper step `newsletter-prune`, the backup skip alarm, `ad-ops-root` words and `backup_people=` (follow-up 5).
 - Follow-ups `follow-ups/review-fixes.md`: 1 four `readBoundedBody` copies; 2 `newsletter_confirm=failed`/`newsletter_admin result=failed` not in the fault ERE; 3 plan wording `pending`; 4 quiet window re-armed by „usuń” (Trigger: S-08); 5 reinstall with the ship.
 - Unverified: Caddy forwards `Origin` unchanged (row 6.12); the real-root ownership check of `backup-people`.
@@ -133,3 +127,7 @@ Written by the `/10x-impl-review newsletter-signup` step of run `2026-11-28-m3`:
 21. **F2 fix: a `too_new` skip publishes and stamps, then alarms with exit 2** (record reason `backup-too-new`). Rejected: failing the whole snapshot again (loses the rest, the reason for filters-prompts-model #8), a check reason (only after 7–30 days of rotation). Would change: the owner preferring a daily advisory word instead of the backup unit's own alert mail.
 22. **F3: no removal toast kept** `[human-review]` (`[human]` row 6.14): `ConfirmDelete` settles `null` by design and `RemoveSource` does the same; the action-message rule is satisfied. Would change: the owner wanting „Usunięto” (then an optional success sentence on `ConfirmDelete` for both removals).
 23. **Severity mapping**: F1 and F2 are the run's HIGH class (guardrail break, silent backup loss) and were fixed in code; F5 is MEDIUM but not small (needs a migration) → follow-up with `Trigger: S-08`; F4, F6–F8 LOW, recorded or fixed in docs/rows.
+24. **Visual gate: two client-only landing states by a fetch stub inside the iframe** (sending: never-settling; error: rejecting, the browser's network-failure path). Rejected: stopping the server mid-request (racy) or a 5xx route (none reachable without breaking config). Would change: a product path that yields a non-mapped status on demand.
+25. **Store unavailable reached by a non-SQLite `newsletter.db` on the temporary root plus a restart of the visual server** (the running process kept its open handle on the moved file). No database was written; the real store was moved aside, never edited. Would change: a reader that reopens per request (then no restart).
+26. **Landing captured dark only**: the landing wraps itself in `.dark` and has no theme switch, so a light frame would be identical; rows 2.7/3.4's „both themes” is met for the two public newsletter pages and the portal section. Would change: the owner wanting a light landing.
+27. **Local gate not re-run**: no code changed (docs + PNGs only); the contract's re-run applies after fixes. Would change: any fix in this step.
