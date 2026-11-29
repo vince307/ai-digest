@@ -1,30 +1,29 @@
 # Handoff — `newsletter-signup` (slice S-07)
 
-Written by the `/10x-plan` step of run `2026-11-28-m3`: `plan.md` (six phases with drivers, `## Progress` of 45 rows)
-and `plan-brief.md` are written; nothing is built. The things not to get wrong: **a GET of the confirm or unsubscribe
-page never changes anything**, the sign-up's address-independent caps are checked **before** the address lookup (any
-other order is an oracle), no address appears in any log line, and the backup of `guests.db`/`newsletter.db` stays
-off until the owner has copied the new Pi pull script and created `/opt/ai-digest/backup-people`.
+Written by the `/10x-plan-review` step of run `2026-11-28-m3`: `reviews/plan-review.md` (VERDICT: PROCEED) is written and
+its fixes are in `plan.md`; nothing is built. The things not to get wrong: **a GET of the confirm or unsubscribe page
+never changes anything**; the door routes accept a missing **or `null`** Origin (no-referrer form POSTs send `null`,
+plan-review F1) while the sign-up requires the exact origin; config and the address-independent caps come **before** the
+address lookup; no address appears in any log line; the people backup stays off until the owner's enable file.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/newsletter-signup`, cut from `main` at `77c14f9` (merge of #139, S-06) |
-| Commits | 3 on top of `77c14f9`: change identity, research, `docs(newsletter-signup): plan` |
+| Commits | 4 on top of `77c14f9`: change identity, research, plan, `docs(newsletter-signup): plan review` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
-| `## Progress` rows remaining | 45 (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the commit (plan, brief, change.md, handoff, roadmap staged by path) |
+| `change.md` status | `plan_reviewed` |
+| `## Progress` rows remaining | 45 (`grep -c '^- \[ \]' plan.md`, unchanged by the review) |
+| Working tree | clean after the commit (review, plan, change.md, handoff staged by path) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/newsletter-signup/plan.md` | Plan: 6 phases (Driver / Driver why / Full e2e lines under each phase body), autonomous decisions 1–13, `## Progress` |
-| `context/changes/newsletter-signup/plan-brief.md` | Two-page brief with the key-decision table |
-| `context/changes/newsletter-signup/change.md` | Frontmatter `status: preparing → planned` |
-| `context/foundation/roadmap.md` | S-07 `Status: ready → planning` (At a glance row and the `### S-07` block) |
+| `context/changes/newsletter-signup/reviews/plan-review.md` | Plan review: 1 critical, 3 warnings, 3 observations, all triaged; ends `VERDICT: PROCEED — …` |
+| `context/changes/newsletter-signup/plan.md` | Fixes F1–F5 in Critical Implementation Details, Phase 2 §1/§3 and route rows, Phase 5 §3, decision 10; new `## Known risks` (F6, F7) |
+| `context/changes/newsletter-signup/change.md` | `status: planned → plan_reviewed` |
 | `context/changes/newsletter-signup/handoff.md` | This file |
 
 ## 3. Verification
@@ -32,15 +31,14 @@ off until the owner has copied the new Pi pull script and created `/opt/ai-diges
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/newsletter-signup` (observed) |
-| `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 image\|ops-check\|e2e\|gate` (sandbox disabled) | observed: `PASS: guests track in the image`, `PASS: editions track in the image`; `ALL PASSED`, `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer`; `128 passed (2.8m)`; `Test Files 232 passed (232)` — the lines the `[reviewer] (CI at ship)` rows 1.6, 5.8, 6.3 cite |
-| Anchor spot-check (grep) | `gate.ts` `clientErrorOpen`/`guestRedirect`, `proxy.ts` `OPEN_PATHS`, `role-guard-scan.test.ts` `OPEN_*`, `landing-imports.test.ts` `ALLOWED`, `settings-sections.tsx` `SECTIONS`, `run-backup.ts` usage opt-in, wrapper `STEP_EXTRA_ENV`/`SNAP_FILE_RE`/`read_proxy_file`/`mode_daily`, pull `SUMS_LINE_RE`, `mailbox.ts` helpers, Playwright projects — all present |
-| Progress mapping | each phase's Success Criteria map one-to-one onto Progress rows (6/7/4/5/11/12 = 45) |
-| `metadata-guard.mjs inspect` / `mark-planned` | `changed: true` (observed) |
-| Local gate | not run: docs-only step (baseline on main 77c14f9 inherited from the contract, unverified here) |
+| `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 image\|ops-check\|e2e` (sandbox disabled) | observed: `PASS: guests track in the image`; `ALL PASSED`, `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer`; `  128 passed (2.8m)` — the lines rows 1.6, 5.8, 6.3 cite |
+| Grounding (ls/grep, read of `src/proxy.ts`, `gate.ts`, `client-error/route.ts`, wrapper `step`/`mode_daily`/`mode_backup`, pull script, `run-backup.ts`, `engine-line-fixtures.ts`, `playwright.config.ts`, `mailbox.ts`, Caddy site file) | 14/14 paths, all named symbols present; Caddy already sends `Referrer-Policy no-referrer` site-wide (source of F1) |
+| Progress↔Phase | 6/7/4/5/11/12 = 45 rows; Driver / Driver why / Full e2e lines present and right in all six phases |
+| Local gate | not run: docs-only step |
 
 ## 4. Next command
 
-`/10x-plan-review newsletter-signup`
+`/10x-tdd newsletter-signup phase 1`
 
 ## 5. Open
 
@@ -59,6 +57,9 @@ off until the owner has copied the new Pi pull script and created `/opt/ai-diges
   (phase 3 E2E case), signal-landing O2 (phase 3 `landing-css.test.ts` rows), guest-access #1 / row 7.7 (phase 5).
   New follow-up to write in phase 5: the four duplicated `readBoundedBody` copies.
 - Unverified: Caddy forwards `Origin` unchanged (documentation default; row 6.12 proves it).
+- Plan-review Known risks (plan.md `## Known risks`): cap starvation by a scripted client, `+tag` variants, write timing,
+  large phases 2 and 5 (split at sub-headings with `NEEDS_CONTINUATION`), `withNewsletterRead` state word `absent` vs
+  `withGuestsRead` `none` (align with `guests.ts` as an ADAPT).
 
 ## 6. Autonomous decisions
 
@@ -79,3 +80,9 @@ off until the owner has copied the new Pi pull script and created `/opt/ai-diges
    change: evidence of abuse worth alarming on.
 7. **The address normaliser is reused** (`src/core/guests/address.ts` `normaliseGuestAddress`), not moved. Would change:
    S-09 needing it too (then a neutral module).
+8. **Plan review done inline, no sub-agent** (the skill's Step 3 sub-agent): the step prompt named the exact files and
+   checks, so the risky claims were read directly in the code. Triage decided in place (no AskUserQuestion): F1–F5
+   fixed in plan.md (one fix each, no real alternative), F6/F7 accepted into `## Known risks`. Would change: impl-review
+   finding Chromium sends the real Origin on a no-referrer form POST (then the `null` acceptance is merely harmless).
+9. **F4 adds the journal word `newsletter_signup=rejected`** (recipient refused by SMTP, not a fault) so a visitor cannot
+   raise the `portal-errors` advisory. Would change: the owner wanting recipient refusals counted.

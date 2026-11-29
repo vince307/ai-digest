@@ -97,7 +97,9 @@ form exists; the landing form only adds a client leaf posting to the existing ro
 
 ## Critical Implementation Details
 
-- **Address-independent checks first.** In the sign-up the order is: content type, body size, JSON shape, Origin,
+- **Address-independent checks first.** In the sign-up the order is: content type, body size, JSON shape, config
+  (transport variables and `PORTAL_PUBLIC_URL` read once; missing → `503 reason=config` for every address, before any
+  store access — plan-review F2), Origin,
   honeypot, consent, address validity, process window, then in one store transaction: global mail cap (20/24 h) and
   pending cap (50) — both answer `429` for everyone — and only then the address lookup (new → insert + mail; pending
   under 24 h since its last mail → nothing; pending older → new confirm hash + mail; confirmed → nothing). The `202`
@@ -254,8 +256,12 @@ links open working pages. The landing form is still the disabled one.
 
 **Intent**: one module for every logged-out form (S-07 now, S-09 later).
 
-**Contract**: `readBoundedBody(request, capBytes)`; `originAllowed(header, publicUrl, {required})` (sign-up: required
-and equal; confirm/unsubscribe: a foreign one refused, a missing one accepted); `windowAllows(kind, now)` on the slot
+**Contract**: `readBoundedBody(request, capBytes)`; `originAllowed(header, publicUrl, {required})`, compared with
+`new URL(publicUrl).origin` (sign-up: required and equal, `null` refused — a same-origin `fetch()` is `cors` mode and
+always sends the real origin; confirm/unsubscribe: a foreign origin refused, a missing one **or the literal `null`**
+accepted, because the pages and Caddy's site header send `Referrer-Policy: no-referrer`, under which a browser's
+native form POST carries `Origin: null` by the Fetch spec, so refusing `null` would break every real confirm and
+unsubscribe — plan-review F1; the token is the capability there); `windowAllows(kind, now)` on the slot
 `Symbol.for("ai-digest.portal.public-form")`, caps `{ newsletter: 10, newsletter_door: 60 }` per 10 minutes;
 `honeypotFilled(value)`.
 
@@ -282,10 +288,14 @@ and equal; confirm/unsubscribe: a foreign one refused, a missing one accepted); 
   (`400`), window or store cap (`429`), store fault or missing transport/`PORTAL_PUBLIC_URL` (`503`), else `202 {}`; the
   mail in `after()`. `Cache-Control: private, no-store`.
 - `confirm` / `unsubscribe` `POST`: `application/x-www-form-urlencoded`, field `token`, body ≤ 1 KiB, foreign Origin
-  refused; answer `303` to `/newsletter/confirm?state=<ok|invalid|full|error>` /
+  refused (missing or `null` accepted, F1); answer `303` with a **relative** `Location` header set directly
+(`new Response(null, {status: 303, headers: {location: "/newsletter/…"}})`, never `new URL(…, request.url)`: the
+standalone server's loopback origin must not leak, plan-review F3) to `/newsletter/confirm?state=<ok|invalid|full|error>` /
   `/newsletter/unsubscribe?state=<done|error>` (`expired` and `unknown` both show `invalid`; `ok` and `unknown`
   unsubscribe both show `done`).
-- Journal words (fixed, counts only): `portal: newsletter_signup=<accepted|refused|capped|failed|unavailable>[ reason=
+- Journal words (fixed, counts only; `rejected` = the SMTP server refused the recipient (nodemailer `rejected`/
+  `EENVELOPE`), an outcome a visitor can choose and therefore never a fault; `failed` = transport, auth or connection,
+  plan-review F4): `portal: newsletter_signup=<accepted|refused|capped|failed|rejected|unavailable>[ reason=
   <bad_type|too_large|bad_body|origin|consent|invalid|bot|window|global|pending|quiet|store|config>][ smtp=<code>]`,
   `newsletter_confirm=<ok|expired|unknown|full|failed|refused>`, `newsletter_unsubscribe=<ok|unknown|failed|refused>`,
   `newsletter_db=error | <Name CODE>`.
@@ -323,8 +333,10 @@ keeps `src/core/**` out of both pages' module graphs.
   `/api/newsletter/subscribe/`) closed; `guestRedirect` returns null for the page paths. Proxy rows: logged-out GET of a
   page passes with both headers; `PUT /api/newsletter/subscribe` → 401; `GET /api/newsletter/subscribe` → 401.
 - Route rows: every status of the subscribe contract; the same `202` body for new, pending, quiet and confirmed
-  addresses; confirm/unsubscribe `303` locations; a foreign Origin refused and a missing one accepted on the door;
-  `Cache-Control` on every answer.
+  addresses; a missing transport or `PORTAL_PUBLIC_URL` answers `503` for a new and a confirmed address alike, with no
+  store opened (F2); confirm/unsubscribe `303` with a relative `Location` (F3); a foreign Origin refused and a missing
+  one and `Origin: null` accepted on the door, `Origin: null` refused on the sign-up (F1); `Cache-Control` on every
+  answer.
 - Address-leak row: every route and every journal word is driven with `leak-probe@example.org`; captured `portalLog`
   output never contains the address, its local part or its domain; a static grep of the new `portalLog` calls finds no
   `address`/`email` interpolation.
@@ -528,8 +540,11 @@ track is left out with `<name>_db=too_new` (follow-up filters-prompts-model #8; 
 
 **Contract**: the pull `SUMS_LINE_RE` gains `guests|newsletter` (old and new snapshots pass). `ad-ops-root` `cmd_runs`
 portal allow-list gains `newsletter_signup=|newsletter_confirm=|newsletter_unsubscribe=|newsletter_admin=|newsletter_db=`;
-`cmd_status` prints `backup_people=<enabled|disabled|invalid>` after `backup_timer=`. `PORTAL_ERROR_EREs.fault` gains
-`newsletter_db=error` and `newsletter_signup=failed` with seam rows from real line builders.
+`cmd_status` prints `backup_people=<enabled|disabled|invalid>` after `backup_timer=` (the stub status string in
+`ad-ops.test.ts` and the key loop of `deploy/ops/install-ops.test.sh` gain the key, plan-review F5).
+`PORTAL_ERROR_EREs.fault` and the wrapper's copy of the fault ERE gain `newsletter_db=error` and
+`newsletter_signup=failed` (never `rejected`, F4) with seam rows from real line builders, one row proving a `rejected`
+line is not counted.
 
 #### 4. Docs and the seam sweep
 
@@ -687,6 +702,22 @@ At most 20 confirmation mails a day through the shared mailbox; one small SQLite
 - A confirmation mail that fails after the `202` blocks a retry for that address for 24 h; visible only as
   `newsletter_signup=failed smtp=<code>` (counted by the daily `portal_errors` fault ERE).
 
+## Known risks
+
+From the plan review (`reviews/plan-review.md`), accepted at hobby scale and recorded for impl-review:
+
+- **Cap starvation (F6).** A bot passing the Origin check (a script can set any `Origin`) can spend the global 20
+  mails / 24 h and, over three days, fill the pending cap of 50, so every real visitor gets `429` until rows expire
+  (7 days). Bounded harm: no mail beyond 20 a day leaves the shared mailbox. Visible only as `newsletter_signup=capped`
+  lines in `ssh ad-ops runs`; no alarm (decision 10). Would change: real abuse seen in the journal.
+- **Plus-address variants (F6).** `normaliseGuestAddress` lowercases and trims but keeps `+tag`, so one victim mailbox
+  can receive up to the global 20 confirmation mails a day through distinct tags. Bounded by the global cap.
+- **Write timing (F6).** `recordSignup` runs before the `202` (an INSERT for a new address, nothing for a quiet one);
+  the difference is one small SQLite write, far below network jitter. The mail itself is in `after()`.
+- **Large phases (F7).** Phases 2 and 5 each touch many files; each stays one vertical concern (the public door; the ops
+  seam) and is green alone. An implementer near the context limit splits at the sub-headings and returns
+  `NEEDS_CONTINUATION`, not a half-green commit.
+
 ## Autonomous decisions
 
 1. **Unsubscribe token stored raw, confirm token hashed** `[human-review]` (research decision 1). Rejected: hash-only
@@ -711,7 +742,7 @@ At most 20 confirmation mails a day through the shared mailbox; one small SQLite
    copies are a follow-up, not refactored here. Why: scope; the new routes use the shared one.
 9. **Retention failure is advisory `newsletter-prune`** (research). Would change: the owner wanting a hard alarm.
 10. **`newsletter_signup=failed` and `newsletter_db=error` count as faults** in the daily `portal_errors` line; refusals
-    (`refused`, `capped`) do not, so bots cannot raise the alarm. Would change: evidence of abuse worth alarming on.
+    (`refused`, `capped`) and recipient refusals (`rejected`, plan-review F4) do not, so bots cannot raise the alarm. Would change: evidence of abuse worth alarming on.
 11. **Six phases** as research proposed, with the docs and seam sweep merged into the last impl phase (5); phase 2
     carries the two pages so the door is a vertical slice before the landing form.
 12. **Roadmap**: S-07 `Status: ready → planning` (At a glance row and the `### S-07` block), committed with this plan.
