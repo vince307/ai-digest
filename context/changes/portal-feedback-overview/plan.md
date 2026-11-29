@@ -589,9 +589,9 @@ None: client state and a server view only; rollback to the previous image is a p
 
 #### Automated
 
-- [ ] 5.1 portal-feedback.spec.ts green (4 passed)
-- [ ] 5.2 Deliberate break (never-expire, start not clearing inline) red then restored, quoted in handoff §3
-- [ ] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 4
+- [x] 5.1 portal-feedback.spec.ts green (4 passed) — 35943bd
+- [x] 5.2 Deliberate break (never-expire, start not clearing inline) red then restored, quoted in handoff §3 — 35943bd
+- [x] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 4 — 35943bd
 
 #### Manual
 
