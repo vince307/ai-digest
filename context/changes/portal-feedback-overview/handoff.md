@@ -1,18 +1,18 @@
 # Handoff — `portal-feedback-overview` (slice S-04)
 
-Written by the `/10x-new` step of run `2026-11-28-m3` (2026-11-29): the change folder and `change.md` exist, every
-roadmap claim is checked against `main` at `f032a26`, no code changed. The next agent must not get wrong: this is
-M-3's S-04 — every archived `Trigger: S-04` is an M-1/M-2 slice — and every card-scoped E2E status selector plus the
-dashboard `region "Źródła"` OK-row assertion moves in the same phase as the code that moves it.
+Written by the `/10x-research` step of run `2026-11-28-m3` (2026-11-29): `research.md` answers the change's open
+questions, no product code changed. The next agent must not get wrong: the recommended rule is **success → one page
+toast (5 s), refusal/error/stale → stays inline in the form's existing region**, with one shared reducer clearing both
+on any new action — so only success E2E assertions move, and every refusal and stale selector stays.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-feedback-overview`, cut from `main` at `f032a26` |
-| Commits | 1 since `f032a26`: `docs(portal-feedback-overview): change identity (autonomous run)` |
+| Commits | 2 since `f032a26`: change identity; `docs(portal-feedback-overview): research` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | `## Progress` rows remaining | no `plan.md` yet |
 | Working tree | clean after the docs commit |
 
@@ -20,7 +20,8 @@ dashboard `region "Źródła"` OK-row assertion moves in the same phase as the c
 
 | path | what it is |
 |---|---|
-| `context/changes/portal-feedback-overview/change.md` | identity, PRD source (FR-017, FR-018), roadmap-claim table, bound kit views and copy, DESIGN-GAPs 1–3, migration verdict, triggered follow-ups, autonomous decisions 1–6 |
+| `context/changes/portal-feedback-overview/research.md` | inventory of 13 action-result sites with E2E readers, message-rule recommendation, a11y/focus, overview layout, shadow token, specs that change, follow-up verdicts, 5-phase shape |
+| `context/changes/portal-feedback-overview/change.md` | frontmatter only: `status: new → preparing` |
 | `context/changes/portal-feedback-overview/handoff.md` | this file |
 
 ## 3. Verification
@@ -28,37 +29,38 @@ dashboard `region "Źródła"` OK-row assertion moves in the same phase as the c
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/portal-feedback-overview` |
-| `ls context/changes/portal-feedback-overview context/archive/*portal-feedback-overview*` | absent before creation (id unique) |
-| Gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed; baseline on main inherited, unverified (contract: f032a26 lint/typecheck/unit 224 files 4208 tests/build/smoke OK, e2e 120 passed) |
+| `grep` live regions / `useActionState|guardAction|callGuarded` over `src/app`, `src/components` | 13 action-result files (research §1) |
+| `grep` `getByRole("status"|"alert")`, success copy over `tests/e2e` | specs listed in research §6 |
+| `metadata-guard.mjs inspect` / `mark-researched` | ok, `changed: true` |
+| Gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step, no code changed; baseline on main inherited, unverified |
 
 ## 4. Next command
 
-`/10x-research portal-feedback-overview`
+`/10x-plan portal-feedback-overview`
 
 ## 5. Open
 
-- Research questions (from `change.md`): (a) one page toast (kit `#toast`, `designs/signal/dist/app/app.js` `toast()`) vs.
-  coordinated per-form regions — decision 5; (b) the full call-site list of action results (`src/app/settings/form-message.tsx`
-  `FormMessage` users, `src/app/sources/add-source-form.tsx` `AddSourceForm`, `src/app/guests/invite-form.tsx` `InviteForm`,
-  `src/app/guests/guest-actions.tsx` `RowButton`, `src/app/dashboard/manual-run.tsx` refusal line,
-  `src/app/items/[id]/share/share-composer.tsx` draft/send result) and every E2E assertion on them; (c) the overview grid
-  in `src/app/dashboard/dashboard-view.tsx` `DashboardView` so no empty area remains (FR-017); (d) toast shadow token vs.
-  `--shadow-dialog` (`src/app/globals.css`).
-- DESIGN-GAPs added (in `change.md`): 1 overview problem-sources card title/link/placement; 2 toast on narrow screens and
-  error dismissal; 3 inline field refusals vs. toast. Each needs a `[human]` acceptance row in the plan.
-- Triggered follow-ups (if the named file is edited): `2026-11-23-portal-client-errors` #11 (focus after a settings save),
-  `#9` skew sentence (ride-along candidate), `2026-11-17-filters-prompts-model` #14 (looks closed: `filters-form.tsx`
-  is controlled — confirm), `2026-11-16-portal-sources` #8 (`portal-sources.spec.ts` count `next-action` POSTs) and #11 F9
-  client part.
-- `[human-review]` decisions 2 (scope: login and stream status lines excluded) and 5 (toast placement) in `change.md`.
+- Proposed phases (research „Proposed phase shape”): 1 overview card `impl` (UI `/`), 2 message reducer `tdd`,
+  3 provider + toast + settings forms `impl` (UI), 4 remaining surfaces + AGENTS.md/docs `impl` (UI), 5 browser risks `e2e`.
+- Specs that change: `settings.spec.ts`, `usage.spec.ts`, `team-summary-share.spec.ts` (success → toast),
+  `run-and-source-status.spec.ts`, `portal-sources.spec.ts` `/` part (overview); `guest-access.spec.ts` optional.
+- DESIGN-GAPs: 1 overview card title/link/row cap (proposal „Źródła z problemem”, „Wszystkie źródła →”, 5 rows) —
+  `src/app/dashboard/dashboard-view.tsx` `DashboardView`; 2 toast name „Wynik akcji” and 400 px placement —
+  `src/components/reading-desk/app-shell.tsx` `AppShell`; 3 refusals inline (resolved by the recommendation). Each needs a `[human]` row in the plan.
+- New token `--shadow-toast` (same values as `--shadow-dialog`) in `src/app/globals.css`; AGENTS.md sentence on `--shadow-dialog` extended.
+- Follow-ups: `2026-11-23-portal-client-errors` #11 (focus to body) fires — fix in the shared hook; #9 skew sentence ride-along;
+  `2026-11-16-portal-sources` #8 F6 fires on the `portal-sources.spec.ts` edit; `2026-11-17-filters-prompts-model` #14 closed in code
+  (`FiltersForm` controlled); `not_listed` revalidate already done (`removeSourceAction`).
+- `[human-review]` decisions 2 and 5 of `change.md` carried; decision 5 is now resolved toward the hybrid (§6 below).
 
 ## 6. Autonomous decisions
 
-Recorded in full in `change.md` `## Autonomous decisions`:
-1. Next step research, not plan (step prompt). Would change it: the message architecture settled on disk.
-2. FR-018 scope = results of user-initiated Server Actions; stream status, run-status line, `ConfirmDelete` in-dialog
-   errors and the login screens out `[human-review]`. Would change it: the owner wanting those under the timer.
-3. Overview problem = `failed`, `empty`, `never` (same as `SourcesTile`). Would change it: the owner calling `never` noise.
-4. PRD over kit: success 5 s, errors stay. Would change it: the owner choosing the kit's 4.5 s for all.
-5. Lean to the kit's single toast `[human-review]`. Would change it: research valuing card-scoped selectors / inline refusals more.
-6. No migration, journal word or `deploy/` change. Would change it: a server-side message record (none foreseen).
+1. **Hybrid message rule over the single toast (change.md decision 5 lean).** Chosen: success in one toast, refusals
+   inline, one shared reducer. Rejected: kit toast for everything (PRD keeps errors → permanent corner overlay at 400 px,
+   field-bound lists lose context, more spec churn); per-form regions for successes (kit binds `#toast`). Would change it:
+   the owner wanting refusals in the toast too (renderer switch only). `[human-review]`
+2. **Inline refusal regions keep `role="status"`** (polite, selectors unchanged); `role="alert"` stays where it is.
+   Would change it: an accessibility review asking assertive errors.
+3. **Toast stays mounted (no `hidden`)** so the live region announces at once (FR-018). Would change it: none foreseen.
+4. **Overview card full-width under the two-column row, capped at 5 rows**; PRD silent on a cap. Would change it: owner cap choice.
+5. **No migration, journal word or `deploy/` change** (confirmed). Would change it: a server-side message record.
