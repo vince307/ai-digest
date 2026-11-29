@@ -68,6 +68,13 @@ describe("reduceFollow", () => {
     expect(unpinned).toMatchObject({ phase: "ending", pinned: false });
     expect(run([{ type: "settled" }], pinned).phase).toBe("idle");
   });
+  it("a scroll while ending (the end-of-turn refresh's own scroll to the top) keeps the pin; an intent still unpins", () => {
+    const ending = run([{ type: "start", scrollY: 400 }, scroll(400), { type: "end" }]);
+    const afterTop = run([scroll(0)], ending);
+    expect(afterTop).toMatchObject({ phase: "ending", pinned: true });
+    expect(shouldFollow(afterTop)).toBe(true);
+    expect(run([{ type: "intent" }], afterTop).pinned).toBe(false);
+  });
 });
 
 describe("shouldFollow and showJumpToLatest", () => {

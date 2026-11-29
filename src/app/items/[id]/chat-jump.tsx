@@ -10,7 +10,9 @@ export function ChatJump() {
     <a
       href="#chat"
       className="inline-flex min-h-11 items-center gap-1 self-start text-small underline underline-offset-4"
-      onClick={() => {
+      onClick={(e) => {
+        // A modifier click opens the link elsewhere: this page does not navigate, so its focus stays where it is.
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         // After the default action: the hash navigation runs once this handler returns and would blur a heading
         // focused synchronously (its target is not focusable), so the focus waits a task.
         setTimeout(() => document.getElementById("chat-heading")?.focus({ preventScroll: true }), 0);

@@ -22,6 +22,9 @@ export function reduceFollow(state: FollowState, event: FollowEvent): FollowStat
     case "scroll": {
       if (state.phase === "idle") return state;
       const y = event.metrics.scrollY;
+      // After the end frame the page refreshes and Next.js may scroll the new segment to the top in that commit; that
+      // scroll is not the reader's, so while ending only an intent (wheel, touch, keys) can unpin.
+      if (state.phase === "ending") return { ...state, lastY: y };
       // Any upward movement unpins, even within the threshold; only a still or downward position at the bottom pins.
       return { ...state, pinned: atBottom(event.metrics) && y >= state.lastY, lastY: y };
     }
