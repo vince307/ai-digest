@@ -33,17 +33,17 @@ Implementation Details, F1/F2).
 
 | command | result |
 |---|---|
-| RED (stubs returned wrong values) | 8 of 10 failed on assertions, e.g.  (latestStart),  (toastText),  (SUCCESS_MS) |
+| RED (stubs returned wrong values) | 8 of 10 failed on assertions, e.g. `AssertionError: expected +0 to be 2` (latestStart), `expected 'x' to be 'Zapisano'` (toastText), `expected +0 to be 5000` (SUCCESS_MS) |
 | GREEN | 10 passed |
 | lint, format:check, typegen + tsc, build, smoke 3100 | pass |
-|  (sandbox disabled, last run after final edit) | 225 files / 4223 tests (baseline 224/4213, +1 file, +10) |
+| `vitest run` (sandbox disabled, last run after final edit) | 225 files / 4223 tests (baseline 224/4213, +1 file, +10) |
 | Full e2e in phase gate | no (skipped, per plan) |
-| Deliberate breaks | settle without the  guard:  red; expire ignoring the id ():  red; both restored. Meta-check: each break turns exactly its own row red, so the rows pin the guards; the import scan was not broken (regex on source text, trivially testable) |
-| ports 3100–3103 | empty |
+| Deliberate breaks | settle without the `token < latestStart` guard: `drops a superseded settle` red; expire ignoring the id: `expire clears only the matching id` red; both restored. Meta-check: each break turns exactly its own row red, so the rows pin the guards; the import scan was not broken (a plain source regex) |
+| ports 3100-3103 | empty |
 
 ## 4. Next command
 
-`/10x-tdd portal-feedback-overview phase 2`
+`/10x-implement portal-feedback-overview phase 3`
 
 ## 5. Open
 
