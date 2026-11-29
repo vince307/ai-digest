@@ -46,8 +46,10 @@ test("dashboard-matches-engine: run results and source states come from the engi
   await expect(runs.getByRole("listitem").filter({ hasText: "Piątkowy" })).toContainText("Zakończono");
   await expect(runs.getByRole("listitem").filter({ hasText: "Kontrola" })).toContainText("Błąd");
 
-  const sources = page.getByRole("region", { name: "Źródła" });
-  await expect(sources.getByRole("listitem").filter({ hasText: SEED_SOURCES.steady })).toContainText("OK");
+  const sources = page.getByRole("region", { name: "Źródła z problemem" });
+  // Only sources with a problem are listed: the healthy one is absent, the link leads to the full list.
+  await expect(sources.getByRole("listitem").filter({ hasText: SEED_SOURCES.steady })).toHaveCount(0);
+  await expect(sources.getByRole("link", { name: "Wszystkie źródła" })).toHaveAttribute("href", "/sources");
   const failing = sources.getByRole("listitem").filter({ hasText: SEED_SOURCES.failing });
   await expect(failing).toContainText("Błąd");
   await expect(failing).toContainText(SEED_FAILURE_REASON);

@@ -126,3 +126,9 @@ triggers that fire if the plan edits the named file:
    action and runs the 5 s timer. `[human-review]` (visible placement change on every form).
 6. **No migration, no journal word, no `deploy/` change** (section above). Would change it: a design needing a server
    record of messages (none foreseen).
+
+## DESIGN-GAPs
+
+1. **Problem-sources card** (`src/app/dashboard/problem-sources.tsx` `ProblemSources`): the kit has no such card. Proposed:
+   title „Źródła z problemem”, header link „Wszystkie źródła →” (`/sources`), cap 5 with „i N więcej”, full width under the
+   two-column row; the all-OK sentence „Wszystkie działają poprawnie” is the kit's copy. Owner row: plan 1.6 `[human]`.

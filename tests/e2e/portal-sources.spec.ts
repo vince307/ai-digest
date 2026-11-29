@@ -114,8 +114,8 @@ test("portal-sources: a confirmed removal leaves /sources and the dashboard, lan
   await expect(rows(page).filter({ hasText: host(SEED_SOURCES.removable) })).toHaveCount(0);
 
   await page.goto("/");
-  const dashboard = page.getByRole("region", { name: "Źródła" });
-  await expect(dashboard.getByRole("listitem").filter({ hasText: SEED_SOURCES.steady })).toBeVisible();
+  const dashboard = page.getByRole("region", { name: "Źródła z problemem" });
+  await expect(dashboard.getByRole("listitem").filter({ hasText: SEED_SOURCES.steady })).toHaveCount(0);
   await expect(dashboard.getByRole("listitem").filter({ hasText: host(SEED_SOURCES.removable) })).toHaveCount(0);
 
   // The store is the data file; the pre-switch root file is byte-identical to what the seed wrote.

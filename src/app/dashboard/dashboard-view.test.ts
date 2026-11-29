@@ -61,3 +61,50 @@ describe("DashboardView degraded engine", () => {
     expect(html).not.toContain("Silnik właśnie pracuje");
   });
 });
+
+const src = (name: string, state: "ok" | "failed" | "empty" | "never") => ({
+  source: name,
+  label: name,
+  kind: "youtube" as const,
+  state,
+  since: null,
+  lastCheckedAt: null,
+  lastOkAt: null,
+  reason: null,
+});
+
+describe("DashboardView problem sources (FR-017)", () => {
+  it("lists only problem sources, failed before empty before never, and none of the OK ones", () => {
+    const html = render({
+      ...ok,
+      sources: [src("okone", "ok"), src("neverone", "never"), src("emptyone", "empty"), src("failone", "failed")],
+    });
+    expect(html).toContain("Źródła z problemem");
+    expect(html).not.toContain("okone");
+    const at = (n: string) => html.indexOf(n);
+    expect(at("failone")).toBeGreaterThan(-1);
+    expect(at("failone")).toBeLessThan(at("emptyone"));
+    expect(at("emptyone")).toBeLessThan(at("neverone"));
+    expect(html).toContain('href="/sources"');
+    expect(html).toContain("Wszystkie źródła");
+  });
+
+  it("caps the list at 5 and says how many more", () => {
+    const sources = Array.from({ length: 7 }, (_, i) => src(`bad${i}`, "failed"));
+    const html = render({ ...ok, sources });
+    expect((html.match(/bad\d/g) ?? []).length).toBe(5);
+    expect(html).toContain("i 2 więcej");
+  });
+
+  it("says all is well when no source has a problem, and the tile says it too", () => {
+    const html = render({ ...ok, sources: [src("okone", "ok")] });
+    expect(html).toContain("Wszystkie działają poprawnie");
+    expect(html).not.toContain("okone");
+    expect(html).toContain('href="/sources"');
+  });
+
+  it.each([["busy"], ["unavailable"]] as const)("a %s engine renders no problem card", (state) => {
+    const engine: EngineStatusResult = state === "busy" ? { state } : { state, reason: "x" };
+    expect(render(engine)).not.toContain("Źródła z problemem");
+  });
+});
