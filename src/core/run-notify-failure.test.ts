@@ -517,6 +517,18 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).toContain("build-digest pominął pozycję z nieczytelnym streszczeniem (linie `item=… skipped`); digest wyszedł bez niej.");
   });
 
+  it.each([
+    ["build-failed", "build-digest nie zbudował wydania (exit ≥ 2)"],
+    ["send-not-built", "send nie znalazł zbudowanego wydania"],
+    ["send-error", "send nie mógł zacząć wysyłki albo przerwał ją błędem"],
+    ["edition-uncertain", "Wcześniejsze wydanie ma niepotwierdzoną wysyłkę"],
+    ["edition-orphaned", "Tydzień ma plik wtorkowego wydania, ale brak jego wierszy w root/data/editions.db"],
+  ])("%s adds its Friday sentence (DESIGN-GAP)", async (reason, sentence) => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), FRIDAY, `run: mode=friday alert=yes reasons=${reason}\nrun: mode=friday exit=1`);
+    expect(parse(fake.raws[0]!).text).toContain(sentence);
+  });
+
   it("portal-errors is advisory: warning subject, its own sentence, no address or host in it", async () => {
     expect(ADVISORY_REASONS).toContain("portal-errors");
     const fake = await fakeServer();

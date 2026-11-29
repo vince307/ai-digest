@@ -1201,3 +1201,41 @@ describe("real entry point under tsx", () => {
     expect(existsSync(dbPath())).toBe(false);
   }, 60_000);
 });
+
+describe("editions: orphaned week and by-the-week sent older edition (audit-m3-fixes p6)", () => {
+  const markWeekSent = (week: string, at: string) =>
+    withDb((db) => db.prepare("UPDATE digests SET sent_at = ?, send_started_at = ? WHERE week = ?").run(at, at, week));
+
+  it("a sent week whose Tuesday file survives without edition rows says by=week orphaned=1 and exits 1", async () => {
+    build(W46);
+    markWeekSent("2026-W46", "2026-11-13T07:00:05.000Z");
+    writeFileSync(join(dir, "digest", "2026-W46-2.md"), "# tuesday\n");
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.out).toContain("send: week=2026-W46 already sent at 2026-11-13T07:00:05.000Z; nothing sent by=week orphaned=1");
+    expect(r.code).toBe(1);
+    expect(fake.messages).toHaveLength(0);
+  });
+
+  it("a legacy sent week with only its week file keeps today's line and exit 0", async () => {
+    build(W46);
+    markWeekSent("2026-W46", "2026-11-13T07:00:05.000Z");
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.out).toContain("send: week=2026-W46 already sent at 2026-11-13T07:00:05.000Z; nothing sent");
+    expect(r.code).toBe(0);
+  });
+
+  it("an older edition sent by the previous image (week row only) is not listed again (#9)", async () => {
+    addReady(1);
+    edBuild(W45);
+    markWeekSent("2026-W45", "2026-11-07T07:00:05.000Z");
+    addReady(2);
+    edBuild(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(all(r)).not.toContain("2026-W45");
+    expect(fake.messages).toHaveLength(1);
+  });
+});

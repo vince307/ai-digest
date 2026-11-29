@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -65,5 +65,21 @@ describe("bindPlan", () => {
     expect(usageWriteClosed(NOW)).toBe(false);
     bindPlan(env, "chat", { now: () => NOW, log }).onPlan(READINGS);
     expect(usageWriteState().count).toBe(2);
+  });
+
+  it("logs one deduped plan_db=unparsed line per binding for an event that yielded nothing, and writes nothing", () => {
+    const bound = bindPlan(env, "chat", { now: () => NOW, log });
+    bound.onPlan([], { unparsed: 1 });
+    bound.onPlan([], { unparsed: 1 });
+    expect(lines).toEqual(["portal: plan_db=unparsed source=chat"]);
+    expect(existsSync(planDbPath(env)!)).toBe(false);
+    bindPlan(env, "preview", { now: () => NOW, log }).onPlan([], { unparsed: 1 });
+    expect(lines).toEqual(["portal: plan_db=unparsed source=chat", "portal: plan_db=unparsed source=preview"]);
+  });
+
+  it("an event with readings and a partly unparsed note writes the readings and logs nothing", () => {
+    bindPlan(env, "chat", { now: () => NOW, log }).onPlan(READINGS, { unparsed: 1 });
+    expect(lines).toEqual([]);
+    expect(existsSync(planDbPath(env)!)).toBe(true);
   });
 });

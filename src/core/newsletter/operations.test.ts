@@ -122,6 +122,38 @@ describe("signup", () => {
     expect(r).toEqual({ answer: "unavailable" });
   });
 
+  it("send classifies the transport error: only a RCPT TO 550-554 is rejected, everything else is failed with a stage", async () => {
+    const fail = (e: unknown) => deps({ transport: { sendMail: async () => { throw e; } } as unknown as MailTransport });
+    const run = async (e: unknown) => {
+      const r = await signup(env, { address: addr(Math.random().toString(36).slice(2)) }, fail(e));
+      return r.send!();
+    };
+    const err = (code: string | undefined, command: string | undefined, responseCode?: number) =>
+      Object.assign(new Error("x"), { ...(code ? { code } : {}), ...(command ? { command } : {}), ...(responseCode ? { responseCode } : {}) });
+    expect(await run(err("EENVELOPE", "RCPT TO", 553))).toMatchObject({ ok: false, smtp: "553", rejected: true });
+    expect(await run(err("EENVELOPE", "MAIL FROM", 550))).toMatchObject({ ok: false, smtp: "550", stage: "mail" });
+    expect(await run(err("EENVELOPE", "RCPT TO", 450))).toMatchObject({ ok: false, smtp: "450", stage: "rcpt" });
+    expect(await run(err("EMESSAGE", "DATA", 554))).toMatchObject({ ok: false, smtp: "554", stage: "data" });
+    expect(await run(err("EAUTH", "AUTH PLAIN", 535))).toMatchObject({ ok: false, smtp: "535", stage: "auth" });
+    expect(await run(err("ECONNECTION", undefined))).toMatchObject({ ok: false, stage: "conn" });
+    expect(await run(err("ETIMEDOUT", undefined))).toMatchObject({ ok: false, stage: "conn" });
+    expect(await run(new Error("odd"))).toMatchObject({ ok: false, stage: "other" });
+    const withError = (await run(err("EAUTH", "AUTH PLAIN", 535))) as { error?: unknown };
+    expect(withError.error).toBeInstanceOf(Error);
+    expect((await run(err("EENVELOPE", "MAIL FROM", 550)) as { rejected?: boolean }).rejected).toBeUndefined();
+  });
+
+  it("a sender refusal by a real SMTP server is failed at the mail stage, not rejected", async () => {
+    await sink.close();
+    sink = await startSink({ onMailFrom: true });
+    env.SMTP_PORT = String(sink.port);
+    const cfg = readTransportConfig(env);
+    if (!cfg.ok) throw new Error("test config");
+    const real = createTransport(cfg.config, { tls: { rejectUnauthorized: false } });
+    const r = await signup(env, { address: addr("mf") }, deps({ transport: real }));
+    expect(await r.send!()).toMatchObject({ ok: false, smtp: "550", stage: "mail" });
+  });
+
   it("send reports the SMTP code and marks a recipient refusal as rejected", async () => {
     const r = await signup(env, { address: "zzreject-1@reader.invalid" }, deps());
     expect(r.answer).toBe("accepted");
@@ -157,6 +189,34 @@ describe("confirm, unsubscribe, remove", () => {
     expect(removeSubscriber(env, "nope", deps())).toBe("invalid");
     expect(removeSubscriber(env, ` ${addr("A")} `, deps())).toBe("ok");
     expect(removeSubscriber(env, addr("a"), deps())).toBe("not_found");
+  });
+
+  it("every writer fault reaches onFault before it becomes busy or failed (OB-345)", async () => {
+    const l = await signedUp(addr("a"));
+    const seen: unknown[] = [];
+    const onFault = (e: unknown) => void seen.push(e);
+    const busy = () => { throw Object.assign(new Error("b"), { code: "SQLITE_BUSY" }); };
+    const bad = () => { throw new Error("x"); };
+    expect(confirmSubscription(env, l.confirm, deps({ openWriter: bad, onFault }))).toBe("failed");
+    expect(unsubscribeSubscription(env, l.unsubscribe, deps({ openWriter: busy, onFault }))).toBe("busy");
+    expect(removeSubscriber(env, addr("a"), deps({ openWriter: bad, onFault }))).toBe("failed");
+    expect(seen).toHaveLength(3);
+  });
+
+  it("no root is failed with reason no_root; an absent file is the absent value with reason no_store", () => {
+    const reasons: string[] = [];
+    const onReason = (r: string) => void reasons.push(r);
+    const noRoot = { ...env, AI_DIGEST_ROOT: undefined };
+    expect(newsletterDbPath(noRoot)).toBeNull();
+    expect(confirmSubscription(noRoot, "t", deps({ onReason }))).toBe("failed");
+    expect(unsubscribeSubscription(noRoot, "t", deps({ onReason }))).toBe("failed");
+    expect(removeSubscriber(noRoot, addr("a"), deps({ onReason }))).toBe("failed");
+    expect(reasons).toEqual(["no_root", "no_root", "no_root"]);
+    reasons.length = 0;
+    expect(confirmSubscription(env, "t", deps({ onReason }))).toBe("unknown");
+    expect(unsubscribeSubscription(env, "t", deps({ onReason }))).toBe("unknown");
+    expect(removeSubscriber(env, addr("a"), deps({ onReason }))).toBe("not_found");
+    expect(reasons).toEqual(["no_store", "no_store", "no_store"]);
   });
 
   it("a writer fault is busy for SQLITE_BUSY and failed otherwise", async () => {

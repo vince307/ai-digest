@@ -227,8 +227,13 @@ describe("rollback: the previous image on a root the new code wrote", () => {
     closeEditionsDbs();
     for (const f of ["editions.db", "editions.db-wal", "editions.db-shm"]) rmSync(join(root, "data", f), { force: true });
     ready(2);
-    expect(build(FRI).out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added"]);
-    expect((await sendNew(at(FRI, 1))).mails).toEqual([]);
+    // The week row still stands for the week, but the surviving Tuesday file now names the loss (audit-m3-fixes OB-376).
+    const b = build(FRI);
+    expect(b.out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added by=week orphaned=1"]);
+    expect(b.code).toBe(1);
+    const s = await sendNew(at(FRI, 1));
+    expect(s.mails).toEqual([]);
+    expect(s.code).toBe(1);
     build(NEXT_FRI);
     expect(films((await sendNew(at(NEXT_FRI, 1))).mails[0]!.text)).toEqual([2]);
   });

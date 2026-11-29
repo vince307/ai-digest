@@ -16,6 +16,7 @@ import {
   deleteGuestSession,
   findGuestSession,
   guestLinkAllowed,
+  dropGuestsHandle,
   guestsDbPath,
   issueGuestLoginToken,
   listGuests,
@@ -119,6 +120,15 @@ function failed(e: unknown): void {
   if (!isBusy(e)) closePortalHandle();
 }
 
+/**
+ * A guest-store statement failed: one `guests_db=error op=<w> | Name CODE` line (the owner words stay for the owner
+ * store) and a non-busy fault drops only the guests handle, never the owner's `portal.db` one.
+ */
+function guestsFailed(env: Env, op: "session" | "confirm" | "link" | "logout", e: unknown, deps: LoginDeps): void {
+  portalLog("guests_db=error", { detail: `op=${op}`, error: e }, logDeps(deps));
+  if (!isBusy(e)) dropGuestsHandle(env);
+}
+
 export async function requestLoginLink(env: Env, input: { next?: string }, deps: LoginDeps = {}): Promise<LinkResult> {
   return requestOwnerLink(env, input, deps, "");
 }
@@ -196,19 +206,25 @@ export function confirmLoginLink(env: Env, token: string, deps: LoginDeps = {}):
     unavailable = opened.failure === "unavailable";
     return done({ ok: false, reason: "busy" });
   }
+  const now = (deps.now ?? (() => new Date()))();
   try {
-    const now = (deps.now ?? (() => new Date()))();
     const sessionToken = consumeLoginToken(opened.db, token, now);
     if (sessionToken !== null) return done({ ok: true, role: "owner", sessionToken, maxAgeSeconds: SESSION_DAYS * 24 * 3600 });
-    // Not an owner token: the guest store, only when it exists (a guest token cannot exist before it).
+  } catch (e) {
+    portalLog("login_confirm db error", { error: e }, logDeps(deps));
+    failed(e);
+    unavailable = !isBusy(e);
+    return done({ ok: false, reason: "busy" });
+  }
+  // Not an owner token: the guest store, only when it exists (a guest token cannot exist before it).
+  try {
     const guests = openGuests(env, deps);
     if (guests === null) return done({ ok: false, reason: "invalid" });
     const guest = consumeGuestToken(guests, token, now);
     if (guest === null) return done({ ok: false, reason: "invalid" });
     return done({ ok: true, role: "guest", sessionToken: guest.session, maxAgeSeconds: GUEST_SESSION_DAYS * 24 * 3600 });
   } catch (e) {
-    portalLog("login_confirm db error", { error: e }, logDeps(deps));
-    failed(e);
+    guestsFailed(env, "confirm", e, deps);
     unavailable = !isBusy(e);
     return done({ ok: false, reason: "busy" });
   }
@@ -304,7 +320,7 @@ export async function requestLinkForAddress(
     token = issueGuestLoginToken(db, guest.id, now);
     recordGuestLinkRequest(db, guest.id, now);
   } catch (e) {
-    portalLog("login_link db error", { error: e }, logDeps(deps));
+    guestsFailed(env, "link", e, deps);
     line(isBusy(e) ? "busy" : "failed", role);
     return { result: isBusy(e) ? "busy" : "failed", role };
   }
@@ -333,7 +349,7 @@ export async function requestLinkForAddress(
 
 /**
  * The role of a request by its two cookies: the owner session wins, then a guest session of an active guest, else null.
- * Fails closed: a configuration or database problem is null with the existing `session_check db error` word.
+ * Fails closed: a configuration or database problem is null with `session_check db error` for the owner store and `guests_db=error op=session` for the guest store.
  */
 export function sessionRole(env: Env, tokens: { owner?: string; guest?: string }, deps: LoginDeps = {}): "owner" | "guest" | null {
   const valid = (t: string | undefined): t is string => typeof t === "string" && t.length > 0 && t.length <= MAX_TOKEN_LENGTH;
@@ -344,7 +360,7 @@ export function sessionRole(env: Env, tokens: { owner?: string; guest?: string }
     if (db === null) return null;
     return findGuestSession(db, tokens.guest, (deps.now ?? (() => new Date()))()) === null ? null : "guest";
   } catch (e) {
-    portalLog("session_check db error", { error: e }, logDeps(deps));
+    guestsFailed(env, "session", e, deps);
     return null;
   }
 }
@@ -355,7 +371,7 @@ export function endGuestSession(env: Env, token: string, deps: LoginDeps = {}): 
     const db = openGuests(env, deps);
     if (db !== null) deleteGuestSession(db, token);
   } catch (e) {
-    portalLog("logout db error", { error: e }, logDeps(deps));
+    guestsFailed(env, "logout", e, deps);
     // fail closed: the cookie is cleared by the caller either way
   }
 }

@@ -5,6 +5,10 @@ import { engineMigrationsDir, migrationCount } from "../db/open";
 import { settingsDbPath, settingsMigrationsDir } from "../db/settings";
 import { CLOSE_AFTER_FAULTS, usageWriteState } from "../usage/write-faults";
 import { isBusyCode, openReadOnly, readOnlyHandle, withReadPass } from "../db/read-only";
+import { planDbPath, planMigrationsDir } from "../db/plan";
+import { guestsDbPath, guestsMigrationsDir } from "../db/guests";
+import { newsletterDbPath, newsletterMigrationsDir } from "../db/newsletter";
+import { editionsDbPath, editionsMigrationsDir } from "../db/editions";
 import { shareDbPath, shareMigrationsDir } from "../db/share";
 import { usageDbPath, usageMigrationsDir } from "../db/usage";
 import { runsDbPath, runsMigrationsDir } from "../db/runs";
@@ -35,6 +39,14 @@ export interface ReadinessDeps {
   probeUsageDb?: (root: string) => { version: number; target: number };
   /** Probes `<root>/data/settings.db` (present) read-only; throws on any failure. */
   probeSettingsDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/plan.db` (present) read-only; throws on any failure. */
+  probePlanDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/guests.db` (present) read-only; throws on any failure. */
+  probeGuestsDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/newsletter.db` (present) read-only; throws on any failure. */
+  probeNewsletterDb?: (root: string) => { version: number; target: number };
+  /** Probes `<root>/data/editions.db` (present) read-only; throws on any failure. */
+  probeEditionsDb?: (root: string) => { version: number; target: number };
   /** The consecutive usage write faults of this process (default: the breaker of `usage/write-faults.ts`). */
   usageWriteFaults?: () => number;
   /** The resolved Claude CLI for the `chat=` line (null: missing); defaults to the real resolution. */
@@ -106,7 +118,7 @@ function engineLines(env: Env, deps: ReadinessDeps): string[] {
 }
 
 /**
- * The informational `chat_db=`, `share_db=`, `usage_db=` and `settings_db=` lines (`usage_db=write_fault` while the breaker counts 3 or more consecutive write faults; versions print the shipped track length): `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
+ * The informational `chat_db=`, `share_db=`, `usage_db=`, `settings_db=`, `plan_db=`, `guests_db=`, `newsletter_db=` and `editions_db=` lines (`usage_db=write_fault` while the breaker counts 3 or more consecutive write faults; versions print the shipped track length): `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
  * or a db word. One uncached read-only open per call, closed in `finally` (the stores hold their own read-write handle).
  * Never part of `ready`, never throw.
  */
@@ -124,6 +136,9 @@ function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
       if (!root) return `${name}=not_configured`;
       if (probe) {
         const { version, target } = probe(root);
+        // Same rule as the real open (`versionFailure`): a probe that reports another version is a word, never `ok`.
+        if (version > target) return `${name}=DB_TOO_NEW`;
+        if (version < target) return `${name}=DB_TOO_OLD`;
         return `${name}=ok version=${version}/${target}`;
       }
       const file = path(env);
@@ -145,6 +160,10 @@ function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
     line("share_db", shareDbPath, shareMigrationsDir, deps.probeShareDb),
     line("usage_db", usageDbPath, usageMigrationsDir, deps.probeUsageDb, (deps.usageWriteFaults ?? (() => usageWriteState().count))() >= CLOSE_AFTER_FAULTS),
     line("settings_db", settingsDbPath, settingsMigrationsDir, deps.probeSettingsDb),
+    line("plan_db", planDbPath, planMigrationsDir, deps.probePlanDb),
+    line("guests_db", guestsDbPath, guestsMigrationsDir, deps.probeGuestsDb),
+    line("newsletter_db", newsletterDbPath, newsletterMigrationsDir, deps.probeNewsletterDb),
+    line("editions_db", (e) => { const r = engineRoot(e); return r === null ? null : editionsDbPath(r); }, editionsMigrationsDir, deps.probeEditionsDb),
   ];
 }
 

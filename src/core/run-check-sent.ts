@@ -1,9 +1,10 @@
 import { createDigestStore, sendState } from "./db/digests";
 import { openDatabase, type Db } from "./db/open";
 import { isoWeek, previousIsoWeek } from "./digest/week";
+import { digestFiles } from "./digest/files";
 import { engineDbPath } from "./paths";
 import { createEditionStore, withEditionsRead } from "./db/editions";
-import { editionSendState, missingEditionState, type Slot } from "./digest/edition";
+import { editionSendState, missingEditionState, orphanedEditions, type Slot } from "./digest/edition";
 import { describeError } from "./fatal";
 
 export interface RunCheckSentDeps {
@@ -28,7 +29,7 @@ export function defaultRunCheckSentDeps(root: string): RunCheckSentDeps {
  * Reads whether the current week's Friday edition, with `--previous` the previous week's Friday edition, with `--tuesday`
  * the current week's Tuesday edition, was sent. A week with no edition rows is the previous image's one implicit edition
  * and prints today's line. Needs no mail variable.
- * Exit 0 sent; 1 not built, built but not sent, or uncertain (a send started and was never confirmed); 2 usage or database.
+ * Exit 0 sent; 1 not built, built but not sent, uncertain, or sent with a lost Tuesday edition (`by=week orphaned=<n>`) (a send started and was never confirmed); 2 usage or database.
  */
 export async function runCheckSent(deps: RunCheckSentDeps, args: string[]): Promise<number> {
   if (args.length > 1 || (args.length === 1 && args[0] !== "--previous" && args[0] !== "--tuesday")) {
@@ -62,9 +63,12 @@ export async function runCheckSent(deps: RunCheckSentDeps, args: string[]): Prom
         case "not_built":
           deps.out(`check: week=${week} not built`);
           return 1;
-        case "sent":
-          deps.out(`check: week=${week} sent at ${state.at}`);
-          return 0;
+        case "sent": {
+          // A lost editions.db after a Tuesday edition: the week row says sent, the Tuesday file says there were two.
+          const orphaned = orphanedEditions(week, weekEds, digestFiles(deps.root));
+          deps.out(`check: week=${week} sent at ${state.at}${orphaned > 0 ? ` by=week orphaned=${orphaned}` : ""}`);
+          return orphaned > 0 ? 1 : 0;
+        }
         case "uncertain":
           deps.out(`check: week=${week} uncertain (send started ${state.startedAt})`);
           return 1;

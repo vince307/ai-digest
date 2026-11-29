@@ -119,12 +119,12 @@ export function readOnlyHandle(path: string, migrationsDir: string, deps: ReadOn
 /**
  * Runs `fn` as one synchronous read pass: a single transaction (one snapshot), with the `user_version` checked first.
  * `fn` must not await. A version mismatch or a non-busy classifiable error drops the cached handle; an error that
- * carries no usable code is a bug: it is logged (name only) and rethrown, and the handle stays (the transaction rolled back).
+ * carries no usable code is a bug: it is logged (name only, under `deps.head`, default `engine_db=error`) and rethrown, and the handle stays (the transaction rolled back).
  */
 export function withReadPass<T>(
   handle: ReadHandle,
   fn: (db: Db) => T,
-  deps: { log?: LogDeps } = {},
+  deps: { log?: LogDeps; head?: string } = {},
 ): { ok: true; value: T } | OpenFailure {
   try {
     const value = handle.db.transaction((): T => {
@@ -135,7 +135,7 @@ export function withReadPass<T>(
     return { ok: true, value };
   } catch (e) {
     if (!isClassifiable(e)) {
-      portalLog("engine_db=error", { error: e }, deps.log);
+      portalLog(deps.head ?? "engine_db=error", { error: e }, deps.log);
       throw e;
     }
     const failure = classifyDbError(e);

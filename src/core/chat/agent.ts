@@ -1,6 +1,6 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { scrubUserinfo } from "../transcripts/types";
-import { planReadingsOf, type PlanRecorder } from "../usage/plan";
+import { parsePlanEvent, type PlanRecorder } from "../usage/plan";
 import { accumulateStream, usageOfResult, usageOfStream, type CallOutcome, type CallUsage, type StreamSample, type UsageRecorder } from "../usage/extract";
 
 /** One pinned model for the engine and the chat. */
@@ -161,7 +161,33 @@ export const API_KEY_SOURCES = new Set([
   "org",
   "temporary",
 ]);
-export const AUTH_ERRORS = new Set(["authentication_failed", "oauth_org_not_allowed", "billing_error", "account_on_hold"]);
+export const AUTH_ERRORS = new Set([
+  "authentication_failed",
+  "oauth_org_not_allowed",
+  "billing_error",
+  "account_on_hold",
+  "verification_required",
+  "cloud_credential_error",
+]);
+// A `success` result that still ended a cut or refused answer (`stop_reason` of the result message, sdk.d.ts).
+const BAD_STOP_REASONS = new Set(["max_tokens", "model_context_window_exceeded", "refusal"]);
+
+/**
+ * A `success` result is not always a complete answer: the last assistant message may carry an `error`, the stop reason
+ * may be a cut or a refusal, and the text may be empty. Null when none applies. `lastError` is the `error` of the LAST
+ * assistant message (an error-free later message clears it); the words go through the `is_error` branch's mapping.
+ */
+export function failedSuccess(p: { lastError?: string; stopReason: unknown; text?: string }): { kind: "auth" | "limit" | "error"; cause: ChatCause } | null {
+  if (p.lastError) {
+    const cause = assistantCause(p.lastError);
+    if (AUTH_ERRORS.has(p.lastError)) return { kind: "auth", cause };
+    if (p.lastError === "rate_limit") return { kind: "limit", cause };
+    return { kind: "error", cause };
+  }
+  if (typeof p.stopReason === "string" && BAD_STOP_REASONS.has(p.stopReason)) return { kind: "error", cause: `stop_${p.stopReason}` };
+  if (p.text !== undefined && p.text === "") return { kind: "error", cause: "empty" };
+  return null;
+}
 const FALLBACK_RESET_MS = 5 * 3600_000;
 const MAX_RESET_MS = 8 * 86_400_000;
 const REASON_MAX = 300;
@@ -226,6 +252,7 @@ export function createChatAgent(deps: {
     let text = "";
     let lastStderrTag: string | null = null;
     let assistantError: string | undefined;
+    let lastAssistantError: string | undefined;
     const stopped = (): ChatOutcome => ({ kind: "stopped", text, reason: "aborted", cause: "none" });
     let limitWarning: LimitType | undefined;
     let seenType: LimitType | undefined;
@@ -277,8 +304,8 @@ export function createChatAgent(deps: {
           }
         } else if (m.type === "rate_limit_event") {
           try {
-            const readings = planReadingsOf(m.rate_limit_info);
-            if (readings.length > 0) input.onPlan?.(readings);
+            const { readings, unparsed } = parsePlanEvent(m.rate_limit_info);
+            if (readings.length > 0 || unparsed > 0) input.onPlan?.(readings, { unparsed });
           } catch {
             // a recorder fault never changes an outcome
           }
@@ -289,6 +316,7 @@ export function createChatAgent(deps: {
           if (info.status === "allowed_warning") limitWarning = seenType;
         } else if (m.type === "assistant") {
           if (m.error) assistantError = m.error;
+          lastAssistantError = m.error ?? undefined;
         } else if (m.type === "result") {
           const usage = usageOfResult(m);
           const status = "api_error_status" in m ? m.api_error_status : undefined;
@@ -310,8 +338,22 @@ export function createChatAgent(deps: {
             record(usage, "error_result");
             return { kind: "error", text, reason, cause };
           }
-          record(usage, "ok");
           if (!text && typeof m.result === "string") text = m.result;
+          const bad = failedSuccess({ lastError: lastAssistantError, stopReason: "stop_reason" in m ? m.stop_reason : undefined, text });
+          if (bad) {
+            const reason = `success result not complete: ${bad.cause}`;
+            if (bad.kind === "auth") {
+              record(usage, "auth");
+              return { kind: "auth", text, reason, cause: bad.cause };
+            }
+            if (bad.kind === "limit") {
+              record(usage, "limit");
+              return limit(reason, undefined, bad.cause);
+            }
+            record(usage, "error_result");
+            return { kind: "error", text, reason, cause: bad.cause };
+          }
+          record(usage, "ok");
           return { kind: "complete", text, reason: "", cause: "none", ...(limitWarning ? { limitWarning } : {}) };
         }
       }

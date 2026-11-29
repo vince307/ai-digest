@@ -20,6 +20,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/open";
 import { runBackup } from "../../src/core/run-backup";
+import { FRIDAY_SENTENCE } from "../../src/core/run-notify-failure";
 import {
   ID_EXAMPLE,
   LOG_MAX_BYTES,
@@ -55,8 +56,10 @@ import {
   SUMMARISE_EXHAUSTED_ERE,
   BUILD_SKIPPED_ERE,
   SETTINGS_HEADERS,
+  FRIDAY_OUTCOME_EREs,
+  FRIDAY_OUTCOME_LINES,
 } from "../engine-line-fixtures";
-import { NO_CHAT, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
 const OPS_ROOT = resolve("deploy/ops/ad-ops-root");
@@ -705,6 +708,10 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
       const c = f.chat ?? NO_CHAT;
       expect(r.out).toContain(`chat_db=${c.chatDb} share_db=${c.shareDb} chat_reason=${c.reason} chat_bin=${c.bin} settings_db=${(f.stores ?? NO_STORES).settingsDb} usage_db=${(f.stores ?? NO_STORES).usageDb}\n`);
     }
+    if (f.ready !== "unknown") {
+      const m = f.m3 ?? NO_M3;
+      expect(r.out).toContain(`run: mode=check plan_db=${m.planDb} guests_db=${m.guestsDb} newsletter_db=${m.newsletterDb} editions_db=${m.editionsDb}\n`);
+    }
     // Only `ready=yes` keeps the check green (`unsupported` is an alarm since OB-85); a coded `engine_db=`/`runs_db=`
     // line other than `ok` is its own alarm (OB-83), however the ready word reads.
     const engineAlarm = f.lines.some((l) => /^(engine_db|runs_db)=(?!ok\b)\S/.test(l));
@@ -712,7 +719,7 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     expect(r.code).toBe(f.ready === "yes" && !engineAlarm && !chatAlarm ? 0 : 1);
     // The chat words are informational: they never reach ready/problems, only the check's own reasons.
     const reasonList = /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
-    expect(reasonList.filter((x) => /^(chat|share|settings|usage)-(db|config)$/.test(x))).toEqual(f.checkReasons ?? []);
+    expect(reasonList.filter((x) => /^(chat|share|settings|usage|plan|guests|newsletter|editions)-(db|config)$/.test(x))).toEqual(f.checkReasons ?? []);
   });
 
   it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
@@ -983,6 +990,72 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
       const r = st("usage_db=hunter2 secret value", "settings_db=ok;rm");
       expect(r.out).not.toContain("secret");
       expect(r.out).toContain("settings_db=other usage_db=other\n");
+    });
+  });
+
+  describe("ai-digest-run check: M-3 store words (plan, guests, newsletter, editions)", () => {
+    const m3 = (...l: string[]) => wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1", ...l) });
+    const stamp = (n: string) => join(appDir, `${n}-configured`);
+    const LINE = (a: string, b: string, c: string, d: string) => `run: mode=check plan_db=${a} guests_db=${b} newsletter_db=${c} editions_db=${d}\n`;
+
+    it("the new line follows the engine line, which stays byte-identical", () => {
+      const r = m3("plan_db=ok version=1/1", "guests_db=absent");
+      const i = r.out.indexOf("run: mode=check engine_db=ok runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown settings_db=unknown usage_db=unknown\n");
+      expect(i).toBeGreaterThanOrEqual(0);
+      const j = r.out.indexOf(LINE("ok", "absent", "unknown", "unknown"));
+      expect(j).toBeGreaterThan(i);
+      expect(r.out.slice(i, j).split("\n").filter((l) => l.startsWith("run: mode=check")).length).toBe(1);
+      expect(reasons(r)).toEqual([]);
+    });
+
+    it("a previous image (no lines): unknown, quiet, no stamp", () => {
+      const r = m3();
+      expect(r.out).toContain(LINE("unknown", "unknown", "unknown", "unknown"));
+      expect(reasons(r)).toEqual([]);
+      expect(existsSync(stamp("guests"))).toBe(false);
+      expect(existsSync(stamp("newsletter"))).toBe(false);
+    });
+
+    it("a coded word is its own <name>-db reason; DB_TOO_OLD and absent are quiet", () => {
+      const r = m3("plan_db=SQLITE_CORRUPT", "guests_db=DB_TOO_NEW", "newsletter_db=error", "editions_db=other");
+      expect(r.out).toContain(LINE("SQLITE_CORRUPT", "DB_TOO_NEW", "error", "other"));
+      expect(reasons(r)).toEqual(["plan-db", "guests-db", "newsletter-db", "editions-db"]);
+      expect(r.code).toBe(1);
+      const q = m3("plan_db=DB_TOO_OLD", "guests_db=absent", "newsletter_db=absent", "editions_db=ok");
+      expect(reasons(q)).toEqual([]);
+    });
+
+    it("ok writes the guests and newsletter stamps; absent after a stamp is guests-lost / newsletter-lost", () => {
+      m3("guests_db=ok version=1/1", "newsletter_db=ok version=1/1");
+      expect(existsSync(stamp("guests"))).toBe(true);
+      expect(existsSync(stamp("newsletter"))).toBe(true);
+      const r = m3("guests_db=absent", "newsletter_db=absent");
+      expect(reasons(r)).toEqual(["guests-lost", "newsletter-lost"]);
+      expect(r.code).toBe(1);
+    });
+
+    it("absent without a stamp, or with a symlink stamp, is quiet", () => {
+      expect(reasons(m3("guests_db=absent", "newsletter_db=absent"))).toEqual([]);
+      const d = join(appDir, "elsewhere");
+      writeFileSync(d, "1\n");
+      symlinkSync(d, stamp("guests"));
+      expect(reasons(m3("guests_db=absent"))).toEqual([]);
+    });
+
+    it("unknown never alarms and never touches a stamp", () => {
+      writeFileSync(stamp("guests"), "1\n");
+      const before = readFileSync(stamp("guests"), "utf8");
+      const r = m3("guests_db=unknown", "newsletter_db=unknown");
+      expect(reasons(r)).toEqual([]);
+      expect(existsSync(stamp("newsletter"))).toBe(false);
+      expect(readFileSync(stamp("guests"), "utf8")).toBe(before);
+    });
+
+    it("a stamp that cannot be written (a directory in the way) is stamp-failed", () => {
+      mkdirSync(stamp("guests"));
+      const r = m3("guests_db=ok");
+      expect(r.out).toContain("run: mode=check stamp=failed name=guests-configured\n");
+      expect(reasons(r)).toContain("stamp-failed");
     });
   });
 
@@ -3618,7 +3691,7 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
 
   it("the counter line holds integers only", () => {
     const r = wrap(["daily"], j(REQ, OWNER, SKEW, CAPPED, "portal: request_error route=x path=/a digest=1 | Error SECRETWORD"));
-    expect(fullLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+ thumb=\d+ faults=\d+ anon_errors=\d+ refused=\d+ restarts=\d+ oom=\d+ starts=\d+ dropped=\d+$/);
+    expect(fullLine(r)).toMatch(/^run: mode=daily portal_errors=\d+ client_owner=\d+ skew=\d+ capped=\d+ thumb=\d+ faults=\d+ anon_errors=\d+ refused=\d+ restarts=\d+ oom=\d+ starts=\d+ dropped=\d+ door_failed=\d+$/);
   });
 
   describe("portal-error-counting p3: faults, repeats, anon, restarts", () => {
@@ -3626,7 +3699,7 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
     const tail = (r: ReturnType<typeof wrap>) => fullLine(r).replace(/^.* thumb=\d+ /, "");
     it("two chat_turn=error lines, one with suppressed=2, count 4 and raise portal-errors", () => {
       const r = wrap(["daily"], j(CHAT, CHAT + " suppressed=2"));
-      expect(tail(r)).toBe("faults=4 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(tail(r)).toBe("faults=4 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0");
       expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
     });
     it("a repeats=3 request_error line alone counts 3", () => {
@@ -3638,15 +3711,15 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
       const anon = "portal: request_error route=action path=/s digest=1 tag=3fa1c2d4e5b6 caller=anon | TypeError";
       const r = wrap(["daily"], j(...rep(anon, 4)));
       expect(fullLine(r)).toContain("portal_errors=0 ");
-      expect(tail(r)).toBe("faults=0 anon_errors=4 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(tail(r)).toBe("faults=0 anon_errors=4 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0");
       expect(alertLine(r)).toBe("run: mode=daily alert=no");
     });
     it("stopped exit=137 oom=true counts a restart and an oom kill; exit=143 and 0 and 130 do not restart", () => {
       const r = wrap(["daily"], j("portal: stopped exit=137 oom=true health_streak=0 result=x"));
-      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=1 oom=1 starts=0 dropped=0");
+      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=1 oom=1 starts=0 dropped=0 door_failed=0");
       expect(alertLine(r)).toContain("reasons=portal-errors");
       const q = wrap(["daily"], j("portal: stopped exit=143 oom=false health_streak=0 result=x", "portal: stopped exit=0 oom=false health_streak=0 result=x", "portal: stopped exit=130 oom=false health_streak=0 result=x"));
-      expect(tail(q)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0");
+      expect(tail(q)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0");
       expect(alertLine(q)).toBe("run: mode=daily alert=no");
     });
     it("planted journal numbers never abort the daily run: a leading zero adds base 10, an expression or 7+ digits is not summed", () => {
@@ -3659,13 +3732,29 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
           "portal: client_error=dropped caller=owner dropped=09",
         ),
       );
-      expect(tail(r)).toBe("faults=10 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=10");
+      expect(tail(r)).toBe("faults=10 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=10 door_failed=0");
       expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
     });
     it("starts and owner dropped are informational", () => {
       const r = wrap(["daily"], j("portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: start tag=3fa1c2d4e5b6 manual=mounted", "portal: client_error=dropped caller=owner dropped=7", "portal: client_error=dropped caller=anon dropped=9"));
-      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=2 dropped=7");
+      expect(tail(r)).toBe("faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=2 dropped=7 door_failed=0");
       expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    });
+    it("newsletter-door: one failed unsubscribe is door_failed=1, the portal-errors advisory, it is also one fault, below that threshold (OB-345)", () => {
+      const r = wrap(["daily"], j("portal: newsletter_unsubscribe=failed"));
+      expect(fullLine(r)).toBe("run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0 thumb=0 faults=1 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=1");
+      expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+    });
+    it("door_failed counts the dedup's suppressed repeats and never a confirm, busy or unknown line", () => {
+      const u = "portal: newsletter_unsubscribe=failed reason=no_root";
+      expect(tail(wrap(["daily"], j(u, u + " suppressed=2")))).toContain("dropped=0 door_failed=4");
+      const q = wrap(["daily"], j("portal: newsletter_unsubscribe=busy", "portal: newsletter_unsubscribe=unknown reason=no_store"));
+      expect(tail(q)).toContain("door_failed=0");
+      expect(alertLine(q)).toBe("run: mode=daily alert=no");
+    });
+    it("a failed newsletter confirm is a fault (counted in faults, threshold 3), not a door_failed", () => {
+      const r = wrap(["daily"], j("portal: newsletter_confirm=failed", "portal: newsletter_signup=failed smtp=550 stage=mail | Error EENVELOPE"));
+      expect(tail(r)).toBe("faults=2 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0");
     });
     it("owner client_error=refused counts three to the threshold", () => {
       const ref = "portal: client_error=refused reason=bad_request cause=bad_body caller=owner";
@@ -4213,5 +4302,70 @@ describe("ai-digest-run tuesday (two-weekly-editions, phase 3)", () => {
       expect(run.r.log).toContain("ActiveState ai-digest-tuesday.service");
       expect(run.state).toContain("reason=scheduled-run-active");
     });
+  });
+});
+
+describe("ai-digest-run: Friday outcome reasons (audit-m3-fixes p6, OB-376 OB-377)", () => {
+  const NOW = 1700000000;
+  const reasonsOf = (r: ReturnType<typeof wrap>) => /alert=yes reasons=(\S+)/.exec(r.out.split("\n").find((l) => l.startsWith("run: mode=friday alert=")) ?? "")?.[1] ?? "";
+  const run = (send: string, exit = "1") => wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_EXIT_send: exit, STUB_OUT_send: `send: recipients=env count=1\n${send}\n` });
+  const cases = Object.entries(FRIDAY_OUTCOME_LINES).flatMap(([reason, l]) => [
+    [reason, "current", l.current] as const,
+    ...(l.previous ? [[reason, "previous", l.previous] as const] : []),
+  ]);
+
+  it.each(cases)("%s on the %s image's line is recorded and printed", (reason, _image, line) => {
+    const r = run(line);
+    expect(reasonsOf(r)).toBe(reason);
+    expect(r.out).toContain(`run: mode=friday alert=yes reasons=${reason}`);
+  });
+
+  it("a build exit 2 skips send and records build-failed", () => {
+    const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_EXIT_build_digest: "2" });
+    expect(r.out).toContain("run: mode=friday step=send skipped (build-digest exit 2)");
+    expect(reasonsOf(r)).toBe("build-failed");
+  });
+
+  it("a build exit 1 (skipped items only) is not build-failed", () => {
+    const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_EXIT_build_digest: "1" });
+    expect(reasonsOf(r)).not.toContain("build-failed");
+  });
+
+  it("an orphaned week on the build line records edition-orphaned too", () => {
+    const line = "build-digest: week=2026-W47 edition=2026-W47-5 already sent; nothing added by=week orphaned=1";
+    const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_EXIT_build_digest: "1", STUB_OUT_build_digest: `${line}\n` });
+    expect(reasonsOf(r)).toBe("edition-orphaned");
+  });
+
+  it("an orphaned week named by both the build and the send line is one edition-orphaned reason (impl review F1)", () => {
+    const r = wrap(["friday"], {
+      STUB_EPOCH: String(NOW),
+      STUB_EXIT_build_digest: "1",
+      STUB_OUT_build_digest: "build-digest: week=2026-W47 already sent; nothing added by=week orphaned=1\n",
+      STUB_EXIT_send: "1",
+      STUB_OUT_send: "send: recipients=env count=1\nsend: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1\n",
+    });
+    expect(reasonsOf(r)).toBe("edition-orphaned");
+  });
+
+  it("a clean sent week and an already-sent line record nothing", () => {
+    const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_OUT_send: "send: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent\n" });
+    expect(reasonsOf(r)).toBe("");
+  });
+
+  it("the script spells the outcome EREs verbatim", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    for (const ere of Object.values(FRIDAY_OUTCOME_EREs)) expect(sh).toContain(ere);
+  });
+
+  it("every literal check_fail word of friday_alerts and mode_friday has a FRIDAY_SENTENCE entry, and no other entry exists", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    const body = (name: string) => new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, "m").exec(sh)![0];
+    const words = new Set([...(body("friday_alerts") + body("mode_friday")).matchAll(/check_fail ([a-z-]+)/g)].map((m) => m[1]!));
+    // stamp-failed reaches the record through write_stamp -> stamp_failed, shared with the check: the generic intro
+    // stands and the journal line `stamp=failed name=` says which file, so it has no sentence of its own.
+    const EXCLUDED = ["stamp-failed"];
+    for (const w of EXCLUDED) words.delete(w);
+    expect([...words].sort()).toEqual(Object.keys(FRIDAY_SENTENCE).sort());
   });
 });

@@ -273,7 +273,7 @@ portal_state() {
   echo "portal_active=$active"
   echo "portal_tag=$tag"
   local ready=unknown problems=unknown
-  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown settings_db=unknown usage_db=unknown landing=unknown
+  local chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown settings_db=unknown usage_db=unknown plan_db=unknown guests_db=unknown newsletter_db=unknown editions_db=unknown landing=unknown
   if [[ "$tag" != none ]]; then
     portal_ready
   fi
@@ -283,6 +283,7 @@ portal_state() {
   fi
   if [[ "$ready" == unknown ]]; then
     chat_mode=unknown chat_reason=unknown chat_bin=unknown chat_db=unknown share_db=unknown settings_db=unknown usage_db=unknown
+    plan_db=unknown guests_db=unknown newsletter_db=unknown editions_db=unknown
   fi
   echo "portal_health=$health"
   echo "portal_ready=$ready"
@@ -294,6 +295,10 @@ portal_state() {
   echo "portal_share_db=$share_db"
   echo "portal_settings_db=$settings_db"
   echo "portal_usage_db=$usage_db"
+  echo "portal_plan_db=$plan_db"
+  echo "portal_guests_db=$guests_db"
+  echo "portal_newsletter_db=$newsletter_db"
+  echo "portal_editions_db=$editions_db"
   echo "portal_landing=$landing"
 }
 
@@ -322,7 +327,7 @@ portal_ready() {
         item="${item%% *}"
         if [[ "$item" != ok && "$item" =~ ^[A-Za-z_]{1,32}$ ]]; then names="${names:+$names,}db=$item"; fi
         ;;
-      chat_db=* | share_db=* | settings_db=* | usage_db=*)
+      chat_db=* | share_db=* | settings_db=* | usage_db=* | plan_db=* | guests_db=* | newsletter_db=* | editions_db=*)
         item="${l#*=}"
         item="${item%% *}"
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
@@ -330,6 +335,10 @@ portal_ready() {
           chat_db=*) chat_db="$item" ;;
           share_db=*) share_db="$item" ;;
           settings_db=*) settings_db="$item" ;;
+          plan_db=*) plan_db="$item" ;;
+          guests_db=*) guests_db="$item" ;;
+          newsletter_db=*) newsletter_db="$item" ;;
+          editions_db=*) editions_db="$item" ;;
           *) usage_db="$item" ;;
         esac
         ;;
@@ -532,7 +541,7 @@ cmd_runs() {
       /^'"$TS"' ⨯ /{s/^('"$TS"') ⨯ ([A-Za-z][A-Za-z0-9_]{0,40}).*$/\1 ⨯ \2/p;d;}
       /^'"$TS"'docker: Error response from daemon/{s/^('"$TS"').*$/\1docker: Error response from daemon/p;d;}
       /^'"$TS"'docker:/{s/^('"$TS"').*$/\1docker: other/p;d;}
-      /^'"$TS"'(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|chat_fake=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|test_mail=|prompt_image=|usage_db=|plan_db=|guest_admin=|newsletter_signup=|newsletter_confirm=|newsletter_unsubscribe=|newsletter_admin=|newsletter_db=|request_error|client_error|session_check|logout)|run: mode=portal )/{
+      /^'"$TS"'(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|chat_fake=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|test_mail=|prompt_image=|usage_db=|plan_db=|guests_db=|editions_db=|guest_admin=|newsletter_signup=|newsletter_confirm=|newsletter_unsubscribe=|newsletter_admin=|newsletter_db=|request_error|client_error|session_check|logout)|run: mode=portal )/{
         /^[^|]* \| [A-Za-z][A-Za-z0-9_]{0,40}( [A-Z][A-Z0-9_]{0,40})?$/!s/ \|.*$//
         p
       }' |

@@ -697,7 +697,19 @@ daily_alerts() {
 #                        list is known to exist (marker `recipients-configured` or `root/data/settings.db`)
 #   digest-skipped       `build-digest:` skipped an item (`skipped=<n>` above 0, the lines `item=<id> skipped …` name it);
 #                        the build exit 1 is unchanged, the reason only names it and the send still runs
+#   edition-orphaned     a build or send line ends `by=week orphaned=<n>` (n above 0): a Tuesday edition file survives and its
+#                        editions.db rows are gone (runbook § 15)
+#   send-not-built       `send` found no built edition (`not built` or `has no edition row`)
+#   send-error           `send` could not start or was cut short by an error (`cannot start the send`, `error:`)
+#   edition-uncertain    an edition's send was started and never confirmed (`uncertain:`; check the inbox)
+# `build-failed` (build exit 2, send skipped) is recorded by mode_friday itself. The tag of every send line may carry
+# ` edition=<label>` after `week=<w>`; the previous image's does not, and both match.
 friday_alerts() {
+  # Both the build and the send step print the orphan suffix for the same week: record the reason once.
+  if grep -qE '^(build-digest|send): week=[0-9]{4}-W[0-9]{2}.* by=week orphaned=[1-9]' "$OUT_FILE" \
+    && [[ ",$RUN_REASONS," != *,edition-orphaned,* ]]; then
+    check_fail edition-orphaned
+  fi
   if [[ "$1" == build-digest ]]; then
     if grep -qE '^build-digest: week=[0-9]{4}-W[0-9]{2} .* skipped=[1-9]' "$OUT_FILE"; then
       check_fail digest-skipped
@@ -705,6 +717,15 @@ friday_alerts() {
     return 0
   fi
   [[ "$1" == send ]] || return 0
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? (not built|has no edition row)' "$OUT_FILE"; then
+    check_fail send-not-built
+  fi
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? (cannot start the send|error:)' "$OUT_FILE"; then
+    check_fail send-error
+  fi
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? uncertain:' "$OUT_FILE"; then
+    check_fail edition-uncertain
+  fi
   local fault="" tail=""
   if grep -qE '^send: recipients=env .*store=[a-z_]{1,20}( |$)' "$OUT_FILE"; then
     check_fail recipients-store
@@ -791,7 +812,7 @@ write_marker() {
 # owner `kind=thumb` (a mass thumbnail failure: shown, never in a threshold), the caught faults (`faults=`), restarts (a
 # `portal: stopped` exit other than 0/130/143), OOM kills, `starts=` and `dropped=` (informational). Anon `client_error` lines are
 # never counted (public endpoint). Any count at or over its threshold adds the advisory reason `portal-errors`; nothing but integers
-# is printed, in the twelve fields of the line; every counted class includes the swallowed repeats (portal_count).
+# is printed, in the thirteen fields of the line (`door_failed=` last); every counted class includes the swallowed repeats (portal_count).
 PORTAL_REQUEST_ERRORS_MAX=3
 PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
@@ -802,6 +823,8 @@ PORTAL_ANON_ERRORS_MAX=5
 PORTAL_REFUSED_MAX=3
 PORTAL_RESTARTS_MAX=1
 PORTAL_OOM_MAX=1
+# audit-m3-fixes: a failed newsletter unsubscribe is counted on its own (the visitor's removal was not honoured); one is enough.
+PORTAL_DOOR_FAILED_MAX=1
 # portal_count <ere>: matching lines of $PORTAL_OUT plus the repeats the dedup swallowed: lines without ` repeats=` count one,
 # ` suppressed=<n>` adds n, a flushed ` repeats=<n>` line counts n (no new occurrence).
 portal_count() {
@@ -820,7 +843,7 @@ portal_count() {
   echo "$n"
 }
 portal_errors_line() {
-  local out rc=0 req own skew capped thumb anon faults refused restarts oom starts dropped v
+  local out rc=0 req own skew capped thumb anon faults refused restarts oom starts dropped door_failed v
   unit_enabled ai-digest-portal.service
   [[ "$UNIT_EN" == enabled ]] || return 0
   out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
@@ -841,7 +864,7 @@ portal_errors_line() {
   capped="$(portal_count '^portal: client_error=capped caller=owner( |$)')"
   thumb="$(portal_count '^portal: client_error kind=thumb .*caller=owner( |$)')"
   own=$((own - skew - thumb))
-  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=error|newsletter_signup=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)')"
+  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=(error|unavailable)|newsletter_signup=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io|newsletter_admin=remove result=failed|guest_admin=[a-z]+ result=failed|source_(add|remove) result=failed|login_link send failed)( |$)')"
   refused="$(portal_count '^portal: client_error=refused .*caller=owner( |$)')"
   restarts="$(printf '%s\n' "$out" | grep -E '^portal: stopped exit=[0-9]+ ' | grep -vcE '^portal: stopped exit=(0|130|143) ' || true)"
   oom="$(printf '%s\n' "$out" | grep -cE '^portal: stopped .*oom=true( |$)' || true)"
@@ -850,9 +873,10 @@ portal_errors_line() {
   while IFS= read -r v; do
     dropped=$((dropped + 10#$v))
   done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | grep -oE '^portal: client_error=dropped caller=owner dropped=[0-9]{1,6}( |$)' | sed -E 's/^.*dropped=([0-9]+).*$/\1/')
-  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped"
+  door_failed="$(portal_count '^portal: newsletter_unsubscribe=failed( |$)')"
+  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped door_failed=$door_failed"
   if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
-    faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX)); then
+    faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX || door_failed >= PORTAL_DOOR_FAILED_MAX)); then
     add_reason portal-errors
   fi
 }
@@ -929,6 +953,7 @@ mode_friday() {
   step build-digest no no 300 build-digest ${edflag[@]+"${edflag[@]}"}
   if ((LAST_RC >= 2)); then
     echo "run: mode=$MODE step=send skipped (build-digest exit $LAST_RC)"
+    check_fail build-failed
     RUN_STEPS+=("send:0:0:skipped")
   else
     step send yes no 300 send ${edflag[@]+"${edflag[@]}"}
@@ -1276,6 +1301,10 @@ portal_line() {
   PORTAL_SHARE_DB=unknown
   PORTAL_SETTINGS_DB=unknown
   PORTAL_USAGE_DB=unknown
+  PORTAL_PLAN_DB=unknown
+  PORTAL_GUESTS_DB=unknown
+  PORTAL_NEWSLETTER_DB=unknown
+  PORTAL_EDITIONS_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   PORTAL_LANDING=none
@@ -1286,6 +1315,7 @@ portal_line() {
   echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
   if [[ "$ready" != unknown ]]; then
     echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN settings_db=$PORTAL_SETTINGS_DB usage_db=$PORTAL_USAGE_DB"
+    echo "run: mode=check plan_db=$PORTAL_PLAN_DB guests_db=$PORTAL_GUESTS_DB newsletter_db=$PORTAL_NEWSLETTER_DB editions_db=$PORTAL_EDITIONS_DB"
   else
     PORTAL_ENGINE_DB=unknown
     PORTAL_RUNS_DB=unknown
@@ -1293,6 +1323,10 @@ portal_line() {
     PORTAL_SHARE_DB=unknown
     PORTAL_SETTINGS_DB=unknown
     PORTAL_USAGE_DB=unknown
+    PORTAL_PLAN_DB=unknown
+    PORTAL_GUESTS_DB=unknown
+    PORTAL_NEWSLETTER_DB=unknown
+    PORTAL_EDITIONS_DB=unknown
     PORTAL_CHAT_REASON=unknown
     PORTAL_CHAT_BIN=unknown
   fi
@@ -1358,7 +1392,7 @@ portal_ready() {
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
         if [[ "$l" == engine_db=* ]]; then PORTAL_ENGINE_DB="$item"; else PORTAL_RUNS_DB="$item"; fi
         ;;
-      chat_db=* | share_db=* | settings_db=* | usage_db=*)
+      chat_db=* | share_db=* | settings_db=* | usage_db=* | plan_db=* | guests_db=* | newsletter_db=* | editions_db=*)
         # informational: the first word only (`absent`, `ok`, `write_fault`, a db word), anything else is `other`; the alarm is the check's
         item="${l#*=}"
         item="${item%% *}"
@@ -1367,6 +1401,10 @@ portal_ready() {
           chat_db=*) PORTAL_CHAT_DB="$item" ;;
           share_db=*) PORTAL_SHARE_DB="$item" ;;
           settings_db=*) PORTAL_SETTINGS_DB="$item" ;;
+          plan_db=*) PORTAL_PLAN_DB="$item" ;;
+          guests_db=*) PORTAL_GUESTS_DB="$item" ;;
+          newsletter_db=*) PORTAL_NEWSLETTER_DB="$item" ;;
+          editions_db=*) PORTAL_EDITIONS_DB="$item" ;;
           *) PORTAL_USAGE_DB="$item" ;;
         esac
         ;;
@@ -1420,6 +1458,18 @@ deploy_line() {
 # check_fail <token>: one liveness failure (the token is recorded with the run, from a fixed vocabulary).
 check_fail() {
   RUN_REASONS="${RUN_REASONS:+$RUN_REASONS,}$1"
+}
+
+# portal_lost_store <name> <word>: stamp `$APP_DIR/<name>-configured` on `ok`; `absent` with that stamp (a regular
+# non-symlink file) is the reason `<name>-lost`. Any other word leaves the stamp alone.
+portal_lost_store() {
+  local f="$APP_DIR/$1-configured"
+  case "$2" in
+    ok) write_stamp "$f" ;;
+    absent)
+      if [[ -f "$f" && ! -L "$f" ]]; then check_fail "$1-lost"; fi
+      ;;
+  esac
 }
 
 # record_failed_line: fails (and prints `record=failed-recent`) while $APP_DIR/last-record-failed, written by a record_run
@@ -1513,6 +1563,10 @@ mode_check() {
   PORTAL_SHARE_DB=unknown
   PORTAL_SETTINGS_DB=unknown
   PORTAL_USAGE_DB=unknown
+  PORTAL_PLAN_DB=unknown
+  PORTAL_GUESTS_DB=unknown
+  PORTAL_NEWSLETTER_DB=unknown
+  PORTAL_EDITIONS_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   resolve_tag
@@ -1573,6 +1627,15 @@ mode_check() {
   case "$PORTAL_SHARE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail share-db ;; esac
   case "$PORTAL_SETTINGS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail settings-db ;; esac
   case "$PORTAL_USAGE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail usage-db ;; esac
+  case "$PORTAL_PLAN_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail plan-db ;; esac
+  case "$PORTAL_GUESTS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail guests-db ;; esac
+  case "$PORTAL_NEWSLETTER_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail newsletter-db ;; esac
+  case "$PORTAL_EDITIONS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail editions-db ;; esac
+  # Lost stores (audit-m3-fixes OB-359): `ok` stamps a store that must exist once seen; `absent` after the stamp is the
+  # store gone. Only guests and newsletter (created by the first write, so a bare `absent` is normal before it);
+  # `unknown` never alarms and never touches a stamp.
+  portal_lost_store guests "$PORTAL_GUESTS_DB"
+  portal_lost_store newsletter "$PORTAL_NEWSLETTER_DB"
   # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
   if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed

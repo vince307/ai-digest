@@ -33,11 +33,14 @@ export interface NewsletterDeps {
   transport?: MailTransport;
   /** Test seam: replaces `openNewsletterWriter`. */
   openWriter?: (env: Env) => Db;
-  /** Called with the store fault a sign-up swallowed into `unavailable`, so the route can journal its name and code. */
+  /** Called with every store fault an operation swallowed into `unavailable`, `busy` or `failed`, so the door can journal its name and code. */
   onFault?: (error: unknown) => void;
+  /** Called with why a token or remove operation answered without a store: no root (`failed`) or no file (the absent value). */
+  onReason?: (reason: "no_root" | "no_store") => void;
 }
 
-export type SendResult = { ok: true } | { ok: false; smtp?: string; rejected?: boolean };
+export type SmtpStage = "mail" | "rcpt" | "data" | "auth" | "conn" | "other";
+export type SendResult = { ok: true } | { ok: false; smtp?: string; rejected?: boolean; stage?: SmtpStage; error?: unknown };
 export interface SignupOutcome {
   answer: "accepted" | "capped" | "unavailable" | "invalid";
   /** Present only when a mail is due; the route runs it after the answer. */
@@ -67,6 +70,22 @@ const fileExists = (env: Env) => {
   return path !== null && existsSync(path);
 };
 const writer = (env: Env, deps: NewsletterDeps) => (deps.openWriter ?? openNewsletterWriter)(env);
+
+const commandOf = (e: unknown) => {
+  const c = (e as { command?: unknown } | null)?.command;
+  return typeof c === "string" ? c : undefined;
+};
+function stageOf(e: unknown): SmtpStage {
+  const code = (e as { code?: unknown } | null)?.code;
+  const c = typeof code === "string" ? code : "";
+  const command = commandOf(e) ?? "";
+  if (c === "EAUTH" || command.startsWith("AUTH")) return "auth";
+  if (command === "MAIL FROM") return "mail";
+  if (command === "RCPT TO") return "rcpt";
+  if (command === "DATA") return "data";
+  if (/^(ECONN|ESOCKET|ETIMEDOUT|ETLS|EDNS)/.test(c)) return "conn";
+  return "other";
+}
 
 /**
  * Records one sign-up and returns the answer for the route. Order: address shape, configuration (before any store
@@ -100,7 +119,10 @@ export async function signup(env: Env, input: { address: unknown }, deps: Newsle
       return { ok: true };
     } catch (e) {
       const code = smtpCode(e);
-      return { ok: false, ...(code === undefined ? {} : { smtp: String(code) }), ...(code !== undefined && code >= 550 && code <= 554 ? { rejected: true } : {}) };
+      const smtp = code === undefined ? {} : { smtp: String(code) };
+      // Only a recipient refusal is the visitor's problem; a sender, DATA, auth or connection fault is ours (OB-383).
+      if (commandOf(e) === "RCPT TO" && code !== undefined && code >= 550 && code <= 554) return { ok: false, ...smtp, rejected: true };
+      return { ok: false, ...smtp, stage: stageOf(e), error: e };
     } finally {
       try {
         owned?.close?.();
@@ -113,10 +135,21 @@ export async function signup(env: Env, input: { address: unknown }, deps: Newsle
 }
 
 function withWriter<T>(env: Env, deps: NewsletterDeps, absent: T, run: (db: Db, now: Date) => T): T | "busy" | "failed" {
-  if (!fileExists(env) && deps.openWriter === undefined) return absent;
+  if (deps.openWriter === undefined) {
+    const path = newsletterDbPath(env);
+    if (path === null) {
+      deps.onReason?.("no_root");
+      return "failed";
+    }
+    if (!existsSync(path)) {
+      deps.onReason?.("no_store");
+      return absent;
+    }
+  }
   try {
     return run(writer(env, deps), nowOf(deps));
   } catch (e) {
+    deps.onFault?.(e);
     return isBusy(e) ? "busy" : "failed";
   }
 }

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { describeError } from "../fatal";
 import { scrubUserinfo } from "../transcripts/types";
 import { summarySchema, type Summary } from "./schema";
-import { planReadingsOf, type PlanRecorder } from "../usage/plan";
+import { parsePlanEvent, type PlanRecorder } from "../usage/plan";
 import { usageOfResult, type CallOutcome, type CallUsage, type UsageRecorder } from "../usage/extract";
 
 export const SUMMARY_MODEL = "claude-sonnet-5-5";
@@ -105,8 +105,8 @@ export function createAgentSummariser(deps: { query: typeof query; prompt: { tex
           model = m.model;
         } else if (m.type === "rate_limit_event") {
           try {
-            const readings = planReadingsOf(m.rate_limit_info);
-            if (readings.length > 0) onPlan?.(readings);
+            const { readings, unparsed } = parsePlanEvent(m.rate_limit_info);
+            if (readings.length > 0 || unparsed > 0) onPlan?.(readings, { unparsed });
           } catch {
             // a recorder fault never changes an outcome
           }

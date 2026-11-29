@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PLAN_STALE_MS, classifyPlanReading, planReadingsOf } from "./plan";
+import { PLAN_STALE_MS, classifyPlanReading, parsePlanEvent, planReadingsOf } from "./plan";
 
 const fixture = JSON.parse(readFileSync(join(__dirname, "recordings", "rate-limit-event.json"), "utf8")) as { rate_limit_info: unknown };
 const win = (utilization: unknown, resetsAt: unknown) => ({ utilization, resetsAt, status: "allowed" });
@@ -47,6 +47,37 @@ describe("planReadingsOf", () => {
 
   it("answers an empty list for null, a string, an array or a number", () => {
     for (const bad of [null, undefined, "x", [], 3, { unifiedWindows: "x" }]) expect(planReadingsOf(bad)).toEqual([]);
+  });
+});
+
+describe("parsePlanEvent", () => {
+  it("counts nothing unparsed for a valid event or a different window type", () => {
+    expect(parsePlanEvent(fixture.rate_limit_info).unparsed).toBe(0);
+    expect(parsePlanEvent({ unifiedWindows: { seven_day_opus: win(0.4, 1795000000) } })).toEqual({ readings: [], unparsed: 0 });
+    expect(parsePlanEvent({ rateLimitType: "overage", status: "allowed" })).toEqual({ readings: [], unparsed: 0 });
+  });
+
+  it("counts an unknown shape as one unparsed event", () => {
+    for (const bad of [null, "x", [], 3, { unifiedWindows: "x" }, {}, { rateLimitType: "five_hour", status: "rejected", resetsAt: 1795000000 }]) {
+      expect(parsePlanEvent(bad)).toEqual({ readings: [], unparsed: 1 });
+    }
+  });
+
+  it("counts a window with an invalid date or a utilization above 1.5 as unparsed and keeps the others", () => {
+    const r = parsePlanEvent({ unifiedWindows: { five_hour: win(0.2, 1e18), seven_day: win(0.3, 1795400000) } });
+    expect(r.readings).toHaveLength(1);
+    expect(r.readings[0]?.window).toBe("seven_day");
+    expect(r.unparsed).toBe(1);
+    const t = parsePlanEvent({ unifiedWindows: { five_hour: win(2.0, 1795000000), seven_day: win(1.5, 1795400000) } });
+    expect(t.readings.map((x) => x.window)).toEqual(["seven_day"]);
+    expect(t.unparsed).toBe(1);
+  });
+
+  it("never yields a reading that cannot be written as an ISO date", () => {
+    for (const reset of [1e18, 8.7e15, -1e18]) {
+      for (const x of parsePlanEvent({ unifiedWindows: { five_hour: win(0.2, reset) } }).readings) expect(() => x.resetsAt.toISOString()).not.toThrow();
+    }
+    expect(parsePlanEvent({ rateLimitType: "five_hour", utilization: 2, resetsAt: 1795000000 })).toEqual({ readings: [], unparsed: 1 });
   });
 });
 

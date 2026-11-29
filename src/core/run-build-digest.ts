@@ -5,9 +5,10 @@ import { createDigestStore, heldTotal } from "./db/digests";
 import { createSourceHealthStore } from "./db/source-health";
 import { createEditionStore, closeEditionsDbs, openEditionsWriter, type EditionRow } from "./db/editions";
 import { isoWeek } from "./digest/week";
-import { type Slot, editionFor, editionSendState, hasTuesday, legacyState, membership, missingEditionState } from "./digest/edition";
+import { type Slot, editionFor, editionSendState, hasTuesday, legacyState, membership, missingEditionState, orphanedEditions } from "./digest/edition";
 import { renderDigest } from "./digest/render";
 import { scrubUserinfo } from "./transcripts/types";
+import { digestFiles } from "./digest/files";
 import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 import { channelLabels } from "./summarise/input";
@@ -38,12 +39,12 @@ export function defaultRunBuildDigestDeps(root: string): RunBuildDigestDeps {
 
 const USAGE = "usage: build-digest [--tuesday]";
 
-type Closed = { closed: true; line: string };
+type Closed = { closed: true; line: string; orphaned: number };
 
 /**
  * Builds the caller's edition: the Friday edition with no argument, on any weekday, the Tuesday edition with `--tuesday`
  * (the slot is never derived from the weekday). The week row and the cumulative week file stay as the previous image
- * reads them. Exit codes: 0 file written and nothing skipped, 1 file written but an item was skipped, 2 nothing written.
+ * reads them. Exit codes: 0 file written and nothing skipped (or a closed edition), 1 file written but an item was skipped, or a sent week whose Tuesday edition rows are gone (`by=week orphaned=<n>`), 2 nothing written.
  */
 export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number {
   if (args.length > 1 || (args.length === 1 && args[0] !== "--tuesday")) {
@@ -81,11 +82,14 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
           : legacyState(weekRow);
       if (state === "sent" || state === "uncertain") {
         const startedAt = own?.sendStartedAt ?? weekRow?.sendStartedAt ?? "-";
+        // A lost editions.db after a Tuesday edition: the week row alone says sent, the Tuesday file says otherwise.
+        const orphaned = state === "sent" ? orphanedEditions(week.label, weekEds, digestFiles(deps.root)) : 0;
         return {
           closed: true as const,
+          orphaned,
           line:
             state === "sent"
-              ? `build-digest: ${tag} already sent; nothing added`
+              ? `build-digest: ${tag} already sent; nothing added${orphaned > 0 ? ` by=week orphaned=${orphaned}` : ""}`
               : `build-digest: ${tag} send started at ${startedAt} not confirmed; nothing added (run send to check)`,
         } satisfies Closed;
       }
@@ -103,7 +107,10 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       for (const it of eligible.ready) attributions[it.id] ??= ed.label;
       const mine = new Set(membership(weekEntries.map((e) => e.id), attributions, allEds)[ed.label] ?? []);
       const entries = weekEntries.filter((e) => mine.has(e.id));
-      const since = editions.previousBuiltAt(ed.label) ?? store.previousBuiltAt(week.label);
+      // The later of the two: a week the previous image rebuilt after its edition row was written is the newer date.
+      const prevEdition = editions.previousBuiltAt(ed.label);
+      const prevWeek = store.previousBuiltAt(week.label);
+      const since = prevEdition !== null && prevWeek !== null ? (prevEdition > prevWeek ? prevEdition : prevWeek) : (prevEdition ?? prevWeek);
       const sources = createSourceHealthStore(db).failing(since);
       const model = hasTuesday(allEds) ? { slot, since: since === null ? null : new Date(since) } : undefined;
       const rendered = renderDigest({ week: week.week, buildDate: now, entries, labels, sources, ...(model ? { edition: model } : {}) });
@@ -118,7 +125,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     const built = build.immediate();
     if (built.closed) {
       deps.out(built.line);
-      return 0;
+      return built.orphaned > 0 ? 1 : 0;
     }
     const { eligible, entries, counts, sources, unreadableIds } = built;
 

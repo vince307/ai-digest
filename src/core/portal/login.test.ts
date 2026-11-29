@@ -7,6 +7,7 @@ import Database from "better-sqlite3";
 import {
   closeGuestsDbs,
   consumeGuestToken,
+  hasGuestsHandle,
   GUEST_SESSION_DAYS,
   guestsDbPath,
   insertGuest,
@@ -445,6 +446,11 @@ describe("one portal.db handle per process (follow-up 6)", () => {
 // ---- guest login (guest-access phase 3) ----
 
 const GUEST = "zzguest-a@reader.invalid";
+/** Deps whose owner-store opener counts its calls: a kept portal handle opens once. */
+function countingDeps(): { deps: LoginDeps; opens: () => number } {
+  let n = 0;
+  return { deps: { ...deps(), openPortalDb: (e) => (n++, openPortalDb(e)) }, opens: () => n };
+}
 const lineWords = (lines: string[], prefix: string) => lines.filter((l) => l.startsWith(prefix));
 const allLines = () => [...out, ...err];
 
@@ -573,10 +579,17 @@ describe("requestLinkForAddress", () => {
     const raw = new Database(guestsDbPath(env)!);
     raw.exec("DROP TABLE guest_link_requests");
     raw.close();
-    expect((await requestLinkForAddress(env, { address: GUEST }, deps())).result).toBe("failed");
-    expect(err.join("\n")).toContain("portal: login_link db error | SqliteError SQLITE_ERROR");
+    const probe = countingDeps();
+    expect(hasSession(env, "nope", probe.deps)).toBe(false);
+    openGuestsWriter(env);
+    expect((await requestLinkForAddress(env, { address: GUEST }, probe.deps)).result).toBe("failed");
+    expect(err.join("\n")).toContain("portal: guests_db=error op=link | SqliteError SQLITE_ERROR");
+    expect(err.join("\n")).not.toContain("portal: login_link db error");
     expect(s.raws).toHaveLength(0);
     expect(allLines().join("\n")).not.toContain("@");
+    expect(hasGuestsHandle(env)).toBe(false);
+    hasSession(env, "nope", probe.deps);
+    expect(probe.opens()).toBe(1);
   });
 
   it("no captured line of any address path contains an address, a token or the link", async () => {
@@ -622,6 +635,39 @@ describe("confirmLoginLink by store and role", () => {
     activeGuest(env);
     expect(confirmLoginLink(env, "nope", deps())).toEqual({ ok: false, reason: "invalid" });
     expect(lineWords(out, "portal: login_confirm")).toEqual(["portal: login_confirm result=invalid", "portal: login_confirm result=invalid"]);
+  });
+
+  it("a guest-store fault in confirm is guests_db=error op=confirm; the owner handle stays, the guests handle goes", () => {
+    const env = envFor(1);
+    seedGuest(env);
+    const probe = countingDeps();
+    expect(hasSession(env, "nope", probe.deps)).toBe(false);
+    closeGuestsDbs();
+    const raw = new Database(guestsDbPath(env)!);
+    raw.exec("DROP TABLE guest_tokens");
+    raw.close();
+    openGuestsWriter(env);
+    expect(confirmLoginLink(env, "some-token", probe.deps)).toEqual({ ok: false, reason: "busy" });
+    expect(err.join("\n")).toContain("portal: guests_db=error op=confirm | SqliteError SQLITE_ERROR");
+    expect(err.join("\n")).not.toContain("portal: login_confirm db error");
+    expect(lineWords(out, "portal: login_confirm")).toEqual(["portal: login_confirm result=unavailable"]);
+    expect(hasGuestsHandle(env)).toBe(false);
+    hasSession(env, "nope", probe.deps);
+    expect(probe.opens()).toBe(1);
+  });
+
+  it("an owner-store fault inside confirm keeps the owner words and drops the owner handle", () => {
+    const env = envFor(1);
+    seedGuest(env);
+    sabotage(env, "login_tokens");
+    openGuestsWriter(env);
+    const probe = countingDeps();
+    expect(confirmLoginLink(env, "some-token", probe.deps)).toEqual({ ok: false, reason: "busy" });
+    expect(err.join("\n")).toContain("portal: login_confirm db error | SqliteError SQLITE_ERROR");
+    expect(err.join("\n")).not.toContain("guests_db=error");
+    expect(hasGuestsHandle(env)).toBe(true);
+    hasSession(env, "nope", probe.deps);
+    expect(probe.opens()).toBe(2);
   });
 
   it("the owner store is tried first: an owner token never touches the guest store", async () => {
@@ -696,8 +742,31 @@ describe("sessionRole and endGuestSession", () => {
     raw.exec("DROP TABLE guest_sessions");
     raw.close();
     expect(sessionRole(env, { guest: t.guest }, deps())).toBeNull();
-    expect(err.join("\n")).toContain("portal: session_check db error | SqliteError SQLITE_ERROR");
+    expect(err.join("\n")).toContain("portal: guests_db=error op=session | SqliteError SQLITE_ERROR");
+    expect(err.join("\n")).not.toContain("portal: session_check db error");
+    expect(hasGuestsHandle(env)).toBe(false);
     sabotage(env, "sessions");
     expect(sessionRole(env, { owner: t.owner }, deps())).toBeNull();
+    expect(err.join("\n")).toContain("portal: session_check db error | SqliteError SQLITE_ERROR");
+  });
+
+  it("a guest logout fault is guests_db=error op=logout and keeps the owner handle", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    const t = await sessions(env, s);
+    const probe = countingDeps();
+    expect(hasSession(env, t.owner, probe.deps)).toBe(true);
+    closeGuestsDbs();
+    const raw = new Database(guestsDbPath(env)!);
+    raw.exec("DROP TABLE guest_sessions");
+    raw.close();
+    openGuestsWriter(env);
+    endGuestSession(env, t.guest, probe.deps);
+    expect(err.join("\n")).toContain("portal: guests_db=error op=logout | SqliteError SQLITE_ERROR");
+    expect(err.join("\n")).not.toContain("portal: logout db error");
+    expect(hasGuestsHandle(env)).toBe(false);
+    expect(hasSession(env, t.owner, probe.deps)).toBe(true);
+    // the owner handle opened by `sessions` was kept: no reopen through the counting opener
+    expect(probe.opens()).toBe(0);
   });
 });

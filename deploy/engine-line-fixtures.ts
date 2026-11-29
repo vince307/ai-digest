@@ -97,10 +97,42 @@ export const PORTAL_ERROR_EREs = {
   capped: "^portal: client_error=capped caller=owner( |$)",
   requestAnon: "^portal: request_error .*caller=anon( |$)",
   fault:
-    "^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=error|newsletter_signup=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)",
+    "^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=(error|unavailable)|newsletter_signup=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io|newsletter_admin=remove result=failed|guest_admin=[a-z]+ result=failed|source_(add|remove) result=failed|login_link send failed)( |$)",
+  // a failed unsubscribe (a visitor's right of removal not honoured): its own count and threshold, on top of `fault` (OB-345)
+  doorFailed: "^portal: newsletter_unsubscribe=failed( |$)",
   refusedOwner: "^portal: client_error=refused .*caller=owner( |$)",
   restart: "^portal: stopped exit=[0-9]+ ",
   oom: "^portal: stopped .*oom=true( |$)",
   start: "^portal: start tag=",
   droppedOwner: "^portal: client_error=dropped caller=owner dropped=[0-9]+",
 } as const;
+
+/**
+ * The Friday/Tuesday reasons that name a send or build outcome (`friday_alerts` and `mode_friday`), spelled as the
+ * script spells them. Every tag accepts ` edition=<label>` right after `week=<w>` and the previous image's tag without it.
+ */
+export const FRIDAY_OUTCOME_EREs = {
+  sendNotBuilt: "^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? (not built|has no edition row)",
+  sendError: "^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? (cannot start the send|error:)",
+  editionUncertain: "^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? uncertain:",
+  orphaned: "^(build-digest|send): week=[0-9]{4}-W[0-9]{2}.* by=week orphaned=[1-9]",
+};
+
+/** One line per reason, from the current image (edition tag) and the previous one (no tag; absent for orphaned). */
+export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: string }> = {
+  "send-not-built": {
+    current: "send: week=2026-W47 edition=2026-W47-5 not built; run build-digest first",
+    previous: "send: week=2026-W47 not built; run build-digest first",
+  },
+  "send-error": {
+    current: "send: week=2026-W47 edition=2026-W47-5 error: SqliteError SQLITE_BUSY",
+    previous: "send: week=2026-W47 cannot start the send: SqliteError SQLITE_BUSY",
+  },
+  "edition-uncertain": {
+    current: "send: week=2026-W46 edition=2026-W46-5 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send 2026-W46-5",
+    previous: "send: week=2026-W46 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send 2026-W46",
+  },
+  "edition-orphaned": {
+    current: "send: week=2026-W47 edition=2026-W47-5 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1",
+  },
+};

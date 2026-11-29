@@ -60,8 +60,17 @@ export const tokensWord = (n: number | null): string => (n === null ? "" : ` tok
  */
 export function bindPlan(env: Env, source: "chat" | "share" | "preview", deps: { now: () => Date; log?: LogDeps; record?: typeof recordPlanReadings }): { onPlan: PlanRecorder } {
   let logged = false;
+  let loggedUnparsed = false;
   return {
-    onPlan: (readings) => {
+    onPlan: (readings, note) => {
+      if (readings.length === 0) {
+        // An event that yielded no reading: one informational line per binding, nothing written.
+        if ((note?.unparsed ?? 0) > 0 && !loggedUnparsed) {
+          loggedUnparsed = true;
+          portalLog("plan_db=unparsed", { detail: `source=${source}`, dedup: false }, deps.log);
+        }
+        return;
+      }
       try {
         (deps.record ?? recordPlanReadings)(env, readings, source, deps.now());
       } catch (e) {

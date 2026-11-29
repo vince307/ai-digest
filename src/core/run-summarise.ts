@@ -120,7 +120,12 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
     const recordPlan = deps.recordPlan ?? recordPlanReadings;
     let planRows = 0;
     let planFailed = false;
-    const planFor = (source: "summarise" | "summarise_post"): PlanRecorder => (readings) => {
+    let planEvents = 0;
+    let planUnparsed = 0;
+    const planFor = (source: "summarise" | "summarise_post"): PlanRecorder => (readings, note) => {
+      planEvents += 1;
+      planUnparsed += note?.unparsed ?? 0;
+      if (readings.length === 0) return;
       try {
         planRows += recordPlan({ AI_DIGEST_ROOT: deps.root }, readings, source, deps.now());
       } catch {
@@ -128,7 +133,7 @@ export async function runSummarise(deps: RunSummariseDeps, args: string[]): Prom
       }
     };
     const usageWords = () =>
-      ` tokens=${usageMeasured ? usageTokens : "-"} cost_usd=${usageMeasured ? usageCost.toFixed(4) : "-"} usage=${usageFailed ? "record_failed" : "ok"} plan=${planFailed ? "record_failed" : planRows}`;
+      ` tokens=${usageMeasured ? usageTokens : "-"} cost_usd=${usageMeasured ? usageCost.toFixed(4) : "-"} usage=${usageFailed ? "record_failed" : "ok"} plan=${planFailed ? "record_failed" : planRows} plan_events=${planEvents} plan_unparsed=${planUnparsed}`;
     const isItemFailure = (o: { auth: boolean; limit: boolean; environment: boolean }) => !o.auth && !o.limit && !o.environment;
     const klass = (o: { auth: boolean; limit: boolean; environment: boolean }) =>
       o.auth || o.limit ? "" : o.environment ? " class=environment" : " class=item";

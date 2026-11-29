@@ -72,7 +72,7 @@ export function withEditionsRead<T>(env: Env, fn: (db: Db) => T): EditionsRead<T
   if (!existsSync(path)) return { ok: false, state: "none" };
   const handle = readOnlyHandle(path, editionsMigrationsDir, { env });
   if (!handle.ok) return { ok: false, state: handle.state };
-  const pass = withReadPass(handle, fn);
+  const pass = withReadPass(handle, fn, { head: "editions_db=error" });
   return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state };
 }
 

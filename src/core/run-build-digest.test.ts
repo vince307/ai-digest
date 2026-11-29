@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import Database from "better-sqlite3";
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./db/items";
 import { openDatabase, type Db } from "./db/open";
 import { createSourceHealthStore, type SourceCheck } from "./db/source-health";
-import { openEditionsWriter } from "./db/editions";
+import { closeEditionsDbs, createEditionStore, openEditionsWriter } from "./db/editions";
 import { faultyDb } from "./test-fault-db";
 import { createSummaryStore } from "./db/summaries";
 import { createTranscriptStore } from "./db/transcripts";
@@ -710,6 +710,40 @@ describe("editions", () => {
     const r = build(W46);
     expect(r.out[0]).toContain("added=0 listed=1 ");
     expect(read("2026-W46-5")).toContain("Film 1");
+  });
+});
+
+describe("editions: orphaned week and span (audit-m3-fixes p6)", () => {
+  const sentWeekRow = () =>
+    withDb((db) => db.prepare("INSERT INTO digests (week, path, created_at, built_at, sent_at, send_started_at) VALUES ('2026-W46','digest/2026-W46.md','2026-11-10T06:00:00Z','2026-11-10T06:00:00Z','2026-11-10T07:00:05Z','2026-11-10T07:00:00Z')").run());
+
+  it("a sent week whose Tuesday file survives without edition rows says by=week orphaned=1 and exits 1", () => {
+    ready(1);
+    mkdirSync(join(dir, "digest"), { recursive: true });
+    writeFileSync(digestFile("2026-W46-2"), "# tuesday\n");
+    sentWeekRow();
+    const r = build(SAT);
+    expect(r.out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added by=week orphaned=1"]);
+    expect(r.code).toBe(1);
+  });
+
+  it("a legacy sent week with only the week file keeps today's line and exit 0", () => {
+    ready(1);
+    sentWeekRow();
+    const r = build(SAT);
+    expect(r.out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added"]);
+    expect(r.code).toBe(0);
+  });
+
+  it("the span starts at the later of the previous edition and the previous week's digest (#10)", () => {
+    // The previous image rebuilt W45 after its edition was recorded: the digest row is the later date.
+    const eds = createEditionStore(openEditionsWriter(dir));
+    eds.recordBuild("2026-W45-5", "digest/2026-W45-5.md", [], new Date("2026-11-06T05:00:00Z"));
+    closeEditionsDbs();
+    withDb((db) => db.prepare("INSERT INTO digests (week, path, created_at, built_at) VALUES ('2026-W45','digest/2026-W45.md','2026-11-08T00:00:00Z','2026-11-08T00:00:00Z')").run());
+    ready(1);
+    build(TUE, {}, ["--tuesday"]);
+    expect(read("2026-W46-2")).toContain("tydzień 46 · wtorek (8–10 listopada 2026)");
   });
 });
 

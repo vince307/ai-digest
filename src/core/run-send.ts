@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { openDatabase, type Db } from "./db/open";
 import { createDigestStore, createWeekMirror } from "./db/digests";
 import { closeEditionsDbs, createEditionStore, editionsDbPath, openEditionsWriter, type EditionStore } from "./db/editions";
-import { EDITION_LABEL, editionSendState, hasTuesday, missingEditionState, parseEdition, type Slot } from "./digest/edition";
+import { EDITION_LABEL, editionSendState, hasTuesday, missingEditionState, orphanedEditions, parseEdition, type Slot } from "./digest/edition";
 import { isoWeek } from "./digest/week";
+import { digestFiles } from "./digest/files";
 import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
 import { composeDigestMail } from "./mail/compose";
@@ -145,7 +146,10 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
           .unsentOlder(week)
           .filter((o) => !weekHasEditions(o.week))
           .map((o) => ({ label: o.week, target: { week: o.week } })),
-        ...(editions?.unsentBefore(currentEdition) ?? []).map((l) => ({ label: l, target: { week: l.slice(0, 8), edition: l } })),
+        ...(editions?.unsentBefore(currentEdition) ?? [])
+          // An edition another image sent by the week row is not listed again.
+          .filter((l) => !sentByTheWeekRow(store, editions!, l))
+          .map((l) => ({ label: l, target: { week: l.slice(0, 8), edition: l } })),
       ].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
       for (const o of older) {
         const r = await sendTarget(o.target, "auto", true);
@@ -200,6 +204,15 @@ interface Begun {
   markSent: (at: Date) => void;
 }
 
+/** Whether the week row says this unsent edition was sent (by another image after it was built). */
+function sentByTheWeekRow(store: ReturnType<typeof createDigestStore>, editions: EditionStore, label: string): boolean {
+  const parsed = parseEdition(label);
+  if (!parsed) return false;
+  const weekEds = editions.editionsOfWeek(parsed.week);
+  const ed = weekEds.find((e) => e.label === label);
+  return ed !== undefined && editionSendState(ed, store.digest(parsed.week), weekEds) === "sent";
+}
+
 /** `stop` means a send failed or may have gone out: later ones must not follow it. */
 async function sendOne(ctx: SendCtx, target: Target, mode: "auto" | "explicit", older = false): Promise<{ code: number; stop: boolean }> {
   const { deps, db, store, editions, config, list, redact, now } = ctx;
@@ -236,7 +249,13 @@ async function sendOne(ctx: SendCtx, target: Target, mode: "auto" | "explicit", 
   const refuse = (v: View): { line: string; code: number } | undefined => {
     if (v.kind === "by_week") return { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent`, code: 0 };
     if (v.kind !== "row") return undefined;
-    if (v.state === "sent") return { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent`, code: 0 };
+    if (v.state === "sent") {
+      // A week-keyed target with a surviving Tuesday file and no edition rows: editions.db was lost after a Tuesday send.
+      const orphaned = target.edition === undefined ? orphanedEditions(week, editions?.editionsOfWeek(week) ?? [], digestFiles(deps.root)) : 0;
+      return orphaned > 0
+        ? { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent by=week orphaned=${orphaned}`, code: 1 }
+        : { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent`, code: 0 };
+    }
     if (v.state === "uncertain") {
       return { line: `send: ${tag} uncertain: a send started at ${v.sendStartedAt} was not confirmed; check the inbox, then run send ${name}`, code: 1 };
     }
