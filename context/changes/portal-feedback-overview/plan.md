@@ -573,11 +573,11 @@ None: client state and a server view only; rollback to the previous image is a p
 
 #### Automated
 
-- [ ] 4.1 team-summary-share, guest-access, portal-sources, manual-run and action-skew specs green
-- [ ] 4.2 Touched leaves' unit tests and the client import scans green
-- [ ] 4.3 Seam sweep greps: one message timer, no SourceList or „wszystkie OK”, every rule site uses useActionMessage
-- [ ] 4.4 Deliberate break (InviteForm ok inline) red then restored, meta-check recorded
-- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 0
+- [x] 4.1 team-summary-share, guest-access, portal-sources, manual-run and action-skew specs green — e1cc938
+- [x] 4.2 Touched leaves' unit tests and the client import scans green — e1cc938
+- [x] 4.3 Seam sweep greps: one message timer, no SourceList or „wszystkie OK”, every rule site uses useActionMessage — e1cc938
+- [x] 4.4 Deliberate break (InviteForm ok inline) red then restored, meta-check recorded — e1cc938
+- [x] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 0 — e1cc938
 
 #### Manual
 
