@@ -1,12 +1,14 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { groupDigits } from "@/lib/group-digits";
 import { guardAction } from "@/lib/guard-action";
 import { resetPromptAction, savePromptAction } from "./actions";
 import { settingsFail } from "./fail";
+import { settled, settledFail } from "./settle";
 import { FormMessage } from "./form-message";
 import { PreviewPane } from "./preview-pane";
 import type { PromptView, SettingsFormState } from "./types";
@@ -26,14 +28,18 @@ export function PromptEditor({ view }: { view: PromptView }) {
     setText(view.text);
   }
   const dirty = text !== view.text;
-  const [saveState, saveAction, saving] = useActionState<SettingsFormState, FormData>(
-    guardAction(savePromptAction, settingsFail),
+  const saveMsg = useActionMessage("settings:prompt-save");
+  const resetMsg = useActionMessage("settings:prompt-reset");
+  const [, saveAction, saving] = useActionState<SettingsFormState, FormData>(
+    guardAction(settled(saveMsg, savePromptAction), settledFail(saveMsg, settingsFail)),
     null,
   );
-  const [resetState, resetAction] = useActionState<SettingsFormState, FormData>(
-    guardAction(resetPromptAction, settingsFail),
+  const [, resetAction, resetting] = useActionState<SettingsFormState, FormData>(
+    guardAction(settled(resetMsg, resetPromptAction), settledFail(resetMsg, settingsFail)),
     null,
   );
+  useRestoreFocus(saveMsg, saving);
+  useRestoreFocus(resetMsg, resetting);
   const [askReset, setAskReset] = useState(false);
   // „Przywróć domyślny” takes the focus back when it mounts again after „Anuluj”.
   const refocusReset = useRef(false);
@@ -43,7 +49,7 @@ export function PromptEditor({ view }: { view: PromptView }) {
   const fieldId = `prompt-editor-${kind}`;
   return (
     <div className="space-y-4">
-      <form action={saveAction} className="space-y-3">
+      <form action={saveAction} onSubmit={saveMsg.start} className="space-y-3">
         <input type="hidden" name="kind" value={kind} />
         <div>
           <label
@@ -128,11 +134,18 @@ export function PromptEditor({ view }: { view: PromptView }) {
             </span>
           )}
         </div>
-        <FormMessage state={saveState} className="text-small" />
+        <FormMessage state={saveMsg.inline} className="text-small" />
       </form>
-      <form id={`${fieldId}-reset`} action={resetAction} onSubmit={() => setAskReset(false)}>
+      <form
+        id={`${fieldId}-reset`}
+        action={resetAction}
+        onSubmit={() => {
+          resetMsg.start();
+          setAskReset(false);
+        }}
+      >
         <input type="hidden" name="kind" value={kind} />
-        <FormMessage state={resetState} className="text-small" />
+        <FormMessage state={resetMsg.inline} className="text-small" />
       </form>
       {/* items-start: an open block grows alone, its closed neighbour keeps its own height. */}
       <div className="grid items-start gap-5 nav:grid-cols-2">

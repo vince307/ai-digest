@@ -12,7 +12,7 @@ import type { UsageStatus } from "../../core/status/usage";
 import type { WireStatus } from "./manual-copy";
 import { QueueSentences } from "./queue-sentences";
 import { RunSummary } from "./run-summary";
-import { SourceList } from "./source-list";
+import { ProblemSources } from "./problem-sources";
 import { UsageCard } from "./usage-card";
 import { MetricStrip } from "./metric-strip";
 import { WatchFeature } from "./watch-feature";
@@ -58,7 +58,7 @@ function SourcesTile({ engine }: { engine: EngineStatusResult }) {
     bad === 0 && never === 0 ? (
       <>
         <CheckIcon className="size-4 shrink-0 text-success" />
-        wszystkie OK
+        Wszystkie działają poprawnie
       </>
     ) : bad === 0 ? (
       <>
@@ -129,19 +129,21 @@ export function DashboardView({
           <SourcesTile engine={engine} />
         </MetricStrip>
       </div>
-      <div className="mt-4 grid items-start gap-4 nav:grid-cols-2">
+      <div className="mt-4 grid gap-4 nav:grid-cols-2">
         <RunSummary runs={runs} scheduled={scheduled} />
         {engine.state === "ok" ? (
-          <div className="grid gap-4">
-            <QueueSentences status={engine} />
-            <SourceList sources={engine.sources} />
-          </div>
+          <QueueSentences status={engine} />
         ) : (
           <Card>
             <EngineState kind={engine.state} />
           </Card>
         )}
       </div>
+      {engine.state === "ok" && (
+        <div className="mt-4">
+          <ProblemSources sources={engine.sources} />
+        </div>
+      )}
       <div className="mt-4">
         {/* DESIGN-GAP: production-only panel, the package has no Signal layout for it; the kit's Dashboard sketch has the buttons and the log; the heading and the build helper copy are chosen here (change.md DESIGN-GAP 4 and 6). */}
         <Card title="Ręczny przebieg">{manualRun}</Card>

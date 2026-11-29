@@ -1,21 +1,25 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { guardAction } from "@/lib/guard-action";
 import { saveFiltersAction } from "./actions";
 import { settingsFail } from "./fail";
+import { settled, settledFail } from "./settle";
 import { FormFooter, FormMessage } from "./form-message";
 import type { FiltersView, SettingsFormState } from "./types";
 
 // DESIGN-GAP: the kit has no filters control; two number fields with labels above (the kit's form rule) and the
 // dozwolony zakres under each are chosen here (change.md DESIGN-GAP S-07 layout).
 export function FiltersForm({ filters }: { filters: FiltersView }) {
-  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(
-    guardAction(saveFiltersAction, settingsFail),
+  const msg = useActionMessage("settings:filters");
+  const [, formAction, pending] = useActionState<SettingsFormState, FormData>(
+    guardAction(settled(msg, saveFiltersAction), settledFail(msg, settingsFail)),
     null,
   );
+  useRestoreFocus(msg, pending);
   // Controlled, so a refused save keeps what was typed (React resets an uncontrolled form after its action); a saved
   // value from the server replaces the text (the `seen` pattern of the prompt editor).
   const [minText, setMinText] = useState(String(filters.minDurationSec));
@@ -29,7 +33,7 @@ export function FiltersForm({ filters }: { filters: FiltersView }) {
   const [minLo, minHi] = filters.bounds.minDurationSec;
   const [ageLo, ageHi] = filters.bounds.maxAgeDays;
   return (
-    <form action={formAction}>
+    <form action={formAction} onSubmit={msg.start}>
       <div className="grid gap-4 narrow:grid-cols-2">
         <div className="space-y-1">
           <label htmlFor="filter-min-duration" className="text-small font-semibold">
@@ -76,7 +80,7 @@ export function FiltersForm({ filters }: { filters: FiltersView }) {
           </p>
         </div>
       </div>
-      <FormFooter note="Dotyczy kolejnych pobrań materiałów." message={<FormMessage state={state} />}>
+      <FormFooter note="Dotyczy kolejnych pobrań materiałów." message={<FormMessage state={msg.inline} />}>
         <Button type="submit" disabled={pending} className="min-h-11">
           {pending ? "Zapisywanie…" : "Zapisz filtry"}
         </Button>

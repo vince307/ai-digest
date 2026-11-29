@@ -6,6 +6,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test, THUMB_FIXTURE_SVG } from "./support/test";
 import { mailCount, mailsTo, waitForLinkTo } from "./support/mailbox";
+import { toast } from "./support/toast";
 import { SEED_GUEST_ADDRESS, SEED_ITEMS, SEED_UNKNOWN_ADDRESS } from "./support/seed-constants";
 
 const ITEM = SEED_ITEMS.claimedThisYear.id;
@@ -40,7 +41,7 @@ test.describe.serial("guest-access", () => {
     inviteMailsBefore = mailCount();
     await page.getByLabel("Adres gościa").fill(SEED_GUEST_ADDRESS);
     await page.getByRole("button", { name: "Zaproś" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Zaproszenie wysłane." })).toBeVisible();
+    await expect(toast(page)).toHaveText("Zaproszenie wysłane.");
     await expect(guestRow(page)).toContainText("zaproszony");
     inviteLink = await waitForLinkTo(SEED_GUEST_ADDRESS, inviteMailsBefore);
     expect(inviteLink).toContain("/login/verify?token=");
@@ -56,8 +57,10 @@ test.describe.serial("guest-access", () => {
     await expect(guestPage).toHaveURL(/\/items$/);
     await expect(guestPage.getByRole("heading", { level: 1, name: "Materiały" })).toBeVisible();
     const nav = guestPage.getByRole("navigation", { name: "Główna nawigacja" });
-    await expect(nav.getByRole("link")).toHaveCount(1);
+    // The page's Suspense fallback has the same heading and a shell with no nav links (role null): wait for the guest's
+    // link first, then count every nav link but the brand, so the count never reads the fallback.
     await expect(nav.getByRole("link", { name: "Materiały" })).toBeVisible();
+    await expect(nav.getByRole("link").filter({ hasNotText: "AI Digest" })).toHaveCount(1);
     await guestPage.goto(`/items/${ITEM}`);
     await expect(guestPage.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(guestPage.getByRole("heading", { name: "Rozmowa" })).toHaveCount(0);
@@ -107,6 +110,8 @@ test.describe.serial("guest-access", () => {
   test("GA-E5: disabling ends the guest's access at once; re-enable and remove take the row away", async ({ page }) => {
     await page.goto("/guests");
     await guestRow(page).getByRole("button", { name: "Wyłącz" }).click();
+    // The keyed button unmounts when the row re-renders: the toast proves the result was settled before that.
+    await expect(toast(page)).toHaveText("Gość wyłączony.");
     await expect(guestRow(page)).toContainText("wyłączony");
 
     const guestPage = await guest.newPage();
@@ -115,6 +120,7 @@ test.describe.serial("guest-access", () => {
     await guestPage.close();
 
     await guestRow(page).getByRole("button", { name: "Włącz" }).click();
+    await expect(toast(page)).toHaveText("Gość włączony.");
     await expect(guestRow(page)).not.toContainText("wyłączony");
 
     await guestRow(page).getByRole("button", { name: "Usuń" }).click();

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useActionMessage } from "@/components/reading-desk/action-message";
 import { Card, FilterSelect } from "@/components/reading-desk/primitives";
 import { Button } from "@/components/ui/button";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
@@ -58,6 +59,9 @@ function Composer({
   const [dirty, setDirty] = useState(false);
   const [previewHtml, setPreviewHtml] = useState("");
   const [status, setStatus] = useState("");
+  // FR-018: the copy results are the page's messages (success toast, a clipboard failure inline); the autosave and
+  // stream lines stay in `status`, and the send action starts this source too so a previous toast clears.
+  const copyMsg = useActionMessage("share:copy");
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [uncertainNow, setUncertainNow] = useState(false);
@@ -167,6 +171,7 @@ function Composer({
 
   async function send(confirmUncertain: boolean) {
     if (share === null || sending) return;
+    copyMsg.start();
     setSending(true);
     setProblem(null);
     setLostSend(false);
@@ -200,11 +205,13 @@ function Composer({
 
   async function copy(slack: boolean) {
     const text = withSource(markdown, source, language);
+    copyMsg.start();
+    setStatus("");
     try {
       await navigator.clipboard.writeText(slack ? copyForSlack(text) : text);
-      setStatus(slack ? "Skopiowano dla Slacka." : "Skopiowano Markdown.");
+      copyMsg.settle({ tone: "ok", text: slack ? "Skopiowano dla Slacka." : "Skopiowano Markdown." });
     } catch {
-      setStatus("Schowek jest niedostępny. Zaznacz i skopiuj treść edytora.");
+      copyMsg.settle({ tone: "error", text: "Schowek jest niedostępny. Zaznacz i skopiuj treść edytora." });
     }
   }
 
@@ -457,7 +464,7 @@ function Composer({
       )}
 
       <p role="status" aria-live="polite" className="min-h-5 text-small text-text-muted">
-        {status}
+        {status || (copyMsg.inline?.text ?? "")}
       </p>
     </Card>
   );

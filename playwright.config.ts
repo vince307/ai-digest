@@ -46,7 +46,7 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts|guest-access\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts|guest-access\.spec\.ts|portal-feedback\.spec\.ts/,
       dependencies: ["plan-reading"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
@@ -92,6 +92,14 @@ export default defineConfig({
       name: "guests",
       testMatch: /guest-access\.spec\.ts/,
       dependencies: ["manual"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // The action-message rule (portal-feedback-overview): the spec saves /settings forms (filters, pool, model) with their own
+    // current values and runs after `guests`, never beside another signed-in spec. No `webServer` field.
+    {
+      name: "feedback",
+      testMatch: /portal-feedback\.spec\.ts/,
+      dependencies: ["guests"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.

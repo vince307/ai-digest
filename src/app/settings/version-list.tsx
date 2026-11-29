@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { guardAction } from "@/lib/guard-action";
 import { restorePromptAction } from "./actions";
 import { settingsFail } from "./fail";
+import { settled, settledFail } from "./settle";
 import { FormMessage } from "./form-message";
 import type { PromptKindView, SettingsFormState, VersionView } from "./types";
 
@@ -21,10 +23,12 @@ export function VersionList({
   /** The editor holds text that is not saved: a restore would replace it. */
   dirty: boolean;
 }) {
-  const [state, formAction, pending] = useActionState<SettingsFormState, FormData>(
-    guardAction(restorePromptAction, settingsFail),
+  const msg = useActionMessage("settings:restore");
+  const [, formAction, pending] = useActionState<SettingsFormState, FormData>(
+    guardAction(settled(msg, restorePromptAction), settledFail(msg, settingsFail)),
     null,
   );
+  useRestoreFocus(msg, pending);
   const [asking, setAsking] = useState<number | null>(null);
   // The row whose „Przywróć” takes the focus back when it mounts again after „Anuluj”.
   const refocus = useRef<number | null>(null);
@@ -48,7 +52,7 @@ export function VersionList({
             </div>
             {!v.active &&
               (asking === v.id ? (
-                <form action={formAction} className="flex flex-wrap items-center gap-2">
+                <form action={formAction} onSubmit={msg.start} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="kind" value={kind} />
                   <input type="hidden" name="versionId" value={v.id} />
                   <span className="text-small text-text-muted">Niezapisane zmiany w edytorze zostaną zastąpione.</span>
@@ -86,7 +90,7 @@ export function VersionList({
                   Przywróć
                 </Button>
               ) : (
-                <form action={formAction}>
+                <form action={formAction} onSubmit={msg.start}>
                   <input type="hidden" name="kind" value={kind} />
                   <input type="hidden" name="versionId" value={v.id} />
                   <Button type="submit" size="sm" variant="outline" disabled={pending} className="min-h-11">
@@ -97,7 +101,7 @@ export function VersionList({
           </li>
         ))}
       </ul>
-      <FormMessage state={state} />
+      <FormMessage state={msg.inline} />
     </div>
   );
 }

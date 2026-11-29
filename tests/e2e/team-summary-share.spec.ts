@@ -9,6 +9,7 @@ import { clearChatPause } from "./support/chat-state";
 import { mailCount, waitForMailAfter } from "./support/mailbox";
 import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";
 import { isErrorReport } from "./support/reports";
+import { toast } from "./support/toast";
 
 test.describe.configure({ mode: "serial" });
 
@@ -148,7 +149,7 @@ test("team-summary-share: two valid recipients get one mail with the subject, es
 test("team-summary-share: the copy buttons put the Markdown and the Slack text on the clipboard", async ({ page }) => {
   await openShare(page);
   const area = composer(page);
-  const live = area.getByRole("status").filter({ hasNotText: "Przekazano" });
+  const live = toast(page);
   await area.getByRole("button", { name: "Kopiuj Markdown" }).click();
   await expect(live).toHaveText("Skopiowano Markdown.");
   const md = await page.evaluate(() => navigator.clipboard.readText());

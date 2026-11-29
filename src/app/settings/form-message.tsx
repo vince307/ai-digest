@@ -1,26 +1,21 @@
 import type { ComponentProps, ReactNode } from "react";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
-import { formText } from "./copy";
-
-const TONE = { ok: "text-success", warning: "text-warning", error: "text-destructive" } as const;
+import { MESSAGE_TONE, type ActionMessage } from "@/lib/action-message";
 
 /**
- * The status line under a settings form: a live region, empty until an action answered; code `stale` is the refresh prompt. `text` replaces the default
- * sentence of the code (the recipients card names the refused addresses); other props reach the live region.
+ * The status line under a settings form: a live region, empty until an action answered; code `stale` is the refresh prompt. The sentence is the message's own
+ * (settled with the action); other props reach the live region.
  */
 export function FormMessage({
   state,
-  text,
   ...rest
-}: { state: { tone: "ok" | "warning" | "error"; code: string } | null; text?: string } & Omit<
-  ComponentProps<"div">,
-  "role" | "children"
->) {
+}: { state: Pick<ActionMessage, "tone" | "text" | "code"> | null } & Omit<ComponentProps<"div">, "role" | "children">) {
   // A stale action (the portal was deployed under this page) shows the refresh prompt; the form and its draft stay.
+  // `state` is the message rule's inline message: only a refusal or an error reaches it, a success is the page toast.
   if (state?.code === "stale") return <StalePageNotice />;
   return (
     <div role="status" aria-live="polite" className="min-h-5 text-small" {...rest}>
-      {state && <p className={TONE[state.tone]}>{text ?? formText(state.code)}</p>}
+      {state && <p className={MESSAGE_TONE[state.tone]}>{state.text}</p>}
     </div>
   );
 }

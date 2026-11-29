@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { expect, test } from "./support/test";
 import type { Locator, Page } from "@playwright/test";
 import { clearChatPause } from "./support/chat-state";
+import { toast } from "./support/toast";
 import { headers, mailCount, subjectOf, waitForRawMailAfter } from "./support/mailbox";
 import { SEED_ITEMS, SINK_REJECT_ADDRESS } from "./support/seed-constants";
 
@@ -67,7 +68,7 @@ test("settings-filters: saved filters survive a reload, sit in data/sources.yaml
   await expect(minField).toHaveValue("99999");
 
   await saveFilters(page, "240", "21");
-  await expect(card.getByRole("status")).toContainText("Zapisano filtry.");
+  await expect(toast(page)).toContainText("Zapisano filtry.");
 
   await page.reload();
   await expect(filtersCard(page).getByLabel("Minimalna długość filmu (sekundy)")).toHaveValue("240");
@@ -82,7 +83,7 @@ test("settings-filters: saved filters survive a reload, sit in data/sources.yaml
 
   // Cleanup through the product: the seed values again (the same file backs other specs' dashboards).
   await saveFilters(page, "180", "10");
-  await expect(filtersCard(page).getByRole("status")).toContainText("Zapisano filtry.");
+  await expect(toast(page)).toContainText("Zapisano filtry.");
   await page.reload();
   await expect(filtersCard(page).getByLabel("Minimalna długość filmu (sekundy)")).toHaveValue("180");
 });
@@ -113,7 +114,7 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
     await editor.fill(text);
     await expect(card).toContainText("niezapisane zmiany");
     await card.getByRole("button", { name: "Zapisz prompt" }).click();
-    await expect(card.getByRole("status").filter({ hasText: "Zapisano nową wersję promptu." })).toBeVisible();
+    await expect(toast(page)).toContainText("Zapisano nową wersję promptu.");
     await expect(editor).toHaveValue(text);
     await expect(card).not.toContainText("niezapisane zmiany");
   }
@@ -143,7 +144,7 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
     .filter({ hasText: "Wersja 1" })
     .getByRole("button", { name: "Przywróć" })
     .click();
-  await expect(card.getByRole("status").filter({ hasText: "Przywrócono wybraną wersję" })).toBeVisible();
+  await expect(toast(page)).toContainText("Przywrócono wybraną wersję");
   await expect(editor).toHaveValue(first);
   await expect(versions.getByRole("listitem")).toHaveCount(3);
   const third = versions.getByRole("listitem").filter({ hasText: "Wersja 3" });
@@ -167,7 +168,7 @@ test("settings-prompt-versions: a restore brings back the clicked version as a n
 
   // The default: the built-in text is back and no saved version is the active one.
   await videoCard(page).getByRole("button", { name: "Przywróć domyślny" }).click();
-  await expect(videoCard(page).getByRole("status").filter({ hasText: "Przywrócono domyślny prompt." })).toBeVisible();
+  await expect(toast(page)).toContainText("Przywrócono domyślny prompt.");
   await expect(videoCard(page).getByLabel("Treść promptu")).toHaveValue(builtIn);
   await openVersions(videoCard(page));
   await expect(videoCard(page).getByRole("list", { name: "Zapisane wersje" })).not.toContainText("aktywna");
@@ -252,7 +253,7 @@ test("digest-recipients (risk #1): an invalid list is refused and the typed text
   await expect(recipientsField(page)).toHaveValue("");
 
   await saveRecipients(page, `${ADDR_A}; ${ADDR_B.toUpperCase()}`);
-  await expect(recipientsCard(page).getByRole("status").first()).toContainText("Zapisano.");
+  await expect(toast(page)).toContainText("Zapisano.");
   await page.reload();
   await expect(recipientsField(page)).toHaveValue(`${ADDR_A},${ADDR_B}`);
   await expect(recipientsCard(page)).toContainText("Zapisane adresy: 2.");
@@ -267,7 +268,7 @@ test("digest-recipients (risk #1): the test mail reaches every saved address thr
 
   const before = mailCount();
   await testMailButton(page).click();
-  await expect(testMailStatus(page)).toContainText("Przekazano do wysyłki");
+  await expect(toast(page)).toContainText("Przekazano do wysyłki");
   const raw = await waitForRawMailAfter(before);
   const head = headers(raw);
   expect(head).toContain(ADDR_A);
@@ -278,7 +279,7 @@ test("digest-recipients (risk #1): the test mail reaches every saved address thr
 
   // A refused address: the sink answers 550 for it, the others are accepted, the page names it.
   await saveRecipients(page, `${ADDR_A}, ${SINK_REJECT_ADDRESS}`);
-  await expect(recipientsCard(page).getByRole("status").first()).toContainText("Zapisano.");
+  await expect(toast(page)).toContainText("Zapisano.");
   await testMailButton(page).click();
   await expect(testMailStatus(page)).toContainText(`Serwer SMTP odrzucił część adresów: ${SINK_REJECT_ADDRESS}`);
 });
@@ -287,7 +288,7 @@ test("digest-recipients (risk #1): restoring the server address removes the stor
   await page.goto("/settings");
   await expect(recipientsCard(page)).toContainText("Zapisane adresy: 2.");
   await recipientsCard(page).getByRole("button", { name: "Przywróć adres z serwera" }).click();
-  await expect(recipientsCard(page).getByRole("status").first()).toContainText("Przywrócono adres z serwera.");
+  await expect(toast(page)).toContainText("Przywrócono adres z serwera.");
   await page.reload();
   await expect(recipientsCard(page)).toContainText("Obowiązuje adres z serwera (MAIL_TO).");
   await expect(recipientsField(page)).toHaveValue("");

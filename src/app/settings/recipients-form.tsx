@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { guardAction, type ActionFailure } from "@/lib/guard-action";
@@ -13,6 +14,7 @@ import {
   recipientsText,
   testMailText,
 } from "./copy";
+import { settled, settledFail } from "./settle";
 import { FormFooter, FormMessage } from "./form-message";
 import type { RecipientsFormState, RecipientsView, TestMailFormState } from "./types";
 
@@ -42,32 +44,40 @@ const testMailFail = (kind: ActionFailure): TestMailFormState => ({
 });
 
 export function RecipientsForm({ view }: { view: RecipientsView }) {
-  const [saveState, saveAction, saving] = useActionState<RecipientsFormState, FormData>(
-    guardAction(saveRecipientsAction, recipientsFail),
+  const saveMsg = useActionMessage("settings:recipients-save");
+  const resetMsg = useActionMessage("settings:recipients-reset");
+  const testMsg = useActionMessage("settings:test-mail");
+  const recipientsLine = (s: NonNullable<RecipientsFormState>) => recipientsText(s.code, s.invalid);
+  const testLine = (s: NonNullable<TestMailFormState>) => testMailText(s.code, s.rejected);
+  const [, saveAction, saving] = useActionState<RecipientsFormState, FormData>(
+    guardAction(
+      settled(saveMsg, saveRecipientsAction, recipientsLine),
+      settledFail(saveMsg, recipientsFail, recipientsLine),
+    ),
     null,
   );
-  const [resetState, resetAction, resetting] = useActionState<RecipientsFormState, FormData>(
-    guardAction(resetRecipientsAction, recipientsFail),
+  const [, resetAction, resetting] = useActionState<RecipientsFormState, FormData>(
+    guardAction(
+      settled(resetMsg, resetRecipientsAction, recipientsLine),
+      settledFail(resetMsg, recipientsFail, recipientsLine),
+    ),
     null,
   );
-  const [testState, testAction, testing] = useActionState<TestMailFormState, FormData>(
-    guardAction(sendTestMailAction, testMailFail),
+  const [, testAction, testing] = useActionState<TestMailFormState, FormData>(
+    guardAction(settled(testMsg, sendTestMailAction, testLine), settledFail(testMsg, testMailFail, testLine)),
     null,
   );
+  useRestoreFocus(saveMsg, saving);
+  useRestoreFocus(resetMsg, resetting);
+  useRestoreFocus(testMsg, testing);
   const [text, setText] = useState(view.text);
-  const [last, setLast] = useState<"save" | "reset">("save");
   const dirty = normalise(text) !== view.text;
-  const shown = last === "reset" ? resetState : saveState;
+  // One status line serves save and reset: only the last action has a message.
+  const shown = saveMsg.inline ?? resetMsg.inline;
   return (
     <div className="space-y-4">
       <p className="text-small text-text-muted">{RECIPIENTS_INTRO}</p>
-      <form
-        action={(data) => {
-          setLast("save");
-          saveAction(data);
-        }}
-        className="space-y-4"
-      >
+      <form action={saveAction} onSubmit={saveMsg.start} className="space-y-4">
         <div className="space-y-1">
           <label htmlFor="recipients-field" className="text-small font-semibold">
             Odbiorcy
@@ -89,9 +99,7 @@ export function RecipientsForm({ view }: { view: RecipientsView }) {
         <p className="text-small text-text-muted" data-recipients-source={view.source}>
           {view.source === "server" ? RECIPIENTS_SERVER : `Zapisane adresy: ${view.count}.`}
         </p>
-        <FormFooter
-          message={<FormMessage state={shown} text={shown ? recipientsText(shown.code, shown.invalid) : undefined} />}
-        >
+        <FormFooter message={<FormMessage state={shown} />}>
           <Button type="submit" disabled={saving} className="min-h-11">
             {saving ? "Zapisywanie…" : "Zapisz adresy"}
           </Button>
@@ -99,10 +107,10 @@ export function RecipientsForm({ view }: { view: RecipientsView }) {
       </form>
       <div className="flex flex-wrap items-center gap-3 max-narrow:*:w-full">
         <form
-          action={(data) => {
-            setLast("reset");
+          action={resetAction}
+          onSubmit={() => {
+            resetMsg.start();
             setText("");
-            resetAction(data);
           }}
         >
           <Button
@@ -114,16 +122,12 @@ export function RecipientsForm({ view }: { view: RecipientsView }) {
             {resetting ? "Przywracanie…" : "Przywróć adres z serwera"}
           </Button>
         </form>
-        <form action={testAction}>
+        <form action={testAction} onSubmit={testMsg.start}>
           <Button type="submit" variant="secondary" disabled={testing || dirty} className="min-h-11 max-narrow:w-full">
             {testing ? "Wysyłanie…" : "Wyślij mail testowy"}
           </Button>
         </form>
-        <FormMessage
-          state={testState}
-          text={testState ? testMailText(testState.code, testState.rejected) : undefined}
-          data-test-mail-status
-        />
+        <FormMessage state={testMsg.inline} data-test-mail-status />
       </div>
       <p className="text-small text-text-muted">{TEST_TRANSPORT_NOTE}</p>
     </div>

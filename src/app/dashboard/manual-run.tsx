@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
 import { reportClientError } from "@/lib/client-error";
@@ -27,9 +28,13 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
   const [status, setStatus] = useState<WireStatus>(initial);
   // The id `startManualRun` returned: the leaf keeps polling until the newest run is at least this one.
   const [startedId, setStartedId] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  // FR-018: the refusal is the message of source `manual:start` (inline, cleared by any later start); the run line below is not.
+  const msg = useActionMessage("manual:start");
+  const refusal = msg.inline?.text ?? null;
   const [stale, setStale] = useState(false);
   const [pending, startTransition] = useTransition();
+  // Follow-up `2026-11-23-portal-client-errors` #11: the pressed button is disabled while pending; give its focus back.
+  useRestoreFocus(msg, pending);
   const alive = useRef(true);
   const pollReport = useRef(createPollReporter(reportClientError));
 
@@ -67,14 +72,14 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
   }, [polling, poll]);
 
   const start = (kind: ManualRunKind): void => {
-    setRefusal(null);
+    msg.start();
     setStale(false);
     startTransition(async () => {
       const guarded = await callGuarded(() => startManualRun(kind));
       if (!guarded.ok) {
         // The action threw (transport or a deploy under this page): the request is of unknown outcome, poll shows the truth.
         if (guarded.kind === "skew") setStale(true);
-        else setRefusal(REQUEST_REFUSAL_COPY.io);
+        else msg.settle({ tone: "warning", text: REQUEST_REFUSAL_COPY.io });
         await poll();
         return;
       }
@@ -83,7 +88,7 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
         setStartedId(result.id);
         await poll();
       } else {
-        setRefusal(REQUEST_REFUSAL_COPY[result.reason]);
+        msg.settle({ tone: "warning", text: REQUEST_REFUSAL_COPY[result.reason] });
         await poll();
       }
     });
