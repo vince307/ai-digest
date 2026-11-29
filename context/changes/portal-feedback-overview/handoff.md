@@ -1,31 +1,37 @@
 # Handoff — `portal-feedback-overview` (slice S-04)
 
-Written by the `/10x-tdd` Phase 2 step of run 2026-11-28-m3: Phase 2 (message rule core, FR-018 reducer) committed `411a617`, gate green. Phase 1 is `22bc711`.
-The next agent must not get wrong: `start()` runs in the submit event (never inside the `useActionState` action),
-`settle()` on the action path after the await, the toast after `<main>` with `pointer-events-none` (plan Critical
-Implementation Details, F1/F2).
+Written by the `/10x-implement` Phase 3 step of run 2026-11-28-m3: Phase 3 (provider, toast, settings forms) committed `1380061`, gate green. Phases 1-2 are `22bc711`, `411a617`.
+The next agent must not get wrong: `start()` runs in the submit event (`onSubmit`/`onClick`), `settle()` on the action path after the await
+(`settled(msg, action)` / `settledFail(msg, fail)` inside `guardAction(`), the toast sits after `<main>` with `pointer-events-none`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-feedback-overview`, cut from `main` at `f032a26` |
-| Commits | docs x4, `22bc711` feat p1, `411a617` feat p2, docs postęp p2 and this handoff |
+| Commits | docs x4, `22bc711` p1, `411a617` p2, `1380061` feat p3, docs postęp/handoff commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 23; manual rows 1.6, 1.7 open |
+| `## Progress` rows remaining | 18; manual rows 1.6, 1.7, 3.6, 3.7 open |
+| Working tree | clean after the docs commit |
+
+## Progress` rows remaining | 23; manual rows 1.6, 1.7 open |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `src/app/dashboard/problem-sources.tsx` | new `ProblemSources` card + pure `problemSources(sources, cap)`; DESIGN-GAP 1 comment |
-| `src/app/dashboard/source-list.tsx` | deleted |
-| `src/app/dashboard/dashboard-view.tsx` | two-column row `RunSummary` + `QueueSentences`, full-width problem card below, tile „Wszystkie działają poprawnie” |
-| `src/app/dashboard/dashboard-view.test.ts` | +5 tests (problem-only, order, cap 5 + „i 2 więcej”, all-OK + link, degraded engine) |
-| `tests/e2e/run-and-source-status.spec.ts`, `tests/e2e/portal-sources.spec.ts` | region „Źródła z problemem”, steady absent, link href; the „Anuluj” case already counted `next-action` POSTs = 0 (no change needed) |
-| `context/changes/portal-feedback-overview/change.md` | `implementing`, `## DESIGN-GAPs` note |
+| `src/components/reading-desk/action-message.tsx` | new client: `ActionMessageProvider` (reducer, one expiry timer, `ResetOnNavigation` in its own Suspense), `ActionToast` (role=status, name „Wynik akcji”, always mounted, DESIGN-GAP 2/3), `useActionMessage(source)` -> `{start, settle, inline, focusRef}`, `useRestoreFocus(handle, pending)` |
+| `src/components/reading-desk/app-shell.tsx` | wraps the shell in the provider; toast lands after `<main>` |
+| `src/app/settings/settle.ts` | `settled`/`settledFail`: wrap an action/onFail so the result goes to `settle` (first arg of `useActionState` stays `guardAction(`) |
+| `src/app/settings/{form-message,filters-form,model-form,pool-form,prompt-editor,version-list,recipients-form}.tsx` | `FormMessage` takes the inline message; forms call `start` in `onSubmit`; ok -> toast, refusal inline |
+| `src/app/shell/action-toast.test.ts` | renders real `AppShell` (logout mocked): one empty region after `</main>` for owner and guest |
+| `src/app/globals.css`, `AGENTS.md` | `--shadow-toast` (light, dark, `@theme inline`), sentence updated |
+| `tests/e2e/support/toast.ts`, `settings.spec.ts`, `usage.spec.ts` | `toast(page)`; 10 success reads moved |
+| `plan.md` | Progress 3.1-3.5 with `1380061` |
+
+## DESIGN-GAPs` note |
 | `src/lib/action-message.ts` + `.test.ts` | new: `reduceMessage`, `expiryOf`, `toastText`, `inlineFor`, `SUCCESS_MS` 5000, 10 tests |
 | `plan.md` | Progress 1.1–1.5 with `22bc711`, 2.1–2.4 with `411a617` |
 
@@ -33,17 +39,17 @@ Implementation Details, F1/F2).
 
 | command | result |
 |---|---|
-| RED (stubs returned wrong values) | 8 of 10 failed on assertions, e.g. `AssertionError: expected +0 to be 2` (latestStart), `expected 'x' to be 'Zapisano'` (toastText), `expected +0 to be 5000` (SUCCESS_MS) |
-| GREEN | 10 passed |
 | lint, format:check, typegen + tsc, build, smoke 3100 | pass |
-| `vitest run` (sandbox disabled, last run after final edit) | 225 files / 4223 tests (baseline 224/4213, +1 file, +10) |
-| Full e2e in phase gate | no (skipped, per plan) |
-| Deliberate breaks | settle without the `token < latestStart` guard: `drops a superseded settle` red; expire ignoring the id: `expire clears only the matching id` red; both restored. Meta-check: each break turns exactly its own row red, so the rows pin the guards; the import scan was not broken (a plain source regex) |
+| `vitest run` (sandbox disabled, last run after final edit) | 226 files / 4226 tests (baseline 225/4223, +1 file, +3) |
+| `playwright test` full | 120 passed (baseline 120; no new spec in this phase) |
+| Deliberate break | `ActionToast text=""` (toast never filled): `settings-filters` red at `expect(toast(page)).toContainText("Zapisano filtry.")` (timeout 5 s) while the refusal assertion before it stayed green; restored by `git checkout`. Meta-check: it proves the success path goes through the toast only; the inline switch itself is not broken by it |
 | ports 3100-3103 | empty |
+
+ADAPT: plan `useActionMessage(source, pending?)` -> `useRestoreFocus(handle, pending)` separate hook (the action needs `settle` before `useActionState` returns `pending`: circular). ADAPT: `usePathname` reset moved to `ResetOnNavigation` inside `<Suspense fallback={null}>` (Cache Components build error otherwise). ADAPT: recipients save/reset keep their two sources and share one status line (`saveMsg.inline ?? resetMsg.inline`); `FormMessage` lost its `text` prop (the sentence is settled). `action-skew.spec.ts` needed no change (stale stays a card notice). A stray `src/.next` and `src/tsconfig.json` (typegen run from `src/`) were moved out of the tree to the scratchpad.
 
 ## 4. Next command
 
-`/10x-implement portal-feedback-overview phase 3`
+`/10x-implement portal-feedback-overview phase 4`
 
 ## 5. Open
 
@@ -55,6 +61,7 @@ Implementation Details, F1/F2).
 - DESIGN-GAPs: 1 `src/app/dashboard/problem-sources.tsx` `ProblemSources`; 2 `src/components/reading-desk/action-message.tsx`
   `ActionToast`; 3 resolved (refusals inline), `[human]` 3.6.
 - Plan-review F1–F6 fixed in plan.md; `## Known risks` lists the 5 s window, `page.clock` scope and the Suspense fallbacks.
+- Phase 4 note: the hook exposes `start`/`settle`/`inline`; leaves with their own `useActionState` follow the settings pattern (`settled`/`settledFail` live in `src/app/settings/settle.ts`; generalise or copy). `RowButton` is keyed, so `settle` must run on the action path.
 - Risk: a moved success assertion with a slow step between click and read can miss the 5 s window (Phase 3/4 re-check).
 - Follow-ups to record in Phase 4 (`follow-ups/review-fixes.md`): `2026-11-23-portal-client-errors` #9 (partial) and #11,
   `2026-11-16-portal-sources` #8, `2026-11-17-filters-prompts-model` #14 (closed in code).
@@ -80,3 +87,4 @@ Implementation Details, F1/F2).
 12. **5 phases kept**: Phase 2 thin but its driver (tdd) differs from Phase 3; Phase 4 wide but uniform. Would change
     it: the Phase 4 agent running out of context — split the share/thread-picker part off.
 13. **Phase 2 gate decisions**: no manual confirmation gate, commit set = the two new files; driver stayed `tdd` (no redirect). Would change it: nothing.
+14. **Phase 3 decisions**: no manual gate (rows 3.6/3.7 stay open for human/visual); toast classes `nav:max-w-dialog` (existing `--container-dialog`, no new token beyond `--shadow-toast`); focus restore as its own hook; test-mail partial/refusals stay inline. Would change it: the owner wanting the toast wider.
