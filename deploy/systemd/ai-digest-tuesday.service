@@ -1,0 +1,11 @@
+[Unit]
+Description=AI Digest Tuesday run (build-digest --tuesday, send --tuesday)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+OnFailure=ai-digest-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ai-digest-run tuesday
+SyslogIdentifier=ai-digest-run
+TimeoutStartSec=2h

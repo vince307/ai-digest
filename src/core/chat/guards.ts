@@ -19,16 +19,19 @@ export const CHAT_DAILY_TURNS = 30;
 const TZ = "Europe/Warsaw";
 const HOUR = 3_600_000;
 
+/** ISO weekday numbers by the `en-US` short names of `warsawClock`; `days` of a window are ISO numbers (Tuesday 2, Friday 5). */
+const ISO_DAY: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+
 /**
  * Quiet windows, Warsaw time (minutes of the day, end exclusive): the backup (03:30), the daily run (05:00), the
  * Friday runs (06:00 and 07:30) and the check (09:15), each with a margin. Mirrors `deploy/systemd/*.timer`, except that the
- * 09:05-09:30 window stays Friday-only by choice: the daily check pauses chat through the `run-active` marker.
+ * 09:05-09:30 window stays Tuesday and Friday only by choice: the daily check pauses chat through the `run-active` marker.
  */
-export const QUIET_WINDOWS: { from: number; to: number; friday?: boolean }[] = [
+export const QUIET_WINDOWS: { from: number; to: number; days?: number[] }[] = [
   { from: 3 * 60 + 20, to: 3 * 60 + 50 },
   { from: 4 * 60 + 50, to: 6 * 60 },
-  { from: 5 * 60 + 50, to: 8 * 60 + 30, friday: true },
-  { from: 9 * 60 + 5, to: 9 * 60 + 30, friday: true },
+  { from: 5 * 60 + 50, to: 8 * 60 + 30, days: [2, 5] },
+  { from: 9 * 60 + 5, to: 9 * 60 + 30, days: [2, 5] },
 ];
 
 type Env = Record<string, string | undefined>;
@@ -74,10 +77,10 @@ export { warsawMidnight };
 
 function quietWindowEnd(at: Date): Date | null {
   const c = warsawClock(at);
-  const friday = c.weekday === "Fri";
+  const day = ISO_DAY[c.weekday] ?? 0;
   let end: number | null = null;
   for (const w of QUIET_WINDOWS) {
-    if (w.friday && !friday) continue;
+    if (w.days && !w.days.includes(day)) continue;
     if (c.minutes >= w.from && c.minutes < w.to) end = Math.max(end ?? 0, w.to);
   }
   if (end === null) return null;

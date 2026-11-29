@@ -85,6 +85,7 @@ describe("chatAvailability", () => {
     it.each([
       ["daily", 3.5 * 3600],
       ["friday", 3 * 3600 + 20 * 60],
+      ["tuesday", 3 * 3600 + 20 * 60],
       ["backup", 30 * 60],
       ["check", 15 * 60],
       ["other", 4 * 3600],
@@ -124,7 +125,8 @@ describe("chatAvailability", () => {
       ["2026-11-17T03:49:00Z", "ok"], // 04:49
       ["2026-11-17T03:50:00Z", "window"], // 04:50
       ["2026-11-17T04:59:00Z", "window"], // 05:59
-      ["2026-11-17T05:00:00Z", "ok"], // 06:00 (Tuesday)
+      ["2026-11-17T05:00:00Z", "window"], // 06:00 (Tuesday, two-weekly-editions)
+      ["2026-11-18T05:00:00Z", "ok"], // Wed 06:00
       ["2026-11-20T03:49:00Z", "ok"], // Fri 04:49
       ["2026-11-20T04:50:00Z", "window"], // Fri 05:50
       ["2026-11-20T05:00:00Z", "window"], // Fri 06:00
@@ -135,6 +137,19 @@ describe("chatAvailability", () => {
       ["2026-11-20T08:29:00Z", "window"], // Fri 09:29
       ["2026-11-20T08:30:00Z", "ok"], // Fri 09:30
     ])("%s is %s", (iso, expected) => {
+      expect(at(iso)).toBe(expected);
+    });
+    it.each([
+      ["2026-11-17T04:50:00Z", "window"], // Tue 05:50
+      ["2026-11-17T07:29:00Z", "window"], // Tue 08:29
+      ["2026-11-17T07:30:00Z", "ok"], // Tue 08:30
+      ["2026-11-17T08:05:00Z", "window"], // Tue 09:05
+      ["2026-11-17T08:30:00Z", "ok"], // Tue 09:30
+      ["2026-11-18T05:00:00Z", "ok"], // Wed 06:00: only Tuesday and Friday carry the digest windows
+      ["2026-11-18T08:05:00Z", "ok"], // Wed 09:05
+      ["2026-11-21T05:00:00Z", "ok"], // Sat 06:00
+      ["2026-11-16T05:00:00Z", "ok"], // Mon 06:00
+    ])("Tuesday and Friday carry the digest windows: %s is %s", (iso, expected) => {
       expect(at(iso)).toBe(expected);
     });
     it("holds across a DST change (04:49/04:50 Warsaw on both sides of 2026-03-29)", () => {

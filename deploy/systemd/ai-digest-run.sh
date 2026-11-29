@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ai-digest-run: the root wrapper the systemd units start (deploy/README.md § 15). Installed to
-# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | check | portal | portal-stopped | backup | manual | alert <unit>.
+# /usr/local/sbin/ai-digest-run by deploy/ops/install-ops.sh. Modes: daily | friday | tuesday | check | portal | portal-stopped | backup | manual | alert <unit>.
 #   daily   check-mail (SMTP connect + auth, no mail), fetch, transcripts, summarise (each step runs whatever an
 #           earlier one exited); lock wait 1800 s. Alert rule: the run alerts (a line `alert=yes reasons=<list>`, exit
 #           at least 2, so OnFailure= mails) only for check-mail exit 1/2, any step exit 2/124, fetch `0/N (N >= 1) channels
@@ -13,6 +13,8 @@
 #           carries `recipients-store` (send fell back to MAIL_TO because the stored list was unreadable), `recipients-rejected`
 #           (an address was refused on a sent week) and `recipients-ignored` (a sent week with no `recipients=` line while a list exists); any reason raises the exit to 1, and the journal line
 #           `run: mode=friday alert=<yes|no>[ reasons=<list>]` (before the record line) says which and why
+#   tuesday the Friday body for the Tuesday edition: `build-digest --tuesday`, then `send --tuesday` (Tue-Thu only; the
+#           unit is installed and never enabled by the installer; the record is a `friday`-mode row, runs.db has no tuesday value)
 #   check   lock wait 300 s, timer lines (enabled+active), the daily stamp (48 h), the backup and pull stamps (only when the
 #           backup timer is enabled; a stamp left while it is disabled is `backup=not-enabled after-setup`, an alarm), the
 #           portal line (`portal=not-enabled`, or active+healthy+current image after a wait of up to 60 s, then the readiness
@@ -83,7 +85,7 @@ FINISHED=0
 
 usage() {
   FINISHED=1
-  echo "usage: ai-digest-run daily | friday | check | portal | portal-stopped | backup | manual | alert <ai-digest-daily|friday|check|portal|backup|manual.service>" >&2
+  echo "usage: ai-digest-run daily | friday | tuesday | check | portal | portal-stopped | backup | manual | alert <ai-digest-daily|friday|tuesday|check|portal|backup|manual.service>" >&2
   exit 2
 }
 
@@ -180,6 +182,16 @@ unit_enabled() {
   else
     UNIT_EN=other
   fi
+}
+
+# tuesday_enabled: succeeds only when `systemctl is-enabled ai-digest-tuesday.timer` says exactly `enabled`. A quiet reader
+# on purpose (it never sets UNIT_EN or SYSTEMCTL_UNKNOWN): while the owner has not enabled the Tuesday timer, which is the
+# state after every deploy, the check and the daily run print and alarm exactly what they did before the timer existed.
+tuesday_enabled() {
+  local out
+  out="$(systemctl is-enabled ai-digest-tuesday.timer 2>/dev/null || true)"
+  out="${out%%$'\n'*}"
+  [[ "$out" == enabled ]]
 }
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it (copy of the function in
@@ -284,10 +296,10 @@ cleanup() {
 # calls `die` (it runs inside `die`), never fails the run and is bounded to 20 s (rm 2 + run 12 + kill-after 3 + rm 3).
 # No secrets and no proxy reach it; its output is captured and only a fixed cause word of it is printed (`record_failed_line`). Only a run that printed its start line.
 record_run() {
-  local rc="$1" wrapper="${2:-}" started ended trc=0 reasons="" alert="" s out="" cause
+  local rc="$1" wrapper="${2:-}" started ended trc=0 reasons="" alert="" s out="" cause rmode
   local -a args=()
   [[ -n "$RUN_STARTED" ]] || return 0
-  case "$MODE" in daily | friday | check | backup) ;; *) return 0 ;; esac
+  case "$MODE" in daily | friday | tuesday | check | backup) ;; *) return 0 ;; esac
   started="$RUN_STARTED"
   RUN_STARTED=""
   ended="$(date +%s)" || ended="$started"
@@ -304,7 +316,10 @@ record_run() {
   if [[ -n "$wrapper" ]]; then
     reasons="${reasons:+$reasons,}wrapper"
   fi
-  args=(record-run --mode "$MODE" --started "$started" --ended "$ended" --exit "$rc")
+  # runs.db has no tuesday mode (its CHECK would refuse the row): a Tuesday run is a friday-mode row, told apart by its weekday.
+  rmode="$MODE"
+  [[ "$MODE" != tuesday ]] || rmode=friday
+  args=(record-run --mode "$rmode" --started "$started" --ended "$ended" --exit "$rc")
   [[ -z "$alert" ]] || args+=(--alert "$alert")
   [[ -z "$reasons" ]] || args+=(--reasons "$reasons")
   for s in ${RUN_STEPS[@]+"${RUN_STEPS[@]}"}; do
@@ -357,15 +372,23 @@ finish() {
   exit "$1"
 }
 
-# Weekday gate: Friday and check proceed only Friday to Sunday (same ISO week as the Friday slot).
+# Weekday gate: Friday and check proceed only Friday to Sunday (same ISO week as the Friday slot); the Tuesday run only
+# Tuesday to Thursday (the same ISO week as the Tuesday slot).
 weekday_gate() {
-  local wd
+  local wd slot=Friday
   wd="$(TZ=Europe/Warsaw date +%u)"
-  case "$wd" in
-    5 | 6 | 7) return 0 ;;
-  esac
+  if [[ "$MODE" == tuesday ]]; then
+    case "$wd" in
+      2 | 3 | 4) return 0 ;;
+    esac
+    slot=Tuesday
+  else
+    case "$wd" in
+      5 | 6 | 7) return 0 ;;
+    esac
+  fi
   FINISHED=1
-  echo "run: mode=$MODE missed: started on weekday $wd after the Friday slot; run build-digest and send by hand"
+  echo "run: mode=$MODE missed: started on weekday $wd after the $slot slot; run build-digest and send by hand"
   exit 1
 }
 
@@ -445,7 +468,7 @@ step() {
   if [[ "$MODE" == daily ]]; then
     daily_alerts "$name" "$rc"
   fi
-  if [[ "$MODE" == friday ]]; then
+  if [[ "$MODE" == friday || "$MODE" == tuesday ]]; then
     friday_alerts "$name"
   fi
   if [[ "$MODE" == manual ]]; then
@@ -677,9 +700,9 @@ friday_alerts() {
     fault="$(grep -E '^send: recipients=env .*store=[a-z_]{1,20}( |$)' "$OUT_FILE" | head -n 1)"
     tail="${fault##* | }"
     if [[ "$fault" == *" | "* && "$tail" =~ ^[A-Za-z][A-Za-z0-9_]{0,40}(\ [A-Z][A-Z0-9_]{0,40})?$ ]]; then
-      echo "run: mode=friday store_fault=${tail##* }"
+      echo "run: mode=$MODE store_fault=${tail##* }"
     else
-      echo "run: mode=friday store_fault=none"
+      echo "run: mode=$MODE store_fault=none"
     fi
   fi
   if grep -qE '^send: week=[0-9]{4}-W[0-9]{2} sent( .*)? rejected=[1-9][0-9]*$' "$OUT_FILE"; then
@@ -856,6 +879,7 @@ mode_daily() {
   local guardian_bad=""
   timer_line ai-digest-check.timer || guardian_bad=yes
   timer_line ai-digest-friday.timer || guardian_bad=yes
+  if tuesday_enabled; then timer_line ai-digest-tuesday.timer || guardian_bad=yes; fi
   if [[ -n "$guardian_bad" ]]; then add_reason guardian-timer; fi
   portal_errors_line
   if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then add_reason systemctl-unknown; fi
@@ -879,19 +903,22 @@ mode_daily() {
   finish "$WORST"
 }
 
+# mode_friday: the Friday edition, and with MODE=tuesday the Tuesday one (the same body, `--tuesday` on both steps).
 mode_friday() {
+  local -a edflag=()
+  [[ "$MODE" != tuesday ]] || edflag=(--tuesday)
   weekday_gate
   resolve_tag
   need_secrets
   RUN_STARTED="$(date +%s)"
   lock 4800
-  echo "run: mode=friday app_tag=$TAG start"
-  step build-digest no no 300 build-digest
+  echo "run: mode=$MODE app_tag=$TAG start"
+  step build-digest no no 300 build-digest ${edflag[@]+"${edflag[@]}"}
   if ((LAST_RC >= 2)); then
-    echo "run: mode=friday step=send skipped (build-digest exit $LAST_RC)"
+    echo "run: mode=$MODE step=send skipped (build-digest exit $LAST_RC)"
     RUN_STEPS+=("send:0:0:skipped")
   else
-    step send yes no 300 send
+    step send yes no 300 send ${edflag[@]+"${edflag[@]}"}
   fi
   # The journal says why the run alerted or what it noticed: `alert=yes` iff the exit alerts (the unit has no
   # SuccessExitStatus), `reasons=` only when the Friday record carries some. Any reason raises the exit, so it mails.
@@ -899,9 +926,9 @@ mode_friday() {
     WORST=1
   fi
   if ((WORST > 0)); then
-    echo "run: mode=friday alert=yes${RUN_REASONS:+ reasons=$RUN_REASONS}"
+    echo "run: mode=$MODE alert=yes${RUN_REASONS:+ reasons=$RUN_REASONS}"
   else
-    echo "run: mode=friday alert=no${RUN_REASONS:+ reasons=$RUN_REASONS}"
+    echo "run: mode=$MODE alert=no${RUN_REASONS:+ reasons=$RUN_REASONS}"
   fi
   finish "$WORST"
 }
@@ -1400,6 +1427,18 @@ manual_path_line() {
   fi
 }
 
+# check_previous <weekday>: the Monday-to-Thursday sent check about the previous ISO week (`previous=sent` when it was
+# sent, else `missed`).
+check_previous() {
+  step check-sent-previous no no 120 check-sent --previous
+  if ((LAST_RC != 0)); then check_fail "check-sent-previous-exit$LAST_RC"; fi
+  if ((LAST_RC == 0)); then
+    echo "run: mode=check previous=sent"
+  elif ((LAST_RC == 1)); then
+    echo "run: mode=check missed: started on weekday $1 after the Friday slot; previous week not sent; run build-digest and send by hand"
+  fi
+}
+
 # mode_check: liveness (timers enabled and active, a fresh daily stamp) plus the sent check. Friday to Sunday it asks
 # about the current week; Monday to Thursday only about the previous one (`previous=sent` when it was sent, else `missed`).
 # Exit: the worst step exit, and at least 1 for any liveness failure. The lock makes it wait behind a running
@@ -1425,6 +1464,7 @@ mode_check() {
   echo "run: mode=check app_tag=$TAG start"
   timer_line ai-digest-daily.timer || check_fail daily-timer
   timer_line ai-digest-friday.timer || check_fail friday-timer
+  if tuesday_enabled; then timer_line ai-digest-tuesday.timer || check_fail tuesday-timer; fi
   stamp_line "$APP_DIR/last-daily-ok" daily_ok 48 0 || check_fail daily-stamp
   # One image runs the engine and the portal: the check alarms while production runs anything but the newest deployed sha.
   deploy_line || deploy_rc=$?
@@ -1485,14 +1525,18 @@ mode_check() {
       step check-sent no no 120 check-sent
       if ((LAST_RC != 0)); then check_fail "check-sent-exit$LAST_RC"; fi
       ;;
-    *)
-      step check-sent-previous no no 120 check-sent --previous
-      if ((LAST_RC != 0)); then check_fail "check-sent-previous-exit$LAST_RC"; fi
-      if ((LAST_RC == 0)); then
-        echo "run: mode=check previous=sent"
-      elif ((LAST_RC == 1)); then
-        echo "run: mode=check missed: started on weekday $wd after the Friday slot; previous week not sent; run build-digest and send by hand"
+    2 | 3 | 4)
+      # With the Tuesday timer enabled the current week's Tuesday edition is the one that must be out; with it off this is
+      # today's Monday-to-Thursday question about the previous week (plan-review F5: enable it Friday to Monday).
+      if tuesday_enabled; then
+        step check-sent-tuesday no no 120 check-sent --tuesday
+        if ((LAST_RC != 0)); then check_fail "check-sent-tuesday-exit$LAST_RC"; fi
+      else
+        check_previous "$wd"
       fi
+      ;;
+    *)
+      check_previous "$wd"
       ;;
   esac
   if [[ -n "$RUN_REASONS" && "$WORST" -lt 1 ]]; then
@@ -1754,7 +1798,7 @@ mode_manual() {
   if [[ "$last" =~ ^[0-9]{1,12}$ ]] && ((now - 10#$last < MANUAL_COOLDOWN)); then
     manual_refuse cooldown
   fi
-  for u in daily friday check backup; do
+  for u in daily friday tuesday check backup; do
     a="$(run systemctl show -P ActiveState "ai-digest-$u.service" 2>/dev/null)" || manual_refuse schedule-unknown
     a="${a%%$'\n'*}"
     case "$a" in
@@ -1767,7 +1811,7 @@ mode_manual() {
   if [[ "$MANUAL_KIND" == build-digest ]]; then
     win="$MANUAL_WINDOW_BUILD"
   fi
-  for t in daily friday check backup; do
+  for t in daily friday tuesday check backup; do
     # list-timers JSON, not `show --timestamp=unix -P NextElapseUSecRealtime`: systemd 255 (the server, 2026-11-17)
     # ignores --timestamp for show -P and prints a calendar date. "next" is microseconds; null = no next elapse.
     next="$(run systemctl list-timers --all --output=json "ai-digest-$t.timer" 2>/dev/null)" || manual_refuse schedule-unknown
@@ -1818,7 +1862,7 @@ mode_manual() {
 mode_alert() {
   local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
   case "$unit" in
-    ai-digest-daily.service | ai-digest-friday.service | ai-digest-check.service | ai-digest-portal.service | ai-digest-backup.service | ai-digest-manual.service) ;;
+    ai-digest-daily.service | ai-digest-friday.service | ai-digest-tuesday.service | ai-digest-check.service | ai-digest-portal.service | ai-digest-backup.service | ai-digest-manual.service) ;;
     *) FINISHED=1; echo "run: mode=alert unknown unit" >&2; exit 2 ;;
   esac
   [[ "$status" =~ ^[A-Za-z0-9_.-]{1,32}$ ]] || status="unknown"
@@ -1869,6 +1913,10 @@ case "$MODE" in
   daily | friday | check)
     [[ $# -eq 1 ]] || usage
     "mode_$MODE"
+    ;;
+  tuesday)
+    [[ $# -eq 1 ]] || usage
+    mode_friday
     ;;
   portal)
     [[ $# -eq 1 ]] || usage

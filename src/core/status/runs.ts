@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { createRunStore, runsDbPath, runsMigrationsDir, type RunMode, type RunRecord } from "../db/runs";
+import { createRunStore, runsDbPath, runsMigrationsDir, type DigestSlot, type RunMode, type RunRecord } from "../db/runs";
 import { portalLog, type LogDeps } from "../portal/log";
 import { readOnlyHandle, withReadPass } from "../db/read-only";
 import { engineRoot } from "./engine-root";
@@ -8,12 +8,12 @@ export type RunView = RunRecord & { stale: boolean };
 export type RunOutcome = "done" | "partial" | "failed";
 
 export type RunStatus =
-  | { state: "ok"; runs: Partial<Record<RunMode, RunView>> }
+  | { state: "ok"; runs: Partial<Record<RunMode, RunView>>; slots: Partial<Record<DigestSlot, RunView>> }
   | { state: "none" }
   | { state: "busy" }
   | { state: "unavailable"; reason: string };
 
-// daily: 24 h cadence + the unit's 3 h TimeoutStartSec + the 30 min lock wait + slack = 30 h; friday and check: 8 days.
+// daily: 24 h cadence + the unit's 3 h TimeoutStartSec + the 30 min lock wait + slack = 30 h; friday (both digest slots) and check: 8 days.
 const STALE_AFTER_MS: Record<string, number> = { daily: 30 * 3600_000, friday: 8 * 86400_000, check: 8 * 86400_000 };
 
 /** A run line whose record stopped: the run ended longer ago than its cadence allows. An invalid `endedAt` is stale. */
@@ -42,13 +42,26 @@ export function readRunStatus(env: Record<string, string | undefined>, deps: { l
   }
   const handle = readOnlyHandle(path, runsMigrationsDir, { env });
   if (!handle.ok) return handle.state === "busy" ? { state: "busy" } : { state: "unavailable", reason: handle.code };
-  const pass = withReadPass(handle, (db) => createRunStore(db).latestByMode(), { log: deps.log });
+  const pass = withReadPass(
+    handle,
+    (db) => {
+      const store = createRunStore(db);
+      return { latest: store.latestByMode(), slots: store.latestDigestSlots() };
+    },
+    { log: deps.log },
+  );
   if (!pass.ok) return pass.state === "busy" ? { state: "busy" } : { state: "unavailable", reason: pass.code };
   const now = deps.now ?? new Date();
   const runs: Partial<Record<RunMode, RunView>> = {};
-  for (const mode of Object.keys(pass.value) as RunMode[]) {
-    const run = pass.value[mode];
+  for (const mode of Object.keys(pass.value.latest) as RunMode[]) {
+    const run = pass.value.latest[mode];
     if (run) runs[mode] = { ...run, stale: isStale(run.mode, run.endedAt, now) };
   }
-  return { state: "ok", runs };
+  // The two digest slots are both `friday` rows told apart by weekday; each keeps Friday's 8 days.
+  const slots: Partial<Record<DigestSlot, RunView>> = {};
+  for (const slot of Object.keys(pass.value.slots) as DigestSlot[]) {
+    const run = pass.value.slots[slot];
+    if (run) slots[slot] = { ...run, stale: isStale(run.mode, run.endedAt, now) };
+  }
+  return { state: "ok", runs, slots };
 }

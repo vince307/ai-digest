@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { engineMigrationsDir, migrate, openDatabase, type Db } from "./open";
-import { createRunStore, RUNS_KEEP, runsDbPath, runsMigrationsDir, type RunRecord } from "./runs";
+import { createRunStore, RUNS_KEEP, slotOf, runsDbPath, runsMigrationsDir, type RunRecord } from "./runs";
 
 let dir: string;
 let db: Db;
@@ -149,5 +149,51 @@ describe("previous image tolerance", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("digest slots (two-weekly-editions: a Tuesday run is a friday-mode row)", () => {
+  it("slotOf splits by the Warsaw weekday of startedAt, including a DST Sunday and the Warsaw day boundary", () => {
+    expect(slotOf("2026-11-17T05:00:00.000Z")).toBe("tuesday"); // Tue 06:00
+    expect(slotOf("2026-11-18T05:00:00.000Z")).toBe("tuesday"); // Wed
+    expect(slotOf("2026-11-19T05:00:00.000Z")).toBe("tuesday"); // Thu
+    expect(slotOf("2026-11-20T05:00:00.000Z")).toBe("friday");
+    expect(slotOf("2026-11-22T05:00:00.000Z")).toBe("friday"); // Sun
+    expect(slotOf("2026-11-16T05:00:00.000Z")).toBe("friday"); // Mon: never recorded by a gate, never Tuesday's
+    expect(slotOf("2026-03-29T00:30:00.000Z")).toBe("friday"); // Sun, the DST day (01:30 CET)
+    expect(slotOf("2026-03-31T22:30:00.000Z")).toBe("tuesday"); // Wed 00:30 CEST: UTC says Tuesday, Warsaw Wednesday
+    expect(slotOf("2026-11-16T23:30:00.000Z")).toBe("tuesday"); // Tue 00:30 CET: UTC Monday
+    expect(slotOf("2026-11-19T23:30:00.000Z")).toBe("friday"); // Fri 00:30 CET: UTC Thursday
+    expect(slotOf("garbage")).toBe("friday");
+  });
+
+  it("latestDigestSlots returns the newest friday row of each slot; latestByMode keeps its meaning", () => {
+    const store = createRunStore(db);
+    const f = (startedAt: string, exit = 0) => run({ mode: "friday", startedAt, endedAt: startedAt, exit, steps: [] });
+    store.record(f("2026-11-17T05:00:00.000Z", 1)); // Tue
+    store.record(f("2026-11-20T05:00:00.000Z", 0)); // Fri
+    store.record(f("2026-11-24T05:00:00.000Z", 2)); // Tue, newer
+    const slots = store.latestDigestSlots();
+    expect(slots.tuesday).toMatchObject({ startedAt: "2026-11-24T05:00:00.000Z", exit: 2 });
+    expect(slots.friday).toMatchObject({ startedAt: "2026-11-20T05:00:00.000Z", exit: 0 });
+    // the mode view is unchanged: the newest friday row is the Tuesday one
+    expect(store.latestByMode().friday?.startedAt).toBe("2026-11-24T05:00:00.000Z");
+  });
+
+  it("a slot with no row is absent, and an empty store has neither", () => {
+    const store = createRunStore(db);
+    expect(store.latestDigestSlots()).toEqual({});
+    store.record(run({ mode: "friday", startedAt: "2026-11-20T05:00:00.000Z", endedAt: "2026-11-20T05:01:00.000Z", steps: [] }));
+    expect(Object.keys(store.latestDigestSlots())).toEqual(["friday"]);
+  });
+
+  it("the friday prune keeps twice the history so both slots keep theirs", () => {
+    const store = createRunStore(db);
+    const at = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString();
+    for (let i = 0; i < 205; i++) store.record(run({ mode: "friday", startedAt: at(i), endedAt: at(i), steps: [] }));
+    const n = (mode: string) => (db.prepare("SELECT count(*) AS n FROM runs WHERE mode = ?").get(mode) as { n: number }).n;
+    expect(n("friday")).toBe(RUNS_KEEP * 2);
+    store.record(run({ mode: "check", startedAt: at(1), endedAt: at(1), steps: [] }));
+    expect(n("check")).toBe(1);
   });
 });

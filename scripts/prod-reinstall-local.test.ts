@@ -15,19 +15,42 @@ let repo: string;
 let sha: string;
 let tree: string;
 
+// The fake systemctl answers `is-enabled <unit>...` from TIMER_WORDS, in the order of the script's TIMERS (daily, check,
+// friday, backup, manual path, tuesday). A word is a plain answer, `MISSING` (a missing unit: nothing on stdout, exit 1, as
+// systemd 255 does for one unit) or `not-found` (the word printed, exit 1). Asked for several units at once it prints one
+// line per unit it can name and skips MISSING ones, so a single call for all timers returns fewer lines than timers.
+const SYSTEMCTL_STUB = `#!/bin/bash
+[[ "$1" == is-enabled ]] || exit 99
+shift
+read -r -a words <<<"$TIMER_WORDS"
+rc=0
+for u in "$@"; do
+  case "$u" in
+    ai-digest-daily.timer) i=0 ;; ai-digest-check.timer) i=1 ;; ai-digest-friday.timer) i=2 ;; ai-digest-backup.timer) i=3 ;;
+    ai-digest-manual.path) i=4 ;; ai-digest-tuesday.timer) i=5 ;; *) echo "unexpected unit $u" >&2; exit 99 ;;
+  esac
+  w="\${words[$i]:-}"
+  if [[ "$w" == MISSING ]]; then echo "Failed to get unit file state for $u: No such file or directory" >&2; rc=1
+  elif [[ "$w" == not-found ]]; then echo not-found; rc=1
+  else echo "$w"; fi
+done
+exit $rc
+`;
+
 // Each remote command is recognised by a fixed fragment. The extract call stores the streamed tar; the timer call
 // answers STUB_TIMERS the first time and STUB_TIMERS_AFTER (default the same) the second time.
 const SSH_STUB = `#!/bin/bash
 cmd="\${*: -1}"
 echo "SSH $cmd" >>"$STUB_DIR/log"
 case "$cmd" in
-  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive inactive} ;;
+  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive inactive inactive} ;;
   *"ad-deploy-root status"*) printf 'app_tag=%s\\nprev_tag=x\\n' "\${STUB_TAG}" ;;
   *"cat /root/ai-digest-deploy/.tree"*) [[ -n "\${STUB_TREE:-}" ]] && printf '%s\\n' "$STUB_TREE"; exit 0 ;;
   *"systemctl is-enabled"*)
-    if [[ -e "$STUB_DIR/timers-seen" ]]; then words="\${STUB_TIMERS_AFTER-\${STUB_TIMERS-enabled enabled enabled enabled enabled}}"
-    else words="\${STUB_TIMERS-enabled enabled enabled enabled enabled}"; touch "$STUB_DIR/timers-seen"; fi
-    printf '%s\\n' $words ;;
+    # The remote command is the server's own loop: run it here against the fake systemctl of this dir.
+    if [[ -e "$STUB_DIR/timers-seen" ]]; then words="\${STUB_TIMERS_AFTER-\${STUB_TIMERS-enabled enabled enabled enabled enabled disabled}}"
+    else words="\${STUB_TIMERS-enabled enabled enabled enabled enabled disabled}"; touch "$STUB_DIR/timers-seen"; fi
+    PATH="$STUB_DIR/bin:$PATH" TIMER_WORDS="$words" bash -c "$cmd" ;;
   *"ai-digest-deploy.new"*) cat >"$STUB_DIR/tar"; exit "\${STUB_EXTRACT_RC:-0}" ;;
   *"install-ops.sh"*) printf '%b\\n' "\${STUB_INSTALL_OUT-install-ops: changed: /usr/local/sbin/ai-digest-run\\ninstall-ops: done: 1 change(s)}"; exit "\${STUB_INSTALL_RC:-0}" ;;
   *"> /root/ai-digest-deploy/.tree"*) echo "STAMP $cmd" >>"$STUB_DIR/log" ;;
@@ -58,6 +81,9 @@ beforeEach(() => {
   writeFileSync(join(dir, "ssh"), SSH_STUB);
   writeFileSync(join(dir, "verify"), '#!/bin/bash\necho "VERIFY $*" >>"$STUB_DIR/log"\nexit "${VERIFY_RC:-0}"\n');
   writeFileSync(join(dir, "key"), "not a key");
+  mkdirSync(join(dir, "bin"));
+  writeFileSync(join(dir, "bin", "systemctl"), SYSTEMCTL_STUB);
+  chmodSync(join(dir, "bin", "systemctl"), 0o755);
   chmodSync(join(dir, "ssh"), 0o755);
   chmodSync(join(dir, "verify"), 0o755);
 });
@@ -124,6 +150,9 @@ describe("prod-reinstall-local.sh", () => {
     ["just before backup", "30329"],
     ["15 min before daily", "30445"],
     ["15 min before check", "20900"],
+    ["Tuesday 05:00", "20500"],
+    ["Tuesday 08:59 (inside the Tuesday window)", "20859"],
+    ["Tuesday 09:14", "20914"],
     ["just before check", "20914"],
   ])("refuses inside a window (%s)", (_name, now) => {
     const r = run([sha], { PROD_REINSTALL_LOCAL_NOW: now });
@@ -134,7 +163,8 @@ describe("prod-reinstall-local.sh", () => {
 
   it.each([
     ["Friday 09:15", "50915"],
-    ["16 min before check", "20859"],
+    ["Wednesday 08:59", "30859"],
+    ["Tuesday 09:15", "20915"],
     ["daily start minute", "30500"],
     ["Thursday 05:30", "40530"],
   ])("goes on outside the windows (%s)", (_name, now) => {
@@ -143,13 +173,13 @@ describe("prod-reinstall-local.sh", () => {
   });
 
   it.each(["active", "activating", "deactivating", "reloading"])("refuses as busy when a unit is %s", (word) => {
-    const r = run([sha], { STUB_UNITS: `inactive inactive inactive failed ${word}` });
+    const r = run([sha], { STUB_UNITS: `inactive inactive inactive inactive failed ${word}` });
     expect(r.code).toBe(1);
     expect(r.err).toContain("is running");
     expect(r.log).not.toContain("install-ops");
   });
 
-  it.each([[""], ["inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive bogus"]])(
+  it.each([[""], ["inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive bogus"]])(
     "refuses without a proper unit answer (%j)",
     (units) => {
       const r = run([sha], { STUB_UNITS: units });
@@ -159,9 +189,11 @@ describe("prod-reinstall-local.sh", () => {
     },
   );
 
-  it("checks all five services, the manual run included", () => {
+  it("checks all six services, the manual run and the Tuesday run included", () => {
     const r = run([sha]);
-    expect(r.log).toMatch(/is-active ai-digest-daily\.service ai-digest-friday\.service ai-digest-check\.service ai-digest-backup\.service ai-digest-manual\.service/);
+    expect(r.log).toMatch(
+      /is-active ai-digest-daily\.service ai-digest-friday\.service ai-digest-check\.service ai-digest-backup\.service ai-digest-manual\.service ai-digest-tuesday\.service/,
+    );
   });
 
   it("refuses while production runs another sha: deploy first", () => {
@@ -215,10 +247,42 @@ describe("prod-reinstall-local.sh", () => {
   });
 
   it("a timer whose enablement changed is exit 1, naming it", () => {
-    const r = run([sha], { STUB_TIMERS_AFTER: "enabled disabled enabled enabled enabled" });
+    const r = run([sha], { STUB_TIMERS_AFTER: "enabled disabled enabled enabled enabled disabled" });
     expect(r.code).toBe(1);
     expect(r.err).toContain("ai-digest-check.timer");
     expect(r.log).not.toContain("VERIFY");
+  });
+
+  describe("the Tuesday timer word (the only change a reinstall accepts)", () => {
+    const FIVE = "enabled enabled enabled enabled enabled";
+    it.each([["MISSING"], ["not-found"]])("a server without the Tuesday timer (%s form) goes to disabled: exit 0 with a notice", (form) => {
+      const r = run([sha], { STUB_TIMERS: `${FIVE} ${form}`, STUB_TIMERS_AFTER: `${FIVE} disabled` });
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("ai-digest-tuesday.timer installed (disabled)");
+      expect(r.log).toContain("VERIFY");
+    });
+    it.each([
+      ["not-found to enabled", "not-found", "enabled"],
+      ["MISSING to enabled", "MISSING", "enabled"],
+      ["disabled to enabled", "disabled", "enabled"],
+      ["enabled to disabled", "enabled", "disabled"],
+      ["disabled to not-found", "disabled", "not-found"],
+    ])("%s is refused, naming the Tuesday timer", (_n, before, after) => {
+      const r = run([sha], { STUB_TIMERS: `${FIVE} ${before}`, STUB_TIMERS_AFTER: `${FIVE} ${after}` });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("ai-digest-tuesday.timer was");
+      expect(r.log).not.toContain("VERIFY");
+    });
+    it("the allowance is for the Tuesday timer only: not-found to disabled on another timer is refused", () => {
+      const r = run([sha], { STUB_TIMERS: "enabled enabled enabled MISSING enabled disabled", STUB_TIMERS_AFTER: "enabled enabled enabled disabled enabled disabled" });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("ai-digest-backup.timer was not-found, now disabled");
+    });
+    it("asks each timer on its own (no single is-enabled call for all six)", () => {
+      const r = run([sha]);
+      expect(r.log).toMatch(/for t in ai-digest-daily\.timer ai-digest-check\.timer ai-digest-friday\.timer ai-digest-backup\.timer ai-digest-manual\.path ai-digest-tuesday\.timer; do/);
+      expect(r.log).not.toMatch(/systemctl is-enabled ai-digest-daily\.timer ai-digest-check\.timer/);
+    });
   });
 
   it("a changed portal unit prints the restart notice", () => {

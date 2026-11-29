@@ -182,8 +182,8 @@ beforeAll(() => {
       'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
       // the backup timer is not enabled unless a test says so: a server without the backup units stays as it was
       'case "$1" in',
-      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; ai-digest-daily.timer) echo "${STUB_DAILY_ENABLED-${STUB_ENABLED:-enabled}}" ;; ai-digest-check.timer) echo "${STUB_CHECK_ENABLED-${STUB_ENABLED:-enabled}}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
-      '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; ai-digest-friday.timer) echo "${STUB_FRIDAY_ACTIVE:-${STUB_ACTIVE:-active}}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
+      '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; ai-digest-tuesday.timer) echo "${STUB_TUESDAY_ENABLED-disabled}" ;; ai-digest-daily.timer) echo "${STUB_DAILY_ENABLED-${STUB_ENABLED:-enabled}}" ;; ai-digest-check.timer) echo "${STUB_CHECK_ENABLED-${STUB_ENABLED:-enabled}}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
+      '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; ai-digest-tuesday.timer) echo "${STUB_TUESDAY_ACTIVE:-active}" ;; ai-digest-friday.timer) echo "${STUB_FRIDAY_ACTIVE:-${STUB_ACTIVE:-active}}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
       '    case "$*" in',
@@ -191,6 +191,7 @@ beforeAll(() => {
       '      *ai-digest-manual.path*) case "$*" in *ActiveState*) echo "${STUB_MP_ACTIVE-inactive}" ;; *Result*) echo "${STUB_MP_RESULT-success}" ;; esac ;;',
       // systemd 255 (the server, 2026-11-17) ignores --timestamp=unix for show -P: it prints a calendar date
       '      *NextElapseUSecRealtime*) echo "Wed 2026-11-18 04:00:00 UTC" ;;',
+      '      *ActiveState*ai-digest-tuesday.service*) echo "${STUB_TUESDAY_SHOW_ACTIVE-${STUB_SHOW_ACTIVE-failed}}" ;;',
       '      *ActiveState*) echo "${STUB_SHOW_ACTIVE-failed}" ;;',
       '      *Result*) echo "${STUB_SHOW_RESULT-exit-code}" ;;',
       '      *NRestarts*) echo "${STUB_SHOW_NRESTARTS-2}" ;;',
@@ -3934,5 +3935,188 @@ describe("ai-digest-run: summarise-failure-visibility reasons (verdict-skew, sum
     expect(m![1].split("|").map((t) => t.trim()).sort()).toEqual([...ADVISORY_REASONS].sort());
     for (const t of ["verdict-skew", "summarise-exhausted"]) expect(ADVISORY_REASONS).toContain(t);
     expect(ADVISORY_REASONS).not.toContain("digest-skipped");
+  });
+});
+
+describe("ai-digest-run tuesday (two-weekly-editions, phase 3)", () => {
+  const NOW = 1700000000;
+  const base = { STUB_EPOCH: String(NOW) };
+  const recordArgv = (r: ReturnType<typeof wrap>) => (r.record as string).split(`${IMAGE}:${SHA} `)[1].split(" ");
+  const flagValues = (a: string[], flag: string) => a.flatMap((x, i) => (x === flag ? [a[i + 1]] : []));
+  const outLines = (r: ReturnType<typeof wrap>) => r.out.split("\n").filter(Boolean);
+  const reasonsOf = (r: ReturnType<typeof wrap>) =>
+    (r.out.split("\n").find((l) => l.startsWith("run: mode=check alert=yes reasons=")) ?? "").replace(/^.*reasons=/, "").split(",").filter(Boolean);
+  const freshDaily = () => {
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  };
+
+  it("runs build-digest --tuesday then send --tuesday on Tuesday to Thursday, under the long lock", () => {
+    for (const wd of ["2", "3", "4"]) {
+      const r = wrap(["tuesday"], { ...base, STUB_WEEKDAY: wd });
+      expect(r.code, wd).toBe(0);
+      expect(r.steps, wd).toEqual(["build-digest", "send"]);
+      expect(runFor(r, "build-digest")).toMatch(new RegExp(`${IMAGE}:${SHA} build-digest --tuesday$`));
+      expect(runFor(r, "send")).toMatch(new RegExp(`${IMAGE}:${SHA} send --tuesday$`));
+      expect(r.log).toContain("FLOCK -w 4800");
+      expect(r.out).toContain(`run: mode=tuesday app_tag=${SHA} start`);
+      expect(r.out).toContain("run: mode=tuesday alert=no");
+    }
+  });
+
+  it("refuses Monday and Friday to Sunday with the Tuesday slot text, no docker call, exit 1", () => {
+    for (const wd of ["1", "5", "6", "7"]) {
+      const r = wrap(["tuesday"], { ...base, STUB_WEEKDAY: wd });
+      expect(r.code, wd).toBe(1);
+      expect(r.out, wd).toContain(`run: mode=tuesday missed: started on weekday ${wd} after the Tuesday slot;`);
+      expect(r.log, wd).not.toContain("DOCKER");
+    }
+  });
+
+  it("the Friday run keeps its gate and its lines: no flag, Tuesday to Thursday refused with the Friday text", () => {
+    const r = wrap(["friday"], { ...base, STUB_WEEKDAY: "5" });
+    expect(runFor(r, "build-digest")).toMatch(new RegExp(`${IMAGE}:${SHA} build-digest$`));
+    expect(runFor(r, "send")).toMatch(new RegExp(`${IMAGE}:${SHA} send$`));
+    const m = wrap(["friday"], { ...base, STUB_WEEKDAY: "2" });
+    expect(m.out).toContain("run: mode=friday missed: started on weekday 2 after the Friday slot;");
+  });
+
+  it("build exit 2 skips send and exits 2, with the Tuesday word in the skip line", () => {
+    const r = wrap(["tuesday"], { ...base, STUB_WEEKDAY: "2", STUB_EXIT_build_digest: "2" });
+    expect(r.steps).toEqual(["build-digest"]);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain("run: mode=tuesday step=send skipped (build-digest exit 2)");
+  });
+
+  it("friday_alerts fires for a Tuesday run: recipients-rejected, digest-skipped and the store fault line carry the mode", () => {
+    const send = [
+      "send: recipients=env count=1 store=unreadable | SqliteError SQLITE_NOTADB",
+      "send: week=2026-W49 sent edition=2026-W49-2 message_id=<x> response=\"250 ok\" rejected=1",
+    ].join("\n");
+    const r = wrap(["tuesday"], { ...base, STUB_WEEKDAY: "2", STUB_OUT_send: send });
+    const alert = r.out.split("\n").find((l) => l.startsWith("run: mode=tuesday alert=")) ?? "";
+    expect(alert).toContain("recipients-store");
+    expect(alert).toContain("recipients-rejected");
+    expect(r.out).toContain("run: mode=tuesday store_fault=SQLITE_NOTADB");
+    expect(r.out).not.toContain("run: mode=friday store_fault=");
+    expect(r.code).toBe(1);
+  });
+
+  it("the record is a friday-mode row (runs.db has no tuesday value), its container is named for the Tuesday run", () => {
+    const r = wrap(["tuesday"], { ...base, STUB_WEEKDAY: "3" });
+    expect(r.record).toContain("--name ai-digest-run-record-tuesday");
+    const a = recordArgv(r);
+    expect(flagValues(a, "--mode")).toEqual(["friday"]);
+    expect(flagValues(a, "--step").map((x) => x.replace(/:\d+$/, ""))).toEqual(["build-digest:0", "send:0"]);
+    expect(outLines(r).slice(-2)).toEqual(["run: mode=tuesday record=ok", "run: mode=tuesday exit=0"]);
+  });
+
+  it("the alert unit accepts ai-digest-tuesday.service and mails for it", () => {
+    const r = wrap(["alert", "ai-digest-tuesday.service"], { MONITOR_INVOCATION_ID: "a1b2c3d4e5f60718293a4b5c6d7e8f90" });
+    expect(r.code).toBe(0);
+    expect(runFor(r, "notify-failure")).toContain("--unit ai-digest-tuesday.service");
+  });
+
+  it("usage names tuesday; an unknown mode and an extra argument are refused", () => {
+    expect(wrap([]).err).toContain("daily | friday | tuesday | check");
+    expect(wrap(["tuesday", "x"]).code).toBe(2);
+  });
+
+  describe("check", () => {
+    it("Tuesday to Thursday with the timer enabled asks check-sent --tuesday and prints the Tuesday timer line", () => {
+      freshDaily();
+      for (const wd of ["2", "3", "4"]) {
+        const r = wrap(["check"], { ...base, STUB_WEEKDAY: wd, STUB_TUESDAY_ENABLED: "enabled" });
+        expect(r.code, wd).toBe(0);
+        expect(r.runs.some((l) => l.includes("ai-digest-run-check-sent-tuesday") && / check-sent --tuesday$/.test(l)), wd).toBe(true);
+        expect(r.runs.some((l) => l.includes("--previous")), wd).toBe(false);
+        expect(r.out).toContain("run: mode=check timer=ai-digest-tuesday.timer enabled=enabled active=active\n");
+        expect(r.out).not.toContain("previous=sent");
+      }
+    });
+
+    it("Tuesday to Thursday with the timer off asks --previous exactly as before and prints no Tuesday line", () => {
+      freshDaily();
+      const r = wrap(["check"], { ...base, STUB_WEEKDAY: "2" });
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("run: mode=check previous=sent\n");
+      expect(r.runs.some((l) => l.includes("ai-digest-run-check-sent-previous") && / check-sent --previous$/.test(l))).toBe(true);
+      expect(r.out).not.toContain("ai-digest-tuesday.timer");
+      expect(r.out).not.toContain("tuesday");
+    });
+
+    it("Monday asks --previous and Friday to Sunday no flag, even with the timer enabled", () => {
+      freshDaily();
+      const mon = wrap(["check"], { ...base, STUB_WEEKDAY: "1", STUB_TUESDAY_ENABLED: "enabled" });
+      expect(mon.runs.some((l) => l.includes("ai-digest-run-check-sent-previous") && / check-sent --previous$/.test(l))).toBe(true);
+      for (const wd of ["5", "6", "7"]) {
+        const r = wrap(["check"], { ...base, STUB_WEEKDAY: wd, STUB_TUESDAY_ENABLED: "enabled" });
+        expect(r.runs.some((l) => / check-sent$/.test(l)), wd).toBe(true);
+        expect(r.runs.some((l) => l.includes("--previous") || l.includes("--tuesday")), wd).toBe(false);
+      }
+    });
+
+    it("an unsent Tuesday edition alarms check-sent-tuesday-exit1 (a check-sent exit 1)", () => {
+      freshDaily();
+      const r = wrap(["check"], { ...base, STUB_WEEKDAY: "3", STUB_TUESDAY_ENABLED: "enabled", STUB_EXIT_check_sent: "1" });
+      expect(r.code).toBe(1);
+      expect(reasonsOf(r)).toEqual(["check-sent-tuesday-exit1"]);
+    });
+
+    it("an enabled but inactive Tuesday timer alarms tuesday-timer; a disabled one is never asked about", () => {
+      freshDaily();
+      const bad = wrap(["check"], { ...base, STUB_WEEKDAY: "6", STUB_TUESDAY_ENABLED: "enabled", STUB_TUESDAY_ACTIVE: "inactive" });
+      expect(bad.out).toContain("run: mode=check timer=ai-digest-tuesday.timer enabled=enabled active=inactive");
+      expect(reasonsOf(bad)).toEqual(["tuesday-timer"]);
+      const off = wrap(["check"], { ...base, STUB_WEEKDAY: "6", STUB_TUESDAY_ACTIVE: "inactive" });
+      expect(off.out).not.toContain("ai-digest-tuesday.timer");
+      expect(off.code).toBe(0);
+    });
+
+    it("an empty is-enabled answer for the Tuesday timer is quiet: no systemctl-unknown, no line (the timer was never part of the check)", () => {
+      freshDaily();
+      const r = wrap(["check"], { ...base, STUB_WEEKDAY: "3", STUB_TUESDAY_ENABLED: "" });
+      expect(r.code).toBe(0);
+      expect(r.out).not.toContain("systemctl-unknown");
+      expect(r.out).toContain("run: mode=check previous=sent\n");
+    });
+  });
+
+  describe("daily guardian", () => {
+    const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
+    it("watches the Tuesday timer only while it is enabled: an inactive one is the advisory guardian-timer", () => {
+      const off = wrap(["daily"], { ...base, STUB_TUESDAY_ACTIVE: "inactive" });
+      expect(off.out).not.toContain("ai-digest-tuesday.timer");
+      expect(alertLine(off)).toBe("run: mode=daily alert=no");
+      const ok = wrap(["daily"], { ...base, STUB_TUESDAY_ENABLED: "enabled" });
+      expect(ok.out).toContain("run: mode=daily timer=ai-digest-tuesday.timer enabled=enabled active=active\n");
+      expect(alertLine(ok)).toBe("run: mode=daily alert=no");
+      const bad = wrap(["daily"], { ...base, STUB_TUESDAY_ENABLED: "enabled", STUB_TUESDAY_ACTIVE: "inactive" });
+      expect(alertLine(bad)).toBe("run: mode=daily alert=yes reasons=guardian-timer");
+      expect(existsSync(join(appDir, "last-daily-ok"))).toBe(true);
+    });
+  });
+
+  describe("manual", () => {
+    it("a Tuesday timer within the window refuses a manual run, and a running Tuesday service does too", () => {
+      const mk = (extra: Record<string, string>) => {
+        const dirs = join(appDir, "manual");
+        mkdirSync(join(dirs, "requests"), { recursive: true });
+        mkdirSync(join(dirs, "state"), { recursive: true });
+        chmodSync(dirs, 0o755);
+        const id = `${NOW}-${"a".repeat(32)}`;
+        writeFileSync(join(dirs, "requests", `fetch.${id}`), "");
+        const r = wrap(["manual"], { STUB_EPOCH: String(NOW), ...extra });
+        return { r, state: readFileSync(join(dirs, "state", `${id}.state`), "utf8") };
+      };
+      const soon = mk({ STUB_NEXT_tuesday: `@${NOW + 19 * 60}` });
+      expect(soon.state).toContain("reason=schedule-soon");
+      expect(soon.r.log).toContain("ai-digest-tuesday.timer");
+      rmSync(join(appDir, "manual"), { recursive: true, force: true });
+      const run = mk({ STUB_TUESDAY_SHOW_ACTIVE: "active" });
+      expect(run.r.log).toContain("ActiveState ai-digest-tuesday.service");
+      expect(run.state).toContain("reason=scheduled-run-active");
+    });
   });
 });

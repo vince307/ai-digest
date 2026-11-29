@@ -192,7 +192,7 @@ describe("notify-failure", () => {
     const m = parse(fake.raws[0]!);
     expect(m.subject).toBe("AI Digest — alarm kontroli (exit 1)");
     expect(m.text.split("\n")[0]).toBe(
-      "Kontrola: digest nie wyszedł, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
+      "Kontrola: wydanie digestu nie wyszło, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
     );
     expect(m.text).toContain("check: week=2026-W46 not built");
   });
@@ -422,8 +422,29 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.subject).toBe("AI Digest — błąd: ai-digest-friday.service (exit 1)");
     expect(m.text).toContain("Piątkowy run (build-digest → send) zakończył się błędem.");
     expect(m.text).toContain("send wysłał digest na MAIL_TO, bo zapisana lista adresów jest nieczytelna");
-    expect(m.text).toContain("Serwer odrzucił adres tygodnia wysłanego");
+    expect(m.text).toContain("Serwer odrzucił adres wysłanego wydania");
     expect(m.text).not.toContain("zzz\n\n");
+  });
+
+  it("a Tuesday unit gets its own intro and the Friday reason sentences from its own wrapper line", async () => {
+    const fake = await fakeServer();
+    await notify(
+      envFor(fake.port),
+      ["--unit", "ai-digest-tuesday.service", "--status", "1"],
+      "run: mode=tuesday alert=yes reasons=recipients-rejected,digest-skipped\nrun: mode=tuesday exit=1",
+    );
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — błąd: ai-digest-tuesday.service (exit 1)");
+    expect(m.text).toContain("Wtorkowy run (build-digest → send) zakończył się błędem.");
+    expect(m.text).toContain("Serwer odrzucił adres wysłanego wydania");
+    expect(m.text).toContain("build-digest pominął pozycję");
+    expect(m.text).not.toContain("Piątkowy");
+  });
+
+  it("the Friday reasons line matches the Tuesday mode as well", () => {
+    expect(FRIDAY_REASONS_LINE_RE.test("run: mode=tuesday alert=yes reasons=recipients-store")).toBe(true);
+    expect(FRIDAY_REASONS_LINE_RE.test("run: mode=tuesday alert=no")).toBe(true);
+    expect(FRIDAY_REASONS_LINE_RE.test("run: mode=wednesday alert=no")).toBe(false);
   });
 
   it("recipients-ignored adds its sentence (DESIGN-GAP)", async () => {
@@ -431,7 +452,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     await notify(envFor(fake.port), FRIDAY, "run: mode=friday alert=yes reasons=recipients-ignored\nrun: mode=friday exit=1");
     const m = parse(fake.raws[0]!);
     expect(m.text).toContain("send nie wypisał listy odbiorców (obraz sprzed listy adresów?) — digest mógł pójść tylko na MAIL_TO;");
-    expect(m.text).toContain("wyślij `send <tydzień>` po powrocie na bieżący obraz.");
+    expect(m.text).toContain("wyślij `send <wydanie>` po powrocie na bieżący obraz.");
   });
 
   it("a Friday journal from the previous wrapper (no line) or with only unknown tokens keeps today's intro", async () => {
@@ -530,7 +551,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     await notify(envFor(fake.port), DAILY2, dailyAlert("guardian-timer"));
     const m = parse(fake.raws[0]!);
     expect(m.subject).toBe("AI Digest — ostrzeżenie: guardian-timer (dzienny run wykonany)");
-    expect(m.text).toContain("Timer kontroli (`ai-digest-check.timer`) albo piątkowego runu nie jest włączony i aktywny");
+    expect(m.text).toContain("Timer kontroli (`ai-digest-check.timer`) albo piątkowego lub wtorkowego runu nie jest włączony i aktywny");
   });
 
   it("the bash advisory set equals ADVISORY_REASONS (the row reads the real script)", () => {
@@ -545,7 +566,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
 describe("check mail: the reasons line (daily-guardian OB-249)", () => {
   const CHECK = ["--unit", "ai-digest-check.service", "--status", "1"];
   const PLAIN =
-    "Kontrola: digest nie wyszedł, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.";
+    "Kontrola: wydanie digestu nie wyszło, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.";
 
   it("the line pattern accepts what the check prints and nothing looser", () => {
     for (const l of [
