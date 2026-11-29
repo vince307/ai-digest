@@ -140,3 +140,34 @@ describe("UsageCard", () => {
     expect(render(ok({ week: week(3) }))).not.toContain("koszt znany dla");
   });
 });
+
+describe("UsageCard plan store states", () => {
+  const stored = (state: PlanStatus["state"]): PlanStatus => ({
+    state,
+    windows: { five_hour: unknownWin, seven_day: unknownWin },
+  });
+
+  it("busy says the engine is working and unavailable says unavailable, on both tiles, with data-plan-store", () => {
+    const busy = render(ok(), stored("busy"));
+    const gone = render(ok(), stored("unavailable"));
+    for (const w of ["five_hour", "seven_day"]) {
+      expect(tile(busy, w)).toContain("Silnik pracuje");
+      expect(tile(busy, w)).not.toContain("brak odczytu");
+      expect(tile(gone, w)).toContain("Niedostępne");
+      expect(tile(gone, w)).not.toContain("brak odczytu");
+    }
+    expect(busy).toContain('data-plan-store="busy"');
+    expect(gone).toContain('data-plan-store="unavailable"');
+  });
+
+  it("none keeps brak odczytu and ok carries data-plan-store=ok", () => {
+    const none = render(ok(), stored("none"));
+    expect(tile(none, "five_hour")).toContain("brak odczytu");
+    expect(none).toContain('data-plan-store="none"');
+    expect(render(ok(), planOk({}))).toContain('data-plan-store="ok"');
+  });
+
+  it("a non-ok usage store still shows the plan store state", () => {
+    expect(tile(render({ state: "busy" } as UsageStatus, stored("busy")), "five_hour")).toContain("Silnik pracuje");
+  });
+});

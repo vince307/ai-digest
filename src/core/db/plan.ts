@@ -22,7 +22,8 @@ export interface StoredPlanReading {
   status: string | null;
   origin: string;
 }
-export type PlanRead<T> = { ok: true; value: T } | { ok: false; state: "none" | "busy" | "unavailable" };
+/** `code` is the store's own fault word (`SQLITE_BUSY`, `DB_TOO_NEW`, …) when there is one; `none` has none. */
+export type PlanRead<T> = { ok: true; value: T } | { ok: false; state: "none" | "busy" | "unavailable"; code?: string };
 
 /** Same resolver as `usageDbPath`: the portal reads `AI_DIGEST_ENGINE_ROOT`, the CLI `AI_DIGEST_ROOT`. */
 export function planDbPath(env: Env): string | null {
@@ -72,9 +73,9 @@ export function withPlanRead<T>(env: Env, fn: (db: Db) => T): PlanRead<T> {
   if (path === null) return { ok: false, state: "unavailable" };
   if (!existsSync(path)) return { ok: false, state: "none" };
   const handle = readOnlyHandle(path, planMigrationsDir, { env });
-  if (!handle.ok) return { ok: false, state: handle.state };
+  if (!handle.ok) return { ok: false, state: handle.state, code: handle.code };
   const pass = withReadPass(handle, fn, { head: "plan_db=error" });
-  return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state };
+  return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state, code: pass.code };
 }
 
 interface Row {

@@ -25,6 +25,7 @@ test("plan-usage-meter PU-E1: with no reading both plan tiles are unknown, never
   await page.goto("/");
   for (const window of ["five_hour", "seven_day"] as const) {
     await expect(tile(page, window)).toHaveAttribute("data-plan-freshness", "unknown");
+    await expect(tile(page, window)).toHaveAttribute("data-plan-store", "none");
     await expect(tile(page, window)).toContainText("brak odczytu");
     await expect(tile(page, window)).not.toContainText("0 %");
   }
@@ -41,6 +42,7 @@ test("plan-usage-meter PU-E2: one chat turn puts a fresh 42 % / 17 % reading on 
 
   await page.goto("/");
   await expect(tile(page, "five_hour")).toHaveAttribute("data-plan-freshness", "fresh");
+  await expect(tile(page, "five_hour")).toHaveAttribute("data-plan-store", "ok");
   await expect(tile(page, "five_hour")).toContainText(/42\s%/);
   await expect(tile(page, "five_hour")).toContainText(/odczyt sprzed/);
   await expect(tile(page, "seven_day")).toHaveAttribute("data-plan-freshness", "fresh");

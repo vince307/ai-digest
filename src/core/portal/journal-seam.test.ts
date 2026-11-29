@@ -195,6 +195,9 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: chat_turn=error reason=error suppressed=3 | TypeError",
   ];
   const STATE = [
+    "portal: plan_db=unparsed source=chat",
+    "portal: plan_db=busy | SQLITE_BUSY",
+    "portal: plan_db=unavailable | DB_TOO_NEW",
     "portal: engine_db=busy",
     "portal: engine_db=unavailable code=DB_TOO_OLD",
     "portal: settings_db=recipients",

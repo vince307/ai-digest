@@ -80,6 +80,13 @@ describe("createAgentSummariser onPlan", () => {
     ]);
   });
 
+  it("hands an unparsed count with an empty list for an event whose windows are unusable", async () => {
+    const seen: [unknown[], unknown][] = [];
+    const bad = { five_hour: { utilization: 2.0, resetsAt: 1795000000, status: "allowed" } };
+    await run([[init("none"), rateEvent({ unifiedWindows: bad }), result()]]).summarise("m", { onPlan: (r, n) => void seen.push([r, n]) });
+    expect(seen).toEqual([[[], { unparsed: 1 }]]);
+  });
+
   it("does not call onPlan without windows or without an event", async () => {
     let n = 0;
     const onPlan = () => void (n += 1);

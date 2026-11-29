@@ -8,7 +8,11 @@ export interface PlanReading {
   status: string | null;
   origin: "unified" | "top_level";
 }
-export type PlanRecorder = (readings: PlanReading[]) => void;
+/** What one `rate_limit_event` gave: `unparsed` counts the windows (or the whole event) that yielded no reading. */
+export interface PlanNote {
+  unparsed: number;
+}
+export type PlanRecorder = (readings: PlanReading[], note?: PlanNote) => void;
 export type PlanFreshness = "fresh" | "stale" | "unknown";
 
 export const PLAN_WINDOWS: readonly PlanWindow[] = ["five_hour", "seven_day"];
@@ -22,31 +26,51 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const toDate = (v: number): Date => new Date(v < 1e12 ? v * 1000 : v);
 const statusOf = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
+/** A utilization above this is a unit slip (a percentage sent as a fraction), not a reading. */
+export const MAX_UTILIZATION = 1.5;
+// Window types of a `rate_limit_event` that are not plan windows: an event carrying only these is not "unparsed".
+const OTHER_WINDOWS = ["seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage"];
+
+const usable = (utilization: unknown, resetsAt: unknown): utilization is number =>
+  finite(utilization) && utilization >= 0 && utilization <= MAX_UTILIZATION && finite(resetsAt) && Number.isFinite(toDate(resetsAt).getTime());
+
 /**
  * The plan windows of a `rate_limit_event`'s `rate_limit_info` (taken as `unknown`: `unifiedWindows` is not in the
  * published SDK type). `unifiedWindows` first; the top-level `rateLimitType` + `utilization` only when it is absent.
- * A value outside the rules yields no window, never a 0.
+ * A value outside the rules yields no window, never a 0, and is counted in `unparsed`: a window present but unusable
+ * (a non-finite or invalid date, a utilization above `MAX_UTILIZATION`), or the whole event when its shape is unknown.
  */
-export function planReadingsOf(info: unknown): PlanReading[] {
-  if (!isObject(info)) return [];
+export function parsePlanEvent(info: unknown): { readings: PlanReading[]; unparsed: number } {
+  if (!isObject(info)) return { readings: [], unparsed: 1 };
+  const readings: PlanReading[] = [];
+  let unparsed = 0;
+  let recognised = false;
   const unified = info.unifiedWindows;
   if (isObject(unified)) {
-    const out: PlanReading[] = [];
+    for (const key of [...PLAN_WINDOWS, ...OTHER_WINDOWS]) if (key in unified) recognised = true;
     for (const window of PLAN_WINDOWS) {
       const w = unified[window];
-      if (!isObject(w) || !finite(w.utilization) || w.utilization < 0 || !finite(w.resetsAt)) continue;
-      out.push({ window, utilization: w.utilization, resetsAt: toDate(w.resetsAt), status: statusOf(w.status), origin: "unified" });
+      if (w === undefined) continue;
+      if (!isObject(w) || !usable(w.utilization, w.resetsAt)) {
+        unparsed += 1;
+        continue;
+      }
+      readings.push({ window, utilization: w.utilization, resetsAt: toDate(w.resetsAt as number), status: statusOf(w.status), origin: "unified" });
     }
-    return out;
-  }
-  const type = info.rateLimitType;
-  if (type === "five_hour" || type === "seven_day") {
-    if (finite(info.utilization) && info.utilization >= 0 && finite(info.resetsAt)) {
-      return [{ window: type, utilization: info.utilization, resetsAt: toDate(info.resetsAt), status: statusOf(info.status), origin: "top_level" }];
+  } else {
+    const type = info.rateLimitType;
+    if (typeof type === "string" && OTHER_WINDOWS.includes(type)) recognised = true;
+    if (type === "five_hour" || type === "seven_day") {
+      if (usable(info.utilization, info.resetsAt)) {
+        readings.push({ window: type, utilization: info.utilization as number, resetsAt: toDate(info.resetsAt as number), status: statusOf(info.status), origin: "top_level" });
+      }
     }
   }
-  return [];
+  if (readings.length === 0 && unparsed === 0 && !recognised) unparsed = 1;
+  return { readings, unparsed };
 }
+
+export const planReadingsOf = (info: unknown): PlanReading[] => parsePlanEvent(info).readings;
 
 /**
  * `unknown` with no reading or when its reset has passed (the figure describes a window that is over); `stale` when

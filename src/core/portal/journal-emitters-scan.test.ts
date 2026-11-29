@@ -19,6 +19,8 @@ const STATE_WORDS: Record<string, string> = {
   "portal: share_send=uncertain": "a lost reply: the share row carries the uncertain state",
   "portal: login_link result=failed": "always follows a counted `login_link send failed` or `db error` line",
   "portal: plan_db=unavailable": "shown by the plan tile and the check line, not a fault count",
+  "portal: plan_db=busy": "the engine is writing; the plan tile says „Silnik pracuje”, informational",
+  "portal: plan_db=unparsed": "an event with no usable window (informational, counted by the nightly plan_unparsed=)",
 };
 
 /** Words built from a template: the source file that builds them, its text, the failure line, and whether `fault` counts it. */

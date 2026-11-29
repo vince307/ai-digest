@@ -16,7 +16,8 @@ import {
 import { closeShareDbs, countGenerationsSince, createShare, latestShare, readShare } from "../db/share";
 import { resetPortalLog } from "../portal/log";
 import type { ItemDetail, ItemResult } from "../status/items";
-import type { ChatAgent, ChatAgentInput, ChatOutcome } from "./agent";
+import type { query } from "@anthropic-ai/claude-agent-sdk";
+import { createChatAgent, type ChatAgent, type ChatAgentInput, type ChatOutcome } from "./agent";
 import { DEADLINE_GRACE_MS } from "./deadline";
 import { CHAT_DAILY_TURNS } from "./guards";
 import { runShareGeneration, type ShareEvent } from "./share";
@@ -218,6 +219,19 @@ describe("runShareGeneration", () => {
     expect(auth).toMatchObject({ status: "generation_failed", reason: "auth" });
     const err = await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ agent: async () => ({ kind: "error", text: "", reason: "secret detail" }) }));
     expect(err).toMatchObject({ status: "generation_failed", reason: "error" });
+  });
+
+  it("a generation whose result hit stop_reason max_tokens through the real adapter ends generation_failed, not a draft", async () => {
+    const t = thread([["A", "complete"]]);
+    const fake = (() =>
+      (async function* () {
+        yield { type: "system", subtype: "init", apiKeySource: "none", model: "m" };
+        yield { type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Subject: Ucięte\n\nurwane" } } };
+        yield { type: "result", subtype: "success", is_error: false, result: "x", stop_reason: "max_tokens" };
+      })()) as unknown as typeof query;
+    const agent = createChatAgent({ query: fake, claudeExecutable: "/x/claude", env: {}, now: () => NOON });
+    const r = await runShareGeneration(env, { itemId: "v1", threadId: t, language: "en" }, collect().emit, base({ agent }));
+    expect(r).toMatchObject({ state: "finished", status: "generation_failed", reason: "error" });
   });
 
   it("a never-settling agent ends at the deadline as generation_failed and frees the slot", async () => {

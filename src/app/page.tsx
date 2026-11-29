@@ -24,7 +24,7 @@ async function Dashboard() {
   const engine = readEngineStatus(process.env, now);
   const runs = readRunStatus(process.env, { now });
   const usage = readUsageStatus(process.env, now);
-  const plan = readPlanStatus(process.env, now);
+  const plan = readPlanStatus(process.env, now, {});
   const manual = toWire(readManualStatus(process.env, now));
   const next = nextDigest(now, { tuesday: engine.state === "ok" && engine.tuesday });
 

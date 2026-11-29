@@ -277,9 +277,19 @@ describe("createChatAgent onPlan", () => {
     else expect(out).toMatchObject({ kind: "complete", text: "a" });
   });
 
-  it("does not call onPlan for an event without windows", async () => {
+  it("hands an empty list and an unparsed count to onPlan for an event without usable windows", async () => {
+    const seen: unknown[][] = [];
+    const notes: unknown[] = [];
+    const q = fakeQuery([[init(), limitEvent({ status: "allowed_warning", rateLimitType: "five_hour", resetsAt: 1 }), ok("a")]]);
+    const agent = createChatAgent({ query: q.fake, claudeExecutable: "/bin/claude", env: ENV, now: () => NOW });
+    await agent({ systemPrompt: "SYS", prompt: "P", signal: new AbortController().signal, onDelta: () => {}, onPlan: (r: unknown[], n: unknown) => (seen.push(r), notes.push(n)) } as never);
+    expect(seen).toEqual([[]]);
+    expect(notes).toEqual([{ unparsed: 1 }]);
+  });
+
+  it("does not call onPlan for an event of another window type", async () => {
     let n = 0;
-    await withPlan([[init(), limitEvent({ status: "allowed_warning", rateLimitType: "five_hour", resetsAt: 1 }), ok("a")]], () => void (n += 1))();
+    await withPlan([[init(), limitEvent({ status: "allowed_warning", rateLimitType: "overage", resetsAt: 1 }), ok("a")]], () => void (n += 1))();
     expect(n).toBe(0);
   });
 
@@ -288,5 +298,53 @@ describe("createChatAgent onPlan", () => {
       throw new Error("SQLITE_BUSY");
     })();
     expect(out).toMatchObject({ kind: "complete", text: "a", limitWarning: "five_hour" });
+  });
+});
+
+describe("createChatAgent end of a successful result", () => {
+  const assistant = (over: Msg = {}): Msg => ({ type: "assistant", ...over });
+  const done = (over: Msg = {}): Msg => ({ type: "result", subtype: "success", is_error: false, result: "Cześć", stop_reason: "end_turn", ...over });
+
+  it.each(["max_tokens", "model_context_window_exceeded", "refusal"])("a success with stop_reason %s is an error, never complete", async (reason) => {
+    const { ask } = setup([[init(), delta("ucięte"), done({ stop_reason: reason })]]);
+    expect(await ask()).toMatchObject({ kind: "error", cause: `stop_${reason}` });
+  });
+
+  it("a success after an assistant max_output_tokens error is an error with that cause", async () => {
+    const { ask } = setup([[init(), delta("ucięte"), assistant({ error: "max_output_tokens" }), done()]]);
+    expect(await ask()).toMatchObject({ kind: "error", cause: "max_output_tokens" });
+  });
+
+  it("a success with empty text is an error with cause empty", async () => {
+    const { ask } = setup([[init(), done({ result: "" })]]);
+    expect(await ask()).toMatchObject({ kind: "error", cause: "empty" });
+  });
+
+  it("an end_turn with text stays complete", async () => {
+    const { ask } = setup([[init(), delta("Cześć"), assistant(), done()]]);
+    expect(await ask()).toMatchObject({ kind: "complete", text: "Cześć", cause: "none" });
+  });
+
+  it("an assistant error followed by an error-free assistant message and a full success stays complete", async () => {
+    const { ask } = setup([[init(), assistant({ error: "overloaded" }), assistant(), delta("Cześć"), done()]]);
+    expect(await ask()).toMatchObject({ kind: "complete", text: "Cześć" });
+  });
+
+  it("a success after an assistant rate_limit is a limit", async () => {
+    const { ask } = setup([[init(), delta("x"), assistant({ error: "rate_limit" }), done()]]);
+    expect(await ask()).toMatchObject({ kind: "limit", cause: "rate_limit" });
+  });
+
+  it.each(["verification_required", "cloud_credential_error"])("a success after an assistant %s is auth", async (word) => {
+    const { ask } = setup([[init(), delta("x"), assistant({ error: word }), done()]]);
+    expect(await ask()).toMatchObject({ kind: "auth", cause: word });
+  });
+
+  it("records the failed end as an error_result row", async () => {
+    const rows: { outcome: string }[] = [];
+    const q = fakeQuery([[init(), delta("x"), done({ stop_reason: "max_tokens" })]]);
+    const agent = createChatAgent({ query: q.fake, claudeExecutable: "/bin/claude", env: ENV, now: () => NOW });
+    await agent({ systemPrompt: "S", prompt: "P", signal: new AbortController().signal, onDelta: () => {}, onUsage: (u: { outcome: string }) => void rows.push(u) } as never);
+    expect(rows.map((r) => r.outcome)).toEqual(["error_result"]);
   });
 });

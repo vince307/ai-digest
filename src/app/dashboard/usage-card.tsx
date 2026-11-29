@@ -26,12 +26,16 @@ export const NO_MODEL_NOTE = "Budowanie digestu i wysyłka nie wywołują modelu
 export const PLAN_NOTE =
   "Odczyt pochodzi z ostatniego wywołania Claude przez aplikację; użycie poza nią zmienia plan bez śladu tutaj.";
 
+const PLACEHOLDER = { none: "Brak pomiarów", busy: "Silnik pracuje", unavailable: "Niedostępne" } as const;
+
 const PLAN_TILES = [
   { window: "five_hour", label: "Plan: okno 5 h", clock: warsawClock },
   { window: "seven_day", label: "Plan: okno 7 dni", clock: warsawWeekdayClock },
 ] as const;
 
-function planDetail(v: PlanWindowView, clock: (d: Date) => string | null): string {
+function planDetail(v: PlanWindowView, clock: (d: Date) => string | null, state: PlanStatus["state"]): string {
+  // A store that cannot be read says so; only an absent store (and a store with no figure for the window) is „brak odczytu”.
+  if (state === "busy" || state === "unavailable") return PLACEHOLDER[state];
   if (v.freshness === "unknown" || v.ageMs === null) return "brak odczytu";
   const reset = v.resetsAt ? clock(v.resetsAt) : null;
   const age = `${v.freshness === "stale" ? "nieaktualny odczyt" : "odczyt"} sprzed ${formatAge(v.ageMs)}`;
@@ -46,11 +50,11 @@ function PlanTiles({ plan }: { plan: PlanStatus }) {
         {PLAN_TILES.map(({ window, label, clock }) => {
           const v = plan.windows[window];
           return (
-            <div key={window} data-plan-window={window} data-plan-freshness={v.freshness}>
+            <div key={window} data-plan-window={window} data-plan-freshness={v.freshness} data-plan-store={plan.state}>
               <StatTile
                 label={label}
                 value={formatPercent(v.freshness === "unknown" ? null : v.utilization)}
-                detail={planDetail(v, clock)}
+                detail={planDetail(v, clock, plan.state)}
                 muted={v.freshness !== "fresh"}
               />
             </div>
@@ -61,8 +65,6 @@ function PlanTiles({ plan }: { plan: PlanStatus }) {
     </div>
   );
 }
-
-const PLACEHOLDER = { none: "Brak pomiarów", busy: "Silnik pracuje", unavailable: "Niedostępne" } as const;
 
 const SOURCE_LABEL: Record<string, string> = {
   summarise: "streszczenia filmów",

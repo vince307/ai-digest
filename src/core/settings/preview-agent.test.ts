@@ -145,3 +145,31 @@ describe("createPreviewAgent onPlan", () => {
     expect(out).toEqual({ kind: "complete", summary: SUMMARY, model: "claude-opus-5-5" });
   });
 });
+
+describe("createPreviewAgent end of a successful result", () => {
+  const assistant = (over: Msg = {}): Msg => ({ type: "assistant", ...over });
+  const done = (over: Msg = {}): Msg => ({ ...ok(), stop_reason: "end_turn", ...over });
+
+  it.each(["max_tokens", "model_context_window_exceeded", "refusal"])("a success with stop_reason %s is an error even with a valid structured output", async (reason) => {
+    const { run } = setup([[init(), done({ stop_reason: reason })]]);
+    expect(await run()).toMatchObject({ kind: "error", cause: `stop_${reason}` });
+  });
+
+  it("a success after an assistant max_output_tokens error is an error with that cause", async () => {
+    const { run } = setup([[init(), assistant({ error: "max_output_tokens" }), done()]]);
+    expect(await run()).toMatchObject({ kind: "error", cause: "max_output_tokens" });
+  });
+
+  it("an end_turn stays complete; an assistant error cleared by a later error-free message stays complete", async () => {
+    expect(await setup([[init(), assistant(), done()]]).run()).toMatchObject({ kind: "complete" });
+    expect(await setup([[init(), assistant({ error: "overloaded" }), assistant(), done()]]).run()).toMatchObject({ kind: "complete" });
+  });
+
+  it("a success after an assistant rate_limit is a limit", async () => {
+    expect(await setup([[init(), assistant({ error: "rate_limit" }), done()]]).run()).toMatchObject({ kind: "limit", cause: "rate_limit" });
+  });
+
+  it.each(["verification_required", "cloud_credential_error"])("a success after an assistant %s is auth", async (word) => {
+    expect(await setup([[init(), assistant({ error: word }), done()]]).run()).toMatchObject({ kind: "auth", cause: word });
+  });
+});

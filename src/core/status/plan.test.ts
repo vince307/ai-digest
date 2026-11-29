@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closePlanDbs, planDbPath, recordPlanReadings } from "../db/plan";
 import { clearReadOnlyHandles } from "../db/read-only";
+import { resetPortalLog } from "../portal/log";
 import { readPlanStatus } from "./plan";
 
 let root: string;
@@ -80,5 +81,26 @@ describe("readPlanStatus", () => {
     const s = readPlanStatus(env, NOW);
     expect(s.windows.five_hour).toMatchObject({ freshness: "stale", utilization: 0.4, ageMs: 40 * 60_000 });
     expect(s.windows.seven_day.freshness).toBe("unknown");
+  });
+});
+
+describe("readPlanStatus logs", () => {
+  const lines: string[] = [];
+  const log = { logError: (l: string) => lines.push(l) };
+  beforeEach(() => {
+    lines.length = 0;
+    resetPortalLog();
+  });
+
+  it("one deduped plan_db=unavailable line with the store code for a newer file, none for an absent one", () => {
+    expect(readPlanStatus(env, NOW, log).state).toBe("none");
+    expect(lines).toEqual([]);
+    mkdirSync(join(root, "data"), { recursive: true });
+    const raw = new Database(planDbPath(env)!);
+    raw.pragma("user_version = 9");
+    raw.close();
+    readPlanStatus(env, NOW, log);
+    readPlanStatus(env, NOW, log);
+    expect(lines).toEqual(["portal: plan_db=unavailable | DB_TOO_NEW"]);
   });
 });

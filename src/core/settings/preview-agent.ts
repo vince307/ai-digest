@@ -4,6 +4,7 @@ import {
   assistantCause,
   AUTH_ERRORS,
   CHILD_ENV_NAMES,
+  failedSuccess,
   oneLine,
   parseResetsAt,
   statusCause,
@@ -16,7 +17,7 @@ import {
 } from "../chat/agent";
 import { cliJsonSchema } from "../summarise/agent";
 import { summarySchema, type Summary } from "../summarise/schema";
-import { planReadingsOf, type PlanRecorder } from "../usage/plan";
+import { parsePlanEvent, type PlanRecorder } from "../usage/plan";
 import { usageOfResult, type CallOutcome, type CallUsage, type UsageRecorder } from "../usage/extract";
 
 export interface PreviewAgentInput {
@@ -89,6 +90,7 @@ export function createPreviewAgent(deps: {
     let model = input.model;
     let lastStderrTag: string | null = null;
     let assistantError: string | undefined;
+    let lastAssistantError: string | undefined;
     let limitWarning: LimitType | undefined;
     let seenType: LimitType | undefined;
     const stopped = (): PreviewOutcome => ({ kind: "stopped", reason: "aborted", cause: "none" });
@@ -128,8 +130,8 @@ export function createPreviewAgent(deps: {
           model = m.model;
         } else if (m.type === "rate_limit_event") {
           try {
-            const readings = planReadingsOf(m.rate_limit_info);
-            if (readings.length > 0) input.onPlan?.(readings);
+            const { readings, unparsed } = parsePlanEvent(m.rate_limit_info);
+            if (readings.length > 0 || unparsed > 0) input.onPlan?.(readings, { unparsed });
           } catch {
             // a recorder fault never changes an outcome
           }
@@ -139,6 +141,7 @@ export function createPreviewAgent(deps: {
           if (info.status === "allowed_warning") limitWarning = seenType;
         } else if (m.type === "assistant") {
           if (m.error) assistantError = m.error;
+          lastAssistantError = m.error ?? undefined;
         } else if (m.type === "result") {
           const usage = usageOfResult(m);
           const status = "api_error_status" in m ? m.api_error_status : undefined;
@@ -156,6 +159,20 @@ export function createPreviewAgent(deps: {
             }
             record(usage, "error_result");
             return { kind: "error", reason, cause };
+          }
+          const bad = failedSuccess({ lastError: lastAssistantError, stopReason: "stop_reason" in m ? m.stop_reason : undefined });
+          if (bad) {
+            const reason = `success result not complete: ${bad.cause}`;
+            if (bad.kind === "auth") {
+              record(usage, "auth");
+              return { kind: "auth", reason, cause: bad.cause };
+            }
+            if (bad.kind === "limit") {
+              record(usage, "limit");
+              return limit(reason, undefined, bad.cause);
+            }
+            record(usage, "error_result");
+            return { kind: "error", reason, cause: bad.cause };
           }
           const parsed = summarySchema.safeParse(m.structured_output);
           if (!parsed.success) {

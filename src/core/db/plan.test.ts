@@ -69,7 +69,7 @@ describe("migration", () => {
     const raw = new Database(planDbPath(env)!);
     raw.pragma("user_version = 2");
     raw.close();
-    expect(withPlanRead(env, () => 1)).toEqual({ ok: false, state: "unavailable" });
+    expect(withPlanRead(env, () => 1)).toEqual({ ok: false, state: "unavailable", code: "DB_TOO_NEW" });
   });
 });
 
