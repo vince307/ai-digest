@@ -44,7 +44,7 @@ Written by the `/10x-implement newsletter-signup phase 3` step of run `2026-11-2
 
 ## 4. Next command
 
-`/10x-implement newsletter-signup phase 3`
+`/10x-implement newsletter-signup phase 4`
 
 ## 5. Open
 
