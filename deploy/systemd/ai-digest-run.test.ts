@@ -56,7 +56,7 @@ import {
   BUILD_SKIPPED_ERE,
   SETTINGS_HEADERS,
 } from "../engine-line-fixtures";
-import { NO_CHAT, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const WRAPPER = resolve("deploy/systemd/ai-digest-run.sh");
 const OPS_ROOT = resolve("deploy/ops/ad-ops-root");
@@ -705,6 +705,10 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
       const c = f.chat ?? NO_CHAT;
       expect(r.out).toContain(`chat_db=${c.chatDb} share_db=${c.shareDb} chat_reason=${c.reason} chat_bin=${c.bin} settings_db=${(f.stores ?? NO_STORES).settingsDb} usage_db=${(f.stores ?? NO_STORES).usageDb}\n`);
     }
+    if (f.ready !== "unknown") {
+      const m = f.m3 ?? NO_M3;
+      expect(r.out).toContain(`run: mode=check plan_db=${m.planDb} guests_db=${m.guestsDb} newsletter_db=${m.newsletterDb} editions_db=${m.editionsDb}\n`);
+    }
     // Only `ready=yes` keeps the check green (`unsupported` is an alarm since OB-85); a coded `engine_db=`/`runs_db=`
     // line other than `ok` is its own alarm (OB-83), however the ready word reads.
     const engineAlarm = f.lines.some((l) => /^(engine_db|runs_db)=(?!ok\b)\S/.test(l));
@@ -712,7 +716,7 @@ describe("ai-digest-run check: portal (gated on the portal unit being enabled)",
     expect(r.code).toBe(f.ready === "yes" && !engineAlarm && !chatAlarm ? 0 : 1);
     // The chat words are informational: they never reach ready/problems, only the check's own reasons.
     const reasonList = /--reasons (\S+)/.exec(r.record ?? "")?.[1].split(",") ?? [];
-    expect(reasonList.filter((x) => /^(chat|share|settings|usage)-(db|config)$/.test(x))).toEqual(f.checkReasons ?? []);
+    expect(reasonList.filter((x) => /^(chat|share|settings|usage|plan|guests|newsletter|editions)-(db|config)$/.test(x))).toEqual(f.checkReasons ?? []);
   });
 
   it("an exec that fails or answers nothing: `ready=unknown`, exit 1", () => {
@@ -983,6 +987,72 @@ describe("ai-digest-run check: deploy history, unsupported route, portal after s
       const r = st("usage_db=hunter2 secret value", "settings_db=ok;rm");
       expect(r.out).not.toContain("secret");
       expect(r.out).toContain("settings_db=other usage_db=other\n");
+    });
+  });
+
+  describe("ai-digest-run check: M-3 store words (plan, guests, newsletter, editions)", () => {
+    const m3 = (...l: string[]) => wrap(["check"], { ...on, STUB_READY_BODY: body("engine_db=ok version=8/8", "runs_db=ok version=1/1", ...l) });
+    const stamp = (n: string) => join(appDir, `${n}-configured`);
+    const LINE = (a: string, b: string, c: string, d: string) => `run: mode=check plan_db=${a} guests_db=${b} newsletter_db=${c} editions_db=${d}\n`;
+
+    it("the new line follows the engine line, which stays byte-identical", () => {
+      const r = m3("plan_db=ok version=1/1", "guests_db=absent");
+      const i = r.out.indexOf("run: mode=check engine_db=ok runs_db=ok chat_db=unknown share_db=unknown chat_reason=unknown chat_bin=unknown settings_db=unknown usage_db=unknown\n");
+      expect(i).toBeGreaterThanOrEqual(0);
+      const j = r.out.indexOf(LINE("ok", "absent", "unknown", "unknown"));
+      expect(j).toBeGreaterThan(i);
+      expect(r.out.slice(i, j).split("\n").filter((l) => l.startsWith("run: mode=check")).length).toBe(1);
+      expect(reasons(r)).toEqual([]);
+    });
+
+    it("a previous image (no lines): unknown, quiet, no stamp", () => {
+      const r = m3();
+      expect(r.out).toContain(LINE("unknown", "unknown", "unknown", "unknown"));
+      expect(reasons(r)).toEqual([]);
+      expect(existsSync(stamp("guests"))).toBe(false);
+      expect(existsSync(stamp("newsletter"))).toBe(false);
+    });
+
+    it("a coded word is its own <name>-db reason; DB_TOO_OLD and absent are quiet", () => {
+      const r = m3("plan_db=SQLITE_CORRUPT", "guests_db=DB_TOO_NEW", "newsletter_db=error", "editions_db=other");
+      expect(r.out).toContain(LINE("SQLITE_CORRUPT", "DB_TOO_NEW", "error", "other"));
+      expect(reasons(r)).toEqual(["plan-db", "guests-db", "newsletter-db", "editions-db"]);
+      expect(r.code).toBe(1);
+      const q = m3("plan_db=DB_TOO_OLD", "guests_db=absent", "newsletter_db=absent", "editions_db=ok");
+      expect(reasons(q)).toEqual([]);
+    });
+
+    it("ok writes the guests and newsletter stamps; absent after a stamp is guests-lost / newsletter-lost", () => {
+      m3("guests_db=ok version=1/1", "newsletter_db=ok version=1/1");
+      expect(existsSync(stamp("guests"))).toBe(true);
+      expect(existsSync(stamp("newsletter"))).toBe(true);
+      const r = m3("guests_db=absent", "newsletter_db=absent");
+      expect(reasons(r)).toEqual(["guests-lost", "newsletter-lost"]);
+      expect(r.code).toBe(1);
+    });
+
+    it("absent without a stamp, or with a symlink stamp, is quiet", () => {
+      expect(reasons(m3("guests_db=absent", "newsletter_db=absent"))).toEqual([]);
+      const d = join(appDir, "elsewhere");
+      writeFileSync(d, "1\n");
+      symlinkSync(d, stamp("guests"));
+      expect(reasons(m3("guests_db=absent"))).toEqual([]);
+    });
+
+    it("unknown never alarms and never touches a stamp", () => {
+      writeFileSync(stamp("guests"), "1\n");
+      const before = readFileSync(stamp("guests"), "utf8");
+      const r = m3("guests_db=unknown", "newsletter_db=unknown");
+      expect(reasons(r)).toEqual([]);
+      expect(existsSync(stamp("newsletter"))).toBe(false);
+      expect(readFileSync(stamp("guests"), "utf8")).toBe(before);
+    });
+
+    it("a stamp that cannot be written (a directory in the way) is stamp-failed", () => {
+      mkdirSync(stamp("guests"));
+      const r = m3("guests_db=ok");
+      expect(r.out).toContain("run: mode=check stamp=failed name=guests-configured\n");
+      expect(reasons(r)).toContain("stamp-failed");
     });
   });
 

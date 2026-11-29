@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MANUAL_PATH_FIXTURES, NOT_PICKED_UP_SECONDS } from "../manual-fixtures";
-import { NO_CHAT, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
+import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
 const execFileAsync = promisify(execFile);
 const SHIM = resolve("deploy/ops/ad-ops");
@@ -158,9 +158,12 @@ function landingJs(): string {
 }
 
 const IMG = "ghcr.io/vince307/ai-digest";
+const M3_NAMES = ["plan", "guests", "newsletter", "editions"] as const;
+const M3_UNKNOWN_KEYS = M3_NAMES.map((n) => `portal_${n}_db=unknown`);
+const M3_UNKNOWN = M3_NAMES.map((n) => `portal_${n}_db=unknown\n`).join("");
 const UNKNOWN_CHAT = ["portal_chat=unknown", "portal_chat_reason=unknown", "portal_chat_bin=unknown", "portal_chat_db=unknown", "portal_share_db=unknown"];
 const UNKNOWN_STORES = ["portal_settings_db=unknown", "portal_usage_db=unknown"];
-const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_settings_db=unknown\nportal_usage_db=unknown\nportal_landing=unknown\n";
+const PORTAL_NONE = `portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_settings_db=unknown\nportal_usage_db=unknown\n${M3_UNKNOWN}portal_landing=unknown\n`;
 
 const EXTRA_NONE =
   "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_people=disabled\nbackup_ok_age=missing\npull_ok_age=missing\n" +
@@ -240,19 +243,19 @@ describe("ad-ops-root", () => {
       expect(r.code).toBe(0);
       expect(r.out).toBe(
         `app_tag=${SHA}\nimage=${IMG}\nimage_present=yes\nproxy_file=none\n` +
-          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_settings_db=unknown\nportal_usage_db=unknown\nportal_landing=unknown\n${EXTRA_NONE}`,
+          `portal=enabled\nportal_active=active\nportal_tag=${SHA}\nportal_health=healthy\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_settings_db=unknown\nportal_usage_db=unknown\n${M3_UNKNOWN}portal_landing=unknown\n${EXTRA_NONE}`,
       );
     });
 
     it("installed but disabled, no container", () => {
       const r = root(["status"], { STUB_PORTAL_ENABLED: "disabled", STUB_PORTAL_ACTIVE: "inactive", STUB_INSPECT_EXIT: "1" });
-      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, "portal_landing=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=disabled", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, ...M3_UNKNOWN_KEYS, "portal_landing=unknown"]);
     });
 
     it("unit not installed: not-found, and a missing container is none", () => {
       const r = root(["status"], { STUB_INSPECT_EXIT: "1" });
       expect(r.code).toBe(0);
-      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, "portal_landing=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=not-found", "portal_active=inactive", "portal_tag=none", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, ...M3_UNKNOWN_KEYS, "portal_landing=unknown"]);
     });
 
     it("a container on a different tag reports that tag", () => {
@@ -274,7 +277,7 @@ describe("ad-ops-root", () => {
         STUB_PORTAL_IMAGE: "evil.example/x:tag;rm",
         STUB_PORTAL_HEALTH: "secret-garbage",
       });
-      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, "portal_landing=unknown"]);
+      expect(portalLines(r.out)).toEqual(["portal=other", "portal_active=other", "portal_tag=invalid", "portal_health=none", "portal_ready=unknown", "portal_problems=unknown", ...UNKNOWN_CHAT, ...UNKNOWN_STORES, ...M3_UNKNOWN_KEYS, "portal_landing=unknown"]);
       expect(r.out).not.toMatch(/evil|garbage|masked|weird/);
     });
 
@@ -340,6 +343,42 @@ describe("ad-ops-root", () => {
         expect(storeKeys("usage_db=write_fault\nsettings_db=ok\nhello")).toEqual(UNKNOWN_STORES);
       });
 
+      const m3Keys = (body: string) =>
+        portalLines(root(["status"], { ...live, STUB_READY_BODY: body }).out).filter((l) => /^portal_(plan|guests|newsletter|editions)_db=/.test(l));
+
+      it.each(READINESS_FIXTURES.map((f) => [f.name, f] as const))("shared fixture M-3 store keys: %s", (_n, f) => {
+        const w = f.m3 ?? NO_M3;
+        expect(m3Keys(f.lines.join("\n"))).toEqual([`portal_plan_db=${w.planDb}`, `portal_guests_db=${w.guestsDb}`, `portal_newsletter_db=${w.newsletterDb}`, `portal_editions_db=${w.editionsDb}`]);
+      });
+
+      it("the four M-3 store keys follow portal_usage_db, each its own word, and precede portal_landing", () => {
+        const out = root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nusage_db=write_fault\nplan_db=ok version=1/1\nguests_db=absent\nnewsletter_db=DB_TOO_NEW\neditions_db=SQLITE_CORRUPT" });
+        const lines = portalLines(out.out);
+        const i = lines.findIndex((l) => l.startsWith("portal_usage_db="));
+        expect(lines.slice(i, i + 6)).toEqual([
+          "portal_usage_db=write_fault",
+          "portal_plan_db=ok",
+          "portal_guests_db=absent",
+          "portal_newsletter_db=DB_TOO_NEW",
+          "portal_editions_db=SQLITE_CORRUPT",
+          expect.stringMatching(/^portal_landing=/),
+        ]);
+      });
+
+      it("a previous-image body (no M-3 lines) and an unknown readiness give unknown; the usage word is not overwritten", () => {
+        expect(m3Keys("ready=yes\nusage_db=ok")).toEqual(M3_NAMES.map((n) => `portal_${n}_db=unknown`));
+        expect(m3Keys("plan_db=ok\nhello")).toEqual(M3_NAMES.map((n) => `portal_${n}_db=unknown`));
+        const lines = portalLines(root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nusage_db=ok\nplan_db=weird" }).out);
+        expect(lines).toContain("portal_usage_db=ok");
+        expect(lines).toContain("portal_plan_db=weird");
+      });
+
+      it("a planted M-3 value never reaches status", () => {
+        const r = root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nplan_db=ok;rm\nguests_db=$(id) x" });
+        expect(r.out).not.toMatch(/\$\(id\)|;rm/);
+        expect(m3Keys("ready=yes\nplan_db=ok;rm\nguests_db=$(id) x").slice(0, 2)).toEqual(["portal_plan_db=other", "portal_guests_db=other"]);
+      });
+
       it("a planted store value never reaches status", () => {
         const r = root(["status"], { ...live, STUB_READY_BODY: "ready=yes\nsettings_db=ok;rm\nusage_db=$(id) x" });
         expect(r.out).not.toMatch(/\$\(id\)|;rm/);
@@ -403,7 +442,7 @@ describe("ad-ops-root", () => {
     });
     it("the line is printed after portal_usage_db and carries no page text or header value", () => {
       const lines = root(["status"], { ...live, STUB_LANDING_OUT: "shared_cache" }).out.split("\n");
-      expect(lines.indexOf("portal_landing=shared_cache")).toBe(lines.indexOf(lines.find((l) => l.startsWith("portal_usage_db="))!) + 1);
+      expect(lines.indexOf("portal_landing=shared_cache")).toBe(lines.indexOf(lines.find((l) => l.startsWith("portal_editions_db="))!) + 1);
     });
 
     // The word is computed inside the container: run the shipped JS against a local server (no Docker, no network).
@@ -850,6 +889,8 @@ describe("ad-ops-root", () => {
           '  echo "portal: usage_db=error | Error: ala@example.org prompt"',
           '  echo "portal: plan_db=error | SqliteError SQLITE_FULL"',
           '  echo "portal: plan_db=error | Error: ala@example.org prompt"',
+          '  echo "portal: guests_db=error op=session | SqliteError SQLITE_BUSY"',
+          '  echo "portal: editions_db=error | Error DB_TOO_NEW"',
           '  echo "portal: settings_other=1"',
           '  echo "portal: chat_secret=anna@example.org"',
           '  echo "portal: share_other=1"',
@@ -860,8 +901,7 @@ describe("ad-ops-root", () => {
       rmSync(join(stubBin, "journalctl"));
       const lines = r.out.split("\n").filter((l) => /^portal: /.test(l));
       expect(lines).toEqual([
-        "portal: chat_turn=complete reason=none",
-        "portal: chat_turn=refused reason=unavailable",
+        // the tail keeps the last 20 portal lines: the two chat_turn lines fell out of the window when guests_db/editions_db joined
         "portal: chat_db=error | Error DB_TOO_NEW",
         "portal: share_generate=complete reason=none",
         "portal: share_send=sent recipients=2",
@@ -880,6 +920,8 @@ describe("ad-ops-root", () => {
         "portal: usage_db=error",
         "portal: plan_db=error | SqliteError SQLITE_FULL",
         "portal: plan_db=error",
+        "portal: guests_db=error op=session | SqliteError SQLITE_BUSY",
+        "portal: editions_db=error | Error DB_TOO_NEW",
       ]);
       expect(r.out).not.toContain("example.org");
     });

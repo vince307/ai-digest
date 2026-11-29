@@ -211,6 +211,31 @@ if [[ "$portal" == enabled ]]; then
         esac
       done
     fi
+    # M-3 store keys (audit-m3-fixes OB-347): the same rule as `portal_settings_db`, its own single missing-keys notice.
+    mkeys=(portal_plan_db portal_guests_db portal_newsletter_db portal_editions_db)
+    mvals=()
+    m_missing=0
+    for k in "${mkeys[@]}"; do
+      v="$(sed -n "s/^$k=//p" <<<"$status" | tail -n 1)"
+      mvals+=("$v")
+      [[ -n "$v" ]] || m_missing=1
+    done
+    if ((m_missing)); then
+      echo "prod-verify: ${mkeys[*]} missing (ad-ops-root not reinstalled yet); M-3 stores not checked" >&2
+    else
+      for i in "${!mkeys[@]}"; do
+        k="${mkeys[$i]}"
+        v="${mvals[$i]}"
+        case "$(chat_class "$k" "$v")" in
+          image)
+            echo "prod-verify: $k=$v (the image can cause or fix this)" >&2
+            image_fault=1
+            ;;
+          external) external+=("$k=$v") ;;
+          notice) echo "prod-verify: $k=$v (not classified; store state noted, exit unchanged)" >&2 ;;
+        esac
+      done
+    fi
     if ((image_fault)); then
       exit 1
     fi

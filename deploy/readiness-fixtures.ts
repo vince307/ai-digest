@@ -21,7 +21,22 @@ export interface ReadinessFixture {
    * the wrapper's check line ends ` settings_db=<w> usage_db=<w>`). Absent means both `unknown` (an older image prints neither).
    */
   stores?: StoreWords;
+  /**
+   * The four M-3 store words from `plan_db=`, `guests_db=`, `newsletter_db=`, `editions_db=` (ad-ops-root
+   * `portal_plan_db` and its three siblings; the wrapper's check line `run: mode=check plan_db= guests_db= newsletter_db=
+   * editions_db=`). Absent means all four `unknown` (an image before audit-m3-fixes prints none of them).
+   */
+  m3?: M3Words;
 }
+
+export interface M3Words {
+  planDb: string;
+  guestsDb: string;
+  newsletterDb: string;
+  editionsDb: string;
+}
+
+export const NO_M3: M3Words = { planDb: "unknown", guestsDb: "unknown", newsletterDb: "unknown", editionsDb: "unknown" };
 
 export interface StoreWords {
   settingsDb: string;
@@ -282,6 +297,36 @@ export const READINESS_FIXTURES: readonly ReadinessFixture[] = [
     problems: "none",
     checkReasons: ["chat-db", "share-db"],
     chat: { mode: "other", reason: "none", bin: "found", chatDb: "other", shareDb: "other" },
+  },
+  {
+    name: "M-3 store lines (plan, guests, newsletter, editions) all ok or absent: quiet",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=ok version=1/1", "settings_db=ok version=1/1",
+      "plan_db=ok version=1/1", "guests_db=absent", "newsletter_db=ok version=1/1", "editions_db=DB_TOO_OLD",
+      "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: [],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "ok", usageDb: "ok" },
+    m3: { planDb: "ok", guestsDb: "absent", newsletterDb: "ok", editionsDb: "DB_TOO_OLD" },
+  },
+  {
+    name: "M-3 coded words: each is its own <name>-db alarm, ready unchanged",
+    lines: [
+      "http=200", "ready=yes", "config=ok", "db=ok version=1/1", ...ENGINE_OK,
+      "chat_db=absent", "share_db=absent", "usage_db=ok version=1/1", "settings_db=ok version=1/1",
+      "plan_db=SQLITE_CORRUPT", "guests_db=DB_TOO_NEW", "newsletter_db=error", "editions_db=$(id) x",
+      "chat=enabled bin=found", "sources_channels=disabled",
+    ],
+    ready: "yes",
+    problems: "none",
+    checkReasons: ["plan-db", "guests-db", "newsletter-db", "editions-db"],
+    chat: { mode: "enabled", reason: "none", bin: "found", chatDb: "absent", shareDb: "absent" },
+    stores: { settingsDb: "ok", usageDb: "ok" },
+    m3: { planDb: "SQLITE_CORRUPT", guestsDb: "DB_TOO_NEW", newsletterDb: "error", editionsDb: "other" },
   },
   { name: "no output (exec failed)", lines: [], ready: "unknown", problems: "unknown" },
   { name: "http=401, no body (image without the route)", lines: ["http=401"], ready: "unsupported", problems: "none" },

@@ -1279,6 +1279,10 @@ portal_line() {
   PORTAL_SHARE_DB=unknown
   PORTAL_SETTINGS_DB=unknown
   PORTAL_USAGE_DB=unknown
+  PORTAL_PLAN_DB=unknown
+  PORTAL_GUESTS_DB=unknown
+  PORTAL_NEWSLETTER_DB=unknown
+  PORTAL_EDITIONS_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   PORTAL_LANDING=none
@@ -1289,6 +1293,7 @@ portal_line() {
   echo "run: mode=check portal=enabled active=$ac health=$health image=$img ready=$ready problems=$problems"
   if [[ "$ready" != unknown ]]; then
     echo "run: mode=check engine_db=$PORTAL_ENGINE_DB runs_db=$PORTAL_RUNS_DB chat_db=$PORTAL_CHAT_DB share_db=$PORTAL_SHARE_DB chat_reason=$PORTAL_CHAT_REASON chat_bin=$PORTAL_CHAT_BIN settings_db=$PORTAL_SETTINGS_DB usage_db=$PORTAL_USAGE_DB"
+    echo "run: mode=check plan_db=$PORTAL_PLAN_DB guests_db=$PORTAL_GUESTS_DB newsletter_db=$PORTAL_NEWSLETTER_DB editions_db=$PORTAL_EDITIONS_DB"
   else
     PORTAL_ENGINE_DB=unknown
     PORTAL_RUNS_DB=unknown
@@ -1296,6 +1301,10 @@ portal_line() {
     PORTAL_SHARE_DB=unknown
     PORTAL_SETTINGS_DB=unknown
     PORTAL_USAGE_DB=unknown
+    PORTAL_PLAN_DB=unknown
+    PORTAL_GUESTS_DB=unknown
+    PORTAL_NEWSLETTER_DB=unknown
+    PORTAL_EDITIONS_DB=unknown
     PORTAL_CHAT_REASON=unknown
     PORTAL_CHAT_BIN=unknown
   fi
@@ -1361,7 +1370,7 @@ portal_ready() {
         [[ "$item" =~ ^[A-Za-z_]{1,32}$ ]] || item=other
         if [[ "$l" == engine_db=* ]]; then PORTAL_ENGINE_DB="$item"; else PORTAL_RUNS_DB="$item"; fi
         ;;
-      chat_db=* | share_db=* | settings_db=* | usage_db=*)
+      chat_db=* | share_db=* | settings_db=* | usage_db=* | plan_db=* | guests_db=* | newsletter_db=* | editions_db=*)
         # informational: the first word only (`absent`, `ok`, `write_fault`, a db word), anything else is `other`; the alarm is the check's
         item="${l#*=}"
         item="${item%% *}"
@@ -1370,6 +1379,10 @@ portal_ready() {
           chat_db=*) PORTAL_CHAT_DB="$item" ;;
           share_db=*) PORTAL_SHARE_DB="$item" ;;
           settings_db=*) PORTAL_SETTINGS_DB="$item" ;;
+          plan_db=*) PORTAL_PLAN_DB="$item" ;;
+          guests_db=*) PORTAL_GUESTS_DB="$item" ;;
+          newsletter_db=*) PORTAL_NEWSLETTER_DB="$item" ;;
+          editions_db=*) PORTAL_EDITIONS_DB="$item" ;;
           *) PORTAL_USAGE_DB="$item" ;;
         esac
         ;;
@@ -1423,6 +1436,18 @@ deploy_line() {
 # check_fail <token>: one liveness failure (the token is recorded with the run, from a fixed vocabulary).
 check_fail() {
   RUN_REASONS="${RUN_REASONS:+$RUN_REASONS,}$1"
+}
+
+# portal_lost_store <name> <word>: stamp `$APP_DIR/<name>-configured` on `ok`; `absent` with that stamp (a regular
+# non-symlink file) is the reason `<name>-lost`. Any other word leaves the stamp alone.
+portal_lost_store() {
+  local f="$APP_DIR/$1-configured"
+  case "$2" in
+    ok) write_stamp "$f" ;;
+    absent)
+      if [[ -f "$f" && ! -L "$f" ]]; then check_fail "$1-lost"; fi
+      ;;
+  esac
 }
 
 # record_failed_line: fails (and prints `record=failed-recent`) while $APP_DIR/last-record-failed, written by a record_run
@@ -1516,6 +1541,10 @@ mode_check() {
   PORTAL_SHARE_DB=unknown
   PORTAL_SETTINGS_DB=unknown
   PORTAL_USAGE_DB=unknown
+  PORTAL_PLAN_DB=unknown
+  PORTAL_GUESTS_DB=unknown
+  PORTAL_NEWSLETTER_DB=unknown
+  PORTAL_EDITIONS_DB=unknown
   PORTAL_CHAT_REASON=unknown
   PORTAL_CHAT_BIN=unknown
   resolve_tag
@@ -1576,6 +1605,15 @@ mode_check() {
   case "$PORTAL_SHARE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail share-db ;; esac
   case "$PORTAL_SETTINGS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail settings-db ;; esac
   case "$PORTAL_USAGE_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail usage-db ;; esac
+  case "$PORTAL_PLAN_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail plan-db ;; esac
+  case "$PORTAL_GUESTS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail guests-db ;; esac
+  case "$PORTAL_NEWSLETTER_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail newsletter-db ;; esac
+  case "$PORTAL_EDITIONS_DB" in ok | absent | unknown | DB_TOO_OLD) ;; *) check_fail editions-db ;; esac
+  # Lost stores (audit-m3-fixes OB-359): `ok` stamps a store that must exist once seen; `absent` after the stamp is the
+  # store gone. Only guests and newsletter (created by the first write, so a bare `absent` is normal before it);
+  # `unknown` never alarms and never touches a stamp.
+  portal_lost_store guests "$PORTAL_GUESTS_DB"
+  portal_lost_store newsletter "$PORTAL_NEWSLETTER_DB"
   # A set API key or a missing bundled binary is not fixed by the token; `no_token` is the quiet pre-token state.
   if [[ "$PORTAL_CHAT_REASON" == api_key || "$PORTAL_CHAT_BIN" == missing ]]; then check_fail chat-config; fi
   record_failed_line || check_fail record-failed
