@@ -77,17 +77,22 @@ From `research.md` (commit `e9a9070`, code identical to `3d0a8d8`). Symbols re-r
 
 ## Desired End State
 
-- `pnpm run build-digest` on any day builds the **slot's edition**:
-  - Tue–Thu is the current ISO week's Tuesday edition `YYYY-Www-2`.
-  - Fri–Sun is its Friday edition `YYYY-Www-5`.
-  - Monday is the previous ISO week's Friday edition.
+- `pnpm run build-digest` builds the **caller's edition** (plan-review F1: the slot is never derived from the weekday):
+  - with no argument (the Friday unit, the manual-run kind, a hand run), on any day, the current ISO week's
+    (`isoWeek(now)`, as today) Friday edition `YYYY-Www-5`;
+  - with `--tuesday` (passed only by the wrapper's `tuesday` mode, or by hand), the current ISO week's Tuesday edition
+    `YYYY-Www-2`. The previous image refuses the flag (exit 2, `usage: build-digest`), so a rollback with the Tuesday
+    timer still enabled fails loudly instead of mailing the week on Tuesday.
   - It claims every ready, unclaimed item into that edition.
+  - **While no Tuesday edition exists** (the default after deploy, Tuesday timer off), the Friday edition file, its
+    mail subject and its header are byte-identical to today's week digest; only journal lines gain ` edition=`.
   - It writes the edition file `digest/<label>.md` and re-renders the cumulative week file `digest/<week>.md`, which
     is still `digests.path`.
   - A closed edition prints `already sent; nothing added`.
-- `pnpm run send` sends the older unsent editions (and older unsent legacy weeks) oldest first, then the current
-  edition. The subject is `AI Digest W49 · wtorek — <n> warto obejrzeć` (or `· piątek`), and a legacy week keeps
-  today's subject.
+- `pnpm run send [--tuesday]` sends the older unsent editions (and older unsent legacy weeks) oldest first, then the
+  current edition (Friday's, or Tuesday's with `--tuesday`). The subject is `AI Digest W49 · wtorek — <n> warto
+  obejrzeć` (or `· piątek`) only when the edition's week has a Tuesday edition row; a Friday edition alone and a
+  legacy week keep today's subject.
   - `send <YYYY-Www-d>` sends one edition, also an already sent one.
   - `send <YYYY-Www>` is accepted only for a week with no editions.
 - `pnpm run check-sent [--previous | --tuesday]` answers the current week's Friday edition, the previous week's Friday
@@ -97,7 +102,7 @@ From `research.md` (commit `e9a9070`, code identical to `3d0a8d8`). Symbols re-r
   - on the `send: … sent` line it follows `sent`;
   - every wrapper ERE still matches.
 - `ai-digest-tuesday.{service,timer}` (Tue 06:00 + 07:30 Europe/Warsaw, `Persistent=true`) are installed and never
-  enabled. Wrapper mode `tuesday` runs build-digest then send with weekday gate Tue–Thu.
+  enabled. Wrapper mode `tuesday` runs `build-digest --tuesday` then `send --tuesday` with weekday gate Tue–Thu.
 - The 09:15 check:
   - asks `--tuesday` Tue–Thu only while the Tuesday timer is enabled;
   - otherwise asks `--previous`, as today;
@@ -108,7 +113,8 @@ From `research.md` (commit `e9a9070`, code identical to `3d0a8d8`). Symbols re-r
 - The dashboard:
   - „Ostatni digest” shows the latest edition („W49 · wt”), or the week row when `editions.db` is absent.
   - „Następny digest” shows the next Tuesday or Friday. Tuesday appears only once a Tuesday edition exists.
-  - The runs card gains a „Wtorkowy” row once a `tuesday` run is recorded.
+  - The runs card gains a „Wtorkowy” row once a Tuesday run is recorded (a `friday`-mode row of `runs.db` started
+    Tue–Thu Warsaw; plan-review F2).
 
 ### Key Discoveries:
 
@@ -147,7 +153,10 @@ From `research.md` (commit `e9a9070`, code identical to `3d0a8d8`). Symbols re-r
   - the send-recipients busy-retry count (`wrapper-alarm-gaps`);
   - the stored claim cause (`summarise-failure-visibility` #2, needs a `digest_items` migration);
   - SE-5 send history (fires only with a `digests` migration);
-  - the late-06:00 retry merge (audit-fixes #7: the same shape now applies to Tuesday, noted in the runbook).
+  - the late-06:00 retry merge (audit-fixes #7: the same shape now applies to Tuesday, noted in the runbook);
+  - `db-offsite-backup` #1 „backup timer never enabled stays silent” (`Trigger: S-04 or S-06 planning`): the backup
+    set does not change here, and `backup=not-enabled after-setup` already alarms once § 17 was started (decided at
+    review, as `portal-sources` did for S-04).
 
 ## Implementation Approach
 
@@ -171,7 +180,11 @@ calls `tuesday`, and its Friday lines still match the old EREs.
   - Do not ATTACH.
 - **Mirror rule.**
   - The week row's `send_started_at` is set only when it is null.
-  - Its `sent_at` is set only when it is null, with the identical ISO string written to the edition's own `sent_at`.
+  - Its `sent_at` is set when it is null **or when it equals this edition's previous own `sent_at`** (an explicit
+    resend of the edition that set the mirror), always with the identical ISO string written to the edition's own
+    `sent_at`. Invariant: the week row's `sent_at` equals some own edition `sent_at` iff the new image wrote it, which
+    is what the narrowed rule 3 reads (plan-review F3: without the second clause an explicit `send <W>-2` resend makes
+    the stale week `sent_at` match no edition, so an unsent Friday edition built before it reads as „sent by the week”).
   - A certain failure restores both to their previous values (the week row's only if this send set it).
 - **Edition entries come from `entries(week)`**, filtered by the membership rule. The edition renderer and the
   cumulative week renderer are the same `renderDigest`, called twice.
@@ -228,9 +241,11 @@ route. Nothing calls the new code yet.
 
 **Contract**:
 - `EDITION_LABEL = /^(\d{4}-W\d{2})-([25])$/`, `type Slot = 2 | 5`.
-- `editionFor(now): { week; slot; label }` (Warsaw, DST-safe; Monday → previous ISO week's Friday, including the year
-  boundary through `previousIsoWeek`), `parseEdition(label)`, and `SLOT_WORD = { 2: "wtorek", 5: "piątek" }` with the
-  short `{ 2: "wt", 5: "pt" }`.
+- `editionFor(now, slot: Slot = 5): { week; slot; label }`: the week is always `isoWeek(now)` (Warsaw, DST-safe, the
+  same label today's commands use on every weekday, Monday included); the slot comes only from the caller (the
+  `--tuesday` flag), never from the weekday (plan-review F1). `parseEdition(label)`, and `SLOT_WORD = { 2: "wtorek",
+  5: "piątek" }` with the short `{ 2: "wt", 5: "pt" }`. `hasTuesday(weekEditions)` decides the slot-word copy
+  (subject, header): none for a week with only a Friday edition.
 - `membership(claims: string[], attributions, editions)`: rule 2. A claim with no attribution belongs to the week's
   open edition (the latest without `send_started_at`/`sent_at`), else to its latest edition.
 - `editionSendState(edition, weekRow, weekEditions)` → `fresh | sent | uncertain`:
@@ -264,11 +279,12 @@ route. Nothing calls the new code yet.
   - `beginSend` auto refuses `sent`/`uncertain`;
   - `unsentBefore` is ascending and crosses weeks.
 - `edition.test.ts`:
-  - `editionFor` for each Warsaw weekday;
+  - `editionFor` for each Warsaw weekday, default slot (Friday of `isoWeek(now)`, Monday included) and slot 2;
   - the hour before and after Warsaw midnight;
   - both DST Sundays;
-  - Monday of ISO W01 → previous year's last week Friday, and a 53-week year;
-  - lexical order `W49-2 < W49-5 < W50-2`.
+  - Monday of ISO W01 → that W01's edition, and a 53-week year;
+  - lexical order `W49-2 < W49-5 < W50-2`;
+  - `hasTuesday` false for a Friday-only week.
 - `edition.test.ts` membership and send state:
   - unattributed claims → open edition, else latest;
   - own markers win;
@@ -278,7 +294,7 @@ route. Nothing calls the new code yet.
   - legacy week.
 - Deliberate breaks, each turning a named row red and then restored, with the meta-check recorded in handoff §3:
   - drop the „differs from every own `sentAt`” clause;
-  - make Monday the current week;
+  - derive the default slot from the weekday (Tue–Thu → 2);
   - let the reader open through `openDatabase`.
 - Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
 
@@ -299,8 +315,9 @@ Full e2e in phase gate: no
 ### Overview
 
 **Engine image affected: yes.** **`deploy/` affected: yes** (seam fixtures only; no wrapper change). There is no
-rendered UI. After this phase the Friday timer produces the Friday edition, and the Tuesday edition arises only when
-`build-digest` runs Tue–Thu (manual), because no Tuesday unit exists yet.
+rendered UI. After this phase the Friday timer produces the Friday edition, byte-identical in file, subject and header
+to today's week digest, and a Tuesday edition arises only from `build-digest --tuesday` by hand, because no Tuesday
+unit exists yet.
 
 ### Changes Required:
 
@@ -312,15 +329,17 @@ rendered UI. After this phase the Friday timer produces the Friday edition, and 
 take the header range from the previous edition.
 
 **Contract**:
-- `editionFor(now)` gives the edition E of week W. Inside the existing immediate transaction:
+- `USAGE = "usage: build-digest [--tuesday]"`; any other argument exits 2 as today.
+- `editionFor(now, flag ? 2 : 5)` gives the edition E of week W. Inside the existing immediate transaction:
   - E is closed by `editionSendState` (own markers or „by the week”). Its line is
     `build-digest: week=<W> edition=<E> already sent; nothing added`, or `… send started at <ts> not confirmed;
     nothing added (run send to check)`.
   - Otherwise: `saveDigest(W, "digest/<W>.md")`, `claim(W, ready)`, then as the last statement
     `saveBuilt(E, "digest/<E>.md")` and `attribute(E, readyIds)`.
 - Files: `digest/<E>.md` from `renderDigest` over E's members, with a header naming the slot and the span since the
-  previous edition's `built_at` (editions first, else `previousBuiltAt(W)`). `digest/<W>.md` is re-rendered from
-  `entries(W)` with today's header.
+  previous edition's `built_at` (editions first, else `previousBuiltAt(W)`) — but when W has no Tuesday edition row
+  (`hasTuesday` false), without the `edition` model, so the file is byte-identical to the week file. `digest/<W>.md`
+  is re-rendered from `entries(W)` with today's header.
 - `source_health.failing(since)` uses the same previous-edition time.
 - The `build-digest:` summary line gains ` edition=<E>` right after `week=<W>`, and every other token stays in place.
 - The week row stays unclosed while it is mirrored, because the new image decides closedness per edition.
@@ -347,15 +366,17 @@ take the header range from the previous edition.
 **Intent**: send editions oldest first, keep the week-row mirror, and keep every legacy path.
 
 **Contract**:
-- `USAGE = "usage: send [<YYYY-Www-d>|<YYYY-Www>]"`.
-- Automatic mode sends `unsentBefore(current E)` plus older legacy weeks (week rows `< W` with `sent_at` null and no
-  edition rows), oldest label first, then the current E. `not built` applies when E has no row.
+- `USAGE = "usage: send [--tuesday|<YYYY-Www-d>|<YYYY-Www>]"`.
+- Automatic mode (no argument: current E = `W-5`; `--tuesday`: `W-2`) sends `unsentBefore(current E)` plus older
+  legacy weeks (week rows `< W` with `sent_at` null and no edition rows), oldest label first, then the current E.
+  `not built` applies when E has no row.
 - A label `YYYY-Www-d` sends that edition (explicit mode, also when sent). A bare week is accepted only for a week with
   no edition rows. Otherwise it exits 2 with `send: week=<W> has editions; name one: <labels>`.
 - In `sendOneWeek`'s transaction, an edition is composed from `editions.path`, then:
   - the week row's `send_started_at` is set if null;
   - the edition's `beginSend` runs last.
-  - On confirm, `markSent` sets the edition and, if null, the week row with the same ISO string.
+  - On confirm, `markSent` sets the edition and the week row per the mirror rule (null, or equal to this edition's
+    previous own `sent_at`) with the same ISO string.
   - On a certain failure, both are restored.
 - Lines:
   - `send: week=<W> sent edition=<E> message_id=…` (the token right after `sent`);
@@ -363,7 +384,9 @@ take the header range from the previous edition.
   - the `uncertain` hint names `send <E>`;
   - legacy-week lines are byte-identical to today's.
 - `composeDigestMail({ week, slot?, markdown })`: with `slot` the subject is `AI Digest W<ww> · <wtorek|piątek> —
-  <n> warto obejrzeć[, 1 wybór automatyczny]`, and without it the subject is today's. `// DESIGN-GAP:` comment.
+  <n> warto obejrzeć[, 1 wybór automatyczny]`, and without it the subject is today's. `sendOneWeek` passes `slot`
+  only when the edition's week has a Tuesday edition row (`hasTuesday`), so a Friday-only week mails today's
+  subject. `// DESIGN-GAP:` comment.
 
 #### 4. check-sent per edition
 
@@ -405,7 +428,11 @@ already sent item:
 - Tuesday certain failure → previous Friday sends the cumulative week;
 - Tuesday uncertain → previous `uncertain`;
 - roll forward after the previous image built and sent the week → no resend, and the next edition proceeds;
-- `editions.db` deleted (restore) → the current week's unsent claims go to the open edition, and nothing is re-sent.
+- `editions.db` deleted (restore) → the current week's unsent claims go to the open edition, and nothing is re-sent;
+- Tuesday sent, explicit `send <W>-2` resend, Friday edition built earlier (a Monday manual build) → Friday still
+  `fresh` and sent on Friday (the F3 mirror clause);
+- Tuesday timer off (no `--tuesday` ever): a Wednesday manual build and the Friday run give one Friday mail with
+  today's subject and header and every item, exactly as the `3d0a8d8` sequence would (plan-review F1).
 
 Also a cross-file fault row: an injected `editions.db` write error leaves `ai-digest.db` without the claim or the
 marker.
@@ -415,10 +442,9 @@ marker.
 #### Automated Verification:
 
 - `run-build-digest.test.ts`:
-  - Tue/Fri/Mon/Sat builds pick the right edition;
-  - the Monday claim carries the previous week;
+  - no flag picks `W-5` on Mon/Tue/Fri/Sat, `--tuesday` picks `W-2`, another argument exits 2;
   - the edition file and the cumulative week file are written, and the week file is byte-identical to a pre-slice
-    render of the same entries;
+    render of the same entries; a Friday-only week's edition file equals the week file;
   - a closed edition prints `already sent; nothing added`;
   - Friday after a sent Tuesday claims only the new items;
   - the header since the previous edition;
@@ -429,12 +455,13 @@ marker.
 - `run-send.test.ts`:
   - older editions and legacy weeks first;
   - explicit edition, a bare week refused when the week has editions, and a legacy week accepted;
-  - the mirror (first edition sets the week row, a second edition leaves it);
+  - `--tuesday` sends `W-2` and never `W-5`;
+  - the mirror (first edition sets the week row, a second edition leaves it, an explicit resend of the first moves it);
   - certain failure restores both, an uncertain marker kept;
-  - the edition subject;
+  - the edition subject, and today's subject for a Friday-only week;
   - legacy lines byte-identical.
 - `run-check-sent.test.ts`: `--tuesday`, `--previous`, no flag, missing edition, by-the-week, legacy week, and the usage exit 2.
-- `editions-rollback.test.ts`: the five walk-through rows and the cross-file fault row.
+- `editions-rollback.test.ts`: the seven walk-through rows and the cross-file fault row.
 - Seam: `ai-digest-run.test.ts` and the fixtures' ERE rows match every new edition line.
 - Deliberate breaks, each red and then restored, with the meta-check recorded in handoff §3:
   - put ` edition=` between `week=` and `sent`;
@@ -483,8 +510,13 @@ it is enabled.
 
 **Contract**:
 - `weekday_gate`: `tuesday` allows 2–4 and `friday` allows 5–7. The `missed` text names the slot.
-- `mode_friday` becomes the shared body with `$MODE` in its lines. `step` runs `friday_alerts` for both modes.
-- Dispatch, `usage`, header comment and `record_run` gain `tuesday`. `mode_alert` allows
+- `mode_friday` becomes the shared body with `$MODE` in its lines (also the `run: mode=friday store_fault=` line of
+  `friday_alerts`). In `tuesday` mode both steps get `--tuesday` (`build-digest --tuesday`, `send --tuesday`).
+  `step` runs `friday_alerts` for both modes.
+- Dispatch, `usage` and header comment gain `tuesday`. `record_run` accepts `tuesday` and passes
+  `record-run --mode friday` for it (plan-review F2: `runs-migrations/0001_runs.sql` has `CHECK (mode IN ('daily',
+  'friday', 'check', 'backup'))`, so a `tuesday` row fails the insert, and a `runs.db` 0002 would make the previous
+  image's `record-run` and both portals' exact-track reader refuse the file). `mode_alert` allows
   `ai-digest-tuesday.service`. `mode_manual` busy and schedule-soon lists gain the Tuesday units.
 - `mode_check`:
   - Tue–Thu: `check-sent --tuesday` when `unit_enabled ai-digest-tuesday.timer`, else `check-sent --previous` with
@@ -499,10 +531,16 @@ it is enabled.
 
 **File**: `src/core/db/runs.ts`, `src/core/run-record-run.ts`, `src/core/status/runs.ts`, `src/core/status/run-active.ts`, `src/core/chat/guards.ts`, `src/core/run-notify-failure.ts`, tests
 
-**Intent**: a `tuesday` run is recorded, aged, pauses chat and gets its alert mail like Friday's.
+**Intent**: a Tuesday run is recorded, aged, pauses chat and gets its alert mail like Friday's.
 
 **Contract**:
-- `RunMode` and `MODES` gain `tuesday`. `STALE_AFTER_MS.tuesday` is 8 days. The run-active stale age follows Friday's.
+- `RunMode`, `MODES` and `runs.db` stay unchanged (no `tuesday` value, no migration; F2). A Tuesday run is a
+  `friday`-mode row whose `started_at` falls on Warsaw Tue–Thu (the two weekday gates make this exact). `runs.ts`
+  gains a read beside `latestByMode` that returns the newest `friday` row per slot (Fri–Sun, Tue–Thu by Warsaw
+  weekday of `started_at`); `latestByMode` itself keeps its SQL (the previous portal's contract). The `friday` prune
+  `keep` doubles so both slots keep their history. `src/core/status/runs.ts` exposes the two slot rows with the
+  Friday `STALE_AFTER_MS` (8 days) each; the Phase 4 runs card reads them.
+- The run-active marker keeps `mode=tuesday` (journal and marker only): `STALE_AGE_MS.tuesday` follows Friday's.
 - `QUIET_WINDOWS` `friday?: boolean` becomes `days?: number[]`: the two Friday windows apply to `[2, 5]`.
 - `INTRO["ai-digest-tuesday.service"]` is „Wtorkowy run (build-digest → send) …”. `FRIDAY_REASONS_LINE_RE` becomes
   `mode=(?:friday|tuesday)`. `FRIDAY_SENTENCE` week wording is per edition. The check intro says „wydanie”.
@@ -543,12 +581,14 @@ it is enabled.
 - `prod-reinstall-local.test.ts`: six words, `not-found → disabled` accepted for Tuesday only, any other change
   refused, both stub forms, Tuesday window rows (`20859` refuses).
 - `prod-deploy-local.test.ts`: the Tuesday window.
-- `run-record-run`, `runs`, `run-active`, `guards`, `run-notify-failure` tests: the `tuesday` rows. The Friday rows are unchanged.
+- `run-record-run`, `runs`, `run-active`, `guards`, `run-notify-failure` tests: `record-run --mode tuesday` still
+  exits 2; the slot read splits `friday` rows by Warsaw weekday (incl. a DST Sunday); the wrapper's `tuesday` record
+  call carries `--mode friday`; run-active, guards and notify-failure `tuesday` rows. The Friday rows are unchanged.
 - Docker: `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` ends `ALL PASSED`. The shellcheck command of AGENTS.md is clean (sandbox disabled).
 - Deliberate breaks, each red and then restored, with the meta-check recorded in handoff §3:
   - drop the enabled gate in `mode_check`;
   - let `timer_words` query all timers in one call against the missing-unit stub;
-  - drop `tuesday` from `MODES`.
+  - let `record_run` pass `--mode tuesday` (the wrapper test asserting `--mode friday` goes red).
 - Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
 
 #### Manual Verification:
@@ -595,9 +635,10 @@ Full e2e in phase gate: yes
 **Contract**:
 - `LastDigestTile` value is `W49 · wt` / `W49 · pt` for an edition and `W49` for a legacy week.
 - `StatTileNext` detail is `<wtorek|piątek> <06:00> · pobieranie codziennie o 05:00`.
-- `run-summary.tsx` lists „Wtorkowy” only when a `tuesday` record exists. „Piątkowy” stays.
-- `SCHEDULED_WORDS.tuesday = "Wtorkowy"`. `BUILD_HELPER` becomes „Budowanie zapisuje bieżące wydanie digestu.
-  Wysyłka wymaga osobnej akcji.”
+- `run-summary.tsx` lists „Wtorkowy” only when a Tuesday-slot `friday` record exists (the Phase 3 slot read), and
+  „Piątkowy” shows the newest Fri–Sun record, never a Tuesday one. „Piątkowy” stays.
+- `SCHEDULED_WORDS.tuesday = "Wtorkowy"` (the run-active marker word). `BUILD_HELPER` becomes „Budowanie zapisuje
+  piątkowe wydanie digestu. Wysyłka wymaga osobnej akcji.” (the manual kind runs `build-digest` with no flag, F1).
 - Each new string gets a `// DESIGN-GAP:` comment. No literal colour.
 
 #### 3. E2E seed
@@ -627,7 +668,9 @@ Full e2e in phase gate: yes
   - § 7: the Tuesday slot;
   - § 13: Deploy-disabled wording, follow-up `digest-always-one-pick`;
   - § 13/§ 15 windows: Tuesday 05:00–09:15;
-  - § 15: fourteen units, the enable command `systemctl enable --now ai-digest-tuesday.timer`, and the rollback note
+  - § 15: fourteen units, the enable command `systemctl enable --now ai-digest-tuesday.timer` (on Friday–Monday: an
+    enable on Tue–Thu after 07:30 makes that day's 09:15 check ask `--tuesday` for an edition never built, F5), and
+    the rollback note
     „przed wycofaniem poniżej tego slice'a: `systemctl disable --now ai-digest-tuesday.timer`”;
   - the late-06:00 retry note for both slots;
   - § 17: edition files and `editions.db` stay out of snapshots by design.
@@ -728,6 +771,17 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 ## Known risks
 
+- (plan-review F4) `QUIET_WINDOWS` with `days: [2, 5]` pauses chat on Tuesday 05:50–08:30 and 09:05–09:30 even while
+  the Tuesday timer is off: the portal cannot see systemd. Accepted: about three morning hours a week, the run-active
+  marker remains the real guard; revisit if the owner keeps Tuesday off.
+- (plan-review F1) With the Tuesday timer on, a manual `build-digest` (dashboard kind, no flag) on Monday or on
+  Tuesday before 06:00 claims ready items into that week's Friday edition, so they skip Tuesday's mail and go out on
+  Friday. No item is lost or repeated; the runbook names it.
+- (plan-review F5) „Następny digest” keeps announcing Tuesday after the owner disables the timer again, because a
+  slot-2 edition exists. Cosmetic.
+- (plan-review F7) Phase 3 is the largest phase (units, the wrapper, engine mode lists, `ad-ops-root`, two scripts),
+  but every change is a list or a known shape with its test file named; a fresh agent nearing the context limit
+  hands off per the contract.
 - Phase 2 changes the commands the E2E manual-run fake pickup and the seed rely on only through the store. The first
   full E2E is Phase 4's gate, and a red there in `manual-run` or `run-and-source-status` is attributed to Phases 2–3
   first.
@@ -784,6 +838,22 @@ There is one extra small SQLite file and one extra render per build. This is neg
     - There is no `e2e` phase: no rendered risk needs a browser beyond Phase 4's full suite.
     - Would change: plan-review naming one.
 15. **Roadmap**: S-06 `Status: ready → planning` (At a glance row and the `### S-06` block), committed with this plan.
+16. **(plan-review F1) The slot is the caller's flag, not the weekday.** `build-digest`/`send` with no argument
+    build and send the current ISO week's Friday edition on every day; `--tuesday` (the wrapper's `tuesday` mode)
+    the Tuesday one; a week with no Tuesday edition mails today's subject, header and file.
+    - Why: with a weekday-derived slot, a manual Wednesday build while the Tuesday timer is off created `W-2` and the
+      Friday run then mailed twice with new subjects, and a Monday build closed on last week's sent Friday — both
+      change today's Friday behaviour before the owner enables Tuesday. The flag also makes a rollback with the
+      Tuesday timer on fail loudly (the previous CLI refuses `--tuesday`, exit 2) instead of mailing the week on
+      Tuesday.
+    - Rejected: the weekday rule (above); a stamp telling the engine whether the timer is enabled (more ops state).
+    - Would change: a third slot, or the owner wanting a manual build to target Tuesday.
+17. **(plan-review F2) Tuesday runs are recorded as `friday`-mode rows**, told apart by the Warsaw weekday of
+    `started_at`. Rejected: a `runs.db` 0002 widening the mode CHECK (the previous image's `record-run` and the exact-
+    track portal reader would refuse `runs.db`, so a rollback alarms `record-failed` for 7 days and blanks the runs
+    card). Would change: the next `runs.db` migration for another reason, which could add `tuesday` then.
+18. **(plan-review F3) Mirror clause for an explicit resend** (decision 7's „would change” case, fixed in the rule
+    rather than by a per-week mirror record).
 
 ## Progress
 
@@ -794,9 +864,9 @@ There is one extra small SQLite file and one extra render per build. This is neg
 #### Automated
 
 - [ ] 1.1 editions.test.ts: absent/none, lazy create, idempotent 0001, too-new reader, CHECKs, beginSend auto, unsentBefore order
-- [ ] 1.2 edition.test.ts slot rule: each weekday, Warsaw midnight, both DST Sundays, W01 Monday, 53-week year, label order
+- [ ] 1.2 edition.test.ts slot rule: each weekday with the caller's slot, Warsaw midnight, both DST Sundays, W01 Monday, 53-week year, label order, hasTuesday
 - [ ] 1.3 edition.test.ts membership and send state: open edition, own markers, narrowed by-the-week rule, missing edition, legacy week
-- [ ] 1.4 Deliberate breaks (by-the-week clause, Monday week, reader opener) red then restored, meta-check recorded
+- [ ] 1.4 Deliberate breaks (by-the-week clause, weekday-derived slot, reader opener) red then restored, meta-check recorded
 - [ ] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
@@ -807,11 +877,11 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 #### Automated
 
-- [ ] 2.1 run-build-digest.test.ts: slot editions, Monday week, edition and byte-identical week files, closed edition, header and sources since the previous edition, edition token
+- [ ] 2.1 run-build-digest.test.ts: flag-chosen editions, Friday default every weekday, edition and byte-identical week files, closed edition, header and sources since the previous edition, edition token
 - [ ] 2.2 render.test.ts: edition header, legacy header unchanged, unreadable entry to Pomiń, summaryFailed suffix kept
-- [ ] 2.3 run-send.test.ts: older first, explicit edition, bare week rules, mirror, restore, edition subject, legacy lines unchanged
+- [ ] 2.3 run-send.test.ts: older first, --tuesday, explicit edition, bare week rules, mirror incl. resend, restore, edition and Friday-only subject, legacy lines unchanged
 - [ ] 2.4 run-check-sent.test.ts: --tuesday, --previous, no flag, missing edition, by-the-week, legacy, usage exit 2
-- [ ] 2.5 editions-rollback.test.ts: five walk-through rows and the cross-file fault row
+- [ ] 2.5 editions-rollback.test.ts: seven walk-through rows and the cross-file fault row
 - [ ] 2.6 Seam: wrapper ERE rows match every new edition line
 - [ ] 2.7 Deliberate breaks (token placement, mirror on every edition, editions write before the claim) red then restored, meta-check recorded
 - [ ] 2.8 Wrapper unchanged in this phase
@@ -826,9 +896,9 @@ There is one extra small SQLite file and one extra render per build. This is neg
 - [ ] 3.3 ad-ops.test.ts: tuesday_timer= and the tuesday runs tail
 - [ ] 3.4 prod-reinstall-local.test.ts: six words, Tuesday not-found to disabled only, both stub forms, Tuesday window
 - [ ] 3.5 prod-deploy-local.test.ts: Tuesday window
-- [ ] 3.6 Engine mode-list tests: record-run, runs, run-active, guards, notify-failure tuesday rows
+- [ ] 3.6 Engine mode-list tests: record-run refuses tuesday, runs slot read by weekday, run-active, guards, notify-failure tuesday rows
 - [ ] 3.7 Docker installer test ALL PASSED and shellcheck clean
-- [ ] 3.8 Deliberate breaks (enabled gate, single-call timer_words, MODES) red then restored, meta-check recorded
+- [ ] 3.8 Deliberate breaks (enabled gate, single-call timer_words, record mode) red then restored, meta-check recorded
 - [ ] 3.9 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual

@@ -20,8 +20,10 @@ Today the ISO week is the key of everything:
 
 ## Desired End State
 
-- `build-digest` builds the slot's edition (`2026-W49-2` on Tue–Thu, `2026-W49-5` on Fri–Mon) and `send` mails it with
-  `AI Digest W49 · wtorek — …`.
+- `build-digest`/`send` build and mail the current week's Friday edition `2026-W49-5` with no argument (every day, as
+  today), and the Tuesday edition `2026-W49-2` with `--tuesday` (the wrapper's `tuesday` mode only); the subject is
+  `AI Digest W49 · wtorek — …` / `· piątek` only once the week has a Tuesday edition (plan-review F1). Tuesday runs
+  are recorded in `runs.db` as `friday`-mode rows started Tue–Thu (F2, no `runs.db` migration).
 - `check-sent --tuesday` / no flag / `--previous` asks per edition.
 - `ai-digest-tuesday.timer` is installed, disabled, and enabled by the owner.
 - The dashboard shows the last edition and the next Tuesday or Friday.
