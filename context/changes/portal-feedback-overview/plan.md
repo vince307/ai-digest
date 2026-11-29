@@ -534,11 +534,11 @@ None: client state and a server view only; rollback to the previous image is a p
 
 #### Automated
 
-- [ ] 1.1 dashboard-view.test.ts: problem-only rows, order, cap 5 with „i N więcej”, all-OK sentence and link, no card on a degraded engine, tile sentence
-- [ ] 1.2 run-and-source-status and portal-sources specs green with the new region, steady absent, the link, „Anuluj” POST count 0
-- [ ] 1.3 ui-literals green; no SourceList left in src
-- [ ] 1.4 Deliberate break (OK sources rendered) red then restored, meta-check recorded
-- [ ] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 0
+- [x] 1.1 dashboard-view.test.ts: problem-only rows, order, cap 5 with „i N więcej”, all-OK sentence and link, no card on a degraded engine, tile sentence — 22bc711
+- [x] 1.2 run-and-source-status and portal-sources specs green with the new region, steady absent, the link, „Anuluj” POST count 0 — 22bc711
+- [x] 1.3 ui-literals green; no SourceList left in src — 22bc711
+- [x] 1.4 Deliberate break (OK sources rendered) red then restored, meta-check recorded — 22bc711
+- [x] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 0 — 22bc711
 
 #### Manual
 

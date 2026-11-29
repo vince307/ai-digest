@@ -1,43 +1,47 @@
 # Handoff — `portal-feedback-overview` (slice S-04)
 
-Written by the `/10x-plan-review` step of run 2026-11-28-m3: verdict PROCEED, `change.md` is `plan_reviewed`, plan.md
-fixed in place (1 critical, 2 warnings, 3 observations). The next agent must not get wrong: `start()` runs in the
-submit event (never inside the `useActionState` action), `settle()` runs on the action path after the await (never in
-an effect), and the toast sits after `<main>` with `pointer-events-none` (plan Critical Implementation Details, F1/F2).
+Written by the `/10x-implement` Phase 1 step of run 2026-11-28-m3: Phase 1 (overview, FR-017) committed `22bc711`, gate green.
+The next agent must not get wrong: `start()` runs in the submit event (never inside the `useActionState` action),
+`settle()` on the action path after the await, the toast after `<main>` with `pointer-events-none` (plan Critical
+Implementation Details, F1/F2).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-feedback-overview`, cut from `main` at `f032a26` |
-| Commits | 4 since `f032a26`: change identity; research; plan; `docs(portal-feedback-overview): plan review` |
+| Commits | docs x4 (identity, research, plan, plan review), `22bc711` feat p1, then `docs(...): postęp p1` and this handoff |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `implementing` |
+| `## Progress` rows remaining | 27 (`grep -c '^- \[ \]' plan.md`); Phase 1 only 1.6 `[human]` left |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/portal-feedback-overview/reviews/plan-review.md` | the review: F1–F6, all FIXED, `VERDICT: PROCEED` |
-| `context/changes/portal-feedback-overview/plan.md` | F1 timing contract (Critical Implementation Details, Phase 2 `start` token, Phase 3 hook/forms, Phase 4 RowButton/ManualRun), F2 toast placement, F3 PF-E2 margins, F4 render-test ADAPT, F5 #11 reason, F6 count wording; new `## Known risks`; one Autonomous decision added |
-| `context/changes/portal-feedback-overview/change.md` | `status: plan_reviewed` |
-| `context/changes/portal-feedback-overview/handoff.md` | this file |
+| `src/app/dashboard/problem-sources.tsx` | new `ProblemSources` card + pure `problemSources(sources, cap)`; DESIGN-GAP 1 comment |
+| `src/app/dashboard/source-list.tsx` | deleted |
+| `src/app/dashboard/dashboard-view.tsx` | two-column row `RunSummary` + `QueueSentences`, full-width problem card below, tile „Wszystkie działają poprawnie” |
+| `src/app/dashboard/dashboard-view.test.ts` | +5 tests (problem-only, order, cap 5 + „i 2 więcej”, all-OK + link, degraded engine) |
+| `tests/e2e/run-and-source-status.spec.ts`, `tests/e2e/portal-sources.spec.ts` | region „Źródła z problemem”, steady absent, link href; the „Anuluj” case already counted `next-action` POSTs = 0 (no change needed) |
+| `context/changes/portal-feedback-overview/change.md` | `implementing`, `## DESIGN-GAPs` note |
+| `plan.md` | Progress 1.1–1.5 ticked with `22bc711` |
 
 ## 3. Verification
 
 | command | result |
 |---|---|
-| `git branch --show-current` | `feat/portal-feedback-overview` |
-| `grep -c '^- \[ \]' plan.md` | 32, criteria still 1:1 with Progress rows |
-| `scripts/ci-local.sh --log 7d30bfa… e2e` / `gate` (sandbox disabled) | `  120 passed (2.6m)`; `Tests  4204 passed \| 4 skipped (4208)` — the `(CI at ship)` rows cite real lines |
-| code reads | `guard-action-scan.test.ts` `CALL` regex (first arg must start `guardAction(`); `guest-actions.tsx` `RowButton` `key={a}`; `AppShell` `<main id="main">`; `items.spec.ts`/`signal-portal.spec.ts` `getByRole("main").getByRole("status")`; `items/page.tsx`, `items/[id]/page.tsx` `role={null}` fallbacks; react 19.3.1, next 16.4.6 |
-| Gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step; baseline inherited, unverified |
+| lint, format:check, next typegen + tsc | pass |
+| `vitest run` (sandbox disabled) | 224 files / 4213 tests (baseline 224/4208, +5) |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | pass |
+| `pnpm exec playwright test` | 120 passed (baseline 120, +0) |
+| Deliberate break: `problemSources` without the `ok` filter | unit: 2 red (problem-only, all-OK); e2e `run-and-source-status` red at the steady-absent assertion; restored via `git checkout`. Meta-check: the unit break proves the filter, the e2e break proves the page renders what the selector returns; neither proves ordering (separate unit row) |
+| ports 3100–3103 | empty |
 
 ## 4. Next command
 
-`/10x-implement portal-feedback-overview phase 1`
+`/10x-tdd portal-feedback-overview phase 2`
 
 ## 5. Open
 
