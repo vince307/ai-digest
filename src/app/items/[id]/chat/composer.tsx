@@ -111,7 +111,7 @@ export function Composer({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {streaming ? (
-          <Button type="button" variant="outline" className="min-h-11" onClick={onStop}>
+          <Button id="chat-stop" type="button" variant="outline" className="min-h-11" onClick={onStop}>
             Zatrzymaj
           </Button>
         ) : (

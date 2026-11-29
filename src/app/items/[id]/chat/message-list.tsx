@@ -6,13 +6,13 @@ function Answer({ answer }: { answer: AnswerView }) {
   const line = statusLine(answer.status, answer.content.trim() !== "", answer.reason);
   return (
     <div className="space-y-1">
-      {answer.content && <p className="wrap-anywhere whitespace-pre-wrap">{answer.content}</p>}
+      {answer.content && <p className="max-w-reading wrap-anywhere whitespace-pre-wrap">{answer.content}</p>}
       {line && <p className="text-small text-text-muted">{line}</p>}
     </div>
   );
 }
 
-/** The saved history of one thread: plain text only (answers are never rendered as Markdown). */
+/** The saved history of one thread (the text keeps the 68ch reading measure inside the full-width pane, item-chat-below DESIGN-GAP 4): plain text only (answers are never rendered as Markdown). */
 export function MessageList({
   turns,
   onRegenerate,
@@ -28,7 +28,7 @@ export function MessageList({
         const earlier = turn.answers.slice(0, -1);
         return (
           <li key={turn.id} className="space-y-3">
-            <div className="rounded-md bg-watch-background px-4 py-3">
+            <div className="max-w-reading rounded-md bg-watch-background px-4 py-3">
               <p className="text-small font-semibold text-text-muted">Ty</p>
               <p className="wrap-anywhere whitespace-pre-wrap">{turn.question}</p>
             </div>

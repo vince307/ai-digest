@@ -54,6 +54,8 @@ const planEvent = (now: Date) => {
     },
   };
 };
+/** `[e2e:long]`: 40 short lines, so the live answer outgrows a small viewport while it streams (follow proof). */
+const LONG_LINES = Array.from({ length: 40 }, (_, i) => `Linia ${i + 1} długiej odpowiedzi testowej.\n`);
 const ABORT = () => Object.assign(new Error("aborted"), { name: "AbortError" });
 
 function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
@@ -74,7 +76,7 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
 /**
  * The E2E-only scripted `query`: SDK-shaped messages (init without an API key, the reply in 20 chunks `delayMs`
  * apart, a result) for the REAL chat adapter. `[e2e:limit]` / `[e2e:error]` / `[e2e:auth]` in the question select a
- * rejected rate-limit event / an error result / a 401 result; `[e2e:warning]` adds an allowed_warning event before a full answer. Every normal answer (chat, share, preview) first yields one `allowed` event with fixed plan windows (42 % of 5 h, 17 % of 7 days). `[e2e:heavy]` reports 300 000 input tokens (usage metering: above the default thread pool, below the default day pool). Every result carries `modelUsage` and `total_cost_usd`. A prompt ending in the share task line gets a share-shaped reply (subject plus four sections). Never reaches Claude; `chatQueryFor` hands it out only under its guards.
+ * rejected rate-limit event / an error result / a 401 result; `[e2e:warning]` adds an allowed_warning event before a full answer. `[e2e:long]` streams 40 one-line chunks instead of 20 words. Every normal answer (chat, share, preview) first yields one `allowed` event with fixed plan windows (42 % of 5 h, 17 % of 7 days). `[e2e:heavy]` reports 300 000 input tokens (usage metering: above the default thread pool, below the default day pool). Every result carries `modelUsage` and `total_cost_usd`. A prompt ending in the share task line gets a share-shaped reply (subject plus four sections). Never reaches Claude; `chatQueryFor` hands it out only under its guards.
  */
 export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}): typeof query {
   const delayMs = deps.delayMs ?? 150;
@@ -140,9 +142,9 @@ export function createE2eQuery(deps: { delayMs?: number; now?: () => Date } = {}
       const input = question.includes("[e2e:heavy]") ? 300_000 : 1000;
       yield { type: "stream_event", event: { type: "message_start", message: { usage: { input_tokens: input, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } } };
       let text = "";
-      for (let i = 0; i < CHUNKS; i += 1) {
+      const chunks = question.includes("[e2e:long]") ? LONG_LINES : WORDS.map((w, i) => `${w}${i < CHUNKS - 1 ? " " : ""}`);
+      for (const chunk of chunks) {
         await pause(delayMs, signal);
-        const chunk = `${WORDS[i]}${i < CHUNKS - 1 ? " " : ""}`;
         text += chunk;
         yield { type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: chunk } } };
       }

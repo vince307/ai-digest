@@ -37,6 +37,17 @@ describe("ItemBody without a chat (a guest)", () => {
       createElement(ItemBody, { state: "ok", detail: createElement("i", null, "detail-slot"), chat: null }),
     );
     expect(html).toContain("detail-slot");
-    expect(html).not.toContain("wide:max-w-chat");
+    expect(html).not.toContain('href="#chat"');
+    expect(html).not.toContain("Rozmowa");
+  });
+});
+
+describe("ItemBody layout (chat under the material)", () => {
+  it("renders the detail before the chat, one #chat link named Rozmowa, no wide: class", () => {
+    const html = render("ok");
+    expect(html.indexOf("detail-slot")).toBeLessThan(html.indexOf("chat-slot"));
+    expect(html).not.toContain("wide:");
+    expect(html.match(/href="#chat"/g)).toHaveLength(1);
+    expect(html).toMatch(/<a [^>]*href="#chat"[^>]*>Rozmowa<span aria-hidden="true">↓<\/span><\/a>/);
   });
 });
