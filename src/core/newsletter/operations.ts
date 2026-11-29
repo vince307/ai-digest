@@ -33,6 +33,8 @@ export interface NewsletterDeps {
   transport?: MailTransport;
   /** Test seam: replaces `openNewsletterWriter`. */
   openWriter?: (env: Env) => Db;
+  /** Called with the store fault a sign-up swallowed into `unavailable`, so the route can journal its name and code. */
+  onFault?: (error: unknown) => void;
 }
 
 export type SendResult = { ok: true } | { ok: false; smtp?: string; rejected?: boolean };
@@ -79,7 +81,8 @@ export async function signup(env: Env, input: { address: unknown }, deps: Newsle
   let result: ReturnType<typeof recordSignup>;
   try {
     result = recordSignup(writer(env, deps), address, nowOf(deps));
-  } catch {
+  } catch (e) {
+    deps.onFault?.(e);
     return { answer: "unavailable" };
   }
   if (result.kind === "capped" || result.kind === "full_pending") return { answer: "capped" };

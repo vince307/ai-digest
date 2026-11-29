@@ -4,7 +4,15 @@ import { guestCookieName, readSessionConfig, sessionCookieName } from "./core/po
 import { logConfigProblems } from "./core/portal/log";
 import { ITEM_MISSING_HEADER, ITEM_MISSING_PATH, itemRouteDecision } from "./core/status/item-route";
 import { itemExists } from "./core/status/items";
-import { LANDING_HEADER, LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite } from "./core/portal/gate";
+import {
+  LANDING_HEADER,
+  LANDING_PATH,
+  clientErrorOpen,
+  guestRedirect,
+  landingRewrite,
+  newsletterOpen,
+  newsletterPage,
+} from "./core/portal/gate";
 
 // Paths that answer without a session: the login flow (its Server Action POSTs go to the same paths) and the
 // loopback liveness endpoint (Caddy answers 404 for it publicly). A logged-out GET or HEAD of exactly `/` gets the
@@ -28,7 +36,17 @@ const pass = (request: NextRequest) => {
   return NextResponse.next({ request: { headers } });
 };
 
+// The mailed-link pages hold a capability in their query: no cache keeps them and no Referer leaks it, for every caller.
 export function proxy(request: NextRequest) {
+  const response = decide(request);
+  if (newsletterPage(request.nextUrl.pathname)) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
+  return response;
+}
+
+function decide(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const cfg = readSessionConfig(process.env);
   if (!cfg.ok) logConfigProblems(cfg.problems);
@@ -81,6 +99,8 @@ export function proxy(request: NextRequest) {
   if (OPEN_PATHS.has(pathname)) return pass(request);
   // A logged-out page may report a client error; the route validates and rate-limits it (anon). Other methods keep the 401.
   if (clientErrorOpen(pathname, request.method)) return pass(request);
+  // The newsletter door: exactly five method+path pairs (`newsletterOpen`); the routes validate, cap and answer fixed words.
+  if (newsletterOpen(pathname, request.method)) return pass(request);
 
   if (pathname === "/api" || pathname.startsWith("/api/")) return new NextResponse(null, { status: 401 });
   const next = safeNextPath(`${pathname}${search}`);
