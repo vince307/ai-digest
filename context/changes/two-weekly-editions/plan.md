@@ -863,11 +863,11 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 #### Automated
 
-- [ ] 1.1 editions.test.ts: absent/none, lazy create, idempotent 0001, too-new reader, CHECKs, beginSend auto, unsentBefore order
-- [ ] 1.2 edition.test.ts slot rule: each weekday with the caller's slot, Warsaw midnight, both DST Sundays, W01 Monday, 53-week year, label order, hasTuesday
-- [ ] 1.3 edition.test.ts membership and send state: open edition, own markers, narrowed by-the-week rule, missing edition, legacy week
-- [ ] 1.4 Deliberate breaks (by-the-week clause, weekday-derived slot, reader opener) red then restored, meta-check recorded
-- [ ] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 1.1 editions.test.ts: absent/none, lazy create, idempotent 0001, too-new reader, CHECKs, beginSend auto, unsentBefore order — 7faf7bd
+- [x] 1.2 edition.test.ts slot rule: each weekday with the caller's slot, Warsaw midnight, both DST Sundays, W01 Monday, 53-week year, label order, hasTuesday — 7faf7bd
+- [x] 1.3 edition.test.ts membership and send state: open edition, own markers, narrowed by-the-week rule, missing edition, legacy week — 7faf7bd
+- [x] 1.4 Deliberate breaks (by-the-week clause, weekday-derived slot, reader opener) red then restored, meta-check recorded — 7faf7bd
+- [x] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 7faf7bd
 
 #### Manual
 
