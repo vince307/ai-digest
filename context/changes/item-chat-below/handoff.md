@@ -1,27 +1,29 @@
 # Handoff — `item-chat-below` (slice S-05)
 
-Written by the `/10x-research item-chat-below` step of run `2026-11-28-m3`: research is done, no plan yet. The next
-agent must not get wrong that the window (not `main`) is the scroller and that the per-delta follow must be an
-**instant** scroll (a smooth programmatic scroll emits scroll events that would unpin the follow) — `research.md`
-§ Summary.
+Written by the `/10x-plan item-chat-below` step of run `2026-11-28-m3`: plan and brief are written, no code yet. The
+next agent must not get wrong that every programmatic scroll is **instant** (`behavior: "instant"`, never smooth — a
+smooth scroll emits scroll events that would unpin the follow) and that the window, not `main`, is the scroller
+(`plan.md` § Critical Implementation Details).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/item-chat-below`, cut from `main` at `b5cb325` (merge of #137, S-04) |
-| Commits | 2 on the branch: `docs(item-chat-below): change identity (autonomous run)`, `docs(item-chat-below): research` |
+| Commits | 3 on the branch: change identity, research, `docs(item-chat-below): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (three files staged by path) |
+| `change.md` status | `planned` (by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 26 (all `[ ]`; 4 phases) |
+| Working tree | clean after the commit (five files staged by path) |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/item-chat-below/research.md` | research: layout switch, follow rule against the window scroll, jump target and focus, toast interplay, guest, E2E selectors, Playwright approach, kit copy/gaps, 4 proposed phases |
-| `context/changes/item-chat-below/change.md` | frontmatter only: `status: preparing`, `updated: 2026-11-29` |
+| `context/changes/item-chat-below/plan.md` | the plan: 4 phases (impl / tdd / impl / e2e), Autonomous decisions, Known risks, Progress |
+| `context/changes/item-chat-below/plan-brief.md` | two-page brief with the decision table |
+| `context/changes/item-chat-below/change.md` | frontmatter `status: planned` |
+| `context/foundation/roadmap.md` | S-05 `ready` → `planning` (At a glance row and `### S-05` Status) |
 | `context/changes/item-chat-below/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,42 +31,42 @@ agent must not get wrong that the window (not `main`) is the scroller and that t
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/item-chat-below` (observed) |
-| source reads in this step | `item-body.tsx` `ItemBody`, `item-body.test.ts`, `page.tsx` `Detail`, `reader-chat.ts` `chatForRole`, `item-detail.tsx` `ItemDetailView`, `chat/chat-pane.tsx` `ChatPane`/`LiveAnswer`, `chat/use-chat-stream.ts` `useChatStream`, `chat/run-stream.ts` `runStream`, `chat/composer.tsx` `Composer`, `chat/message-list.tsx`, `chat/thread-picker.tsx` (toast use), `primitives.tsx` `Card`, `src/lib/action-message.ts` `SUCCESS_MS`, `globals.css` scroll/reduced-motion/tokens, `src/core/chat/e2e-query.ts` markers |
-| delegated read-only sweeps (2 Explore workers) | E2E specs/selectors/viewport/fake stream; Signal kit detail view + `ActionToast`/`AppShell`/observers — both completed, findings cross-checked against the reads above |
-| lint / typecheck / unit / build / smoke / e2e | not run: research-only step, no code changed |
+| `scripts/ci-local.sh --log 5aff188a4bfc7169b6653cd03f09e27bd8adafab e2e` (sandbox disabled) | `124 passed (2.6m)` — regex `^\s+[0-9]+ passed`, used by row 4.5 |
+| `scripts/ci-local.sh --log 5aff188a4bfc7169b6653cd03f09e27bd8adafab gate` | `Test Files  227 passed (227)`, `Tests  4229 passed \| 4 skipped (4233)` — regex `Tests .*[0-9]+ passed`, row 4.6 |
+| `metadata-guard.mjs inspect` / `mark-planned` | ok, `changed: true` |
+| Success Criteria ↔ Progress mapping | 1:1 checked (P1 5+2, P2 4, P3 6+3, P4 3+3) |
+| source reads in this step | `item-body.tsx`/`.test.ts`, `page.tsx` `Detail`, `chat-pane.tsx`, `composer.tsx` (`#chat-question`, „Zatrzymaj”), `message-list.tsx`, `primitives.tsx` `Card` `focusableHeading`, `e2e-query.ts` `createE2eQuery`, `query-source.ts` `fakeAccepted` (via tests), `globals.css` tokens, `AGENTS.md` breakpoint sentence |
+| lint / typecheck / unit / build / smoke / e2e | not run: planning step, no code changed |
 
 ## 4. Next command
 
-`/10x-plan item-chat-below`
+`/10x-plan-review item-chat-below`
 
 ## 5. Open
 
-- DESIGN-GAPs 1–4 (`change.md` § Portal, design and copy) with the research's recommendations (`research.md` § Open
-  Questions): 1 jump „Rozmowa” in `ItemBody` (accessible name exactly „Rozmowa”, focus to `#chat-heading` via `Card`
-  `focusableHeading`); 2 a fixed „↓ do najnowszej” only while streaming and unpinned; 3 no sticky composer this slice
-  (`ActionToast` has no scroll/resize recompute of `data-top`); 4 full column frame, messages at `max-w-reading`. Each
-  needs a `[human]` acceptance row in the plan.
-- E2E: no existing spec should need an edit; following needs a new E2E-only marker in `src/core/chat/e2e-query.ts`
-  `createE2eQuery` (none gives a long/slow answer) plus `page.setViewportSize`. New specs wait on the region
-  „Rozmowa”, not the fallback h1 (follow-up `2026-11-29-portal-feedback-overview` #8). `guest-access.spec.ts` "GA-E2"
-  should gain a link „Rozmowa” count 0.
-- Follow-up `2026-11-13-item-browse-and-page` #7 (`item-detail.tsx` `transcriptSentence`): fires only if the plan
-  edits `item-detail.tsx`; the default branch is reached for `transcriptStatus` `null`/unlisted words — recheck before
-  calling it unreachable.
-- Markdown answers follow-up (`2026-11-16-team-summary-share`): fired, deferred (change.md table).
-- `[human-review]` decision 3 in `change.md` (width reading) still open.
+- Human checklist (Progress rows): 1.6 `[human]` DESIGN-GAP 1 + 4 (jump form/place; width/measure) — blocks: S-03;
+  3.9 `[human]` DESIGN-GAP 2 + 3 + instant scroll — blocks: S-03; 4.4 `[human]` VoiceOver; visual rows 1.7, 3.8;
+  reviewer rows 3.7 (seam sweep), 4.5/4.6 (CI at ship).
+- Visual gate for the streaming state (row 3.8) needs the fake: serve the visual port with the E2E seed root and
+  `AI_DIGEST_CHAT_FAKE=1` + `AI_DIGEST_E2E_DIR` for that server only, or capture inside the E2E run (`plan.md` Phase 3
+  Implementation Note).
+- Known risk: Chromium scroll anchoring while unpinned (`use-answer-follow.ts`, ICB-E2); fixed button vs the S-04 toast
+  at 400 px (`ActionToast`, row 3.8).
+- Follow-ups: Markdown answers (`2026-11-16-team-summary-share`) fired, deliberately deferred; `2026-11-13-item-browse-and-page`
+  #7 not fired (`item-detail.tsx` untouched); `2026-11-29-portal-feedback-overview` #7 not fired; #8 applied (specs
+  wait on the region „Rozmowa”).
 
 ## 6. Autonomous decisions
 
-1. **Research scope taken from `change.md` and the step prompt, no interview.** Chosen: the listed unknowns. Rejected:
-   asking the owner. Would change: a new owner note on M3-04.
-2. **Instant per-delta follow; smooth scrolling only for explicit controls and only without `prefers-reduced-motion`.**
-   Why: smooth programmatic scroll emits intermediate scroll events that defeat the „user left the bottom” test; JS
-   `scrollTo({behavior})` ignores the CSS reduced-motion rule. Would change: a measured E2E showing smooth follow
-   without false unpins.
-3. **Recommend no sticky composer in S-05** (`[human-review]`, DESIGN-GAP 3). Why: collides with the bottom toast,
-   whose `data-top` is not recomputed on scroll; FR-019 does not require it. Would change: the owner asking for it.
-4. **Recommend the jump in `ItemBody`** (condition `chat !== null` already there) rather than `page.tsx` or
-   `ItemDetailView`. Would change: the visual gate showing it reads poorly above the article.
-5. **Four coarse phases** (impl layout+jump; tdd follow; impl fake marker+docs; e2e proof), docs before the e2e phase.
-   Would change: the plan finding the marker small enough to fold into phase 2.
+1. **No interview; complexity MEDIUM, 0 questions asked** — research and change.md settled every solution choice;
+   the remaining ones were decided from them (contract rule 1). Would change: an owner note on M3-04.
+2. **Four phases: impl layout+jump, tdd follow rule, impl wiring+control+marker+docs+seam sweep, e2e proof.** Rejected:
+   a separate docs phase (no code of its own). Would change: plan-review finding Phase 3 too wide.
+3. **Instant scroll everywhere, no smooth scrolling** `[human-review]` (row 3.9). Would change: owner wants smooth.
+4. **No sticky composer** `[human-review]` (row 3.9). Would change: owner asks for it.
+5. **Pane at column width, text at `max-w-reading`** `[human-review]` (row 1.6). Would change: owner wants full lines.
+6. **„↓ do najnowszej” fixed bottom-centre, `z-40`, focus to „Zatrzymaj” (`#chat-stop`)**; **jump in `ItemBody`
+   focusing `#chat-heading`**; **threshold 64 px**; **`--container-chat` removed**; **`[e2e:long]` only inside the
+   fake under `fakeAccepted`** — reasons and reversal conditions in `plan.md` § Autonomous decisions.
+7. **`[human]` rows 1.6 and 3.9 carry `— blocks: S-03`** because S-03 `guest-chat-pool` shows this view to guests.
+   Would change: S-03 rescoped away from the item page.

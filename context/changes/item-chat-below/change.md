@@ -1,7 +1,7 @@
 ---
 change_id: item-chat-below
 title: Rozmowa pod materiałem na całą szerokość, ze śledzeniem odpowiedzi
-status: preparing
+status: planned
 created: 2026-11-29
 updated: 2026-11-29
 archived_at: null
