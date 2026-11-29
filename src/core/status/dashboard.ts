@@ -2,6 +2,8 @@ import { loadSourcesList } from "./sources-list";
 import { createDigestStore, heldTotal, sendState, type DigestSendState } from "../db/digests";
 import { engineMigrationsDir } from "../db/open";
 import { readOnlyHandle, withReadPass, type OpenFailure, type ReadOnlyDeps } from "../db/read-only";
+import { createEditionStore, withEditionsRead } from "../db/editions";
+import { editionSendState, type Slot } from "../digest/edition";
 import { createSourceHealthStore } from "../db/source-health";
 import { createSummaryStore } from "../db/summaries";
 import { createTranscriptStore } from "../db/transcripts";
@@ -60,7 +62,17 @@ export interface EngineStatus {
   /** What the next digest would hold; `withoutVerdict` is held plus no-transcript entries, `total` the sum. */
   counts: { watch: number; skim: number; skip: number; withoutVerdict: number; total: number; invalid: number };
   held: { total: number; oldest: string | null };
-  lastDigest: { week: string; builtAt: string; sentAt: string | null; send: DigestSendState } | null;
+  /** `edition`/`slot` are null for a legacy week row (no editions store, or it could not be read). */
+  lastDigest: {
+    week: string;
+    edition: string | null;
+    slot: Slot | null;
+    builtAt: string;
+    sentAt: string | null;
+    send: DigestSendState;
+  } | null;
+  /** True when `editions.db` holds a Tuesday-slot edition: the schedule then announces Tuesday. */
+  tuesday: boolean;
 }
 
 export type EngineStatusResult = EngineStatus | { state: "busy" } | { state: "unavailable"; reason: string };
@@ -95,6 +107,12 @@ export function readEngineStatus(
     return { state: "unavailable", reason: loaded.reason };
   }
   const yaml = loaded.sources;
+  // Editions come first, from their own read-only store: absent, busy or unreadable falls back to the week row.
+  const editions = withEditionsRead(env, (edb) => {
+    const store = createEditionStore(edb);
+    const latest = store.latest();
+    return { latest, weekEditions: latest ? store.editionsOfWeek(latest.week) : [], tuesday: store.hasTuesday() };
+  });
   const handle = readOnlyHandle(engineDbPath(root), engineMigrationsDir, { env, ...deps });
   if (!handle.ok) return fail(handle);
   const pass = withReadPass(handle, (db): EngineStatus => {
@@ -115,6 +133,28 @@ export function readEngineStatus(
       invalid: eligible.invalid.length,
     };
     const latest = digests.latest();
+    const edition = editions.ok ? editions.value.latest : undefined;
+    let lastDigest: EngineStatus["lastDigest"] = null;
+    if (edition) {
+      const week = digests.digest(edition.week);
+      const state = editionSendState(edition, week, editions.ok ? editions.value.weekEditions : []);
+      const send: DigestSendState =
+        state === "sent"
+          ? { kind: "sent", at: edition.sentAt ?? week?.sentAt ?? edition.builtAt }
+          : state === "uncertain"
+            ? { kind: "uncertain", startedAt: edition.sendStartedAt ?? week?.sendStartedAt ?? edition.builtAt }
+            : { kind: "unsent" };
+      lastDigest = {
+        week: edition.week,
+        edition: edition.label,
+        slot: edition.slot,
+        builtAt: edition.builtAt,
+        sentAt: send.kind === "sent" ? send.at : null,
+        send,
+      };
+    } else if (latest) {
+      lastDigest = { week: latest.week, edition: null, slot: null, builtAt: latest.builtAt, sentAt: latest.sentAt, send: sendState(latest) };
+    }
     return {
       state: "ok",
       sources: [
@@ -132,9 +172,8 @@ export function readEngineStatus(
       },
       counts,
       held: { total: heldTotal(eligible.held), oldest: eligible.oldestHeld },
-      lastDigest: latest
-        ? { week: latest.week, builtAt: latest.builtAt, sentAt: latest.sentAt, send: sendState(latest) }
-        : null,
+      lastDigest,
+      tuesday: editions.ok && editions.value.tuesday,
     };
   }, { log: deps.log });
   if (!pass.ok) return fail(pass);

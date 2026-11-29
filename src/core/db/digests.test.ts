@@ -499,6 +499,15 @@ describe("entries", () => {
     expect(e.find((x) => x.id === "v2")).toMatchObject({ summaryFailed: false, summary: { ok: false } });
   });
 
+  it("a claimed no_transcript item at the failure limit keeps summaryFailed after a by-id summary", () => {
+    ready("v1");
+    store.saveDigest("2026-W46", "digest/2026-W46.md", NOW);
+    store.claim("2026-W46", [{ id: "v1", section: "no_transcript" }], NOW);
+    for (let i = 0; i < 3; i++) createSummaryStore(db).recordFailure("v1", "r", "2026-11-10T00:00:00Z");
+    const valid = store.entries("2026-W46").find((x) => x.id === "v1");
+    expect(valid).toMatchObject({ summaryFailed: true });
+  });
+
   it("is empty for an unknown week", () => {
     expect(store.entries("2030-W01")).toEqual([]);
   });

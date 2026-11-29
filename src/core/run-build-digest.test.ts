@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./db/items";
 import { openDatabase, type Db } from "./db/open";
 import { createSourceHealthStore, type SourceCheck } from "./db/source-health";
+import { openEditionsWriter } from "./db/editions";
+import { faultyDb } from "./test-fault-db";
 import { createSummaryStore } from "./db/summaries";
 import { createTranscriptStore } from "./db/transcripts";
 import { writeFileAtomic } from "./fs-atomic";
@@ -139,7 +141,7 @@ describe("first build", () => {
     expect(text).toContain("## ⏭ Pomiń");
     expect(text).not.toContain("Film 3");
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0",
+      "build-digest: week=2026-W46 edition=2026-W46-5 file=digest/2026-W46.md added=2 listed=2 watch=1 skim=0 skip=1 no_transcript=0 held=1 skipped=0 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0",
     );
     expect(r.out[1]).toMatch(/^held: .* oldest=\d{4}-\d{2}-\d{2}$/);
     expect(r.out[1]).toContain("no_summary=1");
@@ -185,7 +187,7 @@ describe("posts", () => {
     addPostWithSummary();
     const r = build(W46);
     expect(r.out[0]).toBe(
-      "build-digest: week=2026-W46 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1 post_watch=1 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0",
+      "build-digest: week=2026-W46 edition=2026-W46-5 file=digest/2026-W46.md added=1 listed=1 watch=0 skim=0 skip=0 no_transcript=0 held=0 skipped=0 posts=1 post_watch=1 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0",
     );
     expect(r.out[1]).toMatch(/ oldest=-$/);
     expect(read("2026-W46")).toContain("## 📝 Blogi");
@@ -454,7 +456,7 @@ describe("containment and failures", () => {
     let opened = false;
     const r = build(W46, { openDatabase: (p) => ((opened = true), openDatabase(p)) }, ["x"]);
     expect(r.code).toBe(2);
-    expect(r.err).toContain("usage: build-digest");
+    expect(r.err).toContain("usage: build-digest [--tuesday]");
     expect(opened).toBe(false);
   });
 });
@@ -467,7 +469,7 @@ describe("sent-week rule", () => {
   const builtAt = (label: string) =>
     withDb((db) => (db.prepare("SELECT built_at b FROM digests WHERE week = ?").get(label) as { b: string }).b);
 
-  const guarded = (mark: (label: string) => unknown, expectedLine = "build-digest: week=2026-W46 already sent; nothing added") => {
+  const guarded = (mark: (label: string) => unknown, expectedLine = "build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added") => {
     ready(1);
     build(W46);
     mark("2026-W46");
@@ -494,7 +496,7 @@ describe("sent-week rule", () => {
   });
 
   it("a week with only send_started_at set is guarded the same way, and says the send is not confirmed (DG-4)", () => {
-    guarded(markStartedOnly, "build-digest: week=2026-W46 send started at 2026-11-14T07:00:00Z not confirmed; nothing added (run send to check)");
+    guarded(markStartedOnly, "build-digest: week=2026-W46 edition=2026-W46-5 send started at 2026-11-14T07:00:00Z not confirmed; nothing added (run send to check)");
   });
 
   it("an unsent week still rebuilds as before", () => {
@@ -558,7 +560,7 @@ describe("sources with errors", () => {
     withDb((db) => db.prepare("UPDATE digests SET sent_at = ? WHERE week = '2026-W46'").run("2026-11-13T06:00:00Z"));
     record([bad], "2026-11-13T04:00:00.000Z");
     const r = build(new Date("2026-11-14T05:00:00Z"));
-    expect(r.out[0]).toBe("build-digest: week=2026-W46 already sent; nothing added");
+    expect(r.out[0]).toBe("build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added");
     expect(read("2026-W46")).not.toContain("Źródła z błędami");
   });
 });
@@ -602,5 +604,132 @@ describe("automatic pick on the build line", () => {
     ready(2);
     saveSummary(2, "skip");
     expect(build(W46).out[0]).toMatch(/ auto_pick=0 sources_failing=0$/);
+  });
+});
+
+// ---- editions (two-weekly-editions, phase 2) --------------------------------------------------------------------
+
+const MON = new Date("2026-11-09T05:00:00Z"); // 2026-W46 Monday
+const TUE = new Date("2026-11-10T05:00:00Z"); // 2026-W46 Tuesday
+const SAT = new Date("2026-11-14T05:00:00Z"); // 2026-W46 Saturday
+function editionsDb<T>(fn: (db: Db) => T): T {
+  const db = openDatabase(join(dir, "data", "editions.db"), join(REPO, "src/core/db/editions-migrations"));
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+const editionLabels = () => editionsDb((db) => (db.prepare("SELECT label FROM editions ORDER BY label").all() as { label: string }[]).map((r) => r.label));
+
+describe("editions", () => {
+  it("no flag builds the Friday edition on every weekday and --tuesday builds the Tuesday one", () => {
+    ready(1);
+    for (const day of [MON, TUE, W46, SAT]) expect(build(day).out[0]).toContain("week=2026-W46 edition=2026-W46-5 ");
+    expect(editionLabels()).toEqual(["2026-W46-5"]);
+    ready(2);
+    const t = build(TUE, {}, ["--tuesday"]);
+    expect(t.code).toBe(0);
+    expect(t.out[0]).toMatch(/^build-digest: week=2026-W46 edition=2026-W46-2 file=digest\/2026-W46\.md added=1 /);
+    expect(editionLabels()).toEqual(["2026-W46-2", "2026-W46-5"]);
+  });
+
+  it("any other argument exits 2 with the usage line", () => {
+    for (const args of [["--friday"], ["--tuesday", "x"], ["2026-W46"]]) {
+      const r = build(W46, {}, args);
+      expect(r.code).toBe(2);
+      expect(r.err).toEqual(["usage: build-digest [--tuesday]"]);
+    }
+  });
+
+  it("writes the edition file and the cumulative week file; a Friday-only week has identical files", () => {
+    ready(1);
+    ready(2);
+    build(W46);
+    expect(read("2026-W46-5")).toBe(read("2026-W46"));
+    expect(read("2026-W46")).toContain("# AI Digest — tydzień 46 (");
+    expect(read("2026-W46")).not.toContain("piątek");
+  });
+
+  it("Friday after a sent Tuesday claims only the new items and has the slot headers", () => {
+    ready(1);
+    build(TUE, {}, ["--tuesday"]);
+    ready(2);
+    const f = build(W46);
+    expect(f.out[0]).toContain("edition=2026-W46-5");
+    expect(f.out[0]).toContain("added=1 listed=1 ");
+    expect(read("2026-W46-5")).toContain("Film 2");
+    expect(read("2026-W46-5")).not.toContain("Film 1");
+    expect(read("2026-W46-5")).toContain("# AI Digest — tydzień 46 · piątek (10–13 listopada 2026)"); // since the Tuesday build
+    expect(read("2026-W46-2")).toContain("tydzień 46 · wtorek (");
+    // the cumulative week file keeps today's header and lists both
+    expect(read("2026-W46")).toContain("Film 1");
+    expect(read("2026-W46")).toContain("Film 2");
+    expect(read("2026-W46")).toMatch(/^# AI Digest — tydzień 46 \(\d/);
+  });
+
+  it("a closed edition prints already sent and adds nothing", () => {
+    ready(1);
+    build(W46);
+    editionsDb((db) => db.prepare("UPDATE editions SET sent_at = ?, send_started_at = ? WHERE label = '2026-W46-5'").run("2026-11-13T07:00:05Z", "2026-11-13T07:00:00Z"));
+    ready(2);
+    const r = build(SAT);
+    expect(r.out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added"]);
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(1);
+  });
+
+  it("an edition with a send marker but no confirmation says so", () => {
+    ready(1);
+    build(W46);
+    editionsDb((db) => db.prepare("UPDATE editions SET send_started_at = ? WHERE label = '2026-W46-5'").run("2026-11-13T07:00:00Z"));
+    const r = build(SAT);
+    expect(r.out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 send started at 2026-11-13T07:00:00Z not confirmed; nothing added (run send to check)"]);
+  });
+
+  it("a week sent by the previous image closes the edition that was never built", () => {
+    ready(1);
+    withDb((db) => db.prepare("INSERT INTO digests (week, path, created_at, built_at, sent_at) VALUES ('2026-W46','digest/2026-W46.md','2026-11-12T00:00:00Z','2026-11-12T00:00:00Z','2026-11-13T07:00:05Z')").run());
+    const r = build(W46);
+    expect(r.out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added"]);
+  });
+
+  it("sources_failing counts since the previous edition (Tuesday's), not the previous week's digest", () => {
+    const bad: SourceCheck = { source: "https://latent.space/feed", kind: "blog", problem: "failed", reason: "HTTP 500" };
+    withDb((db) => createSourceHealthStore(db).record([bad], "2026-11-09T04:00:00.000Z"));
+    ready(1);
+    build(TUE, {}, ["--tuesday"]);
+    expect(build(W46).out[0]).toMatch(/ sources_failing=0$/);
+  });
+
+  it("an item claimed by the previous image before editions existed joins the open edition", () => {
+    ready(1);
+    withDb((db) => {
+      db.prepare("INSERT INTO digests (week, path, created_at, built_at) VALUES ('2026-W46','digest/2026-W46.md','2026-11-09T00:00:00Z','2026-11-09T00:00:00Z')").run();
+      db.prepare("INSERT INTO digest_items (item_id, week, section, added_at) VALUES (?, '2026-W46', 'summary', '2026-11-09T00:00:00Z')").run(V(1));
+    });
+    const r = build(W46);
+    expect(r.out[0]).toContain("added=0 listed=1 ");
+    expect(read("2026-W46-5")).toContain("Film 1");
+  });
+});
+
+describe("editions: cross-file order", () => {
+  it("an editions.db write fault leaves ai-digest.db without the claim and the digest row", () => {
+    ready(1);
+    const r = build(W46, {
+      openEditions: (root) => faultyDb(openEditionsWriter(root), (sql) => (/INSERT INTO edition_items/.test(sql) ? new Error("boom") : undefined)),
+    });
+    expect(r.code).toBe(2);
+    expect(count("SELECT count(*) c FROM digest_items")).toBe(0);
+    expect(count("SELECT count(*) c FROM digests")).toBe(0);
+  });
+
+  it("a claim fault leaves editions.db without the edition", () => {
+    ready(1);
+    const r = build(W46, {
+      openDatabase: (p) => faultyDb(openDatabase(p), (sql) => (/INSERT INTO digest_items/.test(sql) ? new Error("boom") : undefined)),
+    });
+    expect(r.code).toBe(2);
+    expect(editionLabels()).toEqual([]);
   });
 });

@@ -178,10 +178,12 @@ describe("renderDigest edges", () => {
     expect(r.text).toContain("## 🎯 Warto obejrzeć");
     expect(r.text).toContain("— IndyDevDan · streszczenie nieczytelne");
   });
-  it("places an unreadable entry with an unknown column word under Przejrzeć without throwing (OB-341)", () => {
+  it("places an unreadable entry with an unknown or missing column word under Pomiń without throwing (OB-341, verdict-skim-narrowing)", () => {
     const bad = entry("w1", { summary: { ok: false, reason: "bad" }, verdict: "nonsense" as never });
     const r = renderDigest({ week: 46, buildDate: BUILD, entries: [bad], labels, sources: [] });
-    expect(r.text).toContain("## 👀 Przejrzeć\n\n- [Tytuł w1]");
+    expect(r.text).toContain("## ⏭ Pomiń\n\n- [Tytuł w1]");
+    const none = entry("w2", { summary: { ok: false, reason: "bad" }, verdict: null });
+    expect(renderDigest({ week: 46, buildDate: BUILD, entries: [none], labels, sources: [] }).text).toContain("## ⏭ Pomiń\n\n- [Tytuł w2]");
     expect(r.counts).toMatchObject({ skim: 0, unreadable: 1 });
   });
   it("lists every unreadable entry with its id and reason (OB-336)", () => {
@@ -487,5 +489,25 @@ describe("renderDigest automatic pick", () => {
     const withWatch = [...better, full("w", "watch")];
     expect(r(withWatch).counts.autoPick).toBe(0);
     expect(r(withWatch).text).not.toContain(MARK);
+  });
+});
+
+describe("edition header", () => {
+  const base = { week: 49, buildDate: new Date("2026-12-04T05:00:00Z"), entries: [], labels, sources: [] };
+  const head = (text: string) => text.split("\n")[0];
+  it("names the slot and the span since the previous edition", () => {
+    const since = new Date("2026-12-01T05:00:00Z");
+    expect(head(renderDigest({ ...base, edition: { slot: 5, since } }).text)).toBe("# AI Digest — tydzień 49 · piątek (1–4 grudnia 2026)");
+    expect(head(renderDigest({ ...base, edition: { slot: 2, since: null } }).text)).toBe("# AI Digest — tydzień 49 · wtorek (30 listopada – 6 grudnia 2026)");
+  });
+  it("without the edition model the header is today's", () => {
+    expect(head(renderDigest(base).text)).toBe("# AI Digest — tydzień 49 (30 listopada – 6 grudnia 2026)");
+  });
+});
+
+describe("a by-id summary of an exhausted no_transcript claim (digest-email-delivery #1)", () => {
+  it("keeps the suffix because the store keeps summaryFailed", () => {
+    const e = entry("n1", { section: "no_transcript", summary: null, verdict: null, summaryFailed: true });
+    expect(renderDigest({ week: 46, buildDate: BUILD, entries: [e], labels, sources: [] }).text).toContain("— nie udało się streścić");
   });
 });

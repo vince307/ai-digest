@@ -14,7 +14,7 @@
 # Before a build scripts/docker-space.sh frees room on Docker's disk (build cache, dangling images; never volumes);
 # still low refuses with exit 1 before building. Tests replace it with PROD_DEPLOY_LOCAL_SPACE (a path).
 #
-# Exit: 0 production runs the sha; 1 not enough Docker disk space, build, smoke, ship or deploy failed, a unit is running, or the Friday window;
+# Exit: 0 production runs the sha; 1 not enough Docker disk space, build, smoke, ship or deploy failed, a unit is running, or the Friday or Tuesday window;
 # 2 usage or missing configuration; 3/4/5 passed through from prod-verify (external problem / unreachable / unknown
 # sha); 1 from prod-verify passes through as 1 (rollback decision belongs to the caller).
 set -euo pipefail
@@ -52,14 +52,18 @@ SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -i "$KE
 [[ -z "${PROD_DEPLOY_LOCAL_SSH:-}" ]] || read -r -a SSH <<<"$PROD_DEPLOY_LOCAL_SSH"
 IMG="$IMAGE:$sha"
 
-# The scheduled units must be idle and the Friday digest window (05:00-09:15 Warsaw) is never touched.
-case "$(TZ=Europe/Warsaw date +%u%H)" in 50[5-9]) echo "prod-deploy-local: Friday 05:00-09:15 window; try later" >&2; exit 1 ;; esac
-states="$("${SSH[@]}" 'systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service' || true)"
+# The scheduled units must be idle and the Friday and Tuesday digest windows (05:00-09:15 Warsaw) are never touched.
+# PROD_DEPLOY_LOCAL_NOW (`%u%H`, Warsaw) is a test seam.
+case "${PROD_DEPLOY_LOCAL_NOW:-$(TZ=Europe/Warsaw date +%u%H)}" in
+  50[5-9]) echo "prod-deploy-local: Friday 05:00-09:15 window; try later" >&2; exit 1 ;;
+  20[5-9]) echo "prod-deploy-local: Tuesday 05:00-09:15 window; try later" >&2; exit 1 ;;
+esac
+states="$("${SSH[@]}" 'systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service ai-digest-tuesday.service' || true)"
 # Idle = `inactive` or `failed` (the last run failed, nothing runs). Busy = active, activating, deactivating, reloading.
-# Anything else, or not exactly four lines (ssh failed, empty answer), is no answer: refuse, never assume idle.
+# Anything else, or not exactly five lines (ssh failed, empty answer), is no answer: refuse, never assume idle.
 unit_states=()
 while IFS= read -r line; do unit_states+=("$line"); done <<<"$states"
-if [[ -z "$states" || ${#unit_states[@]} != 4 ]]; then
+if [[ -z "$states" || ${#unit_states[@]} != 5 ]]; then
   echo "prod-deploy-local: the server did not answer the unit check properly; try later" >&2
   exit 1
 fi

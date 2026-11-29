@@ -11,6 +11,7 @@ const ok: EngineStatus = {
   counts: { watch: 2, skim: 1, skip: 0, withoutVerdict: 0, total: 3, invalid: 0 },
   held: { total: 0, oldest: null },
   lastDigest: null,
+  tuesday: false,
 };
 
 const UNKNOWN_WINDOW = {
@@ -22,7 +23,7 @@ const UNKNOWN_WINDOW = {
   source: null,
 } as const;
 
-const render = (engine: EngineStatusResult) =>
+const render = (engine: EngineStatusResult, extra: Partial<Parameters<typeof DashboardView>[0]> = {}) =>
   renderToStaticMarkup(
     createElement(DashboardView, {
       engine,
@@ -32,6 +33,7 @@ const render = (engine: EngineStatusResult) =>
       scheduled: null,
       next: new Date("2026-11-27T05:00:00Z"),
       manualRun: createElement("span", null, "manual-slot"),
+      ...extra,
     }),
   );
 
@@ -106,5 +108,60 @@ describe("DashboardView problem sources (FR-017)", () => {
   it.each([["busy"], ["unavailable"]] as const)("a %s engine renders no problem card", (state) => {
     const engine: EngineStatusResult = state === "busy" ? { state } : { state, reason: "x" };
     expect(render(engine)).not.toContain("Źródła z problemem");
+  });
+});
+
+const digest = (over: Partial<NonNullable<EngineStatus["lastDigest"]>>): EngineStatus["lastDigest"] => ({
+  week: "2026-W49",
+  edition: "2026-W49-2",
+  slot: 2,
+  builtAt: "2026-12-01T05:00:00Z",
+  sentAt: "2026-12-01T05:10:00Z",
+  send: { kind: "sent", at: "2026-12-01T05:10:00Z" },
+  ...over,
+});
+
+describe("DashboardView editions", () => {
+  it("shows W49 · wt and W49 · pt for an edition and plain W49 for a legacy week", () => {
+    expect(render({ ...ok, lastDigest: digest({}) })).toContain(">W49 · wt<");
+    expect(render({ ...ok, lastDigest: digest({ edition: "2026-W49-5", slot: 5 }) })).toContain(">W49 · pt<");
+    const legacy = render({ ...ok, lastDigest: digest({ edition: null, slot: null }) });
+    expect(legacy).toContain(">W49<");
+    expect(legacy).not.toContain("W49 ·");
+  });
+
+  it("names the next slot in the detail: Friday by default, Tuesday when told", () => {
+    expect(render(ok)).toContain("piątek 06:00 · pobieranie codziennie o 05:00");
+    const tue = render(ok, { next: new Date("2026-12-01T05:00:00Z"), nextSlot: 2 });
+    expect(tue).toContain("wtorek 06:00 · pobieranie codziennie o 05:00");
+    expect(tue).not.toContain("piątek 06:00");
+  });
+});
+
+describe("RunSummary digest slots", () => {
+  const rec = (mode: "friday", startedAt: string) => ({
+    mode,
+    startedAt,
+    endedAt: startedAt,
+    exit: 0,
+    alert: false,
+    reasons: [],
+    steps: [],
+    appTag: null,
+    stale: false,
+  });
+  const runs = (slots: Record<string, ReturnType<typeof rec>>) =>
+    ({ state: "ok", runs: {}, slots }) as unknown as Parameters<typeof DashboardView>[0]["runs"];
+
+  it("lists Wtorkowy only when a Tuesday record exists, and Piątkowy never shows it", () => {
+    const none = render(ok, { runs: runs({ friday: rec("friday", "2026-11-27T05:00:00Z") }) });
+    expect(none).not.toContain("Wtorkowy");
+    expect(none).toContain("Piątkowy");
+    const both = render(ok, {
+      runs: runs({ friday: rec("friday", "2026-11-27T05:00:00Z"), tuesday: rec("friday", "2026-12-01T05:00:00Z") }),
+    });
+    expect(both).toContain("Wtorkowy");
+    const onlyTue = render(ok, { runs: runs({ tuesday: rec("friday", "2026-12-01T05:00:00Z") }) });
+    expect(onlyTue).toMatch(/Piątkowy<\/span><span[^>]*>Jeszcze nie uruchomiono/);
   });
 });

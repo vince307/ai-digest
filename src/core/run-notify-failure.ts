@@ -38,7 +38,8 @@ const SECRET_ENV = ["YOUTUBE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API
 const INTRO: Record<string, string> = {
   "ai-digest-daily.service": "Codzienny run (check-mail → fetch → transcripts → summarise) zakończył się błędem.",
   "ai-digest-friday.service": "Piątkowy run (build-digest → send) zakończył się błędem.",
-  "ai-digest-check.service": "Kontrola: digest nie wyszedł, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
+  "ai-digest-tuesday.service": "Wtorkowy run (build-digest → send) zakończył się błędem.",
+  "ai-digest-check.service": "Kontrola: wydanie digestu nie wyszło, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
 };
 
 /**
@@ -49,8 +50,8 @@ const INTRO: Record<string, string> = {
 export const ADVISORY_REASONS = ["settings-store", "verdict-skew", "summarise-exhausted", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed", "guardian-timer"] as const;
 /** The wrapper's daily alert line, the only source of the daily subject's tokens. */
 export const DAILY_ALERT_LINE_RE = /^run: mode=daily alert=yes reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*)$/;
-/** The wrapper's Friday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
-export const FRIDAY_REASONS_LINE_RE = /^run: mode=friday alert=(?:yes|no)(?: reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*))?$/;
+/** The wrapper's Friday or Tuesday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
+export const FRIDAY_REASONS_LINE_RE = /^run: mode=(?:friday|tuesday) alert=(?:yes|no)(?: reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*))?$/;
 
 const ADVISORY_SENTENCE: Record<string, string> = {
   "settings-store":
@@ -77,17 +78,17 @@ const ADVISORY_SENTENCE: Record<string, string> = {
     "Nie udało się zapisać stempla w /opt/ai-digest (linia `stamp=failed`) — pełny dysk albo system plików tylko do odczytu; kolejne alarmy mogą milczeć.",
   // Accepted by the owner on 2026-11-25 (daily-guardian row 2.8).
   "guardian-timer":
-    "Timer kontroli (`ai-digest-check.timer`) albo piątkowego runu nie jest włączony i aktywny (linia `run: mode=daily timer=`) — codzienna kontrola albo wysyłka digestu nie ruszy; runbook § 15.",
+    "Timer kontroli (`ai-digest-check.timer`) albo piątkowego lub wtorkowego runu nie jest włączony i aktywny (linia `run: mode=daily timer=`) — codzienna kontrola albo wysyłka digestu nie ruszy; runbook § 15.",
 };
 const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "digest-skipped": "build-digest pominął pozycję z nieczytelnym streszczeniem (linie `item=… skipped`); digest wyszedł bez niej.",
   "recipients-store":
     "send wysłał digest na MAIL_TO, bo zapisana lista adresów jest nieczytelna — przyczyna na końcu linii `send: recipients=`.",
-  "recipients-rejected": "Serwer odrzucił adres tygodnia wysłanego (`rejected=<n>` na końcu linii `sent`).",
+  "recipients-rejected": "Serwer odrzucił adres wysłanego wydania (`rejected=<n>` na końcu linii `sent`).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "recipients-ignored":
-    "send nie wypisał listy odbiorców (obraz sprzed listy adresów?) — digest mógł pójść tylko na MAIL_TO; sprawdź `deploy=` w kontroli i wyślij `send <tydzień>` po powrocie na bieżący obraz.",
+    "send nie wypisał listy odbiorców (obraz sprzed listy adresów?) — digest mógł pójść tylko na MAIL_TO; sprawdź `deploy=` w kontroli i wyślij `send <wydanie>` po powrocie na bieżący obraz.",
 };
 const ADVISORY_INTRO = "Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.";
 
@@ -173,7 +174,7 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
       // „Powody:” accepted by the owner on 2026-11-25 (daily-guardian row 4.8); the INTRO text stays unchanged.
       const tokens = lastTokens(allLines, CHECK_REASONS_LINE_RE);
       if (tokens.length > 0) intro = `${intro} Powody: ${tokens.join(", ")}.`;
-    } else if (parsed.unit === "ai-digest-friday.service") {
+    } else if (parsed.unit === "ai-digest-friday.service" || parsed.unit === "ai-digest-tuesday.service") {
       const known = lastTokens(allLines, FRIDAY_REASONS_LINE_RE).filter((t) => t in FRIDAY_SENTENCE);
       if (known.length > 0) intro = [intro, ...known.map((t) => FRIDAY_SENTENCE[t]!)].join(" ");
     }

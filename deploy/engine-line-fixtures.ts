@@ -57,7 +57,15 @@ export const NEW_SENT_LINES = [
   'send: week=2026-W47 sent message_id=<x> response="250 ok" list_missed=yes',
   'send: week=2026-W47 sent message_id=<x> response="250 ok" rejected_idx=2 rejected=1',
   'send: week=2026-W47 sent message_id=<x> response="250 ok" list_missed=yes rejected_idx=1,2 rejected=2',
+  // two-weekly-editions: the edition token sits right after `sent`, so every pattern above still matches.
+  'send: week=2026-W47 sent edition=2026-W47-5 message_id=<x> response="250 ok"',
+  'send: week=2026-W47 sent edition=2026-W47-2 message_id=<x> response="250 ok" list_missed=yes rejected_idx=1 rejected=1',
+  'send: week=2026-W47 sent edition=2026-W47-5 message_id=<x> response="250 ok" rejected=2',
 ];
+
+/** The build line of an edition (` edition=` right after `week=`), with one skipped item: `BUILD_SKIPPED_ERE` matches it. */
+export const EDITION_BUILD_SKIPPED_LINE =
+  "build-digest: week=2026-W47 edition=2026-W47-5 file=digest/2026-W47.md added=2 listed=3 watch=1 skim=1 skip=0 no_transcript=0 held=0 skipped=1 posts=0 post_watch=0 post_skim=0 post_skip=0 unreadable=0 auto_pick=0 sources_failing=0";
 
 /** A pre-S-09 image: a `sent` line and no `send: recipients=` line at all. */
 export const PRE_S09_SEND_LINES = ['send: week=2026-W47 sent message_id=<x> response="250 ok"'];

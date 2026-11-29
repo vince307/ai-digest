@@ -61,6 +61,7 @@ describe("copy map", () => {
   it("names the scheduled run", () => {
     expect(scheduledLine("daily", "07:00")).toBe("Trwa: Dzienny od 07:00");
     expect(scheduledLine("backup", "03:30")).toBe("Trwa: Kopia od 03:30");
+    expect(scheduledLine("tuesday", "06:00")).toBe("Trwa: Wtorkowy od 06:00");
     expect(scheduledLine("zzz", "07:00")).toBe("Trwa: przebieg z harmonogramu od 07:00");
   });
 });

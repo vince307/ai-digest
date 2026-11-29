@@ -14,7 +14,7 @@ let dir: string;
 const SSH_STUB = `#!/bin/bash
 echo "SSH $*" >>"$STUB_DIR/log"
 case "$*" in
-  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive} ;;
+  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive inactive} ;;
   *"ad-deploy-root deploy"*) [[ "\${STUB_DEPLOY_RC:-0}" == 0 ]] && printf 'portal=restarted health=healthy\\napp_tag=x\\nresult=deployed\\n'; exit "\${STUB_DEPLOY_RC:-0}" ;;
 esac
 `;
@@ -81,7 +81,7 @@ describe("prod-deploy-local.sh", () => {
 
   it("rollback deploys the kept image through ad-deploy-root, then verifies", () => {
     const r = run(["rollback", SHA]);
-    if (r.code === 1 && /Friday/.test(r.err)) return; // the real clock is in the Friday window
+    if (r.code === 1 && /Friday|Tuesday/.test(r.err)) return; // the real clock is in the Friday window
     expect(r.code).toBe(0);
     expect(r.log).toContain(`ad-deploy-root deploy ${SHA}`);
     expect(r.log).toContain(`VERIFY ${SHA}`);
@@ -89,32 +89,32 @@ describe("prod-deploy-local.sh", () => {
   });
 
   it("stops when a scheduled unit is running, before any deploy", () => {
-    const r = run(["rollback", SHA], { STUB_UNITS: "inactive active inactive inactive" });
+    const r = run(["rollback", SHA], { STUB_UNITS: "inactive active inactive inactive inactive" });
     expect(r.code).toBe(1);
     expect(r.log).not.toContain("ad-deploy-root");
   });
 
   it("a unit whose last run failed is idle: the deploy goes on", () => {
-    const r = run(["rollback", SHA], { STUB_UNITS: "failed inactive inactive inactive" });
-    if (/Friday/.test(r.err)) return;
+    const r = run(["rollback", SHA], { STUB_UNITS: "failed inactive inactive inactive inactive" });
+    if (/Friday|Tuesday/.test(r.err)) return;
     expect(r.code).toBe(0);
     expect(r.log).toContain(`ad-deploy-root deploy ${SHA}`);
   });
 
   it.each(["active", "activating", "deactivating", "reloading"])("refuses as busy when a unit is %s", (word) => {
-    const r = run(["rollback", SHA], { STUB_UNITS: `inactive inactive failed ${word}` });
-    if (/Friday/.test(r.err)) return;
+    const r = run(["rollback", SHA], { STUB_UNITS: `inactive inactive inactive failed ${word}` });
+    if (/Friday|Tuesday/.test(r.err)) return;
     expect(r.code).toBe(1);
     expect(r.err).toContain("is running");
     expect(r.err).not.toContain("did not answer");
     expect(r.log).not.toContain("ad-deploy-root");
   });
 
-  it.each([[""], ["inactive inactive inactive"], ["inactive inactive inactive inactive inactive"], ["inactive inactive inactive bogus"]])(
+  it.each([[""], ["inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive bogus"]])(
     "refuses without a proper answer (%j), saying the server did not answer",
     (units) => {
       const r = run(["rollback", SHA], { STUB_UNITS: units });
-      if (/Friday/.test(r.err)) return;
+      if (/Friday|Tuesday/.test(r.err)) return;
       expect(r.code).toBe(1);
       expect(r.err).toContain("did not answer");
       expect(r.err).not.toContain("is running");
@@ -124,14 +124,14 @@ describe("prod-deploy-local.sh", () => {
 
   it("a failed ad-deploy-root is exit 1 and no verify", () => {
     const r = run(["rollback", SHA], { STUB_DEPLOY_RC: "1" });
-    if (/Friday/.test(r.err)) return;
+    if (/Friday|Tuesday/.test(r.err)) return;
     expect(r.code).toBe(1);
     expect(r.log).not.toContain("VERIFY");
   });
 
   it("passes the verify exit through", () => {
     const r = run(["rollback", SHA], { VERIFY_RC: "3" });
-    if (/Friday/.test(r.err)) return;
+    if (/Friday|Tuesday/.test(r.err)) return;
     expect(r.code).toBe(3);
   });
 
@@ -142,7 +142,7 @@ describe("prod-deploy-local.sh", () => {
 
     it("still low: exit 1 before any build, naming the untouched volumes", () => {
       const r = withDocker({ SPACE_RC: "1" });
-      if (/Friday/.test(r.err)) return;
+      if (/Friday|Tuesday/.test(r.err)) return;
       expect(r.code).toBe(1);
       expect(r.err).toMatch(/still low.*volumes/);
       expect(r.log).toContain("SPACE");
@@ -152,7 +152,7 @@ describe("prod-deploy-local.sh", () => {
 
     it("unknown: a warning, then the build goes on", () => {
       const r = withDocker({ SPACE_RC: "3" });
-      if (/Friday/.test(r.err)) return;
+      if (/Friday|Tuesday/.test(r.err)) return;
       expect(r.err).toContain("warning: Docker's free space is unknown");
       expect(r.log).toMatch(/SPACE[\s\S]*DOCKER build/);
       expect(r.code).toBe(1); // the stubbed build fails
@@ -160,20 +160,54 @@ describe("prod-deploy-local.sh", () => {
 
     it("enough space: the check runs once, then the build", () => {
       const r = withDocker();
-      if (/Friday/.test(r.err)) return;
+      if (/Friday|Tuesday/.test(r.err)) return;
       expect(r.log.match(/^SPACE/gm)).toHaveLength(1);
       expect(r.log).toMatch(/SPACE[\s\S]*DOCKER build/);
     });
 
     it("the build passes the commit as the release identity (AI_DIGEST_BUILD_SHA)", () => {
       const r = withDocker();
-      if (/Friday/.test(r.err)) return;
+      if (/Friday|Tuesday/.test(r.err)) return;
       expect(r.log).toMatch(new RegExp(`DOCKER build [^\\n]*--build-arg AI_DIGEST_BUILD_SHA=${head}( |$)`, "m"));
     });
 
     it("rollback builds nothing and runs no space check", () => {
       const r = run(["rollback", SHA]);
       expect(r.log).not.toContain("SPACE");
+    });
+  });
+
+  describe("the digest windows (clock seam PROD_DEPLOY_LOCAL_NOW, `%u%H` Warsaw)", () => {
+    it.each([
+      ["Friday 05", "505", "Friday"],
+      ["Friday 09", "509", "Friday"],
+      ["Tuesday 05", "205", "Tuesday"],
+      ["Tuesday 07", "207", "Tuesday"],
+      ["Tuesday 09", "209", "Tuesday"],
+    ])("refuses in the window (%s), before any ssh or deploy", (_n, now, word) => {
+      const r = run(["rollback", SHA], { PROD_DEPLOY_LOCAL_NOW: now });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain(`${word} 05:00-09:15 window`);
+      expect(r.log).toBe("");
+    });
+
+    it.each([
+      ["Tuesday 04", "204"],
+      ["Tuesday 10", "210"],
+      ["Wednesday 06", "306"],
+      ["Friday 10", "510"],
+    ])("goes on outside the windows (%s)", (_n, now) => {
+      const r = run(["rollback", SHA], { PROD_DEPLOY_LOCAL_NOW: now });
+      expect(r.code).toBe(0);
+      expect(r.log).toContain(`ad-deploy-root deploy ${SHA}`);
+    });
+
+    it("the busy list includes the Tuesday service: it is asked, and a running one stops the deploy", () => {
+      const r = run(["rollback", SHA], { PROD_DEPLOY_LOCAL_NOW: "306", STUB_UNITS: "inactive inactive inactive inactive active" });
+      expect(r.log).toContain("ai-digest-backup.service ai-digest-tuesday.service");
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("is running");
+      expect(r.log).not.toContain("ad-deploy-root");
     });
   });
 });

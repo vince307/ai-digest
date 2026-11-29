@@ -10,6 +10,7 @@ const HOUR = 3_600_000;
 export const STALE_AGE_MS: Record<string, number> = {
   daily: 3 * HOUR + 30 * MIN,
   friday: 3 * HOUR + 20 * MIN,
+  tuesday: 3 * HOUR + 20 * MIN,
   backup: 30 * MIN,
   check: 15 * MIN,
 };

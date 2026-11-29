@@ -70,6 +70,7 @@ describe("record-run", () => {
 
   it.each([
     ["a mode outside the enum", withArg("--mode", "portal")],
+    ["tuesday (runs.db has no such value; the wrapper records a Tuesday run as friday)", withArg("--mode", "tuesday")],
     ["a non-numeric epoch", withArg("--started", "yesterday")],
     ["an exit above 255", withArg("--exit", "256")],
     ["a tag that is not 40 hex", withArg("--tag", "abc123")],

@@ -6,8 +6,8 @@
 #
 #   scripts/prod-reinstall-local.sh <40-hex sha>
 #
-# The sha must be the head of origin/main and production must already run it. Refused in the Friday digest window
-# (05:00-09:15 Warsaw), in the 15 minutes before 03:30, 05:00 and 09:15, and while a scheduled or manual unit runs.
+# The sha must be the head of origin/main and production must already run it. Refused in the Friday and Tuesday digest
+# windows (05:00-09:15 Warsaw), in the 15 minutes before 03:30, 05:00 and 09:15, and while a scheduled or manual unit runs.
 # Idempotent: the tree id of deploy/ is stamped in /root/ai-digest-deploy/.tree after a good install; an equal stamp
 # installs nothing. It never enables, starts or restarts a unit, and touches no secret, Caddy or the home device.
 #
@@ -26,8 +26,11 @@ REPO="${PROD_REINSTALL_LOCAL_REPO:-$(cd "$HERE/.." && pwd)}"
 MAIN="${PROD_REINSTALL_LOCAL_MAIN:-origin/main}"
 VERIFY="${PROD_REINSTALL_LOCAL_VERIFY:-$HERE/prod-verify.sh}"
 DEST="/root/ai-digest-deploy"
-SERVICES="ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service ai-digest-manual.service"
-TIMERS="ai-digest-daily.timer ai-digest-check.timer ai-digest-friday.timer ai-digest-backup.timer ai-digest-manual.path"
+SERVICES="ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service ai-digest-manual.service ai-digest-tuesday.service"
+TIMERS="ai-digest-daily.timer ai-digest-check.timer ai-digest-friday.timer ai-digest-backup.timer ai-digest-manual.path ai-digest-tuesday.timer"
+# The Tuesday timer does not exist on a server installed before this slice: its word is `not-found` before and `disabled`
+# after the first install, the only change of a timer word this script accepts (nothing is enabled by the installer).
+TUESDAY_TIMER="ai-digest-tuesday.timer"
 
 say() { echo "prod-reinstall-local: $*"; }
 refuse() {
@@ -62,20 +65,21 @@ tree="$(git -C "$REPO" rev-parse --verify -q "$sha:deploy" 2>/dev/null)" || refu
 head="$(git -C "$REPO" rev-parse --verify -q "$MAIN^{commit}" 2>/dev/null || true)"
 [[ "$head" == "$sha" ]] || refuse "$sha is not the head of $MAIN (git fetch, then deploy the head)"
 
-# Windows (Warsaw): Friday 05:00-09:15 (the digest), and the 15 minutes before each timer start (03:30, 05:00, 09:15).
+# Windows (Warsaw): Friday and Tuesday 05:00-09:15 (the digests), and the 15 minutes before each timer start (03:30, 05:00, 09:15).
 now="${PROD_REINSTALL_LOCAL_NOW:-$(TZ=Europe/Warsaw date +%u%H%M)}"
 [[ "$now" =~ ^[1-7][0-2][0-9][0-5][0-9]$ ]] || refuse "bad clock '$now'" 2
 day="${now:0:1}" min=$((10#${now:1:2} * 60 + 10#${now:3:2}))
 if [[ "$day" == 5 ]] && ((min >= 300 && min < 555)); then refuse "Friday 05:00-09:15 window; try later"; fi
+if [[ "$day" == 2 ]] && ((min >= 300 && min < 555)); then refuse "Tuesday 05:00-09:15 window; try later"; fi
 for start in 210 300 555; do
   if ((min >= start - 15 && min < start)); then refuse "within 15 minutes of a timer start (window); try later"; fi
 done
 
-# The units must be idle: `inactive` or `failed`; busy words refuse, anything else (or not five lines) is no answer.
+# The units must be idle: `inactive` or `failed`; busy words refuse, anything else (or not six lines) is no answer.
 states="$("${SSH[@]}" "systemctl is-active $SERVICES" || true)"
 unit_states=()
 while IFS= read -r line; do unit_states+=("$line"); done <<<"$states"
-[[ -n "$states" && ${#unit_states[@]} == 5 ]] || refuse "the server did not answer the unit check properly; try later"
+[[ -n "$states" && ${#unit_states[@]} == 6 ]] || refuse "the server did not answer the unit check properly; try later"
 for st in "${unit_states[@]}"; do
   case "$st" in
     inactive | failed) ;;
@@ -101,12 +105,16 @@ if [[ "$stamp" == "$tree" ]]; then
   run_verify
 fi
 
-# timer_words: the is-enabled word of each timer, one per line; exactly five lines or it fails.
+# timer_words: the is-enabled word of each timer, one per line; exactly six lines or it fails. Each timer is asked on its
+# own: one call for all stops short or prints fewer lines when a unit is missing, and a missing unit answers `not-found`
+# whether systemd prints that word or nothing (the server's own loop, so one ssh call).
+# shellcheck disable=SC2016
+TIMER_CMD='for t in '"$TIMERS"'; do w="$(systemctl is-enabled "$t" 2>/dev/null | head -n 1)"; printf "%s\n" "${w:-not-found}"; done'
 timer_words() {
   local out lines=()
-  out="$("${SSH[@]}" "systemctl is-enabled $TIMERS || true" || true)"
+  out="$("${SSH[@]}" "$TIMER_CMD" || true)"
   while IFS= read -r line; do lines+=("$line"); done <<<"$out"
-  [[ -n "$out" && ${#lines[@]} == 5 ]] || return 1
+  [[ -n "$out" && ${#lines[@]} == 6 ]] || return 1
   printf '%s\n' "$out"
 }
 before="$(timer_words)" || refuse "the server did not answer the timer check properly; try later"
@@ -132,11 +140,19 @@ after="$(timer_words)" || refuse "the server did not answer the timer check afte
 if [[ "$after" != "$before" ]]; then
   read -r -a names <<<"$TIMERS"
   i=0
+  changed=0
   while IFS= read -r b && IFS= read -r a <&3; do
-    [[ "$a" == "$b" ]] || echo "prod-reinstall-local: ${names[$i]} was $b, now $a" >&2
+    if [[ "$a" != "$b" ]]; then
+      if [[ "${names[$i]}" == "$TUESDAY_TIMER" && "$b" == not-found && "$a" == disabled ]]; then
+        say "notice: $TUESDAY_TIMER installed (disabled); enabling it is the owner's step"
+      else
+        echo "prod-reinstall-local: ${names[$i]} was $b, now $a" >&2
+        changed=1
+      fi
+    fi
     i=$((i + 1))
   done <<<"$before" 3<<<"$after"
-  refuse "a timer changed its enablement during the install; check by hand"
+  ((changed == 0)) || refuse "a timer changed its enablement during the install; check by hand"
 fi
 
 run_verify

@@ -8,12 +8,16 @@ import Database from "better-sqlite3";
 import { SMTPServer } from "smtp-server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createItemStore, type NewItem } from "./db/items";
+import { createDigestStore } from "./db/digests";
+import { renderDigest } from "./digest/render";
+import { isoWeek } from "./digest/week";
 import { openDatabase, type Db } from "./db/open";
 import { createSummaryStore } from "./db/summaries";
 import { createTranscriptStore } from "./db/transcripts";
 import { composeDigestMail } from "./mail/compose";
 import { createTransport, type MailConfig } from "./mail/smtp";
 import { runBuildDigest } from "./run-build-digest";
+import { openEditionsWriter, closeEditionsDbs } from "./db/editions";
 import { runSend, type RunSendDeps } from "./run-send";
 import { closeSettingsDbs, setRecipientsRow } from "./db/settings";
 import { writeFileAtomic } from "./fs-atomic";
@@ -84,19 +88,25 @@ const addReady = (n: number) =>
     });
   });
 
+/** The previous image's build (a legacy week row, no editions): the week-keyed paths of `send` stay covered by it. */
 function build(now: Date): number {
-  return runBuildDigest(
-    {
-      root: dir,
-      openDatabase,
-      now: () => now,
-      channels: () => new Map([["UC1", "@Kanał"]]),
-      writeFile: writeFileAtomic,
-      out: () => {},
-      err: () => {},
-    },
-    [],
-  );
+  const db = openDatabase(dbPath());
+  try {
+    const store = createDigestStore(db);
+    const week = isoWeek(now);
+    const relPath = `digest/${week.label}.md`;
+    const existing = store.digest(week.label);
+    if (existing && (existing.sentAt != null || existing.sendStartedAt != null)) return 0;
+    db.transaction(() => {
+      store.saveDigest(week.label, relPath, now);
+      store.claim(week.label, store.eligible(now).ready, now);
+      const { text } = renderDigest({ week: week.week, buildDate: now, entries: store.entries(week.label), labels: new Map([["UC1", "@Kanał"]]), sources: [] });
+      writeFileAtomic(join(dir, relPath), text);
+    }).immediate();
+    return 0;
+  } finally {
+    db.close();
+  }
 }
 
 interface Row {
@@ -304,6 +314,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   closeSettingsDbs();
+  closeEditionsDbs();
   while (servers.length) await servers.pop()!.close();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -958,6 +969,220 @@ describe("fail closed", () => {
     const r2 = await send(fake.port, W46);
     expect(r2.code).toBe(2);
     expect(fake.connections()).toBe(0);
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+  });
+});
+
+// ---- editions (two-weekly-editions, phase 2) --------------------------------------------------------------------
+
+const TUE = new Date("2026-11-10T05:00:00Z"); // 2026-W46 Tuesday
+const edBuild = (now: Date, args: string[] = []) =>
+  runBuildDigest(
+    { root: dir, openDatabase, now: () => now, channels: () => new Map([["UC1", "@Kanał"]]), writeFile: writeFileAtomic, out: () => {}, err: () => {} },
+    args,
+  );
+const edRow = (label: string) => {
+  const db = new Database(join(dir, "data", "editions.db"), { readonly: true });
+  try {
+    return db.prepare("SELECT sent_at, send_started_at FROM editions WHERE label = ?").get(label) as Row | undefined;
+  } finally {
+    db.close();
+  }
+};
+const subjectOf = (fake: Fake, i = 0) => parseMessage(fake.messages[i]!.raw).subject;
+
+describe("editions: automatic path", () => {
+  it("sends the Friday edition with the edition token and today's subject, and mirrors the markers into the week row", async () => {
+    addReady(1);
+    edBuild(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(r.out.find((l) => l.startsWith("send: week="))).toMatch(/^send: week=2026-W46 sent edition=2026-W46-5 message_id=/);
+    expect(subjectOf(fake)).toBe("AI Digest W46 — 1 warto obejrzeć");
+    const e = edRow("2026-W46-5")!;
+    expect(e.sent_at).not.toBeNull();
+    expect(row("2026-W46")).toEqual(e);
+    const again = await send(fake.port, W46);
+    expect(again.out.some((l) => /^send: week=2026-W46 edition=2026-W46-5 already sent at /.test(l))).toBe(true);
+    expect(fake.messages).toHaveLength(1);
+  });
+
+  it("--tuesday sends W-2 and never W-5; the subject names the slot once the week has a Tuesday edition", async () => {
+    addReady(1);
+    edBuild(TUE, ["--tuesday"]);
+    addReady(2);
+    edBuild(W46);
+    const fake = await fakeServer();
+    const t = await send(fake.port, TUE, ["--tuesday"]);
+    expect(t.code).toBe(0);
+    expect(fake.messages).toHaveLength(1);
+    expect(subjectOf(fake)).toBe("AI Digest W46 · wtorek — 1 warto obejrzeć");
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: null, send_started_at: null });
+    const f = await send(fake.port, W46);
+    expect(f.out.find((l) => l.startsWith("send: week="))).toMatch(/^send: week=2026-W46 sent edition=2026-W46-5 /);
+    expect(subjectOf(fake, 1)).toBe("AI Digest W46 · piątek — 1 warto obejrzeć");
+  });
+
+  it("the mirror: the first edition sets the week row, the second leaves it, an explicit resend of the first moves it", async () => {
+    addReady(1);
+    edBuild(TUE, ["--tuesday"]);
+    addReady(2);
+    edBuild(W46);
+    const fake = await fakeServer();
+    await send(fake.port, TUE, ["--tuesday"]);
+    const tueSent = edRow("2026-W46-2")!.sent_at;
+    expect(row("2026-W46")!.sent_at).toBe(tueSent);
+    await send(fake.port, W46);
+    expect(row("2026-W46")!.sent_at).toBe(tueSent);
+    expect(edRow("2026-W46-5")!.sent_at).not.toBe(tueSent);
+    await send(fake.port, new Date("2026-11-13T09:00:00Z"), ["2026-W46-2"]);
+    const resent = edRow("2026-W46-2")!.sent_at;
+    expect(resent).not.toBe(tueSent);
+    expect(row("2026-W46")!.sent_at).toBe(resent);
+  });
+
+  it("older unsent editions and legacy weeks go first, oldest label first", async () => {
+    addReady(1);
+    edBuild(W45); // 2026-W45-5 (Friday edition of the older week)
+    addReady(2);
+    edBuild(TUE, ["--tuesday"]);
+    addReady(3);
+    edBuild(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(0);
+    expect(r.out.filter((l) => l.startsWith("send: week=")).map((l) => /edition=(\S+)/.exec(l)![1])).toEqual(["2026-W45-5", "2026-W46-2", "2026-W46-5"]);
+  });
+
+  it("a legacy older week (no edition rows) is still sent first with today's lines", async () => {
+    addReady(1);
+    edBuild(W46);
+    // a legacy week row older than the editions
+    withDb((db) => {
+      db.prepare("INSERT INTO digests (week, path, created_at, built_at) VALUES ('2026-W44','digest/2026-W44.md','2026-10-30T00:00:00Z','2026-10-30T00:00:00Z')").run();
+    });
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    mkdirSync(join(dir, "digest"), { recursive: true });
+    writeFileSync(join(dir, "digest", "2026-W44.md"), "# AI Digest — tydzień 44\n\n1 nowych · 1 warto obejrzeć · 0 przejrzeć · 0 pomiń\n");
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    const lines = r.out.filter((l) => l.startsWith("send: week="));
+    expect(lines[0]).toMatch(/^send: week=2026-W44 sent message_id=/);
+    expect(lines[1]).toMatch(/^send: week=2026-W46 sent edition=2026-W46-5 /);
+  });
+
+  it("a current week with a legacy row and no editions is sent as before", async () => {
+    addReady(1);
+    withDb((db) => {
+      db.prepare("INSERT INTO digests (week, path, created_at, built_at) VALUES ('2026-W46','digest/2026-W46.md','2026-11-12T00:00:00Z','2026-11-12T00:00:00Z')").run();
+    });
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    mkdirSync(join(dir, "digest"), { recursive: true });
+    writeFileSync(join(dir, "digest", "2026-W46.md"), "# AI Digest — tydzień 46\n\n1 nowych · 1 warto obejrzeć · 0 przejrzeć · 0 pomiń\n");
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.out.find((l) => l.startsWith("send: week="))).toMatch(/^send: week=2026-W46 sent message_id=/);
+    expect(subjectOf(fake)).toBe("AI Digest W46 — 1 warto obejrzeć");
+  });
+
+  it("--tuesday with no Tuesday edition is not built (exit 1)", async () => {
+    addReady(1);
+    edBuild(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, TUE, ["--tuesday"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("send: week=2026-W46 edition=2026-W46-2 not built; run build-digest first");
+    expect(fake.messages).toHaveLength(0);
+  });
+});
+
+describe("editions: explicit labels", () => {
+  it("a bare week with editions is refused (exit 2) and names the labels", async () => {
+    addReady(1);
+    edBuild(TUE, ["--tuesday"]);
+    edBuild(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, ["2026-W46"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("send: week=2026-W46 has editions; name one: 2026-W46-2, 2026-W46-5");
+    expect(fake.messages).toHaveLength(0);
+  });
+
+  it("an unknown edition label is exit 2 and another argument is usage", async () => {
+    addReady(1);
+    edBuild(W46);
+    const fake = await fakeServer();
+    expect((await send(fake.port, W46, ["2026-W46-2"])).code).toBe(2);
+    const bad = await send(fake.port, W46, ["2026-W46-3"]);
+    expect(bad.code).toBe(2);
+    expect(bad.err).toContain("usage: send [--tuesday|<YYYY-Www-d>|<YYYY-Www>]");
+  });
+
+  it("an explicit label re-sends a sent edition", async () => {
+    addReady(1);
+    edBuild(W46);
+    const fake = await fakeServer();
+    await send(fake.port, W46);
+    const again = await send(fake.port, W46, ["2026-W46-5"]);
+    expect(again.code).toBe(0);
+    expect(fake.messages).toHaveLength(2);
+  });
+});
+
+describe("editions: failures", () => {
+  it("a certain failure restores both markers; the next run sends", async () => {
+    addReady(1);
+    edBuild(W46);
+    const fake = await fakeServer();
+    fake.mode.rcptReject = true;
+    const r = await send(fake.port, W46);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("send: week=2026-W46 edition=2026-W46-5 failed stage=");
+    expect(all(r)).toContain("marker=cleared");
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: null, send_started_at: null });
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+    fake.mode.rcptReject = false;
+    expect((await send(fake.port, W46)).code).toBe(0);
+  });
+
+  it("a lost reply keeps the markers and the next run says uncertain naming the edition", async () => {
+    addReady(1);
+    edBuild(W46);
+    const fake = await fakeServer();
+    fake.mode.dataHang = true;
+    const r = await send(fake.port, W46, [], {}, 400);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("marker=kept");
+    expect(edRow("2026-W46-5")!.send_started_at).not.toBeNull();
+    expect(row("2026-W46")!.send_started_at).toBe(edRow("2026-W46-5")!.send_started_at);
+    fake.mode.dataHang = false;
+    const next = await send(fake.port, W46);
+    expect(next.code).toBe(1);
+    expect(next.out.find((l) => l.includes("uncertain"))).toMatch(/^send: week=2026-W46 edition=2026-W46-5 uncertain: a send started at .* run send 2026-W46-5$/);
+  });
+
+  it("the sent line still matches the rejected ERE with the edition token after `sent`", async () => {
+    addReady(1);
+    edBuild(W46);
+    const fake = await fakeServer();
+    fake.mode.rejectAddress = TO.toLowerCase();
+    const extra = { recipients: () => ({ list: [TO, "second@reader.invalid"], source: "data" as const, store: "ok" as const }) };
+    const r = await send(fake.port, W46, [], extra as Over);
+    const line = r.out.find((l) => l.startsWith("send: week="))!;
+    expect(line).toMatch(new RegExp(SENT_REJECTED_ERE));
+    expect(line).toContain("sent edition=2026-W46-5 ");
+  });
+
+  it("an editions.db fault at the send start leaves the week row untouched and sends nothing", async () => {
+    addReady(1);
+    edBuild(W46);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46, [], {
+      openEditions: (root: string) => faultyDb(openEditionsWriter(root), (sql) => (/UPDATE editions SET send_started_at/.test(sql) ? new Error("boom") : undefined)),
+    });
+    expect(r.code).toBe(2);
+    expect(fake.messages).toHaveLength(0);
     expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
   });
 });

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDigestStore, heldTotal } from "../db/digests";
+import { closeEditionsDbs, createEditionStore, editionsDbPath, openEditionsWriter } from "../db/editions";
 import { createItemStore, type NewItem } from "../db/items";
 import { migrationCount, openDatabase, engineMigrationsDir, type Db } from "../db/open";
 import { createPostTextStore } from "../db/post-texts";
@@ -229,6 +230,68 @@ describe("readEngineStatus", () => {
     const r = readEngineStatus(env(), NOW);
     if (r.state !== "ok") throw new Error("not ok");
     expect(r.lastDigest).toMatchObject({ week: "2026-W45", builtAt: "2026-11-08T06:00:00.000Z", sentAt: null });
+  });
+
+  describe("editions", () => {
+    afterEach(() => closeEditionsDbs());
+    const edition = (label: string, built: string, sent?: string) => {
+      const store = createEditionStore(openEditionsWriter(root));
+      store.saveBuilt(label, `digest/${label}.md`, new Date(built));
+      if (sent) store.markSent(label, new Date(sent));
+    };
+
+    it("with no editions store falls back to the week row and creates nothing", () => {
+      seed();
+      createDigestStore(db).saveDigest("2026-W45", "digest/2026-W45.md", new Date("2026-11-08T06:00:00Z"));
+      const r = readEngineStatus(env(), NOW);
+      if (r.state !== "ok") throw new Error("not ok");
+      expect(r.lastDigest).toMatchObject({ week: "2026-W45", edition: null, slot: null });
+      expect(r.tuesday).toBe(false);
+      expect(existsSync(editionsDbPath(root))).toBe(false);
+    });
+
+    it("reports the latest edition with its send state and the Tuesday flag", () => {
+      seed();
+      createDigestStore(db).saveDigest("2026-W45", "digest/2026-W45.md", new Date("2026-11-06T06:00:00Z"));
+      edition("2026-W46-2", "2026-11-10T05:00:00Z", "2026-11-10T05:05:00Z");
+      const r = readEngineStatus(env(), NOW);
+      if (r.state !== "ok") throw new Error("not ok");
+      expect(r.lastDigest).toMatchObject({
+        week: "2026-W46",
+        edition: "2026-W46-2",
+        slot: 2,
+        sentAt: "2026-11-10T05:05:00.000Z",
+        send: { kind: "sent" },
+      });
+      expect(r.tuesday).toBe(true);
+    });
+
+    it("shows the Friday edition as unsent once it exists after a sent Tuesday one", () => {
+      seed();
+      edition("2026-W46-2", "2026-11-10T05:00:00Z", "2026-11-10T05:05:00Z");
+      edition("2026-W46-5", "2026-11-13T05:00:00Z");
+      const r = readEngineStatus(env(), NOW);
+      if (r.state !== "ok") throw new Error("not ok");
+      expect(r.lastDigest).toMatchObject({ edition: "2026-W46-5", slot: 5, sentAt: null, send: { kind: "unsent" } });
+    });
+
+    it("a Friday-only store does not announce Tuesday", () => {
+      seed();
+      edition("2026-W46-5", "2026-11-13T05:00:00Z");
+      const r = readEngineStatus(env(), NOW);
+      if (r.state !== "ok") throw new Error("not ok");
+      expect(r.tuesday).toBe(false);
+    });
+
+    it("an unreadable editions store falls back to the week row with no edition claim", () => {
+      seed();
+      createDigestStore(db).saveDigest("2026-W45", "digest/2026-W45.md", new Date("2026-11-08T06:00:00Z"));
+      writeFileSync(editionsDbPath(root), "not a database, long enough to be read as a header ........");
+      const r = readEngineStatus(env(), NOW);
+      if (r.state !== "ok") throw new Error("not ok");
+      expect(r.lastDigest).toMatchObject({ week: "2026-W45", edition: null, slot: null });
+      expect(r.tuesday).toBe(false);
+    });
   });
 
   it("reads data/sources.yaml over the root file, and names an invalid one without falling back", () => {

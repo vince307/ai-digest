@@ -271,7 +271,8 @@ export function createDigestStore(db: Db): DigestStore {
       })[]).map(({ json, attempts, textComplete, ...rest }) => {
         const validated = json == null ? null : validateSummary(json);
         // Exhausted and still without a readable summary: a failed summary, whatever the row holds.
-        const summaryFailed = attempts >= ATTEMPT_LIMIT && (validated == null || !validated.ok);
+        // A claim listed under „Bez transkryptu” keeps its failure suffix after a later by-id summary (digest-email-delivery #1).
+        const summaryFailed = attempts >= ATTEMPT_LIMIT && (validated == null || !validated.ok || rest.section === "no_transcript");
         return {
           ...rest,
           summary: summaryFailed ? null : validated,
@@ -307,6 +308,40 @@ export function createDigestStore(db: Db): DigestStore {
     },
     unsentOlder(week) {
       return (olderUnsent.all(week) as { week: string }[]).map((r) => ({ week: r.week }));
+    },
+  };
+}
+
+/**
+ * The week row as the mirror of an edition's send markers, so that the previous image (which knows only weeks) sees the
+ * send. A marker is written only when the row has none, or holds this edition's previous own value (an explicit resend).
+ */
+export interface WeekMirror {
+  /** Sets `send_started_at` when it is null or equals `ownPrevious`; returns the value to restore on a certain failure, or `undefined` when nothing was changed. */
+  start(week: string, at: Date, ownPrevious: string | null): { restore: string | null } | undefined;
+  /** Writes the week row back to the value `start` returned. */
+  restoreStart(week: string, restore: string | null): void;
+  /** Sets `sent_at` (the same ISO string as the edition's own) when it is null or equals `ownPrevious`. */
+  sent(week: string, at: Date, ownPrevious: string | null): void;
+}
+
+export function createWeekMirror(db: Db): WeekMirror {
+  return {
+    start(week, at, ownPrevious) {
+      const row = db.prepare("SELECT send_started_at AS s FROM digests WHERE week = ?").get(week) as { s: string | null } | undefined;
+      if (!row) return undefined;
+      if (row.s !== null && row.s !== ownPrevious) return undefined;
+      db.prepare("UPDATE digests SET send_started_at = ? WHERE week = ?").run(at.toISOString(), week);
+      return { restore: row.s };
+    },
+    restoreStart(week, restore) {
+      db.prepare("UPDATE digests SET send_started_at = ? WHERE week = ?").run(restore, week);
+    },
+    sent(week, at, ownPrevious) {
+      const row = db.prepare("SELECT sent_at AS s FROM digests WHERE week = ?").get(week) as { s: string | null } | undefined;
+      if (!row) return;
+      if (row.s !== null && row.s !== ownPrevious) return;
+      db.prepare("UPDATE digests SET sent_at = ? WHERE week = ?").run(at.toISOString(), week);
     },
   };
 }

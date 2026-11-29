@@ -20,8 +20,10 @@ const UNITS = [
   "ai-digest-backup.timer",
   "ai-digest-manual.service",
   "ai-digest-manual.path",
+  "ai-digest-tuesday.service",
+  "ai-digest-tuesday.timer",
 ];
-const RUN_SERVICES = ["daily", "friday", "check", "backup"];
+const RUN_SERVICES = ["daily", "friday", "tuesday", "check", "backup"];
 const values = (text: string, key: string) =>
   text
     .split("\n")
@@ -29,7 +31,7 @@ const values = (text: string, key: string) =>
     .map((l) => l.slice(key.length + 1));
 
 describe("unit files", () => {
-  it("the directory holds exactly the twelve units, the wrapper and its tests", () => {
+  it("the directory holds exactly the fourteen units, the wrapper and its tests", () => {
     const units = readdirSync(DIR).filter((f) => /\.(service|timer|path)$/.test(f));
     expect(units.sort()).toEqual([...UNITS].sort());
   });
@@ -77,9 +79,9 @@ describe("unit files", () => {
     expect(values(t, "StartLimitBurst")).toEqual(["5"]);
   });
 
-  it("only the daily service treats exit 1 (items only) as a success; friday, check and alert have none", () => {
+  it("only the daily service treats exit 1 (items only) as a success; friday, tuesday, check and alert have none", () => {
     expect(values(read("ai-digest-daily.service"), "SuccessExitStatus")).toEqual(["1"]);
-    for (const u of ["ai-digest-friday.service", "ai-digest-check.service", "ai-digest-alert@.service"]) {
+    for (const u of ["ai-digest-friday.service", "ai-digest-tuesday.service", "ai-digest-check.service", "ai-digest-alert@.service"]) {
       expect(values(read(u), "SuccessExitStatus"), u).toEqual([]);
     }
   });
@@ -89,8 +91,9 @@ describe("unit files", () => {
     const after = values(t, "After").join(" ");
     expect(after).toContain("ai-digest-daily.service");
     expect(after).toContain("ai-digest-friday.service");
+    expect(after).toContain("ai-digest-tuesday.service");
     for (const key of ["Wants", "Requires", "BindsTo", "Requisite", "PartOf"]) {
-      expect(values(t, key).join(" "), key).not.toMatch(/ai-digest-(daily|friday)\.service/);
+      expect(values(t, key).join(" "), key).not.toMatch(/ai-digest-(daily|friday|tuesday)\.service/);
     }
   });
 
@@ -120,9 +123,10 @@ describe("unit files", () => {
     expect(values(t, "Description")[0]).toMatch(/backup/i);
   });
 
-  it("service timeouts: daily 3 h, friday 2 h, check and alert 10 min", () => {
+  it("service timeouts: daily 3 h, friday and tuesday 2 h, check and alert 10 min", () => {
     expect(values(read("ai-digest-daily.service"), "TimeoutStartSec")).toEqual(["3h"]);
     expect(values(read("ai-digest-friday.service"), "TimeoutStartSec")).toEqual(["2h"]);
+    expect(values(read("ai-digest-tuesday.service"), "TimeoutStartSec")).toEqual(["2h"]);
     expect(values(read("ai-digest-check.service"), "TimeoutStartSec")).toEqual(["11min"]);
     expect(values(read("ai-digest-alert@.service"), "TimeoutStartSec")).toEqual(["10min"]);
   });
@@ -136,6 +140,7 @@ describe("unit files", () => {
   it.each([
     ["daily", ["*-*-* 05:00 Europe/Warsaw"]],
     ["friday", ["Fri *-*-* 06:00 Europe/Warsaw", "Fri *-*-* 07:30 Europe/Warsaw"]],
+    ["tuesday", ["Tue *-*-* 06:00 Europe/Warsaw", "Tue *-*-* 07:30 Europe/Warsaw"]],
     ["check", ["*-*-* 09:15 Europe/Warsaw"]],
     ["backup", ["*-*-* 03:30 Europe/Warsaw"]],
   ])("%s timer: calendars, Persistent, WantedBy", (name, calendars) => {
@@ -155,7 +160,7 @@ describe("unit files", () => {
     }
   });
 
-  it("install-ops.sh lists exactly these twelve units", () => {
+  it("install-ops.sh lists exactly these fourteen units", () => {
     const sh = readFileSync(resolve("deploy/ops/install-ops.sh"), "utf8");
     const block = /UNITS=\(([^)]*)\)/.exec(sh);
     expect(block).not.toBeNull();

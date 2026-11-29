@@ -46,11 +46,14 @@ export const REQUEST_REFUSAL_COPY = {
   io: "Nie udało się zapisać żądania.",
 } as const;
 
-export const BUILD_HELPER = "Budowanie zapisuje digest bieżącego tygodnia. Wysyłka wymaga osobnej akcji.";
+// DESIGN-GAP: the kit has no editions; the helper names the Friday edition because the manual kind runs `build-digest`
+// with no flag (change.md DESIGN-GAP).
+export const BUILD_HELPER = "Budowanie zapisuje piątkowe wydanie digestu. Wysyłka wymaga osobnej akcji.";
 
 const SCHEDULED_WORDS: Record<string, string> = {
   daily: "Dzienny",
   friday: "Piątkowy",
+  tuesday: "Wtorkowy",
   check: "Kontrola",
   backup: "Kopia",
 };

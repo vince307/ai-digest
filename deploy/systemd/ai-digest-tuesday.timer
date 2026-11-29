@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Digest Tuesday run timer (06:00, retry 07:30)
+
+[Timer]
+OnCalendar=Tue *-*-* 06:00 Europe/Warsaw
+OnCalendar=Tue *-*-* 07:30 Europe/Warsaw
+Persistent=true
+
+[Install]
+WantedBy=timers.target

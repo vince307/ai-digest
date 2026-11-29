@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describeDbError } from "./portal/log";
 import { join } from "node:path";
 import { openDatabase, type Db } from "./db/open";
-import { createDigestStore } from "./db/digests";
+import { createDigestStore, createWeekMirror } from "./db/digests";
+import { closeEditionsDbs, createEditionStore, editionsDbPath, openEditionsWriter, type EditionStore } from "./db/editions";
+import { EDITION_LABEL, editionSendState, hasTuesday, missingEditionState, parseEdition, type Slot } from "./digest/edition";
 import { isoWeek } from "./digest/week";
 import { engineDbPath } from "./paths";
 import { describeError } from "./fatal";
@@ -25,6 +27,8 @@ export interface RunSendDeps {
   /** Synchronous: it is called inside the immediate transaction. */
   readFile: (path: string) => string;
   transport: (config: MailConfig) => MailTransport;
+  /** Opens `editions.db` of the root (only called when the file exists); a test seam for the cross-file fault rows. */
+  openEditions?: (root: string) => Db;
   /** The digest's destination; defaults to the stored list with the `MAIL_TO` fallback. */
   recipients?: (env: Record<string, string | undefined>) => EffectiveRecipients;
   out: (line: string) => void;
@@ -44,20 +48,27 @@ export function defaultRunSendDeps(root: string): RunSendDeps {
   };
 }
 
-const USAGE = "usage: send [<YYYY-Www>]";
+const USAGE = "usage: send [--tuesday|<YYYY-Www-d>|<YYYY-Www>]";
 const WEEK = /^\d{4}-W\d{2}$/;
 
+/** What a send acts on: a legacy week row (no `edition`) or one edition. */
+interface Target {
+  week: string;
+  edition?: string;
+}
+
 /**
- * Exit codes: 0 every attempted week was sent or already sent; 1 a send failed, a week is uncertain, or the current
- * week is not built; 2 usage, configuration, database, an explicit week without a row, or a digest file that cannot
- * be composed. When several weeks are attempted the worst code wins (2 > 1 > 0).
+ * Exit codes: 0 every attempted edition or week was sent or already sent; 1 a send failed, one is uncertain, or the
+ * current edition is not built; 2 usage, configuration, database, an explicit label without a row, or a digest file that
+ * cannot be composed. When several are attempted the worst code wins (2 > 1 > 0).
  */
 export async function runSend(deps: RunSendDeps, args: string[]): Promise<number> {
-  if (args.length > 1 || (args[0] !== undefined && !WEEK.test(args[0]))) {
+  const arg = args[0];
+  if (args.length > 1 || (arg !== undefined && arg !== "--tuesday" && !WEEK.test(arg) && !EDITION_LABEL.test(arg))) {
     deps.err(USAGE);
     return 2;
   }
-  const explicit = args[0];
+  const explicit = arg === undefined || arg === "--tuesday" ? undefined : arg;
   const mode = explicit === undefined ? "auto" : "explicit";
 
   const cfg = readMailConfig(deps.env);
@@ -76,7 +87,12 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
   // A fallback caused by a store fault never stops a send, but the run must not read as clean.
   const floor = storeFault ? 1 : 0;
   const now = deps.now();
-  const week = explicit ?? isoWeek(now).label;
+  const slot: Slot = arg === "--tuesday" ? 2 : 5;
+  const parsed = explicit !== undefined ? parseEdition(explicit) : null;
+  const week = parsed?.week ?? explicit ?? isoWeek(now).label;
+  const currentEdition = parsed?.slot !== undefined ? explicit! : `${week}-${slot}`;
+  let current: Target = parsed ? { week, edition: currentEdition } : { week };
+  const tagOf = (t: Target) => `week=${t.week}${t.edition ? ` edition=${t.edition}` : ""}`;
 
   let db: Db;
   try {
@@ -87,125 +103,234 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
   }
   try {
     const store = createDigestStore(db);
+    // `editions.db` exists only once an edition was built; a root without it is the previous image's, all legacy weeks.
+    const editions: EditionStore | undefined = existsSync(editionsDbPath(deps.root))
+      ? createEditionStore((deps.openEditions ?? openEditionsWriter)(deps.root))
+      : undefined;
+    const weekHasEditions = (w: string) => editions !== undefined && editions.editionsOfWeek(w).length > 0;
+
+    if (mode === "explicit" && parsed === null && weekHasEditions(week)) {
+      const labels = editions!.editionsOfWeek(week).map((e) => e.label).join(", ");
+      deps.err(`send: week=${week} has editions; name one: ${labels}`);
+      return 2;
+    }
+    if (mode === "auto") {
+      // The current Friday edition; a week with no edition rows stays the previous image's one implicit edition.
+      current = slot === 5 && !weekHasEditions(week) ? { week } : { week, edition: currentEdition };
+    }
+
     // One transport, verified once, lazily: a run that sends nothing opens no connection.
     let transport: MailTransport | undefined;
     let verified = false;
-    const ensureVerified = async (w: string): Promise<boolean> => {
+    const ensureVerified = async (t: Target): Promise<boolean> => {
       transport ??= deps.transport(config);
       if (verified) return true;
       try {
         await transport.verify();
       } catch (err) {
-        deps.err(failureLine(w, err, "none", redact));
+        deps.err(failureLine(tagOf(t), err, "none", redact));
         return false;
       }
       verified = true;
       return true;
     };
-    const sendWeek = (w: string, m: "auto" | "explicit", older = false) =>
-      sendOneWeek({ deps, db, store, config, list, redact, now, ensureVerified, transport: () => transport!, listMissed: storeFault }, w, m, older);
+    const sendTarget = (t: Target, m: "auto" | "explicit", older = false) =>
+      sendOne({ deps, db, store, editions, config, list, redact, now, ensureVerified, transport: () => transport!, listMissed: storeFault, tagOf }, t, m, older);
 
     let worst = 0;
     if (mode === "auto") {
-      // Oldest first; an uncertain week alarms and is never sent, a certain one is sent before the current week.
-      for (const older of store.unsentOlder(week)) {
-        const r = await sendWeek(older.week, "auto", true);
+      // Oldest first; an uncertain one alarms and is never sent, a certain one is sent before the current edition.
+      const older: { label: string; target: Target }[] = [
+        ...store
+          .unsentOlder(week)
+          .filter((o) => !weekHasEditions(o.week))
+          .map((o) => ({ label: o.week, target: { week: o.week } })),
+        ...(editions?.unsentBefore(currentEdition) ?? []).map((l) => ({ label: l, target: { week: l.slice(0, 8), edition: l } })),
+      ].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+      for (const o of older) {
+        const r = await sendTarget(o.target, "auto", true);
         worst = Math.max(worst, r.code);
         if (r.stop) {
-          deps.err(`send: week=${week} not tried: an older week's send failed`);
+          deps.err(`send: ${tagOf(current)} not tried: an older week's send failed`);
           return Math.max(worst, floor);
         }
       }
     }
-    const r = await sendWeek(week, mode);
+    const r = await sendTarget(current, mode);
     return Math.max(worst, r.code, floor);
   } catch (err) {
-    deps.err(`send: week=${week} error: ${describeError(err, redact)}`);
+    deps.err(`send: ${tagOf(current)} error: ${describeError(err, redact)}`);
     return 2;
   } finally {
     db.close();
+    closeEditionsDbs();
   }
 }
 
-interface WeekCtx {
+interface SendCtx {
   deps: RunSendDeps;
   db: Db;
   store: ReturnType<typeof createDigestStore>;
+  editions: EditionStore | undefined;
   config: MailConfig;
   list: string[];
   redact: (s: string) => string;
   now: Date;
-  ensureVerified: (week: string) => Promise<boolean>;
+  ensureVerified: (t: Target) => Promise<boolean>;
   transport: () => MailTransport;
   /** The stored list could not be read, so this week may have missed it (OB-214). */
   listMissed: boolean;
+  tagOf: (t: Target) => string;
 }
 
-/** `stop` means a send failed or may have gone out: later weeks must not follow it. */
-async function sendOneWeek(
-  ctx: WeekCtx,
-  week: string,
-  mode: "auto" | "explicit",
-  older = false,
-): Promise<{ code: number; stop: boolean }> {
-  const { deps, db, store, config, list, redact, now } = ctx;
-  const existing = store.digest(week);
-  if (!existing) {
+type RowState = "fresh" | "sent" | "uncertain";
+type View =
+  | { kind: "missing" }
+  | { kind: "row"; path: string; state: RowState; sentAt: string | null; sendStartedAt: string | null; slot?: Slot }
+  /** An edition never built, but another image sent the week after the last build. */
+  | { kind: "by_week"; sentAt: string };
+
+interface Begun {
+  state: string;
+  previous: string | null;
+  mail: ReturnType<typeof composeDigestMail> | null;
+  /** Writes both markers back after a certain failure. */
+  restore: () => void;
+  /** Records a confirmed delivery in the edition and the week row. */
+  markSent: (at: Date) => void;
+}
+
+/** `stop` means a send failed or may have gone out: later ones must not follow it. */
+async function sendOne(ctx: SendCtx, target: Target, mode: "auto" | "explicit", older = false): Promise<{ code: number; stop: boolean }> {
+  const { deps, db, store, editions, config, list, redact, now } = ctx;
+  const { week } = target;
+  const tag = ctx.tagOf(target);
+  const name = target.edition ?? week;
+  const mirror = createWeekMirror(db);
+
+  const view = (): View => {
+    if (target.edition === undefined) {
+      const row = store.digest(week);
+      if (!row) return { kind: "missing" };
+      const state: RowState = row.sentAt != null ? "sent" : row.sendStartedAt != null ? "uncertain" : "fresh";
+      return { kind: "row", path: row.path, state, sentAt: row.sentAt, sendStartedAt: row.sendStartedAt };
+    }
+    const weekRow = store.digest(week);
+    const weekEds = editions?.editionsOfWeek(week) ?? [];
+    const ed = weekEds.find((e) => e.label === target.edition);
+    if (!ed) {
+      const p = parseEdition(target.edition)!;
+      return weekEds.length > 0 && weekRow?.sentAt != null && missingEditionState(p.slot, weekRow, weekEds) === "sent"
+        ? { kind: "by_week", sentAt: weekRow.sentAt }
+        : { kind: "missing" };
+    }
+    return {
+      kind: "row",
+      path: ed.path,
+      state: editionSendState(ed, weekRow, weekEds),
+      sentAt: ed.sentAt ?? weekRow?.sentAt ?? null,
+      sendStartedAt: ed.sendStartedAt ?? weekRow?.sendStartedAt ?? null,
+      ...(hasTuesday(weekEds) ? { slot: ed.slot } : {}),
+    };
+  };
+  const refuse = (v: View): { line: string; code: number } | undefined => {
+    if (v.kind === "by_week") return { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent`, code: 0 };
+    if (v.kind !== "row") return undefined;
+    if (v.state === "sent") return { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent`, code: 0 };
+    if (v.state === "uncertain") {
+      return { line: `send: ${tag} uncertain: a send started at ${v.sendStartedAt} was not confirmed; check the inbox, then run send ${name}`, code: 1 };
+    }
+    return undefined;
+  };
+
+  const existing = view();
+  if (existing.kind === "missing") {
     if (mode === "explicit") {
-      deps.err(`send: week=${week} has no digest row; run build-digest first`);
+      deps.err(target.edition === undefined ? `send: week=${week} has no digest row; run build-digest first` : `send: ${tag} has no edition row; run build-digest first`);
       return { code: 2, stop: false };
     }
-    deps.err(`send: week=${week} not built; run build-digest first`);
+    deps.err(`send: ${tag} not built; run build-digest first`);
     return { code: 1, stop: false };
   }
   if (mode === "auto") {
-    const refusal = refuse(week, existing);
+    const refusal = refuse(existing);
     if (refusal) {
       deps.out(refusal.line);
       return { code: refusal.code, stop: false };
     }
   }
+  if (existing.kind !== "row") return { code: 2, stop: false }; // by_week in explicit mode cannot occur: the edition has no row
 
-  const compose = () => composeDigestMail({ week, markdown: deps.readFile(join(deps.root, existing.path)) });
+  const compose = () => {
+    const v = view();
+    if (v.kind !== "row") throw new Error("digest row vanished");
+    return composeDigestMail({ week, ...(v.slot !== undefined ? { slot: v.slot } : {}), markdown: deps.readFile(join(deps.root, existing.path)) });
+  };
   // Fail fast: a local problem writes nothing and touches no network.
   try {
     compose();
   } catch (err) {
     // An older week's lost file is not a configuration error: skip it (exit 1) and still try the current week.
     if (older) {
-      deps.err(`send: week=${week} skipped: cannot compose the mail: ${describeError(err, redact)}`);
+      deps.err(`send: ${tag} skipped: cannot compose the mail: ${describeError(err, redact)}`);
       return { code: 1, stop: false };
     }
-    deps.err(`send: week=${week} cannot compose the mail: ${describeError(err, redact)}`);
+    deps.err(`send: ${tag} cannot compose the mail: ${describeError(err, redact)}`);
     return { code: 2, stop: false };
   }
 
-  if (!(await ctx.ensureVerified(week))) return { code: 1, stop: true };
+  if (!(await ctx.ensureVerified(target))) return { code: 1, stop: true };
   const transport = ctx.transport();
 
   // Re-read the row and the file under the write lock, so a concurrent build cannot add an item between this
-  // composition and the marker that stops the week from growing.
-  let begun: { state: string; previous: string | null; mail: ReturnType<typeof compose> | null };
+  // composition and the marker that stops the week from growing. The `editions.db` write is the last statement.
+  let begun: Begun;
   try {
     begun = db
-      .transaction(() => {
+      .transaction((): Begun => {
         const mail = compose();
-        const r = store.beginSend(week, now, mode);
-        return { ...r, mail: r.state === "fresh" ? mail : null };
+        if (target.edition === undefined) {
+          const r = store.beginSend(week, now, mode);
+          return {
+            ...r,
+            mail: r.state === "fresh" ? mail : null,
+            restore: () => store.restoreSendStarted(week, r.previous),
+            markSent: (at) => store.markSent(week, at),
+          };
+        }
+        const ed = editions!.edition(target.edition);
+        if (!ed) return { state: "missing", previous: null, mail: null, restore: () => {}, markSent: () => {} };
+        if (mode === "auto") {
+          const st = editionSendState(ed, store.digest(week), editions!.editionsOfWeek(week));
+          if (st !== "fresh") return { state: st, previous: ed.sendStartedAt, mail: null, restore: () => {}, markSent: () => {} };
+        }
+        const started = mirror.start(week, now, ed.sendStartedAt);
+        const r = editions!.beginSend(target.edition, now, mode);
+        return {
+          ...r,
+          mail,
+          restore: () => {
+            editions!.restoreSendStarted(target.edition!, r.previous);
+            if (started) mirror.restoreStart(week, started.restore);
+          },
+          markSent: (at) => {
+            editions!.markSent(target.edition!, at);
+            mirror.sent(week, at, ed.sentAt);
+          },
+        };
       })
       .immediate();
   } catch (err) {
-    deps.err(`send: week=${week} cannot start the send: ${describeError(err, redact)}`);
+    deps.err(`send: ${tag} cannot start the send: ${describeError(err, redact)}`);
     return { code: 2, stop: false };
   }
   if (begun.mail === null) {
-    const again = store.digest(week);
-    const refusal = again ? refuse(week, again) : undefined;
+    const refusal = refuse(view());
     if (refusal) {
       deps.out(refusal.line);
       return { code: refusal.code, stop: false };
     }
-    deps.err(`send: week=${week} not built; run build-digest first`);
+    deps.err(`send: ${tag} not built; run build-digest first`);
     return { code: 1, stop: false };
   }
 
@@ -217,22 +342,22 @@ async function sendOneWeek(
     let restoreError: unknown;
     if (isCertainlyUndelivered(err)) {
       try {
-        store.restoreSendStarted(week, begun.previous);
+        begun.restore();
         cleared = true;
       } catch (restoreErr) {
         restoreError = restoreErr;
       }
     }
-    deps.err(failureLine(week, err, cleared ? "cleared" : "kept", redact));
+    deps.err(failureLine(tag, err, cleared ? "cleared" : "kept", redact));
     if (restoreError !== undefined) {
-      deps.err(`send: week=${week} marker restore failed | ${describeError(restoreError, redact)}`);
+      deps.err(`send: ${tag} marker restore failed | ${describeError(restoreError, redact)}`);
     }
     return { code: 1, stop: true };
   }
   try {
-    store.markSent(week, deps.now());
+    begun.markSent(deps.now());
   } catch (err) {
-    deps.err(`send: week=${week} sent but not recorded marker=kept | ${describeError(err, redact)}`);
+    deps.err(`send: ${tag} sent but not recorded marker=kept | ${describeError(err, redact)}`);
     return { code: 1, stop: true };
   }
   const id = typeof info?.messageId === "string" ? redact(info.messageId.replace(/[^\x21-\x7e]/g, "")).slice(0, 200) : "";
@@ -250,30 +375,17 @@ async function sendOneWeek(
         .sort((a, b) => a - b),
     ),
   ].slice(0, 10);
+  // The edition token follows `sent`, so the wrappers' `^send: week=… sent( .*)? rejected=` patterns keep matching.
   deps.out(
-    `send: week=${week} sent${id ? ` message_id=${id}` : ""}${reply ? ` response="${reply}"` : ""}${ctx.listMissed ? " list_missed=yes" : ""}${rejected > 0 && idx.length > 0 ? ` rejected_idx=${idx.join(",")}` : ""}${rejected > 0 ? ` rejected=${rejected}` : ""}`,
+    `send: week=${week} sent${target.edition ? ` edition=${target.edition}` : ""}${id ? ` message_id=${id}` : ""}${reply ? ` response="${reply}"` : ""}${ctx.listMissed ? " list_missed=yes" : ""}${rejected > 0 && idx.length > 0 ? ` rejected_idx=${idx.join(",")}` : ""}${rejected > 0 ? ` rejected=${rejected}` : ""}`,
   );
   return { code: rejected > 0 ? 1 : 0, stop: false };
 }
 
-function refuse(
-  week: string,
-  row: { sentAt: string | null; sendStartedAt: string | null },
-): { line: string; code: number } | undefined {
-  if (row.sentAt != null) return { line: `send: week=${week} already sent at ${row.sentAt}; nothing sent`, code: 0 };
-  if (row.sendStartedAt != null) {
-    return {
-      line: `send: week=${week} uncertain: a send started at ${row.sendStartedAt} was not confirmed; check the inbox, then run send ${week}`,
-      code: 1,
-    };
-  }
-  return undefined;
-}
-
-function failureLine(week: string, err: unknown, marker: "cleared" | "kept" | "none", redact: (s: string) => string): string {
+function failureLine(tag: string, err: unknown, marker: "cleared" | "kept" | "none", redact: (s: string) => string): string {
   const o = typeof err === "object" && err !== null ? (err as { command?: unknown; code?: unknown }) : {};
   const stage = typeof o.command === "string" ? o.command : "-";
   const code = typeof o.code === "string" ? o.code : "-";
   const text = err instanceof Error ? describeError(err, redact) : redact(String(err));
-  return `send: week=${week} failed stage=${stage} code=${code} marker=${marker} | ${text}`;
+  return `send: ${tag} failed stage=${stage} code=${code} marker=${marker} | ${text}`;
 }

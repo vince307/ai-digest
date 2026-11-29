@@ -48,9 +48,22 @@ describe("readRunStatus", () => {
     expect(r.runs.friday).toBeUndefined();
   });
 
+  it("reads the two digest slots from friday rows by Warsaw weekday, each with Friday's 8-day staleness", () => {
+    const db = openDatabase(runsDbPath(root), runsMigrationsDir);
+    const store = createRunStore(db);
+    store.record({ ...base, mode: "friday", startedAt: "2026-11-17T05:00:00.000Z", endedAt: "2026-11-17T05:05:00.000Z", exit: 0, alert: false });
+    store.record({ ...base, mode: "friday", startedAt: "2026-11-20T05:00:00.000Z", endedAt: "2026-11-20T05:05:00.000Z", exit: 1, alert: true });
+    db.close();
+    const r = readRunStatus({ AI_DIGEST_ROOT: root }, { now: new Date("2026-11-26T05:06:00.000Z") });
+    if (r.state !== "ok") throw new Error(r.state);
+    expect(r.slots.tuesday).toMatchObject({ startedAt: "2026-11-17T05:00:00.000Z", exit: 0, stale: true });
+    expect(r.slots.friday).toMatchObject({ startedAt: "2026-11-20T05:00:00.000Z", exit: 1, stale: false });
+    expect(r.runs.friday?.startedAt).toBe("2026-11-20T05:00:00.000Z");
+  });
+
   it("an empty runs.db is ok with no runs", () => {
     openDatabase(runsDbPath(root), runsMigrationsDir).close();
-    expect(readRunStatus({ AI_DIGEST_ROOT: root })).toEqual({ state: "ok", runs: {} });
+    expect(readRunStatus({ AI_DIGEST_ROOT: root })).toEqual({ state: "ok", runs: {}, slots: {} });
   });
 
   it("a newer runs.db than the code is unavailable DB_TOO_NEW", () => {

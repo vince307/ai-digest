@@ -10,7 +10,7 @@ import { readManualStatus } from "../core/manual/status";
 import { readRunStatus } from "../core/status/runs";
 import { readPlanStatus } from "../core/status/plan";
 import { readUsageStatus } from "../core/status/usage";
-import { nextDigestAt } from "../core/status/schedule";
+import { nextDigest } from "../core/status/schedule";
 import { ManualRun } from "./dashboard/manual-run";
 import { toWire } from "./dashboard/manual-wire";
 import { requireOwner } from "./session";
@@ -26,7 +26,7 @@ async function Dashboard() {
   const usage = readUsageStatus(process.env, now);
   const plan = readPlanStatus(process.env, now);
   const manual = toWire(readManualStatus(process.env, now));
-  const next = nextDigestAt(now);
+  const next = nextDigest(now, { tuesday: engine.state === "ok" && engine.tuesday });
 
   return (
     <DashboardView
@@ -35,7 +35,8 @@ async function Dashboard() {
       usage={usage}
       plan={plan}
       scheduled={manual.scheduled}
-      next={next}
+      next={next.at}
+      nextSlot={next.slot}
       manualRun={<ManualRun initial={manual} />}
     />
   );

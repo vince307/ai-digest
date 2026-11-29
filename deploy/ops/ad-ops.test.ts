@@ -54,7 +54,7 @@ function installSystemctl() {
   [
     'echo "SYSTEMCTL $*" >>"$STUB_LOG"',
     'case "$1" in',
-    '  is-enabled) case "$2" in ai-digest-manual.path) echo "${STUB_MP_ENABLED-}"; exit 0 ;; ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-}"; exit 0 ;; ai-digest-daily.timer | ai-digest-check.timer | ai-digest-friday.timer) n="STUB_TIMER_${2#ai-digest-}"; n="${n%.timer}"; echo "${!n-}"; exit 0 ;; esac; if [[ "${STUB_PORTAL_ENABLED:-not-found}" == not-found ]]; then echo "Failed to get unit file state for ai-digest-portal.service: No such file or directory" >&2; exit 1; fi; echo "$STUB_PORTAL_ENABLED"; exit 0 ;;',
+    '  is-enabled) case "$2" in ai-digest-manual.path) echo "${STUB_MP_ENABLED-}"; exit 0 ;; ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-}"; exit 0 ;; ai-digest-daily.timer | ai-digest-check.timer | ai-digest-friday.timer | ai-digest-tuesday.timer) n="STUB_TIMER_${2#ai-digest-}"; n="${n%.timer}"; echo "${!n-}"; exit 0 ;; esac; if [[ "${STUB_PORTAL_ENABLED:-not-found}" == not-found ]]; then echo "Failed to get unit file state for ai-digest-portal.service: No such file or directory" >&2; exit 1; fi; echo "$STUB_PORTAL_ENABLED"; exit 0 ;;',
     '  is-active) echo "${STUB_PORTAL_ACTIVE:-inactive}"; exit 3 ;;',
     '  show) case "$*" in *ActiveState*) echo "${STUB_MP_ACTIVE-}" ;; *Result*) echo "${STUB_MP_RESULT-}" ;; esac; exit 0 ;;',
     "esac",
@@ -165,7 +165,7 @@ const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\n
 const EXTRA_NONE =
   "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_ok_age=missing\npull_ok_age=missing\n" +
   "daily_ok_age=missing\nsettings_store_since_age=missing\nrecord_failed_age=missing\nportal_errors_unknown_since_age=missing\n" +
-  "daily_timer=unknown\ncheck_timer=unknown\nfriday_timer=unknown\n";
+  "daily_timer=unknown\ncheck_timer=unknown\nfriday_timer=unknown\ntuesday_timer=unknown\n";
 
 describe("ad-ops shim", () => {
   it.each(["help", "status", "runs"])("hands %s to sudo -n on the root script", (cmd) => {
@@ -530,7 +530,7 @@ describe("ad-ops-root", () => {
       const r = root(["runs"]);
       return { ...r, raw: r.out, out: r.out.replace(TS_RE, "") };
     };
-    const TIMERS = ["ai-digest-daily.timer", "ai-digest-friday.timer", "ai-digest-check.timer", "ai-digest-backup.timer"];
+    const TIMERS = ["ai-digest-daily.timer", "ai-digest-friday.timer", "ai-digest-check.timer", "ai-digest-backup.timer", "ai-digest-tuesday.timer"];
 
     it("is in the help list and rejects arguments with exit 2", () => {
       expect(root(["help"]).out).toContain("  runs ");
@@ -578,10 +578,10 @@ describe("ad-ops-root", () => {
       rmSync(join(stubBin, "journalctl"));
       expect(r.code).toBe(0);
       const lines = r.out.split("\n").filter(Boolean);
-      expect(lines.slice(0, 4)).toEqual(
+      expect(lines.slice(0, 5)).toEqual(
         TIMERS.map((t) => `timer=${t} enabled=enabled active=active next=Fri 2026-11-13 06:00:00 CET last=n/a`),
       );
-      expect(lines.slice(4)).toEqual([
+      expect(lines.slice(5)).toEqual([
         "run: mode=daily app_tag=abc start",
         "run: mode=friday step=send exit=0 [31mred",
         "run: mode=alert unit=ai-digest-daily.service",
@@ -651,6 +651,24 @@ describe("ad-ops-root", () => {
       expect(r.out).toContain("run: mode=daily n=30\n");
       expect(r.out).toContain("run: mode=backup n=10\n");
       expect(r.out).toContain("run: mode=friday n=1\n");
+    });
+
+    it("keeps a tuesday tail of 12 beside friday's: a busy friday mode does not push the Tuesday lines out", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-run ]; then',
+          '  for i in $(seq 1 15); do echo "run: mode=tuesday n=$i"; done',
+          '  for i in $(seq 1 15); do echo "run: mode=friday n=$i"; done',
+          'fi',
+        ].join("\n"),
+      );
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
+      expect([count("tuesday"), count("friday")]).toEqual([12, 12]);
+      expect(r.out).toContain("run: mode=tuesday n=15\n");
+      expect(r.out).not.toContain("run: mode=tuesday n=3\n");
     });
 
     it("keeps daily 40 and friday 12 lines (two Fridays of 6 lines, about three days of dailies)", () => {
@@ -1378,9 +1396,16 @@ describe("status: the manual path unit and the backup keys", () => {
       expect([e.daily_timer, e.check_timer, e.friday_timer]).toEqual(["unknown", "unknown", "unknown"]);
     });
 
+    it("tuesday_timer follows systemctl is-enabled like the others: not installed or empty is unknown, junk is other", () => {
+      expect(all({ STUB_TIMER_tuesday: "disabled" }).tuesday_timer).toBe("disabled");
+      expect(all({ STUB_TIMER_tuesday: "enabled" }).tuesday_timer).toBe("enabled");
+      expect(all().tuesday_timer).toBe("unknown");
+      expect(all({ STUB_TIMER_tuesday: "$(id)" }).tuesday_timer).toBe("other");
+    });
+
     it("the new keys come after pull_ok_age, in the documented order", () => {
       const out = root(["status"]).out;
-      const order = ["pull_ok_age", ...AGES, "daily_timer", "check_timer", "friday_timer"].map((k) => out.indexOf(`\n${k}=`));
+      const order = ["pull_ok_age", ...AGES, "daily_timer", "check_timer", "friday_timer", "tuesday_timer"].map((k) => out.indexOf(`\n${k}=`));
       expect(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1]!))).toBe(true);
     });
   });

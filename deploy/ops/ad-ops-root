@@ -444,19 +444,19 @@ cmd_status() {
   echo "record_failed_age=$(stamp_age "$APP_DIR/last-record-failed" 0)"
   echo "portal_errors_unknown_since_age=$(stamp_age "$APP_DIR/portal-errors-unknown-since" 0)"
   local t
-  for t in daily check friday; do
+  for t in daily check friday tuesday; do
     echo "${t}_timer=$(unit_word "$(run systemctl is-enabled "ai-digest-$t.timer" 2>/dev/null || true)")"
   done
 }
 
 # Read-only, fixed argv: no caller input reaches systemctl or journalctl. Only two kinds of line are printed:
-# the wrapper's own identity lines (`run: mode=<daily|friday|check|backup|alert|manual> `) and the pull account's result lines
+# the wrapper's own identity lines (`run: mode=<daily|friday|tuesday|check|backup|alert|manual> `) and the pull account's result lines
 # (`pull: <list|get|ack|store> `), printable characters only, 300 characters each; engine output, including raw error text
 # at a line start, never matches; and the portal's own lines (journal tag ai-digest-portal, `portal: <start|stopped|
 # health-kill|config|login_link|login_confirm|guest_admin=|db=|session_check|logout>`, last 20), free text after ` |` cut.
 cmd_runs() {
   local t props line en ac nx lt
-  for t in ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer ai-digest-backup.timer; do
+  for t in ai-digest-daily.timer ai-digest-friday.timer ai-digest-check.timer ai-digest-backup.timer ai-digest-tuesday.timer; do
     props="$(run systemctl show "$t" --property=UnitFileState,ActiveState,NextElapseUSecRealtime,LastTriggerUSec 2>/dev/null || true)"
     en="unknown"
     ac="unknown"
@@ -480,12 +480,12 @@ cmd_runs() {
   # spellings (`+0100`, `+01:00`) plus the one space; it is spliced into the single-quoted sed scripts.
   local TS='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9:]{4,5} '
   local NORM='s/^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}[+-][0-9:]{4,5}) [^ ]+ [A-Za-z0-9._@-]+(\[[0-9]+\])?: /\1 /'
-  # One journal read, then a tail per mode over the same 14 days (daily 40, check 48, friday 12, backup 8, alert 6, manual 10: about three runs per mode; a busy daily mode must not push the rarer ones out),
+  # One journal read, then a tail per mode over the same 14 days (daily 40, check 48, friday 12, tuesday 12, backup 8, alert 6, manual 10: about three runs per mode; a busy daily mode must not push the rarer ones out),
   # merged back in journal order. Fixed words and validated names only: no free text passes. The cut is 330: the time
   # prefix is 24 or 25 characters, the message keeps its 300.
   local jr spec m n
   jr="$(run journalctl -t ai-digest-run --since -14d -o short-iso --no-pager 2>/dev/null | sed -E "$NORM" || true)"
-  for spec in daily:40 check:48 friday:12 backup:8 alert:6 manual:10; do
+  for spec in daily:40 check:48 friday:12 tuesday:12 backup:8 alert:6 manual:10; do
     m="${spec%%:*}"
     n="${spec##*:}"
     grep -nE "^${TS}run: mode=${m} " <<<"$jr" | tail -n "$n" || true
