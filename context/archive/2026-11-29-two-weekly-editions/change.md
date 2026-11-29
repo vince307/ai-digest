@@ -1,10 +1,10 @@
 ---
 change_id: two-weekly-editions
 title: Dwa wydania digestu w tygodniu (wtorek i piątek), z alarmem dla każdego
-status: impl_reviewed
+status: archived
 created: 2026-11-29
 updated: 2026-11-29
-archived_at: null
+archived_at: 2026-11-29T06:57:56Z
 ---
 
 ## Notes
