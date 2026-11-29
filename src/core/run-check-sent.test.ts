@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -197,4 +197,31 @@ describe("real entry point under tsx", () => {
     expect(r.status).toBe(1);
     expect(existsSync(dbPath())).toBe(true);
   }, 60_000);
+});
+
+describe("check-sent: orphaned week (audit-m3-fixes p6)", () => {
+  const tuesdayFile = (week: string) => {
+    mkdirSync(join(dir, "digest"), { recursive: true });
+    writeFileSync(join(dir, "digest", `${week}-2.md`), "# tuesday\n");
+  };
+  it("a sent week with a Tuesday file and no edition rows prints by=week orphaned=1 and exits 1", async () => {
+    seed("2026-W46", { started: "2026-11-13T07:00:00Z", sent: "2026-11-13T07:00:05Z" });
+    tuesdayFile("2026-W46");
+    const r = await check(FRIDAY);
+    expect(r.out).toEqual(["check: week=2026-W46 sent at 2026-11-13T07:00:05Z by=week orphaned=1"]);
+    expect(r.code).toBe(1);
+  });
+  it("--previous names the previous week the same way", async () => {
+    seed("2026-W45", { started: "2026-11-06T07:00:00Z", sent: "2026-11-06T07:00:05Z" });
+    tuesdayFile("2026-W45");
+    const r = await check(FRIDAY, ["--previous"]);
+    expect(r.out).toEqual(["check: week=2026-W45 sent at 2026-11-06T07:00:05Z by=week orphaned=1"]);
+    expect(r.code).toBe(1);
+  });
+  it("a sent week with only its week file prints today's line and exits 0", async () => {
+    seed("2026-W46", { started: "2026-11-13T07:00:00Z", sent: "2026-11-13T07:00:05Z" });
+    const r = await check(FRIDAY);
+    expect(r.out).toEqual(["check: week=2026-W46 sent at 2026-11-13T07:00:05Z"]);
+    expect(r.code).toBe(0);
+  });
 });

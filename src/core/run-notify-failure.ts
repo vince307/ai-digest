@@ -83,7 +83,7 @@ const ADVISORY_SENTENCE: Record<string, string> = {
   "newsletter-prune":
     "Dzienne czyszczenie zapisów na newsletter (`newsletter prune`) nie powiodło się — baza zapisów jest nieczytelna albo zajęta; digest nie zależy od tego kroku (linia `run: mode=daily step=newsletter-prune`); runbook § 15.",
 };
-const FRIDAY_SENTENCE: Record<string, string> = {
+export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "digest-skipped": "build-digest pominął pozycję z nieczytelnym streszczeniem (linie `item=… skipped`); digest wyszedł bez niej.",
   "recipients-store":
@@ -92,6 +92,17 @@ const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "recipients-ignored":
     "send nie wypisał listy odbiorców (obraz sprzed listy adresów?) — digest mógł pójść tylko na MAIL_TO; sprawdź `deploy=` w kontroli i wyślij `send <wydanie>` po powrocie na bieżący obraz.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "build-failed": "build-digest nie zbudował wydania (exit ≥ 2), więc send nie ruszył; przyczyna w linii `build-digest:` lub w błędzie nad nią.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "send-not-built": "send nie znalazł zbudowanego wydania (`not built` albo `has no edition row`); uruchom `build-digest`, potem `send <wydanie>`.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "send-error": "send nie mógł zacząć wysyłki albo przerwał ją błędem (`cannot start the send` / `error:`); przyczyna na końcu linii `send:`.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "edition-uncertain": "Wcześniejsze wydanie ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę, potem `send <wydanie>` ręcznie.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "edition-orphaned":
+    "Tydzień ma plik wtorkowego wydania, ale brak jego wierszy w root/data/editions.db (`by=week orphaned=`); magazyn wydań zniknął — sprawdź kopię i runbook § 15.",
 };
 const ADVISORY_INTRO = "Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.";
 

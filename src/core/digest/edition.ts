@@ -82,3 +82,12 @@ export function legacyState(weekRow: WeekRowLike | undefined): "not_built" | Edi
   if (weekRow.sendStartedAt != null) return "uncertain";
   return "fresh";
 }
+
+/**
+ * A week whose edition rows are gone: no rows, yet the Tuesday edition file `digest/<week>-2.md` exists. A lone `-5.md`
+ * is the previous image's week file, the legacy reading, never counted. `files` are names in `digest/`.
+ */
+export function orphanedEditions(week: string, rows: { week: string }[], files: string[]): number {
+  if (rows.some((r) => r.week === week)) return 0;
+  return files.includes(`${week}-2.md`) ? 1 : 0;
+}

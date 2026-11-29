@@ -20,6 +20,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/open";
 import { runBackup } from "../../src/core/run-backup";
+import { FRIDAY_SENTENCE } from "../../src/core/run-notify-failure";
 import {
   ID_EXAMPLE,
   LOG_MAX_BYTES,
@@ -55,6 +56,8 @@ import {
   SUMMARISE_EXHAUSTED_ERE,
   BUILD_SKIPPED_ERE,
   SETTINGS_HEADERS,
+  FRIDAY_OUTCOME_EREs,
+  FRIDAY_OUTCOME_LINES,
 } from "../engine-line-fixtures";
 import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
@@ -4299,5 +4302,59 @@ describe("ai-digest-run tuesday (two-weekly-editions, phase 3)", () => {
       expect(run.r.log).toContain("ActiveState ai-digest-tuesday.service");
       expect(run.state).toContain("reason=scheduled-run-active");
     });
+  });
+});
+
+describe("ai-digest-run: Friday outcome reasons (audit-m3-fixes p6, OB-376 OB-377)", () => {
+  const NOW = 1700000000;
+  const reasonsOf = (r: ReturnType<typeof wrap>) => /alert=yes reasons=(\S+)/.exec(r.out.split("\n").find((l) => l.startsWith("run: mode=friday alert=")) ?? "")?.[1] ?? "";
+  const run = (send: string, exit = "1") => wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_EXIT_send: exit, STUB_OUT_send: `send: recipients=env count=1\n${send}\n` });
+  const cases = Object.entries(FRIDAY_OUTCOME_LINES).flatMap(([reason, l]) => [
+    [reason, "current", l.current] as const,
+    ...(l.previous ? [[reason, "previous", l.previous] as const] : []),
+  ]);
+
+  it.each(cases)("%s on the %s image's line is recorded and printed", (reason, _image, line) => {
+    const r = run(line);
+    expect(reasonsOf(r)).toBe(reason);
+    expect(r.out).toContain(`run: mode=friday alert=yes reasons=${reason}`);
+  });
+
+  it("a build exit 2 skips send and records build-failed", () => {
+    const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_EXIT_build_digest: "2" });
+    expect(r.out).toContain("run: mode=friday step=send skipped (build-digest exit 2)");
+    expect(reasonsOf(r)).toBe("build-failed");
+  });
+
+  it("a build exit 1 (skipped items only) is not build-failed", () => {
+    const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_EXIT_build_digest: "1" });
+    expect(reasonsOf(r)).not.toContain("build-failed");
+  });
+
+  it("an orphaned week on the build line records edition-orphaned too", () => {
+    const line = "build-digest: week=2026-W47 edition=2026-W47-5 already sent; nothing added by=week orphaned=1";
+    const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_EXIT_build_digest: "1", STUB_OUT_build_digest: `${line}\n` });
+    expect(reasonsOf(r)).toBe("edition-orphaned");
+  });
+
+  it("a clean sent week and an already-sent line record nothing", () => {
+    const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_OUT_send: "send: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent\n" });
+    expect(reasonsOf(r)).toBe("");
+  });
+
+  it("the script spells the outcome EREs verbatim", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    for (const ere of Object.values(FRIDAY_OUTCOME_EREs)) expect(sh).toContain(ere);
+  });
+
+  it("every literal check_fail word of friday_alerts and mode_friday has a FRIDAY_SENTENCE entry, and no other entry exists", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    const body = (name: string) => new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, "m").exec(sh)![0];
+    const words = new Set([...(body("friday_alerts") + body("mode_friday")).matchAll(/check_fail ([a-z-]+)/g)].map((m) => m[1]!));
+    // stamp-failed reaches the record through write_stamp -> stamp_failed, shared with the check: the generic intro
+    // stands and the journal line `stamp=failed name=` says which file, so it has no sentence of its own.
+    const EXCLUDED = ["stamp-failed"];
+    for (const w of EXCLUDED) words.delete(w);
+    expect([...words].sort()).toEqual(Object.keys(FRIDAY_SENTENCE).sort());
   });
 });

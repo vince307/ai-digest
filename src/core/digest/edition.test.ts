@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EditionRow } from "../db/editions";
-import { EDITION_LABEL, SLOT_SHORT, SLOT_WORD, editionFor, editionSendState, hasTuesday, legacyState, membership, missingEditionState, parseEdition } from "./edition";
+import { EDITION_LABEL, SLOT_SHORT, SLOT_WORD, editionFor, editionSendState, hasTuesday, legacyState, membership, missingEditionState, orphanedEditions, parseEdition } from "./edition";
 
 const ed = (label: string, over: Partial<EditionRow> = {}): EditionRow => {
   const m = /^(\d{4}-W\d{2})-([25])$/.exec(label)!;
@@ -153,5 +153,18 @@ describe("legacy weeks", () => {
     expect(legacyState({ sentAt: null, sendStartedAt: null })).toBe("fresh");
     expect(legacyState({ sentAt: null, sendStartedAt: T("04T06:00:00") })).toBe("uncertain");
     expect(legacyState({ sentAt: T("04T06:00:00"), sendStartedAt: T("04T06:00:00") })).toBe("sent");
+  });
+});
+
+describe("orphanedEditions", () => {
+  const row = ed("2026-W49-5");
+  it("counts a Tuesday edition file with no edition rows", () => {
+    expect(orphanedEditions("2026-W49", [], ["2026-W49.md", "2026-W49-2.md"])).toBe(1);
+  });
+  it("is 0 when the week has rows, only a Friday file, or no files", () => {
+    expect(orphanedEditions("2026-W49", [row], ["2026-W49-2.md"])).toBe(0);
+    expect(orphanedEditions("2026-W49", [], ["2026-W49.md", "2026-W49-5.md"])).toBe(0);
+    expect(orphanedEditions("2026-W49", [], [])).toBe(0);
+    expect(orphanedEditions("2026-W49", [], ["2026-W48-2.md"])).toBe(0);
   });
 });

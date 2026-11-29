@@ -697,7 +697,17 @@ daily_alerts() {
 #                        list is known to exist (marker `recipients-configured` or `root/data/settings.db`)
 #   digest-skipped       `build-digest:` skipped an item (`skipped=<n>` above 0, the lines `item=<id> skipped …` name it);
 #                        the build exit 1 is unchanged, the reason only names it and the send still runs
+#   edition-orphaned     a build or send line ends `by=week orphaned=<n>` (n above 0): a Tuesday edition file survives and its
+#                        editions.db rows are gone (runbook § 15)
+#   send-not-built       `send` found no built edition (`not built` or `has no edition row`)
+#   send-error           `send` could not start or was cut short by an error (`cannot start the send`, `error:`)
+#   edition-uncertain    an edition's send was started and never confirmed (`uncertain:`; check the inbox)
+# `build-failed` (build exit 2, send skipped) is recorded by mode_friday itself. The tag of every send line may carry
+# ` edition=<label>` after `week=<w>`; the previous image's does not, and both match.
 friday_alerts() {
+  if grep -qE '^(build-digest|send): week=[0-9]{4}-W[0-9]{2}.* by=week orphaned=[1-9]' "$OUT_FILE"; then
+    check_fail edition-orphaned
+  fi
   if [[ "$1" == build-digest ]]; then
     if grep -qE '^build-digest: week=[0-9]{4}-W[0-9]{2} .* skipped=[1-9]' "$OUT_FILE"; then
       check_fail digest-skipped
@@ -705,6 +715,15 @@ friday_alerts() {
     return 0
   fi
   [[ "$1" == send ]] || return 0
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? (not built|has no edition row)' "$OUT_FILE"; then
+    check_fail send-not-built
+  fi
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? (cannot start the send|error:)' "$OUT_FILE"; then
+    check_fail send-error
+  fi
+  if grep -qE '^send: week=[0-9]{4}-W[0-9]{2}( edition=[0-9]{4}-W[0-9]{2}-[25])? uncertain:' "$OUT_FILE"; then
+    check_fail edition-uncertain
+  fi
   local fault="" tail=""
   if grep -qE '^send: recipients=env .*store=[a-z_]{1,20}( |$)' "$OUT_FILE"; then
     check_fail recipients-store
@@ -932,6 +951,7 @@ mode_friday() {
   step build-digest no no 300 build-digest ${edflag[@]+"${edflag[@]}"}
   if ((LAST_RC >= 2)); then
     echo "run: mode=$MODE step=send skipped (build-digest exit $LAST_RC)"
+    check_fail build-failed
     RUN_STEPS+=("send:0:0:skipped")
   else
     step send yes no 300 send ${edflag[@]+"${edflag[@]}"}
