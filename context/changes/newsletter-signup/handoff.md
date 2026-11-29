@@ -10,7 +10,7 @@ Written by the `/10x-implement newsletter-signup phase 5` step of run `2026-11-2
 | Commits | 4 planning commits + `38dd17b` (p1) + `edcda694` progress p1 + `dd57dea` (p2) + `11a0ea8` progress p2 + `5377cf4` (p3) + progress p3 + `a2b6859` `feat(newsletter-signup): sekcja „Subskrybenci” w ustawieniach (p4)` + the progress/handoff commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`) |
+| `## Progress` rows remaining | 27 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
