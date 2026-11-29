@@ -96,9 +96,22 @@ Phase 4 proves the browser-only risks (window scroll, overflow anchoring, focus)
   not at the bottom; the rule would read them as „the user left” and unpin. Every programmatic scroll is
   `window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`. Growth fires no `scroll`
   event, so only a real scroll can unpin.
+- **The user's own scroll must win over the next delta** (plan-review F1). A wheel notch or a touch fling in Chromium
+  is animated: its first `scroll` frames can still lie within 64 px of the bottom, so a pure „pinned = atBottom” rule
+  keeps the follow pinned and the next delta's instant `scrollTo` (about every 150 ms) cancels the user's scroll. Two
+  guards: (a) an **intent** event — `wheel` with `deltaY < 0`, `touchmove`, `keydown` of `PageUp`/`ArrowUp`/`Home`
+  whose target is not a text field — unpins at once, before any scroll frame; (b) a `scroll` event sets
+  `pinned = atBottom && scrollY >= lastY` (`lastY` the previous scroll event's `scrollY`): any upward movement unpins,
+  even within 64 px (a scrollbar drag, an animated fling), and only a downward or still position at the bottom
+  re-pins. The hook's own `scrollTo` moves down or stays, so it re-pins (never unpins). Content never shrinks while
+  streaming; the one shrink (live copy → persisted list) happens in the commit whose layout effect does the final
+  follow and goes idle, so the clamp's `scroll` event arrives while idle and is ignored.
 - **Timing.** The per-delta follow runs in a layout effect keyed on `live.text` (after the DOM grew, before paint).
-  The final follow runs after `ChatPane`'s `selected` effect has cleared the live copy (the refreshed list is in the
-  DOM), then the rule goes idle; a thread switch (new `selected` without an `end`) must not scroll.
+  The final follow runs when the live copy is **cleared** (`live` becomes `null` after an `end`: `ChatPane`'s
+  `[selected]` effect calls `clearLive` once `router.refresh()` delivered the persisted list, so it is in the DOM),
+  then the rule goes idle. Key it on the live copy disappearing, never on the selected thread **id**: a turn in an
+  existing thread refreshes to the same id, so an id-keyed `settled` would never fire there (plan-review F2). A
+  thread switch without an `end` (no live copy) must not scroll.
 - **Focus.** The jump „Rozmowa” never calls `preventDefault` (the hash navigation scrolls, also without JS); its
   `onClick` focuses `#chat-heading` with `preventScroll: true` after the navigation. „↓ do najnowszej” disappears
   when pressed, so it must move focus to „Zatrzymaj” (`#chat-stop`), falling back to `#chat-question`, or focus would
@@ -193,14 +206,15 @@ The one definition of „at the bottom” and of when to follow, client-safe, no
 export const FOLLOW_THRESHOLD_PX = 64;
 export type ScrollMetrics = { scrollHeight: number; scrollY: number; innerHeight: number };
 export type FollowPhase = "idle" | "streaming" | "ending";
-export type FollowState = { phase: FollowPhase; pinned: boolean };
+export type FollowState = { phase: FollowPhase; pinned: boolean; lastY: number };
 export type FollowEvent =
-  | { type: "start" }                          // send or regenerate: phase streaming, pinned true
-  | { type: "scroll"; metrics: ScrollMetrics } // pinned = atBottom(metrics) while phase !== "idle"; ignored when idle
+  | { type: "start"; scrollY: number }         // send or regenerate: phase streaming, pinned true, lastY = scrollY
+  | { type: "scroll"; metrics: ScrollMetrics } // while phase !== "idle": pinned = atBottom(metrics) && scrollY >= lastY; always records lastY; ignored when idle
+  | { type: "intent" }                         // wheel up / touchmove / PageUp|ArrowUp|Home outside a text field: unpins while phase !== "idle"
   | { type: "jump" }                           // „↓ do najnowszej”: pinned true
   | { type: "end" }                            // end frame: phase ending, pinned kept
   | { type: "settled" };                       // persisted list rendered: phase idle
-export const initialFollowState: FollowState;  // { phase: "idle", pinned: true }
+export const initialFollowState: FollowState;  // { phase: "idle", pinned: true, lastY: 0 }
 export function atBottom(m: ScrollMetrics, threshold?: number): boolean; // scrollHeight - (scrollY + innerHeight) <= threshold
 export function reduceFollow(state: FollowState, event: FollowEvent): FollowState;
 export function shouldFollow(state: FollowState): boolean; // phase !== "idle" && pinned
@@ -211,7 +225,7 @@ export function showJumpToLatest(state: FollowState): boolean; // phase === "str
 
 #### Automated Verification:
 
-- `answer-follow.test.ts`: `atBottom` at 0, at exactly 64, at 65 px, and a page shorter than the viewport; start pins from unpinned; scroll away unpins, scroll back to the bottom re-pins; scroll while idle changes nothing; jump pins; end keeps pinned and phase ending, settled goes idle; `shouldFollow` only while streaming/ending and pinned; `showJumpToLatest` only while streaming and unpinned (not while ending)
+- `answer-follow.test.ts`: `atBottom` at 0, at exactly 64, at 65 px, and a page shorter than the viewport; start pins from unpinned; scroll away unpins, scroll back down to the bottom re-pins; a scroll moving up within 64 px of the bottom unpins (and does not re-pin after an intent); intent unpins while streaming and is ignored when idle; scroll while idle changes nothing; jump pins; end keeps pinned and phase ending, settled goes idle; `shouldFollow` only while streaming/ending and pinned; `showJumpToLatest` only while streaming and unpinned (not while ending)
 - The module imports nothing from `src/core` and nothing from React (a grep row in `answer-follow.test.ts`, the `action-message.test.ts` pattern)
 - Deliberate break (`scroll` ignored while streaming; `atBottom` with `<` instead of `<=`) turns the matching rows red, restored; meta-check recorded
 - Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`)
@@ -239,14 +253,16 @@ leave the docs and code consistent.
 
 **Intent**: keep the document bottom in view while pinned; read the user's scroll.
 
-**Contract**: `useAnswerFollow({ text, phase, selectedKey }): { showJump: boolean; jumpToLatest(): void; pin(): void }`
-over `reduceFollow` (a reducer or ref + state). A passive `window` `scroll` listener dispatches `scroll` with
-`document.documentElement.scrollHeight`, `window.scrollY`, `window.innerHeight`. A layout effect on `text` scrolls
-instantly to the bottom when `shouldFollow`. `phase` leaving `streaming` dispatches `end`; the next `selectedKey`
-change after an `end` follows once (when pinned) and dispatches `settled`; a `selectedKey` change without an `end`
-does nothing. `pin()` dispatches `start` and scrolls once (called by `ChatPane` before `start(...)` of a send or a
+**Contract**: `useAnswerFollow({ text, phase }): { showJump: boolean; jumpToLatest(): void; pin(): void }`
+(`text`/`phase` are `live?.text`/`live?.phase`, `undefined` when there is no live copy) over `reduceFollow` (a
+reducer or ref + state). A passive `window` `scroll` listener dispatches `scroll` with
+`document.documentElement.scrollHeight`, `window.scrollY`, `window.innerHeight`; passive `wheel` (`deltaY < 0`),
+`touchmove` and `keydown` (`PageUp`/`ArrowUp`/`Home`, target not `input`/`textarea`/contenteditable) listeners
+dispatch `intent`. A layout effect on `text` scrolls instantly to the bottom when `shouldFollow`. `phase` leaving
+`streaming` dispatches `end`; `phase` becoming `undefined` (the live copy cleared) after an `end` follows once (when
+pinned) and dispatches `settled`; without a live copy nothing scrolls. `pin()` dispatches `start` and scrolls once (called by `ChatPane` before `start(...)` of a send or a
 regenerate). `jumpToLatest()` dispatches `jump`, scrolls instantly, focuses `#chat-stop` or else `#chat-question`.
-Listener removed on unmount. Imports nothing from `src/core`.
+Listeners removed on unmount. Imports nothing from `src/core`.
 
 #### 2. Pane wiring and the control
 
@@ -254,7 +270,7 @@ Listener removed on unmount. Imports nothing from `src/core`.
 
 **Intent**: follow the live answer; offer the way back (DESIGN-GAP 2).
 
-**Contract**: `ChatPane` calls the hook with `live?.text`, `live?.phase`, the selected thread id; `onSend` and
+**Contract**: `ChatPane` calls the hook with `live?.text`, `live?.phase`; `onSend` and
 `onRegenerate` call `pin()` before `start`. While `showJump`, a fixed bottom-centred `Button` „↓ do najnowszej”
 (`min-h-11`, `z-40` so the S-04 toast at `z-50` stays on top; tokens only) calls `jumpToLatest`; a `DESIGN-GAP 2`
 comment. The „Zatrzymaj” button gets `id="chat-stop"`. No new live region; the end announcement stays in the pane's
@@ -325,12 +341,21 @@ No test-plan risk id covers it (`context/foundation/test-plan.md` § 2 lists eng
 
 #### 1. Spec
 
-**File**: `tests/e2e/item-chat-below.spec.ts` (new; project `chromium`), `tests/e2e/guest-access.spec.ts`
+**File**: `tests/e2e/item-chat-below.spec.ts` (new; its own project `chat-below`, `dependencies: ["chromium"]`,
+listed in `chromium`'s `testIgnore`, and `share` then depends on `chat-below`), `playwright.config.ts` (that project
+only), `tests/e2e/guest-access.spec.ts`
+
+The chat slot is process-wide (`src/core/chat/active-turn.ts`) and the local gate runs Playwright with several
+workers (`fullyParallel`, `workers: undefined` without `CI`): a 6 s `[e2e:long]` stream in `chromium` beside
+`item-chat`/`stream-reports`/`action-skew` would meet `busy` (plan-review F3). The spec is
+`test.describe.configure({ mode: "serial" })` and spends at most three turns of the suite-wide `CHAT_DAILY_TURNS` 30
+(ICB-E1 one; ICB-E2 and ICB-E3 one turn together, ICB-E3 continuing the ICB-E2 stream; Known risks).
 
 **Contract**: positions read by `page.evaluate(() => [scrollY, innerHeight, document.documentElement.scrollHeight])`
 and asserted with `expect.poll`; viewport `1280×600` unless stated. ICB-E1 pinned follow: send `[e2e:long]`, while
 `data-chat-live="streaming"` the bottom distance stays ≤ 64 px and „Zatrzymaj” is in the viewport; after the end the
-persisted answer is in view. ICB-E2 user scroll stops follow: during the stream `page.mouse.wheel(0, -600)`, then
+persisted answer is in view. ICB-E2 user scroll stops follow: during the stream `page.mouse.move` over the article (never over the sidebar, which is
+its own `nav:overflow-y-auto` scroller at 1280 px), `page.mouse.wheel(0, -600)`, then
 `scrollY` stays equal while the text grows, „↓ do najnowszej” is visible. ICB-E3 return: clicking it brings the bottom
 distance ≤ 64 px, the button hides and focus is on „Zatrzymaj” (`#chat-stop`); then press „Zatrzymaj” to end the turn.
 ICB-E4 jump: from the top, the link „Rozmowa” (exact name) navigates to `#chat`, the heading „Rozmowa” is focused and
@@ -342,7 +367,7 @@ width equals the article's (±1 px); at 400×800 no horizontal overflow. GA-E2 g
 
 #### Automated Verification:
 
-- `pnpm exec playwright test tests/e2e/item-chat-below.spec.ts tests/e2e/guest-access.spec.ts` green (5 ICB cases, GA-E2 with the link assertion)
+- `pnpm exec playwright test tests/e2e/item-chat-below.spec.ts tests/e2e/guest-access.spec.ts` green (5 ICB cases in project `chat-below`, at most 3 chat turns, GA-E2 with the link assertion)
 - Deliberate break (the hook's `scroll` listener removed, so a user scroll never unpins; then `ChatJump` `onClick` not focusing) turns ICB-E2 and ICB-E4 red, restored; quoted in handoff §3 before the spec is committed
 - Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 124 + 5
 
@@ -423,6 +448,13 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
   stays put — if Chromium shifts it, the hook must compensate and the plan records `ADAPT:`.
 - The S-04 toast (an `ok` thread toast can live 5 s) and the fixed button share the bottom of a 400 px screen; `z-40`
   keeps the toast readable; the visual row 3.8 checks the overlap.
+- Suite-wide chat budget: `CHAT_DAILY_TURNS` 30 counts turns, share generations and previews of the whole E2E run in
+  one root; the 5aff188 e2e log shows 15 `chat_turn=` lines, 2 `share_generate=draft`, 1 `settings_preview=done`
+  (about 18). The new spec adds at most 3 and runs before `share`/`settings`/`usage`; a `budget` refusal there means
+  ICB-E1 must reuse the ICB-E2 turn (plan-review F4).
+- Real-device wheel and touch: the intent guard covers wheel, touch and keys; a scrollbar drag fires no intent event
+  and relies on the direction rule (its first upward frame unpins); a delta landing between the drag start and that
+  first frame can still win once — accepted.
 - `focusableHeading` changes the pane header markup (flex row): `item-chat.spec.ts` reads the heading by role only,
   so no selector breaks; the visual row 1.7 checks the look.
 
@@ -458,7 +490,7 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 
 #### Automated
 
-- [ ] 2.1 answer-follow.test.ts: atBottom boundaries, start pins, scroll unpins and re-pins, idle ignores scroll, jump pins, end/settled, shouldFollow, showJumpToLatest
+- [ ] 2.1 answer-follow.test.ts: atBottom boundaries, start pins, scroll unpins and re-pins, idle ignores scroll, jump pins, end/settled, shouldFollow, showJumpToLatest, intent unpins, upward scroll within 64 px unpins
 - [ ] 2.2 answer-follow.ts imports nothing from src/core or React
 - [ ] 2.3 Deliberate breaks (scroll ignored while streaming; atBottom strict) red then restored, meta-check recorded
 - [ ] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
@@ -484,7 +516,7 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 
 #### Automated
 
-- [ ] 4.1 item-chat-below.spec.ts (ICB-E1…E5) and GA-E2 with the link assertion green
+- [ ] 4.1 item-chat-below.spec.ts (ICB-E1…E5, own project chat-below, ≤3 turns) and GA-E2 with the link assertion green
 - [ ] 4.2 Deliberate break (no scroll listener; jump not focusing) red then restored, quoted in handoff §3
 - [ ] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 124 + 5
 

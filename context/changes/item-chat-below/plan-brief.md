@@ -29,7 +29,7 @@ focuses its heading.
 | Layout | one column at every width, `--container-chat` removed | owner decision M3-04 and FR-019's literal text | Research / change.md |
 | Width `[human-review]` | pane at column width, text at `max-w-reading` | readable lines at 1280+ without shrinking the pane | change.md decision 3 |
 | Jump | `<a href="#chat">` „Rozmowa” in `ItemBody`, focus `#chat-heading` | works without JS, guest-safe through the existing `chat !== null` | Research |
-| „At the bottom” | ≤ 64 px from the document bottom, window scroll listener | the window is the scroller; growth never unpins | Research |
+| „At the bottom” | ≤ 64 px from the document bottom, window scroll listener; any upward scroll or a wheel/touch/key intent unpins | the window is the scroller; growth never unpins; the user's scroll beats the next delta (plan-review F1) | Research / plan-review |
 | Scroll motion `[human-review]` | instant everywhere, no smooth scroll | smooth scroll emits events that would unpin; no reduced-motion branch needed | Plan |
 | Pinning | send and regenerate pin; thread switch never scrolls | the user's own action is the intent | Research |
 | „↓ do najnowszej” | fixed bottom-centre, only while streaming and unpinned, `z-40` under the toast | in-flow would be invisible when the user reads above | Research / Plan |
@@ -57,7 +57,7 @@ a thin client hook in the chat leaf feeds it window scroll metrics and stream ph
 | 1. Chat under the material and the jump (impl, e2e yes) | one column, full-width pane, 68ch text, jump + heading focus | header-row variant of the pane heading looks off |
 | 2. Follow rule (tdd, e2e no) | `src/lib/answer-follow.ts` with boundary rows | a transition missed (end vs thread switch) |
 | 3. Following, „↓ do najnowszej”, `[e2e:long]`, seam sweep (impl, e2e yes) | hook, control, marker, AGENTS.md | button vs toast at 400 px |
-| 4. Browser proof (e2e, e2e yes) | ICB-E1…E5, GA-E2 link count 0 | overflow anchoring shifting `scrollY` while unpinned |
+| 4. Browser proof (e2e, e2e yes) | ICB-E1…E5 in their own project `chat-below`, GA-E2 link count 0 | overflow anchoring shifting `scrollY` while unpinned |
 
 **Prerequisites:** none (S-04 shipped; branch at `b5cb325`).
 **Estimated effort:** ~4 phase sessions; e2e 124 → 129.
