@@ -766,7 +766,7 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Manual
 
-- [ ] 1.6 [reviewer] (CI at ship) ci-local image: `scripts/image-smoke.sh` prints the newsletter track line, twin of the line `PASS: guests track in the image` seen in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 image` — regex `^PASS: newsletter track in the image$` in the merge sha's image log
+- [x] 1.6 [reviewer] (CI at ship) ci-local image: `scripts/image-smoke.sh` prints the newsletter track line, twin of the line `PASS: guests track in the image` seen in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 image` — regex `^PASS: newsletter track in the image$` in the merge sha's image log — `PASS: newsletter track in the image` seen — CI ci-local@c7f764a
 
 ### Phase 2: Public door — gate predicate, routes and the confirm/unsubscribe pages
 
@@ -822,7 +822,7 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Manual
 
-- [ ] 5.8 [reviewer] (CI at ship) ci-local ops-check: shellcheck, `systemd-analyze verify` and the installer container test stay green — line `ALL PASSED` seen in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 ops-check` (regex `^ALL PASSED$`), together with `PASS: systemd units installed and verified` and `PASS: timers not enabled by the installer`
+- [x] 5.8 [reviewer] (CI at ship) ci-local ops-check: shellcheck, `systemd-analyze verify` and the installer container test stay green — line `ALL PASSED` seen in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 ops-check` (regex `^ALL PASSED$`), together with `PASS: systemd units installed and verified` and `PASS: timers not enabled by the installer` — `ALL PASSED`, `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer` seen — CI ci-local@c7f764a
 - [x] 5.9 [reviewer] Seam sweep: duplicated helpers, AGENTS.md and `deploy/README.md` match the code for every new command word (`newsletter counts|remove|prune`), route (`/api/newsletter/{subscribe,confirm,unsubscribe}`, `/newsletter/{confirm,unsubscribe}`), line token (`newsletter_signup=`, `newsletter_confirm=`, `newsletter_unsubscribe=`, `newsletter_admin=`, `newsletter_db=`, `run: mode=backup people=`, `backup_people=`, `newsletter: …`) and env flag (`AI_DIGEST_BACKUP_PEOPLE`); follow-ups file written — impl-review 5e15e66
 - [ ] 5.10 [human] Owner copies the new pull script to the home device before enabling the people backup (runbook § 17): on the Mac `scp deploy/home/ai-digest-pull.sh <użytkownik>@<urządzenie domowe>:` then on the home device `install -m 755 ai-digest-pull.sh ~/ai-digest-pull.sh`, and the next `~/ai-digest-pull.sh` prints `pull: name=<nazwa> verified`
 - [ ] 5.11 [human] Owner enables the people backup after the Pi copy: on the server as root `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-people`; then `ssh ad-ops status` shows `backup_people=enabled`, the next 03:30 run prints `run: mode=backup people=enabled`, the snapshot `meta` has `guests_user_version=` / `newsletter_user_version=` (or `_db=absent`), and the 04:15 pull verifies it (this also answers guest-access `[human]` row 7.7)
@@ -836,7 +836,7 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Manual
 
-- [ ] 6.3 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `128 passed (2.8m)` seen in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + the new cases of phases 3 and 6
+- [x] 6.3 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `128 passed (2.8m)` seen in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + the new cases of phases 3 and 6 — `137 passed (2.9m)`, no flaky — CI ci-local@c7f764a
 - [ ] 6.4 [human] Owner confirms the owner view on `/settings` section 07 „Subskrybenci” rather than `/guests` (decision `[human-review]` 4)
 - [ ] 6.5 [human] Owner confirms the caps: `SUBSCRIBER_CAP` 50 confirmed, pending 50, 1 confirmation mail per address per 24 h, 20 per 24 h globally, 10 sign-ups per 10 minutes per process (PRD v4 Open Question 4, decision `[human-review]` 3)
 - [ ] 6.6 [human] Owner confirms the raw unsubscribe token stored per subscriber (no server secret; S-08 puts it into every mail) and the confirm token stored hashed (decision `[human-review]` 1)
