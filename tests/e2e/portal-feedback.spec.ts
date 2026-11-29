@@ -2,7 +2,7 @@
 // whole portal: only the latest action's result is shown, a success sits in the action toast for 5 s, a refusal stays
 // inline in its card; and the overview lists only the sources that need attention (FR-017).
 // Modelled on settings.spec.ts and run-and-source-status.spec.ts; role locators, state waits, `page.clock` for the 5 s
-// expiry (plan-review F3: check at runFor(4000), then +1500, never a tight split around 5 s). Every save writes the
+// expiry (plan-review F3: check at runFor(3000), then +2500, never a tight split around 5 s; impl-review widened 4000/1500). Every save writes the
 // value the form already shows, so nothing needs restoring. Project `feedback` (after every other signed-in spec).
 import { expect, test } from "./support/test";
 import type { Page } from "@playwright/test";
@@ -50,10 +50,12 @@ test("portal-feedback PF-E2: a success leaves the toast after 5 s and the live r
   await filtersCard(page).getByRole("button", { name: "Zapisz filtry" }).click();
   await expect(toast(page)).toContainText("Zapisano filtry.");
 
-  await page.clock.runFor(4000);
+  // The installed clock also runs in real time, so the settle-to-read time and expect's polling add to every runFor:
+  // 3000 leaves about 2 s before the 5 s expiry, and 3000 + 2500 lies 0.5 s past it.
+  await page.clock.runFor(3000);
   await expect(toast(page)).toContainText("Zapisano filtry.");
 
-  await page.clock.runFor(1500);
+  await page.clock.runFor(2500);
   await expect(toast(page)).toHaveText("");
   await expect(toast(page)).toBeAttached();
 });

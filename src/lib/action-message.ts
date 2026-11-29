@@ -27,7 +27,9 @@ export function reduceMessage(state: MessageState, event: MessageEvent): Message
     case "expire":
       return state.current?.id === event.id ? { ...state, current: null } : state;
     case "reset":
-      return initialMessageState;
+      // Raise the floor: a settle still in flight from before the reset (an older token) is dropped, the next start's
+      // token (the provider's counter + 1) is accepted.
+      return { current: null, latestStart: state.latestStart + 1, seq: state.seq };
   }
 }
 

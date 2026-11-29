@@ -39,7 +39,9 @@ export function AddSourceForm() {
   );
   useRestoreFocus(msg, pending);
   // FR-018: a success is the page toast; a refusal or a warning (with its extra lines) stays here until the next start.
-  const shown = msg.inline !== null ? state : null;
+  // The settle commits before the action's own state, so for one render `state` can still be the previous result: show
+  // it only when it is the result the inline message names (no flash of an older refusal's lines).
+  const shown = msg.inline !== null && state !== null && text(state) === msg.inline.text ? state : null;
   return (
     <form action={formAction} onSubmit={msg.start} className="grid gap-3">
       <div className="space-y-1.5">

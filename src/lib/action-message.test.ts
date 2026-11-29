@@ -54,9 +54,13 @@ describe("reduceMessage", () => {
     expect(reduceMessage(s2, { type: "expire", id: s2.current!.id }).current).toBeNull();
   });
 
-  it("reset returns the initial state", () => {
+  it("reset clears the message, drops a settle started before it and accepts the next start", () => {
     const s = run([{ type: "start", source: "a", token: 1 }, settle(1, "x")]);
-    expect(reduceMessage(s, { type: "reset" })).toEqual(initialMessageState);
+    const r = reduceMessage(s, { type: "reset" });
+    expect(r.current).toBeNull();
+    expect(reduceMessage(r, settle(1, "spóźnione")).current).toBeNull();
+    expect(run([{ type: "start", source: "a", token: 2 }, settle(2, "nowe")], r).current?.text).toBe("nowe");
+    expect(reduceMessage(initialMessageState, { type: "reset" }).current).toBeNull();
   });
 
   it("a stale code settle is an error", () => {

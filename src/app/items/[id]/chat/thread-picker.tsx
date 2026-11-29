@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useActionMessage } from "@/components/reading-desk/action-message";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
@@ -45,6 +45,8 @@ export function ThreadPicker({
   // FR-018: a failed rename, pin or create stays here (inline) until the next thread action starts.
   const msg = useActionMessage("chat:thread");
   const error = msg.inline?.text ?? null;
+  // Follow-up `2026-11-23-portal-client-errors` #11: the pressed button is disabled while pending; give its focus back.
+  useRestoreFocus(msg, pending);
   const [stale, setStale] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   // „Zmień nazwę” opens the field and puts the cursor in it, so a keyboard user can type at once.

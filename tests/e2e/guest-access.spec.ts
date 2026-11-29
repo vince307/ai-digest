@@ -57,8 +57,10 @@ test.describe.serial("guest-access", () => {
     await expect(guestPage).toHaveURL(/\/items$/);
     await expect(guestPage.getByRole("heading", { level: 1, name: "Materiały" })).toBeVisible();
     const nav = guestPage.getByRole("navigation", { name: "Główna nawigacja" });
-    await expect(nav.getByRole("link")).toHaveCount(1);
+    // The page's Suspense fallback has the same heading and a shell with no nav links (role null): wait for the guest's
+    // link first, then count every nav link but the brand, so the count never reads the fallback.
     await expect(nav.getByRole("link", { name: "Materiały" })).toBeVisible();
+    await expect(nav.getByRole("link").filter({ hasNotText: "AI Digest" })).toHaveCount(1);
     await guestPage.goto(`/items/${ITEM}`);
     await expect(guestPage.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(guestPage.getByRole("heading", { name: "Rozmowa" })).toHaveCount(0);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { useActionMessage } from "@/components/reading-desk/action-message";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
 import { reportClientError } from "@/lib/client-error";
@@ -33,6 +33,8 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
   const refusal = msg.inline?.text ?? null;
   const [stale, setStale] = useState(false);
   const [pending, startTransition] = useTransition();
+  // Follow-up `2026-11-23-portal-client-errors` #11: the pressed button is disabled while pending; give its focus back.
+  useRestoreFocus(msg, pending);
   const alive = useRef(true);
   const pollReport = useRef(createPollReporter(reportClientError));
 

@@ -52,6 +52,7 @@ export function ActionMessageProvider({ children }: { children: ReactNode }) {
     }),
     [],
   );
+  const reset = useCallback(() => dispatch({ type: "reset" }), []);
   const current = state.current;
   const id = current?.id;
   const ms = current ? expiryOf(current) : null;
@@ -65,7 +66,7 @@ export function ActionMessageProvider({ children }: { children: ReactNode }) {
     <ApiContext.Provider value={api}>
       <StateContext.Provider value={state}>{children}</StateContext.Provider>
       <Suspense fallback={null}>
-        <ResetOnNavigation onReset={() => dispatch({ type: "reset" })} />
+        <ResetOnNavigation onReset={reset} />
       </Suspense>
       <ActionToast text={toastText(state)} />
     </ApiContext.Provider>
