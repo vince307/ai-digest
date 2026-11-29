@@ -558,11 +558,11 @@ None: client state and a server view only; rollback to the previous image is a p
 
 #### Automated
 
-- [ ] 3.1 action-toast.test.ts: one empty toast region „Wynik akcji” inside AppShell for owner and guest
-- [ ] 3.2 Settings unit tests, ui-literals and guard-action scan green
-- [ ] 3.3 settings, usage and action-skew specs green with successes in the toast and refusals card-scoped
-- [ ] 3.4 Deliberate break (ok shown inline, toast never filled) red then restored, meta-check recorded
-- [ ] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 0
+- [x] 3.1 action-toast.test.ts: one empty toast region „Wynik akcji” inside AppShell for owner and guest — 1380061
+- [x] 3.2 Settings unit tests, ui-literals and guard-action scan green — 1380061
+- [x] 3.3 settings, usage and action-skew specs green with successes in the toast and refusals card-scoped — 1380061
+- [x] 3.4 Deliberate break (ok shown inline, toast never filled) red then restored, meta-check recorded — 1380061
+- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 0 — 1380061
 
 #### Manual
 
