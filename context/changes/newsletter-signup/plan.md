@@ -799,10 +799,10 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Automated
 
-- [ ] 4.1 settings-sections, settings-props, settings-imports, role-guard-scan, ui-literals tests green
-- [ ] 4.2 Action rows: guest and visitor refused before the operation, fixed-word journal line
-- [ ] 4.3 Deliberate breaks (requireOwner dropped, address in the result line) red then restored, meta-check recorded
-- [ ] 4.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0
+- [x] 4.1 settings-sections, settings-props, settings-imports, role-guard-scan, ui-literals tests green — a2b6859
+- [x] 4.2 Action rows: guest and visitor refused before the operation, fixed-word journal line — a2b6859
+- [x] 4.3 Deliberate breaks (requireOwner dropped, address in the result line) red then restored, meta-check recorded — a2b6859
+- [x] 4.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0 — a2b6859
 
 #### Manual
 
