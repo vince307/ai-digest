@@ -823,13 +823,13 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Automated
 
-- [x] 6.1 edition.test.ts orphanedEditions: -2.md without rows 1, rows 0, only -5.md 0, no files 0
-- [x] 6.2 run-build-digest, run-send, run-check-sent rows: orphan lines exit 1, legacy and editions weeks unchanged, #9 and #10
-- [x] 6.3 ai-digest-run and run-notify-failure rows: five reasons on both images, reasons= line, wrapper words equal FRIDAY_SENTENCE keys
-- [x] 6.4 Seam sweep greps recorded in handoff §3
-- [x] 6.5 Deliberate breaks (-5.md counted, sentence dropped, edition= tolerance dropped) red then restored, meta-check recorded
-- [x] 6.6 Docker installer test ALL PASSED and shellcheck clean
-- [x] 6.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 6.1 edition.test.ts orphanedEditions: -2.md without rows 1, rows 0, only -5.md 0, no files 0 — 52628f2
+- [x] 6.2 run-build-digest, run-send, run-check-sent rows: orphan lines exit 1, legacy and editions weeks unchanged, #9 and #10 — 52628f2
+- [x] 6.3 ai-digest-run and run-notify-failure rows: five reasons on both images, reasons= line, wrapper words equal FRIDAY_SENTENCE keys — 52628f2
+- [x] 6.4 Seam sweep greps recorded in handoff §3 — 52628f2
+- [x] 6.5 Deliberate breaks (-5.md counted, sentence dropped, edition= tolerance dropped) red then restored, meta-check recorded — 52628f2
+- [x] 6.6 Docker installer test ALL PASSED and shellcheck clean — 52628f2
+- [x] 6.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 52628f2
 
 #### Manual
 
