@@ -816,7 +816,7 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Manual
 
-- [ ] 5.8 [visual] Dashboard „Zużycie” card, plan tiles in store states ok (fresh and stale), none („brak odczytu”), busy („Silnik pracuje”), unavailable („Niedostępne”); both themes, 1280 and 400 px; busy/unavailable reached on a scratch engine root under the scratchpad (an unreadable `plan.db` file, a held write lock), never the maintainer's `data/`; against the accepted `2026-11-22-signal-portal` gate shots
+- [x] 5.8 [visual] Dashboard „Zużycie” card, plan tiles in store states ok (fresh and stale), none („brak odczytu”), busy („Silnik pracuje”), unavailable („Niedostępne”); both themes, 1280 and 400 px; busy/unavailable reached on a scratch engine root under the scratchpad (an unreadable `plan.db` file, a held write lock), never the maintainer's `data/`; against the accepted `2026-11-22-signal-portal` gate shots
 - [ ] 5.9 [reviewer] Post-ship: the first nightly `summarise:` line after the deploy in `ssh ad-ops runs` ends ` plan=<n|record_failed> plan_events=<n> plan_unparsed=<n>`; record the counts
 
 ### Phase 6: Editions — orphaned week, Friday reasons, and the seam sweep

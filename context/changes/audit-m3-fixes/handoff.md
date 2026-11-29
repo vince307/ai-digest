@@ -1,63 +1,42 @@
 # Handoff — `audit-m3-fixes` (slice fix:audit-m3-fixes)
 
-Written by the `/10x-impl-review audit-m3-fixes` step of run `2026-11-29-audit-fixes`. The review is done and returned `MERGE: CLEAR`. The two WARNINGs it found are fixed in `8283674`. `change.md` is now `impl_reviewed`.
-
-The next step is the visual gate of row 5.8 (the plan tiles on the dashboard „Zużycie” card). Do not tick the `[human]` rows or the CI-at-ship and post-ship `[reviewer]` rows before the evidence they name exists.
+Written by the visual-gate step of run `2026-11-29-audit-fixes`. Row 5.8 is captured and verified: `VISUAL: PASS`, no code changed. The slice is `impl_reviewed` and ready for `/10x-archive`. Do not tick the `[human]` rows or the CI-at-ship and post-ship `[reviewer]` rows before the evidence they name exists.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-m3-fixes` (cut from `main` at `a6743ad`) |
-| Commits | p1 `10dd205`, p2 `a886c0f`, p3 `ec885a7`, p4 `bf7cdcb`, p5 `c63f7fc`, p6 `52628f2`, review fixes `8283674`, plus docs commits |
+| Commits | p1 `10dd205`, p2 `a886c0f`, p3 `ec885a7`, p4 `bf7cdcb`, p5 `c63f7fc`, p6 `52628f2`, review fixes `8283674`, docs commits, plus this step's `docs(audit-m3-fixes): bramka wizualna` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `impl_reviewed` |
-| Progress rows remaining | Every automated row is ticked. 6.10 was ticked by this review (`8283674`). Still open: 1.6, 3.5, 4.6, 6.8, 6.9 [reviewer] (CI at ship); 3.6, 4.7, 5.9, 6.11 [reviewer] post-ship; 5.8 [visual]; 1.7, 1.8, 6.12 [human] |
-| Working tree | clean after the handoff commit |
+| Progress rows remaining | 12 (`grep -c '^- \[ \]' plan.md`): 1.6, 3.5, 4.6, 6.8, 6.9 [reviewer] (CI at ship); 3.6, 4.7, 5.9, 6.11 [reviewer] post-ship; 1.7, 1.8, 6.12 [human]. 5.8 [visual] ticked by this step |
+| Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/audit-m3-fixes/reviews/impl-review.md` | The review report: verdict APPROVED, `MERGE: CLEAR`. It holds the suites with arithmetic, the breaks, the rollback proof and a table of audit findings to tests. Findings: F1 and F2 fixed; F3, F4 and F6–F8 accepted; F5 deferred |
-| `deploy/systemd/ai-digest-run.sh` `friday_alerts` | F1: `edition-orphaned` is recorded once even when both build and send print the orphan suffix |
-| `deploy/systemd/ai-digest-run.test.ts` | New row "an orphaned week named by both the build and the send line is one edition-orphaned reason (impl review F1)" |
-| `AGENTS.md`, `deploy/README.md` § 16, `src/core/portal/login.ts` `sessionRole` doc | F2 seam fixes. Newsletter grammar gains `busy` and `stage=`. The full newsletter `faults=` list, the readiness line order and the `cmd_runs` word list are corrected, and the `withReadPass` head scope is stated |
-| `context/changes/audit-m3-fixes/follow-ups/review-fixes.md` | Adds F5 (one `AUTH_ERRORS` set), with its `Trigger:` |
-| `context/changes/audit-m3-fixes/plan.md` | Row 6.10 ticked |
+| `context/changes/audit-m3-fixes/screenshots/*.png` | 21 frames: `none-`, `fresh-`, `stale-`, `busy-`, `unavailable-` × `1280-{dark,light}`, `400-{dark,light}`, plus `fresh-400-dark-top` |
+| `context/changes/audit-m3-fixes/screenshots/README.md` | method, scratch root, how each state was reached (table state · 1280 · 400 · how) |
+| `context/changes/audit-m3-fixes/reviews/visual-review.md` | the review: DOM attributes per state, hand-checked numbers, comparison, observations, `VISUAL: PASS` line |
+| `context/changes/audit-m3-fixes/plan.md` | row 5.8 ticked |
 
 ## 3. Verification
 
-The baseline is `a6743ad`: 242 files and 4670 tests, e2e 137.
-- **Vitest:** 243 files / 4837 at `a964971`, which is +1 file and +167 tests; 243 / 4838 at `8283674`, one more test for F1.
-- **Other gate commands:** lint, `format:check`, typegen with tsc, `pnpm build` and `smoke 3100` all OK, both before and after the fix.
-- **Full E2E:** `137 passed (2.4m)` at `a964971`, with no retry. `team-summary-share.spec.ts:39` passed first time. The suite was not re-run after `8283674` because that commit touched no page or route (a shell guard, docs and a comment only).
-- **shellcheck v0.11.0:** clean.
-- **Installer container test:** `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer`, `ALL PASSED`, and `ALL PASSED` again after the fix.
-- **Ports:** 3100, 3102 and 3103 free at the end.
-
-Breaks I re-ran (each red, then restored):
-1. `onFault` removed (p1/p2).
-2. A scratch `foo_db=error` emitter added (p3/p4, the scan goes red).
-3. `BAD_STOP_REASONS` dropped (p5/p6: 8 failures in the chat, preview and share tests).
-4. `orphanedEditions` stubbed to 0 (TDD RED of p6: 5 failures).
-5. The F1 test before its fix (`expected 'edition-orphaned,edition-orphaned' to be 'edition-orphaned'`).
-
-Rollback and deploy order were proven from the code, in both directions; details are in the report. The old `portal_ready` default arm is nested and cannot swallow the new keys. The previous image gives `unknown`: quiet, no stamp. H-145, H-177 and H-090 hold, and no address appears in any line.
-
-Nothing ran against a real external source. There was no live Claude call, and `data/` was never touched.
-
-ADAPT accepted by the review:
-- The plan said a busy guest-store fault keeps its owner word. Now every guest-store fault logs `guests_db=error op=<w>`. The count is unchanged and the handle is dropped only on a non-busy fault (F3).
-- The plan offered `{result, reason}` as an example. The reasons travel through the `onReason` callback instead (F8).
+- Build: `pnpm build` at `893f7a4` OK; served by `scripts/portal-local.sh serve 3101` with the E2E env of `playwright.config.ts` (chat fake, SMTP sink 3103), engine root `…/scratchpad/vgam3/root` seeded by `tests/e2e/support/engine-seed.ts` (never `data/`).
+- Capture: Claude-in-Chrome, own tab; same-origin iframe at 1280 / 400; theme via `localStorage` `ai-digest-theme`. On every load the tile wrappers read as expected: none `unknown:none`; fresh `fresh:ok` ×2; stale `five_hour:stale:ok` + `seven_day:fresh:ok`; busy `unknown:busy` ×2 „Silnik pracuje”; unavailable `unknown:unavailable` ×2 „Niedostępne”. `scrollWidth` = frame width on every frame.
+- Hand-check: stored `five_hour` 0.42, reset 22:14:48Z, observed 21:14:48.912Z → 42 %, „reset 23:14” (UTC+1); age at 21:45:23.37Z = 1 834 458 ms > 1 800 000 → stale, „30 min”; `seven_day` 0.17, reset 2026-12-02 21:14:48Z → 17 %, „śr 22:14”, still fresh (6 h bound). All match.
+- Journal: `portal: plan_db=busy | SQLITE_BUSY` once across seven loads with the lock held; `portal: plan_db=unavailable | SQLITE_NOTADB` once; after releasing the lock the next load read `fresh:ok` (busy is not cached).
+- Lint, typecheck, Vitest, smoke and E2E not re-run: this step changed no code (docs and screenshots only); the last observed gate is in `reviews/impl-review.md` (inherited, unverified here).
+- Cleanup: tab closed; 3101 and 3103 servers stopped; lock holder stopped (its transaction wrote nothing and rolled back); 3100, 3101, 3102, 3103 free at the end.
 
 ## 4. Next command
 
-`visual gate (orchestrator)`
+`/10x-archive audit-m3-fixes`
 
 ## 5. Open
 
-- `[visual]` 5.8: the „Zużycie” plan tiles in the store states ok (fresh and stale), none, busy and unavailable. Both themes, at 1280 and 400 px. Use a scratch engine root under the scratchpad, never `data/`.
 - `[reviewer] (CI at ship)` rows. Expected lines:
   - **1.6, 3.5, 6.9:** `ops-check` shows `^ALL PASSED$`, `^PASS: systemd units installed and verified$` and `^PASS: timers not enabled by the installer$`.
   - **4.6:** `gate` shows `Test Files  243 passed (243)`, with 4838 tests in all (ci-local may show some as skipped).
@@ -65,15 +44,14 @@ ADAPT accepted by the review:
 - `[reviewer]` post-ship rows 3.6, 4.7, 5.9, 6.11 (`ssh ad-ops status` / `ssh ad-ops runs` reads named in the plan).
 - `[human]` 1.7 (threshold 1 for `door_failed=`), 1.8 (SMTP classification), 6.12 (the five `FRIDAY_SENTENCE` proposals, DESIGN-GAP).
 - F5 follow-up: one `AUTH_ERRORS` set (`follow-ups/review-fixes.md`).
-- `plan_events` counts only events that reached `onPlan`. This is informational (F6).
+- `plan_events` counts only events that reached `onPlan`. Informational (F6).
+- Seen in the gate, out of scope (plan out-of-scope table, `2026-11-28-plan-usage-meter` #11): the „Dziś” tile of `src/app/dashboard/usage-card.tsx` `UsageCard` breaks „1 200 / 1 000 000” over two lines at 1280.
+- The busy/unavailable tile copy reuses `PLACEHOLDER` of `usage-card.tsx`; it remains under DESIGN-GAP 18 (owner acceptance tracked by plan-usage-meter, not this change).
 
 ## 6. Autonomous decisions
 
-- **Review triage was done without a human.**
-  - The two WARNINGs were fixed in one `fix(audit-m3-fixes): poprawki z przeglądu implementacji` commit, because each was cheap.
-  - F5 went to the follow-ups file with a trigger.
-  - The observations were accepted with a reason in the report.
-  - The skill's "how to proceed" question means stop after this step.
-- **F1 fix:** a `",$RUN_REASONS,"` guard in `friday_alerts`. I rejected a dedup inside `check_fail`, because that would change every mode's reason list. I also rejected running the orphan grep on one step only, because a build exit 2 skips the send and a send-only run still needs the reason. This would change if a second reason needs the same dedup; then `check_fail` should dedup globally.
-- **F3 kept as is:** the new store word is the purpose of OB-360, and the count and reply are unchanged. This would change if the owner wants busy guest faults out of `faults=`; that is the same treatment as the owner words before, so it is not a regression.
-- **E2E not re-run after `8283674`:** that commit has no rendered or route change. CI at ship (row 6.8) runs the full suite on the final sha.
+- **Busy reached with an exclusive-locking-mode transaction, not a plain write lock.** In WAL mode `BEGIN IMMEDIATE` never blocks a reader, and the first try at an exclusive lock failed (`database is locked`) while the portal held its handles. Chosen: stop the portal, take `PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE` in a Python `sqlite3` holder (no write), restart the portal. Rejected: corrupting the WAL or editing rows by hand (writes to the DB). Would change if the store gains a busy path a WAL writer can trigger; then hold a real write.
+- **Stale reached by waiting 30 minutes, not by back-dating the row.** The profile says states come through the product, never by writing to the DB. The fake chat's 5 h reset (+1 h) left a 30-minute stale window, captured at 21:45:23Z. Would change if a clock seam existed for the portal.
+- **Unavailable by replacing `plan.db` with a non-SQLite file and restarting the portal** (as the newsletter gate did), the original files kept aside in the scratch root. Rejected: `chmod 000` (the running process keeps its cached handle). Would change if the reader dropped its handle on a changed inode.
+- **Compared against the accepted `2026-11-28-plan-usage-meter` frames** besides the `2026-11-22-signal-portal` card pattern, as the step prompt asks; the board has no usage card (DESIGN-GAP 18).
+- **No gate re-run**: no code changed in this step. Would change if a discrepancy had needed a fix.
