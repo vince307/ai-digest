@@ -812,13 +812,13 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Automated
 
-- [ ] 5.1 run-backup.test.ts: flag + files, no flag matches the frozen old regexes, absent, too_new skip per optional file
-- [ ] 5.2 ai-digest-run.test.ts: daily step list with newsletter-prune, advisory reason and stamp, equal advisory lists, people enabled/disabled/invalid, regexes
-- [ ] 5.3 ai-digest-pull.test.ts, ad-ops.test.ts, journal-seam.test.ts rows
-- [ ] 5.4 Docker installer test ALL PASSED and shellcheck clean
-- [ ] 5.5 Seam sweep greps recorded in handoff §3
-- [ ] 5.6 Deliberate breaks (flag without the enable file, newsletter missing from the pull regex, newsletter-prune missing from ADVISORY_REASONS) red then restored, meta-check recorded
-- [ ] 5.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 5.1 run-backup.test.ts: flag + files, no flag matches the frozen old regexes, absent, too_new skip per optional file — 8a3eca9
+- [x] 5.2 ai-digest-run.test.ts: daily step list with newsletter-prune, advisory reason and stamp, equal advisory lists, people enabled/disabled/invalid, regexes — 8a3eca9
+- [x] 5.3 ai-digest-pull.test.ts, ad-ops.test.ts, journal-seam.test.ts rows — 8a3eca9
+- [x] 5.4 Docker installer test ALL PASSED and shellcheck clean — 8a3eca9
+- [x] 5.5 Seam sweep greps recorded in handoff §3 — 8a3eca9
+- [x] 5.6 Deliberate breaks (flag without the enable file, newsletter missing from the pull regex, newsletter-prune missing from ADVISORY_REASONS) red then restored, meta-check recorded — 8a3eca9
+- [x] 5.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 8a3eca9
 
 #### Manual
 
