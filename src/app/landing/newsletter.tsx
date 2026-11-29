@@ -1,5 +1,8 @@
 // The beta contact is the owner-approved public address (decision 2026-11-22), the one exception to „no addresses in
-// the repo”. The newsletter block is shown but disabled: no <form>, no named field, no handler, no storage (backend = a later slice).
+// the repo”. The newsletter form is the one client leaf (newsletter-form.tsx): a POST to the public sign-up route, the
+// address never in a URL, nothing stored in the browser.
+import { NewsletterForm } from "./newsletter-form";
+
 const BETA_HREF = "mailto:hello@ariom.cloud?subject=Chc%C4%99%20przetestowa%C4%87%20AI%20Digest";
 
 export function Newsletter() {
@@ -18,25 +21,7 @@ export function Newsletter() {
             Konkretne materiały. Praktyczne wnioski.
           </p>
         </div>
-        <div className="newsletter-form">
-          <fieldset disabled>
-            <label htmlFor="newsletter-email">Twój adres e-mail</label>
-            <div className="email-row">
-              <input id="newsletter-email" type="email" autoComplete="email" placeholder="ty@example.com" />
-              <button className="button primary" type="button">
-                Zapisz mnie <span aria-hidden="true">↗</span>
-              </button>
-            </div>
-            <label className="consent">
-              <input type="checkbox" />
-              <span>Chcę otrzymywać newsletter AI Digest na podany adres.</span>
-            </label>
-          </fieldset>
-          {/* DESIGN-GAP: owner decision 2026-11-22 (form disabled); the wording of this note is ours, awaiting acceptance. */}
-          <p className="form-note">
-            Wkrótce — zapisy na newsletter jeszcze nie działają. Formularz niczego nie wysyła ani nie zapisuje.
-          </p>
-        </div>
+        <NewsletterForm />
       </div>
       <div className="beta-contact">
         <div>

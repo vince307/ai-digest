@@ -1,5 +1,5 @@
 // Risk: signal-landing — the logged-out landing is a fixed dark page (whatever theme a visitor stored), its preview tabs
-// are keyboard-operable, the newsletter form is shown disabled and sends nothing, the only public contact is the
+// are keyboard-operable, the newsletter form is live (posts JSON to the sign-up route, consent required, honeypot hidden), the only public contact is the
 // owner-approved mailto, the skip link works, and the page neither overflows on a phone nor ignores reduced motion.
 // Modelled on portal-landing.anon.spec.ts; role-based locators, state waits only, project `anon` (no session),
 // read-only: nothing is written, so there is nothing to clean up.
@@ -63,23 +63,50 @@ test("signal-landing: the preview tabs follow the keyboard contract and keep one
   await expect(tabs.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
 });
 
-test("signal-landing: the newsletter form is disabled, says wkrótce and sends nothing", async ({ page }) => {
+test("signal-landing: the newsletter form is live, needs the consent, hides the honeypot and keeps the address out of the URL", async ({
+  page,
+}) => {
+  await page.route("**/api/newsletter/subscribe", (route) => route.fulfill({ status: 202, body: "{}" }));
   await openLanding(page);
-  const requests: string[] = [];
-  page.on("request", (request) => requests.push(request.url()));
-  await expect(page.getByLabel("Twój adres e-mail")).toBeDisabled();
-  await expect(page.getByRole("checkbox")).toBeDisabled();
+  const email = page.getByLabel("Twój adres e-mail");
   const submit = page.getByRole("button", { name: /Zapisz mnie/ });
-  await expect(submit).toBeDisabled();
-  await expect(page.getByText(/Wkrótce — zapisy na newsletter/)).toBeVisible();
+  await expect(email).toBeEnabled();
+  await expect(submit).toBeEnabled();
+  await expect(page.getByText(/Wkrótce — zapisy/)).toHaveCount(0);
+  // The honeypot is off screen and out of the tab order.
+  const honeypot = page.locator('input[name="website"]');
+  await expect(honeypot).toHaveAttribute("tabindex", "-1");
+  const box = await honeypot.boundingBox();
+  expect(box === null || box.x < -1000).toBe(true);
 
-  // Let the page's own asset requests finish first, so only what the clicks cause is counted.
-  await page.waitForLoadState("networkidle");
-  requests.length = 0;
-  await submit.click({ force: true });
-  await page.getByLabel("Twój adres e-mail").click({ force: true });
-  expect(requests).toEqual([]);
+  const bodies: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/newsletter/subscribe")) bodies.push(r.postData() ?? "");
+  });
+  await email.fill("ktos@example.com");
+  await submit.click(); // the consent is required: the browser stops the submit
+  expect(bodies).toEqual([]);
+  await page.getByRole("checkbox").check();
+  await submit.click();
+  await expect(page.getByRole("status").filter({ hasText: "Zgłoszenie przyjęte" })).toBeVisible();
+  expect(bodies).toHaveLength(1);
+  expect(JSON.parse(bodies[0]!)).toEqual({ email: "ktos@example.com", consent: true, website: "" });
   await expect(page).toHaveURL(/\/$/);
+  expect(page.url()).not.toContain("ktos");
+});
+
+test("signal-landing: a routed 500 from the sign-up shows the kit error line and the landing stays up", async ({
+  page,
+}) => {
+  await page.route("**/api/newsletter/subscribe", (route) => route.fulfill({ status: 500, body: "" }));
+  await openLanding(page);
+  await page.getByLabel("Twój adres e-mail").fill("ktos@example.com");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: /Zapisz mnie/ }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Nie udało się wysłać zgłoszenia. Spróbuj ponownie za chwilę." }),
+  ).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: H1 })).toBeVisible();
 });
 
 test("signal-landing: the beta contact is the approved mailto and Zaloguj is the only login link", async ({ page }) => {
