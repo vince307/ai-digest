@@ -47,7 +47,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 | S-03 | guest-chat-pool        | gość rozmawia o materiale w swojej puli i wysyła podsumowanie tylko do siebie        | S-01, S-02, tydzień odczytów planu z samym właścicielem | US-02, FR-022, FR-024 | proposed |
 | S-04 | portal-feedback-overview | widzieć na „Przeglądzie” tylko źródła z problemem; komunikat po akcji znika po ~5 s | —             | FR-017, FR-018                 | done     |
 | S-05 | item-chat-below        | rozmawiać pod materiałem na całą szerokość, ze śledzeniem odpowiedzi                 | —             | FR-019                         | done     |
-| S-06 | two-weekly-editions    | dostawać digest we wtorek i w piątek, z alarmem dla każdego wydania                  | —             | FR-020, FR-014, FR-016, FR-015 | ready    |
+| S-06 | two-weekly-editions    | dostawać digest we wtorek i w piątek, z alarmem dla każdego wydania                  | —             | FR-020, FR-014, FR-016, FR-015 | planning |
 | S-07 | newsletter-signup      | zapisać się na stronie startowej z potwierdzeniem i wypisać jednym linkiem          | —             | US-03, FR-025, FR-028          | ready    |
 | S-08 | newsletter-delivery    | jako subskrybent dostawać oba wydania, osobnym torem po mailu właściciela            | S-06, S-07    | US-03, FR-025                  | proposed |
 | S-09 | tester-request-form    | wysłać ze strony startowej zgłoszenie „chcę testować” na adres właściciela          | S-07          | FR-026, FR-027                 | proposed |
@@ -154,7 +154,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Unknowns:**
   - Tożsamość wydania, temat maila i co zawiera wtorkowe wydanie po weekendzie (PRD v4 Open Questions 3) — Owner: właściciel + plan. Block: no.
 - **Risk:** największa zmiana silnika: dziś kluczem digestu jest tydzień; zmiana zapisu danych musi być czytelna dla poprzedniej wersji przy wycofaniu.
-- **Status:** ready
+- **Status:** planning
 
 ### S-07: Zapis na digest
 

@@ -1,7 +1,7 @@
 ---
 change_id: two-weekly-editions
 title: Dwa wydania digestu w tygodniu (wtorek i piątek), z alarmem dla każdego
-status: preparing
+status: planned
 created: 2026-11-29
 updated: 2026-11-29
 archived_at: null
@@ -187,3 +187,12 @@ and say what `prod-verify.sh` reads meanwhile. A rollback after migration leaves
    Would change: research finding C's cross-file invariant unsafe, or the owner accepting the 0002–0008 precedent.
 6. **M-1 „Trigger: S-06” lines treated as not this slice** (M-1 S-06 = `digest-email-delivery`); only their
    „next edit of …” conditions count. Would change: nothing.
+
+## DESIGN-GAP (plan, 2026-11-29)
+
+No edition concept in `designs/signal/`. Proposed copy, each with a `// DESIGN-GAP:` comment in code and accepted by
+the owner in plan row 4.13: mail subject `AI Digest W49 · wtorek — <n> warto obejrzeć` / `· piątek`
+(`src/core/mail/compose.ts`), edition header `# AI Digest — tydzień 2026-W49 · wtorek (<zakres>)`
+(`src/core/digest/render.ts`), „Ostatni digest” `W49 · wt` / `W49 · pt`, „Następny digest” detail
+`wtorek 06:00 · pobieranie codziennie o 05:00`, runs row „Wtorkowy”, `BUILD_HELPER` „Budowanie zapisuje bieżące
+wydanie digestu. Wysyłka wymaga osobnej akcji.” (`src/app/dashboard/`).
