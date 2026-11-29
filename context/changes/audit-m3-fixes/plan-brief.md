@@ -35,8 +35,8 @@ error; an orphaned Tuesday edition and every alarming Friday exit carry a named 
 | `plan_unparsed` | Informational only | No owner action; no new sentence | Research |
 | Chat truncation | `error` with fixed `cause=`, shipped generic copy | No new UI copy | Research |
 | Orphaned edition | `-2.md` file without rows → `by=week orphaned=<n>`, exit 1, current image only | H-145: no rollback alarm | Research |
-| Friday reasons | Five new reasons + DESIGN-GAP sentences + equality test | Every alarming exit named | Research / Plan |
-| Phase count | Five (research six): door ERE words ride with the door, plan+chat merge | Same files, each phase vertical | Plan |
+| Friday reasons | Five new reasons + DESIGN-GAP sentences + equality test | Every editions-era alarming exit named (older ones stay OB-337) | Research / Plan |
+| Phase count | Six: door ERE words ride with the door, plan+chat merge, store words split portal/parsers (plan review) | Same files, each phase vertical, each sized for one agent | Plan / Plan review |
 
 ## Scope
 
@@ -57,13 +57,14 @@ the plan's table shows every image/wrapper combination stays parseable.
 | Phase | What it delivers | Key risk |
 | --- | --- | --- |
 | 1. Newsletter door (tdd, e2e yes) | fault callback, busy/no_store/no_root, SMTP stages, `door_failed=` | page states must not change (E2E) |
-| 2. Store words (tdd, e2e yes) | 4 readiness lines + F7, store heads, guest identity, lost stamps, parsers | renamed fault lines left uncounted |
-| 3. Fault list + scan (tdd, e2e no) | ERE completion, `journal-emitters-scan.test.ts` | scan too loose to catch a real emitter |
-| 4. Agent adapters (tdd, e2e yes) | plan counters + tiles, chat/share/preview end of turn | SDK shape of a truncated turn unproven |
-| 5. Editions + seam sweep (tdd, e2e no) | orphan check, five Friday reasons, #9/#10, docs | grep tolerance for ` edition=` tags |
+| 2. Store words, portal (tdd, e2e yes) | 4 readiness lines + F7, store heads, guest identity, ERE heads | renamed fault lines left uncounted |
+| 3. Store words, parsers (tdd, e2e no) | `ad-ops-root`/wrapper/`prod-verify` keys, new check line, lost stamps | an arm default swallowing a new key |
+| 4. Fault list + scan (tdd, e2e no) | ERE completion, `journal-emitters-scan.test.ts` | scan too loose to catch a real emitter |
+| 5. Agent adapters (tdd, e2e yes) | plan counters + tiles, chat/share/preview end of turn, two auth words | SDK shape of a truncated turn unproven |
+| 6. Editions + seam sweep (tdd, e2e no) | orphan check, five Friday reasons, #9/#10, docs | grep tolerance for ` edition=` tags |
 
 **Prerequisites:** branch `feat/audit-m3-fixes` at `a6743ad` + docs; no owner action before implement.
-**Estimated effort:** five implement sessions plus review and ship.
+**Estimated effort:** six implement sessions plus review and ship.
 
 ## Open Risks & Assumptions
 

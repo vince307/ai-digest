@@ -12,7 +12,7 @@ alarm ERE, a readiness line, a wrapper reason, a check stamp or a branch in a pu
 Inputs: `change.md` (scope table, owner constraints H-090, H-145, H-177, H-208/H-209, H-065), `research.md`
 (directions, word/parser/rollback table § 7), the step prompt. Lesson (`lessons.md`, branch
 `docs/human-decisions-2026-11-29`, PR #142): „accept a retry-only pass only for a known flaky with an open issue” —
-binds every gate row that reads a test run (phases 1, 2, 4 full E2E and every `(CI at ship)` row).
+binds every gate row that reads a test run (phases 1, 2, 5 full E2E and every `(CI at ship)` row).
 
 ## Current State Analysis
 
@@ -55,10 +55,12 @@ binds every gate row that reads a test run (phases 1, 2, 4 full E2E and every `(
   counted (`plan_events=`/`plan_unparsed=` nightly, `plan_db=unparsed` in the portal).
 - A truncated, refused or empty chat/share/preview answer ends as `error` with a fixed `cause=`, never `complete`.
 - A week whose Tuesday edition file exists but whose edition rows are gone prints `by=week orphaned=<n>` and exits 1;
-  every Friday/Tuesday exit that alarms names its reason, and each reason has a (proposed) Polish sentence.
+  the editions exits of OB-377 and a build exit ≥ 2 name their reason, and every Friday reason has a (proposed) Polish
+  sentence. The older unnamed Friday exits (SMTP `failed … marker=`, `skipped: cannot compose`, `sent but not recorded`,
+  `not tried`, mail configuration, `missed`, lock-busy) stay OB-337, out of scope.
 
-Verify: the local gate per phase (contract § Verification), full E2E in phases 1, 2, 4, the installer container test
-and shellcheck in phases 1, 2, 3, 5, and the `[reviewer] (CI at ship)` and post-ship `[reviewer]` rows.
+Verify: the local gate per phase (contract § Verification), full E2E in phases 1, 2, 5, the installer container test
+in phases 1, 3, 4, 6 and shellcheck in every phase that edits a shell file (1, 2, 3, 4, 6), and the `[reviewer] (CI at ship)` and post-ship `[reviewer]` rows.
 
 ### Key Discoveries:
 
@@ -93,6 +95,7 @@ and shellcheck in phases 1, 2, 3, 5, and the `[reviewer] (CI at ship)` and post-
 - `newsletter_signup=rejected`, `test_mail=uncertain`, `share_send=uncertain`, `login_link result=failed` and every
   `=busy` stay states (reasons in the scan list).
 - No advisory reason for `plan_unparsed` (informational only).
+- OB-337 (Friday exits older than editions without a reason) beyond the five reasons of phase 6.
 - Out of scope medium/low findings on other lines (OB-380, OB-379, OB-337, OB-356, OB-362–OB-365, OB-384–OB-386, the
   rest of OB-388, the `after()` `.catch` of OB-290, OB-74's general `unknown`-cause rework, OB-67, OB-46, the
   chat-share deferred table); F9 of portal-error-counting (`log.ts` is not edited).
@@ -100,10 +103,11 @@ and shellcheck in phases 1, 2, 3, 5, and the `[reviewer] (CI at ship)` and post-
 
 ## Implementation Approach
 
-Five vertical phases, each green alone, each changing a word together with every parser and seam row that reads it
+Six vertical phases, each green alone, each changing a word together with every parser and seam row that reads it
 (agent contract). Order: the critical door first (end to end, including its alarm field); then the store identity
-words (readiness, guests, `withReadPass`) because they change which head a fault line carries and must add those
-heads to the ERE in the same phase; then the general fault-list completion and the emitter scan that locks every
+words in the portal (readiness, guests, `withReadPass`) because they change which head a fault line carries and must
+add those heads to the ERE in the same phase; then the parsers that read the four new readiness lines (status keys,
+check alarms, lost-store stamps, `prod-verify.sh`; split from the portal half in plan review for size); then the general fault-list completion and the emitter scan that locks every
 earlier word; then the agent adapters (plan counters and tiles, chat end — both edit `chat/agent.ts` and
 `preview-agent.ts`); last the editions engine and Friday reasons, with the seam sweep.
 
@@ -114,7 +118,7 @@ Deploy order at ship: `scripts/prod-deploy-local.sh deploy <sha>` (image), then 
 |---|---|---|
 | new image + old wrapper / old `ad-ops-root` (between the two halves) | new readiness lines ignored (unknown lines); `newsletter_*=busy`, `plan_db=unparsed`, `guests_db=error` not counted (a short uncounted window for guest faults, accepted); `failed stage=…` counted by the old `newsletter_signup=failed( |$)`; `by=week orphaned=` exits 1 → old Friday `alert=yes` without a name; `cmd_runs` drops `guests_db=`/`editions_db=` until reinstall | yes: no old parser reads a changed prefix; `prod-verify.sh` of the deploy half finds no new keys → missing-key notice, exit 0 |
 | new image + new wrapper (after reinstall) | every word counted/named as planned | yes |
-| previous image + new wrapper (rollback) | readiness lacks the four lines → keys `unknown` → quiet, no stamp alarm; the previous image's `plan_db=error`, `guest_admin … failed`, `source_* failed`, `login_link send failed` are now counted (correct); its busy-folded `newsletter_unsubscribe=failed` counts into `door_failed=` (the visitor did see the error page: correct); Friday reasons match lines the previous image prints too (`not built`, `uncertain:`, `error:`); `orphaned=` never printed (H-145) | yes |
+| previous image (`a6743ad`, has editions) + new wrapper (rollback) | readiness lacks the four lines → keys `unknown` → quiet, no stamp alarm; the previous image's `plan_db=error`, `guest_admin … failed`, `source_* failed`, `login_link send failed` are now counted (correct); its busy-folded `newsletter_unsubscribe=failed` counts into `door_failed=` (the visitor did see the error page: correct); Friday reasons match lines the previous image prints too (`not built`, `uncertain:`, `error:`); `orphaned=` never printed (H-145) | yes |
 | old notify-failure + new reasons | unknown tokens dropped, generic intro | yes |
 
 ## Critical Implementation Details
@@ -123,8 +127,8 @@ Deploy order at ship: `scripts/prod-deploy-local.sh deploy <sha>` (image), then 
   etc. for `guests_db=error`; `withReadPass` moves `engine_db=error` to the store's own head) adds the new head to both
   ERE copies and the seam `FAULTS` in that phase, or the change opens an uncounted window inside the branch.
 - **Daily line shape.** `door_failed=<n>` is appended as the thirteenth and last field of `run: mode=daily
-  portal_errors=…`; nothing parses past `dropped=` today, `ad-ops-root` `cmd_runs` prints `run:` lines whole, and the
-  `unknown` branch prints the field as `unknown` like the others.
+  portal_errors=…`; nothing parses past `dropped=` today, `ad-ops-root` `cmd_runs` prints `run:` lines whole (cut at 330
+  characters; the line stays far below), and the `unknown` branch keeps its one-field line unchanged.
 - **Privacy.** No line gains an address, an SMTP reply text or a token: tails are ` | Name CODE` only
   (`describeDbError`/`describeOne`), stages and causes are fixed words.
 
@@ -185,8 +189,11 @@ yes** (fault ERE, daily field). Lesson applied: the full-E2E row accepts no retr
   to/enter `FAULTS`; `newsletter_db=busy`, `newsletter_<kind>=busy`, `newsletter_<kind>=unknown reason=no_store`,
   `newsletter_signup=rejected smtp=550` in `STATE`.
 - New ERE `doorFailed` `^portal: newsletter_unsubscribe=failed( |$)` (fixture + wrapper copy), constant
-  `PORTAL_DOOR_FAILED_MAX=1`, field ` door_failed=<n>` appended last to the daily line (and `unknown` on a failed read),
+  `PORTAL_DOOR_FAILED_MAX=1`, field ` door_failed=<n>` appended last to the daily line; the failed-read line stays
+  exactly `run: mode=daily portal_errors=unknown` (it carries no fields today and its tests assert it whole); the
   threshold adds the existing advisory `portal-errors` (no new reason, no new sentence).
+- Closes the newsletter-signup follow-up „a failure that logs only the `failed` word would not be counted” (archive
+  `2026-11-29-newsletter-signup`), through this change's `follow-ups/review-fixes.md` in phase 6.
 
 ### Success Criteria:
 
@@ -199,8 +206,8 @@ yes** (fault ERE, daily field). Lesson applied: the full-E2E row accepts no retr
   `onMailFrom` option in `src/core/guests/test-support.ts`), `DATA`, `EAUTH`, connection refused → `failed stage=… |
   Name CODE`, at `RCPT TO` 550 → `rejected`; the address-leak row still finds no address in any captured line.
 - `journal-seam.test.ts` rows above green; `ai-digest-run.test.ts`: the daily line ends ` door_failed=<n>`, one
-  `newsletter_unsubscribe=failed` → `portal-errors` advisory with every other count 0, `unknown` read prints
-  `door_failed=unknown`, the verbatim-ERE check covers `doorFailed`.
+  `newsletter_unsubscribe=failed` → `portal-errors` advisory with every other count 0, an `unknown` read
+  still prints exactly `run: mode=daily portal_errors=unknown`, the verbatim-ERE check covers `doorFailed`.
 - `tests/e2e/newsletter-door.anon.spec.ts` and `newsletter.anon.spec.ts` unchanged and green (`?state=done`/`invalid`
   on the seed's storeless root).
 - Deliberate breaks, each red then restored, meta-check in handoff §3: drop the `onFault` call in `withWriter`; label a
@@ -219,17 +226,19 @@ yes** (fault ERE, daily field). Lesson applied: the full-E2E row accepts no retr
 
 ---
 
-## Phase 2: Store words — readiness lines, guest store identity, lost-store stamps
+## Phase 2: Store words in the portal — readiness lines, read-pass heads, guest store identity
 
 Driver: tdd
-Driver why: the four readiness lines, the store word of `withReadPass`, the guest-store words and the check stamps are absent and readiness/login/wrapper rows can fail first.
+Driver why: the four readiness lines, the store word of `withReadPass` and the guest-store words are absent and readiness/read-pass/login rows can fail first.
 Full e2e in phase gate: yes
 
 ### Overview
 
-OB-347 + F7, OB-352 (narrow), OB-359, OB-360, follow-up two-weekly-editions #6. **Engine image affected: yes**.
-**`deploy/` affected: yes** (`ad-ops-root`, wrapper check, `prod-verify.sh`, fixtures, ERE heads). Touches
-`/api/health/ready` and the login flow. Lesson applied: full-E2E row.
+OB-347 + F7 (portal half), OB-352 (narrow), OB-360, follow-up two-weekly-editions #6. **Engine image affected: yes**.
+**`deploy/` affected: yes, only the `fault` ERE heads** (both copies) and the seam, per the same-phase ERE rule. Touches
+`/api/health/ready` and the login flow. Old parsers ignore the new readiness lines (`portal_ready` in the wrapper and in
+`ad-ops-root` match only known prefixes; checked in plan review), so this phase is green before phase 3 teaches them.
+Lesson applied: full-E2E row.
 
 ### Changes Required:
 
@@ -242,54 +251,40 @@ OB-347 + F7, OB-352 (narrow), OB-359, OB-360, follow-up two-weekly-editions #6. 
 **Contract**: `optionalStoreLines` gains `plan_db=`, `guests_db=`, `newsletter_db=`, `editions_db=` (`absent | ok
 version=<v>/<t> | <word>`), after `settings_db=`, never part of `ready=`; `editions.db` path through
 `engineRoot(env)` → `editionsDbPath(root)`. F7: the injected-probe branch compares the version with the track length
-and answers `DB_TOO_NEW`/`DB_TOO_OLD` like `versionFailure`.
+and answers `DB_TOO_NEW`/`DB_TOO_OLD` like `versionFailure`. The body stays well under the parsers' `head -c 4000`.
 
 #### 2. Read pass store word
 
-**File**: `src/core/db/read-only.ts` `withReadPass` (or its owner module), `src/core/db/{plan,guests,newsletter,editions}.ts`
-`with*Read`, tests
+**File**: `src/core/db/read-only.ts` `withReadPass`, `src/core/db/{plan,guests,newsletter,editions}.ts` `with*Read`, tests
 
 **Intent**: an unclassified read fault names its store.
 
-**Contract**: `withReadPass` takes the store's head (default `engine_db`, every existing caller unchanged); the four
-`with*Read` pass `plan_db`, `guests_db`, `newsletter_db`, `editions_db`, so the line is `<store>_db=error | Name CODE`.
+**Contract**: `withReadPass` takes the store's head in its `deps` (default `engine_db`, every existing caller unchanged);
+the four `with*Read` pass `plan_db`, `guests_db`, `newsletter_db`, `editions_db`, so the line is `<store>_db=error | Name
+CODE`.
 
 #### 3. Guest store identity
 
-**File**: `src/core/portal/login.ts`, `login.test.ts`
+**File**: `src/core/portal/login.ts`, `login.test.ts`, `src/core/db/guests.ts` (a per-path handle drop beside
+`closeGuestsDbs`)
 
 **Intent**: a guest-store fault is a guest-store line and never closes the owner's handle.
 
 **Contract**: in `sessionRole` (guest branch), `confirmLoginLink` (guest store), `requestLinkForAddress` (guest path)
 and `endGuestSession`, a non-busy guest-store fault logs `guests_db=error op=<session|confirm|link|logout> | Name CODE`
 instead of the owner words, and a new `guestsFailed(e)` releases the cached guests handle (never `closePortalHandle`);
-busy keeps its current word. Owner-path words and every reply unchanged (H-090).
+busy keeps its current word. `confirmLoginLink` today runs the owner consume and the guest consume in one `try`: split
+it so an owner-store fault keeps `login_confirm db error` + `failed(e)` and only a guest-store fault takes the new word.
+Owner-path words and every reply unchanged (H-090).
 
-#### 4. Parsers
+#### 4. Fault ERE heads (same-phase rule)
 
-**File**: `deploy/ops/ad-ops-root` (`portal_ready`, `portal_state`, `cmd_runs`), `deploy/systemd/ai-digest-run.sh`
-(`portal_ready`, `mode_check`), `deploy/readiness-fixtures.ts`, `scripts/prod-verify.sh`, `deploy/engine-line-fixtures.ts`
-`PORTAL_ERROR_EREs.fault` + wrapper copy, `src/core/portal/journal-seam.test.ts`, tests beside each
+**File**: `deploy/engine-line-fixtures.ts` `PORTAL_ERROR_EREs.fault` + `deploy/systemd/ai-digest-run.sh`
+`portal_errors_line` copy, `src/core/portal/journal-seam.test.ts`, `deploy/systemd/ai-digest-run.test.ts`
 
-**Intent**: every new word reaches status, the check and the fault count in this phase.
-
-**Contract**:
-- `ad-ops-root` `portal_ready` arm learns `plan_db=* | guests_db=* | newsletter_db=* | editions_db=*` (first word,
-  `^[A-Za-z_]{1,32}$` else `other`); `portal_state` prints `portal_plan_db=`, `portal_guests_db=`,
-  `portal_newsletter_db=`, `portal_editions_db=` after `portal_usage_db=` (`unknown` when readiness is unknown);
-  `cmd_runs` keeps `guests_db=` and `editions_db=` lines.
-- Wrapper `portal_ready` reads the same four into `PORTAL_*_DB`; `mode_check` alarms `plan-db`, `guests-db`,
-  `newsletter-db`, `editions-db` for any word but `ok|absent|unknown|DB_TOO_OLD`; check stamps
-  `/opt/ai-digest/guests-configured` and `newsletter-configured` written (`write_stamp`) on `ok`, reasons
-  `guests-lost`/`newsletter-lost` when the word is `absent` and the stamp is a regular non-symlink file; `unknown`
-  never alarms or touches a stamp; a failed stamp write follows the `stamp-failed` rule.
-- `readiness-fixtures.ts` `StoreWords` gains the four, with fixtures for the previous image (lines absent).
-- `prod-verify.sh`: a second key group `portal_plan_db portal_guests_db portal_newsletter_db portal_editions_db` with
-  the `portal_settings_db` rule (`ok|absent|DB_TOO_OLD` quiet, `DB_TOO_NEW` notice, file-system words exit 3, others
-  exit 1) and its own single missing-keys notice.
-- `fault` alternation becomes `(chat|share|settings|usage|engine|plan|guests|editions)_db=error` in both copies;
-  seam `FAULTS` rows `guests_db=error op=session | SqliteError SQLITE_CORRUPT`, `plan_db=error | …`,
-  `editions_db=error | …`.
+**Contract**: `fault` alternation becomes `(chat|share|settings|usage|engine|plan|guests|editions)_db=error` in both
+copies (`newsletter_db=error` is already there); seam `FAULTS` rows `guests_db=error op=session | SqliteError
+SQLITE_CORRUPT`, `plan_db=error | …`, `editions_db=error | …`.
 
 ### Success Criteria:
 
@@ -298,28 +293,84 @@ busy keeps its current word. Owner-path words and every reply unchanged (H-090).
 - `readiness.test.ts`: four new lines for absent, ok, too new (real file and injected probe, F7), unreadable; `ready=`
   unchanged by any of them.
 - `login.test.ts`: the two existing guest-fault rows rewritten to `guests_db=error op=…`; the portal handle survives a
-  guest fault, the guests handle is released; owner faults keep `session_check db error` etc.
+  guest fault, the guests handle is released; owner faults (including an owner-store fault inside `confirmLoginLink`)
+  keep `session_check db error` / `login_confirm db error`.
 - Read-pass rows: an unclassified fault of each of the four stores logs its own head; the engine stores still log
   `engine_db=error`.
-- `ad-ops.test.ts` (or the `ad-ops-root` test), `ai-digest-run.test.ts`, `prod-verify.test.ts`, `journal-seam.test.ts`:
-  keys and `unknown` for a previous-image body, `<name>-db` alarms, `guests-lost`/`newsletter-lost` after a stamp,
-  no alarm on `unknown`, missing-key notice exit 0, `DB_TOO_NEW` notice, verbatim ERE copy.
+- `journal-seam.test.ts` and `ai-digest-run.test.ts`: the new heads in `FAULTS`, verbatim ERE copy; the existing
+  wrapper and `ad-ops.test.ts` readiness rows stay green with the longer body (old parsers ignore the new lines).
 - `tests/e2e/portal-readiness.anon.spec.ts` and `guest-access.spec.ts` green (readiness body gains lines only).
 - Deliberate breaks, red then restored, meta-check: let the probe branch print `ok` for a newer version; call
-  `failed(e)` for a guest fault; write the stamp on `unknown`.
+  `failed(e)` for a guest fault; drop `guests` from the wrapper's `fault` copy only (verbatim check red).
+- Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, shellcheck clean, full E2E baseline + 0, no
+  retry-only pass.
+
+**Implementation Note**: phase commit only on the local gate, including the full E2E. (Its CI rows are phase 4's
+gate row and phase 6's e2e row.)
+
+---
+
+## Phase 3: Store words in the parsers — status keys, check alarms, lost-store stamps, prod-verify
+
+Driver: tdd
+Driver why: no parser reads the four readiness lines yet and the lost-store stamps are absent, so `ad-ops.test.ts`, `ai-digest-run.test.ts` and `prod-verify.test.ts` rows can fail first against phase 2's body.
+Full e2e in phase gate: no
+
+### Overview
+
+OB-347 (parser half), OB-359. **Engine image affected: no**. **`deploy/` affected: yes** (`ad-ops-root`, wrapper check,
+`prod-verify.sh`, `readiness-fixtures.ts`). No rendered UI or route changes (shell and fixtures only).
+
+### Changes Required:
+
+#### 1. Parsers
+
+**File**: `deploy/ops/ad-ops-root` (`portal_ready`, `portal_state`, `cmd_runs`), `deploy/systemd/ai-digest-run.sh`
+(`portal_ready`, `mode_check`), `deploy/readiness-fixtures.ts`, `scripts/prod-verify.sh`, tests beside each
+
+**Intent**: every new word reaches status, the check and `prod-verify`.
+
+**Contract**:
+- `ad-ops-root` `portal_ready` arm learns `plan_db=* | guests_db=* | newsletter_db=* | editions_db=*` (first word,
+  `^[A-Za-z_]{1,32}$` else `other`; the arm's `*)` default must stay `usage_db`'s, so name each new key explicitly);
+  `portal_state` prints `portal_plan_db=`, `portal_guests_db=`, `portal_newsletter_db=`, `portal_editions_db=` after
+  `portal_usage_db=` (`unknown` when readiness is unknown); `cmd_runs` keeps `guests_db=` and `editions_db=` lines
+  (`plan_db=` and `newsletter_db=` are already kept).
+- Wrapper `portal_ready` reads the same four into `PORTAL_*_DB`; `mode_check` alarms `plan-db`, `guests-db`,
+  `newsletter-db`, `editions-db` for any word but `ok|absent|unknown|DB_TOO_OLD`; the four words print on a NEW line
+  `run: mode=check plan_db=<w> guests_db=<w> newsletter_db=<w> editions_db=<w>` right after the existing
+  `run: mode=check engine_db=… usage_db=…` line, which stays byte-identical (its exact-line tests and the 330-character
+  cut of `cmd_runs` stay as they are); check stamps `/opt/ai-digest/guests-configured` and `newsletter-configured`
+  written (`write_stamp`) on `ok`, reasons `guests-lost`/`newsletter-lost` when the word is `absent` and the stamp is a
+  regular non-symlink file; `unknown` never alarms or touches a stamp; a failed stamp write follows the `stamp-failed`
+  rule.
+- `readiness-fixtures.ts` `StoreWords` gains the four, with fixtures for the previous image (`a6743ad`: lines absent).
+- `prod-verify.sh`: a second key group `portal_plan_db portal_guests_db portal_newsletter_db portal_editions_db` with
+  the `portal_settings_db` rule (`ok|absent|DB_TOO_OLD` quiet, `DB_TOO_NEW` notice, file-system words exit 3, others
+  exit 1) and its own single missing-keys notice.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- `ad-ops.test.ts`, `ai-digest-run.test.ts`, `prod-verify.test.ts`: keys and `unknown` for a previous-image body,
+  `<name>-db` alarms, the new check line (old line byte-identical), `guests-lost`/`newsletter-lost` after a stamp, no
+  alarm on `unknown`, missing-key notice exit 0, `DB_TOO_NEW` notice.
+- Deliberate breaks, red then restored, meta-check: write the stamp on `unknown`; let `plan_db=` fall into the
+  `usage_db` default arm of `ad-ops-root` `portal_ready`.
 - Docker installer test `ALL PASSED` and shellcheck clean (AGENTS.md commands).
-- Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0, no retry-only pass.
+- Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
 
 #### Manual Verification:
 
 - [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: systemd units installed and verified$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
 - [reviewer] Post-ship: `ssh ad-ops status` prints `portal_plan_db=`, `portal_guests_db=`, `portal_newsletter_db=`, `portal_editions_db=` with a word from `absent|ok` after the reinstall, and the next check line (`ssh ad-ops runs`, `run: mode=check alert=`) carries none of `plan-db`, `guests-db`, `newsletter-db`, `editions-db`, `guests-lost`, `newsletter-lost`
 
-**Implementation Note**: phase commit only on the local gate, including the full E2E.
+**Implementation Note**: phase commit only on the local gate.
 
 ---
 
-## Phase 3: Fault list completion and the emitter scan
+## Phase 4: Fault list completion and the emitter scan
 
 Driver: tdd
 Driver why: the scan test is absent and fails first on today's uncounted emitters, leading the ERE additions.
@@ -380,7 +431,7 @@ their seam rows move from `STATE` to `FAULTS`. Thresholds and `ADVISORY_REASONS`
 
 ---
 
-## Phase 4: Agent adapters — plan readings, plan tiles and the chat end of turn
+## Phase 5: Agent adapters — plan readings, plan tiles and the chat end of turn
 
 Driver: tdd
 Driver why: the unparsed counter, the tile state attribute and the success-branch checks are absent and adapter/tile rows with a fake `query` can fail first.
@@ -424,11 +475,16 @@ Informational: no ERE, no reason.
 
 **Intent**: a truncated, refused or empty answer is never stored complete.
 
-**Contract**: on the success branch: a set `assistantError` → `error` with `assistantCause(assistantError)`;
+**Contract**: on the success branch: an `assistantError` set by the LAST assistant message (a later assistant message
+without `error` clears it for this check, so a recovered retry with a full answer stays `complete`) goes through the
+same classification as the `is_error` branch (`AUTH_ERRORS` → `auth`, `rate_limit` → `limit`, else `error` with
+`assistantCause(assistantError)`);
 `stop_reason` in `{max_tokens, model_context_window_exceeded, refusal}` → `error` cause `stop_<reason>`; empty text
 after `text ||= m.result` → `error` cause `empty`; `record(usage, "error_result")`; the turn stores `error` and sends
 the `error` frame with the shipped generic copy. The `is_error` branch keeps its mapping (covers a CLI that ends a
-`max_output_tokens` turn that way). Read the field names from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`,
+`max_output_tokens` turn that way). Fired follow-up (archive `2026-11-26-summarise-failure-visibility` #1, trigger „next
+edit of `chat/agent.ts` error classification”): `AUTH_ERRORS` gains `verification_required` and
+`cloud_credential_error` (the summarise adapter has them; `preview-agent.ts` imports the same set). Read the field names from `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`,
 never guessed.
 
 #### 4. Scan list and E2E
@@ -436,7 +492,7 @@ never guessed.
 **File**: `src/core/portal/journal-emitters-scan.test.ts`, `src/core/portal/journal-seam.test.ts`,
 `tests/e2e/plan-reading.spec.ts`, `src/core/run-summarise.test.ts`
 
-**Intent**: keep phase 3's scan and the whole-line tests true.
+**Intent**: keep phase 4's scan and the whole-line tests true.
 
 **Contract**: `plan_db=unparsed|busy|unavailable` in `STATE_WORDS`/seam `STATE`; `run-summarise.test.ts` whole-line
 expectations gain the two fields; `plan-reading.spec.ts` first case also asserts `data-plan-store="none"`, a later case
@@ -450,7 +506,9 @@ expectations gain the two fields; `plan-reading.spec.ts` first case also asserts
   `RangeError` reaches `recordPlanReadings`.
 - Adapter rows (fake `query`): success + `stop_reason: "max_tokens"` → `error cause=stop_max_tokens`; success after an
   assistant `error: "max_output_tokens"` → `error cause=max_output_tokens`; empty text → `error cause=empty`;
-  `end_turn` with text → `complete`; same rows for `preview-agent.ts`; a share generation hitting `stop_max_tokens`
+  `end_turn` with text → `complete`; an assistant `error` followed by a later error-free assistant message and a full
+  success → `complete`; success after an assistant `rate_limit` → `limit`; an assistant `verification_required` or
+  `cloud_credential_error` → `auth`; same rows for `preview-agent.ts`; a share generation hitting `stop_max_tokens`
   ends `failed`.
 - `usage-card` / `readPlanStatus` rows: busy and unavailable details, `data-plan-store` per state, one deduped line.
 - `run-summarise.test.ts` green with ` plan_events= plan_unparsed=`; wrapper `SUMMARISE_*` EREs still match the new line
@@ -471,7 +529,7 @@ expectations gain the two fields; `plan-reading.spec.ts` first case also asserts
 
 ---
 
-## Phase 5: Editions — orphaned week, Friday reasons, and the seam sweep
+## Phase 6: Editions — orphaned week, Friday reasons, and the seam sweep
 
 Driver: tdd
 Driver why: the orphan check, the Friday reasons and the sentence/word equality test are absent and engine/wrapper rows can fail first.
@@ -526,8 +584,10 @@ the plan (owner accepts it in a [human] row).`; proposals:
 - `send-error`: „send nie mógł zacząć wysyłki albo przerwał ją błędem (`cannot start the send` / `error:`); przyczyna na końcu linii `send:`.”
 - `edition-uncertain`: „Wcześniejsze wydanie ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę, potem `send <wydanie>` ręcznie.”
 - `edition-orphaned`: „Tydzień ma plik wtorkowego wydania, ale brak jego wierszy w root/data/editions.db (`by=week orphaned=`); magazyn wydań zniknął — sprawdź kopię i runbook § 15.”
-A new test parses every `check_fail <word>` reachable from `friday_alerts`/`mode_friday` and asserts the set equals the
-`FRIDAY_SENTENCE` keys.
+A new test parses every literal `check_fail <word>` in the bodies of `friday_alerts` and `mode_friday` (textual, not
+transitive) and asserts the set equals the `FRIDAY_SENTENCE` keys; `stamp-failed` (reached through `write_stamp` →
+`stamp_failed`, shared with the check) sits in a named exclusion list with its reason (generic intro, the journal
+line `stamp=failed name=` says which file).
 
 #### 4. Seam sweep
 
@@ -566,7 +626,7 @@ helpers (e.g. two SMTP stage classifiers) merged; the `readBoundedBody` follow-u
 
 - [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `137 passed (2.9m)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 e2e`, expected 137 + 0, no flaky (lesson)
 - [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
-- [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new journal word, readiness line, status key, alarm reason and stamp of phases 1–5; follow-ups file written
+- [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new journal word, readiness line, status key, alarm reason and stamp of phases 1–6; follow-ups file written
 - [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next Friday or Tuesday run line in `ssh ad-ops runs` (`run: mode=friday alert=`) parses and, when it alarms, carries `reasons=`
 - [human] Owner accepts the five DESIGN-GAP `FRIDAY_SENTENCE` proposals in `src/core/run-notify-failure.ts` (`build-failed`, `send-not-built`, `send-error`, `edition-uncertain`, `edition-orphaned`)
 
@@ -586,13 +646,13 @@ helpers (e.g. two SMTP stage classifiers) merged; the `readBoundedBody` follow-u
 
 ### Integration Tests:
 
-- Full Playwright suite in phases 1, 2, 4 (newsletter door, readiness, guest login, plan tiles, chat/share/preview).
-- The installer container test in phases 1, 2, 3, 5.
+- Full Playwright suite in phases 1, 2, 5 (newsletter door, readiness, guest login, plan tiles, chat/share/preview).
+- The installer container test in phases 1, 3, 4, 6.
 
 ### Manual Testing Steps:
 
-1. Visual gate of the plan tiles (phase 4).
-2. Post-ship `ssh ad-ops status` / `runs` reads (phases 2–5 `[reviewer]` rows).
+1. Visual gate of the plan tiles (phase 5).
+2. Post-ship `ssh ad-ops status` / `runs` reads (phases 3–6 `[reviewer]` rows).
 3. Owner rows: threshold, SMTP classification, Friday sentences.
 
 ## Performance Considerations
@@ -613,6 +673,34 @@ leaves them inert (the previous image prints no `guests_db=`, so `unknown`).
   `src/app/role-guard-scan.test.ts` `walk`, `context/archive/2026-11-29-newsletter-signup/reviews/plan-review.md` F4
 - Follow-ups: `context/archive/2026-11-29-two-weekly-editions/follow-ups/review-fixes.md` #6, #9, #10;
   `context/archive/2026-11-25-portal-error-counting/follow-ups/review-fixes.md` F7
+
+## Triggered follow-ups (plan review)
+
+Open archive follow-ups whose `Trigger:` fires on a file this plan edits, beyond those in the Overview:
+
+| Archive · entry | Take |
+|---|---|
+| `2026-11-26-summarise-failure-visibility` #1 (`AUTH_ERRORS` lacks two words) | **In**, phase 5 § 3 |
+| `2026-11-29-newsletter-signup` („a failure that logs only the `failed` word”) | **In**, closed by phase 1 § 3 |
+| `2026-11-13-portal-login-readiness` (two readiness parsers kept in step by hand) | **In** by construction: phase 3 edits both parsers and `readiness-fixtures.ts` |
+| `2026-11-28-guest-access` #6 (seam leftovers: dead `readSessionCookie`, `findGuestByAddress`, two `LOGIN_TOKEN_TTL_MIN`) | Out: dead-code cleanup, no observability effect; re-armed for the next slice touching `login.ts` |
+| `2026-11-23-wrapper-alarm-gaps` (`BUSY_RETRIES` invisible on `send: recipients=`; `mv -fT` for stamps) | Out: the recipients line is not edited; `mv -fT` is GNU-only and the wrapper tests run on the host's `mv`; re-armed |
+| `2026-11-24-landing-gates` F10 (`portal_landing` runs on `ready=unknown`) | Out: status latency only; re-armed for the next `portal_state` edit |
+| `2026-11-28-plan-usage-meter` #11 (two-line „Dziś” tile) | Out: cosmetic, a different tile; the phase 5 visual gate records it if seen |
+| `2026-11-16-chat-share-obs-fixes` (cgroup `oom_kill`; stable SDK usage API) | Out: `portal: stopped … oom=` already carries the word; no stable API yet |
+
+Phase 6's follow-ups file lists the re-armed ones.
+
+## Known risks
+
+- Phase 1 is still the broadest phase left (operations, door, sink option, wrapper field, ERE, seam); if an implementer
+  nears the context limit, the split point is § 3 (alarm words) after §§ 1–2 are green and committed as
+  `feat(audit-m3-fixes): … (p1a)` — never an uncommitted hand-off.
+- The assistant-error rule of phase 5 § 3 rests on the SDK emitting an `error` on the assistant message that ends the
+  turn; a CLI that retries internally without a later assistant message would still read as `error`. Covered by the
+  recovered-retry row only as far as the fake `query` models it.
+- A relay that refuses every recipient at `RCPT TO` with 553/554 (sender policy) stays `rejected`, uncounted (decision
+  2, `[human]` row 1.8).
 
 ## Autonomous decisions
 
@@ -640,14 +728,15 @@ leaves them inert (the previous image prints no `guests_db=`, so `unknown`).
    Would change: impl finding `withReadPass` shared in a way that a parameter cannot carry.
 8. **`editions-store` reason folded into `send-error`**: send prints no `editions store` line. Would change: a send line
    naming the store.
-9. **Follow-ups #9 and #10 joined phase 5** (#10's trigger „next edit of `run-build-digest.ts`” fires; both are one
+9. **Follow-ups #9 and #10 joined phase 6** (#10's trigger „next edit of `run-build-digest.ts`” fires; both are one
    line in the same functions). #6 (editions readiness line) closes in phase 2.
-10. **Five phases, not research's six**: the fault-ERE words of the door ship with the door (phase 1, so the critical
-    finding is fixed end to end), the store-head ERE words with the store words (phase 2), and the plan and chat
-    fixes merge (phase 4: same adapters `chat/agent.ts`, `preview-agent.ts`). No `e2e` phase: no risk needs a new
+10. **Six phases** (research had six with another cut; the plan first had five, plan review split the store-words
+    phase into portal (2) and parsers (3) for size): the fault-ERE words of the door ship with the door (phase 1, so
+    the critical finding is fixed end to end), the store-head ERE words with the store words (phase 2), and the plan
+    and chat fixes merge (phase 5: same adapters `chat/agent.ts`, `preview-agent.ts`). No `e2e` phase: no risk needs a new
     browser spec (the newsletter, readiness, plan and chat specs exist and are extended), so the seam sweep sits in the
     last phase.
-11. **Five Polish `FRIDAY_SENTENCE` proposals** are DESIGN-GAP copy; owner accepts in `[human]` row 5.12.
+11. **Five Polish `FRIDAY_SENTENCE` proposals** are DESIGN-GAP copy; owner accepts in `[human]` row 6.12.
 12. **The skill's interview** (complexity, questions, phase approval) decided in place: HIGH complexity, zero
     questions (research and change.md settle every solution choice; product choices are the `[human-review]` rows
     above). No roadmap edit (non-roadmap change; `roadmap.md` has no item with this Change ID).
@@ -672,72 +761,80 @@ leaves them inert (the previous image prints no `guests_db=`, so `unknown`).
 - [ ] 1.7 [human] Owner accepts the threshold 1 for a failed unsubscribe through the new `door_failed=` field of the daily line (decision `[human-review]` 1)
 - [ ] 1.8 [human] Owner confirms the SMTP classification: only a recipient (`RCPT TO`) 550–554 refusal stays `rejected`, every sender/DATA/auth/connection refusal is a counted `failed` (decision `[human-review]` 2, change.md decision 3)
 
-### Phase 2: Store words — readiness lines, guest store identity, lost-store stamps
+### Phase 2: Store words in the portal — readiness lines, read-pass heads, guest store identity
 
 #### Automated
 
 - [ ] 2.1 readiness.test.ts: four new lines (absent, ok, too new incl. probe F7, unreadable), ready= unchanged
 - [ ] 2.2 login.test.ts: guests_db=error op= words, portal handle kept, guests handle released, owner words unchanged
 - [ ] 2.3 Read-pass rows: each M-3 store logs its own head, engine stores keep engine_db=error
-- [ ] 2.4 ad-ops, ai-digest-run, prod-verify, journal-seam rows: keys, <name>-db alarms, lost stamps, unknown quiet, notices, verbatim ERE
+- [ ] 2.4 journal-seam and ai-digest-run rows: new heads in FAULTS, verbatim ERE, old readiness parsers green with the longer body
 - [ ] 2.5 portal-readiness.anon.spec.ts and guest-access.spec.ts green
-- [ ] 2.6 Deliberate breaks (probe ok for newer, failed(e) for a guest fault, stamp on unknown) red then restored, meta-check recorded
-- [ ] 2.7 Docker installer test ALL PASSED and shellcheck clean
-- [ ] 2.8 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0, no retry-only pass
+- [ ] 2.6 Deliberate breaks (probe ok for newer, failed(e) for a guest fault, wrapper-only ERE drop) red then restored, meta-check recorded
+- [ ] 2.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, shellcheck, full E2E baseline + 0, no retry-only pass
 
-#### Manual
-
-- [ ] 2.9 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: systemd units installed and verified$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
-- [ ] 2.10 [reviewer] Post-ship: `ssh ad-ops status` prints `portal_plan_db=`, `portal_guests_db=`, `portal_newsletter_db=`, `portal_editions_db=` with a word from `absent|ok` after the reinstall, and the next check line (`ssh ad-ops runs`, `run: mode=check alert=`) carries none of `plan-db`, `guests-db`, `newsletter-db`, `editions-db`, `guests-lost`, `newsletter-lost`
-
-### Phase 3: Fault list completion and the emitter scan
+### Phase 3: Store words in the parsers — status keys, check alarms, lost-store stamps, prod-verify
 
 #### Automated
 
-- [ ] 3.1 journal-emitters-scan.test.ts red on the phase base, green after the ERE additions
-- [ ] 3.2 journal-seam.test.ts and ai-digest-run.test.ts green, login_link failure counted once
-- [ ] 3.3 Deliberate breaks (unlisted scratch emitter, state word moved into the ERE) red then restored, meta-check recorded
-- [ ] 3.4 Docker installer test ALL PASSED and shellcheck clean
-- [ ] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [ ] 3.1 ad-ops, ai-digest-run, prod-verify rows: keys, unknown for the previous image, <name>-db alarms, new check line, lost stamps, unknown quiet, notices
+- [ ] 3.2 Deliberate breaks (stamp on unknown, plan_db= in the usage_db default arm) red then restored, meta-check recorded
+- [ ] 3.3 Docker installer test ALL PASSED and shellcheck clean
+- [ ] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
 
-- [ ] 3.6 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  242 passed (242)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 gate`, expected baseline + the new files of this change
-- [ ] 3.7 [reviewer] Post-ship: the next daily line in `ssh ad-ops runs` has thirteen fields ending ` door_failed=<n>` and `faults=` is a number
+- [ ] 3.5 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: systemd units installed and verified$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
+- [ ] 3.6 [reviewer] Post-ship: `ssh ad-ops status` prints `portal_plan_db=`, `portal_guests_db=`, `portal_newsletter_db=`, `portal_editions_db=` with a word from `absent|ok` after the reinstall, and the next check line (`ssh ad-ops runs`, `run: mode=check alert=`) carries none of `plan-db`, `guests-db`, `newsletter-db`, `editions-db`, `guests-lost`, `newsletter-lost`
 
-### Phase 4: Agent adapters — plan readings, plan tiles and the chat end of turn
+### Phase 4: Fault list completion and the emitter scan
 
 #### Automated
 
-- [ ] 4.1 plan.test.ts: unknown shape, invalid date, utilization 2.0 counted unparsed, no RangeError
-- [ ] 4.2 Adapter rows (fake query): stop_max_tokens, max_output_tokens, empty, end_turn complete; preview-agent twins; share stop_max_tokens failed
-- [ ] 4.3 usage-card and readPlanStatus rows: busy/unavailable details, data-plan-store, one deduped line
-- [ ] 4.4 run-summarise.test.ts with plan_events/plan_unparsed, wrapper SUMMARISE EREs still match
-- [ ] 4.5 plan-reading, item-chat, team-summary-share, settings, usage specs green
-- [ ] 4.6 Deliberate breaks (stop_reason check dropped, PLACEHOLDER for none) red then restored, meta-check recorded
-- [ ] 4.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0, no retry-only pass
+- [ ] 4.1 journal-emitters-scan.test.ts red on the phase base, green after the ERE additions
+- [ ] 4.2 journal-seam.test.ts and ai-digest-run.test.ts green, login_link failure counted once
+- [ ] 4.3 Deliberate breaks (unlisted scratch emitter, state word moved into the ERE) red then restored, meta-check recorded
+- [ ] 4.4 Docker installer test ALL PASSED and shellcheck clean
+- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
 
-- [ ] 4.8 [visual] Dashboard „Zużycie” card, plan tiles in store states ok (fresh and stale), none („brak odczytu”), busy („Silnik pracuje”), unavailable („Niedostępne”); both themes, 1280 and 400 px; busy/unavailable reached on a scratch engine root under the scratchpad (an unreadable `plan.db` file, a held write lock), never the maintainer's `data/`; against the accepted `2026-11-22-signal-portal` gate shots
-- [ ] 4.9 [reviewer] Post-ship: the first nightly `summarise:` line after the deploy in `ssh ad-ops runs` ends ` plan=<n|record_failed> plan_events=<n> plan_unparsed=<n>`; record the counts
+- [ ] 4.6 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  242 passed (242)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 gate`, expected baseline + the new files of this change
+- [ ] 4.7 [reviewer] Post-ship: the next daily line in `ssh ad-ops runs` has thirteen fields ending ` door_failed=<n>` and `faults=` is a number
 
-### Phase 5: Editions — orphaned week, Friday reasons, and the seam sweep
+### Phase 5: Agent adapters — plan readings, plan tiles and the chat end of turn
 
 #### Automated
 
-- [ ] 5.1 edition.test.ts orphanedEditions: -2.md without rows 1, rows 0, only -5.md 0, no files 0
-- [ ] 5.2 run-build-digest, run-send, run-check-sent rows: orphan lines exit 1, legacy and editions weeks unchanged, #9 and #10
-- [ ] 5.3 ai-digest-run and run-notify-failure rows: five reasons on both images, reasons= line, wrapper words equal FRIDAY_SENTENCE keys
-- [ ] 5.4 Seam sweep greps recorded in handoff §3
-- [ ] 5.5 Deliberate breaks (-5.md counted, sentence dropped, edition= tolerance dropped) red then restored, meta-check recorded
-- [ ] 5.6 Docker installer test ALL PASSED and shellcheck clean
-- [ ] 5.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [ ] 5.1 plan.test.ts: unknown shape, invalid date, utilization 2.0 counted unparsed, no RangeError
+- [ ] 5.2 Adapter rows (fake query): stop_max_tokens, max_output_tokens, empty, end_turn complete, recovered retry complete, rate_limit limit, two new AUTH_ERRORS words auth; preview-agent twins; share stop_max_tokens failed
+- [ ] 5.3 usage-card and readPlanStatus rows: busy/unavailable details, data-plan-store, one deduped line
+- [ ] 5.4 run-summarise.test.ts with plan_events/plan_unparsed, wrapper SUMMARISE EREs still match
+- [ ] 5.5 plan-reading, item-chat, team-summary-share, settings, usage specs green
+- [ ] 5.6 Deliberate breaks (stop_reason check dropped, PLACEHOLDER for none) red then restored, meta-check recorded
+- [ ] 5.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0, no retry-only pass
 
 #### Manual
 
-- [ ] 5.8 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `137 passed (2.9m)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 e2e`, expected 137 + 0, no flaky (lesson)
-- [ ] 5.9 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
-- [ ] 5.10 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new journal word, readiness line, status key, alarm reason and stamp of phases 1–5; follow-ups file written
-- [ ] 5.11 [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next Friday or Tuesday run line in `ssh ad-ops runs` (`run: mode=friday alert=`) parses and, when it alarms, carries `reasons=`
-- [ ] 5.12 [human] Owner accepts the five DESIGN-GAP `FRIDAY_SENTENCE` proposals in `src/core/run-notify-failure.ts` (`build-failed`, `send-not-built`, `send-error`, `edition-uncertain`, `edition-orphaned`)
+- [ ] 5.8 [visual] Dashboard „Zużycie” card, plan tiles in store states ok (fresh and stale), none („brak odczytu”), busy („Silnik pracuje”), unavailable („Niedostępne”); both themes, 1280 and 400 px; busy/unavailable reached on a scratch engine root under the scratchpad (an unreadable `plan.db` file, a held write lock), never the maintainer's `data/`; against the accepted `2026-11-22-signal-portal` gate shots
+- [ ] 5.9 [reviewer] Post-ship: the first nightly `summarise:` line after the deploy in `ssh ad-ops runs` ends ` plan=<n|record_failed> plan_events=<n> plan_unparsed=<n>`; record the counts
+
+### Phase 6: Editions — orphaned week, Friday reasons, and the seam sweep
+
+#### Automated
+
+- [ ] 6.1 edition.test.ts orphanedEditions: -2.md without rows 1, rows 0, only -5.md 0, no files 0
+- [ ] 6.2 run-build-digest, run-send, run-check-sent rows: orphan lines exit 1, legacy and editions weeks unchanged, #9 and #10
+- [ ] 6.3 ai-digest-run and run-notify-failure rows: five reasons on both images, reasons= line, wrapper words equal FRIDAY_SENTENCE keys
+- [ ] 6.4 Seam sweep greps recorded in handoff §3
+- [ ] 6.5 Deliberate breaks (-5.md counted, sentence dropped, edition= tolerance dropped) red then restored, meta-check recorded
+- [ ] 6.6 Docker installer test ALL PASSED and shellcheck clean
+- [ ] 6.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+
+#### Manual
+
+- [ ] 6.8 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `137 passed (2.9m)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 e2e`, expected 137 + 0, no flaky (lesson)
+- [ ] 6.9 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
+- [ ] 6.10 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new journal word, readiness line, status key, alarm reason and stamp of phases 1–6; follow-ups file written
+- [ ] 6.11 [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next Friday or Tuesday run line in `ssh ad-ops runs` (`run: mode=friday alert=`) parses and, when it alarms, carries `reasons=`
+- [ ] 6.12 [human] Owner accepts the five DESIGN-GAP `FRIDAY_SENTENCE` proposals in `src/core/run-notify-failure.ts` (`build-failed`, `send-not-built`, `send-error`, `edition-uncertain`, `edition-orphaned`)
