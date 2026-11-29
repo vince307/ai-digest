@@ -1,10 +1,10 @@
 ---
 change_id: newsletter-signup
 title: Zapis na digest ze strony startowej, z potwierdzeniem mailem i wypisem jednym linkiem
-status: impl_reviewed
+status: archived
 created: 2026-11-29
 updated: 2026-11-29
-archived_at: null
+archived_at: 2026-11-29T09:39:11Z
 ---
 
 ## Notes
