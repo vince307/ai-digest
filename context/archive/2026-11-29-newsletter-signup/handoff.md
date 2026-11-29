@@ -1,6 +1,6 @@
 # Handoff — `newsletter-signup` (slice S-07)
 
-Written by the visual gate step of run `2026-11-28-m3`: rows 2.7, 3.4, 4.5 captured and ticked (48 frames, `reviews/visual-review.md` ends `VISUAL: PASS`), no code changed. Do not get wrong: `5e15e66` changed `deploy/systemd/ai-digest-run.sh`, so the ship needs the reinstall of `deploy/` in the same sitting as the deploy (follow-up 5); there is no hosted db push.
+Written by the archive + ship step of run `2026-11-28-m3`: archived as `9e6a737` (`context/archive/2026-11-29-newsletter-signup/`), roadmap S-07 `done`, Backlog Handoff refreshed (S-08 waits on row 6.12). Do not get wrong: `5e15e66` changed `deploy/systemd/ai-digest-run.sh`, so the ship needs the reinstall of `deploy/` in the same sitting as the deploy (follow-up 5); there is no hosted db push.
 
 ## 1. State
 
@@ -8,8 +8,8 @@ Written by the visual gate step of run `2026-11-28-m3`: rows 2.7, 3.4, 4.5 captu
 |---|---|
 | Branch | `feat/newsletter-signup`, cut from `main` at `77c14f9` |
 | Commits | planning + p1 `38dd17b` … p6 `7819c9e`, impl-review fixes `9074221`, `5e15e66`, `2c9b06c` impl review, then `docs(newsletter-signup): bramka wizualna` (this step) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-28-m3/run-log.md |
+| `change.md` status | `archived` (2026-11-29T09:39:11Z) |
 | `## Progress` rows remaining | 16 (`grep -c '^- \[ \]' plan.md`): `[reviewer]` 1.6, 5.8, 6.3 (CI at ship); `[human]` 5.10, 5.11, 6.4–6.14 |
 | Working tree | clean after the docs commit |
 
@@ -38,7 +38,7 @@ Written by the visual gate step of run `2026-11-28-m3`: rows 2.7, 3.4, 4.5 captu
 
 ## 4. Next command
 
-`/10x-archive newsletter-signup` then ship (no hosted db push — profile § 4; `deploy/` changed → reinstall at ship)
+`none — shipped`
 
 ## 5. Open
 
@@ -131,3 +131,4 @@ Written by the visual gate step of run `2026-11-28-m3`: rows 2.7, 3.4, 4.5 captu
 25. **Store unavailable reached by a non-SQLite `newsletter.db` on the temporary root plus a restart of the visual server** (the running process kept its open handle on the moved file). No database was written; the real store was moved aside, never edited. Would change: a reader that reopens per request (then no restart).
 26. **Landing captured dark only**: the landing wraps itself in `.dark` and has no theme switch, so a light frame would be identical; rows 2.7/3.4's „both themes” is met for the two public newsletter pages and the portal section. Would change: the owner wanting a light landing.
 27. **Local gate not re-run**: no code changed (docs + PNGs only); the contract's re-run applies after fixes. Would change: any fix in this step.
+28. **Archive step decided in place** (no AskUserQuestion): `/10x-archive` warned 16 pending rows (0 automated, 16 manual: `[reviewer]` 1.6, 5.8, 6.3 are ticked from CI at ship, the `[human]` rows are the post-run checklist) and 4 rows without a SHA (visual 2.7, 3.4, 4.5 and reviewer 5.9: docs-only steps); chose „Continue archiving (Recommended)”. No SHA repoint was offered (every cited SHA is an ancestor of HEAD); the step prompt would have declined it. Row 6.12 (first real sign-up in production) blocks S-08 and is said so in the roadmap Backlog Handoff. Would change: an automated row still pending.
