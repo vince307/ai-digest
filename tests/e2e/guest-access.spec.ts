@@ -64,6 +64,8 @@ test.describe.serial("guest-access", () => {
     await guestPage.goto(`/items/${ITEM}`);
     await expect(guestPage.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(guestPage.getByRole("heading", { name: "Rozmowa" })).toHaveCount(0);
+    // item-chat-below: no jump to a pane the guest does not have.
+    await expect(guestPage.getByRole("link", { name: "Rozmowa" })).toHaveCount(0);
     await guestPage.close();
 
     await page.goto("/guests");

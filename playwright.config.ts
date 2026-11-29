@@ -46,8 +46,16 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts|guest-access\.spec\.ts|portal-feedback\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts|guest-access\.spec\.ts|portal-feedback\.spec\.ts|item-chat-below\.spec\.ts/,
       dependencies: ["plan-reading"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // The long fake answer (item-chat-below) holds the process-wide chat slot ~6 s: it runs alone after `chromium`,
+    // before `share`, never beside another chat spec. No `webServer` field.
+    {
+      name: "chat-below",
+      testMatch: /item-chat-below\.spec\.ts/,
+      dependencies: ["chromium"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // The team note generates through the chat's single-flight slot and the chat-wide pause/budget/run-active state that
@@ -55,7 +63,7 @@ export default defineConfig({
     {
       name: "share",
       testMatch: /team-summary-share\.spec\.ts/,
-      dependencies: ["chromium"],
+      dependencies: ["chat-below"],
       use: {
         ...devices["Desktop Chrome"],
         storageState: "playwright/.auth/owner.json",
