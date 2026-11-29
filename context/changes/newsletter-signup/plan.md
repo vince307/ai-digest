@@ -787,9 +787,9 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Automated
 
-- [ ] 3.1 newsletter.test.ts, newsletter-signup.test.ts, landing-imports.test.ts, landing-css.test.ts O2 rows, ui-literals.test.ts green
-- [ ] 3.2 Deliberate breaks (core import in the leaf, method=post dropped, honeypot attributes dropped) red then restored, meta-check recorded
-- [ ] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 1
+- [x] 3.1 newsletter.test.ts, newsletter-signup.test.ts, landing-imports.test.ts, landing-css.test.ts O2 rows, ui-literals.test.ts green — 5377cf4
+- [x] 3.2 Deliberate breaks (core import in the leaf, method=post dropped, honeypot attributes dropped) red then restored, meta-check recorded — 5377cf4
+- [x] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 1 — 5377cf4
 
 #### Manual
 
