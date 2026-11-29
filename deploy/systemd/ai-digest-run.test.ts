@@ -4337,6 +4337,17 @@ describe("ai-digest-run: Friday outcome reasons (audit-m3-fixes p6, OB-376 OB-37
     expect(reasonsOf(r)).toBe("edition-orphaned");
   });
 
+  it("an orphaned week named by both the build and the send line is one edition-orphaned reason (impl review F1)", () => {
+    const r = wrap(["friday"], {
+      STUB_EPOCH: String(NOW),
+      STUB_EXIT_build_digest: "1",
+      STUB_OUT_build_digest: "build-digest: week=2026-W47 already sent; nothing added by=week orphaned=1\n",
+      STUB_EXIT_send: "1",
+      STUB_OUT_send: "send: recipients=env count=1\nsend: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1\n",
+    });
+    expect(reasonsOf(r)).toBe("edition-orphaned");
+  });
+
   it("a clean sent week and an already-sent line record nothing", () => {
     const r = wrap(["friday"], { STUB_EPOCH: String(NOW), STUB_OUT_send: "send: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent\n" });
     expect(reasonsOf(r)).toBe("");

@@ -705,7 +705,9 @@ daily_alerts() {
 # `build-failed` (build exit 2, send skipped) is recorded by mode_friday itself. The tag of every send line may carry
 # ` edition=<label>` after `week=<w>`; the previous image's does not, and both match.
 friday_alerts() {
-  if grep -qE '^(build-digest|send): week=[0-9]{4}-W[0-9]{2}.* by=week orphaned=[1-9]' "$OUT_FILE"; then
+  # Both the build and the send step print the orphan suffix for the same week: record the reason once.
+  if grep -qE '^(build-digest|send): week=[0-9]{4}-W[0-9]{2}.* by=week orphaned=[1-9]' "$OUT_FILE" \
+    && [[ ",$RUN_REASONS," != *,edition-orphaned,* ]]; then
     check_fail edition-orphaned
   fi
   if [[ "$1" == build-digest ]]; then

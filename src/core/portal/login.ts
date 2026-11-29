@@ -349,7 +349,7 @@ export async function requestLinkForAddress(
 
 /**
  * The role of a request by its two cookies: the owner session wins, then a guest session of an active guest, else null.
- * Fails closed: a configuration or database problem is null with the existing `session_check db error` word.
+ * Fails closed: a configuration or database problem is null with `session_check db error` for the owner store and `guests_db=error op=session` for the guest store.
  */
 export function sessionRole(env: Env, tokens: { owner?: string; guest?: string }, deps: LoginDeps = {}): "owner" | "guest" | null {
   const valid = (t: string | undefined): t is string => typeof t === "string" && t.length > 0 && t.length <= MAX_TOKEN_LENGTH;
