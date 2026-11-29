@@ -135,6 +135,12 @@ out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import ts
 [ "$(printf '%s\n' "$out" | tail -n 1)" = "guests track present" ] || fail "the image lacks the guests migration track: $out"
 ok "guests track in the image"
 
+# newsletter-signup: the newsletter track ships in the image (newsletter.db itself is created by the first sign-up).
+newsletter_js='import { existsSync, readdirSync } from "node:fs"; import { newsletterMigrationsDir } from "/app/src/core/db/newsletter.ts"; console.log("newsletter track " + (existsSync(newsletterMigrationsDir) && readdirSync(newsletterMigrationsDir).includes("0001_subscribers.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$newsletter_js" 2>&1)" || fail "newsletter track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "newsletter track present" ] || fail "the image lacks the newsletter migration track: $out"
+ok "newsletter track in the image"
+
 # two-weekly-editions: the editions track ships in the image (editions.db itself is created by the first edition build).
 editions_js='import { existsSync, readdirSync } from "node:fs"; import { editionsMigrationsDir } from "/app/src/core/db/editions.ts"; console.log("editions track " + (existsSync(editionsMigrationsDir) && readdirSync(editionsMigrationsDir).includes("0001_editions.sql") ? "present" : "missing"))'
 out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$editions_js" 2>&1)" || fail "editions track check failed: $out"

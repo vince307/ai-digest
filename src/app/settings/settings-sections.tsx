@@ -1,5 +1,6 @@
 import { EmptyState, Card } from "@/components/reading-desk/primitives";
-import { UNAVAILABLE_TEXT, POOL_TITLE, RECIPIENTS_TITLE } from "./copy";
+import { UNAVAILABLE_TEXT, POOL_TITLE, RECIPIENTS_TITLE, SUBSCRIBERS_TITLE } from "./copy";
+import { SubscribersSection } from "./subscribers-section";
 import { FiltersForm } from "./filters-form";
 import { ModelForm } from "./model-form";
 import { PoolForm } from "./pool-form";
@@ -8,7 +9,7 @@ import { PromptEditor } from "./prompt-editor";
 import type { SettingsPageView } from "./types";
 
 // DESIGN-GAP: the Signal package draws three sections; the production page has six (Adresy digestu is
-// production-only, Pula czatu and the second prompt too), so the index keeps six entries, numbered 01-06 like the
+// production-only, Pula czatu and the second prompt too), so the index keeps seven entries (the newsletter card is 07), numbered 01-07 like the
 // section cards (change.md DESIGN-GAP S-07 layout).
 const SECTIONS = [
   { id: "recipients", label: RECIPIENTS_TITLE },
@@ -17,6 +18,7 @@ const SECTIONS = [
   { id: "pool", label: POOL_TITLE },
   { id: "prompt-summarise", label: "Prompt filmów" },
   { id: "prompt-summarise-post", label: "Prompt wpisów" },
+  { id: "subscribers", label: SUBSCRIBERS_TITLE },
 ] as const;
 
 function Unavailable() {
@@ -82,6 +84,19 @@ export function SettingsSections({ view }: { view: SettingsPageView }) {
             {p.state === "ok" ? <PromptEditor view={p} /> : <Unavailable />}
           </Card>
         ))}
+        <Card
+          title={SUBSCRIBERS_TITLE}
+          id="subscribers"
+          kicker="07"
+          focusableHeading
+          aside={
+            view.subscribers.state === "ok" ? (
+              <span className="text-small">limit {view.subscribers.limit}</span>
+            ) : undefined
+          }
+        >
+          {view.subscribers.state === "ok" ? <SubscribersSection view={view.subscribers} /> : <Unavailable />}
+        </Card>
       </div>
     </div>
   );

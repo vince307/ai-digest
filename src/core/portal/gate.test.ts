@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite } from "./gate";
+import { LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite, newsletterOpen, newsletterPage } from "./gate";
 
 describe("landingRewrite", () => {
   it("names the internal landing path", () => {
@@ -60,4 +60,66 @@ describe("guestRedirect", () => {
       expect(guestRedirect(pathname)).toBeNull();
     },
   );
+});
+
+describe("newsletterOpen", () => {
+  it.each([
+    ["/api/newsletter/subscribe", "POST"],
+    ["/api/newsletter/confirm", "POST"],
+    ["/api/newsletter/unsubscribe", "POST"],
+    ["/newsletter/confirm", "GET"],
+    ["/newsletter/confirm", "HEAD"],
+    ["/newsletter/unsubscribe", "GET"],
+    ["/newsletter/unsubscribe", "HEAD"],
+  ])("opens exactly %s %s", (p, m) => {
+    expect(newsletterOpen(p, m)).toBe(true);
+  });
+
+  const PAIRS = [
+    ["/api/newsletter/subscribe", ["POST"]],
+    ["/api/newsletter/confirm", ["POST"]],
+    ["/api/newsletter/unsubscribe", ["POST"]],
+    ["/newsletter/confirm", ["GET", "HEAD"]],
+    ["/newsletter/unsubscribe", ["GET", "HEAD"]],
+  ] as const;
+  const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "get", "post", ""];
+
+  it.each(PAIRS.flatMap(([p, ok]) => METHODS.filter((m) => !(ok as readonly string[]).includes(m)).map((m) => [p, m] as const)))(
+    "keeps the gate for %s %s",
+    (p, m) => {
+      expect(newsletterOpen(p, m)).toBe(false);
+    },
+  );
+
+  it.each([
+    "/newsletter", "/newsletter/", "/newsletter/confirm/", "/newsletter/confirm/x", "/newsletter/confirmx", "/newsletter/Confirm",
+    "/newsletter/confirm%2F", "/newsletter//confirm", "/api/newsletter", "/api/newsletter/", "/api/newsletter/other",
+    "/api/newsletter/subscribe/", "/api/newsletter/subscribe/x", "/api/newsletter/subscribex", "/api/newsletter/Subscribe",
+    "/api/newsletters/subscribe", "/newsletters/confirm", "/x/newsletter/confirm", "/newsletter/subscribe", "/api/newsletter/subscribe?x",
+  ])("keeps the gate for the neighbour %s in every method", (p) => {
+    for (const m of ["GET", "HEAD", "POST", "PUT"]) expect(newsletterOpen(p, m)).toBe(false);
+  });
+
+  it("opens no page path for POST and no route path for GET", () => {
+    expect(newsletterOpen("/newsletter/confirm", "POST")).toBe(false);
+    expect(newsletterOpen("/api/newsletter/subscribe", "GET")).toBe(false);
+  });
+});
+
+describe("newsletterPage", () => {
+  it.each(["/newsletter/confirm", "/newsletter/unsubscribe"])("names %s", (p) => {
+    expect(newsletterPage(p)).toBe(true);
+  });
+  it.each(["/", "/newsletter", "/newsletter/confirm/", "/newsletter/confirmx", "/api/newsletter/confirm", "/items"])(
+    "does not name %s",
+    (p) => {
+      expect(newsletterPage(p)).toBe(false);
+    },
+  );
+});
+
+describe("guestRedirect and the newsletter pages", () => {
+  it.each(["/newsletter/confirm", "/newsletter/unsubscribe"])("leaves %s to the page", (p) => {
+    expect(guestRedirect(p)).toBeNull();
+  });
 });

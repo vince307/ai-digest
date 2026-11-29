@@ -26,21 +26,32 @@ const view = (state: "ok" | "unavailable"): SettingsPageView =>
     prompts: [prompt("summarise", "unavailable"), prompt("summarise-post", "unavailable")],
     pool: { state: "unavailable", thread: 1, day: 1, source: "default", bounds: {}, today: null },
     recipients: { state: "unavailable", source: "data", text: "", count: 0, max: 10, testCap: 3 },
+    subscribers: { state, confirmed: 3, pending: 2, limit: 50 },
   }) as unknown as SettingsPageView;
 
 const render = (v: SettingsPageView) => renderToStaticMarkup(createElement(SettingsSections, { view: v }));
 const count = (html: string, s: string) => html.split(s).length - 1;
 
 describe("SettingsSections", () => {
-  it("every unavailable section shows „Niedostępne” and the reason, six times", () => {
+  it("every unavailable section shows „Niedostępne” and the reason, seven times", () => {
     const html = render(view("unavailable"));
-    expect(count(html, "Niedostępne</")).toBe(6);
-    expect(count(html, UNAVAILABLE_TEXT)).toBe(6);
+    expect(count(html, "Niedostępne</")).toBe(7);
+    expect(count(html, UNAVAILABLE_TEXT)).toBe(7);
   });
 
   it("readable filters and model drop two of the unavailable cards", () => {
     const html = render(view("ok"));
     expect(count(html, UNAVAILABLE_TEXT)).toBe(4);
     expect(html).toContain("Domyślny");
+  });
+
+  it("section 07 shows the counts and the limit, no address list, and the index has seven entries", () => {
+    const html = render(view("ok"));
+    expect(html).toContain("Potwierdzeni");
+    expect(html).toContain("Oczekujący");
+    expect(html).toContain("limit 50");
+    expect(html).toContain('href="#subscribers"');
+    expect(count(html, 'href="#')).toBe(7);
+    expect(html).not.toContain("@");
   });
 });

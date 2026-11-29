@@ -136,6 +136,8 @@ RUN_STARTED=""
 RUN_STEPS=()
 RUN_REASONS=""
 RUN_ALERT=""
+# BACKUP_SKIPPED: the optional stores the backup step left out as newer than the image (`backup: skipped=<names>`).
+BACKUP_SKIPPED=""
 LOCK_BUSY=0
 # MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
 # marker of another run (a `lock busy` exit passes through cleanup too).
@@ -474,6 +476,9 @@ step() {
   if [[ "$MODE" == manual ]]; then
     manual_log "$OUT_FILE" "$rc"
   fi
+  if [[ "$MODE" == backup ]]; then
+    BACKUP_SKIPPED="$(sed -nE 's/^backup: skipped=([a-z]{1,20}(,[a-z]{1,20}){0,9}) reason=too_new$/\1/p' "$OUT_FILE" | head -n 1 || true)"
+  fi
   rm -f "$OUT_FILE"
   OUT_FILE=""
   if ((rc > 2)); then
@@ -513,7 +518,7 @@ only_advisory_reasons() {
   local IFS=,
   for r in $ALERT_REASONS; do
     case "$r" in
-      settings-store | verdict-skew | summarise-exhausted | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed | guardian-timer) ;;
+      settings-store | verdict-skew | summarise-exhausted | pull-stamp | settings-lost | systemctl-unknown | backup-stamp | portal-errors | stamp-failed | guardian-timer | newsletter-prune) ;;
       *) return 1 ;;
     esac
   done
@@ -649,6 +654,12 @@ daily_alerts() {
   if [[ "$name" == summarise ]]; then
     settings_alerts
     summarise_alerts
+  fi
+  # newsletter-prune (newsletter-signup): the daily retention step of the sign-up store; any failure is the advisory reason
+  # `newsletter-prune`, never the generic `<name>-exit<rc>` (the digest does not depend on it).
+  if [[ "$name" == newsletter-prune ]]; then
+    if ((rc != 0)); then add_reason newsletter-prune; fi
+    return 0
   fi
   if ((rc >= 2)); then
     add_reason "$name-exit$rc"
@@ -830,7 +841,7 @@ portal_errors_line() {
   capped="$(portal_count '^portal: client_error=capped caller=owner( |$)')"
   thumb="$(portal_count '^portal: client_error kind=thumb .*caller=owner( |$)')"
   own=$((own - skew - thumb))
-  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)')"
+  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=error|newsletter_signup=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)')"
   refused="$(portal_count '^portal: client_error=refused .*caller=owner( |$)')"
   restarts="$(printf '%s\n' "$out" | grep -E '^portal: stopped exit=[0-9]+ ' | grep -vcE '^portal: stopped exit=(0|130|143) ' || true)"
   oom="$(printf '%s\n' "$out" | grep -cE '^portal: stopped .*oom=true( |$)' || true)"
@@ -866,6 +877,8 @@ mode_daily() {
   fi
   step summarise yes no 3600 summarise
   PROXY_VALUE=""
+  # Retention of the public sign-up store (pending and expired rows); an absent store prints `store=absent` and writes nothing.
+  step newsletter-prune no no 120 newsletter prune
   # The pull stamp is the home device's; a stale pull mails the owner each morning from 30 h on. No image, no secret.
   # An empty answer is systemctl failing (a dead bus), not a disabled timer: advisory systemctl-unknown (OB-227). The backup
   # stamp is the server's own (OB-228): over 30 h old means the nightly backup did not run.
@@ -933,6 +946,37 @@ mode_friday() {
   finish "$WORST"
 }
 
+# people_word: validates the owner's enable file $APP_DIR/backup-people (content ignored; root-owned regular file, no group/other
+# bits, not a symlink) and prints enabled|disabled|invalid. Only `enabled` lets mode_backup pass AI_DIGEST_BACKUP_PEOPLE=1, so
+# guests.db and newsletter.db enter a snapshot only after the owner copied the new pull script (deploy/README.md § 17).
+people_word() {
+  local f="$APP_DIR/backup-people" owner=0
+  if [[ -L "$f" ]]; then
+    echo invalid
+    return 0
+  fi
+  if [[ ! -e "$f" ]]; then
+    echo disabled
+    return 0
+  fi
+  if [[ ! -f "$f" ]]; then
+    echo invalid
+    return 0
+  fi
+  if [[ "$DRY_RUN" == 1 ]]; then
+    owner="$EUID"
+  fi
+  if [[ -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
+    echo invalid
+    return 0
+  fi
+  if [[ -n "$(find "$f" -maxdepth 0 \( -perm -g=r -o -perm -g=w -o -perm -g=x -o -perm -o=r -o -perm -o=w -o -perm -o=x \))" ]]; then
+    echo invalid
+    return 0
+  fi
+  echo enabled
+}
+
 # publish_fail <reason>: removes the partial copy, then exit 3 (nothing published, no stamp).
 PARTIAL=""
 publish_fail() {
@@ -948,8 +992,8 @@ publish_fail() {
 # directories, copied with cp -P into a root-owned partial directory, re-checked there, SHA256SUMS validated against the
 # copied file set before sha256sum reads it, then renamed into backups/. Sets PUBLISHED to the name.
 PUBLISHED=""
-SNAP_FILE_RE='^(data/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
-SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SNAP_FILE_RE='^(data/(ai-digest|chat|share|settings|usage|guests|newsletter)\.db|sources\.yaml|meta|SHA256SUMS|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share|settings|usage|guests|newsletter)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
 publish_backup() {
   local stage="$APP_DIR/root/backup-staging" store="$APP_DIR/backups" entries src name rel l files listed
   [[ -d "$stage" && ! -L "$stage" ]] || publish_fail "no staging directory"
@@ -1026,6 +1070,13 @@ mode_backup() {
   echo "run: mode=backup app_tag=$TAG start"
   # usage.db is opted in here and nowhere else: an image or a wrapper without the flag leaves it out of the snapshot.
   STEP_EXTRA_ENV=(-e AI_DIGEST_BACKUP_USAGE=1)
+  # guests.db and newsletter.db follow the owner's enable file (people_word); without it the snapshot is exactly today's.
+  local people
+  people="$(people_word)"
+  echo "run: mode=backup people=$people"
+  if [[ "$people" == enabled ]]; then
+    STEP_EXTRA_ENV+=(-e AI_DIGEST_BACKUP_PEOPLE=1)
+  fi
   step backup no no 300 backup
   STEP_EXTRA_ENV=()
   if ((LAST_RC != 0)); then
@@ -1038,6 +1089,12 @@ mode_backup() {
   printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
   place_stamp "$STAMP_TMP" "$APP_DIR/last-backup-ok" || die "stamp move failed"
   STAMP_TMP=""
+  # A store newer than the image (after a rollback) is left out of the snapshot: published and stamped, but never silent.
+  if [[ -n "$BACKUP_SKIPPED" ]]; then
+    echo "run: mode=backup skipped=$BACKUP_SKIPPED reason=too_new alert=yes"
+    RUN_REASONS="backup-too-new"
+    finish 2
+  fi
   finish "$WORST"
 }
 

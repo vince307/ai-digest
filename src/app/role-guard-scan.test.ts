@@ -9,9 +9,22 @@ import { afterAll, describe, expect, it } from "vitest";
 
 const OPEN_ACTIONS = new Set(["requestLink", "confirmLogin"]); // the login door: there is no session yet
 const READER_ACTIONS = new Set(["logout"]);
-const OPEN_ROUTES = new Set(["api/health/route.ts", "api/health/ready/route.ts", "api/client-error/route.ts"]);
+const OPEN_ROUTES = new Set([
+  "api/health/route.ts",
+  "api/health/ready/route.ts",
+  "api/client-error/route.ts",
+  "api/newsletter/subscribe/route.ts",
+  "api/newsletter/confirm/route.ts",
+  "api/newsletter/unsubscribe/route.ts",
+]);
 const READER_PAGES = new Set(["items/page.tsx", "items/[id]/page.tsx"]);
-const OPEN_PAGES = new Set(["login/page.tsx", "login/verify/page.tsx", "landing/page.tsx"]);
+const OPEN_PAGES = new Set([
+  "login/page.tsx",
+  "login/verify/page.tsx",
+  "landing/page.tsx",
+  "newsletter/confirm/page.tsx",
+  "newsletter/unsubscribe/page.tsx",
+]);
 const SPECIAL_OK = new Set(["layout.tsx"]); // the root layout renders no data; any other layout/metadata file needs a decision
 const SPECIAL_FILE =
   /^(layout|template|default|sitemap|robots|manifest|opengraph-image|twitter-image|icon|apple-icon)\.(?:ts|tsx|js|jsx|mdx)$/;

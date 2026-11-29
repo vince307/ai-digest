@@ -89,3 +89,67 @@ describe("the owner and the visitor are unchanged", () => {
     expect(location(call("/items", { cookie: GUEST }))).toBe("/login");
   });
 });
+
+describe("the newsletter door (logged out)", () => {
+  beforeEach(() => role.mockReturnValue(null));
+  const isGated = (r: Response) => r.status === 401 || (r.status === 307 && location(r) === "/login");
+
+  it.each(["/newsletter/confirm", "/newsletter/unsubscribe"])("GET and HEAD of %s pass with both headers", (path) => {
+    for (const method of ["GET", "HEAD"]) {
+      const r = call(path, { method });
+      expect(r.status).toBe(200);
+      expect(r.headers.get("x-middleware-next")).toBe("1");
+      expect(r.headers.get("cache-control")).toBe("private, no-store");
+      expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+    }
+  });
+
+  it.each(["/api/newsletter/subscribe", "/api/newsletter/confirm", "/api/newsletter/unsubscribe"])(
+    "POST %s passes",
+    (path) => {
+      const r = call(path, { method: "POST" });
+      expect(r.status).toBe(200);
+      expect(r.headers.get("x-middleware-next")).toBe("1");
+    },
+  );
+
+  it.each([
+    ["PUT", "/api/newsletter/subscribe"],
+    ["GET", "/api/newsletter/subscribe"],
+    ["DELETE", "/api/newsletter/confirm"],
+    ["GET", "/api/newsletter/unsubscribe"],
+    ["HEAD", "/api/newsletter/subscribe"],
+    ["POST", "/api/newsletter/subscribe/"],
+    ["POST", "/api/newsletter/other"],
+    ["POST", "/api/newsletter"],
+  ])("%s %s is 401", (method, path) => {
+    expect(call(path, { method }).status).toBe(401);
+  });
+
+  it.each([
+    ["POST", "/newsletter/confirm"],
+    ["PUT", "/newsletter/unsubscribe"],
+    ["GET", "/newsletter"],
+    ["GET", "/newsletter/confirm/x"],
+    ["GET", "/newsletter/confirmx"],
+    ["GET", "/newsletter/"],
+  ])("%s %s stays behind the login redirect", (method, path) => {
+    expect(isGated(call(path, { method }))).toBe(true);
+  });
+
+  it("a gated neighbour carries no newsletter headers", () => {
+    expect(call("/newsletter/confirmx").headers.get("referrer-policy")).toBeNull();
+  });
+
+  it("the page headers hold for a signed-in caller too", () => {
+    role.mockReturnValue("owner");
+    const r = call("/newsletter/confirm", { cookie: OWNER });
+    expect(r.headers.get("cache-control")).toBe("private, no-store");
+    expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("a signed-in guest is not redirected away from the pages", () => {
+    role.mockReturnValue("guest");
+    expect(call("/newsletter/unsubscribe", { cookie: GUEST }).status).toBe(200);
+  });
+});

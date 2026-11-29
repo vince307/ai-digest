@@ -38,7 +38,7 @@ ad-ops commands:
   help                 this list
   status               app_tag (from deploy.env), image, image_present, proxy_file (none|set|invalid),
                        portal, portal_active, portal_tag, portal_health
-                       manual_path, manual_path_active, manual_path_result, manual_path_orphan, backup_timer, backup_ok_age, pull_ok_age
+                       manual_path, manual_path_active, manual_path_result, manual_path_orphan, backup_timer, backup_people, backup_ok_age, pull_ok_age
   runs                 the four schedule timers (enabled, active, next, last), the last wrapper run: lines and the last 10 pull: lines of the pull account
   probe-transcripts    transcript probe: fixed videos, both mechanisms
                        exit codes: 0 all ok, 1 the probe ran and some pair is not ok, 2 usage, 3 the probe did not run
@@ -96,6 +96,35 @@ IMG_PRESENT="unknown"
 IMG_ERR=""
 ENV_FILE=""
 OUT_COPY=""
+
+# people_word: the owner's backup enable file (copy of the function in deploy/systemd/ai-digest-run.sh; a test keeps the two identical).
+people_word() {
+  local f="$APP_DIR/backup-people" owner=0
+  if [[ -L "$f" ]]; then
+    echo invalid
+    return 0
+  fi
+  if [[ ! -e "$f" ]]; then
+    echo disabled
+    return 0
+  fi
+  if [[ ! -f "$f" ]]; then
+    echo invalid
+    return 0
+  fi
+  if [[ "$DRY_RUN" == 1 ]]; then
+    owner="$EUID"
+  fi
+  if [[ -z "$(find "$f" -maxdepth 0 -user "$owner")" ]]; then
+    echo invalid
+    return 0
+  fi
+  if [[ -n "$(find "$f" -maxdepth 0 \( -perm -g=r -o -perm -g=w -o -perm -g=x -o -perm -o=r -o -perm -o=w -o -perm -o=x \))" ]]; then
+    echo invalid
+    return 0
+  fi
+  echo enabled
+}
 
 # read_proxy_file: validates $APP_DIR/transcript-proxy without ever printing it. Sets PROXY_STATE none|set|invalid, a
 # fixed PROXY_REASON when invalid, and PROXY_VALUE when set. File checks use [[ ]] and find (no stat flags: they differ
@@ -436,6 +465,7 @@ cmd_status() {
   portal_state
   manual_path_state
   echo "backup_timer=$(unit_word "$(run systemctl is-enabled ai-digest-backup.timer 2>/dev/null || true)")"
+  echo "backup_people=$(people_word)"
   echo "backup_ok_age=$(stamp_age "$APP_DIR/last-backup-ok" 0)"
   echo "pull_ok_age=$(stamp_age "$PULL_STAMP" ad-backup)"
   # daily-guardian (OB-250): the wrapper's own stamps (ages only; the thresholds live in the check) and the three timer words.
@@ -502,7 +532,7 @@ cmd_runs() {
       /^'"$TS"' ⨯ /{s/^('"$TS"') ⨯ ([A-Za-z][A-Za-z0-9_]{0,40}).*$/\1 ⨯ \2/p;d;}
       /^'"$TS"'docker: Error response from daemon/{s/^('"$TS"').*$/\1docker: Error response from daemon/p;d;}
       /^'"$TS"'docker:/{s/^('"$TS"').*$/\1docker: other/p;d;}
-      /^'"$TS"'(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|chat_fake=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|test_mail=|prompt_image=|usage_db=|plan_db=|guest_admin=|request_error|client_error|session_check|logout)|run: mode=portal )/{
+      /^'"$TS"'(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|chat_fake=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|test_mail=|prompt_image=|usage_db=|plan_db=|guest_admin=|newsletter_signup=|newsletter_confirm=|newsletter_unsubscribe=|newsletter_admin=|newsletter_db=|request_error|client_error|session_check|logout)|run: mode=portal )/{
         /^[^|]* \| [A-Za-z][A-Za-z0-9_]{0,40}( [A-Z][A-Z0-9_]{0,40})?$/!s/ \|.*$//
         p
       }' |

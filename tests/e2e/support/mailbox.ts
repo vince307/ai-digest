@@ -85,14 +85,19 @@ export function mailsTo(address: string, count: number): string[] {
     .filter((raw) => headers(raw).match(/^To: (.*)$/im)?.[1]?.toLowerCase().includes(address.toLowerCase()));
 }
 
-/** The login link of the first mail beyond `count` addressed to `address`; polls (no fixed sleep) until it arrives. */
-export async function waitForLinkTo(address: string, count: number, timeoutMs = 20_000): Promise<string> {
+/** The link on `path` (default the login link) of the first mail beyond `count` addressed to `address`; polls (no fixed sleep) until it arrives. */
+export async function waitForLinkTo(
+  address: string,
+  count: number,
+  timeoutMs = 20_000,
+  path = "/login/verify",
+): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const [raw] = mailsTo(address, count);
     if (raw) {
-      const m = decode(raw).match(/https?:\/\/127\.0\.0\.1:\d+\/login\/verify\?[^\s"<>]*[^\s"<>.]/);
-      if (!m) throw new Error("mailbox: no login link in the mail");
+      const m = decode(raw).match(new RegExp(`https?://127\\.0\\.0\\.1:\\d+${path}\\?[^\\s"<>]*[^\\s"<>.]`));
+      if (!m) throw new Error(`mailbox: no ${path} link in the mail`);
       return m[0];
     }
     if (Date.now() > deadline) throw new Error(`mailbox: no mail to the address beyond ${count} within ${timeoutMs} ms`);

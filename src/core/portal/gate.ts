@@ -21,6 +21,25 @@ export function clientErrorOpen(pathname: string, method: string): boolean {
   return pathname === "/api/client-error" && method === "POST";
 }
 
+const NEWSLETTER_ROUTES = new Set(["/api/newsletter/subscribe", "/api/newsletter/confirm", "/api/newsletter/unsubscribe"]);
+const NEWSLETTER_PAGES = new Set(["/newsletter/confirm", "/newsletter/unsubscribe"]);
+
+/**
+ * The newsletter door a logged-out visitor may use: `POST` of exactly the three routes, `GET|HEAD` of exactly the two
+ * mailed-link pages. String equality on the path and the method (no prefix, no case folding, no trailing slash): every
+ * other method and every neighbour keeps the gate.
+ */
+export function newsletterOpen(pathname: string, method: string): boolean {
+  if (NEWSLETTER_ROUTES.has(pathname)) return method === "POST";
+  if (NEWSLETTER_PAGES.has(pathname)) return method === "GET" || method === "HEAD";
+  return false;
+}
+
+/** The two mailed-link pages: the proxy gives them `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`. */
+export function newsletterPage(pathname: string): boolean {
+  return NEWSLETTER_PAGES.has(pathname);
+}
+
 /** Owner-only paths: a signed-in guest asking for one is sent to the item list. */
 export function guestRedirect(pathname: string): string | null {
   const owner =

@@ -1,5 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PORTAL_ERROR_EREs } from "../../../deploy/engine-line-fixtures";
+import { closeNewsletterDbs } from "../db/newsletter";
+import { clearReadOnlyHandles } from "../db/read-only";
+import type { MailTransport } from "../mail/smtp";
+import { handleSubscribe } from "../newsletter/door";
+import { resetPublicFormWindows } from "./public-form";
 import { acceptClientError, flushClientErrorDrops, resetClientErrorLimits } from "./client-error";
 import { resetPortalLog } from "./log";
 import { logRequestError } from "./request-error";
@@ -156,6 +164,10 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: login_confirm db error",
     "portal: session_check db error",
     "portal: logout db error",
+    "portal: newsletter_db=error | SqliteError SQLITE_BUSY",
+    "portal: newsletter_db=error",
+    "portal: newsletter_signup=failed smtp=421",
+    "portal: newsletter_signup=failed reason=store",
     "portal: share_send=failed recipients=2 smtp=550",
     "portal: test_mail=failed recipients=1",
     "portal: settings_save=failed kind=prompt",
@@ -179,6 +191,18 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: chat_turn=interrupted reason=x",
     "portal: share_generate=failed reason=model",
     "portal: manual_request kind=daily result=ok",
+    // a visitor chooses the recipient: a refused one, a refusal, a cap and a busy or absent store are states, never faults (plan-review F4)
+    "portal: newsletter_signup=rejected smtp=550",
+    "portal: newsletter_signup=accepted",
+    "portal: newsletter_signup=refused reason=origin",
+    "portal: newsletter_signup=capped reason=global",
+    "portal: newsletter_signup=unavailable reason=config",
+    "portal: newsletter_confirm=ok",
+    "portal: newsletter_confirm=failed",
+    "portal: newsletter_unsubscribe=unknown",
+    "portal: newsletter_admin=remove result=failed",
+    "portal: newsletter_db=busy",
+    "portal: newsletter_db=unavailable",
     // a word that only starts like a fault word stays out (the `( |$)` anchor)
     "portal: chat_turn=errors",
     "portal: manual_request kind=daily result=iox",
@@ -209,3 +233,48 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
   });
 });
 const REQ_OLD = "portal: request_error route=action path=/s digest=1 | TypeError";
+
+describe("the public sign-up door's real lines against the fault ERE (newsletter-signup, plan-review F4)", () => {
+  const fault = (line: string) => new RegExp(PORTAL_ERROR_EREs.fault).test(line);
+  const PUBLIC = "https://portal.invalid";
+  let root: string;
+  const logged: string[] = [];
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "newsletter-seam-"));
+    logged.length = 0;
+    resetPortalLog();
+    resetPublicFormWindows();
+    for (const m of ["log", "error", "warn", "info"] as const) vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void logged.push(a.map(String).join(" ")));
+  });
+  afterEach(() => {
+    closeNewsletterDbs();
+    clearReadOnlyHandles();
+    vi.restoreAllMocks();
+    rmSync(root, { recursive: true, force: true });
+  });
+  async function signup(email: string, failure: unknown): Promise<void> {
+    const tasks: Array<() => Promise<void>> = [];
+    const transport = { sendMail: async () => { throw failure; } } as unknown as MailTransport;
+    const env = { AI_DIGEST_ROOT: root, PORTAL_PUBLIC_URL: PUBLIC, SMTP_HOST: "127.0.0.1", SMTP_PORT: "2525", SMTP_USER: "u", SMTP_PASS: "p", MAIL_FROM: "f@sender.invalid" };
+    const req = new Request("http://127.0.0.1:3100/api/newsletter/subscribe", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: PUBLIC },
+      body: JSON.stringify({ email, consent: true, website: "" }),
+    });
+    await handleSubscribe(req, { env, now: () => new Date("2026-11-29T10:00:00Z"), schedule: (t) => void tasks.push(t), transport });
+    while (tasks.length > 0) await tasks.shift()!();
+  }
+
+  it("a recipient the relay refuses logs `rejected`, which the counter never counts; a transport fault logs `failed`, which it does", async () => {
+    await signup("zzseam-1@reader.invalid", Object.assign(new Error("550 no such user"), { responseCode: 550 }));
+    const rejected = logged.filter((l) => l.startsWith("portal: newsletter_signup=") && !l.includes("=accepted"));
+    expect(rejected).toEqual(["portal: newsletter_signup=rejected smtp=550"]);
+    expect(rejected.some(fault)).toBe(false);
+    logged.length = 0;
+    await signup("zzseam-2@reader.invalid", Object.assign(new Error("535 bad creds"), { responseCode: 535 }));
+    const failed = logged.filter((l) => l.startsWith("portal: newsletter_signup=") && !l.includes("=accepted"));
+    expect(failed).toEqual(["portal: newsletter_signup=failed smtp=535"]);
+    expect(failed.every(fault)).toBe(true);
+    expect(logged.join("\n")).not.toContain("example");
+  });
+});

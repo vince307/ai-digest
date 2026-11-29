@@ -1,11 +1,13 @@
 import Database from "better-sqlite3";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeSettingsDbs } from "@/core/db/settings";
 import { engineMigrationsDir, openDatabase } from "@/core/db/open";
 import { clearReadOnlyHandles } from "@/core/db/read-only";
+import { closeNewsletterDbs, newsletterDbPath, openNewsletterWriter } from "@/core/db/newsletter";
+import { recordSignup } from "@/core/db/newsletter";
 import { closeUsageDbs, recordCall } from "@/core/db/usage";
 import { resetPortalLog } from "@/core/portal/log";
 import { imagePrompt } from "@/core/settings/defaults";
@@ -35,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   closeSettingsDbs();
   closeUsageDbs();
+  closeNewsletterDbs();
   clearReadOnlyHandles();
   rmSync(root, { recursive: true, force: true });
 });
@@ -225,5 +228,33 @@ describe("settingsProps recipients", () => {
     expect(lines.filter((l) => l.startsWith("portal: settings_db=unreadable"))).toHaveLength(1);
     // The recipients read fault carries the store's own Name CODE, once.
     expect(lines.filter((l) => /^portal: settings_db=recipients \| \w+ SQLITE_\w+$/.test(l))).toHaveLength(1);
+  });
+});
+
+describe("settingsProps subscribers", () => {
+  it("an absent store is zeros with the cap, creates nothing and logs nothing", () => {
+    const v = settingsProps(env, log);
+    expect(v.subscribers).toEqual({ state: "ok", confirmed: 0, pending: 0, limit: 50 });
+    expect(existsSync(newsletterDbPath(env)!)).toBe(false);
+    expect(lines).toEqual([]);
+  });
+
+  it("counts a pending row, exposes no address, and a broken store is „niedostępne” with one fixed line", () => {
+    const db = openNewsletterWriter(env);
+    recordSignup(db, "zzsub-1@reader.invalid", new Date());
+    closeNewsletterDbs();
+    clearReadOnlyHandles();
+    const v = settingsProps(env, log);
+    expect(v.subscribers).toMatchObject({ state: "ok", confirmed: 0, pending: 1 });
+    expect(JSON.stringify(v.subscribers)).not.toContain("@");
+    closeNewsletterDbs();
+    clearReadOnlyHandles();
+    writeFileSync(newsletterDbPath(env)!, "not a database at all, just text".repeat(20));
+    const bad = settingsProps(env, log);
+    expect(bad.subscribers.state).toBe("unavailable");
+    expect(lines.filter((l) => l.includes("newsletter_db="))).toEqual([
+      expect.stringMatching(/^portal: newsletter_db=(unavailable|busy)$/),
+    ]);
+    expect(lines.join("\n")).not.toContain("zzsub");
   });
 });

@@ -945,6 +945,35 @@ html:has(.signal-landing) {
   accent-color: var(--accent);
   margin: 3px 0 0;
 }
+.signal-landing .newsletter-form .hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.signal-landing .newsletter-inner .form-status {
+  font-size: 10px;
+  line-height: 1.5;
+  min-height: 30px;
+  margin-top: 12px;
+}
+.signal-landing .form-status[data-state="error"],
+.signal-landing .form-status[data-state="invalid"],
+.signal-landing .form-status[data-state="limit"] {
+  color: var(--destructive);
+}
+.signal-landing .form-status[data-state="sent"] {
+  color: var(--success);
+}
+.signal-landing .newsletter-form button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.signal-landing .newsletter-form .form-note {
+  margin-top: 12px;
+  font-size: 10px;
+}
 .signal-landing .beta-contact {
   padding: 27px 48px;
   border-top: 1px solid var(--landing-line-soft);

@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, copyFileSync, writeFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
-import { snapshotDatabase, SnapshotVerifyError, type SnapshotInfo } from "./db/backup";
+import { snapshotDatabase, sourceUserVersion, SnapshotVerifyError, type SnapshotInfo } from "./db/backup";
 import { chatMigrationsDir } from "./db/chat";
+import { guestsMigrationsDir } from "./db/guests";
+import { migrationCount } from "./db/open";
+import { newsletterMigrationsDir } from "./db/newsletter";
 import { settingsMigrationsDir } from "./db/settings";
 import { shareMigrationsDir } from "./db/share";
 import { usageMigrationsDir } from "./db/usage";
@@ -14,7 +17,7 @@ export interface RunBackupDeps {
   now: () => Date;
   out: (line: string) => void;
   err: (line: string) => void;
-  /** The process environment; only `AI_DIGEST_BACKUP_USAGE` is read. */
+  /** The process environment; only `AI_DIGEST_BACKUP_USAGE` and `AI_DIGEST_BACKUP_PEOPLE` are read. */
   env?: Record<string, string | undefined>;
   /** Seam for tests; defaults to the read-only `VACUUM INTO` store. */
   snapshot?: (source: string, target: string) => SnapshotInfo;
@@ -55,40 +58,37 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
     const info = (deps.snapshot ?? snapshotDatabase)(dbPath, join(partial, "data", "ai-digest.db"));
     copyFileSync(sourcesPath, join(partial, "sources.yaml"));
     const files = ["data/ai-digest.db", "sources.yaml"];
-    // The portal's chat.db is optional: an absent file leaves the file set and the sums names as they were.
-    const chatPath = join(root, "data", "chat.db");
-    let chat: SnapshotInfo | null = null;
-    if (existsSync(chatPath)) {
-      const opts = { migrationsDir: chatMigrationsDir, countedTables: ["threads", "messages"] };
-      chat = snapshotDatabase(chatPath, join(partial, "data", "chat.db"), {}, opts);
-      files.push("data/chat.db");
-    }
-    // Same rule for share.db: only a file that exists is snapshotted, so an absent one changes nothing.
-    const sharePath = join(root, "data", "share.db");
-    let share: SnapshotInfo | null = null;
-    if (existsSync(sharePath)) {
-      const opts = { migrationsDir: shareMigrationsDir, countedTables: ["shares"] };
-      share = snapshotDatabase(sharePath, join(partial, "data", "share.db"), {}, opts);
-      files.push("data/share.db");
-    }
-    // Same rule for settings.db (S-07): only a file that exists is snapshotted.
-    const settingsPath = join(root, "data", "settings.db");
-    let settings: SnapshotInfo | null = null;
-    if (existsSync(settingsPath)) {
-      const opts = { migrationsDir: settingsMigrationsDir, countedTables: ["prompt_versions"] };
-      settings = snapshotDatabase(settingsPath, join(partial, "data", "settings.db"), {}, opts);
-      files.push("data/settings.db");
-    }
-    // usage.db (usage-metering): snapshotted only when it exists AND the installed wrapper opted in with
-    // AI_DIGEST_BACKUP_USAGE=1. An old wrapper and an old pull script refuse an unknown name (their fixed regexes), so
-    // without the flag the file set and SHA256SUMS stay exactly as before and meta says `not_requested`.
-    const usagePath = join(root, "data", "usage.db");
-    const usageRequested = (deps.env ?? process.env).AI_DIGEST_BACKUP_USAGE === "1";
-    let usage: SnapshotInfo | null = null;
-    if (existsSync(usagePath) && usageRequested) {
-      const opts = { migrationsDir: usageMigrationsDir, countedTables: ["calls"] };
-      usage = snapshotDatabase(usagePath, join(partial, "data", "usage.db"), {}, opts);
-      files.push("data/usage.db");
+    // Optional stores (chat, share, settings, usage, guests, newsletter): only a file that exists is snapshotted, so an absent one
+    // changes nothing. usage.db needs AI_DIGEST_BACKUP_USAGE=1 and guests.db/newsletter.db AI_DIGEST_BACKUP_PEOPLE=1: an old wrapper
+    // and an old pull script refuse an unknown name (their fixed regexes), so without the flag the file set and SHA256SUMS stay
+    // exactly as before and meta says `not_requested`. A store newer than this image's track is left out with `<name>_db=too_new`
+    // instead of failing the whole snapshot (a rollback image must still back up the rest).
+    const env = deps.env ?? process.env;
+    const optional: OptionalStore[] = [
+      { name: "chat", file: "chat.db", dir: chatMigrationsDir, tables: ["threads", "messages"], metaCounts: { threads: "chat_threads", messages: "chat_messages" } },
+      { name: "share", file: "share.db", dir: shareMigrationsDir, tables: ["shares"], metaCounts: { shares: "share_shares" } },
+      { name: "settings", file: "settings.db", dir: settingsMigrationsDir, tables: ["prompt_versions"], metaCounts: { prompt_versions: "settings_versions" } },
+      { name: "usage", file: "usage.db", dir: usageMigrationsDir, tables: ["calls"], metaCounts: { calls: "usage_calls" }, flag: env.AI_DIGEST_BACKUP_USAGE === "1" },
+      { name: "guests", file: "guests.db", dir: guestsMigrationsDir, tables: ["guests"], metaCounts: { guests: "guests_guests" }, flag: env.AI_DIGEST_BACKUP_PEOPLE === "1" },
+      { name: "newsletter", file: "newsletter.db", dir: newsletterMigrationsDir, tables: ["subscribers"], metaCounts: { subscribers: "newsletter_subscribers" }, flag: env.AI_DIGEST_BACKUP_PEOPLE === "1" },
+    ];
+    const optionalMeta: string[] = [];
+    const skipped: string[] = [];
+    for (const store of optional) {
+      const path = join(root, "data", store.file);
+      if (!existsSync(path)) {
+        optionalMeta.push(`${store.name}_db=absent`);
+      } else if (store.flag === false) {
+        optionalMeta.push(`${store.name}_db=not_requested`);
+      } else if (sourceUserVersion(path) > migrationCount(store.dir)) {
+        optionalMeta.push(`${store.name}_db=too_new`);
+        skipped.push(store.name);
+      } else {
+        const snap = snapshotDatabase(path, join(partial, "data", store.file), {}, { migrationsDir: store.dir, countedTables: store.tables });
+        files.push(`data/${store.file}`);
+        optionalMeta.push(`${store.name}_user_version=${snap.userVersion}`);
+        for (const [table, key] of Object.entries(store.metaCounts)) optionalMeta.push(`${key}=${snap.counts[table] ?? 0}`);
+      }
     }
     const digestDir = join(root, "digest");
     if (existsSync(digestDir)) {
@@ -104,14 +104,7 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
       `created=${deps.now().toISOString()}`,
       `user_version=${info.userVersion}`,
       ...Object.entries(info.counts).map(([k, v]) => `${k}=${v}`),
-      ...(chat
-        ? [`chat_user_version=${chat.userVersion}`, `chat_threads=${chat.counts.threads ?? 0}`, `chat_messages=${chat.counts.messages ?? 0}`]
-        : ["chat_db=absent"]),
-      ...(share ? [`share_user_version=${share.userVersion}`, `share_shares=${share.counts.shares ?? 0}`] : ["share_db=absent"]),
-      ...(settings ? [`settings_user_version=${settings.userVersion}`, `settings_versions=${settings.counts.prompt_versions ?? 0}`] : ["settings_db=absent"]),
-      ...(usage
-        ? [`usage_user_version=${usage.userVersion}`, `usage_calls=${usage.counts.calls ?? 0}`]
-        : [existsSync(usagePath) ? "usage_db=not_requested" : "usage_db=absent"]),
+      ...optionalMeta,
       `sources_store=${sourcesStore}`,
       "",
     ].join("\n");
@@ -121,12 +114,25 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
     writeFileSync(join(partial, "SHA256SUMS"), sums.join(""));
     renameSync(partial, join(staging, name));
     deps.out(`backup: name=${name} user_version=${info.userVersion} integrity=ok db_bytes=${info.bytes} files=${files.length + 1}`);
+    // A skipped store is no silent loss: the wrapper turns this line into an alarm (`run: mode=backup skipped=`, exit 2).
+    if (skipped.length > 0) deps.out(`backup: skipped=${skipped.join(",")} reason=too_new`);
     return 0;
   } catch (err) {
     rmSync(partial, { recursive: true, force: true });
     deps.err(`backup: failed | ${describeError(err)}`);
     return err instanceof SnapshotVerifyError ? 1 : 2;
   }
+}
+
+interface OptionalStore {
+  name: string;
+  file: string;
+  dir: string;
+  tables: readonly string[];
+  /** table -> meta key */
+  metaCounts: Record<string, string>;
+  /** Present for flag-gated stores: false = not requested. */
+  flag?: boolean;
 }
 
 class InputError extends Error {}

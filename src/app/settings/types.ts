@@ -81,10 +81,19 @@ export type TestMailFormState = {
   rejected?: string[];
 } | null;
 
+/** The newsletter card: counts only, never an address. `limit` is the confirmed-subscriber cap. */
+export interface SubscribersView {
+  state: "ok" | "unavailable";
+  confirmed: number;
+  pending: number;
+  limit: number;
+}
+
 export interface SettingsPageView {
   filters: FiltersView;
   model: ModelView;
   prompts: PromptView[];
   pool: PoolView;
   recipients: RecipientsView;
+  subscribers: SubscribersView;
 }
