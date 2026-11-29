@@ -81,7 +81,8 @@ exists in the foundation folder (nothing to apply).
 - No close control on the toast (it holds successes only, which time out).
 - No change to `guardAction`'s failure contract, to any Server Action, or to any existing result sentence.
 - `usage-card.tsx` and the nav are not edited (follow-ups `2026-11-28-plan-usage-meter` #11, `2026-11-28-guest-access`
-  #4/#7 stay unfired).
+  #4/#7 stay unfired). #11's trigger also says „a dashboard UI pass”: this slice changes the row above the usage card,
+  not the card; the tile wrap is cosmetic and S-03 `guest-chat-pool` edits `usage-card.tsx` anyway (plan-review F5).
 - `src/core/status/sources.ts` YAML mapping and `logEvent` dedup leftovers (`2026-11-16-portal-sources` #11) stay open.
 
 ## Implementation Approach
@@ -101,7 +102,20 @@ finished surfaces. Each phase moves the E2E assertions that read its code, so ea
 - **Navigation.** The provider resets on a pathname change (`usePathname`), so a message never follows the owner to
   another page.
 - **Focus (follow-up `2026-11-23-portal-client-errors` #11).** The hook remembers `document.activeElement` at `start`;
-  on settle, if focus sits on `<body>` and the remembered element is still connected and enabled, it is focused again.
+  after the settled result has committed (an effect on the form's `pending` turning `false`, never inside `settle`,
+  where the button is still `disabled`), if focus sits on `<body>` and the remembered element is still connected and
+  enabled, it is focused again.
+- **Timing of `start` and `settle` (plan-review F1).** `start()` runs in the submit event — the form's `onSubmit` or
+  the button's `onClick`, before `formAction`/`startTransition` — never inside the function `useActionState` runs: a
+  state update made synchronously inside that action is a transition update and is held until the action finishes, so
+  the old message would stay on screen while the new action is pending, and a repeated identical success would never
+  be re-announced (the region text would not change). It also keeps the first argument of every `useActionState` a
+  literal `guardAction(` (`src/app/guard-action-scan.test.ts`). `settle()` runs on the action path after the await —
+  inside the function `guardAction` wraps (its result) and inside `guardAction`'s `onFail` (`stale`/`failed`) — not from
+  an effect on the returned state: a leaf that unmounts in the same commit (`guests/guest-actions.tsx` `RowButton` is
+  keyed by its action, so „Wyłącz” is replaced by „Włącz” when the row re-renders) would never run that effect. The
+  token is a provider `useRef` counter: `start()` returns `++counter.current` and dispatches `{ type: "start", token }`
+  (a reducer dispatch cannot return a value).
 
 ## Phase 1: Overview with problem sources only
 
@@ -195,7 +209,7 @@ export type MessageTone = "ok" | "warning" | "error";
 export type ActionMessage = { id: number; source: string; tone: MessageTone; text: string; code?: string };
 export type MessageState = { current: ActionMessage | null; latestStart: number; seq: number };
 export type MessageEvent =
-  | { type: "start"; source: string }                // token = the new latestStart
+  | { type: "start"; source: string; token: number } // token from the provider's ref counter; becomes latestStart
   | { type: "settle"; token: number; source: string; tone: MessageTone; text: string; code?: string }
   | { type: "expire"; id: number }
   | { type: "reset" };
@@ -207,7 +221,7 @@ export function toastText(state: MessageState): string;          // current.text
 export function inlineFor(state: MessageState, source: string): ActionMessage | null; // non-ok of that source
 ```
 
-Rules: `start` clears `current` and bumps `latestStart`; `settle` with `token < latestStart` is ignored, else replaces
+Rules: `start` clears `current` and sets `latestStart` to its token; `settle` with `token < latestStart` is ignored, else replaces
 `current` with a new `id`; `expire` clears only the matching `id`; `reset` returns the initial state; a `code: "stale"`
 settle is `tone: "error"`.
 
@@ -246,13 +260,19 @@ Rendered UI: the shell of every signed-in page, `/settings`. New UI components: 
 **Contract**: `ActionMessageProvider({ children })` holds `reduceMessage` in `useReducer`, schedules `expire(id)` after
 `expiryOf` (clearing the previous timer), resets on `usePathname()` change, and renders `ActionToast` after `children`.
 `ActionToast`: always-mounted `div role="status" aria-live="polite" aria-atomic="true" aria-label="Wynik akcji"`
-(DESIGN-GAP 2), fixed bottom-right from `nav` up and bottom full-width inside the 16 px gutter below it, `bg-surface-raised
+(DESIGN-GAP 2), rendered as a sibling **after `<main>`**, never inside it (`items.spec.ts` and `signal-portal.spec.ts`
+read `getByRole("main").getByRole("status")` in strict mode), `pointer-events-none` (it holds no control, so it never
+intercepts a click on a button under it), fixed bottom-right from `nav` up and bottom full-width inside the 16 px gutter below it, `bg-surface-raised
 border-strong rounded-md text-small shadow-toast`, visible box only when `toastText` is non-empty; tokens only.
-`useActionMessage(source: string)` → `{ start(): void; settle(result: { tone; text; code? } | null): void; inline:
-ActionMessage | null }`; `start` records the token and the active element; `settle` dispatches and restores focus per
-Critical Implementation Details. Outside a provider the hook falls back to „show own result inline” (today's
+`useActionMessage(source: string, pending?: boolean)` → `{ start(): void; settle(result: { tone; text; code? } | null): void;
+inline: ActionMessage | null }`; `start` (called in the submit event) takes the token from the provider's ref counter
+and records it and the active element in hook refs; `settle` (called on the action path after the await) dispatches
+with the recorded token; the focus restore runs in an effect when `pending` turns `false` — all per Critical
+Implementation Details. Outside a provider the hook falls back to „show own result inline” (today's
 behaviour) so a lone render never throws. `AppShell` wraps its body in the provider. Render test: the toast region with
-its name exists in `renderToString(<AppShell role="owner">…)` output and is empty.
+its name exists in `renderToString(<AppShell role="owner">…)` output, is empty and sits outside `<main>` (if `AppShell`
+cannot be imported under Vitest's node environment because of its `logout` Server Action import, render
+`ActionMessageProvider` directly and prove the placement by a source scan of `app-shell.tsx`; record as ADAPT).
 
 #### 2. Token
 
@@ -271,9 +291,11 @@ its name exists in `renderToString(<AppShell role="owner">…)` output and is em
 
 **Contract**: each `useActionState` gets a source id (`settings:filters`, `settings:model`, `settings:pool`,
 `settings:prompt-save`, `settings:prompt-reset`, `settings:restore`, `settings:recipients-save`,
-`settings:recipients-reset`, `settings:test-mail`); the wrapped action calls `start()` before `guardAction`'s action, and
-an effect on the returned state calls `settle()` with the tone and the existing sentence (`formText(code)` or the
-card's `text`, e.g. `recipientsText`). `FormMessage` takes the hook's `inline` instead of the raw state: the region
+`settings:recipients-reset`, `settings:test-mail`); the form's `onSubmit` (or the submitting button's `onClick`, e.g.
+the prompt editor's reset form, which already has an `onSubmit`) calls `start()`; the function passed to `guardAction`
+calls `settle()` after its await with the tone and the existing sentence (`formText(code)` or the card's `text`, e.g.
+`recipientsText`), and the `onFail` (`settingsFail`) result is settled the same way, so the first argument stays
+`guardAction(`. `FormMessage` takes the hook's `inline` instead of the raw state: the region
 stays mounted and empty for an `ok`, shows `warning|error` text, and `code: "stale"` still renders `StalePageNotice`.
 `data-test-mail-status` stays on the test-mail region. Follow-up `2026-11-17-filters-prompts-model` #14 is marked
 closed in code (controlled `FiltersForm`).
@@ -330,8 +352,9 @@ warnings inline as today; stale notice unchanged); `CODE.stale` in `messages.ts`
 (follow-up `2026-11-23-portal-client-errors` #9, partial). `ConfirmDelete` calls `start()` of source `delete` when the
 destructive button is pressed (the page message clears) and `settle(null)` on success; its in-dialog error and focus
 logic stay. `InviteForm` source `guests:invite`; `RowButton` source `guests:<op>:<id>` (one per row button; success →
-toast, refusal inline). `ManualRun` refusal under source `manual:start` (stays inline, clears on any later start); the
-run line is untouched.
+toast, refusal inline; the settle on the action path is what keeps a disable/enable success visible although the
+keyed button unmounts when the row re-renders). `ManualRun` refusal under source `manual:start` (stays inline, clears on any later start; `start()` in the
+button's `onClick` before `startTransition`, `settle()` after `callGuarded`); the run line is untouched.
 
 #### 2. Share composer and thread picker
 
@@ -402,9 +425,10 @@ slice ids `portal-feedback PF-E1…PF-E4`. Modelled on `tests/e2e/settings.spec.
 
 **Contract**: PF-E1 latest wins: on `/settings` a pool save shows „Zapisano pulę.” in the toast, then a filters refusal
 (out of range) empties the toast and shows the refusal in the filters card, then a model save clears the filters
-refusal and fills the toast. PF-E2 timing: with `page.clock.install()` a filters save shows the toast text, after
-`clock.runFor(4900)` it is still there, after `runFor(200)` the toast has no text and the region is still in the DOM
-(`toBeAttached`). PF-E3 an error stays: a filters refusal is still visible after `runFor(10000)`. PF-E4 overview:
+refusal and fills the toast. PF-E2 timing: with `page.clock.install()` before `page.goto` a filters save shows the toast text, after
+`clock.runFor(4000)` it is still there, after a further `runFor(1500)` the toast has no text and the region is still in
+the DOM (`toBeAttached`). The installed clock also ticks in real time, so a 4900/200 split around the 5000 ms boundary
+would flake by the real time an assertion takes (plan-review F3); the margins tolerate up to ~1 s of it. PF-E3 an error stays: a filters refusal is still visible after `runFor(10000)`. PF-E4 overview:
 `/` shows region „Źródła z problemem” without `SEED_SOURCES.steady`, with failing/empty/never rows, and the link
 „Wszystkie źródła” navigates to `/sources`. Each case restores the settings it changed (pattern of `settings.spec.ts`).
 
@@ -412,7 +436,7 @@ refusal and fills the toast. PF-E2 timing: with `page.clock.install()` a filters
 
 #### Automated Verification:
 
-- `pnpm exec playwright test tests/e2e/portal-feedback.spec.ts` green (4 passed; the run includes `setup`)
+- `pnpm exec playwright test tests/e2e/portal-feedback.spec.ts` green (the 4 PF cases passed; the run also counts the `engine-seed` and `setup` projects)
 - Deliberate break (`SUCCESS_MS` set to `Infinity`-like never-expire, then start no longer clearing inline) turns PF-E2 and PF-E1 red, restored; quoted in handoff §3 before the spec is committed
 - Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 120 + 4
 
@@ -476,8 +500,22 @@ None: client state and a server view only; rollback to the previous image is a p
 - **Provider in `AppShell`, reset on pathname; hook falls back to inline-only outside a provider.** Rejected: a provider
   in the root layout (would reach the login screens, which are out of the rule). Would change it: a signed-in page
   rendered without `AppShell`.
+- **`start` in the submit event, `settle` on the action path, focus in a post-commit effect** (plan-review F1).
+  Rejected: `start` inside the action (held by the transition, breaks the `guardAction(` scan) and `settle` from an
+  effect on the returned state (lost when the keyed `RowButton` unmounts). Would change it: React committing
+  in-action updates at once (it does not in 19.3).
 - **Follow-up #9 only partly: `sources/messages.ts` `CODE.stale` removed, `thread-picker.tsx` sentence untouched**
   (its shorter announce is read by `action-skew.spec.ts` chat case). Would change it: the owner's wording decision.
+
+## Known risks
+
+- A moved success assertion with a slow step between click and read can miss the 5 s window (Phases 3/4 re-check each
+  one; Playwright's default `expect` timeout is also 5 s, but the window starts at settle, not at the click).
+- `page.clock` in PF-E2/PF-E3 fakes `setTimeout` for the whole page (Next router included); if the page misbehaves
+  under it, scope the install to just before the save and record the change in handoff §3.
+- The provider's pathname reset and the Suspense fallbacks (`items/page.tsx`, `items/[id]/page.tsx` render a
+  `role={null}` `AppShell` as fallback): fallback and content are never in the DOM together, so one toast exists at a
+  time; a fallback-to-content swap remounts the provider (no message can exist yet on a page still loading).
 
 ## References
 

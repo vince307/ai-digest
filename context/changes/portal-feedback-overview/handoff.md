@@ -1,17 +1,18 @@
 # Handoff — `portal-feedback-overview` (slice S-04)
 
-Written by the `/10x-plan` step of run 2026-11-28-m3: `plan.md` (5 phases) and `plan-brief.md` exist, `change.md` is
-`planned`, the roadmap row is `planning`. The next agent must not get wrong: the message rule is hybrid — only `ok`
-results go to the toast „Wynik akcji”; refusals, errors and the stale notice stay inline, so their E2E selectors stay.
+Written by the `/10x-plan-review` step of run 2026-11-28-m3: verdict PROCEED, `change.md` is `plan_reviewed`, plan.md
+fixed in place (1 critical, 2 warnings, 3 observations). The next agent must not get wrong: `start()` runs in the
+submit event (never inside the `useActionState` action), `settle()` runs on the action path after the await (never in
+an effect), and the toast sits after `<main>` with `pointer-events-none` (plan Critical Implementation Details, F1/F2).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/portal-feedback-overview`, cut from `main` at `f032a26` |
-| Commits | 3 since `f032a26`: change identity; research; `docs(portal-feedback-overview): plan` |
+| Commits | 4 since `f032a26`: change identity; research; plan; `docs(portal-feedback-overview): plan review` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `change.md` status | `plan_reviewed` |
 | `## Progress` rows remaining | 32 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the docs commit |
 
@@ -19,10 +20,9 @@ results go to the toast „Wynik akcji”; refusals, errors and the stale notice
 
 | path | what it is |
 |---|---|
-| `context/changes/portal-feedback-overview/plan.md` | 5-phase plan with drivers, criteria, `## Autonomous decisions`, `## Progress` (32 rows) |
-| `context/changes/portal-feedback-overview/plan-brief.md` | two-page brief |
-| `context/changes/portal-feedback-overview/change.md` | frontmatter `status: planned`, `updated: 2026-11-29` |
-| `context/foundation/roadmap.md` | S-04 `ready → planning` (At a glance row and slice block), `updated: 2026-11-29` |
+| `context/changes/portal-feedback-overview/reviews/plan-review.md` | the review: F1–F6, all FIXED, `VERDICT: PROCEED` |
+| `context/changes/portal-feedback-overview/plan.md` | F1 timing contract (Critical Implementation Details, Phase 2 `start` token, Phase 3 hook/forms, Phase 4 RowButton/ManualRun), F2 toast placement, F3 PF-E2 margins, F4 render-test ADAPT, F5 #11 reason, F6 count wording; new `## Known risks`; one Autonomous decision added |
+| `context/changes/portal-feedback-overview/change.md` | `status: plan_reviewed` |
 | `context/changes/portal-feedback-overview/handoff.md` | this file |
 
 ## 3. Verification
@@ -30,16 +30,14 @@ results go to the toast „Wynik akcji”; refusals, errors and the stale notice
 | command | result |
 |---|---|
 | `git branch --show-current` | `feat/portal-feedback-overview` |
-| `grep -c '^- \[ \]' plan.md` | 32; every phase's Success Criteria map one-to-one to its Progress rows (7/4/7/8/6) |
-| `grep -n '^Driver\|^Full e2e' plan.md` | 5 phases: impl yes, tdd no, impl yes, impl yes, e2e yes |
-| `metadata-guard.mjs inspect` / `mark-planned` | ok, `changed: true` |
-| `.ci-local/7d30bfa…/e2e.log`, `gate.log` | `120 passed (2.6m)`; `Tests 4204 passed | 4 skipped (4208)` — cited in the `(CI at ship)` rows |
-| Code facts re-read | `DashboardView`/`SourcesTile`, `SourceList` (only user `dashboard-view.tsx`), `FormMessage`, `AppShell`, `Card` `aside`, `vitest.config.ts` node env, spec selectors on `region "Źródła"` and page-scoped `status` |
-| Gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step; baseline on main inherited, unverified |
+| `grep -c '^- \[ \]' plan.md` | 32, criteria still 1:1 with Progress rows |
+| `scripts/ci-local.sh --log 7d30bfa… e2e` / `gate` (sandbox disabled) | `  120 passed (2.6m)`; `Tests  4204 passed \| 4 skipped (4208)` — the `(CI at ship)` rows cite real lines |
+| code reads | `guard-action-scan.test.ts` `CALL` regex (first arg must start `guardAction(`); `guest-actions.tsx` `RowButton` `key={a}`; `AppShell` `<main id="main">`; `items.spec.ts`/`signal-portal.spec.ts` `getByRole("main").getByRole("status")`; `items/page.tsx`, `items/[id]/page.tsx` `role={null}` fallbacks; react 19.3.1, next 16.4.6 |
+| Gate (lint, typecheck, unit, build, smoke, e2e) | not run: docs-only step; baseline inherited, unverified |
 
 ## 4. Next command
 
-`/10x-plan-review portal-feedback-overview`
+`/10x-implement portal-feedback-overview phase 1`
 
 ## 5. Open
 
@@ -50,6 +48,7 @@ results go to the toast „Wynik akcji”; refusals, errors and the stale notice
   `[reviewer] (CI at ship)` e2e and gate.
 - DESIGN-GAPs: 1 `src/app/dashboard/problem-sources.tsx` `ProblemSources`; 2 `src/components/reading-desk/action-message.tsx`
   `ActionToast`; 3 resolved (refusals inline), `[human]` 3.6.
+- Plan-review F1–F6 fixed in plan.md; `## Known risks` lists the 5 s window, `page.clock` scope and the Suspense fallbacks.
 - Risk: a moved success assertion with a slow step between click and read can miss the 5 s window (Phase 3/4 re-check).
 - Follow-ups to record in Phase 4 (`follow-ups/review-fixes.md`): `2026-11-23-portal-client-errors` #9 (partial) and #11,
   `2026-11-16-portal-sources` #8, `2026-11-17-filters-prompts-model` #14 (closed in code).
@@ -69,3 +68,8 @@ results go to the toast „Wynik akcji”; refusals, errors and the stale notice
 8. **Provider in `AppShell`, reset on pathname, hook inline-only fallback outside a provider.** Would change it: a signed-in page without `AppShell`.
 9. **5 coarse phases**, the step prompt's shape; overview first because it is independent; seam sweep in Phase 4 (last impl). Would change it: plan-review finding Phase 4 too wide for one agent.
 10. **No AskUserQuestion**: complexity MEDIUM judged from research; every skill question decided from the artifacts (contract rule 1).
+11. **Plan review triaged without asking** (contract rule 1): F1 fixed by moving `start` to the submit event and
+    `settle` to the action path. Rejected: `useOptimistic`/`flushSync` inside the action (more machinery, still inside
+    the scan's literal). Would change it: React committing in-action updates at once.
+12. **5 phases kept**: Phase 2 thin but its driver (tdd) differs from Phase 3; Phase 4 wide but uniform. Would change
+    it: the Phase 4 agent running out of context — split the share/thread-picker part off.
