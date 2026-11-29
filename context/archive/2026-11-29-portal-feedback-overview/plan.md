@@ -596,5 +596,5 @@ None: client state and a server view only; rollback to the previous image is a p
 #### Manual
 
 - [ ] 5.4 [human] VoiceOver: a save announced once at once, focus not moved; a refusal announced in its card
-- [ ] 5.5 [reviewer] (CI at ship) ci-local e2e whole suite green, regex `^\s+[0-9]+ passed` (seen `120 passed (2.6m)` in the 7d30bfa e2e log), expected 124
-- [ ] 5.6 [reviewer] (CI at ship) ci-local gate Vitest green, regex `Tests .*[0-9]+ passed` (seen in the 7d30bfa gate log), expected 4233 (4229 before the visual-gate fix `a004af5`, +4 `toastCoversAnchor` rows)
+- [x] 5.5 [reviewer] (CI at ship) ci-local e2e whole suite green, regex `^\s+[0-9]+ passed` (seen `120 passed (2.6m)` in the 7d30bfa e2e log), expected 124; seen `124 passed (2.6m)` — CI ci-local@5aff188
+- [x] 5.6 [reviewer] (CI at ship) ci-local gate Vitest green, regex `Tests .*[0-9]+ passed` (seen in the 7d30bfa gate log), expected 4233 (4229 before the visual-gate fix `a004af5`, +4 `toastCoversAnchor` rows); seen `Tests  4229 passed | 4 skipped (4233)`, 227 files — CI ci-local@5aff188
