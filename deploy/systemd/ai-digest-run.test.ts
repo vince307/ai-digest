@@ -1438,6 +1438,26 @@ describe("ai-digest-run backup", () => {
     expect(storeNames()).toEqual([NAME]);
   });
 
+  it("a store skipped as too new: published and stamped, then an alarm (exit 2, reason backup-too-new) — impl-review", () => {
+    stageSnapshot();
+    const r = wrap(["backup"], {
+      STUB_EPOCH: "1700000456",
+      STUB_OUT_backup: `backup: name=${NAME} user_version=8 integrity=ok db_bytes=1 files=5\nbackup: skipped=settings,chat reason=too_new\n`,
+    });
+    expect(r.code).toBe(2);
+    expect(existsSync(join(store(), NAME))).toBe(true);
+    expect(readFileSync(stampFile(), "utf8")).toBe("1700000456\n");
+    expect(line(r, "run: mode=backup skipped=")).toBe("run: mode=backup skipped=settings,chat reason=too_new alert=yes");
+    expect(r.out.split("\n").filter(Boolean).pop()).toBe("run: mode=backup exit=2");
+  });
+
+  it("an odd skipped line (not the engine's grammar) is no alarm word; a clean run has no skipped line", () => {
+    stageSnapshot();
+    const odd = wrap(["backup"], { STUB_OUT_backup: "backup: skipped=Settings;rm reason=too_new\n" });
+    expect(odd.code).toBe(0);
+    expect(line(odd, "run: mode=backup skipped=")).toBe("");
+  });
+
   it("publishes a snapshot made from a data-store root", async () => {
     const base = join(appDir, "root");
     mkdirSync(join(base, "data"), { recursive: true });

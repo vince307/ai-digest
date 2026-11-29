@@ -73,6 +73,7 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
       { name: "newsletter", file: "newsletter.db", dir: newsletterMigrationsDir, tables: ["subscribers"], metaCounts: { subscribers: "newsletter_subscribers" }, flag: env.AI_DIGEST_BACKUP_PEOPLE === "1" },
     ];
     const optionalMeta: string[] = [];
+    const skipped: string[] = [];
     for (const store of optional) {
       const path = join(root, "data", store.file);
       if (!existsSync(path)) {
@@ -81,6 +82,7 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
         optionalMeta.push(`${store.name}_db=not_requested`);
       } else if (sourceUserVersion(path) > migrationCount(store.dir)) {
         optionalMeta.push(`${store.name}_db=too_new`);
+        skipped.push(store.name);
       } else {
         const snap = snapshotDatabase(path, join(partial, "data", store.file), {}, { migrationsDir: store.dir, countedTables: store.tables });
         files.push(`data/${store.file}`);
@@ -112,6 +114,8 @@ export async function runBackup(deps: RunBackupDeps, args: string[]): Promise<nu
     writeFileSync(join(partial, "SHA256SUMS"), sums.join(""));
     renameSync(partial, join(staging, name));
     deps.out(`backup: name=${name} user_version=${info.userVersion} integrity=ok db_bytes=${info.bytes} files=${files.length + 1}`);
+    // A skipped store is no silent loss: the wrapper turns this line into an alarm (`run: mode=backup skipped=`, exit 2).
+    if (skipped.length > 0) deps.out(`backup: skipped=${skipped.join(",")} reason=too_new`);
     return 0;
   } catch (err) {
     rmSync(partial, { recursive: true, force: true });

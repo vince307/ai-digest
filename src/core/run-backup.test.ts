@@ -192,6 +192,15 @@ describe("backup with chat.db", () => {
     expect(walk(snap)).not.toContain("data/chat.db");
     expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^chat_db=too_new$/m);
     expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("chat.db");
+    // Visible to the wrapper, which alarms on it (impl-review: no silent loss of a backed-up store).
+    expect(r.out).toEqual([expect.stringMatching(/^backup: name=/), "backup: skipped=chat reason=too_new"]);
+  });
+
+  it("no store skipped: one line only", async () => {
+    seedRoot();
+    const r = await backup();
+    expect(r.out).toHaveLength(1);
+    expect(r.out.join("\n")).not.toContain("skipped=");
   });
 });
 
@@ -459,6 +468,7 @@ describe("backup with guests.db and newsletter.db (opt-in, AI_DIGEST_BACKUP_PEOP
     const snap = snapshotDir();
     expect(walk(snap)).not.toContain(`data/${name}.db`);
     expect(readFileSync(join(snap, "meta"), "utf8")).toContain(`${name}_db=too_new`);
+    expect(r.out).toContain(`backup: skipped=${name} reason=too_new`);
   });
 });
 

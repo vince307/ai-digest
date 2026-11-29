@@ -136,6 +136,8 @@ RUN_STARTED=""
 RUN_STEPS=()
 RUN_REASONS=""
 RUN_ALERT=""
+# BACKUP_SKIPPED: the optional stores the backup step left out as newer than the image (`backup: skipped=<names>`).
+BACKUP_SKIPPED=""
 LOCK_BUSY=0
 # MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
 # marker of another run (a `lock busy` exit passes through cleanup too).
@@ -473,6 +475,9 @@ step() {
   fi
   if [[ "$MODE" == manual ]]; then
     manual_log "$OUT_FILE" "$rc"
+  fi
+  if [[ "$MODE" == backup ]]; then
+    BACKUP_SKIPPED="$(sed -nE 's/^backup: skipped=([a-z]{1,20}(,[a-z]{1,20}){0,9}) reason=too_new$/\1/p' "$OUT_FILE" | head -n 1 || true)"
   fi
   rm -f "$OUT_FILE"
   OUT_FILE=""
@@ -1084,6 +1089,12 @@ mode_backup() {
   printf '%s\n' "$(date +%s)" >"$STAMP_TMP" || die "stamp write failed"
   place_stamp "$STAMP_TMP" "$APP_DIR/last-backup-ok" || die "stamp move failed"
   STAMP_TMP=""
+  # A store newer than the image (after a rollback) is left out of the snapshot: published and stamped, but never silent.
+  if [[ -n "$BACKUP_SKIPPED" ]]; then
+    echo "run: mode=backup skipped=$BACKUP_SKIPPED reason=too_new alert=yes"
+    RUN_REASONS="backup-too-new"
+    finish 2
+  fi
   finish "$WORST"
 }
 
