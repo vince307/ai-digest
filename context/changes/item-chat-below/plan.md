@@ -499,12 +499,12 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 
 #### Automated
 
-- [ ] 3.1 e2e-query.test.ts: [e2e:long] gives 40 line deltas and a matching result; query-source guard rows green
-- [ ] 3.2 New client files import nothing from src/core
-- [ ] 3.3 item-chat, usage, team-summary-share, stream-reports, action-skew and plan-reading specs green unchanged
-- [ ] 3.4 Seam sweep greps: no container-chat/max-w-chat, no smooth in the item leaf, one FOLLOW_THRESHOLD_PX
-- [ ] 3.5 Deliberate break ([e2e:long] one chunk short) red then restored, meta-check recorded
-- [ ] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 124 + 0
+- [x] 3.1 e2e-query.test.ts: [e2e:long] gives 40 line deltas and a matching result; query-source guard rows green — 285b733
+- [x] 3.2 New client files import nothing from src/core — 285b733
+- [x] 3.3 item-chat, usage, team-summary-share, stream-reports, action-skew and plan-reading specs green unchanged — 285b733
+- [x] 3.4 Seam sweep greps: no container-chat/max-w-chat, no smooth in the item leaf, one FOLLOW_THRESHOLD_PX — 285b733
+- [x] 3.5 Deliberate break ([e2e:long] one chunk short) red then restored, meta-check recorded — 285b733
+- [x] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 124 + 0 — 285b733
 
 #### Manual
 
