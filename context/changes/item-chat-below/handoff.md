@@ -1,59 +1,55 @@
 # Handoff — `item-chat-below` (slice S-05)
 
-Written by the `/10x-implement item-chat-below phase 3` step of run `2026-11-28-m3`: Phases 1-3 are committed and green; only the E2E Phase 4 remains. The next agent must not get wrong that following is instant (never smooth), that the follow unpins on upward scroll or wheel/touch/key intent, and that the final follow is keyed on the live copy clearing (`phase` becoming `undefined`), never on the thread id.
+Written by the `/10x-e2e item-chat-below phase 4` step of run `2026-11-28-m3`: Phases 1-4 are committed and green; only impl-review and ship remain. The next agent must not get wrong that the E2E spec merges ICB-E2 and ICB-E3 into one test (one stream, 4 tests, not 5) and that the jump's focus is deferred one task on purpose (a hash navigation blurs a synchronously focused heading).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/item-chat-below`, cut from `main` at `b5cb325` |
-| Commits | plan commits, p1 `f4ed9ef`, p2 `3c6cbee`, p3 `285b733`, progress commits |
+| Commits | plan commits, p1 `f4ed9ef`, p2 `3c6cbee`, p3 `285b733`, fix `chat-jump` focus (see log), p4 `fbedf0c`, progress commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `implementing` |
-| `## Progress` rows remaining | 11 (3.1-3.6 ticked with `285b733`) |
+| `## Progress` rows remaining | 6 manual (3.7-3.9, 4.4-4.6) |
 | Working tree | clean after the commits |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/app/items/[id]/chat/use-answer-follow.ts` | client hook `useAnswerFollow({text, phase})` -> `{showJump, jumpToLatest, pin}` over `reduceFollow`; window scroll/wheel/touchmove/keydown listeners; layout effects for the per-delta follow and the final follow when the live copy clears |
-| `src/app/items/[id]/chat/chat-pane.tsx` | calls the hook, `pin()` before every send/regenerate, fixed „↓ do najnowszej” `Button` (`z-40`, DESIGN-GAP 2 comment) |
-| `src/app/items/[id]/chat/composer.tsx` | „Zatrzymaj” gets `id="chat-stop"` |
-| `src/app/items/[id]/chat/answer-follow-imports.test.ts` | no-`src/core` scan of the hook, `chat-jump.tsx`, `answer-follow.ts`; instant-scroll scan |
-| `src/core/chat/e2e-query.ts` | `[e2e:long]`: 40 one-line chunks (only inside `createE2eQuery`) |
-| `src/core/chat/query-source.test.ts` | rows: long marker (40 deltas, result = joined deltas), unreachable unless `fakeAccepted`, marker text only in `e2e-query.ts` |
-| `AGENTS.md` | item chat bullet names the hook, rule, jump and `[e2e:long]`; breakpoint sentence says only sources go two-column |
-| `plan.md` | rows 3.1-3.6 ticked |
+| `tests/e2e/item-chat-below.spec.ts` | serial spec, 4 tests: ICB-E1 pinned follow, ICB-E2+E3 scroll-up stops follow then „↓ do najnowszej” returns with focus on „Zatrzymaj”, ICB-E4 jump „Rozmowa” focuses the heading, ICB-E5 layout (one column, same width, no overflow at 400 px); 2 chat turns |
+| `playwright.config.ts` | project `chat-below` (after `chromium`, before `share`); `chromium` ignores the spec |
+| `tests/e2e/guest-access.spec.ts` | GA-E2 asserts no „Rozmowa” link for the guest |
+| `src/app/items/[id]/chat-jump.tsx` | product fix found by ICB-E4: focus runs in `setTimeout(…, 0)` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/item-chat-below` |
 | lint + format:check, typegen + tsc | clean |
-| Vitest full (last run after final edit) | 229 files / 4255 tests (baseline 228/4248; +1 file, +7 tests) |
-| `pnpm build` / smoke 3100 | OK / all PASS |
-| Playwright full suite | 124 passed (baseline 124, +0), ports 3100-3103 empty after |
-| Deliberate break | `[e2e:long]` 39 chunks instead of 40: `query-source.test.ts` "streams 40 line chunks" went red (1 failed / 27 passed); restored, 28 pass |
-| Meta-check | proves the marker's shape only, not the follow, nor the hook glue, nor real scroll timing: Phase 4 (browser). The unreachability rows are green by construction of `fakeAccepted`; they would go red only if `chatQueryFor` handed the fake out unguarded |
-| Seam sweep greps | no `container-chat`/`max-w-chat` in src, scripts, AGENTS.md (token already gone); no `smooth` under `src/app/items/[id]`; one `FOLLOW_THRESHOLD_PX` definition; no second bottom-distance helper; no stale side-column comment; `item-detail.tsx` untouched (item-browse-and-page #7 not fired); no follow-up written |
+| Vitest full | 229 files / 4255 tests |
+| `pnpm build` (by the Playwright webServer) / smoke 3100 | OK / all PASS |
+| Playwright full suite | 128 passed (baseline 124, +4: ICB-E1, ICB-E2/E3, ICB-E4, ICB-E5; GA-E2 gained an assertion only), ports 3102/3103 empty after |
+| Repeat runs | spec + guest-access 3 times in a row green (90 passed each, with dependencies) |
+| ADAPT | plan said 5 cases and 124+5; ICB-E2 and ICB-E3 are one test on one stream, so 124+4 |
+| First red | ICB-E4 failed on the first run for real: `#chat-heading` was not focused after clicking the jump (also with a 1.5 s wait, so not hydration). Cause: the hash navigation after `onClick` blurs a heading focused synchronously. Fixed in `chat-jump.tsx` (deferred focus), then green |
+| Break ICB-E2 | scroll, wheel and touchmove listeners removed from `use-answer-follow.ts`: red (`„↓ do najnowszej”` never visible), restored |
+| Break ICB-E4 | the deferred focus removed from `ChatJump`: red (`toBeFocused` on the heading), restored |
+| Break ICB-E1 | the per-delta `scrollToBottom` removed: red (bottom distance over 64 px), restored |
+| Break ICB-E5 | `item-body.tsx` `flex-col` to `flex-row`: red, restored |
+| Not broken | the GA-E2 link assertion (covered by `item-body.test.ts` without-chat row); ICB-E3's focus branch alone (E2+E3 are one test; the E2 break stops it before E3) |
 
 ## 4. Next command
 
-`/10x-e2e item-chat-below phase 4`
+`/10x-impl-review item-chat-below`
 
 ## 5. Open
 
-- Manual rows: 1.6 `[human]` DESIGN-GAP 1 + 4 — blocks: S-03; 1.7 `[visual]`; 3.7 `[reviewer]` (seam sweep done by this step, reviewer confirms); 3.8 `[visual]`; 3.9 `[human]` DESIGN-GAP 2 and 3 — blocks: S-03; 4.4 `[human]`; 4.5, 4.6 reviewer rows.
-- DESIGN-GAP 2 (the „↓ do najnowszej” form/place) is a code comment in `chat-pane.tsx`; no new gap row.
-- `prefers-reduced-motion`: the hook never animates (instant scroll), the button has no transition of its own beyond the shared `Button` class (`motion-reduce:transition-none`).
-- Known risks unchanged (`plan.md` § Known risks): scroll anchoring while unpinned (Phase 4 ICB-E2), button vs the S-04 toast at 400 px, suite-wide `CHAT_DAILY_TURNS` headroom, scrollbar drag vs one delta.
-- Phase 4 uses `[e2e:long]`, a `chat-below` project in `playwright.config.ts`; `pin()` scrolls once before the live copy exists.
+- Manual rows: 1.6 `[human]` DESIGN-GAP 1 + 4 — blocks: S-03; 1.7 `[visual]`; 3.7 `[reviewer]`; 3.8 `[visual]`; 3.9 `[human]` DESIGN-GAP 2 and 3 — blocks: S-03; 4.4 `[human]` VoiceOver; 4.5, 4.6 reviewer rows (expected e2e 128 now, not 129: the plan's 129 assumed 5 cases).
+- Known risks unchanged (`plan.md` § Known risks): button vs the S-04 toast at 400 px, suite-wide `CHAT_DAILY_TURNS` headroom (this spec adds 2 turns), scrollbar drag vs one delta.
 
 ## 6. Autonomous decisions
 
-1. Phase 3 stopped after its commit; commit message of my own wording in the contract's form. Would change: n/a.
-2. The hook settles (final follow + `settled`) on any `phase` -> `undefined` while the rule is not idle, not only after an `end`; covers a clear without a prior `end` safely. Would change: Phase 4 showing a spurious scroll on a thread switch (it cannot: idle state never scrolls).
-3. Button variant `outline` (solid `bg-surface`) so the floating control stays readable over text. Would change: owner feedback on DESIGN-GAP 2.
-4. Unreachability proof is `chatQueryFor` rows plus a source scan that the marker string exists only in `e2e-query.ts`; no new switch.
+1. Fixed `chat-jump.tsx` in a separate `fix(item-chat-below)` commit before the spec commit, since the new test found a real bug (focus blurred by hash navigation). Would change: n/a.
+2. Merged ICB-E2 and ICB-E3 into one test (one turn, as the plan's budget allows). Would change: a reviewer wanting separate titles.
+3. The deliberate break of ICB-E2 removed all three user-intent listeners (scroll, wheel, touchmove), not only `scroll`, because the wheel intent alone unpins and would have kept the test green.

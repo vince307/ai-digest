@@ -374,7 +374,7 @@ width equals the article's (±1 px); at 400×800 no horizontal overflow. GA-E2 g
 #### Manual Verification:
 
 - [human] With VoiceOver: the jump „Rozmowa” lands on the pane heading and announces „Rozmowa”; following never moves the reading cursor; the end of a turn is announced once by the pane's status line
-- [reviewer] (CI at ship) ci-local e2e: whole suite green — line `124 passed (2.6m)` seen in `scripts/ci-local.sh --log 5aff188a4bfc7169b6653cd03f09e27bd8adafab e2e` (regex `^\s+[0-9]+ passed`), expected 129
+- [reviewer] (CI at ship) ci-local e2e: whole suite green — line `124 passed (2.6m)` seen in `scripts/ci-local.sh --log 5aff188a4bfc7169b6653cd03f09e27bd8adafab e2e` (regex `^\s+[0-9]+ passed`), expected 128 (4 new cases, ICB-E2 and E3 are one test)
 - [reviewer] (CI at ship) ci-local gate: Vitest green — line `Tests  4229 passed | 4 skipped (4233)` seen in `scripts/ci-local.sh --log 5aff188a4bfc7169b6653cd03f09e27bd8adafab gate` (regex `Tests .*[0-9]+ passed`), expected 4233 + this slice's unit delta
 
 **Implementation Note**: phase commit only on the local gate.
@@ -516,12 +516,12 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 
 #### Automated
 
-- [ ] 4.1 item-chat-below.spec.ts (ICB-E1…E5, own project chat-below, ≤3 turns) and GA-E2 with the link assertion green
-- [ ] 4.2 Deliberate break (no scroll listener; jump not focusing) red then restored, quoted in handoff §3
-- [ ] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 124 + 5
+- [x] 4.1 item-chat-below.spec.ts (ICB-E1…E5, own project chat-below, ≤3 turns) and GA-E2 with the link assertion green — fbedf0c
+- [x] 4.2 Deliberate break (no scroll listener; jump not focusing) red then restored, quoted in handoff §3 — fbedf0c
+- [x] 4.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 124 + 5 — fbedf0c
 
 #### Manual
 
 - [ ] 4.4 [human] VoiceOver: jump lands on and announces „Rozmowa”; following never moves the cursor; end announced once
-- [ ] 4.5 [reviewer] (CI at ship) ci-local e2e whole suite green, regex `^\s+[0-9]+ passed` (seen `124 passed (2.6m)` in the 5aff188 e2e log), expected 129
+- [ ] 4.5 [reviewer] (CI at ship) ci-local e2e whole suite green, regex `^\s+[0-9]+ passed` (seen `124 passed (2.6m)` in the 5aff188 e2e log), expected 128 (4 new cases, ICB-E2 and E3 are one test)
 - [ ] 4.6 [reviewer] (CI at ship) ci-local gate Vitest green, regex `Tests .*[0-9]+ passed` (seen `Tests  4229 passed | 4 skipped (4233)` in the 5aff188 gate log), expected 4233 + the slice's unit delta
