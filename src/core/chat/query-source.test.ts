@@ -1,4 +1,5 @@
 import type { query } from "@anthropic-ai/claude-agent-sdk";
+import { execSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -130,6 +131,34 @@ describe("createE2eQuery", () => {
     const out = await agent({ systemPrompt: "S", prompt: "Pytanie: [e2e:warning]", signal: new AbortController().signal, onDelta: () => {} });
     expect(out.kind).toBe("complete");
     expect(out.limitWarning).toBe("five_hour");
+  });
+
+  it("[e2e:long] streams 40 line chunks and the result equals the joined deltas", async () => {
+    const msgs = await collect("Pytanie: [e2e:long]");
+    const deltas = msgs
+      .filter((m) => m.type === "stream_event" && (m.event as { type: string }).type === "content_block_delta")
+      .map((m) => (m.event as { delta: { text: string } }).delta.text);
+    expect(deltas).toHaveLength(40);
+    expect(deltas.every((d) => d.endsWith("\n"))).toBe(true);
+    expect(deltas.at(-1)).toContain("Linia 40");
+    expect(msgs.at(-1)).toMatchObject({ type: "result", is_error: false, result: deltas.join("") });
+  });
+
+  it("[e2e:long] is unreachable unless the fake is accepted: refused guards hand out no scripted query", () => {
+    expect(chatQueryFor({ AI_DIGEST_CHAT_FAKE: "1" }, { log })).toBeNull();
+    expect(chatQueryFor(fakeEnv({ AI_DIGEST_CHAT_FAKE: undefined }), { log })).toBeNull();
+    expect(chatQueryFor(fakeEnv({ AI_DIGEST_E2E_DIR: undefined }), { log })).toBeNull();
+    expect(chatQueryFor(fakeEnv({ AI_DIGEST_ENGINE_ROOT: "/srv/engine" }), { log })).toBeNull();
+    // With a token a refused fake gets the real SDK, never the scripted query.
+    expect(chatQueryFor({ AI_DIGEST_CHAT_FAKE: "1", CLAUDE_CODE_OAUTH_TOKEN: "t" }, { log, loadSdk: async () => sdk })?.mode).toBe("sdk");
+    expect(chatQueryFor(fakeEnv(), { log })?.mode).toBe("fake");
+  });
+
+  it("the marker text exists in no other non-test source file", () => {
+    const hits = execSync(`grep -rl "e2e:long" src --include=*.ts --include=*.tsx || true`, { encoding: "utf8" })
+      .split("\n")
+      .filter((f) => f && !f.endsWith(".test.ts"));
+    expect(hits).toEqual(["src/core/chat/e2e-query.ts"]);
   });
 
   it("[e2e:auth] yields a 401 result the adapter classifies as auth", async () => {

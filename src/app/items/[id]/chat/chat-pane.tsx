@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/reading-desk/primitives";
+import { Button } from "@/components/ui/button";
 import { Composer } from "./composer";
 import { useChatStream, type EndInfo, type LiveEnd, type LiveTurn } from "./use-chat-stream";
+import { useAnswerFollow } from "./use-answer-follow";
 import { MessageList } from "./message-list";
 import { endAnnouncement, errorText, pausedText, statusLine } from "./status-copy";
 import { ThreadPicker } from "./thread-picker";
@@ -64,6 +66,7 @@ export function ChatPane({ itemId, threads, selected, availability, shareable, u
   );
   const { live, clearLive, start, stop } = useChatStream({ itemId, onThread, onEnd });
   const streaming = live?.phase === "streaming";
+  const { showJump, jumpToLatest, pin } = useAnswerFollow({ text: live?.text, phase: live?.phase });
 
   // A refreshed page carries the persisted turn; the live copy then gives way to it.
   useEffect(() => {
@@ -93,7 +96,10 @@ export function ChatPane({ itemId, threads, selected, availability, shareable, u
             turns={turns}
             onRegenerate={
               canRegenerate && selected
-                ? (turnId) => void start({ threadId: selected.id, regenerateOf: turnId })
+                ? (turnId) => {
+                    pin();
+                    void start({ threadId: selected.id, regenerateOf: turnId });
+                  }
                 : undefined
             }
           />
@@ -135,12 +141,27 @@ export function ChatPane({ itemId, threads, selected, availability, shareable, u
         showStarters={empty}
         streaming={streaming}
         disabled={!available}
-        onSend={(question) => void start({ ...(selected ? { threadId: selected.id } : {}), question })}
+        onSend={(question) => {
+          pin();
+          void start({ ...(selected ? { threadId: selected.id } : {}), question });
+        }}
         onStop={() => void stop()}
       />
       <p role="status" aria-live="polite" className="min-h-5 text-small text-text-muted">
         {status}
       </p>
+      {showJump && (
+        // DESIGN-GAP 2: the kit has no "return to the live answer" control; this fixed bottom-centre button (shown only
+        // while streaming and scrolled up) is the run's proposal. z-40 keeps the action toast (z-50) on top.
+        <Button
+          type="button"
+          variant="outline"
+          className="fixed bottom-4 left-1/2 z-40 min-h-11 -translate-x-1/2"
+          onClick={jumpToLatest}
+        >
+          ↓ do najnowszej
+        </Button>
+      )}
     </Card>
   );
 }
