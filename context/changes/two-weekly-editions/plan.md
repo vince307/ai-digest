@@ -877,15 +877,15 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 #### Automated
 
-- [ ] 2.1 run-build-digest.test.ts: flag-chosen editions, Friday default every weekday, edition and byte-identical week files, closed edition, header and sources since the previous edition, edition token
-- [ ] 2.2 render.test.ts: edition header, legacy header unchanged, unreadable entry to Pomiń, summaryFailed suffix kept
-- [ ] 2.3 run-send.test.ts: older first, --tuesday, explicit edition, bare week rules, mirror incl. resend, restore, edition and Friday-only subject, legacy lines unchanged
-- [ ] 2.4 run-check-sent.test.ts: --tuesday, --previous, no flag, missing edition, by-the-week, legacy, usage exit 2
-- [ ] 2.5 editions-rollback.test.ts: seven walk-through rows and the cross-file fault row
-- [ ] 2.6 Seam: wrapper ERE rows match every new edition line
-- [ ] 2.7 Deliberate breaks (token placement, mirror on every edition, editions write before the claim) red then restored, meta-check recorded
-- [ ] 2.8 Wrapper unchanged in this phase
-- [ ] 2.9 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 2.1 run-build-digest.test.ts: flag-chosen editions, Friday default every weekday, edition and byte-identical week files, closed edition, header and sources since the previous edition, edition token — 1a6b910
+- [x] 2.2 render.test.ts: edition header, legacy header unchanged, unreadable entry to Pomiń, summaryFailed suffix kept — 1a6b910
+- [x] 2.3 run-send.test.ts: older first, --tuesday, explicit edition, bare week rules, mirror incl. resend, restore, edition and Friday-only subject, legacy lines unchanged — 1a6b910
+- [x] 2.4 run-check-sent.test.ts: --tuesday, --previous, no flag, missing edition, by-the-week, legacy, usage exit 2 — 1a6b910
+- [x] 2.5 editions-rollback.test.ts: seven walk-through rows and the cross-file fault row — 1a6b910
+- [x] 2.6 Seam: wrapper ERE rows match every new edition line — 1a6b910
+- [x] 2.7 Deliberate breaks (token placement, mirror on every edition, editions write before the claim) red then restored, meta-check recorded — 1a6b910
+- [x] 2.8 Wrapper unchanged in this phase — 1a6b910
+- [x] 2.9 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 1a6b910
 
 ### Phase 3: Ops — Tuesday units, wrapper mode, check, installer and scripts
 
