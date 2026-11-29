@@ -11,7 +11,9 @@ export function ChatJump() {
       href="#chat"
       className="inline-flex min-h-11 items-center gap-1 self-start text-small underline underline-offset-4"
       onClick={() => {
-        document.getElementById("chat-heading")?.focus({ preventScroll: true });
+        // After the default action: the hash navigation runs once this handler returns and would blur a heading
+        // focused synchronously (its target is not focusable), so the focus waits a task.
+        setTimeout(() => document.getElementById("chat-heading")?.focus({ preventScroll: true }), 0);
       }}
     >
       Rozmowa
