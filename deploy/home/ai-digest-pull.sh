@@ -15,7 +15,7 @@ KEEP=30
 HOST="ai-digest-backup"
 DEST="${AI_DIGEST_PULL_DIR:-${HOME:?}/ai-digest-backups}"
 NAME_RE='^ai-digest-[0-9]{8}T[0-9]{6}Z$'
-SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
+SUMS_LINE_RE='^[0-9a-f]{64}  (data/(ai-digest|chat|share|settings|usage|guests|newsletter)\.db|sources\.yaml|meta|digest/[0-9]{4}-W[0-9]{2}\.md)$'
 
 if [[ $# -ne 0 ]]; then
   echo "usage: ai-digest-pull.sh (no arguments; destination from AI_DIGEST_PULL_DIR)" >&2

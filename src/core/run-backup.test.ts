@@ -8,6 +8,8 @@ import { loadSources } from "./config/sources";
 import { chatMigrationsDir, closeChatDbs, createThread, appendUserMessage } from "./db/chat";
 import { closeSettingsDbs, settingsMigrationsDir } from "./db/settings";
 import { savePromptVersion } from "./settings/operations";
+import { closeGuestsDbs, guestsMigrationsDir } from "./db/guests";
+import { closeNewsletterDbs, newsletterMigrationsDir, openNewsletterWriter, recordSignup } from "./db/newsletter";
 import { closeUsageDbs, recordCall, usageMigrationsDir } from "./db/usage";
 import { closeShareDbs, createShare, shareMigrationsDir } from "./db/share";
 import { createDigestStore } from "./db/digests";
@@ -179,14 +181,17 @@ describe("backup with chat.db", () => {
     expect(r.out[0]).toContain(`user_version=${migrationCount()}`);
   });
 
-  it("a chat.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+  it("a chat.db newer than the code is left out with chat_db=too_new; the rest of the snapshot is written", async () => {
     seedRoot();
     const db = openDatabase(join(root, "data", "chat.db"), chatMigrationsDir);
     db.pragma("user_version = 2");
     db.close();
     const r = await backup();
-    expect(r.code).toBe(1);
-    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/chat.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^chat_db=too_new$/m);
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("chat.db");
   });
 });
 
@@ -223,14 +228,17 @@ describe("backup with share.db", () => {
     expect(r.out[0]).toMatch(/ files=7$/);
   });
 
-  it("a share.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+  it("a share.db newer than the code is left out with share_db=too_new; the rest of the snapshot is written", async () => {
     seedRoot();
     const db = openDatabase(join(root, "data", "share.db"), shareMigrationsDir);
     db.pragma("user_version = 2");
     db.close();
     const r = await backup();
-    expect(r.code).toBe(1);
-    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/share.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^share_db=too_new$/m);
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("share.db");
   });
 });
 
@@ -267,14 +275,17 @@ describe("backup with settings.db", () => {
     expect(r.out[0]).toMatch(/ files=7$/);
   });
 
-  it("a settings.db newer than the code fails verification: exit 1, nothing under the final name", async () => {
+  it("a settings.db newer than the code is left out with settings_db=too_new; the rest of the snapshot is written", async () => {
     seedRoot();
     const db = openDatabase(join(root, "data", "settings.db"), settingsMigrationsDir);
     db.pragma("user_version = 2");
     db.close();
     const r = await backup();
-    expect(r.code).toBe(1);
-    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/settings.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^settings_db=too_new$/m);
+    expect(readFileSync(join(snap, "SHA256SUMS"), "utf8")).not.toContain("settings.db");
   });
 });
 
@@ -348,14 +359,106 @@ describe("backup with usage.db (opt-in)", () => {
     expect(walk(snapshotDir())).not.toContain("data/usage.db");
   });
 
-  it("a usage.db newer than the code fails verification with the flag: exit 1, nothing under the final name", async () => {
+  it("a usage.db newer than the code is left out with usage_db=too_new even with the flag", async () => {
     seedRoot();
     const db = openDatabase(join(root, "data", "usage.db"), usageMigrationsDir);
     db.pragma("user_version = 99");
     db.close();
     const r = await backup([], { env: { AI_DIGEST_BACKUP_USAGE: "1" } });
-    expect(r.code).toBe(1);
-    expect(readdirSync(join(root, "backup-staging")).filter((n) => /^ai-digest-\d{8}T\d{6}Z$/.test(n))).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain("data/usage.db");
+    expect(readFileSync(join(snap, "meta"), "utf8")).toMatch(/^usage_db=too_new$/m);
+  });
+});
+
+// The regexes of the installed wrapper and the Pi pull script before newsletter-signup (usage included, people not).
+const USAGE_SNAP_FILE_RE = /^(data\/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|SHA256SUMS|digest\/[0-9]{4}-W[0-9]{2}\.md)$/;
+const USAGE_SUMS_LINE_RE = /^[0-9a-f]{64} {2}(data\/(ai-digest|chat|share|settings|usage)\.db|sources\.yaml|meta|digest\/[0-9]{4}-W[0-9]{2}\.md)$/;
+
+describe("backup with guests.db and newsletter.db (opt-in, AI_DIGEST_BACKUP_PEOPLE)", () => {
+  const env = () => ({ AI_DIGEST_ROOT: root });
+  afterEach(() => {
+    closeGuestsDbs();
+    closeNewsletterDbs();
+  });
+  function seedPeople(): void {
+    const g = openDatabase(join(root, "data", "guests.db"), guestsMigrationsDir);
+    g.prepare("INSERT INTO guests (address, state, invited_at) VALUES ('g@example.test', 'invited', '2026-11-13T00:00:00Z')").run();
+    g.close();
+    const w = openNewsletterWriter(env());
+    recordSignup(w, "s@example.test", NOW);
+    closeNewsletterDbs();
+  }
+
+  it("no flag: both files stay out, meta says not_requested, and the frozen pre-people regexes accept the snapshot", async () => {
+    seedRoot();
+    seedPeople();
+    const r = await backup([], { env: { AI_DIGEST_BACKUP_USAGE: "1" } });
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    const names = walk(snap);
+    const sums = readFileSync(join(snap, "SHA256SUMS"), "utf8");
+    expect(names.join()).not.toMatch(/guests|newsletter/);
+    expect(sums).not.toMatch(/guests|newsletter/);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^guests_db=not_requested$/m);
+    expect(meta).toMatch(/^newsletter_db=not_requested$/m);
+    for (const n of names) expect(n, n).toMatch(USAGE_SNAP_FILE_RE);
+    for (const l of sums.split("\n").filter(Boolean)) expect(l, l).toMatch(USAGE_SUMS_LINE_RE);
+    for (const n of ["data/guests.db", "data/newsletter.db"]) expect(n).not.toMatch(USAGE_SNAP_FILE_RE);
+  });
+
+  it("flag set: both files are snapshotted, verified, summed and counted in meta (counts only)", async () => {
+    seedRoot();
+    seedPeople();
+    const r = await backup([], { env: { AI_DIGEST_BACKUP_PEOPLE: "1" } });
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).toEqual(expect.arrayContaining(["data/guests.db", "data/newsletter.db"]));
+    const sums = readFileSync(join(snap, "SHA256SUMS"), "utf8");
+    expect(sums).toContain(`${sha(join(snap, "data", "guests.db"))}  data/guests.db`);
+    expect(sums).toContain(`${sha(join(snap, "data", "newsletter.db"))}  data/newsletter.db`);
+    const meta = readFileSync(join(snap, "meta"), "utf8");
+    expect(meta).toMatch(/^guests_user_version=1$/m);
+    expect(meta).toMatch(/^guests_guests=1$/m);
+    expect(meta).toMatch(/^newsletter_user_version=1$/m);
+    expect(meta).toMatch(/^newsletter_subscribers=1$/m);
+    expect(meta).not.toContain("example.test");
+  });
+
+  it("no file: meta says absent for both, flag or not, and nothing is created", async () => {
+    seedRoot();
+    const r = await backup([], { env: { AI_DIGEST_BACKUP_PEOPLE: "1" } });
+    expect(r.code).toBe(0);
+    const meta = readFileSync(join(snapshotDir(), "meta"), "utf8");
+    expect(meta).toMatch(/^guests_db=absent$/m);
+    expect(meta).toMatch(/^newsletter_db=absent$/m);
+    expect(existsSync(join(root, "data", "guests.db"))).toBe(false);
+    expect(existsSync(join(root, "data", "newsletter.db"))).toBe(false);
+  });
+
+  it("a flag other than 1 does not opt in", async () => {
+    seedRoot();
+    seedPeople();
+    await backup([], { env: { AI_DIGEST_BACKUP_PEOPLE: "yes" } });
+    expect(walk(snapshotDir()).join()).not.toMatch(/guests|newsletter/);
+  });
+
+  it.each([
+    ["guests", guestsMigrationsDir],
+    ["newsletter", newsletterMigrationsDir],
+  ])("a %s.db newer than the code is left out with %s_db=too_new even with the flag", async (name, dir) => {
+    seedRoot();
+    const db = openDatabase(join(root, "data", `${name}.db`), dir);
+    db.pragma("user_version = 99");
+    db.close();
+    const r = await backup([], { env: { AI_DIGEST_BACKUP_PEOPLE: "1" } });
+    expect(r.code).toBe(0);
+    const snap = snapshotDir();
+    expect(walk(snap)).not.toContain(`data/${name}.db`);
+    expect(readFileSync(join(snap, "meta"), "utf8")).toContain(`${name}_db=too_new`);
   });
 });
 

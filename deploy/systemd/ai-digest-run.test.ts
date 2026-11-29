@@ -279,19 +279,21 @@ describe("ai-digest-run daily", () => {
   it("runs fetch, transcripts, summarise in order, each with the full hardened flag set and the tag from deploy.env", () => {
     const r = wrap(["daily"]);
     expect(r.code).toBe(0);
-    expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise"]);
-    const timeouts: Record<string, string> = { "check-mail": "120", fetch: "900", transcripts: "3600", summarise: "3600" };
+    expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter"]);
+    const timeouts: Record<string, string> = { "check-mail": "120", fetch: "900", transcripts: "3600", summarise: "3600", newsletter: "120" };
     for (const step of r.steps) {
       const line = runFor(r, step);
+      // the stub names a step by the engine command; the wrapper's step (container) name is `newsletter-prune` for `newsletter prune`
+      const name = step === "newsletter" ? "newsletter-prune" : step;
       for (const flag of [
-        `--rm --name ai-digest-run-${step} --pull never --read-only`,
+        `--rm --name ai-digest-run-${name} --pull never --read-only`,
         "--tmpfs /tmp:rw,exec,nosuid,nodev,size=256m",
         "--tmpfs /home/node:rw,nosuid,nodev,size=64m,uid=1000,gid=1000",
         "--cap-drop ALL --security-opt no-new-privileges --memory 2g --pids-limit 512",
         "-e CLAUDE_CONFIG_DIR=/home/node/.claude",
         "-e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
         `-v ${appDir}/root:/srv/ai-digest`,
-        `${IMAGE}:${SHA} ${step}`,
+        `${IMAGE}:${SHA} ${step === "newsletter" ? "newsletter prune" : step}`,
       ]) {
         expect(line, `${step}: ${flag}`).toContain(flag);
       }
@@ -302,17 +304,17 @@ describe("ai-digest-run daily", () => {
 
   it("every step runs whatever an earlier step exited; the final exit is the worst", () => {
     const a = wrap(["daily"], { STUB_EXIT_fetch: "1" });
-    expect(a.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise"]);
+    expect(a.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter"]);
     expect(a.code).toBe(1);
     const b = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_EXIT_summarise: "2" });
-    expect(b.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise"]);
+    expect(b.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter"]);
     expect(b.code).toBe(2);
   });
 
   it("a timed-out step's container is removed before the next step starts", () => {
     for (const code of ["124", "137"]) {
       const r = wrap(["daily"], { STUB_EXIT_transcripts: code });
-      expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise"]);
+      expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter"]);
       expect(r.code).toBe(2);
       const lines = r.log.split("\n");
       const after = lines.slice(lines.indexOf("STEP transcripts"));
@@ -346,7 +348,7 @@ describe("ai-digest-run daily", () => {
     expect(none.envfiles.some((e) => e.includes(".run-env."))).toBe(false);
     writeProxy("http://8.8.8.8:3128");
     const bad = wrap(["daily"]);
-    expect(bad.steps).toEqual(["check-mail", "fetch", "summarise"]);
+    expect(bad.steps).toEqual(["check-mail", "fetch", "summarise", "newsletter"]);
     expect(bad.code).toBe(3);
     expect(bad.out + bad.err).toMatch(/step=transcripts skipped.*transcript-proxy/);
     expect(bad.log + bad.out + bad.err).not.toContain("8.8.8.8");
@@ -384,6 +386,7 @@ describe("ai-digest-run daily", () => {
       "step=fetch",
       "step=transcripts",
       "step=summarise",
+      "step=newsletter-prune",
     ]);
     // seconds is wall-clock time; a loaded machine can round a stub step up to 1 s
     expect(lines.some((l) => /^run: mode=daily step=fetch exit=1 seconds=\d+$/.test(l))).toBe(true);
@@ -1142,7 +1145,7 @@ describe("ai-digest-run alert", () => {
 });
 
 describe("ai-digest-run daily alert policy, stamp and capture", () => {
-  const STEPS = ["check-mail", "fetch", "transcripts", "summarise"];
+  const STEPS = ["check-mail", "fetch", "transcripts", "summarise", "newsletter"];
   const stampFile = () => join(appDir, "last-daily-ok");
   const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
 
@@ -1228,6 +1231,25 @@ describe("ai-digest-run daily alert policy, stamp and capture", () => {
     expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=check-mail");
     expect(r.code).toBe(2);
     expect(existsSync(stampFile())).toBe(false);
+  });
+
+  it("newsletter-prune exit 1 or 2 is the advisory reason newsletter-prune (never newsletter-prune-exit<rc>); the stamp is still written; later steps are none", () => {
+    for (const rc of ["1", "2", "137"]) {
+      const r = wrap(["daily"], { STUB_EXIT_newsletter: rc });
+      expect(r.steps).toEqual([...STEPS]);
+      expect(alertLine(r), rc).toBe("run: mode=daily alert=yes reasons=newsletter-prune");
+      expect(r.out).not.toContain("newsletter-prune-exit");
+      expect(existsSync(stampFile()), rc).toBe(true);
+      expect(r.code, rc).toBe(2);
+    }
+  });
+
+  it("newsletter-prune exit 0 leaves today's alert line and exit unchanged", () => {
+    const r = wrap(["daily"]);
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(r.code).toBe(0);
+    expect(runFor(r, "newsletter")).toContain(`${IMAGE}:${SHA} newsletter prune`);
+    expect(runFor(r, "newsletter")).not.toContain("--env-file");
   });
 
   it("old image: check-mail answers Unknown command with exit 2: loud alert, no stamp", () => {
@@ -1474,6 +1496,58 @@ describe("ai-digest-run backup", () => {
     expect(b.runs.filter((l) => l.includes("ai-digest-run-backup") && !l.includes("-e AI_DIGEST_BACKUP_USAGE=1"))).toEqual([]);
     const d = wrap(["daily"]);
     expect(d.runs.join("\n")).not.toContain("AI_DIGEST_BACKUP_USAGE");
+  });
+
+  describe("the people backup flag (newsletter-signup)", () => {
+    const peopleFile = () => join(appDir, "backup-people");
+    const peopleLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=backup people=")) ?? "";
+    const flagged = (r: ReturnType<typeof wrap>) => runFor(r, "backup").includes("-e AI_DIGEST_BACKUP_PEOPLE=1");
+
+    it("no enable file: people=disabled and the backup step is exactly today's (usage flag only)", () => {
+      stageSnapshot();
+      const r = wrap(["backup"]);
+      expect(peopleLine(r)).toBe("run: mode=backup people=disabled");
+      expect(flagged(r)).toBe(false);
+      expect(runFor(r, "backup")).toContain("-e AI_DIGEST_BACKUP_USAGE=1");
+    });
+
+    it("a root-owned 0600 regular file enables the flag on the backup step only", () => {
+      stageSnapshot();
+      writeFileSync(peopleFile(), "");
+      chmodSync(peopleFile(), 0o600);
+      const r = wrap(["backup"]);
+      expect(peopleLine(r)).toBe("run: mode=backup people=enabled");
+      expect(flagged(r)).toBe(true);
+      expect(r.runs.filter((l) => !l.includes("ai-digest-run-backup") && l.includes("AI_DIGEST_BACKUP_PEOPLE"))).toEqual([]);
+      expect(wrap(["daily"]).runs.join("\n")).not.toContain("AI_DIGEST_BACKUP_PEOPLE");
+    });
+
+    it.each([
+      ["a group-readable file", () => { writeFileSync(peopleFile(), ""); chmodSync(peopleFile(), 0o640); }],
+      ["an other-readable file", () => { writeFileSync(peopleFile(), ""); chmodSync(peopleFile(), 0o604); }],
+      ["a symlink", () => { writeFileSync(join(appDir, "elsewhere"), ""); chmodSync(join(appDir, "elsewhere"), 0o600); symlinkSync(join(appDir, "elsewhere"), peopleFile()); }],
+      ["a directory", () => { mkdirSync(peopleFile()); }],
+    ])("%s is people=invalid and the flag stays off", (_n, make) => {
+      stageSnapshot();
+      make();
+      const r = wrap(["backup"]);
+      expect(r.code).toBe(0);
+      expect(peopleLine(r)).toBe("run: mode=backup people=invalid");
+      expect(flagged(r)).toBe(false);
+    });
+
+    it("a file owned by someone else is invalid (the wrapper never trusts a non-root file)", () => {
+      expect(fnBody(WRAPPER, "people_word")).toContain('find "$f" -maxdepth 0 -user "$owner"');
+    });
+
+    it("the extended regexes accept both stores and refuse a third name", () => {
+      stageSnapshot({ files: { ...FILES, "data/guests.db": "SQLite format 3 guests", "data/newsletter.db": "SQLite format 3 newsletter" } });
+      const r = wrap(["backup"]);
+      expect(r.code).toBe(0);
+      expect(tree(join(store(), NAME))).toEqual(expect.arrayContaining(["data/guests.db", "data/newsletter.db"]));
+      stageSnapshot({ files: { ...FILES, "data/editions.db": "x" } });
+      expect(wrap(["backup"]).code).toBe(3);
+    });
   });
 
   it("still refuses a database name outside the fixed set (data/other.db) and a tampered chat.db", () => {
@@ -2110,8 +2184,8 @@ describe("ai-digest-run refusals and invariants", () => {
     }
   });
 
-  it("read_tag and read_proxy_file are byte-identical to the copies in ad-ops-root", () => {
-    for (const name of ["read_tag", "read_proxy_file"]) {
+  it("read_tag, read_proxy_file and people_word are byte-identical to the copies in ad-ops-root", () => {
+    for (const name of ["read_tag", "read_proxy_file", "people_word"]) {
       expect(fnBody(WRAPPER, name)).toBe(fnBody(OPS_ROOT, name));
     }
   });
@@ -2151,6 +2225,7 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
       "fetch:0",
       "transcripts:0",
       "summarise:0",
+      "newsletter-prune:0",
     ]);
     // order: the last step, then the stamp exists when the record container starts, then the lines
     expect(r.log).toContain("RECORD stamp=present");

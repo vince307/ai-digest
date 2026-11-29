@@ -215,6 +215,21 @@ describe("ai-digest-pull", () => {
     expect(readFileSync(join(dest, N1, "data/usage.db"), "utf8")).toBe("extra db");
   });
 
+  it.each(["data/guests.db", "data/newsletter.db"])("pulls a snapshot that carries %s (people backup)", (file) => {
+    snapshot(N1, withDb(file));
+    const r = pull();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pull: name=${N1} verified`);
+    expect(readFileSync(join(dest, N1, file), "utf8")).toBe("extra db");
+  });
+
+  it("an old snapshot (no people files) still verifies with the new script", () => {
+    snapshot(N1);
+    const r = pull();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pull: name=${N1} verified`);
+  });
+
   it("still rejects another database name (data/other.db) even when SHA256SUMS lists it", () => {
     snapshot(N1, withDb("data/other.db"));
     const r = pull();

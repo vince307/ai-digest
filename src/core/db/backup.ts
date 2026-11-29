@@ -9,6 +9,16 @@ export interface SnapshotInfo {
   counts: Record<string, number>;
 }
 
+/** `user_version` of a live database, read through a read-only handle (never migrates). */
+export function sourceUserVersion(path: string): number {
+  const db = new Database(path, { readonly: true, fileMustExist: true });
+  try {
+    return db.pragma("user_version", { simple: true }) as number;
+  } finally {
+    db.close();
+  }
+}
+
 /** The copy was made but does not pass verification (integrity or version). */
 export class SnapshotVerifyError extends Error {
   constructor(message: string) {

@@ -163,7 +163,7 @@ const UNKNOWN_STORES = ["portal_settings_db=unknown", "portal_usage_db=unknown"]
 const PORTAL_NONE = "portal=not-found\nportal_active=inactive\nportal_tag=none\nportal_health=none\nportal_ready=unknown\nportal_problems=unknown\nportal_chat=unknown\nportal_chat_reason=unknown\nportal_chat_bin=unknown\nportal_chat_db=unknown\nportal_share_db=unknown\nportal_settings_db=unknown\nportal_usage_db=unknown\nportal_landing=unknown\n";
 
 const EXTRA_NONE =
-  "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_ok_age=missing\npull_ok_age=missing\n" +
+  "manual_path=unknown\nmanual_path_active=unknown\nmanual_path_result=unknown\nmanual_path_orphan=no\nbackup_timer=unknown\nbackup_people=disabled\nbackup_ok_age=missing\npull_ok_age=missing\n" +
   "daily_ok_age=missing\nsettings_store_since_age=missing\nrecord_failed_age=missing\nportal_errors_unknown_since_age=missing\n" +
   "daily_timer=unknown\ncheck_timer=unknown\nfriday_timer=unknown\ntuesday_timer=unknown\n";
 
@@ -902,6 +902,35 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("example.org");
     });
 
+    it("keeps the five newsletter words, cuts their free text and never prints an address", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: newsletter_signup=accepted"',
+          '  echo "portal: newsletter_signup=failed smtp=421 | Error: ala@example.org prompt"',
+          '  echo "portal: newsletter_confirm=ok"',
+          '  echo "portal: newsletter_unsubscribe=unknown"',
+          '  echo "portal: newsletter_admin=remove result=ok"',
+          '  echo "portal: newsletter_db=error | SqliteError SQLITE_BUSY"',
+          '  echo "portal: newsletter_other=1"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => /^portal: /.test(l));
+      expect(lines).toEqual([
+        "portal: newsletter_signup=accepted",
+        "portal: newsletter_signup=failed smtp=421",
+        "portal: newsletter_confirm=ok",
+        "portal: newsletter_unsubscribe=unknown",
+        "portal: newsletter_admin=remove result=ok",
+        "portal: newsletter_db=error | SqliteError SQLITE_BUSY",
+      ]);
+      expect(r.out).not.toContain("example.org");
+    });
+
     it("reduces a docker: line to a fixed head and a ⨯ line to the error name, never a message or path", () => {
       stub(
         "journalctl",
@@ -1425,6 +1454,21 @@ describe("status: the manual path unit and the backup keys", () => {
       expect(status({ STUB_BACKUP_ENABLED: "disabled" }).backup_timer).toBe("disabled");
       expect(status({ STUB_BACKUP_ENABLED: "$(id)" }).backup_timer).toBe("other");
       expect(status().backup_timer).toBe("unknown");
+    });
+
+    it("backup_people follows the owner's enable file: disabled, enabled, invalid (group bit, symlink)", () => {
+      const f = join(appDir, "backup-people");
+      expect(status().backup_people).toBe("disabled");
+      writeFileSync(f, "");
+      chmodSync(f, 0o600);
+      expect(status().backup_people).toBe("enabled");
+      chmodSync(f, 0o640);
+      expect(status().backup_people).toBe("invalid");
+      rmSync(f);
+      writeFileSync(join(appDir, "elsewhere"), "");
+      chmodSync(join(appDir, "elsewhere"), 0o600);
+      symlinkSync(join(appDir, "elsewhere"), f);
+      expect(status().backup_people).toBe("invalid");
     });
 
     it("fresh stamps give their age in hours, no stale verdict", () => {
