@@ -757,7 +757,7 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Manual
 
-- [ ] 1.6 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
+- [x] 1.6 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check` — CI ci-local@38f29e7
 - [ ] 1.7 [human] Owner accepts the threshold 1 for a failed unsubscribe through the new `door_failed=` field of the daily line (decision `[human-review]` 1)
 - [ ] 1.8 [human] Owner confirms the SMTP classification: only a recipient (`RCPT TO`) 550–554 refusal stays `rejected`, every sender/DATA/auth/connection refusal is a counted `failed` (decision `[human-review]` 2, change.md decision 3)
 
@@ -784,7 +784,7 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Manual
 
-- [ ] 3.5 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: systemd units installed and verified$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
+- [x] 3.5 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: systemd units installed and verified$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check` — CI ci-local@38f29e7
 - [ ] 3.6 [reviewer] Post-ship: `ssh ad-ops status` prints `portal_plan_db=`, `portal_guests_db=`, `portal_newsletter_db=`, `portal_editions_db=` with a word from `absent|ok` after the reinstall, and the next check line (`ssh ad-ops runs`, `run: mode=check alert=`) carries none of `plan-db`, `guests-db`, `newsletter-db`, `editions-db`, `guests-lost`, `newsletter-lost`
 
 ### Phase 4: Fault list completion and the emitter scan
@@ -799,7 +799,7 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Manual
 
-- [ ] 4.6 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  242 passed (242)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 gate`, expected baseline + the new files of this change
+- [x] 4.6 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  242 passed (242)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 gate`, expected baseline + the new files of this change — CI ci-local@38f29e7
 - [ ] 4.7 [reviewer] Post-ship: the next daily line in `ssh ad-ops runs` has thirteen fields ending ` door_failed=<n>` and `faults=` is a number
 
 ### Phase 5: Agent adapters — plan readings, plan tiles and the chat end of turn
@@ -833,8 +833,8 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Manual
 
-- [ ] 6.8 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `137 passed (2.9m)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 e2e`, expected 137 + 0, no flaky (lesson)
-- [ ] 6.9 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
+- [x] 6.8 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `137 passed (2.9m)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 e2e`, expected 137 + 0, no flaky (lesson) — CI ci-local@38f29e7
+- [x] 6.9 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check` — CI ci-local@38f29e7
 - [x] 6.10 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new journal word, readiness line, status key, alarm reason and stamp of phases 1–6; follow-ups file written — 8283674 (impl review F2)
 - [ ] 6.11 [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next Friday or Tuesday run line in `ssh ad-ops runs` (`run: mode=friday alert=`) parses and, when it alarms, carries `reasons=`
 - [ ] 6.12 [human] Owner accepts the five DESIGN-GAP `FRIDAY_SENTENCE` proposals in `src/core/run-notify-failure.ts` (`build-failed`, `send-not-built`, `send-error`, `edition-uncertain`, `edition-orphaned`)
