@@ -490,10 +490,10 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 
 #### Automated
 
-- [x ] 2.1 answer-follow.test.ts: atBottom boundaries, start pins, scroll unpins and re-pins, idle ignores scroll, jump pins, end/settled, shouldFollow, showJumpToLatest, intent unpins, upward scroll within 64 px unpins — 3c6cbee
-- [x ] 2.2 answer-follow.ts imports nothing from src/core or React — 3c6cbee
-- [x ] 2.3 Deliberate breaks (scroll ignored while streaming; atBottom strict) red then restored, meta-check recorded — 3c6cbee
-- [x ] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 3c6cbee
+- [x] 2.1 answer-follow.test.ts: atBottom boundaries, start pins, scroll unpins and re-pins, idle ignores scroll, jump pins, end/settled, shouldFollow, showJumpToLatest, intent unpins, upward scroll within 64 px unpins — 3c6cbee
+- [x] 2.2 answer-follow.ts imports nothing from src/core or React — 3c6cbee
+- [x] 2.3 Deliberate breaks (scroll ignored while streaming; atBottom strict) red then restored, meta-check recorded — 3c6cbee
+- [x] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 3c6cbee
 
 ### Phase 3: Following in the pane, „↓ do najnowszej”, the long fake answer and the seam sweep
 
