@@ -11,8 +11,8 @@ feed them) and 4.5/4.6 are checked at ship from the ci-local logs.
 |---|---|
 | Branch | `feat/item-chat-below`, cut from `main` at `b5cb325` |
 | Commits | plan commits, p1 `f4ed9ef`, p2 `3c6cbee`, p3 `285b733`, `00bc83c`, p4 `fbedf0c`, review fix `8f4c888`, docs commits, this step's `docs(item-chat-below): bramka wizualna`; `git log main..HEAD` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` (unchanged; archive sets the next) |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-28-m3/run-log.md |
+| `change.md` status | `archived` by the ship step (`chore(archive): close item-chat-below`) |
 | `## Progress` rows remaining | 5: 1.6 `[human]`, 3.9 `[human]`, 4.4 `[human]`, 4.5 and 4.6 `[reviewer] (CI at ship)` |
 | Working tree | clean after the docs commit |
 
@@ -43,7 +43,7 @@ feed them) and 4.5/4.6 are checked at ship from the ci-local logs.
 
 ## 4. Next command
 
-`/10x-archive item-chat-below` then ship — no hosted db push exists
+none — shipped
 
 ## 5. Open
 
@@ -58,6 +58,12 @@ feed them) and 4.5/4.6 are checked at ship from the ci-local logs.
   success via `announce`); code-reviewed only (`z-40` under the toast's `z-50`).
 
 ## 6. Autonomous decisions
+
+0. Ship step: archived despite 5 open Progress rows (1.6, 3.9, 4.4 `[human]` — a post-run checklist, not a
+   blocker; 4.5/4.6 `[reviewer] (CI at ship)` ticked from the ci-local logs after the push). The archive's SHA-repoint
+   offer declined (step prompt). Restated triggers: F2 — S-03 or any edit of `chat-pane.tsx` `onThread`/`onEnd`, or the
+   owner reporting a jump to the top; F5 — the owner reporting a pull back to the end after a scrollbar drag.
+   Would change: the owner asking for rows 1.6/3.9 before merge.
 
 1. Captured with Claude-in-Chrome and same-origin iframes (the worked example's method) rather than the Playwright
    fallback: the extension answered at once. Would change: the extension not answering.
