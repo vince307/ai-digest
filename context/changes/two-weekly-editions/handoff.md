@@ -1,70 +1,71 @@
 # Handoff — `two-weekly-editions` (slice S-06)
 
-The `/10x-tdd two-weekly-editions phase 2` step of run 2026-11-28-m3 wrote this. Phase 2 is built test-first and committed (`1a6b910`). The engine commands now work per edition; no wrapper, unit or installer change yet (Phase 3).
-
-The slot rule is unchanged: the **caller's flag, never the weekday**. No argument is the Friday edition on any day; `--tuesday` is the Tuesday one.
+The `/10x-implement two-weekly-editions phase 3` step of run 2026-11-28-m3 wrote this. Phase 3 (ops) is built and committed (`dbbfaf7`): the Tuesday units, the wrapper mode, the check and guardian gates, the engine mode lists, `ad-ops-root`, the reinstall and deploy guards. The hard rule held: with `ai-digest-tuesday.timer` not enabled every existing mode prints and alarms exactly as before; the installer enables nothing.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/two-weekly-editions`, cut from `main` at `3d0a8d8` |
-| Commits | `7faf7bd` phase 1, `1a6b910` phase 2, plus the docs commits |
+| Commits | `7faf7bd` phase 1, `1a6b910` phase 2, `dbbfaf7` phase 3, plus the docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged; the orchestrator moves it) |
-| `## Progress` rows remaining | 26 (`grep -c '^- \[ \]' plan.md`): 2.1–2.9 ticked |
+| `## Progress` rows remaining | 17 (`grep -c '^- \[ \]' plan.md`): 3.1–3.9 ticked; open are the manual rows and Phase 4 |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/run-build-digest.ts` | `build-digest [--tuesday]`; edition file `digest/<E>.md` plus the cumulative `digest/<W>.md`; `openEditions` seam; the `editions.db` write is the last statement in the `ai-digest.db` transaction |
-| `src/core/run-send.ts` | per-edition send (a `Target` is a legacy week or an edition); week-row mirror; older editions and legacy weeks first; `--tuesday`, `<W>-<d>`, bare week refused when it has editions |
-| `src/core/run-check-sent.ts` | `--tuesday`, edition lines, legacy line when the week has no edition rows |
-| `src/core/db/digests.ts` | `createWeekMirror` (start/restoreStart/sent); `weekEntries` keeps `summaryFailed` for a `no_transcript` claim at the limit |
-| `src/core/db/editions.ts` | `previousBuiltAt(label)` |
-| `src/core/digest/edition.ts` | `editionSendState` also reads a send the previous image started (`startedByTheWeek`) |
-| `src/core/digest/render.ts`, `src/core/mail/compose.ts` | edition header (`RenderModel.edition`), subject slot word, `verdictOf` fallback to `skip` |
-| `deploy/engine-line-fixtures.ts`, `deploy/systemd/ai-digest-run.test.ts` | edition sent lines in `NEW_SENT_LINES`, `EDITION_BUILD_SKIPPED_LINE`, two wrapper rows |
-| `src/core/editions-rollback.test.ts` | the rollback proof (new) |
+| `deploy/systemd/ai-digest-tuesday.service`, `.timer` | new: the Friday pair's twin (`ai-digest-run tuesday`, `Tue 06:00` + `07:30` Warsaw, `Persistent=true`); installed, never enabled |
+| `deploy/systemd/ai-digest-check.service` | `After=` gains the Tuesday service |
+| `deploy/systemd/ai-digest-run.sh` | mode `tuesday` (`mode_friday` with `$MODE`, `--tuesday` on both steps, gate Tue–Thu), `record_run` maps `tuesday` to `--mode friday`, `tuesday_enabled` (quiet reader), check Tue–Thu `check-sent --tuesday` only when enabled (step `check-sent-tuesday`, reasons `tuesday-timer`, `check-sent-tuesday-exit<rc>`), `check_previous`, guardian line only when enabled, alert/manual lists |
+| `deploy/ops/install-ops.sh`, `install-ops.test.sh`, `deploy/systemd/units.test.ts` | fourteen units in all three lists, the Tuesday calendars, the Tuesday `runs` line |
+| `deploy/ops/ad-ops-root`, `ad-ops.test.ts` | `tuesday_timer=`, the Tuesday timer line and `tuesday:12` tail in `runs` |
+| `scripts/prod-reinstall-local.sh`, `.test.ts` | six services and timers, per-timer `is-enabled` loop (`TIMER_CMD`, `not-found` for a missing unit), only `ai-digest-tuesday.timer` `not-found -> disabled` accepted, Tuesday 05:00–09:15 window |
+| `scripts/prod-deploy-local.sh`, `.test.ts` | Tuesday window `20[5-9]`, five services, test seam `PROD_DEPLOY_LOCAL_NOW` |
+| `src/core/db/runs.ts` | `slotOf`, `latestDigestSlots`, `friday` prune keeps twice (`RunMode`, `MODES`, `runs.db` unchanged) |
+| `src/core/status/runs.ts` | `RunStatus.ok` gains `slots` (Friday's 8-day staleness each) for the Phase 4 runs card |
+| `src/core/status/run-active.ts`, `src/core/chat/guards.ts` | `STALE_AGE_MS.tuesday`; `QUIET_WINDOWS` `days: [2, 5]` |
+| `src/core/run-notify-failure.ts` | Tuesday intro, `FRIDAY_REASONS_LINE_RE` over `friday|tuesday`, „wydanie” wording in the check intro and two Friday sentences, guardian sentence names the Tuesday timer |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/two-weekly-editions` |
-| First RED (no stubs needed: the commands still printed the old lines) | assertion failures, e.g. `expected '# AI Digest — tydzień 49 (30 listopad…' to be '# AI Digest — tydzień 49 · piątek (1–…'`, `expected 2 to be 1` (a `--tuesday` build exited 2 with the old usage), `expected { id: 'v1', … } to match object { summaryFailed: true }`, `expected '## ⏭ Pomiń…'` for an unreadable entry |
-| GREEN | targeted files green, then the full suite |
-| Deliberate break A: ` edition=` between `week=` and `sent` | red: 4 rows in `run-send.test.ts` (the edition sent line, `--tuesday`, legacy-first, the `SENT_REJECTED_ERE` row); restored. Meta-check: the wrapper greps themselves are covered by `ai-digest-run.test.ts` fixture rows |
-| Deliberate break B: the mirror writes `sent_at` on every edition | red: `the mirror: the first edition sets the week row…`; restored. Meta-check: the F3 rollback row stayed green, so it needed break D |
-| Deliberate break C: `saveBuilt` before `claim` | red: `a claim fault leaves editions.db without the edition`; restored. Meta-check: the opposite fault row (`editions.db` write fails, no claim) is green in both orders, so the claim-fault row is the one that proves the order |
-| Deliberate break D: the mirror drops the „equals the edition's previous own `sent_at`” clause | red: the F3 rollback row and the mirror row; restored |
-| `deploy/systemd/ai-digest-run.sh` | unchanged (`git diff --quiet`) |
+| `deploy/systemd/units.test.ts`, `ai-digest-run.test.ts` | 505 wrapper tests (baseline 483 rows in that file, +22 new: tuesday run, gate, alerts, record mode, check enabled/disabled/Monday/Fri–Sun/empty answer, guardian, manual lists); the existing rows stayed unchanged apart from the stub |
+| `deploy/ops/ad-ops.test.ts`, `scripts/prod-reinstall-local.test.ts`, `scripts/prod-deploy-local.test.ts` | green |
+| Engine rows | `runs.test`, `status/runs.test`, `run-active.test`, `guards.test`, `run-notify-failure.test`, `run-record-run.test`: green |
+| `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` | `ALL PASSED`, with `PASS: systemd units installed and verified` and `PASS: timers not enabled by the installer` |
+| shellcheck (AGENTS.md command) | clean |
+| Deliberate break 1: `tuesday_enabled` always true | red: the daily and check rows that run with the timer off (timer lines, step lists, Monday–Thursday `--previous`); restored. Meta-check: proves the hard rule (Tuesday off changes nothing), not only the new rows |
+| Deliberate break 2: `record_run` passes `--mode tuesday` | red: the `friday`-mode record row only; restored |
+| Deliberate break 3: `timer_words` asks all timers in one call | red: the `MISSING` form first install, `MISSING to enabled`, the other-timer allowance and the per-timer argv row; restored. Meta-check: the `not-found` form stays green, since a single call returns six lines for it, so the `MISSING` stub form is what proves the loop |
+| Deliberate break 4: the installer runs `systemctl enable ai-digest-tuesday.timer` | red: `install-ops.sh never enables or starts anything` in `units.test.ts`; restored |
 | `pnpm lint && pnpm format:check` | clean |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit` | clean |
-| `node_modules/.bin/vitest run --passWithNoTests` (last run, after the final edit) | 232 files / 4345 tests passed (after phase 1: 231 / 4296; +1 file, +49 tests) |
+| `node_modules/.bin/vitest run --passWithNoTests` (last run, after the final edit) | 232 files / 4408 tests (baseline after p2: 232 / 4345, +63 tests, +0 files) |
 | `pnpm build` / `scripts/portal-local.sh smoke 3100` | OK / `portal-local: ok` |
 | E2E | not run: `Full e2e in phase gate: no`; the first full E2E is Phase 4 |
 
-Rollback-proof situations green (`editions-rollback.test.ts`): Tuesday sent; Tuesday certain failure; Tuesday uncertain; roll forward after the previous image built and sent the week; `editions.db` deleted with an unsent edition; `editions.db` deleted after a sent Tuesday; F3 explicit resend with an earlier-built Friday; Tuesday timer off versus the twin previous-image sequence (file and subject byte-equal); plus the cross-file fault row.
-
 ADAPT notes:
-- Existing tests that assert `build-digest: week=… ` lines gained ` edition=<E>` (the token the plan names). In `run-send.test.ts` the helper `build` now emulates the previous image (a legacy week row), so the unchanged week-keyed rows keep covering the legacy path; the edition path has its own `describe` blocks.
-- `run-backup.test.ts` restore proof: the build line says `edition=<W>-5 already sent`.
+- The wrapper test stub gained a `tuesday` branch (`STUB_TUESDAY_ENABLED` default `disabled`, `STUB_TUESDAY_ACTIVE`, `STUB_TUESDAY_SHOW_ACTIVE`) because its `*` fallback answered `enabled` for any unit, which would have turned the Tuesday timer on in every existing row; real systemd says `disabled` after an install.
+- `prod-reinstall-local.test.ts`: the ssh stub runs the remote timer loop against a fake `systemctl` (`MISSING` and `not-found` forms); the old row „16 min before check 20859 goes on” became Wednesday 08:59 (the plan's Tuesday window makes `20859` refuse).
+- `RunStatus` `ok` gained `slots`; the one existing `toEqual({ state: "ok", runs: {} })` row now also expects `slots: {}`.
 
 ## 4. Next command
 
-`/10x-implement two-weekly-editions phase 3`
+`/10x-implement two-weekly-editions phase 4`
 
 ## 5. Open
 
 - Manual-only Progress rows (human checklist), unchanged: `[reviewer]` 1.6, 3.10, 4.9, 4.10; `[visual]` 4.8; `[human]` 4.11–4.15.
+- Phase 4 reads: `readRunStatus(...).slots.tuesday|friday` for the runs card („Wtorkowy” only when `slots.tuesday` exists); `STALE_AGE_MS`/`SCHEDULED_WORDS` for `tuesday`; the runbook and AGENTS.md must name `tuesday_timer=`, `ai-digest-tuesday.*`, `PROD_DEPLOY_LOCAL_NOW`, mode `tuesday`, reasons `tuesday-timer` and `check-sent-tuesday-exit<rc>`, and the enable-on-Friday–Monday rule (F5).
 - Risk (F1 residue): with the Tuesday timer on, a manual dashboard `build-digest` on Monday or early Tuesday puts items into Friday's edition.
 - Risk (F4): `QUIET_WINDOWS` `days: [2, 5]` pauses chat on Tuesday mornings even with the timer off. Accepted.
-- Risk (F2 design): the Tuesday/Friday split of `friday` rows relies on the two `weekday_gate`s (Phase 3/4).
-- Risk: `file=` on the build line stays the week file (`digests.path`); the edition file name is `digest/<edition>.md` and is not printed.
-- Risk: a missing edition that the previous image's week send covers prints `already sent at <ts>` (send and check-sent) instead of `not built`; the Friday run therefore does not alarm after a roll forward.
+- Risk: the check on Tuesday–Thursday asks `--tuesday` the moment the timer reads `enabled`; enabling on Wednesday after the slot alarms that day (F5; runbook says enable Friday to Monday).
+- Risk: `ad-ops-root status` prints a new line `tuesday_timer=`; `prod-verify.sh` ignores unknown keys, so a server on the new image with the old `ad-ops-root` just lacks it until the reinstall.
 - QUESTION: Accept that after a rollback following a sent Tuesday edition the previous image skips that Friday's mail and the items wait a week, with no alarm? — `src/core/run-send.ts` `sendOne` (week-row mirror) — blocks: none
 - QUESTION: Accept the edition label `YYYY-Www-d`, the subject `AI Digest W49 · wtorek — <n> warto obejrzeć` and the Tuesday slot 06:00 + 07:30 instead of FR-020's literal „05:00”? — `src/core/digest/edition.ts` `editionFor`, `src/core/mail/compose.ts` `composeDigestMail`, `deploy/systemd/ai-digest-tuesday.timer` — blocks: none
 
@@ -77,3 +78,9 @@ ADAPT notes:
 5. **The rollback test uses a fake `MailTransport` object** (no network, no SMTP host) for brevity instead of the in-process `smtp-server`; the edition `run-send.test.ts` rows use the in-process server. Would change: a reviewer wanting the server there too.
 6. **`file=` on the build line stays the week file** (every other token in place, as the plan says); the Friday-only edition file has identical content.
 7. **Follow-ups closed here** (`verdict-skim-narrowing` #1, `digest-email-delivery` #1): `summaryFailed` stays true for a `no_transcript` claim at the failure limit even after a by-id summary; this reads the plan's „keeps `summaryFailed: true`” as that case.
+8. **Phase 3 prompts decided in place:** commit only the planned set, stop after the phase; driver stays `impl`.
+9. **The Tuesday state is read by a quiet reader** (`tuesday_enabled`, exact word `enabled`, never sets `UNIT_EN` or `SYSTEMCTL_UNKNOWN`) instead of `unit_enabled`: an empty answer on a server where the unit is absent must not raise `systemctl-unknown` while the timer is off (hard rule). Rejected: `unit_enabled` (would alarm on an older install). Would change: the owner wanting an unknown Tuesday answer to alarm.
+10. **Copy changes beyond the Tuesday intro** (named by the plan: „wydanie” in the check intro and `FRIDAY_SENTENCE`): check intro `Kontrola: wydanie digestu nie wyszło,…`, `recipients-rejected` „adres wysłanego wydania”, `recipients-ignored` `send <wydanie>`, and the owner-accepted `guardian-timer` sentence now says „piątkowego lub wtorkowego runu”. `[human-review]` (row 4.13 covers the copy). Would change: the owner keeping the old text (revert in `run-notify-failure.ts` and its test).
+11. **Reinstall timer loop** runs on the server in one ssh call (`TIMER_CMD`, each timer asked alone, empty answer becomes `not-found`) rather than six ssh calls. Would change: a server shell that cannot run the loop (none known).
+12. **`prod-deploy-local.sh` got the test seam `PROD_DEPLOY_LOCAL_NOW`** (like the reinstall script's) so the Tuesday window is tested without the real clock; the old tests keep their real-clock skip, widened to `Friday|Tuesday`.
+13. **`slotOf` classifies Monday as `friday`** (only Tuesday to Thursday is the Tuesday slot): the wrappers' gates never record a Monday run, so the case is a fallback.

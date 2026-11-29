@@ -891,15 +891,15 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 #### Automated
 
-- [ ] 3.1 units.test.ts: fourteen units, Tuesday calendar pair, Persistent, OnFailure, no week label in units
-- [ ] 3.2 ai-digest-run.test.ts: tuesday mode and gate, friday_alerts, check per edition with the enabled gate, Tuesday timer line, alert and manual lists
-- [ ] 3.3 ad-ops.test.ts: tuesday_timer= and the tuesday runs tail
-- [ ] 3.4 prod-reinstall-local.test.ts: six words, Tuesday not-found to disabled only, both stub forms, Tuesday window
-- [ ] 3.5 prod-deploy-local.test.ts: Tuesday window
-- [ ] 3.6 Engine mode-list tests: record-run refuses tuesday, runs slot read by weekday, run-active, guards, notify-failure tuesday rows
-- [ ] 3.7 Docker installer test ALL PASSED and shellcheck clean
-- [ ] 3.8 Deliberate breaks (enabled gate, single-call timer_words, record mode) red then restored, meta-check recorded
-- [ ] 3.9 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 3.1 units.test.ts: fourteen units, Tuesday calendar pair, Persistent, OnFailure, no week label in units — dbbfaf7
+- [x] 3.2 ai-digest-run.test.ts: tuesday mode and gate, friday_alerts, check per edition with the enabled gate, Tuesday timer line, alert and manual lists — dbbfaf7
+- [x] 3.3 ad-ops.test.ts: tuesday_timer= and the tuesday runs tail — dbbfaf7
+- [x] 3.4 prod-reinstall-local.test.ts: six words, Tuesday not-found to disabled only, both stub forms, Tuesday window — dbbfaf7
+- [x] 3.5 prod-deploy-local.test.ts: Tuesday window — dbbfaf7
+- [x] 3.6 Engine mode-list tests: record-run refuses tuesday, runs slot read by weekday, run-active, guards, notify-failure tuesday rows — dbbfaf7
+- [x] 3.7 Docker installer test ALL PASSED and shellcheck clean — dbbfaf7
+- [x] 3.8 Deliberate breaks (enabled gate, single-call timer_words, record mode) red then restored, meta-check recorded — dbbfaf7
+- [x] 3.9 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — dbbfaf7
 
 #### Manual
 
