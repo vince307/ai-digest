@@ -826,7 +826,7 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 
 #### Manual
 
-- [ ] 1.7 [reviewer] (CI at ship) ci-local image: `scripts/image-smoke.sh` prints the guests track line, twin of `PASS: plan track in the image` seen in `scripts/ci-local.sh --log bc78fb76fa88f51702b5951e198ab21715f42dc0 image` — regex `^PASS: guests track in the image$` in the merge sha's image log
+- [x] 1.7 [reviewer] (CI at ship) ci-local image: `scripts/image-smoke.sh` prints the guests track line, twin of `PASS: plan track in the image` seen in `scripts/ci-local.sh --log bc78fb76fa88f51702b5951e198ab21715f42dc0 image` — regex `^PASS: guests track in the image$` in the merge sha's image log — CI ci-local@7d30bfa
 
 ### Phase 2: Guest operations, invitation mail and the CLI
 
@@ -891,7 +891,7 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 - [ ] 6.8 [human] Owner accepts the `/guests` placement and copy (DESIGN-GAP 2) and the invitation mail text (DESIGN-GAP 3)
 - [x] 6.9 [visual] `/guests` with no guest, one invited, one active with history, one expired, one disabled, the invite result messages and the „Usuń” confirmation, both themes, 1280 and 400 px (plus 1000 px for the sidebar), against the accepted `2026-11-22-signal-portal-settings` `/sources` gate shots — reviews/visual-review.md, screenshots/; fixes a6e835d; F3 and 400 px nav gaps → follow-ups #4, #7
 - [x] 6.10 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md guest bullet, runbook §§ 16–17 and the ad-ops word list match the code; follow-ups file written — impl-review (F5, F6 recorded)
-- [ ] 6.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green with the `ad-ops-root` change — line `ALL PASSED` seen in `scripts/ci-local.sh --log bc78fb76fa88f51702b5951e198ab21715f42dc0 ops-check` (regex `^ALL PASSED$`)
+- [x] 6.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green with the `ad-ops-root` change — line `ALL PASSED` seen in `scripts/ci-local.sh --log bc78fb76fa88f51702b5951e198ab21715f42dc0 ops-check` (regex `^ALL PASSED$`) — CI ci-local@7d30bfa
 
 ### Phase 7: Browser proof of the guest path
 
@@ -907,4 +907,4 @@ Recorded by plan-review (`reviews/plan-review.md`), not fixed in the phases:
 - [ ] 7.5 [human] Owner confirms the numbers: invitation 7 days, guest link limits 3 / 15 min and 10 / 24 h per guest, global guest ceiling 30 / 24 h, cap 10 guests, guest session 30 days — blocks: S-03
 - [ ] 7.6 [human] Owner confirms the typed-address reply stays neutral even when a guest's mail failed (no enumeration; the failure is visible only in the journal)
 - [ ] 7.7 [human] Owner confirms deferring the `guests.db` backup to S-07 (PRD § Kompatybilność danych says guest addresses are backed up) — blocks: S-07
-- [ ] 7.8 [reviewer] (CI at ship) ci-local e2e: the whole suite green with the new spec — line `115 passed` seen in `scripts/ci-local.sh --log bc78fb76fa88f51702b5951e198ab21715f42dc0 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 5
+- [x] 7.8 [reviewer] (CI at ship) ci-local e2e: the whole suite green with the new spec — line `115 passed` seen in `scripts/ci-local.sh --log bc78fb76fa88f51702b5951e198ab21715f42dc0 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 5 — CI ci-local@7d30bfa
