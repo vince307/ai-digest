@@ -79,4 +79,4 @@ Implementation Details, F1/F2).
     the scan's literal). Would change it: React committing in-action updates at once.
 12. **5 phases kept**: Phase 2 thin but its driver (tdd) differs from Phase 3; Phase 4 wide but uniform. Would change
     it: the Phase 4 agent running out of context — split the share/thread-picker part off.
-13. **Phase 2 gate decisions**: no manual confirmation gate, commit set = the two new files; driver stayed  (no redirect).  Would change it: nothing.
+13. **Phase 2 gate decisions**: no manual confirmation gate, commit set = the two new files; driver stayed `tdd` (no redirect). Would change it: nothing.
