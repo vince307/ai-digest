@@ -835,6 +835,6 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 - [ ] 6.8 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `137 passed (2.9m)` seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 e2e`, expected 137 + 0, no flaky (lesson)
 - [ ] 6.9 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check`
-- [ ] 6.10 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new journal word, readiness line, status key, alarm reason and stamp of phases 1–6; follow-ups file written
+- [x] 6.10 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new journal word, readiness line, status key, alarm reason and stamp of phases 1–6; follow-ups file written — 8283674 (impl review F2)
 - [ ] 6.11 [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next Friday or Tuesday run line in `ssh ad-ops runs` (`run: mode=friday alert=`) parses and, when it alarms, carries `reasons=`
 - [ ] 6.12 [human] Owner accepts the five DESIGN-GAP `FRIDAY_SENTENCE` proposals in `src/core/run-notify-failure.ts` (`build-failed`, `send-not-built`, `send-error`, `edition-uncertain`, `edition-orphaned`)

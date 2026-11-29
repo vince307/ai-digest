@@ -15,3 +15,7 @@
 - chat-share-obs-fixes (cgroup `oom_kill`; stable SDK usage API) — Trigger: a stable SDK usage API or a change to `portal: stopped`.
 - `readBoundedBody` follow-up (public-form) — untouched by design — Trigger: the next change to `src/core/portal/public-form.ts`.
 - The engine's `send` prints the raw SMTP command as `stage=` (`failureLine` in `src/core/run-send.ts`), the newsletter sign-up classifies it into six words (`stageOf` in `src/core/newsletter/operations.ts`); they share no code, no duplicate classifier exists, and no merge was done — Trigger: a third place that needs a stage word.
+
+## From the implementation review (2026-11-29)
+
+- F5: `AUTH_ERRORS` exists twice (`src/core/summarise/agent.ts` and `src/core/chat/agent.ts`, equal today; `preview-agent.ts` imports the chat one). Export one set and import it in the summarise adapter. Trigger: the next edit of the error classification in `src/core/summarise/agent.ts` or `src/core/chat/agent.ts`.

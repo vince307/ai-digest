@@ -1,59 +1,79 @@
 # Handoff — `audit-m3-fixes` (slice fix:audit-m3-fixes)
 
-Written by the `/10x-tdd audit-m3-fixes phase 6` step of run `2026-11-29-audit-fixes`. All six code phases are committed (phase 6 = `52628f2`); the slice is ready for `/10x-impl-review`. Do not tick the `[reviewer]`/`[visual]`/`[human]` rows; the five `FRIDAY_SENTENCE` proposals are DESIGN-GAP until the owner accepts them (row 6.12).
+Written by the `/10x-impl-review audit-m3-fixes` step of run `2026-11-29-audit-fixes`. The review is done and returned `MERGE: CLEAR`. The two WARNINGs it found are fixed in `8283674`. `change.md` is now `impl_reviewed`.
+
+The next step is the visual gate of row 5.8 (the plan tiles on the dashboard „Zużycie” card). Do not tick the `[human]` rows or the CI-at-ship and post-ship `[reviewer]` rows before the evidence they name exists.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-m3-fixes` (cut from `main` at `a6743ad`) |
-| Commits | `10dd205` (p1), `a886c0f` (p2), `ec885a7` (p3), `bf7cdcb` (p4), `c63f7fc` (p5), `52628f2` (p6), docs commits |
+| Commits | p1 `10dd205`, p2 `a886c0f`, p3 `ec885a7`, p4 `bf7cdcb`, p5 `c63f7fc`, p6 `52628f2`, review fixes `8283674`, plus docs commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (not touched by this step) |
-| Progress rows remaining | automated all ticked (6.1-6.7 with `52628f2`); open: phase 1 1.6-1.8, phase 5 5.8 [visual] 5.9 [reviewer], phase 6 6.8-6.12 ([reviewer] x4, [human] 6.12) |
-| Working tree | clean after the docs commit |
+| `change.md` status | `impl_reviewed` |
+| Progress rows remaining | Every automated row is ticked. 6.10 was ticked by this review (`8283674`). Still open: 1.6, 3.5, 4.6, 6.8, 6.9 [reviewer] (CI at ship); 3.6, 4.7, 5.9, 6.11 [reviewer] post-ship; 5.8 [visual]; 1.7, 1.8, 6.12 [human] |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `src/core/digest/edition.ts` | `orphanedEditions(week, rows, files)` (no rows and `<week>-2.md` present = 1; a lone `-5.md` = 0) |
-| `src/core/digest/files.ts` | `digestFiles(root)`, the one lister of `digest/` for the three commands |
-| `src/core/run-build-digest.ts`, `run-send.ts`, `run-check-sent.ts` | `by=week orphaned=<n>` suffix + exit 1 on the sent-week line; #9: `sentByTheWeekRow` filter on the `older` loop; #10: `since` = later of the edition and week `previousBuiltAt` |
-| `deploy/systemd/ai-digest-run.sh` | `friday_alerts`: `edition-orphaned`, `send-not-built`, `send-error`, `edition-uncertain`; `mode_friday`: `build-failed` |
-| `deploy/engine-line-fixtures.ts` | `FRIDAY_OUTCOME_EREs`, `FRIDAY_OUTCOME_LINES` (current and previous image) |
-| `src/core/run-notify-failure.ts` | `FRIDAY_SENTENCE` exported, five new DESIGN-GAP sentences |
-| tests | `edition.test.ts` (`orphanedEditions`), `run-build-digest.test.ts`/`run-send.test.ts`/`run-check-sent.test.ts` (orphan, #9, #10 describes), `ai-digest-run.test.ts` ("Friday outcome reasons" incl. the equality test), `run-notify-failure.test.ts`, `editions-rollback.test.ts` (changed expectation, see §6) |
-| `AGENTS.md`, `deploy/README.md` | seam sweep: one AGENTS bullet "Observability words (`audit-m3-fixes`…)", daily line now thirteen fields, README §§ 7, 15, 16 |
-| `context/changes/audit-m3-fixes/follow-ups/review-fixes.md` | closed #6/#9/#10 and the re-armed follow-ups |
-| `context/changes/audit-m3-fixes/plan.md` | rows 6.1-6.7 ticked with `52628f2` |
+| `context/changes/audit-m3-fixes/reviews/impl-review.md` | The review report: verdict APPROVED, `MERGE: CLEAR`. It holds the suites with arithmetic, the breaks, the rollback proof and a table of audit findings to tests. Findings: F1 and F2 fixed; F3, F4 and F6–F8 accepted; F5 deferred |
+| `deploy/systemd/ai-digest-run.sh` `friday_alerts` | F1: `edition-orphaned` is recorded once even when both build and send print the orphan suffix |
+| `deploy/systemd/ai-digest-run.test.ts` | New row "an orphaned week named by both the build and the send line is one edition-orphaned reason (impl review F1)" |
+| `AGENTS.md`, `deploy/README.md` § 16, `src/core/portal/login.ts` `sessionRole` doc | F2 seam fixes. Newsletter grammar gains `busy` and `stage=`. The full newsletter `faults=` list, the readiness line order and the `cmd_runs` word list are corrected, and the `withReadPass` head scope is stated |
+| `context/changes/audit-m3-fixes/follow-ups/review-fixes.md` | Adds F5 (one `AUTH_ERRORS` set), with its `Trigger:` |
+| `context/changes/audit-m3-fixes/plan.md` | Row 6.10 ticked |
 
 ## 3. Verification
 
-- RED (assertions): `edition.test.ts` `AssertionError: expected +0 to be 1` (stub returned 0); `run-build-digest`/`run-send`/`run-check-sent` orphan rows `expected [ Array(1) ] to deeply equal [ Array(1) ]` / `expected [ Array(2) ] to include 'send: week=2026-W46 already sent at 2…'`, #9 `expected 'send: recipients=env count=1\nsend: w…' not to contain '2026-W45'`, #10 `expected '# AI Digest — tydzień 46 · wtorek (6–…' to contain '…(8–10 listopada 2026)'`; wrapper `expected '' to be 'send-not-built'` (and the four siblings), `expected '' to be 'build-failed'`. Scaffolding only: the `orphanedEditions` stub and the fixture constants.
-- GREEN: `vitest run` (sandbox off) 243 files / 4837 tests (baseline after p5 243/4808, +29 tests, +0 files; `files.ts` has no own test, covered through the three commands). lint, format:check, next typegen + tsc, `pnpm build`, `smoke 3100` OK. E2E skipped (`Full e2e in phase gate: no`).
-- Shell: shellcheck (koalaman v0.11.0, Docker) no output; installer container test `ALL PASSED`.
-- Deliberate breaks (all restored, suite green afterwards): (1) `-5.md` counted as orphaned -> `edition.test.ts` "is 0 when … only a Friday file" red; (2) `edition-orphaned` dropped from `FRIDAY_SENTENCE` -> the equality test (`expected [ 'build-failed', …(8) ] to deeply equal [ 'build-failed', …(7) ]`) and the sentence row red; (3) ` edition=<label>` tolerance removed from the `send-not-built` grep -> "send-not-built on the current image's line" and "the script spells the outcome EREs verbatim" red, the previous-image row stayed green. Meta-check: break 1 is caught only by the pure unit (the command tests use a week-file-only legacy case, not a `-5.md` file); break 2 proves the equality test, not only the sentence row; break 3 proves the fixture of the current image and the verbatim-ERE test, not a lucky match.
-- Seam sweep greps (word: AGENTS.md count / deploy/README.md count): `newsletter_db=busy` 1/1, `reason=no_store` 1/1, `stage=` 1/1, `door_failed` 1/1, `editions_db=` 1/2, `portal_plan_db` 1/1, `plan-db` 1/2, `guests-db` 1/2, `newsletter-db` 1/2, `editions-db` 1/2, `guests-lost` 1/1, `newsletter-lost` 1/1, `guests-configured` 1/1, `newsletter-configured` 1/1, `guests_db=error op=` 1/1, `plan_db=unparsed` 1/1, `plan_events` 1/1, `plan_unparsed` 1/1, `max_output_tokens` 1/1, `orphaned` 1/2, `build-failed` 1/1, `send-not-built` 1/1, `send-error` 1/1, `edition-uncertain` 1/1, `edition-orphaned` 1/2, `journal-emitters-scan` 1/1. Duplicated helpers: none left (the three `digestFiles` copies were merged into `src/core/digest/files.ts`; the engine's raw `stage=<command>` in `failureLine` and the newsletter `stageOf` share no code, listed in follow-ups). Stale comments: the `runBuildDigest` and `runCheckSent` exit-code docs updated.
-- Not run: E2E (phase says no), 6.8-6.12 (reviewer/human).
+The baseline is `a6743ad`: 242 files and 4670 tests, e2e 137.
+- **Vitest:** 243 files / 4837 at `a964971`, which is +1 file and +167 tests; 243 / 4838 at `8283674`, one more test for F1.
+- **Other gate commands:** lint, `format:check`, typegen with tsc, `pnpm build` and `smoke 3100` all OK, both before and after the fix.
+- **Full E2E:** `137 passed (2.4m)` at `a964971`, with no retry. `team-summary-share.spec.ts:39` passed first time. The suite was not re-run after `8283674` because that commit touched no page or route (a shell guard, docs and a comment only).
+- **shellcheck v0.11.0:** clean.
+- **Installer container test:** `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer`, `ALL PASSED`, and `ALL PASSED` again after the fix.
+- **Ports:** 3100, 3102 and 3103 free at the end.
+
+Breaks I re-ran (each red, then restored):
+1. `onFault` removed (p1/p2).
+2. A scratch `foo_db=error` emitter added (p3/p4, the scan goes red).
+3. `BAD_STOP_REASONS` dropped (p5/p6: 8 failures in the chat, preview and share tests).
+4. `orphanedEditions` stubbed to 0 (TDD RED of p6: 5 failures).
+5. The F1 test before its fix (`expected 'edition-orphaned,edition-orphaned' to be 'edition-orphaned'`).
+
+Rollback and deploy order were proven from the code, in both directions; details are in the report. The old `portal_ready` default arm is nested and cannot swallow the new keys. The previous image gives `unknown`: quiet, no stamp. H-145, H-177 and H-090 hold, and no address appears in any line.
+
+Nothing ran against a real external source. There was no live Claude call, and `data/` was never touched.
+
+ADAPT accepted by the review:
+- The plan said a busy guest-store fault keeps its owner word. Now every guest-store fault logs `guests_db=error op=<w>`. The count is unchanged and the handle is dropped only on a non-busy fault (F3).
+- The plan offered `{result, reason}` as an example. The reasons travel through the `onReason` callback instead (F8).
 
 ## 4. Next command
 
-`/10x-impl-review audit-m3-fixes`
+`visual gate (orchestrator)`
 
 ## 5. Open
 
-- `[human]` rows: 1.7 threshold 1 for `door_failed=`; 1.8 SMTP classification by `err.command`; 6.12 the five `FRIDAY_SENTENCE` proposals.
-- `[reviewer]` 1.6, 5.9, 6.8-6.11 (ci-local e2e/ops-check at ship, post-ship `ssh ad-ops runs` reads); `[visual]` 5.8.
-- Flaky `tests/e2e/team-summary-share.spec.ts:39` (issue #143, lesson: not accepted as retry-only pass without the issue named in the row).
-- `plan_events` counts events that called `onPlan`, not every `rate_limit_event` (informational).
-- The check-sent orphan branch covers `check-sent` and `--previous` (the legacy slot-5 reading); a `--tuesday` check of an orphaned week prints `not built` as before.
+- `[visual]` 5.8: the „Zużycie” plan tiles in the store states ok (fresh and stale), none, busy and unavailable. Both themes, at 1280 and 400 px. Use a scratch engine root under the scratchpad, never `data/`.
+- `[reviewer] (CI at ship)` rows. Expected lines:
+  - **1.6, 3.5, 6.9:** `ops-check` shows `^ALL PASSED$`, `^PASS: systemd units installed and verified$` and `^PASS: timers not enabled by the installer$`.
+  - **4.6:** `gate` shows `Test Files  243 passed (243)`, with 4838 tests in all (ci-local may show some as skipped).
+  - **6.8:** `e2e` shows `137 passed`. Only issue #143 is accepted as a retry-only pass.
+- `[reviewer]` post-ship rows 3.6, 4.7, 5.9, 6.11 (`ssh ad-ops status` / `ssh ad-ops runs` reads named in the plan).
+- `[human]` 1.7 (threshold 1 for `door_failed=`), 1.8 (SMTP classification), 6.12 (the five `FRIDAY_SENTENCE` proposals, DESIGN-GAP).
+- F5 follow-up: one `AUTH_ERRORS` set (`follow-ups/review-fixes.md`).
+- `plan_events` counts only events that reached `onPlan`. This is informational (F6).
 
 ## 6. Autonomous decisions
 
-- Phase 6: mixed phase not needed for the testable part; the seam sweep (AGENTS.md, README, follow-ups file) was done inline, `Driver: tdd` kept. Commit message `feat(...)` (production code dominates), docs follow-up for shas/handoff.
-- `by=week orphaned=<n>` is emitted only on the "already sent" branch of build/send/check (sent week with no edition rows and a `-2.md` file), exit 1, as the plan's contract says; an unsent week with a stray `-2.md` is left alone.
-- `src/core/editions-rollback.test.ts` "editions.db deleted after a sent Tuesday" asserted the old silent line and exit 0; it now asserts the orphan suffix and exit 1 for `build-digest` and `send`: that is the intended behaviour change of OB-376, not a regression. `[human-review]`: a rollback to the previous image of such a week still prints the plain line (the previous image does not know the word).
-- `orphanedEditions` takes `files: string[]` (names in `digest/`) and `rows: {week}[]`; the shared lister lives in `src/core/digest/files.ts`.
-- `FRIDAY_SENTENCE` exported so the equality test can read the keys; `stamp-failed` needed no exclusion entry because it is not a literal `check_fail` in the two bodies (comment in the test says why).
-- Stub of `orphanedEditions` (returns 0) was the only production scaffolding before RED; the wrapper greps were added only after the RED wrapper rows.
+- **Review triage was done without a human.**
+  - The two WARNINGs were fixed in one `fix(audit-m3-fixes): poprawki z przeglądu implementacji` commit, because each was cheap.
+  - F5 went to the follow-ups file with a trigger.
+  - The observations were accepted with a reason in the report.
+  - The skill's "how to proceed" question means stop after this step.
+- **F1 fix:** a `",$RUN_REASONS,"` guard in `friday_alerts`. I rejected a dedup inside `check_fail`, because that would change every mode's reason list. I also rejected running the orphan grep on one step only, because a build exit 2 skips the send and a send-only run still needs the reason. This would change if a second reason needs the same dedup; then `check_fail` should dedup globally.
+- **F3 kept as is:** the new store word is the purpose of OB-360, and the count and reply are unchanged. This would change if the owner wants busy guest faults out of `faults=`; that is the same treatment as the owner words before, so it is not a regression.
+- **E2E not re-run after `8283674`:** that commit has no rendered or route change. CI at ship (row 6.8) runs the full suite on the final sha.
