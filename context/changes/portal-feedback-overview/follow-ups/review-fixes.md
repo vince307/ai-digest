@@ -7,7 +7,7 @@ Dispositions of the earlier follow-ups whose Trigger this change fired (written 
    `thread-picker.tsx` stays: its shorter announce is read by `action-skew.spec.ts` (chat case).
    Trigger: the owner's wording decision for the chat pane's skew announce.
 2. **`2026-11-23-portal-client-errors` #11 (focus falls to `<body>` after a pending save)**: closed in code by
-   `useRestoreFocus` in the settings forms, `AddSourceForm`, `InviteForm` and `RowButton`; the toast never takes focus.
+   `useRestoreFocus` in the settings forms, `AddSourceForm`, `InviteForm`, `RowButton` and (impl-review F5) `ManualRun` and `ThreadPicker`; the toast never takes focus.
    Trigger: a new form with a disabled-while-pending submit button (use the hook).
 3. **`2026-11-16-portal-sources` #8 (the „Anuluj” spec red only as a timeout)**: `portal-sources.spec.ts` already counts
    `next-action` POSTs (Phase 1); closed.
@@ -16,3 +16,19 @@ Dispositions of the earlier follow-ups whose Trigger this change fired (written 
 5. **Left open on purpose**: `ConfirmDelete` keeps its in-dialog error (a dialog answer, not a page message); the share
    page keeps its own status line for autosave and stream text.
    Trigger: the owner's answer to row 4.8 (`[human]`) of the plan.
+
+## From the implementation review (2026-11-29, `reviews/impl-review.md`)
+
+6. **F7 — the hook's settle reads its token at settle time** (`src/components/reading-desk/action-message.tsx`
+   `useActionMessage` `settle` uses `token.current`): two queued submits of one form let the first result settle with
+   the second token and flash before the second. Every rule form disables its submit while pending, so it needs Enter
+   during pending. Fix shape: capture the token in the action closure (have `start()` return it).
+   Trigger: a rule form whose submit stays enabled while pending, or a report of a flashing result.
+7. **F8 — a share clipboard failure hides behind a later status line** (`src/app/items/[id]/share/share-composer.tsx`
+   `{status || copyMsg.inline?.text}`; `copy()` empties the autosave line).
+   Trigger: the owner's answer to row 4.8 (`[human]`) of the plan, or any edit of the share composer's status line.
+8. **F1 — GA-E2 counted nav links on the Suspense fallback** (`tests/e2e/guest-access.spec.ts` GA-E2, since S-02
+   `e87f007`): fixed in this branch (2 of 3 chained runs red before, green after). Evidence: error context
+   `link "AI Digest"` + `link "Materiały"`, `Received: 2`.
+   Trigger: any other spec that counts shell links after waiting only for an h1 the fallback also renders (`items/page.tsx`,
+   `items/[id]/page.tsx` fallbacks render `AppShell role={null}`).

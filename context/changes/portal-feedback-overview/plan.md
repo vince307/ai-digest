@@ -581,7 +581,7 @@ None: client state and a server view only; rollback to the previous image is a p
 
 #### Manual
 
-- [ ] 4.6 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md dashboard sentence and Action messages bullet; follow-ups file written
+- [x] 4.6 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md dashboard sentence and Action messages bullet; follow-ups file written — impl-review (reviews/impl-review.md)
 - [ ] 4.7 [visual] `/sources`, `/guests`, share page toasts and refusals; both themes, 1280 and 400 px; toast never covers the answering form at 400 px
 - [ ] 4.8 [human] Owner confirms what stays out of the one rule (login replies, stream lines, manual-run run line, share autosave and sent block)
 
