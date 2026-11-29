@@ -16,3 +16,14 @@
 
 - The plan names a reason `pending`; the operation answers one `capped`, logged `reason=global` (handoff §6, decision 12). No code change; the runbook words follow the code.
 - Trigger: none (informational).
+
+## 4. „To nie ja — usuń” re-arms the per-address quiet window (impl-review F5)
+
+- Found: `src/core/db/newsletter.ts` `unsubscribe` deletes a pending row, and the per-address quiet window lives on that row (`subscribers.last_mail_at`), so a third party who signs up a victim, waits for the victim to press „To nie ja — usuń” and signs up again sends another confirmation mail at once. Bounded by `SIGNUP_LIMITS.global24h` (20 per 24 h for all addresses); no address is ever stored for longer than the row.
+- Fix options: keep a hashed address with a 24 h expiry in `signup_mails` (a new column, forward-only migration) and read the quiet window from it; or accept the bound.
+- Trigger: S-08 (`newsletter-delivery`, adds `List-Unsubscribe` and touches the same table), or the first `newsletter_signup=accepted` burst for one week seen in `ssh ad-ops runs`.
+
+## 5. Backup skip alarm reaches the server only with the reinstall (impl-review F2)
+
+- `deploy/systemd/ai-digest-run.sh` `mode_backup` now ends `run: mode=backup skipped=<names> reason=too_new alert=yes` with exit 2 when `backup` printed `backup: skipped=`; until `scripts/prod-reinstall-local.sh <sha>` runs after the deploy, the old wrapper publishes such a snapshot silently (exit 0). The engine side alone is harmless (one extra stdout line).
+- Trigger: the ship of S-07 (reinstall in the same sitting as the deploy).
