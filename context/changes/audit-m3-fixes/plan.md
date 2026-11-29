@@ -765,13 +765,13 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Automated
 
-- [ ] 2.1 readiness.test.ts: four new lines (absent, ok, too new incl. probe F7, unreadable), ready= unchanged
-- [ ] 2.2 login.test.ts: guests_db=error op= words, portal handle kept, guests handle released, owner words unchanged
-- [ ] 2.3 Read-pass rows: each M-3 store logs its own head, engine stores keep engine_db=error
-- [ ] 2.4 journal-seam and ai-digest-run rows: new heads in FAULTS, verbatim ERE, old readiness parsers green with the longer body
-- [ ] 2.5 portal-readiness.anon.spec.ts and guest-access.spec.ts green
-- [ ] 2.6 Deliberate breaks (probe ok for newer, failed(e) for a guest fault, wrapper-only ERE drop) red then restored, meta-check recorded
-- [ ] 2.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, shellcheck, full E2E baseline + 0, no retry-only pass
+- [x] 2.1 readiness.test.ts: four new lines (absent, ok, too new incl. probe F7, unreadable), ready= unchanged — a886c0f
+- [x] 2.2 login.test.ts: guests_db=error op= words, portal handle kept, guests handle released, owner words unchanged — a886c0f
+- [x] 2.3 Read-pass rows: each M-3 store logs its own head, engine stores keep engine_db=error — a886c0f
+- [x] 2.4 journal-seam and ai-digest-run rows: new heads in FAULTS, verbatim ERE, old readiness parsers green with the longer body — a886c0f
+- [x] 2.5 portal-readiness.anon.spec.ts and guest-access.spec.ts green — a886c0f
+- [x] 2.6 Deliberate breaks (probe ok for newer, failed(e) for a guest fault, wrapper-only ERE drop) red then restored, meta-check recorded — a886c0f
+- [x] 2.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, shellcheck, full E2E baseline + 0, no retry-only pass — a886c0f
 
 ### Phase 3: Store words in the parsers — status keys, check alarms, lost-store stamps, prod-verify
 
