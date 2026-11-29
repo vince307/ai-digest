@@ -45,6 +45,7 @@ import {
   RECIPIENTS_STORE_ERE_PREVIOUS,
   PRE_S09_SEND_LINES,
   NEW_SENT_LINES,
+  EDITION_BUILD_SKIPPED_LINE,
   NO_ROOT_SEND_LINE,
   SENT_REJECTED_ERE,
   SENT_REJECTED_ERE_PREVIOUS,
@@ -3127,6 +3128,16 @@ describe("ai-digest-run friday: Phase 2 alarms (OB-213, OB-214, OB-222, OB-243, 
     expect(reasonsOf(r)).toBe("");
   });
 
+  it("an edition sent line with a rejected tail records recipients-rejected; one without recipients= and with settings.db records recipients-ignored", () => {
+    const rejected = NEW_SENT_LINES.find((l) => l.includes("edition=2026-W47-5") && l.endsWith("rejected=2"))!;
+    const plain = NEW_SENT_LINES.find((l) => l.endsWith('response="250 ok"') && l.includes("edition="))!;
+    const a = wrap(["friday"], { STUB_EXIT_send: "1", STUB_OUT_send: `send: recipients=data count=2\n${rejected}\n` });
+    expect(reasonsOf(a)).toBe("recipients-rejected");
+    settingsDb();
+    const b = wrap(["friday"], { STUB_OUT_send: `${plain}\n` });
+    expect(reasonsOf(b)).toBe("recipients-ignored");
+  });
+
   it("an image that prints recipients= is never ignored", () => {
     settingsDb();
     const r = wrap(["friday"], { STUB_OUT_send: `send: recipients=data count=2\n${sent}` });
@@ -3899,6 +3910,12 @@ describe("ai-digest-run: summarise-failure-visibility reasons (verdict-skew, sum
     expect(reasonsOf(r)).toBe("digest-skipped");
     expect(r.out).toContain("run: mode=friday alert=yes reasons=digest-skipped");
     expect(r.out).toContain("step=send exit=");
+  });
+
+  it("friday: an edition build line with skipped=1 records digest-skipped (two-weekly-editions seam)", () => {
+    expect(new RegExp(BUILD_SKIPPED_ERE).test(EDITION_BUILD_SKIPPED_LINE)).toBe(true);
+    const r = wrap(["friday"], { STUB_EXIT_build_digest: "1", STUB_OUT_build_digest: `${EDITION_BUILD_SKIPPED_LINE}\nheld: oldest=-\n` });
+    expect(reasonsOf(r)).toBe("digest-skipped");
   });
 
   it("friday: skipped=0 is quiet", () => {

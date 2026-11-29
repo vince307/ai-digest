@@ -3,7 +3,9 @@ import { writeFileAtomic } from "./fs-atomic";
 import { openDatabase, type Db } from "./db/open";
 import { createDigestStore, heldTotal } from "./db/digests";
 import { createSourceHealthStore } from "./db/source-health";
+import { createEditionStore, closeEditionsDbs, openEditionsWriter, type EditionRow } from "./db/editions";
 import { isoWeek } from "./digest/week";
+import { type Slot, editionFor, editionSendState, hasTuesday, legacyState, membership, missingEditionState } from "./digest/edition";
 import { renderDigest } from "./digest/render";
 import { scrubUserinfo } from "./transcripts/types";
 import { engineDbPath } from "./paths";
@@ -15,6 +17,8 @@ export interface RunBuildDigestDeps {
   openDatabase: (path: string) => Db;
   now: () => Date;
   channels: () => Map<string, string>;
+  /** Opens (creating) `editions.db` of the root; a test seam for the cross-file fault rows. */
+  openEditions?: (root: string) => Db;
   writeFile: (path: string, text: string) => void;
   out: (line: string) => void;
   err: (line: string) => void;
@@ -32,14 +36,21 @@ export function defaultRunBuildDigestDeps(root: string): RunBuildDigestDeps {
   };
 }
 
-const USAGE = "usage: build-digest";
+const USAGE = "usage: build-digest [--tuesday]";
 
-/** Exit codes: 0 file written and nothing skipped, 1 file written but an item was skipped, 2 nothing written. */
+type Closed = { closed: true; line: string };
+
+/**
+ * Builds the caller's edition: the Friday edition with no argument, on any weekday, the Tuesday edition with `--tuesday`
+ * (the slot is never derived from the weekday). The week row and the cumulative week file stay as the previous image
+ * reads them. Exit codes: 0 file written and nothing skipped, 1 file written but an item was skipped, 2 nothing written.
+ */
 export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number {
-  if (args.length > 0) {
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--tuesday")) {
     deps.err(USAGE);
     return 2;
   }
+  const slot: Slot = args.length === 1 ? 2 : 5;
   let db: Db;
   try {
     db = deps.openDatabase(engineDbPath(deps.root));
@@ -49,32 +60,64 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
   }
   try {
     const store = createDigestStore(db);
+    const editions = createEditionStore((deps.openEditions ?? openEditionsWriter)(deps.root));
     const now = deps.now();
     const week = isoWeek(now);
+    const ed = editionFor(now, slot);
     const relPath = `digest/${week.label}.md`;
+    const edPath = `digest/${ed.label}.md`;
     const labels = deps.channels();
+    const tag = `week=${week.label} edition=${ed.label}`;
 
     const build = db.transaction(() => {
-      // A sent or sending week is closed: its claims, file and built_at stay as they are.
-      const existing = store.digest(week.label);
-      if (existing && (existing.sentAt != null || existing.sendStartedAt != null)) return existing;
+      // A sent or sending edition is closed (by its own markers, or by the week row another image wrote).
+      const weekRow = store.digest(week.label);
+      const weekEds = editions.editionsOfWeek(week.label);
+      const own = weekEds.find((e) => e.label === ed.label);
+      const state = own
+        ? editionSendState(own, weekRow, weekEds)
+        : weekEds.length > 0
+          ? missingEditionState(slot, weekRow, weekEds)
+          : legacyState(weekRow);
+      if (state === "sent" || state === "uncertain") {
+        const startedAt = own?.sendStartedAt ?? weekRow?.sendStartedAt ?? "-";
+        return {
+          closed: true as const,
+          line:
+            state === "sent"
+              ? `build-digest: ${tag} already sent; nothing added`
+              : `build-digest: ${tag} send started at ${startedAt} not confirmed; nothing added (run send to check)`,
+        } satisfies Closed;
+      }
       const eligible = store.eligible(now);
       store.saveDigest(week.label, relPath, now);
       store.claim(week.label, eligible.ready, now);
-      const entries = store.entries(week.label);
-      const sources = createSourceHealthStore(db).failing(store.previousBuiltAt(week.label));
-      const { text, counts, unreadableIds } = renderDigest({ week: week.week, buildDate: now, entries, labels, sources });
-      deps.writeFile(join(deps.root, relPath), text);
-      return { eligible, entries, counts, sources, unreadableIds };
+
+      // The edition's members: the week's claims by the membership rule, with this build's claims attributed to it.
+      const row: EditionRow = own ?? {
+        label: ed.label, week: week.label, slot, path: edPath, createdAt: now.toISOString(), builtAt: now.toISOString(), sendStartedAt: null, sentAt: null,
+      };
+      const allEds = own ? weekEds : [...weekEds, row];
+      const weekEntries = store.entries(week.label);
+      const attributions = editions.attributions(week.label);
+      for (const it of eligible.ready) attributions[it.id] ??= ed.label;
+      const mine = new Set(membership(weekEntries.map((e) => e.id), attributions, allEds)[ed.label] ?? []);
+      const entries = weekEntries.filter((e) => mine.has(e.id));
+      const since = editions.previousBuiltAt(ed.label) ?? store.previousBuiltAt(week.label);
+      const sources = createSourceHealthStore(db).failing(since);
+      const model = hasTuesday(allEds) ? { slot, since: since === null ? null : new Date(since) } : undefined;
+      const rendered = renderDigest({ week: week.week, buildDate: now, entries, labels, sources, ...(model ? { edition: model } : {}) });
+      deps.writeFile(join(deps.root, edPath), rendered.text);
+      const weekText = renderDigest({ week: week.week, buildDate: now, entries: weekEntries, labels, sources }).text;
+      deps.writeFile(join(deps.root, relPath), weekText);
+      // The cross-file write comes last: a fault here rolls the claims back, so no item sits in editions.db alone.
+      editions.saveBuilt(ed.label, edPath, now);
+      editions.attribute(ed.label, eligible.ready.map((r) => r.id), now);
+      return { eligible, entries, counts: rendered.counts, sources, unreadableIds: rendered.unreadableIds };
     });
     const built = build.immediate();
-    if ("sendStartedAt" in built) {
-      // Closed week: sent, or a send started whose outcome was never confirmed (`send` reports it).
-      deps.out(
-        built.sentAt != null
-          ? `build-digest: week=${week.label} already sent; nothing added`
-          : `build-digest: week=${week.label} send started at ${built.sendStartedAt} not confirmed; nothing added (run send to check)`,
-      );
+    if (built.closed) {
+      deps.out(built.line);
       return 0;
     }
     const { eligible, entries, counts, sources, unreadableIds } = built;
@@ -86,7 +129,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     for (const item of unreadableIds) deps.err(`item=${item.id} skipped reason=${scrubUserinfo(item.reason)} claimed=yes`);
     const held = heldTotal(eligible.held);
     deps.out(
-      `build-digest: week=${week.label} file=${relPath} added=${eligible.ready.length} listed=${entries.length} ` +
+      `build-digest: ${tag} file=${relPath} added=${eligible.ready.length} listed=${entries.length} ` +
         `watch=${counts.watch} skim=${counts.skim} skip=${counts.skip} no_transcript=${counts.noTranscript} held=${held} skipped=${skipped} posts=${counts.posts} ` +
         `post_watch=${counts.postWatch} post_skim=${counts.postSkim} post_skip=${counts.postSkip} unreadable=${counts.unreadable} auto_pick=${counts.autoPick} sources_failing=${sources.length}`,
     );
@@ -101,5 +144,6 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
     return 2;
   } finally {
     db.close();
+    closeEditionsDbs();
   }
 }

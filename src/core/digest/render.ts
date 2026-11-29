@@ -3,7 +3,8 @@ import type { FailingSource } from "../db/source-health";
 import { VERDICTS, type Verdict } from "../summarise/schema";
 import { blogLabel, oneLine } from "../summarise/input";
 import { autoPick } from "./auto-pick";
-import { isoWeekRange, warsawDate } from "./week";
+import { SLOT_WORD, type Slot } from "./edition";
+import { isoWeekRange, polishRange, warsawDate } from "./week";
 
 export interface RenderModel {
   week: number;
@@ -11,6 +12,8 @@ export interface RenderModel {
   entries: DigestEntry[];
   labels: Map<string, string>;
   sources: FailingSource[];
+  /** The edition's slot and the time of the previous edition: only a week with a Tuesday edition renders it. */
+  edition?: { slot: Slot; since: Date | null };
 }
 
 export interface RenderCounts {
@@ -85,10 +88,22 @@ function metaLine(s: string): string {
 
 const POST_COUNT = { watch: "postWatch", skim: "postSkim", skip: "postSkip" } as const;
 
+// DESIGN-GAP: the slot word and the span in the edition header are proposed copy (no design source; owner confirms, change.md).
+function headerLine(model: RenderModel): string {
+  const ed = model.edition;
+  if (ed === undefined) return `# AI Digest — tydzień ${model.week} (${isoWeekRange(model.buildDate)})`;
+  const range =
+    ed.since === null
+      ? isoWeekRange(model.buildDate)
+      : polishRange([warsawDate(ed.since.toISOString()), warsawDate(model.buildDate.toISOString())], model.buildDate);
+  return `# AI Digest — tydzień ${model.week} · ${SLOT_WORD[ed.slot]} (${range})`;
+}
+
 function verdictOf(e: DigestEntry): Verdict {
   if (e.summary?.ok === true) return e.summary.summary.verdict;
   // The column is a hint for an unreadable entry; a word outside the schema never selects a section.
-  return e.verdict !== null && (VERDICTS as readonly string[]).includes(e.verdict) ? e.verdict : "skim";
+  // No usable hint: the least prominent section (follow-up `verdict-skim-narrowing`), never a promise of reading time.
+  return e.verdict !== null && (VERDICTS as readonly string[]).includes(e.verdict) ? e.verdict : "skip";
 }
 
 export function renderDigest(model: RenderModel): {
@@ -154,7 +169,7 @@ export function renderDigest(model: RenderModel): {
   // the build-digest line. A picked post was never in the video counts.
   const shownSkip = counts.skip - (pick !== null && pick.section === "summary" ? 1 : 0);
   const blocks: string[] = [
-    `# AI Digest — tydzień ${model.week} (${isoWeekRange(model.buildDate)})`,
+    headerLine(model),
     `${total} nowych · ${counts.watch} warto obejrzeć · ${counts.skim} przejrzeć · ${shownSkip} pomiń` +
       (counts.posts > 0 ? ` · blogi: ${counts.posts}` : "") +
       (pick !== null ? " · wybór automatyczny: 1" : ""),

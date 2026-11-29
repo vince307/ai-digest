@@ -2,6 +2,8 @@ import { createDigestStore, sendState } from "./db/digests";
 import { openDatabase, type Db } from "./db/open";
 import { isoWeek, previousIsoWeek } from "./digest/week";
 import { engineDbPath } from "./paths";
+import { createEditionStore, withEditionsRead } from "./db/editions";
+import { editionSendState, missingEditionState, type Slot } from "./digest/edition";
 import { describeError } from "./fatal";
 
 export interface RunCheckSentDeps {
@@ -23,15 +25,19 @@ export function defaultRunCheckSentDeps(root: string): RunCheckSentDeps {
 }
 
 /**
- * Reads whether the current ISO week (Europe/Warsaw), or with `--previous` the one before it, was sent. Needs no mail variable.
+ * Reads whether the current week's Friday edition, with `--previous` the previous week's Friday edition, with `--tuesday`
+ * the current week's Tuesday edition, was sent. A week with no edition rows is the previous image's one implicit edition
+ * and prints today's line. Needs no mail variable.
  * Exit 0 sent; 1 not built, built but not sent, or uncertain (a send started and was never confirmed); 2 usage or database.
  */
 export async function runCheckSent(deps: RunCheckSentDeps, args: string[]): Promise<number> {
-  if (args.length > 1 || (args.length === 1 && args[0] !== "--previous")) {
-    deps.err("usage: check-sent [--previous]");
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--previous" && args[0] !== "--tuesday")) {
+    deps.err("usage: check-sent [--previous|--tuesday]");
     return 2;
   }
-  const week = (args.length === 1 ? previousIsoWeek(deps.now()) : isoWeek(deps.now())).label;
+  const slot: Slot = args[0] === "--tuesday" ? 2 : 5;
+  const week = (args[0] === "--previous" ? previousIsoWeek(deps.now()) : isoWeek(deps.now())).label;
+  const label = `${week}-${slot}`;
   let db: Db;
   try {
     db = deps.openDatabase(engineDbPath(deps.root));
@@ -40,19 +46,51 @@ export async function runCheckSent(deps: RunCheckSentDeps, args: string[]): Prom
     return 2;
   }
   try {
-    const state = sendState(createDigestStore(db).digest(week));
-    switch (state.kind) {
-      case "not_built":
-        deps.out(`check: week=${week} not built`);
-        return 1;
+    const store = createDigestStore(db);
+    const weekRow = store.digest(week);
+    const read = withEditionsRead({ AI_DIGEST_ROOT: deps.root }, (edb) => createEditionStore(edb).editionsOfWeek(week));
+    if (!read.ok && read.state !== "none") {
+      deps.err(`check: week=${week} edition=${label} editions store ${read.state}`);
+      return 2;
+    }
+    const weekEds = read.ok ? read.value : [];
+    const tag = `week=${week} edition=${label}`;
+    if (weekEds.length === 0 && slot === 5) {
+      // The previous image's one implicit edition: today's line.
+      const state = sendState(weekRow);
+      switch (state.kind) {
+        case "not_built":
+          deps.out(`check: week=${week} not built`);
+          return 1;
+        case "sent":
+          deps.out(`check: week=${week} sent at ${state.at}`);
+          return 0;
+        case "uncertain":
+          deps.out(`check: week=${week} uncertain (send started ${state.startedAt})`);
+          return 1;
+        case "unsent":
+          deps.out(`check: week=${week} built, not sent`);
+          return 1;
+      }
+    }
+    const ed = weekEds.find((e) => e.label === label);
+    if (!ed) {
+      if (missingEditionState(slot, weekRow, weekEds) === "sent") {
+        deps.out(`check: ${tag} sent at ${weekRow!.sentAt}`);
+        return 0;
+      }
+      deps.out(`check: ${tag} not built`);
+      return 1;
+    }
+    switch (editionSendState(ed, weekRow, weekEds)) {
       case "sent":
-        deps.out(`check: week=${week} sent at ${state.at}`);
+        deps.out(`check: ${tag} sent at ${ed.sentAt ?? weekRow?.sentAt}`);
         return 0;
       case "uncertain":
-        deps.out(`check: week=${week} uncertain (send started ${state.startedAt})`);
+        deps.out(`check: ${tag} uncertain (send started ${ed.sendStartedAt ?? weekRow?.sendStartedAt})`);
         return 1;
-      case "unsent":
-        deps.out(`check: week=${week} built, not sent`);
+      case "fresh":
+        deps.out(`check: ${tag} built, not sent`);
         return 1;
     }
   } finally {

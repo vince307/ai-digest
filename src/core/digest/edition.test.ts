@@ -121,6 +121,12 @@ describe("editionSendState", () => {
     expect(editionSendState(tue, week(T("04T06:05:00")), [tue, fri])).toBe("sent");
     expect(editionSendState(fri, week(T("04T06:05:00")), [tue, fri])).toBe("sent");
   });
+  it("a send the previous image started on the week after the build is uncertain; the mirrored start of an own edition is not", () => {
+    const tue = ed("2026-W49-2", { builtAt: T("01T05:00:00"), sendStartedAt: T("01T06:00:00") });
+    const fri = ed("2026-W49-5", { builtAt: T("04T05:00:00") });
+    expect(editionSendState(fri, week(null, T("04T06:05:00")), [tue, fri])).toBe("uncertain");
+    expect(editionSendState(fri, week(null, T("01T06:00:00")), [tue, fri])).toBe("fresh");
+  });
   it("a week sent_at from before the edition was built does not count", () => {
     const fri = ed("2026-W49-5", { builtAt: T("04T05:00:00") });
     expect(editionSendState(fri, week(T("04T04:00:00")), [fri])).toBe("fresh");

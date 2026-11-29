@@ -54,10 +54,18 @@ function sentByTheWeek(builtAt: string, weekRow: WeekRowLike | undefined, weekEd
   return !weekEditions.some((e) => e.sentAt === at);
 }
 
+/** The same rule for the start marker: a send another image started on the week after this edition was built is uncertain. */
+function startedByTheWeek(builtAt: string, weekRow: WeekRowLike | undefined, weekEditions: EditionRow[]): boolean {
+  const at = weekRow?.sendStartedAt;
+  if (at == null || at < builtAt) return false;
+  return !weekEditions.some((e) => e.sendStartedAt === at);
+}
+
 export function editionSendState(edition: EditionRow, weekRow: WeekRowLike | undefined, weekEditions: EditionRow[]): EditionSendState {
   if (edition.sentAt != null) return "sent";
   if (edition.sendStartedAt != null) return "uncertain";
-  return sentByTheWeek(edition.builtAt, weekRow, weekEditions) ? "sent" : "fresh";
+  if (sentByTheWeek(edition.builtAt, weekRow, weekEditions)) return "sent";
+  return startedByTheWeek(edition.builtAt, weekRow, weekEditions) ? "uncertain" : "fresh";
 }
 
 /** An edition that was never built: `sent` only when another image sent the week after the week's last edition was built. */

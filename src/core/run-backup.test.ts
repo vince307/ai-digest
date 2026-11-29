@@ -397,7 +397,7 @@ describe("restore proof through the real entry point", () => {
         expect(c.stderr).toBe("");
         expect(c.stdout).toMatch(new RegExp(`^check: week=${week} sent at \\S+$`, "m"));
         expect(c.status).toBe(0);
-        expect(b.stdout).toContain(`build-digest: week=${week} already sent; nothing added`);
+        expect(b.stdout).toContain(`build-digest: week=${week} edition=${week}-5 already sent; nothing added`);
         return;
       } finally {
         rmSync(restored, { recursive: true, force: true });

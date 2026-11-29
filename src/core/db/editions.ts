@@ -34,6 +34,8 @@ export interface EditionStore {
   markSent(label: string, at: Date): void;
   restoreSendStarted(label: string, previous: string | null): void;
   unsentBefore(label: string): string[];
+  /** Latest `built_at` among editions with a label before `label`, or null. */
+  previousBuiltAt(label: string): string | null;
 }
 
 export function editionsDbPath(root: string): string {
@@ -145,6 +147,9 @@ export function createEditionStore(db: Db): EditionStore {
     },
     restoreSendStarted(label, previous) {
       db.prepare("UPDATE editions SET send_started_at = ? WHERE label = ?").run(previous, label);
+    },
+    previousBuiltAt(label) {
+      return (db.prepare("SELECT max(built_at) AS b FROM editions WHERE label < ?").get(label) as { b: string | null }).b;
     },
     unsentBefore(label) {
       return (db.prepare("SELECT label FROM editions WHERE label < ? AND sent_at IS NULL ORDER BY label").all(label) as { label: string }[]).map((r) => r.label);

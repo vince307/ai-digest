@@ -1,4 +1,5 @@
 import MarkdownIt from "markdown-it";
+import { SLOT_WORD, type Slot } from "../digest/edition";
 
 export class ComposeError extends Error {}
 
@@ -48,7 +49,8 @@ export function htmlShell(bodyHtml: string): string {
   );
 }
 
-export function composeDigestMail(input: { week: string; markdown: string }): {
+// DESIGN-GAP: the subject's slot word is proposed copy (FR-020 names no subject); the owner confirms (change.md).
+export function composeDigestMail(input: { week: string; slot?: Slot; markdown: string }): {
   subject: string;
   text: string;
   html: string;
@@ -60,7 +62,7 @@ export function composeDigestMail(input: { week: string; markdown: string }): {
   const html = htmlShell(md.render(input.markdown));
   const picked = PICK_SUFFIX.exec(input.markdown)?.[1] === "1";
   return {
-    subject: `AI Digest W${label[1]} — ${count[1]} warto obejrzeć` + (picked ? ", 1 wybór automatyczny" : ""),
+    subject: `AI Digest W${label[1]}${input.slot === undefined ? "" : ` · ${SLOT_WORD[input.slot]}`} — ${count[1]} warto obejrzeć` + (picked ? ", 1 wybór automatyczny" : ""),
     text: input.markdown,
     html,
   };
