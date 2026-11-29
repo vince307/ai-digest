@@ -791,11 +791,11 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Automated
 
-- [ ] 4.1 journal-emitters-scan.test.ts red on the phase base, green after the ERE additions
-- [ ] 4.2 journal-seam.test.ts and ai-digest-run.test.ts green, login_link failure counted once
-- [ ] 4.3 Deliberate breaks (unlisted scratch emitter, state word moved into the ERE) red then restored, meta-check recorded
-- [ ] 4.4 Docker installer test ALL PASSED and shellcheck clean
-- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 4.1 journal-emitters-scan.test.ts red on the phase base, green after the ERE additions
+- [x] 4.2 journal-seam.test.ts and ai-digest-run.test.ts green, login_link failure counted once
+- [x] 4.3 Deliberate breaks (unlisted scratch emitter, state word moved into the ERE) red then restored, meta-check recorded
+- [x] 4.4 Docker installer test ALL PASSED and shellcheck clean
+- [x] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
 
 #### Manual
 

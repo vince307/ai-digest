@@ -843,7 +843,7 @@ portal_errors_line() {
   capped="$(portal_count '^portal: client_error=capped caller=owner( |$)')"
   thumb="$(portal_count '^portal: client_error kind=thumb .*caller=owner( |$)')"
   own=$((own - skew - thumb))
-  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=error|newsletter_signup=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io)( |$)')"
+  faults="$(portal_count '^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=(error|unavailable)|newsletter_signup=failed|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io|newsletter_admin=remove result=failed|guest_admin=[a-z]+ result=failed|source_(add|remove) result=failed|login_link send failed)( |$)')"
   refused="$(portal_count '^portal: client_error=refused .*caller=owner( |$)')"
   restarts="$(printf '%s\n' "$out" | grep -E '^portal: stopped exit=[0-9]+ ' | grep -vcE '^portal: stopped exit=(0|130|143) ' || true)"
   oom="$(printf '%s\n' "$out" | grep -cE '^portal: stopped .*oom=true( |$)' || true)"

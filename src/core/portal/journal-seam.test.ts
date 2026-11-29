@@ -142,7 +142,9 @@ describe("guest lines against the daily counter EREs (guest-access p3)", () => {
       expect(is("fault", l), l).toBe(false);
       expect(matches(l), l).toEqual(NONE);
     }
-    expect(is("fault", "portal: login_link send failed code=EENVELOPE response=550 command=RCPT")).toBe(false);
+    // a failed login mail is counted once, by its `send failed` line (OB-346); `result=failed` after it is not a second count
+    expect(is("fault", "portal: login_link send failed code=EENVELOPE response=550 command=RCPT")).toBe(true);
+    expect(is("fault", "portal: login_link result=failed")).toBe(false);
     expect(is("fault", "portal: login_link db error | SqliteError SQLITE_ERROR")).toBe(true);
   });
 });
@@ -170,6 +172,13 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: logout db error",
     "portal: newsletter_db=error | SqliteError SQLITE_BUSY",
     "portal: newsletter_db=error",
+    "portal: newsletter_db=unavailable",
+    "portal: newsletter_admin=remove result=failed",
+    "portal: guest_admin=invite result=failed smtp=421",
+    "portal: guest_admin=remove result=failed",
+    "portal: source_add result=failed kind=blog",
+    "portal: source_remove result=failed kind=channel",
+    "portal: login_link send failed code=EENVELOPE response=550 command=RCPT",
     "portal: newsletter_signup=failed smtp=421",
     "portal: newsletter_signup=failed reason=store",
     "portal: newsletter_signup=failed smtp=550 stage=mail | Error EENVELOPE",
@@ -212,9 +221,9 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: newsletter_unsubscribe=unknown reason=no_store",
     "portal: newsletter_confirm=unknown reason=no_store",
     "portal: newsletter_unsubscribe=unknown",
-    "portal: newsletter_admin=remove result=failed",
     "portal: newsletter_db=busy",
-    "portal: newsletter_db=unavailable",
+    "portal: guest_admin=invite result=sent",
+    "portal: source_add result=added kind=blog",
     // a word that only starts like a fault word stays out (the `( |$)` anchor)
     "portal: chat_turn=errors",
     "portal: manual_request kind=daily result=iox",
