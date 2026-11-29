@@ -772,12 +772,12 @@ From the plan review (`reviews/plan-review.md`), accepted at hobby scale and rec
 
 #### Automated
 
-- [ ] 2.1 gate.test.ts and proxy rows: five pairs open, other methods and neighbours closed, guestRedirect null, page headers
-- [ ] 2.2 Route rows: subscribe statuses, same 202 for every address state, door 303 locations, Origin rules, Cache-Control
-- [ ] 2.3 Address-leak rows over routes and journal words, static grep of the new portalLog calls
-- [ ] 2.4 role-guard-scan.test.ts and newsletter-imports.test.ts green
-- [ ] 2.5 Deliberate breaks (prefix match, address in detail, 400 for a confirmed address) red then restored, meta-check recorded
-- [ ] 2.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0
+- [x] 2.1 gate.test.ts and proxy rows: five pairs open, other methods and neighbours closed, guestRedirect null, page headers — dd57dea
+- [x] 2.2 Route rows: subscribe statuses, same 202 for every address state, door 303 locations, Origin rules, Cache-Control — dd57dea
+- [x] 2.3 Address-leak rows over routes and journal words, static grep of the new portalLog calls — dd57dea
+- [x] 2.4 role-guard-scan.test.ts and newsletter-imports.test.ts green — dd57dea
+- [x] 2.5 Deliberate breaks (prefix match, address in detail, 400 for a confirmed address) red then restored, meta-check recorded — dd57dea
+- [x] 2.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0 — dd57dea
 
 #### Manual
 
