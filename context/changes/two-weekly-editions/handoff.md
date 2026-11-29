@@ -1,48 +1,53 @@
 # Handoff — `two-weekly-editions` (slice S-06)
 
-The `/10x-plan-review` step of run 2026-11-28-m3 wrote this. The review passed (PROCEED), its fixes are in `plan.md`, and nothing is built yet.
+The `/10x-tdd two-weekly-editions phase 1` step of run 2026-11-28-m3 wrote this. Phase 1 is built test-first and committed (`7faf7bd`); nothing calls the new code yet.
 
-The next agent must not get the slot rule wrong. It is the **caller's flag, never the weekday** (plan decision 16,
-review F1). `build-digest`/`send` with no argument use the current ISO week's Friday edition `W-5` on every day.
-`--tuesday` (only from the wrapper's `tuesday` mode) uses `W-2`. A week with no Tuesday edition must mail exactly
-today's subject, header and file. Tuesday runs are recorded as `friday`-mode rows of `runs.db` (decision 17, F2).
+The next agent must not get the slot rule wrong. It is the **caller's flag, never the weekday** (plan decision 16, review F1): `editionFor(now, slot = 5)` in `src/core/digest/edition.ts` takes the week from Warsaw time and the slot only from its argument. Phase 2 passes slot 2 only from `--tuesday`.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/two-weekly-editions`, cut from `main` at `3d0a8d8` (merge of #138) |
-| Commits | 4 on the branch: change identity, research, plan, and this step's `docs(two-weekly-editions): plan review` |
+| Branch | `feat/two-weekly-editions`, cut from `main` at `3d0a8d8` |
+| Commits | 6 on the branch: identity, research, plan, plan review, `7faf7bd` phase 1, `docs(two-weekly-editions): postęp p1` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 40 (`grep -c '^- \[ \]' plan.md`), all pending |
-| Working tree | clean after the commit; only the four files below were staged |
+| `change.md` status | `plan_reviewed` (unchanged; the orchestrator moves it) |
+| `## Progress` rows remaining | 35 (`grep -c '^- \[ \]' plan.md`): 1.1–1.5 ticked, 1.6 is `[reviewer]` |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/two-weekly-editions/reviews/plan-review.md` | Review report: F1–F8 with decisions, ending `VERDICT: PROCEED — …` |
-| `context/changes/two-weekly-editions/plan.md` | Fixes for F1–F7 applied:<br>• Desired End State, Phase 1 § 3 `editionFor(now, slot)` / `hasTuesday`<br>• Phase 2 §§ 1, 3 `--tuesday`, Friday-only legacy look, mirror resend clause<br>• Phase 2 has 7 rollback rows<br>• Phase 3 §§ 2–3 `record_run` → `--mode friday` and the slot read in `runs.ts`<br>• Phase 4 run-summary / `BUILD_HELPER`, runbook enable-day note<br>• Out-list entry for `db-offsite-backup` #1<br>• Known risks F1/F4/F5/F7<br>• Decisions 16–18<br>• Progress rows 1.2, 1.4, 2.1, 2.3, 2.5, 3.6, 3.8 reworded (count unchanged) |
-| `context/changes/two-weekly-editions/plan-brief.md` | Desired End State line updated for F1/F2 |
-| `context/changes/two-weekly-editions/change.md` | `status: planned → plan_reviewed` |
-| `context/changes/two-weekly-editions/handoff.md` | This file |
+| `src/core/db/editions-migrations/0001_editions.sql` | `editions` and `edition_items`, with the label/week/slot CHECKs |
+| `src/core/db/editions.ts` | `editionsMigrationsDir`, `editionsDbPath(root)`, `openEditionsWriter(root)`, `withEditionsRead(env, fn)`, `closeEditionsDbs`, `createEditionStore(db)` |
+| `src/core/db/editions.test.ts` | store rows: absent, lazy create, idempotent 0001, too-new reader, CHECKs, `beginSend`, `unsentBefore` |
+| `src/core/digest/edition.ts` | `editionFor`, `parseEdition`, `EDITION_LABEL`, `SLOT_WORD`/`SLOT_SHORT`, `hasTuesday`, `membership`, `editionSendState`, `missingEditionState`, `legacyState` |
+| `src/core/digest/edition.test.ts` | slot rule and membership/send-state rows |
+| `next.config.ts`, `scripts/image-smoke.sh` | track in `outputFileTracingIncludes`; `PASS: editions track in the image` (not run here: needs the Docker image, row 1.6 is `[reviewer]`) |
+| `context/changes/two-weekly-editions/plan.md` | Progress rows 1.1–1.5 ticked with `7faf7bd`; Phase 1 `Driver: tdd` kept (no redirect) |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/two-weekly-editions` |
-| `scripts/ci-local.sh --log d97747493adeb413bded54670510a47d69dd9542 image\|ops-check\|e2e` (sandbox disabled) | The cited lines were seen for rows 1.6, 3.10 and 4.10:<br>• `PASS: usage track in the image`<br>• `ALL PASSED`<br>• `PASS: systemd units installed and verified`<br>• `PASS: timers not enabled by the installer`<br>• `127 passed (3.3m)`<br>• `1 flaky` |
-| Code reads (this step) | Read directly:<br>• `runs-migrations/0001_runs.sql` mode CHECK (this is F2)<br>• `run-build-digest.ts` `USAGE` and the transaction<br>• `run-send.ts` `WEEK` and the automatic older loop<br>• `run-check-sent.ts` arg check<br>• wrapper `weekday_gate`, `friday_alerts`, `record_run` case, `mode_check` day split<br>• `MANUAL_REQ_RE`<br>• `QUIET_WINDOWS`<br>• `install-ops.sh` `UNITS` (12)<br>• reinstall `SERVICES`/`TIMERS` (5)<br>• deploy window `50[5-9]`<br>• `deploy/manual-fixtures.ts` `KINDS`<br>• grep of `build-digest: week\|send: week\|check: week` parsers: only `engine-line-fixtures.ts` and the wrapper |
-| Follow-up trigger grep (`Trigger:` over `context/archive`) | Every item that fires is in the plan, or deferred with its reason. `db-offsite-backup` #1 was the only one the plan did not name, and it is now in the out list |
-| Gate (lint/typecheck/unit/build/smoke/e2e) | Not run: this is a docs-only step and no product code changed. The baseline is inherited, unverified: main at 3d0a8d8, unit 229 files / 4256 tests, e2e 128 |
-| Deliberate breaks | None: this is a review step |
-| Live DB experiments | None |
+| First RED (stubs returned wrong values, none threw) | assertion failures in `editions.test.ts` and `edition.test.ts`, e.g. `AssertionError: expected '' to be '2026-W49-5'`, `expected { ok: false, state: 'unavailable' } to deeply equal { ok: false, state: 'none' }`, `expected { '2': '', '5': '' } to deeply equal { '2': 'wtorek', '5': 'piątek' }` |
+| GREEN | 2 files, 40 tests passed |
+| Deliberate break 1: drop the „differs from every own `sentAt`” clause in `sentByTheWeek` | red: `editionSendState … Tuesday stays fresh (the narrowed rule)` (`expected 'sent' to be 'fresh'`) and `missingEditionState … not_built …`; restored. Meta-check: these rows are the F3 rule itself, so the break proves the clause |
+| Deliberate break 2: weekday-derived default slot (Tue–Thu → 2) in `editionFor` | red: the Tuesday, Wednesday and Thursday `editionFor` rows; restored. Meta-check: Monday/Friday/weekend rows stayed green, so only the weekday dependence is caught |
+| Deliberate break 3: the reader runs `openDatabase` first | red: `a reader answers none and creates nothing` and `a newer user_version is unavailable for the reader`; restored. Meta-check: it proves the reader never creates or migrates |
+| `pnpm lint && pnpm format:check` | clean |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit` | clean |
+| `node_modules/.bin/vitest run --passWithNoTests` (last run, after the final edit) | 231 files / 4296 tests passed (baseline 229 / 4256, +2 files, +40 tests) |
+| `pnpm build` | OK |
+| `scripts/portal-local.sh smoke 3100` | `portal-local: ok` |
+| E2E | not run: `Full e2e in phase gate: no`; the first full E2E is Phase 4 |
+| Image smoke / Docker | not run in this step (row 1.6 is `[reviewer]`, CI at ship) |
 
 ## 4. Next command
 
-`/10x-tdd two-weekly-editions phase 1`
+`/10x-tdd two-weekly-editions phase 2`
 
 ## 5. Open
 
@@ -82,3 +87,5 @@ today's subject, header and file. Tuesday runs are recorded as `friday`-mode row
 5. **Phase 3 not split** (F7). Each of its changes is a list or a known shape, and each names its test.
 6. **VERDICT PROCEED, not RETHINK.** Both CRITICAL findings are local contract fixes; the store-C approach and the
    rollback walk hold against the code.
+7. **Phase 1 prompts decided in place:** commit only the planned set, stop after the phase, no clipboard hand-off; the phase keeps `Driver: tdd` (no implementation existed).
+8. **Store API shape:** `editionsDbPath`/`openEditionsWriter` take the root (the engine commands know it); `withEditionsRead` takes an env like `withPlanRead`. `attribute` uses `ON CONFLICT DO NOTHING`, so a claim stays in its first edition. `missingEditionState` counts a week `sent` only when the week's `sent_at` is not an own edition `sent_at` and is not older than the last built edition (an empty week gives `not_built` unless that holds). Would change: Phase 2 finding the no-edition case needs `legacyState` instead.
