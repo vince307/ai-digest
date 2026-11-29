@@ -11,8 +11,8 @@ was re-run green on that fix, but impl-review has not seen `a004af5` (a small, t
 |---|---|
 | Branch | `feat/portal-feedback-overview`, cut from `main` at `f032a26` |
 | Commits | `main..HEAD`: docs, p1 `22bc711`, p2 `411a617`, p3 `1380061`, p4 `e1cc938`, p5 `35943bd`, fix `82e4459`, docs, fix `a004af5`, docs commit of this step (`docs(portal-feedback-overview): bramka wizualna`) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` (unchanged) |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-11-28-m3/run-log.md |
+| `change.md` status | `archived` (ship step, `/10x-archive`) |
 | `## Progress` rows remaining | 6, manual only: 1.6, 3.6, 4.8, 5.4 (`[human]`), 5.5, 5.6 (`[reviewer] (CI at ship)`) |
 | Working tree | clean after the docs commit |
 
@@ -48,7 +48,7 @@ was re-run green on that fix, but impl-review has not seen `a004af5` (a small, t
 
 ## 4. Next command
 
-`/10x-archive portal-feedback-overview` then ship (no hosted db push exists)
+none — shipped
 
 ## 5. Open
 
@@ -82,3 +82,8 @@ was re-run green on that fix, but impl-review has not seen `a004af5` (a small, t
    permission). No database was written by hand. Would change it: a product path to these states.
 6. **All-OK tile wrap kept** although the plan named it as the trigger for a short form: the tile row height does not
    change; left to row 1.6 with follow-up #10. Would change it: the owner asking for one line. `[human-review]`
+7. **Archived with 6 manual rows open** (ship step): 1.6, 3.6, 4.8, 5.4 are `[human]` rows for the post-run checklist
+   (Step 6), not a blocker; 5.5, 5.6 are ticked from the ci-local logs after the push. 0 automated rows were open, so
+   „Continue archiving” was the skill's recommended answer. The SHA-repoint offer was declined (no merged PR yet; the
+   branch SHAs stay as written). Row 5.6 now expects 4233 tests (`a004af5` added four `toastCoversAnchor` rows).
+   Would change it: an automated row left open, or the orchestrator requiring the owner's rows before the archive.

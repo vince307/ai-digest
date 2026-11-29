@@ -444,7 +444,7 @@ would flake by the real time an assertion takes (plan-review F3); the margins to
 
 - [human] With a screen reader (VoiceOver), a settings save is announced once at once and the toast does not take focus; a refusal is announced in its card
 - [reviewer] (CI at ship) ci-local e2e: the whole suite green with the new spec — line `120 passed (2.6m)` seen in `scripts/ci-local.sh --log 7d30bfaaa2fbcfbcdee13d73c582df47f8b0ad5c e2e` (regex `^\s+[0-9]+ passed`), expected 124
-- [reviewer] (CI at ship) ci-local gate: Vitest green — line `Tests  4204 passed | 4 skipped (4208)` seen in `scripts/ci-local.sh --log 7d30bfaaa2fbcfbcdee13d73c582df47f8b0ad5c gate` (regex `Tests .*[0-9]+ passed`), expected above 4208
+- [reviewer] (CI at ship) ci-local gate: Vitest green — line `Tests  4204 passed | 4 skipped (4208)` seen in `scripts/ci-local.sh --log 7d30bfaaa2fbcfbcdee13d73c582df47f8b0ad5c gate` (regex `Tests .*[0-9]+ passed`), expected 4233 (4229 before the visual-gate fix `a004af5`, +4 `toastCoversAnchor` rows)
 
 **Implementation Note**: phase commit only on the local gate.
 
@@ -597,4 +597,4 @@ None: client state and a server view only; rollback to the previous image is a p
 
 - [ ] 5.4 [human] VoiceOver: a save announced once at once, focus not moved; a refusal announced in its card
 - [ ] 5.5 [reviewer] (CI at ship) ci-local e2e whole suite green, regex `^\s+[0-9]+ passed` (seen `120 passed (2.6m)` in the 7d30bfa e2e log), expected 124
-- [ ] 5.6 [reviewer] (CI at ship) ci-local gate Vitest green, regex `Tests .*[0-9]+ passed` (seen in the 7d30bfa gate log), expected above 4208
+- [ ] 5.6 [reviewer] (CI at ship) ci-local gate Vitest green, regex `Tests .*[0-9]+ passed` (seen in the 7d30bfa gate log), expected 4233 (4229 before the visual-gate fix `a004af5`, +4 `toastCoversAnchor` rows)
