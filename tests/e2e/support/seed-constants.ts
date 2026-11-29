@@ -41,3 +41,8 @@ export const SINK_REJECT_ADDRESS = "rejected@e2e.invalid";
 // Guest-access (sink-only addresses, never a production one): the guest the owner invites and an address nobody invited.
 export const SEED_GUEST_ADDRESS = "guest@e2e.invalid";
 export const SEED_UNKNOWN_ADDRESS = "nobody@e2e.invalid";
+
+// Newsletter-signup (sink-only addresses on a reserved domain): the public flow's visitor and the owner-removal subscriber.
+export const SUBSCRIBER_FLOW_ADDRESS = "visitor-flow@example.org";
+export const SUBSCRIBER_OWNER_ADDRESS = "visitor-owner@example.org";
+export const SUBSCRIBER_SENTINEL_ADDRESS = "visitor-marker@example.org";

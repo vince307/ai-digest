@@ -46,7 +46,7 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts|guest-access\.spec\.ts|portal-feedback\.spec\.ts|item-chat-below\.spec\.ts/,
+      testIgnore: /.*\.anon\.spec\.ts|team-summary-share\.spec\.ts|settings\.spec\.ts|usage\.spec\.ts|manual-run\.spec\.ts|plan-reading\.spec\.ts|guest-access\.spec\.ts|portal-feedback\.spec\.ts|item-chat-below\.spec\.ts|subscribers\.spec\.ts/,
       dependencies: ["plan-reading"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
@@ -108,6 +108,15 @@ export default defineConfig({
       name: "feedback",
       testMatch: /portal-feedback\.spec\.ts/,
       dependencies: ["guests"],
+      use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
+    },
+    // Newsletter subscribers (newsletter-signup): the spec signs up, confirms and removes one subscriber in the shared
+    // `newsletter.db` and reads /settings counts, so it runs after `feedback` and `anon` (whose public flow also writes
+    // the store), never beside another signed-in spec. No `webServer` field.
+    {
+      name: "subscribers",
+      testMatch: /subscribers\.spec\.ts/,
+      dependencies: ["feedback", "anon"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.
