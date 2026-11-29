@@ -475,11 +475,11 @@ None: markup, client state and an E2E-only fake path; rollback is a plain image 
 
 #### Automated
 
-- [ ] 1.1 item-body.test.ts: detail before chat, no wide: class, one #chat link „Rozmowa” with a chat, none for a guest
-- [ ] 1.2 No max-w-chat or container-chat left in src/scripts; ui-literals green
-- [ ] 1.3 item-page, item-chat, guest-access and signal-portal specs green unchanged
-- [ ] 1.4 Deliberate break (jump rendered without a chat) red then restored, meta-check recorded
-- [ ] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 124 + 0
+- [x] 1.1 item-body.test.ts: detail before chat, no wide: class, one #chat link „Rozmowa” with a chat, none for a guest — f4ed9ef
+- [x] 1.2 No max-w-chat or container-chat left in src/scripts; ui-literals green — f4ed9ef
+- [x] 1.3 item-page, item-chat, guest-access and signal-portal specs green unchanged — f4ed9ef
+- [x] 1.4 Deliberate break (jump rendered without a chat) red then restored, meta-check recorded — f4ed9ef
+- [x] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E 124 + 0 — f4ed9ef
 
 #### Manual
 
