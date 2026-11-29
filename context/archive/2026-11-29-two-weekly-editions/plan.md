@@ -871,7 +871,7 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 #### Manual
 
-- [ ] 1.6 [reviewer] (CI at ship) ci-local image: `scripts/image-smoke.sh` prints the editions track line, twin of the line `PASS: usage track in the image` seen in `scripts/ci-local.sh --log d97747493adeb413bded54670510a47d69dd9542 image` — regex `^PASS: editions track in the image$` in the merge sha's image log
+- [x] 1.6 [reviewer] (CI at ship) ci-local image: `scripts/image-smoke.sh` prints the editions track line, twin of the line `PASS: usage track in the image` seen in `scripts/ci-local.sh --log d97747493adeb413bded54670510a47d69dd9542 image` — regex `^PASS: editions track in the image$` in the merge sha's image log — done 2026-11-29: `PASS: editions track in the image` in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 image` — CI ci-local@39c9dd2
 
 ### Phase 2: Engine commands per edition and the rollback proof
 
@@ -903,7 +903,7 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 #### Manual
 
-- [ ] 3.10 [reviewer] (CI at ship) ci-local ops-check: shellcheck, `systemd-analyze verify` and the installer container test stay green with fourteen units — line `ALL PASSED` seen in `scripts/ci-local.sh --log d97747493adeb413bded54670510a47d69dd9542 ops-check` (regex `^ALL PASSED$`), together with `PASS: systemd units installed and verified` and `PASS: timers not enabled by the installer`
+- [x] 3.10 [reviewer] (CI at ship) ci-local ops-check: shellcheck, `systemd-analyze verify` and the installer container test stay green with fourteen units — line `ALL PASSED` seen in `scripts/ci-local.sh --log d97747493adeb413bded54670510a47d69dd9542 ops-check` (regex `^ALL PASSED$`), together with `PASS: systemd units installed and verified` and `PASS: timers not enabled by the installer` — done 2026-11-29: `ALL PASSED`, `PASS: systemd units installed and verified`, `PASS: timers not enabled by the installer` in the ops-check log of 39c9dd2884df9e3a01e495ae778752dcd8263773 — CI ci-local@39c9dd2
 
 ### Phase 4: Dashboard editions, docs and the seam sweep
 
@@ -920,8 +920,8 @@ There is one extra small SQLite file and one extra render per build. This is neg
 #### Manual
 
 - [x] 4.8 [visual] Dashboard tiles „Ostatni digest” and „Następny digest” in four states (Tuesday next, Friday next, last edition `W49 · wt` sent, store absent → legacy `W49`), both themes, 1280 and 400 px (plus 1000 px for the sidebar), against the accepted `2026-11-22-signal-portal` gate shots — done 2026-11-29: `reviews/visual-review.md` (19 frames, VISUAL: PASS, W48 on the run date)
-- [ ] 4.9 [reviewer] Seam sweep: duplicated helpers, stale „week” comments, AGENTS.md and `deploy/README.md` match the code for every new command word (`send <YYYY-Www-d>`, `check-sent --tuesday`), line token (` edition=`), unit (`ai-digest-tuesday.*`) and mode (`tuesday`); follow-ups file written
-- [ ] 4.10 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `127 passed (3.3m)` (plus `1 flaky`) seen in `scripts/ci-local.sh --log d97747493adeb413bded54670510a47d69dd9542 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 0
+- [x] 4.9 [reviewer] Seam sweep: duplicated helpers, stale „week” comments, AGENTS.md and `deploy/README.md` match the code for every new command word (`send <YYYY-Www-d>`, `check-sent --tuesday`), line token (` edition=`), unit (`ai-digest-tuesday.*`) and mode (`tuesday`); follow-ups file written — done 2026-11-29 (ship step, checked against the code): one `EDITION_LABEL`/`editionFor` (`src/core/digest/edition.ts`), one `slotOf` (`src/core/db/runs.ts`), `editions.db` named by path only in `src/core/db/editions.ts`; `build-digest [--tuesday]`, `send [--tuesday|<YYYY-Www-d>|<YYYY-Www>]`, `check-sent [--previous|--tuesday]` in `cli.ts` usage, `run-send.ts`, `run-check-sent.ts` match AGENTS.md; units `ai-digest-tuesday.{service,timer}`, wrapper mode `tuesday`, `ad-ops-root` `tuesday:12` tail and timer loop match runbook §§ 7/15; `PASS: editions track` in `image-smoke.sh`, `editions-migrations` in `next.config.ts`; one known wording gap kept as follow-up #12 (`prod-deploy-local.sh` refuses Tuesday hours 05–09, its message and the docs say 09:15); follow-ups file written — CI ci-local@39c9dd2
+- [x] 4.10 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `127 passed (3.3m)` (plus `1 flaky`) seen in `scripts/ci-local.sh --log d97747493adeb413bded54670510a47d69dd9542 e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 0 — done 2026-11-29: `128 passed (2.8m)`, no flaky, in `scripts/ci-local.sh --log 39c9dd2884df9e3a01e495ae778752dcd8263773 e2e` (baseline + 0) — CI ci-local@39c9dd2
 - [ ] 4.11 [human] Owner enables the Tuesday timer after the ship's reinstall: `systemctl enable --now ai-digest-tuesday.timer` (runbook § 15), then `ssh ad-ops status` shows `tuesday_timer=enabled`
 - [ ] 4.12 [human] Owner accepts the rollback cost: after a rollback that follows a sent Tuesday edition, the previous image prints `already sent; nothing added` on Friday and the Wednesday–Friday items wait one week with no alarm; and before any rollback below this slice the owner disables the Tuesday timer (runbook § 15)
 - [ ] 4.13 [human] Owner accepts the copy: subject `AI Digest W49 · wtorek — <n> warto obejrzeć` / `· piątek`, edition header `# AI Digest — tydzień 2026-W49 · wtorek (<zakres>)`, tiles `W49 · wt`, `wtorek 06:00 · …`, „Wtorkowy”, the new `BUILD_HELPER`
