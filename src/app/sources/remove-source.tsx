@@ -14,6 +14,7 @@ export function RemoveSource({ source, label }: { source: string; label: string 
   return (
     <ConfirmDelete
       name={label}
+      source="sources:remove"
       note={NOTE}
       eyebrow="Usuwanie źródła"
       afterDelete={() => document.getElementById("sources-heading")}

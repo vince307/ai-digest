@@ -1,7 +1,7 @@
 import type { SourceFormState } from "./types";
 
 // DESIGN-GAP: the kit has no source messages; every line below is chosen here, one per action code (change.md DESIGN-GAP 10).
-const CODE: Record<NonNullable<SourceFormState>["code"], string> = {
+const CODE: Record<Exclude<NonNullable<SourceFormState>["code"], "stale">, string> = {
   added: "Dodano źródło. Pierwsze wpisy pojawią się po najbliższym pobieraniu.",
   removed: "Usunięto źródło.",
   invalid_input: "Podaj @nazwę kanału YouTube albo adres kanału RSS/Atom.",
@@ -20,7 +20,6 @@ const CODE: Record<NonNullable<SourceFormState>["code"], string> = {
   busy: "Lista źródeł jest właśnie zmieniana. Spróbuj ponownie za chwilę.",
   failed: "Nie udało się wykonać operacji. Spróbuj ponownie.",
   unavailable: "Lista źródeł jest niedostępna.",
-  stale: "Portal został zaktualizowany. Odśwież stronę, żeby kontynuować.",
 };
 
 const WARNING = {
@@ -29,8 +28,9 @@ const WARNING = {
   cache_not_updated: "Pamięć podręczna kanałów nie została zaktualizowana.",
 } as const;
 
-/** The Polish lines a result shows: the code's sentence, then one per warning. */
+/** The Polish lines a result shows: the code's sentence, then one per warning. A stale page has none: it shows the refresh notice. */
 export function messageLines(state: NonNullable<SourceFormState>): string[] {
+  if (state.code === "stale") return [];
   return [CODE[state.code], ...(state.warnings ?? []).map((w) => WARNING[w])];
 }
 

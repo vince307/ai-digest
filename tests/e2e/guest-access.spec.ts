@@ -6,6 +6,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test, THUMB_FIXTURE_SVG } from "./support/test";
 import { mailCount, mailsTo, waitForLinkTo } from "./support/mailbox";
+import { toast } from "./support/toast";
 import { SEED_GUEST_ADDRESS, SEED_ITEMS, SEED_UNKNOWN_ADDRESS } from "./support/seed-constants";
 
 const ITEM = SEED_ITEMS.claimedThisYear.id;
@@ -40,7 +41,7 @@ test.describe.serial("guest-access", () => {
     inviteMailsBefore = mailCount();
     await page.getByLabel("Adres gościa").fill(SEED_GUEST_ADDRESS);
     await page.getByRole("button", { name: "Zaproś" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Zaproszenie wysłane." })).toBeVisible();
+    await expect(toast(page)).toHaveText("Zaproszenie wysłane.");
     await expect(guestRow(page)).toContainText("zaproszony");
     inviteLink = await waitForLinkTo(SEED_GUEST_ADDRESS, inviteMailsBefore);
     expect(inviteLink).toContain("/login/verify?token=");
@@ -107,6 +108,8 @@ test.describe.serial("guest-access", () => {
   test("GA-E5: disabling ends the guest's access at once; re-enable and remove take the row away", async ({ page }) => {
     await page.goto("/guests");
     await guestRow(page).getByRole("button", { name: "Wyłącz" }).click();
+    // The keyed button unmounts when the row re-renders: the toast proves the result was settled before that.
+    await expect(toast(page)).toHaveText("Gość wyłączony.");
     await expect(guestRow(page)).toContainText("wyłączony");
 
     const guestPage = await guest.newPage();
@@ -115,6 +118,7 @@ test.describe.serial("guest-access", () => {
     await guestPage.close();
 
     await guestRow(page).getByRole("button", { name: "Włącz" }).click();
+    await expect(toast(page)).toHaveText("Gość włączony.");
     await expect(guestRow(page)).not.toContainText("wyłączony");
 
     await guestRow(page).getByRole("button", { name: "Usuń" }).click();

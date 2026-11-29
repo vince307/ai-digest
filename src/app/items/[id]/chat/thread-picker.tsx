@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useActionMessage } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
@@ -41,7 +42,9 @@ export function ThreadPicker({
   const [pending, startTransition] = useTransition();
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  // FR-018: a failed rename, pin or create stays here (inline) until the next thread action starts.
+  const msg = useActionMessage("chat:thread");
+  const error = msg.inline?.text ?? null;
   const [stale, setStale] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   // „Zmień nazwę” opens the field and puts the cursor in it, so a keyboard user can type at once.
@@ -50,11 +53,12 @@ export function ThreadPicker({
   }, [renaming]);
 
   function run(task: () => Promise<{ ok: boolean; threadId?: number; reason?: keyof typeof ERRORS }>, done?: string) {
+    msg.start();
     startTransition(async () => {
       const guarded = await callGuarded(task);
       if (!guarded.ok) {
         setStale(guarded.kind === "skew");
-        setError(TRANSPORT_FAILED);
+        msg.settle({ tone: "error", text: TRANSPORT_FAILED });
         announce(guarded.kind === "skew" ? "Portal został zaktualizowany. Odśwież stronę." : TRANSPORT_FAILED);
         return;
       }
@@ -62,11 +66,10 @@ export function ThreadPicker({
       setStale(false);
       if (!result.ok) {
         const text = ERRORS[result.reason ?? "not_found"];
-        setError(text);
+        msg.settle({ tone: "error", text });
         announce(text);
         return;
       }
-      setError(null);
       if (done) announce(done);
       setRenaming(false);
       if (result.threadId !== undefined && result.threadId !== selected?.id) {

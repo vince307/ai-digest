@@ -1,8 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
-import type { ActionMessage } from "@/lib/action-message";
-
-const TONE = { ok: "text-success", warning: "text-warning", error: "text-destructive" } as const;
+import { MESSAGE_TONE, type ActionMessage } from "@/lib/action-message";
 
 /**
  * The status line under a settings form: a live region, empty until an action answered; code `stale` is the refresh prompt. The sentence is the message's own
@@ -17,7 +15,7 @@ export function FormMessage({
   if (state?.code === "stale") return <StalePageNotice />;
   return (
     <div role="status" aria-live="polite" className="min-h-5 text-small" {...rest}>
-      {state && <p className={TONE[state.tone]}>{state.text}</p>}
+      {state && <p className={MESSAGE_TONE[state.tone]}>{state.text}</p>}
     </div>
   );
 }

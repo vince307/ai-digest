@@ -70,6 +70,16 @@ foundation folder (nothing to apply).
 - Reuse: `src/components/reading-desk/` (`Card`, `SourceRow` `layout="compact"`, `StatTile`), `src/components/ui/`
   (`StalePageNotice`), `src/lib/guard-action.ts`; no new component dir.
 
+- **Proposed strings (DESIGN-GAPs 1-3, run 2026-11-28-m3; `[human]` rows 1.6, 3.6, 4.8 of the plan):**
+  1. overview card title „Źródła z problemem”, link „Wszystkie źródła →” (to `/sources`), overflow „i N więcej” after 5 rows,
+     tile sentence „Wszystkie działają poprawnie”;
+  2. the toast: accessible name „Wynik akcji”, bottom-right from 800 px and full width at the bottom below it, no close
+     control, `--shadow-toast`;
+  3. refusals, warnings and the stale notice stay inline in their own form; only successes are toasted; the share
+     draft autosave line, the stream lines, the manual-run run line, the login replies and the share sent block stay out.
+  Result sentences are unchanged (`FORM_TEXT`, sources and guests `CODE`, share copy); sources `CODE.stale` is gone
+  (the stale page shows `StalePageNotice`).
+
 ## Migration
 
 **None expected** (profile § 4). FR-017 is a view over the existing `SourceState` from `readEngineStatus`; FR-018 is

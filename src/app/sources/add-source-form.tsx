@@ -1,33 +1,47 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
+import { MESSAGE_TONE } from "@/lib/action-message";
 import { guardAction } from "@/lib/guard-action";
+import { settledBy, settledFailBy } from "@/lib/settle-action";
 import { addSourceAction } from "./actions";
 import { messageLines } from "./messages";
 import type { SourceFormState } from "./types";
-
-const TONE = { ok: "text-success", warning: "text-warning", error: "text-destructive" } as const;
 
 // DESIGN-GAP: the kit has no add-source form; the label (no placeholder), „Dodaj”, „Sprawdzanie…” and the message region
 // are chosen here (change.md DESIGN-GAP 10).
 export function AddSourceForm() {
   const [value, setValue] = useState("");
+  const msg = useActionMessage("sources:add");
+  const text = (s: NonNullable<SourceFormState>) => messageLines(s)[0] ?? "";
   const [state, formAction, pending] = useActionState(
     guardAction(
-      async (prev: SourceFormState, data: FormData): Promise<SourceFormState> => {
-        const next = await addSourceAction(prev, data);
-        if (next?.code === "added") setValue("");
-        return next;
-      },
-      (kind): SourceFormState => ({ tone: "error", code: kind === "skew" ? "stale" : "failed" }),
+      settledBy(
+        msg,
+        async (prev: SourceFormState, data: FormData): Promise<SourceFormState> => {
+          const next = await addSourceAction(prev, data);
+          if (next?.code === "added") setValue("");
+          return next;
+        },
+        text,
+      ),
+      settledFailBy(
+        msg,
+        (kind): SourceFormState => ({ tone: "error", code: kind === "skew" ? "stale" : "failed" }),
+        text,
+      ),
     ),
     null,
   );
+  useRestoreFocus(msg, pending);
+  // FR-018: a success is the page toast; a refusal or a warning (with its extra lines) stays here until the next start.
+  const shown = msg.inline !== null ? state : null;
   return (
-    <form action={formAction} className="grid gap-3">
+    <form action={formAction} onSubmit={msg.start} className="grid gap-3">
       <div className="space-y-1.5">
         <label htmlFor="source-input" className="text-small font-semibold">
           Adres kanału (@nazwa) lub kanału RSS/Atom
@@ -49,11 +63,11 @@ export function AddSourceForm() {
         {pending ? "Sprawdzanie…" : "Dodaj"}
       </Button>
       <div role="status" aria-live="polite" className="min-h-5 space-y-1 text-small">
-        {state?.code === "stale" && <StalePageNotice />}
-        {state &&
-          state.code !== "stale" &&
-          messageLines(state).map((line, i) => (
-            <p key={line} className={i === 0 ? TONE[state.tone] : "text-text-muted"}>
+        {shown?.code === "stale" && <StalePageNotice />}
+        {shown &&
+          shown.code !== "stale" &&
+          messageLines(shown).map((line, i) => (
+            <p key={line} className={i === 0 ? MESSAGE_TONE[shown.tone] : "text-text-muted"}>
               {line}
             </p>
           ))}

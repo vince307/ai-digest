@@ -7,6 +7,8 @@ export type MessageEvent =
   | { type: "settle"; token: number; source: string; tone: MessageTone; text: string; code?: string }
   | { type: "expire"; id: number }
   | { type: "reset" };
+/** The text colour of a message tone, shared by every inline message. */
+export const MESSAGE_TONE = { ok: "text-success", warning: "text-warning", error: "text-destructive" } as const;
 export const SUCCESS_MS = 5000;
 export const initialMessageState: MessageState = { current: null, latestStart: 0, seq: 0 };
 

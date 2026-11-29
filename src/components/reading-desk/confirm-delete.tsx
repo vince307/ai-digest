@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertDialog } from "radix-ui";
+import { useActionMessage } from "./action-message";
 import { Button } from "@/components/ui/button";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
 import { runConfirm } from "@/lib/confirm-outcome";
@@ -12,12 +13,15 @@ import { runConfirm } from "@/lib/confirm-outcome";
 // when the call threw (a thrown message is never shown; a version skew shows the refresh prompt).
 export function ConfirmDelete({
   name,
+  source,
   onConfirm,
   note,
   eyebrow,
   afterDelete,
 }: {
   name: string;
+  /** The message source of this deletion (FR-018): pressing the destructive button clears the page's last message. */
+  source: string;
   /** Resolves null when done, or the caller's own fixed sentence to keep the dialog open; a throw is classified here. */
   onConfirm: () => Promise<string | null>;
   note?: ReactNode;
@@ -26,6 +30,7 @@ export function ConfirmDelete({
   /** Where the focus goes after a successful deletion (the trigger's row may be gone); read when the deletion succeeded. */
   afterDelete?: () => HTMLElement | null;
 }) {
+  const msg = useActionMessage(source);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -96,6 +101,7 @@ export function ConfirmDelete({
               disabled={busy}
               className="min-h-11"
               onClick={async () => {
+                msg.start();
                 setBusy(true);
                 setError("");
                 setStale(false);
@@ -108,6 +114,8 @@ export function ConfirmDelete({
                     return;
                   }
                   succeeded.current = true;
+                  // The row is gone and the focus moves to the heading: a deletion has no sentence of its own.
+                  msg.settle(null);
                   if (afterDelete) {
                     // Runs even when the row has unmounted meanwhile; one retry when the target is not yet in the page.
                     requestAnimationFrame(() => {
