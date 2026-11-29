@@ -175,13 +175,15 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
     doorLog(kind, "refused", "origin");
     return answer(403);
   }
-  if (!windowAllows("newsletter_door", now().getTime())) {
-    doorLog(kind, "refused", "window");
-    return answer(429);
-  }
   const token = new URLSearchParams(text).get("token") ?? "";
   const operation = kind === "confirm" ? (deps.ops?.confirmSubscription ?? realConfirm) : (deps.ops?.unsubscribeSubscription ?? realUnsubscribe);
   const result = operation(env, token, { now });
+  // The window counts only a token the store did not take (unknown or expired), after the store answered: a valid link
+  // always works, so a flood of junk tokens can never block a real unsubscribe (PRD v4 „wypis zawsze działa”).
+  if ((result === "unknown" || result === "expired") && !windowAllows("newsletter_door", now().getTime())) {
+    doorLog(kind, "refused", "window");
+    return answer(429);
+  }
   doorLog(kind, result === "busy" ? "failed" : result);
   return page(STATE[kind][result]);
 }

@@ -325,6 +325,19 @@ describe("POST confirm and unsubscribe", () => {
     expect(capped.headers.get("cache-control")).toBe("private, no-store");
   });
 
+  it("a junk-token flood never blocks a valid link: only unknown or expired tokens count (impl-review)", async () => {
+    await subscribe("zzsub-flood@reader.invalid");
+    const t = tokensOf(lastMail().text);
+    resetPublicFormWindows();
+    for (let i = 0; i < 70; i++) await post("unsubscribe", `junk-${i}`);
+    expect((await post("unsubscribe", "junk-more")).status).toBe(429);
+    expect((await post("confirm", t.confirm)).headers.get("location")).toBe("/newsletter/confirm?state=ok");
+    const out = await post("unsubscribe", t.unsubscribe);
+    expect(out.status).toBe(303);
+    expect(out.headers.get("location")).toBe("/newsletter/unsubscribe?state=done");
+    expect(subscriberCounts(env, { now: () => new Date(clock) }).confirmed).toBe(0);
+  });
+
   it("never builds a Location from the request URL", async () => {
     const res = await post("confirm", "nope");
     const loc = res.headers.get("location")!;
