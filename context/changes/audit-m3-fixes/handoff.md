@@ -1,77 +1,57 @@
 # Handoff — `audit-m3-fixes` (slice fix:audit-m3-fixes)
 
-Written by the `/10x-plan-review` step of run `2026-11-29-audit-fixes`. Verdict PROCEED: no critical finding, six
-warnings fixed in `plan.md`, which now has **six** `tdd` phases (the store-words phase was split into portal (2) and
-parsers (3)); 49 Progress rows open. The next agent must not change the two byte-identical lines (`run: mode=daily
-portal_errors=unknown` and `run: mode=check engine_db=… usage_db=…`): the new words go into a new last field and a
-new check line, and the same-phase ERE rule (phase 2 adds `plan|guests|editions` to both `fault` copies) still binds.
+Written by the `/10x-tdd audit-m3-fixes phase 1` step of run `2026-11-29-audit-fixes`. Phase 1 (newsletter door end to
+end) is committed as `10dd205`; phases 2-6 are open. Do not change the two byte-identical lines (`run: mode=daily
+portal_errors=unknown`, `run: mode=check engine_db=… usage_db=…`); the daily line now has thirteen fields
+(`door_failed=` last) and every test that spells the tail was updated.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/audit-m3-fixes`, cut from `main` at `a6743ad` |
-| Commits | 4 on top of `a6743ad`: change identity, research, plan, `docs(audit-m3-fixes): plan review` |
+| Branch | `feat/audit-m3-fixes` |
+| Commits | plan-review state + `10dd205` (phase 1) + this docs commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| Progress rows remaining | 49 (`grep -c '^- \[ \]' plan.md`) |
-| Working tree | clean after the commit |
+| `change.md` status | `implementing` is NOT yet set (unchanged: `plan_reviewed`) |
+| Progress rows remaining | phase 1: 1.6-1.8 (reviewer/human), phases 2-6 open |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | path | what it is |
 |---|---|
-| `context/changes/audit-m3-fixes/reviews/plan-review.md` | the review: 0 critical, 6 warnings (fixed), 3 observations (2 fixed, 1 accepted), `VERDICT: PROCEED` |
-| `context/changes/audit-m3-fixes/plan.md` | revised: six phases, new sections „Triggered follow-ups (plan review)” and „Known risks”, phase 1/3/5/6 contract fixes, renumbered Progress |
-| `context/changes/audit-m3-fixes/plan-brief.md` | phase table and decision rows synced to six phases and the narrowed Friday claim |
-| `context/changes/audit-m3-fixes/change.md` | `status: plan_reviewed` |
-| `context/changes/audit-m3-fixes/handoff.md` | this file |
+| `src/core/newsletter/operations.ts` | `withWriter` calls `deps.onFault`; `deps.onReason("no_root"\|"no_store")`; `SendResult` gains `stage`, `error`; `commandOf`/`stageOf` |
+| `src/core/newsletter/door.ts` | `onStoreFault` (busy word vs error + name/code), `doorLog` words incl. `busy`, `reason=`, sign-up `failed smtp= stage= \| Name CODE` |
+| `deploy/engine-line-fixtures.ts`, `deploy/systemd/ai-digest-run.sh` | `fault` ERE + `newsletter_(confirm\|unsubscribe)=failed`; new `doorFailed` ERE; `PORTAL_DOOR_FAILED_MAX=1`; field `door_failed=` |
+| `src/core/guests/test-support.ts` | `startSink({ onMailFrom })` (inline scaffolding) |
+| tests | `operations.test.ts`, `door.test.ts`, `journal-seam.test.ts` (`doorFailed` row, FAULTS/STATE rows), `ai-digest-run.test.ts` (3 new door_failed rows, tails) |
 
 ## 3. Verification
 
-| command | result |
-|---|---|
-| `git branch --show-current` | `feat/audit-m3-fixes` |
-| `ls -l` of 27 plan paths | all exist |
-| greps: `withReadPass` (+ 4 M-3 callers), `AUTH_ERRORS`, `assistantError`, `PLACEHOLDER`, `startSink`, `FRIDAY_SENTENCE`, wrapper `friday_alerts`/`mode_friday`/`portal_errors_line`/`portal_ready`/`mode_check`/`stamp_failed`, `ad-ops-root` `portal_ready`/`portal_state`/`cmd_runs`, `prod-verify.sh` `skeys`, `run-send.ts` line words | match the revised plan (details in plan-review.md „Grounding”) |
-| `grep 'portal_errors=unknown' deploy/systemd/ai-digest-run.test.ts` | two whole-line assertions → F2 |
-| `grep 'mode=check engine_db' deploy/systemd/ai-digest-run.test.ts` | whole-line assertions with `\n` → F3 |
-| Progress↔Phase script (criteria bullets vs rows per phase) | 6/6 phases match: 5+3, 7+0, 4+2, 5+2, 7+2, 7+5 |
-| `grep -c '^Driver: tdd' plan.md` / `^Full e2e in phase gate:` | 6 / 6 (yes: 1, 2, 5; no: 3, 4, 6) |
-| Gate suites | not run: docs-only step, no code changed |
+- RED (observed, assertions): `operations.test.ts > every writer fault reaches onFault …`: `expected [] to have a length of 3 but got +0`; also `expected 'unknown' to be 'failed'` (no_root), `door.test.ts` `expected [ Array(1) ] to include 'portal: newsletter_unsubscribe=busy'`. 10 failed of 46 before the code.
+- GREEN, then `ai-digest-run.test.ts` / seam rows RED on the missing ERE (11 failed) and green after the fixture + wrapper edit.
+- Full Vitest (sandbox off): baseline 242 files / 4670 tests -> 242 files / 4682 tests (+12).
+- Deliberate breaks (all red, restored): (1) `onFault` call dropped in `withWriter` -> 3 red (door x2, operations); (2) `RCPT TO` condition removed so a MAIL FROM 550 is `rejected` -> 3 red; (3) `newsletter_(confirm|unsubscribe)=failed` removed from the wrapper copy only -> 3 red including `the script spells the EREs of the fixtures verbatim` (the verbatim check does catch a wrapper-only drop; the seam rows alone stay green, as they read the fixture). Meta-check: break 3 proves the verbatim test, not the counting; the counting rows (`faults=`/`door_failed=`) went red too because they run the real wrapper.
+- lint, format:check, `tsc --noEmit`, build, smoke 3100: OK.
+- Full E2E (`CI=true`): first run 135 passed + 2 flaky (`action-skew.spec.ts:27`, `team-summary-share.spec.ts:39`, both passed on retry; no open issue exists, so that run is NOT accepted); second run 137 passed, no flaky, no retry. Row 1.5 ticked on the second run; the first run's two flakes are unrelated to the newsletter (no newsletter spec involved) and should be watched at ship (lesson: retry-only pass).
+- ADAPT: plan says the reason reaches the door "through the result (e.g. `{result, reason?}`)"; reality: kept the string results (callers: CLI, action, routes) and added `deps.onReason` callback. Plan row 1.1 "null root -> failed reason=no_root" is unreachable through the door (its config check refuses an unset root first), so the door test feeds the reason through the ops seam.
+- Seam: `newsletter_unsubscribe=failed` is counted in `faults=` as well as `door_failed=`.
+- Not run: Docker installer test and shellcheck (ops-check, CI at ship, row 1.6).
 
 ## 4. Next command
 
-`/10x-tdd audit-m3-fixes phase 1`
+`/10x-tdd audit-m3-fixes phase 2`
 
 ## 5. Open
 
-- `[human]` rows (Step 6): 1.7 threshold 1 for `door_failed=`; 1.8 SMTP classification by `err.command`; 6.12 the five
-  DESIGN-GAP `FRIDAY_SENTENCE` proposals (`src/core/run-notify-failure.ts` `FRIDAY_SENTENCE`).
-- `[visual]` row 5.8 (plan tiles in four store states) needs the visual gate in impl-review.
-- Unproven at runtime: whether the CLI ends a `max_output_tokens` chat turn as success + `stop_reason` or `is_error`,
-  and whether an assistant `error` can precede a recovered full answer (`src/core/chat/agent.ts` `createChatAgent`);
-  phase 5 covers both with fake-`query` rows.
-- Re-armed follow-ups to write in phase 6's `follow-ups/review-fixes.md`: guest-access #6, wrapper-alarm-gaps
-  (`BUSY_RETRIES`, `mv -fT`), landing-gates F10, plan-usage-meter #11, chat-share-obs-fixes (oom, usage API) — plan
-  „Triggered follow-ups”.
-- PR #142 (owner decisions, `lessons.md`) still unmerged; its retry-only lesson binds implement and impl-review.
-- Carried risk: a short uncounted window for `guests_db=error` between the image deploy and the reinstall (plan table).
+- `[human]` rows: 1.7 threshold 1 for `door_failed=`; 1.8 SMTP classification by `err.command`; 6.12 FRIDAY_SENTENCE proposals.
+- `[reviewer]` 1.6 ops-check at ship; `[visual]` 5.8.
+- Two E2E specs flaked once in the first gate run (see §3); no issue open for them.
+- Earlier open items of the plan review (SDK `max_output_tokens` behaviour, re-armed follow-ups for phase 6, PR #142 lessons) unchanged.
 
 ## 6. Autonomous decisions
 
-- **Split the store-words phase** (F1). Chosen: Phase 2 portal / Phase 3 parsers, later phases renumbered. Rejected:
-  keep five phases with a „continue mid-phase” note (would leave uncommitted work across a hand-off). Why: the old
-  phase spanned three parsers in bash plus the portal in TS; the split is green alone because the old `portal_ready`
-  loops ignore unknown lines (checked). Would change: an implementer finding phase 3 cannot pass without a portal edit.
-- **New check line instead of four appended fields** (F3); **failed-read daily line unchanged** (F2). Why: exact-line
-  tests and the `cmd_runs` 330-character cut. Would change: the owner wanting one long check line.
-- **Friday equality test textual, `stamp-failed` excluded** (F4). Would change: a decision to give every check reason a
-  sentence.
-- **End state narrowed to editions-era exits; OB-337 stays out** (F5). Would change: the owner pulling OB-337 into this
-  change.
-- **Fired follow-up `AUTH_ERRORS` pulled into phase 5; chat success rule uses only the last assistant `error`, routed
-  through the `is_error` classification** (F6). Would change: SDK evidence that an assistant `error` never precedes a
-  full answer (then the simpler rule is equivalent).
-- **Review report decided in place**: „Save report” + autonomous triage (no AskUserQuestion); no RETHINK, so plan.md
-  was edited.
+- Mixed phase: TDD for operations/door/ERE/wrapper; inline scaffolding = `startSink({ onMailFrom })`. Driver stays `tdd`.
+- Commit: one commit with the planned set only, message `feat(...)` (production code dominates), docs follow-up for shas/handoff; stopped after phase 1.
+- `onReason` callback instead of a result object (ADAPT above). `[human-review]` unchanged: threshold 1, `RCPT TO`-only rejection.
+- First E2E run with 2 unrelated flakes not accepted; reran the whole suite once, green.

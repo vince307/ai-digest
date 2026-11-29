@@ -749,11 +749,11 @@ Phase 6's follow-ups file lists the re-armed ones.
 
 #### Automated
 
-- [x] 1.1 operations.test.ts and door.test.ts: error/busy words, no_root/no_store, SMTP stages, address-leak row
-- [x] 1.2 journal-seam and ai-digest-run rows: door words in FAULTS/STATE, door_failed= field, advisory on one failure, verbatim ERE
-- [x] 1.3 newsletter-door.anon.spec.ts and newsletter.anon.spec.ts unchanged and green
-- [x] 1.4 Deliberate breaks (onFault dropped, MAIL FROM as rejected, wrapper-only ERE drop) red then restored, meta-check recorded
-- [x] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0, no retry-only pass
+- [x] 1.1 operations.test.ts and door.test.ts: error/busy words, no_root/no_store, SMTP stages, address-leak row — 10dd205
+- [x] 1.2 journal-seam and ai-digest-run rows: door words in FAULTS/STATE, door_failed= field, advisory on one failure, verbatim ERE — 10dd205
+- [x] 1.3 newsletter-door.anon.spec.ts and newsletter.anon.spec.ts unchanged and green — 10dd205
+- [x] 1.4 Deliberate breaks (onFault dropped, MAIL FROM as rejected, wrapper-only ERE drop) red then restored, meta-check recorded — 10dd205
+- [x] 1.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0, no retry-only pass — 10dd205
 
 #### Manual
 
