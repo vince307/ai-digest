@@ -1,71 +1,63 @@
 # Handoff — `two-weekly-editions` (slice S-06)
 
-The `/10x-implement two-weekly-editions phase 3` step of run 2026-11-28-m3 wrote this. Phase 3 (ops) is built and committed (`dbbfaf7`): the Tuesday units, the wrapper mode, the check and guardian gates, the engine mode lists, `ad-ops-root`, the reinstall and deploy guards. The hard rule held: with `ai-digest-tuesday.timer` not enabled every existing mode prints and alarms exactly as before; the installer enables nothing.
+The `/10x-implement two-weekly-editions phase 4` step of run 2026-11-28-m3 wrote this. Phase 4 (dashboard editions, docs, seam sweep) is built and committed (`d2a1d3e`), the last code phase; the full E2E is green. The next step is the implementation review; do not re-open phases 1–3.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/two-weekly-editions`, cut from `main` at `3d0a8d8` |
-| Commits | `7faf7bd` phase 1, `1a6b910` phase 2, `dbbfaf7` phase 3, plus the docs commits |
+| Commits | `7faf7bd` p1, `1a6b910` p2, `dbbfaf7` p3, `d2a1d3e` p4, plus the docs commits |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged; the orchestrator moves it) |
-| `## Progress` rows remaining | 17 (`grep -c '^- \[ \]' plan.md`): 3.1–3.9 ticked; open are the manual rows and Phase 4 |
+| `## Progress` rows remaining | 10 (`grep -c '^- \[ \]' plan.md`): all manual (`[reviewer]` 1.6, 3.10, 4.9, 4.10; `[visual]` 4.8; `[human]` 4.11–4.15) |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `deploy/systemd/ai-digest-tuesday.service`, `.timer` | new: the Friday pair's twin (`ai-digest-run tuesday`, `Tue 06:00` + `07:30` Warsaw, `Persistent=true`); installed, never enabled |
-| `deploy/systemd/ai-digest-check.service` | `After=` gains the Tuesday service |
-| `deploy/systemd/ai-digest-run.sh` | mode `tuesday` (`mode_friday` with `$MODE`, `--tuesday` on both steps, gate Tue–Thu), `record_run` maps `tuesday` to `--mode friday`, `tuesday_enabled` (quiet reader), check Tue–Thu `check-sent --tuesday` only when enabled (step `check-sent-tuesday`, reasons `tuesday-timer`, `check-sent-tuesday-exit<rc>`), `check_previous`, guardian line only when enabled, alert/manual lists |
-| `deploy/ops/install-ops.sh`, `install-ops.test.sh`, `deploy/systemd/units.test.ts` | fourteen units in all three lists, the Tuesday calendars, the Tuesday `runs` line |
-| `deploy/ops/ad-ops-root`, `ad-ops.test.ts` | `tuesday_timer=`, the Tuesday timer line and `tuesday:12` tail in `runs` |
-| `scripts/prod-reinstall-local.sh`, `.test.ts` | six services and timers, per-timer `is-enabled` loop (`TIMER_CMD`, `not-found` for a missing unit), only `ai-digest-tuesday.timer` `not-found -> disabled` accepted, Tuesday 05:00–09:15 window |
-| `scripts/prod-deploy-local.sh`, `.test.ts` | Tuesday window `20[5-9]`, five services, test seam `PROD_DEPLOY_LOCAL_NOW` |
-| `src/core/db/runs.ts` | `slotOf`, `latestDigestSlots`, `friday` prune keeps twice (`RunMode`, `MODES`, `runs.db` unchanged) |
-| `src/core/status/runs.ts` | `RunStatus.ok` gains `slots` (Friday's 8-day staleness each) for the Phase 4 runs card |
-| `src/core/status/run-active.ts`, `src/core/chat/guards.ts` | `STALE_AGE_MS.tuesday`; `QUIET_WINDOWS` `days: [2, 5]` |
-| `src/core/run-notify-failure.ts` | Tuesday intro, `FRIDAY_REASONS_LINE_RE` over `friday|tuesday`, „wydanie” wording in the check intro and two Friday sentences, guardian sentence names the Tuesday timer |
+| `src/core/status/dashboard.ts` | `lastDigest` gains `edition`/`slot`, `EngineStatus.tuesday`; the latest edition and its send state read through `withEditionsRead` + `editionSendState`, fallback to the week row |
+| `src/core/db/editions.ts` | `EditionStore.hasTuesday` |
+| `src/core/status/schedule.ts` | `SCHEDULE.tuesdayAt`, `nextDigest(now, { tuesday })`, `nextDigestAt` wrapper |
+| `src/app/page.tsx`, `src/app/dashboard/dashboard-view.tsx` | tiles `W49 · wt` / `W49 · pt`, next detail `wtorek|piątek 06:00 · pobieranie codziennie o 05:00`, `nextSlot` prop; DESIGN-GAP comments |
+| `src/app/dashboard/run-summary.tsx`, `manual-copy.ts` | „Wtorkowy” row only with a Tuesday record, „Piątkowy” from `slots.friday`, `SCHEDULED_WORDS.tuesday`, new `BUILD_HELPER` |
+| tests | `dashboard.test.ts`, `schedule.test.ts` (incl. Tuesday timer equality), `dashboard-view.test.ts`, `manual-copy.test.ts` |
+| `tests/e2e/support/engine-seed.ts` | deletes `editions.db*`; Friday run record on a Friday (decision 17) |
+| `AGENTS.md`, `deploy/README.md` | Editions bullet, fourteen units, `tuesday` mode, commands `--tuesday`, § 7 editions, § 13 windows and Deploy-disabled, § 15 timer row, enable (Fri–Mon), disable and rollback notes, § 17 |
+| `follow-ups/review-fixes.md` | new: the out-of-scope items with their `Trigger:` and the seam sweep |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/two-weekly-editions` |
-| `deploy/systemd/units.test.ts`, `ai-digest-run.test.ts` | 505 wrapper tests (baseline 483 rows in that file, +22 new: tuesday run, gate, alerts, record mode, check enabled/disabled/Monday/Fri–Sun/empty answer, guardian, manual lists); the existing rows stayed unchanged apart from the stub |
-| `deploy/ops/ad-ops.test.ts`, `scripts/prod-reinstall-local.test.ts`, `scripts/prod-deploy-local.test.ts` | green |
-| Engine rows | `runs.test`, `status/runs.test`, `run-active.test`, `guards.test`, `run-notify-failure.test`, `run-record-run.test`: green |
-| `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` | `ALL PASSED`, with `PASS: systemd units installed and verified` and `PASS: timers not enabled by the installer` |
-| shellcheck (AGENTS.md command) | clean |
-| Deliberate break 1: `tuesday_enabled` always true | red: the daily and check rows that run with the timer off (timer lines, step lists, Monday–Thursday `--previous`); restored. Meta-check: proves the hard rule (Tuesday off changes nothing), not only the new rows |
-| Deliberate break 2: `record_run` passes `--mode tuesday` | red: the `friday`-mode record row only; restored |
-| Deliberate break 3: `timer_words` asks all timers in one call | red: the `MISSING` form first install, `MISSING to enabled`, the other-timer allowance and the per-timer argv row; restored. Meta-check: the `not-found` form stays green, since a single call returns six lines for it, so the `MISSING` stub form is what proves the loop |
-| Deliberate break 4: the installer runs `systemctl enable ai-digest-tuesday.timer` | red: `install-ops.sh never enables or starts anything` in `units.test.ts`; restored |
 | `pnpm lint && pnpm format:check` | clean |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit` | clean |
-| `node_modules/.bin/vitest run --passWithNoTests` (last run, after the final edit) | 232 files / 4408 tests (baseline after p2: 232 / 4345, +63 tests, +0 files) |
+| `node_modules/.bin/vitest run --passWithNoTests` (last run, after the final code edit; docs and the plan came after) | 232 files / 4419 tests (baseline after p3: 232 / 4408, +11 tests, +0 files) |
 | `pnpm build` / `scripts/portal-local.sh smoke 3100` | OK / `portal-local: ok` |
-| E2E | not run: `Full e2e in phase gate: no`; the first full E2E is Phase 4 |
+| `pnpm exec playwright test --reporter=list` (whole suite, log `$TMPDIR/e2e-p4.log`) | `128 passed (2.2m)` (baseline 128, +0), no flaky |
+| Deliberate break 1: `nextDigest` ignores `opts.tuesday` (Tuesday shown without a slot-2 edition) | red: 4 rows of `schedule.test.ts` (the Friday-only cases and „nextDigestAt defaults to Friday only”); restored. Meta-check: the existing pre-slice Friday rows go red too, so the break proves the default-off rule, not just the new rows |
+| Deliberate break 2: the dashboard read opens `editions.db` through the writer | red: „with no editions store falls back … and creates nothing”, the unreadable-store row and the unavailable-state row of `dashboard.test.ts`; restored. Meta-check: the red comes from the file existing after a read, i.e. the reader contract, not from a copy of the rule |
+| Seam sweep greps | one `EDITION_LABEL` and one `editionFor` (`src/core/digest/edition.ts`); `editions.db` opened by path only in `src/core/db/editions.ts` (others: comments, `scripts/image-smoke.sh`, the seed delete); `ADVISORY_REASONS` equals the wrapper's advisory case list; stale „week” comments on edition paths: none found in `run-build-digest.ts`, `run-send.ts`, `run-check-sent.ts`, `digest/` |
+| `scripts/ui-literals.test.ts`, `manual-imports.test.ts` | green (in the full run) |
 
 ADAPT notes:
-- The wrapper test stub gained a `tuesday` branch (`STUB_TUESDAY_ENABLED` default `disabled`, `STUB_TUESDAY_ACTIVE`, `STUB_TUESDAY_SHOW_ACTIVE`) because its `*` fallback answered `enabled` for any unit, which would have turned the Tuesday timer on in every existing row; real systemd says `disabled` after an install.
-- `prod-reinstall-local.test.ts`: the ssh stub runs the remote timer loop against a fake `systemctl` (`MISSING` and `not-found` forms); the old row „16 min before check 20859 goes on” became Wednesday 08:59 (the plan's Tuesday window makes `20859` refuse).
-- `RunStatus` `ok` gained `slots`; the one existing `toEqual({ state: "ok", runs: {} })` row now also expects `slots: {}`.
+- Plan said `lastDigest` gains `edition: string | null` and `slot: 2 | 5 | null`; done, plus `EngineStatus.tuesday`.
+- `RunStatus.slots` (phase 3) is what the runs card reads.
 
 ## 4. Next command
 
-`/10x-implement two-weekly-editions phase 4`
+`/10x-impl-review two-weekly-editions`
 
 ## 5. Open
 
-- Manual-only Progress rows (human checklist), unchanged: `[reviewer]` 1.6, 3.10, 4.9, 4.10; `[visual]` 4.8; `[human]` 4.11–4.15.
-- Phase 4 reads: `readRunStatus(...).slots.tuesday|friday` for the runs card („Wtorkowy” only when `slots.tuesday` exists); `STALE_AGE_MS`/`SCHEDULED_WORDS` for `tuesday`; the runbook and AGENTS.md must name `tuesday_timer=`, `ai-digest-tuesday.*`, `PROD_DEPLOY_LOCAL_NOW`, mode `tuesday`, reasons `tuesday-timer` and `check-sent-tuesday-exit<rc>`, and the enable-on-Friday–Monday rule (F5).
-- Risk (F1 residue): with the Tuesday timer on, a manual dashboard `build-digest` on Monday or early Tuesday puts items into Friday's edition.
-- Risk (F4): `QUIET_WINDOWS` `days: [2, 5]` pauses chat on Tuesday mornings even with the timer off. Accepted.
-- Risk: the check on Tuesday–Thursday asks `--tuesday` the moment the timer reads `enabled`; enabling on Wednesday after the slot alarms that day (F5; runbook says enable Friday to Monday).
-- Risk: `ad-ops-root status` prints a new line `tuesday_timer=`; `prod-verify.sh` ignores unknown keys, so a server on the new image with the old `ad-ops-root` just lacks it until the reinstall.
+- Manual-only Progress rows (human checklist): `[reviewer]` 1.6, 3.10, 4.9, 4.10; `[visual]` 4.8 (dashboard tiles in four states, both themes, 1280/1000/400 px); `[human]` 4.11–4.15. Not run here.
+- DESIGN-GAPs added (each with a `// DESIGN-GAP:` comment, copy accepted by row 4.13): tile value `W49 · wt` / `W49 · pt` (`dashboard-view.tsx` `editionShort`), next detail with the slot word (`StatTileNext`), „Wtorkowy” (`run-summary.tsx` `KINDS`), `BUILD_HELPER` (`manual-copy.ts`).
+- Follow-ups: `follow-ups/review-fixes.md` (items 1–8, each with a `Trigger:`).
+- Risk: the tile keeps announcing Tuesday after the owner disables the timer (F5) and does not announce the first Tuesday after enabling; the runbook says so.
+- Risk (F1 residue, F4, check-on-Wednesday enable): unchanged from phase 3, now written in README § 15.
+- Risk: the E2E seed fix (decision 17) is outside the plan's file list; it is a weekday-dependence fix, not a behaviour change.
 - QUESTION: Accept that after a rollback following a sent Tuesday edition the previous image skips that Friday's mail and the items wait a week, with no alarm? — `src/core/run-send.ts` `sendOne` (week-row mirror) — blocks: none
 - QUESTION: Accept the edition label `YYYY-Www-d`, the subject `AI Digest W49 · wtorek — <n> warto obejrzeć` and the Tuesday slot 06:00 + 07:30 instead of FR-020's literal „05:00”? — `src/core/digest/edition.ts` `editionFor`, `src/core/mail/compose.ts` `composeDigestMail`, `deploy/systemd/ai-digest-tuesday.timer` — blocks: none
 
@@ -84,3 +76,9 @@ ADAPT notes:
 11. **Reinstall timer loop** runs on the server in one ssh call (`TIMER_CMD`, each timer asked alone, empty answer becomes `not-found`) rather than six ssh calls. Would change: a server shell that cannot run the loop (none known).
 12. **`prod-deploy-local.sh` got the test seam `PROD_DEPLOY_LOCAL_NOW`** (like the reinstall script's) so the Tuesday window is tested without the real clock; the old tests keep their real-clock skip, widened to `Friday|Tuesday`.
 13. **`slotOf` classifies Monday as `friday`** (only Tuesday to Thursday is the Tuesday slot): the wrappers' gates never record a Monday run, so the case is a fallback.
+14. **Phase 4 prompts decided in place:** commit only the planned set plus the follow-ups file, stop after the phase; driver stays `impl`.
+15. **`nextDigest(now, { tuesday })` returns `{ at, slot }`; `nextDigestAt` stays as a thin wrapper** (default Friday only), so the page passes `nextSlot` to `DashboardView` (optional prop, default 5) and existing renders keep working. `EngineStatus` gains `tuesday: boolean` (any slot-2 edition, new store method `hasTuesday`), read in the engine pass beside `lastDigest`.
+16. **Edition read before the engine pass** (`withEditionsRead`, its own handle): `busy`/`unavailable`/`none` all fall back to the week row with `edition: null`, `tuesday: false`; the tile then makes no edition claim. Rejected: a distinct `unavailable` tile state (plan says fall back).
+17. **E2E seed fix:** the seed's `friday` run record was `now - 9 days`, whose Warsaw weekday varies; since `slotOf` makes Tue–Thu the Tuesday slot, „Piątkowy” would vanish on three weekdays. The seed now puts it on the latest Friday 10:00 UTC at least 9 days back (still stale > 8 days). Existing selectors unchanged.
+18. **Docs wording:** the Tuesday-slot reason in README § 7 says the fetch runs at 05:00 so the slot sits after it (an inference, marked `[human-review]` with the FR-020 „05:00” question); README § 13 records Deploy as disabled and leaves `digest-always-one-pick` unchanged. `[human-review]`: the exact Polish runbook text (row 4.13/4.14 covers copy and slot).
+

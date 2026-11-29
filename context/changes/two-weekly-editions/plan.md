@@ -909,13 +909,13 @@ There is one extra small SQLite file and one extra render per build. This is neg
 
 #### Automated
 
-- [ ] 4.1 dashboard.test.ts: latest edition, absent store fallback, busy/unavailable fallback, Friday unsent after a sent Tuesday
-- [ ] 4.2 schedule.test.ts: next slot with and without tuesday, DST, Tuesday timer equality
-- [ ] 4.3 dashboard-view.test.ts: edition and legacy labels, next detail, Tuesday runs row only with a record
-- [ ] 4.4 ui-literals.test.ts and manual-imports.test.ts green
-- [ ] 4.5 Seam sweep greps recorded in handoff §3
-- [ ] 4.6 Deliberate break (Tuesday shown without a slot-2 edition) red then restored, meta-check recorded
-- [ ] 4.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0
+- [x] 4.1 dashboard.test.ts: latest edition, absent store fallback, busy/unavailable fallback, Friday unsent after a sent Tuesday — d2a1d3e
+- [x] 4.2 schedule.test.ts: next slot with and without tuesday, DST, Tuesday timer equality — d2a1d3e
+- [x] 4.3 dashboard-view.test.ts: edition and legacy labels, next detail, Tuesday runs row only with a record — d2a1d3e
+- [x] 4.4 ui-literals.test.ts and manual-imports.test.ts green — d2a1d3e
+- [x] 4.5 Seam sweep greps recorded in handoff §3 — d2a1d3e
+- [x] 4.6 Deliberate break (Tuesday shown without a slot-2 edition) red then restored, meta-check recorded — d2a1d3e
+- [x] 4.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0 — d2a1d3e
 
 #### Manual
 
