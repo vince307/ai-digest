@@ -25,3 +25,9 @@ Opened in Phase 4 (the seam sweep). Each open item carries a `Trigger:` line.
 - One `EDITION_LABEL` and one `editionFor`, both in `src/core/digest/edition.ts`.
 - `editions.db` is opened by path only in `src/core/db/editions.ts` (`editionsDbPath`); other files name it in comments, `scripts/image-smoke.sh` and the E2E seed (a delete).
 - `ADVISORY_REASONS` (`src/core/run-notify-failure.ts`) equals the wrapper's advisory case list.
+
+## Owner session (2026-11-29)
+
+13. PRD v4 FR-020 says the editions go out „o 05:00”; the owner confirmed the Tuesday slot 06:00 with a 07:30 retry, mirroring Friday (row 4.14, H-168). The PRD wording moves to 06:00 through `/10x-prd`, never a hand edit. Trigger: the next PRD revision.
+- Follow-up 11 is closed: its trigger, the owner's answer on row 4.13, fired — keep `W49 · pt` and `piątek 06:00 · …` while the Tuesday timer is off (H-155).
+- Follow-up 12 keeps its trigger: the owner confirmed the Tuesday-morning deploy refusal and the chat pause while the timer is off (H-177).
