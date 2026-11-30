@@ -63,8 +63,9 @@ spec), shellcheck/ops tests in phases 1 and 3, the `[reviewer] (CI at ship)` row
 
 - `windowAllows` pushes the hit when it allows, so a slot is spent before the send; a failed send still counts toward
   the hour (bounds retries of a broken relay too). A refused call is not counted.
-- Per-kind window length needs only the table and the slot initialiser to change; a slot of an older shape cannot exist
-  in one process (one image per process).
+- Per-kind window length needs only the table and the slot initialiser to change. In production a slot of an older
+  shape cannot exist in one process (one image per process), but under `next dev` the `globalThis` slot survives a hot
+  reload with only the newsletter keys, so the initialiser fills every missing kind (plan-review F4).
 - No existing mail sets `Reply-To`; nodemailer accepts `replyTo`, the `MailTransport` type does not yet.
 - The tester recipient is fixed, so the newsletter's no-oracle reason for `after()` does not apply; a `202` followed by
   a failed `after()` send would lose the request (no store). Precedent for a synchronous send in a request:
@@ -98,8 +99,8 @@ proof against the test SMTP sink.
 - **Door order** (mirrors `handleSubscribe`): content type → `readBoundedBody(request, 4096)` → JSON object with string
   `email` (`note` absent or string) → config (session + transport; 503 before the origin check) → `originAllowed(…,
   { required: true })` → honeypot (202, nothing sent, no window hit) → `consent === true` → `normaliseGuestAddress` →
-  note: trimmed, CR/LF normalised to `\n`, NUL and other C0 controls except `\n`/`\t` refused or stripped, ≤ 500
-  characters after trim else 400 `reason=note` → `windowAllows("tester")` → send.
+  note: trimmed, CR/LF and lone CR normalised to `\n`; NUL or any other C0 control except `\n`/`\t` (and DEL) is
+  refused with 400 `reason=note` (never stripped, plan-review F3); ≤ 500 characters after trim else 400 `reason=note` → `windowAllows("tester")` → send.
 - **Synchronous send** with bounded timeouts `createTransport(config, { connectionTimeout: 10_000, greetingTimeout:
   10_000, socketTimeout: 20_000 })`; the transport is closed in `finally`. Outcome: resolved → `accepted` 202;
   `isCertainlyUndelivered(e)` → `failed smtp=<code> stage=<w> | Name CODE` 502; otherwise → `uncertain[ stage=<w>] |
@@ -133,8 +134,9 @@ copy). No route, no UI: nothing calls the door yet. Lesson „retry-only pass”
 **Intent**: FR-026's hourly limit on the shared mechanism, newsletter kinds unchanged.
 
 **Contract**: `WindowKind = "newsletter" | "newsletter_door" | "tester"`; one table `{ ms, cap }` per kind
-(`newsletter` 10 min / 10, `newsletter_door` 10 min / 60, `tester` 60 min / 5); slot initialiser and
-`resetPublicFormWindows` cover `tester`; header comment updated (S-09 now present). Existing test rows unchanged.
+(`newsletter` 10 min / 10, `newsletter_door` 10 min / 60, `tester` 60 min / 5); the slot initialiser fills each
+missing kind with `[]` (an existing slot without `tester` after a dev hot reload, plan-review F4) and
+`resetPublicFormWindows` covers `tester`; header comment updated (S-09 now present). Existing test rows unchanged.
 
 #### 2. SMTP stage classifier and Reply-To
 
@@ -226,7 +228,10 @@ is green at this phase's commit. Lesson „retry-only pass” applies to this ph
 **Contract**: `POST` only, shell over `handleTesterRequest` after `connection()`; `testerRequestOpen(pathname,
 method)` true only for exactly `POST /api/tester-request`; the proxy passes it beside `newsletterOpen`; gate rows for
 `GET|PUT|DELETE`, trailing slash, `/api/tester-request/x`, `/api/tester-requests`; proxy rows: logged-out POST passes,
-logged-out GET → 401; `OPEN_ROUTES` gains `api/tester-request/route.ts`.
+logged-out GET → 401; `OPEN_ROUTES` gains `api/tester-request/route.ts`. Follow-up
+`2026-11-17-portal-landing-page` #4 fires (Trigger: the next change that edits `gate.ts`): format `gate.ts` with the
+repo Prettier config (`pnpm exec prettier --write src/core/portal/gate.ts`, printWidth 120 joins the wrapped
+`landingRewrite` signature); behaviour unchanged (plan-review F1).
 
 #### 2. Client copy and body builder
 
@@ -237,7 +242,9 @@ logged-out GET → 401; `OPEN_ROUTES` gains `api/tester-request/route.ts`.
 **Contract**: `TESTER_ENDPOINT = "/api/tester-request"`, `TESTER_COPY` (address label distinct from „Twój adres
 e-mail”, note label, consent sentence stating the address is used only to reply about testing and is not a newsletter
 sign-up, submit label, noscript line, status lines sending/sent/invalid/limit/error — none containing „Zgłoszenie
-przyjęte”; limit and error lines name hello@ariom.cloud as plain text), `testerBody(form)`, `statusFor(httpStatus)`
+przyjęte”; the existing landing specs locate the newsletter form by substring (`getByLabel("Twój adres e-mail")` is a
+case-insensitive substring match, `getByRole("button", { name: /Zapisz mnie/ })`), so the tester address label must not
+contain „Twój adres e-mail” and the submit label must not match /Zapisz mnie/ (plan-review F2); limit and error lines name hello@ariom.cloud as plain text), `testerBody(form)`, `statusFor(httpStatus)`
 (`202` sent, `400` invalid, `429` limit, anything else and network error → error), `NOTE_MAX` 500 mirrored for the
 `maxLength` attribute.
 
@@ -418,6 +425,10 @@ about 40 s worst case by the timeouts. No measurable load.
 - Rollback: the previous image's landing shows the mailto again and its proxy answers the new path with 401; nothing
   persists. The reinstalled `ad-ops-root` on an old image only keeps a word that no longer appears.
 - Roll-forward needs nothing.
+- Both `deploy/` edits reach the server only by the authorised reinstall at ship (`scripts/prod-reinstall-local.sh
+  <sha>`): `deploy/ops/ad-ops-root` `cmd_runs` (phase 3) and the wrapper's `faults=` ERE copy in
+  `deploy/systemd/ai-digest-run.sh` (phase 1). Until then the server's daily `faults=` does not count
+  `tester_request=failed|uncertain` (plan-review F5).
 
 ## References
 
@@ -433,6 +444,15 @@ about 40 s worst case by the timeouts. No measurable load.
 - A lost reply after DATA answers 202 though the mail may not have arrived; counted in `faults=` as `uncertain`.
 - The visitor's address reaches only the owner's own inbox (`Reply-To` and body), never a journal line (PRD v4
   guardrail).
+
+## Known risks
+
+- Visual gate (row 2.5): `scripts/portal-local.sh serve 3101` removes the repo `.env` from the standalone tree, so the
+  visual server has no SMTP and the door answers 503 (error line). The sent, limit and error states are captured by
+  fulfilling `POST /api/tester-request` on the page (202 / 429 / 502), never by a real SMTP host; the invalid state by a
+  real 400 needs no SMTP only if config is present, so fulfil it too (plan-review F6).
+- Every refused or capped call logs one `tester_request=` line with `dedup: false`, like `newsletter_signup=`; a bot
+  flood is visible but unbounded in the journal (plan-review F7, accepted as for S-07).
 
 ## Autonomous decisions
 

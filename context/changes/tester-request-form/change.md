@@ -1,7 +1,7 @@
 ---
 change_id: tester-request-form
 title: Zgłoszenie „chcę testować” ze strony startowej, wysyłane formularzem na adres właściciela
-status: planned
+status: plan_reviewed
 created: 2026-11-30
 updated: 2026-11-30
 archived_at: null
@@ -80,6 +80,7 @@ so roll-forward needs nothing. The only server-side file change is the `cmd_runs
 | `2026-11-23-portal-error-alarms` F7 (landing boundary in a browser) | a landing module runs client code beyond `product-preview.tsx` | **Fires again** (second form leaf). In scope: the anon E2E case that the landing with the tester form renders without hitting `src/app/landing/error.tsx`, and a failed fetch shows the error line, not a crash (mirror of S-07's case). |
 | `2026-11-22-signal-landing` O2 „CSS scoping guard gaps” (`landing-css.test.ts` `unscopedSelectors`: refuse `.signal-landing ~`/`+` and `@font-face`/`@property`) | the next change that edits `src/app/landing/landing.css` | **Already closed** (by S-07): `landing-css.test.ts` has `SIBLING` and refuses `@font-face`/`@property` with rows. The tester form's CSS in `landing.css` is covered by the existing guard; no action. |
 | `2026-11-29-portal-feedback-overview` „a new form with a disabled-while-pending submit button (use the hook)” | a new form with a disabled-while-pending button | **Not applicable:** the landing graph cannot import `src/components/reading-desk/` (`ALLOWED`); the tester form keeps its own status line like the newsletter form (S-07 recorded the same exception). |
+| `2026-11-17-portal-landing-page` #4 (`gate.ts` not Prettier-formatted, `landingRewrite` signature) | the next change that edits `src/core/portal/gate.ts` | **Fires** (added by the plan review, F1): phase 2 formats `gate.ts`; behaviour unchanged. |
 | `2026-11-17-portal-landing-page` #2 (`LANDING_HEADER` forgeable mark) | any change that adds data to the landing page | **Not fired:** the landing still renders no data; the form posts to a separate route. |
 | `2026-11-24-landing-gates` F3 (`Cache-Control` of the landing rewrite) | the next change to `src/proxy.ts` `landingRewrite` | **Not fired** if `landingRewrite` stays untouched (planned: only the gate predicate changes). |
 | `2026-11-29-newsletter-signup` #2 (`newsletter_confirm=failed` … not in the fault ERE) | first nightly `faults=` after real sign-ups, or S-08 | Not fired (closed in practice by `audit-m3-fixes`, which added both words to the ERE); the tester word follows the same rule from day one. |
