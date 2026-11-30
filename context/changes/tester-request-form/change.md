@@ -1,7 +1,7 @@
 ---
 change_id: tester-request-form
 title: Zgłoszenie „chcę testować” ze strony startowej, wysyłane formularzem na adres właściciela
-status: preparing
+status: planned
 created: 2026-11-30
 updated: 2026-11-30
 archived_at: null
@@ -122,3 +122,5 @@ so roll-forward needs nothing. The only server-side file change is the `cmd_runs
 7. **Same-answer rule**: every accepted request answers `202 {}` and the mail goes in `after()` (the sign-up's shape);
    refusals keep the sign-up's status codes (`400/403/413/415/429/503`). Would change: nothing short of a different
    S-07 contract.
+   **Revised by the plan** (`plan.md` Autonomous decision 1, `[human-review]`): the send is synchronous (502 on a
+   certain SMTP failure, 202 on a lost reply), because a failed `after()` send would lose the request with no store.

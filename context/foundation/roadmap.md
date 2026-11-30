@@ -3,7 +3,7 @@ project: "AI Digest — M-3 (otwarcie na ludzi z zewnątrz)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-11-29
+updated: 2026-11-30
 prd_version: 4
 main_goal: market-feedback
 top_blocker: time
@@ -50,7 +50,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 | S-06 | two-weekly-editions    | dostawać digest we wtorek i w piątek, z alarmem dla każdego wydania                  | —             | FR-020, FR-014, FR-016, FR-015 | done |
 | S-07 | newsletter-signup      | zapisać się na stronie startowej z potwierdzeniem i wypisać jednym linkiem          | —             | US-03, FR-025, FR-028          | done     |
 | S-08 | newsletter-delivery    | jako subskrybent dostawać oba wydania, osobnym torem po mailu właściciela            | S-06, S-07    | US-03, FR-025                  | proposed |
-| S-09 | tester-request-form    | wysłać ze strony startowej zgłoszenie „chcę testować” na adres właściciela          | S-07          | FR-026, FR-027                 | proposed |
+| S-09 | tester-request-form    | wysłać ze strony startowej zgłoszenie „chcę testować” na adres właściciela          | S-07          | FR-026, FR-027                 | planning |
 
 ## Streams
 
@@ -191,7 +191,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** mały etap na mechanizmie S-07; FR-027 (stopka) jest już zrobiony (PR #133) i jest tu tylko po to, by cała strona startowa była w jednym miejscu.
-- **Status:** proposed
+- **Status:** planning
 
 ## Backlog Handoff
 

@@ -1,27 +1,30 @@
 # Handoff — `tester-request-form` (slice S-09)
 
-Written by the `/10x-research` step of run 2026-11-30-s09: `research.md` is complete, `change.md` is `preparing`, no
-product code exists yet. The next agent must not get wrong: research recommends a **synchronous** SMTP send (revising
-change.md decision 7, see §6), there is **no `rejected` state** for the tester word (fixed recipient = our fault), and
-the unfiltered `getByRole("checkbox")` in `tests/e2e/signal-landing.anon.spec.ts` breaks once a second checkbox exists.
+Written by the `/10x-plan` step of run 2026-11-30-s09: `plan.md` (4 phases, 27 Progress rows) and `plan-brief.md`
+exist, `change.md` is `planned`, roadmap S-09 is `planning`; no product code yet. The next agent must not get wrong:
+the send is **synchronous** (plan decision 1, revising change.md decision 7), the fault ERE moves with the door in
+phase 1 (the emitters scan fails otherwise), and phase 2 must fix the unfiltered `getByRole("checkbox")` and the
+mailto case in `tests/e2e/signal-landing.anon.spec.ts` in the same commit.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/tester-request-form`, cut from `main` at `a2257af` |
-| Commits | 2 on the branch (`docs(tester-request-form): change identity (autonomous run)`, this step's `docs(tester-request-form): research`) |
+| Commits | 3 on the branch (identity, research, this step's `docs(tester-request-form): plan`) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
+| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 27 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/tester-request-form/research.md` | research: shared guard and its per-kind window change, door/route/gate shape, mail + Reply-To, sync-send recommendation, journal word and its seven places, landing CSS/400 px answer, E2E traps, 5-phase proposal |
-| `context/changes/tester-request-form/change.md` | frontmatter only: `status: new → preparing`, `updated` (body unchanged) |
+| `context/changes/tester-request-form/plan.md` | the plan: 4 phases (tdd, impl, impl, e2e), Autonomous decisions 1–10, `## Progress` |
+| `context/changes/tester-request-form/plan-brief.md` | two-page brief |
+| `context/changes/tester-request-form/change.md` | status `planned`; decision 7 annotated „Revised by the plan” |
+| `context/foundation/roadmap.md` | S-09 `proposed → planning` (At a glance row and `### S-09` block), `updated: 2026-11-30` |
 | `context/changes/tester-request-form/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,40 +32,41 @@ the unfiltered `getByRole("checkbox")` in `tests/e2e/signal-landing.anon.spec.ts
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/tester-request-form` |
-| Source reads behind every claim (`public-form.ts`, `newsletter/door.ts`, `newsletter/operations.ts`, `mail/smtp.ts`, `newsletter-mail.ts`, `share/operations.ts`, `gate.ts`, `proxy.ts`, `role-guard-scan.test.ts`, `landing/*`, `landing.css`, `engine-line-fixtures.ts`, `ai-digest-run.sh`/`.test.ts`, `ad-ops-root`/`ad-ops.test.ts`, `journal-*.test.ts`, E2E specs, kit `dist/`, `BACKEND-HANDOFF.md`) | observed this step |
-| `metadata-guard.mjs mark-researched` | `changed: true` |
-| Gate suites (lint, typecheck, Vitest, build, smoke, E2E) | not run: docs-only step, no code changed (baseline per the contract: unit 243 files / 4838 tests, e2e 137 passed — inherited, unverified) |
+| Source reads behind the plan (`public-form.ts`, `newsletter/door.ts` `handleSubscribe`, `newsletter/operations.ts` `stageOf`/`signup`, `mail/smtp.ts` `MailTransport`/`createTransport`/`isCertainlyUndelivered`, `api/newsletter/subscribe/route.ts`, `proxy.ts` `newsletterOpen` call) | observed this step |
+| `scripts/ci-local.sh --log 38f29e7f1c4ba76cbefd760bc68ac3cfbf7a65b4 e2e` / `.ci-local/…/e2e.log` | `  137 passed (3.0m)` (cited in rows 4.3) |
+| `.ci-local/a2257af53c4c98ff50053f86a398a7acc72dc3cd/ops-check.log` | `ALL PASSED`, `PASS: systemd units installed and verified` (cited in rows 1.8, 3.5); its gate log `Test Files 243 passed (243)`; its e2e log incomplete (run still going at read time) |
+| Plan structure check | 4 `## Phase N:` bodies each with `Driver:`, `Driver why:`, `Full e2e in phase gate:`; 27 criteria ↔ 27 Progress rows; `metadata-guard inspect` then `mark-planned` `changed: true` |
+| Gate suites (lint, typecheck, Vitest, build, smoke, E2E) | not run: docs-only step (baseline per contract inherited, unverified) |
 
 ## 4. Next command
 
-`/10x-plan tester-request-form`
+`/10x-plan-review tester-request-form`
 
 ## 5. Open
 
-- DESIGN-GAP 1 (form labels, note field + textarea style, consent sentence, button label), DESIGN-GAP 2 (status lines,
-  incl. the 502 line), DESIGN-GAP 3 (mail template) — `src/app/landing/newsletter.tsx` `Newsletter`, new
-  `src/lib/tester-request.ts`, new `src/core/mail/tester-mail.ts` `composeTesterMail`; the plan needs a `[human]` copy row.
-- Cap 5 accepted / 60 min per process — `src/core/portal/public-form.ts` `windowAllows` (change.md decision 5
-  `[human-review]`); E2E may submit at most 4 valid tester requests per run.
-- Follow-up `2026-11-29-newsletter-signup` #1 (`readBoundedBody` copies in four owner routes) fires on the
-  `public-form.ts` edit; out of scope, re-arm in the plan's follow-ups with Trigger S-08 or an edit of one of those routes.
-- Follow-up `2026-11-23-portal-error-alarms` F7 fires (second landing client leaf) — in scope as the E2E failing-fetch case.
-- Server side: `deploy/ops/ad-ops-root` `cmd_runs` gains `tester_request=` → needs the authorised reinstall at ship.
+- `[human]` Progress rows (all in Phase 4 Manual): 4.4 copy DESIGN-GAP 1+2 (`src/lib/tester-request.ts` `TESTER_COPY`),
+  4.5 copy DESIGN-GAP 3 (`src/core/mail/tester-mail.ts` `composeTesterMail`), 4.6 cap 5/60 min
+  (`src/core/portal/public-form.ts` window table), 4.7 synchronous send (`src/core/tester/door.ts`
+  `handleTesterRequest`), 4.8 mailto removed (`src/app/landing/newsletter.tsx` `Newsletter`), 4.9 first real request in
+  production. None blocks a later slice.
+- `[visual]` row 2.5 (landing block states, 1280 and ~400 px); `[reviewer] (CI at ship)` rows 1.8, 3.5, 4.3.
+- Server side: `deploy/ops/ad-ops-root` `cmd_runs` and the wrapper's fault ERE change → authorised reinstall at ship.
+- Follow-up `2026-11-29-newsletter-signup` #1 (`readBoundedBody` copies) is re-armed in phase 3 into
+  `follow-ups/review-fixes.md` (Trigger S-08 or an edit of one of the four owner routes).
+- E2E budget: at most 4 valid tester submits per Playwright run (one process, 5/h window).
 
 ## 6. Autonomous decisions
 
-1. **Sync send instead of `202` + `after()`** (revises change.md decision 7). Chosen: the door awaits the send with
-   bounded timeouts; certain failure → 502 + `tester_request=failed`, lost reply → 202 + `tester_request=uncertain`.
-   Rejected: `after()` (a failed send after a 202 loses the request — no store, no retry; the same-answer rule protects
-   a per-address store the tester flow does not have). Why: fixed recipient = no oracle; kit rule „awaria … nie pokazuje
-   sukcesu”; `sendShare` precedent. Would change: the owner preferring an instant answer over a lost-request risk, or a
-   store being added (then `after()` plus a retry from the store).
-2. **No `rejected` word**: a `RCPT TO` refusal of the owner's own inbox is a fault (`failed`). Would change: nothing short
-   of a visitor-chosen recipient.
-3. **Window shape**: per-kind `{ ms, cap }` in `public-form.ts`, newsletter kinds unchanged. Rejected: a second module
-   or a separate tester counter (two mechanisms; FR-026 says „wspólny mechanizm”). Would change: S-08 needing a
-   different window semantics.
-4. **Five phases** (core tdd → route/gate tdd → landing impl → ops/docs impl → E2E e2e); phases 2, 3, 5 touch routes/UI.
-   Would change: the planner merging 1 and 4.
-5. **Body cap 4096 bytes and a 500-character note** (newsletter stays 1024). Would change: the owner dropping the note.
-6. `/10x-research`'s clarifying questions were not asked (unattended run; scope from change.md and the step prompt).
+1. **Synchronous send** `[human-review]` — chosen over `202` + `after()` (change.md decision 7): a failed `after()` send
+   loses the request with no store; fixed recipient means no oracle to protect. Would change: the owner preferring an
+   instant answer, or a store being added. `[human]` row 4.7.
+2. **Cap 5 accepted per 60 min per process** `[human-review]` — rejected a persistent store cap. Would change: abuse in
+   the journal or the owner's number. `[human]` row 4.6.
+3. **Four phases, not research's five** — route/gate and landing form merged (the route has no caller before the form;
+   one full E2E gate fewer); driver `impl` for the merged phase. Would change: an implementer running out of context
+   in phase 2 (split at its sub-headings, `NEEDS_CONTINUATION`).
+4. **Fault ERE and wrapper copy in phase 1**, not the ops phase (the emitters scan fails as soon as the door emits
+   `=failed`). Would change: nothing.
+5. **No `rejected` word; `smtpStage` moved to `smtp.ts`** — research summary 4. Would change: a visitor-chosen recipient.
+6. **Interview skipped** (unattended): MEDIUM complexity, zero questions; research and change.md settle the solution
+   choices, product choices carry `[human-review]`. Roadmap status edit committed with the plan (contract clean tree).
