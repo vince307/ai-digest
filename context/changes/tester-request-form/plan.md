@@ -520,10 +520,10 @@ about 40 s worst case by the timeouts. No measurable load.
 
 #### Automated
 
-- [x] 3.1 deploy/ops/ad-ops.test.ts green with the new row
-- [x] 3.2 Seam sweep greps (listed in handoff §3) return no stale hit
+- [x] 3.1 deploy/ops/ad-ops.test.ts green with the new row — 0cc625c
+- [x] 3.2 Seam sweep greps (listed in handoff §3) return no stale hit — 0cc625c
 - [x] 3.3 Deliberate break (tester_request= removed from cmd_runs) red then restored, meta-check recorded
-- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, shellcheck, installer container test; E2E skipped; no retry-only pass
+- [x] 3.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, shellcheck, installer container test; E2E skipped; no retry-only pass — 0cc625c
 
 #### Manual
 
