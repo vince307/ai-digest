@@ -11,6 +11,7 @@ import {
   guestRedirect,
   landingRewrite,
   newsletterOpen,
+  testerRequestOpen,
   newsletterPage,
 } from "./core/portal/gate";
 
@@ -101,6 +102,8 @@ function decide(request: NextRequest) {
   if (clientErrorOpen(pathname, request.method)) return pass(request);
   // The newsletter door: exactly five method+path pairs (`newsletterOpen`); the routes validate, cap and answer fixed words.
   if (newsletterOpen(pathname, request.method)) return pass(request);
+  // The tester request: exactly `POST /api/tester-request` (`testerRequestOpen`); the route validates, caps and answers fixed words.
+  if (testerRequestOpen(pathname, request.method)) return pass(request);
 
   if (pathname === "/api" || pathname.startsWith("/api/")) return new NextResponse(null, { status: 401 });
   const next = safeNextPath(`${pathname}${search}`);

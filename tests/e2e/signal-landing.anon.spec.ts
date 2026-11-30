@@ -1,6 +1,6 @@
 // Risk: signal-landing — the logged-out landing is a fixed dark page (whatever theme a visitor stored), its preview tabs
-// are keyboard-operable, the newsletter form is live (posts JSON to the sign-up route, consent required, honeypot hidden), the only public contact is the
-// owner-approved mailto, the skip link works, and the page neither overflows on a phone nor ignores reduced motion.
+// are keyboard-operable, the newsletter form is live (posts JSON to the sign-up route, consent required, honeypot hidden), the beta contact is the
+// tester request form (the mailto is gone), the skip link works, and the page neither overflows on a phone nor ignores reduced motion.
 // Modelled on portal-landing.anon.spec.ts; role-based locators, state waits only, project `anon` (no session),
 // read-only: nothing is written, so there is nothing to clean up.
 // Not covered here (own tests): the token parity (globals-tokens.test.ts), the CSS scoping (landing-css.test.ts), the
@@ -10,7 +10,6 @@ import type { Page } from "@playwright/test";
 
 const H1 = "Mniej szumu. Więcej konkretów.";
 const DARK_CANVAS = "rgb(12, 13, 19)";
-const BETA_MAILTO = "mailto:hello@ariom.cloud?subject=Chc%C4%99%20przetestowa%C4%87%20AI%20Digest";
 
 async function openLanding(page: Page) {
   await page.goto("/");
@@ -74,7 +73,7 @@ test("signal-landing: the newsletter form is live, needs the consent, hides the 
   await expect(submit).toBeEnabled();
   await expect(page.getByText(/Wkrótce — zapisy/)).toHaveCount(0);
   // The honeypot is off screen and out of the tab order.
-  const honeypot = page.locator('input[name="website"]');
+  const honeypot = page.locator('.newsletter-form input[name="website"]');
   await expect(honeypot).toHaveAttribute("tabindex", "-1");
   const box = await honeypot.boundingBox();
   expect(box === null || box.x < -1000).toBe(true);
@@ -86,7 +85,7 @@ test("signal-landing: the newsletter form is live, needs the consent, hides the 
   await email.fill("ktos@example.com");
   await submit.click(); // the consent is required: the browser stops the submit
   expect(bodies).toEqual([]);
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: /newsletter AI Digest/ }).check();
   await submit.click();
   await expect(page.getByRole("status").filter({ hasText: "Zgłoszenie przyjęte" })).toBeVisible();
   expect(bodies).toHaveLength(1);
@@ -101,7 +100,7 @@ test("signal-landing: a routed 500 from the sign-up shows the kit error line and
   await page.route("**/api/newsletter/subscribe", (route) => route.fulfill({ status: 500, body: "" }));
   await openLanding(page);
   await page.getByLabel("Twój adres e-mail").fill("ktos@example.com");
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: /newsletter AI Digest/ }).check();
   await page.getByRole("button", { name: /Zapisz mnie/ }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Nie udało się wysłać zgłoszenia. Spróbuj ponownie za chwilę." }),
@@ -109,9 +108,13 @@ test("signal-landing: a routed 500 from the sign-up shows the kit error line and
   await expect(page.getByRole("main").getByRole("heading", { level: 1, name: H1 })).toBeVisible();
 });
 
-test("signal-landing: the beta contact is the approved mailto and Zaloguj is the only login link", async ({ page }) => {
+test("signal-landing: the beta block is the tester form, no mailto is left and Zaloguj is the only login link", async ({ page }) => {
   await openLanding(page);
-  await expect(page.getByRole("link", { name: /Napisz w sprawie testów/ })).toHaveAttribute("href", BETA_MAILTO);
+  const beta = page.locator(".beta-contact");
+  await expect(beta.getByRole("heading", { name: "Chcesz przetestować AI Digest?" })).toBeVisible();
+  await expect(beta.getByLabel("Adres do odpowiedzi")).toBeVisible();
+  await expect(beta.getByRole("button", { name: /Wyślij prośbę/ })).toBeEnabled();
+  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
   const login = page.getByRole("link", { name: /zaloguj/i });
   await expect(login).toHaveCount(1);
   await expect(login).toHaveAttribute("href", "/login");

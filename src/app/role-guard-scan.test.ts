@@ -16,6 +16,7 @@ const OPEN_ROUTES = new Set([
   "api/newsletter/subscribe/route.ts",
   "api/newsletter/confirm/route.ts",
   "api/newsletter/unsubscribe/route.ts",
+  "api/tester-request/route.ts",
 ]);
 const READER_PAGES = new Set(["items/page.tsx", "items/[id]/page.tsx"]);
 const OPEN_PAGES = new Set([

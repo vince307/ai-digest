@@ -46,4 +46,36 @@ describe("Newsletter", () => {
   it("keeps the space before the line break that is hidden on narrow screens", () => {
     expect(html).toMatch(/developera\. <br\/>/);
   });
+
+  describe("the tester request form", () => {
+    const beta = html.slice(html.indexOf('class="beta-contact"'));
+    const form = beta.match(/<form[^>]*>/)?.[0] ?? "";
+
+    it("posts to the tester route and never uses GET", () => {
+      expect(form).toContain('method="post"');
+      expect(form).toContain('action="/api/tester-request"');
+    });
+
+    it("requires the address and the consent, with an optional capped note", () => {
+      expect(beta.match(/<input[^>]*name="email"[^>]*>/)?.[0]).toContain("required");
+      expect(beta.match(/<input[^>]*name="consent"[^>]*>/)?.[0]).toContain("required");
+      expect(beta.match(/<textarea[^>]*name="note"[^>]*>/)?.[0]).toContain('maxLength="500"');
+      expect(beta.match(/<textarea[^>]*name="note"[^>]*>/)?.[0]).not.toContain("required");
+    });
+
+    it("hides the honeypot from tab order and assistive tech", () => {
+      expect(beta.match(/<div class="hp"[^>]*>/)?.[0]).toContain('aria-hidden="true"');
+      expect(beta.match(/<input[^>]*name="website"[^>]*>/)?.[0]).toContain('tabindex="-1"');
+    });
+
+    it("renders the submit disabled and a noscript note naming the inbox as text", () => {
+      expect(beta.match(/<button[^>]*type="submit"[^>]*>/)?.[0]).toContain("disabled");
+      expect(beta).toContain("<noscript>");
+      expect(beta).toContain("hello@ariom.cloud");
+    });
+
+    it("leaves no mailto: link on the section", () => {
+      expect(html).not.toContain("mailto:");
+    });
+  });
 });
