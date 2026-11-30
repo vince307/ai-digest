@@ -14,7 +14,7 @@ import type { Db } from "../db/open";
 import { isBusyCode } from "../db/read-only";
 import { normaliseGuestAddress } from "../guests/address";
 import { composeConfirmMail } from "../mail/newsletter-mail";
-import { createTransport, readTransportConfig, smtpCode, type MailTransport } from "../mail/smtp";
+import { createTransport, readTransportConfig, smtpCode, smtpCommand, smtpStage, type MailTransport, type SmtpStage } from "../mail/smtp";
 import { readSessionConfig } from "../portal/config";
 import { describeDbError } from "../portal/log";
 
@@ -39,7 +39,7 @@ export interface NewsletterDeps {
   onReason?: (reason: "no_root" | "no_store") => void;
 }
 
-export type SmtpStage = "mail" | "rcpt" | "data" | "auth" | "conn" | "other";
+export type { SmtpStage };
 export type SendResult = { ok: true } | { ok: false; smtp?: string; rejected?: boolean; stage?: SmtpStage; error?: unknown };
 export interface SignupOutcome {
   answer: "accepted" | "capped" | "unavailable" | "invalid";
@@ -70,22 +70,6 @@ const fileExists = (env: Env) => {
   return path !== null && existsSync(path);
 };
 const writer = (env: Env, deps: NewsletterDeps) => (deps.openWriter ?? openNewsletterWriter)(env);
-
-const commandOf = (e: unknown) => {
-  const c = (e as { command?: unknown } | null)?.command;
-  return typeof c === "string" ? c : undefined;
-};
-function stageOf(e: unknown): SmtpStage {
-  const code = (e as { code?: unknown } | null)?.code;
-  const c = typeof code === "string" ? code : "";
-  const command = commandOf(e) ?? "";
-  if (c === "EAUTH" || command.startsWith("AUTH")) return "auth";
-  if (command === "MAIL FROM") return "mail";
-  if (command === "RCPT TO") return "rcpt";
-  if (command === "DATA") return "data";
-  if (/^(ECONN|ESOCKET|ETIMEDOUT|ETLS|EDNS)/.test(c)) return "conn";
-  return "other";
-}
 
 /**
  * Records one sign-up and returns the answer for the route. Order: address shape, configuration (before any store
@@ -121,8 +105,8 @@ export async function signup(env: Env, input: { address: unknown }, deps: Newsle
       const code = smtpCode(e);
       const smtp = code === undefined ? {} : { smtp: String(code) };
       // Only a recipient refusal is the visitor's problem; a sender, DATA, auth or connection fault is ours (OB-383).
-      if (commandOf(e) === "RCPT TO" && code !== undefined && code >= 550 && code <= 554) return { ok: false, ...smtp, rejected: true };
-      return { ok: false, ...smtp, stage: stageOf(e), error: e };
+      if (smtpCommand(e) === "RCPT TO" && code !== undefined && code >= 550 && code <= 554) return { ok: false, ...smtp, rejected: true };
+      return { ok: false, ...smtp, stage: smtpStage(e), error: e };
     } finally {
       try {
         owned?.close?.();

@@ -70,6 +70,33 @@ describe("windowAllows", () => {
   });
 });
 
+describe("windowAllows tester (S-09)", () => {
+  beforeEach(() => resetPublicFormWindows());
+  const HOUR = 60 * 60_000;
+  it("allows 5 per 60 minutes, refuses the 6th, reopens after the hour", () => {
+    for (let i = 0; i < 5; i++) expect(windowAllows("tester", 1000 + i * 1000)).toBe(true);
+    expect(windowAllows("tester", 20 * 60_000)).toBe(false);
+    expect(windowAllows("tester", 1000 + HOUR - 1)).toBe(false);
+    expect(windowAllows("tester", 1000 + HOUR)).toBe(true);
+  });
+  it("a refused call is not counted and the kind is apart from the newsletter", () => {
+    for (let i = 0; i < 5; i++) windowAllows("tester", 100);
+    for (let i = 0; i < 20; i++) windowAllows("tester", 101);
+    expect(windowAllows("newsletter", 102)).toBe(true);
+    expect(windowAllows("tester", 100 + HOUR)).toBe(true);
+  });
+  it("reset clears the tester window", () => {
+    for (let i = 0; i < 5; i++) windowAllows("tester", 100);
+    resetPublicFormWindows();
+    expect(windowAllows("tester", 101)).toBe(true);
+  });
+  it("a slot from an older shape (hot reload) gets the missing kind", () => {
+    const g = globalThis as unknown as Record<symbol, unknown>;
+    g[Symbol.for("ai-digest.portal.public-form")] = { newsletter: [], newsletter_door: [] };
+    expect(windowAllows("tester", 1)).toBe(true);
+  });
+});
+
 describe("honeypotFilled", () => {
   it.each([["bot.invalid", true], [" x ", true], [1, true], [true, true], [{}, true]])("%j is filled", (v, want) => {
     expect(honeypotFilled(v)).toBe(want);
