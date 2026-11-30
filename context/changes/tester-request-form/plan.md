@@ -533,8 +533,8 @@ about 40 s worst case by the timeouts. No measurable load.
 
 #### Automated
 
-- [ ] 4.1 tester-request.anon.spec.ts green; red first by the deliberate break (to: address instead of TESTER_INBOX), quoted, restored
-- [ ] 4.2 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 3, no flaky and no retry-only pass
+- [x] 4.1 tester-request.anon.spec.ts green; red first by the deliberate break (to: address instead of TESTER_INBOX), quoted, restored — b4f11d4
+- [x] 4.2 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 3, no flaky and no retry-only pass — b4f11d4
 
 #### Manual
 
