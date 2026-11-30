@@ -501,7 +501,7 @@ about 40 s worst case by the timeouts. No measurable load.
 
 #### Manual
 
-- [ ] 1.8 [reviewer] (CI at ship) ci-local ops-check: the shellcheck and installer jobs green — line `ALL PASSED` seen in `scripts/ci-local.sh --log a2257af53c4c98ff50053f86a398a7acc72dc3cd ops-check`, regex `^ALL PASSED$` in the merge sha's ops-check log
+- [x] 1.8 [reviewer] (CI at ship) ci-local ops-check: the shellcheck and installer jobs green — line `ALL PASSED` seen in `scripts/ci-local.sh --log a2257af53c4c98ff50053f86a398a7acc72dc3cd ops-check`, regex `^ALL PASSED$` in the merge sha's ops-check log — CI ci-local@9cf14d8
 
 ### Phase 2: Open route, gate and the landing form
 
@@ -527,7 +527,7 @@ about 40 s worst case by the timeouts. No measurable load.
 
 #### Manual
 
-- [ ] 3.5 [reviewer] (CI at ship) ci-local ops-check: line `PASS: systemd units installed and verified` seen in `scripts/ci-local.sh --log a2257af53c4c98ff50053f86a398a7acc72dc3cd ops-check`, regex `^PASS: systemd units installed and verified$` in the merge sha's ops-check log
+- [x] 3.5 [reviewer] (CI at ship) ci-local ops-check: line `PASS: systemd units installed and verified` seen in `scripts/ci-local.sh --log a2257af53c4c98ff50053f86a398a7acc72dc3cd ops-check`, regex `^PASS: systemd units installed and verified$` in the merge sha's ops-check log — CI ci-local@9cf14d8
 
 ### Phase 4: Browser proof of the tester request
 
@@ -538,7 +538,7 @@ about 40 s worst case by the timeouts. No measurable load.
 
 #### Manual
 
-- [ ] 4.3 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `  137 passed (3.0m)` seen in `scripts/ci-local.sh --log 38f29e7f1c4ba76cbefd760bc68ac3cfbf7a65b4 e2e`, regex `^\s+[0-9]+ passed` in the merge sha's e2e log, expected baseline + 3
+- [x] 4.3 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `  137 passed (3.0m)` seen in `scripts/ci-local.sh --log 38f29e7f1c4ba76cbefd760bc68ac3cfbf7a65b4 e2e`, regex `^\s+[0-9]+ passed` in the merge sha's e2e log, expected baseline + 3 — CI ci-local@9cf14d8
 - [ ] 4.4 [human] Owner accepts DESIGN-GAP 1 and 2 copy in `src/lib/tester-request.ts`: field and note labels, consent sentence, submit label, noscript, sending/sent/invalid/limit/error lines
 - [ ] 4.5 [human] Owner accepts DESIGN-GAP 3: the mail subject „AI Digest — zgłoszenie do testów” and body in `src/core/mail/tester-mail.ts`
 - [ ] 4.6 [human] Owner confirms the cap of 5 accepted tester requests per 60 minutes per process (decision `[human-review]` 2)
