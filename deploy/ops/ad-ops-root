@@ -541,7 +541,7 @@ cmd_runs() {
       /^'"$TS"' ⨯ /{s/^('"$TS"') ⨯ ([A-Za-z][A-Za-z0-9_]{0,40}).*$/\1 ⨯ \2/p;d;}
       /^'"$TS"'docker: Error response from daemon/{s/^('"$TS"').*$/\1docker: Error response from daemon/p;d;}
       /^'"$TS"'docker:/{s/^('"$TS"').*$/\1docker: other/p;d;}
-      /^'"$TS"'(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|chat_fake=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|test_mail=|prompt_image=|usage_db=|plan_db=|guests_db=|editions_db=|guest_admin=|newsletter_signup=|newsletter_confirm=|newsletter_unsubscribe=|newsletter_admin=|newsletter_db=|request_error|client_error|session_check|logout)|run: mode=portal )/{
+      /^'"$TS"'(portal: (start|stopped|health-kill|config|login_link|login_confirm|db=|engine_db=|runs_db=|sources=|source_add|source_remove|manual_request|run_active=|chat_turn=|chat_db=|chat_fake=|share_generate=|share_send=|share_db=|settings_save=|settings_preview=|settings_db=|test_mail=|prompt_image=|usage_db=|plan_db=|guests_db=|editions_db=|guest_admin=|newsletter_signup=|newsletter_confirm=|newsletter_unsubscribe=|newsletter_admin=|newsletter_db=|tester_request=|request_error|client_error|session_check|logout)|run: mode=portal )/{
         /^[^|]* \| [A-Za-z][A-Za-z0-9_]{0,40}( [A-Z][A-Z0-9_]{0,40})?$/!s/ \|.*$//
         p
       }' |
