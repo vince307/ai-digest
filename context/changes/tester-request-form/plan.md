@@ -514,7 +514,7 @@ about 40 s worst case by the timeouts. No measurable load.
 
 #### Manual
 
-- [ ] 2.5 [visual] Landing `.beta-contact` block in states idle, sending, sent, invalid (bad address), limit (429), error (502 or network), and with JavaScript disabled (submit disabled, noscript note); 1280 px and ~400 px; dark (the landing has no theme switch), against `designs/signal/screenshots/landing-desktop.jpg` / `landing-mobile.jpg` and the newsletter form's accepted shots
+- [x] 2.5 [visual] Landing `.beta-contact` block in states idle, sending, sent, invalid (bad address), limit (429), error (502 or network), and with JavaScript disabled (submit disabled, noscript note); 1280 px and ~400 px; dark (the landing has no theme switch), against `designs/signal/screenshots/landing-desktop.jpg` / `landing-mobile.jpg` and the newsletter form's accepted shots — fa29bab (visual gate: reviews/visual-review.md, 17 frames)
 
 ### Phase 3: Ops reader, docs and the seam sweep
 

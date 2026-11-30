@@ -1,54 +1,54 @@
 # Handoff — `tester-request-form` (slice S-09)
 
-Written by the `/10x-impl-review tester-request-form` step of run 2026-11-30-s09: full-plan review APPROVED, `MERGE: CLEAR`; one warning (docs said `uncertain` is not counted in `faults=`) fixed in `4aa43ea`. Next is the visual gate of the landing `.beta-contact` block (row 2.5); the sent/limit/error states must be captured by fulfilling `POST /api/tester-request` on the page, never by a real SMTP host (plan „Known risks”).
+Written by the visual gate step of run 2026-11-30-s09: row 2.5 captured and ticked, `VISUAL: PASS` with one layout defect fixed in `fa29bab` (a leaked `.beta-contact p { grid-column: 2 }` made the tester form two columns at 1280 px). Next is archive, then ship; the `[reviewer]` CI rows must read the merge sha's ci-local logs (e2e 140 passed).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/tester-request-form` (cut from `main` at `a2257af`) |
-| Commits | identity … p4 `b4f11d4`, docs sha commits, fix `4aa43ea`, this docs commit |
+| Commits | identity … p4 `b4f11d4`, impl-review fix `4aa43ea`, `dc31aad` impl review, visual fix `fa29bab`, this docs commit |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `impl_reviewed` |
-| `## Progress` rows remaining | 10: 1.8, 3.5, 4.3 (`[reviewer] (CI at ship)`), 2.5 (`[visual]`), 4.4–4.9 (`[human]`) |
+| `## Progress` rows remaining | 9: 1.8, 3.5, 4.3 (`[reviewer] (CI at ship)`), 4.4–4.9 (`[human]`) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/tester-request-form/reviews/impl-review.md` | full-plan review (phases 1–4), abuse-resistance review, findings F1–F4, `MERGE: CLEAR` |
-| `deploy/README.md`, `AGENTS.md` | F1: `tester_request=failed` and `=uncertain` both count in `faults=` (commit `4aa43ea`) |
-| `context/changes/tester-request-form/follow-ups/review-fixes.md` | #2 added (F3: duplicated door helpers) with `Trigger:` |
-| `context/changes/tester-request-form/change.md` | status `impl_reviewed` |
+| `src/app/landing/landing.css` | fix `fa29bab`: `.beta-contact > div > p` (base and 800 px rule) instead of `.beta-contact p`; `.tester-form p` muted |
+| `context/changes/tester-request-form/reviews/visual-review.md` | visual review, ends with the VISUAL line |
+| `context/changes/tester-request-form/screenshots/*.png`, `screenshots/README.md` | 17 frames (7 states × 1280/400, 2 focus zooms, 1 before-fix frame) and how each was reached |
+| `context/changes/tester-request-form/plan.md` | row 2.5 ticked — `fa29bab` |
 
 ## 3. Verification
 
-| Command | Result (observed in this step) |
+| Command | Result (observed in this step, on `fa29bab`) |
 |---|---|
 | `pnpm lint && pnpm format:check` | OK |
 | `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
-| `node_modules/.bin/vitest run --passWithNoTests` | 246 files / 4905 tests = baseline 243 / 4838 + 3 files / +67 tests |
-| doc-reading Vitest files after F1 (`ad-ops`, `prod-reinstall-local`, `caddy`, `ci-local`) | 4 / 477 passed |
-| `pnpm build` + `scripts/portal-local.sh smoke 3100` | OK / OK (rebuilt clean after the E2E break) |
-| `pnpm exec playwright test` | 140 passed = baseline 137 + 3, no flaky, no retry (lesson „retry-only pass” applied; #143 not needed) |
-| `git diff --name-only a2257af...HEAD -- src/core/db` | empty: no migration |
+| `node_modules/.bin/vitest run --passWithNoTests` | 246 files / 4905 tests = baseline 243 / 4838 + 3 / +67 (unchanged by the fix) |
+| `pnpm build` + `scripts/portal-local.sh smoke 3100` | OK / OK |
+| `pnpm exec playwright test` | 140 passed = baseline 137 + 3, no flaky, no retry |
+| Visual (Chrome, 3101) | before the fix: `.tester-form` `grid-template-columns: 194.5px 177.5px`, status `grid-column: 2/auto`; after: one column, `scrollWidth` = frame width at 1280 and 400 |
 
-Deliberate breaks: tester cap 5→6 in `public-form.ts` `TABLE` → `public-form.test.ts` and `door.test.ts` 429 row red, restored; honeypot read from `fields.web_site` in `handleTesterRequest` → TR-E3 red (`Expected: 2 Received: 3`), restored and rebuilt. Meta-check: both change the rule, not copy; the E2E break is observed through the sink. CI log lines of the `[reviewer]` rows seen: `ALL PASSED`, `PASS: systemd units installed and verified` (ops-check a2257af…), `  137 passed (3.0m)` (e2e 38f29e7…). Ports 3100–3103 free.
+No deliberate break: a CSS selector fix judged by the visual frames (before/after captured); no unit or E2E test can see grid placement (the specs use label/role locators). Ports 3100–3103 free; the Chrome tab closed.
 
 ## 4. Next command
 
-`visual gate`
+`/10x-archive tester-request-form then ship (no hosted db push: none exists)`
 
 ## 5. Open
 
-- `[visual]` 2.5: landing `.beta-contact` block (`src/app/landing/tester-form.tsx` `TesterForm`), states idle/sending/sent/invalid/limit/error/no-JS, 1280 px and ~400 px.
 - `[reviewer] (CI at ship)` 1.8, 3.5, 4.3: the merge sha's ci-local ops-check and e2e logs (e2e must read 140 passed).
-- `[human]` 4.4–4.9: copy (`src/lib/tester-request.ts` `TESTER_COPY`), mail (`src/core/mail/tester-mail.ts` `composeTesterMail`), cap 5/60 min (`public-form.ts` `TABLE`; F4: a failed send also spends a slot), synchronous send, mailto removed, first real production request. None blocks a later slice.
+- `[human]` 4.4–4.9: copy (`src/lib/tester-request.ts` `TESTER_COPY`), mail (`src/core/mail/tester-mail.ts` `composeTesterMail`), cap 5/60 min (`public-form.ts` `TABLE`; a failed send also spends a slot), synchronous send, mailto removed, first real production request. None blocks a later slice. With 4.4 the owner may also judge the 1280 layout: intro centred against the taller form (`landing.css` `.beta-contact` `align-items: center`, kit rule), visual-review observation 1.
+- DESIGN-GAPs unchanged (1, 2, 3 in `change.md`); none added.
 - Follow-ups: `follow-ups/review-fixes.md` #1 (readBoundedBody copies, Trigger S-08), #2 (door helpers, Trigger next edit of either door).
 - Known flaky `team-summary-share.spec.ts:39`, issue #143 (not seen in this run).
 
 ## 6. Autonomous decisions
 
-- Triage in place (contract rule 1): F1 fixed (cheap docs); F2 accepted (the plan's premise was wrong: `newsletter-form.tsx` does not report through `@/lib/client-error` either; the door journals server failures); F3 deferred to follow-up #2 (touches the newsletter door, outside this slice's edits); F4 accepted (planned). Would change: the owner wanting client-side reporting of a network failure on the landing forms.
-- Skill continuation question („Triage now / later / Done”) decided as „Triage now”, done in place.
+- States needing a door answer other than 503 (sent, invalid, limit, error 1280) were reached by a `fetch` stub inside the page, as plan „Known risks” prescribes; error 400 is the real 503 of the door without SMTP. Rejected: pointing the visual server at the E2E SMTP sink (it gives only sent; limit would need five real mails through the sink and invalid needs the door's config). Would change: a test-only door toggle, or the gate requiring every frame from a real door answer.
+- Fixed the leak by scoping the selector (`.beta-contact > div > p`) and keeping the form's lines muted, rather than resetting `grid-column` inside `.tester-form`: the scoped rule says what was meant (the intro paragraph) and keeps the colours unchanged. Would change: the owner moving the intro or form markup.
+- Kept the 1280 vertical centring of the intro (kit rule) instead of top-aligning it: the kit does not show a tall form there, so it is part of the DESIGN-GAP 1 judgement left to the owner.
