@@ -491,13 +491,13 @@ about 40 s worst case by the timeouts. No measurable load.
 
 #### Automated
 
-- [x] 1.1 public-form.test.ts: tester 5 per 60 min, refused not counted, reset clears tester; existing newsletter rows unchanged and green
-- [x] 1.2 smtp.test.ts/operations.test.ts: smtpStage rows; newsletter journal lines byte-identical
-- [x] 1.3 tester-mail.test.ts: subject constant, address and note in text, HTML escaping, no visitor text in the subject
-- [x] 1.4 door.test.ts (tester): every answer and its journal word, order, honeypot, window, 502/uncertain, timeouts, no address or note in any journal line
-- [x] 1.5 Journal seam: ai-digest-run.test.ts, journal-emitters-scan.test.ts, journal-seam.test.ts green with the new rows
-- [x] 1.6 Deliberate breaks (cap 6, address in detail, uncertain as 502, ERE without uncertain) red then restored, meta-check recorded
-- [x] 1.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, shellcheck; E2E skipped; no retry-only pass
+- [x] 1.1 public-form.test.ts: tester 5 per 60 min, refused not counted, reset clears tester; existing newsletter rows unchanged and green — 0699b06
+- [x] 1.2 smtp.test.ts/operations.test.ts: smtpStage rows; newsletter journal lines byte-identical — 0699b06
+- [x] 1.3 tester-mail.test.ts: subject constant, address and note in text, HTML escaping, no visitor text in the subject — 0699b06
+- [x] 1.4 door.test.ts (tester): every answer and its journal word, order, honeypot, window, 502/uncertain, timeouts, no address or note in any journal line — 0699b06
+- [x] 1.5 Journal seam: ai-digest-run.test.ts, journal-emitters-scan.test.ts, journal-seam.test.ts green with the new rows — 0699b06
+- [x] 1.6 Deliberate breaks (cap 6, address in detail, uncertain as 502, ERE without uncertain) red then restored, meta-check recorded — 0699b06
+- [x] 1.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, shellcheck; E2E skipped; no retry-only pass — 0699b06
 
 #### Manual
 

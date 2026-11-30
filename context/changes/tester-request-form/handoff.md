@@ -1,46 +1,41 @@
 # Handoff — `tester-request-form` (slice S-09)
 
-Written by the `/10x-plan-review` step of run 2026-11-30-s09: verdict PROCEED, `change.md` is `plan_reviewed`, no
-product code yet. The next agent must not get wrong: the send is **synchronous** (plan decision 1), the `public-form.ts`
-slot initialiser must fill a missing `tester` kind (review F4, dev hot reload), the note's control characters are
-**refused** with `reason=note` (F3), and the fault ERE moves with the door in phase 1.
+Written by the `/10x-tdd tester-request-form phase 1` step of run 2026-11-30-s09: phase 1 committed (`0699b06`), rows 1.1–1.7 ticked. The next agent must not get wrong: the send is **synchronous**, the `public-form.ts` slot initialiser fills missing kinds (done), note control characters are **refused** (done), and `smtpStage`/`smtpCommand` now live in `src/core/mail/smtp.ts` (newsletter `operations.ts` imports them).
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/tester-request-form`, cut from `main` at `a2257af` |
-| Commits | 4 on the branch (identity, research, plan, this step's `docs(tester-request-form): plan review`) |
+| Branch | `feat/tester-request-form` |
+| Commits | identity, research, plan, plan review, phase 1 `0699b06`, a docs sha commit if present |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 27 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `implementing` is NOT set by this step (left as `plan_reviewed`; orchestrator or next step may flip it) |
+| `## Progress` rows remaining | 20 (phase 1 rows 1.1–1.7 `[x]`, 1.8 `[reviewer]` open) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/tester-request-form/reviews/plan-review.md` | the review: 0 critical, 4 warnings, 3 observations; `VERDICT: PROCEED` |
-| `context/changes/tester-request-form/plan.md` | review fixes F1–F6 (phase 1 §1 slot initialiser, door note rule, phase 2 §1 `gate.ts` Prettier follow-up, phase 2 §2 label constraints, Migration Notes reinstall line, new `## Known risks`); Progress rows unchanged (27) |
-| `context/changes/tester-request-form/change.md` | status `plan_reviewed`; triggered follow-up row `2026-11-17-portal-landing-page` #4 added |
-| `context/changes/tester-request-form/handoff.md` | this file |
+| `src/core/portal/public-form.ts` | per-kind `{ ms, cap }` table, `tester` 60 min / 5, slot initialiser fills missing kinds |
+| `src/core/mail/smtp.ts` | `smtpStage`, `smtpCommand`, `SmtpStage`, `replyTo?` on `MailTransport.sendMail` |
+| `src/core/mail/tester-mail.ts` | `TESTER_INBOX`, `composeTesterMail` (DESIGN-GAP 3 copy) |
+| `src/core/tester/door.ts` | `handleTesterRequest`, `BODY_CAP`, `NOTE_MAX` |
+| `deploy/engine-line-fixtures.ts`, `deploy/systemd/ai-digest-run.sh` | fault ERE gains `tester_request=(failed|uncertain)` |
+| tests | `public-form.test.ts`, `smtp.test.ts`, `tester-mail.test.ts`, `tester/door.test.ts`, seam rows in `journal-seam.test.ts`, `journal-emitters-scan.test.ts` |
 
 ## 3. Verification
 
-| Command | Result |
-|---|---|
-| `git branch --show-current` | `feat/tester-request-form` |
-| `ls -l` of the 22 files the plan modifies | all present |
-| Symbol reads (`public-form.ts` `windowAllows`/`slot`, `operations.ts` `stageOf`/`SmtpStage`, `smtp.ts` `MailTransport`/`isCertainlyUndelivered`/`smtpCode`, `log.ts` `portalLog`, `gate.ts`, `OPEN_ROUTES`, emitters scan `TEMPLATES`, `ad-ops.test.ts` `newsletter_signup`) | match the plan's claims (except F4) |
-| `grep` mailto / `getByRole("checkbox")` / `getByLabel` across `src tests scripts deploy` | mailto only in `newsletter.tsx`, `signal-landing.anon.spec.ts`, AGENTS.md; unfiltered checkbox only in `signal-landing.anon.spec.ts`; substring locators → F2 |
-| `playwright.config.ts` | `retries: 2` on CI, `workers: 1` on CI — tester budget of 5/h holds |
-| `grep 'Trigger:' context/archive/*/follow-ups/review-fixes.md` | one missed fired follow-up (portal-landing-page #4) → F1 |
-| Plan structure | 4 phases with `Driver:`/`Full e2e in phase gate:` lines, all right; 27 criteria ↔ 27 Progress rows |
-| Gate suites | not run: docs-only step (baseline per contract inherited, unverified) |
+- Driver: `tdd` kept; no redirect (implementation absent). Stubs (wrong values) added first to get assertion REDs.
+- RED (assertions): `smtpStage` `expected 'other' to be 'mail'`; `composeTesterMail` `expected '' to be 'AI Digest — zgłoszenie do testów'`; window `windowAllows tester ... expected true to be false`; door `expected 500 to be 202`; seam `portal: tester_request=failed smtp=550 stage=rcpt | Error EENVELOPE: expected false to be true`.
+- GREEN: new files + newsletter suites (187 tests) green; full suite green.
+- Deliberate breaks, each red then restored: cap 6 (window row `expected true to be false`, door 429 row `expected 202 to be 429`); address in `accepted` detail (`expected 'portal: tester_request=accepted to=le…' not to contain 'leak.probe'`); `uncertain` answered 502 (`expected 502 to be 202`); ERE without `uncertain` (emitters scan and seam rows red). Meta-check: the ERE break is caught by the fixture-driven rows, and the wrapper copy is tied to the fixture by `ai-digest-run.test.ts` byte equality (passes in the full run), so a drift of only one copy goes red too.
+- Gate: lint OK, format OK, typecheck OK, Vitest 245 files / 4865 tests = baseline 243 / 4838 + 2 files / + 27 tests, build OK, smoke 3100 OK, shellcheck rc 0. E2E skipped (`Full e2e in phase gate: no`). No retry-only pass.
+- Lint warning (unused eslint-disable) fixed before the commit; lint re-run clean (full Vitest was run before that one-line comment removal).
 
 ## 4. Next command
 
-`/10x-tdd tester-request-form phase 1`
+`/10x-implement tester-request-form phase 2`
 
 ## 5. Open
 
@@ -56,13 +51,7 @@ slot initialiser must fill a missing `tester` kind (review F4, dev hot reload), 
 
 ## 6. Autonomous decisions
 
-1. **Review triage done in place** (no human): F1–F4 fixed in plan.md (obvious, narrow), F5–F6 recorded/fixed, F7
-   accepted as for S-07. Would change: an owner disagreeing with a fix in the review file.
-2. **Note control characters refused, not stripped** (F3): matches `share/rules.ts` refusal of CR/LF/NUL and keeps the
-   visitor's text exactly what was mailed. Rejected: silent stripping. Would change: owner preferring tolerant input.
-3. **Product decisions not overturned**: synchronous send, cap 5/h per process, mailto removed with no fallback,
-   consent + note fields — each beyond FR-026's literal text but consistent with it, each already a `[human]` row
-   (4.4–4.8) and `[human-review]` in plan Autonomous decisions. Would change: an owner answer on those rows.
-4. **Phase shape kept at 4** (drivers tdd/impl/impl/e2e): phase 3 is thin but carries the server-side `ad-ops-root`
-   change and the seam sweep before the `e2e` phase; merging it into phase 2 would grow the largest phase. Would
-   change: phase 2 finishing with ample context to spare in a future run.
+- Skill gates decided in place: commit the planned set only, stop after phase 1, commit message `feat(...)` (production code dominates). Would change: owner wanting `test(...)`.
+- Added `smtpCommand` export beside `smtpStage` (the classifier needs the command; `operations.ts` also uses it for the RCPT rule), a small addition to the plan's contract.
+- Door logs `uncertain` with `smtp=` when a code exists; plan did not forbid it.
+- Earlier decisions of the plan-review step stand (synchronous send, note refusal, cap 5/h, phase shape).
