@@ -992,7 +992,7 @@ html:has(.signal-landing) {
 .signal-landing .beta-contact h3 {
   font-size: 17px;
 }
-.signal-landing .beta-contact p {
+.signal-landing .beta-contact > div > p {
   grid-column: 2;
   font-size: 11px;
   color: var(--text-muted);
@@ -1053,6 +1053,10 @@ html:has(.signal-landing) {
 .signal-landing .tester-form button:disabled {
   cursor: wait;
   opacity: 0.6;
+}
+/* Muted like the newsletter's lines (.newsletter-inner p); the status colours above still win by specificity. */
+.signal-landing .tester-form p {
+  color: var(--text-muted);
 }
 .signal-landing .tester-form .form-status {
   font-size: 10px;
@@ -1244,7 +1248,7 @@ html:has(.signal-landing) {
   .signal-landing .beta-contact .beta {
     width: fit-content;
   }
-  .signal-landing .beta-contact p {
+  .signal-landing .beta-contact > div > p {
     grid-column: auto;
   }
   .signal-landing .beta-contact .button {
