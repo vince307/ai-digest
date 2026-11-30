@@ -50,7 +50,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 | S-06 | two-weekly-editions    | dostawać digest we wtorek i w piątek, z alarmem dla każdego wydania                  | —             | FR-020, FR-014, FR-016, FR-015 | done |
 | S-07 | newsletter-signup      | zapisać się na stronie startowej z potwierdzeniem i wypisać jednym linkiem          | —             | US-03, FR-025, FR-028          | done     |
 | S-08 | newsletter-delivery    | jako subskrybent dostawać oba wydania, osobnym torem po mailu właściciela            | S-06, S-07    | US-03, FR-025                  | proposed |
-| S-09 | tester-request-form    | wysłać ze strony startowej zgłoszenie „chcę testować” na adres właściciela          | S-07          | FR-026, FR-027                 | planning |
+| S-09 | tester-request-form    | wysłać ze strony startowej zgłoszenie „chcę testować” na adres właściciela          | S-07          | FR-026, FR-027                 | done     |
 
 ## Streams
 
@@ -191,7 +191,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** mały etap na mechanizmie S-07; FR-027 (stopka) jest już zrobiony (PR #133) i jest tu tylko po to, by cała strona startowa była w jednym miejscu.
-- **Status:** planning
+- **Status:** done
 
 ## Backlog Handoff
 
@@ -240,3 +240,4 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **S-05: użytkownik rozmawia pod materiałem na całą szerokość, strona podąża za rosnącą odpowiedzią przy dole, transkrypt jest domyślnie zwinięty, a na górze jest skok „Rozmowa”.** — Archived 2026-11-29 → `context/archive/2026-11-29-item-chat-below/`. Lesson: —.
 - **S-06: digest wychodzi sam we wtorek i w piątek o 05:00, każde wydanie zbiera pozycje od poprzedniego, każda pozycja trafia do dokładnie jednego wydania, a alarm „nie wyszło” działa dla każdego wydania.** — Archived 2026-11-29 → `context/archive/2026-11-29-two-weekly-editions/`. Lesson: —.
 - **S-07: odwiedzający zapisuje się na stronie startowej, potwierdza zapis linkiem z maila i wypisuje się jednym linkiem; formularz ma ochronę przed botami i limit; właściciel widzi liczby potwierdzonych i oczekujących i usuwa konkretny adres.** — Archived 2026-11-29 → `context/archive/2026-11-29-newsletter-signup/`. Lesson: —.
+- **S-09: odwiedzający wysyła ze strony startowej zgłoszenie „chcę testować”, które trafia na hello@ariom.cloud w stałym szablonie, z tą samą ochroną co zapis.** — Archived 2026-11-30 → `context/archive/2026-11-30-tester-request-form/`. Lesson: —.

@@ -1,10 +1,10 @@
 ---
 change_id: tester-request-form
 title: Zgłoszenie „chcę testować” ze strony startowej, wysyłane formularzem na adres właściciela
-status: impl_reviewed
+status: archived
 created: 2026-11-30
 updated: 2026-11-30
-archived_at: null
+archived_at: 2026-11-30T21:47:03Z
 ---
 
 ## Notes
