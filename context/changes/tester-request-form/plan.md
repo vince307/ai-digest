@@ -507,10 +507,10 @@ about 40 s worst case by the timeouts. No measurable load.
 
 #### Automated
 
-- [ ] 2.1 gate.test.ts, proxy.test.ts, role-guard-scan.test.ts: the pair open, every neighbour and method closed
-- [ ] 2.2 tester-request.test.ts, newsletter.test.ts, landing-imports.test.ts, landing-css.test.ts, ui-literals.test.ts green
-- [ ] 2.3 Deliberate breaks (prefix match, core import in the leaf, honeypot aria-hidden dropped) red then restored, meta-check recorded
-- [ ] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0, no flaky and no retry-only pass
+- [x] 2.1 gate.test.ts, proxy.test.ts, role-guard-scan.test.ts: the pair open, every neighbour and method closed — 4c5b064
+- [x] 2.2 tester-request.test.ts, newsletter.test.ts, landing-imports.test.ts, landing-css.test.ts, ui-literals.test.ts green — 4c5b064
+- [x] 2.3 Deliberate breaks (prefix match, core import in the leaf, honeypot aria-hidden dropped) red then restored, meta-check recorded — 4c5b064
+- [x] 2.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline + 0, no flaky and no retry-only pass — 4c5b064
 
 #### Manual
 
