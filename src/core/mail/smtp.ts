@@ -83,7 +83,7 @@ export function readMailConfig(
 export interface MailTransport {
   verify(): Promise<unknown>;
   close?(): void;
-  sendMail(message: { from: string; to: string | string[]; subject: string; text: string; html: string }): Promise<unknown>;
+  sendMail(message: { from: string; to: string | string[]; replyTo?: string; subject: string; text: string; html: string }): Promise<unknown>;
 }
 
 /** `logger` and `debug` stay unset on purpose: they would log the AUTH exchange. */
@@ -139,4 +139,25 @@ export function smtpCode(e: unknown): number | undefined {
 export function smtpWord(e: unknown): string {
   const code = smtpCode(e);
   return code === undefined ? "" : ` smtp=${code}`;
+}
+
+export type SmtpStage = "mail" | "rcpt" | "data" | "auth" | "conn" | "other";
+
+/** The `command` nodemailer tags a transport error with (`MAIL FROM`, `RCPT TO`, `DATA`, `AUTH …`), else undefined. */
+export function smtpCommand(e: unknown): string | undefined {
+  const c = (e as { command?: unknown } | null)?.command;
+  return typeof c === "string" ? c : undefined;
+}
+
+/** The SMTP stage a transport error belongs to: the one classifier of the logged-out doors (sign-up, tester request). */
+export function smtpStage(e: unknown): SmtpStage {
+  const code = (e as { code?: unknown } | null)?.code;
+  const c = typeof code === "string" ? code : "";
+  const command = smtpCommand(e) ?? "";
+  if (c === "EAUTH" || command.startsWith("AUTH")) return "auth";
+  if (command === "MAIL FROM") return "mail";
+  if (command === "RCPT TO") return "rcpt";
+  if (command === "DATA") return "data";
+  if (/^(ECONN|ESOCKET|ETIMEDOUT|ETLS|EDNS)/.test(c)) return "conn";
+  return "other";
 }

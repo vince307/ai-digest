@@ -1,9 +1,9 @@
-// The beta contact is the owner-approved public address (decision 2026-11-22), the one exception to „no addresses in
-// the repo”. The newsletter form is the one client leaf (newsletter-form.tsx): a POST to the public sign-up route, the
-// address never in a URL, nothing stored in the browser.
+// The beta contact address is the owner-approved public one (decision 2026-11-22); it appears only as plain text in the
+// tester form's noscript, limit and error lines (src/lib/tester-request.ts), no mailto: link is left. The newsletter and
+// the tester request are two client leaves (newsletter-form.tsx, tester-form.tsx): each a POST to its public route,
+// the address never in a URL, nothing stored in the browser.
 import { NewsletterForm } from "./newsletter-form";
-
-const BETA_HREF = "mailto:hello@ariom.cloud?subject=Chc%C4%99%20przetestowa%C4%87%20AI%20Digest";
+import { TesterForm } from "./tester-form";
 
 export function Newsletter() {
   return (
@@ -29,9 +29,7 @@ export function Newsletter() {
           <h3>Chcesz przetestować AI Digest?</h3>
           <p>Pomóż dopracować narzędzie, z którego sam chcesz korzystać.</p>
         </div>
-        <a className="button secondary" href={BETA_HREF}>
-          Napisz w sprawie testów <span aria-hidden="true">↗</span>
-        </a>
+        <TesterForm />
       </div>
     </section>
   );

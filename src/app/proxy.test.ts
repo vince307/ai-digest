@@ -90,6 +90,28 @@ describe("the owner and the visitor are unchanged", () => {
   });
 });
 
+describe("the tester request (logged out)", () => {
+  beforeEach(() => role.mockReturnValue(null));
+
+  it("POST /api/tester-request passes", () => {
+    const r = call("/api/tester-request", { method: "POST" });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each([
+    ["GET", "/api/tester-request"],
+    ["HEAD", "/api/tester-request"],
+    ["PUT", "/api/tester-request"],
+    ["DELETE", "/api/tester-request"],
+    ["POST", "/api/tester-request/"],
+    ["POST", "/api/tester-request/x"],
+    ["POST", "/api/tester-requests"],
+  ])("%s %s is 401", (method, path) => {
+    expect(call(path, { method }).status).toBe(401);
+  });
+});
+
 describe("the newsletter door (logged out)", () => {
   beforeEach(() => role.mockReturnValue(null));
   const isGated = (r: Response) => r.status === 401 || (r.status === 307 && location(r) === "/login");

@@ -8,11 +8,7 @@ export const LANDING_PATH = "/landing";
 // GET /landing carries no mark and stays gated; a client that sends the header gets the same data-free page.
 export const LANDING_HEADER = "x-ai-digest-landing";
 
-export function landingRewrite(
-  pathname: string,
-  method: string,
-  signedIn: boolean,
-): boolean {
+export function landingRewrite(pathname: string, method: string, signedIn: boolean): boolean {
   return !signedIn && pathname === "/" && (method === "GET" || method === "HEAD");
 }
 
@@ -21,7 +17,11 @@ export function clientErrorOpen(pathname: string, method: string): boolean {
   return pathname === "/api/client-error" && method === "POST";
 }
 
-const NEWSLETTER_ROUTES = new Set(["/api/newsletter/subscribe", "/api/newsletter/confirm", "/api/newsletter/unsubscribe"]);
+const NEWSLETTER_ROUTES = new Set([
+  "/api/newsletter/subscribe",
+  "/api/newsletter/confirm",
+  "/api/newsletter/unsubscribe",
+]);
 const NEWSLETTER_PAGES = new Set(["/newsletter/confirm", "/newsletter/unsubscribe"]);
 
 /**
@@ -35,6 +35,11 @@ export function newsletterOpen(pathname: string, method: string): boolean {
   return false;
 }
 
+/** The tester request a logged-out visitor may send: `POST` of exactly this path, every other method and neighbour keeps the gate. */
+export function testerRequestOpen(pathname: string, method: string): boolean {
+  return pathname === "/api/tester-request" && method === "POST";
+}
+
 /** The two mailed-link pages: the proxy gives them `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`. */
 export function newsletterPage(pathname: string): boolean {
   return NEWSLETTER_PAGES.has(pathname);
@@ -43,6 +48,8 @@ export function newsletterPage(pathname: string): boolean {
 /** Owner-only paths: a signed-in guest asking for one is sent to the item list. */
 export function guestRedirect(pathname: string): string | null {
   const owner =
-    pathname === "/" || /^\/(?:sources|settings|guests)(?:\/|$)/.test(pathname) || /^\/items\/[^/]+\/share(?:\/|$)/.test(pathname);
+    pathname === "/" ||
+    /^\/(?:sources|settings|guests)(?:\/|$)/.test(pathname) ||
+    /^\/items\/[^/]+\/share(?:\/|$)/.test(pathname);
   return owner ? "/items" : null;
 }

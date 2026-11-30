@@ -1,4 +1,4 @@
-// The shared guard of every logged-out form (newsletter sign-up now, S-09 later): a bounded body reader, the Origin
+// The shared guard of every logged-out form (newsletter sign-up, tester request): a bounded body reader, the Origin
 // rule, a per-process window and the honeypot test. Fixed words only; nothing here sees or logs an address.
 
 /** The body up to `capBytes`, or null past it. Counted while streaming, so a chunked or lying body is cancelled at the cap. */
@@ -40,22 +40,29 @@ export function originAllowed(header: string | null, publicUrl: string, opts: { 
   return header === own;
 }
 
-export type WindowKind = "newsletter" | "newsletter_door";
-const WINDOW_MS = 10 * 60_000;
-const CAPS: Record<WindowKind, number> = { newsletter: 10, newsletter_door: 60 };
+export type WindowKind = "newsletter" | "newsletter_door" | "tester";
+const MIN = 60_000;
+const TABLE: Record<WindowKind, { ms: number; cap: number }> = {
+  newsletter: { ms: 10 * MIN, cap: 10 },
+  newsletter_door: { ms: 10 * MIN, cap: 60 },
+  tester: { ms: 60 * MIN, cap: 5 },
+};
 
 // One slot per process: route handlers are separate module graphs of one process (pattern of `portal/log.ts`).
 const SLOT = Symbol.for("ai-digest.portal.public-form");
 function slot(): Record<WindowKind, number[]> {
   const g = globalThis as unknown as Record<symbol, Record<WindowKind, number[]> | undefined>;
-  return (g[SLOT] ??= { newsletter: [], newsletter_door: [] });
+  const s = (g[SLOT] ??= { newsletter: [], newsletter_door: [], tester: [] });
+  // A slot that survived a dev hot reload may lack a kind added later.
+  for (const kind of Object.keys(TABLE) as WindowKind[]) s[kind] ??= [];
+  return s;
 }
 
-/** True and counted when the kind still has room in its 10-minute window; a refused call is not counted. */
+/** True and counted when the kind still has room in its window (newsletter 10 min, tester 60 min); a refused call is not counted. */
 export function windowAllows(kind: WindowKind, now: number): boolean {
   const hits = slot()[kind];
-  while (hits.length > 0 && now - hits[0]! >= WINDOW_MS) hits.shift();
-  if (hits.length >= CAPS[kind]) return false;
+  while (hits.length > 0 && now - hits[0]! >= TABLE[kind].ms) hits.shift();
+  if (hits.length >= TABLE[kind].cap) return false;
   hits.push(now);
   return true;
 }
@@ -65,6 +72,7 @@ export function resetPublicFormWindows(): void {
   const s = slot();
   s.newsletter.length = 0;
   s.newsletter_door.length = 0;
+  s.tester.length = 0;
 }
 
 /** A bot fills the hidden field: anything but absent, null or blank text. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCertainlyUndelivered, readMailConfig, readTransportConfig, redactor, type MailConfig } from "./smtp";
+import { isCertainlyUndelivered, smtpStage, readMailConfig, readTransportConfig, redactor, type MailConfig } from "./smtp";
 
 const VALID = {
   SMTP_HOST: "smtp.example.test",
@@ -186,5 +186,19 @@ describe("readTransportConfig", () => {
     const c = readTransportConfig({ ...TRANSPORT, SMTP_PORT: "465" });
     expect(c.ok && [c.config.secure, c.config.requireTLS]).toEqual([true, false]);
     expect(readTransportConfig({ ...TRANSPORT, SMTP_PORT: "x" })).toEqual({ ok: false, problems: ["SMTP_PORT"] });
+  });
+});
+
+describe("smtpStage", () => {
+  const e = (code: string | undefined, command?: string) => Object.assign(new Error("x"), { code, command });
+  it("names the SMTP stage of a transport error", () => {
+    expect(smtpStage(e("EENVELOPE", "MAIL FROM"))).toBe("mail");
+    expect(smtpStage(e("EENVELOPE", "RCPT TO"))).toBe("rcpt");
+    expect(smtpStage(e("EMESSAGE", "DATA"))).toBe("data");
+    expect(smtpStage(e("EAUTH", "AUTH PLAIN"))).toBe("auth");
+    expect(smtpStage(e("ECONNECTION"))).toBe("conn");
+    expect(smtpStage(e("ETIMEDOUT"))).toBe("conn");
+    expect(smtpStage(new Error("odd"))).toBe("other");
+    expect(smtpStage("not an error")).toBe("other");
   });
 });

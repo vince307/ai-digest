@@ -16,7 +16,14 @@ import { describe, expect, it } from "vitest";
 
 const SRC = resolve("src");
 const LANDING = join(SRC, "app", "landing");
-const ALLOWED = new Set(["next/link", "next", "react", "@/lib/client-error", "@/lib/newsletter-signup"]);
+const ALLOWED = new Set([
+  "next/link",
+  "next",
+  "react",
+  "@/lib/client-error",
+  "@/lib/newsletter-signup",
+  "@/lib/tester-request",
+]);
 
 function landingFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

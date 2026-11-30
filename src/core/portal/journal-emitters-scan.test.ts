@@ -27,6 +27,8 @@ const STATE_WORDS: Record<string, string> = {
 const TEMPLATES: { file: string; needle: string; line: string; counted: boolean; why?: string }[] = [
   { file: "core/newsletter/door.ts", needle: "newsletter_${kind}=${word}", line: "portal: newsletter_confirm=failed", counted: true },
   { file: "core/newsletter/door.ts", needle: "newsletter_signup=${word}", line: "portal: newsletter_signup=failed reason=store", counted: true },
+  { file: "core/tester/door.ts", needle: "tester_request=${word}", line: "portal: tester_request=failed smtp=550 stage=rcpt", counted: true },
+  { file: "core/tester/door.ts", needle: "tester_request=${word}", line: "portal: tester_request=uncertain stage=conn", counted: true },
   { file: "app/settings/settings-props.ts", needle: "newsletter_db=${c.state}", line: "portal: newsletter_db=unavailable", counted: true },
   { file: "app/settings/actions.ts", needle: "newsletter_admin=remove", line: "portal: newsletter_admin=remove result=failed", counted: true },
   { file: "app/guests/actions.ts", needle: "guest_admin=${op}", line: "portal: guest_admin=invite result=failed smtp=421", counted: true },

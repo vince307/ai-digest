@@ -685,6 +685,12 @@ systemctl enable --now ai-digest-portal.service
 - Awaryjnie bez portalu: `docker run --rm --env-file /opt/ai-digest/portal.env -v /opt/ai-digest/root:/srv/ai-digest "ghcr.io/vince307/ai-digest:$SHA" newsletter counts | remove <adres> | prune` (jak `guests` wyżej). Drukuje liczby i stałe słowa, nigdy adres; brak pliku to `store=absent`.
 - Odwołanie obrazu: poprzedni obraz nie zna `newsletter.db` i go nie otwiera; strony i trasy zapisu znikają razem z obrazem, plik zostaje.
 
+### Prośba o dostęp do testów (tester-request-form)
+
+- Publiczne drzwi: drugi formularz na wizytówce `/` (blok beta, `tester-form.tsx`) wysyła JSON na `POST /api/tester-request` (jedna dokładna para w `testerRequestOpen` w `src/core/portal/gate.ts`; każdy sąsiad i inna metoda zostają za bramką). Drzwi `src/core/tester/door.ts` wysyłają synchronicznie jeden mail do stałej skrzynki właściciela (`TESTER_INBOX` w `src/core/mail/tester-mail.ts`, nie konfiguracja) z `Reply-To` nadawcy przez ten sam transport SMTP co `send`; adres i notatka nie trafiają do żadnej linii dziennika.
+- Limit: 5 przyjętych próśb na 60 minut na proces (`windowAllows("tester", …)` w `src/core/portal/public-form.ts`; odmowa nie liczy się do okna), notatka do `NOTE_MAX` znaków.
+- Linie `portal:` (stałe słowa): `tester_request=<accepted|refused|capped|failed|uncertain|unavailable>[ reason=<bad_type|too_large|bad_body|config|origin|bot|consent|invalid|note|window>][ smtp=<kod>][ stage=<mail|rcpt|data|auth|conn|other> | Nazwa KOD]` (`failed` = pewna porażka, odpowiedź 502; `uncertain` = zgubiona odpowiedź serwera, odpowiedź 202). Do dziennego licznika `faults=` wchodzą `tester_request=failed` i `tester_request=uncertain` (nie `refused`, `capped`, `unavailable`; wiersze szwu w `src/core/portal/journal-seam.test.ts`). `ssh ad-ops runs` pokazuje to słowo po reinstalacji `deploy/` (`ad-ops-root`).
+
 ### Uwagi i odwołanie
 
 - Wyłączony portal przechodzi `scripts/prod-verify.sh` z notą na stderr; włączony, ale niezdrowy po deployu, kończy verify kodem 1 i ship wycofuje także silnik do `prev_sha` (silnik biegnie z harmonogramu niezależnie; `systemctl disable --now ai-digest-portal.service` rozdziela te dwie rzeczy).

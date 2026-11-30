@@ -992,7 +992,7 @@ html:has(.signal-landing) {
 .signal-landing .beta-contact h3 {
   font-size: 17px;
 }
-.signal-landing .beta-contact p {
+.signal-landing .beta-contact > div > p {
   grid-column: 2;
   font-size: 11px;
   color: var(--text-muted);
@@ -1003,6 +1003,70 @@ html:has(.signal-landing) {
 }
 .signal-landing .beta-contact .button {
   font-size: 11px;
+}
+.signal-landing .tester-form {
+  display: grid;
+  gap: 8px;
+  flex: 0 1 380px;
+  width: 100%;
+  max-width: 380px;
+}
+.signal-landing .tester-form label:not(.consent) {
+  font-size: 11px;
+}
+.signal-landing .tester-form input:not([type="checkbox"]),
+.signal-landing .tester-form textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--landing-line-strong);
+  border-radius: 8px;
+  background: var(--landing-tint-input);
+  color: var(--text);
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 12px;
+}
+.signal-landing .tester-form input:not([type="checkbox"]) {
+  min-height: 46px;
+}
+.signal-landing .tester-form textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+.signal-landing .tester-form input::placeholder {
+  color: var(--landing-text-faint);
+}
+.signal-landing .tester-form .hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.signal-landing .tester-form .consent {
+  margin-top: 4px;
+}
+.signal-landing .tester-form .button {
+  justify-content: center;
+  gap: 16px;
+}
+.signal-landing .tester-form button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+/* Muted like the newsletter's lines (.newsletter-inner p); the status colours above still win by specificity. */
+.signal-landing .tester-form p {
+  color: var(--text-muted);
+}
+.signal-landing .tester-form .form-status {
+  font-size: 10px;
+  line-height: 1.5;
+  min-height: 30px;
+  margin-top: 4px;
+}
+.signal-landing .tester-form .form-note {
+  font-size: 10px;
+  margin-top: 4px;
 }
 .signal-landing footer {
   display: flex;
@@ -1184,7 +1248,7 @@ html:has(.signal-landing) {
   .signal-landing .beta-contact .beta {
     width: fit-content;
   }
-  .signal-landing .beta-contact p {
+  .signal-landing .beta-contact > div > p {
     grid-column: auto;
   }
   .signal-landing .beta-contact .button {

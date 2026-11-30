@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite, newsletterOpen, newsletterPage } from "./gate";
+import { LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite, newsletterOpen, newsletterPage, testerRequestOpen } from "./gate";
 
 describe("landingRewrite", () => {
   it("names the internal landing path", () => {
@@ -121,5 +121,22 @@ describe("newsletterPage", () => {
 describe("guestRedirect and the newsletter pages", () => {
   it.each(["/newsletter/confirm", "/newsletter/unsubscribe"])("leaves %s to the page", (p) => {
     expect(guestRedirect(p)).toBeNull();
+  });
+});
+
+describe("testerRequestOpen", () => {
+  it("opens exactly POST /api/tester-request", () => {
+    expect(testerRequestOpen("/api/tester-request", "POST")).toBe(true);
+  });
+
+  it.each(["GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "post", ""])("keeps the gate for %s", (m) => {
+    expect(testerRequestOpen("/api/tester-request", m)).toBe(false);
+  });
+
+  it.each([
+    "/api/tester-request/", "/api/tester-request/x", "/api/tester-requests", "/api/tester-requestx", "/api/Tester-Request",
+    "/api/tester", "/api", "/tester-request", "/x/api/tester-request", "/api/tester-request?x", "/api//tester-request",
+  ])("keeps the gate for the neighbour %s in every method", (p) => {
+    for (const m of ["GET", "HEAD", "POST", "PUT"]) expect(testerRequestOpen(p, m)).toBe(false);
   });
 });

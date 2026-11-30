@@ -973,6 +973,29 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("example.org");
     });
 
+    it("keeps the tester_request word, cuts its free text and never prints an address", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: tester_request=accepted"',
+          '  echo "portal: tester_request=failed smtp=550 stage=rcpt | Error EENVELOPE"',
+          '  echo "portal: tester_request=uncertain stage=conn | Error: ala@example.org prompt"',
+          '  echo "portal: tester_other=1"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => /^portal: /.test(l));
+      expect(lines).toEqual([
+        "portal: tester_request=accepted",
+        "portal: tester_request=failed smtp=550 stage=rcpt | Error EENVELOPE",
+        "portal: tester_request=uncertain stage=conn",
+      ]);
+      expect(r.out).not.toContain("example.org");
+    });
+
     it("reduces a docker: line to a fixed head and a ⨯ line to the error name, never a message or path", () => {
       stub(
         "journalctl",
