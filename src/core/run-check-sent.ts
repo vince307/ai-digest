@@ -65,7 +65,7 @@ export async function runCheckSent(deps: RunCheckSentDeps, args: string[]): Prom
           return 1;
         case "sent": {
           // A lost editions.db after a Tuesday edition: the week row says sent, the Tuesday file says there were two.
-          const orphaned = orphanedEditions(week, weekEds, digestFiles(deps.root));
+          const orphaned = orphanedEditions(week, weekEds, digestFiles(deps.root), state.at);
           deps.out(`check: week=${week} sent at ${state.at}${orphaned > 0 ? ` by=week orphaned=${orphaned}` : ""}`);
           return orphaned > 0 ? 1 : 0;
         }

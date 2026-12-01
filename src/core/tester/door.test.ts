@@ -70,7 +70,7 @@ describe("POST tester-request", () => {
     ["body size", () => json("x".repeat(4097)), 413, "too_large"],
     ["body shape", () => json("not json"), 400, "bad_body"],
     ["missing email", () => json({ consent: true }), 400, "bad_body"],
-    ["origin", () => json(ok(), { origin: "https://evil.invalid" }), 403, "origin"],
+    ["origin", () => json(ok(), { origin: "https://evil.invalid" }), 403, "origin cause=mismatch"],
     ["consent", () => json(ok({ consent: false })), 400, "consent"],
     ["address", () => json(ok({ email: "not an address" })), 400, "invalid"],
     ["note length", () => json(ok({ note: "x".repeat(501) })), 400, "note"],
@@ -82,6 +82,26 @@ describe("POST tester-request", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(sendMail).not.toHaveBeenCalled();
     expect(words()).toEqual([`portal: tester_request=refused reason=${reason}`]);
+  });
+
+  it.each([
+    ["a foreign origin", { origin: "https://evil.invalid" }, "mismatch"],
+    ["the literal null", { origin: "null" }, "null"],
+  ])("names the origin cause for %s and never logs the header value", async (_n, headers, cause) => {
+    const res = await call(ok(), headers);
+    expect(res.status).toBe(403);
+    expect(words()).toEqual([`portal: tester_request=refused reason=origin cause=${cause}`]);
+    expect(logged.join("\n")).not.toContain("evil.invalid");
+  });
+
+  it("names cause=absent when the Origin header is missing", async () => {
+    const bare = new Request("http://127.0.0.1:3100/api/tester-request", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(ok()),
+    });
+    expect((await handleTesterRequest(bare, deps())).status).toBe(403);
+    expect(words()).toEqual(["portal: tester_request=refused reason=origin cause=absent"]);
   });
 
   it("accepts a note of 500 characters and normalises line breaks", async () => {

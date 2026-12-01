@@ -83,7 +83,7 @@ export function runBuildDigest(deps: RunBuildDigestDeps, args: string[]): number
       if (state === "sent" || state === "uncertain") {
         const startedAt = own?.sendStartedAt ?? weekRow?.sendStartedAt ?? "-";
         // A lost editions.db after a Tuesday edition: the week row alone says sent, the Tuesday file says otherwise.
-        const orphaned = state === "sent" ? orphanedEditions(week.label, weekEds, digestFiles(deps.root)) : 0;
+        const orphaned = state === "sent" ? orphanedEditions(week.label, weekEds, digestFiles(deps.root), weekRow?.sentAt ?? null) : 0;
         return {
           closed: true as const,
           orphaned,

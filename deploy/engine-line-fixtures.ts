@@ -98,8 +98,10 @@ export const PORTAL_ERROR_EREs = {
   requestAnon: "^portal: request_error .*caller=anon( |$)",
   fault:
     "^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=(error|unavailable)|newsletter_signup=failed|tester_request=(failed|uncertain)|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io|newsletter_admin=remove result=failed|guest_admin=[a-z]+ result=failed|source_(add|remove) result=failed|login_link send failed)( |$)",
-  // a failed unsubscribe (a visitor's right of removal not honoured): its own count and threshold, on top of `fault` (OB-345)
-  doorFailed: "^portal: newsletter_unsubscribe=failed( |$)",
+  // a lost visitor request (a failed or busy unsubscribe, a failed or uncertain tester request): its own count and threshold, on top of `fault` (OB-345, OB-407)
+  doorFailed: "^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain))( |$)",
+  // a present Origin that is not the portal's own, on the two required doors (OB-408): the configuration case
+  originMismatch: "^portal: (newsletter_signup|tester_request)=refused reason=origin cause=mismatch( |$)",
   refusedOwner: "^portal: client_error=refused .*caller=owner( |$)",
   restart: "^portal: stopped exit=[0-9]+ ",
   oom: "^portal: stopped .*oom=true( |$)",
@@ -118,6 +120,9 @@ export const FRIDAY_OUTCOME_EREs = {
   orphaned: "^(build-digest|send): week=[0-9]{4}-W[0-9]{2}.* by=week orphaned=[1-9]",
 };
 
+/** The check's own orphan line (`run-check-sent.ts`), grepped by the wrapper's `check_alerts` (a wrapper copy, containment test). */
+export const CHECK_ORPHANED_ERE = "^check: week=[0-9]{4}-W[0-9]{2} sent at [^ ]+ by=week orphaned=[1-9]";
+
 /** One line per reason, from the current image (edition tag) and the previous one (no tag; absent for orphaned). */
 export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: string }> = {
   "send-not-built": {
@@ -133,6 +138,7 @@ export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: 
     previous: "send: week=2026-W46 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send 2026-W46",
   },
   "edition-orphaned": {
-    current: "send: week=2026-W47 edition=2026-W47-5 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1",
+    // the real lines of the send and the build (`run-send.ts` refuse, `run-build-digest.ts` closed state)
+    current: "send: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1",
   },
 };

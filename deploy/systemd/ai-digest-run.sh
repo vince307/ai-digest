@@ -473,6 +473,9 @@ step() {
   if [[ "$MODE" == friday || "$MODE" == tuesday ]]; then
     friday_alerts "$name"
   fi
+  if [[ "$MODE" == check ]]; then
+    check_alerts
+  fi
   if [[ "$MODE" == manual ]]; then
     manual_log "$OUT_FILE" "$rc"
   fi
@@ -686,6 +689,17 @@ daily_alerts() {
   esac
 }
 
+# check_alerts: sets CHECK_ORPHANED=yes when the captured `check-sent` output carries the orphan suffix (`sent at <ts> by=week
+# orphaned=<n>`: a week sent on a Tuesday whose editions.db rows are gone, runbook § 7). Called inside `step` for the check
+# mode (the capture file does not outlive it); mode_check and check_previous read the flag right after their step.
+CHECK_ORPHANED=no
+check_alerts() {
+  CHECK_ORPHANED=no
+  if grep -qE '^check: week=[0-9]{4}-W[0-9]{2} sent at [^ ]+ by=week orphaned=[1-9]' "$OUT_FILE"; then
+    CHECK_ORPHANED=yes
+  fi
+}
+
 # friday_alerts <step>: records why the Friday send is worth a look (fixed greps on the captured `send` output, any exit;
 # the Friday record carries the words and mode_friday raises the exit for any of them, so every reason mails). Called
 # inside `step`, because the capture file does not outlive it.
@@ -697,8 +711,8 @@ daily_alerts() {
 #                        list is known to exist (marker `recipients-configured` or `root/data/settings.db`)
 #   digest-skipped       `build-digest:` skipped an item (`skipped=<n>` above 0, the lines `item=<id> skipped …` name it);
 #                        the build exit 1 is unchanged, the reason only names it and the send still runs
-#   edition-orphaned     a build or send line ends `by=week orphaned=<n>` (n above 0): a Tuesday edition file survives and its
-#                        editions.db rows are gone (runbook § 15)
+#   edition-orphaned     a build or send line ends `by=week orphaned=<n>` (n above 0): the week has no editions.db rows and
+#                        was sent on a Monday to Thursday (`sent_at`) or a Tuesday file survives (runbook § 7)
 #   send-not-built       `send` found no built edition (`not built` or `has no edition row`)
 #   send-error           `send` could not start or was cut short by an error (`cannot start the send`, `error:`)
 #   edition-uncertain    an edition's send was started and never confirmed (`uncertain:`; check the inbox)
@@ -812,7 +826,7 @@ write_marker() {
 # owner `kind=thumb` (a mass thumbnail failure: shown, never in a threshold), the caught faults (`faults=`), restarts (a
 # `portal: stopped` exit other than 0/130/143), OOM kills, `starts=` and `dropped=` (informational). Anon `client_error` lines are
 # never counted (public endpoint). Any count at or over its threshold adds the advisory reason `portal-errors`; nothing but integers
-# is printed, in the thirteen fields of the line (`door_failed=` last); every counted class includes the swallowed repeats (portal_count).
+# is printed, in the fourteen fields of the line (`origin_mismatch=` last); every counted class includes the swallowed repeats (portal_count).
 PORTAL_REQUEST_ERRORS_MAX=3
 PORTAL_CLIENT_OWNER_MAX=5
 PORTAL_SKEW_MAX=3
@@ -823,8 +837,10 @@ PORTAL_ANON_ERRORS_MAX=5
 PORTAL_REFUSED_MAX=3
 PORTAL_RESTARTS_MAX=1
 PORTAL_OOM_MAX=1
-# audit-m3-fixes: a failed newsletter unsubscribe is counted on its own (the visitor's removal was not honoured); one is enough.
+# audit-m3-fixes, audit-s09-fixes: a lost visitor request (failed or busy unsubscribe, failed or uncertain tester request) is counted on its own; one is enough.
 PORTAL_DOOR_FAILED_MAX=1
+# A present Origin that is not the portal's own on the two required doors (cause=mismatch): a configuration fault; one is enough.
+PORTAL_ORIGIN_MISMATCH_MAX=1
 # portal_count <ere>: matching lines of $PORTAL_OUT plus the repeats the dedup swallowed: lines without ` repeats=` count one,
 # ` suppressed=<n>` adds n, a flushed ` repeats=<n>` line counts n (no new occurrence).
 portal_count() {
@@ -843,7 +859,7 @@ portal_count() {
   echo "$n"
 }
 portal_errors_line() {
-  local out rc=0 req own skew capped thumb anon faults refused restarts oom starts dropped door_failed v
+  local out rc=0 req own skew capped thumb anon faults refused restarts oom starts dropped door_failed origin_mismatch v
   unit_enabled ai-digest-portal.service
   [[ "$UNIT_EN" == enabled ]] || return 0
   out="$(run timeout 20 journalctl -t ai-digest-portal --since -24h -o cat --no-pager 2>/dev/null)" || rc=$?
@@ -873,10 +889,11 @@ portal_errors_line() {
   while IFS= read -r v; do
     dropped=$((dropped + 10#$v))
   done < <(printf '%s\n' "$out" | grep -E '^portal: client_error=dropped caller=owner dropped=[0-9]+' | grep -oE '^portal: client_error=dropped caller=owner dropped=[0-9]{1,6}( |$)' | sed -E 's/^.*dropped=([0-9]+).*$/\1/')
-  door_failed="$(portal_count '^portal: newsletter_unsubscribe=failed( |$)')"
-  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped door_failed=$door_failed"
+  door_failed="$(portal_count '^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain))( |$)')"
+  origin_mismatch="$(portal_count '^portal: (newsletter_signup|tester_request)=refused reason=origin cause=mismatch( |$)')"
+  echo "run: mode=daily portal_errors=$req client_owner=$own skew=$skew capped=$capped thumb=$thumb faults=$faults anon_errors=$anon refused=$refused restarts=$restarts oom=$oom starts=$starts dropped=$dropped door_failed=$door_failed origin_mismatch=$origin_mismatch"
   if ((req >= PORTAL_REQUEST_ERRORS_MAX || own >= PORTAL_CLIENT_OWNER_MAX || skew >= PORTAL_SKEW_MAX || capped >= PORTAL_CAPPED_MAX ||
-    faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX || door_failed >= PORTAL_DOOR_FAILED_MAX)); then
+    faults >= PORTAL_FAULTS_MAX || anon >= PORTAL_ANON_ERRORS_MAX || refused >= PORTAL_REFUSED_MAX || restarts >= PORTAL_RESTARTS_MAX || oom >= PORTAL_OOM_MAX || door_failed >= PORTAL_DOOR_FAILED_MAX || origin_mismatch >= PORTAL_ORIGIN_MISMATCH_MAX)); then
     add_reason portal-errors
   fi
 }
@@ -1538,9 +1555,13 @@ manual_path_line() {
 # sent, else `missed`).
 check_previous() {
   step check-sent-previous no no 120 check-sent --previous
-  if ((LAST_RC != 0)); then check_fail "check-sent-previous-exit$LAST_RC"; fi
+  if ((LAST_RC != 0)); then
+    if [[ "$CHECK_ORPHANED" == yes ]]; then check_fail edition-orphaned; else check_fail "check-sent-previous-exit$LAST_RC"; fi
+  fi
   if ((LAST_RC == 0)); then
     echo "run: mode=check previous=sent"
+  elif [[ "$CHECK_ORPHANED" == yes ]]; then
+    echo "run: mode=check previous=orphaned"
   elif ((LAST_RC == 1)); then
     echo "run: mode=check missed: started on weekday $1 after the Friday slot; previous week not sent; run build-digest and send by hand"
   fi
@@ -1643,7 +1664,9 @@ mode_check() {
   case "$wd" in
     5 | 6 | 7)
       step check-sent no no 120 check-sent
-      if ((LAST_RC != 0)); then check_fail "check-sent-exit$LAST_RC"; fi
+      if ((LAST_RC != 0)); then
+        if [[ "$CHECK_ORPHANED" == yes ]]; then check_fail edition-orphaned; else check_fail "check-sent-exit$LAST_RC"; fi
+      fi
       ;;
     2 | 3 | 4)
       # With the Tuesday timer enabled the current week's Tuesday edition is the one that must be out; with it off this is

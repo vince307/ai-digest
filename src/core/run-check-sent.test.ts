@@ -218,6 +218,18 @@ describe("check-sent: orphaned week (audit-m3-fixes p6)", () => {
     expect(r.out).toEqual(["check: week=2026-W45 sent at 2026-11-06T07:00:05Z by=week orphaned=1"]);
     expect(r.code).toBe(1);
   });
+  it("a week row sent on a Tuesday with no file and no edition rows is orphaned (restore case)", async () => {
+    seed("2026-W46", { started: "2026-11-10T07:00:00Z", sent: "2026-11-10T07:00:05Z" });
+    const r = await check(FRIDAY);
+    expect(r.out).toEqual(["check: week=2026-W46 sent at 2026-11-10T07:00:05Z by=week orphaned=1"]);
+    expect(r.code).toBe(1);
+  });
+  it("a week row sent on Saturday with no file keeps today's line (exit 0)", async () => {
+    seed("2026-W46", { started: "2026-11-14T07:00:00Z", sent: "2026-11-14T07:00:05Z" });
+    const r = await check(FRIDAY);
+    expect(r.out).toEqual(["check: week=2026-W46 sent at 2026-11-14T07:00:05Z"]);
+    expect(r.code).toBe(0);
+  });
   it("a sent week with only its week file prints today's line and exits 0", async () => {
     seed("2026-W46", { started: "2026-11-13T07:00:00Z", sent: "2026-11-13T07:00:05Z" });
     const r = await check(FRIDAY);

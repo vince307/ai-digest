@@ -148,6 +148,12 @@ describe("POST subscribe", () => {
     });
     expect((await handleSubscribe(bare, deps())).status).toBe(403);
     expect(existsSync(newsletterDbPath(env)!)).toBe(false);
+    expect(logged.filter((l) => l.startsWith("portal: newsletter_signup=refused reason=origin"))).toEqual([
+      "portal: newsletter_signup=refused reason=origin cause=mismatch",
+      "portal: newsletter_signup=refused reason=origin cause=null",
+      "portal: newsletter_signup=refused reason=origin cause=absent",
+    ]);
+    expect(logged.join("\n")).not.toContain("evil.invalid");
   });
 
   it("a filled honeypot answers 202, stores nothing and mails nothing", async () => {

@@ -35,7 +35,12 @@ function seedRoot(week = isoWeek(new Date()).label): void {
   const db = openDatabase(join(root, "data", "ai-digest.db"));
   const store = createDigestStore(db);
   store.saveDigest(week, `digest/${week}.md`, new Date());
-  store.markSent(week, new Date());
+  // A legacy week is sent on Friday to Sunday: a Monday to Thursday sent_at with no edition rows reads as a lost Tuesday
+  // edition (`orphanedEditions`), which this proof about an ordinary restore must not depend on the weekday of the run.
+  const now = new Date();
+  const saturday = new Date(now.getTime() + (5 - ((now.getUTCDay() + 6) % 7)) * 86_400_000);
+  saturday.setUTCHours(12, 0, 0, 0);
+  store.markSent(week, saturday);
   db.close();
 }
 

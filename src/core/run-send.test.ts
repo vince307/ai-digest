@@ -1217,6 +1217,16 @@ describe("editions: orphaned week and by-the-week sent older edition (audit-m3-f
     expect(fake.messages).toHaveLength(0);
   });
 
+  it("a week row sent on a Tuesday with no file and no edition rows is orphaned too (restore case)", async () => {
+    build(W46);
+    markWeekSent("2026-W46", "2026-11-10T07:00:05.000Z");
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.out).toContain("send: week=2026-W46 already sent at 2026-11-10T07:00:05.000Z; nothing sent by=week orphaned=1");
+    expect(r.code).toBe(1);
+    expect(fake.messages).toHaveLength(0);
+  });
+
   it("a legacy sent week with only its week file keeps today's line and exit 0", async () => {
     build(W46);
     markWeekSent("2026-W46", "2026-11-13T07:00:05.000Z");

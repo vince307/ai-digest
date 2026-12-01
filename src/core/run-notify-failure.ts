@@ -58,7 +58,7 @@ const ADVISORY_SENTENCE: Record<string, string> = {
     "summarise użył promptu i modelu z obrazu, bo root/data/settings.db jest nieczytelny albo nowszy niż kod; przyczyna na końcu nagłówka `summarise:` (` | Name CODE`).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "verdict-skew":
-    "Wszystkie streszczenia filmów z ostatnich 7 dni (co najmniej 8) dostały ten sam werdykt — sprawdź prompt i model streszczeń (linia `summarise: … recent_watch=`); osobna reguła gwarantująca jeden wybór jest planowana.",
+    "Wszystkie streszczenia filmów z ostatnich 7 dni (co najmniej 8) dostały ten sam werdykt — sprawdź prompt i model streszczeń (linia `summarise: … recent_watch=`); digest i tak pokazuje jedną pozycję w sekcji „⭐ Wybór automatyczny”.",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "summarise-exhausted":
     "Co najmniej jedna pozycja wyczerpała limit prób streszczenia i trafi do digestu bez streszczenia („nie udało się streścić”); przyczyna w liniach `failed … reason=`.",
@@ -101,9 +101,29 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "edition-uncertain": "Wcześniejsze wydanie ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę, potem `send <wydanie>` ręcznie.",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  // DESIGN-GAP: rewritten by plan review F1 of audit-s09-fixes (replaces the text accepted in H-280…H-292; the owner accepts it in a [human] row).
   "edition-orphaned":
-    "Tydzień ma plik wtorkowego wydania, ale brak jego wierszy w root/data/editions.db (`by=week orphaned=`); magazyn wydań zniknął — sprawdź kopię i runbook § 15.",
+    "Tydzień jest oznaczony jako wysłany we wtorek (albo ma plik wtorkowego wydania), ale w root/data/editions.db nie ma jego wierszy (`by=week orphaned=`): magazyn wydań zniknął, np. po odtworzeniu kopii, i wydanie piątkowe nie zostanie zbudowane — sprawdź skrzynkę i runbook § 7.",
 };
+/** The wrapper's fourteen-field daily line; the clauses below read it, never the journal tail (which may be cut). */
+const PORTAL_ERRORS_LINE_RE = /^run: mode=daily portal_errors=[0-9]/;
+const DOOR_FAILED_RE = / door_failed=([1-9][0-9]*)(?= |$)/;
+const ORIGIN_MISMATCH_RE = / origin_mismatch=([1-9][0-9]*)(?= |$)/;
+// DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+const DOOR_FAILED_CLAUSE =
+  "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`.";
+// DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+const ORIGIN_MISMATCH_CLAUSE =
+  "`origin_mismatch=` powyżej 0: formularz newslettera lub testera odrzucił żądanie z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
+/** Clauses D and O for the `portal-errors` token, from the LAST daily `portal_errors=` line (none for `unknown`, zero or a thirteen-field line). */
+function portalErrorClauses(lines: string[]): string[] {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i]!;
+    if (!PORTAL_ERRORS_LINE_RE.test(l)) continue;
+    return [DOOR_FAILED_RE.test(l) ? DOOR_FAILED_CLAUSE : "", ORIGIN_MISMATCH_RE.test(l) ? ORIGIN_MISMATCH_CLAUSE : ""].filter((c) => c !== "");
+  }
+  return [];
+}
 const ADVISORY_INTRO = "Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.";
 
 /** The check's own end line (`run: mode=check alert=<yes|no>[ reasons=<list>]`), the only source of „Powody:” in the check mail. */
@@ -182,7 +202,10 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
       const tokens = lastTokens(allLines, DAILY_ALERT_LINE_RE);
       if (tokens.length > 0 && tokens.every((t) => (ADVISORY_REASONS as readonly string[]).includes(t))) {
         subject = `AI Digest — ostrzeżenie: ${tokens.join(", ")} (dzienny run wykonany)`;
-        intro = [ADVISORY_INTRO, ...tokens.map((t) => ADVISORY_SENTENCE[t]!)].join(" ");
+        intro = [
+          ADVISORY_INTRO,
+          ...tokens.flatMap((t) => [ADVISORY_SENTENCE[t]!, ...(t === "portal-errors" ? portalErrorClauses(allLines) : [])]),
+        ].join(" ");
       }
     } else if (parsed.unit === "ai-digest-check.service") {
       // „Powody:” accepted by the owner on 2026-11-25 (daily-guardian row 4.8); the INTRO text stays unchanged.

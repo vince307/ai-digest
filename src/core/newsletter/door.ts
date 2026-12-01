@@ -1,7 +1,7 @@
 import { readSessionConfig } from "../portal/config";
 import { isBusyCode } from "../db/read-only";
 import { portalLog } from "../portal/log";
-import { honeypotFilled, originAllowed, readBoundedBody, windowAllows } from "../portal/public-form";
+import { JSON_TYPE, accepted, answer, honeypotFilled, originAllowed, originCause, readBoundedBody, windowAllows } from "../portal/public-form";
 import { normaliseGuestAddress } from "../guests/address";
 import { readTransportConfig, type MailTransport } from "../mail/smtp";
 import {
@@ -34,14 +34,8 @@ export interface DoorDeps {
 }
 
 const BODY_CAP = 1024;
-const NO_STORE = "private, no-store";
-const JSON_TYPE = /^application\/json(\s*;|$)/i;
 const FORM_TYPE = /^application\/x-www-form-urlencoded(\s*;|$)/i;
 
-const answer = (status: number, extra: Record<string, string> = {}) =>
-  new Response(null, { status, headers: { "cache-control": NO_STORE, ...extra } });
-const accepted = () =>
-  new Response("{}", { status: 202, headers: { "cache-control": NO_STORE, "content-type": "application/json" } });
 const see = (location: string) => answer(303, { location });
 
 function signupLog(word: "accepted" | "refused" | "capped" | "failed" | "rejected" | "unavailable", detail?: string, error?: unknown) {
@@ -88,7 +82,7 @@ export async function handleSubscribe(request: Request, deps: DoorDeps = {}): Pr
     return answer(503);
   }
   if (!originAllowed(request.headers.get("origin"), session.config.publicUrl, { required: true })) {
-    signupLog("refused", "reason=origin");
+    signupLog("refused", `reason=origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
     return answer(403);
   }
   if (honeypotFilled(fields.website)) {
