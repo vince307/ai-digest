@@ -550,9 +550,9 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 
 #### Automated
 
-- [ ] 2.1 run-notify-failure.test.ts: clauses D, O, both, none for zeros/unknown/thirteen fields; verdict-skew new ending
-- [ ] 2.2 Deliberate break (first instead of last daily line) red then restored, meta-check recorded
-- [ ] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 2.1 run-notify-failure.test.ts: clauses D, O, both, none for zeros/unknown/thirteen fields; verdict-skew new ending — 3b8a475
+- [x] 2.2 Deliberate break (first instead of last daily line) red then restored, meta-check recorded — 3b8a475
+- [x] 2.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 3b8a475
 
 #### Manual
 
