@@ -711,8 +711,8 @@ check_alerts() {
 #                        list is known to exist (marker `recipients-configured` or `root/data/settings.db`)
 #   digest-skipped       `build-digest:` skipped an item (`skipped=<n>` above 0, the lines `item=<id> skipped …` name it);
 #                        the build exit 1 is unchanged, the reason only names it and the send still runs
-#   edition-orphaned     a build or send line ends `by=week orphaned=<n>` (n above 0): a Tuesday edition file survives and its
-#                        editions.db rows are gone (runbook § 15)
+#   edition-orphaned     a build or send line ends `by=week orphaned=<n>` (n above 0): the week has no editions.db rows and
+#                        was sent on a Monday to Thursday (`sent_at`) or a Tuesday file survives (runbook § 7)
 #   send-not-built       `send` found no built edition (`not built` or `has no edition row`)
 #   send-error           `send` could not start or was cut short by an error (`cannot start the send`, `error:`)
 #   edition-uncertain    an edition's send was started and never confirmed (`uncertain:`; check the inbox)

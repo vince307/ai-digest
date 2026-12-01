@@ -581,8 +581,10 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 
 #### Automated
 
-- [ ] 4.1 Seam-sweep greps recorded in handoff §3
-- [ ] 4.2 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 4.1 Seam-sweep greps recorded in handoff §3
+- [x] 4.2 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [x] 4.2a (orchestrator, seam) `eslint.config.mjs` ignores `playwright-report/**`, `test-results/**`, `playwright/.auth/**`; `pnpm lint` exit 0 with `playwright-report/` present (without the ignore: 133 errors)
+- [x] 4.2b (orchestrator, seam) `friday_alerts` comment for `edition-orphaned` in `deploy/systemd/ai-digest-run.sh` aligned with the `sent_at` rule
 
 #### Manual
 

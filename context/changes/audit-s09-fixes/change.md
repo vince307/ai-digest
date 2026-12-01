@@ -1,7 +1,7 @@
 ---
 change_id: audit-s09-fixes
 title: Poprawki z audytu S-09 — zgubione zgłoszenie testera, rozjazd originu, wydania po odtworzeniu, zdania alarmów
-status: plan_reviewed
+status: implemented
 created: 2026-12-01
 updated: 2026-12-01
 archived_at: null
