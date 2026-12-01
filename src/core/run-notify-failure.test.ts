@@ -506,7 +506,8 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).toContain("Codzienny run się wykonał i stempel last-daily-ok jest świeży; ten alarm jest doradczy.");
     expect(m.text).toContain("Wszystkie streszczenia filmów z ostatnich 7 dni (co najmniej 8) dostały ten sam werdykt");
     expect(m.text).toContain("`summarise: … recent_watch=`");
-    expect(m.text).toContain("osobna reguła gwarantująca jeden wybór jest planowana");
+    expect(m.text).toContain("digest i tak pokazuje jedną pozycję w sekcji „⭐ Wybór automatyczny”.");
+    expect(m.text).not.toContain("planowana");
     expect(m.text).toContain("wyczerpała limit prób streszczenia");
   });
 
@@ -537,6 +538,52 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.subject).toBe("AI Digest — ostrzeżenie: portal-errors (dzienny run wykonany)");
     expect(m.text).toContain("run: mode=daily portal_errors=");
     expect(m.text).toContain("ssh ad-ops runs");
+  });
+
+  describe("portal-errors names the failing door (OB-411)", () => {
+    const FIELDS = (door: string, origin: string) =>
+      `run: mode=daily portal_errors=3 client_owner=0 skew=0 capped=0 thumb=0 faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=1 dropped=0 door_failed=${door} origin_mismatch=${origin}`;
+    const D = "wypis z newslettera nie przeszedł";
+    const O = "porównaj `PORTAL_PUBLIC_URL` w portal.env";
+    const textFor = async (line: string) => {
+      const fake = await fakeServer();
+      await notify(envFor(fake.port), DAILY2, `${line}\n${dailyAlert("portal-errors")}`);
+      return parse(fake.raws[0]!).text;
+    };
+    it("door_failed above 0 adds clause D after the base sentence only", async () => {
+      const t = await textFor(FIELDS("1", "0"));
+      expect(t).toContain("szczegóły: `ssh ad-ops runs`, runbook § 16. `door_failed=` powyżej 0");
+      expect(t).toContain(D);
+      expect(t).toContain("`tester_request=failed|uncertain`");
+      expect(t).not.toContain(O);
+    });
+    it("origin_mismatch above 0 adds clause O only", async () => {
+      const t = await textFor(FIELDS("0", "2"));
+      expect(t).toContain(O);
+      expect(t).toContain("`reason=origin cause=mismatch`");
+      expect(t).not.toContain(D);
+    });
+    it("both add D then O", async () => {
+      const t = await textFor(FIELDS("1", "2"));
+      expect(t.indexOf(D)).toBeGreaterThan(-1);
+      expect(t.indexOf(O)).toBeGreaterThan(t.indexOf(D));
+    });
+    it.each([
+      ["zeros", FIELDS("0", "0")],
+      ["unknown", "run: mode=daily portal_errors=unknown"],
+      ["thirteen fields", "run: mode=daily portal_errors=3 client_owner=0 skew=0 capped=0 thumb=0 faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=1 dropped=0 door_failed=0"],
+    ])("%s adds no clause", async (_n, line) => {
+      const t = await textFor(line);
+      expect(t).toContain("runbook § 16.");
+      expect(t).not.toContain(D);
+      expect(t).not.toContain(O);
+    });
+    it("reads the LAST daily line, not the first", async () => {
+      const t = await textFor(`${FIELDS("0", "0")}\n${FIELDS("1", "0")}`);
+      expect(t).toContain(D);
+      const u = await textFor(`${FIELDS("1", "0")}\n${FIELDS("0", "0")}`);
+      expect(u).not.toContain(D);
+    });
   });
 
   it("stamp-failed is advisory: warning subject and its own sentence", async () => {
