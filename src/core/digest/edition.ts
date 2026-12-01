@@ -1,5 +1,5 @@
 import type { EditionRow } from "../db/editions";
-import { isoWeek } from "./week";
+import { DIGEST_TZ, isoWeek } from "./week";
 
 export type Slot = 2 | 5;
 export const EDITION_LABEL = /^(\d{4}-W\d{2})-([25])$/;
@@ -83,11 +83,23 @@ export function legacyState(weekRow: WeekRowLike | undefined): "not_built" | Edi
   return "fresh";
 }
 
+/** Warsaw ISO weekdays (1 = Monday) on which a week row's `sent_at` can only be a Tuesday-slot send. */
+export const ORPHAN_WEEKDAYS: readonly number[] = [1, 2, 3, 4];
+
+const weekdayFmt = new Intl.DateTimeFormat("en-US", { timeZone: DIGEST_TZ, weekday: "short" });
+const WEEKDAY_NUMBER: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+
 /**
- * A week whose edition rows are gone: no rows, yet the Tuesday edition file `digest/<week>-2.md` exists. A lone `-5.md`
- * is the previous image's week file, the legacy reading, never counted. `files` are names in `digest/`.
+ * A week whose edition rows are gone: no rows, yet either the Tuesday edition file `digest/<week>-2.md` exists or the
+ * week row's `sent_at` (`weekSentAt`) lies in the same Warsaw ISO week on a Monday to Thursday, which only a Tuesday
+ * send explains (a restore keeps `ai-digest.db` but not `editions.db`). A lone `-5.md` is the previous image's week
+ * file, the legacy reading, never counted. `files` are names in `digest/`.
  */
-export function orphanedEditions(week: string, rows: { week: string }[], files: string[]): number {
+export function orphanedEditions(week: string, rows: { week: string }[], files: string[], weekSentAt: string | null = null): number {
   if (rows.some((r) => r.week === week)) return 0;
-  return files.includes(`${week}-2.md`) ? 1 : 0;
+  if (files.includes(`${week}-2.md`)) return 1;
+  if (weekSentAt == null) return 0;
+  const at = new Date(weekSentAt);
+  if (Number.isNaN(at.getTime()) || isoWeek(at).label !== week) return 0;
+  return ORPHAN_WEEKDAYS.includes(WEEKDAY_NUMBER[weekdayFmt.format(at)] ?? 0) ? 1 : 0;
 }

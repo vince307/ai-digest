@@ -167,4 +167,26 @@ describe("orphanedEditions", () => {
     expect(orphanedEditions("2026-W49", [], [])).toBe(0);
     expect(orphanedEditions("2026-W49", [], ["2026-W48-2.md"])).toBe(0);
   });
+  describe("by the week row's sent_at (restore without the file)", () => {
+    const o = (sentAt: string | null) => orphanedEditions("2026-W49", [], [], sentAt);
+    it("counts a Monday to Thursday send of the same week", () => {
+      expect(o("2026-11-30T06:00:00.000Z")).toBe(1); // Monday
+      expect(o("2026-12-01T06:00:00.000Z")).toBe(1); // Tuesday
+      expect(o("2026-12-03T10:00:00.000Z")).toBe(1); // Thursday
+    });
+    it("is 0 for a Friday to Sunday send, null, or another week", () => {
+      expect(o("2026-12-04T06:00:00.000Z")).toBe(0);
+      expect(o("2026-12-06T10:00:00.000Z")).toBe(0);
+      expect(o(null)).toBe(0);
+      expect(o("2026-12-08T06:00:00.000Z")).toBe(0); // next week's Tuesday
+      expect(o("2026-11-26T06:00:00.000Z")).toBe(0); // previous week's Thursday
+    });
+    it("reads the Warsaw day: Thursday 23:30 UTC is already Friday", () => {
+      expect(o("2026-12-03T23:30:00.000Z")).toBe(0);
+      expect(o("2026-11-29T23:30:00.000Z")).toBe(1); // Sunday 23:30 UTC = Monday 00:30 Warsaw
+    });
+    it("is 0 when the week has edition rows", () => {
+      expect(orphanedEditions("2026-W49", [row], [], "2026-12-01T06:00:00.000Z")).toBe(0);
+    });
+  });
 });

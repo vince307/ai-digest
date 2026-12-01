@@ -120,6 +120,9 @@ export const FRIDAY_OUTCOME_EREs = {
   orphaned: "^(build-digest|send): week=[0-9]{4}-W[0-9]{2}.* by=week orphaned=[1-9]",
 };
 
+/** The check's own orphan line (`run-check-sent.ts`), grepped by the wrapper's `check_alerts` (a wrapper copy, containment test). */
+export const CHECK_ORPHANED_ERE = "^check: week=[0-9]{4}-W[0-9]{2} sent at [^ ]+ by=week orphaned=[1-9]";
+
 /** One line per reason, from the current image (edition tag) and the previous one (no tag; absent for orphaned). */
 export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: string }> = {
   "send-not-built": {
@@ -135,6 +138,7 @@ export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: 
     previous: "send: week=2026-W46 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send 2026-W46",
   },
   "edition-orphaned": {
-    current: "send: week=2026-W47 edition=2026-W47-5 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1",
+    // the real lines of the send and the build (`run-send.ts` refuse, `run-build-digest.ts` closed state)
+    current: "send: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1",
   },
 };

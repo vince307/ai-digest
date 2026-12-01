@@ -56,6 +56,7 @@ import {
   SUMMARISE_EXHAUSTED_ERE,
   BUILD_SKIPPED_ERE,
   SETTINGS_HEADERS,
+  CHECK_ORPHANED_ERE,
   FRIDAY_OUTCOME_EREs,
   FRIDAY_OUTCOME_LINES,
 } from "../engine-line-fixtures";
@@ -4042,6 +4043,29 @@ describe("ai-digest-run Phase 4 (daily-guardian): unknown streaks, deploy-unknow
       expect(r.out).toContain("run: mode=check missed:");
       expect(endLine(r)).toBe("run: mode=check alert=yes reasons=check-sent-previous-exit1");
       expect(r.code).toBe(1);
+    });
+
+    describe("a week sent on a Tuesday whose edition rows are gone (OB-389)", () => {
+      const ORPHAN = "check: week=2026-W46 sent at 2026-11-10T07:00:05Z by=week orphaned=1\n";
+      it("Friday to Sunday: edition-orphaned replaces check-sent-exit1", () => {
+        const r = wrap(["check"], env({ STUB_EXIT_check_sent: "1", STUB_OUT_check_sent: ORPHAN }));
+        expect(endLine(r)).toBe("run: mode=check alert=yes reasons=edition-orphaned");
+        expect(r.code).toBe(1);
+      });
+      it("Monday to Thursday: previous=orphaned replaces the missed line and the exit reason", () => {
+        const r = wrap(["check"], env({ STUB_WEEKDAY: "2", STUB_EXIT_check_sent: "1", STUB_OUT_check_sent: ORPHAN }));
+        expect(r.out).toContain("run: mode=check previous=orphaned\n");
+        expect(r.out).not.toContain("run: mode=check missed:");
+        expect(endLine(r)).toBe("run: mode=check alert=yes reasons=edition-orphaned");
+      });
+      it("a plain exit 1 without the orphan suffix keeps today's reason", () => {
+        const r = wrap(["check"], env({ STUB_EXIT_check_sent: "1", STUB_OUT_check_sent: "check: week=2026-W46 built, not sent\n" }));
+        expect(endLine(r)).toBe("run: mode=check alert=yes reasons=check-sent-exit1");
+      });
+      it("the real check line of the engine matches CHECK_ORPHANED_ERE", () => {
+        expect(new RegExp(CHECK_ORPHANED_ERE).test(ORPHAN.trim())).toBe(true);
+        expect(readFileSync(WRAPPER, "utf8")).toContain(CHECK_ORPHANED_ERE);
+      });
     });
 
     it("lock busy: no reasons line", () => {

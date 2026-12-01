@@ -473,6 +473,9 @@ step() {
   if [[ "$MODE" == friday || "$MODE" == tuesday ]]; then
     friday_alerts "$name"
   fi
+  if [[ "$MODE" == check ]]; then
+    check_alerts
+  fi
   if [[ "$MODE" == manual ]]; then
     manual_log "$OUT_FILE" "$rc"
   fi
@@ -684,6 +687,17 @@ daily_alerts() {
       fi
       ;;
   esac
+}
+
+# check_alerts: sets CHECK_ORPHANED=yes when the captured `check-sent` output carries the orphan suffix (`sent at <ts> by=week
+# orphaned=<n>`: a week sent on a Tuesday whose editions.db rows are gone, runbook § 7). Called inside `step` for the check
+# mode (the capture file does not outlive it); mode_check and check_previous read the flag right after their step.
+CHECK_ORPHANED=no
+check_alerts() {
+  CHECK_ORPHANED=no
+  if grep -qE '^check: week=[0-9]{4}-W[0-9]{2} sent at [^ ]+ by=week orphaned=[1-9]' "$OUT_FILE"; then
+    CHECK_ORPHANED=yes
+  fi
 }
 
 # friday_alerts <step>: records why the Friday send is worth a look (fixed greps on the captured `send` output, any exit;
@@ -1541,9 +1555,13 @@ manual_path_line() {
 # sent, else `missed`).
 check_previous() {
   step check-sent-previous no no 120 check-sent --previous
-  if ((LAST_RC != 0)); then check_fail "check-sent-previous-exit$LAST_RC"; fi
+  if ((LAST_RC != 0)); then
+    if [[ "$CHECK_ORPHANED" == yes ]]; then check_fail edition-orphaned; else check_fail "check-sent-previous-exit$LAST_RC"; fi
+  fi
   if ((LAST_RC == 0)); then
     echo "run: mode=check previous=sent"
+  elif [[ "$CHECK_ORPHANED" == yes ]]; then
+    echo "run: mode=check previous=orphaned"
   elif ((LAST_RC == 1)); then
     echo "run: mode=check missed: started on weekday $1 after the Friday slot; previous week not sent; run build-digest and send by hand"
   fi
@@ -1646,7 +1664,9 @@ mode_check() {
   case "$wd" in
     5 | 6 | 7)
       step check-sent no no 120 check-sent
-      if ((LAST_RC != 0)); then check_fail "check-sent-exit$LAST_RC"; fi
+      if ((LAST_RC != 0)); then
+        if [[ "$CHECK_ORPHANED" == yes ]]; then check_fail edition-orphaned; else check_fail "check-sent-exit$LAST_RC"; fi
+      fi
       ;;
     2 | 3 | 4)
       # With the Tuesday timer enabled the current week's Tuesday edition is the one that must be out; with it off this is

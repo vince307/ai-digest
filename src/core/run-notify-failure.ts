@@ -101,8 +101,9 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "edition-uncertain": "Wcześniejsze wydanie ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę, potem `send <wydanie>` ręcznie.",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  // DESIGN-GAP: rewritten by plan review F1 of audit-s09-fixes (replaces the text accepted in H-280…H-292; the owner accepts it in a [human] row).
   "edition-orphaned":
-    "Tydzień ma plik wtorkowego wydania, ale brak jego wierszy w root/data/editions.db (`by=week orphaned=`); magazyn wydań zniknął — sprawdź kopię i runbook § 15.",
+    "Tydzień jest oznaczony jako wysłany we wtorek (albo ma plik wtorkowego wydania), ale w root/data/editions.db nie ma jego wierszy (`by=week orphaned=`): magazyn wydań zniknął, np. po odtworzeniu kopii, i wydanie piątkowe nie zostanie zbudowane — sprawdź skrzynkę i runbook § 7.",
 };
 /** The wrapper's fourteen-field daily line; the clauses below read it, never the journal tail (which may be cut). */
 const PORTAL_ERRORS_LINE_RE = /^run: mode=daily portal_errors=[0-9]/;

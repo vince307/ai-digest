@@ -523,11 +523,21 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     ["send-not-built", "send nie znalazł zbudowanego wydania"],
     ["send-error", "send nie mógł zacząć wysyłki albo przerwał ją błędem"],
     ["edition-uncertain", "Wcześniejsze wydanie ma niepotwierdzoną wysyłkę"],
-    ["edition-orphaned", "Tydzień ma plik wtorkowego wydania, ale brak jego wierszy w root/data/editions.db"],
+    ["edition-orphaned", "Tydzień jest oznaczony jako wysłany we wtorek"],
   ])("%s adds its Friday sentence (DESIGN-GAP)", async (reason, sentence) => {
     const fake = await fakeServer();
     await notify(envFor(fake.port), FRIDAY, `run: mode=friday alert=yes reasons=${reason}\nrun: mode=friday exit=1`);
     expect(parse(fake.raws[0]!).text).toContain(sentence);
+  });
+
+  it("edition-orphaned names the Tuesday send and the restore, and no longer claims a Tuesday file (plan review F1)", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), FRIDAY, "run: mode=friday alert=yes reasons=edition-orphaned\nrun: mode=friday exit=1");
+    const t = parse(fake.raws[0]!).text;
+    expect(t).toContain("w root/data/editions.db nie ma jego wierszy");
+    expect(t).toContain("po odtworzeniu kopii");
+    expect(t).toContain("runbook § 7");
+    expect(t).not.toContain("Tydzień ma plik wtorkowego wydania");
   });
 
   it("portal-errors is advisory: warning subject, its own sentence, no address or host in it", async () => {

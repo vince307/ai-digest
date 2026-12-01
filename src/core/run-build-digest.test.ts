@@ -727,9 +727,32 @@ describe("editions: orphaned week and span (audit-m3-fixes p6)", () => {
     expect(r.code).toBe(1);
   });
 
-  it("a legacy sent week with only the week file keeps today's line and exit 0", () => {
+  it("a week row sent on a Tuesday with no file and no edition rows is orphaned (restore case)", () => {
     ready(1);
     sentWeekRow();
+    const r = build(SAT);
+    expect(r.out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added by=week orphaned=1"]);
+    expect(r.code).toBe(1);
+  });
+
+  it("restored root: an item collected after the Tuesday claim stays unclaimed and the next week's build lists it", () => {
+    ready(1);
+    withDb((db) => {
+      db.prepare("INSERT INTO digests (week, path, created_at, built_at, sent_at, send_started_at) VALUES ('2026-W46','digest/2026-W46.md','2026-11-10T06:00:00Z','2026-11-10T06:00:00Z','2026-11-10T07:00:05Z','2026-11-10T07:00:00Z')").run();
+      db.prepare("INSERT INTO digest_items (item_id, week, section, added_at) VALUES (?, '2026-W46', 'summary', '2026-11-10T06:00:00Z')").run(V(1));
+    });
+    ready(2);
+    expect(build(SAT).code).toBe(1); // orphaned: nothing added
+    expect(count("SELECT count(*) c FROM digest_items WHERE item_id = '" + V(2) + "'")).toBe(0);
+    const r = build(W47);
+    expect(r.code).toBe(0);
+    expect(read("2026-W47-5")).toContain("Film 2");
+    expect(read("2026-W47-5")).not.toContain("Film 1");
+  });
+
+  it("a legacy sent week with only the week file keeps today's line and exit 0", () => {
+    ready(1);
+    withDb((db) => db.prepare("INSERT INTO digests (week, path, created_at, built_at, sent_at, send_started_at) VALUES ('2026-W46','digest/2026-W46.md','2026-11-13T06:00:00Z','2026-11-13T06:00:00Z','2026-11-13T07:00:05Z','2026-11-13T07:00:00Z')").run());
     const r = build(SAT);
     expect(r.out).toEqual(["build-digest: week=2026-W46 edition=2026-W46-5 already sent; nothing added"]);
     expect(r.code).toBe(0);

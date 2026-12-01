@@ -251,7 +251,7 @@ async function sendOne(ctx: SendCtx, target: Target, mode: "auto" | "explicit", 
     if (v.kind !== "row") return undefined;
     if (v.state === "sent") {
       // A week-keyed target with a surviving Tuesday file and no edition rows: editions.db was lost after a Tuesday send.
-      const orphaned = target.edition === undefined ? orphanedEditions(week, editions?.editionsOfWeek(week) ?? [], digestFiles(deps.root)) : 0;
+      const orphaned = target.edition === undefined ? orphanedEditions(week, editions?.editionsOfWeek(week) ?? [], digestFiles(deps.root), v.sentAt) : 0;
       return orphaned > 0
         ? { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent by=week orphaned=${orphaned}`, code: 1 }
         : { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent`, code: 0 };
