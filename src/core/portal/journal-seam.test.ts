@@ -244,12 +244,44 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
   it("state words stay out of `fault`", () => {
     for (const l of STATE) expect(is("fault", l), l).toBe(false);
   });
-  it("`doorFailed` matches only a failed unsubscribe", () => {
-    expect(is("doorFailed", "portal: newsletter_unsubscribe=failed")).toBe(true);
-    expect(is("doorFailed", "portal: newsletter_unsubscribe=failed reason=no_root")).toBe(true);
-    expect(is("doorFailed", "portal: newsletter_unsubscribe=failed suppressed=2")).toBe(true);
-    for (const l of ["portal: newsletter_unsubscribe=busy", "portal: newsletter_unsubscribe=unknown reason=no_store", "portal: newsletter_confirm=failed", "portal: newsletter_unsubscribe=failedx"]) {
+  it("`doorFailed` matches a lost visitor request: a failed or busy unsubscribe, a failed or uncertain tester request", () => {
+    for (const l of [
+      "portal: newsletter_unsubscribe=failed",
+      "portal: newsletter_unsubscribe=failed reason=no_root",
+      "portal: newsletter_unsubscribe=failed suppressed=2",
+      "portal: newsletter_unsubscribe=busy",
+      "portal: tester_request=uncertain",
+      "portal: tester_request=failed smtp=451 stage=data | Error EENVELOPE",
+    ]) {
+      expect(is("doorFailed", l), l).toBe(true);
+    }
+    for (const l of [
+      "portal: newsletter_unsubscribe=unknown reason=no_store",
+      "portal: newsletter_confirm=failed",
+      "portal: newsletter_confirm=busy",
+      "portal: newsletter_unsubscribe=ok",
+      "portal: newsletter_unsubscribe=failedx",
+      "portal: tester_request=capped",
+    ]) {
       expect(is("doorFailed", l), l).toBe(false);
+    }
+  });
+  it("`originMismatch` matches only a present, different Origin on the two required doors", () => {
+    for (const l of [
+      "portal: newsletter_signup=refused reason=origin cause=mismatch",
+      "portal: tester_request=refused reason=origin cause=mismatch",
+      "portal: tester_request=refused reason=origin cause=mismatch suppressed=2",
+    ]) {
+      expect(is("originMismatch", l), l).toBe(true);
+    }
+    for (const l of [
+      "portal: newsletter_signup=refused reason=origin cause=absent",
+      "portal: tester_request=refused reason=origin cause=null",
+      "portal: tester_request=refused reason=origin",
+      "portal: newsletter_unsubscribe=refused reason=origin",
+      "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch",
+    ]) {
+      expect(is("originMismatch", l), l).toBe(false);
     }
   });
   it("owner/anon request_error, owner refusals, dropped, stops and starts match their own ERE", () => {

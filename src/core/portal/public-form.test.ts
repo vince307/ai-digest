@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { honeypotFilled, originAllowed, readBoundedBody, resetPublicFormWindows, windowAllows } from "./public-form";
+import { honeypotFilled, originAllowed, originCause, readBoundedBody, resetPublicFormWindows, windowAllows } from "./public-form";
 
 const URL_ = "https://portal.invalid";
 const req = (body: string, headers: Record<string, string> = {}) =>
@@ -48,6 +48,28 @@ describe("originAllowed", () => {
   });
   it("an unparseable public URL allows nothing", () => {
     expect(originAllowed("https://portal.invalid", "not a url", { required: true })).toBe(false);
+  });
+});
+
+describe("originCause", () => {
+  it("tells an absent and a null header from a present, different origin", () => {
+    expect(originCause(null, URL_)).toBe("absent");
+    expect(originCause("null", URL_)).toBe("null");
+    expect(originCause(URL_, URL_)).toBe("ok");
+    expect(originCause("https://www.portal.invalid", URL_)).toBe("mismatch");
+    expect(originCause("http://portal.invalid", URL_)).toBe("mismatch");
+    expect(originCause("", URL_)).toBe("mismatch");
+  });
+  it("an unparsable public URL answers mismatch for a present header", () => {
+    expect(originCause("https://portal.invalid", "not a url")).toBe("mismatch");
+  });
+  it("originAllowed stays consistent with the cause for both modes", () => {
+    for (const header of [null, "null", URL_, "https://evil.invalid", ""]) {
+      const c = originCause(header, URL_);
+      expect(originAllowed(header, URL_, { required: true })).toBe(c === "ok");
+      expect(originAllowed(header, URL_, { required: false })).toBe(c !== "mismatch");
+    }
+    expect(originAllowed(null, "not a url", { required: false })).toBe(false);
   });
 });
 

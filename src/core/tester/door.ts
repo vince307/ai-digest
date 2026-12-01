@@ -1,6 +1,6 @@
 import { readSessionConfig } from "../portal/config";
 import { portalLog } from "../portal/log";
-import { honeypotFilled, originAllowed, readBoundedBody, windowAllows } from "../portal/public-form";
+import { JSON_TYPE, accepted, answer, honeypotFilled, originAllowed, originCause, readBoundedBody, windowAllows } from "../portal/public-form";
 import { normaliseGuestAddress } from "../guests/address";
 import { createTransport, isCertainlyUndelivered, readTransportConfig, smtpCode, smtpStage, type MailTransport } from "../mail/smtp";
 import { TESTER_INBOX, composeTesterMail } from "../mail/tester-mail";
@@ -19,14 +19,9 @@ export interface TesterDeps {
 
 export const BODY_CAP = 4096;
 export const NOTE_MAX = 500;
-const NO_STORE = "private, no-store";
-const JSON_TYPE = /^application\/json(\s*;|$)/i;
 // C0 controls except TAB and LF (CR is normalised first), and DEL.
 const FORBIDDEN_IN_NOTE = /[\u0000-\u0008\u000B-\u001F\u007F]/;
 
-const answer = (status: number) => new Response(null, { status, headers: { "cache-control": NO_STORE } });
-const accepted = () =>
-  new Response("{}", { status: 202, headers: { "cache-control": NO_STORE, "content-type": "application/json" } });
 
 type Word = "accepted" | "refused" | "capped" | "failed" | "uncertain" | "unavailable";
 function testerLog(word: Word, detail?: string, error?: unknown) {
@@ -73,7 +68,7 @@ export async function handleTesterRequest(request: Request, deps: TesterDeps = {
     return answer(503);
   }
   if (!originAllowed(request.headers.get("origin"), session.config.publicUrl, { required: true })) {
-    testerLog("refused", "reason=origin");
+    testerLog("refused", `reason=origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
     return answer(403);
   }
   if (honeypotFilled(fields.website)) {
