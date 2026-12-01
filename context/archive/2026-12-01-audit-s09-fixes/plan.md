@@ -541,7 +541,7 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 
 #### Manual
 
-- [ ] 1.8 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check`
+- [x] 1.8 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check` — CI ci-local@6620fcb
 - [ ] 1.9 [human] Owner accepts `tester_request=failed|uncertain` and `newsletter_unsubscribe=busy` in `door_failed=` at threshold 1 (decision `[human-review]` 1; H-254 had named `faults=` as the alarm side)
 - [ ] 1.10 [human] Owner accepts the fourteenth daily field `origin_mismatch=` at threshold 1, counting only `cause=mismatch` (decision `[human-review]` 2)
 - [ ] 1.11 [human] Post-ship: the first real daily line in `ssh ad-ops runs` after the reinstall has fourteen fields ending ` door_failed=<n> origin_mismatch=<n>`
@@ -573,7 +573,7 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 
 #### Manual
 
-- [ ] 3.8 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check`
+- [x] 3.8 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check` — CI ci-local@6620fcb
 - [ ] 3.9 [human] (post-ship; retagged from [reviewer] by impl-review: only production can prove it) Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
 - [ ] 3.10 [human] Owner accepts the DESIGN-GAP rewrite of `FRIDAY_SENTENCE["edition-orphaned"]` in `src/core/run-notify-failure.ts` (replaces the text accepted in H-280…H-292)
 
@@ -589,5 +589,5 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 #### Manual
 
 - [x] 4.3 [reviewer] Seam sweep: duplicated helpers, stale comments, stale fixture rows, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new word, field, reason and rule of phases 1–3; follow-ups file written — impl-review 2026-12-01
-- [ ] 4.4 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 gate`, expected baseline + the new files of this change
-- [ ] 4.5 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (2.9m)` seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 e2e`, expected 140 + 0, no flaky (lesson)
+- [x] 4.4 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 gate`, expected baseline + the new files of this change — CI ci-local@6620fcb
+- [x] 4.5 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (2.9m)` seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 e2e`, expected 140 + 0, no flaky (lesson) — CI ci-local@6620fcb
