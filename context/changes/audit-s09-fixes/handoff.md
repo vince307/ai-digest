@@ -8,8 +8,8 @@ Written by the `/10x-impl-review audit-s09-fixes` step: the full plan (phases 1â
 |---|---|
 | Branch | `feat/audit-s09-fixes`, cut from `main` at `350d342` |
 | Commits | `dd20cdd`â€¦`61b9841` (p1 `a98a33c`, p2 `3b8a475`, p3 `2397f57`, p4 `b54c17e` + docs) + this step's docs commit; no fix commit (no CRITICAL/WARNING) |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-12-01-audit-s09-fixes/run-log.md |
+| `change.md` status | `archived` (archive + ship step) |
 | `## Progress` rows remaining | 10: (CI at ship) 1.8, 3.8, 4.4, 4.5; human 1.9, 1.10, 1.11, 2.4, 2.5, 3.9 (retagged post-ship), 3.10 |
 | Working tree | clean after the docs commit |
 
@@ -41,7 +41,7 @@ Written by the `/10x-impl-review audit-s09-fixes` step: the full plan (phases 1â
 
 ## 4. Next command
 
-`/10x-archive audit-s09-fixes` then ship (no visual gate: no rendered UI changed)
+`none â€” shipped` (archived by the ship step; the `(CI at ship)` rows are ticked in the archived plan from the ci-local logs)
 
 ## 5. Open
 
