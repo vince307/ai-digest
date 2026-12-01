@@ -1,56 +1,59 @@
 # Handoff — `audit-s09-fixes` (slice fix:audit-s09-fixes)
 
-Written by the `/10x-implement audit-s09-fixes phase 4` step: the last phase (docs and seam sweep) is committed; all impl phases are done. Next is impl-review; do not mark reviewer/human rows ticked.
+Written by the `/10x-impl-review audit-s09-fixes` step: the full plan (phases 1–4) is reviewed, every suite re-run on the branch head, `MERGE: CLEAR`. Next is archive, then ship; the four `(CI at ship)` rows and the post-ship/owner rows stay open and must not be ticked before their evidence exists.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-s09-fixes`, cut from `main` at `350d342` |
-| Commits | p1 `a98a33c`, p2 `3b8a475`, p3 `2397f57`, p4 (see `git log`, `(p4)`) + docs commits |
+| Commits | `dd20cdd`…`61b9841` (p1 `a98a33c`, p2 `3b8a475`, p3 `2397f57`, p4 `b54c17e` + docs) + this step's docs commit; no fix commit (no CRITICAL/WARNING) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | 4.3-4.5 reviewer; 3.8, 3.9 reviewer, 3.10 human; 2.4, 2.5 human; phase 1 rows 1.8-1.11 |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | 10: (CI at ship) 1.8, 3.8, 4.4, 4.5; human 1.9, 1.10, 1.11, 2.4, 2.5, 3.9 (retagged post-ship), 3.10 |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `AGENTS.md` | observability/tester/editions bullets: fourteen fields, `door_failed=` scope, `origin_mismatch=`, `cause=`, shared door helpers, `sent_at` orphan rule, `check_alerts`, `CHECK_ORPHANED_ERE`, `previous=orphaned` |
-| `deploy/README.md` | § 16 daily line fourteen fields, door_failed/origin_mismatch, mail clauses, reinstall after the deploy; § 7 `CHECK_ORPHANED_ERE` |
-| `deploy/systemd/ai-digest-run.sh` | comment only: `edition-orphaned` rule aligned with `sent_at` (seam b) |
-| `eslint.config.mjs` | global ignores `playwright-report/**`, `test-results/**`, `playwright/.auth/**` (seam a) |
-| `context/changes/audit-s09-fixes/follow-ups/review-fixes.md` | new: #1 readBoundedBody re-armed, #2 and #3 closed, #4 Tuesday-resend false negative |
-| `plan.md` | rows 4.1, 4.2, 4.2a, 4.2b ticked |
+| `context/changes/audit-s09-fixes/reviews/impl-review.md` | the review: APPROVED, 0 critical, 0 warnings, 4 observations, real-run evidence, `MERGE: CLEAR` |
+| `context/changes/audit-s09-fixes/plan.md` | row 4.3 ticked; row 3.9 (and its phase-3 body line) retagged `[human]` post-ship |
+| `context/changes/audit-s09-fixes/change.md` | status `impl_reviewed` |
+| `context/changes/audit-s09-fixes/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| Seam greps | `thirteen`/`13 fields`/`trzynaście pól`/`planowana`: only the test fixtures that deliberately test an old line and the `not.toContain("planowana")` row remain; one `NO_STORE =`/`JSON_TYPE =` definition (`public-form.ts`); `orphanedEditions(` has 3 real callers, all pass `sentAt`; every new word (`origin_mismatch`, `PORTAL_ORIGIN_MISMATCH_MAX`, `cause=<absent\|null\|mismatch>`, `CHECK_ORPHANED_ERE`, `previous=orphaned`, `edition-orphaned`, fourteen, `sent_at`) found in `AGENTS.md` and `deploy/README.md` |
-| `pnpm lint` (with `playwright-report/` present) | exit 0; `pnpm format:check` OK |
-| Break (seam a) | removed the `playwright-report/**` ignore: `pnpm lint` 133 errors (red); restored: exit 0. Meta-check: the red count equals the known 133, so the ignore is what the break removes |
-| `tsc --noEmit` (after typegen) | OK |
-| Vitest full (sandbox off) | 246 files / 4936 tests (baseline 246 / 4905; this phase +0 tests) |
-| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok` |
-| shellcheck (AGENTS.md command), installer container test | clean; `ALL PASSED` |
-| Playwright | skipped (`Full e2e in phase gate: no`) |
+| `pnpm lint && pnpm format:check` | OK (baseline OK) |
+| `pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false` | OK |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off) | 246 files / 4936 tests passed = baseline 246 / 4905 + 0 files / +31 tests |
+| `pnpm build`; `scripts/portal-local.sh smoke 3100` | OK; `portal-local: ok` |
+| `CI=true pnpm exec playwright test` (ports 3102/3103 free first) | 140 passed (2.7m), exit 0, no flaky, no retry = baseline 140 + 0; `portal-boundary.anon.spec.ts:35` passed (did not recur) |
+| Migrations | none under `src/core/db/*migrations*` in `git diff --name-only 350d342...HEAD` |
+| Hook bypass | none (no `.claude/` or settings path in the diff, no `--no-verify`) |
+| Deliberate break | `src/core/digest/edition.ts` `orphanedEditions`: `sent_at` branch disabled → 6 red (`edition.test.ts` Mon–Thu and Warsaw-boundary rows, restore rows of `run-build-digest` ×2, `run-check-sent`, `run-send`); restored, `git diff --quiet`. Meta-check: only the production rule removed, every caller's restore row red → callers pass `sentAt`, the tdd RED `expected +0 to be 1` reproduces |
+| Real door handlers (tsx, scratch root) | lines `tester_request=refused reason=origin cause=absent|null|mismatch` and the same for `newsletter_signup=`, `tester_request=uncertain stage=conn | Error ETIMEDOUT`; statuses 403×3 each, lost reply `202 {}`; no address/note/Origin value in a line |
+| Real `portal_errors_line` (extracted verbatim from the wrapper) on those lines | `run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0 thumb=0 faults=1 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=1 origin_mismatch=2` + `portal-errors`; absent/null only → zeros, no reason; failed read → exactly `run: mode=daily portal_errors=unknown` |
+| Restore simulation (scratch root, real CLI) | after `build-digest --tuesday`, week row sent Tue, `editions.db*` and `-2.md` removed: `check: week=2026-W49 sent at 2026-12-01T05:00:05.000Z by=week orphaned=1` (exit 1), automatic `send` `… already sent at …; nothing sent by=week orphaned=1` (exit 1), `build-digest: week=2026-W49 edition=2026-W49-5 already sent; nothing added by=week orphaned=1` (exit 1); real `check_alerts` → `CHECK_ORPHANED=yes` (plain line → `no`); `friday_alerts` ERE matches the send and build lines |
+| (CI at ship) reference lines | present in `.ci-local/9cf14d8fd0c0b1854ab71e437ae2e24db188dae1/`: ops-check `ALL PASSED`, `PASS: timers not enabled by the installer`; gate `Test Files … 246 passed (246)`; e2e `140 passed (2.9m)` |
 
 ## 4. Next command
 
-`/10x-impl-review audit-s09-fixes`
+`/10x-archive audit-s09-fixes` then ship (no visual gate: no rendered UI changed)
 
 ## 5. Open
 
-- Human checklist: 3.10 owner accepts the `edition-orphaned` sentence rewrite; 2.4, 2.5, 1.8-1.11 as before. Reviewer rows 3.8, 3.9, 4.3, 4.4, 4.5 (CI at ship).
-- Follow-ups: `context/changes/audit-s09-fixes/follow-ups/review-fixes.md` (#1 readBoundedBody, #4 Tuesday-resend false negative).
-- Known flaky E2E: `tests/e2e/team-summary-share.spec.ts:39` (issue #143); run with `CI=true`.
+- Ship rows `[reviewer] (CI at ship)`: 1.8 and 3.8 (ci-local ops-check `^ALL PASSED$`, `^PASS: timers not enabled by the installer$`), 4.4 (gate, expected `Test Files  246 passed (246)`), 4.5 (e2e, expected 140 + 0, no flaky: lesson).
+- Human checklist: 1.9 `door_failed=` widened at threshold 1 (`deploy/engine-line-fixtures.ts` `PORTAL_ERROR_EREs.doorFailed`); 1.10 `origin_mismatch=` field (`PORTAL_ORIGIN_MISMATCH_MAX`); 1.11 post-ship first fourteen-field daily line; 2.4 clauses D/O (`src/core/run-notify-failure.ts` `DOOR_FAILED_CLAUSE`, `ORIGIN_MISMATCH_CLAUSE`); 2.5 `ADVISORY_SENTENCE["verdict-skew"]`; 3.9 post-ship check line without `edition-orphaned`; 3.10 `FRIDAY_SENTENCE["edition-orphaned"]`.
+- Observations F1–F4 (impl-review.md): stacked DESIGN-GAP comment on `FRIDAY_SENTENCE["edition-orphaned"]`, build orphan line as a test literal, optional `weekSentAt` of `orphanedEditions`, double blank line in `src/core/tester/door.ts`; none blocks.
+- Follow-ups: `context/changes/audit-s09-fixes/follow-ups/review-fixes.md` (#1 `readBoundedBody` re-armed, #4 Tuesday-resend false negative).
+- Known flaky E2E: `tests/e2e/team-summary-share.spec.ts:39` (issue #143).
 
 ## 6. Autonomous decisions
 
-- Driver impl; commit message from the plan title in Polish; no between-phase prompt, stopped after the phase.
-- Seam items a and b added as ticked rows 4.2a/4.2b `(orchestrator, seam)`.
-- The README § 7 already carried the `sent_at` rule from phase 3, so only the `CHECK_ORPHANED_ERE` pointer was added there. Would change: nothing.
-- The reinstall note sits in § 16's daily-line paragraph and points to § 15 (`prod-reinstall-local.sh`).
-- `change.md` status set to `implemented` per the epilogue, with reviewer/human rows open.
+- Drift and safety scans done in this session instead of two subagents: the production diff is about 200 lines and was read whole; would change: a larger diff.
+- Observations F1–F4 recorded, not fixed (cosmetic or deliberate; a fix commit would only churn reviewed lines); would change: an owner wish to tidy before merge.
+- Row 3.9 retagged `[human]` post-ship as the step prompt directs (only production shows the next check line); would change: nothing.
+- No visual gate: `src/app`, `src/components`, `src/lib`, `src/proxy.ts`, `tests/e2e` absent from the diff.

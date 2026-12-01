@@ -364,7 +364,7 @@ week.
 #### Manual Verification:
 
 - [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check`
-- [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
+- [human] (post-ship, retagged by impl-review) Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
 - [human] Owner accepts the DESIGN-GAP rewrite of `FRIDAY_SENTENCE["edition-orphaned"]` in `src/core/run-notify-failure.ts` (replaces the text accepted in H-280…H-292)
 
 **Implementation Note**: phase commit only on the local gate.
@@ -574,7 +574,7 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 #### Manual
 
 - [ ] 3.8 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check`
-- [ ] 3.9 [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
+- [ ] 3.9 [human] (post-ship; retagged from [reviewer] by impl-review: only production can prove it) Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
 - [ ] 3.10 [human] Owner accepts the DESIGN-GAP rewrite of `FRIDAY_SENTENCE["edition-orphaned"]` in `src/core/run-notify-failure.ts` (replaces the text accepted in H-280…H-292)
 
 ### Phase 4: Docs and seam sweep
@@ -588,6 +588,6 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 
 #### Manual
 
-- [ ] 4.3 [reviewer] Seam sweep: duplicated helpers, stale comments, stale fixture rows, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new word, field, reason and rule of phases 1–3; follow-ups file written
+- [x] 4.3 [reviewer] Seam sweep: duplicated helpers, stale comments, stale fixture rows, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new word, field, reason and rule of phases 1–3; follow-ups file written — impl-review 2026-12-01
 - [ ] 4.4 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 gate`, expected baseline + the new files of this change
 - [ ] 4.5 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (2.9m)` seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 e2e`, expected 140 + 0, no flaky (lesson)
