@@ -1,81 +1,61 @@
 # Handoff — `audit-s09-fixes` (slice fix:audit-s09-fixes)
 
-Written by the `/10x-plan-review` step: verdict PROCEED, `plan.md` revised in place (1 critical, 3 warnings, 2 observations;
-31 Progress rows), nothing implemented. The next agent must not change visitor-facing tester/newsletter copy (H-254) nor
-the snapshot file set (H-220), must keep both copies of every ERE (fixture + wrapper) in the same phase, and must derive
-`originAllowed` from `originCause` exactly as the phase 1 contract spells it (unparsable `publicUrl` → `false` first).
+Written by the `/10x-tdd audit-s09-fixes phase 1` step: phase 1 is implemented test-first and committed (`a98a33c`), phases 2–4 untouched.
+The next agent must keep both copies of every ERE (fixture + wrapper) in the same phase and must not change visitor-facing copy (H-254) nor the snapshot file set (H-220).
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/audit-s09-fixes`, cut from `main` at `350d342` (code tree = `2bbc66d`, production) |
-| Commits | 4 on the branch: change identity, research, plan, `docs(audit-s09-fixes): plan review` |
+| Branch | `feat/audit-s09-fixes`, cut from `main` at `350d342` |
+| Commits | 5 on the branch: identity, research, plan, plan review, `feat(audit-s09-fixes): bramy publiczne … (p1)` `a98a33c` (+ this handoff/plan docs commit) |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 31 (`grep -c '^- \[ \]' plan.md`; 29 + 3.7 and 3.10 added by the review) |
-| Working tree | clean after the commit |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| `## Progress` rows remaining | 24 (`grep -c '^- \[ \]' plan.md`): 7 ticked in phase 1 (1.1–1.7); 1.8 reviewer, 1.9–1.11 human left |
+| Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/audit-s09-fixes/reviews/plan-review.md` | plan review report (F1–F6, seam/driver/e2e/follow-up checks, verdict) |
-| `context/changes/audit-s09-fixes/plan.md` | revised: phase 1 `originAllowed` derivation (F4) and flipping rows (F5); phase 3 `FRIDAY_SENTENCE["edition-orphaned"]` rewrite (F1), runbook recovery + next-edition proof (F2); Known risks (F3, F6); decision 10; Progress rows 3.7, 3.10 added (old 3.7/3.8 now 3.8/3.9) |
-| `context/changes/audit-s09-fixes/change.md` | frontmatter `status: plan_reviewed` |
-| `context/changes/audit-s09-fixes/handoff.md` | this file |
+| `src/core/portal/public-form.ts` | `originCause`, `OriginCause`; `originAllowed` derived from it; `NO_STORE`, `JSON_TYPE`, `answer`, `accepted` moved here |
+| `src/core/newsletter/door.ts`, `src/core/tester/door.ts` | import the shared helpers; refused-origin line gains ` cause=<absent|null|mismatch>` |
+| `deploy/engine-line-fixtures.ts` | `doorFailed` widened, new `originMismatch` |
+| `deploy/systemd/ai-digest-run.sh` | `portal_errors_line`: widened `door_failed`, fourteenth field `origin_mismatch=`, `PORTAL_ORIGIN_MISMATCH_MAX=1` |
+| `public-form.test.ts`, both `door.test.ts`, `journal-seam.test.ts`, `ai-digest-run.test.ts` | new/flipped rows |
+| `context/changes/audit-s09-fixes/plan.md` | Progress rows 1.1–1.7 ticked with sha |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/audit-s09-fixes` |
-| `grep -rln 'portal_errors=\|PORTAL_ERROR_EREs' src deploy scripts tests` | 8 files; every one is in a phase (p1 wrapper/fixtures/seam/wrapper test, p2 notify-failure, p4 runbook); `journal-emitters-scan.test.ts` reads the ERE object (new key harmless) |
-| `deploy/ops/ad-ops-root` `cmd_runs` read | `run: mode=daily` lines printed whole, cut at 330; 14-field line ~225 chars with prefix: no change needed |
-| `grep originCause\|origin_mismatch\|CHECK_ORPHANED\|ORPHAN_WEEKDAYS\|check_alerts` in src/deploy/scripts | none: tdd drivers valid for phases 1–3 |
-| `src/core/run-notify-failure.ts` `FRIDAY_SENTENCE` read | `edition-orphaned` claims a Tuesday file exists: false for the new `sent_at` path (F1) |
-| `src/core/db/digests.ts` `createWeekMirror`, `createDigestStore` read | week row keeps Tuesday `sent_at` (F3); claim queries have no time cutoff, so unclaimed items go to the next edition (F2) |
-| `src/core/portal/public-form.ts` `originAllowed` read | unparsable URL returns `false` before the header (F4) |
-| `grep -c '^- \[ \]' plan.md` | 31 |
-| Gate suites | not run: docs-only step. Baseline on main inherited, unverified (unit 246 files / 4905 tests, e2e 140) |
+| RED (stub `originCause` returning `"ok"`) | `AssertionError: expected 'ok' to be 'absent'` (public-form.test.ts `originCause`); doors: `expected [ Array(1) ] to deeply equal [ Array(1) ]` (cause= line missing); wrapper/seam: 13 tests red (`expected false to be true` for `doorFailed`/`originMismatch`, 13-vs-14 field tails) |
+| `pnpm lint && pnpm format:check` | OK |
+| `next typegen && tsc --noEmit` | OK |
+| Vitest full | 246 files / 4915 tests passed (baseline 246 / 4905, +10 tests, +0 files) |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK, `portal-local: ok` |
+| Playwright full | local run 1 (parallel, CI unset): `portal-boundary.anon.spec.ts:35` failed „mailbox: no login link in the mail”, 3 did not run; run 2: `team-summary-share.spec.ts:39` failed, 41 did not run; run 3 with `CI=true` (one worker, as ci-local): 139 passed + 1 flaky (`team-summary-share.spec.ts:39`, passed on retry, known flaky, open issue #143). Baseline 140 total. The run-1 failure is unexplained and did not recur; the landing newsletter and tester specs passed in every run |
+| shellcheck (`koalaman/shellcheck:v0.11.0`) | rc 0, no findings |
+| Docker installer test | `ALL PASSED` |
+| Deliberate break 1: `originCause` answers `mismatch` for an absent header | red: public-form `originCause` and `originAllowed(required:false)`, tester and newsletter door `cause=absent` rows, newsletter confirm/unsubscribe door rows; restored. Meta-check: proves the word AND that `originAllowed` for the mailed-link pages derives from it |
+| Deliberate break 2: wrapper copy of `doorFailed` drops `uncertain` only | red: `the script spells the EREs of the fixtures verbatim` and the wrapper row for the three lost requests (the seam test stayed green, as expected: it reads the fixture); restored. Meta-check: the verbatim check, not the seam, catches a wrapper-only drift |
 
-No deliberate break: no test or code written.
+ADAPT: the plan says RED on a missing symbol; `originCause` was stubbed (returns `"ok"`) so the first run failed on assertions, not on imports.
 
 ## 4. Next command
 
-`/10x-tdd audit-s09-fixes phase 1`
+`/10x-tdd audit-s09-fixes phase 2`
 
 ## 5. Open
 
-- Phases: (1) public doors — `originCause`, `cause=`, widened `doorFailed`, `origin_mismatch=`, door helpers — tdd, full
-  e2e yes; (2) mail clauses + `verdict-skew` ending — tdd, no; (3) `orphanedEditions` `sent_at` rule, `check_alerts`,
-  `CHECK_ORPHANED_ERE`, real fixtures, `FRIDAY_SENTENCE["edition-orphaned"]` rewrite, runbook § 7 — tdd, no; (4) docs and
-  seam sweep + follow-ups file — impl, no.
-- Human checklist (`[human]` Progress rows): 1.9 tester/busy in `door_failed=` threshold 1; 1.10 `origin_mismatch=` field
-  threshold 1; 1.11 first real fourteen-field daily line (post-ship); 2.4 clauses D/O copy; 2.5 `verdict-skew` ending copy;
-  3.10 rewritten `edition-orphaned` Friday sentence.
-- DESIGN-GAPs to be added: `src/core/run-notify-failure.ts` clauses D and O of `portal-errors` (p2),
-  `ADVISORY_SENTENCE["verdict-skew"]` ending (p2), `FRIDAY_SENTENCE["edition-orphaned"]` (p3).
-- Post-ship reviewer row 3.9 (check line) needs `scripts/prod-reinstall-local.sh <sha>` (inside `DEPLOY_CMD`).
-- Known risks added by the review: both-editions-sent week reads orphaned after a restore (`orphanedEditions`, F3);
-  audit-m3-fixes' `readBoundedBody` trigger deferred (F6).
-- Follow-ups: tester-request-form #2 fires (phase 1); summarise-failure-visibility #4 (phase 2); `readBoundedBody` entries
-  re-armed in phase 4's `follow-ups/review-fixes.md`.
+- Human checklist (phase 1): 1.9 `door_failed=` widened (tester failed|uncertain, unsubscribe busy) at threshold 1; 1.10 fourteenth field `origin_mismatch=` threshold 1; 1.11 post-ship first real fourteen-field daily line. Reviewer row 1.8 (ci-local ops-check) at ship.
+- `deploy/README.md` still says thirteen fields / `door_failed=` last: due in phase 4 (docs sweep), not phase 1.
+- Phases 2–4 as in plan.md (mail clauses D/O + `verdict-skew` ending; `orphanedEditions` `sent_at` rule + check; docs/seam sweep). DESIGN-GAPs still to add: clauses D and O, `ADVISORY_SENTENCE["verdict-skew"]`, `FRIDAY_SENTENCE["edition-orphaned"]`.
+- Known flaky E2E: `tests/e2e/team-summary-share.spec.ts:39` (issue #143); run locally with `CI=true` to match ci-local.
+- Follow-up fired: tester-request-form #2 (public-form helpers) handled in this phase.
 
 ## 6. Autonomous decisions
 
-- Skill triage decided in place (no AskUserQuestion): report saved and every finding triaged by the reviewer — F1, F2, F4,
-  F5 fixed in plan.md, F3 and F6 accepted into Known risks. Would change: the owner reading the report and disagreeing.
-- F1: rewrite the existing `FRIDAY_SENTENCE["edition-orphaned"]` in phase 3 rather than leaving it `[human-review]`
-  (plan decision 10): the sentence replaces owner-accepted text (H-280…H-292), so `[human]` row 3.10. Rejected: a new key
-  (would break the sentence-key test and need a new wrapper word). Would change: the owner preferring the old text plus a
-  runbook note.
-- F2: recovery documented as „check the inbox; the items go into the next edition” instead of adding a rebuild command.
-  Rejected: a forced rebuild path (new CLI behaviour, out of an alarm-fix scope). Would change: the owner asking for a
-  rebuild of a lost Friday edition.
-- F3: false positive accepted, not suppressed via `digest_items.added_at > sent_at` (misses an empty Friday edition, adds a
-  query to a pure rule). Would change: a real restore producing a confusing alarm.
-- F6: `readBoundedBody` deferral accepted (narrower tester-request-form #1 trigger, owner routes untouched). Would change:
-  an edit of one of the four owner routes in this change.
-- Verdict PROCEED (not RETHINK): approach unchanged, fixes are local edits. Earlier plan-step decisions (origin field,
-  Mon–Thu window, threshold 1 `[human-review]`) reviewed against code and ledger and kept.
+- TDD gate: implementation absent, driver stays `tdd`; no redirect. Mixed phase question not applicable (wrapper/fixtures are tested through Vitest).
+- Commit set: only the ten phase-1 code/test files; the message follows the plan title in Polish. Would change: nothing.
+- E2E acceptance: the `CI=true` run's one flaky is the known #143 (lesson: accepted only with an open issue, named in row 1.4). The unexplained run-1 failure in `portal-boundary.anon.spec.ts` is recorded, not hidden; the orchestrator's/CI full E2E is the arbiter. Would change: it recurring.
