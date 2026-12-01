@@ -91,7 +91,8 @@ shellcheck in every phase that edits a shell file (1, 3), the `[reviewer] (CI at
   and the newsletter pages stay (H-254, H-251, H-207…H-212); no address store for tester requests.
 - No alarm on `tester_request=capped` (H-253, OB-409) and no `accepted` count (OB-410).
 - No snapshot change: `WEEK_FILE`, `SNAP_FILE_RE`, `SUMS_LINE_RE`, `deploy/home/ai-digest-pull.sh` untouched (H-220 open).
-- No migration, no new store, no new advisory reason (`ADVISORY_REASONS` unchanged), no new Friday sentence.
+- No migration, no new store, no new advisory reason (`ADVISORY_REASONS` unchanged), no new Friday sentence (the
+  existing `edition-orphaned` text is rewritten in phase 3, decision 10).
 - `newsletter_confirm=busy` stays uncounted (the visitor can retry; not a removal). The confirm/unsubscribe pages'
   `refused reason=origin` (required `false`) stays uncounted and gets no `cause=`.
 - No readiness self-check of the public origin (the container cannot see the address Caddy serves).
@@ -151,7 +152,10 @@ and keep one copy of the small door helpers.
 **Contract**:
 - New pure `originCause(header: string | null, publicUrl: string): "ok" | "absent" | "null" | "mismatch"`;
   `originAllowed` keeps its signature and result, derived from `originCause` (one rule; an unparsable `publicUrl` still
-  answers `false`).
+  answers `false`). Exact derivation (plan review F4): an unparsable `publicUrl` makes `originAllowed` return `false`
+  before any cause is read, whatever `required` says (as today, also for an absent header); `originCause` with an
+  unparsable `publicUrl` answers `mismatch` for a present header other than `"null"` (unreachable from both doors, which
+  check config first). Then `originAllowed` = `cause === "ok"` or (`!required` and `cause` is `absent`|`null`).
 - `handleSubscribe` and `handleTesterRequest` log `newsletter_signup=refused reason=origin cause=<absent|null|mismatch>`
   and `tester_request=refused reason=origin cause=<…>`; status 403 unchanged. `handleDoor` (required `false`) unchanged.
 - `NO_STORE`, `JSON_TYPE`, `answer(status, extra = {})` and the `202 {}` builder move to `public-form.ts` (exported) and
@@ -171,6 +175,10 @@ and keep one copy of the small door helpers.
 - New `originMismatch` `^portal: (newsletter_signup|tester_request)=refused reason=origin cause=mismatch( |$)` (both
   copies), constant `PORTAL_ORIGIN_MISMATCH_MAX=1`, field ` origin_mismatch=<n>` appended last, joined to the threshold
   condition; advisory `portal-errors` (no new reason).
+- Existing rows that assert the old meaning flip in this phase (plan review F5): `journal-seam.test.ts` „`doorFailed`
+  matches only a failed unsubscribe” (its negative `newsletter_unsubscribe=busy`) and `ai-digest-run.test.ts` „door_failed
+  counts the dedup's suppressed repeats and never a confirm, busy or unknown line” (busy becomes counted; confirm and
+  unknown stay out); every exact `tail(...)`/`fullLine(...)` string ending `door_failed=<n>` gains ` origin_mismatch=0`.
 - Seam rows: `tester_request=uncertain`, `tester_request=failed smtp=451 stage=data | Error EENVELOPE`,
   `newsletter_unsubscribe=busy` positive for `doorFailed`; `newsletter_confirm=busy`, `newsletter_unsubscribe=ok`,
   `tester_request=capped` negative; `originMismatch` positive for both heads with `cause=mismatch`, negative for
@@ -293,11 +301,18 @@ today.
 
 **File**: `deploy/systemd/ai-digest-run.sh` (`step`, new `check_alerts`, `mode_check`, `check_previous`),
 `deploy/engine-line-fixtures.ts` (new `CHECK_ORPHANED_ERE`, `FRIDAY_OUTCOME_LINES["edition-orphaned"]`),
-`deploy/systemd/ai-digest-run.test.ts`
+`deploy/systemd/ai-digest-run.test.ts`, `src/core/run-notify-failure.ts` `FRIDAY_SENTENCE["edition-orphaned"]` (+ test)
 
 **Intent**: the daily check says `edition-orphaned`, not „previous week not sent”; fixtures carry lines the code prints.
 
 **Contract**:
+- `src/core/run-notify-failure.ts` `FRIDAY_SENTENCE["edition-orphaned"]` (plan review F1): today it says „Tydzień ma plik
+  wtorkowego wydania, ale brak jego wierszy …”, false for the `sent_at` path this phase adds (the restore case has no
+  file). New text under `// DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).`, proposal:
+  „Tydzień jest oznaczony jako wysłany we wtorek (albo ma plik wtorkowego wydania), ale w root/data/editions.db nie ma jego
+  wierszy (`by=week orphaned=`): magazyn wydań zniknął, np. po odtworzeniu kopii, i wydanie piątkowe nie zostanie
+  zbudowane — sprawdź skrzynkę i runbook § 7.” The key set is unchanged (sentence-key test green); the owner accepted the
+  old text (H-280…H-292), hence the `[human]` row 3.10.
 - `CHECK_ORPHANED_ERE` `^check: week=[0-9]{4}-W[0-9]{2} sent at [^ ]+ by=week orphaned=[1-9]` (fixture + wrapper copy,
   containment test like `FRIDAY_OUTCOME_EREs`).
 - `step` calls `check_alerts` when `MODE == check`; it sets a flag from `OUT_FILE`. `mode_check` (Fri–Sun `check-sent`)
@@ -316,9 +331,15 @@ today.
 **Intent**: remove the false claim „wydania odtwarza się z plików `digest/<etykieta>.md`” (§ 17 keeps them out by design).
 
 **Contract**: after a restore the week reads as sent, `by=week orphaned=1` comes from the `sent_at` rule, the Friday
-edition is not built; manual recovery: `build-digest`/`send` by hand after checking the inbox; known false negative: an
-explicit Tuesday resend moves the week row's `sent_at`, so a later restore stays silent; known false positive: the
-previous image's manual Monday–Thursday send of its own week.
+edition is not built. Recovery (plan review F2; `build-digest` and `send` both refuse a sent week, so „build and send by
+hand” is not a path): check the inbox for the „· piątek” mail of that week; if it never went out, nothing is lost — the
+items collected after the Tuesday build stay unclaimed in `digest_items` and the next edition's build claims them
+(verify with a `run-build-digest.test.ts` row in this phase: restored root, next week's build lists an item added after
+the Tuesday claim). Known false negative: an explicit Tuesday resend moves the week row's `sent_at`, so a later restore
+stays silent. Known false positives: (a) a restored week whose both editions went out (the week row keeps the Tuesday
+`sent_at`; nothing in `ai-digest.db` records the Friday send) alarms in the check until the week leaves the
+current/previous window — the inbox check settles it; (b) the previous image's manual Monday–Thursday send of its own
+week.
 
 ### Success Criteria:
 
@@ -328,7 +349,10 @@ previous image's manual Monday–Thursday send of its own week.
   week → 1; Monday → 1; Friday, Saturday, Sunday → 0; `sentAt` in the next ISO week → 0; null → 0; a Warsaw/UTC boundary
   case (Thursday 23:30 Warsaw = Thursday; Friday 00:30 Warsaw stored as Thursday 23:30 UTC = Friday → 0).
 - `run-build-digest.test.ts`, `run-send.test.ts`, `run-check-sent.test.ts` with a restored root (week row sent Tuesday,
-  no `editions.db`, no `-2.md`): orphan lines and exit 1; editions weeks and a legacy week sent Friday unchanged.
+  no `editions.db`, no `-2.md`): orphan lines and exit 1; editions weeks and a legacy week sent Friday unchanged; the next
+  week's build on that root claims an item added after the Tuesday claim (the recovery the runbook names).
+- `run-notify-failure.test.ts`: the `edition-orphaned` Friday sentence names the Tuesday send and the restore and no
+  longer claims a Tuesday file exists.
 - `ai-digest-run.test.ts`: check Friday–Sunday and Monday–Thursday (`--previous`) with an orphan journal → reason
   `edition-orphaned`, no `-exit1`, `previous=orphaned`, no „not sent”; a plain exit 1 still gives
   `check-sent[-previous]-exit1`; the fixture lines match `friday_alerts`' grep and `CHECK_ORPHANED_ERE` is in the script.
@@ -341,6 +365,7 @@ previous image's manual Monday–Thursday send of its own week.
 
 - [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check`
 - [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
+- [human] Owner accepts the DESIGN-GAP rewrite of `FRIDAY_SENTENCE["edition-orphaned"]` in `src/core/run-notify-failure.ts` (replaces the text accepted in H-280…H-292)
 
 **Implementation Note**: phase commit only on the local gate.
 
@@ -449,6 +474,14 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 - The previous image's manual Monday–Thursday send of its own week, read by the new image without edition rows, is a
   false `orphaned=1`; rare and owner-made, the sentence says „check”.
 - An explicit Tuesday resend moves the week row's `sent_at`; a later restore stays silent (false negative, documented).
+- After a restore, a week whose Tuesday AND Friday editions both went out reads `orphaned=1` (the week row keeps the
+  Tuesday `sent_at`, the Friday send leaves no trace in `ai-digest.db`): the check alarms `edition-orphaned` while that
+  week is the current (Fri–Sun) or previous (Monday, or Mon–Thu with the Tuesday timer off) week. Accepted (plan review
+  F3): restores are rare, the alarm only asks for an inbox check, and a suppression signal (a `digest_items.added_at`
+  after `sent_at`) misses an empty Friday edition. Documented in runbook § 7 (phase 3).
+- The `readBoundedBody` follow-up re-armed by audit-m3-fixes says „the next change to `public-form.ts`”, which this change
+  literally is; decision 6 defers it to the narrower tester-request-form #1 trigger (four owner routes). Plan review F6
+  accepts the deferral: consolidating owner routes is outside an alarm-fix change and needs its own E2E pass.
 - No production sample of a real browser POST yet (no sign-up, no tester request in the journal); the Fetch Standard is
   the evidence.
 
@@ -483,6 +516,12 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 9. **The skill's interview** (complexity, questions, phase approval) decided in place: MEDIUM complexity, zero
    questions (change.md and research settle every solution choice; the two open product choices are decisions 2 and 3,
    the owner confirms through the `[human]` rows). No roadmap edit (non-roadmap change).
+10. **Plan review (2026-12-01) edits** `[human-review]` for the sentence only: `FRIDAY_SENTENCE["edition-orphaned"]` is
+   rewritten in phase 3 because the `sent_at` path makes its „the week has a Tuesday file” claim false in the very
+   restore case this change targets (an existing key, so „no new Friday sentence” holds); the runbook recovery no longer
+   says „build and send by hand” (both commands refuse a sent week) but „check the inbox; unclaimed items go into the next
+   edition”; the both-editions-sent false positive is a Known risk. Would change: the owner wanting a real rebuild path for
+   a lost Friday edition (a new command, its own change). `[human]` row 3.10.
 
 ## Progress
 
@@ -525,16 +564,18 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 #### Automated
 
 - [ ] 3.1 edition.test.ts orphanedEditions: rows 0, -2.md 1, sentAt Mon/Tue 1, Fri–Sun 0, next week 0, null 0, Warsaw boundary
-- [ ] 3.2 run-build-digest, run-send, run-check-sent rows on a restored root: orphan lines exit 1, editions and legacy weeks unchanged
+- [ ] 3.2 run-build-digest, run-send, run-check-sent rows on a restored root: orphan lines exit 1, editions and legacy weeks unchanged, next week's build claims the later item
 - [ ] 3.3 ai-digest-run rows: check edition-orphaned on both paths, previous=orphaned, plain exit 1 unchanged, fixture lines match, CHECK_ORPHANED_ERE in the script
 - [ ] 3.4 Deliberate breaks (Friday in ORPHAN_WEEKDAYS, check_alerts call removed) red then restored, meta-check recorded
 - [ ] 3.5 Docker installer test ALL PASSED and shellcheck clean
 - [ ] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
+- [ ] 3.7 run-notify-failure.test.ts: edition-orphaned Friday sentence names the Tuesday send and the restore, no Tuesday-file claim
 
 #### Manual
 
-- [ ] 3.7 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check`
-- [ ] 3.8 [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
+- [ ] 3.8 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check`
+- [ ] 3.9 [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
+- [ ] 3.10 [human] Owner accepts the DESIGN-GAP rewrite of `FRIDAY_SENTENCE["edition-orphaned"]` in `src/core/run-notify-failure.ts` (replaces the text accepted in H-280…H-292)
 
 ### Phase 4: Docs and seam sweep
 
