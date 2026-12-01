@@ -786,7 +786,7 @@ the new `PORTAL_FLAGS` and the backup regexes; until then the window guard alone
 - [x] 3.7 [reviewer] (CI at ship) image log has portal healthy under the server flags, the bundled Claude CLI line and ALL PASSED — CI ci-local@8b4679d
 - [x] 3.8 [human] Owner decision: allow CLAUDE_CODE_OAUTH_TOKEN in portal.env — decyzja właściciela 2026-11-18: token dozwolony w portal.env
 - [x] 3.9 [human] After the reinstall add the token, restart the portal; portal_ready=yes — decyzja właściciela 2026-11-18: portal_chat=enabled reason=none, ready=yes
-- [ ] 3.10 [human] Measure portal memory during a live turn and set the smallest passing --memory in both flag sets
+- [x] 3.10 [human] Measure portal memory during a live turn and set the smallest passing --memory in both flag sets — decyzja właściciela 2026-12-01: --memory 1g zostaje; brak oom= w liniach dziennych 29.11–01.12, licznik oom= (próg 1) wykryje niedobór (H-014)
 
 ### Phase 4: Chat pane — threads and refusal states
 

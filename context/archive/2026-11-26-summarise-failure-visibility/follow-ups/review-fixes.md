@@ -18,6 +18,13 @@
    advisory in this change.
    Trigger: `digest-always-one-pick` opened.
 
+4. The `verdict-skew` mail sentence still says the one-pick rule „jest planowana”.
+   `src/core/run-notify-failure.ts` `ADVISORY_SENTENCE["verdict-skew"]` ends „osobna reguła gwarantująca jeden wybór
+   jest planowana”; the rule shipped as `digest-always-one-pick` (#132, 2026-11-27). Owner decision 2026-12-01 (H-228):
+   the rule and threshold stay, the sentence ends with a pointer to „⭐ Wybór automatyczny” instead (wording proposed
+   by the fix, the owner accepts it).
+   Trigger: fix:<next audit or alarm fix slice>.
+
 ## Closed with evidence
 
 - DG-2 (`audit-fixes-batch` #2 / `blog-post-summaries` #1): an invalid stored summary is reclaimed (Phase 3).

@@ -20,7 +20,7 @@ updated: 2026-12-01
 | H-011 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | e0a8439b27c6 | 2026-11-14-manual-run-with-log: 5.6 [human] After deploy and § 18 enablement: one live manual fetch and one build; state and log appear; ssh ad-ops runs show… |
 | H-012 | open | HUMAN-ROW | none | 2026-11-25 | 3 | 0 | 55676dde7b59 | 2026-11-14-manual-run-with-log: 5.7 [human] On the server: a manual request during or just before a scheduled run is refused with the reason shown; the sched… |
 | H-013 | DEFERRED | HUMAN-ROW | none | 2026-11-25 | 3 | 1 | 1ea520248e69 | 2026-11-14-manual-run-with-log: 5.9 [human] Refresh test-plan.md (manual-run-never-parallel, manual-run-state-visible, manual-run-only-after-login) via /10x-… |
-| H-014 | open | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 765516bb79ea | 2026-11-15-item-chat: 3.10 [human] Measure portal memory during a live turn and set the smallest passing --memory in both flag sets |
+| H-014 | CONFIRMED | HUMAN-ROW | none | 2026-11-25 | 3 | 0 | 765516bb79ea | 2026-11-15-item-chat: 3.10 [human] Measure portal memory during a live turn and set the smallest passing --memory in both flag sets |
 | H-015 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | f4132b67115c | 2026-11-15-portal-audit-fixes: 5.8 [human] First Deploy after merge: portal job green, wait verifies; after reinstall ad-ops runs shows new tails and lines |
 | H-016 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 1d57cbfcb369 | 2026-11-16-chat-share-obs-fixes: 5.8 [human] After the token: first live chat turn; chat_turn=complete cause=none in ad-ops runs; partial send not checked live |
 | H-017 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | ab9c61c8f691 | 2026-11-16-portal-sources: 3.7 [human] If allowed: add the key, restart the portal; portal_ready=yes and sources_channels=enabled |
@@ -115,11 +115,11 @@ updated: 2026-12-01
 | H-106 | CONFIRMED | QUESTION | none | 2026-11-29 | 1 | 0 | 11cc60c83b7a | 2026-11-28-guest-access: - QUESTION: while `/items` or `/items/<id>` streams, should the nav fallback show the guest's single link to everyone, guess the owner's set, or stay… |
 | H-107 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | b88229f0f6e3 | 2026-11-28-guest-access: 3. **F3 not fixed although visible** `[human-review]` — the handoff of impl-review said a visible flicker means fix before ship, but both fixes in fol… |
 | H-108 | open | HUMAN-ROW | S-03 | 2026-11-29 | 1 | 0 | c36c5b492984 | 2026-11-28-guest-access: 7.4 [human] After the deploy, the owner invites one real guest, the guest activates, logs in by the typed address and is refused on `/settings`; `ssh… |
-| H-109 | open | DECISION | none | 2026-11-29 | 1 | 0 | 988c322a7421 | 2026-11-28-guest-access: - **(a) Store.** Put every guest fact (guests, invitation/login tokens, guest sessions, per-guest link requests, login log) in a **new optional store… |
-| H-110 | open | DECISION | none | 2026-11-29 | 1 | 0 | 24afa87cbfa3 | 2026-11-28-guest-access: - **Guest state in a new optional `guests.db`, not `portal-migrations/0002`** `[human-review]` (research). Rejected: |
-| H-111 | open | DECISION | none | 2026-11-29 | 1 | 0 | 31c9944c25d2 | 2026-11-28-guest-access: With a shared cookie name a guest would be logged `caller=owner` (counted into `client_owner`, `skew`, `capped`, `refused`, `thumb`, `dropped`, and th… |
-| H-112 | open | DECISION | none | 2026-11-29 | 1 | 0 | 678a301b55f0 | 2026-11-28-guest-access: address (operator stdout only; the CLI is never run by a unit, so this is not a journal line — `[human-review]`); |
-| H-113 | open | DECISION | none | 2026-11-29 | 1 | 0 | 27b335916e4b | 2026-11-28-guest-access: - **CLI `guests list` prints addresses on operator stdout only** `[human-review]` (minor): the CLI is never run by a |
+| H-109 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 988c322a7421 | 2026-11-28-guest-access: - **(a) Store.** Put every guest fact (guests, invitation/login tokens, guest sessions, per-guest link requests, login log) in a **new optional store… |
+| H-110 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 24afa87cbfa3 | 2026-11-28-guest-access: - **Guest state in a new optional `guests.db`, not `portal-migrations/0002`** `[human-review]` (research). Rejected: |
+| H-111 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 31c9944c25d2 | 2026-11-28-guest-access: With a shared cookie name a guest would be logged `caller=owner` (counted into `client_owner`, `skew`, `capped`, `refused`, `thumb`, `dropped`, and th… |
+| H-112 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 678a301b55f0 | 2026-11-28-guest-access: address (operator stdout only; the CLI is never run by a unit, so this is not a journal line — `[human-review]`); |
+| H-113 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 27b335916e4b | 2026-11-28-guest-access: - **CLI `guests list` prints addresses on operator stdout only** `[human-review]` (minor): the CLI is never run by a |
 | H-114 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 841138551db5 | 2026-11-29-portal-feedback-overview: 1.6 [human] Owner accepts DESIGN-GAP 1 (title, link, cap, placement, tile sentence) |
 | H-115 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 3866f583d4b3 | 2026-11-29-portal-feedback-overview: change; left to row 1.6 with follow-up #10. Would change it: the owner asking for one line. `[human-review]` |
 | H-116 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | c91cbf749d18 | 2026-11-29-portal-feedback-overview: 3.6 [human] Owner accepts DESIGN-GAP 2 and 3 (toast name, placement at 1280 and 400 px, no close control, refusals inline) |
@@ -133,7 +133,7 @@ updated: 2026-12-01
 | H-124 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 1b11b07c677d | 2026-11-29-portal-feedback-overview: / Out of the rule / Login replies, stream lines, manual-run run line, share autosave and sent block / Not user-action results, or state of a stored ro… |
 | H-125 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 94690b75275e | 2026-11-29-portal-feedback-overview: - **Share draft autosave stays out of the rule** `[human-review]` (departs from change.md decision 2, which listed „the share |
 | H-126 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 3d90aab5c51e | 2026-11-29-portal-feedback-overview: narrowing of „jedna zasada w całym portalu” (login, streams, autosave, sent block) carries `[human-review]` and row |
-| H-127 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 0bf96978c8c4 | 2026-11-29-portal-feedback-overview: 5.4 [human] VoiceOver: a save announced once at once, focus not moved; a refusal announced in its card |
+| H-127 | open | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 0bf96978c8c4 | 2026-11-29-portal-feedback-overview: 5.4 [human] VoiceOver: a save announced once at once, focus not moved; a refusal announced in its card |
 | H-128 | CONFIRMED | HUMAN-ROW | S-03 | 2026-11-29 | 1 | 0 | a848f3e27693 | 2026-11-29-item-chat-below: 1.6 [human] Owner accepts DESIGN-GAP 1 and 4 (jump form and place; pane full column width, text at 68ch) — blocks: S-03 |
 | H-129 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | e78a33e6be6c | 2026-11-29-item-chat-below: 2. **The departure from Signal is accepted without a `[human-review]` tag.** Chosen: one column at every width, as |
 | H-130 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 3fb107458da0 | 2026-11-29-item-chat-below: `[human-review]` (DESIGN-GAP 4, the M3-04 proposal the owner was „open to”). Would change it: the owner wanting |
@@ -150,7 +150,7 @@ updated: 2026-12-01
 | H-141 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | fe56453f3049 | 2026-11-29-item-chat-below: - No smooth scrolling anywhere (the follow and both controls scroll instantly; `[human-review]`). |
 | H-142 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | fb41ebdde3ed | 2026-11-29-item-chat-below: - **Instant scroll for the follow and for both controls; no smooth scrolling** `[human-review]` (the M3-04 note |
 | H-143 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 51999388bed6 | 2026-11-29-item-chat-below: - **No sticky composer** `[human-review]` (DESIGN-GAP 3; M3-04 proposal the owner was open to, not required by |
-| H-144 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 5d7b16cef2af | 2026-11-29-item-chat-below: 4.4 [human] VoiceOver: jump lands on and announces „Rozmowa”; following never moves the cursor; end announced once |
+| H-144 | open | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 5d7b16cef2af | 2026-11-29-item-chat-below: 4.4 [human] VoiceOver: jump lands on and announces „Rozmowa”; following never moves the cursor; end announced once |
 | H-145 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 038c1a95e5ea | 2026-11-29-two-weekly-editions: 4.12 [human] Owner accepts the rollback cost: after a rollback that follows a sent Tuesday edition, the previous image prints `already sent; nothing a… |
 | H-146 | CONFIRMED | QUESTION | none | 2026-11-29 | 1 | 0 | 9d028b0164c2 | 2026-11-29-two-weekly-editions: - QUESTION: Accept that after a rollback following a sent Tuesday edition the previous image skips that Friday's mail and the items wait a week, with… |
 | H-147 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 84eb44fe28b1 | 2026-11-29-two-weekly-editions: / Rollback cost / After a sent Tuesday, the previous image skips that Friday; items wait a week `[human-review]` / The alternatives re-send or raise a… |
@@ -230,26 +230,26 @@ updated: 2026-12-01
 | H-221 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | a0620c5a9af6 | 2026-11-29-newsletter-signup: 5.11 [human] Owner enables the people backup after the Pi copy: on the server as root `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-… |
 | H-222 | open | HUMAN-ROW | S-08 | 2026-11-29 | 1 | 0 | fb3e79e2e4a1 | 2026-11-29-newsletter-signup: 6.12 [human] First real sign-up checked in production after the ship: a sign-up from the public landing gets the mail, the confirm button confirms, `/… |
 | H-223 | LESSON | PROPOSAL | none | 2026-11-29 | 1 | 0 | 24d1470400fa | runs/2026-11-28-m3/orchestration-notes.md: - S-05 ship: agent ticked CI row 4.5 ('128 passed') on '127 passed + 1 flaky' (retry). Accepted, listed under decisions worth a second look; the chat-… |
-| H-224 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 335037cfc1b0 | 2026-11-26-summarise-failure-visibility: 2.6 [human] Owner accepts the item-hold rule: a stopped batch spends no attempt; an item failure is counted at a natural end even when nothing passed |
-| H-225 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 4c2b74f9983c | 2026-11-26-summarise-failure-visibility: 5.9 [human] Owner accepts verdict-skew: last 168 h of stored video summaries, threshold 8, one verdict 100 %, advisory, posts never judged |
-| H-226 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | cc32f276688e | 2026-11-26-summarise-failure-visibility: 5.10 [human] Owner accepts summarise-exhausted as advisory |
-| H-227 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 040a22baf950 | 2026-11-26-summarise-failure-visibility: 5.11 [human] Owner accepts digest-skipped as a Friday reason |
-| H-228 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 05e547c417a4 | 2026-11-26-summarise-failure-visibility: 5.12 [human] Owner accepts the three Polish sentences (verdict-skew, summarise-exhausted, digest-skipped) |
-| H-229 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 1bbf91e7cae7 | 2026-11-26-summarise-failure-visibility: 5.13 [human] (after deploy + reinstall) ssh ad-ops runs shows the next nightly run with no new false reason and the summary line carries watch= and re… |
-| H-230 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | bb686068ef75 | 2026-11-26-summarise-failure-visibility: 5.14 [human] (after deploy) the first Friday run has no digest-skipped unless an item was really skipped |
-| H-231 | open | DECISION | none | 2026-11-29 | 1 | 0 | 483c8f4c0fd9 | 2026-11-26-summarise-failure-visibility: / OB-316 fix direction: alarm on "all `skip`" or "zero `skim`" / The shipped post prompt v2 (sha8 `6d868e99`) gave posts 0 watch / 0 skim / 10 skip on… |
-| H-232 | open | DECISION | none | 2026-11-29 | 1 | 0 | 414230926110 | 2026-11-26-summarise-failure-visibility: `[human-review]` — threshold N and the rule are the owner's to confirm. |
-| H-233 | open | DECISION | none | 2026-11-29 | 1 | 0 | fa90c02593b6 | 2026-11-26-summarise-failure-visibility: / Skew threshold / ≥ 8 in the window, one verdict = 100 %, advisory `[human-review]` / Every 7-night window held 11–14 / Plan / |
-| H-234 | open | DECISION | none | 2026-11-29 | 1 | 0 | c6bff0747819 | 2026-11-26-summarise-failure-visibility: / `summarise-exhausted` / `digest-skipped` / advisory daily / ordinary Friday reason `[human-review]` / The digest still goes out (FR-013) / Research… |
-| H-235 | open | DECISION | none | 2026-11-29 | 1 | 0 | 0b460f3d6845 | 2026-11-26-summarise-failure-visibility: - **(d)** Video-only advisory reason **`verdict-skew`**: on a night with at least **N = 5** video summaries, one verdict has 100% of them. Posts print… |
-| H-236 | open | DECISION | none | 2026-11-29 | 1 | 0 | ca0717afcf86 | 2026-11-26-summarise-failure-visibility: - The threshold and rule are `[human-review]`. The PRD is silent on a distribution alarm. Business Logic (`prd.md` "## Business Logic": "przy wątpliwo… |
-| H-237 | open | DECISION | none | 2026-11-29 | 1 | 0 | e2ab2277321e | 2026-11-26-summarise-failure-visibility: - `friday_alerts build-digest`: `^build-digest: week=[0-9]{4}-W[0-9]{2} .* skipped=[1-9]` → `check_fail digest-skipped`, plus a `FRIDAY_SENTENCE` entr… |
-| H-238 | open | DECISION | none | 2026-11-29 | 1 | 0 | 3f74a1761039 | 2026-11-26-summarise-failure-visibility: - `[human-review]` Skew rule and threshold (video-only, N = 5, 100% one verdict). Production nightly volume unmeasured. |
-| H-239 | open | DECISION | none | 2026-11-29 | 1 | 0 | 6992ed5ad079 | 2026-11-26-summarise-failure-visibility: - `[human-review]` Polish sentences for `verdict-skew`, `summarise-exhausted` (advisory) and `digest-skipped` (Friday) are DESIGN-GAP proposals in the… |
-| H-240 | open | DECISION | none | 2026-11-29 | 1 | 0 | a1f23ae07f09 | 2026-11-26-summarise-failure-visibility: - **Verdict-skew window (orchestrator input; `[human-review]`)**: the engine reads the window, the wrapper only |
-| H-241 | open | DECISION | none | 2026-11-29 | 1 | 0 | 968f18eb8797 | 2026-11-26-summarise-failure-visibility: read by the engine (`recent_*` words), compared by the wrapper** `[human-review]`. Rejected: research's „≥ 5 in one |
-| H-242 | open | DECISION | none | 2026-11-29 | 1 | 0 | 2a4128ea14d5 | 2026-11-26-summarise-failure-visibility: `[human-review]`, rows 5.10–5.11. Would change: the owner wanting a hard alarm or a weekly tally in `ad-ops runs`. |
-| H-243 | open | DECISION | none | 2026-11-29 | 1 | 0 | 8a8bf5b6c41f | 2026-11-26-summarise-failure-visibility: - **Three new Polish sentences proposed as DESIGN-GAP** (no source copy exists) `[human-review]`, row 5.12. |
+| H-224 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 335037cfc1b0 | 2026-11-26-summarise-failure-visibility: 2.6 [human] Owner accepts the item-hold rule: a stopped batch spends no attempt; an item failure is counted at a natural end even when nothing passed |
+| H-225 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 4c2b74f9983c | 2026-11-26-summarise-failure-visibility: 5.9 [human] Owner accepts verdict-skew: last 168 h of stored video summaries, threshold 8, one verdict 100 %, advisory, posts never judged |
+| H-226 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | cc32f276688e | 2026-11-26-summarise-failure-visibility: 5.10 [human] Owner accepts summarise-exhausted as advisory |
+| H-227 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 040a22baf950 | 2026-11-26-summarise-failure-visibility: 5.11 [human] Owner accepts digest-skipped as a Friday reason |
+| H-228 | REVERSED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 05e547c417a4 | 2026-11-26-summarise-failure-visibility: 5.12 [human] Owner accepts the three Polish sentences (verdict-skew, summarise-exhausted, digest-skipped) |
+| H-229 | VERIFIED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 1bbf91e7cae7 | 2026-11-26-summarise-failure-visibility: 5.13 [human] (after deploy + reinstall) ssh ad-ops runs shows the next nightly run with no new false reason and the summary line carries watch= and re… |
+| H-230 | VERIFIED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | bb686068ef75 | 2026-11-26-summarise-failure-visibility: 5.14 [human] (after deploy) the first Friday run has no digest-skipped unless an item was really skipped |
+| H-231 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 483c8f4c0fd9 | 2026-11-26-summarise-failure-visibility: / OB-316 fix direction: alarm on "all `skip`" or "zero `skim`" / The shipped post prompt v2 (sha8 `6d868e99`) gave posts 0 watch / 0 skim / 10 skip on… |
+| H-232 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 414230926110 | 2026-11-26-summarise-failure-visibility: `[human-review]` — threshold N and the rule are the owner's to confirm. |
+| H-233 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | fa90c02593b6 | 2026-11-26-summarise-failure-visibility: / Skew threshold / ≥ 8 in the window, one verdict = 100 %, advisory `[human-review]` / Every 7-night window held 11–14 / Plan / |
+| H-234 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | c6bff0747819 | 2026-11-26-summarise-failure-visibility: / `summarise-exhausted` / `digest-skipped` / advisory daily / ordinary Friday reason `[human-review]` / The digest still goes out (FR-013) / Research… |
+| H-235 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 0b460f3d6845 | 2026-11-26-summarise-failure-visibility: - **(d)** Video-only advisory reason **`verdict-skew`**: on a night with at least **N = 5** video summaries, one verdict has 100% of them. Posts print… |
+| H-236 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | ca0717afcf86 | 2026-11-26-summarise-failure-visibility: - The threshold and rule are `[human-review]`. The PRD is silent on a distribution alarm. Business Logic (`prd.md` "## Business Logic": "przy wątpliwo… |
+| H-237 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | e2ab2277321e | 2026-11-26-summarise-failure-visibility: - `friday_alerts build-digest`: `^build-digest: week=[0-9]{4}-W[0-9]{2} .* skipped=[1-9]` → `check_fail digest-skipped`, plus a `FRIDAY_SENTENCE` entr… |
+| H-238 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 3f74a1761039 | 2026-11-26-summarise-failure-visibility: - `[human-review]` Skew rule and threshold (video-only, N = 5, 100% one verdict). Production nightly volume unmeasured. |
+| H-239 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 6992ed5ad079 | 2026-11-26-summarise-failure-visibility: - `[human-review]` Polish sentences for `verdict-skew`, `summarise-exhausted` (advisory) and `digest-skipped` (Friday) are DESIGN-GAP proposals in the… |
+| H-240 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | a1f23ae07f09 | 2026-11-26-summarise-failure-visibility: - **Verdict-skew window (orchestrator input; `[human-review]`)**: the engine reads the window, the wrapper only |
+| H-241 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 968f18eb8797 | 2026-11-26-summarise-failure-visibility: read by the engine (`recent_*` words), compared by the wrapper** `[human-review]`. Rejected: research's „≥ 5 in one |
+| H-242 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 2a4128ea14d5 | 2026-11-26-summarise-failure-visibility: `[human-review]`, rows 5.10–5.11. Would change: the owner wanting a hard alarm or a weekly tally in `ad-ops runs`. |
+| H-243 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 8a8bf5b6c41f | 2026-11-26-summarise-failure-visibility: - **Three new Polish sentences proposed as DESIGN-GAP** (no source copy exists) `[human-review]`, row 5.12. |
 | H-244 | open | DECISION | none | 2026-11-29 | 1 | 0 | 24b0821593bb | 2026-11-27-digest-always-one-pick: `[human-review]` — the owner's rule decides; the PRD text is updated through `/10x-prd`, not by hand, after the |
 | H-245 | open | DECISION | none | 2026-11-29 | 1 | 0 | c8a66c3147b0 | 2026-11-27-digest-always-one-pick: - **PRD FR-009 departure** `[human-review]`: the owner's rule (change.md, contract line 4) decides over „pogrupowane |
 | H-246 | open | DECISION | none | 2026-11-29 | 1 | 0 | 7eddfef1c8d7 | 2026-11-27-digest-always-one-pick: verdict group departs from FR-009's literal grouping → `[human-review]` decision and `[human]` row 2.10 present; |
@@ -703,4 +703,26 @@ updated: 2026-12-01
 
 ### H-299 — Skill change proposal (run 2026-11-30-s09)
 - Outcome: open — Owner: maintainer (skill files are outside the repo's edit scope): the contract template's rule 2a should backtick the full skill path of `open-items.sh`
+- Session: 2026-12-01, Step 6
+
+### H-224…H-243 (summarise-failure-visibility) — item hold, verdict-skew, severities, sentences (rows 2.6, 5.9–5.14)
+- Asked: is „a stopped batch spends no attempt, a natural end counts the item” right; the verdict-skew rule and its sentence (which still calls the one-pick rule „planowana”, shipped 27.11 as #132); advisory `summarise-exhausted` against a Friday `digest-skipped`; the sentences
+- Answer: recommended options — hold rule accepted; skew rule and threshold kept (168 h, at least 8, 100 % one verdict, advisory) but its sentence must point to „⭐ Wybór automatyczny”; the severity split accepted; the exhausted and skipped sentences accepted
+- Evidence for 5.13/5.14: `ssh ad-ops runs` — `run: mode=friday alert=no` on 2026-11-27, `run: mode=daily alert=no` 2026-11-29…12-01
+- Outcome: CONFIRMED (H-224…H-227, H-231…H-243), REVERSED for the skew sentence (H-228: follow-up 4 in `context/archive/2026-11-26-summarise-failure-visibility/follow-ups/review-fixes.md`, trigger the next fix slice), VERIFIED (H-229, H-230); rows ticked
+- Session: 2026-12-01, Step 6
+
+### H-109…H-113 (guest-access) — separate `guests.db`, separate guest cookie, addresses only on the CLI's stdout
+- Answer: recommended option — all three accepted
+- Outcome: CONFIRMED
+- Session: 2026-12-01, Step 6
+
+### H-014 — portal `--memory` (item-chat 3.10)
+- Evidence: daily lines 2026-11-29…12-01 `oom=0 restarts=0`; no live chat turn in the window
+- Answer: recommended option — 1g stays; the daily `oom=` count (threshold 1) is the watch
+- Outcome: CONFIRMED — row 3.10 ticked
+- Session: 2026-12-01, Step 6
+
+### H-127, H-144 — VoiceOver passes
+- Outcome: open — Owner: maintainer. On the Mac with VoiceOver (Cmd+F5) in the portal: H-127 save one setting on `/settings` → announced once, focus stays on the button; a refusal is read in its card. H-144 on an item page activate „Rozmowa” → the cursor lands on and reads „Rozmowa”; while an answer streams the VoiceOver cursor does not move; the end is announced once
 - Session: 2026-12-01, Step 6
