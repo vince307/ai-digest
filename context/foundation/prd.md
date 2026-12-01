@@ -77,7 +77,7 @@ Główna persona: autor projektu i jedyny użytkownik fazy 1, senior full-stack 
   > Socrates: Counter-argument considered: blogi często udostępniają w kanale tylko fragment wpisu, więc streszczenie może powstać z niepełnego tekstu. Resolution: kept; używana jest treść z kanału bloga, a gdy jest niepełna, pełny wpis pobierany ze strony.
 
 ### Digest
-- FR-009: Operator can otrzymać tygodniowy digest w Markdownie na dysku, obejmujący wszystko zebrane od poprzedniego digestu, pogrupowany według werdyktu. Priority: must-have
+- FR-009: Operator can otrzymać tygodniowy digest w Markdownie na dysku, obejmujący wszystko zebrane od poprzedniego digestu, pogrupowany według werdyktu; gdy żadna pozycja tygodnia nie ma werdyktu „watch” ani „skim”, a jest co najmniej jedna „skip”, jedna z nich trafia do osobnej pierwszej sekcji „⭐ Wybór automatyczny” (decyzja właściciela 2026-11-27, H-246). Priority: must-have
   > Socrates: Counter-argument considered: tydzień kalendarzowy wysłany w piątek zawierałby przyszłe dni, a przykład z planu (W45 = 3–9 listopada) nie zgadza się z ISO (2–8 listopada). Resolution: digest obejmuje wszystko od poprzedniego digestu, jest oznaczony tygodniem wysyłki, a nagłówek podaje faktyczny zakres dat.
 - FR-010: Operator can otrzymać ten sam digest e-mailem jako HTML. Priority: must-have
   > Socrates: Counter-argument considered: własna skrzynka nadawcza może trafiać do spamu, więc digest powstanie, ale nie dotrze. Resolution: kept; pierwszy etap wysyłki sprawdza dostarczenie do skrzynki odbiorczej.

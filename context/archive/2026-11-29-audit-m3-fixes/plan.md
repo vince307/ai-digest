@@ -758,8 +758,8 @@ Phase 6's follow-ups file lists the re-armed ones.
 #### Manual
 
 - [x] 1.6 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check` — CI ci-local@38f29e7
-- [ ] 1.7 [human] Owner accepts the threshold 1 for a failed unsubscribe through the new `door_failed=` field of the daily line (decision `[human-review]` 1)
-- [ ] 1.8 [human] Owner confirms the SMTP classification: only a recipient (`RCPT TO`) 550–554 refusal stays `rejected`, every sender/DATA/auth/connection refusal is a counted `failed` (decision `[human-review]` 2, change.md decision 3)
+- [x] 1.7 [human] Owner accepts the threshold 1 for a failed unsubscribe through the new `door_failed=` field of the daily line (decision `[human-review]` 1) — decyzja właściciela 2026-12-01: próg 1 dla door_failed= zostaje (H-257)
+- [x] 1.8 [human] Owner confirms the SMTP classification: only a recipient (`RCPT TO`) 550–554 refusal stays `rejected`, every sender/DATA/auth/connection refusal is a counted `failed` (decision `[human-review]` 2, change.md decision 3) — decyzja właściciela 2026-12-01: podział rejected (tylko RCPT TO 550–554) i failed zostaje (H-258)
 
 ### Phase 2: Store words in the portal — readiness lines, read-pass heads, guest store identity
 
@@ -837,4 +837,4 @@ Phase 6's follow-ups file lists the re-armed ones.
 - [x] 6.9 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log c7f764aa3a04784c74ca6339a3a61aa00c0ed164 ops-check` — CI ci-local@38f29e7
 - [x] 6.10 [reviewer] Seam sweep: duplicated helpers, stale comments, AGENTS.md bullets and `deploy/README.md` runbook lines match the code for every new journal word, readiness line, status key, alarm reason and stamp of phases 1–6; follow-ups file written — 8283674 (impl review F2)
 - [ ] 6.11 [reviewer] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next Friday or Tuesday run line in `ssh ad-ops runs` (`run: mode=friday alert=`) parses and, when it alarms, carries `reasons=`
-- [ ] 6.12 [human] Owner accepts the five DESIGN-GAP `FRIDAY_SENTENCE` proposals in `src/core/run-notify-failure.ts` (`build-failed`, `send-not-built`, `send-error`, `edition-uncertain`, `edition-orphaned`)
+- [x] 6.12 [human] Owner accepts the five DESIGN-GAP `FRIDAY_SENTENCE` proposals in `src/core/run-notify-failure.ts` (`build-failed`, `send-not-built`, `send-error`, `edition-uncertain`, `edition-orphaned`) — decyzja właściciela 2026-12-01: pięć zdań FRIDAY_SENTENCE przyjętych bez zmian (H-259)

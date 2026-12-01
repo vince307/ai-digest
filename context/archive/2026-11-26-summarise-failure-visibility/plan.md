@@ -566,7 +566,7 @@ From the plan review (`reviews/plan-review.md`):
 
 #### Manual
 
-- [ ] 2.6 [human] Owner accepts the item-hold rule: a stopped batch spends no attempt; an item failure is counted at a natural end even when nothing passed
+- [x] 2.6 [human] Owner accepts the item-hold rule: a stopped batch spends no attempt; an item failure is counted at a natural end even when nothing passed — decyzja właściciela 2026-12-01: reguła wstrzymania przyjęta (H-224)
 
 ### Phase 3: Reclaim invalid stored summaries (OB-335, verdict-skim follow-up 4 get part, DG-2)
 
@@ -609,9 +609,9 @@ From the plan review (`reviews/plan-review.md`):
 - [x] 5.6 [reviewer] Seam sweep: duplicated helpers, stale comments, runbook § 7 and AGENTS.md drift; no address, host or message text — impl-review + 472e50a
 - [x] 5.7 [reviewer] impl-review builds the engine image and runs scripts/image-smoke.sh; Dockerfile unchanged — impl-review: 49 PASS, ALL PASSED
 - [ ] 5.8 [reviewer] (CI at ship) ci-local ops-check: PASS: systemd units installed and verified, ALL PASSED
-- [ ] 5.9 [human] Owner accepts verdict-skew: last 168 h of stored video summaries, threshold 8, one verdict 100 %, advisory, posts never judged
-- [ ] 5.10 [human] Owner accepts summarise-exhausted as advisory
-- [ ] 5.11 [human] Owner accepts digest-skipped as a Friday reason
-- [ ] 5.12 [human] Owner accepts the three Polish sentences (verdict-skew, summarise-exhausted, digest-skipped)
-- [ ] 5.13 [human] (after deploy + reinstall) ssh ad-ops runs shows the next nightly run with no new false reason and the summary line carries watch= and recent_ words
-- [ ] 5.14 [human] (after deploy) the first Friday run has no digest-skipped unless an item was really skipped
+- [x] 5.9 [human] Owner accepts verdict-skew: last 168 h of stored video summaries, threshold 8, one verdict 100 %, advisory, posts never judged — decyzja właściciela 2026-12-01: verdict-skew przyjęty: 168 h, próg 8, 100 % jednego werdyktu, doradczy (H-225)
+- [x] 5.10 [human] Owner accepts summarise-exhausted as advisory — decyzja właściciela 2026-12-01: summarise-exhausted doradczy (H-226)
+- [x] 5.11 [human] Owner accepts digest-skipped as a Friday reason — decyzja właściciela 2026-12-01: digest-skipped jako powód piątkowy (H-227)
+- [x] 5.12 [human] Owner accepts the three Polish sentences (verdict-skew, summarise-exhausted, digest-skipped) — decyzja właściciela 2026-12-01: zdania exhausted i skipped przyjęte; zdanie verdict-skew do poprawy, bo reguła jednego wyboru już działa (H-228, follow-up 4)
+- [x] 5.13 [human] (after deploy + reinstall) ssh ad-ops runs shows the next nightly run with no new false reason and the summary line carries watch= and recent_ words — decyzja właściciela 2026-12-01: sprawdzone: noce 29.11–01.12 run: mode=daily alert=no (H-229)
+- [x] 5.14 [human] (after deploy) the first Friday run has no digest-skipped unless an item was really skipped — decyzja właściciela 2026-12-01: sprawdzone: piątek 27.11 run: mode=friday alert=no, bez digest-skipped (H-230)
