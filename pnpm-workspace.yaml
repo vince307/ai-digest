@@ -2,3 +2,7 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   esbuild: false
+# GHSA-ghv9-86vm-4v8m (critical, cross-spawn <7.1.0, Windows batch-file command injection): the transitive copy under
+# @modelcontextprotocol/sdk (via @anthropic-ai/claude-agent-sdk) is lifted to the patched 7.1 line, inside the SDK's ^7 range.
+overrides:
+  cross-spawn: ^7.1.2
