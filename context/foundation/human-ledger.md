@@ -250,10 +250,10 @@ updated: 2026-12-01
 | H-241 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 968f18eb8797 | 2026-11-26-summarise-failure-visibility: read by the engine (`recent_*` words), compared by the wrapper** `[human-review]`. Rejected: research's „≥ 5 in one |
 | H-242 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 2a4128ea14d5 | 2026-11-26-summarise-failure-visibility: `[human-review]`, rows 5.10–5.11. Would change: the owner wanting a hard alarm or a weekly tally in `ad-ops runs`. |
 | H-243 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 8a8bf5b6c41f | 2026-11-26-summarise-failure-visibility: - **Three new Polish sentences proposed as DESIGN-GAP** (no source copy exists) `[human-review]`, row 5.12. |
-| H-244 | open | DECISION | none | 2026-11-29 | 1 | 0 | 24b0821593bb | 2026-11-27-digest-always-one-pick: `[human-review]` — the owner's rule decides; the PRD text is updated through `/10x-prd`, not by hand, after the |
-| H-245 | open | DECISION | none | 2026-11-29 | 1 | 0 | c8a66c3147b0 | 2026-11-27-digest-always-one-pick: - **PRD FR-009 departure** `[human-review]`: the owner's rule (change.md, contract line 4) decides over „pogrupowane |
-| H-246 | open | DECISION | none | 2026-11-29 | 1 | 0 | 7eddfef1c8d7 | 2026-11-27-digest-always-one-pick: verdict group departs from FR-009's literal grouping → `[human-review]` decision and `[human]` row 2.10 present; |
-| H-247 | open | FOLLOW-UP | none | 2026-11-29 | 1 | 0 | 9833802eea54 | 2026-11-26-verdict-skim-narrowing: 6. [human] PRD § Business Logic sentence „„skim”, gdy przydatna jest jedna sekcja” (and `ai-digest-2-PLAN.md` § 4) to say „one section applicable this… |
+| H-244 | ANSWERED | DECISION | none | 2026-11-29 | 2 | 0 | 24b0821593bb | 2026-11-27-digest-always-one-pick: `[human-review]` — the owner's rule decides; the PRD text is updated through `/10x-prd`, not by hand, after the |
+| H-245 | ANSWERED | DECISION | none | 2026-11-29 | 2 | 0 | c8a66c3147b0 | 2026-11-27-digest-always-one-pick: - **PRD FR-009 departure** `[human-review]`: the owner's rule (change.md, contract line 4) decides over „pogrupowane |
+| H-246 | ANSWERED | DECISION | none | 2026-11-29 | 2 | 0 | 7eddfef1c8d7 | 2026-11-27-digest-always-one-pick: verdict group departs from FR-009's literal grouping → `[human-review]` decision and `[human]` row 2.10 present; |
+| H-247 | ANSWERED | FOLLOW-UP | none | 2026-11-29 | 2 | 0 | 9833802eea54 | 2026-11-26-verdict-skim-narrowing: 6. [human] PRD § Business Logic sentence „„skim”, gdy przydatna jest jedna sekcja” (and `ai-digest-2-PLAN.md` § 4) to say „one section applicable this… |
 | H-248 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | a512c819d240 | runs/2026-11-28-m3/orchestration-notes.md: - S-02 p1: tdd agent's RED was a thrown stub ('not implemented'), not an assertion; accepted because three behaviour breaks went red. Skill change: th… |
 | H-249 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | f46f899d99d5 | runs/2026-11-28-m3/orchestration-notes.md: - S-07 p3: agent reported handoff §4 = phase 4 but the file still said phase 3; orchestrator's §4 grep caught it, fixed by a one-line docs commit. Ski… |
 | H-250 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | 21b66ea0e9d3 | runs/2026-11-28-m3/orchestration-notes.md: - S-07 visual: 1280 landing frames show the left edge cut (capture offset in the 1512 viewport), evidence of no overflow is the recorded scrollWidth.… |
@@ -725,4 +725,10 @@ updated: 2026-12-01
 
 ### H-127, H-144 — VoiceOver passes
 - Outcome: open — Owner: maintainer. On the Mac with VoiceOver (Cmd+F5) in the portal: H-127 save one setting on `/settings` → announced once, focus stays on the button; a refusal is read in its card. H-144 on an item page activate „Rozmowa” → the cursor lands on and reads „Rozmowa”; while an answer streams the VoiceOver cursor does not move; the end is announced once
+- Session: 2026-12-01, Step 6
+
+### H-244…H-247 — PRD sentences after digest-always-one-pick and verdict-skim-narrowing
+- Answer: update the PRD now (owner, 2026-12-01)
+- Evidence: H-247 was already done by `f73c9e5` (2026-11-26: `context/foundation/prd.md` Business Logic and `ai-digest-2-PLAN.md` § 4 carry the prompt's „skim” wording); FR-009 of `context/foundation/prd.md` now names „⭐ Wybór automatyczny” (one targeted sentence, like `f73c9e5`, not a regenerated PRD)
+- Outcome: ANSWERED — the rule lives in FR-009
 - Session: 2026-12-01, Step 6
