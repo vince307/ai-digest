@@ -563,13 +563,13 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 
 #### Automated
 
-- [x] 3.1 edition.test.ts orphanedEditions: rows 0, -2.md 1, sentAt Mon/Tue 1, Fri–Sun 0, next week 0, null 0, Warsaw boundary
-- [x] 3.2 run-build-digest, run-send, run-check-sent rows on a restored root: orphan lines exit 1, editions and legacy weeks unchanged, next week's build claims the later item
-- [x] 3.3 ai-digest-run rows: check edition-orphaned on both paths, previous=orphaned, plain exit 1 unchanged, fixture lines match, CHECK_ORPHANED_ERE in the script
-- [x] 3.4 Deliberate breaks (Friday in ORPHAN_WEEKDAYS, check_alerts call removed) red then restored, meta-check recorded
-- [x] 3.5 Docker installer test ALL PASSED and shellcheck clean
-- [x] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped
-- [x] 3.7 run-notify-failure.test.ts: edition-orphaned Friday sentence names the Tuesday send and the restore, no Tuesday-file claim
+- [x] 3.1 edition.test.ts orphanedEditions: rows 0, -2.md 1, sentAt Mon/Tue 1, Fri–Sun 0, next week 0, null 0, Warsaw boundary — 2397f57
+- [x] 3.2 run-build-digest, run-send, run-check-sent rows on a restored root: orphan lines exit 1, editions and legacy weeks unchanged, next week's build claims the later item — 2397f57
+- [x] 3.3 ai-digest-run rows: check edition-orphaned on both paths, previous=orphaned, plain exit 1 unchanged, fixture lines match, CHECK_ORPHANED_ERE in the script — 2397f57
+- [x] 3.4 Deliberate breaks (Friday in ORPHAN_WEEKDAYS, check_alerts call removed) red then restored, meta-check recorded — 2397f57
+- [x] 3.5 Docker installer test ALL PASSED and shellcheck clean — 2397f57
+- [x] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped — 2397f57
+- [x] 3.7 run-notify-failure.test.ts: edition-orphaned Friday sentence names the Tuesday send and the restore, no Tuesday-file claim — 2397f57
 
 #### Manual
 
