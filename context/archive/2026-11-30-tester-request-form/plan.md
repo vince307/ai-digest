@@ -539,9 +539,9 @@ about 40 s worst case by the timeouts. No measurable load.
 #### Manual
 
 - [x] 4.3 [reviewer] (CI at ship) ci-local e2e: the whole suite green — line `  137 passed (3.0m)` seen in `scripts/ci-local.sh --log 38f29e7f1c4ba76cbefd760bc68ac3cfbf7a65b4 e2e`, regex `^\s+[0-9]+ passed` in the merge sha's e2e log, expected baseline + 3 — CI ci-local@9cf14d8
-- [ ] 4.4 [human] Owner accepts DESIGN-GAP 1 and 2 copy in `src/lib/tester-request.ts`: field and note labels, consent sentence, submit label, noscript, sending/sent/invalid/limit/error lines
-- [ ] 4.5 [human] Owner accepts DESIGN-GAP 3: the mail subject „AI Digest — zgłoszenie do testów” and body in `src/core/mail/tester-mail.ts`
-- [ ] 4.6 [human] Owner confirms the cap of 5 accepted tester requests per 60 minutes per process (decision `[human-review]` 2)
-- [ ] 4.7 [human] Owner confirms the synchronous send: 502 with the error line on a certain SMTP failure, 202 on a lost reply (decision `[human-review]` 1, revising change.md decision 7)
-- [ ] 4.8 [human] Owner confirms the `mailto:` link is gone with no fallback link, hello@ariom.cloud only as plain text (change.md decision 3 `[human-review]`)
+- [x] 4.4 [human] Owner accepts DESIGN-GAP 1 and 2 copy in `src/lib/tester-request.ts`: field and note labels, consent sentence, submit label, noscript, sending/sent/invalid/limit/error lines — decyzja właściciela 2026-12-01: tekst formularza przyjęty bez zmian, pierwsza osoba (H-251)
+- [x] 4.5 [human] Owner accepts DESIGN-GAP 3: the mail subject „AI Digest — zgłoszenie do testów” and body in `src/core/mail/tester-mail.ts` — decyzja właściciela 2026-12-01: temat i treść maila przyjęte bez zmian (H-252)
+- [x] 4.6 [human] Owner confirms the cap of 5 accepted tester requests per 60 minutes per process (decision `[human-review]` 2) — decyzja właściciela 2026-12-01: limit 5 na 60 min na proces zostaje (H-253)
+- [x] 4.7 [human] Owner confirms the synchronous send: 502 with the error line on a certain SMTP failure, 202 on a lost reply (decision `[human-review]` 1, revising change.md decision 7) — decyzja właściciela 2026-12-01: wysyłka synchroniczna zostaje; zgubiona odpowiedź = „wysłana” + alarm faults=, bez magazynu adresów (H-254)
+- [x] 4.8 [human] Owner confirms the `mailto:` link is gone with no fallback link, hello@ariom.cloud only as plain text (change.md decision 3 `[human-review]`) — decyzja właściciela 2026-12-01: bez linku mailto, adres tylko tekstem (H-255)
 - [ ] 4.9 [human] First real tester request in production after the ship: the mail reaches hello@ariom.cloud with `Reply-To` the sender, and `ssh ad-ops runs` shows `tester_request=accepted` with no address

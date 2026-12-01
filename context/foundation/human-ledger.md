@@ -1,6 +1,6 @@
 ---
 title: Human ledger — open questions, human checks and decisions to confirm
-updated: 2026-11-29
+updated: 2026-12-01
 ---
 
 # Human ledger
@@ -257,6 +257,55 @@ updated: 2026-11-29
 | H-248 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | a512c819d240 | runs/2026-11-28-m3/orchestration-notes.md: - S-02 p1: tdd agent's RED was a thrown stub ('not implemented'), not an assertion; accepted because three behaviour breaks went red. Skill change: th… |
 | H-249 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | f46f899d99d5 | runs/2026-11-28-m3/orchestration-notes.md: - S-07 p3: agent reported handoff §4 = phase 4 but the file still said phase 3; orchestrator's §4 grep caught it, fixed by a one-line docs commit. Ski… |
 | H-250 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | 21b66ea0e9d3 | runs/2026-11-28-m3/orchestration-notes.md: - S-07 visual: 1280 landing frames show the left edge cut (capture offset in the 1512 viewport), evidence of no overflow is the recorded scrollWidth.… |
+| H-251 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | 7034276c4c6f | 2026-11-30-tester-request-form: 4.4 [human] Owner accepts DESIGN-GAP 1 and 2 copy in `src/lib/tester-request.ts`: field and note labels, consent sentence, submi… |
+| H-252 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | e0e3bd8d9824 | 2026-11-30-tester-request-form: 4.5 [human] Owner accepts DESIGN-GAP 3: the mail subject „AI Digest — zgłoszenie do testów” and body in `src/core/mail/tester-ma… |
+| H-253 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | b8a851cbeb2e | 2026-11-30-tester-request-form: 4.6 [human] Owner confirms the cap of 5 accepted tester requests per 60 minutes per process (decision `[human-review]` 2) |
+| H-254 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | 0bd17b9b4e79 | 2026-11-30-tester-request-form: 4.7 [human] Owner confirms the synchronous send: 502 with the error line on a certain SMTP failure, 202 on a lost reply (decisio… |
+| H-255 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | 0affcdfa82c7 | 2026-11-30-tester-request-form: 4.8 [human] Owner confirms the `mailto:` link is gone with no fallback link, hello@ariom.cloud only as plain text (change.md dec… |
+| H-256 | open | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | f05b433f574a | 2026-11-30-tester-request-form: 4.9 [human] First real tester request in production after the ship: the mail reaches hello@ariom.cloud with `Reply-To` the sende… |
+| H-257 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | ed8d652dc71f | 2026-11-29-audit-m3-fixes: 1.7 [human] Owner accepts the threshold 1 for a failed unsubscribe through the new `door_failed=` field of the daily line (decision `… |
+| H-258 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | 1f1d22f07118 | 2026-11-29-audit-m3-fixes: 1.8 [human] Owner confirms the SMTP classification: only a recipient (`RCPT TO`) 550–554 refusal stays `rejected`, every sender/DATA/… |
+| H-259 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | 140264f1044c | 2026-11-29-audit-m3-fixes: 6.12 [human] Owner accepts the five DESIGN-GAP `FRIDAY_SENTENCE` proposals in `src/core/run-notify-failure.ts` (`build-failed`, `send… |
+| H-260 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 07279f6a83aa | 2026-11-30-tester-request-form: address). Would change: the owner wanting the mailto kept as a fallback. `[human-review]` |
+| H-261 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 7f984291d9f0 | 2026-11-30-tester-request-form: `ai-digest.db`. `[human-review]` (the cap value) |
+| H-262 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | d0ed890534d9 | 2026-11-30-tester-request-form: owner's copy decision on DESIGN-GAP 1. `[human-review]` |
+| H-263 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | ebc5e982c9bd | 2026-11-30-tester-request-form: **Revised by the plan** (`plan.md` Autonomous decision 1, `[human-review]`): the send is synchronous (502 on a |
+| H-264 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | cb3dfc541361 | 2026-11-30-tester-request-form: / Send timing `[human-review]` / synchronous, 502 on certain failure, 202 on lost reply / 202 + `after()` (change.md d7) / fixed… |
+| H-265 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | bd4a97fe40ae | 2026-11-30-tester-request-form: / Hourly cap `[human-review]` / 5 accepted / 60 min / process, per-kind window in `public-form.ts` / persistent cap in a store /… |
+| H-266 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 88586d3f37f2 | 2026-11-30-tester-request-form: / Mailto `[human-review]` / removed, address only as plain text in noscript/limit/error lines / keep as fallback link / FR-026 „… |
+| H-267 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | d54e458f7799 | 2026-11-30-tester-request-form: 6. **Cap**: 5 accepted requests per 60 min per process (proposal, `[human-review]` in change.md decision 5 stands). A |
+| H-268 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 231ec0f898fb | 2026-11-30-tester-request-form: the synchronous send and record the reversal in change.md; `[human-review]` only on the visitor-facing copy of the 502. |
+| H-269 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | caf93f341c28 | 2026-11-30-tester-request-form: - Cap value 5 / 60 min per process — owner's `[human-review]` (change.md decision 5) stands. |
+| H-270 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 615d451cb6f1 | 2026-11-30-tester-request-form: - [human] Owner confirms the cap of 5 accepted tester requests per 60 minutes per process (decision `[human-review]` 2) |
+| H-271 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 9678d87224dc | 2026-11-30-tester-request-form: - [human] Owner confirms the synchronous send: 502 with the error line on a certain SMTP failure, 202 on a lost reply (decision … |
+| H-272 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 0a8cc917e413 | 2026-11-30-tester-request-form: - [human] Owner confirms the `mailto:` link is gone with no fallback link, hello@ariom.cloud only as plain text (change.md decis… |
+| H-273 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | a28f9fa74ba6 | 2026-11-30-tester-request-form: 1. **Synchronous send** `[human-review]` (revises change.md decision 7, per research summary 3). Chosen: the door awaits |
+| H-274 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | b76d8c38bab4 | 2026-11-30-tester-request-form: 2. **Cap 5 accepted per 60 minutes per process** `[human-review]` (change.md decision 5). Rejected: a persistent cap |
+| H-275 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 7441c92fce8a | 2026-11-30-tester-request-form: as decided there (3 and 6 `[human-review]`; 3 → `[human]` row 4.8, 6 → covered by the copy row 4.4). |
+| H-276 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 3c44776e0b92 | 2026-11-30-tester-request-form: questions — research and change.md settle every solution choice; product choices are the `[human-review]` rows |
+| H-277 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 5cb979a9054e | 2026-11-30-tester-request-form: 4.6 [human] Owner confirms the cap of 5 accepted tester requests per 60 minutes per process (decision `[human-review]` 2) |
+| H-278 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | baf28e3ccbc8 | 2026-11-30-tester-request-form: 4.7 [human] Owner confirms the synchronous send: 502 with the error line on a certain SMTP failure, 202 on a lost reply (decisio… |
+| H-279 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 47b85017b080 | 2026-11-30-tester-request-form: 4.8 [human] Owner confirms the `mailto:` link is gone with no fallback link, hello@ariom.cloud only as plain text (change.md dec… |
+| H-280 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 9b8f1de2287e | 2026-11-29-audit-m3-fixes: separate threshold count. `[human-review]` |
+| H-281 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 2e59bc413a8c | 2026-11-29-audit-m3-fixes: / Failed unsubscribe threshold / New last daily field `door_failed=`, threshold 1 `[human-review]` / One fault yields two lines, unde… |
+| H-282 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 15dfb85e5e1c | 2026-11-29-audit-m3-fixes: / Relay-wide SMTP refusal / Classify by nodemailer `err.command`; only `RCPT TO` 55x stays `rejected` `[human-review]` / Keeps S-07 F… |
+| H-283 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 88176b195063 | 2026-11-29-audit-m3-fixes: relay-wide refusal `[human-review]`; `optionalStoreLines`/F7 and `withReadPass`/OB-352; SDK `stop_reason`; orphaned |
+| H-284 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | c9b783e985fe | 2026-11-29-audit-m3-fixes: `run:` lines whole. `[human-review]` (a threshold proposal, like the five of `portal-error-counting`). |
+| H-285 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 03cd0d5c1932 | 2026-11-29-audit-m3-fixes: - `[human-review]` Threshold 1 for a failed unsubscribe via a new `door_failed=` field (PRD guardrail „wypis zawsze |
+| H-286 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 3f57dc819524 | 2026-11-29-audit-m3-fixes: - [human] Owner accepts the threshold 1 for a failed unsubscribe through the new `door_failed=` field of the daily line (decision `[h… |
+| H-287 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 3aef132aacf2 | 2026-11-29-audit-m3-fixes: - [human] Owner confirms the SMTP classification: only a recipient (`RCPT TO`) 550–554 refusal stays `rejected`, every sender/DATA/au… |
+| H-288 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 1528a2ea4ede | 2026-11-29-audit-m3-fixes: 1. **Unsubscribe threshold 1 through a new last field `door_failed=`** `[human-review]`. Chosen: a separate count with |
+| H-289 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 7085dabaee1f | 2026-11-29-audit-m3-fixes: 2. **SMTP classification by nodemailer `err.command`** `[human-review]` (resolves change.md decision 3 in favour of |
+| H-290 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 20e9366bb4df | 2026-11-29-audit-m3-fixes: questions (research and change.md settle every solution choice; product choices are the `[human-review]` rows |
+| H-291 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | 5846bb22a580 | 2026-11-29-audit-m3-fixes: 1.7 [human] Owner accepts the threshold 1 for a failed unsubscribe through the new `door_failed=` field of the daily line (decision `… |
+| H-292 | CONFIRMED | DECISION | none | 2026-12-01 | 1 | 0 | a45e229b35c0 | 2026-11-29-audit-m3-fixes: 1.8 [human] Owner confirms the SMTP classification: only a recipient (`RCPT TO`) 550–554 refusal stays `rejected`, every sender/DATA/… |
+| H-293 | VERIFIED | DECISION | none | 2026-12-01 | 1 | 0 | a7d9bf3d48c3 | 2026-11-29-two-weekly-editions: 4.14 [human] Owner confirms the Tuesday slot 06:00 with a 07:30 retry against PRD v4 FR-020's literal „05:00” (decision `[human-… |
+| H-294 | VERIFIED | DECISION | none | 2026-12-01 | 1 | 0 | a715cb3fb131 | 2026-11-29-newsletter-signup: 6.4 [human] Owner confirms the owner view on `/settings` section 07 „Subskrybenci” rather than `/guests` (decision `[human-review]… |
+| H-295 | VERIFIED | DECISION | none | 2026-12-01 | 1 | 0 | 197ebf1044d5 | 2026-11-29-newsletter-signup: 6.5 [human] Owner confirms the caps: `SUBSCRIBER_CAP` 50 confirmed, pending 50, 1 confirmation mail per address per 24 h, 20 per 2… |
+| H-296 | VERIFIED | DECISION | none | 2026-12-01 | 1 | 0 | 7c088b372d31 | 2026-11-29-newsletter-signup: 6.6 [human] Owner confirms the raw unsubscribe token stored per subscriber (no server secret; S-08 puts it into every mail) and th… |
+| H-297 | VERIFIED | DECISION | none | 2026-12-01 | 1 | 0 | a5f13e1b12e7 | 2026-11-29-newsletter-signup: 6.14 [human] Owner confirms the subscriber removal closes the dialog with no success toast (counts revalidate, focus to the headin… |
+| H-298 | VERIFIED | AUDIT | none | 2026-12-01 | 1 | 0 | ad3d8aff9eb1 | audits/observability/2026-11-29_plan-usage-meter-guest-access-action-messages-item-chat-below-two-weekly-editions-newsletter-signup.md: / OB-345 / `src/core/new… |
+| H-299 | open | PROPOSAL | none | 2026-12-01 | 1 | 0 | b0add471ef8d | runs/2026-11-30-s09/orchestration-notes.md: - Skill change: references/agent-contract.md rule 2a backticks `scripts/open-items.sh` (repo-relative) — FAILs valid… |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -595,3 +644,63 @@ updated: 2026-11-29
 ### Not reached in this session (Sessions +1, stay open)
 - Older rows: H-002, H-004, H-005, H-007, H-008, H-010, H-012, H-013, H-014, H-022, H-025, H-029, H-051
 - New keys outside this session's scope (archives `2026-11-26-summarise-failure-visibility`, `2026-11-27-digest-always-one-pick`, `2026-11-26-verdict-skim-narrowing` follow-up 6, and the other proposals of run `2026-11-28-m3`): H-224…H-250, opened today, open
+
+## Session 2026-12-01 (Step 6 after run 2026-11-30-s09)
+
+### H-251, H-260…H-279 (tester-request-form) — form copy, DESIGN-GAP 1 and 2 (row 4.4)
+- Source: `src/lib/tester-request.ts` `TESTER_COPY`; the kit has a mailto button, no form
+- Asked: is the first-person voice („Odpowiem na podany adres”) the landing's voice?
+- Answer: recommended option — accepted as is
+- Outcome: CONFIRMED — row 4.4 ticked; the tester-request-form `[human-review]` decision entries (change.md, research.md, plan-brief.md, plan.md) are the same decisions as rows 4.4–4.8 and close with them
+- Session: 2026-12-01, Step 6
+
+### H-252 — tester mail, DESIGN-GAP 3 (row 4.5)
+- Source: `src/core/mail/tester-mail.ts` `composeTesterMail`
+- Asked: is the mail enough to act on a request without opening anything else?
+- Answer: recommended option — subject and body accepted
+- Outcome: CONFIRMED — row 4.5 ticked
+- Session: 2026-12-01, Step 6
+
+### H-253 — cap 5 per 60 minutes per process (row 4.6)
+- Source: `src/core/portal/public-form.ts` `WindowKind` `tester`; audit OB-409 (PR #147): scripted requests can lock real visitors out for the hour
+- Asked: how many requests per hour are realistic?
+- Answer: recommended option — 5/h stays; the address shown in the limit line is the way around
+- Outcome: CONFIRMED — row 4.6 ticked; OB-409 stays in the audit batch, no new alarm asked for
+- Session: 2026-12-01, Step 6
+
+### H-254 — synchronous send, lost reply shown as sent (row 4.7, audit OB-407)
+- Source: `src/core/tester/door.ts` `handleTesterRequest`; audit OB-407 (PR #147)
+- Asked: what should a lost SMTP reply mean to the visitor?
+- Answer: recommended option — keep „Prośba wysłana” plus the `tester_request=uncertain` fault count; no store of addresses
+- Outcome: CONFIRMED — row 4.7 ticked; OB-407 is answered as a product choice (no recovery store), its alarm side is already the daily `faults=`
+- Session: 2026-12-01, Step 6
+
+### H-255 — mailto removed with no fallback (row 4.8)
+- Asked: does a visitor who prefers their own mail client need a visible route?
+- Answer: recommended option — no link; the address shows as text when the form fails
+- Outcome: CONFIRMED — row 4.8 ticked
+- Session: 2026-12-01, Step 6
+
+### H-256 — first real tester request in production (row 4.9)
+- Outcome: open — Owner: maintainer. After the first real request: the mail reaches hello@ariom.cloud with `Reply-To` the sender, and `ssh ad-ops runs` shows `portal: tester_request=accepted` with no address
+- Session: 2026-12-01, Step 6
+
+### H-257, H-258, H-259, H-280…H-292 (audit-m3-fixes) — unsubscribe threshold, SMTP split, Friday sentences (rows 1.7, 1.8, 6.12)
+- Asked: is one failed unsubscribe in 24 h enough for an alarm; is „only RCPT TO 550–554 is rejected” the right split; is the technical, step-giving level right for the five `FRIDAY_SENTENCE` proposals?
+- Answer: recommended options — threshold 1 stays; the split stays; the five sentences accepted
+- Outcome: CONFIRMED — rows 1.7, 1.8, 6.12 ticked, with the matching `[human-review]` decision entries of that archive
+- Session: 2026-12-01, Step 6
+
+### H-293…H-297 — decision entries already decided 2026-11-29
+- Source: rows two-weekly-editions 4.14 and newsletter-signup 6.4, 6.5, 6.6, 6.14 carry „decyzja właściciela 2026-11-29” at source; the collector lists them by their `[human-review]` tag
+- Outcome: VERIFIED — decided in the 2026-11-29 session
+- Session: 2026-12-01, Step 6
+
+### H-298 — audit OB-345 (newsletter busy turned into failed)
+- Evidence: fixed by `audit-m3-fixes` (PR #144): `src/core/newsletter/door.ts` `onStoreFault` logs `newsletter_db=busy` as a state
+- Outcome: VERIFIED
+- Session: 2026-12-01, Step 6
+
+### H-299 — Skill change proposal (run 2026-11-30-s09)
+- Outcome: open — Owner: maintainer (skill files are outside the repo's edit scope): the contract template's rule 2a should backtick the full skill path of `open-items.sh`
+- Session: 2026-12-01, Step 6
