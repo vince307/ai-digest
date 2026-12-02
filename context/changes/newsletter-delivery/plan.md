@@ -661,9 +661,9 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Automated
 
-- [ ] 5.1 `pnpm exec playwright test tests/e2e/newsletter-delivery.anon.spec.ts` green from a cold server.
-- [ ] 5.2 Deliberate breaks, each red then restored before the spec is committed, quoted in handoff §3: remove the `List-Unsubscribe` header in `composeListMail` (red on the header assertion); make the one-click branch read the body token (red on the 200 or the `state=invalid` assertion); meta-check that the second break fails on the row-gone proof, not only on the status.
-- [ ] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (140) + the new spec's tests, no retry-only pass (lesson).
+- [x] 5.1 `pnpm exec playwright test tests/e2e/newsletter-delivery.anon.spec.ts` green from a cold server.
+- [x] 5.2 Deliberate breaks, each red then restored before the spec is committed, quoted in handoff §3: remove the `List-Unsubscribe` header in `composeListMail` (red on the header assertion); make the one-click branch read the body token (red on the 200 or the `state=invalid` assertion); meta-check that the second break fails on the row-gone proof, not only on the status.
+- [x] 5.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (140) + the new spec's tests, no retry-only pass (lesson).
 
 #### Manual
 

@@ -119,10 +119,20 @@ export default defineConfig({
       dependencies: ["feedback", "anon"],
       use: { ...devices["Desktop Chrome"], storageState: "playwright/.auth/owner.json" },
     },
+    // Newsletter delivery (newsletter-delivery): the spec mails the list and ends a subscription through the shared sink
+    // and `newsletter.db`, while other anon specs count mails (tester-request) or subscribers, so it runs alone after
+    // them. No `webServer` field.
+    {
+      name: "list-delivery",
+      testMatch: /newsletter-delivery\.anon\.spec\.ts/,
+      dependencies: ["subscribers"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     // Unauthenticated specs (`*.anon.spec.ts`); after `setup` so their link requests never overlap its own.
     {
       name: "anon",
       testMatch: /.*\.anon\.spec\.ts/,
+      testIgnore: /newsletter-delivery\.anon\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"] },
     },
