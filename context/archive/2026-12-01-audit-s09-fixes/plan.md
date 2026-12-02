@@ -542,9 +542,9 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 #### Manual
 
 - [x] 1.8 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check` — CI ci-local@6620fcb
-- [ ] 1.9 [human] Owner accepts `tester_request=failed|uncertain` and `newsletter_unsubscribe=busy` in `door_failed=` at threshold 1 (decision `[human-review]` 1; H-254 had named `faults=` as the alarm side)
-- [ ] 1.10 [human] Owner accepts the fourteenth daily field `origin_mismatch=` at threshold 1, counting only `cause=mismatch` (decision `[human-review]` 2)
-- [ ] 1.11 [human] Post-ship: the first real daily line in `ssh ad-ops runs` after the reinstall has fourteen fields ending ` door_failed=<n> origin_mismatch=<n>`
+- [x] 1.9 [human] Owner accepts `tester_request=failed|uncertain` and `newsletter_unsubscribe=busy` in `door_failed=` at threshold 1 (decision `[human-review]` 1; H-254 had named `faults=` as the alarm side) — decyzja właściciela 2026-12-02: próg 1 w `door_failed=` zostaje; każde zgubione zgłoszenie lub wypis to mail (H-300)
+- [x] 1.10 [human] Owner accepts the fourteenth daily field `origin_mismatch=` at threshold 1, counting only `cause=mismatch` (decision `[human-review]` 2) — decyzja właściciela 2026-12-02: ZMIANA — `origin_mismatch=` sprawdzany po honeypocie, próg 3 na dobę zamiast 1 (OB-413); follow-up 5 (H-301)
+- [x] 1.11 [human] Post-ship: the first real daily line in `ssh ad-ops runs` after the reinstall has fourteen fields ending ` door_failed=<n> origin_mismatch=<n>` — zweryfikowane 2026-12-02: `ssh ad-ops runs` 2026-12-02T04:01:29Z `… door_failed=0 origin_mismatch=0`, 14 pól, `alert=no` (H-302)
 
 ### Phase 2: Daily mail sentences — doors named, one-pick pointer
 
@@ -556,8 +556,8 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 
 #### Manual
 
-- [ ] 2.4 [human] Owner accepts the DESIGN-GAP clauses D (`door_failed=`) and O (`origin_mismatch=`) of the `portal-errors` mail in `src/core/run-notify-failure.ts`
-- [ ] 2.5 [human] Owner accepts the DESIGN-GAP `verdict-skew` ending pointing at „⭐ Wybór automatyczny” (H-228)
+- [x] 2.4 [human] Owner accepts the DESIGN-GAP clauses D (`door_failed=`) and O (`origin_mismatch=`) of the `portal-errors` mail in `src/core/run-notify-failure.ts` — decyzja właściciela 2026-12-02: oba zdania D i O przyjęte; O dostosować do progu 3 w follow-upie 5 (H-303)
+- [x] 2.5 [human] Owner accepts the DESIGN-GAP `verdict-skew` ending pointing at „⭐ Wybór automatyczny” (H-228) — decyzja właściciela 2026-12-02: zakończenie przyjęte (H-304)
 
 ### Phase 3: Lost Tuesday edition survives a restore, and the check names it
 
@@ -574,8 +574,8 @@ None: `ai-digest.db` track stays 8, `editions.db` unchanged, no new store. `depl
 #### Manual
 
 - [x] 3.8 [reviewer] (CI at ship) ci-local ops-check: regex `^PASS: timers not enabled by the installer$` and `^ALL PASSED$`, lines seen in `scripts/ci-local.sh --log 9cf14d8fd0c0b1854ab71e437ae2e24db188dae1 ops-check` — CI ci-local@6620fcb
-- [ ] 3.9 [human] (post-ship; retagged from [reviewer] by impl-review: only production can prove it) Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week)
-- [ ] 3.10 [human] Owner accepts the DESIGN-GAP rewrite of `FRIDAY_SENTENCE["edition-orphaned"]` in `src/core/run-notify-failure.ts` (replaces the text accepted in H-280…H-292)
+- [x] 3.9 [human] (post-ship; retagged from [reviewer] by impl-review: only production can prove it) Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the next check line in `ssh ad-ops runs` (`run: mode=check alert=`) parses and carries no `edition-orphaned` (production has no orphaned week) — zweryfikowane 2026-12-02: kontrola 2026-12-02T08:15Z na eb619b5 `previous=sent`, `alert=no`, bez `edition-orphaned` (H-305)
+- [x] 3.10 [human] Owner accepts the DESIGN-GAP rewrite of `FRIDAY_SENTENCE["edition-orphaned"]` in `src/core/run-notify-failure.ts` (replaces the text accepted in H-280…H-292) — decyzja właściciela 2026-12-02: zdanie przyjęte (H-306)
 
 ### Phase 4: Docs and seam sweep
 

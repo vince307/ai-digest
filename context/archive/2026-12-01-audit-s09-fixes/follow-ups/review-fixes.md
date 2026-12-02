@@ -19,3 +19,27 @@
 - Found: `orphanedEditions` in `src/core/digest/edition.ts` reads the week row's `sent_at`; a Tuesday edition resent by hand before a restore overwrites it with a later day, so a later restore without `editions.db` is not named; a legacy week resent on a Tuesday is a false positive (runbook § 7).
 - Fix: a signal that survives a resend (a stored edition label on the week row, or a snapshot of `editions.db`).
 - Trigger: an owner report of a resend before a restore
+
+## 5. `origin_mismatch=`: check after the honeypot, threshold 3 per day (owner decision 2026-12-02, H-301; audit OB-413)
+
+- Found: audit 2026-12-01 OB-413 (PR #150): any client sending a foreign `Origin` gives `origin_mismatch=1` and, at threshold 1, a „porównaj `PORTAL_PUBLIC_URL`” mail on a correct configuration. `src/core/tester/door.ts` `handleTesterRequest` and `src/core/newsletter/door.ts` `handleSubscribe` check `Origin` before the honeypot.
+- Fix: move the `Origin` check after `honeypotFilled` in both doors (a filled honeypot stays `202 {}` and is not counted as a mismatch); raise `PORTAL_ORIGIN_MISMATCH_MAX` to 3 in the wrapper (and every copy: `deploy/engine-line-fixtures.ts`, seam rows, runbook § 16, AGENTS.md); adapt clause O of `src/core/run-notify-failure.ts` to „co najmniej 3 żądania” (owner accepted the clause, H-303).
+- Trigger: fix:origin-mismatch-threshold (next fix slice)
+
+## 6. Origin refusal of confirm/unsubscribe has no cause word (audit OB-412, owner 2026-12-02)
+
+- Found: `src/core/newsletter/door.ts` `handleDoor` refuses a confirm or unsubscribe on `Origin` with no `cause=` word and no count.
+- Fix: the same `originCause` word as the two sign-up doors; counted in `origin_mismatch=` only for `cause=mismatch`.
+- Trigger: fix:origin-mismatch-threshold (next fix slice)
+
+## 7. Check mail shows the bare `edition-orphaned` token (audit OB-415, owner 2026-12-02)
+
+- Found: the check-mail branch of `src/core/run-notify-failure.ts` prints only the token, no sentence.
+- Fix: reuse `FRIDAY_SENTENCE["edition-orphaned"]` (accepted 2026-12-02, H-306) in the check mail.
+- Trigger: fix:origin-mismatch-threshold (next fix slice)
+
+## 8. Restore after both editions were sent alarms the check (audit OB-414, owner 2026-12-02)
+
+- Found: `orphanedEditions` in `src/core/digest/edition.ts`: a restore after both editions of a week went out raises up to 6 check alarms and the Friday sentence is then wrong.
+- Fix: record it as a known risk in runbook § 7 (owner accepted the Mon–Thu rule as is); a code fix only with follow-up 4's surviving signal.
+- Trigger: fix:origin-mismatch-threshold (runbook line only)

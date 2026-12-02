@@ -1,6 +1,6 @@
 ---
 title: Human ledger — open questions, human checks and decisions to confirm
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # Human ledger
@@ -306,6 +306,33 @@ updated: 2026-12-01
 | H-297 | VERIFIED | DECISION | none | 2026-12-01 | 1 | 0 | a5f13e1b12e7 | 2026-11-29-newsletter-signup: 6.14 [human] Owner confirms the subscriber removal closes the dialog with no success toast (counts revalidate, focus to the headin… |
 | H-298 | VERIFIED | AUDIT | none | 2026-12-01 | 1 | 0 | ad3d8aff9eb1 | audits/observability/2026-11-29_plan-usage-meter-guest-access-action-messages-item-chat-below-two-weekly-editions-newsletter-signup.md: / OB-345 / `src/core/new… |
 | H-299 | open | PROPOSAL | none | 2026-12-01 | 1 | 0 | b0add471ef8d | runs/2026-11-30-s09/orchestration-notes.md: - Skill change: references/agent-contract.md rule 2a backticks `scripts/open-items.sh` (repo-relative) — FAILs valid… |
+| H-300 | CONFIRMED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | 6827c91e3328 | archive/2026-12-01-audit-s09-fixes/plan.md: 1.9 [human] tester failed/uncertain + unsubscribe busy in `door_failed=` at threshold 1 |
+| H-301 | REVERSED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | aefc4e89365f | archive/2026-12-01-audit-s09-fixes/plan.md: 1.10 [human] `origin_mismatch=` at threshold 1 → after honeypot, threshold 3 |
+| H-302 | VERIFIED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | e43d16cdeb9c | archive/2026-12-01-audit-s09-fixes/plan.md: 1.11 [human] first real 14-field daily line |
+| H-303 | CONFIRMED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | b18d4b35d2c9 | archive/2026-12-01-audit-s09-fixes/plan.md: 2.4 [human] clauses D and O of the `portal-errors` mail |
+| H-304 | CONFIRMED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | 2bd9ed4fd9b5 | archive/2026-12-01-audit-s09-fixes/plan.md: 2.5 [human] `verdict-skew` ending |
+| H-305 | VERIFIED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | 8fca70644501 | archive/2026-12-01-audit-s09-fixes/plan.md: 3.9 [human] first check line after the reinstall |
+| H-306 | CONFIRMED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | 68856bb18d48 | archive/2026-12-01-audit-s09-fixes/plan.md: 3.10 [human] `FRIDAY_SENTENCE["edition-orphaned"]` rewrite |
+| H-307 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | 2d98538ba2c5 | archive/2026-12-01-audit-s09-fixes/change.md: are the proposed home of the tester lost request (`[human-review]` below). |
+| H-308 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | 30e80b80238a | archive/2026-12-01-audit-s09-fixes/change.md: 2. **OB-407: threshold 1 through the existing `door_failed=` field** `[human-review]`. Chosen: widen `doorFailed` to |
+| H-309 | REVERSED | DECISION | none | 2026-12-02 | 1 | 0 | 0bc9580d0ba7 | archive/2026-12-01-audit-s09-fixes/change.md: 3. **OB-408: count only a present, different Origin** `[human-review]` (threshold proposed by the plan, advisory |
+| H-310 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | 1faac33d12e0 | archive/2026-12-01-audit-s09-fixes/plan-brief.md: \| Tester lost request alarm \| widen `door_failed=` to `tester_request=failed\\|uncertain` and `newsletter_unsubscribe=busy`, threshold 1 `[human-rev… |
+| H-311 | REVERSED | DECISION | none | 2026-12-02 | 1 | 0 | bd1af1ce2762 | archive/2026-12-01-audit-s09-fixes/plan-brief.md: \| Origin count home (QUESTION 1) \| new 14th field `origin_mismatch=`, threshold 1 `[human-review]` \| different cause and remedy than a lost request… |
+| H-312 | REVERSED | DECISION | none | 2026-12-02 | 1 | 0 | 4ee5f72a4c5f | archive/2026-12-01-audit-s09-fixes/research.md: recommended (each hit is a refused visitor or a forging script; volume is low) — `[human-review]` in the plan. |
+| H-313 | REVERSED | DECISION | none | 2026-12-02 | 1 | 0 | 0dc34150a1f8 | archive/2026-12-01-audit-s09-fixes/research.md: separate field, threshold 1; `[human-review]` in the plan. |
+| H-314 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | 63340afabddc | archive/2026-12-01-audit-s09-fixes/plan.md: - [human] Owner accepts `tester_request=failed\|uncertain` and `newsletter_unsubscribe=busy` in `door_failed=` at threshold 1 (decision `[human-review… |
+| H-315 | REVERSED | DECISION | none | 2026-12-02 | 1 | 0 | 7d4356536802 | archive/2026-12-01-audit-s09-fixes/plan.md: - [human] Owner accepts the fourteenth daily field `origin_mismatch=` at threshold 1, counting only `cause=mismatch` (decision `[human-review]` 2) |
+| H-316 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | d3eb9d764742 | archive/2026-12-01-audit-s09-fixes/plan.md: 1. **OB-407/OB-396 through the existing `door_failed=` field at threshold 1** `[human-review]`. Chosen: widen |
+| H-317 | REVERSED | DECISION | none | 2026-12-02 | 1 | 0 | 881084a378f8 | archive/2026-12-01-audit-s09-fixes/plan.md: 2. **QUESTION 1 decided: a separate fourteenth field `origin_mismatch=` at threshold 1** `[human-review]`. Chosen over |
+| H-318 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | 68df1b8719dc | archive/2026-12-01-audit-s09-fixes/plan.md: 10. **Plan review (2026-12-01) edits** `[human-review]` for the sentence only: `FRIDAY_SENTENCE["edition-orphaned"]` is |
+| H-319 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | 48c2eeb12b84 | archive/2026-12-01-audit-s09-fixes/plan.md: 1.9 [human] Owner accepts `tester_request=failed\|uncertain` and `newsletter_unsubscribe=busy` in `door_failed=` at threshold 1 (decision `[human-revi… |
+| H-320 | REVERSED | DECISION | none | 2026-12-02 | 1 | 0 | ef3b189587fe | archive/2026-12-01-audit-s09-fixes/plan.md: 1.10 [human] Owner accepts the fourteenth daily field `origin_mismatch=` at threshold 1, counting only `cause=mismatch` (decision `[human-review]` 2) … |
+| H-321 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | d4db3e03afa9 | archive/2026-12-01-audit-s09-fixes/reviews/plan-review.md: - **Owner decisions**: H-254 (alarm side = `faults=`) is overridden toward threshold 1 under `[human-review]` decision 1 with `[human]` row 1.9 ✓; |
+| H-322 | VERIFIED | PROPOSAL | none | 2026-12-02 | 1 | 0 | 0bfe8198be92 | runs/2026-12-01-audit-s09-fixes/orchestration-notes.md: - p1 gate: `pnpm lint` scans gitignored `playwright-report/` left by a failed local Playwright run (eslint flat config does not ignore it) → 133 err… |
+| H-323 | open | PROPOSAL | none | 2026-12-02 | 1 | 0 | 4635bd4fe2a0 | runs/2026-12-01-audit-s09-fixes/orchestration-notes.md: - Gate false alarm: grep for open `[reviewer]` rows matched a `[human]` row whose text says "retagged from [reviewer]". Skill change: anchor the ship … |
+| H-324 | VERIFIED | PROPOSAL | none | 2026-12-02 | 1 | 0 | ab48f6212bee | runs/2026-12-01-audit-s09-fixes/orchestration-notes.md: - Profile change: none needed for the playwright-report trap (fixed in eslint.config.mjs by p4). |
+| H-325 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | runlog-xspawn | runs/2026-12-01-audit-s09-fixes/run-log.md: pnpm override `cross-spawn ^7.1.2` (GHSA-ghv9-86vm-4v8m via Agent SDK) |
+| H-326 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | runlog-monthu | runs/2026-12-01-audit-s09-fixes/run-log.md: restored legacy week sent Mon–Thu alarms `edition-orphaned` (ORPHAN_WEEKDAYS) |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -732,3 +759,51 @@ updated: 2026-12-01
 - Evidence: H-247 was already done by `f73c9e5` (2026-11-26: `context/foundation/prd.md` Business Logic and `ai-digest-2-PLAN.md` § 4 carry the prompt's „skim” wording); FR-009 of `context/foundation/prd.md` now names „⭐ Wybór automatyczny” (one targeted sentence, like `f73c9e5`, not a regenerated PRD)
 - Outcome: ANSWERED — the rule lives in FR-009
 - Session: 2026-12-01, Step 6
+
+## Session 2026-12-02 (Step 6 after run 2026-12-01-audit-s09-fixes)
+
+### H-300, H-307, H-308, H-310, H-314, H-316, H-319, H-321 — tester lost request and busy unsubscribe in `door_failed=` (row 1.9, audit OB-407/OB-396)
+- Asked: the visitor sees „Prośba wysłana” on an uncertain send and no address is stored, so the alarm mail is the only trace; threshold 1 through `door_failed=` or back to `faults=` (threshold 3, H-254)?
+- Answer: recommended option — threshold 1 in `door_failed=`
+- Outcome: CONFIRMED — row 1.9 ticked; supersedes H-254's „alarm side is `faults=`”
+- Session: 2026-12-02, Step 6
+
+### H-301, H-309, H-311, H-312, H-313, H-315, H-317, H-320 — `origin_mismatch=` at threshold 1 (row 1.10, audit OB-413)
+- Asked: a foreign `Origin` from any client mails „porównaj `PORTAL_PUBLIC_URL`” on a correct configuration; a real mismatch refuses every visitor; what should the signal do?
+- Answer: recommended option — check `Origin` after the honeypot, threshold 3 per day (follow-up round: 3 chosen over 2 and 5, given today's low traffic)
+- Outcome: REVERSED — row 1.10 ticked with the change; follow-up 5 in `archive/2026-12-01-audit-s09-fixes/follow-ups/review-fixes.md`, Trigger: fix:origin-mismatch-threshold
+- Session: 2026-12-02, Step 6
+
+### H-302 — first 14-field daily line (row 1.11)
+- Evidence: `ssh ad-ops runs` 2026-12-02T04:01:29Z `run: mode=daily portal_errors=0 … door_failed=0 origin_mismatch=0`, `alert=no`
+- Outcome: VERIFIED
+- Session: 2026-12-02, Step 6
+
+### H-303 — clauses D and O of the `portal-errors` mail (row 2.4)
+- Answer: recommended option — both accepted; clause O follows the threshold change of follow-up 5
+- Outcome: CONFIRMED
+- Session: 2026-12-02, Step 6
+
+### H-304 — `verdict-skew` ending (row 2.5) and H-306, H-318 — `FRIDAY_SENTENCE["edition-orphaned"]` rewrite (row 3.10, plan-review F1)
+- Answer: recommended option — both sentences accepted as shown
+- Outcome: CONFIRMED
+- Session: 2026-12-02, Step 6
+
+### H-305 — first check line after the reinstall (row 3.9)
+- Evidence: `ssh ad-ops runs` 2026-12-02T08:15Z, `app_tag=eb619b507247`, `previous=sent`, `alert=no`, no `edition-orphaned`
+- Outcome: VERIFIED
+- Session: 2026-12-02, Step 6
+
+### H-322…H-324 — run proposals (orchestration notes)
+- H-322, H-324: VERIFIED — the `playwright-report/` lint trap is fixed in `eslint.config.mjs` (phase 4); no profile change needed
+- H-323: open — skill change proposal: anchor the ship gate's open-`[reviewer]` grep on the tag right after the row id
+
+### H-325, H-326 — run decisions worth a second look
+- Asked: (a) the pnpm override `cross-spawn ^7.1.2` (critical GHSA-ghv9-86vm-4v8m via the Agent SDK, patched line days old); (b) a restored legacy week sent Monday–Thursday alarms `edition-orphaned`
+- Answer: recommended option — both accepted; the override stays until the Agent SDK ships a fixed `cross-spawn`
+- Outcome: CONFIRMED
+- Session: 2026-12-02, Step 6
+
+### Audit PR #150 (OB-412…OB-415)
+- Answer: recommended option — merged (b96a3ae); OB-413 → follow-up 5, OB-412 → 6, OB-415 → 7, OB-414 → 8 (runbook known risk), all Trigger: fix:origin-mismatch-threshold
+- Session: 2026-12-02, Step 6
