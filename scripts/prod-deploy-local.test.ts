@@ -14,7 +14,7 @@ let dir: string;
 const SSH_STUB = `#!/bin/bash
 echo "SSH $*" >>"$STUB_DIR/log"
 case "$*" in
-  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive inactive} ;;
+  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive inactive inactive} ;;
   *"ad-deploy-root deploy"*) [[ "\${STUB_DEPLOY_RC:-0}" == 0 ]] && printf 'portal=restarted health=healthy\\napp_tag=x\\nresult=deployed\\n'; exit "\${STUB_DEPLOY_RC:-0}" ;;
 esac
 `;
@@ -89,20 +89,20 @@ describe("prod-deploy-local.sh", () => {
   });
 
   it("stops when a scheduled unit is running, before any deploy", () => {
-    const r = run(["rollback", SHA], { STUB_UNITS: "inactive active inactive inactive inactive" });
+    const r = run(["rollback", SHA], { STUB_UNITS: "inactive active inactive inactive inactive inactive" });
     expect(r.code).toBe(1);
     expect(r.log).not.toContain("ad-deploy-root");
   });
 
   it("a unit whose last run failed is idle: the deploy goes on", () => {
-    const r = run(["rollback", SHA], { STUB_UNITS: "failed inactive inactive inactive inactive" });
+    const r = run(["rollback", SHA], { STUB_UNITS: "failed inactive inactive inactive inactive inactive" });
     if (/Friday|Tuesday/.test(r.err)) return;
     expect(r.code).toBe(0);
     expect(r.log).toContain(`ad-deploy-root deploy ${SHA}`);
   });
 
   it.each(["active", "activating", "deactivating", "reloading"])("refuses as busy when a unit is %s", (word) => {
-    const r = run(["rollback", SHA], { STUB_UNITS: `inactive inactive inactive failed ${word}` });
+    const r = run(["rollback", SHA], { STUB_UNITS: `inactive inactive inactive failed inactive ${word}` });
     if (/Friday|Tuesday/.test(r.err)) return;
     expect(r.code).toBe(1);
     expect(r.err).toContain("is running");
@@ -110,7 +110,7 @@ describe("prod-deploy-local.sh", () => {
     expect(r.log).not.toContain("ad-deploy-root");
   });
 
-  it.each([[""], ["inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive bogus"]])(
+  it.each([[""], ["inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive bogus"]])(
     "refuses without a proper answer (%j), saying the server did not answer",
     (units) => {
       const r = run(["rollback", SHA], { STUB_UNITS: units });
@@ -203,8 +203,8 @@ describe("prod-deploy-local.sh", () => {
     });
 
     it("the busy list includes the Tuesday service: it is asked, and a running one stops the deploy", () => {
-      const r = run(["rollback", SHA], { PROD_DEPLOY_LOCAL_NOW: "306", STUB_UNITS: "inactive inactive inactive inactive active" });
-      expect(r.log).toContain("ai-digest-backup.service ai-digest-tuesday.service");
+      const r = run(["rollback", SHA], { PROD_DEPLOY_LOCAL_NOW: "306", STUB_UNITS: "inactive inactive inactive inactive inactive active" });
+      expect(r.log).toContain("ai-digest-backup.service ai-digest-tuesday.service ai-digest-newsletter.service");
       expect(r.code).toBe(1);
       expect(r.err).toContain("is running");
       expect(r.log).not.toContain("ad-deploy-root");

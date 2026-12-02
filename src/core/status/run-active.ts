@@ -12,6 +12,7 @@ export const STALE_AGE_MS: Record<string, number> = {
   friday: 3 * HOUR + 20 * MIN,
   tuesday: 3 * HOUR + 20 * MIN,
   backup: 30 * MIN,
+  newsletter: 45 * MIN,
   check: 15 * MIN,
 };
 export const UNKNOWN_STALE_AGE_MS = 4 * HOUR;

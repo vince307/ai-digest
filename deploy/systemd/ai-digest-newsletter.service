@@ -1,0 +1,11 @@
+[Unit]
+Description=AI Digest newsletter run (the edition to confirmed subscribers)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+OnFailure=ai-digest-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ai-digest-run newsletter
+SyslogIdentifier=ai-digest-run
+TimeoutStartSec=40min

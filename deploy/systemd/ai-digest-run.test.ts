@@ -59,6 +59,8 @@ import {
   CHECK_ORPHANED_ERE,
   FRIDAY_OUTCOME_EREs,
   FRIDAY_OUTCOME_LINES,
+  NEWSLETTER_SEND_ERE,
+  NEWSLETTER_USAGE_PREDATES,
 } from "../engine-line-fixtures";
 import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
 
@@ -188,6 +190,7 @@ beforeAll(() => {
       'case "$1" in',
       '  is-enabled) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ENABLED-disabled}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ENABLED-disabled}" ;; ai-digest-manual.path) echo "${STUB_MP_ENABLED-disabled}" ;; ai-digest-tuesday.timer) echo "${STUB_TUESDAY_ENABLED-disabled}" ;; ai-digest-daily.timer) echo "${STUB_DAILY_ENABLED-${STUB_ENABLED:-enabled}}" ;; ai-digest-check.timer) echo "${STUB_CHECK_ENABLED-${STUB_ENABLED:-enabled}}" ;; *) echo "${STUB_ENABLED:-enabled}" ;; esac ;;',
       '  is-active) case "$2" in ai-digest-backup.timer) echo "${STUB_BACKUP_ACTIVE:-active}" ;; ai-digest-portal.service) echo "${STUB_PORTAL_ACTIVE:-active}" ;; ai-digest-tuesday.timer) echo "${STUB_TUESDAY_ACTIVE:-active}" ;; ai-digest-friday.timer) echo "${STUB_FRIDAY_ACTIVE:-${STUB_ACTIVE:-active}}" ;; *) echo "${STUB_ACTIVE:-active}" ;; esac ;;',
+      '  start) if [[ -n "${STUB_START_FAIL:-}" ]]; then exit 1; fi ;;',
       '  show)',
       '    if [[ -n "${STUB_SYSTEMCTL_FAIL:-}" ]]; then exit 1; fi',
       '    case "$*" in',
@@ -196,6 +199,7 @@ beforeAll(() => {
       // systemd 255 (the server, 2026-11-17) ignores --timestamp=unix for show -P: it prints a calendar date
       '      *NextElapseUSecRealtime*) echo "Wed 2026-11-18 04:00:00 UTC" ;;',
       '      *ActiveState*ai-digest-tuesday.service*) echo "${STUB_TUESDAY_SHOW_ACTIVE-${STUB_SHOW_ACTIVE-failed}}" ;;',
+      '      *ActiveState*ai-digest-newsletter.service*) echo "${STUB_NEWSLETTER_SHOW_ACTIVE-${STUB_SHOW_ACTIVE-failed}}" ;;',
       '      *ActiveState*) echo "${STUB_SHOW_ACTIVE-failed}" ;;',
       '      *Result*) echo "${STUB_SHOW_RESULT-exit-code}" ;;',
       '      *NRestarts*) echo "${STUB_SHOW_NRESTARTS-2}" ;;',
@@ -422,6 +426,110 @@ describe("ai-digest-run friday", () => {
     expect(m.out).toContain("run: mode=friday missed:");
     expect(m.log).not.toContain("DOCKER");
     expect(wrap(["friday"], { STUB_WEEKDAY: "6" }).steps).toEqual(["build-digest", "send"]);
+  });
+});
+
+describe("ai-digest-run newsletter (the list unit's run) and the Friday/Tuesday trigger", () => {
+  const COUNTS = "newsletter: send edition=2026-W49-5 subscribers=3 sent=2 rejected=0 uncertain=0 held=0 gone=1 left=0";
+  const portalEnv = () => writeFileSync(join(appDir, "portal.env"), "SMTP_HOST=smtp.example.com\n");
+  const START = "SYSTEMCTL start --no-block ai-digest-newsletter.service";
+
+  it("no portal.env: skipped, exit 0, no container", () => {
+    const r = wrap(["newsletter"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=newsletter skipped reason=no_portal_env");
+    expect(r.steps).toEqual([]);
+  });
+
+  it("with portal.env: one container with the portal env file and never secrets.env, lock 600, 1200 s, no run record", () => {
+    portalEnv();
+    const r = wrap(["newsletter"]);
+    expect(r.code).toBe(0);
+    expect(r.steps).toEqual(["newsletter"]);
+    expect(r.runs.find((l) => l.includes("--name ai-digest-run-newsletter-send "))).toMatch(new RegExp(`${IMAGE}:${SHA} newsletter send$`));
+    expect(r.envfiles).toEqual(["newsletter portal.env"]);
+    expect(r.log).not.toContain("secrets.env");
+    expect(r.log).toContain("FLOCK -w 600");
+    expect(r.log).toContain("TIMEOUT --kill-after=30 1200 docker run");
+    expect(r.record).toBeUndefined();
+    expect(r.out).toContain("run: mode=newsletter exit=0");
+  });
+
+  it("the old usage text of an image before `newsletter send`: skipped image_predates, exit 0 even when the step exits 2", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], { STUB_OUT_newsletter: `${NEWSLETTER_USAGE_PREDATES}\n`, STUB_EXIT_newsletter: "2" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=newsletter skipped reason=image_predates");
+  });
+
+  it("a step exit 1 is exit 1; the counts line becomes one line of integers and fixed words, nothing else is copied", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], {
+      STUB_OUT_newsletter: `secret-looking noise a@b.example\n${COUNTS}\n`,
+      STUB_EXIT_newsletter: "1",
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("run: mode=newsletter step=newsletter-send exit=1");
+    expect(r.out).toContain("run: mode=newsletter edition=2026-W49-5 sent=2 rejected=0 uncertain=0 left=0\n");
+    const mine = r.out.split("\n").filter((l) => l.startsWith("run: mode=newsletter edition="));
+    expect(mine).toHaveLength(1);
+    const stopped = wrap(["newsletter"], { STUB_OUT_newsletter: `${COUNTS} stopped=conn smtp=421\n`, STUB_EXIT_newsletter: "1" });
+    expect(stopped.out).toContain("run: mode=newsletter edition=2026-W49-5 sent=2 rejected=0 uncertain=0 left=0 stopped=conn\n");
+  });
+
+  it("the wrapper's copies of the usage text and the counts pattern equal the fixtures", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    expect(sh).toContain(`NEWSLETTER_USAGE_PREDATES='${NEWSLETTER_USAGE_PREDATES}'`);
+    expect(sh).toContain(`NEWSLETTER_SEND_ERE='${NEWSLETTER_SEND_ERE}'`);
+    expect(new RegExp(NEWSLETTER_SEND_ERE).test(COUNTS)).toBe(true);
+  });
+
+  it("an extra argument is usage, exit 2", () => {
+    expect(wrap(["newsletter", "x"]).code).toBe(2);
+  });
+
+  it.each(["friday", "tuesday"])("%s: starts the list unit after the alert line when send ran; exit and alert line as without it", (mode) => {
+    const day = mode === "friday" ? "5" : "2";
+    const r = wrap([mode], { STUB_WEEKDAY: day });
+    expect(r.code).toBe(0);
+    expect(r.log).toContain(START);
+    expect(r.out).toContain(`run: mode=${mode} newsletter=started`);
+    expect(r.out.indexOf(`run: mode=${mode} alert=no`)).toBeLessThan(r.out.indexOf(`run: mode=${mode} newsletter=started`));
+    // the start itself failing changes neither the exit nor the alert line
+    const f = wrap([mode], { STUB_WEEKDAY: day, STUB_START_FAIL: "1" });
+    expect(f.out).toContain(`run: mode=${mode} newsletter=start_failed`);
+    expect(f.code).toBe(r.code);
+    const strip = (o: string) => o.split("\n").filter((l) => !l.includes(" newsletter=")).join("\n").replace(/ seconds=\d+/g, "");
+    expect(strip(f.out)).toBe(strip(r.out));
+    expect(f.out).toContain(`run: mode=${mode} alert=no`);
+    expect(f.out).toContain(`run: mode=${mode} exit=0`);
+  });
+
+  it("friday: a send that failed (exit 2) still starts the list unit; a build exit 2 skips send and the start", () => {
+    const a = wrap(["friday"], { STUB_EXIT_send: "2" });
+    expect(a.log).toContain(START);
+    const b = wrap(["friday"], { STUB_EXIT_build_digest: "2" });
+    expect(b.steps).toEqual(["build-digest"]);
+    expect(b.log).not.toContain(START);
+    expect(b.out).not.toContain(" newsletter=");
+  });
+
+  it("the check and the daily run never start the list unit", () => {
+    expect(wrap(["daily"]).log).not.toContain("ai-digest-newsletter.service");
+  });
+
+  it("alert ai-digest-newsletter.service runs notify-failure, not unknown unit", () => {
+    const r = wrap(["alert", "ai-digest-newsletter.service"], { MONITOR_INVOCATION_ID: INVOCATION, MONITOR_EXIT_STATUS: "1" });
+    expect(r.code).toBe(0);
+    expect(r.err).not.toContain("unknown unit");
+    expect(runFor(r, "notify-failure")).toContain("notify-failure --unit ai-digest-newsletter.service --status 1");
+  });
+
+  it("the run-active marker of a list run says mode=newsletter", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], { STUB_MARKER_SRC: join(appDir, "root", "data", "run-active") });
+    expect(r.code).toBe(0);
+    expect(readFileSync(join(dir, "marker-seen"), "utf8")).toBe("mode=newsletter started=1700000000\n");
   });
 });
 
@@ -2658,6 +2766,7 @@ describe("ai-digest-run manual (a request name in, one engine step or one refusa
     ["a garbage service state", "fetch", { STUB_SHOW_ACTIVE: "banana" }, "schedule-unknown"],
     ["a scheduled service activating", "fetch", { STUB_SHOW_ACTIVE: "activating" }, "scheduled-run-active"],
     ["a scheduled service active", "build-digest", { STUB_SHOW_ACTIVE: "active" }, "scheduled-run-active"],
+    ["the newsletter service active", "fetch", { STUB_SHOW_ACTIVE: "failed", STUB_NEWSLETTER_SHOW_ACTIVE: "active" }, "scheduled-run-active"],
   ])("refused: %s", (_name, kind, extra, reason) => {
     const id = request(kind);
     const r = wrap(["manual"], env(kind, id, extra));
@@ -3228,7 +3337,8 @@ describe("ai-digest-run friday: reasons line (OB-215) and the widened rejected p
   it("alert=no, no reasons on a clean run; the line comes before the record and the exit line", () => {
     const r = wrap(["friday"]);
     expect(alertLine(r)).toEqual(["run: mode=friday alert=no"]);
-    const lines = r.out.split("\n").filter(Boolean);
+    // the trigger line of the list unit comes after the alert line and is not part of this contract
+    const lines = r.out.split("\n").filter(Boolean).filter((l) => !l.startsWith("run: mode=friday newsletter="));
     expect(lines.slice(-3)[0]).toBe("run: mode=friday alert=no");
     expect(lines.slice(-1)[0]).toBe("run: mode=friday exit=0");
   });

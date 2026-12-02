@@ -58,12 +58,12 @@ case "${PROD_DEPLOY_LOCAL_NOW:-$(TZ=Europe/Warsaw date +%u%H)}" in
   50[5-9]) echo "prod-deploy-local: Friday 05:00-09:15 window; try later" >&2; exit 1 ;;
   20[5-9]) echo "prod-deploy-local: Tuesday 05:00-09:15 window; try later" >&2; exit 1 ;;
 esac
-states="$("${SSH[@]}" 'systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service ai-digest-tuesday.service' || true)"
+states="$("${SSH[@]}" 'systemctl is-active ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service ai-digest-tuesday.service ai-digest-newsletter.service' || true)"
 # Idle = `inactive` or `failed` (the last run failed, nothing runs). Busy = active, activating, deactivating, reloading.
-# Anything else, or not exactly five lines (ssh failed, empty answer), is no answer: refuse, never assume idle.
+# Anything else, or not exactly six lines (ssh failed, empty answer), is no answer: refuse, never assume idle.
 unit_states=()
 while IFS= read -r line; do unit_states+=("$line"); done <<<"$states"
-if [[ -z "$states" || ${#unit_states[@]} != 5 ]]; then
+if [[ -z "$states" || ${#unit_states[@]} != 6 ]]; then
   echo "prod-deploy-local: the server did not answer the unit check properly; try later" >&2
   exit 1
 fi

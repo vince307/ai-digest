@@ -51,6 +51,13 @@
 #           masked with bash builtins only, then cut to 400 lines and 64 KiB; the newest 10 pairs are kept. Exit 0 whenever a
 #           terminal state was written or nothing waited (the engine's own exit lives in the state); 3 only for a wrapper failure.
 #           No run record (`record-run`), no stamp but `$APP_DIR/last-manual-end` (the cooldown).
+#   newsletter  S-08: the edition to the confirmed subscribers (`newsletter send`), started by ai-digest-newsletter.service, which
+#           the Friday/Tuesday run starts (`systemctl start --no-block`) after the owner's mail, whatever its outcome (the line
+#           `run: mode=<m> newsletter=started|start_failed` never changes the exit or the alert). Lock wait 600 s, step timeout
+#           1200 s, reads portal.env only (never secrets.env); no portal.env: `skipped reason=no_portal_env`, exit 0; an image
+#           without `newsletter send` (the old usage text): `skipped reason=image_predates`, exit 0; no run record. Prints
+#           `run: mode=newsletter edition=<label> sent=<n> rejected=<n> uncertain=<n> left=<n>[ stopped=<word>]` from the
+#           engine's counts line (integers and fixed words only), because `ssh ad-ops runs` shows `run:` lines only
 #   alert   mails the failed unit's journal through notify-failure (started by OnFailure=; no lock)
 # Exit: the worst step exit (0/1/2; daily on an alert: at least 2); 3 = the wrapper could not run a step (no valid APP_TAG, image absent, secrets.env
 # missing, lock busy, invalid proxy file for the transcripts step, no local image for the alert); 1 also for a friday or
@@ -85,7 +92,7 @@ FINISHED=0
 
 usage() {
   FINISHED=1
-  echo "usage: ai-digest-run daily | friday | tuesday | check | portal | portal-stopped | backup | manual | alert <ai-digest-daily|friday|tuesday|check|portal|backup|manual.service>" >&2
+  echo "usage: ai-digest-run daily | friday | tuesday | check | portal | portal-stopped | backup | manual | newsletter | alert <ai-digest-daily|friday|tuesday|check|portal|backup|manual|newsletter.service>" >&2
   exit 2
 }
 
@@ -138,6 +145,12 @@ RUN_REASONS=""
 RUN_ALERT=""
 # BACKUP_SKIPPED: the optional stores the backup step left out as newer than the image (`backup: skipped=<names>`).
 BACKUP_SKIPPED=""
+# The list run (mode_newsletter): the old usage text seen, and the counts line (integers and fixed words).
+NEWSLETTER_PREDATES=0
+NEWSLETTER_COUNTS=""
+# Copies of deploy/engine-line-fixtures.ts NEWSLETTER_USAGE_PREDATES and NEWSLETTER_SEND_ERE (a test keeps them equal).
+NEWSLETTER_USAGE_PREDATES='usage: newsletter counts | remove <address> | prune'
+NEWSLETTER_SEND_ERE='^newsletter: send edition=([0-9]{4}-W[0-9]{2}-[25]) subscribers=[0-9]+ sent=([0-9]+) rejected=([0-9]+) uncertain=([0-9]+) held=[0-9]+ gone=[0-9]+ left=([0-9]+)( stopped=([a-z]{1,20}))?( smtp=[0-9]{3})?$'
 LOCK_BUSY=0
 # MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
 # marker of another run (a `lock busy` exit passes through cleanup too).
@@ -419,6 +432,9 @@ step() {
   local -a envargs=() proxyargs=()
   if [[ "$secrets" == yes ]]; then
     envargs=(--env-file "$APP_DIR/secrets.env")
+  elif [[ "$secrets" == portal ]]; then
+    # the list unit sends from the portal's transport variables; secrets.env never reaches it
+    envargs=(--env-file "$APP_DIR/portal.env")
   fi
   # STEP_EXTRA_ENV: extra `-e NAME=value` pairs for this one step (only mode_backup sets it).
   envargs+=(${STEP_EXTRA_ENV[@]+"${STEP_EXTRA_ENV[@]}"})
@@ -481,6 +497,16 @@ step() {
   fi
   if [[ "$MODE" == backup ]]; then
     BACKUP_SKIPPED="$(sed -nE 's/^backup: skipped=([a-z]{1,20}(,[a-z]{1,20}){0,9}) reason=too_new$/\1/p' "$OUT_FILE" | head -n 1 || true)"
+  fi
+  if [[ "$MODE" == newsletter ]]; then
+    # two facts of the list step's output, nothing else is copied: the old usage text (an image before `newsletter send`)
+    # and the closing counts line as integers and fixed words
+    if grep -qxF "$NEWSLETTER_USAGE_PREDATES" "$OUT_FILE"; then NEWSLETTER_PREDATES=1; fi
+    local nl
+    nl="$(grep -E "$NEWSLETTER_SEND_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_SEND_ERE ]]; then
+      NEWSLETTER_COUNTS="edition=${BASH_REMATCH[1]} sent=${BASH_REMATCH[2]} rejected=${BASH_REMATCH[3]} uncertain=${BASH_REMATCH[4]} left=${BASH_REMATCH[5]}${BASH_REMATCH[7]:+ stopped=${BASH_REMATCH[7]}}"
+    fi
   fi
   rm -f "$OUT_FILE"
   OUT_FILE=""
@@ -960,6 +986,7 @@ mode_daily() {
 # mode_friday: the Friday edition, and with MODE=tuesday the Tuesday one (the same body, `--tuesday` on both steps).
 mode_friday() {
   local -a edflag=()
+  local send_ran=0
   [[ "$MODE" != tuesday ]] || edflag=(--tuesday)
   weekday_gate
   resolve_tag
@@ -973,6 +1000,7 @@ mode_friday() {
     check_fail build-failed
     RUN_STEPS+=("send:0:0:skipped")
   else
+    send_ran=1
     step send yes no 300 send ${edflag[@]+"${edflag[@]}"}
   fi
   # The journal says why the run alerted or what it noticed: `alert=yes` iff the exit alerts (the unit has no
@@ -984,6 +1012,37 @@ mode_friday() {
     echo "run: mode=$MODE alert=yes${RUN_REASONS:+ reasons=$RUN_REASONS}"
   else
     echo "run: mode=$MODE alert=no${RUN_REASONS:+ reasons=$RUN_REASONS}"
+  fi
+  # The list goes out on its own track after the owner's mail: a static unit, started without waiting. Its outcome never
+  # touches WORST, RUN_REASONS or the alert line above.
+  if ((send_ran == 1)); then
+    if run systemctl start --no-block ai-digest-newsletter.service; then
+      echo "run: mode=$MODE newsletter=started"
+    else
+      echo "run: mode=$MODE newsletter=start_failed"
+    fi
+  fi
+  finish "$WORST"
+}
+
+# mode_newsletter: the edition to the confirmed subscribers (S-08), started by ai-digest-newsletter.service, which the
+# Friday/Tuesday run starts after the owner's mail. Own lock wait and alert; reads portal.env only (never secrets.env);
+# no run record. An image older than `newsletter send` prints the old usage text: skipped, exit 0.
+mode_newsletter() {
+  if [[ ! -f "$APP_DIR/portal.env" ]]; then
+    echo "run: mode=newsletter skipped reason=no_portal_env"
+    finish 0
+  fi
+  resolve_tag
+  lock 600
+  echo "run: mode=newsletter app_tag=$TAG start"
+  step newsletter-send portal no 1200 newsletter send
+  if ((NEWSLETTER_PREDATES == 1)); then
+    echo "run: mode=newsletter skipped reason=image_predates"
+    finish 0
+  fi
+  if [[ -n "$NEWSLETTER_COUNTS" ]]; then
+    echo "run: mode=newsletter $NEWSLETTER_COUNTS"
   fi
   finish "$WORST"
 }
@@ -1941,7 +2000,7 @@ mode_manual() {
   if [[ "$last" =~ ^[0-9]{1,12}$ ]] && ((now - 10#$last < MANUAL_COOLDOWN)); then
     manual_refuse cooldown
   fi
-  for u in daily friday tuesday check backup; do
+  for u in daily friday tuesday check backup newsletter; do
     a="$(run systemctl show -P ActiveState "ai-digest-$u.service" 2>/dev/null)" || manual_refuse schedule-unknown
     a="${a%%$'\n'*}"
     case "$a" in
@@ -2005,7 +2064,7 @@ mode_manual() {
 mode_alert() {
   local unit="$1" id="${MONITOR_INVOCATION_ID:-}" status="${MONITOR_EXIT_STATUS:-unknown}" t rc=0
   case "$unit" in
-    ai-digest-daily.service | ai-digest-friday.service | ai-digest-tuesday.service | ai-digest-check.service | ai-digest-portal.service | ai-digest-backup.service | ai-digest-manual.service) ;;
+    ai-digest-daily.service | ai-digest-friday.service | ai-digest-tuesday.service | ai-digest-check.service | ai-digest-portal.service | ai-digest-backup.service | ai-digest-manual.service | ai-digest-newsletter.service) ;;
     *) FINISHED=1; echo "run: mode=alert unknown unit" >&2; exit 2 ;;
   esac
   [[ "$status" =~ ^[A-Za-z0-9_.-]{1,32}$ ]] || status="unknown"
@@ -2076,6 +2135,10 @@ case "$MODE" in
   manual)
     [[ $# -eq 1 ]] || usage
     mode_manual
+    ;;
+  newsletter)
+    [[ $# -eq 1 ]] || usage
+    mode_newsletter
     ;;
   alert)
     [[ $# -eq 2 ]] || usage

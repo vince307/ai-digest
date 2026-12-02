@@ -641,12 +641,12 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Automated
 
-- [ ] 4.1 `ai-digest-run.test.ts` (fake docker/systemctl): `newsletter` with no `portal.env` → skipped exit 0; with it → one container with `--env-file …/portal.env` and no `secrets.env`, `lock 600`; the old usage line → `skipped reason=image_predates` exit 0; step exit 1 → `exit=1`; no `record-run` container; a Friday and a Tuesday run with `send` → `systemctl start --no-block ai-digest-newsletter.service` after the alert line, the alert line and exit byte-identical to today; `send` skipped → no start; `start_failed` keeps the exit; the manual run refuses while the newsletter unit is active; `alert ai-digest-newsletter.service` runs `notify-failure` (not `unknown unit`); a summary line → one `run: mode=newsletter edition=… sent=…` line with integers only.
-- [ ] 4.2 `units.test.ts` fifteen units and the new unit's fields; `run-notify-failure.test.ts` the new intro, other units unchanged; `run-active.test.ts` `newsletter` stale age; the `prod-*` and `ad-ops-root` tests with the new unit.
-- [ ] 4.3 `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
-- [ ] 4.4 Seam-sweep greps recorded in handoff §3.
-- [ ] 4.5 Deliberate breaks, each red then restored, meta-check in handoff §3: let the trigger's failure set `WORST=1` (the byte-identical Friday row must go red); pass `secrets.env` to the newsletter step (the env-file row must go red); drop the unit from `install-ops.sh` `UNITS` (the container test must go red, not only `units.test.ts`); drop it from `mode_alert`'s `case` (the alert row must go red on `unknown unit`).
-- [ ] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped.
+- [x] 4.1 `ai-digest-run.test.ts` (fake docker/systemctl): `newsletter` with no `portal.env` → skipped exit 0; with it → one container with `--env-file …/portal.env` and no `secrets.env`, `lock 600`; the old usage line → `skipped reason=image_predates` exit 0; step exit 1 → `exit=1`; no `record-run` container; a Friday and a Tuesday run with `send` → `systemctl start --no-block ai-digest-newsletter.service` after the alert line, the alert line and exit byte-identical to today; `send` skipped → no start; `start_failed` keeps the exit; the manual run refuses while the newsletter unit is active; `alert ai-digest-newsletter.service` runs `notify-failure` (not `unknown unit`); a summary line → one `run: mode=newsletter edition=… sent=…` line with integers only.
+- [x] 4.2 `units.test.ts` fifteen units and the new unit's fields; `run-notify-failure.test.ts` the new intro, other units unchanged; `run-active.test.ts` `newsletter` stale age; the `prod-*` and `ad-ops-root` tests with the new unit.
+- [x] 4.3 `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
+- [x] 4.4 Seam-sweep greps recorded in handoff §3.
+- [x] 4.5 Deliberate breaks, each red then restored, meta-check in handoff §3: let the trigger's failure set `WORST=1` (the byte-identical Friday row must go red); pass `secrets.env` to the newsletter step (the env-file row must go red); drop the unit from `install-ops.sh` `UNITS` (the container test must go red, not only `units.test.ts`); drop it from `mode_alert`'s `case` (the alert row must go red on `unknown unit`).
+- [x] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped.
 
 #### Manual
 

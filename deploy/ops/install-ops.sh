@@ -11,7 +11,7 @@
 # rule: the forced command /usr/local/sbin/ad-backup reads /opt/ai-digest/backups (root:ad-backup 750) through the group and
 # writes only its pull stamp in /var/lib/ad-backup; sshd drop-in 63-ai-digest-backup.conf.
 # Also installs the schedule (S-07; deploy/README.md § 15): the root wrapper deploy/systemd/ai-digest-run.sh as
-# /usr/local/sbin/ai-digest-run and the fourteen units (the portal, backup and manual units included, never enabled) in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
+# /usr/local/sbin/ai-digest-run and the fifteen units (the portal, backup, manual and newsletter units included, never enabled) in /etc/systemd/system, then `daemon-reload` when a unit changed. It never
 # enables or starts a timer: that is the maintainer's explicit command.
 # Test: deploy/ops/install-ops.test.sh (Ubuntu 24.04 container, systemd tools installed but not PID 1; no Docker). Bash 3.2 compatible.
 set -euo pipefail
@@ -60,7 +60,7 @@ done
 UNITS=(ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer
   ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service
   ai-digest-backup.service ai-digest-backup.timer
-  ai-digest-manual.service ai-digest-manual.path
+  ai-digest-manual.service ai-digest-manual.path ai-digest-newsletter.service
   ai-digest-tuesday.service ai-digest-tuesday.timer)
 UNIT_DIR="/etc/systemd/system"
 for f in ai-digest-run.sh "${UNITS[@]}"; do
