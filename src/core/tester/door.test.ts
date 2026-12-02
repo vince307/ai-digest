@@ -116,6 +116,28 @@ describe("POST tester-request", () => {
     expect(words()).toEqual(["portal: tester_request=unavailable reason=config"]);
   });
 
+  it.each([
+    ["a foreign origin", { origin: "https://evil.invalid" }],
+    ["the literal null", { origin: "null" }],
+    ["an absent origin", { origin: "" }],
+    ["the own origin", { origin: PUBLIC }],
+  ])("a filled honeypot with %s answers 202 as a bot, never as an origin refusal", async (_n, headers) => {
+    const h: Record<string, string> = { ...headers };
+    const req = json(ok({ website: "bot.invalid" }), h);
+    if (h.origin === "") req.headers.delete("origin");
+    const res = await handleTesterRequest(req, deps());
+    expect(res.status).toBe(202);
+    expect(await res.text()).toBe("{}");
+    expect(words()).toEqual(["portal: tester_request=refused reason=bot"]);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("missing configuration beats a filled honeypot (config first)", async () => {
+    const res = await call(ok({ website: "bot.invalid" }), { origin: "https://evil.invalid" }, { env: { ...env, SMTP_HOST: undefined } });
+    expect(res.status).toBe(503);
+    expect(words()).toEqual(["portal: tester_request=unavailable reason=config"]);
+  });
+
   it("a filled honeypot answers 202, sends nothing and spends no window slot", async () => {
     for (let i = 0; i < 10; i++) expect((await call(ok({ website: "bot.invalid" }))).status).toBe(202);
     expect(sendMail).not.toHaveBeenCalled();

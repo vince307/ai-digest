@@ -156,6 +156,31 @@ describe("POST subscribe", () => {
     expect(logged.join("\n")).not.toContain("evil.invalid");
   });
 
+  it.each([
+    ["a foreign origin", "https://evil.invalid"],
+    ["the literal null", "null"],
+    ["an absent origin", ""],
+    ["the own origin", PUBLIC],
+  ])("a filled honeypot with %s answers 202 as a bot, never as an origin refusal", async (_n, origin) => {
+    const req = json(ok("zzsub-1@reader.invalid", { website: "bot.invalid" }), { origin });
+    if (origin === "") req.headers.delete("origin");
+    const res = await handleSubscribe(req, deps());
+    expect(res.status).toBe(202);
+    expect(await res.text()).toBe("{}");
+    await runTasks();
+    expect(sent).toHaveLength(0);
+    expect(logged.filter((l) => l.startsWith("portal: newsletter_signup="))).toEqual(["portal: newsletter_signup=refused reason=bot"]);
+  });
+
+  it("missing configuration beats a filled honeypot (config first)", async () => {
+    const res = await handleSubscribe(
+      json(ok("zzsub-1@reader.invalid", { website: "bot.invalid" }), { origin: "https://evil.invalid" }),
+      deps({ env: { ...env, SMTP_HOST: undefined } }),
+    );
+    expect(res.status).toBe(503);
+    expect(logged).toContain("portal: newsletter_signup=unavailable reason=config");
+  });
+
   it("a filled honeypot answers 202, stores nothing and mails nothing", async () => {
     const res = await handleSubscribe(json(ok("zzsub-1@reader.invalid", { website: "bot.invalid" })), deps());
     expect(res.status).toBe(202);
@@ -356,6 +381,15 @@ describe("POST confirm and unsubscribe", () => {
     expect((await post("confirm", t, { origin: PUBLIC })).headers.get("location")).toBe("/newsletter/confirm?state=ok");
     await subscribe("zzsub-2@reader.invalid");
     expect((await post("confirm", tokensOf(lastMail().text).confirm)).headers.get("location")).toBe("/newsletter/confirm?state=ok");
+  });
+
+  it.each(["confirm", "unsubscribe"] as const)("a foreign Origin on %s logs the cause word the daily counter reads", async (kind) => {
+    const res = await post(kind, "tok", { origin: "https://evil.invalid" });
+    expect(res.status).toBe(403);
+    expect(logged.filter((l) => l.includes(`newsletter_${kind}=refused`))).toEqual([
+      `portal: newsletter_${kind}=refused reason=origin cause=mismatch`,
+    ]);
+    expect(logged.join("\n")).not.toContain("evil.invalid");
   });
 
   it("415 for another content type, 413 past 1 KiB, 429 past the door window, 303 error for a missing config", async () => {
