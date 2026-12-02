@@ -411,12 +411,12 @@ None. `deploy/` reaches the server only through `scripts/prod-reinstall-local.sh
 
 #### Automated
 
-- [ ] 2.1 `journal-seam.test.ts`: confirm/unsubscribe `cause=mismatch` match `originMismatch`; `cause=absent`, `cause=null`, bare `reason=origin` do not; the containment loop in `ai-digest-run.test.ts` covers the widened ERE.
-- [ ] 2.2 `ai-digest-run.test.ts`: 1 and 2 mismatch lines alone → `alert=no`; 3 (mixed doors, including confirm/unsubscribe) → `portal-errors` advisory; the fourteen-field line shape and the `unknown` line unchanged.
-- [ ] 2.3 `run-notify-failure.test.ts`: `origin_mismatch=3` → base + O (new text); `origin_mismatch=2` with `door_failed=1` → base + D, no O; both at threshold → D then O; the threshold-equality row reads the real wrapper; check mail with `edition-orphaned` → `${PLAIN} Powody: …edition-orphaned…. ${FRIDAY_SENTENCE["edition-orphaned"]}`; existing check rows byte-equal.
-- [ ] 2.4 Deliberate breaks, each red then restored, meta-check in handoff §3: set the wrapper to `PORTAL_ORIGIN_MISMATCH_MAX=2` (the equality row AND the wrapper „2 → alert=no” row must go red); drop `confirm|` from the wrapper ERE copy only (the containment check must go red, not only the seam); drop the orphan-sentence append (the check-mail row goes red).
-- [ ] 2.5 `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
-- [ ] 2.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 2.1 `journal-seam.test.ts`: confirm/unsubscribe `cause=mismatch` match `originMismatch`; `cause=absent`, `cause=null`, bare `reason=origin` do not; the containment loop in `ai-digest-run.test.ts` covers the widened ERE. — 27b828e
+- [x] 2.2 `ai-digest-run.test.ts`: 1 and 2 mismatch lines alone → `alert=no`; 3 (mixed doors, including confirm/unsubscribe) → `portal-errors` advisory; the fourteen-field line shape and the `unknown` line unchanged. — 27b828e
+- [x] 2.3 `run-notify-failure.test.ts`: `origin_mismatch=3` → base + O (new text); `origin_mismatch=2` with `door_failed=1` → base + D, no O; both at threshold → D then O; the threshold-equality row reads the real wrapper; check mail with `edition-orphaned` → `${PLAIN} Powody: …edition-orphaned…. ${FRIDAY_SENTENCE["edition-orphaned"]}`; existing check rows byte-equal. — 27b828e
+- [x] 2.4 Deliberate breaks, each red then restored, meta-check in handoff §3: set the wrapper to `PORTAL_ORIGIN_MISMATCH_MAX=2` (the equality row AND the wrapper „2 → alert=no” row must go red); drop `confirm|` from the wrapper ERE copy only (the containment check must go red, not only the seam); drop the orphan-sentence append (the check-mail row goes red). — 27b828e
+- [x] 2.5 `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean. — 27b828e
+- [x] 2.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`). — 27b828e
 
 #### Manual
 
