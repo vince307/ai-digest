@@ -1,48 +1,52 @@
 # Handoff — `newsletter-delivery` (slice S-08)
 
-Written by `/10x-tdd newsletter-delivery phase 1` (committed `bed5984`): the delivery store, the confirmed-subscriber reader and `latestSent` are built and green; phases 2-5 are open. The next agent must not get wrong: the list send order per subscriber (deadline, `isConfirmed`, `begin`, pause only after a mail of this run, send), every transport throw caught with no error text printed, and no step ever mails the real list.
+Written by `/10x-tdd newsletter-delivery phase 2` (committed `99e7c9e`): `newsletter send` (list mail, `deliverEdition`, CLI) is built and green; phases 3-5 are open. The next agent must not get wrong: phase 3 touches the public door (one-click branch + GET redirect, full E2E in the gate), and `deliverEdition` prints only fixed words (no address, no token, no error text).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/newsletter-delivery` |
-| Commits | phase 1 `bed5984` on top of the five docs commits |
+| Commits | phase 1 `bed5984`, phase 2 `99e7c9e` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| Progress | 1.1-1.4 ticked with `bed5984`; 1.5 `[reviewer] (CI at ship)` left |
+| Progress | 1.1-1.4, 2.1-2.5 ticked; 2.6 `[human]` left |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/db/newsletter-sends.ts`, `newsletter-sends-migrations/0001_deliveries.sql` | store `newsletter-sends.db`: `subscriberKey` (sha256), `createDeliveryStore` (`begin`/`markSent`/`markRejected`/`forget`/`prune`), writer + path + close |
-| `src/core/db/newsletter.ts` | `confirmedSubscribers` (confirmed, `ORDER BY confirmed_at, id`, `LIMIT SUBSCRIBER_CAP`), `isConfirmed` |
-| `src/core/db/editions.ts` | `EditionStore.latestSent()` |
-| `scripts/image-smoke.sh` | `PASS: newsletter-sends track in the image` block |
-| tests | `newsletter-sends.test.ts`, `newsletter.test.ts` (`confirmedSubscribers and isConfirmed`), `editions.test.ts` (`latestSent`) |
+| `src/core/mail/list-mail.ts` | `composeListMail` (owner subject/body + footer + one-click headers; DESIGN-GAP 1 comment) |
+| `src/core/mail/compose.ts`, `smtp.ts` | optional `footer` of `composeDigestMail` (byte-identical without); `MailTransport.sendMail` `headers?` |
+| `src/core/newsletter/deliver.ts` | `deliverEdition`, `LIST_PAUSE_MS` 5000, `LIST_DEADLINE_MS`, `LIST_STALE_MS` |
+| `src/core/run-newsletter.ts` | `send` command, exported `USAGE` (now `... | prune | send`), seams `sleep/createTransport/readFile` |
+| `deploy/engine-line-fixtures.ts` | `NEWSLETTER_USAGE_PREDATES` (for phase 4's wrapper) |
+| tests | `list-mail.test.ts`, `compose.test.ts` (`footer option`), `deliver.test.ts`, `deliver-smtp.test.ts` (real smtp-server), `run-newsletter.test.ts` (`send`) |
 
 ## 3. Verification
 
-- Driver `tdd` kept; no redirect. Scaffolding inline: the SQL migration and the smoke block (no test leads them directly).
-- RED (stub module returning wrong values, so assertions, not imports): `AssertionError: expected 'begun' to be 'exists'` (begin), `expected 'token-one' to match /^[0-9a-f]{64}$/`, `expected [] to have a length of 50 but got +0`, `expected undefined to be '2026-W49-5'`; 8 failed / 39 passed. GREEN: 47/47.
-- Deliberate breaks, both restored: (a) `ON CONFLICT DO NOTHING` removed -> red on `SqliteError: UNIQUE constraint failed` (a thrown error, as the row warned); meta-check: the variant `ON CONFLICT DO UPDATE SET state = state` (answers `begun` for an existing row) goes red on `expected 'begun' to be 'exists'`, so the answer assertion does bite. (b) `LIMIT` removed -> `expected [...] to have a length of 50 but got 51`.
-- Gate: lint + format OK; typecheck OK; Vitest 247 files / 4962 tests (baseline 246 / 4951, delta +1 file / +11 tests); build OK; smoke 3100 OK (no server left); `bash -n image-smoke.sh` OK (image line not run: Docker, CI at ship). E2E skipped (`Full e2e in phase gate: no`).
-- Note: `next.config.ts` track list not extended: the portal never opens `newsletter-sends.db` (engine CLI only).
+- Driver `tdd` kept, no redirect. Inline: none beyond `cli.ts` usage text, `NEWSLETTER_USAGE_PREDATES`.
+- RED (stubs returning wrong values): `AssertionError: expected 99 to be +0` (deliver), `expected '' to be 'AI Digest W49 · piątek — 2 warto obej…'` (list-mail), `expected {} to deeply equal { …(2) }` (headers), `expected false to be true` (footer appended). The byte-identical compose row is a characterisation (hash taken before the change) and was green from the start by design.
+- GREEN: all new rows pass (deliver 14, list-mail 2, compose +2, smtp 1, CLI +3).
+- Deliberate breaks, all restored: (a) whole list in one `to` -> 6 red (`expected [...] to have a length of 1 but got 2` on the smtp row); (b) uncertain treated as certain -> first red only on the summary word, so the test was reordered to assert the rerun mail list first; re-break then red on `expected [ 'zzsub-b…', … ] to deeply equal [ 'zzsub-c…' ]` (the mail count); (c) `isConfirmed` re-check dropped -> `gone` row red (`expected [a, …(2)] to deeply equal [a, …(1)]`).
+- Gate: lint OK, format OK, typecheck OK, Vitest 250 files / 4984 tests (baseline after p1 247 / 4962, delta +3 files / +22 tests), build OK, smoke 3100 OK (no server left). E2E skipped (`Full e2e in phase gate: no`).
+- Note: a rerun after an uncertain row exits 0 (uncertain counts this run only, as the plan's summary word says); the row is silently `held`.
 
 ## 4. Next command
 
-`/10x-tdd newsletter-delivery phase 2`
+`/10x-tdd newsletter-delivery phase 3`
 
 ## 5. Open
 
-- Manual-only rows as in the plan: 1.5 `[reviewer] (CI at ship)`; 2.6, 4.7, 4.8, 4.9 `[human]`; 3.6, 4.10, 4.11, 4.12, 5.4, 5.5 `[reviewer]`.
+- Manual-only rows: 1.5 `[reviewer] (CI at ship)`; 2.6, 4.7, 4.8, 4.9 `[human]`; 3.6, 4.10, 4.11, 4.12, 5.4, 5.5 `[reviewer]`.
 - DESIGN-GAPs: 1 subscriber footer (`composeListMail`), 3 list failure intro.
 - No `QUESTION:` lines.
 
 ## 6. Autonomous decisions
 
-1. TDD gate / mixed phase: the testable store and readers were TDD'd; migration SQL and smoke block done inline, phase keeps `Driver: tdd`. Would change: none.
-2. Commit message: `feat(newsletter-delivery): ... (p1)` (production code dominates); Polish like the log. Would change: none.
-3. Break (a) stayed red on a thrown error only; strengthened by the meta-check variant above rather than changing the test. Would change: a reviewer wanting that variant as a permanent test.
+1. Mixed phase: all of it TDD'd; phase keeps `Driver: tdd`. Would change: none.
+2. Commit `feat(...) (p2)` (production code dominates). Would change: none.
+3. Unrecognised certain failures without a reply code (ECONFIG/EDNS/ETLS/EENVELOPE) map to `stopped=conn`; 5xx to `refused`; 4xx to `throttle`. Would change: owner wanting other words.
+4. A config-read failure of `isConfirmed` or a delivery-store fault stops the run with `stopped=store`, exit 2. Would change: none.
+5. `refused reason=no_file|compose` (digest file unreadable) exit 2, not in the plan; fixed words only. [human-review] Would change: a plan owner wanting a skip.
