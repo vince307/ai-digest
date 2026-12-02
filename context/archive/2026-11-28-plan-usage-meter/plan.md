@@ -713,5 +713,5 @@ proof is the orchestrator's gate after Phase 1.
 #### Manual
 
 - [x] 5.4 [reviewer] (CI at ship) ci-local e2e: the whole suite green with the new spec — line `112 passed` seen in `scripts/ci-local.sh --log 35fc17f174a64c9953e3947bd63964492b690c2b e2e` (regex `^\s+[0-9]+ passed`), expected baseline + 2 — CI ci-local@bc78fb7
-- [ ] 5.5 [human] After the first nightly run in production, the `summarise:` closing line shows ` plan=` above 0 and the dashboard card shows a fresh 5 h reading the next morning; if it stays `plan=0` while summaries succeed, open the usage-API fallback follow-up — blocks: S-03
+- [x] 5.5 [human] After the first nightly run in production, the `summarise:` closing line shows ` plan=` above 0 and the dashboard card shows a fresh 5 h reading the next morning; if it stays `plan=0` while summaries succeed, open the usage-API fallback follow-up — blocks: S-03 — zweryfikowane 2026-12-02: kafel „Plan: okno 7 dni” 4 % z odczytu nocnego przebiegu; fallback niepotrzebny (H-077)
 - [x] 5.6 [human] Owner confirms the freshness bounds (5 h window: stale after 30 min; 7 d window: stale after 6 h; unknown after the window's reset) before S-03 gates guests on them — blocks: S-03 — decyzja właściciela 2026-11-29: progi świeżości przyjęte: 30 min dla okna 5 h, 6 h dla okna 7 dni, po resecie okna „brak odczytu” (H-066)
