@@ -405,7 +405,7 @@ None. `deploy/` reaches the server only through `scripts/prod-reinstall-local.sh
 
 #### Manual
 
-- [ ] 1.6 [reviewer] The two anon E2E specs (`tests/e2e/newsletter-door.anon.spec.ts`, `tests/e2e/tester-request.anon.spec.ts`) are unchanged and their foreign-Origin cases still send an empty honeypot and expect 403
+- [x] 1.6 [reviewer] The two anon E2E specs (`tests/e2e/newsletter-door.anon.spec.ts`, `tests/e2e/tester-request.anon.spec.ts`) are unchanged and their foreign-Origin cases still send an empty honeypot and expect 403 — impl-review
 
 ### Phase 2: Counter, threshold 3, clause O at 3, check-mail orphan sentence
 
@@ -434,6 +434,6 @@ None. `deploy/` reaches the server only through `scripts/prod-reinstall-local.sh
 
 #### Manual
 
-- [ ] 3.4 [reviewer] Seam sweep: duplicated helpers, stale comments, stale fixture rows, AGENTS.md bullets and `deploy/README.md` lines match the code for the door order, the four counted doors, threshold 3, clause O at 3 and the check-mail sentence
+- [x] 3.4 [reviewer] Seam sweep: duplicated helpers, stale comments, stale fixture rows, AGENTS.md bullets and `deploy/README.md` lines match the code for the door order, the four counted doors, threshold 3, clause O at 3 and the check-mail sentence — impl-review
 - [ ] 3.5 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 gate`, expected baseline + the new rows of this change
 - [ ] 3.6 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (3.1m)` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 e2e`, expected 140 + 0, no flaky (lesson)
