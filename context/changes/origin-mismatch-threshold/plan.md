@@ -397,11 +397,11 @@ None. `deploy/` reaches the server only through `scripts/prod-reinstall-local.sh
 
 #### Automated
 
-- [ ] 1.1 Both `door.test.ts`: a filled honeypot with a foreign, `null`, absent and own Origin → `202 {}` and exactly one line `…=refused reason=bot` (no `reason=origin`); empty honeypot + foreign Origin still 403 `reason=origin cause=mismatch`; missing configuration + filled honeypot still 503 `reason=config` (config first).
-- [ ] 1.2 `src/core/newsletter/door.test.ts` (the F1 Origin row of `handleDoor`): a foreign Origin on confirm and on unsubscribe logs `newsletter_<kind>=refused reason=origin cause=mismatch`; absent and `null` stay accepted.
-- [ ] 1.3 `journal-emitters-scan.test.ts` green (needle unchanged).
-- [ ] 1.4 Deliberate breaks, each red then restored, meta-check in handoff §3: move the Origin block back before the honeypot in `handleTesterRequest` (the new row must go red on the status 202, not only on the log word); pass a literal `"origin"` again in `handleDoor` (the confirm/unsubscribe row must go red).
-- [ ] 1.5 Gate: lint, typecheck, Vitest baseline (246 files / 4936 tests) + delta, build, smoke 3100, full E2E baseline (140) + 0, no retry-only pass (lesson).
+- [x] 1.1 Both `door.test.ts`: a filled honeypot with a foreign, `null`, absent and own Origin → `202 {}` and exactly one line `…=refused reason=bot` (no `reason=origin`); empty honeypot + foreign Origin still 403 `reason=origin cause=mismatch`; missing configuration + filled honeypot still 503 `reason=config` (config first). — dbe107e
+- [x] 1.2 `src/core/newsletter/door.test.ts` (the F1 Origin row of `handleDoor`): a foreign Origin on confirm and on unsubscribe logs `newsletter_<kind>=refused reason=origin cause=mismatch`; absent and `null` stay accepted. — dbe107e
+- [x] 1.3 `journal-emitters-scan.test.ts` green (needle unchanged). — dbe107e
+- [x] 1.4 Deliberate breaks, each red then restored, meta-check in handoff §3: move the Origin block back before the honeypot in `handleTesterRequest` (the new row must go red on the status 202, not only on the log word); pass a literal `"origin"` again in `handleDoor` (the confirm/unsubscribe row must go red). — dbe107e
+- [x] 1.5 Gate: lint, typecheck, Vitest baseline (246 files / 4936 tests) + delta, build, smoke 3100, full E2E baseline (140) + 0, no retry-only pass (lesson). — dbe107e
 
 #### Manual
 

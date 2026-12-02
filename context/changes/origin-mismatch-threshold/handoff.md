@@ -1,59 +1,57 @@
 # Handoff — `origin-mismatch-threshold` (slice fix:origin-mismatch-threshold)
 
-Written by the `/10x-plan-review` step: verdict PROCEED (SOUND, 0 critical, 1 warning fixed, 3 observations); nothing is
-implemented. The next agent must keep configuration first in both sign-up doors (type, size, body, config, honeypot,
-Origin, …) and rewrite — never delete — the two existing clause-O rows of `run-notify-failure.test.ts` in phase 2.
+Written by the `/10x-tdd` step for Phase 1 (doors): committed `dbe107e`. Phase 2 must keep configuration first in both
+sign-up doors and rewrite, never delete, the two existing clause-O rows of `run-notify-failure.test.ts`.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/origin-mismatch-threshold`, cut from `main` at `2a01213` (code tree = `eb619b5` = production) |
-| Commits | 4 on the branch: change identity (`332d96f`), research (`b17277e`), plan (`79efdde`), `docs(origin-mismatch-threshold): plan review` |
+| Branch | `feat/origin-mismatch-threshold`, cut from `main` at `2a01213` |
+| Commits | identity, research, plan, plan review, phase 1 `dbe107e`, this handoff |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| Progress rows remaining | 21 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| Progress rows remaining | 16 (`grep -c '^- \[ \]' plan.md`); rows 1.1-1.5 ticked with `dbe107e` |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/origin-mismatch-threshold/reviews/plan-review.md` | plan review report, ends `VERDICT: PROCEED — …` |
-| `context/changes/origin-mismatch-threshold/plan.md` | F1 note in Phase 2 §3 (rewrite the two clause-O rows to 3, add „2 → no O”); O1 note under Phase 1's deliberate breaks (also break `handleSubscribe`) |
-| `context/changes/origin-mismatch-threshold/change.md` | `status: plan_reviewed` |
+| `src/core/tester/door.ts`, `src/core/newsletter/door.ts` | honeypot check moved before the Origin check in `handleTesterRequest` / `handleSubscribe`; `handleDoor` logs `origin cause=<originCause>` |
+| `src/core/tester/door.test.ts`, `src/core/newsletter/door.test.ts` | new rows: filled honeypot x {foreign, null, absent, own} Origin -> 202 + only `reason=bot`; config beats honeypot; confirm/unsubscribe `cause=mismatch` |
+| `context/changes/origin-mismatch-threshold/plan.md` | Progress 1.1-1.5 ticked |
 | `context/changes/origin-mismatch-threshold/handoff.md` | this file |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| `git branch --show-current` | `feat/origin-mismatch-threshold` |
-| `ls -l` of the 14 named files | all present |
-| greps of door order (`originAllowed`, `honeypotFilled`, `readSessionConfig`), `doorLog`, `originCause`, `originMismatch`, `PORTAL_ORIGIN_MISMATCH_MAX`, `ORIGIN_MISMATCH_*`, `FRIDAY_SENTENCE`, `CHECK_REASONS_LINE_RE`, named test titles | every plan claim holds |
-| blast-radius grep `originMismatch\|origin_mismatch\|ORIGIN_MISMATCH` over `src deploy scripts tests AGENTS.md` | only the plan's files; `ad-ops-root` `cmd_runs` keeps `newsletter_confirm=`/`newsletter_unsubscribe=` |
-| `grep -c '^- \[ \]' plan.md` | 21 |
-| Gate suites | not run: docs-only step, no code changed |
+| first RED (before any source edit) | `AssertionError: expected 403 to be 202` (honeypot rows, both doors, 3+3 rows) and `expected [ Array(1) ] to deeply equal [ Array(1) ]` (confirm/unsubscribe cause rows) |
+| tester `door.test.ts` + newsletter `door.test.ts` after the change | green (80 tests with `journal-emitters-scan`) |
+| break 1: Origin before honeypot in `handleTesterRequest` | 3 failed, `expected 403 to be 202` (status, not only log word); restored |
+| break 2: same in `handleSubscribe` (plan-review O1) | 3 failed, `expected 403 to be 202`; restored |
+| break 3: literal `"origin"` in `handleDoor` | 2 failed (confirm, unsubscribe cause rows); restored |
+| meta-check | breaks 1-2 prove the order via the 202 status; break 3 proves the word per kind; the own-Origin honeypot row stays green under break 1 by design (it guards the word, not the order) |
+| `pnpm lint && pnpm format:check`, typecheck | OK |
+| Vitest | 246 files / 4948 tests (baseline 246 / 4936, +12 tests, 0 new files) |
+| `pnpm build`, `scripts/portal-local.sh smoke 3100` | OK |
+| `pnpm exec playwright test` | 140 passed (baseline 140, +0), no retry |
 
 ## 4. Next command
 
-`/10x-tdd origin-mismatch-threshold phase 1`
+`/10x-tdd origin-mismatch-threshold phase 2`
 
 ## 5. Open
 
-- `[human]` rows (owner checklist): 2.7 accept the DESIGN-GAP clause O text in `src/core/run-notify-failure.ts`
-  `ORIGIN_MISMATCH_CLAUSE` and counting confirm/unsubscribe mismatches with no honeypot damping; 2.8 post-ship, the first
-  daily line in `ssh ad-ops runs` after `scripts/prod-reinstall-local.sh <sha>`.
-- `[human-review]` decision 2 in `plan.md` `## Autonomous decisions` (confirm/unsubscribe in the same counter, clause O copy).
-- `deploy/systemd/ai-digest-run.sh` changes (phase 2) → reinstall after the deploy; no `deploy/ops/ad-ops-root` change.
-- Phase 2 needs Docker (installer container test, shellcheck) with the sandbox disabled.
-- Follow-up re-arm: none expected (`src/core/portal/public-form.ts` not edited).
+- `[human]` rows 2.7 (accept clause O text, no honeypot damping on confirm/unsubscribe) and 2.8 (post-ship daily line).
+- `[reviewer]` row 1.6 (anon E2E specs unchanged: true, `git diff` touches no `tests/e2e/`).
+- `[human-review]` decision 2 in `plan.md` `## Autonomous decisions`.
+- Phase 2 edits `deploy/systemd/ai-digest-run.sh` -> reinstall after deploy; needs Docker (sandbox disabled).
 
 ## 6. Autonomous decisions
 
-- Deep mode without the skill's verification subagent: the blast radius (two doors, one fixture, the wrapper, one mail
-  module and their tests) was read directly, cheaper and no less certain. Would change: a plan touching more modules.
-- Triage decided in place (no `AskUserQuestion`): F1 fixed in plan.md (obvious, LOW); O1 fixed by a note (row text kept);
-  O2, O3 accepted. Would change: nothing in this run.
-- No product decision overturned: H-301, H-303, H-306/H-318 implemented as decided; the new clause O wording stays a
-  `[human-review]` with `[human]` row 2.7.
+- Manual gate, commit message, stop-after-phase decided in place: commit the four door files only, stop after phase 1.
+  Would change: nothing in this run.
+- Tests added inside the existing `describe` blocks; the confirm/unsubscribe row sits in the confirm describe
+  (first placement hit the wrong `describe` and was moved before RED was quoted).
