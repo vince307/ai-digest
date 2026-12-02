@@ -3760,13 +3760,24 @@ describe("ai-digest-run portal error counter (OB-232)", () => {
         expect(alertLine(r), line).toBe("run: mode=daily alert=yes reasons=portal-errors");
       }
     });
-    it("origin_mismatch counts only cause=mismatch on the two required doors and alarms alone at 1", () => {
-      for (const line of ["portal: newsletter_signup=refused reason=origin cause=mismatch", "portal: tester_request=refused reason=origin cause=mismatch"]) {
-        const r = wrap(["daily"], j(line));
-        expect(fullLine(r), line).toBe("run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0 thumb=0 faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0 origin_mismatch=1");
-        expect(alertLine(r), line).toBe("run: mode=daily alert=yes reasons=portal-errors");
+    it("origin_mismatch counts cause=mismatch on the four doors; 1 and 2 alone do not alarm, 3 do", () => {
+      const MM = [
+        "portal: newsletter_signup=refused reason=origin cause=mismatch",
+        "portal: tester_request=refused reason=origin cause=mismatch",
+        "portal: newsletter_confirm=refused reason=origin cause=mismatch",
+        "portal: newsletter_unsubscribe=refused reason=origin cause=mismatch",
+      ];
+      for (const n of [1, 2]) {
+        const r = wrap(["daily"], j(...MM.slice(0, n)));
+        expect(fullLine(r), String(n)).toBe(`run: mode=daily portal_errors=0 client_owner=0 skew=0 capped=0 thumb=0 faults=0 anon_errors=0 refused=0 restarts=0 oom=0 starts=0 dropped=0 door_failed=0 origin_mismatch=${n}`);
+        expect(alertLine(r), String(n)).toBe("run: mode=daily alert=no");
       }
-      const q = wrap(["daily"], j("portal: newsletter_signup=refused reason=origin cause=absent", "portal: tester_request=refused reason=origin cause=null", "portal: tester_request=refused reason=origin"));
+      for (const trio of [MM.slice(0, 3), MM.slice(1, 4)]) {
+        const r = wrap(["daily"], j(...trio));
+        expect(tail(r)).toContain("origin_mismatch=3");
+        expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=portal-errors");
+      }
+      const q = wrap(["daily"], j("portal: newsletter_signup=refused reason=origin cause=absent", "portal: tester_request=refused reason=origin cause=null", "portal: tester_request=refused reason=origin", "portal: newsletter_confirm=refused reason=origin cause=absent", "portal: newsletter_unsubscribe=refused reason=origin"));
       expect(tail(q)).toContain("origin_mismatch=0");
       expect(alertLine(q)).toBe("run: mode=daily alert=no");
     });

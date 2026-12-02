@@ -73,7 +73,7 @@ export async function handleSubscribe(request: Request, deps: DoorDeps = {}): Pr
     signupLog("refused", "reason=bad_body");
     return answer(400);
   }
-  // Configuration before the origin check and any store access: a misconfigured server answers the same for every
+  // Configuration before the honeypot, the origin check and any store access: a misconfigured server answers the same for every
   // address, so the answer is no oracle on what the store holds (plan-review F2).
   const session = readSessionConfig(env);
   const transport = readTransportConfig(env);
@@ -81,13 +81,14 @@ export async function handleSubscribe(request: Request, deps: DoorDeps = {}): Pr
     signupLog("unavailable", "reason=config");
     return answer(503);
   }
-  if (!originAllowed(request.headers.get("origin"), session.config.publicUrl, { required: true })) {
-    signupLog("refused", `reason=origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
-    return answer(403);
-  }
+  // The honeypot before the origin: a bot that fills it is a bot, never an origin mismatch in the daily count.
   if (honeypotFilled(fields.website)) {
     signupLog("refused", "reason=bot");
     return accepted();
+  }
+  if (!originAllowed(request.headers.get("origin"), session.config.publicUrl, { required: true })) {
+    signupLog("refused", `reason=origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
+    return answer(403);
   }
   if (fields.consent !== true) {
     signupLog("refused", "reason=consent");
@@ -175,7 +176,7 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
   // A missing Origin or the literal `null` passes: the pages send `Referrer-Policy: no-referrer`, under which a native
   // form POST carries `Origin: null`. The token is the capability here (plan-review F1).
   if (!originAllowed(request.headers.get("origin"), session.config.publicUrl, { required: false })) {
-    doorLog(kind, "refused", "origin");
+    doorLog(kind, "refused", `origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
     return answer(403);
   }
   const token = new URLSearchParams(text).get("token") ?? "";

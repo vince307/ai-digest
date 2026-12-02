@@ -67,13 +67,14 @@ export async function handleTesterRequest(request: Request, deps: TesterDeps = {
     testerLog("unavailable", "reason=config");
     return answer(503);
   }
-  if (!originAllowed(request.headers.get("origin"), session.config.publicUrl, { required: true })) {
-    testerLog("refused", `reason=origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
-    return answer(403);
-  }
+  // The honeypot before the origin: a bot that fills it is a bot, never an origin mismatch in the daily count.
   if (honeypotFilled(fields.website)) {
     testerLog("refused", "reason=bot");
     return accepted();
+  }
+  if (!originAllowed(request.headers.get("origin"), session.config.publicUrl, { required: true })) {
+    testerLog("refused", `reason=origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
+    return answer(403);
   }
   if (fields.consent !== true) {
     testerLog("refused", "reason=consent");
