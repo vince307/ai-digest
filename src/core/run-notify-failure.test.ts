@@ -11,6 +11,8 @@ import {
   CHECK_REASONS_LINE_RE,
   DAILY_ALERT_LINE_RE,
   FRIDAY_REASONS_LINE_RE,
+  FRIDAY_SENTENCE,
+  ORIGIN_MISMATCH_MAX,
   runNotifyFailure,
   type RunNotifyFailureDeps,
 } from "./run-notify-failure";
@@ -567,14 +569,29 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
       expect(t).toContain("`tester_request=failed|uncertain`");
       expect(t).not.toContain(O);
     });
-    it("origin_mismatch above 0 adds clause O only", async () => {
-      const t = await textFor(FIELDS("0", "2"));
+    it("origin_mismatch at the threshold (3) adds clause O only, with the four-door text", async () => {
+      const t = await textFor(FIELDS("0", "3"));
       expect(t).toContain(O);
       expect(t).toContain("`reason=origin cause=mismatch`");
+      expect(t).toContain("co najmniej 3");
+      expect(t).toContain("potwierdzenie lub wypis z linku w mailu");
       expect(t).not.toContain(D);
     });
-    it("both add D then O", async () => {
+    it("origin_mismatch below the threshold (2) adds no clause O; with door_failed=1 only D", async () => {
       const t = await textFor(FIELDS("1", "2"));
+      expect(t).toContain(D);
+      expect(t).not.toContain(O);
+      expect(await textFor(FIELDS("0", "2"))).not.toContain(O);
+    });
+    it("ORIGIN_MISMATCH_MAX equals the wrapper's PORTAL_ORIGIN_MISMATCH_MAX", () => {
+      const sh = readFileSync(join(REPO, "deploy/systemd/ai-digest-run.sh"), "utf8");
+      const m = /^PORTAL_ORIGIN_MISMATCH_MAX=(\d+)$/m.exec(sh);
+      expect(m).not.toBeNull();
+      expect(ORIGIN_MISMATCH_MAX).toBe(Number(m![1]));
+      expect(ORIGIN_MISMATCH_MAX).toBe(3);
+    });
+    it("both at threshold add D then O", async () => {
+      const t = await textFor(FIELDS("1", "3"));
       expect(t.indexOf(D)).toBeGreaterThan(-1);
       expect(t.indexOf(O)).toBeGreaterThan(t.indexOf(D));
     });
@@ -656,6 +673,14 @@ describe("check mail: the reasons line (daily-guardian OB-249)", () => {
     const m = parse(fake.raws[0]!);
     expect(m.text.split("\n")[0]).toBe(`${PLAIN} Powody: daily-stamp, portal.`);
     expect(m.subject).toBe("AI Digest — alarm kontroli (exit 1)");
+  });
+
+  it("an edition-orphaned reason appends the accepted Friday sentence; other tokens add none", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=daily-stamp,edition-orphaned");
+    await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=daily-stamp,portal");
+    expect(parse(fake.raws[0]!).text.split("\n")[0]).toBe(`${PLAIN} Powody: daily-stamp, edition-orphaned. ${FRIDAY_SENTENCE["edition-orphaned"]}`);
+    expect(parse(fake.raws[1]!).text.split("\n")[0]).toBe(`${PLAIN} Powody: daily-stamp, portal.`);
   });
 
   it("without the line, or with alert=no, the intro is unchanged", async () => {

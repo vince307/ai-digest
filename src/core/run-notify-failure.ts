@@ -108,19 +108,21 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
 /** The wrapper's fourteen-field daily line; the clauses below read it, never the journal tail (which may be cut). */
 const PORTAL_ERRORS_LINE_RE = /^run: mode=daily portal_errors=[0-9]/;
 const DOOR_FAILED_RE = / door_failed=([1-9][0-9]*)(?= |$)/;
-const ORIGIN_MISMATCH_RE = / origin_mismatch=([1-9][0-9]*)(?= |$)/;
+/** Mismatches per 24 h that alarm; equal to `PORTAL_ORIGIN_MISMATCH_MAX` of the wrapper (a test keeps them equal). */
+export const ORIGIN_MISMATCH_MAX = 3;
+const ORIGIN_MISMATCH_RE = / origin_mismatch=([0-9]+)(?= |$)/;
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const DOOR_FAILED_CLAUSE =
   "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`.";
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const ORIGIN_MISMATCH_CLAUSE =
-  "`origin_mismatch=` powyżej 0: formularz newslettera lub testera odrzucił żądanie z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
+  "`origin_mismatch=` co najmniej 3: formularz newslettera lub testera albo potwierdzenie lub wypis z linku w mailu odrzuciły w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
 /** Clauses D and O for the `portal-errors` token, from the LAST daily `portal_errors=` line (none for `unknown`, zero or a thirteen-field line). */
 function portalErrorClauses(lines: string[]): string[] {
   for (let i = lines.length - 1; i >= 0; i--) {
     const l = lines[i]!;
     if (!PORTAL_ERRORS_LINE_RE.test(l)) continue;
-    return [DOOR_FAILED_RE.test(l) ? DOOR_FAILED_CLAUSE : "", ORIGIN_MISMATCH_RE.test(l) ? ORIGIN_MISMATCH_CLAUSE : ""].filter((c) => c !== "");
+    return [DOOR_FAILED_RE.test(l) ? DOOR_FAILED_CLAUSE : "", Number(ORIGIN_MISMATCH_RE.exec(l)?.[1] ?? 0) >= ORIGIN_MISMATCH_MAX ? ORIGIN_MISMATCH_CLAUSE : ""].filter((c) => c !== "");
   }
   return [];
 }
@@ -210,7 +212,11 @@ export async function runNotifyFailure(deps: RunNotifyFailureDeps, args: string[
     } else if (parsed.unit === "ai-digest-check.service") {
       // „Powody:” accepted by the owner on 2026-11-25 (daily-guardian row 4.8); the INTRO text stays unchanged.
       const tokens = lastTokens(allLines, CHECK_REASONS_LINE_RE);
-      if (tokens.length > 0) intro = `${intro} Powody: ${tokens.join(", ")}.`;
+      if (tokens.length > 0) {
+        intro = `${intro} Powody: ${tokens.join(", ")}.`;
+        // audit-s09-fixes OB-415: the accepted sentence (H-306/H-318) explains the one reason that needs it.
+        if (tokens.includes("edition-orphaned")) intro = `${intro} ${FRIDAY_SENTENCE["edition-orphaned"]}`;
+      }
     } else if (parsed.unit === "ai-digest-friday.service" || parsed.unit === "ai-digest-tuesday.service") {
       const known = lastTokens(allLines, FRIDAY_REASONS_LINE_RE).filter((t) => t in FRIDAY_SENTENCE);
       if (known.length > 0) intro = [intro, ...known.map((t) => FRIDAY_SENTENCE[t]!)].join(" ");
