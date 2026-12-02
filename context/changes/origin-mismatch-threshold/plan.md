@@ -428,9 +428,9 @@ None. `deploy/` reaches the server only through `scripts/prod-reinstall-local.sh
 
 #### Automated
 
-- [ ] 3.1 Seam-sweep greps recorded in handoff §3 (each fact of § 1 and § 2 found in `deploy/README.md` and `AGENTS.md`; no stale copy).
-- [ ] 3.2 Deliberate break, red then restored, meta-check: reintroduce „próg 1” beside `PORTAL_ORIGIN_MISMATCH_MAX` in `deploy/README.md` and watch the seam grep report it (proves the grep reads the right file and phrase).
-- [ ] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped.
+- [x] 3.1 Seam-sweep greps recorded in handoff §3 (each fact of § 1 and § 2 found in `deploy/README.md` and `AGENTS.md`; no stale copy). — ec8b997
+- [x] 3.2 Deliberate break, red then restored, meta-check: reintroduce „próg 1” beside `PORTAL_ORIGIN_MISMATCH_MAX` in `deploy/README.md` and watch the seam grep report it (proves the grep reads the right file and phrase). — ec8b997
+- [x] 3.3 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped. — ec8b997
 
 #### Manual
 
