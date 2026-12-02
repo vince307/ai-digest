@@ -1,41 +1,39 @@
 # Handoff — `newsletter-delivery` (slice S-08)
 
-Written by `/10x-tdd newsletter-delivery phase 2` (committed `99e7c9e`): `newsletter send` (list mail, `deliverEdition`, CLI) is built and green; phases 3-5 are open. The next agent must not get wrong: phase 3 touches the public door (one-click branch + GET redirect, full E2E in the gate), and `deliverEdition` prints only fixed words (no address, no token, no error text).
+Written by `/10x-tdd newsletter-delivery phase 3` (committed `edd8b70`): the public unsubscribe door takes the RFC 8058 one-click POST and `GET /api/newsletter/unsubscribe` redirects to the confirm page; phases 4-5 are open. The next agent must not get wrong: phase 4 is `Driver: impl` (wrapper, unit, unit lists, failure-mail intro, runbook, AGENTS.md incl. the six open pairs and the one-click door), and the list mail's `List-Unsubscribe` header already points at `POST /api/newsletter/unsubscribe?token=`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/newsletter-delivery` |
-| Commits | phase 1 `bed5984`, phase 2 `99e7c9e` |
+| Commits | phase 1 `bed5984`, phase 2 `99e7c9e`, phase 3 `edd8b70` |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | `plan_reviewed` (unchanged) |
-| Progress | 1.1-1.4, 2.1-2.5 ticked; 2.6 `[human]` left |
+| Progress | 1.1-1.4, 2.1-2.5, 3.1-3.5 ticked; 2.6 `[human]`, 3.6 `[reviewer]` left |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/mail/list-mail.ts` | `composeListMail` (owner subject/body + footer + one-click headers; DESIGN-GAP 1 comment) |
-| `src/core/mail/compose.ts`, `smtp.ts` | optional `footer` of `composeDigestMail` (byte-identical without); `MailTransport.sendMail` `headers?` |
-| `src/core/newsletter/deliver.ts` | `deliverEdition`, `LIST_PAUSE_MS` 5000, `LIST_DEADLINE_MS`, `LIST_STALE_MS` |
-| `src/core/run-newsletter.ts` | `send` command, exported `USAGE` (now `... | prune | send`), seams `sleep/createTransport/readFile` |
-| `deploy/engine-line-fixtures.ts` | `NEWSLETTER_USAGE_PREDATES` (for phase 4's wrapper) |
-| tests | `list-mail.test.ts`, `compose.test.ts` (`footer option`), `deliver.test.ts`, `deliver-smtp.test.ts` (real smtp-server), `run-newsletter.test.ts` (`send`) |
+| `src/core/newsletter/door.ts` | `handleDoor` one-click branch (`oneClickField`, query token, 200 empty); `unsubscribeGet` (303, no store, no journal) |
+| `src/app/api/newsletter/unsubscribe/route.ts` | `POST` + new `GET` (HEAD by Next) |
+| `src/core/portal/gate.ts` | `newsletterOpen`: six pairs (unsubscribe route gains `GET`, `HEAD`) |
+| tests | `door.test.ts` (`one-click unsubscribe (RFC 8058) and the GET redirect`, 9 rows), `gate.test.ts`, `proxy.test.ts`, `routes.test.ts` (unsubscribe exports POST+GET), `tests/e2e/newsletter-door.anon.spec.ts` (GET row replaced by `PUT`, new GET 303 test) |
 
 ## 3. Verification
 
-- Driver `tdd` kept, no redirect. Inline: none beyond `cli.ts` usage text, `NEWSLETTER_USAGE_PREDATES`.
-- RED (stubs returning wrong values): `AssertionError: expected 99 to be +0` (deliver), `expected '' to be 'AI Digest W49 · piątek — 2 warto obej…'` (list-mail), `expected {} to deeply equal { …(2) }` (headers), `expected false to be true` (footer appended). The byte-identical compose row is a characterisation (hash taken before the change) and was green from the start by design.
-- GREEN: all new rows pass (deliver 14, list-mail 2, compose +2, smtp 1, CLI +3).
-- Deliberate breaks, all restored: (a) whole list in one `to` -> 6 red (`expected [...] to have a length of 1 but got 2` on the smtp row); (b) uncertain treated as certain -> first red only on the summary word, so the test was reordered to assert the rerun mail list first; re-break then red on `expected [ 'zzsub-b…', … ] to deeply equal [ 'zzsub-c…' ]` (the mail count); (c) `isConfirmed` re-check dropped -> `gone` row red (`expected [a, …(2)] to deeply equal [a, …(1)]`).
-- Gate: lint OK, format OK, typecheck OK, Vitest 250 files / 4984 tests (baseline after p1 247 / 4962, delta +3 files / +22 tests), build OK, smoke 3100 OK (no server left). E2E skipped (`Full e2e in phase gate: no`).
-- Note: a rerun after an uncertain row exits 0 (uncertain counts this run only, as the plan's summary word says); the row is silently `held`.
+- Driver `tdd` kept, no redirect. Inline: route `GET` shell and `unsubscribeGet` helper (written with the tests, so its row was green on the first run; the other rows were the RED).
+- RED: `AssertionError: expected 303 to be 200` (one-click urlencoded), `expected 415 to be 200` (multipart), gate `expected false to be true` for `GET|HEAD /api/newsletter/unsubscribe`.
+- GREEN after `handleDoor` branch, `newsletterOpen`, route `GET`. Existing tests updated to the new contract: `routes.test.ts` (unsubscribe exports POST and GET), `proxy.test.ts` (GET unsubscribe was a 401 row, now open; added `PUT` and `GET confirm` 401 rows). `role-guard-scan.test.ts` needed no change (open routes are listed per file; `unsubscribe/route.ts` was already open). `journal-emitters-scan.test.ts` green, no new failure word.
+- Deliberate breaks, restored: (a) one-click token read from the body -> red on `expected 1 to be +0` (row still present) and `expected +0 to be 1` (the query-vs-body row), so not only the status; (b) `GET` pair dropped from `newsletterOpen` -> E2E `GET /api/newsletter/unsubscribe is open…` red with `Expected: 303 Received: 401` (the proxy, not only the unit row).
+- Gate: lint OK, format OK, typecheck OK, Vitest 250 files / 4996 tests (after p2 250 / 4984, delta +0 files / +12 tests), build OK, smoke 3100 OK. E2E full suite 3 runs (CI=true): 140 passed + 1 flaky each (baseline 140, +1 new test = 141 total). Flaky: runs 2 and 3 `team-summary-share.spec.ts:39` = known, open issue #143; run 1 `action-skew.spec.ts:27` once, not reproduced in runs 2-3, unrelated to the door. No server left.
+- Note: the one-click path's 429 counts junk tokens in the same `newsletter_door` window as the form path.
 
 ## 4. Next command
 
-`/10x-tdd newsletter-delivery phase 3`
+`/10x-implement newsletter-delivery phase 4`
 
 ## 5. Open
 
@@ -45,8 +43,8 @@ Written by `/10x-tdd newsletter-delivery phase 2` (committed `99e7c9e`): `newsle
 
 ## 6. Autonomous decisions
 
-1. Mixed phase: all of it TDD'd; phase keeps `Driver: tdd`. Would change: none.
-2. Commit `feat(...) (p2)` (production code dominates). Would change: none.
-3. Unrecognised certain failures without a reply code (ECONFIG/EDNS/ETLS/EENVELOPE) map to `stopped=conn`; 5xx to `refused`; 4xx to `throttle`. Would change: owner wanting other words.
-4. A config-read failure of `isConfirmed` or a delivery-store fault stops the run with `stopped=store`, exit 2. Would change: none.
-5. `refused reason=no_file|compose` (digest file unreadable) exit 2, not in the plan; fixed words only. [human-review] Would change: a plan owner wanting a skip.
+1. Mixed phase: all TDD'd; phase keeps `Driver: tdd`. Would change: none.
+2. Commit `feat(...) (p3)` (production code dominates). Would change: none.
+3. Multipart without the one-click field, or multipart one-click without a query token, is 415 `reason=bad_type`; a urlencoded body token with the field but no query token stays the form branch (303). Would change: owner wanting multipart to fall to a 303.
+4. Row 3.5 ticked with a flaky in each of 3 E2E runs: #143 (known, open) twice, `action-skew.spec.ts:27` once and not reproduced. [human-review] Would change: owner wanting an issue for the action-skew one-off.
+5. Earlier phases: kept from p2 (`stopped=conn` mapping, `stopped=store` exit 2, `refused reason=no_file|compose` exit 2 [human-review]).

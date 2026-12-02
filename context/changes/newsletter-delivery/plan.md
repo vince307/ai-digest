@@ -627,11 +627,11 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Automated
 
-- [ ] 3.1 `door.test.ts`: one-click urlencoded and multipart with a valid token → 200 empty, no-store, the subscriber row gone, one `newsletter_unsubscribe=ok` line; unknown token → 200 and `=unknown`; body token + one-click field without a query token → the form branch (303); a foreign Origin → 403 as before; `multipart` without the field → 415; confirm never takes the one-click branch; the GET helper → 303 with the re-encoded token, no store touched.
-- [ ] 3.2 `gate.test.ts`: `GET` and `HEAD /api/newsletter/unsubscribe` open, `PUT`/`DELETE` and `GET /api/newsletter/confirm` closed; `role-guard-scan.test.ts` green with the new open GET.
-- [ ] 3.3 `journal-emitters-scan.test.ts` green (no new failure word).
-- [ ] 3.4 Deliberate breaks, each red then restored, meta-check in handoff §3: read the one-click token from the body instead of the query (the valid-token row must go red on the row still present, not only on the status); drop the `GET` pair from `newsletterOpen` (the E2E GET row must go red with 401 in the full suite, proving the proxy and not only the unit row).
-- [ ] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (140) + delta, no retry-only pass (lesson).
+- [x] 3.1 `door.test.ts`: one-click urlencoded and multipart with a valid token → 200 empty, no-store, the subscriber row gone, one `newsletter_unsubscribe=ok` line; unknown token → 200 and `=unknown`; body token + one-click field without a query token → the form branch (303); a foreign Origin → 403 as before; `multipart` without the field → 415; confirm never takes the one-click branch; the GET helper → 303 with the re-encoded token, no store touched. — edd8b70
+- [x] 3.2 `gate.test.ts`: `GET` and `HEAD /api/newsletter/unsubscribe` open, `PUT`/`DELETE` and `GET /api/newsletter/confirm` closed; `role-guard-scan.test.ts` green with the new open GET. — edd8b70
+- [x] 3.3 `journal-emitters-scan.test.ts` green (no new failure word). — edd8b70
+- [x] 3.4 Deliberate breaks, each red then restored, meta-check in handoff §3: read the one-click token from the body instead of the query (the valid-token row must go red on the row still present, not only on the status); drop the `GET` pair from `newsletterOpen` (the E2E GET row must go red with 401 in the full suite, proving the proxy and not only the unit row). — edd8b70
+- [x] 3.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (140) + delta, no retry-only pass (lesson). — edd8b70
 
 #### Manual
 
