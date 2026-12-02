@@ -1,7 +1,7 @@
 ---
 change_id: newsletter-delivery
 title: Wysyłka obu wydań do potwierdzonych subskrybentów, osobnym torem po mailu właściciela
-status: new
+status: preparing
 created: 2026-12-02
 updated: 2026-12-02
 archived_at: null
