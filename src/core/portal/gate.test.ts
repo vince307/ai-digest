@@ -67,6 +67,8 @@ describe("newsletterOpen", () => {
     ["/api/newsletter/subscribe", "POST"],
     ["/api/newsletter/confirm", "POST"],
     ["/api/newsletter/unsubscribe", "POST"],
+    ["/api/newsletter/unsubscribe", "GET"],
+    ["/api/newsletter/unsubscribe", "HEAD"],
     ["/newsletter/confirm", "GET"],
     ["/newsletter/confirm", "HEAD"],
     ["/newsletter/unsubscribe", "GET"],
@@ -78,7 +80,7 @@ describe("newsletterOpen", () => {
   const PAIRS = [
     ["/api/newsletter/subscribe", ["POST"]],
     ["/api/newsletter/confirm", ["POST"]],
-    ["/api/newsletter/unsubscribe", ["POST"]],
+    ["/api/newsletter/unsubscribe", ["POST", "GET", "HEAD"]],
     ["/newsletter/confirm", ["GET", "HEAD"]],
     ["/newsletter/unsubscribe", ["GET", "HEAD"]],
   ] as const;
@@ -103,6 +105,9 @@ describe("newsletterOpen", () => {
   it("opens no page path for POST and no route path for GET", () => {
     expect(newsletterOpen("/newsletter/confirm", "POST")).toBe(false);
     expect(newsletterOpen("/api/newsletter/subscribe", "GET")).toBe(false);
+    expect(newsletterOpen("/api/newsletter/confirm", "GET")).toBe(false);
+    expect(newsletterOpen("/api/newsletter/unsubscribe", "PUT")).toBe(false);
+    expect(newsletterOpen("/api/newsletter/unsubscribe", "DELETE")).toBe(false);
   });
 });
 

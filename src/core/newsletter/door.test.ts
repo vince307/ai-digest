@@ -7,7 +7,7 @@ import { clearReadOnlyHandles } from "../db/read-only";
 import type { MailTransport } from "../mail/smtp";
 import { resetPortalLog } from "../portal/log";
 import { resetPublicFormWindows } from "../portal/public-form";
-import { handleDoor, handleSubscribe, type DoorDeps } from "./door";
+import { handleDoor, handleSubscribe, unsubscribeGet, type DoorDeps } from "./door";
 import { confirmSubscription, subscriberCounts, unsubscribeSubscription } from "./operations";
 
 const T0 = new Date("2026-11-29T10:00:00.000Z");
@@ -459,5 +459,121 @@ describe("no address in any journal word or answer", () => {
     expect(calls.length).toBeGreaterThanOrEqual(3);
     expect(src).not.toMatch(/console\./);
     for (const c of calls) expect(c).not.toMatch(/address|email|\.to\b|token|body/i);
+  });
+});
+
+describe("one-click unsubscribe (RFC 8058) and the GET redirect", () => {
+  const ONE_CLICK = "List-Unsubscribe=One-Click";
+  const oneClick = (token: string, headers: Record<string, string> = {}, body = ONE_CLICK) =>
+    new Request(`http://127.0.0.1:3100/api/newsletter/unsubscribe?token=${token}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      body,
+    });
+  const multipart = (token: string | null, fields: Record<string, string>) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+    const res = new Response(fd);
+    return res.text().then(
+      (body) =>
+        new Request(`http://127.0.0.1:3100/api/newsletter/unsubscribe${token === null ? "" : `?token=${token}`}`, {
+          method: "POST",
+          headers: { "content-type": res.headers.get("content-type")! },
+          body,
+        }),
+    );
+  };
+  const confirmed = async () => {
+    await subscribe("zzsub-1@reader.invalid");
+    const t = tokensOf(lastMail().text);
+    await handleDoor("confirm", form("/api/newsletter/confirm", { token: t.confirm }), deps());
+    return t.unsubscribe;
+  };
+  const count = () => subscriberCounts(env, { now: () => new Date(clock) }).confirmed;
+
+  it("urlencoded one-click with a valid query token: 200 empty, no-store, the row gone, one =ok line", async () => {
+    const token = await confirmed();
+    expect(count()).toBe(1);
+    const res = await handleDoor("unsubscribe", oneClick(token), deps());
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+    expect(res.headers.get("cache-control")).toMatch(/no-store/);
+    expect(count()).toBe(0);
+    expect(logged.filter((l) => l === "portal: newsletter_unsubscribe=ok")).toHaveLength(1);
+  });
+
+  it("multipart one-click behaves the same", async () => {
+    const token = await confirmed();
+    const res = await handleDoor("unsubscribe", await multipart(token, { "List-Unsubscribe": "One-Click" }), deps());
+    expect(res.status).toBe(200);
+    expect(count()).toBe(0);
+    expect(logged).toContain("portal: newsletter_unsubscribe=ok");
+  });
+
+  it("an unknown token is 200 as well, journaled as =unknown", async () => {
+    const res = await handleDoor("unsubscribe", oneClick("nope"), deps());
+    expect(res.status).toBe(200);
+    expect(logged.some((l) => l.startsWith("portal: newsletter_unsubscribe=unknown"))).toBe(true);
+  });
+
+  it("a body token with the one-click field but no query token keeps the form branch (303)", async () => {
+    const token = await confirmed();
+    const res = await handleDoor(
+      "unsubscribe",
+      form("/api/newsletter/unsubscribe", { token, "List-Unsubscribe": "One-Click" }),
+      deps(),
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/newsletter/unsubscribe?state=done");
+    expect(count()).toBe(0);
+  });
+
+  it("the one-click token comes from the query, never from the body", async () => {
+    const token = await confirmed();
+    const res = await handleDoor("unsubscribe", oneClick("nope", {}, `${ONE_CLICK}&token=${token}`), deps());
+    expect(res.status).toBe(200);
+    expect(count()).toBe(1);
+  });
+
+  it("a foreign Origin is 403 as before; a window overflow of junk tokens is 429", async () => {
+    const token = await confirmed();
+    expect((await handleDoor("unsubscribe", oneClick(token, { origin: "https://evil.invalid" }), deps())).status).toBe(403);
+    expect(count()).toBe(1);
+    for (let i = 0; i < 60; i++) await handleDoor("unsubscribe", oneClick(`junk-${i}`), deps());
+    expect((await handleDoor("unsubscribe", oneClick("junk-more"), deps())).status).toBe(429);
+    expect((await handleDoor("unsubscribe", oneClick(token), deps())).status).toBe(200);
+    expect(count()).toBe(0);
+  });
+
+  it("multipart without the one-click field is 415", async () => {
+    const res = await handleDoor("unsubscribe", await multipart("t", { token: "t" }), deps());
+    expect(res.status).toBe(415);
+  });
+
+  it("confirm never takes the one-click branch", async () => {
+    await subscribe("zzsub-1@reader.invalid");
+    const t = tokensOf(lastMail().text);
+    const req = new Request(`http://127.0.0.1:3100/api/newsletter/confirm?token=${t.confirm}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: ONE_CLICK,
+    });
+    const res = await handleDoor("confirm", req, deps());
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/newsletter/confirm?state=invalid");
+    expect(count()).toBe(0);
+  });
+
+  it("GET helper: relative 303 with the re-encoded token, no-store, no-referrer, no store, no journal", () => {
+    const res = unsubscribeGet(new Request("http://127.0.0.1:3100/api/newsletter/unsubscribe?token=a%20b%26c"));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/newsletter/unsubscribe?token=a%20b%26c");
+    expect(res.headers.get("cache-control")).toMatch(/no-store/);
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(unsubscribeGet(new Request("http://127.0.0.1:3100/api/newsletter/unsubscribe")).headers.get("location")).toBe(
+      "/newsletter/unsubscribe",
+    );
+    expect(existsSync(newsletterDbPath(env)!)).toBe(false);
+    expect(logged).toEqual([]);
   });
 });

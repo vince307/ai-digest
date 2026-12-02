@@ -126,6 +126,12 @@ describe("the newsletter door (logged out)", () => {
     }
   });
 
+  it.each(["GET", "HEAD"])("%s /api/newsletter/unsubscribe passes (the mail header URI)", (method) => {
+    const r = call("/api/newsletter/unsubscribe", { method });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-middleware-next")).toBe("1");
+  });
+
   it.each(["/api/newsletter/subscribe", "/api/newsletter/confirm", "/api/newsletter/unsubscribe"])(
     "POST %s passes",
     (path) => {
@@ -139,7 +145,8 @@ describe("the newsletter door (logged out)", () => {
     ["PUT", "/api/newsletter/subscribe"],
     ["GET", "/api/newsletter/subscribe"],
     ["DELETE", "/api/newsletter/confirm"],
-    ["GET", "/api/newsletter/unsubscribe"],
+    ["PUT", "/api/newsletter/unsubscribe"],
+    ["GET", "/api/newsletter/confirm"],
     ["HEAD", "/api/newsletter/subscribe"],
     ["POST", "/api/newsletter/subscribe/"],
     ["POST", "/api/newsletter/other"],

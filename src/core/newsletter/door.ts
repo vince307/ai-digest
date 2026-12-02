@@ -35,6 +35,7 @@ export interface DoorDeps {
 
 const BODY_CAP = 1024;
 const FORM_TYPE = /^application\/x-www-form-urlencoded(\s*;|$)/i;
+const MULTIPART_TYPE = /^multipart\/form-data(\s*;|$)/i;
 
 const see = (location: string) => answer(303, { location });
 
@@ -153,13 +154,26 @@ const STATE: Record<Kind, Record<TokenResult, string>> = {
   unsubscribe: { ok: "done", expired: "done", unknown: "done", full: "done", busy: "error", failed: "error" },
 };
 
+/** True when the bounded body (urlencoded, or multipart for the one-click branch) carries `List-Unsubscribe=One-Click`. */
+async function oneClickField(text: string, contentType: string, multipart: boolean): Promise<boolean> {
+  try {
+    if (!multipart) return new URLSearchParams(text).get("List-Unsubscribe") === "One-Click";
+    const form = await new Response(text, { headers: { "content-type": contentType } }).formData();
+    return form.get("List-Unsubscribe") === "One-Click";
+  } catch {
+    return false;
+  }
+}
+
 /** `POST /api/newsletter/confirm|unsubscribe`: the mailed page's native form (`token`), answered by a relative 303. */
 export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = {}): Promise<Response> {
   const env = deps.env ?? process.env;
   const now = deps.now ?? (() => new Date());
   // A relative Location, set directly: the standalone server's loopback origin must never leak (plan-review F3).
   const page = (state: string) => see(`/newsletter/${kind}?state=${state}`);
-  if (!FORM_TYPE.test(request.headers.get("content-type") ?? "")) {
+  const contentType = request.headers.get("content-type") ?? "";
+  const multipart = kind === "unsubscribe" && MULTIPART_TYPE.test(contentType);
+  if (!FORM_TYPE.test(contentType) && !multipart) {
     doorLog(kind, "refused", "bad_type");
     return answer(415);
   }
@@ -179,7 +193,14 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
     doorLog(kind, "refused", `origin cause=${originCause(request.headers.get("origin"), session.config.publicUrl)}`);
     return answer(403);
   }
-  const token = new URLSearchParams(text).get("token") ?? "";
+  // RFC 8058 one-click (unsubscribe only): the header URI carries the token in the query, the body the marker field.
+  const queryToken = kind === "unsubscribe" ? new URL(request.url).searchParams.get("token") : null;
+  const oneClick = queryToken !== null && (await oneClickField(text, contentType, multipart));
+  if (multipart && !oneClick) {
+    doorLog(kind, "refused", "bad_type");
+    return answer(415);
+  }
+  const token = oneClick ? queryToken : (new URLSearchParams(text).get("token") ?? "");
   const operation = kind === "confirm" ? (deps.ops?.confirmSubscription ?? realConfirm) : (deps.ops?.unsubscribeSubscription ?? realUnsubscribe);
   let reason: string | undefined;
   const result = operation(env, token, { now, onFault: onStoreFault, onReason: (r) => void (reason = r) });
@@ -190,5 +211,13 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
     return answer(429);
   }
   doorLog(kind, result, reason);
+  if (oneClick) return answer(200);
   return page(STATE[kind][result]);
+}
+
+/** `GET /api/newsletter/unsubscribe?token=…`: a mail client without one-click lands on the confirm page; a GET never mutates. */
+export function unsubscribeGet(request: Request): Response {
+  const token = new URL(request.url).searchParams.get("token");
+  const target = token === null || token === "" ? "/newsletter/unsubscribe" : `/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
+  return answer(303, { location: target, "referrer-policy": "no-referrer" });
 }
