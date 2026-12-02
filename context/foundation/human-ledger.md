@@ -83,7 +83,7 @@ updated: 2026-12-02
 | H-074 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 8952191f9957 | 2026-11-28-plan-usage-meter: / Store / new `data/plan.db`, own forward-only track, not backed up / the previous image never opens it; no backup regex change `[human-review]` / Res… |
 | H-075 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | e7be37a3b98d | 2026-11-28-plan-usage-meter: - **Store `data/plan.db`, own track, out of the backup, no readiness line** (research). `[human-review]`: losing the |
 | H-076 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | a302eba70567 | 2026-11-28-plan-usage-meter: - `[human-review]` decisions in `plan.md` `## Autonomous decisions` (not backed up; freshness bounds). |
-| H-077 | open | HUMAN-ROW | S-03 | 2026-11-29 | 1 | 0 | b2f4b0964811 | 2026-11-28-plan-usage-meter: 5.5 [human] After the first nightly run in production, the `summarise:` closing line shows ` plan=` above 0 and the dashboard card shows a fresh 5 h r… |
+| H-077 | VERIFIED | HUMAN-ROW | S-03 | 2026-11-29 | 2 | 0 | b2f4b0964811 | 2026-11-28-plan-usage-meter: 5.5 [human] After the first nightly run in production, the `summarise:` closing line shows ` plan=` above 0 and the dashboard card shows a fresh 5 h r… |
 | H-078 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 0d1b7bd9a1f5 | 2026-11-28-guest-access: 5.5 [human] Owner accepts the login field copy „Adres e-mail (dla gości)” / „Właściciel zostawia pole puste.” and the guest nav with „Materiały” only… |
 | H-079 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 9244e185c84a | 2026-11-28-guest-access: `auth.setup.ts`). `[human-review]` (owner-facing behaviour of the login screen). Would change it: the owner |
 | H-080 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 28cd77f43578 | 2026-11-28-guest-access: 6.8 [human] Owner accepts the `/guests` placement and copy (DESIGN-GAP 2) and the invitation mail text (DESIGN-GAP 3) |
@@ -114,7 +114,7 @@ updated: 2026-12-02
 | H-105 | VERIFIED | DECISION | none | 2026-11-29 | 1 | 0 | bd1c218f5027 | 2026-11-29-newsletter-signup: 5. **Backup opt-in by the root-owned file `/opt/ai-digest/backup-people`** `[human-review]`, flag |
 | H-106 | CONFIRMED | QUESTION | none | 2026-11-29 | 1 | 0 | 11cc60c83b7a | 2026-11-28-guest-access: - QUESTION: while `/items` or `/items/<id>` streams, should the nav fallback show the guest's single link to everyone, guess the owner's set, or stay… |
 | H-107 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | b88229f0f6e3 | 2026-11-28-guest-access: 3. **F3 not fixed although visible** `[human-review]` — the handoff of impl-review said a visible flicker means fix before ship, but both fixes in fol… |
-| H-108 | open | HUMAN-ROW | S-03 | 2026-11-29 | 1 | 0 | c36c5b492984 | 2026-11-28-guest-access: 7.4 [human] After the deploy, the owner invites one real guest, the guest activates, logs in by the typed address and is refused on `/settings`; `ssh… |
+| H-108 | VERIFIED | HUMAN-ROW | S-03 | 2026-11-29 | 2 | 0 | c36c5b492984 | 2026-11-28-guest-access: 7.4 [human] After the deploy, the owner invites one real guest, the guest activates, logs in by the typed address and is refused on `/settings`; `ssh… |
 | H-109 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 988c322a7421 | 2026-11-28-guest-access: - **(a) Store.** Put every guest fact (guests, invitation/login tokens, guest sessions, per-guest link requests, login log) in a **new optional store… |
 | H-110 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 24afa87cbfa3 | 2026-11-28-guest-access: - **Guest state in a new optional `guests.db`, not `portal-migrations/0002`** `[human-review]` (research). Rejected: |
 | H-111 | CONFIRMED | DECISION | none | 2026-11-29 | 2 | 0 | 31c9944c25d2 | 2026-11-28-guest-access: With a shared cookie name a guest would be logged `caller=owner` (counted into `client_owner`, `skew`, `capped`, `refused`, `thumb`, `dropped`, and th… |
@@ -228,7 +228,7 @@ updated: 2026-12-02
 | H-219 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 38365e8a3f2b | 2026-11-29-newsletter-signup: - **Decision**: ACCEPTED — `[human-review]` |
 | H-220 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | b2ee5948630f | 2026-11-29-newsletter-signup: 5.10 [human] Owner copies the new pull script to the home device before enabling the people backup (runbook § 17): on the Mac `scp deploy/home/ai-dige… |
 | H-221 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | a0620c5a9af6 | 2026-11-29-newsletter-signup: 5.11 [human] Owner enables the people backup after the Pi copy: on the server as root `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-… |
-| H-222 | open | HUMAN-ROW | S-08 | 2026-11-29 | 1 | 0 | fb3e79e2e4a1 | 2026-11-29-newsletter-signup: 6.12 [human] First real sign-up checked in production after the ship: a sign-up from the public landing gets the mail, the confirm button confirms, `/… |
+| H-222 | VERIFIED | HUMAN-ROW | S-08 | 2026-11-29 | 2 | 0 | fb3e79e2e4a1 | 2026-11-29-newsletter-signup: 6.12 [human] First real sign-up checked in production after the ship: a sign-up from the public landing gets the mail, the confirm button confirms, `/… |
 | H-223 | LESSON | PROPOSAL | none | 2026-11-29 | 1 | 0 | 24d1470400fa | runs/2026-11-28-m3/orchestration-notes.md: - S-05 ship: agent ticked CI row 4.5 ('128 passed') on '127 passed + 1 flaky' (retry). Accepted, listed under decisions worth a second look; the chat-… |
 | H-224 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 335037cfc1b0 | 2026-11-26-summarise-failure-visibility: 2.6 [human] Owner accepts the item-hold rule: a stopped batch spends no attempt; an item failure is counted at a natural end even when nothing passed |
 | H-225 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 2 | 0 | 4c2b74f9983c | 2026-11-26-summarise-failure-visibility: 5.9 [human] Owner accepts verdict-skew: last 168 h of stored video summaries, threshold 8, one verdict 100 %, advisory, posts never judged |
@@ -333,6 +333,7 @@ updated: 2026-12-02
 | H-324 | VERIFIED | PROPOSAL | none | 2026-12-02 | 1 | 0 | ab48f6212bee | runs/2026-12-01-audit-s09-fixes/orchestration-notes.md: - Profile change: none needed for the playwright-report trap (fixed in eslint.config.mjs by p4). |
 | H-325 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | runlog-xspawn | runs/2026-12-01-audit-s09-fixes/run-log.md: pnpm override `cross-spawn ^7.1.2` (GHSA-ghv9-86vm-4v8m via Agent SDK) |
 | H-326 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | runlog-monthu | runs/2026-12-01-audit-s09-fixes/run-log.md: restored legacy week sent Mon–Thu alarms `edition-orphaned` (ORPHAN_WEEKDAYS) |
+| H-327 | CONFIRMED | DECISION | S-08 | 2026-12-02 | 1 | 0 | roadmap-q4 | roadmap Open Question 4: subscriber list ceiling and pause between mails to the list |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -807,3 +808,26 @@ updated: 2026-12-02
 ### Audit PR #150 (OB-412…OB-415)
 - Answer: recommended option — merged (b96a3ae); OB-413 → follow-up 5, OB-412 → 6, OB-415 → 7, OB-414 → 8 (runbook known risk), all Trigger: fix:origin-mismatch-threshold
 - Session: 2026-12-02, Step 6
+
+## Session 2026-12-02 evening (live checks for S-03 and S-08)
+
+### H-222 — first real sign-up (newsletter-signup 6.12)
+- Evidence: `ssh ad-ops runs` 2026-12-02T11:23:42Z `newsletter_signup=accepted`, 11:24:30Z `newsletter_confirm=ok`, 21:41:27Z `newsletter_unsubscribe=ok`, no address in any line; the owner saw `/settings` „Subskrybenci” at 1 confirmed after the confirm and 0 after the unsubscribe button
+- Outcome: VERIFIED — row 6.12 ticked; S-08 no longer blocked by it
+- Session: 2026-12-02, live check
+
+### H-108 — first real guest invite (guest-access 7.4)
+- Evidence: `ssh ad-ops runs` 2026-12-02T21:25:07Z and 21:28:47Z `guest_admin=invite result=sent`, 21:26:26Z `login_confirm result=ok role=guest`, no address; the owner saw the guest's nav with „Materiały” only and `/settings` redirect to `/items`
+- Outcome: VERIFIED — row 7.4 ticked
+- Session: 2026-12-02, live check
+
+### H-077 — first nightly plan reading (plan-usage-meter 5.5)
+- Evidence: the dashboard card „Zużycie Claude” 2026-12-02 22:49 Warsaw: „Plan: okno 7 dni” 4 %, „nieaktualny odczyt sprzed 17 h · reset wt 15:00” (written by the 05:00 nightly run, so `plan=` above 0); „Plan: okno 5 h” „brak odczytu”, the unknown-after-reset state accepted in H-066; `run: mode=check plan_db=ok` since 2026-11-30
+- Outcome: VERIFIED — row 5.5 ticked; the usage-API fallback follow-up is not needed. S-03 still waits for the week of owner-only readings (about 2026-12-06) and roadmap Open Question 2 (fuse threshold and reserve)
+- Session: 2026-12-02, live check
+
+### H-327 — subscriber list ceiling and pause (roadmap Open Question 4, blocks S-08)
+- Asked: one sending mailbox carries the digest, alarms, sign-ups and the list; how many subscribers, and what pause between list mails?
+- Answer: recommended options — ceiling 50 confirmed (unchanged `SUBSCRIBER_CAP`), pause 5 s between mails to the list (about 4 minutes for 50)
+- Outcome: CONFIRMED — input for S-08 `newsletter-delivery`; the roadmap's Open Question 4 is folded by `/10x-roadmap` at the next roadmap pass
+- Session: 2026-12-02, live check
