@@ -1,63 +1,48 @@
 # Handoff — `newsletter-delivery` (slice S-08)
 
-Written by the `/10x-plan-review` step: verdict PROCEED; one critical gap and four warnings were fixed in `plan.md`,
-nothing is built. The next agent must not get wrong: the list send order per subscriber is fixed (deadline →
-`isConfirmed` → `begin` → pause only after a mail of this run → send), every transport throw is caught in
-`deliverEdition` with no error text printed (nodemailer puts the address in it), and no step ever mails the real list.
+Written by `/10x-tdd newsletter-delivery phase 1` (committed `bed5984`): the delivery store, the confirmed-subscriber reader and `latestSent` are built and green; phases 2-5 are open. The next agent must not get wrong: the list send order per subscriber (deadline, `isConfirmed`, `begin`, pause only after a mail of this run, send), every transport throw caught with no error text printed, and no step ever mails the real list.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/newsletter-delivery`, cut from `main` at `fbd0e48` |
-| Commits | 4 on the branch: change identity, research, plan, `docs(newsletter-delivery): plan review` |
+| Branch | `feat/newsletter-delivery` |
+| Commits | phase 1 `bed5984` on top of the five docs commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 34 (`grep -c '^- \[ \]' plan.md`; the plan step's „35” was a miscount: 5+6+6+12+5) |
-| Working tree | clean after the commit |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| Progress | 1.1-1.4 ticked with `bed5984`; 1.5 `[reviewer] (CI at ship)` left |
+| Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/newsletter-delivery/reviews/plan-review.md` | the review: 1 critical, 4 warnings, 5 observations, all triaged; `VERDICT: PROCEED` |
-| `context/changes/newsletter-delivery/plan.md` | fixes applied: Phase 2 §2 order + no-leak rule, row 2.2, row 2.6 wording; Phase 4 §1 summary echo + capture in `step`, §3 `mode_alert` case and `STALE_AGE_MS`, rows 4.1, 4.2, 4.5, 4.9; „What We're NOT Doing” follow-up reasons; four Known risks |
-| `context/changes/newsletter-delivery/change.md` | `status: plan_reviewed` |
-| `context/changes/newsletter-delivery/handoff.md` | this file |
+| `src/core/db/newsletter-sends.ts`, `newsletter-sends-migrations/0001_deliveries.sql` | store `newsletter-sends.db`: `subscriberKey` (sha256), `createDeliveryStore` (`begin`/`markSent`/`markRejected`/`forget`/`prune`), writer + path + close |
+| `src/core/db/newsletter.ts` | `confirmedSubscribers` (confirmed, `ORDER BY confirmed_at, id`, `LIMIT SUBSCRIBER_CAP`), `isConfirmed` |
+| `src/core/db/editions.ts` | `EditionStore.latestSent()` |
+| `scripts/image-smoke.sh` | `PASS: newsletter-sends track in the image` block |
+| tests | `newsletter-sends.test.ts`, `newsletter.test.ts` (`confirmedSubscribers and isConfirmed`), `editions.test.ts` (`latestSent`) |
 
 ## 3. Verification
 
-| Command | Result |
-|---|---|
-| `git branch --show-current` | `feat/newsletter-delivery` (observed) |
-| `ls` of 20 plan paths | all present |
-| Criteria ↔ Progress (python over `plan.md`, after the edits) | phases 1–5: 5/6/6/12/5 bullets equal to rows one-to-one, no checkbox in a phase body |
-| Code read in this step | `mode_alert` (unit `case` → `unknown unit`, exit 2: finding F1), `cmd_runs` (only `run: mode=` lines: F2), `lock`/`write_marker` + `src/core/status/run-active.ts` `STALE_AGE_MS` (F5), `step` (`OUT_FILE` deleted, `BACKUP_SKIPPED` pattern), `mode_friday`, manual refusal loop, `runNewsletter` `USAGE` (old image exits 2 with the usage line), `recordSignup` (token kept on an existing row), `EditionStore` `sent_at`, `newsletterOpen` (pathname match), `handleDoor` `FORM_TYPE`, `MailTransport.sendMail`, lock waits of every mode |
-| lint / typecheck / unit / build / smoke / e2e | not run: docs-only step, no code changed |
+- Driver `tdd` kept; no redirect. Scaffolding inline: the SQL migration and the smoke block (no test leads them directly).
+- RED (stub module returning wrong values, so assertions, not imports): `AssertionError: expected 'begun' to be 'exists'` (begin), `expected 'token-one' to match /^[0-9a-f]{64}$/`, `expected [] to have a length of 50 but got +0`, `expected undefined to be '2026-W49-5'`; 8 failed / 39 passed. GREEN: 47/47.
+- Deliberate breaks, both restored: (a) `ON CONFLICT DO NOTHING` removed -> red on `SqliteError: UNIQUE constraint failed` (a thrown error, as the row warned); meta-check: the variant `ON CONFLICT DO UPDATE SET state = state` (answers `begun` for an existing row) goes red on `expected 'begun' to be 'exists'`, so the answer assertion does bite. (b) `LIMIT` removed -> `expected [...] to have a length of 50 but got 51`.
+- Gate: lint + format OK; typecheck OK; Vitest 247 files / 4962 tests (baseline 246 / 4951, delta +1 file / +11 tests); build OK; smoke 3100 OK (no server left); `bash -n image-smoke.sh` OK (image line not run: Docker, CI at ship). E2E skipped (`Full e2e in phase gate: no`).
+- Note: `next.config.ts` track list not extended: the portal never opens `newsletter-sends.db` (engine CLI only).
 
 ## 4. Next command
 
-`/10x-tdd newsletter-delivery phase 1`
+`/10x-tdd newsletter-delivery phase 2`
 
 ## 5. Open
 
-- Manual-only Progress rows (human checklist):
-  - 1.5 `[reviewer] (CI at ship)` image line `PASS: newsletter-sends track in the image`.
-  - 2.6 `[human]` footer copy (DESIGN-GAP 1, `src/core/mail/list-mail.ts` `composeListMail`), the edition body sent unchanged incl. „⚠️ Źródła z błędami”, decisions 3, 5, 6 `[human-review]`.
-  - 3.6 `[reviewer]` door E2E spec edits limited to the GET row.
-  - 4.7 `[human]` failure-mail intro (DESIGN-GAP 3, `src/core/run-notify-failure.ts` `INTRO`) + decisions 1, 2 `[human-review]`.
-  - 4.8 `[human]` people backup (H-221, `/opt/ai-digest/backup-people`) before the first real list send — blocks: none.
-  - 4.9 `[human]` post-ship: first real list send seen as `run: mode=newsletter edition=… sent=…` in `ssh ad-ops runs`, footer + provider unsubscribe — blocks: none.
-  - 4.10 `[reviewer]` seam sweep; 4.11, 4.12, 5.5 `[reviewer] (CI at ship)`; 5.4 `[reviewer]` spec isolation.
-- DESIGN-GAPs: 1 subscriber footer (`composeListMail`), 3 list failure intro (`INTRO["ai-digest-newsletter.service"]`).
-- Risks (plan `## Known risks`): provider handling of a 200 one-click and DKIM coverage of the headers unverified; H-179 Tuesday timer → Friday only until enabled; a throttle on both Friday runs leaves the rest unsent past 36 h; re-subscribe within 36 h may duplicate one edition; the list run pauses chat and holds the lock (a manual start near 09:15 can make the check lock-busy).
-- Follow-ups `2026-11-29-newsletter-signup` #1 and #4 deferred with reasons in the plan; re-armed by phase 4's seam sweep in `follow-ups/review-fixes.md`.
+- Manual-only rows as in the plan: 1.5 `[reviewer] (CI at ship)`; 2.6, 4.7, 4.8, 4.9 `[human]`; 3.6, 4.10, 4.11, 4.12, 5.4, 5.5 `[reviewer]`.
+- DESIGN-GAPs: 1 subscriber footer (`composeListMail`), 3 list failure intro.
 - No `QUESTION:` lines.
 
 ## 6. Autonomous decisions
 
-1. **Triage done in place, no `AskUserQuestion`** (contract rule 1): CRITICAL F1 and WARNINGs F2–F5 fixed in `plan.md`; OBSERVATIONs F6–F8 fixed (one-line edits), F9–F10 accepted. Would change: none.
-2. **F2 fixed by a wrapper echo, not by widening `cmd_runs`.** Chosen: `mode_newsletter` prints `run: mode=newsletter edition= sent= rejected= uncertain= left=[ stopped=]` from a fixed ERE. Rejected: letting `cmd_runs` pass `newsletter: send` engine lines (breaks its „no engine text” rule). Would change: a reason to show engine lines remotely.
-3. **F7 (subscribers get „⚠️ Źródła z błędami”) left to the owner's row 2.6**, no code. Rejected: a subscriber renderer that strips sections (a second renderer, scope creep). Would change: the owner asking to strip them.
-4. **Phase 4 not split (F9)** despite 12 rows: mechanical, mirrored on existing modes; contract says split only when clearly too big. Would change: the phase-4 agent returning NEEDS_CONTINUATION.
-5. **Deep review without a sub-agent:** the riskiest claims were a handful of greps; checked inline. Would change: none.
+1. TDD gate / mixed phase: the testable store and readers were TDD'd; migration SQL and smoke block done inline, phase keeps `Driver: tdd`. Would change: none.
+2. Commit message: `feat(newsletter-delivery): ... (p1)` (production code dominates); Polish like the log. Would change: none.
+3. Break (a) stayed red on a thrown error only; strengthened by the meta-check variant above rather than changing the test. Would change: a reviewer wanting that variant as a permanent test.

@@ -600,10 +600,10 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Automated
 
-- [ ] 1.1 `newsletter-sends.test.ts`: first `begin` → `begun`, a second `begin` for the same pair (after `started`, `sent` or `rejected`) → `exists`; `forget` deletes only a `started` row; `prune` drops rows older than 35 days and keeps newer ones; the file is created only by the writer; `subscriberKey` is 64 hex and never equals the token; the schema holds no address column.
-- [ ] 1.2 `newsletter.test.ts`: `confirmedSubscribers` returns confirmed rows only, ordered by `confirmed_at`, capped at `SUBSCRIBER_CAP` (51 confirmed rows → 50, the newest left out); `isConfirmed` false after `unsubscribe`; `editions.test.ts`: `latestSent` skips a newer unsent label and returns undefined when none is sent.
-- [ ] 1.3 Deliberate breaks, each red then restored, meta-check in handoff §3: drop `ON CONFLICT DO NOTHING` from `begin` (the second-`begin` row must go red on the answer, not only on a thrown error); remove the `LIMIT` from `confirmedSubscribers` (the 51-row case must go red).
-- [ ] 1.4 Gate: lint, typecheck, Vitest baseline (246 files / 4951 tests) + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 1.1 `newsletter-sends.test.ts`: first `begin` → `begun`, a second `begin` for the same pair (after `started`, `sent` or `rejected`) → `exists`; `forget` deletes only a `started` row; `prune` drops rows older than 35 days and keeps newer ones; the file is created only by the writer; `subscriberKey` is 64 hex and never equals the token; the schema holds no address column. — bed5984
+- [x] 1.2 `newsletter.test.ts`: `confirmedSubscribers` returns confirmed rows only, ordered by `confirmed_at`, capped at `SUBSCRIBER_CAP` (51 confirmed rows → 50, the newest left out); `isConfirmed` false after `unsubscribe`; `editions.test.ts`: `latestSent` skips a newer unsent label and returns undefined when none is sent. — bed5984
+- [x] 1.3 Deliberate breaks, each red then restored, meta-check in handoff §3: drop `ON CONFLICT DO NOTHING` from `begin` (the second-`begin` row must go red on the answer, not only on a thrown error); remove the `LIMIT` from `confirmedSubscribers` (the 51-row case must go red). — bed5984
+- [x] 1.4 Gate: lint, typecheck, Vitest baseline (246 files / 4951 tests) + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`). — bed5984
 
 #### Manual
 
