@@ -87,8 +87,12 @@ E2E of phases 3 and 5 and every `(CI at ship)` row. **The run never mails the re
   list sends).
 - No re-send to the list on the owner's manual `send <label>` (change.md decision 7); no „resend to the list” command.
 - No portal read of `newsletter-sends.db` (no `next.config.ts` track entry; the engine image copies `src/core` whole).
-- Follow-ups `2026-11-29-newsletter-signup` #1 (`readBoundedBody` copies in four owner routes) and #4 (quiet window
-  re-arm) stay out; re-armed in this change's `follow-ups/review-fixes.md` at slice close.
+- Follow-ups `2026-11-29-newsletter-signup` #1 (`readBoundedBody` copies in four owner routes; same item as
+  `tester-request-form` #1 and `audit-s09-fixes` #1) and #4 (quiet window re-arm) stay out; re-armed in this change's
+  `follow-ups/review-fixes.md` at slice close. Why: #1's premise („adds another public form”) is false (the one-click
+  branch extends the existing door, which already uses the shared helper; no owner route is touched); #4 is a sign-up
+  abuse rule bounded by `SIGNUP_LIMITS.global24h` and its fix needs a `newsletter-migrations` `0002`, the rollback trap
+  of Key Discoveries. `2026-11-29-newsletter-signup` #2 is already closed (`PORTAL_ERROR_EREs.fault`).
 - No timer for the list unit, no change to timer enablement; H-179 (Tuesday timer) stays the owner's.
 
 ## Implementation Approach
@@ -219,16 +223,19 @@ Order: (1) `withEditionsRead` → `latestSent()`; none → `skipped reason=no_ed
 `skipped reason=no_store`; zero rows → `skipped reason=no_subscribers`; a read fault → exit 2 `store=<busy|unavailable>`;
 (3) only now config: `readTransportConfig` + `readSessionConfig` (`PORTAL_PUBLIC_URL`); missing → `refused reason=config
 missing=<NAMES>` exit 2; (4) compose once from `join(root, edition.path)`; `transport.verify()` once (a failure stops
-before any row: `stopped=auth|conn`); (5) per subscriber: skip when `begin` says `exists` (counted `held=`) or
-`isConfirmed` is false (counted `gone=`); `sleep(LIST_PAUSE_MS)` (5000, exported) before every mail but the first sent;
-one `sendMail` with `to` = that one address; success → `markSent`; RCPT TO 550–554 (`smtpStage` `rcpt` +
+before any row: `stopped=auth|conn`); (5) per subscriber, in this order (plan-review F3): the deadline check (below); `isConfirmed`
+false → counted `gone=`, no row written; `begin` says `exists` → counted `held=`, no pause, next; `sleep(LIST_PAUSE_MS)`
+(5000, exported) only when a mail was already sent in this run; one `sendMail` with `to` = that one address (a stop
+between `begin` and the send leaves a `started` row = uncertain, the safe side); success → `markSent`; RCPT TO 550–554 (`smtpStage` `rcpt` +
 `smtpCode`) → `markRejected`, continue; any other certain failure (`isCertainlyUndelivered`) → `forget`, stop
 (`stopped=throttle` for 4xx, `refused` for 5xx, `auth` for the auth stage); a fault with no reply → the row stays
 `started` (uncertain, never re-sent), stop `stopped=conn`; elapsed over `LIST_DEADLINE_MS` (15 min) before the next
 mail → stop `stopped=deadline`; a delivery-store fault → stop `stopped=store` exit 2. `prune` once per run. Summary line
 `newsletter: send edition=<label> subscribers=<n> sent=<n> rejected=<n> uncertain=<n> held=<n> gone=<n> left=<n>[
 stopped=<word>[ smtp=<code>]]`. Exit 0 finished or skipped (rejected rows do not raise it), 1 stopped or `uncertain>0`,
-2 config, store fault.
+2 config, store fault. Every transport and store throw is caught inside `deliverEdition` and mapped to these words, a
+3-digit `smtp=` and at most ` | Name CODE`; no error `message` or `response` text is ever printed (nodemailer puts the
+recipient address into both, plan-review F4), so nothing reaches `fatal.ts`.
 
 #### 3. CLI
 
@@ -246,14 +253,14 @@ stopped=<word>[ smtp=<code>]]`. Exit 0 finished or skipped (rejected rows do not
 #### Automated Verification:
 
 - `list-mail.test.ts` / `compose.test.ts`: the owner's `composeDigestMail` without `footer` is byte-identical to a snapshot taken before the change; the list mail carries the owner's subject, the footer in text and HTML with the page URL, both headers with the API URL and the encoded token.
-- `deliver.test.ts` (fake transport, injected `sleep` recording calls): 3 subscribers → 3 mails, each `to` one address, `sleep(5000)` twice; a rerun sends 0 (`held=3`); RCPT 550 on the second → `rejected=1`, the third still mailed; a 421 on the second → `forget`, `stopped=throttle smtp=421`, `left=2`, rerun mails the second and third; a socket error without a reply on the second → `uncertain=1`, rerun never mails it; an unsubscribe between mails → `gone=1`; stale (37 h), no edition, unsent newest, absent store, zero subscribers → the `skipped` words, no transport created; missing `PORTAL_PUBLIC_URL` with subscribers → exit 2 `missing=PORTAL_PUBLIC_URL`, with none → skipped exit 0; the deadline stop; no output line contains `@` or a token.
+- `deliver.test.ts` (fake transport, injected `sleep` recording calls): 3 subscribers → 3 mails, each `to` one address, `sleep(5000)` twice; a rerun sends 0 (`held=3`); RCPT 550 on the second → `rejected=1`, the third still mailed; a 421 on the second → `forget`, `stopped=throttle smtp=421`, `left=2`, rerun mails the second and third; a socket error without a reply on the second → `uncertain=1`, rerun never mails it; an unsubscribe between mails → `gone=1`; stale (37 h), no edition, unsent newest, absent store, zero subscribers → the `skipped` words, no transport created; missing `PORTAL_PUBLIC_URL` with subscribers → exit 2 `missing=PORTAL_PUBLIC_URL`, with none → skipped exit 0; the deadline stop; no output line contains `@` or a token, with every fake transport error carrying the recipient address in its `message` and `response` (plan-review F4).
 - One integration row with the in-process `smtp-server` (the `run-send.test.ts` pattern): the received message has `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers and one recipient.
 - Deliberate breaks, each red then restored, meta-check in handoff §3: send to the whole list in one `to` (the one-address row must go red); treat a no-reply fault like a certain failure (the uncertain-never-resent row must go red on the second run's mail count, not only on the word); drop the `isConfirmed` re-check (the `gone` row goes red).
 - Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped.
 
 #### Manual Verification:
 
-- [human] Owner accepts the DESIGN-GAP 1 subscriber footer copy in `src/core/mail/list-mail.ts` `composeListMail` and the subject equal to the owner's; and confirms decisions 3, 5 and 6 (`[human-review]`: `portal.env` for the list unit, an alert mail on a non-zero list exit, an uncertain mail never re-sent)
+- [human] Owner accepts the DESIGN-GAP 1 subscriber footer copy in `src/core/mail/list-mail.ts` `composeListMail` and the subject equal to the owner's; and the edition body sent unchanged, including the owner-facing sections „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami” (plan-review F7); and confirms decisions 3, 5 and 6 (`[human-review]`: `portal.env` for the list unit, an alert mail on a non-zero list exit, an uncertain mail never re-sent)
 
 **Implementation Note**: phase commit only on the local gate.
 
@@ -348,7 +355,11 @@ step output holds `NEWSLETTER_USAGE_PREDATES` (fixture copy, a test keeps the wr
 returns for this mode). `mode_friday`: after the alert line, when the `send` step ran (not skipped), `run systemctl
 start --no-block ai-digest-newsletter.service` → `run: mode=<m> newsletter=started|start_failed`; neither changes
 `WORST`, `RUN_REASONS` or the alert line. The manual refusal loop adds `newsletter`. Dispatch `newsletter)` with no
-argument.
+argument. `step` captures, for `MODE == newsletter` only, the old usage line and the summary line from its `OUT_FILE`
+before it deletes it (the `BACKUP_SKIPPED` pattern); `mode_newsletter` then prints `run: mode=newsletter edition=<label>
+sent=<n> rejected=<n> uncertain=<n> left=<n>[ stopped=<word>]` (integers and fixed words matched by `NEWSLETTER_SEND_ERE`
+in `deploy/engine-line-fixtures.ts`, a wrapper copy kept equal by a test; nothing else copied), because `ssh ad-ops runs`
+prints only `run: mode=` lines and never an engine line (plan-review F2).
 
 #### 2. Unit
 
@@ -365,7 +376,11 @@ argument.
 
 **File**: `deploy/ops/install-ops.sh` `UNITS` (+ header „fourteen”), `deploy/ops/install-ops.test.sh` `UNITS`,
 `scripts/prod-reinstall-local.sh` `SERVICES`, `scripts/prod-deploy-local.sh` `systemctl is-active` list,
-`deploy/ops/ad-ops-root` `cmd_runs` (`newsletter:12` tail, the mode list in its comment) and their tests
+`deploy/ops/ad-ops-root` `cmd_runs` (`newsletter:12` tail, the mode list in its comment), `deploy/systemd/ai-digest-run.sh`
+`mode_alert` unit `case` (today it answers `run: mode=alert unknown unit`, exit 2, and mails nothing for an unlisted unit;
+plan-review F1), `src/core/status/run-active.ts` `STALE_AGE_MS` (`newsletter: 45 * MIN`; `lock` writes `mode=newsletter`
+into `run-active`, which pauses chat for the list run and would otherwise count as a 4 h unknown mode, plan-review F5) and
+their tests
 
 **Intent**: install, reinstall, deploy refusal and `ssh ad-ops runs` know the new unit.
 
@@ -408,18 +423,18 @@ classifier or second pause/cap constant left by phases 1–4.
 
 #### Automated Verification:
 
-- `ai-digest-run.test.ts` (fake docker/systemctl): `newsletter` with no `portal.env` → skipped exit 0; with it → one container with `--env-file …/portal.env` and no `secrets.env`, `lock 600`; the old usage line → `skipped reason=image_predates` exit 0; step exit 1 → `exit=1`; no `record-run` container; a Friday and a Tuesday run with `send` → `systemctl start --no-block ai-digest-newsletter.service` after the alert line, the alert line and exit byte-identical to today; `send` skipped → no start; `start_failed` keeps the exit; the manual run refuses while the newsletter unit is active.
-- `units.test.ts` fifteen units and the new unit's fields; `run-notify-failure.test.ts` the new intro, other units unchanged; the `prod-*` and `ad-ops-root` tests with the new unit.
+- `ai-digest-run.test.ts` (fake docker/systemctl): `newsletter` with no `portal.env` → skipped exit 0; with it → one container with `--env-file …/portal.env` and no `secrets.env`, `lock 600`; the old usage line → `skipped reason=image_predates` exit 0; step exit 1 → `exit=1`; no `record-run` container; a Friday and a Tuesday run with `send` → `systemctl start --no-block ai-digest-newsletter.service` after the alert line, the alert line and exit byte-identical to today; `send` skipped → no start; `start_failed` keeps the exit; the manual run refuses while the newsletter unit is active; `alert ai-digest-newsletter.service` runs `notify-failure` (not `unknown unit`); a summary line → one `run: mode=newsletter edition=… sent=…` line with integers only.
+- `units.test.ts` fifteen units and the new unit's fields; `run-notify-failure.test.ts` the new intro, other units unchanged; `run-active.test.ts` `newsletter` stale age; the `prod-*` and `ad-ops-root` tests with the new unit.
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
 - Seam-sweep greps recorded in handoff §3.
-- Deliberate breaks, each red then restored, meta-check in handoff §3: let the trigger's failure set `WORST=1` (the byte-identical Friday row must go red); pass `secrets.env` to the newsletter step (the env-file row must go red); drop the unit from `install-ops.sh` `UNITS` (the container test must go red, not only `units.test.ts`).
+- Deliberate breaks, each red then restored, meta-check in handoff §3: let the trigger's failure set `WORST=1` (the byte-identical Friday row must go red); pass `secrets.env` to the newsletter step (the env-file row must go red); drop the unit from `install-ops.sh` `UNITS` (the container test must go red, not only `units.test.ts`); drop it from `mode_alert`'s `case` (the alert row must go red on `unknown unit`).
 - Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped.
 
 #### Manual Verification:
 
 - [human] Owner accepts the DESIGN-GAP 3 intro in `src/core/run-notify-failure.ts` `INTRO["ai-digest-newsletter.service"]` and decisions 1 and 2 (`[human-review]`: a separate wrapper-started unit, journal-only)
 - [human] Before the first real list send (a confirmed subscriber exists): the owner creates `/opt/ai-digest/backup-people` after copying the pull script (runbook § 17, ledger H-221) or accepts the send without it — blocks: none
-- [human] Post-ship: after the first Friday or Tuesday run with a confirmed subscriber, `ssh ad-ops runs` shows `run: mode=<friday|tuesday> newsletter=started` and a `run: mode=newsletter` tail with a `newsletter: send edition=…` count line and no address; the mail arrives with the footer, and both the footer link and the provider's „Anuluj subskrypcję” remove the address — blocks: none
+- [human] Post-ship: after the first Friday or Tuesday run with a confirmed subscriber, `ssh ad-ops runs` shows `run: mode=<friday|tuesday> newsletter=started` and a `run: mode=newsletter` tail with a `run: mode=newsletter edition=… sent=…` count line and no address; the mail arrives with the footer, and both the footer link and the provider's „Anuluj subskrypcję” remove the address — blocks: none
 - [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the command, the six pairs and the fifteen units
 - [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b ops-check`
 - [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b gate`, expected baseline + the new files of this change
@@ -531,6 +546,12 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 - One SMTP account carries the digest, alarms, sign-up, tester, share and the list; a 4xx stops the list, never retries
   in a loop.
 - The wrapper now starts a unit (`systemctl start --no-block`) — new behaviour for the wrapper, not for the run.
+- RFC 8058 one-click needs both headers covered by the relay's DKIM signature; not verifiable in the repo (row 4.9).
+- An address that unsubscribes and signs up again within 36 h gets a new token, so a new key, and may get the same
+  edition twice (plan-review F10; the person asked again, accepted).
+- The list run holds the wrapper lock (≤ 10 min wait + ≤ 20 min run) and writes `run-active` (chat paused meanwhile);
+  an owner's manual `systemctl start ai-digest-newsletter.service` just before 09:15 can make the check (`lock 300`)
+  answer lock-busy. The scheduled trigger runs after 06:00/07:30 only, far from 03:30, 05:00 and 09:15.
 
 ## Autonomous decisions
 
@@ -593,14 +614,14 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 #### Automated
 
 - [ ] 2.1 `list-mail.test.ts` / `compose.test.ts`: the owner's `composeDigestMail` without `footer` is byte-identical to a snapshot taken before the change; the list mail carries the owner's subject, the footer in text and HTML with the page URL, both headers with the API URL and the encoded token.
-- [ ] 2.2 `deliver.test.ts` (fake transport, injected `sleep` recording calls): 3 subscribers → 3 mails, each `to` one address, `sleep(5000)` twice; a rerun sends 0 (`held=3`); RCPT 550 on the second → `rejected=1`, the third still mailed; a 421 on the second → `forget`, `stopped=throttle smtp=421`, `left=2`, rerun mails the second and third; a socket error without a reply on the second → `uncertain=1`, rerun never mails it; an unsubscribe between mails → `gone=1`; stale (37 h), no edition, unsent newest, absent store, zero subscribers → the `skipped` words, no transport created; missing `PORTAL_PUBLIC_URL` with subscribers → exit 2 `missing=PORTAL_PUBLIC_URL`, with none → skipped exit 0; the deadline stop; no output line contains `@` or a token.
+- [ ] 2.2 `deliver.test.ts` (fake transport, injected `sleep` recording calls): 3 subscribers → 3 mails, each `to` one address, `sleep(5000)` twice; a rerun sends 0 (`held=3`); RCPT 550 on the second → `rejected=1`, the third still mailed; a 421 on the second → `forget`, `stopped=throttle smtp=421`, `left=2`, rerun mails the second and third; a socket error without a reply on the second → `uncertain=1`, rerun never mails it; an unsubscribe between mails → `gone=1`; stale (37 h), no edition, unsent newest, absent store, zero subscribers → the `skipped` words, no transport created; missing `PORTAL_PUBLIC_URL` with subscribers → exit 2 `missing=PORTAL_PUBLIC_URL`, with none → skipped exit 0; the deadline stop; no output line contains `@` or a token, with every fake transport error carrying the recipient address in its `message` and `response` (plan-review F4).
 - [ ] 2.3 One integration row with the in-process `smtp-server` (the `run-send.test.ts` pattern): the received message has `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers and one recipient.
 - [ ] 2.4 Deliberate breaks, each red then restored, meta-check in handoff §3: send to the whole list in one `to` (the one-address row must go red); treat a no-reply fault like a certain failure (the uncertain-never-resent row must go red on the second run's mail count, not only on the word); drop the `isConfirmed` re-check (the `gone` row goes red).
 - [ ] 2.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped.
 
 #### Manual
 
-- [ ] 2.6 [human] Owner accepts the DESIGN-GAP 1 subscriber footer copy in `src/core/mail/list-mail.ts` `composeListMail` and the subject equal to the owner's; and confirms decisions 3, 5 and 6 (`[human-review]`: `portal.env` for the list unit, an alert mail on a non-zero list exit, an uncertain mail never re-sent)
+- [ ] 2.6 [human] Owner accepts the DESIGN-GAP 1 subscriber footer copy in `src/core/mail/list-mail.ts` `composeListMail` and the subject equal to the owner's; and the edition body sent unchanged, including the owner-facing sections „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami” (plan-review F7); and confirms decisions 3, 5 and 6 (`[human-review]`: `portal.env` for the list unit, an alert mail on a non-zero list exit, an uncertain mail never re-sent)
 
 ### Phase 3: One-click unsubscribe door
 
@@ -620,18 +641,18 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Automated
 
-- [ ] 4.1 `ai-digest-run.test.ts` (fake docker/systemctl): `newsletter` with no `portal.env` → skipped exit 0; with it → one container with `--env-file …/portal.env` and no `secrets.env`, `lock 600`; the old usage line → `skipped reason=image_predates` exit 0; step exit 1 → `exit=1`; no `record-run` container; a Friday and a Tuesday run with `send` → `systemctl start --no-block ai-digest-newsletter.service` after the alert line, the alert line and exit byte-identical to today; `send` skipped → no start; `start_failed` keeps the exit; the manual run refuses while the newsletter unit is active.
-- [ ] 4.2 `units.test.ts` fifteen units and the new unit's fields; `run-notify-failure.test.ts` the new intro, other units unchanged; the `prod-*` and `ad-ops-root` tests with the new unit.
+- [ ] 4.1 `ai-digest-run.test.ts` (fake docker/systemctl): `newsletter` with no `portal.env` → skipped exit 0; with it → one container with `--env-file …/portal.env` and no `secrets.env`, `lock 600`; the old usage line → `skipped reason=image_predates` exit 0; step exit 1 → `exit=1`; no `record-run` container; a Friday and a Tuesday run with `send` → `systemctl start --no-block ai-digest-newsletter.service` after the alert line, the alert line and exit byte-identical to today; `send` skipped → no start; `start_failed` keeps the exit; the manual run refuses while the newsletter unit is active; `alert ai-digest-newsletter.service` runs `notify-failure` (not `unknown unit`); a summary line → one `run: mode=newsletter edition=… sent=…` line with integers only.
+- [ ] 4.2 `units.test.ts` fifteen units and the new unit's fields; `run-notify-failure.test.ts` the new intro, other units unchanged; `run-active.test.ts` `newsletter` stale age; the `prod-*` and `ad-ops-root` tests with the new unit.
 - [ ] 4.3 `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
 - [ ] 4.4 Seam-sweep greps recorded in handoff §3.
-- [ ] 4.5 Deliberate breaks, each red then restored, meta-check in handoff §3: let the trigger's failure set `WORST=1` (the byte-identical Friday row must go red); pass `secrets.env` to the newsletter step (the env-file row must go red); drop the unit from `install-ops.sh` `UNITS` (the container test must go red, not only `units.test.ts`).
+- [ ] 4.5 Deliberate breaks, each red then restored, meta-check in handoff §3: let the trigger's failure set `WORST=1` (the byte-identical Friday row must go red); pass `secrets.env` to the newsletter step (the env-file row must go red); drop the unit from `install-ops.sh` `UNITS` (the container test must go red, not only `units.test.ts`); drop it from `mode_alert`'s `case` (the alert row must go red on `unknown unit`).
 - [ ] 4.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped.
 
 #### Manual
 
 - [ ] 4.7 [human] Owner accepts the DESIGN-GAP 3 intro in `src/core/run-notify-failure.ts` `INTRO["ai-digest-newsletter.service"]` and decisions 1 and 2 (`[human-review]`: a separate wrapper-started unit, journal-only)
 - [ ] 4.8 [human] Before the first real list send (a confirmed subscriber exists): the owner creates `/opt/ai-digest/backup-people` after copying the pull script (runbook § 17, ledger H-221) or accepts the send without it — blocks: none
-- [ ] 4.9 [human] Post-ship: after the first Friday or Tuesday run with a confirmed subscriber, `ssh ad-ops runs` shows `run: mode=<friday|tuesday> newsletter=started` and a `run: mode=newsletter` tail with a `newsletter: send edition=…` count line and no address; the mail arrives with the footer, and both the footer link and the provider's „Anuluj subskrypcję” remove the address — blocks: none
+- [ ] 4.9 [human] Post-ship: after the first Friday or Tuesday run with a confirmed subscriber, `ssh ad-ops runs` shows `run: mode=<friday|tuesday> newsletter=started` and a `run: mode=newsletter` tail with a `run: mode=newsletter edition=… sent=…` count line and no address; the mail arrives with the footer, and both the footer link and the provider's „Anuluj subskrypcję” remove the address — blocks: none
 - [ ] 4.10 [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the command, the six pairs and the fifteen units
 - [ ] 4.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b ops-check`
 - [ ] 4.12 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b gate`, expected baseline + the new files of this change
