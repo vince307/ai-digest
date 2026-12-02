@@ -1,27 +1,29 @@
 # Handoff — `newsletter-delivery` (slice S-08)
 
-Written by the `/10x-research` step: `research.md` answers the five open design questions with code anchors and
-proposes a 4-phase shape; nothing is planned or built. The next agent must not get wrong: the list send must not add a
-migration to `newsletter-migrations` or `editions-migrations` (the previous image would refuse those files) and must not
-run inside the Friday unit's alarm path — and no step ever mails the real list (smtp-server / E2E sink only).
+Written by the `/10x-plan` step: `plan.md` (5 phases, 35 Progress rows) and `plan-brief.md` are written; nothing is
+built. The next agent must not get wrong: the list send lives in a NEW store `data/newsletter-sends.db` (never a `0002`
+on `newsletter-migrations`/`editions-migrations`/`runs-migrations`), runs in its own unit started `--no-block` after the
+Friday/Tuesday alert line without touching `WORST` — and no step ever mails the real list (smtp-server / E2E sink only).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/newsletter-delivery`, cut from `main` at `fbd0e48` |
-| Commits | 2 on the branch: `docs(newsletter-delivery): change identity (autonomous run)`, `docs(newsletter-delivery): research` |
+| Commits | 3 on the branch: change identity, research, `docs(newsletter-delivery): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a — no `plan.md` yet |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 35 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/newsletter-delivery/research.md` | research: Q1 delivery record (new `newsletter-sends.db`, key `sha256(unsubscribe_token)`), Q2 base URL (`portal.env`), Q3 one-click unsubscribe (query-token branch + GET redirect), Q4 separate static unit started `--no-block` from `mode_friday`, Q5 stop at first 4xx; reuse anchors; open questions 1–5 |
-| `context/changes/newsletter-delivery/change.md` | frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/newsletter-delivery/plan.md` | the plan: 5 phases (1 store+readers tdd, 2 `newsletter send` tdd, 3 one-click door tdd full E2E, 4 ops+docs+seam sweep impl, 5 E2E chain e2e full E2E), `## Autonomous decisions` 1–12, `## Progress` |
+| `context/changes/newsletter-delivery/plan-brief.md` | two-page brief with the key-decision table |
+| `context/changes/newsletter-delivery/change.md` | frontmatter `status: planned`, `updated: 2026-12-02` |
+| `context/foundation/roadmap.md` | S-08 status `proposed → planning` (at-a-glance row and item body), `updated: 2026-12-02` |
 | `context/changes/newsletter-delivery/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,35 +31,35 @@ run inside the Friday unit's alarm path — and no step ever mails the real list
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/newsletter-delivery` (observed) |
-| Re-read in main context | `mode_friday` (every `step` folds into `WORST`, no advisory path), `handleDoor` token from body only, `isCertainlyUndelivered` 400–599, `0001_subscribers.sql` (`id INTEGER PRIMARY KEY`, no AUTOINCREMENT), `EditionStore`, `runs-migrations/0001_runs.sql` mode CHECK, wrapper manual refusal loop over `daily friday tuesday check backup` |
-| Worker claims not re-read | nodemailer `List-Unsubscribe-Post` via `list` would be URL-formatted (inferred from `_formatListUrl`, not run); 4800 s lock budget arithmetic (estimate) |
+| Criteria ↔ Progress check (python over `plan.md`) | every phase: Success Criteria = Progress rows one-to-one (observed 5/6/6/12/5 rows for phases 1–5), titles equal, each body opens with `Driver:`, `Driver why:`, `Full e2e in phase gate:`; 35 unchecked rows |
+| `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b gate|ops-check|e2e|image` | seen: `Test Files  246 passed (246)`, `ALL PASSED`, `140 passed (3.7m)`, `PASS: editions track in the image` (cited by the `(CI at ship)` rows) |
+| Code re-read in this step | `mode_friday`, `step`, `record_run` (returns for unknown modes), manual refusal loop, `handleDoor` (`FORM_TYPE` urlencoded only, body token), `newsletterOpen`, `MailTransport`, `isCertainlyUndelivered`/`smtpStage`, `EditionStore`, `withNewsletterRead`, `INTRO`, unit lists in `install-ops.sh`, `units.test.ts`, `prod-reinstall-local.sh`, `prod-deploy-local.sh`, `ad-ops-root` `cmd_runs` |
 | lint / typecheck / unit / build / smoke / e2e | not run: docs-only step, no code changed |
 
 ## 4. Next command
 
-`/10x-plan newsletter-delivery`
+`/10x-plan-review newsletter-delivery`
 
 ## 5. Open
 
-- Proposed phases (plan decides; research § Summary/Detailed Findings):
-  1. **Delivery store + confirmed reader** — `newsletter-sends-migrations/0001_deliveries.sql`, `src/core/db/newsletter-sends.ts`, confirmed-list reader in `src/core/db/newsletter.ts`, `next.config.ts` + `scripts/image-smoke.sh` track lines. Driver `tdd`. UI/routes: no.
-  2. **List send command** — `pnpm run newsletter send` in `src/core/run-newsletter.ts` over a new `src/core/newsletter/deliver.ts`: newest owner-sent edition ≤ 36 h, one mail per subscriber, footer + `List-Unsubscribe`/`List-Unsubscribe-Post` headers (`MailTransport` widened), injected 5 s `sleep`, stop at 4xx/conn, `rejected` on RCPT 550–554, `started` marker = uncertain never re-sent, counts-only lines, `portal.env` names (`readTransportConfig` + `readSessionConfig`). Driver `tdd`. UI/routes: no.
-  3. **One-click unsubscribe door** — `handleDoor` query-token branch for the exact body `List-Unsubscribe=One-Click` (200, no-store), `GET /api/newsletter/unsubscribe` → 303 to the page, `gate.ts` `newsletterOpen` pair, `role-guard-scan.test.ts`, E2E rows in `tests/e2e/newsletter-door.anon.spec.ts` / a one-click spec. Driver `tdd` + `e2e`. UI/routes: **yes** (`Full e2e in phase gate: yes`).
-  4. **Ops** — `mode_newsletter` in `deploy/systemd/ai-digest-run.sh` (`--env-file portal.env`, `lock 600`, journal-only, no `record-run`), `ai-digest-newsletter.service` (static, `TimeoutStartSec=20min`, `OnFailure`), `systemctl start --no-block` at the end of `mode_friday` after a run `send` step, `units.test.ts`, `install-ops.sh`/test, `ad-ops-root` `cmd_runs` `mode=newsletter` tail, `prod-reinstall-local.sh` `SERVICES`, `prod-deploy-local.sh` busy list, the manual refusal loop, `run-notify-failure.ts` intro for the unit (DESIGN-GAP 3), runbook §§ 15–17. Driver `impl`. UI/routes: no.
-  Ship rows: `[human]` H-221 people backup before the first real list send (blocks: none); `[human]` first real list send observed (mail arrives, footer link and the provider's „Anuluj subskrypcję” remove the address, no address in the journal) — blocks: none.
-- DESIGN-GAPs: 1 subscriber mail footer/intro copy (`src/core/mail/compose.ts` variant); 3 failure-mail intro for `ai-digest-newsletter.service` (`src/core/run-notify-failure.ts`). DESIGN-GAP 2 (owner view line in `subscribers-section.tsx`) recommended out of scope.
-- Risks: provider handling of a 200 vs 303 and of Origin on one-click is unverified; a 07:30 Friday retry that waits out the lock could push the list run toward the 09:15 check (bounded by the list unit's `lock 600` + 20 min).
-- H-179 (Tuesday timer) still open: subscribers get Friday only until it is enabled. H-220 ledger row still `open` (ledger pass).
-- Follow-ups `2026-11-29-newsletter-signup` #1 and #4 stay out of scope; re-arm in this change's `follow-ups/review-fixes.md` at slice close.
+- Manual-only Progress rows (human checklist):
+  - 1.5 `[reviewer] (CI at ship)` image job line `PASS: newsletter-sends track in the image`.
+  - 2.6 `[human]` footer copy (DESIGN-GAP 1, `src/core/mail/list-mail.ts` `composeListMail`) + decisions 3, 5, 6 `[human-review]`.
+  - 3.6 `[reviewer]` door E2E spec edits limited to the GET row.
+  - 4.7 `[human]` failure-mail intro (DESIGN-GAP 3, `src/core/run-notify-failure.ts` `INTRO`) + decisions 1, 2 `[human-review]`.
+  - 4.8 `[human]` people backup (H-221, `/opt/ai-digest/backup-people`) before the first real list send — blocks: none.
+  - 4.9 `[human]` post-ship: first real list send observed (journal counts, no address, footer + provider unsubscribe) — blocks: none.
+  - 4.10 `[reviewer]` seam sweep; 4.11, 4.12, 5.5 `[reviewer] (CI at ship)` ops-check, gate, e2e; 5.4 `[reviewer]` spec isolation.
+- DESIGN-GAPs: 1 subscriber footer (`composeListMail`), 3 list failure intro (`INTRO["ai-digest-newsletter.service"]`); DESIGN-GAP 2 (owner view line) out of scope.
+- Risks: provider handling of a 200 one-click answer unverified; H-179 (Tuesday timer) still open → Friday only until enabled; a throttle on both Friday runs leaves the rest unsent past 36 h; phase 5's chain spec must keep its scratch root under `$AI_DIGEST_E2E_DIR` and leave shared E2E state untouched.
+- Follow-ups `2026-11-29-newsletter-signup` #1 and #4 stay out; re-armed in `follow-ups/review-fixes.md` by phase 4's seam sweep.
+- No `QUESTION:` lines: every choice decided (decisions 1–12 in `plan.md`).
 
 ## 6. Autonomous decisions
 
-1. **Delivery record in a new file `data/newsletter-sends.db`.** Rejected: `newsletter-migrations/0002` or `editions-migrations/0002` (`openDatabase` `migrate` throws `DB_TOO_NEW` → previous image's sign-up 503, door error, backup `too_new`). Why: the repo's separate-file pattern. Would change: a reason to back the record up (then flag-gated backup + regex rollout first).
-2. **Key = `sha256(unsubscribe_token)`, not `subscribers.id`.** Rejected: id (reusable without AUTOINCREMENT after a delete). Would change: a stable id column added to `subscribers` (needs the rejected migration).
-3. **List unit reads `portal.env`; change.md decision 5's bias (new `secrets.env` line) reversed.** Why: no owner step, one source of `PORTAL_PUBLIC_URL`, precedent `pnpm run guests` with `--env-file portal.env`. Would change: the owner wanting engine units never to see `portal.env` (then a `secrets.env` line, fail-closed). `[human-review]`
-4. **Separate static unit started `--no-block` from `mode_friday`, not an in-unit step (refines change.md decision 2).** Why: PRD v4 quality „alarmy nigdy nie są opóźnione” — an in-unit step delays the OnFailure mail by its runtime; `mode_friday` has no advisory path. Would change: the owner rejecting a wrapper-started unit (fallback: in-unit step after the alert line, kept out of `WORST`). `[human-review]`
-5. **Journal-only for the new unit (no `record-run`).** Rejected: a `runs-migrations` change to allow `mode='newsletter'` (previous image's `record-run` → `DB_TOO_NEW` → `record-failed` alarm). Would change: the dashboard needing a list-run tile.
-6. **Uncertain = never re-sent; certain failure = retried on next trigger; 4xx/conn stop the run.** Why: no duplicate mail to a stranger; the 07:30 timer run is a natural retry. Would change: the owner preferring at-least-once.
-7. **One-click via a query-token branch + GET redirect on the existing route,** not a new route. Why: one route, header URI usable by GET and POST, GET never mutates. Would change: E2E showing a provider needs a different status.
-8. **Owner view line out of scope.** Why: FR-025/FR-028 do not require it; no kit view. Would change: the plan finding the owner cannot otherwise see list sends (journal + `ssh ad-ops runs` cover it).
-Skill checkpoints decided in place: no clarifying questions (scope from change.md); 3 parallel read-only workers; next step §4.
+1. **Five phases, not research's four.** Chosen: the browser proof split into its own `e2e` phase 5 after the seam sweep (phase 4), as the contract allows one driver per phase. Rejected: `tdd + e2e` in one phase. Would change: plan-review finding phase 5's chain spec too costly (then fold the one-click E2E rows into phase 3 only).
+2. **Wrapper-started static unit, journal-only, `portal.env`, alert on any non-zero exit, uncertain never re-sent** — plan decisions 1, 2, 3, 5, 6, all `[human-review]`, collected by `[human]` rows 2.6 and 4.7. None is against the PRD's literal text. Would change: the owner's answers on those rows.
+3. **Edition pick = newest owner-sent label ≤ 36 h** (plan decision 7). Rejected: `latest()` (a mid-week manual build hides a sent edition). Would change: a need to mail an older edition by hand.
+4. **Rollback guard `image_predates`** (plan decision 10): the wrapper reads the old usage line frozen in `deploy/engine-line-fixtures.ts`. Would change: a CLI version probe.
+5. **No `next.config.ts` track entry** for `newsletter-sends-migrations`: the portal never opens the file; the image smoke proves the engine track. Would change: a portal reader of list sends.
+6. **Skill checkpoints decided in place:** MEDIUM complexity, zero interview questions (owner inputs H-327, change.md, research settle every choice), phase structure self-approved; roadmap status edit committed with the plan (contract's clean tree overrides the skill's „leave uncommitted”); no clipboard copy (unattended run).
