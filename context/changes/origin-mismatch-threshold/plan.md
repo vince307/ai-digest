@@ -147,6 +147,8 @@ read it (OB-412).
 - Deliberate breaks, each red then restored, meta-check in handoff §3: move the Origin block back before the honeypot in
   `handleTesterRequest` (the new row must go red on the status 202, not only on the log word); pass a literal `"origin"`
   again in `handleDoor` (the confirm/unsubscribe row must go red).
+  (plan-review O1: the same Origin-before-honeypot break in `handleSubscribe` is cheap and recommended; its red goes in
+  handoff §3 beside the tester one.)
 - Gate: lint, typecheck, Vitest baseline (246 files / 4936 tests) + delta, build, smoke 3100, full E2E baseline (140) + 0,
   no retry-only pass (lesson).
 
@@ -203,7 +205,10 @@ export `ORIGIN_MISMATCH_MAX`), `src/core/run-notify-failure.test.ts` („portal-
 
 **Contract**: clause O when `Number(count) >= ORIGIN_MISMATCH_MAX` (exported, 3); a new row reads
 `/^PORTAL_ORIGIN_MISMATCH_MAX=(\d+)$/m` from the real `deploy/systemd/ai-digest-run.sh` and asserts equality. Copy under
-`// DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).`:
+`// DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).`
+(plan-review F1: the existing rows „origin_mismatch above 0 adds clause O only” and „both add D then O” of
+„portal-errors names the failing door (OB-411)” feed `FIELDS("…", "2")` and flip at the new gate; rewrite them to 3 and
+add the „2 → no O” row, never delete them):
 „`origin_mismatch=` co najmniej 3: formularz newslettera lub testera albo potwierdzenie lub wypis z linku w mailu
 odrzuciły w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin
 cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).”
