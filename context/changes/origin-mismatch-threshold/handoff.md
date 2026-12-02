@@ -1,27 +1,28 @@
 # Handoff — `origin-mismatch-threshold` (slice fix:origin-mismatch-threshold)
 
-Written by the `/10x-research` step: research is complete (all five open questions answered from code), nothing is
-planned or implemented. The next agent must not reopen the owner's substance (threshold 3, Origin after the honeypot,
-clause O and the edition-orphaned sentence accepted) and must keep configuration first in both sign-up doors (order:
-type, size, body, config, honeypot, Origin, …) and gate clause O at ≥ 3 on a constant tied to the wrapper by a test.
+Written by the `/10x-plan` step: `plan.md` (3 phases, 21 Progress rows) and `plan-brief.md` are written, nothing is
+implemented. The next agent must not reopen the owner's substance (threshold 3, Origin after the honeypot, clause O and
+the orphan sentence accepted) and must keep configuration first in both sign-up doors (type, size, body, config,
+honeypot, Origin, …).
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/origin-mismatch-threshold`, cut from `main` at `2a01213` (code tree = `eb619b5` = production) |
-| Commits | 2 on the branch: change identity (`332d96f`) + `docs(origin-mismatch-threshold): research` |
+| Commits | 3 on the branch: change identity (`332d96f`), research (`b17277e`), `docs(origin-mismatch-threshold): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| Progress rows remaining | n/a (no `plan.md` yet) |
+| `change.md` status | `planned` (set by `metadata-guard.mjs mark-planned`) |
+| Progress rows remaining | 21 (`grep -c '^- \[ \]' plan.md`) |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/origin-mismatch-threshold/research.md` | findings (a)–(e), every threshold/ERE copy, exact current and proposed copy of clause O, runbook § 7 amendment, check-mail sentence, phase shape |
-| `context/changes/origin-mismatch-threshold/change.md` | frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/origin-mismatch-threshold/plan.md` | full plan: 3 phases (p1 doors tdd, full E2E yes; p2 ERE/threshold/clause O/check-mail tdd, no; p3 docs + seam sweep impl, no), `## Autonomous decisions`, `## Progress` |
+| `context/changes/origin-mismatch-threshold/plan-brief.md` | two-page brief |
+| `context/changes/origin-mismatch-threshold/change.md` | frontmatter only: `status: preparing → planned`, `updated` |
 | `context/changes/origin-mismatch-threshold/handoff.md` | this file |
 
 ## 3. Verification
@@ -29,34 +30,34 @@ type, size, body, config, honeypot, Origin, …) and gate clause O at ≥ 3 on a
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/origin-mismatch-threshold` |
-| reads of `handleTesterRequest`, `handleSubscribe`, `handleDoor`, `doorLog`, `originCause`/`originAllowed`, `parsePublicUrl`/`readSessionConfig`, `portal_errors_line`, `PORTAL_ERROR_EREs`, `portalErrorClauses`, the check branch of notify-failure, `ad-ops-root` `cmd_runs`, runbook §§ 7/16, AGENTS.md | results in research.md with file + symbol |
-| `metadata-guard.mjs inspect` / `mark-researched` | ok, `changed: true` |
-| Gate suites | not run: docs-only step, no code changed (baseline on main at 2a01213 from the contract, unverified here) |
+| greps of `handleTesterRequest`, `handleSubscribe`, `handleDoor`/`doorLog`, `PORTAL_ORIGIN_MISMATCH_MAX`, `portal_errors_line`, `ORIGIN_MISMATCH_RE`/`ORIGIN_MISMATCH_CLAUSE`, the check branch of `runNotifyFailure`, the named test titles | all anchors of research.md present as stated |
+| `.ci-local/2a012130c06bb3b5295aa27101d4192391887318/` logs | gate `Test Files  246 passed (246)`, ops-check `ALL PASSED`, e2e `140 passed (3.1m)` (cited in `(CI at ship)` rows) |
+| `grep -c '^- \[ \]' plan.md` | 21; every phase body carries `Driver:`, `Driver why:`, `Full e2e in phase gate:` |
+| `metadata-guard.mjs inspect` / `mark-planned` | ok, `changed: true` |
+| roadmap | no item with Change ID `origin-mismatch-threshold` (non-roadmap change); untouched |
+| Gate suites | not run: docs-only step, no code changed (baseline from the contract, unverified here) |
 
 ## 4. Next command
 
-`/10x-plan origin-mismatch-threshold`
+`/10x-plan-review origin-mismatch-threshold`
 
 ## 5. Open
 
-- Migration: none (profile § 4). No rendered UI, no visual gate.
-- Proposed phases (research.md „Phase Shape”): 1 doors (tdd, `Full e2e in phase gate: yes` — door handlers are routes);
-  2 counter + threshold + clause O + check-mail sentence (tdd, `no`); 3 docs sweep (impl, `no`).
-- `deploy/systemd/ai-digest-run.sh` changes → reinstall after the deploy (`scripts/prod-reinstall-local.sh`); no
-  `deploy/ops/ad-ops-root` change (research (e)).
-- `[human-review]` carried from change.md decision 2: clause O text names the mailed confirm/unsubscribe link and
-  „w ciągu doby” (proposed copy in research.md, `ORIGIN_MISMATCH_CLAUSE`); confirm/unsubscribe refusals have no
-  honeypot damping, threshold 3 is the only one.
-- Follow-up re-arm: none expected — `src/core/portal/public-form.ts` needs no edit, so the audit-m3-fixes
-  `readBoundedBody` follow-up does not fire.
+- `[human]` rows (owner checklist): 2.7 accept the DESIGN-GAP clause O text in `src/core/run-notify-failure.ts`
+  `ORIGIN_MISMATCH_CLAUSE` and counting confirm/unsubscribe mismatches with no honeypot damping; 2.8 post-ship, the first
+  daily line in `ssh ad-ops runs` after `scripts/prod-reinstall-local.sh <sha>`.
+- `[human-review]` decision 2 in `plan.md` `## Autonomous decisions` (carried from change.md decision 2).
+- `deploy/systemd/ai-digest-run.sh` changes (phase 2) → reinstall after the deploy; no `deploy/ops/ad-ops-root` change.
+- Phase 2 needs Docker (installer container test, shellcheck) with the sandbox disabled.
+- Follow-up re-arm: none expected (`src/core/portal/public-form.ts` not edited).
 
 ## 6. Autonomous decisions
 
-- Honeypot placed after config, before Origin (rejected: honeypot before config). Why: keeps the plan-review F2
-  config-first rule and its test; the owner's rule is only „after the honeypot”. Would change: owner wanting bots to get
-  202 on a misconfigured server.
-- `doorLog` keeps its signature; the Origin call passes `origin cause=${originCause(…)}` (rejected: hard-coded
-  `cause=mismatch`, a new parameter). Would change: a second call site needing a tail.
-- Clause O gate: numeric compare with an exported constant (3) plus a test reading `PORTAL_ORIGIN_MISMATCH_MAX` from the
-  real wrapper (rejected: a threshold ERE). Would change: nothing in this run.
-- No sub-agents: narrow scope, all evidence read directly. No `AskUserQuestion` (contract rule 1).
+- Skill interview decided in place: LOW complexity, zero questions (owner ledger, change.md and research settle every
+  choice); phase structure approved by the step prompt's 3-phase shape. Would change: a plan-review finding.
+- Three phases, not change.md's four: the check-mail sentence shares `run-notify-failure.ts` and its test file with
+  clause O (rejected: a separate phase paying the fixed cost twice). Would change: phase 2 failing to stay green alone.
+- `[human-review]` Confirm/unsubscribe in the same counter; clause O names the mailed link and „w ciągu doby” (new copy
+  beyond the owner-accepted adaptation). Would change: the owner preferring clause O about the two forms only.
+- Reviewer CI rows cite the ci-local logs of `2a01213…` (latest on disk, lines seen), not `9cf14d8…` of the precedent.
+- No plan-step subagents: the research covered every anchor; a few targeted greps sufficed. No `AskUserQuestion`.

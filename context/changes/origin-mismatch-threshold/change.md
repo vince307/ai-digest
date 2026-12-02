@@ -1,7 +1,7 @@
 ---
 change_id: origin-mismatch-threshold
 title: Próg origin_mismatch 3 po honeypocie, przyczyna originu na potwierdzeniu i wypisie, zdanie sieroty w mailu kontroli
-status: preparing
+status: planned
 created: 2026-12-02
 updated: 2026-12-02
 archived_at: null
