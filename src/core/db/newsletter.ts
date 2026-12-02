@@ -166,3 +166,17 @@ function pruneRows(db: Db, now: Date): number {
 export function prune(db: Db, now: Date): { deleted: number } {
   return { deleted: db.transaction(() => pruneRows(db, now)).immediate() };
 }
+
+/** Confirmed subscribers for a list send, oldest confirmation first, at most `SUBSCRIBER_CAP`. */
+export function confirmedSubscribers(db: Db): { address: string; unsubscribeToken: string }[] {
+  return (
+    db
+      .prepare("SELECT address, unsubscribe_token AS unsubscribeToken FROM subscribers WHERE state = 'confirmed' ORDER BY confirmed_at, id LIMIT ?")
+      .all(SUBSCRIBER_CAP) as { address: string; unsubscribeToken: string }[]
+  );
+}
+
+/** Whether this unsubscribe token still belongs to a confirmed row (re-checked before each list mail). */
+export function isConfirmed(db: Db, unsubscribeToken: string): boolean {
+  return db.prepare("SELECT 1 FROM subscribers WHERE unsubscribe_token = ? AND state = 'confirmed'").get(unsubscribeToken) !== undefined;
+}

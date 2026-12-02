@@ -10,6 +10,8 @@ import {
   SUBSCRIBER_CAP,
   closeNewsletterDbs,
   confirm,
+  confirmedSubscribers,
+  isConfirmed,
   counts,
   newsletterDbPath,
   newsletterMigrationsDir,
@@ -247,5 +249,42 @@ describe("counts and prune", () => {
     expect(r).toEqual({ deleted: 1 });
     expect(w().prepare("SELECT address FROM subscribers ORDER BY address").all()).toEqual([{ address: addr("fresh") }, { address: addr("keep") }]);
     expect(n("SELECT COUNT(*) AS n FROM signup_mails")).toBe(1);
+  });
+});
+
+describe("confirmedSubscribers and isConfirmed", () => {
+  it("returns confirmed rows only, ordered by confirmed_at, with the raw unsubscribe token", () => {
+    const late = confirmed(addr("late"), at(2 * MIN));
+    const early = confirmed(addr("early"), at(MIN));
+    mail(addr("pending"), at(3 * MIN));
+    expect(confirmedSubscribers(w())).toEqual([
+      { address: addr("early"), unsubscribeToken: early.unsubscribeToken },
+      { address: addr("late"), unsubscribeToken: late.unsubscribeToken },
+    ]);
+  });
+
+  it("is capped at SUBSCRIBER_CAP and leaves the newest out", () => {
+    const db = w();
+    const ins = db.prepare(
+      "INSERT INTO subscribers (address, state, consent_version, created_at, confirm_hash, confirm_expires_at, confirmed_at, unsubscribe_token) VALUES (?, 'confirmed', 'v', ?, ?, ?, ?, ?)",
+    );
+    for (let i = 0; i < SUBSCRIBER_CAP + 1; i++) {
+      const t = at(i * MIN).toISOString();
+      ins.run(addr(i), t, `h${i}`, t, t, `u${i}`);
+    }
+    const rows = confirmedSubscribers(db);
+    expect(rows).toHaveLength(SUBSCRIBER_CAP);
+    expect(rows.map((r) => r.address)).not.toContain(addr(SUBSCRIBER_CAP));
+    expect(rows[0]?.address).toBe(addr(0));
+  });
+
+  it("isConfirmed is true for a confirmed token, false for pending, unknown and after unsubscribe", () => {
+    const m = confirmed(addr("a"));
+    const p = mail(addr("p"));
+    expect(isConfirmed(w(), m.unsubscribeToken)).toBe(true);
+    expect(isConfirmed(w(), p.unsubscribeToken)).toBe(false);
+    expect(isConfirmed(w(), "nope")).toBe(false);
+    expect(unsubscribe(w(), m.unsubscribeToken)).toBe("ok");
+    expect(isConfirmed(w(), m.unsubscribeToken)).toBe(false);
   });
 });

@@ -27,6 +27,8 @@ export interface EditionStore {
   edition(label: string): EditionRow | undefined;
   editionsOfWeek(week: string): EditionRow[];
   latest(): EditionRow | undefined;
+  /** Newest edition (by label) whose `sent_at` is set. */
+  latestSent(): EditionRow | undefined;
   /** Whether any Tuesday-slot edition exists (the dashboard's next-digest tile announces Tuesday only then). */
   hasTuesday(): boolean;
   attributions(week: string): Record<string, string>;
@@ -111,6 +113,10 @@ export function createEditionStore(db: Db): EditionStore {
     },
     latest() {
       const r = db.prepare(`SELECT ${COLS} FROM editions ORDER BY label DESC LIMIT 1`).get() as Row | undefined;
+      return r ? toRow(r) : undefined;
+    },
+    latestSent() {
+      const r = db.prepare(`SELECT ${COLS} FROM editions WHERE sent_at IS NOT NULL ORDER BY label DESC LIMIT 1`).get() as Row | undefined;
       return r ? toRow(r) : undefined;
     },
     hasTuesday() {

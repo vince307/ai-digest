@@ -146,6 +146,12 @@ editions_js='import { existsSync, readdirSync } from "node:fs"; import { edition
 out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$editions_js" 2>&1)" || fail "editions track check failed: $out"
 [ "$(printf '%s\n' "$out" | tail -n 1)" = "editions track present" ] || fail "the image lacks the editions migration track: $out"
 ok "editions track in the image"
+
+# newsletter-delivery: the delivery track ships in the image (newsletter-sends.db itself is created by the first list send).
+sends_js='import { existsSync, readdirSync } from "node:fs"; import { newsletterSendsMigrationsDir } from "/app/src/core/db/newsletter-sends.ts"; console.log("newsletter-sends track " + (existsSync(newsletterSendsMigrationsDir) && readdirSync(newsletterSendsMigrationsDir).includes("0001_deliveries.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$sends_js" 2>&1)" || fail "newsletter-sends track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "newsletter-sends track present" ] || fail "the image lacks the newsletter-sends migration track: $out"
+ok "newsletter-sends track in the image"
 # shellcheck disable=SC2016 # shell for the container
 out="$(docker run --rm "${wrap[@]}" -v "$PWD/sources.yaml:/srv/ai-digest/sources.yaml:ro" --entrypoint sh "$img" -c \
   'node_modules/.bin/tsx src/core/cli.ts build-digest >/dev/null && node_modules/.bin/tsx --input-type=module -e "import { openDatabase } from \"./src/core/db/open.ts\"; import { usageMigrationsDir } from \"./src/core/db/usage.ts\"; openDatabase(\"/srv/ai-digest/data/usage.db\", usageMigrationsDir).close()" && node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && echo "off: $(ls data | tr "\n" " ")" && grep -x "usage_db=not_requested" meta && cd /app && AI_DIGEST_BACKUP_USAGE=1 node_modules/.bin/tsx src/core/cli.ts backup >/dev/null && cd /srv/ai-digest/backup-staging/ai-digest-*/ && sha256sum -c --strict SHA256SUMS >/dev/null && echo "on: $(ls data | tr "\n" " ")" && grep -x "usage_user_version=1" meta')" \

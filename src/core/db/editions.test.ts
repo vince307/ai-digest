@@ -109,6 +109,18 @@ describe("the store", () => {
     expect(createEditionStore(openEditionsWriter(mkdtempSync(join(tmpdir(), "editions-e-")))).latest()).toBeUndefined();
   });
 
+  it("latestSent skips a newer unsent label and is undefined when none is sent", () => {
+    const s = store();
+    expect(s.latestSent()).toBeUndefined();
+    s.saveBuilt("2026-W49-5", "p", T0);
+    s.saveBuilt("2026-W50-2", "p", T0);
+    expect(s.latestSent()).toBeUndefined();
+    s.markSent("2026-W49-5", at(1000));
+    expect(s.latestSent()?.label).toBe("2026-W49-5");
+    s.markSent("2026-W50-2", at(2000));
+    expect(s.latestSent()?.label).toBe("2026-W50-2");
+  });
+
   it("attribute records the claims and attributions(week) maps item to edition only for that week", () => {
     const s = store();
     s.saveBuilt("2026-W49-2", "p", T0);
