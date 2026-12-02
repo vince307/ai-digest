@@ -422,7 +422,7 @@ None. `deploy/` reaches the server only through `scripts/prod-reinstall-local.sh
 
 - [ ] 2.7 [human] Owner accepts the DESIGN-GAP clause O text in `src/core/run-notify-failure.ts` `ORIGIN_MISMATCH_CLAUSE` (names the mailed confirm/unsubscribe link and „w ciągu doby”) and counting confirm/unsubscribe mismatches with no honeypot damping (decision `[human-review]` 2)
 - [ ] 2.8 [human] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the first daily line in `ssh ad-ops runs` still has fourteen fields ending ` door_failed=<n> origin_mismatch=<n>` and no `portal-errors` reason from `origin_mismatch` below 3
-- [ ] 2.9 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 ops-check`
+- [x] 2.9 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 ops-check` — CI ci-local@8752159
 
 ### Phase 3: Docs and seam sweep
 
@@ -435,5 +435,5 @@ None. `deploy/` reaches the server only through `scripts/prod-reinstall-local.sh
 #### Manual
 
 - [x] 3.4 [reviewer] Seam sweep: duplicated helpers, stale comments, stale fixture rows, AGENTS.md bullets and `deploy/README.md` lines match the code for the door order, the four counted doors, threshold 3, clause O at 3 and the check-mail sentence — impl-review
-- [ ] 3.5 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 gate`, expected baseline + the new rows of this change
-- [ ] 3.6 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (3.1m)` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 e2e`, expected 140 + 0, no flaky (lesson)
+- [x] 3.5 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 gate`, expected baseline + the new rows of this change — CI ci-local@8752159
+- [x] 3.6 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (3.1m)` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 e2e`, expected 140 + 0, no flaky (lesson) — CI ci-local@8752159
