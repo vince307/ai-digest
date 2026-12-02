@@ -83,7 +83,15 @@ export function readMailConfig(
 export interface MailTransport {
   verify(): Promise<unknown>;
   close?(): void;
-  sendMail(message: { from: string; to: string | string[]; replyTo?: string; subject: string; text: string; html: string }): Promise<unknown>;
+  sendMail(message: {
+    from: string;
+    to: string | string[];
+    replyTo?: string;
+    subject: string;
+    text: string;
+    html: string;
+    headers?: Record<string, string>;
+  }): Promise<unknown>;
 }
 
 /** `logger` and `debug` stay unset on purpose: they would log the AUTH exchange. */

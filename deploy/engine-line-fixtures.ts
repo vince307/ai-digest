@@ -142,3 +142,6 @@ export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: 
     current: "send: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1",
   },
 };
+
+/** The `newsletter` usage text of the image before `newsletter send` existed: the wrapper's list unit reads it as "image predates" (phase 4). */
+export const NEWSLETTER_USAGE_PREDATES = "usage: newsletter counts | remove <address> | prune";

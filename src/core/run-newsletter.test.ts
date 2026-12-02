@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeNewsletterDbs, newsletterDbPath, openNewsletterWriter, recordSignup } from "./db/newsletter";
 import { clearReadOnlyHandles } from "./db/read-only";
-import { runNewsletter, type RunNewsletterDeps } from "./run-newsletter";
+import { NEWSLETTER_USAGE_PREDATES } from "../../deploy/engine-line-fixtures";
+import { runNewsletter, USAGE, type RunNewsletterDeps } from "./run-newsletter";
 
 const NOW = new Date("2026-11-29T10:00:00.000Z");
 const DAY = 86_400_000;
@@ -103,5 +104,33 @@ describe("runNewsletter", () => {
   it("ignores process.env for the root: the root argument wins and a set AI_DIGEST_ROOT is not read", async () => {
     expect(await runNewsletter(deps({ env: { AI_DIGEST_ROOT: "/nonexistent-elsewhere" } }), ["counts"])).toBe(0);
     expect(out).toEqual(["newsletter: counts store=absent"]);
+  });
+});
+
+describe("runNewsletter send", () => {
+  it("takes no argument: usage, exit 2", async () => {
+    expect(await run("send", "now")).toBe(2);
+    expect(err).toEqual([USAGE]);
+  });
+
+  it("with no sent edition it prints the skipped word and exits 0 without a transport", async () => {
+    let created = 0;
+    const code = await runNewsletter(
+      deps({
+        createTransport: () => {
+          created++;
+          throw new Error("no transport expected");
+        },
+      }),
+      ["send"],
+    );
+    expect(code).toBe(0);
+    expect(out).toEqual(["newsletter: send skipped reason=no_edition"]);
+    expect(created).toBe(0);
+  });
+
+  it("USAGE names send and differs from the text the previous image printed", () => {
+    expect(USAGE).toBe("usage: newsletter counts | remove <address> | prune | send");
+    expect(USAGE).not.toBe(NEWSLETTER_USAGE_PREDATES);
   });
 });

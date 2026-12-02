@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { DigestEntry } from "../db/digests";
 import { renderDigest } from "../digest/render";
@@ -183,5 +184,21 @@ describe("composeDigestMail automatic pick subject", () => {
   it("is still read by the previous image's summary-line pattern", () => {
     const { text } = render(45, [skipEntry("s1")]);
     expect(PREVIOUS_SUMMARY_LINE.exec(text)?.[1]).toBe("0");
+  });
+});
+
+describe("composeDigestMail footer option", () => {
+  const MD = "# AI Digest W49\n\n3 nowych · 2 warto obejrzeć · 1 pomiń\n\n### Film\n\nTreść.\n";
+
+  it("without a footer the output is byte-identical to the one taken before the option existed", () => {
+    const r = composeDigestMail({ week: "2026-W49", slot: 5, markdown: MD });
+    expect(createHash("sha256").update(JSON.stringify(r)).digest("hex")).toBe("01c7fd7f0203918492d35560d467fa017c29cab89f67492e2ab26c95767e8324");
+  });
+
+  it("a footer is appended after the text body and inside the HTML shell", () => {
+    const r = composeDigestMail({ week: "2026-W49", slot: 5, markdown: MD, footer: { text: "STOPKA-TXT", html: "<p>STOPKA-HTML</p>" } });
+    expect(r.text.endsWith("STOPKA-TXT")).toBe(true);
+    expect(r.html.indexOf("STOPKA-HTML")).toBeGreaterThan(r.html.indexOf("Treść."));
+    expect(r.html.indexOf("STOPKA-HTML")).toBeLessThan(r.html.indexOf("</div>\n</body>"));
   });
 });
