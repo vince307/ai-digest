@@ -1,7 +1,7 @@
 ---
 change_id: newsletter-delivery-audit-fixes
 title: Poprawki audytu wysyłki listy (alarm startu listy, jednoklik 503, stan started, lista bez sekcji technicznych)
-status: planned
+status: plan_reviewed
 created: 2026-12-03
 updated: 2026-12-03
 archived_at: null

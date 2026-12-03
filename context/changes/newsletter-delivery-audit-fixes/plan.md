@@ -97,7 +97,11 @@ full E2E (the #155 fix must hold with `--retries=0`) and every `(CI at ship)` ro
 - No `via=` on confirm lines or on refusal lines (origin, window, bad_type, too_large, config).
 - No product change in `src/app/settings/prompt-editor.tsx` (#155 is the spec's fill timing).
 - Out of scope follow-ups (triggers not met, research table): `2026-12-02-newsletter-delivery` #1, #2, #4;
-  `2026-11-29-two-weekly-editions` #1; `2026-11-23-engine-store-faults` OB-221; `2026-11-11-audit-fixes-batch` #8, #10.
+  `2026-11-29-two-weekly-editions` #1; `2026-11-23-engine-store-faults` OB-221; `2026-11-11-audit-fixes-batch` #8, #10;
+  `2026-11-26-summarise-failure-visibility` #2 (carried from `2026-11-11-digest-email-delivery` #1 /
+  `2026-11-11-failed-item-retries` #7: its current trigger is an edit of `render.ts` **together with** a migration on
+  `digest_items`; phase 3 only exports two title constants from `render.ts` and adds no migration, so it does not fire;
+  plan-review F3).
 - No roadmap status edit (non-roadmap fix).
 
 ## Implementation Approach
@@ -118,6 +122,7 @@ in the Friday/Tuesday window 05:00–09:15 or 15 min before 03:30/05:00/09:15.
 | old image + new wrapper (rollback) | the old image prints the same counts/skipped/refused lines → copied; `result=none` fires only if no line at all and exit 0 (not reachable from `dba2468`'s `deliverEdition`) | yes |
 | new image + new wrapper | intended state | yes |
 | 0 confirmed subscribers (today) | every combination prints `skipped reason=no_subscribers`, exit 0 | yes |
+| old image's `notify-failure` + new wrapper's `newsletter-start` | `FRIDAY_SENTENCE` lookup filters unknown tokens (`t in FRIDAY_SENTENCE`): the alarm mail still goes out with the generic Friday/Tuesday intro and the journal; `record-run` of both images accepts the token by grammar (plan-review F1) | yes |
 
 ## Phase 1: List run alarm and run-line words (wrapper)
 
@@ -177,7 +182,7 @@ plan (owner accepts it in a [human] row).` Other entries byte-identical.
 - `ai-digest-run.test.ts` (fake docker/systemctl), the rewritten list-start row for `friday` and `tuesday`: with `STUB_START_FAIL` the `newsletter=start_failed` line precedes `run: mode=<m> alert=yes reasons=newsletter-start`, exit 1, the `record-run` call carries `--reasons newsletter-start`; without it `newsletter=started` precedes an alert line and exit byte-identical to a run without the start; `send` skipped (build exit 2) → no start, no `newsletter-start`.
 - `ai-digest-run.test.ts` `newsletter` mode: a step printing `newsletter: send skipped reason=no_subscribers` (exit 0) → `run: mode=newsletter skipped reason=no_subscribers`, exit 0; `newsletter: send refused reason=config missing=PORTAL_PUBLIC_URL` (exit 2) → `run: mode=newsletter refused reason=config`, exit 2, no address or `missing=` copied; a counts line → the counts run line as today and no outcome line; no line at all with exit 0 → `run: mode=newsletter result=none`, exit 1; the old usage line → `skipped reason=image_predates`, exit 0 (unchanged); a step exit 1 with no line → exit 1 and no `result=none`.
 - Fixture equality test: the wrapper's `NEWSLETTER_OUTCOME_ERE` equals `deploy/engine-line-fixtures.ts`; the real engine lines of `deliverEdition` (`skipped reason=no_edition|stale … edition=|no_store|no_subscribers`, `refused reason=config|compose|no_file …`) match it and the counts line and the phase-2 `held` line do not.
-- „every literal check_fail word … has a FRIDAY_SENTENCE entry” green with the new entry; `run-notify-failure.test.ts`: a Friday and a Tuesday alarm whose reasons line carries `newsletter-start` contain the new sentence, other units' mails unchanged.
+- „every literal check_fail word … has a FRIDAY_SENTENCE entry” (in `deploy/systemd/ai-digest-run.test.ts`) green with the new entry; `run-notify-failure.test.ts`: a Friday and a Tuesday alarm whose reasons line carries `newsletter-start` contain the new sentence, other units' mails unchanged.
 - `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
 - Deliberate breaks, each red then restored, meta-check in handoff §3: leave the start block after the alert line (the order row must go red on the line order, not only on the exit); drop `check_fail newsletter-start` (the reasons row goes red and the FRIDAY_SENTENCE key test goes red on the orphan entry); drop the `result=none` guard (the silent-run row goes red); change one character of the wrapper's ERE copy (the equality row goes red).
 - Gate: lint, typecheck, Vitest baseline (250 files / 5013 tests) + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
@@ -211,7 +216,9 @@ Touches the behaviour of the route `POST /api/newsletter/unsubscribe` (through `
 **Intent**: a rerun can tell `sent`, `rejected` and `started` (uncertain) rows apart without a migration (OB-422).
 
 **Contract**: `begin(edition, key, now): "begun" | "sent" | "rejected" | "started"` — `INSERT … ON CONFLICT DO NOTHING`
-as today; on no change, one `SELECT state` of that pair. The only production caller is `deliverEdition`.
+as today; on no change, one `SELECT state` of that pair. The only production caller is `deliverEdition`. A `state`
+outside `sent|rejected` (including `started` and any value a later track might add) answers `"started"`: the safe
+side, counted as held-uncertain, never re-mailed (plan-review F2).
 
 #### 2. Delivery loop words
 
@@ -402,6 +409,12 @@ None. `deliveries.state` already exists; `newsletter.db`, `ai-digest.db` and eve
 - A list run's alarm can now come from two units on one Friday: the Friday unit (`newsletter-start`) and, if it started
   and failed, the list unit itself. Different causes, different mails.
 - The #155 wait is proven by sampling (16/16); impl-review's `CI=true` full suite and ci-local stay the gate.
+- A Friday/Tuesday alarm whose only reason is `newsletter-start` keeps the unit's generic intro „Piątkowy run
+  (build-digest → send) zakończył się błędem.” although the owner's mail went out; the new sentence names the list
+  explicitly and the journal shows the `send: … sent` line. The owner may reword it in row 1.8 (plan-review F1).
+- An edition whose only items sit in „⚠️ Bez transkryptu” reaches subscribers as the header, the summary line and the
+  footer (`deliverEdition` does not skip an edition that is empty after the strip). Rare (summaries exist for nearly
+  every item); not in H-328's scope (plan-review F4).
 
 ## Autonomous decisions
 
@@ -448,7 +461,7 @@ None. `deliveries.state` already exists; `newsletter.db`, `ai-digest.db` and eve
 - [ ] 1.1 `ai-digest-run.test.ts` (fake docker/systemctl), the rewritten list-start row for `friday` and `tuesday`: with `STUB_START_FAIL` the `newsletter=start_failed` line precedes `run: mode=<m> alert=yes reasons=newsletter-start`, exit 1, the `record-run` call carries `--reasons newsletter-start`; without it `newsletter=started` precedes an alert line and exit byte-identical to a run without the start; `send` skipped (build exit 2) → no start, no `newsletter-start`.
 - [ ] 1.2 `ai-digest-run.test.ts` `newsletter` mode: a step printing `newsletter: send skipped reason=no_subscribers` (exit 0) → `run: mode=newsletter skipped reason=no_subscribers`, exit 0; `newsletter: send refused reason=config missing=PORTAL_PUBLIC_URL` (exit 2) → `run: mode=newsletter refused reason=config`, exit 2, no address or `missing=` copied; a counts line → the counts run line as today and no outcome line; no line at all with exit 0 → `run: mode=newsletter result=none`, exit 1; the old usage line → `skipped reason=image_predates`, exit 0 (unchanged); a step exit 1 with no line → exit 1 and no `result=none`.
 - [ ] 1.3 Fixture equality test: the wrapper's `NEWSLETTER_OUTCOME_ERE` equals `deploy/engine-line-fixtures.ts`; the real engine lines of `deliverEdition` (`skipped reason=no_edition|stale … edition=|no_store|no_subscribers`, `refused reason=config|compose|no_file …`) match it and the counts line and the phase-2 `held` line do not.
-- [ ] 1.4 „every literal check_fail word … has a FRIDAY_SENTENCE entry” green with the new entry; `run-notify-failure.test.ts`: a Friday and a Tuesday alarm whose reasons line carries `newsletter-start` contain the new sentence, other units' mails unchanged.
+- [ ] 1.4 „every literal check_fail word … has a FRIDAY_SENTENCE entry” (in `deploy/systemd/ai-digest-run.test.ts`) green with the new entry; `run-notify-failure.test.ts`: a Friday and a Tuesday alarm whose reasons line carries `newsletter-start` contain the new sentence, other units' mails unchanged.
 - [ ] 1.5 `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean.
 - [ ] 1.6 Deliberate breaks, each red then restored, meta-check in handoff §3: leave the start block after the alert line (the order row must go red on the line order, not only on the exit); drop `check_fail newsletter-start` (the reasons row goes red and the FRIDAY_SENTENCE key test goes red on the orphan entry); drop the `result=none` guard (the silent-run row goes red); change one character of the wrapper's ERE copy (the equality row goes red).
 - [ ] 1.7 Gate: lint, typecheck, Vitest baseline (250 files / 5013 tests) + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
