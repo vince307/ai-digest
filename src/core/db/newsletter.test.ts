@@ -89,7 +89,21 @@ describe("track and absent file", () => {
     raw.exec(readFileSync(join(newsletterMigrationsDir, "0001_subscribers.sql"), "utf8"));
     raw.pragma("user_version = 2");
     raw.close();
-    expect(withNewsletterRead(env, () => 1)).toEqual({ ok: false, state: "unavailable" });
+    expect(withNewsletterRead(env, () => 1)).toMatchObject({ ok: false, state: "unavailable", code: "DB_TOO_NEW" });
+  });
+
+  it("a failure carries the code of a busy and a too-new file, none for an absent file or no root", () => {
+    expect(withNewsletterRead(env, () => 1)).toEqual({ ok: false, state: "none" });
+    expect(withNewsletterRead({}, () => 1)).toEqual({ ok: false, state: "unavailable" });
+    mkdirSync(join(root, "data"), { recursive: true });
+    const raw = new Database(newsletterDbPath(env)!);
+    raw.exec(readFileSync(join(newsletterMigrationsDir, "0001_subscribers.sql"), "utf8"));
+    raw.pragma("user_version = 1");
+    raw.close();
+    const busy = withNewsletterRead(env, () => {
+      throw Object.assign(new Error("locked"), { code: "SQLITE_BUSY" });
+    });
+    expect(busy).toEqual({ ok: false, state: "busy", code: "SQLITE_BUSY" });
   });
 
   it("the reader never writes and never creates through the writer path", () => {

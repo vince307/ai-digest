@@ -36,8 +36,8 @@ type Stopped = "auth" | "conn" | "throttle" | "refused" | "deadline" | "store";
  */
 export async function deliverEdition(deps: DeliverDeps): Promise<number> {
   const env = { ...deps.env, AI_DIGEST_ROOT: deps.root, AI_DIGEST_ENGINE_ROOT: undefined };
-  const storeFault = (state: string, e?: unknown): number => {
-    deps.err(`newsletter: send store=${state}${e === undefined ? "" : ` | ${describeDbError(e)}`}`);
+  const storeFault = (state: string, e?: unknown, code?: string): number => {
+    deps.err(`newsletter: send store=${state}${e !== undefined ? ` | ${describeDbError(e)}` : code ? ` | ${code}` : ""}`);
     return 2;
   };
 
@@ -65,7 +65,7 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
       deps.out("newsletter: send skipped reason=no_store");
       return 0;
     }
-    return storeFault(read.state);
+    return storeFault(read.state, undefined, read.code);
   }
   const subscribers = read.value;
   if (subscribers.length === 0) {
@@ -95,16 +95,21 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
   let sent = 0;
   let rejected = 0;
   let uncertain = 0;
-  let held = 0;
+  let heldSent = 0;
+  let heldRejected = 0;
+  let heldStarted = 0;
   let gone = 0;
   let stopped: Stopped | undefined;
   let smtp = "";
-  const left = () => total - (sent + rejected + uncertain + held + gone);
-  const summary = (): void =>
+  const held = () => heldSent + heldRejected + heldStarted;
+  const left = () => total - (sent + rejected + uncertain + held() + gone);
+  const summary = (): void => {
+    if (held() > 0) deps.out(`newsletter: send held edition=${edition.label} sent=${heldSent} rejected=${heldRejected} started=${heldStarted}`);
     deps.out(
-      `newsletter: send edition=${edition.label} subscribers=${total} sent=${sent} rejected=${rejected} uncertain=${uncertain} held=${held} gone=${gone} left=${left()}` +
+      `newsletter: send edition=${edition.label} subscribers=${total} sent=${sent} rejected=${rejected} uncertain=${uncertain} held=${held()} gone=${gone} left=${left()}` +
         (stopped ? ` stopped=${stopped}${smtp}` : ""),
     );
+  };
   const code = (): number => (stopped === "store" ? 2 : stopped !== undefined || uncertain > 0 ? 1 : 0);
 
   const transport = deps.createTransport(transportConfig.config);
@@ -138,13 +143,21 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
       const key = subscriberKey(sub.unsubscribeToken);
       try {
         const still = withNewsletterRead(env, (db) => isConfirmed(db, sub.unsubscribeToken));
-        if (!still.ok) throw new Error("read");
+        if (!still.ok) {
+          // a vanished file mid-run is unavailable too; busy is a state of the shared file, not a fault
+          stopped = "store";
+          deps.err(`newsletter: send store=${still.state === "busy" ? "busy" : "unavailable"}${still.code ? ` | ${still.code}` : ""}`);
+          break;
+        }
         if (!still.value) {
           gone++;
           continue;
         }
-        if (store.begin(edition.label, key, deps.now()) === "exists") {
-          held++;
+        const begun = store.begin(edition.label, key, deps.now());
+        if (begun !== "begun") {
+          if (begun === "sent") heldSent++;
+          else if (begun === "rejected") heldRejected++;
+          else heldStarted++;
           continue;
         }
       } catch (e) {
@@ -174,8 +187,10 @@ export async function deliverEdition(deps: DeliverDeps): Promise<number> {
         if (isCertainlyUndelivered(e)) {
           try {
             store.forget(edition.label, key);
-          } catch {
-            // the row stays started: uncertain, the safe side
+          } catch (f) {
+            // the row stays started: a rerun holds it and never mails it again, so it is uncertain, not left (OB-421)
+            uncertain++;
+            deps.err(`newsletter: send store=unavailable | ${describeDbError(f)}`);
           }
           const stage = smtpStage(e);
           stopped = stage === "auth" ? "auth" : c !== undefined && c >= 400 && c < 500 ? "throttle" : c !== undefined ? "refused" : "conn";

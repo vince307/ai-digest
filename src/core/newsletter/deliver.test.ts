@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NEWSLETTER_SEND_ERE } from "../../../deploy/engine-line-fixtures";
 import { closeEditionsDbs, createEditionStore, openEditionsWriter } from "../db/editions";
 import { closeNewsletterDbs, confirm, openNewsletterWriter, recordSignup, unsubscribe } from "../db/newsletter";
 import { closeNewsletterSendsDbs, newsletterSendsDbPath, openNewsletterSendsWriter } from "../db/newsletter-sends";
@@ -9,6 +10,15 @@ import { clearReadOnlyHandles } from "../db/read-only";
 import type { MailTransport } from "../mail/smtp";
 import { deliverEdition, LIST_DEADLINE_MS, LIST_PAUSE_MS, type DeliverDeps } from "./deliver";
 import { existsSync } from "node:fs";
+
+// A seam over `withNewsletterRead`: from the `failFrom`-th call on (1 = the subscriber list, 2.. = one per subscriber) it answers `failure`.
+let calls = 0;
+let failFrom = Infinity;
+let failure: unknown = null;
+vi.mock("../db/newsletter", async (orig) => {
+  const m = await orig<typeof import("../db/newsletter")>();
+  return { ...m, withNewsletterRead: (env: never, fn: never) => (++calls >= failFrom ? failure : m.withNewsletterRead(env, fn)) };
+});
 
 const NOW = new Date("2026-12-05T08:00:00.000Z");
 const HOUR = 3_600_000;
@@ -41,6 +51,9 @@ beforeEach(() => {
   sleeps = [];
   created = 0;
   tokens = {};
+  calls = 0;
+  failFrom = Infinity;
+  failure = null;
 });
 afterEach(() => {
   closeNewsletterDbs();
@@ -278,5 +291,76 @@ describe("deliverEdition", () => {
     expect(await run(f)).toBe(2);
     expect(summary()).toContain("stopped=store");
     expect(f.sent).toHaveLength(0);
+  });
+});
+
+describe("delivery state words (OB-421, OB-422, OB-425)", () => {
+  const COUNTS = /^newsletter: send edition=/;
+  it("a 421 whose forget throws is uncertain, not left: one store line, exit 1", async () => {
+    edition();
+    subscribe(["a", "b", "c"]);
+    const f = fake((to) => {
+      if (to !== addr("b")) return undefined;
+      openNewsletterSendsWriter(root).exec("DROP TABLE deliveries");
+      return rcpt(to, 421);
+    });
+    expect(await run(f)).toBe(1);
+    expect(summary()).toContain("sent=1 rejected=0 uncertain=1 held=0 gone=0 left=1 stopped=throttle smtp=421");
+    const store = err.filter((l) => l.startsWith("newsletter: send store=unavailable | "));
+    expect(store).toHaveLength(1);
+    expect(store[0]).toMatch(/\| [A-Za-z]+ [A-Z_]+$/);
+  });
+
+  it("a rerun explains the held total per state on its own line before the counts line", async () => {
+    edition();
+    subscribe(["a", "b", "c"]);
+    const first = fake((to) => (to === addr("b") ? rcpt(to, 550) : to === addr("c") ? lost(to) : undefined));
+    await run(first);
+    out = [];
+    const g = fake();
+    expect(await run(g)).toBe(0);
+    expect(g.sent).toHaveLength(0);
+    expect(out[0]).toBe(`newsletter: send held edition=${LABEL} sent=1 rejected=1 started=1`);
+    expect(out.findIndex((l) => COUNTS.test(l))).toBe(1);
+    expect(summary()).toContain("held=3 gone=0 left=0");
+    expect(summary()).toMatch(new RegExp(NEWSLETTER_SEND_ERE));
+  });
+
+  it("prints no held line when nothing is held, and every counts line still matches the wrapper ERE", async () => {
+    edition();
+    subscribe(["a", "b"]);
+    const f = fake();
+    await run(f);
+    expect(out.some((l) => l.startsWith("newsletter: send held"))).toBe(false);
+    expect(summary()).toMatch(new RegExp(NEWSLETTER_SEND_ERE));
+  });
+
+  it("a busy mid-run read is stopped=store with store=busy, exit 2", async () => {
+    edition();
+    subscribe(["a", "b", "c"]);
+    failFrom = 3;
+    failure = { ok: false, state: "busy", code: "SQLITE_BUSY" };
+    const f = fake();
+    expect(await run(f)).toBe(2);
+    expect(f.sent.map((s) => s.to)).toEqual([addr("a")]);
+    expect(err).toContain("newsletter: send store=busy | SQLITE_BUSY");
+    expect(summary()).toContain("sent=1 rejected=0 uncertain=0 held=0 gone=0 left=2 stopped=store");
+    expect(summary()).toMatch(new RegExp(NEWSLETTER_SEND_ERE));
+  });
+
+  it("an unavailable mid-run read carries its code; a vanished file is unavailable without one", async () => {
+    edition();
+    subscribe(["a", "b"]);
+    failFrom = 2;
+    failure = { ok: false, state: "unavailable", code: "DB_TOO_NEW" };
+    expect(await run(fake())).toBe(2);
+    expect(err).toContain("newsletter: send store=unavailable | DB_TOO_NEW");
+    err = [];
+    out = [];
+    calls = 0;
+    failure = { ok: false, state: "none" };
+    expect(await run(fake())).toBe(2);
+    expect(err).toContain("newsletter: send store=unavailable");
+    expect(all()).not.toContain("@");
   });
 });
