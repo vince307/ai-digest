@@ -53,7 +53,7 @@
 #           No run record (`record-run`), no stamp but `$APP_DIR/last-manual-end` (the cooldown).
 #   newsletter  S-08: the edition to the confirmed subscribers (`newsletter send`), started by ai-digest-newsletter.service, which
 #           the Friday/Tuesday run starts (`systemctl start --no-block`) after the owner's mail, whatever its outcome (the line
-#           `run: mode=<m> newsletter=started|start_failed` never changes the exit or the alert). Lock wait 600 s, step timeout
+#           `run: mode=<m> newsletter=started|start_failed`; a failed start is the reason `newsletter-start`). Lock wait 600 s, step timeout
 #           1200 s, reads portal.env only (never secrets.env); no portal.env: `skipped reason=no_portal_env`, exit 0; an image
 #           without `newsletter send` (the old usage text): `skipped reason=image_predates`, exit 0; no run record. Prints
 #           `run: mode=newsletter edition=<label> sent=<n> rejected=<n> uncertain=<n> left=<n>[ stopped=<word>]` from the
@@ -148,8 +148,10 @@ BACKUP_SKIPPED=""
 # The list run (mode_newsletter): the old usage text seen, and the counts line (integers and fixed words).
 NEWSLETTER_PREDATES=0
 NEWSLETTER_COUNTS=""
-# Copies of deploy/engine-line-fixtures.ts NEWSLETTER_USAGE_PREDATES and NEWSLETTER_SEND_ERE (a test keeps them equal).
+NEWSLETTER_OUTCOME=""
+# Copies of deploy/engine-line-fixtures.ts NEWSLETTER_USAGE_PREDATES, NEWSLETTER_SEND_ERE and NEWSLETTER_OUTCOME_ERE (a test keeps them equal).
 NEWSLETTER_USAGE_PREDATES='usage: newsletter counts | remove <address> | prune'
+NEWSLETTER_OUTCOME_ERE='^newsletter: send (skipped|refused) reason=([a-z_]{1,20})( |$)'
 NEWSLETTER_SEND_ERE='^newsletter: send edition=([0-9]{4}-W[0-9]{2}-[25]) subscribers=[0-9]+ sent=([0-9]+) rejected=([0-9]+) uncertain=([0-9]+) held=[0-9]+ gone=[0-9]+ left=([0-9]+)( stopped=([a-z]{1,20}))?( smtp=[0-9]{3})?$'
 LOCK_BUSY=0
 # MARKER_WRITTEN: set only by the invocation that wrote $APP_DIR/root/data/run-active, so cleanup never removes the
@@ -506,6 +508,10 @@ step() {
     nl="$(grep -E "$NEWSLETTER_SEND_ERE" "$OUT_FILE" | tail -n 1 || true)"
     if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_SEND_ERE ]]; then
       NEWSLETTER_COUNTS="edition=${BASH_REMATCH[1]} sent=${BASH_REMATCH[2]} rejected=${BASH_REMATCH[3]} uncertain=${BASH_REMATCH[4]} left=${BASH_REMATCH[5]}${BASH_REMATCH[7]:+ stopped=${BASH_REMATCH[7]}}"
+    fi
+    nl="$(grep -E "$NEWSLETTER_OUTCOME_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_OUTCOME_ERE ]]; then
+      NEWSLETTER_OUTCOME="${BASH_REMATCH[1]} reason=${BASH_REMATCH[2]}"
     fi
   fi
   rm -f "$OUT_FILE"
@@ -1003,6 +1009,17 @@ mode_friday() {
     send_ran=1
     step send yes no 300 send ${edflag[@]+"${edflag[@]}"}
   fi
+  # The list goes out on its own track after the owner's mail: a static unit, started without waiting. Its outcome is the
+  # list unit's own; only a failed START is a reason of this run (newsletter-start, OB-419), so it is decided before the
+  # alert line.
+  if ((send_ran == 1)); then
+    if run systemctl start --no-block ai-digest-newsletter.service; then
+      echo "run: mode=$MODE newsletter=started"
+    else
+      echo "run: mode=$MODE newsletter=start_failed"
+      check_fail newsletter-start
+    fi
+  fi
   # The journal says why the run alerted or what it noticed: `alert=yes` iff the exit alerts (the unit has no
   # SuccessExitStatus), `reasons=` only when the Friday record carries some. Any reason raises the exit, so it mails.
   if [[ -n "$RUN_REASONS" && "$WORST" -lt 1 ]]; then
@@ -1012,15 +1029,6 @@ mode_friday() {
     echo "run: mode=$MODE alert=yes${RUN_REASONS:+ reasons=$RUN_REASONS}"
   else
     echo "run: mode=$MODE alert=no${RUN_REASONS:+ reasons=$RUN_REASONS}"
-  fi
-  # The list goes out on its own track after the owner's mail: a static unit, started without waiting. Its outcome never
-  # touches WORST, RUN_REASONS or the alert line above.
-  if ((send_ran == 1)); then
-    if run systemctl start --no-block ai-digest-newsletter.service; then
-      echo "run: mode=$MODE newsletter=started"
-    else
-      echo "run: mode=$MODE newsletter=start_failed"
-    fi
   fi
   finish "$WORST"
 }
@@ -1043,6 +1051,12 @@ mode_newsletter() {
   fi
   if [[ -n "$NEWSLETTER_COUNTS" ]]; then
     echo "run: mode=newsletter $NEWSLETTER_COUNTS"
+  elif [[ -n "$NEWSLETTER_OUTCOME" ]]; then
+    echo "run: mode=newsletter $NEWSLETTER_OUTCOME"
+  elif ((WORST == 0)); then
+    # exit 0 and no result line at all: the run said nothing, which is itself the alarm (OB-419)
+    echo "run: mode=newsletter result=none"
+    WORST=1
   fi
   finish "$WORST"
 }
