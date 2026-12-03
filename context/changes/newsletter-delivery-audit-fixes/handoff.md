@@ -9,8 +9,8 @@ The next agent must not read the first CI=true E2E red as this slice's: it was t
 |---|---|
 | Branch | `feat/newsletter-delivery-audit-fixes`, from `main` at `efd5874` |
 | Commits | `efd5874..HEAD`: docs x5, `6ee6507` p1, `4957595` p2, `30c0f7b` p3, `84b9bc1` impl-review fix, plus this handoff commit |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in context/runs/2026-12-03-newsletter-audit-fixes/run-log.md |
+| `change.md` status | `archived` (ship step: `/10x-archive`, folder moved to `context/archive/2026-12-03-newsletter-delivery-audit-fixes/`) |
 | `## Progress` rows remaining | 6 (`grep -c '^- \[ \]' plan.md`): [reviewer] (CI at ship) 1.9, 2.10, 3.8; [human] 1.8, 3.9, 3.10 |
 | Working tree | clean after the handoff commit |
 
@@ -47,7 +47,7 @@ The next agent must not read the first CI=true E2E red as this slice's: it was t
 
 ## 4. Next command
 
-`/10x-archive newsletter-delivery-audit-fixes` then ship
+none — shipped
 
 ## 5. Open
 
@@ -63,3 +63,4 @@ The next agent must not read the first CI=true E2E red as this slice's: it was t
 2. Review done inline instead of the skill's two subagents: the production diff is about 200 lines in eight files, read whole here; delegation would only lose detail. Would change: a diff too large to read in one context.
 3. The run-1 E2E red accepted as #143, not as this slice's: no chat/share file in the diff, open issue names the same test and cause, run 2 green 142 without retries (lesson: known flaky with an open issue). Would change: a second recurrence in ci-local on this sha, or the failure in any other spec.
 4. Store fault for the one-click proof forced with a non-SQLite `newsletter.db` (gives `failed`) rather than a held lock (`busy`): both map to the same 503 branch, and the `busy` row is covered by `door.test.ts`. Would change: a doubt that `busy` reaches `handleDoor` from the real store.
+5. Ship step, `/10x-archive` prompt („Archive anyway?”, warnings: 6 Progress rows pending — 3 `[reviewer] (CI at ship)` 1.9, 2.10, 3.8 and 3 `[human]` 1.8, 3.9, 3.10; 2.9 and 3.7 cite a review note, not a sha) decided in place: Continue archiving. The `[human]` rows are a post-run checklist, not a blocker; the `(CI at ship)` rows are ticked by this same ship step from the ci-local logs. SHA-repoint offer declined: the phase SHAs are the run's evidence, Progress unchanged. Roadmap: non-roadmap fix, no `Change ID` row, roadmap untouched. Would change: a pending automated row other than the CI-at-ship ones.
