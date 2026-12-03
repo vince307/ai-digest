@@ -3,7 +3,7 @@
 // one-click unsubscribe headers and footer link, a second run mails nobody again, and the header's one-click POST (no
 // Origin, no session) ends the subscription: the confirm link of the sign-up mail then lands on `state=invalid`.
 // Real: landing form, proxy gate, door route, newsletter store, engine CLI (build-digest, send, newsletter send) on a
-// scratch root, SMTP sink. Modelled on newsletter.anon.spec.ts. Project `anon`.
+// scratch root, SMTP sink. Modelled on newsletter.anon.spec.ts. Project `list-delivery` (after `subscribers`; `anon` ignores it).
 import { expect, test } from "./support/test";
 import { headers, mailCount, mailsTo, waitForLinkTo, waitForRawMailAfter } from "./support/mailbox";
 import { prepareScratchRoot } from "./support/list-send";

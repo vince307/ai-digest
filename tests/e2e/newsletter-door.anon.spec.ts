@@ -1,4 +1,4 @@
-// Risk: newsletter-signup door (S-07 phase 2) — a logged-out visitor reaches exactly five method+path pairs; every
+// Risk: newsletter-signup door (S-07 phase 2) — a logged-out visitor reaches exactly the `newsletterOpen` pairs (six since S-08 newsletter-delivery: `GET|HEAD /api/newsletter/unsubscribe`); every
 // other method and every neighbour keeps the gate, and the open ones answer fixed words. Project `anon`. Nothing here
 // writes: no valid sign-up is sent (the browser proof of the whole flow is phase 6), an unknown token creates no store.
 import { expect, test } from "./support/test";
