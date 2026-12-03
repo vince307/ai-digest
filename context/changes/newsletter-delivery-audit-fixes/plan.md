@@ -493,12 +493,12 @@ None. `deliveries.state` already exists; `newsletter.db`, `ai-digest.db` and eve
 
 #### Automated
 
-- [ ] 3.1 `list-mail.test.ts`: a Markdown rendered by `renderDigest` with both sections → the list text and html contain neither heading nor any of their item lines, every other section and the summary line survive, the subject equals `composeDigestMail`'s; with only one of the two sections → only that one cut; with neither → text byte-identical to the unstripped compose (plus the footer); a section in the middle (fixture with a section after it) → cut up to the next `## `.
-- [ ] 3.2 `compose.test.ts`: `composeDigestMail` for a fixture holding both sections is byte-identical to its output before the change (the owner mail; snapshot or literal hash taken before the edit) and still contains both headings.
-- [ ] 3.3 `render.test.ts` green unchanged (titles come from the constants).
-- [ ] 3.4 Seam-sweep greps recorded in handoff §3.
-- [ ] 3.5 Deliberate breaks, each red then restored, meta-check in handoff §3: strip inside `composeDigestMail` instead of `composeListMail` (the owner byte-identity row must go red); cut to the end of the Markdown instead of the next `## ` (the middle-section row goes red).
-- [ ] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 3.1 `list-mail.test.ts`: a Markdown rendered by `renderDigest` with both sections → the list text and html contain neither heading nor any of their item lines, every other section and the summary line survive, the subject equals `composeDigestMail`'s; with only one of the two sections → only that one cut; with neither → text byte-identical to the unstripped compose (plus the footer); a section in the middle (fixture with a section after it) → cut up to the next `## `. — 30c0f7b
+- [x] 3.2 `compose.test.ts`: `composeDigestMail` for a fixture holding both sections is byte-identical to its output before the change (the owner mail; snapshot or literal hash taken before the edit) and still contains both headings. — 30c0f7b
+- [x] 3.3 `render.test.ts` green unchanged (titles come from the constants). — 30c0f7b
+- [x] 3.4 Seam-sweep greps recorded in handoff §3. — 30c0f7b
+- [x] 3.5 Deliberate breaks, each red then restored, meta-check in handoff §3: strip inside `composeDigestMail` instead of `composeListMail` (the owner byte-identity row must go red); cut to the end of the Markdown instead of the next `## ` (the middle-section row goes red). — 30c0f7b
+- [x] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`). — 30c0f7b
 
 #### Manual
 

@@ -16,8 +16,8 @@
 
 ## 2. Closed by this change (filled by phase 3's seam sweep with the closing sha)
 
-- `2026-12-02-newsletter-delivery` #5 (list mail sections, H-328) — phase 3.
-- `2026-12-02-newsletter-delivery` #3 (`action-skew.spec.ts` flaky, #155, H-334) — phase 2.
+- `2026-12-02-newsletter-delivery` #5 (list mail sections, H-328) — phase 3, `30c0f7b`.
+- `2026-12-02-newsletter-delivery` #3 (`action-skew.spec.ts` flaky, #155, H-334) — phase 2, `4957595`.
 - `2026-11-30-tester-request-form` #2 (shared door helpers) — already met before this change:
   `src/core/newsletter/door.ts` imports `NO_STORE`, `JSON_TYPE`, `answer`, `accepted` from
   `src/core/portal/public-form.ts`; no code.

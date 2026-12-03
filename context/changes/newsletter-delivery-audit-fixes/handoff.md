@@ -1,63 +1,59 @@
 # Handoff — `newsletter-delivery-audit-fixes` (slice fix:newsletter-delivery-audit-fixes)
 
-Written by the `/10x-tdd` step for phase 2 (engine/portal half: OB-420, OB-421, OB-422, OB-425, #155), committed as `4957595`. Phase 1 is `6ee6507`; phase 3 remains.
-The next agent must not change the field sequence of the `newsletter: send edition=…` counts line (the wrapper's anchored
-`NEWSLETTER_SEND_ERE` keeps matching); the `held` split goes on its own line, and must match neither wrapper ERE.
+Written by the `/10x-tdd` step for phase 3 (list mail without owner sections, docs, seam sweep), the last phase, committed as `30c0f7b`. All three phases are implemented; `change.md` is `implemented`.
+The next step must not weaken the owner byte-identity row (`compose.test.ts` hash): the strip lives in `composeListMail` only.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/newsletter-delivery-audit-fixes`, from `main` at `efd5874` |
-| Commits | docs x4, `6ee6507` fix p1, handoff p1, `4957595` fix p2, then this handoff commit |
+| Commits | docs x4, `6ee6507` p1, `4957595` p2, `30c0f7b` p3, handoff commits |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` (unchanged) |
-| `## Progress` rows remaining | 14 (`grep -c '^- \[ \]' plan.md`); phase 2: 2.1–2.8 ticked, 2.9 and 2.10 [reviewer] left |
+| `change.md` status | `implemented` |
+| `## Progress` rows remaining | 8 (`grep -c '^- \[ \]' plan.md`): [reviewer] 1.9, 2.9, 2.10, 3.7, 3.8; [human] 1.8, 3.9, 3.10 |
 | Working tree | clean after the handoff commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/db/newsletter-sends.ts` | `DeliveryStore.begin` answers `begun|sent|rejected|started` (any other state is `started`) |
-| `src/core/db/newsletter.ts` | `NewsletterRead` failure carries optional `code` (handle and pass failures) |
-| `src/core/newsletter/deliver.ts` | forget fault: `uncertain++` and a `store=unavailable | Name CODE` line; mid-run read failure: `stopped=store`, `store=busy|unavailable[ | CODE]`; `newsletter: send held edition=<l> sent= rejected= started=` line before the counts line (only when held > 0); counts line field sequence unchanged |
-| `src/core/newsletter/door.ts` | one-click `busy|failed` answers 503 (no-store); unsubscribe result line ends ` via=one_click|page` after `reason=` |
-| tests | `newsletter-sends.test.ts` (`begin`), `newsletter.test.ts` (code rows), `deliver.test.ts` (describe „delivery state words”, `vi.mock` seam over `withNewsletterRead`), `door.test.ts` (describe „one-click answers and the via= word”, existing unsubscribe line assertions now carry `via=`), `journal-seam.test.ts`, `journal-emitters-scan.test.ts` (template row) |
-| `tests/e2e/action-skew.spec.ts` | hydration wait before the draft fill (only edit) |
-| `plan.md` | rows 2.1–2.8 ticked with `4957595` |
+| `src/core/digest/render.ts` | exports `NO_TRANSCRIPT_TITLE`, `SOURCES_FAILING_TITLE`, used by `renderDigest` |
+| `src/core/mail/list-mail.ts` | `stripOwnerSections` (exact `## <title>` block to next `## ` or end, blank lines collapsed, one trailing newline; unchanged Markdown returned as is), used by `composeListMail` only |
+| tests | `list-mail.test.ts` (describe „owner-only sections”, 5 rows), `compose.test.ts` (describe „owner mail”: both headings kept, sha256 taken before the strip) |
+| `AGENTS.md`, `deploy/README.md` | `newsletter-start`, run-line words (`skipped|refused reason=`, `result=none`), `held` line, `store=`, one-click 503, `via=`, list mail sections; README § 7 and § 15 reasons list |
+| `follow-ups/review-fixes.md` | #5 closed with `30c0f7b`, #3 with `4957595` |
+| `plan.md`, `change.md` | rows 3.1–3.6 ticked; status implemented |
 
 ## 3. Verification
 
 | Check | Result |
 |---|---|
-| RED (first run, symbols existed) | `AssertionError: expected 'exists' to be 'started'` (newsletter-sends); `expected 200 to be 503` (door one-click busy/failed); `expected 'newsletter: send edition=2026-W49-5 s…' to be 'newsletter: send held edition=…'` (deliver held split); `expected [ Array(1) ] to include 'newsletter: send store=busy | SQLITE_BUSY'`; `expected { ok: false, state: 'busy' } to deeply equal { …, code }` (newsletter.ts); 23 failures in all |
-| GREEN | targeted 435 passed; full Vitest 250 files / 5035 tests (phase-1 head 5020, +15 tests, files +0; baseline 5013), sandbox disabled |
+| RED (stub `stripOwnerSections` returned input) | `AssertionError: expected '# AI Digest W49\n\n3 nowych · 2 warto…' not to contain '⚠️ Bez transkryptu'`; 5 failures first run (one was a test-shape error in the footer regex, fixed) |
+| GREEN | mail+digest suites green; full Vitest 250 files / 5041 tests (p2 head 5035, +6; baseline 5013, +28), sandbox disabled |
 | Lint, format:check, typecheck | OK |
 | build, smoke 3100 | OK (`portal-local: ok`) |
-| 2.6 `CI=true playwright test tests/e2e/action-skew.spec.ts --repeat-each=16 --retries=0` | `52 passed (32.9s)`, 0 failed (includes the setup projects) |
-| Breaks (each red, restored) | B1 one-click busy/failed answers 200: both 503 rows red (`expected 200 to be 503`); B2 drop `uncertain++` in the forget catch: the forget row red on the counts line assertion (`uncertain=1`), the store-line assertion comes after it; B3 `begin` answers `started` always: sends row and the held-split row red; B4 hydration wait removed, `--repeat-each=8 --retries=0`: 1 failed / 27 passed (`expect(locator).toHaveValue(expected) failed`, repeat 7), red as expected |
-| Meta-check | B1 proves the status branch (the `via=` rows stay green, as they should); B2 is red on the count, not only on the line (the count assertion fails first); B3 turns two independent rows red (store and loop), so the word comes from the store; B4 is a sample (1/8, research saw 2/8), not a forced red, and the fix is proven by 16/16 green |
-| Full E2E (`CI=true pnpm exec playwright test`) | `141 passed (3.3m)` + `1 flaky`: `team-summary-share.spec.ts:39` (project `share`), passed on retry — the known flaky with open issue #143 (lesson: named, accepted); baseline 142, delta 0 |
-| Servers | none left listening on 3100/3102/3103 |
+| E2E | skipped (`Full e2e in phase gate: no`) |
+| Break B1: strip inside `composeDigestMail` | owner row red: `expected '# AI Digest W49…' to contain '## ⚠️ Bez transkryptu'` (first attempt was a TDZ ReferenceError, red for the wrong reason, discarded and redone), restored |
+| Break B2: cut to end instead of next `## ` | 2 rows red (middle section, single blank line), restored |
+| Meta-check | B1 proves the owner mail is untouched through content plus hash; B2 proves the next-heading bound; the `neither section` row stays green under both by design |
+| Seam greps (3.4) | `never touches`: only unrelated hits (plan_db breaker, guests handle, stamps, Caddyfile, a guest-store test); `never changes the exit`: AGENTS.md usage line only; `Error("read")`: none; `after the alert line`: two test names that are correct (daily record; list trigger after alert line, its comment now matches); `Bez transkryptu` / `Źródła z błędami`: literals only in `render.ts` constants and tests (plus unrelated item-page UI copy); the `deliver.ts` „row stays started” comment is accurate after OB-421 |
+| Servers | none left running |
 
 ## 4. Next command
 
-`/10x-tdd newsletter-delivery-audit-fixes phase 3`
+`/10x-impl-review newsletter-delivery-audit-fixes`
 
 ## 5. Open
 
-- `[human]` rows: 1.8 (accept `FRIDAY_SENTENCE["newsletter-start"]`, decision 1 `[human-review]`); 3.9, 3.10 post-ship — all `blocks: none`. `[reviewer]` 1.9, 2.9, 2.10 (CI at ship: expect no `flaky` line; #143 may recur locally).
-- `[human-review]`: a failed list start raises the Friday/Tuesday exit and mails (reverses the S-08 rule).
+- [human] rows: 1.8 (accept `FRIDAY_SENTENCE["newsletter-start"]`, `[human-review]` decision 1); 3.9, 3.10 post-ship, all `blocks: none`. [reviewer] 1.9, 2.9, 2.10, 3.7, 3.8 (CI at ship, expect no `flaky` line; #143 may recur).
 - DESIGN-GAP: `FRIDAY_SENTENCE["newsletter-start"]` text.
-- Follow-ups: `follow-ups/review-fixes.md` #1 OB-424 deferred; #2 closed list filled by phase 3.
-- Timing: Friday 2026-12-04 05:00–09:15 refuses deploy and reinstall.
-- The engine half reaches production only with the image; the daily ERE copies are unchanged (a `via=` suffix keeps `( |$)` anchors matching, proven by the seam rows).
+- Follow-ups: `follow-ups/review-fixes.md` #1 OB-424 deferred with Trigger.
+- Timing: Friday 2026-12-04 05:00–09:15 refuses deploy and reinstall; the wrapper half needs the reinstall.
+- Known: a list mail whose edition has an item literally titled like an owner section heading would be cut (headings are exact lines, render-produced).
 
 ## 6. Autonomous decisions
 
-1. **Skill gates decided in place**: manual confirmation, how to proceed, commit message → proposed message, one commit, stop after phase 2. Phase stays `Driver: tdd`; the #155 spec wait is the test-only inline part (edited after the unit rows, proven by the repeat runs), no `tdd → impl`.
-2. **Existing door assertions adapted**: every exact `newsletter_unsubscribe=<word>` line in `door.test.ts` now carries `via=page|one_click` (the new rule); one `=== …failed` negative became `startsWith`. Would change: nothing.
-3. **Mid-run busy proven through a `vi.mock` seam** over `withNewsletterRead` (call counter), because a real busy read of a WAL file cannot be forced in-process; the too-new path is covered for real by `newsletter.test.ts`. Would change: a real lock seam in the store.
-4. **The `team-summary-share` flaky accepted** under the lesson: known, issue #143 open, named in 2.8 and §3. Would change: the same spec failing in impl-review's `CI=true` run on a branch without the issue open.
-5. **Held counters inside `summary()`**: the held line is printed by the same function as the counts line, so every exit path (verify fail, store fault, deadline) prints both consistently. Would change: nothing.
+1. Skill gates decided in place: one commit, proposed message, stop after phase 3. Phase stays `Driver: tdd`; the docs and seam sweep are the inline part (docs have no test), no `tdd → impl`.
+2. The owner-byte-identity hash was taken on the unchanged `composeDigestMail` before any strip existed (the fixture contains both sections). Would change: nothing.
+3. Docs state `newsletter-start` in README § 7 (list run paragraph) and § 15 (reasons list), AGENTS.md in the `deploy/` bullet and the `newsletter send` command line.
