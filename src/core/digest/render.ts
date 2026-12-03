@@ -31,6 +31,9 @@ export interface RenderCounts {
   autoPick: 0 | 1;
 }
 
+/** The two owner-facing section titles; the list mail strips them by these exact headings. */
+export const NO_TRANSCRIPT_TITLE = "⚠️ Bez transkryptu";
+export const SOURCES_FAILING_TITLE = "⚠️ Źródła z błędami";
 const UNREADABLE = "streszczenie nieczytelne";
 const SUMMARY_FAILED = " — nie udało się streścić";
 
@@ -230,12 +233,12 @@ export function renderDigest(model: RenderModel): {
     ...postsFailed.map(postLine),
   ]);
   section(
-    "⚠️ Bez transkryptu",
+    NO_TRANSCRIPT_TITLE,
     noTranscript.map((e) => ({ full: false, text: `- ${link(e)}${e.summaryFailed ? SUMMARY_FAILED : ""}` })),
   );
 
   section(
-    "⚠️ Źródła z błędami",
+    SOURCES_FAILING_TITLE,
     model.sources.map((f) => ({
       full: false,
       text:
