@@ -1,68 +1,67 @@
 # Handoff — `newsletter-delivery-audit-fixes` (slice fix:newsletter-delivery-audit-fixes)
 
-Written by the `/10x-plan-review` step: verdict PROCEED (SOUND), 0 critical, 2 warnings and 3 observations, all fixed in
-`plan.md` or recorded under its `## Known risks`. The next agent must not change the field sequence of the
-`newsletter: send edition=…` counts line (the old wrapper's anchored `NEWSLETTER_SEND_ERE` must keep matching); the
-`held` split goes on its own line.
+Written by the `/10x-tdd` step for phase 1 (wrapper half: OB-419, OB-423), committed as `6ee6507`. Phase 2 and 3 remain.
+The next agent must not change the field sequence of the `newsletter: send edition=…` counts line (the wrapper's anchored
+`NEWSLETTER_SEND_ERE` keeps matching); the `held` split goes on its own line, and must match neither wrapper ERE.
 
 ## 1. State
 
 | | |
 |---|---|
-| Branch | `feat/newsletter-delivery-audit-fixes`, cut from `main` at `efd5874` |
-| Commits | 4 on top of `efd5874`: change identity, research, plan, `docs(newsletter-delivery-audit-fixes): plan review` |
+| Branch | `feat/newsletter-delivery-audit-fixes`, from `main` at `efd5874` |
+| Commits | docs x4, `6ee6507` fix p1, then this handoff commit |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `plan_reviewed` |
-| `## Progress` rows remaining | 29 (`grep -c '^- \[ \]' plan.md`) |
+| `change.md` status | `plan_reviewed` (unchanged) |
+| `## Progress` rows remaining | 22 (`grep -c '^- \[ \]' plan.md`); phase 1: 1.1–1.7 ticked, 1.8 [human], 1.9 [reviewer] left |
 | Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/newsletter-delivery-audit-fixes/reviews/plan-review.md` | Plan review: grounding, verified claims, F1–F5, `VERDICT: PROCEED` |
-| `context/changes/newsletter-delivery-audit-fixes/plan.md` | Edited: rollout row for old `notify-failure` + new wrapper (F1); `begin` answers `"started"` for any state outside `sent|rejected` (F2); out-of-scope follow-up `2026-11-26-summarise-failure-visibility` #2 (F3); two Known risks (F1 intro, F4 empty-after-strip edition); criterion and row 1.4 name `deploy/systemd/ai-digest-run.test.ts` (F5) |
-| `context/changes/newsletter-delivery-audit-fixes/change.md` | `status: planned → plan_reviewed` |
-| `context/changes/newsletter-delivery-audit-fixes/handoff.md` | This file |
+| `deploy/systemd/ai-digest-run.sh` | `mode_friday`: list start moved above the alert line, failed start = `check_fail newsletter-start`; `step` newsletter branch stores `NEWSLETTER_OUTCOME`; `mode_newsletter` prints the outcome line or `result=none` (exit 1); `NEWSLETTER_OUTCOME_ERE` copy |
+| `deploy/engine-line-fixtures.ts` | `NEWSLETTER_OUTCOME_ERE` |
+| `deploy/systemd/ai-digest-run.test.ts` | rewritten list-start row (friday/tuesday), 4 outcome rows + equality row; two existing newsletter rows now feed a result line |
+| `src/core/run-notify-failure.ts` / `.test.ts` | `FRIDAY_SENTENCE["newsletter-start"]` (DESIGN-GAP), test rows (friday + tuesday) |
+| `plan.md` | rows 1.1–1.7 ticked with `6ee6507` |
 
 ## 3. Verification
 
-| Command | Result |
+| Check | Result |
 |---|---|
-| `git branch --show-current` | `feat/newsletter-delivery-audit-fixes` |
-| `ls -l` of 12 plan paths | all present |
-| Code greps (wrapper `mode_friday`, `mode_newsletter`, `step` capture `2>&1 \| tee`, `check_fail`; `ai-digest-newsletter.service` no `SuccessExitStatus`; `deliverEdition`; `DeliveryStore.begin`; `withNewsletterRead`/`OpenFailure.code`; `handleDoor`/`doorLog`; `PORTAL_ERROR_EREs`; `ad-ops-root` `cmd_runs`; `renderDigest` `section`; `FRIDAY_SENTENCE` key test; `notify-failure` Friday intro) | every plan claim confirmed; details in the review's „Verified claims” |
-| `grep -c '^- \[ \]' plan.md` | 29 (unchanged; Progress↔Success Criteria one-to-one) |
-| Unit / lint / typecheck / build / e2e | not run: docs-only step, no code changed (contract baseline on main: unit 250 files / 5013 tests, e2e 142) |
+| RED (first run, symbols existed as the fixture only) | `AssertionError: expected 'run: mode=newsletter app_tag=01234567…' to contain 'run: mode=newsletter skipped reason=n…'`; `expected '#!/usr/bin/env bash…' to contain 'NEWSLETTER_OUTCOME_ERE=\'^newsletter:…'`; `expected 246 to be less than 220` (start line vs alert line order) |
+| GREEN | targeted 610 passed; full Vitest 250 files / 5020 tests (baseline 5013, +7 tests, files +0), sandbox disabled |
+| Breaks (each red, restored) | B1 start block after alert: both order rows red (on `indexOf` order); B2 drop `check_fail newsletter-start`: reasons rows + FRIDAY_SENTENCE orphan-key test red; B3 `result=none` guard off: silent-run row red; B4 one char of the ERE copy: equality row red (and the outcome rows) — all red as claimed |
+| Meta-check | B1 goes red on the line order, not only on the exit (the exit-1 and `--reasons` assertions precede it in the same row but the order assertion is the one that failed: `246 < 220` is the pre-change order, and after the reorder B1 re-fails on it); B2 also red through the key test |
+| Lint, format:check | OK |
+| typecheck (`next typegen` + `tsc`) | OK |
+| build, smoke 3100 | OK (`portal-local: ok`) |
+| shellcheck (wrapper) | clean |
+| `install-ops.test.sh` | `ALL PASSED` |
+| E2E | skipped (`Full e2e in phase gate: no`) |
+| Note | inside the sandbox `scripts/deploy-workflow.test.ts` and the tsx entry test fail on mktemp/tsx; unrelated, green with the sandbox disabled |
 
 ## 4. Next command
 
-`/10x-tdd newsletter-delivery-audit-fixes phase 1`
+`/10x-tdd newsletter-delivery-audit-fixes phase 2`
 
 ## 5. Open
 
-- `[human]` rows (owner checklist): 1.8 accept the DESIGN-GAP sentence `src/core/run-notify-failure.ts`
-  `FRIDAY_SENTENCE["newsletter-start"]` and decision 1 `[human-review]` (the owner may also reword it given the generic
-  Friday intro, plan Known risks); 3.9 post-ship reinstall outside the Friday/Tuesday window; 3.10 first Friday/Tuesday
-  journal lines after the reinstall — all `blocks: none`.
-- `[human-review]`: plan decision 1 — a failed list start now raises the Friday/Tuesday exit and mails, reversing the
-  S-08 rule „the list outcome never touches the alert” (H-335 read as consent).
-- DESIGN-GAP: `FRIDAY_SENTENCE["newsletter-start"]` (text in plan Phase 1 § 3).
-- Follow-ups: `follow-ups/review-fixes.md` #1 OB-424 (deferred, `Trigger:` set); #2 closed list filled by phase 3.
-- Timing: Friday 2026-12-04 05:00–09:15 refuses deploy and reinstall; at 0 subscribers every wrapper × image mix is
-  harmless (plan rollout matrix).
+- `[human]` rows: 1.8 accept `FRIDAY_SENTENCE["newsletter-start"]` and decision 1 `[human-review]`; 3.9, 3.10 post-ship
+  reinstall checks — all `blocks: none`. 1.9 `[reviewer]` (CI at ship).
+- `[human-review]`: a failed list start now raises the Friday/Tuesday exit and mails (reverses the S-08 rule).
+- DESIGN-GAP: `FRIDAY_SENTENCE["newsletter-start"]` text.
+- Follow-ups: `follow-ups/review-fixes.md` #1 OB-424 deferred; #2 closed list filled by phase 3.
+- Timing: Friday 2026-12-04 05:00–09:15 refuses deploy and reinstall.
 - `Refs: #155` goes in the phase 2 commit body.
-- Known risks (plan): provider behaviour on one-click 503 unverified; an edition empty after the strip is still mailed
-  (`deliverEdition`, rare).
 
 ## 6. Autonomous decisions
 
-1. **Triage done in place** (skill asks; contract rule 1): every finding low-impact, fixed in `plan.md` (F1, F2, F3, F5)
-   or accepted as a Known risk (F4). Would change: a finding needing a product choice (none found).
-2. **No sub-agent for Step 3**: each risky claim was a single grep, checked inline. Would change: a claim spanning
-   files the greps could not settle.
-3. **F2 tie case = `"started"`**: the safe side (held, counted as uncertain, never re-mailed). Rejected: throwing (would
-   stop the run on a future state value). Would change: a later track adding a state that must be re-mailed.
-4. **F4 not fixed in code**: skipping an empty-after-strip edition is a product choice outside H-328. Would change: the
-   owner asking that subscribers never get an edition without items.
-5. **Row 1.4 text extended with the file name** before any implementation (no sha cites it yet). Would change: nothing.
+1. **Skill gates decided in place**: manual confirmation, how to proceed, commit message → proposed message, one commit, stop
+   after phase 1. Phase stays `Driver: tdd` (no implementation existed; no inline-scaffolding part).
+2. **Two existing newsletter-mode rows adapted** (`with portal.env…`, run-active marker): they ran the step with no output
+   and exit 0, which by the new OB-419 rule is `result=none`/exit 1; they now feed `skipped reason=no_subscribers`. Would
+   change: nothing.
+3. **`missing=` assertion narrowed** to the `run: mode=newsletter refused…` line, since the step's echoed output legitimately
+   contains it. Would change: nothing.
+4. **Fixture ERE added before the wrapper copy** so RED was an assertion failure, not a missing symbol.
