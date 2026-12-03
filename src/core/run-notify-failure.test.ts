@@ -541,10 +541,17 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     ["send-error", "send nie mógł zacząć wysyłki albo przerwał ją błędem"],
     ["edition-uncertain", "Wcześniejsze wydanie ma niepotwierdzoną wysyłkę"],
     ["edition-orphaned", "Tydzień jest oznaczony jako wysłany we wtorek"],
+    ["newsletter-start", "Jednostka wysyłki wydania do subskrybentów"],
   ])("%s adds its Friday sentence (DESIGN-GAP)", async (reason, sentence) => {
     const fake = await fakeServer();
     await notify(envFor(fake.port), FRIDAY, `run: mode=friday alert=yes reasons=${reason}\nrun: mode=friday exit=1`);
     expect(parse(fake.raws[0]!).text).toContain(sentence);
+  });
+
+  it("newsletter-start adds its sentence to a Tuesday alarm too", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), ["--unit", "ai-digest-tuesday.service", "--status", "1"], "run: mode=tuesday alert=yes reasons=newsletter-start\nrun: mode=tuesday exit=1");
+    expect(parse(fake.raws[0]!).text).toContain("ai-digest-newsletter.service");
   });
 
   it("edition-orphaned names the Tuesday send and the restore, and no longer claims a Tuesday file (plan review F1)", async () => {

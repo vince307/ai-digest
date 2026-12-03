@@ -27,7 +27,7 @@ const plus = (d: Date, ms: number) => new Date(d.getTime() + ms);
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
 
-export type NewsletterRead<T> = { ok: true; value: T } | { ok: false; state: "none" | "busy" | "unavailable" };
+export type NewsletterRead<T> = { ok: true; value: T } | { ok: false; state: "none" | "busy" | "unavailable"; code?: string };
 
 /** `<engine root>/data/newsletter.db`, or null when no root is configured. */
 export function newsletterDbPath(env: Env): string | null {
@@ -62,9 +62,9 @@ export function withNewsletterRead<T>(env: Env, fn: (db: Db) => T): NewsletterRe
   if (path === null) return { ok: false, state: "unavailable" };
   if (!existsSync(path)) return { ok: false, state: "none" };
   const handle = readOnlyHandle(path, newsletterMigrationsDir, { env });
-  if (!handle.ok) return { ok: false, state: handle.state };
+  if (!handle.ok) return { ok: false, state: handle.state, code: handle.code };
   const pass = withReadPass(handle, fn, { head: "newsletter_db=error" });
-  return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state };
+  return pass.ok ? { ok: true, value: pass.value } : { ok: false, state: pass.state, code: pass.code };
 }
 
 export type SignupResult =

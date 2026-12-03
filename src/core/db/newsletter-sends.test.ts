@@ -52,15 +52,15 @@ describe("subscriberKey", () => {
 });
 
 describe("begin", () => {
-  it("answers begun the first time and exists for any earlier state", () => {
+  it("answers begun the first time and the existing row's state afterwards", () => {
     const s = store();
     expect(s.begin(ED, K1, T0)).toBe("begun");
-    expect(s.begin(ED, K1, T0)).toBe("exists");
+    expect(s.begin(ED, K1, T0)).toBe("started");
     s.markSent(ED, K1, T0);
-    expect(s.begin(ED, K1, T0)).toBe("exists");
+    expect(s.begin(ED, K1, T0)).toBe("sent");
     expect(s.begin(ED, K2, T0)).toBe("begun");
     s.markRejected(ED, K2, 550, T0);
-    expect(s.begin(ED, K2, T0)).toBe("exists");
+    expect(s.begin(ED, K2, T0)).toBe("rejected");
     expect(state(ED, K1)).toBe("sent");
     expect(state(ED, K2)).toBe("rejected");
   });

@@ -320,8 +320,8 @@ describe("POST confirm and unsubscribe", () => {
       expect(r.headers.get("location")).toBe("/newsletter/unsubscribe?state=done");
     }
     expect(subscriberCounts(env, { now: () => new Date(clock) }).confirmed).toBe(0);
-    expect(logged).toContain("portal: newsletter_unsubscribe=ok");
-    expect(logged).toContain("portal: newsletter_unsubscribe=unknown");
+    expect(logged).toContain("portal: newsletter_unsubscribe=ok via=page");
+    expect(logged).toContain("portal: newsletter_unsubscribe=unknown via=page");
   });
 
   it("a store fault is the error state", async () => {
@@ -331,8 +331,8 @@ describe("POST confirm and unsubscribe", () => {
     expect(c.headers.get("location")).toBe("/newsletter/confirm?state=error");
     expect(u.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
     expect(logged).toContain("portal: newsletter_confirm=failed");
-    expect(logged).toContain("portal: newsletter_unsubscribe=busy");
-    expect(logged.some((l) => l === "portal: newsletter_unsubscribe=failed")).toBe(false);
+    expect(logged).toContain("portal: newsletter_unsubscribe=busy via=page");
+    expect(logged.some((l) => l.startsWith("portal: newsletter_unsubscribe=failed"))).toBe(false);
   });
 
   it("a real store fault on unsubscribe and confirm logs newsletter_db=error with the name and code, then =failed (OB-345)", async () => {
@@ -342,7 +342,7 @@ describe("POST confirm and unsubscribe", () => {
     expect(u.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
     expect(c.headers.get("location")).toBe("/newsletter/confirm?state=error");
     expect(logged.filter((l) => /^portal: newsletter_db=error \| Error$/.test(l))).toHaveLength(1); // the second identical line is the dedup's ` suppressed=` repeat, which the wrapper counts
-    expect(logged).toContain("portal: newsletter_unsubscribe=failed");
+    expect(logged).toContain("portal: newsletter_unsubscribe=failed via=page");
     expect(logged).toContain("portal: newsletter_confirm=failed");
   });
 
@@ -351,7 +351,7 @@ describe("POST confirm and unsubscribe", () => {
     const r = await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }), deps({ ops: { unsubscribeSubscription: (e, t, d) => unsubscribeSubscription(e, t, { ...d, openWriter: busy }) } }));
     expect(r.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
     expect(logged).toContain("portal: newsletter_db=busy");
-    expect(logged).toContain("portal: newsletter_unsubscribe=busy");
+    expect(logged).toContain("portal: newsletter_unsubscribe=busy via=page");
     expect(logged.some((l) => l.startsWith("portal: newsletter_db=error"))).toBe(false);
   });
 
@@ -360,10 +360,10 @@ describe("POST confirm and unsubscribe", () => {
     const noRoot = { unsubscribeSubscription: (_e: unknown, _t: unknown, d?: { onReason?: (r: "no_root") => void }) => (d?.onReason?.("no_root"), "failed" as const) };
     const u = await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }), deps({ ops: noRoot }));
     expect(u.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
-    expect(logged).toContain("portal: newsletter_unsubscribe=failed reason=no_root");
+    expect(logged).toContain("portal: newsletter_unsubscribe=failed reason=no_root via=page");
     const d = await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }), deps());
     expect(d.headers.get("location")).toBe("/newsletter/unsubscribe?state=done");
-    expect(logged).toContain("portal: newsletter_unsubscribe=unknown reason=no_store");
+    expect(logged).toContain("portal: newsletter_unsubscribe=unknown reason=no_store via=page");
     const c = await handleDoor("confirm", form("/api/newsletter/confirm", { token: "t" }), deps());
     expect(c.headers.get("location")).toBe("/newsletter/confirm?state=invalid");
     expect(logged).toContain("portal: newsletter_confirm=unknown reason=no_store");
@@ -499,7 +499,7 @@ describe("one-click unsubscribe (RFC 8058) and the GET redirect", () => {
     expect(await res.text()).toBe("");
     expect(res.headers.get("cache-control")).toMatch(/no-store/);
     expect(count()).toBe(0);
-    expect(logged.filter((l) => l === "portal: newsletter_unsubscribe=ok")).toHaveLength(1);
+    expect(logged.filter((l) => l === "portal: newsletter_unsubscribe=ok via=one_click")).toHaveLength(1);
   });
 
   it("multipart one-click behaves the same", async () => {
@@ -507,13 +507,13 @@ describe("one-click unsubscribe (RFC 8058) and the GET redirect", () => {
     const res = await handleDoor("unsubscribe", await multipart(token, { "List-Unsubscribe": "One-Click" }), deps());
     expect(res.status).toBe(200);
     expect(count()).toBe(0);
-    expect(logged).toContain("portal: newsletter_unsubscribe=ok");
+    expect(logged).toContain("portal: newsletter_unsubscribe=ok via=one_click");
   });
 
   it("an unknown token is 200 as well, journaled as =unknown", async () => {
     const res = await handleDoor("unsubscribe", oneClick("nope"), deps());
     expect(res.status).toBe(200);
-    expect(logged.some((l) => l.startsWith("portal: newsletter_unsubscribe=unknown"))).toBe(true);
+    expect(logged.some((l) => l.startsWith("portal: newsletter_unsubscribe=unknown") && l.endsWith(" via=one_click"))).toBe(true);
   });
 
   it("a body token with the one-click field but no query token keeps the form branch (303)", async () => {
@@ -577,3 +577,50 @@ describe("one-click unsubscribe (RFC 8058) and the GET redirect", () => {
     expect(logged).toEqual([]);
   });
 });
+
+describe("one-click answers and the via= word (OB-420)", () => {
+  const oneClick = (token: string) =>
+    new Request(`http://127.0.0.1:3100/api/newsletter/unsubscribe?token=${token}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "List-Unsubscribe=One-Click",
+    });
+  const opsFor = (result: "ok" | "unknown" | "expired" | "full" | "busy" | "failed", reason?: string) => ({
+    unsubscribeSubscription: (_e: unknown, _t: unknown, d?: { onReason?: (r: never) => void }) => (reason && d?.onReason?.(reason as never), result),
+  });
+
+  it.each(["busy", "failed"] as const)("one-click with the store %s is 503, no-store, and the journal says via=one_click", async (result) => {
+    const res = await handleDoor("unsubscribe", oneClick("t"), deps({ ops: opsFor(result) }));
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toMatch(/no-store/);
+    expect(logged).toContain(`portal: newsletter_unsubscribe=${result} via=one_click`);
+  });
+
+  it.each(["ok", "unknown", "expired", "full"] as const)("one-click with the result %s is 200 with via=one_click", async (result) => {
+    const res = await handleDoor("unsubscribe", oneClick("t"), deps({ ops: opsFor(result) }));
+    expect(res.status).toBe(200);
+    expect(logged).toContain(`portal: newsletter_unsubscribe=${result} via=one_click`);
+  });
+
+  it("the form branch stays 303 for busy and failed, with via=page", async () => {
+    const res = await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }), deps({ ops: opsFor("busy") }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/newsletter/unsubscribe?state=error");
+    expect(logged).toContain("portal: newsletter_unsubscribe=busy via=page");
+  });
+
+  it("a reason= stays before via=; confirm lines carry no via=", async () => {
+    await handleDoor("unsubscribe", oneClick("t"), deps({ ops: opsFor("failed", "no_root") }));
+    expect(logged).toContain("portal: newsletter_unsubscribe=failed reason=no_root via=one_click");
+    await handleDoor("confirm", form("/api/newsletter/confirm", { token: "t" }), deps({ ops: { confirmSubscription: () => "failed" as const } }));
+    expect(logged).toContain("portal: newsletter_confirm=failed");
+    expect(logged.some((l) => l.startsWith("portal: newsletter_confirm") && l.includes("via="))).toBe(false);
+  });
+
+  it("refusal lines carry no via=", async () => {
+    await handleDoor("unsubscribe", form("/api/newsletter/unsubscribe", { token: "t" }, { origin: "https://evil.invalid" }), deps());
+    expect(logged.some((l) => l.startsWith("portal: newsletter_unsubscribe=refused") && l.includes("via="))).toBe(false);
+    expect(logged.some((l) => l.startsWith("portal: newsletter_unsubscribe=refused reason=origin cause=mismatch"))).toBe(true);
+  });
+});
+

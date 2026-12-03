@@ -35,7 +35,8 @@ export function subscriberKey(unsubscribeToken: string): string {
 const RETAIN_MS = 35 * 86_400_000;
 
 export interface DeliveryStore {
-  begin(edition: string, key: string, now: Date): "begun" | "exists";
+  /** `begun` for a new pair, else the existing row's state; anything that is not `sent` or `rejected` answers `started` (the safe side). */
+  begin(edition: string, key: string, now: Date): "begun" | "sent" | "rejected" | "started";
   markSent(edition: string, key: string, now: Date): void;
   markRejected(edition: string, key: string, smtp: number | null, now: Date): void;
   forget(edition: string, key: string): void;
@@ -50,7 +51,9 @@ export function createDeliveryStore(db: Db): DeliveryStore {
       const r = db
         .prepare("INSERT INTO deliveries (edition, subscriber_key, state, started_at) VALUES (?, ?, 'started', ?) ON CONFLICT DO NOTHING")
         .run(edition, key, iso(now));
-      return r.changes > 0 ? "begun" : "exists";
+      if (r.changes > 0) return "begun";
+      const row = db.prepare("SELECT state FROM deliveries WHERE edition = ? AND subscriber_key = ?").get(edition, key) as { state: string } | undefined;
+      return row?.state === "sent" || row?.state === "rejected" ? row.state : "started";
     },
     markSent(edition, key, now) {
       db.prepare("UPDATE deliveries SET state = 'sent', ended_at = ? WHERE edition = ? AND subscriber_key = ?").run(iso(now), edition, key);

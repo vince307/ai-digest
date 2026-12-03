@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { composeDigestMail } from "./compose";
+import { NO_TRANSCRIPT_TITLE, SOURCES_FAILING_TITLE } from "../digest/render";
 import { composeListMail } from "./list-mail";
 
 const MD = "# AI Digest W49\n\n3 nowych · 2 warto obejrzeć · 1 pomiń\n\n### Film\n\nTreść.\n";
@@ -25,5 +26,63 @@ describe("composeListMail", () => {
       "List-Unsubscribe": `<${URL}/api/newsletter/unsubscribe?token=${encodeURIComponent(TOKEN)}>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     });
+  });
+});
+
+describe("composeListMail owner-only sections", () => {
+  const SUMMARY = "# AI Digest W49\n\n3 nowych · 2 warto obejrzeć · 1 pomiń";
+  const WATCH = "## 🎯 Warto obejrzeć\n\n### Film\n\nTreść filmu.";
+  const SKIP = "## ⏭ Pomiń\n\n- [Stary](https://y.test/s) — Kanał · nuda";
+  const NOTR = `## ${NO_TRANSCRIPT_TITLE}\n\n- [Bez napisów](https://y.test/n)`;
+  const SRC = `## ${SOURCES_FAILING_TITLE}\n\n- Blog (blog) — błąd pobierania od 1 grudnia`;
+  const md = (...blocks: string[]) => `${[SUMMARY, ...blocks].join("\n\n")}\n`;
+  const mail = (markdown: string) => composeListMail({ week: "2026-W49", slot: 5, markdown, publicUrl: URL, unsubscribeToken: TOKEN });
+  const owner = (markdown: string) => composeDigestMail({ week: "2026-W49", slot: 5, markdown });
+
+  it("drops both sections with their item lines and keeps the rest and the subject", () => {
+    const m = mail(md(WATCH, SKIP, NOTR, SRC));
+    expect(m.text).not.toContain(NO_TRANSCRIPT_TITLE);
+    expect(m.text).not.toContain(SOURCES_FAILING_TITLE);
+    expect(m.text).not.toContain("Bez napisów");
+    expect(m.text).not.toContain("błąd pobierania");
+    expect(m.html).not.toContain("Bez napisów");
+    expect(m.html).not.toContain("Źródła z błędami");
+    expect(m.text).toContain("3 nowych · 2 warto obejrzeć · 1 pomiń");
+    expect(m.text).toContain("Treść filmu.");
+    expect(m.text).toContain("Stary");
+    expect(m.subject).toBe(owner(md(WATCH, SKIP, NOTR, SRC)).subject);
+  });
+
+  it("cuts only the section that is present", () => {
+    const a = mail(md(WATCH, NOTR));
+    expect(a.text).not.toContain("Bez napisów");
+    expect(a.text).toContain("Treść filmu.");
+    const b = mail(md(WATCH, SRC));
+    expect(b.text).not.toContain("błąd pobierania");
+    expect(b.text).toContain("Treść filmu.");
+  });
+
+  it("cuts a middle section up to the next heading only", () => {
+    const m = mail(md(WATCH, NOTR, SKIP, SRC));
+    expect(m.text).not.toContain("Bez napisów");
+    expect(m.text).toContain("Stary");
+    expect(m.text).not.toContain("błąd pobierania");
+  });
+
+  it("leaves a digest with neither section byte-identical to the owner text before the footer", () => {
+    const markdown = md(WATCH, SKIP);
+    const o = owner(markdown);
+    const m = mail(markdown);
+    expect(m.text.startsWith(o.text)).toBe(true);
+    expect(m.text.slice(o.text.length)).toMatch(/^\s*Dostajesz ten mail/);
+  });
+
+  it("keeps the separator a single blank line and one trailing newline at the cut", () => {
+    const m = mail(md(WATCH, NOTR, SKIP, SRC));
+    const base = owner(md(WATCH, SKIP)).text;
+    expect(m.text.slice(0, base.length)).not.toMatch(/\n\n\n/);
+    expect(base.endsWith("\n")).toBe(true);
+    expect(base.endsWith("\n\n")).toBe(false);
+    expect(owner(md(WATCH, SKIP)).text).toBe(m.text.slice(0, owner(md(WATCH, SKIP)).text.length));
   });
 });

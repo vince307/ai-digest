@@ -145,8 +145,9 @@ export async function handleSubscribe(request: Request, deps: DoorDeps = {}): Pr
 
 type Kind = "confirm" | "unsubscribe";
 
-function doorLog(kind: Kind, word: string, reason?: string) {
-  portalLog(`newsletter_${kind}=${word}`, { ...(reason ? { detail: `reason=${reason}` } : {}), dedup: false });
+function doorLog(kind: Kind, word: string, reason?: string, via?: "one_click" | "page") {
+  const detail = [...(reason ? [`reason=${reason}`] : []), ...(via ? [`via=${via}`] : [])].join(" ");
+  portalLog(`newsletter_${kind}=${word}`, { ...(detail ? { detail } : {}), dedup: false });
 }
 
 const STATE: Record<Kind, Record<TokenResult, string>> = {
@@ -210,8 +211,9 @@ export async function handleDoor(kind: Kind, request: Request, deps: DoorDeps = 
     doorLog(kind, "refused", "window");
     return answer(429);
   }
-  doorLog(kind, result, reason);
-  if (oneClick) return answer(200);
+  doorLog(kind, result, reason, kind === "unsubscribe" ? (oneClick ? "one_click" : "page") : undefined);
+  // A one-click that hit a busy or failed store is retryable by the provider only on a 5xx; every other result is final (OB-420).
+  if (oneClick) return result === "busy" || result === "failed" ? answer(503) : answer(200);
   return page(STATE[kind][result]);
 }
 

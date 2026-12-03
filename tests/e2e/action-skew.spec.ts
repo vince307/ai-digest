@@ -32,6 +32,11 @@ test("portal-client-errors: a skewed prompt save keeps the draft, asks for a ref
   const card = page.getByRole("region", { name: "Prompt streszczania filmów" });
   const editor = card.getByLabel("Treść promptu");
   const draft = `Szkic promptu ${Date.now()}`;
+  // Wait for hydration first: a fill before it is merged with React's initial value (#155). The marker is client-only.
+  await expect(async () => {
+    await editor.fill("x");
+    await expect(card).toContainText("niezapisane zmiany", { timeout: 1000 });
+  }).toPass();
   await editor.fill(draft);
   const save = card.getByRole("button", { name: "Zapisz prompt" });
   await expect(save).toBeEnabled();

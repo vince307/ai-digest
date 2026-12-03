@@ -26,6 +26,7 @@ const STATE_WORDS: Record<string, string> = {
 /** Words built from a template: the source file that builds them, its text, the failure line, and whether `fault` counts it. */
 const TEMPLATES: { file: string; needle: string; line: string; counted: boolean; why?: string }[] = [
   { file: "core/newsletter/door.ts", needle: "newsletter_${kind}=${word}", line: "portal: newsletter_confirm=failed", counted: true },
+  { file: "core/newsletter/door.ts", needle: "newsletter_${kind}=${word}", line: "portal: newsletter_unsubscribe=failed reason=no_root via=one_click", counted: true },
   { file: "core/newsletter/door.ts", needle: "newsletter_signup=${word}", line: "portal: newsletter_signup=failed reason=store", counted: true },
   { file: "core/tester/door.ts", needle: "tester_request=${word}", line: "portal: tester_request=failed smtp=550 stage=rcpt", counted: true },
   { file: "core/tester/door.ts", needle: "tester_request=${word}", line: "portal: tester_request=uncertain stage=conn", counted: true },

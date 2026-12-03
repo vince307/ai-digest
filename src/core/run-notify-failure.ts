@@ -107,6 +107,9 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: rewritten by plan review F1 of audit-s09-fixes (replaces the text accepted in H-280…H-292; the owner accepts it in a [human] row).
   "edition-orphaned":
     "Tydzień jest oznaczony jako wysłany we wtorek (albo ma plik wtorkowego wydania), ale w root/data/editions.db nie ma jego wierszy (`by=week orphaned=`): magazyn wydań zniknął, np. po odtworzeniu kopii, i wydanie piątkowe nie zostanie zbudowane — sprawdź skrzynkę i runbook § 7.",
+  // DESIGN-GAP: sentence proposed by the plan (owner accepts it in a [human] row).
+  "newsletter-start":
+    "Jednostka wysyłki wydania do subskrybentów (`ai-digest-newsletter.service`) nie wystartowała (`newsletter=start_failed`), więc subskrybenci nie dostali wydania; uruchom `systemctl start ai-digest-newsletter.service` w ciągu 36 h od wysyłki (runbook § 15).",
 };
 /** The wrapper's fourteen-field daily line; the clauses below read it, never the journal tail (which may be cut). */
 const PORTAL_ERRORS_LINE_RE = /^run: mode=daily portal_errors=[0-9]/;

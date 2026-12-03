@@ -202,3 +202,14 @@ describe("composeDigestMail footer option", () => {
     expect(r.html.indexOf("STOPKA-HTML")).toBeLessThan(r.html.indexOf("</div>\n</body>"));
   });
 });
+
+describe("composeDigestMail owner mail", () => {
+  it("keeps the two owner-only sections, byte-identical to the output taken before the list strip existed", () => {
+    const md =
+      "# AI Digest W49\n\n3 nowych · 2 warto obejrzeć · 1 pomiń\n\n## 🎯 Warto obejrzeć\n\n### Film\n\nTreść.\n\n## ⚠️ Bez transkryptu\n\n- [Bez napisów](https://y.test/n)\n\n## ⚠️ Źródła z błędami\n\n- Blog (blog) — błąd pobierania od 1 grudnia\n";
+    const r = composeDigestMail({ week: "2026-W49", slot: 5, markdown: md });
+    expect(r.text).toContain("## ⚠️ Bez transkryptu");
+    expect(r.text).toContain("## ⚠️ Źródła z błędami");
+    expect(createHash("sha256").update(JSON.stringify(r)).digest("hex")).toBe("188ea01af064c176e77aeb3844b7596ffd5abb1b2e45758beaa75cd46c6ab28a");
+  });
+});

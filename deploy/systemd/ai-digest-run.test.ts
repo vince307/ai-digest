@@ -60,6 +60,7 @@ import {
   FRIDAY_OUTCOME_EREs,
   FRIDAY_OUTCOME_LINES,
   NEWSLETTER_SEND_ERE,
+  NEWSLETTER_OUTCOME_ERE,
   NEWSLETTER_USAGE_PREDATES,
 } from "../engine-line-fixtures";
 import { NO_CHAT, NO_M3, NO_STORES, READINESS_FIXTURES } from "../readiness-fixtures";
@@ -443,7 +444,7 @@ describe("ai-digest-run newsletter (the list unit's run) and the Friday/Tuesday 
 
   it("with portal.env: one container with the portal env file and never secrets.env, lock 600, 1200 s, no run record", () => {
     portalEnv();
-    const r = wrap(["newsletter"]);
+    const r = wrap(["newsletter"], { STUB_OUT_newsletter: "newsletter: send skipped reason=no_subscribers\n" });
     expect(r.code).toBe(0);
     expect(r.steps).toEqual(["newsletter"]);
     expect(r.runs.find((l) => l.includes("--name ai-digest-run-newsletter-send "))).toMatch(new RegExp(`${IMAGE}:${SHA} newsletter send$`));
@@ -477,6 +478,60 @@ describe("ai-digest-run newsletter (the list unit's run) and the Friday/Tuesday 
     expect(stopped.out).toContain("run: mode=newsletter edition=2026-W49-5 sent=2 rejected=0 uncertain=0 left=0 stopped=conn\n");
   });
 
+  it("a skipped line reaches the run line (OB-423); exit stays 0", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], { STUB_OUT_newsletter: "newsletter: send skipped reason=no_subscribers\n" });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=newsletter skipped reason=no_subscribers\n");
+    expect(r.out).not.toContain("result=none");
+  });
+
+  it("a refused line reaches the run line as its reason word only, exit 2", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], {
+      STUB_OUT_newsletter: "newsletter: send refused reason=config missing=PORTAL_PUBLIC_URL\n",
+      STUB_EXIT_newsletter: "2",
+    });
+    expect(r.code).toBe(2);
+    expect(r.out).toContain("run: mode=newsletter refused reason=config\n");
+    expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=newsletter refused"))).toEqual(["run: mode=newsletter refused reason=config"]);
+  });
+
+  it("a counts line prints the counts run line and no outcome line", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], { STUB_OUT_newsletter: `${COUNTS}\n` });
+    expect(r.out).toContain("run: mode=newsletter edition=2026-W49-5 sent=2");
+    expect(r.out).not.toMatch(/run: mode=newsletter (skipped|refused) /);
+  });
+
+  it("exit 0 with no result line at all is result=none, exit 1 (OB-419); exit 1 with no line is exit 1 without it", () => {
+    portalEnv();
+    const a = wrap(["newsletter"], { STUB_OUT_newsletter: "noise\n" });
+    expect(a.out).toContain("run: mode=newsletter result=none\n");
+    expect(a.code).toBe(1);
+    const b = wrap(["newsletter"], { STUB_OUT_newsletter: "noise\n", STUB_EXIT_newsletter: "1" });
+    expect(b.code).toBe(1);
+    expect(b.out).not.toContain("result=none");
+  });
+
+  it("the wrapper's copy of the outcome pattern equals the fixture; the real engine lines match it, counts do not", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    expect(sh).toContain(`NEWSLETTER_OUTCOME_ERE='${NEWSLETTER_OUTCOME_ERE}'`);
+    const re = new RegExp(NEWSLETTER_OUTCOME_ERE);
+    for (const l of [
+      "newsletter: send skipped reason=no_edition",
+      "newsletter: send skipped reason=stale edition=2026-W49-5",
+      "newsletter: send skipped reason=no_store",
+      "newsletter: send skipped reason=no_subscribers",
+      "newsletter: send refused reason=config missing=SMTP_HOST,MAIL_FROM",
+      "newsletter: send refused reason=compose edition=2026-W49-5",
+      "newsletter: send refused reason=no_file edition=2026-W49-5",
+    ])
+      expect(re.test(l), l).toBe(true);
+    expect(re.test(COUNTS)).toBe(false);
+    expect(re.test("newsletter: send held edition=2026-W49-5 pending=1")).toBe(false);
+  });
+
   it("the wrapper's copies of the usage text and the counts pattern equal the fixtures", () => {
     const sh = readFileSync(WRAPPER, "utf8");
     expect(sh).toContain(`NEWSLETTER_USAGE_PREDATES='${NEWSLETTER_USAGE_PREDATES}'`);
@@ -488,21 +543,22 @@ describe("ai-digest-run newsletter (the list unit's run) and the Friday/Tuesday 
     expect(wrap(["newsletter", "x"]).code).toBe(2);
   });
 
-  it.each(["friday", "tuesday"])("%s: starts the list unit after the alert line when send ran; exit and alert line as without it", (mode) => {
+  it.each(["friday", "tuesday"])("%s: the list start precedes the alert line; a failed start is the reason newsletter-start (OB-419)", (mode) => {
     const day = mode === "friday" ? "5" : "2";
     const r = wrap([mode], { STUB_WEEKDAY: day });
     expect(r.code).toBe(0);
     expect(r.log).toContain(START);
     expect(r.out).toContain(`run: mode=${mode} newsletter=started`);
-    expect(r.out.indexOf(`run: mode=${mode} alert=no`)).toBeLessThan(r.out.indexOf(`run: mode=${mode} newsletter=started`));
-    // the start itself failing changes neither the exit nor the alert line
+    expect(r.out.indexOf(`run: mode=${mode} newsletter=started`)).toBeLessThan(r.out.indexOf(`run: mode=${mode} alert=no`));
+    expect(r.out).toContain(`run: mode=${mode} exit=0`);
     const f = wrap([mode], { STUB_WEEKDAY: day, STUB_START_FAIL: "1" });
+    expect(f.code).toBe(1);
     expect(f.out).toContain(`run: mode=${mode} newsletter=start_failed`);
-    expect(f.code).toBe(r.code);
-    const strip = (o: string) => o.split("\n").filter((l) => !l.includes(" newsletter=")).join("\n").replace(/ seconds=\d+/g, "");
-    expect(strip(f.out)).toBe(strip(r.out));
-    expect(f.out).toContain(`run: mode=${mode} alert=no`);
-    expect(f.out).toContain(`run: mode=${mode} exit=0`);
+    expect(f.out.indexOf(`run: mode=${mode} newsletter=start_failed`)).toBeLessThan(
+      f.out.indexOf(`run: mode=${mode} alert=yes reasons=newsletter-start`),
+    );
+    expect(f.out).toContain(`run: mode=${mode} exit=1`);
+    expect(f.record).toContain("--reasons newsletter-start");
   });
 
   it("friday: a send that failed (exit 2) still starts the list unit; a build exit 2 skips send and the start", () => {
@@ -512,6 +568,7 @@ describe("ai-digest-run newsletter (the list unit's run) and the Friday/Tuesday 
     expect(b.steps).toEqual(["build-digest"]);
     expect(b.log).not.toContain(START);
     expect(b.out).not.toContain(" newsletter=");
+    expect(b.out).not.toContain("newsletter-start");
   });
 
   it("the check and the daily run never start the list unit", () => {
@@ -527,7 +584,10 @@ describe("ai-digest-run newsletter (the list unit's run) and the Friday/Tuesday 
 
   it("the run-active marker of a list run says mode=newsletter", () => {
     portalEnv();
-    const r = wrap(["newsletter"], { STUB_MARKER_SRC: join(appDir, "root", "data", "run-active") });
+    const r = wrap(["newsletter"], {
+      STUB_MARKER_SRC: join(appDir, "root", "data", "run-active"),
+      STUB_OUT_newsletter: "newsletter: send skipped reason=no_subscribers\n",
+    });
     expect(r.code).toBe(0);
     expect(readFileSync(join(dir, "marker-seen"), "utf8")).toBe("mode=newsletter started=1700000000\n");
   });
