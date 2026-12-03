@@ -1,27 +1,29 @@
 # Handoff — `newsletter-delivery-audit-fixes` (slice fix:newsletter-delivery-audit-fixes)
 
-Written by the `/10x-research` step. Research is complete: every open question of the `/10x-new` handoff is answered
-with evidence, #155 is in (reproduced 2/8, fixed 16/16 with a test-only hydration wait), and four phases are proposed.
-The next agent must not change the field sequence of the `newsletter: send edition=…` counts line: the old wrapper's
-anchored `NEWSLETTER_SEND_ERE` would stop matching; the `held` split goes on a separate line.
+Written by the `/10x-plan` step. The plan has three `tdd` phases (wrapper; delivery + door + #155 wait; list mail strip +
+docs + seam sweep), 29 unchecked Progress rows, no migration. The next agent must not let any phase change the field
+sequence of the `newsletter: send edition=…` counts line: the old wrapper's anchored `NEWSLETTER_SEND_ERE` would stop
+matching; the `held` split goes on its own line.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/newsletter-delivery-audit-fixes`, cut from `main` at `efd5874` |
-| Commits | 2 on top of `efd5874`: change identity, `docs(newsletter-delivery-audit-fixes): research` |
+| Commits | 3 on top of `efd5874`: change identity, research, `docs(newsletter-delivery-audit-fixes): plan` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
-| `## Progress` rows remaining | n/a (no `plan.md` yet) |
-| Working tree | clean after the commit (the temporary spec edit was reverted with `git checkout` before writing) |
+| `change.md` status | `planned` (`metadata-guard.mjs mark-planned`) |
+| `## Progress` rows remaining | 29 (`grep -c '^- \[ \]' plan.md`) |
+| Working tree | clean after the commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `context/changes/newsletter-delivery-audit-fixes/research.md` | Research: OB-419 (no check question needed), reorder and key test, OB-420/421/422/423/425 shapes, H-328 strip point, #155 reproduction and fix, rollout matrix for Friday 2026-12-04, four proposed phases |
-| `context/changes/newsletter-delivery-audit-fixes/change.md` | Frontmatter only: `status: new → preparing`, `updated` |
+| `context/changes/newsletter-delivery-audit-fixes/plan.md` | Plan: 3 phases with Driver lines, rollout matrix, 11 autonomous decisions, `## Progress` (29 rows) |
+| `context/changes/newsletter-delivery-audit-fixes/plan-brief.md` | Two-page brief |
+| `context/changes/newsletter-delivery-audit-fixes/follow-ups/review-fixes.md` | #1 OB-424 deferred with `Trigger:`; #2 the follow-ups this change closes |
+| `context/changes/newsletter-delivery-audit-fixes/change.md` | Frontmatter `status: preparing → planned` |
 | `context/changes/newsletter-delivery-audit-fixes/handoff.md` | This file |
 
 ## 3. Verification
@@ -29,57 +31,43 @@ anchored `NEWSLETTER_SEND_ERE` would stop matching; the `held` split goes on a s
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/newsletter-delivery-audit-fixes` |
-| `CI=true pnpm exec playwright test tests/e2e/action-skew.spec.ts --repeat-each=8 --retries=0` (unchanged spec, sandbox disabled) | 26 passed, **2 failed** — both „a skewed prompt save keeps the draft…”, `toHaveValue(draft)` received draft + default prompt (deliberate observation of the flaky, #155) |
-| same spec `:27` with a temporary hydration wait (`toPass` over a probe fill until „niezapisane zmiany”), `--repeat-each=16` | 20 passed (16 + setup projects), 0 failed; edit reverted with `git checkout -- tests/e2e/action-skew.spec.ts`, `git status` clean |
-| Ports 3102/3103 after the runs | free (`lsof -ti` empty) |
-| Unit / lint / typecheck / build | not run: docs-only step, no code changed (baseline on main per contract: unit 250 files / 5013 tests, e2e 142) |
-
-Meta-check of the #155 evidence: the red run proves the failure mode (fill before hydration overwritten/merged by
-React's initial value); the green run proves the wait, but 16 repeats is a sample, not a proof — impl-review's `CI=true`
-full suite and ci-local stay the gate (lessons.md: a retry-only pass is accepted only for a known flaky with an issue).
+| `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 gate\|ops-check\|e2e\|image` | `Test Files  250 passed (250)`, `ALL PASSED`, `142 passed (3.0m)`, `PASS: newsletter-sends track in the image` — the lines cited by the `(CI at ship)` rows |
+| Code anchors re-read in this step | `mode_friday` start block after the alert echo, `mode_newsletter`, `step` newsletter branch, `NEWSLETTER_SEND_ERE`; `deliverEdition` (`Error("read")`, empty `forget` catch, `held++`); `begin` → `"begun" \| "exists"`; `withNewsletterRead` drops `code`; `handleDoor` `answer(200)` for one-click; `render.ts` `section` = `## <title>`; `FRIDAY_SENTENCE` key test name — all as research says |
+| Plan mechanics | each phase body opens with `Driver:`, `Driver why:`, `Full e2e in phase gate:`; Success Criteria ↔ Progress one-to-one (9 + 10 + 10 = 29) |
+| `grep -c newsletter-delivery-audit-fixes context/foundation/roadmap.md` | 0 — no roadmap edit (non-roadmap fix) |
+| Unit / lint / typecheck / build / e2e | not run: docs-only step, no code changed (baseline on main per contract: unit 250 files / 5013 tests, e2e 142) |
 
 ## 4. Next command
 
-`/10x-plan newsletter-delivery-audit-fixes`
+`/10x-plan-review newsletter-delivery-audit-fixes`
 
 ## 5. Open
 
-- Proposed phases (research § Proposed phases): 1 wrapper alarm + run-line words (OB-419, OB-423; tdd; no UI/route);
-  2 delivery state words (OB-421, OB-422, OB-425; tdd; no migration); 3 one-click 503 + `via=` (OB-420; tdd; route
-  behaviour, full e2e yes); 4 list mail strip (H-328; tdd) + `action-skew.spec.ts` hydration wait (#155, test-only; full
-  e2e yes). Phases 2 and 3 may merge.
-- DESIGN-GAP copy for a `[human]` row: `src/core/run-notify-failure.ts` `FRIDAY_SENTENCE["newsletter-start"]` (proposal
-  text in research.md § OB-419). Optional, recommended none: a clause in `INTRO["ai-digest-newsletter.service"]` for the
-  `result=none` guard; a one-click mention in `DOOR_FAILED_CLAUSE`.
-- `[human-review]` carried: the S-08 decision „list outcome never touches the Friday alert” is reversed by OB-419 (H-335
-  read as consent; PRD v4 FR-025 allows an extra alarm, it forbids only blocking the owner's mail or alarms).
-- Friday 2026-12-04: reinstall and deploy refuse Friday 05:00–09:15 and 15 min before 03:30/05:00/09:15; this chain will
-  most likely ship after 09:15 Friday. At 0 confirmed subscribers every wrapper × image combination prints
-  `skipped reason=no_subscribers`, exit 0 — harmless; no rollout ordering needed if the counts-line rule holds.
-- Deferred: OB-424 → this change's `follow-ups/review-fixes.md` with `Trigger:` the first `rejected=` above 0 in a
-  `run: mode=newsletter` line, or the owner's answer (the plan writes it).
-- Follow-up `2026-11-30-tester-request-form` #2 fires on the `door.ts` edit and is already met (`door.ts` imports
-  `JSON_TYPE`, `accepted`, `answer` from `src/core/portal/public-form.ts`); the plan closes it with that evidence.
-- `Refs: #155` belongs in the commit body of the phase that edits `tests/e2e/action-skew.spec.ts`.
-- Gap (not blocking): the provider behaviour on a one-click `503` (Gmail/Outlook) was not checked; RFC 8058 does not
-  forbid it.
+- `[human]` rows (owner checklist): 1.8 accept the DESIGN-GAP sentence `src/core/run-notify-failure.ts`
+  `FRIDAY_SENTENCE["newsletter-start"]` and decision 1 `[human-review]`; 3.9 post-ship reinstall outside the
+  Friday/Tuesday window; 3.10 first Friday/Tuesday journal lines after the reinstall — all `blocks: none`.
+- `[human-review]`: plan decision 1 — a failed list start now raises the Friday/Tuesday exit and mails, reversing the
+  S-08 rule „the list outcome never touches the alert” (H-335 read as consent).
+- DESIGN-GAP: `FRIDAY_SENTENCE["newsletter-start"]` (text in plan Phase 1 § 3). No other new copy (decision 6).
+- Follow-ups: `follow-ups/review-fixes.md` #1 OB-424 (Trigger: first `rejected=` above 0 in a `run: mode=newsletter`
+  line, or the owner's answer); #2 lists `2026-12-02-newsletter-delivery` #3/#5 and `2026-11-30-tester-request-form` #2
+  as closed by this change (phase 3 fills the shas).
+- Timing: Friday 2026-12-04 05:00–09:15 refuses deploy and reinstall; at 0 subscribers every wrapper × image mix is
+  harmless (plan rollout matrix).
+- `Refs: #155` goes in the phase 2 commit body (the `action-skew.spec.ts` edit).
+- Gap (not blocking): provider behaviour on a one-click 503 is unverified (plan Known risks).
 
 ## 6. Autonomous decisions
 
-1. **#155 in scope, test-only.** Chosen: a deterministic hydration wait (probe fill + client-only „niezapisane zmiany”,
-   the idiom of `tests/e2e/signal-portal-settings.spec.ts`), no product change in `prompt-editor.tsx`. Rejected: leaving
-   it under #155 (the cause is simple and reproduced) and a `waitForTimeout`/retry bump. Would change: the flaky
-   recurring in impl-review's `CI=true` run with the wait in place.
-2. **OB-419 needs no check question.** The unit has no `Condition*=` and only weak `Wants=`; after a 0-return
-   `start --no-block` every failure reaches `OnFailure=`. Would change: a future `Condition*=`/`Requires=` on the unit,
-   or live evidence of a queued job vanishing silently.
-3. **Counts line stays byte-compatible; `held` split on its own line** (`newsletter: send held edition= sent= rejected=
-   started=`). Rejected: extending the counts line (breaks the old wrapper's anchored ERE and the rollback matrix).
-   Would change: the owner accepting a lost run line during a mixed wrapper/image window.
-4. **`via=` only on the unsubscribe result line, after `reason=`.** Keeps `originMismatch`, `doorFailed` and `fault` EREs
-   matching unchanged. Would change: a reader that needs `via=` on refusals.
-5. **H-328 strip in `composeListMail`, titles exported from `render.ts`.** Rejected: a render option (the list reads the
-   stored file, not the database; a second file would be new state). Would change: the owner wanting a different list
-   body (then a render-time variant).
-6. **Four phases, not 5–6.** The fix is small; padding would make thin phases. Would change: the plan finding the
-   wrapper phase too large for one gate (then split OB-423 out).
+1. **Skill interview decided in place**: complexity LOW–MEDIUM, zero questions (H-328/H-334/H-335, change.md and research
+   settle every choice); phase structure approved by the agent. Would change: plan-review finding an unsettled product
+   choice.
+2. **Three phases, not four**: research's phases 2 (delivery) and 3 (door) merged; the #155 wait moved into that phase
+   because it runs the full E2E, so the gate does not meet the known flaky. Rejected: a separate `e2e` phase (no new
+   browser risk; a busy store cannot be produced from the browser). Would change: a phase gate too large for one agent.
+3. **`result=none` only when the step exited 0** (plan decision 3). Would change: a reader needing the word on failed runs.
+4. **No new copy beyond `FRIDAY_SENTENCE["newsletter-start"]`** (research recommendation). Would change: the owner asking
+   for an INTRO clause or a door clause.
+5. **OB-424 deferred** with a `Trigger:` (change.md decision 3). Would change: the owner asking for automatic removal now.
+6. **`[human-review]` carried**: the reversal of the S-08 alert rule (plan decision 1, row 1.8). Would change: the owner
+   rejecting the alarm (fallback: a 09:15 check question).
