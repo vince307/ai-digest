@@ -607,7 +607,7 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Manual
 
-- [ ] 1.5 [reviewer] (CI at ship) ci-local image: the new track is in the image — regex `^PASS: newsletter-sends track in the image$`; the sibling line `PASS: editions track in the image` was seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b image`
+- [x] 1.5 [reviewer] (CI at ship) ci-local image: the new track is in the image — regex `^PASS: newsletter-sends track in the image$`; the sibling line `PASS: editions track in the image` was seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b image` — CI: line `PASS: newsletter-sends track in the image` in `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 image` — CI ci-local@38dac1b
 
 ### Phase 2: List send command `newsletter send`
 
@@ -654,8 +654,8 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 - [ ] 4.8 [human] Before the first real list send (a confirmed subscriber exists): the owner creates `/opt/ai-digest/backup-people` after copying the pull script (runbook § 17, ledger H-221) or accepts the send without it — blocks: none
 - [ ] 4.9 [human] Post-ship: after the first Friday or Tuesday run with a confirmed subscriber, `ssh ad-ops runs` shows `run: mode=<friday|tuesday> newsletter=started` and a `run: mode=newsletter` tail with a `run: mode=newsletter edition=… sent=…` count line and no address; the mail arrives with the footer, and both the footer link and the provider's „Anuluj subskrypcję” remove the address — blocks: none
 - [x] 4.10 [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the command, the six pairs and the fifteen units — impl-review: two stale „five pairs” comments fixed (src/proxy.ts, newsletter-door spec header); README and AGENTS.md match
-- [ ] 4.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b ops-check`
-- [ ] 4.12 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b gate`, expected baseline + the new files of this change
+- [x] 4.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b ops-check` — CI: line `ALL PASSED` in `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 ops-check` — CI ci-local@38dac1b
+- [x] 4.12 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b gate`, expected baseline + the new files of this change — CI: line `Test Files  250 passed (250)` (baseline 246 + 4) in `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 gate` — CI ci-local@38dac1b
 
 ### Phase 5: E2E — a subscriber gets the list mail and leaves by one click
 
@@ -668,4 +668,4 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 #### Manual
 
 - [x] 5.4 [reviewer] The spec writes nothing under `data/`, the scratch root lives under `$AI_DIGEST_E2E_DIR`, no address but sink-only ones appears, and no other spec's state (editions, digests) changes — impl-review: scratch root `$AI_DIGEST_E2E_DIR/list-send-root` (guard in `scratchRoot`), only example.org/e2e.invalid sink addresses, the portal root read by `VACUUM INTO` only, the sign-up row removed by the one-click POST
-- [ ] 5.5 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (3.7m)` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b e2e`, expected 140 + this change's E2E delta, no flaky (lesson)
+- [x] 5.5 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (3.7m)` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b e2e`, expected 140 + this change's E2E delta, no flaky (lesson) — CI: line `142 passed (3.0m)` (140 + 2, no flaky, no retry) in `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 e2e` — CI ci-local@38dac1b
