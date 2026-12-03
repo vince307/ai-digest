@@ -635,7 +635,7 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Manual
 
-- [ ] 3.6 [reviewer] `tests/e2e/newsletter-door.anon.spec.ts` keeps every other 401 row and the 303/403 rows of the form POST unchanged; the only edits are the GET row and its replacement
+- [x] 3.6 [reviewer] `tests/e2e/newsletter-door.anon.spec.ts` keeps every other 401 row and the 303/403 rows of the form POST unchanged; the only edits are the GET row and its replacement — impl-review: only the GET row became PUT and one GET 303 test was added; every other row unchanged (git diff main...HEAD)
 
 ### Phase 4: List unit, Friday trigger, ops lists, failure mail, docs and seam sweep
 
@@ -653,7 +653,7 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 - [ ] 4.7 [human] Owner accepts the DESIGN-GAP 3 intro in `src/core/run-notify-failure.ts` `INTRO["ai-digest-newsletter.service"]` and decisions 1 and 2 (`[human-review]`: a separate wrapper-started unit, journal-only)
 - [ ] 4.8 [human] Before the first real list send (a confirmed subscriber exists): the owner creates `/opt/ai-digest/backup-people` after copying the pull script (runbook § 17, ledger H-221) or accepts the send without it — blocks: none
 - [ ] 4.9 [human] Post-ship: after the first Friday or Tuesday run with a confirmed subscriber, `ssh ad-ops runs` shows `run: mode=<friday|tuesday> newsletter=started` and a `run: mode=newsletter` tail with a `run: mode=newsletter edition=… sent=…` count line and no address; the mail arrives with the footer, and both the footer link and the provider's „Anuluj subskrypcję” remove the address — blocks: none
-- [ ] 4.10 [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the command, the six pairs and the fifteen units
+- [x] 4.10 [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the command, the six pairs and the fifteen units — impl-review: two stale „five pairs” comments fixed (src/proxy.ts, newsletter-door spec header); README and AGENTS.md match
 - [ ] 4.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b ops-check`
 - [ ] 4.12 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  246 passed (246)` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b gate`, expected baseline + the new files of this change
 
@@ -667,5 +667,5 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Manual
 
-- [ ] 5.4 [reviewer] The spec writes nothing under `data/`, the scratch root lives under `$AI_DIGEST_E2E_DIR`, no address but sink-only ones appears, and no other spec's state (editions, digests) changes
+- [x] 5.4 [reviewer] The spec writes nothing under `data/`, the scratch root lives under `$AI_DIGEST_E2E_DIR`, no address but sink-only ones appears, and no other spec's state (editions, digests) changes — impl-review: scratch root `$AI_DIGEST_E2E_DIR/list-send-root` (guard in `scratchRoot`), only example.org/e2e.invalid sink addresses, the portal root read by `VACUUM INTO` only, the sign-up row removed by the one-click POST
 - [ ] 5.5 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `140 passed (3.7m)` seen in `scripts/ci-local.sh --log fbd0e48ec6d74c658cbd631d2cd4f9809a0d747b e2e`, expected 140 + this change's E2E delta, no flaky (lesson)

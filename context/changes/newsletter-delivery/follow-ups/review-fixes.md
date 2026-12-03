@@ -13,3 +13,15 @@
 - Fix options: a hashed address with a 24 h expiry in `signup_mails` (a new column, forward-only `newsletter-migrations` `0002`, which is the rollback trap: the previous image would not know it) or accept the bound.
 - Not done here: S-08 adds the list mail and the one-click door but touches neither the sign-up window nor the schema of `newsletter.db`.
 - Trigger: the first `newsletter_signup=accepted` burst for one week seen in `ssh ad-ops runs`, or any slice that adds a `newsletter-migrations` file.
+
+## 3. `action-skew.spec.ts:27` flaky (impl-review, issue #155)
+
+- Found: impl-review's `CI=true` full run: 141 passed + 1 flaky, `tests/e2e/action-skew.spec.ts` „a skewed prompt save keeps the draft…” failed once on `toHaveValue(draft)` (the default prompt was appended to the draft: `fill` landed before `prompt-editor.tsx` set its initial value), passed on retry; also flaked once in phase 3. Not caused by this slice (`/settings` untouched).
+- Fix: wait for the editor's initial value (or a hydration mark) before `editor.fill(draft)`.
+- Trigger: the next slice that touches `src/app/settings/prompt-editor.tsx` or `tests/e2e/action-skew.spec.ts`, or a second ship whose ci-local e2e shows this flaky.
+
+## 4. Anon specs race on the shared SMTP sink in local parallel mode (impl-review)
+
+- Found: plain `pnpm exec playwright test` (several workers) failed twice in impl-review on „first mail after a count” helpers: `tests/e2e/portal-boundary.anon.spec.ts` „a verify link with an external next…” got the sign-up mail of `newsletter.anon.spec.ts` NS-E1 (`waitForLinkAfter`), and `tests/e2e/tester-request.anon.spec.ts` TR-E1 got the login mail of `portal-boundary` (`waitForRawMailAfter`). Both helpers in `tests/e2e/support/mailbox.ts` take the next mail by count, not by recipient. All three specs exist on `main` unchanged; `CI=true` (one worker, the ci-local gate) never showed it.
+- Fix: make `waitForLinkAfter`/`waitForRawMailAfter` filter by recipient (the `mailsTo`/`waitForLinkTo` pattern), or serialise the mail-counting anon specs.
+- Trigger: the next slice that adds an anon spec reading the sink, or any local gate that runs the full suite without `CI=true`.
