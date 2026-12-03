@@ -486,7 +486,7 @@ None. `deliveries.state` already exists; `newsletter.db`, `ai-digest.db` and eve
 
 #### Manual
 
-- [ ] 2.9 [reviewer] `tests/e2e/action-skew.spec.ts`: the only edit is the hydration wait in the prompt-draft test; no other assertion, timeout or retry setting changed
+- [x] 2.9 [reviewer] `tests/e2e/action-skew.spec.ts`: the only edit is the hydration wait in the prompt-draft test; no other assertion, timeout or retry setting changed — impl-review (diff +5 lines, wait only)
 - [ ] 2.10 [reviewer] (CI at ship) ci-local e2e: the whole suite green with no flaky — regex `^\s+[0-9]+ passed`, line `142 passed (3.0m)` seen in `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 e2e`, expected 142 + this change's E2E delta (0), and no `flaky` line (lesson)
 
 ### Phase 3: List mail without the owner sections, docs and seam sweep
@@ -502,7 +502,7 @@ None. `deliveries.state` already exists; `newsletter.db`, `ai-digest.db` and eve
 
 #### Manual
 
-- [ ] 3.7 [reviewer] Seam sweep: no stale comment, duplicated title literal or stale test name left by phases 1–3; `AGENTS.md` and `deploy/README.md` match the code for `newsletter-start`, the run-line words, the `held` line, the one-click 503, `via=` and the list mail sections
+- [x] 3.7 [reviewer] Seam sweep: no stale comment, duplicated title literal or stale test name left by phases 1–3; `AGENTS.md` and `deploy/README.md` match the code for `newsletter-start`, the run-line words, the `held` line, the one-click 503, `via=` and the list mail sections — 84b9bc1 (impl-review F1, F2)
 - [ ] 3.8 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  250 passed (250)` seen in `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 gate`, expected 250 + the new test files of this change
 - [ ] 3.9 [human] Post-ship: after the deploy, `scripts/prod-reinstall-local.sh <sha>` installs the wrapper half outside the Friday/Tuesday window 05:00–09:15 and the 15 min before 03:30/05:00/09:15 (the run does it as part of `DEPLOY_CMD`; the owner checks only when the run reports a refusal) — blocks: none
 - [ ] 3.10 [human] Post-ship: the first Friday or Tuesday run after the reinstall shows in `ssh ad-ops runs` `run: mode=<friday|tuesday> newsletter=started` before its alert line and a `run: mode=newsletter skipped reason=no_subscribers` line (or, with a confirmed subscriber, the counts line); no `result=none` — blocks: none
