@@ -621,7 +621,7 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Manual
 
-- [ ] 2.6 [human] Owner accepts the DESIGN-GAP 1 subscriber footer copy in `src/core/mail/list-mail.ts` `composeListMail` and the subject equal to the owner's; and the edition body sent unchanged, including the owner-facing sections „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami” (plan-review F7); and confirms decisions 3, 5 and 6 (`[human-review]`: `portal.env` for the list unit, an alert mail on a non-zero list exit, an uncertain mail never re-sent)
+- [x] 2.6 [human] Owner accepts the DESIGN-GAP 1 subscriber footer copy in `src/core/mail/list-mail.ts` `composeListMail` and the subject equal to the owner's; and the edition body sent unchanged, including the owner-facing sections „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami” (plan-review F7); and confirms decisions 3, 5 and 6 (`[human-review]`: `portal.env` for the list unit, an alert mail on a non-zero list exit, an uncertain mail never re-sent) — decyzja właściciela 2026-12-03: stopka i temat przyjęte bez zmian, decyzje 3, 5, 6 przyjęte; treść wydania dla listy ZMIENIONA — subskrybenci nie dostają sekcji „⚠️ Bez transkryptu” ani „⚠️ Źródła z błędami” (follow-up 5)
 
 ### Phase 3: One-click unsubscribe door
 
@@ -650,7 +650,7 @@ New file `data/newsletter-sends.db`, own forward-only track `newsletter-sends-mi
 
 #### Manual
 
-- [ ] 4.7 [human] Owner accepts the DESIGN-GAP 3 intro in `src/core/run-notify-failure.ts` `INTRO["ai-digest-newsletter.service"]` and decisions 1 and 2 (`[human-review]`: a separate wrapper-started unit, journal-only)
+- [x] 4.7 [human] Owner accepts the DESIGN-GAP 3 intro in `src/core/run-notify-failure.ts` `INTRO["ai-digest-newsletter.service"]` and decisions 1 and 2 (`[human-review]`: a separate wrapper-started unit, journal-only) — decyzja właściciela 2026-12-03: wstęp przyjęty bez zmian, decyzje 1 i 2 przyjęte
 - [ ] 4.8 [human] Before the first real list send (a confirmed subscriber exists): the owner creates `/opt/ai-digest/backup-people` after copying the pull script (runbook § 17, ledger H-221) or accepts the send without it — blocks: none
 - [ ] 4.9 [human] Post-ship: after the first Friday or Tuesday run with a confirmed subscriber, `ssh ad-ops runs` shows `run: mode=<friday|tuesday> newsletter=started` and a `run: mode=newsletter` tail with a `run: mode=newsletter edition=… sent=…` count line and no address; the mail arrives with the footer, and both the footer link and the provider's „Anuluj subskrypcję” remove the address — blocks: none
 - [x] 4.10 [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the command, the six pairs and the fifteen units — impl-review: two stale „five pairs” comments fixed (src/proxy.ts, newsletter-door spec header); README and AGENTS.md match
