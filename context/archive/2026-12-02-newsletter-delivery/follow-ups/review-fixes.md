@@ -14,7 +14,7 @@
 - Not done here: S-08 adds the list mail and the one-click door but touches neither the sign-up window nor the schema of `newsletter.db`.
 - Trigger: the first `newsletter_signup=accepted` burst for one week seen in `ssh ad-ops runs`, or any slice that adds a `newsletter-migrations` file.
 
-## 3. `action-skew.spec.ts:27` flaky (impl-review, issue #155)
+## 3. `action-skew.spec.ts:27` flaky (impl-review, issue #155) — owner 2026-12-03: fix in the audit fix slice when the cause is simple
 
 - Found: impl-review's `CI=true` full run: 141 passed + 1 flaky, `tests/e2e/action-skew.spec.ts` „a skewed prompt save keeps the draft…” failed once on `toHaveValue(draft)` (the default prompt was appended to the draft: `fill` landed before `prompt-editor.tsx` set its initial value), passed on retry; also flaked once in phase 3. Not caused by this slice (`/settings` untouched).
 - Fix: wait for the editor's initial value (or a hydration mark) before `editor.fill(draft)`.
@@ -25,3 +25,10 @@
 - Found: plain `pnpm exec playwright test` (several workers) failed twice in impl-review on „first mail after a count” helpers: `tests/e2e/portal-boundary.anon.spec.ts` „a verify link with an external next…” got the sign-up mail of `newsletter.anon.spec.ts` NS-E1 (`waitForLinkAfter`), and `tests/e2e/tester-request.anon.spec.ts` TR-E1 got the login mail of `portal-boundary` (`waitForRawMailAfter`). Both helpers in `tests/e2e/support/mailbox.ts` take the next mail by count, not by recipient. All three specs exist on `main` unchanged; `CI=true` (one worker, the ci-local gate) never showed it.
 - Fix: make `waitForLinkAfter`/`waitForRawMailAfter` filter by recipient (the `mailsTo`/`waitForLinkTo` pattern), or serialise the mail-counting anon specs.
 - Trigger: the next slice that adds an anon spec reading the sink, or any local gate that runs the full suite without `CI=true`.
+
+## 5. The list mail carries the owner-facing sections (Step 6, owner 2026-12-03)
+
+- Found: `composeListMail` sends the edition unchanged, so subscribers see „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami” (plan-review F7, row 2.6).
+- Decision: the owner reversed it — the list mail leaves out both sections; the owner's own mail stays byte-identical.
+- Fix: strip both sections from the Markdown before `composeDigestMail` in the list path only (counts in the subject unchanged), with a test that the owner mail hash is unchanged and the list text holds neither heading.
+- Trigger: `fix:newsletter-delivery-audit-fixes` (with OB-419, OB-420, OB-421 of audit PR #157), before the first confirmed subscriber.

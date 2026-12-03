@@ -1,6 +1,6 @@
 ---
 title: Human ledger — open questions, human checks and decisions to confirm
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Human ledger
@@ -226,7 +226,7 @@ updated: 2026-12-02
 | H-217 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | bae980b81055 | 2026-11-29-newsletter-signup: / Plan Adherence / WARNING (F3, toast drift, `[human-review]`) / |
 | H-218 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 8ef4b069c9a9 | 2026-11-29-newsletter-signup: - **Fix**: none now; `[human-review]` decision and `[human]` row 6.14. Would change: the owner wanting „Usunięto” |
 | H-219 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 38365e8a3f2b | 2026-11-29-newsletter-signup: - **Decision**: ACCEPTED — `[human-review]` |
-| H-220 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | b2ee5948630f | 2026-11-29-newsletter-signup: 5.10 [human] Owner copies the new pull script to the home device before enabling the people backup (runbook § 17): on the Mac `scp deploy/home/ai-dige… |
+| H-220 | VERIFIED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | b2ee5948630f | 2026-11-29-newsletter-signup: 5.10 [human] Owner copies the new pull script to the home device before enabling the people backup (runbook § 17): on the Mac `scp deploy/home/ai-dige… |
 | H-221 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | a0620c5a9af6 | 2026-11-29-newsletter-signup: 5.11 [human] Owner enables the people backup after the Pi copy: on the server as root `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-… |
 | H-222 | VERIFIED | HUMAN-ROW | S-08 | 2026-11-29 | 2 | 0 | fb3e79e2e4a1 | 2026-11-29-newsletter-signup: 6.12 [human] First real sign-up checked in production after the ship: a sign-up from the public landing gets the mail, the confirm button confirms, `/… |
 | H-223 | LESSON | PROPOSAL | none | 2026-11-29 | 1 | 0 | 24d1470400fa | runs/2026-11-28-m3/orchestration-notes.md: - S-05 ship: agent ticked CI row 4.5 ('128 passed') on '127 passed + 1 flaky' (retry). Accepted, listed under decisions worth a second look; the chat-… |
@@ -334,6 +334,14 @@ updated: 2026-12-02
 | H-325 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | runlog-xspawn | runs/2026-12-01-audit-s09-fixes/run-log.md: pnpm override `cross-spawn ^7.1.2` (GHSA-ghv9-86vm-4v8m via Agent SDK) |
 | H-326 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | runlog-monthu | runs/2026-12-01-audit-s09-fixes/run-log.md: restored legacy week sent Mon–Thu alarms `edition-orphaned` (ORPHAN_WEEKDAYS) |
 | H-327 | CONFIRMED | DECISION | S-08 | 2026-12-02 | 1 | 0 | roadmap-q4 | roadmap Open Question 4: subscriber list ceiling and pause between mails to the list |
+| H-328 | REVERSED | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | 62381ffc6079 | 2026-12-02-newsletter-delivery: 2.6 [human] subscriber footer copy, subject, edition body unchanged incl. owner-facing sections; decisions 3, 5, 6 |
+| H-329 | CONFIRMED | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | 2bb9dd9a5746 | 2026-12-02-newsletter-delivery: 4.7 [human] failure-mail intro for ai-digest-newsletter.service; decisions 1 and 2 |
+| H-330 | open | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | dfebdf77a666 | 2026-12-02-newsletter-delivery: 4.8 [human] people backup before the first real list send (= H-221) |
+| H-331 | open | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | f36af3d92a34 | 2026-12-02-newsletter-delivery: 4.9 [human] first list send with a confirmed subscriber observed |
+| H-332 | CONFIRMED | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | 72de4ac97118 | 2026-12-02-origin-mismatch-threshold: 2.7 [human] clause O text; confirm/unsubscribe counted with no honeypot damping |
+| H-333 | VERIFIED | HUMAN-ROW | none | 2026-12-03 | 1 | 0 | 28d20275a2ac | 2026-12-02-origin-mismatch-threshold: 2.8 [human] first daily line after the reinstall: fourteen fields, no portal-errors below 3 |
+| H-334 | CONFIRMED | QUESTION | none | 2026-12-03 | 1 | 0 | 96e7320bb616 | 2026-12-02-newsletter-delivery handoff: action-skew.spec.ts:27 flaky under #155 |
+| H-335 | CONFIRMED | DECISION | none | 2026-12-03 | 1 | 0 | audit-157 | audit PR #157 (OB-419 high, OB-420 medium, OB-421 low): merge and fix now |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -831,3 +839,30 @@ updated: 2026-12-02
 - Answer: recommended options — ceiling 50 confirmed (unchanged `SUBSCRIBER_CAP`), pause 5 s between mails to the list (about 4 minutes for 50)
 - Outcome: CONFIRMED — input for S-08 `newsletter-delivery`; the roadmap's Open Question 4 is folded by `/10x-roadmap` at the next roadmap pass
 - Session: 2026-12-02, live check
+
+## Session 2026-12-03 (Step 6 after run 2026-12-02-s08-newsletter-delivery)
+
+### H-328 — subscriber footer and the list mail body (newsletter-delivery 2.6)
+- Asked: the footer „Dostajesz ten mail, bo ten adres zapisano na newsletter AI Digest i zapis potwierdzono. Wypisz się jednym kliknięciem:”; and whether subscribers should see „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami” (technical noise for them, and it shows a fault of the owner's system)
+- Answer: footer accepted as written; both sections cut from the list mail (recommended option); decisions 3, 5, 6 accepted
+- Outcome: REVERSED (body part) — follow-up 5 in `context/archive/2026-12-02-newsletter-delivery/follow-ups/review-fixes.md`, trigger `fix:newsletter-delivery-audit-fixes`; row 2.6 ticked
+
+### H-329, H-332 — two alarm texts (newsletter-delivery 4.7, origin-mismatch-threshold 2.7)
+- Answer: both accepted as written (recommended option), with decisions 1 and 2 of S-08 and the no-honeypot counting
+- Outcome: CONFIRMED — rows 4.7 and 2.7 ticked
+
+### H-333, H-220 — done with evidence (origin-mismatch-threshold 2.8, newsletter-signup 5.10)
+- Evidence: `ssh ad-ops runs` 2026-12-03T04:01:17Z fourteen-field daily line ending ` door_failed=0 origin_mismatch=0`, `alert=no`; the pull script copied 2026-12-02, pull 2026-12-03T03:15Z `get name=ai-digest-20261203T023006Z rc=0` and `ack` (the user journal on the home device keeps no entries, so the `verified` line itself was not read)
+- Outcome: VERIFIED — rows 2.8 and 5.10 ticked after one confirmation
+
+### H-221, H-330 — people backup (newsletter-signup 5.11, newsletter-delivery 4.8)
+- Answer: the owner creates the enable file today as root: `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-people`
+- Outcome: open — maintainer task; Claude checks `backup_people=enabled` and `run: mode=backup people=enabled` after 2026-12-04 03:30
+
+### H-334 — action-skew flaky (#155)
+- Answer: fold into the audit fix slice when the cause is simple, else it stays under #155 (recommended option)
+- Outcome: CONFIRMED — follow-up 3 annotated
+
+### H-335 — audit PR #157
+- Answer: merge #157 and run the fix slice now, before the first confirmed subscriber (recommended option): OB-419, OB-420, OB-421 plus follow-up 5 and, if simple, #155
+- Outcome: CONFIRMED — next run `fix:newsletter-delivery-audit-fixes`

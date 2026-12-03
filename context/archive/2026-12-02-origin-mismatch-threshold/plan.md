@@ -420,8 +420,8 @@ None. `deploy/` reaches the server only through `scripts/prod-reinstall-local.sh
 
 #### Manual
 
-- [ ] 2.7 [human] Owner accepts the DESIGN-GAP clause O text in `src/core/run-notify-failure.ts` `ORIGIN_MISMATCH_CLAUSE` (names the mailed confirm/unsubscribe link and „w ciągu doby”) and counting confirm/unsubscribe mismatches with no honeypot damping (decision `[human-review]` 2)
-- [ ] 2.8 [human] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the first daily line in `ssh ad-ops runs` still has fourteen fields ending ` door_failed=<n> origin_mismatch=<n>` and no `portal-errors` reason from `origin_mismatch` below 3
+- [x] 2.7 [human] Owner accepts the DESIGN-GAP clause O text in `src/core/run-notify-failure.ts` `ORIGIN_MISMATCH_CLAUSE` (names the mailed confirm/unsubscribe link and „w ciągu doby”) and counting confirm/unsubscribe mismatches with no honeypot damping (decision `[human-review]` 2) — decyzja właściciela 2026-12-03: zdanie O przyjęte bez zmian, liczenie confirm/unsubscribe bez honeypota przyjęte
+- [x] 2.8 [human] Post-ship: after `scripts/prod-reinstall-local.sh <sha>`, the first daily line in `ssh ad-ops runs` still has fourteen fields ending ` door_failed=<n> origin_mismatch=<n>` and no `portal-errors` reason from `origin_mismatch` below 3 — zweryfikowane 2026-12-03: `ssh ad-ops runs` 2026-12-03T04:01:17Z linia dzienna ma 14 pól, kończy się ` door_failed=0 origin_mismatch=0`, `alert=no`
 - [x] 2.9 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test stay green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log 2a012130c06bb3b5295aa27101d4192391887318 ops-check` — CI ci-local@8752159
 
 ### Phase 3: Docs and seam sweep
