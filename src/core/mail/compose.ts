@@ -50,7 +50,7 @@ export function htmlShell(bodyHtml: string): string {
 }
 
 // DESIGN-GAP: the subject's slot word is proposed copy (FR-020 names no subject); the owner confirms (change.md).
-export function composeDigestMail(input: { week: string; slot?: Slot; markdown: string }): {
+export function composeDigestMail(input: { week: string; slot?: Slot; markdown: string; footer?: { text: string; html: string } }): {
   subject: string;
   text: string;
   html: string;
@@ -59,11 +59,11 @@ export function composeDigestMail(input: { week: string; slot?: Slot; markdown: 
   const count = SUMMARY_LINE.exec(input.markdown);
   if (label === null) throw new ComposeError(`week ${input.week}: not a week label`);
   if (count === null) throw new ComposeError(`week ${input.week}: no summary line in the digest file`);
-  const html = htmlShell(md.render(input.markdown));
+  const html = htmlShell(md.render(input.markdown) + (input.footer ? input.footer.html : ""));
   const picked = PICK_SUFFIX.exec(input.markdown)?.[1] === "1";
   return {
     subject: `AI Digest W${label[1]}${input.slot === undefined ? "" : ` · ${SLOT_WORD[input.slot]}`} — ${count[1]} warto obejrzeć` + (picked ? ", 1 wybór automatyczny" : ""),
-    text: input.markdown,
+    text: input.footer ? `${input.markdown}\n\n${input.footer.text}` : input.markdown,
     html,
   };
 }

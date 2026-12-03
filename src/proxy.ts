@@ -100,7 +100,7 @@ function decide(request: NextRequest) {
   if (OPEN_PATHS.has(pathname)) return pass(request);
   // A logged-out page may report a client error; the route validates and rate-limits it (anon). Other methods keep the 401.
   if (clientErrorOpen(pathname, request.method)) return pass(request);
-  // The newsletter door: exactly five method+path pairs (`newsletterOpen`); the routes validate, cap and answer fixed words.
+  // The newsletter door: exactly six method+path pairs (`newsletterOpen`: three POST routes, `GET|HEAD` of the unsubscribe route and of the two pages); the routes validate, cap and answer fixed words.
   if (newsletterOpen(pathname, request.method)) return pass(request);
   // The tester request: exactly `POST /api/tester-request` (`testerRequestOpen`); the route validates, caps and answers fixed words.
   if (testerRequestOpen(pathname, request.method)) return pass(request);

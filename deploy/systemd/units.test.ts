@@ -1,7 +1,7 @@
 // Static checks of the S-07 unit files and their listing in the installer. No systemd needed: the offline
 // `systemd-analyze verify` of the same files runs in deploy/ops/install-ops.test.sh.
-import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const DIR = resolve("deploy/systemd");
@@ -20,6 +20,7 @@ const UNITS = [
   "ai-digest-backup.timer",
   "ai-digest-manual.service",
   "ai-digest-manual.path",
+  "ai-digest-newsletter.service",
   "ai-digest-tuesday.service",
   "ai-digest-tuesday.timer",
 ];
@@ -31,7 +32,7 @@ const values = (text: string, key: string) =>
     .map((l) => l.slice(key.length + 1));
 
 describe("unit files", () => {
-  it("the directory holds exactly the fourteen units, the wrapper and its tests", () => {
+  it("the directory holds exactly the fifteen units, the wrapper and its tests", () => {
     const units = readdirSync(DIR).filter((f) => /\.(service|timer|path)$/.test(f));
     expect(units.sort()).toEqual([...UNITS].sort());
   });
@@ -116,6 +117,21 @@ describe("unit files", () => {
     expect(values(t, "After")[0]).toContain("docker.service");
   });
 
+  it("newsletter service: a static oneshot the wrapper starts, 40 min budget, no timer and no [Install]", () => {
+    const t = read("ai-digest-newsletter.service");
+    expect(values(t, "Description")).toEqual(["AI Digest newsletter run (the edition to confirmed subscribers)"]);
+    expect(values(t, "Type")).toEqual(["oneshot"]);
+    expect(values(t, "ExecStart")).toEqual(["/usr/local/sbin/ai-digest-run newsletter"]);
+    expect(values(t, "OnFailure")).toEqual(["ai-digest-alert@%n.service"]);
+    expect(values(t, "SyslogIdentifier")).toEqual(["ai-digest-run"]);
+    expect(values(t, "TimeoutStartSec")).toEqual(["40min"]);
+    expect(values(t, "SuccessExitStatus")).toEqual([]);
+    expect(values(t, "Wants")[0]).toContain("docker.service");
+    expect(values(t, "After")[0]).toContain("network-online.target");
+    expect(t).not.toContain("[Install]");
+    expect(existsSync(join(DIR, "ai-digest-newsletter.timer"))).toBe(false);
+  });
+
   it("backup service: no exit-1 tolerance, 20 min budget for lock, step and publish", () => {
     const t = read("ai-digest-backup.service");
     expect(values(t, "SuccessExitStatus")).toEqual([]);
@@ -160,7 +176,7 @@ describe("unit files", () => {
     }
   });
 
-  it("install-ops.sh lists exactly these fourteen units", () => {
+  it("install-ops.sh lists exactly these fifteen units", () => {
     const sh = readFileSync(resolve("deploy/ops/install-ops.sh"), "utf8");
     const block = /UNITS=\(([^)]*)\)/.exec(sh);
     expect(block).not.toBeNull();

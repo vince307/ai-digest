@@ -64,6 +64,13 @@ describe("runActiveMarker (status module)", () => {
     expect(lines).toEqual(["portal: run_active=stale mode=tuesday"]);
   });
 
+  it("a newsletter marker is bounded at 45 min, not the unknown-mode 4 h", () => {
+    marker(`mode=newsletter started=${epoch(NOW) - 44 * 60}\n`);
+    expect(runActiveMarker(env, NOW, log)?.mode).toBe("newsletter");
+    marker(`mode=newsletter started=${epoch(NOW) - 46 * 60}\n`);
+    expect(runActiveMarker(env, NOW, log)).toBeNull();
+  });
+
   it("uses the 4 h bound for an unknown mode", () => {
     marker(`mode=other started=${epoch(NOW) - 3 * 3600}\n`);
     expect(runActiveMarker(env, NOW)?.mode).toBe("other");

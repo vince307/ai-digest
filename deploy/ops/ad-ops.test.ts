@@ -710,6 +710,24 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("run: mode=tuesday n=3\n");
     });
 
+    it("keeps a newsletter tail of 12 beside the others", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-run ]; then',
+          '  for i in $(seq 1 15); do echo "run: mode=newsletter n=$i"; done',
+          '  for i in $(seq 1 15); do echo "run: mode=friday n=$i"; done',
+          'fi',
+        ].join("\n"),
+      );
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
+      expect([count("newsletter"), count("friday")]).toEqual([12, 12]);
+      expect(r.out).toContain("run: mode=newsletter n=15\n");
+      expect(r.out).not.toContain("run: mode=newsletter n=3\n");
+    });
+
     it("keeps daily 40 and friday 12 lines (two Fridays of 6 lines, about three days of dailies)", () => {
       stub(
         "journalctl",

@@ -12,9 +12,12 @@ describe("the newsletter route files", () => {
   it.each([
     ["subscribe", subscribe],
     ["confirm", confirm],
-    ["unsubscribe", unsubscribe],
   ])("%s exports POST and nothing else", (_n, mod) => {
     expect(Object.keys(mod)).toEqual(["POST"]);
+  });
+
+  it("unsubscribe exports POST and GET (the mail header URI) and nothing else", () => {
+    expect(Object.keys(unsubscribe).sort()).toEqual(["GET", "POST"]);
   });
 
   it("each answers a POST with a closed, no-store answer when the server is not configured", async () => {
@@ -50,8 +53,9 @@ describe("the newsletter route files", () => {
         .sort(),
     ).toEqual(["confirm", "subscribe", "unsubscribe"]);
     for (const k of ["subscribe", "confirm", "unsubscribe"]) {
+      const banned = k === "unsubscribe" ? "PUT|PATCH|DELETE|HEAD|OPTIONS" : "GET|PUT|PATCH|DELETE|HEAD|OPTIONS";
       expect(readFileSync(join(__dirname, k, "route.ts"), "utf8")).not.toMatch(
-        /export (?:async )?function (?:GET|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/,
+        new RegExp(`export (?:async )?function (?:${banned})\\b`),
       );
     }
   });

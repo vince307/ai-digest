@@ -43,7 +43,7 @@ const SSH_STUB = `#!/bin/bash
 cmd="\${*: -1}"
 echo "SSH $cmd" >>"$STUB_DIR/log"
 case "$cmd" in
-  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive inactive inactive} ;;
+  *"systemctl is-active"*) printf '%s\\n' \${STUB_UNITS-inactive inactive inactive inactive inactive inactive inactive} ;;
   *"ad-deploy-root status"*) printf 'app_tag=%s\\nprev_tag=x\\n' "\${STUB_TAG}" ;;
   *"cat /root/ai-digest-deploy/.tree"*) [[ -n "\${STUB_TREE:-}" ]] && printf '%s\\n' "$STUB_TREE"; exit 0 ;;
   *"systemctl is-enabled"*)
@@ -178,13 +178,13 @@ describe("prod-reinstall-local.sh", () => {
   });
 
   it.each(["active", "activating", "deactivating", "reloading"])("refuses as busy when a unit is %s", (word) => {
-    const r = run([sha], { STUB_UNITS: `inactive inactive inactive inactive failed ${word}` });
+    const r = run([sha], { STUB_UNITS: `inactive inactive inactive inactive failed inactive ${word}` });
     expect(r.code).toBe(1);
     expect(r.err).toContain("is running");
     expect(r.log).not.toContain("install-ops");
   });
 
-  it.each([[""], ["inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive bogus"]])(
+  it.each([[""], ["inactive inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive inactive inactive inactive"], ["inactive inactive inactive inactive inactive inactive bogus"]])(
     "refuses without a proper unit answer (%j)",
     (units) => {
       const r = run([sha], { STUB_UNITS: units });
@@ -194,10 +194,10 @@ describe("prod-reinstall-local.sh", () => {
     },
   );
 
-  it("checks all six services, the manual run and the Tuesday run included", () => {
+  it("checks all seven services, the manual run and the Tuesday run included", () => {
     const r = run([sha]);
     expect(r.log).toMatch(
-      /is-active ai-digest-daily\.service ai-digest-friday\.service ai-digest-check\.service ai-digest-backup\.service ai-digest-manual\.service ai-digest-tuesday\.service/,
+      /is-active ai-digest-daily\.service ai-digest-friday\.service ai-digest-check\.service ai-digest-backup\.service ai-digest-manual\.service ai-digest-tuesday\.service ai-digest-newsletter\.service/,
     );
   });
 

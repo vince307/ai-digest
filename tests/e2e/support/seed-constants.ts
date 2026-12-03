@@ -46,3 +46,6 @@ export const SEED_UNKNOWN_ADDRESS = "nobody@e2e.invalid";
 export const SUBSCRIBER_FLOW_ADDRESS = "visitor-flow@example.org";
 export const SUBSCRIBER_OWNER_ADDRESS = "visitor-owner@example.org";
 export const SUBSCRIBER_SENTINEL_ADDRESS = "visitor-marker@example.org";
+
+// Newsletter-delivery: the subscriber of the list-send spec (sink-only, reserved domain).
+export const LIST_SEND_ADDRESS = "zzlist-delivery@example.org";

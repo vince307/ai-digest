@@ -25,11 +25,12 @@ const NEWSLETTER_ROUTES = new Set([
 const NEWSLETTER_PAGES = new Set(["/newsletter/confirm", "/newsletter/unsubscribe"]);
 
 /**
- * The newsletter door a logged-out visitor may use: `POST` of exactly the three routes, `GET|HEAD` of exactly the two
+ * The newsletter door a logged-out visitor may use: `POST` of exactly the three routes, `GET|HEAD` of the unsubscribe route (the mail header URI) and of exactly the two
  * mailed-link pages. String equality on the path and the method (no prefix, no case folding, no trailing slash): every
  * other method and every neighbour keeps the gate.
  */
 export function newsletterOpen(pathname: string, method: string): boolean {
+  if (pathname === "/api/newsletter/unsubscribe") return method === "POST" || method === "GET" || method === "HEAD";
   if (NEWSLETTER_ROUTES.has(pathname)) return method === "POST";
   if (NEWSLETTER_PAGES.has(pathname)) return method === "GET" || method === "HEAD";
   return false;

@@ -443,6 +443,21 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     expect(m.text).not.toContain("Piątkowy");
   });
 
+  it("the list unit gets its own intro: the owner's edition already went out", async () => {
+    const fake = await fakeServer();
+    await notify(
+      envFor(fake.port),
+      ["--unit", "ai-digest-newsletter.service", "--status", "1"],
+      "newsletter: send edition=2026-W49-5 subscribers=3 sent=1 rejected=0 uncertain=0 held=0 gone=0 left=2 stopped=conn",
+    );
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — błąd: ai-digest-newsletter.service (exit 1)");
+    expect(m.text).toContain("Wysyłka wydania do subskrybentów zakończyła się błędem.");
+    expect(m.text).toContain("Twój mail wydania wyszedł wcześniej");
+    expect(m.text).not.toContain("Piątkowy");
+    expect(m.text).not.toContain("Jednostka ai-digest-newsletter.service");
+  });
+
   it("the Friday reasons line matches the Tuesday mode as well", () => {
     expect(FRIDAY_REASONS_LINE_RE.test("run: mode=tuesday alert=yes reasons=recipients-store")).toBe(true);
     expect(FRIDAY_REASONS_LINE_RE.test("run: mode=tuesday alert=no")).toBe(true);

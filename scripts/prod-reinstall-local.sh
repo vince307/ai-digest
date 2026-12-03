@@ -26,7 +26,7 @@ REPO="${PROD_REINSTALL_LOCAL_REPO:-$(cd "$HERE/.." && pwd)}"
 MAIN="${PROD_REINSTALL_LOCAL_MAIN:-origin/main}"
 VERIFY="${PROD_REINSTALL_LOCAL_VERIFY:-$HERE/prod-verify.sh}"
 DEST="/root/ai-digest-deploy"
-SERVICES="ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service ai-digest-manual.service ai-digest-tuesday.service"
+SERVICES="ai-digest-daily.service ai-digest-friday.service ai-digest-check.service ai-digest-backup.service ai-digest-manual.service ai-digest-tuesday.service ai-digest-newsletter.service"
 TIMERS="ai-digest-daily.timer ai-digest-check.timer ai-digest-friday.timer ai-digest-backup.timer ai-digest-manual.path ai-digest-tuesday.timer"
 # The Tuesday timer does not exist on a server installed before this slice: its word is `not-found` before and `disabled`
 # after the first install, the only change of a timer word this script accepts (nothing is enabled by the installer).
@@ -75,11 +75,11 @@ for start in 210 300 555; do
   if ((min >= start - 15 && min < start)); then refuse "within 15 minutes of a timer start (window); try later"; fi
 done
 
-# The units must be idle: `inactive` or `failed`; busy words refuse, anything else (or not six lines) is no answer.
+# The units must be idle: `inactive` or `failed`; busy words refuse, anything else (or not seven lines) is no answer.
 states="$("${SSH[@]}" "systemctl is-active $SERVICES" || true)"
 unit_states=()
 while IFS= read -r line; do unit_states+=("$line"); done <<<"$states"
-[[ -n "$states" && ${#unit_states[@]} == 6 ]] || refuse "the server did not answer the unit check properly; try later"
+[[ -n "$states" && ${#unit_states[@]} == 7 ]] || refuse "the server did not answer the unit check properly; try later"
 for st in "${unit_states[@]}"; do
   case "$st" in
     inactive | failed) ;;

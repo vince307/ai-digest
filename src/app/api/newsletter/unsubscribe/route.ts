@@ -1,8 +1,14 @@
 import { connection } from "next/server";
-import { handleDoor } from "../../../../core/newsletter/door";
+import { handleDoor, unsubscribeGet } from "../../../../core/newsletter/door";
 
-// The mailed page's native form POST (`POST` only; the proxy opens exactly this pair): answers a relative 303.
+// `POST`: the mailed page's native form (relative 303) or the RFC 8058 one-click of a mail provider (200). `GET|HEAD`: a
+// mail client without one-click lands on the confirm page; a GET never mutates. The proxy opens exactly these pairs.
 export async function POST(request: Request): Promise<Response> {
   await connection();
   return handleDoor("unsubscribe", request);
+}
+
+export async function GET(request: Request): Promise<Response> {
+  await connection();
+  return unsubscribeGet(request);
 }

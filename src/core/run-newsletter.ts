@@ -1,4 +1,9 @@
+import { readFileSync } from "node:fs";
+import { closeEditionsDbs } from "./db/editions";
 import { closeNewsletterDbs } from "./db/newsletter";
+import { closeNewsletterSendsDbs } from "./db/newsletter-sends";
+import { createTransport, type MailTransport, type TransportConfig } from "./mail/smtp";
+import { deliverEdition } from "./newsletter/deliver";
 import { pruneNewsletter, removeSubscriber, subscriberCounts, type NewsletterDeps } from "./newsletter/operations";
 
 export interface RunNewsletterDeps {
@@ -8,17 +13,21 @@ export interface RunNewsletterDeps {
   now?: () => Date;
   out: (line: string) => void;
   err: (line: string) => void;
+  /** Test seams of `send`; the defaults are the real transport, a real pause and a file read. */
+  sleep?: (ms: number) => Promise<void>;
+  createTransport?: (config: TransportConfig) => MailTransport;
+  readFile?: (path: string) => string;
 }
 
 export function defaultRunNewsletterDeps(root: string): RunNewsletterDeps {
   return { root, env: process.env, out: (line) => console.log(line), err: (line) => console.error(line) };
 }
 
-const USAGE = "usage: newsletter counts | remove <address> | prune";
+export const USAGE = "usage: newsletter counts | remove <address> | prune | send";
 
 /**
  * The emergency twin of the portal's newsletter operations and the daily prune step's entry (FR-015). Output is counts
- * and fixed words, never an address. Exit 0 ok, 1 `remove` not_found/invalid, 2 usage, busy store or a store fault.
+ * and fixed words, never an address. Exit 0 ok, 1 `remove` not_found/invalid or a stopped `send`, 2 usage, busy store, store fault or `send` configuration.
  */
 export async function runNewsletter(deps: RunNewsletterDeps, args: string[]): Promise<number> {
   const env = { ...deps.env, AI_DIGEST_ROOT: deps.root, AI_DIGEST_ENGINE_ROOT: undefined };
@@ -57,10 +66,25 @@ export async function runNewsletter(deps: RunNewsletterDeps, args: string[]): Pr
         deps.out(`newsletter: remove result=${r}`);
         return r === "ok" ? 0 : 1;
       }
+      case "send": {
+        if (rest.length > 0) return usage();
+        return await deliverEdition({
+          env,
+          root: deps.root,
+          now: deps.now ?? (() => new Date()),
+          sleep: deps.sleep ?? ((ms) => new Promise((ok) => setTimeout(ok, ms))),
+          readFile: deps.readFile ?? ((p) => readFileSync(p, "utf8")),
+          createTransport: deps.createTransport ?? ((c) => createTransport(c)),
+          out: deps.out,
+          err: deps.err,
+        });
+      }
       default:
         return usage();
     }
   } finally {
     closeNewsletterDbs();
+    closeEditionsDbs();
+    closeNewsletterSendsDbs();
   }
 }

@@ -1,4 +1,4 @@
-// Risk: newsletter-signup door (S-07 phase 2) — a logged-out visitor reaches exactly five method+path pairs; every
+// Risk: newsletter-signup door (S-07 phase 2) — a logged-out visitor reaches exactly the `newsletterOpen` pairs (six since S-08 newsletter-delivery: `GET|HEAD /api/newsletter/unsubscribe`); every
 // other method and every neighbour keeps the gate, and the open ones answer fixed words. Project `anon`. Nothing here
 // writes: no valid sign-up is sent (the browser proof of the whole flow is phase 6), an unknown token creates no store.
 import { expect, test } from "./support/test";
@@ -30,7 +30,7 @@ test("newsletter-door: other methods and neighbouring API paths answer 401, a wr
     ["PUT", "/api/newsletter/subscribe"],
     ["GET", "/api/newsletter/subscribe"],
     ["DELETE", "/api/newsletter/confirm"],
-    ["GET", "/api/newsletter/unsubscribe"],
+    ["PUT", "/api/newsletter/unsubscribe"],
     ["POST", "/api/newsletter/other"],
   ] as const) {
     const res = await request.fetch(path, { method, maxRedirects: 0 });
@@ -86,4 +86,16 @@ test("newsletter-door: confirm and unsubscribe answer a relative 303 whatever th
     });
     expect(foreign.status()).toBe(403);
   }
+});
+
+test("newsletter-door: GET /api/newsletter/unsubscribe is open and redirects to the confirm page without mutating", async ({
+  request,
+}) => {
+  const res = await request.get("/api/newsletter/unsubscribe?token=zz-unknown-token", { maxRedirects: 0 });
+  expect(res.status()).toBe(303);
+  expect(res.headers()["location"]).toBe("/newsletter/unsubscribe?token=zz-unknown-token");
+  expect(res.headers()["cache-control"]).toMatch(/no-store/);
+  expect(res.headers()["referrer-policy"]).toBe("no-referrer");
+  const bare = await request.get("/api/newsletter/unsubscribe", { maxRedirects: 0 });
+  expect(bare.headers()["location"]).toBe("/newsletter/unsubscribe");
 });

@@ -296,7 +296,7 @@ pass "ad-backup: scp -t refused"
 rm -rf "/opt/ai-digest/backups/$snap" /var/lib/ad-backup/last-pull
 
 # --- Schedule (S-07): wrapper and units installed and verified offline; nothing enabled ---------------------------------
-UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service ai-digest-backup.service ai-digest-backup.timer ai-digest-manual.service ai-digest-manual.path ai-digest-tuesday.service ai-digest-tuesday.timer"
+UNITS="ai-digest-daily.service ai-digest-daily.timer ai-digest-friday.service ai-digest-friday.timer ai-digest-check.service ai-digest-check.timer ai-digest-alert@.service ai-digest-portal.service ai-digest-backup.service ai-digest-backup.timer ai-digest-manual.service ai-digest-manual.path ai-digest-newsletter.service ai-digest-tuesday.service ai-digest-tuesday.timer"
 [[ "$(stat -c '%a %U:%G' /usr/local/sbin/ai-digest-run)" == "755 root:root" ]] || fail "ai-digest-run mode/owner"
 cmp -s "$SRC/../systemd/ai-digest-run.sh" /usr/local/sbin/ai-digest-run || fail "ai-digest-run content"
 for u in $UNITS; do
@@ -308,7 +308,7 @@ verify_out="$(systemd-analyze verify --man=no \
   /etc/systemd/system/ai-digest-daily.service /etc/systemd/system/ai-digest-friday.service /etc/systemd/system/ai-digest-tuesday.service \
   /etc/systemd/system/ai-digest-check.service /etc/systemd/system/ai-digest-portal.service /etc/systemd/system/ai-digest-backup.service /etc/systemd/system/ai-digest-daily.timer \
   /etc/systemd/system/ai-digest-friday.timer /etc/systemd/system/ai-digest-tuesday.timer /etc/systemd/system/ai-digest-check.timer /etc/systemd/system/ai-digest-backup.timer \
-  /etc/systemd/system/ai-digest-manual.service /etc/systemd/system/ai-digest-manual.path \
+  /etc/systemd/system/ai-digest-manual.service /etc/systemd/system/ai-digest-manual.path /etc/systemd/system/ai-digest-newsletter.service \
   "ai-digest-alert@ai-digest-daily.service.service" 2>&1)" || fail "systemd-analyze verify exited non-zero: $verify_out"
 if grep -qE 'Unknown key|Unknown section|Failed to|not found|No such file' <<<"$verify_out"; then
   fail "systemd-analyze verify reported a problem: $verify_out"

@@ -142,3 +142,13 @@ export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: 
     current: "send: week=2026-W47 already sent at 2026-11-20T07:00:05Z; nothing sent by=week orphaned=1",
   },
 };
+
+/** The `newsletter` usage text of the image before `newsletter send` existed: the wrapper's list unit reads it as "image predates" (phase 4). */
+export const NEWSLETTER_USAGE_PREDATES = "usage: newsletter counts | remove <address> | prune";
+
+/**
+ * The closing counts line of `newsletter send` as the wrapper's list unit reads it (`mode_newsletter`): the edition label, the
+ * four counts that matter and the optional stop word; integers and fixed words only. A copy in the wrapper is kept equal by a test.
+ */
+export const NEWSLETTER_SEND_ERE =
+  "^newsletter: send edition=([0-9]{4}-W[0-9]{2}-[25]) subscribers=[0-9]+ sent=([0-9]+) rejected=([0-9]+) uncertain=([0-9]+) held=[0-9]+ gone=[0-9]+ left=([0-9]+)( stopped=([a-z]{1,20}))?( smtp=[0-9]{3})?$";

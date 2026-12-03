@@ -39,6 +39,9 @@ const INTRO: Record<string, string> = {
   "ai-digest-daily.service": "Codzienny run (check-mail → fetch → transcripts → summarise) zakończył się błędem.",
   "ai-digest-friday.service": "Piątkowy run (build-digest → send) zakończył się błędem.",
   "ai-digest-tuesday.service": "Wtorkowy run (build-digest → send) zakończył się błędem.",
+  // DESIGN-GAP: sentence proposed by the plan (owner accepts it in a [human] row).
+  "ai-digest-newsletter.service":
+    "Wysyłka wydania do subskrybentów zakończyła się błędem. Twój mail wydania wyszedł wcześniej i nie jest tym dotknięty; linia `newsletter: send` poniżej mówi, ile adresów zostało — następne uruchomienie (ponowienie 07:30 albo `systemctl start ai-digest-newsletter.service`) wznowi wysyłkę.",
   "ai-digest-check.service": "Kontrola: wydanie digestu nie wyszło, brak udanego codziennego runu od ponad 2 dni, wyłączony timer, kopia zapasowa, portal, baza silnika albo produkcja na starszym obrazie niż ostatnio wdrożony — powody w linii `run: mode=check` poniżej.",
 };
 
