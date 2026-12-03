@@ -487,7 +487,7 @@ None. `deliveries.state` already exists; `newsletter.db`, `ai-digest.db` and eve
 #### Manual
 
 - [x] 2.9 [reviewer] `tests/e2e/action-skew.spec.ts`: the only edit is the hydration wait in the prompt-draft test; no other assertion, timeout or retry setting changed — impl-review (diff +5 lines, wait only)
-- [ ] 2.10 [reviewer] (CI at ship) ci-local e2e: the whole suite green with no flaky — regex `^\s+[0-9]+ passed`, line `142 passed (3.0m)` seen in `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 e2e`, expected 142 + this change's E2E delta (0), and no `flaky` line (lesson)
+- [x] 2.10 [reviewer] (CI at ship) ci-local e2e: the whole suite green with no flaky — regex `^\s+[0-9]+ passed`, line `142 passed (3.0m)` seen in `scripts/ci-local.sh --log 38dac1bb0a935bd93badfa4db8e005237053e5e2 e2e`, expected 142 + this change's E2E delta (0), and no `flaky` line (lesson) — CI ci-local@60319ca (`142 passed (2.9m)`, no flaky line, `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e e2e`)
 
 ### Phase 3: List mail without the owner sections, docs and seam sweep
 
