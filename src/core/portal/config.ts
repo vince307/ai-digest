@@ -62,3 +62,8 @@ export function sessionCookieName(secure: boolean): string {
 export function guestCookieName(secure: boolean): string {
   return secure ? "__Host-ai_digest_guest" : "ai_digest_guest";
 }
+
+/** The demo visitor's own cookie: a third name, so a demo token is never read as an owner or guest session. */
+export function demoCookieName(secure: boolean): string {
+  return secure ? "__Host-ai_digest_demo" : "ai_digest_demo";
+}

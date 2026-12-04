@@ -54,3 +54,12 @@ export function guestRedirect(pathname: string): string | null {
     /^\/items\/[^/]+\/share(?:\/|$)/.test(pathname);
   return owner ? "/items" : null;
 }
+
+/** Paths a signed-in demo visitor is sent away from (the same set as a guest until the read-only views open). */
+export function demoRedirect(pathname: string): string | null {
+  const owner =
+    pathname === "/" ||
+    /^\/(?:sources|settings|guests)(?:\/|$)/.test(pathname) ||
+    /^\/items\/[^/]+\/share(?:\/|$)/.test(pathname);
+  return owner ? "/items" : null;
+}

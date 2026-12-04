@@ -69,6 +69,17 @@ describe("acceptClientError", () => {
   });
 });
 
+describe("demo caller", () => {
+  it("logs caller=demo and caps demo at 20, independent of the other callers", () => {
+    expect(acceptClientError(good, "demo", deps()).status).toBe(204);
+    expect(lines).toEqual(["portal: client_error kind=boundary route=/items/[id] name=TypeError digest=abc123 caller=demo tag=none build=none"]);
+    for (let i = 1; i < 20; i++) expect(acceptClientError({ ...good, digest: `m${i}` }, "demo", deps()).status).toBe(204);
+    expect(acceptClientError({ ...good, digest: "m20" }, "demo", deps()).status).toBe(429);
+    expect(lines.filter((l) => l === "portal: client_error=capped caller=demo")).toHaveLength(1);
+    expect(acceptClientError({ ...good, digest: "o" }, "guest", deps()).status).toBe(204);
+  });
+});
+
 const SHA = "0b9e7d6c5a43f1e2d3c4b5a69788796a5b4c3d2e";
 const OLD = "1111111111112222222222223333333333334444";
 

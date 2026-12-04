@@ -19,6 +19,14 @@ const OPEN_ROUTES = new Set([
   "api/tester-request/route.ts",
 ]);
 const READER_PAGES = new Set(["items/page.tsx", "items/[id]/page.tsx"]);
+// The demo role (demo-account): pages open to the owner and a demo visitor (`requireViewer()`), filled by phase 4, and
+// the one Server Action only a demo session may call (`await requireDemo()` first), filled by phase 5.
+const VIEWER_PAGES = new Set<string>();
+const DEMO_ACTIONS = new Set<string>();
+// An async component of a page file that reads `src/core` yet needs no guard: `<path under app>:<name>`, with the reason.
+const PURE_COMPONENTS = new Map<string, string>([
+  ["page.tsx:WeekLabel", "clock only, no store: the ISO week label of the dashboard eyebrow"],
+]);
 const OPEN_PAGES = new Set([
   "login/page.tsx",
   "login/verify/page.tsx",
@@ -70,13 +78,54 @@ interface Found {
   issues: string[];
   ownerActions: number;
   ownerPages: number;
+  viewerPages: number;
   ownerRouteMethods: number;
 }
 
+interface ScanLists {
+  viewerPages: ReadonlySet<string>;
+  demoActions: ReadonlySet<string>;
+  pureComponents: ReadonlyMap<string, string>;
+}
+const REAL_LISTS: ScanLists = { viewerPages: VIEWER_PAGES, demoActions: DEMO_ACTIONS, pureComponents: PURE_COMPONENTS };
+
+/** The text of a function body from its opening brace to the matching closing one, or null. */
+function wholeBody(text: string, headerEnd: number): string | null {
+  const rest = bodyOf(text, headerEnd);
+  if (rest === null) return null;
+  let depth = 1;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === "{") depth++;
+    else if (rest[i] === "}" && --depth === 0) return rest.slice(0, i);
+  }
+  return rest;
+}
+
+/** Names a page file imports from `src/core` or from a props builder module. */
+function dataImports(text: string): string[] {
+  const names: string[] = [];
+  for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
+    if (!/(?:\/core\/|props$)/.test(m[2]!)) continue;
+    for (const part of m[1]!.split(",")) {
+      const n = part
+        .trim()
+        .split(/\s+as\s+/)
+        .pop()
+        ?.trim();
+      if (n && !n.startsWith("type ")) names.push(n);
+    }
+  }
+  return names;
+}
+
+const GUARD_CALL = /\bawait (?:requireOwner|requireReader|requireViewer|requireDemo)\(\)/;
+const NON_DATA_AWAIT =
+  /^await (?:connection|requireOwner|requireReader|requireViewer|requireDemo)\(\)|^await (?:params|searchParams)\b/;
+
 /** Scans a `src` tree; every issue is `<path under src>: <symbol or reason>`. */
-export function scanRoles(srcRoot: string): Found {
+export function scanRoles(srcRoot: string, lists: ScanLists = REAL_LISTS): Found {
   const appRoot = join(srcRoot, "app");
-  const found: Found = { issues: [], ownerActions: 0, ownerPages: 0, ownerRouteMethods: 0 };
+  const found: Found = { issues: [], ownerActions: 0, ownerPages: 0, viewerPages: 0, ownerRouteMethods: 0 };
   const report = (file: string, what: string) => found.issues.push(`${relative(srcRoot, file)}: ${what}`);
 
   for (const file of walk(srcRoot)) {
@@ -103,6 +152,11 @@ export function scanRoles(srcRoot: string): Found {
         const body = bodyOf(text, m.index!);
         const first = body === null ? "" : strip(body);
         if (OPEN_ACTIONS.has(symbol)) continue;
+        if (lists.demoActions.has(symbol)) {
+          if (!first.startsWith("await requireDemo()") && !/^const [\w{}, ]+ = await requireDemo\(\)/.test(first))
+            report(file, symbol);
+          continue;
+        }
         if (READER_ACTIONS.has(symbol)) {
           if (!first.startsWith("await requireReader()") && !/^const [\w{}, ]+ = await requireReader\(\)/.test(first))
             report(file, symbol);
@@ -120,12 +174,43 @@ export function scanRoles(srcRoot: string): Found {
     if (PAGE_FILE.test(name)) {
       if (OPEN_PAGES.has(rel)) continue;
       const reader = READER_PAGES.has(rel);
-      const guard = reader ? "requireReader" : "requireOwner";
+      const viewer = lists.viewerPages.has(rel);
+      const guardName = viewer ? "requireViewer" : reader ? "requireReader" : "requireOwner";
       if (
-        new RegExp(`\\{\\s*(?:await connection\\(\\);\\s*)?(?:const [\\w{}, ]+ = )?await ${guard}\\(\\)`).test(text)
+        new RegExp(`\\{\\s*(?:await connection\\(\\);\\s*)?(?:const [\\w{}, ]+ = )?await ${guardName}\\(\\)`).test(text)
       ) {
-        if (!reader) found.ownerPages++;
-      } else report(file, reader ? "reader page without requireReader()" : "page without requireOwner()");
+        if (viewer) found.viewerPages++;
+        else if (!reader) found.ownerPages++;
+      } else
+        report(
+          file,
+          viewer
+            ? "viewer page without requireViewer()"
+            : reader
+              ? "reader page without requireReader()"
+              : "page without requireOwner()",
+        );
+
+      // every async component that reads core data calls the page's guard before its first await of data
+      const imported = dataImports(text);
+      for (const m of text.matchAll(/^(?:export default )?async function (\w+)\s*(?:<[^>]*>)?\(/gm)) {
+        const comp = m[1]!;
+        const body = wholeBody(text, m.index!) ?? "";
+        if (!imported.some((n) => new RegExp(`\\b${n}\\b`).test(body))) continue;
+        if (lists.pureComponents.has(`${rel}:${comp}`)) continue;
+        const guard = GUARD_CALL.exec(body);
+        if (guard === null) {
+          report(file, `data component without guard: ${comp}`);
+          continue;
+        }
+        for (const a of body.matchAll(/\bawait [^;]*/g)) {
+          if (a.index! >= guard.index) break;
+          if (!NON_DATA_AWAIT.test(a[0])) {
+            report(file, `data read before guard: ${comp}`);
+            break;
+          }
+        }
+      }
       continue;
     }
 
@@ -176,7 +261,7 @@ describe("every owner entry point of src/ is role-guarded", () => {
 
   it("finds the known entry points", () => {
     expect(real.ownerActions).toBeGreaterThanOrEqual(24);
-    expect(real.ownerPages).toBeGreaterThanOrEqual(5);
+    expect(real.ownerPages + real.viewerPages).toBeGreaterThanOrEqual(5);
     expect(real.ownerRouteMethods).toBeGreaterThanOrEqual(4);
   });
 
@@ -205,6 +290,26 @@ describe("the scan reports every shape of a missed entry point", () => {
     "app/b/inline.tsx",
     `export function C() {\n  async function go() {\n    "use server";\n    await requireOwner();\n  }\n  return go;\n}\n`,
   );
+  put(
+    "app/v/page.tsx",
+    `async function V() {\n  await connection();\n  await requireOwner();\n}\nexport default function P() {\n  return V;\n}\n`,
+  );
+  put(
+    "app/g/page.tsx",
+    `import { readThing } from "../../core/x";\nasync function V() {\n  await connection();\n  await requireOwner();\n}\nasync function Data() {\n  return await readThing();\n}\nexport default function P() {\n  return [V, Data];\n}\n`,
+  );
+  put(
+    "app/h/page.tsx",
+    `import { readThing } from "../../core/x";\nasync function V() {\n  await connection();\n  const x = await readThing();\n  await requireOwner();\n  return x;\n}\nexport default function P() {\n  return V;\n}\n`,
+  );
+  put(
+    "app/k/page.tsx",
+    `import { readThing } from "../../core/x";\nasync function V() {\n  await connection();\n  await requireViewer();\n  return await readThing();\n}\nasync function Pure() {\n  return readThing();\n}\nexport default function P() {\n  return [V, Pure];\n}\n`,
+  );
+  put(
+    "app/m/actions.ts",
+    `"use server";\nexport async function demoOk() {\n  await requireDemo();\n}\nexport async function demoBad() {\n  await requireOwner();\n}\nexport async function ownerViaViewer() {\n  await requireViewer();\n}\n`,
+  );
   put("app/c/page.tsx", `export default function P() {\n  return null;\n}\n`);
   put(
     "app/d/page.tsx",
@@ -226,7 +331,13 @@ describe("the scan reports every shape of a missed entry point", () => {
   put("app/f/not-found.tsx", `export default function N() {\n  return null;\n}\n`);
   put("lib/inline.ts", `export function z() {\n  return async () => {\n    'use server';\n  };\n}\n`);
 
-  const issues = scanRoles(root).issues;
+  const lists: ScanLists = {
+    viewerPages: new Set(["v/page.tsx", "k/page.tsx"]),
+    demoActions: new Set(["demoOk", "demoBad"]),
+    pureComponents: new Map([["k/page.tsx:Pure", "a fixture exemption"]]),
+  };
+  const found = scanRoles(root, lists);
+  const issues = found.issues;
 
   it.each([
     ["an unguarded Server Action", "app/a/actions.ts: bare"],
@@ -241,8 +352,21 @@ describe("the scan reports every shape of a missed entry point", () => {
       "app/api/x/route.ts: export form not an HTTP method: export const DELETE",
     ],
     ["a new layout", "app/e/layout.tsx: unreviewed layout or metadata route"],
+    ["a viewer page guarded by requireOwner", "app/v/page.tsx: viewer page without requireViewer()"],
+    ["a demo action without requireDemo", "app/m/actions.ts: demoBad"],
+    ["an owner action that calls requireViewer", "app/m/actions.ts: ownerViaViewer"],
+    [
+      "an async data component after the guard in another function",
+      "app/g/page.tsx: data component without guard: Data",
+    ],
+    ["a data read before the guard", "app/h/page.tsx: data read before guard: V"],
   ])("%s", (_what, line) => {
     expect(issues).toContain(line);
+  });
+
+  it("counts a guarded viewer page and passes a listed pure component", () => {
+    expect(found.viewerPages).toBe(1);
+    expect(issues.filter((i) => i.startsWith("app/k/"))).toEqual([]);
   });
 
   it("passes what is guarded or on an open list, and nothing else", () => {
@@ -256,6 +380,12 @@ describe("the scan reports every shape of a missed entry point", () => {
         "app/api/x/route.ts: POST",
         "app/api/x/route.ts: export form not an HTTP method: export const DELETE",
         "app/e/layout.tsx: unreviewed layout or metadata route",
+        "app/v/page.tsx: viewer page without requireViewer()",
+        "app/m/actions.ts: demoBad",
+        "app/m/actions.ts: ownerViaViewer",
+        "app/g/page.tsx: data component without guard: Data",
+        "app/h/page.tsx: data read before guard: V",
+        "app/h/page.tsx: page without requireOwner()",
         "lib/inline.ts: inline use server",
       ].sort(),
     );

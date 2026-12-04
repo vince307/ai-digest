@@ -10,9 +10,14 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT ${to}`);
   }),
 }));
-vi.mock("../core/portal/login", () => ({ endSession: vi.fn(), endGuestSession: vi.fn(), sessionRole: vi.fn() }));
+vi.mock("../core/portal/login", () => ({
+  endSession: vi.fn(),
+  endGuestSession: vi.fn(),
+  endDemoSession: vi.fn(),
+  sessionRole: vi.fn(),
+}));
 
-import { endGuestSession, endSession, sessionRole } from "../core/portal/login";
+import { endDemoSession, endGuestSession, endSession, sessionRole } from "../core/portal/login";
 import { logout } from "./logout";
 
 beforeEach(() => {
@@ -20,6 +25,7 @@ beforeEach(() => {
   set.mockReset();
   vi.mocked(endSession).mockReset();
   vi.mocked(endGuestSession).mockReset();
+  vi.mocked(endDemoSession).mockReset();
   vi.mocked(sessionRole).mockReset();
   vi.stubEnv("AI_DIGEST_ROOT", "/tmp/role-test-root");
   vi.stubEnv("PORTAL_PUBLIC_URL", "http://localhost:3000");
@@ -57,6 +63,29 @@ describe("logout", () => {
     expect(endGuestSession).toHaveBeenCalledWith(process.env, "g");
     cleared("ai_digest_session");
     cleared("ai_digest_guest");
+  });
+
+  it("ends and clears the demo cookie", async () => {
+    jar.set("ai_digest_demo", "d");
+    vi.mocked(sessionRole).mockReturnValue("demo");
+    await expect(logout()).rejects.toThrow("REDIRECT /login");
+    expect(endDemoSession).toHaveBeenCalledWith(process.env, "d");
+    expect(endSession).not.toHaveBeenCalled();
+    expect(endGuestSession).not.toHaveBeenCalled();
+    cleared("ai_digest_demo");
+    expect(set).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends and clears all three when the browser holds all three", async () => {
+    jar.set("ai_digest_session", "o");
+    jar.set("ai_digest_guest", "g");
+    jar.set("ai_digest_demo", "d");
+    vi.mocked(sessionRole).mockReturnValue("owner");
+    await expect(logout()).rejects.toThrow("REDIRECT /login");
+    expect(endDemoSession).toHaveBeenCalledWith(process.env, "d");
+    cleared("ai_digest_session");
+    cleared("ai_digest_guest");
+    cleared("ai_digest_demo");
   });
 
   it("refuses a visitor before touching a store", async () => {

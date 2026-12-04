@@ -10,7 +10,7 @@ import {
   safeNextPath,
   type LinkResult,
 } from "../../core/portal/login";
-import { guestCookieName, readSessionConfig, sessionCookieName } from "../../core/portal/config";
+import { demoCookieName, guestCookieName, readSessionConfig, sessionCookieName } from "../../core/portal/config";
 
 // `stale` never comes from the server: the client sets it when the action is no longer known (a deploy happened).
 export type RequestState = { result: LinkResult | "stale" } | null;
@@ -39,8 +39,13 @@ export async function confirmLogin(_prev: ConfirmState, data: FormData): Promise
   if (!result.ok) return { reason: result.reason };
   const cfg = readSessionConfig(process.env);
   if (!cfg.ok) return { reason: "not_configured" };
+  const secure = cfg.config.secureCookie;
   const name =
-    result.role === "guest" ? guestCookieName(cfg.config.secureCookie) : sessionCookieName(cfg.config.secureCookie);
+    result.role === "owner"
+      ? sessionCookieName(secure)
+      : result.role === "guest"
+        ? guestCookieName(secure)
+        : demoCookieName(secure);
   (await cookies()).set(name, result.sessionToken, {
     httpOnly: true,
     sameSite: "lax",
@@ -49,6 +54,6 @@ export async function confirmLogin(_prev: ConfirmState, data: FormData): Promise
     maxAge: result.maxAgeSeconds,
   });
   const next = safeNextPath(field(data, "next"));
-  // A guest has no dashboard: the default target is the item list, so the address bar reads what the guest sees.
-  redirect(result.role === "guest" && next === "/" ? "/items" : next);
+  // A guest or a demo visitor has no dashboard: the default target is the item list, so the address bar reads what they see.
+  redirect(result.role !== "owner" && next === "/" ? "/items" : next);
 }

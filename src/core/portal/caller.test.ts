@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { callerFromCookieHeader } from "./caller";
-import { guestCookieName, sessionCookieName } from "./config";
+import { demoCookieName, guestCookieName, sessionCookieName } from "./config";
 
 describe("callerFromCookieHeader", () => {
   it("is owner for the plain session cookie name", () => {
@@ -29,5 +29,20 @@ describe("callerFromCookieHeader", () => {
   it("an empty guest cookie is anon, an empty owner cookie beside a guest one is guest", () => {
     expect(callerFromCookieHeader(`${guestCookieName(false)}=`)).toBe("anon");
     expect(callerFromCookieHeader(`${sessionCookieName(false)}=; ${guestCookieName(false)}=g`)).toBe("guest");
+  });
+
+  it("is demo for either demo cookie name, and the three names differ", () => {
+    expect(callerFromCookieHeader(`a=b; ${demoCookieName(false)}=tok`)).toBe("demo");
+    expect(callerFromCookieHeader(`${demoCookieName(true)}=tok`)).toBe("demo");
+    expect(new Set([demoCookieName(false), guestCookieName(false), sessionCookieName(false)]).size).toBe(3);
+    expect(new Set([demoCookieName(true), guestCookieName(true), sessionCookieName(true)]).size).toBe(3);
+    expect(demoCookieName(true)).toBe("__Host-ai_digest_demo");
+    expect(demoCookieName(false)).toBe("ai_digest_demo");
+  });
+  it("owner beats guest beats demo, in any order", () => {
+    expect(callerFromCookieHeader(`${demoCookieName(false)}=d; ${sessionCookieName(false)}=o`)).toBe("owner");
+    expect(callerFromCookieHeader(`${demoCookieName(false)}=d; ${guestCookieName(false)}=g`)).toBe("guest");
+    expect(callerFromCookieHeader(`${guestCookieName(false)}=g; ${demoCookieName(false)}=d`)).toBe("guest");
+    expect(callerFromCookieHeader(`${demoCookieName(false)}=`)).toBe("anon");
   });
 });

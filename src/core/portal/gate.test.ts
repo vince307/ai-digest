@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite, newsletterOpen, newsletterPage, testerRequestOpen } from "./gate";
+import { LANDING_PATH, clientErrorOpen, demoRedirect, guestRedirect, landingRewrite, newsletterOpen, newsletterPage, testerRequestOpen } from "./gate";
 
 describe("landingRewrite", () => {
   it("names the internal landing path", () => {
@@ -60,6 +60,25 @@ describe("guestRedirect", () => {
       expect(guestRedirect(pathname)).toBeNull();
     },
   );
+});
+
+describe("demoRedirect", () => {
+  it.each(["/", "/sources", "/settings", "/guests", "/guests/", "/items/yt-abc/share", "/items/yt-abc/share/", "/sources/x", "/settings/x"])(
+    "sends a demo visitor from the owner path %s to /items",
+    (pathname) => {
+      expect(demoRedirect(pathname)).toBe("/items");
+    },
+  );
+
+  it.each(["/items", "/items/yt-abc", "/login", "/logout", "/api/health", "/landing", "/itemsx"])("leaves %s to its own guard", (pathname) => {
+    expect(demoRedirect(pathname)).toBeNull();
+  });
+
+  it("is the guest's set in this phase", () => {
+    for (const p of ["/", "/sources", "/settings", "/guests", "/items/a/share", "/items", "/items/a", "/login"]) {
+      expect(demoRedirect(p)).toBe(guestRedirect(p));
+    }
+  });
 });
 
 describe("newsletterOpen", () => {

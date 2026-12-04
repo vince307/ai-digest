@@ -15,6 +15,7 @@ import {
   openGuestsWriter,
   setDisabled,
 } from "../db/guests";
+import { DEMO_SESSION_DAYS, closeDemoDbs, demoDbPath, openDemoWriter, requestLink as requestDemoLink } from "../db/demo";
 import { clearReadOnlyHandles } from "../db/read-only";
 import { openPortalDb, portalDbPath } from "../db/portal-auth";
 import { closeSettingsDbs, setRecipientsRow } from "../db/settings";
@@ -23,6 +24,7 @@ import { resetPortalLog } from "./log";
 import {
   closePortalHandle,
   confirmLoginLink,
+  endDemoSession,
   endGuestSession,
   endSession,
   hasSession,
@@ -131,6 +133,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   closePortalHandle();
   closeGuestsDbs();
+  closeDemoDbs();
   clearReadOnlyHandles();
   for (const s of sinks.splice(0)) await s.close();
   rmSync(root, { recursive: true, force: true });
@@ -768,5 +771,123 @@ describe("sessionRole and endGuestSession", () => {
     expect(hasSession(env, t.owner, probe.deps)).toBe(true);
     // the owner handle opened by `sessions` was kept: no reopen through the counting opener
     expect(probe.opens()).toBe(0);
+  });
+});
+
+// ---- demo login (demo-account phase 2) ----
+
+const DEMO = "zzdemo-a@visitor.invalid";
+/** A demo contact with a fresh login token (creates `demo.db`). */
+function seedDemo(env: Record<string, string | undefined>, address = DEMO): string {
+  const r = requestDemoLink(openDemoWriter(env), address, T0);
+  if (!r.ok) throw new Error("seed demo");
+  return r.token;
+}
+function demoSession(env: Record<string, string | undefined>, address = DEMO): string {
+  const r = confirmLoginLink(env, seedDemo(env, address), deps());
+  return r.ok ? r.sessionToken : "unconfirmed";
+}
+
+describe("confirmLoginLink for a demo token", () => {
+  it("confirms a demo token into a seven-day demo session and logs role=demo", () => {
+    const env = envFor(1);
+    const r = confirmLoginLink(env, seedDemo(env), deps());
+    expect(r).toMatchObject({ ok: true, role: "demo", maxAgeSeconds: DEMO_SESSION_DAYS * 24 * 3600 });
+    expect(DEMO_SESSION_DAYS * 24 * 3600).toBe(604800);
+    expect(lineWords(out, "portal: login_confirm")).toEqual(["portal: login_confirm result=ok role=demo"]);
+    expect(confirmLoginLink(env, seedDemo(env, "zzdemo-b@visitor.invalid"), deps())).toMatchObject({ ok: true, role: "demo" });
+  });
+
+  it("is invalid without demo.db and creates no file", () => {
+    const env = envFor(1);
+    expect(confirmLoginLink(env, "some-token", deps())).toEqual({ ok: false, reason: "invalid" });
+    expect(existsSync(demoDbPath(env)!)).toBe(false);
+  });
+
+  it("an owner or guest token never reaches the demo store", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    const spy = vi.fn();
+    const d = { ...deps(), openDemoDb: ((e: never) => (spy(), openDemoWriter(e))) as never };
+    await requestLoginLink(env, {}, deps());
+    expect(confirmLoginLink(env, tokenOf(linkOf(s.raws[0]!)), d)).toMatchObject({ role: "owner" });
+    expect(confirmLoginLink(env, seedGuest(env).token, d)).toMatchObject({ role: "guest" });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("a demo-store fault in confirm is demo_db=error op=confirm and answers busy", () => {
+    const env = envFor(1);
+    seedDemo(env);
+    closeDemoDbs();
+    const raw = new Database(demoDbPath(env)!);
+    raw.exec("DROP TABLE tokens");
+    raw.close();
+    expect(confirmLoginLink(env, "some-token", deps())).toEqual({ ok: false, reason: "busy" });
+    expect(err.join("\n")).toContain("portal: demo_db=error op=confirm | SqliteError SQLITE_ERROR");
+  });
+});
+
+describe("sessionRole with a demo cookie", () => {
+  it("owner beats guest beats demo, demo alone is demo", async () => {
+    const s = await sink();
+    const env = envFor(s.port);
+    await requestLoginLink(env, {}, deps());
+    const owner = confirmLoginLink(env, tokenOf(linkOf(s.raws[0]!)), deps());
+    const guest = confirmLoginLink(env, seedGuest(env).token, deps());
+    if (!owner.ok || !guest.ok) throw new Error("sessions");
+    const demo = demoSession(env);
+    expect(sessionRole(env, { demo }, deps())).toBe("demo");
+    expect(sessionRole(env, { owner: owner.sessionToken, demo }, deps())).toBe("owner");
+    expect(sessionRole(env, { guest: guest.sessionToken, demo }, deps())).toBe("guest");
+    expect(sessionRole(env, { owner: owner.sessionToken, guest: guest.sessionToken, demo }, deps())).toBe("owner");
+    expect(sessionRole(env, { owner: "nope", guest: "nope", demo }, deps())).toBe("demo");
+    expect(sessionRole(env, { demo: guest.sessionToken }, deps())).toBeNull();
+    expect(sessionRole(env, { guest: demo }, deps())).toBeNull();
+  });
+
+  it("falls through to demo when guests.db does not exist", () => {
+    const env = envFor(1);
+    const demo = demoSession(env);
+    expect(existsSync(guestsDbPath(env)!)).toBe(false);
+    expect(sessionRole(env, { guest: "stale", demo }, deps())).toBe("demo");
+  });
+
+  it("a guest-store fault with a demo cookie still fails closed", async () => {
+    const env = envFor(1);
+    const g = confirmLoginLink(env, seedGuest(env).token, deps());
+    if (!g.ok) throw new Error("guest");
+    const demo = demoSession(env);
+    closeGuestsDbs();
+    const raw = new Database(guestsDbPath(env)!);
+    raw.exec("DROP TABLE guest_sessions");
+    raw.close();
+    expect(sessionRole(env, { guest: g.sessionToken, demo }, deps())).toBeNull();
+    expect(err.join("\n")).toContain("portal: guests_db=error op=session");
+  });
+
+  it("an unknown, expired or ended demo session gives null; no demo.db gives null and creates none", () => {
+    const env = envFor(1);
+    expect(sessionRole(env, { demo: "tok" }, deps())).toBeNull();
+    expect(existsSync(demoDbPath(env)!)).toBe(false);
+    const demo = demoSession(env);
+    expect(sessionRole(env, { demo: "nope" }, deps())).toBeNull();
+    clock = new Date(T0.getTime() + (DEMO_SESSION_DAYS + 1) * 86_400_000);
+    expect(sessionRole(env, { demo }, deps())).toBeNull();
+    clock = T0;
+    endDemoSession(env, demo, deps());
+    expect(sessionRole(env, { demo }, deps())).toBeNull();
+  });
+
+  it("a demo-store fault is null with demo_db=error op=session, and a logout fault op=logout", () => {
+    const env = envFor(1);
+    const demo = demoSession(env);
+    closeDemoDbs();
+    const raw = new Database(demoDbPath(env)!);
+    raw.exec("DROP TABLE sessions");
+    raw.close();
+    expect(sessionRole(env, { demo }, deps())).toBeNull();
+    expect(err.join("\n")).toContain("portal: demo_db=error op=session | SqliteError SQLITE_ERROR");
+    endDemoSession(env, demo, deps());
+    expect(err.join("\n")).toContain("portal: demo_db=error op=logout | SqliteError SQLITE_ERROR");
   });
 });

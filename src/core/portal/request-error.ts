@@ -1,4 +1,5 @@
 import { DIGEST } from "../../lib/client-error";
+import type { Caller } from "./caller";
 import { tagWord } from "./release";
 import { portalLog, type LogDeps } from "./log";
 
@@ -10,14 +11,14 @@ const ROUTE_PATH = /^\/[A-Za-z0-9_\[\]/.()@-]{0,100}$/;
  * Control-flow throws (redirect, notFound: digest `NEXT_...`) are skipped. Never prints the message or the request URL;
  * every value is validated against a fixed shape. Never throws.
  */
-export function logRequestError(error: unknown, context: { routeType?: unknown; routePath?: unknown }, deps?: LogDeps, caller?: "owner" | "guest" | "anon"): void {
+export function logRequestError(error: unknown, context: { routeType?: unknown; routePath?: unknown }, deps?: LogDeps, caller?: Caller): void {
   try {
     const raw = (error as { digest?: unknown } | null)?.digest;
     if (typeof raw === "string" && raw.startsWith("NEXT_")) return;
     const route = typeof context.routeType === "string" && ROUTE_TYPES.has(context.routeType) ? context.routeType : "other";
     const path = typeof context.routePath === "string" && ROUTE_PATH.test(context.routePath) ? context.routePath : "other";
     const digest = typeof raw === "string" && DIGEST.test(raw) ? raw : "none";
-    portalLog("request_error", { detail: `route=${route} path=${path} digest=${digest} tag=${tagWord(deps?.env ?? process.env)}${caller ? ` caller=${caller === "owner" || caller === "guest" ? caller : "anon"}` : ""}`, error }, deps);
+    portalLog("request_error", { detail: `route=${route} path=${path} digest=${digest} tag=${tagWord(deps?.env ?? process.env)}${caller ? ` caller=${caller}` : ""}`, error }, deps);
   } catch {
     // never break the request
   }

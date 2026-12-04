@@ -136,11 +136,6 @@ export function listGuests(db: Db, now: Date): GuestRow[] {
   }));
 }
 
-export function findGuestByAddress(db: Db, address: string): { id: number; address: string; state: GuestState; status: GuestStatus } | null {
-  const r = db.prepare("SELECT * FROM guests WHERE address = ?").get(address) as Row | undefined;
-  return r ? { id: r.id, address: r.address, state: r.state, status: statusOf(r, new Date()) } : null;
-}
-
 function writeInvite(db: Db, guestId: number, now: Date): { token: string; inviteExpiresAt: string } {
   const token = newToken();
   const expires = iso(plus(now, INVITE_TTL_DAYS * DAY));

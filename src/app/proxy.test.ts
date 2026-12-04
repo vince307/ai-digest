@@ -28,6 +28,7 @@ const call = (path: string, init: { method?: string; cookie?: string } = {}) =>
 const location = (r: Response) => new URL(r.headers.get("location") ?? "http://x/", "http://localhost:3000").pathname;
 const GUEST = "ai_digest_guest=g";
 const OWNER = "ai_digest_session=o";
+const DEMO = "ai_digest_demo=d";
 
 describe("a signed-in guest", () => {
   // The lookup answers `guest` only when the guest cookie value reaches it, so a proxy that drops the cookie fails the rows.
@@ -59,7 +60,36 @@ describe("a signed-in guest", () => {
 
   it("hands both cookies to the one role lookup", () => {
     call("/items", { cookie: `${OWNER}; ${GUEST}` });
-    expect(role).toHaveBeenCalledWith(process.env, { owner: "o", guest: "g" });
+    expect(role).toHaveBeenCalledWith(process.env, { owner: "o", guest: "g", demo: undefined });
+  });
+});
+
+describe("a signed-in demo visitor", () => {
+  beforeEach(() => {
+    role.mockImplementation((_env, tokens) => (tokens.demo === "d" ? "demo" : null));
+  });
+
+  it.each(["/", "/sources", "/settings", "/guests", "/items/yt-abc/share"])("is sent from %s to /items", (path) => {
+    const r = call(path, { cookie: DEMO });
+    expect(r.status).toBe(307);
+    expect(location(r)).toBe("/items");
+  });
+
+  it("never gets the landing and leaves /login in one hop to /items", () => {
+    expect(call("/", { cookie: DEMO }).headers.get("x-middleware-rewrite")).toBeNull();
+    const r = call("/login", { cookie: DEMO });
+    expect(r.status).toBe(307);
+    expect(location(r)).toBe("/items");
+  });
+
+  it("reaches the item list and the item page", () => {
+    expect(call("/items", { cookie: DEMO }).status).toBe(200);
+    expect(call("/items/yt-abc", { cookie: DEMO }).status).toBe(200);
+  });
+
+  it("hands the demo cookie to the one role lookup", () => {
+    call("/items", { cookie: `${OWNER}; ${GUEST}; ${DEMO}` });
+    expect(role).toHaveBeenCalledWith(process.env, { owner: "o", guest: "g", demo: "d" });
   });
 });
 
