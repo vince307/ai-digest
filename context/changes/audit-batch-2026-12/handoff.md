@@ -1,13 +1,13 @@
 # Handoff — `audit-batch-2026-12` (slice fix:audit-batch-2026-12)
 
-The `/10x-tdd` step for phase 4 (OB-416: the served-URL check `portal_url=`) is committed (sha in the plan rows 4.1-4.5); phase 3 is `9589a2a`, phase 2 `7c6b708`, phase 1 `f94858b`. The next agent must not get wrong: phase 1 must be deployed and reinstalled before Tuesday 2026-12-08 05:00 (H-179), and phase 5 edits the doors, `run-notify-failure.ts` and the wrapper counters; the phases run strictly in order.
+The `/10x-tdd` step for phase 4 (OB-416: the served-URL check `portal_url=`) is committed (`f973779`); phase 3 is `9589a2a`, phase 2 `7c6b708`, phase 1 `f94858b`. The next agent must not get wrong: phase 1 must be deployed and reinstalled before Tuesday 2026-12-08 05:00 (H-179), and phase 5 edits the doors, `run-notify-failure.ts` and the wrapper counters; the phases run strictly in order.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-batch-2026-12`, cut from `main` at `0c33ee0` |
-| Commits | 5 docs/plan commits + p1 `f94858b`, p2 `7c6b708`, p3 `9589a2a`, p4 (see plan rows) + docs |
+| Commits | 5 docs/plan commits + p1 `f94858b`, p2 `7c6b708`, p3 `9589a2a`, p4 `f973779` + docs |
 | Pushed / PR / merged | no / none / no |
 | `change.md` status | unchanged (left as the plan-review step wrote it) |
 | `## Progress` rows remaining | 30 (`grep -c '^- \[ \]' plan.md`): manual rows 1.10-1.13, 2.6, 2.7, 3.7, 4.6, 4.7 and phases 5-6 |
