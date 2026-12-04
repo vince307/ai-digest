@@ -782,10 +782,10 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Automated
 
-- [ ] 6.1 `list-mail.test.ts` new row green; `render.test.ts` and `compose.test.ts` unchanged and green.
-- [ ] 6.2 Seam-sweep greps and their results recorded in handoff §3.
-- [ ] 6.3 Deliberate break, red then restored, meta-check in handoff §3: change `section()` in `render.ts` to emit `### ` (the new row goes red, the old hand-built row stays green — proving the gap OB-432 named).
-- [ ] 6.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 6.1 `list-mail.test.ts` new row green; `render.test.ts` and `compose.test.ts` unchanged and green. — 2cf4b7a
+- [x] 6.2 Seam-sweep greps and their results recorded in handoff §3. — 2cf4b7a
+- [x] 6.3 Deliberate break, red then restored, meta-check in handoff §3: change `section()` in `render.ts` to emit `### ` (the new row goes red, the old hand-built row stays green — proving the gap OB-432 named). — 2cf4b7a
+- [x] 6.4 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`). — 2cf4b7a
 
 #### Manual
 
