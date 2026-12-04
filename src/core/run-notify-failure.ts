@@ -117,6 +117,9 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
  */
 export const CHECK_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan audit-batch-2026-12 (owner accepts it in a [human] row).
+  "portal-url":
+    "Adres `PORTAL_PUBLIC_URL` z portal.env wskazuje inną domenę niż ta, którą serwuje Caddy (`portal_url=mismatch`): formularze, potwierdzenia i link wypisu w mailu listy nie działają — popraw `PORTAL_PUBLIC_URL` i zrestartuj portal (runbook § 16).",
+  // DESIGN-GAP: new sentence proposed by the plan audit-batch-2026-12 (owner accepts it in a [human] row).
   "newsletter-missing":
     "Wydanie wysłane w ciągu ostatnich 36 h ma potwierdzonych subskrybentów, ale lista nie została do nich wysłana (`newsletter_check=missing`) — uruchom `systemctl start ai-digest-newsletter.service` (runbook § 15).",
   // DESIGN-GAP: replaces the Friday sentence in the check mail (plan audit-batch-2026-12; the owner accepts it in a [human] row).

@@ -67,7 +67,7 @@
 # docker --env-file; the proxy value reaches only the transcripts container, through a root-only temporary --env-file
 # written with bash builtins; neither is ever an argument or printed. No step ever gets --force or a week label.
 # Tests: AI_DIGEST_RUN_DRY_RUN=1 (no root check, owner check = invoking user, no chown), AI_DIGEST_RUN_APP_DIR,
-# AI_DIGEST_RUN_PULL_STAMP (dry-run only, the pull stamp path) and AI_DIGEST_RUN_TEST_PATH (dry-run only, prepended to PATH). Bash 3.2 compatible.
+# AI_DIGEST_RUN_PULL_STAMP (dry-run only, the pull stamp path), AI_DIGEST_RUN_CADDY_SITE and AI_DIGEST_RUN_CADDY_DROPIN (dry-run only, the served-URL check files) and AI_DIGEST_RUN_TEST_PATH (dry-run only, prepended to PATH). Bash 3.2 compatible.
 set -euf -o pipefail
 
 APP_DIR="${AI_DIGEST_RUN_APP_DIR:-/opt/ai-digest}"
@@ -75,6 +75,12 @@ DRY_RUN="${AI_DIGEST_RUN_DRY_RUN:-0}"
 PULL_STAMP="/var/lib/ad-backup/last-pull"
 if [[ "$DRY_RUN" == 1 && -n "${AI_DIGEST_RUN_PULL_STAMP:-}" ]]; then
   PULL_STAMP="$AI_DIGEST_RUN_PULL_STAMP"
+fi
+CADDY_SITE_FILE="/etc/caddy/sites/ai-digest-portal.caddy"
+CADDY_DROPIN="/etc/systemd/system/caddy.service.d/ai-digest-portal.conf"
+if [[ "$DRY_RUN" == 1 ]]; then
+  CADDY_SITE_FILE="${AI_DIGEST_RUN_CADDY_SITE:-$CADDY_SITE_FILE}"
+  CADDY_DROPIN="${AI_DIGEST_RUN_CADDY_DROPIN:-$CADDY_DROPIN}"
 fi
 IMAGE="ghcr.io/vince307/ai-digest"
 SAFE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -1386,6 +1392,7 @@ portal_line() {
   local out en ac health img i
   unit_enabled ai-digest-portal.service
   en="$UNIT_EN"
+  PORTAL_UNIT_EN="$en"
   if [[ "$en" == unknown ]]; then
     # systemctl said nothing: mode_check reports systemctl-unknown once, this is not a verdict on the portal.
     echo "run: mode=check portal=unknown"
@@ -1439,6 +1446,7 @@ portal_line() {
   PORTAL_CHAT_BIN=unknown
   PORTAL_LANDING=none
   PORTAL_READY=unknown
+  PORTAL_ACTIVE="$ac"
   if [[ "$ac" == active && "$health" == healthy && "$img" == current ]]; then
     portal_ready
   fi
@@ -1468,6 +1476,96 @@ portal_line() {
   fi
   # `unsupported` (an image without the readiness route) is no longer accepted: the portal is enabled and must answer.
   [[ "$ac" == active && "$health" == healthy && "$img" == current && "$ready" == yes ]]
+}
+
+# portal_url_line (OB-416): the host of the portal's PORTAL_PUBLIC_URL must be a domain Caddy serves, else the forms, the
+# confirmations and the list mail's List-Unsubscribe link point nowhere. Prints one line from fixed words, never a host:
+# `run: mode=check portal_url=<ok|mismatch|unknown|not-enabled>[ cause=<site_file|dropin|exec|parse>]`; returns non-zero
+# only for `mismatch`. Every parse miss is `unknown`, never `mismatch` (a wrong guess must not alarm daily). The site
+# address list is the first line of the site file that is neither blank nor a comment, up to its opening `{`; the list
+# `{$AI_DIGEST_PORTAL_DOMAIN}` is read from the Environment= line of the Caddy drop-in.
+portal_url_line() {
+  local en="${PORTAL_UNIT_EN:-unknown}" ac="${PORTAL_ACTIVE:-none}"
+  local host_re='^[a-z0-9.-]{1,253}(:[0-9]{1,5})?$'
+  # shellcheck disable=SC2016 # a regex, not an expansion
+  local placeholder_re='^\{\$AI_DIGEST_PORTAL_DOMAIN\}[[:space:]]*\{'
+  local first="" l="" head="" a="" out="" phost="" v="" served=() item="" word=mismatch
+  if [[ "$en" == unknown ]]; then return 0; fi
+  if [[ "$en" != enabled ]]; then
+    echo "run: mode=check portal_url=not-enabled"
+    return 0
+  fi
+  if [[ "$ac" != active ]]; then
+    echo "run: mode=check portal_url=unknown cause=exec"
+    return 0
+  fi
+  if [[ ! -f "$CADDY_SITE_FILE" || ! -r "$CADDY_SITE_FILE" ]]; then
+    echo "run: mode=check portal_url=unknown cause=site_file"
+    return 0
+  fi
+  while IFS= read -r l || [[ -n "$l" ]]; do
+    l="${l#"${l%%[![:space:]]*}"}"
+    if [[ -z "$l" || "${l:0:1}" == "#" ]]; then continue; fi
+    first="$l"
+    break
+  done <"$CADDY_SITE_FILE"
+  if [[ "$first" =~ $placeholder_re ]]; then
+    if [[ ! -f "$CADDY_DROPIN" || ! -r "$CADDY_DROPIN" ]]; then
+      echo "run: mode=check portal_url=unknown cause=dropin"
+      return 0
+    fi
+    v=""
+    while IFS= read -r l || [[ -n "$l" ]]; do
+      l="${l#"${l%%[![:space:]]*}"}"
+      if [[ "$l" == Environment=* ]]; then
+        l="${l#Environment=}"
+        l="${l//\"/}"
+        if [[ "$l" == AI_DIGEST_PORTAL_DOMAIN=* ]]; then v="${l#AI_DIGEST_PORTAL_DOMAIN=}"; fi
+      fi
+    done <"$CADDY_DROPIN"
+    if [[ -z "$v" ]]; then
+      echo "run: mode=check portal_url=unknown cause=dropin"
+      return 0
+    fi
+    served=("$v")
+  else
+    if [[ -z "$first" || "$first" != *"{"* || "${first:0:1}" == "{" ]]; then
+      echo "run: mode=check portal_url=unknown cause=parse"
+      return 0
+    fi
+    head="${first%%\{*}"
+    head="${head//,/ }"
+    for a in $head; do served+=("$a"); done
+    if ((${#served[@]} == 0)); then
+      echo "run: mode=check portal_url=unknown cause=parse"
+      return 0
+    fi
+  fi
+  # Normalise every served address: lower case, optional https:// and :443 dropped; any that is not a plain host is a parse miss.
+  local norm=()
+  for item in "${served[@]}"; do
+    item="$(printf '%s' "$item" | tr '[:upper:]' '[:lower:]')"
+    item="${item#https://}"
+    item="${item%:443}"
+    if ! [[ "$item" =~ $host_re ]]; then
+      echo "run: mode=check portal_url=unknown cause=parse"
+      return 0
+    fi
+    norm+=("$item")
+  done
+  out="$(run timeout 15 docker exec ai-digest-portal node -e 'try{process.stdout.write(new URL(process.env.PORTAL_PUBLIC_URL).host)}catch(e){}' 2>/dev/null)" || out=""
+  phost="${out%%$'\n'*}"
+  phost="$(printf '%s' "${phost:0:260}" | tr '[:upper:]' '[:lower:]')"
+  phost="${phost%:443}"
+  if ! [[ "$phost" =~ $host_re ]]; then
+    echo "run: mode=check portal_url=unknown cause=exec"
+    return 0
+  fi
+  for item in "${norm[@]}"; do
+    if [[ "$item" == "$phost" ]]; then word=ok; fi
+  done
+  echo "run: mode=check portal_url=$word"
+  [[ "$word" == ok ]]
 }
 
 # portal_landing: sets `PORTAL_LANDING` (ok|predates|no_marker|shared_cache|status_<n>|unknown) from what a visitor without a
@@ -1687,7 +1785,7 @@ check_previous() {
 # readiness `docker exec` (timeout 50) = 560 s, plus the run record (record_run: rm 2 + run 12 + kill-after 3 + rm 3 = 20 s)
 # = 580 s, plus the landing `docker exec` (timeout 15) = 595 s, plus the `newsletter check` step (timeout 30 + kill-after 30)
 # = 655 s; the image inspect/rm and systemctl calls fill the last 125 s of the unit's TimeoutStartSec=13min (780 s); the
-# served-URL `docker exec` of phase 4 (timeout 15) will make it 670 s; keep that sum when changing any number.
+# served-URL `docker exec` (timeout 15) makes it 670 s; keep that sum when changing any number.
 mode_check() {
   local wd backup_enabled deploy_rc=0 worst_before
   PORTAL_LANDING=none
@@ -1747,6 +1845,7 @@ mode_check() {
   fi
   manual_path_line || check_fail manual-path
   portal_line || check_fail portal
+  portal_url_line || check_fail portal-url
   # After the last systemctl reader (portal_line included): every reader sets the flag, the token is named once.
   if [[ -n "$SYSTEMCTL_UNKNOWN" ]]; then check_fail systemctl-unknown; fi
   # A failing landing word is the image's; `predates` (no prerendered landing in the image) never alarms, and `unknown`

@@ -125,6 +125,7 @@ beforeAll(() => {
       "    esac",
       "    exit 0 ;;",
       "  exec)",
+      '    if [[ "$*" == *PORTAL_PUBLIC_URL* ]]; then printf \'%s\' "${STUB_URL_OUT-portal.example}"; exit "${STUB_URL_EXIT:-0}"; fi',
       '    if [[ "$*" == *cache-control* ]]; then printf \'%s\' "${STUB_LANDING_OUT-ok}"; exit "${STUB_LANDING_EXIT:-0}"; fi',
       '    printf \'%b\' "${STUB_READY_BODY-}"',
       '    exit "${STUB_EXEC_EXIT:-0}" ;;',
@@ -251,6 +252,8 @@ function wrap(args: string[], env: Record<string, string> = {}) {
       AI_DIGEST_RUN_APP_DIR: appDir,
       AI_DIGEST_RUN_TEST_PATH: stubBin,
       AI_DIGEST_RUN_PULL_STAMP: join(dir, "pull", "last-pull"),
+      AI_DIGEST_RUN_CADDY_SITE: join(dir, "caddy", "site.caddy"),
+      AI_DIGEST_RUN_CADDY_DROPIN: join(dir, "caddy", "dropin.conf"),
       STUB_LOG: log,
       STUB_DIR: dir,
       ...env,
@@ -4700,5 +4703,129 @@ describe("ai-digest-run: Friday outcome reasons (audit-m3-fixes p6, OB-376 OB-37
     const body = (name: string) => new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, "m").exec(sh)![0];
     const words = new Set([...(body("mode_check") + body("check_alerts") + body("check_previous")).matchAll(/check_fail "?([a-z-]+)/g)].map((m) => m[1]!));
     for (const k of Object.keys(CHECK_SENTENCE)) expect(words.has(k), k).toBe(true);
+  });
+});
+
+describe("ai-digest-run check: served URL (OB-416)", () => {
+  const NOW = 1700000000;
+  const CUR = `${IMAGE}:${SHA}`;
+  const READY_YES = "ready=yes\\nconfig=ok\\ndb=ok version=1/1\\nsmtp=ok\\n";
+  const on = { STUB_EPOCH: String(NOW), STUB_PORTAL_ENABLED: "enabled", STUB_PORTAL_IMAGE: CUR, STUB_READY_BODY: READY_YES };
+  const site = () => join(dir, "caddy", "site.caddy");
+  const dropin = () => join(dir, "caddy", "dropin.conf");
+  const reasons = (r: ReturnType<typeof wrap>) => {
+    const m = /--reasons (\S+)/.exec(r.record ?? "");
+    return m ? m[1].split(",") : [];
+  };
+  const urlExecs = (r: ReturnType<typeof wrap>) => (r.log.match(/^DOCKER exec .*PORTAL_PUBLIC_URL/gm) ?? []).length;
+  const urlLine = (r: ReturnType<typeof wrap>) => /^run: mode=check portal_url=.*$/m.exec(r.out)?.[0];
+  const writeSite = (head: string) => {
+    mkdirSync(join(dir, "caddy"), { recursive: true });
+    writeFileSync(site(), `# comment\n\n${head}\n  reverse_proxy 127.0.0.1:3100\n}\n`);
+  };
+  beforeEach(() => {
+    rmSync(join(dir, "caddy"), { recursive: true, force: true });
+    const f = join(appDir, "last-daily-ok");
+    writeFileSync(f, `${NOW - 3600}\n`);
+    chmodSync(f, 0o600);
+  });
+
+  it("the same host (Variant A): ok, one bounded exec, no reason", () => {
+    writeSite("portal.example {");
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=ok");
+    expect(r.log).toContain("TIMEOUT 15 docker exec ai-digest-portal node -e");
+    expect(urlExecs(r)).toBe(1);
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("another host: mismatch, reason portal-url, exit 1", () => {
+    writeSite("other.example {");
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=mismatch");
+    expect(reasons(r)).toEqual(["portal-url"]);
+    expect(r.code).toBe(1);
+  });
+  it("Variant B: the placeholder and the drop-in value", () => {
+    writeSite("{$AI_DIGEST_PORTAL_DOMAIN} {");
+    writeFileSync(dropin(), "[Service]\nEnvironment=AI_DIGEST_PORTAL_DOMAIN=Portal.Example\n");
+    expect(urlLine(wrap(["check"], on))).toBe("run: mode=check portal_url=ok");
+    writeFileSync(dropin(), '[Service]\nEnvironment="AI_DIGEST_PORTAL_DOMAIN=other.example"\n');
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=mismatch");
+    expect(reasons(r)).toEqual(["portal-url"]);
+  });
+  it("Variant B with a missing drop-in: unknown cause=dropin, no reason", () => {
+    writeSite("{$AI_DIGEST_PORTAL_DOMAIN} {");
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=dropin");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("a missing site file: unknown cause=site_file, no reason", () => {
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=site_file");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it.each([
+    ["failing exec", { STUB_URL_EXIT: "124", STUB_URL_OUT: "" }],
+    ["empty output", { STUB_URL_OUT: "" }],
+    ["malformed output", { STUB_URL_OUT: "portal.example; rm -rf /" }],
+  ])("%s: unknown cause=exec, no reason", (_n, env) => {
+    writeSite("portal.example {");
+    const r = wrap(["check"], { ...on, ...env });
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=exec");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("an enabled but inactive portal: unknown cause=exec, no exec", () => {
+    writeSite("portal.example {");
+    const r = wrap(["check"], { ...on, STUB_PORTAL_ACTIVE: "inactive" });
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=exec");
+    expect(urlExecs(r)).toBe(0);
+    expect(reasons(r)).not.toContain("portal-url");
+  });
+  it.each([
+    ["a list with a www address", "other.example, Portal.Example {", "ok"],
+    ["an https address", "https://portal.example {", "ok"],
+    ["an https address with :443", "https://portal.example:443 {", "ok"],
+    ["a list that names none", "a.example, b.example {", "mismatch"],
+  ])("%s: %s", (_n, head, word) => {
+    writeSite(head);
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe(`run: mode=check portal_url=${word}`);
+    expect(reasons(r)).toEqual(word === "ok" ? [] : ["portal-url"]);
+  });
+  it("upper-case and :443 on the portal side compare equal", () => {
+    writeSite("portal.example {");
+    expect(urlLine(wrap(["check"], { ...on, STUB_URL_OUT: "PORTAL.Example:443" }))).toBe("run: mode=check portal_url=ok");
+  });
+  it.each([
+    ["a wildcard", "*.example {"],
+    ["a path", "portal.example/app {"],
+    ["http", "http://portal.example {"],
+    ["another placeholder", "{$OTHER} {"],
+    ["no opening brace", "portal.example"],
+    ["a good and a bad address", "other.example, *.example {"],
+  ])("%s: unknown cause=parse, no reason", (_n, head) => {
+    writeSite(head);
+    const r = wrap(["check"], on);
+    expect(urlLine(r)).toBe("run: mode=check portal_url=unknown cause=parse");
+    expect(reasons(r)).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+  it("portal not enabled: not-enabled and no exec", () => {
+    writeSite("other.example {");
+    const r = wrap(["check"], { ...on, STUB_PORTAL_ENABLED: "disabled" });
+    expect(urlLine(r)).toBe("run: mode=check portal_url=not-enabled");
+    expect(urlExecs(r)).toBe(0);
+  });
+  it("no host string appears in any run: line", () => {
+    writeSite("other.example {");
+    const r = wrap(["check"], on);
+    const runLines = r.out.split("\n").filter((l) => l.startsWith("run: "));
+    expect(runLines.length).toBeGreaterThan(0);
+    for (const l of runLines) expect(l).not.toMatch(/portal\.example|other\.example/i);
   });
 });

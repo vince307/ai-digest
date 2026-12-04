@@ -749,11 +749,11 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Automated
 
-- [ ] 4.1 `ai-digest-run.test.ts` (fake docker, temp files): Variant A file with the same host → `portal_url=ok`; another host → `portal_url=mismatch`, `reasons=…portal-url`, exit ≥ 1; Variant B placeholder + drop-in value equal → `ok`; missing site file, unreadable drop-in, exec failure, empty or malformed exec output → `unknown` with `cause=site_file|dropin|exec` respectively, no reason; a two-address list `other.example, Portal.Example {` → `ok`; `https://portal.example {` → `ok`; a wildcard or unparsable first line → `unknown cause=parse`, no reason; portal not enabled → `not-enabled`, no exec call; upper-case and `:443` variants compare equal; no host string appears in any `run:` line.
-- [ ] 4.2 `run-notify-failure.test.ts`: a check mail with `portal-url` carries the sentence; the phase-1 key-subset test green with the new key.
-- [ ] 4.3 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean.
-- [ ] 4.4 Deliberate breaks, each red then restored, meta-check in handoff §3: compare case-sensitively (the upper-case row goes red); let `unknown` call `check_fail` (the missing-file row goes red); echo the host into the line (the no-host row goes red).
-- [ ] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 4.1 `ai-digest-run.test.ts` (fake docker, temp files): Variant A file with the same host → `portal_url=ok`; another host → `portal_url=mismatch`, `reasons=…portal-url`, exit ≥ 1; Variant B placeholder + drop-in value equal → `ok`; missing site file, unreadable drop-in, exec failure, empty or malformed exec output → `unknown` with `cause=site_file|dropin|exec` respectively, no reason; a two-address list `other.example, Portal.Example {` → `ok`; `https://portal.example {` → `ok`; a wildcard or unparsable first line → `unknown cause=parse`, no reason; portal not enabled → `not-enabled`, no exec call; upper-case and `:443` variants compare equal; no host string appears in any `run:` line. — SHA
+- [x] 4.2 `run-notify-failure.test.ts`: a check mail with `portal-url` carries the sentence; the phase-1 key-subset test green with the new key. — SHA
+- [x] 4.3 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean. — SHA
+- [x] 4.4 Deliberate breaks, each red then restored, meta-check in handoff §3: compare case-sensitively (the upper-case row goes red); let `unknown` call `check_fail` (the missing-file row goes red); echo the host into the line (the no-host row goes red). — SHA
+- [x] 4.5 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`). — SHA
 
 #### Manual
 

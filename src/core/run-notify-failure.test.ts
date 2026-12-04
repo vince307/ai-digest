@@ -716,6 +716,14 @@ describe("check mail: the reasons line (daily-guardian OB-249)", () => {
     expect(first).toContain("systemctl start ai-digest-newsletter.service");
   });
 
+  it("a portal-url reason appends its sentence", async () => {
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), CHECK, "run: mode=check alert=yes reasons=portal-url");
+    const first = parse(fake.raws[0]!).text.split("\n")[0];
+    expect(first).toBe(`${PLAIN} Powody: portal-url. ${CHECK_SENTENCE["portal-url"]}`);
+    expect(first).toContain("PORTAL_PUBLIC_URL");
+  });
+
   it.each(["send-error", "send-not-built"])("%s tells the owner how to start the list after a manual send", async (reason) => {
     const fake = await fakeServer();
     await notify(envFor(fake.port), FRIDAY, `run: mode=friday alert=yes reasons=${reason}\nrun: mode=friday exit=1`);
