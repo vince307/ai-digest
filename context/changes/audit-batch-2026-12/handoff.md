@@ -1,58 +1,65 @@
 # Handoff — `audit-batch-2026-12` (slice fix:audit-batch-2026-12)
 
-The `/10x-implement` step for phase 6 (the last phase: list-mail test over real render output, docs, follow-ups, seam sweep) is committed (`2cf4b7a`); phases 1-5 are `f94858b`, `7c6b708`, `9589a2a`, `f973779`, `a8a30b5`. All implementation phases are done and `change.md` is `implemented`. The next agent must not get wrong: phase 1 must be deployed and reinstalled before Tuesday 2026-12-08 05:00 (H-179), and the open `[reviewer]`/`[visual]`/`[human]` rows are not the implementer's to tick.
+The `/10x-impl-review` step is done: full-plan review of phases 1–6, verdict APPROVED, `MERGE: CLEAR`; review fixes are committed as `fix(audit-batch-2026-12): poprawki z przeglądu`, the report as `docs(audit-batch-2026-12): przegląd implementacji`. The next agent must not get wrong: the wrapper changes (OB-426) reach the server only through `scripts/prod-reinstall-local.sh <sha>` after the deploy, before Tuesday 2026-12-08 05:00 (H-179); rows 6.6–6.8 are the ship step's CI rows.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/audit-batch-2026-12`, cut from `main` at `0c33ee0` |
-| Commits | 5 docs/plan commits + p1 `f94858b`, p2 `7c6b708`, p3 `9589a2a`, p4 `f973779`, p5 `a8a30b5`, p6 `2cf4b7a` + phase docs commits |
+| Commits | 5 plan/docs + p1 `f94858b`, p2 `7c6b708`, p3 `9589a2a`, p4 `f973779`, p5 `a8a30b5`, p6 `2cf4b7a` + phase docs commits + review `fix(…)` + `docs(…): przegląd implementacji` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `implemented` |
-| `## Progress` rows remaining | only `[human]`/`[reviewer]` rows: 1.10-1.13, 2.6, 2.7, 3.7, 4.6, 4.7, 5.8-5.10, 6.5-6.11 |
+| `change.md` status | `impl_reviewed` |
+| `## Progress` rows remaining | `[human]` 1.10–1.12, 2.6, 2.7, 3.7, 4.6, 4.7, 5.8–5.10, 6.9–6.11; `[reviewer] (CI at ship)` 6.6–6.8 (1.13 and 6.5 ticked by this review) |
 | Working tree | clean after the docs commit |
 
 ## 2. Artifacts
 
 | Path | What it is |
 |---|---|
-| `src/core/mail/list-mail.test.ts` | new `describe` over real `renderDigest` output: both owner sections present in the Markdown, absent from list-mail text and html (OB-432) |
-| `AGENTS.md` | new bullet „Audit batch 2026-12”; `newsletter check`, `send --confirm`, `dead=`, `db=`, `via=` on every outcome, `no_one_click_field`, narrowed `origin_mismatch=`, `newsletter:18`, `check 60`, `tuesday 12` |
-| `deploy/README.md` | `Deploy` wording (header, table row, manual path, § 13 title, „powyżej”); `origin_mismatch` two doors; `via=`/`no_one_click_field`; the 670 s / 780 s budget sentence |
-| `deploy/systemd/ai-digest-run.sh` | comment above `mode_check`: the budget sum made consistent (670 s, last 110 s) |
-| `src/core/newsletter/door.ts` (+ test) | store reason and `no_one_click_field` join by `+`: one `reason=` word |
-| `context/changes/audit-batch-2026-12/follow-ups/review-fixes.md` | OB-414, OB-401, OB-409, OB-410, wrapper-alarm-gaps retry count, portal-backup-watch #1, each with `Trigger:` |
-| three archived `follow-ups/review-fixes.md` | closed entries: newsletter-delivery-audit-fixes #1 (`9589a2a`), digest-always-one-pick #2, two-weekly-editions #9 (`sentByTheWeekRow`) |
+| `context/changes/audit-batch-2026-12/reviews/impl-review.md` | the review report (F1–F8, evidence, rollback verdict, `MERGE: CLEAR`) |
+| `src/core/run-send.ts` `runConfirm` | F1: week mirror first, `editions.markSent` last inside the `ai-digest.db` transaction |
+| `src/core/run-send.test.ts` | row „a failed week mirror leaves the edition uncertain” (trigger refuses the mirror → exit 2, both rows unchanged) |
+| `src/core/portal/journal-seam.test.ts` | `reason=no_root+no_one_click_field via=one_click` in the `fault` and `doorFailed` positives |
+| `deploy/engine-line-fixtures.ts`, `deploy/systemd/ai-digest-run.sh` | comments „four doors” → signup and tester; `edition-uncertain` samples carry the new `send --confirm` text (comment-only change in the wrapper) |
+| `src/core/newsletter/deliver.ts` | `LIST_STALE_MS` doc comment back above its constant |
+| `AGENTS.md`, `deploy/README.md` | F3 wording: clauses of the daily mail, OB-429, `dead=<n> editions=3`, `store= db=`, the confirm write order |
+| `context/changes/audit-batch-2026-12/follow-ups/review-fixes.md` | § 7 confirm during an in-flight send, § 8 small words, each with `Trigger:` |
+| `plan.md`, `change.md` | rows 1.13, 6.5 ticked, 6.6 expected count; status `impl_reviewed` |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
-| Vitest (sandbox off) | 251 files / 5121 tests (phase 5 baseline 251 / 5119, +0 files, +2 tests: list-mail real-render row, door `+` row) |
-| lint + format:check, typegen + tsc, `pnpm build`, smoke 3100, `bash -n` wrapper | clean / OK / OK / OK / OK |
-| E2E | skipped (`Full e2e in phase gate: no`) |
-| Seam greps over `src/ deploy/ AGENTS.md` | `Wcześniejsze wydanie`: none. `edition-orphaned` Friday sentence: only in the Friday path and a test asserting the check does not quote it. `11min`: none. `595 s`: found, the budget comment was inconsistent (655 then 670, „last 125 s”) → rewritten, fixed. `newsletter:12`, `check 48` in AGENTS.md: stale → fixed (18, 60, tuesday 12). `send store=` without `db=`: none (all carry `db=`). `four doors` / `origin_mismatch` counting four doors in AGENTS.md and README: stale → fixed; the wrapper/fixtures comment „on the four doors” at `ai-digest-run.sh` and `engine-line-fixtures.ts` left as is (describes the origin check, still on four doors; the count is two). `potwierdzenie lub wypis`: only a negative test assertion. Duplicated helpers: none found (no second read-only opener pattern, no second host parser; the EREs are the fixture/wrapper pairs a test keeps equal) |
-| Break: `section()` in `render.ts` emits `### ` | red: new list-mail row, render golden rows, `compose.test.ts` HTML row. Old hand-built list-mail rows stayed green (proves OB-432's gap: they never saw the renderer's headings). Restored by `git checkout`, suite green |
-| Phase-5 oddity (two `reason=`) | fixed cheaply: `reason=no_store+no_one_click_field`; new test row |
+| `node_modules/.bin/vitest run --passWithNoTests` (sandbox off), before fixes | 251 files / 5121 tests = baseline 250 / 5041 + 1 file + 80 tests |
+| same, after fixes | 251 / 5122 (+1 row) |
+| `pnpm exec playwright test` (full, ports 3102/3103 free before/after) | 142 passed (2.3m) = baseline 142 + 0, no flaky/retry line |
+| lint + format:check, typegen + tsc, `bash -n`, shellcheck `deploy/*.sh` | clean / OK / OK / clean (after fixes) |
+| build + smoke 3100 | not re-run after the fixes (engine CLI, tests, docs only; nothing in the portal graph); the E2E webServer built the head before the fixes |
+| Break: `WORST="$worst_before"` disabled in `mode_check` | red: 4 newsletter-check rows (`predates`, `busy`, `unavailable`, `unknown`); restored. Meta: proves the exit restore, not the word parsing |
+| Break: old confirm order | the new mirror-failure row red (edition `sent_at` written); restored |
+| Real CLI, temp `AI_DIGEST_ROOT` | `newsletter check`: `no_edition` 0, `no_subscribers` 0 (late confirmer only), `missing` 1 (sends store not created), `ok` 0, `store=unavailable db=newsletter | SQLITE_NOTADB` 2. `send --confirm`: bare week with editions 2, missing edition 1, usage 2, uncertain → `confirmed sent_at=2026-12-04T05:01:00.000Z (no mail)` 0, again `state=sent` 1, `check-sent` → `sent at …` 0 |
+| Real wrapper (dry-run seams, docker stub running the real CLI) | new wrapper + branch: `newsletter_check=ok` / `missing` + reason; new wrapper + `3562af8` source: `predates`, no reason; old wrapper + branch: unchanged; `portal_url` vs the repo's Caddy site file + drop-in: `ok` (case-insensitive), `mismatch` + `portal-url`, `unknown cause=exec`; no host in any `run:` line |
 
 ## 4. Next command
 
-`/10x-impl-review audit-batch-2026-12`
+`/10x-archive audit-batch-2026-12` then ship (no visual gate: no rendered view changed)
 
 ## 5. Open
 
-**Phases**: none left.
+**Ship step**: 6.6 `ci-local` `gate` line `Test Files  251 passed (251)`; 6.7 `ops-check` `ALL PASSED`; 6.8 `e2e` `142 passed`, no `flaky`. Deploy, then `scripts/prod-reinstall-local.sh <sha>` before 2026-12-08 05:00, outside 05:00–09:15 Fri/Tue and the 15 min before 03:30/05:00/09:15.
 
-**`[human]` rows (blocks: none)**: 1.10-1.13, 2.6, 2.7, 3.7, 4.6 (`[human-review]`: Caddy server paths unobserved), 4.7 (DESIGN-GAP), 5.8, 5.9 (`[human-review]`), 5.10 (DESIGN-GAP), 6.9-6.11. `[reviewer]` rows 6.5-6.8 are for impl-review and CI at ship.
+**`[human]` rows (blocks: none)**: 1.10–1.12, 2.6, 2.7, 3.7, 4.6 (`[human-review]`: Caddy server paths unobserved), 4.7 (DESIGN-GAP), 5.8, 5.9 (`[human-review]`), 5.10 (DESIGN-GAP), 6.9–6.11.
 
-**Carried risks**: Caddy paths unobserved; `send --confirm` during an in-flight send; `newsletter-missing` when every subscriber went `gone` mid-run; wrapper words reach the server only through `scripts/prod-reinstall-local.sh` (before 2026-12-08 05:00). The new `+` join is a product-visible change of the phase-5 journal word (tagged in §6).
+**Follow-ups**: `follow-ups/review-fixes.md` § 7 (`src/core/run-send.ts` `runConfirm` during an in-flight send), § 8 (`withNewsletterSendsRead` head word, `portal_url_line` silent on `en=unknown`, AGENTS `edition=<label|none>`), plus §§ 1–6 from phase 6.
+
+**Carried risks**: Caddy paths unobserved on the server; `newsletter-missing` when every subscriber went `gone` mid-run.
 
 No `QUESTION:` lines.
 
 ## 6. Autonomous decisions
 
-1. **Phase 6 is `impl`**, as planned; commit type `docs` (mostly docs and a characterization test, plus one tiny code change). Message taken as proposed.
-2. **Oddity fix** `[human-review]`: joined `reason=<store>` and `no_one_click_field` by `+` instead of ` reason=`, so a line carries one `reason=` word. Rejected: leaving it recorded only. Would change: a consumer that parses the old repeated form (none found in `src/` or `deploy/`).
-3. **Wrapper/fixture comments** „on the four doors” left unchanged: they describe the doors that log `reason=origin`, not the count.
-4. **Closed follow-ups** were appended to the archived files (append only), not edited in place.
+1. **F1 fixed in place** (WARNING, cheap): reorder inside the transaction rather than an idempotent mirror repair. Rejected: repair branch for `state=sent` + unsent week row (a new state rule in a CLI the previous image's semantics depend on). Would change: a send path that must write `editions.db` first.
+2. **F2 deferred** with a trigger: refusing on `run-active` does not cover the owner's manual `send`, so the right guard needs a design. Would change: a confirm reported beside a running send.
+3. **Fix commit type `fix`**, docs commit separate, messages as the step prompt names them.
+4. **Build/smoke not re-run** after the fixes: no portal file changed. Would change: a fix touching `src/app/` or a module the portal bundles.

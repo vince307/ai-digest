@@ -580,7 +580,7 @@ literals outside the fixture/wrapper pairs).
 #### Manual Verification:
 
 - [reviewer] Seam sweep: no stale comment, sentence, budget number, tail or duplicated helper left by phases 1–5; `AGENTS.md` and `deploy/README.md` match the code for every new word
-- [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  250 passed (250)` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e gate`, expected 250 + the new test files of this change
+- [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  250 passed (250)` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e gate`, expected 250 + the new test files of this change (impl review measured `Test Files  251 passed (251)`, `Tests  5122 passed (5122)`)
 - [reviewer] (CI at ship) ci-local ops-check: installer container test and shellcheck — line `ALL PASSED` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e ops-check`
 - [reviewer] (CI at ship) ci-local e2e: the whole Playwright suite — regex `[0-9]+ passed \(`, line `142 passed (2.9m)` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e e2e`, no `flaky` line
 - [human] Post-ship: after the deploy, `scripts/prod-reinstall-local.sh <sha>` installs `deploy/` before Monday 2026-12-07 evening, outside the Friday/Tuesday window 05:00–09:15 and the 15 min before 03:30/05:00/09:15 (the run does it in `DEPLOY_CMD`; the owner acts only on a reported refusal); then the owner enables `ai-digest-tuesday.timer` (H-179) — blocks: none
@@ -713,7 +713,7 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 - [ ] 1.10 [human] Decision 1 `[human-review]`: accept the new 09:15 check reason `newsletter-missing` (alarms at most twice per missed edition, never on `predates` or a store fault) — blocks: none
 - [ ] 1.11 [human] DESIGN-GAP: accept the list hint appended to `FRIDAY_SENTENCE["send-error"]` and `["send-not-built"]` — blocks: none
 - [ ] 1.12 [human] DESIGN-GAP: accept `CHECK_SENTENCE["newsletter-missing"]` and `CHECK_SENTENCE["edition-orphaned"]` — blocks: none
-- [ ] 1.13 [reviewer] Runbook § 15 no longer claims the list start leaves exit and alarm unchanged; the check budget comment sums correctly against `TimeoutStartSec=13min`
+- [x] 1.13 [reviewer] Runbook § 15 no longer claims the list start leaves exit and alarm unchanged; the check budget comment sums correctly against `TimeoutStartSec=13min` — impl review (670 s of 780 s)
 
 ### Phase 2: Uncertain editions (`send --confirm`)
 
@@ -789,8 +789,8 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Manual
 
-- [ ] 6.5 [reviewer] Seam sweep: no stale comment, sentence, budget number, tail or duplicated helper left by phases 1–5; `AGENTS.md` and `deploy/README.md` match the code for every new word
-- [ ] 6.6 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  250 passed (250)` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e gate`, expected 250 + the new test files of this change
+- [x] 6.5 [reviewer] Seam sweep: no stale comment, sentence, budget number, tail or duplicated helper left by phases 1–5; `AGENTS.md` and `deploy/README.md` match the code for every new word — impl review (F3, F4 fixed)
+- [ ] 6.6 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  250 passed (250)` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e gate`, expected 250 + the new test files of this change (impl review measured `Test Files  251 passed (251)`, `Tests  5122 passed (5122)`)
 - [ ] 6.7 [reviewer] (CI at ship) ci-local ops-check: installer container test and shellcheck — line `ALL PASSED` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e ops-check`
 - [ ] 6.8 [reviewer] (CI at ship) ci-local e2e: the whole Playwright suite — regex `[0-9]+ passed \(`, line `142 passed (2.9m)` seen in `scripts/ci-local.sh --log 60319ca4eda53d5d1eab4de4771cabc2b581244e e2e`, no `flaky` line
 - [ ] 6.9 [human] Post-ship: after the deploy, `scripts/prod-reinstall-local.sh <sha>` installs `deploy/` before Monday 2026-12-07 evening, outside the Friday/Tuesday window 05:00–09:15 and the 15 min before 03:30/05:00/09:15 (the run does it in `DEPLOY_CMD`; the owner acts only on a reported refusal); then the owner enables `ai-digest-tuesday.timer` (H-179) — blocks: none

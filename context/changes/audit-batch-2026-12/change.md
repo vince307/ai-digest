@@ -1,7 +1,7 @@
 ---
 change_id: audit-batch-2026-12
 title: Zbiorcza poprawka audytów 2026-12 (lista po ręcznej wysyłce, słowa przebiegu listy, jednoklik, niepewne wydanie, zły PORTAL_PUBLIC_URL)
-status: implemented
+status: impl_reviewed
 created: 2026-12-04
 updated: 2026-12-04
 archived_at: null

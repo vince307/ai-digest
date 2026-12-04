@@ -31,3 +31,15 @@ Trigger: the next edit of the `send: recipients=` line.
 
 Its trigger „the next edit of notify-failure” fired (phases 1, 2, 4, 5). The owner answered on 2026-11-25: the intro stays, „Powody:” plus the per-reason sentence (`CHECK_SENTENCE`) is the answer.
 Trigger: the owner asking for a different check intro.
+
+## 7. `send --confirm` during an in-flight send (impl review W2)
+
+`src/core/run-send.ts` `runConfirm`: „uncertain” is `send_started_at` set and `sent_at` null, which is also the state of a send that is running now (`sendOne` holds no lock across SMTP). A confirm in that window, followed by a certain failure (`restoreSendStarted`), leaves `sent_at` on an undelivered edition. Today only the runbook sentence (§ 7: „only when no Friday/Tuesday unit runs”) guards it. Fix: refuse while `data/run-active` is present (`src/core/status/run-active.ts`) or while the marker is younger than the send's worst case.
+Trigger: the next change touching `runConfirm`, or any report of a confirm run beside a send.
+
+## 8. Small words left by the batch (impl review observations)
+
+- `src/core/db/newsletter-sends.ts` `withNewsletterSendsRead`: `head: "newsletter_sends_db=error"` is a failure word that neither `PORTAL_ERROR_EREs.fault` nor the `STATE_WORDS` of `journal-emitters-scan.test.ts` names (the scan does not read `head:`); only the CLI `newsletter check` reaches it today.
+- `deploy/systemd/ai-digest-run.sh` `portal_url_line`: with `systemctl` silent (`en=unknown`) no `portal_url=` line is printed (the run says `systemctl-unknown` once); undocumented. A drop-in with several assignments on one `Environment=` line, or a comma list in `AI_DIGEST_PORTAL_DOMAIN`, reads `unknown` (never an alarm).
+- `AGENTS.md`: `newsletter: check edition=<label>` where the engine prints `<label|none>`.
+Trigger: the next change touching `newsletter-sends.ts`, `portal_url_line` or the AGENTS bullet „Audit batch 2026-12”.
