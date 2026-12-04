@@ -911,7 +911,7 @@ PORTAL_RESTARTS_MAX=1
 PORTAL_OOM_MAX=1
 # audit-m3-fixes, audit-s09-fixes: a lost visitor request (failed or busy unsubscribe, failed or uncertain tester request) is counted on its own; one is enough.
 PORTAL_DOOR_FAILED_MAX=1
-# A present Origin that is not the portal's own on the four doors (cause=mismatch): a configuration fault; three per 24 h alarm (H-301).
+# A present Origin that is not the portal's own on the signup and tester doors (cause=mismatch): a configuration fault; three per 24 h alarm (H-301).
 PORTAL_ORIGIN_MISMATCH_MAX=3
 # portal_count <ere>: matching lines of $PORTAL_OUT plus the repeats the dedup swallowed: lines without ` repeats=` count one,
 # ` suppressed=<n>` adds n, a flushed ` repeats=<n>` line counts n (no new occurrence).

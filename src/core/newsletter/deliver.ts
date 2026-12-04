@@ -12,9 +12,9 @@ import { ComposeError } from "../mail/compose";
 export const LIST_PAUSE_MS = 5000;
 /** A run stops before the next mail once it has lasted this long. */
 export const LIST_DEADLINE_MS = 15 * 60_000;
-/** The newest sent edition is mailed to the list only within this age. */
 /** A subscriber whose newest this-many delivery rows are all `rejected` is counted dead (a signal, OB-424). */
 export const DEAD_EDITIONS = 3;
+/** The newest sent edition is mailed to the list only within this age. */
 export const LIST_STALE_MS = 36 * 3_600_000;
 
 export interface DeliverDeps {

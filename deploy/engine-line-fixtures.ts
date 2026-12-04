@@ -100,7 +100,7 @@ export const PORTAL_ERROR_EREs = {
     "^portal: (chat_turn=error|(chat|share|settings|usage|engine|plan|guests|editions)_db=error|db=unavailable|(login_link|login_confirm|session_check|logout) db error|newsletter_db=(error|unavailable)|newsletter_signup=failed|tester_request=(failed|uncertain)|newsletter_(confirm|unsubscribe)=failed|share_send=failed|test_mail=failed|settings_save=failed|(share_generate|settings_preview)=failed reason=error|manual_request kind=[a-z_-]+ result=io|newsletter_admin=remove result=failed|guest_admin=[a-z]+ result=failed|source_(add|remove) result=failed|login_link send failed)( |$)",
   // a lost visitor request (a failed or busy unsubscribe, a failed or uncertain tester request): its own count and threshold, on top of `fault` (OB-345, OB-407)
   doorFailed: "^portal: (newsletter_unsubscribe=(failed|busy)|tester_request=(failed|uncertain))( |$)",
-  // a present Origin that is not the portal's own, on the four doors (OB-408, OB-412): the configuration case
+  // a present Origin that is not the portal's own, on the two doors that require one (signup, tester; OB-408, OB-412, OB-418): the configuration case
   originMismatch: "^portal: (newsletter_signup|tester_request)=refused reason=origin cause=mismatch( |$)",
   refusedOwner: "^portal: client_error=refused .*caller=owner( |$)",
   restart: "^portal: stopped exit=[0-9]+ ",
@@ -134,8 +134,8 @@ export const FRIDAY_OUTCOME_LINES: Record<string, { current: string; previous?: 
     previous: "send: week=2026-W47 cannot start the send: SqliteError SQLITE_BUSY",
   },
   "edition-uncertain": {
-    current: "send: week=2026-W46 edition=2026-W46-5 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send 2026-W46-5",
-    previous: "send: week=2026-W46 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send 2026-W46",
+    current: "send: week=2026-W46 edition=2026-W46-5 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send --confirm 2026-W46-5 (delivered) or send 2026-W46-5 (not delivered)",
+    previous: "send: week=2026-W46 uncertain: a send started at 2026-11-13T07:00:00Z was not confirmed; check the inbox, then run send --confirm 2026-W46 (delivered) or send 2026-W46 (not delivered)",
   },
   "edition-orphaned": {
     // the real lines of the send and the build (`run-send.ts` refuse, `run-build-digest.ts` closed state)

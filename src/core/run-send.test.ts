@@ -1312,6 +1312,19 @@ describe("send --confirm (audit-batch-2026-12 p2)", () => {
     expect(edRow("2026-W46-5")).toEqual(before);
   });
 
+  it("a failed week mirror leaves the edition uncertain: no sent edition behind an unsent week row (impl review)", async () => {
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", STARTED);
+    markWeek("2026-W46", STARTED);
+    withDb((db) => db.exec("CREATE TRIGGER no_mirror BEFORE UPDATE OF sent_at ON digests BEGIN SELECT RAISE(ABORT, 'mirror refused'); END"));
+    const r = await noMail(["--confirm", "2026-W46-5"]);
+    expect(r.code).toBe(2);
+    expect(r.err.join("\n")).toContain("send: week=2026-W46 edition=2026-W46-5 confirm failed | ");
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: null, send_started_at: STARTED });
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: STARTED });
+  });
+
   it("an unknown edition is refused with exit 1", async () => {
     addReady(1);
     edBuild(W46);

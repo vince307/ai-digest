@@ -203,7 +203,9 @@ async function runConfirm(deps: RunSendDeps, rest: string[]): Promise<number> {
       return 2;
     }
     const mirror = createWeekMirror(db);
-    // The state is re-read and both writes happen under one write lock; the `editions.db` write goes first, as in a send.
+    // The state is re-read under the `ai-digest.db` write lock. `editions.db` is another file, outside this transaction, so
+    // its write comes last inside it: a failed edition write rolls the week mirror back, and a failed mirror never leaves a
+    // sent edition behind whose week row the previous image would still read as unsent (a rerun could not repair it).
     const result = db
       .transaction((): { state: string } | { at: string } => {
         const weekRow = store.digest(week);
@@ -220,8 +222,8 @@ async function runConfirm(deps: RunSendDeps, rest: string[]): Promise<number> {
         const state = editionSendState(ed, weekRow, weekEds);
         const at = ed.sendStartedAt ?? weekRow?.sendStartedAt ?? null;
         if (state !== "uncertain" || at === null) return { state };
-        editions.markSent(label, new Date(at));
         mirror.sent(week, new Date(at), ed.sentAt);
+        editions.markSent(label, new Date(at));
         return { at };
       })
       .immediate();
