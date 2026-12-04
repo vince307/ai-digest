@@ -764,13 +764,13 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Automated
 
-- [ ] 5.1 `door.test.ts`: with a query token each refusal (`bad_type`, `too_large`, `config`, `origin`, `window`) logs `via=one_click`, without one `via=page`; a query token without the field → `reason=no_one_click_field via=one_click` and the same status as today; one-click `busy|failed` still 503, `ok` 200; confirm lines carry no `via=`.
-- [ ] 5.2 `routes.test.ts` green with the new tails; `journal-emitters-scan.test.ts` green (row added only if the scan demands it).
-- [ ] 5.3 `journal-seam.test.ts`: `originMismatch` matches signup and tester `cause=mismatch`, not confirm/unsubscribe; `doorFailed` and `fault` still match lines with a `via=` tail; the wrapper/fixture equality loop green.
-- [ ] 5.4 `run-notify-failure.test.ts`: the daily mail's D and O clauses carry the new texts.
-- [ ] 5.5 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean.
-- [ ] 5.6 Deliberate breaks, each red then restored, meta-check in handoff §3: decide `via` from `oneClick` instead of the query (the no-field row goes red); keep `confirm` in the ERE (the seam negative row goes red); put `via=` before `reason=` (the `originMismatch`/`doorFailed` tail rows go red).
-- [ ] 5.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E `pnpm exec playwright test` (baseline 142 passed, ports 3102/3103 free first; no retry-only pass, lesson).
+- [x] 5.1 `door.test.ts`: with a query token each refusal (`bad_type`, `too_large`, `config`, `origin`, `window`) logs `via=one_click`, without one `via=page`; a query token without the field → `reason=no_one_click_field via=one_click` and the same status as today; one-click `busy|failed` still 503, `ok` 200; confirm lines carry no `via=`. — a8a30b5
+- [x] 5.2 `routes.test.ts` green with the new tails; `journal-emitters-scan.test.ts` green (row added only if the scan demands it). — a8a30b5
+- [x] 5.3 `journal-seam.test.ts`: `originMismatch` matches signup and tester `cause=mismatch`, not confirm/unsubscribe; `doorFailed` and `fault` still match lines with a `via=` tail; the wrapper/fixture equality loop green. — a8a30b5
+- [x] 5.4 `run-notify-failure.test.ts`: the daily mail's D and O clauses carry the new texts. — a8a30b5
+- [x] 5.5 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean. — a8a30b5
+- [x] 5.6 Deliberate breaks, each red then restored, meta-check in handoff §3: decide `via` from `oneClick` instead of the query (the no-field row goes red); keep `confirm` in the ERE (the seam negative row goes red); put `via=` before `reason=` (the `originMismatch`/`doorFailed` tail rows go red). NOTE: that last break went red in `door.test.ts` (7 rows), NOT in the seam tail rows (the EREs end in `( |$)`, so token order is invisible to them); the claim for the seam rows is not made. — a8a30b5
+- [x] 5.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E `pnpm exec playwright test` (baseline 142 passed, ports 3102/3103 free first; no retry-only pass, lesson). — a8a30b5
 
 #### Manual
 
