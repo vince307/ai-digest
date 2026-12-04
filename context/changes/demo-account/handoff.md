@@ -1,18 +1,19 @@
 # Handoff — `demo-account` (slice S-10)
 
-Written by the `/10x-new demo-account` step of run `2026-12-04-audit-batch`. The change folder exists with
-`change.md` (status `new`: claims table, bound views and DESIGN-GAPs, migration expectation, triggered follow-ups,
-owner rows); no research or plan yet. Do not get wrong: **S-03 is not a prerequisite any more** (owner 2026-12-04) and
-the demo role must be refused by every Server Action and owner route on the server, whatever the screen shows.
+Written by the `/10x-research demo-account` step of run `2026-12-04-audit-batch`. `research.md` resolves the store
+(`data/demo.db`, own track), the login path (`/login/verify` reused, third lookup in `confirmLoginLink`), the guards,
+the reachable-surface map, the redaction seams and a 6-phase shape. Do not get wrong: **redaction lives in the server
+props builders** (recipient and guest addresses, USD, prompt text, owner chat threads and the manual-run log all reach
+client leaves or server HTML today) and `requireOwner` stays owner-only — demo reads through a new `requireViewer()`.
 
 ## 1. State
 
 | | |
 |---|---|
 | Branch | `feat/demo-account`, cut from `main` at `ce38697` (merge of #163) |
-| Commits | 1 on the branch after `ce38697`: `docs(demo-account): change identity (autonomous run)` |
+| Commits | 2 on the branch after `ce38697`: `docs(demo-account): change identity (autonomous run)`, `docs(demo-account): research` |
 | Pushed / PR / merged | no / none / no |
-| `change.md` status | `new` |
+| `change.md` status | `preparing` (set by `metadata-guard.mjs mark-researched`) |
 | Progress rows remaining | n/a (no `plan.md` yet) |
 | Working tree | clean after the commit |
 
@@ -20,38 +21,49 @@ the demo role must be refused by every Server Action and owner route on the serv
 
 | Path | What it is |
 |---|---|
-| `context/changes/demo-account/change.md` | change identity: source (US-04, FR-030–FR-033), roadmap claims vs repo table, UI/copy binding with DESIGN-GAPs 1–11, migration expectation, triggered follow-ups with scope take, owner rows, autonomous decisions |
+| `context/changes/demo-account/research.md` | research: role model, gate, reachable-surface map, private-data seams, store/door/mail/ops patterns, design binding (incl. the kit's static example chat), recommendations per unknown, 6 proposed phases |
+| `context/changes/demo-account/change.md` | frontmatter only: `status: new` → `preparing`, `updated` 2026-12-04 (body unchanged) |
 | `context/changes/demo-account/handoff.md` | this file |
-| `context/foundation/roadmap.md` | surgical edit ordered by the step prompt: S-10 `Prerequisites:` and the At-a-glance column → `S-02, S-08`; Backlog Handoff Notes cell „Po S-03 …” → „Przed S-03 (decyzja właściciela 2026-12-04 …)” |
 
 ## 3. Verification
 
 | Command | Result |
 |---|---|
 | `git branch --show-current` | `feat/demo-account` (observed) |
-| `ls context/changes/demo-account context/archive \| grep demo` | no collision before creation (observed) |
-| `grep -n 'readBoundedBody' src/app/api/**/route.ts` | four private copies present (client-error, settings/preview, items/[id]/chat, items/[id]/share) — basis of the follow-up row |
-| Paths cited in `change.md` | each `ls`-checked (`logout.ts`, `metric-strip.tsx`, `tester-form.tsx`, `newsletter-form.tsx`, `login-mail.ts`, `invite-mail.ts`, `subscribers-section.tsx`, `usage-card.tsx`, `prompt-editor.tsx`) |
+| Spot-checks of worker claims (grep, observed) | `metric-strip.tsx` `MetricStrip` 4-cell grid; `list-mail.ts` `composeListMail` adds `List-Unsubscribe` and a newsletter footer; `editions.ts` `latestSent` present; `session.ts` `requireOwner` redirects non-owner to `/items`; `public-form.ts` `WindowKind` = newsletter, newsletter_door, tester; `run-backup.ts` guests/newsletter under `AI_DIGEST_BACKUP_PEOPLE`; `engine-line-fixtures.ts` client EREs match `caller=owner` only; `navLinks` owner vs `/items` only |
+| Design kit read | `designs/signal/dist/app/index.html` `.demo-strip`; `app.css` `.demo-strip`, `.callout`, `.tag`; `app.js` detail template example chat |
+| `metadata-guard.mjs inspect` / `mark-researched` | change.md sha matched; `changed: true` |
 | Gate (lint/typecheck/vitest/build/smoke/e2e) | not run: docs-only step, no code changed |
 
 ## 4. Next command
 
-`/10x-research demo-account`
+`/10x-plan demo-account`
 
 ## 5. Open
 
-- QUESTION: Owner accepts the demo consent and processing notice (administrator ARIOM, purpose, 12 months, right to removal; PRD v4 OQ6, D13) before the first real outside entry on production — `context/changes/demo-account/change.md` „Owner rows (human)” / DESIGN-GAP 2 — blocks: none
-- Research must decide: store shape (`data/demo.db` own track vs a `guests.db` role; see change.md „Migration expected?”), how the demo link confirms (`src/core/portal/login.ts` `confirmLoginLink`, `sessionRole`), the read guard for owner pages (`src/app/session.ts` `requireOwner` stays owner-only), redaction points (`src/app/settings/settings-props.ts`, `src/app/dashboard/usage-card.tsx`, `src/app/guests/guests-props.ts`, recipients/subscribers sections), durable per-address limits (FR-030/FR-032 — not `public-form.ts` `windowAllows` alone), retention prune (12 months → daily wrapper step → reinstall), backup file set (D16).
-- DESIGN-GAPs 1–11 named in `change.md` „UI and copy this slice binds”; the kit's `.demo-strip` (`designs/signal/dist/app/index.html`) is the bound banner layout.
-- Forward note for S-03 `guest-chat-pool`: a third role in `Role`/`Caller`/`NavRole`, `role-guard-scan.test.ts`, `gate.ts`, `chatForRole` and `src/core/chat/guards.ts` pool gate; to be written into this slice's `follow-ups/review-fixes.md` at archive.
-- Roadmap prose left stale on purpose: S-10 `Risk:` „po S-03 …” and stream A chain order (owned by `/10x-roadmap`).
+- QUESTION: Owner accepts the demo consent and processing notice (administrator ARIOM, purpose, 12 months, right to removal; PRD v4 OQ6, D13) before the first real outside entry on production; the door ships closed behind a `portal.env` switch until then — `context/changes/demo-account/research.md` „Recommendations to the plan” (Consent row) — blocks: none
+- QUESTION: Leave `data/demo.db` out of the people backup in this slice (D16 says „jeśli plan tak zdecyduje”; adding it widens `SNAP_FILE_RE`/`SUMS_LINE_RE` and needs the owner's Pi pull-script copy) — `src/core/run-backup.ts` optional stores list, `deploy/home/ai-digest-pull.sh` `SNAP_FILE_RE` — blocks: none
+- DESIGN-GAPs: 1, 2, 3 (banner label), 5, 8, 9, 10, 11 unchanged; 4 and 6 get the kit's `.callout`/`.tag` visual; 7 narrowed (kit detail template has the example chat panel „Rozmowa o materiale”, tag „PRZYKŁAD”, callout copy); **new 12**: placement of the „Demo: N nowych w 7 dni” tile (`MetricStrip` holds four cells).
+- PRD silent: 12-month retention clock start (consent vs last entry; recommended last entry) — plan decides.
+- Follow-ups: guest-access #5 (scan page rule) and #6 (role unions, dead `readSessionCookie`, `findGuestByAddress`) in scope; `readBoundedBody` swap (audit-s09-fixes #1) **does not fire** under the recommended design (no owner route edited); guest-access #4, #7 carried. Forward note for S-03 `guest-chat-pool` (third role in `Role`/`Caller`/`NavRole`, `chatForRole`, chat pool gate) still to be written into `follow-ups/review-fixes.md` at archive.
+- Rollback exposure to note in the plan: a reinstalled wrapper with a `demo-prune` step on image `ce38697` gives a daily advisory until roll-forward (same as `newsletter-prune`).
 
 ## 6. Autonomous decisions
 
-See `change.md` „## Autonomous decisions” (1–5): S-10 before S-03 with prerequisites `S-02, S-08` and the surgical
-roadmap edit (owner decision; changes if the owner reorders); next step research, not plan (step prompt); expected
-migration = new `demo.db` track (changes if research shows the guests reader tolerates a newer track or the owner
-wants one people list); consent text a DESIGN-GAP plus owner row, not a slice blocker (PRD OQ6 „Block: no”);
-follow-up scope (`readBoundedBody` swap in edited owner routes, role-guard scan #5, role-union/dead-seam cleanup #6;
-#4 and #7 carried). Also: the roadmap is a skill-owned foundation doc; this step edited it by hand only because the
-step prompt orders that exact edit (`[human-review]` not needed: it restates the owner's own decision).
+1. **Store: `data/demo.db` on a new track.** Rejected: `guests-migrations` `0002` (previous image reads it as
+   `DB_TOO_NEW` via `read-only.ts` `versionFailure` → guest login breaks after rollback). Changes if: the owner
+   wants one people list and accepts the rollback break.
+2. **Guards: new `requireViewer()`/`requireDemo()`, `requireOwner` and `routeSession("owner")` untouched.**
+   Rejected: widening `requireOwner` or `requireReader` (would open every Server Action or put owner pages behind a
+   guest-capable guard). Changes if: the plan finds an owner page that must stay closed to demo (then it keeps
+   `requireOwner`).
+3. **Recommended backup out of this slice** `[human-review]` (D16 leaves it to the plan; deferring avoids an owner
+   Pi step and a regex widening inside this run). Changes if: the owner wants the contacts backed up now — then a
+   separate flag set only by the new wrapper plus a frozen-regex test.
+4. **Door closed by a portal.env switch until the consent text is accepted** `[human-review]` (OQ6 „pierwsze
+   wejście na produkcji czeka na akceptację”). Rejected: shipping the CTA live with a proposed text. Changes if: the
+   owner accepts the text before the plan or implement step.
+5. **Owner contacts on `/guests`, no new nav link.** Rejected: an 8th `/settings` section (index fixed at 7, and
+   section 07 shows counts only by FR-028). Changes if: the design source places it elsewhere.
+6. **Phase shape: 6 coarse phases** (store+ops tdd; role+gate tdd; door+entry; read-only views+redaction;
+   sample+owner side; e2e). Changes if: plan review finds a phase too large for one implement agent.
