@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { openDatabase, type Db } from "./db/open";
 import { createDigestStore, createWeekMirror } from "./db/digests";
 import { closeEditionsDbs, createEditionStore, editionsDbPath, openEditionsWriter, type EditionStore } from "./db/editions";
-import { EDITION_LABEL, editionSendState, hasTuesday, missingEditionState, orphanedEditions, parseEdition, type Slot } from "./digest/edition";
+import { EDITION_LABEL, editionSendState, hasTuesday, legacyState, missingEditionState, orphanedEditions, parseEdition, type Slot } from "./digest/edition";
 import { isoWeek } from "./digest/week";
 import { digestFiles } from "./digest/files";
 import { engineDbPath } from "./paths";
@@ -49,7 +49,7 @@ export function defaultRunSendDeps(root: string): RunSendDeps {
   };
 }
 
-const USAGE = "usage: send [--tuesday|<YYYY-Www-d>|<YYYY-Www>]";
+const USAGE = "usage: send [--tuesday|<YYYY-Www-d>|<YYYY-Www>] | send --confirm <YYYY-Www-d|YYYY-Www>";
 const WEEK = /^\d{4}-W\d{2}$/;
 
 /** What a send acts on: a legacy week row (no `edition`) or one edition. */
@@ -64,6 +64,7 @@ interface Target {
  * cannot be composed. When several are attempted the worst code wins (2 > 1 > 0).
  */
 export async function runSend(deps: RunSendDeps, args: string[]): Promise<number> {
+  if (args[0] === "--confirm") return runConfirm(deps, args.slice(1));
   const arg = args[0];
   if (args.length > 1 || (arg !== undefined && arg !== "--tuesday" && !WEEK.test(arg) && !EDITION_LABEL.test(arg))) {
     deps.err(USAGE);
@@ -171,6 +172,74 @@ export async function runSend(deps: RunSendDeps, args: string[]): Promise<number
   }
 }
 
+/**
+ * `send --confirm <label>`: the owner checked the inbox and the uncertain send did arrive, so the marker becomes the
+ * sent time without mailing again. Reads no SMTP configuration. Exit 0 confirmed, 1 not uncertain, 2 usage or a fault.
+ */
+async function runConfirm(deps: RunSendDeps, rest: string[]): Promise<number> {
+  const label = rest[0];
+  if (rest.length !== 1 || label === undefined || !(WEEK.test(label) || EDITION_LABEL.test(label))) {
+    deps.err(USAGE);
+    return 2;
+  }
+  const parsed = parseEdition(label);
+  const week = parsed?.week ?? label;
+  const tag = `week=${week}${parsed ? ` edition=${label}` : ""}`;
+  let db: Db;
+  try {
+    db = deps.openDatabase(engineDbPath(deps.root));
+  } catch (err) {
+    deps.err(describeError(err));
+    return 2;
+  }
+  try {
+    const store = createDigestStore(db);
+    const editions: EditionStore | undefined = existsSync(editionsDbPath(deps.root))
+      ? createEditionStore((deps.openEditions ?? openEditionsWriter)(deps.root))
+      : undefined;
+    if (!parsed && editions !== undefined && editions.editionsOfWeek(week).length > 0) {
+      const labels = editions.editionsOfWeek(week).map((e) => e.label).join(", ");
+      deps.err(`send: week=${week} has editions; name one: ${labels}`);
+      return 2;
+    }
+    const mirror = createWeekMirror(db);
+    // The state is re-read and both writes happen under one write lock; the `editions.db` write goes first, as in a send.
+    const result = db
+      .transaction((): { state: string } | { at: string } => {
+        const weekRow = store.digest(week);
+        if (!parsed) {
+          const state = legacyState(weekRow);
+          const at = weekRow?.sendStartedAt ?? null;
+          if (state !== "uncertain" || at === null) return { state };
+          store.markSent(week, new Date(at));
+          return { at };
+        }
+        const weekEds = editions?.editionsOfWeek(week) ?? [];
+        const ed = weekEds.find((e) => e.label === label);
+        if (!ed || !editions) return { state: "missing" };
+        const state = editionSendState(ed, weekRow, weekEds);
+        const at = ed.sendStartedAt ?? weekRow?.sendStartedAt ?? null;
+        if (state !== "uncertain" || at === null) return { state };
+        editions.markSent(label, new Date(at));
+        mirror.sent(week, new Date(at), ed.sentAt);
+        return { at };
+      })
+      .immediate();
+    if ("at" in result) {
+      deps.out(`send: ${tag} confirmed sent_at=${result.at} (no mail)`);
+      return 0;
+    }
+    deps.out(`send: ${tag} not uncertain (state=${result.state}); nothing confirmed`);
+    return 1;
+  } catch (err) {
+    deps.err(`send: ${tag} confirm failed | ${describeDbError(err)}`);
+    return 2;
+  } finally {
+    db.close();
+    closeEditionsDbs();
+  }
+}
+
 interface SendCtx {
   deps: RunSendDeps;
   db: Db;
@@ -257,7 +326,7 @@ async function sendOne(ctx: SendCtx, target: Target, mode: "auto" | "explicit", 
         : { line: `send: ${tag} already sent at ${v.sentAt}; nothing sent`, code: 0 };
     }
     if (v.state === "uncertain") {
-      return { line: `send: ${tag} uncertain: a send started at ${v.sendStartedAt} was not confirmed; check the inbox, then run send ${name}`, code: 1 };
+      return { line: `send: ${tag} uncertain: a send started at ${v.sendStartedAt} was not confirmed; check the inbox, then run send --confirm ${name} (delivered) or send ${name} (not delivered)`, code: 1 };
     }
     return undefined;
   };

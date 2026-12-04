@@ -102,7 +102,7 @@ export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "send-error": "send nie mógł zacząć wysyłki albo przerwał ją błędem (`cannot start the send` / `error:`); przyczyna na końcu linii `send:`. Po ręcznym `send` uruchom listę: `systemctl start ai-digest-newsletter.service` (runbook § 15).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
-  "edition-uncertain": "Wcześniejsze wydanie ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę, potem `send <wydanie>` ręcznie.",
+  "edition-uncertain": "Wydanie (bieżące lub wcześniejsze) ma niepotwierdzoną wysyłkę (`uncertain:`); sprawdź skrzynkę: jeśli mail doszedł, `send --confirm <wydanie>`, jeśli nie, `send <wydanie>` (runbook § 7).",
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   // DESIGN-GAP: rewritten by plan review F1 of audit-s09-fixes (replaces the text accepted in H-280…H-292; the owner accepts it in a [human] row).
   "edition-orphaned":

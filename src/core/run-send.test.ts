@@ -779,7 +779,7 @@ describe("interruption (test-plan #6)", () => {
 
     const r2 = await send(fake.port, W46);
     expect(r2.code).toBe(1);
-    expect(all(r2)).toMatch(/send: week=2026-W46 uncertain: a send started at \S+ was not confirmed; check the inbox, then run send 2026-W46/);
+    expect(all(r2)).toMatch(/send: week=2026-W46 uncertain: a send started at \S+ was not confirmed; check the inbox, then run send --confirm 2026-W46 \(delivered\) or send 2026-W46 \(not delivered\)/);
     expect(fake.messages).toHaveLength(1);
 
     const raw2 = new Database(dbPath());
@@ -1116,7 +1116,7 @@ describe("editions: explicit labels", () => {
     expect((await send(fake.port, W46, ["2026-W46-2"])).code).toBe(2);
     const bad = await send(fake.port, W46, ["2026-W46-3"]);
     expect(bad.code).toBe(2);
-    expect(bad.err).toContain("usage: send [--tuesday|<YYYY-Www-d>|<YYYY-Www>]");
+    expect(bad.err.join("\n")).toContain("usage: send [--tuesday|<YYYY-Www-d>|<YYYY-Www>] | send --confirm <YYYY-Www-d|YYYY-Www>");
   });
 
   it("an explicit label re-sends a sent edition", async () => {
@@ -1159,7 +1159,7 @@ describe("editions: failures", () => {
     fake.mode.dataHang = false;
     const next = await send(fake.port, W46);
     expect(next.code).toBe(1);
-    expect(next.out.find((l) => l.includes("uncertain"))).toMatch(/^send: week=2026-W46 edition=2026-W46-5 uncertain: a send started at .* run send 2026-W46-5$/);
+    expect(next.out.find((l) => l.includes("uncertain"))).toMatch(/^send: week=2026-W46 edition=2026-W46-5 uncertain: a send started at .* run send --confirm 2026-W46-5 \(delivered\) or send 2026-W46-5 \(not delivered\)$/);
   });
 
   it("the sent line still matches the rejected ERE with the edition token after `sent`", async () => {
@@ -1247,5 +1247,130 @@ describe("editions: orphaned week and by-the-week sent older edition (audit-m3-f
     expect(r.code).toBe(0);
     expect(all(r)).not.toContain("2026-W45");
     expect(fake.messages).toHaveLength(1);
+  });
+});
+
+describe("send --confirm (audit-batch-2026-12 p2)", () => {
+  const STARTED = "2026-11-13T07:00:00.000Z";
+  const noMail = (args: string[]) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    let transports = 0;
+    const deps: RunSendDeps = {
+      root: dir,
+      env: {},
+      openDatabase,
+      now: () => new Date("2026-11-13T09:00:00Z"),
+      readFile: (p) => readFileSync(p, "utf8"),
+      transport: () => {
+        transports += 1;
+        throw new Error("no SMTP expected");
+      },
+      out: (l) => out.push(l),
+      err: (l) => err.push(l),
+    };
+    return runSend(deps, args).then((code) => ({ code, out, err, transports: () => transports }));
+  };
+  const mark = (label: string, started: string | null, sent: string | null = null) => {
+    const db = new Database(join(dir, "data", "editions.db"));
+    try {
+      db.prepare("UPDATE editions SET send_started_at = ?, sent_at = ? WHERE label = ?").run(started, sent, label);
+    } finally {
+      db.close();
+    }
+  };
+  const markWeek = (week: string, started: string | null, sent: string | null = null) =>
+    withDb((db) => db.prepare("UPDATE digests SET send_started_at = ?, sent_at = ? WHERE week = ?").run(started, sent, week));
+
+  it("an uncertain edition is confirmed with sent_at = send_started_at, mirrored, no SMTP", async () => {
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", STARTED);
+    markWeek("2026-W46", STARTED);
+    const r = await noMail(["--confirm", "2026-W46-5"]);
+    expect(r.out).toContain(`send: week=2026-W46 edition=2026-W46-5 confirmed sent_at=${STARTED} (no mail)`);
+    expect(r.code).toBe(0);
+    expect(r.transports()).toBe(0);
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: STARTED, send_started_at: STARTED });
+    expect(row("2026-W46")).toEqual({ sent_at: STARTED, send_started_at: STARTED });
+    const db = openEditionsWriter(dir);
+    expect(db.prepare("SELECT label FROM editions WHERE label < ? AND sent_at IS NULL").all("2026-W47-5")).toEqual([]);
+    closeEditionsDbs();
+  });
+
+  it.each([
+    ["unsent", null, null],
+    ["sent", STARTED, "2026-11-13T07:00:05.000Z"],
+  ])("a %s edition is refused: not uncertain, exit 1, nothing written", async (state, started, sent) => {
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", started, sent);
+    const before = edRow("2026-W46-5");
+    const r = await noMail(["--confirm", "2026-W46-5"]);
+    expect(r.out).toContain(`send: week=2026-W46 edition=2026-W46-5 not uncertain (state=${state === "unsent" ? "fresh" : "sent"}); nothing confirmed`);
+    expect(r.code).toBe(1);
+    expect(edRow("2026-W46-5")).toEqual(before);
+  });
+
+  it("an unknown edition is refused with exit 1", async () => {
+    addReady(1);
+    edBuild(W46);
+    const r = await noMail(["--confirm", "2026-W46-2"]);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("not uncertain (state=missing); nothing confirmed");
+  });
+
+  it("an edition uncertain only through the week row takes the week row's send_started_at", async () => {
+    addReady(1);
+    edBuild(W46);
+    markWeek("2026-W46", STARTED);
+    expect(edRow("2026-W46-5")!.send_started_at).toBeNull();
+    const r = await noMail(["--confirm", "2026-W46-5"]);
+    expect(r.code).toBe(0);
+    expect(edRow("2026-W46-5")).toEqual({ sent_at: STARTED, send_started_at: null });
+    expect(row("2026-W46")!.sent_at).toBe(STARTED);
+  });
+
+  it("a legacy uncertain week is confirmed on the week row", async () => {
+    build(W46);
+    markWeek("2026-W46", STARTED);
+    const r = await noMail(["--confirm", "2026-W46"]);
+    expect(r.out).toContain(`send: week=2026-W46 confirmed sent_at=${STARTED} (no mail)`);
+    expect(r.code).toBe(0);
+    expect(row("2026-W46")).toEqual({ sent_at: STARTED, send_started_at: STARTED });
+  });
+
+  it("a legacy week that is not uncertain is refused", async () => {
+    build(W46);
+    const r = await noMail(["--confirm", "2026-W46"]);
+    expect(r.code).toBe(1);
+    expect(all(r)).toContain("send: week=2026-W46 not uncertain (state=fresh); nothing confirmed");
+    expect(row("2026-W46")).toEqual({ sent_at: null, send_started_at: null });
+  });
+
+  it("a bare week of a week with editions keeps today's refusal", async () => {
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", STARTED);
+    const r = await noMail(["--confirm", "2026-W46"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("send: week=2026-W46 has editions; name one: 2026-W46-5");
+  });
+
+  it.each([[["--confirm"]], [["--confirm", "--tuesday"]], [["--confirm", "2026-W46-5", "2026-W46-2"]]])("usage error for %j", async (args) => {
+    const r = await noMail(args);
+    expect(r.code).toBe(2);
+    expect(r.err.join("\n")).toContain("usage: send");
+  });
+
+  it("the usage line lists --confirm and the uncertain refusal names both ways", async () => {
+    const u = await noMail(["--bogus"]);
+    expect(u.err.join("\n")).toContain("--confirm");
+    addReady(1);
+    edBuild(W46);
+    mark("2026-W46-5", STARTED);
+    const fake = await fakeServer();
+    const r = await send(fake.port, W46);
+    expect(r.out.find((l) => l.includes("uncertain"))).toContain("send --confirm 2026-W46-5 (delivered) or send 2026-W46-5 (not delivered)");
   });
 });

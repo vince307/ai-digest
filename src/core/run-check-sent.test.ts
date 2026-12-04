@@ -237,3 +237,12 @@ describe("check-sent: orphaned week (audit-m3-fixes p6)", () => {
     expect(r.code).toBe(0);
   });
 });
+
+describe("check-sent after send --confirm (audit-batch-2026-12 p2)", () => {
+  it("a confirmed edition reads sent at its send_started_at", async () => {
+    const started = "2026-11-13T07:00:00.000Z";
+    seed("2026-W46", { started, sent: started });
+    seedEdition("2026-W46-5", { started, sent: started });
+    expect(await check(FRIDAY)).toMatchObject({ out: [`check: week=2026-W46 edition=2026-W46-5 sent at ${started}`], code: 0 });
+  });
+});
