@@ -920,13 +920,13 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Automated
 
-- [ ] 5.1 `sample.test.ts` (in-process `smtp-server` as in `run-send.test.ts`, plus a fake transport): one mail to the session's address only (resolved from the session token; an ended session → `refused reason=session`, nothing sent), subject starting „[Próbka] ”, body without „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami”, the demo footer, no `List-Unsubscribe` header; a second sample the same day → `capped reason=contact`, the 6th global → `reason=global`; a certain failure does not consume the slot, an uncertain one does; no edition / absent `editions.db` → `none`; no line contains `@`.
-- [ ] 5.2 `role-guard-scan.test.ts`: `sendDemoSampleAction` passes as a demo action; a fixture demo action guarded by `requireOwner` is reported; `removeDemoContactAction` counts as an owner action.
-- [ ] 5.3 `guests-props` / dashboard tests: the owner view lists only contacts with an entry, newest first, and counts new ones over 7 days; the demo variant carries neither the contacts nor the tile (serialisation row extended: a seeded contact `lead@firma.test` absent from demo props).
-- [ ] 5.4 `journal-seam.test.ts`: `demo_sample=failed`, `demo_sample=uncertain`, `demo_admin=remove result=failed` count in `faults=`; `demo_sample=capped`, `=none` do not; `ad-ops-root` tests keep the four words.
-- [ ] 5.5 Seam-sweep greps recorded in handoff §3.
-- [ ] 5.6 Deliberate breaks, each red then restored, meta-check in handoff §3: take the sample address from a form field instead of the session row (the „only the session's address” row must go red with a forged field); count `failed` samples against the limit (the certain-failure row goes red); render the tile for demo (the demo serialisation row goes red).
-- [ ] 5.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (142) + delta, no retry-only pass (lesson); `install-ops.test.sh` → `ALL PASSED`, shellcheck clean.
+- [x] 5.1 `sample.test.ts` (in-process `smtp-server` as in `run-send.test.ts`, plus a fake transport): one mail to the session's address only (resolved from the session token; an ended session → `refused reason=session`, nothing sent), subject starting „[Próbka] ”, body without „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami”, the demo footer, no `List-Unsubscribe` header; a second sample the same day → `capped reason=contact`, the 6th global → `reason=global`; a certain failure does not consume the slot, an uncertain one does; no edition / absent `editions.db` → `none`; no line contains `@`. — a252e439
+- [x] 5.2 `role-guard-scan.test.ts`: `sendDemoSampleAction` passes as a demo action; a fixture demo action guarded by `requireOwner` is reported; `removeDemoContactAction` counts as an owner action. — a252e439
+- [x] 5.3 `guests-props` / dashboard tests: the owner view lists only contacts with an entry, newest first, and counts new ones over 7 days; the demo variant carries neither the contacts nor the tile (serialisation row extended: a seeded contact `lead@firma.test` absent from demo props). — a252e439
+- [x] 5.4 `journal-seam.test.ts`: `demo_sample=failed`, `demo_sample=uncertain`, `demo_admin=remove result=failed` count in `faults=`; `demo_sample=capped`, `=none` do not; `ad-ops-root` tests keep the four words. — a252e439
+- [x] 5.5 Seam-sweep greps recorded in handoff §3. — a252e439
+- [x] 5.6 Deliberate breaks, each red then restored, meta-check in handoff §3: take the sample address from a form field instead of the session row (the „only the session's address” row must go red with a forged field); count `failed` samples against the limit (the certain-failure row goes red); render the tile for demo (the demo serialisation row goes red). — a252e439
+- [x] 5.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (142) + delta, no retry-only pass (lesson); `install-ops.test.sh` → `ALL PASSED`, shellcheck clean. — a252e439
 
 #### Manual
 
