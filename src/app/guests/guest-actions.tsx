@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { ConfirmDelete } from "@/components/reading-desk/confirm-delete";
 import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
+import { DisabledDelete } from "@/components/reading-desk/read-only-note";
 import { Button } from "@/components/ui/button";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
 import { CONFIRM_FAILED } from "@/lib/confirm-outcome";
@@ -73,7 +74,30 @@ function RemoveGuest({ id, label }: { id: number; label: string }) {
 }
 
 /** The per-state actions of one row; „Usuń” goes through the confirm dialog like a source. */
-export function GuestActions({ id, label, actions }: { id: number; label: string; actions: GuestAction[] }) {
+export function GuestActions({
+  id,
+  label,
+  actions,
+  readOnly = false,
+}: {
+  id: number;
+  label: string;
+  actions: GuestAction[];
+  readOnly?: boolean;
+}) {
+  if (readOnly) {
+    // A demo row: the same buttons, disabled, no Server Action bound (the page decided, the leaf never asks).
+    return (
+      <div className="ml-auto flex flex-wrap items-start justify-end gap-2">
+        {actions.map((a) => (
+          <Button key={a} type="button" variant="outline" size="sm" disabled className="min-h-11">
+            {ACTION[a].label}
+          </Button>
+        ))}
+        <DisabledDelete />
+      </div>
+    );
+  }
   return (
     // ml-auto keeps the actions on the right when a long status line wraps them under the address (visual gate).
     <div className="ml-auto flex flex-wrap items-start justify-end gap-2">

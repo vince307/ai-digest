@@ -1,5 +1,6 @@
 import { EngineState } from "@/components/reading-desk/engine-state";
 import { Card, EmptyState } from "@/components/reading-desk/primitives";
+import { DisabledDelete } from "@/components/reading-desk/read-only-note";
 import { SourceRow } from "@/components/reading-desk/source-row";
 import type { SourceStates } from "../../core/status/sources";
 import { AddSourceForm } from "./add-source-form";
@@ -7,7 +8,7 @@ import { channelsUnavailableNote } from "./messages";
 import { RemoveSource } from "./remove-source";
 
 /** The sources body over an already-read list; the page reads, this renders (so a test can pin the degraded states). */
-export function SourcesView({ list }: { list: SourceStates }) {
+export function SourcesView({ list, readOnly = false }: { list: SourceStates; readOnly?: boolean }) {
   if ("state" in list)
     return (
       <Card>
@@ -27,7 +28,7 @@ export function SourcesView({ list }: { list: SourceStates }) {
                 source={s}
                 hideState={!list.statesKnown}
                 layout="list"
-                action={<RemoveSource source={s.source} label={s.label} />}
+                action={readOnly ? <DisabledDelete /> : <RemoveSource source={s.source} label={s.label} />}
               />
             ))}
           </ul>
@@ -45,7 +46,7 @@ export function SourcesView({ list }: { list: SourceStates }) {
             {channelsUnavailableNote}
           </p>
         )}
-        <AddSourceForm />
+        <AddSourceForm readOnly={readOnly} />
       </Card>
     </div>
   );

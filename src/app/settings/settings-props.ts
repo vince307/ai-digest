@@ -7,6 +7,7 @@ import { totalsSince, withUsageRead } from "../../core/db/usage";
 import { engineDbPath, resolveSources } from "../../core/paths";
 import { parseRecipients, RECIPIENTS_MAX } from "../../core/mail/recipients";
 import { portalLog, type LogDeps } from "../../core/portal/log";
+import type { Role } from "../../core/portal/roles";
 import { imagePrompt } from "../../core/settings/defaults";
 import { DEFAULT_MODEL, PROMPT_KINDS, SUMMARY_MODELS, type PromptKind } from "../../core/settings/models";
 import { HISTORY_CAP, MAX_PROMPT_CHARS } from "../../core/settings/operations";
@@ -19,6 +20,9 @@ import { warsawMidnight } from "../../core/usage/warsaw-day";
 import { SUBSCRIBER_CAP } from "../../core/db/newsletter";
 import { subscriberCounts } from "../../core/newsletter/operations";
 import type {
+  DemoPoolView,
+  DemoPromptView,
+  DemoSettingsPageView,
   FiltersView,
   ModelView,
   PoolView,
@@ -189,12 +193,74 @@ function promptView(
   };
 }
 
+// DESIGN-GAP 6 (demo-account): the two example recipients of the demo view; fixed, never the stored list.
+export const DEMO_RECIPIENT_EXAMPLES = ["odbiorca@przyklad.pl", "zespol@przyklad.pl"] as const;
+
+/** The pool for a demo visitor, built field by field: today's use keeps tokens and call counts, never a USD amount. */
+function demoPool(pool: PoolView): DemoPoolView {
+  return {
+    state: pool.state,
+    thread: pool.thread,
+    day: pool.day,
+    source: pool.source,
+    bounds: pool.bounds,
+    today:
+      pool.today === null
+        ? null
+        : { tokens: pool.today.tokens, calls: pool.today.calls, unmeasured: pool.today.unmeasured },
+  };
+}
+
+/**
+ * One prompt for a demo visitor: which prompt is in force, the model, the version count and the newest save date. It
+ * reads the version list's metadata only: no prompt body is read, so none can reach the props.
+ */
+function demoPromptView(kind: PromptKind, state: SettingsState, model: string): DemoPromptView {
+  const versions = state.state === "ok" ? state.versions[kind] : [];
+  const activeId = state.state === "ok" ? state.active[kind] : "default";
+  const newest = versions[0];
+  return {
+    kind,
+    model,
+    source: activeId !== "default" && versions.some((v) => v.id === activeId) ? "saved" : "default",
+    versionCount: versions.length,
+    lastSavedAt: newest ? formatWarsaw(newest.createdAt) : null,
+    maxChars: MAX_PROMPT_CHARS,
+  };
+}
+
+/** The settings page for a demo visitor: nothing here reads the stored recipients, a prompt body, a candidate title or a cost. */
+function demoSettingsProps(env: Env, log: LogDeps | undefined, now: Date): DemoSettingsPageView {
+  const state = readSettingsState(env);
+  if (state.state === "too_new" || state.state === "unreadable")
+    portalLog(`settings_db=${state.state}`, { error: state.fault }, log);
+  const model = modelView(state);
+  return {
+    demo: true,
+    filters: filtersView(env, log),
+    model,
+    prompts: PROMPT_KINDS.map((kind) => demoPromptView(kind, state, model.current)),
+    pool: demoPool(poolView(env, now, log)),
+    recipients: { examples: DEMO_RECIPIENT_EXAMPLES, max: RECIPIENTS_MAX, testCap: TEST_MAILS_PER_DAY },
+    subscribers: subscribersView(env, now, log),
+  };
+}
+
 /**
  * Everything `/settings` shows, from one request-time pass: the filters from the effective sources file, the model and
  * the prompts from `settings.db`, the preview candidates from the engine database (read-only). Each section degrades to
  * „niedostępne” on its own fault (one `settings_db=<word>` line); nothing here throws.
  */
-export function settingsProps(env: Env, log?: LogDeps, now: Date = new Date()): SettingsPageView {
+export function settingsProps(env: Env, log: LogDeps | undefined, now: Date, role: "demo"): DemoSettingsPageView;
+export function settingsProps(env: Env, log?: LogDeps, now?: Date, role?: "owner"): SettingsPageView;
+export function settingsProps(
+  env: Env,
+  log?: LogDeps,
+  now: Date = new Date(),
+  role: Role = "owner",
+): SettingsPageView | DemoSettingsPageView {
+  // The role decides the shape here on the server: a demo visitor never gets the owner's view (and a guest never reaches this).
+  if (role === "demo") return demoSettingsProps(env, log, now);
   const state = readSettingsState(env);
   if (state.state === "too_new" || state.state === "unreadable")
     portalLog(`settings_db=${state.state}`, { error: state.fault }, log);

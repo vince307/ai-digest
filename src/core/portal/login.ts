@@ -25,12 +25,22 @@ import {
   recordGuestLinkRequest,
   GUEST_SESSION_DAYS,
 } from "../db/guests";
+import {
+  DEMO_SESSION_DAYS,
+  consumeToken as consumeDemoToken,
+  demoDbPath,
+  dropDemoHandle,
+  endSession as deleteDemoSession,
+  openDemoWriter,
+  sessionContact as demoSessionContact,
+} from "../db/demo";
 import type { Db } from "../db/open";
 import { isBusyCode } from "../db/read-only";
 import { composeLoginMail } from "../mail/login-mail";
 import { normaliseGuestAddress } from "../guests/address";
 import { createTransport, redactor, type MailTransport, type TransportConfig } from "../mail/smtp";
 import { readPortalConfig, readSessionConfig } from "./config";
+import type { Role } from "./roles";
 import { logConfigProblems, portalLog } from "./log";
 
 type Env = Record<string, string | undefined>;
@@ -38,6 +48,7 @@ type Env = Record<string, string | undefined>;
 export interface LoginDeps {
   openPortalDb?: (env: Env) => Db;
   openGuestsDb?: (env: Env) => Db;
+  openDemoDb?: (env: Env) => Db;
   now?: () => Date;
   createTransport?: (config: TransportConfig) => MailTransport;
   log?: (line: string) => void;
@@ -46,7 +57,7 @@ export interface LoginDeps {
 
 export type LinkResult = "sent" | "throttled" | "not_configured" | "failed" | "busy";
 export type ConfirmResult =
-  | { ok: true; role: "owner" | "guest"; sessionToken: string; maxAgeSeconds: number }
+  | { ok: true; role: Role; sessionToken: string; maxAgeSeconds: number }
   | { ok: false; reason: "invalid" | "not_configured" | "busy" };
 
 const MAX_TOKEN_LENGTH = 200;
@@ -129,6 +140,12 @@ function guestsFailed(env: Env, op: "session" | "confirm" | "link" | "logout", e
   if (!isBusy(e)) dropGuestsHandle(env);
 }
 
+/** A demo-store statement failed: one `demo_db=error op=<w> | Name CODE` line; a non-busy fault drops only the demo handle. */
+function demoFailed(env: Env, op: "session" | "confirm" | "logout", e: unknown, deps: LoginDeps): void {
+  portalLog("demo_db=error", { detail: `op=${op}`, error: e }, logDeps(deps));
+  if (!isBusy(e)) dropDemoHandle(env);
+}
+
 export async function requestLoginLink(env: Env, input: { next?: string }, deps: LoginDeps = {}): Promise<LinkResult> {
   return requestOwnerLink(env, input, deps, "");
 }
@@ -190,7 +207,7 @@ export function confirmLoginLink(env: Env, token: string, deps: LoginDeps = {}):
   let unavailable = false;
   const done = (r: ConfirmResult): ConfirmResult => {
     const word = r.ok ? "ok" : r.reason === "busy" && unavailable ? "unavailable" : r.reason;
-    out(deps)(`portal: login_confirm result=${word}${r.ok && r.role === "guest" ? " role=guest" : ""}`);
+    out(deps)(`portal: login_confirm result=${word}${r.ok && r.role !== "owner" ? ` role=${r.role}` : ""}`);
     return r;
   };
   const session = readSessionConfig(env);
@@ -219,12 +236,21 @@ export function confirmLoginLink(env: Env, token: string, deps: LoginDeps = {}):
   // Not an owner token: the guest store, only when it exists (a guest token cannot exist before it).
   try {
     const guests = openGuests(env, deps);
-    if (guests === null) return done({ ok: false, reason: "invalid" });
-    const guest = consumeGuestToken(guests, token, now);
-    if (guest === null) return done({ ok: false, reason: "invalid" });
-    return done({ ok: true, role: "guest", sessionToken: guest.session, maxAgeSeconds: GUEST_SESSION_DAYS * 24 * 3600 });
+    const guest = guests === null ? null : consumeGuestToken(guests, token, now);
+    if (guest !== null) return done({ ok: true, role: "guest", sessionToken: guest.session, maxAgeSeconds: GUEST_SESSION_DAYS * 24 * 3600 });
   } catch (e) {
     guestsFailed(env, "confirm", e, deps);
+    unavailable = !isBusy(e);
+    return done({ ok: false, reason: "busy" });
+  }
+  // Not a guest token either: the demo store, only when it exists.
+  try {
+    const demo = openDemo(env, deps);
+    const hit = demo === null ? "invalid" : consumeDemoToken(demo, token, now);
+    if (hit === "invalid") return done({ ok: false, reason: "invalid" });
+    return done({ ok: true, role: "demo", sessionToken: hit.sessionToken, maxAgeSeconds: DEMO_SESSION_DAYS * 24 * 3600 });
+  } catch (e) {
+    demoFailed(env, "confirm", e, deps);
     unavailable = !isBusy(e);
     return done({ ok: false, reason: "busy" });
   }
@@ -267,6 +293,13 @@ function openGuests(env: Env, deps: LoginDeps): Db | null {
   const path = guestsDbPath(env);
   if (path === null || (deps.openGuestsDb === undefined && !existsSync(path))) return null;
   return (deps.openGuestsDb ?? openGuestsWriter)(env);
+}
+
+/** The demo store's handle, or null when `demo.db` does not exist yet (the file is never created here). */
+function openDemo(env: Env, deps: LoginDeps): Db | null {
+  const path = demoDbPath(env);
+  if (path === null || (deps.openDemoDb === undefined && !existsSync(path))) return null;
+  return (deps.openDemoDb ?? openDemoWriter)(env);
 }
 
 export interface AddressLinkOutcome {
@@ -348,19 +381,31 @@ export async function requestLinkForAddress(
 }
 
 /**
- * The role of a request by its two cookies: the owner session wins, then a guest session of an active guest, else null.
- * Fails closed: a configuration or database problem is null with `session_check db error` for the owner store and `guests_db=error op=session` for the guest store.
+ * The role of a request by its three cookies: the owner session wins, then a guest session of an active guest, then a
+ * demo session, else null. An absent or unknown guest cookie (or no `guests.db`) falls through to the demo lookup; a
+ * guest-store or demo-store fault is null (fail closed). Faults log `session_check db error` for the owner store,
+ * `guests_db=error op=session` and `demo_db=error op=session`.
  */
-export function sessionRole(env: Env, tokens: { owner?: string; guest?: string }, deps: LoginDeps = {}): "owner" | "guest" | null {
+export function sessionRole(env: Env, tokens: { owner?: string; guest?: string; demo?: string }, deps: LoginDeps = {}): Role | null {
   const valid = (t: string | undefined): t is string => typeof t === "string" && t.length > 0 && t.length <= MAX_TOKEN_LENGTH;
   if (valid(tokens.owner) && hasSession(env, tokens.owner, deps)) return "owner";
-  if (!valid(tokens.guest) || !readSessionConfig(env).ok) return null;
+  if (!readSessionConfig(env).ok) return null;
+  const now = (deps.now ?? (() => new Date()))();
+  if (valid(tokens.guest)) {
+    try {
+      const db = openGuests(env, deps);
+      if (db !== null && findGuestSession(db, tokens.guest, now) !== null) return "guest";
+    } catch (e) {
+      guestsFailed(env, "session", e, deps);
+      return null;
+    }
+  }
+  if (!valid(tokens.demo)) return null;
   try {
-    const db = openGuests(env, deps);
-    if (db === null) return null;
-    return findGuestSession(db, tokens.guest, (deps.now ?? (() => new Date()))()) === null ? null : "guest";
+    const db = openDemo(env, deps);
+    return db !== null && demoSessionContact(db, tokens.demo, now) !== null ? "demo" : null;
   } catch (e) {
-    guestsFailed(env, "session", e, deps);
+    demoFailed(env, "session", e, deps);
     return null;
   }
 }
@@ -372,6 +417,17 @@ export function endGuestSession(env: Env, token: string, deps: LoginDeps = {}): 
     if (db !== null) deleteGuestSession(db, token);
   } catch (e) {
     guestsFailed(env, "logout", e, deps);
+    // fail closed: the cookie is cleared by the caller either way
+  }
+}
+
+export function endDemoSession(env: Env, token: string, deps: LoginDeps = {}): void {
+  if (!readSessionConfig(env).ok || typeof token !== "string" || token.length === 0 || token.length > MAX_TOKEN_LENGTH) return;
+  try {
+    const db = openDemo(env, deps);
+    if (db !== null) deleteDemoSession(db, token);
+  } catch (e) {
+    demoFailed(env, "logout", e, deps);
     // fail closed: the cookie is cleared by the caller either way
   }
 }

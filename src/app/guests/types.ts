@@ -7,6 +7,8 @@ export type GuestFormState = {
     | "disabled"
     | "enabled"
     | "removed"
+    | "contact_removed"
+    | "contact_not_found"
     | "invalid"
     | "owner"
     | "exists"

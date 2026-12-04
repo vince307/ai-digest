@@ -12,7 +12,6 @@ import {
   consumeGuestToken,
   deleteGuest,
   deleteGuestSession,
-  findGuestByAddress,
   findGuestSession,
   guestLinkAllowed,
   guestsDbPath,
@@ -134,7 +133,6 @@ describe("state, cascade and CHECKs", () => {
     expect(insertGuest(w(), "extra@example.test", T0).kind).toBe("cap");
     expect(() => w().prepare("INSERT INTO guests (address, state) VALUES ('x@example.test', 'bogus')").run()).toThrow();
     expect(() => w().prepare("INSERT INTO guest_tokens (token_hash, guest_id, kind, created_at, expires_at) VALUES ('h', 1, 'bogus', 'a', 'b')").run()).toThrow();
-    expect(findGuestByAddress(w(), "a@example.test")?.address).toBe("a@example.test");
   });
 });
 

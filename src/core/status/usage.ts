@@ -46,6 +46,39 @@ export interface UsageStatusOk {
   bySource: { source: string; totals: UsageFigure }[];
 }
 
+/** A figure group without its USD estimate: what a demo visitor's props may hold (the type has no cost field to leak). */
+export type DemoUsageFigure = Omit<UsageFigure, "costUsd">;
+
+/**
+ * The usage view built for a demo visitor (FR-031, D12): token counts and call counts stay, every USD amount is absent
+ * from the type itself, so no later edit of the card can serialise one. `demo: true` tells the card which shape it holds.
+ */
+export type DemoUsageStatus =
+  | {
+      state: "ok";
+      demo: true;
+      today: DemoUsageFigure & { pool: number | null };
+      lastRun: (DemoUsageFigure & { failed: number }) | null;
+      week: { label: string; summaries: number; items: number; known: number };
+      bySource: { source: string; totals: DemoUsageFigure }[];
+    }
+  | { state: "none" | "busy" | "unavailable"; demo: true };
+
+const noCost = (f: UsageFigure): DemoUsageFigure => ({ tokens: f.tokens, calls: f.calls, unmeasured: f.unmeasured });
+
+/** Strips every USD amount; builds the demo shape field by field (never a spread) so a new cost field cannot slip through. */
+export function redactUsage(u: UsageStatus): DemoUsageStatus {
+  if (u.state !== "ok") return { state: u.state, demo: true };
+  return {
+    state: "ok",
+    demo: true,
+    today: { ...noCost(u.today), pool: u.today.pool },
+    lastRun: u.lastRun ? { ...noCost(u.lastRun), failed: u.lastRun.failed } : null,
+    week: { label: u.week.label, summaries: u.week.summaries, items: u.week.items, known: u.week.known },
+    bySource: u.bySource.map((r) => ({ source: r.source, totals: noCost(r.totals) })),
+  };
+}
+
 export type UsageStatus = UsageStatusOk | { state: "none" } | { state: "busy" } | { state: "unavailable" };
 
 const fig = (t: Totals): UsageFigure => ({ tokens: t.tokens, costUsd: t.costUsd, calls: t.calls, unmeasured: t.unmeasured });

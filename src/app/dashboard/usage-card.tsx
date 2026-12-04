@@ -11,7 +11,7 @@ import {
 } from "@/lib/usage-format";
 import { warsawClock, warsawWeekdayClock } from "@/lib/warsaw-clock";
 import type { PlanStatus, PlanWindowView } from "../../core/status/plan";
-import type { UsageFigure, UsageStatus } from "../../core/status/usage";
+import type { DemoUsageFigure, DemoUsageStatus, UsageFigure, UsageStatus } from "../../core/status/usage";
 
 // DESIGN-GAP 18 (usage-metering, change.md): the board has no usage card. „Zużycie Claude” with three tiles (dziś,
 // ostatni nocny przebieg, ten tydzień), a per-source list for seven days and two notes is this run's proposal. Every
@@ -74,7 +74,7 @@ const SOURCE_LABEL: Record<string, string> = {
   preview: "podglądy promptów",
 };
 
-const figureDetail = (f: UsageFigure): string =>
+const figureDetail = (f: DemoUsageFigure): string =>
   `${countCalls(f.calls)}${f.unmeasured > 0 ? `, ${f.unmeasured} bez pomiaru` : ""}`;
 
 /** Today's tokens of the day pool with the USD estimate; the dash stands for an unknown count. */
@@ -82,16 +82,22 @@ function todayValue(today: { tokens: number; calls: number; unmeasured: number; 
   return `${tokensOrDash(today)}${today.pool === null ? "" : ` / ${formatTokens(today.pool)}`}`;
 }
 
-/** The „Zużycie Claude” card over `readUsageStatus`; it never throws and shows a muted tile when the figures cannot be read. */
-export function UsageCard({ usage, plan }: { usage: UsageStatus; plan: PlanStatus }) {
+/** The USD part of a detail line, or "" for a demo figure (its type has no cost field); the dash stands for an unknown count. */
+const usdPart = (f: UsageFigure | DemoUsageFigure): string => ("costUsd" in f ? `${usdOrDash(f)} · ` : "");
+
+/**
+ * The „Zużycie Claude” card over `readUsageStatus`; it never throws and shows a muted tile when the figures cannot be
+ * read. For a demo visitor (`redactUsage`) every USD clause and the USD note are absent: the shape has no amount to show.
+ */
+export function UsageCard({ usage, plan }: { usage: UsageStatus | DemoUsageStatus; plan: PlanStatus }) {
+  const demo = "demo" in usage;
+  const note = demo ? NO_MODEL_NOTE : `${USD_NOTE} ${NO_MODEL_NOTE}`;
   if (usage.state !== "ok") {
     return (
       <Card title={USAGE_TITLE} id="usage" className="space-y-4">
         <StatTile label="Zużycie" value="—" detail={PLACEHOLDER[usage.state]} muted />
         <PlanTiles plan={plan} />
-        <p className="mt-3 text-small text-text-muted">
-          {USD_NOTE} {NO_MODEL_NOTE}
-        </p>
+        <p className="mt-3 text-small text-text-muted">{note}</p>
       </Card>
     );
   }
@@ -102,29 +108,37 @@ export function UsageCard({ usage, plan }: { usage: UsageStatus; plan: PlanStatu
         <StatTile
           label="Dziś (czat, notatki, podglądy)"
           value={todayValue(today)}
-          detail={`${usdOrDash(today)} · ${figureDetail(today)}`}
+          detail={`${usdPart(today)}${figureDetail(today)}`}
         />
         {lastRun ? (
           <StatTile
             label="Ostatni nocny przebieg"
             value={tokensOrDash(lastRun)}
-            detail={`${usdOrDash(lastRun)} · ${figureDetail(lastRun)}${lastRun.failed > 0 ? `, ${lastRun.failed} ${plPlural(lastRun.failed, "nieudane", "nieudane", "nieudanych")}` : ""}`}
+            detail={`${usdPart(lastRun)}${figureDetail(lastRun)}${lastRun.failed > 0 ? `, ${lastRun.failed} ${plPlural(lastRun.failed, "nieudane", "nieudane", "nieudanych")}` : ""}`}
           />
         ) : (
           <StatTile label="Ostatni nocny przebieg" value="—" detail="Brak wywołań" muted />
         )}
-        <StatTile
-          label={`Tydzień ${week.label.replace(/^\d{4}-/, "")}: koszt streszczeń`}
-          value={week.digestCostUsd === null ? "—" : formatUsd(week.digestCostUsd)}
-          detail={
-            <span>
-              ostatnia udana próba, {week.summaries}/{week.items} streszczeń
-              {week.known < week.summaries ? `, koszt znany dla ${week.known}` : ""}
-              {week.allAttempts ? ` · wszystkie próby ${usdOrDash(week.allAttempts)}` : ""}
-            </span>
-          }
-          muted={week.digestCostUsd === null}
-        />
+        {"digestCostUsd" in week ? (
+          <StatTile
+            label={`Tydzień ${week.label.replace(/^\d{4}-/, "")}: koszt streszczeń`}
+            value={week.digestCostUsd === null ? "—" : formatUsd(week.digestCostUsd)}
+            detail={
+              <span>
+                ostatnia udana próba, {week.summaries}/{week.items} streszczeń
+                {week.known < week.summaries ? `, koszt znany dla ${week.known}` : ""}
+                {week.allAttempts ? ` · wszystkie próby ${usdOrDash(week.allAttempts)}` : ""}
+              </span>
+            }
+            muted={week.digestCostUsd === null}
+          />
+        ) : (
+          <StatTile
+            label={`Tydzień ${week.label.replace(/^\d{4}-/, "")}: streszczenia`}
+            value={`${week.summaries}/${week.items}`}
+            detail="streszczeń gotowych w tym tygodniu"
+          />
+        )}
       </div>
       <PlanTiles plan={plan} />
       {bySource.length > 0 && (
@@ -135,16 +149,15 @@ export function UsageCard({ usage, plan }: { usage: UsageStatus; plan: PlanStatu
               <li key={r.source} className="flex flex-wrap items-baseline gap-x-3" data-usage-source={r.source}>
                 <span className="font-semibold">{SOURCE_LABEL[r.source] ?? r.source}</span>
                 <span className="text-text-muted tabular-nums">
-                  {tokensOrDash(r.totals)} tokenów · {usdOrDash(r.totals)} · {figureDetail(r.totals)}
+                  {tokensOrDash(r.totals)} tokenów · {usdPart(r.totals)}
+                  {figureDetail(r.totals)}
                 </span>
               </li>
             ))}
           </ul>
         </div>
       )}
-      <p className="text-small text-text-muted">
-        {USD_NOTE} {NO_MODEL_NOTE}
-      </p>
+      <p className="text-small text-text-muted">{note}</p>
     </Card>
   );
 }

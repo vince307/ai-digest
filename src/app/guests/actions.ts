@@ -10,6 +10,7 @@ import {
   type InviteResult,
   type OpResult,
 } from "../../core/guests/operations";
+import { removeDemoContact } from "../../core/demo/operations";
 import { portalLog } from "../../core/portal/log";
 import { requireOwner } from "../session";
 import type { GuestFormState } from "./types";
@@ -131,4 +132,41 @@ export async function removeGuestAction(_prev: GuestFormState, data: FormData): 
   const id = idOf(data);
   if (id === null) return { tone: "warning", code: "not_found" };
   return run("remove", () => fromOp("remove", removeGuest(process.env, id)));
+}
+
+/**
+ * Removes one demo contact by the address of its row (the owner's „Kontakty demo”). `requireOwner` first; the same
+ * operation as `pnpm run demo remove`. The journal line carries the result word only, never the address.
+ */
+export async function removeDemoContactAction(_prev: GuestFormState, data: FormData): Promise<GuestFormState> {
+  await requireOwner();
+  const address = data?.get?.("address");
+  const line = (result: string, error?: unknown) =>
+    portalLog("demo_admin=remove", {
+      detail: `result=${result}`,
+      ...(error === undefined ? {} : { error }),
+      dedup: false,
+    });
+  if (typeof address !== "string" || address.length > MAX_INPUT) {
+    line("invalid");
+    return { tone: "warning", code: "invalid" };
+  }
+  let fault: unknown;
+  const result = removeDemoContact(process.env, address, { onFault: (e) => (fault = e) });
+  line(result, result === "failed" ? fault : undefined);
+  switch (result) {
+    case "ok":
+      revalidatePath("/guests");
+      revalidatePath("/");
+      return { tone: "ok", code: "contact_removed" };
+    case "not_found":
+      revalidatePath("/guests");
+      return { tone: "warning", code: "contact_not_found" };
+    case "invalid":
+      return { tone: "warning", code: "invalid" };
+    case "busy":
+      return { tone: "error", code: "busy" };
+    default:
+      return { tone: "error", code: "failed" };
+  }
 }

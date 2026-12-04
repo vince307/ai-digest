@@ -50,7 +50,7 @@ const INTRO: Record<string, string> = {
  * deploy/systemd/ai-digest-run.sh (a test reads the script). Defined here, never in deploy/: the engine image ships no
  * deploy/ directory, so a runtime import of it would break this mail.
  */
-export const ADVISORY_REASONS = ["settings-store", "verdict-skew", "summarise-exhausted", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed", "guardian-timer", "newsletter-prune"] as const;
+export const ADVISORY_REASONS = ["settings-store", "verdict-skew", "summarise-exhausted", "pull-stamp", "settings-lost", "systemctl-unknown", "backup-stamp", "portal-errors", "stamp-failed", "guardian-timer", "newsletter-prune", "demo-prune"] as const;
 /** The wrapper's daily alert line, the only source of the daily subject's tokens. */
 export const DAILY_ALERT_LINE_RE = /^run: mode=daily alert=yes reasons=([a-z0-9-]{1,40}(?:,[a-z0-9-]{1,40})*)$/;
 /** The wrapper's Friday or Tuesday line (`alert=no reasons=…` is an exit-0 run that fell back and still sent). */
@@ -85,6 +85,9 @@ const ADVISORY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
   "newsletter-prune":
     "Dzienne czyszczenie zapisów na newsletter (`newsletter prune`) nie powiodło się — baza zapisów jest nieczytelna albo zajęta; digest nie zależy od tego kroku (linia `run: mode=daily step=newsletter-prune`); runbook § 15.",
+  // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
+  "demo-prune":
+    "Dzienne czyszczenie kontaktów demo (`demo prune`) nie powiodło się — baza demo jest nieczytelna albo zajęta, albo obraz jeszcze nie zna polecenia; digest nie zależy od tego kroku (linia `run: mode=daily step=demo-prune`); runbook § 15.",
 };
 export const FRIDAY_SENTENCE: Record<string, string> = {
   // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
@@ -137,7 +140,7 @@ const DOOR_FAILED_CLAUSE =
   "`door_failed=` powyżej 0: wypis z newslettera nie przeszedł (`newsletter_unsubscribe=failed|busy`) albo prośba testera mogła nie dotrzeć do skrzynki (`tester_request=failed|uncertain`; odwiedzający widział „Prośba wysłana”, adresu nie zapisujemy) — sprawdź skrzynkę i `ssh ad-ops runs`. Jeśli po `newsletter_unsubscribe=busy via=one_click` jest późniejsza linia `newsletter_unsubscribe=ok via=one_click`, dostawca poczty ponowił wypis i nic nie zginęło.";
 // DESIGN-GAP: new sentence proposed by the plan (owner accepts it in a [human] row).
 const ORIGIN_MISMATCH_CLAUSE =
-  "`origin_mismatch=` co najmniej 3: formularz newslettera lub testera odrzucił w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
+  "`origin_mismatch=` co najmniej 3: formularz zapisu, prośby testera lub demo odrzucił w ciągu doby co najmniej 3 żądania z adresu strony innego niż `PORTAL_PUBLIC_URL` (`reason=origin cause=mismatch`) — porównaj `PORTAL_PUBLIC_URL` w portal.env z adresem, którego używają odwiedzający (runbook § 16).";
 /** Clauses D and O for the `portal-errors` token, from the LAST daily `portal_errors=` line (none for `unknown`, zero or a thirteen-field line). */
 function portalErrorClauses(lines: string[]): string[] {
   for (let i = lines.length - 1; i >= 0; i--) {

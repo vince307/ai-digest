@@ -974,7 +974,8 @@ html:has(.signal-landing) {
   margin-top: 12px;
   font-size: 10px;
 }
-.signal-landing .beta-contact {
+.signal-landing .beta-contact,
+.signal-landing .demo-block {
   padding: 27px 48px;
   border-top: 1px solid var(--landing-line-soft);
   display: flex;
@@ -983,25 +984,30 @@ html:has(.signal-landing) {
   gap: 25px;
   flex-wrap: wrap;
 }
-.signal-landing .beta-contact > div {
+.signal-landing .beta-contact > div,
+.signal-landing .demo-block > div {
   display: grid;
   grid-template-columns: auto 1fr;
   column-gap: 12px;
   align-items: center;
 }
-.signal-landing .beta-contact h3 {
+.signal-landing .beta-contact h3,
+.signal-landing .demo-block h3 {
   font-size: 17px;
 }
-.signal-landing .beta-contact > div > p {
+.signal-landing .beta-contact > div > p,
+.signal-landing .demo-block > div > p {
   grid-column: 2;
   font-size: 11px;
   color: var(--text-muted);
   margin-top: 3px;
 }
-.signal-landing .beta-contact .beta {
+.signal-landing .beta-contact .beta,
+.signal-landing .demo-block .beta {
   font-size: 8px;
 }
-.signal-landing .beta-contact .button {
+.signal-landing .beta-contact .button,
+.signal-landing .demo-block .button {
   font-size: 11px;
 }
 .signal-landing .tester-form {
@@ -1065,6 +1071,77 @@ html:has(.signal-landing) {
   margin-top: 4px;
 }
 .signal-landing .tester-form .form-note {
+  font-size: 10px;
+  margin-top: 4px;
+}
+/* The „Wypróbuj demo” block (demo-entry.tsx): shown only when the door is open; the form shares the tester form's look. */
+.signal-landing .demo-entry {
+  margin-top: 24px;
+}
+.signal-landing .demo-entry .demo-block {
+  border-top: 0;
+}
+/* The intro's long lead would otherwise size the column to one line and push the form under it at 1280 px; it shrinks
+   instead, so the form sits on the right like the tester form's. */
+.signal-landing .demo-entry .demo-block > div {
+  flex: 1 1 320px;
+}
+.signal-landing .demo-form {
+  display: grid;
+  gap: 8px;
+  flex: 0 1 380px;
+  width: 100%;
+  max-width: 380px;
+}
+.signal-landing .demo-form label:not(.consent) {
+  font-size: 11px;
+}
+.signal-landing .demo-form input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid var(--landing-line-strong);
+  border-radius: 8px;
+  background: var(--landing-tint-input);
+  color: var(--text);
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 12px;
+}
+.signal-landing .demo-form input::placeholder {
+  color: var(--landing-text-faint);
+}
+.signal-landing .demo-form .hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.signal-landing .demo-form .consent {
+  margin-top: 4px;
+}
+.signal-landing .demo-form .button {
+  justify-content: center;
+  gap: 16px;
+}
+.signal-landing .demo-form button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.signal-landing .demo-form p {
+  color: var(--text-muted);
+}
+.signal-landing .demo-form .form-status {
+  font-size: 10px;
+  line-height: 1.5;
+  min-height: 30px;
+  margin-top: 4px;
+}
+.signal-landing .demo-form .form-status[data-state="full"] {
+  color: var(--text);
+}
+.signal-landing .demo-form .form-note {
   font-size: 10px;
   margin-top: 4px;
 }
@@ -1142,7 +1219,8 @@ html:has(.signal-landing) {
   .signal-landing .newsletter h2 {
     font-size: 34px;
   }
-  .signal-landing .beta-contact {
+  .signal-landing .beta-contact,
+  .signal-landing .demo-block {
     padding: 25px 35px;
   }
   .signal-landing .email-row {
@@ -1241,17 +1319,21 @@ html:has(.signal-landing) {
     font-size: 17px;
     gap: 18px;
   }
-  .signal-landing .beta-contact > div {
+  .signal-landing .beta-contact > div,
+  .signal-landing .demo-block > div {
     grid-template-columns: 1fr;
     gap: 8px;
   }
-  .signal-landing .beta-contact .beta {
+  .signal-landing .beta-contact .beta,
+  .signal-landing .demo-block .beta {
     width: fit-content;
   }
-  .signal-landing .beta-contact > div > p {
+  .signal-landing .beta-contact > div > p,
+  .signal-landing .demo-block > div > p {
     grid-column: auto;
   }
-  .signal-landing .beta-contact .button {
+  .signal-landing .beta-contact .button,
+  .signal-landing .demo-block .button {
     margin-top: 4px;
   }
   .signal-landing footer > span:nth-child(2) {
@@ -1471,14 +1553,17 @@ html:has(.signal-landing) {
   .signal-landing .consent {
     font-size: 11px;
   }
-  .signal-landing .beta-contact {
+  .signal-landing .beta-contact,
+  .signal-landing .demo-block {
     padding: 25px 22px;
     gap: 15px;
   }
-  .signal-landing .beta-contact h3 {
+  .signal-landing .beta-contact h3,
+  .signal-landing .demo-block h3 {
     font-size: 18px;
   }
-  .signal-landing .beta-contact .button {
+  .signal-landing .beta-contact .button,
+  .signal-landing .demo-block .button {
     width: 100%;
   }
   .signal-landing footer {

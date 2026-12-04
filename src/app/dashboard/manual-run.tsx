@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useActionMessage, useRestoreFocus } from "@/components/reading-desk/action-message";
+import { ReadOnlyNote } from "@/components/reading-desk/read-only-note";
 import { Button } from "@/components/ui/button";
 import { StalePageNotice } from "@/components/ui/stale-page-notice";
 import { reportClientError } from "@/lib/client-error";
@@ -24,7 +25,7 @@ import {
 const POLL_MS = 2000;
 
 /** The section's buttons, its own polite status line and the run's log; the server renders `initial`, the leaf polls. */
-export function ManualRun({ initial }: { initial: WireStatus }) {
+export function ManualRun({ initial, readOnly = false }: { initial: WireStatus; readOnly?: boolean }) {
   const [status, setStatus] = useState<WireStatus>(initial);
   // The id `startManualRun` returned: the leaf keeps polling until the newest run is at least this one.
   const [startedId, setStartedId] = useState<string | null>(null);
@@ -58,7 +59,8 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
     }
   }, []);
 
-  const polling = isNonTerminal(status, startedId);
+  // A demo leaf (`readOnly`) never polls: its wire has no log and no endpoint answers it.
+  const polling = !readOnly && isNonTerminal(status, startedId);
   useEffect(() => {
     alive.current = true;
     if (!polling) return;
@@ -72,6 +74,7 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
   }, [polling, poll]);
 
   const start = (kind: ManualRunKind): void => {
+    if (readOnly) return;
     msg.start();
     setStale(false);
     startTransition(async () => {
@@ -94,7 +97,7 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
     });
   };
 
-  const disabled = pending || actionsDisabled(status);
+  const disabled = readOnly || pending || actionsDisabled(status);
   const run = status.latest;
   const line = status.installed ? runLine(run, startedId) : null;
   const note = scheduledNote(status);
@@ -113,6 +116,7 @@ export function ManualRun({ initial }: { initial: WireStatus }) {
         </Button>
       </div>
       <p className="mt-2 text-small text-text-muted">{BUILD_HELPER}</p>
+      {readOnly && <ReadOnlyNote className="mt-2" />}
       {!status.installed && <p className="mt-2 text-small text-text-muted">{NOT_INSTALLED_COPY}</p>}
       {note !== null && refusal !== note && <p className="mt-2 text-small text-text-muted">{note}</p>}
       {stale && (

@@ -9,36 +9,49 @@ import { formatWeekLabel } from "../core/status/format";
 import { readManualStatus } from "../core/manual/status";
 import { readRunStatus } from "../core/status/runs";
 import { readPlanStatus } from "../core/status/plan";
-import { readUsageStatus } from "../core/status/usage";
+import { readUsageStatus, redactUsage } from "../core/status/usage";
 import { nextDigest } from "../core/status/schedule";
+import { demoTileFor } from "./dashboard/demo-tile";
+import { DemoStrip } from "@/components/reading-desk/demo-strip";
 import { ManualRun } from "./dashboard/manual-run";
-import { toWire } from "./dashboard/manual-wire";
-import { requireOwner } from "./session";
+import { toDemoWire, toWire } from "./dashboard/manual-wire";
+import { requireViewer } from "./session";
 import { DashboardView } from "./dashboard/dashboard-view";
 
-/** The only reader of the engine on this page: a request-time, session-checked, read-only pass. */
+/**
+ * The only reader of the engine on this page: a request-time, session-checked, read-only pass. A demo visitor gets the
+ * same page with the redacted shapes built here on the server (no USD, no manual-run log, no controls); the strip is
+ * drawn by this guarded component because the static shell cannot know the role (demo-account plan-review F1).
+ */
 async function Dashboard() {
   await connection();
-  await requireOwner();
+  const { role } = await requireViewer();
+  const demo = role === "demo";
   const now = new Date();
   const engine = readEngineStatus(process.env, now);
   const runs = readRunStatus(process.env, { now });
-  const usage = readUsageStatus(process.env, now);
+  const usageRead = readUsageStatus(process.env, now);
+  const usage = demo ? redactUsage(usageRead) : usageRead;
   const plan = readPlanStatus(process.env, now, {});
-  const manual = toWire(readManualStatus(process.env, now));
+  const manualStatus = readManualStatus(process.env, now);
+  const manual = demo ? toDemoWire(manualStatus) : toWire(manualStatus);
   const next = nextDigest(now, { tuesday: engine.state === "ok" && engine.tuesday });
 
   return (
-    <DashboardView
-      engine={engine}
-      runs={runs}
-      usage={usage}
-      plan={plan}
-      scheduled={manual.scheduled}
-      next={next.at}
-      nextSlot={next.slot}
-      manualRun={<ManualRun initial={manual} />}
-    />
+    <>
+      {demo && <DemoStrip />}
+      <DashboardView
+        engine={engine}
+        runs={runs}
+        usage={usage}
+        plan={plan}
+        scheduled={manual.scheduled}
+        next={next.at}
+        nextSlot={next.slot}
+        manualRun={<ManualRun initial={manual} readOnly={demo} />}
+        demoTile={demoTileFor(process.env, role, now)}
+      />
+    </>
   );
 }
 

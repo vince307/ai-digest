@@ -97,3 +97,40 @@ export interface SettingsPageView {
   recipients: RecipientsView;
   subscribers: SubscribersView;
 }
+
+/** The pool as a demo visitor sees it: today's use without its USD estimate (the type has no cost field). */
+export type DemoPoolView = Omit<PoolView, "today"> & {
+  today: { tokens: number; calls: number; unmeasured: number } | null;
+};
+
+/** The recipients card of the demo view: fixed example addresses only, never the stored list or a count of it (D11). */
+export interface DemoRecipientsView {
+  examples: readonly string[];
+  max: number;
+  testCap: number;
+}
+
+/**
+ * One prompt as a demo visitor sees it: a description, the model, how many versions and when the last was saved. The
+ * type has no `text`, no candidates and no version rows, so no prompt body can reach the serialised props (FR-031).
+ */
+export interface DemoPromptView {
+  kind: PromptKindView;
+  model: string;
+  /** `default` = the built-in prompt is in force, `saved` = a version saved in the portal is. */
+  source: "default" | "saved";
+  versionCount: number;
+  /** Warsaw date of the newest saved version, or null. */
+  lastSavedAt: string | null;
+  maxChars: number;
+}
+
+export interface DemoSettingsPageView {
+  demo: true;
+  filters: FiltersView;
+  model: ModelView;
+  prompts: DemoPromptView[];
+  pool: DemoPoolView;
+  recipients: DemoRecipientsView;
+  subscribers: SubscribersView;
+}

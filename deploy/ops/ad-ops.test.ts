@@ -1014,6 +1014,31 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("example.org");
     });
 
+    it("keeps the four demo words (request, sample, admin, db), cuts free text and never prints an address", () => {
+      stub(
+        "journalctl",
+        [
+          'if [ "$2" = ai-digest-portal ]; then',
+          '  echo "portal: demo_request=accepted"',
+          '  echo "portal: demo_sample=failed smtp=550 stage=rcpt | Error: ala@example.org prompt"',
+          '  echo "portal: demo_admin=remove result=ok"',
+          '  echo "portal: demo_db=error op=session | SqliteError SQLITE_BUSY"',
+          '  echo "portal: demo_other=1"',
+          'fi',
+        ].join("\n"),
+      );
+      const r = runs();
+      rmSync(join(stubBin, "journalctl"));
+      const lines = r.out.split("\n").filter((l) => /^portal: /.test(l));
+      expect(lines).toEqual([
+        "portal: demo_request=accepted",
+        "portal: demo_sample=failed smtp=550 stage=rcpt",
+        "portal: demo_admin=remove result=ok",
+        "portal: demo_db=error op=session | SqliteError SQLITE_BUSY",
+      ]);
+      expect(r.out).not.toContain("example.org");
+    });
+
     it("reduces a docker: line to a fixed head and a ⨯ line to the error name, never a message or path", () => {
       stub(
         "journalctl",

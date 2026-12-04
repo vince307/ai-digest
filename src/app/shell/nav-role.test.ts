@@ -10,4 +10,8 @@ describe("navLinks(role)", () => {
   it("a guest gets Materiały only", () => {
     expect(navLinks("guest")).toEqual([{ href: "/items", label: "Materiały" }]);
   });
+
+  it("a demo visitor gets the owner's five links (each is a read-only view for them)", () => {
+    expect(navLinks("demo")).toEqual([...NAV_LINKS]);
+  });
 });

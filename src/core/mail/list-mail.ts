@@ -1,5 +1,5 @@
 import type { Slot } from "../digest/edition";
-import { NO_TRANSCRIPT_TITLE, SOURCES_FAILING_TITLE } from "../digest/render";
+import { NO_TRANSCRIPT_TITLE, SOURCES_FAILING_TITLE } from "../digest/owner-sections";
 import { composeDigestMail } from "./compose";
 
 /**

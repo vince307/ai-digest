@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANDING_PATH, clientErrorOpen, guestRedirect, landingRewrite, newsletterOpen, newsletterPage, testerRequestOpen } from "./gate";
+import { LANDING_PATH, clientErrorOpen, demoRedirect, demoRequestOpen, guestRedirect, landingRewrite, newsletterOpen, newsletterPage, testerRequestOpen } from "./gate";
 
 describe("landingRewrite", () => {
   it("names the internal landing path", () => {
@@ -60,6 +60,27 @@ describe("guestRedirect", () => {
       expect(guestRedirect(pathname)).toBeNull();
     },
   );
+});
+
+describe("demoRedirect", () => {
+  it.each([
+    ["/items/yt-abc/share", "/items/yt-abc"],
+    ["/items/yt-abc/share/", "/items/yt-abc"],
+    ["/items/x/share/more", "/items/x"],
+  ])("sends a demo visitor from the share page %s to its item %s", (pathname, to) => {
+    expect(demoRedirect(pathname)).toBe(to);
+  });
+
+  it.each(["/", "/sources", "/settings", "/guests", "/guests/", "/sources/x", "/settings/x", "/items", "/items/yt-abc", "/login", "/logout", "/api/health", "/landing", "/itemsx"])(
+    "leaves %s to its own guard (the five read-only views are open to demo)",
+    (pathname) => {
+      expect(demoRedirect(pathname)).toBeNull();
+    },
+  );
+
+  it("keeps the guest's rows unchanged", () => {
+    for (const p of ["/", "/sources", "/settings", "/guests", "/items/a/share"]) expect(guestRedirect(p)).toBe("/items");
+  });
 });
 
 describe("newsletterOpen", () => {
@@ -143,5 +164,22 @@ describe("testerRequestOpen", () => {
     "/api/tester", "/api", "/tester-request", "/x/api/tester-request", "/api/tester-request?x", "/api//tester-request",
   ])("keeps the gate for the neighbour %s in every method", (p) => {
     for (const m of ["GET", "HEAD", "POST", "PUT"]) expect(testerRequestOpen(p, m)).toBe(false);
+  });
+});
+
+describe("demoRequestOpen", () => {
+  it.each(["GET", "HEAD", "POST"])("opens exactly %s /api/demo/request", (m) => {
+    expect(demoRequestOpen("/api/demo/request", m)).toBe(true);
+  });
+
+  it.each(["PUT", "PATCH", "DELETE", "OPTIONS", "post", "get", ""])("keeps the gate for %s", (m) => {
+    expect(demoRequestOpen("/api/demo/request", m)).toBe(false);
+  });
+
+  it.each([
+    "/api/demo/request/", "/api/demo/request/x", "/api/demo", "/api/demo/", "/api/demo/requests", "/api/Demo/request",
+    "/api/demo/request?x", "/api//demo/request", "/x/api/demo/request", "/demo/request", "/api/demo-request",
+  ])("keeps the gate for the neighbour %s in every method", (p) => {
+    for (const m of ["GET", "HEAD", "POST", "PUT"]) expect(demoRequestOpen(p, m)).toBe(false);
   });
 });

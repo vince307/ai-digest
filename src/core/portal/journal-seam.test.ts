@@ -149,6 +149,33 @@ describe("guest lines against the daily counter EREs (guest-access p3)", () => {
   });
 });
 
+describe("demo lines against the daily counter EREs (demo-account p2)", () => {
+  const E = PORTAL_ERROR_EREs as Record<string, string>;
+  const is = (key: string, line: string) => new RegExp(E[key] ?? "(?!)").test(line);
+
+  it("a demo request_error is a request error, named caller=demo, never anon", () => {
+    logRequestError(new TypeError("x"), { routeType: "page", routePath: "/items" }, { ...deps(), env: { AI_DIGEST_BUILD_SHA: SHA } }, "demo");
+    expect(lines[0]).toContain(" caller=demo ");
+    expect(matches(lines[0]!)).toEqual({ ...NONE, requestError: true });
+    expect(is("requestAnon", lines[0]!)).toBe(false);
+  });
+
+  it("demo client_error, skew, thumb, capped, refused and dropped lines match no owner or anon ERE", () => {
+    acceptClientError(report("window_error"), "demo", deps());
+    acceptClientError(report("action_skew"), "demo", deps());
+    acceptClientError(report("thumb", { route: "/items", reason: "all_failed" }), "demo", deps());
+    acceptClientError("not an object", "demo", deps());
+    for (let i = 0; i < 32; i++) acceptClientError(report("window_error", { digest: `d${i}` }), "demo", deps());
+    flushClientErrorDrops(deps());
+    expect(lines.some((l) => l.includes("client_error=capped caller=demo"))).toBe(true);
+    expect(lines.some((l) => l.includes("client_error=dropped caller=demo"))).toBe(true);
+    for (const l of lines) {
+      expect(matches(l), l).toEqual(NONE);
+      for (const key of ["requestAnon", "refusedOwner", "droppedOwner"]) expect(is(key, l), `${key}: ${l}`).toBe(false);
+    }
+  });
+});
+
 describe("portal lines against the new counter EREs (portal-error-counting p3)", () => {
   const E = PORTAL_ERROR_EREs as Record<string, string>;
   const is = (key: string, line: string) => new RegExp(E[key] ?? "(?!)").test(line);
@@ -165,6 +192,9 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: guests_db=error op=session | SqliteError SQLITE_CORRUPT",
     "portal: guests_db=error op=link | SqliteError SQLITE_ERROR",
     "portal: editions_db=error | TypeError",
+    "portal: demo_db=error op=session | SqliteError SQLITE_CORRUPT",
+    "portal: demo_db=error op=confirm | SqliteError SQLITE_ERROR",
+    "portal: demo_db=unavailable",
     "portal: db=unavailable",
     "portal: login_link db error",
     "portal: login_confirm db error",
@@ -180,6 +210,12 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: source_remove result=failed kind=channel",
     "portal: login_link send failed code=EENVELOPE response=550 command=RCPT",
     "portal: tester_request=failed smtp=550 stage=rcpt | Error EENVELOPE",
+    "portal: demo_request=failed stage=conn | Error ECONNREFUSED",
+    "portal: demo_request=failed smtp=421 stage=data | Error EENVELOPE",
+    "portal: demo_sample=failed smtp=550 stage=rcpt | Error EENVELOPE",
+    "portal: demo_sample=failed reason=store | SqliteError SQLITE_CORRUPT",
+    "portal: demo_sample=uncertain stage=conn | Error ETIMEDOUT",
+    "portal: demo_admin=remove result=failed | SqliteError SQLITE_CORRUPT",
     "portal: tester_request=uncertain stage=conn | Error ETIMEDOUT",
     "portal: newsletter_signup=failed smtp=421",
     "portal: newsletter_signup=failed reason=store",
@@ -223,6 +259,27 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: tester_request=capped reason=window",
     "portal: tester_request=unavailable reason=config",
     "portal: newsletter_signup=rejected smtp=550",
+    // a demo visitor chooses the recipient too: a refused one, a cap, a refusal and a closed door are states
+    "portal: demo_request=rejected smtp=550",
+    "portal: demo_request=accepted",
+    "portal: demo_request=refused reason=disabled",
+    "portal: demo_request=refused reason=bot",
+    "portal: demo_request=capped reason=contact",
+    "portal: demo_request=capped reason=global",
+    "portal: demo_request=unavailable reason=config",
+    "portal: demo_request=unavailable reason=store",
+    // the sample goes to the address the session proved: a cap, a refusal, no edition and a busy store are states
+    "portal: demo_sample=sent",
+    "portal: demo_sample=capped reason=contact",
+    "portal: demo_sample=capped reason=global",
+    "portal: demo_sample=refused reason=session",
+    "portal: demo_sample=refused reason=config",
+    "portal: demo_sample=none",
+    "portal: demo_sample=busy",
+    "portal: demo_admin=remove result=ok",
+    "portal: demo_admin=remove result=not_found",
+    "portal: demo_admin=remove result=invalid",
+    "portal: demo_admin=remove result=busy",
     "portal: newsletter_signup=accepted",
     "portal: newsletter_signup=refused reason=origin",
     "portal: newsletter_signup=capped reason=global",
@@ -237,6 +294,7 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
     "portal: newsletter_unsubscribe=ok via=one_click",
     "portal: newsletter_unsubscribe=unknown reason=no_store via=page",
     "portal: newsletter_db=busy",
+    "portal: demo_db=busy",
     "portal: guest_admin=invite result=sent",
     "portal: source_add result=added kind=blog",
     // a word that only starts like a fault word stays out (the `( |$)` anchor)
@@ -283,12 +341,16 @@ describe("portal lines against the new counter EREs (portal-error-counting p3)",
       "portal: tester_request=refused reason=origin cause=mismatch",
       "portal: tester_request=refused reason=origin cause=mismatch suppressed=2",
       "portal: newsletter_signup=refused reason=origin cause=mismatch via=page",
+      "portal: demo_request=refused reason=origin cause=mismatch",
     ]) {
       expect(is("originMismatch", l), l).toBe(true);
     }
     for (const l of [
       "portal: newsletter_signup=refused reason=origin cause=absent",
       "portal: tester_request=refused reason=origin cause=null",
+      "portal: demo_request=refused reason=origin cause=absent",
+      "portal: demo_request=refused reason=origin cause=null",
+      "portal: demo_request=refused reason=origin",
       "portal: tester_request=refused reason=origin",
       "portal: newsletter_unsubscribe=refused reason=origin",
       "portal: newsletter_confirm=refused reason=origin cause=absent",

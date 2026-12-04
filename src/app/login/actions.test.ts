@@ -68,6 +68,19 @@ describe("confirmLogin", () => {
     await expect(confirmLogin(null, form({ token: "t" }))).rejects.toThrow(/REDIRECT \/$/);
   });
 
+  it("a demo confirm sets the demo cookie for 7 days, never another cookie, and lands on the dashboard (or its next path)", async () => {
+    confirm.mockReturnValue({ ok: true, role: "demo", sessionToken: "DEMOTOK", maxAgeSeconds: 604800 });
+    await expect(confirmLogin(null, form({ token: "t" }))).rejects.toThrow(/REDIRECT \/$/);
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(set).toHaveBeenCalledWith("__Host-ai_digest_demo", "DEMOTOK", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+      path: "/",
+      maxAge: 604800,
+    });
+  });
+
   it("a failed confirm passes its reason through", async () => {
     confirm.mockReturnValue({ ok: false, reason: "busy" });
     await expect(confirmLogin(null, form({ token: "t" }))).resolves.toEqual({ reason: "busy" });

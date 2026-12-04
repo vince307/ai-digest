@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/logout";
 import { AlignLeftIcon, LayoutGridIcon, ListIcon, LogOutIcon, SlidersIcon, UsersIcon } from "./icons";
-import { navLinks, type NavLink, type NavRole } from "./nav";
+import type { Role } from "../../core/portal/roles";
+import { navLinks, type NavLink } from "./nav";
 import { ThemeToggle } from "./theme-toggle";
 import { BrandMark } from "./brand-mark";
 import { ActionMessageProvider } from "./action-message";
@@ -31,7 +32,7 @@ export function AppShell({
   children,
 }: {
   active?: NavLink["href"];
-  role: NavRole | null;
+  role: Role | null;
   children: ReactNode;
 }) {
   return (

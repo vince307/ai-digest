@@ -2,15 +2,26 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, LoadingState } from "@/components/reading-desk/primitives";
-import { requireOwner } from "../session";
-import { guestsProps } from "./guests-props";
+import { DemoStrip } from "@/components/reading-desk/demo-strip";
+import { requireViewer } from "../session";
+import { contactsProps, guestsProps } from "./guests-props";
 import { GuestsView } from "./guests-view";
 
-/** The only reader on this page: a request-time, owner-checked pass over the guest store. */
+/** The only reader on this page: a request-time, viewer-checked pass over the guest store; a demo visitor gets example rows and never the store. */
 async function Guests() {
   await connection();
-  await requireOwner();
-  return <GuestsView list={guestsProps(process.env)} />;
+  const { role } = await requireViewer();
+  const demo = role === "demo";
+  return (
+    <>
+      {demo && <DemoStrip />}
+      <GuestsView
+        list={guestsProps(process.env, new Date(), role)}
+        contacts={contactsProps(process.env, role)}
+        readOnly={demo}
+      />
+    </>
+  );
 }
 
 // DESIGN-GAP 2 (guest-access): the kit has no guests screen; the route, the heading copy and the composition of

@@ -9,7 +9,7 @@ import type { RunStatus } from "../../core/status/runs";
 import { SLOT_SHORT, SLOT_WORD, type Slot } from "../../core/digest/edition";
 import { SCHEDULE } from "../../core/status/schedule";
 import type { PlanStatus } from "../../core/status/plan";
-import type { UsageStatus } from "../../core/status/usage";
+import type { DemoUsageStatus, UsageStatus } from "../../core/status/usage";
 import type { WireStatus } from "./manual-copy";
 import { QueueSentences } from "./queue-sentences";
 import { RunSummary } from "./run-summary";
@@ -17,6 +17,7 @@ import { ProblemSources } from "./problem-sources";
 import { UsageCard } from "./usage-card";
 import { MetricStrip } from "./metric-strip";
 import { WatchFeature } from "./watch-feature";
+import { DemoTile, type DemoTileProps } from "./demo-tile";
 
 /** The short muted line an engine-dependent tile shows while the engine cannot be read (the full state is below). */
 const PLACEHOLDER = { busy: "Silnik pracuje", unavailable: "Niedostępne" } as const;
@@ -108,16 +109,19 @@ export function DashboardView({
   next,
   nextSlot = 5,
   manualRun,
+  demoTile = null,
 }: {
   engine: EngineStatusResult;
   runs: RunStatus;
-  usage: UsageStatus;
+  usage: UsageStatus | DemoUsageStatus;
   plan: PlanStatus;
   scheduled: WireStatus["scheduled"];
   next: Date;
   /** The slot `next` falls in (Friday unless the editions store holds a Tuesday edition). */
   nextSlot?: Slot;
   manualRun: ReactNode;
+  /** The owner's „Demo: N nowych w 7 dni” tile; null for a demo visitor (never computed for one). */
+  demoTile?: DemoTileProps | null;
 }) {
   return (
     <>
@@ -140,6 +144,7 @@ export function DashboardView({
           <SourcesTile engine={engine} />
         </MetricStrip>
       </div>
+      {demoTile !== null && <DemoTile tile={demoTile} />}
       <div className="mt-4 grid gap-4 nav:grid-cols-2">
         <RunSummary runs={runs} scheduled={scheduled} />
         {engine.state === "ok" ? (

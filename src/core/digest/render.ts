@@ -2,6 +2,7 @@ import type { DigestEntry } from "../db/digests";
 import type { FailingSource } from "../db/source-health";
 import { VERDICTS, type Verdict } from "../summarise/schema";
 import { blogLabel, oneLine } from "../summarise/input";
+import { NO_TRANSCRIPT_TITLE, SOURCES_FAILING_TITLE } from "./owner-sections";
 import { autoPick } from "./auto-pick";
 import { SLOT_WORD, type Slot } from "./edition";
 import { isoWeekRange, polishRange, warsawDate } from "./week";
@@ -31,9 +32,7 @@ export interface RenderCounts {
   autoPick: 0 | 1;
 }
 
-/** The two owner-facing section titles; the list mail strips them by these exact headings. */
-export const NO_TRANSCRIPT_TITLE = "⚠️ Bez transkryptu";
-export const SOURCES_FAILING_TITLE = "⚠️ Źródła z błędami";
+export { NO_TRANSCRIPT_TITLE, SOURCES_FAILING_TITLE };
 const UNREADABLE = "streszczenie nieczytelne";
 const SUMMARY_FAILED = " — nie udało się streścić";
 

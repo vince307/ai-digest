@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineRoot } from "../status/engine-root";
 import { openDatabase, type Db } from "./open";
+import { LOGIN_TOKEN_TTL_MIN } from "./portal-auth";
 import { readOnlyHandle, withReadPass } from "./read-only";
 
 type Env = Record<string, string | undefined>;
@@ -13,7 +14,6 @@ export const guestsMigrationsDir = join(dirname(fileURLToPath(import.meta.url)),
 
 export const GUEST_CAP = 10;
 export const INVITE_TTL_DAYS = 7;
-export const LOGIN_TOKEN_TTL_MIN = 15;
 export const GUEST_SESSION_DAYS = 30;
 /** Mails issued: per guest per window, and across all guests per 24 h. */
 export const GUEST_LINK_LIMITS = { per15min: 3, per24h: 10, global24h: 30 };
@@ -134,11 +134,6 @@ export function listGuests(db: Db, now: Date): GuestRow[] {
     disabledAt: r.disabled_at,
     logins: (logins.all(r.id, LOGIN_LOG_KEEP) as { at: string }[]).map((l) => l.at),
   }));
-}
-
-export function findGuestByAddress(db: Db, address: string): { id: number; address: string; state: GuestState; status: GuestStatus } | null {
-  const r = db.prepare("SELECT * FROM guests WHERE address = ?").get(address) as Row | undefined;
-  return r ? { id: r.id, address: r.address, state: r.state, status: statusOf(r, new Date()) } : null;
 }
 
 function writeInvite(db: Db, guestId: number, now: Date): { token: string; inviteExpiresAt: string } {

@@ -79,6 +79,8 @@ export function seedEngineRoot(root: string, opts: { variant: "populated" | "emp
   for (const f of ["newsletter.db", "newsletter.db-wal", "newsletter.db-shm"]) rmSync(join(root, "data", f), { force: true });
   // The editions store (two-weekly-editions): absent, so the dashboard shows the week row like before the slice.
   for (const f of ["editions.db", "editions.db-wal", "editions.db-shm"]) rmSync(join(root, "data", f), { force: true });
+  // The demo store (demo-account): contacts, links and limits of an earlier suite run must not survive the seed.
+  for (const f of ["demo.db", "demo.db-wal", "demo.db-shm"]) rmSync(join(root, "data", f), { force: true });
   // The handle cache the engine writes; the portal maps a video's channel id to the handle through it.
   writeFileSync(
     join(root, "data", "channels.json"),

@@ -3,15 +3,22 @@ import { connection } from "next/server";
 import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, LoadingState } from "@/components/reading-desk/primitives";
 import { readSourceStates } from "../../core/status/sources";
-import { requireOwner } from "../session";
+import { DemoStrip } from "@/components/reading-desk/demo-strip";
+import { requireViewer } from "../session";
 import { SourcesView } from "./sources-view";
 
 /** The only reader on this page: a request-time, session-checked pass over the store and, when readable, the health rows. */
 async function Sources() {
   await connection();
-  await requireOwner();
+  const { role } = await requireViewer();
   const list = readSourceStates(process.env);
-  return <SourcesView list={list} />;
+  const demo = role === "demo";
+  return (
+    <>
+      {demo && <DemoStrip />}
+      <SourcesView list={list} readOnly={demo} />
+    </>
+  );
 }
 
 export default function SourcesPage() {

@@ -599,7 +599,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
       expect(t).toContain(O);
       expect(t).toContain("`reason=origin cause=mismatch`");
       expect(t).toContain("co najmniej 3");
-      expect(t).toContain("formularz newslettera lub testera odrzucił w ciągu doby");
+      expect(t).toContain("formularz zapisu, prośby testera lub demo odrzucił w ciągu doby");
       expect(t).not.toContain("potwierdzenie lub wypis z linku w mailu");
       expect(t).not.toContain(D);
     });
@@ -664,6 +664,15 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
     const m = parse(fake.raws[0]!);
     expect(m.subject).toBe("AI Digest — ostrzeżenie: guardian-timer (dzienny run wykonany)");
     expect(m.text).toContain("Timer kontroli (`ai-digest-check.timer`) albo piątkowego lub wtorkowego runu nie jest włączony i aktywny");
+  });
+
+  it("demo-prune is advisory: warning subject and its own sentence", async () => {
+    expect(ADVISORY_REASONS).toContain("demo-prune");
+    const fake = await fakeServer();
+    await notify(envFor(fake.port), DAILY2, dailyAlert("demo-prune"));
+    const m = parse(fake.raws[0]!);
+    expect(m.subject).toBe("AI Digest — ostrzeżenie: demo-prune (dzienny run wykonany)");
+    expect(m.text).toContain("Dzienne czyszczenie kontaktów demo (`demo prune`) nie powiodło się");
   });
 
   it("the bash advisory set equals ADVISORY_REASONS (the row reads the real script)", () => {

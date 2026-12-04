@@ -7,6 +7,9 @@ const CODE: Record<NonNullable<GuestFormState>["code"], string> = {
   disabled: "Gość wyłączony.",
   enabled: "Gość włączony.",
   removed: "Gość usunięty.",
+  // DESIGN-GAP 11 (demo-account): the contacts section copy is the plan's proposal.
+  contact_removed: "Kontakt usunięty.",
+  contact_not_found: "Tego kontaktu już nie ma na liście.",
   invalid: "Podaj jeden poprawny adres e-mail.",
   owner: "To jest adres właściciela portalu.",
   exists: "Ten adres jest już na liście gości.",

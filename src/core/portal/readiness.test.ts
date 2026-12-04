@@ -14,6 +14,7 @@ import { planDbPath, planMigrationsDir } from "../db/plan";
 import { guestsDbPath, guestsMigrationsDir } from "../db/guests";
 import { newsletterDbPath, newsletterMigrationsDir } from "../db/newsletter";
 import { editionsDbPath, editionsMigrationsDir } from "../db/editions";
+import { demoDbPath, demoMigrationsDir } from "../db/demo";
 import { noteUsageWriteFault, noteUsageWriteOk, resetUsageWriteFaults } from "../usage/write-faults";
 import { runsDbPath, runsMigrationsDir } from "../db/runs";
 import { engineDbPath } from "../paths";
@@ -79,7 +80,7 @@ describe("checkReadiness engine lines", () => {
     expect(r.lines.slice(0, 4)).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=skipped"]);
     expect(r.lines[4]).toMatch(/^engine_db=ok version=\d+\/\d+$/);
     expect(r.lines[5]).toMatch(/^runs_db=ok version=\d+\/\d+$/);
-    expect(r.lines).toHaveLength(16);
+    expect(r.lines).toHaveLength(18);
   });
 
   it("a missing runs.db is runs_db=missing; a missing engine db is its well-formed code", async () => {
@@ -145,7 +146,7 @@ describe("checkReadiness", () => {
   it("is ready with a good config, a current database and a working smtp", async () => {
     seedEngine();
     const r = await checkReadiness(env(), { smtp: true }, { createTransport: okTransport(), claudeExecutable: null });
-    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat_db=absent", "share_db=absent", "usage_db=absent", "settings_db=absent", "plan_db=absent", "guests_db=absent", "newsletter_db=absent", "editions_db=absent", expect.stringMatching(/^chat=disabled reason=no_token bin=(found|missing)$/), "sources_channels=disabled"]);
+    expect(r.lines).toEqual(["ready=yes", "config=ok", "db=ok version=0/1", "smtp=ok", expect.stringMatching(/^engine_db=ok version=(\d+)\/\1$/), expect.stringMatching(/^runs_db=ok version=(\d+)\/\1$/), "chat_db=absent", "share_db=absent", "usage_db=absent", "settings_db=absent", "plan_db=absent", "guests_db=absent", "newsletter_db=absent", "editions_db=absent", "demo_db=absent", expect.stringMatching(/^chat=disabled reason=no_token bin=(found|missing)$/), "sources_channels=disabled", "demo=disabled"]);
     expect(r.ready).toBe(true);
   });
 
@@ -247,39 +248,39 @@ describe("checkReadiness chat line", () => {
   it("comes after the engine lines and before sources_channels", async () => {
     seedEngine();
     const r = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, bin);
-    expect(r.lines.slice(4)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat_db=absent", "share_db=absent", "usage_db=absent", "settings_db=absent", "plan_db=absent", "guests_db=absent", "newsletter_db=absent", "editions_db=absent", "chat=enabled bin=found", "sources_channels=disabled"]);
+    expect(r.lines.slice(4)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat_db=absent", "share_db=absent", "usage_db=absent", "settings_db=absent", "plan_db=absent", "guests_db=absent", "newsletter_db=absent", "editions_db=absent", "demo_db=absent", "chat=enabled bin=found", "sources_channels=disabled", "demo=disabled"]);
   });
 
   it("chat=enabled needs the token and the binary; chat=disabled otherwise, with ready and status unchanged", async () => {
     seedEngine();
     const base = await checkReadiness(env(), { smtp: false }, { claudeExecutable: null });
-    expect(base.lines.at(-2)).toBe("chat=disabled reason=no_token bin=missing");
+    expect(base.lines.at(-3)).toBe("chat=disabled reason=no_token bin=missing");
     expect(base.ready).toBe(true);
     expect(base.lines[0]).toBe("ready=yes");
     expect(base.lines[1]).toBe("config=ok");
     const noBinary = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }), { smtp: false }, { claudeExecutable: null });
-    expect(noBinary.lines.at(-2)).toBe("chat=disabled reason=no_binary bin=missing");
+    expect(noBinary.lines.at(-3)).toBe("chat=disabled reason=no_binary bin=missing");
     const noToken = await checkReadiness(env(), { smtp: false }, bin);
-    expect(noToken.lines.at(-2)).toBe("chat=disabled reason=no_token bin=found");
+    expect(noToken.lines.at(-3)).toBe("chat=disabled reason=no_token bin=found");
     const apiKey = await checkReadiness(env({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-x" }), { smtp: false }, bin);
-    expect(apiKey.lines.at(-2)).toBe("chat=disabled reason=api_key bin=found");
+    expect(apiKey.lines.at(-3)).toBe("chat=disabled reason=api_key bin=found");
     const apiKeyNoBin = await checkReadiness(env({ ANTHROPIC_API_KEY: "sk-x" }), { smtp: false }, { claudeExecutable: null });
-    expect(apiKeyNoBin.lines.at(-2)).toBe("chat=disabled reason=api_key bin=missing");
+    expect(apiKeyNoBin.lines.at(-3)).toBe("chat=disabled reason=api_key bin=missing");
   });
 
   it("chat=fake only under the three E2E conditions", async () => {
     const e2eRoot = `${E2E_DIR}/root`;
     const fake = { AI_DIGEST_CHAT_FAKE: "1", AI_DIGEST_E2E_DIR: E2E_DIR, AI_DIGEST_ROOT: e2eRoot };
-    expect((await checkReadiness(env(fake), { smtp: false }, { claudeExecutable: null })).lines.at(-2)).toBe("chat=fake bin=missing");
+    expect((await checkReadiness(env(fake), { smtp: false }, { claudeExecutable: null })).lines.at(-3)).toBe("chat=fake bin=missing");
     const outside = await checkReadiness(env({ ...fake, AI_DIGEST_ROOT: root }), { smtp: false }, { claudeExecutable: null });
-    expect(outside.lines.at(-2)).toBe("chat=disabled reason=no_token bin=missing");
+    expect(outside.lines.at(-3)).toBe("chat=disabled reason=no_token bin=missing");
   });
 
   it("a disabled chat never becomes a problem: not_ready stays driven by config, db and smtp only", async () => {
     const r = await checkReadiness(env({ PORTAL_LOGIN_EMAIL: undefined }), { smtp: false }, { claudeExecutable: null });
     expect(r.ready).toBe(false);
     expect(r.lines[1]).toBe("config=invalid problems=PORTAL_LOGIN_EMAIL");
-    expect(r.lines.at(-2)).toBe("chat=disabled reason=no_token bin=missing");
+    expect(r.lines.at(-3)).toBe("chat=disabled reason=no_token bin=missing");
     expect(r.lines.slice(0, 4).join("\n")).not.toContain("chat");
   });
 
@@ -296,7 +297,7 @@ describe("checkReadiness chat_db and share_db lines", () => {
   it("sit right after runs_db: absent while the files do not exist, and the probe creates nothing", async () => {
     seedEngine();
     const l = await lines();
-    expect(l.slice(4, 14)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat_db=absent", "share_db=absent", "usage_db=absent", "settings_db=absent", "plan_db=absent", "guests_db=absent", "newsletter_db=absent", "editions_db=absent"]);
+    expect(l.slice(4, 15)).toEqual([expect.stringMatching(/^engine_db=/), expect.stringMatching(/^runs_db=/), "chat_db=absent", "share_db=absent", "usage_db=absent", "settings_db=absent", "plan_db=absent", "guests_db=absent", "newsletter_db=absent", "editions_db=absent", "demo_db=absent"]);
     expect(existsSync(chatDbPath(env())!)).toBe(false);
     expect(existsSync(shareDbPath(env())!)).toBe(false);
   });
@@ -398,7 +399,7 @@ describe("checkReadiness settings_db line and the usage write state (OB-177, OB-
     const l = await lines();
     const i = l.findIndex((x) => x.startsWith("usage_db="));
     expect(l[i + 1]).toMatch(/^settings_db=/);
-    expect(l[i + 6]).toMatch(/^chat=/);
+    expect(l[i + 7]).toMatch(/^chat=/);
   });
 
   it("a newer or corrupt settings.db is a db word and an injected probe that throws becomes its word; ready stays", async () => {
@@ -453,14 +454,14 @@ describe("checkReadiness settings_db line and the usage write state (OB-177, OB-
 describe("checkReadiness sources_channels line", () => {
   const KEY = "AIzaSyFAKE-readiness-key_123";
 
-  it("is the last line: enabled when the key is present and non-empty, disabled otherwise", async () => {
+  it("is the second last line (before demo=): enabled when the key is present and non-empty, disabled otherwise", async () => {
     seedEngine();
     const on = await checkReadiness(env({ YOUTUBE_API_KEY: KEY }), { smtp: false }, { claudeExecutable: null });
-    expect(on.lines.at(-1)).toBe("sources_channels=enabled");
-    expect(on.lines.at(-2)).toBe("chat=disabled reason=no_token bin=missing");
+    expect(on.lines.at(-2)).toBe("sources_channels=enabled");
+    expect(on.lines.at(-3)).toBe("chat=disabled reason=no_token bin=missing");
     for (const value of [undefined, "", "   "]) {
       const off = await checkReadiness(env({ YOUTUBE_API_KEY: value }), { smtp: false }, { claudeExecutable: null });
-      expect(off.lines.at(-1)).toBe("sources_channels=disabled");
+      expect(off.lines.at(-2)).toBe("sources_channels=disabled");
     }
   });
 
@@ -480,6 +481,54 @@ describe("checkReadiness sources_channels line", () => {
   it("never prints the key", async () => {
     const r = await checkReadiness(env({ YOUTUBE_API_KEY: KEY }), { smtp: false }, { claudeExecutable: null });
     expect(r.lines.join("\n")).not.toContain(KEY);
+  });
+});
+
+describe("checkReadiness demo lines (demo-account)", () => {
+  const bin = { claudeExecutable: "/app/node_modules/claude" };
+
+  it("demo=disabled without the switch and demo=enabled with PORTAL_DEMO=1, as the very last line", async () => {
+    seedEngine();
+    const off = await checkReadiness(env(), { smtp: false }, bin);
+    const on = await checkReadiness(env({ PORTAL_DEMO: "1" }), { smtp: false }, bin);
+    expect(off.lines.at(-1)).toBe("demo=disabled");
+    expect(on.lines.at(-1)).toBe("demo=enabled");
+    expect(on.lines.at(-2)).toBe("sources_channels=disabled");
+    for (const v of ["true", "0", ""]) expect((await checkReadiness(env({ PORTAL_DEMO: v }), { smtp: false }, bin)).lines.at(-1)).toBe("demo=disabled");
+  });
+
+  it("demo_db follows editions_db: absent without a file (and creates none), ok version=<v>/<track> with one, DB_TOO_NEW for a newer one; ready stays", async () => {
+    seedEngine();
+    let r = await checkReadiness(env(), { smtp: false }, bin);
+    const i = r.lines.findIndex((x) => x.startsWith("editions_db="));
+    expect(r.lines[i + 1]).toBe("demo_db=absent");
+    expect(r.lines[i + 2]).toMatch(/^chat=/);
+    expect(existsSync(demoDbPath(env())!)).toBe(false);
+    mkdirSync(join(demoDbPath(env())!, ".."), { recursive: true });
+    const db = openDatabase(demoDbPath(env())!, demoMigrationsDir);
+    const track = db.pragma("user_version", { simple: true }) as number;
+    db.close();
+    r = await checkReadiness(env(), { smtp: false }, bin);
+    expect(r.lines).toContain(`demo_db=ok version=${track}/${track}`);
+    const raw = new Database(demoDbPath(env())!);
+    raw.pragma(`user_version = ${track + 3}`);
+    raw.close();
+    clearReadOnlyHandles();
+    r = await checkReadiness(env(), { smtp: false }, bin);
+    expect(r.lines).toContain("demo_db=DB_TOO_NEW");
+    expect(r.ready).toBe(true);
+  });
+
+  it("a garbage demo.db is a word, never part of ready, and no path or value leaks", async () => {
+    seedEngine();
+    mkdirSync(join(demoDbPath(env())!, ".."), { recursive: true });
+    writeFileSync(demoDbPath(env())!, "this is not sqlite at all, not even close, sorry");
+    const r = await checkReadiness(env(), { smtp: false }, bin);
+    expect(r.ready).toBe(true);
+    const line = r.lines.find((x) => x.startsWith("demo_db="))!;
+    expect(line).toMatch(/^demo_db=[A-Za-z_]+$/);
+    expect(line).not.toBe("demo_db=absent");
+    expect(r.lines.join("\n")).not.toContain(root);
   });
 });
 
@@ -520,7 +569,8 @@ describe("checkReadiness M-3 store lines (OB-347, F7)", () => {
     const l = await lines();
     const i = l.findIndex((x) => x.startsWith("settings_db="));
     expect(l.slice(i + 1, i + 5)).toEqual(["plan_db=absent", "guests_db=absent", "newsletter_db=absent", "editions_db=absent"]);
-    expect(l[i + 5]).toMatch(/^chat=/);
+    expect(l[i + 5]).toBe("demo_db=absent");
+    expect(l[i + 6]).toMatch(/^chat=/);
     for (const [, path] of stores) expect(existsSync(path())).toBe(false);
   });
 

@@ -296,12 +296,12 @@ describe("ai-digest-run daily", () => {
   it("runs fetch, transcripts, summarise in order, each with the full hardened flag set and the tag from deploy.env", () => {
     const r = wrap(["daily"]);
     expect(r.code).toBe(0);
-    expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter"]);
-    const timeouts: Record<string, string> = { "check-mail": "120", fetch: "900", transcripts: "3600", summarise: "3600", newsletter: "120" };
+    expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter", "demo"]);
+    const timeouts: Record<string, string> = { "check-mail": "120", fetch: "900", transcripts: "3600", summarise: "3600", newsletter: "120", demo: "120" };
     for (const step of r.steps) {
       const line = runFor(r, step);
       // the stub names a step by the engine command; the wrapper's step (container) name is `newsletter-prune` for `newsletter prune`
-      const name = step === "newsletter" ? "newsletter-prune" : step;
+      const name = step === "newsletter" ? "newsletter-prune" : step === "demo" ? "demo-prune" : step;
       for (const flag of [
         `--rm --name ai-digest-run-${name} --pull never --read-only`,
         "--tmpfs /tmp:rw,exec,nosuid,nodev,size=256m",
@@ -310,7 +310,7 @@ describe("ai-digest-run daily", () => {
         "-e CLAUDE_CONFIG_DIR=/home/node/.claude",
         "-e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
         `-v ${appDir}/root:/srv/ai-digest`,
-        `${IMAGE}:${SHA} ${step === "newsletter" ? "newsletter prune" : step}`,
+        `${IMAGE}:${SHA} ${step === "newsletter" ? "newsletter prune" : step === "demo" ? "demo prune" : step}`,
       ]) {
         expect(line, `${step}: ${flag}`).toContain(flag);
       }
@@ -321,17 +321,17 @@ describe("ai-digest-run daily", () => {
 
   it("every step runs whatever an earlier step exited; the final exit is the worst", () => {
     const a = wrap(["daily"], { STUB_EXIT_fetch: "1" });
-    expect(a.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter"]);
+    expect(a.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter", "demo"]);
     expect(a.code).toBe(1);
     const b = wrap(["daily"], { STUB_EXIT_fetch: "1", STUB_EXIT_summarise: "2" });
-    expect(b.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter"]);
+    expect(b.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter", "demo"]);
     expect(b.code).toBe(2);
   });
 
   it("a timed-out step's container is removed before the next step starts", () => {
     for (const code of ["124", "137"]) {
       const r = wrap(["daily"], { STUB_EXIT_transcripts: code });
-      expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter"]);
+      expect(r.steps).toEqual(["check-mail", "fetch", "transcripts", "summarise", "newsletter", "demo"]);
       expect(r.code).toBe(2);
       const lines = r.log.split("\n");
       const after = lines.slice(lines.indexOf("STEP transcripts"));
@@ -365,7 +365,7 @@ describe("ai-digest-run daily", () => {
     expect(none.envfiles.some((e) => e.includes(".run-env."))).toBe(false);
     writeProxy("http://8.8.8.8:3128");
     const bad = wrap(["daily"]);
-    expect(bad.steps).toEqual(["check-mail", "fetch", "summarise", "newsletter"]);
+    expect(bad.steps).toEqual(["check-mail", "fetch", "summarise", "newsletter", "demo"]);
     expect(bad.code).toBe(3);
     expect(bad.out + bad.err).toMatch(/step=transcripts skipped.*transcript-proxy/);
     expect(bad.log + bad.out + bad.err).not.toContain("8.8.8.8");
@@ -404,6 +404,7 @@ describe("ai-digest-run daily", () => {
       "step=transcripts",
       "step=summarise",
       "step=newsletter-prune",
+      "step=demo-prune",
     ]);
     // seconds is wall-clock time; a loaded machine can round a stub step up to 1 s
     expect(lines.some((l) => /^run: mode=daily step=fetch exit=1 seconds=\d+$/.test(l))).toBe(true);
@@ -1437,7 +1438,7 @@ describe("ai-digest-run alert", () => {
 });
 
 describe("ai-digest-run daily alert policy, stamp and capture", () => {
-  const STEPS = ["check-mail", "fetch", "transcripts", "summarise", "newsletter"];
+  const STEPS = ["check-mail", "fetch", "transcripts", "summarise", "newsletter", "demo"];
   const stampFile = () => join(appDir, "last-daily-ok");
   const alertLine = (r: ReturnType<typeof wrap>) => r.out.split("\n").find((l) => l.startsWith("run: mode=daily alert=")) ?? "";
 
@@ -1542,6 +1543,33 @@ describe("ai-digest-run daily alert policy, stamp and capture", () => {
     expect(r.code).toBe(0);
     expect(runFor(r, "newsletter")).toContain(`${IMAGE}:${SHA} newsletter prune`);
     expect(runFor(r, "newsletter")).not.toContain("--env-file");
+  });
+
+  it("demo-prune runs after newsletter-prune; exit 1 or 2 is the advisory reason demo-prune (never demo-prune-exit<rc>); the stamp is still written", () => {
+    for (const rc of ["1", "2", "137"]) {
+      const r = wrap(["daily"], { STUB_EXIT_demo: rc });
+      expect(r.steps).toEqual([...STEPS]);
+      expect(r.steps.indexOf("demo")).toBe(r.steps.indexOf("newsletter") + 1);
+      expect(alertLine(r), rc).toBe("run: mode=daily alert=yes reasons=demo-prune");
+      expect(r.out).not.toContain("demo-prune-exit");
+      expect(existsSync(stampFile()), rc).toBe(true);
+      expect(r.code, rc).toBe(2);
+    }
+  });
+
+  it("an image that predates `demo` (unknown command, exit 1) is the reason demo-prune, never demo-prune-exit1", () => {
+    const r = wrap(["daily"], { STUB_EXIT_demo: "1", STUB_OUT_demo: "Unknown command: demo. Usage: fetch | add-source <url>\n" });
+    expect(alertLine(r)).toBe("run: mode=daily alert=yes reasons=demo-prune");
+    expect(r.out).not.toContain("demo-prune-exit");
+    expect(existsSync(stampFile())).toBe(true);
+  });
+
+  it("demo-prune exit 0 leaves today's alert line and exit unchanged, with no env-file", () => {
+    const r = wrap(["daily"]);
+    expect(alertLine(r)).toBe("run: mode=daily alert=no");
+    expect(r.code).toBe(0);
+    expect(runFor(r, "demo")).toContain(`${IMAGE}:${SHA} demo prune`);
+    expect(runFor(r, "demo")).not.toContain("--env-file");
   });
 
   it("old image: check-mail answers Unknown command with exit 2: loud alert, no stamp", () => {
@@ -2538,6 +2566,7 @@ describe("ai-digest-run: the run record (record-run, after the decision and the 
       "transcripts:0",
       "summarise:0",
       "newsletter-prune:0",
+      "demo-prune:0",
     ]);
     // order: the last step, then the stamp exists when the record container starts, then the lines
     expect(r.log).toContain("RECORD stamp=present");

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath, sessionRole } from "./core/portal/login";
-import { guestCookieName, readSessionConfig, sessionCookieName } from "./core/portal/config";
+import { demoCookieName, guestCookieName, readSessionConfig, sessionCookieName } from "./core/portal/config";
 import { logConfigProblems } from "./core/portal/log";
 import { ITEM_MISSING_HEADER, ITEM_MISSING_PATH, itemRouteDecision } from "./core/status/item-route";
 import { itemExists } from "./core/status/items";
@@ -8,10 +8,12 @@ import {
   LANDING_HEADER,
   LANDING_PATH,
   clientErrorOpen,
+  demoRedirect,
   guestRedirect,
   landingRewrite,
   newsletterOpen,
   testerRequestOpen,
+  demoRequestOpen,
   newsletterPage,
 } from "./core/portal/gate";
 
@@ -51,11 +53,12 @@ function decide(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const cfg = readSessionConfig(process.env);
   if (!cfg.ok) logConfigProblems(cfg.problems);
-  // Any role is a signed-in request here (a guest never gets the landing); the per-entry guards are the real gate.
+  // Any role is a signed-in request here (a guest or demo visitor never gets the landing); the per-entry guards are the real gate.
   const role = cfg.ok
     ? sessionRole(process.env, {
         owner: request.cookies.get(sessionCookieName(cfg.config.secureCookie))?.value,
         guest: request.cookies.get(guestCookieName(cfg.config.secureCookie))?.value,
+        demo: request.cookies.get(demoCookieName(cfg.config.secureCookie))?.value,
       })
     : null;
   const signedIn = role !== null;
@@ -64,8 +67,9 @@ function decide(request: NextRequest) {
     return signedIn ? redirectTo(request, role === "guest" ? "/items" : "/") : pass(request);
   }
   if (signedIn) {
-    // Defence in depth: the owner pages answer a guest with a redirect of their own (`requireOwner`).
-    const away = role === "guest" ? guestRedirect(pathname) : null;
+    // Defence in depth: the owner pages answer a guest with a redirect of their own (`requireOwner`); a demo visitor is turned away
+    // here only from the share page, the read-only pages admit it through `requireViewer`.
+    const away = role === "guest" ? guestRedirect(pathname) : role === "demo" ? demoRedirect(pathname) : null;
     if (away !== null) return redirectTo(request, away);
     // Under Cache Components a page-level notFound() keeps status 200 (Next docs, loading.md "Status codes"), so the
     // 404 for an unknown or malformed item id is decided here, only for a signed-in request (no existence oracle).
@@ -104,6 +108,8 @@ function decide(request: NextRequest) {
   if (newsletterOpen(pathname, request.method)) return pass(request);
   // The tester request: exactly `POST /api/tester-request` (`testerRequestOpen`); the route validates, caps and answers fixed words.
   if (testerRequestOpen(pathname, request.method)) return pass(request);
+  // The demo door: exactly `GET|HEAD|POST /api/demo/request` (`demoRequestOpen`); the route answers open/closed, validates, caps and answers fixed words.
+  if (demoRequestOpen(pathname, request.method)) return pass(request);
 
   if (pathname === "/api" || pathname.startsWith("/api/")) return new NextResponse(null, { status: 401 });
   const next = safeNextPath(`${pathname}${search}`);

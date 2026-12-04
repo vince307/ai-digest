@@ -41,6 +41,11 @@ export function testerRequestOpen(pathname: string, method: string): boolean {
   return pathname === "/api/tester-request" && method === "POST";
 }
 
+/** The demo door a logged-out visitor may use: `GET|HEAD` (is it open) and `POST` (ask for a link) of exactly this path; every other method and neighbour keeps the gate. */
+export function demoRequestOpen(pathname: string, method: string): boolean {
+  return pathname === "/api/demo/request" && (method === "GET" || method === "HEAD" || method === "POST");
+}
+
 /** The two mailed-link pages: the proxy gives them `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`. */
 export function newsletterPage(pathname: string): boolean {
   return NEWSLETTER_PAGES.has(pathname);
@@ -53,4 +58,10 @@ export function guestRedirect(pathname: string): string | null {
     /^\/(?:sources|settings|guests)(?:\/|$)/.test(pathname) ||
     /^\/items\/[^/]+\/share(?:\/|$)/.test(pathname);
   return owner ? "/items" : null;
+}
+
+/** Paths a signed-in demo visitor is sent away from: only the share page (a mail composer they cannot use), back to its item. */
+export function demoRedirect(pathname: string): string | null {
+  const m = /^\/items\/([^/]+)\/share(?:\/|$)/.exec(pathname);
+  return m ? `/items/${m[1]}` : null;
 }

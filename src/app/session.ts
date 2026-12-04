@@ -1,39 +1,31 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { guestCookieName, readSessionConfig, sessionCookieName } from "../core/portal/config";
+import { demoCookieName, guestCookieName, readSessionConfig, sessionCookieName } from "../core/portal/config";
 import { sessionRole } from "../core/portal/login";
+import type { Role } from "../core/portal/roles";
 
-export type Role = "owner" | "guest";
+export type { Role };
 export type SessionCookie = { name: string; value: string; secure: boolean };
 export type Session = { role: Role; cookie: SessionCookie };
 
-/** The owner session cookie name and value (empty when absent or the portal is not configured). */
-export async function readSessionCookie(): Promise<SessionCookie | null> {
-  const cfg = readSessionConfig(process.env);
-  if (!cfg.ok) return null;
-  const name = sessionCookieName(cfg.config.secureCookie);
-  const value = (await cookies()).get(name)?.value ?? "";
-  return { name, value, secure: cfg.config.secureCookie };
-}
-
-/** The role of the current request by its two cookies (owner wins), with the cookie that proved it; null fails closed. */
+/** The role of the current request by its three cookies (owner, then guest, then demo), with the cookie that proved it; null fails closed. */
 async function currentSession(): Promise<Session | null> {
   const cfg = readSessionConfig(process.env);
   if (!cfg.ok) return null;
   const secure = cfg.config.secureCookie;
   const jar = await cookies();
-  const ownerName = sessionCookieName(secure);
-  const guestName = guestCookieName(secure);
-  const owner = jar.get(ownerName)?.value;
-  const guest = jar.get(guestName)?.value;
-  const role = sessionRole(process.env, { owner, guest });
+  const names = { owner: sessionCookieName(secure), guest: guestCookieName(secure), demo: demoCookieName(secure) };
+  const tokens = {
+    owner: jar.get(names.owner)?.value,
+    guest: jar.get(names.guest)?.value,
+    demo: jar.get(names.demo)?.value,
+  };
+  const role = sessionRole(process.env, tokens);
   if (role === null) return null;
-  return role === "owner"
-    ? { role, cookie: { name: ownerName, value: owner ?? "", secure } }
-    : { role, cookie: { name: guestName, value: guest ?? "", secure } };
+  return { role, cookie: { name: names[role], value: tokens[role] ?? "", secure } };
 }
 
-/** Data access layer check: every owner page and Server Action calls this first; a guest is sent to the item list. */
+/** Data access layer check: every owner page and Server Action calls this first; a guest or demo visitor is sent to the item list. */
 export async function requireOwner(): Promise<SessionCookie> {
   const session = await currentSession();
   if (session === null) redirect("/login");
@@ -41,10 +33,27 @@ export async function requireOwner(): Promise<SessionCookie> {
   return session.cookie;
 }
 
-/** The check of a page or action open to both roles (the item list and page, `logout`). */
+/** The check of a page or action open to every signed-in role (the item list and page, `logout`). */
 export async function requireReader(): Promise<Session> {
   const session = await currentSession();
   if (session === null) redirect("/login");
+  return session;
+}
+
+/** The check of a page open to the owner and a demo visitor (the read-only views): a guest is sent to the item list. */
+export async function requireViewer(): Promise<Session> {
+  const session = await currentSession();
+  if (session === null) redirect("/login");
+  if (session.role === "guest") redirect("/items");
+  return session;
+}
+
+/** The check of an action only a demo session may call: the owner goes to the dashboard, a guest to the item list. */
+export async function requireDemo(): Promise<Session> {
+  const session = await currentSession();
+  if (session === null) redirect("/login");
+  if (session.role === "owner") redirect("/");
+  if (session.role === "guest") redirect("/items");
   return session;
 }
 
@@ -60,7 +69,7 @@ export async function shellRole(): Promise<Role> {
   }
 }
 
-/** The route twin: the session, or the `Response` to return (401 without a session, 403 for a guest on an owner route). */
+/** The route twin: the session, or the `Response` to return (401 without a session, 403 for a guest or demo visitor on an owner route). */
 export async function routeSession(required: "owner" | "reader"): Promise<Session | Response> {
   const session = await currentSession();
   if (session === null)

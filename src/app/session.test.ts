@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("../core/portal/login", () => ({ sessionRole: vi.fn() }));
 
 import { sessionRole } from "../core/portal/login";
-import { readSessionCookie, requireOwner, requireReader, routeSession, shellRole } from "./session";
+import { requireDemo, requireOwner, requireReader, requireViewer, routeSession, shellRole } from "./session";
 
 const role = vi.mocked(sessionRole);
 
@@ -28,7 +28,7 @@ describe("requireOwner", () => {
     jar.set("ai_digest_session", "tok");
     role.mockReturnValue("owner");
     expect(await requireOwner()).toEqual({ name: "ai_digest_session", value: "tok", secure: false });
-    expect(role).toHaveBeenCalledWith(process.env, { owner: "tok", guest: undefined });
+    expect(role).toHaveBeenCalledWith(process.env, { owner: "tok", guest: undefined, demo: undefined });
   });
 
   it("sends a guest to /items and a visitor to /login", async () => {
@@ -38,6 +38,70 @@ describe("requireOwner", () => {
     jar.clear();
     role.mockReturnValue(null);
     await expect(requireOwner()).rejects.toThrow("REDIRECT /login");
+  });
+});
+
+describe("the demo role", () => {
+  it("requireOwner sends a demo session to /items", async () => {
+    jar.set("ai_digest_demo", "d");
+    role.mockReturnValue("demo");
+    await expect(requireOwner()).rejects.toThrow("REDIRECT /items");
+  });
+
+  it("requireViewer passes owner and demo, sends a guest to /items and a visitor to /login", async () => {
+    jar.set("ai_digest_session", "o");
+    role.mockReturnValue("owner");
+    expect(await requireViewer()).toMatchObject({ role: "owner" });
+    jar.clear();
+    jar.set("ai_digest_demo", "d");
+    role.mockReturnValue("demo");
+    expect(await requireViewer()).toEqual({
+      role: "demo",
+      cookie: { name: "ai_digest_demo", value: "d", secure: false },
+    });
+    role.mockReturnValue("guest");
+    await expect(requireViewer()).rejects.toThrow("REDIRECT /items");
+    role.mockReturnValue(null);
+    await expect(requireViewer()).rejects.toThrow("REDIRECT /login");
+  });
+
+  it("requireDemo passes a demo session only", async () => {
+    jar.set("ai_digest_demo", "d");
+    role.mockReturnValue("demo");
+    expect(await requireDemo()).toMatchObject({ role: "demo" });
+    role.mockReturnValue("owner");
+    await expect(requireDemo()).rejects.toThrow("REDIRECT /");
+    role.mockReturnValue("guest");
+    await expect(requireDemo()).rejects.toThrow("REDIRECT /items");
+    role.mockReturnValue(null);
+    await expect(requireDemo()).rejects.toThrow("REDIRECT /login");
+  });
+
+  it("requireReader answers the demo role with its cookie", async () => {
+    jar.set("ai_digest_demo", "d");
+    role.mockReturnValue("demo");
+    expect(await requireReader()).toEqual({
+      role: "demo",
+      cookie: { name: "ai_digest_demo", value: "d", secure: false },
+    });
+  });
+
+  it("routeSession: 403 for demo on an owner route, the session on a reader route", async () => {
+    jar.set("ai_digest_demo", "d");
+    role.mockReturnValue("demo");
+    const refused = (await routeSession("owner")) as Response;
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "forbidden" });
+    expect(await routeSession("reader")).toMatchObject({ role: "demo" });
+  });
+
+  it("hands all three cookies to the one role lookup", async () => {
+    jar.set("ai_digest_session", "o");
+    jar.set("ai_digest_guest", "g");
+    jar.set("ai_digest_demo", "d");
+    role.mockReturnValue("owner");
+    await requireReader();
+    expect(role).toHaveBeenCalledWith(process.env, { owner: "o", guest: "g", demo: "d" });
   });
 });
 
@@ -84,13 +148,6 @@ describe("routeSession", () => {
     jar.set("ai_digest_guest", "g");
     role.mockReturnValue("guest");
     expect(await routeSession("reader")).toMatchObject({ role: "guest" });
-  });
-});
-
-describe("readSessionCookie", () => {
-  it("is the owner cookie only", async () => {
-    jar.set("ai_digest_guest", "g");
-    expect(await readSessionCookie()).toEqual({ name: "ai_digest_session", value: "", secure: false });
   });
 });
 

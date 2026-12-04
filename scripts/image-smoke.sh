@@ -135,6 +135,12 @@ out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import ts
 [ "$(printf '%s\n' "$out" | tail -n 1)" = "guests track present" ] || fail "the image lacks the guests migration track: $out"
 ok "guests track in the image"
 
+# demo-account: the demo track ships in the image (demo.db itself is created by the first demo request).
+demo_js='import { existsSync, readdirSync } from "node:fs"; import { demoMigrationsDir } from "/app/src/core/db/demo.ts"; console.log("demo track " + (existsSync(demoMigrationsDir) && readdirSync(demoMigrationsDir).includes("0001_demo.sql") ? "present" : "missing"))'
+out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$demo_js" 2>&1)" || fail "demo track check failed: $out"
+[ "$(printf '%s\n' "$out" | tail -n 1)" = "demo track present" ] || fail "the image lacks the demo migration track: $out"
+ok "demo track in the image"
+
 # newsletter-signup: the newsletter track ships in the image (newsletter.db itself is created by the first sign-up).
 newsletter_js='import { existsSync, readdirSync } from "node:fs"; import { newsletterMigrationsDir } from "/app/src/core/db/newsletter.ts"; console.log("newsletter track " + (existsSync(newsletterMigrationsDir) && readdirSync(newsletterMigrationsDir).includes("0001_subscribers.sql") ? "present" : "missing"))'
 out="$(docker run --rm "${wrap[@]}" --entrypoint node -w /app "$img" --import tsx --input-type=module -e "$newsletter_js" 2>&1)" || fail "newsletter track check failed: $out"
@@ -360,7 +366,7 @@ out="$(docker run --rm --network "$pnet" --read-only --cap-drop ALL --security-o
   || fail "portal client failed: $out"
 printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did not answer ok: $out"
 ok "portal /api/health ok"
-printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat_db=absent share_db=absent usage_db=absent settings_db=absent plan_db=absent guests_db=absent newsletter_db=absent editions_db=absent chat=disabled reason=no_token bin=found sources_channels=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
+printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat_db=absent share_db=absent usage_db=absent settings_db=absent plan_db=absent guests_db=absent newsletter_db=absent editions_db=absent demo_db=absent chat=disabled reason=no_token bin=found sources_channels=disabled demo=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
 ok "portal readiness answers 503 ready=no with names only (config=invalid, db=ok)"
 printf '%s\n' "$out" | grep -qx 'root 200 landing' || fail "portal / does not render the landing: $out"
 ok "portal / renders the landing"
