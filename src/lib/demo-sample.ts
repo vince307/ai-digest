@@ -3,7 +3,8 @@
 // owner's accept-or-replace (a [human] row).
 import type { MessageTone } from "./action-message";
 
-export type DemoSampleCode = "sent" | "contact" | "global" | "none" | "session" | "busy" | "failed" | "stale";
+export type DemoSampleCode =
+  "sent" | "contact" | "global" | "none" | "session" | "busy" | "failed" | "uncertain" | "stale";
 export type DemoSampleState = { tone: MessageTone; code: DemoSampleCode } | null;
 
 export const DEMO_SAMPLE_LABEL = "Wyślij mi próbkę";
@@ -17,6 +18,7 @@ const TEXT: Record<DemoSampleCode, string> = {
   session: "Sesja demo wygasła. Wejdź ponownie z adresem e-mail.",
   busy: "Portal jest chwilowo zajęty. Spróbuj za chwilę.",
   failed: "Nie udało się wysłać próbki. Spróbuj ponownie.",
+  uncertain: "Nie wiemy, czy próbka dotarła. Sprawdź skrzynkę — następna jutro.",
   stale: "Portal został zaktualizowany. Odśwież stronę, żeby kontynuować.",
 };
 

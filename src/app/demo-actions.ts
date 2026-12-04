@@ -9,7 +9,7 @@ const ANSWER: Record<SampleResult["result"], NonNullable<DemoSampleState>> = {
   refused: { tone: "warning", code: "session" },
   capped: { tone: "warning", code: "contact" },
   failed: { tone: "error", code: "failed" },
-  uncertain: { tone: "warning", code: "failed" },
+  uncertain: { tone: "warning", code: "uncertain" },
   busy: { tone: "error", code: "busy" },
   none: { tone: "warning", code: "none" },
 };
@@ -23,5 +23,7 @@ export async function sendDemoSampleAction(_prev: DemoSampleState): Promise<Demo
   void _prev; // the state is only the `useActionState` shape; nothing of it is read
   const r = await sendDemoSample({ env: process.env, sessionToken: session.cookie.value });
   if (r.result === "capped") return { tone: "warning", code: r.reason };
+  // Only an ended session asks the visitor to enter again; a server-side refusal (config, file, compose) is our fault.
+  if (r.result === "refused" && r.reason !== "session") return { tone: "error", code: "failed" };
   return ANSWER[r.result];
 }

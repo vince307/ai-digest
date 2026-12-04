@@ -67,7 +67,8 @@ function decide(request: NextRequest) {
     return signedIn ? redirectTo(request, role === "guest" ? "/items" : "/") : pass(request);
   }
   if (signedIn) {
-    // Defence in depth: the owner pages answer a guest or demo visitor with a redirect of their own (`requireOwner`).
+    // Defence in depth: the owner pages answer a guest with a redirect of their own (`requireOwner`); a demo visitor is turned away
+    // here only from the share page, the read-only pages admit it through `requireViewer`.
     const away = role === "guest" ? guestRedirect(pathname) : role === "demo" ? demoRedirect(pathname) : null;
     if (away !== null) return redirectTo(request, away);
     // Under Cache Components a page-level notFound() keeps status 200 (Next docs, loading.md "Status codes"), so the

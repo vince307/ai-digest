@@ -25,7 +25,7 @@ async function currentSession(): Promise<Session | null> {
   return { role, cookie: { name: names[role], value: tokens[role] ?? "", secure } };
 }
 
-/** Data access layer check: every owner page and Server Action calls this first; a guest is sent to the item list. */
+/** Data access layer check: every owner page and Server Action calls this first; a guest or demo visitor is sent to the item list. */
 export async function requireOwner(): Promise<SessionCookie> {
   const session = await currentSession();
   if (session === null) redirect("/login");
@@ -69,7 +69,7 @@ export async function shellRole(): Promise<Role> {
   }
 }
 
-/** The route twin: the session, or the `Response` to return (401 without a session, 403 for a guest on an owner route). */
+/** The route twin: the session, or the `Response` to return (401 without a session, 403 for a guest or demo visitor on an owner route). */
 export async function routeSession(required: "owner" | "reader"): Promise<Session | Response> {
   const session = await currentSession();
   if (session === null)

@@ -58,7 +58,7 @@ describe("a signed-in guest", () => {
     expect(call("/items/yt-abc", { cookie: GUEST }).status).toBe(200);
   });
 
-  it("hands both cookies to the one role lookup", () => {
+  it("hands the three cookies to the one role lookup", () => {
     call("/items", { cookie: `${OWNER}; ${GUEST}` });
     expect(role).toHaveBeenCalledWith(process.env, { owner: "o", guest: "g", demo: undefined });
   });

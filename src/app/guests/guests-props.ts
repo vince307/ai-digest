@@ -52,7 +52,7 @@ export function toRowProps(g: GuestRow): GuestRowProps {
   };
 }
 
-// DESIGN-GAP 9 (demo-account): the demo view shows two fixed example rows (one active, one invited), never a real guest.
+// DESIGN-GAP 6 (demo-account, D11): the demo view shows two fixed example rows (one active, one invited), never a real guest.
 export const DEMO_GUEST_ROWS: readonly GuestRowProps[] = [
   {
     id: 1,

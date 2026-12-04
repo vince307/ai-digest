@@ -193,6 +193,9 @@ describe("removeContact", () => {
     const requests = count("link_requests");
     expect(removeContact(w(), "gone@demo.test")).toBe("ok");
     expect(sessionContact(w(), s.sessionToken, at(MIN))).toBeNull();
+    // The cascade itself, not only the JOIN in `sessionContact`: no session row survives the contact.
+    expect(count("sessions")).toBe(0);
+    expect(count("tokens")).toBe(0);
     expect(count("link_requests")).toBe(requests);
     expect(count("contacts")).toBe(0);
     expect(removeContact(w(), "gone@demo.test")).toBe("not_found");
