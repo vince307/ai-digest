@@ -903,13 +903,13 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Automated
 
-- [ ] 4.1 One serialisation test per builder (`settingsProps`, `guestsProps`, the dashboard props incl. usage and manual wire, `chatForRole`), each over a fixture root seeded with a recipient `secret-recipient@firma.test`, a guest `secret-guest@firma.test`, a prompt body marker `PROMPT-BODY-MARKER`, a cost `0.4242` and a manual log line `LOG-MARKER`: `JSON.stringify(demoProps)` contains none of them, contains only `@przyklad.pl` addresses, and the owner variant still contains each (the test proves both sides).
-- [ ] 4.2 Leaf tests: each `readOnly` leaf renders its controls `disabled`, binds no action and shows „W demo tylko podgląd”; without the prop the rendered output equals today's (snapshot of one form per page).
-- [ ] 4.3 `gate.test.ts`: demo on `/`, `/sources`, `/settings`, `/guests` passes; `/items/x/share` → `/items/x`; guest rows unchanged; `/login` for demo → `/`.
-- [ ] 4.4 `role-guard-scan.test.ts`: the four viewer pages pass with `requireViewer`, `ownerPages` + `viewerPages` floor ≥5 holds, a viewer page fixture using `requireOwner` is reported.
-- [ ] 4.5 `ui-literals.test.ts` green (no literal colour or bracketed value in the three new components).
-- [ ] 4.6 Deliberate breaks, each red then restored, meta-check in handoff §3: pass `"owner"` instead of the role into `settingsProps` (the serialisation test goes red on `secret-recipient@firma.test` and the prompt marker); hide the recipients field with CSS only in the demo branch (the test stays red because the value is still in the props — the meta-check states this is the point); drop `requireViewer()` from `src/app/sources/page.tsx` (the scan goes red on the real tree).
-- [ ] 4.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (142) + delta (owner specs unchanged and green), no retry-only pass (lesson).
+- [x] 4.1 One serialisation test per builder (`settingsProps`, `guestsProps`, the dashboard props incl. usage and manual wire, `chatForRole`), each over a fixture root seeded with a recipient `secret-recipient@firma.test`, a guest `secret-guest@firma.test`, a prompt body marker `PROMPT-BODY-MARKER`, a cost `0.4242` and a manual log line `LOG-MARKER`: `JSON.stringify(demoProps)` contains none of them, contains only `@przyklad.pl` addresses, and the owner variant still contains each (the test proves both sides). — 5733b3de
+- [x] 4.2 Leaf tests: each `readOnly` leaf renders its controls `disabled`, binds no action and shows „W demo tylko podgląd”; without the prop the rendered output equals today's (snapshot of one form per page). — 5733b3de
+- [x] 4.3 `gate.test.ts`: demo on `/`, `/sources`, `/settings`, `/guests` passes; `/items/x/share` → `/items/x`; guest rows unchanged; `/login` for demo → `/`. — 5733b3de
+- [x] 4.4 `role-guard-scan.test.ts`: the four viewer pages pass with `requireViewer`, `ownerPages` + `viewerPages` floor ≥5 holds, a viewer page fixture using `requireOwner` is reported. — 5733b3de
+- [x] 4.5 `ui-literals.test.ts` green (no literal colour or bracketed value in the three new components). — 5733b3de
+- [x] 4.6 Deliberate breaks, each red then restored, meta-check in handoff §3: pass `"owner"` instead of the role into `settingsProps` (the serialisation test goes red on `secret-recipient@firma.test` and the prompt marker); hide the recipients field with CSS only in the demo branch (the test stays red because the value is still in the props — the meta-check states this is the point); drop `requireViewer()` from `src/app/sources/page.tsx` (the scan goes red on the real tree). — 5733b3de
+- [x] 4.7 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100, full E2E baseline (142) + delta (owner specs unchanged and green), no retry-only pass (lesson). — 5733b3de
 
 #### Manual
 
