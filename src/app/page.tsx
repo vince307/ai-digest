@@ -11,6 +11,7 @@ import { readRunStatus } from "../core/status/runs";
 import { readPlanStatus } from "../core/status/plan";
 import { readUsageStatus, redactUsage } from "../core/status/usage";
 import { nextDigest } from "../core/status/schedule";
+import { demoTileFor } from "./dashboard/demo-tile";
 import { DemoStrip } from "@/components/reading-desk/demo-strip";
 import { ManualRun } from "./dashboard/manual-run";
 import { toDemoWire, toWire } from "./dashboard/manual-wire";
@@ -48,6 +49,7 @@ async function Dashboard() {
         next={next.at}
         nextSlot={next.slot}
         manualRun={<ManualRun initial={manual} readOnly={demo} />}
+        demoTile={demoTileFor(process.env, role, now)}
       />
     </>
   );

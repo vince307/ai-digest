@@ -161,9 +161,30 @@ export function endSession(db: Db, sessionToken: string): void {
 /** Whether another sample digest may go to this contact (and, globally, to anyone) now. */
 export function sampleAllowed(db: Db, contactId: number, now: Date): "ok" | "contact" | "global" {
   const since = iso(plus(now, -DAY));
-  if (n(db, "SELECT COUNT(*) AS n FROM samples WHERE contact_id = ? AND at > ?", contactId, since) >= DEMO_SAMPLE_LIMITS.perContact24h) return "contact";
-  if (n(db, "SELECT COUNT(*) AS n FROM samples WHERE at > ?", since) >= DEMO_SAMPLE_LIMITS.global24h) return "global";
+  // A certain failure (`failed`) never consumed a slot: only `sent` and `uncertain` rows count.
+  if (n(db, "SELECT COUNT(*) AS n FROM samples WHERE contact_id = ? AND at > ? AND result IN ('sent', 'uncertain')", contactId, since) >= DEMO_SAMPLE_LIMITS.perContact24h) return "contact";
+  if (n(db, "SELECT COUNT(*) AS n FROM samples WHERE at > ? AND result IN ('sent', 'uncertain')", since) >= DEMO_SAMPLE_LIMITS.global24h) return "global";
   return "ok";
+}
+
+/**
+ * Checks the limits and, in the same immediate transaction, writes the sample row as `uncertain` (it counts until the
+ * send is settled), so two parallel clicks cannot both pass the check. `settleSample` then makes it `sent`, or `failed`
+ * (a certain failure frees the slot).
+ */
+export function reserveSample(db: Db, contactId: number, edition: string, now: Date): { ok: true; rowid: number } | { ok: false; capped: "contact" | "global" } {
+  return db
+    .transaction((): { ok: true; rowid: number } | { ok: false; capped: "contact" | "global" } => {
+      const allowed = sampleAllowed(db, contactId, now);
+      if (allowed !== "ok") return { ok: false, capped: allowed };
+      const r = db.prepare("INSERT INTO samples (at, contact_id, edition, result) VALUES (?, ?, ?, 'uncertain')").run(iso(now), contactId, edition);
+      return { ok: true, rowid: Number(r.lastInsertRowid) };
+    })
+    .immediate();
+}
+
+export function settleSample(db: Db, rowid: number, result: "sent" | "failed" | "uncertain"): void {
+  db.prepare("UPDATE samples SET result = ? WHERE rowid = ?").run(result, rowid);
 }
 
 export function recordSample(db: Db, contactId: number, edition: string | null, result: "sent" | "failed" | "uncertain", now: Date): void {

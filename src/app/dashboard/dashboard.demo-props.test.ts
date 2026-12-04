@@ -118,3 +118,44 @@ describe("the manual-run wire for a demo visitor", () => {
     expect(wire.latest).toMatchObject({ kind: "fetch", outcome: "done", log: null });
   });
 });
+
+describe("the demo tile (FR-033)", () => {
+  it("counts new contacts for the owner and is absent for a demo visitor", async () => {
+    const { closeDemoDbs, consumeToken, openDemoWriter, requestLink } = await import("@/core/db/demo");
+    const { demoCounts } = await import("@/core/demo/operations");
+    const { DemoTile, demoTileFor, demoTileProps } = await import("./demo-tile");
+    const { DashboardView } = await import("./dashboard-view");
+    expect(demoTileProps(demoCounts(env))).toEqual({ state: "ok", new7d: 0 });
+    expect(demoTileFor(env, "owner", NOW)).toEqual({ state: "ok", new7d: 0 });
+    const db = openDemoWriter(env);
+    const r = requestLink(db, "lead@firma.test", NOW);
+    if (!r.ok) throw new Error("seed");
+    consumeToken(db, r.token, NOW);
+    const tile = demoTileProps(demoCounts(env, { now: () => NOW }));
+    expect(tile).toEqual({ state: "ok", new7d: 1 });
+    expect(renderToStaticMarkup(createElement(DemoTile, { tile }))).toContain("Demo: nowych w 7 dni");
+    expect(demoTileFor(env, "owner", NOW)).toEqual({ state: "ok", new7d: 1 });
+    // the page's builder gives a demo visitor (or a guest) no tile props at all, so the count is nowhere in their payload
+    expect(demoTileFor(env, "demo", NOW)).toBeNull();
+    expect(demoTileFor(env, "guest", NOW)).toBeNull();
+    expect(demoTileProps({ state: "unavailable", contacts: 0, new7d: 0, sessions: 0 })).toEqual({
+      state: "unavailable",
+    });
+
+    const base = {
+      engine: { state: "unavailable" },
+      runs: { state: "unavailable" },
+      usage: { state: "none" },
+      plan,
+      scheduled: null,
+      next: NOW,
+      manualRun: null,
+    } as never;
+    const owner = renderToStaticMarkup(createElement(DashboardView, { ...(base as object), demoTile: tile } as never));
+    const demo = renderToStaticMarkup(createElement(DashboardView, { ...(base as object), demoTile: null } as never));
+    expect(owner).toContain("data-demo-tile");
+    expect(demo).not.toContain("data-demo-tile");
+    expect(demo).not.toContain("Demo: nowych");
+    closeDemoDbs();
+  });
+});

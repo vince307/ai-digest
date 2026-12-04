@@ -33,7 +33,7 @@ export async function requireOwner(): Promise<SessionCookie> {
   return session.cookie;
 }
 
-/** The check of a page or action open to both roles (the item list and page, `logout`). */
+/** The check of a page or action open to every signed-in role (the item list and page, `logout`). */
 export async function requireReader(): Promise<Session> {
   const session = await currentSession();
   if (session === null) redirect("/login");

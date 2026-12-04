@@ -1,8 +1,9 @@
 import { EngineState } from "@/components/reading-desk/engine-state";
 import { Card, EmptyState } from "@/components/reading-desk/primitives";
 import { TagChip } from "@/components/ui/tag-chip";
+import { DemoContacts } from "./demo-contacts";
 import { GuestActions } from "./guest-actions";
-import type { GuestRowProps, GuestsProps } from "./guests-props";
+import type { ContactsProps, GuestRowProps, GuestsProps } from "./guests-props";
 import { InviteForm } from "./invite-form";
 
 const TONE: Record<GuestRowProps["status"], string> = {
@@ -49,7 +50,16 @@ function GuestRowView({ guest, readOnly }: { guest: GuestRowProps; readOnly: boo
 }
 
 /** The guests body over already-read props; the page reads, this renders (so a test can pin every state). */
-export function GuestsView({ list, readOnly = false }: { list: GuestsProps; readOnly?: boolean }) {
+export function GuestsView({
+  list,
+  contacts = null,
+  readOnly = false,
+}: {
+  list: GuestsProps;
+  /** The owner's demo contacts; null for a demo visitor (never read for one). */
+  contacts?: ContactsProps | null;
+  readOnly?: boolean;
+}) {
   if (list.state !== "ok")
     return (
       <Card>
@@ -57,21 +67,24 @@ export function GuestsView({ list, readOnly = false }: { list: GuestsProps; read
       </Card>
     );
   return (
-    <div className="grid items-start gap-6 wide:grid-cols-sources">
-      <Card title="Goście" id="guests" aside="Dostęp do materiałów" focusableHeading>
-        {list.rows.length === 0 ? (
-          <EmptyState title="Nie zaprosiłeś jeszcze nikogo." description="Zaproś pierwszą osobę w formularzu." />
-        ) : (
-          <ul className="-mx-5 -mt-4 -mb-5 divide-y">
-            {list.rows.map((g) => (
-              <GuestRowView key={g.id} guest={g} readOnly={readOnly} />
-            ))}
-          </ul>
-        )}
-      </Card>
-      <Card title="Zaproś gościa" id="invite-guest" kicker="Dostęp tylko do czytania">
-        <InviteForm readOnly={readOnly} />
-      </Card>
-    </div>
+    <>
+      <div className="grid items-start gap-6 wide:grid-cols-sources">
+        <Card title="Goście" id="guests" aside="Dostęp do materiałów" focusableHeading>
+          {list.rows.length === 0 ? (
+            <EmptyState title="Nie zaprosiłeś jeszcze nikogo." description="Zaproś pierwszą osobę w formularzu." />
+          ) : (
+            <ul className="-mx-5 -mt-4 -mb-5 divide-y">
+              {list.rows.map((g) => (
+                <GuestRowView key={g.id} guest={g} readOnly={readOnly} />
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card title="Zaproś gościa" id="invite-guest" kicker="Dostęp tylko do czytania">
+          <InviteForm readOnly={readOnly} />
+        </Card>
+      </div>
+      {contacts !== null && <DemoContacts contacts={contacts} />}
+    </>
   );
 }

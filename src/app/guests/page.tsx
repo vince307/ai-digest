@@ -4,7 +4,7 @@ import { AppShell } from "@/components/reading-desk/app-shell";
 import { Card, LoadingState } from "@/components/reading-desk/primitives";
 import { DemoStrip } from "@/components/reading-desk/demo-strip";
 import { requireViewer } from "../session";
-import { guestsProps } from "./guests-props";
+import { contactsProps, guestsProps } from "./guests-props";
 import { GuestsView } from "./guests-view";
 
 /** The only reader on this page: a request-time, viewer-checked pass over the guest store; a demo visitor gets example rows and never the store. */
@@ -15,7 +15,11 @@ async function Guests() {
   return (
     <>
       {demo && <DemoStrip />}
-      <GuestsView list={guestsProps(process.env, new Date(), role)} readOnly={demo} />
+      <GuestsView
+        list={guestsProps(process.env, new Date(), role)}
+        contacts={contactsProps(process.env, role)}
+        readOnly={demo}
+      />
     </>
   );
 }

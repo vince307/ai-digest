@@ -23,7 +23,7 @@ const READER_PAGES = new Set(["items/page.tsx", "items/[id]/page.tsx"]);
 // The demo role (demo-account): pages open to the owner and a demo visitor (`requireViewer()`, phase 4), and
 // the one Server Action only a demo session may call (`await requireDemo()` first), filled by phase 5.
 const VIEWER_PAGES = new Set<string>(["page.tsx", "sources/page.tsx", "settings/page.tsx", "guests/page.tsx"]);
-const DEMO_ACTIONS = new Set<string>();
+const DEMO_ACTIONS = new Set<string>(["sendDemoSampleAction"]);
 // An async component of a page file that reads `src/core` yet needs no guard: `<path under app>:<name>`, with the reason.
 const PURE_COMPONENTS = new Map<string, string>([
   ["page.tsx:WeekLabel", "clock only, no store: the ISO week label of the dashboard eyebrow"],
@@ -261,11 +261,23 @@ describe("every owner entry point of src/ is role-guarded", () => {
   });
 
   it("finds the known entry points", () => {
-    expect(real.ownerActions).toBeGreaterThanOrEqual(24);
+    expect(real.ownerActions).toBeGreaterThanOrEqual(25);
     expect(real.ownerPages + real.viewerPages).toBeGreaterThanOrEqual(5);
     // The four read-only views are open to a demo visitor (demo-account phase 4), the dashboard, sources, settings and guests.
     expect(real.viewerPages).toBe(4);
     expect(real.ownerRouteMethods).toBeGreaterThanOrEqual(4);
+  });
+
+  it("lists the one demo action and counts the contacts removal as an owner action (demo-account phase 5)", () => {
+    expect([...DEMO_ACTIONS]).toEqual(["sendDemoSampleAction"]);
+    const demo = readFileSync("src/app/demo-actions.ts", "utf8");
+    expect(demo).toMatch(
+      /export async function sendDemoSampleAction\(_prev: DemoSampleState\)[^{]*\{\s*const session = await requireDemo\(\);/,
+    );
+    // takes no address from the request: its only input is the previous state
+    expect(demo).not.toMatch(/FormData|\.get\(/);
+    const guests = readFileSync("src/app/guests/actions.ts", "utf8");
+    expect(guests).toMatch(/export async function removeDemoContactAction\([^)]*\)[^{]*\{\s*await requireOwner\(\);/);
   });
 
   it("leaves no requireSession in src/", () => {

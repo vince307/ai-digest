@@ -1,3 +1,4 @@
+import { listDemoContacts } from "../../core/demo/operations";
 import { listGuestsView } from "../../core/guests/operations";
 import type { GuestRow, GuestStatus } from "../../core/db/guests";
 import type { Role } from "../../core/portal/roles";
@@ -91,4 +92,33 @@ export function guestsProps(
   if (view.state === "busy") return { state: "busy" };
   if (view.state === "unavailable") return { state: "unavailable" };
   return { state: "ok", rows: view.guests.map(toRowProps) };
+}
+
+export interface DemoContactRowProps {
+  address: string;
+  /** „pierwsze wejście …” */
+  firstEntry: string;
+  entries: number;
+}
+
+export type ContactsProps = { state: "ok"; rows: DemoContactRowProps[] } | { state: "unavailable" | "busy" };
+
+/**
+ * The owner's „Kontakty demo” (FR-033): contacts that entered at least once, newest entry first. An absent store is an
+ * empty list, a faulty one „niedostępne”. For anyone but the owner it is null and the store is never opened: a demo
+ * visitor's props carry no contact (the address of one visitor must never reach another).
+ */
+export function contactsProps(env: Record<string, string | undefined>, role: Role = "owner"): ContactsProps | null {
+  if (role !== "owner") return null;
+  const view = listDemoContacts(env);
+  if (view.state === "busy") return { state: "busy" };
+  if (view.state === "unavailable") return { state: "unavailable" };
+  return {
+    state: "ok",
+    rows: view.contacts.map((c) => ({
+      address: c.address,
+      firstEntry: c.firstEntryAt ? `pierwsze wejście ${formatWarsaw(c.firstEntryAt)}` : "",
+      entries: c.entries,
+    })),
+  };
 }

@@ -179,7 +179,7 @@ describe("samples", () => {
     recordSample(w(), id, "2026-W49-5", "sent", T0);
     expect(sampleAllowed(w(), id, at(MIN))).toBe("contact");
     expect(sampleAllowed(w(), id, at(DAY + MIN))).toBe("ok");
-    for (let i = 0; i < DEMO_SAMPLE_LIMITS.global24h - 1; i++) recordSample(w(), contact(`o${i}@demo.test`, at(i)), null, "failed", at(MIN));
+    for (let i = 0; i < DEMO_SAMPLE_LIMITS.global24h - 1; i++) recordSample(w(), contact(`o${i}@demo.test`, at(i)), null, "sent", at(MIN));
     const fresh = contact("fresh@demo.test", at(2 * MIN));
     expect(sampleAllowed(w(), fresh, at(3 * MIN))).toBe("global");
   });
