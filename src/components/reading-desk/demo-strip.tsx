@@ -15,7 +15,7 @@ export function DemoStrip() {
     >
       <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
       <span className="uppercase">{DEMO_STRIP_LABEL}</span>
-      <span className="tracking-normal max-nav:hidden">{DEMO_STRIP_DESCRIPTION}</span>
+      <span className="ml-auto tracking-normal max-nav:hidden">{DEMO_STRIP_DESCRIPTION}</span>
       <DemoSample />
     </div>
   );

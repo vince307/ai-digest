@@ -1081,6 +1081,11 @@ html:has(.signal-landing) {
 .signal-landing .demo-entry .demo-block {
   border-top: 0;
 }
+/* The intro's long lead would otherwise size the column to one line and push the form under it at 1280 px; it shrinks
+   instead, so the form sits on the right like the tester form's. */
+.signal-landing .demo-entry .demo-block > div {
+  flex: 1 1 320px;
+}
 .signal-landing .demo-form {
   display: grid;
   gap: 8px;

@@ -31,7 +31,7 @@ export function DemoSample() {
     <form
       action={formAction}
       onSubmit={msg.start}
-      className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 tracking-normal"
+      className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 font-sans tracking-normal"
     >
       <div role="status" aria-live="polite" className="text-small">
         {shown?.code === "stale" && <StalePageNotice />}
