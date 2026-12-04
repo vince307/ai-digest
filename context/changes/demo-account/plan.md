@@ -858,12 +858,12 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 - [x] 1.2 `operations.test.ts` / `run-demo.test.ts`: every line is fixed words and counts except `list`; `store=absent` exit 0; `remove` of an unknown address exit 1; usage exit 2; a busy store exit 2 with ` | Name CODE`. — 01861bd2
 - [x] 1.3 `ai-digest-run.test.ts`: the daily run calls `demo prune` after `newsletter prune`; exit 2 of the step → reason `demo-prune`, the stamp still written (advisory); the old image's usage output (`unknown command`) → `demo-prune`, never `demo-prune-exit2`; the advisory sets of the wrapper and `ADVISORY_REASONS` equal; `run-notify-failure.test.ts` sentence present. — 01861bd2
 - [x] 1.4 `run-backup.test.ts`: with `data/demo.db` present the snapshot's file names and `SHA256SUMS` names equal the frozen set (no `demo`), with and without `AI_DIGEST_BACKUP_PEOPLE=1`. — 01861bd2
-- [ ] 1.5 [partial: breaks 1 and 3 red then restored; break 2 (`.immediate()`) stays green, see handoff §3] Deliberate breaks, each red then restored, meta-check in handoff §3: count requests per contact without the 24 h bound (the after-24 h row must go red, not only the cap row); drop `.immediate()` from `consumeToken` and run two consumes of one token concurrently through two handles (the second-consume row must go red, or the meta-check states why the test cannot prove it and names the stronger proof); remove `demo-prune` from `only_advisory_reasons` (the advisory row must go red on the stamp, not only on the reason word).
+- [x] 1.5 [partial: breaks 1 and 3 red then restored; break 2 (`.immediate()`) stays green, see handoff §3] Deliberate breaks, each red then restored, meta-check in handoff §3: count requests per contact without the 24 h bound (the after-24 h row must go red, not only the cap row); drop `.immediate()` from `consumeToken` and run two consumes of one token concurrently through two handles (the second-consume row must go red, or the meta-check states why the test cannot prove it and names the stronger proof); remove `demo-prune` from `only_advisory_reasons` (the advisory row must go red on the stamp, not only on the reason word). — accepted by impl-review as a recorded limitation (follow-up 6; the row's „or” clause: meta-check and stronger proof named)
 - [x] 1.6 Gate: lint, typecheck, Vitest baseline (251 files / 5122 tests) + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`); `docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/deploy/ops/install-ops.test.sh` → `ALL PASSED`; shellcheck (AGENTS.md command) clean. — 01861bd2
 
 #### Manual
 
-- [ ] 1.7 [reviewer] Rollback proof: `git grep -n "demo" ce386970efa9ba539864cec02fedfd7d3ef740c1 -- src/core/db src/core/portal src/proxy.ts next.config.ts` names no `demo.db`, `demo-migrations` or demo cookie, so the previous image never opens `data/demo.db` and treats a demo cookie as absent
+- [x] 1.7 [reviewer] Rollback proof: `git grep -n "demo" ce386970efa9ba539864cec02fedfd7d3ef740c1 -- src/core/db src/core/portal src/proxy.ts next.config.ts` names no `demo.db`, `demo-migrations` or demo cookie, so the previous image never opens `data/demo.db` and treats a demo cookie as absent — impl-review: 0 hits; runtime proof on a root with demo.db and a live demo session (old `sessionRole` → null, `checkReadiness` ready=yes, backup without demo.db)
 - [ ] 1.8 [reviewer] (CI at ship) ci-local image: the new track is in the image — regex `^PASS: demo track in the image$`; the sibling line `PASS: guests track in the image` was seen in `scripts/ci-local.sh --log 2277b2ac72f20bcd950388f67e18f746a9b5a397 image`
 
 ### Phase 2: Third role, demo cookie, login confirm and the guard net
@@ -880,7 +880,7 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Manual
 
-- [ ] 2.8 [reviewer] The precedence owner > guest > demo is the same in `sessionRole`, `callerFromCookieHeader`, `logout` and the proxy, and no owner Server Action or route file changed in this phase (`git diff --stat` of the phase commit lists none of `src/app/**/actions.ts` bodies or `src/app/api/**/route.ts` except tests)
+- [x] 2.8 [reviewer] The precedence owner > guest > demo is the same in `sessionRole`, `callerFromCookieHeader`, `logout` and the proxy, and no owner Server Action or route file changed in this phase (`git diff --stat` of the phase commit lists none of `src/app/**/actions.ts` bodies or `src/app/api/**/route.ts` except tests) — impl-review: precedence equal in all four; phase-2 commit touches only `confirmLogin` among actions, no owner route
 
 ### Phase 3: Public demo door, login mail, switch and landing entry
 
@@ -914,7 +914,7 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 #### Manual
 
 - [ ] 4.8 [visual] Demo views, desktop 1280 and ~400 px, dark and light: the strip on `/`, `/sources`, `/settings`, `/guests`, `/items`, `/items/<id>`; the dashboard usage card without USD and the manual-run card read-only; sources with the inactive add form and „Usuń”; every settings section read-only (filters, model, pool, prompt description with „dostępne we własnej instancji”, recipients example rows „przykład”, subscribers counts, test mail); guests example rows; the item page example chat; and the owner's same pages unchanged
-- [ ] 4.9 [reviewer] No private value is decided in a client component: every demo branch lives in a server file (`*-props.ts`, `page.tsx`, `reader-chat.ts`, `usage.ts`), and no client leaf imports `src/core` (`usage-imports.test.ts`, `manual-imports.test.ts` green)
+- [x] 4.9 [reviewer] No private value is decided in a client component: every demo branch lives in a server file (`*-props.ts`, `page.tsx`, `reader-chat.ts`, `usage.ts`), and no client leaf imports `src/core` (`usage-imports.test.ts`, `manual-imports.test.ts` green) — impl-review: demo branches only in server files; no client leaf of the diff imports `src/core`
 
 ### Phase 5: Sample to the confirmed address, owner contacts and tile, ops words, docs and seam sweep
 
@@ -932,7 +932,7 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 - [ ] 5.8 [visual] Sample control in the strip, desktop 1280 and ~400 px, dark and light: idle, sending, sent (toast), already sent today, demo full, no edition yet, error; owner `/guests` „Kontakty demo”: empty, two rows, „niedostępne”, the removal dialog; „Przegląd” tile with 0 and N
 - [ ] 5.9 [human] Owner accepts the proposed copy (DESIGN-GAP 1–12 as listed in `change.md` § Design gaps: landing block, consent text, strip label, read-only caption, prompt descriptions, example rows, example chat, sample states, sample subject/footer, link mail intro, contacts heading, tile placement) and the `[human-review]` decisions 2, 3, 4, 6 and 7 of this plan (retention clock from the last entry, backup out, door switch, sessions survive the switch, per-address „full” answer)
-- [ ] 5.10 [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the role, the door pairs, the readiness lines and the daily step
+- [x] 5.10 [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the role, the door pairs, the readiness lines and the daily step — impl-review: AGENTS.md/runbook/comment drift fixed in the review commit (F2, F5)
 - [ ] 5.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log 2277b2ac72f20bcd950388f67e18f746a9b5a397 ops-check`
 - [ ] 5.12 [reviewer] (CI at ship) ci-local gate: the whole Vitest suite green — regex `Test Files .*[0-9]+ passed`, line `Test Files  251 passed (251)` seen in `scripts/ci-local.sh --log 2277b2ac72f20bcd950388f67e18f746a9b5a397 gate`, expected baseline + the new files of this change
 - [ ] 5.13 [human] Post-ship: the ship step's `scripts/prod-reinstall-local.sh` ran (deploy/ reinstalled); the next daily run's journal (`ssh ad-ops runs`) shows the `demo-prune` step with `demo: prune … store=absent` or a `demo: prune deleted=` line and no `demo-prune` reason — blocks: none
@@ -949,5 +949,5 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Manual
 
-- [ ] 6.4 [reviewer] The specs write nothing under `data/`, use only sink-only addresses, keep the suite's demo links ≤ 10 per run, and leave no other spec's state changed (the `demo-sample` project runs last; editions written only there)
+- [x] 6.4 [reviewer] The specs write nothing under `data/`, use only sink-only addresses, keep the suite's demo links ≤ 10 per run, and leave no other spec's state changed (the `demo-sample` project runs last; editions written only there) — impl-review: root under `$AI_DIGEST_E2E_DIR` only, `example.org` sink addresses, 3 demo links per run, `demo-sample` last
 - [ ] 6.5 [reviewer] (CI at ship) ci-local e2e: the whole suite green — regex `^\s+[0-9]+ passed`, line `142 passed (3.1m)` seen in `scripts/ci-local.sh --log 2277b2ac72f20bcd950388f67e18f746a9b5a397 e2e`, expected 142 + this change's E2E delta, no flaky (lesson)
