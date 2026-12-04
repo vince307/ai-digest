@@ -1,7 +1,7 @@
 ---
 change_id: demo-account
 title: Konto demo — samodzielne wejście linkiem, podgląd portalu tylko do odczytu i próbka wydania
-status: preparing
+status: planned
 created: 2026-12-04
 updated: 2026-12-04
 archived_at: null
@@ -136,3 +136,23 @@ expected shape (to be confirmed by research) is a new file `data/demo.db` with i
    tightening (#5) and the role-union/dead-seam cleanup (#6 partial); carry #4 and #7. Why: each sits in code the
    demo changes anyway; anything else widens the slice. What would change it: the plan finding the owner routes
    untouched (then the swap stays carried) or a nav link added (then #7 fires).
+
+## Design gaps
+
+Proposed by the plan (`plan.md`), each a `DESIGN-GAP` comment in code; the owner accepts them in Progress row 5.9
+(consent text also row 5.14). Design source: `designs/signal/` (profile § 6).
+
+| # | Surface | Bound from | Proposal (plan) |
+|---|---|---|---|
+| 1 | Landing block „Wypróbuj demo” (placement, copy) | label from PRD US-04; form pattern of `tester-form.tsx`/`newsletter-form.tsx` | block after the newsletter section, shown only while the door is open |
+| 2 | Consent and processing notice (OQ6) | none | text in `src/lib/demo-request.ts` (ARIOM, purpose, 12 months from the last entry, removal on request) |
+| 3 | Demo strip label/description | kit `.demo-strip` layout | „DEMO · TYLKO PODGLĄD” / „Prawdziwe dane portalu bez adresów, kwot i treści promptów. Zmiany są wyłączone.” |
+| 4 | „W demo tylko podgląd” treatment | copy PRD FR-031; kit `.callout` | `ReadOnlyNote` callout under a disabled control |
+| 5 | Prompt descriptions | kit prompts view; copy „dostępne we własnej instancji” FR-031 | one description per prompt kind |
+| 6 | Example rows „przykład” | kit `.tag`; `TagChip` | `@przyklad.pl` rows on settings recipients and guests |
+| 7 | Example chat content | kit detail template („Rozmowa o materiale”, „PRZYKŁAD”, callout) | generic question and answer, not about the viewed item |
+| 8 | Sample button and states | „Demo chwilowo pełne, spróbuj jutro” FR-030 | control in the strip; sent / already today / no edition / error |
+| 9 | Sample mail subject and footer | body `stripOwnerSections` + `composeDigestMail` | subject prefix „[Próbka] ”, footer saying no list subscription |
+| 10 | Demo link mail intro | `login-mail.ts` pattern | „AI Digest — link do demo”, 15-minute link, 7-day preview |
+| 11 | Owner „Kontakty demo” section | `/guests` pattern, `ConfirmDelete` | section under the guests list, owner only |
+| 12 | „Demo: N nowych w 7 dni” placement | copy FR-033; `StatTile` | own row directly under `MetricStrip`, owner only |

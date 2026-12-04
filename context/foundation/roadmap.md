@@ -51,7 +51,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 | S-07 | newsletter-signup      | zapisać się na stronie startowej z potwierdzeniem i wypisać jednym linkiem          | —             | US-03, FR-025, FR-028          | done     |
 | S-08 | newsletter-delivery    | jako subskrybent dostawać oba wydania, osobnym torem po mailu właściciela            | S-06, S-07    | US-03, FR-025                  | done     |
 | S-09 | tester-request-form    | wysłać ze strony startowej zgłoszenie „chcę testować” na adres właściciela          | S-07          | FR-026, FR-027                 | done     |
-| S-10 | demo-account           | sam wejść do demo linkiem, obejrzeć portal tylko do odczytu i dostać próbkę wydania  | S-02, S-08 | US-04, FR-030, FR-031, FR-032, FR-033 | proposed |
+| S-10 | demo-account           | sam wejść do demo linkiem, obejrzeć portal tylko do odczytu i dostać próbkę wydania  | S-02, S-08 | US-04, FR-030, FR-031, FR-032, FR-033 | planning |
 
 ## Streams
 
@@ -206,7 +206,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
   - Tekst zgody na kontakt i informacji o przetwarzaniu (PRD v4 Open Questions 6) — Owner: właściciel. Block: no (plan proponuje tekst; pierwsze prawdziwe wejście na produkcji czeka na akceptację).
   - Gdzie żyją kontakty demo (rola w magazynie gości czy osobny magazyn) i treść przykładowej rozmowy — Owner: plan. Block: no.
 - **Risk:** pierwsze samodzielne wejście do środka portalu; każda akcja demo musi być odrzucana na serwerze niezależnie od ekranu, a dane prywatne nie mogą przeciec przez żadną stronę ani trasę; po S-03, bo oba zmieniają tę samą bramę ról.
-- **Status:** proposed
+- **Status:** planning
 
 ## Backlog Handoff
 
