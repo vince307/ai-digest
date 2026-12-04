@@ -8,8 +8,8 @@ The `/10x-impl-review` step is done: full-plan review of phases 1–6, verdict A
 |---|---|
 | Branch | `feat/audit-batch-2026-12`, cut from `main` at `0c33ee0` |
 | Commits | 5 plan/docs + p1 `f94858b`, p2 `7c6b708`, p3 `9589a2a`, p4 `f973779`, p5 `a8a30b5`, p6 `2cf4b7a` + phase docs commits + review `fix(…)` + `docs(…): przegląd implementacji` |
-| Pushed / PR / merged | no / none / no |
-| `change.md` status | `impl_reviewed` |
+| Pushed / PR / merged | PR/CI/merge/deploy recorded in `context/runs/2026-12-04-audit-batch/run-log.md` |
+| `change.md` status | `archived` (ship step) |
 | `## Progress` rows remaining | `[human]` 1.10–1.12, 2.6, 2.7, 3.7, 4.6, 4.7, 5.8–5.10, 6.9–6.11; `[reviewer] (CI at ship)` 6.6–6.8 (1.13 and 6.5 ticked by this review) |
 | Working tree | clean after the docs commit |
 
@@ -43,7 +43,7 @@ The `/10x-impl-review` step is done: full-plan review of phases 1–6, verdict A
 
 ## 4. Next command
 
-`/10x-archive audit-batch-2026-12` then ship (no visual gate: no rendered view changed)
+none — shipped
 
 ## 5. Open
 
