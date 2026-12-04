@@ -897,7 +897,7 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Manual
 
-- [ ] 3.9 [visual] Landing demo block, desktop 1280 and ~400 px, dark and light: idle, sent, full („Demo chwilowo pełne, spróbuj jutro”), error, and the page with the door closed (block absent, no gap in the layout)
+- [x] 3.9 [visual] Landing demo block, desktop 1280 and ~400 px, dark and light: idle, sent, full („Demo chwilowo pełne, spróbuj jutro”), error, and the page with the door closed (block absent, no gap in the layout) — captured `reviews/visual-review.md` (landing is dark-only; one CSS fix)
 
 ### Phase 4: Read-only portal views with server-side redaction
 
@@ -913,7 +913,7 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Manual
 
-- [ ] 4.8 [visual] Demo views, desktop 1280 and ~400 px, dark and light: the strip on `/`, `/sources`, `/settings`, `/guests`, `/items`, `/items/<id>`; the dashboard usage card without USD and the manual-run card read-only; sources with the inactive add form and „Usuń”; every settings section read-only (filters, model, pool, prompt description with „dostępne we własnej instancji”, recipients example rows „przykład”, subscribers counts, test mail); guests example rows; the item page example chat; and the owner's same pages unchanged
+- [x] 4.8 [visual] Demo views, desktop 1280 and ~400 px, dark and light: the strip on `/`, `/sources`, `/settings`, `/guests`, `/items`, `/items/<id>`; the dashboard usage card without USD and the manual-run card read-only; sources with the inactive add form and „Usuń”; every settings section read-only (filters, model, pool, prompt description with „dostępne we własnej instancji”, recipients example rows „przykład”, subscribers counts, test mail); guests example rows; the item page example chat; and the owner's same pages unchanged — captured `reviews/visual-review.md` (usage card shown without usage rows; strip fix)
 - [x] 4.9 [reviewer] No private value is decided in a client component: every demo branch lives in a server file (`*-props.ts`, `page.tsx`, `reader-chat.ts`, `usage.ts`), and no client leaf imports `src/core` (`usage-imports.test.ts`, `manual-imports.test.ts` green) — impl-review: demo branches only in server files; no client leaf of the diff imports `src/core`
 
 ### Phase 5: Sample to the confirmed address, owner contacts and tile, ops words, docs and seam sweep
@@ -930,7 +930,7 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Manual
 
-- [ ] 5.8 [visual] Sample control in the strip, desktop 1280 and ~400 px, dark and light: idle, sending, sent (toast), already sent today, demo full, no edition yet, error; owner `/guests` „Kontakty demo”: empty, two rows, „niedostępne”, the removal dialog; „Przegląd” tile with 0 and N
+- [x] 5.8 [visual] Sample control in the strip, desktop 1280 and ~400 px, dark and light: idle, sending, sent (toast), already sent today, demo full, no edition yet, error; owner `/guests` „Kontakty demo”: empty, two rows, „niedostępne”, the removal dialog; „Przegląd” tile with 0 and N — captured `reviews/visual-review.md` (sending and certain failed code-reviewed only; uncertain captured)
 - [ ] 5.9 [human] Owner accepts the proposed copy (DESIGN-GAP 1–12 as listed in `change.md` § Design gaps: landing block, consent text, strip label, read-only caption, prompt descriptions, example rows, example chat, sample states, sample subject/footer, link mail intro, contacts heading, tile placement) and the `[human-review]` decisions 2, 3, 4, 6 and 7 of this plan (retention clock from the last entry, backup out, door switch, sessions survive the switch, per-address „full” answer)
 - [x] 5.10 [reviewer] Seam sweep: duplicated helpers, stale comments, stale kit/fixture rows, `AGENTS.md` and `deploy/README.md` match the code for the store, the role, the door pairs, the readiness lines and the daily step — impl-review: AGENTS.md/runbook/comment drift fixed in the review commit (F2, F5)
 - [ ] 5.11 [reviewer] (CI at ship) ci-local ops-check: shellcheck and the installer container test green — regex `^ALL PASSED$`, line `ALL PASSED` seen in `scripts/ci-local.sh --log 2277b2ac72f20bcd950388f67e18f746a9b5a397 ops-check`
