@@ -168,9 +168,10 @@ the `guests.ts` shape: `demoMigrationsDir`, `demoDbPath(root)`, `openDemoWriter`
 `DEMO_LINK_LIMITS = { perContact24h: 3, global24h: 10 }`, `DEMO_SAMPLE_LIMITS = { perContact24h: 1, global24h: 5 }`,
 `DEMO_SESSION_DAYS = 7`, `DEMO_RETENTION_DAYS = 365`, `DEMO_UNCONFIRMED_DAYS = 7`, and one shared
 `LOGIN_TOKEN_TTL_MIN` imported from `portal-auth.ts` (guests' copy removed: seam follow-up #6). Store functions:
-`requestLink(address, now)` → `{ok, token}` | `{capped: "contact"|"global"}` (one `.immediate()` transaction: upsert
-the contact with `consent_at = now`, count `link_requests` of the last 24 h for the contact and globally, insert the
-request row and a token with hash only); `consumeToken(token, now)` → `{contactId, sessionToken}` | `invalid` (one
+`requestLink(address, now)` → `{ok, token}` | `{capped: "contact"|"global"}` (one `.immediate()` transaction: look the contact up
+by address, count `link_requests` of the last 24 h for it and globally, and **only when neither cap is reached** upsert
+the contact with `consent_at = now`, insert the request row and a token with hash only; a capped request writes no row,
+plan-review F4); `consumeToken(token, now)` → `{contactId, sessionToken}` | `invalid` (one
 `.immediate()` transaction: mark used, insert a 7-day session, `entries + 1`, `last_entry_at = now`,
 `first_entry_at ??= now`); `sessionContact(sessionToken, now)` → `{contactId, address}` | null; `endSession`;
 `sampleAllowed(contactId, now)` → `ok|contact|global`; `recordSample(contactId, edition, result, now)`;
@@ -214,7 +215,7 @@ prints `store=absent` and exits 0, so the daily output is unchanged until the fi
 
 #### Automated Verification:
 
-- `demo.test.ts`: the file is created only by a writer and `withDemoRead` answers `none` without creating it; `requestLink` caps the 4th request for one contact within 24 h (`capped: "contact"`) and the 11th global one (`capped: "global"`), and allows again after 24 h; a token is stored only as a 64-hex hash; `consumeToken` twice → second `invalid`, expired → `invalid`; consume sets `entries`, `first_entry_at` once and `last_entry_at` each time; a session expires after 7 days; `sampleAllowed` caps the 2nd sample of a contact and the 6th global one within 24 h; `removeContact` ends that contact's session and keeps the global request count; `prune` deletes a contact 366 days after its last entry and keeps one at 364, deletes a never-entered contact after 7 days, keeps request rows younger than 2 days; `read-only.test.ts` row for the demo track (exact length, `DB_TOO_NEW` on a newer file).
+- `demo.test.ts`: the file is created only by a writer and `withDemoRead` answers `none` without creating it; `requestLink` caps the 4th request for one contact within 24 h (`capped: "contact"`) and the 11th global one (`capped: "global"`), and allows again after 24 h; a capped request writes no contact, request or token row; a token is stored only as a 64-hex hash; `consumeToken` twice → second `invalid`, expired → `invalid`; consume sets `entries`, `first_entry_at` once and `last_entry_at` each time; a session expires after 7 days; `sampleAllowed` caps the 2nd sample of a contact and the 6th global one within 24 h; `removeContact` ends that contact's session and keeps the global request count; `prune` deletes a contact 366 days after its last entry and keeps one at 364, deletes a never-entered contact after 7 days, keeps request rows younger than 2 days; `read-only.test.ts` row for the demo track (exact length, `DB_TOO_NEW` on a newer file).
 - `operations.test.ts` / `run-demo.test.ts`: every line is fixed words and counts except `list`; `store=absent` exit 0; `remove` of an unknown address exit 1; usage exit 2; a busy store exit 2 with ` | Name CODE`.
 - `ai-digest-run.test.ts`: the daily run calls `demo prune` after `newsletter prune`; exit 2 of the step → reason `demo-prune`, the stamp still written (advisory); the old image's usage output (`unknown command`) → `demo-prune`, never `demo-prune-exit2`; the advisory sets of the wrapper and `ADVISORY_REASONS` equal; `run-notify-failure.test.ts` sentence present.
 - `run-backup.test.ts`: with `data/demo.db` present the snapshot's file names and `SHA256SUMS` names equal the frozen set (no `demo`), with and without `AI_DIGEST_BACKUP_PEOPLE=1`.
@@ -257,7 +258,9 @@ knows three roles with owner > guest > demo precedence, failing closed.
 imports) and reused by `session.ts`, `ConfirmResult.role`, `sessionRole`'s return, `Caller` (`Role | "anon"`) and
 `NavRole` (deleted, `nav.ts` imports `Role`) — follow-up #6. `confirmLoginLink`: owner store → guest store (when
 `guests.db` exists) → demo store (only when `demo.db` exists; `consumeToken`); `login_confirm result=ok role=demo`.
-`sessionRole(env, {owner, guest, demo})`: a demo token is looked up only when neither stronger cookie proves a role;
+`sessionRole(env, {owner, guest, demo})`: a demo token is looked up only when neither stronger cookie proves a role
+(today's early `return null` for an absent or invalid guest cookie, or an absent `guests.db`, becomes a fall-through to
+the demo lookup; a guest-store **fault** still answers null — fail closed);
 a demo-store fault logs `demo_db=error op=<session|confirm|logout> | Name CODE` and answers null. `confirmLogin` sets
 the demo cookie with `maxAge` 7 days and, in this phase, redirects demo like a guest (`/` → `/items`). `logout`
 ends and clears whichever of the three cookies the browser holds. `session.ts`: `currentSession` reads three cookies;
@@ -292,7 +295,10 @@ page file (follow-up `guest-access` #5).
 `DEMO_ACTIONS` (empty; phase 5 adds `sendDemoSampleAction`) checked for `await requireDemo()` as the first statement;
 `OPEN_ROUTES` unchanged. Page rule tightened: every async function component in a page file that reads `src/core` (or
 calls a props builder) must call the page's guard before its first `await` of data; `not-found`, `error`,
-`global-error` listed in `SPECIAL_OK` with a reason. Floors kept per class (owner actions ≥24, owner pages + viewer
+`global-error` listed in `SPECIAL_OK` with a reason. The real tree has one such component that reads no data:
+`WeekLabel` in `src/app/page.tsx` (`isoWeek` of the clock); it goes on an explicit `PURE_COMPONENTS` list
+(`"page.tsx:WeekLabel"`, reason „clock only, no store”) rather than being guarded, so the owner's static week label is
+unchanged (plan-review F5). Floors kept per class (owner actions ≥24, owner pages + viewer
 pages ≥5, owner route methods ≥4). Self-test fixtures: a viewer page with `requireOwner`, a demo action without
 `requireDemo`, an owner action calling `requireViewer`, an async data component after the guard in another function.
 
@@ -452,7 +458,7 @@ opens the five pages to demo **in the same commit** as their redaction.
 #### 1. Shell, nav and gate
 
 **File**: `src/components/reading-desk/demo-strip.tsx` (server), `src/components/reading-desk/app-shell.tsx`
-(`role` prop typed `Role`; renders `DemoStrip` for demo above the content), `src/components/reading-desk/nav.ts`
+(`role` prop typed `Role`; it does **not** render the strip, see Placement below), `src/components/reading-desk/nav.ts`
 (`navLinks("demo")` = the owner's links), `src/app/globals.css` (tokens for the strip if any role is missing),
 `src/core/portal/gate.ts` `demoRedirect` (narrowed to `/items/<id>/share` → `/items/<id>`), `src/proxy.ts` (`/login`
 for demo → `/`), `src/app/login/actions.ts` `confirmLogin` (demo lands on `next`, default `/`)
@@ -463,6 +469,14 @@ share page.
 **Contract**: `DemoStrip` binds the kit's `.demo-strip` (status dot, mono uppercase label, description hidden below
 800 px; tokens only); copy DESIGN-GAP 3: label „DEMO · TYLKO PODGLĄD”, description „Prawdziwe dane portalu bez
 adresów, kwot i treści promptów. Zmiany są wyłączone.” Phase 5 adds the sample control to it.
+**Placement (plan-review F1):** `src/app/page.tsx`, `sources/page.tsx`, `settings/page.tsx` and `guests/page.tsx`
+render `<AppShell role="owner">` statically, outside their Suspense and before the guard runs, so the shell cannot know
+the role there. `DemoStrip` is therefore rendered by each page's **guarded** component (`Dashboard`, `Sources`,
+`Settings`, `Guests`, the items list and `Detail`) as the first element it returns when the guard's role is `demo` —
+never by the static shell. Those four pages keep `AppShell role="owner"` (the owner's nav is exactly the demo's nav, all
+five links being viewable), so no page is restructured and the owner's static shell and nav are byte-identical
+(follow-up `guest-access` #4's empty-nav fallback is not spread to four more pages). `app-shell.tsx` changes only its
+`role` type to `Role`; `navLinks("demo")` = the owner's links serves the two reader pages.
 
 #### 2. Read-only control and caption
 
@@ -477,7 +491,9 @@ by a client context.
 **Contract**: each leaf takes `readOnly?: boolean` (default false, owner output byte-identical); with it every submit
 and destructive control is `disabled`, no Server Action is bound (`action` omitted, so no action id ships for it), and
 the leaf renders `ReadOnlyNote` with the PRD copy „W demo tylko podgląd”. `ReadOnlyNote` binds the kit's `.callout`
-(warning left border, raised surface, small muted text) through tokens; DESIGN-GAP 4 for the treatment.
+(warning left border, raised surface, small muted text) through tokens; DESIGN-GAP 4 for the treatment. Tests of the
+`src/components/reading-desk/` components go under `src/app/shell/` (`renderToStaticMarkup`, the `action-toast.test.ts`
+precedent): `vitest.config.ts` `include` does not cover `src/components/**` (plan-review F7).
 
 #### 3. Viewer pages and demo-shaped props
 
@@ -561,8 +577,10 @@ first), `src/lib/demo-sample.ts` (copy, client-safe), `src/app/role-guard-scan.t
 **Intent**: FR-032 — one button mails the latest sent edition, subscriber version, only to the address the session
 proved; nothing from the request picks the address.
 
-**Contract**: the action takes no argument; `sendDemoSample({ env, root, contactId, now, transport })`: the address
-from `sessionContact` of the session row; `sampleAllowed` (capped → `capped reason=contact|global`, the action answers
+**Contract**: the action takes no argument; it passes the session token of the cookie `requireDemo()` returned
+(`Session.cookie.value`) and nothing else from the request: `sendDemoSample({ env, root, sessionToken, now,
+transport })` resolves `{contactId, address}` through `sessionContact(sessionToken, now)` (null — session ended or
+contact removed meanwhile — → `refused reason=session`, nothing sent; plan-review F3); `sampleAllowed` (capped → `capped reason=contact|global`, the action answers
 „Demo chwilowo pełne, spróbuj jutro” for global and „Próbka już wysłana dziś — następna jutro.” for contact,
 DESIGN-GAP 8); `withEditionsRead` → `latestSent()` (none or absent → `none`, copy „Jeszcze nie ma wysłanego wydania.”);
 the file `join(engineRoot, edition.path)`; `stripOwnerSections` + `composeDigestMail({ week, slot, markdown, footer })`
@@ -599,7 +617,11 @@ result=failed`), the wrapper copy, `deploy/ops/ad-ops-root` `cmd_runs` (portal w
 `deploy/README.md` § 16 (`PORTAL_DEMO`, consent acceptance first, `demo_db=`/`demo=` readiness lines) and § 17 (demo.db
 not backed up, by design for now), `context/changes/demo-account/follow-ups/review-fixes.md` (S-03 forward note:
 third role in `Role`/`Caller`, `chatForRole`, the chat pool gate must keep demo out; the backup follow-up with its
-trigger)
+trigger; the **re-armed** `readBoundedBody` follow-up — `2026-11-29-audit-m3-fixes` „next change to
+`public-form.ts`” fired by phase 3's `WindowKind` edit, deferred because no owner route is edited, new `Trigger:` an
+edit of one of the four owner routes or the next change to `public-form.ts`; and `2026-11-23-portal-client-errors` #9
+„a new portal route” — `/api/demo/request` is an API route, not a page pattern of `ROUTE_PATTERNS`, so the `FIXED`
+duplicate stays, re-armed with the same trigger; plan-review F6)
 
 **Intent**: every new failure word counts, `ssh ad-ops runs` keeps the lines, the docs match the code.
 
@@ -621,7 +643,7 @@ readiness last line; follow-up `guest-access` #6 items still present (dead funct
 
 #### Automated Verification:
 
-- `sample.test.ts` (in-process `smtp-server` as in `run-send.test.ts`, plus a fake transport): one mail to the session's address only, subject starting „[Próbka] ”, body without „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami”, the demo footer, no `List-Unsubscribe` header; a second sample the same day → `capped reason=contact`, the 6th global → `reason=global`; a certain failure does not consume the slot, an uncertain one does; no edition / absent `editions.db` → `none`; no line contains `@`.
+- `sample.test.ts` (in-process `smtp-server` as in `run-send.test.ts`, plus a fake transport): one mail to the session's address only (resolved from the session token; an ended session → `refused reason=session`, nothing sent), subject starting „[Próbka] ”, body without „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami”, the demo footer, no `List-Unsubscribe` header; a second sample the same day → `capped reason=contact`, the 6th global → `reason=global`; a certain failure does not consume the slot, an uncertain one does; no edition / absent `editions.db` → `none`; no line contains `@`.
 - `role-guard-scan.test.ts`: `sendDemoSampleAction` passes as a demo action; a fixture demo action guarded by `requireOwner` is reported; `removeDemoContactAction` counts as an owner action.
 - `guests-props` / dashboard tests: the owner view lists only contacts with an entry, newest first, and counts new ones over 7 days; the demo variant carries neither the contacts nor the tile (serialisation row extended: a seeded contact `lead@firma.test` absent from demo props).
 - `journal-seam.test.ts`: `demo_sample=failed`, `demo_sample=uncertain`, `demo_admin=remove result=failed` count in `faults=`; `demo_sample=capped`, `=none` do not; `ad-ops-root` tests keep the four words.
@@ -678,9 +700,13 @@ pages and none of the private values, and that every write is refused by the ser
   markers (addresses, `PROMPT-BODY-MARKER`, the seeded cost, `LOG-MARKER`) and contains „W demo tylko podgląd”;
   `/items/<id>/share` lands on `/items/<id>`.
 - Refusals (`demo`): `POST` to `/api/items/<id>/chat`, `/api/items/<id>/share`, `/api/settings/preview` and `GET
-  /api/manual-run` with the demo cookie → 403 `{"error":"forbidden"}`; with the `disabled` attribute removed and the
-  form submitted, „Dodaj źródło”, „Zapisz” of the filters and „Uruchom” of the manual run change nothing (the source
-  list, the filters and the spool are unchanged afterwards; the owner page shows the old values).
+  /api/manual-run` with the demo cookie → 403 `{"error":"forbidden"}`. Server Actions (plan-review F2): a demo page's
+  `readOnly` form binds no action, so removing `disabled` there submits nothing and proves nothing. Instead each case
+  loads the **owner's** page (`/sources`, `/settings`, `/`) in a fresh context with the owner storage state, so the
+  form carries its real bound action, then replaces the context's cookies with the demo cookie only
+  (`context.clearCookies()` + `addCookies`) and submits „Dodaj źródło”, „Zapisz” of the filters and „Uruchom” of the
+  manual run; the action runs under the demo session and `requireOwner` must refuse it: the source list, the filters
+  and the spool are unchanged afterwards (read back as the owner) and the response is the redirect to `/items`.
 - Owner (`chromium`, reuses `owner.json`): „Kontakty demo” lists the demo address with entries ≥1; removal ends it
   (the demo context is sent to `/login` on its next navigation); the tile shows N ≥ 1.
 - Sample (`demo-sample`, last project): `tests/e2e/support/edition-send.ts` runs `build-digest` and `send` through tsx
@@ -759,7 +785,14 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
   message past the per-person limit); accepted, decision 7.
 - The landing block depends on a client fetch; with JavaScript off the visitor sees only the noscript note.
 - After a rollback to `ce38697` the reinstalled wrapper mails a daily advisory `demo-prune` until roll-forward.
-- The E2E global link limit (10) bounds the number of demo logins per run; a future spec must reuse a session.
+- The E2E global link limit (10) bounds the number of demo logins per run; a future spec must reuse a session. The
+  per-process `windowAllows("demo")` (10 per 10 min) counts every passing request of the whole suite on one server
+  (phase 3's anon row, phase 6's four entry requests, the logins): about 7 today — a new demo request in any spec must
+  be counted against both (plan-review F8).
+- Phase 4 is the largest phase (three new components, `readOnly` on thirteen leaves, four builders, the item example
+  chat). If one agent cannot finish it, the only safe split is per page group (e.g. dashboard + sources + items, then
+  settings + guests), each group leaving `demoRedirect` and switching to `requireViewer` only in the commit that
+  redacts it, so decision 8 still holds (plan-review F9).
 - Turning the switch off closes the door only; live demo sessions run to their 7 days (decision 6); the owner ends one
   by removing the contact.
 - One SMTP account carries the digest, alarms, sign-up, tester, share, list and now demo links and samples (≤ 15 mails
@@ -821,7 +854,7 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Automated
 
-- [ ] 1.1 `demo.test.ts`: the file is created only by a writer and `withDemoRead` answers `none` without creating it; `requestLink` caps the 4th request for one contact within 24 h (`capped: "contact"`) and the 11th global one (`capped: "global"`), and allows again after 24 h; a token is stored only as a 64-hex hash; `consumeToken` twice → second `invalid`, expired → `invalid`; consume sets `entries`, `first_entry_at` once and `last_entry_at` each time; a session expires after 7 days; `sampleAllowed` caps the 2nd sample of a contact and the 6th global one within 24 h; `removeContact` ends that contact's session and keeps the global request count; `prune` deletes a contact 366 days after its last entry and keeps one at 364, deletes a never-entered contact after 7 days, keeps request rows younger than 2 days; `read-only.test.ts` row for the demo track (exact length, `DB_TOO_NEW` on a newer file).
+- [ ] 1.1 `demo.test.ts`: the file is created only by a writer and `withDemoRead` answers `none` without creating it; `requestLink` caps the 4th request for one contact within 24 h (`capped: "contact"`) and the 11th global one (`capped: "global"`), and allows again after 24 h; a capped request writes no contact, request or token row; a token is stored only as a 64-hex hash; `consumeToken` twice → second `invalid`, expired → `invalid`; consume sets `entries`, `first_entry_at` once and `last_entry_at` each time; a session expires after 7 days; `sampleAllowed` caps the 2nd sample of a contact and the 6th global one within 24 h; `removeContact` ends that contact's session and keeps the global request count; `prune` deletes a contact 366 days after its last entry and keeps one at 364, deletes a never-entered contact after 7 days, keeps request rows younger than 2 days; `read-only.test.ts` row for the demo track (exact length, `DB_TOO_NEW` on a newer file).
 - [ ] 1.2 `operations.test.ts` / `run-demo.test.ts`: every line is fixed words and counts except `list`; `store=absent` exit 0; `remove` of an unknown address exit 1; usage exit 2; a busy store exit 2 with ` | Name CODE`.
 - [ ] 1.3 `ai-digest-run.test.ts`: the daily run calls `demo prune` after `newsletter prune`; exit 2 of the step → reason `demo-prune`, the stamp still written (advisory); the old image's usage output (`unknown command`) → `demo-prune`, never `demo-prune-exit2`; the advisory sets of the wrapper and `ADVISORY_REASONS` equal; `run-notify-failure.test.ts` sentence present.
 - [ ] 1.4 `run-backup.test.ts`: with `data/demo.db` present the snapshot's file names and `SHA256SUMS` names equal the frozen set (no `demo`), with and without `AI_DIGEST_BACKUP_PEOPLE=1`.
@@ -887,7 +920,7 @@ post-migration command. `deploy/` reaches the server only through `scripts/prod-
 
 #### Automated
 
-- [ ] 5.1 `sample.test.ts` (in-process `smtp-server` as in `run-send.test.ts`, plus a fake transport): one mail to the session's address only, subject starting „[Próbka] ”, body without „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami”, the demo footer, no `List-Unsubscribe` header; a second sample the same day → `capped reason=contact`, the 6th global → `reason=global`; a certain failure does not consume the slot, an uncertain one does; no edition / absent `editions.db` → `none`; no line contains `@`.
+- [ ] 5.1 `sample.test.ts` (in-process `smtp-server` as in `run-send.test.ts`, plus a fake transport): one mail to the session's address only (resolved from the session token; an ended session → `refused reason=session`, nothing sent), subject starting „[Próbka] ”, body without „⚠️ Bez transkryptu” and „⚠️ Źródła z błędami”, the demo footer, no `List-Unsubscribe` header; a second sample the same day → `capped reason=contact`, the 6th global → `reason=global`; a certain failure does not consume the slot, an uncertain one does; no edition / absent `editions.db` → `none`; no line contains `@`.
 - [ ] 5.2 `role-guard-scan.test.ts`: `sendDemoSampleAction` passes as a demo action; a fixture demo action guarded by `requireOwner` is reported; `removeDemoContactAction` counts as an owner action.
 - [ ] 5.3 `guests-props` / dashboard tests: the owner view lists only contacts with an entry, newest first, and counts new ones over 7 days; the demo variant carries neither the contacts nor the tile (serialisation row extended: a seeded contact `lead@firma.test` absent from demo props).
 - [ ] 5.4 `journal-seam.test.ts`: `demo_sample=failed`, `demo_sample=uncertain`, `demo_admin=remove result=failed` count in `faults=`; `demo_sample=capped`, `=none` do not; `ad-ops-root` tests keep the four words.
