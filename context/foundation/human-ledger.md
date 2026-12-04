@@ -8,17 +8,17 @@ updated: 2026-12-04
 | ID | Status | Type | Blocks | Opened | Sessions | Defers | Key | Summary |
 |---|---|---|---|---|---|---|---|---|
 | H-001 | REVERSED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 72b6be296d7a | 2026-11-10-video-verdict-summary: 5.8 [human] Verdict quality on the tuning.md set; prompt kept or edited — decyzja właściciela 2026-11-12: ocena po prawdziw… |
-| H-002 | open | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 79163f677540 | 2026-11-12-blog-post-summaries: 5.10 [human] First Friday digest with „📝 Blogi” observed: placement, subject counts videos only, no duplicate post, fragment … |
+| H-002 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 79163f677540 | 2026-11-12-blog-post-summaries: 5.10 [human] First Friday digest with „📝 Blogi” observed: placement, subject counts videos only, no duplicate post, fragment … |
 | H-003 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 1ccd02ae5748 | 2026-11-12-db-offsite-backup: 5.8 [human] Confirm the Pi target and 7/30 retention, and the deviations: backups inert until rows 5.9-5.14, S-04/S-06 wait for… |
 | H-004 | DEFERRED | HUMAN-ROW | none | 2026-11-25 | 3 | 1 | 457b577ce667 | 2026-11-12-source-health-and-blog-fixes: 5.11 [human] First daily run after the deploy observed: blogs: line ends empty=, per-feed lines end twins=, detail l… |
-| H-005 | open | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | cd9691013a8e | 2026-11-12-source-health-and-blog-fixes: 5.12 [human] First real digest with the „⚠️ Źródła z błędami” section observed; source rule (D1/D2) confirmed agains… |
+| H-005 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | cd9691013a8e | 2026-11-12-source-health-and-blog-fixes: 5.12 [human] First real digest with the „⚠️ Źródła z błędami” section observed; source rule (D1/D2) confirmed agains… |
 | H-006 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | d0d5a16bb08d | 2026-11-13-item-browse-and-page: 5.11 [human] Server timing of /items and one /items/<id> after the deploy, cold and warm, each under 1 s |
 | H-007 | DEFERRED | HUMAN-ROW | none | 2026-11-25 | 3 | 1 | e502ce934edb | 2026-11-13-item-browse-and-page: 6.7 [human] Refresh test-plan.md (items-browse-matches-engine, items-only-after-login) via /10x-test-plan --refresh — 2026-1… |
 | H-008 | DEFERRED | HUMAN-ROW | none | 2026-11-25 | 3 | 1 | 8f1d3b39ee19 | 2026-11-13-owner-login-link: 5.15 [human] Refresh test-stack.md § E2E via /10x-e2e-setup and add a portal-boundary risk via /10x-test-plan --refresh — 2026-1… |
 | H-009 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 92bcf24565ef | 2026-11-13-portal-backup-watch: 4.12 [human] After § 17: pull lines visible in ad-ops runs; disabling the backup timer alarms after setup; timer re-enabled |
 | H-010 | DEFERRED | HUMAN-ROW | none | 2026-11-25 | 3 | 1 | 65779c5751f1 | 2026-11-13-run-and-source-status: 6.6 [human] Refresh test-plan.md (dashboard-matches-engine, portal-boundary) via /10x-test-plan --refresh and test-stack.md… |
 | H-011 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | e0a8439b27c6 | 2026-11-14-manual-run-with-log: 5.6 [human] After deploy and § 18 enablement: one live manual fetch and one build; state and log appear; ssh ad-ops runs show… |
-| H-012 | open | HUMAN-ROW | none | 2026-11-25 | 3 | 0 | 55676dde7b59 | 2026-11-14-manual-run-with-log: 5.7 [human] On the server: a manual request during or just before a scheduled run is refused with the reason shown; the sched… |
+| H-012 | DROPPED | HUMAN-ROW | none | 2026-11-25 | 3 | 0 | 55676dde7b59 | 2026-11-14-manual-run-with-log: 5.7 [human] On the server: a manual request during or just before a scheduled run is refused with the reason shown; the sched… |
 | H-013 | DEFERRED | HUMAN-ROW | none | 2026-11-25 | 3 | 1 | 1ea520248e69 | 2026-11-14-manual-run-with-log: 5.9 [human] Refresh test-plan.md (manual-run-never-parallel, manual-run-state-visible, manual-run-only-after-login) via /10x-… |
 | H-014 | CONFIRMED | HUMAN-ROW | none | 2026-11-25 | 3 | 0 | 765516bb79ea | 2026-11-15-item-chat: 3.10 [human] Measure portal memory during a live turn and set the smallest passing --memory in both flag sets |
 | H-015 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | f4132b67115c | 2026-11-15-portal-audit-fixes: 5.8 [human] First Deploy after merge: portal job green, wait verifies; after reinstall ad-ops runs shows new tails and lines |
@@ -28,14 +28,14 @@ updated: 2026-12-04
 | H-019 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | f84f14488751 | 2026-11-17-filters-prompts-model: 6.6 [human] After the reinstall: one save, journal settings_save=ok, next summarise header prompt=data, backup meta setting… |
 | H-020 | CONFIRMED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | ebc7a01729a5 | 2026-11-17-usage-metering: 6.5 [human] After a week of metered data the owner accepts or retunes the start pool values 200 000 / 1 000 000 and the DESIGN-GAP… |
 | H-021 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | cf47c0be4b82 | 2026-11-17-usage-metering: 6.6 [human] Reinstall deploy/ (rsync + install-ops.sh, § 15) and copy ai-digest-pull.sh to the Pi (§ 17) in one sitting; next back… |
-| H-022 | open | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 6be480186792 | 2026-11-18-digest-recipients-test-mail: 4.10 [human] First Friday send after a list is stored: ssh ad-ops runs shows the friday send step exit 0 with no reci… |
+| H-022 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 6be480186792 | 2026-11-18-digest-recipients-test-mail: 4.10 [human] First Friday send after a list is stored: ssh ad-ops runs shows the friday send step exit 0 with no reci… |
 | H-023 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | a0eb30a4be48 | 2026-11-18-digest-recipients-test-mail: 4.11 [human] One live test mail from production /settings reaches every stored address; ssh ad-ops runs shows portal:… |
 | H-024 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | a4076182f7af | 2026-11-18-silent-fallback-alarms: 4.12 [human] First daily run after the reinstall: ssh ad-ops runs shows run: mode=daily pull_ok=<N>h and alert=no when the… |
-| H-025 | open | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | a0ff26d23ec5 | 2026-11-23-engine-store-faults: 3.10 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15); after Friday 2026-11-27 ssh… |
+| H-025 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | a0ff26d23ec5 | 2026-11-23-engine-store-faults: 3.10 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15); after Friday 2026-11-27 ssh… |
 | H-026 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 6e9fa2c49c86 | 2026-11-23-portal-client-errors: 6.6 [human] After the reinstall: a production client report shows as portal: client_error in ssh ad-ops runs |
 | H-027 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | e47823b1a193 | 2026-11-23-portal-error-alarms: 5.14 [human] Post-ship: first portal: start build=<12 hex> matching app_tag and first tag=/build= on an error line, with ISO … |
 | H-028 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | a9c48f7517cc | 2026-11-23-portal-error-alarms: 5.15 [human] Post-ship: first real client_error kind=window_error line and first run: mode=daily portal_errors= line |
-| H-029 | open | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | e8639dc078c4 | 2026-11-23-wrapper-alarm-gaps: 5.6 [human] Post-ship: first daily after the reinstall shows run: mode=daily backup_ok=<N>h (N < 30) and alert=no; Friday 2026… |
+| H-029 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | e8639dc078c4 | 2026-11-23-wrapper-alarm-gaps: 5.6 [human] Post-ship: first daily after the reinstall shows run: mode=daily backup_ok=<N>h (N < 30) and alert=no; Friday 2026… |
 | H-030 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 861f5fef37ef | 2026-11-24-daily-guardian: 5.9 [human] Post-ship: reinstall deploy/ after the verified deploy, outside Friday 05:00–09:15 Warsaw |
 | H-031 | VERIFIED | HUMAN-ROW | none | 2026-11-25 | 2 | 0 | 6b49d9aa2440 | 2026-11-24-daily-guardian: 5.10 [human] Post-ship: first daily and non-Friday check lines seen in ssh ad-ops runs; ssh ad-ops status check_timer=enabled |
 | H-032 | CONFIRMED | HUMAN-ROW | none | 2026-11-25 | 1 | 0 | 4a66740b2929 | 2026-11-25-portal-error-counting: 1.7 [human] Owner accepts the caller rule owner = session cookie present (forged cookie counted as owner) |
@@ -57,7 +57,7 @@ updated: 2026-12-04
 | H-048 | SKILL | PROPOSAL | none | 2026-11-25 | 1 | 0 | 583326df442c | runs/2026-11-24-audit-fixes-3/orchestration-notes.md: - Skill change: the observability-audit prompt reads "run-log.md § RUN COMPLETE table", which does not … |
 | H-049 | SKILL | PROPOSAL | none | 2026-11-25 | 1 | 0 | deebc94ec945 | runs/2026-11-24-audit-fixes-3/orchestration-notes.md: - Skill change: tdd footer should grep §4 for phase N+1 before committing the handoff (p3 stale §4). |
 | H-050 | SKILL | PROPOSAL | none | 2026-11-25 | 1 | 0 | 75c953d2bab4 | runs/2026-11-24-audit-fixes-3/orchestration-notes.md: - Skill change: preflight.sh accepts any IMPL_DRIVER value except checking goal-implement's skill; a ty… |
-| H-051 | open | HUMAN-ROW | none | 2026-11-26 | 3 | 0 | 4f4e222ea490 | 2026-11-26-verdict-skim-narrowing: 2.8 [human] After the deploy: on /settings both prompts show the default (image) version active (no stored version … |
+| H-051 | VERIFIED | HUMAN-ROW | none | 2026-11-26 | 3 | 0 | 4f4e222ea490 | 2026-11-26-verdict-skim-narrowing: 2.8 [human] After the deploy: on /settings both prompts show the default (image) version active (no stored version … |
 | H-052 | CONFIRMED | HUMAN-ROW | none | 2026-11-26 | 1 | 0 | 6375614b7258 | 2026-11-26-verdict-skim-narrowing: 2.9 [human] Owner accepts the `skip` examples and the tie-break (research decision 2: model/benchmark impressions, … |
 | H-053 | CONFIRMED | HUMAN-ROW | none | 2026-11-26 | 1 | 0 | 67805929161a | 2026-11-26-verdict-skim-narrowing: 2.10 [human] PRD wording: the PRD § Business Logic sentence „„skim”, gdy przydatna jest jedna sekcja” (and `ai-dige… |
 | H-054 | CONFIRMED | DECISION | none | 2026-11-26 | 1 | 0 | 15d6dcf468fd | 2026-11-26-verdict-skim-narrowing: asking for the current week to be regraded. `[human-review]` |
@@ -185,7 +185,7 @@ updated: 2026-12-04
 | H-176 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 8ac8f0dee1c0 | 2026-11-29-two-weekly-editions: 18. **Docs wording:** the Tuesday-slot reason in README § 7 says the fetch runs at 05:00 so the slot sits after it (an inference, marked `[human-revie… |
 | H-177 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 16c1237ef4a2 | 2026-11-29-two-weekly-editions: - Risk carried: chat pauses Tuesday mornings while the timer is off (plan Known risk F4); alarm-mail copy says „wydanie” (decision 10 `[human-review]`… |
 | H-178 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 1286fb2215e8 | 2026-11-29-two-weekly-editions: and 09:05–09:30 (plan Known risk F4), and alarm-mail copy says „wydanie” (decision 10, `[human-review]`). A `friday` |
-| H-179 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 3781a00b9053 | 2026-11-29-two-weekly-editions: 4.11 [human] Owner enables the Tuesday timer after the ship's reinstall: `systemctl enable --now ai-digest-tuesday.timer` (runbook § 15), then `ssh ad… |
+| H-179 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 3781a00b9053 | 2026-11-29-two-weekly-editions: 4.11 [human] Owner enables the Tuesday timer after the ship's reinstall: `systemctl enable --now ai-digest-tuesday.timer` (runbook § 15), then `ssh ad… |
 | H-180 | open | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 1dda74a561a0 | 2026-11-29-two-weekly-editions: 4.15 [human] First real Tuesday edition after enabling: the mail arrives with the Tuesday subject and only the items since Friday's edition, the 09:15… |
 | H-181 | CONFIRMED | HUMAN-ROW | none | 2026-11-29 | 1 | 0 | 4e4a30c632b4 | 2026-11-29-newsletter-signup: 6.4 [human] Owner confirms the owner view on `/settings` section 07 „Subskrybenci” rather than `/guests` (decision `[human-review]` 4) |
 | H-182 | CONFIRMED | DECISION | none | 2026-11-29 | 1 | 0 | 30142dcb5796 | 2026-11-29-newsletter-signup: preferring the people view `/guests`. `[human-review]` |
@@ -254,9 +254,9 @@ updated: 2026-12-04
 | H-245 | ANSWERED | DECISION | none | 2026-11-29 | 2 | 0 | c8a66c3147b0 | 2026-11-27-digest-always-one-pick: - **PRD FR-009 departure** `[human-review]`: the owner's rule (change.md, contract line 4) decides over „pogrupowane |
 | H-246 | ANSWERED | DECISION | none | 2026-11-29 | 2 | 0 | 7eddfef1c8d7 | 2026-11-27-digest-always-one-pick: verdict group departs from FR-009's literal grouping → `[human-review]` decision and `[human]` row 2.10 present; |
 | H-247 | ANSWERED | FOLLOW-UP | none | 2026-11-29 | 2 | 0 | 9833802eea54 | 2026-11-26-verdict-skim-narrowing: 6. [human] PRD § Business Logic sentence „„skim”, gdy przydatna jest jedna sekcja” (and `ai-digest-2-PLAN.md` § 4) to say „one section applicable this… |
-| H-248 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | a512c819d240 | runs/2026-11-28-m3/orchestration-notes.md: - S-02 p1: tdd agent's RED was a thrown stub ('not implemented'), not an assertion; accepted because three behaviour breaks went red. Skill change: th… |
-| H-249 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | f46f899d99d5 | runs/2026-11-28-m3/orchestration-notes.md: - S-07 p3: agent reported handoff §4 = phase 4 but the file still said phase 3; orchestrator's §4 grep caught it, fixed by a one-line docs commit. Ski… |
-| H-250 | open | PROPOSAL | none | 2026-11-29 | 1 | 0 | 21b66ea0e9d3 | runs/2026-11-28-m3/orchestration-notes.md: - S-07 visual: 1280 landing frames show the left edge cut (capture offset in the 1512 viewport), evidence of no overflow is the recorded scrollWidth.… |
+| H-248 | SKILL | PROPOSAL | none | 2026-11-29 | 1 | 0 | a512c819d240 | runs/2026-11-28-m3/orchestration-notes.md: - S-02 p1: tdd agent's RED was a thrown stub ('not implemented'), not an assertion; accepted because three behaviour breaks went red. Skill change: th… |
+| H-249 | SKILL | PROPOSAL | none | 2026-11-29 | 1 | 0 | f46f899d99d5 | runs/2026-11-28-m3/orchestration-notes.md: - S-07 p3: agent reported handoff §4 = phase 4 but the file still said phase 3; orchestrator's §4 grep caught it, fixed by a one-line docs commit. Ski… |
+| H-250 | SKILL | PROPOSAL | none | 2026-11-29 | 1 | 0 | 21b66ea0e9d3 | runs/2026-11-28-m3/orchestration-notes.md: - S-07 visual: 1280 landing frames show the left edge cut (capture offset in the 1512 viewport), evidence of no overflow is the recorded scrollWidth.… |
 | H-251 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | 7034276c4c6f | 2026-11-30-tester-request-form: 4.4 [human] Owner accepts DESIGN-GAP 1 and 2 copy in `src/lib/tester-request.ts`: field and note labels, consent sentence, submi… |
 | H-252 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | e0e3bd8d9824 | 2026-11-30-tester-request-form: 4.5 [human] Owner accepts DESIGN-GAP 3: the mail subject „AI Digest — zgłoszenie do testów” and body in `src/core/mail/tester-ma… |
 | H-253 | CONFIRMED | HUMAN-ROW | none | 2026-12-01 | 1 | 0 | b8a851cbeb2e | 2026-11-30-tester-request-form: 4.6 [human] Owner confirms the cap of 5 accepted tester requests per 60 minutes per process (decision `[human-review]` 2) |
@@ -305,7 +305,7 @@ updated: 2026-12-04
 | H-296 | VERIFIED | DECISION | none | 2026-12-01 | 1 | 0 | 7c088b372d31 | 2026-11-29-newsletter-signup: 6.6 [human] Owner confirms the raw unsubscribe token stored per subscriber (no server secret; S-08 puts it into every mail) and th… |
 | H-297 | VERIFIED | DECISION | none | 2026-12-01 | 1 | 0 | a5f13e1b12e7 | 2026-11-29-newsletter-signup: 6.14 [human] Owner confirms the subscriber removal closes the dialog with no success toast (counts revalidate, focus to the headin… |
 | H-298 | VERIFIED | AUDIT | none | 2026-12-01 | 1 | 0 | ad3d8aff9eb1 | audits/observability/2026-11-29_plan-usage-meter-guest-access-action-messages-item-chat-below-two-weekly-editions-newsletter-signup.md: / OB-345 / `src/core/new… |
-| H-299 | open | PROPOSAL | none | 2026-12-01 | 1 | 0 | b0add471ef8d | runs/2026-11-30-s09/orchestration-notes.md: - Skill change: references/agent-contract.md rule 2a backticks `scripts/open-items.sh` (repo-relative) — FAILs valid… |
+| H-299 | SKILL | PROPOSAL | none | 2026-12-01 | 1 | 0 | b0add471ef8d | runs/2026-11-30-s09/orchestration-notes.md: - Skill change: references/agent-contract.md rule 2a backticks `scripts/open-items.sh` (repo-relative) — FAILs valid… |
 | H-300 | CONFIRMED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | 6827c91e3328 | archive/2026-12-01-audit-s09-fixes/plan.md: 1.9 [human] tester failed/uncertain + unsubscribe busy in `door_failed=` at threshold 1 |
 | H-301 | REVERSED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | aefc4e89365f | archive/2026-12-01-audit-s09-fixes/plan.md: 1.10 [human] `origin_mismatch=` at threshold 1 → after honeypot, threshold 3 |
 | H-302 | VERIFIED | HUMAN-ROW | none | 2026-12-02 | 1 | 0 | e43d16cdeb9c | archive/2026-12-01-audit-s09-fixes/plan.md: 1.11 [human] first real 14-field daily line |
@@ -329,7 +329,7 @@ updated: 2026-12-04
 | H-320 | REVERSED | DECISION | none | 2026-12-02 | 1 | 0 | ef3b189587fe | archive/2026-12-01-audit-s09-fixes/plan.md: 1.10 [human] Owner accepts the fourteenth daily field `origin_mismatch=` at threshold 1, counting only `cause=mismatch` (decision `[human-review]` 2) … |
 | H-321 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | d4db3e03afa9 | archive/2026-12-01-audit-s09-fixes/reviews/plan-review.md: - **Owner decisions**: H-254 (alarm side = `faults=`) is overridden toward threshold 1 under `[human-review]` decision 1 with `[human]` row 1.9 ✓; |
 | H-322 | VERIFIED | PROPOSAL | none | 2026-12-02 | 1 | 0 | 0bfe8198be92 | runs/2026-12-01-audit-s09-fixes/orchestration-notes.md: - p1 gate: `pnpm lint` scans gitignored `playwright-report/` left by a failed local Playwright run (eslint flat config does not ignore it) → 133 err… |
-| H-323 | open | PROPOSAL | none | 2026-12-02 | 1 | 0 | 4635bd4fe2a0 | runs/2026-12-01-audit-s09-fixes/orchestration-notes.md: - Gate false alarm: grep for open `[reviewer]` rows matched a `[human]` row whose text says "retagged from [reviewer]". Skill change: anchor the ship … |
+| H-323 | SKILL | PROPOSAL | none | 2026-12-02 | 1 | 0 | 4635bd4fe2a0 | runs/2026-12-01-audit-s09-fixes/orchestration-notes.md: - Gate false alarm: grep for open `[reviewer]` rows matched a `[human]` row whose text says "retagged from [reviewer]". Skill change: anchor the ship … |
 | H-324 | VERIFIED | PROPOSAL | none | 2026-12-02 | 1 | 0 | ab48f6212bee | runs/2026-12-01-audit-s09-fixes/orchestration-notes.md: - Profile change: none needed for the playwright-report trap (fixed in eslint.config.mjs by p4). |
 | H-325 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | runlog-xspawn | runs/2026-12-01-audit-s09-fixes/run-log.md: pnpm override `cross-spawn ^7.1.2` (GHSA-ghv9-86vm-4v8m via Agent SDK) |
 | H-326 | CONFIRMED | DECISION | none | 2026-12-02 | 1 | 0 | runlog-monthu | runs/2026-12-01-audit-s09-fixes/run-log.md: restored legacy week sent Mon–Thu alarms `edition-orphaned` (ORPHAN_WEEKDAYS) |
@@ -346,6 +346,8 @@ updated: 2026-12-04
 | H-337 | VERIFIED | HUMAN-ROW | none | 2026-12-04 | 1 | 0 | b7ba84cdf1ad | 2026-12-03-newsletter-delivery-audit-fixes: 3.9 [human] reinstall after the deploy |
 | H-338 | VERIFIED | HUMAN-ROW | none | 2026-12-04 | 1 | 0 | 73eb33b76013 | 2026-12-03-newsletter-delivery-audit-fixes: 3.10 [human] first Friday list lines after the reinstall |
 | H-339 | CONFIRMED | DECISION | none | 2026-12-04 | 1 | 0 | audit-160 | audit PR #160 (OB-426 medium + 6 low): merge, findings to the next batched fix |
+| H-340 | CONFIRMED | DECISION | S-03 | 2026-12-04 | 1 | 0 | roadmap-oq2 | roadmap Open Question 2 / PRD v4 OQ2: guest fuse 40 % of the 5 h window, 30 % of the 7-day window (portal-settable start values) |
+| H-341 | CONFIRMED | DECISION | S-10 | 2026-12-04 | 1 | 0 | demo-account | demo account D1–D16 → PRD v4 US-04, FR-030–FR-033, OQ6; roadmap S-10 `demo-account` |
 
 <!-- Status: open | CONFIRMED | REVERSED | VERIFIED | ANSWERED | LESSON | PROFILE | SKILL | DEFERRED | DROPPED
      | resolved — gone at source. Type: HUMAN-ROW | QUESTION | DECISION | DESIGN-GAP | PARKED | AUDIT | FOLLOW-UP
@@ -889,3 +891,34 @@ updated: 2026-12-04
 ### H-221, H-330 — people backup
 - Evidence: `ssh ad-ops status` 2026-12-04 15:41 CET `backup_people=disabled`; the enable file is not on the server yet
 - Outcome: open — maintainer task, unchanged command: `install -m 600 -o root -g root /dev/null /opt/ai-digest/backup-people`
+
+## Session 2026-12-04 (pipeline: ledger cleanup, S-03 blockers, Tuesday, demo)
+
+### H-025, H-029 — done with evidence
+- Evidence: `ssh ad-ops runs` daily 2026-12-02…04 `backup_ok=1h`, `alert=no`; Friday 2026-12-04T05:00:06Z `step=send exit=0`, `alert=no` without `recipients-*`
+- Outcome: VERIFIED — engine-store-faults 3.10, wrapper-alarm-gaps 5.6 ticked
+
+### H-002, H-005, H-022, H-051 — W49 mail (owner observation)
+- Answer: „📝 Blogi” OK, „⚠️ Źródła z błędami” OK, every recipient received W49, „Przejrzeć/Pomiń” accurate
+- Outcome: VERIFIED — blog-post-summaries 5.10, source-health-and-blog-fixes 5.12, digest-recipients-test-mail 4.10, verdict-skim-narrowing 2.8 ticked
+
+### H-179 — Tuesday edition
+- Answer: enable after the reinstall of the 2026-12-06 fix run (OB-426 in), so the first Tuesday is 2026-12-08 (recommended option)
+- Outcome: CONFIRMED — the owner runs `systemctl enable --now ai-digest-tuesday.timer` after that run reports the reinstall; row 4.11 stays open until then
+
+### H-340 — guest fuse thresholds (S-03)
+- Answer: 40 % of the 5 h window, 30 % of the 7-day window (cautious options), portal-settable
+- Outcome: CONFIRMED — roadmap OQ2 and PRD v4 OQ2 marked resolved; S-03 has no open blocker besides the week of readings
+
+### H-341 — demo account
+- Answers: prospects of the service; self-service mail link with consent; real data read-only, no addresses, amounts or prompt text; admin pages with sample rows; blocked controls visible-disabled; sample = latest edition to the confirmed address; session 7 days; limits 10 links / 5 samples per day globally (3 / 1 per person); leads listed in the portal, 12 months; dashboard tile; consent text proposed by the plan; PRD v4 delta
+- Outcome: CONFIRMED — PRD v4 US-04, FR-030–FR-033, OQ6; roadmap S-10 `demo-account` after S-03
+
+### H-012 — manual run during a scheduled run
+- Answer: drop (covered by tests; a 05:00 manual test is not worth it)
+- Outcome: DROPPED — manual-run-with-log 5.7 ticked as dropped
+
+### H-248, H-249, H-250, H-299, H-323 — skill proposals
+- Answer: forward to the skill author, no project edit of the skill
+- Outcome: SKILL — collected in the gitignored note `context/runs/skill-proposals-2026-12-04.md`
+

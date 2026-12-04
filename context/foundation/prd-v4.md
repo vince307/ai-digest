@@ -69,6 +69,13 @@ Wcześniej: rozmawiać mógł tylko właściciel, okno rozmowy było w bocznej k
 
 Wcześniej: pole newslettera było wyłączone z dopiskiem „wkrótce”.
 
+### US-04: Potencjalny klient ogląda AI Digest od środka
+- **Given** odwiedzający jest na stronie startowej bez logowania i chce ocenić usługę
+- **When** wybiera „Wypróbuj demo”, podaje adres, zaznacza zgodę na kontakt i loguje się linkiem z maila
+- **Then** widzi prawdziwy pulpit, materiały, źródła i ustawienia tylko do odczytu (funkcje niedostępne są widoczne z dopiskiem „W demo tylko podgląd”) i może jednym przyciskiem dostać ostatnie wydanie na swój potwierdzony adres
+
+Wcześniej: do środka portalu wchodził tylko właściciel i zaproszony gość; nie było samodzielnego wejścia.
+
 ## Scope of Change
 
 ### Wygoda portalu
@@ -102,6 +109,14 @@ Wcześniej: pole newslettera było wyłączone z dopiskiem „wkrótce”.
   > Socrates: Rozważony kontrargument: „za małe na M-3”. Rozstrzygnięcie: robione od razu jako osobna drobna poprawka przed M-3.
 - FR-028: [new] Właściciel widzi liczbę potwierdzonych i oczekujących subskrybentów i usuwa konkretny adres, wpisując go (na prośbę osoby); portal nie pokazuje listy adresów. Priority: must-have
   > Socrates: Rozważony kontrargument: „pokazywanie adresów w portalu”. Rozstrzygnięcie: zmienione — liczby i usunięcie po wpisanym adresie; żadnej listy adresów na ekranie.
+
+### Konto demo (dodane 2026-12-04, decyzje właściciela D1–D16)
+- FR-030: [new] Odwiedzający może sam wejść do demo: podaje adres, zaznacza zgodę na kontakt i loguje się linkiem z maila; sesja demo trwa 7 dni, potem potrzebny jest nowy link; wejścia mają limit na osobę (3 linki na dobę) i globalny (10 linków na dobę), po którym odwiedzający widzi „Demo chwilowo pełne, spróbuj jutro”. Priority: must-have
+  > Socrates: Rozważony kontrargument: „wspólny przycisk bez maila jest bez tarcia”. Rozstrzygnięcie: link na adres daje jedną osobę na wejście, kontakt dla właściciela i ten sam mechanizm co logowanie gościa.
+- FR-031: [new] Demo widzi prawdziwe materiały, źródła, filtry, model, przebiegi, „Źródła z problemem” i procent wykorzystania planu tylko do odczytu; nie widzi adresów (odbiorców digestu, gości, subskrybentów), kwot kosztów ani treści promptów (zamiast niej opis i dopisek „dostępne we własnej instancji”); strony administracyjne pokazują przykładowe wiersze oznaczone „przykład”; czat, zapis ustawień, dodawanie źródeł, ręczny przebieg i podsumowanie są widoczne, ale nieaktywne z dopiskiem „W demo tylko podgląd”, a każda taka akcja jest odrzucana także po stronie serwera. Priority: must-have
+  > Socrates: Rozważony kontrargument: „pełne prompty to pełna przejrzystość”. Rozstrzygnięcie: prompt to receptura usługi; widać, co robi, nie jak jest napisany.
+- FR-032: [new] Osoba w demo może jednym przyciskiem dostać ostatnie wysłane wydanie (w wersji dla subskrybentów) wyłącznie na adres potwierdzony linkiem; 1 próbka na osobę na dobę i 5 na dobę globalnie. Priority: must-have
+- FR-033: [new] Właściciel widzi listę kontaktów demo (adres, data pierwszego wejścia, liczba wejść) i usuwa kontakt; kontakty są przechowywane 12 miesięcy na podstawie zgody; „Przegląd” pokazuje „Demo: N nowych w 7 dni”. Priority: must-have
 
 ### Zachowane
 - FR-014: [preserved] Digest (teraz każde wydanie) jest budowany i wysyłany z harmonogramu bez portalu. Priority: must-have
@@ -148,6 +163,8 @@ Dane wejściowe widoczne dla właściciela i gościa: limit dzienny i tygodniowy
 
 Co widzi gość: niedozwolona tura kończy się widocznym powodem i czasem wznowienia; gość widzi swój licznik (dzienny, tygodniowy, czas wznowienia), nigdy użycia właściciela ani planu.
 
+Konto demo (FR-030–FR-033): demo nigdy niczego nie zmienia; jedyna akcja demo to wysłanie próbki na własny, potwierdzony adres w granicach limitów, a każda inna akcja jest odrzucana na serwerze niezależnie od tego, co pokazuje ekran.
+
 Zmieniona istniejąca reguła (FR-020): „od poprzedniego digestu” staje się „od poprzedniego wydania”: każde wydanie (wtorek, piątek) zawiera pozycje zebrane od poprzedniego wydania, a każda pozycja trafia do dokładnie jednego wydania.
 
 ## Access Control Changes
@@ -157,19 +174,22 @@ Zmieniona istniejąca reguła (FR-020): „od poprzedniego digestu” staje się
 - Gość ma dostęp do listy i strony materiału, własnych wątków rozmowy i podsumowania (kopiowanie albo wysyłka na własny adres); źródła, ustawienia, ręczny przebieg, adresy digestu i pulpit przebiegów zostają tylko dla właściciela (FR-022).
 - Gość widzi tylko własne wątki; nie widzi wątków właściciela ani innych gości.
 - Subskrybenci nie mają konta; strona startowa dostaje publiczne formularze bez logowania: zapis na digest (z potwierdzeniem mailem) i „chcę testować” (FR-025, FR-026).
-- Bez samodzielnej rejestracji: nikt nie dostaje konta bez zaproszenia właściciela.
+- Bez samodzielnej rejestracji gościa: konta gościa nie dostaje nikt bez zaproszenia właściciela.
+- Dochodzi rola **demo** (2026-12-04): samodzielne wejście ze strony startowej linkiem na podany adres ze zgodą na kontakt (FR-030); odczyt pulpitu, materiałów, źródeł i ustawień bez danych prywatnych (FR-031); jedyna akcja to próbka wydania na własny adres (FR-032). Demo nie ma czatu ani żadnego zapisu.
 
 ## Non-Goals
 
 - Płatności i rozliczenia — bez płatnych kont, abonamentów ani faktur; to test hobbystyczny (właściciel 2026-11-28).
 - Goście zmieniający źródła lub ustawienia — jeden zestaw źródeł, promptów i modelu dla wszystkich; gość nigdy nie doda źródła ani nie zmieni promptu czy modelu.
 - Osobna usługa wysyłkowa — lista idzie skrzynką właściciela z sufitem; usługa dopiero, gdy lista urośnie.
-- Samodzielna rejestracja gości — nikt nie dostaje konta bez zaproszenia właściciela; „chcę testować” to tylko mail do właściciela.
+- Samodzielna rejestracja gości — nikt nie dostaje konta gościa bez zaproszenia właściciela; „chcę testować” to tylko mail do właściciela. Samodzielne jest tylko wejście do demo (tylko odczyt, FR-030).
+- Usługa dla wielu klientów (własne instancje, płatności) — demo pokazuje produkt potencjalnym klientom; sprzedaż usługi to osobna wersja PRD (v5).
 
 ## Open Questions
 
 1. **Inne odłożone elementy M-2** (archiwum digestów FR-004, aplikacja mobilna i analityka, krótszy format „Pomiń”, wybór częstotliwości przez subskrybenta) zostały zaproponowane jako poza zakresem i nie wybrane: wchodzą do M-3, zostają odłożone czy wypadają? — Owner: właściciel. Block: no.
-2. **Próg bezpiecznika planu i rezerwa** (np. wstrzymanie gości przy 60% okna 5 h albo 70% okna 7 dni) ustalane po tygodniu pomiaru. — Owner: właściciel. Block: no (FR-024 startuje z ostrożnymi limitami).
+2. ~~**Próg bezpiecznika planu i rezerwa**~~ — rozstrzygnięte 2026-12-04: goście wstrzymani przy 40 % okna 5 h i 30 % okna 7 dni (wartości startowe, ustawiane w portalu).
 3. **Tożsamość wydania** (np. `2026-W49a/b` albo data), temat maila dla każdego wydania i co zawiera wtorkowe wydanie po weekendzie — ustalane przy planowaniu. — Owner: właściciel + plan. Block: no.
 4. **Sufit listy subskrybentów** (proponowane 50) i przerwa między mailami do listy. — Owner: właściciel. Block: no.
 5. **Warunki subskrypcji dla rozmowy gości** nie zostały sprawdzone; stanowisko właściciela: hobbystyczne testy na osobistej subskrypcji, nie biznes (2026-11-28). — Owner: właściciel. Block: no.
+6. **Tekst zgody na kontakt i informacji o przetwarzaniu danych w demo** (administrator ARIOM, cel, 12 miesięcy, prawo do usunięcia) — plan proponuje, właściciel akceptuje przed pierwszym prawdziwym wejściem. — Owner: właściciel. Block: no (pierwsze wejście na produkcji czeka na akceptację).

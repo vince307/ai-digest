@@ -709,7 +709,7 @@ From the plan review (`reviews/plan-review.md`):
 - [x] 4.7 [reviewer] Seam sweep: wrapper header, ad-ops-root, runbook §§ 7, 15, 16 and AGENTS.md match the code; no address, host name or IP — impl-review 2026-11-18
 - [x] 4.8 [reviewer] (CI at ship) ci-local ops-check log shows the shellcheck section with no finding and ends ALL PASSED — CI ci-local@5a5ae54 (reused for 89b3b8e): ops-check `::: shellcheck (21 files)`, ends `ALL PASSED`
 - [x] 4.9 [human] After the verified deploy, reinstall deploy/ per runbook § 15 — 2026-11-18 orchestrator after verify 0 on 89b3b8e: install-ops changed ad-ops-root + ai-digest-run; pull script unchanged
-- [ ] 4.10 [human] First Friday send after a list is stored: ssh ad-ops runs shows the friday send step exit 0 with no recipients reason; the server journal shows send: recipients=data count=<n> and sent; every address received the digest
+- [x] 4.10 [human] First Friday send after a list is stored: ssh ad-ops runs shows the friday send step exit 0 with no recipients reason; the server journal shows send: recipients=data count=<n> and sent; every address received the digest — zweryfikowane 2026-12-04: piątek 04.12 `step=send exit=0`, `alert=no` bez powodów `recipients-*`; właściciel potwierdził, że wszyscy adresaci dostali W49
 - [x] 4.11 [human] One live test mail from production /settings reaches every stored address; ssh ad-ops runs shows portal: test_mail=sent recipients=<n> — zweryfikowane 2026-11-26: test_mail=sent recipients=1, właściciel potwierdził doręczenie (H-023)
 
 ### Phase 5: E2E — recipients and the test mail in the browser
