@@ -13,6 +13,7 @@ import {
   landingRewrite,
   newsletterOpen,
   testerRequestOpen,
+  demoRequestOpen,
   newsletterPage,
 } from "./core/portal/gate";
 
@@ -106,6 +107,8 @@ function decide(request: NextRequest) {
   if (newsletterOpen(pathname, request.method)) return pass(request);
   // The tester request: exactly `POST /api/tester-request` (`testerRequestOpen`); the route validates, caps and answers fixed words.
   if (testerRequestOpen(pathname, request.method)) return pass(request);
+  // The demo door: exactly `GET|HEAD|POST /api/demo/request` (`demoRequestOpen`); the route answers open/closed, validates, caps and answers fixed words.
+  if (demoRequestOpen(pathname, request.method)) return pass(request);
 
   if (pathname === "/api" || pathname.startsWith("/api/")) return new NextResponse(null, { status: 401 });
   const next = safeNextPath(`${pathname}${search}`);

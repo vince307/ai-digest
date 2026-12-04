@@ -599,7 +599,7 @@ describe("reason-aware failure mail (OB-221, OB-215)", () => {
       expect(t).toContain(O);
       expect(t).toContain("`reason=origin cause=mismatch`");
       expect(t).toContain("co najmniej 3");
-      expect(t).toContain("formularz newslettera lub testera odrzucił w ciągu doby");
+      expect(t).toContain("formularz zapisu, prośby testera lub demo odrzucił w ciągu doby");
       expect(t).not.toContain("potwierdzenie lub wypis z linku w mailu");
       expect(t).not.toContain(D);
     });

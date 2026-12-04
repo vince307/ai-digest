@@ -23,6 +23,7 @@ const ALLOWED = new Set([
   "@/lib/client-error",
   "@/lib/newsletter-signup",
   "@/lib/tester-request",
+  "@/lib/demo-request",
 ]);
 
 function landingFiles(dir: string): string[] {

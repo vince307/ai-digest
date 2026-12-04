@@ -9,6 +9,7 @@ import { planDbPath, planMigrationsDir } from "../db/plan";
 import { guestsDbPath, guestsMigrationsDir } from "../db/guests";
 import { newsletterDbPath, newsletterMigrationsDir } from "../db/newsletter";
 import { editionsDbPath, editionsMigrationsDir } from "../db/editions";
+import { demoDbPath, demoMigrationsDir } from "../db/demo";
 import { shareDbPath, shareMigrationsDir } from "../db/share";
 import { usageDbPath, usageMigrationsDir } from "../db/usage";
 import { runsDbPath, runsMigrationsDir } from "../db/runs";
@@ -16,7 +17,7 @@ import { engineDbPath } from "../paths";
 import { chatMode } from "../chat/guards";
 import { engineRoot } from "../status/engine-root";
 import { createTransport, type MailTransport, type TransportConfig } from "../mail/smtp";
-import { readPortalConfig, readSessionConfig } from "./config";
+import { demoEnabled, readPortalConfig, readSessionConfig } from "./config";
 
 type Env = Record<string, string | undefined>;
 
@@ -47,6 +48,7 @@ export interface ReadinessDeps {
   probeNewsletterDb?: (root: string) => { version: number; target: number };
   /** Probes `<root>/data/editions.db` (present) read-only; throws on any failure. */
   probeEditionsDb?: (root: string) => { version: number; target: number };
+  probeDemoDb?: (root: string) => { version: number; target: number };
   /** The consecutive usage write faults of this process (default: the breaker of `usage/write-faults.ts`). */
   usageWriteFaults?: () => number;
   /** The resolved Claude CLI for the `chat=` line (null: missing); defaults to the real resolution. */
@@ -118,7 +120,7 @@ function engineLines(env: Env, deps: ReadinessDeps): string[] {
 }
 
 /**
- * The informational `chat_db=`, `share_db=`, `usage_db=`, `settings_db=`, `plan_db=`, `guests_db=`, `newsletter_db=` and `editions_db=` lines (`usage_db=write_fault` while the breaker counts 3 or more consecutive write faults; versions print the shipped track length): `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
+ * The informational `chat_db=`, `share_db=`, `usage_db=`, `settings_db=`, `plan_db=`, `guests_db=`, `newsletter_db=`, `editions_db=` and `demo_db=` lines (`usage_db=write_fault` while the breaker counts 3 or more consecutive write faults; versions print the shipped track length): `absent` (no file: the store is created lazily), `ok version=<v>/<t>`
  * or a db word. One uncached read-only open per call, closed in `finally` (the stores hold their own read-write handle).
  * Never part of `ready`, never throw.
  */
@@ -164,6 +166,7 @@ function optionalStoreLines(env: Env, deps: ReadinessDeps): string[] {
     line("guests_db", guestsDbPath, guestsMigrationsDir, deps.probeGuestsDb),
     line("newsletter_db", newsletterDbPath, newsletterMigrationsDir, deps.probeNewsletterDb),
     line("editions_db", (e) => { const r = engineRoot(e); return r === null ? null : editionsDbPath(r); }, editionsMigrationsDir, deps.probeEditionsDb),
+    line("demo_db", demoDbPath, demoMigrationsDir, deps.probeDemoDb),
   ];
 }
 
@@ -176,6 +179,11 @@ function chatLine(env: Env, deps: ReadinessDeps): string {
     // An unexpected throw names neither a missing token nor a missing binary (`bin=missing` would raise `chat-config`).
     return "chat=disabled reason=error bin=unknown";
   }
+}
+
+/** The informational `demo=` line, the very last: whether the public demo door is open (the `PORTAL_DEMO` switch), never part of `ready`. */
+function demoLine(env: Env): string {
+  return `demo=${demoEnabled(env) ? "enabled" : "disabled"}`;
 }
 
 /** The informational `sources_channels=` line: whether adding a channel is possible (the key is set), never its value. */
@@ -249,5 +257,5 @@ export async function checkReadiness(env: Env, opts: { smtp: boolean }, deps: Re
   if (opts.smtp && portal.ok && configOk) smtp = await smtpVerdict(portal.config.transport, deps);
 
   const ready = configOk && db.ok && smtp.ok;
-  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps), ...optionalStoreLines(env, deps), chatLine(env, deps), sourcesChannelsLine(env)] };
+  return { ready, lines: [`ready=${ready ? "yes" : "no"}`, configLine, db.line, smtp.line, ...engineLines(env, deps), ...optionalStoreLines(env, deps), chatLine(env, deps), sourcesChannelsLine(env), demoLine(env)] };
 }

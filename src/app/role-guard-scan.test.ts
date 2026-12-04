@@ -17,6 +17,7 @@ const OPEN_ROUTES = new Set([
   "api/newsletter/confirm/route.ts",
   "api/newsletter/unsubscribe/route.ts",
   "api/tester-request/route.ts",
+  "api/demo/request/route.ts",
 ]);
 const READER_PAGES = new Set(["items/page.tsx", "items/[id]/page.tsx"]);
 // The demo role (demo-account): pages open to the owner and a demo visitor (`requireViewer()`), filled by phase 4, and

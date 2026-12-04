@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DeepDive } from "./deep-dive";
+import { DemoEntry } from "./demo-entry";
 import { Hero } from "./hero";
 import { LandingFooter } from "./landing-footer";
 import { LandingHeader } from "./landing-header";
@@ -31,6 +32,7 @@ export default function LandingPage() {
         <Workflow />
         <DeepDive />
         <Newsletter />
+        <DemoEntry />
       </main>
       <LandingFooter />
     </div>

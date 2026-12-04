@@ -64,25 +64,26 @@ export const answer = (status: number, extra: Record<string, string> = {}) =>
 export const accepted = () =>
   new Response("{}", { status: 202, headers: { "cache-control": NO_STORE, "content-type": "application/json" } });
 
-export type WindowKind = "newsletter" | "newsletter_door" | "tester";
+export type WindowKind = "newsletter" | "newsletter_door" | "tester" | "demo";
 const MIN = 60_000;
 const TABLE: Record<WindowKind, { ms: number; cap: number }> = {
   newsletter: { ms: 10 * MIN, cap: 10 },
   newsletter_door: { ms: 10 * MIN, cap: 60 },
   tester: { ms: 60 * MIN, cap: 5 },
+  demo: { ms: 10 * MIN, cap: 10 },
 };
 
 // One slot per process: route handlers are separate module graphs of one process (pattern of `portal/log.ts`).
 const SLOT = Symbol.for("ai-digest.portal.public-form");
 function slot(): Record<WindowKind, number[]> {
   const g = globalThis as unknown as Record<symbol, Record<WindowKind, number[]> | undefined>;
-  const s = (g[SLOT] ??= { newsletter: [], newsletter_door: [], tester: [] });
+  const s = (g[SLOT] ??= { newsletter: [], newsletter_door: [], tester: [], demo: [] });
   // A slot that survived a dev hot reload may lack a kind added later.
   for (const kind of Object.keys(TABLE) as WindowKind[]) s[kind] ??= [];
   return s;
 }
 
-/** True and counted when the kind still has room in its window (newsletter 10 min, tester 60 min); a refused call is not counted. */
+/** True and counted when the kind still has room in its window (newsletter and demo 10 min, tester 60 min); a refused call is not counted. */
 export function windowAllows(kind: WindowKind, now: number): boolean {
   const hits = slot()[kind];
   while (hits.length > 0 && now - hits[0]! >= TABLE[kind].ms) hits.shift();
@@ -97,6 +98,7 @@ export function resetPublicFormWindows(): void {
   s.newsletter.length = 0;
   s.newsletter_door.length = 0;
   s.tester.length = 0;
+  s.demo.length = 0;
 }
 
 /** A bot fills the hidden field: anything but absent, null or blank text. */

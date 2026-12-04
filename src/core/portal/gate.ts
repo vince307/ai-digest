@@ -41,6 +41,11 @@ export function testerRequestOpen(pathname: string, method: string): boolean {
   return pathname === "/api/tester-request" && method === "POST";
 }
 
+/** The demo door a logged-out visitor may use: `GET|HEAD` (is it open) and `POST` (ask for a link) of exactly this path; every other method and neighbour keeps the gate. */
+export function demoRequestOpen(pathname: string, method: string): boolean {
+  return pathname === "/api/demo/request" && (method === "GET" || method === "HEAD" || method === "POST");
+}
+
 /** The two mailed-link pages: the proxy gives them `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`. */
 export function newsletterPage(pathname: string): boolean {
   return NEWSLETTER_PAGES.has(pathname);

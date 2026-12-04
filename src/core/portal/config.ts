@@ -63,6 +63,11 @@ export function guestCookieName(secure: boolean): string {
   return secure ? "__Host-ai_digest_guest" : "ai_digest_guest";
 }
 
+/** The public demo door is open only when `PORTAL_DEMO` is exactly `1` (a server-file switch; unset ships the door closed). */
+export function demoEnabled(env: Env): boolean {
+  return env.PORTAL_DEMO === "1";
+}
+
 /** The demo visitor's own cookie: a third name, so a demo token is never read as an owner or guest session. */
 export function demoCookieName(secure: boolean): string {
   return secure ? "__Host-ai_digest_demo" : "ai_digest_demo";

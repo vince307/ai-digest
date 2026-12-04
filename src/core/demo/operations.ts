@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { counts, demoDbPath, listContacts, openDemoWriter, prune, removeContact, withDemoRead } from "../db/demo";
+import { counts, demoDbPath, dropDemoHandle, listContacts, openDemoWriter, prune, removeContact, requestLink, withDemoRead } from "../db/demo";
 import type { Db } from "../db/open";
 import { isBusyCode } from "../db/read-only";
 import { normaliseGuestAddress } from "../guests/address";
@@ -87,5 +87,27 @@ export function pruneDemo(env: Env, deps: DemoDeps = {}): DemoPruneView {
   } catch (e) {
     deps.onFault?.(e);
     return { state: isBusy(e) ? "busy" : "unavailable", deleted: 0, ...ZERO, fault: describeDbError(e) };
+  }
+}
+
+export type DemoLinkOutcome =
+  | { answer: "ok"; token: string }
+  | { answer: "capped"; reason: "contact" | "global" }
+  | { answer: "busy" | "unavailable" };
+
+/**
+ * One login link for a normalised address (the public door's write). A capped request writes nothing; a store fault
+ * is `busy` (the engine or another writer holds it) or `unavailable`, and a non-busy fault drops the cached handle.
+ * The only operation that creates `demo.db`.
+ */
+export function requestDemoLink(env: Env, address: string, deps: DemoDeps = {}): DemoLinkOutcome {
+  try {
+    const r = requestLink(writer(env, deps), address, nowOf(deps));
+    return r.ok ? { answer: "ok", token: r.token } : { answer: "capped", reason: r.capped };
+  } catch (e) {
+    deps.onFault?.(e);
+    if (isBusy(e)) return { answer: "busy" };
+    if (deps.openWriter === undefined) dropDemoHandle(env);
+    return { answer: "unavailable" };
   }
 }

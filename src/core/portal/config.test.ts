@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readPortalConfig, readSessionConfig, sessionCookieName } from "./config";
+import { demoEnabled, readPortalConfig, readSessionConfig, sessionCookieName } from "./config";
 
 const BASE = {
   SMTP_HOST: "smtp.example.test",
@@ -94,5 +94,12 @@ describe("readSessionConfig and sessionCookieName", () => {
   it("uses the __Host- prefix only over https", () => {
     expect(sessionCookieName(true)).toBe("__Host-ai_digest_session");
     expect(sessionCookieName(false)).toBe("ai_digest_session");
+  });
+});
+
+describe("demoEnabled", () => {
+  it("is on only for PORTAL_DEMO exactly \"1\"", () => {
+    expect(demoEnabled({ PORTAL_DEMO: "1" })).toBe(true);
+    for (const v of [undefined, "", "0", "true", "yes", " 1", "1 ", "on"]) expect(demoEnabled({ PORTAL_DEMO: v })).toBe(false);
   });
 });

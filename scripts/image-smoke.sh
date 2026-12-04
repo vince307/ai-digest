@@ -366,7 +366,7 @@ out="$(docker run --rm --network "$pnet" --read-only --cap-drop ALL --security-o
   || fail "portal client failed: $out"
 printf '%s\n' "$out" | grep -qx 'health 200 ok' || fail "portal /api/health did not answer ok: $out"
 ok "portal /api/health ok"
-printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat_db=absent share_db=absent usage_db=absent settings_db=absent plan_db=absent guests_db=absent newsletter_db=absent editions_db=absent chat=disabled reason=no_token bin=found sources_channels=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
+printf '%s\n' "$out" | grep -Eq '^ready 503 ready=no config=invalid problems=[A-Z0-9_,]+ db=ok version=0/1 smtp=skipped engine_db=ok version=8/8 runs_db=ok version=1/1 chat_db=absent share_db=absent usage_db=absent settings_db=absent plan_db=absent guests_db=absent newsletter_db=absent editions_db=absent demo_db=absent chat=disabled reason=no_token bin=found sources_channels=disabled demo=disabled$' || fail "portal /api/health/ready does not answer 503 ready=no with names only: $out"
 ok "portal readiness answers 503 ready=no with names only (config=invalid, db=ok)"
 printf '%s\n' "$out" | grep -qx 'root 200 landing' || fail "portal / does not render the landing: $out"
 ok "portal / renders the landing"

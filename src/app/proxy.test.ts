@@ -212,3 +212,24 @@ describe("the newsletter door (logged out)", () => {
     expect(call("/newsletter/unsubscribe", { cookie: GUEST }).status).toBe(200);
   });
 });
+
+describe("the demo request door (logged out)", () => {
+  beforeEach(() => role.mockReturnValue(null));
+
+  it.each(["GET", "HEAD", "POST"])("%s /api/demo/request passes", (method) => {
+    const r = call("/api/demo/request", { method });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each([
+    ["PUT", "/api/demo/request"],
+    ["DELETE", "/api/demo/request"],
+    ["POST", "/api/demo/request/"],
+    ["POST", "/api/demo/request/x"],
+    ["POST", "/api/demo"],
+    ["GET", "/api/demo/requests"],
+  ])("%s %s is 401", (method, path) => {
+    expect(call(path, { method }).status).toBe(401);
+  });
+});

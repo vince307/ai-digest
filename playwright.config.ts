@@ -161,6 +161,8 @@ export default defineConfig({
         MAIL_TO: "unused@e2e.invalid",
         PORTAL_LOGIN_EMAIL: "owner@e2e.invalid",
         PORTAL_PUBLIC_URL: baseURL,
+        // The public demo door is open for E2E (the product ships it closed: unset means closed).
+        PORTAL_DEMO: "1",
         // The chat's scripted `query` (test only): accepted solely with both names and an engine root inside the run dir.
         AI_DIGEST_CHAT_FAKE: "1",
         AI_DIGEST_E2E_DIR: RUN_DIR,
