@@ -734,12 +734,12 @@ reaches the server only through `scripts/prod-reinstall-local.sh <sha>` after th
 
 #### Automated
 
-- [ ] 3.1 `deliver.test.ts`: a fault on each of the three stores prints `db=<that store>` (editions with its code); a subscriber with 3 newest rows `rejected` → `dead=1 editions=3`; 2 rejected + 1 sent → no `dead` line; fewer than 3 rows → not dead; the counts line still matches `NEWSLETTER_SEND_ERE` and the exit is unchanged in every row.
-- [ ] 3.2 `ai-digest-run.test.ts`: a step printing the `held` line with `started=2`, a `dead=1` line and the counts line → the counts run line unchanged plus `run: mode=newsletter detail started=2 dead=1`, exit unchanged; a `store=busy db=editions` stderr line with exit 2 → `detail store=busy db=editions`; `held … started=0` and no dead/store → no detail line; fixture equality for the three EREs.
-- [ ] 3.3 `ad-ops-root` test: the tails `check:60` and `newsletter:18`.
-- [ ] 3.4 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean.
-- [ ] 3.5 Deliberate breaks, each red then restored, meta-check in handoff §3: order the dead query by `started_at` ascending (the newest-3 row goes red); extend the counts line instead of a separate dead line (the counts-ERE row goes red); print `started=0` (the no-detail row goes red).
-- [ ] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`).
+- [x] 3.1 `deliver.test.ts`: a fault on each of the three stores prints `db=<that store>` (editions with its code); a subscriber with 3 newest rows `rejected` → `dead=1 editions=3`; 2 rejected + 1 sent → no `dead` line; fewer than 3 rows → not dead; the counts line still matches `NEWSLETTER_SEND_ERE` and the exit is unchanged in every row. — 9589a2a
+- [x] 3.2 `ai-digest-run.test.ts`: a step printing the `held` line with `started=2`, a `dead=1` line and the counts line → the counts run line unchanged plus `run: mode=newsletter detail started=2 dead=1`, exit unchanged; a `store=busy db=editions` stderr line with exit 2 → `detail store=busy db=editions`; `held … started=0` and no dead/store → no detail line; fixture equality for the three EREs. — 9589a2a
+- [x] 3.3 `ad-ops-root` test: the tails `check:60` and `newsletter:18`. — 9589a2a
+- [x] 3.4 `install-ops.test.sh` → `ALL PASSED`; shellcheck clean. — 9589a2a
+- [x] 3.5 Deliberate breaks, each red then restored, meta-check in handoff §3: order the dead query by `started_at` ascending (the newest-3 row goes red); extend the counts line instead of a separate dead line (the counts-ERE row goes red); print `started=0` (the no-detail row goes red). — 9589a2a
+- [x] 3.6 Gate: lint, typecheck, Vitest baseline + delta, build, smoke 3100; E2E skipped (`Full e2e in phase gate: no`). — 9589a2a
 
 #### Manual
 
