@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NEWSLETTER_SEND_ERE } from "../../../deploy/engine-line-fixtures";
 import { closeEditionsDbs, createEditionStore, openEditionsWriter } from "../db/editions";
 import { closeNewsletterDbs, confirm, openNewsletterWriter, recordSignup, unsubscribe } from "../db/newsletter";
-import { closeNewsletterSendsDbs, newsletterSendsDbPath, openNewsletterSendsWriter } from "../db/newsletter-sends";
+import { closeNewsletterSendsDbs, newsletterSendsDbPath, openNewsletterSendsWriter, subscriberKey } from "../db/newsletter-sends";
 import { clearReadOnlyHandles } from "../db/read-only";
 import type { MailTransport } from "../mail/smtp";
 import { deliverEdition, LIST_DEADLINE_MS, LIST_PAUSE_MS, type DeliverDeps } from "./deliver";
@@ -306,7 +306,7 @@ describe("delivery state words (OB-421, OB-422, OB-425)", () => {
     });
     expect(await run(f)).toBe(1);
     expect(summary()).toContain("sent=1 rejected=0 uncertain=1 held=0 gone=0 left=1 stopped=throttle smtp=421");
-    const store = err.filter((l) => l.startsWith("newsletter: send store=unavailable | "));
+    const store = err.filter((l) => l.startsWith("newsletter: send store=unavailable db=sends | "));
     expect(store).toHaveLength(1);
     expect(store[0]).toMatch(/\| [A-Za-z]+ [A-Z_]+$/);
   });
@@ -343,7 +343,7 @@ describe("delivery state words (OB-421, OB-422, OB-425)", () => {
     const f = fake();
     expect(await run(f)).toBe(2);
     expect(f.sent.map((s) => s.to)).toEqual([addr("a")]);
-    expect(err).toContain("newsletter: send store=busy | SQLITE_BUSY");
+    expect(err).toContain("newsletter: send store=busy db=newsletter | SQLITE_BUSY");
     expect(summary()).toContain("sent=1 rejected=0 uncertain=0 held=0 gone=0 left=2 stopped=store");
     expect(summary()).toMatch(new RegExp(NEWSLETTER_SEND_ERE));
   });
@@ -354,13 +354,90 @@ describe("delivery state words (OB-421, OB-422, OB-425)", () => {
     failFrom = 2;
     failure = { ok: false, state: "unavailable", code: "DB_TOO_NEW" };
     expect(await run(fake())).toBe(2);
-    expect(err).toContain("newsletter: send store=unavailable | DB_TOO_NEW");
+    expect(err).toContain("newsletter: send store=unavailable db=newsletter | DB_TOO_NEW");
     err = [];
     out = [];
     calls = 0;
     failure = { ok: false, state: "none" };
     expect(await run(fake())).toBe(2);
-    expect(err).toContain("newsletter: send store=unavailable");
+    expect(err).toContain("newsletter: send store=unavailable db=newsletter");
+    expect(all()).not.toContain("@");
+  });
+});
+
+describe("list-run words: db= and dead= (audit-batch-2026-12 p3, OB-424, OB-427)", () => {
+  const STORE = /^newsletter: send store=(busy|unavailable) db=(editions|newsletter|sends)( \| [A-Za-z_ ]+)?$/;
+  const rejectedIn = (n: string, labels: string[]) => {
+    const db = openNewsletterSendsWriter(root);
+    const key = subscriberKey(tokens[n]);
+    for (const l of labels) {
+      db.prepare("INSERT INTO deliveries (edition, subscriber_key, state, started_at, ended_at, smtp) VALUES (?, ?, 'rejected', ?, ?, 550)").run(l, key, NOW.toISOString(), NOW.toISOString());
+    }
+  };
+  const sentIn = (n: string, label: string) => {
+    openNewsletterSendsWriter(root)
+      .prepare("INSERT INTO deliveries (edition, subscriber_key, state, started_at, ended_at) VALUES (?, ?, 'sent', ?, ?)")
+      .run(label, subscriberKey(tokens[n]), NOW.toISOString(), NOW.toISOString());
+  };
+
+  it("an editions fault names db=editions with its code", async () => {
+    mkdirSync(join(root, "data"), { recursive: true });
+    writeFileSync(join(root, "data", "editions.db"), "not a database file at all, long enough to be read");
+    expect(await run(fake())).toBe(2);
+    expect(err).toHaveLength(1);
+    expect(err[0]).toMatch(STORE);
+    expect(err[0]).toContain("db=editions");
+    expect(err[0]).toMatch(/\| [A-Z_]+$/);
+  });
+
+  it("a newsletter-store fault names db=newsletter", async () => {
+    edition();
+    subscribe(["a"]);
+    failFrom = 1;
+    failure = { ok: false, state: "unavailable", code: "SQLITE_CORRUPT" };
+    expect(await run(fake())).toBe(2);
+    expect(err).toEqual(["newsletter: send store=unavailable db=newsletter | SQLITE_CORRUPT"]);
+  });
+
+  it("a sends-store fault names db=sends, at open and mid-run", async () => {
+    edition();
+    subscribe(["a", "b"]);
+    openNewsletterSendsWriter(root).exec("DROP TABLE deliveries");
+    expect(await run(fake())).toBe(2);
+    expect(err.filter((l) => l.startsWith("newsletter: send store="))).toEqual(expect.arrayContaining([expect.stringMatching(/^newsletter: send store=unavailable db=sends/)]));
+    for (const l of err) expect(l).toMatch(STORE);
+    expect(summary()).toMatch(new RegExp(NEWSLETTER_SEND_ERE));
+  });
+
+  it("a third rejected edition in a row is dead=1 before the counts line, which still matches the ERE; exit unchanged", async () => {
+    edition();
+    subscribe(["a", "b"]);
+    rejectedIn("a", ["2026-W48-2", "2026-W48-5"]);
+    const f = fake((to) => (to === addr("a") ? rcpt(to, 550) : undefined)); // this edition is the third rejection
+    expect(await run(f)).toBe(0);
+    const dead = out.findIndex((l) => l === "newsletter: send dead=1 editions=3");
+    expect(dead).toBeGreaterThanOrEqual(0);
+    expect(out.findIndex((l) => l.startsWith("newsletter: send edition="))).toBeGreaterThan(dead);
+    expect(summary()).toMatch(new RegExp(NEWSLETTER_SEND_ERE));
+  });
+
+  it("2 rejected and 1 sent among the newest 3 is not dead; fewer than 3 rows is not dead", async () => {
+    edition();
+    subscribe(["a", "b"]);
+    rejectedIn("a", ["2026-W47-5", "2026-W48-2"]);
+    sentIn("a", "2026-W48-5");
+    rejectedIn("b", ["2026-W48-5"]);
+    await run(fake((to) => (to === addr("a") || to === addr("b") ? rcpt(to, 550) : undefined)));
+    expect(out.some((l) => l.includes("dead="))).toBe(false);
+  });
+
+  it("the newest three decide: old rejected rows behind a newer sent one do not count, and none of it prints an address", async () => {
+    edition();
+    subscribe(["a"]);
+    rejectedIn("a", ["2026-W40-5", "2026-W41-5", "2026-W42-5"]);
+    sentIn("a", "2026-W48-5");
+    await run(fake());
+    expect(out.some((l) => l.includes("dead="))).toBe(false);
     expect(all()).not.toContain("@");
   });
 });

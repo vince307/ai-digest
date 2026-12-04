@@ -43,6 +43,8 @@ export interface DeliveryStore {
   markRejected(edition: string, key: string, smtp: number | null, now: Date): void;
   forget(edition: string, key: string): void;
   prune(now: Date): number;
+  /** How many of these keys have their newest `n` rows (by edition label, descending) all `rejected`; fewer than `n` rows is not dead. */
+  deadCount(keys: string[], n: number): number;
 }
 
 /** The delivery reads and writes over one writer handle. */
@@ -65,6 +67,15 @@ export function createDeliveryStore(db: Db): DeliveryStore {
     },
     forget(edition, key) {
       db.prepare("DELETE FROM deliveries WHERE edition = ? AND subscriber_key = ? AND state = 'started'").run(edition, key);
+    },
+    deadCount(keys, n) {
+      const newest = db.prepare("SELECT state FROM deliveries WHERE subscriber_key = ? ORDER BY edition DESC LIMIT ?");
+      let dead = 0;
+      for (const key of keys) {
+        const rows = newest.all(key, n) as { state: string }[];
+        if (rows.length === n && rows.every((r) => r.state === "rejected")) dead++;
+      }
+      return dead;
     },
     prune(now) {
       return db.prepare("DELETE FROM deliveries WHERE started_at < ?").run(iso(new Date(now.getTime() - RETAIN_MS))).changes;

@@ -149,9 +149,16 @@ BACKUP_SKIPPED=""
 NEWSLETTER_PREDATES=0
 NEWSLETTER_COUNTS=""
 NEWSLETTER_OUTCOME=""
+NEWSLETTER_STARTED=0
+NEWSLETTER_DEAD=0
+NEWSLETTER_STORE=""
 # Copies of deploy/engine-line-fixtures.ts NEWSLETTER_USAGE_PREDATES, NEWSLETTER_SEND_ERE and NEWSLETTER_OUTCOME_ERE (a test keeps them equal).
 NEWSLETTER_USAGE_PREDATES='usage: newsletter counts | remove <address> | prune'
 NEWSLETTER_OUTCOME_ERE='^newsletter: send (skipped|refused) reason=([a-z_]{1,20})( |$)'
+# Copies of NEWSLETTER_HELD_ERE, NEWSLETTER_DEAD_ERE and NEWSLETTER_STORE_ERE (a test keeps them equal): the `detail` line.
+NEWSLETTER_HELD_ERE='^newsletter: send held edition=[0-9]{4}-W[0-9]{2}-[25] sent=[0-9]+ rejected=[0-9]+ started=([0-9]+)$'
+NEWSLETTER_DEAD_ERE='^newsletter: send dead=([0-9]+) editions=3$'
+NEWSLETTER_STORE_ERE='^newsletter: send store=(busy|unavailable) db=(editions|newsletter|sends)( \| .*)?$'
 # Copies of deploy/engine-line-fixtures.ts NEWSLETTER_CHECK_ERE and NEWSLETTER_CHECK_PREDATES_ERE (a test keeps them equal): the
 # 09:15 check's `newsletter check` result line and the usage text of an image that has `send` but not `check`.
 NEWSLETTER_CHECK_ERE='^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|skipped)( reason=[a-z_]{1,20})?$'
@@ -518,6 +525,12 @@ step() {
     if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_OUTCOME_ERE ]]; then
       NEWSLETTER_OUTCOME="${BASH_REMATCH[1]} reason=${BASH_REMATCH[2]}"
     fi
+    nl="$(grep -E "$NEWSLETTER_HELD_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_HELD_ERE ]]; then NEWSLETTER_STARTED="${BASH_REMATCH[1]}"; fi
+    nl="$(grep -E "$NEWSLETTER_DEAD_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_DEAD_ERE ]]; then NEWSLETTER_DEAD="${BASH_REMATCH[1]}"; fi
+    nl="$(grep -E "$NEWSLETTER_STORE_ERE" "$OUT_FILE" | tail -n 1 || true)"
+    if [[ -n "$nl" && "$nl" =~ $NEWSLETTER_STORE_ERE ]]; then NEWSLETTER_STORE="store=${BASH_REMATCH[1]} db=${BASH_REMATCH[2]}"; fi
   fi
   rm -f "$OUT_FILE"
   OUT_FILE=""
@@ -1079,6 +1092,12 @@ mode_newsletter() {
     echo "run: mode=newsletter result=none"
     WORST=1
   fi
+  # one extra line for what the counts line leaves out: held started rows, dead addresses, the faulted store (exit unchanged)
+  local detail=""
+  if ((NEWSLETTER_STARTED > 0)); then detail+=" started=$NEWSLETTER_STARTED"; fi
+  if ((NEWSLETTER_DEAD > 0)); then detail+=" dead=$NEWSLETTER_DEAD"; fi
+  if [[ -n "$NEWSLETTER_STORE" ]]; then detail+=" $NEWSLETTER_STORE"; fi
+  if [[ -n "$detail" ]]; then echo "run: mode=newsletter detail$detail"; fi
   finish "$WORST"
 }
 

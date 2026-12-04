@@ -159,6 +159,15 @@ export const NEWSLETTER_SEND_ERE =
  */
 export const NEWSLETTER_OUTCOME_ERE = "^newsletter: send (skipped|refused) reason=([a-z_]{1,20})( |$)";
 
+/** `newsletter send held …` (a row of an earlier run still held): the wrapper copies only `started=` (audit-batch-2026-12 phase 3). */
+export const NEWSLETTER_HELD_ERE = "^newsletter: send held edition=[0-9]{4}-W[0-9]{2}-[25] sent=[0-9]+ rejected=[0-9]+ started=([0-9]+)$";
+
+/** `newsletter send dead=<n> editions=3`: subscribers rejected three editions in a row (a signal only, OB-424). */
+export const NEWSLETTER_DEAD_ERE = "^newsletter: send dead=([0-9]+) editions=3$";
+
+/** The store line of `newsletter send` (stderr, merged by the step): which state of which store (OB-427). */
+export const NEWSLETTER_STORE_ERE = "^newsletter: send store=(busy|unavailable) db=(editions|newsletter|sends)( \\| .*)?$";
+
 /** The one result line of `newsletter check` (the 09:15 check's question, plan audit-batch-2026-12 phase 1); a copy in the wrapper is kept equal by a test. */
 export const NEWSLETTER_CHECK_ERE =
   "^newsletter: check edition=([0-9]{4}-W[0-9]{2}-[25]|none) confirmed=[0-9]+ rows=[0-9]+ result=(ok|missing|skipped)( reason=[a-z_]{1,20})?$";

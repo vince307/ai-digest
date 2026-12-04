@@ -647,7 +647,7 @@ describe("ad-ops-root", () => {
       expect(Math.max(...rawLines.map((l) => l.length))).toBe(330);
     });
 
-    it("daily keeps 40 and check 48 of 60 numbered lines, the daily timer lines included (daily-guardian OB-250)", () => {
+    it("daily keeps 40 and check 60 of 60 numbered lines, the daily timer lines included (daily-guardian OB-250)", () => {
       stub(
         "journalctl",
         [
@@ -661,15 +661,14 @@ describe("ad-ops-root", () => {
       rmSync(join(stubBin, "journalctl"));
       const lines = r.out.split("\n");
       const count = (mode: string) => lines.filter((l) => l.startsWith(`run: mode=${mode} `)).length;
-      expect([count("daily"), count("check")]).toEqual([40, 48]);
+      expect([count("daily"), count("check")]).toEqual([40, 60]);
       expect(r.out).toContain("run: mode=daily timer=ai-digest-check.timer enabled=enabled active=active\n");
-      expect(r.out).toContain("run: mode=check n=13\n");
-      expect(r.out).not.toContain("run: mode=check n=12\n");
+      expect(r.out).toContain("run: mode=check n=1\n");
       expect(r.out).toContain("run: mode=daily n=22\n");
       expect(r.out).not.toContain("run: mode=daily n=21\n");
     });
 
-    it("keeps a tail per mode (daily 40, check 48, friday 12, backup 8, alert 6): a busy daily mode does not push the others out", () => {
+    it("keeps a tail per mode (daily 40, check 60, friday 12, backup 8, alert 6): a busy daily mode does not push the others out", () => {
       stub(
         "journalctl",
         [
@@ -710,12 +709,12 @@ describe("ad-ops-root", () => {
       expect(r.out).not.toContain("run: mode=tuesday n=3\n");
     });
 
-    it("keeps a newsletter tail of 12 beside the others", () => {
+    it("keeps a newsletter tail of 18 beside the others", () => {
       stub(
         "journalctl",
         [
           'if [ "$2" = ai-digest-run ]; then',
-          '  for i in $(seq 1 15); do echo "run: mode=newsletter n=$i"; done',
+          '  for i in $(seq 1 22); do echo "run: mode=newsletter n=$i"; done',
           '  for i in $(seq 1 15); do echo "run: mode=friday n=$i"; done',
           'fi',
         ].join("\n"),
@@ -723,9 +722,10 @@ describe("ad-ops-root", () => {
       const r = runs();
       rmSync(join(stubBin, "journalctl"));
       const count = (mode: string) => r.out.split("\n").filter((l) => l.startsWith(`run: mode=${mode} `)).length;
-      expect([count("newsletter"), count("friday")]).toEqual([12, 12]);
-      expect(r.out).toContain("run: mode=newsletter n=15\n");
-      expect(r.out).not.toContain("run: mode=newsletter n=3\n");
+      expect([count("newsletter"), count("friday")]).toEqual([18, 12]);
+      expect(r.out).toContain("run: mode=newsletter n=22\n");
+      expect(r.out).toContain("run: mode=newsletter n=5\n");
+      expect(r.out).not.toContain("run: mode=newsletter n=4\n");
     });
 
     it("keeps daily 40 and friday 12 lines (two Fridays of 6 lines, about three days of dailies)", () => {

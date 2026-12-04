@@ -61,6 +61,9 @@ import {
   FRIDAY_OUTCOME_LINES,
   NEWSLETTER_SEND_ERE,
   NEWSLETTER_OUTCOME_ERE,
+  NEWSLETTER_HELD_ERE,
+  NEWSLETTER_DEAD_ERE,
+  NEWSLETTER_STORE_ERE,
   NEWSLETTER_USAGE_PREDATES,
   NEWSLETTER_CHECK_ERE,
   NEWSLETTER_CHECK_PREDATES_ERE,
@@ -514,6 +517,48 @@ describe("ai-digest-run newsletter (the list unit's run) and the Friday/Tuesday 
     const b = wrap(["newsletter"], { STUB_OUT_newsletter: "noise\n", STUB_EXIT_newsletter: "1" });
     expect(b.code).toBe(1);
     expect(b.out).not.toContain("result=none");
+  });
+
+  it("detail line: held started rows and dead addresses join the counts run line, which stays unchanged; exit unchanged (audit-batch-2026-12 p3)", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], {
+      STUB_OUT_newsletter: `newsletter: send held edition=2026-W49-5 sent=1 rejected=0 started=2\nnewsletter: send dead=1 editions=3\n${COUNTS}\n`,
+    });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("run: mode=newsletter edition=2026-W49-5 sent=2 rejected=0 uncertain=0 left=0\n");
+    expect(r.out).toContain("run: mode=newsletter detail started=2 dead=1\n");
+    expect(r.out.split("\n").filter((l) => l.startsWith("run: mode=newsletter detail"))).toHaveLength(1);
+  });
+
+  it("detail line: a store line with exit 2 names the store and its state, nothing of the tail", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], {
+      STUB_OUT_newsletter: "newsletter: send store=busy db=editions | SQLITE_BUSY\n",
+      STUB_EXIT_newsletter: "2",
+    });
+    expect(r.code).toBe(2);
+    expect(r.out).toContain("run: mode=newsletter detail store=busy db=editions\n");
+    expect(r.out.split("\n").find((l) => l.startsWith("run: mode=newsletter detail"))).not.toContain("SQLITE_BUSY");
+  });
+
+  it("detail line: held started=0 with no dead and no store prints no detail line", () => {
+    portalEnv();
+    const r = wrap(["newsletter"], { STUB_OUT_newsletter: `newsletter: send held edition=2026-W49-5 sent=1 rejected=1 started=0\n${COUNTS}\n` });
+    expect(r.out).not.toContain("mode=newsletter detail");
+    expect(r.code).toBe(0);
+  });
+
+  it("the wrapper's copies of the held, dead and store patterns equal the fixtures; the counts line matches none", () => {
+    const sh = readFileSync(WRAPPER, "utf8");
+    const shq = (re: string) => re.replace(/\\\\/g, "\\");
+    for (const [name, re] of [["NEWSLETTER_HELD_ERE", NEWSLETTER_HELD_ERE], ["NEWSLETTER_DEAD_ERE", NEWSLETTER_DEAD_ERE], ["NEWSLETTER_STORE_ERE", NEWSLETTER_STORE_ERE]] as const) {
+      expect(sh).toContain(`${name}='${shq(re)}'`);
+      expect(new RegExp(re).test(COUNTS)).toBe(false);
+    }
+    expect(new RegExp(NEWSLETTER_HELD_ERE).test("newsletter: send held edition=2026-W49-5 sent=1 rejected=1 started=1")).toBe(true);
+    expect(new RegExp(NEWSLETTER_DEAD_ERE).test("newsletter: send dead=2 editions=3")).toBe(true);
+    expect(new RegExp(NEWSLETTER_STORE_ERE).test("newsletter: send store=unavailable db=sends | SqliteError SQLITE_NOTADB")).toBe(true);
+    expect(new RegExp(NEWSLETTER_SEND_ERE).test(COUNTS)).toBe(true);
   });
 
   it("the wrapper's copy of the outcome pattern equals the fixture; the real engine lines match it, counts do not", () => {
