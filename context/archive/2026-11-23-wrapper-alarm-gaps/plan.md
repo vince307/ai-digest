@@ -640,5 +640,5 @@ From the plan review (`reviews/plan-review.md`):
 - [x] 5.3 [reviewer] Seam sweep: runbook, AGENTS.md, comments, change.md and follow-ups match Phases 1–4; no address, host or tailnet name — 0942c1a (impl-review)
 - [x] 5.4 [reviewer] (CI at ship) ci-local image job green with scripts/image-smoke.sh PASS lines and ops-check shellcheck clean ending ALL PASSED — CI ci-local@a73a536
 - [x] 5.5 [human] Post-ship: reinstall deploy/ after the verified deploy (orchestrator, runbook § 15), outside Friday 05:00–09:15 Warsaw — 2026-11-24: zrobione (deploy/ przeinstalowany; ssh ad-ops runs 04:01Z: run: mode=daily backup_ok=1h, portal_errors=0, alert=no)
-- [ ] 5.6 [human] Post-ship: first daily after the reinstall shows run: mode=daily backup_ok=<N>h (N < 30) and alert=no; Friday 2026-11-27 run: mode=friday alert= without recipients-ignored
+- [x] 5.6 [human] Post-ship: first daily after the reinstall shows run: mode=daily backup_ok=<N>h (N < 30) and alert=no; Friday 2026-11-27 run: mode=friday alert= without recipients-ignored — zweryfikowane 2026-12-04: dzienne 02–04.12 `backup_ok=1h` i `alert=no`; piątek 04.12 `alert=no` bez `recipients-ignored`
 - [x] 5.7 [human] Owner accepts the alarm policy: alarm vs advisory tokens, bounds 72 h / 1800 s / 30 h, settings-lost escalating via settings-store-since — decyzja właściciela 2026-11-24: akceptuję bez zmian

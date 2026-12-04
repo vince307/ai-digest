@@ -3,7 +3,7 @@ project: "AI Digest — M-3 (otwarcie na ludzi z zewnątrz)"
 version: 1
 status: draft
 created: 2026-11-12
-updated: 2026-12-03
+updated: 2026-12-04
 prd_version: 4
 main_goal: market-feedback
 top_blocker: time
@@ -26,7 +26,7 @@ milestone_status: open
 - **Intent:** Projekt jest gotowy na ludzi z zewnątrz: 8–10 zaproszonych gości rozmawia o materiałach w swojej puli, każdy może zapisać się na digest, który wychodzi dwa razy w tygodniu, a nocny silnik i właściciel zawsze mają rezerwę planu.
 - **Source materials:** `context/foundation/prd-v4.md` (v4)
 - **Done when:** każdy element S-NN poniżej ma status `done`.
-- **Scope anchors:** FR-014–FR-029, US-02, US-03. FR-027 (stopka „ARIOM / 2026”) zrobiony przed otwarciem M-3 osobną poprawką (PR #133).
+- **Scope anchors:** FR-014–FR-033, US-02, US-03, US-04 (FR-030–FR-033 i US-04: konto demo, dodane 2026-12-04). FR-027 (stopka „ARIOM / 2026”) zrobiony przed otwarciem M-3 osobną poprawką (PR #133).
 
 ## Vision recap
 
@@ -51,6 +51,7 @@ Do tej pory digest czytał i z asystentem rozmawiał tylko właściciel. M-3 otw
 | S-07 | newsletter-signup      | zapisać się na stronie startowej z potwierdzeniem i wypisać jednym linkiem          | —             | US-03, FR-025, FR-028          | done     |
 | S-08 | newsletter-delivery    | jako subskrybent dostawać oba wydania, osobnym torem po mailu właściciela            | S-06, S-07    | US-03, FR-025                  | done     |
 | S-09 | tester-request-form    | wysłać ze strony startowej zgłoszenie „chcę testować” na adres właściciela          | S-07          | FR-026, FR-027                 | done     |
+| S-10 | demo-account           | sam wejść do demo linkiem, obejrzeć portal tylko do odczytu i dostać próbkę wydania  | S-02, S-03, S-08 | US-04, FR-030, FR-031, FR-032, FR-033 | proposed |
 
 ## Streams
 
@@ -58,7 +59,7 @@ Pomoc w nawigacji — grupuje etapy o wspólnym łańcuchu zależności. Kanonic
 
 | Stream | Theme              | Chain                      | Note                                                                     |
 | ------ | ------------------ | -------------------------- | ------------------------------------------------------------------------ |
-| A      | Goście z czatem    | `S-01` → `S-02` → `S-03`   | Droga do gwiazdy przewodniej; S-01 pierwszy, bo pula czeka na tydzień pomiaru. |
+| A      | Goście z czatem    | `S-01` → `S-02` → `S-03` → `S-10` | Droga do gwiazdy przewodniej; S-01 pierwszy, bo pula czeka na tydzień pomiaru; S-10 (demo) po S-03 na tej samej bramie ról, łączy się ze strumieniem C przez S-08. |
 | B      | Wygoda portalu     | `S-04` → `S-05`            | Niezależne od reszty; goście zobaczą te widoki, więc najlepiej przed S-03. |
 | C      | Wydania i lista    | `S-06` → `S-07` → `S-08` → `S-09` | S-08 łączy dwa wydania z listą; S-09 korzysta z mechanizmu formularza S-07. |
 
@@ -114,7 +115,7 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Parallel with:** S-04, S-05, S-06, S-07
 - **Blockers:** —
 - **Unknowns:**
-  - Próg bezpiecznika i rezerwa właściciela (PRD v4 Open Questions 2) — Owner: właściciel. Block: no (start z ostrożnymi limitami ustawianymi w portalu).
+  - ~~Próg bezpiecznika i rezerwa właściciela (PRD v4 Open Questions 2)~~ — rozstrzygnięte 2026-12-04: 40 % okna 5 h, 30 % okna 7 dni, ustawiane w portalu.
 - **Risk:** gwiazda przewodnia; błąd w bezpieczniku kosztuje nocne streszczanie, więc nieznany albo stary odczyt wstrzymuje gości.
 - **Status:** proposed
 
@@ -193,6 +194,20 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 - **Risk:** mały etap na mechanizmie S-07; FR-027 (stopka) jest już zrobiony (PR #133) i jest tu tylko po to, by cała strona startowa była w jednym miejscu.
 - **Status:** done
 
+### S-10: Konto demo dla potencjalnych klientów
+
+- **Outcome:** potencjalny klient sam wchodzi do demo linkiem na podany adres ze zgodą na kontakt, ogląda prawdziwy pulpit, materiały, źródła i ustawienia tylko do odczytu (bez adresów, kwot i treści promptów; funkcje niedostępne widoczne z dopiskiem „W demo tylko podgląd”) i dostaje próbkę ostatniego wydania na swój adres; właściciel widzi kontakty demo i licznik na „Przeglądzie”.
+- **Change ID:** demo-account
+- **PRD refs:** US-04, FR-030, FR-031, FR-032, FR-033
+- **Prerequisites:** S-02, S-03, S-08
+- **Parallel with:** —
+- **Blockers:** —
+- **Unknowns:**
+  - Tekst zgody na kontakt i informacji o przetwarzaniu (PRD v4 Open Questions 6) — Owner: właściciel. Block: no (plan proponuje tekst; pierwsze prawdziwe wejście na produkcji czeka na akceptację).
+  - Gdzie żyją kontakty demo (rola w magazynie gości czy osobny magazyn) i treść przykładowej rozmowy — Owner: plan. Block: no.
+- **Risk:** pierwsze samodzielne wejście do środka portalu; każda akcja demo musi być odrzucana na serwerze niezależnie od ekranu, a dane prywatne nie mogą przeciec przez żadną stronę ani trasę; po S-03, bo oba zmieniają tę samą bramę ról.
+- **Status:** proposed
+
 ## Backlog Handoff
 
 | Roadmap ID | Change ID                | Suggested issue title                                   | Ready for `/10x-plan` | Notes |
@@ -206,14 +221,16 @@ Brak. Każda potrzebna warstwa istnieje (`## Baseline`); role gościa wchodzą w
 | S-07       | newsletter-signup        | Zapis na digest z potwierdzeniem i wypisem              | done                  | Zarchiwizowany 2026-11-29 (`context/archive/2026-11-29-newsletter-signup/`); osobny `newsletter.db` (bez migracji `ai-digest.db`), publiczne drzwi zapisu, potwierdzenia i wypisu, sekcja „Subskrybenci” na `/settings`, krok `newsletter-prune`, opcjonalna kopia `guests.db`/`newsletter.db` za plikiem `/opt/ai-digest/backup-people`, alarm `backup-too-new`. Otwarte wiersze `[human]` 5.10 (kopia skryptu pobierania na urządzenie domowe) i 5.11 (plik włączający kopię ludzi, dopiero po 5.10; to też odpowiedź na wiersz 7.7 archiwum `2026-11-28-guest-access` i jego trigger #1, oraz na trigger #5 archiwum `2026-11-29-two-weekly-editions`), 6.4–6.11, 6.13, 6.14 (widok właściciela, limity z `SUBSCRIBER_CAP` 50, surowy token wypisu, teksty DESIGN-GAP 1–5, zdanie `newsletter-prune`, usunięcie bez toastu) i 6.12 (pierwszy prawdziwy zapis na produkcji) — 6.12 blokuje S-08. Triggery z `follow-ups/review-fixes.md` tego archiwum: #1 (cztery kopie `readBoundedBody`: edycja jednej z tych tras albo S-08), #2 (`newsletter_confirm=failed`/`newsletter_admin result=failed` poza ERE błędów: pierwsze nocne `faults=` po prawdziwych zapisach albo S-08), #4 (okno ciszy odnawiane przez „To nie ja — usuń”: S-08 albo seria `newsletter_signup=accepted`), #5 (alarm pominiętej kopii dociera z reinstalacją przy wysyłce S-07) |
 | S-08       | newsletter-delivery      | Wysyłka wydań do subskrybentów                          | done                  | Zarchiwizowany 2026-12-03 (`context/archive/2026-12-02-newsletter-delivery/`); osobny magazyn `data/newsletter-sends.db` (własny tor migracji, bez migracji `ai-digest.db`), polecenie `newsletter send` (sufit 50, przerwa 5 s, niepewny mail nigdy nie wysłany ponownie), jednoklikowy wypis `List-Unsubscribe`, jednostka `ai-digest-newsletter.service` uruchamiana przez przebieg piątkowy i wtorkowy po mailu właściciela (po reinstalacji `deploy/`; pierwsza wysyłka piątek 2026-12-04). Otwarte wiersze `[human]` 2.6 (stopka DESIGN-GAP 1, decyzje 3, 5, 6), 4.7 (wstęp maila o błędzie DESIGN-GAP 3, decyzje 1, 2), 4.8 (kopia ludzi H-221 przed pierwszą prawdziwą wysyłką do listy), 4.9 (pierwsza prawdziwa wysyłka: dziennik i skrzynka); nic nie blokuje innych etapów. Triggery z `follow-ups/review-fixes.md` tego archiwum: #1 (kopie `readBoundedBody`: edycja jednej z czterech tras), #2 (okno ciszy odnawiane przez „To nie ja — usuń”: seria `newsletter_signup=accepted` albo nowa migracja `newsletter-migrations`), #3 (flaky `action-skew.spec.ts:27`, issue #155: edycja `prompt-editor.tsx`/spec albo drugi ship z tym flaky), #4 (wyścig specyfikacji anon na wspólnym zlewie SMTP: nowa specyfikacja anon czytająca zlew albo pełny przebieg bez `CI=true`) |
 | S-09       | tester-request-form      | Formularz „chcę testować” na stronie startowej          | done                  | Zarchiwizowany 2026-11-30 (`context/archive/2026-11-30-tester-request-form/`); publiczne drzwi `POST /api/tester-request` na wspólnym mechanizmie `public-form.ts`, mail na adres właściciela przez SMTP portalu, bez magazynu i bez migracji. Otwarte wiersze `[human]` 4.4–4.8 (teksty DESIGN-GAP 1–3, limit 5/60 min, wysyłka synchroniczna, usunięty `mailto:`) i 4.9 (pierwsze prawdziwe zgłoszenie na produkcji); nic nie blokuje innych etapów. Triggery z `follow-ups/review-fixes.md` tego archiwum: #1 (kopie `readBoundedBody`: S-08 albo edycja jednej z czterech tras), #2 (wspólne pomocniki dwóch drzwi publicznych: edycja `newsletter/door.ts` lub `tester/door.ts` albo trzeci formularz bez logowania) |
+| S-10       | demo-account             | Konto demo: samodzielne wejście, podgląd, próbka wydania | no                    | Po S-03 (ta sama brama ról); decyzje właściciela D1–D16 z 2026-12-04 (lokalny plik pomysłu `context/ideas/demo-account.md`, poza gitem — zapisane w PRD v4 FR-030–FR-033) |
 
 ## Open Roadmap Questions
 
 1. **Inne odłożone elementy M-2** (archiwum digestów FR-004, aplikacja mobilna i analityka, krótszy format „Pomiń”, wybór częstotliwości przez subskrybenta): wchodzą do M-3, zostają odłożone czy wypadają? — Owner: właściciel. Block: roadmap-wide (nie blokuje żadnego etapu).
-2. **Próg bezpiecznika planu i rezerwa** — po tygodniu pomiaru. — Owner: właściciel. Block: S-03 (no).
+2. ~~**Próg bezpiecznika planu i rezerwa**~~ — rozstrzygnięte 2026-12-04: goście wstrzymani przy 40 % okna 5 h i 30 % okna 7 dni (wartości startowe, ustawiane w portalu).
 3. **Tożsamość wydania, temat maila, wtorek po weekendzie.** — Owner: właściciel + plan. Block: S-06 (no).
 4. **Sufit listy subskrybentów i przerwa między mailami.** — Owner: właściciel. Block: S-08 (no).
 5. **Warunki subskrypcji dla rozmowy gości** nie zostały sprawdzone; stanowisko właściciela: hobbystyczne testy, nie biznes (2026-11-28). — Owner: właściciel. Block: no.
+6. **Tekst zgody na kontakt w demo** (PRD v4 Open Questions 6). — Owner: właściciel. Block: S-10 (no).
 
 ## Parked
 

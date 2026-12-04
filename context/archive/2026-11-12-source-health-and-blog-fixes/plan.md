@@ -646,4 +646,4 @@ command) — loud, the same property as 0002–0007; a rollback before the first
 - [x] 5.9 [reviewer] (CI at ship) gate log Test Files 51 passed, none failed (51 passed, 1167 tests) — CI ci-local@933b7fa
 - [x] 5.10 [reviewer] (CI at ship) image log has the summarise fresh-root PASS line and ALL PASSED — CI ci-local@933b7fa
 - [ ] 5.11 [human] First daily run after the deploy observed: blogs: line ends empty=, per-feed lines end twins=, detail lines sensible, no fetch-exit2
-- [ ] 5.12 [human] First real digest with the „⚠️ Źródła z błędami” section observed; source rule (D1/D2) confirmed against #14; D9 (fast-xml-parser 5.12.0 before two weeks) accepted
+- [x] 5.12 [human] First real digest with the „⚠️ Źródła z błędami” section observed; source rule (D1/D2) confirmed against #14; D9 (fast-xml-parser 5.12.0 before two weeks) accepted — zweryfikowane 2026-12-04: właściciel potwierdził sekcję „⚠️ Źródła z błędami” w W49
